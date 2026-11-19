@@ -1,0 +1,41 @@
+import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
+import { canSeePath } from "@/lib/domain/tabs";
+import { auditSince, orderHistory, rowHistory } from "@/lib/server/audit";
+
+// A screen's History asks here for what the audit log holds on one order
+// (?mo=) or one row (?table=&id=): who changed what, and when. It serves what
+// the asking account's own screens show, no more:
+//   - an order's history to an account that sees the Plan Tracker;
+//   - a Daily log record's (or a return's) to one that sees the Daily log or
+//     the Plan Tracker; an order's own row to one that sees the Plan Tracker
+//     or the Orders Registry; a close-out log row's to one that sees the Close-out log;
+//   - an order's customer only with the Plan Tracker or the Orders Registry,
+//     and the Close-out log's rows only with the Close-out log.
+// The accounts', roles' and settings' history is not served here.
+
+export const dynamic = "force-dynamic";
+
+const MAX_MO = 80;
+const NO_STORE = { "Cache-Control": "no-store" };
+
+export async function GET(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) return Response.json({ error: "Sign in to read the history." }, { status: 401, headers: NO_STORE });
+  const hidden = hiddenTabsOf(user);
+  const sees = (path: string) => canSeePath(hidden, path);
+  const access = { customers: sees("/tracker") || sees("/orders"), closeout: sees("/closeout"), restore: user.isAdmin };
+  const q = new URL(request.url).searchParams;
+  const mo = (q.get("mo") ?? "").trim().slice(0, MAX_MO);
+  const table = q.get("table") ?? "";
+  const allowed = mo
+    ? sees("/tracker")
+    : table === "CloseoutEntry" ? sees("/closeout")
+      : table === "MasterOrder" ? sees("/tracker") || sees("/orders")
+        : sees("/handover") || sees("/tracker");
+  if (!allowed) return Response.json({ error: "This history belongs to a screen your account does not see." }, { status: 403, headers: NO_STORE });
+  const [rows, since] = await Promise.all([
+    mo ? orderHistory(mo, access) : rowHistory(table, q.get("id") ?? "", access),
+    auditSince(),
+  ]);
+  return Response.json({ rows, since }, { headers: NO_STORE });
+}

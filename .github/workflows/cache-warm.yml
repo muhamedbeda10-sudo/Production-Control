@@ -1,0 +1,55 @@
+name: Warm the dependency cache
+
+# CI (ci.yml) restores node_modules from the cache but never saves it: a pull
+# request's own cache entry can be read by that pull request alone, and with a
+# hundred pull requests a month those entries pushed the shared one out of the
+# repository's 10 GB cache, so half the CI runs installed from scratch.
+#
+# This job saves the one entry every pull request can read: on master, keyed
+# exactly like ci.yml's restore step. It runs only when the dependencies change
+# on master (a few times a month), when this file changes, or by hand — never
+# on an ordinary merge, so it costs a minute or two a month.
+on:
+  push:
+    branches: [master]
+    paths:
+      - package-lock.json
+      - .github/workflows/cache-warm.yml
+  workflow_dispatch:
+
+concurrency:
+  group: cache-warm
+  cancel-in-progress: true
+
+jobs:
+  warm:
+    name: Save node_modules for pull requests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # the same Node major as ci.yml, so the key's node-version matches
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+
+      - name: Already saved?
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+          lookup-only: true
+
+      - name: Install dependencies
+        if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Save node_modules
+        if: steps.modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}

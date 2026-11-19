@@ -1,0 +1,117 @@
+name: CI
+
+# The safety net for changes made straight on GitHub. Vercel already refuses to
+# deploy code that does not compile, but it never runs the unit suite — so a
+# change that quietly breaks a CALCULATION (tracker completion, OTD, the Excel
+# import, delivery dates) would deploy happily and be wrong on screen. This job
+# runs that suite on every change instead.
+#
+# No database needed: the domain tests are pure functions.
+#
+# Every run spends the account's monthly Actions minutes, so it runs once per
+# change, not twice: a PR is checked on its own pushes, and the squash commit
+# GitHub makes when it merges one — "Title (#123)", committed by web-flow, the
+# code that PR already passed — is not checked again on master. Anything else
+# pushed to master still is. Drafts are not checked, nor a push to master that
+# changes Markdown alone.
+on:
+  push:
+    branches: [master]
+    paths-ignore: ["**/*.md"]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# a newer push to the same branch makes the running check pointless
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, types and tests
+    if: >-
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft) ||
+      (github.event_name == 'push' && !(github.event.head_commit.committer.username == 'web-flow' &&
+        contains(github.event.head_commit.message, ' (#')))
+    runs-on: ubuntu-latest
+    # a stuck step must not burn the month's minutes
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        id: node
+        # no npm download cache: node_modules comes whole from the cache below,
+        # and a second cache entry per pull request only crowded it out
+        with:
+          node-version: 22
+
+      # node_modules itself is cached on the exact lockfile and Node version, so
+      # a run whose dependencies did not change skips `npm ci` (about a minute);
+      # any change to package-lock.json misses the cache and installs afresh.
+      # Restore only: the entry is saved on master by cache-warm.yml whenever the
+      # lockfile changes there, where every pull request can read it. A pull
+      # request's own entry is readable by that pull request alone, and a hundred
+      # of them pushed master's out of the 10 GB cache — half the runs missed.
+      - name: Restore node_modules
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+
+      # `npm ci` (not install) so the check runs against the locked versions,
+      # exactly like a fresh machine would get
+      - name: Install dependencies
+        if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
+
+      # a critical advisory against a shipped dependency (Next itself in 16.2.x)
+      # must not reach production unnoticed; majors with a fix are reported, not blocked
+      - name: Audit shipped dependencies for critical advisories
+        run: npm audit --omit=dev --audit-level=critical
+
+      # lib/server/* is typed against the generated Prisma client, so the types
+      # have to exist before anything type-checks
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      # the files built from the repo (What's new list, AI schema text). npm ci
+      # builds them in its postinstall, but a cached node_modules skips npm ci,
+      # and the checks below run with --ignore-scripts so that their own
+      # pre-scripts don't all rebuild the same files at once
+      - name: Generate What's new and the AI schema text
+        run: npm run generate
+
+      # ESLint and tsc only re-check the files whose content changed since the
+      # last run of this pull request: their caches are keyed on the
+      # lockfile, so new dependency versions start them cold
+      - name: Restore lint and type-check caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            .eslintcache
+            tsconfig.tsbuildinfo
+          key: checks-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: checks-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+
+      # the four checks are independent, so they run side by side; each one's
+      # output is printed in its own group, and the step fails if any of them does
+      - name: Lint, type-check, unit tests and AI reference evaluations
+        run: |
+          checks=(lint typecheck test:run ai:eval)
+          pids=()
+          for c in "${checks[@]}"; do
+            npm run -s --ignore-scripts "$c" > "$RUNNER_TEMP/${c/:/-}.log" 2>&1 &
+            pids+=($!)
+          done
+          failed=0
+          for i in "${!checks[@]}"; do
+            c=${checks[$i]}
+            if wait "${pids[$i]}"; then result=passed; else result=FAILED; failed=1; fi
+            echo "::group::$c — $result"
+            cat "$RUNNER_TEMP/${c/:/-}.log"
+            echo "::endgroup::"
+            if [ "$result" = FAILED ]; then echo "::error::npm run $c failed (open its group above)"; fi
+          done
+          exit $failed

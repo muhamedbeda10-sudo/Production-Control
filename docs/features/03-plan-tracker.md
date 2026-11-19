@@ -1,0 +1,94 @@
+# Plan Tracker
+
+**Plan Tracker** (`/tracker`) — one row per BOM (MOs merged), per-item stages and Achievement % (completion = MIN over the needed components' final stage).
+**Each line's first stage is recorded here, and the panels' Bending with it** (`TRACKER_RECORD_DEPT` in `lib/domain/constants.ts`, `LV_TRACKER_STAGES` in `lib/domain/lv.ts`): the transformers' **Fab** column opens for whoever holds Fabrication's key (`cut.edit`), on an MO's cell (`recordTrackerTotal`) or a BOM's merged row (`recordGroupOutput`, `source` "tracker"); the panels' **Punch** column — with a pressed part's Press — for whoever holds `lv.punching`, and their **Bend** column for whoever holds `lv.bending` (the owner's call).
+Fabrication is recorded on its Floor page as well (Floor → Fabrication, the lines the weekly plan asks of it by today — see [Daily worklists](04-daily-worklists.md)): the same figure, whichever screen it is typed on.
+Bending is recorded on both screens, the one total: the tracker's Bend column (`source` "tracker") and Floor → LV Bending (`source` "floor"), each behind `lv.bending` (`isLvFloorStage` against `isLvFloorOnlyStage`).
+Weld, SHB and Paint (the panels' Paint) only read on the tracker, each cell saying where it is recorded: every department after the first records on its **Floor page**, on the lines the department before handed over (see [Daily worklists](04-daily-worklists.md)).
+The actions refuse such a total typed on the tracker (`floorOnlyRefusal`, `lvFloorOnlyRefusal`); the Floor sends the same total behind the same department key (`source` "floor"), and the assistant records a later department the Floor's way.
+A cell takes the NEW total; the difference lands in today's Daily log on the MO, a lower total is a correction (on a closing the order's own rows are lowered, `takeBackRecorded`).
+A merged row's total fills what the **weekly plans** still ask of each MO first — the **oldest weekly plan first**, then the newer ones, each in the fill order (a plan listing an order again asks for the same pieces, not more) — then the rest up to each MO's room (`spreadWeeksFirst`, `getWeekPlansAsking`, `trackerWeekNeed`) — the cell previews which MO takes what.
+The panels' tracker records punching and bending the same way, each on its own key (`recordLvTotal`, `recordLvGroupTotal`).
+The panels' Plan Tracker is a screen of its own, switched on and off apart from the transformers', with its own Delivered column (see [Navigation](../navigation.md)).
+An LV order's menu (right-click) flags it as priority (`lv.priority` — a priority order comes first on the panels' Floor pages and carries a star beside its MO) and changes its required quantity (`lv.qty`), each behind the panels' own key; a merged code's menu flags all its open orders.
+A panel is punched, bent and painted: **the panels' welding stage left the app** — its column, its Floor page, its key (`lv.welding`), its shift-log department and its records (migration `20261118120000_drop_lv_welding`), and the chain reads delivered ≤ painted ≤ bent ≤ punched ≤ order.
+On a meter box's Box assy and Bottom cover assy — pressed after their punch — the Punch cell is split in two, Punch | Press, each typed on its own (`LV_PRESS`; the rule is under **Meter boxes part by part** in `docs/navigation.md`).
+**What belongs together is framed** on both sheets (the Cascade, `casc-head` / `casc-row` in `app/globals.css` — the same look as every grouped table, see `docs/layout.md`): an opened BOM is framed in the brand colour with its MOs tinted under it, and on the panels' sheet an order opened into its parts is framed again, a few pixels in, in the info colour with its parts tinted (`row-frame`, `part-row`) — on its own or inside its BOM's frame.
+The weekly view frames the same way: a project opened into its MOs sits with them in one frame in the brand colour, its MOs tinted (the same Cascade).
+The transformers' sheet has no rows under an MO (its components are columns), so there the frame is the BOM's.
+The weekly view reads only.
+On the weekly view the **core frame has no finishing column**: it is never painted, so its columns are Req, Fab, Weld, SHB and Dlvd, and it is finished by its shot blast (`weeklyStagesFor` in `lib/domain/weeklyPlanView.ts`).
+With only Painting picked in the Dept filter, the core frame shows its SHB column in its place.
+**Hide finished** on the weekly view leaves out what the measured stage has finished (`filterWeeklyDays`): the rows it finished, and in the rows left the components it finished (`weeklyCellDone`) — their cells read blank, and a component no row of the day still owes loses its columns.
+A project opened into its MOs hides its finished MOs the same way, and the day's totals, the component cards and each row's Done and monthly plan count only what is left on show.
+It opens on **this week's plan** — the plan of the week today falls in (`currentPlanNo` in `lib/domain/findPlan.ts`: the latest plan that has begun, the one that begins soonest before any has); next week's plan, imported early, is picked from the Week list ("latest") until its own week begins.
+The home dashboard's TR plan, the fabrication board and the assistant's weekly sheet and capacity check read the same plan when none is named.
+The order settings (specs, hold, priority, components, plan qty, close) stay on the tracker.
+An urgent order and an order on hold carry an icon beside their code (`RowMark` in `components/TrackerColumns.tsx`: a lightning, a pause), on the transformers' sheet and the panels' alike; the hold's reason, who held it and since when are the icon's tooltip, and a merged BOM row shows how many of its orders carry each.
+**Nothing is recorded on an order on hold until it is released** (`holdRefusal` in `lib/domain/hold.ts`), on the transformers and the panels alike.
+Its stage cells do not open on either tracker, and a worklist or machine card's record, a return and its re-delivery are refused with the same sentence (`recordOutput`, `recordTrackerTotal`, `recordLvTotal`, `returnToUpstream`, `redeliverReturn`).
+A merged BOM row leaves its held MOs out of the spread (`HELD_ROOM` in `lib/domain/groupSpread.ts`): the pieces go on, and a correction comes off, the other MOs only, and a row whose every MO is on hold does not open.
+The chain guard refuses the same for every other write (`checkOutputChain` in `lib/server/outputGuard.ts`): whatever would leave more on a held order than the ledger holds now.
+An admin's correction on the Daily log that only lowers a figure, deletes a row or moves its date still goes through.
+The assistant's recording tools refuse a held order on their cards, in the same words.
+Delivered is held like every other stage: its cell does not open on an order on hold.
+A release also lifts the hold of an order closed since (`setOrderHold`), so no order stays locked.
+A floor record must name its MO (`recordOutput`), and the Daily log adds no transformer row by hand (`addHandover` takes panels only), so no new MO-less output appears.
+An MO or a code clicked on any other screen opens here, searched for it; the Trace opens from this sheet's own links only (see [Navigation](../navigation.md)).
+Every number is click-through-traceable (`/trace`) to handover rows.
+The trace (`components/TraceView.tsx`) counts **sets and items, never pieces added up across items**: one bar (what is traced, the search, refresh, back, the details toggle), a strip of figures in sets (Ordered · Complete · Delivered · Remaining, and Open issues when there are any), then **Progress** — a row an item and a cell a stage (Fab · Weld · Shot blast · Paint · Delivered) with a first **Sets** row: the sets through each stage, per order the least among the items it needs (`setsThrough`, `stageSets`).
+Under it the records show one at a time from an icon switch — Ledger, Material, Plan orders — and a link that names one (`#material`) opens on it.
+The details beside them are the order's own (BOM, SOI, KVA, rating, plan months, family), a code's orders with their complete sets, and the open issues and remarks when there are any.
+The panels' trace (`components/LvTraceView.tsx`) has the same bar and strip, in panels, and one row of the panels through each stage.
+Under it, the trace's **Material** shows the order's (or the code's) material by the figures per order (`TraceMoMaterial`, `partMaterialRows`): one row a part and code — the BOM's quantity for a unit as last read, the figure set now ("mixed" when the code's orders differ), the units of the recorded closings with it, what they took and that against the BOM — a chip a part with its units closed of planned, and **Material window** opening the 🧱 window to read.
+Under that, only when the earlier nesting sheet carries the order, **Nesting sheet** shows the order's (or the code's) lines of the nesting sheet — the MATERIAL tab's columns as the person keeps them, with what they add up to and **Open in Material** — by its MO, its code under its SOI, or its SOI on a code no order of it carries (`traceMaterialMatch`).
+The panels' trace has no Material: the LV panels consume as their BOM says and keep no material sheet.
+Only for whoever may open the MATERIAL tab.
+No ETA, Complete or Left columns — forecasting every order made the sheet heavy.
+The sheet (both lines) opens on open orders: closed ones are sent only when **Status** is Closed or All (the table adds `?closed=1`), since they pile up month after month.
+Recording on a MERGED BOM row fills its MOs **one at a time**: the first order is closed to its own chain limit before the second is touched, then the third — never spread evenly — and a correction comes back off the LAST MOs first.
+The cell says which MOs the number will land on, in fill order, **before** it is saved; the preview and the write are the same functions (`lib/domain/groupSpread.ts`), so they cannot disagree.
+Nobody closes the delivered orders in bulk: the Close N delivered button is gone from both trackers and from the assistant.
+An order is closed and reopened by hand, from an order's or a BOM's right-click menu (Close order, Reopen) — nothing closes an order by itself.
+The **Status** cell holds no button: it reads Open or Closed (a merged row, how many are still open), and Open says in its tooltip to right-click the row to close it (`StatusCell` in `components/TrackerColumns.tsx`).
+A merged row's cell records exactly the figure it shows (the same eligible orders, the same capped totals), and an order whose quantity was lowered below what is already recorded is refused with a message instead of being written around.
+An order that closed by itself before (`MasterOrder.autoClosedAt`, `autoCloseOff`) keeps the stamp; closing or reopening it by hand clears both.
+A lower total typed on the Paint cell of an LV panel made in one piece — or on a merged BOM row's — is taken off the order's own painting records, newest first (`recordDelta` in `app/lv/actions.ts`, `takeBackRecorded` as the transformers').
+On an order made part by part the correction is written as its own row, as on every other stage.
+The grid is coloured by COMPONENT, not by stage: all four of an item's stage columns wear one wash, so twenty-four numbers read as six components instead of one field.
+The hues are ordered to separate NEIGHBOURING components best (every adjacent pair ≥ 8 ΔE OKLab in both themes; non-adjacent ones never touch).
+Colour is never the only cue — the item's header spans its columns and a strong divider closes each block, which is what carries the grouping where green and orange converge under colour blindness.
+The orders read in the FILL ORDER (`lib/domain/sheetOrder.ts`), the order a total typed on a BOM's merged row fills its MOs in: first the MO the weekly plans promised earliest (its first delivery date in any weekly plan;
+MOs no weekly plan promises come after), then the monthly plan sheet's own order (`MasterOrder.sheetMonth` / `sheetRow`, set by the monthly import) — the oldest plan month first, a carried MO keeping its row in the month that first listed it — then the sheet's rows.
+On the Plan Tracker a BOM's merged row fills what the newest weekly plan still asks of each MO first, in that order, and only then the rest up to each MO's room (`spreadWeekFirst`) — pieces past the week count on the monthly plan and fill the MOs' next weekly plan.
+Each weekly row also shows the monthly plan beside it:
+**Month req** (the orders' quantity — on a project's row every order its month's plan lists) and **Left** at the measured stage, over the whole order.
+A closed order counts in Month req and leaves nothing in Left, whatever its stages recorded.
+Recording more on ONE transformer MO while an MO ahead of it in that order still has room is refused with the MOs ahead (`aheadInFillOrder`, `RecordResult.outOfOrder`) until the person confirms (`useFillOrderGuard`) — on the machine cards, the tracker's cells and the assistant's cards — and the Daily log row then carries a note naming what it jumped over.
+Daily log rows of a BOM with no MO (the Daily log's form has no MO field) count on no order: the tracker lists the BOMs carrying them since their open orders came in (read-only there), and "Spread over its MOs" — on the Daily log, and the assistant's (`spreadLooseBomOutput`, `lib/domain/looseOutput.ts`) — puts them on the open MOs in the fill order within each MO's chain room — splitting a row when it must, never touching tank rows.
+Four spec columns ride along, all four **typed on the tracker and never imported**, so a re-import of the monthly plan can't blank or overwrite what the planner wrote:
+**Color** (RAL), **CRC** and **SFM** beside KVA, and **Fins** immediately before the Core Frame — it is a component welded onto the tank, not a spec, and it carries its own rose down the whole column (the one hue the stage tints, the status pills and the brand green leave free) so the eye finds it without counting across.
+Click a cell to type it.
+A merged BOM row shows a spec only when its MOs agree on it, "…" when they differ.
+All four export with the rest.
+**Delivered (Dlvd) is typed by hand on both lines** — the transformers' behind `tracker.delivered`, the panels' behind `lv.tracker.delivered` — on an MO's cell or a BOM's merged row (`recordTrackerTotal`, `recordGroupOutput`, `recordLvTotal`, `recordLvGroupTotal`), as a Daily log row like any other stage.
+An admin edits, re-dates or deletes a Delivered row on the Daily log, and the assistant records it with the tracker's own tools.
+The chain guard is unchanged: Delivered never passes the finish (painting, shot blast for a core frame, the panels' painting) and the order's quantity.
+The Delivered rows once entered from the transfer notes (`source` "mtr") stay as ordinary rows; where they stand ahead of the finish, the chain guard refuses only a change that widens it — Delivered raised or the finish lowered (`widensDeliveryLead` in `lib/server/outputGuard.ts`) — and the finish is recorded after it as usual.
+An account that held the older Delivered key holds `tracker.delivered` now (`LEGACY`).
+
+**The Close-out column** shows, per order and component, how much is marked Done on the Close-out log (feature 7) against the order's quantity, on the transformers' monthly sheet, the panels' sheet and the weekly plan.
+It sits after the making stages and before Delivered, in plum (`.closeout-col`), full when everything is closed (`.closeout-full`).
+Only the orders planned from October 2026 on are counted exactly (`isCloseoutExactOrder`, `CLOSEOUT_EXACT_FROM`); an older order reads "—".
+A merged row shows the sum over its counted MOs, and the Dept filter has a close-out pick that narrows the sheet to it.
+On the monthly sheet the cell links to the Close-out log searched for the MO, for an account that sees the log.
+The column is switched off like a screen, each line apart (`TRACKER_CLOSEOUT_TAB`, `TRACKER_LV_CLOSEOUT_TAB`).
+On the tracker each component reads Fab · Weld · SHB · Paint · **Dlvd**: made, then moved.
+
+**An empty sheet offers its first step** (both lines): with no order at all, a button to the monthly import on the Orders Registry, for an admin (`PageLink` in `components/PageLink.tsx` leaves itself out for an account that cannot open the page);
+with every order closed, a line pointing at **Status**; with filters hiding every row, **Clear the filters**.
+
+**Two people recording at once never count twice** (`lockOrder`, `lockOrders`, `recheckChainLocked` in `lib/server/outputGuard.ts`, tested).
+Every ledger row a person writes — a tracker cell, a merged BOM row, a worklist or machine card, a return and its re-delivery, the Daily log, the BOM's loose output put on its orders, the assistant through them — waits on its order's lock inside its transaction, on both lines.
+Under the lock the totals the change was measured from are read again and the chain is judged again: a cell whose total moved meanwhile saves nothing and says so, with the figure it reads now.
+A merged row holds every member order, always in the same order, reads them again and spreads the change over what they hold then; it saves nothing when the group's total moved or the pieces no longer fit.

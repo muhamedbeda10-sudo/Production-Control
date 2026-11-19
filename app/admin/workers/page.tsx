@@ -1,0 +1,26 @@
+import { redirect } from "next/navigation";
+import { getCurrentUser, hasPerm, guardTab } from "@/lib/server/auth";
+import { getAllWorkers } from "@/lib/server/workers";
+import { WorkersManager } from "./WorkersManager";
+import { ShiftHoursForm } from "@/components/ShiftHoursForm";
+import { getShiftHours } from "@/lib/server/data";
+
+export const metadata = { title: "Workers — ATC" };
+export const dynamic = "force-dynamic";
+
+export default async function WorkersPage() {
+  await guardTab("/admin/workers");
+  const me = await getCurrentUser();
+  if (!me) redirect("/login");
+  if (!hasPerm(me, "workers.manage")) redirect("/");
+
+  const [workers, hours] = await Promise.all([getAllWorkers(), getShiftHours()]);
+
+  // what a shift is worth sits with the people who work it — set by an admin
+  return (
+    <WorkersManager
+      workers={workers}
+      shiftHours={me.isAdmin ? <ShiftHoursForm short={hours.short} long={hours.long} overtime={hours.overtime} nightOvertime={hours.nightOvertime} /> : undefined}
+    />
+  );
+}

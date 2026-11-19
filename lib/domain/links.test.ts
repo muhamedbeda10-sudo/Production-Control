@@ -1,0 +1,120 @@
+import { describe, it, expect } from "vitest";
+import { orderHref, orderLanding, trackerHoldHref, trackerHref, traceHref } from "./links";
+
+describe("trackerHref", () => {
+  it("sends a weekly reader back to the WEEKLY table, not the monthly one", () => {
+    expect(trackerHref(30, "weekly")).toBe("/tracker?view=weekly&plan=30");
+  });
+
+  it("keeps the monthly link as it was — plan only, no view", () => {
+    expect(trackerHref(30)).toBe("/tracker?plan=30");
+  });
+
+  it("drops a missing or zero plan (plan 0 is the setup-balances bucket)", () => {
+    expect(trackerHref()).toBe("/tracker");
+    expect(trackerHref(0)).toBe("/tracker");
+    expect(trackerHref(0, "weekly")).toBe("/tracker?view=weekly");
+  });
+
+  it("names the monthly sheet outright for a link that must land on it, whatever the tab was left on", () => {
+    expect(trackerHref(0, "monthly", "TR")).toBe("/tracker?view=monthly&line=TR");
+    expect(trackerHref(0, "monthly")).toBe("/tracker?view=monthly");
+  });
+
+  it("opens a line's orders on hold on that line's tracker", () => {
+    expect(trackerHoldHref("LV")).toBe("/tracker?status=hold&line=LV");
+  });
+
+  it("ignores an unknown view rather than passing it through", () => {
+    expect(trackerHref(30, "quarterly")).toBe("/tracker?plan=30");
+  });
+});
+
+describe("traceHref", () => {
+  it("links a BOM and remembers the weekly origin", () => {
+    expect(traceHref({ bom: "B-4411" }, 30, "weekly")).toBe("/trace?bom=B-4411&plan=30&view=weekly");
+  });
+
+  it("links an MO", () => {
+    expect(traceHref({ mo: "MO-8010" })).toBe("/trace?mo=MO-8010");
+  });
+
+  it("prefers the MO when both are given — it is the narrower scope", () => {
+    expect(traceHref({ mo: "MO-8010", bom: "B-4411" })).toBe("/trace?mo=MO-8010");
+  });
+
+  it("falls back to the BOM when the MO is null or empty", () => {
+    expect(traceHref({ mo: null, bom: "B-4411" })).toBe("/trace?bom=B-4411");
+    expect(traceHref({ mo: "", bom: "B-4411" })).toBe("/trace?bom=B-4411");
+  });
+
+  it("escapes codes that are not URL-safe", () => {
+    // slashes and spaces appear in real BOM codes and must not split the query
+    expect(traceHref({ bom: "SAD 09/12" })).toBe("/trace?bom=SAD+09%2F12");
+  });
+});
+
+describe("links that name the product line", () => {
+  it("names the line on a tracker link, after the plan and view", () => {
+    expect(trackerHref(0, undefined, "LV")).toBe("/tracker?line=LV");
+    expect(trackerHref(30, "weekly", "TR")).toBe("/tracker?view=weekly&plan=30&line=TR");
+    expect(trackerHref(30, "weekly")).toBe("/tracker?view=weekly&plan=30");
+  });
+
+  it("names the line on a trace link when given, and leaves it out otherwise", () => {
+    expect(traceHref({ mo: "SF01/MO/1", line: "LV" })).toBe("/trace?mo=SF01%2FMO%2F1&line=LV");
+    expect(traceHref({ bom: "B 1", line: "TR" }, 30, "weekly")).toBe("/trace?bom=B+1&plan=30&view=weekly&line=TR");
+    expect(traceHref({ mo: "SF01/MO/1" })).toBe("/trace?mo=SF01%2FMO%2F1");
+  });
+});
+
+
+describe("orderHref", () => {
+  it("opens an order or a code on the Plan Tracker, not on its trace", () => {
+    expect(orderHref({ mo: "SF01/MO/1", line: "LV" })).toBe("/tracker/find?mo=SF01%2FMO%2F1&line=LV");
+    expect(orderHref({ bom: "SAD 09/12", line: "TR" })).toBe("/tracker/find?bom=SAD+09%2F12&line=TR");
+  });
+
+  it("opens a sales order's orders by its SOI — the MO, then the BOM, come first", () => {
+    expect(orderHref({ soi: "SOI-2291", line: "TR" })).toBe("/tracker/find?soi=SOI-2291&line=TR");
+    expect(orderHref({ bom: "B-1", soi: "SOI-2291" })).toBe("/tracker/find?bom=B-1");
+    expect(orderHref({ mo: "MO-1", soi: "SOI-2291" })).toBe("/tracker/find?mo=MO-1");
+  });
+
+  it("prefers the MO when both are given, and names no line it was not given", () => {
+    expect(orderHref({ mo: "MO-8010", bom: "B-4411" })).toBe("/tracker/find?mo=MO-8010");
+    expect(orderHref({ mo: null, bom: "B-4411" })).toBe("/tracker/find?bom=B-4411");
+  });
+});
+
+describe("orderLanding", () => {
+  const mo = { mo: "MO-1", bom: "", line: "TR" as const };
+  const bom = { mo: "", bom: "B-1", line: "LV" as const };
+
+  it("searches the tracker for an open order, the closed ones left out", () => {
+    expect(orderLanding(mo, { orders: 1, open: 1 }, true)).toEqual({ to: "tracker", line: "TR", text: "MO-1", closed: false });
+  });
+
+  it("asks for the closed orders when the order is closed, or the code has none open", () => {
+    expect(orderLanding(mo, { orders: 1, open: 0 }, true)).toMatchObject({ to: "tracker", closed: true });
+    expect(orderLanding(bom, { orders: 4, open: 0 }, true)).toEqual({ to: "tracker", line: "LV", text: "B-1", closed: true });
+    expect(orderLanding(bom, { orders: 4, open: 1 }, true)).toMatchObject({ closed: false });
+  });
+
+  it("searches the tracker for an SOI; with no order of it the search says so, and without the tracker one of its orders is traced", () => {
+    const soi = { mo: "", bom: "", soi: "SOI-9", soiMo: "MO-7", line: "TR" as const };
+    expect(orderLanding(soi, { orders: 3, open: 2 }, true)).toEqual({ to: "tracker", line: "TR", text: "SOI-9", closed: false });
+    expect(orderLanding(soi, { orders: 3, open: 0 }, true)).toMatchObject({ to: "tracker", closed: true });
+    expect(orderLanding(soi, { orders: 3, open: 2 }, false)).toEqual({ to: "trace", href: "/trace?mo=MO-7&line=TR" });
+    expect(orderLanding({ ...soi, soiMo: undefined }, { orders: 0, open: 0 }, true)).toEqual({ to: "tracker", line: "TR", text: "SOI-9", closed: false });
+  });
+
+  it("falls back to the trace for what the tracker has no row of", () => {
+    expect(orderLanding(mo, { orders: 0, open: 0 }, true)).toEqual({ to: "trace", href: "/trace?mo=MO-1&line=TR" });
+    expect(orderLanding(bom, { orders: 0, open: 0 }, true)).toEqual({ to: "trace", href: "/trace?bom=B-1&line=LV" });
+  });
+
+  it("keeps an account that does not see the tracker on the trace", () => {
+    expect(orderLanding(mo, { orders: 1, open: 1 }, false)).toEqual({ to: "trace", href: "/trace?mo=MO-1&line=TR" });
+  });
+});

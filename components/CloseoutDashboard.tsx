@@ -1,0 +1,390 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
+import { useSetParam } from "@/components/useSetParam";
+import { productColor, productInk } from "@/lib/domain/productColors";
+import {
+  BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid, LabelList,
+} from "recharts";
+import { ResponsiveContainer } from "@/components/charts/zoom";
+import { ChartCard, DeltaChip } from "@/components/charts/kit";
+import { DashGroup } from "@/components/DashboardLayout";
+import { segmentLabel, segmentValue, stackTotalValue, TotalLabel, type LabelBox } from "@/components/charts/labels";
+import { Badge } from "@/components/Badge";
+import { X } from "lucide-react";
+import { CloseoutInsightsSection } from "@/components/CloseoutInsights";
+import type { CloseoutInsights } from "@/lib/domain/closeoutInsights";
+import { axisWidth, describeDelta, niceScale, DELTA_MIN_BASE } from "@/lib/domain/chartScale";
+import {
+  periodLabel,
+  CLOSEOUT_COMPARE_LABEL,
+  type CloseoutDashboardData, type CloseoutSeries,
+} from "@/lib/domain/closeoutStats";
+
+// The Close-out dashboard — what was logged each day, by product. One period row
+// scopes everything below it: the headline numbers, a card per product (each
+// a click away from narrowing the whole dashboard to that product), how
+// the close-out is going (components/CloseoutInsights.tsx: close-rate gauge,
+// funnel, status donut, lead time, aging, burn-up, BOM mix), the stacked
+// columns per day (every count written on its segment), one small chart per
+// product, and totals and closed-vs-open. Every segment carries its count, so
+// no value hangs on the hover; the assistant makes the Excel of the numbers.
+
+// Every product wears its ONE colour from the app's product map
+// (lib/domain/productColors.ts) — the same here as on the Plan Tracker and
+// the KPI cards, whatever else the period holds. A name outside the map
+// (and "Other", a row with no product) reads grey.
+type Palette = { color: (s: CloseoutSeries) => string; ink: (s: CloseoutSeries) => string };
+const PAL: Palette = { color: (s) => productColor(s), ink: (s) => productInk(s) };
+
+const fmt = (n: number) => (Number.isInteger(n) ? n.toLocaleString("en") : n.toLocaleString("en", { maximumFractionDigits: 1 }));
+
+/** A legend in OUR series order, with text in the text colour — recharts would
+ *  sort it alphabetically and paint each name in its series colour. */
+type LegendItem = { value: string; color: string };
+function legendProps(items: LegendItem[]): ComponentProps<typeof Legend> {
+  const order = items.map((i) => i.value);
+  return {
+    wrapperStyle: { fontSize: 12 },
+    iconType: "square",
+    iconSize: 10,
+    formatter: (value: unknown) => <span className="text-foreground">{String(value)}</span>,
+    itemSorter: (item: { value?: unknown }) => order.indexOf(String(item.value)),
+  } as ComponentProps<typeof Legend>;
+}
+
+/** The day axis: recharts drops whichever labels would collide (keeping the
+ *  first and last), so a label is always readable and never overlaps. */
+const DAY_AXIS = { interval: "preserveStartEnd", minTickGap: 14 } as const;
+
+// ---- labels written on the marks ----
+
+/** A side-by-side bar's own figure on its cap. */
+function TopLabel(p: LabelBox) {
+  const v = Number(p.value ?? 0);
+  if (!v) return null;
+  return (
+    <text x={Number(p.x) + Number(p.width ?? 0) / 2} y={Number(p.y)} dy={-4} textAnchor="middle" fontSize={11} fontWeight={700} fill="var(--foreground)" pointerEvents="none">
+      {fmt(v)}
+    </text>
+  );
+}
+
+// ---- headline numbers and the product cards ----
+
+function Delta({ cur, prev, suffix = "" }: { cur: number; prev: number | null; suffix?: string }) {
+  const dv = describeDelta(cur, prev);
+  if (dv.kind === "none") return null;
+  const title = `Compared period: ${fmt(prev!)}${suffix}`;
+  if (dv.kind === "new") return <Badge title={title}>new</Badge>;
+  if (dv.kind === "same") return <DeltaChip value={0} title={title} />;
+  // under DELTA_MIN_BASE before, the change is told in pieces, not %
+  return dv.kind === "pct"
+    ? <DeltaChip value={dv.pct} unit="%" up="good" title={title} />
+    : <DeltaChip value={dv.diff} unit={suffix || " pcs"} up="good" title={`${title} — under ${DELTA_MIN_BASE} before, so the change is shown in pieces, not %`} />;
+}
+
+/** A dozen-ish thin bars of the product's daily quantity — a shape, not a chart. */
+function Sparkline({ values, color }: { values: number[]; color: string }) {
+  const max = Math.max(1, ...values);
+  const n = values.length;
+  const w = 100, h = 28, gap = n > 40 ? 0.4 : 1;
+  const bw = Math.max(0.6, w / n - gap);
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="w-full h-7 block" aria-hidden="true">
+      {values.map((v, i) => {
+        const bh = v > 0 ? Math.max(1.5, (v / max) * h) : 0;
+        return <rect key={i} x={i * (w / n)} y={h - bh} width={bw} height={bh} fill={color} opacity={v > 0 ? 1 : 0} rx={0.6} />;
+      })}
+    </svg>
+  );
+}
+
+const CARD_MIN = 176; // px — a card never gets narrower than its name and figure
+const CARD_GAP = 12;
+
+/** Equal cards that fill the row's whole width. When they need more than one
+ *  row the rows are balanced (9 cards → 5 + 4, not 7 + 2), so no row is left
+ *  with a long empty tail. */
+function useBalancedColumns(n: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      const max = Math.max(1, Math.floor((el.clientWidth + CARD_GAP) / (CARD_MIN + CARD_GAP)));
+      const rows = Math.ceil(n / max);
+      setCols(Math.ceil(n / rows));
+    };
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [n]);
+  const style = cols ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } : undefined;
+  return [ref, style] as const;
+}
+
+/** The product the dashboard is narrowed to lives in the URL (`product=`),
+ *  beside the BOM and the period, so a narrowed view can be shared and the
+ *  back button undoes a click. */
+function useProductFilter() {
+  const set = useSetParam();
+  return useCallback((product: CloseoutSeries | null) => set("product", product ?? ""), [set]);
+}
+
+/**
+ * A card per product the period holds — every product, whatever the
+ * narrowing, so the cards are also the way between products. Each is a
+ * toggle: a click narrows every chart and figure below to that
+ * product; a click on the chosen card (or on "every product") widens
+ * back. The card's own figures are the product's share of the WHOLE period
+ * (lib/domain/closeoutStats.ts: `products`), so they hold still while the
+ * narrowing moves.
+ */
+function ProductCards({ d, pal }: { d: CloseoutDashboardData; pal: Palette }) {
+  const products = d.products;
+  const [gridRef, gridStyle] = useBalancedColumns(products.length);
+  const setProduct = useProductFilter();
+  return (
+    <div ref={gridRef} className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]" style={gridStyle}>
+      {products.map((t) => {
+        const s = t.series;
+        const on = d.product === s;
+        const best = Math.max(0, ...t.daily);
+        return (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setProduct(on ? null : s)}
+            aria-pressed={on}
+            title={on ? `Showing ${s} only — click to show every product` : `Show ${s} only`}
+            className={`min-w-0 text-start bg-surface border rounded-xl px-4 py-3 border-t-4 cursor-pointer transition-shadow hover:shadow-md ${on ? "ring-2 ring-[var(--foreground)]" : ""}`}
+            style={{ borderTopColor: pal.color(s) }}
+          >
+            <span className="flex items-center gap-2 text-xs font-bold text-muted">
+              <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: pal.color(s) }} />
+              <span className="truncate">{s}</span>
+              {on && <span className="ms-auto filter-label text-brand-ink">only</span>}
+            </span>
+            <span className="flex items-baseline gap-2">
+              <span className="text-[26px] font-semibold leading-tight ltr">{fmt(t.qty)}</span>
+              <span className="text-xs text-muted">{t.rows} row{t.rows === 1 ? "" : "s"} · {t.share}%</span>
+            </span>
+            <span className="block min-h-[1rem]"><Delta cur={t.qty} prev={t.prevQty} /></span>
+            <span className="block mt-1.5"><Sparkline values={t.daily} color={pal.color(s)} /></span>
+            <span className="block text-[11px] text-muted mt-0.5">best day {fmt(best)}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---- chart pieces ----
+
+function ChartScroller({ minWidth, height, children }: { minWidth: number; height: number; children: React.ReactElement }) {
+  return (
+    <div className="overflow-x-auto viz">
+      <div style={{ minWidth, height }}>
+        <ResponsiveContainer width="100%" height="100%">{children}</ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
+type TipRow = { name?: string | number; value?: number | string; color?: string; dataKey?: string | number };
+
+/** Value first, series second; a short stroke of the series colour keys each row. */
+function Tip({ active, label, payload, total }: { active?: boolean; label?: string | number; payload?: TipRow[]; total?: boolean }) {
+  if (!active || !payload || payload.length === 0) return null;
+  const rows = payload.filter((p) => Number(p.value) > 0);
+  const sum = payload.reduce((a, p) => a + Number(p.value ?? 0), 0);
+  return (
+    <div className="chart-tip bg-surface border rounded-lg shadow-md px-3 py-2 text-xs min-w-[10rem]">
+      <div className="font-bold mb-1">{String(label)}</div>
+      {rows.length === 0 && <div className="text-muted">nothing logged</div>}
+      {rows.map((p) => (
+        <div key={String(p.dataKey ?? p.name)} className="flex items-center gap-2 py-0.5">
+          <span className="inline-block w-3 h-0.5 rounded" style={{ background: p.color }} />
+          <span className="font-extrabold tabnum ltr">{fmt(Number(p.value))}</span>
+          <span className="text-muted">{String(p.name)}</span>
+        </div>
+      ))}
+      {total && rows.length > 1 && (
+        <div className="flex items-center gap-2 pt-1 mt-1 border-t">
+          <span className="inline-block w-3" />
+          <span className="font-extrabold tabnum ltr">{fmt(sum)}</span>
+          <span className="text-muted">total</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DailyByProduct({ d, present, pal }: { d: CloseoutDashboardData; present: CloseoutSeries[]; pal: Palette }) {
+  const data = d.days.map((p) => ({ label: p.label, ...p.bySeries }));
+  const n = d.days.length;
+  const top = Math.max(0, ...d.days.map((p) => present.reduce((a, s) => a + Number(p.bySeries[s] ?? 0), 0)));
+  const y = niceScale(top);
+  return (
+    <ChartScroller minWidth={Math.max(560, n * 34)} height={340}>
+      <BarChart data={data} margin={{ top: 18, right: 16, left: 0, bottom: 0 }} barCategoryGap="25%">
+        <CartesianGrid vertical={false} />
+        <XAxis dataKey="label" tick={{ fontSize: 11 }} {...DAY_AXIS} tickLine={false} />
+        <YAxis domain={[0, y.max]} ticks={y.ticks} allowDecimals={false} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} width={axisWidth(y.max)} />
+        <Tooltip content={<Tip total />} cursor={{ fill: "var(--surface-2)" }} />
+        <Legend {...legendProps(present.map((s) => ({ value: s, color: pal.color(s) })))} />
+        {present.map((s, i) => (
+          <Bar
+            key={s} dataKey={s} name={s} stackId="qty" fill={pal.color(s)}
+            stroke="var(--surface)" strokeWidth={2} maxBarSize={28}
+            radius={i === present.length - 1 ? [4, 4, 0, 0] : 0}
+            isAnimationActive={false}
+          >
+            <LabelList valueAccessor={segmentValue(s, present)} content={segmentLabel(pal.ink(s))} />
+            <LabelList valueAccessor={stackTotalValue(s, present)} content={TotalLabel} />
+          </Bar>
+        ))}
+      </BarChart>
+    </ChartScroller>
+  );
+}
+
+function ProductTotals({ d }: { d: CloseoutDashboardData }) {
+  const data = d.totals.map((t) => ({ series: t.series, qty: t.qty, label: `${fmt(t.qty)}  ·  ${t.share}%` }));
+  return (
+    <ChartScroller minWidth={360} height={Math.max(160, 30 + data.length * 36)}>
+      <BarChart data={data} layout="vertical" margin={{ top: 4, right: 84, left: 8, bottom: 0 }} barCategoryGap="35%">
+        <CartesianGrid horizontal={false} />
+        <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+        <YAxis type="category" dataKey="series" tick={{ fontSize: 12 }} width={100} axisLine={false} tickLine={false} />
+        <Tooltip content={<Tip />} cursor={{ fill: "var(--surface-2)" }} />
+        <Bar dataKey="qty" name="Qty" maxBarSize={24} radius={[0, 4, 4, 0]} isAnimationActive={false} fill="var(--brand)">
+          <LabelList dataKey="label" position="right" fontSize={11} fill="var(--foreground)" />
+        </Bar>
+      </BarChart>
+    </ChartScroller>
+  );
+}
+
+/** Logged beside closed, per day — two columns, because a close lands on the
+ *  day the status went to Done, not on the day the row was logged. */
+function LoggedVsClosed({ d }: { d: CloseoutDashboardData }) {
+  const data = d.days.map((p) => ({ label: p.label, Logged: p.loggedQty, Closed: p.doneQty }));
+  const n = d.days.length;
+  const yMax = Math.max(1, ...d.days.map((p) => Math.max(p.loggedQty, p.doneQty)));
+  const y = niceScale(yMax);
+  return (
+    <ChartScroller minWidth={Math.max(420, n * 22)} height={240}>
+      <BarChart data={data} margin={{ top: 14, right: 16, left: 0, bottom: 0 }} barCategoryGap="25%" barGap={2}>
+        <CartesianGrid vertical={false} />
+        <XAxis dataKey="label" tick={{ fontSize: 11 }} {...DAY_AXIS} tickLine={false} />
+        <YAxis domain={[0, y.max]} ticks={y.ticks} allowDecimals={false} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} width={axisWidth(y.max)} />
+        <Tooltip content={<Tip />} cursor={{ fill: "var(--surface-2)" }} />
+        <Legend {...legendProps([{ value: "Logged", color: "var(--viz-other)" }, { value: "Closed", color: "var(--brand)" }])} />
+        <Bar dataKey="Logged" fill="var(--viz-other)" maxBarSize={18} radius={[3, 3, 0, 0]} isAnimationActive={false}>
+          <LabelList dataKey="Logged" content={TopLabel} />
+        </Bar>
+        <Bar dataKey="Closed" fill="var(--brand)" maxBarSize={18} radius={[3, 3, 0, 0]} isAnimationActive={false}>
+          <LabelList dataKey="Closed" content={TopLabel} />
+        </Bar>
+      </BarChart>
+    </ChartScroller>
+  );
+}
+
+// ---- the page body ----
+
+export function CloseoutDashboard({ data: d }: { data: CloseoutDashboardData & { insights: CloseoutInsights } }) {
+  const present = d.series;
+  const pal = PAL;
+  const title = periodLabel(d.period);
+  const setProduct = useProductFilter();
+  // a narrowed dashboard must say so on the page, not only in the picker —
+  // printed or screenshotted, the numbers are otherwise the whole plant's
+  const bomLabel = d.bom === null ? null : d.bom === "" ? "rows with no known BOM" : d.bom;
+  const prevTitle = d.previous ? periodLabel({ range: "custom", fromISO: d.previous.fromISO, toISO: d.previous.toISO }) : null;
+  const closedBasis = d.basis === "closed";
+  const word = closedBasis ? "closed" : "logged";
+
+  if (d.kpi.rows === 0) {
+    const other = closedBasis
+      ? d.kpi.loggedRows > 0 ? ` ${d.kpi.loggedRows} row(s) were logged in it — switch to "Logged day" to see them.` : ""
+      : d.kpi.doneRows > 0 ? ` ${d.kpi.doneRows} row(s) were closed in it — switch to "Closed day" to see them.` : "";
+    const narrowed = [bomLabel ? "on this BOM" : "", d.product ? `for ${d.product}` : ""].filter(Boolean).join(" ");
+    const wider = [bomLabel ? "another BOM" : "", d.product ? "another product" : ""].filter(Boolean);
+    return (
+      <div className="space-y-3">
+        {(bomLabel || d.product) && (
+          <p className="text-sm text-muted">
+            {title}
+            {bomLabel && <> · <b className="text-foreground">{bomLabel}</b></>}
+            {d.product && <> · <b className="text-foreground">{d.product}</b></>}
+          </p>
+        )}
+        {/* the cards stay: they are the way to another product, or to all of them */}
+        {d.products.length > 0 && <ProductCards d={d} pal={pal} />}
+        <p className="text-sm text-muted bg-surface border rounded-xl p-4 flex flex-wrap items-center gap-2">
+          <span>Nothing {word} {narrowed ? `${narrowed} ` : ""}in this period.{other} {other ? "" : `Pick a wider one${wider.length ? ` or ${wider.join(" or ")}` : ""}.`}</span>
+          {d.product && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setProduct(null)}>Show every product</button>}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* the period is on the date bar; the line says only how the figures
+          are narrowed (a BOM, a product) — and, hidden, what they compare with */}
+      {(bomLabel || d.product) && (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-sm flex flex-wrap items-center gap-x-1 gap-y-1">
+          <span className="font-bold">{title}</span>
+          {bomLabel && <span> · BOM <b className="text-brand-ink">{bomLabel}</b></span>}
+          {d.product && (
+            <span>
+              {" "}· <button type="button" className="pill pill-muted cursor-pointer" onClick={() => setProduct(null)} title="Show every product" aria-label={`${d.product} only — show every product`}>
+                <span className="inline-block w-2 h-2 rounded-sm" style={{ background: pal.color(d.product) }} /> {d.product} only <X size={11} aria-hidden />
+              </button>
+            </span>
+          )}
+          {prevTitle && <span className="explain text-muted"> · compared with {prevTitle}{d.compare !== "prev" ? ` (${CLOSEOUT_COMPARE_LABEL[d.compare].toLowerCase()})` : ""}</span>}
+        </div>
+      </div>
+      )}
+
+      <DashGroup id="closeout.charts" kind="cards" from="lg" items={[
+        { id: "closeout.products", span: 12, node: (
+      <section>
+              <h2>
+                Per product · {word}<span className="explain"> · {d.product ? "click the chosen card to show every product" : "click a card to show that product only"}</span>
+              </h2>
+              <ProductCards d={d} pal={pal} />
+            </section>
+        ) },
+        { id: "closeout.perDay", span: 12, node: (
+            <ChartCard title={`Quantity ${word} per day, by product`} about={`Each column is a day (the day rows were ${word}); every segment carries its count, the cap the day's total. Hover a column for the full breakdown.`}>
+              <DailyByProduct d={d} present={present} pal={pal} />
+            </ChartCard>
+        ) },
+        { id: "closeout.insights", span: 12, node: (
+      <CloseoutInsightsSection
+              ins={d.insights}
+              colorOf={(product) => pal.color(product)}
+            />
+        ) },
+        { id: "closeout.totals", span: 5, node: (
+              <ChartCard title="Totals per product" about={`Quantity ${word} and share of the period.`}>
+                <ProductTotals d={d} />
+              </ChartCard>
+        ) },
+        { id: "closeout.loggedClosed", span: 7, node: (
+              <ChartCard title="Logged vs closed, per day" about="Logged on entry · closed when Done · a cancelled row counts on neither">
+                <LoggedVsClosed d={d} />
+              </ChartCard>
+        ) },
+      ]} />
+    </div>
+  );
+}

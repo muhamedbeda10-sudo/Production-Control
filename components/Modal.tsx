@@ -1,0 +1,171 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { X, type LucideIcon } from "lucide-react";
+
+// A centred popup over a dimmed page: Escape or a click on the dim closes it
+// (unless `busy` — a save in flight is not abandoned half-way), the page
+// behind stops scrolling, and focus moves into it and back out when it
+// closes. Only its body scrolls, under a title that stays; a body whose
+// table sits straight in it (TableFrame) lets the table take the rest of the
+// window and scroll in its own frame instead — one scroll, with what is above
+// the table (tabs, counts, toggles) kept in view (app/globals.css,
+// .modal-body). It is drawn straight into the page's <main> (a portal) — where the
+// app's control and table styles live — so it can be opened from anywhere,
+// a table row included, without breaking the markup there. Only ever
+// rendered in the browser (after a click, or a poll's news), so the document
+// is there. Popups stack: one opened over another takes Escape and Tab alone
+// until it closes.
+
+/** The open popups, the last one on top — the only one the keys reach. */
+const stack: object[] = [];
+
+export const FOCUSABLE = "a[href], button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+
+// Keeps Tab and Shift+Tab inside `box` while it is open as a dialog: the page
+// behind is only dimmed, not inert, so without this the keys walk focus out
+// into it. Called from a keydown handler; a key other than Tab is left alone.
+// Focus that is already outside the box (or on the box itself) goes to its
+// first or last control, so the trap also recovers it.
+export function trapTab(ev: KeyboardEvent, box: HTMLElement | null) {
+  if (ev.key !== "Tab" || !box) return;
+  const items = Array.from(box.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null || el === document.activeElement);
+  if (items.length === 0) { ev.preventDefault(); box.focus(); return; }
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement as HTMLElement | null;
+  const inside = active !== null && active !== box && box.contains(active);
+  if (ev.shiftKey) {
+    if (!inside || active === first) { ev.preventDefault(); last.focus(); }
+  } else if (!inside || active === last) { ev.preventDefault(); first.focus(); }
+}
+
+/** What a popup is about — its colour: the icon's tile and the line over the
+ *  head. One per area of the app, the same wherever that area's popups open:
+ *  `brand` planning and production, `closeout` anything of the ERP's, `material`
+ *  stock and consumption, `people` workers and accounts, `ai` the assistant,
+ *  `settings` the admin's lists, `danger` a destructive question. */
+export type ModalTone = "brand" | "closeout" | "material" | "people" | "ai" | "settings" | "danger";
+
+/** A titled group inside a popup's body — a form's "who", "when", "what": a
+ *  small heading in the popup's colour over its fields. */
+export function ModalSection({ title, hint, children, className = "" }: { title: React.ReactNode; hint?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={`modal-section ${className}`}>
+      <header className="modal-section-head">
+        <h3 className="modal-section-title">{title}</h3>
+        {hint && <p className="modal-section-hint">{hint}</p>}
+      </header>
+      <div className="modal-section-body">{children}</div>
+    </section>
+  );
+}
+
+/** A popup's buttons, in a bar that stays at its foot while the body scrolls:
+ *  the way out on the left of the main action, at the end. `start`: what sits
+ *  at the other end (a count, a note, a secondary link). */
+export function ModalActions({ children, start, className = "" }: { children: React.ReactNode; start?: React.ReactNode; className?: string }) {
+  return (
+    <div className={`modal-actions ${className}`}>
+      {start && <div className="modal-actions-start">{start}</div>}
+      {children}
+    </div>
+  );
+}
+
+export function Modal({
+  title,
+  sub,
+  icon: Icon,
+  tone = "brand",
+  onClose,
+  busy = false,
+  width = "max-w-2xl",
+  focusField = true,
+  quiet = false,
+  children,
+}: {
+  title: React.ReactNode;
+  sub?: React.ReactNode;
+  /** The popup's icon, in a tile of its tone's colour beside the title. */
+  icon?: LucideIcon;
+  tone?: ModalTone;
+  onClose: () => void;
+  /** A save is running: the popup stays until it answers. */
+  busy?: boolean;
+  width?: string;
+  /** Focus the first field when it opens — a form's. A list whose rows hold
+   *  controls passes false: the popup itself takes the focus, so it does not
+   *  open scrolled to the first row's control with the keys on it. Read when
+   *  it opens; a later change is not followed. */
+  focusField?: boolean;
+  /** It opened by itself (news), not from a click: the focus stays where the
+   *  person is — a figure half typed in a cell is not recorded by the popup
+   *  taking the focus from it. Tab still comes into the popup. Read when it
+   *  opens. */
+  quiet?: boolean;
+  children: React.ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  const busyRef = useRef(busy);
+  const focusFieldRef = useRef(focusField);
+  const quietRef = useRef(quiet);
+  useEffect(() => {
+    closeRef.current = onClose;
+    busyRef.current = busy;
+  });
+
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    // the first field (unless told not to), or the body — the part that
+    // scrolls, so the keys (arrows, Page Down) scroll it from the start
+    const first = focusFieldRef.current ? box.current?.querySelector<HTMLElement>("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])") : null;
+    if (!quietRef.current) (first ?? body.current ?? box.current)?.focus();
+    const me = {};
+    stack.push(me);
+    const onKey = (ev: KeyboardEvent) => {
+      // a popup opened over this one: Escape and Tab are that one's, so this
+      // one neither closes with it nor pulls the focus back
+      if (stack[stack.length - 1] !== me) return;
+      if (ev.key === "Escape" && !busyRef.current) closeRef.current();
+      trapTab(ev, box.current);
+    };
+    // the Escape is the box's: marked handled before anything under it (the
+    // assistant's or the inbox's window) reads it, so only the box closes
+    const claim = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") ev.preventDefault();
+    };
+    window.addEventListener("keydown", claim, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", claim, true);
+      window.removeEventListener("keydown", onKey);
+      stack.splice(stack.indexOf(me), 1);
+      document.body.style.overflow = overflow;
+      before?.focus?.();
+    };
+  }, []);
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 grid place-items-center p-3 no-print" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}>
+      <button type="button" aria-label="Close" tabIndex={-1} onClick={() => { if (!busy) onClose(); }} className="modal-scrim cursor-default" />
+      <div ref={box} tabIndex={-1} className={`modal-box modal-tone-${tone} relative w-full ${width} max-h-[92dvh] flex flex-col overflow-hidden bg-surface border rounded-xl shadow-lg outline-none`}>
+        <div className="modal-head">
+          {Icon && <span className="modal-icon" aria-hidden><Icon size={18} /></span>}
+          <div className="min-w-0 flex-1">
+            <div role="heading" aria-level={2} className="modal-title">{title}</div>
+            {sub && <p className="modal-sub">{sub}</p>}
+          </div>
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" title="Close" className="modal-close icon-btn"><X size={16} aria-hidden /></button>
+        </div>
+        <div ref={body} tabIndex={-1} className="modal-body flex-1 min-h-0 overflow-y-auto p-4 outline-none">{children}</div>
+      </div>
+    </div>,
+    document.querySelector("main") ?? document.body,
+  );
+}
