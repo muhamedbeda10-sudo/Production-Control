@@ -122,7 +122,7 @@ describe("a chat already under way", () => {
 });
 
 describe("a paused turn", () => {
-  it("is sent back as it is and the model carries on — both halves kept", async () => {
+  it("is sent back as it is and the model carries on — both halves kept, as one message", async () => {
     const text = vi.fn();
     h.stream
       .mockReturnValueOnce(reply([{ type: "server_tool_use", id: "srvtoolu_1", name: "tool_search_tool_bm25", input: { query: "sheet job" } }], "pause_turn"))
@@ -131,7 +131,47 @@ describe("a paused turn", () => {
     expect(h.stream).toHaveBeenCalledTimes(2);
     const second = h.stream.mock.calls[1][0].messages as AiMessageParam[];
     expect(second[second.length - 1]).toEqual({ role: "assistant", content: [{ type: "server_tool_use", id: "srvtoolu_1", name: "tool_search_tool_bm25", input: { query: "sheet job" } }] });
-    expect(r.added.map((m) => m.role)).toEqual(["user", "system", "assistant", "assistant"]);
+    // the rest joins the paused half: one message, the search with its result
+    expect(r.added.map((m) => m.role)).toEqual(["user", "system", "assistant"]);
+    expect((r.added[2].content as unknown as Block[]).map((b) => b.type)).toEqual(["server_tool_use", "text"]);
     expect(r.error).toBeUndefined();
+  });
+
+  it("keeps the paused search and its result in one message when the model then calls a tool", async () => {
+    const use = { type: "server_tool_use", id: "srvtoolu_1", name: "tool_search_tool_bm25", input: { query: "record output" } };
+    const found = { type: "tool_search_tool_result", tool_use_id: "srvtoolu_1", content: { type: "tool_search_tool_search_result", tool_references: [{ type: "tool_reference", tool_name: "record_output" }] } };
+    h.stream
+      .mockReturnValueOnce(reply([use], "pause_turn"))
+      .mockReturnValueOnce(reply([found, { type: "tool_use", id: "toolu_1", name: "record_output", input: {} }], "tool_use"))
+      .mockReturnValueOnce(reply([{ type: "text", text: "Recorded." }]));
+    const r = await run();
+    expect(r.error).toBeUndefined();
+    const third = h.stream.mock.calls[2][0].messages as AiMessageParam[];
+    // no two assistant messages in a row, and the search sits with its result
+    for (let i = 1; i < third.length; i++) expect(third[i].role === "assistant" && third[i - 1].role === "assistant").toBe(false);
+    const withSearch = third.find((m) => Array.isArray(m.content) && (m.content as unknown as Block[]).some((b) => b.type === "server_tool_use"))!;
+    expect((withSearch.content as unknown as Block[]).map((b) => b.type)).toEqual(["server_tool_use", "tool_search_tool_result", "tool_use"]);
+  });
+
+  it("mends a chat kept before the fix: the halves joined, a search with no result dropped", async () => {
+    h.stream.mockReturnValue(reply([{ type: "text", text: "Done." }]));
+    const use = (id: string) => ({ type: "server_tool_use", id, name: "tool_search_tool_bm25", input: { query: "x" } });
+    const found = (id: string) => ({ type: "tool_search_tool_result", tool_use_id: id, content: { type: "tool_search_tool_search_result", tool_references: [{ type: "tool_reference", tool_name: "record_output" }] } });
+    const history = [
+      { role: "user", content: [{ type: "text", text: "first" }] },
+      { role: "assistant", content: [use("a")] },
+      { role: "assistant", content: [found("a"), { type: "text", text: "One." }] },
+      { role: "user", content: [{ type: "text", text: "second" }] },
+      { role: "assistant", content: [{ type: "text", text: "Looking." }, use("b")] },
+      { role: "assistant", content: [{ type: "text", text: "Cut off. This answer did not finish" }] },
+    ] as unknown as AiMessageParam[];
+    const kept = JSON.stringify(history);
+    await run({ history });
+    const sent = h.stream.mock.calls[0][0].messages as AiMessageParam[];
+    const types = (m: AiMessageParam) => (m.content as unknown as Block[]).map((b) => b.type);
+    expect(sent.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user", "system"]);
+    expect(types(sent[1])).toEqual(["server_tool_use", "tool_search_tool_result", "text"]);
+    expect(types(sent[3])).toEqual(["text", "text"]);
+    expect(JSON.stringify(history)).toBe(kept);
   });
 });
