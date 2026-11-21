@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { prisma } from "@/lib/db";
-import { loadAllSchedules, loadHolidays, loadMasterOrders } from "./loads";
+import { loadAllSchedules, loadMasterOrders } from "./loads";
 import { factoryDayISO, factoryToday, toISODate } from "@/lib/domain/dates";
 import { isPaintExempt, type Item, ITEMS } from "@/lib/domain/constants";
 import { tierForOrder, itemHoursFor } from "@/lib/domain/stdEngine";
@@ -16,19 +16,15 @@ import { getMasterTracker } from "./masterTracker";
 const RATE_WINDOW_WD = 14;
 
 const DAY = 86400000;
-const isWorkday = (d: Date, off: Set<string>) => d.getUTCDay() !== 5 && !off.has(toISODate(d));
-
-/** The last `n` working days up to yesterday, oldest first, and the holidays. */
-async function pastWorkingDays(n: number): Promise<{ days: Date[]; holidays: Set<string> }> {
-  const holidays = new Set((await loadHolidays()).map((h) => toISODate(h.date)));
+/** The last `n` working days (Fridays off) up to yesterday, oldest first. */
+function pastWorkingDays(n: number): { days: Date[] } {
   const days: Date[] = [];
   let d = factoryToday();
-  // a guard against a calendar of holidays only
-  for (let guard = 0; days.length < n && guard < n * 4 + 30; guard++) {
+  while (days.length < n) {
     d = new Date(d.getTime() - DAY);
-    if (isWorkday(d, holidays)) days.unshift(d);
+    if (d.getUTCDay() !== 5) days.unshift(d);
   }
-  return { days, holidays };
+  return { days };
 }
 
 /** Std-hours EARNED per ETA stage on each day from `start` to before `endExclusive`. */
@@ -72,7 +68,7 @@ async function earnedByDay(start: Date, endExclusive: Date): Promise<Map<string,
 /** The plant's ACTUAL std-hours per working day per ETA stage, over the last
  *  RATE_WINDOW_WD working days (ending yesterday). */
 export const getStageRates = cache(async (): Promise<{ rates: Record<EtaStage, number>; sigma: Record<EtaStage, number>; windowDays: number }> => withLine("TR", async () => {
-  const { days } = await pastWorkingDays(RATE_WINDOW_WD);
+  const { days } = pastWorkingDays(RATE_WINDOW_WD);
   const wd = days.length;
   if (wd === 0) return { rates: { cut: 0, weld: 0, finish: 0 }, sigma: { cut: 0, weld: 0, finish: 0 }, windowDays: 0 };
   // up to today, not counting it: output booked on yesterday's off day counts too
@@ -112,18 +108,16 @@ export interface EtaBase {
   rates: Record<EtaStage, number>;
   sigma: Record<EtaStage, number>; // day-to-day scatter of the same rates
   windowDays: number;
-  holidayISOs: string[];
   todayISO: string;
 }
 
 // Engineering standard times and this flow model are TR-specific, regardless of the line on screen.
 export const getEtaBase = cache(async (): Promise<EtaBase> => withLine("TR", async () => {
-  const [tracker, std, { rates, sigma, windowDays }, schedules, holidayRows, masters] = await Promise.all([
+  const [tracker, std, { rates, sigma, windowDays }, schedules, masters] = await Promise.all([
     getMasterTracker(),
     getStdData(),
     getStageRates(),
     loadAllSchedules(),
-    loadHolidays(),
     loadMasterOrders(),
   ]);
   const masterByMo = new Map(masters.map((m) => [m.mo, m]));
@@ -189,7 +183,6 @@ export const getEtaBase = cache(async (): Promise<EtaBase> => withLine("TR", asy
     rates,
     sigma,
     windowDays,
-    holidayISOs: holidayRows.map((h) => toISODate(h.date)),
     todayISO: factoryDayISO(new Date()),
   };
 }));

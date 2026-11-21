@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   prisma: { planSchedule: { findMany: vi.fn() }, handoverEntry: { findMany: vi.fn() } },
-  orders: vi.fn(), std: vi.fn(), capacity: vi.fn(), holidays: vi.fn(),
+  orders: vi.fn(), std: vi.fn(), capacity: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("@/lib/server/standardTimes", () => ({ getStdData: h.std, getStageCapacity: h.capacity }));
-vi.mock("@/lib/server/loads", () => ({ loadMasterOrders: h.orders, loadHolidays: h.holidays }));
+vi.mock("@/lib/server/loads", () => ({ loadMasterOrders: h.orders }));
 vi.mock("@/lib/domain/stdEngine", () => ({
   requiredHoursForLines: (_std: unknown, lines: { qty: number }[]) => ({ byStage: { Cut: lines.reduce((s, l) => s + l.qty, 0) * 2, Welding: 0, ShotBlast: 0, Painting: 0 }, uncoveredPcs: 0, totalPcs: lines.reduce((s, l) => s + l.qty, 0) }),
   tierForOrder: () => 1,
@@ -27,7 +27,6 @@ beforeEach(() => {
   h.prisma.planSchedule.findMany.mockResolvedValue([{ mo: "A", item: "TN", ovenDate: d("2026-10-24"), qty: 10 }, { mo: "A", item: "TN", ovenDate: d("2026-10-29"), qty: 10 }]);
   h.orders.mockResolvedValue([{ mo: "A", planQty: 10, ospCF: 0, ospTC: 0, ospTN: 0, ospCB: 0, excludedItems: null, includedItems: null, kva: "1000", rating: null }]);
   h.std.mockResolvedValue({});
-  h.holidays.mockResolvedValue([]);
   h.prisma.handoverEntry.findMany.mockResolvedValue([]);
 });
 afterEach(() => vi.useRealTimers());

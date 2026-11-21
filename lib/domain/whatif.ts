@@ -54,7 +54,6 @@ export interface WhatIfJob {
 export interface WhatIfInputs {
   coverage?: import("./simulationReview").ForecastCoverage;
   todayISO: string;
-  holidayISOs: string[];
   rates: Record<EtaStage, number>; // trailing std-h/working day (today's crew)
   rateSigma: Record<EtaStage, number>; // day-to-day scatter of those rates
   rateWindowDays: number;
@@ -281,7 +280,7 @@ export function releaseOf(holdISO: string | undefined, todayISO: string, holiday
 }
 
 export function simulate(inputs: WhatIfInputs, scenario: Scenario): WhatIfResult {
-  const holidays = new Set(inputs.holidayISOs);
+  const holidays = new Set<string>();
   const { cap: scenarioCap, rates: scenarioRates } = scenarioPhysics(inputs, scenario);
 
   // ---- the plan's week under the scenario ----
@@ -381,7 +380,7 @@ export function optimizeQueueWithin(
 function searchQueue(inputs: WhatIfInputs, scenario: Scenario, budgetMs: number, now: () => number): { queue: string[]; complete: boolean } {
   const until = now() + budgetMs;
   const { rates } = scenarioPhysics(inputs, scenario);
-  const holidays = new Set(inputs.holidayISOs);
+  const holidays = new Set<string>();
   const derived = deriveJobs(inputs, scenario);
   const byId = new Map(derived.map((j) => [j.id, j]));
   const dueOff = new Map(

@@ -28,7 +28,6 @@ export const APP_EVENT_TYPES = [
   "material.imported",
   "material.actual",
   "plan.imported",
-  "calendar.changed",
   // retired: rows are born from the floor's closings (never typed or imported), and the
   // Parent MO read, the material rules, Physical Material and machine planning are gone
   "closeout.logged",
@@ -78,7 +77,6 @@ export const APP_EVENTS: Record<AppEventType, AppEventDef> = {
   "material.imported": { label: "Material sheet uploaded", group: "Stores", desc: "A Material sheet is uploaded — the sentence says how many rows changed." },
   "material.actual": { label: "Material actual entered", group: "Stores", desc: "The material per unit of an MO or a BOM's MOs is set or changed (or an old entry is removed) from the 🧱 on the Plan Tracker — the sentence names the MO or BOM, the component and the figures." },
   "plan.imported": { label: "A plan imported", group: "Plans", desc: "A monthly or weekly plan is imported." },
-  "calendar.changed": { label: "Factory calendar changed", group: "Plans", desc: "A holiday is added to or removed from the factory calendar." },
   "closeout.logged": { label: "Close-out logged (retired)", group: "Orders", desc: "No longer raised: a row is born from a painting or shot-blast closing (Output recorded).", retired: true },
   "closeout.imported": { label: "Close-out sheet imported (retired)", group: "Orders", desc: "No longer raised: the Close-out sheet import was removed.", retired: true },
   "material.parents": { label: "Material Parent MOs read (retired)", group: "Stores", desc: "No longer raised: the Parent MO look-up was removed.", retired: true },
@@ -99,7 +97,6 @@ export const EVENT_TAB: Partial<Record<AppEventType, string>> = {
   "material.actual": "tracker",
   "plan.imported": "orders",
   "order.deleted": "orders",
-  "calendar.changed": "calendar",
   "machine.stopped": "shifts",
   "shifts.saved": "shifts",
   "dailylog.changed": "handover",

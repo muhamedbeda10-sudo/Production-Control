@@ -3,7 +3,7 @@ const h = vi.hoisted(() => ({ tracker: vi.fn(), orders: vi.fn(), schedules: vi.f
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: { handoverEntry: { findMany: h.entries } } }));
 vi.mock("@/lib/server/line", () => ({ withLine: h.line }));
-vi.mock("@/lib/server/loads", () => ({ loadAllSchedules: h.schedules, loadMasterOrders: h.orders, loadHolidays: async () => [] }));
+vi.mock("@/lib/server/loads", () => ({ loadAllSchedules: h.schedules, loadMasterOrders: h.orders }));
 vi.mock("@/lib/server/masterTracker", () => ({ getMasterTracker: h.tracker }));
 vi.mock("@/lib/server/standardTimes", () => ({ getStdData: h.std }));
 import { getEtaBase } from "@/lib/server/eta";

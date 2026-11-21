@@ -7,7 +7,7 @@ const job = (id: string, o: Partial<WhatIfJob> = {}): WhatIfJob => ({
   left: { cut: 4, weld: 4, finish: 4 }, perPc: { cut: 1, weld: 1, finish: 1 }, baselineDays: 2, blockedBy: null, ...o,
 });
 const inputs: WhatIfInputs = {
-  todayISO: "2026-10-12", holidayISOs: [], rates: { cut: 10, weld: 10, finish: 10 }, rateSigma: { cut: 0, weld: 0, finish: 0 }, rateWindowDays: 20,
+  todayISO: "2026-10-12", rates: { cut: 10, weld: 10, finish: 10 }, rateSigma: { cut: 0, weld: 0, finish: 0 }, rateWindowDays: 20,
   capacity: {}, jobs: [job("A|TN"), job("A|TC"), job("B|CF")], plan: null,
 };
 const reality = defaultScenario(inputs);

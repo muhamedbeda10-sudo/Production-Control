@@ -8,7 +8,7 @@ const h = vi.hoisted(() => ({
   getWhatIfInputs: vi.fn(),
   getStdData: vi.fn(),
   control: { getControlInputs: vi.fn(), getReleaseFacts: vi.fn(), getStationFlows: vi.fn(), getStationStops: vi.fn() },
-  prisma: { masterOrder: { findMany: vi.fn() }, holiday: { findMany: vi.fn() } },
+  prisma: { masterOrder: { findMany: vi.fn() } },
 }));
 
 vi.mock("server-only", () => ({}));
@@ -32,7 +32,7 @@ const job = (id: string, o: Partial<WhatIfJob> = {}): WhatIfJob => ({
   left: { cut: 0, weld: 10, finish: 10 }, perPc: { cut: 1, weld: 2, finish: 1 }, baselineDays: 4, blockedBy: null, ...o,
 });
 const inputs: WhatIfInputs = {
-  todayISO: "2026-10-27", holidayISOs: [], rates: { cut: 20, weld: 20, finish: 20 }, rateSigma: { cut: 0, weld: 0, finish: 0 }, rateWindowDays: 14,
+  todayISO: "2026-10-27", rates: { cut: 20, weld: 20, finish: 20 }, rateSigma: { cut: 0, weld: 0, finish: 0 }, rateWindowDays: 14,
   capacity: { Cut: 30, Welding: 30, ShotBlast: 10, Painting: 10 }, plan: null,
   jobs: [job("A|TN"), job("B|TC", { dueISO: "2026-10-20", baselineDays: 6, left: { cut: 5, weld: 10, finish: 10 } })],
   coverage: { openOrders: 3, heldOrders: 1, pendingQuantityOrders: 0, missingTimes: [{ mo: "C", bom: "B2", item: "CB" }], unpricedPlanPieces: 0, totalPlanPieces: 0 },
@@ -50,7 +50,6 @@ beforeEach(() => {
     return { flows: { cut: rows(true), weld: rows(false), finish: rows(false) }, unpricedPcs: 0 };
   });
   h.prisma.masterOrder.findMany.mockResolvedValue([]);
-  h.prisma.holiday.findMany.mockResolvedValue([]);
 });
 
 describe("the planning-control tools", () => {

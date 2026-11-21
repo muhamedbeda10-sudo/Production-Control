@@ -4,7 +4,7 @@ import { requiredHoursForLines, tierForOrder, itemHoursFor } from "@/lib/domain/
 import { projectPace } from "@/lib/domain/eta";
 import { workingDaysInclusive } from "@/lib/domain/insights";
 import { getStdData, getStageCapacity } from "./standardTimes";
-import { loadHolidays, loadMasterOrders } from "./loads";
+import { loadMasterOrders } from "./loads";
 import { factoryToday, toISODate } from "@/lib/domain/dates";
 import { owedPlanQtys } from "@/lib/domain/planPromises";
 
@@ -13,7 +13,7 @@ import { owedPlanQtys } from "@/lib/domain/planPromises";
  *  the plan's own working days (Admin → Standard Times sets both sides). */
 export interface PlanCapacityCheck {
   planNo: number;
-  workingDays: number; // Sat–Thu minus factory holidays, across the plan's date span
+  workingDays: number; // Sat–Thu across the plan's date span
   stages: {
     dept: "Cut" | "Welding" | "ShotBlast" | "Painting";
     required: number; // std man-hours the plan needs
@@ -32,7 +32,7 @@ export interface PlanCapacityCheck {
 
 export async function getPlanCapacity(planNo: number | null): Promise<PlanCapacityCheck | null> {
   if (!planNo) return null;
-  const [schedules, orders, std, capacity, holidays] = await Promise.all([
+  const [schedules, orders, std, capacity] = await Promise.all([
     prisma.planSchedule.findMany({
       where: { planNo },
       select: { mo: true, item: true, ovenDate: true, qty: true },
@@ -40,7 +40,6 @@ export async function getPlanCapacity(planNo: number | null): Promise<PlanCapaci
     loadMasterOrders(),
     getStdData(),
     getStageCapacity(),
-    loadHolidays(),
   ]);
   if (schedules.length === 0) return null;
 
@@ -65,8 +64,8 @@ export async function getPlanCapacity(planNo: number | null): Promise<PlanCapaci
     if (s.ovenDate < min) min = s.ovenDate;
     if (s.ovenDate > max) max = s.ovenDate;
   }
-  // the working days (Sat–Thu, the calendar's days off out) the plan's man-hours a day are scaled by — never zero
-  const workingDays = Math.max(1, workingDaysInclusive(toISODate(min), toISODate(max), new Set(holidays.map((h) => toISODate(h.date)))));
+  // the working days (Sat–Thu) the plan's man-hours a day are scaled by — never zero
+  const workingDays = Math.max(1, workingDaysInclusive(toISODate(min), toISODate(max)));
 
   // ---- mid-window pace: at the run-rate so far, where does the week close? ----
   // "actual" = std hours EARNED on the plan's own orders since the window
@@ -74,11 +73,10 @@ export async function getPlanCapacity(planNo: number | null): Promise<PlanCapaci
   let pace: PlanCapacityCheck["pace"] = null;
   const today = factoryToday(); // the factory's day, not the UTC date
   if (today >= min && today <= max) {
-    const off = new Set(holidays.map((h) => toISODate(h.date)));
     // elapsed FULL working days — today is still being worked, so it doesn't count
     let elapsedWd = 0;
     for (let d = new Date(min); d < today; d = new Date(d.getTime() + 86400000)) {
-      if (d.getUTCDay() !== 5 && !off.has(toISODate(d))) elapsedWd++;
+      if (d.getUTCDay() !== 5) elapsedWd++;
     }
     if (elapsedWd >= 1) {
       const planMos = [...new Set(schedules.map((sc) => sc.mo))];

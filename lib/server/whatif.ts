@@ -74,7 +74,6 @@ export async function getWhatIfInputs(): Promise<WhatIfInputs> {
     return {
       ...(base.coverage ? { coverage: { ...base.coverage, unpricedPlanPieces, totalPlanPieces } } : {}),
       todayISO: base.todayISO,
-      holidayISOs: base.holidayISOs,
       rates: base.rates,
       rateSigma: base.sigma,
       rateWindowDays: base.windowDays,

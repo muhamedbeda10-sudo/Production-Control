@@ -7,7 +7,6 @@ import { downtimeByCause, downtimeLabel, isPlannedCode, stopsByMachine } from "@
 import { round1 as r1 } from "@/lib/domain/shifts";
 import { BEYOND_CAPACITY, CONTROL_STAGES, CR_ACTION, CR_ON_SCHEDULE, DISPATCH_RULES, LOAD_OVER, LOAD_TIGHT, RULE_TEXT, STAGE_NAME, dispatchByCurrentStation, dispatchList, ioReport, loadProfile, pastPlantWeeks, plantCalendar, queueNow, rankConstraint, releaseChecklist, stationEvidence, statusCounts, windowLoad, withCumulative, type ControlStage, type DispatchRule } from "@/lib/domain/planningControl";
 import type { WhatIfInputs } from "@/lib/domain/whatif";
-import { loadHolidays } from "@/lib/server/loads";
 import { getWhatIfInputs } from "@/lib/server/whatif";
 import { getControlInputs, getReleaseFacts, getStationFlows, getStationStops } from "@/lib/server/planningControl";
 import type { ReadResult, ReadTool, ToolCtx } from "./types";
@@ -30,7 +29,7 @@ const orderLinks = (mos: readonly string[]) => [...new Set(mos)].slice(0, 15).ma
 const BASE_ASSUMPTIONS = [
   "Transformers only: the stations are Fabrication → Welding → Finishing (shot blast + paint); LV panels are not in this model.",
   "Work is priced in standard hours from Admin → Standard times (per KVA class and component); components without a standard time are left out and counted under coverage.",
-  "Station pace = the standard hours it actually earned per working day over the last working days (rateWindowDays); Fridays and the factory calendar's holidays are days off.",
+  "Station pace = the standard hours it actually earned per working day over the last working days (rateWindowDays); Fridays are days off.",
   "Due date = the latest weekly-plan (oven) date of the order.",
 ];
 
@@ -39,10 +38,8 @@ function lvRefusal(input: { line?: "TR" }, ctx: ToolCtx): ReadResult | null {
   return null;
 }
 
-/** The past weeks a flow report reads, known before the model is loaded so both load together. */
-async function pastWeeks(todayISO: string, count: number) {
-  return pastPlantWeeks(todayISO, count, new Set((await loadHolidays()).map((h) => toISODate(h.date))));
-}
+/** The past weeks a flow report reads (Fridays off). */
+const pastWeeks = (todayISO: string, count: number) => pastPlantWeeks(todayISO, count, new Set());
 
 function inputsUsed(inputs: WhatIfInputs) {
   return {
@@ -86,7 +83,7 @@ export const getDispatchListTool: ReadTool<DispatchInput> = {
     // order numbers as typed, matched whatever their case
     const wanted = i.mos?.length ? new Set(i.mos.map((m) => m.trim().toUpperCase())) : null;
     const jobs = wanted ? inputs.jobs.filter((j) => wanted.has(j.mo.toUpperCase())) : inputs.jobs;
-    const base = { calendar: plantCalendar(inputs.todayISO, new Set(inputs.holidayISOs)), rates: inputs.rates, priorityMos, urgentMos };
+    const base = { calendar: plantCalendar(inputs.todayISO, new Set()), rates: inputs.rates, priorityMos, urgentMos };
     let rows = i.stage ? dispatchList(jobs, i.stage, rule, base) : dispatchByCurrentStation(jobs, rule, base);
     if (i.arrivedOnly) rows = rows.filter((r) => r.pcsArrived > 0);
     const limit = i.limit ?? 15;
@@ -154,7 +151,7 @@ export const getIoReportTool: ReadTool<IoInput> = {
   schema: { type: "object", additionalProperties: false, properties: { stage: STAGE, weeks: { type: "integer", minimum: 2, maximum: 8, description: "Past weeks; default 4." }, line: LINE }, required: ["stage"] },
   async run(i, ctx) {
     const refusal = lvRefusal(i, ctx); if (refusal) return refusal;
-    const weeks = await pastWeeks(ctx.todayISO, i.weeks ?? 4);
+    const weeks = pastWeeks(ctx.todayISO, i.weeks ?? 4);
     const [inputs, flow] = await Promise.all([getWhatIfInputs(), getStationFlows(weeks)]);
     const queue = queueNow(inputs.jobs)[i.stage];
     const report = ioReport(flow.flows[i.stage], i.stage === "cut" ? null : queue);
@@ -186,7 +183,7 @@ export const identifyBottleneckTool: ReadTool<BottleneckInput> = {
   async run(i, ctx) {
     const refusal = lvRefusal(i, ctx); if (refusal) return refusal;
     const weeks = i.weeks ?? 4;
-    const past = await pastWeeks(ctx.todayISO, 4);
+    const past = pastWeeks(ctx.todayISO, 4);
     const lostFrom = addDaysISO(ctx.todayISO, -14);
     // machine stops are the shift log's: not read for whoever the Shifts screen is closed to, as on the dashboard
     const stopsOpen = !ctx.hidden.has("shifts");

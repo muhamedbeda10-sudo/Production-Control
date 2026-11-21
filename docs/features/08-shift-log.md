@@ -1,7 +1,7 @@
 # Shift log
 
 **Shift log** (`/shifts`) — the supervisors' page, one day at a time: every worker registered in a section (Tools → Production Workers), narrowed to a line, a section or a search.
-On top, the **last 30 days** at a glance, one cell a day: green when every department with people recorded, amber when some did, red when none did, grey on a Friday or a holiday with nothing recorded — a cell opens its day.
+On top, the **last 30 days** at a glance, one cell a day: green when every department with people recorded, amber when some did, red when none did, grey on a Friday with nothing recorded — a cell opens its day.
 Under it, the page's one bar: the line, the day (‹ › or typed), the section, then the attendance's Record / Day-Night board switch, its search and the 📅 **Recorded days** popup.
 Its two views — Daily attendance and Machine stops — are the Shifts tab's places in the green bar (`?view=`), the day and line kept.
 What a shift is worth (Shift hours) is set with Tools → Production Workers.

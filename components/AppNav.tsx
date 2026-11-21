@@ -6,7 +6,7 @@ import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, CalendarDays, Users, Timer, ClipboardCheck, Wrench, Sparkles, HardHat, History, Layers, Boxes, Clock, Factory, PackageMinus, Bot, Rotate3d,
+  Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, Timer, ClipboardCheck, Wrench, Sparkles, HardHat, History, Layers, Boxes, Clock, Factory, PackageMinus, Bot, Rotate3d,
   ChevronRight,
 } from "lucide-react";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon, WeekPlanIcon } from "@/components/icons";
@@ -130,7 +130,6 @@ const ADMIN: (Item & { desc: string; perm?: string })[] = [
   // transformers' weekly delivery schedule — each its own entry, no page tabs
   { href: "/orders", label: "Orders Registry", desc: "Master MO list and the monthly plan import", icon: ClipboardList },
   { href: "/import", label: "Weekly plan import", desc: "The transformers' delivery schedule — the dates per MO", icon: WeekPlanIcon },
-  { href: "/calendar", label: "Factory Calendar", desc: "Holidays & shutdown days off", icon: CalendarDays },
   { href: "/admin/history", label: "Change history", desc: "Who changed what, and when — and deleted rows put back", icon: History },
   { href: "/admin/workers", label: "Production Workers", desc: "The shop-floor people of every department — the shift log and the hand-outs", icon: HardHat, perm: "workers.manage" },
   { href: "/admin/machines", label: "Machines & Lines", desc: "Lasers, punches, presses, paint lines & shot-blast cabinets per department", icon: Factory, perm: "machines.manage" },

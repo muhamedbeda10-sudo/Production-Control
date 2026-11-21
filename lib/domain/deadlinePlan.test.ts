@@ -17,7 +17,7 @@ const job = (over: Partial<WhatIfJob> & { id: string }): WhatIfJob => ({
 
 const inputs = (jobs: WhatIfJob[]): WhatIfInputs => ({
   todayISO: "2026-08-03",
-  holidayISOs: [],
+ 
   rates: { cut: 100, weld: 50, finish: 100 },
   rateSigma: { cut: 0, weld: 0, finish: 0 },
   rateWindowDays: 14,
