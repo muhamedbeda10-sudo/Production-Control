@@ -125,8 +125,7 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
   });
 }
 
-/** The whole sheet, computed once per request — the assistant, the trace and
- *  the what-if ETA base read it. */
+/** The whole sheet, computed once per request — the assistant and the trace read it. */
 export const getMasterTracker = cache(() => computeMasterTracker());
 
 /** The Plan Tracker screen's rows: the same sheet with the ERP's closings of the

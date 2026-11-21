@@ -6,13 +6,11 @@ import { DEFAULT_SHIFT, ROSTER_DEPTS, centreOf, isRosterDept, dayTotals, lineHou
 import { sectionDept, sectionLabel, type WorkerSection } from "@/lib/domain/workerSections";
 import { getShiftHours } from "./data";
 import { getAllWorkers } from "./workers";
-import { getStageCapacity } from "./standardTimes";
 import { downtimeScope } from "@/lib/domain/downtime";
 
 // The day's roster: every worker of every department joined with what was
 // recorded for him. Saving rewrites each department's rows for the day and
-// re-sums DeptDayHours, the figure the calibration and the capacity check
-// read — so those keep working, fed by the supervisor instead of the admin.
+// re-sums DeptDayHours, the department's man-hours for the day.
 
 export interface ShiftLineDTO {
   workerId: number;
@@ -49,8 +47,6 @@ export interface ShiftRosterData {
   /** The departments whose rows were saved for this day. */
   savedDepts: RosterDept[];
   recordedBy: string | null;
-  /** The stage's available man-hours a day from Admin → Standard Times, for the comparison. */
-  capacityMh: Partial<Record<RosterDept, number>>;
   /** What a shift and the "+OT" button are worth today (Settings). */
   shiftHours: ShiftHours;
 }
@@ -59,10 +55,9 @@ const dayOf = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
 export async function getShiftRoster(dateISO: string): Promise<ShiftRosterData> {
   const date = dayOf(dateISO);
-  const [hours, rows, capacity, perDept] = await Promise.all([
+  const [hours, rows, perDept] = await Promise.all([
     getShiftHours(),
     prisma.shiftEntry.findMany({ where: { date } }),
-    getStageCapacity(),
     // one read of the list, split per department here: each department's
     // ACTIVE workers, those on vacation included (listed absent by default so
     // the day still adds up) — instead of the same read once per department
@@ -102,20 +97,16 @@ export async function getShiftRoster(dateISO: string): Promise<ShiftRosterData> 
     if (w && (ROSTER_DEPTS as readonly string[]).includes(r.dept)) build(r.dept as RosterDept, { id: w.id, empId: w.empId, name: w.name, jobTitle: w.jobTitle, sections: [], onVacation: false, usualShift: shiftCodeOr(w.usualShift) });
   }
 
-  const capacityMh: Partial<Record<RosterDept, number>> = {};
-  for (const d of ROSTER_DEPTS) { const c = (capacity as Record<string, number | undefined>)[d]; if (c != null) capacityMh[d] = c; }
   return {
     dateISO, lines,
     totals: dayTotals(lines, hours),
     savedDepts: ROSTER_DEPTS.filter((d) => rows.some((r) => r.dept === d)),
     recordedBy: rows.find((r) => r.recordedBy)?.recordedBy ?? null,
-    capacityMh,
     shiftHours: hours,
   };
 }
 
-/** Re-sum a department's day into DeptDayHours — the figure the calibration
- *  and the plan's capacity check read. No rows → no figure for that day. */
+/** Re-sum a department's day into DeptDayHours. No rows → no figure for that day. */
 export async function syncDeptDayHours(tx: Prisma.TransactionClient, date: Date, dept: RosterDept): Promise<number> {
   const rows = await tx.shiftEntry.findMany({ where: { date, dept }, select: { present: true, shift: true, overtimeH: true } });
   if (rows.length === 0) {

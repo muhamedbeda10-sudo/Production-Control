@@ -4,8 +4,6 @@ import { getWeeklyPlanTracker, getWeekPlansAsking } from "@/lib/server/weeklyPla
 import { MasterTrackerTable } from "@/components/MasterTrackerTable";
 import { WeeklyPlanTrackerTable } from "@/components/WeeklyPlanTrackerTable";
 import { PrintHeader } from "@/components/PrintHeader";
-import { PlanCapacityCard } from "@/components/PlanCapacityCard";
-import { getPlanCapacity } from "@/lib/server/planCapacity";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
 import { DELIVERED_STAGE, TRACKER_RECORD_DEPT } from "@/lib/domain/constants";
@@ -92,7 +90,6 @@ export default async function TrackerPage({
     // an unknown ?plan= falls back to this week's plan inside the loader
     // read-only: production is recorded on the monthly sheet
     const data = await getWeeklyPlanTracker(Number(sp.plan) || null, { closeout: sees.closeout });
-    const capacity = await getPlanCapacity(data.planNo);
     return (
       <>
         {/* this week's plan is the default: kept as "this week", so the next plan opens by itself when its week begins */}
@@ -101,7 +98,6 @@ export default async function TrackerPage({
         <PageHead title="Plan Tracker" sub={`Weekly plan${data.planNo === null ? "" : ` ${data.planNo}`}, day by day`} />
         <WeeklyPlanTrackerTable
           data={data}
-          capacityCard={<PlanCapacityCard check={capacity} />}
           lineSwitch={<LineSwitch />}
           seeCloseout={sees.closeout}
           seeDelivered={sees.delivered}

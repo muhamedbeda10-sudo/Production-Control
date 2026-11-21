@@ -1,8 +1,7 @@
 // A weekly plan is a list of dated promises, and planners repeat a line they
 // are still waiting for: the same 2 core boxes get scheduled on Monday and
 // again on Wednesday. Read literally that is a promise to make 4, so a finished
-// order sits on the sheet reading half done forever and the capacity check asks
-// for twice the hours.
+// order sits on the sheet reading half done forever.
 //
 // The ORDER's own quantity settles it. Walk an order's promises in date order
 // and hand each one as much of that quantity as is left: the first promise is

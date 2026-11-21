@@ -27,7 +27,7 @@ describe("the plan's machines", () => {
       expect(inside, `the ${f.kind} at ${f.x},${f.z} has its operator in the ${other.kind} at ${other.x},${other.z}`).toBe(false);
     }
   });
-  it("carry the codes Machines & Lines knows them by, one a machine but the presses' shared one", () => {
+  it("carry the codes the machines list knows them by, one a machine but the presses' shared one", () => {
     const codes = FLOOR_PLAN.fixtures.flatMap((f) => (f.machine ? [f.machine] : []));
     expect(codes.filter((c) => c !== "BND-1")).toHaveLength(new Set(codes.filter((c) => c !== "BND-1")).size);
     expect(new Set(codes)).toEqual(new Set(["B4-10", "B4-09", "B4-07", "B4-12", "B4-11", "B4-06", "B4-05", "B4-04", "B4-03", "BND-1", "SB-1", "SB-2", "PL-1", "PL-2"]));

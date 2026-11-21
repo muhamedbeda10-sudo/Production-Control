@@ -26,7 +26,7 @@ export function FloorMachinesList({ machines, zone, order, onOrder, onFloor }: {
 }) {
   const rows = machines.filter((m) => !zone || m.zone === zone);
   if (rows.length === 0) {
-    return <EmptyState compact icon={Cog} title="No machines here" hint={zone ? "Machines & Lines lists no active machine in this bay." : "Machines & Lines lists no active machine."} />;
+    return <EmptyState compact icon={Cog} title="No machines here" hint={zone ? "No active machine is listed in this bay." : "No active machine is listed."} />;
   }
   return (
     <>

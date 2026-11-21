@@ -32,7 +32,7 @@ export default async function FloorPage({ searchParams }: { searchParams: Promis
       <PrintHeader title="3D Floor — finished pieces by bay" stamped />
       <PageHead title="3D Floor" sub="The finished pieces standing in each bay" />
       <Floor3DClient
-        lots={floor.lots} delivered={floor.delivered} deliveredToday={floor.deliveredToday} capacity={floor.capacity}
+        lots={floor.lots} delivered={floor.delivered} deliveredToday={floor.deliveredToday}
         journeys={journeysSeen(floor.journeys, hidden)} todayISO={floor.todayISO} asOfISO={floor.asOfISO} nowISO={nowISO}
         machines={today.machines} crew={today.crew}
       />

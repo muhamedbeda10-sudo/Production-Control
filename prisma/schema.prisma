@@ -435,63 +435,8 @@ model Settings {
   aiHeadTools String?
 }
 
-// ---- Standard man-hours (the engineering timings sheet, editable in Admin →
-// Standard Times; seeded by migration from "Final Timings 3rd industrial") ----
-
-// Hours ONE tank of a KVA class costs each stage. The per-component split is
-// derived from the sheet's engineering shares at read time (lib/domain/stdEngine).
-model StdTime {
-  id        Int      @id @default(autoincrement())
-  kva       Int      @unique // KVA class: 100, 200, ... (admin can add classes)
-  cutMh     Float // laser + bending + fin folding
-  weldMh    Float
-  shbMh     Float
-  paintMh   Float
-  updatedAt DateTime @default(now()) @updatedAt
-}
-
-// The LV panels' standard hours per UNIT and stage, from the timings sheet's LV
-// tab. An order finds its row by FG code, or through its SEC item — the
-// plan's FG code (FG-SUA-AS-AA-000004) is not the sheet's (FG-SUSA-8569105),
-// but the SEC item 908569105 is the same panel. Steel stages only: punching /
-// laser cutting, bending, shot blast and the paint line; totalH is
-// the sheet's whole per-unit figure, assembly and wiring included. weldH is
-// the sheet's welding column, kept and read by nothing: the panels' welding
-// stage left the app (migration 20261118120000_drop_lv_welding).
-model LvStdTime {
-  id          Int      @id @default(autoincrement())
-  fg          String   @unique // as the sheet writes it: FG-SUSA-8569105
-  description String?
-  kind        String   @default("USS") // USS | MB (meter box) | FP (feeder pillar)
-  cutH        Float
-  bendH       Float
-  weldH       Float
-  shbH        Float
-  paintH      Float
-  totalH      Float?
-  updatedAt   DateTime @default(now()) @updatedAt
-}
-
-// FG code → KVA class (the sheet's product table). The FG map outranks the
-// order's numeric KVA — the sheet files in-between sizes inconsistently.
-model StdFgMap {
-  id  Int    @id @default(autoincrement())
-  fg  String @unique // normalized: uppercase alphanumerics only
-  kva Int
-}
-
-// Available capacity per production stage, in man-hours per WORKING DAY —
-// what the plan's required hours are measured against.
-model StageCapacity {
-  id        Int      @id @default(autoincrement())
-  dept      String   @unique // Cut | Welding | ShotBlast | Painting
-  mhPerDay  Float
-  updatedAt DateTime @default(now()) @updatedAt
-}
-
 // Man-hours a stage ACTUALLY worked on one day (people who showed up × their
-// hours), entered by the admin. Compared against the std-hours the ledger says
-// that day EARNED, it calibrates the standard times to this plant's real pace.
+// hours), summed from the shift log's roster.
 model DeptDayHours {
   id         Int      @id @default(autoincrement())
   date       DateTime // day-only granularity
@@ -514,15 +459,14 @@ model DeptDayHours {
 // a paint line, a shot-blast cabinet. `center` groups the ones that do the
 // same work: every laser and punch is "Cutting" (a job goes to whichever is
 // free), the fins press is "Fins", a paint line is "Line". Bending has no
-// machines yet — it is a stage worked by people. The admin keeps the list;
-// the shift log and the worklists only read it.
+// machines yet — it is a stage worked by people. A fixed list (no screen edits
+// it); the shift log, its machine stops and the 3D Floor read it.
 model Machine {
   id          Int      @id @default(autoincrement())
   code        String   @unique // the plant's asset code: B4-10
   name        String // Bodor 3K watt
   dept        String // Cut | Welding | ShotBlast | Painting
   center      String   @default("") // Cutting | Fins | Tubes | RollBlank | Line
-  hoursPerDay Float? // available hours on a working day; null = not set
   active      Boolean  @default(true)
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
@@ -531,67 +475,11 @@ model Machine {
   shifts     ShiftEntry[]
   downtimes  MachineDowntime[]
   lines      WorklistMachine[]
-  itemTimes  MachineItemTime[]
   output     HandoverEntry[]
   manualJobs ManualJob[]
   sheetCuts  SheetCutLog[]
-  rules      MachineRule[]
 
   @@index([dept])
-}
-
-// What one machine takes — the planner's own knowledge of the floor, written
-// down so ⚡ Plan follows it: "the 6 kW laser takes 6 mm and up", "the punch
-// does top covers only", "keep stainless off B4-09", "tanks of 1000 kVA and up
-// go first to B4-10". `effect`:
-//   only   — the machine takes ONLY work matching one of its "only" rules;
-//   never  — it never takes work matching this rule;
-//   prefer — among the machines allowed, it goes first for matching work.
-// Every field given must match; a rule with none matches all work. Thickness
-// and material are read off the line's nesting (the MATERIAL tab): a line
-// matches a thickness range only when every sheet it is cut from is inside it,
-// and a line with no nesting yet does not match a thickness or material rule.
-// A rule taken off stays (inactive), with who took it off.
-model MachineRule {
-  id             Int      @id @default(autoincrement())
-  machineId      Int
-  machine        Machine  @relation(fields: [machineId], references: [id], onDelete: Cascade)
-  effect         String // only | never | prefer
-  item           String? // CF | TC | TN | CB | AR | MB | PNL
-  line           String? // TR | LV
-  minThicknessMm Float?
-  maxThicknessMm Float?
-  material       String? // as the MATERIAL tab names it: Steel, Stainless steel …
-  minKva         Int?
-  maxKva         Int?
-  note           String? // the planner's own words for it
-  active         Boolean  @default(true)
-  createdBy      String?
-  updatedBy      String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  @@index([machineId, active])
-}
-
-// What ONE piece of an item really costs on ONE machine, in hours — the
-// planner's own figure, from the routing sheet or from watching the floor.
-// Where it is set it OUTRANKS the standard-times estimate for that machine:
-// its queue is priced with it, and the ⚡ planner schedules with it, so a
-// 6 kW laser and a punch stop being treated as the same machine. Left empty,
-// the estimate stands (the stage's standard hours split over the centres the
-// item routes through).
-model MachineItemTime {
-  id         Int      @id @default(autoincrement())
-  machineId  Int
-  machine    Machine  @relation(fields: [machineId], references: [id], onDelete: Cascade)
-  item       String // CF | TC | TN | CB | AR | MB
-  hoursPerPc Float
-  setBy      String?
-  updatedAt  DateTime @default(now()) @updatedAt
-
-  @@unique([machineId, item])
-  @@index([machineId])
 }
 
 // One worker's day in one department, as the supervisor records it: present
@@ -660,22 +548,6 @@ model MachineDowntime {
   @@index([isOpen, date])
 }
 
-// The planner's own hours for ONE piece of an item at one work centre, for one
-// KVA class — typed by hand. Where a figure is set it replaces the estimate the
-// standard times split out of the stage total (lib/domain/stdEngine.ts), so
-// every earned hour, load and capacity check in the app is priced with it.
-model CenterStdTime {
-  id         Int      @id @default(autoincrement())
-  kva        Int // KVA class, as StdTime
-  item       String // CF | TC | TN | CB | AR | MB
-  center     String // Cutting | Bending | Fins | Welding | ShotBlast | Painting
-  hoursPerPc Float
-  setBy      String?
-  updatedAt  DateTime @default(now()) @updatedAt
-
-  @@unique([kva, item, center])
-}
-
 // Which machine a worklist line is on, and where it stands in that machine's
 // queue — "this is running on that now". Keyed like the other worklist
 // layers (dept × bom × mo × item); rank 1 is what the machine is on, the
@@ -723,18 +595,6 @@ model FloorLayout {
   dept      String   @unique // Cut | Welding | ShotBlast | Painting
   data      Json
   updatedBy String?
-  updatedAt DateTime @default(now()) @updatedAt
-}
-
-// A named what-if scenario, saved through the assistant for everyone ("the
-// emergency plan for order X") — the knobs, the queue and the splits, as one
-// JSON blob.
-model SimScenario {
-  id        Int      @id @default(autoincrement())
-  name      String   @unique
-  data      Json
-  savedBy   String?
-  createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 }
 
@@ -2163,17 +2023,6 @@ model AutomationRun {
   actionIds    Int[]      @default([])
 
   @@index([automationId, startedAt])
-}
-
-// The cockpit's figures as they read on a factory day — kept so the trend of
-// what cannot be recomputed later (how many plan lines were late THAT day,
-// the welding coverage then) survives. One row a day, rewritten while the day
-// lasts; the shape is lib/domain/kpis.ts KpiSnapshotData.
-model KpiSnapshot {
-  id        Int      @id @default(autoincrement())
-  date      DateTime @unique @db.Date
-  data      Json
-  updatedAt DateTime @default(now()) @updatedAt
 }
 
 // One row per Close-out manufacturing order the office tried to close on a day,

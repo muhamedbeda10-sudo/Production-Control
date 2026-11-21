@@ -173,7 +173,7 @@ describe("the line a screen opens on for a person", () => {
 
   it("is the transformers' for someone tied to neither line", () => {
     expect(defaultLineOf([], false)).toBe("TR");
-    expect(defaultLineOf(["consumables.edit", "machines.manage"], false)).toBe("TR");
+    expect(defaultLineOf(["consumables.edit", "workers.manage"], false)).toBe("TR");
   });
 });
 

@@ -5,11 +5,8 @@ import { lvOrdersFrom, recordsUpTo, replayDay, totalsOf, trOrdersFrom } from "@/
 import type { FloorTrOrder } from "@/lib/domain/floor3d";
 import { floorDelivered, floorDeliveredOn, floorLots, lotOrderKey, lotWait, type FloorDated, type FloorDeliveredDay, type FloorLot, type FloorRecord } from "@/lib/domain/floor3d";
 import { lvJourney, trJourney, type FloorJourney } from "@/lib/domain/floorJourney";
-import { lotNextHours } from "@/lib/domain/floorQueue";
-import { loadFirstDueAll, loadMasterOrdersOf } from "@/lib/server/loads";
+import { loadFirstDueAll } from "@/lib/server/loads";
 import type { ProductLine } from "@/lib/domain/lines";
-import { tierForOrder } from "@/lib/domain/stdEngine";
-import { getStageCapacity, getStdData } from "@/lib/server/standardTimes";
 import { getLvTracker } from "@/lib/server/lvTracker";
 import { getMasterTracker } from "@/lib/server/masterTracker";
 import { withLine } from "@/lib/server/line";
@@ -33,9 +30,6 @@ export interface FloorData {
   todayISO: string;
   /** The earlier day the floor is shown as it stood at the end of — null for the floor as it is now. */
   asOfISO: string | null;
-  /** Each bay's man-hours a working day, by its stage's name — what the work waiting for it is measured against
-   *  (floorQueues, over the lots' own `nextHours`). */
-  capacity: Record<string, number>;
   /** The journey of each order with a piece on the floor, by its key (lotOrderKey): its parts through their stages, and the day the weekly plans first promise it. */
   journeys: Record<string, FloorJourney>;
 }
@@ -44,7 +38,7 @@ export interface FloorData {
  *  records had it at the end of that day. */
 export async function getFloor({ day }: { day?: string | null } = {}): Promise<FloorData> {
   // the orders' registry and their first promised days are the trackers' own reads (request-cached)
-  const [tr, lv, std, capacity, due, registry] = await Promise.all([withLine("TR", () => getMasterTracker()), getLvTracker(), getStdData(), getStageCapacity(), loadFirstDueAll(), loadMasterOrdersOf("TR")]);
+  const [tr, lv, due] = await Promise.all([withLine("TR", () => getMasterTracker()), getLvTracker(), loadFirstDueAll()]);
   const asOfISO = replayDay(day, toISODate(factoryToday()));
   // the day shown: every wait, and "today's" deliveries, are reckoned on it
   const today = asOfISO ? parseISODate(asOfISO)! : factoryToday();
@@ -72,11 +66,7 @@ export async function getFloor({ day }: { day?: string | null } = {}): Promise<F
     if (list) list.push(e); else dated.set(key, [e]);
   }
   const none: FloorDated[] = [];
-  // what one piece of a transformer's lot is worth at its next stage: by its order's KVA class — its FG code's
-  // first, as every other screen classes it
-  const tierOf = new Map(registry.map((o) => [o.mo, tierForOrder(std, o)]));
-  const lots = floorLots(trShown, lvShown, (lot) => lotWait(lot, (mo, item, dept) => dated.get(`${mo}|${item}|${dept}`) ?? none, todayNo))
-    .map((lot) => ({ ...lot, nextHours: lotNextHours(std, lot.line === "TR" ? tierOf.get(lot.mo) ?? null : null, lot) }));
+  const lots = floorLots(trShown, lvShown, (lot) => lotWait(lot, (mo, item, dept) => dated.get(`${mo}|${item}|${dept}`) ?? none, todayNo));
   // the journey of each order that has a piece on the floor: the only ones the page can pick
   const standing = new Set(lots.map(lotOrderKey));
   const dueISO = (mo: string) => (due.has(mo) ? toISODate(new Date(due.get(mo)!)) : null);
@@ -88,7 +78,7 @@ export async function getFloor({ day }: { day?: string | null } = {}): Promise<F
   // a transformer's is its tracker row's own peek; a panel's its tracker's state, a part at a time
   for (const o of trRows) journey("TR", o.mo, () => trJourney(o, dueISO(o.mo)));
   for (const o of lvShown) journey("LV", o.mo, () => lvJourney(o, dueISO(o.mo)));
-  return { lots, delivered: floorDelivered(trShown, lvShown), deliveredToday: floorDeliveredOn(records, trShown, lvShown, todayNo), todayISO: toISODate(today), asOfISO, capacity, journeys };
+  return { lots, delivered: floorDelivered(trShown, lvShown), deliveredToday: floorDeliveredOn(records, trShown, lvShown, todayNo), todayISO: toISODate(today), asOfISO, journeys };
 }
 
 /** A transformer tracker row as the floor reads it. */

@@ -5,8 +5,8 @@ import { WORKER_DEPT_LABEL } from "@/lib/domain/workerSections";
 import { type ReadTool } from "./types";
 
 // The SHIFT ROSTER for the assistant: who worked each day in each department,
-// on which shift and with how much overtime — what the Shifts tab records,
-// and the calibration and the capacity check sum. Through the tab's own
+// on which shift and with how much overtime — what the Shifts tab records.
+// Through the tab's own
 // actions, under the person's own shift-log permission for each department.
 //
 // A department's day is saved WHOLE, as the tab saves it: every worker of the
@@ -69,7 +69,6 @@ export const getShiftDayTool: ReadTool<DayInput> = {
             manHours: s.hours,
             overtimeH: s.day.overtimeH + s.night.overtimeH,
             dayOvertimeH: s.day.overtimeH, nightOvertimeH: s.night.overtimeH,
-            capacityMhPerDay: r.capacityMh[d] ?? null,
             columns: ["badge", "name", "sections", "attendance", "overtimeH", "center", "note", "onVacation", "usualShift"],
             rows: lines.map((l) => [l.empId, l.name, l.sectionLabels.join(", "), attendanceOf(l), l.overtimeH, l.center, l.note || null, l.onVacation, l.usualShift]),
           };

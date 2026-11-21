@@ -7,11 +7,10 @@ import { getTrackerSummary } from "./planning";
 import { WORKLIST_TOOLS } from "./worklists";
 import { FLOOR_READ_TOOLS } from "./floorReads";
 import { SHIFT_TOOLS } from "./shifts";
-import { PLANNING_CONTROL_TOOLS } from "./planningControl";
+import { MACHINE_STOP_TOOLS } from "./machineStops";
 import { MATERIAL_HISTORY_TOOLS } from "./materialHistory";
 import { MO_MATERIAL_TOOLS } from "./moMaterial";
 import { CATALOGUE_TOOLS } from "./catalogue";
-import { SETUP_TOOLS } from "./setup";
 import { FLOOR_REMINDER_TOOLS } from "./floorReminders";
 import { getDataGuardTool } from "./guard";
 import { GUIDE_TOOLS } from "./guides";
@@ -28,11 +27,11 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS] },
   {
     domain: "planning",
-    tools: [...TRACKER_TOOLS, getTrackerSummary, ...PLANNING_CONTROL_TOOLS, ...SETUP_TOOLS],
+    tools: [...TRACKER_TOOLS, getTrackerSummary],
   },
   {
     domain: "floor",
-    tools: [...WORKLIST_TOOLS, ...FLOOR_READ_TOOLS, getDataGuardTool, ...SHIFT_TOOLS, ...FLOOR_REMINDER_TOOLS],
+    tools: [...WORKLIST_TOOLS, ...FLOOR_READ_TOOLS, getDataGuardTool, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS, ...FLOOR_REMINDER_TOOLS],
   },
   {
     domain: "material",

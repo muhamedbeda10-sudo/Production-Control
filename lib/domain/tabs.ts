@@ -13,7 +13,7 @@ export interface TabDef {
   id: string;
   label: string;
   /** Where it lives: "/" is the home page alone; any other path covers what is
-   *  under it. None for a right with no screen of its own (the what-ifs, the
+   *  under it. None for a right with no screen of its own (the
    *  assistant's alone) — ticking it off still closes it to the assistant. */
   paths: string[];
   /** A screen that shares its route with the other line's (painting, the
@@ -73,15 +73,10 @@ export const TABS: TabDef[] = [
   { id: TRACKER_LV_CLOSEOUT_TAB, label: "LV Plan Tracker — the Closed column", paths: [] },
   { id: TRACKER_LV_DELIVERED_TAB, label: "LV Plan Tracker — the Delivered column", paths: [] },
   { id: "handover", label: "Daily log", paths: ["/handover"] },
-  // the id stays "simulate": an account the Simulator was switched off for keeps the what-ifs off.
-  // There is no screen any more — the assistant runs the what-ifs, and this keeps them closed to whom it is ticked off
-  { id: "simulate", label: "What-ifs — asked of the assistant", paths: [] },
 
   { id: "orders", label: "Orders Registry", paths: ["/orders", "/import"] },
   { id: "history", label: "Change history", paths: ["/admin/history"] },
   { id: "workers", label: "Production workers", paths: ["/admin/workers"] },
-  { id: "machines", label: "Machines & lines", paths: ["/admin/machines"] },
-  { id: "standard-times", label: "Standard times & capacity", paths: ["/admin/standard-times"] },
 ];
 
 /** Tabs that open only with a key of their own as well (lib/domain/permissions.ts):

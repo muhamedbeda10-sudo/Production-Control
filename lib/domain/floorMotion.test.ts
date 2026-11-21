@@ -5,7 +5,7 @@ import { FORKLIFT, TRAILER, TRAILER_PARKED, assignRuns, floorRuns, forkliftPose,
 const FLOOR_ROUTES = FLOOR_PLAN.routes;
 
 const lot = (zone: FloorLot["zone"], shape: FloorLot["shape"], qty: number, next: FloorStop, over: Partial<FloorLot> = {}): FloorLot =>
-  ({ zone, line: "TR", mo: "MO-1", bom: "B-1", soi: null, spec: null, part: shape, item: shape, product: "Tank", shape, qty, next, ral: null, urgent: false, onHold: false, sinceISO: null, ageDays: null, late: 0, nextHours: null, ...over });
+  ({ zone, line: "TR", mo: "MO-1", bom: "B-1", soi: null, spec: null, part: shape, item: shape, product: "Tank", shape, qty, next, ral: null, urgent: false, onHold: false, sinceISO: null, ageDays: null, late: 0, ...over });
 
 describe("floorRuns", () => {
   it("finds work only on a lane whose bay holds pieces bound that way, carrying the largest lot's piece", () => {

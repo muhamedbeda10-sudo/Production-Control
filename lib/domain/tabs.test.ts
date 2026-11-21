@@ -33,10 +33,10 @@ describe("tabs — which screens an account sees", () => {
     expect(firstVisiblePath(new Set(["tracker", "dashboard"]))).toBe("/tracker?line=LV");
     expect(firstVisiblePath(new Set(["tracker", TRACKER_LV_TAB, "dashboard"]))).toBe("/material");
     expect(firstVisiblePath(new Set(TABS.map((t) => t.id)))).toBeNull();
-    // the what-ifs have no screen: never a place to land, nor a path's screen
-    expect(firstVisiblePath(new Set(TABS.filter((t) => t.id !== "simulate").map((t) => t.id)))).toBeNull();
+    // the screens taken off are nobody's: no tab covers them
     expect(tabForPath("/simulate")).toBeNull();
-    expect(TABS.find((t) => t.id === "simulate")).toMatchObject({ paths: [] });
+    expect(tabForPath("/admin/machines")).toBeNull();
+    expect(tabForPath("/admin/standard-times")).toBeNull();
   });
   it("switches the Plan Tracker's parts off one by one, the tracker itself staying open", () => {
     expect(trackerPartsSeen(new Set())).toEqual({ closeout: true, delivered: true, material: true });

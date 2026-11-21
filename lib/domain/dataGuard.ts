@@ -65,7 +65,7 @@ export function guardFindings(i: GuardInput): GuardFinding[] {
   const out: GuardFinding[] = [];
   const saved = new Map(i.savedDepts.map((d) => [d.dept, d.people]));
   for (const dept of i.producedDepts) {
-    if (!saved.has(dept)) out.push({ kind: "noShiftDay", text: `${dept} recorded output today but its shift day is not saved — the hours and the efficiency are missing.`, ref: { dept } });
+    if (!saved.has(dept)) out.push({ kind: "noShiftDay", text: `${dept} recorded output today but its shift day is not saved — its hours are missing.`, ref: { dept } });
   }
   const produced = new Set(i.producedDepts);
   for (const d of i.savedDepts) {

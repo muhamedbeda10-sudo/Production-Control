@@ -6,7 +6,7 @@ import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, Timer, ClipboardCheck, Wrench, Sparkles, HardHat, History, Layers, Boxes, Clock, Factory, PackageMinus, Bot, Rotate3d,
+  Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, History, Layers, Boxes, Clock, PackageMinus, Bot, Rotate3d,
   ChevronRight,
 } from "lucide-react";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon, WeekPlanIcon } from "@/components/icons";
@@ -132,12 +132,9 @@ const ADMIN: (Item & { desc: string; perm?: string })[] = [
   { href: "/import", label: "Weekly plan import", desc: "The transformers' delivery schedule — the dates per MO", icon: WeekPlanIcon },
   { href: "/admin/history", label: "Change history", desc: "Who changed what, and when — and deleted rows put back", icon: History },
   { href: "/admin/workers", label: "Production Workers", desc: "The shop-floor people of every department — the shift log and the hand-outs", icon: HardHat, perm: "workers.manage" },
-  { href: "/admin/machines", label: "Machines & Lines", desc: "Lasers, punches, presses, paint lines & shot-blast cabinets per department", icon: Factory, perm: "machines.manage" },
 ];
 
-// After ADMIN in the tools menu (and the drawer): the admins' standard times,
-// then — after a line — the owner's own two.
-const STANDARD_TIMES = { href: "/admin/standard-times", label: "Standard Times & Capacity", desc: "Man-hours per KVA class, stage capacity & FG map", icon: Timer };
+// After ADMIN in the tools menu (and the drawer) — after a line — the owner's own two.
 const OWNER_TOOLS = [
   { href: "/admin/users", label: "Users & Permissions", desc: "Accounts, passwords & what each can edit", icon: Users },
   { href: "/admin/ai", label: "AI assistant settings", desc: "The Claude key, who may use it & monthly limits", icon: Bot },
@@ -372,7 +369,7 @@ export function AppNav({
   // is an admin page
   const adminLinks = ADMIN.filter((l) => shown(l) && (l.perm ? user.perms.includes(l.perm) : user.isAdmin));
   // the whole tools menu in order — the desktop menu and the drawer list the same rows in the same colours
-  const tools = [...adminLinks, ...(user.isAdmin && canSee(STANDARD_TIMES.href) ? [STANDARD_TIMES] : [])];
+  const tools = adminLinks;
   const ownerTools = user.isOwner ? OWNER_TOOLS : [];
   const allTools = [...tools, ...ownerTools];
   const showTools = allTools.length > 0;
