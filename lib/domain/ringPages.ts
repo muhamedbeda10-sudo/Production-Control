@@ -32,7 +32,7 @@ const floor = (id: string, path: string, line: ProductLine, label: string): Ring
 export const RING_PAGES = [
   { id: "tracker", href: "/tracker", label: "Plan Tracker" },
   { id: "handover", href: "/handover", label: "Daily log" },
-  { id: "closeout", href: "/closeout", label: "Close-out log" },
+  { id: "closeout", href: "/closeout", label: "Closed log" },
   { id: "dashboard", href: "/", label: "Dashboard" },
   { id: "dash-closeout", href: "/dashboards/closeout", label: "Closed dashboard" },
   { id: "material", href: "/material", label: "Material" },

@@ -11,7 +11,7 @@ import { CloseoutClient } from "@/components/CloseoutClient";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 
-export const metadata = { title: "Close-out log — ATC" };
+export const metadata = { title: "Closed log — ATC" };
 export const dynamic = "force-dynamic";
 
 export default async function CloseoutPage({
@@ -54,7 +54,7 @@ export default async function CloseoutPage({
   return (
     <div className="space-y-3">
       <RememberLastVisit storageKey="closeout:log" />
-      <PageHead title="Close-out log" sub="The daily close-out log on the ERP · both lines" />
+      <PageHead title="Closed log" sub="The daily close-out log on the ERP · both lines" />
       <CloseoutClient
         period={
           <UrlDateSlicer

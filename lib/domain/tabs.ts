@@ -61,7 +61,7 @@ export const TABS: TabDef[] = [
   // Physical Material and Consumables are places of the Material tab, each still switched on or off on its own
   { id: "physical", label: "Material · Physical Material", paths: ["/physical"] },
   // each dashboard of the Dashboards tab is seen with the screen it reads
-  { id: "closeout", label: "Close-out log (Plan Tracker) and its dashboard", paths: ["/closeout", "/dashboards/closeout"] },
+  { id: "closeout", label: "Closed log (Plan Tracker) and its dashboard", paths: ["/closeout", "/dashboards/closeout"] },
   { id: "consumables", label: "Material · Consumables", paths: ["/consumables"] },
   // the dashboard's Production section is the shift log's figures
   { id: "shifts", label: "Shifts (and the dashboard's Production section)", paths: ["/shifts"] },
