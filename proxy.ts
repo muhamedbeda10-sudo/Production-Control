@@ -10,8 +10,14 @@ import { LINE_HEADER, LINE_PARAM, bothLinesAddress, lineParam, pinnedLine, shows
 // here or dropped — never one the browser sent. A screen pinned to one line
 // (PINNED_LINE) always gets its own, and an address naming the other is sent
 // to the right one, the rest of it kept.
+// The app moved to its own server (Coolify on the VPS). A deployment still
+// on Vercel only sends every request there — the address kept, nothing read
+// or written on the old database any more.
+export const MOVED_TO = "https://atc.bedaaps.tech";
+
 export function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
+  if (process.env.VERCEL) return NextResponse.redirect(new URL(pathname + request.nextUrl.search, MOVED_TO), 308);
   if (pathname === "/login") return NextResponse.next();
   if (!request.cookies.get("atc_session")?.value) {
     const login = new URL("/login", request.url);
