@@ -160,7 +160,7 @@ export function conversationTitle(question: string): string {
 /** The tables the assistant may not read (revoked from ai_reader by the
  *  ai_assistant migration); of User it reads these columns alone. */
 export const AI_PRIVATE_TABLES = [
-  "Session", "LoginFailure", "UserPref", "ChatMessage", "ChatGroup", "ChatGroupMember", "ChatMessageHide", "ChatReaction",
+  "Session", "LoginFailure", "UserPref",
   "AiSettings", "AiAccess", "AiConversation", "AiMessage", "AiUsage", "AiAction",
   "AiPlaybookEntry", "AiPlaybookRevision", "AiInboxItem", "PushSubscription", "PushKeys", "Automation", "AutomationRun", "AutomationIdea", "AiFile",
   "Task", "TaskAssignee", "TaskUpdate", "TaskTemplate", "TaskRepeat", "AppEvent", "AiFeedback", "AiMemory", "AiCheck", "AiReport", "AiReportForm", "AiReportFormVersion", "AiReportVersion", "AiJob", "DashboardLayout",

@@ -49,7 +49,6 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 12. [AI assistant](docs/features/12-ai-assistant.md)
 13. [The Planning & Production dashboard](docs/features/13-the-planning-production-dashboard.md)
 15. [Audit log](docs/features/15-audit-log.md)
-17. [Team chat](docs/features/17-team-chat.md)
 18. [3D Floor](docs/features/18-3d-floor.md)
 19. [Weekly plan by e-mail](docs/features/19-email-plan-import.md)
 

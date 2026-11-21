@@ -118,7 +118,7 @@ describe("tabs — which screens an account sees", () => {
     expect(canSeePath(trOff, "/worklist/welding?line=LV")).toBe(false);
   });
   it("stores the ids sorted, unknown ones dropped", () => {
-    expect(serializeHiddenTabs(["closeout", "chat", "closeout", "x"])).toBe("chat,closeout");
+    expect(serializeHiddenTabs(["closeout", "handover", "closeout", "chat", "x"])).toBe("closeout,handover");
   });
 });
 

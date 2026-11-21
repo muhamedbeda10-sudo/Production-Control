@@ -1,16 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Deleting an account from Users & Permissions (app/admin/users/actions.ts):
-// refused while chat messages, the assistant's changes or automation runs
-// name the person — the cascade would take other people's threads and the
-// assistant's log with it — so the account is deactivated instead.
+// refused while the assistant's changes, automation runs or tasks name the
+// person — the cascade would take the assistant's log with it — so the
+// account is deactivated instead.
 
 const h = vi.hoisted(() => {
   const fn = () => vi.fn();
   return {
     prisma: {
       user: { findUnique: fn(), delete: fn() },
-      chatMessage: { count: fn() },
       aiAction: { count: fn() },
       automationRun: { count: fn() },
       taskAssignee: { count: fn() },
@@ -31,21 +30,19 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.requireOwner.mockResolvedValue({ user: { id: 1, name: "Mohamed", isOwner: true } });
   h.prisma.user.findUnique.mockResolvedValue({ id: 7, name: "Sara", isOwner: false });
-  for (const t of [h.prisma.chatMessage, h.prisma.aiAction, h.prisma.automationRun, h.prisma.taskAssignee]) t.count.mockResolvedValue(0);
+  for (const t of [h.prisma.aiAction, h.prisma.automationRun, h.prisma.taskAssignee]) t.count.mockResolvedValue(0);
 });
 
 describe("deleteUser", () => {
-  it("refuses while chat messages, assistant changes or automation runs name the person, with the counts", async () => {
-    h.prisma.chatMessage.count.mockResolvedValue(5);
+  it("refuses while assistant changes, automation runs or tasks name the person, with the counts", async () => {
     h.prisma.aiAction.count.mockResolvedValue(2);
     expect(await deleteUser(form(7))).toEqual({
       ok: false,
-      error: "They are on 5 chat message(s), 2 assistant change(s), 0 automation run(s) and 0 task(s) — deactivate the account instead of deleting it, so that history keeps its person.",
+      error: "They are on 2 assistant change(s), 0 automation run(s) and 0 task(s) — deactivate the account instead of deleting it, so that history keeps its person.",
     });
-    expect(h.prisma.chatMessage.count).toHaveBeenCalledWith({ where: { OR: [{ fromId: 7 }, { toId: 7 }] } });
+    expect(h.prisma.aiAction.count).toHaveBeenCalledWith({ where: { userId: 7 } });
     expect(h.prisma.automationRun.count).toHaveBeenCalledWith({ where: { automation: { ownerId: 7 } } });
 
-    h.prisma.chatMessage.count.mockResolvedValue(0);
     h.prisma.aiAction.count.mockResolvedValue(0);
     h.prisma.automationRun.count.mockResolvedValue(1);
     expect(await deleteUser(form(7))).toMatchObject({ ok: false, error: expect.stringContaining("1 automation run(s)") });
@@ -66,7 +63,7 @@ describe("deleteUser", () => {
   it("still keeps the owner's and its own account, before any counting", async () => {
     h.prisma.user.findUnique.mockResolvedValue({ id: 1, name: "Mohamed", isOwner: true });
     expect(await deleteUser(form(1))).toEqual({ ok: false, error: "The owner's account cannot be deleted." });
-    expect(h.prisma.chatMessage.count).not.toHaveBeenCalled();
+    expect(h.prisma.aiAction.count).not.toHaveBeenCalled();
     expect(h.prisma.user.delete).not.toHaveBeenCalled();
   });
 });

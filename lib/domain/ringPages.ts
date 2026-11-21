@@ -48,7 +48,6 @@ export const RING_PAGES = [
   floor("lv-punching", "/worklist/punching", "LV", "LV Punching"),
   floor("lv-bending", "/worklist/bending", "LV", "LV Bending"),
   floor("lv-painting", "/worklist/painting", "LV", "LV Painting"),
-  { id: "chat", href: "/chat", label: "Chat" },
   { id: "inbox", href: "/inbox", label: "Inbox" },
   { id: "trace", href: "/trace", label: "Trace" },
   { id: "ai", href: "/ai", label: "AI assistant page", need: "ai" },

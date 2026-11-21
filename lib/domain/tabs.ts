@@ -65,7 +65,6 @@ export const TABS: TabDef[] = [
   { id: "consumables", label: "Material · Consumables", paths: ["/consumables"] },
   // the dashboard's Production section is the shift log's figures
   { id: "shifts", label: "Shifts (and the dashboard's Production section)", paths: ["/shifts"] },
-  { id: "chat", label: "Chat", paths: ["/chat"] },
 
   // the id stays "dashboard": an account the home page was switched off for keeps it off
   { id: "dashboard", label: "Dashboards · Planning & Production (home)", paths: ["/"] },
@@ -179,7 +178,7 @@ export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?:
 /** Where to send someone whose screen is off: the first one they see, in
  *  the order the menu reads; null when every one is off. */
 export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
-  const order = ["tracker", TRACKER_LV_TAB, "dashboard", "material", "closeout", "consumables", "handover", "shifts", "chat"];
+  const order = ["tracker", TRACKER_LV_TAB, "dashboard", "material", "closeout", "consumables", "handover", "shifts"];
   // a right with no screen of its own is never a place to land
   const pick = [...order.map((id) => TABS.find((t) => t.id === id)!), ...TABS].find((t) => !hidden.has(t.id) && t.paths.length > 0);
   if (!pick) return null;

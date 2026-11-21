@@ -17,7 +17,6 @@ const TONES: readonly [prefix: string, tone: PageTone][] = [
   ["/admin/users", "people"],
   ["/admin/workers", "people"],
   ["/shifts", "people"],
-  ["/chat", "people"],
   ["/admin", "settings"],
   ["/calendar", "settings"],
 ];

@@ -22,7 +22,6 @@ import { TabAccessProvider } from "@/components/TabAccess";
 import { LineProvider } from "@/components/LineContext";
 import { getCurrentUser, hiddenTabsOf, userPerms } from "@/lib/server/auth";
 import { accessStamp } from "@/lib/domain/permissions";
-import { getChatUnreadCount } from "@/lib/server/chat";
 import { getSettings } from "@/lib/server/data";
 import { getUserPrefsByPrefix } from "@/lib/server/userPrefs";
 import { MAX_TABLE_ORDERS, TABLE_ORDER_PREFIX } from "@/lib/domain/columnOrder";
@@ -70,16 +69,16 @@ export default async function RootLayout({
   // every read the bar needs, at once
   // the Floor's reminders: for whoever records at a department the next one can remind
   const reminded = !!user && receivingDepts(user).length > 0;
-  const [unreadChat, settings, ai, inbox, tableOrders, aiRing, reminders] = user
+  const [settings, ai, inbox, tableOrders, aiRing, reminders] = user
     ? await Promise.all([
-        getChatUnreadCount(user.id), getSettings(), aiVisibleFor(user), inboxState(user.id),
+        getSettings(), aiVisibleFor(user), inboxState(user.id),
         getUserPrefsByPrefix(user.id, TABLE_ORDER_PREFIX, MAX_TABLE_ORDERS),
         // the AI ring: for whoever holds its key — the assistant's tiles and the pages open to them
         aiRingFor(user),
         // the open reminders waiting on their departments — the popup's list
         reminded ? openRemindersSafe(user) : null,
       ])
-    : [0, null, false, { ...NO_INBOX_HEAD, any: false }, [], null, null];
+    : [null, false, { ...NO_INBOX_HEAD, any: false }, [], null, null];
 
   return (
     <html lang="en" dir="ltr" className={`${inter.variable} h-full`} suppressHydrationWarning>
@@ -100,7 +99,6 @@ export default async function RootLayout({
         {user && (
           <AppNav
             user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, perms: [...userPerms(user)], avatarUrl: user.avatarUrl }}
-            unreadChat={unreadChat}
             machinePlanning={!!settings?.machinePlanning}
             ai={ai}
             inbox={inbox}

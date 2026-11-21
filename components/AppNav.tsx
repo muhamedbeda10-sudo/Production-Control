@@ -9,13 +9,12 @@ import {
   Menu, X, LogOut, Search, Settings, LayoutDashboard, ClipboardList, Warehouse,
   Table2, BookOpenCheck, ListChecks, ChevronDown,
   CalendarDays, Users, Timer, ClipboardCheck, Wrench,
-  MessagesSquare, Sparkles, HardHat, SlidersHorizontal, History, Layers, Boxes, Clock, Factory, ChartColumnBig, PackageMinus, Bot, Rotate3d,
+  Sparkles, HardHat, SlidersHorizontal, History, Layers, Boxes, Clock, Factory, ChartColumnBig, PackageMinus, Bot, Rotate3d,
 } from "lucide-react";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon, WeekPlanIcon } from "@/components/icons";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { InstallApp } from "@/components/InstallApp";
 import { useCanSee } from "@/components/TabAccess";
-import { ChatDock } from "@/components/ChatDock";
 import { InboxBell } from "@/components/InboxBell";
 import { useAiPanel } from "@/components/AiPanel";
 import { useInboxPanel } from "@/components/InboxPanel";
@@ -82,7 +81,6 @@ const LINE_GROUPS = PRODUCT_LINES.map((line) => ({ line, label: LINE_LABEL[line]
 //   Material     → the nesting sheets, the store's physical count, and the
 //                  consumables it hands out
 //   Plan Tracker → the tracker, the daily log and the close-out log
-// Chat is not here at all — it is the icon in the right cluster.
 const DASHBOARD_PLACES: Place[] = [
   { href: "/", label: "Planning & Production", icon: LayoutDashboard, title: "The plan and the floor on one page: what needs a decision, the week, the load ahead, the month and its people — then what was made, at what efficiency, where the hours went" },
   { href: "/dashboards/closeout", label: "Closed", icon: Boxes, title: "Closed quantities per product and the close-out time" },
@@ -139,7 +137,6 @@ const DRAWER_VIEWS: Item[] = [
   { href: "/closeout", label: "Closed log", icon: Boxes },
   { href: "/physical", label: "Physical Material", icon: Warehouse },
   { href: "/consumables", label: "Consumables", icon: PackageMinus },
-  { href: "/chat", label: "Chat", icon: MessagesSquare },
 ];
 
 // `perm` opens an entry to a non-admin holding that permission — the rest of
@@ -285,21 +282,13 @@ function MenuTab({ ctl, id, label, icon: Icon, active, href, badge, children }: 
   );
 }
 
-/** Unread chat badge, shared by the desktop tab and the drawer entry. */
-function UnreadBadge({ count }: { count: number }) {
-  if (count <= 0) return null;
-  return <span className="count-badge count-badge-alert">{count > 99 ? "99+" : count}</span>;
-}
-
 export function AppNav({
   user,
-  unreadChat = 0,
   machinePlanning = false,
   ai = false,
   inbox = { unread: 0, any: false },
 }: {
   user: NavUser;
-  unreadChat?: number;
   /** One switch for the machines and machine planning: off, the machine
    *  pages are gone and the Floor keeps the departments that record on it. */
   machinePlanning?: boolean;
@@ -605,11 +594,6 @@ export function AppNav({
               active={isActive("/inbox") || !!inboxPanel?.shown}
               onOpen={inboxPanel && !isActive("/inbox") ? inboxPanel.toggle : undefined}
             />
-            {/* chat is a glance, not a destination — an icon here with its
-                unread badge, docking the chat beside whatever page you are on */}
-            <div className={canSee("/chat") ? "hidden md:block" : "hidden"}>
-              <ChatDock me={{ id: user.id, name: user.name }} unread={unreadChat} />
-            </div>
 
             {/* desktop: admin tools dropdown — admins only, invisible to everyone else */}
             {showTools && (
@@ -718,7 +702,7 @@ export function AppNav({
                   has the room to list them, so a phone reaches them in one tap */}
               <p className="drawer-label">More</p>
               {drawerViews.map((l, i) => (
-                <MenuRow key={l.href} className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={isActive(l.href, l.match)} badge={l.href === "/chat" ? <UnreadBadge count={unreadChat} /> : null} tone={i} />
+                <MenuRow key={l.href} className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={isActive(l.href, l.match)} tone={i} />
               ))}
               {ai && (
                 <button

@@ -84,7 +84,7 @@ export const ACCESS_AREAS: AccessArea[] = [
   {
     id: "general",
     title: "Dashboards & general",
-    see: [s("dashboard", "Planning & Production (home)"), s("chat", "Chat"), s("simulate", "What-ifs (assistant)")],
+    see: [s("dashboard", "Planning & Production (home)"), s("simulate", "What-ifs (assistant)")],
     edit: [s("simulator.edit", "What-ifs — save & delete"), s("tasks.assign", "Tasks — give tasks")],
   },
   {

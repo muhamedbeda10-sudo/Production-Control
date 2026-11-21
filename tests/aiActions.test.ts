@@ -2,21 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The chat's own actions (app/ai/actions.ts): an answer shared on — to
 // colleagues' inboxes under the inbox's own key and caps, kept as one's own
-// report, or posted in the team chat as text — and chats renamed, pinned or
-// deleted, only one's own.
+// report — and chats renamed, pinned or deleted, only one's own.
 
 const h = vi.hoisted(() => ({
-  prisma: { aiConversation: { updateMany: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() }, aiFeedback: { deleteMany: vi.fn() }, $executeRaw: vi.fn(), $transaction: vi.fn(), user: { findMany: vi.fn() }, chatGroup: { findMany: vi.fn() }, aiInboxItem: { count: vi.fn() } },
+  prisma: { aiConversation: { updateMany: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() }, aiFeedback: { deleteMany: vi.fn() }, $executeRaw: vi.fn(), $transaction: vi.fn(), user: { findMany: vi.fn() }, aiInboxItem: { count: vi.fn() } },
   me: { id: 7, name: "Sara" },
   perms: new Set<string>(),
-  hidden: new Set<string>(),
   deliver: vi.fn(),
-  send: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
-vi.mock("@/lib/server/auth", () => ({ getCurrentUser: async () => h.me, hasPerm: (_u: unknown, k: string) => h.perms.has(k), hiddenTabsOf: () => h.hidden }));
+vi.mock("@/lib/server/auth", () => ({ getCurrentUser: async () => h.me, hasPerm: (_u: unknown, k: string) => h.perms.has(k) }));
 vi.mock("@/lib/server/ai/access", () => ({ aiStatusFor: async () => ({ ok: true, visible: true }), apiKeyOf: () => "sk", getAiSettings: async () => ({ model: "claude-opus-5-5" }) }));
 vi.mock("@/lib/server/ai/vision", () => ({ seenMeasurer: () => undefined }));
 vi.mock("@/lib/server/ai/files", () => ({ discardFile: vi.fn(), storeAiFile: vi.fn() }));
@@ -24,18 +21,15 @@ vi.mock("@/lib/server/ai/changes", () => ({ actionsOfConversation: vi.fn(), appr
 vi.mock("@/lib/server/ai/tools", () => ({ READ_TOOL_TITLES: {} }));
 vi.mock("@/lib/server/ai/memory", () => ({ forgetFor: vi.fn(), memoriesOf: vi.fn(), rememberFor: vi.fn() }));
 vi.mock("@/lib/server/inbox", () => ({ deliverToInbox: h.deliver }));
-vi.mock("@/app/chat/actions", () => ({ sendChatMessage: h.send }));
 
-import { deleteAiConversations, loadAiShareTargets, pinAiConversations, renameAiConversation, shareAiAnswer, shareAiAnswerToChat } from "@/app/ai/actions";
+import { deleteAiConversations, loadAiShareTargets, pinAiConversations, renameAiConversation, shareAiAnswer } from "@/app/ai/actions";
 
 const answer = "**Ten late**.\n\n```followups\n[\"Why?\"]\n```";
 
 beforeEach(() => {
   vi.resetAllMocks();
   h.perms.clear();
-  h.hidden.clear();
   h.prisma.user.findMany.mockImplementation(async ({ where }: { where: { id?: { in?: number[] } } }) => (where.id?.in ? where.id.in.map((id) => ({ id })) : [{ id: 2, name: "Ahmed" }, { id: 3, name: "Mona" }]));
-  h.prisma.chatGroup.findMany.mockResolvedValue([{ id: 5, name: "Welding" }]);
   h.prisma.aiInboxItem.count.mockResolvedValue(0);
   h.deliver.mockImplementation(async (items: unknown[]) => items.map((_, i) => 30 + i));
 });
@@ -65,24 +59,10 @@ describe("sharing an answer", () => {
     expect((await shareAiAnswer({ title: "", body: "x".repeat(60_001), userIds: [2] })).ok).toBe(false);
     expect((await shareAiAnswer({ title: "", body: "   ", userIds: [2] })).error).toBe("There is nothing to send.");
   });
-  it("offers colleagues' inboxes only with the key, and the chat only when it is open", async () => {
-    expect(await loadAiShareTargets()).toEqual({ ok: true, people: [{ id: 2, name: "Ahmed" }, { id: 3, name: "Mona" }], groups: [{ id: 5, name: "Welding" }], inbox: false, chat: true });
-    h.hidden.add("chat");
-    expect(await loadAiShareTargets()).toEqual({ ok: true, people: [], groups: [], inbox: false, chat: false });
-  });
-  it("posts in the chat through its own action, cut to its length, and never when the chat is hidden", async () => {
-    h.send.mockResolvedValue({ ok: true });
-    const r = await shareAiAnswerToChat({ kind: "group", to: 5, body: `**A** ${"x".repeat(2500)}` });
-    expect(r).toEqual({ ok: true, cut: true });
-    const fd = h.send.mock.calls[0][0] as FormData;
-    expect(fd.get("kind")).toBe("group");
-    expect(fd.get("to")).toBe("5");
-    expect(String(fd.get("body")).length).toBeLessThanOrEqual(2000);
-    expect(String(fd.get("body")).endsWith("…")).toBe(true);
-    expect(String(fd.get("body")).startsWith("A x")).toBe(true);
-    h.hidden.add("chat");
-    expect((await shareAiAnswerToChat({ kind: "user", to: 2, body: "hi" })).ok).toBe(false);
-    expect(h.send).toHaveBeenCalledTimes(1);
+  it("offers colleagues' inboxes only with the key", async () => {
+    expect(await loadAiShareTargets()).toEqual({ ok: true, people: [], inbox: false });
+    h.perms.add("ai.automations");
+    expect(await loadAiShareTargets()).toEqual({ ok: true, people: [{ id: 2, name: "Ahmed" }, { id: 3, name: "Mona" }], inbox: true });
   });
 });
 

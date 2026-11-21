@@ -8,14 +8,14 @@ import { getCurrentUser } from "@/lib/server/auth";
 import { contentDisposition } from "@/lib/domain/download";
 import { IMAGE_EXTENSIONS, IMAGE_EXT_OF, MAX_UPLOAD_BYTES, SNIFF_BYTES, UPLOAD_TYPES, cleanUploadName, contentProblem, sniffImage, sniffUpload, uploadExt, uploadProblem } from "@/lib/domain/uploadFiles";
 
-// Photos and files people attach — on a chat message, a task, a task's
+// Photos and files people attach — on a task, a task's
 // update, a worklist note, their own round button — stored one way for all
 // of them, and opened only by someone signed in who may see them.
 //
 // Where they are kept:
 //  - Vercel Blob when the deployment has a store. A PRIVATE store keeps them
 //    behind the app: the address stored is the app's own /files/<path>, which
-//    checks the session (and, for a chat or a task, that the person is in it)
+//    checks the session (and, for a task, that the person is in it)
 //    before it reads the blob with the store's token. A store made public
 //    takes public blobs only — those still work, at an unguessable address,
 //    until the store is replaced by a private one (DEPLOY.md).
@@ -34,8 +34,8 @@ export interface StoredFile {
   type: string;
 }
 
-export type UploadFolder = "chat" | "tasks" | "notes" | "avatars";
-export const UPLOAD_FOLDERS: readonly UploadFolder[] = ["chat", "tasks", "notes", "avatars"];
+export type UploadFolder = "tasks" | "notes" | "avatars";
+export const UPLOAD_FOLDERS: readonly UploadFolder[] = ["tasks", "notes", "avatars"];
 export const isUploadFolder = (v: string): v is UploadFolder => (UPLOAD_FOLDERS as readonly string[]).includes(v);
 
 /** The app's own address of a file in a private Blob store. */
@@ -160,22 +160,12 @@ export async function dropStored(url: string | null | undefined): Promise<void> 
 
 // ---- who may open a file ----
 
-/** Whether the person may open this stored file: signed in, and — for a chat
- *  message's or a task's file — one of the people of that message or task.
+/** Whether the person may open this stored file: signed in, and — for a
+ *  task's file — one of the people of that task.
  *  A worklist note's photos and people's round buttons are for everyone
  *  signed in, as the screens that show them are. */
 export async function mayOpenUpload(user: User, folder: UploadFolder, url: string): Promise<boolean> {
   if (folder === "notes" || folder === "avatars") return true;
-  if (folder === "chat") {
-    const m = await prisma.chatMessage.findFirst({
-      where: {
-        attachments: { contains: JSON.stringify(url).slice(1, -1) },
-        OR: [{ fromId: user.id }, { toId: user.id }, { group: { members: { some: { userId: user.id } } } }],
-      },
-      select: { id: true },
-    });
-    return m !== null;
-  }
   // a task's file: on the task itself, or on one of its updates
   const rows = await prisma.$queryRaw<{ id: number }[]>`
     SELECT t.id FROM "Task" t
