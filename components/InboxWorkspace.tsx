@@ -11,9 +11,9 @@ import { loadInbox } from "@/app/ai/panel/actions";
 import { INBOX_TAB_LABEL, TAB_KINDS, type InboxTab } from "@/lib/domain/inbox";
 
 // The inbox's window: its head — what it is, how much is not read, this
-// device's notifications, expand, close — over two tabs: Alerts (messages
-// from people and automations, changes waiting for an approval) and Reports
-// (what the assistant and the automations wrote for the person). The lists
+// device's notifications, expand, close — over two tabs: Alerts (the
+// Floor's reminders and other messages) and Reports (the reports written
+// for the person before the assistant became a chat alone). The lists
 // read again each time the window opens, and the counts whenever something
 // is read anywhere.
 
@@ -22,8 +22,8 @@ export type InboxLayout = "compact" | "large" | "phone" | "page";
 const TAB_ICON: Record<InboxTab, typeof Bell> = { alerts: Bell, reports: FileText };
 
 const EMPTY_HINT: Record<InboxTab, string> = {
-  alerts: "Messages from colleagues and the automations, and changes waiting for your approval, land here — and on this device when notifications are on.",
-  reports: "Reports the assistant and your automations write for you land here — and on this device when notifications are on.",
+  alerts: "The Floor's reminders and other messages land here — and on this device when notifications are on.",
+  reports: "Reports kept for you show here.",
 };
 
 export function InboxWorkspace({
@@ -73,7 +73,7 @@ export function InboxWorkspace({
   const body = (t: InboxTab) =>
     inbox.data ? (
       <div className={`p-2.5 md:p-3 ${wide ? "max-w-[1600px] mx-auto md:px-5" : ""}`}>
-        <InboxView key={`${inbox.version}:${openItem ?? 0}`} items={inbox.data.items} actions={inbox.data.actions} openId={openItem} kinds={TAB_KINDS[t]} device={false} emptyHint={EMPTY_HINT[t]} />
+        <InboxView key={`${inbox.version}:${openItem ?? 0}`} items={inbox.data.items} openId={openItem} kinds={TAB_KINDS[t]} device={false} emptyHint={EMPTY_HINT[t]} />
       </div>
     ) : (
       <Loading error={inbox.error} onRetry={inbox.reload} />

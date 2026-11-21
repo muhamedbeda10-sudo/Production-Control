@@ -29,16 +29,10 @@ const nextConfig: NextConfig = {
       "package-lock.json",
     ],
   },
-  // The PDF report (lib/pdf/report.ts) reads its faces and the company art
-  // off the disk, and pdfkit its own data files — neither survives bundling.
-  serverExternalPackages: ["pdfkit"],
-  outputFileTracingIncludes: {
-    "/api/ai/files/*/pdf": ["./lib/pdf/fonts/*.ttf", "./public/brand/atc-logo-horizontal.svg", "./public/brand/report-banner.svg"],
-  },
   experimental: {
     serverActions: {
-      // chat attachments (and note photos) go through server actions as
-      // multipart FormData — the 1 MB default would reject them
+      // note photos go through server actions as multipart FormData — the
+      // 1 MB default would reject them
       bodySizeLimit: "12mb",
     },
     // client router cache: hopping between tabs and coming back within a

@@ -27,11 +27,8 @@ vi.mock("@/app/simulate/actions", () => h.actions);
 
 import { Prisma, type User } from "@prisma/client";
 import type { WhatIfInputs, WhatIfJob } from "@/lib/domain/whatif";
-import { parseScenario } from "@/lib/domain/whatifScenario";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
-import {
-  applyRunOrderTool, clearRunOrderTool, deleteScenarioTool, keptForm, planForDeadlinesTool, restoreRunOrderTool, restoreScenarioTool, saveScenarioTool, keepScenarioTool, simulateScenarioTool,
-} from "@/lib/server/ai/tools/simulator";
+import { keptForm, planForDeadlinesTool, keepScenarioTool, simulateScenarioTool } from "@/lib/server/ai/tools/simulator";
 import { defaultScenario } from "@/lib/domain/whatif";
 import { compareScenariosTool, stressTestPlanTool, simulationReadinessTool } from "@/lib/server/ai/tools/simulationReview";
 import { checkToolInput, toolsFor } from "@/lib/server/ai/tools";
@@ -45,11 +42,10 @@ const inputs: WhatIfInputs = {
   capacity: { Cut: 100, Welding: 100, ShotBlast: 50, Painting: 50 }, jobs: [job("A|TN"), job("B|CF", { dueISO: "2026-10-30" })], plan: null,
 };
 const user = (o: Partial<User> = {}) => ({ id: 1, name: "Sara", isAdmin: false, ...o }) as User;
-const ctxOf = (u: User): ToolCtx => ({ user: u, hidden: new Set(), now: new Date(), todayISO: "2026-10-12", conversationId: 1, automationId: null });
+const ctxOf = (u: User): ToolCtx => ({ user: u, hidden: new Set(), now: new Date(), todayISO: "2026-10-12", conversationId: 1 });
 const ctx = ctxOf(user());
 /** A chat whose working scenario is this one (null: none kept yet). */
 const working = (scenario: unknown): ToolCtx => ({ ...ctx, working: { scenario } });
-const fdOf = (m: ReturnType<typeof vi.fn>) => Object.fromEntries((m.mock.calls[0][0] as FormData).entries());
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -123,10 +119,9 @@ describe("keep_scenario", () => {
     expect(await keepScenarioTool.run({}, working(null))).toEqual({ ok: false, text: expect.stringContaining("not there any more") });
   });
 
-  it("is offered in a chat — with the changes paused too, as it changes nothing in the plant — never unattended, nor to whom the what-ifs are closed", () => {
-    expect(toolsFor(user(), { hidden: new Set(), actionsPaused: true }).map((t) => t.name)).toContain("keep_scenario");
-    expect(toolsFor(user(), { hidden: new Set(), actionsPaused: false, unattended: true }).map((t) => t.name)).not.toContain("keep_scenario");
-    expect(toolsFor(user(), { hidden: new Set(["simulate"]), actionsPaused: false }).map((t) => t.name)).not.toContain("keep_scenario");
+  it("is offered in a chat, never to whom the what-ifs are closed", () => {
+    expect(toolsFor({ hidden: new Set() }).map((t) => t.name)).toContain("keep_scenario");
+    expect(toolsFor({ hidden: new Set(["simulate"]) }).map((t) => t.name)).not.toContain("keep_scenario");
   });
 });
 
@@ -178,135 +173,15 @@ describe("what a chat keeps", () => {
   });
 });
 
-describe("save_scenario", () => {
-  it("needs the permission to save", async () => {
-    expect(await saveScenarioTool.describe({ name: "Two welders", workersDelta: { Welding: 2 } }, ctx)).toEqual({ error: expect.stringContaining("save and delete scenarios") });
-  });
-
-  it("says what it overwrites, saves a scenario the assistant can load again, and is undone by the one before", async () => {
-    h.perms.add("simulator.edit");
-    h.prisma.simScenario.findUnique.mockResolvedValue({ data: { workFridays: true }, savedBy: "Omar" });
-    const p = await saveScenarioTool.describe({ name: "Two welders", workersDelta: { Welding: 2 } }, ctx);
-    expect(p).toMatchObject({
-      title: "Save scenario \"Two welders\"",
-      changes: [{ label: "Two welders", before: "Fridays on (saved by Omar)", after: "+2 Welding" }],
-      snapshot: { name: "Two welders", existing: { workFridays: true }, from: null },
-    });
-    const out = await saveScenarioTool.execute({ name: "Two welders", workersDelta: { Welding: 2 } }, ctx);
-    const sent = fdOf(h.actions.saveScenario);
-    expect(sent.name).toBe("Two welders");
-    expect(parseScenario(JSON.parse(String(sent.data)))).toMatchObject({ ok: true, scenario: { workersDelta: { Welding: 2 } } });
-    expect(out.undo).toEqual({ tool: "restore_scenario", input: { name: "Two welders", data: JSON.stringify({ workFridays: true }) } });
-  });
-
-  it("a new name is undone by removing it again", async () => {
-    h.perms.add("simulator.edit");
-    const out = await saveScenarioTool.execute({ name: "New" }, ctx);
-    expect(out.undo).toEqual({ tool: "restore_scenario", input: { name: "New", data: null } });
-  });
-});
-
-describe("saving and applying the chat's working scenario", () => {
-  it("builds exactly on what the chat keeps, read again when approved, and stands on it", async () => {
-    h.perms.add("simulator.edit");
-    const kept = { workFridays: true, queue: ["B|CF", "A|TN"] };
-    h.prisma.aiConversation.findFirst.mockResolvedValue({ scenario: kept });
-    const p = await saveScenarioTool.describe({ name: "Rushed", fromChat: true }, ctx);
-    expect(p).toMatchObject({ changes: [{ after: "Fridays on · queue edited" }], snapshot: { from: kept } });
-    expect(h.prisma.aiConversation.findFirst).toHaveBeenCalledWith({ where: { id: 1, userId: 1 }, select: { scenario: true } });
-    await saveScenarioTool.execute({ name: "Rushed", fromChat: true }, ctx);
-    expect(JSON.parse(String(fdOf(h.actions.saveScenario).data))).toMatchObject({ workFridays: true, queue: ["B|CF", "A|TN"] });
-    const admin = ctxOf(user({ isAdmin: true }));
-    h.prisma.runOrderEntry.findMany.mockResolvedValue([]);
-    await applyRunOrderTool.execute({ fromChat: true }, admin);
-    expect(JSON.parse(String(fdOf(h.actions.applyRunOrder).entries)).map((e: { mo: string }) => e.mo)).toEqual(["B", "A"]);
-  });
-  it("says when the chat keeps none, and will not mix it with a saved one", async () => {
-    h.perms.add("simulator.edit");
-    h.prisma.aiConversation.findFirst.mockResolvedValue({ scenario: null });
-    expect(await saveScenarioTool.describe({ name: "X", fromChat: true }, ctx)).toEqual({ error: expect.stringContaining("keeps no working scenario") });
-    expect(checkToolInput(saveScenarioTool, { name: "X", fromChat: true, saved: "Y" })).toEqual({ ok: false, error: expect.stringContaining("not both") });
-    expect(checkToolInput(applyRunOrderTool, { fromChat: true, saved: "Y" })).toEqual({ ok: false, error: expect.stringContaining("not both") });
-  });
-});
-
-describe("delete_scenario and its undo", () => {
-  it("is a deletion, keeps what it removed, and the undo saves it back", async () => {
-    h.perms.add("simulator.edit");
-    expect(deleteScenarioTool.risk).toBe("destructive");
-    expect(await deleteScenarioTool.describe({ name: "Old" }, ctx)).toEqual({ error: "No saved scenario is called \"Old\"." });
-    h.prisma.simScenario.findUnique.mockResolvedValue({ data: { shiftHours: 9 }, savedBy: "Omar" });
-    const out = await deleteScenarioTool.execute({ name: "Old" }, ctx);
-    expect(fdOf(h.actions.deleteScenario)).toEqual({ name: "Old" });
-    expect(out.undo).toEqual({ tool: "restore_scenario", input: { name: "Old", data: JSON.stringify({ shiftHours: 9 }) } });
-    await restoreScenarioTool.execute({ name: "Old", data: JSON.stringify({ shiftHours: 9 }) }, ctx);
-    expect(fdOf(h.actions.saveScenario)).toEqual({ name: "Old", data: JSON.stringify({ shiftHours: 9 }) });
-  });
-
-  it("the undo of a new save deletes it", async () => {
-    await restoreScenarioTool.execute({ name: "New", data: null }, ctx);
-    expect(fdOf(h.actions.deleteScenario)).toEqual({ name: "New" });
-  });
-});
-
-describe("the run order", () => {
-  const admin = ctxOf(user({ isAdmin: true }));
-  const live = [{ mo: "B", item: "CF", batchQty: null, batchNo: null }];
-
-  it("is an admin's", async () => {
-    expect(await applyRunOrderTool.describe({}, ctx)).toEqual({ error: "Only an admin sets the run order the worklists follow." });
-    expect(await clearRunOrderTool.describe({}, ctx)).toEqual({ error: "Only an admin sets the run order the worklists follow." });
-  });
-
-  it("lists the new order against the live one, applies the scenario's open jobs, and is undone by the live one", async () => {
-    h.prisma.runOrderEntry.findMany.mockResolvedValue(live);
-    const p = await applyRunOrderTool.describe({ splits: [{ job: "A|TN", batches: [4, 6] }] }, admin);
-    expect(p).toMatchObject({
-      title: "Make this the run order — 3 jobs",
-      // the split job's batches stand where the job stood
-      changes: [
-        { label: "#1", before: "B CF", after: "A TN batch 1 ×4" },
-        { label: "#2", before: "—", after: "A TN batch 2 ×6" },
-        { label: "#3", before: "—", after: "B CF" },
-      ],
-      snapshot: { now: live, from: null },
-    });
-    const out = await applyRunOrderTool.execute({ splits: [{ job: "A|TN", batches: [4, 6] }] }, admin);
-    expect(JSON.parse(String(fdOf(h.actions.applyRunOrder).entries))).toEqual([
-      { mo: "A", item: "TN", batchQty: 4, batchNo: 1 },
-      { mo: "A", item: "TN", batchQty: 6, batchNo: 2 },
-      { mo: "B", item: "CF", batchQty: null, batchNo: null },
-    ]);
-    expect(out.undo).toEqual({ tool: "restore_run_order", input: { entries: JSON.stringify(live) } });
-  });
-
-  it("clearing is a deletion, refused with nothing live, and undone by putting the order back", async () => {
-    expect(clearRunOrderTool.risk).toBe("destructive");
-    expect(await clearRunOrderTool.describe({}, admin)).toEqual({ error: expect.stringContaining("No run order is live") });
-    h.prisma.runOrderEntry.findMany.mockResolvedValue(live);
-    const out = await clearRunOrderTool.execute({}, admin);
-    expect(h.actions.clearRunOrder).toHaveBeenCalledTimes(1);
-    expect(out.undo).toEqual({ tool: "restore_run_order", input: { entries: JSON.stringify(live) } });
-    await restoreRunOrderTool.execute({ entries: JSON.stringify(live) }, admin);
-    expect(fdOf(h.actions.applyRunOrder)).toEqual({ entries: JSON.stringify(live) });
-    await restoreRunOrderTool.execute({ entries: "[]" }, admin);
-    expect(h.actions.clearRunOrder).toHaveBeenCalledTimes(2);
-    expect(checkToolInput(restoreRunOrderTool, { entries: "{}" })).toMatchObject({ ok: false });
-  });
-});
-
 describe("who is offered the what-ifs", () => {
-  it("never the undo tools, and nothing when the what-ifs are closed to the person", () => {
-    h.perms.add("ai.act.simulator").add("ai.act.delete");
-    const names = toolsFor(user(), { hidden: new Set(), actionsPaused: false }).map((t) => t.name);
-    expect(names).toEqual(expect.arrayContaining(["list_scenarios", "simulate_scenario", "save_scenario", "delete_scenario", "apply_run_order", "clear_run_order"]));
-    expect(names).not.toContain("restore_scenario");
-    expect(names).not.toContain("restore_run_order");
-    const hidden = toolsFor(user(), { hidden: new Set(["simulate"]), actionsPaused: false }).map((t) => t.name);
+  it("reads the what-ifs, changes none, and offers nothing when they are closed to the person", () => {
+    const names = toolsFor({ hidden: new Set() }).map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining(["list_scenarios", "simulate_scenario", "plan_for_deadlines"]));
+    for (const n of ["save_scenario", "delete_scenario", "apply_run_order", "clear_run_order", "restore_scenario", "restore_run_order"]) expect(names).not.toContain(n);
+    const hidden = toolsFor({ hidden: new Set(["simulate"]) }).map((t) => t.name);
     expect(hidden.filter((n) => /scenario|run_order/.test(n))).toEqual([]);
   });
 });
-
 
 describe("single-snapshot planning reviews", () => {
   it("loads live inputs once for all alternatives, from the chat's working scenario, and leaves it untouched", async () => {

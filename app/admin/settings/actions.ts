@@ -6,7 +6,6 @@ import { requireAdmin } from "@/lib/server/auth";
 import { Prisma } from "@prisma/client";
 import { inClockOrder, recordWindowsError, toRecordWindow, type RecordWindow } from "@/lib/domain/recordingSlot";
 import { DEFAULTS } from "@/lib/domain/constants";
-import { DEFAULT_AI_RING_LOOK, parseAiRingLook, validateAiRing } from "@/lib/domain/aiRing";
 
 // Plant-wide settings: the switches on the Settings row (id 1), which also
 // carries the lead times and capacity defaults.
@@ -86,46 +85,5 @@ export async function saveRecordWindows(formData: FormData): Promise<SettingsAct
   });
   // every page that records shows where a figure typed now lands
   for (const p of ["/admin/settings", "/tracker", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/worklist/bending"]) revalidatePath(p);
-  return { ok: true };
-}
-
-/** The plant's AI ring (Settings → AI ring): its tiles, in order — or, with
- *  reset, its default eight. Each person sees only the ones their assistant
- *  can do, and may keep a ring of their own instead. */
-export async function saveAiRingDefault(formData: FormData): Promise<SettingsActionResult> {
-  const guard = await requireAdmin();
-  if (guard.error) return { ok: false, error: guard.error };
-  let value: string | null = null;
-  if (formData.get("reset") !== "true") {
-    const checked = validateAiRing(String(formData.get("tiles") ?? "").split(",").filter(Boolean));
-    if ("error" in checked) return { ok: false, error: checked.error };
-    value = checked.ids.join(",");
-  }
-  await prisma.settings.upsert({
-    where: { id: 1 },
-    create: { id: 1, leadCut: DEFAULTS.leadCut, leadWeld: DEFAULTS.leadWeld, capacityPerItem: DEFAULTS.capacityPerItem, dailyTarget: DEFAULTS.dailyTarget, aiRing: value },
-    update: { aiRing: value },
-  });
-  // every page carries the ring
-  revalidatePath("/", "layout");
-  return { ok: true };
-}
-
-/** The look the plant's AI ring wears (Settings → AI ring). A person's own
- *  look, kept from the ring's Customize, stays theirs. */
-export async function saveAiRingLook(formData: FormData): Promise<SettingsActionResult> {
-  const guard = await requireAdmin();
-  if (guard.error) return { ok: false, error: guard.error };
-  const look = parseAiRingLook(String(formData.get("look") ?? ""));
-  if (!look) return { ok: false, error: "Pick one of the ring's looks." };
-  // the default is kept as nothing, like the default tiles
-  const value = look === DEFAULT_AI_RING_LOOK ? null : look;
-  await prisma.settings.upsert({
-    where: { id: 1 },
-    create: { id: 1, leadCut: DEFAULTS.leadCut, leadWeld: DEFAULTS.leadWeld, capacityPerItem: DEFAULTS.capacityPerItem, dailyTarget: DEFAULTS.dailyTarget, aiRingLook: value },
-    update: { aiRingLook: value },
-  });
-  // every page carries the ring
-  revalidatePath("/", "layout");
   return { ok: true };
 }

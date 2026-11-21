@@ -1,16 +1,12 @@
 import "server-only";
-import { after } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/server/auth";
-import type { AppEventType, AppEventView } from "@/lib/domain/appEvents";
+import type { AppEventType } from "@/lib/domain/appEvents";
 
 // What happened in the app, recorded by the action that did it — once it is
 // done, never inside a transaction that could still be rolled back — with who
-// did it (the person, marked "(AI)" when the assistant did it for them).
-// The "on event" automations it matches fire right after the answer has gone
-// back to the person, so their click never waits on them. Recording never
-// fails the action: what was done stays done.
+// did it. Recording never fails the action: what was done stays done.
 
 export interface EmitInput {
   type: AppEventType;
@@ -32,7 +28,7 @@ export function listed(items: readonly string[], max = 3): string {
 export async function emitEvent(e: EmitInput): Promise<void> {
   try {
     const me = await getCurrentUser();
-    const row = await prisma.appEvent.create({
+    await prisma.appEvent.create({
       data: {
         type: e.type,
         actorId: me?.id ?? null,
@@ -42,26 +38,6 @@ export async function emitEvent(e: EmitInput): Promise<void> {
         data: e.data ?? {},
       },
     });
-    const view: AppEventView = {
-      id: row.id, type: e.type, at: row.at.toISOString(), actorId: row.actorId, actorName: row.actorName,
-      subject: row.subject, summary: row.summary,
-    };
-    const fire = async () => {
-      try {
-        // loaded here, not at the top: the runner reaches the assistant's
-        // tools, which reach the very actions that record events
-        const { runEventAutomations } = await import("@/lib/server/automations/runner");
-        await runEventAutomations(view);
-      } catch (err) {
-        console.error(`events: the automations on event ${row.id} failed`, err);
-      }
-    };
-    try {
-      after(fire);
-    } catch {
-      // outside a request (a script, the assistant's own runs): now
-      await fire();
-    }
   } catch (err) {
     console.error(`events: could not record ${e.type}`, err);
   }

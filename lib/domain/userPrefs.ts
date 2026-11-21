@@ -13,11 +13,7 @@ export const LV_TRACKER_PREF_KEYS = ["lvtracker:cols"] as const;
 export const MATERIAL_PREF_KEYS = ["material:cols"] as const;
 /** The newest "What's new" entry this person has opened the list on — the
  *  ones after it are counted on the button. */
-/** The person's own AI ring ("report,chart,…" — lib/domain/aiRing); none: the plant's. */
-export const AI_RING_PREF_KEYS = ["ai:ring"] as const;
-/** The person's own look for the AI ring ("slices", "tags" … — lib/domain/aiRing); none: the plant's. */
-export const AI_RING_LOOK_PREF_KEYS = ["ai:ring:look"] as const;
-const ALL_KEYS = [...TRACKER_PREF_KEYS, ...LV_TRACKER_PREF_KEYS, ...MATERIAL_PREF_KEYS, ...AI_RING_PREF_KEYS, ...AI_RING_LOOK_PREF_KEYS] as const;
+const ALL_KEYS = [...TRACKER_PREF_KEYS, ...LV_TRACKER_PREF_KEYS, ...MATERIAL_PREF_KEYS] as const;
 /** A table's column order, dragged into place — one setting a table
  *  (lib/domain/columnOrder: "tables:order:" and the table's key). */
 export type TableOrderPrefKey = `${typeof TABLE_ORDER_PREFIX}${string}`;

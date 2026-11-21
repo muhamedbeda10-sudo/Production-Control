@@ -17,7 +17,7 @@ import type { User } from "@prisma/client";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 import { getConsumablesTool } from "@/lib/server/ai/tools/catalogue";
 
-const ctx = { user: { id: 1 } as User, hidden: new Set(), now: new Date(), todayISO: "2026-11-10", conversationId: 1, automationId: null } as ToolCtx;
+const ctx = { user: { id: 1 } as User, hidden: new Set(), now: new Date(), todayISO: "2026-11-10", conversationId: 1 } as ToolCtx;
 const entry = (id: number, o: Record<string, unknown> = {}) => ({
   id, item: "Gloves", qty: 2, department: "WeldingTX", departmentLabel: "Welding TX", worker: { id: 3, empId: "E3", name: "Omar", active: true }, group: null, notes: null,
   issuedAtLabel: "", issuedAtISO: `2026-11-0${id}T08:00:00.000Z`, recordedBy: "Store", itemId: 1, uom: "PR", overLimit: null,

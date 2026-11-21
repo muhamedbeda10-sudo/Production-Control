@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AI_AREA_RIGHTS, AI_BLOCK_PREFIX, AI_MIRRORED_KEYS, AI_RIGHTS_APART, aiBlockKey, aiUsablePerms, ACCESS_PERM_KEYS, MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM, accessStamp, AI_PERM_GROUPS, AI_PERM_KEYS, PERMISSIONS, defaultLineOf, PERM_ALERTS, PERM_KEYS, SEALED_PERM_KEYS, deptPermKey, ledgerPermKey, linePermKey, parsePerms, serializePerms, shiftPermKey, trackerPermKey, withAiPerms, withoutAiChange } from "./permissions";
-import { ACCESS_AREAS, RETIRED_PERM_KEYS } from "./accessAreas";
+import { ACCESS_PERM_KEYS, MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM, accessStamp, PERMISSIONS, defaultLineOf, PERM_ALERTS, PERM_KEYS, SEALED_PERM_KEYS, deptPermKey, ledgerPermKey, linePermKey, parsePerms, serializePerms, shiftPermKey, trackerPermKey } from "./permissions";
 import { DELIVERED_STAGE, DEPTS, ITEMS } from "./constants";
 import { LV_CHAIN, LV_PRODUCTS } from "./lv";
 
@@ -88,44 +87,17 @@ describe("admins follow their ticks", () => {
   it("start ticked with every access right but no notification and no opt-in choice", () => {
     const notify = PERMISSIONS.filter((p) => p.notify).map((p) => p.key);
     const optIn = PERMISSIONS.filter((p) => p.optIn).map((p) => p.key);
-    expect(notify.sort()).toEqual(["ai.suggestions"]);
-    // "small changes without asking" is gone: every change but a deletion runs at once
+    expect(notify).toEqual([]);
     expect(optIn).toEqual([]);
     for (const k of [...notify, ...optIn]) expect(ACCESS_PERM_KEYS).not.toContain(k);
-    const blocks = PERMISSIONS.filter((p) => p.aiBlock).map((p) => p.key);
-    for (const k of blocks) expect(ACCESS_PERM_KEYS).not.toContain(k);
-    expect(ACCESS_PERM_KEYS.length + notify.length + optIn.length + blocks.length).toBe(PERM_KEYS.size);
+    expect(ACCESS_PERM_KEYS.length + notify.length + optIn.length).toBe(PERM_KEYS.size);
   });
 });
 
-describe("the assistant's keys", () => {
-  it("are registered, one per area, plus deletions, automations and the morning review", () => {
-    for (const k of ["ai.act.tracker", "ai.act.simulator", "ai.act.data", "ai.act.delete", "ai.automations", "ai.automations.act", "ai.suggestions", "simulator.edit"]) {
-      expect(PERM_KEYS.has(k), k).toBe(true);
-    }
-  });
-  it("hand the owner every right but the morning review — that one is ticked by hand, and the retired choice is no key", () => {
-    expect(ACCESS_PERM_KEYS).toContain("ai.act.delete");
-    expect(PERM_KEYS.has("ai.act.noconfirm")).toBe(false);
-    expect(ACCESS_PERM_KEYS).not.toContain("ai.suggestions");
-  });
-});
-
-describe("the person's rights under the assistant's kinds of change", () => {
-  const kinds = AI_PERM_GROUPS.find((g) => g.title === "Changes it may prepare")!.keys;
-  it("name every kind of change, and only rights the assistant can be kept off", () => {
-    expect(Object.keys(AI_AREA_RIGHTS).sort()).toEqual([...kinds].sort());
-    for (const ks of Object.values(AI_AREA_RIGHTS)) for (const k of ks) expect(AI_MIRRORED_KEYS, k).toContain(k);
-  });
-  it("leave no right out: each is under a kind of change or listed apart", () => {
-    const shown = new Set([...Object.values(AI_AREA_RIGHTS).flat(), ...AI_RIGHTS_APART]);
-    for (const k of AI_MIRRORED_KEYS) expect(shown.has(k), k).toBe(true);
-    expect(AI_RIGHTS_APART).toEqual(expect.arrayContaining(["material.history"]));
-  });
-  it("put a department's key under the tracker", () => {
-    expect(AI_AREA_RIGHTS["ai.act.tracker"]).toEqual(expect.arrayContaining(["cut.edit", "lv.punching", "lv.bending"]));
-    expect(PERM_KEYS.has("ai.act.machines")).toBe(false);
-    expect(AI_AREA_RIGHTS["ai.act.material"]).toEqual([MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM]);
+describe("the assistant has no keys of its own", () => {
+  it("registers no ai.* key, and drops one still stored on an account", () => {
+    expect([...PERM_KEYS].filter((k) => k.startsWith("ai."))).toEqual([]);
+    expect([...parsePerms("cut.edit,ai.act.tracker,ai.automations,ai.off.cut.edit,ai.suggestions")]).toEqual(["cut.edit"]);
   });
 });
 
@@ -142,37 +114,6 @@ describe("one key per department", () => {
     // saved again, only the merged keys remain
     expect(serializePerms(parsePerms("tracker.cut,cut.edit,lv.tracker.delivered"))).toBe("cut.edit,lv.tracker.delivered");
     for (const old of ["tracker.cut", "tracker.weld", "tracker.paint", "lv.tracker.punch", "lv.tracker.bend", "lv.tracker.weld", "lv.tracker.paint"]) expect(PERM_KEYS.has(old), old).toBe(false);
-  });
-});
-
-describe("keeping the assistant off a right", () => {
-  it("has one block per access right of the person's, never ticked in bulk nor held by the owner", () => {
-    expect(AI_MIRRORED_KEYS).toContain("cut.edit");
-    expect(AI_MIRRORED_KEYS).toContain("tracker.delivered");
-    expect(AI_MIRRORED_KEYS.some((k) => k.startsWith("ai."))).toBe(false);
-    expect(AI_MIRRORED_KEYS).not.toContain("ai.suggestions");
-    for (const k of AI_MIRRORED_KEYS) {
-      expect(PERM_KEYS.has(aiBlockKey(k)), k).toBe(true);
-      expect(ACCESS_PERM_KEYS).not.toContain(aiBlockKey(k));
-      expect(AI_PERM_KEYS).toContain(aiBlockKey(k));
-    }
-  });
-
-  it("takes the blocked rights off what the assistant may use, and nothing else", () => {
-    const held = parsePerms(`cut.edit,welding.edit,calendar.manage,ai.act.tracker,${aiBlockKey("welding.edit")},${aiBlockKey("painting.edit")}`);
-    const usable = aiUsablePerms(held);
-    expect(usable.has("cut.edit")).toBe(true);
-    expect(usable.has("calendar.manage")).toBe(true);
-    expect(usable.has("ai.act.tracker")).toBe(true);
-    expect(usable.has("welding.edit")).toBe(false);
-    // a block on a right the person lacks gives nothing
-    expect(usable.has("painting.edit")).toBe(false);
-  });
-
-  it("survives the Users page's save, and AI assistant settings replaces it", () => {
-    const stored = `cut.edit,ai.act.tracker,${aiBlockKey("cut.edit")}`;
-    expect(parsePerms(withoutAiChange(stored, ["cut.edit", "welding.edit"])).has(aiBlockKey("cut.edit"))).toBe(true);
-    expect(parsePerms(withAiPerms(stored, ["ai.act.tracker"])).has(aiBlockKey("cut.edit"))).toBe(false);
   });
 });
 
@@ -205,35 +146,10 @@ describe("removing a material entry", () => {
 });
 
 describe("the Users page's layout", () => {
-  it("shows every key but the assistant's and the retired ones exactly once, area by area", () => {
-    const shown = [...ACCESS_AREAS.flatMap((a) => a.edit.map((i) => i.id)), ...PERM_ALERTS];
-    expect(new Set(shown).size).toBe(shown.length);
-    expect(new Set([...shown, ...AI_PERM_KEYS, ...RETIRED_PERM_KEYS])).toEqual(PERM_KEYS);
-    for (const k of AI_PERM_KEYS) expect(shown).not.toContain(k);
-  });
 
   it("has every key once in the catalogue", () => {
     const keys = PERMISSIONS.map((p) => p.key);
     expect(new Set(keys).size).toBe(keys.length);
-  });
-});
-
-describe("the assistant's keys and the rest", () => {
-  it("are all grouped on AI assistant settings, once each", () => {
-    const grouped = AI_PERM_GROUPS.flatMap((g) => g.keys);
-    expect(new Set(grouped).size).toBe(grouped.length);
-    // the blocks (one per right of the person's) are laid out apart, right by right
-    expect(grouped.sort()).toEqual(AI_PERM_KEYS.filter((k) => !k.startsWith(AI_BLOCK_PREFIX)).sort());
-  });
-
-  it("are written each by its own page, never the other's", () => {
-    const stored = "cut.edit,tracker.status,ai.act.tracker,ai.automations";
-    // AI assistant settings: only the assistant's keys change
-    expect(withAiPerms(stored, ["ai.act.data", "cut.edit"])).toBe("cut.edit,tracker.status,ai.act.data");
-    expect(withAiPerms(stored, [])).toBe("cut.edit,tracker.status");
-    // Users & Permissions: everything but the assistant's
-    expect(withoutAiChange(stored, ["welding.edit", "ai.act.delete"])).toBe("welding.edit,ai.act.tracker,ai.automations");
-    expect(withoutAiChange(stored, [])).toBe("ai.act.tracker,ai.automations");
   });
 });
 

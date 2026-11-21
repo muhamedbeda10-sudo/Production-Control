@@ -1,15 +1,12 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { hasPerm } from "@/lib/server/auth";
 import { getWhatIfInputs } from "@/lib/server/whatif";
-import { applyRunOrder, clearRunOrder, deleteScenario, saveScenario, type RunOrderLine } from "@/app/simulate/actions";
 import { defaultScenario, optimizeQueueWithin, simulate, type Scenario, type WhatIfInputs, type WhatIfResult } from "@/lib/domain/whatif";
 import { describeScenario, knobsOfScenario, kpisOf, loadScenario, scenarioCost, scenarioName, withKnobs, type ScenarioKnobs } from "@/lib/domain/whatifScenario";
 import { describePlan, planForDeadlines } from "@/lib/domain/deadlinePlan";
-import type { AiChange } from "@/lib/domain/aiActions";
 import type { ArraySchema, ObjectSchema } from "@/lib/domain/aiInput";
-import { formOf, type ReadTool, type ToolCtx, type WriteTool } from "./types";
+import { type ReadTool, type ToolCtx } from "./types";
 
 // The what-if engine, run by the assistant alone (there is no Simulator
 // screen): run a scenario — workers added or taken away, Fridays, stoppages,
@@ -22,8 +19,6 @@ import { formOf, type ReadTool, type ToolCtx, type WriteTool } from "./types";
 // person; each is undone by putting back what was there.
 
 const TABS = ["simulate"] as const;
-const NO_SAVE = "Saving and deleting scenarios needs the \"What-ifs — save and delete scenarios\" permission (Users & Permissions).";
-const ADMIN_ONLY = "Only an admin sets the run order the worklists follow.";
 /** The largest working scenario a chat keeps, as JSON — room for an edited
  *  queue of some 1500 orders, far beyond the plant's open book. */
 const MAX_KEPT_CHARS = 200_000;
@@ -56,23 +51,8 @@ async function keepOnChat(inputs: WhatIfInputs, scenario: Scenario, ctx: ToolCtx
   return null;
 }
 
-/** The chat's working scenario as kept on the conversation — what a change
- *  built "from the chat" stands on, read again when it is approved. */
-async function keptOnChat(ctx: ToolCtx): Promise<unknown> {
-  if (ctx.conversationId === null) return null;
-  const row = await prisma.aiConversation.findFirst({ where: { id: ctx.conversationId, userId: ctx.user.id }, select: { scenario: true } });
-  return row?.scenario ?? null;
-}
-
-const FROM_CHAT = {
-  type: "boolean",
-  description: "true = build it on this chat's working scenario exactly as kept (its queue too — the only way to save or apply a queue optimised, rushed or found by plan_for_deadlines), with any knobs given turned on top. Not with saved.",
-} as const;
-
 /** How long the queue optimiser may search inside one request. */
 const OPTIMIZE_MS = 8000;
-/** Run-order lines the app takes at most (app/simulate/actions.ts). */
-const MAX_RUN_ORDER = 500;
 
 const DAY = { type: "string", format: "date" } as const;
 const WORKERS = { type: "integer", minimum: -500, maximum: 500 } as const;
@@ -316,7 +296,6 @@ export const keepScenarioTool: ReadTool<StartInput> = {
   schema: { type: "object", properties: { ...KNOB_PROPS, from: FROM, optimize: OPTIMIZE }, additionalProperties: false },
   tabs: TABS,
   // a chat's own — never in an automation, where there is no chat
-  liveOnly: true,
   // the reads beside it would start from the scenario it replaces
   serial: true,
   parse: parseStartInput,
@@ -407,284 +386,4 @@ export const planForDeadlinesTool: ReadTool<DeadlineInput> = {
   },
 };
 
-// ------------------------------------------------------- saved scenarios
-
-interface SaveInput extends KnobInput {
-  name: string;
-  optimize?: boolean;
-  fromChat?: boolean;
-}
-
-const SAVE_SCHEMA: ObjectSchema = {
-  type: "object",
-  properties: { name: { type: "string", minLength: 1, maxLength: 60, description: "The name to save it under — an existing name is overwritten." }, ...KNOB_PROPS, optimize: OPTIMIZE, fromChat: FROM_CHAT },
-  required: ["name"],
-  additionalProperties: false,
-};
-
-/** A change's scenario: on the chat's working one as kept (fromChat), or
- *  from the plant or a saved one — the knobs turned on top either way. */
-async function changeScenario(i: KnobInput & { fromChat?: boolean }, ctx: ToolCtx): Promise<Built | { error: string }> {
-  if (!i.fromChat) return buildScenario(i);
-  const kept = await keptOnChat(ctx);
-  if (kept === null) return { error: "This chat keeps no working scenario — keep one with keep_scenario first, or build it from the knobs." };
-  const built = await buildScenario(i, kept);
-  // what the change stands on: the kept scenario must still be so when it is approved
-  return "error" in built ? built : { ...built, from: kept, start: "this chat's working scenario" };
-}
-
-const fromChatOrSaved = (r: Record<string, unknown>): string | null => (r.fromChat === true && r.saved !== undefined ? "Build it on the chat's working scenario (fromChat) or a saved one (saved) — not both." : null);
-
-const savedLine = (inputs: WhatIfInputs, row: { data: unknown; savedBy: string | null } | null) =>
-  row ? `${describeScenario(loadScenario(inputs, row.data), inputs)}${row.savedBy ? ` (saved by ${row.savedBy})` : ""}` : "—";
-
-export const saveScenarioTool: WriteTool<SaveInput> = {
-  kind: "write",
-  name: "save_scenario",
-  title: "Save a what-if scenario",
-  description:
-    "Save a what-if scenario under a name, for everyone to load — this chat's working scenario exactly as kept (fromChat: its queue too), or built from the plant as it stands or a saved one, with the knobs turned (optionally the optimised queue). A scenario of that name is overwritten. Show it to the person first (keep_scenario, or simulate_scenario).",
-  area: "simulator",
-  risk: "low",
-  tabs: TABS,
-  schema: SAVE_SCHEMA,
-  parse: (r) => fromChatOrSaved(r) ?? (r.optimize === true && Array.isArray(r.first) && r.first.length > 0 ? "Either rush jobs with first, or let optimize order the queue — not both." : { ...(r as unknown as SaveInput), name: scenarioName(r.name) }),
-  async describe(i, ctx) {
-    if (!hasPerm(ctx.user, "simulator.edit")) return { error: NO_SAVE };
-    const built = await changeScenario(i, ctx);
-    if ("error" in built) return built;
-    const existing = await prisma.simScenario.findUnique({ where: { name: i.name }, select: { data: true, savedBy: true } });
-    const what = `${describeScenario(built.scenario, built.inputs)}${i.optimize ? " · queue optimised" : ""}`;
-    return {
-      title: `Save scenario "${i.name}"`,
-      summary: `Save the scenario "${i.name}" (${what}) for everyone${existing ? `, replacing the one saved${existing.savedBy ? ` by ${existing.savedBy}` : ""}` : ""}.`,
-      changes: [{ label: i.name, before: savedLine(built.inputs, existing), after: what }],
-      // what it overwrites, and what it is built from, must still be so
-      snapshot: { name: i.name, existing: existing?.data ?? null, from: built.from },
-    };
-  },
-  async execute(i, ctx) {
-    const built = await changeScenario(i, ctx);
-    if ("error" in built) return { ok: false, error: built.error };
-    let scenario = built.scenario;
-    if (i.optimize) scenario = { ...scenario, queue: optimizeQueueWithin(built.inputs, scenario, OPTIMIZE_MS).queue };
-    const before = await prisma.simScenario.findUnique({ where: { name: i.name }, select: { data: true } });
-    const r = await saveScenario(formOf({ name: i.name, data: JSON.stringify(scenario) }));
-    if (!r.ok) return { ok: false, error: r.error };
-    return {
-      ok: true,
-      message: `Saved "${i.name}" — it is on the list of saved scenarios.`,
-      undo: { tool: "restore_scenario", input: { name: i.name, data: before ? JSON.stringify(before.data) : null } },
-    };
-  },
-};
-
-export const deleteScenarioTool: WriteTool<{ name: string }> = {
-  kind: "write",
-  name: "delete_scenario",
-  title: "Delete a saved scenario",
-  description: "Delete a saved what-if scenario, by its exact name.",
-  area: "simulator",
-  risk: "destructive",
-  tabs: TABS,
-  schema: { type: "object", properties: { name: { type: "string", minLength: 1, maxLength: 60 } }, required: ["name"], additionalProperties: false },
-  parse: (r) => ({ name: scenarioName(r.name) }),
-  async describe(i, ctx) {
-    if (!hasPerm(ctx.user, "simulator.edit")) return { error: NO_SAVE };
-    const row = await prisma.simScenario.findUnique({ where: { name: i.name }, select: { data: true, savedBy: true } });
-    if (!row) return { error: `No saved scenario is called "${i.name}".` };
-    const inputs = await getWhatIfInputs();
-    return {
-      title: `Delete scenario "${i.name}"`,
-      summary: `Delete the saved scenario "${i.name}"${row.savedBy ? ` (saved by ${row.savedBy})` : ""}.`,
-      changes: [{ label: i.name, before: savedLine(inputs, row), after: "deleted" }],
-      snapshot: { name: i.name, data: row.data },
-    };
-  },
-  async execute(i) {
-    const before = await prisma.simScenario.findUnique({ where: { name: i.name }, select: { data: true } });
-    if (!before) return { ok: false, error: `No saved scenario is called "${i.name}".` };
-    const r = await deleteScenario(formOf({ name: i.name }));
-    if (!r.ok) return { ok: false, error: r.error };
-    return { ok: true, message: `Deleted "${i.name}".`, undo: { tool: "restore_scenario", input: { name: i.name, data: JSON.stringify(before.data) } } };
-  },
-};
-
-interface RestoreScenarioInput {
-  name: string;
-  /** The scenario's data as JSON text, or null for "there was none". */
-  data: string | null;
-}
-
-/** The undo of a save or a delete — never offered to the model. */
-export const restoreScenarioTool: WriteTool<RestoreScenarioInput> = {
-  kind: "write",
-  name: "restore_scenario",
-  internal: true,
-  title: "Put a saved scenario back",
-  description: "Put a saved scenario back as it was before a change: its earlier data, or gone when there was none (the undo of a save or a delete).",
-  area: "simulator",
-  risk: "low",
-  tabs: TABS,
-  schema: {
-    type: "object",
-    properties: { name: { type: "string", minLength: 1, maxLength: 60 }, data: { type: ["string", "null"], maxLength: 2_000_000 } },
-    required: ["name", "data"],
-    additionalProperties: false,
-  },
-  async describe(i, ctx) {
-    if (!hasPerm(ctx.user, "simulator.edit")) return { error: NO_SAVE };
-    const now = await prisma.simScenario.findUnique({ where: { name: i.name }, select: { data: true } });
-    return {
-      title: i.data === null ? `Remove scenario "${i.name}"` : `Put scenario "${i.name}" back`,
-      summary: i.data === null ? `Remove the scenario "${i.name}" again — it was not there before.` : `Put the scenario "${i.name}" back as it was.`,
-      changes: [{ label: i.name, before: now ? "saved" : "—", after: i.data === null ? "—" : "as it was" }],
-      snapshot: { name: i.name, now: now?.data ?? null },
-    };
-  },
-  async execute(i) {
-    const r = i.data === null ? await deleteScenario(formOf({ name: i.name })) : await saveScenario(formOf({ name: i.name, data: i.data }));
-    return r.ok ? { ok: true, message: i.data === null ? `"${i.name}" is removed.` : `"${i.name}" is back as it was.` } : { ok: false, error: r.error };
-  },
-};
-
-// -------------------------------------------------------------- run order
-
-async function liveRunOrder(): Promise<RunOrderLine[]> {
-  const rows = await prisma.runOrderEntry.findMany({ orderBy: [{ rank: "asc" }, { id: "asc" }], select: { mo: true, item: true, batchQty: true, batchNo: true } });
-  return rows;
-}
-
-const lineText = (l: RunOrderLine) => `${l.mo} ${l.item}${l.batchNo !== null ? ` batch ${l.batchNo}${l.batchQty !== null ? ` ×${l.batchQty}` : ""}` : ""}`;
-
-/** What a run order changes, rank by rank — the first 40. */
-function orderChanges(now: RunOrderLine[], next: RunOrderLine[]): AiChange[] {
-  const n = Math.min(40, Math.max(now.length, next.length));
-  return Array.from({ length: n }, (_, k) => ({ label: `#${k + 1}`, before: now[k] ? lineText(now[k]) : "—", after: next[k] ? lineText(next[k]) : "—" }));
-}
-
-/** The run order a scenario stands for: its open jobs in its queue order —
- *  what apply_run_order commits. */
-function runOrderOf(inputs: WhatIfInputs, scenario: Scenario): RunOrderLine[] {
-  return simulate(inputs, scenario).jobs
-    .filter((j) => !j.done)
-    .map((j) => ({ mo: j.mo, item: j.item, batchQty: j.batch !== null ? j.qty : null, batchNo: j.batch }));
-}
-
-export const applyRunOrderTool: WriteTool<KnobInput & { fromChat?: boolean }> = {
-  kind: "write",
-  name: "apply_run_order",
-  title: "Make a scenario the run order",
-  description:
-    "Admin only. Make a scenario's queue THE run order: every department's worklist then shows its slice of it, in this order, until it is replaced or removed — it moves the real factory. Take this chat's working scenario exactly as kept (fromChat — its queue too, the way to apply one optimised, rushed or found by plan_for_deadlines), a saved scenario, or the knobs (not optimize). The card lists the new order against the one live now.",
-  area: "simulator",
-  risk: "high",
-  tabs: TABS,
-  schema: { type: "object", properties: { ...KNOB_PROPS, fromChat: FROM_CHAT }, additionalProperties: false },
-  parse: (r) => fromChatOrSaved(r) ?? (r as KnobInput & { fromChat?: boolean }),
-  async describe(i, ctx) {
-    if (!ctx.user.isAdmin) return { error: ADMIN_ONLY };
-    const built = await changeScenario(i, ctx);
-    if ("error" in built) return built;
-    const next = runOrderOf(built.inputs, built.scenario);
-    if (next.length === 0) return { error: "Nothing open to put in a run order." };
-    if (next.length > MAX_RUN_ORDER) return { error: `${next.length} open jobs — the run order takes ${MAX_RUN_ORDER} at most.` };
-    const now = await liveRunOrder();
-    return {
-      title: `Make this the run order — ${next.length} jobs`,
-      summary: `Every department's worklist will show its slice of this order (${describeScenario(built.scenario, built.inputs)}), replacing ${now.length ? `the run order live now (${now.length} jobs)` : "the plain due-date order"}.`,
-      changes: orderChanges(now, next),
-      // the run order it replaces, and the scenario it comes from, must still
-      // be so; the jobs themselves move all day (one finishing drops out of
-      // the order, a new one joins its back), so they are read again at the
-      // approval and the order applied is the scenario's as it stands then
-      snapshot: { now, from: built.from },
-    };
-  },
-  async execute(i, ctx) {
-    const built = await changeScenario(i, ctx);
-    if ("error" in built) return { ok: false, error: built.error };
-    const next = runOrderOf(built.inputs, built.scenario);
-    const before = await liveRunOrder();
-    const r = await applyRunOrder(formOf({ entries: JSON.stringify(next) }));
-    if (!r.ok) return { ok: false, error: r.error };
-    return { ok: true, message: `The run order is live on the worklists — ${next.length} jobs.`, undo: { tool: "restore_run_order", input: { entries: JSON.stringify(before) } } };
-  },
-};
-
-export const clearRunOrderTool: WriteTool<Record<string, never>> = {
-  kind: "write",
-  name: "clear_run_order",
-  title: "Remove the run order",
-  description: "Admin only. Take the run order off the worklists — each goes back to its plain due-date order.",
-  area: "simulator",
-  risk: "destructive",
-  tabs: TABS,
-  schema: { type: "object", properties: {}, additionalProperties: false },
-  async describe(_i, ctx) {
-    if (!ctx.user.isAdmin) return { error: ADMIN_ONLY };
-    const now = await liveRunOrder();
-    if (now.length === 0) return { error: "No run order is live — the worklists follow the due dates already." };
-    return {
-      title: "Remove the run order",
-      summary: `Take the run order (${now.length} jobs) off every worklist; they go back to the plain due-date order.`,
-      changes: [{ label: "Run order", before: `${now.length} jobs, first ${lineText(now[0])}`, after: "none — due-date order" }],
-      snapshot: now,
-    };
-  },
-  async execute() {
-    const before = await liveRunOrder();
-    const r = await clearRunOrder();
-    if (!r.ok) return { ok: false, error: r.error };
-    return { ok: true, message: "The run order is off the worklists.", undo: { tool: "restore_run_order", input: { entries: JSON.stringify(before) } } };
-  },
-};
-
-/** The undo of setting or removing the run order — never offered to the model. */
-export const restoreRunOrderTool: WriteTool<{ entries: string }> = {
-  kind: "write",
-  name: "restore_run_order",
-  internal: true,
-  title: "Put the run order back",
-  description: "Put the run order back exactly as it was before a change (none, when there was none).",
-  area: "simulator",
-  risk: "high",
-  tabs: TABS,
-  schema: { type: "object", properties: { entries: { type: "string", maxLength: 200000 } }, required: ["entries"], additionalProperties: false },
-  parse: (r) => {
-    try {
-      return Array.isArray(JSON.parse(String(r.entries))) ? { entries: String(r.entries) } : "The run order to put back is not a list.";
-    } catch {
-      return "The run order to put back cannot be read.";
-    }
-  },
-  async describe(i, ctx) {
-    if (!ctx.user.isAdmin) return { error: ADMIN_ONLY };
-    const back = JSON.parse(i.entries) as RunOrderLine[];
-    const now = await liveRunOrder();
-    return {
-      title: "Put the run order back",
-      summary: back.length ? `Put the earlier run order back (${back.length} jobs).` : "Take the run order off again — there was none before.",
-      changes: orderChanges(now, back),
-      snapshot: now,
-    };
-  },
-  async execute(i) {
-    const back = JSON.parse(i.entries) as RunOrderLine[];
-    const r = back.length === 0 ? await clearRunOrder() : await applyRunOrder(formOf({ entries: i.entries }));
-    return r.ok ? { ok: true, message: back.length ? "The earlier run order is back." : "The run order is off again." } : { ok: false, error: r.error };
-  },
-};
-
-export const SIMULATOR_TOOLS = [
-  listScenariosTool,
-  simulateScenarioTool,
-  keepScenarioTool,
-  planForDeadlinesTool,
-  saveScenarioTool,
-  deleteScenarioTool,
-  applyRunOrderTool,
-  clearRunOrderTool,
-  restoreScenarioTool,
-  restoreRunOrderTool,
-] as const;
+export const SIMULATOR_TOOLS = [listScenariosTool, simulateScenarioTool, keepScenarioTool, planForDeadlinesTool] as const;

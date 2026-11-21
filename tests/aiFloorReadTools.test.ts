@@ -38,7 +38,7 @@ import { checkToolInput, toolsFor } from "@/lib/server/ai/tools";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 
 const user = (o: Partial<User> = {}) => ({ id: 7, name: "Sara", isAdmin: false, perms: "", hiddenTabs: "", ...o }) as User;
-const ctxOf = (o: Partial<ToolCtx> = {}): ToolCtx => ({ user: user(), hidden: new Set(), now: new Date("2026-11-03T08:00:00Z"), todayISO: "2026-11-03", conversationId: 3, automationId: null, ...o });
+const ctxOf = (o: Partial<ToolCtx> = {}): ToolCtx => ({ user: user(), hidden: new Set(), now: new Date("2026-11-03T08:00:00Z"), todayISO: "2026-11-03", conversationId: 3, ...o });
 
 const queueRow = (o: Partial<import("@/lib/domain/execution").WeldQueueRow> = {}) => ({
   planNo: 12, bom: "B1", mo: "MO/1", description: "1000 kVA", item: "TN", cutToDate: 10, weldedToDate: 4, weldedToday: 1, available: 6,
@@ -299,7 +299,7 @@ describe("get_floor_pieces", () => {
   it("takes only a bay of the floor, and is closed with the 3D Floor's screen", () => {
     expect(checkToolInput(getFloorPiecesTool, { bay: "Welding", order: "MO/1" })).toMatchObject({ ok: true });
     expect(checkToolInput(getFloorPiecesTool, { bay: "Oven" }).ok).toBe(false);
-    const names = (hidden: string[]) => toolsFor(user(), { hidden: new Set(hidden), actionsPaused: true, unattended: true }).map((t) => t.name);
+    const names = (hidden: string[]) => toolsFor({ hidden: new Set(hidden) }).map((t) => t.name);
     expect(names([])).toContain("get_floor_pieces");
     expect(names(["floor3d"])).not.toContain("get_floor_pieces");
   });
@@ -307,7 +307,7 @@ describe("get_floor_pieces", () => {
 
 describe("the floor's read tools", () => {
   it("are offered to everyone the assistant is opened to, closed with their screens", () => {
-    const names = (hidden: string[]) => toolsFor(user(), { hidden: new Set(hidden), actionsPaused: true, unattended: true }).map((t) => t.name);
+    const names = (hidden: string[]) => toolsFor({ hidden: new Set(hidden) }).map((t) => t.name);
     expect(names([])).toEqual(expect.arrayContaining(["get_dept_worklist", "get_lv_worklist", "get_plan_capacity", "get_shift_history", "get_closeout_open_rows"]));
     expect(names(["tracker", "shifts", "closeout"])).toEqual(expect.not.arrayContaining(["get_plan_capacity", "get_shift_history", "get_closeout_open_rows"]));
     expect(names([]).filter((n) => /closeout|mtr/.test(n))).toEqual(["get_closeout_open_rows"]);

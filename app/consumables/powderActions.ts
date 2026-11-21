@@ -48,7 +48,7 @@ function snapshotOf(row: { day: Date; department: string; kg: Prisma.Decimal; no
   return { dayISO: toISODate(row.day), department: row.department, kg: row.kg.toNumber(), notes: row.notes };
 }
 
-/** Tell the "on event" automations of a weighing recorded, corrected, taken off or brought back. */
+/** Record in the app's events a weighing recorded, corrected, taken off or brought back. */
 async function scrapEvent(id: number, s: ScrapSnapshot, summary: string, action: string) {
   await emitEvent({ type: "powder.scrap", subject: s.department, summary, data: { id, action, day: s.dayISO, department: s.department, kg: s.kg } });
 }

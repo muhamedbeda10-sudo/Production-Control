@@ -180,8 +180,8 @@ describe("conversationTitle / displayTurns", () => {
   });
 });
 
-describe("the chat with changes in it", () => {
-  it("skips the app's context messages and shows prepared changes as cards", () => {
+describe("an older chat with changes in it", () => {
+  it("skips the app's context messages and shows nothing for a tool the assistant no longer has", () => {
     const turns = displayTurns(
       [
         { role: "user", content: [{ type: "text", text: "Hold MO 7" }] },
@@ -200,44 +200,27 @@ describe("the chat with changes in it", () => {
     );
     expect(turns).toEqual([
       { role: "user", text: "Hold MO 7", lookups: [] },
-      { role: "assistant", text: "Ready.", lookups: ["Reading the orders", "Open orders"], actionIds: ["t3"] },
+      { role: "assistant", text: "Ready.", lookups: ["Reading the orders", "Open orders"] },
     ]);
   });
 });
 
 describe("questionContext", () => {
   const now = new Date("2026-10-12T05:30:00Z");
-  it("says what the assistant may change, and what became of earlier changes", () => {
-    const t = questionContext({ askedBy: "Sara", now, areas: ["tracker", "simulator"], canDelete: false, paused: false, notes: ["Change #3 was rejected."] });
+  it("says who asks and when, and that the assistant only reads and answers", () => {
+    const t = questionContext({ askedBy: "Sara", now });
     expect(t).toContain("Asked by Sara on Monday, 12 October 2026");
     expect(t).toContain("08:30");
-    expect(t).toContain("the Plan Tracker and the Daily log; the simulator");
-    expect(t).toContain("No deletions.");
-    expect(t).toContain("only a deletion waits for their approval");
-    expect(t).toContain("- Change #3 was rejected.");
+    expect(t).toContain("You only read and answer");
+    expect(t).not.toContain("You may make changes");
   });
   it("says the screen's line", () => {
-    const base = { askedBy: "Sara", now: new Date("2026-10-26T08:00:00Z"), areas: [], canDelete: false, paused: false, notes: [] };
+    const base = { askedBy: "Sara", now: new Date("2026-10-26T08:00:00Z") };
     expect(questionContext({ ...base, line: "LV" })).toContain("selected production line is LV panels");
   });
-
-  it("names the kinds of change not given — the owner's tick, not the person's own permission", () => {
-    const t = questionContext({ askedBy: "Ahmed", now, areas: ["simulator", "material", "automations"], canDelete: false, paused: false, notes: [] });
-    expect(t).toContain('"Plan Tracker, Daily log and worklists"');
-    expect(t).toContain("AI assistant settings (Admin → AI)");
-    expect(t).toContain("never that the person lacks the permission");
-    expect(t).not.toContain('"Material (🧱)"');
-    expect(t).not.toContain('"Automations and scheduled reports"');
-    expect(questionContext({ askedBy: "S", now, areas: [], canDelete: false, paused: true, notes: [] })).not.toContain("has not given you");
-  });
-  it("says so when the owner paused the changes, or none were given", () => {
-    expect(questionContext({ askedBy: "S", now, areas: ["tracker"], canDelete: true, paused: true, notes: [] })).toContain("paused");
-    expect(questionContext({ askedBy: "S", now, areas: [], canDelete: false, paused: false, notes: [] })).toContain("only read and advise");
-  });
-  it("says when the chat keeps a working what-if — which the assistant keeps even with the changes paused", () => {
-    const open = questionContext({ askedBy: "S", now, areas: [], canDelete: false, paused: true, notes: [], workingScenario: true });
-    expect(open).toContain("This chat keeps a working what-if scenario");
-    expect(questionContext({ askedBy: "S", now, areas: [], canDelete: false, paused: false, notes: [] })).not.toContain("working what-if");
+  it("says when the chat keeps a working what-if", () => {
+    expect(questionContext({ askedBy: "S", now, workingScenario: true })).toContain("This chat keeps a working what-if scenario");
+    expect(questionContext({ askedBy: "S", now })).not.toContain("working what-if");
   });
 });
 

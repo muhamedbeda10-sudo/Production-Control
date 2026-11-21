@@ -3,21 +3,15 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/server/auth";
 import { getAiSettings, hasApiKey, todayStart } from "@/lib/server/ai/access";
 import { monthStart } from "@/lib/domain/ai";
-import { AI_BLOCK_PREFIX, AI_MIRRORED_KEYS, AI_PERM_KEYS, aiBlockKey, parsePerms } from "@/lib/domain/permissions";
 import { AiAdmin } from "@/components/AiAdmin";
-import { getSettings } from "@/lib/server/data";
-import { parseAiHeadTools } from "@/lib/domain/aiHeadTools";
-import { schedulerStatus } from "@/lib/server/automations/scheduler";
-import { automationViews } from "@/lib/server/automations/views";
+import { schedulerStatus } from "@/lib/server/scheduler";
 
 export const metadata = { title: "AI assistant settings — ATC" };
 export const dynamic = "force-dynamic";
-// a test run of an automation from here waits for the assistant
-export const maxDuration = 300;
-
 // The AI assistant's settings — the owner's alone: the Claude API key, the
-// models and how hard they think, who may use it and how much each may spend
-// a day and a month, when automations run, and what it has cost and changed.
+// chat's model and how hard it thinks, who may use it and how much each may
+// spend a day and a month, what it was asked and what it cost — and the
+// app's clock.
 export default async function AiAdminPage() {
   const me = await getCurrentUser();
   if (!me) redirect("/login");
@@ -27,10 +21,9 @@ export default async function AiAdminPage() {
   const from = monthStart(now);
   const today = todayStart(now);
   const lastFrom = monthStart(new Date(from.getTime() - 86_400_000));
-  const [settings, s, users, access, byUser, byUserToday, plant, plantToday, lastMonth, recent] = await Promise.all([
-    getSettings(),
+  const [s, users, access, byUser, byUserToday, plant, plantToday, lastMonth, recent] = await Promise.all([
     getAiSettings(),
-    prisma.user.findMany({ orderBy: [{ isOwner: "desc" }, { active: "desc" }, { name: "asc" }], select: { id: true, name: true, email: true, isOwner: true, active: true, perms: true } }),
+    prisma.user.findMany({ orderBy: [{ isOwner: "desc" }, { active: "desc" }, { name: "asc" }], select: { id: true, name: true, email: true, isOwner: true, active: true } }),
     prisma.aiAccess.findMany(),
     prisma.aiUsage.groupBy({ by: ["userId"], where: { at: { gte: from } }, _sum: { costUsd: true }, _count: { _all: true }, _max: { at: true } }),
     prisma.aiUsage.groupBy({ by: ["userId"], where: { at: { gte: today } }, _sum: { costUsd: true } }),
@@ -39,16 +32,7 @@ export default async function AiAdminPage() {
     prisma.aiUsage.aggregate({ where: { at: { gte: lastFrom, lt: from } }, _sum: { costUsd: true } }),
     prisma.aiUsage.findMany({ orderBy: { at: "desc" }, take: 60, include: { user: { select: { name: true } } } }),
   ]);
-  const since30 = new Date(now.getTime() - 30 * 86_400_000);
-  const [changes, clock, automations, feedback, rated30, checks, openCount] = await Promise.all([
-    prisma.aiAction.findMany({ orderBy: { id: "desc" }, take: 80, include: { user: { select: { name: true } } } }),
-    schedulerStatus(),
-    automationViews({}),
-    prisma.aiFeedback.findMany({ orderBy: [{ status: "desc" }, { id: "desc" }], take: 120, include: { user: { select: { name: true } } } }),
-    prisma.aiFeedback.groupBy({ by: ["rating"], where: { createdAt: { gte: since30 } }, _count: { _all: true } }),
-    prisma.aiCheck.findMany({ orderBy: { id: "asc" } }),
-    prisma.aiFeedback.count({ where: { status: "new", rating: "down" } }),
-  ]);
+  const clock = await schedulerStatus();
   const accessOf = new Map(access.map((a) => [a.userId, a]));
   const usageOf = new Map(byUser.map((u) => [u.userId, u]));
   const todayOf = new Map(byUserToday.map((u) => [u.userId, u._sum.costUsd ?? 0]));
@@ -56,14 +40,10 @@ export default async function AiAdminPage() {
   return (
     <AiAdmin
       clock={clock}
-      automations={automations}
       data={{
         hasKey: hasApiKey(),
         enabled: s.enabled,
-        headTools: parseAiHeadTools(settings.aiHeadTools),
-        auto: { model: s.autoModel, effort: s.autoEffort },
         chat: { model: s.chatModel, effort: s.chatEffort },
-        fileModel: s.fileModel,
         plantCap: s.monthlyUsd,
         plantDayCap: s.dailyUsd,
         maxCalls: s.maxCalls,
@@ -72,17 +52,10 @@ export default async function AiAdminPage() {
         plantSpentToday: plantToday._sum.costUsd ?? 0,
         plantQuestionsToday: plantToday._count._all,
         lastMonthSpent: lastMonth._sum.costUsd ?? 0,
-        actionsPaused: s.actionsPaused,
-        automationsPaused: s.automationsPaused,
-        hours: { from: s.autoFrom, to: s.autoTo, weekdays: s.autoWeekdays },
-        reviewAt: s.reviewAt,
-        reviewPaused: s.reviewPaused,
-        loop: { paused: s.loopPaused, planAt: s.planAt, checkAt: s.checkAt, guardAt: s.guardAt },
         updatedBy: s.updatedBy,
         users: users.map((u) => {
           const a = accessOf.get(u.id);
           const used = usageOf.get(u.id);
-          const held = parsePerms(u.perms);
           return {
             id: u.id,
             name: u.name,
@@ -96,25 +69,8 @@ export default async function AiAdminPage() {
             spentToday: todayOf.get(u.id) ?? 0,
             questions: used?._count._all ?? 0,
             lastAt: used?._max.at?.toISOString() ?? null,
-            // what the assistant may do for them, as stored (the owner's rights are implied)
-            aiKeys: AI_PERM_KEYS.filter((k) => held.has(k) && !k.startsWith(AI_BLOCK_PREFIX)),
-            // the person's own rights (the owner's: all), and those the assistant is kept off
-            ownRights: u.isOwner ? [...AI_MIRRORED_KEYS] : AI_MIRRORED_KEYS.filter((k) => held.has(k)),
-            aiBlocked: AI_MIRRORED_KEYS.filter((k) => held.has(k) && held.has(aiBlockKey(k))),
           };
         }),
-        changes: changes.map((c) => ({
-          id: c.id,
-          at: c.createdAt.toISOString(),
-          who: c.user.name,
-          title: c.title,
-          summary: c.summary,
-          status: c.status,
-          risk: c.risk,
-          auto: c.auto,
-          automationId: c.automationId,
-          error: c.error,
-        })),
         recent: recent.map((r) => ({
           id: r.id,
           at: r.at.toISOString(),
@@ -129,20 +85,6 @@ export default async function AiAdminPage() {
           totalMs: r.totalMs,
           firstTokenMs: r.firstTokenMs,
         })),
-        meId: me.id,
-        quality: {
-          feedback: feedback.map((f) => ({
-            id: f.id, at: f.createdAt.toISOString(), who: f.user?.name ?? "(deleted account)", rating: f.rating === "up" ? "up" : "down",
-            note: f.note, question: f.question, answer: f.answer, model: f.model, done: f.status === "done",
-          })),
-          up30: rated30.find((r) => r.rating === "up")?._count._all ?? 0,
-          down30: rated30.find((r) => r.rating === "down")?._count._all ?? 0,
-          openCount,
-          checks: checks.map((c) => ({
-            id: c.id, question: c.question, expect: c.expect, referenceSql: c.referenceSql, active: c.active, lastRunAt: c.lastRunAt?.toISOString() ?? null,
-            lastPass: c.lastPass, lastWhy: c.lastWhy, lastAnswer: c.lastAnswer, lastCostUsd: c.lastCostUsd,
-          })),
-        },
       }}
     />
   );

@@ -2,8 +2,7 @@
 // pick and what they cost, what one question cost, who may ask right now,
 // and what the assistant's SQL may be and how its rows go back to it.
 
-import { filesOfNote, isAttachmentNote } from "./aiFiles";
-import { AI_SETTINGS_PLACE, aiKindsNotGiven, type AiArea } from "./aiActions";
+import { isAttachmentNote } from "./aiFiles";
 
 export interface AiModelDef {
   id: string;
@@ -316,7 +315,7 @@ export function readerUrl(base: string, password: string): string {
  *  it took and, for a read, how many rows came back. */
 export interface AiStep {
   id: string;
-  kind: "read" | "write";
+  kind: "read";
   text: string;
   state: "start" | "done" | "error";
   ms?: number;
@@ -328,10 +327,6 @@ export interface AiChatTurn {
   text: string;
   /** What the assistant looked up on the way (each look-up's purpose). */
   lookups: string[];
-  /** The tool calls that prepared changes — the cards shown under the answer. */
-  actionIds?: string[];
-  /** The files sent with a question. */
-  files?: { id: number; name: string; kind: string }[];
   /** The model that wrote an answer — each question runs on the one picked for it. */
   model?: string;
 }
@@ -339,11 +334,11 @@ export interface AiChatTurn {
 type Block = { type?: string; text?: string; id?: string; name?: string; input?: { purpose?: unknown }; content?: unknown; tool_use_id?: string };
 
 /** The kept API messages as a chat: each question (the last text block of
- *  its message, with the files its note names), then one answer gathering
- *  every assistant message, look-up and prepared change up to the next
- *  question. The app's own context messages (role "system") are not part of
- *  what people read. `readTitles` names the read tools, whose calls show as
- *  look-ups; any other tool call prepared a change. A message's `model`
+ *  its message), then one answer gathering every assistant message and
+ *  look-up up to the next question. The app's own context messages (role
+ *  "system") are not part of what people read. `readTitles` names the read
+ *  tools, whose calls show as look-ups; an older chat's calls of a tool the
+ *  assistant no longer has show nothing. A message's `model`
  *  (withModelsByTime) is shown under its answer. */
 export function displayTurns(rows: readonly { role: string; content: unknown; model?: string }[], readTitles: Readonly<Record<string, string>> = {}): AiChatTurn[] {
   const out: AiChatTurn[] = [];
@@ -354,10 +349,9 @@ export function displayTurns(rows: readonly { role: string; content: unknown; mo
       // tool results belong to the answer being worked out
       if (blocks.some((b) => b.type === "tool_result")) continue;
       const texts = blocks.filter((b) => b.type === "text");
-      const note = texts.find((b) => typeof b.text === "string" && isAttachmentNote(b.text));
-      const own = texts.filter((b) => b !== note);
-      const files = note ? filesOfNote(note.text!) : [];
-      out.push({ role: "user", text: own[own.length - 1]?.text ?? "", lookups: [], ...(files.length ? { files } : {}) });
+      // a note of the files an older chat's question came with is not the question
+      const own = texts.filter((b) => !(typeof b.text === "string" && isAttachmentNote(b.text)));
+      out.push({ role: "user", text: own[own.length - 1]?.text ?? "", lookups: [] });
       continue;
     }
     let cur = out[out.length - 1];
@@ -372,7 +366,6 @@ export function displayTurns(rows: readonly { role: string; content: unknown; mo
       const purpose = b.input?.purpose;
       if (typeof purpose === "string" && purpose.trim()) cur.lookups.push(purpose.trim());
       else if (b.name && readTitles[b.name]) cur.lookups.push(readTitles[b.name]);
-      else if (b.name && !(b.name in readTitles) && b.id) (cur.actionIds ??= []).push(b.id);
     }
   }
   return out;
@@ -409,160 +402,23 @@ const FACTORY_CLOCK = new Intl.DateTimeFormat("en-GB", {
 /** A moment as the assistant is told it — on the factory's clock. */
 export const factoryClockText = (d: Date) => FACTORY_CLOCK.format(d);
 
-/** The areas as the assistant is told it may work on them. */
-export const AI_AREA_LABEL: Record<AiArea, string> = {
-  tracker: "the Plan Tracker and the Daily log",
-  simulator: "the simulator",
-  material: "the material set on the orders (the 🧱: each material's actual per unit, on the MOs named — and removing an old typed entry)",
-  data: "other data (the Close-out log, Material, Consumables with its catalogue, limits and powder scrap, the shift roster, the calendar, workers, machines)",
-  setup: "the plant's set-up (the standard times, capacity and calibration, the shift hours)",
-  imports: "imports of files attached in this chat (plans, the Daily log, Material)",
-  automations: "automations — scheduled reports, watched conditions and instant alerts on what happens in the app",
-  playbook: "the plant's playbook",
-  stores: "the assistant's own tables (stores) — making them, their columns and rules, and adding, changing and removing their rows",
-  users: "users and permissions (the owner's)",
-};
-
 /** The app's context for one question — the system message after it: who
- *  asks and when, what the assistant may change for them, what they have open
- *  beside the chat, and what became of the changes it prepared before. */
+ *  asks and when, and what they have open beside the chat. */
 export function questionContext(o: {
   askedBy: string;
   now: Date;
-  areas: readonly AiArea[];
-  canDelete: boolean;
-  paused: boolean;
-  notes: readonly string[];
   /** The chat keeps a working what-if scenario (keep_scenario). */
   workingScenario?: boolean;
   /** The line the screen shows. */
   line?: "TR" | "LV";
-  /** What the assistant keeps about this person (lib/domain/aiLearn memoryNote). */
-  memory?: string;
 }): string {
   const lines = [`Asked by ${o.askedBy} on ${FACTORY_CLOCK.format(o.now)}, Cairo time.`];
   if (o.line) lines.push(`The app's selected production line is ${o.line === "LV" ? "LV panels (including meter boxes)" : "TR transformers"}. Use that line by default for this question unless the person explicitly asks for the other line or both. Filter SQL by the correct line; pass line explicitly to tools that accept it.`);
-  if (o.paused) lines.push("The owner has paused every change by the assistant: you can only read and advise right now.");
-  else if (o.areas.length === 0) lines.push("You may not change anything for this person — you only read and advise.");
-  else {
-    lines.push(`You may make changes for this person on: ${o.areas.map((a) => AI_AREA_LABEL[a]).join("; ")}.${o.canDelete ? " Deletions too — each one is only prepared, and waits for their approval." : " No deletions."}`);
-    lines.push("A change runs at once, as the person's own click would (its card has the undo); only a deletion waits for their approval.");
-  }
-  const notGiven = aiKindsNotGiven(o.areas);
-  if (!o.paused && notGiven.length > 0) {
-    lines.push(`Kinds of change the owner has not given you for this person (ticked on ${AI_SETTINGS_PLACE}): ${notGiven.map((n) => `"${n}"`).join("; ")}. Asked for a change of one of these, say the owner has not given you that kind of change, name it, and that the owner can tick it there — never that the person lacks the permission: their own permissions are another matter.`);
-  }
+  lines.push("You only read and answer: you change nothing for this person.");
   if (o.workingScenario) {
     lines.push("This chat keeps a working what-if scenario (kept with keep_scenario earlier): simulate_scenario, keep_scenario, compare_scenarios and plan_for_deadlines start from it unless told otherwise (from: plant starts afresh). Read it with simulate_scenario before you describe it.");
   }
-  if (o.notes.length > 0) lines.push("Since your last answer:", ...o.notes.map((n) => `- ${n}`));
-  if (o.memory) lines.push(o.memory);
   return lines.join("\n");
-}
-
-/** The context of an automation's run — the system message after its
- *  instruction: whose it is, that nobody is reading live, who receives the
- *  answer, and what may be changed. */
-export function automationContext(o: {
-  name: string;
-  owner: string;
-  now: Date;
-  action: "report" | "act";
-  recipients: readonly string[];
-  areas: readonly AiArea[];
-  canDelete: boolean;
-}): string {
-  const lines = [
-    `This is ${o.owner}'s automation "${o.name}", running by itself on ${FACTORY_CLOCK.format(o.now)}, Cairo time. Nobody is reading live and nobody can answer a question: do not ask one.`,
-  ];
-  if (o.action === "report") {
-    lines.push(`Your final answer is sent as it is to ${o.recipients.join(", ")} — write the complete report: a short headline first, then the figures (tables, charts where they help). Read only; you change nothing.`);
-  } else {
-    lines.push(`Make the changes the instruction calls for with your write tools — on: ${o.areas.map((a) => AI_AREA_LABEL[a]).join("; ")}.${o.canDelete ? "" : " No deletions."}`);
-    lines.push(`A change runs at once, as ${o.owner}'s own click would; only a deletion waits in ${o.owner}'s inbox for their approval.`);
-    lines.push(`Your final answer goes to ${o.owner} with them: say in a few lines what you changed or prepared and why — or that nothing needed changing.`);
-  }
-  return lines.join("\n");
-}
-
-/** The morning review's instruction and context (lib/server/automations/
- *  review.ts): what to look at for this person, what to prepare, and that
- *  every change waits for them. */
-export function reviewQuestion(name: string, language: "Arabic" | "English"): string {
-  return [
-    `Morning review for ${name}. Look at the plant as it stands now, from ${name}'s side — what they work on and may change: orders late or about to be late, work blocked or on hold, machines overloaded or idle, figures that look wrong or missing.`,
-    "1. Lead with the two or three things that matter most today, each in a line with its figures.",
-    `2. For each concrete fix you can make with your tools, prepare it — it waits for ${name}'s approval. At most five, the most important first; nothing speculative.`,
-    "3. End with what they should look at themselves, outside your tools, if anything.",
-    "If nothing needs attention, say so in one line and prepare nothing.",
-    writeIn(language),
-  ].join("\n");
-}
-
-/** The language an unattended answer is written in. */
-function writeIn(language: "Arabic" | "English"): string {
-  return `Write it in ${language === "Arabic" ? "Egyptian Arabic" : "English"}; keep MO numbers, BOMs and codes as they are.`;
-}
-
-/** The rules of a run nobody watches (lib/server/automations/unattended.ts):
- *  `what` it is, for `name`, and what they may change. */
-function unattendedContext(o: { what: string; name: string; now: Date; areas: readonly AiArea[]; canDelete: boolean }): string {
-  const lines = [`This is ${o.what}, running by itself on ${FACTORY_CLOCK.format(o.now)}, Cairo time. Nobody is reading live and nobody can answer a question: do not ask one. Your final answer goes to ${o.name}'s inbox with the changes you prepare.`];
-  if (o.areas.length === 0) lines.push(`You may not change anything for ${o.name}: advise only.`);
-  else lines.push(`You may prepare changes for ${o.name} on: ${o.areas.map((a) => AI_AREA_LABEL[a]).join("; ")}.${o.canDelete ? "" : " No deletions."} Every one waits for their approval — none runs by itself.`);
-  return lines.join("\n");
-}
-
-export function reviewContext(o: { name: string; now: Date; areas: readonly AiArea[]; canDelete: boolean }): string {
-  return unattendedContext({ ...o, what: `${o.name}'s morning review, which the owner set up for them` });
-}
-
-// ------------------------------------------------- the daily planning loop
-
-export const LOOP_KINDS = ["plan", "check", "guard"] as const;
-export type LoopKind = (typeof LOOP_KINDS)[number];
-
-export const LOOP_TITLE: Record<LoopKind, (dateISO: string) => string> = {
-  plan: (d) => `Today's plan — ${d}`,
-  check: (d) => `Midday check — ${d}`,
-  guard: (d) => `Tonight's data guard — ${d}`,
-};
-
-/** What each run of the loop asks the assistant (lib/server/automations/
- *  dailyLoop.ts) — the owner's, in the plant's language. */
-export function loopQuestion(kind: LoopKind, o: { language: "Arabic" | "English"; morningPlan?: string | null; guardReport?: string }): string {
-  const lang = writeIn(o.language);
-  switch (kind) {
-    case "plan":
-      return [
-        "Today's plan for the floor. Read the shift roster of the day (get_shift_day — who is in), the weekly plan's capacity check (get_plan_capacity), each department's worklist (get_cut_worklist; get_dept_worklist for Welding, ShotBlast and Painting; get_lv_worklist for the panels' Punching, Bending and Painting) and the dispatch list of each transformer department (get_dispatch_list, by critical ratio).",
-        "1. Per department, in the plant's order (Fabrication, Welding, Shot Blast, Painting; then the panels' stages): what to run today and in what order (the lines, their due days, the pieces), the output a normal day should reach, and the one thing that could stop it (a shortage upstream, a stop, people missing).",
-        "2. Where today's order differs from the approved run order or the queue's own order, prepare it: apply_run_order for the transformers' sequence, set_order_priority where an order must jump the queue — each waits for approval.",
-        "3. End with the three risks of the day, each with the figure behind it.",
-        "Keep it tight: a table per department, no preamble. " + lang,
-      ].join("\n");
-    case "check":
-      return [
-        "Midday check against this morning's plan. Read what was recorded so far today (query the Daily log for today, both lines), the shift roster of the day (get_shift_day), the machine stops (get_data_guard lists those left open from earlier days; get_delay_pareto for today's) and each department's worklist as it stands now.",
-        o.morningPlan ? `This morning's plan, as it went out:\n\n${o.morningPlan}` : "No plan went out this morning: judge against a normal day's output and the dispatch lists.",
-        "1. Per department: planned so far against recorded, in pieces, and whether the day's target is still reachable at this pace.",
-        "2. Where a department is behind: the likely cause from the data (people absent, a stop, nothing fed from upstream, a wrong priority) and the one correction that helps most — prepare it where a tool exists (set_order_priority, record_shift_day for overtime the owner may want, push_to_worklist); otherwise say what to do by hand.",
-        "3. End with what is on track and needs nothing.",
-        "Keep it tight: one table, then the corrections. " + lang,
-      ].join("\n");
-    case "guard":
-      return [
-        "The nightly data guard found this in today's records:",
-        o.guardReport ?? "",
-        "For each finding: say in a line what is probably wrong and the fix. Where a tool fixes it, prepare the fix — a double entry deleted (delete_log_entries), an entry corrected (update_log_entry) — each waits for approval; never guess a figure: a correction needs the right number from the data, else it is a message to the person who knows it. Where a person must act — a shift day not saved, a stop to close, a return to re-deliver, a close-out row waiting for its ERP MO or for its MO to be closed on the ERP (the log is kept by hand — never type an MO or tick a row yourself here), a figure only they know — send them a message with send_message (the person who recorded it where the finding names one, else the department's usual recorder from the Daily log; the owner when nobody fits), short and concrete. One message per person at most: list their items in it.",
-        "End with one line per kind of finding: how many, fixed or given to whom. " + lang,
-      ].join("\n");
-  }
-}
-
-export function loopContext(kind: LoopKind, o: { owner: string; now: Date; areas: readonly AiArea[]; canDelete: boolean }): string {
-  const what = kind === "plan" ? "the day's plan" : kind === "check" ? "the midday check" : "the nightly data guard";
-  return unattendedContext({ what: `${what} of the daily planning loop for ${o.owner}, the plant's owner`, name: o.owner, now: o.now, areas: o.areas, canDelete: o.canDelete });
 }
 
 /** Arabic letters in a text — what tells the language a person asks in. */

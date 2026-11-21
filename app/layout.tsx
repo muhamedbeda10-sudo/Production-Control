@@ -1,12 +1,9 @@
-import { AiRing } from "@/components/AiRing";
-import { aiRingFor } from "@/lib/server/aiRing";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { AppNav } from "@/components/AppNav";
-import { AutomationTicker } from "@/components/AutomationTicker";
-import { parseAiHeadTools } from "@/lib/domain/aiHeadTools";
+import { AppClockTicker } from "@/components/AppClockTicker";
 import { AiPanel, AiPanelProvider } from "@/components/AiPanel";
 import { TableFill } from "@/components/TableFill";
 import { TableCards } from "@/components/TableCards";
@@ -22,7 +19,6 @@ import { TabAccessProvider } from "@/components/TabAccess";
 import { LineProvider } from "@/components/LineContext";
 import { getCurrentUser, hiddenTabsOf, userPerms } from "@/lib/server/auth";
 import { accessStamp } from "@/lib/domain/permissions";
-import { getSettings } from "@/lib/server/data";
 import { getUserPrefsByPrefix } from "@/lib/server/userPrefs";
 import { MAX_TABLE_ORDERS, TABLE_ORDER_PREFIX } from "@/lib/domain/columnOrder";
 import { ColumnOrder } from "@/components/ColumnOrder";
@@ -62,7 +58,6 @@ export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const user = await getCurrentUser(); // null on /login (proxy guards the rest)
-  const perms = user ? userPerms(user) : new Set<string>();
   // where a screen whose address names no line opens for this person
   const line = ownLine(user);
   // the keyed tabs hidden from whom lacks their key too
@@ -70,16 +65,14 @@ export default async function RootLayout({
   // every read the bar needs, at once
   // the Floor's reminders: for whoever records at a department the next one can remind
   const reminded = !!user && receivingDepts(user).length > 0;
-  const [settings, ai, inbox, tableOrders, aiRing, reminders] = user
+  const [ai, inbox, tableOrders, reminders] = user
     ? await Promise.all([
-        getSettings(), aiVisibleFor(user), inboxState(user.id),
+        aiVisibleFor(user), inboxState(user.id),
         getUserPrefsByPrefix(user.id, TABLE_ORDER_PREFIX, MAX_TABLE_ORDERS),
-        // the AI ring: for whoever holds its key — the assistant's tiles and the pages open to them
-        aiRingFor(user),
         // the open reminders waiting on their departments — the popup's list
         reminded ? openRemindersSafe(user) : null,
       ])
-    : [null, false, { ...NO_INBOX_HEAD, any: false }, [], null, null];
+    : [false, { ...NO_INBOX_HEAD, any: false }, [], null];
 
   return (
     <html lang="en" dir="ltr" className={`${inter.variable} h-full ${user ? "has-side" : ""}`} suppressHydrationWarning>
@@ -97,7 +90,7 @@ export default async function RootLayout({
         {user && <AiSplash />}
         <LineProvider line={line}>
         <TabAccessProvider hidden={[...hiddenTabs]} admin={!!user?.isAdmin}>
-        <AiPanelProvider config={{ ai, automations: perms.has("ai.automations"), isOwner: !!user?.isOwner }}>
+        <AiPanelProvider config={{ ai, isOwner: !!user?.isOwner }}>
         <InboxPanelProvider>
         {user && (
           <AppNav
@@ -106,7 +99,7 @@ export default async function RootLayout({
             inbox={inbox}
           />
         )}
-        {user && <AutomationTicker />}
+        {user && <AppClockTicker />}
         {user && <UpdateNotice />}
         {user && <AccessRefresh stamp={accessStamp(user)} />}
         <main className="flex-1 w-full px-3 py-3 md:px-5 md:py-4">
@@ -114,9 +107,8 @@ export default async function RootLayout({
           {user && <TableFill />}
           {user && <TableCards />}
           {user && <ColumnOrder saved={tableOrders} />}
-          {user && <AiPanel isOwner={user.isOwner} headTools={parseAiHeadTools(settings?.aiHeadTools)} />}
+          {user && <AiPanel isOwner={user.isOwner} />}
           {user && <AskAiAnywhere />}
-          {aiRing && <AiRing tiles={aiRing.tiles} kept={aiRing.kept} allowed={aiRing.allowed} own={aiRing.own} look={aiRing.look} ownLook={aiRing.ownLook} />}
           {user && <InboxPanel />}
           {user && <InboxAlerts initial={{ unread: inbox.unread, latestId: inbox.latestId }} />}
           {/* what the next department holds and this person's has not recorded — the owner opens it from the Floor page */}

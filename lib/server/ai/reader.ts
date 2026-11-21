@@ -2,7 +2,6 @@ import "server-only";
 import { PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { formatRows, jsonSafe, prepareSql, readerUrl } from "@/lib/domain/ai";
-import { fileTableValue, fileTablesNote, fileTablesSql, type FileTable } from "@/lib/domain/fileTable";
 
 // The assistant's own way into the database: a second client logged in as
 // ai_reader, the read-only login the ai_assistant migration made. Whatever
@@ -33,16 +32,13 @@ const STATEMENT_TIMEOUT = "15s";
 /** One query under the role's limits, on a connection handed back clean: the
  *  statement timeout is set LOCAL to the transaction, which the query itself
  *  cannot change for the next one. */
-async function readRows(sql: string, tables: readonly FileTable[] = []): Promise<Record<string, unknown>[]> {
-  // the attached sheets a query reads go with it as values, named in its head
-  const text = fileTablesSql(tables) + sql;
-  const values = tables.map(fileTableValue);
+async function readRows(sql: string): Promise<Record<string, unknown>[]> {
   const client = await readerClient();
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     client.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT}'`);
-      return tx.$queryRawUnsafe<Record<string, unknown>[]>(text, ...values);
+      return tx.$queryRawUnsafe<Record<string, unknown>[]>(sql);
     }, { timeout: QUERY_TIMEOUT_MS, maxWait: 5_000 }),
     new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("The query took too long — narrow it down.")), QUERY_TIMEOUT_MS); }),
   ]).finally(() => clearTimeout(timer));
@@ -51,31 +47,30 @@ async function readRows(sql: string, tables: readonly FileTable[] = []): Promise
 /** Runs the model's query and returns what goes back to it: the rows as
  *  compact JSON, or the database's error (the model reads it and fixes the
  *  query). `ok` is false for an error. */
-export async function runAiQuery(sql: string, tables: readonly FileTable[] = []): Promise<{ ok: boolean; text: string; rows: number }> {
+export async function runAiQuery(sql: string): Promise<{ ok: boolean; text: string; rows: number }> {
   const prepared = prepareSql(sql);
   if ("error" in prepared) return { ok: false, text: prepared.error, rows: 0 };
   try {
-    const rows = await readRows(prepared.sql, tables);
+    const rows = await readRows(prepared.sql);
     return { ok: true, text: formatRows(rows), rows: rows.length };
   } catch (e) {
-    return { ok: false, text: errorText(e) + filesHint(tables), rows: 0 };
+    return { ok: false, text: errorText(e), rows: 0 };
   }
 }
 
-/** With a failed query over attached sheets: their tables and columns, to fix it by. */
-const filesHint = (tables: readonly FileTable[]) => (tables.length > 0 ? ` — the attached sheets are ${fileTablesNote(tables)} (every column text).` : "");
 
-/** The rows themselves, as JSON can carry them — what an automation's
- *  condition reads. At most `limit`; `truncated` when there were more. Same
- *  login, same checks, same time limit as the assistant's own queries. */
-export async function runAiRows(sql: string, limit: number, tables: readonly FileTable[] = []): Promise<{ ok: true; rows: Record<string, unknown>[]; truncated: boolean } | { ok: false; error: string }> {
+/** The rows themselves, as JSON can carry them — what a dashboard's own
+ *  chart reads (lib/server/dashboardLayout.ts). At most `limit`; `truncated`
+ *  when there were more. Same login, same checks, same time limit as the
+ *  assistant's own queries. */
+export async function runAiRows(sql: string, limit: number): Promise<{ ok: true; rows: Record<string, unknown>[]; truncated: boolean } | { ok: false; error: string }> {
   const prepared = prepareSql(sql, limit);
   if ("error" in prepared) return { ok: false, error: prepared.error };
   try {
-    const rows = await readRows(prepared.sql, tables);
+    const rows = await readRows(prepared.sql);
     return { ok: true, rows: rows.slice(0, limit).map((r) => jsonSafe(r) as Record<string, unknown>), truncated: rows.length > limit };
   } catch (e) {
-    return { ok: false, error: errorText(e) + filesHint(tables) };
+    return { ok: false, error: errorText(e) };
   }
 }
 

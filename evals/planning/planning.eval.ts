@@ -23,7 +23,7 @@ const live: { id: string; numericCorrect: boolean; readToolUsed: boolean; latenc
 const fixtureTool = (test: PlanningCase) => trackerSummaryTool({ tr: async () => test.outsourced ? OUTSOURCED : TRANSFORMERS, lv: async () => PANELS });
 const context = (test: PlanningCase): ToolCtx => ({
   user: { id: 1, name: "Reference planner" } as User, hidden: new Set(), now: new Date("2026-10-24T08:00:00Z"),
-  todayISO: "2026-10-24", conversationId: 1, automationId: null, line: test.line,
+  todayISO: "2026-10-24", conversationId: 1, line: test.line,
   page: { path: "/tracker", filters: { ...test.filters } },
 });
 
@@ -56,8 +56,8 @@ it.runIf(process.env.AI_EVAL_LIVE === "1")("measures model accuracy, latency and
     const question = `${test.question}\nUse the current monthly tracker filters. End with a JSON code block containing only numeric orders, required, complete and remaining. ${aiPageNote(ctx.page!)}`;
     const start = performance.now();
     const result = await ask({ apiKey, model, effort: "low", history: [], tools: [tool], ctx,
-      question: questionMessages(question, questionContext({ askedBy: ctx.user.name, now: ctx.now, areas: [], canDelete: false, paused: true, notes: [], line: test.line })),
-      settings: { actionsPaused: true }, maxCalls: 3, timeoutMs: 60_000,
+      question: questionMessages(question, questionContext({ askedBy: ctx.user.name, now: ctx.now, line: test.line })),
+      maxCalls: 3, timeoutMs: 60_000,
       events: { status: () => {}, text: () => {} },
     });
     let parsed: Record<string, unknown> = {};

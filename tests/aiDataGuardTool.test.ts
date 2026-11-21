@@ -10,7 +10,7 @@ vi.mock("@/lib/server/dataGuard", () => ({ dataGuardFindings: h.findings }));
 import { getDataGuardTool } from "@/lib/server/ai/tools/guard";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 
-const ctx = (hidden: string[] = []) => ({ user: { id: 1 }, hidden: new Set(hidden), now: new Date("2026-11-03T10:00:00Z"), todayISO: "2026-11-03", conversationId: null, automationId: null }) as unknown as ToolCtx;
+const ctx = (hidden: string[] = []) => ({ user: { id: 1 }, hidden: new Set(hidden), now: new Date("2026-11-03T10:00:00Z"), todayISO: "2026-11-03", conversationId: null }) as unknown as ToolCtx;
 
 beforeEach(() => {
   vi.clearAllMocks();

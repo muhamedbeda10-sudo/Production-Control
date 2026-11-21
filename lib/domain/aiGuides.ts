@@ -11,22 +11,18 @@
 
 /** The parts of the app the assistant's tools are grouped in. "core" tools
  *  are always at hand and have no guide of their own. */
-export const AI_DOMAINS = ["core", "planning", "floor", "material", "reports", "automation", "admin"] as const;
+export const AI_DOMAINS = ["core", "planning", "floor", "material"] as const;
 export type AiDomain = (typeof AI_DOMAINS)[number];
 
 /** The parts that have a guide, and what each guide covers — the words the
  *  system prompt and load_guide's schema give the model to pick one. */
 export const AI_GUIDE_TOPICS: Readonly<Record<Exclude<AiDomain, "core">, string>> = {
   planning:
-    "the monthly Plan Tracker's summary, orders, KPIs and efficiency, the planning method (dispatch rules, load, input/output, the constraint, release, exceptions), the start-, end-of-day and weekly reviews, the what-ifs and the run order",
+    "the monthly Plan Tracker's summary, orders, KPIs and efficiency, the standard times, the planning method (dispatch rules, load, input/output, the constraint, release, exceptions), the start-, end-of-day and weekly reviews, the what-ifs and the run order",
   floor:
-    "the Floor's worklists and where each stage is recorded, the Daily log, machine stops, the data guard, the machines list, shifts and workers",
+    "the Floor's worklists and where each stage is recorded, machine stops, the data guard, shifts and workers",
   material:
     "steel and the nesting (MATERIAL) sheet, its history, an MO's material, the close-out log (kept by hand), consumables",
-  reports:
-    "Excel files, PDFs and printing, report packs, saved reports and formats, filling a form of the person's own, big attached sheets, imports, dashboards' layout, background jobs",
-  automation: "automations, automation ideas, messages, the assistant's own tables (stores)",
-  admin: "users and permissions, password resets, standard times and plant settings, the holidays calendar, the assistant's own settings and quality checks, the playbook",
 };
 
 export type AiGuideName = keyof typeof AI_GUIDE_TOPICS;

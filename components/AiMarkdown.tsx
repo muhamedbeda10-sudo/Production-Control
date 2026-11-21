@@ -4,11 +4,11 @@ import { Children, cloneElement, createContext, isValidElement, memo, useContext
 import dynamic from "next/dynamic";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Activity, AlertTriangle, BarChart3, BadgeCheck, CalendarClock, CheckCircle2, ChevronDown, ClipboardList, Crosshair, FileSpreadsheet, FileText, LayoutList, Lightbulb, ListChecks, ListTodo, Package, Search, ShieldAlert, StickyNote, XCircle, type LucideIcon } from "lucide-react";
+import { Activity, AlertTriangle, BarChart3, BadgeCheck, CalendarClock, CheckCircle2, ChevronDown, ClipboardList, Crosshair, FileSpreadsheet, LayoutList, Lightbulb, ListChecks, ListTodo, Package, Search, ShieldAlert, StickyNote, XCircle, type LucideIcon } from "lucide-react";
 import { isChartBlock } from "@/lib/domain/aiChart";
 import { isTableBlock } from "@/lib/domain/aiTableBlock";
 import { humanizeKey, looksLikeColumn, readableDate } from "@/lib/domain/fieldNames";
-import { fileLinkHref, fileLinkId, fileLinkKind } from "@/lib/domain/aiFiles";
+import { fileLinkKind } from "@/lib/domain/aiFiles";
 import { isHiddenFence, ltrRuns, safeHref, scopeLineOf } from "@/lib/domain/aiAnswer";
 import { writesArabic } from "@/lib/domain/ai";
 import { calloutOf, columnKind, figureColumns, groupedFigure, isFigure, sectionOf, TABLE_FOLD_AT, withoutCalloutMark, withoutLeadingEmoji, type SectionKind } from "@/lib/domain/aiTable";
@@ -257,7 +257,7 @@ const heading = (level: "major" | "minor"): Components["h1"] => function Heading
   return <SectionHead level={level} node={node as HastNode | undefined}>{children}</SectionHead>;
 };
 
-function components(streaming: boolean, mayOpen: (fileId: number) => boolean): Components {
+function components(streaming: boolean): Components {
   return {
     p: ({ children, node }) => {
       // the closing scope line — the line, the period, the moment — as a strip
@@ -290,12 +290,12 @@ function components(streaming: boolean, mayOpen: (fileId: number) => boolean): C
     h4: heading("minor"),
     // a link into the app is a link; anything outside is shown, not followed —
     // a row of data could tell the model to put figures in an address. A file
-    // the assistant made is a button in the chat it was made in; shared onward
-    // (the inbox) it stays the asker's, so it reads as plain text
+    // the assistant once made (an older answer's link) is kept no more: its
+    // name reads as plain text
     a: ({ children, href }) => {
       const file = href ? fileLinkKind(href) : null;
       // an answer from before the PDF still says "Print" on its second link
-      if (file) return mayOpen(fileLinkId(href!)) ? <FileLink kind={file} href={fileLinkHref(href!)}>{file === "pdf" ? "PDF" : children}</FileLink> : <span>{file === "pdf" ? "PDF" : children}</span>;
+      if (file) return <span>{file === "pdf" ? "PDF" : children}</span>;
       return href && safeHref(href) ? (
         <a href={href} className="text-brand-ink underline underline-offset-2">{children}</a>
       ) : (
@@ -404,16 +404,6 @@ function holdsFile(n: HastNode | undefined): boolean {
   return (n.children ?? []).some(holdsFile);
 }
 
-/** A file the assistant made: download it, or open it laid out to print in a tab of its own. */
-function FileLink({ kind, href, children }: { kind: "download" | "pdf"; href: string; children: ReactNode }) {
-  const Icon = kind === "download" ? FileSpreadsheet : FileText;
-  return (
-    <a href={href} download title={kind === "pdf" ? "Download it as a PDF report, with the company header" : undefined} className="no-print btn btn-secondary btn-sm ai-file my-0.5 no-underline">
-      <Icon size={14} className={kind === "download" ? "text-ok-fg" : "text-bad-fg"} aria-hidden /><span className="ai-file-name">{children}</span>
-    </a>
-  );
-}
-
 /** In a line that holds Arabic, each run of Latin and digits (an MO, a BOM,
  *  an item code with its number) as one <bdi>, so it reads in the order it
  *  was written. A paragraph, an item or a cell with no Arabic in it is left
@@ -436,22 +426,15 @@ const REMARK = [remarkGfm];
 const REHYPE_ARABIC = [isolateCodes];
 const REHYPE_NONE: never[] = [];
 
-const LIVE = components(true, () => true);
-const DONE = components(false, () => true);
-const SHARED = components(false, () => false);
+const LIVE = components(true);
+const DONE = components(false);
 
 /** Parsed again only when its text changes — not on every streamed token
- *  of the answer after it. `shared`: an answer read away from its chat (the
- *  inbox) — the files it links to are the asker's, so they are not
- *  offered there, except the `files` the reader may open (an automation's
- *  report carries its Excel to its recipients, AiInboxItem.fileIds). */
-export const AiMarkdown = memo(function AiMarkdown({ text, streaming = false, shared = false, files, className = "" }: { text: string; streaming?: boolean; shared?: boolean; files?: readonly number[]; className?: string }) {
-  // keyed on the ids themselves: the inbox hands a new array on every reload
-  const key = shared && files && files.length > 0 ? files.join(",") : "";
-  const carried = useMemo(() => (key ? components(false, (id) => key.split(",").includes(String(id))) : null), [key]);
+ *  of the answer after it. */
+export const AiMarkdown = memo(function AiMarkdown({ text, streaming = false, className = "" }: { text: string; streaming?: boolean; className?: string }) {
   return (
     <div className={`ai-md min-w-0 ${className}`} dir={textDirection(text)}>
-      <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={writesArabic(text) ? REHYPE_ARABIC : REHYPE_NONE} components={streaming ? LIVE : shared ? (carried ?? SHARED) : DONE}>
+      <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={writesArabic(text) ? REHYPE_ARABIC : REHYPE_NONE} components={streaming ? LIVE : DONE}>
         {text}
       </ReactMarkdown>
     </div>

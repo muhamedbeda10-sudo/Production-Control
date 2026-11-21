@@ -45,7 +45,7 @@ export async function setOrderStatus(formData: FormData): Promise<{ ok: boolean;
   return { ok: true };
 }
 
-/** Tell the "on event" automations an order's plan changed. */
+/** Record in the app's events that an order's plan changed. */
 async function orderEdited(mos: readonly string[], summary: string, data: Record<string, string | number | boolean | null | string[]>) {
   await emitEvent({ type: "order.edited", subject: listed(mos), summary, data: { mos: [...mos], ...data } });
 }

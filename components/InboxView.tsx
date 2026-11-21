@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { ArrowLeft, BellOff, BellRing, CheckCheck, ChevronRight, Inbox, Trash2 } from "lucide-react";
 import { AiMarkdown } from "@/components/AiMarkdown";
 import { AiPrintButton } from "@/components/AiPrint";
-import { AiActionCard, ApproveAll } from "@/components/AiActionCard";
 import { EmptyState } from "@/components/primitives";
 import { tellInboxChanged } from "@/components/InboxBell";
 import { INBOX_KIND_LOOK } from "@/components/inboxLook";
@@ -13,7 +12,6 @@ import { pushState, turnPushOff, turnPushOn, type PushState } from "@/lib/pushCl
 import { INBOX_KIND_LABEL, groupByFactoryDay, inboxPreview, type InboxKind } from "@/lib/domain/inbox";
 import { factoryClockHHMM } from "@/lib/domain/dates";
 import { formatDateTime } from "@/lib/domain/format";
-import type { AiActionView } from "@/lib/domain/aiActions";
 import type { InboxItemView } from "@/lib/server/ai/panel";
 
 // The inbox: newest first. An item opens on its own, the whole of the inbox's
@@ -108,7 +106,7 @@ export function DevicePush({ compact = false }: { compact?: boolean }) {
 
 /** A line of the list: what it is, its title and its time (its day heads the
  *  group it sits in), and the start of it. */
-function ItemRow({ item, toApprove, onOpen }: { item: InboxItemView; toApprove: number; onOpen: () => void }) {
+function ItemRow({ item, onOpen }: { item: InboxItemView; onOpen: () => void }) {
   const k = INBOX_KIND_LOOK[item.kind] ?? INBOX_KIND_LOOK.message;
   const unread = !item.readAt;
   const at = new Date(item.createdAt);
@@ -125,7 +123,6 @@ function ItemRow({ item, toApprove, onOpen }: { item: InboxItemView; toApprove: 
               {item.title}
               {unread && <span className="sr-only"> (not read)</span>}
             </span>
-            {toApprove > 0 && <span className="pill pill-info shrink-0">{toApprove} to approve</span>}
             <time className="ms-auto text-xs text-muted tabnum shrink-0 whitespace-nowrap" dateTime={item.createdAt} title={formatDateTime(item.createdAt)}>{Number.isNaN(at.getTime()) ? "—" : factoryClockHHMM(at)}</time>
           </span>
           <span className="inbox-item-preview" dir="auto">
@@ -140,15 +137,11 @@ function ItemRow({ item, toApprove, onOpen }: { item: InboxItemView; toApprove: 
 }
 
 /** One item read on its own, the whole width of the inbox: its Markdown
- *  (charts included), the changes it proposes as cards to approve, and its
- *  Print / PDF and Remove. */
-function ItemReader({ item, actions, onDelete, onAction }: {
+ *  (charts included), and its Print / PDF and Remove. */
+function ItemReader({ item, onDelete }: {
   item: InboxItemView;
-  actions: AiActionView[];
   onDelete: () => void;
-  onAction: (v: AiActionView) => void;
 }) {
-  const proposed = actions.filter((a) => a.status === "proposed");
   const k = INBOX_KIND_LOOK[item.kind] ?? INBOX_KIND_LOOK.message;
   return (
     <article className="inbox-item">
@@ -163,9 +156,7 @@ function ItemReader({ item, actions, onDelete, onAction }: {
         </span>
       </header>
       <div className="px-3 pb-3 pt-2.5">
-        <AiMarkdown text={item.body} shared files={item.fileIds} className="ai-answer !text-[14px]" />
-        {proposed.length > 1 && <ApproveAll views={proposed} onChange={onAction} />}
-        {actions.map((a) => <AiActionCard key={a.id} view={a} onChange={onAction} />)}
+        <AiMarkdown text={item.body} className="ai-answer !text-[14px]" />
         <div className="flex justify-end gap-1 mt-3">
           <AiPrintButton title={item.title} text={item.body} />
           <button type="button" className="btn btn-sm btn-ghost text-bad-fg" onClick={onDelete}><Trash2 size={14} aria-hidden /> Remove</button>
@@ -177,14 +168,12 @@ function ItemReader({ item, actions, onDelete, onAction }: {
 
 export function InboxView({
   items: initial,
-  actions: initialActions,
   openId,
   kinds = LISTED,
   device = true,
-  emptyHint = "Reports, messages and suggestions from the assistant and the automations land here, and on this device when notifications are on.",
+  emptyHint = "Reminders and messages from the app land here, and on this device when notifications are on.",
 }: {
   items: InboxItemView[];
-  actions: AiActionView[];
   openId: number | null;
   /** The kinds this list shows — an inbox tab's. */
   kinds?: readonly InboxKind[];
@@ -194,7 +183,6 @@ export function InboxView({
 }) {
   const [all, setItems] = useState(initial);
   const items = useMemo(() => all.filter((i) => kinds.includes(i.kind)), [all, kinds]);
-  const [actions, setActions] = useState(() => new Map(initialActions.map((a) => [a.id, a])));
   // the item read on its own, null for the list
   const [openItem, setOpenItem] = useState<number | null>(openId);
   const [filter, setFilter] = useState<Filter>("all");
@@ -240,8 +228,6 @@ export function InboxView({
     deleteInboxItems([it.id]).then((r) => (r.ok ? changed() : setErr(r.error ?? "Could not remove it."))).catch(() => setErr("Could not remove it."));
   };
 
-  const onAction = (v: AiActionView) => setActions((m) => new Map(m).set(v.id, v));
-  const actionsOf = (it: InboxItemView) => it.actionIds.map((id) => actions.get(id)).filter((a): a is AiActionView => !!a);
 
   const chips: { id: Filter; label: string }[] = [
     { id: "all", label: "All" },
@@ -258,7 +244,7 @@ export function InboxView({
       {reading && (
         <>
           <button type="button" className="btn btn-ghost btn-sm" onClick={back}><ArrowLeft size={15} aria-hidden /> Back</button>
-          <ItemReader item={reading} actions={actionsOf(reading)} onDelete={() => remove(reading)} onAction={onAction} />
+          <ItemReader item={reading} onDelete={() => remove(reading)} />
         </>
       )}
       {err && <p className="text-sm font-semibold text-bad-fg">{err}</p>}
@@ -300,7 +286,7 @@ export function InboxView({
                   <span className="inbox-day-n tabnum" aria-hidden>{g.items.length}</span>
                 </h3>
                 {g.items.map((it) => (
-                  <ItemRow key={it.id} item={it} toApprove={actionsOf(it).filter((a) => a.status === "proposed").length} onOpen={() => openOne(it)} />
+                  <ItemRow key={it.id} item={it} onOpen={() => openOne(it)} />
                 ))}
               </section>
             ))}

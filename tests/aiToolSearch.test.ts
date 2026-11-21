@@ -27,7 +27,7 @@ import type { User } from "@prisma/client";
 import { ask, type AiMessageParam } from "@/lib/server/ai/agent";
 import type { AiTool } from "@/lib/server/ai/tools/types";
 
-const ctx = { user: { id: 1, name: "Sara" } as User, hidden: new Set<string>(), now: new Date(), todayISO: "2026-10-12", conversationId: 5, automationId: null };
+const ctx = { user: { id: 1, name: "Sara" } as User, hidden: new Set<string>(), now: new Date(), todayISO: "2026-10-12", conversationId: 5 };
 
 const tool = (name: string, o: Partial<AiTool> = {}): AiTool =>
   ({ kind: "read", name, title: name, description: `The ${name} tool, described.`, schema: { type: "object", properties: {}, additionalProperties: false }, run: async () => ({ ok: true, text: "[]" }), ...o }) as AiTool;
@@ -44,7 +44,7 @@ const reply = (content: Block[], stop = "end_turn", events: Block[] = []) => ({
 
 const question: AiMessageParam[] = [{ role: "user", content: [{ type: "text", text: "Put CF and TC of M1 on one sheet" }] }, { role: "system", content: "context" }];
 const run = (o: Partial<Parameters<typeof ask>[0]> = {}) =>
-  ask({ apiKey: "k", model: "claude-opus-5-5", history: [], question, tools: TOOLS, ctx, settings: { actionsPaused: false }, events: { status: () => {}, text: () => {} }, ...o });
+  ask({ apiKey: "k", model: "claude-opus-5-5", history: [], question, tools: TOOLS, ctx, events: { status: () => {}, text: () => {} }, ...o });
 
 const sentTools = (call = 0) => h.stream.mock.calls[call][0].tools as Block[];
 const deferred = (call = 0) => sentTools(call).filter((t) => t.defer_loading).map((t) => t.name);

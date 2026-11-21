@@ -12,7 +12,6 @@ const TONES: readonly [prefix: string, tone: PageTone][] = [
   ["/consumables", "material"],
   ["/admin/ai", "ai"],
   ["/ai", "ai"],
-  ["/automations", "ai"],
   ["/admin/users", "people"],
   ["/admin/workers", "people"],
   ["/shifts", "people"],

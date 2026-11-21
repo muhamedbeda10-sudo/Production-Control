@@ -3,7 +3,7 @@ import { AI_GUIDE_NAMES, guideBlock, guidesIn, isGuideName, tableBlock, tablesIn
 
 describe("the assistant's guides", () => {
   it("are every part but core", () => {
-    expect(AI_GUIDE_NAMES).toEqual(["planning", "floor", "material", "reports", "automation", "admin"]);
+    expect(AI_GUIDE_NAMES).toEqual(["planning", "floor", "material"]);
     expect(isGuideName("core")).toBe(false);
     expect(isGuideName("floor")).toBe(true);
     expect(isGuideName(undefined)).toBe(false);
