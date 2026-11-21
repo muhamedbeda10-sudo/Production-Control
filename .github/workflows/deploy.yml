@@ -1,0 +1,95 @@
+name: Deploy
+
+# The production server (Coolify on a 2-vCPU VPS) used to build the app itself
+# on every merge: `npm ci` + `next build` took both CPUs for ~3 minutes, and the
+# running app, its database and n8n — all on the same box — crawled meanwhile.
+#
+# Now GitHub builds the image and pushes it to GHCR, then points the `deploy`
+# branch at it: that branch holds one Dockerfile, `FROM <image>@<digest>`.
+# Coolify watches `deploy`, so its "build" is only a pull of the finished image,
+# then the same rolling update as before (the old container serves until the
+# new one is healthy).
+#
+# The image (like the repo) is public, so the server pulls it without signing
+# in; if it goes private again the server needs `docker login ghcr.io`
+# (DEPLOY.md → "النشر على السيرفر").
+#
+# Markdown-only changes don't deploy. Run it by hand (Actions → Deploy → Run
+# workflow, on any branch or tag) to redeploy or to roll back to an older commit.
+on:
+  push:
+    branches: [master]
+    paths-ignore: ["**/*.md"]
+  workflow_dispatch:
+
+# a newer merge makes the running build pointless — only the newest ships
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+permissions:
+  contents: write # push the deploy branch
+  packages: write # push the image
+
+env:
+  IMAGE: ghcr.io/muhamedbeda10-sudo/production-control
+
+jobs:
+  image:
+    name: Build the image and point the server at it
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # no layer cache: the app layer changes on every commit anyway, and a
+      # gigabyte-sized cache entry would push CI's node_modules out of the
+      # repository's 10 GB Actions cache
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          provenance: false
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+
+      # one commit on an orphan branch, replaced each time: the server's
+      # Dockerfile, pinned to the exact image just pushed
+      - name: Point the deploy branch at the image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          subject=$(git log -1 --format=%s "$GITHUB_SHA")
+          dir=$(mktemp -d) && cd "$dir"
+          git init -q -b deploy
+          {
+            echo "# Written by .github/workflows/deploy.yml on ${GITHUB_REF_NAME} — do not edit."
+            echo "# Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+            echo "FROM ${IMAGE}@${DIGEST}"
+          } > Dockerfile
+          git add Dockerfile
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Deploy ${GITHUB_SHA::7}: ${subject}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" deploy
+          echo "Deploying ${IMAGE}@${DIGEST} (${GITHUB_SHA::7})" >> "$GITHUB_STEP_SUMMARY"
+
+      # keep the last 10 images (a roll-back reach of ten merges); older ones go
+      - name: Remove old images
+        uses: actions/delete-package-versions@v5
+        continue-on-error: true
+        with:
+          package-name: production-control
+          package-type: container
+          min-versions-to-keep: 10
