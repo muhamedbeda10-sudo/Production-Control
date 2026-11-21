@@ -79,6 +79,28 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 - نشر من الـ CLI (`vercel`) من غير `--prod` أو من فرع مش `preview/*` بيتخطّى هو كمان. الإعداد ده في `vercel.json`
   بيغلب أي "Ignored Build Step" متظبط من لوحة Vercel.
 
+## النشر على السيرفر (Coolify): GitHub بيبني، والسيرفر بيسحب بس
+السيرفر فيه معالجين بس، وعليه التطبيق والداتابيز وn8n. لما كان بيبني التطبيق بنفسه (`npm ci` و`next build`، حوالي 3
+دقايق)، الأبلكيشن كان بيتقل جدًا وقت كل ديبلوي. دلوقتي:
+1. كل merge على `master` بيشغّل `.github/workflows/deploy.yml`. ده بيبني الصورة على GitHub ويرفعها على
+   `ghcr.io/muhamedbeda10-sudo/production-control`، وبيحتفظ بآخر 10 صور.
+2. بعدها بيكتب فرع `deploy`. الفرع ده فيه `Dockerfile` سطر واحد: `FROM <الصورة>@<digest>`.
+3. Coolify بيراقب فرع `deploy`، فبيسحب الصورة الجاهزة ويعمل rolling update زي الأول: القديم بيفضل شغال لحد ما الجديد
+   يبقى healthy.
+
+**مرة واحدة على السيرفر:** الصورة private زي الريبو، فالسيرفر لازم يسجّل دخول على GHCR. اعمل توكن من GitHub
+(Settings → Developer settings → Personal access tokens → Tokens (classic)) بصلاحية `read:packages` بس، ومن غير
+تاريخ انتهاء أو بتاريخ بعيد. بعدين من Coolify → Servers → localhost → Terminal شغّل:
+```bash
+docker login ghcr.io -u muhamedbeda10-sudo
+```
+والصق التوكن لما يطلب الباسورد. لو التوكن انتهى أو اتلغى، الديبلوي هيفشل في سحب الصورة والنسخة الحالية هتفضل شغالة.
+
+- **إعادة نشر أو رجوع لنسخة أقدم:** GitHub → Actions → Deploy → Run workflow، واختار الفرع أو التاج. أو من Coolify:
+  Deployments → Rollback لصورة موجودة على السيرفر.
+- تغييرات ملفات `.md` لوحدها مش بتعمل ديبلوي.
+- البناء بيستهلك من دقايق GitHub Actions (حوالي 5-8 دقايق لكل merge).
+
 ## تخزين الصور والملفات (Vercel Blob) — لازم يكون **Private**
 مرفقات الشات والمهام وصور الملاحظات والصور الشخصية بتتخزن في Vercel Blob لو `BLOB_READ_WRITE_TOKEN` موجود.
 - الـ store لازم يتعمل **Private** (Vercel → Storage → Create → Blob → Access: Private): الملف بيتفتح من
