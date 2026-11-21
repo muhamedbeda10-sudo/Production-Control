@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
     name: "Steel Fabrication",
-    short_name: "ATC ERP",
+    short_name: "Steel Fabrication",
     description: "Arabian Transformers Co. — steel fabrication ERP system",
     start_url: "/",
     scope: "/",

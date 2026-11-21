@@ -12,10 +12,10 @@ self.addEventListener("push", (event) => {
   try {
     d = event.data ? event.data.json() : {};
   } catch {
-    d = { title: "ATC ERP", body: event.data ? event.data.text() : "" };
+    d = { title: "Steel Fabrication", body: event.data ? event.data.text() : "" };
   }
   event.waitUntil(
-    self.registration.showNotification(d.title || "ATC ERP", {
+    self.registration.showNotification(d.title || "Steel Fabrication", {
       body: d.body || "",
       tag: d.tag || undefined,
       icon: "/brand/logo-sm.png",
