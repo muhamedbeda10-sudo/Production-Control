@@ -5,9 +5,11 @@ The sidebar lists the plant by QUESTION rather than by screen, under **Operation
 An entry that holds several places opens them under it (the active one opens by itself); the lit place wears a green dot, its entry a green bar at the sidebar's edge.
 The sidebar rests as a narrow strip of icons the page sits beside, and opens over the page to its names and places while the pointer is on it (after a short pause, so a pointer only crossing it opens nothing), folding back once the pointer leaves or a place is picked.
 A keyboard opens it by tabbing in, a touch screen by a first tap on the strip; Esc or a click outside folds it.
-The top bar says where you are — a **breadcrumb** (entry › line › place) — and holds the search field (Ctrl+K), the assistant, the inbox and the account.
-Below a laptop (1024px) the sidebar gives way to the drawer (☰) and the bar shows the logo instead of the breadcrumb.
-The places' `places` live in `components/AppNav.tsx`; the pages carry no strip and show no name of their own (the breadcrumb says where you are;
+The top bar shows no page name — the sidebar's lit link says where you are — and holds the search field (Ctrl+K), the assistant, the inbox and the account.
+From a laptop (1024px) up, a page's filter bar (`FilterBar` in `components/FilterControls.tsx`) moves up into the top bar (`#top-slot`) whenever it fits there on one line; the global search then folds to its icon (Ctrl+K still opens it).
+When it does not fit (a narrower window, a page with many filters, a filter set that widens its chip), it stays over its table as before, and it goes back up when the window grows or the filters are cleared.
+Below a laptop the sidebar gives way to the drawer (☰), the bar shows the logo, and the filter bar always sits over its table.
+The places' `places` live in `components/AppNav.tsx`; the pages carry no strip and show no name of their own (the sidebar says where you are;
 `PageHead` gives the screen reader its `<h1>`), and each page puts its controls in ONE bar: the line switch first in its filter bar, its actions and views at the end.
 **Dashboards** holds every dashboard of the app, one place each:
 **Planning & Production** (`/`, the home page — will we make the plan, where is the next shortfall, what does it take, and what was made, at what efficiency, where the time went; feature 13) and **Close-out** (`/dashboards/closeout`, feature 7).
