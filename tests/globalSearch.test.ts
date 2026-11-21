@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // The registry's side of the search that opens from anywhere: what it asks the
 // database for, how it merges the two reads, and who gets an order's customer.
 
-const h = vi.hoisted(() => ({ prisma: { masterOrder: { findMany: vi.fn(), groupBy: vi.fn() }, physicalStock: { findMany: vi.fn() }, moMaterialEntryLine: { groupBy: vi.fn() } } }));
+const h = vi.hoisted(() => ({ prisma: { masterOrder: { findMany: vi.fn(), groupBy: vi.fn() }, moMaterialEntryLine: { groupBy: vi.fn() } } }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
@@ -16,7 +16,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.prisma.masterOrder.findMany.mockResolvedValue([]);
   h.prisma.masterOrder.groupBy.mockResolvedValue([]);
-  h.prisma.physicalStock.findMany.mockResolvedValue([]);
   h.prisma.moMaterialEntryLine.groupBy.mockResolvedValue([]);
 });
 
@@ -51,18 +50,13 @@ describe("searchRegistry", () => {
     expect(h.prisma.masterOrder.groupBy.mock.calls[0][0].where.bom.contains).toHaveLength(60);
   });
 
-  it("reads a material only from the screens the account sees", async () => {
-    h.prisma.physicalStock.findMany.mockResolvedValue([{ code: "T-SSS-5MM", name: "Steel sheet 5 mm" }]);
+  it("reads a material only for an account that sees the Material tab", async () => {
     h.prisma.moMaterialEntryLine.groupBy.mockResolvedValue([{ code: "T-SSS-5MM", name: "Steel sheet 5 mm", _count: { _all: 12 } }]);
     expect((await searchRegistry("sheet 5", { customers: true })).materials).toEqual([]);
-    expect(h.prisma.physicalStock.findMany).not.toHaveBeenCalled();
     expect(h.prisma.moMaterialEntryLine.groupBy).not.toHaveBeenCalled();
 
-    const { materials } = await searchRegistry("sheet 5", { customers: true, material: true, physical: true });
-    expect(materials).toEqual([
-      { code: "T-SSS-5MM", name: "Steel sheet 5 mm", stock: true, entries: 0 },
-      { code: "T-SSS-5MM", name: "Steel sheet 5 mm", stock: false, entries: 12 },
-    ]);
+    const { materials } = await searchRegistry("sheet 5", { customers: true, material: true });
+    expect(materials).toEqual([{ code: "T-SSS-5MM", name: "Steel sheet 5 mm", entries: 12 }]);
     // the code as typed, or every word in the name; removed entries not counted
     const where = h.prisma.moMaterialEntryLine.groupBy.mock.calls[0][0].where;
     expect(where.entry).toEqual({ voidedAt: null });

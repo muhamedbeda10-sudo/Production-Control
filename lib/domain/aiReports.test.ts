@@ -35,7 +35,7 @@ describe("a report's period", () => {
     expect(sheetForPeriod({ sheet: "powder_scrap" }, ["month"], p)).toEqual({ sheet: "powder_scrap", month: "2026-10" });
     expect(sheetForPeriod({ sheet: "shift_attendance" }, ["day", "section"], p)).toEqual({ sheet: "shift_attendance", day: "2026-10-31" });
     expect(sheetForPeriod({ sheet: "material" }, ["line", "planMonth"], p)).toEqual({ sheet: "material", planMonth: "October 2026" });
-    expect(sheetForPeriod({ sheet: "physical_stock", tab: "Stock" }, [], p)).toEqual({ sheet: "physical_stock", tab: "Stock" });
+    expect(sheetForPeriod({ sheet: "consumables_limits", tab: "Limits" }, [], p)).toEqual({ sheet: "consumables_limits", tab: "Limits" });
     expect(sheetForPeriod({ sheet: "closeout_log", tab: "Close-out" }, ["from", "to"], p)).toEqual({ sheet: "closeout_log", tab: "Close-out", from: "2026-10-01", to: "2026-10-31" });
   });
 
@@ -122,7 +122,7 @@ describe("what a report must be", () => {
 describe("a saved report changed in part", () => {
   const look = { from: "m.xlsx", headerRow: 1, columns: [{ name: "SOI", header: {}, body: {} }] };
   const saved = {
-    sheets: [{ sheet: "daily_log", tab: "Log" }, { sheet: "physical_stock" }], period: "lastMonth", fileName: "pack",
+    sheets: [{ sheet: "daily_log", tab: "Log" }, { sheet: "consumables_limits" }], period: "lastMonth", fileName: "pack",
     instruction: "In Arabic.", layout: "# Title\n## Output", style: { title: "Material", look },
   } as unknown as ReportSpec;
 

@@ -8,7 +8,7 @@ import { MANUAL_BOM, MANUAL_ITEM, manualMo } from "@/lib/domain/manualJob";
 import type { RosterDept } from "@/lib/domain/shifts";
 import { userMessage } from "@/lib/server/errors";
 
-// Rows of the Close-out log, the physical stock, the shift roster, the standard
+// Rows of the Close-out log, the shift roster, the standard
 // times and the accounts' access exactly as they stand — what the assistant's
 // change card compares before a change runs, and what its undo writes back,
 // every column and a close-out row's notes included. The screens' own actions
@@ -118,45 +118,6 @@ export async function restoreCloseoutRows(rows: readonly CloseoutRowSnapshot[]):
   }
   revalidatePath("/closeout");
   revalidatePath("/tracker");
-  return { ok: true };
-}
-
-// --------------------------------------------------------------- PHYSICAL
-
-export interface PhysicalRowSnapshot {
-  id: number;
-  code: string;
-  name: string;
-  uom: string;
-  physical: number;
-  system: number;
-  sortOrder: number;
-  note: string | null;
-  updatedBy: string | null;
-  createdAt: string;
-}
-
-export async function readPhysicalRows(ids: readonly number[]): Promise<PhysicalRowSnapshot[]> {
-  if (ids.length === 0) return [];
-  const rows = await prisma.physicalStock.findMany({ where: { id: { in: [...ids] } }, orderBy: { id: "asc" } });
-  return rows.map(snapshotOf);
-}
-
-/** Put physical-stock items back exactly as snapshotted — an item deleted
- *  since comes back under its own id. */
-export async function restorePhysicalRows(rows: readonly PhysicalRowSnapshot[]): Promise<RestoreResult> {
-  const guard = await requirePerm("stock.edit");
-  if (guard.error) return { ok: false, error: guard.error };
-  try {
-    await prisma.$transaction(async (tx) => {
-      for (const { id, createdAt, ...data } of rows) {
-        await tx.physicalStock.upsert({ where: { id }, create: { id, ...data, createdAt: date(createdAt)! }, update: data });
-      }
-    });
-  } catch (e) {
-    return { ok: false, error: userMessage(e, "put the items back") };
-  }
-  revalidatePath("/physical");
   return { ok: true };
 }
 

@@ -30,7 +30,6 @@ export const APP_EVENT_TYPES = [
   "powder.scrap",
   "material.imported",
   "material.actual",
-  "physical.changed",
   "plan.imported",
   "calendar.changed",
   "task.given",
@@ -38,11 +37,12 @@ export const APP_EVENT_TYPES = [
   "task.approved",
   "task.returned",
   // retired: rows are born from the floor's closings (never typed or imported), and the
-  // Parent MO read and the material rules are gone
+  // Parent MO read, the material rules and Physical Material are gone
   "closeout.logged",
   "closeout.imported",
   "material.parents",
   "material.rule",
+  "physical.changed",
 ] as const;
 export type AppEventType = (typeof APP_EVENT_TYPES)[number];
 
@@ -81,7 +81,6 @@ export const APP_EVENTS: Record<AppEventType, AppEventDef> = {
   "powder.scrap": { label: "Powder scrap recorded", group: "Stores", desc: "Powder scrap is recorded, corrected or deleted on Consumables." },
   "material.imported": { label: "Material sheet uploaded", group: "Stores", desc: "A Material sheet is uploaded — the sentence says how many rows changed." },
   "material.actual": { label: "Material actual entered", group: "Stores", desc: "The material per unit of an MO or a BOM's MOs is set or changed (or an old entry is removed) from the 🧱 on the Plan Tracker — the sentence names the MO or BOM, the component and the figures." },
-  "physical.changed": { label: "Physical material changed", group: "Stores", desc: "The physical material count is edited, an item is added or deleted, or a count sheet is imported." },
   "plan.imported": { label: "A plan imported", group: "Plans", desc: "A monthly or weekly plan is imported." },
   "calendar.changed": { label: "Factory calendar changed", group: "Plans", desc: "A holiday is added to or removed from the factory calendar." },
   "task.given": { label: "Task given", group: "Tasks", desc: "Someone gives a task (its title and who to)." },
@@ -92,6 +91,7 @@ export const APP_EVENTS: Record<AppEventType, AppEventDef> = {
   "closeout.imported": { label: "Close-out sheet imported (retired)", group: "Orders", desc: "No longer raised: the Close-out sheet import was removed.", retired: true },
   "material.parents": { label: "Material Parent MOs read (retired)", group: "Stores", desc: "No longer raised: the Parent MO look-up was removed.", retired: true },
   "material.rule": { label: "Material rule changed (retired)", group: "Stores", desc: "No longer raised: the material rules were removed.", retired: true },
+  "physical.changed": { label: "Physical material changed (retired)", group: "Stores", desc: "No longer raised: the Physical Material screen was removed.", retired: true },
 };
 
 export const isAppEventType = (s: string): s is AppEventType => (APP_EVENT_TYPES as readonly string[]).includes(s);
@@ -105,7 +105,6 @@ export const EVENT_TAB: Partial<Record<AppEventType, string>> = {
   "powder.scrap": "consumables",
   "material.imported": "material",
   "material.actual": "tracker",
-  "physical.changed": "physical",
   "plan.imported": "orders",
   "order.deleted": "orders",
   "calendar.changed": "calendar",

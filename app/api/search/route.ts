@@ -10,7 +10,7 @@ import type { SearchAccess } from "@/lib/domain/globalSearch";
 // can drop when the next letter is typed, not a server action waiting its
 // turn behind a save. An order's customer goes out only to an account that
 // sees the Plan Tracker or the Orders Registry, where it is shown; a material
-// only from the screens the account sees (Material, Physical Material). `can`
+// only to an account that sees the Material tab. `can`
 // says which screens a result may open on for this account.
 
 export const dynamic = "force-dynamic";
@@ -23,8 +23,7 @@ export async function GET(request: Request) {
   const can: SearchAccess = {
     tracker: PRODUCT_LINES.filter((line) => canSeePath(hidden, "/tracker", line)),
     material: canSeePath(hidden, "/material"),
-    physical: canSeePath(hidden, "/physical"),
   };
-  const found = await searchRegistry(new URL(request.url).searchParams.get("q") ?? "", { customers, material: can.material, physical: can.physical });
+  const found = await searchRegistry(new URL(request.url).searchParams.get("q") ?? "", { customers, material: can.material });
   return Response.json({ ...found, can }, { headers: { "Cache-Control": "no-store" } });
 }

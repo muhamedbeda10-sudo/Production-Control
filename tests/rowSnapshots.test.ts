@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Putting rows back exactly as a snapshot of them (lib/server/rowSnapshots.ts)
 // — the undo of the assistant's changes to the Close-out log, MATERIAL, the
-// physical stock, the shift roster, the standard times and an account's
+// shift roster, the standard times and an account's
 // access: every column, the stamps included, a deleted row under its own id,
 // a row that was not there removed again, and the permission of the table's
 // own screen checked first.
@@ -12,7 +12,6 @@ const h = vi.hoisted(() => {
     closeoutEntry: { upsert: vi.fn() },
     closeoutNote: { deleteMany: vi.fn(), upsert: vi.fn() },
     materialUsage: { upsert: vi.fn() },
-    physicalStock: { upsert: vi.fn() },
     shiftEntry: { deleteMany: vi.fn(), upsert: vi.fn() },
     deptDayHours: { deleteMany: vi.fn(), upsert: vi.fn() },
     stdTime: { deleteMany: vi.fn(), upsert: vi.fn() },
@@ -44,7 +43,7 @@ vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("@/lib/server/auth", () => ({ requirePerm: h.requirePerm, requireAdmin: h.requireAdmin, requireOwner: h.requireOwner }));
 
 import {
-  readCloseoutRows, restoreManualJob, restoreCloseoutRows, restorePhysicalRows, restoreShiftState, restoreStdState, restoreUserAccess,
+  readCloseoutRows, restoreManualJob, restoreCloseoutRows, restoreShiftState, restoreStdState, restoreUserAccess,
   restoreWorklistPush, type ManualJobSnapshot, type CloseoutRowSnapshot, type WorklistPushSnapshot,
 } from "@/lib/server/rowSnapshots";
 
@@ -94,27 +93,6 @@ describe("Close-out rows", () => {
     expect(h.prisma.$transaction).not.toHaveBeenCalled();
     h.prisma.$transaction.mockRejectedValueOnce(new Error("Unique constraint failed on ledgerId"));
     expect(await restoreCloseoutRows([row])).toEqual({ ok: false, error: "Could not put the rows back — the server did not finish it. Check the records, then try again." });
-  });
-});
-
-describe("physical stock items", () => {
-  it("go back under stock.edit, with their own id and first-recorded time", async () => {
-    const item = { id: 4, code: "P-1", name: "Bolt", uom: "PC", physical: 10, system: 12, sortOrder: 3, note: null, updatedBy: "Store", createdAt: "2026-09-01T00:00:00.000Z" };
-    expect(await restorePhysicalRows([item])).toEqual({ ok: true });
-    expect(h.requirePerm).toHaveBeenCalledWith("stock.edit");
-    expect(h.tx.physicalStock.upsert).toHaveBeenCalledWith({
-      where: { id: 4 },
-      create: { id: 4, code: "P-1", name: "Bolt", uom: "PC", physical: 10, system: 12, sortOrder: 3, note: null, updatedBy: "Store", createdAt: new Date(item.createdAt) },
-      update: { code: "P-1", name: "Bolt", uom: "PC", physical: 10, system: 12, sortOrder: 3, note: null, updatedBy: "Store" },
-    });
-  });
-  it("are not touched without the permission, and a refusal of the database comes back as a message", async () => {
-    const item = { id: 4, code: "P-1", name: "Bolt", uom: "PC", physical: 10, system: 12, sortOrder: 3, note: null, updatedBy: "Store", createdAt: "2026-09-01T00:00:00.000Z" };
-    h.requirePerm.mockResolvedValueOnce({ error: "No permission." });
-    expect(await restorePhysicalRows([item])).toEqual({ ok: false, error: "No permission." });
-    expect(h.prisma.$transaction).not.toHaveBeenCalled();
-    h.prisma.$transaction.mockRejectedValueOnce(new Error("Unique constraint failed on code"));
-    expect(await restorePhysicalRows([item])).toEqual({ ok: false, error: expect.stringContaining("put the items back") });
   });
 });
 

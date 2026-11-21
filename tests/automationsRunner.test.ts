@@ -333,8 +333,8 @@ describe("an event", () => {
     const task = event({ type: "task.done", subject: "Task #5", summary: "Marked done “Clean bay 2”", participants: [1, 9] });
     expect(await fire(rule({ eventTypes: ["task.done"] }), task)).toBe(0);
     expect(await fire(rule({ eventTypes: ["task.done"] }), { ...task, participants: [7, 9] })).toBe(1);
-    h.prisma.user.findUnique.mockResolvedValue({ ...owner, hiddenTabs: "physical" });
-    expect(await fire(rule({ eventTypes: ["physical.changed"] }), event({ type: "physical.changed" }))).toBe(0);
+    h.prisma.user.findUnique.mockResolvedValue({ ...owner, hiddenTabs: "consumables" });
+    expect(await fire(rule({ eventTypes: ["consumables.issued"] }), event({ type: "consumables.issued" }))).toBe(0);
   });
 
   it("stays quiet while paused, and past so many messages an hour", async () => {

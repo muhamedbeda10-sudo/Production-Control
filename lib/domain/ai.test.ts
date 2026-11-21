@@ -246,12 +246,12 @@ describe("questionContext", () => {
 
 describe("hidden screens close their tables to the assistant", () => {
   it("finds a closed table a query names, quoted as it must be", () => {
-    const blocked = blockedTablesFor(new Set(["physical", "calendar"]));
-    expect(blocked).toEqual(["PhysicalStock"]);
-    expect(blockedTableIn(`SELECT count(*) FROM "PhysicalStock"`, blocked)).toBe("PhysicalStock");
+    const blocked = blockedTablesFor(new Set(["material", "calendar"]));
+    expect(blocked).toEqual(["MaterialUsage"]);
+    expect(blockedTableIn(`SELECT count(*) FROM "MaterialUsage"`, blocked)).toBe("MaterialUsage");
     expect(blockedTableIn(`SELECT count(*) FROM "MasterOrder"`, blocked)).toBeNull();
     // a query given as text, its name built with chr(34), is refused outright
-    expect(blockedTableIn(`SELECT word AS key FROM ts_stat('SELECT to_tsvector(t::text) FROM ' || chr(34) || 'Physical' || 'Stock' || chr(34) || ' t')`, blocked)).toBe(blocked[0]);
+    expect(blockedTableIn(`SELECT word AS key FROM ts_stat('SELECT to_tsvector(t::text) FROM ' || chr(34) || 'Material' || 'Usage' || chr(34) || ' t')`, blocked)).toBe(blocked[0]);
     expect(blockedTableIn(`SELECT TS_REWRITE (q, 'SELECT 1')`, blocked)).toBe(blocked[0]);
   });
   it("closes the shift log's tables with Shifts — the machine stops and the cockpit's stored trend among them", () => {
@@ -269,28 +269,28 @@ describe("hidden screens close their tables to the assistant", () => {
   });
   it("closes the consumables' headcount with the Consumables screen, and only with it", () => {
     expect(blockedTableIn(`SELECT * FROM "ConsumableHeadcount"`, blockedTablesFor(new Set(["consumables"])))).toBe("ConsumableHeadcount");
-    expect(blockedTableIn(`SELECT * FROM "ConsumableHeadcount"`, blockedTablesFor(new Set(["physical"])))).toBeNull();
+    expect(blockedTableIn(`SELECT * FROM "ConsumableHeadcount"`, blockedTablesFor(new Set(["material"])))).toBeNull();
   });
   it("refuses the functions that run a query given as text while anything is closed", () => {
-    const blocked = blockedTablesFor(new Set(["physical"]));
-    expect(blockedTableIn(`SELECT query_to_xml('select * from "Physical' || 'Stock"', true, false, '')`, blocked)).not.toBeNull();
+    const blocked = blockedTablesFor(new Set(["material"]));
+    expect(blockedTableIn(`SELECT query_to_xml('select * from "Material' || 'Usage"', true, false, '')`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT query_to_xml('select 1', true, false, '')`, [])).toBeNull();
-    expect(blockedTableIn(`SELECT * FROM U&"\\0050hysicalStock"`, blocked)).not.toBeNull();
-    expect(blockedTableIn(`SELECT * FROM u&"\\0050hysicalStock"`, blocked)).not.toBeNull();
-    expect(blockedTableIn(`SELECT * FROM U&"\\0050hysicalStock"`, [])).toBeNull();
+    expect(blockedTableIn(`SELECT * FROM U&"\\004DaterialUsage"`, blocked)).not.toBeNull();
+    expect(blockedTableIn(`SELECT * FROM u&"\\004DaterialUsage"`, blocked)).not.toBeNull();
+    expect(blockedTableIn(`SELECT * FROM U&"\\004DaterialUsage"`, [])).toBeNull();
   });
   it("refuses the planner's statistics and the table's name as text while anything is closed", () => {
-    const blocked = blockedTablesFor(new Set(["physical"]));
+    const blocked = blockedTablesFor(new Set(["material"]));
     // pg_stats carries sampled values of every column, keyed by the table's name as text
-    expect(blockedTableIn(`SELECT most_common_vals FROM pg_stats WHERE tablename = 'Physical' || 'Stock'`, blocked)).not.toBeNull();
+    expect(blockedTableIn(`SELECT most_common_vals FROM pg_stats WHERE tablename = 'Material' || 'Usage'`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT * FROM pg_catalog.pg_statistic`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT * FROM pg_stats_ext`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT histogram_bounds FROM pg_stats WHERE tablename = 'MasterOrder'`, [])).toBeNull();
     // the closed table's name spelt as a literal reaches the same views
-    expect(blockedTableIn(`SELECT * FROM information_schema.columns WHERE table_name = 'PhysicalStock'`, blocked)).toBe("PhysicalStock");
+    expect(blockedTableIn(`SELECT * FROM information_schema.columns WHERE table_name = 'MaterialUsage'`, blocked)).toBe("MaterialUsage");
     expect(blockedTableIn(`SELECT * FROM "MasterOrder" WHERE "soi" = 'MasterOrder'`, blocked)).toBeNull();
     // the catalog names a closed table's columns and row counts — closed too while anything is
-    expect(blockedTableIn(`SELECT column_name FROM information_schema.columns WHERE table_name = 'Physical' || 'Stock'`, blocked)).not.toBeNull();
+    expect(blockedTableIn(`SELECT column_name FROM information_schema.columns WHERE table_name = 'Material' || 'Usage'`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT relname, reltuples FROM pg_class`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT relname FROM pg_catalog.pg_class`, [])).toBeNull();
     // the stop-tracking statistics the app keeps itself are not the planner's

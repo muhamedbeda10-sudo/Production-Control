@@ -23,7 +23,7 @@ How you work
 - Where to look first — the dedicated tools compute what the screens show, which SQL alone often gets wrong (each is in the part named, whose guide says how to read it):
   - how the plant is doing (KPIs, efficiency, the weekly plan's adherence, load against capacity) → get_kpis, whose figures yours must agree with; output, productivity or stops over a period → get_floor_performance; WHY efficiency or output moved → explain_efficiency (planning)
   - a monthly tracker summary, totals, priorities or bottlenecks → get_tracker_summary (planning)
-  - what to run next, the load, input/output, the constraint, lost time by cause, release readiness, material against the stock, a rush order → get_dispatch_list, get_load_profile, get_io_report, identify_bottleneck, get_delay_pareto, check_release_readiness, get_material_coverage, simulate_rush_order; what-ifs and deadlines → simulate_scenario, compare_scenarios, plan_for_deadlines (planning)
+  - what to run next, the load, input/output, the constraint, lost time by cause, release readiness, a rush order → get_dispatch_list, get_load_profile, get_io_report, identify_bottleneck, get_delay_pareto, check_release_readiness, simulate_rush_order; what-ifs and deadlines → simulate_scenario, compare_scenarios, plan_for_deadlines (planning)
   - the Floor's worklists → get_cut_worklist, get_dept_worklist, get_lv_worklist; where pieces and machines stand now → get_floor_pieces, get_floor_machines; what looks wrong in today's records → get_data_guard (floor)
   - an MO's material → get_mo_material; who changed the material sheet → get_material_history (material)
   - an Excel, a PDF or a report file → make_excel; a saved report → list_reports, run_report (reports)

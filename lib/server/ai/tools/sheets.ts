@@ -17,9 +17,6 @@ import { getMasterTracker, getTrackerSheet } from "@/lib/server/masterTracker";
 import { getMaterialData } from "@/lib/server/material";
 import { EMPTY_MATERIAL_FILTERS, NO_PLAN_MONTH, filterMaterialLines, materialPlanMonthOptions, resolvePlanMonth } from "@/lib/domain/material";
 import { getCloseoutDashboard, getCloseoutData } from "@/lib/server/closeout";
-import { getPhysicalStock } from "@/lib/server/physicalStock";
-import { getOpenSheetNeeds } from "@/lib/server/materialCoverage";
-import { needByStock } from "@/lib/domain/materialCoverage";
 import { getPowderReport } from "@/lib/server/powderScrap";
 import { getShiftRoster } from "@/lib/server/shifts";
 import { getSoiLookup } from "@/lib/server/soi";
@@ -27,7 +24,7 @@ import { getTrace } from "@/lib/server/trace";
 import { getWeeklyPlanTracker } from "@/lib/server/weeklyPlanTracker";
 import {
   consumableLimitRows, consumablesLogRows, consumablesSummaryRows, dailyLogRows, downtimeRows,
-  lvTraceRows, lvTrackerRows, masterTrackerRows, materialRows, closeoutDailyRows, closeoutLogRows, physicalRows, powderRows, registryRows, rosterRows,
+  lvTraceRows, lvTrackerRows, masterTrackerRows, materialRows, closeoutDailyRows, closeoutLogRows, powderRows, registryRows, rosterRows,
   traceRows, type SheetRow,
 } from "@/lib/server/sheets";
 import { blockedTableIn } from "@/lib/domain/ai";
@@ -96,7 +93,6 @@ const SHEETS = {
   closeout_log: { tab: "closeout", params: ["from", "to"], about: "the close-out log (kept by hand), both lines, with the office sheet's headers — from/to, or every day" },
   closeout_daily: { tab: "closeout", params: ["from", "to", "basis"], about: "the Close-out dashboard by day: closed (or logged) quantity per product series — a Cancelled row is a void line and counts on neither, so its logged figures run below a raw count of the log by the cancelled rows — from/to (default the last 30 days), basis" },
   material: { tab: "material", params: ["planMonth"], about: "the Material (nesting) sheet — the transformers' only; the LV panels consume as their BOM says and keep none — with the workbook's own columns — its 'Actual Nesting for Job' is the nesting PLANNED, not what was used; with its 'Batch' (one MO × part nested in runs on different material, used in turn), the transformer's 'Parent MO' (the order the line's part MO was made under) — and the Plan month each line's order is in — planMonth narrows it to one monthly plan (\"October 2026\") or \"none\" for the lines no plan carries, as the screen's Plan month filter" },
-  physical_stock: { tab: "physical", params: [], about: "Physical Material: the store's count against the system's stock, code by code, with the sheets the open orders still need and the system's stock after them" },
   consumables_log: { tab: "consumables", params: ["from", "to"], about: "the consumables hand-out log — from/to (default today)" },
   consumables_limits: { tab: "consumables", params: [], about: "the consumables catalogue, its limits and where each stands now" },
   consumables_summary: { tab: "consumables", params: ["from", "to"], about: "what went out over a period, item by item — from/to" },
@@ -682,11 +678,6 @@ async function rowsOf(i: Input, ctx: ToolCtx): Promise<Made> {
       const monthName = planMonth === NO_PLAN_MONTH ? "not in a plan" : planMonth;
       const monthSlug = monthName ? `-${monthName.toLowerCase().replace(/\s+/g, "-")}` : "";
       return { rows: materialRows(lines), name: `material-sheet${monthSlug}`, sheet: "Material", scope: `Material sheet${monthName ? `, plan month ${monthName} (${lines.length} of ${all.length} lines)` : ""}` };
-    }
-    case "physical_stock": {
-      // the open orders' need comes off the nesting — only for whoever may see the Material screen
-      const [{ items }, needs] = await Promise.all([getPhysicalStock(), ctx.hidden.has("material") ? null : getOpenSheetNeeds()]);
-      return { rows: physicalRows(items, needs ? needByStock(needs, items) : null), name: `physical-material-${today}`, sheet: "Physical", scope: needs ? "Physical Material, with the open orders' need" : "Physical Material" };
     }
     case "consumables_log": {
       const p = consumablesPeriod({ from: i.from, to: i.to }, today);

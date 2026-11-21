@@ -30,21 +30,18 @@ export interface SearchCode {
   count: number;
 }
 
-/** A material code, as the search reads it: the store's count carries it
- *  (`stock`), and so many material entries took it (`entries`). */
+/** A material code, as the search reads it: so many material entries took it (`entries`). */
 export interface SearchMaterial {
   code: string;
   name: string;
-  stock: boolean;
   entries: number;
 }
 
 /** The screens a result may open on, as this account sees them: the Plan
- *  Tracker of each line, the Material tab's entries, the store's count. */
+ *  Tracker of each line and the Material tab's entries. */
 export interface SearchAccess {
   tracker?: readonly ProductLine[];
   material?: boolean;
-  physical?: boolean;
 }
 
 /** A page of the app the person may open. */
@@ -56,14 +53,13 @@ export interface SearchPage {
 }
 
 /** Where a result opens: a page as it is, or a screen already searched for it. */
-export type SearchDest = "page" | "tracker" | "trace" | "material" | "physical";
+export type SearchDest = "page" | "tracker" | "trace" | "material";
 
 export const DEST_LABEL: Record<SearchDest, string> = {
   page: "Page",
   tracker: "Plan Tracker",
   trace: "Trace",
   material: "Material",
-  physical: "Physical Material",
 };
 
 export interface SearchTarget {
@@ -163,7 +159,7 @@ export function matchMaterials(materials: readonly SearchMaterial[], text: strin
     const key = norm(m.code);
     const at = found.get(key);
     // a code read twice (another name on an older entry) is one material
-    if (at) at.m = { ...at.m, name: at.m.name || m.name.trim(), stock: at.m.stock || m.stock, entries: at.m.entries + m.entries };
+    if (at) at.m = { ...at.m, name: at.m.name || m.name.trim(), entries: at.m.entries + m.entries };
     else found.set(key, { m: { ...m, code: m.code.trim(), name: m.name.trim() }, s });
     if (at && s < at.s) at.s = s;
   }
@@ -177,8 +173,6 @@ const LINE_WORD: Record<ProductLine, string> = { TR: "Transformers", LV: "LV Pan
 
 /** The Material tab's entries, searched. */
 export const materialLogHref = (text: string) => hrefWithLine(`/material?q=${encodeURIComponent(text)}`, MATERIAL_LINE);
-/** The store's count, searched. */
-export const physicalHref = (text: string) => `/physical?q=${encodeURIComponent(text)}`;
 
 /** The first of the targets is where Enter goes; the rest are offered beside it. */
 function hit(kind: SearchHit["kind"], key: string, title: string, sub: string, targets: (SearchTarget | false)[]): SearchHit {
@@ -189,7 +183,7 @@ function hit(kind: SearchHit["kind"], key: string, title: string, sub: string, t
 /** The results as the list draws them: pages, then codes, then orders, then
  *  materials. An order or a code opens on its line's Plan Tracker, searched
  *  for it — the trace when this account does not see that tracker — and a
- *  material on the Material tab's entries that took it, or the store's count. */
+ *  material on the Material tab's entries that took it. */
 export function searchHits(
   pages: readonly SearchPage[], orders: readonly SearchOrder[], codes: readonly SearchCode[], text: string,
   materials: readonly SearchMaterial[] = [], can: SearchAccess = {},
@@ -217,15 +211,11 @@ export function searchHits(
     ));
   }
   for (const m of matchMaterials(materials, text)) {
-    const targets = [
-      !!can.material && m.entries > 0 && ({ to: "material", href: materialLogHref(m.code) } as const),
-      !!can.physical && m.stock && ({ to: "physical", href: physicalHref(m.code) } as const),
-    ];
-    if (!targets.some(Boolean)) continue;
+    if (!can.material || m.entries === 0) continue;
     hits.push(hit(
       "material", `material|${norm(m.code)}`, m.code,
-      [m.name, m.entries > 0 && can.material ? `${m.entries} entr${m.entries === 1 ? "y" : "ies"}` : "", m.stock && can.physical ? "in the store's count" : ""].filter(Boolean).join(" · "),
-      targets,
+      [m.name, `${m.entries} entr${m.entries === 1 ? "y" : "ies"}`].filter(Boolean).join(" · "),
+      [{ to: "material", href: materialLogHref(m.code) }],
     ));
   }
   return hits;

@@ -6,7 +6,7 @@ import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  Menu, X, LogOut, Search, Settings, LayoutDashboard, ClipboardList, Warehouse,
+  Menu, X, LogOut, Search, Settings, LayoutDashboard, ClipboardList,
   Table2, BookOpenCheck, ListChecks, ChevronDown,
   CalendarDays, Users, Timer, ClipboardCheck, Wrench,
   Sparkles, HardHat, SlidersHorizontal, History, Layers, Boxes, Clock, Factory, ChartColumnBig, PackageMinus, Bot, Rotate3d,
@@ -78,8 +78,7 @@ const LINE_GROUPS = PRODUCT_LINES.map((line) => ({ line, label: LINE_LABEL[line]
 // toolbar (components/ViewTabs.tsx).
 //   Dashboards   → every dashboard, one place each: Planning & Production (the
 //                  home page), Closed (the Close-out log's dashboard)
-//   Material     → the nesting sheets, the store's physical count, and the
-//                  consumables it hands out
+//   Material     → the nesting sheets and the consumables the store hands out
 //   Plan Tracker → the tracker, the daily log and the close-out log
 const DASHBOARD_PLACES: Place[] = [
   { href: "/", label: "Planning & Production", icon: LayoutDashboard, title: "The plan and the floor on one page: what needs a decision, the week, the load ahead, the month and its people — then what was made, at what efficiency, where the hours went" },
@@ -87,7 +86,6 @@ const DASHBOARD_PLACES: Place[] = [
 ];
 const MATERIAL_PLACES: Place[] = [
   { href: "/material", label: "Material", icon: Layers, title: "Every material entry — the units made of an order's part and the sheets and bars they took" },
-  { href: "/physical", label: "Physical Material", icon: Warehouse, title: "The store's count against the system's stock, code by code" },
   { href: "/consumables", label: "Consumables", icon: PackageMinus, title: "The store's items — how much of each limit is used, and what went out" },
 ];
 const TRACKER_PLACES: Place[] = [
@@ -111,9 +109,8 @@ const placesTab = (href: string, label: string, icon: Item["icon"], places: Plac
 // Dashboards. Floor is not an item of its own (its departments come from
 // FLOOR_DEPTS), so the tabs on either side of it are two lists.
 const BEFORE_FLOOR: Item[] = [
-  // nesting is decided before a single sheet is cut. The store's physical
-  // count against the system's stock and the consumables it hands out to the floor
-  // live in the same tab, each with its own screens.
+  // nesting is decided before a single sheet is cut. The consumables the
+  // store hands out to the floor live in the same tab, on a screen of their own.
   placesTab("/material", "Material", Layers, MATERIAL_PLACES),
   // who worked today, how long, on what — the supervisors' page; its views are its places
   placesTab("/shifts", "Shifts", Clock, SHIFTS_PLACES),
@@ -135,7 +132,6 @@ const DRAWER_VIEWS: Item[] = [
   { href: "/shifts?view=downtime", label: "Machine stops", icon: Wrench },
   { href: "/handover", label: "Daily log", icon: BookOpenCheck },
   { href: "/closeout", label: "Closed log", icon: Boxes },
-  { href: "/physical", label: "Physical Material", icon: Warehouse },
   { href: "/consumables", label: "Consumables", icon: PackageMinus },
 ];
 

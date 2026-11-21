@@ -25,7 +25,7 @@ describe("the chat's tiles by the person's rights", () => {
 
   it("gives the owner every tile", () => {
     const all = ids(effectiveUser(person("", { isOwner: true })));
-    expect(all).toEqual(expect.arrayContaining(["report", "whatif", "dispatch", "stock", "scan", "automation", "table", "saved"]));
+    expect(all).toEqual(expect.arrayContaining(["report", "whatif", "dispatch", "release", "scan", "automation", "table", "saved"]));
   });
 
   it("hides the tiles of a screen hidden from the person", () => {

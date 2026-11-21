@@ -10,8 +10,6 @@ import { lvItemLabel } from "@/lib/domain/meterBox";
 import { lvComplete, lvStepOf } from "@/lib/domain/lv";
 import type { ProductLine } from "@/lib/domain/lines";
 import { round3 } from "@/lib/domain/material";
-import { STATUS_LABEL } from "@/lib/domain/physicalStock";
-import { normCode, type needByStock } from "@/lib/domain/materialCoverage";
 import type { OrderRow } from "@/lib/domain/registryView";
 import { ATTENDANCE_LABEL, ATTENDANCE_TIME, DEFAULT_SHIFT_HOURS, WORK_CENTRE_LABEL, rosterDeptName, rosterLineReading } from "@/lib/domain/shifts";
 import { soiOf } from "@/lib/domain/soi";
@@ -24,7 +22,6 @@ import type { LvTrackerRow } from "./lvTracker";
 import type { MasterTrackerRow } from "./masterTracker";
 import type { MaterialPageData } from "./material";
 import type { CloseoutDashboardView, CloseoutPageData } from "./closeout";
-import type { PhysicalStockData } from "./physicalStock";
 import type { PowderView } from "./powderScrap";
 import type { ShiftRosterData } from "./shifts";
 import type { SoiLookup } from "./soi";
@@ -86,34 +83,6 @@ export function materialRows(lines: MaterialPageData["lines"]): SheetRow[] {
     Notes: l.note ?? "",
     "Plan month": l.planMonths.join(", "),
   }));
-}
-
-/** The store's count against the system's stock, with the store's own
- *  headers and the gap — and, given, the sheets the open orders still need
- *  and the system's stock after them. */
-export function physicalRows(items: PhysicalStockData["items"], need?: ReturnType<typeof needByStock> | null): SheetRow[] {
-  const needCols = (code: string): SheetRow => {
-    const n = need?.byCode[normCode(code)];
-    // a code held in kilos has a need but no after figure — said, never left blank as "nothing needed"
-    return need ? { "Open Orders Need (sheets)": n?.need ?? "", "System After Need": n ? (n.after ?? "n/a (other unit)") : "" } : {};
-  };
-  const rows: SheetRow[] = items.map((i) => ({
-    "Product Code": i.code,
-    "Product Name": i.name,
-    "Physically Stock Internal Store": i.physical,
-    UOM: i.uom,
-    "System Stock": i.system,
-    ...needCols(i.code),
-    Difference: i.diff,
-    Family: i.group,
-    Status: STATUS_LABEL[i.status],
-    Note: i.note ?? "",
-  }));
-  // the codes the open orders need that the table does not carry, after it
-  for (const m of need?.missing ?? []) {
-    rows.push({ "Product Code": m.code, "Product Name": `${m.thicknessMm} mm ${m.material} ${m.sheetSize}`.trim(), "Physically Stock Internal Store": "", UOM: "", "System Stock": "", "Open Orders Need (sheets)": m.sheets, "System After Need": "", Difference: "", Family: "", Status: "Not on the table", Note: "" });
-  }
-  return rows;
 }
 
 /** A month of powder scrap: a "Month" row per section and both together, then

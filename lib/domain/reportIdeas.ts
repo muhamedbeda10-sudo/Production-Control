@@ -123,17 +123,14 @@ export const REPORT_IDEAS: readonly ReportIdea[] = [
   {
     key: "monthly-material-report",
     name: "Monthly material report",
-    about: "Last month's sheet metal: the plan's material sheet and the store's count.",
+    about: "Last month's sheet metal: the plan's material sheet.",
     group: "Material",
-    tabs: ["material", "physical"],
+    tabs: ["material"],
     spec: {
-      sheets: [
-        { sheet: "material", tab: "Nesting" },
-        { sheet: "physical_stock", tab: "Store count" },
-      ],
+      sheets: [{ sheet: "material", tab: "Nesting" }],
       period: "lastMonth",
       style: { title: "Monthly material report" },
-      instruction: "Say how many sheets the nesting planned, the parts that take the most, and the codes the store counts short of the system stock.",
+      instruction: "Say how many sheets the nesting planned and the parts that take the most.",
     },
   },
   {

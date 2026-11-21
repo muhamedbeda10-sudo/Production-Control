@@ -1865,8 +1865,8 @@ main table thead:has(tr.dt-band[data-runs]) .dt-th[data-group] { background-imag
 
 /* ---- the Cascade: one look for every table whose rows open into rows
    under them — the Plan Trackers' BOMs (TR and LV, monthly and weekly), the
-   Material sheet's SOIs, a Floor line's orders,
-   Physical stock's groups, a consumable's limits. The head row (.casc-head)
+   Material sheet's SOIs, a Floor line's orders and
+   a consumable's limits. The head row (.casc-head)
    is tinted apart; opened (.is-open), a frame in the brand colour runs round
    the head and every row under it (.casc-row, the last one .casc-end), and
    those rows are tinted — so where a group starts and ends reads at a

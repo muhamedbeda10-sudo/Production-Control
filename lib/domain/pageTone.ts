@@ -10,7 +10,6 @@ const TONES: readonly [prefix: string, tone: PageTone][] = [
   ["/closeout", "closeout"],
   ["/material", "material"],
   ["/consumables", "material"],
-  ["/physical", "material"],
   ["/admin/ai", "ai"],
   ["/ai", "ai"],
   ["/automations", "ai"],

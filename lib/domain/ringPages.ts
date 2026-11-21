@@ -36,7 +36,6 @@ export const RING_PAGES = [
   { id: "dashboard", href: "/", label: "Dashboard" },
   { id: "dash-closeout", href: "/dashboards/closeout", label: "Closed dashboard" },
   { id: "material", href: "/material", label: "Material" },
-  { id: "physical", href: "/physical", label: "Physical Material" },
   { id: "consumables", href: "/consumables", label: "Consumables" },
   { id: "shifts", href: "/shifts", label: "Daily attendance" },
   { id: "downtime", href: "/shifts?view=downtime", label: "Machine stops" },

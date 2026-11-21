@@ -22,7 +22,7 @@ export const AI_GUIDE_TOPICS: Readonly<Record<Exclude<AiDomain, "core">, string>
   floor:
     "the Floor's worklists and where each stage is recorded, the Daily log, machine stops, the data guard, machines, machine rules and putting lines on them, Fabrication's sheet jobs, shifts and workers",
   material:
-    "steel and the nesting (MATERIAL) sheet, its history, an MO's material, the close-out log (kept by hand), physical stock, consumables",
+    "steel and the nesting (MATERIAL) sheet, its history, an MO's material, the close-out log (kept by hand), consumables",
   reports:
     "Excel files, PDFs and printing, report packs, saved reports and formats, filling a form of the person's own, big attached sheets, imports, dashboards' layout, background jobs",
   automation: "automations, automation ideas, tasks, messages and chat groups, the assistant's own tables (stores)",

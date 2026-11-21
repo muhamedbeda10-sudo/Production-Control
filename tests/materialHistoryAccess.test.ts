@@ -46,7 +46,7 @@ describe("the material history's right", () => {
   });
 
   it("hides the sheet from someone without it, or who does not see the tab", async () => {
-    h.user = { id: 2, perms: "stock.edit", hidden: [] };
+    h.user = { id: 2, perms: "consumables.edit", hidden: [] };
     expect((await get("4")).status).toBe(404);
     h.user = { id: 2, perms: "material.history", hidden: ["material"] };
     expect((await get("4")).status).toBe(404);
@@ -56,7 +56,7 @@ describe("the material history's right", () => {
   });
 
   it("closes the screen's list and changes to someone without it", async () => {
-    h.user = { id: 2, perms: "stock.edit", hidden: [] };
+    h.user = { id: 2, perms: "consumables.edit", hidden: [] };
     expect(await materialImportsAction()).toMatchObject({ ok: false });
     expect(await materialChangesAction({ q: "MO" })).toMatchObject({ ok: false });
     expect(h.prisma.materialImport.findMany).not.toHaveBeenCalled();
