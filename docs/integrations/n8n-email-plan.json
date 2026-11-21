@@ -1,0 +1,58 @@
+{
+  "name": "Weekly plan e-mail → ATC",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": { "item": [{ "mode": "everyMinute" }] },
+        "event": "messageReceived",
+        "output": "raw",
+        "filters": { "hasAttachments": true },
+        "options": { "downloadAttachments": true }
+      },
+      "id": "a1f0c7a2-0001-4c1e-9b1a-000000000001",
+      "name": "New e-mail in the planning mailbox",
+      "type": "n8n-nodes-base.microsoftOutlookTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep e-mails that carry an Excel workbook; pass its first one on as `file`.\n// To take plans only from the planner, list their addresses here (lower case).\nconst SENDERS = [];\nconst out = [];\nfor (const item of $input.all()) {\n  const j = item.json;\n  const from = (j.from?.emailAddress?.address || '').toLowerCase();\n  if (SENDERS.length && !SENDERS.includes(from)) continue;\n  const bin = item.binary || {};\n  const key = Object.keys(bin).find((k) => /\\.(xlsx|xlsm|xls)$/i.test(bin[k].fileName || ''));\n  if (!key) continue;\n  const raw = j.body?.content || '';\n  const text = j.body?.contentType === 'html'\n    ? raw.replace(/<style[\\s\\S]*?<\\/style>/gi, '').replace(/<br\\s*\\/?>(\\s*)/gi, '\\n').replace(/<\\/p>/gi, '\\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/[ \\t]+/g, ' ')\n    : raw;\n  out.push({\n    json: { subject: j.subject || '', body: (text || j.bodyPreview || '').slice(0, 20000), from },\n    binary: { file: bin[key] },\n  });\n}\nreturn out;"
+      },
+      "id": "a1f0c7a2-0002-4c1e-9b1a-000000000002",
+      "name": "Keep the Excel plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://atc.bedaaps.tech/api/integrations/email-plan",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            { "parameterType": "formData", "name": "subject", "value": "={{ $json.subject }}" },
+            { "parameterType": "formData", "name": "body", "value": "={{ $json.body }}" },
+            { "parameterType": "formData", "name": "from", "value": "={{ $json.from }}" },
+            { "parameterType": "formBinaryData", "name": "file", "inputDataFieldName": "file" }
+          ]
+        },
+        "options": { "timeout": 110000 }
+      },
+      "id": "a1f0c7a2-0003-4c1e-9b1a-000000000003",
+      "name": "Send to ATC (import card)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [520, 0]
+    }
+  ],
+  "connections": {
+    "New e-mail in the planning mailbox": { "main": [[{ "node": "Keep the Excel plan", "type": "main", "index": 0 }]] },
+    "Keep the Excel plan": { "main": [[{ "node": "Send to ATC (import card)", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1", "timezone": "Africa/Cairo" }
+}
