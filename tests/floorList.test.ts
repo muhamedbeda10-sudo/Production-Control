@@ -72,7 +72,7 @@ describe("getFloorList — a transformer department's lines", () => {
     expect(h.prisma.handoverEntry.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { mo: { not: null }, dept: "Welding", date: new Date("2026-11-18T00:00:00.000Z"), OR: [{ shift: "S9" }, { shift: null }], item: { notIn: ["PNL"] } } }));
     // and what a person typed on the factory's day — by when it was typed, whatever shift it counts on
     // (Cairo's midnight of the 18th is 22:00 UTC on the 17th)
-    expect(h.prisma.handoverEntry.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { mo: { not: null }, dept: "Welding", source: { in: ["floor", "tracker", "worklist"] }, createdAt: { gte: new Date("2026-11-17T22:00:00.000Z") }, item: { notIn: ["PNL"] } } }));
+    expect(h.prisma.handoverEntry.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { mo: { not: null }, dept: "Welding", source: { in: ["floor", "tracker", "worklist", "photo"] }, createdAt: { gte: new Date("2026-11-17T22:00:00.000Z") }, item: { notIn: ["PNL"] } } }));
     expect(d.lines[0]).toMatchObject({ typed: 2 });
     expect(d.recording).toEqual({ dayISO: "2026-11-18", shift: "S9", today: true });
     // Shot Blast's page counts none of the welding

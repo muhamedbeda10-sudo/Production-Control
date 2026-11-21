@@ -36,6 +36,7 @@ import { itemColor } from "@/lib/domain/productColors";
 import { CalendarDays, Check, ChevronRight, CornerDownRight, Pause, Pencil, Play, Repeat, RotateCcw, History, Search, Send, Settings, Star, X, Puzzle } from "lucide-react";
 import { useConfirm, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { PageLink } from "@/components/PageLink";
+import { PhotoOutputReader } from "@/components/PhotoOutputReader";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stickAt, useAccountSet, useColumns } from "@/components/TrackerColumns";
 import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
@@ -149,7 +150,11 @@ export function MasterTrackerTable({
   closeoutLog = false,
   seeDelivered = true,
   seeMaterial = true,
+  photoDepts = [],
 }: {
+  /** The departments this person records, when they may use the AI: the
+   *  filter bar's "Read a photo" (components/PhotoOutputReader.tsx). Empty: no button. */
+  photoDepts?: Dept[];
   /** The sheet's parts switched off for this account on Users & Permissions
    *  (lib/domain/tabs.ts — TRACKER_PARTS): the Close-out column, the Delivered
    *  column, and the 🧱 with its filter. */
@@ -705,6 +710,7 @@ export function MasterTrackerTable({
             <LineSwitch />
             <PlanViewToggle value="monthly" />
             <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / KVA…" wide settle />
+            {photoDepts.length > 0 && <PhotoOutputReader depts={photoDepts} />}
           </>
         }
       >

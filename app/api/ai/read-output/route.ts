@@ -1,0 +1,113 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { prisma } from "@/lib/db";
+import { getCurrentUser } from "@/lib/server/auth";
+import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
+import { photoDeptsOf, photoOrders } from "@/lib/server/photoOutput";
+import { getRecordingSlot } from "@/lib/server/recordingSlot";
+import { AI_DENY_TEXT, costUsd, type AiTokens } from "@/lib/domain/ai";
+import { factoryDayISO } from "@/lib/domain/dates";
+import {
+  PHOTO_MAX_IMAGES, PHOTO_READ_MODEL, PHOTO_READ_TOOL, isPhotoMediaType, photoReadPrompt, photoRows, photoSheetDate,
+  type PhotoMediaType, type RawPhotoRow,
+} from "@/lib/domain/photoOutput";
+
+// A department's production sheet, photographed on the Plan Tracker, read by
+// the AI (Opus, PHOTO_READ_MODEL) into rows the person checks in a popup
+// before anything is recorded — this route only reads; the popup's Save
+// records through the Floor's own rules (app/tracker/photoActions.ts). The
+// assistant's access and caps hold, and what the read cost is counted on the
+// person like a question (AiUsage).
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+/** The largest request read — four photos the page has already shrunk. */
+const MAX_BODY = 16_000_000;
+/** One photo's base64 at most — the API's own limit is 5 MB of image. */
+const MAX_IMAGE_B64 = 6_800_000;
+
+const fail = (status: number, error: string) => Response.json({ error }, { status });
+
+export async function POST(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) return fail(401, "You are not logged in — refresh the page.");
+  const depts = photoDeptsOf(user);
+  if (depts.length === 0) return fail(403, "You record no department — ask the admin for a department's key.");
+
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "The photos are too large — send fewer at once.");
+  let images: { mediaType: PhotoMediaType; data: string }[];
+  try {
+    const raw = await request.text();
+    if (raw.length > MAX_BODY) return fail(413, "The photos are too large — send fewer at once.");
+    const body = JSON.parse(raw) as { images?: unknown };
+    if (!Array.isArray(body.images) || body.images.length === 0) return fail(400, "Pick a photo.");
+    if (body.images.length > PHOTO_MAX_IMAGES) return fail(400, `At most ${PHOTO_MAX_IMAGES} photos at once.`);
+    images = body.images.map((x) => {
+      const o = x as { mediaType?: unknown; data?: unknown };
+      if (!isPhotoMediaType(o.mediaType) || typeof o.data !== "string" || !o.data || o.data.length > MAX_IMAGE_B64 || !/^[A-Za-z0-9+/=]+$/.test(o.data)) throw new Error("bad image");
+      return { mediaType: o.mediaType, data: o.data };
+    });
+  } catch {
+    return fail(400, "That file could not be read as a photo — send a JPEG or PNG.");
+  }
+
+  const status = await aiStatusFor(user);
+  if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
+  const apiKey = apiKeyOf();
+  if (!apiKey) return fail(503, "The server has no Claude API key — set ANTHROPIC_API_KEY on the server and restart the app.");
+
+  const now = new Date();
+  const [orders, slot] = await Promise.all([photoOrders(), getRecordingSlot(now)]);
+  const todayISO = factoryDayISO(now);
+  // counted before the call, finished after it — what the caps read
+  const usage = await prisma.aiUsage.create({ data: { userId: user.id, model: PHOTO_READ_MODEL, question: `📷 Production photo read (${images.length} photo${images.length === 1 ? "" : "s"})` } });
+  const startedAt = Date.now();
+  try {
+    const client = new Anthropic({ apiKey, maxRetries: 2, timeout: (maxDuration - 30) * 1000 });
+    const res = await client.messages.create({
+      model: PHOTO_READ_MODEL,
+      max_tokens: 16_000,
+      system: photoReadPrompt({ orders, depts, dayISO: todayISO }),
+      tools: [PHOTO_READ_TOOL],
+      tool_choice: { type: "tool", name: PHOTO_READ_TOOL.name },
+      messages: [{
+        role: "user",
+        content: [
+          ...images.map((im) => ({ type: "image" as const, source: { type: "base64" as const, media_type: im.mediaType, data: im.data } })),
+          { type: "text" as const, text: "Read the production on this sheet." },
+        ],
+      }],
+    });
+    const tokens: AiTokens = {
+      inputTokens: res.usage.input_tokens ?? 0,
+      outputTokens: res.usage.output_tokens ?? 0,
+      cacheReadTokens: res.usage.cache_read_input_tokens ?? 0,
+      cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
+    };
+    const cost = costUsd(PHOTO_READ_MODEL, tokens);
+    const call = res.content.find((b) => b.type === "tool_use");
+    const input = (call && call.type === "tool_use" ? call.input : {}) as { rows?: unknown; sheetDate?: unknown; note?: unknown };
+    const raw = Array.isArray(input.rows) ? (input.rows as RawPhotoRow[]) : [];
+    const rows = photoRows(raw, orders, depts);
+    await prisma.aiUsage.update({
+      where: { id: usage.id },
+      data: { calls: 1, ...tokens, costUsd: cost, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(call ? {} : { error: "no read returned" }) },
+    });
+    return Response.json({
+      rows,
+      orders,
+      depts,
+      note: typeof input.note === "string" ? input.note.slice(0, 500) : "",
+      sheetDate: photoSheetDate(input.sheetDate, todayISO),
+      slot: { dayISO: slot.dayISO, shift: slot.shift },
+      todayISO,
+      costUsd: cost,
+      truncated: res.stop_reason === "max_tokens",
+    });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("AI photo read failed", e);
+    await prisma.aiUsage.update({ where: { id: usage.id }, data: { error: msg.slice(0, 300), totalMs: Date.now() - startedAt, finishedAt: new Date() } }).catch(() => {});
+    return fail(502, "The AI could not read the photo just now — try again in a moment.");
+  }
+}
