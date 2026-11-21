@@ -1,14 +1,13 @@
 "use server";
 
 import { prisma } from "@/lib/db";
-import { getCurrentUser, requirePerm } from "@/lib/server/auth";
+import { getCurrentUser } from "@/lib/server/auth";
 import { pushPublicKey, readSubscription } from "@/lib/server/push";
 import { inboxHead, inboxPopups } from "@/lib/server/inbox";
 import { NO_INBOX_HEAD, type InboxHead, type InboxPopupItem } from "@/lib/domain/inbox";
-import { sendMessageFromPerson } from "@/lib/server/inboxMessage";
 
-// A person's own inbox — what the assistant and the automations sent them —
-// and the devices they turned notifications on for. Each person reads, marks
+// A person's own inbox — the reminders and messages the app sent them — and
+// the devices they turned notifications on for. Each person reads, marks
 // and clears only their own.
 
 const NOT_LOGGED_IN = "You are not logged in — refresh the page.";
@@ -44,8 +43,7 @@ export async function markInboxRead(ids: number[] | "all"): Promise<InboxActionR
   return { ok: true };
 }
 
-/** Clear items out of the inbox — what they proposed stays on the
- *  assistant's record. */
+/** Clear items out of the inbox. */
 export async function deleteInboxItems(ids: number[]): Promise<InboxActionResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: NOT_LOGGED_IN };
@@ -93,34 +91,5 @@ export async function removeInboxDevice(endpoint: string): Promise<InboxActionRe
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: NOT_LOGGED_IN };
   await prisma.pushSubscription.deleteMany({ where: { userId: user.id, endpoint: String(endpoint ?? "").slice(0, 1000) } });
-  return { ok: true };
-}
-
-const MESSAGE_TITLE = 120;
-const MESSAGE_BODY = 4000;
-
-/** A message to colleagues' inboxes (and their devices) — what the assistant
- *  sends for a person who asked it to. The same key as automations: telling
- *  people things is what they are for. The ids of the items made. */
-export async function sendInboxMessage(fd: FormData): Promise<InboxActionResult & { ids?: number[] }> {
-  const guard = await requirePerm("ai.automations");
-  if (guard.error) return { ok: false, error: guard.error };
-  const to = String(fd.get("to") ?? "").split(",").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0);
-  const title = String(fd.get("title") ?? "").replace(/\s+/g, " ").trim();
-  const body = String(fd.get("body") ?? "").trim();
-  if (!title || title.length > MESSAGE_TITLE) return { ok: false, error: `Give the message a title (at most ${MESSAGE_TITLE} characters).` };
-  if (!body || body.length > MESSAGE_BODY) return { ok: false, error: `Write the message (at most ${MESSAGE_BODY} characters).` };
-  return sendMessageFromPerson(guard.user!, { to, title, body });
-}
-
-/** Take messages back out of the inboxes they were sent to — the undo of a
- *  message sent through the assistant. A notification already shown on a
- *  device stays shown. */
-export async function retractInboxMessages(ids: number[]): Promise<InboxActionResult> {
-  const guard = await requirePerm("ai.automations");
-  if (guard.error) return { ok: false, error: guard.error };
-  if (!idsOk(ids) || ids.length === 0) return { ok: false, error: "Invalid items." };
-  // only messages this person sent by hand, no automation's
-  await prisma.aiInboxItem.deleteMany({ where: { id: { in: ids }, kind: "message", automationId: null, fromUserId: guard.user!.id } });
   return { ok: true };
 }

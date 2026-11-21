@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DROPPED_TURNS_NOTE, compactHistory, foldedResult, readContent, trimHistory, withoutLegacySource } from "./aiHistory";
+import { DROPPED_TURNS_NOTE, compactHistory, foldedResult, readContent, sendableToday, trimHistory, withoutLegacySource } from "./aiHistory";
 
 const rows = { columns: ["mo"], rows: Array.from({ length: 400 }, (_, i) => [i]) };
 const big = JSON.stringify(rows);
@@ -92,5 +92,44 @@ describe("what a read sends the model", () => {
     // anything else goes as it is
     expect(withoutLegacySource(big)).toBe(big);
     expect(withoutLegacySource("see #ai-source-x in text")).toBe("see #ai-source-x in text");
+  });
+});
+
+describe("sendableToday", () => {
+  const tools = new Set(["query_database"]);
+  it("sends a chat of today's tools as it was kept", () => {
+    const chat = [
+      { role: "user", content: [{ type: "text", text: "q" }] },
+      { role: "assistant", content: [{ type: "tool_use", name: "query_database", id: "a" }] },
+      { role: "user", content: [{ type: "tool_result", content: "rows" }] },
+      { role: "assistant", content: [{ type: "text", text: "answer" }] },
+    ];
+    expect(sendableToday(chat, tools)).toEqual(chat);
+  });
+  it("sends a chat with a retired tool's call as its words alone", () => {
+    const chat = [
+      { role: "user", content: [{ type: "text", text: "hold it" }] },
+      { role: "system", content: "context" },
+      { role: "assistant", content: [{ type: "text", text: "Holding." }, { type: "tool_use", name: "set_order_hold", id: "b" }] },
+      { role: "user", content: [{ type: "tool_result", content: "Done" }] },
+      { role: "assistant", content: [{ type: "text", text: "Done." }] },
+      { role: "user", content: [{ type: "text", text: "next" }] },
+    ];
+    expect(sendableToday(chat, tools)).toEqual([
+      { role: "user", content: [{ type: "text", text: "hold it" }] },
+      { role: "system", content: "context" },
+      { role: "assistant", content: [{ type: "text", text: "Holding." }, { type: "text", text: "Done." }] },
+      { role: "user", content: [{ type: "text", text: "next" }] },
+    ]);
+  });
+  it("takes out a photo kept as a reference to the app's file", () => {
+    const chat = [
+      { role: "user", content: [{ type: "image", source: { type: "file", file_id: "ai-file:3" } }, { type: "text", text: "read this" }] },
+      { role: "assistant", content: [{ type: "text", text: "ok" }] },
+    ];
+    expect(sendableToday(chat, tools)).toEqual([
+      { role: "user", content: [{ type: "text", text: "read this" }] },
+      { role: "assistant", content: [{ type: "text", text: "ok" }] },
+    ]);
   });
 });

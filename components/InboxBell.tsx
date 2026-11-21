@@ -7,7 +7,7 @@ import { pollInbox } from "@/app/inbox/actions";
 import { startPoll } from "@/lib/poll";
 import type { InboxHead } from "@/lib/domain/inbox";
 
-// The bell in the bar: what the assistant and the automations sent this
+// The bell in the bar: what the app sent this
 // person, with the number not read yet. The number rides on the chat's own
 // poll (every open page makes it anyway — one request, not two); the bell
 // asks by itself only now and then as a fallback, when the page comes back

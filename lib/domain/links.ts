@@ -88,9 +88,3 @@ export function closeoutLogHref(fromISO: string | null, toISO: string, line?: Pr
   return `/closeout?${qs.toString()}`;
 }
 
-/** A file of the person's own in the assistant's chat: its download, and the
- *  same sheet as a PDF report (lib/domain/aiFiles.ts reads them back). */
-export const aiFileHref = (id: number) => `/api/ai/files/${id}`;
-export const aiPdfHref = (id: number) => `/api/ai/files/${id}/pdf`;
-/** The form a saved report keeps, as it was saved. */
-export const reportFormHref = (reportId: number) => `/api/ai/reports/${reportId}/form`;

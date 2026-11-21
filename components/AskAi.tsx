@@ -6,7 +6,6 @@ import { ContextMenu, useAskAiEntry, type MenuEntry } from "@/components/Context
 import { useAiPanel } from "@/components/AiPanel";
 import { oneLine, type AiTarget } from "@/lib/domain/aiExplain";
 import { readAiTarget } from "@/lib/aiTarget";
-import { isTouchMenu, ringTakesLongPress } from "@/lib/touchMenu";
 
 // Right-click anything — a card, a chart, a table row, a figure — and "Ask
 // AI" explains it: what it is, what it says now and how it is worked out
@@ -16,8 +15,7 @@ import { isTouchMenu, ringTakesLongPress } from "@/lib/touchMenu";
 // steps aside wherever a menu already opened. The browser's own menu stays
 // where it is the one people need: in a field, on text they selected, and
 // on Shift + right-click. An iPhone's long press arrives here as a
-// right-click too (TouchLongPress) — unless the AI ring takes long presses,
-// when its centre asks this instead. Nothing at all for someone without the
+// right-click too (TouchLongPress). Nothing at all for someone without the
 // assistant, nor in its own window or on its own page.
 
 interface Open {
@@ -40,8 +38,6 @@ export function AskAiAnywhere() {
     if (!on) return;
     const onMenu = (e: MouseEvent) => {
       if (e.defaultPrevented || e.shiftKey || !(e.target instanceof Element)) return;
-      // a long press is the AI ring's when it is on (its centre asks about this)
-      if (isTouchMenu(e) && ringTakesLongPress(e.target)) return;
       const el = e.target;
       if (el.closest("input, textarea, select, [contenteditable]")) return;
       const sel = window.getSelection();

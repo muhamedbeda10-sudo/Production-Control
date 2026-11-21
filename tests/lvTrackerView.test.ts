@@ -6,8 +6,6 @@ import { MasterTrackerTable } from "@/components/MasterTrackerTable";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import { ITEMS } from "@/lib/domain/constants";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
-import { lvTrackerRows } from "@/lib/server/sheets";
-import { filterLvTracker } from "@/lib/domain/trackerSummary";
 
 const { filters, cards } = vi.hoisted(() => ({
   filters: {} as Record<string, string>,
@@ -48,11 +46,6 @@ const rows = [
 function render() {
   return renderToStaticMarkup(createElement(LvTrackerTable, { rows, hasClosed: true, closedTotal: 1, editableStages: [], canStatus: false }));
 }
-/** The sheet the assistant makes of the LV tracker under the screen's filters. */
-function sheet() {
-  const f = Object.fromEntries(Object.entries(filters).map(([k, v]) => [k.replace(/^lvtracker\./, ""), v]));
-  return lvTrackerRows(filterLvTracker(rows, f)) as { Required: number; Painted: number }[];
-}
 function paintCard() {
   return cards.mock.calls.map(([props]) => props).find((props) => props.label === "Paint");
 }
@@ -90,13 +83,11 @@ describe("LV tracker view", () => {
     expect(html.indexOf('aria-label="Active tracker filters"')).toBeLessThan(html.indexOf('aria-expanded="false"'));
     expect(html).toContain("Open orders");
   });
-  it("shows the three making stages in the cards and the sheet — a panel is not welded — and Delivered as a column of its own", () => {
+  it("shows the three making stages in the cards — a panel is not welded — and Delivered as a column of its own", () => {
     const html = render();
     expect(cards.mock.calls.map(([props]) => props.label)).toEqual(["Punch", "Bend", "Paint"]);
     expect(html).not.toMatch(/Weld/);
-    expect(sheet()[0]).not.toHaveProperty("Welded");
     expect(html).toMatch(/Dlvd/);
-    expect(sheet()[0]).not.toHaveProperty("Delivered");
     expect(paintCard()).toMatchObject({ done: 25, need: 30 });
   });
 
@@ -108,13 +99,10 @@ describe("LV tracker view", () => {
     ["status", "closed", 0, 30],
     ["status", "all", 25, 60],
     ["q", "no match", 0, 0],
-  ])("keeps the cards and the assistant's sheet aligned with the %s filter", (key, value, done, need) => {
+  ])("keeps the cards aligned with the %s filter", (key, value, done, need) => {
     filters[`lvtracker.${key}`] = value;
     render();
     expect(paintCard()).toMatchObject({ done, need });
-    const visible = sheet();
-    expect(visible.reduce((sum, r) => sum + r.Required, 0)).toBe(need);
-    expect(visible.reduce((sum, r) => sum + r.Painted, 0)).toBe(done);
   });
 
   it("opens no stage cell on an order on hold — the figure stays, with why — and the running ones still open", () => {
@@ -142,7 +130,6 @@ describe("LV tracker view", () => {
     filters["lvtracker.q"] = "BOM-A";
     render();
     expect(paintCard()).toMatchObject({ done: 0, need: 0 });
-    expect(sheet()).toEqual([]);
   });
 });
 

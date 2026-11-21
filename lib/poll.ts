@@ -5,7 +5,7 @@
 //
 // Two pollers stay on their own loops on purpose: components/UpdateNotice.tsx
 // (its tick alternates a version check with the idle-reload decision, and has
-// its own threshold on return) and components/AutomationTicker.tsx (the server
+// its own threshold on return) and components/AppClockTicker.tsx (the server
 // sets its pace with every answer).
 //
 // components/AccessRefresh.tsx uses this loop too.

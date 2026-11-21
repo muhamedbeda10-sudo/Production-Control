@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  DASHBOARD_LIMITS, DASHBOARD_PAGES, EMPTY_SPEC, applyDashboardOps, customChartSource, dashboardPage, dashboardPageOfPath, dashboardView, fillSql, groupOrder, groupsOf, customChartRows, defaultsHref, opProblem, readDashboardSpec, sectionOrder, widgetDef,
-  type DashboardSpec,
-} from "./dashboardLayout";
+import { DASHBOARD_PAGES, EMPTY_SPEC, customChartSource, dashboardPage, dashboardPageOfPath, fillSql, groupOrder, groupsOf, customChartRows, defaultsHref, readDashboardSpec, sectionOrder, widgetDef, type DashboardSpec } from "./dashboardLayout";
 
 // The dashboards' layout: the catalogue's ids are sound, a stored layout is
 // read defensively, the assistant's operations apply and say what changed,
@@ -10,7 +7,6 @@ import {
 // become the chat's chart.
 
 const home = dashboardPage("home");
-const ok = (r: ReturnType<typeof applyDashboardOps>) => { if ("error" in r) throw new Error(r.error); return r; };
 
 describe("the catalogue", () => {
   it("gives every page, section, group and widget an id of its own, and finds a page by its path", () => {
@@ -71,69 +67,6 @@ describe("the order drawn", () => {
     expect(defaultsHref({}, spec, home)).toBe("/?scope=TR&item=TN");
     expect(defaultsHref({ scope: "all" }, spec, home)).toBeNull();
     expect(defaultsHref({}, EMPTY_SPEC, home)).toBeNull();
-  });
-});
-
-describe("the assistant's operations", () => {
-  it("hides, shows and moves widgets, and says what changed", () => {
-    const r = ok(applyDashboardOps(EMPTY_SPEC, [{ op: "hide_widget", id: "tr.wip" }, { op: "move_widget", id: "tr.atRisk", position: "start" }, { op: "move_widget", id: "tr.pace", before: "tr.load" }], home));
-    expect(r.spec.hidden).toEqual(["tr.wip"]);
-    expect(groupOrder(r.spec, home, "tr.charts")).toEqual(["tr.atRisk", "tr.byDay", "tr.pace", "tr.load", "tr.manpower"]);
-    expect(r.changes.map((c) => c.label)).toEqual(["Where does the work wait?", "At risk — the lines that will not make their date", "Is the month on pace?"]);
-    expect(ok(applyDashboardOps(r.spec, [{ op: "show_widget", id: "tr.wip" }], home)).spec.hidden).toEqual([]);
-  });
-
-  it("refuses what is not there, a built-in moved to another group, and a change that changes nothing", () => {
-    expect(applyDashboardOps(EMPTY_SPEC, [{ op: "hide_widget", id: "nope" }], home)).toMatchObject({ error: expect.stringContaining('No widget "nope"') });
-    expect(applyDashboardOps(EMPTY_SPEC, [{ op: "move_widget", id: "tr.byDay", group: "lv.charts" }], home)).toMatchObject({ error: expect.stringContaining("stays in its group") });
-    expect(applyDashboardOps(EMPTY_SPEC, [{ op: "show_widget", id: "tr.byDay" }], home)).toMatchObject({ error: expect.stringContaining("Nothing would change") });
-    expect(applyDashboardOps(EMPTY_SPEC, [{ op: "move_widget", id: "tr.pace", before: "lv.wip" }], home)).toMatchObject({ error: expect.stringContaining('No widget "lv.wip" in tr.charts') });
-    expect(applyDashboardOps(EMPTY_SPEC, [{ op: "hide_section", id: "main" }], dashboardPage("closeout"))).toMatchObject({ error: expect.stringContaining("has one section") });
-  });
-
-  it("names what an operation is missing before anything is applied", () => {
-    expect(opProblem({ op: "add_chart", title: "T" } as never)).toBe("add_chart needs group.");
-    expect(opProblem({ op: "set_filter_default", id: "scope" } as never)).toContain("needs value");
-    expect(opProblem({ op: "hide_widget", id: "" } as never)).toBe("hide_widget needs id.");
-    expect(opProblem({ op: "reset" })).toBeNull();
-  });
-
-  it("adds, edits, moves and removes the assistant's own charts, their ids made from the title and kept apart", () => {
-    const add = { op: "add_chart" as const, group: "tr.charts", title: "Stops by machine", sql: "SELECT m, h FROM x", chart: { type: "bar", unit: "h" } };
-    const r1 = ok(applyDashboardOps(EMPTY_SPEC, [add, add], home));
-    expect(r1.spec.custom.map((c) => c.id)).toEqual(["stops-by-machine", "stops-by-machine-2"]);
-    expect(r1.changes[0]).toEqual({ label: "Stops by machine", before: "—", after: "a bar chart in tr.charts (half)" });
-    const r2 = ok(applyDashboardOps(r1.spec, [{ op: "move_widget", id: "stops-by-machine", group: "floor.charts", position: "start" }, { op: "edit_chart", id: "stops-by-machine-2", sql: "SELECT 2", span: "full" }, { op: "hide_widget", id: "stops-by-machine-2" }], home));
-    expect(r2.spec.custom).toHaveLength(1);
-    expect(r2.spec.custom[0].group).toBe("floor.charts");
-    expect(groupOrder(r2.spec, home, "floor.charts")[0]).toBe("stops-by-machine");
-    expect(applyDashboardOps(r2.spec, [{ op: "remove_chart", id: "stops-by-machine" }], home)).toMatchObject({ spec: { custom: [] } });
-    expect(applyDashboardOps(EMPTY_SPEC, [{ ...add, group: "nope" }], home)).toMatchObject({ error: expect.stringContaining('No group "nope"') });
-    const full = { ...EMPTY_SPEC, custom: Array.from({ length: DASHBOARD_LIMITS.customPerPage }, (_, k) => ({ id: `c${k}`, group: "tr.charts", title: `C${k}`, about: "", sql: "SELECT 1", chart: { type: "bar" }, span: "half" as const })) };
-    expect(applyDashboardOps(full, [add], home)).toMatchObject({ error: expect.stringContaining("already") });
-  });
-
-  it("hides and moves sections, hides filters and sets their defaults within their values, and resets", () => {
-    const r = ok(applyDashboardOps(EMPTY_SPEC, [{ op: "hide_section", id: "plant" }, { op: "move_section", id: "floor", position: "start" }, { op: "hide_filter", id: "family" }, { op: "set_filter_default", id: "scope", value: "TR" }], home));
-    expect(sectionOrder(r.spec, home)).toEqual(["floor", "tr", "lv"]);
-    expect(r.spec.filters).toEqual({ hidden: ["family"], defaults: { scope: "TR" } });
-    expect(applyDashboardOps(r.spec, [{ op: "set_filter_default", id: "scope", value: "XX" }], home)).toMatchObject({ error: expect.stringContaining("one of TR, LV") });
-    expect(applyDashboardOps(r.spec, [{ op: "set_filter_default", id: "q", value: "x" }], home)).toMatchObject({ error: expect.stringContaining("takes no default") });
-    const reset = ok(applyDashboardOps(r.spec, [{ op: "reset" }], home));
-    expect(reset.spec).toEqual(EMPTY_SPEC);
-  });
-});
-
-describe("what the assistant reads", () => {
-  it("lists every section, group and widget with whether it shows, the custom charts with their query, and the filters", () => {
-    const spec: DashboardSpec = { ...EMPTY_SPEC, hidden: ["tr.wip"], custom: [{ id: "mine", group: "tr.charts", title: "Mine", about: "a", sql: "SELECT 1", chart: { type: "bar" }, span: "full" }], filters: { hidden: ["q"], defaults: { scope: "LV" } } };
-    const v = dashboardView(spec, home);
-    const tr = v.sections.find((s) => s.id === "tr")!;
-    const charts = tr.groups.find((g) => g.id === "tr.charts")!;
-    expect(charts.widgets.find((w) => w.id === "tr.wip")).toMatchObject({ shown: false, kind: "chart" });
-    expect(charts.widgets.at(-1)).toMatchObject({ id: "mine", kind: "custom chart", sql: "SELECT 1", span: "full" });
-    expect(v.filters.find((f) => f.id === "scope")).toMatchObject({ shown: true, default: "LV", values: ["TR", "LV"] });
-    expect(v.filters.find((f) => f.id === "q")).toMatchObject({ shown: false });
   });
 });
 

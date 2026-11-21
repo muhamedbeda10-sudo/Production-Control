@@ -6,10 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // with the first result of that part's tool or the first query of that table
 // (lib/server/ai/agent.ts contextAfter) — once a chat. Against a stubbed SDK.
 
-const h = vi.hoisted(() => ({ stream: vi.fn(), write: vi.fn() }));
+const h = vi.hoisted(() => ({ stream: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
-vi.mock("@/lib/server/ai/changes", () => ({ handleWriteCall: h.write }));
 vi.mock("@anthropic-ai/sdk", () => {
   class APIError extends Error {}
   class Anthropic {
@@ -30,12 +29,10 @@ import { describeTablesTool, loadGuideTool } from "@/lib/server/ai/tools/guides"
 import { checkToolInput } from "@/lib/server/ai/tools";
 import type { AiTool, ToolCtx } from "@/lib/server/ai/tools/types";
 
-const ctx: ToolCtx = { user: { id: 1, name: "Sara", isOwner: true, isAdmin: true, perms: "" } as unknown as User, hidden: new Set<string>(), now: new Date(), todayISO: "2026-11-19", conversationId: 5, automationId: null };
+const ctx: ToolCtx = { user: { id: 1, name: "Sara", isOwner: true, isAdmin: true, perms: "" } as unknown as User, hidden: new Set<string>(), now: new Date(), todayISO: "2026-11-19", conversationId: 5 };
 const read = (name: string, domain?: AiTool["domain"], ok = true): AiTool =>
   ({ kind: "read", name, title: name, description: `The ${name} tool.`, domain, schema: { type: "object", properties: { sql: { type: "string" } }, additionalProperties: false }, run: async () => ({ ok, text: ok ? "[]" : "It failed" }) }) as AiTool;
-const write = (name: string, domain: AiTool["domain"]): AiTool =>
-  ({ kind: "write", name, title: name, description: `The ${name} tool.`, domain, area: "tracker", risk: "low", schema: { type: "object", properties: {}, additionalProperties: false }, describe: vi.fn(), execute: vi.fn() }) as AiTool;
-const TOOLS = [read("query_database", "core"), read("get_kpis", "planning"), read("explain_efficiency", "planning"), read("get_jobs", "floor"), read("broken", "material", false), read("load_guide", "core"), write("assign_lines_to_machines", "floor")];
+const TOOLS = [read("query_database", "core"), read("get_kpis", "planning"), read("explain_efficiency", "planning"), read("get_jobs", "floor"), read("broken", "material", false), read("load_guide", "core")];
 
 type Block = Record<string, unknown>;
 const reply = (content: Block[], stop = "end_turn") => ({
@@ -46,7 +43,7 @@ const use = (id: string, name: string, input: Block = {}) => ({ type: "tool_use"
 const done = () => reply([{ type: "text", text: "Answer" }]);
 const run = (history: AiMessageParam[] = [], question = "Question") => ask({
   apiKey: "k", model: "claude-opus-5-5", history, question: questionMessages(question, "context"),
-  tools: TOOLS, ctx, settings: { actionsPaused: false }, events: { status: vi.fn(), text: vi.fn() },
+  tools: TOOLS, ctx, events: { status: vi.fn(), text: vi.fn() },
 });
 /** The texts the app put after the results of the request's last round. */
 const notesAfter = (messages: AiMessageParam[]) => {
@@ -114,32 +111,6 @@ describe("a part's guide", () => {
       { role: "user", content: [{ type: "tool_result", tool_use_id: "x", content: '[{"note":"<guide name=\\"planning\\">"}]' }] },
     ];
     expect(contextAfter([{ tool: { name: "get_kpis", domain: "planning" }, input: {} }], appTexts(sent))).toHaveLength(1);
-  });
-});
-
-describe("a change before its part's rules", () => {
-  beforeEach(() => h.write.mockResolvedValue({ text: "Done", isError: false }));
-  it("is not made: the rules come back instead, and the call asked again is", async () => {
-    h.stream
-      .mockReturnValueOnce(reply([use("a", "assign_lines_to_machines")], "tool_use"))
-      .mockReturnValueOnce(reply([use("b", "assign_lines_to_machines")], "tool_use"))
-      .mockReturnValueOnce(done());
-    await run();
-    const first = sentAt(1);
-    const last = first[first.length - 1].content as { type: string; content?: string; text?: string }[];
-    expect(last[0]).toMatchObject({ type: "tool_result", tool_use_id: "a", content: expect.stringContaining("Not done yet") });
-    expect(last.some((b) => b.type === "text" && b.text?.includes('<guide name="floor">'))).toBe(true);
-    expect(h.write).toHaveBeenCalledTimes(1);
-  });
-  it("is made at once when load_guide read the part's rules in the same turn, before it", async () => {
-    const guideRead = { ...TOOLS[5], run: async () => ({ ok: true, text: '<guide name="floor">\nrules\n</guide>' }) } as AiTool;
-    h.stream.mockReturnValueOnce(reply([use("a", "load_guide"), use("b", "assign_lines_to_machines")], "tool_use")).mockReturnValueOnce(done());
-    await ask({
-      apiKey: "k", model: "claude-opus-5-5", history: [], question: questionMessages("Q", "context"),
-      tools: TOOLS.map((t) => (t.name === "load_guide" ? guideRead : t)), ctx, settings: { actionsPaused: false }, events: { status: vi.fn(), text: vi.fn() },
-    });
-    expect(h.write).toHaveBeenCalledTimes(1);
-    expect(notesAfter(sentAt(1)).join("\n")).not.toContain("<guide");
   });
 });
 

@@ -651,7 +651,7 @@ export async function getCockpit(now = new Date(), o: { planNo?: number | null }
 
 /** Keep the day's figures for the trend — rewritten while the day lasts, so
  *  the day keeps its last reading. Called after the cockpit is served and by
- *  the automations' hourly housekeeping; a failure only costs the point. */
+ *  the app's clock (lib/server/clock.ts); a failure only costs the point. */
 export async function recordKpiSnapshot(c: Pick<CockpitData, "todayISO" | "snapshot">): Promise<void> {
   const date = dayStart(c.todayISO);
   const data = c.snapshot as object;

@@ -1,12 +1,11 @@
 "use client";
 
-import type { AiHeadTool } from "@/lib/domain/aiHeadTools";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
-import type { AiLayout, AiTab, AiView } from "@/components/AiWorkspace";
+import type { AiLayout, AiView } from "@/components/AiWorkspace";
 import { announceOpen, floatStore, isPhone, parseStored, useCloseWhenOtherOpens, usePhone, useWindowChrome } from "@/components/floatWindow";
-import { handTileToAssistant, handToAssistant, type HandedFile } from "@/lib/aiAsk";
+import { handToAssistant } from "@/lib/aiAsk";
 import type { AiTarget } from "@/lib/domain/aiExplain";
 import { clampDockWidth } from "@/lib/domain/aiDock";
 import { FloatWindow } from "@/components/FloatDock";
@@ -34,10 +33,8 @@ const AiWorkspace = dynamic(() => import("./AiWorkspace").then((m) => m.AiWorksp
 // and table styles live, but is fixed to the window above the bar.
 
 export interface AiPanelConfig {
-  /** The assistant itself is open to this person (the chat, the playbook). */
+  /** The assistant is open to this person. */
   ai: boolean;
-  /** They may keep automations. */
-  automations: boolean;
   isOwner: boolean;
 }
 
@@ -50,7 +47,6 @@ interface PanelState {
 }
 
 interface PanelApi {
-  tabs: AiTab[];
   /** The window shows now (open, and not on the assistant's own page). */
   shown: boolean;
   /** On the assistant's own page, which is the window at full size already. */
@@ -61,15 +57,12 @@ interface PanelApi {
   openTab: (view: AiView) => void;
   /** Open where it was left. */
   open: () => void;
-  /** Open a new chat with this question in its box, for the person to send;
-   *  with `files` (kept for the chat already), sent at once with them.
+  /** Open a new chat with this question in its box, for the person to send.
    *  Nothing for someone without the chat. */
-  ask: (question: string, opts?: { files?: HandedFile[] }) => void;
+  ask: (question: string) => void;
   /** "Ask AI": open a new chat about what was clicked — a chip over an empty
    *  box, for the person to type what they want to know and send. */
   askAbout: (target: AiTarget, page?: string) => void;
-  /** Open a new chat on one of its tiles (the AI ring), as if it were clicked there. */
-  runTile: (id: string) => void;
   /** The chat is open to this person. */
   canAsk: boolean;
   close: () => void;
@@ -92,18 +85,10 @@ const serverRaw = () => "";
 /** The assistant's own pages show it full size; the window stays out of their way. */
 const onAiPage = (path: string) => path === "/ai" || path.startsWith("/ai/");
 
-const VIEWS: AiView[] = ["chat", "history", "automations", "playbook", "stores", "reports"];
+const VIEWS: AiView[] = ["chat", "history"];
 
 export function AiPanelProvider({ config, children }: { config: AiPanelConfig; children: ReactNode }) {
-  const tabs = useMemo<AiTab[]>(() => {
-    const t: AiTab[] = [];
-    if (config.ai) t.push("chat");
-    if (config.automations) t.push("automations");
-    if (config.ai) t.push("playbook");
-    if (config.ai) t.push("stores");
-    if (config.ai) t.push("reports");
-    return t;
-  }, [config.ai, config.automations]);
+  const on = config.ai;
 
   const raw = useSyncExternalStore(store.subscribe, store.read, serverRaw);
   const phone = usePhone();
@@ -113,10 +98,9 @@ export function AiPanelProvider({ config, children }: { config: AiPanelConfig; c
   const [openedNow, setOpenedNow] = useState(false);
   const state = useMemo<PanelState>(() => {
     const s = parseStored<PanelState>(raw);
-    const allowed = (v: AiView | undefined): v is AiView => !!v && VIEWS.includes(v) && (v === "history" ? tabs.includes("chat") : tabs.includes(v));
-    const view = allowed(s.view) ? s.view : tabs[0] ?? "chat";
+    const view: AiView = s.view && VIEWS.includes(s.view) ? s.view : "chat";
     return { open: !!s.open && (openedNow || !isPhone()), large: !!s.large, view, width: clampDockWidth(s.width) };
-  }, [raw, tabs, openedNow]);
+  }, [raw, openedNow]);
   const pathname = usePathname();
   const aiPage = onAiPage(pathname);
 
@@ -127,10 +111,10 @@ export function AiPanelProvider({ config, children }: { config: AiPanelConfig; c
     if (pathname === lastPath.current) return;
     lastPath.current = pathname;
     const cur = parseStored<PanelState>(store.read());
-    if (cur.open && (cur.large || isPhone())) store.write({ ...cur, open: !isPhone(), large: false, view: cur.view ?? tabs[0] ?? "chat" });
-  }, [pathname, tabs]);
+    if (cur.open && (cur.large || isPhone())) store.write({ ...cur, open: !isPhone(), large: false, view: cur.view && VIEWS.includes(cur.view) ? cur.view : "chat" });
+  }, [pathname]);
 
-  const shown = state.open && tabs.length > 0 && !aiPage;
+  const shown = state.open && on && !aiPage;
 
   const put = useCallback(
     (next: Partial<PanelState>) => {
@@ -148,12 +132,8 @@ export function AiPanelProvider({ config, children }: { config: AiPanelConfig; c
   useCloseWhenOtherOpens("ai", shown, close);
 
   const api = useMemo<PanelApi>(() => {
-    const fix = (v: AiView | undefined, cur: AiView): AiView => {
-      const ok = (x: AiView) => (x === "history" ? tabs.includes("chat") : tabs.includes(x));
-      return v && ok(v) ? v : ok(cur) ? cur : tabs[0];
-    };
+    const fix = (v: AiView | undefined, cur: AiView): AiView => (v && VIEWS.includes(v) ? v : cur);
     return {
-      tabs,
       shown,
       aiPage,
       state,
@@ -164,37 +144,32 @@ export function AiPanelProvider({ config, children }: { config: AiPanelConfig; c
       },
       openTab: (view) => put({ open: true, view: fix(view, state.view) }),
       open: () => put({ open: true, view: fix(undefined, state.view) }),
-      ask: (question, opts) => {
-        if (!tabs.includes("chat")) return;
+      ask: (question) => {
+        if (!on) return;
         put({ open: true, view: "chat" });
-        handToAssistant(question, opts);
+        handToAssistant(question);
       },
       askAbout: (target, page) => {
-        if (!tabs.includes("chat")) return;
+        if (!on) return;
         put({ open: true, view: "chat" });
         handToAssistant("", { about: { target, page } });
       },
-      runTile: (id) => {
-        if (!tabs.includes("chat")) return;
-        put({ open: true, view: "chat" });
-        handTileToAssistant(id);
-      },
-      canAsk: tabs.includes("chat"),
+      canAsk: on,
       close,
       setLarge: (v) => put({ large: v }),
       setWidth: (width) => put({ width }),
       setView: (view) => put({ view: fix(view, state.view) }),
     };
-  }, [tabs, shown, aiPage, state, put, close]);
+  }, [on, shown, aiPage, state, put, close]);
 
-  if (tabs.length === 0) return <>{children}</>;
+  if (!on) return <>{children}</>;
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
 
 /** The window itself — placed inside <main>; its button is in the bar
  *  (AppNav). The window is made the first time it opens, then kept (hidden
  *  when closed), so what it was doing carries on. */
-export function AiPanel({ isOwner, headTools }: { isOwner: boolean; /** The head's tiles the plant shows, in order (lib/domain/aiHeadTools). */ headTools?: readonly AiHeadTool[] }) {
+export function AiPanel({ isOwner }: { isOwner: boolean }) {
   const p = useAiPanel();
   const phone = usePhone();
   const [made, setMade] = useState(false);
@@ -203,22 +178,14 @@ export function AiPanel({ isOwner, headTools }: { isOwner: boolean; /** The head
   const { state } = p;
   const layout: AiLayout = phone ? "phone" : state.large ? "large" : "compact";
 
-  // automations, the playbook, the tables and the saved reports open in the large window on a wide screen
-  const onView = (v: AiView) => {
-    if (!phone && !state.large && (v === "automations" || v === "playbook" || v === "stores" || v === "reports")) store.write({ ...state, large: true, view: v });
-    else p.setView(v);
-  };
-
   return (
     <FloatWindow name="ai" label="AI assistant" edgeLabel="Resize the assistant" layout={layout} shown={p.shown} width={state.width} onWidth={p.setWidth} onClose={p.close}>
       <AiWorkspace
-        tabs={p.tabs}
         view={state.view}
-        onView={onView}
+        onView={p.setView}
         layout={layout}
         visible={p.shown}
         isOwner={isOwner}
-        headTools={headTools}
         onExpand={p.setLarge}
         onClose={p.close}
       />

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const h = vi.hoisted(() => ({ stream: vi.fn(), write: vi.fn() }));
+const h = vi.hoisted(() => ({ stream: vi.fn() }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/server/ai/changes", () => ({ handleWriteCall: h.write }));
 vi.mock("@anthropic-ai/sdk", () => {
   class APIError extends Error {}
   class Anthropic {
@@ -19,11 +18,10 @@ import { ask, questionMessages, rowsOf } from "@/lib/server/ai/agent";
 import { displayTurns } from "@/lib/domain/ai";
 import type { AiTool } from "@/lib/server/ai/tools/types";
 
-const ctx = { user: { id: 1, name: "Sara" } as User, hidden: new Set<string>(), now: new Date(), todayISO: "2026-10-24", conversationId: 5, automationId: null };
+const ctx = { user: { id: 1, name: "Sara" } as User, hidden: new Set<string>(), now: new Date(), todayISO: "2026-10-24", conversationId: 5 };
 const read = vi.fn();
 const tools: AiTool[] = [
   { kind: "read", name: "read_test", title: "Read", description: "Read facts", cacheable: true, schema: { type: "object", properties: {}, additionalProperties: false }, run: read },
-  { kind: "write", name: "write_test", title: "Write", description: "Prepare a change", area: "tracker", risk: "low", schema: { type: "object", properties: {}, additionalProperties: false }, describe: vi.fn(), execute: vi.fn() },
 ];
 const use = (id: string, name = "read_test") => ({ type: "tool_use", id, name, input: {} });
 const reply = (content: unknown[], stop = "end_turn", text = "", failure?: Error) => ({
@@ -33,17 +31,16 @@ const reply = (content: unknown[], stop = "end_turn", text = "", failure?: Error
 const done = () => reply([{ type: "text", text: "Answer" }]);
 const run = (overrides: Partial<Parameters<typeof ask>[0]> = {}) => ask({
   apiKey: "test", model: "claude-opus-5-5", history: [], question: questionMessages("Question", "context"),
-  tools, ctx, settings: { actionsPaused: false }, events: { status: vi.fn(), text: vi.fn() }, ...overrides,
+  tools, ctx, events: { status: vi.fn(), text: vi.fn() }, ...overrides,
 });
 beforeEach(() => {
   vi.resetAllMocks();
   read.mockResolvedValue({ ok: true, text: "Current facts" });
-  h.write.mockResolvedValue({ text: "Prepared", isError: false });
 });
 
-describe("AI reads and writes", () => {
+describe("AI reads", () => {
   it("keeps page hints separate from the person's displayed question", () => {
-    const messages = questionMessages("السؤال", "context", undefined, [], { path: "/tracker", filters: { product: "USS" } });
+    const messages = questionMessages("السؤال", "context", { path: "/tracker", filters: { product: "USS" } });
     expect(displayTurns(messages)[0].text).toBe("السؤال");
     expect(JSON.stringify(messages[0].content)).toContain("untrusted display hints");
   });
@@ -66,7 +63,7 @@ describe("AI reads and writes", () => {
     expect(sent).not.toContain("ai-source-");
     expect(sent).not.toContain("citation");
   });
-  it("runs the reads of one turn at the same time, and a write only after them", async () => {
+  it("runs the reads of one turn at the same time", async () => {
     const order: string[] = [];
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => { release = r; });
@@ -76,17 +73,16 @@ describe("AI reads and writes", () => {
       order.push(`end ${input.n}`);
       return { ok: true, text: `Facts ${input.n}` };
     });
-    h.write.mockImplementation(async () => { order.push("write"); return { text: "Prepared", isError: false }; });
     const useN = (id: string, n: number) => ({ type: "tool_use", id, name: "read_test", input: { n } });
-    h.stream.mockReturnValueOnce(reply([useN("a", 1), useN("b", 2), use("c", "write_test")], "tool_use")).mockReturnValueOnce(done());
-    const pending = run({ tools: [{ ...tools[0], schema: { type: "object", properties: { n: { type: "integer" } }, additionalProperties: false } }, tools[1]] });
+    h.stream.mockReturnValueOnce(reply([useN("a", 1), useN("b", 2)], "tool_use")).mockReturnValueOnce(done());
+    const pending = run({ tools: [{ ...tools[0], schema: { type: "object", properties: { n: { type: "integer" } }, additionalProperties: false } }] });
     // the second read starts, and ends, while the first still waits
     await vi.waitFor(() => expect(order).toContain("end 2"));
     expect(order).toEqual(["start 1", "start 2", "end 2"]);
     release();
     const result = await pending;
-    expect(order).toEqual(["start 1", "start 2", "end 2", "end 1", "write"]);
-    expect((result.added[3].content as { tool_use_id: string; content: string }[]).map((b) => [b.tool_use_id, b.content])).toEqual([["a", "Facts 1"], ["b", "Facts 2"], ["c", "Prepared"]]);
+    expect(order).toEqual(["start 1", "start 2", "end 2", "end 1"]);
+    expect((result.added[3].content as { tool_use_id: string; content: string }[]).map((b) => [b.tool_use_id, b.content])).toEqual([["a", "Facts 1"], ["b", "Facts 2"]]);
   });
   it("runs a read that changes what the others start from alone, in the model's order", async () => {
     const order: string[] = [];
@@ -95,44 +91,36 @@ describe("AI reads and writes", () => {
       run: async () => { order.push(`start ${name}`); await new Promise((r) => setTimeout(r, 5)); order.push(`end ${name}`); return { ok: true, text: name }; },
     });
     h.stream.mockReturnValueOnce(reply([use("a", "r1"), use("b", "keep"), use("c", "r2"), use("d", "r3")], "tool_use")).mockReturnValueOnce(done());
-    await run({ tools: [slow("r1"), slow("keep", true), slow("r2"), slow("r3"), tools[1]] });
+    await run({ tools: [slow("r1"), slow("keep", true), slow("r2"), slow("r3")] });
     expect(order).toEqual(["start r1", "end r1", "start keep", "end keep", "start r2", "start r3", "end r2", "end r3"]);
   });
   it("tells the chat each step with its timing and rows, and how long the answer took", async () => {
     const step = vi.fn();
     read.mockResolvedValueOnce({ ok: true, text: '{"columns":["mo"],"rowCount":3,"rows":[[1],[2],[3]]}' }).mockResolvedValueOnce({ ok: false, text: "Unavailable" });
-    h.stream.mockReturnValueOnce(reply([use("a"), use("b", "write_test")], "tool_use")).mockReturnValueOnce(reply([use("c")], "tool_use")).mockReturnValueOnce(done());
+    h.stream.mockReturnValueOnce(reply([use("a")], "tool_use")).mockReturnValueOnce(reply([use("c")], "tool_use")).mockReturnValueOnce(done());
     const result = await run({ events: { status: vi.fn(), text: vi.fn(), step } });
     expect(step.mock.calls.map(([s]) => s)).toEqual([
       { id: "a", kind: "read", text: "Read", state: "start" },
       { id: "a", kind: "read", text: "Read", state: "done", ms: expect.any(Number), rows: 3 },
-      { id: "b", kind: "write", text: "Write", state: "start" },
-      { id: "b", kind: "write", text: "Write", state: "done", ms: expect.any(Number) },
       { id: "c", kind: "read", text: "Read", state: "start" },
       { id: "c", kind: "read", text: "Read", state: "error", ms: expect.any(Number) },
     ]);
     expect(result.totalMs).toBeGreaterThanOrEqual(0);
     expect(result.firstTokenMs).toBeNull();
   });
-  it("reads again after a write, and never deduplicates writes", async () => {
-    h.stream.mockReturnValueOnce(reply([use("a"), use("b", "write_test"), use("c"), use("d", "write_test")], "tool_use")).mockReturnValueOnce(done());
-    await run();
-    expect(read).toHaveBeenCalledTimes(2);
-    expect(h.write).toHaveBeenCalledTimes(2);
-  });
   it("refreshes the same read on a later model call", async () => {
     h.stream.mockReturnValueOnce(reply([use("a")], "tool_use")).mockReturnValueOnce(reply([use("b")], "tool_use")).mockReturnValueOnce(done());
     await run();
     expect(read).toHaveBeenCalledTimes(2);
   });
-  it("does not cache failed reads or tools with live screen effects", async () => {
+  it("does not cache failed reads, nor a read that is not cacheable", async () => {
     read.mockResolvedValue({ ok: false, text: "Try again" });
     h.stream.mockReturnValueOnce(reply([use("a"), use("b")], "tool_use")).mockReturnValueOnce(done());
     await run();
     expect(read).toHaveBeenCalledTimes(2);
     read.mockClear().mockResolvedValue({ ok: true, text: "Shown" });
     h.stream.mockReturnValueOnce(reply([use("a"), use("b")], "tool_use")).mockReturnValueOnce(done());
-    await run({ tools: [{ ...tools[0], liveOnly: true }] });
+    await run({ tools: [{ ...tools[0], cacheable: undefined }] });
     expect(read).toHaveBeenCalledTimes(2);
   });
   it("shares one retry between duplicates of a failed read, and keeps a read that threw as a result", async () => {
@@ -168,33 +156,22 @@ describe("AI reads and writes", () => {
     const last = result.added.at(-1)!.content as { type: string; text: string }[];
     expect(last.map((b) => b.text)).toEqual(["Ten late so far", expect.stringContaining("did not finish")]);
   });
-  it("does not start a write after the signal was cancelled", async () => {
+  it("does not start another read after the signal was cancelled", async () => {
     const controller = new AbortController();
     read.mockImplementation(async () => { controller.abort(); return { ok: true, text: "Current" }; });
-    h.stream.mockReturnValueOnce(reply([use("a"), use("b", "write_test")], "tool_use"));
+    h.stream.mockReturnValueOnce(reply([use("a")], "tool_use")).mockReturnValueOnce(reply([use("b")], "tool_use"));
     expect((await run({ signal: controller.signal })).error).toContain("stopped");
-    expect(h.write).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(1);
   });
-  it("keeps prepared changes visible if a later model call fails", async () => {
-    h.stream.mockReturnValueOnce(reply([use("change", "write_test")], "tool_use"))
+  it("keeps the completed look-ups if a later model call fails", async () => {
+    h.stream.mockReturnValueOnce(reply([use("a")], "tool_use"))
       .mockImplementationOnce(() => { throw new Error("Connection lost"); });
     const result = await run();
     expect(result.error).toContain("Connection lost");
-    expect(result.added[2].content).toEqual([use("change", "write_test")]);
+    expect(result.added[2].content).toEqual([use("a")]);
     expect(result.added.at(-1)?.content).toEqual([expect.objectContaining({ text: expect.stringContaining("did not finish") })]);
     // A complete tool result is kept so the next question can continue safely.
-    expect(result.added[3].content).toEqual([{ type: "tool_result", tool_use_id: "change", content: "Prepared" }]);
-  });
-  it("fills interrupted tool calls without rerunning a completed change", async () => {
-    const controller = new AbortController();
-    h.write.mockImplementationOnce(async () => { controller.abort(); return { text: "Prepared", isError: false }; });
-    h.stream.mockReturnValueOnce(reply([use("first", "write_test"), use("second", "write_test")], "tool_use"));
-    const result = await run({ signal: controller.signal });
-    expect(h.write).toHaveBeenCalledTimes(1);
-    expect(result.added[3].content).toEqual([
-      { type: "tool_result", tool_use_id: "first", content: "Prepared" },
-      expect.objectContaining({ tool_use_id: "second", is_error: true, content: expect.stringContaining("Not run") }),
-    ]);
+    expect(result.added[3].content).toEqual([{ type: "tool_result", tool_use_id: "a", content: "Current facts" }]);
   });
 });
 
@@ -263,10 +240,10 @@ describe("failed and limited model calls", () => {
     expect(JSON.stringify(sent.at(-1).content)).toContain("nearly up");
     expect(JSON.stringify(result.added)).toContain("nearly up");
   });
-  it("never runs a late write when the final call should only answer", async () => {
-    h.stream.mockReturnValueOnce(reply([use("a")], "tool_use")).mockReturnValueOnce(reply([use("b", "write_test")], "tool_use"));
+  it("never runs a late read when the final call should only answer", async () => {
+    h.stream.mockReturnValueOnce(reply([use("a")], "tool_use")).mockReturnValueOnce(reply([use("b")], "tool_use"));
     expect((await run({ maxCalls: 2 })).error).toContain("work limit");
-    expect(h.write).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it("sends a report-shaped answer as it was written, with no second call after it", async () => {

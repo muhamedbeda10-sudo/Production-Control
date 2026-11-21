@@ -223,7 +223,7 @@ export async function setCloseoutStatus(formData: FormData): Promise<CloseoutAct
   return { ok: true };
 }
 
-/** Tell the "on event" automations rows moved to another status — only the
+/** Record in the app's events that rows moved to another status — only the
  *  rows that did move; a save that kept the status says nothing. */
 async function statusEvent(rows: readonly { closeoutMo: string; product: string; status: string; line: string }[], status: string) {
   const moved = rows.filter((r) => r.status !== status);

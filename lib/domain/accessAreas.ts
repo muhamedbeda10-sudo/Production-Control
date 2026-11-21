@@ -7,10 +7,9 @@
 // Every screen sits in exactly one area and every key the page keeps sits in
 // exactly one (tested), so a save — which stores the unticked screens as the
 // hidden ones and the ticked keys as the account's — never drops one for
-// want of a box. The assistant's keys are kept on AI assistant settings and
-// the notifications in their own card (PERM_ALERTS).
+// want of a box. The notifications are in their own card (PERM_ALERTS).
 
-import { ACCESS_PERM_KEYS, isAiPerm, permDef } from "./permissions";
+import { ACCESS_PERM_KEYS, permDef } from "./permissions";
 import { TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MATERIAL_TAB, TRACKER_CLOSEOUT_TAB } from "./tabs";
 
 /** One box of a card: a screen's id or a key, under the short name the
@@ -99,9 +98,9 @@ export const ACCESS_AREAS: AccessArea[] = [
  *  so a save drops them. */
 export const RETIRED_PERM_KEYS: readonly string[] = [];
 
-/** Every key the page keeps a box for: the access rights that are not the
- *  assistant's, less the retired ones. What "Admin" starts ticked with. */
-export const AREA_PERM_KEYS: readonly string[] = ACCESS_PERM_KEYS.filter((k) => !isAiPerm(k) && !RETIRED_PERM_KEYS.includes(k));
+/** Every key the page keeps a box for: the access rights, less the retired
+ *  ones. What "Admin" starts ticked with. */
+export const AREA_PERM_KEYS: readonly string[] = ACCESS_PERM_KEYS.filter((k) => !RETIRED_PERM_KEYS.includes(k));
 
 /** What no area holds yet — a screen or a key added to the catalogue and
  *  not placed in a card. The page shows it in a card of its own, so a save

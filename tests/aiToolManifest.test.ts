@@ -10,10 +10,9 @@ vi.mock("@/lib/db", () => ({ prisma: {} }));
 import { AI_TOOL_GROUPS, AI_TOOLS } from "@/lib/server/ai/tools";
 import { CORE_RULES, GUIDES } from "@/lib/server/ai/guides";
 import { AI_DOMAINS, AI_GUIDE_NAMES } from "@/lib/domain/aiGuides";
-import { AI_AREA_KEY } from "@/lib/domain/aiActions";
 
 /** Words in the rules shaped like a tool's name that are not tools. */
-const NOT_TOOLS = new Set(["tool_search_tool_bm25", "database_index", "inputs_used", "sheet_row"]);
+const NOT_TOOLS = new Set(["tool_search_tool_bm25", "database_index", "inputs_used"]);
 
 describe("the tools' manifest", () => {
   it("puts every tool in one part, and every part has tools", () => {
@@ -33,16 +32,12 @@ describe("the tools' manifest", () => {
       expect(t.schema.additionalProperties, t.name).toBe(false);
     }
   });
-  it("gives every write tool an area the owner's keys know, and a risk", () => {
-    for (const t of AI_TOOLS) {
-      if (t.kind !== "write") continue;
-      expect(t.area in AI_AREA_KEY, `${t.name}: ${t.area}`).toBe(true);
-      expect(t.risk, t.name).toBeDefined();
-    }
+  it("has only tools that read — the assistant changes nothing", () => {
+    for (const t of AI_TOOLS) expect(t.kind, t.name).toBe("read");
   });
-  it("keeps the always-loaded tools few — the core and the stores' read", () => {
+  it("keeps the always-loaded tools few — the core", () => {
     const loaded = AI_TOOLS.filter((t) => t.loaded).map((t) => t.name).sort();
-    expect(loaded).toEqual(["describe_tables", "load_guide", "query_database", "read_ai_store", "remember"]);
+    expect(loaded).toEqual(["describe_tables", "load_guide", "query_database"]);
   });
 });
 

@@ -5,7 +5,6 @@ import { argb, BAND_FILL, MARK_COLORS, SHEET_THEMES, type SheetStyleInput } from
 import { workbookBytes, type WorkbookResult, type WorkbookSheet } from "./workbook";
 
 vi.mock("server-only", () => ({}));
-const { streamedWorkbookBytes } = await import("@/lib/server/excel");
 
 const rows = [
   { MO: "A", Qty: 12000, Rate: 0.125, Note: "=1+1" },
@@ -29,7 +28,6 @@ const rulesOf = (ws: ExcelJS.Worksheet) => (ws as unknown as { conditionalFormat
 // the browser's writer and the server's streamed one write the same file
 describe.each([
   ["in memory", workbookBytes],
-  ["streamed", streamedWorkbookBytes],
 ] as [string, Write][])("the workbook, written %s", (_, write) => {
   it("is in the house style: a coloured, frozen, filtered header, the values as they are, a bold Total row, banded rows, print a page wide", async () => {
     const { wb, names } = await written(write, [{ name: "Plan", rows }]);

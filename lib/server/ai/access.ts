@@ -14,9 +14,8 @@ export async function getAiSettings(): Promise<AiSettings> {
 }
 
 /** The Claude API key — from the server's ANTHROPIC_API_KEY setting, never
- *  from the database and never to a browser. (The settings row is still
- *  taken so every caller reads it the same way.) */
-export function apiKeyOf(_s?: AiSettings): string | null {
+ *  from the database and never to a browser. */
+export function apiKeyOf(): string | null {
   return process.env.ANTHROPIC_API_KEY?.trim() || null;
 }
 

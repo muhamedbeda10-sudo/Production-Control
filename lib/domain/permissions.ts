@@ -10,9 +10,8 @@
 // (they were two keys once; an account that held either holds the merged
 // one — LEGACY below). The panels
 // line keeps keys of its own. The Users page lays the keys out area by area,
-// each beside the screens it works on (lib/domain/accessAreas.ts); the
-// assistant's keys are kept on AI assistant settings alone (AI_PERM_KEYS),
-// and the two pages never write each other's keys.
+// each beside the screens it works on (lib/domain/accessAreas.ts). Who may
+// use the AI assistant is kept on AI assistant settings (AiAccess), not here.
 
 import { isLvStep, lvPermKey } from "./lv";
 import { isLvItem } from "./meterBox";
@@ -30,10 +29,6 @@ export interface PermDef {
    *  bulk, and not handed to the owner with the rights either — the owner
    *  ticks it for themselves like anyone else. */
   optIn?: true;
-  /** Keeps the assistant off one of the person's own rights (AI_BLOCK_PREFIX
-   *  + that right's key): a restriction, not an access right — never ticked
-   *  in bulk, never handed to the owner with the rights. */
-  aiBlock?: true;
 }
 
 export interface PermCategory {
@@ -118,48 +113,11 @@ export const PERM_CATEGORIES: PermCategory[] = [
       { key: "simulator.edit", label: "What-ifs — save and delete scenarios", desc: "Through the assistant, save what-if scenarios under a name for everyone, overwrite them and delete them. Applying a scenario as the run order stays the admin's" },
     ],
   },
-  {
-    // What the assistant may DO for this person. It never does more than the
-    // person may do themselves: every change also needs the person's own key
-    // for it (a tracker column, a worklist, the shift log …), and waits for
-    // their approval in the chat unless it is a small one and they opted in.
-    name: "AI assistant",
-    perms: [
-      { key: "ai.act.tracker", label: "AI — Plan Tracker, Daily log and worklists", desc: "The assistant may prepare changes on the Plan Tracker, the Daily log and the worklists for this person: close, reopen, hold and flag orders, quantities, specs and components, delivered totals, output taken off a production sheet or a photo of one, log corrections, the worklists' notes, returns, dates and hidden lines, and an admin's edits on the Orders Registry. Each one still needs the person's own permission for it" },
-      { key: "ai.act.simulator", label: "AI — the simulator", desc: "The assistant may build and run what-if scenarios, save and delete them, and — for an admin — apply one as the run order" },
-      { key: "ai.act.data", label: "AI — other data", desc: "The assistant may change the rest of the app's data for this person — the Close-out log, Consumables (the catalogue and its limits, powder scrap), the shift roster, the calendar, workers and machines — each within the person's own permission for it" },
-      { key: "ai.act.material", label: "AI — Material (🧱)", desc: "The assistant may enter material on the orders for this person — the units made and each material's actual per unit, on the MOs they name (the rest left out), filled like the 🧱 window — and remove an entry. Each still needs the person's own \"Material — actual\" key, and every entry is undoable from its card" },
-      { key: "ai.act.setup", label: "AI — standard times and settings", desc: "The assistant may change the plant's set-up for this person — the standard times, the FG map, the LV panels' hours, each stage's capacity and calibration, the shift hours and the master switches — within the person's own admin or machines permission. Every figure the app plans with is built on these: each change is undoable from its card" },
-      { key: "ai.act.dashboards", label: "AI — the dashboards' layout", desc: "The assistant may arrange the dashboards for everyone on this person's word: hide, show and move a dashboard's tiles and charts, add a chart of its own from a query, hide a filter or set its default — each change runs at once and can be undone. The figures the dashboards show never change" },
-      { key: "ai.act.stores", label: "AI — its own tables", desc: "The assistant may make tables of its own on this person's word — \"keep a store of the extra units fabrication made\" — with the columns and rules they give, and add, change and remove their rows (filled from a BOM, an order or what the person tells it). Anyone the assistant is opened to can read them, and it answers from them at once. Removing rows, or deleting a whole table when the person asks, needs AI — deletions and waits for an approval like any deletion; every change is undoable from its card" },
-      { key: "ai.act.import", label: "AI — imports", desc: "The assistant may import a file this person attaches in its chat — a monthly or weekly plan, a Daily-log sheet or the store's stock sheet — after showing what the import would do. Each still needs the person's own import permission for it, and runs at once, undoable from its card" },
-      { key: "ai.act.delete", label: "AI — deletions", desc: "The assistant may prepare deletions (log rows, scenarios, queue lines, holidays …). A deletion always waits for an explicit approval, whatever else is ticked, and the assistant's log keeps what it removed" },
-      { key: "ai.automations", label: "AI — automations and scheduled reports", desc: "Create automations with the assistant — \"when this happens, tell that person\", \"every working day at 7:30 send me a report on …\". They run as this person, with this person's permissions, and stop when those are taken away. It also sends messages for this person when asked — to colleagues' inboxes" },
-      { key: "ai.automations.act", label: "AI — automations may change data", desc: "An automation of this person may change data as the person could — each change runs at once, undoable from the person's AI inbox; a deletion waits there for approval" },
-      { key: "ai.ring", label: "AI — quick ring", desc: "Open the assistant's ring from any page — a middle click on a computer, a long press on an empty spot on a phone: up to sixteen tiles on two rings (the plant's from Settings, or the person's own): the assistant's, each opening it on that tile, and pages opened at once. Only what is open to the person shows — the tiles their assistant can do and the pages their menus list" },
-      { key: "ai.suggestions", notify: true, label: "AI — daily review and suggestions", desc: "Not an access right but a notification: every working morning the assistant reviews the plant for this person and sends its suggestions to their AI inbox, each with the change ready to approve. Ticked per person" },
-    ],
-  },
 ];
 
 const BASE_PERMISSIONS: PermDef[] = PERM_CATEGORIES.flatMap((c) => c.perms);
 
-// ---- the assistant, right by right ----
-
-/** "ai.off.<key>": the assistant may not use the person's own <key> for them. */
-export const AI_BLOCK_PREFIX = "ai.off.";
-
-/** The person's own rights the assistant can be kept off, one by one — every
- *  access right but the assistant's own keys. Without a block the assistant
- *  may use each right the person holds (within its kinds of change). */
-export const AI_MIRRORED_KEYS: readonly string[] = BASE_PERMISSIONS.filter((p) => !p.notify && !p.optIn && !p.key.startsWith("ai.")).map((p) => p.key);
-
-const AI_BLOCK_DEFS: PermDef[] = AI_MIRRORED_KEYS.map((k) => {
-  const d = BASE_PERMISSIONS.find((p) => p.key === k)!;
-  return { key: `${AI_BLOCK_PREFIX}${k}`, aiBlock: true, label: `AI kept off — ${d.label}`, desc: `The assistant may not use "${d.label}" for this person — not in a chat, an automation or a background job — though they still may themselves.` };
-});
-
-export const PERMISSIONS: PermDef[] = [...BASE_PERMISSIONS, ...AI_BLOCK_DEFS];
+export const PERMISSIONS: PermDef[] = BASE_PERMISSIONS;
 
 export const PERM_KEYS = new Set(PERMISSIONS.map((p) => p.key));
 
@@ -171,7 +129,7 @@ export const SEALED_PERM_KEYS: ReadonlySet<string> = new Set<string>();
 
 /** Every access right (no notifications, no opt-in choices) — what an admin
  *  starts ticked with, and what the owner holds without ticking. */
-export const ACCESS_PERM_KEYS = PERMISSIONS.filter((p) => !p.notify && !p.optIn && !p.aiBlock).map((p) => p.key);
+export const ACCESS_PERM_KEYS = PERMISSIONS.filter((p) => !p.notify && !p.optIn).map((p) => p.key);
 
 /** Retired keys auto-expand to their granular successors, so accounts created
  *  before the split keep working without touching the database. */
@@ -266,74 +224,6 @@ export function parsePerms(csv: string): Set<string> {
 
 export function serializePerms(perms: Iterable<string>): string {
   return [...new Set([...perms].filter((p) => PERM_KEYS.has(p)))].join(",");
-}
-
-// ---- the assistant's keys: kept on AI assistant settings, apart from the rest ----
-
-/** The keys of what the assistant may do for a person — edited on AI
- *  assistant settings, never on Users & Permissions. */
-export const AI_PERM_KEYS: readonly string[] = PERMISSIONS.filter((p) => p.key.startsWith("ai.")).map((p) => p.key);
-const AI_SET = new Set(AI_PERM_KEYS);
-
-/** The assistant's keys as AI assistant settings groups them. */
-export const AI_PERM_GROUPS: { title: string; keys: string[] }[] = [
-  { title: "Changes it may prepare", keys: ["ai.act.tracker", "ai.act.simulator", "ai.act.data", "ai.act.material", "ai.act.setup", "ai.act.dashboards", "ai.act.stores", "ai.act.import", "ai.act.delete"] },
-  { title: "Automations", keys: ["ai.automations", "ai.automations.act"] },
-  { title: "Choices", keys: ["ai.ring", "ai.suggestions"] },
-];
-
-export function isAiPerm(key: string): boolean {
-  return AI_SET.has(key);
-}
-
-/** The block that keeps the assistant off one of the person's rights. */
-export const aiBlockKey = (key: string) => `${AI_BLOCK_PREFIX}${key}`;
-
-/** The person's own rights each kind of change works through — what its
- *  tools and the screens' actions they run check — so AI assistant settings
- *  lists each right under the kinds it serves. A right can serve several
- *  (machines.manage keeps the machine list AND serves the set-up); it
- *  stays one tick (its ai.off.<key>) wherever it is shown. Display only: the
- *  checks themselves stay with each tool and action. */
-const DEPT_RECORD = ["cut.edit", "welding.edit", "tracker.shp", "painting.edit", "tracker.delivered"];
-const LV_RECORD = ["lv.punching", "lv.bending", "lv.painting", "lv.tracker.delivered"];
-export const AI_AREA_RIGHTS: Readonly<Record<string, readonly string[]>> = {
-  "ai.act.tracker": [...DEPT_RECORD, "tracker.status", "tracker.components", "tracker.qty", "tracker.priority", "tracker.push", ...LV_RECORD, "lv.status", "lv.qty", "lv.priority"],
-  "ai.act.simulator": ["simulator.edit"],
-  "ai.act.data": ["closeout.edit", "lv.closeout", "consumables.edit", "shifts.cut", "shifts.welding", "shifts.shotblast", "shifts.painting", "shifts.lv", "calendar.manage", "workers.manage", "machines.manage"],
-  "ai.act.material": [MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM],
-  "ai.act.setup": ["machines.manage"],
-  "ai.act.dashboards": [],
-  // its own tables need no right of the person's: the key alone opens them
-  "ai.act.stores": [],
-  "ai.act.import": ["plans.import", "lv.import"],
-  "ai.act.delete": [],
-};
-
-/** The person's own rights no kind of change works through — the assistant
- *  reads with them — listed apart, still one tick each. */
-export const AI_RIGHTS_APART: readonly string[] = AI_MIRRORED_KEYS.filter((k) => !Object.values(AI_AREA_RIGHTS).some((ks) => ks.includes(k)));
-
-/** The rights the assistant may use for this person: theirs, less the ones
- *  the owner kept it off (AI assistant settings). */
-export function aiUsablePerms(perms: ReadonlySet<string>): Set<string> {
-  const out = new Set<string>();
-  for (const k of perms) if (!perms.has(aiBlockKey(k))) out.add(k);
-  return out;
-}
-
-/** A stored key list with its assistant keys replaced by `ai` — the rest of
- *  the person's keys stay exactly as they were. Unknown keys are dropped. */
-export function withAiPerms(csv: string, ai: Iterable<string>): string {
-  const rest = [...parsePerms(csv)].filter((k) => !AI_SET.has(k));
-  return serializePerms([...rest, ...[...ai].filter((k) => AI_SET.has(k))]);
-}
-
-/** A stored key list with everything but its assistant keys replaced by
- *  `keys` — what Users & Permissions saves, leaving the assistant's alone. */
-export function withoutAiChange(csv: string, keys: Iterable<string>): string {
-  const ai = [...parsePerms(csv)].filter((k) => AI_SET.has(k));
-  return serializePerms([...[...keys].filter((k) => !AI_SET.has(k)), ...ai]);
 }
 
 /** Notifications, not rights — a person's own, apart from the access areas

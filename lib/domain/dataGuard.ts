@@ -4,7 +4,7 @@
 // but no output, a machine stop left open, a close-out row waiting too long for its MO or its closing, a component recorded
 // past its order, a return nobody re-delivered. Pure: the inputs in, the
 // findings out; reading them is lib/server/dataGuard.ts, and the assistant
-// turns them into fixes and messages (lib/server/automations/dailyLoop.ts).
+// reads them out in the chat (get_data_guard).
 
 import { daysBetweenISO } from "./dateSlicer";
 
