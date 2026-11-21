@@ -122,7 +122,7 @@ describe("the dispatch list", () => {
 describe("the load profile", () => {
   it("buckets due work by plant week, past due in the current one, against capacity", () => {
     const inputs = {
-      todayISO: TODAY, holidayISOs: [], rates,
+      todayISO: TODAY, rates,
       capacity: { Welding: 20, ShotBlast: 2, Painting: 2 },
       jobs: [
         job("OLD|TN", { dueISO: "2026-10-01" }), // 20 weld h past due
@@ -145,7 +145,7 @@ describe("the load profile", () => {
     expect(finish.weeks[0].status).toBe("overloaded");
   });
   it("a station's load over the whole window", () => {
-    const [, weld, finish] = loadProfile({ todayISO: TODAY, holidayISOs: [], rates, capacity: { Welding: 10 }, jobs: [job("A|TN", { dueISO: "2026-10-28" })] }, 2);
+    const [, weld, finish] = loadProfile({ todayISO: TODAY, rates, capacity: { Welding: 10 }, jobs: [job("A|TN", { dueISO: "2026-10-28" })] }, 2);
     expect(windowLoad(weld)).toEqual({ loadH: 20, availableH: 90, pct: 22.2, status: "ok" });
     expect(windowLoad(finish)).toMatchObject({ availableH: null, pct: null, status: "no_capacity" });
   });
@@ -194,7 +194,7 @@ describe("the constraint and the Pareto", () => {
   it("builds a station's evidence from its jobs, queue, load and stops", () => {
     const jobs = [job("A|TN"), job("B|TC", { left: { cut: 4, weld: 10, finish: 10 } })];
     expect(queueNow(jobs)).toEqual({ cut: 4, weld: 32, finish: 0 });
-    const [, load] = loadProfile({ todayISO: TODAY, holidayISOs: [], rates, capacity: { Welding: 10 }, jobs }, 2); // both due 2026-11-05, in the second week
+    const [, load] = loadProfile({ todayISO: TODAY, rates, capacity: { Welding: 10 }, jobs }, 2); // both due 2026-11-05, in the second week
     expect(stationEvidence("weld", { jobs, rate: 20, queueH: 32, load, lostH: 3.04, backlogTrendH: 5 })).toEqual({
       stage: "weld", name: "Welding", openH: 40, ratePerDay: 20, daysOfWork: 2, queueH: 32, queueDays: 1.6, nearLoadPct: 44.4, lostH: 3, backlogTrendH: 5,
     });

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser, hasPerm, guardTab } from "@/lib/server/auth";
 import { shiftPermKey } from "@/lib/domain/permissions";
 import { ROSTER_DEPTS } from "@/lib/domain/shifts";
-import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
+import { factoryDayISO, parseISODate } from "@/lib/domain/dates";
 import { getShiftHistory, getShiftRoster } from "@/lib/server/shifts";
 import { getDowntimeDay } from "@/lib/server/downtime";
 import { ShiftDowntime } from "@/components/ShiftDowntime";
@@ -14,7 +14,6 @@ import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { ShiftsLineFilter } from "@/components/ShiftsLineFilter";
 import { ShiftDaysStrip } from "@/components/ShiftDaysStrip";
 import { shiftCoverage } from "@/lib/domain/shiftCoverage";
-import { loadHolidays } from "@/lib/server/loads";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { parseRosterFilter, rosterDepts } from "@/lib/domain/roster";
 
@@ -37,7 +36,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   const filter = parseRosterFilter(sp.sec);
 
   const depts = rosterDepts(filter);
-  const [data, history, downtime, holidays] = await Promise.all([getShiftRoster(day), getShiftHistory(depts), getDowntimeDay(day), loadHolidays()]);
+  const [data, history, downtime] = await Promise.all([getShiftRoster(day), getShiftHistory(depts), getDowntimeDay(day)]);
   const scopedDowntime = { ...downtime, rows: downtime.rows.filter((r) => depts.some((d) => d === r.dept)), machines: downtime.machines.filter((m) => depts.some((d) => d === m.dept)) };
   const editableDepts = ROSTER_DEPTS.filter((d) => hasPerm(me, shiftPermKey(d)));
   // the last 30 days at a glance: the departments with people in the line or
@@ -46,7 +45,6 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   const coverage = shiftCoverage({
     todayISO: today, days: 30, expected: staffedDepts,
     recordedByDay: new Map(history.map((h) => [h.dateISO, new Set(h.depts ?? [])])),
-    holidays: new Set(holidays.map((h) => toISODate(h.date))),
   });
 
   return (

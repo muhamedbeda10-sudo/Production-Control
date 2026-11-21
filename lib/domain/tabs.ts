@@ -78,7 +78,6 @@ export const TABS: TabDef[] = [
   { id: "simulate", label: "What-ifs — asked of the assistant", paths: [] },
 
   { id: "orders", label: "Orders Registry", paths: ["/orders", "/import"] },
-  { id: "calendar", label: "Factory calendar", paths: ["/calendar"] },
   { id: "history", label: "Change history", paths: ["/admin/history"] },
   { id: "workers", label: "Production workers", paths: ["/admin/workers"] },
   { id: "machines", label: "Machines & lines", paths: ["/admin/machines"] },

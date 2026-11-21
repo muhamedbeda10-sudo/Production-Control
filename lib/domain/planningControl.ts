@@ -356,9 +356,8 @@ export function windowLoad(s: StageLoad): { loadH: number; availableH: number | 
 
 /** Infinite loading by due week: every job's hours land in the week its order
  *  is due (past due in the current week), set against each week's capacity. */
-export function loadProfile(inputs: Pick<WhatIfInputs, "jobs" | "rates" | "capacity" | "todayISO" | "holidayISOs">, weekCount: number, topN = 5): StageLoad[] {
-  const holidays = new Set(inputs.holidayISOs);
-  const weeks = plantWeeks(inputs.todayISO, weekCount, holidays);
+export function loadProfile(inputs: Pick<WhatIfInputs, "jobs" | "rates" | "capacity" | "todayISO">, weekCount: number, topN = 5): StageLoad[] {
+  const weeks = plantWeeks(inputs.todayISO, weekCount, new Set());
   const last = weeks[weeks.length - 1].toISO;
   return CONTROL_STAGES.map((stage) => {
     const perDay = stageCapacityPerDay(inputs.capacity, stage);

@@ -270,15 +270,6 @@ model WorklistPush {
   @@unique([dept, mo, item])
 }
 
-// Factory calendar — non-working days besides Fridays (public holidays,
-// planned shutdowns). These days carry no production target.
-model Holiday {
-  id        Int      @id @default(autoincrement())
-  date      DateTime @unique // day-only granularity
-  name      String
-  createdAt DateTime @default(now())
-}
-
 // A piece sent back UPSTREAM: e.g. Welding discovers a "finished" cut piece is
 // incomplete and returns it to Cut. The quantity is deducted from the upstream
 // department's ledger via a linked negative HandoverEntry (source "return"),

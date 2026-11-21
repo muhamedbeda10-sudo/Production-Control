@@ -4,7 +4,7 @@ import { defaultScenario, simulate, type WhatIfInputs, type WhatIfJob } from "./
 import { kpisOf, withKnobs } from "./whatifScenario";
 
 const job = (id: string, extra: Partial<WhatIfJob> = {}): WhatIfJob => ({ id, mo: id.split("|")[0], bom: "B", item: id.split("|")[1], dueISO: "2026-08-05", left: { cut: 1, weld: 1, finish: 1 }, perPc: { cut: 100, weld: 50, finish: 100 }, baselineDays: 99, blockedBy: null, ...extra });
-const input = (): WhatIfInputs => ({ todayISO: "2026-08-03", holidayISOs: [], rates: { cut: 100, weld: 50, finish: 100 }, rateSigma: { cut: 0, weld: 0, finish: 0 }, rateWindowDays: 14, capacity: { Cut: 200, Welding: 100, ShotBlast: 40, Painting: 160 }, jobs: [job("A|TC"), job("B|TC")], plan: { planNo: 1, minISO: "2026-08-03", maxISO: "2026-08-08", requiredByStage: { Cut: 600, Welding: 550, ShotBlast: 100, Painting: 400 } }, coverage: { openOrders: 2, heldOrders: 0, pendingQuantityOrders: 0, missingTimes: [], unpricedPlanPieces: 0, totalPlanPieces: 2 } });
+const input = (): WhatIfInputs => ({ todayISO: "2026-08-03", rates: { cut: 100, weld: 50, finish: 100 }, rateSigma: { cut: 0, weld: 0, finish: 0 }, rateWindowDays: 14, capacity: { Cut: 200, Welding: 100, ShotBlast: 40, Painting: 160 }, jobs: [job("A|TC"), job("B|TC")], plan: { planNo: 1, minISO: "2026-08-03", maxISO: "2026-08-08", requiredByStage: { Cut: 600, Welding: 550, ShotBlast: 100, Painting: 400 } }, coverage: { openOrders: 2, heldOrders: 0, pendingQuantityOrders: 0, missingTimes: [], unpricedPlanPieces: 0, totalPlanPieces: 2 } });
 
 describe("simulation decision metrics", () => {
   it("recomputes the baseline instead of trusting stored job deltas and keeps inputs untouched", () => {

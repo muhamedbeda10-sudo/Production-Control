@@ -16,7 +16,6 @@ const TONES: readonly [prefix: string, tone: PageTone][] = [
   ["/admin/workers", "people"],
   ["/shifts", "people"],
   ["/admin", "settings"],
-  ["/calendar", "settings"],
 ];
 
 /** The tone of the page at `pathname`: planning and production (brand) unless it is under a listed area. */

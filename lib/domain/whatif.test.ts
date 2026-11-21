@@ -20,7 +20,7 @@ const job = (over: Partial<WhatIfJob> & { id: string }): WhatIfJob => ({
 
 const INPUTS: WhatIfInputs = {
   todayISO: "2026-08-03",
-  holidayISOs: [],
+ 
   rates: { cut: 100, weld: 50, finish: 100 },
   rateSigma: { cut: 0, weld: 0, finish: 0 },
   rateWindowDays: 14,
@@ -166,7 +166,7 @@ describe("optimizeQueueWithin, given all the time it needs", () => {
   it("rescues a late job the due-date queue sacrifices", () => {
     const inputs: WhatIfInputs = {
       todayISO: "2026-08-03",
-      holidayISOs: [],
+     
       rates: { cut: 100, weld: 0, finish: 0 },
       rateSigma: { cut: 0, weld: 0, finish: 0 },
       rateWindowDays: 14,
@@ -188,7 +188,7 @@ describe("optimizeQueueWithin, given all the time it needs", () => {
     // a split's rush batch can overtake another order to make its due date
     const inputs: WhatIfInputs = {
       todayISO: "2026-08-03",
-      holidayISOs: [],
+     
       rates: { cut: 100, weld: 0, finish: 0 },
       rateSigma: { cut: 0, weld: 0, finish: 0 },
       rateWindowDays: 14,
@@ -210,7 +210,7 @@ describe("optimizeQueueWithin, given all the time it needs", () => {
 describe("material holds and station downtime", () => {
   const inputs: WhatIfInputs = {
     todayISO: "2026-08-03", // Monday
-    holidayISOs: [],
+   
     rates: { cut: 100, weld: 0, finish: 0 },
     rateSigma: { cut: 0, weld: 0, finish: 0 },
     rateWindowDays: 14,

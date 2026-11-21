@@ -62,8 +62,6 @@ export async function loadAllHandover() {
   return loadAllHandoverOf(await getActiveLine());
 }
 
-export const loadHolidays = cache(async () => prisma.holiday.findMany());
-
 export const loadPlans = cache(async () => prisma.plan.findMany({ orderBy: { planNo: "asc" } }));
 
 export const loadSettingsRow = cache(async () => prisma.settings.findUnique({ where: { id: 1 } }));

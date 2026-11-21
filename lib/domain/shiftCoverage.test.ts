@@ -6,7 +6,7 @@ const set = (...d: RosterDept[]) => new Set<RosterDept>(d);
 
 describe("shiftCoverage", () => {
   // 2026-11-06 is a Friday
-  const base = { todayISO: "2026-11-07", days: 4, expected: ["Welding", "Painting"] as RosterDept[], holidays: new Set<string>() };
+  const base = { todayISO: "2026-11-07", days: 4, expected: ["Welding", "Painting"] as RosterDept[] };
 
   it("lists the last days oldest first, today last", () => {
     const r = shiftCoverage({ ...base, recordedByDay: new Map() });
@@ -26,9 +26,9 @@ describe("shiftCoverage", () => {
     expect(r[3]).toMatchObject({ state: "none", missing: ["Welding", "Painting"] });
   });
 
-  it("a Friday or a holiday with nothing recorded is off, not missing", () => {
-    const r = shiftCoverage({ ...base, holidays: new Set(["2026-11-05"]), recordedByDay: new Map() });
-    expect(r[1].state).toBe("off");
+  it("a Friday with nothing recorded is off, not missing", () => {
+    const r = shiftCoverage({ ...base, recordedByDay: new Map() });
+    expect(r[1].state).toBe("none");
     expect(r[2].state).toBe("off");
   });
 

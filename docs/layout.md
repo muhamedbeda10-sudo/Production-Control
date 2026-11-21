@@ -4,7 +4,7 @@
   `*.test.ts` alongside.
 - `lib/server/*` — Prisma-backed data access feeding the pure functions (`server-only`).
   `lib/db.ts` is the one database client: it names who makes each write to an audited table, for the audit log the database keeps (see [Audit log](features/15-audit-log.md)).
-  `loads.ts` holds the request-cached loads of the tables every screen reads (orders registry, schedules, the daily log, holidays, plans, settings): the first caller in a request pays for the query, every later one shares the rows.
+  `loads.ts` holds the request-cached loads of the tables every screen reads (orders registry, schedules, the daily log, plans, settings): the first caller in a request pays for the query, every later one shares the rows.
 - Heavy browser code loads on demand: the charts (`components/LazyCharts.tsx`) and SheetJS (only when an Export is pressed — the Floor's worklists and the assistant's answer tables) stay out of every page's first load;
   `app/loading.tsx` paints a skeleton the instant a tab is clicked while the page streams in.
   three.js loads only on the 3D Floor (`components/Floor3D.tsx`, through `next/dynamic`, no SSR; `components/webgl.ts` stays clear of three.js; `components/floorScene.ts` builds the 3D floor's plant and pieces, `components/floorMovers.ts` what moves in it, both fetched with its scene).
