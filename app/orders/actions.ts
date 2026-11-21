@@ -3,15 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { emitEvent, listed } from "@/lib/server/events";
 import { prisma } from "@/lib/db";
-import { importMonthlyPlan, type MonthlyImportResult } from "@/lib/server/importMonthly";
 import { requirePerm, requireAdmin, getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { applicableItems, ospOf, isDept, isPaintExempt, deptLabel, itemOverrides, isItem } from "@/lib/domain/constants";
 import { finsGroup, spreadOverGroup } from "@/lib/domain/groupSpread";
 import { SHEET_ORDER_SELECT, inFillOrder } from "@/lib/domain/sheetOrder";
 import { loadFirstDue } from "@/lib/server/groupRecord";
 import { getActiveLine } from "@/lib/server/line";
-import { LINE_LABEL, PRODUCT_LINES, lineParam } from "@/lib/domain/lines";
-import { isLvFamily } from "@/lib/domain/lv";
+import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { linePermKey, qtyDecisionKeys } from "@/lib/domain/permissions";
 import { orderDeletePreview, type OrderDeletePreview } from "@/lib/server/orderDelete";
 import { userMessage } from "@/lib/server/errors";
@@ -389,16 +387,6 @@ export async function removeOrderMonth(formData: FormData): Promise<{ ok: boolea
   return { ok: true };
 }
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-/** "2026-07" (from <input type="month">) → "July 2026". */
-function monthLabel(value: string): string | null {
-  const m = /^(\d{4})-(\d{2})$/.exec(value.trim());
-  if (!m) return null;
-  const idx = Number(m[2]) - 1;
-  if (idx < 0 || idx > 11) return null;
-  return `${MONTHS[idx]} ${m[1]}`;
-}
 
 /** Which of the six components an order needs — the planner's ticks on the
  *  tracker, whatever the KVA/rating rule says. A tick against the rule forces
@@ -420,55 +408,6 @@ export async function setExcludedItems(formData: FormData): Promise<{ ok: boolea
   for (const p of ["/tracker", "/orders", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/trace", "/"]) revalidatePath(p);
   await orderEdited([mo], `Set the components of ${mo} to ${needed.join(", ")}`, { field: "components", value: needed });
   return { ok: true };
-}
-
-export async function importMonthlyAction(formData: FormData): Promise<MonthlyImportResult> {
-  // the line on screen — the page's address — says which product the sheet plans
-  const line = await getActiveLine();
-  const guard = await requirePerm(linePermKey(line, "import"));
-  if (guard.error) return { ok: false, error: guard.error };
-  // the form names the line it showed; a page left open across a change of
-  // line must not file one product's plan under the other
-  const shown = lineParam(formData.get("line"));
-  if (shown && shown !== line) return { ok: false, error: `This form was for ${LINE_LABEL[shown]}, but the page is now on ${LINE_LABEL[line]}. Reload the page and import again.` };
-  const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose an Excel file." };
-  const label = monthLabel(String(formData.get("month") ?? ""));
-  if (!label) return { ok: false, error: "Pick the plan month." };
-  try {
-    const buffer = await file.arrayBuffer();
-    const preview = formData.get("preview") === "on"; // dry-run: report only, write nothing
-    // the LV line imports two plans — the panels' and the meter boxes'
-    const family = line === "LV" ? String(formData.get("family") ?? "") : "";
-    if (!isLvFamily(family)) return { ok: false, error: "Pick which plan the sheet is." };
-    // "add and update only" unless taking orders out is chosen on purpose —
-    // a form that does not say (an older page, the assistant) keeps them
-    const keepMissing = String(formData.get("missing") ?? "keep") !== "takeOut";
-    const res = await importMonthlyPlan(buffer, label, preview, line, family, { keepMissing });
-    if (res.ok && !preview) {
-      revalidatePath("/orders");
-      const removed = res.removed?.length ?? 0;
-      await emitEvent({
-        type: "plan.imported",
-        subject: `${label}${line === "LV" ? " (LV)" : ""}`,
-        summary: `Imported the ${label} plan${line === "LV" ? ` (LV${family ? `, ${family}` : ""})` : ""} — ${res.added ?? 0} new orders, ${res.updatedMos ?? 0} revised${removed ? `, ${removed} taken out` : ""}`,
-        data: { kind: "monthly", month: label, line, added: res.added ?? 0, updated: res.updatedMos ?? 0, removed },
-      });
-      // the orders taken out with history behind them were closed, not deleted — say so as a close
-      const closed = (res.removed ?? []).filter((r) => r.action === "closed").map((r) => r.mo);
-      if (closed.length > 0) {
-        await emitEvent({
-          type: "order.closed",
-          subject: listed(closed),
-          summary: `Closed ${listed(closed, 6)} — not on the ${label} plan any more`,
-          data: { mos: closed, reason: "import" },
-        });
-      }
-    }
-    return res;
-  } catch (e) {
-    return { ok: false, error: userMessage(e, "import the plan") };
-  }
 }
 
 // ---- Deleting orders out of the registry ----

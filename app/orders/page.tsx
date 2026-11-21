@@ -3,7 +3,8 @@ import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { prisma } from "@/lib/db";
 import { orderRowOf } from "@/lib/domain/registryView";
 import { PageHead } from "@/components/ui";
-import { MonthlyImport } from "@/components/MonthlyImport";
+import Link from "next/link";
+import { FileUp } from "lucide-react";
 import { OrdersTable } from "@/components/OrdersTable";
 import { LineSwitch } from "@/components/LineSwitch";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
@@ -25,8 +26,11 @@ export default async function OrdersPage() {
   return (
     <div className="space-y-6">
       <RememberLastVisit storageKey="orders:last" keepLine />
-      <PageHead title="Orders Registry" sub={`Monthly plan · ${orders.length} orders · ${totalQty} pcs planned`} />
-      <MonthlyImport line={line} />
+      <PageHead
+        title="Orders Registry"
+        sub={`Monthly plan · ${orders.length} orders · ${totalQty} pcs planned`}
+        actions={<Link href="/import" className="btn btn-secondary"><FileUp size={14} aria-hidden />Import a plan</Link>}
+      />
       <div>
         <OrdersTable
           line={line}

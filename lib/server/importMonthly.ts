@@ -54,6 +54,8 @@ export interface MonthlyImportOptions {
    *  month or changed in any way. false: such MOs are taken out, as the
    *  import used to do — only when someone chooses it on purpose. */
   keepMissing?: boolean;
+  /** The sheet to read, by name; the workbook's first sheet when not given. */
+  sheet?: string;
 }
 
 /** Import one month's plan for ONE product line. Every order it adds is
@@ -69,7 +71,7 @@ export async function importMonthlyPlan(
   preview = false,
   line: ProductLine = "TR",
   family = "",
-  { keepMissing = true }: MonthlyImportOptions = {}
+  { keepMissing = true, sheet }: MonthlyImportOptions = {}
 ): Promise<MonthlyImportResult> {
   let wb: XLSX.WorkBook;
   try {
@@ -77,7 +79,9 @@ export async function importMonthlyPlan(
   } catch {
     return { ok: false, error: "Could not read the file — make sure it is a valid Excel file." };
   }
-  const ws = wb.Sheets[wb.SheetNames[0]];
+  const sheetName = sheet === undefined ? wb.SheetNames[0] : wb.SheetNames.find((n) => n.trim().toLowerCase() === sheet.trim().toLowerCase());
+  if (sheet !== undefined && !sheetName) return { ok: false, error: `The workbook has no sheet named "${sheet}". Available: ${wb.SheetNames.join(", ")}` };
+  const ws = sheetName === undefined ? undefined : wb.Sheets[sheetName];
   if (!ws) return { ok: false, error: "The file has no sheets." };
   const opts: XLSX.Sheet2JSONOpts = { header: 1, raw: true, defval: null, blankrows: true };
   if (ws["!ref"]) {

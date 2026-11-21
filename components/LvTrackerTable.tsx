@@ -672,7 +672,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
               <EmptyRow span={tableCols}>
                 {closedLoading ? <div className="dt-note p-4 text-center text-muted">Loading closed orders…</div>
                   : rows.length === 0 && closedTotal === 0
-                    ? <TableEmpty title="No LV panel orders yet" hint="The tracker fills from the panels' monthly plan, imported on the Orders Registry." action={<PageLink admin href="/orders?line=LV">Import the panels&apos; plan</PageLink>} />
+                    ? <TableEmpty title="No LV panel orders yet" hint="The tracker fills from the panels' monthly plan, imported on the Plan import page." action={<PageLink admin href="/import">Import the panels&apos; plan</PageLink>} />
                     : activeFilters.length > 0
                       ? <TableEmpty filtered title="No row matches the filters" action={<button type="button" className="btn btn-sm btn-secondary" onClick={resetFilters}>Clear the filters</button>} />
                       : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}

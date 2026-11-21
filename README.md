@@ -35,7 +35,7 @@ See [docs/navigation.md](docs/navigation.md).
 ## Features
 One file per feature in `docs/features/` — edit the feature's own file, one sentence per line.
 
-1. [Weekly plan import](docs/features/01-weekly-plan-import.md)
+1. [Plan import — read by the AI](docs/features/01-plan-import.md)
 2. [Daily log](docs/features/02-daily-log.md)
 3. [Plan Tracker](docs/features/03-plan-tracker.md)
 4. [Daily worklists](docs/features/04-daily-worklists.md)
