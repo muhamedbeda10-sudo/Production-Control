@@ -3,7 +3,7 @@
 **Daily worklists** (`/worklist/cut`, `/worklist/welding`, `/worklist/shotblast`, `/worklist/painting`) — due/still/today-target with capacity allocation, overdue rollover, fill-up rows, Cut Alarm (Cut ready / Partial / NOT CUT YET).
 Every worklist, the Daily log's day presets and the shift roster read the factory's day (Africa/Cairo, `factoryDayISO`).
 A production record is dated by the shift that made it, by the plant's recording windows (Admin → Settings): out of the box, recorded before 10:00 it is the night shift's of the working day before, from 10:00 on today's day shift's (see [Daily log](02-daily-log.md)).
-Whoever records sees it in the bar of the Floor pages and the Plan Tracker — a moon or a sun with the day a figure typed now lands on, and in its tooltip when the window ends and what follows (`components/RecordingSlotChip.tsx`, read off the person's clock so it turns when a window ends without a refresh; the server decides at the save).
+Whoever records sees it in the bar of the Floor pages — a moon or a sun with the day a figure typed now lands on, and in its tooltip when the window ends and what follows (`components/RecordingSlotChip.tsx`, read off the person's clock so it turns when a window ends without a refresh; the server decides at the save).
 One rule for the finishing stages everywhere output is recorded (`stageItemError`):
 **Shot Blast** is a department of its own between Welding and Painting for every component (its worklist, Daily log rows, the tracker's SHB column, its shift crew's output and hours) — the core frame's last stage, the others' before the paint line, which takes only what shot blast finished (painted ≤ shot blasted ≤ welded).
 The core frame is never painted.

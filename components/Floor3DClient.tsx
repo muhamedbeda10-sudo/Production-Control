@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Boxes, Cog, Focus, Forklift, Hourglass, MonitorPlay, PackageOpen, Palette, SearchX, X } from "lucide-react";
-import { FilterSelect, IconToggle, SearchBox } from "@/components/FilterControls";
+import { FilterSelect, IconToggle, SearchBox, LiftedBar } from "@/components/FilterControls";
 import { TableExport } from "@/components/TableExport";
 import { EmptyState, Kpi, KpiStrip, WaitDays } from "@/components/primitives";
 import { TableFrame, Th } from "@/components/DataTable";
@@ -216,7 +216,7 @@ export function Floor3DClient({ lots: read, delivered, deliveredToday, capacity,
 
   return (
     <div>
-      <div className="no-print toolbar toolbar-row">
+      <LiftedBar className="no-print toolbar toolbar-row">
         <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI…" share />
         {PRODUCT_LINES.map((line) => (
           <IconToggle key={line} label={`${LINE_LABEL[line]} — shown on the floor`} icon={LINE_ICON[line]} pressed={lines[line]} onClick={() => setLines((s) => ({ ...s, [line]: !s[line] }))} />
@@ -244,7 +244,7 @@ export function Floor3DClient({ lots: read, delivered, deliveredToday, capacity,
             </nav>
           )}
         </span>
-      </div>
+      </LiftedBar>
 
       <PrintScope parts={[zone && `Bay: ${FLOOR_ZONE_LABEL[zone]}`, q.trim() && `Search: ${q.trim()}`, minWait > 0 && `Waited ${floorWaitStepLabel(minWait)}`, asOfISO && `As it stood at the end of ${formatDayShort(asOfISO)}`, ...PRODUCT_LINES.map((line) => !lines[line] && `${LINE_LABEL[line]} left out`)]} />
 

@@ -96,9 +96,7 @@ const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
 
 type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: string; members: LvTrackerRow[] };
 
-export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, canStatus, canQty = false, canPriority = false, prefs = {}, head, seeCloseout = true, seeDelivered = true, slotChip }: {
-  /** The day and shift a total typed now lands on (components/RecordingSlotChip) — for whoever records. */
-  slotChip?: React.ReactNode;
+export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, canStatus, canQty = false, canPriority = false, prefs = {}, head, seeCloseout = true, seeDelivered = true }: {
   /** The Close-out and the Delivered columns, each switched off per account on
    *  Users & Permissions (lib/domain/tabs.ts — TRACKER_PARTS). */
   seeCloseout?: boolean;
@@ -204,9 +202,6 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
   const sheetRows = sheet.rows;
   // each group's MOs in the fill order, even under a head's sort
   const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows), [sheetRows, rows]);
-
-  const required = filtered.reduce((s, r) => s + r.state.required, 0);
-  const complete = filtered.reduce((s, r) => s + r.complete, 0);
 
   function run(fn: (fd: FormData) => Promise<{ ok: boolean; error?: string }>, fd: FormData, after?: () => void) {
     setCellErr("");
@@ -617,7 +612,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
     // filters stay put and ONLY the table scrolls (its header pinned).
     <div className="tracker-view view-pinned print-flow md:flex md:flex-col md:h-[var(--page-fill)]">
       {head}
-      <TrackerScope count={sheet.rows.length} total={rows.length} basis={`${!status || status === "open" ? "Open orders" : status === "closed" ? "Closed orders" : status === "hold" ? "On hold" : "All statuses"} · through painting`} filters={activeFilters} onReset={resetFilters} />
+      <TrackerScope filters={activeFilters} onReset={resetFilters} />
       {/* the filtered orders at a glance: panels through each making stage */}
       <div className={`print-keep ${RING_GRID} mb-3`}>
         {cards.map((c) => (
@@ -626,15 +621,12 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
       </div>
 
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0}
-        head={<><LineSwitch /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG / SEC…" wide settle />{slotChip}</>}
+        head={<><LineSwitch /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG / SEC…" wide settle /></>}
       >
         <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
         {families.length > 1 && <SelectFilter label="Plan" value={family} onChange={(v) => { setFamily(v); setProduct(""); }} options={families.map((f) => ({ value: f || "PNL", label: LV_FAMILY_LABEL[f] }))} />}
         {products.length > 1 && <SelectFilter label="Product" value={product} onChange={setProduct} options={products.map((p) => ({ value: p, label: p }))} />}
         <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, { value: "hold", label: `On hold (${rows.filter((r) => r.hold.onHold).length})` }, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
-        <span className="text-xs text-muted">
-          {family === "MB" ? "Meter boxes" : family === "PNL" ? "Panels" : "Units"}: <b className="text-foreground tabnum">{complete}</b> / <b className="text-foreground tabnum">{required}</b> painted
-        </span>
         {msg && <span role="status" className={`text-xs font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</span>}
       </FilterBar>
 

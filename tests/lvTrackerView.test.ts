@@ -81,7 +81,6 @@ describe("LV tracker view", () => {
     expect(html).toContain('aria-label="Clear Search: BOM-A"');
     expect(html).toContain('aria-label="Clear Plan month: October 2026"');
     expect(html.indexOf('aria-label="Active tracker filters"')).toBeLessThan(html.indexOf('aria-expanded="false"'));
-    expect(html).toContain("Open orders");
   });
   it("shows the three making stages in the cards — a panel is not welded — and Delivered as a column of its own", () => {
     const html = render();

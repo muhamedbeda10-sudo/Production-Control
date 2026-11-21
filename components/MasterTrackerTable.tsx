@@ -145,7 +145,6 @@ export function MasterTrackerTable({
   materialMarks = {},
   prefs = {},
   loose = null,
-  slotChip,
   seeCloseout = true,
   closeoutLog = false,
   seeDelivered = true,
@@ -163,8 +162,6 @@ export function MasterTrackerTable({
   prefs?: UserPrefs;
   /** BOMs with Daily log rows that carry no MO (LooseOutputBanner). */
   loose?: LooseBom[] | null;
-  /** The day and shift a total typed now lands on (components/RecordingSlotChip) — for whoever records. */
-  slotChip?: React.ReactNode;
   rows: MasterTrackerRow[];
   /** Whether `rows` carries the closed orders too (asked for with ?closed=1). */
   hasClosed: boolean;
@@ -687,7 +684,7 @@ export function MasterTrackerTable({
 
       <PageHead title="Plan Tracker" sub="One row per order, every stage" />
 
-      <TrackerScope count={sheet.rows.length} total={rows.length} basis={cardStage ? `${deptLabel(cardStage)} progress` : "Finishing progress"} filters={activeFilters} onReset={resetFilters} />
+      <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
       {/* per-component plan progress — remaining / of total / execution % (display only) */}
       {/* the cards share the page's width between them */}
@@ -708,7 +705,6 @@ export function MasterTrackerTable({
             <LineSwitch />
             <PlanViewToggle value="monthly" />
             <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / KVA…" wide settle />
-            {slotChip}
           </>
         }
       >

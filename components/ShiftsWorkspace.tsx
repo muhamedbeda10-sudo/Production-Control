@@ -1,5 +1,6 @@
 "use client";
 
+import { LiftedBar } from "@/components/FilterControls";
 import { CalendarDays } from "lucide-react";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { ShiftHistory } from "@/components/ShiftHistory";
@@ -57,7 +58,7 @@ export function ShiftsWorkspace({ top, bar, attendance, downtime, history, dayIS
     <section className="shifts-workspace rounded-xl border bg-surface shadow-sm print:border-0 print:shadow-none">
       {top}
       {/* one bar: the page's filters, then the open view's own controls */}
-      <div className="toolbar-row border-b no-print">
+      <LiftedBar className="toolbar-row border-b no-print">
         {bar}
         <div ref={setSlot} className="contents" />
         {tab === "attendance" && (
@@ -66,7 +67,7 @@ export function ShiftsWorkspace({ top, bar, attendance, downtime, history, dayIS
           </button>
         )}
         <span className={tab === "attendance" ? "" : "ms-auto"}><TableExport /></span>
-      </div>
+      </LiftedBar>
       <BarSlot.Provider value={{ tab, el: slot }}>
       {/* Keep both views mounted: switching to the stops must retain an unsaved roster. */}
       <section aria-label="Daily attendance" hidden={tab !== "attendance"} className="p-3 md:p-4 print:p-0"><div key={revision}>{attendance}</div></section>

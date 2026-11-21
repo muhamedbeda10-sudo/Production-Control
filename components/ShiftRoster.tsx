@@ -16,7 +16,7 @@ import { rosterDepts, rosterLineMatches, type RosterFilter, rosterFilterLabel } 
 import type { ShiftLineDTO, ShiftRosterData } from "@/lib/server/shifts";
 import { clearShiftDay, saveShiftRoster } from "@/app/shifts/actions";
 import { ShiftBoard, type BoardLine } from "@/components/ShiftBoard";
-import { SearchBox } from "@/components/FilterControls";
+import { SearchBox, LiftedBar } from "@/components/FilterControls";
 import { TableFrame, Th, useConfirm, useSheet } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { SAVE_UNCONFIRMED } from "@/components/ui";
@@ -367,7 +367,7 @@ export function ShiftRoster({ data, editableDepts, filter, canManageWorkers = fa
 
       {/* the sheet's controls — the view, the search, its own buttons — in the
           workspace's one bar (in a bar of their own outside it) */}
-      {barSlot === undefined ? <div className="toolbar toolbar-row !mb-0 no-print">{sheetControls}</div> : barSlot && createPortal(sheetControls, barSlot)}
+      {barSlot === undefined ? <LiftedBar className="toolbar toolbar-row !mb-0 no-print">{sheetControls}</LiftedBar> : barSlot && createPortal(sheetControls, barSlot)}
 
       {(save.msg || clear.msg) && (
         <div className="flex flex-wrap gap-x-4 no-print">
