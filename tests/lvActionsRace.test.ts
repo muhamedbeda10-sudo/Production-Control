@@ -34,7 +34,6 @@ const h = vi.hoisted(() => {
     mirrorLedgerToCloseoutLog: vi.fn(),
     takeBackRecorded: vi.fn(),
     settleLvBoxRows: vi.fn(),
-    emitEvent: vi.fn(),
   };
 });
 
@@ -47,7 +46,6 @@ vi.mock("@/lib/server/data", () => ({ getPlanWindows: h.getPlanWindows, getSetti
 vi.mock("@/lib/server/recordingSlot", () => ({ getRecordingSlot: h.slot }));
 vi.mock("@/lib/server/closeoutMirror", () => ({ mirrorLedgerToCloseoutLog: h.mirrorLedgerToCloseoutLog }));
 vi.mock("@/lib/server/takeBack", () => ({ takeBackRecorded: h.takeBackRecorded, settleLvBoxRows: h.settleLvBoxRows }));
-vi.mock("@/lib/server/events", () => ({ emitEvent: h.emitEvent }));
 
 import { recordLvGroupTotal, recordLvTotal } from "@/app/lv/actions";
 import { lvFloorOnlyRefusal } from "@/lib/domain/lv";
@@ -93,7 +91,6 @@ beforeEach(() => {
   h.takeBackRecorded.mockResolvedValue(undefined);
   h.settleLvBoxRows.mockReset();
   h.settleLvBoxRows.mockResolvedValue(undefined);
-  h.emitEvent.mockResolvedValue(undefined);
 });
 
 describe("the LV Plan Tracker types punching and bending — bending on its Floor page too, painting there alone", () => {

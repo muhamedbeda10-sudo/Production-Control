@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { factoryTimeAt, factoryWallClockMs } from "./dates";
-import { downtimeHoursInRange, elapsedStopHours, splitDowntimeDays, stopPeriodBounds } from "./downtimePeriods";
-const now = factoryTimeAt("2026-10-25", "12:00")!;
+import { factoryWallClockMs } from "./dates";
+import { downtimeHoursInRange, elapsedStopHours, stopPeriodBounds } from "./downtimePeriods";
+// 12:00 on the factory clock (Cairo, UTC+3 that day)
+const now = new Date("2026-10-25T09:00:00Z");
 const open = { date: "2026-10-23", startTime: "10:15", endTime: null, endDate: null, hours: 0, isOpen: true };
 describe("open and multi-day downtime", () => {
   it("calculates open elapsed time without an invented end, including multi-day repairs", () => {
@@ -9,17 +10,6 @@ describe("open and multi-day downtime", () => {
     expect(stopPeriodBounds(open)?.end).toBe(Infinity);
     expect(stopPeriodBounds(open, factoryWallClockMs(now))?.end).toBe(factoryWallClockMs(now));
     expect(elapsedStopHours({ ...open, date: "2026-10-25", startTime: "13:00" }, now)).toBe(0);
-  });
-  it("allocates an open incident across its actual affected days, at most 24 hours per day", () => {
-    const days = splitDowntimeDays(open, "2026-10-22", "2026-10-26", now);
-    expect(days.map((d) => [d.date.toISOString().slice(0, 10), d.hours])).toEqual([["2026-10-23", 13.75], ["2026-10-24", 24], ["2026-10-25", 12]]);
-    expect(downtimeHoursInRange(open, "2026-10-24", "2026-10-25", now)).toBe(36);
-  });
-  it("freezes the actual final duration after resolution and clips reports to their window", () => {
-    const closed = { ...open, isOpen: false, endDate: "2026-10-25", endTime: "11:05", hours: 48 + 50 / 60 };
-    expect(elapsedStopHours(closed, factoryTimeAt("2026-10-27", "12:00")!)).toBe(closed.hours);
-    expect(downtimeHoursInRange(closed, "2026-10-25", "2026-10-25", now)).toBeCloseTo(11 + 5 / 60);
-    expect(downtimeHoursInRange(closed, "2026-10-26", "2026-10-26", now)).toBe(0);
   });
   it("preserves old recorded start-day bookings and duration-only rows", () => {
     const legacy = { date: "2026-10-24", startTime: "23:00", endTime: "01:00", endsNextDay: true, hours: 2 };

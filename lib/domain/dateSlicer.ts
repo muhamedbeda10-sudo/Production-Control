@@ -4,7 +4,6 @@
 const DAY_MS = 86_400_000;
 // fixed names, not the locale's — the server and the browser must print the same text
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const ms = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 
 export function addDaysISO(iso: string, n: number): string {
@@ -122,17 +121,4 @@ export function fitSlicerTicks<T extends { label: string; pos: number }>(ticks: 
     }
   }
   return out;
-}
-
-/** "Sun 21 Sep" — how one day reads on the slicer. */
-export function slicerDayLabel(iso: string): string {
-  const d = new Date(ms(iso));
-  return `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-}
-
-/** "Sun 21 Sep → Sat 27 Sep · 7 days", or the one day. */
-export function slicerRangeLabel(from: string, to: string): string {
-  if (from === to) return slicerDayLabel(from);
-  const n = daysBetweenISO(from, to) + 1;
-  return `${slicerDayLabel(from)} → ${slicerDayLabel(to)} · ${n} days`;
 }

@@ -82,14 +82,6 @@ export function familyToLower(rows: readonly { id: number; qty: number; status: 
   return { lower: plan.lower.map((l) => ({ id: l.id, qty: thousandths(l.qty) })), stuck: thousandths(plan.stuck) };
 }
 
-/** How the source reads on the row. */
-export function sourceLabel(source: string): string | null {
-  if (source === "painting") return "from Painting";
-  if (source === "shotblast") return "from Shot Blast";
-  if (source === "import") return "imported";
-  return null;
-}
-
 /** Below this two quantities are the same (thousandths, as the log keeps them). */
 export const QTY_EPS = 0.0005;
 

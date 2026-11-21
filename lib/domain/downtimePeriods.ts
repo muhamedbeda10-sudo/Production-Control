@@ -43,17 +43,6 @@ export function downtimeHoursInRange(row: StopPeriod, fromISO: string, toISO: st
   return Math.max(0, Math.min(bounds.end, to + DAY) - Math.max(bounds.start, from)) / 3600000;
 }
 
-export function splitDowntimeDays(row: StopPeriod, fromISO: string, toISO: string, now: Date): { date: Date; hours: number }[] {
-  const from = parseISODate(fromISO)?.getTime(), to = parseISODate(toISO)?.getTime();
-  if (from === undefined || to === undefined || to < from) return [];
-  const result: { date: Date; hours: number }[] = [];
-  for (let day = from; day <= to; day += DAY) {
-    const date = new Date(day), iso = toISODate(date), hours = downtimeHoursInRange(row, iso, iso, now);
-    if (hours > 0) result.push({ date, hours });
-  }
-  return result;
-}
-
 /** Includes an older incident still open or closed inside this window. */
 export function downtimeWindowWhere(fromISO: string, toISO: string) {
   return { date: { lte: parseISODate(toISO)! }, OR: [{ date: { gte: parseISODate(fromISO)! } }, { isOpen: true }, { endDate: { gte: parseISODate(fromISO)! } }] };

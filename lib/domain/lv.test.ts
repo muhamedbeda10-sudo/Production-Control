@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { spreadOverGroup } from "./groupSpread";
-import {
-  LV_CHAIN, LV_PRESS, LV_STAGES, LV_STEPS, LV_TRACKER_STAGES, isLvChainStage, isLvFloorOnlyStage, isLvStep, isLvTrackerStage, isLvTrackerStep, lvCaps, lvChainError, lvChainViolation, lvComplete, lvDeptPermKey, lvFed,
-  isLvFloorStage, lvFloorOnlyRefusal, lvFloorRecordedWords, lvPermKey, lvStageBefore, lvStageAt, lvStageCaps, lvStageChainError, lvStageOf, lvStepOf, lvStepsOf, lvWaiting, lvWorklistBucket, type LvState,
-} from "./lv";
+import { LV_CHAIN, LV_PRESS, LV_STAGES, LV_STEPS, isLvChainStage, isLvStep, lvCaps, lvChainError, lvChainViolation, lvComplete, lvDeptPermKey, lvFed, lvFloorOnlyRefusal, lvPermKey, lvStageAt, lvStageCaps, lvStageChainError, lvStageOf, lvStepOf, lvStepsOf, lvWaiting, lvWorklistBucket, type LvState } from "./lv";
 
 const st = (over: Partial<LvState> = {}): LvState => ({ required: 10, punch: 0, bend: 0, paint: 0, delivered: 0, ...over });
 
@@ -121,23 +118,6 @@ describe("an LV stage's worklist", () => {
     expect(lvStageAt("Welding")).toBeNull(); // the welding bay takes no panels
     expect(lvStageAt("Painting")).toBe("Painting");
     expect(lvStageAt("ShotBlast")).toBeNull(); // takes no panels
-  });
-
-  it("types punching — with its press — and bending on the Plan Tracker, and bending and painting on the Floor", () => {
-    expect(LV_TRACKER_STAGES).toEqual(["Punching", "Bending"]);
-    expect(isLvTrackerStep("Punching")).toBe(true);
-    expect(isLvTrackerStep(LV_PRESS)).toBe(true);
-    expect(isLvTrackerStep("Bending")).toBe(true);
-    expect(isLvTrackerStep("Painting")).toBe(false);
-    expect(isLvTrackerStep("Delivered")).toBe(false);
-    // the press is punching's second step, never a tracker stage of its own
-    expect(["Punching", LV_PRESS, "Bending", "Painting", "Delivered", "Welding"].filter(isLvTrackerStage)).toEqual(["Punching", "Bending"]);
-    // the stages recorded on their Floor page: the ones after punching — never the press, the delivery or a stage that is gone
-    expect(["Punching", LV_PRESS, "Bending", "Painting", "Delivered", "Welding"].filter(isLvFloorStage)).toEqual(["Bending", "Painting"]);
-    // bending is recorded on both screens; painting on its Floor page alone
-    expect(["Punching", LV_PRESS, "Bending", "Painting", "Delivered", "Welding"].filter(isLvFloorOnlyStage)).toEqual(["Painting"]);
-    expect([lvStageBefore("Bending"), lvStageBefore("Painting")]).toEqual(["Punching", "Bending"]);
-    expect(lvFloorRecordedWords("Painting")).toBe("recorded on Floor → LV Painting");
   });
 
   it("says where painting is recorded, and on what bending handed over", () => {

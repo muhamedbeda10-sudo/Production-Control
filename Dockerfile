@@ -1,12 +1,10 @@
 # The app on a server of its own (a VPS, through Coolify or plain Docker).
-# Vercel ignores this file — its deployments build as before.
 #
 #   docker build -t prod-planner .
 #   docker run -p 3000:3000 --env-file .env -v uploads:/app/uploads prod-planner
 #
 # Needs at runtime: DATABASE_URL, DIRECT_URL, APP_URL (https://the.domain),
-# AI_SECRET, AUTOMATIONS_TICK_SECRET, TRUST_PROXY=1 behind a proxy; optional
-# NEXT_PUBLIC_SUPABASE_URL / _ANON_KEY (live chat; without them it polls).
+# AI_SECRET, AUTOMATIONS_TICK_SECRET, TRUST_PROXY=1 behind a proxy.
 # The files people attach are kept under /app/uploads — mount a volume there.
 
 FROM node:22-bookworm-slim AS build

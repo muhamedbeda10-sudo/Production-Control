@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { emitEvent, listed } from "@/lib/server/events";
 import { prisma } from "@/lib/db";
 import { importMonthlyPlan, type MonthlyImportResult } from "@/lib/server/importMonthly";
 import { requirePerm, requireAdmin, getCurrentUser, hasPerm } from "@/lib/server/auth";
@@ -36,18 +35,7 @@ export async function setOrderStatus(formData: FormData): Promise<{ ok: boolean;
   const data = { status, closedAt: status === "closed" ? new Date() : null, autoCloseOff: false, autoClosedAt: null };
   await prisma.masterOrder.updateMany({ where: { mo: { in: done } }, data });
   for (const p of ["/tracker", "/orders", "/worklist/cut", "/trace"]) revalidatePath(p);
-  await emitEvent({
-    type: status === "closed" ? "order.closed" : "order.reopened",
-    subject: listed(done),
-    summary: `${status === "closed" ? "Closed" : "Reopened"} ${listed(done, 6)}`,
-    data: { mos: done, reason: "tracker" },
-  });
   return { ok: true };
-}
-
-/** Record in the app's events that an order's plan changed. */
-async function orderEdited(mos: readonly string[], summary: string, data: Record<string, string | number | boolean | null | string[]>) {
-  await emitEvent({ type: "order.edited", subject: listed(mos), summary, data: { mos: [...mos], ...data } });
 }
 
 /** Manually set an order's required quantity. The monthly import only RAISES
@@ -65,7 +53,6 @@ export async function setOrderQty(formData: FormData): Promise<{ ok: boolean; er
   if (!order) return { ok: false, error: `MO ${mo} not found.` };
   await prisma.masterOrder.update({ where: { mo }, data: { planQty: qty } });
   for (const p of ["/tracker", "/orders", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/trace", "/"]) revalidatePath(p);
-  if (qty !== order.planQty) await orderEdited([mo], `Set the plan qty of ${mo} to ${qty} (was ${order.planQty})`, { field: "planQty", value: qty, was: order.planQty });
   return { ok: true };
 }
 
@@ -108,8 +95,6 @@ export async function decidePlanQty(formData: FormData): Promise<{ ok: boolean; 
   for (const p of ["/tracker", "/orders", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/trace", "/"]) revalidatePath(p);
   const used = decision === "use" ? orders.filter((o) => o.pendingPlanQty! > 0) : [];
   if (used.length > 0) {
-    const what = used.length === 1 ? `the plan qty of ${used[0].mo} to ${used[0].pendingPlanQty}` : `the imported plan qty on ${listed(used.map((o) => o.mo), 6)}`;
-    await orderEdited(used.map((o) => o.mo), `Set ${what} — the figure the plan import held back`, { field: "planQty", decision });
   }
   return { ok: true, done: orders.length };
 }
@@ -137,7 +122,6 @@ export async function setOrderSpec(formData: FormData): Promise<{ ok: boolean; e
   if (!order) return { ok: false, error: `MO ${mo} not found.` };
   await prisma.masterOrder.update({ where: { mo }, data: { [field]: raw || null } });
   for (const p of ["/tracker", "/orders"]) revalidatePath(p);
-  if ((raw || null) !== order[field]) await orderEdited([mo], raw ? `Set ${SPEC_LABEL[field]} on ${mo} to ${raw}` : `Cleared ${SPEC_LABEL[field]} on ${mo}`, { field, value: raw || null });
   return { ok: true };
 }
 
@@ -215,7 +199,6 @@ export async function setGroupFins(formData: FormData): Promise<{ ok: boolean; e
     })
   );
   for (const p of ["/tracker", "/orders"]) revalidatePath(p);
-  await orderEdited(spread.alloc.map((a) => a.mo), `Set the Fins of BOM ${bom} to ${total} in all — spread over ${listed(spread.alloc.map((a) => a.mo), 6)}`, { field: "fins", bom, value: total });
   return { ok: true, changed: spread.alloc.length };
 }
 
@@ -236,8 +219,6 @@ export async function setGroupOrderSpec(formData: FormData): Promise<{ ok: boole
     data: { [field]: raw || null },
   });
   for (const p of ["/tracker", "/orders"]) revalidatePath(p);
-  const mos = members.map((m) => m.mo);
-  await orderEdited(mos, `${raw ? `Set ${SPEC_LABEL[field]} to ${raw}` : `Cleared ${SPEC_LABEL[field]}`} on BOM ${bom} — ${listed(mos, 6)}`, { field, bom, value: raw || null });
   return { ok: true, changed: res.count };
 }
 
@@ -258,7 +239,6 @@ export async function setOrderPriority(formData: FormData): Promise<{ ok: boolea
   const res = await prisma.masterOrder.updateMany({ where: { mo: { in: mos } }, data: { priority } });
   if (res.count === 0) return { ok: false, error: `MO ${mos[0]} not found.` };
   for (const p of HOLD_PATHS) revalidatePath(p);
-  await orderEdited(mos, priority ? `Marked ${listed(mos, 6)} as PRIORITY` : `Took PRIORITY off ${listed(mos, 6)}`, { field: "priority", value: priority });
   return { ok: true };
 }
 
@@ -291,14 +271,6 @@ export async function setOrderHold(formData: FormData): Promise<{ ok: boolean; e
     data: hold ? { holdAt: new Date(), holdNote: note, holdBy: guard.user?.name ?? null } : { holdAt: null, holdNote: null, holdBy: null },
   });
   for (const p of HOLD_PATHS) revalidatePath(p);
-  if (touched.length > 0) {
-    await emitEvent({
-      type: hold ? "order.held" : "order.released",
-      subject: listed(touched),
-      summary: hold ? `Put ${listed(touched, 6)} on hold${note ? ` — ${note}` : ""}` : `Released ${listed(touched, 6)} from hold`,
-      data: { mos: touched, ...(note ? { note } : {}) },
-    });
-  }
   return { ok: true };
 }
 
@@ -342,7 +314,7 @@ export async function pushOrderToWorklist(formData: FormData): Promise<{ ok: boo
     lines.push({ item, qty });
   }
 
-  const cleared = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     const gone = await tx.worklistPush.deleteMany({ where: { dept, mo } });
     if (lines.length > 0) {
       await tx.worklistPush.createMany({
@@ -354,14 +326,6 @@ export async function pushOrderToWorklist(formData: FormData): Promise<{ ok: boo
     return gone.count;
   });
   for (const p of ["/tracker", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting"]) revalidatePath(p);
-  if (lines.length > 0 || cleared > 0) await emitEvent({
-    type: "order.pushed",
-    subject: mo,
-    summary: lines.length > 0
-      ? `Pushed ${mo} to the ${deptLabel(dept)} worklist — ${lines.map((l) => `${l.qty} × ${l.item}`).join(", ")}`
-      : `Cleared the push of ${mo} to the ${deptLabel(dept)} worklist`,
-    data: { mo, dept, lines: lines.map((l) => `${l.qty} × ${l.item}`) },
-  });
   return lines.length > 0
     ? { ok: true }
     : { ok: false, error: `Nothing sent — enter a quantity for at least one item (the ${deptLabel(dept)} push was cleared).` };
@@ -385,7 +349,6 @@ export async function removeOrderMonth(formData: FormData): Promise<{ ok: boolea
     data: { months: months.filter((m) => m !== monthLabel).join(",") },
   });
   for (const p of ["/tracker", "/orders"]) revalidatePath(p);
-  await orderEdited([mo], `Took ${monthLabel} off the plan months of ${mo}`, { field: "months", value: monthLabel });
   return { ok: true };
 }
 
@@ -418,7 +381,6 @@ export async function setExcludedItems(formData: FormData): Promise<{ ok: boolea
   if (!order) return { ok: false, error: `MO ${mo} not found.` };
   await prisma.masterOrder.update({ where: { mo }, data: itemOverrides(order, needed) });
   for (const p of ["/tracker", "/orders", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/trace", "/"]) revalidatePath(p);
-  await orderEdited([mo], `Set the components of ${mo} to ${needed.join(", ")}`, { field: "components", value: needed });
   return { ok: true };
 }
 
@@ -447,23 +409,7 @@ export async function importMonthlyAction(formData: FormData): Promise<MonthlyIm
     const res = await importMonthlyPlan(buffer, label, preview, line, family, { keepMissing });
     if (res.ok && !preview) {
       revalidatePath("/orders");
-      const removed = res.removed?.length ?? 0;
-      await emitEvent({
-        type: "plan.imported",
-        subject: `${label}${line === "LV" ? " (LV)" : ""}`,
-        summary: `Imported the ${label} plan${line === "LV" ? ` (LV${family ? `, ${family}` : ""})` : ""} — ${res.added ?? 0} new orders, ${res.updatedMos ?? 0} revised${removed ? `, ${removed} taken out` : ""}`,
-        data: { kind: "monthly", month: label, line, added: res.added ?? 0, updated: res.updatedMos ?? 0, removed },
-      });
       // the orders taken out with history behind them were closed, not deleted — say so as a close
-      const closed = (res.removed ?? []).filter((r) => r.action === "closed").map((r) => r.mo);
-      if (closed.length > 0) {
-        await emitEvent({
-          type: "order.closed",
-          subject: listed(closed),
-          summary: `Closed ${listed(closed, 6)} — not on the ${label} plan any more`,
-          data: { mos: closed, reason: "import" },
-        });
-      }
     }
     return res;
   } catch (e) {
@@ -527,12 +473,6 @@ export async function deleteOrders(formData: FormData): Promise<{ ok: boolean; e
   ]);
 
   for (const p of ["/orders", "/tracker", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/trace", "/"]) revalidatePath(p);
-  await emitEvent({
-    type: "order.deleted",
-    subject: listed(keys),
-    summary: `Deleted ${listed(keys, 6)} from the Orders Registry${loggedRows > 0 ? ` — their ${loggedRows} Daily log entr${loggedRows === 1 ? "y stays" : "ies stay"}` : ""}`,
-    data: { mos: keys, keptLedgerRows: loggedRows },
-  });
   return { ok: true, deleted: keys.length, keptLedgerRows: loggedRows };
 }
 
@@ -575,7 +515,6 @@ export async function updateOrder(formData: FormData): Promise<{ ok: boolean; er
     if ("error" in r) return { ok: false, error: r.error };
     texts[k] = r.value;
   }
-  let changed = "";
   try {
     const bom = String(formData.get("bom") ?? "").trim().toUpperCase();
     if (!bom) return { ok: false, error: "The BOM cannot be empty." };
@@ -595,11 +534,9 @@ export async function updateOrder(formData: FormData): Promise<{ ok: boolean; er
       },
     });
     if (written.count === 0) return { ok: false, error: STALE_ORDER };
-    changed = planQty !== order.planQty ? `plan qty ${planQty} (was ${order.planQty})` : "";
   } catch (e) {
     return { ok: false, error: userMessage(e, "save the order") };
   }
   for (const p of ["/orders", "/tracker", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/worklist/punching", "/worklist/bending", "/trace", "/"]) revalidatePath(p);
-  await orderEdited([mo], `Edited ${mo} on the Orders Registry${changed ? ` — ${changed}` : ""}`, { field: "registry" });
   return { ok: true };
 }

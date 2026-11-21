@@ -116,7 +116,7 @@ describe("the inbox", () => {
     h.prisma.pushSubscription.findMany.mockResolvedValue([device(1)]);
     h.webpush.sendNotification.mockResolvedValue({ statusCode: 201 });
     const ids = await deliverToInbox([
-      { userId: 1, kind: "report", title: "Daily welding", body: "## Today\n| MO | Qty |\n|---|---|\n| 4471 | 3 |\n```chart\n{}\n```", automationId: 5 },
+      { userId: 1, kind: "report", title: "Daily welding", body: "## Today\n| MO | Qty |\n|---|---|\n| 4471 | 3 |\n```chart\n{}\n```" },
       { userId: 2, kind: "message", title: "Ignored", body: "inactive account" },
     ]);
     expect(ids).toEqual([31]);

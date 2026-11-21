@@ -31,7 +31,7 @@ vi.mock("@/lib/server/outputGuard", () => ({ checkOutputChain: async () => null,
 vi.mock("@/lib/server/closeoutMirror", () => ({ mirrorLedgerToCloseoutLog: async () => {}, syncMirroredCloseoutLog: async () => ({ stuck: 0, closedMos: [] }), closedOnCloseoutNotice: () => undefined }));
 vi.mock("@/lib/server/takeBack", () => ({ settleBoxRowsOf: async () => {}, takeBackRecorded: async () => {} }));
 
-import { bulkDeleteHandover, bulkSetHandoverDate, bulkSetHandoverShift, deleteHandover, updateHandover } from "@/app/handover/actions";
+import { bulkDeleteHandover, bulkSetHandoverDate, deleteHandover, updateHandover } from "@/app/handover/actions";
 
 function form(fields: Record<string, string>): FormData {
   const fd = new FormData();
@@ -145,20 +145,4 @@ describe("the shift a row's pieces were made on is the admin's to correct", () =
     expect(await updateHandover(form({ id: "7", qty: "4", shift: "evening" }))).toEqual({ ok: false, error: "Choose the day or the night shift." });
   });
 
-  it("puts the ticked rows on one shift — an admin only, the rows already on it and Delivered left as they are", async () => {
-    h.prisma.handoverEntry.findMany.mockResolvedValue([weld(7, "S9"), weld(8, null), weld(9, "S11"), weld(10, "S9", "Delivered")]);
-    const selection = form({ ids: "7,8,9,10", shift: "S11" });
-    holding("welding.edit", "painting.edit");
-    expect(await bulkSetHandoverShift(selection)).toEqual(NO);
-    expect(writes).toEqual([]);
-    admin();
-    expect(await bulkSetHandoverShift(selection)).toEqual({ ok: true, updated: 2 });
-    expect(updates).toEqual([{ where: { id: { in: [7, 8] } }, data: { shift: "S11", note: "edited by admin" } }]);
-    // nothing to change, and a shift that is none
-    h.prisma.handoverEntry.findMany.mockResolvedValue([weld(9, "S11")]);
-    expect(await bulkSetHandoverShift(form({ ids: "9", shift: "S11" }))).toEqual({ ok: false, error: "The selected rows are on the night shift already." });
-    expect(await bulkSetHandoverShift(form({ ids: "9", shift: "" }))).toEqual({ ok: false, error: "Choose the day or the night shift." });
-    expect(await bulkSetHandoverShift(form({ ids: "9", shift: "none" }))).toEqual({ ok: true, updated: 1 });
-    expect(updates.at(-1)?.data).toMatchObject({ shift: null });
-  });
 });

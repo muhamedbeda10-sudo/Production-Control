@@ -3,17 +3,15 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { cookies } from "next/headers";
 import type { AuditActor } from "@/lib/db";
 import { getCurrentUser } from "@/lib/server/auth";
-import { currentActor } from "@/lib/server/actor";
 import { VIA_RESTORE } from "@/lib/domain/audit";
 
 // Who the audit log names for a write made now (lib/db.ts asks before every
 // write to an audited table):
-//   1. the person the assistant or an automation acts for, marked as its doing;
-//   2. the app itself, inside runAsSystem — its clock's jobs run on the back
+//   1. the app itself, inside runAsSystem — its clock's jobs run on the back
 //      of whichever page happened to tick, and must not be signed with that
 //      person's name;
-//   3. the signed-in person;
-//   4. nobody, outside a request (a script, a console).
+//   2. the signed-in person;
+//   3. nobody, outside a request (a script, a console).
 
 const system = new AsyncLocalStorage<string>();
 
@@ -47,8 +45,6 @@ async function signedIn(): Promise<AuditActor | null> {
 }
 
 export async function currentAuditActor(): Promise<AuditActor | null> {
-  const acting = currentActor();
-  if (acting) return { id: acting.user.id, name: acting.user.name, via: acting.via };
   const app = system.getStore();
   if (app) return { id: null, name: app, via: "system" };
   try {

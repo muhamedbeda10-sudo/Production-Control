@@ -27,23 +27,17 @@
 // halved). "All", "All fabrication" and "All fabrication and welding" are one
 // pool for the whole group.
 
-import { addDaysISO } from "./dateSlicer";
 import { WORKER_SECTIONS, sectionLabel } from "./workerSections";
 
 export const LIMIT_PERIODS = ["month", "bimonth", "quarter", "fourmonth", "halfyear", "year"] as const;
 export type LimitPeriod = (typeof LIMIT_PERIODS)[number];
 /** The calendar months a period spans — the windows run from January in steps of it. */
 export const PERIOD_MONTHS: Partial<Record<LimitPeriod, number>> = { month: 1, bimonth: 2, quarter: 3, fourmonth: 4, halfyear: 6, year: 12 };
-/** A period of more than one month: counted whole over the window to date, never cut into months. */
-export const isMultiMonth = (p: LimitPeriod) => (PERIOD_MONTHS[p] ?? 0) > 1;
 /** pool: one number shared by the departments picked; each: every department
  *  picked has the number to itself; person: the number per worker, times each
  *  department's workers. */
 export const LIMIT_BASES = ["pool", "each", "person"] as const;
 export type LimitBasis = (typeof LIMIT_BASES)[number];
-
-/** A limit's basis as the Excel exports spell it. */
-export const BASIS_EXPORT = { pool: "shared", each: "each department", person: "per worker" } as const;
 
 export const PERIOD_LABEL: Record<LimitPeriod, string> = {
   month: "a month", bimonth: "every 2 months", quarter: "every 3 months",
@@ -110,16 +104,6 @@ export function issueUses(i: IssueForLimits): LimitUse[] {
   if (ids.length === 0) return [{ ...base, workerId: 0, qty: i.qty }];
   const share = i.qty / ids.length;
   return ids.map((workerId) => ({ ...base, workerId, qty: share }));
-}
-
-/** The hand-out a limit check weighs: to one worker, or to several at once. */
-export interface LimitCandidate {
-  itemId: number;
-  department: string;
-  dayISO: string;
-  qty: number;
-  /** One id for a single worker; every recipient for a group. */
-  workerIds: readonly number[];
 }
 
 export function isLimitPeriod(x: string): x is LimitPeriod {
@@ -203,55 +187,6 @@ export function expandPerWorker(rules: readonly LimitRule[], workers: ReadonlyMa
 
 /** The total row of a month's headcount record. */
 export const HEADCOUNT_TOTAL = "*";
-/** The workers each department had in a month ("2026-09"). */
-export type HeadcountOf = (month: string) => ReadonlyMap<string, number>;
-
-/**
- * The headcount a month is held to, from the monthly records: the current
- * month (or later) the list as it stands now (`live`); an earlier month its
- * own record, or the latest one before it (nothing changed in between), or —
- * before any was kept — the list as it stands.
- */
-export function headcountResolver(
-  rows: readonly { month: string; department: string; workers: number }[],
-  live: ReadonlyMap<string, number>,
-  currentMonth: string,
-): HeadcountOf {
-  const byMonth = new Map<string, Map<string, number>>();
-  for (const r of rows) {
-    const m = byMonth.get(r.month) ?? new Map<string, number>();
-    if (r.department !== HEADCOUNT_TOTAL) m.set(r.department, r.workers);
-    byMonth.set(r.month, m);
-  }
-  const months = [...byMonth.keys()].sort();
-  return (month) => {
-    const s = headcountSource(months, month, currentMonth);
-    return s.kind === "recorded" || s.kind === "carried" ? byMonth.get(s.month)! : live;
-  };
-}
-
-/** Where the headcount of a month comes from, as headcountResolver reads it. */
-export type HeadcountSource =
-  | { kind: "live" }
-  | { kind: "recorded"; month: string }
-  | { kind: "carried"; month: string }
-  | { kind: "fallback" };
-
-/** Whose headcount a month is held to: the list as it stands (the current
- *  month or later), the month's own record, the latest record before it, or
- *  — before any was kept — the list as it stands again. headcountResolver
- *  reads the numbers by it; the dashboard says it in words.
- *  `recordedMonths`: the months with a record, sorted. */
-export function headcountSource(recordedMonths: readonly string[], month: string, currentMonth: string): HeadcountSource {
-  if (month >= currentMonth) return { kind: "live" };
-  let found: string | undefined;
-  for (const m of recordedMonths) {
-    if (m > month) break;
-    found = m;
-  }
-  if (!found) return { kind: "fallback" };
-  return found === month ? { kind: "recorded", month } : { kind: "carried", month: found };
-}
 
 /** Do two limits count any department twice (an "every department" limit
  *  overlaps every other)? Both then hold — a hand-out must fit each. */
@@ -292,17 +227,6 @@ export function windowLabel(period: LimitPeriod, w: { from: string; to: string }
   return `${MON[m - 1]}–${MON[last - 1]} ${y}`;
 }
 
-/** Every window of a period that overlaps from..to, in order. */
-export function windowsOverlapping(period: LimitPeriod, fromISO: string, toISO: string): { from: string; to: string }[] {
-  const out: { from: string; to: string }[] = [];
-  let w = periodWindow(period, fromISO);
-  while (w.from <= toISO && out.length < 800) {
-    out.push(w);
-    w = periodWindow(period, addDaysISO(w.to, 1));
-  }
-  return out;
-}
-
 // ---------------------------------------------------------------- counting
 
 /** A quantity to the gram / millilitre: three decimals. */
@@ -319,71 +243,11 @@ export function usageIn(rule: LimitRule, uses: readonly LimitUse[], w: { from: s
   return round3(sum);
 }
 
-export interface LimitBreach {
-  ruleId: number;
-  period: LimitPeriod;
-  basis: LimitBasis;
-  departmentsLabel: string;
-  window: { from: string; to: string };
-  windowLabel: string;
-  /** Already handed out in the window, before this one — for a per-person
-   *  rule and a group, what the group's workers had between them. */
-  used: number;
-  /** This hand-out. */
-  adding: number;
-  /** The number it went over — for a per-person rule and a group, the
-   *  per-person number times the workers. */
-  limit: number;
-  /** The workers a per-person limit was multiplied by (1 otherwise). */
-  people: number;
-}
-
-/** One line for the warning and the record: "Welding TX · a week (week of
- *  26 Sep): 12 already + 5 now = 17 of 15". */
-export function describeBreach(b: LimitBreach): string {
-  const who = b.basis === "person" ? `${b.departmentsLabel}, per person${b.people > 1 ? ` × ${b.people} workers` : ""}` : b.departmentsLabel;
-  return `${who} · ${PERIOD_LABEL[b.period]} (${b.windowLabel}): ${b.used} already + ${b.adding} now = ${round3(b.used + b.adding)} of ${b.limit}`;
-}
-
 /** The windows a set of rules needs counted for a day — the query's range. */
 export function windowsSpan(rules: readonly Pick<LimitRule, "period">[], dayISO: string): { from: string; to: string } | null {
   if (rules.length === 0) return null;
   const ws = rules.map((r) => periodWindow(r.period, dayISO));
   return { from: ws.map((w) => w.from).sort()[0], to: ws.map((w) => w.to).sort().at(-1)! };
-}
-
-/** Where a rule stands, in the window around the day, for a hand-out to these
- *  workers: a shared rule counts everything; a per-person rule counts what
- *  the workers had between them, against its number times the workers. */
-export function candidateStanding(rule: LimitRule, uses: readonly LimitUse[], dayISO: string, workerIds: readonly number[]): { window: { from: string; to: string }; used: number; limit: number; people: number } {
-  const w = periodWindow(rule.period, dayISO);
-  if (rule.basis !== "person") return { window: w, used: usageIn(rule, uses, w), limit: rule.qty, people: 1 };
-  const ids = [...new Set(workerIds)];
-  const people = Math.max(1, ids.length);
-  const used = round3(ids.reduce((n, id) => n + usageIn(rule, uses, w, id), 0));
-  return { window: w, used, limit: round3(rule.qty * people), people };
-}
-
-/**
- * Would this hand-out take a rule over its limit? Every rule of the item that
- * covers the department is checked in its own window around the day; `uses`
- * are the other hand-outs (the one being edited left out). A per-person rule
- * and a hand-out to several workers: the number times the workers, against
- * what they had between them plus this one.
- */
-export function checkAgainstLimits(rules: readonly LimitRule[], uses: readonly LimitUse[], candidate: LimitCandidate): LimitBreach[] {
-  const out: LimitBreach[] = [];
-  for (const rule of rules) {
-    if (rule.itemId !== candidate.itemId || !coversDepartment(rule, candidate.department)) continue;
-    const { window: w, used, limit, people } = candidateStanding(rule, uses, candidate.dayISO, candidate.workerIds);
-    if (round3(used + candidate.qty) > limit + 1e-9) {
-      out.push({
-        ruleId: rule.id, period: rule.period, basis: rule.basis, departmentsLabel: ruleLabel(rule),
-        window: w, windowLabel: windowLabel(rule.period, w), used, adding: candidate.qty, limit, people,
-      });
-    }
-  }
-  return out;
 }
 
 export interface LimitStanding {
@@ -429,65 +293,3 @@ export function standings(rules: readonly LimitRule[], uses: readonly LimitUse[]
     };
   });
 }
-
-export interface LimitExceedance {
-  ruleId: number;
-  itemId: number;
-  /** The departments the counted limit covers. */
-  departments: typeof ALL_DEPARTMENTS | readonly string[];
-  period: LimitPeriod;
-  basis: LimitBasis;
-  departmentsLabel: string;
-  window: { from: string; to: string };
-  windowLabel: string;
-  limit: number;
-  used: number;
-  /** Per-person rules: the worker. */
-  workerId: number | null;
-}
-
-/** Every window overlapping from..to in which a rule ended up over its
- *  limit (per worker for a per-person rule) — the dashboard's alarm history. */
-export function exceedances(rules: readonly LimitRule[], uses: readonly LimitUse[], fromISO: string, toISO: string): LimitExceedance[] {
-  const out: LimitExceedance[] = [];
-  for (const rule of rules) {
-    const mine = uses.filter((u) => u.itemId === rule.itemId && coversDepartment(rule, u.department));
-    if (mine.length === 0) continue;
-    for (const w of windowsOverlapping(rule.period, fromISO, toISO)) {
-      const inW = mine.filter((u) => u.dayISO >= w.from && u.dayISO <= w.to);
-      if (inW.length === 0) continue;
-      const base = { ruleId: rule.id, itemId: rule.itemId, departments: rule.departments, period: rule.period, basis: rule.basis, departmentsLabel: ruleLabel(rule), window: w, windowLabel: windowLabel(rule.period, w), limit: rule.qty };
-      if (rule.basis === "person") {
-        const per = new Map<number, number>();
-        for (const u of inW) per.set(u.workerId, round3((per.get(u.workerId) ?? 0) + u.qty));
-        for (const [workerId, used] of per) if (used > rule.qty + 1e-9) out.push({ ...base, used, workerId });
-      } else {
-        const used = round3(inW.reduce((n, u) => n + u.qty, 0));
-        if (used > rule.qty + 1e-9) out.push({ ...base, used, workerId: null });
-      }
-    }
-  }
-  return out.sort((a, b) => b.window.from.localeCompare(a.window.from) || b.used / b.limit - a.used / a.limit);
-}
-
-/**
- * The windows overlapping from..to that ended over a limit, each counted with
- * the headcount of its own last month — a per-worker limit for September is
- * the number times September's workers. `rules` are the limits as set (not
- * yet made each department's); `seen`: the departments hand-outs went to.
- */
-export function exceedancesByMonth(
-  rules: readonly LimitRule[], uses: readonly LimitUse[], fromISO: string, toISO: string,
-  headcountOf: HeadcountOf, seen: Iterable<string> = [],
-): LimitExceedance[] {
-  const seenList = [...seen];
-  const out: LimitExceedance[] = [];
-  for (const rule of rules) {
-    for (const w of windowsOverlapping(rule.period, fromISO, toISO)) {
-      const counted = expandPerWorker([rule], headcountOf(w.to.slice(0, 7)), seenList);
-      out.push(...exceedances(counted, uses, w.from, w.to));
-    }
-  }
-  return out.sort((a, b) => b.window.from.localeCompare(a.window.from) || b.used / b.limit - a.used / a.limit);
-}
-

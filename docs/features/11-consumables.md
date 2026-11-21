@@ -7,8 +7,7 @@ A recipient that was on no worker reads **Not linked** (stored as `NOT_LINKED`, 
 **Nothing on the log is typed, corrected or deleted** — there is no Edits view; an The tab opens on the **items** (`lib/domain/consumablesItems.ts`), **month by month** (◀ month ▶, the last 12; this month by default): a row per item — what went out of it in the period, its fullest limit and a bar of how much of it is used in the window holding the period's last day, over / close / within / no limit — under cards that count them (a card filters the rows).
 A row opens the item's hand-outs in the period in a popup; the pencil opens its limits (there is no Limits view, and no hand-out log of its own).
 Each row has a **Trend** (the month and the three before, and the month against them); the **Items | Departments** switch shows the month by department — its own limits (each department / per worker), how many over, the fullest — a row opening what went to it.
-The assistant reads the limits too (`get_consumable_limits`: every limit with its id and where it stands now) and changes them as the pencil does (`save_consumable_limit` by the id, or by the item when it has one limit;
-`delete_consumable_limit` by the id).
+The assistant reads the limits too (`get_consumable_limits`: every limit with its id and where it stands now).
 The assistant reads the hand-outs as the tab does (`get_consumables`: a period's items and hand-outs), with the hand-outs over a limit.
 A hand-out from a voucher that took a limit over when it was made is flagged with the breach (no reason — the store gave none); the marks are worked out again when a limit or the item changes.
 The app's own rows recorded from 6 Nov on are not counted anywhere (`LIVE_ISSUES`).
@@ -29,8 +28,8 @@ The history is the admin's: the "edited" pill opens it under the row, and the **
 A restore is checked against the item's limits like a correction: a version that would take a limit over asks for the reason first, and the row's over-limit flag is recomputed either way.
 An edit made on a page older than the row is refused rather than overwriting someone else's.
 A worker with hand-outs cannot be deleted from the workers list, only deactivated.
-Likewise a user account that chat messages, assistant changes or automation runs name is deactivated, never deleted, so that history keeps its person.
-Opens on today; the slicer reaches a year back; the log and the edits as Excel through the assistant.
+Likewise a user account that the assistant's chats name is deactivated, never deleted, so that history keeps its person.
+Opens on today; the slicer reaches a year back.
 **Powder** (the switch's Powder view) — the painting lines' **powder scrap**: the storekeeper records each weighing (day, Transformer Painting / USS Painting, kg, note — `PowderScrap`, corrected by its recorder or an admin with every change kept, deleted softly by the admin).
 The month sets it against the **powder drawn**: the hand-outs to that section of items named "…Powder…" (catalogue or typed), in kg — a powder item counted in another unit is listed apart, not added in.
 **Scrap rate = scrap ÷ drawn**, **net used = drawn − scrap**, per section and both together, the month before in points, six months of trend (bars + rate line), what was drawn by item; its Excel and printout through the assistant.

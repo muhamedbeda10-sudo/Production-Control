@@ -264,19 +264,6 @@ export async function setMoMaterial(input: MoMaterialSetInput, user: Pick<User, 
   });
 }
 
-/** Put back what a save changed (setMoMaterial's `before`) — the assistant's undo. */
-export async function restoreMoMaterial(item: string, before: readonly MoMaterialFigureBefore[], user: Pick<User, "id" | "name">): Promise<void> {
-  if (!hasMaterialPart(item)) throw new UserError("Pick a component with a material part.");
-  await prisma.$transaction(async (tx) => {
-    for (const b of before) {
-      const mo = key(b.mo), code = normCode(b.code);
-      if (b.perUnit === null) { await tx.moMaterialSpec.deleteMany({ where: { mo, item, code } }); continue; }
-      const data = { perUnit: b.perUnit, name: b.name.slice(0, 120), bomPerUnit: b.bomPerUnit, by: user.name, byId: user.id, at: new Date() };
-      await tx.moMaterialSpec.upsert({ where: { mo_item_code: { mo, item, code } }, create: { mo, item, code, ...data }, update: data });
-    }
-  });
-}
-
 /** Take a mistaken entry typed by hand back — kept, marked removed with who
  *  removed it. A closed quantity stays as it was closed. */
 export async function voidMoMaterialEntry(id: number, user: Pick<User, "name">): Promise<{ mo: string; item: string; units: number }> {

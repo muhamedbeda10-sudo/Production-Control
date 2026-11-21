@@ -15,7 +15,6 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/server/auth", () => ({ requirePerm: h.requirePerm }));
-vi.mock("@/lib/server/events", () => ({ emitEvent: vi.fn() }));
 
 import { addDowntime, deleteDowntime, updateDowntime } from "@/app/shifts/downtimeActions";
 

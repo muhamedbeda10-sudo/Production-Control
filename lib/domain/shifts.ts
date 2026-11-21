@@ -1,4 +1,3 @@
-import type { SheetItem } from "@/lib/domain/constants";
 import { WORKER_DEPT_LABEL } from "@/lib/domain/workerSections";
 
 // The shift log's arithmetic — pure, so the day's totals can be tested
@@ -60,31 +59,6 @@ export const ROSTER_DEPT_LINE: Record<RosterDept, "TR" | "LV"> = {
   Cut: "TR", Welding: "TR", ShotBlast: "TR", Painting: "TR",
   Punching: "LV", Bending: "LV", PaintingLV: "LV",
 };
-
-/** A work centre: the machines that do the same job. A job on "Cutting" can
- *  go to any laser or punch. */
-export const CENTERS: Record<ShiftDept, readonly string[]> = {
-  Cut: ["Cutting", "Bending", "Fins", "Tubes", "RollBlank"],
-  Welding: ["Zone"],
-  ShotBlast: ["Line"],
-  Painting: ["Line"],
-};
-export const CENTER_LABEL: Record<string, string> = {
-  Cutting: "Cutting (laser / punch)",
-  Bending: "Bending (presses)",
-  Fins: "Fins",
-  Tubes: "Laser tubes",
-  RollBlank: "Laser roll blank",
-  Line: "Line",
-  Zone: "Partition (welding bay)",
-};
-
-/** What a department's "machines" are called on its pages. */
-export function machineWord(dept: string, plural = false): string {
-  if (dept === "Welding") return plural ? "partitions" : "partition";
-  if (dept === "Painting" || dept === "ShotBlast") return plural ? "lines" : "line";
-  return plural ? "machines" : "machine";
-}
 
 /** The work centres people are booked on: Fabrication's three — laser /
  *  punch, bending and fin folding — and one for each later stage. The hours
@@ -150,46 +124,6 @@ export function centreOf(dept: string, sections: readonly string[], recorded?: s
   return own[0];
 }
 
-/** The route each component takes through fabrication, in order: cut on a
- *  laser or punch, then bent, and the tank's fins folded — the planner's
- *  routing sheet. A piece owes work at EVERY centre on its route, so the load
- *  board queues it on one machine per centre and the planner sequences each. */
-export const ROUTING: Record<SheetItem, readonly ("Cutting" | "Bending" | "Fins")[]> = {
-  CF: ["Cutting", "Bending"],
-  TC: ["Cutting"],
-  TN: ["Cutting", "Bending", "Fins"],
-  CB: ["Cutting", "Bending"],
-};
-
-/** The crew each fabrication work centre carries, from the capacity sheet
- *  ("available manpower: laser 15 + bending 8 + fin folding 10 people").
- *  Two jobs: it seeds a machine's hours a day, and it SPLITS an item's cut
- *  hours over the centres its route visits — the timings sheet prices the
- *  whole stage ("Cut = laser + bending + fin folding"), never each centre. */
-export const CENTER_CREW: Record<string, number> = { Cutting: 15, Bending: 8, Fins: 10 };
-
-/** The centres a line must pass in this department, in order. Outside
- *  fabrication a department is one centre, so the route is that one step. */
-export function routeFor(dept: string, item: string): readonly string[] {
-  if (dept !== "Cut") return dept === "Welding" ? ["Zone"] : ["Line"];
-  return ROUTING[item as SheetItem] ?? ["Cutting"]; // AR / MB — cut only
-}
-
-/** How ONE piece's stage hours divide over the centres of its route, in
- *  proportion to the crew that does the work, normalised over that item's own
- *  route: a top cover never sees bending, so its whole cut is cutting; a tank
- *  splits over all three. INFERRED — the sheet gives the stage total and the
- *  centre crews, not the hours per centre — so the split is a plan estimate,
- *  and a machine's hours a day (Tools → Machines) is what tunes it. */
-export function centerShares(dept: string, item: string): Record<string, number> {
-  const route = routeFor(dept, item);
-  const weights = route.map((c) => CENTER_CREW[c] ?? 1);
-  const total = weights.reduce((s, w) => s + w, 0) || 1;
-  const out: Record<string, number> = {};
-  route.forEach((c, i) => { out[c] = weights[i] / total; });
-  return out;
-}
-
 export interface ShiftLine {
   present: boolean;
   shift: ShiftCode;
@@ -240,10 +174,6 @@ export const ATTENDANCE_LABEL: Record<Attendance, string> = { day: "Day", night:
 /** What a day's not-set workers can all be set to at once: one shift, absent,
  *  or "usual" — each on the shift the workers list says he usually works. */
 export type RestChoice = Attendance | "usual";
-export const REST_CHOICES = [...ATTENDANCES, "usual"] as const satisfies readonly RestChoice[];
-export function isRestChoice(x: string): x is RestChoice {
-  return (REST_CHOICES as readonly string[]).includes(x);
-}
 /** The attendance a worker's usual shift stands for. */
 export const usualAttendance = (usual: ShiftCode): Exclude<Attendance, "absent"> => (usual === "S11" ? "night" : "day");
 /** The other shift — a crew that swaps days for nights. */

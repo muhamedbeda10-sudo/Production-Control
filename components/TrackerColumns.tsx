@@ -93,7 +93,6 @@ export function useColumns<K extends string>(key: UserPrefKey, initial: string |
   const toggle = (g: K[]) => setOn(g, !anyOn(g));
   return { isOn, setOn, anyOn, toggle };
 }
-export type Columns<K extends string> = ReturnType<typeof useColumns<K>>;
 
 /** A header that folds the columns beside it: its label, then › (folded) or
  *  ‹ (open). `back` points the arrow the other way, for a group that opens

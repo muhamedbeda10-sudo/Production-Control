@@ -53,11 +53,6 @@ export type LvTrackerStage = (typeof LV_TRACKER_STAGES)[number];
 export function isLvTrackerStage(step: string): step is LvTrackerStage {
   return (LV_TRACKER_STAGES as readonly string[]).includes(step);
 }
-/** Whether a step is typed on the LV Plan Tracker — punching, the press that
- *  is its second step, and bending. */
-export function isLvTrackerStep(step: string): boolean {
-  return isLvTrackerStage(step) || step === LV_PRESS;
-}
 /** The stages recorded on their Floor page, on what the stage before handed
  *  over: every stage after punching. Bending is recorded in both places —
  *  its Floor page and the tracker's Bend column, the one total. */
@@ -88,9 +83,6 @@ export function lvStageAt(bay: string): LvStage | null {
   if (bay === "Cut") return "Punching";
   return bay === "Painting" ? bay : null;
 }
-
-/** How far back the panels' stage table (and its date slicer) reaches, in days. */
-export const LV_STAGE_HISTORY_DAYS = 90;
 
 export const LV_DELIVERED = "Delivered";
 /** The whole chain a cell can sit on: the stages, then delivery. */

@@ -42,26 +42,3 @@ export function readableDate(s: string, now?: Date): string | null {
   if (ISO_MOMENT.test(t)) return formatDateTime(t, now);
   return null;
 }
-
-/** A value as a person reads it — null for nothing (null, an empty text). */
-export function readableValue(v: unknown, now?: Date): string | null {
-  if (v === null || v === undefined) return null;
-  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : readableDate(v.toISOString(), now);
-  if (typeof v === "boolean") return v ? "Yes" : "No";
-  if (typeof v === "bigint") return v.toString();
-  if (typeof v === "number") return Number.isFinite(v) ? String(Number.isInteger(v) ? v : Math.round(v * 100) / 100) : null;
-  if (typeof v === "string") {
-    const s = v.replace(/\s+/g, " ").trim();
-    return s ? readableDate(s, now) ?? s : null;
-  }
-  if (typeof v === "object") {
-    const o = v as { toNumber?: () => number };
-    if (typeof o.toNumber === "function") return readableValue(o.toNumber(), now);
-    if (Array.isArray(v)) {
-      const parts = v.map((x) => readableValue(x, now)).filter((x): x is string => x !== null);
-      return parts.length ? parts.join(", ") : null;
-    }
-    return JSON.stringify(v);
-  }
-  return String(v);
-}

@@ -50,7 +50,6 @@ const TOKEN_HEX: Readonly<Record<string, string>> = {
   "viz-5": "#eda100", "viz-6": "#e87ba4", "viz-7": "#e34948", "viz-8": "#1baf7a",
   "ok-fg": MARK_COLORS.green.ink, "warn-fg": MARK_COLORS.amber.ink, "bad-fg": MARK_COLORS.red.ink, "info-fg": "#1d5aa8", muted: MUTED_INK,
 };
-export const TOKEN_NAMES = Object.keys(TOKEN_HEX);
 
 /** A colour the screen names by a token ("var(--prod-3)") as "#rrggbb" — a hex as it is; null for anything else. */
 export function tokenHex(css: string | null | undefined): string | null {
@@ -68,13 +67,6 @@ export const TONE_LOOK: Readonly<Record<AiCellTone, { fill: string | null; ink: 
   info: { ...MARK_COLORS.blue, bold: false },
   muted: { fill: null, ink: MUTED_INK, bold: false },
 };
-
-/** The tone a cell's fill is ("#rrggbb", any case, with or without the #), read back off a made file — null for any other fill. */
-export function toneOfFill(fill: string | null | undefined): AiCellTone | null {
-  const hex = `#${(fill ?? "").replace(/^#/, "").slice(-6).toLowerCase()}`;
-  const hit = (Object.keys(TONE_LOOK) as AiCellTone[]).find((t) => TONE_LOOK[t].fill === hex);
-  return hit ?? null;
-}
 
 /** A band as it lies over a sheet's columns: from one place to another (1-based, both in). */
 export interface BandRun {

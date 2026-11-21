@@ -1,11 +1,9 @@
 "use server";
 
-import { emitEvent } from "@/lib/server/events";
 import { getCurrentUser, hasPerm, requirePerm } from "@/lib/server/auth";
 import { MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM } from "@/lib/domain/permissions";
 import { userMessage } from "@/lib/server/errors";
 import { getMoMaterial, knownMaterialList, setMoMaterial, voidMoMaterialEntry, type MoMaterialFigureBefore, type MoMaterialView } from "@/lib/server/moMaterial";
-import { fmtQty } from "@/lib/domain/moMaterial";
 
 // The monthly Plan Tracker's 🧱: an order's BOM as last read and the material
 // it actually took. Anyone signed in reads it; entering needs "Material —
@@ -74,15 +72,6 @@ export async function setMoMaterialAction(form: MoMaterialForm): Promise<{ ok: t
   if (!mos || !lines || typeof form.item !== "string") return { ok: false, error: "Fill in the material." };
   try {
     const r = await setMoMaterial({ mos, item: form.item, lines, names: cleanNames(form.names) }, guard.user);
-    const where = r.mos.length === 1 ? r.mos[0] : `${r.mos.length} MOs`;
-    if (r.before.length) {
-      await emitEvent({
-        type: "material.actual",
-        subject: where,
-        summary: `Set the material of ${form.item} on ${where}: ${lines.map((l) => `${l.code} ${l.value === null ? "cleared" : `${fmtQty(l.value)}/unit`}`).join(", ")}`,
-        data: { item: form.item, mos: r.mos, lines },
-      });
-    }
     return { ok: true, mos: r.mos, changed: r.before.length, before: r.before };
   } catch (e) {
     return { ok: false, error: userMessage(e, "save the material") };
@@ -94,8 +83,7 @@ export async function removeMoMaterialEntryAction(id: number): Promise<{ ok: tru
   if (guard.error || !guard.user) return { ok: false, error: guard.error ?? "Sign in again." };
   if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Pick an entry." };
   try {
-    const e = await voidMoMaterialEntry(id, guard.user);
-    await emitEvent({ type: "material.actual", subject: e.mo, summary: `Removed a material entry of ${fmtQty(e.units)} ${e.item} on ${e.mo}`, data: { item: e.item, units: e.units, removed: id } });
+    await voidMoMaterialEntry(id, guard.user);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: userMessage(e, "remove the entry") };

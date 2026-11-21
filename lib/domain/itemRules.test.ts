@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { qualifiesAR, qualifiesMB, itemApplies, eligibleItems, applicableItems, itemEligible, itemOverrides, ospOf, stageItemError, SHEET_ITEMS } from "./constants";
+import { qualifiesAR, qualifiesMB, itemApplies, applicableItems, itemOverrides, ospOf, stageItemError, SHEET_ITEMS } from "./constants";
 
 describe("qualifiesAR — Arrester Bracket rule (KVA 100–300 inclusive)", () => {
   it("accepts the inclusive 100–300 range", () => {
@@ -63,19 +63,6 @@ describe("applicableItems / eligibleItems", () => {
   });
   it("removes manual N/A components", () => {
     expect(applicableItems({ kva: "200", rating: "13.8/0.4|0.23", excludedItems: "TC,AR" })).toEqual(["CF", "TN", "CB", "MB"]);
-  });
-  it("eligibleItems ignores N/A (drives the ⚙ editor list)", () => {
-    expect(eligibleItems({ kva: "200", rating: "13.8/0.4|0.23" })).toEqual(["CF", "TC", "TN", "CB", "AR", "MB"]);
-    // eligibility does not depend on excludedItems
-    expect(eligibleItems({ kva: "50", rating: "13.8/0.4" })).toEqual(["CF", "TC", "TN", "CB"]);
-  });
-  it("a forced-on component counts although the rule skipped it", () => {
-    const o = { kva: "50", rating: "13.8/0.4", includedItems: "AR,MB" };
-    expect(itemEligible("AR", o)).toBe(true);
-    expect(eligibleItems(o)).toEqual(["CF", "TC", "TN", "CB", "AR", "MB"]);
-    expect(applicableItems(o)).toEqual(["CF", "TC", "TN", "CB", "AR", "MB"]);
-    // N/A still wins over a force — the planner unticked it last
-    expect(applicableItems({ ...o, excludedItems: "MB" })).toEqual(["CF", "TC", "TN", "CB", "AR"]);
   });
 });
 

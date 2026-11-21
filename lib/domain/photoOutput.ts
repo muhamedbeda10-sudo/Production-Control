@@ -274,8 +274,6 @@ export function photoReadFormat(line: PhotoLine = "TR") {
     },
   };
 }
-/** The transformers' format — kept by its old name. */
-export const PHOTO_READ_FORMAT = photoReadFormat("TR");
 
 /** The read in a reply: the JSON of its text (the format above), or null
  *  when there is none to trust — refused, cut off, or not JSON. */

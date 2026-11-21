@@ -56,7 +56,7 @@ vi.mock("@/lib/server/weeklyPlanTracker", () => ({ getWeekPlansAsking: h.getWeek
 vi.mock("@/lib/server/takeBack", () => ({ takeBackRecorded: h.takeBackRecorded }));
 vi.mock("@/lib/server/recordingSlot", () => ({ getRecordingSlot: h.slot, getDatedSlot: h.datedSlot }));
 
-import { addOutsidePlanWork, recordOutput, recordTrackerTotal, recordGroupOutput, redeliverReturn, returnToUpstream } from "@/app/worklist/actions";
+import { recordOutput, recordTrackerTotal, recordGroupOutput } from "@/app/worklist/actions";
 
 function form(fields: Record<string, string>): FormData {
   const fd = new FormData();
@@ -515,43 +515,6 @@ describe("tanks (TN) are a quantity, like any other component", () => {
     expect(txWrites).toEqual([expect.objectContaining({ dept: "Painting", item: "TN", qty: 2 })]);
   });
 
-  it("returns a tank from painting as a quantity", async () => {
-    h.prisma.handoverEntry.groupBy.mockResolvedValue([
-      { dept: "Welding", _sum: { qty: 5 } },
-      { dept: "ShotBlast", _sum: { qty: 5 } },
-      { dept: "Painting", _sum: { qty: 0 } },
-    ]);
-    const res = await returnToUpstream(form({ fromDept: "Painting", bom: "B", mo: "MO-1", item: "TN", qty: "1", reason: "leak" }));
-    expect(res.ok).toBe(true);
-  });
-});
-
-describe("returnToUpstream — can only return what is waiting", () => {
-  beforeEach(() => {
-    // the log already holds MO-1 under this BOM: the line is the order's
-    h.prisma.handoverEntry.findFirst.mockResolvedValue({ id: 1 });
-  });
-
-  it("rejects a department with no upstream (Cut)", async () => {
-    const res = await returnToUpstream(form({ fromDept: "Cut", bom: "B", item: "CF", qty: "1", reason: "x" }));
-    expect(res).toEqual({ ok: false, error: "Invalid department." });
-  });
-
-  it("refuses to return more than the queue holds", async () => {
-    // Welding returns upstream to Cut: available = cut(5) − welding(0) = 5
-    h.prisma.handoverEntry.groupBy.mockResolvedValue([
-      { dept: "Cut", _sum: { qty: 5 } },
-      { dept: "Welding", _sum: { qty: 0 } },
-    ]);
-    const res = await returnToUpstream(form({ fromDept: "Welding", bom: "B", mo: "MO-1", item: "CF", qty: "10", reason: "bad weld" }));
-    expect(res).toEqual({ ok: false, error: "Only 5 pcs are waiting in this queue — cannot return 10." });
-  });
-
-  it("requires a reason", async () => {
-    const res = await returnToUpstream(form({ fromDept: "Welding", bom: "B", mo: "MO-1", item: "CF", qty: "1", reason: "" }));
-    expect(res.ok).toBe(false);
-    expect(res.error).toMatch(/reason/);
-  });
 });
 
 /* Recording on the WEEKLY plan's sheet — under the cutting machines on the
@@ -727,27 +690,6 @@ describe("recordGroupOutput — a BOM's merged row", () => {
   });
 });
 
-describe("redeliverReturn", () => {
-  const ret = { id: 5, status: "open", fromDept: "Welding", toDept: "Cut", mo: "MO-1", bom: "B", item: "CF", qty: 3, reason: "burr" };
-
-  it("credits the upstream department and closes the return", async () => {
-    h.prisma.returnEntry.findUnique.mockResolvedValue(ret);
-    openReturns.add(5);
-    const res = await redeliverReturn(form({ id: "5" }));
-    expect(res).toEqual({ ok: true, ledgerId: 1 });
-    expect(txWrites).toEqual([expect.objectContaining({ dept: "Cut", qty: 3, source: "return" })]);
-  });
-
-  it("credits it once when a second screen re-delivers the same return", async () => {
-    h.prisma.returnEntry.findUnique.mockResolvedValue(ret);
-    // both read it open; the first closed it before this write
-    const res = await redeliverReturn(form({ id: "5" }));
-    expect(res).toEqual({ ok: false, error: "Already re-delivered." });
-    expect(txWrites).toEqual([]);
-  });
-});
-
-
 describe("an order on hold takes no record until it is released — every recording path", () => {
   const HELD = { mo: "MO-1", bom: "B-1", line: "TR", planQty: 10, ospCF: 0, ospTC: 0, ospTN: 0, ospCB: 0, excludedItems: null, kva: "1000", rating: null, holdAt: new Date("2026-11-10T08:00:00Z") };
   const REFUSAL = "MO-1 is on hold — release it on the Plan Tracker first.";
@@ -799,18 +741,6 @@ describe("an order on hold takes no record until it is released — every record
     expect(txWrites).toHaveLength(0);
   });
 
-  it("sends nothing back upstream and re-delivers nothing on it", async () => {
-    h.orderHoldError.mockResolvedValue(REFUSAL);
-    h.prisma.masterOrder.findUnique.mockResolvedValue(HELD);
-    h.prisma.handoverEntry.groupBy.mockResolvedValue([{ dept: "Cut", _sum: { qty: 5 } }]);
-    expect(await returnToUpstream(form({ fromDept: "Welding", bom: "B-1", mo: "MO-1", item: "TC", qty: "1", reason: "burr" }))).toEqual({ ok: false, error: REFUSAL });
-    expect(h.orderHoldError).toHaveBeenLastCalledWith("MO-1");
-    h.prisma.returnEntry.findUnique.mockResolvedValue({ id: 5, status: "open", toDept: "Cut", fromDept: "Welding", bom: "B-1", mo: "MO-1", item: "TC", qty: 1, reason: "burr" });
-    openReturns.add(5);
-    expect(await redeliverReturn(form({ id: "5" }))).toEqual({ ok: false, error: REFUSAL });
-    expect(openReturns.has(5)).toBe(true);
-    expect(txWrites).toHaveLength(0);
-  });
 });
 
 describe("one rule for the two finishing stages — every recording path", () => {
@@ -863,30 +793,6 @@ describe("recordGroupOutput — a panel order is not a transformer order", () =>
   });
 });
 
-describe("returnToUpstream — the line is the order's", () => {
-  it("refuses a BOM that is not the MO's, and an MO unknown to the registry and the log", async () => {
-    h.prisma.masterOrder.findUnique.mockResolvedValue({ bom: "B1" });
-    h.prisma.handoverEntry.findFirst.mockResolvedValue(null);
-    h.prisma.planSchedule.findFirst.mockResolvedValue(null);
-    expect(await returnToUpstream(form({ fromDept: "Welding", bom: "B9", mo: "MO-1", item: "CF", qty: "1", reason: "burrs" }))).toEqual({ ok: false, error: "MO-1 is on BOM B1, not B9." });
-    h.prisma.masterOrder.findUnique.mockResolvedValue(null);
-    h.prisma.handoverEntry.findFirst.mockResolvedValue(null);
-    expect(await returnToUpstream(form({ fromDept: "Welding", bom: "B9", mo: "MO-X", item: "CF", qty: "1", reason: "burrs" }))).toEqual({ ok: false, error: "MO-X is not in the orders registry or the log for B9." });
-    expect(h.prisma.handoverEntry.groupBy).not.toHaveBeenCalled();
-    expect(h.prisma.$transaction).not.toHaveBeenCalled();
-  });
-
-  it("takes the plan sheet's spelling of the BOM when a plan holds the MO under it", async () => {
-    // the registry spells it B1; the worklist row comes from a plan that wrote B-1
-    h.prisma.masterOrder.findUnique.mockResolvedValue({ bom: "B1" });
-    h.prisma.handoverEntry.findFirst.mockResolvedValue(null);
-    h.prisma.planSchedule.findFirst.mockResolvedValue({ id: 5 });
-    const res = await returnToUpstream(form({ fromDept: "Welding", bom: "B-1", mo: "MO-1", item: "CF", qty: "1", reason: "burrs" }));
-    expect(res.error ?? "").not.toMatch(/is on BOM/);
-    expect(h.prisma.planSchedule.findFirst).toHaveBeenCalledWith({ where: { bom: "B-1", mo: "MO-1" }, select: { id: true } });
-  });
-});
-
 describe("Fabrication is no longer held to the nesting sheet", () => {
   const ORDER = { mo: "MO-1", bom: "B-1", planQty: 40, ospCF: 0, ospTC: 0, ospTN: 0, ospCB: 0, excludedItems: null, kva: "1000", rating: null };
 
@@ -910,56 +816,8 @@ describe("Fabrication is no longer held to the nesting sheet", () => {
   });
 });
 
-describe("addOutsidePlanWork — Fabrication's own list of work outside the week", () => {
-  const ORDER = { mo: "MO-1", bom: "B-1", line: "TR", status: "open", holdAt: null, planQty: 40, ospCF: 0, ospTC: 0, ospTN: 0, ospCB: 0, excludedItems: null, includedItems: null, kva: "1000", rating: null };
-  const add = (over: Record<string, string> = {}) => addOutsidePlanWork(form({ mo: "mo-1", item: "TN", qty: "10", ...over }));
-
-  beforeEach(() => {
-    h.prisma.masterOrder.findUnique.mockResolvedValue(ORDER);
-    h.prisma.plan.findFirst.mockResolvedValue({ planNo: 35 });
-    h.prisma.planSchedule.findFirst.mockResolvedValue(null);
-    h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 25 } });
-    h.prisma.worklistPush.findUnique.mockResolvedValue(null);
-  });
-
-  it("puts the line on with the Cut key, counting only what is cut from now on", async () => {
-    expect(await add()).toEqual({ ok: true });
-    expect(h.requireDeptEdit).toHaveBeenCalledWith("Cut");
-    expect(h.prisma.worklistPush.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      where: { dept_mo_item: { dept: "Cut", mo: "MO-1", item: "TN" } },
-      create: expect.objectContaining({ dept: "Cut", bom: "B-1", mo: "MO-1", item: "TN", qty: 10, baseDone: 25 }),
-    }));
-  });
-
-  it("adds to what a line already on the list has open, never past what the order owes", async () => {
-    // the Plan Tracker pushed 12 when 20 were cut; 25 are cut now, so 7 are still open
-    h.prisma.worklistPush.findUnique.mockResolvedValue({ qty: 12, baseDone: 20 });
-    expect(await add({ qty: "8" })).toEqual({ ok: true });
-    expect(h.prisma.worklistPush.upsert.mock.calls[0][0].update).toMatchObject({ qty: 15, baseDone: 25 });
-    expect(await add({ qty: "9" })).toEqual({ ok: false, error: "Only 15 TN of MO-1 are still to cut, and 7 are already on the list." });
-  });
-
-  it("refuses more than the order still owes, a line on this week's plan, and an order not open", async () => {
-    expect(await add({ qty: "16" })).toEqual({ ok: false, error: "Only 15 TN of MO-1 are still to cut." });
-    h.prisma.planSchedule.findFirst.mockResolvedValueOnce({ id: 1 });
-    expect((await add()).error).toMatch(/on this week's plan \(plan 35\) — record it on the weekly plan above/);
-    h.prisma.masterOrder.findUnique.mockResolvedValueOnce({ ...ORDER, holdAt: new Date() });
-    expect((await add()).error).toMatch(/on hold/);
-    h.prisma.masterOrder.findUnique.mockResolvedValueOnce(null);
-    expect((await add()).error).toBe("MO-1 is not on the Plan Tracker.");
-    expect(h.prisma.worklistPush.upsert).not.toHaveBeenCalled();
-  });
-
-  it("asks for the Fabrication key", async () => {
-    h.requireDeptEdit.mockResolvedValueOnce({ error: "You do not have permission for this action — ask the admin." });
-    expect((await add()).ok).toBe(false);
-    expect(h.prisma.worklistPush.upsert).not.toHaveBeenCalled();
-  });
-});
-
 describe("a record counts on the day it is typed, with no shift — every recording path", () => {
   const NOW = { date: new Date(`${TODAY}T00:00:00.000Z`), shift: null };
-  const ORDER = { mo: "MO-1", bom: "B-1", planQty: 10, ospCF: 0, ospTC: 0, ospTN: 0, ospCB: 0, excludedItems: null, kva: "1000", rating: null };
 
   it("a total typed in the morning or later lands on today, with no shift", async () => {
     h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 2 } });
@@ -967,25 +825,6 @@ describe("a record counts on the day it is typed, with no shift — every record
     expect(txWrites).toEqual([expect.objectContaining({ ...NOW, qty: 3 })]);
     // the plan it is filed under is the plan of the day it counts on
     expect(h.prisma.plan.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: { planNo: 0, startDate: NOW.date } }));
-  });
-
-  it("a merged line's figure, a return and its re-delivery follow the same day", async () => {
-    h.prisma.masterOrder.findMany.mockResolvedValue([ORDER]);
-    h.prisma.handoverEntry.groupBy.mockResolvedValue([{ mo: "MO-1", dept: "Cut", _sum: { qty: 5 } }]);
-    expect((await recordGroupOutput(form({ dept: "Welding", bom: "B-1", item: "CF", mos: "MO-1", qty: "3" }))).ok).toBe(true);
-    expect(txWrites).toEqual([expect.objectContaining({ ...NOW, mo: "MO-1", qty: 3 })]);
-
-    txWrites.length = 0;
-    h.prisma.handoverEntry.findFirst.mockResolvedValue({ id: 1 });
-    h.prisma.handoverEntry.groupBy.mockResolvedValue([{ dept: "Cut", _sum: { qty: 5 } }, { dept: "Welding", _sum: { qty: 0 } }]);
-    expect((await returnToUpstream(form({ fromDept: "Welding", bom: "B-1", mo: "MO-1", item: "CF", qty: "2", reason: "burr" }))).ok).toBe(true);
-    expect(txWrites).toEqual([expect.objectContaining({ ...NOW, dept: "Cut", qty: -2, source: "return" })]);
-
-    txWrites.length = 0;
-    h.prisma.returnEntry.findUnique.mockResolvedValue({ id: 5, status: "open", fromDept: "Welding", toDept: "Cut", mo: "MO-1", bom: "B-1", item: "CF", qty: 2, reason: "burr" });
-    openReturns.add(5);
-    expect((await redeliverReturn(form({ id: "5" }))).ok).toBe(true);
-    expect(txWrites).toEqual([expect.objectContaining({ ...NOW, dept: "Cut", qty: 2, source: "return" })]);
   });
 
   it("a record that names its day counts on that day — a shift it says is not kept", async () => {

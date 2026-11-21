@@ -2,12 +2,12 @@
 
 import { useEffect } from "react";
 
-// The app's clock (lib/server/clock.ts) when the database's scheduler is not
-// set up: while a page of the app is open and in front, it asks the server now
+// The app's clock (lib/server/clock.ts) when the server's cron is not set
+// up: while a page of the app is open and in front, it asks the server now
 // and then to tick (the server takes at most one tick a minute for the whole
 // plant, however many pages ask). The server says whether pages are still
-// needed — once the scheduler is on, a page asks only rarely, to notice when
-// that changes.
+// needed — once the cron is on, a page asks only rarely, to notice when that
+// changes.
 
 const NEEDED_MS = 5 * 60_000;
 const IDLE_MS = 30 * 60_000;

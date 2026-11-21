@@ -15,8 +15,8 @@ import { formatDateTime } from "@/lib/domain/format";
 import type { InboxItemView } from "@/lib/server/ai/panel";
 
 // The inbox: newest first. An item opens on its own, the whole of the inbox's
-// width — its Markdown (charts included), and the changes it proposes as
-// cards to approve — with nothing else of the list under it, and Back returns
+// width — its Markdown (charts included) — with nothing else of the list
+// under it, and Back returns
 // to the list. Opening an item marks it read. The list is cut into its days —
 // Today, Yesterday, then each day by name — so a line says only its time.
 // Above the list, a filter by what it is, this device's notifications switch, and Mark all read.

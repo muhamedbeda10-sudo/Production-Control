@@ -12,7 +12,6 @@
 // night) — shiftNameOf reads it for them; an admin still changes it there.
 
 import { factoryDayISO } from "./dates";
-import type { ShiftCode } from "./shifts";
 
 export interface RecordingSlot {
   /** The factory day the record counts on. */
@@ -34,5 +33,3 @@ export function datedSlot(dayISO: string | null | undefined, now: Date): Recordi
 /** "day" / "night" / null of a stored shift — a row with none says neither. */
 export type ShiftName = "day" | "night";
 export const shiftNameOf = (shift: string | null | undefined): ShiftName | null => (shift === "S11" ? "night" : shift === "S9" ? "day" : null);
-export const SHIFT_CODE_OF: Record<ShiftName, ShiftCode> = { day: "S9", night: "S11" };
-export const SHIFT_NAME_LABEL: Record<ShiftName, string> = { day: "Day shift", night: "Night shift" };

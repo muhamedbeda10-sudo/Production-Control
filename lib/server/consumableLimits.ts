@@ -5,10 +5,7 @@ import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { factoryDayISO, factoryDayStart } from "@/lib/domain/dates";
 import { departmentLabel, departmentWorkers } from "@/lib/domain/consumables";
 import { getAllWorkers } from "./workers";
-import {
-  ALL_DEPARTMENTS, checkAgainstLimits, expandPerWorker, coversDepartment, departmentsLabel, isLimitBasis, isLimitPeriod,
-  issueUses, parseDepartments, standings, windowsSpan, type LimitBasis, type LimitBreach, type LimitPeriod, type LimitRule, type LimitUse,
-} from "@/lib/domain/consumableLimits";
+import { ALL_DEPARTMENTS, expandPerWorker, departmentsLabel, isLimitBasis, isLimitPeriod, issueUses, parseDepartments, standings, windowsSpan, type LimitBasis, type LimitPeriod, type LimitRule, type LimitUse } from "@/lib/domain/consumableLimits";
 
 // The CONSUMABLES catalogue and limits — the reads. The rules are pure in
 // lib/domain/consumableLimits.ts; this file turns rows into them and counts
@@ -117,33 +114,6 @@ export async function loadUses(fromISO: string, toISO: string, opts: { itemIds?:
     itemId: r.itemId!, department: r.department, dayISO: CAIRO_DAY(r.issuedAt), qty: r.qty.toNumber(),
     workerId: r.workerId, recipientIds: r.recipients.map((x) => x.workerId),
   }));
-}
-
-/** Would this hand-out break a limit? Every rule of the item that covers the
- *  department — several may, and each must hold — counted in its own window
- *  around the day. `workerIds`: the one worker, or every worker of a group
- *  hand-out. `db`: the transaction the hand-out is written in, holding the
- *  item's lock (lockItemLimits), so two hand-outs at once cannot both pass
- *  on the same room. */
-export async function checkIssueLimits(c: { itemId: number | null; department: string; workerIds: readonly number[]; qty: number; dayISO: string; excludeIssueId?: number }, db: Db = prisma): Promise<LimitBreach[]> {
-  if (c.itemId === null) return [];
-  const rules = (await loadRules([c.itemId], [c.department], db)).filter((r) => coversDepartment(r, c.department));
-  const span = windowsSpan(rules, c.dayISO);
-  if (!span) return [];
-  const uses = await loadUses(span.from, span.to, { itemIds: [c.itemId], excludeIssueId: c.excludeIssueId }, db);
-  return checkAgainstLimits(rules, uses, { itemId: c.itemId, department: c.department, workerIds: c.workerIds, dayISO: c.dayISO, qty: c.qty });
-}
-
-/** Arbitrary, fixed: the first key of the advisory locks a catalogue item's
- *  limit checks take (the second is the item's id). */
-const LIMIT_LOCK = 41_207;
-
-/** Hold the item's limits for the rest of the transaction: a second hand-out
- *  of the same item waits until this one is written (or refused), then
- *  counts it. Released when the transaction ends. */
-export async function lockItemLimits(tx: Db, itemId: number | null): Promise<void> {
-  if (itemId === null) return;
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LIMIT_LOCK}::int, ${itemId}::int)`;
 }
 
 // ---------------------------------------------------------------- an item's limits (its popup on the log)

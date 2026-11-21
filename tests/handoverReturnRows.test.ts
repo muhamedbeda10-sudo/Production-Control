@@ -25,7 +25,6 @@ vi.mock("@/lib/server/auth", () => ({ requirePerm: h.requirePerm, requireDeptEdi
 vi.mock("@/lib/server/outputGuard", () => ({ checkOutputChain: async () => null, recheckChainLocked: async () => {}, ChainRefused: class extends Error {}, lockOrder: async () => {}, lockOrders: async () => {}, orderLockKey: (r: { mo?: string | null; bom: string }) => (r.mo ?? "").trim() || `bom:${r.bom}`, sameTotal: (a: number, b: number) => Math.abs(a - b) < 1e-6 }));
 vi.mock("@/lib/server/closeoutMirror", () => ({ mirrorLedgerToCloseoutLog: async () => {}, syncMirroredCloseoutLog: async () => ({ stuck: 0, closedMos: [] }), closedOnCloseoutNotice: () => undefined }));
 vi.mock("@/lib/server/takeBack", () => ({ settleBoxRowsOf: async () => {}, takeBackRecorded: async () => {} }));
-vi.mock("@/lib/server/events", () => ({ emitEvent: async () => {}, listed: (xs: string[]) => xs.join(", ") }));
 
 import { bulkDeleteHandover, bulkSetHandoverDate, deleteHandover, updateHandover } from "@/app/handover/actions";
 

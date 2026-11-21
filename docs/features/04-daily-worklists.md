@@ -8,7 +8,7 @@ One rule for the finishing stages everywhere output is recorded (`stageItemError
 The core frame is never painted.
 Painting recorded before the split was given its Shot Blast twin (migration `20261102120000_shot_blast_split`, source `split`).
 Closed and on-hold orders leave every daily screen — the Welding, Shot Blast and Painting queues and their run order, the Floor — and a line the Plan Tracker sent to a worklist that is already in that queue counts once on the board.
-An order on hold takes no record either, from a worklist, a machine card or a return, until it is released on the Plan Tracker (`holdRefusal` in `lib/domain/hold.ts`; see the Plan Tracker).
+An order on hold takes no record either, from a worklist or a machine card, until it is released on the Plan Tracker (`holdRefusal` in `lib/domain/hold.ts`; see the Plan Tracker).
 **Every department after a line's first is recorded on its Floor page** (`components/FloorMachinesPage.tsx`, `components/FloorList.tsx`, `lib/domain/floorList.ts`, `lib/server/floorList.ts`, tested): Fabrication (the panels' Punching) is recorded on the Plan Tracker, and what it finishes goes down to the next department's page as a line.
 **Fabrication records in both places**: the Plan Tracker's Fab column, and its own Floor page (`/worklist/cut`) — the same figure behind the same key (`cut.edit`), through the same action (`source` "floor").
 Its page lists the lines the weekly plans ask of it by today (`getFabFloorList`, `fabAsks` and `floorFabLines` in `lib/domain/floorList.ts`, tested): a promise is due `leadCut` days before its delivery day (Settings, 4 by default) — the ones due today are the day's plan, the ones whose day has passed with pieces still to cut are the backlog, and the ones not due yet are left out.
@@ -58,7 +58,7 @@ A reminder is **recorded** — and leaves every popup — once the department ha
 **Not ours…** dismisses it with a reason, which its sender is told in their inbox; the sender's department can **Take back** a reminder that still waits.
 The send popup lists what the department sent: the ones waiting, how much of each was recorded since, and how the ones settled in the last day ended.
 Sending and taking back need the sender department's record key, reading and dismissing the key of the department reminded; a reminder records nothing in the Daily log itself (migration `20261119051600_floor_reminders`).
-The assistant reads them with `get_floor_reminders` and sends one with `send_floor_reminder` (undoable: the reminder is taken back), and an automation can listen to **Floor reminder sent** (`floor.reminded`).
+The assistant reads them with `get_floor_reminders`.
 Every department's page shows its lines and nothing else: work is not planned onto machines (the machine board, the sheet jobs and the machine sheets were removed). The panels' Punching, recorded on the LV Plan Tracker, has no lines: its page carries only the Floor's reminders and is left out of the menus.
 The panels' Welding page is gone with their welding stage: `/worklist/welding` is the transformers' alone (`PINNED_LINE`).
 Tanks are recorded as quantities, like every other component: per-piece tank tracking — serials, the welder's ID, the leak-test stage, painting by serial, the barcode tab and the tank page — is removed from the app, with its `leaktest.edit` key and its tables (migration `20261110140000_drop_tank_tracking`).
@@ -79,9 +79,8 @@ A part and a material's code or name filter the popup's cards.
 The Material tab opens the same window to read only (`MoMaterialWindow`).
 The BOMs the window shows are the ones last read (`MoMaterialBom`), kept as they were; nothing reads them again.
 Setting the figures needs **Material — actual** (`material.actual`); nothing goes to the Daily log.
-The assistant reads it with `get_mo_material` and sets it with `set_mo_material` (the MOs named, the codes named or cleared, undoable), behind its own key `ai.act.material` and the person's `material.actual`.
+The assistant reads it with `get_mo_material`.
 It also reads what the 🧱 shows of each order: its colour (green, yellow, red), the BOM codes still blank with the BOM's figure, and each figure against the BOM (`orderMaterialCheck` in `lib/domain/moMaterial.ts`).
-It fixes a yellow or red 🧱 with `fill_mo_material_from_bom`, which gives only the blank BOM codes the BOM's own figure on each MO named and leaves every figure already set, undoable as one change.
-It finds a substitute's code with `find_material_codes` (the codes the 🧱 suggests), and `set_mo_material` refuses a code that is not a material code (`isMaterialCode`).
+It finds a substitute's code with `find_material_codes` (the codes the 🧱 suggests).
 The figures started (migration `20261109170000_material_spec`) from what each order's entries took per unit.
 The **Fabrication** worklist (`/worklist/cut`): the orders on hold and the pieces Welding sent back, then the **weekly plan measured at Fabrication** (one block per delivery day, one row per project, Req and Fab per component, the week picker beside it) — what each day still needs cut, and where the cut pieces are recorded: a click on a Fab cell adds pieces on its MO, under the Cut key, filling the order's earliest unfilled promise first.

@@ -26,10 +26,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.133.0",
     "@prisma/client": "^6.19.3",
-    "@supabase/supabase-js": "^2.112.0",
     "@vercel/blob": "^2.6.1",
-    "@vercel/speed-insights": "^2.0.0",
-    "bidi-js": "^1.1.0",
     "exceljs": "^4.4.0",
     "lucide-react": "^1.25.0",
     "next": "16.4.6",

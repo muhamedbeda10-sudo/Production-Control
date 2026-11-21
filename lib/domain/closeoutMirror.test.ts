@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocationOfNote, familyToLower, followsLedgerDown, isUntouched, mirrorFgCode, mirrorSource, sameProduct, sourceLabel } from "./closeoutMirror";
+import { allocationOfNote, familyToLower, followsLedgerDown, isUntouched, mirrorFgCode, mirrorSource, sameProduct } from "./closeoutMirror";
 
 describe("mirrorSource", () => {
   it("is painting for any painted component, shot blast for the core only", () => {
@@ -51,14 +51,6 @@ describe("isUntouched", () => {
     expect(isUntouched({ closeoutMo: "SF01/MO/1", status: "MO to be close", notes: [] })).toBe(false);
     expect(isUntouched({ closeoutMo: "", status: "Pending", notes: [] })).toBe(false);
     expect(isUntouched({ closeoutMo: "", status: "MO to be close", notes: [{}] })).toBe(false);
-  });
-});
-
-describe("sourceLabel", () => {
-  it("names the born rows and says nothing for a typed one", () => {
-    expect(sourceLabel("painting")).toBe("from Painting");
-    expect(sourceLabel("shotblast")).toBe("from Shot Blast");
-    expect(sourceLabel("manual")).toBeNull();
   });
 });
 

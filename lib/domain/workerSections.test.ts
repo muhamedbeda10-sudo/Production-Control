@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { OPEN_SECTIONS, WORKER_SECTIONS, isRetiredSection, isWorkerSection, normalizeEmpId, sectionDept, sectionLabel } from "./workerSections";
+import { WORKER_SECTIONS, isWorkerSection, normalizeEmpId, sectionDept } from "./workerSections";
 
 describe("normalizeEmpId", () => {
   it("survives how a badge number gets typed on the floor", () => {
@@ -30,15 +30,4 @@ describe("worker sections", () => {
     expect(WORKER_SECTIONS.map((s) => s.label as string)).not.toContain("Quality Control");
   });
 
-  it("retires the panels' welding: kept for its records' names, offered to nobody new", () => {
-    expect(isRetiredSection("WeldingLV")).toBe(true);
-    for (const s of WORKER_SECTIONS) expect(isRetiredSection(s.code), s.code).toBe(s.code === "WeldingLV");
-    expect(isRetiredSection("WeldingTX")).toBe(false);
-    expect(isRetiredSection("nonsense")).toBe(false);
-    // still a section, with its name, for the people once in it
-    expect(isWorkerSection("WeldingLV")).toBe(true);
-    expect(sectionLabel("WeldingLV")).toBe("Welding USS/LV");
-    expect(OPEN_SECTIONS.map((s) => s.code as string)).not.toContain("WeldingLV");
-    expect(OPEN_SECTIONS).toHaveLength(WORKER_SECTIONS.length - 1);
-  });
 });

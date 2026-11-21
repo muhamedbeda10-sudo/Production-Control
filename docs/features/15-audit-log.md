@@ -13,7 +13,7 @@ The log is never trimmed and the app never writes or changes it; the assistant's
 **Who made the change comes from the app** (`lib/db.ts`).
 The app's one database client sets the name for the write's own transaction (`app.actor`, read by the trigger): a write on its own becomes the name's statement and the write in one transaction, and a `$transaction` of either form has the name set first.
 The name is the signed-in person's, or the person the assistant acts for, marked as its doing (`lib/server/auditActor.ts`).
-The app's own work — the automations' tick, the hourly clock, the syncs — is signed "The app's clock" (`runAsSystem`), whoever's open page happened to send the tick; an automation still writes as its owner.
+The app's own work — the hourly clock, the syncs — is signed "The app's clock" (`runAsSystem`), whoever's open page happened to send the tick.
 A write made outside the app (a script, a console) carries no name and reads "Not named".
 
 **History, in the screens** (`components/HistoryModal.tsx`, `lib/domain/audit.ts`, tested).

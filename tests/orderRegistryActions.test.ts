@@ -14,7 +14,6 @@ const h = vi.hoisted(() => {
       handoverEntry: { groupBy: fn() },
       $transaction: vi.fn(async (f: ((t: typeof tx) => Promise<unknown>) | Promise<unknown>[]) => (typeof f === "function" ? f(tx) : Promise.all(f))),
     },
-    emitEvent: fn(),
     guard: fn(),
     me: fn(),
     getActiveLine: fn(),
@@ -24,10 +23,6 @@ const h = vi.hoisted(() => {
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
-vi.mock("@/lib/server/events", () => ({
-  emitEvent: h.emitEvent,
-  listed: (items: readonly string[], max = 3) => (items.length <= max ? items.join(", ") : `${items.slice(0, max).join(", ")} +${items.length - max} more`),
-}));
 vi.mock("@/lib/server/auth", () => ({ requirePerm: h.guard, requireAdmin: h.guard, getCurrentUser: h.me, hasPerm: (u: { perms: string[] }, key: string) => !u.perms || u.perms.includes(key) }));
 vi.mock("@/lib/server/line", () => ({ getActiveLine: h.getActiveLine }));
 vi.mock("@/lib/server/orderDelete", () => ({ orderDeletePreview: vi.fn() }));
@@ -65,32 +60,12 @@ describe("importMonthlyAction", () => {
     return fd;
   };
 
-  it("records the import and, as a close, the orders it took out with history behind them", async () => {
+  it("hands back what the import did, the orders it took out included", async () => {
     h.importMonthlyPlan.mockResolvedValue({
       ok: true, added: 3, updatedMos: 1, preview: false,
       removed: [{ mo: "SF01/MO/7", action: "closed" }, { mo: "SF01/MO/8", action: "deleted" }, { mo: "SF01/MO/9", action: "closed" }],
     });
-    expect(await importMonthlyAction(importForm())).toMatchObject({ ok: true, added: 3 });
-    expect(h.emitEvent).toHaveBeenCalledTimes(2);
-    expect(h.emitEvent.mock.calls[0][0]).toMatchObject({ type: "plan.imported", data: { kind: "monthly", month: "October 2026", removed: 3 } });
-    expect(h.emitEvent.mock.calls[1][0]).toEqual({
-      type: "order.closed",
-      subject: "SF01/MO/7, SF01/MO/9",
-      summary: "Closed SF01/MO/7, SF01/MO/9 — not on the October 2026 plan any more",
-      data: { mos: ["SF01/MO/7", "SF01/MO/9"], reason: "import" },
-    });
-  });
-
-  it("records no close when nothing was closed, and nothing at all for a preview", async () => {
-    h.importMonthlyPlan.mockResolvedValue({ ok: true, added: 1, updatedMos: 0, preview: false, removed: [{ mo: "SF01/MO/8", action: "deleted" }] });
-    await importMonthlyAction(importForm());
-    expect(h.emitEvent).toHaveBeenCalledTimes(1);
-    expect(h.emitEvent.mock.calls[0][0]).toMatchObject({ type: "plan.imported" });
-
-    h.emitEvent.mockClear();
-    h.importMonthlyPlan.mockResolvedValue({ ok: true, added: 1, preview: true, removed: [{ mo: "SF01/MO/7", action: "closed" }] });
-    await importMonthlyAction(importForm(true));
-    expect(h.emitEvent).not.toHaveBeenCalled();
+    expect(await importMonthlyAction(importForm())).toMatchObject({ ok: true, added: 3, removed: [{ mo: "SF01/MO/7" }, { mo: "SF01/MO/8" }, { mo: "SF01/MO/9" }] });
   });
 
   it("refuses a sheet the form sent under the other line than the page's address", async () => {
@@ -181,14 +156,12 @@ describe("setOrderHold — a hold stops every record on the order, so a release 
     h.prisma.masterOrder.findMany.mockResolvedValue([{ mo: "A", status: "open", line: "TR", holdAt: null }, { mo: "B", status: "closed", line: "TR", holdAt: null }]);
     expect(await setOrderHold(form({ mos: "A,B", hold: "true", note: "no steel" }))).toEqual({ ok: true });
     expect(h.prisma.masterOrder.updateMany).toHaveBeenCalledWith({ where: { mo: { in: ["A"] } }, data: { holdAt: expect.any(Date), holdNote: "no steel", holdBy: "Sara" } });
-    expect(h.emitEvent).toHaveBeenCalledWith(expect.objectContaining({ type: "order.held", data: { mos: ["A"], note: "no steel" } }));
   });
 
   it("a release also lifts the hold of an order closed since, and leaves a closed order that was never held alone", async () => {
     h.prisma.masterOrder.findMany.mockResolvedValue([{ mo: "A", status: "closed", line: "TR", holdAt: at }, { mo: "B", status: "closed", line: "TR", holdAt: null }, { mo: "C", status: "open", line: "TR", holdAt: at }]);
     expect(await setOrderHold(form({ mos: "A,B,C", hold: "false" }))).toEqual({ ok: true });
     expect(h.prisma.masterOrder.updateMany).toHaveBeenCalledWith({ where: { mo: { in: ["A", "C"] } }, data: { holdAt: null, holdNote: null, holdBy: null } });
-    expect(h.emitEvent).toHaveBeenCalledWith(expect.objectContaining({ type: "order.released", data: { mos: ["A", "C"] } }));
   });
 });
 
@@ -205,7 +178,6 @@ describe("setOrderStatus — closing and reopening by hand", () => {
     expect(h.prisma.masterOrder.updateMany.mock.calls.map((c) => c[0])).toEqual([
       { where: { mo: { in: ["SF01/MO/1", "SF01/MO/2"] } }, data: { status: "open", closedAt: null, autoCloseOff: false, autoClosedAt: null } },
     ]);
-    expect(h.emitEvent).toHaveBeenCalledWith(expect.objectContaining({ type: "order.reopened", data: { mos: ["SF01/MO/1", "SF01/MO/2"], reason: "tracker" } }));
 
     h.prisma.masterOrder.updateMany.mockClear();
     await setOrderStatus(form("closed"));

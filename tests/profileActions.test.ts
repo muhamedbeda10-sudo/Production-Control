@@ -78,13 +78,6 @@ describe("setAvatar", () => {
     expect(h.del).not.toHaveBeenCalled();
   });
 
-  it("refuses on Vercel with no Blob store rather than lose the photo with the next deployment", async () => {
-    vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
-    vi.stubEnv("VERCEL", "1");
-    expect((await setAvatar(photo())).error).toMatch(/not configured/);
-    expect(h.update).not.toHaveBeenCalled();
-  });
-
   it("stores the photo by what its bytes are, whatever the browser called it", async () => {
     expect(await setAvatar(photo("image/png"))).toEqual({ ok: true });
     expect(h.put).toHaveBeenCalledWith(expect.stringMatching(/\.jpg$/), expect.any(Buffer), expect.objectContaining({ contentType: "image/jpeg" }));

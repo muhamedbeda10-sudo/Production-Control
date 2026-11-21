@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDaysISO, daysBetweenISO, fitSlicerTicks, presetRange, slicerPresets, slicerRangeLabel, slicerTicks, weekStartISO } from "./dateSlicer";
+import { addDaysISO, daysBetweenISO, fitSlicerTicks, presetRange, slicerPresets, slicerTicks, weekStartISO } from "./dateSlicer";
 
 describe("date slicer arithmetic", () => {
   const today = "2026-09-28"; // a Monday
@@ -51,10 +51,6 @@ describe("date slicer arithmetic", () => {
     expect(turn.map((t) => t.label)).toContain("Jan 2026");
     // unmeasured: every label
     expect(fitSlicerTicks(year, 0)).toHaveLength(12);
-  });
-  it("reads a range out loud", () => {
-    expect(slicerRangeLabel("2026-09-22", "2026-09-28")).toBe("Tue 22 Sep → Mon 28 Sep · 7 days");
-    expect(slicerRangeLabel("2026-09-28", "2026-09-28")).toBe("Mon 28 Sep");
   });
 });
 

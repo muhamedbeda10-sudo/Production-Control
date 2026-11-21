@@ -55,12 +55,6 @@ export function productColor(name: string | null | undefined): string {
   return s === null ? "var(--prod-other)" : `var(--prod-${s})`;
 }
 
-/** The ink for text drawn ON the product's colour (a stack segment's label). */
-export function productInk(name: string | null | undefined): string {
-  const s = productSlot(name);
-  return s === null ? "var(--prod-other-ink)" : `var(--prod-${s}-ink)`;
-}
-
 /** A tracker component's colour (CF → Core Frame's). */
 export function itemColor(item: Item): string {
   return productColor(ITEM_PRODUCT[item]);

@@ -1,17 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { materialTotals, entryMaterialState, extraCodeError, isMaterialCode, plannedUnits, versusBom, combineMaterialStates, specError, specLinesOf, sharedFigure, orderMaterialCheck, partMaterialRows } from "./moMaterial";
-
-describe("isMaterialCode", () => {
-  it("takes sheets and bars by prefix, and codes the Material tab knows", () => {
-    expect(isMaterialCode("c-shr-003")).toBe(true);
-    expect(isMaterialCode("C-SAB-65X65")).toBe(true);
-    expect(isMaterialCode("T-SSS-5MM")).toBe(true);
-    expect(isMaterialCode("C-STR-010")).toBe(false);
-    expect(isMaterialCode("FB-022-12008")).toBe(false);
-    expect(isMaterialCode("X-ODD-1", new Set(["X-ODD-1"]))).toBe(true);
-    expect(isMaterialCode("")).toBe(false);
-  });
-});
+import { materialTotals, entryMaterialState, extraCodeError, plannedUnits, versusBom, combineMaterialStates, specError, specLinesOf, sharedFigure, orderMaterialCheck, partMaterialRows } from "./moMaterial";
 
 describe("plannedUnits", () => {
   it("is the order's quantity less what is outsourced, none when N/A", () => {

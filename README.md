@@ -49,7 +49,7 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 13. ~~The Planning & Production dashboard~~ — removed with the standard times (21 Nov 2026)
 15. [Audit log](docs/features/15-audit-log.md)
 18. [3D Floor](docs/features/18-3d-floor.md)
-19. [Weekly plan by e-mail](docs/features/19-email-plan-import.md)
+19. ~~Weekly plan by e-mail~~ — removed with the assistant's write tools (21 Nov 2026)
 
 ## Validation against the workbook
 The pure logic is checked cell-for-cell against the workbook's own computed sheets:

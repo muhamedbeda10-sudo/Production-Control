@@ -81,15 +81,6 @@ function sheetKey(o: SheetPlaced, due?: FirstDue): SheetKey {
 const compareKeys = (a: SheetKey, b: SheetKey) =>
   cmp(a[0], b[0]) || cmp(a[1], b[1]) || (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0) || cmp(a[3], b[3]) || cmp(a[4], b[4]) || a[5] - b[5];
 
-/** Sort comparator of the fill order: the first weekly promise (earliest
- *  first; none last), then the plan month (oldest first; none last), the
- *  line's plan (the main one before the meter boxes'), the sheet the row was
- *  read from (oldest first; none last), its row, and the order it was added
- *  in for orders no sheet placed. Sorting a long list, use sortInFillOrder. */
-export function compareFillOrder(a: SheetPlaced, b: SheetPlaced, due?: FirstDue): number {
-  return compareKeys(sheetKey(a, due), sheetKey(b, due));
-}
-
 /** The list in the fill order (compareFillOrder), each key worked out once. */
 export function sortInFillOrder<T extends SheetPlaced>(list: readonly T[], due?: FirstDue): T[] {
   return list.map((o) => ({ o, k: sheetKey(o, due) })).sort((a, b) => compareKeys(a.k, b.k)).map((x) => x.o);

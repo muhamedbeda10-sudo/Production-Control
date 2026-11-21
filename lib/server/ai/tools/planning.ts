@@ -23,7 +23,7 @@ const onTracker = (mo: string, line: "TR" | "LV") => orderHref({ mo, line });
 export function trackerSummaryTool(loaders = { tr: getMasterTracker, lv: getLvTracker }): ReadTool<Input> {
   return {
     kind: "read", cacheable: true, name: "get_tracker_summary", title: "Checking the production plan and priorities",
-    description: "The monthly Plan Tracker's exact calculated totals, stage cards and progress bottlenecks for TR or LV. Uses the SAME filters and calculations as the screen, including OSP, excluded components and the core frame's shot blast. Use for plan summaries, totals, filtered orders and production-control priorities instead of re-creating completion with SQL. usePageFilters=true means the monthly tracker currently beside this chat; explicit filters override it. Totals cover ALL matching orders; attention is a bounded list, not the total. Bottlenecks describe progress, not proven causes of delay. No due-date forecast is included; use the worklists and the load profile to investigate timing and capacity.",
+    description: "The monthly Plan Tracker's exact calculated totals, stage cards and progress bottlenecks for TR or LV. Uses the SAME filters and calculations as the screen, including OSP, excluded components and the core frame's shot blast. Use for plan summaries, totals, filtered orders and production-control priorities instead of re-creating completion with SQL. usePageFilters=true means the monthly tracker currently beside this chat; explicit filters override it. Totals cover ALL matching orders; attention is a bounded list, not the total. Bottlenecks describe progress, not proven causes of delay. No due-date forecast is included; use the worklists to investigate timing.",
     schema: { type: "object", additionalProperties: false, properties: {
       line: { type: "string", enum: ["TR", "LV"] }, usePageFilters: { type: "boolean" }, filters: TRACKER_FILTER_SCHEMA,
       detailLimit: { type: "integer", minimum: 1, maximum: 30 },
@@ -34,7 +34,7 @@ export function trackerSummaryTool(loaders = { tr: getMasterTracker, lv: getLvTr
       if (!canSeePath(ctx.hidden, "/tracker", line)) return { ok: false, text: `The ${line === "LV" ? "LV panels'" : "transformers'"} Plan Tracker is not opened for this person.` };
       let filters: TrackerFilters = {};
       if (input.usePageFilters) {
-        if (!ctx.page || ctx.page.path !== "/tracker" || ctx.page.filters.view === "weekly") return { ok: false, text: "No monthly tracker is open. Specify the scope explicitly, or use the weekly-plan tools for a weekly plan." };
+        if (!ctx.page || ctx.page.path !== "/tracker" || ctx.page.filters.view === "weekly") return { ok: false, text: "No monthly tracker is open. Specify the scope explicitly (the weekly plan is not summarised here)." };
         if (ctx.line && line !== ctx.line) return { ok: false, text: "The page belongs to the other production line. Specify filters explicitly instead of mixing the two scopes." };
         filters = Object.fromEntries(Object.keys(TRACKER_FILTER_SCHEMA.properties).flatMap((key) => key in ctx.page!.filters ? [[key, ctx.page!.filters[key]]] : []));
       }

@@ -90,11 +90,6 @@ function gridOf(head: readonly (readonly ReadCell[])[], body: readonly (readonly
   return { grid: [header, ...bodyGrid.map((row) => shown.map((c) => (row[c]?.first ? value(row[c].text) : "")))], over };
 }
 
-/** The table as a header row and its rows of text. */
-export function screenGrid(head: readonly (readonly ReadCell[])[], body: readonly (readonly ReadCell[])[]): string[][] {
-  return gridOf(head, body).grid;
-}
-
 /** A band as the screens write theirs: a component's code before its name
  *  ("TN Tank") is the band's short name, and a component or a product keeps
  *  its colour (lib/domain/productColors.ts); any other band is plain. */

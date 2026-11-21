@@ -24,16 +24,3 @@ export function registration(): Promise<ServiceWorkerRegistration | null> {
     .catch(() => null);
   return reg;
 }
-
-/** Ask for permission — call from a click. */
-export async function askNotify(): Promise<NotifyPerm> {
-  if (notifyPerm() === "unsupported") return "unsupported";
-  const p = await Notification.requestPermission();
-  if (p === "granted") void registration();
-  return p;
-}
-
-/** Register the worker early when permission is already there. */
-export function prepareNotify() {
-  if (notifyPerm() === "granted") void registration();
-}

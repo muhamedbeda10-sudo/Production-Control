@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { importWeeklyPlan, type ImportResult } from "@/lib/server/import";
 import { parseISODate } from "@/lib/domain/dates";
 import { requirePerm } from "@/lib/server/auth";
-import { emitEvent } from "@/lib/server/events";
 import { userMessage } from "@/lib/server/errors";
 
 export async function importPlanAction(formData: FormData): Promise<ImportResult> {
@@ -26,7 +25,6 @@ export async function importPlanAction(formData: FormData): Promise<ImportResult
     const res = await importWeeklyPlan(buffer, planNo, startDate, sheet);
     if (res.ok) {
       revalidatePath("/import");
-      await emitEvent({ type: "plan.imported", subject: `Weekly plan ${planNo}`, summary: `Imported weekly plan ${planNo} (week of ${startStr})`, data: { kind: "weekly", planNo, startDate: startStr } });
     }
     return res;
   } catch (e) {

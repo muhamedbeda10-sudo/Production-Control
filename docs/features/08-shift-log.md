@@ -29,8 +29,7 @@ Each row opens attendance or stops for editing; the date field also opens older 
 Delete day (or Delete selected) removes attendance, notes, stops and daily hour totals in one transaction for the confirmed dates and departments, requiring recording permission for all of them.
 Production output and worker profiles are retained.
 Recording needs `shifts.<dept>`; viewing is free, and the save action itself refuses a worker still not set, and a row under a department the worker is not registered in (a worker moved or retired since keeps the rows already recorded).
-The assistant's `record_shift_day` follows the same rule: workers it is not told about are refused, not guessed, unless the person says what the `rest` of them get (day, night, absent, or `usual` — each on his usual shift) — an automation that records shifts has to say it in its instruction.
-The assistant reads each worker's usual shift with the day (`get_shift_day`) and sets it with `add_worker` / `update_worker`.
+The assistant reads each worker's usual shift with the day (`get_shift_day`).
 The vacation rule applies to today only: the workers list keeps when a vacation ends, not when it began.
 **Work centres**: a Fabrication worker is booked to the centre he was on — laser / punch, bending or fin folding — his section's by default (Channels book to bending), changed on the row when he moved that day, so each centre's man-hours can be set against what it produced.
 **Machine stops** (a view of the shift log, from the Shifts menu in the green bar): choose start/end clock times and the app computes duration to the minute.
@@ -39,7 +38,7 @@ Open incidents remain visible on subsequent days with elapsed duration.
 **Still open** clears a previously guessed end.
 Notes can be updated while it stays open.
 A dated repair can span multiple days; daily losses and available machine hours count only its actual overlap with each factory day (up to now while open).
-Previously recorded rows without an explicit end date keep their original start-day booking; a timed stop recorded through the assistant carries its end date too (the next day when it crosses midnight) and is refused while its end is still to come.
+Previously recorded rows without an explicit end date keep their original start-day booking.
 Open rows store `isOpen=true`, no end and `hours=0` as a marker; loaders calculate live elapsed hours, so that marker must never be reported as zero downtime.
 A clock end earlier than the start automatically suggests the next date; adjust **End date** when needed.
 Choose **Other equipment** to type an unlisted asset's name and department (and work centre for Fabrication); it is logged without creating a schedulable machine.
@@ -47,7 +46,6 @@ The table, the editor and the assistant's sheet keep the range.
 Timed stops cannot overlap on the same asset, including across midnight; older duration-only rows retain their hours and can be corrected without inventing times.
 Why — one of the plant's codes (`lib/domain/downtime.ts`: breakdown mechanical / electrical, no material, no operator, no drawing or program, setup, quality, power or air, planned maintenance, other) with an optional note; each stop can be corrected in place (hours, cause and note) or deleted on its own.
 Recording needs the machine's department's `shifts.<dept>`.
-The assistant records and deletes them too (`record_machine_stop`, `delete_machine_stop`), never guessing a reason.
 **Shift hours** (Shifts → Shift hours, admin): what the day shift, the night shift and each shift's overtime are worth.
 Every man-hour the app counts is measured with them — the shift log's day, a machine's crew — so a new roster is a setting, not a code change.
 A day already recorded keeps the shift it was recorded under and is re-counted with the new hours.

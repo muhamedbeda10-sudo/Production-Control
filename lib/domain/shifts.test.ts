@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CENTERS, DEPT_CENTRES, ROSTER_DEPTS, ROSTER_DEPT_LINE, isRosterDept, centreOf, machineWorkCentre, ROUTING, SHIFTS, attendanceLine, attendanceOf, centerShares, dayTotals, isRestChoice, otherShift, overtimeFits, restLine, shiftCodeOr, usualAttendance, roundOvertime, shiftSplit, hoursOfShift, isShiftCode, isShiftDept, lineHours, routeFor } from "./shifts";
-import { SHEET_ITEMS } from "./constants";
+import { DEPT_CENTRES, ROSTER_DEPTS, ROSTER_DEPT_LINE, isRosterDept, centreOf, machineWorkCentre, SHIFTS, attendanceLine, attendanceOf, dayTotals, otherShift, overtimeFits, shiftCodeOr, roundOvertime, shiftSplit, hoursOfShift, isShiftCode, lineHours } from "./shifts";
 
 describe("lineHours", () => {
   it("is the shift plus overtime, nothing when absent", () => {
@@ -39,35 +38,7 @@ describe("the plant's shape", () => {
     expect(isRosterDept("PaintingLV")).toBe(true);
     expect(ROSTER_DEPTS.filter((d) => ROSTER_DEPT_LINE[d] === "LV")).toEqual(["Punching", "Bending", "PaintingLV"]);
   });
-  it("has machines in fabrication, shot blast and painting; welding has partitions", () => {
-    expect(CENTERS.Welding).toEqual(["Zone"]);
-    expect(isShiftDept("LeakTest")).toBe(false);
-  });
-  it("routes every sheet component through cutting first, the tank through fins last", () => {
-    for (const it of SHEET_ITEMS) expect(ROUTING[it][0]).toBe("Cutting");
-    expect(ROUTING.TN).toEqual(["Cutting", "Bending", "Fins"]);
-    expect(ROUTING.TC).toEqual(["Cutting"]);
-  });
 
-  it("gives a department outside fabrication its one centre as the whole route", () => {
-    expect(routeFor("Painting", "TN")).toEqual(["Line"]);
-    expect(routeFor("Welding", "CF")).toEqual(["Zone"]);
-    expect(routeFor("Cut", "TN")).toEqual(["Cutting", "Bending", "Fins"]);
-    expect(routeFor("Cut", "AR")).toEqual(["Cutting"]); // no routing figures — cut only
-  });
-
-  it("splits a piece's stage hours over its own centres, by the crew that does the work", () => {
-    const tank = centerShares("Cut", "TN");
-    expect(Object.keys(tank)).toEqual(["Cutting", "Bending", "Fins"]);
-    expect(Object.values(tank).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
-    expect(tank.Cutting).toBeCloseTo(15 / 33, 6);
-    expect(tank.Fins).toBeCloseTo(10 / 33, 6);
-    // a top cover never sees a press, so its whole cut is cutting
-    expect(centerShares("Cut", "TC")).toEqual({ Cutting: 1 });
-    // a core frame shares between the two centres it does pass
-    expect(centerShares("Cut", "CF").Bending).toBeCloseTo(8 / 23, 6);
-    expect(centerShares("Painting", "TN")).toEqual({ Line: 1 });
-  });
 });
 
 describe("shift hours the planner sets", () => {
@@ -111,24 +82,6 @@ describe("who came on which shift", () => {
     expect(attendanceLine("night", { shift: "S9", overtimeH: 3 })).toEqual({ present: true, shift: "S11", overtimeH: 0 });
     expect(attendanceLine("absent", { overtimeH: 3 })).toEqual({ present: false, shift: "S9", overtimeH: 0 });
     expect(attendanceLine("day", { overtimeH: 0 }, true)).toEqual({ present: false, shift: "S9", overtimeH: 0 });
-  });
-
-  it("sets the rest to one shift, to absent, or each to his usual shift", () => {
-    expect(usualAttendance("S9")).toBe("day");
-    expect(usualAttendance("S11")).toBe("night");
-    expect(restLine("usual", "S11")).toEqual({ present: true, shift: "S11", overtimeH: 0 });
-    expect(restLine("usual", "S9")).toEqual({ present: true, shift: "S9", overtimeH: 0 });
-    // a named choice is the same for everyone, whatever his usual shift
-    expect(restLine("day", "S11")).toEqual({ present: true, shift: "S9", overtimeH: 0 });
-    expect(restLine("absent", "S11")).toEqual({ present: false, shift: "S9", overtimeH: 0 });
-    // overtime stays on the shift already picked, and goes with a change of shift
-    expect(restLine("usual", "S11", { shift: "S11", overtimeH: 3 })).toEqual({ present: true, shift: "S11", overtimeH: 3 });
-    expect(restLine("usual", "S11", { shift: "S9", overtimeH: 3 })).toEqual({ present: true, shift: "S11", overtimeH: 0 });
-    expect(isRestChoice("usual")).toBe(true);
-    expect(isRestChoice("day")).toBe(true);
-    expect(isRestChoice("unset")).toBe(false);
-    // a night man on vacation stays absent when the rest are put on their usual shift
-    expect(restLine("usual", "S11", { overtimeH: 0 }, true)).toEqual({ present: false, shift: "S9", overtimeH: 0 });
   });
 
   it("swaps a crew's shift, and reads an unknown stored shift as days", () => {

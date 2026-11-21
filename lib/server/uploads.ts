@@ -4,32 +4,20 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { BlobError, BlobNotFoundError, BlobRequestAbortedError, BlobServiceNotAvailable, BlobServiceRateLimited, del, get, put } from "@vercel/blob";
 import { getCurrentUser } from "@/lib/server/auth";
 import { contentDisposition } from "@/lib/domain/download";
-import { IMAGE_EXTENSIONS, IMAGE_EXT_OF, MAX_UPLOAD_BYTES, SNIFF_BYTES, UPLOAD_TYPES, cleanUploadName, contentProblem, sniffImage, sniffUpload, uploadExt, uploadProblem } from "@/lib/domain/uploadFiles";
+import { UPLOAD_TYPES, uploadExt } from "@/lib/domain/uploadFiles";
 
-// Photos and files people attach — on a worklist note, their own round button —
-// stored one way for both, and opened only by someone signed in who may see them.
+// The files people attach — today a person's own photo on their round button;
+// a worklist note's photos from before are still served — opened only by
+// someone signed in.
 //
 // Where they are kept:
-//  - Vercel Blob when the deployment has a store. A PRIVATE store keeps them
-//    behind the app: the address stored is the app's own /files/<path>, which
-//    checks the session
-//    before it reads the blob with the store's token. A store made public
-//    takes public blobs only — those still work, at an unguessable address,
-//    until the store is replaced by a private one (DEPLOY.md).
-//  - on a machine without a store, a folder of the app's own, served by
-//    app/uploads/<folder>/[name] with the same checks;
-//  - on Vercel before a store is set up, photos only, kept inline in the row.
-//
-// Nothing is stored before its first bytes are checked against its name
-// (lib/domain/uploadFiles sniffUpload): the type it is kept and served with is
-// the server's, never what the browser said.
-
-export interface StoredFile {
-  url: string;
-  name: string;
-  size: number;
-  type: string;
-}
+//  - on the server's disk (the app's own uploads/ folder, a persistent volume
+//    in production), served by app/uploads/<folder>/[name] with the checks;
+//  - in a Vercel Blob store when BLOB_READ_WRITE_TOKEN is set. A PRIVATE store
+//    keeps them behind the app: the address stored is the app's own
+//    /files/<path>, which checks the session before it reads the blob with the
+//    store's token. A store made public takes public blobs only — those still
+//    work, at an unguessable address.
 
 export type UploadFolder = "notes" | "avatars";
 export const UPLOAD_FOLDERS: readonly UploadFolder[] = ["notes", "avatars"];
@@ -37,31 +25,6 @@ export const isUploadFolder = (v: string): v is UploadFolder => (UPLOAD_FOLDERS 
 
 /** The app's own address of a file in a private Blob store. */
 export const PRIVATE_PREFIX = "/files/";
-
-const MAX_DB_IMAGE_BYTES = 2 * 1024 * 1024; // DB fallback: compressed images only
-
-/** A file's bytes, checked: allowed by name and size, and its content what
- *  its name says. The type and extension it is kept under come from here.
- *  A photo-only upload (a worklist note) goes by its bytes alone: a phone or
- *  the assistant names a picture whatever it likes. */
-export async function checkedUpload(f: File, imagesOnly = false): Promise<{ ok: true; bytes: Buffer; ext: string; type: string; name: string } | { ok: false; error: string }> {
-  const name = cleanUploadName(f.name);
-  if (imagesOnly) {
-    if (f.size > MAX_UPLOAD_BYTES) return { ok: false, error: `"${name}" is larger than 10 MB.` };
-    const bytes = Buffer.from(await f.arrayBuffer());
-    const type = sniffImage(new Uint8Array(bytes.subarray(0, SNIFF_BYTES)));
-    if (!type) return { ok: false, error: `"${name}" is not an image.` };
-    return { ok: true, bytes, ext: IMAGE_EXT_OF[type], type, name };
-  }
-  const why = uploadProblem(f);
-  if (why) return { ok: false, error: why };
-  const bytes = Buffer.from(await f.arrayBuffer());
-  const head = new Uint8Array(bytes.subarray(0, SNIFF_BYTES));
-  const bad = contentProblem(f.name, head);
-  if (bad) return { ok: false, error: bad };
-  const known = sniffUpload(f.name, head)!;
-  return { ok: true, bytes, ext: known.ext, type: known.type, name };
-}
 
 // ---- Blob: private first, public only where the store takes nothing else ----
 
@@ -97,37 +60,11 @@ async function putBlob(folder: UploadFolder, ext: string, bytes: Buffer, type: s
 /** Store one checked file; its address. */
 async function storeOne(folder: UploadFolder, ext: string, bytes: Buffer, type: string): Promise<string> {
   if (process.env.BLOB_READ_WRITE_TOKEN) return putBlob(folder, ext, bytes, type);
-  if (process.env.VERCEL) return `data:${type};base64,${bytes.toString("base64")}`;
   const dir = path.join(/*turbopackIgnore: true*/ process.cwd(), "uploads", folder);
   await mkdir(dir, { recursive: true });
   const name = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
   await writeFile(path.join(dir, name), bytes);
   return `/uploads/${folder}/${name}`;
-}
-
-/** Store the files — all of them, or none: the first one refused stops it
- *  before anything is written. */
-export async function storeUploads(files: readonly File[], folder: UploadFolder, opts: { imagesOnly?: boolean; noInline?: boolean } = {}): Promise<{ ok: true; files: StoredFile[] } | { ok: false; error: string }> {
-  const dbImagesOnly = !process.env.BLOB_READ_WRITE_TOKEN && !!process.env.VERCEL; // ephemeral filesystem — images inline, documents refused
-  // a row that must stay small takes no inline photo: refused clearly instead
-  if (dbImagesOnly && opts.noInline && files.length > 0) return { ok: false, error: "Photo storage is not configured — ask the admin." };
-  const checked = [];
-  for (const f of files) {
-    const c = await checkedUpload(f, opts.imagesOnly);
-    if (!c.ok) return c;
-    const image = IMAGE_EXTENSIONS.has(c.ext);
-    if (dbImagesOnly) {
-      if (!image) return { ok: false, error: `"${c.name}" — document storage is not configured yet (Vercel Blob); photos still work.` };
-      if (c.bytes.length > MAX_DB_IMAGE_BYTES) return { ok: false, error: `"${c.name}" is too large to store without Blob storage — max 2 MB per photo.` };
-    }
-    checked.push(c);
-  }
-  const stored: StoredFile[] = [];
-  for (const c of checked) {
-    const url = await storeOne(folder, c.ext, c.bytes, c.type);
-    stored.push({ url, name: c.name, size: c.bytes.length, type: c.type });
-  }
-  return { ok: true, files: stored };
 }
 
 /** Store bytes already checked by the caller (an avatar, shrunk and typed). */

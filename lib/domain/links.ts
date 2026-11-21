@@ -25,11 +25,6 @@ export function trackerHref(planNo = 0, view?: string, line?: ProductLine): stri
   return s ? `/tracker?${s}` : "/tracker";
 }
 
-/** A line's Plan Tracker on its orders on hold. */
-export function trackerHoldHref(line: ProductLine): string {
-  return `/tracker?status=hold&${LINE_PARAM}=${line}`;
-}
-
 /** A /trace link for one MO or BOM, carrying the origin so the trip back lands
  *  on the table it started from. `mo` wins when both are given — that is the
  *  narrower scope, and it is what the trace page itself prefers. `line` names
@@ -80,11 +75,3 @@ export function orderLanding(
   }
   return { to: "tracker", line: target.line, text, closed: found.open === 0 };
 }
-
-/** The Close-out log over a period (every day when `fromISO` is null), on a line. */
-export function closeoutLogHref(fromISO: string | null, toISO: string, line?: ProductLine): string {
-  const qs = new URLSearchParams({ day: fromISO ? (fromISO === toISO ? fromISO : `${fromISO}..${toISO}`) : "all" });
-  if (line) qs.set(LINE_PARAM, line);
-  return `/closeout?${qs.toString()}`;
-}
-

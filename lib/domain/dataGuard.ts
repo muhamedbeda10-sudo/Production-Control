@@ -97,17 +97,3 @@ export function guardFindings(i: GuardInput): GuardFinding[] {
   }
   return out;
 }
-
-/** The findings as the assistant and the inbox are handed them: by kind,
- *  each kind's lines capped, the rest counted. */
-export function guardReport(findings: readonly GuardFinding[]): string {
-  if (findings.length === 0) return "Nothing looks wrong in today's records.";
-  const parts: string[] = [];
-  for (const kind of Object.keys(GUARD_KIND_LABEL) as GuardKind[]) {
-    const list = findings.filter((f) => f.kind === kind);
-    if (list.length === 0) continue;
-    const shown = list.slice(0, GUARD_LIMITS.perKind);
-    parts.push(`## ${GUARD_KIND_LABEL[kind]} (${list.length})\n${shown.map((f) => `- ${f.text}`).join("\n")}${list.length > shown.length ? `\n- … and ${list.length - shown.length} more` : ""}`);
-  }
-  return parts.join("\n\n");
-}

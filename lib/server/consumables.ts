@@ -3,7 +3,6 @@ import { prisma } from "@/lib/db";
 import { WORKER_SECTIONS } from "@/lib/domain/workerSections";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { factoryDayISO, factoryDayStart } from "@/lib/domain/dates";
-import { consumablesStats, type ItemStat } from "@/lib/domain/consumablesStats";
 import { DELIVERY_SOURCE, NOT_LINKED, departmentLabel, factoryDateTimeLabel, groupLabel } from "@/lib/domain/consumables";
 import { getAllWorkers } from "./workers";
 import { LIVE_ISSUES } from "./consumableLimits";
@@ -142,15 +141,3 @@ export async function getItemUsesByMonth(fromISO: string, toISO: string): Promis
   });
   return rows.map((r) => ({ itemId: r.itemId, item: r.item, qty: r.qty.toNumber(), month: factoryDayISO(r.issuedAt).slice(0, 7) }));
 }
-
-/** Factory days from..to item by item — the AI's consumables_summary sheet.
- *  Every row counts under its department (an older row's worker is not read). */
-export async function getConsumablesDashboard(fromISO: string, toISO: string): Promise<ItemStat[]> {
-  const { gte, lt } = periodBounds(fromISO, toISO);
-  const rows = await prisma.consumableIssue.findMany({
-    where: { ...LIVE_ISSUES, issuedAt: { gte, lt } },
-    select: { item: true, qty: true, department: true },
-  });
-  return consumablesStats(rows.map((r) => ({ item: r.item, qty: r.qty.toNumber(), department: r.department })));
-}
-

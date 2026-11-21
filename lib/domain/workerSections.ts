@@ -51,8 +51,6 @@ export function isWorkerSection(x: string): x is WorkerSection {
 export function isRetiredSection(code: string): boolean {
   return WORKER_SECTIONS.some((s) => s.code === code && "retired" in s);
 }
-/** The sections a worker can be put in. */
-export const OPEN_SECTIONS = WORKER_SECTIONS.filter((s) => !("retired" in s));
 
 /** Section codes stored before the sections existed — a bare department —
  *  read as that department's first section, so nobody drops off the list. */

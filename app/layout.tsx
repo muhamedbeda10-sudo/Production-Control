@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
-import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { AppNav } from "@/components/AppNav";
 import { AppClockTicker } from "@/components/AppClockTicker";
@@ -114,7 +113,6 @@ export default async function RootLayout({
         </main>
         </InboxPanelProvider>
         </AiPanelProvider>
-        <SpeedInsights />
         </TabAccessProvider>
         </LineProvider>
       </body>

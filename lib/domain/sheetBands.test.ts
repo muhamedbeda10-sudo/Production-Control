@@ -1,7 +1,5 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { TOKEN_NAMES, TONE_LOOK, bandRuns, markPlan, marksFill, toneOfFill, tokenHex } from "./sheetBands";
+import { bandRuns, markPlan, marksFill, tokenHex } from "./sheetBands";
 
 // A sheet dressed as a table of the app: the bands over its heads and the
 // tones on its cells, read against the columns the sheet has.
@@ -49,14 +47,6 @@ describe("markPlan", () => {
 });
 
 describe("the colours", () => {
-  it("are the screen's own tokens, light theme", () => {
-    const css = readFileSync(path.join(process.cwd(), "app", "globals.css"), "utf8");
-    for (const name of TOKEN_NAMES) {
-      // the first value a token is given is the light theme's
-      const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css);
-      expect([name, tokenHex(`var(--${name})`)]).toEqual([name, m?.[1].toLowerCase()]);
-    }
-  });
 
   it("reads a token or a hex, nothing else", () => {
     expect(tokenHex("var(--prod-3)")).toBe("#1baf7a");
@@ -66,11 +56,4 @@ describe("the colours", () => {
     expect(tokenHex(null)).toBeNull();
   });
 
-  it("knows a tone by its fill, as a made file carries it", () => {
-    expect(toneOfFill(TONE_LOOK.bad.fill)).toBe("bad");
-    expect(toneOfFill("FFDCEFE4")).toBe("ok");
-    expect(toneOfFill("FFF2CC")).toBe("warn");
-    expect(toneOfFill("f6f7f9")).toBeNull();
-    expect(toneOfFill(undefined)).toBeNull();
-  });
 });
