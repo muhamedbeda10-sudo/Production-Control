@@ -26,7 +26,7 @@ import { ownLine } from "@/lib/server/line";
 import { aiVisibleFor } from "@/lib/server/ai/access";
 import { inboxState } from "@/lib/server/inbox";
 import { NO_INBOX_HEAD } from "@/lib/domain/inbox";
-import { SPLASH_INIT_SCRIPT, THEME_INIT_SCRIPT } from "@/components/themeInit";
+import { SIDE_INIT_SCRIPT, SPLASH_INIT_SCRIPT, THEME_INIT_SCRIPT } from "@/components/themeInit";
 import { AiSplash } from "@/components/AiSplash";
 
 const inter = Inter({
@@ -82,6 +82,8 @@ export default async function RootLayout({
             light or dark. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         {user && <script dangerouslySetInnerHTML={{ __html: SPLASH_INIT_SCRIPT }} />}
+        {/* the sidebar folded or open, as last left — before paint, so the page does not jump */}
+        {user && <script dangerouslySetInnerHTML={{ __html: SIDE_INIT_SCRIPT }} />}
       </head>
       <body className="min-h-full flex flex-col antialiased">
         <TouchLongPress />
