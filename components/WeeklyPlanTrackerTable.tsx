@@ -165,7 +165,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
 
       {data.planNo === null ? (
         <div className="bg-surface border rounded-xl p-8 text-center text-muted">
-          No weekly plans have been imported yet. Import one on the <Link href="/import" className="text-brand-ink font-bold underline">Plan import</Link> page.
+          No weekly plans have been imported yet. Import one on the <Link href="/orders?view=weekly" className="text-brand-ink font-bold underline">Orders Registry</Link>.
         </div>
       ) : days.length === 0 ? (
         <div className="bg-surface border rounded-xl p-8 text-center text-muted">Nothing matches these filters.</div>

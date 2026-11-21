@@ -1,4 +1,4 @@
-// The PLAN IMPORT read by the AI (/import): an Excel file is handed to Claude
+// The PLAN IMPORT read by the AI (on the Orders Registry): an Excel file is handed to Claude
 // with a digest of its sheets and what the app's own parsers find in each; it
 // answers which plan the file is (the transformers' monthly plan, the LV
 // panels', the meter boxes', or the transformers' weekly delivery schedule),

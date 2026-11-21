@@ -73,7 +73,6 @@ export const MATERIAL_LINE = "TR" satisfies ProductLine;
  *  address asks (proxy.ts hands them their own). A line named on one of them
  *  is the screen's own, not a choice to carry on to the next. */
 export const PINNED_LINE = {
-  "/import": "TR",
   "/material": MATERIAL_LINE,
   "/worklist/cut": "TR",
   "/worklist/welding": "TR",
