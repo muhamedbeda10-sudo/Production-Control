@@ -13,7 +13,6 @@ function Placeholder({ h }: { h: number }) {
   return <div className="rounded-xl bg-surface-2/60 animate-pulse" style={{ height: h }} aria-hidden />;
 }
 
-export const CloseoutDashboard = dynamic(() => import("./CloseoutDashboard").then((m) => m.CloseoutDashboard), { ssr: false, loading: () => <Placeholder h={520} /> });
 export const PowderTrendChart = dynamic(() => import("./ConsumableCharts").then((m) => m.PowderTrendChart), { ssr: false, loading: () => <Placeholder h={260} /> });
 export const WaterfallFigure = dynamic(() => import("./AiChartForms").then((m) => m.WaterfallFigure), { ssr: false, loading: () => <Placeholder h={300} /> });
 export const AiChartFigure = dynamic(() => import("./AiChart").then((m) => m.AiChart), { ssr: false, loading: () => <Placeholder h={260} /> });

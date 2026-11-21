@@ -85,13 +85,9 @@ describe("the proxy hands the address's line to the page", () => {
     expect(res.headers.get("location")).toBe("http://plant.test/import?plan=12&line=TR");
   });
 
-  it("opens a screen that shows both lines at the section an older address names, the rest kept", () => {
-    expect(proxy(req("/?from=2026-10-01&line=LV")).headers.get("location")).toBe("http://plant.test/?from=2026-10-01#lv");
-    // the old Production address: the line becomes the scope it carries to the dashboard
-    expect(proxy(req("/dashboards/production?from=2026-10-01&line=LV")).headers.get("location")).toBe("http://plant.test/dashboards/production?from=2026-10-01&scope=LV");
-    expect(proxy(req("/?line=all")).headers.get("location")).toBe("http://plant.test/");
-    // with none named, the page is served as it is, with no line handed on
-    expect(forwarded(proxy(req("/dashboards/production?from=2026-10-01")))).toBeNull();
+  it("hands the home page the line an address names, as any screen — it opens the first screen on that line", () => {
+    expect(proxy(req("/?line=LV")).headers.get("location")).toBeNull();
+    expect(forwarded(proxy(req("/?line=LV")))).toBe("LV");
   });
 
   it("clears the cookie the old top-bar switch left behind", () => {

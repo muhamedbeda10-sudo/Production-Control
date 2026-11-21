@@ -36,9 +36,8 @@ describe("the ready-made reports", () => {
     expect(all.map((i) => i.key)).toEqual(REPORT_IDEAS.map((i) => i.key));
     expect(all.find((i) => i.key === "daily-production-pack")).toEqual({
       key: "daily-production-pack", name: "Daily production pack", about: expect.stringContaining("Excel"), group: "Production", kind: "file", period: "yesterday",
-      sheets: ["Departments", "Output by item", "Log TR", "Log LV", "Machine stops", "Attendance"],
+      sheets: ["Log TR", "Log LV", "Machine stops", "Attendance"],
     });
-    expect(all.find((i) => i.key === "daily-production-report")).toMatchObject({ kind: "written", sheets: [] });
     expect(all.find((i) => i.key === "plan-status-pack")).toMatchObject({ period: null });
 
     // a screen closed to the person takes every report that reads it

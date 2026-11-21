@@ -32,7 +32,7 @@ describe("the chat's tiles by the person's rights", () => {
     const u = person("ai.act.tracker");
     expect(ids(u)).toContain("whatif");
     expect(ids(u, ["simulate"])).not.toContain("whatif");
-    expect(ids(u, ["dashboard"])).not.toContain("dispatch");
+    expect(ids(u, ["tracker"])).not.toContain("dispatch");
   });
 
   it("keeps the automation for its key and the scan for a change the person may make", () => {

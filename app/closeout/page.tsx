@@ -32,14 +32,6 @@ export default async function CloseoutPage({
   const today = factoryDayISO(new Date());
   const scope = parseCloseoutScope(sp.day ?? `${addDaysISO(today, -29)}..${today}`, today);
   const day = closeoutScopeKey(scope);
-  // the dashboard lives in the Dashboards tab now — an old ?view=dashboard link
-  // lands there with its period, basis and picks
-  if (sp.view === "dashboard") {
-    const q = new URLSearchParams();
-    for (const k of ["range", "from", "to", "basis", "bom", "compare", "product"] as const) if (sp[k]) q.set(k, sp[k]!);
-    redirect(`/dashboards/closeout${q.size ? `?${q}` : ""}`);
-  }
-
   // kept by hand: the office types each row's MO and moves its status itself
   // the 🧱's colours on each row, as on the Plan Tracker — read only for whom
   // the Plan Tracker's 🧱 is on

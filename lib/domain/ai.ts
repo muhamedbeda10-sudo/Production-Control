@@ -418,7 +418,6 @@ export const AI_AREA_LABEL: Record<AiArea, string> = {
   setup: "the plant's set-up (the standard times, capacity and calibration, the shift hours)",
   imports: "imports of files attached in this chat (plans, the Daily log, Material)",
   automations: "automations — scheduled reports, watched conditions and instant alerts on what happens in the app",
-  dashboards: "the dashboards' layout for everyone (edit_dashboard: hide, show and move their tiles and charts, add charts of your own from a query, hide filters and set their defaults)",
   playbook: "the plant's playbook",
   stores: "the assistant's own tables (stores) — making them, their columns and rules, and adding, changing and removing their rows",
   users: "users and permissions (the owner's)",
@@ -436,14 +435,13 @@ export function questionContext(o: {
   notes: readonly string[];
   /** The chat keeps a working what-if scenario (keep_scenario). */
   workingScenario?: boolean;
-  /** The line the screen shows, or "both" on a screen that shows both lines (showsBothLines). */
-  line?: "TR" | "LV" | "both";
+  /** The line the screen shows. */
+  line?: "TR" | "LV";
   /** What the assistant keeps about this person (lib/domain/aiLearn memoryNote). */
   memory?: string;
 }): string {
   const lines = [`Asked by ${o.askedBy} on ${FACTORY_CLOCK.format(o.now)}, Cairo time.`];
-  if (o.line === "both") lines.push("The person is on a page that shows both production lines (the plant dashboards: the plant's figures, then a section per line). Read both lines by default for this question (line all where a tool takes it) unless the person asks about one; say which line each figure is.");
-  else if (o.line) lines.push(`The app's selected production line is ${o.line === "LV" ? "LV panels (including meter boxes)" : "TR transformers"}. Use that line by default for this question unless the person explicitly asks for the other line or both. Filter SQL by the correct line; pass line explicitly to tools that accept it.`);
+  if (o.line) lines.push(`The app's selected production line is ${o.line === "LV" ? "LV panels (including meter boxes)" : "TR transformers"}. Use that line by default for this question unless the person explicitly asks for the other line or both. Filter SQL by the correct line; pass line explicitly to tools that accept it.`);
   if (o.paused) lines.push("The owner has paused every change by the assistant: you can only read and advise right now.");
   else if (o.areas.length === 0) lines.push("You may not change anything for this person — you only read and advise.");
   else {
@@ -492,7 +490,7 @@ export function automationContext(o: {
  *  every change waits for them. */
 export function reviewQuestion(name: string, language: "Arabic" | "English"): string {
   return [
-    `Morning review for ${name}. Start from get_kpis — the dashboard's decisions, the weekly plan's lines behind, each work centre's efficiency, the load ahead, welding's coverage and what stopped the floor — then look at the plant as it stands now, from ${name}'s side — what they work on and may change: orders late or about to be late, work blocked or on hold, machines overloaded or idle, figures that look wrong or missing.`,
+    `Morning review for ${name}. Look at the plant as it stands now, from ${name}'s side — what they work on and may change: orders late or about to be late, work blocked or on hold, machines overloaded or idle, figures that look wrong or missing.`,
     "1. Lead with the two or three things that matter most today, each in a line with its figures.",
     `2. For each concrete fix you can make with your tools, prepare it — it waits for ${name}'s approval. At most five, the most important first; nothing speculative.`,
     "3. End with what they should look at themselves, outside your tools, if anything.",
