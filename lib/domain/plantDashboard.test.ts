@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dashboardActions, planCentreOf, plantDashboardOf } from "./plantDashboard";
-import type { CockpitAction } from "./kpis";
+import { planCentreOf, plantDashboardOf } from "./plantDashboard";
 
 const TODAY = "2026-10-31";
 
@@ -60,31 +59,5 @@ describe("the plan's centre for the floor's choice", () => {
     expect(planCentreOf({ centre: null, trDept: "ShotBlast" })).toBe("ShotBlast");
     expect(planCentreOf({ centre: null, trDept: "Fabrication" })).toBeNull();
     expect(planCentreOf({ centre: null, trDept: "all" })).toBeNull();
-  });
-});
-
-describe("the bar's one list of decisions", () => {
-  const a = (tone: CockpitAction["tone"], text: string, line: "TR" | "LV", floor = false) => ({ tone, text, href: "/", line, ...(floor ? { floor: true as const } : {}) });
-
-  it("puts the worst first, keeping each list's own order within a tone", () => {
-    const plan = [a("warn", "plan warn", "TR"), a("bad", "plan bad", "TR")];
-    const floor = [a("bad", "floor bad", "LV"), a("info", "floor info", "TR")];
-    expect(dashboardActions(plan, floor).map((x) => x.text)).toEqual(["plan bad", "floor bad", "plan warn", "floor info"]);
-  });
-
-  it("leaves the plan's own floor warnings out when the floor's figures are on the page", () => {
-    const plan = [a("warn", "Welding worked at 60%", "TR", true), a("bad", "short of people", "TR", true), a("info", "today not recorded", "TR", true)];
-    const floor = [a("warn", "Welding worked at 61% — ask why", "TR", true)];
-    expect(dashboardActions(plan, floor).map((x) => x.text)).toEqual(["short of people", "Welding worked at 61% — ask why", "today not recorded"]);
-    // without them, the plan keeps every one
-    expect(dashboardActions(plan, null)).toHaveLength(3);
-  });
-
-  it("says a sentence once, and never more than the cap", () => {
-    const same = a("bad", "same", "TR");
-    expect(dashboardActions([same], [same])).toHaveLength(1);
-    expect(dashboardActions([same], [a("bad", "same", "LV")])).toHaveLength(2);
-    const many = Array.from({ length: 15 }, (_, i) => a("info", `n${i}`, "TR"));
-    expect(dashboardActions(many, [], 10)).toHaveLength(10);
   });
 });

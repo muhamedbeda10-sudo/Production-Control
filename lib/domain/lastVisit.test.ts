@@ -68,6 +68,13 @@ describe("planLastVisit", () => {
     expect(p.save).toEqual([{ key: "closeout:last", url: "/closeout?view=log" }]);
   });
 
+  it("never reopens a forgotten key kept before it was forgotten (the dashboard's TR plan)", () => {
+    const read = store({ "dashboard:last": "/?plan=46&scope=TR" });
+    expect(planLastVisit({ storageKey: "dashboard:last", pathname: "/", qs: "", arriving: true, forget: ["plan"], read })).toEqual({ redirect: "/?scope=TR", save: [] });
+    // only the plan was kept: the page opens bare, on this week's
+    expect(planLastVisit({ storageKey: "dashboard:last", pathname: "/", qs: "", arriving: true, forget: ["plan"], read: store({ "dashboard:last": "/?plan=46" }) }).redirect).toBeNull();
+  });
+
   it("never reopens the URL already on screen, nor one of another path", () => {
     expect(planLastVisit({ storageKey: "k", pathname: "/closeout", qs: "", arriving: true, read: store({ k: "/closeout" }) }).redirect).toBeNull();
     expect(planLastVisit({ storageKey: "k", pathname: "/closeout", qs: "", arriving: true, read: store({ k: "/material?x=1" }) }).redirect).toBeNull();

@@ -72,8 +72,8 @@ function useGo() {
 // ---------------------------------------------------------------- the bar
 
 /** The dashboard's one bar: the line first, the floor's period, the
- *  department, each line's plan filters — then how current the page is and its
- *  popups (`actions`). Without the floor's figures there is no period: a
+ *  department, each line's plan filters — then how current the page is.
+ *  Without the floor's figures there is no period: a
  *  plain toolbar. */
 /** The scope switch's icons: the whole plant, or one line's own. */
 function ScopeIcon({ scope }: { scope: PlanningScope }) {
@@ -81,7 +81,7 @@ function ScopeIcon({ scope }: { scope: PlanningScope }) {
   return <Icon size={16} aria-hidden />;
 }
 
-export function DashboardBar({ f, req, plan = true, planNos, currentPlan, activePlan, asOf, period, actions, hiddenFilters = [], explicitAll = false }: {
+export function DashboardBar({ f, req, plan = true, planNos, currentPlan, activePlan, asOf, period, hiddenFilters = [], explicitAll = false }: {
   f: PlanningFilters;
   /** Whether the plan's sections are on the page — without them, their filters are not offered. */
   plan?: boolean;
@@ -96,7 +96,6 @@ export function DashboardBar({ f, req, plan = true, planNos, currentPlan, active
   asOf: string;
   /** The floor's period slicer — null when the account does not see Shifts. */
   period: { min: string; max: string; today: string; marks: readonly string[]; defaultRange: { label: string; from: string; to: string } } | null;
-  actions?: ReactNode;
   /** The controls the layout hides (lib/domain/dashboardLayout.ts: scope, dept, plan, item, q, family, period). */
   hiddenFilters?: readonly string[];
   /** The layout holds defaults for a bare address: "All" and a cleared choice write a value of their own (CLEARED), never the bare address. */
@@ -147,7 +146,6 @@ export function DashboardBar({ f, req, plan = true, planNos, currentPlan, active
       <span className="text-xs text-muted tabnum whitespace-nowrap" title="The figures are read when the page opens — reload for the latest">
         As of {asOf}{activePlan ? ` · TR weekly plan ${activePlan}` : ""}
       </span>
-      {actions}
     </span>
   );
   // what narrows the page beyond the line and the period — a phone folds these behind "Filters"
