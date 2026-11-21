@@ -14,8 +14,7 @@
 // assistant's keys are kept on AI assistant settings alone (AI_PERM_KEYS),
 // and the two pages never write each other's keys.
 
-import { DEPTS } from "./constants";
-import { LV_ITEM, isLvStep, lvPermKey, lvStageAt } from "./lv";
+import { isLvStep, lvPermKey } from "./lv";
 import { isLvItem } from "./meterBox";
 import { DEFAULT_LINE, type ProductLine } from "./lines";
 import { parseHiddenTabs, serializeHiddenTabs } from "./tabs";
@@ -128,7 +127,6 @@ export const PERM_CATEGORIES: PermCategory[] = [
     name: "AI assistant",
     perms: [
       { key: "ai.act.tracker", label: "AI — Plan Tracker, Daily log and worklists", desc: "The assistant may prepare changes on the Plan Tracker, the Daily log and the worklists for this person: close, reopen, hold and flag orders, quantities, specs and components, delivered totals, output taken off a production sheet or a photo of one, log corrections, the worklists' notes, returns, dates and hidden lines, and an admin's edits on the Orders Registry. Each one still needs the person's own permission for it" },
-      { key: "ai.act.machines", label: "AI — machines and the distribution", desc: "The assistant may put lines and jobs on machines, order and split the queues, plan the machines, keep the machines' rules, and type in jobs (the fabrication board's sheet jobs with their parts) and record their sheets and pieces — within the person's own worklist and machines permissions" },
       { key: "ai.act.simulator", label: "AI — the simulator", desc: "The assistant may build and run what-if scenarios, save and delete them, and — for an admin — apply one as the run order" },
       { key: "ai.act.data", label: "AI — other data", desc: "The assistant may change the rest of the app's data for this person — the Close-out log, Consumables (the catalogue and its limits, powder scrap), the shift roster, the calendar, workers and machines — each within the person's own permission for it" },
       { key: "ai.act.material", label: "AI — Material (🧱)", desc: "The assistant may enter material on the orders for this person — the units made and each material's actual per unit, on the MOs they name (the rest left out), filled like the 🧱 window — and remove an entry. Each still needs the person's own \"Material — actual\" key, and every entry is undoable from its card" },
@@ -215,33 +213,6 @@ export function ledgerPermKey(dept: string, item: string): string {
   return deptPermKey(dept);
 }
 
-/** The keys that schedule a bay's shared machines, one per line: the
- *  transformers' (the bay's own) and the panels' (the LV stage the bay
- *  works) — null where the bay takes no panels. */
-export function bayPermKeys(bay: string): { tr: string; lv: string | null } {
-  const stage = lvStageAt(bay);
-  return { tr: deptPermKey(bay), lv: stage ? ledgerPermKey(stage, LV_ITEM) : null };
-}
-
-/** The key that schedules one line on a bay's machines — puts it on, moves,
- *  starts, splits, takes it off, ticks it done. The machines are shared, so
- *  the LINE decides, never the bay: a panel's line the LV key, anything
- *  else the bay's. Null for a panel on a bay that takes none. */
-export function machineLinePermKey(bay: string, item: string): string | null {
-  const keys = bayPermKeys(bay);
-  return isLvItem(item) ? keys.lv : keys.tr;
-}
-
-/** What one account may schedule on a bay's shared machines, line by line. */
-export interface BayAccess {
-  tr: boolean;
-  lv: boolean;
-}
-
-export function mayScheduleLine(access: BayAccess, item: string): boolean {
-  return isLvItem(item) ? access.lv : access.tr;
-}
-
 /** The right to MATERIAL's History — the uploads, what each changed and the
  *  earlier sheets to download. */
 export const MATERIAL_HISTORY_PERM = "material.history";
@@ -307,7 +278,7 @@ const AI_SET = new Set(AI_PERM_KEYS);
 
 /** The assistant's keys as AI assistant settings groups them. */
 export const AI_PERM_GROUPS: { title: string; keys: string[] }[] = [
-  { title: "Changes it may prepare", keys: ["ai.act.tracker", "ai.act.machines", "ai.act.simulator", "ai.act.data", "ai.act.material", "ai.act.setup", "ai.act.dashboards", "ai.act.stores", "ai.act.import", "ai.act.delete"] },
+  { title: "Changes it may prepare", keys: ["ai.act.tracker", "ai.act.simulator", "ai.act.data", "ai.act.material", "ai.act.setup", "ai.act.dashboards", "ai.act.stores", "ai.act.import", "ai.act.delete"] },
   { title: "Automations", keys: ["ai.automations", "ai.automations.act"] },
   { title: "Choices", keys: ["ai.ring", "ai.suggestions"] },
 ];
@@ -322,15 +293,13 @@ export const aiBlockKey = (key: string) => `${AI_BLOCK_PREFIX}${key}`;
 /** The person's own rights each kind of change works through — what its
  *  tools and the screens' actions they run check — so AI assistant settings
  *  lists each right under the kinds it serves. A right can serve several
- *  (a department's key records its column AND schedules its machines); it
+ *  (machines.manage keeps the machine list AND serves the set-up); it
  *  stays one tick (its ai.off.<key>) wherever it is shown. Display only: the
  *  checks themselves stay with each tool and action. */
 const DEPT_RECORD = ["cut.edit", "welding.edit", "tracker.shp", "painting.edit", "tracker.delivered"];
 const LV_RECORD = ["lv.punching", "lv.bending", "lv.painting", "lv.tracker.delivered"];
 export const AI_AREA_RIGHTS: Readonly<Record<string, readonly string[]>> = {
   "ai.act.tracker": [...DEPT_RECORD, "tracker.status", "tracker.components", "tracker.qty", "tracker.priority", "tracker.push", ...LV_RECORD, "lv.status", "lv.qty", "lv.priority"],
-  // the bays' shared machines: each line by its own key (bayPermKeys), and the machines' rules
-  "ai.act.machines": [...DEPTS.flatMap((b) => { const k = bayPermKeys(b); return k.lv ? [k.tr, k.lv] : [k.tr]; }), "machines.manage"],
   "ai.act.simulator": ["simulator.edit"],
   "ai.act.data": ["closeout.edit", "lv.closeout", "consumables.edit", "shifts.cut", "shifts.welding", "shifts.shotblast", "shifts.painting", "shifts.lv", "calendar.manage", "workers.manage", "machines.manage"],
   "ai.act.material": [MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM],

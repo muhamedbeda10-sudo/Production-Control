@@ -18,10 +18,7 @@ export const APP_EVENT_TYPES = [
   "work.redelivered",
   "worklist.noted",
   "floor.reminded",
-  "machine.assigned",
   "machine.stopped",
-  "manual.added",
-  "manual.done",
   "dailylog.changed",
   "shifts.saved",
   "closeout.noted",
@@ -37,12 +34,15 @@ export const APP_EVENT_TYPES = [
   "task.approved",
   "task.returned",
   // retired: rows are born from the floor's closings (never typed or imported), and the
-  // Parent MO read, the material rules and Physical Material are gone
+  // Parent MO read, the material rules, Physical Material and machine planning are gone
   "closeout.logged",
   "closeout.imported",
   "material.parents",
   "material.rule",
   "physical.changed",
+  "machine.assigned",
+  "manual.added",
+  "manual.done",
 ] as const;
 export type AppEventType = (typeof APP_EVENT_TYPES)[number];
 
@@ -69,10 +69,10 @@ export const APP_EVENTS: Record<AppEventType, AppEventDef> = {
   "work.redelivered": { label: "Returned work delivered again", group: "Production", desc: "Pieces sent back for rework are delivered again, fixed, by the department they went back to." },
   "worklist.noted": { label: "Note added on a worklist", group: "Production", desc: "Someone adds a note (or photos) to a line of a department's worklist — missing parts, a defect, a disputed count. The sentence names the department, the order and quotes the note." },
   "floor.reminded": { label: "Floor reminder sent", group: "Production", desc: "A department reminds one before it, from its Floor page, to record pieces it already holds — the sentence names both departments, the BOM (and the MO when one is named), the component and the quantity. Also raised when the department reminded dismisses it, with its reason." },
-  "machine.assigned": { label: "Work put on a machine", group: "Production", desc: "A worklist line is put on a machine, taken off it, or started running on it, on the Machines worklist." },
+  "machine.assigned": { label: "Work put on a machine (retired)", group: "Production", desc: "No longer raised: work is no longer planned onto machines.", retired: true },
   "machine.stopped": { label: "Machine stop recorded", group: "Production", desc: "A machine stop is recorded on the shift log — the sentence names the machine, the hours it stood and why (breakdown, no material, setup …)." },
-  "manual.added": { label: "Manual job added", group: "Production", desc: "A manual job (work that is not on the plan) is added to a worklist." },
-  "manual.done": { label: "Manual job done", group: "Production", desc: "A manual job's pieces are recorded done, or the job is reopened." },
+  "manual.added": { label: "Manual job added (retired)", group: "Production", desc: "No longer raised: the manual (sheet) jobs were removed.", retired: true },
+  "manual.done": { label: "Manual job done (retired)", group: "Production", desc: "No longer raised: the manual (sheet) jobs were removed.", retired: true },
   "dailylog.changed": { label: "Daily log changed", group: "Production", desc: "A Daily log entry is edited, re-dated, put on another shift or deleted, or a Daily log sheet is imported. (A new entry is “Output recorded”.)" },
   "shifts.saved": { label: "Shift roster saved", group: "Production", desc: "A day's shift roster is saved or cleared on the Shifts tab." },
   "closeout.noted": { label: "Note added on the Close-out log", group: "Orders", desc: "Someone adds a note to a row of the close-out log — the sentence names the ERP MO (or the product, while it has none) and quotes the note." },

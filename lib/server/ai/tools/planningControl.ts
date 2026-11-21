@@ -89,13 +89,13 @@ export const getDispatchListTool: ReadTool<DispatchInput> = {
   status: (i) => (i.stage ? `Building ${STAGE_NAME[i.stage]}'s dispatch list` : "Computing the orders' priority"),
   async run(i, ctx) {
     const refusal = lvRefusal(i, ctx); if (refusal) return refusal;
-    const { inputs, priorityMos, urgentMos, running } = await getControlInputs();
+    const { inputs, priorityMos, urgentMos } = await getControlInputs();
     const rule = i.rule ?? "CR";
     // order numbers as typed, matched whatever their case
     const wanted = i.mos?.length ? new Set(i.mos.map((m) => m.trim().toUpperCase())) : null;
     const jobs = wanted ? inputs.jobs.filter((j) => wanted.has(j.mo.toUpperCase())) : inputs.jobs;
     const base = { calendar: plantCalendar(inputs.todayISO, new Set(inputs.holidayISOs)), rates: inputs.rates, priorityMos, urgentMos };
-    let rows = i.stage ? dispatchList(jobs, i.stage, rule, { ...base, runningIds: running[i.stage] }) : dispatchByCurrentStation(jobs, rule, { ...base, running });
+    let rows = i.stage ? dispatchList(jobs, i.stage, rule, base) : dispatchByCurrentStation(jobs, rule, base);
     if (i.arrivedOnly) rows = rows.filter((r) => r.pcsArrived > 0);
     const limit = i.limit ?? 15;
     const missing = wanted ? [...wanted].filter((mo) => !inputs.jobs.some((j) => j.mo.toUpperCase() === mo)) : [];
@@ -111,7 +111,7 @@ export const getDispatchListTool: ReadTool<DispatchInput> = {
         truncated: rows.length > limit,
         notInModel: missing.length ? { mos: missing, why: "Closed, on hold, finished, or no standard time for its components — check get_orders." } : undefined,
         coverage: coverageOf(inputs),
-        assumptions: [...BASE_ASSUMPTIONS, "Re-run the list each day or shift: time moves and the queues change.", "A job running on a machine is kept on top — interrupting it costs a new setup."],
+        assumptions: [...BASE_ASSUMPTIONS, "Re-run the list each day or shift: time moves and the queues change."],
       }),
       links: [dashboardLink, ...orderLinks(rows.slice(0, limit).map((r) => r.mo))],
     };

@@ -1,4 +1,4 @@
-import { FloorMachinesPage } from "@/components/FloorMachinesPage";
+import { FloorDeptPage } from "@/components/FloorDeptPage";
 import { LvWorklistPage } from "@/components/LvWorklistPage";
 import { guardTab } from "@/lib/server/auth";
 import { getActiveLine } from "@/lib/server/line";
@@ -12,5 +12,5 @@ export default async function PaintingWorklistPage() {
   const line = await getActiveLine();
   await guardTab("/worklist/painting", line);
   if (line === "LV") return <LvWorklistPage stage="Painting" />;
-  return <FloorMachinesPage dept="Painting" title="Painting" sub="Transformers" />;
+  return <FloorDeptPage dept="Painting" title="Painting" sub="Transformers" />;
 }

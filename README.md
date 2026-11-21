@@ -43,7 +43,6 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 6. [Material](docs/features/06-material.md)
 7. [Close-out log](docs/features/07-close-out-log.md)
 8. [Shift log](docs/features/08-shift-log.md)
-9. [Machine board](docs/features/09-machine-board.md)
 10. [What-ifs — through the assistant only](docs/features/10-what-ifs-through-the-assistant-only.md)
 11. [Consumables](docs/features/11-consumables.md)
 12. [AI assistant](docs/features/12-ai-assistant.md)

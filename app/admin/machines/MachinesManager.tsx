@@ -4,11 +4,9 @@ import { useState } from "react";
 import { Archive, Pencil, Plus, RotateCcw, Trash2, Cog } from "lucide-react";
 import { deptLabel } from "@/lib/domain/constants";
 import { CENTERS, CENTER_LABEL, SHIFT_DEPTS, type ShiftDept } from "@/lib/domain/shifts";
-import type { MachineRuleView } from "@/lib/domain/machineRules";
 import type { MachineDTO } from "@/lib/server/machines";
 import { createMachine, updateMachine, setMachineActive, deleteMachine } from "./actions";
 import { inputCls, Msg, useAction } from "./formBits";
-import { MachineRules } from "./MachineRules";
 import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
 import { EmptyState } from "@/components/primitives";
@@ -16,8 +14,8 @@ import { IconTag } from "@/components/Badge";
 
 // The machines list, by department. A code, a name, the work centre it
 // belongs to (every laser and punch is "Cutting" — a job goes to whichever is
-// free) and the hours it is available on a working day — and the planner's
-// rules for what each machine takes, which the machine plan follows.
+// free) and the hours it is available on a working day — what the shift log
+// puts people on and the machine stops are recorded against.
 
 function Fields({ m, disabled }: { m?: MachineDTO; disabled?: boolean }) {
   const [dept, setDept] = useState<ShiftDept>((m?.dept as ShiftDept) ?? "Cut");
@@ -54,7 +52,7 @@ function Fields({ m, disabled }: { m?: MachineDTO; disabled?: boolean }) {
   );
 }
 
-function MachineRow({ m, rules, planningOn }: { m: MachineDTO; rules: MachineRuleView[]; planningOn: boolean }) {
+function MachineRow({ m }: { m: MachineDTO }) {
   const [editing, setEditing] = useState(false);
   const edit = useAction();
   const act = useAction();
@@ -89,7 +87,6 @@ function MachineRow({ m, rules, planningOn }: { m: MachineDTO; rules: MachineRul
         <Msg msg={act.msg} />
         <Msg msg={del.msg} />
       </div>
-      <MachineRules machine={m} rules={rules} planningOn={planningOn} />
       {editing && (
         <Modal icon={Cog} tone="settings" title={`Edit ${m.code}`} sub={m.name} onClose={() => setEditing(false)} busy={edit.pending}>
           <form
@@ -111,7 +108,7 @@ function MachineRow({ m, rules, planningOn }: { m: MachineDTO; rules: MachineRul
   );
 }
 
-export function MachinesManager({ machines, rules, planningOn }: { machines: MachineDTO[]; rules: MachineRuleView[]; planningOn: boolean }) {
+export function MachinesManager({ machines }: { machines: MachineDTO[] }) {
   const add = useAction();
   const [open, setOpen] = useState(false);
   const live = machines.filter((m) => m.active).length;
@@ -119,7 +116,7 @@ export function MachinesManager({ machines, rules, planningOn }: { machines: Mac
     <div className="space-y-4">
       <PageHead
         title="Machines & lines"
-        sub={`${live} in service${machines.length > live ? ` · ${machines.length - live} retired — they stay on the days they were used and leave the dropdowns` : ""}${planningOn ? "" : " · machine planning is off (Settings)"}`}
+        sub={`${live} in service${machines.length > live ? ` · ${machines.length - live} retired — they stay on the days they were used and leave the dropdowns` : ""}`}
         actions={
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(true)}>
             <Plus size={14} aria-hidden /> Add a machine
@@ -148,7 +145,7 @@ export function MachinesManager({ machines, rules, planningOn }: { machines: Mac
           <EmptyState
             icon={Plus}
             title="No machines yet"
-            hint="Add the lasers, punches, presses, shot-blast cabinets and paint lines — the worklists and the assistant's machine plan put the work on them."
+            hint="Add the lasers, punches, presses, shot-blast cabinets and paint lines — the shift log puts people on them and records their stops."
             action={<button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(true)}>Add the first machine</button>}
           />
         </div>
@@ -162,7 +159,7 @@ export function MachinesManager({ machines, rules, planningOn }: { machines: Mac
               {deptLabel(d)}
               <span className="text-xs font-normal normal-case tracking-normal text-muted tabnum">{list.length}</span>
             </h2>
-            {list.map((m) => <MachineRow key={m.id} m={m} rules={rules.filter((r) => r.machineId === m.id)} planningOn={planningOn} />)}
+            {list.map((m) => <MachineRow key={m.id} m={m} />)}
           </section>
         );
       })}

@@ -40,9 +40,9 @@ describe("the tools' manifest", () => {
       expect(t.risk, t.name).toBeDefined();
     }
   });
-  it("keeps the always-loaded tools few — the core, the machine board and the stores' read", () => {
+  it("keeps the always-loaded tools few — the core and the stores' read", () => {
     const loaded = AI_TOOLS.filter((t) => t.loaded).map((t) => t.name).sort();
-    expect(loaded).toEqual(["describe_tables", "get_machine_board", "load_guide", "query_database", "read_ai_store", "remember"]);
+    expect(loaded).toEqual(["describe_tables", "load_guide", "query_database", "read_ai_store", "remember"]);
   });
 });
 

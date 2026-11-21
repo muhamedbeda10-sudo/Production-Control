@@ -412,11 +412,10 @@ export const factoryClockText = (d: Date) => FACTORY_CLOCK.format(d);
 /** The areas as the assistant is told it may work on them. */
 export const AI_AREA_LABEL: Record<AiArea, string> = {
   tracker: "the Plan Tracker and the Daily log",
-  machines: "the machines and their distribution",
   simulator: "the simulator",
   material: "the material set on the orders (the 🧱: each material's actual per unit, on the MOs named — and removing an old typed entry)",
   data: "other data (the Close-out log, Material, Consumables with its catalogue, limits and powder scrap, the shift roster, the calendar, workers, machines)",
-  setup: "the plant's set-up (the standard times, capacity and calibration, the shift hours and the master switches)",
+  setup: "the plant's set-up (the standard times, capacity and calibration, the shift hours)",
   imports: "imports of files attached in this chat (plans, the Daily log, Material)",
   automations: "automations — scheduled reports, watched conditions and instant alerts on what happens in the app",
   dashboards: "the dashboards' layout for everyone (edit_dashboard: hide, show and move their tiles and charts, add charts of your own from a query, hide filters and set their defaults)",

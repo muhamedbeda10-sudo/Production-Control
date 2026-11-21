@@ -282,6 +282,4 @@ export const DEFAULTS = {
   leadWeld: 1,
   capacityPerItem: 27,
   dailyTarget: 27,
-  /** Planning onto machines starts OFF — see Settings.machinePlanning. */
-  machinePlanning: false,
 } as const;

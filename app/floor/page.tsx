@@ -26,7 +26,7 @@ export default async function FloorPage({ searchParams }: { searchParams: Promis
   // the machines and the people are today's alone, and an earlier day shows none
   const nowISO = toISODate(factoryToday());
   const earlier = replayDay((await searchParams).day, nowISO);
-  const [floor, today] = await Promise.all([getFloor({ day: earlier }), earlier ? { machines: null, planned: false, crew: null } : getFloorToday(hidden)]);
+  const [floor, today] = await Promise.all([getFloor({ day: earlier }), earlier ? { machines: null, crew: null } : getFloorToday(hidden)]);
   return (
     <div>
       <PrintHeader title="3D Floor — finished pieces by bay" stamped />
@@ -34,7 +34,7 @@ export default async function FloorPage({ searchParams }: { searchParams: Promis
       <Floor3DClient
         lots={floor.lots} delivered={floor.delivered} deliveredToday={floor.deliveredToday} capacity={floor.capacity}
         journeys={journeysSeen(floor.journeys, hidden)} todayISO={floor.todayISO} asOfISO={floor.asOfISO} nowISO={nowISO}
-        machines={today.machines} planned={today.planned} crew={today.crew}
+        machines={today.machines} crew={today.crew}
       />
     </div>
   );

@@ -81,15 +81,12 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
     const item = String(formData.get("item") ?? "").trim().toUpperCase();
     const qty = Number(formData.get("qty"));
     const planNo = Number(formData.get("planNo"));
-    // the machine it was finished on, when the record came off a machine card
-    const rawMachine = String(formData.get("machineId") ?? "").trim();
-    const machineId = rawMachine && Number.isInteger(Number(rawMachine)) ? Number(rawMachine) : null;
 
     if (!parseISODate(dateStr)) return { ok: false, error: "Invalid date." };
-    // An LV panel off a machine card: the fabrication bay's punches punch it,
-    // so a panel recorded under "Cut" is punching; the other bays keep their
-    // names. The row's own key records it — a panel's the LV stage's, never
-    // the transformer bay's whose machine it ran on.
+    // An LV panel recorded under a bay: the fabrication bay's punches punch
+    // it, so a panel recorded under "Cut" is punching; the other bays keep
+    // their names. The row's own key records it — a panel's the LV stage's,
+    // never the transformer bay's.
     const lvPanel = isLvItem(item); // a panel, a whole meter box or one of its parts
     if (lvPanel) dept = lvStageAt(dept) ?? dept;
     // the press is punching's second step, on the parts that take it — named
@@ -163,7 +160,7 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
       // a tracker or another card may be recording on the same MO this very moment
       await recheckChainLocked(tx, { dept, bom, mo, item, qty });
       const ledger = await tx.handoverEntry.create({
-        data: { date, shift, dept, bom, mo, item, qty, planNo, source: "worklist", machineId, note: fill.note, createdBy: guard.user?.name ?? null },
+        data: { date, shift, dept, bom, mo, item, qty, planNo, source: "worklist", note: fill.note, createdBy: guard.user?.name ?? null },
       });
       // a painting record is a closing — it gets its row on the Close-out log
       await mirrorLedgerToCloseoutLog(tx, ledger, guard.user?.name ?? null);

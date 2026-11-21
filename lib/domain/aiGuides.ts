@@ -20,7 +20,7 @@ export const AI_GUIDE_TOPICS: Readonly<Record<Exclude<AiDomain, "core">, string>
   planning:
     "the monthly Plan Tracker's summary, orders, KPIs and efficiency, the planning method (dispatch rules, load, input/output, the constraint, release, exceptions), the start-, end-of-day and weekly reviews, the what-ifs and the run order",
   floor:
-    "the Floor's worklists and where each stage is recorded, the Daily log, machine stops, the data guard, machines, machine rules and putting lines on them, Fabrication's sheet jobs, shifts and workers",
+    "the Floor's worklists and where each stage is recorded, the Daily log, machine stops, the data guard, the machines list, shifts and workers",
   material:
     "steel and the nesting (MATERIAL) sheet, its history, an MO's material, the close-out log (kept by hand), consumables",
   reports:

@@ -53,7 +53,6 @@ export const TABS: TabDef[] = [
   { id: "worklist.lv-painting", label: "LV Painting worklist", paths: ["/worklist/painting"], line: "LV" },
   { id: "worklist.punching", label: "LV Punching worklist", paths: ["/worklist/punching"] },
   { id: "worklist.bending", label: "LV Bending worklist", paths: ["/worklist/bending"] },
-  { id: "worklist.machines", label: "Machines worklist", paths: ["/worklist/machines"] },
   // the Floor's own view of both lines: the finished pieces standing in each bay, drawn in 3D
   { id: "floor3d", label: "3D Floor", paths: ["/floor"] },
 
@@ -104,12 +103,10 @@ export function hiddenWithKeys(stored: string | null | undefined, holds: (key: s
   return hidden;
 }
 
-/** The Floor pages that are a machine board and nothing else: the panels'
- *  Punching, which is recorded on the Plan Tracker — there only while the
- *  plant plans by machine. Every other department's page records its
- *  department and stays either way; Fabrication's lists what the weekly plan
- *  asks of it, under its machine board while the plant plans by machine. */
-export const MACHINE_ONLY_FLOOR_PAGES: ReadonlySet<string> = new Set(["/worklist/punching"]);
+/** The Floor pages left out of the menus: the panels' Punching, recorded on
+ *  the LV Plan Tracker — its page has no lines, only the Floor's reminders.
+ *  Every other department's page records its department. */
+export const UNLISTED_FLOOR_PAGES: ReadonlySet<string> = new Set(["/worklist/punching"]);
 
 const TAB_IDS = new Set(TABS.map((t) => t.id));
 

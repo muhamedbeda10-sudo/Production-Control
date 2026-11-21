@@ -34,7 +34,7 @@ const ctx: ToolCtx = { user: { id: 1, name: "Sara", isOwner: true, isAdmin: true
 const read = (name: string, domain?: AiTool["domain"], ok = true): AiTool =>
   ({ kind: "read", name, title: name, description: `The ${name} tool.`, domain, schema: { type: "object", properties: { sql: { type: "string" } }, additionalProperties: false }, run: async () => ({ ok, text: ok ? "[]" : "It failed" }) }) as AiTool;
 const write = (name: string, domain: AiTool["domain"]): AiTool =>
-  ({ kind: "write", name, title: name, description: `The ${name} tool.`, domain, area: "machines", risk: "low", schema: { type: "object", properties: {}, additionalProperties: false }, describe: vi.fn(), execute: vi.fn() }) as AiTool;
+  ({ kind: "write", name, title: name, description: `The ${name} tool.`, domain, area: "tracker", risk: "low", schema: { type: "object", properties: {}, additionalProperties: false }, describe: vi.fn(), execute: vi.fn() }) as AiTool;
 const TOOLS = [read("query_database", "core"), read("get_kpis", "planning"), read("explain_efficiency", "planning"), read("get_jobs", "floor"), read("broken", "material", false), read("load_guide", "core"), write("assign_lines_to_machines", "floor")];
 
 type Block = Record<string, unknown>;

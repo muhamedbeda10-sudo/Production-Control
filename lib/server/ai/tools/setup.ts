@@ -2,12 +2,12 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { CAL_STAGES, getCalibration, type CalStage } from "@/lib/server/calibration";
 import { applyCalibration, deleteFgMap, deleteLvStdTime, deleteStdTier, saveCentreTimes, setStageCapacity, upsertFgMap, upsertLvStdTime, upsertStdTier } from "@/app/admin/standard-times/actions";
-import { saveRecordWindows, saveShiftHours, setMachinePlanning } from "@/app/admin/settings/actions";
+import { saveRecordWindows, saveShiftHours } from "@/app/admin/settings/actions";
 import { MAX_RECORD_WINDOWS, RECORD_DAYS, RECORD_DAY_LABEL, SHIFT_CODE_OF, defaultRecordWindows, inClockOrder, parseRecordWindows, recordWindowsError, shiftNameOf, type RecordDay, type RecordWindow, type ShiftName } from "@/lib/domain/recordingSlot";
 import { readStdState, restoreStdState, type StdKeys, type StdState } from "@/lib/server/rowSnapshots";
 import { estimatedItemCentreHoursFor, normFg } from "@/lib/domain/stdEngine";
 import { MAX_CENTRE_HOURS, centreApplies, centreField } from "@/lib/domain/centreTimes";
-import { DEFAULTS, ITEMS, deptLabel, isPaintExempt, type Item } from "@/lib/domain/constants";
+import { ITEMS, deptLabel, isPaintExempt, type Item } from "@/lib/domain/constants";
 import { DEFAULT_SHIFT_HOURS, WORK_CENTRES, WORK_CENTRE_LABEL, type WorkCentre } from "@/lib/domain/shifts";
 import { getStdData } from "@/lib/server/standardTimes";
 import { cell } from "@/lib/domain/aiActions";
@@ -502,7 +502,6 @@ export const restoreStandardTimesTool: WriteTool<{ state: string }> = {
 async function settingsNow() {
   const s = await prisma.settings.findUnique({ where: { id: 1 } });
   return {
-    machinePlanning: s?.machinePlanning ?? DEFAULTS.machinePlanning,
     shortH: s?.shiftShortH ?? DEFAULT_SHIFT_HOURS.short,
     longH: s?.shiftLongH ?? DEFAULT_SHIFT_HOURS.long,
     overtimeH: s?.overtimeH ?? DEFAULT_SHIFT_HOURS.overtime,
@@ -555,45 +554,6 @@ export const setShiftHoursTool: WriteTool<ShiftHoursInput> = {
     return r.ok
       ? { ok: true, message: `The day shift is ${round2(next.shortH)} h, the night shift ${round2(next.longH)} h, day overtime ${round2(next.overtimeH)} h, night overtime ${round2(next.nightOvertimeH)} h.`, undo: { tool: "set_shift_hours", input: { shortH: s.shortH, longH: s.longH, overtimeH: s.overtimeH, nightOvertimeH: s.nightOvertimeH } } }
       : { ok: false, error: r.error };
-  },
-};
-
-interface SwitchesInput {
-  machinePlanning?: boolean;
-}
-
-export const setPlantSwitchesTool: WriteTool<SwitchesInput> = {
-  kind: "write",
-  name: "set_plant_switches",
-  title: "Turn a plant switch on or off",
-  description:
-    "Turn the plant's master switch on or off (Settings): machinePlanning — work planned onto machines (the machine boards on the Floor, Machines & Lines; the Floor pages where Fabrication, Welding, Shot Blast, Painting and the panels' Bending and Painting are recorded stay either way — Fabrication's with its lines alone). Turning it off loses nothing: what was planned comes back when it is on again.",
-  area: "setup",
-  risk: "high",
-  tabs: SETTINGS_TABS,
-  schema: { type: "object", properties: { machinePlanning: { type: "boolean" } }, additionalProperties: false },
-  parse: (r) => (Object.keys(r).length ? (r as SwitchesInput) : "Say which switch to turn."),
-  async describe(i, ctx) {
-    if (!ctx.user.isAdmin) return { error: NOT_ADMIN };
-    const s = await settingsNow();
-    const changes = ([["machinePlanning", "Planning by machine"]] as const)
-      .filter(([k]) => i[k] !== undefined && i[k] !== s[k])
-      .map(([k, l]) => ({ label: l, before: s[k] ? "on" : "off", after: i[k] ? "on" : "off" }));
-    if (changes.length === 0) return { error: "The switches are so already." };
-    return {
-      title: changes.map((c) => `${c.label} ${c.after}`).join(", "),
-      summary: `Turn ${changes.map((c) => `${c.label.toLowerCase()} ${c.after}`).join(" and ")} — every screen it touches changes for everyone.`,
-      changes,
-      snapshot: { machinePlanning: s.machinePlanning },
-    };
-  },
-  async execute(i) {
-    const s = await settingsNow();
-    if (i.machinePlanning !== undefined && i.machinePlanning !== s.machinePlanning) {
-      const r = await setMachinePlanning(formOf({ on: String(i.machinePlanning) }));
-      if (!r.ok) return { ok: false, error: r.error };
-    }
-    return { ok: true, message: "The switches are set.", undo: { tool: "set_plant_switches", input: { machinePlanning: s.machinePlanning } } };
   },
 };
 
@@ -764,6 +724,5 @@ export const SETUP_TOOLS = [
   deleteLvStdTimeTool,
   restoreStandardTimesTool,
   setShiftHoursTool,
-  setPlantSwitchesTool,
   setRecordWindowsTool,
 ] as const;

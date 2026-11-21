@@ -46,7 +46,7 @@ const json = (r: { text: string }) => JSON.parse(r.text);
 beforeEach(() => {
   vi.clearAllMocks();
   h.getWhatIfInputs.mockResolvedValue(inputs);
-  h.control.getControlInputs.mockResolvedValue({ inputs, priorityMos: new Set(["A"]), urgentMos: new Set(), running: { cut: new Set(), weld: new Set(["A|TN"]), finish: new Set() } });
+  h.control.getControlInputs.mockResolvedValue({ inputs, priorityMos: new Set(["A"]), urgentMos: new Set() });
   h.control.getStationStops.mockResolvedValue([]);
   h.control.getStationFlows.mockImplementation(async (weeks: { fromISO: string; toISO: string; workingDays: number }[]) => {
     const rows = (cut: boolean) => weeks.map((w) => ({ ...w, plannedInput: cut ? null : 100, actualInput: cut ? null : 60, plannedOutput: 100, actualOutput: 90 }));
@@ -72,11 +72,11 @@ describe("the planning-control tools", () => {
     expect((await getLoadProfileTool.run({ line: "TR" }, lv)).ok).toBe(true);
   });
 
-  it("dispatch list: the running job first, CR and slack with the formulas and inputs behind them", async () => {
+  it("dispatch list: CR and slack with the formulas and inputs behind them", async () => {
     const j = json(await getDispatchListTool.run({ stage: "weld" }, ctx));
     expect(j.scope).toMatchObject({ rule: "CR", station: "Welding" });
-    expect(j.rows[0]).toMatchObject({ id: "A|TN", running: true, priority: true });
-    expect(j.rows[1]).toMatchObject({ id: "B|TC", status: "late", action: "Expedite now", pcsArrived: 5 });
+    expect(j.rows[0]).toMatchObject({ id: "B|TC", status: "late", action: "Expedite now", pcsArrived: 5 });
+    expect(j.rows[1]).toMatchObject({ id: "A|TN", running: false, priority: true });
     expect(j.inputs_used).toMatchObject({ todayISO: "2026-10-27", rateWindowDays: 14 });
     expect(j.formulas.criticalRatio).toContain("forecast");
     expect(j.coverage).toMatchObject({ unpricedComponents: 1, heldOrdersLeftOut: 1 });
@@ -88,9 +88,9 @@ describe("the planning-control tools", () => {
     expect(j.rows).toHaveLength(1);
     expect(j.rows[0]).toMatchObject({ id: "B|TC", station: "cut" });
     expect(j.notInModel.mos).toEqual(["Z"]);
-    // the rule asked for orders them, the running job first
+    // the rule asked for orders them
     const edd = json(await getDispatchListTool.run({ mos: ["A", "B"], rule: "EDD" }, ctx));
-    expect(edd.rows.map((r: { id: string }) => r.id)).toEqual(["A|TN", "B|TC"]);
+    expect(edd.rows.map((r: { id: string }) => r.id)).toEqual(["B|TC", "A|TN"]);
     expect(edd.scope.rule).toBe("EDD");
     expect(checkToolInput(getDispatchListTool, {})).toEqual({ ok: false, error: expect.stringContaining("Give a stage") });
     expect(checkToolInput(getDispatchListTool, { stage: "weld", rule: "FCFS" }).ok).toBe(false);

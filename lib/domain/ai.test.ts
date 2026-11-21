@@ -208,10 +208,10 @@ describe("the chat with changes in it", () => {
 describe("questionContext", () => {
   const now = new Date("2026-10-12T05:30:00Z");
   it("says what the assistant may change, and what became of earlier changes", () => {
-    const t = questionContext({ askedBy: "Sara", now, areas: ["tracker", "machines"], canDelete: false, paused: false, notes: ["Change #3 was rejected."] });
+    const t = questionContext({ askedBy: "Sara", now, areas: ["tracker", "simulator"], canDelete: false, paused: false, notes: ["Change #3 was rejected."] });
     expect(t).toContain("Asked by Sara on Monday, 12 October 2026");
     expect(t).toContain("08:30");
-    expect(t).toContain("the Plan Tracker and the Daily log; the machines and their distribution");
+    expect(t).toContain("the Plan Tracker and the Daily log; the simulator");
     expect(t).toContain("No deletions.");
     expect(t).toContain("only a deletion waits for their approval");
     expect(t).toContain("- Change #3 was rejected.");
@@ -225,7 +225,7 @@ describe("questionContext", () => {
   });
 
   it("names the kinds of change not given — the owner's tick, not the person's own permission", () => {
-    const t = questionContext({ askedBy: "Ahmed", now, areas: ["machines", "material", "automations", "tasks"], canDelete: false, paused: false, notes: [] });
+    const t = questionContext({ askedBy: "Ahmed", now, areas: ["simulator", "material", "automations", "tasks"], canDelete: false, paused: false, notes: [] });
     expect(t).toContain('"Plan Tracker, Daily log and worklists"');
     expect(t).toContain("AI assistant settings (Admin → AI)");
     expect(t).toContain("never that the person lacks the permission");

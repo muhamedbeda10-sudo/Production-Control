@@ -33,10 +33,10 @@ export interface FloorJob {
   label: string;
 }
 
-/** What of today an account sees on the 3D Floor, by the screens hidden from it: the machines with the
- *  Machines worklist; the stops on them, their crews and the bays' people — the shift log's — with Shifts. */
-export function floorTodaySeen(hidden: ReadonlySet<string>): { machines: boolean; shifts: boolean } {
-  return { machines: !hidden.has("worklist.machines"), shifts: !hidden.has("shifts") };
+/** What of today an account sees on the 3D Floor, by the screens hidden from it: the stops on the
+ *  machines, their crews and the bays' people — the shift log's — with Shifts. */
+export function floorTodaySeen(hidden: ReadonlySet<string>): { shifts: boolean } {
+  return { shifts: !hidden.has("shifts") };
 }
 
 /** A machine as the plant's records have it now. */

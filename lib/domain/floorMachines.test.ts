@@ -57,10 +57,9 @@ describe("a paint line's paint", () => {
 });
 
 describe("floorTodaySeen", () => {
-  it("shows the machines with the Machines worklist, and the shift log's figures with Shifts", () => {
-    expect(floorTodaySeen(new Set())).toEqual({ machines: true, shifts: true });
-    expect(floorTodaySeen(new Set(["shifts"]))).toEqual({ machines: true, shifts: false });
-    expect(floorTodaySeen(new Set(["worklist.machines", "floor3d"]))).toEqual({ machines: false, shifts: true });
+  it("shows the shift log's figures with Shifts", () => {
+    expect(floorTodaySeen(new Set())).toEqual({ shifts: true });
+    expect(floorTodaySeen(new Set(["shifts"]))).toEqual({ shifts: false });
   });
 });
 

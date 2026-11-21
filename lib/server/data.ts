@@ -14,7 +14,6 @@ export async function getSettings() {
     leadWeld: s?.leadWeld ?? DEFAULTS.leadWeld,
     capacityPerItem: s?.capacityPerItem ?? DEFAULTS.capacityPerItem,
     dailyTarget: s?.dailyTarget ?? DEFAULTS.dailyTarget,
-    machinePlanning: s?.machinePlanning ?? DEFAULTS.machinePlanning,
     shiftShortH: s?.shiftShortH ?? DEFAULT_SHIFT_HOURS.short,
     shiftLongH: s?.shiftLongH ?? DEFAULT_SHIFT_HOURS.long,
     overtimeH: s?.overtimeH ?? DEFAULT_SHIFT_HOURS.overtime,
@@ -33,12 +32,6 @@ export async function getSettings() {
 export async function getShiftHours(): Promise<ShiftHours> {
   const s = await getSettings();
   return { short: s.shiftShortH, long: s.shiftLongH, overtime: s.overtimeH, nightOvertime: s.nightOvertimeH };
-}
-
-/** Whether work is planned onto machines — the board and the Floor view
- *  show only while it is on. */
-export async function isMachinePlanningOn(): Promise<boolean> {
-  return (await getSettings()).machinePlanning;
 }
 
 export async function getPlanWindows(): Promise<PlanWindow[]> {
