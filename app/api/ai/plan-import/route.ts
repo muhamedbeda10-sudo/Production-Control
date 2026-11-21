@@ -1,0 +1,101 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { prisma } from "@/lib/db";
+import { getCurrentUser, hasPerm } from "@/lib/server/auth";
+import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
+import { planImportContext, readPlanWorkbook, runPlanImport } from "@/lib/server/planImport";
+import { AI_DENY_TEXT, costUsd, type AiTokens } from "@/lib/domain/ai";
+import {
+  PLAN_IMPORT_FORMAT, PLAN_IMPORT_MAX_BYTES, PLAN_IMPORT_MODEL, PLAN_KINDS, PLAN_KIND_LABEL, checkPlanTurns, planImportPrompt, planKindPerm,
+  planReadFailure, planReadOutput, resolvePlanRead, workbookDigest,
+} from "@/lib/domain/planImport";
+
+// The plan import's AI read (/import): the Excel file and the conversation so
+// far go to Claude, which says which plan the file is and asks what it cannot
+// tell. When nothing is open, the import is run as a DRY RUN through the
+// app's own importer and its report comes back — nothing is written here; the
+// page's Import button does that (app/import/actions.ts). The assistant's
+// access and caps hold, and the read is counted on the person (AiUsage).
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+const fail = (status: number, error: string) => Response.json({ error }, { status });
+
+export async function POST(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) return fail(401, "You are not logged in — refresh the page.");
+  // the import page is the admins'; each kind of plan then needs its own import key
+  if (!user.isAdmin || !PLAN_KINDS.some((k) => hasPerm(user, planKindPerm(k)))) return fail(403, "You may not import plans — ask the owner for the import key.");
+
+  let file: File, turnsRaw: unknown;
+  try {
+    const fd = await request.formData();
+    const f = fd.get("file");
+    if (!(f instanceof File) || f.size === 0) return fail(400, "Choose an Excel file.");
+    file = f;
+    turnsRaw = JSON.parse(String(fd.get("turns") ?? "[]"));
+  } catch {
+    return fail(400, "The request could not be read — try again.");
+  }
+  if (file.size > PLAN_IMPORT_MAX_BYTES) return fail(413, "The file is larger than 4 MB.");
+  if (!/\.(xlsx|xlsm|xls)$/i.test(file.name)) return fail(400, "Send an Excel file (.xlsx, .xlsm or .xls).");
+  const turns = checkPlanTurns(turnsRaw);
+  if (!turns) return fail(400, "The conversation is too long or out of order — start again with the file.");
+
+  const status = await aiStatusFor(user);
+  if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
+  const apiKey = apiKeyOf();
+  if (!apiKey) return fail(503, "The server has no Claude API key — set ANTHROPIC_API_KEY on the server and restart the app.");
+
+  const buffer = await file.arrayBuffer();
+  const book = readPlanWorkbook(buffer);
+  if (!book) return fail(400, "Could not read the file — make sure it is a valid Excel file.");
+  const ctx = await planImportContext();
+
+  const usage = await prisma.aiUsage.create({ data: { userId: user.id, model: PLAN_IMPORT_MODEL, question: `📥 Plan import read: ${file.name.slice(0, 120)}${turns.length ? ` (answer ${turns.length / 2})` : ""}` } });
+  const startedAt = Date.now();
+  try {
+    const client = new Anthropic({ apiKey, maxRetries: 2, timeout: (maxDuration - 60) * 1000 });
+    const res = await client.messages.create({
+      model: PLAN_IMPORT_MODEL,
+      max_tokens: 2_000,
+      system: planImportPrompt(ctx),
+      // JSON back through the format — the model may not be forced to call a tool
+      output_config: { format: PLAN_IMPORT_FORMAT },
+      messages: [
+        { role: "user", content: `${workbookDigest(file.name, book.sheets)}\n\nWhich plan is this file, and what is still open?` },
+        ...turns.map((t) => ({ role: t.role, content: t.text })),
+      ],
+    });
+    const tokens: AiTokens = {
+      inputTokens: res.usage.input_tokens ?? 0,
+      outputTokens: res.usage.output_tokens ?? 0,
+      cacheReadTokens: res.usage.cache_read_input_tokens ?? 0,
+      cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
+    };
+    const cost = costUsd(PLAN_IMPORT_MODEL, tokens);
+    const read = planReadOutput(res);
+    await prisma.aiUsage.update({
+      where: { id: usage.id },
+      data: { calls: 1, ...tokens, costUsd: cost, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(read ? {} : { error: res.stop_reason === "refusal" ? "declined" : "no read returned" }) },
+    });
+    if (!read) return fail(502, res.stop_reason === "refusal" ? "The AI declined to read this file." : "The AI's read could not be used — try again.");
+
+    // the model's own JSON, kept by the page as its turn in the conversation
+    const reply = JSON.stringify(read);
+    const { params, questions } = resolvePlanRead(read, book.sheetNames, ctx.todayISO);
+    if (!params) return Response.json({ reply, understood: read.understood, questions, params: null, outcome: null, costUsd: cost });
+    if (!hasPerm(user, planKindPerm(params.kind))) {
+      return Response.json({ reply, understood: read.understood, questions: [], params, outcome: null, denied: `You may not import the ${PLAN_KIND_LABEL[params.kind]} — ask the owner for its import key.`, costUsd: cost });
+    }
+    // the dry run: what the import would do, through the importer itself
+    const outcome = await runPlanImport(buffer, params, { preview: true });
+    return Response.json({ reply, understood: read.understood, questions: [], params, outcome, costUsd: cost });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("AI plan import read failed", e);
+    await prisma.aiUsage.update({ where: { id: usage.id }, data: { error: msg.slice(0, 300), totalMs: Date.now() - startedAt, finishedAt: new Date() } }).catch(() => {});
+    const status = e instanceof Anthropic.APIError ? e.status : undefined;
+    return fail(502, planReadFailure(status, msg));
+  }
+}

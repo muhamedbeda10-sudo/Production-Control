@@ -1,36 +1,39 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { importWeeklyPlan, type ImportResult } from "@/lib/server/import";
-import { parseISODate } from "@/lib/domain/dates";
-import { requirePerm } from "@/lib/server/auth";
-import { emitEvent } from "@/lib/server/events";
+import { getCurrentUser, hasPerm } from "@/lib/server/auth";
+import { readPlanWorkbook, runPlanImport, type PlanImportOutcome } from "@/lib/server/planImport";
 import { userMessage } from "@/lib/server/errors";
+import { factoryDayISO } from "@/lib/domain/dates";
+import { PLAN_IMPORT_MAX_BYTES, PLAN_KIND_LABEL, checkPlanParams, planKindPerm } from "@/lib/domain/planImport";
 
-export async function importPlanAction(formData: FormData): Promise<ImportResult> {
-  const guard = await requirePerm("plans.import");
-  if (guard.error) return { ok: false, error: guard.error };
+/** The plan import itself (/import): the file and the parameters the AI read settled, run through the app's own
+ *  importer — a dry run when `preview` is on (the page re-checks a choice with it), for real otherwise. The
+ *  parameters are held to the same checks whoever sent them, and the kind of plan to its own import key. */
+export async function runPlanImportAction(formData: FormData): Promise<PlanImportOutcome | { kind: "error"; error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { kind: "error", error: "You are not logged in — refresh the page." };
+  if (!user.isAdmin) return { kind: "error", error: "You may not import plans." };
   const file = formData.get("file");
-  const planNo = Number(formData.get("planNo"));
-  const startStr = String(formData.get("startDate") ?? "");
-
-  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose an Excel file." };
-  if (!Number.isInteger(planNo) || planNo <= 0) return { ok: false, error: "Enter a valid plan number." };
-  const startDate = parseISODate(startStr);
-  if (!startDate) return { ok: false, error: "Enter the real week start date (not taken from the file)." };
-
-  const sheet = String(formData.get("sheet") ?? "").trim() || undefined;
-
+  if (!(file instanceof File) || file.size === 0) return { kind: "error", error: "Choose an Excel file." };
+  if (file.size > PLAN_IMPORT_MAX_BYTES) return { kind: "error", error: "The file is larger than 4 MB." };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(String(formData.get("params") ?? ""));
+  } catch {
+    return { kind: "error", error: "The import's details are missing — read the file again." };
+  }
   try {
     const buffer = await file.arrayBuffer();
-    const res = await importWeeklyPlan(buffer, planNo, startDate, sheet);
-    if (res.ok) {
-      revalidatePath("/import");
-      await emitEvent({ type: "plan.imported", subject: `Weekly plan ${planNo}`, summary: `Imported weekly plan ${planNo} (week of ${startStr})`, data: { kind: "weekly", planNo, startDate: startStr } });
-    }
-    return res;
+    const book = readPlanWorkbook(buffer);
+    if (!book) return { kind: "error", error: "Could not read the file — make sure it is a valid Excel file." };
+    const checked = checkPlanParams((raw ?? {}) as Record<string, unknown>, book.sheetNames, factoryDayISO(new Date()));
+    if ("problems" in checked) return { kind: "error", error: checked.problems.join(" ") };
+    const params = checked.params;
+    if (!hasPerm(user, planKindPerm(params.kind))) return { kind: "error", error: `You may not import the ${PLAN_KIND_LABEL[params.kind]} — ask the owner for its import key.` };
+    // "add and update only" unless taking the month's other orders out is chosen on purpose
+    const keepMissing = String(formData.get("missing") ?? "keep") !== "takeOut";
+    return await runPlanImport(buffer, params, { preview: formData.get("preview") === "on", keepMissing });
   } catch (e) {
-    // never crash the page — surface the failure as a readable message
-    return { ok: false, error: userMessage(e, "import the plan") };
+    return { kind: "error", error: userMessage(e, "import the plan") };
   }
 }

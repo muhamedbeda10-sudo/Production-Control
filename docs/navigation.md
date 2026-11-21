@@ -19,7 +19,7 @@ The recording screens still work one line at a time.
 The rule: the sidebar moves between PLACES; the switch in a page's bar moves between VIEWS of one place's rows (`components/ViewTabs.tsx`).
 Every such switch shows icons, each named in its tooltip (`seg-icon`; each `ViewTabs` view names its `icon`).
 Two things are not tabs at all: **chat** is the icon in the nav's right cluster, docking down the right of whatever page you are on, the page moved beside it, as the assistant and the inbox do (a glance, not a destination — its bundle is fetched only on first open).
-In Administration the Orders Registry (with the monthly plan import) and the weekly plan import are two entries.
+In Administration the Orders Registry and the **Plan import** (every plan, monthly and weekly, read by the AI — feature 1) are two entries.
 Administration also holds Change history (`/admin/history`): the audit log for the admins, with a deleted row's Restore (see [Audit log](features/15-audit-log.md)).
 The mobile drawer (under 1024px wide; from there up the sidebar holds them) still lists every view flat, since it has the vertical room.
 On a phone (under 640px) a strip of tabs with icons names only the open tab and shows the others as their icons (the name in the tooltip), so it fits the screen.
