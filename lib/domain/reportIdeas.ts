@@ -23,40 +23,17 @@ export interface ReportIdea {
   spec: ReportSpec;
 }
 
-const lines = (...l: string[]) => l.join("\n");
 
 export const REPORT_IDEAS: readonly ReportIdea[] = [
   {
-    key: "daily-production-report",
-    name: "Daily production report",
-    about: "Yesterday on one page: output, efficiency by department, what was made and the machine stops.",
-    group: "Production",
-    tabs: ["shifts"],
-    spec: {
-      sheets: [],
-      period: "yesterday",
-      layout: lines(
-        "# Daily production report — the day, written out",
-        "1. KPI cards: output (pieces), efficiency %, booked hours, overtime hours, machine stop hours.",
-        "2. ## Departments — table: Department | People | Booked h | Earned h | Efficiency % | Output. Rows in the plant's department order, transformers then LV panels; a Total row. Data: the dashboard's Production department table for the day.",
-        "3. ## What was made — table: Line | Item | Type | Stage | Pieces | Month plan. Rows by line, then item. Data: the dashboard's output by item and type for the day.",
-        "4. ## Machine stops — table: Machine | Section | Reason | From | To | Hours. Longest first; a Total row. Data: the day's machine stops.",
-        "5. ## Notes — at most three lines: the department furthest below its target and why, the longest stop, what needs a decision today.",
-      ),
-      instruction: "Write it in the person's language. Leave a part out, with one line saying so, when the day has no data for it.",
-    },
-  },
-  {
     key: "daily-production-pack",
     name: "Daily production pack",
-    about: "Yesterday's figures as one Excel file: departments, output by item, the daily log of each line, machine stops and attendance.",
+    about: "Yesterday's figures as one Excel file: the daily log of each line, machine stops and attendance.",
     group: "Production",
     tabs: ["shifts", "handover"],
     spec: {
       sheets: [
-        { sheet: "production", tab: "Departments" },
-        { sheet: "output_by_type", tab: "Output by item" },
-        // the Daily log reads one line at a time: a tab each, as the other tabs cover the whole plant
+        // the Daily log reads one line at a time: a tab each
         { sheet: "daily_log", tab: "Log TR", line: "TR" },
         { sheet: "daily_log", tab: "Log LV", line: "LV" },
         { sheet: "machine_stops", tab: "Machine stops" },
@@ -64,44 +41,7 @@ export const REPORT_IDEAS: readonly ReportIdea[] = [
       ],
       period: "yesterday",
       style: { title: "Daily production pack" },
-      instruction: "Open with the day's output and efficiency in three lines, then name the department furthest below its target and the longest machine stop.",
-    },
-  },
-  {
-    key: "weekly-production-review",
-    name: "Weekly production review",
-    about: "Last week against the week before: efficiency by department, day against night, output against the month's plan and the stops.",
-    group: "Production",
-    tabs: ["shifts"],
-    spec: {
-      sheets: [],
-      period: "lastWeek",
-      layout: lines(
-        "# Weekly production review — the week's first and last day",
-        "1. KPI cards, each with its change on the week before: output (pieces), efficiency %, booked hours, overtime hours, machine stop hours.",
-        "2. ## Efficiency by department — a bar chart of efficiency % by department against the target line, then the table: Department | Booked h | Earned h | Efficiency % | Week before % | Change. Rows in the plant's department order; a Total row. Data: the dashboard's Production department table for the week and for the week before.",
-        "3. ## Day against night — table: Department | Day h | Day efficiency % | Night h | Night efficiency %. Data: the dashboard's Production day against night for the week.",
-        "4. ## Output against the plan — table: Line | Item | Type | Pieces this week | Month plan | % of plan. Data: the dashboard's output by item and type for the week.",
-        "5. ## Machine stops — a Pareto chart of stop hours by reason, then the five longest stops: Machine | Reason | Day | Hours. Data: the week's machine stops.",
-        "6. ## Actions — at most three, each with who it is for.",
-      ),
-      instruction: "Write it in the person's language. Say which week it compares with.",
-    },
-  },
-  {
-    key: "shift-comparison-pack",
-    name: "Day and night shift pack",
-    about: "Last week's day shift against the night shift, department by department, with every unit-day behind it.",
-    group: "Production",
-    tabs: ["shifts"],
-    spec: {
-      sheets: [
-        { sheet: "production_shifts", tab: "Day vs night" },
-        { sheet: "production_days", tab: "Unit days" },
-      ],
-      period: "lastWeek",
-      style: { title: "Day and night shift pack" },
-      instruction: "Say which shift earned more per booked hour in each department, and the widest gap.",
+      instruction: "Open with the day's output in three lines, then name the longest machine stop.",
     },
   },
   {
@@ -153,12 +93,11 @@ export const REPORT_IDEAS: readonly ReportIdea[] = [
   {
     key: "weekly-closeout-close-out",
     name: "Weekly close-out",
-    about: "Last week's close-outs logged on the Close-out log: the quantity closed per product series by day, and the log behind it.",
+    about: "Last week's rows of the Closed log.",
     group: "Close-out",
     tabs: ["closeout"],
     spec: {
       sheets: [
-        { sheet: "closeout_daily", tab: "Closed by day" },
         { sheet: "closeout_log", tab: "Closed log" },
       ],
       period: "lastWeek",

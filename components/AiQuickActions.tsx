@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import {
   AlertTriangle, ArrowLeftRight, BarChart3, Bell, BookMarked, CalendarClock, ClipboardCheck, Database, FileBarChart, FileSpreadsheet, FlaskConical, Gauge, GraduationCap,
-  Check, Hourglass, ListOrdered, PackagePlus, ScanLine, Sparkles, Sunrise, TimerOff, TrendingDown,
+  Check, Hourglass, ListOrdered, PackagePlus, ScanLine, Sparkles, Sunrise, TimerOff,
 } from "lucide-react";
 import { QUICK_PICK_MAX, QUICK_TEXT_MAX, quickDefaults, quickFieldsFor, type AiQuickAction, type AiQuickField, type AiQuickId } from "@/lib/domain/aiQuickActions";
 import { Modal, ModalActions } from "@/components/Modal";
@@ -21,7 +21,6 @@ export const QUICK_ICON: Record<AiQuickId, typeof Bell> = {
   deadline: CalendarClock,
   briefing: Sunrise,
   problems: AlertTriangle,
-  why: TrendingDown,
   dispatch: ListOrdered,
   load: Gauge,
   bottleneck: Hourglass,

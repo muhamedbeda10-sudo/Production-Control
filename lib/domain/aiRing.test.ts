@@ -98,7 +98,7 @@ describe("the AI ring", () => {
     const off = of({ hidden: new Set(["tracker", "tracker.lv", "worklist.lv-painting"]) });
     for (const id of ["page:tracker", "page:lv-painting"]) expect(off).not.toContain(id);
     expect(AI_RING_PAGES).toContain("page:closeout");
-    expect(AI_RING_PAGES).toContain("page:dash-closeout");
+    expect(AI_RING_PAGES).not.toContain("page:dash-closeout");
     expect(of({ hidden: new Set(["closeout"]) })).not.toContain("page:closeout");
     // the Plan Tracker is a screen per line: with one line's off, the page opens on the other's
     expect(of({ hidden: new Set(["tracker"]) })).toContain("page:tracker");

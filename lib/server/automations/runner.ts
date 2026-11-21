@@ -10,7 +10,6 @@ import { toolsFor } from "@/lib/server/ai/tools";
 import { pruneAiFiles } from "@/lib/server/ai/files";
 import { plantContext } from "@/lib/server/ai/playbook";
 import { deliverToInbox } from "@/lib/server/inbox";
-import { getCockpit, recordKpiSnapshot } from "@/lib/server/kpis";
 import { ownLine, withLine } from "@/lib/server/line";
 import { automationWindowOf, configOf, eventTabOpen, nextRunOf, offDays, ownerDenied, runCondition } from "./store";
 import { runDailyReviews } from "./review";
@@ -62,8 +61,6 @@ export async function runDueAutomations(o: { now?: Date; deadline?: number } = {
   // minute 7, and nothing here needs the night
   if (now.getUTCMinutes() === 7) {
     await pruneOld(now).catch((e) => console.error("automations: housekeeping failed", e));
-    // the cockpit's trend gets its point for the day, opened or not
-    await withLine("TR", () => getCockpit(now)).then(recordKpiSnapshot).catch((e) => console.error("kpis: snapshot failed", e));
   }
   const window = automationWindowOf(settings);
   const inHours = inAutomationWindow(now, window);

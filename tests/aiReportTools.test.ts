@@ -235,7 +235,7 @@ describe("the ready-made reports", () => {
   it("are listed for the person less the ones they keep, and kept by their key", async () => {
     const all = JSON.parse((await listReportIdeasTool.run({}, ctxOf())).text);
     expect(all).toHaveLength(REPORT_IDEAS.length);
-    expect(all[0]).toEqual({ key: "daily-production-report", name: "Daily production report", holds: expect.any(String), group: "Production", makes: "Written report", period: "yesterday" });
+    expect(all[0]).toEqual({ key: "daily-production-pack", name: "Daily production pack", holds: expect.any(String), group: "Production", makes: "Excel file", period: "yesterday", sheets: ["Log TR", "Log LV", "Machine stops", "Attendance"] });
     // a closed screen and a report already kept are left out
     h.prisma.aiReport.findMany.mockResolvedValue([{ ...h.report, name: "Plan status pack" }]);
     const some = JSON.parse((await listReportIdeasTool.run({}, ctxOf({ hidden: new Set(["shifts", "closeout"]) }))).text).map((i: { key: string }) => i.key);

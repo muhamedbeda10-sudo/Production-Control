@@ -12,7 +12,6 @@ import { AI_FILE_LIMITS, attachmentNote, chatFileIds, fileRef } from "@/lib/doma
 import { AI_DENY_TEXT, AI_MAX_QUESTION, costUsd, questionContext } from "@/lib/domain/ai";
 import { aiPageContext } from "@/lib/domain/aiScreen";
 import { getActiveLine } from "@/lib/server/line";
-import { pageLineOf } from "@/lib/domain/planningDashboard";
 import { reserveChatTurn } from "@/lib/server/ai/chatReservation";
 import { AI_DELETE_KEY, type AiArea } from "@/lib/domain/aiActions";
 import { factoryDayISO } from "@/lib/domain/dates";
@@ -129,8 +128,7 @@ export async function POST(request: Request) {
       paused: settings.actionsPaused,
       notes: outcomes.notes,
       workingScenario: working.scenario !== null,
-      // a plant dashboard shows both lines (or Planning one line's scope), whatever line the person's screens open on
-      line: pageLineOf(page) ?? line,
+      line,
       memory: memoryNote(memories),
     });
 

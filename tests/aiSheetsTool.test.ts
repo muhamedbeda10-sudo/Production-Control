@@ -16,7 +16,7 @@ const h = vi.hoisted(() => {
       masterOrder: { findMany: fn(), findUnique: fn() },
     },
     perms: new Set<string>(),
-    production: fn(), dashboard: fn(), recent: fn(), master: fn(), lv: fn(), weekly: fn(), trace: fn(), lvTrace: fn(), soi: fn(), rows: fn(), roster: fn(), stops: fn(), consData: fn(), closeoutLog: fn(), closeoutDays: fn(), sheet: fn(),
+    recent: fn(), master: fn(), lv: fn(), weekly: fn(), trace: fn(), lvTrace: fn(), soi: fn(), rows: fn(), roster: fn(), stops: fn(), consData: fn(), closeoutLog: fn(), sheet: fn(),
     lines: [] as string[],
   };
 });
@@ -38,13 +38,11 @@ vi.mock("@/lib/server/soi", () => ({ getSoiLookup: h.soi }));
 vi.mock("@/lib/server/shifts", () => ({ getShiftRoster: h.roster }));
 vi.mock("@/lib/server/downtime", () => ({ getDowntimeDay: h.stops }));
 vi.mock("@/lib/server/material", () => ({ getMaterialData: vi.fn() }));
-vi.mock("@/lib/server/closeout", () => ({ getCloseoutData: h.closeoutLog, getCloseoutDashboard: h.closeoutDays }));
+vi.mock("@/lib/server/closeout", () => ({ getCloseoutData: h.closeoutLog }));
 vi.mock("@/lib/server/powderScrap", () => ({ getPowderReport: vi.fn() }));
 vi.mock("@/lib/server/consumables", () => ({ getConsumablesData: h.consData, getConsumablesDashboard: vi.fn() }));
 vi.mock("@/lib/server/consumableLimits", () => ({ getCatalogue: vi.fn(), getCurrentStandings: vi.fn() }));
 vi.mock("@/lib/server/ai/reader", () => ({ runAiRows: h.rows }));
-vi.mock("@/lib/server/dashboards", () => ({ loadProductionAll: h.production }));
-vi.mock("@/lib/server/productionDashboard", () => ({ loadProductionDashboard: h.dashboard }));
 
 import type { User } from "@prisma/client";
 import { ITEMS } from "@/lib/domain/constants";
@@ -339,51 +337,6 @@ describe("make_excel", () => {
     expect(await makeSheetTool.run({ sheet: "trace", mo: "MO/9" }, ctxOf())).toEqual({ ok: false, text: expect.stringContaining("No LV panel order") });
   });
 
-  it("makes the Production dashboard's item card a sheet, both lines over the period, every department", async () => {
-    const plan = { required: 30, done: { cut: 25, weld: 20, finish: 15 }, left: 15, share: 0.5 };
-    h.production.mockResolvedValue({
-      tr: { fromISO: "2026-10-01", toISO: "2026-10-26", byType: { monthLabel: "October 2026", groups: [{ item: "Tank", total: { item: "Tank", type: "All types", made: { cut: 10, weld: 8, finish: 5 }, plan }, types: [{ item: "Tank", type: "630 kVA", made: { cut: 10, weld: 8, finish: 5 }, plan }] }] } },
-      lv: { byType: { monthLabel: "October 2026", groups: [{ item: "LV panels", total: { item: "LV panels", type: "All types", made: { Punching: 4, Bending: 0, Welding: 0, Painting: 0 }, plan: null }, types: [{ item: "LV panels", type: "USS", made: { Punching: 4, Bending: 0, Welding: 0, Painting: 0 }, plan: null }] }] } },
-    });
-    const r = await makeSheetTool.run({ sheet: "output_by_type", from: "2026-10-01" }, ctxOf());
-    expect(r.ok).toBe(true);
-    expect(h.production).toHaveBeenCalledWith(expect.objectContaining({ fromISO: "2026-10-01", toISO: "2026-10-26", dept: "all" }), "all", expect.any(Date));
-    const kept = keptSheet();
-    expect(kept.data.name).toBe("output-by-type-2026-10-01_2026-10-26.xlsx");
-    expect(kept.rows[0]).toMatchObject({ Line: "Transformers", Item: "Tank", Type: "630 kVA", "Made — Welded": 8, Planned: 30, Left: 15, "Done %": 50 });
-    expect(kept.rows[1]).toMatchObject({ Line: "LV Panels", Type: "USS", "Made — Punched": 4 });
-    // the shift log's screen closes it, as it closes the dashboard
-    const closed = await makeSheetTool.run({ sheet: "output_by_type" }, ctxOf({ hidden: new Set(["shifts"]) }));
-    expect(closed.ok).toBe(false);
-  });
-
-  it("makes the Production dashboard's department table a sheet, its total row the tiles", async () => {
-    const { productionView } = await import("@/lib/domain/productionDashboard");
-    h.dashboard.mockImplementation(async (req) => ({
-      req, failed: [],
-      view: productionView(req, [{
-        line: "LV", trackingSinceISO: "2026-10-01", lastRecordISO: "2026-10-24",
-        days: [{ line: "LV", dept: "Bending", unit: "Bending", dateISO: "2026-10-24", workedH: 16, earnedH: 20, people: 2, overtimeH: 0, rows: 2, absent: 0, absentH: 0, day: { people: 2, hours: 16, overtimeH: 0, earnedH: 0 }, night: { people: 0, hours: 0, overtimeH: 0, earnedH: 0 }, machineH: 0, downtimeH: 0, stops: {}, notSet: 1 }],
-        volume: [{ line: "LV", dateISO: "2026-10-24", stage: "Bending", depts: ["Bending"], component: "LV panels", qty: 6, priced: true }],
-      }], null, { todayISO: "2026-10-26", holidays: new Set() }),
-    }));
-    const r = await makeSheetTool.run({ sheet: "production", line: "LV", from: "2026-10-20" }, ctxOf());
-    expect(r.ok).toBe(true);
-    expect(h.dashboard).toHaveBeenCalledWith(expect.objectContaining({ scope: "LV", fromISO: "2026-10-20", toISO: "2026-10-26" }), expect.any(Date));
-    const kept = keptSheet();
-    expect(kept.data.name).toBe("production-2026-10-20_2026-10-26.xlsx");
-    expect(kept.rows[0]).toMatchObject({ Line: "LV", Department: "Bending", "Booked h": 16, "Earned std-h": 20, "Efficiency %": 125, Output: 6, Unit: "panels" });
-    expect(kept.rows[1]).toMatchObject({ Department: "Total", "Booked h": 16, "Earned std-h": 20 });
-    // laid out, the screen's own Total row is never added in again
-    const laid = JSON.parse((await makeSheetTool.run({ sheet: "production", line: "LV", from: "2026-10-20", totals: ["Booked h"] }, ctxOf())).text);
-    expect(laid).toMatchObject({ rows: 1, tabs: [{ name: "Departments", rows: 1, totals: { "Booked h": 16 } }], ownTotal: expect.any(String) });
-    expect(keptSheet().rows.map((x) => x.Line)).toEqual(["LV", "Total"]);
-    await makeSheetTool.run({ sheet: "production_days", line: "LV", from: "2026-10-20" }, ctxOf());
-    expect(keptSheet().rows[0]).toMatchObject({ Day: "2026-10-24", Unit: "Bending", "Not set": 1 });
-    // the shift log's screen closes it, as it closes the dashboard
-    expect((await makeSheetTool.run({ sheet: "production" }, ctxOf({ hidden: new Set(["shifts"]) }))).ok).toBe(false);
-  });
-
   it("puts a query's rows on a sheet — numbers as numbers — within the screens the person sees and the row limit", async () => {
     h.rows.mockResolvedValue({ ok: true, truncated: false, rows: [{ mo: "A", qty: 3, done: true, extra: { a: 1 }, note: null }] });
     const r = await makeSheetTool.run({ sheet: "query", sql: `SELECT * FROM "MasterOrder"`, name: "My/odd:name" }, ctxOf());
@@ -517,11 +470,6 @@ describe("make_excel", () => {
     h.closeoutLog.mockResolvedValue({ entries: [] });
     await makeSheetTool.run({ sheet: "closeout_log", from: "2026-10-01" }, ctxOf());
     expect(h.closeoutLog).toHaveBeenCalledWith({ kind: "range", from: "2026-10-01", to: "2026-10-26" });
-    h.closeoutDays.mockResolvedValue({ basis: "closed", series: [], days: [] });
-    await makeSheetTool.run({ sheet: "closeout_daily", from: "2026-09-01" }, ctxOf());
-    expect(h.closeoutDays.mock.calls[0][0]).toMatchObject({ fromISO: "2026-09-01", toISO: expect.any(String) });
-    // the period alone — no comparison is read for the sheet
-    expect(h.closeoutDays.mock.calls[0].slice(2)).toEqual([null, "none"]);
     expect(checkToolInput(makeSheetTool, { sheet: "closeout_log", to: "2026-10-20" })).toEqual({ ok: false, error: expect.stringContaining("first day") });
     expect(await makeSheetTool.run({ sheet: "consumables_log", from: "2026-11-02" }, ctxOf())).toEqual({ ok: false, text: expect.stringContaining("not started") });
   });

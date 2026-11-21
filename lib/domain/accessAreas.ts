@@ -78,13 +78,13 @@ export const ACCESS_AREAS: AccessArea[] = [
   {
     id: "closeout",
     title: "Close-out",
-    see: [s("closeout", "Closed log & its dashboard")],
+    see: [s("closeout", "Closed log")],
     edit: [s("closeout.edit", "Closed log — Transformers"), s("lv.closeout", "Closed log — LV panels")],
   },
   {
     id: "general",
-    title: "Dashboards & general",
-    see: [s("dashboard", "Dashboard (home)"), s("simulate", "What-ifs (assistant)")],
+    title: "General",
+    see: [s("simulate", "What-ifs (assistant)")],
     edit: [s("simulator.edit", "What-ifs — save & delete")],
   },
   {
