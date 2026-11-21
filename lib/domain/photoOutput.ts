@@ -161,7 +161,7 @@ export function photoRows(raw: readonly RawPhotoRow[], orders: readonly PhotoOrd
 export function photoReadPrompt(o: { orders: readonly PhotoOrder[]; depts: readonly string[]; dayISO: string }): string {
   const list = o.orders.map((x) => `${x.mo}\t${x.bom}\t${x.kva ?? ""}\t${x.required}`).join("\n");
   return [
-    "You read a photo of a transformer factory's daily production sheet and return what it says was made, line by line, with the production_rows tool.",
+    "You read a photo of a transformer factory's daily production sheet and return what it says was made, line by line, as JSON in the format given.",
     "Each transformer has these components: CF (Core Frame), TC (Top Cover), TN (Tank), CB (Cable Box), AR (Arrester Bracket), MB (Mono Box).",
     "The departments, in order: Cut (also called Fab / Fabrication / قص), Welding (لحام), ShotBlast (SHB / shot blast / سفع), Painting (دهان). The core frame (CF) is never painted.",
     `The departments this person records: ${o.depts.join(", ")}. If the sheet names no department, use the one the sheet's title or header implies.`,
@@ -178,15 +178,17 @@ export function photoReadPrompt(o: { orders: readonly PhotoOrder[]; depts: reado
   ].join("\n");
 }
 
-/** The tool the model answers through — its input is the read. */
-export const PHOTO_READ_TOOL = {
-  name: "production_rows",
-  description: "The production read off the photo: one row per order, component and department.",
-  input_schema: {
-    type: "object" as const,
+/** The JSON the model answers in (structured outputs, `output_config.format`)
+ *  — the read. Every object closed (additionalProperties false), as the API
+ *  requires; no numeric or length limits, which it does not take. */
+export const PHOTO_READ_FORMAT = {
+  type: "json_schema" as const,
+  schema: {
+    type: "object",
     properties: {
       rows: {
         type: "array",
+        description: "The production read off the photo: one row per order, component and department.",
         items: {
           type: "object",
           properties: {
@@ -199,14 +201,30 @@ export const PHOTO_READ_TOOL = {
             sure: { type: "boolean", description: "false when any figure or code is hard to read." },
           },
           required: ["item", "dept", "qty", "sure"],
+          additionalProperties: false,
         },
       },
       sheetDate: { type: "string", description: "The sheet's own date, YYYY-MM-DD, or empty." },
       note: { type: "string", description: "Anything the person should know about the read, in one or two sentences." },
     },
     required: ["rows"],
+    additionalProperties: false,
   },
 };
+
+/** The read in a reply: the JSON of its text (the format above), or null
+ *  when there is none to trust — refused, cut off, or not JSON. */
+export function photoReadOutput(res: { stop_reason: string | null; content: readonly { type: string; text?: string }[] }): { rows?: unknown; sheetDate?: unknown; note?: unknown } | null {
+  if (res.stop_reason === "refusal") return null;
+  const text = res.content.flatMap((b) => (b.type === "text" && typeof b.text === "string" ? [b.text] : [])).join("");
+  if (!text.trim()) return null;
+  try {
+    const v: unknown = JSON.parse(text);
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as { rows?: unknown; sheetDate?: unknown; note?: unknown }) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The sheet's own date when it is a real YYYY-MM-DD no later than today, else null. */
 export function photoSheetDate(v: unknown, todayISO: string): string | null {

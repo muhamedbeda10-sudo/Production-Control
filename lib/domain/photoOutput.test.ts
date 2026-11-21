@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchMo, ordersOfBom, photoDept, photoItem, photoQty, photoReadPrompt, photoRowIssue, photoRows, photoSheetDate, type PhotoOrder } from "./photoOutput";
+import { PHOTO_READ_FORMAT, matchMo, ordersOfBom, photoDept, photoItem, photoQty, photoReadOutput, photoReadPrompt, photoRowIssue, photoRows, photoSheetDate, type PhotoOrder } from "./photoOutput";
 
 const orders: PhotoOrder[] = [
   { mo: "MO-26001", bom: "14002E13M13", kva: "500", required: 10, onHold: false },
@@ -94,5 +94,31 @@ describe("photoSheetDate / photoReadPrompt", () => {
     expect(p).toContain("MO-26001\t14002E13M13");
     expect(p).toContain("records: Welding");
     expect(p).toContain("2026-11-21");
+  });
+});
+
+describe("PHOTO_READ_FORMAT / photoReadOutput", () => {
+  it("is a structured-output schema the API takes: every object closed, no numeric or length limits", () => {
+    expect(PHOTO_READ_FORMAT.type).toBe("json_schema");
+    const walk = (node: unknown): void => {
+      if (!node || typeof node !== "object") return;
+      const o = node as Record<string, unknown>;
+      if (o.type === "object") expect(o.additionalProperties).toBe(false);
+      for (const k of ["minimum", "maximum", "multipleOf", "minLength", "maxLength", "minItems", "maxItems"]) expect(o[k]).toBeUndefined();
+      for (const v of Object.values(o)) walk(v);
+    };
+    walk(PHOTO_READ_FORMAT.schema);
+  });
+
+  it("reads the JSON of the reply's text", () => {
+    const r = photoReadOutput({ stop_reason: "end_turn", content: [{ type: "thinking" }, { type: "text", text: '{"rows":[{"item":"CF","dept":"Cut","qty":3,"sure":true}],"note":"ok"}' }] });
+    expect(r).toEqual({ rows: [{ item: "CF", dept: "Cut", qty: 3, sure: true }], note: "ok" });
+  });
+
+  it("trusts nothing from a refusal, a cut-off reply, or text that is not a JSON object", () => {
+    expect(photoReadOutput({ stop_reason: "refusal", content: [{ type: "text", text: '{"rows":[]}' }] })).toBeNull();
+    expect(photoReadOutput({ stop_reason: "max_tokens", content: [{ type: "text", text: '{"rows":[{"item":' }] })).toBeNull();
+    expect(photoReadOutput({ stop_reason: "end_turn", content: [{ type: "text", text: "[1,2]" }] })).toBeNull();
+    expect(photoReadOutput({ stop_reason: "end_turn", content: [] })).toBeNull();
   });
 });
