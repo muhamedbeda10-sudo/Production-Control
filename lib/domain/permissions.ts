@@ -65,7 +65,6 @@ export const PERM_CATEGORIES: PermCategory[] = [
   {
     name: "Material",
     perms: [
-      { key: "stock.edit", label: "Physical material — count & import", desc: "Import the store's stock sheet on Material → Physical Material, correct a code's physical count or system figure, add and remove items, and note why a count differs" },
       { key: "material.actual", label: "Material — actual", desc: "The 🧱 on the monthly Plan Tracker (an MO's, or a BOM's for all its MOs): enter the sheets and bars one unit actually takes (adding a material not on the BOM), against the BOM kept for the order — for one MO, part of it, or a whole BOM spread over its MOs in the plan's order. Removing an entry is Material — remove an entry. Never writes to the Daily log" },
       { key: "material.remove", label: "Material — remove an entry", desc: "Remove a mistaken material entry — the bin on the MATERIAL tab, the ✕ in the 🧱 window, and the assistant's remove and undo. The entry is kept, marked removed with who removed it, and stops counting. A key of its own: Material — actual enters but does not remove" },
       { key: "material.history", label: "Material — history & earlier sheets", desc: "The old nesting sheet's history: every sheet uploaded with who uploaded it and when, what each upload changed line by line (a figure before → after, a line added or removed), and the earlier sheets as they were uploaded. The MATERIAL tab no longer shows the old sheet; the assistant reads its history only for someone who holds this" },
@@ -131,7 +130,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
       { key: "ai.act.tracker", label: "AI — Plan Tracker, Daily log and worklists", desc: "The assistant may prepare changes on the Plan Tracker, the Daily log and the worklists for this person: close, reopen, hold and flag orders, quantities, specs and components, delivered totals, output taken off a production sheet or a photo of one, log corrections, the worklists' notes, returns, dates and hidden lines, and an admin's edits on the Orders Registry. Each one still needs the person's own permission for it" },
       { key: "ai.act.machines", label: "AI — machines and the distribution", desc: "The assistant may put lines and jobs on machines, order and split the queues, plan the machines, keep the machines' rules, and type in jobs (the fabrication board's sheet jobs with their parts) and record their sheets and pieces — within the person's own worklist and machines permissions" },
       { key: "ai.act.simulator", label: "AI — the simulator", desc: "The assistant may build and run what-if scenarios, save and delete them, and — for an admin — apply one as the run order" },
-      { key: "ai.act.data", label: "AI — other data", desc: "The assistant may change the rest of the app's data for this person — the Close-out log, Physical material, Consumables (the catalogue and its limits, powder scrap), the shift roster, the calendar, workers and machines — each within the person's own permission for it" },
+      { key: "ai.act.data", label: "AI — other data", desc: "The assistant may change the rest of the app's data for this person — the Close-out log, Consumables (the catalogue and its limits, powder scrap), the shift roster, the calendar, workers and machines — each within the person's own permission for it" },
       { key: "ai.act.material", label: "AI — Material (🧱)", desc: "The assistant may enter material on the orders for this person — the units made and each material's actual per unit, on the MOs they name (the rest left out), filled like the 🧱 window — and remove an entry. Each still needs the person's own \"Material — actual\" key, and every entry is undoable from its card" },
       { key: "ai.act.setup", label: "AI — standard times and settings", desc: "The assistant may change the plant's set-up for this person — the standard times, the FG map, the LV panels' hours, each stage's capacity and calibration, the shift hours and the master switches — within the person's own admin or machines permission. Every figure the app plans with is built on these: each change is undoable from its card" },
       { key: "ai.act.dashboards", label: "AI — the dashboards' layout", desc: "The assistant may arrange the dashboards for everyone on this person's word: hide, show and move a dashboard's tiles and charts, add a chart of its own from a query, hide a filter or set its default — each change runs at once and can be undone. The figures the dashboards show never change" },
@@ -333,13 +332,13 @@ export const AI_AREA_RIGHTS: Readonly<Record<string, readonly string[]>> = {
   // the bays' shared machines: each line by its own key (bayPermKeys), and the machines' rules
   "ai.act.machines": [...DEPTS.flatMap((b) => { const k = bayPermKeys(b); return k.lv ? [k.tr, k.lv] : [k.tr]; }), "machines.manage"],
   "ai.act.simulator": ["simulator.edit"],
-  "ai.act.data": ["closeout.edit", "lv.closeout", "stock.edit", "consumables.edit", "shifts.cut", "shifts.welding", "shifts.shotblast", "shifts.painting", "shifts.lv", "calendar.manage", "workers.manage", "machines.manage"],
+  "ai.act.data": ["closeout.edit", "lv.closeout", "consumables.edit", "shifts.cut", "shifts.welding", "shifts.shotblast", "shifts.painting", "shifts.lv", "calendar.manage", "workers.manage", "machines.manage"],
   "ai.act.material": [MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM],
   "ai.act.setup": ["machines.manage"],
   "ai.act.dashboards": [],
   // its own tables need no right of the person's: the key alone opens them
   "ai.act.stores": [],
-  "ai.act.import": ["plans.import", "lv.import", "stock.edit"],
+  "ai.act.import": ["plans.import", "lv.import"],
   "ai.act.delete": [],
 };
 

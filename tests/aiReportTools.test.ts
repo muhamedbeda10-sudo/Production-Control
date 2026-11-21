@@ -9,7 +9,7 @@ const h = vi.hoisted(() => {
   const fn = () => vi.fn();
   const report = {
     id: 3, userId: 7, name: "Monthly material", about: "nesting vs used", shared: false,
-    spec: { sheets: [{ sheet: "daily_log", tab: "Log", line: "TR" }, { sheet: "physical_stock", tab: "Stock" }], period: "lastMonth", style: { title: "Material" }, instruction: "Summary in Arabic, a chart per department." },
+    spec: { sheets: [{ sheet: "daily_log", tab: "Log", line: "TR" }, { sheet: "consumables_limits", tab: "Stock" }], period: "lastMonth", style: { title: "Material" }, instruction: "Summary in Arabic, a chart per department." },
     updatedAt: new Date("2026-10-20T08:00:00Z"), user: { name: "Sara" },
   };
   return {
@@ -60,7 +60,7 @@ describe("save_report", () => {
     expect(checkToolInput(saveReportTool, { name: "x", sheets: [{ sheet: "plan_tracker" }], style: { theme: "pink" } })).toMatchObject({ ok: false });
     expect(checkToolInput(saveReportTool, { name: "x", sheets: [{ sheet: "attached", file: 2 }] })).toEqual({ ok: false, error: expect.stringContaining("attached file") });
     h.prisma.aiReport.findMany.mockResolvedValue([]);
-    expect(await saveReportTool.run({ name: "Welding pack", sheets: [{ sheet: "physical_stock" }], shared: true }, ctxOf())).toEqual({ ok: false, text: expect.stringContaining("Only an admin") });
+    expect(await saveReportTool.run({ name: "Welding pack", sheets: [{ sheet: "consumables_limits" }], shared: true }, ctxOf())).toEqual({ ok: false, text: expect.stringContaining("Only an admin") });
     const r = await saveReportTool.run({ name: " Welding pack ", about: "Thursday", sheets: [{ sheet: "daily_log", tab: "Log", dept: "Welding" }], period: "lastWeek", instruction: "In Arabic.", shared: true }, ctxOf({ user: user({ isAdmin: true }) }));
     expect(r).toMatchObject({ ok: true, text: expect.stringContaining('Saved report #4 "Welding pack" (excel file), shared') });
     expect(h.prisma.aiReport.create.mock.calls[0][0].data).toEqual({
@@ -70,12 +70,12 @@ describe("save_report", () => {
   });
 
   it("refuses a second report of the same name, rewrites one by its id, and only the person's own", async () => {
-    expect(await saveReportTool.run({ name: "monthly  MATERIAL", sheets: [{ sheet: "physical_stock" }] }, ctxOf())).toEqual({ ok: false, text: expect.stringContaining('already have a report called "Monthly material" (#3)') });
-    expect(await saveReportTool.run({ id: 3, name: "Monthly material v2", sheets: [{ sheet: "physical_stock" }] }, ctxOf())).toMatchObject({ ok: true, text: expect.stringContaining("#3") });
-    expect(h.prisma.aiReport.update.mock.calls[0][0]).toMatchObject({ where: { id: 3 }, data: { name: "Monthly material v2", spec: { sheets: [{ sheet: "physical_stock" }] } } });
+    expect(await saveReportTool.run({ name: "monthly  MATERIAL", sheets: [{ sheet: "consumables_limits" }] }, ctxOf())).toEqual({ ok: false, text: expect.stringContaining('already have a report called "Monthly material" (#3)') });
+    expect(await saveReportTool.run({ id: 3, name: "Monthly material v2", sheets: [{ sheet: "consumables_limits" }] }, ctxOf())).toMatchObject({ ok: true, text: expect.stringContaining("#3") });
+    expect(h.prisma.aiReport.update.mock.calls[0][0]).toMatchObject({ where: { id: 3 }, data: { name: "Monthly material v2", spec: { sheets: [{ sheet: "consumables_limits" }] } } });
     // what it was is kept under what the assistant changed, to be put back
     expect(h.prisma.aiReportVersion.create.mock.calls[0][0].data).toMatchObject({ reportId: 3, name: "Monthly material", note: "Changed by the assistant: sheets" });
-    expect(await saveReportTool.run({ id: 9, name: "Theirs", sheets: [{ sheet: "physical_stock" }] }, ctxOf())).toEqual({ ok: false, text: expect.stringContaining("not yours") });
+    expect(await saveReportTool.run({ id: 9, name: "Theirs", sheets: [{ sheet: "consumables_limits" }] }, ctxOf())).toEqual({ ok: false, text: expect.stringContaining("not yours") });
   });
 });
 
@@ -84,8 +84,8 @@ describe("list_reports and run_report", () => {
     h.prisma.aiReport.findMany.mockResolvedValue([h.report, { ...h.report, id: 5, userId: 2, name: "Plant pack", shared: true, user: { name: "Omar" } }]);
     const r = await listReportsTool.run({}, ctxOf());
     expect(JSON.parse(r.text)).toEqual([
-      { id: 3, name: "Monthly material", about: "nesting vs used", makes: "Excel file", sheets: ["Log (daily_log)", "Stock (physical_stock)"], period: "lastMonth", owner: "mine", shared: false },
-      { id: 5, name: "Plant pack", about: "nesting vs used", makes: "Excel file", sheets: ["Log (daily_log)", "Stock (physical_stock)"], period: "lastMonth", owner: "Omar", shared: true },
+      { id: 3, name: "Monthly material", about: "nesting vs used", makes: "Excel file", sheets: ["Log (daily_log)", "Stock (consumables_limits)"], period: "lastMonth", owner: "mine", shared: false },
+      { id: 5, name: "Plant pack", about: "nesting vs used", makes: "Excel file", sheets: ["Log (daily_log)", "Stock (consumables_limits)"], period: "lastMonth", owner: "Omar", shared: true },
     ]);
     expect(h.prisma.aiReport.findMany.mock.calls[0][0].where).toEqual({ OR: [{ userId: 7 }, { shared: true }] });
     // the chat's tile reads the names alone
@@ -101,7 +101,7 @@ describe("list_reports and run_report", () => {
     expect(h.makeWorkbook).toHaveBeenCalledWith({
       name: "Monthly material",
       style: { title: "Material" },
-      sheets: [{ sheet: "daily_log", tab: "Log", line: "TR", from: "2026-10-01", to: "2026-10-31" }, { sheet: "physical_stock", tab: "Stock" }],
+      sheets: [{ sheet: "daily_log", tab: "Log", line: "TR", from: "2026-10-01", to: "2026-10-31" }, { sheet: "consumables_limits", tab: "Stock" }],
     }, expect.objectContaining({ todayISO: "2026-11-03" }));
     // a period given now, or exact dates, replace the saved one
     await runReportTool.run({ id: 3, period: "last7" }, ctxOf());
@@ -109,10 +109,10 @@ describe("list_reports and run_report", () => {
     await runReportTool.run({ id: 3, from: "2026-09-01", to: "2026-09-15" }, ctxOf());
     expect(h.makeWorkbook.mock.calls[2][0].sheets[0]).toMatchObject({ from: "2026-09-01", to: "2026-09-15" });
     // a report saved without a period, run without one: each sheet reads as it fixes it
-    h.prisma.aiReport.findMany.mockResolvedValue([{ ...h.report, spec: { sheets: [{ sheet: "physical_stock" }] } }]);
+    h.prisma.aiReport.findMany.mockResolvedValue([{ ...h.report, spec: { sheets: [{ sheet: "consumables_limits" }] } }]);
     const open = await runReportTool.run({ id: 3 }, ctxOf());
     expect(JSON.parse(open.text)).toMatchObject({ period: "as each sheet fixes it" });
-    expect(h.makeWorkbook.mock.calls[3][0].sheets).toEqual([{ sheet: "physical_stock" }]);
+    expect(h.makeWorkbook.mock.calls[3][0].sheets).toEqual([{ sheet: "consumables_limits" }]);
     expect(checkToolInput(runReportTool, { id: 3, period: "last7", from: "2026-09-01" })).toMatchObject({ ok: false });
     expect(checkToolInput(runReportTool, {})).toMatchObject({ ok: false });
   });
@@ -155,8 +155,8 @@ describe("a model file's look", () => {
     expect(await lookFor({ report: "nope" }, ctxOf())).toEqual({ error: expect.stringContaining("No saved report or format") });
 
     // rewritten with sheets and no new model: the look it has stays
-    await saveReportTool.run({ id: 4, name: "ATC plan", sheets: [{ sheet: "physical_stock" }] }, ctxOf());
-    expect(h.prisma.aiReport.update.mock.calls[0][0].data.spec).toMatchObject({ sheets: [{ sheet: "physical_stock" }], style: { look: { from: "atc-plan.xlsx" } } });
+    await saveReportTool.run({ id: 4, name: "ATC plan", sheets: [{ sheet: "consumables_limits" }] }, ctxOf());
+    expect(h.prisma.aiReport.update.mock.calls[0][0].data.spec).toMatchObject({ sheets: [{ sheet: "consumables_limits" }], style: { look: { from: "atc-plan.xlsx" } } });
   });
 
   it("is not kept with a query that reads an attached file — the file is the chat's alone", () => {
@@ -204,14 +204,14 @@ describe("get_report and a change in part", () => {
 
     // a report kept in a way that cannot be read is replaced by what is given, not refused as someone else's
     h.prisma.aiReport.findMany.mockResolvedValue([{ ...h.report, spec: { sheets: "broken" } }]);
-    expect(await saveReportTool.run({ id: 3, name: "Monthly material", sheets: [{ sheet: "physical_stock" }] }, ctxOf())).toMatchObject({ ok: true });
-    expect(h.prisma.aiReport.update.mock.calls[2][0].data.spec).toEqual({ sheets: [{ sheet: "physical_stock" }] });
+    expect(await saveReportTool.run({ id: 3, name: "Monthly material", sheets: [{ sheet: "consumables_limits" }] }, ctxOf())).toMatchObject({ ok: true });
+    expect(h.prisma.aiReport.update.mock.calls[2][0].data.spec).toEqual({ sheets: [{ sheet: "consumables_limits" }] });
     expect(await updateReportHeadFor(7, 3, { name: "Monthly material" })).toEqual({ ok: false, error: expect.stringContaining("cannot be read as it is kept") });
     h.prisma.aiReport.findMany.mockResolvedValue([h.report]);
 
     // nothing left to make: refused, the report stays
     expect(await saveReportTool.run({ id: 3, name: "Monthly material", remove: ["sheets"] }, ctxOf())).toEqual({ ok: false, text: expect.stringContaining("needs its sheets") });
-    expect(checkToolInput(saveReportTool, { name: "x", sheets: [{ sheet: "physical_stock" }], remove: ["layout"] })).toEqual({ ok: false, error: expect.stringContaining("give the report's id") });
+    expect(checkToolInput(saveReportTool, { name: "x", sheets: [{ sheet: "consumables_limits" }], remove: ["layout"] })).toEqual({ ok: false, error: expect.stringContaining("give the report's id") });
     expect(checkToolInput(saveReportTool, { id: 3, name: "x", remove: ["everything"] })).toMatchObject({ ok: false });
   });
 });

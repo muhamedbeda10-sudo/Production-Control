@@ -595,8 +595,8 @@ export interface ReleaseFacts {
   /** The MATERIAL tab's nesting lines for the order (or its BOM); "not_checked"
    *  when the Material screen is closed to the person asking. */
   nesting?: { lines: number; nested: number } | "not_checked";
-  /** The order's sheets against the Physical Material table (the system stock
-   *  and the store's count) — lib/domain/materialCoverage.ts stockCheck; null when not read. */
+  /** The order's sheets against a stock count, when one is given; none is
+   *  kept in the app, so the check reads "unknown". */
   stock?: { status: CheckStatus; detail: string } | null;
   /** The first station's load over the release window. */
   firstStationLoad?: { pct: number | null; status: LoadStatus; weeks: string } | null;

@@ -7,10 +7,8 @@ import { withLine } from "@/lib/server/line";
 import { bytesOf, chatFile, readSheet, readableFile, uploadOf } from "@/lib/server/ai/files";
 import { importWeeklyPlan, type ImportResult } from "@/lib/server/import";
 import { importMonthlyPlan, type MonthlyImportResult } from "@/lib/server/importMonthly";
-import { importPhysicalStock, type PhysicalImportResult } from "@/lib/server/physicalStock";
 import { importPlanAction } from "@/app/import/actions";
 import { importMonthlyAction } from "@/app/orders/actions";
-import { importPhysicalAction } from "@/app/physical/actions";
 import { PERMISSIONS, linePermKey } from "@/lib/domain/permissions";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { LV_FAMILY_LABEL, type LvFamily } from "@/lib/domain/lv";
@@ -22,7 +20,7 @@ import { userMessage } from "@/lib/server/errors";
 
 // Files attached in the assistant's chat, read and imported: the same five
 // imports the screens run (the monthly and weekly plans, the Daily-log
-// sheet, the store's stock sheet), each through its screen's own importer as the person, under their
+// sheet), each through its screen's own importer as the person, under their
 // own import permission. The card is the importer's own dry run — what it
 // would add, change and take away — and the import runs only while a fresh
 // dry run still reads the same. An import cannot be undone from the chat:
@@ -255,38 +253,8 @@ export const importWeeklyPlanTool = importTool<WeeklyInput, ImportResult>({
   done: (r) => `Plan ${r.planNo} imported: ${r.orderCount} order line(s), ${r.scheduleCount} scheduled day(s).`,
 });
 
-// the store's stock sheet ---------------------------------------------------
-
-interface StockInput extends ImportBase {
-  prune?: boolean;
-}
-
-export const importPhysicalStockTool = importTool<StockInput, PhysicalImportResult>({
-  name: "import_physical_stock",
-  title: "Import the store's stock sheet",
-  description:
-    "Import an attached stock sheet onto Material → Physical Material, as its Import does: each product code's row is updated in place (its note kept), new codes added. prune true also removes the codes the file no longer carries.",
-  tabs: ["physical"],
-  properties: { prune: { type: "boolean", description: "Remove the codes the file no longer carries." } },
-  perm: () => "stock.edit",
-  preview: (i, f, ctx) => importPhysicalStock(bytesOf(f), ctx.user.name, i.prune ?? false, true),
-  card: (i, r, f) => ({
-    title: "Import the stock sheet",
-    summary: `Import "${f.name}" onto the physical stock: ${r.added ?? 0} new code(s), ${r.updated ?? 0} with new figures, ${r.unchanged ?? 0} unchanged${r.missing ? `; ${r.missing} code(s) the file no longer carries ${i.prune ? "are removed" : "stay"}` : ""}.`,
-    changes: [
-      { label: "New codes", before: "—", after: String(r.added ?? 0) },
-      { label: "Codes with new figures", before: "—", after: String(r.updated ?? 0) },
-      ...(r.missing ? [{ label: "Codes the file no longer carries", before: String(r.missing), after: i.prune ? "removed" : "kept" }] : []),
-      ...(r.issues?.length ? [{ label: "Rows the importer skips", before: "—", after: list(r.issues) }] : []),
-    ],
-  }),
-  run: (i, f) => importPhysicalAction(upload(f, { prune: i.prune ? "on" : "" })),
-  done: (r) => `Imported: ${r.added ?? 0} new code(s), ${r.updated ?? 0} updated${r.removed ? `, ${r.removed} removed` : ""}.`,
-});
-
 export const IMPORT_TOOLS = [
   readAttachedFileTool,
   importMonthlyPlanTool,
   importWeeklyPlanTool,
-  importPhysicalStockTool,
 ] as const;

@@ -17,7 +17,6 @@ import { SIMULATION_REVIEW_TOOLS } from "./simulationReview";
 import { SIMULATOR_TOOLS } from "./simulator";
 import { DASHBOARD_TOOLS } from "./dashboards";
 import { CLOSEOUT_TOOLS } from "./closeout";
-import { PHYSICAL_TOOLS } from "./physical";
 import { CALENDAR_TOOLS } from "./calendar";
 import { WORKER_TOOLS } from "./workers";
 import { MACHINE_LIST_TOOLS } from "./machineList";
@@ -73,7 +72,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   },
   {
     domain: "material",
-    tools: [...CLOSEOUT_TOOLS, ...PHYSICAL_TOOLS, ...MATERIAL_HISTORY_TOOLS, ...MO_MATERIAL_TOOLS, ...CATALOGUE_TOOLS],
+    tools: [...CLOSEOUT_TOOLS, ...MATERIAL_HISTORY_TOOLS, ...MO_MATERIAL_TOOLS, ...CATALOGUE_TOOLS],
   },
   { domain: "reports", tools: [makeSheetTool, ...REPORT_TOOLS, ...TEMPLATE_TOOLS, ...IMPORT_TOOLS, ...JOB_TOOLS, ...DASHBOARD_TOOLS] },
   { domain: "automation", tools: [...AUTOMATION_TOOLS, ...AUTOMATION_IDEA_TOOLS, ...TASK_TOOLS, ...STORE_TOOLS] },

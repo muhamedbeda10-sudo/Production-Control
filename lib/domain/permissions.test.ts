@@ -198,10 +198,10 @@ describe("keeping the assistant off a right", () => {
   });
 
   it("takes the blocked rights off what the assistant may use, and nothing else", () => {
-    const held = parsePerms(`cut.edit,welding.edit,stock.edit,ai.act.tracker,${aiBlockKey("welding.edit")},${aiBlockKey("painting.edit")}`);
+    const held = parsePerms(`cut.edit,welding.edit,calendar.manage,ai.act.tracker,${aiBlockKey("welding.edit")},${aiBlockKey("painting.edit")}`);
     const usable = aiUsablePerms(held);
     expect(usable.has("cut.edit")).toBe(true);
-    expect(usable.has("stock.edit")).toBe(true);
+    expect(usable.has("calendar.manage")).toBe(true);
     expect(usable.has("ai.act.tracker")).toBe(true);
     expect(usable.has("welding.edit")).toBe(false);
     // a block on a right the person lacks gives nothing
@@ -296,7 +296,7 @@ describe("the line a screen opens on for a person", () => {
 
   it("is the transformers' for someone tied to neither line", () => {
     expect(defaultLineOf([], false)).toBe("TR");
-    expect(defaultLineOf(["consumables.edit", "stock.edit"], false)).toBe("TR");
+    expect(defaultLineOf(["consumables.edit", "calendar.manage"], false)).toBe("TR");
   });
 });
 

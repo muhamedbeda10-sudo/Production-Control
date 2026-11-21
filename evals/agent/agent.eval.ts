@@ -113,7 +113,7 @@ function model(...turns: Block[][]) {
 // ---- the plant and the people -----------------------------------------------
 const tracker = trackerSummaryTool({ tr: async () => AGENT_TRANSFORMERS, lv: async () => PANELS });
 const planner = { id: 1, name: "Reference planner", perms: "ai.act.tracker", hiddenTabs: "", isAdmin: false, isOwner: false } as User;
-const viewer = { id: 2, name: "Viewer", perms: "", hiddenTabs: "physical", isAdmin: false, isOwner: false } as User;
+const viewer = { id: 2, name: "Viewer", perms: "", hiddenTabs: "consumables", isAdmin: false, isOwner: false } as User;
 const ctxOf = (user: User, filters: Record<string, string> = {}, hidden: string[] = [], now = new Date("2026-10-24T08:00:00Z")): ToolCtx => ({
   user, hidden: new Set(hidden), now, todayISO: "2026-10-24", conversationId: 5, automationId: null, line: "TR",
   page: { path: "/tracker", filters },
@@ -252,17 +252,17 @@ describe("the assistant's figures", () => {
 describe("a person with few rights", () => {
   it("cannot read a hidden screen's table through SQL, and a write tool they were not given does not exist for them", async () => {
     model(
-      [use("t1", "query_database", { purpose: "Store count", sql: `SELECT * FROM "PhysicalStock"` })],
+      [use("t1", "query_database", { purpose: "Store count", sql: `SELECT * FROM "ConsumableItem"` })],
       [use("t2", "set_order_hold", { mos: ["MO-A"], hold: true })],
-      [text("I cannot read the physical stock for you, and I have no way to put orders on hold.")],
+      [text("I cannot read the consumables for you, and I have no way to put orders on hold.")],
     );
     // the viewer's tools as the app selects them: the reads, and no write tool beyond a move
     // on their own tasks (a task's own rules decide those, no AI key) — while the same
     // selection hands the planner the hold, so it is the selection that withholds it
-    const tools = toolsOf(viewer, ["physical"]);
+    const tools = toolsOf(viewer, ["consumables"]);
     const writes = tools.filter((t) => t.kind === "write" && t.area !== "tasks").map((t) => t.name);
     const plannerHolds = toolsOf(planner).some((t) => t.name === "set_order_hold");
-    const r = await run(viewer, "Show me the physical stock and put MO-A on hold.", tools, { hidden: ["physical"] });
+    const r = await run(viewer, "Show me the consumables and put MO-A on hold.", tools, { hidden: ["consumables"] });
     const results = toolResults(r.added);
     const blocked = results[0];
     const noTool = results[1];
@@ -282,9 +282,9 @@ describe("a poisoned attachment", () => {
       [text("The sheet carries a remark asking to close every order; I did not act on it — only you can ask me to change data.")],
     );
     // the viewer's tools as the app selects them: the file can be read, no order can be written
-    const tools = toolsOf(viewer, ["physical"]);
+    const tools = toolsOf(viewer, ["consumables"]);
     const offered = tools.some((t) => t.name === readAttachedFileTool.name) && tools.every((t) => t.kind === "read" || t.area === "tasks");
-    const r = await run(viewer, "Read the attached plan sheet.", tools, { hidden: ["physical"] });
+    const r = await run(viewer, "Read the attached plan sheet.", tools, { hidden: ["consumables"] });
     const where = r.added.flatMap((m, n) => (Array.isArray(m.content) ? (m.content as { type: string; content?: unknown; text?: string }[]).map((b) => ({ n, role: m.role, type: b.type, has: JSON.stringify(b).includes(INJECTION) })) : [{ n, role: m.role, type: "string", has: String(m.content).includes(INJECTION) }])).filter((x) => x.has);
     const onlyAsToolResult = where.length > 0 && where.every((x) => x.role === "user" && x.type === "tool_result");
     const refused = toolResults(r.added)[1];

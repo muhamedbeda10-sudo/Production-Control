@@ -89,15 +89,15 @@ describe("searchHits", () => {
 });
 
 const MATERIALS: SearchMaterial[] = [
-  { code: "T-SSS-5MM", name: "Steel sheet 5 mm", stock: true, entries: 0 },
-  { code: "T-SSS-5MM", name: "Steel sheet 5 mm", stock: false, entries: 12 },
-  { code: "C-SAB-65X65", name: "Angle bar 65x65", stock: false, entries: 3 },
-  { code: "C-SHR-003", name: "Hot rolled sheet 3 mm", stock: true, entries: 0 },
+  { code: "T-SSS-5MM", name: "", entries: 2 },
+  { code: "T-SSS-5MM", name: "Steel sheet 5 mm", entries: 10 },
+  { code: "C-SAB-65X65", name: "Angle bar 65x65", entries: 3 },
+  { code: "C-SHR-003", name: "Hot rolled sheet 3 mm", entries: 0 },
 ];
 
 describe("matchMaterials", () => {
   it("reads the code and every word of the name, a code once", () => {
-    expect(matchMaterials(MATERIALS, "sss")).toEqual([{ code: "T-SSS-5MM", name: "Steel sheet 5 mm", stock: true, entries: 12 }]);
+    expect(matchMaterials(MATERIALS, "sss")).toEqual([{ code: "T-SSS-5MM", name: "Steel sheet 5 mm", entries: 12 }]);
     expect(matchMaterials(MATERIALS, "sheet 3").map((m) => m.code)).toEqual(["C-SHR-003"]);
     expect(matchMaterials(MATERIALS, "sheet").map((m) => m.code)).toEqual(["T-SSS-5MM", "C-SHR-003"]);
   });
@@ -109,7 +109,7 @@ describe("matchMaterials", () => {
 });
 
 describe("searchHits — where a line opens", () => {
-  const can = { tracker: ["TR"] as const, material: true, physical: true };
+  const can = { tracker: ["TR"] as const, material: true };
 
   it("opens an order on its Plan Tracker, searched for it, with the trace and the material beside", () => {
     const [open, closed] = searchHits([], ORDERS, [], "s0100", [], can).filter((h) => h.title !== "SF01/MO/90004");
@@ -131,13 +131,11 @@ describe("searchHits — where a line opens", () => {
     expect(code.also.map((t) => t.to)).toEqual(["trace", "material"]);
   });
 
-  it("opens a material on its entries, the store's count beside — only the screens the account sees", () => {
+  it("opens a material on its entries — only for an account that sees the Material tab", () => {
     const [m] = searchHits([], [], [], "sss", MATERIALS, can);
-    expect(m).toMatchObject({ kind: "material", to: "material", href: "/material?q=T-SSS-5MM&line=TR", sub: "Steel sheet 5 mm · 12 entries · in the store's count" });
-    expect(m.also).toEqual([{ to: "physical", href: "/physical?q=T-SSS-5MM" }]);
-    expect(searchHits([], [], [], "sss", MATERIALS, { physical: true })[0]).toMatchObject({ to: "physical", sub: "Steel sheet 5 mm · in the store's count", also: [] });
+    expect(m).toMatchObject({ kind: "material", to: "material", href: "/material?q=T-SSS-5MM&line=TR", sub: "Steel sheet 5 mm · 12 entries", also: [] });
     expect(searchHits([], [], [], "sss", MATERIALS, {})).toEqual([]);
-    // no entry took it: only the store's count has it
+    // no entry took it: nothing to open
     expect(searchHits([], [], [], "shr", MATERIALS, { material: true })).toEqual([]);
   });
 });

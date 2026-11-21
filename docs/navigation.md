@@ -10,7 +10,7 @@ The home page shows **both lines and both halves on one page** under one bar (`l
 It takes no app line (`BOTH_LINES` in `lib/domain/lines.ts`): the proxy sends an older address naming one to that line's section, and the old Production address to `?scope=`; no line is carried onto it, and the assistant reads both lines there (`lib/domain/dashboardLinks.ts` builds the floor's addresses, `planningUrl` in `lib/domain/planningDashboard.ts` the plan's).
 The recording screens still work one line at a time.
 **Floor** opens on its places: the **3D Floor** first (`/floor`, feature 18 — the finished pieces standing in each bay, both lines), then each line's departments; an account that sees the 3D Floor opens the tab onto that panel even with one department of its own, and the tab shows for the 3D Floor alone while machine planning is off.
-**Material** holds the nesting sheets, Physical Material and Consumables;
+**Material** holds the nesting sheets and Consumables;
 **Plan Tracker** carries the tracker, the **Daily log** it adds up and the **Close-out log** (`/closeout`, feature 7).
 The rule: the tab's panel moves between its PLACES; the switch in a page's bar moves between VIEWS of one place's rows (`components/ViewTabs.tsx`).
 Every such switch shows icons, each named in its tooltip (`seg-icon`; each `ViewTabs` view names its `icon`).
@@ -37,8 +37,8 @@ The magnifier in the bar, or Ctrl+K (⌘K on a Mac), opens one box on any screen
 It can sit on the AI ring too (its Search tile, `app:search` — see [AI assistant](features/12-ai-assistant.md)).
 A few letters of an MO, a code (BOM), an SOI or a customer list the registry's orders that hold them (`GET /api/search`, read by `lib/server/globalSearch.ts`: both lines, the closest match and open orders first) and their codes with how many orders carry each; a page's name lists the pages this account's bar, drawer and tools menu carry.
 An order or a code opens on its line's Plan Tracker, every filter off and the sheet searched for it (the closed orders too for a closed order, or a code with none open); an account that does not see that tracker gets the trace.
-A few letters of a material's code, or words of its name, list the materials the Material tab's entries took and the ones the store counts: one opens on the Material tab searched for it, or on Physical Material (`/physical?q=`), and only from the screens the account sees.
-The other screens a result can open on (Trace, Material, Physical Material) are the icons at the end of its line, and Ctrl+Enter takes the first; the keys are said under the list.
+A few letters of a material's code, or words of its name, list the materials the Material tab's entries took: one opens on the Material tab searched for it, only for an account that sees it.
+The other screens a result can open on (Trace, Material) are the icons at the end of its line, and Ctrl+Enter takes the first; the keys are said under the list.
 
 **An order's, a code's or a sales order's link** (`orderHref` and `orderLanding` in `lib/domain/links.ts`, `app/tracker/find`, `components/TrackerFind.tsx`, tested; drawn by `OrderLink` in `components/ui.tsx`, and by `Soi` with `link`).
 An MO, a code (BOM) or an SOI clicked on any screen but the Plan Tracker opens on its line's Plan Tracker, the monthly sheet, every saved filter off and the sheet searched for it: the weekly plan, the home page's plan and at-risk lists, the LV planning lists, the Orders Registry, Material, the fabrication analytics, the tasks and the links under the assistant's answers.
@@ -48,7 +48,7 @@ Only the Plan Tracker's own links (an MO, a code, the row menu's **Open trace**)
 The link lands on `/tracker/find?mo=` (or `?bom=`, `?soi=`), which reads the order's own line and whether the closed orders are needed (a closed order, or a code with none open), sets the tracker's search in the browser and opens the tracker in its place, so Back returns to the screen the link was on.
 What the tracker has no row of (an MO only in the log, a code of no order) still opens on its trace, and so does every such link for an account that does not see the tracker.
 Opened with nothing typed, the search offers the last six results opened from it, kept in the browser per account.
-The Material tab does not keep a search its address named (`?q=`) as the place it reopens on, and Physical Material shows a searched code even when none is held.
+The Material tab does not keep a search its address named (`?q=`) as the place it reopens on.
 The arrows walk the list and Enter opens the line.
 An order's customer is matched and shown only for an account that sees the Plan Tracker or the Orders Registry.
 

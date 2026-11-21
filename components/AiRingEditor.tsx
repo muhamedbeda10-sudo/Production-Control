@@ -4,7 +4,7 @@ import { Fragment, useState } from "react";
 import {
   ArrowDown, ArrowUp, Plus, Search, X,
   BookOpenCheck, Bot, BotMessageSquare, Boxes, CircleDot, CalendarDays, ChartColumnBig, ClipboardCheck, ClipboardList, Factory, HardHat, Inbox, Layers,
-  LayoutDashboard, PackageMinus, Rotate3d, Route, SlidersHorizontal, History, Sparkles, Table2, Timer, Users, Warehouse, Wrench, type LucideIcon,
+  LayoutDashboard, PackageMinus, Rotate3d, Route, SlidersHorizontal, History, Sparkles, Table2, Timer, Users, Wrench, type LucideIcon,
 } from "lucide-react";
 import { QUICK_ICON } from "@/components/AiQuickActions";
 import { LaserCutterIcon, PowderCoatIcon, WeekPlanIcon, WeldingIcon } from "@/components/icons";
@@ -25,7 +25,7 @@ type PageIcon = LucideIcon | React.ComponentType<{ size?: number; className?: st
 const PAGE_ICON: Record<RingPageId, PageIcon> = {
   tracker: Table2, handover: BookOpenCheck, closeout: Boxes,
   dashboard: LayoutDashboard, "dash-closeout": ChartColumnBig,
-  material: Layers, physical: Warehouse, consumables: PackageMinus, floor3d: Rotate3d,
+  material: Layers, consumables: PackageMinus, floor3d: Rotate3d,
   shifts: ClipboardCheck, downtime: Wrench,
   cut: LaserCutterIcon, welding: WeldingIcon, shotblast: Sparkles, painting: PowderCoatIcon,
   "lv-punching": LaserCutterIcon, "lv-bending": LaserCutterIcon, "lv-painting": PowderCoatIcon,

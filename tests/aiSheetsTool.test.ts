@@ -39,7 +39,6 @@ vi.mock("@/lib/server/shifts", () => ({ getShiftRoster: h.roster }));
 vi.mock("@/lib/server/downtime", () => ({ getDowntimeDay: h.stops }));
 vi.mock("@/lib/server/material", () => ({ getMaterialData: vi.fn() }));
 vi.mock("@/lib/server/closeout", () => ({ getCloseoutData: h.closeoutLog, getCloseoutDashboard: h.closeoutDays }));
-vi.mock("@/lib/server/physicalStock", () => ({ getPhysicalStock: vi.fn() }));
 vi.mock("@/lib/server/powderScrap", () => ({ getPowderReport: vi.fn() }));
 vi.mock("@/lib/server/consumables", () => ({ getConsumablesData: h.consData, getConsumablesDashboard: vi.fn() }));
 vi.mock("@/lib/server/consumableLimits", () => ({ getCatalogue: vi.fn(), getCurrentStandings: vi.fn() }));
@@ -457,13 +456,13 @@ describe("make_excel", () => {
     expect(checkToolInput(makeSheetTool, { sheet: "daily_log", from: "2026-02-30" })).toEqual({ ok: false, error: expect.stringContaining("YYYY-MM-DD") });
     // an input the sheet does not take is refused, never quietly dropped
     expect(checkToolInput(makeSheetTool, { sheet: "plan_tracker", q: "BOM-A" })).toEqual({ ok: false, error: expect.stringContaining("plan_tracker does not take q") });
-    expect(checkToolInput(makeSheetTool, { sheet: "physical_stock", from: "2026-10-01" })).toEqual({ ok: false, error: expect.stringContaining("nothing of its own") });
+    expect(checkToolInput(makeSheetTool, { sheet: "consumables_limits", from: "2026-10-01" })).toEqual({ ok: false, error: expect.stringContaining("nothing of its own") });
     expect(checkToolInput(makeSheetTool, { sheet: "weekly_plan", stages: "cut,paint" })).toEqual({ ok: false, error: expect.stringContaining("Stages") });
     expect(checkToolInput(makeSheetTool, { sheet: "nothing" })).toMatchObject({ ok: false });
     expect(checkToolInput(makeSheetTool, { sheet: "plan_tracker", line: "LV" })).toMatchObject({ ok: true });
     // every sheet takes the layout
-    expect(checkToolInput(makeSheetTool, { sheet: "physical_stock", splitBy: "Code", totals: ["Qty"], nonBlank: ["Qty"], style: { theme: "blue", colorScale: [{ column: "Qty", better: "higher" }] } })).toMatchObject({ ok: true });
-    expect(checkToolInput(makeSheetTool, { sheet: "physical_stock", style: { theme: "pink" } })).toMatchObject({ ok: false });
+    expect(checkToolInput(makeSheetTool, { sheet: "consumables_limits", splitBy: "Code", totals: ["Qty"], nonBlank: ["Qty"], style: { theme: "blue", colorScale: [{ column: "Qty", better: "higher" }] } })).toMatchObject({ ok: true });
+    expect(checkToolInput(makeSheetTool, { sheet: "consumables_limits", style: { theme: "pink" } })).toMatchObject({ ok: false });
   });
 
   it("is offered in a chat, even with the changes paused, and unattended — an automation's report carries its file", () => {

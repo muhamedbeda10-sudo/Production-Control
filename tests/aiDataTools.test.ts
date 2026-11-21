@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The assistant's tools for the rest of the data — the Close-out log, MATERIAL,
-// the physical stock, consumables, the calendar, the workers and the machines
+// consumables, the calendar, the workers and the machines
 // list: what each card says, that it runs the screen's own action (on the
 // row's own product line), and how it is undone — against stubbed actions.
 
@@ -11,7 +11,6 @@ const h = vi.hoisted(() => {
     prisma: {
       closeoutEntry: { count: fn() },
       closeoutNote: { findUnique: fn(), count: fn() },
-      physicalStock: { findFirst: fn() },
       holiday: { findMany: fn(), findUnique: fn() },
       worker: { findUnique: fn(), findFirst: fn() },
       shiftEntry: { count: fn() },
@@ -29,9 +28,8 @@ const h = vi.hoisted(() => {
     },
     perms: new Set<string>(),
     lines: [] as string[],
-    snap: { readCloseoutRows: fn(), restoreCloseoutRows: fn(), readPhysicalRows: fn(), restorePhysicalRows: fn() },
+    snap: { readCloseoutRows: fn(), restoreCloseoutRows: fn() },
     closeout: { addCloseoutNote: fn(), deleteCloseoutEntry: fn(), deleteCloseoutNote: fn(), setCloseoutMo: fn(), setCloseoutStatus: fn(), updateCloseoutEntry: fn(), setCloseoutFgCode: fn(), updateCloseoutGroup: fn() },
-    physical: { createPhysicalItem: fn(), deletePhysicalItem: fn(), updatePhysicalCell: fn() },
     calendar: { addHoliday: fn(), deleteHoliday: fn() },
     workers: { createWorker: fn(), deleteWorker: fn(), setWorkerActive: fn(), setWorkerVacation: fn(), updateWorker: fn() },
     machines: { createMachine: fn(), deleteMachine: fn(), setMachineActive: fn(), updateMachine: fn() },
@@ -45,7 +43,6 @@ vi.mock("@/lib/server/auth", () => ({ hasPerm: (_u: unknown, k: string) => h.per
 vi.mock("@/lib/server/line", () => ({ withLine: (l: string, f: () => unknown) => { h.lines.push(l); return f(); } }));
 vi.mock("@/lib/server/rowSnapshots", () => h.snap);
 vi.mock("@/app/closeout/actions", () => h.closeout);
-vi.mock("@/app/physical/actions", () => h.physical);
 vi.mock("@/app/calendar/actions", () => h.calendar);
 vi.mock("@/app/admin/workers/actions", () => h.workers);
 vi.mock("@/app/admin/machines/actions", () => h.machines);
@@ -57,7 +54,6 @@ import type { ToolCtx } from "@/lib/server/ai/tools/types";
 import {
   deleteCloseoutEntriesTool, restoreCloseoutRowsTool, setCloseoutFgCodeTool, setCloseoutMoTool, setCloseoutStatusTool, updateCloseoutEntryTool, updateCloseoutGroupTool,
 } from "@/lib/server/ai/tools/closeout";
-import { restorePhysicalRowsTool, updatePhysicalItemsTool } from "@/lib/server/ai/tools/physical";
 import { addHolidaysTool, deleteHolidaysTool, restoreHolidaysTool } from "@/lib/server/ai/tools/calendar";
 import { deleteWorkerTool, updateWorkerTool } from "@/lib/server/ai/tools/workers";
 import { deleteMachineTool, updateMachineTool } from "@/lib/server/ai/tools/machineList";
@@ -77,7 +73,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.perms.clear();
   h.lines.length = 0;
-  for (const group of [h.closeout, h.physical, h.calendar, h.workers, h.machines]) for (const f of Object.values(group)) f.mockResolvedValue({ ok: true });
+  for (const group of [h.closeout, h.calendar, h.workers, h.machines]) for (const f of Object.values(group)) f.mockResolvedValue({ ok: true });
   h.snap.restoreCloseoutRows.mockResolvedValue({ ok: true });
   h.checkIssueLimits.mockResolvedValue([]);
 });
@@ -150,32 +146,6 @@ describe("the Close-out log", () => {
   it("the restore will not take a snapshot it cannot read", () => {
     expect(checkToolInput(restoreCloseoutRowsTool, { rows: "[{\"x\":1}]" })).toMatchObject({ ok: false });
     expect(checkToolInput(restoreCloseoutRowsTool, { rows: "[]" })).toMatchObject({ ok: false });
-  });
-});
-
-describe("the physical stock", () => {
-  it("refuses a count that is not a number of 0 or more before anything runs", () => {
-    expect(checkToolInput(updatePhysicalItemsTool, { changes: [{ id: 1, field: "physical", value: "-3" }] })).toEqual({ ok: false, error: "The physical count of #1 must be a number of 0 or more." });
-    expect(checkToolInput(updatePhysicalItemsTool, { changes: [{ id: 1, field: "physical", value: "1,250" }] })).toMatchObject({ ok: true });
-    // a blank count is not 0 — the table refuses it, so the card must not promise 0
-    expect(checkToolInput(updatePhysicalItemsTool, { changes: [{ id: 1, field: "physical", value: "" }] })).toMatchObject({ ok: false });
-  });
-
-  it("compares an undo kept before the system stock was renamed under its old key, so it still matches", async () => {
-    h.perms.add("stock.edit");
-    const row = { id: 4, code: "P-1", name: "Bolt", uom: "PC", physical: 10, sortOrder: 3, note: null, updatedBy: "Store", createdAt: "2026-09-01T00:00:00.000Z" };
-    h.snap.readPhysicalRows.mockResolvedValue([{ ...row, system: 12 }]);
-    const legacy = await restorePhysicalRowsTool.describe({ rows: JSON.stringify([{ ...row, closeout: 9 }]) }, ctx);
-    expect(legacy).toMatchObject({ snapshot: [{ ...row, closeout: 12 }] });
-    const fresh = await restorePhysicalRowsTool.describe({ rows: JSON.stringify([{ ...row, system: 9 }]) }, ctx);
-    expect(fresh).toMatchObject({ snapshot: [{ ...row, system: 12 }] });
-  });
-
-  it("puts back the rows an undo kept before the rename with their stock as the system's", async () => {
-    h.snap.restorePhysicalRows.mockResolvedValue({ ok: true });
-    const row = { id: 5, code: "P-2", name: "Nut", uom: "PC", physical: 1, sortOrder: 4, note: null, updatedBy: "Store", createdAt: "2026-09-01T00:00:00.000Z" };
-    await restorePhysicalRowsTool.execute({ rows: JSON.stringify([{ ...row, closeout: 7 }]) }, ctx);
-    expect(h.snap.restorePhysicalRows).toHaveBeenCalledWith([{ ...row, system: 7 }]);
   });
 });
 
@@ -284,9 +254,8 @@ describe("who is offered the data tools", () => {
     expect(toolsFor(user(), { hidden: new Set(), actionsPaused: false }).map((t) => t.name)).not.toContain("update_worker");
     h.perms.add("ai.act.data");
     expect(toolsFor(user(), { hidden: new Set(), actionsPaused: false }).map((t) => t.name)).toContain("set_closeout_status");
-    const names = toolsFor(user(), { hidden: new Set(["closeout", "physical"]), actionsPaused: false }).map((t) => t.name);
+    const names = toolsFor(user(), { hidden: new Set(["closeout"]), actionsPaused: false }).map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(["add_holidays", "update_worker", "update_machine"]));
-    expect(names).not.toContain("update_physical_items");
     // the Close-out log's tools go with its screen
     expect(names.filter((n) => n.includes("closeout"))).toEqual([]);
     expect(names.filter((n) => n.startsWith("restore_"))).toEqual([]);
@@ -314,14 +283,5 @@ describe("a quantity, a closing or several rows wait for the person's click", ()
     expect(risk(updateCloseoutEntryTool, { id: 1, status: "Done" })).toBe("high");
     expect(risk(updateCloseoutEntryTool, { id: 1, soi: "SOI-9" })).toBe("low");
     expect(risk(updateCloseoutEntryTool, { id: 1, status: "Pending" })).toBe("low");
-  });
-  it("stock: a count is high, a name is low", () => {
-    expect(risk(updatePhysicalItemsTool, { changes: [{ id: 1, field: "physical", value: "3" }] })).toBe("high");
-    expect(risk(updatePhysicalItemsTool, { changes: [{ id: 1, field: "name", value: "Bolt" }] })).toBe("low");
-    expect(risk(updatePhysicalItemsTool, { changes: [{ id: 1, field: "system", value: "3" }] })).toBe("high");
-    // more than three rows wait even with no count among them
-    const names = (n: number) => Array.from({ length: n }, (_, k) => ({ id: k + 1, field: "name", value: `Bolt ${k}` }));
-    expect(risk(updatePhysicalItemsTool, { changes: names(3) })).toBe("low");
-    expect(risk(updatePhysicalItemsTool, { changes: names(4) })).toBe("high");
   });
 });

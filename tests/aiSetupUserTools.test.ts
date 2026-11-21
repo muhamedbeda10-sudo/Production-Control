@@ -210,12 +210,12 @@ describe("users and permissions", () => {
     expect(updateUserAccessTool.schema.properties).not.toHaveProperty("role");
     expect(createUserTool.schema.properties).not.toHaveProperty("role");
     expect(() => parsed(updateUserAccessTool, { user: "ahmed@atc.com", role: "Welding supervisor" })).toThrow();
-    h.prisma.user.findFirst.mockResolvedValue(account({ perms: "cut.edit,stock.edit,ai.act.data", hiddenTabs: "" }));
-    h.snap.readUserAccess.mockResolvedValue({ id: 7, isAdmin: false, perms: "cut.edit,stock.edit,ai.act.data", hiddenTabs: "", active: true, ai: null });
+    h.prisma.user.findFirst.mockResolvedValue(account({ perms: "cut.edit,consumables.edit,ai.act.data", hiddenTabs: "" }));
+    h.snap.readUserAccess.mockResolvedValue({ id: 7, isAdmin: false, perms: "cut.edit,consumables.edit,ai.act.data", hiddenTabs: "", active: true, ai: null });
     await updateUserAccessTool.execute(parsed(updateUserAccessTool, { user: "ahmed@atc.com", grant: ["welding.edit"], hideScreens: ["orders"] }), owner);
     const fd = fdOf(h.users.updateUserPerms);
     expect([fd.get("roleForm"), fd.get("roleId")]).toEqual([null, null]);
-    expect(fd.getAll("perms").sort()).toEqual(["ai.act.data", "cut.edit", "stock.edit", "welding.edit"]);
+    expect(fd.getAll("perms").sort()).toEqual(["ai.act.data", "consumables.edit", "cut.edit", "welding.edit"]);
     expect(fd.getAll("tabs")).not.toContain("orders");
   });
 
@@ -242,7 +242,7 @@ describe("users and permissions", () => {
   it("makes an account with a password nobody knows, never one from the chat, and takes it back while untouched", async () => {
     expect(createUserTool.schema.properties).not.toHaveProperty("password");
     h.prisma.user.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 31 });
-    const input = parsed(createUserTool, { email: " Mona@ATC.com ", name: "Mona", permissions: ["stock.edit"], hiddenScreens: ["settings"] });
+    const input = parsed(createUserTool, { email: " Mona@ATC.com ", name: "Mona", permissions: ["consumables.edit"], hiddenScreens: ["settings"] });
     expect(input.email).toBe("mona@atc.com");
     expect(await createUserTool.describe(input, owner)).toMatchObject({ title: "New account: Mona" });
     h.prisma.user.findUnique.mockResolvedValueOnce({ id: 31 });
@@ -250,7 +250,7 @@ describe("users and permissions", () => {
     const fd = fdOf(h.users.createUser);
     expect(String(fd.get("password")).length).toBeGreaterThanOrEqual(24);
     expect(out.message).not.toContain(String(fd.get("password")));
-    expect(fd.getAll("perms")).toEqual(["stock.edit"]);
+    expect(fd.getAll("perms")).toEqual(["consumables.edit"]);
     expect(fd.getAll("tabs")).not.toContain("settings");
     expect(out.undo).toEqual({ tool: "delete_new_user", input: { id: 31 } });
   });

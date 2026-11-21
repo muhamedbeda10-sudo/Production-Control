@@ -6,8 +6,8 @@ import { SEARCH_MIN, type SearchCode, type SearchMaterial, type SearchOrder } fr
 // (components/GlobalSearch.tsx, through app/api/search): the orders that hold
 // the text in their MO, SOI, BOM — and customer, for whoever may read it —
 // and how many orders carry each code that holds it — and the materials that
-// hold it in their code or name: the ones the store counts (Physical
-// Material) and the ones the material entries took. Read-only, both lines.
+// hold it in their code or name: the ones the material entries took.
+// Read-only, both lines.
 
 /** The longest text the search reads — a code or an MO is far shorter. */
 const MAX_TEXT = 60;
@@ -16,8 +16,7 @@ const READ_STARTS = 30;
 const READ_HOLDS = 40;
 /** The code × line × status groups read for the Codes list. */
 const READ_CODES = 200;
-/** The materials read from the store's count, and the code × name groups of the entries. */
-const READ_STOCK = 40;
+/** The code × name groups of the material entries read. */
 const READ_ENTRY_CODES = 80;
 
 const SELECT = { mo: true, bom: true, soi: true, customer: true, status: true, line: true } as const;
@@ -26,11 +25,11 @@ const ORDER = [{ status: "desc" as const }, { id: "desc" as const }];
 
 /** `customers`: the account may read the customer of an order (it sees the
  *  Plan Tracker or the Orders Registry) — else the text is not matched on it
- *  and it is not sent. `material` / `physical`: it sees the Material tab's
- *  entries / the store's count — a material is read only from the ones it sees. */
+ *  and it is not sent. `material`: it sees the Material tab's entries — a
+ *  material is read only when it does. */
 export async function searchRegistry(
   text: string,
-  { customers, material = false, physical = false }: { customers: boolean; material?: boolean; physical?: boolean },
+  { customers, material = false }: { customers: boolean; material?: boolean },
 ): Promise<{ orders: SearchOrder[]; codes: SearchCode[]; materials: SearchMaterial[] }> {
   const q = text.trim().slice(0, MAX_TEXT);
   if (q.length < SEARCH_MIN) return { orders: [], codes: [], materials: [] };
@@ -42,7 +41,7 @@ export async function searchRegistry(
   const by = (how: "startsWith" | "contains") => fields.map((f) => ({ [f]: { [how]: q, mode: "insensitive" as const } }));
   // the closest matches are read on their own: a short text that hundreds of
   // orders hold must not push the one order it names off the end of the read
-  const [starts, rest, groups, stock, taken] = await Promise.all([
+  const [starts, rest, groups, taken] = await Promise.all([
     prisma.masterOrder.findMany({ where: { OR: by("startsWith") }, select: SELECT, orderBy: ORDER, take: READ_STARTS }),
     prisma.masterOrder.findMany({ where: { OR: by("contains") }, select: SELECT, orderBy: ORDER, take: READ_HOLDS }),
     prisma.masterOrder.groupBy({
@@ -52,7 +51,6 @@ export async function searchRegistry(
       orderBy: { bom: "asc" },
       take: READ_CODES,
     }),
-    physical ? prisma.physicalStock.findMany({ where: named, select: { code: true, name: true }, orderBy: { sortOrder: "asc" }, take: READ_STOCK }) : [],
     // the entries still standing: a removed one took nothing
     material
       ? prisma.moMaterialEntryLine.groupBy({
@@ -72,9 +70,6 @@ export async function searchRegistry(
   return {
     orders,
     codes: groups.map((g) => ({ bom: g.bom, line: g.line, status: g.status, count: g._count._all })),
-    materials: [
-      ...stock.map((m) => ({ code: m.code, name: m.name, stock: true, entries: 0 })),
-      ...taken.map((g) => ({ code: g.code, name: g.name, stock: false, entries: g._count._all })),
-    ],
+    materials: taken.map((g) => ({ code: g.code, name: g.name, entries: g._count._all })),
   };
 }

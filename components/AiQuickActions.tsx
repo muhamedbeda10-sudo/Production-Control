@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import {
-  AlertTriangle, ArrowLeftRight, Boxes, BarChart3, Bell, BookMarked, CalendarClock, ClipboardCheck, Database, FileBarChart, FileSpreadsheet, FlaskConical, Gauge, GraduationCap,
+  AlertTriangle, ArrowLeftRight, BarChart3, Bell, BookMarked, CalendarClock, ClipboardCheck, Database, FileBarChart, FileSpreadsheet, FlaskConical, Gauge, GraduationCap,
   Check, Hourglass, ListOrdered, PackagePlus, ScanLine, Sparkles, Sunrise, TimerOff, TrendingDown,
 } from "lucide-react";
 import { QUICK_PICK_MAX, QUICK_TEXT_MAX, quickDefaults, quickFieldsFor, type AiQuickAction, type AiQuickField, type AiQuickId } from "@/lib/domain/aiQuickActions";
@@ -28,7 +28,6 @@ export const QUICK_ICON: Record<AiQuickId, typeof Bell> = {
   rush: PackagePlus,
   late: TimerOff,
   release: ClipboardCheck,
-  stock: Boxes,
   io: ArrowLeftRight,
   learn: GraduationCap,
   scan: ScanLine,

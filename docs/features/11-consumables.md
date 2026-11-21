@@ -1,6 +1,6 @@
 # Consumables
 
-**Consumables** (`/consumables`, a place of the **Material** tab beside the nesting sheets and Physical Material — the Material tab's panel moves between the three, each keeping its own views; each is still switched on or off per account) — the store's log of what it hands out to the floor.
+**Consumables** (`/consumables`, a place of the **Material** tab beside the nesting sheets — the Material tab's panel moves between the two, each keeping its own views; each is still switched on or off per account) — the store's log of what it hands out to the floor.
 **The log keeps the hand-outs already on it, read-only**: no new hand-out is recorded any more.
 The deliveries entered from the store's vouchers (`ConsumableIssue.source` not "app") stay as they were, with their delivery reference and the name it gave (`deliveryRef`, `deliveryRecipient`).
 A recipient that was on no worker reads **Not linked** (stored as `NOT_LINKED`, shown by `departmentLabel`).

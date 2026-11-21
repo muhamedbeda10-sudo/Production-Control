@@ -1274,23 +1274,6 @@ model PowderScrapRevision {
   @@index([at])
 }
 
-// PHYSICAL MATERIAL — the store's count against SF01's system stock, one
-// row per product code. One living table: importing the store's sheet
-// again updates each code's row, never doubles it (lib/domain/physicalStock.ts).
-model PhysicalStock {
-  id        Int      @id @default(autoincrement())
-  code      String   @unique // the product code, as the sheet writes it
-  name      String   @default("")
-  uom       String   @default("") // PC | KG …
-  physical  Float    @default(0) // counted in the internal store
-  system    Float    @default(0) // SF01's system stock
-  sortOrder Int      @default(0) // the sheet's own row order
-  note      String?
-  updatedBy String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
 // A job put on a machine that the plan does not carry — a repair, a sample,
 // a spare part, anything the floor is asked for outside the monthly plan.
 // Typed on the machine board, it queues on its machine like any plan line

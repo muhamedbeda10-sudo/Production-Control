@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Boxes, ClipboardList, History, Layers, PanelsTopLeft, Route, Search, Table2, Warehouse, type LucideIcon } from "lucide-react";
+import { Boxes, ClipboardList, History, Layers, PanelsTopLeft, Route, Search, Table2, type LucideIcon } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { EmptyState } from "@/components/primitives";
 import { findOnTracker } from "@/components/FilterControls";
@@ -28,7 +28,7 @@ const KIND: Record<SearchHit["kind"], { icon: LucideIcon; label: string }> = {
   order: { icon: ClipboardList, label: "Orders" },
   material: { icon: Layers, label: "Materials" },
 };
-const DEST_ICON: Record<SearchDest, LucideIcon> = { page: PanelsTopLeft, tracker: Table2, trace: Route, material: Layers, physical: Warehouse };
+const DEST_ICON: Record<SearchDest, LucideIcon> = { page: PanelsTopLeft, tracker: Table2, trace: Route, material: Layers };
 /** Where this browser keeps the last lines an account opened from the search —
  *  each account its own: a line can carry a customer not every account reads. */
 const recentKey = (userId: number) => `gs:recent:${userId}`;
