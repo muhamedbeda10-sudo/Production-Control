@@ -133,10 +133,10 @@ describe("weeklyPlanRows", () => {
     expect(rows[0]).not.toHaveProperty("Dlvd ahead");
   });
 
-  it("carries the ERP's closings when the plan was read with them — a figure, or Not tracked", () => {
-    const days = (closeout: number | null) => [day([{ bom: "B1", soi: null, description: null, urgent: false, mos: ["MO-2", "MO-1"], req: 4, items: { TN: { ...cell, closeout } } }])];
-    expect(weeklyPlanRows(days(3), ["finish"])[0]["the ERP closed"]).toBe(3);
-    expect(weeklyPlanRows(days(null), ["finish"])[0]["the ERP closed"]).toBe("Not tracked");
+  it("carries the Closed column when the plan was read with it", () => {
+    const days = (closeout: number | undefined) => [day([{ bom: "B1", soi: null, description: null, urgent: false, mos: ["MO-2", "MO-1"], req: 4, items: { TN: { ...cell, closeout } } }])];
+    expect(weeklyPlanRows(days(3), ["finish"])[0].Closed).toBe(3);
+    expect(weeklyPlanRows(days(undefined), ["finish"])[0]).not.toHaveProperty("Closed");
   });
 });
 

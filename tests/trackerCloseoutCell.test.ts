@@ -37,11 +37,11 @@ const row = (mo: string, extra: Partial<MasterTrackerRow>, tank: Partial<MasterT
   ...extra,
 });
 
-// OLD was planned before October 2026 and carried into October: its
-// closings are not counted. NEW is an October plan with a counted closing.
+// OLD was planned before October 2026: it reads its Closed figure like any
+// other order. NEW has 3 closed.
 const rows = [
-  row("OLD", { months: ["July 2026", "October 2026"], closeoutExact: false }, {}),
-  row("NEW", { closeoutExact: true }, { closeoutClosed: 3 }),
+  row("OLD", { months: ["July 2026", "October 2026"] }, { closeoutClosed: 4 }),
+  row("NEW", {}, { closeoutClosed: 3 }),
 ];
 
 function render(extra: Partial<Parameters<typeof MasterTrackerTable>[0]> = {}) {
@@ -52,24 +52,25 @@ beforeEach(() => {
   for (const key of Object.keys(filters)) delete filters[key];
 });
 
-describe("Close-out closings on the Plan Tracker screen", () => {
-  it("each component ends with a close-out column: the count from October 2026 on, — before", () => {
+describe("the Closed column on the Plan Tracker screen", () => {
+  it("each component ends with a Closed column, every order counted whatever its plan month", () => {
     const html = render({ closeoutLog: true });
     // each head's name is followed by the sheet's ▾ (components/SheetHead.tsx)
-    expect(html.match(/>Close-out<button[^>]*aria-label="Sort or filter [A-Za-z ]+ closed in the ERP"/g)).toHaveLength(ITEMS.length);
+    expect(html.match(/>Closed<button[^>]*aria-label="Sort or filter [A-Za-z ]+ closed"/g)).toHaveLength(ITEMS.length);
+    expect(html).not.toContain(">Close-out<button");
     // NEW's tank: 3 of 10 closed, a link to its rows on the Close-out log
-    expect(html).toContain('title="Closed in the ERP · NEW · TN: 3 of 10 — 7 left"');
+    expect(html).toContain('title="Closed · NEW · TN: 3 of 10 — 7 left"');
     expect(html).toContain('href="/closeout?day=all&amp;q=NEW"');
-    // OLD was planned in July: not counted, not a zero
-    expect(html).toContain("OLD was planned before October 2026");
-    expect(html).not.toContain("Closed in the ERP · OLD");
+    // OLD was planned in July: counted all the same
+    expect(html).toContain('title="Closed · OLD · TN: 4 of 10 — 6 left"');
+    expect(html).not.toContain("planned before");
   });
 
   it("links a figure to the Close-out log only for whom that tab is on", () => {
     expect(render()).not.toContain('href="/closeout');
   });
 
-  it("is one more pick of the Dept filter: hidden once only departments are picked, shown when Close-out is picked too", () => {
+  it("is one more pick of the Dept filter: hidden once only departments are picked, shown when Closed is picked too", () => {
     filters["tracker.deptStage"] = "Painting";
     expect(render()).not.toContain("closeout-col");
     filters["tracker.closeoutCol"] = "1";
@@ -79,6 +80,6 @@ describe("Close-out closings on the Plan Tracker screen", () => {
   it("drops the column and its pick for whom it is switched off", () => {
     const html = render({ seeCloseout: false });
     expect(html).not.toContain("closeout-col");
-    expect(html).not.toContain("Closed in the ERP");
+    expect(html).not.toContain("Closed · ");
   });
 });

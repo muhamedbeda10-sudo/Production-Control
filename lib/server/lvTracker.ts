@@ -6,8 +6,7 @@ import { loadMasterOrdersOf } from "./loads";
 import { LV_ITEM, lvComplete, type LvState } from "@/lib/domain/lv";
 import { lvUnitFromSums, mbKindOf, type MbKind, type MbPartState } from "@/lib/domain/meterBox";
 import { shownStageTotal } from "@/lib/domain/trackerEdit";
-import { isCloseoutExactOrder } from "@/lib/domain/trackerCloseout";
-import { closeoutClosedOf } from "./closeoutClosings";
+import { closedOf } from "./closeoutClosings";
 import { ledgerItemWhere } from "./line";
 
 // The LV panels' tracker: one row per panel order, its position on the
@@ -47,10 +46,10 @@ export interface LvTrackerRow {
   hold: HoldView;
   priority: boolean;
   months: string[];
-  /** Closed in the ERP: the Done rows of the Close-out log born from the panel's own
-   *  painting — null for an order planned before CLOSEOUT_EXACT_FROM (not counted),
+  /** The Closed column: the order's Delivered when the column was opened plus the
+   *  Close-out log rows born from its own paintings and ticked Done since —
    *  undefined when not read (only getLvTrackerWithCloseout reads it). */
-  closeoutClosed?: number | null;
+  closeoutClosed?: number;
 }
 
 /** Request-cached: the panels' dashboards and their stage table read it in one request. */
@@ -82,13 +81,11 @@ export const getLvTracker = cache(async (): Promise<LvTrackerRow[]> => {
   });
 });
 
-/** The panels' tracker with the ERP's closings — the Plan Tracker screen's, the
- *  assistant's and its sheet's: the orders planned from October 2026 on count
- *  them exactly, as the transformers' do; the older ones read null. */
+/** The panels' tracker with its Closed column — the Plan Tracker screen's, the
+ *  assistant's and its sheet's, counted as the transformers' is. */
 export const getLvTrackerWithCloseout = cache(async (): Promise<LvTrackerRow[]> => {
   const rows = await getLvTracker();
-  const exact = new Set(rows.filter((r) => isCloseoutExactOrder({ months: r.months })).map((r) => r.mo));
-  const closed = await closeoutClosedOf([...exact], "LV");
+  const closed = await closedOf(rows.map((r) => r.mo), "LV");
   // an order made part by part closes from its parts' paintings as well as its whole rows
-  return rows.map((r) => ({ ...r, closeoutClosed: exact.has(r.mo) ? closed(r.mo, LV_ITEM) + (r.parts ?? []).reduce((s, p) => s + closed(r.mo, p.item), 0) : null }));
+  return rows.map((r) => ({ ...r, closeoutClosed: closed(r.mo, LV_ITEM) + (r.parts ?? []).reduce((s, p) => s + closed(r.mo, p.item), 0) }));
 });

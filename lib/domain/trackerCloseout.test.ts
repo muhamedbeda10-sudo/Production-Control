@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { withKeptClosings, exactCloseoutClosings, closeoutClosedByLedger, isCloseoutExactOrder, CLOSEOUT_EXACT_FROM_LABEL } from "./trackerCloseout";
-const order = (mo = "MO-1", bom = "BOM-A", soi: string | null = "SO-1", month = "October 2026", planQty = 100) => ({ mo, bom, soi, line: "TR", source: month, months: month, planQty });
-const entry = (extra = {}) => ({ id: 1, date: "2026-09-06", line: "TR", ledgerId: null as number | null, soi: "SO-1", fgCode: "FB-022-BOM-A", product: "Tank", qty: 5, status: "Done", ...extra });
+import { withKeptClosings, closeoutClosedByLedger, closedTotals, isClosedSince } from "./trackerCloseout";
 
-describe("exact Close-out closings — the orders planned from October 2026 on", () => {
+describe("Close-out closings by the closing they were born from", () => {
   it("sums any line's Done rows by the MO and item of the closing they were born from", () => {
     const ledgers = [{ id: 1, mo: "sf01/mo/1", item: "PNL" }, { id: 2, mo: null, item: "PNL" }];
     const closed = closeoutClosedByLedger([
@@ -13,48 +11,39 @@ describe("exact Close-out closings — the orders planned from October 2026 on",
     ], ledgers);
     expect(closed).toEqual(new Map([["SF01/MO/1", new Map([["PNL", 6]])]]));
   });
+});
 
-  it("starts with the October 2026 plan, by the plan that first brought the MO", () => {
-    expect(CLOSEOUT_EXACT_FROM_LABEL).toBe("October 2026");
-    expect(isCloseoutExactOrder(order("A", "BOM-A", "SO-1", "October 2026"))).toBe(true);
-    expect(isCloseoutExactOrder(order("A", "BOM-A", "SO-1", "January 2027"))).toBe(true);
-    expect(isCloseoutExactOrder(order("A", "BOM-A", "SO-1", "September 2026"))).toBe(false);
-    // carried from September into October: still September's order
-    expect(isCloseoutExactOrder({ source: "September 2026", months: "September 2026,October 2026" })).toBe(false);
-    expect(isCloseoutExactOrder({ source: null, months: "" })).toBe(false);
+describe("the Closed column: the Delivered baseline plus the rows ticked Done since", () => {
+  const since = new Date("2026-11-21T12:00:00Z");
+  const ledgers = [{ id: 7, mo: "PF01/MO/1", item: "TN" }, { id: 8, mo: "PF01/MO/1", item: "TC" }];
+
+  it("counts a row Done at or after the baseline, never one Done before it (that one is in the baseline)", () => {
+    expect(isClosedSince({ doneAt: new Date("2026-11-21T12:00:00Z") }, since)).toBe(true);
+    expect(isClosedSince({ doneAt: "2026-11-22T08:00:00Z" }, since)).toBe(true);
+    expect(isClosedSince({ doneAt: new Date("2026-11-20T08:00:00Z") }, since)).toBe(false);
+    // no Done time: by when the row was made
+    expect(isClosedSince({ doneAt: null, createdAt: new Date("2026-11-19T00:00:00Z") }, since)).toBe(false);
+    expect(isClosedSince({ doneAt: null, createdAt: new Date("2026-11-23T00:00:00Z") }, since)).toBe(true);
+    // no baseline taken: every Done row counts
+    expect(isClosedSince({ doneAt: new Date("2020-01-01") }, null)).toBe(true);
   });
 
-  it("credits each Done row to the MO it was recorded against, uncapped, and nothing else", () => {
-    const orders = [order("OCT-1", "BOM-A", "SO-1", "October 2026", 4), order("OCT-2", "BOM-A", "SO-1", "October 2026", 4)];
-    const ledgers = [{ id: 7, mo: "OCT-2", bom: "BOM-A", item: "TN" }, { id: 8, mo: "OCT-2", bom: "BOM-A", item: "TC" }, { id: 9, mo: "OCT-2", bom: "BOM-A", item: "TN" }];
+  it("starts from the baseline and adds only the closings ticked Done since, uncapped", () => {
     const entries = [
-      entry({ id: 1, ledgerId: 7, qty: 3 }), entry({ id: 2, ledgerId: 8, qty: 2, product: "Top Cover" }),
-      entry({ id: 3, ledgerId: 9, qty: 2 }), // over the plan: 5 of 4, shown as it is
-      entry({ id: 4, ledgerId: 9, qty: 9, status: "MO to be close" }), // not closed in the ERP yet
-      entry({ id: 5, qty: 50 }), // a project row with no MO: never spread onto an exact order
+      { ledgerId: 7, status: "Done", qty: 3, doneAt: new Date("2026-11-25") }, // after: added
+      { ledgerId: 7, status: "Done", qty: 5, doneAt: new Date("2026-11-01") }, // before: already in the baseline
+      { ledgerId: 7, status: "MO to be close", qty: 9, doneAt: null, createdAt: new Date("2026-11-25") }, // not closed yet
+      { ledgerId: 8, status: "Done", qty: 2, doneAt: new Date("2026-11-22") },
     ];
-    const counts = exactCloseoutClosings(orders, entries, ledgers);
-    expect(counts.get("OCT-2")).toEqual({ TN: 5, TC: 2 });
-    expect(counts.has("OCT-1")).toBe(false);
+    const baseline = [{ mo: "pf01/mo/1", item: "TN", qty: 10 }, { mo: "PF01/MO/2", item: "CB", qty: 4 }, { mo: "PF01/MO/3", item: "TN", qty: 0 }];
+    const closed = closedTotals(entries, ledgers, since, baseline);
+    expect(closed.get("PF01/MO/1")).toEqual(new Map([["TN", 13], ["TC", 2]]));
+    expect(closed.get("PF01/MO/2")).toEqual(new Map([["CB", 4]]));
+    expect(closed.has("PF01/MO/3")).toBe(false);
   });
 
-  it("goes up as soon as a row is moved to Done", () => {
-    const orders = [order("OCT", "BOM-A", "SO-1", "October 2026", 10)];
-    const ledgers = [{ id: 7, mo: "OCT", bom: "BOM-A", item: "TN" }];
-    expect(exactCloseoutClosings(orders, [entry({ ledgerId: 7, status: "MO to be close" })], ledgers).size).toBe(0);
-    expect(exactCloseoutClosings(orders, [entry({ ledgerId: 7, status: "Done" })], ledgers).get("OCT")?.TN).toBe(5);
-  });
-
-  it("leaves a component the order does not need, and never spreads a row with no closing onto an order", () => {
-    const orders = [{ ...order("OCT", "BOM-A", "SO-1", "October 2026", 10), eligibleItems: ["TN" as const] }, order("NOV", "BOM-B", "SO-2", "November 2026", 10)];
-    const ledgers = [{ id: 7, mo: "OCT", bom: "BOM-A", item: "CB" }];
-    const counts = exactCloseoutClosings(orders, [entry({ id: 1, ledgerId: 7, product: "Cable Box" }), entry({ id: 2, soi: "SO-2", fgCode: "FB-022-BOM-B", qty: 3 })], ledgers);
-    expect(counts.size).toBe(0);
-  });
-
-  it("counts only the transformers' rows: a panel's closing is the LV tracker's", () => {
-    const ledgers = [{ id: 7, mo: "OCT", bom: "BOM-A", item: "TN" }];
-    expect(exactCloseoutClosings([order("OCT")], [entry({ ledgerId: 7, line: "LV" })], ledgers).size).toBe(0);
+  it("reads the baseline alone while nothing was closed since", () => {
+    expect(closedTotals([], [], since, [{ mo: "PF01/MO/1", item: "TN", qty: 6 }]).get("PF01/MO/1")?.get("TN")).toBe(6);
   });
 });
 

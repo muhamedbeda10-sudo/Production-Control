@@ -37,7 +37,7 @@ export const ACCESS_AREAS: AccessArea[] = [
   {
     id: "tracker-tr",
     title: "Plan Tracker — Transformers",
-    see: [s("tracker", "Sheet (monthly & weekly)"), s(TRACKER_CLOSEOUT_TAB, "Close-out column"), s(TRACKER_DELIVERED_TAB, "Delivered column"), s(TRACKER_MATERIAL_TAB, "🧱 Material")],
+    see: [s("tracker", "Sheet (monthly & weekly)"), s(TRACKER_CLOSEOUT_TAB, "Closed column"), s(TRACKER_DELIVERED_TAB, "Delivered column"), s(TRACKER_MATERIAL_TAB, "🧱 Material")],
     edit: [
       s("cut.edit", "Fab — record"), s("tracker.delivered", "Delivered — record"), s("tracker.status", "Close / reopen / hold"), s("tracker.qty", "Quantity & specs"), s("tracker.priority", "Priority ⭐"),
       s("tracker.components", "Components (N/A)"), s("tracker.push", "Send to worklist 📤"), s("material.actual", "🧱 Material — enter"), s("material.remove", "🧱 Material — remove"),
@@ -46,7 +46,7 @@ export const ACCESS_AREAS: AccessArea[] = [
   {
     id: "tracker-lv",
     title: "Plan Tracker — LV Panels",
-    see: [s(TRACKER_LV_TAB, "Sheet"), s(TRACKER_LV_CLOSEOUT_TAB, "Close-out column"), s(TRACKER_LV_DELIVERED_TAB, "Delivered column")],
+    see: [s(TRACKER_LV_TAB, "Sheet"), s(TRACKER_LV_CLOSEOUT_TAB, "Closed column"), s(TRACKER_LV_DELIVERED_TAB, "Delivered column")],
     edit: [s("lv.punching", "Punch & Press — record"), s("lv.tracker.delivered", "Delivered — record"), s("lv.status", "Close / reopen / hold"), s("lv.qty", "Quantity"), s("lv.priority", "Priority ⭐")],
   },
   {

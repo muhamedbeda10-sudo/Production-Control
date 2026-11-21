@@ -6,7 +6,6 @@ import { ChevronRight } from "lucide-react";
 import { IconTag } from "@/components/Badge";
 import { saveUserPref } from "@/app/prefs/actions";
 import type { UserPrefKey } from "@/lib/domain/userPrefs";
-import { CLOSEOUT_EXACT_FROM_LABEL } from "@/lib/domain/trackerCloseout";
 import { holdLabel, type HoldView } from "@/lib/domain/hold";
 
 // The pieces both Plan Trackers (transformers and LV panels) read a sheet
@@ -147,14 +146,14 @@ export function AchCell({ ach }: { ach: number | null }) {
   );
 }
 
-/** A close-out column's cell, read-only, in plum (.closeout-col): what Close-out
- *  closed of `of`, a hairline under it, empty at 0; with `href`, a link to
- *  the order's rows on the Close-out log. The trackers' three Close-out columns —
+/** A Closed column's cell, read-only, in plum (.closeout-col): what is closed
+ *  of `of`, a hairline under it, empty at 0; with `href`, a link to the
+ *  order's rows on the Close-out log. The trackers' three Closed columns —
  *  monthly, LV, weekly — all draw it here. */
 export function CloseoutCell({ value, of, label, href, className = "" }: { value: number; of: number; label: string; href?: string; className?: string }) {
   const meter = meterStyle(value, of);
   const over = value > of ? ` — ${value - of} more than the plan` : "";
-  const words = `Closed in the ERP · ${label}: ${stageWords(value, of)}${over}`;
+  const words = `Closed · ${label}: ${stageWords(value, of)}${over}`;
   return (
     <td className={`stage-cell closeout-col ${of > 0 && value >= of ? "closeout-full" : ""} ${meter ? "stage-meter" : ""} text-center tabnum ${className}`} style={meter} title={words}>
       {value <= 0 ? "" : href ? (
@@ -164,14 +163,6 @@ export function CloseoutCell({ value, of, label, href, className = "" }: { value
   );
 }
 
-/** A close-out cell for orders whose closings are not counted (planned before CLOSEOUT_EXACT_FROM). */
-export function CloseoutNotCounted({ why = `Planned before ${CLOSEOUT_EXACT_FROM_LABEL} — Close-out closings are not counted here`, className = "" }: { why?: string; className?: string }) {
-  return (
-    <td className={`closeout-col text-center ${className}`} title={why}>
-      <span aria-hidden className="opacity-60">—</span><span className="sr-only">Close-out not counted</span>
-    </td>
-  );
-}
 
 /** ⏸️ A held row wears ONE quiet wash end to end and a warn stripe on its
  *  first cell: it reads as paused at a glance without flooding the sheet,

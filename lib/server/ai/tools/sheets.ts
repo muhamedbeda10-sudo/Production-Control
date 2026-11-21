@@ -608,7 +608,7 @@ async function rowsOf(i: Input, ctx: ToolCtx): Promise<Made> {
       if (closed) return closed;
       const f = trackerFiltersFor(line, i.filters ?? {});
       if (typeof f === "string") return { error: f };
-      // the Close-out column, as the screen shows it — for whoever sees it
+      // the Closed column, as the screen shows it — for whoever sees it
       const closeout = trackerPartsSeen(ctx.hidden, line).closeout;
       if (line === "LV") {
         const rows = filterLvTracker(await withLine("LV", () => (closeout ? getLvTrackerWithCloseout() : getLvTracker())), f);

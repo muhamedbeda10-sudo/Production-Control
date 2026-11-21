@@ -3,10 +3,9 @@ import { cache } from "react";
 import { holdView, type HoldView } from "@/lib/domain/hold";
 import { prisma } from "@/lib/db";
 import { loadMasterOrders } from "./loads";
-import { closeoutRowsOfOrders } from "./closeoutClosings";
+import { closedOf } from "./closeoutClosings";
 import { ITEMS, applicableItems, isPaintExempt, itemEligible, ospOf, parseExcludedItems, type Item } from "@/lib/domain/constants";
 import { shownStageTotal } from "@/lib/domain/trackerEdit";
-import { exactCloseoutClosings, isCloseoutExactOrder } from "@/lib/domain/trackerCloseout";
 
 // Plan Tracker on the MONTHLY registry: one row per MO. Progress is GLOBAL —
 // setup balances plus every logged output, regardless of week — capped at the
@@ -34,13 +33,10 @@ export interface MasterTrackerRow {
   // eligible = the order needs this component by rule (base four always; AR/MB
   // only when KVA/rating match). excluded = admin marked it N/A. A component
   // gates completion only when eligible && !excluded.
-  // closeoutClosed: closed in the ERP — the Done rows of the Close-out log born from this
-  // order's own closings (lib/domain/trackerCloseout.ts); only on getTrackerSheet's rows
+  // closeoutClosed: the Closed column — the order's Delivered when the column was opened
+  // plus the Close-out log rows of its own closings ticked Done since
+  // (lib/domain/trackerCloseout.ts closedTotals); only on getTrackerSheet's rows
   items: Record<Item, { cut: number; weld: number; paint: number; shp: number; delivered: number; osp: number; excluded: boolean; eligible: boolean; closeoutClosed?: number }>;
-  /** Planned from CLOSEOUT_EXACT_FROM on: its Close-out closings are counted exactly,
-   *  each Done row on the MO it was recorded against. Only on getTrackerSheet's
-   *  rows; an older order reads — (not counted). */
-  closeoutExact?: boolean;
   welded: number; // MIN (weld + osp) over the REQUIRED items
   complete: number; // MIN (paint + osp) over the REQUIRED items — drives Left + Achievement
   remaining: number;
@@ -55,9 +51,9 @@ export interface MasterTrackerRow {
   pendingQty: { to: number; month: string | null } | null;
 }
 
-/** `closeout: true` also reads the Close-out log's closings of the orders that count
- *  them exactly (planned from CLOSEOUT_EXACT_FROM on) — what the Plan Tracker
- *  screen's Close-out column shows; only their own rows of the log are read. */
+/** `closeout: true` also reads every order's Closed figure (its baseline plus
+ *  the Close-out log rows of its own closings ticked Done since) — what the Plan
+ *  Tracker screen's Closed column shows; only their own rows of the log are read. */
 async function computeMasterTracker({ closeout = false }: { closeout?: boolean } = {}): Promise<MasterTrackerRow[]> {
   const [orders, sums] = await Promise.all([
     loadMasterOrders(),
@@ -67,9 +63,7 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
       _sum: { qty: true },
     }),
   ]);
-  const exactOrders = closeout ? orders.filter((o) => isCloseoutExactOrder(o)).map((o) => ({ mo: o.mo, eligibleItems: applicableItems(o) })) : [];
-  const exactMos = new Set(exactOrders.map((o) => o.mo));
-  const closeoutClosed = closeout ? await closeoutRowsOfOrders([...exactMos], "TR").then((r) => exactCloseoutClosings(exactOrders, r.entries, r.ledgers)) : null;
+  const closed = closeout ? await closedOf(orders.map((o) => o.mo), "TR") : null;
 
   const done = new Map<string, number>(); // mo|dept|item -> qty
   for (const s of sums) {
@@ -80,6 +74,7 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
   return orders.map((o) => {
     const excluded = parseExcludedItems(o.excludedItems);
     const items = {} as MasterTrackerRow["items"];
+    const applicable = closed ? applicableItems(o) : [];
     let welded = Infinity;
     let complete = Infinity;
     for (const it of ITEMS) {
@@ -92,7 +87,7 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
       const delivered = cap(g(o.mo, "Delivered", it)); // what the customer received
       const eligible = itemEligible(it, o); // AR/MB when the KVA/rating rule matches, or the planner forced them on
       const isExcluded = excluded.has(it);
-      items[it] = { cut, weld, paint, shp, delivered, osp, excluded: isExcluded, eligible, ...(closeoutClosed ? { closeoutClosed: closeoutClosed.get(o.mo)?.[it] ?? 0 } : {}) };
+      items[it] = { cut, weld, paint, shp, delivered, osp, excluded: isExcluded, eligible, ...(closed ? { closeoutClosed: applicable.includes(it) ? closed(o.mo, it) : 0 } : {}) };
       // a component gates completion only when the order needs it and it isn't N/A
       if (!eligible || isExcluded) continue;
       welded = Math.min(welded, cap(weld + osp));
@@ -115,7 +110,6 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
       rating: o.rating,
       required: o.planQty,
       items,
-      ...(closeout ? { closeoutExact: exactMos.has(o.mo) } : {}),
       welded,
       complete,
       remaining: Math.max(0, o.planQty - complete),

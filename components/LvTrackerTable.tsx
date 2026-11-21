@@ -14,7 +14,7 @@ import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { SheetButton, useConfirm, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { PageLink } from "@/components/PageLink";
 import { IconTag } from "@/components/Badge";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, CloseoutNotCounted, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, useColumns } from "@/components/TrackerColumns";
+import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, useColumns } from "@/components/TrackerColumns";
 import { recordLvGroupTotal, recordLvTotal, setMeterBoxKind } from "@/app/lv/actions";
 import { setOrderHold, setOrderPriority, setOrderQty, setOrderStatus } from "@/app/orders/actions";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
@@ -29,7 +29,6 @@ import { lvBottleneck } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { CLOSEOUT_EXACT_FROM_LABEL } from "@/lib/domain/trackerCloseout";
 
 /** The heads sort and filter the rows like a spreadsheet's (components/SheetHead.tsx):
  *  a column per field, one per stage, the ERP closings, Delivered, Left and %. */
@@ -42,7 +41,7 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
   sec: (r) => r.secItem,
   required: (r) => r.state.required,
   ...Object.fromEntries(LV_STAGES.map((st) => [`stage:${st}`, (r: LvTrackerRow) => lvStageOf(r.state, st)])),
-  closeout: (r) => (r.closeoutClosed === undefined || r.closeoutClosed === null ? null : r.closeoutClosed),
+  closeout: (r) => r.closeoutClosed ?? null,
   dlvd: (r) => r.state.delivered,
   left: (r) => r.remaining,
   pct: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "") },
@@ -340,18 +339,14 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
     );
   }
 
-  /** Closed in the ERP, read-only: an order's — or a merged BoM's counted MOs'
-   *  summed. An order planned before CLOSEOUT_EXACT_FROM reads — (not counted). */
+  /** The Closed column, read-only: an order's — or a merged BoM's MOs' summed. */
   function closeoutCell(members: LvTrackerRow[], label: string) {
-    const counted = members.filter((m) => m.closeoutClosed != null);
-    if (counted.length === 0) return <CloseoutNotCounted className="p-1" />;
-    const part = counted.length < members.length ? ` (${counted.length} of ${members.length} MOs — the others were planned before ${CLOSEOUT_EXACT_FROM_LABEL})` : "";
     return (
       <CloseoutCell
         className="p-1"
-        value={counted.reduce((s, m) => s + (m.closeoutClosed ?? 0), 0)}
-        of={counted.reduce((s, m) => s + m.state.required, 0)}
-        label={`${label}${part}`}
+        value={members.reduce((s, m) => s + (m.closeoutClosed ?? 0), 0)}
+        of={members.reduce((s, m) => s + m.state.required, 0)}
+        label={label}
       />
     );
   }
@@ -665,7 +660,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
               {stages.map((s) => (
                 <th key={s} className="p-2" title={s === "Punching" ? `${LV_STAGE_LABEL[s]} — typed here; what it finishes goes down to Floor → LV Bending. A meter box's Box assy and Bottom cover assy are punched, then pressed: their cell is the two, side by side` : s === "Bending" ? `${LV_STAGE_LABEL[s]} — typed here or on Floor → LV Bending, on what punching handed over; what it finishes goes down to Floor → LV Painting` : isLvFloorOnlyStage(s) ? `${LV_STAGE_LABEL[s]} — ${lvFloorRecordedWords(s)}, on what ${LV_STAGE_LABEL[lvStageBefore(s)].toLowerCase()} handed over; it reads only here` : LV_STAGE_LABEL[s]}>{LV_STAGE_SHORT[s]}<SheetButton col={`stage:${s}`} name={LV_STAGE_LABEL[s]} /></th>
               ))}
-              {seeCloseout && <th className="p-2 closeout-col" title={`Closed in the ERP — the Done rows of the Close-out log born from each panel's painting. Counted from the ${CLOSEOUT_EXACT_FROM_LABEL} plans on; an older order reads —`}>Close-out<SheetButton col="closeout" name="Closed in the ERP" /></th>}
+              {seeCloseout && <th className="p-2 closeout-col" title="Closed — each order's Delivered when this column was opened, plus the Close-out log rows born from its paintings and ticked Done since">Closed<SheetButton col="closeout" name="Closed" /></th>}
               {seeDelivered && <th className="p-2" title="Delivered — what reached the store, typed here (LV Delivered — record); it cannot pass what was painted">Dlvd<SheetButton col="dlvd" name="Delivered" /></th>}
               {show("left") && <th className="p-2 border-l border-border-strong" title="Required − painted">Left<SheetButton col="left" name="Left" /></th>}
               {show("pct") && (
