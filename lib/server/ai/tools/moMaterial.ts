@@ -22,9 +22,9 @@ export const getMoMaterialTool: ReadTool<Input> = {
   description:
     "The transformers' material per order (the 🧱 on the monthly Plan Tracker — beside an MO, or on a BOM's row for all its MOs; the Material tab lists every closing): for each plan order (PF01/MO/…) and component (CF, TC, TN, CB, AR, MB — the mono box's part is FB-052), the monthly plan quantity (the order's quantity less OSP; 0 when N/A), the BOM kept for it (the MOs the part is made on, and per material code — sheets and bars — the quantity one unit takes; a sibling order of the same BOM code stands in when the order has none of its own; null when none is kept), " +
     "perUnit — the figures the order takes NOW, per material code and per unit (who set each and when; a code missing is not set; 0 means none used), closed — the units closed, and closings — each closed quantity with the material it was closed with, dated when it closed and kept as it was whatever the figures become later. " +
-    "Several MOs of one BOM are listed in the plan's order. This is not production (not the Daily log). The figures are set in the 🧱 by someone with \"Material — actual\" (set_mo_material); the BOM is never read from them. " +
+    "Several MOs of one BOM are listed in the plan's order. This is not production (not the Daily log). The figures are set in the 🧱 by someone with \"Material — actual\"; the BOM is never read from them. " +
     "Each order also carries status — the 🧱's colour: ok (every BOM code has a figure, 0 included), partial (some BOM code blank), missing (nothing set) — missingFromBom (the BOM codes with no figure, with the BOM's per unit) and, per figure, onBom and vsBom (+0.12 = 12% over the BOM's per unit). " +
-    "To fix the material: fill_mo_material_from_bom puts the BOM's own figure on every blank BOM code; set_mo_material sets or corrects figures (a substitute code included — find_material_codes finds its code); a figure far off the BOM (vsBom) is worth a question before it is changed.",
+    "Read-only: the assistant changes no figure — the person sets or corrects them in the 🧱 (a substitute code included — find_material_codes finds its code); a figure far off the BOM (vsBom) is worth a question before it is changed.",
   schema: {
     type: "object",
     additionalProperties: false,
@@ -82,7 +82,7 @@ export const findMaterialCodesTool: ReadTool<{ query: string }> = {
   name: "find_material_codes",
   title: "Finding a material's code",
   description:
-    "The material codes the 🧱 suggests when one not on the BOM is typed in — every code a BOM or a figure set has carried, with its name — matched by code or name (\"stainless 5\", \"T-SSS\"; every word must match). Use it before set_mo_material with a substitute, so the code is one already on a BOM read or an entry (a code typed in by hand may be mistyped). Up to 30, best match first.",
+    "The material codes the 🧱 suggests when one not on the BOM is typed in — every code a BOM or a figure set has carried, with its name — matched by code or name (\"stainless 5\", \"T-SSS\"; every word must match). Use it to tell the person which code to type for a substitute, so the code is one already on a BOM read or an entry (a code typed in by hand may be mistyped). Up to 30, best match first.",
   tabs: ["tracker"],
   cacheable: true,
   schema: { type: "object", additionalProperties: false, required: ["query"], properties: { query: { type: "string", minLength: 1, maxLength: 60, description: "Words of the code or the name." } } },
