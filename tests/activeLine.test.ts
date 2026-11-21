@@ -104,3 +104,16 @@ describe("the proxy hands the address's line to the page", () => {
     expect(res.headers.get("location")).toBe("http://plant.test/login");
   });
 });
+
+describe("the proxy on a deployment left on Vercel", () => {
+  it("sends every request to the app's own server, the address kept", () => {
+    vi.stubEnv("VERCEL", "1");
+    try {
+      const res = proxy(new NextRequest(new URL("/tracker?line=lv", "http://plant.test"), { headers: { cookie: "atc_session=x" } }));
+      expect(res.status).toBe(308);
+      expect(res.headers.get("location")).toBe("https://atc.bedaaps.tech/tracker?line=lv");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

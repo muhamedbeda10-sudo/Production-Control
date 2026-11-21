@@ -44,6 +44,8 @@ async function pagesNeeded(): Promise<boolean> {
 }
 
 export async function POST(request: Request) {
+  // the app moved to its own server: a clock still pointed at Vercel runs nothing here
+  if (process.env.VERCEL) return Response.json({ error: "The app moved to its own server." }, { status: 410 });
   const fromScheduler = await tickSecretOk(request.headers.get("authorization"));
   if (!fromScheduler && !(await getCurrentUser())) return Response.json({ error: "Not allowed." }, { status: 401 });
   const pages = fromScheduler ? undefined : await pagesNeeded();
