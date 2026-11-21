@@ -1,7 +1,7 @@
 // What the assistant can do, as tiles on top of an empty chat (and behind the
 // composer's ✨ button in a chat already going): a report, a chart, an Excel
 // file, a what-if, a plan to a deadline, the morning briefing, what looks
-// wrong, why an efficiency moved, the planner's controls (what to run next,
+// wrong, the planner's controls (what to run next,
 // the load against capacity, the bottleneck, a rush order, why an order is
 // late, whether it can be released, input/output, a planning idea explained), a handwritten sheet scanned, an
 // automation and a table the assistant keeps.
@@ -16,7 +16,7 @@ export type { AiQuickReport };
 import { parseISODate } from "./dates";
 
 export type AiQuickId =
-  | "report" | "chart" | "excel" | "whatif" | "deadline" | "briefing" | "problems" | "why"
+  | "report" | "chart" | "excel" | "whatif" | "deadline" | "briefing" | "problems"
   | "dispatch" | "load" | "bottleneck" | "rush" | "late" | "release" | "io" | "learn"
   | "scan" | "automation" | "table" | "saved";
 
@@ -84,7 +84,6 @@ export const AI_QUICK_NEEDS: Partial<Record<AiQuickId, readonly string[]>> = {
   excel: ["make_excel"],
   whatif: ["simulate_scenario"],
   deadline: ["plan_for_deadlines"],
-  why: ["explain_efficiency"],
   dispatch: ["get_dispatch_list"],
   load: ["get_load_profile"],
   bottleneck: ["identify_bottleneck"],
@@ -333,13 +332,6 @@ export const AI_QUICK_ACTIONS: readonly AiQuickAction[] = [
   { id: "briefing", label: "Morning briefing", hint: "Yesterday vs the plan, risks, today's top 3", fields: [] },
   { id: "problems", label: "What looks wrong", hint: "Data gaps and stuck work, with the fix", fields: [] },
   {
-    id: "why",
-    label: "Why did it change?",
-    hint: "The causes behind an efficiency move",
-    confirmLabel: "Find out",
-    fields: [{ ...dept, defaultValue: "Welding" }, period("week")],
-  },
-  {
     id: "dispatch",
     label: "What to run next",
     hint: "A department's priority list, by critical ratio",
@@ -504,11 +496,7 @@ export function composeQuickQuestion(id: AiQuickId, v: Values = {}): string | nu
     case "briefing":
       return "اعملي مراجعة بداية اليوم: اللي اتعمل إمبارح مقابل الخطة، المتأخر والمعرّض للخطر، الماكينات الواقفة، الغياب، وأهم 3 أولويات النهارده بالأسباب.";
     case "problems":
-      return "إيه اللي غلط أو ناقص دلوقتي في الداتا أو في الشغل؟ ابدأ بـ get_data_guard (تسجيلات النهارده المشكوك فيها، أقسام سجّلت إنتاج من غير يوم وردية، توقفات مفتوحة، كميات متسجّلة أكتر من الأوردر، مرتجعات قديمة)، وبعدها ملاحظات الداتا في الـ KPIs، الأوردرات الواقفة على hold، والشغل الواقف بين الأقسام — ورتّبهم بالأهمية مع طريقة إصلاح كل واحد.";
-    case "why": {
-      const d = v.dept && v.dept !== "all" ? `قسم ${clean(v.dept, 60)}` : "الأقسام";
-      return `ليه كفاءة وإنتاج ${d} اتغيروا ${periodText(v)}؟\nحلّل الأسباب: الساعات، الإنتاج، التوقفات، الغياب، ونوع الشغل — وقارن بالفترة اللي قبلها واقترح إزاي نحسّن.`;
-    }
+      return "إيه اللي غلط أو ناقص دلوقتي في الداتا أو في الشغل؟ ابدأ بـ get_data_guard (تسجيلات النهارده المشكوك فيها، أقسام سجّلت إنتاج من غير يوم وردية، توقفات مفتوحة، كميات متسجّلة أكتر من الأوردر، مرتجعات قديمة)، وبعدها الأوردرات الواقفة على hold، والشغل الواقف بين الأقسام — ورتّبهم بالأهمية مع طريقة إصلاح كل واحد.";
     case "dispatch": {
       const station = arOf(STATIONS, v.station) || arOf(STATIONS, "weld");
       const rule = arOf(RULES, v.rule) || arOf(RULES, "CR");

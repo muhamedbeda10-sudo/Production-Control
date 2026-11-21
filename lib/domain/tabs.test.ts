@@ -3,8 +3,8 @@ import { canSeePath, firstVisiblePath, hiddenWithKeys, parseHiddenTabs, serializ
 import { PERM_KEYS } from "./permissions";
 
 describe("tabs — which screens an account sees", () => {
-  it("finds a path's screen, the home page only for /", () => {
-    expect(tabForPath("/")?.id).toBe("dashboard");
+  it("finds a path's screen — the home page is none (it opens the first screen the person sees)", () => {
+    expect(tabForPath("/")).toBeNull();
     expect(tabForPath("/tracker")?.id).toBe("tracker");
     expect(tabForPath("/worklist/cut")?.id).toBe("worklist.cut");
     expect(tabForPath("/import")?.id).toBe("orders");
@@ -12,29 +12,18 @@ describe("tabs — which screens an account sees", () => {
     expect(tabForPath("/trace")).toBeNull();
     expect(tabForPath("/admin/users")).toBeNull();
   });
-  it("sees each dashboard with the screen it reads, so nobody's access changes with the Dashboards tab", () => {
-    // the old Production address only sends to the home page, which holds its figures behind Shifts
-    expect(tabForPath("/dashboards/production")).toBeNull();
-    expect(tabForPath("/dashboards/closeout")?.id).toBe("closeout");
-    // the Material and Consumables dashboards are gone (next.config.ts sends their addresses to the screens)
-    expect(tabForPath("/dashboards/material")).toBeNull();
-    expect(tabForPath("/dashboards/consumables")).toBeNull();
+  it("has no dashboard any more — their addresses are no screen", () => {
+    for (const path of ["/dashboards/production", "/dashboards/closeout", "/dashboards/material", "/dashboards/consumables"]) expect(tabForPath(path)).toBeNull();
     const hidden = parseHiddenTabs("shifts,consumables");
     expect(canSeePath(hidden, "/shifts")).toBe(false);
     // a view of a screen (the green bar's Shifts places) is that screen
     expect(canSeePath(hidden, "/shifts?view=history")).toBe(false);
-    // the home page holds Shifts' Production section: seen with either tab, closed with both off
-    expect(canSeePath(parseHiddenTabs("dashboard"), "/")).toBe(true);
-    expect(canSeePath(parseHiddenTabs("dashboard,shifts"), "/")).toBe(false);
-    expect(canSeePath(parseHiddenTabs("shifts"), "/")).toBe(true);
-    expect(canSeePath(hidden, "/dashboards/closeout")).toBe(true);
   });
   it("keeps what is not hidden, and every screen outside the catalog", () => {
+    // "dashboard" was a screen once: an account that kept it off loses nothing now
     const hidden = parseHiddenTabs("closeout,dashboard,nonsense");
-    expect([...hidden].sort()).toEqual(["closeout", "dashboard"]);
+    expect([...hidden].sort()).toEqual(["closeout"]);
     expect(canSeePath(hidden, "/closeout")).toBe(false);
-    // the home page is off, but it also holds the Production section of Shifts, still on
-    expect(canSeePath(hidden, "/")).toBe(true);
     expect(canSeePath(hidden, "/tracker")).toBe(true);
     expect(canSeePath(hidden, "/admin/users")).toBe(true);
   });

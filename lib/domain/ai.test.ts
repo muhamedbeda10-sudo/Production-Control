@@ -216,12 +216,9 @@ describe("questionContext", () => {
     expect(t).toContain("only a deletion waits for their approval");
     expect(t).toContain("- Change #3 was rejected.");
   });
-  it("says the screen's line, or that a plant dashboard shows both", () => {
+  it("says the screen's line", () => {
     const base = { askedBy: "Sara", now: new Date("2026-10-26T08:00:00Z"), areas: [], canDelete: false, paused: false, notes: [] };
     expect(questionContext({ ...base, line: "LV" })).toContain("selected production line is LV panels");
-    const both = questionContext({ ...base, line: "both" });
-    expect(both).toContain("shows both production lines");
-    expect(both).not.toContain("selected production line");
   });
 
   it("names the kinds of change not given — the owner's tick, not the person's own permission", () => {

@@ -6,10 +6,7 @@ import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
-  Menu, X, LogOut, Search, Settings, LayoutDashboard, ClipboardList,
-  Table2, BookOpenCheck, ListChecks,
-  CalendarDays, Users, Timer, ClipboardCheck, Wrench,
-  Sparkles, HardHat, SlidersHorizontal, History, Layers, Boxes, Clock, Factory, ChartColumnBig, PackageMinus, Bot, Rotate3d,
+  Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, CalendarDays, Users, Timer, ClipboardCheck, Wrench, Sparkles, HardHat, SlidersHorizontal, History, Layers, Boxes, Clock, Factory, PackageMinus, Bot, Rotate3d,
   ChevronRight, PanelLeftClose, PanelLeftOpen,
 } from "lucide-react";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon, WeekPlanIcon } from "@/components/icons";
@@ -77,14 +74,8 @@ const LINE_GROUPS = PRODUCT_LINES.map((line) => ({ line, label: LINE_LABEL[line]
 // panel of its places, which is the only way between them — the pages carry
 // no strip of their own. A place's own views stay behind the switch in its
 // toolbar (components/ViewTabs.tsx).
-//   Dashboards   → every dashboard, one place each: Dashboard (the
-//                  home page), Closed (the Close-out log's dashboard)
 //   Material     → the nesting sheets and the consumables the store hands out
 //   Plan Tracker → the tracker, the daily log and the close-out log
-const DASHBOARD_PLACES: Place[] = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard, title: "The dashboard — being rebuilt from scratch" },
-  { href: "/dashboards/closeout", label: "Closed", icon: Boxes, title: "Closed quantities per product and the close-out time" },
-];
 const MATERIAL_PLACES: Place[] = [
   { href: "/material", label: "Material", icon: Layers, title: "Every material entry — the units made of an order's part and the sheets and bars they took" },
   { href: "/consumables", label: "Consumables", icon: PackageMinus, title: "The store's items — how much of each limit is used, and what went out" },
@@ -106,8 +97,8 @@ const viewOf = (href: string) => new URLSearchParams(href.split("?")[1] ?? "").g
 const placesTab = (href: string, label: string, icon: Item["icon"], places: Place[]): Item =>
   ({ href, label, icon, places, also: places.map((p) => p.href).filter((h) => h !== href) });
 
-// The bar's order, left to right: Material · Shifts · Floor · Plan Tracker ·
-// Dashboards. Floor is not an item of its own (its departments come from
+// The bar's order, left to right: Material · Shifts · Floor · Plan Tracker.
+// Floor is not an item of its own (its departments come from
 // FLOOR_DEPTS), so the tabs on either side of it are two lists.
 const BEFORE_FLOOR: Item[] = [
   // nesting is decided before a single sheet is cut. The consumables the
@@ -118,18 +109,15 @@ const BEFORE_FLOOR: Item[] = [
 ];
 const AFTER_FLOOR: Item[] = [
   placesTab("/tracker", "Plan Tracker", Table2, TRACKER_PLACES),
-  // the home page; the tab lights on every dashboard
-  placesTab("/", "Dashboards", LayoutDashboard, DASHBOARD_PLACES),
 ];
 
 
 /** Every page the bar and the drawer link to, by path. */
-const NAV_PATHS: readonly string[] = [...new Set([...MATERIAL_PLACES, ...TRACKER_PLACES, ...SHIFTS_PLACES, ...DASHBOARD_PLACES].map((p) => pathOf(p.href)))];
+const NAV_PATHS: readonly string[] = [...new Set([...MATERIAL_PLACES, ...TRACKER_PLACES, ...SHIFTS_PLACES].map((p) => pathOf(p.href)))];
 
 // The drawer has room for the views that ride inside a tab on desktop, so a
 // phone reaches them in one tap instead of two.
 const DRAWER_VIEWS: Item[] = [
-  { href: "/dashboards/closeout", label: "Closed dashboard", icon: ChartColumnBig },
   { href: "/shifts?view=downtime", label: "Machine stops", icon: Wrench },
   { href: "/handover", label: "Daily log", icon: BookOpenCheck },
   { href: "/closeout", label: "Closed log", icon: Boxes },
@@ -485,7 +473,7 @@ export function AppNav({
     return r ? groupOf(r, l.href) : null;
   });
   const [materialGroup, shiftsGroup] = groupsOf(BEFORE_FLOOR);
-  const [trackerGroup, dashGroup] = groupsOf(afterFloorItems);
+  const [trackerGroup] = groupsOf(afterFloorItems);
   // Floor (the worklists): the 3D floor, then each line's departments in the order a piece passes them
   const floorGroup: SideGroupData | null = !(floor3d || worklistDepts.length > 0) ? null : singleDept
     ? { id: "floor", label: "Floor", icon: ListChecks, active: floorActive, links: [{ href: deptHref(singleDept), label: singleDept.drawerLabel, icon: singleDept.icon, on: floorActive }] }
@@ -497,8 +485,8 @@ export function AppNav({
             .map((d) => ({ href: deptHref(d), label: d.label, icon: d.icon, on: deptOn(d), section: g.label }))),
         ],
       };
-  // the plant's day in the order it is read: the figures, the plan, the floor, what it used, who worked
-  const opsGroups = [dashGroup, trackerGroup, floorGroup, materialGroup, shiftsGroup].filter((g): g is SideGroupData => g !== null);
+  // the plant's day in the order it is read: the plan, the floor, what it used, who worked
+  const opsGroups = [trackerGroup, floorGroup, materialGroup, shiftsGroup].filter((g): g is SideGroupData => g !== null);
   const adminGroup: SideGroupData | null = showTools
     ? {
         id: "admin", label: "Administration", icon: Settings, active: adminActive,

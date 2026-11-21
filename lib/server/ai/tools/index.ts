@@ -13,7 +13,6 @@ import { WORKLIST_TOOLS } from "./worklists";
 import { FLOOR_READ_TOOLS } from "./floorReads";
 import { SIMULATION_REVIEW_TOOLS } from "./simulationReview";
 import { SIMULATOR_TOOLS } from "./simulator";
-import { DASHBOARD_TOOLS } from "./dashboards";
 import { CLOSEOUT_TOOLS } from "./closeout";
 import { CALENDAR_TOOLS } from "./calendar";
 import { WORKER_TOOLS } from "./workers";
@@ -23,7 +22,6 @@ import { AUTOMATION_IDEA_TOOLS } from "./automationIdeas";
 import { PLAYBOOK_TOOLS } from "./playbook";
 import { SHIFT_TOOLS } from "./shifts";
 import { DOWNTIME_TOOLS } from "./downtime";
-import { KPI_TOOLS } from "./kpis";
 import { PLANNING_CONTROL_TOOLS } from "./planningControl";
 import { MATERIAL_HISTORY_TOOLS } from "./materialHistory";
 import { MO_MATERIAL_TOOLS } from "./moMaterial";
@@ -58,7 +56,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS, ...MEMORY_TOOLS] },
   {
     domain: "planning",
-    tools: [...TRACKER_TOOLS, getTrackerSummary, ...ORDER_TOOLS, ...SIMULATOR_TOOLS, ...SIMULATION_REVIEW_TOOLS, ...KPI_TOOLS, ...PLANNING_CONTROL_TOOLS],
+    tools: [...TRACKER_TOOLS, getTrackerSummary, ...ORDER_TOOLS, ...SIMULATOR_TOOLS, ...SIMULATION_REVIEW_TOOLS, ...PLANNING_CONTROL_TOOLS],
   },
   {
     domain: "floor",
@@ -71,7 +69,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
     domain: "material",
     tools: [...CLOSEOUT_TOOLS, ...MATERIAL_HISTORY_TOOLS, ...MO_MATERIAL_TOOLS, ...CATALOGUE_TOOLS],
   },
-  { domain: "reports", tools: [makeSheetTool, ...REPORT_TOOLS, ...TEMPLATE_TOOLS, ...IMPORT_TOOLS, ...JOB_TOOLS, ...DASHBOARD_TOOLS] },
+  { domain: "reports", tools: [makeSheetTool, ...REPORT_TOOLS, ...TEMPLATE_TOOLS, ...IMPORT_TOOLS, ...JOB_TOOLS] },
   { domain: "automation", tools: [...AUTOMATION_TOOLS, ...AUTOMATION_IDEA_TOOLS, ...STORE_TOOLS] },
   { domain: "admin", tools: [...CALENDAR_TOOLS, ...PLAYBOOK_TOOLS, ...SETUP_TOOLS, ...USER_TOOLS, ...PASSWORD_TOOLS, ...AI_ADMIN_TOOLS] },
 ];

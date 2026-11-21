@@ -1,10 +1,5 @@
 import "server-only";
 import { streamedWorkbookBytes } from "@/lib/server/excel";
-import { floorRequest } from "@/lib/domain/floorKpis";
-import { outputByTypeRows } from "@/lib/domain/outputByType";
-import { productionDayRows, productionRequest, productionSheetRows, productionShiftRows } from "@/lib/domain/productionDashboard";
-import { loadProductionDashboard } from "@/lib/server/productionDashboard";
-import { loadProductionAll } from "@/lib/server/dashboards";
 import { prisma } from "@/lib/db";
 import { hasPerm } from "@/lib/server/auth";
 import { getCatalogue, getCurrentStandings } from "@/lib/server/consumableLimits";
@@ -16,7 +11,7 @@ import { getLvTracker, getLvTrackerWithCloseout } from "@/lib/server/lvTracker";
 import { getMasterTracker, getTrackerSheet } from "@/lib/server/masterTracker";
 import { getMaterialData } from "@/lib/server/material";
 import { EMPTY_MATERIAL_FILTERS, NO_PLAN_MONTH, filterMaterialLines, materialPlanMonthOptions, resolvePlanMonth } from "@/lib/domain/material";
-import { getCloseoutDashboard, getCloseoutData } from "@/lib/server/closeout";
+import { getCloseoutData } from "@/lib/server/closeout";
 import { getPowderReport } from "@/lib/server/powderScrap";
 import { getShiftRoster } from "@/lib/server/shifts";
 import { getSoiLookup } from "@/lib/server/soi";
@@ -24,7 +19,7 @@ import { getTrace } from "@/lib/server/trace";
 import { getWeeklyPlanTracker } from "@/lib/server/weeklyPlanTracker";
 import {
   consumableLimitRows, consumablesLogRows, consumablesSummaryRows, dailyLogRows, downtimeRows,
-  lvTraceRows, lvTrackerRows, masterTrackerRows, materialRows, closeoutDailyRows, closeoutLogRows, powderRows, registryRows, rosterRows,
+  lvTraceRows, lvTrackerRows, masterTrackerRows, materialRows, closeoutLogRows, powderRows, registryRows, rosterRows,
   traceRows, type SheetRow,
 } from "@/lib/server/sheets";
 import { blockedTableIn } from "@/lib/domain/ai";
@@ -34,12 +29,10 @@ import { pastMonthOf } from "@/lib/domain/consumableMonthly";
 import { consumablesPeriod } from "@/lib/domain/consumables";
 import { filterLogRows, logRowsOf } from "@/lib/domain/dailyLogView";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
-import { factoryToday } from "@/lib/domain/dates";
 import { type ProductLine } from "@/lib/domain/lines";
 import { canSeePath, seesAnyTracker, trackerPartsSeen } from "@/lib/domain/tabs";
 import { aiFileHref, aiPdfHref } from "@/lib/domain/links";
 import { parseCloseoutScope } from "@/lib/domain/closeout";
-import { resolvePeriod } from "@/lib/domain/closeoutStats";
 import { filterOrderRows, orderRowOf } from "@/lib/domain/registryView";
 import { parseRosterFilter, rosterDepts, rosterLineMatches, type RosterFilter } from "@/lib/domain/roster";
 import { filterLvTracker, filterMasterTracker, trackerStagesOf, type TrackerFilters } from "@/lib/domain/trackerSummary";
@@ -91,7 +84,6 @@ const SHEETS = {
   orders_registry: { tab: "orders", admin: true, params: ["line", "q", "urgent", "source"], about: "the Orders Registry (admins): a row per order of a line — search, urgent, source" },
   trace: { tab: "tracker", params: ["line", "mo", "bom"], about: "one order's (mo) or one code's (bom) trace: every ledger row behind it" },
   closeout_log: { tab: "closeout", params: ["from", "to"], about: "the close-out log (kept by hand), both lines, with the office sheet's headers — from/to, or every day" },
-  closeout_daily: { tab: "closeout", params: ["from", "to", "basis"], about: "the Close-out dashboard by day: closed (or logged) quantity per product series — a Cancelled row is a void line and counts on neither, so its logged figures run below a raw count of the log by the cancelled rows — from/to (default the last 30 days), basis" },
   material: { tab: "material", params: ["planMonth"], about: "the Material (nesting) sheet — the transformers' only; the LV panels consume as their BOM says and keep none — with the workbook's own columns — its 'Actual Nesting for Job' is the nesting PLANNED, not what was used; with its 'Batch' (one MO × part nested in runs on different material, used in turn), the transformer's 'Parent MO' (the order the line's part MO was made under) — and the Plan month each line's order is in — planMonth narrows it to one monthly plan (\"October 2026\") or \"none\" for the lines no plan carries, as the screen's Plan month filter" },
   consumables_log: { tab: "consumables", params: ["from", "to"], about: "the consumables hand-out log — from/to (default today)" },
   consumables_limits: { tab: "consumables", params: [], about: "the consumables catalogue, its limits and where each stands now" },
@@ -99,10 +91,6 @@ const SHEETS = {
   powder_scrap: { tab: "consumables", params: ["month"], about: "a month of powder scrap: the sections' totals, then each weighing — month" },
   shift_attendance: { tab: "shifts", params: ["day", "section"], about: "a day's attendance as saved: a row per worker — day, section" },
   machine_stops: { tab: "shifts", params: ["day", "section"], about: "a day's machine stops (an open one counted up to now) — day, section" },
-  production: { tab: "shifts", params: ["line", "from", "to", "dept"], about: "the dashboard's Production department table — each department's recorded days of the working days, person-days, booked hours, overtime, earned standard hours, efficiency and output in its unit, with the total row the tiles show — line (TR / LV; left out, the whole plant), from/to (default the last 7 days), dept" },
-  production_days: { tab: "shifts", params: ["line", "from", "to", "dept"], about: "every unit-day behind the dashboard's Production figures (work centre or department, day by day): hours booked, earned, people, overtime, attendance rows, Not set, day / night hours and what each shift's records earned — same inputs as production" },
-  production_shifts: { tab: "shifts", params: ["line", "from", "to", "dept"], about: "the dashboard's Production day against night: each department's day and night shift side by side — person-days, booked hours, the standard hours the shift's own records earned and its efficiency, the output that carries no shift, with the total row — same inputs as production" },
-  output_by_type: { tab: "shifts", params: ["from", "to"], about: "the dashboard's Production What did we make, item by item?: each line's pieces per stage in the period by item and type (transformers by component and KVA class, panels by plan and panel type) against the month's plan — from/to (default the last 7 days)" },
   attached: { tab: null, params: ["file"], about: "a sheet attached in this chat, whole (its first sheet), a CSV or a workbook: file is its number (file #N). Ask which of its columns they want before you make it (all, or which), then name them in columns" },
   table: { tab: null, params: ["headers", "rows", "groups", "tones"], about: "a table of the report YOU WRITE in this answer, as you write it — headers (its column heads) and rows (each row's cells as text, in the heads' order), its tab the table's heading. A table block's sheet takes its groups too (the bands over its heads) and its tones (the cells it colours): the file then reads as the answer and its printout draw the table — the same coloured bands over the same heads, every value centred, the same cells in red or green, in the Excel and in its PDF. The file OF a written report, summary or analysis (\"send me a PDF of yesterday's report\", \"this as an Excel\"): one table sheet per table of the answer, in the answer's order, the same figures cell for cell — never a screen's sheet in its place, which holds other data than the person reads" },
   query: { tab: null, params: ["sql", "files"], about: "anything else: the rows of ONE read-only SELECT (sql), as query_database reads them — with files, the sheets attached in this chat are its tables too (file_N), so a big attached sheet comes back whole with the app's columns added to its rows (a LEFT JOIN on its key), filtered, compared with the app's data or summed, up to the file's row limit; select the file's own columns by name, in its order, then the added ones" },
@@ -246,25 +234,24 @@ const DAY = { type: "string" as const, format: "date" as const };
 const SHEET_PROPERTIES = {
   sheet: { type: "string", enum: Object.keys(SHEETS), description: "Which sheet — one of the screens' own, a query, or an attached file." },
   tab: str(31, "The sheet's name in the file (its tab); the screen's own when left out."),
-  line: { type: "string", enum: ["TR", "LV"], description: "The product line, for plan_tracker, daily_log, orders_registry and trace (a code's) — defaults to the chat's line; for production / production_days / production_shifts left out means the whole plant." },
+  line: { type: "string", enum: ["TR", "LV"], description: "The product line, for plan_tracker, daily_log, orders_registry and trace (a code's) — defaults to the chat's line." },
   filters: TRACKER_FILTER_SCHEMA,
   plan: { type: "integer", minimum: 1, description: "weekly_plan: the plan number; defaults to this week's (the plan of the week today falls in)." },
   q: str(160, "A search: weekly_plan (project, SOI, description), daily_log (BOM, MO), orders_registry (MO, BOM, SOI, FG code, KVA, product). The plan tracker's search is filters.q."),
   hideDone: { type: "boolean", description: "weekly_plan: leave out what the measured stage has finished — the rows it finished, and in the rows left the components it finished." },
   stages: str(60, `weekly_plan: the stage columns, comma-separated from ${STAGE_VALUES.join(",")}; all of them by default.`),
-  dept: str(40, "daily_log: one department, as the ledger names it (Cut, Welding, Painting, ShotBlast, Delivered, or an LV stage). production / production_days / production_shifts: one of the dashboard's departments (Fabrication, Welding, ShotBlast, Painting, Punching, Bending, PaintingLV) — it names its line."),
+  dept: str(40, "daily_log: one department, as the ledger names it (Cut, Welding, Painting, ShotBlast, Delivered, or an LV stage)."),
   item: str(40, "daily_log: one component (TN, TC, CF, CB, …)."),
   urgent: { type: "string", enum: ["yes", "no"], description: "orders_registry: urgent orders only, or none of them." },
   source: str(80, "orders_registry: the import the order came from, exactly as listed."),
   mo: str(80, "trace: the order's MO."),
-  from: { ...DAY, description: "The first day (YYYY-MM-DD) of daily_log, closeout_log, closeout_daily, consumables_log, consumables_summary, production, production_days, production_shifts; a period given by its first day alone runs to today." },
+  from: { ...DAY, description: "The first day (YYYY-MM-DD) of daily_log, closeout_log, consumables_log, consumables_summary; a period given by its first day alone runs to today." },
   to: { ...DAY, description: "The last day (YYYY-MM-DD), the same sheets." },
   bom: str(80, "trace: the code (BOM), when no MO is given."),
   month: { type: "string", pattern: "^\\d{4}-\\d{2}$", description: "powder_scrap: the month (YYYY-MM); defaults to this one." },
   planMonth: str(40, "material: one monthly plan, as the Plan Tracker labels it (\"October 2026\"), or \"none\" for the lines no plan carries; every line by default."),
   day: { ...DAY, description: "shift_attendance, machine_stops: the day; defaults to today." },
   section: str(40, "shift_attendance, machine_stops: line:TR, line:LV or a roster section, as the Shifts screen's filter."),
-  basis: { type: "string", enum: ["closed", "logged"], description: "closeout_daily: count by the day closed (default) or the day logged." },
   sql: str(20000, "query: one SELECT statement — no semicolons, no writes."),
   files: { ...FILE_TABLES_SCHEMA, description: `query: ${FILE_TABLES_SCHEMA.description}` },
   file: { type: "integer", minimum: 1, description: "attached: the file's number in this chat (file #N)." },
@@ -369,7 +356,7 @@ export function sheetProblem(i: Input): string | null {
   if (i.sheet === "attached" && !i.file) return "An attached sheet needs the file's number (file).";
   if (i.sheet === "trace" && !i.mo && !i.bom) return "A trace needs the order's MO or the code (bom).";
   if (i.from && i.to && i.from > i.to) return "from must not be after to.";
-  if (i.to && !i.from && (i.sheet === "closeout_log" || i.sheet === "closeout_daily")) return "Give the first day (from) too — a period with no start is every day.";
+  if (i.to && !i.from && i.sheet === "closeout_log") return "Give the first day (from) too — a period with no start is every day.";
   if (i.stages?.split(",").some((s) => !(STAGE_VALUES as readonly string[]).includes(s.trim()))) return `Stages are ${STAGE_VALUES.join(", ")}.`;
   return null;
 }
@@ -660,13 +647,6 @@ async function rowsOf(i: Input, ctx: ToolCtx): Promise<Made> {
       const { entries } = await getCloseoutData(parseCloseoutScope(raw, today));
       return { rows: closeoutLogRows(entries), name: `closeout-${raw.replace("..", "_to_")}`, sheet: "Sheet1", scope: raw === "all" ? "Close-out log, every day" : `Close-out log ${raw.replace("..", " – ")}` };
     }
-    case "closeout_daily": {
-      const period = resolvePeriod(i.from ? { range: "custom", from: i.from, to: i.to ?? today } : {}, factoryToday(ctx.now));
-      const basis = i.basis ?? "closed";
-      // no comparison: the sheet carries the period's own days
-      const d = await getCloseoutDashboard(period, basis, null, "none");
-      return { rows: closeoutDailyRows(d), name: `closeout-by-day-${period.fromISO ?? "all"}-${period.toISO}`, sheet: "By day", scope: `Close-out by ${basis} day, ${period.fromISO ?? "the start"} – ${period.toISO}` };
-    }
     case "material": {
       // the transformers' sheet: the LV panels keep none
       const all = (await getMaterialData("")).lines;
@@ -709,25 +689,6 @@ async function rowsOf(i: Input, ctx: ToolCtx): Promise<Made> {
       const depts: readonly string[] = rosterDepts(at.filter);
       const data = await getDowntimeDay(at.day);
       return { rows: downtimeRows({ ...data, rows: data.rows.filter((r) => depts.includes(r.dept)) }, ctx.now), name: `machine-stops-${at.day}`, sheet: "Stops", scope: `Machine stops ${at.day}` };
-    }
-    case "production":
-    case "production_shifts":
-    case "production_days": {
-      // the page's own reading of the request and its one loader, so the file holds the page's numbers
-      const req = productionRequest({ from: i.from, to: i.to, scope: i.line ?? "all", dept: i.dept }, today);
-      const d = await loadProductionDashboard(req, ctx.now);
-      if (d.failed.length > 0) return { error: "The shift log's figures could not load — try again shortly." };
-      const what = `${d.view.scopeName}, ${req.fromISO} – ${req.toISO}`;
-      if (i.sheet === "production_shifts") return { rows: productionShiftRows(d.view), name: `production-shifts-${req.fromISO}_${req.toISO}`, sheet: "Day and night", scope: `Production by shift: ${what}` };
-      return i.sheet === "production"
-        ? { rows: productionSheetRows(d.view), name: `production-${req.fromISO}_${req.toISO}`, sheet: "Departments", scope: `Production by department: ${what}` }
-        : { rows: productionDayRows(d.view), name: `production-days-${req.fromISO}_${req.toISO}`, sheet: "Unit-days", scope: `Production day by day: ${what}` };
-    }
-    case "output_by_type": {
-      // the dashboard's own period rule and loaders: every department, both lines
-      const req = floorRequest({ from: i.from, to: i.to }, today);
-      const { tr, lv } = await loadProductionAll(req, "all", ctx.now);
-      return { rows: outputByTypeRows(tr.byType, lv.byType), name: `output-by-type-${tr.fromISO}_${tr.toISO}`, sheet: "By item", scope: `Output by item and type, ${tr.fromISO} – ${tr.toISO}` };
     }
     case "attached": {
       const f = await readableFile(ctx, i.file!);

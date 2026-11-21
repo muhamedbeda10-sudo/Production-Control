@@ -72,7 +72,7 @@ function coverageOf(inputs: WhatIfInputs) {
 interface DispatchInput { stage?: ControlStage; rule?: DispatchRule; mos?: string[]; arrivedOnly?: boolean; limit?: number; line?: "TR" }
 
 export const getDispatchListTool: ReadTool<DispatchInput> = {
-  kind: "read", name: "get_dispatch_list", title: "Building the dispatch list", tabs: ["dashboard"], cacheable: true,
+  kind: "read", name: "get_dispatch_list", title: "Building the dispatch list", tabs: ["tracker"], cacheable: true,
   description:
     "The prioritized dispatch list of a TR station (what to run next) under a dispatch rule — CR (critical ratio, the default), EDD (earliest due date), SLACK, SPT (shortest at this station), LWR (least work remaining) or FOR (fewest operations remaining). " +
     `Per job (one component of one order, MO|ITEM): due date, working days to due, pieces left at the station and pieces already waiting at it, standard hours, the forecast finish (queue included), CR = working days to due ÷ forecast working days left, its status (late ≤0 / behind <1 / on schedule 1–${CR_ON_SCHEDULE} / ahead) and action,` + " slack = days to due − remaining work days (setup + run at the stations' real pace, no queue) and slack per operation, ⭐ priority, urgent, and running (on a machine now, as the Fabrication and Painting machine boards record it — do not break its setup; the other stations record no running job). " +
@@ -123,7 +123,7 @@ export const getDispatchListTool: ReadTool<DispatchInput> = {
 interface LoadInput { weeks?: number; stage?: ControlStage; line?: "TR" }
 
 export const getLoadProfileTool: ReadTool<LoadInput> = {
-  kind: "read", name: "get_load_profile", title: "Setting the load against capacity", tabs: ["dashboard"], cacheable: true,
+  kind: "read", name: "get_load_profile", title: "Setting the load against capacity", tabs: ["tracker"], cacheable: true,
   description:
     "The TR load profile: for each station (or one) and each plant week (Saturday–Friday, the current week from today), the standard hours the open work owes by its due dates (infinite loading — what is past due lands in the current week) against the station's capacity: available = Admin capacity in man-hours a day × working days, and demonstrated = its real pace × working days. " +
     `Load % = load ÷ available × 100 — ok under ${LOAD_TIGHT}%, tight to ${LOAD_OVER}%, overloaded past it — plus the load against the demonstrated pace, the running shortfall from this week, the biggest jobs of each week, and the work with no date or due later. ` +
@@ -155,7 +155,7 @@ export const getLoadProfileTool: ReadTool<LoadInput> = {
 interface IoInput { stage: ControlStage; weeks?: number; line?: "TR" }
 
 export const getIoReportTool: ReadTool<IoInput> = {
-  kind: "read", name: "get_io_report", title: "Reading the input/output report", tabs: ["dashboard"], cacheable: true,
+  kind: "read", name: "get_io_report", title: "Reading the input/output report", tabs: ["tracker"], cacheable: true,
   description:
     "Input/output control for one TR station over the past plant weeks (Saturday–Friday, the current week to yesterday), in standard hours: planned and actual input (what the station before passed on, priced at this station — not recorded for Fabrication), planned and actual output (what the station earned), cumulative variances, and the backlog (queue in front of it) at each week's start and end — walked back from the queue standing there now (backlog end = start + input − output). " +
     "The diagnosis says where to look: input below plan = upstream (the station before, material, releases); input on plan but output short = inside the station; plus whether the queue is growing. Read it for \"why is welding behind?\", \"is the problem upstream?\".",
@@ -186,7 +186,7 @@ export const getIoReportTool: ReadTool<IoInput> = {
 interface BottleneckInput { weeks?: number; line?: "TR" }
 
 export const identifyBottleneckTool: ReadTool<BottleneckInput> = {
-  kind: "read", name: "identify_bottleneck", title: "Finding the constraint", tabs: ["dashboard"], cacheable: true,
+  kind: "read", name: "identify_bottleneck", title: "Finding the constraint", tabs: ["tracker"], cacheable: true,
   description:
     "Which TR station is the constraint (bottleneck), with the evidence: per station the open work in standard hours ÷ its real pace = working days of work it holds (the ranking), the queue already waiting in front of it (hours and days), its load % over the coming weeks, the machine-hours lost to unplanned stops in the last 14 days, and how its queue moved over the last 4 weeks. " +
     "Also how hard the other stations are loaded against the drum (subordinate: their days of work as a share of the constraint's). Read it for \"what is our bottleneck?\", before deciding where overtime or people go (an hour lost at the constraint is an hour lost to the plant).",

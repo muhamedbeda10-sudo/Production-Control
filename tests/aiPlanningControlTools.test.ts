@@ -60,7 +60,7 @@ describe("the planning-control tools", () => {
   it("are read tools every person with the screens gets, closed with their screen", () => {
     const names = toolsFor(ctx.user, { hidden: new Set(), actionsPaused: true }).map((t) => t.name);
     for (const n of ["get_dispatch_list", "get_load_profile", "get_io_report", "identify_bottleneck", "get_delay_pareto", "check_release_readiness", "simulate_rush_order"]) expect(names).toContain(n);
-    expect(toolsFor(ctx.user, { hidden: new Set(["dashboard"]), actionsPaused: true }).map((t) => t.name)).not.toContain("get_dispatch_list");
+    expect(toolsFor(ctx.user, { hidden: new Set(["tracker"]), actionsPaused: true }).map((t) => t.name)).not.toContain("get_dispatch_list");
   });
 
   it("refuse the LV line unless TR is asked for", async () => {

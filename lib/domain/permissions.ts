@@ -130,7 +130,6 @@ export const PERM_CATEGORIES: PermCategory[] = [
       { key: "ai.act.data", label: "AI — other data", desc: "The assistant may change the rest of the app's data for this person — the Close-out log, Consumables (the catalogue and its limits, powder scrap), the shift roster, the calendar, workers and machines — each within the person's own permission for it" },
       { key: "ai.act.material", label: "AI — Material (🧱)", desc: "The assistant may enter material on the orders for this person — the units made and each material's actual per unit, on the MOs they name (the rest left out), filled like the 🧱 window — and remove an entry. Each still needs the person's own \"Material — actual\" key, and every entry is undoable from its card" },
       { key: "ai.act.setup", label: "AI — standard times and settings", desc: "The assistant may change the plant's set-up for this person — the standard times, the FG map, the LV panels' hours, each stage's capacity and calibration, the shift hours and the master switches — within the person's own admin or machines permission. Every figure the app plans with is built on these: each change is undoable from its card" },
-      { key: "ai.act.dashboards", label: "AI — the dashboards' layout", desc: "The assistant may arrange the dashboards for everyone on this person's word: hide, show and move a dashboard's tiles and charts, add a chart of its own from a query, hide a filter or set its default — each change runs at once and can be undone. The figures the dashboards show never change" },
       { key: "ai.act.stores", label: "AI — its own tables", desc: "The assistant may make tables of its own on this person's word — \"keep a store of the extra units fabrication made\" — with the columns and rules they give, and add, change and remove their rows (filled from a BOM, an order or what the person tells it). Anyone the assistant is opened to can read them, and it answers from them at once. Removing rows, or deleting a whole table when the person asks, needs AI — deletions and waits for an approval like any deletion; every change is undoable from its card" },
       { key: "ai.act.import", label: "AI — imports", desc: "The assistant may import a file this person attaches in its chat — a monthly or weekly plan, a Daily-log sheet or the store's stock sheet — after showing what the import would do. Each still needs the person's own import permission for it, and runs at once, undoable from its card" },
       { key: "ai.act.delete", label: "AI — deletions", desc: "The assistant may prepare deletions (log rows, scenarios, queue lines, holidays …). A deletion always waits for an explicit approval, whatever else is ticked, and the assistant's log keeps what it removed" },
@@ -277,7 +276,7 @@ const AI_SET = new Set(AI_PERM_KEYS);
 
 /** The assistant's keys as AI assistant settings groups them. */
 export const AI_PERM_GROUPS: { title: string; keys: string[] }[] = [
-  { title: "Changes it may prepare", keys: ["ai.act.tracker", "ai.act.simulator", "ai.act.data", "ai.act.material", "ai.act.setup", "ai.act.dashboards", "ai.act.stores", "ai.act.import", "ai.act.delete"] },
+  { title: "Changes it may prepare", keys: ["ai.act.tracker", "ai.act.simulator", "ai.act.data", "ai.act.material", "ai.act.setup", "ai.act.stores", "ai.act.import", "ai.act.delete"] },
   { title: "Automations", keys: ["ai.automations", "ai.automations.act"] },
   { title: "Choices", keys: ["ai.ring", "ai.suggestions"] },
 ];
@@ -303,7 +302,6 @@ export const AI_AREA_RIGHTS: Readonly<Record<string, readonly string[]>> = {
   "ai.act.data": ["closeout.edit", "lv.closeout", "consumables.edit", "shifts.cut", "shifts.welding", "shifts.shotblast", "shifts.painting", "shifts.lv", "calendar.manage", "workers.manage", "machines.manage"],
   "ai.act.material": [MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM],
   "ai.act.setup": ["machines.manage"],
-  "ai.act.dashboards": [],
   // its own tables need no right of the person's: the key alone opens them
   "ai.act.stores": [],
   "ai.act.import": ["plans.import", "lv.import"],

@@ -1,7 +1,7 @@
 # Navigation
 
 **The shell** (`components/AppNav.tsx`, `.app-side` / `.app-top` in `app/globals.css`) is an enterprise one: a deep slate **sidebar** down the left and a white **top bar** over the page.
-The sidebar lists the plant by QUESTION rather than by screen, under **Operations** in this order — Dashboards · Plan Tracker · Floor (the worklists) · Material · Shifts — and, for whoever has tools, **Administration** (the tools menu's entries, the owner's own after them).
+The sidebar lists the plant by QUESTION rather than by screen, under **Operations** in this order — Plan Tracker · Floor (the worklists) · Material · Shifts — and, for whoever has tools, **Administration** (the tools menu's entries, the owner's own after them).
 An entry that holds several places opens them under it (the active one opens by itself); the lit place wears a green dot, its entry a green bar at the sidebar's edge.
 The sidebar folds down to its icons with **Collapse** at its foot, remembered in the browser (`html[data-side="mini"]`, set before paint by `SIDE_INIT_SCRIPT` in `components/themeInit.ts`); folded, an entry's places come out beside it in a flyout on hover or click.
 The top bar says where you are — a **breadcrumb** (entry › line › place) — and holds the search field (Ctrl+K), the assistant, the inbox and the account.

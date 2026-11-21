@@ -913,7 +913,6 @@ function RightsGroup({ title, keys, on, onToggle }: { title: string; keys: reado
 
 /** Why a kind of change lists none of the person's rights. */
 const NO_RIGHTS_NOTE: Record<string, string> = {
-  "ai.act.dashboards": "Needs no right of its own.",
   "ai.act.stores": "Needs no right of its own — deleting rows or a table also needs Deletions.",
   "ai.act.delete": "Covers every kind above — always waits for an approval.",
 };
