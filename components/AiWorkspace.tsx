@@ -12,9 +12,9 @@ import { usePhone } from "@/components/floatWindow";
 import { FloatHead, HeadBtn } from "@/components/FloatDock";
 import type { AiChatTurn } from "@/lib/domain/ai";
 
-// The assistant's window: one head — New chat and the list of chats as
-// coloured tiles in the middle (AI settings too, for the owner), expand and
-// close at its end, its name read to a screen reader only — over the chat.
+// The assistant's window: one head — its name and the open chat's title, New
+// chat and the list of chats as soft tinted buttons, then AI settings (the
+// owner), expand and close at its end — over the chat.
 // The assistant is a chat that answers questions, with tables and charts:
 // nothing more. In the large window a sidebar lists the chats beside it —
 // dragged wider or narrower, hidden and shown from the head (AiSidebar); in
@@ -121,13 +121,13 @@ export function AiWorkspace({
           ) : (
             <HeadBtn key="chats" tone={2} icon={History} label="Chats" on={view === "history"} onClick={() => onView(view === "history" ? "chat" : "history")} />
           ),
-          isOwner && (
-            <Link key="settings" href="/admin/ai" className="icon-btn ai-tool tone-8" title="AI settings" aria-label="AI settings">
-              <Settings size={17} aria-hidden />
-            </Link>
-          ),
         ].filter(Boolean)}
       >
+        {isOwner && (
+          <Link href="/admin/ai" className="icon-btn icon-btn-md ai-head-btn" title="AI settings" aria-label="AI settings">
+            <Settings size={17} aria-hidden />
+          </Link>
+        )}
         {onExpand && layout !== "phone" && (
           <HeadBtn icon={large ? Minimize2 : Maximize2} label={large ? "Back to the side" : "Fill screen"} onClick={() => onExpand(!large)} />
         )}

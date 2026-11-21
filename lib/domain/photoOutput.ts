@@ -13,8 +13,8 @@ import { LV_STAGES, LV_STAGE_LABEL, type LvStage } from "./lv";
 /** The model that reads the photos — the most capable, whatever the chat runs on. */
 export const PHOTO_READ_MODEL = "claude-opus-5-5";
 
-/** At most this many photos in one read (one sheet over several pages). */
-export const PHOTO_MAX_IMAGES = 4;
+/** At most this many photos in one upload — each read as a sheet of its own. */
+export const PHOTO_MAX_IMAGES = 8;
 /** At most this many rows read off one go — a sheet longer than this is read in parts. */
 export const PHOTO_MAX_ROWS = 200;
 /** The media types the API reads. */
@@ -49,6 +49,8 @@ export interface RawPhotoRow {
 export interface PhotoRow {
   /** Stable within one read — the popup's key. */
   key: string;
+  /** The photo (sheet) it was read off, from 0 — its department and day are the sheet's. */
+  sheet: number;
   /** The order or the BOM as the AI read it, or as the person typed it over
    *  — an MO records on that order, a BOM is spread over its open orders
    *  (resolvePhotoTarget). */
@@ -194,7 +196,7 @@ export function photoRowIssue(r: Pick<PhotoRow, "target" | "item" | "dept" | "qt
 /** The model's answer as the popup's rows: the code exactly as read (the MO,
  *  else the BOM) — coloured by whether it matches (photoMatch), changed by
  *  typing — its words matched to a component and a department or stage. */
-export function photoRows(raw: readonly RawPhotoRow[], orders: readonly PhotoOrder[], line: PhotoLine = "TR"): PhotoRow[] {
+export function photoRows(raw: readonly RawPhotoRow[], orders: readonly PhotoOrder[], line: PhotoLine = "TR", sheet = 0): PhotoRow[] {
   return raw.slice(0, PHOTO_MAX_ROWS).map((r, i) => {
     const writtenMo = String(r.mo ?? "").trim();
     const writtenBom = String(r.bom ?? "").trim();
@@ -202,7 +204,8 @@ export function photoRows(raw: readonly RawPhotoRow[], orders: readonly PhotoOrd
     const byMo = writtenMo ? resolvePhotoTarget(writtenMo, orders) : null;
     const target = byMo ? byMo.code : writtenMo && !writtenBom ? writtenMo : (resolvePhotoTarget(writtenBom, orders)?.code ?? (writtenBom || writtenMo));
     return {
-      key: `r${i}`,
+      key: `s${sheet}r${i}`,
+      sheet,
       target,
       item: line === "LV" ? "" : photoItem(r.item),
       dept: photoDept(r.dept, line),
@@ -211,6 +214,28 @@ export function photoRows(raw: readonly RawPhotoRow[], orders: readonly PhotoOrd
       unsure: r.sure === false,
     };
   });
+}
+
+/** One photo's read: a sheet with its rows — or why it could not be read. */
+export interface PhotoSheet {
+  rows: PhotoRow[];
+  note: string;
+  /** The sheet's own date, when it shows one. */
+  sheetDate: string | null;
+  truncated: boolean;
+  error: string | null;
+}
+
+/** The department most of a sheet's rows name — what its header opens on,
+ *  when the person records it; "" when none does. */
+export function sheetDept(rows: readonly Pick<PhotoRow, "dept">[], depts: readonly string[]): string {
+  const n = new Map<string, number>();
+  for (const r of rows) if (r.dept && depts.includes(r.dept)) n.set(r.dept, (n.get(r.dept) ?? 0) + 1);
+  const best = [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (best) return best;
+  // a sheet naming a department the person does not record is not put on theirs
+  const named = rows.some((r) => r.dept);
+  return !named && depts.length === 1 ? depts[0] : "";
 }
 
 /** The instructions the model reads the photo by. */
@@ -317,5 +342,5 @@ export function photoReadFailure(status: number | undefined, message: string): s
   return `The AI could not read the photo (error ${status}) — try again in a moment.`;
 }
 
-/** The most base64 one read sends — four photos a phone shrank, with room for the JSON around them. */
-export const PHOTO_MAX_PAYLOAD = 4_000_000;
+/** The most base64 one upload sends — the photos a phone shrank, with room for the JSON around them (the route takes 16 MB). */
+export const PHOTO_MAX_PAYLOAD = 14_000_000;

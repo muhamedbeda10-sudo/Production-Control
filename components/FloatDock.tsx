@@ -141,14 +141,14 @@ export function FloatWindow({
 
 /** The window's head: its logo (a ring breathes around it while `busy`),
  *  its name and a line under it, then its buttons. With `center` the window's
- *  own tools sit in the middle of the head as coloured tiles (HeadBtn's
- *  `tone`), and the name is left to a screen reader, for the room. */
+ *  own tools sit after the name as soft tinted buttons (HeadBtn's `tone`),
+ *  set apart from the window's own Expand and Close by a thin rule. */
 export function FloatHead({ icon: Icon, title, sub, tone = "brand", busy = false, center, children }: { icon: LucideIcon; title: string; sub: ReactNode; /** Its colour, as a popup's (Modal's tones). */ tone?: ModalTone; busy?: boolean; /** The window's own tools, in the middle of the head. */ center?: ReactNode; children: ReactNode }) {
   return (
     <header className={`ai-pop-head modal-tone-${tone} ${center ? "ai-pop-head-mid" : ""}`}>
       <div className="ai-pop-id">
         <span className={`ai-pop-logo ${busy ? "ai-pop-logo-busy" : ""}`}><Icon size={18} aria-hidden /></span>
-        <div className={center ? "sr-only" : "min-w-0 flex-1"}>
+        <div className="min-w-0 flex-1">
           <div className="ai-pop-title">{title}</div>
           <div className="ai-pop-sub" dir="auto">{sub}</div>
         </div>
