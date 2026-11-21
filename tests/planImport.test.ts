@@ -3,7 +3,7 @@ import * as XLSX from "xlsx";
 
 // The plan import (/import): the AI read's route (app/api/ai/plan-import) asks
 // until nothing is open and then shows the importer's DRY RUN only; the action
-// (app/import/actions.ts) holds whatever it is sent to the checks and the
+// (app/orders/importActions.ts) holds whatever it is sent to the checks and the
 // kind's own import key; the import itself (lib/server/planImport.ts) raises
 // the usual events — against a stubbed database and model.
 
@@ -44,7 +44,7 @@ vi.mock("@anthropic-ai/sdk", () => {
 });
 
 import { POST } from "@/app/api/ai/plan-import/route";
-import { runPlanImportAction } from "@/app/import/actions";
+import { runPlanImportAction } from "@/app/orders/importActions";
 import { runPlanImport } from "@/lib/server/planImport";
 
 /** A small workbook: one sheet named "week-29". */

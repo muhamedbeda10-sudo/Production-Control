@@ -6,7 +6,7 @@ import { userMessage } from "@/lib/server/errors";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { PLAN_IMPORT_MAX_BYTES, PLAN_KIND_LABEL, checkPlanParams, planKindPerm } from "@/lib/domain/planImport";
 
-/** The plan import itself (/import): the file and the parameters the AI read settled, run through the app's own
+/** The plan import itself (on the Orders Registry): the file and the parameters the AI read settled, run through the app's own
  *  importer — a dry run when `preview` is on (the page re-checks a choice with it), for real otherwise. The
  *  parameters are held to the same checks whoever sent them, and the kind of plan to its own import key. */
 export async function runPlanImportAction(formData: FormData): Promise<PlanImportOutcome | { kind: "error"; error: string }> {

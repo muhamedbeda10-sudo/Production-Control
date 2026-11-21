@@ -55,3 +55,47 @@ export function filterOrderRows<T extends OrderRow>(rows: readonly T[], f: Regis
     return !f.source || r.source === f.source;
   });
 }
+
+// ---- the weekly plan, as the registry's Weekly view lists it ----
+
+/** One line of an imported weekly plan: an order's component with what each of the week's six days asks of it. */
+export interface WeeklyRegistryRow {
+  key: string;
+  mo: string;
+  bom: string;
+  soi: string | null;
+  description: string | null;
+  item: string;
+  required: number;
+  target: number;
+  remark: string | null;
+  /** Pieces promised on each of the week's days (the first oven day first); 0 where none. */
+  days: number[];
+}
+
+export const WEEK_DAYS = 6;
+
+/** The plan's lines in the sheet's order, each with its days from the plan's first day (`startISO`). A promise
+ *  dated outside the week's six days is left out of the days (the target still counts it). */
+export function weeklyRegistryRows(
+  orders: readonly { mo: string; bom: string; soi: string | null; description: string | null; item: string; requiredQty: number; targetQty: number; remark: string | null }[],
+  schedules: readonly { mo: string; item: string; ovenDateISO: string; qty: number }[],
+  startISO: string,
+): WeeklyRegistryRow[] {
+  const start = Date.parse(`${startISO}T00:00:00Z`);
+  const days = new Map<string, number[]>();
+  for (const s of schedules) {
+    const d = Math.round((Date.parse(`${s.ovenDateISO}T00:00:00Z`) - start) / 86_400_000);
+    if (!(d >= 0 && d < WEEK_DAYS)) continue;
+    const k = `${s.mo}|${s.item}`;
+    const row = days.get(k) ?? Array.from({ length: WEEK_DAYS }, () => 0);
+    row[d] += s.qty;
+    days.set(k, row);
+  }
+  return orders.map((o) => ({
+    key: `${o.mo}|${o.item}`,
+    mo: o.mo, bom: o.bom, soi: o.soi, description: o.description, item: o.item,
+    required: o.requiredQty, target: o.targetQty, remark: o.remark,
+    days: days.get(`${o.mo}|${o.item}`) ?? Array.from({ length: WEEK_DAYS }, () => 0),
+  }));
+}

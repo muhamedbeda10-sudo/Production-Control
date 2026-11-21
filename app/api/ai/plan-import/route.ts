@@ -9,11 +9,11 @@ import {
   planReadFailure, planReadOutput, resolvePlanRead, workbookDigest,
 } from "@/lib/domain/planImport";
 
-// The plan import's AI read (/import): the Excel file and the conversation so
+// The plan import's AI read (on the Orders Registry): the Excel file and the conversation so
 // far go to Claude, which says which plan the file is and asks what it cannot
 // tell. When nothing is open, the import is run as a DRY RUN through the
 // app's own importer and its report comes back — nothing is written here; the
-// page's Import button does that (app/import/actions.ts). The assistant's
+// page's Import button does that (app/orders/importActions.ts). The assistant's
 // access and caps hold, and the read is counted on the person (AiUsage).
 
 export const dynamic = "force-dynamic";

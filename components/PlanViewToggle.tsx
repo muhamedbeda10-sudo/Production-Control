@@ -3,10 +3,12 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { PLAN_VIEW_ICON } from "@/components/icons";
 
-/** Monthly ↔ Weekly switch for the Plan Tracker, living in the filter bar.
+/** Monthly ↔ Weekly switch, living in the filter bar — of the Plan Tracker by default:
  *  Monthly = the order registry (one row per MO, capped at the order qty);
- *  Weekly = one weekly plan laid out day by day with cumulative progress. */
-export function PlanViewToggle({ value }: { value: "monthly" | "weekly" }) {
+ *  Weekly = one weekly plan laid out day by day with cumulative progress.
+ *  On the Orders Registry (`basePath` "/orders") it switches between the monthly plans' orders and the
+ *  weekly plan as imported. */
+export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "monthly" | "weekly"; basePath?: string }) {
   const router = useRouter();
   const sp = useSearchParams();
 
@@ -19,7 +21,7 @@ export function PlanViewToggle({ value }: { value: "monthly" | "weekly" }) {
       next.delete("plan"); // the plan picker is meaningless on the monthly view
     }
     const qs = next.toString();
-    router.push(qs ? `/tracker?${qs}` : "/tracker");
+    router.push(qs ? `${basePath}?${qs}` : basePath);
   };
 
   return (
@@ -35,9 +37,13 @@ export function PlanViewToggle({ value }: { value: "monthly" | "weekly" }) {
             className={`seg-icon ${v === value ? "on" : ""}`}
             aria-label={v === "monthly" ? "Monthly plan" : "Weekly plan"}
             title={
-              v === "monthly"
-                ? "Monthly plan — every order, progress capped at the order quantity"
-                : "Weekly plan — one week's promises day by day, cumulative progress"
+              basePath === "/tracker"
+                ? v === "monthly"
+                  ? "Monthly plan — every order, progress capped at the order quantity"
+                  : "Weekly plan — one week's promises day by day, cumulative progress"
+                : v === "monthly"
+                  ? "Monthly plans — every order of the registry"
+                  : "Weekly plan — one week's delivery schedule as imported, day by day"
             }
           >
             <Icon size={16} aria-hidden />

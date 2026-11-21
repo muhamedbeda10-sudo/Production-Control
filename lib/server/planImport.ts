@@ -11,7 +11,7 @@ import { factoryDayISO, monthLabelFromInput, monthLabelSortKey, parseISODate, to
 import { planKindLine, type PlanImportContext, type PlanImportParams, type SheetDigestIn } from "@/lib/domain/planImport";
 import type { ProductLine } from "@/lib/domain/lines";
 
-// The plan import's server side (/import): the workbook read for the AI (its
+// The plan import's server side (on the Orders Registry): the workbook read for the AI (its
 // sheets from A1 and what the app's own parsers make of each), what the AI is
 // told of the plans already in, and the import itself — the monthly or the
 // weekly importer as it always was, a dry run first, the event and the
@@ -86,7 +86,7 @@ export type PlanImportOutcome =
   | { kind: "monthly"; result: MonthlyImportResult }
   | { kind: "weekly"; result: ImportResult };
 
-const SCREENS = ["/import", "/orders", "/tracker", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/trace", "/"];
+const SCREENS = ["/orders", "/tracker", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/trace", "/"];
 
 /** Run the import the parameters say — a dry run when `preview` — through the app's own importers. A real one
  *  raises the usual events and refreshes the screens. `keepMissing` (monthly only): leave the month's orders the

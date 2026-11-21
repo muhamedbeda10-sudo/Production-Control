@@ -2,17 +2,17 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bot, FileSpreadsheet, FileUp, RotateCcw, Send, User } from "lucide-react";
-import { runPlanImportAction } from "@/app/import/actions";
+import { Bot, ChevronDown, FileSpreadsheet, FileUp, RotateCcw, Send, User } from "lucide-react";
+import { runPlanImportAction } from "@/app/orders/importActions";
 import type { PlanImportOutcome } from "@/lib/server/planImport";
 import { PLAN_IMPORT_MAX_ANSWER, PLAN_IMPORT_MAX_BYTES, PLAN_IMPORT_MAX_TURNS, planParamsWords, type PlanImportParams, type PlanTurn } from "@/lib/domain/planImport";
 import { MonthlyImportReport, WeeklyImportReport } from "@/components/PlanImportReports";
 
-// The plan import (/import): one place for every plan. The planner picks the
+// The plan import, on the Orders Registry: one place for every plan. The planner picks the
 // Excel file, the AI says which plan it is and asks what it cannot tell, the
 // planner answers in plain words, and once nothing is open the import's dry
 // run is shown — saved only when Import is pressed (app/api/ai/plan-import,
-// app/import/actions.ts).
+// app/orders/importActions.ts).
 
 interface ReadReply {
   reply: string;
@@ -25,6 +25,25 @@ interface ReadReply {
 
 /** What the page shows of the conversation: the AI's reads (what it understood, what it asks) and the answers. */
 type Shown = { role: "assistant"; understood: string; questions: string[] } | { role: "user"; text: string };
+
+/** The import as the Orders Registry shows it: a fold over the orders, folded until it is opened — the orders
+ *  stay at the top of the page. */
+export function PlanImportBox({ weeklyPlans }: { weeklyPlans: number[] }) {
+  return (
+    <details className="fold bg-surface border rounded-xl p-4">
+      <summary>
+        <FileUp size={16} aria-hidden className="shrink-0 text-brand-ink" />
+        <span className="font-bold">Import a plan</span>
+        <span className="explain text-xs text-muted font-normal">(monthly — Transformers, LV panels, meter boxes — or the weekly schedule; the AI reads the Excel)</span>
+        <ChevronDown size={16} aria-hidden className="fold-chevron ms-auto" />
+      </summary>
+      <div className="mt-3 space-y-3">
+        <PlanImport />
+        {weeklyPlans.length > 0 && <p className="text-xs text-muted">Weekly plans already in: {weeklyPlans.join(", ")}</p>}
+      </div>
+    </details>
+  );
+}
 
 export function PlanImport() {
   const router = useRouter();
@@ -127,7 +146,7 @@ export function PlanImport() {
 
   return (
     <div className="space-y-4">
-      <div className="bg-surface border rounded-xl p-4 space-y-2">
+      <div className="space-y-2">
         <label className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5 font-bold text-sm"><FileSpreadsheet size={16} aria-hidden className="text-brand-ink" />Plan file (Excel)</span>
           <input
@@ -153,7 +172,7 @@ export function PlanImport() {
       </div>
 
       {shown.length > 0 && (
-        <div className="bg-surface border rounded-xl p-4 space-y-3" aria-live="polite">
+        <div className="border rounded-lg p-3 space-y-3" aria-live="polite">
           {shown.map((m, i) =>
             m.role === "assistant" ? (
               <div key={i} className="flex gap-2 items-start">
@@ -203,7 +222,7 @@ export function PlanImport() {
       {denied && <div className="bg-bad-bg text-bad-fg rounded-md px-3 py-2 text-sm font-semibold">{denied}</div>}
 
       {params && preview && !done && (
-        <div className="bg-surface border rounded-xl p-4 space-y-3">
+        <div className="border rounded-lg p-3 space-y-3">
           <div className="font-bold text-sm">{planParamsWords(params)}</div>
           {preview.kind === "monthly" ? <MonthlyImportReport res={preview.result} /> : <WeeklyImportReport res={preview.result} />}
           {preview.kind === "monthly" && previewOk && (
@@ -224,7 +243,7 @@ export function PlanImport() {
       )}
 
       {done && (
-        <div className="bg-surface border rounded-xl p-4 space-y-3">
+        <div className="border rounded-lg p-3 space-y-3">
           <div className="font-bold text-sm">Imported — {params ? planParamsWords(params) : ""}</div>
           {done.kind === "monthly" ? <MonthlyImportReport res={done.result} /> : <WeeklyImportReport res={done.result} />}
           <button type="button" className="btn btn-secondary" onClick={() => reset()}><RotateCcw size={14} aria-hidden />Import another file</button>
