@@ -18,7 +18,7 @@ export type AiDomain = (typeof AI_DOMAINS)[number];
  *  system prompt and load_guide's schema give the model to pick one. */
 export const AI_GUIDE_TOPICS: Readonly<Record<Exclude<AiDomain, "core">, string>> = {
   planning:
-    "the monthly Plan Tracker's summary, orders, KPIs and efficiency, the standard times, the planning method (dispatch rules, load, input/output, the constraint, release, exceptions), the start-, end-of-day and weekly reviews, the what-ifs and the run order",
+    "the monthly Plan Tracker's summary, orders, KPIs and efficiency, the standard times, the planning method (dispatch rules, load, input/output, the constraint, release, exceptions), the start-, end-of-day and weekly reviews",
   floor:
     "the Floor's worklists and where each stage is recorded, machine stops, the data guard, shifts and workers",
   material:

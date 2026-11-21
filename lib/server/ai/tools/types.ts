@@ -12,7 +12,7 @@ import type { ProductLine } from "@/lib/domain/lines";
 // The assistant is a chat that answers questions: every tool READS. It
 // answers from the app's own loaders — the same numbers the screens show,
 // which SQL alone often cannot reproduce (what a line still owes, the
-// machine queues, a simulated week). It changes nothing in the plant's data.
+// machine queues). It changes nothing in the plant's data.
 
 export interface ToolCtx {
   /** The person the assistant works for — the effective user, their own name. */
@@ -25,14 +25,6 @@ export interface ToolCtx {
   conversationId: number | null;
   line?: ProductLine;
   page?: AiPageContext | null;
-  /** The what-if this chat is working on — as kept on the conversation, then
-   *  the one keep_scenario keeps, for the calls after it; null for none. Only
-   *  in a chat the person is in. */
-  working?: WorkingScenario;
-}
-
-export interface WorkingScenario {
-  scenario: unknown;
 }
 
 export interface ReadResult {
@@ -70,7 +62,7 @@ export interface ReadTool<I = Record<string, unknown>> extends ToolBase<I> {
    * Never for a tool that changes a screen, and never across questions. */
   cacheable?: true;
   /** Runs alone, never beside the turn's other reads: it changes what they
-   *  start from (the chat's working what-if). */
+   *  start from. */
   serial?: true;
   /** The line shown while it runs (defaults to the title). */
   status?(input: I): string;

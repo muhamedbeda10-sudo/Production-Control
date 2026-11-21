@@ -377,8 +377,6 @@ export const AI_PAGE_SUGGESTIONS: Record<string, string[]> = {
     "لخصلي الخطة الشهرية حسب الفلاتر الظاهرة، بالإنجاز والمتبقي ومصادر الأرقام",
     "Which lines of the weekly plan are behind, and at which stage?",
     "إيه أكتر الأوردرات اللي هتتأخر عن الـ delivery وليه؟",
-    "What do we need to deliver the late orders on time? Give me the steps.",
-    "لو زودنا عامل في اللحام واشتغلنا الجمعة، إيه اللي هيتغير في التسليمات؟",
   ],
   handover: [
     "لخصلي إنتاج النهارده بالقسم مقارنة بإمبارح",
