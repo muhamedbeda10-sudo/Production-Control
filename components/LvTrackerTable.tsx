@@ -2,6 +2,7 @@
 
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { LineSwitch } from "@/components/LineSwitch";
+import { PhotoOutputReader } from "@/components/PhotoOutputReader";
 import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
@@ -96,7 +97,9 @@ const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
 
 type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: string; members: LvTrackerRow[] };
 
-export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, canStatus, canQty = false, canPriority = false, prefs = {}, head, seeCloseout = true, seeDelivered = true }: {
+export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, canStatus, canQty = false, canPriority = false, prefs = {}, head, seeCloseout = true, seeDelivered = true, photoStages = [] }: {
+  /** The stages this person records, when they may use the AI: the bar's "Read a photo" (components/PhotoOutputReader.tsx). Empty: no button. */
+  photoStages?: string[];
   /** The Close-out and the Delivered columns, each switched off per account on
    *  Users & Permissions (lib/domain/tabs.ts — TRACKER_PARTS). */
   seeCloseout?: boolean;
@@ -621,7 +624,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
       </div>
 
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0}
-        head={<><LineSwitch /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG / SEC…" wide settle /></>}
+        head={<><LineSwitch /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG / SEC…" wide settle />{photoStages.length > 0 && <PhotoOutputReader depts={photoStages} line="LV" />}</>}
       >
         <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
         {families.length > 1 && <SelectFilter label="Plan" value={family} onChange={(v) => { setFamily(v); setProduct(""); }} options={families.map((f) => ({ value: f || "PNL", label: LV_FAMILY_LABEL[f] }))} />}

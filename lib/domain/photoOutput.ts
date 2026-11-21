@@ -1,11 +1,14 @@
 // Production read off a photo: a department's sheet (handwritten or printed)
-// photographed and read by the AI on the Plan Tracker, shown in a popup to
-// correct, then recorded like a Floor page's line — one Daily log row an MO,
-// component and department, behind that department's own key. The rules here
+// photographed and read by the AI on the Plan Tracker — the transformers' and
+// the LV panels' alike — shown in a popup to correct, then recorded behind
+// each department's (stage's) own key: on one order when the row names an MO,
+// spread over a BOM's open orders as the tracker's merged row spreads them
+// when it names a BOM. The rules here
 // need no database: what the model may answer, and how its answer becomes
 // rows the person checks (lib/domain/photoOutput.test.ts).
 
-import { DEPTS, ITEMS, stageItemError, type Dept, type Item } from "./constants";
+import { DEPTS, ITEMS, deptLabel, stageItemError, type Dept, type Item } from "./constants";
+import { LV_STAGES, LV_STAGE_LABEL, type LvStage } from "./lv";
 
 /** The model that reads the photos — the most capable, whatever the chat runs on. */
 export const PHOTO_READ_MODEL = "claude-opus-5-5";
@@ -19,7 +22,10 @@ export const PHOTO_MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp", "imag
 export type PhotoMediaType = (typeof PHOTO_MEDIA_TYPES)[number];
 export const isPhotoMediaType = (v: unknown): v is PhotoMediaType => typeof v === "string" && (PHOTO_MEDIA_TYPES as readonly string[]).includes(v);
 
-/** An open transformer order as the read is matched against. */
+/** The line a read is for: the transformers' sheet or the LV panels'. */
+export type PhotoLine = "TR" | "LV";
+
+/** An open order as the read is matched against, in the fill order. */
 export interface PhotoOrder {
   mo: string;
   bom: string;
@@ -43,18 +49,29 @@ export interface RawPhotoRow {
 export interface PhotoRow {
   /** Stable within one read — the popup's key. */
   key: string;
-  mo: string;
-  bom: string;
+  /** The order or the BOM as the AI read it, or as the person typed it over
+   *  — an MO records on that order, a BOM is spread over its open orders
+   *  (resolvePhotoTarget). */
+  target: string;
+  /** The transformers' component; "" on the LV line (a whole panel). */
   item: Item | "";
-  dept: Dept | "";
+  /** A transformer department, or an LV stage. */
+  dept: string;
   qty: number;
   /** What the model saw on the sheet for this line, as written. */
   text: string;
   /** The model was not sure of a figure or a code on this line. */
   unsure: boolean;
-  /** Why it cannot be saved as it stands; null when it can. */
-  issue: string | null;
 }
+
+/** The LV stages a photo records — a whole panel's (the press is a part's step, typed on the tracker). */
+export const PHOTO_LV_STAGES = LV_STAGES;
+
+/** The departments (TR) or stages (LV) a line's photo can record. */
+export const photoDeptsOfLine = (line: PhotoLine): readonly string[] => (line === "LV" ? PHOTO_LV_STAGES : DEPTS);
+
+/** A department's or stage's name on screen. */
+export const photoDeptLabel = (line: PhotoLine, d: string): string => (line === "LV" ? LV_STAGE_LABEL[d as LvStage] ?? d : deptLabel(d));
 
 const DEPT_WORDS: Record<string, Dept> = {
   cut: "Cut", cutting: "Cut", fab: "Cut", fabrication: "Cut", fabricated: "Cut", "قص": "Cut", "تصنيع": "Cut", "تشكيل": "Cut",
@@ -63,12 +80,19 @@ const DEPT_WORDS: Record<string, Dept> = {
   painting: "Painting", paint: "Painting", painted: "Painting", "دهان": "Painting", "دهانات": "Painting", "بوية": "Painting",
 };
 
-/** A department as the model or the sheet names it — Fab, SHB, Paint, لحام … — or "" for none. */
-export function photoDept(v: unknown): Dept | "" {
+const LV_STAGE_WORDS: Record<string, LvStage> = {
+  punching: "Punching", punch: "Punching", punched: "Punching", "تخريم": "Punching", "بانش": "Punching", "تقطيع": "Punching", "قص": "Punching",
+  bending: "Bending", bend: "Bending", bent: "Bending", "ثني": "Bending", "تني": "Bending", "طي": "Bending",
+  painting: "Painting", paint: "Painting", painted: "Painting", "دهان": "Painting", "دهانات": "Painting", "بوية": "Painting",
+};
+
+/** A department (TR) or a stage (LV) as the model or the sheet names it — Fab, SHB, Punch, لحام … — or "" for none. */
+export function photoDept(v: unknown, line: PhotoLine = "TR"): string {
   const s = String(v ?? "").trim();
-  if ((DEPTS as readonly string[]).includes(s)) return s as Dept;
+  if (photoDeptsOfLine(line).includes(s)) return s;
   const k = s.toLowerCase().replace(/\s+/g, " ");
-  return DEPT_WORDS[k] ?? DEPT_WORDS[k.replace(/[\s-]/g, "")] ?? "";
+  const words: Record<string, string> = line === "LV" ? LV_STAGE_WORDS : DEPT_WORDS;
+  return words[k] ?? words[k.replace(/[\s-]/g, "")] ?? "";
 }
 
 const ITEM_WORDS: Record<string, Item> = {
@@ -113,61 +137,98 @@ export function ordersOfBom(written: string, orders: readonly PhotoOrder[]): Pho
   return w ? orders.filter((o) => norm(o.bom) === w) : [];
 }
 
+/** What a row records on: one order (an MO), or a BOM's open orders, spread
+ *  as the Plan Tracker's merged row spreads them. */
+export interface PhotoTarget {
+  kind: "mo" | "bom";
+  /** The code as the app knows it. */
+  code: string;
+  bom: string;
+  /** The orders it records on, in the fill order. */
+  mos: string[];
+  /** Those on hold — nothing lands on them. */
+  held: string[];
+}
+
+/** What the written code means: an open MO, else a BOM with open orders —
+ *  the whole text, then each word of it ("40013E11M11 400" is the BOM and a
+ *  figure). Null when nothing open matches. */
+export function resolvePhotoTarget(written: string, orders: readonly PhotoOrder[]): PhotoTarget | null {
+  const tries = [written, ...written.split(/\s+/)].map((t) => t.trim()).filter(Boolean);
+  for (const t of tries) {
+    const o = matchMo(t, orders);
+    if (o) return { kind: "mo", code: o.mo, bom: o.bom, mos: [o.mo], held: o.onHold ? [o.mo] : [] };
+    const list = ordersOfBom(t, orders);
+    if (list.length) return { kind: "bom", code: list[0].bom, bom: list[0].bom, mos: list.map((x) => x.mo), held: list.filter((x) => x.onHold).map((x) => x.mo) };
+  }
+  return null;
+}
+
+/** How sure the row's code is, as its colour says: matched and read clearly
+ *  (green), matched but hard to read (yellow), or matching no open order or
+ *  BOM (red). */
+export type PhotoMatch = "sure" | "unsure" | "none";
+export function photoMatch(r: Pick<PhotoRow, "target" | "unsure">, orders: readonly PhotoOrder[]): PhotoMatch {
+  if (!resolvePhotoTarget(r.target, orders)) return "none";
+  return r.unsure ? "unsure" : "sure";
+}
+
 /** Why a row cannot be saved as it stands — null when it can. `depts`: the
- *  departments this person records. */
-export function photoRowIssue(r: Pick<PhotoRow, "mo" | "item" | "dept" | "qty">, orders: readonly PhotoOrder[], depts: readonly string[]): string | null {
-  if (!r.mo) return "Pick the MO.";
-  const o = orders.find((x) => x.mo === r.mo);
-  if (!o) return `${r.mo} is not an open order.`;
-  if (o.onHold) return `${r.mo} is on hold — nothing is recorded on it until it is released.`;
-  if (!r.item) return "Pick the component.";
-  if (!r.dept) return "Pick the department.";
-  if (!depts.includes(r.dept)) return "You do not record this department.";
-  const rule = stageItemError(r.dept, r.item);
-  if (rule) return rule;
+ *  departments (stages) this person records. */
+export function photoRowIssue(r: Pick<PhotoRow, "target" | "item" | "dept" | "qty">, orders: readonly PhotoOrder[], depts: readonly string[], line: PhotoLine = "TR"): string | null {
+  if (!r.target.trim()) return "Type the MO or the BOM.";
+  const t = resolvePhotoTarget(r.target, orders);
+  if (!t) return `"${r.target.trim()}" matches no open order or BOM — type the right MO or BOM.`;
+  if (t.held.length === t.mos.length) return t.kind === "mo" ? `${t.code} is on hold — nothing is recorded on it until it is released.` : `Every open order of ${t.code} is on hold.`;
+  if (line === "TR" && !r.item) return "Pick the component.";
+  if (!r.dept) return line === "LV" ? "Pick the stage." : "Pick the department.";
+  if (!depts.includes(r.dept)) return line === "LV" ? "You do not record this stage." : "You do not record this department.";
+  if (line === "TR" && r.item) {
+    const rule = stageItemError(r.dept, r.item);
+    if (rule) return rule;
+  }
   if (!Number.isInteger(r.qty) || r.qty <= 0) return "Enter the pieces made (a whole number above 0).";
   return null;
 }
 
-/** The model's answer as the popup's rows: each line's codes matched to the
- *  open orders, its words to a component and a department, and whatever is
- *  left wrong said on the row. A line naming a BOM alone goes on the BOM's
- *  first open order in the fill order — the person changes it in the popup. */
-export function photoRows(raw: readonly RawPhotoRow[], orders: readonly PhotoOrder[], depts: readonly string[]): PhotoRow[] {
+/** The model's answer as the popup's rows: the code exactly as read (the MO,
+ *  else the BOM) — coloured by whether it matches (photoMatch), changed by
+ *  typing — its words matched to a component and a department or stage. */
+export function photoRows(raw: readonly RawPhotoRow[], orders: readonly PhotoOrder[], line: PhotoLine = "TR"): PhotoRow[] {
   return raw.slice(0, PHOTO_MAX_ROWS).map((r, i) => {
     const writtenMo = String(r.mo ?? "").trim();
     const writtenBom = String(r.bom ?? "").trim();
-    let order = matchMo(writtenMo, orders);
-    if (!order && !writtenMo && writtenBom) order = ordersOfBom(writtenBom, orders)[0] ?? null;
-    const row: PhotoRow = {
+    // the MO when it is one, else the BOM — as read, matched or not
+    const byMo = writtenMo ? resolvePhotoTarget(writtenMo, orders) : null;
+    const target = byMo ? byMo.code : writtenMo && !writtenBom ? writtenMo : (resolvePhotoTarget(writtenBom, orders)?.code ?? (writtenBom || writtenMo));
+    return {
       key: `r${i}`,
-      mo: order?.mo ?? "",
-      bom: order?.bom ?? writtenBom,
-      item: photoItem(r.item),
-      dept: photoDept(r.dept),
+      target,
+      item: line === "LV" ? "" : photoItem(r.item),
+      dept: photoDept(r.dept, line),
       qty: photoQty(r.qty),
       text: String(r.text ?? "").trim().slice(0, 200),
       unsure: r.sure === false,
-      issue: null,
     };
-    row.issue = photoRowIssue(row, orders, depts);
-    // what was written, when no open order carries it — the person sees it
-    if (!order && (writtenMo || writtenBom)) row.issue = `${writtenMo || writtenBom} matches no open order — pick the MO.`;
-    return row;
   });
 }
 
 /** The instructions the model reads the photo by. */
-export function photoReadPrompt(o: { orders: readonly PhotoOrder[]; depts: readonly string[]; dayISO: string }): string {
+export function photoReadPrompt(o: { orders: readonly PhotoOrder[]; depts: readonly string[]; dayISO: string; line?: PhotoLine }): string {
+  const lv = o.line === "LV";
   const list = o.orders.map((x) => `${x.mo}\t${x.bom}\t${x.kva ?? ""}\t${x.required}`).join("\n");
   return [
-    "You read a photo of a transformer factory's daily production sheet and return what it says was made, line by line, as JSON in the format given.",
-    "Each transformer has these components: CF (Core Frame), TC (Top Cover), TN (Tank), CB (Cable Box), AR (Arrester Bracket), MB (Mono Box).",
-    "The departments, in order: Cut (also called Fab / Fabrication / قص), Welding (لحام), ShotBlast (SHB / shot blast / سفع), Painting (دهان). The core frame (CF) is never painted.",
-    `The departments this person records: ${o.depts.join(", ")}. If the sheet names no department, use the one the sheet's title or header implies.`,
-    "Return one row per order (MO), component and department, with the pieces made — the figure the sheet records as produced, not the order quantity or a running total, unless the sheet gives only a total.",
-    "When a line lists several components, return a row for each component with a figure. Skip blank, zero, or crossed-out figures.",
-    "Copy the MO exactly as written when you can read it; when the sheet gives only a BOM / product code, put it in bom and leave mo empty.",
+    lv
+      ? "You read a photo of an LV panel factory's daily production sheet (panels and meter boxes) and return what it says was made, line by line, as JSON in the format given."
+      : "You read a photo of a transformer factory's daily production sheet and return what it says was made, line by line, as JSON in the format given.",
+    lv
+      ? "A panel passes these stages, in order: Punching (punch / تخريم), Bending (bend / ثني), Painting (paint / دهان). Leave item empty: a row is the whole panel."
+      : "Each transformer has these components: CF (Core Frame), TC (Top Cover), TN (Tank), CB (Cable Box), AR (Arrester Bracket), MB (Mono Box).",
+    lv ? null : "The departments, in order: Cut (also called Fab / Fabrication / قص), Welding (لحام), ShotBlast (SHB / shot blast / سفع), Painting (دهان). The core frame (CF) is never painted.",
+    `The ${lv ? "stages" : "departments"} this person records: ${o.depts.join(", ")}. If the sheet names none, use the one the sheet's title or header implies.`,
+    `Return one row per order (MO)${lv ? "" : ", component"} and ${lv ? "stage" : "department"}, with the pieces made — the figure the sheet records as produced, not the order quantity or a running total, unless the sheet gives only a total.`,
+    lv ? null : "When a line lists several components, return a row for each component with a figure. Skip blank, zero, or crossed-out figures.",
+    "Copy the MO exactly as written when you can read it; when the sheet gives only a BOM / product code, put it in bom (the code alone, without a figure beside it) and leave mo empty.",
     "Match what is written against the open orders below (MO, BOM, KVA, quantity) — prefer an exact code from this list when the writing clearly means it. Never invent an order that is not written.",
     "Set sure=false on any row where a digit, a code or the department is hard to read. In text, copy the line as it is written on the sheet.",
     "If the photo is not a production sheet or shows nothing to record, return no rows and say why in note.",
@@ -175,42 +236,46 @@ export function photoReadPrompt(o: { orders: readonly PhotoOrder[]; depts: reado
     "",
     "Open orders (MO\tBOM\tKVA\tqty):",
     list || "(none)",
-  ].join("\n");
+  ].filter((l): l is string => l !== null).join("\n");
 }
 
 /** The JSON the model answers in (structured outputs, `output_config.format`)
  *  — the read. Every object closed (additionalProperties false), as the API
  *  requires; no numeric or length limits, which it does not take. */
-export const PHOTO_READ_FORMAT = {
-  type: "json_schema" as const,
-  schema: {
-    type: "object",
-    properties: {
-      rows: {
-        type: "array",
-        description: "The production read off the photo: one row per order, component and department.",
-        items: {
-          type: "object",
-          properties: {
-            mo: { type: "string", description: "The order (MO) as written, or empty." },
-            bom: { type: "string", description: "The BOM / product code as written, or empty." },
-            item: { type: "string", enum: [...ITEMS] },
-            dept: { type: "string", enum: [...DEPTS] },
-            qty: { type: "integer", description: "Pieces made." },
-            text: { type: "string", description: "The line as written on the sheet." },
-            sure: { type: "boolean", description: "false when any figure or code is hard to read." },
+export function photoReadFormat(line: PhotoLine = "TR") {
+  return {
+    type: "json_schema" as const,
+    schema: {
+      type: "object",
+      properties: {
+        rows: {
+          type: "array",
+          description: "The production read off the photo: one row per order, component and department.",
+          items: {
+            type: "object",
+            properties: {
+              mo: { type: "string", description: "The order (MO) as written, or empty." },
+              bom: { type: "string", description: "The BOM / product code as written, or empty." },
+              item: line === "LV" ? { type: "string", description: "Empty — a row is the whole panel." } : { type: "string", enum: [...ITEMS] },
+              dept: { type: "string", enum: [...photoDeptsOfLine(line)] },
+              qty: { type: "integer", description: "Pieces made." },
+              text: { type: "string", description: "The line as written on the sheet." },
+              sure: { type: "boolean", description: "false when any figure or code is hard to read." },
+            },
+            required: ["item", "dept", "qty", "sure"],
+            additionalProperties: false,
           },
-          required: ["item", "dept", "qty", "sure"],
-          additionalProperties: false,
         },
+        sheetDate: { type: "string", description: "The sheet's own date, YYYY-MM-DD, or empty." },
+        note: { type: "string", description: "Anything the person should know about the read, in one or two sentences." },
       },
-      sheetDate: { type: "string", description: "The sheet's own date, YYYY-MM-DD, or empty." },
-      note: { type: "string", description: "Anything the person should know about the read, in one or two sentences." },
+      required: ["rows"],
+      additionalProperties: false,
     },
-    required: ["rows"],
-    additionalProperties: false,
-  },
-};
+  };
+}
+/** The transformers' format — kept by its old name. */
+export const PHOTO_READ_FORMAT = photoReadFormat("TR");
 
 /** The read in a reply: the JSON of its text (the format above), or null
  *  when there is none to trust — refused, cut off, or not JSON. */

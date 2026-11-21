@@ -154,7 +154,7 @@ export function MasterTrackerTable({
 }: {
   /** The departments this person records, when they may use the AI: the
    *  filter bar's "Read a photo" (components/PhotoOutputReader.tsx). Empty: no button. */
-  photoDepts?: Dept[];
+  photoDepts?: string[];
   /** The sheet's parts switched off for this account on Users & Permissions
    *  (lib/domain/tabs.ts — TRACKER_PARTS): the Close-out column, the Delivered
    *  column, and the 🧱 with its filter. */

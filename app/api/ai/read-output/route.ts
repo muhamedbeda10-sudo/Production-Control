@@ -7,8 +7,8 @@ import { getRecordingSlot } from "@/lib/server/recordingSlot";
 import { AI_DENY_TEXT, costUsd, type AiTokens } from "@/lib/domain/ai";
 import { factoryDayISO } from "@/lib/domain/dates";
 import {
-  PHOTO_MAX_IMAGES, PHOTO_READ_FORMAT, photoReadFailure, PHOTO_READ_MODEL, isPhotoMediaType, photoReadOutput, photoReadPrompt, photoRows, photoSheetDate,
-  type PhotoMediaType, type RawPhotoRow,
+  PHOTO_MAX_IMAGES, photoReadFormat, photoReadFailure, PHOTO_READ_MODEL, isPhotoMediaType, photoReadOutput, photoReadPrompt, photoRows, photoSheetDate,
+  type PhotoLine, type PhotoMediaType, type RawPhotoRow,
 } from "@/lib/domain/photoOutput";
 
 // A department's production sheet, photographed on the Plan Tracker, read by
@@ -31,8 +31,10 @@ const fail = (status: number, error: string) => Response.json({ error }, { statu
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return fail(401, "You are not logged in — refresh the page.");
-  const depts = photoDeptsOf(user);
-  if (depts.length === 0) return fail(403, "You record no department — ask the admin for a department's key.");
+  // the line's sheet the photo is of — the transformers' unless the LV tracker sent it
+  const line: PhotoLine = new URL(request.url).searchParams.get("line") === "LV" ? "LV" : "TR";
+  const depts = photoDeptsOf(user, line);
+  if (depts.length === 0) return fail(403, `You record no ${line === "LV" ? "LV stage" : "department"} — ask the admin for its key.`);
 
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "The photos are too large — send fewer at once.");
   let images: { mediaType: PhotoMediaType; data: string }[];
@@ -57,20 +59,20 @@ export async function POST(request: Request) {
   if (!apiKey) return fail(503, "The server has no Claude API key — set ANTHROPIC_API_KEY on the server and restart the app.");
 
   const now = new Date();
-  const [orders, slot] = await Promise.all([photoOrders(), getRecordingSlot(now)]);
+  const [orders, slot] = await Promise.all([photoOrders(line), getRecordingSlot(now)]);
   const todayISO = factoryDayISO(now);
   // counted before the call, finished after it — what the caps read
-  const usage = await prisma.aiUsage.create({ data: { userId: user.id, model: PHOTO_READ_MODEL, question: `📷 Production photo read (${images.length} photo${images.length === 1 ? "" : "s"})` } });
+  const usage = await prisma.aiUsage.create({ data: { userId: user.id, model: PHOTO_READ_MODEL, question: `📷 ${line === "LV" ? "LV " : ""}Production photo read (${images.length} photo${images.length === 1 ? "" : "s"})` } });
   const startedAt = Date.now();
   try {
     const client = new Anthropic({ apiKey, maxRetries: 2, timeout: (maxDuration - 30) * 1000 });
     const res = await client.messages.create({
       model: PHOTO_READ_MODEL,
       max_tokens: 16_000,
-      system: photoReadPrompt({ orders, depts, dayISO: todayISO }),
+      system: photoReadPrompt({ orders, depts, dayISO: todayISO, line }),
       // the read comes back as JSON in this format — the model may not be
       // forced to call a tool (tool_choice "tool" is a 400 on it)
-      output_config: { format: PHOTO_READ_FORMAT },
+      output_config: { format: photoReadFormat(line) },
       messages: [{
         role: "user",
         content: [
@@ -89,12 +91,13 @@ export async function POST(request: Request) {
     const read = photoReadOutput(res);
     const input = read ?? {};
     const raw = Array.isArray(input.rows) ? (input.rows as RawPhotoRow[]) : [];
-    const rows = photoRows(raw, orders, depts);
+    const rows = photoRows(raw, orders, line);
     await prisma.aiUsage.update({
       where: { id: usage.id },
       data: { calls: 1, ...tokens, costUsd: cost, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(read ? {} : { error: res.stop_reason === "refusal" ? "declined" : "no read returned" }) },
     });
     return Response.json({
+      line,
       rows,
       orders,
       depts,

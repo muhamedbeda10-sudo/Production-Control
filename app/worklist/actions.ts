@@ -316,6 +316,10 @@ export async function recordGroupOutput(formData: FormData): Promise<RecordResul
     const source = String(formData.get("source") ?? "");
     const onFloor = source === "floor";
     const fromTracker = onFloor || source === "tracker";
+    // a photo's row naming a BOM (app/tracker/photoActions.ts): pieces to add,
+    // on the day the person picked, spread as the merged row spreads them —
+    // the weekly plans' MOs first, the oldest week first
+    const fromPhoto = source === "photo";
     if (!isDept(dept) && !(fromTracker && dept === DELIVERED_STAGE)) return { ok: false, error: "Invalid department." };
 
     const guard = fromTracker ? await requirePerm(trackerPermKey(dept)) : await requireDeptEdit(dept);
@@ -367,6 +371,9 @@ export async function recordGroupOutput(formData: FormData): Promise<RecordResul
     } else {
       delta = Number(formData.get("qty"));
       if (!Number.isInteger(delta) || delta === 0) return { ok: false, error: "Enter a whole number of pieces — a minus takes back pieces recorded by mistake." };
+      if (fromPhoto && delta < 0) return { ok: false, error: "A photo's row adds pieces — take back a mistake on the tracker." };
+      const stage = weeklyStageOfDept(dept, item);
+      if (fromPhoto && list.length > 1 && stage) weekNeeds = (await getWeekPlansAsking(list.map((m) => m.mo))).map((days) => weeklyNeedByMo(days, item, stage));
     }
     // a closing has its row on the Close-out log: taking it back lowers the
     // order's own records, so the Close-out row follows (lib/server/takeBack.ts)
@@ -384,8 +391,8 @@ export async function recordGroupOutput(formData: FormData): Promise<RecordResul
           : `Only ${spread.fits} pcs can be taken back — the rest already moved on to the next stage. Nothing was saved.`) + heldNote(onHold),
       };
     }
-    // the day and shift the record counts on; plan = whichever plan covers that day (same as tracker cells)
-    const { date: today, shift } = await getStageSlot(dept);
+    // the day the record counts on (a photo's: the day the person picked); plan = whichever plan covers that day (same as tracker cells)
+    const { date: today, shift } = fromPhoto ? await getDatedSlot(String(formData.get("date") ?? "")) : await getStageSlot(dept);
     const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
     const planNo =
       findPlanForDate(windows, today, settings.leadCut) ??
@@ -413,8 +420,9 @@ export async function recordGroupOutput(formData: FormData): Promise<RecordResul
         const ledger = await tx.handoverEntry.create({
           data: {
             date: today, shift, dept, bom, mo, item, qty: q, planNo,
-            source: fromTracker ? source : "worklist",
+            source: fromTracker || fromPhoto ? source : "worklist",
             note: [
+              fromPhoto ? "read from a photo by the AI, checked before saving" : "",
               delta < 0 ? (newTotal !== null ? `group correction: ${bom} ${item} total → ${newTotal}` : "correction") : "",
               alloc.size > 1 ? `group record on ${bom}${weekNeeds?.length ? " · the weekly plans' MOs first, oldest week first" : ""}` : "",
             ].filter(Boolean).join(" · ") || null,
