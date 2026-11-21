@@ -15,7 +15,7 @@ import { ItemLimitsDialog } from "@/components/ConsumableLimits";
 import { Modal } from "@/components/Modal";
 import { TableEmpty, TableFrame, Th, useSheet } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { SearchBox } from "@/components/FilterControls";
+import { SearchBox, LiftedBar } from "@/components/FilterControls";
 import { Meter } from "@/components/Meter";
 import { AlertTriangle, Building2, Check, CircleCheck, CircleOff, Infinity as NoLimit, List, OctagonAlert, Package, Pencil, Gauge, PackageSearch } from "lucide-react";
 import { TableExport } from "@/components/TableExport";
@@ -336,7 +336,7 @@ export function ConsumablesClient({
   return (
     <div className="space-y-3">
 
-      <div className="toolbar toolbar-row no-print !mb-0">
+      <LiftedBar className="toolbar toolbar-row no-print !mb-0">
         <MonthPicker month={month} months={months} />
         <nav className="seg" aria-label="Rows">
           <button type="button" className={`seg-icon ${by === "items" ? "on" : ""}`} aria-pressed={by === "items"} onClick={() => setBy("items")} title="Items" aria-label="Items"><Package size={16} aria-hidden /></button>
@@ -355,7 +355,7 @@ export function ConsumablesClient({
           : <span className="ms-auto text-sm text-muted"><b className="text-foreground tabnum">{deptShown.length}</b> departments</span>}
         {views}
         <TableExport />
-      </div>
+      </LiftedBar>
 
       {by === "items" && <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
         <Card label="Items handed out" value={sum.handedOut} sub={`${formatQty(sum.handOuts)} hand-out${sum.handOuts === 1 ? "" : "s"} ${periodLabel}`} tone="info" on={filter === "all"} onClick={() => setFilter("all")} title="Every item" />

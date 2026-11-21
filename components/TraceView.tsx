@@ -1,5 +1,6 @@
 "use client";
 
+import { LiftedBar } from "@/components/FilterControls";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -218,8 +219,9 @@ export function TraceToolbar({ scope, name, line, back, chips, end }: {
 }) {
   const router = useRouter();
   return (
-    <div className="toolbar md:sticky md:top-16 z-20">
-      <h1 className="sr-only">Trace — {name}</h1>
+    <>
+    <h1 className="sr-only">Trace — {name}</h1>
+    <LiftedBar className="toolbar md:sticky md:top-16 z-20">
       <div className="toolbar-row">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
           <span className="filter-label">{scope === "mo" ? "MO" : "BOM"}</span>
@@ -237,7 +239,8 @@ export function TraceToolbar({ scope, name, line, back, chips, end }: {
           {end}
         </div>
       </div>
-    </div>
+    </LiftedBar>
+    </>
   );
 }
 

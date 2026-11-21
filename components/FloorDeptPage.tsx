@@ -1,4 +1,5 @@
 import { Factory } from "lucide-react";
+import { LiftedBar } from "@/components/FilterControls";
 import { PageHead } from "@/components/ui";
 import { PrintHeader } from "@/components/PrintHeader";
 import { FloorList } from "@/components/FloorList";
@@ -72,10 +73,10 @@ export async function FloorDeptPage({ dept, title, sub, lvStage }: {
     <>
       {head}
       {tools && (
-        <div className="no-print toolbar toolbar-row">
+        <LiftedBar className="no-print toolbar toolbar-row">
           <span className="text-sm text-muted">The next department holds pieces {reminderDeptLabel(remindLine, remindDept)} has not recorded</span>
           <span className="ms-auto flex flex-wrap items-center gap-2">{tools}</span>
-        </div>
+        </LiftedBar>
       )}
       <EmptyState icon={<Factory size={22} aria-hidden />} title="Recorded on the Plan Tracker" hint={`${title} has no lines on the Floor — its production is recorded on the Plan Tracker.`} />
     </>

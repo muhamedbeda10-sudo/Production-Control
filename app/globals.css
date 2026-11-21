@@ -632,7 +632,7 @@ main table thead th { vertical-align: middle; }
 }
 
 /* every section heading in the app: quiet uppercase label */
-main h2 {
+main h2, .top-slot h2 {
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.07em;
@@ -3675,13 +3675,15 @@ html.dark .logo-on-dark { display: block; }
    laptop there is no slot — the bar stays over the table. */
 .top-slot { display: none; }
 @media (min-width: 1024px) { .top-slot { display: flex; flex: 1 1 0; min-width: 0; align-items: center; height: 100%; } }
-.top-slot > .toolbar {
+.top-slot > * {
   display: flex !important; flex-wrap: nowrap; align-items: center; flex: 1 1 auto; min-width: max-content;
-  margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent;
+  position: static !important; margin: 0 !important; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent;
 }
+/* a bar that is a card around its row (the Trace's): the row fills it, edge to edge */
+.top-slot > * > .toolbar-row { flex: 1 1 auto; flex-wrap: nowrap; padding: 0; border: 0; background: transparent; }
 /* the page's own search is in the bar: the global one (Ctrl K) folds to its icon */
-.app-top:has(.top-slot > .toolbar) .top-search { width: 36px; min-width: 0; padding: 0; justify-content: center; background: transparent; border-color: transparent; }
-.app-top:has(.top-slot > .toolbar) :is(.top-search-text, .top-kbd) { display: none; }
+.app-top:has(.top-slot > *) .top-search { width: 36px; min-width: 0; padding: 0; justify-content: center; background: transparent; border-color: transparent; }
+.app-top:has(.top-slot > *) :is(.top-search-text, .top-kbd) { display: none; }
 /* search, drawn as the field it opens */
 .top-search {
   display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 10px; border-radius: 6px;

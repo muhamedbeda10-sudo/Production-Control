@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { hydrated } from "@/components/tableDom";
+import { BAR_MOVED } from "@/components/barMoved";
 
 // A table scrolls inside its own frame, which app/globals.css caps at a share
 // of the screen. Where the frame is the page's last block — the table a page
@@ -100,12 +101,16 @@ export function TableFill() {
     const mutate = new MutationObserver((records) => { if (movesTables(records)) schedule(); });
     mutate.observe(main, { childList: true, subtree: true });
     window.addEventListener("resize", schedule);
+    // a filter bar moving into the top bar or back: <main> keeps its size (it
+    // stretches to the window), so nothing above would see the room change
+    window.addEventListener(BAR_MOVED, schedule);
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(retry);
       resize.disconnect();
       mutate.disconnect();
       window.removeEventListener("resize", schedule);
+      window.removeEventListener(BAR_MOVED, schedule);
     };
   }, []);
   return null;

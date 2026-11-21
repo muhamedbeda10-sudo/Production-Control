@@ -9,6 +9,7 @@ import { Search, X, FilterX, SlidersHorizontal } from "lucide-react";
 import { TableExport, type ExportRows } from "@/components/TableExport";
 import { STAGE_ICON } from "@/components/icons";
 import { CLOSEOUT_PICK_LABEL } from "@/lib/domain/trackerSummary";
+import { BAR_MOVED } from "@/components/barMoved";
 
 /** Small consistent filter controls used by the filterable tables. */
 
@@ -364,6 +365,7 @@ function fitsSlot(el: HTMLElement, slot: HTMLElement): boolean {
 function settle(el: HTMLElement, anchor: HTMLElement, st: Lift, retry: boolean, className?: string) {
   const parent = anchor.parentNode;
   if (!parent) return;
+  const was = el.isConnected ? st.up : null;
   if (className !== undefined && el.className !== className) el.className = className;
   const slot = document.getElementById("top-slot");
   const focused = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement : null;
@@ -382,6 +384,8 @@ function settle(el: HTMLElement, anchor: HTMLElement, st: Lift, retry: boolean, 
     else down();
   }
   if (focused && document.activeElement !== focused) focused.focus({ preventScroll: true });
+  // the page under it grew or shrank by the bar: the table filling the window measures again (components/TableFill)
+  if (was !== st.up) window.dispatchEvent(new Event(BAR_MOVED));
 }
 
 /** The filter bar's own element. Drawn in place until the page is live, then
@@ -392,7 +396,9 @@ function settle(el: HTMLElement, anchor: HTMLElement, st: Lift, retry: boolean, 
  *  width) tries the top bar again. */
 const noSubscribe = () => () => {};
 
-function LiftedBar({ className, lift, retry, children }: { className: string; lift: boolean; retry: unknown; children: React.ReactNode }) {
+/** Any page's one bar of filters and tools (a filter bar, a log's period and
+ *  search): it moves up into the top bar while it fits there — see FilterBar. */
+export function LiftedBar({ className, lift = true, retry, children }: { className: string; lift?: boolean; retry?: unknown; children: React.ReactNode }) {
   const anchor = useRef<HTMLSpanElement>(null);
   // the node the bar is drawn into once live — the server and the hydrating
   // pass draw it in place, as before

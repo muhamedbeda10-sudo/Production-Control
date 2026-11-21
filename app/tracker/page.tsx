@@ -1,5 +1,3 @@
-import { RecordingSlotChip } from "@/components/RecordingSlotChip";
-import { getRecordingCalendar } from "@/lib/server/recordingSlot";
 import { getMasterTracker, getTrackerSheet } from "@/lib/server/masterTracker";
 import { trackerMaterialMarks } from "@/lib/server/moMaterial";
 import { getWeeklyPlanTracker, getWeekPlansAsking } from "@/lib/server/weeklyPlanTracker";
@@ -66,9 +64,7 @@ export default async function TrackerPage({
     const user = await getCurrentUser(); // already read by guardTab — cached
     // the panels' Delivered is typed here too, behind its own key
     const lvStages: LvChainStage[] = user ? ([...LV_TRACKER_STAGES, LV_DELIVERED] as LvChainStage[]).filter((s) => hasPerm(user, lvPermKey(s)) && (s !== LV_DELIVERED || sees.delivered)) : [];
-    const lvRecords = lvStages.length > 0;
-    // whoever records sees the day and shift a total typed now lands on
-    const [lvRows, lvPrefs, lvCalendar] = await Promise.all([sees.closeout ? getLvTrackerWithCloseout() : getLvTracker(), getUserPrefs(user?.id, LV_TRACKER_PREF_KEYS), lvRecords ? getRecordingCalendar() : null]);
+    const [lvRows, lvPrefs] = await Promise.all([sees.closeout ? getLvTrackerWithCloseout() : getLvTracker(), getUserPrefs(user?.id, LV_TRACKER_PREF_KEYS)]);
     return (
       <>
         <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />
@@ -76,7 +72,6 @@ export default async function TrackerPage({
         <LvTrackerTable
           {...openFirst(lvRows, sp.closed === "1")}
           editableStages={lvStages}
-          slotChip={lvCalendar ? <RecordingSlotChip {...lvCalendar} /> : undefined}
           canStatus={!!user && hasPerm(user, linePermKey("LV", "status"))}
           canQty={!!user && hasPerm(user, linePermKey("LV", "qty"))}
           canPriority={!!user && hasPerm(user, linePermKey("LV", "priority"))}
@@ -121,8 +116,7 @@ export default async function TrackerPage({
   const records = !!user && hasPerm(user, trackerPermKey(TRACKER_RECORD_DEPT));
   // Delivered is typed here too, behind its own key
   const recordsDelivered = !!user && sees.delivered && hasPerm(user, trackerPermKey(DELIVERED_STAGE));
-  // and, for whoever records, the day and shift a total typed now lands on
-  const [trRows, prefs, loose, weeks, calendar] = await Promise.all([sees.closeout ? getTrackerSheet() : getMasterTracker(), getUserPrefs(user?.id, TRACKER_PREF_KEYS), getLooseOutput(), getWeekPlansAsking(), records || recordsDelivered ? getRecordingCalendar() : null]);
+  const [trRows, prefs, loose, weeks] = await Promise.all([sees.closeout ? getTrackerSheet() : getMasterTracker(), getUserPrefs(user?.id, TRACKER_PREF_KEYS), getLooseOutput(), getWeekPlansAsking()]);
   const view = openFirst(trRows, sp.closed === "1");
   // the 🧱 beside each order: green every BOM material entered, red none, yellow some
   const materialMarks = sees.material ? await trackerMaterialMarks(view.rows).catch(() => ({})) : {};
@@ -139,7 +133,6 @@ export default async function TrackerPage({
         // Delivered behind its own; Weld, SHB and Paint read only (their Floor
         // pages record them)
         editableDepts={[...(records ? [TRACKER_RECORD_DEPT] : []), ...(recordsDelivered ? [DELIVERED_STAGE] : [])]}
-        slotChip={calendar ? <RecordingSlotChip {...calendar} /> : undefined}
         seeCloseout={sees.closeout}
         closeoutLog={canSeePath(hidden, "/closeout")}
         seeDelivered={sees.delivered}
