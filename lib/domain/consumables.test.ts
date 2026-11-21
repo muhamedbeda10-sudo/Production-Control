@@ -39,7 +39,6 @@ describe("resolveDepartment", () => {
     expect(resolveDepartment("WeldingTX", [])).toBe("WeldingTX");
     expect(resolveDepartment("welding tx", [])).toBe("WeldingTX");
     expect(resolveDepartment("  Shot   Blasting ", [])).toBe("ShotBlast");
-    expect(resolveDepartment("quality control", [])).toBe("Quality");
     expect(resolveDepartment("Leak Testing", [])).toBe("LeakTest");
   });
 
@@ -53,7 +52,7 @@ describe("resolveDepartment", () => {
   });
 
   it("files a department typed under a section's name in the section, even if it was typed before", () => {
-    expect(resolveDepartment("Quality Control", ["Quality Control"])).toBe("Quality");
+    expect(resolveDepartment("Leak Testing", ["Leak Testing"])).toBe("LeakTest");
   });
 });
 

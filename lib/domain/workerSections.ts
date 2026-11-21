@@ -8,7 +8,7 @@
  *  a shift record (lib/domain/shifts.ts isRosterDept); LeakTest and Quality
  *  keep none. A department is the coarse stage the app records on; the SECTIONS below
  *  are where the people are actually registered. */
-export const WORKER_DEPTS = ["Cut", "Welding", "ShotBlast", "LeakTest", "Painting", "Quality", "Punching", "Bending", "WeldingLV", "PaintingLV"] as const; // WeldingLV keeps no shift record: the panels' welding left the app
+export const WORKER_DEPTS = ["Cut", "Welding", "ShotBlast", "LeakTest", "Painting", "Punching", "Bending", "WeldingLV", "PaintingLV"] as const; // WeldingLV keeps no shift record: the panels' welding left the app
 export type WorkerDept = (typeof WORKER_DEPTS)[number];
 
 /** The two parts of the workers list: the transformer line and the LV panels line. */
@@ -22,8 +22,7 @@ export type WorkerGroup = (typeof WORKER_GROUPS)[number]["key"];
  *  order they are listed on the floor. Each belongs to one line and rolls up
  *  to the department the app records on: a laser operator, a bender and a
  *  fin folder are all "Cut" to the worklists and the shift log. The leak
- *  testers and the quality inspectors are registered under a section of the
- *  same code as their department. */
+ *  testers are registered under a section of the same code as their department. */
 export const WORKER_SECTIONS = [
   { code: "LaserCutTX", label: "Laser Cutting TX", group: "TR", dept: "Cut" },
   { code: "BendingTX", label: "Bending TX", group: "TR", dept: "Cut" },
@@ -33,7 +32,6 @@ export const WORKER_SECTIONS = [
   { code: "LeakTest", label: "Leak Testing", group: "TR", dept: "LeakTest" },
   { code: "ShotBlast", label: "Shot Blasting", group: "TR", dept: "ShotBlast" },
   { code: "PaintingTX", label: "Transformer Painting", group: "TR", dept: "Painting" },
-  { code: "Quality", label: "Quality Control", group: "TR", dept: "Quality" },
   { code: "LaserCutLV", label: "Laser Cutting LV", group: "LV", dept: "Punching" },
   { code: "Punching", label: "Punching", group: "LV", dept: "Punching" },
   { code: "BendingLV", label: "Bending LV", group: "LV", dept: "Bending" },
@@ -75,7 +73,6 @@ export const WORKER_DEPT_LABEL: Record<WorkerDept, string> = {
   ShotBlast: "Shot blast",
   LeakTest: "Leak test",
   Painting: "Painting",
-  Quality: "Quality",
   Punching: "LV punching",
   Bending: "LV bending",
   WeldingLV: "LV welding",
