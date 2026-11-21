@@ -8,8 +8,7 @@ import { WORKER_SECTIONS, sectionLabel } from "./workerSections";
 type RosterSectionRow = Extract<(typeof WORKER_SECTIONS)[number], { dept: RosterDept }>;
 
 /** The sections the roster lists — those whose department keeps a shift log.
- *  Leak testing and quality keep no shift log, so they are not offered
- *  here. */
+ *  Leak testing keeps no shift log, so it is not offered here. */
 export const ROSTER_SECTIONS = WORKER_SECTIONS.filter((s): s is RosterSectionRow => isRosterDept(s.dept));
 export type RosterSection = RosterSectionRow["code"];
 

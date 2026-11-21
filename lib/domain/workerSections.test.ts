@@ -21,9 +21,13 @@ describe("normalizeEmpId", () => {
 
 describe("worker sections", () => {
 
-  it("registers the leak testers and the inspectors under their department's own code", () => {
+  it("registers the leak testers under their department's own code", () => {
     expect(sectionDept("LeakTest")).toBe("LeakTest");
-    expect(sectionDept("Quality")).toBe("Quality");
+  });
+
+  it("has no quality-control section", () => {
+    expect(isWorkerSection("Quality")).toBe(false);
+    expect(WORKER_SECTIONS.map((s) => s.label as string)).not.toContain("Quality Control");
   });
 
   it("retires the panels' welding: kept for its records' names, offered to nobody new", () => {
