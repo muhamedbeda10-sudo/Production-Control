@@ -21,7 +21,7 @@ import { editDashboardTool, getDashboardLayoutTool, restoreDashboardTool } from 
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 
 const user = { id: 1, name: "Mohamed", isAdmin: true, isOwner: true, perms: "ai.act.dashboards" } as unknown as User;
-const ctx = (o: Partial<ToolCtx> = {}): ToolCtx => ({ user, hidden: new Set(), now: new Date("2026-11-03T08:00:00Z"), todayISO: "2026-11-03", conversationId: 1, automationId: null, page: { path: "/", filters: {} }, ...o });
+const ctx = (o: Partial<ToolCtx> = {}): ToolCtx => ({ user, hidden: new Set(), now: new Date("2026-11-03T08:00:00Z"), todayISO: "2026-11-03", conversationId: 1, automationId: null, page: { path: "/dashboards/closeout", filters: {} }, ...o });
 const json = (r: { text: string }) => JSON.parse(r.text);
 
 beforeEach(() => {
@@ -36,10 +36,12 @@ describe("get_dashboard_layout", () => {
     const r = await getDashboardLayoutTool.run({}, ctx());
     expect(r.ok).toBe(true);
     const v = json(r);
-    expect(v.page).toBe("home");
-    expect(v.sections.map((s: { id: string }) => s.id)).toEqual(["plant", "tr", "lv", "floor"]);
-    expect(v.sections[1].groups.find((g: { id: string }) => g.id === "tr.charts").widgets[0]).toMatchObject({ id: "tr.byDay", shown: true });
+    expect(v.page).toBe("closeout");
+    expect(v.sections.map((s: { id: string }) => s.id)).toEqual(["main"]);
+    expect(v.sections[0].groups.find((g: { id: string }) => g.id === "closeout.charts").widgets[0]).toMatchObject({ id: "closeout.products", shown: true });
     expect(json(await getDashboardLayoutTool.run({ page: "closeout" }, ctx({ page: null }))).page).toBe("closeout");
+    // the old home dashboard is gone: nothing to arrange on the home page
+    expect((await getDashboardLayoutTool.run({}, ctx({ page: { path: "/", filters: {} } }))).text).toContain("Which dashboard?");
   });
 
   it("asks which page when none is open, and keeps a hidden screen's page closed", async () => {
@@ -56,8 +58,8 @@ describe("edit_dashboard", () => {
     expect(without).toContain("get_dashboard_layout");
     expect(without).not.toContain("edit_dashboard");
     expect(toolsFor(user, { hidden: new Set(), actionsPaused: false }).map((t) => t.name)).not.toContain("restore_dashboard");
-    expect(checkToolInput(editDashboardTool, { ops: [{ op: "hide_widget", id: "tr.wip" }] }).ok).toBe(true);
-    expect(checkToolInput(editDashboardTool, { ops: [{ op: "add_chart", id: "x", group: "tr.charts", title: "T", sql: "SELECT 1", chart: { type: "bar", bogus: 1 } }] }).ok).toBe(false);
+    expect(checkToolInput(editDashboardTool, { ops: [{ op: "hide_widget", id: "closeout.totals" }] }).ok).toBe(true);
+    expect(checkToolInput(editDashboardTool, { ops: [{ op: "add_chart", id: "x", group: "closeout.charts", title: "T", sql: "SELECT 1", chart: { type: "bar", bogus: 1 } }] }).ok).toBe(false);
     expect(checkToolInput(editDashboardTool, { ops: [] }).ok).toBe(false);
     expect(checkToolInput(editDashboardTool, { ops: [{ op: "add_chart", title: "T" }] })).toMatchObject({ ok: false, error: expect.stringContaining("add_chart needs group") });
     // everyone's screen: it waits for the person whatever they opted into
@@ -65,9 +67,9 @@ describe("edit_dashboard", () => {
   });
 
   it("describes what changes, runs a new chart's query once, and saves for everyone with the undo", async () => {
-    const i = { ops: [{ op: "hide_widget" as const, id: "tr.wip" }, { op: "add_chart" as const, group: "tr.charts", title: "Stops by machine", sql: "SELECT machine, hours FROM x WHERE d >= {{from}}", chart: { type: "bar", unit: "h" } }] };
+    const i = { ops: [{ op: "hide_widget" as const, id: "closeout.totals" }, { op: "add_chart" as const, group: "closeout.charts", title: "Stops by machine", sql: "SELECT machine, hours FROM x WHERE d >= {{from}}", chart: { type: "bar", unit: "h" } }] };
     const d = await editDashboardTool.describe(i, ctx());
-    expect(d).toMatchObject({ title: "Arrange Planning & Production (home)", changes: [{ label: "Where does the work wait?", after: "hidden" }, { label: "Stops by machine" }], snapshot: { page: "home", stamp: null } });
+    expect(d).toMatchObject({ title: "Arrange Closed dashboard", changes: [{ label: "Totals per product", after: "hidden" }, { label: "Stops by machine" }], snapshot: { page: "closeout", stamp: null } });
     // the query is checked as the page will run it: with the filters, and with every placeholder ''
     expect(h.runAiRows).toHaveBeenCalledTimes(2);
     expect(h.runAiRows.mock.calls[0][0]).toContain("d >= '2026-11-03'");
@@ -75,23 +77,23 @@ describe("edit_dashboard", () => {
     const r = await editDashboardTool.execute(i, ctx());
     expect(r.ok).toBe(true);
     const saved = h.prisma.dashboardLayout.upsert.mock.calls[0][0];
-    expect(saved.where).toEqual({ page: "home" });
-    expect(saved.create.spec).toMatchObject({ hidden: ["tr.wip"], custom: [{ id: "stops-by-machine", group: "tr.charts", chart: { type: "bar", unit: "h" } }] });
+    expect(saved.where).toEqual({ page: "closeout" });
+    expect(saved.create.spec).toMatchObject({ hidden: ["closeout.totals"], custom: [{ id: "stops-by-machine", group: "closeout.charts", chart: { type: "bar", unit: "h" } }] });
     expect(saved.create.updatedBy).toBe("Mohamed");
-    expect(h.revalidatePath).toHaveBeenCalledWith("/");
-    expect(r.undo).toEqual({ tool: "restore_dashboard", input: { page: "home", spec: expect.stringContaining('"hidden":[]') } });
+    expect(h.revalidatePath).toHaveBeenCalledWith("/dashboards/closeout");
+    expect(r.undo).toEqual({ tool: "restore_dashboard", input: { page: "closeout", spec: expect.stringContaining('"hidden":[]') } });
   });
 
   it("refuses a chart whose query does not run, and an edit that changes nothing", async () => {
     h.runAiRows.mockResolvedValue({ ok: false, error: "relation x does not exist" });
-    expect(await editDashboardTool.describe({ ops: [{ op: "add_chart", group: "tr.charts", title: "T", sql: "SELECT 1 FROM x", chart: { type: "bar" } }] }, ctx())).toMatchObject({ error: expect.stringContaining("relation x does not exist") });
-    expect(await editDashboardTool.describe({ ops: [{ op: "show_widget", id: "tr.wip" }] }, ctx())).toMatchObject({ error: expect.stringContaining("Nothing would change") });
+    expect(await editDashboardTool.describe({ ops: [{ op: "add_chart", group: "closeout.charts", title: "T", sql: "SELECT 1 FROM x", chart: { type: "bar" } }] }, ctx())).toMatchObject({ error: expect.stringContaining("relation x does not exist") });
+    expect(await editDashboardTool.describe({ ops: [{ op: "show_widget", id: "closeout.totals" }] }, ctx())).toMatchObject({ error: expect.stringContaining("Nothing would change") });
   });
 
   it("puts the old layout back on undo", async () => {
-    const r = await restoreDashboardTool.execute({ page: "home", spec: JSON.stringify({ hidden: ["tr.byDay"], custom: [], order: {}, sections: { hidden: [], order: [] }, filters: { hidden: [], defaults: {} } }) }, ctx());
+    const r = await restoreDashboardTool.execute({ page: "closeout", spec: JSON.stringify({ hidden: ["closeout.perDay"], custom: [], order: {}, sections: { hidden: [], order: [] }, filters: { hidden: [], defaults: {} } }) }, ctx());
     expect(r.ok).toBe(true);
-    expect(h.prisma.dashboardLayout.upsert.mock.calls[0][0].update.spec).toMatchObject({ hidden: ["tr.byDay"] });
-    expect(await restoreDashboardTool.execute({ page: "home", spec: "{" }, ctx())).toMatchObject({ ok: false });
+    expect(h.prisma.dashboardLayout.upsert.mock.calls[0][0].update.spec).toMatchObject({ hidden: ["closeout.perDay"] });
+    expect(await restoreDashboardTool.execute({ page: "closeout", spec: "{" }, ctx())).toMatchObject({ ok: false });
   });
 });

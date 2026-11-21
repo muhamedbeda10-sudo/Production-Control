@@ -75,12 +75,12 @@ const LINE_GROUPS = PRODUCT_LINES.map((line) => ({ line, label: LINE_LABEL[line]
 // panel of its places, which is the only way between them — the pages carry
 // no strip of their own. A place's own views stay behind the switch in its
 // toolbar (components/ViewTabs.tsx).
-//   Dashboards   → every dashboard, one place each: Planning & Production (the
+//   Dashboards   → every dashboard, one place each: Dashboard (the
 //                  home page), Closed (the Close-out log's dashboard)
 //   Material     → the nesting sheets and the consumables the store hands out
 //   Plan Tracker → the tracker, the daily log and the close-out log
 const DASHBOARD_PLACES: Place[] = [
-  { href: "/", label: "Planning & Production", icon: LayoutDashboard, title: "The plan and the floor on one page: what needs a decision, the week, the load ahead, the month and its people — then what was made, at what efficiency, where the hours went" },
+  { href: "/", label: "Dashboard", icon: LayoutDashboard, title: "The dashboard — being rebuilt from scratch" },
   { href: "/dashboards/closeout", label: "Closed", icon: Boxes, title: "Closed quantities per product and the close-out time" },
 ];
 const MATERIAL_PLACES: Place[] = [

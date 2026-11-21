@@ -10,9 +10,8 @@ import { LOSS_DAYS } from "@/lib/domain/losses";
 import { OUTPUT_GROUPS, STAGES, dailyOutput, isFloorAction, monthPace, weekChange, type KpiSnapshotData, type OutputDay } from "@/lib/domain/kpis";
 import { FLOOR_DEFAULT_DAYS, FLOOR_HISTORY_DAYS, FLOOR_MAX_DAYS, FLOOR_TREND_WINDOW } from "@/lib/domain/floorKpis";
 import { LV_FLOOR_DEPTS } from "@/lib/domain/lvKpis";
-import { productionHref } from "@/lib/domain/dashboardLinks";
 import { plantDashboardOf } from "@/lib/domain/plantDashboard";
-import { NO_FILTERS, lvView, pageLineOf, planningUrl, plantTotals, scopeOfLine, trView, type PlanningFilters } from "@/lib/domain/planningDashboard";
+import { NO_FILTERS, lvView, pageLineOf, plantTotals, trView, type PlanningFilters } from "@/lib/domain/planningDashboard";
 import { DEFAULT_LINE, lineParam as namedLine } from "@/lib/domain/lines";
 import type { OutputByTypeData, TypeRow } from "@/lib/domain/outputByType";
 import { LV_FAMILY_LABEL, LV_STAGES } from "@/lib/domain/lv";
@@ -188,7 +187,7 @@ export const getKpisTool: ReadTool<{ line?: Scope }> = {
   name: "get_kpis",
   title: "Reading the dashboard's plan",
   description:
-    "The planner's KPIs as the dashboard (the home page, /, Planning & Production — the first place of the Dashboards tab) shows them in its plan sections, for one line or the whole plant (line: TR, LV or all — the page has an All | Transformers | LV Panels switch, the plant's totals first under All, a section per line, then the floor's Production section; left out, the scope the page shows (with its filters: weekly plan, component, department or work centre, search; the panels' family and department — read under onTheFilters, with every line at risk and what the figures rest on), else the line the app is on). " +
+    "The planner's KPIs, for one line or the whole plant (line: TR, LV or all; left out, the line the app is on). The dashboard page that showed them was taken off to be rebuilt, so there is no page to send the person to — answer from these figures. " +
     "TR (the transformers), all in STANDARD HOURS (what the work is worth, never pieces): the decisions it flags today; this week's weekly plan (the plan of the week today falls in — next week's, imported early, is read by its number) — each stage's pieces due by today against done (adherence), and the lines behind with the stage they are stuck at (the oldest 20; behindCount counts them all); " +
     "each work centre (laser / punch, bending, fin folding, welding, shot blast, painting) — earned std-hours against the man-hours the shift log booked there (efficiency, 100% = the standard pace) on the last recorded day and over the recent recorded days, people a day, machine availability, the daily trend, and Fabrication's three centres together; " +
     "the load ahead — each centre's remaining plan hours over the next 10 working days against what it can work (falling behind and when it catches up, or short at the end; not measured without booked hours); " +
@@ -206,14 +205,13 @@ export const getKpisTool: ReadTool<{ line?: Scope }> = {
     // the shift log's figures stay with the people who see Shifts, as on the page
     const floor = !ctx.hidden.has("shifts");
     const f = pageFilters(ctx);
-    const link = (s: Scope) => ({ label: `Dashboard (${SCOPE_NAME[s]})`, href: planningUrl(f, { scope: scopeOfLine(s === "all" ? null : s) }) });
     if (scope === "LV") {
       const d = await getLvPlanning({ family: f.family }, ctx.now);
-      return { ok: true, text: JSON.stringify(lvPlanningView(floor ? d : lvWithoutFloor(d), floor, f)), links: [link("LV")] };
+      return { ok: true, text: JSON.stringify(lvPlanningView(floor ? d : lvWithoutFloor(d), floor, f)) };
     }
     if (scope === "TR") {
       const c = await getCockpit(ctx.now, { planNo: f.plan });
-      return { ok: true, text: JSON.stringify(trPlanningView(floor ? c : withoutFloor(c), floor, f)), links: [link("TR")] };
+      return { ok: true, text: JSON.stringify(trPlanningView(floor ? c : withoutFloor(c), floor, f)) };
     }
     // the plant as the page assembles it (lib/server/dashboards.ts): stripped, merged, summed by the same rules
     const { tr, lv, actions, summary } = await loadPlanningAll(floor, { family: f.family, planNo: f.plan }, ctx.now);
@@ -237,7 +235,6 @@ export const getKpisTool: ReadTool<{ line?: Scope }> = {
         transformers: trPlanningView(tr, floor, f),
         lvPanels: lvPlanningView(lv, floor, f),
       }),
-      links: [link("all")],
     };
   },
 };
@@ -329,7 +326,7 @@ export const getFloorPerformanceTool: ReadTool<{ from?: string; to?: string; dep
   name: "get_floor_performance",
   title: "Reading the floor's performance",
   description:
-    `How the floor worked over a period the person names (a week, a month, from one date to another — at most ${FLOOR_MAX_DAYS} days, starting within the last ${FLOOR_HISTORY_DAYS}; the last ${FLOOR_DEFAULT_DAYS} days if none is named), for one line or the whole plant (line: TR, LV or all; left out, both on a dashboard, else the line the app is on) and for every department or one — the dashboard's Production section (Dashboards → Planning & Production, the last section, over the bar's period; both lines on one page), all in STANDARD HOURS: ` +
+    `How the floor worked over a period the person names (a week, a month, from one date to another — at most ${FLOOR_MAX_DAYS} days, starting within the last ${FLOOR_HISTORY_DAYS}; the last ${FLOOR_DEFAULT_DAYS} days if none is named), for one line or the whole plant (line: TR, LV or all; left out, both on a dashboard, else the line the app is on) and for every department or one — what the old dashboard's Production section showed (that page is being rebuilt, so answer from these figures), all in STANDARD HOURS: ` +
     "TR (the transformers; departments Fabrication = laser / punch, bending and fin folding; Welding; ShotBlast; Painting): efficiency (earned std-hours ÷ the man-hours the shift log booked; 100% = the standard pace), each centre's efficiency day by day and over the period, " +
     "productivity — standard hours and pieces one person turned out on a recorded day, people a day, attendance, overtime share, machine availability — by department (shot blast's pieces are its own Shot Blast records of every component, plus the LV panels it blasts, as on Shifts), " +
     `the floor's efficiency each day with its rolling ${FLOOR_TREND_WINDOW}-recorded-day figure, each day's output by department against the hours booked, the machine stops by cause, the machines stopped now and the most stopped, quality and rework (the pieces sent back upstream), the days whose records disagree (output with no hours, hours with no output), and what needs intervention. ` +
@@ -358,12 +355,9 @@ export const getFloorPerformanceTool: ReadTool<{ from?: string; to?: string; dep
     const req = productionRequest({ from: input.from, to: input.to, scope, dept: input.dept, lvDept: input.lvDept }, factoryDayISO(ctx.now));
     const d = await loadProductionDashboard(req, ctx.now);
     if (d.failed.length > 0) return { ok: false, text: `The ${d.failed.map((l) => SCOPE_NAME[l]).join(" and ")} figures could not load — try again shortly.` };
-    // the page's own default period needs no dates, so the link does not pin it to a past week
-    const period = !req.isDefault || req.clamped ? { from: req.fromISO, to: req.toISO } : {};
-    const link = { label: `Dashboard · Production (${d.view.scopeName})`, href: productionHref({ ...period, scope: req.scope, dept: req.trDept, lvDept: req.lvDept }) };
     const dashboard = dashboardView(d);
-    if (!d.tr && d.lv) return { ok: true, text: JSON.stringify({ ...lvFloorView(d.lv), dashboard }), links: [link] };
-    if (d.tr && !d.lv) return { ok: true, text: JSON.stringify({ ...trFloorView(d.tr), dashboard }), links: [link] };
+    if (!d.tr && d.lv) return { ok: true, text: JSON.stringify({ ...lvFloorView(d.lv), dashboard }) };
+    if (d.tr && !d.lv) return { ok: true, text: JSON.stringify({ ...trFloorView(d.tr), dashboard }) };
     const tr = d.tr!, lv = d.lv!;
     return {
       ok: true,
@@ -380,7 +374,6 @@ export const getFloorPerformanceTool: ReadTool<{ from?: string; to?: string; dep
         transformers: trFloorView(tr),
         lvPanels: lvFloorView(lv),
       }),
-      links: [link],
     };
   },
 };
@@ -477,7 +470,6 @@ export const explainEfficiencyTool: ReadTool<{ centre?: WorkCentre; days?: numbe
         summary: [w.change?.text, w.biggest].filter(Boolean).join(" "),
         note: "Stops are machine-hours turned into the man-hours they idled (the centre's people's hours against its machines') — an estimate, never more than the hours not earned. The unexplained rest is slower than the standard, or work done but not on the Daily log; it is not, by itself, the people's fault.",
       }),
-      links: [{ label: `Dashboard · Production (${d.view.scopeName})`, href: productionHref({ from: req.fromISO, to: req.toISO, scope: req.scope, dept: req.trDept, lvDept: req.lvDept, centre: req.centre }) }],
     };
   },
 };
