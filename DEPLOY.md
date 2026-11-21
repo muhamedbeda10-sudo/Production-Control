@@ -88,13 +88,9 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 3. Coolify بيراقب فرع `deploy`، فبيسحب الصورة الجاهزة ويعمل rolling update زي الأول: القديم بيفضل شغال لحد ما الجديد
    يبقى healthy.
 
-**مرة واحدة على السيرفر:** الصورة private زي الريبو، فالسيرفر لازم يسجّل دخول على GHCR. اعمل توكن من GitHub
-(Settings → Developer settings → Personal access tokens → Tokens (classic)) بصلاحية `read:packages` بس، ومن غير
-تاريخ انتهاء أو بتاريخ بعيد. بعدين من Coolify → Servers → localhost → Terminal شغّل:
-```bash
-docker login ghcr.io -u muhamedbeda10-sudo
-```
-والصق التوكن لما يطلب الباسورد. لو التوكن انتهى أو اتلغى، الديبلوي هيفشل في سحب الصورة والنسخة الحالية هتفضل شغالة.
+**الصورة Public** (زي الريبو)، فالسيرفر بيسحبها من غير تسجيل دخول. لو الريبو أو الـ package رجعوا Private، الديبلوي
+هيفشل في سحب الصورة والنسخة الحالية هتفضل شغالة. وقتها لازم `docker login ghcr.io` على السيرفر بتوكن صلاحيته
+`read:packages`، من Coolify → Servers → localhost → Terminal.
 
 - **إعادة نشر أو رجوع لنسخة أقدم:** GitHub → Actions → Deploy → Run workflow، واختار الفرع أو التاج. أو من Coolify:
   Deployments → Rollback لصورة موجودة على السيرفر.
