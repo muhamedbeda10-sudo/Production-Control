@@ -38,9 +38,9 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Steel Fabrication",
   description: "Arabian Transformers Co. — steel fabrication ERP system",
-  applicationName: "ATC ERP",
+  applicationName: "Steel Fabrication",
   // installed from Safari's "Add to Home Screen" on an iPhone or iPad
-  appleWebApp: { capable: true, title: "ATC ERP", statusBarStyle: "black" },
+  appleWebApp: { capable: true, title: "Steel Fabrication", statusBarStyle: "black" },
   icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
