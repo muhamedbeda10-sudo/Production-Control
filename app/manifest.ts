@@ -7,7 +7,7 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "ATC — Steel Fabrication ERP",
+    name: "Steel Fabrication",
     short_name: "ATC ERP",
     description: "Arabian Transformers Co. — steel fabrication ERP system",
     start_url: "/",
