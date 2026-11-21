@@ -9,12 +9,11 @@
 // department's centre, so the two halves never show different choices.
 // Pure; the page and the assistant read it.
 
-import type { CockpitAction } from "./kpis";
 import { isWorkCentre, type WorkCentre } from "./shifts";
 import { productionRequest, type ProductionRequest } from "./productionDashboard";
 import { planningFiltersOf, scopeOfLine, type PlanningFilters } from "./planningDashboard";
 import { one, type Search } from "./dashboardLinks";
-import { lineParam, type ProductLine } from "./lines";
+import { lineParam } from "./lines";
 
 /** The page's address read once for both halves. The line switch is written
  *  lower case (tr, lv) and read either way — an older Production link wrote it
@@ -34,30 +33,4 @@ export function plantDashboardOf(sp: Search, todayISO: string): { f: PlanningFil
 export function planCentreOf(req: Pick<ProductionRequest, "centre" | "trDept">): WorkCentre | null {
   if (req.centre) return req.centre;
   return req.trDept !== "all" && isWorkCentre(req.trDept) ? req.trDept : null;
-}
-
-/** The plan's decisions and the floor's interventions in the bar's one list.
- *  With the floor's figures on the page, the plan's own floor warnings (a
- *  centre slow over its last recorded days, the week's biggest machine loss)
- *  are left out — the floor's list says the same over the chosen period. The
- *  worst first, each line's order kept; a sentence said twice is said once. */
-export function dashboardActions(
-  plan: readonly (CockpitAction & { line: ProductLine })[],
-  floor: readonly (CockpitAction & { line: ProductLine })[] | null,
-  max = 10,
-): (CockpitAction & { line: ProductLine })[] {
-  const rank = { bad: 0, warn: 1, info: 2 } as const;
-  const kept = floor ? plan.filter((a) => !(a.floor && a.tone === "warn")) : plan;
-  const seen = new Set<string>();
-  return [...kept, ...(floor ?? [])]
-    .map((a, i) => ({ a, i }))
-    .sort((x, y) => rank[x.a.tone] - rank[y.a.tone] || x.i - y.i)
-    .map((x) => x.a)
-    .filter((a) => {
-      const k = `${a.line}|${a.text}`;
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    })
-    .slice(0, max);
 }

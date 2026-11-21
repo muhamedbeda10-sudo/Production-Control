@@ -80,19 +80,26 @@ export function planLastVisit(i: LastVisitInput): LastVisitPlan {
   const scoped = i.view !== undefined ? viewStorageKey(i.storageKey, i.view) : null;
   const here = addressOf(i.pathname, i.qs);
   const ours = (saved: string | null): saved is string => !!saved && saved.startsWith(`${i.pathname}?`);
+  // an address kept before a key was forgotten still never reopens with it
+  const unforgotten = (saved: string): string => {
+    if (!i.forget?.length) return saved;
+    const q = new URLSearchParams(saved.slice(i.pathname.length + 1));
+    for (const k of i.forget) q.delete(k);
+    return addressOf(i.pathname, q.toString());
+  };
 
   // a screen with a line switch of its own, reached with no line named: the
   // line it was left on, as it was left there
   if (i.arriving && !qs && !line && i.lineMemory) {
     const saved = i.read(i.lineMemory.key);
-    if (ours(saved)) return { redirect: saved, save: [] };
+    if (ours(saved) && unforgotten(saved) !== here) return { redirect: unforgotten(saved), save: [] };
   }
 
   // a bare path reopens what was left on the tab — on landing only: a view
   // switch to the bare path (Consumables' Log) means that view, not the last one
   if (i.arriving && !qs) {
     const saved = i.read(i.storageKey);
-    if (ours(saved) && onLine(saved) !== here) return { redirect: onLine(saved), save: [] };
+    if (ours(saved) && onLine(unforgotten(saved)) !== here) return { redirect: onLine(unforgotten(saved)), save: [] };
   }
 
   // the view switch alone (the view, and what the switch carries) reopens

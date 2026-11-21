@@ -3,11 +3,10 @@
 import Link from "next/link";
 import { useMemo, useSyncExternalStore } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, Circle, Database, Info, Moon, Search, Sun, SunMoon, BarChart3 } from "lucide-react";
+import { AlertTriangle, Circle, Info, Moon, Sun, SunMoon, BarChart3 } from "lucide-react";
 import { LvPanelIcon, STAGE_ICON } from "@/components/icons";
-import { BarPopup } from "@/components/BarPopup";
 import { IconTag, IconTagSlot } from "@/components/Badge";
-import { Bullet, ChartCard, DeltaChip, Legend, RateBar, StatTile, TONE_TEXT, fmt, pct, pctOrDash } from "@/components/charts/kit";
+import { Bullet, ChartCard, DeltaChip, Legend, RateBar, StatTile, fmt, pct, pctOrDash } from "@/components/charts/kit";
 import { EfficiencyHeatmap } from "@/components/EfficiencyHeatmap";
 import { OutputChart, ProductivityTrendChart, VolumeChart } from "@/components/LazyCharts";
 import { LossWaterfallCard } from "@/components/LossWaterfallCard";
@@ -21,7 +20,7 @@ import { TableFrame, Th, useSheet } from "@/components/DataTable";
 import { stopDurationLabel, type DowntimeCause } from "@/lib/domain/downtime";
 import { paretoOf, efficiencyBand, type Stage } from "@/lib/domain/kpis";
 import { formatDate } from "@/lib/domain/format";
-import { LINE_LABEL, type ProductLine } from "@/lib/domain/lines";
+import type { ProductLine } from "@/lib/domain/lines";
 import { round1 } from "@/lib/domain/shifts";
 import type { LvStage } from "@/lib/domain/lv";
 import type { OutputByTypeData } from "@/lib/domain/outputByType";
@@ -199,84 +198,6 @@ export function ProductionDashboard({ view, req, range, beforeRange, more }: {
         <FocusModal view={view} focus={req.focus} day={req.focusDay} range={range} onClose={() => router.push(href({ focus: null, day: null }), { scroll: false })} />
       )}
     </div>
-  );
-}
-
-/** How far the data goes — attendance recorded, the last day, the output
- *  priced, output nobody booked hours against — in the bar's popup, so the
- *  page carries only the figures. Its icon warns while something is short. */
-export function DataCoveragePopup({ view, req, asOf, failed, beforeRange }: {
-  view: ProductionView; req: ProductionRequest; asOf: string; failed: readonly ProductLine[]; beforeRange: string | null;
-}) {
-  const c = view.coverage;
-  const items: { tone: "ok" | "warn" | "bad" | "muted" | "info"; text: React.ReactNode }[] = [
-    ...failed.map((l) => ({ tone: "bad" as const, text: `${LINE_LABEL[l]}: could not load — the figures are partial.` })),
-    { tone: c.share === null ? "muted" : c.share < 0.8 ? "warn" : "ok", text: `Attendance recorded on ${c.recordedDays} of ${c.workingDays} working days${c.share === null ? "" : ` (${pct(c.share)})`} — Fridays and holidays off, from the day recording began.` },
-    { tone: "muted", text: `Last recorded day: ${c.lastRecordISO ? formatDate(c.lastRecordISO) : "—"}.` },
-    ...(Object.entries(c.priced) as [ProductLine, number | null][]).map(([l, v]) => ({
-      tone: v === null ? "muted" as const : v < 0.95 ? "warn" as const : "ok" as const,
-      text: v === null ? `${LINE_LABEL[l]}: no output recorded.` : <>{LINE_LABEL[l]}: {pct(v)} of the output carries standard hours{v < 0.95 ? <> — the rest earns nothing and reads as slow (<Link href="/admin/standard-times" className="text-brand-ink font-semibold hover:underline">Standard Times</Link>)</> : ""}.</>,
-    })),
-    ...(view.figures.workedH > view.pricedFigures.workedH ? [{ tone: "warn" as const, text: `${fmt(round1(view.figures.workedH - view.pricedFigures.workedH), 1)} h booked in departments whose output carries no standard hours (n/p) — in the booked man-hours, left out of the efficiency.` }] : []),
-    ...(c.unmatched.unitDays > 0 ? [{ tone: "warn" as const, text: `${fmt(c.unmatched.earnedH, 1)} std-h of output on ${c.unmatched.dates.map((d) => formatDate(d)).join(", ")} with no attendance recorded — shown in the output chart, left out of the efficiency.` }] : []),
-    ...c.beforeTracking.map((b) => ({ tone: "muted" as const, text: `${LINE_LABEL[b.line]}: ${b.sinceISO ? `recording began ${formatDate(b.sinceISO)} — the days before are before tracking, not missing.` : "no attendance recorded yet."}` })),
-    ...(c.todayOpen ? [{ tone: "info" as const, text: "Now: today is still being logged." }] : []),
-    ...(req.clamped ? [{ tone: "warn" as const, text: "The period was adjusted to the floor's limits." }] : []),
-    { tone: "muted", text: beforeRange ? `Each tile is compared with ${beforeRange}.` : "No earlier stretch within the history kept — the tiles show no change." },
-    { tone: "muted", text: "Not set is read against today's workers list; efficiency by shift is not available — the Daily log records no shift." },
-  ];
-  const warns = items.filter((i) => i.tone === "warn" || i.tone === "bad").length;
-  const tone = failed.length > 0 ? "bad" : warns > 0 ? "warn" : "ok";
-  const DOT = { ok: "text-ok-fg", warn: "text-warn-fg", bad: "text-bad-fg", info: "text-info-fg", muted: "text-muted" } as const;
-  return (
-    <BarPopup icon={Database} label="Data" title="How far the data goes" sub={`${view.scopeName} · as of ${asOf}`} tone={tone} count={warns}>
-      <ul className="space-y-2 text-sm">
-        {items.map((i, n) => (
-          <li key={n} className="flex gap-2"><span className={`${DOT[i.tone]} shrink-0`} aria-hidden>●</span><span>{i.text}</span></li>
-        ))}
-      </ul>
-    </BarPopup>
-  );
-}
-
-/** Where the effort and the output parted — the unit-days with the most hours
- *  not earned, those unusually above the standard, and what moved the
- *  efficiency — in the bar's popup. */
-export function WorthALookPopup({ view, scope }: { view: ProductionView; scope: ProductionRequest["scope"] }) {
-  const gaps = view.gaps;
-  const above = gaps.filter((g) => g.kind === "above").length;
-  const w = view.hours;
-  return (
-    <BarPopup icon={Search} label="Worth a look" title="Worth a look" sub={`${view.scopeName} — where the effort and the output parted`} tone={gaps.length === 0 ? "ok" : above > 0 ? "warn" : "info"} count={gaps.length}>
-      <div className="space-y-4 text-sm">
-        {(w.change || w.biggest) && (
-          <div className="space-y-1">
-            {w.change && <p>{w.change.text}</p>}
-            {w.biggest && <p className="font-semibold">{w.biggest}</p>}
-          </div>
-        )}
-        {gaps.length === 0 ? <p className="text-muted">{view.figures.unitDays === 0 ? "No recorded day." : "Every recorded unit-day earned what it booked."}</p> : (
-          <ul className="space-y-2">
-            {gaps.map((g) => {
-              const b = efficiencyBand(g.efficiency);
-              return (
-                <li key={`${g.line}${g.unit}${g.dateISO}${g.kind}`}>
-                  <Link href={shiftsDayHref(g.line, g.dateISO)} className="flex items-baseline justify-between gap-2 hover:underline">
-                    <span className="min-w-0 truncate">
-                      {g.kind === "above" && <AlertTriangle size={13} className="inline me-1 text-warn-fg" aria-label="Unusually high" />}
-                      <span className="font-semibold">{unitLabel(g.line, g.unit)}</span>{scope === "all" ? ` · ${g.line}` : ""} · {formatDate(g.dateISO)}
-                    </span>
-                    <span className={`tabnum shrink-0 font-semibold ${b ? TONE_TEXT[b] : ""}`}>
-                      {g.kind === "gap" ? `${fmt(g.gapH, 1)} h not earned · ${pct(g.efficiency)}` : `${pct(g.efficiency)} — check the records`}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-    </BarPopup>
   );
 }
 

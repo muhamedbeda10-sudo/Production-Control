@@ -10,19 +10,17 @@ import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { PageHead } from "@/components/ui";
 import { PrintHeader } from "@/components/PrintHeader";
 import { Cockpit } from "@/components/Cockpit";
-import { CockpitDecisions, PrintDecisions } from "@/components/CockpitDecisions";
 import { LineSection } from "@/components/LineSection";
 import { LvPlanning } from "@/components/LvPlanning";
 import { PlantPlanning } from "@/components/PlantPlanning";
 import { DashboardBar } from "@/components/PlanningParts";
-import { DataCoveragePopup, ProductionDashboard, WorthALookPopup } from "@/components/ProductionDashboard";
+import { ProductionDashboard } from "@/components/ProductionDashboard";
 import { LoadFailed } from "@/components/DataTable";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
 import { factoryDayISO, parseISODate } from "@/lib/domain/dates";
 import { addDaysISO, slicerRangeLabel } from "@/lib/domain/dateSlicer";
 import { FLOOR_HISTORY_DAYS, floorDefault } from "@/lib/domain/floorKpis";
-import { mergeActions } from "@/lib/domain/plantKpis";
-import { dashboardActions, plantDashboardOf } from "@/lib/domain/plantDashboard";
+import { plantDashboardOf } from "@/lib/domain/plantDashboard";
 import { DashSections, DashboardLayoutProvider } from "@/components/DashboardLayout";
 import { dashboardLayoutFor } from "@/components/CustomChart";
 import { getDashboardSpec } from "@/lib/server/dashboardLayout";
@@ -75,7 +73,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
   const trv = tr && trView(tr, f, { floor });
   const lvv = lv && lvView(lv, f, { floor });
   const prodFailed = !prod || prod.failed.length === (req.scope === "all" ? 2 : 1);
-  const actions = dashboardActions(mergeActions(tr?.actions ?? [], lv?.actions ?? []), prod && !prodFailed ? prod.actions : null);
   const lastDay = (iso: string | null | undefined) => (floor && iso ? ` · last recorded day ${formatDate(iso)}` : "");
   const asOf = formatDateTime(now);
   const range = slicerRangeLabel(req.fromISO, req.toISO);
@@ -126,21 +123,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
   return (
     <DashboardLayoutProvider {...dash}>
     <div className="space-y-3">
-      <RememberLastVisit storageKey="dashboard:last" />
+      {/* the TR plan is never carried over: the page opens on this week's every time */}
+      <RememberLastVisit storageKey="dashboard:last" forget={["plan"]} />
       <PrintHeader title={`Dashboard — ${f.scope === "all" ? "whole plant" : PLANNING_SCOPE_LABEL[f.scope]}`} />
       <PageHead title="Dashboard" sub={plan ? "Will we make the plan, and what did the floor make" : "What did the floor make, at what efficiency"} />
       <DashboardBar f={f} req={req} plan={plan} planNos={tr?.week.planNos ?? []} currentPlan={tr?.week.currentPlanNo ?? null} activePlan={tr?.week.planNo ?? null} asOf={asOf} hiddenFilters={layout.filters.hidden} explicitAll={Object.keys(layout.filters.defaults).length > 0}
         period={floor ? {
           min: addDaysISO(todayISO, -(FLOOR_HISTORY_DAYS - 1)), max: todayISO, today: todayISO, marks, defaultRange: floorDefault(todayISO),
         } : null}
-        actions={
-          <>
-            {prod && !prodFailed && <DataCoveragePopup view={prod.view} req={req} asOf={asOf} failed={prod.failed} beforeRange={beforeRange} />}
-            {prod && !prodFailed && <WorthALookPopup view={prod.view} scope={req.scope} />}
-            <CockpitDecisions actions={actions} />
-          </>
-        } />
-      <PrintDecisions actions={actions} />
+      />
 
       <DashSections sections={sections} />
     </div>
