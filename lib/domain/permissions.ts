@@ -74,7 +74,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
   {
     name: "Close-out",
     perms: [
-      { key: "closeout.edit", label: "Close-out log — record", desc: "Type the ERP MO and move the status of the Close-out log's transformer rows (Done once it is closed on the ERP), edit and delete them and keep their notes — the log is kept by hand, nothing is read from the ERP" },
+      { key: "closeout.edit", label: "Closed log — record", desc: "Type the ERP MO and move the status of the Close-out log's transformer rows (Done once it is closed on the ERP), edit and delete them and keep their notes — the log is kept by hand, nothing is read from the ERP" },
     ],
   },
   {

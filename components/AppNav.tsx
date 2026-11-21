@@ -95,7 +95,7 @@ const MATERIAL_PLACES: Place[] = [
 const TRACKER_PLACES: Place[] = [
   { href: "/tracker", label: "Plan Tracker", icon: Table2, title: "One row per order, every stage" },
   { href: "/handover", label: "Daily log", icon: BookOpenCheck, title: "Every entry the floor recorded, as the tracker adds them up — an admin corrects them here" },
-  { href: "/closeout", label: "Close-out log", icon: Boxes, title: "The daily close-out log on the ERP, kept by hand" },
+  { href: "/closeout", label: "Closed log", icon: Boxes, title: "The daily close-out log on the ERP, kept by hand" },
 ];
 // the Shifts page's views — one page, its panes kept mounted so a draft
 // survives a switch; each is the page's ?view=, the day and line kept
@@ -136,7 +136,7 @@ const DRAWER_VIEWS: Item[] = [
   { href: "/dashboards/closeout", label: "Closed dashboard", icon: ChartColumnBig },
   { href: "/shifts?view=downtime", label: "Machine stops", icon: Wrench },
   { href: "/handover", label: "Daily log", icon: BookOpenCheck },
-  { href: "/closeout", label: "Close-out log", icon: Boxes },
+  { href: "/closeout", label: "Closed log", icon: Boxes },
   { href: "/physical", label: "Physical Material", icon: Warehouse },
   { href: "/consumables", label: "Consumables", icon: PackageMinus },
   { href: "/chat", label: "Chat", icon: MessagesSquare },

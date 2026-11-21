@@ -162,7 +162,7 @@ export const REPORT_IDEAS: readonly ReportIdea[] = [
     spec: {
       sheets: [
         { sheet: "closeout_daily", tab: "Closed by day" },
-        { sheet: "closeout_log", tab: "Close-out log" },
+        { sheet: "closeout_log", tab: "Closed log" },
       ],
       period: "lastWeek",
       style: { title: "Weekly close-out" },
