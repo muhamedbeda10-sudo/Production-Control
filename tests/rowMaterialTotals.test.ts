@@ -16,14 +16,19 @@ const items = [
 ];
 
 describe("rowMaterialTotals", () => {
-  it("multiplies the order's figure per unit by the row's units, the BOM's where none is set", () => {
+  it("multiplies the order's actual per unit by the row's units; no actual reads as not set, never the BOM's", () => {
     const { lines, missing } = rowMaterialTotals([{ mo: "pf01/mo/1", item: "Tank", qty: 3 }], items);
     expect(missing).toEqual([]);
     expect(lines).toEqual([
-      { code: "ST-2", name: "Steel 2mm", uom: "kg", qty: 37.5, fromBom: false },
-      { code: "WLD", name: "Wire", uom: "kg", qty: 1.5, fromBom: true },
-      { code: "EXTRA", name: "Bolt", uom: "", qty: 12, fromBom: false },
+      { code: "ST-2", name: "Steel 2mm", uom: "kg", qty: 37.5, bomQty: 30, unset: 0 },
+      { code: "WLD", name: "Wire", uom: "kg", qty: null, bomQty: 1.5, unset: 1 },
+      { code: "EXTRA", name: "Bolt", uom: "", qty: 12, bomQty: 0, unset: 0 },
     ]);
+  });
+
+  it("an actual set to 0 is 0, not unset", () => {
+    const { lines } = rowMaterialTotals([{ mo: "PF01/MO/2", item: "Tank", qty: 4 }], items);
+    expect(lines.find((l) => l.code === "WLD")).toMatchObject({ qty: 0, unset: 0 });
   });
 
   it("adds up several rows, each with its own order's figures; a 0 stays 0", () => {
@@ -33,7 +38,8 @@ describe("rowMaterialTotals", () => {
     ], items);
     const by = Object.fromEntries(lines.map((l) => [l.code, l]));
     expect(by["ST-2"].qty).toBe(36);
-    expect(by["WLD"]).toMatchObject({ qty: 1, fromBom: true });
+    // set to 0 on MO/2, not set on MO/1: the total cannot be told — not set on 1 of 2
+    expect(by["WLD"]).toMatchObject({ qty: null, unset: 1 });
     expect(by["EXTRA"].qty).toBe(8);
   });
 
