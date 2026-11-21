@@ -5,7 +5,7 @@ import { History } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { EmptyState } from "@/components/primitives";
 import { ErrorState, TableFrame, Th } from "@/components/DataTable";
-import { IconTag, IconTagSlot, ShiftTag } from "@/components/Badge";
+import { IconTag, IconTagSlot } from "@/components/Badge";
 import { MoCode } from "@/components/ui";
 import { FLOOR_HISTORY_READ, floorHistoryQuery, floorHistoryTotals, type FloorHistoryScope } from "@/lib/domain/floorHistory";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
@@ -74,7 +74,7 @@ function Records({ records, more, since, unit, several }: FloorHistory & { unit:
               <Th label="By" hint="Who typed it" />
               <Th label="Qty" hint="The pieces recorded — a minus is a figure taken back" num />
               {several && <Th label="MO" />}
-              <Th label="Counts on" hint="The day and shift the pieces count on — the night shift's are typed the next morning" />
+              <Th label="Counts on" hint="The day the pieces count on" />
               <Th label="From" hint="The screen the record was typed on" />
               <Th label="Note" />
             </tr>
@@ -96,10 +96,7 @@ function Records({ records, more, since, unit, several }: FloorHistory & { unit:
                 <td className={`p-2 tabnum font-bold ${r.removed ? "line-through" : r.qty < 0 ? "text-bad-fg" : "text-ok-fg"}`}>{r.qty > 0 ? `+${r.qty}` : r.qty}</td>
                 {several && <td className="p-2 whitespace-nowrap"><MoCode mo={r.mo} className="text-xs font-semibold" /></td>}
                 <td className="p-2 whitespace-nowrap">
-                  <span className="inline-flex items-center gap-1.5">
-                    <IconTagSlot><ShiftTag shift={r.shift} /></IconTagSlot>
-                    <span className="tabnum">{formatDate(r.dayISO)}</span>
-                  </span>
+                  <span className="tabnum">{formatDate(r.dayISO)}</span>
                 </td>
                 <td className="p-2 whitespace-nowrap">{r.from}</td>
                 <td className="p-2 text-sm text-muted min-w-40">{r.note || "—"}</td>

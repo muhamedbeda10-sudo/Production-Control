@@ -4,7 +4,6 @@ import { currentPlanNo, type PlanWindow } from "@/lib/domain/findPlan";
 import { factoryToday } from "@/lib/domain/dates";
 import { DEFAULTS } from "@/lib/domain/constants";
 import { DEFAULT_SHIFT_HOURS, type ShiftHours } from "@/lib/domain/shifts";
-import { parseRecordWindows } from "@/lib/domain/recordingSlot";
 import { loadPlans, loadSettingsRow } from "./loads";
 
 export async function getSettings() {
@@ -18,9 +17,6 @@ export async function getSettings() {
     shiftLongH: s?.shiftLongH ?? DEFAULT_SHIFT_HOURS.long,
     overtimeH: s?.overtimeH ?? DEFAULT_SHIFT_HOURS.overtime,
     nightOvertimeH: s?.nightOvertimeH ?? DEFAULT_SHIFT_HOURS.nightOvertime!,
-    // the plant's recording windows — its starting two where none are kept
-    recordWindows: parseRecordWindows(s?.recordWindows),
-    recordWindowsSet: s?.recordWindows != null,
     aiRing: s?.aiRing ?? null,
     aiRingLook: s?.aiRingLook ?? null,
     aiHeadTools: s?.aiHeadTools ?? null,

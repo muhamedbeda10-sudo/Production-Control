@@ -8,8 +8,6 @@ import { formatDate } from "@/lib/domain/format";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { canEditDept, getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { getFabFloorList, getFloorList, getLvFloorList } from "@/lib/server/floorList";
-import { getRecordingCalendar } from "@/lib/server/recordingSlot";
-import { RecordingSlotChip } from "@/components/RecordingSlotChip";
 import { TRACKER_RECORD_DEPT, isFloorRecordDept } from "@/lib/domain/constants";
 import { isLvFloorStage, lvDeptPermKey, type LvStage } from "@/lib/domain/lv";
 import { reminderDeptLabel, reminderReceivers, reminderTargets, type ReminderLine } from "@/lib/domain/floorReminder";
@@ -48,9 +46,8 @@ export async function FloorDeptPage({ dept, title, sub, lvStage }: {
       <PageHead title={title} sub={`${sub} · ${formatDate(dayISO)}`} />
     </>
   );
-  // the lines this department records — none on the panels' first stage
+  // the transformers' first stage: its lines are the weekly plan's
   const fab = !lvStage && dept === TRACKER_RECORD_DEPT;
-  const records = lvStage ? isLvFloorStage(lvStage) : fab || isFloorRecordDept(dept);
   // the reminders: this department's name in the ledger, the ones before it
   // it can remind, and whether a later one can remind it
   const remindLine: ReminderLine = lvStage ? "LV" : "TR";
@@ -58,16 +55,14 @@ export async function FloorDeptPage({ dept, title, sub, lvStage }: {
   // only whoever records here sends one — or reads what waits on the department
   const targets = canEdit ? reminderTargets(remindLine, remindDept) : [];
   const reminded = !!user && canEdit && reminderReceivers(remindLine).includes(remindDept);
-  const [lines, calendar, incoming, sent] = await Promise.all([
+  const [lines, incoming, sent] = await Promise.all([
     lvStage ? (isLvFloorStage(lvStage) ? getLvFloorList(lvStage, dayISO) : null) : fab ? getFabFloorList(dayISO) : isFloorRecordDept(dept) ? getFloorList(dept, dayISO, { preview: canEdit }) : null,
-    // whoever records sees the day and shift a figure typed now lands on
-    canEdit && records ? getRecordingCalendar() : null,
     // the bar's own read of this person's open reminders (shared in the request), narrowed to this department
     reminded ? openRemindersFor(user).then((all) => all.filter((r) => r.line === remindLine && r.toDept === remindDept).length) : 0,
     targets.length > 0 ? sentReminders(remindLine, remindDept) : [],
   ]);
   const tools = incoming > 0 || targets.length > 0 ? <FloorReminderTools line={remindLine} dept={remindDept} targets={targets} incoming={incoming} sent={sent} /> : undefined;
-  if (lines) return <>{head}<FloorList data={lines} canEdit={canEdit} slotChip={calendar ? <RecordingSlotChip {...calendar} /> : undefined} tools={tools} /></>;
+  if (lines) return <>{head}<FloorList data={lines} canEdit={canEdit} tools={tools} /></>;
   // a page with no lines (the panels' Punching) carries the reminders in a bar of its own
   return (
     <>

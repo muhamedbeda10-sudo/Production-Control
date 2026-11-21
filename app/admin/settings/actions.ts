@@ -3,8 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/server/auth";
-import { Prisma } from "@prisma/client";
-import { inClockOrder, recordWindowsError, toRecordWindow, type RecordWindow } from "@/lib/domain/recordingSlot";
 import { DEFAULTS } from "@/lib/domain/constants";
 
 // Plant-wide settings: the switches on the Settings row (id 1), which also
@@ -49,41 +47,6 @@ export async function saveShiftHours(formData: FormData): Promise<SettingsAction
   });
   // the day's man-hours are recomputed as they are read, so every screen that
   // shows them wants refreshing
-  for (const p of ["/admin/settings", "/admin/workers", "/shifts", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/admin/standard-times"]) revalidatePath(p);
-  return { ok: true };
-}
-
-/** The plant's recording windows (lib/domain/recordingSlot.ts): which shift
- *  and day a production record counts on by the time it is typed — or, with
- *  reset, back to the two the plant started with. It changes where records
- *  made from now on land; the ones already on the Daily log keep their day
- *  and shift (an admin corrects those there). */
-export async function saveRecordWindows(formData: FormData): Promise<SettingsActionResult> {
-  const guard = await requireAdmin();
-  if (guard.error) return { ok: false, error: guard.error };
-
-  let windows: RecordWindow[] | null = null;
-  if (formData.get("reset") !== "1") {
-    let raw: unknown;
-    try {
-      raw = JSON.parse(String(formData.get("windows") ?? ""));
-    } catch {
-      return { ok: false, error: "The recording windows could not be read — refresh the page." };
-    }
-    if (!Array.isArray(raw)) return { ok: false, error: "The recording windows could not be read — refresh the page." };
-    const read = raw.map(toRecordWindow);
-    if (!read.every((w): w is RecordWindow => w !== null)) return { ok: false, error: "Each window needs a start, an end, a shift and a day." };
-    const error = recordWindowsError(read);
-    if (error) return { ok: false, error };
-    windows = inClockOrder(read);
-  }
-  const recordWindows = windows === null ? Prisma.DbNull : (windows as unknown as Prisma.InputJsonValue);
-  await prisma.settings.upsert({
-    where: { id: 1 },
-    create: { id: 1, leadCut: DEFAULTS.leadCut, leadWeld: DEFAULTS.leadWeld, capacityPerItem: DEFAULTS.capacityPerItem, dailyTarget: DEFAULTS.dailyTarget, recordWindows },
-    update: { recordWindows },
-  });
-  // every page that records shows where a figure typed now lands
-  for (const p of ["/admin/settings", "/tracker", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/worklist/bending"]) revalidatePath(p);
+  for (const p of ["/admin/workers", "/shifts", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/admin/standard-times"]) revalidatePath(p);
   return { ok: true };
 }

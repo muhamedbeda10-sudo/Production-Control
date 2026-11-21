@@ -14,7 +14,6 @@ import { loadAllHandoverOf, loadMasterOrdersOf, type LedgerRow } from "./loads";
 import { getLvTracker } from "./lvTracker";
 import { getWeekPlansAsking } from "./weeklyPlanTracker";
 import { getRecordingSlot, type LedgerSlot } from "./recordingSlot";
-import type { RecordingSlot } from "@/lib/domain/recordingSlot";
 
 // A Floor page's lines to record on (lib/domain/floorList.ts): what the
 // department before handed over and this one has not done yet. The figures
@@ -48,18 +47,14 @@ export interface FloorListData {
   /** What each weekly plan still asks at this stage, "mo|item" → pieces, the
    *  oldest plan first — a transformer line's figure fills these first. */
   weekNeeds: Record<string, number>[];
-  /** The day and shift a record made now counts on — what "recorded today" reads — and whether that day is today. */
-  recording: RecordingSlot & { today: boolean };
+  /** The day a record made now counts on — what "recorded today" reads — and whether that day is today. */
+  recording: { dayISO: string; today: boolean };
   /** The Plan Tracker types this department too (the panels' Bending): the one total, from either screen. */
   trackerTypes?: boolean;
 }
 
-/** The records on the day and shift being recorded now (the plant's
- *  recording windows): in the morning the night shift's of the working day
- *  before — what is being typed — later today's day shift's. */
-const onSlot = (slot: LedgerSlot) => ({ date: slot.date, ...(slot.shift === "S9" ? { OR: [{ shift: "S9" }, { shift: null }] } : { shift: slot.shift }) });
-/** Whether a row's shift is the slot's — a row with none (an import, one dated by hand) reads with the day shift's. */
-const slotShift = (slot: LedgerSlot, shift: string | null) => (shift ?? "S9") === slot.shift;
+/** The records on the day being recorded now — today's, whatever shift an older row carries. */
+const onSlot = (slot: LedgerSlot) => ({ date: slot.date });
 
 /** The records a person typed: on a Floor page, the Plan Tracker or a machine card — not an import, a transfer entered from its note or a return. */
 const TYPED_SOURCES = ["floor", "tracker", "worklist"];
@@ -161,7 +156,7 @@ export async function getFloorList(dept: FloorDept, dayISO: string, { preview = 
   // at this department's stage — the spread fills those first (spreadWeeksFirst)
   const merged = preview ? lines.filter((l) => l.rows.length > 1 && l.waiting > 0) : [];
   const weeks = merged.length > 0 ? await withLine("TR", () => getWeekPlansAsking([...new Set(merged.flatMap((l) => l.rows.map((r) => r.mo)))])) : [];
-  return { line: "TR", dept, label: deptLabel(dept), fromLabel: deptLabel(from), lines, weekNeeds: weekNeedsOf(weeks, dept, merged), recording: { dayISO: slot.dayISO, shift: slot.shift, today: slot.dayISO === dayISO } };
+  return { line: "TR", dept, label: deptLabel(dept), fromLabel: deptLabel(from), lines, weekNeeds: weekNeedsOf(weeks, dept, merged), recording: { dayISO: slot.dayISO, today: slot.dayISO === dayISO } };
 }
 
 /** Fabrication's lines for the day — the transformers' first stage, which
@@ -186,7 +181,7 @@ export async function getFabFloorList(dayISO: string): Promise<FloorListData> {
   const merged = lines.filter((l) => l.rows.length > 1 && l.waiting > 0);
   return {
     line: "TR", dept: "Cut", label: deptLabel("Cut"), fromLabel: "the weekly plan", lines, weekNeeds: weekNeedsOf(weeks, "Cut", merged),
-    recording: { dayISO: slot.dayISO, shift: slot.shift, today: slot.dayISO === dayISO }, plan: { leadDays: settings.leadCut },
+    recording: { dayISO: slot.dayISO, today: slot.dayISO === dayISO }, plan: { leadDays: settings.leadCut },
   };
 }
 
@@ -210,7 +205,7 @@ export async function getLvFloorList(stage: LvFloorStage, dayISO: string): Promi
   for (const e of entries) {
     if (!e.mo) continue;
     const d = dayNumber(e.date);
-    push(dated, `${e.mo}|${e.item}|${e.dept}`, { d, qty: e.qty, now: d === slotNo && slotShift(slot, e.shift), typed: TYPED_SOURCES.includes(e.source) && e.createdAt.getTime() >= dayStart });
+    push(dated, `${e.mo}|${e.item}|${e.dept}`, { d, qty: e.qty, now: d === slotNo, typed: TYPED_SOURCES.includes(e.source) && e.createdAt.getTime() >= dayStart });
   }
   // a unit's records at a step: a whole-box record counts for each of its parts (lvLedgerKeys)
   // — on a part a box takes several of, as that many pieces a box
@@ -229,5 +224,5 @@ export async function getLvFloorList(stage: LvFloorStage, dayISO: string): Promi
       return { today: sum(here, "now"), typed: sum(here, "typed"), ...floorWait(at(mo, item, steps[steps.indexOf(stage) - 1]), sum(here), dayNo) };
     },
   );
-  return { line: "LV", dept: stage, label: `LV ${LV_STAGE_LABEL[stage]}`, fromLabel: LV_STAGE_LABEL[lvStageBefore(stage)], lines, weekNeeds: [], recording: { dayISO: slot.dayISO, shift: slot.shift, today: slot.dayISO === dayISO }, ...(isLvTrackerStage(stage) ? { trackerTypes: true } : {}) };
+  return { line: "LV", dept: stage, label: `LV ${LV_STAGE_LABEL[stage]}`, fromLabel: LV_STAGE_LABEL[lvStageBefore(stage)], lines, weekNeeds: [], recording: { dayISO: slot.dayISO, today: slot.dayISO === dayISO }, ...(isLvTrackerStage(stage) ? { trackerTypes: true } : {}) };
 }

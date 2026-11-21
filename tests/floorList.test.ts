@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({
   ledger: vi.fn(),
   weeks: vi.fn(),
   lvTracker: vi.fn(),
-  // the day and shift a record made now lands on — stubbed, so no test depends on the hour it runs at
+  // the day a record made now lands on — stubbed, so no test depends on the day it runs on
   slot: vi.fn(),
   settings: vi.fn(),
   lines: [] as string[],
@@ -32,7 +32,7 @@ vi.mock("@/lib/server/line", () => ({
 
 import { getFabFloorList, getFloorList, getLvFloorList } from "@/lib/server/floorList";
 
-const slotOf = (dayISO: string, shift: string) => ({ dayISO, shift, date: new Date(`${dayISO}T00:00:00.000Z`) });
+const slotOf = (dayISO: string) => ({ dayISO, shift: null, date: new Date(`${dayISO}T00:00:00.000Z`) });
 
 const order = (mo: string, over: Record<string, unknown> = {}) => ({
   mo, bom: "B-1", line: "TR", status: "open", planQty: 10, kva: "1000", rating: "13.8/0.4", urgent: false, priority: false, holdAt: null,
@@ -46,7 +46,7 @@ beforeEach(() => {
   h.lines.length = 0;
   h.orders.mockResolvedValue([order("MO-1"), order("MO-2"), order("MO-9", { status: "closed" })]);
   h.weeks.mockResolvedValue([]);
-  h.slot.mockResolvedValue(slotOf("2026-11-18", "S9"));
+  h.slot.mockResolvedValue(slotOf("2026-11-18"));
   h.settings.mockResolvedValue({ leadCut: 4 });
   // what was recorded on the day and shift being recorded now: MO-1's two welded
   h.prisma.handoverEntry.groupBy.mockImplementation(async ({ where }: { where: { dept: string } }) => (where.dept === "Welding" ? [{ mo: "MO-1", item: "TN", _sum: { qty: 2 } }] : []));
@@ -69,25 +69,14 @@ describe("getFloorList — a transformer department's lines", () => {
     // department's own rows, on the day a record made now lands on
     expect(h.ledger).toHaveBeenCalledWith("TR");
     expect(h.prisma.handoverEntry.groupBy).toHaveBeenCalledTimes(2);
-    expect(h.prisma.handoverEntry.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { mo: { not: null }, dept: "Welding", date: new Date("2026-11-18T00:00:00.000Z"), OR: [{ shift: "S9" }, { shift: null }], item: { notIn: ["PNL"] } } }));
+    expect(h.prisma.handoverEntry.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { mo: { not: null }, dept: "Welding", date: new Date("2026-11-18T00:00:00.000Z"), item: { notIn: ["PNL"] } } }));
     // and what a person typed on the factory's day — by when it was typed, whatever shift it counts on
     // (Cairo's midnight of the 18th is 22:00 UTC on the 17th)
     expect(h.prisma.handoverEntry.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { mo: { not: null }, dept: "Welding", source: { in: ["floor", "tracker", "worklist"] }, createdAt: { gte: new Date("2026-11-17T22:00:00.000Z") }, item: { notIn: ["PNL"] } } }));
     expect(d.lines[0]).toMatchObject({ typed: 2 });
-    expect(d.recording).toEqual({ dayISO: "2026-11-18", shift: "S9", today: true });
+    expect(d.recording).toEqual({ dayISO: "2026-11-18", today: true });
     // Shot Blast's page counts none of the welding
     expect((await getFloorList("ShotBlast", "2026-11-18")).lines[0]).toMatchObject({ received: 2, today: 0 });
-  });
-
-  it("before the morning cut-off, counts what was recorded on the night shift of the working day before", async () => {
-    h.slot.mockResolvedValue(slotOf("2026-11-17", "S11"));
-    const d = await getFloorList("Welding", "2026-11-18");
-    // the night's rows of the day before alone: that day's own day-shift records are not this morning's
-    expect(h.prisma.handoverEntry.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { mo: { not: null }, dept: "Welding", date: new Date("2026-11-17T00:00:00.000Z"), shift: "S11", item: { notIn: ["PNL"] } } }));
-    expect(d.recording).toEqual({ dayISO: "2026-11-17", shift: "S11", today: false });
-    expect(d.lines[0].today).toBe(2);
-    // the waits are still counted to today
-    expect(d.lines[0]).toMatchObject({ sinceISO: "2026-11-10", ageDays: 8 });
   });
 
   it("reads each line's wait off the ledger — the oldest piece the department before handed over and this one has not done", async () => {
@@ -147,7 +136,7 @@ describe("getFabFloorList — Fabrication's lines, from the weekly plans", () =>
       [day("2026-11-22", "MO-2", 4, 0), day("2026-11-23", "MO-3", 5, 0), day("2026-11-20", "MO-9", 3, 0)], // due 18 Nov: today's; 19 Nov: not yet; a closed order
     ]);
     const d = await getFabFloorList("2026-11-18");
-    expect(d).toMatchObject({ line: "TR", dept: "Cut", label: "Fabrication", plan: { leadDays: 4 }, recording: { dayISO: "2026-11-18", shift: "S9", today: true } });
+    expect(d).toMatchObject({ line: "TR", dept: "Cut", label: "Fabrication", plan: { leadDays: 4 }, recording: { dayISO: "2026-11-18", today: true } });
     expect(d.lines).toHaveLength(1);
     expect(d.lines[0]).toMatchObject({ key: "B-1|TN", received: 20, done: 6, waiting: 6, today: 1, sinceISO: "2026-11-10", ageDays: 8 });
     expect(d.lines[0].rows.map((r) => [r.mo, r.done, r.waiting, r.takeBack, r.today, r.ageDays])).toEqual([["MO-1", 6, 2, 4, 1, 8], ["MO-2", 0, 4, 0, 0, 0]]);
@@ -206,25 +195,21 @@ describe("getLvFloorList — a panel stage's lines", () => {
     expect(h.prisma.handoverEntry.findMany).not.toHaveBeenCalled();
   });
 
-  it("before the morning cut-off, counts the night shift's records of the working day before as recorded now", async () => {
-    h.slot.mockResolvedValue(slotOf("2026-11-17", "S11"));
+  it("counts every record of today as recorded now, whatever shift an older row carries", async () => {
     h.lvTracker.mockResolvedValue([panel("P-1", { punch: 8, bend: 6 })]);
     h.prisma.handoverEntry.findMany.mockResolvedValue([
       entry("P-1", "PNL", "Punching", 8, "2026-11-12"),
-      // yesterday's day shift, yesterday's night (typed this morning), a row of yesterday with no shift, and a row of today
-      entry("P-1", "PNL", "Bending", 2, "2026-11-17", "S9"), entry("P-1", "PNL", "Bending", 2, "2026-11-17", "S11"), entry("P-1", "PNL", "Bending", 1, "2026-11-17", null), entry("P-1", "PNL", "Bending", 1, "2026-11-18", "S9"),
+      // yesterday's row, and today's: one with a day shift, one with a night shift, one with none
+      entry("P-1", "PNL", "Bending", 2, "2026-11-17", "S9"), entry("P-1", "PNL", "Bending", 1, "2026-11-18", "S9"), entry("P-1", "PNL", "Bending", 2, "2026-11-18", "S11"), entry("P-1", "PNL", "Bending", 1, "2026-11-18", null),
     ]);
     const bend = await getLvFloorList("Bending", "2026-11-18");
-    expect(bend.recording).toEqual({ dayISO: "2026-11-17", shift: "S11", today: false });
-    expect(bend.lines.map((l) => [l.key, l.done, l.today, l.ageDays])).toEqual([["P-1|PNL", 6, 2, 6]]);
-    // on the day shift's slot a row with no shift counts with it: an import or a row dated by hand is still today's
-    h.slot.mockResolvedValue(slotOf("2026-11-17", "S9"));
-    expect((await getLvFloorList("Bending", "2026-11-18")).lines[0].today).toBe(3);
+    expect(bend.recording).toEqual({ dayISO: "2026-11-18", today: true });
+    expect(bend.lines.map((l) => [l.key, l.done, l.today])).toEqual([["P-1|PNL", 6, 4]]);
   });
 
   it("keeps a stage's line for the day once its night-shift figure, typed this morning, is off the slot", async () => {
-    // typed at 07:56 Cairo for the night shift of the 17th; the slot has turned to the 18th's day shift
-    h.slot.mockResolvedValue(slotOf("2026-11-18", "S9"));
+    // an older row: typed at 07:56 Cairo on the 18th for the night shift of the 17th
+    h.slot.mockResolvedValue(slotOf("2026-11-18"));
     h.lvTracker.mockResolvedValue([panel("P-1", { punch: 8, bend: 8 })]);
     h.prisma.handoverEntry.findMany.mockResolvedValue([
       entry("P-1", "PNL", "Punching", 8, "2026-11-12"),

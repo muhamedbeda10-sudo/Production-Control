@@ -73,13 +73,10 @@ model PlanSchedule {
 model HandoverEntry {
   id     Int      @id @default(autoincrement())
   date   DateTime // work date (day-only granularity)
-  // The shift the pieces were made on: S9 day | S11 night. Set by WHEN the
-  // record is made, by the plant's recording windows (Settings.recordWindows,
-  // lib/domain/recordingSlot.ts): the day shift is recorded as it works, the
-  // night shift the next morning — out of the box a record made before 10:00
-  // counts on the night shift of the working day before it. An admin corrects
-  // it on the Daily log. Null where nobody can say: imports, transfers,
-  // and rows re-dated or dated by hand before the column existed.
+  // The shift the pieces were made on: S9 day | S11 night — on the older rows
+  // only. A record made now counts on the day it is typed, with no shift
+  // (lib/domain/recordingSlot.ts): null on every new row, as on imports,
+  // transfers and rows dated by hand.
   shift  String?
   dept   String // Cut | Welding
   bom    String // raw as entered (may be auto-corrected at entry time)
@@ -428,15 +425,11 @@ model Settings {
   overtimeH   Float @default(3)
   nightOvertimeH Float @default(3)
   // Read by nothing any more: the morning cut-off kept for an hour before
-  // the recording windows below replaced it. What a record counts on by the
-  // time it is typed is recordWindows.
+  // the recording windows below replaced it.
   nightRecordUntil String @default("10:00")
-  // The plant's recording windows (lib/domain/recordingSlot.ts), set under
-  // Admin → Settings: [{ from, to, shift, day }] — a stretch of the factory
-  // clock, the shift a production record typed in it counts on (S9 | S11),
-  // and whether that is the same day's ("today") or the working day
-  // before's ("before"). Null: the starting two — 00:00–10:00 the night
-  // shift of the working day before, 10:00–24:00 the day shift of the same day.
+  // Read by nothing any more: the recording windows that once said which day
+  // and shift a record typed at an hour counted on. A record now counts on the
+  // day it is typed, with no shift (lib/domain/recordingSlot.ts).
   recordWindows Json?
 
   // The AI ring's tiles for the plant ("report,chart,…", lib/domain/aiRing) —

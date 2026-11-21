@@ -118,14 +118,11 @@ function RecordBox({ id, at, label, save, hintOf }: {
   );
 }
 
-export function FloorList({ data, canEdit, slotChip, tools }: {
+export function FloorList({ data, canEdit, tools }: {
   data: FloorListData;
   canEdit: boolean;
   /** The page's buttons at the end of the bar — the Floor's reminders (components/FloorReminders.tsx). */
   tools?: React.ReactNode;
-  /** The day and shift a figure typed now lands on (components/RecordingSlotChip) — for whoever records;
-   *  beside the search, so a phone shows it without opening the filters. */
-  slotChip?: React.ReactNode;
 }) {
   const [recordInOrder, fillOrderDialog] = useFillOrderGuard();
   // the bar's filters, kept per department (and line) while the tab is open
@@ -188,11 +185,10 @@ export function FloorList({ data, canEdit, slotChip, tools }: {
   const narrowed = barOn || part !== "";
   const clear = () => { setQ(""); setPart(""); setDesc(""); setWait(""); setUrgent(""); setHeld(""); setTodayOnly(""); };
   const today = data.lines.reduce((s, l) => s + l.today, 0);
-  // the day and shift a figure typed now lands on: in the morning the night shift's of the working day before
-  const night = data.recording.shift === "S11";
+  // the day a figure typed now lands on: today (lib/domain/recordingSlot.ts)
   const onToday = data.recording.today;
-  const nowWords = onToday && !night ? "today" : `on ${onToday ? "today" : formatDayShort(data.recording.dayISO)}'s ${night ? "night" : "day"} shift`;
-  const nowLabel = night ? "Night" : onToday ? "Today" : formatDayShort(data.recording.dayISO);
+  const nowWords = onToday ? "today" : `on ${formatDayShort(data.recording.dayISO)}`;
+  const nowLabel = onToday ? "Today" : formatDayShort(data.recording.dayISO);
 
   const toggle = (key: string) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
@@ -332,7 +328,7 @@ export function FloorList({ data, canEdit, slotChip, tools }: {
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} target={rowMenu.menu.target} onClose={rowMenu.close} />}
       {historyOf && <FloorHistoryModal scope={historyOf.scope} name={historyOf.name} dept={data.label} onClose={closeHistory} />}
       <p className="sr-only" role="status">{said}</p>
-      <FilterBar count={shown.length} total={pool.length} onReset={clear} hasActive={narrowed} head={<><SearchBox value={q} onChange={setQ} placeholder={lv ? "Search MO / BOM / part…" : "Search BOM / MO / component…"} share />{slotChip}</>} actions={tools}>
+      <FilterBar count={shown.length} total={pool.length} onReset={clear} hasActive={narrowed} head={<><SearchBox value={q} onChange={setQ} placeholder={lv ? "Search MO / BOM / part…" : "Search BOM / MO / component…"} share /></>} actions={tools}>
         {descriptions.length > 1 && <FilterSelect label={lv ? "Product" : "Rating"} value={description} onChange={setDesc} options={descriptions} />}
         <FilterSelect
           label={plan ? "Late" : "Waited"} value={minWait ? String(minWait) : ""} onChange={setWait}

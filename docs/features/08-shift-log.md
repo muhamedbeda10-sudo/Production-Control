@@ -57,7 +57,7 @@ There is no figure per machine: every machine is priced and planned with the sta
 **Shift hours** (Shifts → Shift hours, admin): what the day shift, the night shift and each shift's overtime are worth.
 Every man-hour the app counts is measured with them — the shift log's day, a machine's crew, the figure the standard times are calibrated against — so a new roster is a setting, not a code change.
 A day already recorded keeps the shift it was recorded under and is re-counted with the new hours.
-Which shift a production record counts on by the time it is typed is not set here: it is the recording windows' (Admin → Settings, see [Daily log](02-daily-log.md)).
+A production record carries no shift: it counts on the day it is typed (see [Daily log](02-daily-log.md)).
 **Machines & lines** (Tools → Machines, `machines.manage`): the plant's machines by department — code, name, work centre (every laser and punch is "Cutting"; bending, fins, tubes, roll blank; a paint line or shot-blast cabinet is a "Line"), hours a day, retire / bring back — seeded from the fabrication list.
 The plant's ten-odd **bending presses are one machine** (`BND-1`) for now: one queue, one load.
 Hours a day are seeded from the capacity sheet's own crews (laser 15 + bending 8 + fin folding 10 people on the 11-hour shift → 15 h a machine, 88 for bending, 110 for fins; 22 a shot-blast cabinet, 159.5 a paint line), so fabrication totals the 363 man-hours a day the sheet states.
