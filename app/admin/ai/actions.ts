@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/server/auth";
@@ -9,12 +8,10 @@ import { AI_CALLS_RANGE, AI_EFFORT_LABEL, AI_MODELS, aiModel, isAiEffort } from 
 import { apiKeyOf, getAiSettings } from "@/lib/server/ai/access";
 import { testReader } from "@/lib/server/ai/reader";
 import { apiErrorText } from "@/lib/server/ai/agent";
-import { removeScheduler, setupScheduler, tickUrlFor } from "@/lib/server/scheduler";
 
 // The AI assistant's settings — the owner's alone, like Users & Permissions:
-// who may use the assistant, its model and how much of the month's spend —
-// and the app's clock, set up here. The Claude
-// API key is not kept here: it is the server's ANTHROPIC_API_KEY setting.
+// who may use the assistant, its model and how much of the month's spend.
+// The Claude API key is not kept here: it is the server's ANTHROPIC_API_KEY setting.
 
 export interface AiActionResult {
   ok: boolean;
@@ -127,28 +124,4 @@ export async function setAiUserAccess(fd: FormData): Promise<AiActionResult> {
     update: { enabled, monthlyUsd: usd, dailyUsd: dayUsd },
   });
   return done();
-}
-
-/** Set the app's clock up in the database (Supabase pg_cron + pg_net, the
- *  secret in Vault) — or again, with a new secret. */
-export async function setupAppClock(): Promise<AiActionResult> {
-  const g = await requireOwner();
-  if (g.error) return { ok: false, error: g.error };
-  const h = await headers();
-  const url = tickUrlFor(h.get("x-forwarded-host") ?? h.get("host"), h.get("x-forwarded-proto"));
-  if (!url) return { ok: false, error: "The app's https address could not be worked out — open the settings from the live site (https) and try again." };
-  await getAiSettings();
-  const r = await setupScheduler(url);
-  if (!r.ok) return { ok: false, error: `${r.error} — on Supabase, the two extensions can also be turned on by hand (Database → Extensions: pg_cron and pg_net); then try again.` };
-  return done(`Set up: the database calls ${url} every minute through the day and every quarter hour in the small hours.`);
-}
-
-/** Take the clock away — it then ticks only while the app is open somewhere. */
-export async function removeAppClock(): Promise<AiActionResult> {
-  const g = await requireOwner();
-  if (g.error) return { ok: false, error: g.error };
-  await getAiSettings();
-  const r = await removeScheduler();
-  if (!r.ok) return { ok: false, error: r.error };
-  return done("Removed — the clock now ticks only while the app is open somewhere.");
 }
