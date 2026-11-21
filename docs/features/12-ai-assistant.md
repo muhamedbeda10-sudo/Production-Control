@@ -235,3 +235,5 @@
   It fills and keeps it from what it is told or reads, follows the rules (they are in its system prompt with the definitions, never the rows), and answers from it with `read_ai_store` or SQL on `AiStoreRow`.
   Making and changing one needs **AI — its own tables** (`ai.act.stores`); removing rows, or deleting a whole store when asked (`delete_ai_store`), waits for an approval (AI — deletions); every change is undoable and leaves an `AiStoreRevision`.
   The assistant's window shows them under **Tables** (`/ai?store=<id>` opens one).
+
+- **It reads a production sheet off a photo on the Plan Tracker** (feature 3, **Read a photo**): one call on Claude Opus whatever model the chat runs on (`PHOTO_READ_MODEL`), answered through a forced tool (`production_rows`), checked against the same access and caps, and kept on `AiUsage` with its cost ("📷 Production photo read"). It only reads; the person checks every row and records them.

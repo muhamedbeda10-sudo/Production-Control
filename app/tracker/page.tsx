@@ -22,6 +22,8 @@ import { getLvTracker, getLvTrackerWithCloseout } from "@/lib/server/lvTracker";
 import { getUserPrefs } from "@/lib/server/userPrefs";
 import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS } from "@/lib/domain/userPrefs";
 import { openFirst } from "@/lib/domain/trackerSummary";
+import { aiVisibleFor } from "@/lib/server/ai/access";
+import { photoDeptsOf } from "@/lib/server/photoOutput";
 
 export const dynamic = "force-dynamic";
 
@@ -118,6 +120,8 @@ export default async function TrackerPage({
   const recordsDelivered = !!user && sees.delivered && hasPerm(user, trackerPermKey(DELIVERED_STAGE));
   const [trRows, prefs, loose, weeks] = await Promise.all([sees.closeout ? getTrackerSheet() : getMasterTracker(), getUserPrefs(user?.id, TRACKER_PREF_KEYS), getLooseOutput(), getWeekPlansAsking()]);
   const view = openFirst(trRows, sp.closed === "1");
+  // "Read a photo": the departments this person records, when the AI is open to them
+  const photoDepts = user && (await aiVisibleFor(user)) ? photoDeptsOf(user) : [];
   // the 🧱 beside each order: green every BOM material entered, red none, yellow some
   const materialMarks = sees.material ? await trackerMaterialMarks(view.rows).catch(() => ({})) : {};
   return (
@@ -139,6 +143,7 @@ export default async function TrackerPage({
         seeMaterial={sees.material}
         weekNeeds={weeks.map(trackerWeekNeed)}
         loose={loose}
+        photoDepts={photoDepts}
       />
     </>
   );

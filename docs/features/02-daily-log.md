@@ -1,6 +1,6 @@
 # Daily log
 
-**Daily log** (`/handover`) — the record of what the floor recorded on its worklists: nobody adds a row here (there is no Excel import either), and only an **admin** edits, re-dates or deletes one (`requireAdmin` on every write; a supervisor takes a mistake back on the department's weekly plan by typing a lower total).
+**Daily log** (`/handover`) — the record of what the floor recorded on its worklists (and the production sheets read off a photo on the Plan Tracker, `source` "photo"): nobody adds a row here (there is no Excel import either), and only an **admin** edits, re-dates or deletes one (`requireAdmin` on every write; a supervisor takes a mistake back on the department's weekly plan by typing a lower total).
 An edit appends to the row's note rather than replacing it, and a return's own rows — the deduction upstream and the re-delivery's credit — are re-dated, never re-quantified by hand: deleting the deduction cancels the return, deleting the credit reopens it.
 On an order on hold an edit that raises a row, or a delete of a minus row (a correction, a return's deduction), is refused until the order is released; lowering a row, deleting one and moving its date still go through (`checkOutputChain` in `lib/server/outputGuard.ts`).
 

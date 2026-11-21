@@ -81,6 +81,10 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
     const item = String(formData.get("item") ?? "").trim().toUpperCase();
     const qty = Number(formData.get("qty"));
     const planNo = Number(formData.get("planNo"));
+    // a photo's rows, read by the AI and checked in the Plan Tracker's popup
+    // (app/tracker/photoActions.ts), say so on the Daily log
+    const fromPhoto = formData.get("source") === "photo";
+    const source = fromPhoto ? "photo" : "worklist";
 
     if (!parseISODate(dateStr)) return { ok: false, error: "Invalid date." };
     // An LV panel recorded under a bay: the fabrication bay's punches punch
@@ -159,7 +163,7 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
       // a tracker or another card may be recording on the same MO this very moment
       await recheckChainLocked(tx, { dept, bom, mo, item, qty });
       const ledger = await tx.handoverEntry.create({
-        data: { date, shift, dept, bom, mo, item, qty, planNo, source: "worklist", note: fill.note, createdBy: guard.user?.name ?? null },
+        data: { date, shift, dept, bom, mo, item, qty, planNo, source, note: [fromPhoto ? "read from a photo by the AI, checked before saving" : "", fill.note ?? ""].filter(Boolean).join(" · ") || null, createdBy: guard.user?.name ?? null },
       });
       // a painting record is a closing — it gets its row on the Close-out log
       await mirrorLedgerToCloseoutLog(tx, ledger, guard.user?.name ?? null);
