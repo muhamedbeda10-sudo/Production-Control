@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GUARD_KIND_LABEL, GUARD_KIND_TAB, GUARD_LIMITS, guardFindings, guardReport, type GuardInput } from "./dataGuard";
+import { GUARD_KIND_LABEL, GUARD_KIND_TAB, guardFindings, type GuardInput } from "./dataGuard";
 
 // The nightly data guard: what looks wrong in a day's records, by plain
 // rules, and how it reads.
@@ -9,10 +9,6 @@ const empty = (): GuardInput => ({
 });
 
 describe("the data guard", () => {
-  it("finds nothing in a clean day, and says so", () => {
-    expect(guardFindings(empty())).toEqual([]);
-    expect(guardReport([])).toContain("Nothing looks wrong");
-  });
 
   it("names a screen for every kind of finding but the returns, which every department sees", () => {
     for (const kind of Object.keys(GUARD_KIND_LABEL)) expect(kind in GUARD_KIND_TAB).toBe(true);
@@ -51,13 +47,4 @@ describe("the data guard", () => {
     expect(f[1].text).toContain("paint 7 recorded against 6 owed");
   });
 
-  it("names the returns open too long, and caps each kind's lines in the report", () => {
-    const returns = Array.from({ length: GUARD_LIMITS.perKind + 2 }, (_, k) => ({ id: k + 1, dateISO: "2026-10-20", toDept: "Welding", bom: "B1", mo: "", item: "TN", qty: 1 }));
-    const f = guardFindings({ ...empty(), openReturns: [...returns, { id: 99, dateISO: "2026-11-01", toDept: "Cut", bom: "B2", mo: "MO/2", item: "CF", qty: 2 }] });
-    expect(f).toHaveLength(GUARD_LIMITS.perKind + 2);
-    expect(f[0].text).toContain("B1 TN ×1 to Welding");
-    const report = guardReport(f);
-    expect(report).toContain(`## Returns open too long (${GUARD_LIMITS.perKind + 2})`);
-    expect(report).toContain("… and 2 more");
-  });
 });

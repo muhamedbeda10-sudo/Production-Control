@@ -1,15 +1,14 @@
 ﻿"use server";
 
-import { emitEvent, listed } from "@/lib/server/events";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { DELIVERED_STAGE, deptLabel } from "@/lib/domain/constants";
 import { isShiftCode } from "@/lib/domain/shifts";
-import { isLvItem, lvItemLabel } from "@/lib/domain/meterBox";
+import { isLvItem } from "@/lib/domain/meterBox";
 import { closedOnCloseoutNotice, syncMirroredCloseoutLog, type MirrorFollow } from "@/lib/server/closeoutMirror";
 import { settleBoxRowsOf } from "@/lib/server/takeBack";
-import { parseISODate, toISODate } from "@/lib/domain/dates";
+import { parseISODate } from "@/lib/domain/dates";
 import { checkOutputChain, recheckChainLocked, lockOrders, orderLockKey } from "@/lib/server/outputGuard";
 import { getCurrentUser, hasPerm, requireAdmin } from "@/lib/server/auth";
 import { ledgerPermKey } from "@/lib/domain/permissions";
@@ -51,7 +50,6 @@ function shiftChoice(raw: FormDataEntryValue | null): string | null | undefined 
   if (v === "none") return null;
   return isShiftCode(v) ? v : "invalid";
 }
-const shiftWords = (shift: string | null) => (shift === "S11" ? "on the night shift" : shift === "S9" ? "on the day shift" : "on no shift");
 
 type ReturnRow = { id: number; source: string | null; qty: number; dept: string; item: string; mo: string | null; bom: string };
 
@@ -91,11 +89,6 @@ async function dropLedgerRowIn(tx: Prisma.TransactionClient, row: ReturnRow): Pr
   await syncMirroredCloseoutLog(tx, row.id, "delete");
   const reopen = await redeliveryOf(tx, row);
   if (reopen) await tx.returnEntry.update({ where: { id: reopen }, data: { status: "open" } });
-}
-
-/** "5 × TN on SF01/MO/1 — Welding, 2026-11-03": a Daily log row as its events name it. */
-function rowWords(e: { qty: number; item: string; mo: string | null; bom: string; dept: string; date: Date }): string {
-  return `${e.qty} × ${isLvItem(e.item) ? lvItemLabel(e.item) : e.item} on ${e.mo || e.bom} — ${deptLabel(e.dept)}, ${toISODate(e.date)}`;
 }
 
 export async function updateHandover(formData: FormData): Promise<ActionResult> {
@@ -160,15 +153,6 @@ export async function updateHandover(formData: FormData): Promise<ActionResult> 
     throw e;
   }
   revalidateEverywhere();
-  const moved = data.date && data.date.getTime() !== entry.date.getTime() ? ` to ${dateStr}` : "";
-  const was = qty !== entry.qty ? ` (was ${entry.qty})` : "";
-  const onShift = data.shift !== undefined ? `, ${shiftWords(data.shift)}` : "";
-  if (moved || was || onShift) await emitEvent({
-    type: "dailylog.changed",
-    subject: entry.mo || entry.bom,
-    summary: `Edited the Daily log row ${rowWords({ ...entry, qty })}${was}${moved ? `, moved${moved}` : ""}${onShift}`,
-    data: { action: "edited", id, dept: entry.dept, mo: entry.mo, bom: entry.bom, item: entry.item, qty, was: entry.qty },
-  });
   const notice = closedOnCloseoutNotice(follow);
   return { ok: true, ...(notice ? { notice } : {}) };
 }
@@ -211,58 +195,7 @@ export async function bulkSetHandoverDate(formData: FormData): Promise<ActionRes
     }
   }, { timeout: 60_000 });
   revalidateEverywhere();
-  const mos = [...new Set(entries.map((e) => e.mo).filter((m): m is string => !!m))];
-  await emitEvent({
-    type: "dailylog.changed",
-    subject: listed(mos),
-    summary: `Moved ${entries.length} Daily log row${entries.length === 1 ? "" : "s"} to ${dateStr}${mos.length ? ` — ${listed(mos, 6)}` : ""}`,
-    data: { action: "redated", ids: entries.map((e) => e.id), date: dateStr, mos },
-  });
   return { ok: true, updated: entries.length };
-}
-
-/** Put MANY selected log rows on one shift — the day's, the night's, or none.
- *  The morning's rule decides a record's shift by when it was typed
- *  (lib/domain/recordingSlot.ts); this is the admin's correction when the
- *  day people typed their own pieces early, or the night's came in late. */
-export async function bulkSetHandoverShift(formData: FormData): Promise<ActionResult & { updated?: number }> {
-  const ids = String(formData.get("ids") ?? "")
-    .split(",")
-    .map(Number)
-    .filter((n) => Number.isInteger(n) && n > 0);
-  const shift = shiftChoice(formData.get("shift"));
-  if (shift === undefined || shift === "invalid") return { ok: false, error: "Choose the day or the night shift." };
-  if (ids.length === 0) return { ok: false, error: "No rows selected." };
-  if (ids.length > 500) return { ok: false, error: "Too many rows at once — max 500." };
-  // only an admin corrects the Daily log
-  const guard = await requireAdmin();
-  if (guard.error) return { ok: false, error: guard.error };
-  const by = guard.user?.name ?? null;
-
-  const entries = await prisma.handoverEntry.findMany({ where: { id: { in: ids } }, select: { id: true, dept: true, item: true, mo: true, shift: true, note: true } });
-  // Delivered is a hand-over, not a shift's work
-  const rows = entries.filter((e) => e.shift !== shift && e.dept !== DELIVERED_STAGE);
-  if (rows.length === 0) return { ok: false, error: entries.length === 0 ? "Records not found." : `The selected rows are ${shiftWords(shift)} already.` };
-  await prisma.$transaction(async (tx) => {
-    // one write per distinct resulting note (most rows carry none), not one per row
-    const byNote = new Map<string, number[]>();
-    for (const e of rows) {
-      const note = editedNote(e.note, by);
-      const list = byNote.get(note);
-      if (list) list.push(e.id);
-      else byNote.set(note, [e.id]);
-    }
-    for (const [note, list] of byNote) await tx.handoverEntry.updateMany({ where: { id: { in: list } }, data: { shift, note } });
-  }, { timeout: 60_000 });
-  revalidateEverywhere();
-  const mos = [...new Set(rows.map((e) => e.mo).filter((m): m is string => !!m))];
-  await emitEvent({
-    type: "dailylog.changed",
-    subject: listed(mos),
-    summary: `Put ${rows.length} Daily log row${rows.length === 1 ? "" : "s"} ${shiftWords(shift)}${mos.length ? ` — ${listed(mos, 6)}` : ""}`,
-    data: { action: "shift", ids: rows.map((e) => e.id), shift, mos },
-  });
-  return { ok: true, updated: rows.length };
 }
 
 /** The rows a return took off its department. Deleting one of an OPEN return
@@ -333,13 +266,6 @@ export async function bulkDeleteHandover(formData: FormData): Promise<ActionResu
     });
   if (failure) return { ok: false, error: failure };
   revalidateEverywhere();
-  const mos = [...new Set(entries.map((e) => e.mo).filter((m): m is string => !!m))];
-  await emitEvent({
-    type: "dailylog.changed",
-    subject: listed(mos),
-    summary: entries.length === 1 ? `Deleted the Daily log row ${rowWords(entries[0])}` : `Deleted ${entries.length} Daily log rows${mos.length ? ` — ${listed(mos, 6)}` : ""}`,
-    data: { action: "deleted", ids: leaving, mos },
-  });
   return { ok: true, deleted: entries.length };
 }
 
@@ -376,12 +302,6 @@ export async function deleteHandover(formData: FormData): Promise<ActionResult> 
     });
   if (failure) return { ok: false, error: failure };
   revalidateEverywhere();
-  await emitEvent({
-    type: "dailylog.changed",
-    subject: entry.mo || entry.bom,
-    summary: `Deleted the Daily log row ${rowWords(entry)}`,
-    data: { action: "deleted", ids: [id], dept: entry.dept, mo: entry.mo, bom: entry.bom, item: entry.item, qty: entry.qty },
-  });
   return { ok: true };
 }
 

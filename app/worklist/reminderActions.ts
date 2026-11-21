@@ -3,12 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { userMessage } from "@/lib/server/errors";
-import { emitEvent } from "@/lib/server/events";
 import { closeReminder, createReminder, openReminder, openRemindersFor, reminderOptions } from "@/lib/server/floorReminders";
-import {
-  REMINDER_GONE, REMINDER_NOTE_MAX, isReminderLine, isReminderPair, reminderDeptLabel, reminderPath, reminderPermKey, reminderSentence, reminderWhat,
-  type ReminderOption, type ReminderView,
-} from "@/lib/domain/floorReminder";
+import { REMINDER_GONE, REMINDER_NOTE_MAX, isReminderLine, isReminderPair, reminderPath, reminderPermKey, type ReminderOption, type ReminderView } from "@/lib/domain/floorReminder";
 
 // The Floor's reminders (lib/domain/floorReminder.ts): a department that
 // holds pieces the one before it has not recorded reminds it from its Floor
@@ -67,11 +63,6 @@ export async function sendFloorReminder(formData: FormData): Promise<ReminderAct
     const r = await createReminder(user, { line, fromDept, toDept, bom, mo: mo || null, item, qty, note });
     if (!r.ok) return r;
     redraw(fromDept, toDept);
-    await emitEvent({
-      type: "floor.reminded", subject: r.reminder.mo || r.reminder.bom,
-      summary: `Reminded ${reminderDeptLabel(line, toDept)}: ${reminderSentence(r.reminder)}${note ? ` "${note}"` : ""}`,
-      data: { reminderId: r.id, line, fromDept, toDept, bom: r.reminder.bom, mo: r.reminder.mo, item, qty },
-    });
     return { ok: true, id: r.id, sentTo: r.sentTo };
   } catch (e) {
     return { ok: false, error: userMessage(e, "send the reminder") };
@@ -96,13 +87,6 @@ async function closeByHand(id: number, status: "dismissed" | "cancelled", reason
     const r = await closeReminder(user, row, status, why);
     if (!r.ok) return r;
     redraw(row.fromDept, row.toDept);
-    if (dismissing) {
-      await emitEvent({
-        type: "floor.reminded", subject: row.mo || row.bom,
-        summary: `Dismissed ${reminderDeptLabel(row.line, row.fromDept)}'s reminder to record ${reminderWhat(r.reminder)} at ${reminderDeptLabel(row.line, row.toDept)}: "${r.reminder.closeNote}"`,
-        data: { reminderId: row.id, status },
-      });
-    }
     return { ok: true, id };
   } catch (e) {
     return { ok: false, error: userMessage(e, dismissing ? "dismiss the reminder" : "take the reminder back") };

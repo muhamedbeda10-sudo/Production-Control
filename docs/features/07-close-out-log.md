@@ -35,10 +35,6 @@ The Excel export keeps the sheet's own headers.
 Everyone who sees the tab reads it.
 `closeout.edit` records on the transformer rows and `lv.closeout` on the LV panel rows.
 
-## The Close-out dashboard
-
-`/dashboards/closeout` shows the closed quantities per product and per day, logged against closed, and the time from logging to closing, for a period compared with the one before.
-
 ## On the Plan Tracker
 
 The tracker's Close-out column shows, per order and component, how much is marked Done on the log against the order's quantity, so what is closed and what is left reads at a glance.

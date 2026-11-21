@@ -7,11 +7,8 @@ import { linePermKey } from "@/lib/domain/permissions";
 import { runAsRestore } from "@/lib/server/auditActor";
 import { recheckChainLocked } from "@/lib/server/outputGuard";
 import { UNLINKED_NOTE } from "@/lib/server/closeoutMirror";
-import { emitEvent } from "@/lib/server/events";
 import { UserError, userMessage } from "@/lib/server/errors";
 import { AUDIT_TABLE_LABEL, RESTORE_TABLES, restoreData, restoreRefusal, type RestoreField } from "@/lib/domain/audit";
-import { deptLabel } from "@/lib/domain/constants";
-import { formatQty } from "@/lib/domain/format";
 
 // Putting a deleted row back from the audit log: the log keeps a deleted row
 // whole (the audit_rows trigger's `before`), so it is written again under its
@@ -190,15 +187,7 @@ export async function restoreDeleted(auditId: number): Promise<RestoreOutcome> {
   for (const p of [...(REVALIDATE[line.table] ?? []), "/admin/history"]) revalidatePath(p);
   const kind = AUDIT_TABLE_LABEL[line.table] ?? "Row";
   if (line.table === "HandoverEntry") {
-    const words = `${formatQty(typeof before.qty === "number" ? before.qty : 0)} × ${text(before.item)} on ${text(before.mo) || text(before.bom)} — ${deptLabel(text(before.dept))}`;
-    await emitEvent({
-      type: "dailylog.changed",
-      subject: text(before.mo) || text(before.bom),
-      summary: `Put back the deleted Daily log row ${words}`,
-      data: { action: "restored", ids: [id], dept: text(before.dept), mo: text(before.mo) || null, bom: text(before.bom), item: text(before.item), qty: typeof before.qty === "number" ? before.qty : 0 },
-    });
   } else if (line.table === "MasterOrder") {
-    await emitEvent({ type: "order.edited", subject: text(before.mo), summary: `Put ${text(before.mo)} back in the Orders Registry`, data: { action: "restored", mo: text(before.mo) } });
   }
   return { ok: true, what: `${kind} put back.` };
 }

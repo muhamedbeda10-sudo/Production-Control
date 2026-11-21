@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 
-import { ChainRefused, checkOutputChain, lockOrders, orderHoldError, orderLockKey, recheckChainLocked, sameTotal } from "@/lib/server/outputGuard";
+import { ChainRefused, checkOutputChain, lockOrders, orderLockKey, recheckChainLocked, sameTotal } from "@/lib/server/outputGuard";
 
 const sums = (rows: Record<string, number>) => Object.entries(rows).map(([dept, qty]) => ({ dept, _sum: { qty } }));
 const ORDER = { mo: "MO-1", planQty: 10, ospCF: 4, ospTC: 0, ospTN: 0, ospCB: 0 };
@@ -182,22 +182,6 @@ describe("checkOutputChain — a Delivered already ahead of the finish (from the
     expect(await lv("Delivered", 1)).toMatch(/delivered/);
     // the rest of the chain is judged as before
     expect(await lv("Painting", 7)).toMatch(/painted/);
-  });
-});
-
-describe("orderHoldError — the writes that do not come through the chain", () => {
-  it("names the held order, and is silent for a running one, an unknown one and a line with no MO", async () => {
-    h.prisma.masterOrder.findUnique.mockResolvedValue({ holdAt: new Date("2026-11-10T08:00:00Z") });
-    expect(await orderHoldError(" MO-1 ")).toBe("MO-1 is on hold — release it on the Plan Tracker first.");
-    expect(h.prisma.masterOrder.findUnique).toHaveBeenCalledWith({ where: { mo: "MO-1" }, select: { holdAt: true } });
-    h.prisma.masterOrder.findUnique.mockResolvedValue({ holdAt: null });
-    expect(await orderHoldError("MO-1")).toBeNull();
-    h.prisma.masterOrder.findUnique.mockResolvedValue(null);
-    expect(await orderHoldError("MO-9")).toBeNull();
-    h.prisma.masterOrder.findUnique.mockClear();
-    expect(await orderHoldError(null)).toBeNull();
-    expect(await orderHoldError("")).toBeNull();
-    expect(h.prisma.masterOrder.findUnique).not.toHaveBeenCalled();
   });
 });
 

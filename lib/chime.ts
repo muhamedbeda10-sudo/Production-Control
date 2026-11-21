@@ -17,14 +17,6 @@ export function chimeOn(): boolean {
   }
 }
 
-export function setChimeOn(on: boolean) {
-  try {
-    localStorage.setItem(SOUND_KEY, on ? "on" : "off");
-  } catch {
-    /* private window — the choice lasts until the page closes */
-  }
-}
-
 function context(): AudioContext | null {
   if (ctx) return ctx;
   const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;

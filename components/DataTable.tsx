@@ -154,37 +154,6 @@ export function Th({
   );
 }
 
-/** The band over the header row: a coloured line over each run of columns,
- *  by where its figures come from. A span may carry a label; the first one
- *  usually carries the GroupLegend that names the colours. */
-/** `runs`: the band names runs of columns (each foldable) rather than where
- *  figures come from — each header then carries its own source / computed hairline. */
-export function GroupBand({ spans, className = "", runs = false }: { spans: { span: number; group?: ColGroup; label?: ReactNode; className?: string; style?: CSSProperties }[]; className?: string; runs?: boolean }) {
-  return (
-    <tr className={`dt-band ${className}`} data-runs={runs || undefined}>
-      {spans.map((s, i) => (
-        <th key={i} colSpan={s.span} data-group={s.group} className={`dt-band-cell ${s.className ?? ""}`} style={s.style} scope="colgroup" aria-label={s.group ? COL_GROUP_LABEL[s.group] : undefined}>
-          {s.label}
-        </th>
-      ))}
-    </tr>
-  );
-}
-
-/** What the band's colours mean. */
-export function GroupLegend({ groups = ["source", "input", "computed"] }: { groups?: ColGroup[] }) {
-  return (
-    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-0.5 normal-case tracking-normal font-medium">
-      {groups.map((g) => (
-        <span key={g} className="inline-flex items-center gap-1" data-group={g}>
-          <span className="inline-block w-3 h-[3px] rounded" style={{ background: "var(--grp)" }} aria-hidden />
-          {COL_GROUP_LABEL[g]}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 // ---- an editable cell ----
 
 /**
@@ -440,15 +409,6 @@ export function EmptyRow({ span, children }: { span: number; children: ReactNode
 }
 
 export { TableSkeleton } from "@/components/TableSkeleton";
-
-/** A part of a page whose figures could not load — the rest of the page stays. */
-export function LoadFailed({ what }: { what: string }) {
-  return (
-    <div className="bg-surface border rounded-xl">
-      <ErrorState title={`${what} could not load`} detail="Reload the page to try again." />
-    </div>
-  );
-}
 
 /** Something failed: say so plainly and offer the retry. */
 export function ErrorState({ title = "This page could not load", detail, onRetry }: { title?: string; detail?: ReactNode; onRetry?: () => void }) {

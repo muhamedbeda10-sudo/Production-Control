@@ -1,6 +1,5 @@
 "use server";
 
-import { emitEvent, listed } from "@/lib/server/events";
 import { revalidatePath } from "next/cache";
 import { getActiveLine } from "@/lib/server/line";
 import { prisma } from "@/lib/db";
@@ -184,21 +183,6 @@ export async function setCloseoutMo(formData: FormData): Promise<CloseoutActionR
   return { ok: true };
 }
 
-/** Confirm or correct a guessed FG-CODE in place. */
-export async function setCloseoutFgCode(formData: FormData): Promise<CloseoutActionResult> {
-  const id = Number(formData.get("id"));
-  if (!Number.isInteger(id)) return { ok: false, error: "Invalid entry." };
-  const guard = await guardRows([id]);
-  if (guard.error) return { ok: false, error: guard.error };
-  const fgCode = text(formData.get("fgCode")).toUpperCase();
-  if (!fgCode) return { ok: false, error: "Enter the FG-CODE." };
-  const prev = await prisma.closeoutEntry.findUnique({ where: { id }, select: { id: true } });
-  if (!prev) return { ok: false, error: "That row no longer exists." };
-  await prisma.closeoutEntry.update({ where: { id }, data: { fgCode, fgGuessed: false, recordedBy: guard.user?.name ?? null } });
-  revalidateCloseout();
-  return { ok: true };
-}
-
 /** Move just the Status of one row — the planner's column. */
 export async function setCloseoutStatus(formData: FormData): Promise<CloseoutActionResult> {
   const ids = idsOf(formData);
@@ -228,14 +212,6 @@ export async function setCloseoutStatus(formData: FormData): Promise<CloseoutAct
 async function statusEvent(rows: readonly { closeoutMo: string; product: string; status: string; line: string }[], status: string) {
   const moved = rows.filter((r) => r.status !== status);
   if (moved.length === 0) return;
-  const about = [...new Set(moved.map((r) => r.closeoutMo || r.product))];
-  const lv = moved.every((r) => r.line === "LV") ? " — LV" : "";
-  await emitEvent({
-    type: "closeout.status",
-    subject: listed(about),
-    summary: `Moved Close-out ${listed(about, 6)} to “${status}”${lv}`,
-    data: { status, rows: moved.length, mos: about },
-  });
 }
 
 /** Add one note to a row. */
@@ -251,13 +227,6 @@ export async function addCloseoutNote(formData: FormData): Promise<CloseoutActio
   const note = await prisma.closeoutNote.create({ data: { entryId: id, text: body, recordedBy: guard.user?.name ?? null }, select: { id: true } });
   revalidateCloseout();
   // a born row may not have its MO yet: it is told by its product then
-  const about = entry.closeoutMo || entry.product;
-  await emitEvent({
-    type: "closeout.noted",
-    subject: about,
-    summary: `Noted on the ERP ${about}${entry.soi ? ` (${entry.soi})` : ""}${entry.line === "LV" ? " — LV" : ""}: “${body.replace(/\s+/g, " ")}”`,
-    data: { line: entry.line, entryId: id, noteId: note.id, closeoutMo: entry.closeoutMo, product: entry.product },
-  });
   return { ok: true, id: note.id };
 }
 

@@ -29,17 +29,7 @@ export const MO_MATERIAL_ITEMS: readonly Item[] = ITEMS.filter((it) => !!MO_MATE
 
 export const hasMaterialPart = (item: string): item is Item => (MO_MATERIAL_ITEMS as readonly string[]).includes(item);
 
-/** The sheets and bars — the components the floor records what it used of —
- *  by their code's prefix (the families the parts' BOMs carry); a code the
- *  Material tab carries (`known`) counts too. */
-export const MATERIAL_CODE_PREFIXES = ["C-SHR-", "C-SAB-", "C-SFB-", "C-UPN-", "C-UJS-", "C-UCH-", "C-ALS-", "T-SSS-", "C-SGI-", "C-GIS-", "C-IS-", "C-SPR-"] as const;
-
 export const normCode = (code: string) => code.trim().toUpperCase();
-
-export function isMaterialCode(code: string, known: ReadonlySet<string> = new Set()): boolean {
-  const c = normCode(code);
-  return !!c && (MATERIAL_CODE_PREFIXES.some((p) => c.startsWith(p)) || known.has(c));
-}
 
 /** A code typed for a material not on the BOM: the material's product code. */
 export function extraCodeError(code: string): string | null {
@@ -71,8 +61,6 @@ export function plannedUnits(o: PlanOrderQty, item: Item): number {
 export type ActualMode = "unit" | "total";
 
 export interface EntryLineIn { code: string; value: number | null }
-
-export const fmtQty = (n: number) => String(round3(n));
 
 /** What is wrong with figures per unit before they are saved, or null:
  *  each code once, a number 0 or more, or null to clear it. */

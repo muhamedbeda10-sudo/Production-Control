@@ -6,11 +6,10 @@ import { envTickSecret, tickSecretOk } from "@/lib/server/scheduler";
 import { runClock } from "@/lib/server/clock";
 
 // The app's clock ticks here (lib/server/clock.ts) — the address keeps its old
-// name: the database's scheduler (lib/server/scheduler.ts) was set up with it.
-// Every minute through the day and every quarter hour at night from that
-// scheduler, with its secret — or, when it is not set up, from a page open in
-// the app (a signed-in person), at most once a minute for the whole plant. It
-// answers at once and runs the clock after the answer.
+// name. The server's cron ticks it with its secret (lib/server/scheduler.ts);
+// when that is not set up, a page open in the app (a signed-in person) does,
+// at most once a minute for the whole plant. It answers at once and runs the
+// clock after the answer.
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -24,19 +23,14 @@ async function claimMinute(now: Date): Promise<boolean> {
   return r.count === 1;
 }
 
-/** Whether pages still need to tick: only while the scheduler is not set up. */
-async function pagesNeeded(): Promise<boolean> {
-  if (envTickSecret()) return false;
-  const s = await prisma.aiSettings.findUnique({ where: { id: 1 }, select: { tickSecretHash: true } });
-  return !s?.tickSecretHash;
-}
 
 export async function POST(request: Request) {
   // the app moved to its own server: a clock still pointed at Vercel runs nothing here
   if (process.env.VERCEL) return Response.json({ error: "The app moved to its own server." }, { status: 410 });
-  const fromScheduler = await tickSecretOk(request.headers.get("authorization"));
+  const fromScheduler = tickSecretOk(request.headers.get("authorization"));
   if (!fromScheduler && !(await getCurrentUser())) return Response.json({ error: "Not allowed." }, { status: 401 });
-  const pages = fromScheduler ? undefined : await pagesNeeded();
+  // pages still need to tick only while the server's cron is not set up
+  const pages = fromScheduler ? undefined : !envTickSecret();
   const now = new Date();
   if (!(await claimMinute(now))) return Response.json({ ok: true, ran: false, ...(pages === undefined ? {} : { pages }) }, { status: 202 });
   // the clock's work is the app's own, whoever's open page sent this tick

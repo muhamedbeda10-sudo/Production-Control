@@ -1,16 +1,17 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
-// The Claude API key at rest: AES-256-GCM, under a key that is not in the
-// database — AI_SECRET when the deployment sets one, else derived from the
-// database's own connection string, which lives in the deployment's settings
-// and never in a table. A database copy alone cannot read it. Changing that
-// secret (or the database password, without AI_SECRET) makes the stored key
-// unreadable — the owner enters it again.
+// A secret kept in the database (the Web Push private key, lib/server/push.ts)
+// at rest: AES-256-GCM, under a key that is not in the database — AI_SECRET
+// when the deployment sets one, else derived from the database's own
+// connection string, which lives in the deployment's settings and never in a
+// table. A database copy alone cannot read it. Changing that secret (or the
+// database password, without AI_SECRET) makes the stored key unreadable — a
+// new one is made.
 
 function cipherKey(): Buffer {
   const base = process.env.AI_SECRET || process.env.DATABASE_URL;
-  if (!base) throw new Error("No secret to encrypt the API key with (AI_SECRET / DATABASE_URL).");
+  if (!base) throw new Error("No secret to encrypt with (AI_SECRET / DATABASE_URL).");
   return createHash("sha256").update(`atc-ai-key:${base}`).digest();
 }
 

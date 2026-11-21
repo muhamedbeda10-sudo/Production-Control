@@ -26,11 +26,10 @@ The home dashboard's TR plan, the fabrication board and the assistant's weekly s
 The order settings (specs, hold, priority, components, plan qty, close) stay on the tracker.
 An urgent order and an order on hold carry an icon beside their code (`RowMark` in `components/TrackerColumns.tsx`: a lightning, a pause), on the transformers' sheet and the panels' alike; the hold's reason, who held it and since when are the icon's tooltip, and a merged BOM row shows how many of its orders carry each.
 **Nothing is recorded on an order on hold until it is released** (`holdRefusal` in `lib/domain/hold.ts`), on the transformers and the panels alike.
-Its stage cells do not open on either tracker, and a worklist or machine card's record, a return and its re-delivery are refused with the same sentence (`recordOutput`, `recordTrackerTotal`, `recordLvTotal`, `returnToUpstream`, `redeliverReturn`).
+Its stage cells do not open on either tracker, and a worklist or machine card's record is refused with the same sentence (`recordOutput`, `recordTrackerTotal`, `recordLvTotal`).
 A merged BOM row leaves its held MOs out of the spread (`HELD_ROOM` in `lib/domain/groupSpread.ts`): the pieces go on, and a correction comes off, the other MOs only, and a row whose every MO is on hold does not open.
 The chain guard refuses the same for every other write (`checkOutputChain` in `lib/server/outputGuard.ts`): whatever would leave more on a held order than the ledger holds now.
 An admin's correction on the Daily log that only lowers a figure, deletes a row or moves its date still goes through.
-The assistant's recording tools refuse a held order on their cards, in the same words.
 Delivered is held like every other stage: its cell does not open on an order on hold.
 A release also lifts the hold of an order closed since (`setOrderHold`), so no order stays locked.
 A floor record must name its MO (`recordOutput`), and the Daily log adds no transformer row by hand (`addHandover` takes panels only), so no new MO-less output appears.
@@ -64,7 +63,7 @@ On the Plan Tracker a BOM's merged row fills what the newest weekly plan still a
 Each weekly row also shows the monthly plan beside it:
 **Month req** (the orders' quantity — on a project's row every order its month's plan lists) and **Left** at the measured stage, over the whole order.
 A closed order counts in Month req and leaves nothing in Left, whatever its stages recorded.
-Recording more on ONE transformer MO while an MO ahead of it in that order still has room is refused with the MOs ahead (`aheadInFillOrder`, `RecordResult.outOfOrder`) until the person confirms (`useFillOrderGuard`) — on the machine cards, the tracker's cells and the assistant's cards — and the Daily log row then carries a note naming what it jumped over.
+Recording more on ONE transformer MO while an MO ahead of it in that order still has room is refused with the MOs ahead (`aheadInFillOrder`, `RecordResult.outOfOrder`) until the person confirms (`useFillOrderGuard`) — on the machine cards and the tracker's cells — and the Daily log row then carries a note naming what it jumped over.
 Daily log rows of a BOM with no MO (the Daily log's form has no MO field) count on no order: the tracker lists the BOMs carrying them since their open orders came in (read-only there), and "Spread over its MOs" — on the Daily log, and the assistant's (`spreadLooseBomOutput`, `lib/domain/looseOutput.ts`) — puts them on the open MOs in the fill order within each MO's chain room — splitting a row when it must, never touching tank rows.
 Four spec columns ride along, all four **typed on the tracker and never imported**, so a re-import of the monthly plan can't blank or overwrite what the planner wrote:
 **Color** (RAL), **CRC** and **SFM** beside KVA, and **Fins** immediately before the Core Frame — it is a component welded onto the tank, not a spec, and it carries its own rose down the whole column (the one hue the stage tints, the status pills and the brand green leave free) so the eye finds it without counting across.
@@ -72,7 +71,7 @@ Click a cell to type it.
 A merged BOM row shows a spec only when its MOs agree on it, "…" when they differ.
 All four export with the rest.
 **Delivered (Dlvd) is typed by hand on both lines** — the transformers' behind `tracker.delivered`, the panels' behind `lv.tracker.delivered` — on an MO's cell or a BOM's merged row (`recordTrackerTotal`, `recordGroupOutput`, `recordLvTotal`, `recordLvGroupTotal`), as a Daily log row like any other stage.
-An admin edits, re-dates or deletes a Delivered row on the Daily log, and the assistant records it with the tracker's own tools.
+An admin edits, re-dates or deletes a Delivered row on the Daily log.
 The chain guard is unchanged: Delivered never passes the finish (painting, shot blast for a core frame, the panels' painting) and the order's quantity.
 The Delivered rows once entered from the transfer notes (`source` "mtr") stay as ordinary rows; where they stand ahead of the finish, the chain guard refuses only a change that widens it — Delivered raised or the finish lowered (`widensDeliveryLead` in `lib/server/outputGuard.ts`) — and the finish is recorded after it as usual.
 An account that held the older Delivered key holds `tracker.delivered` now (`LEGACY`).
@@ -89,7 +88,7 @@ On the tracker each component reads Fab · Weld · SHB · Paint · **Dlvd**: mad
 with every order closed, a line pointing at **Status**; with filters hiding every row, **Clear the filters**.
 
 **Two people recording at once never count twice** (`lockOrder`, `lockOrders`, `recheckChainLocked` in `lib/server/outputGuard.ts`, tested).
-Every ledger row a person writes — a tracker cell, a merged BOM row, a worklist or machine card, a return and its re-delivery, the Daily log, the BOM's loose output put on its orders, the assistant through them — waits on its order's lock inside its transaction, on both lines.
+Every ledger row a person writes — a tracker cell, a merged BOM row, a worklist or machine card, the Daily log, the BOM's loose output put on its orders — waits on its order's lock inside its transaction, on both lines.
 Under the lock the totals the change was measured from are read again and the chain is judged again: a cell whose total moved meanwhile saves nothing and says so, with the figure it reads now.
 A merged row holds every member order, always in the same order, reads them again and spreads the change over what they hold then; it saves nothing when the group's total moved or the pieces no longer fit.
 

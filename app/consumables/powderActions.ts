@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { emitEvent } from "@/lib/server/events";
 import { getCurrentUser, hasPerm, requireAdmin, requirePerm } from "@/lib/server/auth";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
@@ -48,12 +47,6 @@ function snapshotOf(row: { day: Date; department: string; kg: Prisma.Decimal; no
   return { dayISO: toISODate(row.day), department: row.department, kg: row.kg.toNumber(), notes: row.notes };
 }
 
-/** Record in the app's events a weighing recorded, corrected, taken off or brought back. */
-async function scrapEvent(id: number, s: ScrapSnapshot, summary: string, action: string) {
-  await emitEvent({ type: "powder.scrap", subject: s.department, summary, data: { id, action, day: s.dayISO, department: s.department, kg: s.kg } });
-}
-const scrapWords = (s: ScrapSnapshot) => `${s.kg} kg of powder scrap — ${s.department}, ${s.dayISO}`;
-
 export async function createPowderScrap(formData: FormData): Promise<PowderActionResult> {
   const guard = await requirePerm("consumables.edit");
   if (guard.error) return { ok: false, error: guard.error };
@@ -69,8 +62,6 @@ export async function createPowderScrap(formData: FormData): Promise<PowderActio
     select: { id: true },
   });
   revalidatePath("/consumables");
-  const made: ScrapSnapshot = { dayISO: f.dayISO, department: f.department, kg: new Prisma.Decimal(f.kg).toNumber(), notes: f.notes };
-  await scrapEvent(row.id, made, `Recorded ${scrapWords(made)}${f.notes ? ` — ${f.notes}` : ""}`, "recorded");
   return { ok: true, id: row.id };
 }
 
@@ -104,7 +95,6 @@ export async function updatePowderScrap(formData: FormData): Promise<PowderActio
   });
   if (!done) return { ok: false, error: STALE };
   revalidatePath("/consumables");
-  await scrapEvent(ref.id, after, `Corrected a weighing to ${scrapWords(after)} (was ${before.kg} kg)`, "edited");
   return { ok: true };
 }
 
@@ -128,32 +118,5 @@ export async function deletePowderScrap(formData: FormData): Promise<PowderActio
   });
   if (!done) return { ok: false, error: STALE };
   revalidatePath("/consumables");
-  await scrapEvent(ref.id, snapshotOf(prev), `Took off the weighing of ${scrapWords(snapshotOf(prev))}`, "deleted");
-  return { ok: true };
-}
-
-/** Bring a weighing taken off back — the admin's, like taking it off. Its
- *  history says who brought it back. */
-export async function restorePowderScrap(formData: FormData): Promise<PowderActionResult> {
-  const guard = await requireAdmin();
-  if (guard.error) return { ok: false, error: guard.error };
-  const user = guard.user!;
-  const ref = idAndVersion(formData);
-  if (!ref) return { ok: false, error: "Invalid weighing — refresh the page." };
-
-  const prev = await prisma.powderScrap.findUnique({ where: { id: ref.id } });
-  if (!prev) return { ok: false, error: GONE };
-  if (!prev.deletedAt) return { ok: false, error: "That weighing is not taken off." };
-  if (prev.updatedAt.getTime() !== ref.version.getTime()) return { ok: false, error: STALE };
-
-  const done = await prisma.$transaction(async (tx) => {
-    const res = await tx.powderScrap.updateMany({ where: { id: ref.id, updatedAt: prev.updatedAt, deletedAt: { not: null } }, data: { deletedAt: null, deletedBy: null } });
-    if (res.count !== 1) return false;
-    await tx.powderScrapRevision.create({ data: { scrapId: ref.id, action: "restore", before: json(snapshotOf(prev)), after: json(snapshotOf(prev)), byId: user.id, by: user.name } });
-    return true;
-  });
-  if (!done) return { ok: false, error: STALE };
-  revalidatePath("/consumables");
-  await scrapEvent(ref.id, snapshotOf(prev), `Brought back the weighing of ${scrapWords(snapshotOf(prev))}`, "restored");
   return { ok: true };
 }

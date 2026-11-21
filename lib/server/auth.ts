@@ -7,7 +7,6 @@ import { parsePerms, deptPermKey, PERM_KEYS, SEALED_PERM_KEYS, ACCESS_PERM_KEYS 
 import type { User } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { canSeePath, firstVisiblePath, hiddenWithKeys } from "@/lib/domain/tabs";
-import { currentActor } from "./actor";
 import type { ProductLine } from "@/lib/domain/lines";
 
 const SESSION_COOKIE = "atc_session";
@@ -69,20 +68,9 @@ const sessionUser = cache(async (): Promise<User | null> => {
   return asOwner(session.user);
 });
 
-/** The logged-in user, or null — or, while the assistant runs a change on
- *  someone's behalf (lib/server/actor.ts), that person, marked as the
- *  assistant in the name every action records. */
+/** The logged-in user, or null. */
 export async function getCurrentUser(): Promise<User | null> {
-  const actor = currentActor();
-  if (actor) return actor.user;
   return sessionUser();
-}
-
-/** A stored account as the app treats it — the owner with every right.
- *  For server code that acts for someone outside their own request (an
- *  automation): what getCurrentUser would have answered for them. */
-export function effectiveUser(user: User): User {
-  return asOwner(user);
 }
 
 /** The owner holds every right: every admin gate and every access tick pass.

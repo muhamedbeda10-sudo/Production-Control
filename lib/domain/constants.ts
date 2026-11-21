@@ -43,7 +43,6 @@ export const ITEM_NAME: Record<Item, string> = {
  *  parsing, reconciliation, "complete sets" metrics) stays on this four-item
  *  set. Grid column order F..AC, and MinOf4 semantics. Mirrors modShared.ItemsArr. */
 export const SHEET_ITEMS = ["CF", "TC", "TN", "CB"] as const;
-export type SheetItem = (typeof SHEET_ITEMS)[number];
 
 /** The transformer production departments, in pipeline order — each has its
  *  worklist, its Daily log rows and its Plan Tracker column. */
@@ -230,12 +229,6 @@ export const parseExcludedItems = parseItemList;
  *  planner (includedItems). Manual N/A is not looked at here. */
 export function itemEligible(item: Item, o: ItemRuleFields): boolean {
   return itemApplies(item, o) || parseItemList(o.includedItems).has(item);
-}
-
-/** Components eligible for an order (rule or forced on, ignoring manual N/A)
- *  — drives the tracker's per-order columns. */
-export function eligibleItems(o: ItemRuleFields): Item[] {
-  return ITEMS.filter((it) => itemEligible(it, o));
 }
 
 /** The components an order actually needs: eligible minus manual N/A. The

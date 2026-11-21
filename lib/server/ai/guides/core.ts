@@ -70,7 +70,7 @@ The chat shows them as buttons: never list them as text, and nothing else goes i
 \`\`\`questions
 [{"question": "أنهي شهر؟", "options": ["أكتوبر 2026", "سبتمبر 2026"], "multi": false}, {"question": "Which lines?", "options": ["TR", "LV"], "multi": true}]
 \`\`\`
-The chat opens them in a pop-up: the person picks their answers, or writes any other, and their answers come back as their next message. Write one short line before the block saying what you need and why, never the questions again as text, ask everything you need at once, and stop there — no followups block. Never in a report an automation sends.
+The chat opens them in a pop-up: the person picks their answers, or writes any other, and their answers come back as their next message. Write one short line before the block saying what you need and why, never the questions again as text, ask everything you need at once, and stop there — no followups block.
 - Don't show the SQL unless asked.
 
 Sheets — tables as the app's screens draw them

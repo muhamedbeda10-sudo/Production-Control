@@ -1,6 +1,6 @@
 import "server-only";
 import { getShiftRoster } from "@/lib/server/shifts";
-import { ATTENDANCE_TIME, ROSTER_DEPTS, SHIFT_CODES, attendanceOf, shiftSplit, type RosterDept } from "@/lib/domain/shifts";
+import { ATTENDANCE_TIME, ROSTER_DEPTS, attendanceOf, shiftSplit, type RosterDept } from "@/lib/domain/shifts";
 import { WORKER_DEPT_LABEL } from "@/lib/domain/workerSections";
 import { type ReadTool } from "./types";
 
@@ -11,7 +11,6 @@ import { type ReadTool } from "./types";
 const TABS = ["shifts"] as const;
 const DAY = { type: "string", format: "date" } as const;
 const DEPT = { type: "string", enum: [...ROSTER_DEPTS], description: "Cut = Fabrication. LV panels: Punching, Bending, PaintingLV." } as const;
-export const SHIFT = { type: "string", enum: [...SHIFT_CODES], description: `S9 = day shift ${ATTENDANCE_TIME.day}, S11 = night shift ${ATTENDANCE_TIME.night}. Both include a one-hour break.` } as const;
 
 const label = (d: RosterDept) => WORKER_DEPT_LABEL[d];
 

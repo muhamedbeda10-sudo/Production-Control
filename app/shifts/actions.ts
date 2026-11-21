@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { emitEvent } from "@/lib/server/events";
 import { requirePerm } from "@/lib/server/auth";
 import { shiftPermKey } from "@/lib/domain/permissions";
 import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
@@ -133,14 +132,6 @@ export async function saveShiftRoster(fd: FormData): Promise<ShiftActionResult> 
   });
   if (refused) return { ok: false, error: refused };
   revalidate();
-  const present = lines.filter((l) => l.present).length;
-  const sections = depts.map((d) => WORKER_DEPT_LABEL[d]).join(", ");
-  await emitEvent({
-    type: "shifts.saved",
-    subject: sections,
-    summary: `Saved the shift roster of ${toISODate(date)} — ${sections}: ${present} present, ${lines.length - present} absent`,
-    data: { action: "saved", date: toISODate(date), depts, present, absent: lines.length - present },
-  });
   return { ok: true };
 }
 
@@ -159,7 +150,5 @@ export async function clearShiftDay(fd: FormData): Promise<ShiftActionResult> {
     for (const d of depts) await syncDeptDayHours(tx, date, d);
   });
   revalidate();
-  const sections = depts.map((d) => WORKER_DEPT_LABEL[d]).join(", ");
-  await emitEvent({ type: "shifts.saved", subject: sections, summary: `Cleared the shift roster of ${toISODate(date)} — ${sections}`, data: { action: "cleared", date: toISODate(date), depts } });
   return { ok: true };
 }

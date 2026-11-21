@@ -2,7 +2,6 @@ import "server-only";
 import * as XLSX from "xlsx";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { emitEvent, listed } from "@/lib/server/events";
 import { importMonthlyPlan, type MonthlyImportResult } from "@/lib/server/importMonthly";
 import { importWeeklyPlan, type ImportResult } from "@/lib/server/import";
 import { parseMonthlyPlan } from "@/lib/domain/importMonthly";
@@ -98,7 +97,6 @@ export async function runPlanImport(buffer: ArrayBuffer, p: PlanImportParams, o:
     const result = await importWeeklyPlan(buffer, p.planNo, start, p.sheet, o.preview);
     if (result.ok && !o.preview) {
       for (const s of SCREENS) revalidatePath(s);
-      await emitEvent({ type: "plan.imported", subject: `Weekly plan ${p.planNo}`, summary: `Imported weekly plan ${p.planNo} (week of ${p.startDate})`, data: { kind: "weekly", planNo: p.planNo, startDate: p.startDate } });
     }
     return { kind: "weekly", result };
   }
@@ -109,23 +107,6 @@ export async function runPlanImport(buffer: ArrayBuffer, p: PlanImportParams, o:
   const result = await importMonthlyPlan(buffer, label, o.preview, line, family, { keepMissing: o.keepMissing !== false, sheet: p.sheet });
   if (result.ok && !o.preview) {
     for (const s of SCREENS) revalidatePath(s);
-    const removed = result.removed?.length ?? 0;
-    await emitEvent({
-      type: "plan.imported",
-      subject: `${label}${line === "LV" ? " (LV)" : ""}`,
-      summary: `Imported the ${label} plan${line === "LV" ? ` (LV${family ? `, ${family}` : ""})` : ""} — ${result.added ?? 0} new orders, ${result.updatedMos ?? 0} revised${removed ? `, ${removed} taken out` : ""}`,
-      data: { kind: "monthly", month: label, line, added: result.added ?? 0, updated: result.updatedMos ?? 0, removed },
-    });
-    // the orders taken out with history behind them were closed, not deleted — said as a close
-    const closed = (result.removed ?? []).filter((r) => r.action === "closed").map((r) => r.mo);
-    if (closed.length > 0) {
-      await emitEvent({
-        type: "order.closed",
-        subject: listed(closed),
-        summary: `Closed ${listed(closed, 6)} — not on the ${label} plan any more`,
-        data: { mos: closed, reason: "import" },
-      });
-    }
   }
   return { kind: "monthly", result };
 }

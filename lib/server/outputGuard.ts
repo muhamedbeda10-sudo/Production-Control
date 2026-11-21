@@ -72,16 +72,6 @@ export async function lockOrders(tx: Prisma.TransactionClient, mos: Iterable<str
 /** The key a ledger row's order is held by: its MO, or its BOM for a row with none (an old one). */
 export const orderLockKey = (row: { mo?: string | null; bom: string }): string => (row.mo ?? "").trim() || `bom:${row.bom}`;
 
-/** Why nothing is recorded on this MO right now — it is on hold on the Plan
- *  Tracker — or null. For the writes that do not come through the chain
- *  (a return, its re-delivery) and the assistant's cards. */
-export async function orderHoldError(mo: string | null | undefined, db: Db = prisma): Promise<string | null> {
-  const key = (mo ?? "").trim();
-  if (!key) return null;
-  const order = await db.masterOrder.findUnique({ where: { mo: key }, select: { holdAt: true } });
-  return order && isOnHold(order) ? holdRefusal(key) : null;
-}
-
 type Change = { dept: string; qty: number; excludeId?: number; excludeIds?: number[] };
 
 /** What the change does to each stage's total of this order (or BOM) × item,

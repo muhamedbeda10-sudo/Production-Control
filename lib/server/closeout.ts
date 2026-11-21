@@ -1,12 +1,10 @@
 import "server-only";
 import { withRootLedgers } from "@/lib/server/closeoutClosings";
 import { prisma } from "@/lib/db";
-import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
+import { parseISODate, toISODate } from "@/lib/domain/dates";
 import { STATUS_TONE_WORDS, blockedItem, isDoneStatus, closeoutRowBom, closeoutRowBomLabel, statusTone, waitsOnSomeone, type CloseoutEntryView, type CloseoutNoteView, type CloseoutRowBom, type CloseoutScope } from "@/lib/domain/closeout";
-import { buildCloseoutDashboard, comparePeriod, type CloseoutBasis, type CloseoutCompare, type CloseoutDashboardData, type CloseoutPeriod, type CloseoutSeries } from "@/lib/domain/closeoutStats";
 import { pairMaterialStates } from "@/lib/server/moMaterial";
 import { hasMaterialPart } from "@/lib/domain/moMaterial";
-import { buildCloseoutInsights, type CloseoutInsightRow, type CloseoutInsights } from "@/lib/domain/closeoutInsights";
 
 export interface CloseoutPageData {
   entries: CloseoutEntryView[];
@@ -158,46 +156,6 @@ const rowBomOf = (r: { fgCode: string; soi: string | null; ledgerId: number | nu
 export async function resolveRowBoms(rows: readonly { fgCode: string; soi: string | null; ledgerId: number | null }[]): Promise<CloseoutRowBom[]> {
   const ctx = await rowContext(rows);
   return rows.map((r) => rowBomOf(r, ctx));
-}
-
-// ---- dashboard: what was logged, by day and product ----
-
-/** Rows logged in the window OR closed in it — a row logged before the period
- *  and closed inside it counts among the period's closings. The doneAt window
- *  is a day wider each side; the aggregation filters by the factory's day. */
-async function statRows(fromISO: string | null, toISO: string): Promise<CloseoutInsightRow[]> {
-  const DAY = 24 * 60 * 60 * 1000;
-  const from = fromISO ? parseISODate(fromISO) : null;
-  const to = parseISODate(toISO)!;
-  const rows = await prisma.closeoutEntry.findMany({
-    where: {
-      // both product lines together, like the log
-      OR: [
-        { date: { ...(from ? { gte: from } : {}), lt: new Date(to.getTime() + DAY) } },
-        { doneAt: { ...(from ? { gte: new Date(from.getTime() - DAY) } : {}), lt: new Date(to.getTime() + 2 * DAY) } },
-      ],
-    },
-    select: { date: true, product: true, qty: true, status: true, doneAt: true, fgCode: true, closeoutMo: true, soi: true, ledgerId: true },
-  });
-  const boms = await resolveRowBoms(rows);
-  return rows.map((r, i) => ({
-    dateISO: toISODate(r.date), product: r.product, qty: r.qty, status: r.status,
-    doneISO: r.doneAt ? factoryDayISO(r.doneAt) : null,
-    bom: closeoutRowBomLabel(boms[i]),
-    hasMo: r.closeoutMo.trim() !== "",
-  }));
-}
-
-/** The dashboard as drawn: the per-product numbers and the close-out insights. */
-export type CloseoutDashboardView = CloseoutDashboardData & { insights: CloseoutInsights };
-
-export async function getCloseoutDashboard(period: CloseoutPeriod, basis: CloseoutBasis = "closed", bom: string | null = null, compare: CloseoutCompare = "prev", product: CloseoutSeries | null = null): Promise<CloseoutDashboardView> {
-  const prev = comparePeriod(period, compare);
-  const [rows, prevRows] = await Promise.all([
-    statRows(period.fromISO, period.toISO),
-    prev ? statRows(prev.fromISO, prev.toISO) : Promise.resolve(null),
-  ]);
-  return { ...buildCloseoutDashboard(rows, period, prevRows, basis, bom, compare, product), insights: buildCloseoutInsights(rows, period, bom, product) };
 }
 
 // ---- the rows still waiting: an MO to type, or an MO to close ----

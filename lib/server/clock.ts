@@ -1,11 +1,10 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 
-// The app's clock: what runs on its own, ticked by the database's scheduler
-// (lib/server/scheduler.ts) or an open page (components/AppClockTicker),
-// through app/api/automations/tick (the address the scheduler was set up
-// with). Once an hour — the ticks of minute 7 — it clears what has outlived
-// its keep.
+// The app's clock: what runs on its own, ticked by the server's cron
+// (scripts/server-clock.mjs, lib/server/scheduler.ts) or an open page
+// (components/AppClockTicker), through app/api/automations/tick. Once an
+// hour — the ticks of minute 7 — it clears what has outlived its keep.
 
 /** How long an inbox item is kept: a read one half a year, the rest a year. */
 const KEEP_READ_DAYS = 180;
@@ -16,7 +15,6 @@ const KEEP_EVENTS_DAYS = 90;
 const KEEP_AI_FILES_DAYS = 14;
 
 export async function runClock(now = new Date()): Promise<void> {
-  // the night's quarter-hour ticks never land on minute 7, and nothing here needs the night
   if (now.getUTCMinutes() !== 7) return;
   await pruneOld(now).catch((e) => console.error("clock: housekeeping failed", e));
 }

@@ -380,8 +380,6 @@ export function withModelsByTime<T extends { createdAt: Date }>(rows: readonly T
 const FACTORY_CLOCK = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Cairo", weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
-/** A moment as the assistant is told it — on the factory's clock. */
-export const factoryClockText = (d: Date) => FACTORY_CLOCK.format(d);
 
 /** The app's context for one question — the system message after it: who
  *  asks and when, and what they have open beside the chat. */

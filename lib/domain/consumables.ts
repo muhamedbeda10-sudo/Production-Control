@@ -2,7 +2,7 @@
 // floor. Pure rules only (the department vocabulary, the quantities and texts
 // typed in, the log's period); the database side is lib/server/consumables.ts.
 
-import { WORKER_SECTIONS, sectionLabel } from "./workerSections";
+import { sectionLabel } from "./workerSections";
 import { addDaysISO, clampISO } from "./dateSlicer";
 import { parseISODate } from "./dates";
 import { formatDate } from "./format";
@@ -67,22 +67,6 @@ export function departmentWorkers<W extends { active: boolean; sections: readonl
   return m;
 }
 
-const fold = (s: string) => cleanText(s).toLowerCase();
-
-/**
- * What a department is stored as. A worker section is stored by its code,
- * whether it was picked or typed by its name ("welding tx" → WeldingTX); a
- * department already used is stored in the spelling it was first used with
- * ("maintenance" → "Maintenance"), so the dropdown does not grow a twin for
- * every way it can be typed. Anything else is new and stored as typed.
- */
-export function resolveDepartment(typed: string, knownCustom: readonly string[]): string {
-  const t = fold(typed);
-  const section = WORKER_SECTIONS.find((s) => s.code.toLowerCase() === t || s.label.toLowerCase() === t);
-  if (section) return section.code;
-  return knownCustom.find((d) => fold(d) === t) ?? cleanText(typed);
-}
-
 /** The department the hand-outs entered before with a recipient on no
  *  worker sit under — the value stored on them, kept as they were filed. */
 export const NOT_LINKED = "Not linked (delivery)";
@@ -109,24 +93,6 @@ export function factoryDateTimeLabel(at: Date): string {
   return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
 }
 
-// ---- who may change a saved row, and the versions kept of it ----
-
-/** The row as a revision keeps it — before and after each change. A group
- *  row has workerId 0, no emp ID, and its label ("Whole Welding TX (12)") as
- *  the name: its workers are fixed when it is recorded and never edited. */
-export interface ConsumableSnapshot {
-  item: string;
-  qty: number;
-  department: string;
-  workerId: number;
-  workerEmpId: string;
-  workerName: string;
-  notes: string | null;
-  /** The catalogue item; null for a typed item. Absent on revisions written
-   *  before the catalogue existed. */
-  itemId?: number | null;
-}
-
 /** An admin edits any row; someone holding consumables.edit edits the rows he
  *  recorded himself — his own mistakes, not a colleague's. A row whose
  *  recorder's account is gone is the admin's. */
@@ -140,39 +106,12 @@ export function canEditIssue(
   return user.canRecord && issue.recordedById !== null && issue.recordedById === user.id;
 }
 
-/** The same hand-out, field for field (the worker by id — his name on the
- *  list may have changed since). */
-export function sameSnapshot(a: ConsumableSnapshot, b: ConsumableSnapshot): boolean {
-  return a.item === b.item && a.qty === b.qty && a.department === b.department && a.workerId === b.workerId && (a.notes ?? null) === (b.notes ?? null)
-    && (a.itemId ?? null) === (b.itemId ?? null);
-}
-
 // ---- the catalogue pick ----
 
 /** How an item name compares: case, spacing and the × / x of a size
  *  ("115×6×22.23" = "115x6x22.23") do not count. */
 export function foldItemName(s: string): string {
   return cleanText(s).toLowerCase().replace(/×/g, "x").replace(/\s*x\s*/g, "x");
-}
-
-/**
- * The catalogue item a typed or pasted item names: by its name, by its code,
- * or as the dropdown used to show it ("Cleaning Cloth · C-CON-CLEAN-CLOTH").
- * Only the items offered count (the active ones, and for a correction the
- * row's own retired one); null when the text names none of them — it is
- * recorded as typed, with no limit counting it.
- */
-export function matchCatalogueItem<C extends { id: number; name: string; code: string | null }>(text: string, catalogue: readonly C[]): C | null {
-  const t = foldItemName(text);
-  if (!t) return null;
-  const tries = [t, ...t.split("·").map((x) => x.trim()).filter(Boolean)];
-  for (const x of tries) {
-    const byName = catalogue.find((c) => foldItemName(c.name) === x);
-    if (byName) return byName;
-    const byCode = catalogue.find((c) => c.code !== null && foldItemName(c.code) === x);
-    if (byCode) return byCode;
-  }
-  return null;
 }
 
 /** The most hand-outs a link opens the log on (?ids=). */

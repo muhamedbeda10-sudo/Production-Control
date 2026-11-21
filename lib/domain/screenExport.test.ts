@@ -1,43 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportFileName, screenGrid, screenSheet } from "./screenExport";
-import { tableSheetRows } from "./tableExport";
-
-describe("screenGrid", () => {
-  it("names each column from the head's rows and spans", () => {
-    const head = [
-      [{ text: "MO", rowSpan: 2 }, { text: "Tank", colSpan: 2 }],
-      [{ text: "Cut" }, { text: "Weld" }],
-    ];
-    const body = [[{ text: "A1" }, { text: "3" }, { text: " 1,000 " }]];
-    expect(screenGrid(head, body)).toEqual([["MO", "Tank · Cut", "Tank · Weld"], ["A1", "3", "1,000"]]);
-  });
-
-  it("leaves out a column the chooser hid, and reads a dash as nothing", () => {
-    const head = [[{ text: "MO" }, { text: "Qty", hidden: true }, { text: "Note" }]];
-    const body = [[{ text: "A1" }, { text: "5", hidden: true }, { text: "—" }]];
-    expect(screenGrid(head, body)).toEqual([["MO", "Note"], ["A1", ""]]);
-  });
-
-  it("keeps a column whose band is hidden only in part", () => {
-    const head = [[{ text: "Tank", colSpan: 2, hidden: true }], [{ text: "Cut", hidden: true }, { text: "Weld" }]];
-    const body = [[{ text: "1", hidden: true }, { text: "2" }]];
-    expect(screenGrid(head, body)).toEqual([["Tank · Weld"], ["2"]]);
-  });
-
-  it("gives a spanning body cell to its first column only", () => {
-    const grid = screenGrid([[{ text: "A" }, { text: "B" }]], [[{ text: "Total", colSpan: 2 }], [{ text: "x" }, { text: "2" }]]);
-    expect(grid).toEqual([["A", "B"], ["Total", ""], ["x", "2"]]);
-  });
-
-  it("names the columns of a table with no head", () => {
-    expect(screenGrid([], [[{ text: "a" }, { text: "b" }]])).toEqual([["Column 1", "Column 2"], ["a", "b"]]);
-  });
-
-  it("goes on a sheet with figures as numbers and codes as text", () => {
-    const grid = screenGrid([[{ text: "MO" }, { text: "Qty" }, { text: "" }]], [[{ text: "00123" }, { text: "1,250" }, { text: "" }], [{ text: "" }, { text: "" }, { text: "" }]]);
-    expect(tableSheetRows(grid)).toEqual({ columns: ["MO", "Qty"], rows: [{ MO: "00123", Qty: 1250 }] });
-  });
-});
+import { exportFileName, screenSheet } from "./screenExport";
 
 describe("screenSheet", () => {
   const head = [

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { Badge } from "@/components/Badge";
-import { AlertTriangle, Check } from "lucide-react";
 import { ChartAbout } from "@/components/ChartAbout";
 import { TableFrame, Th } from "@/components/DataTable";
 import { aiTargetRef } from "@/lib/aiTarget";
@@ -34,20 +33,12 @@ export const TRACK = "color-mix(in srgb, var(--viz-1) 16%, var(--surface))";
 
 /** Text in a status's own ink — always beside a word that says the same. */
 export const TONE_TEXT = { ok: "text-ok-fg", warn: "text-warn-fg", bad: "text-bad-fg" } as const;
-/** A status's own ink as a colour value, for a figure drawn on a chart. */
-export const TONE_COLOR = { ok: "var(--ok-fg)", warn: "var(--warn-fg)", bad: "var(--bad-fg)" } as const;
-/** A cell filled in a status's own colours — a heatmap's band, with its number on it. */
-export const TONE_CELL = { ok: "bg-ok-bg text-ok-fg", warn: "bg-warn-bg text-warn-fg", bad: "bg-bad-bg text-bad-fg" } as const;
 
 export const catColor = (i: number) => (i >= 0 && i < CAT.length ? CAT[i] : OTHER);
 export const catInk = (i: number) => (i >= 0 && i < INK_ON.length ? INK_ON[i] : INK_ON_OTHER);
 
 export const fmt = formatFigure;
 export const pct = formatShare;
-/** A rate, or a dash where there is none. */
-export const pctOrDash = (v: number | null | undefined) => (v === null || v === undefined ? "—" : pct(v));
-/** A difference with its sign: "+2.5" or "−1" (a plain minus is the number's own). */
-export const signed = (v: number, digits = 1) => (v > 0 ? `+${fmt(v, digits)}` : fmt(v, digits));
 /** 1,284 · 12.9K · 4.2M — for big standalone numbers. */
 const COMPACT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 export const compact = (n: number) => (Math.abs(n) < 10_000 ? fmt(Math.round(n * 10) / 10, 1) : COMPACT.format(n));
@@ -207,19 +198,6 @@ export function StatTile({
     : <div ref={ref} title={hover} className={cls}>{body}</div>;
 }
 
-/** Under a tile that reads "—" because the shift log has no recent day to
- *  measure capacity or people on: the tile then opens Shifts, where it is recorded. */
-export const UNMEASURED_NOTE = "Not measured — record a shift day";
-/** Under "People to add" once the month has no working day left to add them in. */
-export const MONTH_OVER_NOTE = "The month's working days are over";
-
-/** A change against an earlier reading, as a share of it ("▲ 12%"). Where
- *  there is no earlier reading, or it was zero, a tile carries no chip at all:
- *  nothing to read the change on, and never a guessed trend. */
-export function RelativeChip({ value, up, title }: { value: number; up?: "good" | "bad"; title: string }) {
-  return <DeltaChip value={Math.round(value * 100)} unit="%" up={up} title={title} />;
-}
-
 /** A change as a badge — "▲ 3 pts", "▼ 12%", "• 0" — green where it is
  *  good news, red where bad, grey where `up` does not say (or nothing moved);
  *  what it is measured against on hover. */
@@ -227,14 +205,6 @@ export function DeltaChip({ value, unit = "", up, title }: { value: number; unit
   const arrow = value > 0 ? "▲" : value < 0 ? "▼" : "•";
   const tone = !up || value === 0 ? "neutral" : (value > 0) === (up === "good") ? "success" : "danger";
   return <Badge tone={tone} title={title} className="tabnum">{arrow} {fmt(Math.abs(value), 1)}{unit}</Badge>;
-}
-
-/** "▲ 12%" against the period before — direction only; whether up is good
- *  depends on the measure, so the caller picks `tone`. Nothing where there
- *  was nothing before. */
-export function Delta({ pct: p, before, tone = "neutral" }: { pct: number | null; before: number; tone?: "neutral" | "upGood" | "upBad" }) {
-  if (p === null) return null;
-  return <DeltaChip value={p} unit="%" up={tone === "upGood" ? "good" : tone === "upBad" ? "bad" : undefined} title={`Against the period before: ${fmt(before)}`} />;
 }
 
 // ---------------------------------------------------------------- legend & tooltip
@@ -369,87 +339,5 @@ export function HeatScale({ max, format = (v: number) => fmt(v) }: { max: number
       {steps.map((s) => <span key={s} className="inline-block w-5 h-2.5 rounded-sm" style={heat(s * max, max)} />)}
       <span>more{max > 0 ? ` (max ${format(max)})` : ""}</span>
     </div>
-  );
-}
-
-/** A rate against a standard of 100% in a table cell (an efficiency): its
- *  figure in its status's ink, and beside it a short bar in the same colour
- *  with the standard ticked, full at `max` — so a column of them reads at a
- *  glance which rows are short of the standard and by how much. */
-export function RateBar({ value, tone, max = 1.3, children }: { value: number | null; tone: "ok" | "warn" | "bad" | null; max?: number; children: React.ReactNode }) {
-  return (
-    <span className="flex items-center justify-end gap-2">
-      <Meter className="w-14 shrink-0" value={value === null ? 0 : value / max} mark={1 / max} color={tone ? TONE_COLOR[tone] : "var(--viz-other)"} />
-      <span className={`tabnum font-bold min-w-[3.25rem] text-right ${tone ? TONE_TEXT[tone] : "text-muted"}`}>{children}</span>
-    </span>
-  );
-}
-
-/** One row of a bullet chart: the bar is what there is, the tick is where it should be. */
-export function Bullet({ label, value, target, max, text, tone }: { label: string; value: number; target: number | null; max: number; text: React.ReactNode; tone?: "ok" | "warn" | "bad" | null }) {
-  const share = (v: number) => (max > 0 ? v / max : 0);
-  return (
-    <div>
-      <div className="flex flex-wrap justify-between gap-x-3 text-sm mb-1">
-        <span className="font-semibold">{label}</span>
-        <span className={`tabnum ${tone ? TONE_TEXT[tone] : ""}`}>{text}</span>
-      </div>
-      <Meter value={share(value)} mark={target === null ? null : share(target)} size="lg" label={label} valueText={typeof text === "string" ? text : undefined} />
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- data quality
-
-/** A current reading — what the figure says right now, not over the period. */
-export function NowBadge({ title = "As it stands now, not over the period picked" }: { title?: string }) {
-  return <Badge tone="info" icon="●" title={title} className="shrink-0">Now</Badge>;
-}
-
-export interface QualityItem {
-  label: string;
-  value: React.ReactNode;
-  /** A status word goes with its colour: "partial" marks what is missing. */
-  tone?: "ok" | "warn" | "bad";
-  title?: string;
-}
-
-/**
- * The dashboard's data-quality strip, under the filters: what the figures
- * are read from and how much of it is there — how many records, how many of
- * them can be counted, which rules were used, when it was read. A gap marks
- * the strip "Partial data"; nothing is ever filled in to hide one.
- */
-export function DataQualityBar({ items, partial, about }: { items: QualityItem[]; partial: boolean; about?: string }) {
-  const ref = aiTargetRef({ kind: "figure", title: "Data quality", about: [about, ...items.map((i) => `${i.label}: ${typeof i.value === "string" || typeof i.value === "number" ? i.value : i.title ?? ""}`)].filter(Boolean).join(" · ") });
-  return (
-    <section ref={ref} aria-label="Data quality" className="bg-surface border rounded-xl px-4 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-      <Badge tone={partial ? "warning" : "success"} icon={partial ? <AlertTriangle size={12} /> : <Check size={12} />} className="shrink-0">{partial ? "Partial data" : "Complete"}</Badge>
-      {items.map((i) => (
-        <span key={i.label} className="inline-flex items-baseline gap-1 min-w-0" title={i.title}>
-          <span className="text-muted">{i.label}</span>
-          <b className={`tabnum ${i.tone ? TONE_TEXT[i.tone] : ""}`}>{i.value}</b>
-        </span>
-      ))}
-    </section>
-  );
-}
-
-/** Under a row of tiles, shut until opened: what each figure is, how it is
- *  counted and what it is read from — the tiles themselves say one line. */
-export function MetricNotes({ items, title = "How these are counted" }: { items: { label: string; definition: string; source: string; coverage?: string }[]; title?: string }) {
-  return (
-    <details className="bg-surface border rounded-xl px-4 py-2 text-sm no-print">
-      <summary className="cursor-pointer font-semibold text-muted">{title}</summary>
-      <dl className="mt-2 grid gap-x-6 gap-y-2 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
-        {items.map((i) => (
-          <div key={i.label} className="min-w-0">
-            <dt className="font-bold">{i.label}</dt>
-            <dd>{i.definition}</dd>
-            <dd className="text-muted">Source: {i.source}{i.coverage ? ` · ${i.coverage}` : ""}</dd>
-          </div>
-        ))}
-      </dl>
-    </details>
   );
 }

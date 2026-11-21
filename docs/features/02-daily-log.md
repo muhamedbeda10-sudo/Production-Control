@@ -8,8 +8,8 @@ On an order on hold an edit that raises a row, or a delete of a minus row (a cor
 The log opens on its last 3 days; when they hold no row, the table names the last day that holds one the other filters keep and offers a button that shows that day (`lastMatch` in `components/HandoverLog.tsx`), beside **Clear the filters**.
 
 **A record counts on the factory day it is typed, with no shift** (`lib/domain/recordingSlot.ts`, tested; `lib/server/recordingSlot.ts`): the plant records by the day.
-Every write made "now" goes through that one rule — a Plan Tracker cell, a Floor page's line, a merged row, a return and its re-delivery, both lines, Delivered too — so a figure and its take-back typed in the same minute land on the same day, and the record is filed under the weekly plan of the day it counts on.
-A record that names its own day (a machine card, the assistant's dated row) counts on that day, with no shift (`datedSlot`).
+Every write made "now" goes through that one rule — a Plan Tracker cell, a Floor page's line, a merged row, both lines, Delivered too — so a figure and its take-back typed in the same minute land on the same day, and the record is filed under the weekly plan of the day it counts on.
+A record that names its own day (a machine card, a photo read) counts on that day, with no shift (`datedSlot`).
 The recording windows that once moved a morning's records to the night shift of the working day before are gone, with their card under Admin → Settings (and the Settings page, which held nothing else); `Settings.recordWindows` and `Settings.nightRecordUntil` stay in the table, read by nothing.
 The older rows keep the shift they were recorded with (`HandoverEntry.shift`, S9 day | S11 night); the log no longer shows or sets it.
 Delivered rows (both lines) are edited and deleted here like any other row, under the same chain guard; the Delivered rows once entered from the transfer notes are ordinary rows now.

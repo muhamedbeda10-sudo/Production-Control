@@ -1,10 +1,10 @@
 import "server-only";
 import { PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { formatRows, jsonSafe, prepareSql, readerUrl } from "@/lib/domain/ai";
+import { formatRows, prepareSql, readerUrl } from "@/lib/domain/ai";
 
 // The assistant's own way into the database: a second client logged in as
-// ai_reader, the read-only login the ai_assistant migration made. Whatever
+// ai_reader, the read-only login the first migration (0_init) made. Whatever
 // SQL the model writes runs under that login — SELECT only, the private
 // tables out of reach, every statement cut off after 15 seconds — so no
 // query of its can change or leak what the app's own login can.
@@ -58,21 +58,6 @@ export async function runAiQuery(sql: string): Promise<{ ok: boolean; text: stri
   }
 }
 
-
-/** The rows themselves, as JSON can carry them — what a dashboard's own
- *  chart reads (lib/server/dashboardLayout.ts). At most `limit`; `truncated`
- *  when there were more. Same login, same checks, same time limit as the
- *  assistant's own queries. */
-export async function runAiRows(sql: string, limit: number): Promise<{ ok: true; rows: Record<string, unknown>[]; truncated: boolean } | { ok: false; error: string }> {
-  const prepared = prepareSql(sql, limit);
-  if ("error" in prepared) return { ok: false, error: prepared.error };
-  try {
-    const rows = await readRows(prepared.sql);
-    return { ok: true, rows: rows.slice(0, limit).map((r) => jsonSafe(r) as Record<string, unknown>), truncated: rows.length > limit };
-  } catch (e) {
-    return { ok: false, error: errorText(e) };
-  }
-}
 
 /** The database's own words, without Prisma's wrapping. */
 function errorText(e: unknown): string {

@@ -18,11 +18,6 @@ export interface InboxDelivery {
   fromName?: string | null;
   /** Who sent it by hand through the assistant — the one who may take it back. */
   fromUserId?: number | null;
-  automationId?: number | null;
-  runId?: number | null;
-  actionIds?: number[];
-  /** The files the report carries (AiFile rows) — its recipients may download them. */
-  fileIds?: number[];
   /** A Floor reminder's message (lib/server/floorReminders.ts): the reminder
    *  it carries — the reminders' own popup shows it, not the inbox's cards. */
   reminderId?: number | null;
@@ -45,7 +40,6 @@ export async function deliverToInbox(items: readonly InboxDelivery[]): Promise<n
     const row = await prisma.aiInboxItem.create({
       data: {
         userId: i.userId, kind: i.kind, title: i.title.slice(0, INBOX_TITLE_MAX), body: i.body.slice(0, INBOX_BODY_MAX), fromName: i.fromName ?? null, fromUserId: i.fromUserId ?? null,
-        automationId: i.automationId ?? null, runId: i.runId ?? null, actionIds: i.actionIds ?? [], fileIds: i.fileIds ?? [],
         reminderId: i.reminderId ?? null,
       },
       select: { id: true },

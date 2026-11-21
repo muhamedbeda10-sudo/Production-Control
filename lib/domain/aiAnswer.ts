@@ -366,13 +366,6 @@ export function chatPlan(o: { model?: unknown; effort?: unknown; maxCalls: numbe
  *  a question the person is likely to have there, in both languages the
  *  plant writes. The default set is for any other screen. */
 export const AI_PAGE_SUGGESTIONS: Record<string, string[]> = {
-  dashboard: [
-    "إيه اللي هيأخر الخطة؟",
-    "أنهي مركز محتاج عمالة لنهاية الشهر؟",
-    "Where does the work wait between the stages, and which queue is the biggest?",
-    "قارن التزام TR وLV بالخطة، كل خط بمقياسه",
-    "اعملي مراجعة بداية اليوم للخطين واقترح أهم 3 أولويات بالأسباب",
-  ],
   tracker: [
     "لخصلي الخطة الشهرية حسب الفلاتر الظاهرة، بالإنجاز والمتبقي ومصادر الأرقام",
     "Which lines of the weekly plan are behind, and at which stage?",

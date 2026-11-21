@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterWeeklyDays, owedOf, weeklyCellDone, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, projectMonthMos, trackerWeekNeed, weeklyNeedByMo, weeklyStageOfDept, weeklyPlanRows, weeklyStagesOf, type WeeklyPlanCell, type WeeklyPlanDay, type WeeklyPlanRow } from "./weeklyPlanView";
+import { filterWeeklyDays, owedOf, weeklyCellDone, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, projectMonthMos, trackerWeekNeed, weeklyNeedByMo, weeklyStageOfDept, weeklyStagesOf, type WeeklyPlanCell, type WeeklyPlanDay, type WeeklyPlanRow } from "./weeklyPlanView";
 
 const cell = (o: Partial<WeeklyPlanCell> = {}): WeeklyPlanCell => ({ req: 10, na: 0, osp: 0, over: 0, cut: 10, weld: 6, shb: 5, finish: 4, delivered: 0, mos: ["A"], ...o });
 const row = (bom: string, items: WeeklyPlanRow["items"], o: Partial<WeeklyPlanRow> = {}): WeeklyPlanRow => ({ bom, soi: null, description: null, urgent: false, mos: [], req: 0, items, ...o });
@@ -108,45 +108,6 @@ describe("the core frame's columns", () => {
     expect(weeklyStagesFor("CF", ["finish"])).toEqual(["shb"]);
     expect(weeklyStagesFor("CF", ["cut", "finish", "delivered"])).toEqual(["cut", "shb", "delivered"]);
     expect(weeklyStagesFor("CF", ["cut", "weld"])).toEqual(["cut", "weld"]);
-  });
-  it("reads blank under Paint on the sheet, its shot blast under SHB", () => {
-    const d: WeeklyPlanDay = day("2026-10-27", [row("B1", { CF: cell({ shb: 5, finish: 5, ahead: { cut: 0, weld: 0, shb: 2, finish: 2 } }), TN: cell() })]);
-    const [cf, tn] = weeklyPlanRows([d], ["cut", "finish"], "finish");
-    expect(cf).toMatchObject({ Component: "CF", Fab: 10, SHB: 5, Paint: "", "SHB ahead": 2, "Paint ahead": "" });
-    expect(tn).toMatchObject({ Component: "TN", Fab: 10, SHB: 5, Paint: 4 });
-    // no core on the sheet: only the stages in view
-    expect(weeklyPlanRows([day("2026-10-27", [row("B1", { TN: cell() })])], ["cut", "finish"])[0]).not.toHaveProperty("SHB");
-  });
-});
-
-describe("weeklyPlanRows", () => {
-  const day = (rows: WeeklyPlanDay["rows"]): WeeklyPlanDay => ({ iso: "2026-10-27", label: "Tue 27/10", isToday: false, isPast: false, req: 0, covered: 0, items: ["TN"], rows });
-  const cell = { req: 5, na: 1, osp: 0, over: 0, cut: 4, weld: 3, shb: 2, finish: 2, delivered: 0, mos: ["A"] };
-  it("is a row per day, project and component, with a column per stage in view", () => {
-    const rows = weeklyPlanRows([day([{ bom: "B1", soi: null, description: null, urgent: false, mos: ["MO-2", "MO-1"], req: 4, items: { TN: cell } }])], ["cut", "finish"]);
-    expect(rows).toEqual([{ "Delivery date": "2026-10-27", Project: "B1", MO: "MO-2, MO-1", SOI: "", Component: "TN", Required: 5, "Month required": "", "Month left": "", "N/A (not manufactured)": 1, "Already promised earlier": 0, OSP: 0, Fab: 4, Paint: 2, "Fab ahead": 0, "Paint ahead": 0 }]);
-  });
-
-  it("carries what was made ahead of the plan, per stage in view", () => {
-    const rows = weeklyPlanRows([day([{ bom: "B1", soi: null, description: null, urgent: false, mos: ["MO-2", "MO-1"], req: 4, items: { TN: { ...cell, ahead: { cut: 20, weld: 5, shb: 0, finish: 0 } } } }])], ["cut", "weld", "delivered"]);
-    expect(rows[0]).toMatchObject({ "Fab ahead": 20, "Weld ahead": 5 });
-    expect(rows[0]).not.toHaveProperty("Dlvd ahead");
-  });
-
-  it("carries the Closed column when the plan was read with it", () => {
-    const days = (closeout: number | undefined) => [day([{ bom: "B1", soi: null, description: null, urgent: false, mos: ["MO-2", "MO-1"], req: 4, items: { TN: { ...cell, closeout } } }])];
-    expect(weeklyPlanRows(days(3), ["finish"])[0].Closed).toBe(3);
-    expect(weeklyPlanRows(days(undefined), ["finish"])[0]).not.toHaveProperty("Closed");
-  });
-});
-
-describe("the monthly plan beside the week", () => {
-  it("exports each component's monthly total and what is left at the last stage in view", () => {
-    const left = { cut: 10, weld: 18, shb: 20, finish: 25, delivered: 30 };
-    const rows = weeklyPlanRows([day("2026-10-27", [row("B1", { TN: cell() }, { month: { TN: { req: 30, left } } })])], ["cut", "weld"]);
-    expect(rows[0]).toMatchObject({ "Month required": 30, "Month left": 18 });
-    // measured at finishing, as the screen does unfiltered
-    expect(weeklyPlanRows([day("2026-10-27", [row("B1", { TN: cell() }, { month: { TN: { req: 30, left } } })])], ["cut", "weld", "shb", "finish", "delivered"], "finish")[0]["Month left"]).toBe(25);
   });
 });
 

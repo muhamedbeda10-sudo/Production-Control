@@ -1,6 +1,5 @@
 import { holdView, isOnHold, type HeldOrderDTO } from "@/lib/domain/hold";
 import "server-only";
-import { cache } from "react";
 import { prisma } from "@/lib/db";
 import {
   computeWeldingQueue,
@@ -14,8 +13,8 @@ import {
   type CascadeRow,
   type CutTranche,
 } from "@/lib/domain/execution";
-import { factoryToday, parseISODate, toISODate } from "@/lib/domain/dates";
-import { applicableItems, ospOf, type FloorDept } from "@/lib/domain/constants";
+import { factoryToday, toISODate } from "@/lib/domain/dates";
+import { applicableItems, ospOf } from "@/lib/domain/constants";
 import type { HiddenLineDTO, PriorityLineDTO } from "@/lib/server/worklistExtras";
 import { findPlanForDate } from "@/lib/domain/findPlan";
 import { getSettings, getPlanWindows } from "./data";
@@ -292,12 +291,3 @@ export async function getPaintingQueue(day: Date): Promise<WeldQueueRow[]> {
   const { orderQtyOf, ...rest } = await loadQueueInputs();
   return dropHidden("Painting", withOrderQty(computePaintingQueue({ ...rest, day }), orderQtyOf));
 }
-
-/** A transformer department's queue for a day, computed once a request: the
- *  machine board's lines where one is read. */
-export const getDeptQueue = cache((dept: FloorDept, dayISO: string): Promise<WeldQueueRow[]> => {
-  const day = parseISODate(dayISO) ?? new Date();
-  const queueOf = dept === "Welding" ? getWeldingQueue : dept === "ShotBlast" ? getShotBlastQueue : getPaintingQueue;
-  // the queues are the transformers', whatever line is on screen
-  return withLine("TR", () => queueOf(day));
-});

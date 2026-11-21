@@ -10,12 +10,6 @@ import { FIELD_DP, formatFigure } from "./format";
 export const MATERIAL_REVISION_ACTIONS = ["add", "update", "remove"] as const;
 export type MaterialRevisionAction = (typeof MATERIAL_REVISION_ACTIONS)[number];
 
-export const MATERIAL_ACTION_LABEL: Record<MaterialRevisionAction, string> = {
-  add: "Added",
-  update: "Changed",
-  remove: "Removed",
-};
-
 /** The line's columns a revision keeps — the sheet's own figures and its
  *  identity. Its place in the sheet (sortOrder) and the stamps are not: a
  *  row moved down the sheet is not a changed figure. */
@@ -73,11 +67,6 @@ export function materialSnapshot(row: Record<string, unknown>): MaterialSnapshot
     soi: str(row.soi), mtr: str(row.mtr), weightKg: num(row.weightKg), utilization: num(row.utilization),
     note: typeof row.note === "string" && row.note !== "" ? row.note : null,
   };
-}
-
-/** The line's name in the history: what a person searches it by. */
-export function materialLineLabel(s: Pick<MaterialSnapshot, "mo" | "bom" | "partCode" | "material" | "thicknessMm" | "sheetSize"> & { batch?: string }): string {
-  return [s.mo, s.bom, s.partCode, s.batch ? `batch ${s.batch}` : "", s.material, `${s.thicknessMm} mm`, s.sheetSize].filter((x) => x && x !== "0 mm").join(" · ");
 }
 
 /** A value as the history shows it: a figure to the sheet's own four

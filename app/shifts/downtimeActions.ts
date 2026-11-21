@@ -7,9 +7,8 @@ import { requirePerm } from "@/lib/server/auth";
 import { shiftPermKey } from "@/lib/domain/permissions";
 import { factoryDayISO, factoryWallClockMs, parseISODate, toISODate, factoryToday } from "@/lib/domain/dates";
 import { deptCentre, isRosterDept, workerCentres } from "@/lib/domain/shifts";
-import { MAX_STOP_HOURS, downtimeLabel, isDowntimeCode, stopHours, stopTiming } from "@/lib/domain/downtime";
+import { MAX_STOP_HOURS, isDowntimeCode, stopHours, stopTiming } from "@/lib/domain/downtime";
 import { downtimeHoursInRange, stopPeriodBounds, type StopPeriod } from "@/lib/domain/downtimePeriods";
-import { emitEvent } from "@/lib/server/events";
 
 export interface DowntimeActionResult { ok: boolean; error?: string; id?: number; hours?: number; isOpen?: boolean }
 const PATHS = ["/shifts", "/", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting"];
@@ -128,7 +127,6 @@ export async function addDowntime(fd: FormData): Promise<DowntimeActionResult> {
       return { ok: true, id: row.id, hours: duration.hours, ...(duration.isOpen ? { isOpen: true } : {}) };
     }, { isolationLevel: "Serializable" });
     if (!result.ok) return result;
-    await emitEvent({ type: "machine.stopped", subject: target.label, summary: `${target.label} ${duration.isOpen ? "has an open stop" : `stood ${duration.hours} h`} on ${dateISO} — ${downtimeLabel(reasonCode)}${reason ? `: ${reason}` : ""}`, data: { machine: target.label, dept: target.dept, hours: duration.hours, reasonCode, date: dateISO } });
     revalidate();
     return result;
   } catch (e) {

@@ -4,8 +4,7 @@ import { prisma } from "@/lib/db";
 import { decryptSecret, encryptSecret } from "@/lib/server/ai/secret";
 
 // Web Push — the notification that reaches a person's phone or computer with
-// the app closed: an automation's message, a report, a suggestion waiting for
-// them. Each device a person turns notifications on for is a PushSubscription;
+// the app closed: a Floor reminder or another message waiting for them. Each device a person turns notifications on for is a PushSubscription;
 // the browser's push service (Google's, Mozilla's, Apple's, Microsoft's)
 // delivers what the app signs with its key pair. Nothing here is required for
 // the inbox itself — a person without a device still finds everything there.
@@ -77,10 +76,9 @@ export async function pushPublicKey(): Promise<string> {
 }
 
 /** Who the push services may contact about the app's pushes: PUSH_SUBJECT,
- *  else the deployment's address, else the owner's email. */
+ *  else the app's address (APP_URL), else the owner's email. */
 async function vapidSubject(): Promise<string> {
   if (process.env.PUSH_SUBJECT) return process.env.PUSH_SUBJECT;
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
   if (process.env.APP_URL?.startsWith("https://")) return new URL(process.env.APP_URL).origin;
   const owner = await prisma.user.findFirst({ where: { isOwner: true }, select: { email: true } });
   if (!owner) throw new Error("Set PUSH_SUBJECT (a mailto: or https: address) for the push services.");

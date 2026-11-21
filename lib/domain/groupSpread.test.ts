@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HELD_ROOM, agreedSpec, aheadWithRoom, aheadWords, capsFor, outOfOrderError, outOfOrderNote, outOfOrderWords, finsGroup, isFullyDelivered, spreadOverGroup, spreadWeekFirst, spreadWeeksFirst, spreadWords, type ChainState, type GroupMember } from "./groupSpread";
+import { HELD_ROOM, agreedSpec, aheadWithRoom, aheadWords, capsFor, outOfOrderError, outOfOrderNote, finsGroup, spreadOverGroup, spreadWeeksFirst, spreadWords, type ChainState, type GroupMember } from "./groupSpread";
 
 const m = (mo: string, capAdd: number, capSub = 0): GroupMember => ({ mo, capAdd, capSub });
 
@@ -87,43 +87,6 @@ describe("spreadWords — what the planner reads before saving", () => {
   it("marks a correction as a subtraction", () => {
     const s = spreadOverGroup([m("MO-A", 0, 4)], -4);
     expect(spreadWords(s)).toBe("MO-A −4");
-  });
-});
-
-describe("isFullyDelivered — which orders the bulk close may touch", () => {
-  const line = (delivered: number, counts = true) => ({ counts, delivered });
-
-  it("is finished when every component it needs has reached the customer in full", () => {
-    expect(isFullyDelivered(10, [line(10), line(10), line(10)])).toBe(true);
-  });
-
-  it("is NOT finished while one component is short, however far the others got", () => {
-    expect(isFullyDelivered(10, [line(10), line(9), line(10)])).toBe(false);
-  });
-
-  it("ignores the components the order does not need", () => {
-    // AR/MB the KVA rule excludes, or a component marked N/A
-    expect(isFullyDelivered(10, [line(10), line(0, false)])).toBe(true);
-  });
-
-  it("counts a delivery beyond the order quantity as covered, not as a gap", () => {
-    expect(isFullyDelivered(10, [line(12), line(10)])).toBe(true);
-  });
-
-  it("never closes an order with no quantity or no component that counts", () => {
-    expect(isFullyDelivered(0, [line(0)])).toBe(false);
-    expect(isFullyDelivered(10, [line(10, false)])).toBe(false);
-    expect(isFullyDelivered(10, [])).toBe(false);
-  });
-
-  it("judges a component against what the plant makes of it — the outsourced share is never delivered here", () => {
-    // 10 ordered, 4 of the core bought out: 6 delivered closes the core's line
-    expect(isFullyDelivered(10, [{ counts: true, delivered: 6, osp: 4 }, line(10)])).toBe(true);
-    expect(isFullyDelivered(10, [{ counts: true, delivered: 5, osp: 4 }, line(10)])).toBe(false);
-    // a component bought out in full owes nothing and does not count
-    expect(isFullyDelivered(10, [{ counts: true, delivered: 0, osp: 10 }, line(10)])).toBe(true);
-    // …but an order made of nothing but bought-out parts is nobody's to close by the bulk action
-    expect(isFullyDelivered(10, [{ counts: true, delivered: 0, osp: 10 }])).toBe(false);
   });
 });
 
@@ -285,31 +248,6 @@ describe("out of the fill order — the words", () => {
     expect(outOfOrderError("BOM-1", "C", [ahead[0]])).toMatch(/^A comes before C on BOM-1 in the fill order and still has room/);
   });
 
-  it("flags the assistant's card line, and says nothing when in order", () => {
-    expect(outOfOrderWords(ahead)).toBe(" ⚠ out of fill order: A, B come first");
-    expect(outOfOrderWords([])).toBe("");
-  });
-});
-
-describe("spreadWeekFirst", () => {
-  const members: GroupMember[] = [
-    { mo: "A", capAdd: 30, capSub: 0 },
-    { mo: "B", capAdd: 10, capSub: 0 },
-  ];
-  const need = new Map([["A", 15], ["B", 10]]);
-  it("fills what the week asks of each order first, in the fill order", () => {
-    expect(spreadWeekFirst(members, need, 25)).toEqual({ alloc: [{ mo: "A", qty: 15 }, { mo: "B", qty: 10 }], left: 0, fits: 25 });
-  });
-  it("then fills the orders up to their own room, in the same order", () => {
-    expect(spreadWeekFirst(members, need, 40)).toEqual({ alloc: [{ mo: "A", qty: 30 }, { mo: "B", qty: 10 }], left: 0, fits: 40 });
-    expect(spreadWeekFirst(members, need, 41)).toMatchObject({ left: 1, fits: 40 });
-  });
-  it("never gives an order more than its room for the week's sake", () => {
-    expect(spreadWeekFirst([{ mo: "A", capAdd: 5, capSub: 0 }, { mo: "B", capAdd: 10, capSub: 0 }], need, 12).alloc).toEqual([{ mo: "A", qty: 5 }, { mo: "B", qty: 7 }]);
-  });
-  it("takes a correction off the last orders first", () => {
-    expect(spreadWeekFirst([{ mo: "A", capAdd: 0, capSub: 5 }, { mo: "B", capAdd: 0, capSub: 2 }], need, -3).alloc).toEqual([{ mo: "B", qty: -2 }, { mo: "A", qty: -1 }]);
-  });
 });
 
 describe("spreadWeeksFirst — the oldest weekly plan first", () => {

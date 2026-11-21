@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { spreadOverGroup } from "./groupSpread";
 import { LV_ITEM, LV_PRESS, type LvState } from "./lv";
-import {
-  LV_ITEMS, MB_PARTS, MB_PART_ITEM, MB_PRESS_PARTS, isLvItem, isLvPartItem, isPressItem, isPressPart, partsOf, lvBoxTotalFromItems, lvCountedStage, lvItemLabel, lvUnitCaps, lvUnitChainError,
-  lvUnitFromSums, lvUnitGroupMembers, lvUnitQty, lvUnitRequired, lvUnitStage, lvUnitViolation, itemPerBox, mbBoxesClosed, boxRowsToLower, lvItemLabelCounted, mbKindOf, mbKindOfProduct, mbPartName, mbPartNameCounted,
-  partPerBox, partPerBoxTag, partPerBoxWords,
-} from "./meterBox";
+import { LV_ITEMS, MB_PARTS, MB_PART_ITEM, MB_PRESS_PARTS, isLvItem, isLvPartItem, isPressItem, isPressPart, partsOf, lvItemLabel, lvUnitCaps, lvUnitChainError, lvUnitFromSums, lvUnitGroupMembers, lvUnitRequired, lvUnitStage, lvUnitViolation, itemPerBox, mbBoxesClosed, boxRowsToLower, lvItemLabelCounted, mbKindOf, mbKindOfProduct, mbPartName, mbPartNameCounted, partPerBox, partPerBoxTag, partPerBoxWords } from "./meterBox";
 
 /** Ledger sums as a lookup: { "MB-BOX|Punching": 5, "PNL|Delivered": 2 }. */
 const sums = (m: Record<string, number>) => (item: string, dept: string) => m[`${item}|${dept}`] ?? 0;
@@ -254,23 +250,9 @@ describe("the box and the bottom cover, pressed after their punch", () => {
     expect(lvUnitViolation(overPunched, "MO-1", "D")).toMatch(/is for 10 — punched would reach 11/);
   });
 
-  it("counts a pressed part at punching with its press, on the figures of what was made", () => {
-    expect(lvCountedStage("MB-BOX", LV_PRESS)).toBe("Punching");
-    expect(lvCountedStage("MB-BOX", "Punching")).toBeNull(); // punched, not through punching yet
-    expect(lvCountedStage("MB-BTM", "Bending")).toBe("Bending");
-    expect(lvCountedStage("MB-DOOR", "Punching")).toBe("Punching");
-    expect(lvCountedStage("MB-DOOR", LV_PRESS)).toBeNull(); // no such step on it
-    expect(lvCountedStage(LV_ITEM, "Punching")).toBe("Punching"); // a whole box punches and presses
-    expect(lvCountedStage(LV_ITEM, "Delivered")).toBe("Delivered");
-    expect(lvCountedStage(LV_ITEM, "Cut")).toBeNull();
-  });
 });
 
 describe("a meter box on the figures", () => {
-  it("counts a part as an eighth of a box, and a panel or whole box whole", () => {
-    expect(lvUnitQty("MB-BOX", 8)).toBe(1);
-    expect(lvUnitQty(LV_ITEM, 3)).toBe(3);
-  });
 
   it("closes in the ERP only the boxes a part's painting completes", () => {
     /** Every part painted for `boxes` boxes, but the inner top door for `itd` and the hinge covers `hng` pieces. */
@@ -303,14 +285,6 @@ describe("a meter box on the figures", () => {
     expect(boxRowsToLower(rows, 0)).toEqual({ lower: [], stuck: 0 });
   });
 
-  it("counts an order's boxes at a stage from its sums per item", () => {
-    expect(lvBoxTotalFromItems(new Map([["PNL", 4]]))).toBe(4); // a panel
-    const all = Object.fromEntries(MB_PARTS.map((p) => [MB_PART_ITEM[p], 3 * partPerBox(p)]));
-    expect(lvBoxTotalFromItems({ ...all, PNL: 2 })).toBe(5);
-    expect(lvBoxTotalFromItems({ ...all, "MB-INS": 1 })).toBe(1);
-    expect(lvBoxTotalFromItems({ ...all, "MB-HNG": 8 })).toBe(2); // 8 hinge covers are 2 boxes
-    expect(lvBoxTotalFromItems({ ...all, "MB-GLS": 5 })).toBe(2); // 5 glass holders are 2 boxes
-  });
 });
 
 describe("three hinge covers and two door glass holders a box", () => {
@@ -406,13 +380,6 @@ describe("three hinge covers and two door glass holders a box", () => {
     expect(lvUnitViolation(lvUnitFromSums(10, sums(m), "D"), "MO-1", "D")).toMatch(/3 delivered but only 2 boxes have every part painted/);
   });
 
-  it("counts a hinge cover as a third of its eighth of a box, a glass holder as half", () => {
-    expect(lvUnitQty("MB-HNG", 24)).toBe(1);
-    expect(lvUnitQty("MB-GLS", 16)).toBe(1);
-    expect(lvUnitQty("MB-HNG", 3)).toBeCloseTo(lvUnitQty("MB-DOOR", 1));
-    // a box's worth of every part is one box
-    expect(MB_PARTS.reduce((n, p) => n + lvUnitQty(MB_PART_ITEM[p], partPerBox(p)), 0)).toBeCloseTo(1);
-  });
 });
 
 describe("a USS panel, skid and case", () => {
@@ -441,9 +408,4 @@ describe("a USS panel, skid and case", () => {
     expect(lvUnitChainError(u, "USS-SKID", "Delivered", 1, "MO-3", "U")).toMatch(/panel is delivered whole/);
   });
 
-  it("counts a skid or a case as half a panel, and a panel's total by its own two parts", () => {
-    expect(lvUnitQty("USS-CASE", 4)).toBe(2);
-    expect(lvBoxTotalFromItems({ PNL: 1, "USS-SKID": 5, "USS-CASE": 3 })).toBe(4);
-    expect(lvBoxTotalFromItems({ PNL: 1, "USS-SKID": 5 })).toBe(1); // the case has none of its own yet
-  });
 });

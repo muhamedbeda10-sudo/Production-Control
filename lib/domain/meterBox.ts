@@ -30,7 +30,7 @@
 // merged BOM row still record that way.
 
 import { HELD_ROOM, type GroupMember } from "./groupSpread";
-import { LV_ITEM, LV_PRESS, LV_STAGE_DONE, isLvChainStage, lvCaps, lvChainError, lvChainViolation, lvStageCaps, lvStageChainError, lvStepOf, type LvChainStage, type LvState, type LvStateField, type LvStep } from "./lv";
+import { LV_ITEM, LV_PRESS, LV_STAGE_DONE, lvCaps, lvChainError, lvChainViolation, lvStageCaps, lvStageChainError, lvStepOf, type LvChainStage, type LvState, type LvStateField, type LvStep } from "./lv";
 
 /** The parts of a meter box, in the plant's own order. */
 export const MB_PARTS = ["BOX", "DOOR", "BTM", "ITD", "IBD", "HNG", "GLS", "INS"] as const;
@@ -110,18 +110,6 @@ export function isPressItem(item: string): boolean {
 }
 /** The parts that are pressed, as a sentence names them. */
 export const PRESS_PARTS_WORDS = "the Box assy and the Bottom cover assy of a meter box";
-
-/** The stage a ledger row counts at on the figures of what was made: its
- *  own — but a part pressed after its punch is through punching once it is
- *  PRESSED, so its press counts as its punching and its punch alone as
- *  nothing yet. Null for a row that counts at no stage. */
-export function lvCountedStage(item: string, dept: string): LvChainStage | null {
-  if (isPressItem(item)) {
-    if (dept === LV_PRESS) return "Punching";
-    if (dept === "Punching") return null;
-  }
-  return isLvChainStage(dept) ? dept : null;
-}
 
 /** Every part's item code, meter boxes' and USS panels' alike. */
 export const LV_PART_ITEMS: readonly string[] = LV_PARTS.map((p) => MB_PART_ITEM[p]);
@@ -349,17 +337,6 @@ export function lvUnitRequired(u: LvUnit, item: string): number {
   return (item === LV_ITEM ? u.state : partState(u, item) ?? u.state).required;
 }
 
-/** A ledger quantity as boxes or panels: a part is its share of the whole —
- *  a box's worth of a meter box part an eighth, of a USS skid or case a
- *  half; a hinge cover a third of that eighth, a door glass holder half of
- *  it — so a day's parts make whole boxes and panels on the output figures
- *  and the hours. */
-export function lvUnitQty(item: string, qty: number): number {
-  const part = mbPartOfItem(item);
-  if (!part) return qty;
-  return qty / partPerBox(part) / ((USS_PARTS as readonly string[]).includes(part) ? USS_PARTS.length : MB_PARTS.length);
-}
-
 /** The boxes a part's record closes: how far the fewest boxes painted of any
  *  part rose with it (0 when another part is still behind, or the pieces
  *  added do not make one more box). `parts` are the order's, as they stood
@@ -398,15 +375,4 @@ export function lvUnitGroupMembers(rows: readonly { mo: string; state: LvState; 
     const c = lvUnitCaps(r, stage);
     return { mo: r.mo, capAdd: c.add, capSub: c.sub };
   });
-}
-
-/** An order's boxes (or panels) at one stage from its sums per item code:
- *  the whole rows, plus the fewest boxes any of its parts' own pieces make
- *  — 0 while a part has none, and on a panel made in one piece. The order's
- *  parts are the set its rows carry: a meter box's or a USS panel's. */
-export function lvBoxTotalFromItems(byItem: ReadonlyMap<string, number> | Record<string, number>): number {
-  const has = (k: string) => (byItem instanceof Map ? byItem.has(k) : k in byItem);
-  const get = (k: string) => (byItem instanceof Map ? byItem.get(k) : (byItem as Record<string, number>)[k]) ?? 0;
-  const set = [MB_PARTS, USS_PARTS].find((ps) => ps.some((p) => has(MB_PART_ITEM[p])));
-  return get(LV_ITEM) + (set ? Math.min(...set.map((p) => boxesOf(p, get(MB_PART_ITEM[p])))) : 0);
 }

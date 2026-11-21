@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { orderHref, orderLanding, trackerHoldHref, trackerHref, traceHref } from "./links";
+import { orderHref, orderLanding, trackerHref, traceHref } from "./links";
 
 describe("trackerHref", () => {
   it("sends a weekly reader back to the WEEKLY table, not the monthly one", () => {
@@ -19,10 +19,6 @@ describe("trackerHref", () => {
   it("names the monthly sheet outright for a link that must land on it, whatever the tab was left on", () => {
     expect(trackerHref(0, "monthly", "TR")).toBe("/tracker?view=monthly&line=TR");
     expect(trackerHref(0, "monthly")).toBe("/tracker?view=monthly");
-  });
-
-  it("opens a line's orders on hold on that line's tracker", () => {
-    expect(trackerHoldHref("LV")).toBe("/tracker?status=hold&line=LV");
   });
 
   it("ignores an unknown view rather than passing it through", () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { LOG_IDS_MAX, consumablesPeriod, readLogIds, canEditIssue, sameSnapshot, cleanText, departmentLabel, factoryDateTimeLabel, parseQty, matchCatalogueItem, groupLabel, resolveDepartment, NOT_LINKED } from "./consumables";
+import { LOG_IDS_MAX, consumablesPeriod, readLogIds, canEditIssue, cleanText, departmentLabel, factoryDateTimeLabel, parseQty, groupLabel, NOT_LINKED } from "./consumables";
 import { factoryDayISO, factoryDayStart } from "./dates";
 
 describe("parseQty", () => {
@@ -31,28 +31,6 @@ describe("groupLabel", () => {
     expect(groupLabel("department", "WeldingTX", w(12))).toBe("Whole Welding TX (12)");
     expect(groupLabel("workers", "WeldingTX", w(2))).toBe("2 workers: W1, W2");
     expect(groupLabel("workers", "WeldingTX", w(5))).toBe("5 workers: W1, W2, W3 +2");
-  });
-});
-
-describe("resolveDepartment", () => {
-  it("stores a section by its code, picked or typed by name", () => {
-    expect(resolveDepartment("WeldingTX", [])).toBe("WeldingTX");
-    expect(resolveDepartment("welding tx", [])).toBe("WeldingTX");
-    expect(resolveDepartment("  Shot   Blasting ", [])).toBe("ShotBlast");
-    expect(resolveDepartment("Leak Testing", [])).toBe("LeakTest");
-  });
-
-  it("reuses the first spelling of a department already used", () => {
-    expect(resolveDepartment("maintenance", ["Maintenance", "Store"])).toBe("Maintenance");
-    expect(resolveDepartment("STORE", ["Maintenance", "Store"])).toBe("Store");
-  });
-
-  it("keeps a new department as typed, whitespace cleaned", () => {
-    expect(resolveDepartment("  Tool   Room ", ["Maintenance"])).toBe("Tool Room");
-  });
-
-  it("files a department typed under a section's name in the section, even if it was typed before", () => {
-    expect(resolveDepartment("Leak Testing", ["Leak Testing"])).toBe("LeakTest");
   });
 });
 
@@ -107,39 +85,6 @@ describe("canEditIssue", () => {
   it("lets an admin edit any row", () => {
     expect(canEditIssue({ id: 1, isAdmin: true, canRecord: false }, { recordedById: 6 })).toBe(true);
     expect(canEditIssue({ id: 1, isAdmin: true, canRecord: false }, { recordedById: null })).toBe(true);
-  });
-});
-
-describe("snapshots", () => {
-  const a = { item: "Gloves", qty: 2, department: "WeldingTX", workerId: 7, workerEmpId: "1203", workerName: "Sayed", notes: null };
-
-  it("compares by value, the worker by id", () => {
-    expect(sameSnapshot(a, { ...a, workerName: "Sayed Ali" })).toBe(true);
-    expect(sameSnapshot(a, { ...a, qty: 3 })).toBe(false);
-    expect(sameSnapshot(a, { ...a, notes: "x" })).toBe(false);
-  });
-
-});
-
-describe("matchCatalogueItem", () => {
-  const cat = [
-    { id: 1, name: "Cleaning Cloth", code: "C-CON-CLEAN-CLOTH" },
-    { id: 2, name: "Grinding Disk 115x6x22.23mm", code: "C-CON-GRD-115x6x22.23" },
-    { id: 3, name: "Black Marker", code: null },
-  ];
-  it("finds a pasted name whatever its case and spacing, and a size's × or x", () => {
-    expect(matchCatalogueItem("  cleaning   CLOTH\n", cat)?.id).toBe(1);
-    expect(matchCatalogueItem("Grinding Disk 115×6×22.23mm", cat)?.id).toBe(2);
-    expect(matchCatalogueItem("grinding disk 115 x 6 x 22.23mm", cat)?.id).toBe(2);
-  });
-  it("finds an item by its code, or as the dropdown showed it", () => {
-    expect(matchCatalogueItem("c-con-clean-cloth", cat)?.id).toBe(1);
-    expect(matchCatalogueItem("Cleaning Cloth · C-CON-CLEAN-CLOTH", cat)?.id).toBe(1);
-  });
-  it("names nothing for an item outside the catalogue, or nothing typed", () => {
-    expect(matchCatalogueItem("Spare fuse 10A", cat)).toBeNull();
-    expect(matchCatalogueItem("Cleaning", cat)).toBeNull();
-    expect(matchCatalogueItem("   ", cat)).toBeNull();
   });
 });
 

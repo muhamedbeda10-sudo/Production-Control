@@ -116,7 +116,7 @@ export function contextAfter(
 }
 
 /** The time one question may take, at most, whatever the caller allows —
- *  the chat's route runs under Vercel's Fluid compute limit (800 s) and
+ *  the chat's route runs under its maxDuration (800 s) and
  *  keeps a minute in hand to save the answer. A caller that says nothing
  *  gets four minutes. */
 export const AI_ASK_TIMEOUT_MAX = 740_000;

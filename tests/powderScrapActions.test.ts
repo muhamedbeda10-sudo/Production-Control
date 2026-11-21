@@ -29,7 +29,7 @@ vi.mock("@/lib/server/auth", () => ({
   hasPerm: (u: { isAdmin: boolean; perms: string }, p: string) => u.isAdmin || u.perms.split(",").includes(p),
 }));
 
-import { createPowderScrap, deletePowderScrap, restorePowderScrap, updatePowderScrap } from "@/app/consumables/powderActions";
+import { createPowderScrap, deletePowderScrap, updatePowderScrap } from "@/app/consumables/powderActions";
 import { factoryDayISO } from "@/lib/domain/dates";
 
 function form(fields: Record<string, string>): FormData {
@@ -133,24 +133,3 @@ describe("deletePowderScrap", () => {
   });
 });
 
-describe("restorePowderScrap", () => {
-  it("is the admin's alone, and only for a weighing taken off", async () => {
-    h.requireAdmin.mockResolvedValue(NO_PERM);
-    expect((await restorePowderScrap(form(ref))).ok).toBe(false);
-    h.requireAdmin.mockResolvedValue({ user: admin });
-    expect((await restorePowderScrap(form(ref))).error).toMatch(/not taken off/);
-    expect(h.prisma.powderScrap.updateMany).not.toHaveBeenCalled();
-  });
-
-  it("brings it back and says so in its history", async () => {
-    h.prisma.powderScrap.findUnique.mockResolvedValue(saved({ deletedAt: new Date() }));
-    expect(await restorePowderScrap(form(ref))).toEqual({ ok: true });
-    expect(h.prisma.powderScrap.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 9, updatedAt: version }, data: { deletedAt: null, deletedBy: null } });
-    expect(h.prisma.powderScrapRevision.create.mock.calls[0][0].data).toMatchObject({ scrapId: 9, action: "restore", by: "Admin" });
-  });
-
-  it("refuses when someone changed it since", async () => {
-    h.prisma.powderScrap.findUnique.mockResolvedValue(saved({ deletedAt: new Date(), updatedAt: new Date("2026-09-29T08:00:00.000Z") }));
-    expect((await restorePowderScrap(form(ref))).error).toMatch(/Someone changed/);
-  });
-});

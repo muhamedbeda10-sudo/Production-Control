@@ -9,7 +9,6 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/server/masterTracker", () => ({ getMasterTracker: () => { throw Error("Live database reads are forbidden in this benchmark"); } }));
 vi.mock("@/lib/server/lvTracker", () => ({ getLvTracker: () => { throw Error("Live database reads are forbidden in this benchmark"); } }));
 vi.mock("@/lib/server/line", () => ({ withLine: (_line: string, run: () => unknown) => run() }));
-vi.mock("@/lib/server/ai/changes", () => ({ handleWriteCall: () => { throw Error("Writes are forbidden in this benchmark"); } }));
 
 import { ask, questionMessages } from "@/lib/server/ai/agent";
 import { trackerSummaryTool } from "@/lib/server/ai/tools/planning";

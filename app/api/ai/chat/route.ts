@@ -28,7 +28,7 @@ import { trimHistory } from "@/lib/domain/aiHistory";
 
 export const dynamic = "force-dynamic";
 // a question with several look-ups can take minutes — a Deep one longer;
-// Vercel's Fluid compute allows this much, and the agent keeps a minute in
+// The route may run this long, and the agent keeps a minute in
 // hand to save the answer (AI_ASK_TIMEOUT_MAX)
 export const maxDuration = 800;
 

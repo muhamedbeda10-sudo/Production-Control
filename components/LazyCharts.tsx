@@ -14,5 +14,3 @@ function Placeholder({ h }: { h: number }) {
 }
 
 export const PowderTrendChart = dynamic(() => import("./ConsumableCharts").then((m) => m.PowderTrendChart), { ssr: false, loading: () => <Placeholder h={260} /> });
-export const WaterfallFigure = dynamic(() => import("./AiChartForms").then((m) => m.WaterfallFigure), { ssr: false, loading: () => <Placeholder h={300} /> });
-export const AiChartFigure = dynamic(() => import("./AiChart").then((m) => m.AiChart), { ssr: false, loading: () => <Placeholder h={260} /> });

@@ -29,10 +29,6 @@ export async function setAvatar(formData: FormData): Promise<Result> {
     const type = sniffImage(new Uint8Array(bytes.subarray(0, SNIFF_BYTES))) ?? "";
     const bad = avatarFileError(type, bytes.length);
     if (bad) return { ok: false, error: bad };
-    if (!process.env.BLOB_READ_WRITE_TOKEN && process.env.VERCEL) {
-      // the server's disk does not survive a deployment there
-      return { ok: false, error: "Photo storage is not configured — ask the admin." };
-    }
     const url = await storeChecked("avatars", AVATAR_TYPES[type], bytes, type);
 
     const before = user.avatarUrl;

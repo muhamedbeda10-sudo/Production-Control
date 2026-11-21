@@ -1,7 +1,5 @@
 "use server";
 
-import { emitEvent } from "@/lib/server/events";
-import { outputSentence } from "@/lib/domain/appEvents";
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { requirePerm } from "@/lib/server/auth";
@@ -118,7 +116,7 @@ export async function recordLvTotal(formData: FormData): Promise<Result> {
     if (!Number.isInteger(newTotal) || newTotal < 0) return { ok: false, error: "Enter a whole number ≥ 0." };
 
     const { today, shift, planNo } = await todaysPlan(stage);
-    const delta = await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
       await lockOrder(tx, mo);
       const cur = await readLvUnit(tx, mo);
       if (!cur) throw new LvRefused(`${mo} is not an LV panel order — refresh the page.`);
@@ -137,7 +135,6 @@ export async function recordLvTotal(formData: FormData): Promise<Result> {
       return delta;
     });
     for (const p of PATHS) revalidatePath(p);
-    await emitEvent({ type: "output.recorded", subject: mo, summary: outputSentence({ qty: delta, item: item === LV_ITEM ? "panels" : lvItemLabel(item), on: mo, stage, total: newTotal }), data: { dept: stage, mo, item, qty: delta } });
     return { ok: true };
   } catch (e) {
     if (e instanceof UserError) return { ok: false, error: e.message };
@@ -164,7 +161,7 @@ export async function recordLvGroupTotal(formData: FormData): Promise<Result> {
     if (!Number.isInteger(newTotal) || newTotal < 0) return { ok: false, error: "Enter a whole number ≥ 0." };
 
     const { today, shift, planNo } = await todaysPlan(stage);
-    const delta = await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
       // every MO's lock, always in the same order — two groups that share MOs
       // then queue behind each other instead of deadlocking
       await lockOrders(tx, mos);
@@ -200,8 +197,6 @@ export async function recordLvGroupTotal(formData: FormData): Promise<Result> {
       return delta;
     }, { timeout: 30_000 }); // a merged row locks and reads every member first
     for (const p of PATHS) revalidatePath(p);
-    const on = mos.length === 1 ? mos[0] : `${bom} (${mos.length} orders)`;
-    await emitEvent({ type: "output.recorded", subject: on, summary: outputSentence({ qty: delta, item: "panels", on, stage, total: newTotal }), data: { dept: stage, bom, mos, item: LV_ITEM, qty: delta } });
     return { ok: true };
   } catch (e) {
     if (e instanceof UserError) return { ok: false, error: e.message };
@@ -234,7 +229,7 @@ export async function recordLvPhotoOutput(formData: FormData): Promise<Result> {
     const planNo = findPlanForDate(windows, today, settings.leadCut) ?? (windows.length ? Math.max(...windows.map((w) => w.planNo)) : 0);
     await prisma.plan.upsert({ where: { planNo }, create: { planNo, startDate: today }, update: {} });
     const by = guard.user?.name ?? null;
-    const alloc = await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
       await lockOrders(tx, mos);
       const rows: (NonNullable<Awaited<ReturnType<typeof readLvUnit>>> & { mo: string })[] = [];
       for (const mo of await fillOrderedMos(tx, mos)) {
@@ -257,8 +252,6 @@ export async function recordLvPhotoOutput(formData: FormData): Promise<Result> {
       return spread.alloc;
     }, { timeout: 30_000 });
     for (const p of PATHS) revalidatePath(p);
-    const on = alloc.length === 1 ? alloc[0].mo : `${bom} (${alloc.length} orders)`;
-    await emitEvent({ type: "output.recorded", subject: on, summary: outputSentence({ qty, item: "panels", on, stage }), data: { dept: stage, bom, mos, item: LV_ITEM, qty } });
     return { ok: true };
   } catch (e) {
     if (e instanceof UserError) return { ok: false, error: e.message };
