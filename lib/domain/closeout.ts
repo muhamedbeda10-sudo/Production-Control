@@ -1,6 +1,7 @@
 // close-out log — pure helpers shared by the server and the form.
 
 import { formatDate } from "./format";
+import type { EntryMaterialState } from "./moMaterial";
 
 /** The product names as the ERP's FG codes call them — a dropdown, not a
  *  constraint: anything typed is kept. */
@@ -149,6 +150,13 @@ export interface CloseoutEntryView {
   mo: string | null;
   /** The transformer (or panel) BOM the row is for — see closeoutRowBom. */
   bom: CloseoutRowBom;
+  /** The component (TN, TC, CF …) of the closing the row was born from — the
+   *  🧱 key with the order's MO; null when no closing names it. */
+  item?: string | null;
+  /** The 🧱 of the row's order and component (green every BOM material set,
+   *  yellow some, red none) — read only for whom the Plan Tracker's 🧱 is on;
+   *  null when the row names no order or component with a material part. */
+  material?: EntryMaterialState | null;
   /** Newest first. */
   notes: CloseoutNoteView[];
 }

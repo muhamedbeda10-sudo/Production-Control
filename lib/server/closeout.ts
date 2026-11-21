@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
 import { STATUS_TONE_WORDS, blockedItem, isDoneStatus, closeoutRowBom, closeoutRowBomLabel, statusTone, waitsOnSomeone, type CloseoutEntryView, type CloseoutNoteView, type CloseoutRowBom, type CloseoutScope } from "@/lib/domain/closeout";
 import { buildCloseoutDashboard, comparePeriod, type CloseoutBasis, type CloseoutCompare, type CloseoutDashboardData, type CloseoutPeriod, type CloseoutSeries } from "@/lib/domain/closeoutStats";
+import { pairMaterialStates } from "@/lib/server/moMaterial";
+import { hasMaterialPart } from "@/lib/domain/moMaterial";
 import { buildCloseoutInsights, type CloseoutInsightRow, type CloseoutInsights } from "@/lib/domain/closeoutInsights";
 
 export interface CloseoutPageData {
@@ -22,7 +24,7 @@ export interface CloseoutPageData {
 }
 
 /** The tab for one day, a from..to range (both days included), or every day. */
-export async function getCloseoutData(scope: CloseoutScope): Promise<CloseoutPageData> {
+export async function getCloseoutData(scope: CloseoutScope, opts: { material?: boolean } = {}): Promise<CloseoutPageData> {
   const DAY_MS = 24 * 60 * 60 * 1000;
   const from = scope.kind === "day" ? parseISODate(scope.iso) : scope.kind === "range" ? parseISODate(scope.from) : null;
   const to = scope.kind === "day" ? parseISODate(scope.iso) : scope.kind === "range" ? parseISODate(scope.to) : null;
@@ -51,10 +53,22 @@ export async function getCloseoutData(scope: CloseoutScope): Promise<CloseoutPag
   // row's material may sit under
   const ledgerIds = rows.map((r) => r.ledgerId).filter((id): id is number => id !== null);
   const ledgers = ledgerIds.length
-    ? await prisma.handoverEntry.findMany({ where: { id: { in: ledgerIds } }, select: { id: true, mo: true, bom: true, createdBy: true } })
+    ? await prisma.handoverEntry.findMany({ where: { id: { in: ledgerIds } }, select: { id: true, mo: true, bom: true, item: true, createdBy: true } })
     : [];
   const { moOfLedger, bomOfLedger } = ledgerMaps(ledgers);
   const byOfLedger = new Map(ledgers.map((l) => [l.id, l.createdBy]));
+  const itemOfLedger = new Map(ledgers.map((l) => [l.id, l.item]));
+  // the order and component a row's 🧱 sits under: its closing's — or, on a
+  // Done row whose closing was deleted, the order and item kept on the row
+  const materialKey = (r: (typeof rows)[number]): { mo: string; item: string } | null => {
+    const mo = (r.ledgerId !== null ? moOfLedger.get(r.ledgerId) : null) ?? (r.orderMo ?? "").trim().toUpperCase();
+    const item = ((r.ledgerId !== null ? itemOfLedger.get(r.ledgerId) : null) ?? r.orderItem ?? "").trim().toUpperCase();
+    return mo && hasMaterialPart(item) ? { mo, item } : null;
+  };
+  const keys = new Map(rows.map((r) => [r.id, materialKey(r)]));
+  const marks = opts.material
+    ? await pairMaterialStates([...keys.values()].filter((k): k is { mo: string; item: string } => k !== null)).catch(() => null)
+    : null;
 
   const entries: CloseoutEntryView[] = rows.map((r) => ({
     mo: r.ledgerId !== null ? (moOfLedger.get(r.ledgerId) ?? null) : null,
@@ -77,6 +91,8 @@ export async function getCloseoutData(scope: CloseoutScope): Promise<CloseoutPag
     source: r.source,
     fgGuessed: r.fgGuessed,
     bom: closeoutRowBom(r.fgCode, r.ledgerId !== null ? bomOfLedger.get(r.ledgerId) : null, soiBoms[(r.soi ?? "").trim().toUpperCase()] ?? []),
+    item: keys.get(r.id)?.item ?? null,
+    material: (() => { const k = keys.get(r.id); return k && marks ? (marks.get(`${k.mo}|${k.item}`) ?? null) : null; })(),
     notes: r.notes.map(noteView),
   }));
 

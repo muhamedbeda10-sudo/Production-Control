@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser, hasPerm, guardTab } from "@/lib/server/auth";
+import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
+import { trackerPartsSeen } from "@/lib/domain/tabs";
 import { linePermKey } from "@/lib/domain/permissions";
 import { getCloseoutData } from "@/lib/server/closeout";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
@@ -40,7 +41,10 @@ export default async function CloseoutPage({
   }
 
   // kept by hand: the office types each row's MO and moves its status itself
-  const { entries, days, knownSois, totalRows, openRows } = await getCloseoutData(scope);
+  // the 🧱's colours on each row, as on the Plan Tracker — read only for whom
+  // the Plan Tracker's 🧱 is on
+  const seeMaterial = trackerPartsSeen(hiddenTabsOf(me), "TR").material;
+  const { entries, days, knownSois, totalRows, openRows } = await getCloseoutData(scope, { material: seeMaterial });
 
   // the strip runs from the first logged day (a month back at least) to today
   const oldest = days.length ? days[days.length - 1] : today;
@@ -64,6 +68,7 @@ export default async function CloseoutPage({
         canEditLine={{ TR: hasPerm(me, linePermKey("TR", "closeout")), LV: hasPerm(me, linePermKey("LV", "closeout")) }}
         totalRows={totalRows}
         openRows={openRows}
+        seeMaterial={seeMaterial}
       />
     </div>
   );
