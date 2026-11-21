@@ -7,7 +7,7 @@ import { getRecordingSlot } from "@/lib/server/recordingSlot";
 import { AI_DENY_TEXT, costUsd, type AiTokens } from "@/lib/domain/ai";
 import { factoryDayISO } from "@/lib/domain/dates";
 import {
-  PHOTO_MAX_IMAGES, PHOTO_READ_FORMAT, PHOTO_READ_MODEL, isPhotoMediaType, photoReadOutput, photoReadPrompt, photoRows, photoSheetDate,
+  PHOTO_MAX_IMAGES, PHOTO_READ_FORMAT, photoReadFailure, PHOTO_READ_MODEL, isPhotoMediaType, photoReadOutput, photoReadPrompt, photoRows, photoSheetDate,
   type PhotoMediaType, type RawPhotoRow,
 } from "@/lib/domain/photoOutput";
 
@@ -113,6 +113,8 @@ export async function POST(request: Request) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("AI photo read failed", e);
     await prisma.aiUsage.update({ where: { id: usage.id }, data: { error: msg.slice(0, 300), totalMs: Date.now() - startedAt, finishedAt: new Date() } }).catch(() => {});
-    return fail(502, "The AI could not read the photo just now — try again in a moment.");
+    // the cause in words — a refused request is not "try again"
+    const status = e instanceof Anthropic.APIError ? e.status : undefined;
+    return fail(502, photoReadFailure(status, msg));
   }
 }

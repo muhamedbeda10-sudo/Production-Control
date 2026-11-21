@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Camera, CheckCircle2, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { ITEMS, ITEM_NAME, deptLabel, type Dept } from "@/lib/domain/constants";
-import { PHOTO_MAX_IMAGES, photoRowIssue, type PhotoOrder, type PhotoRow } from "@/lib/domain/photoOutput";
+import { PHOTO_MAX_IMAGES, PHOTO_MAX_PAYLOAD, photoRowIssue, type PhotoOrder, type PhotoRow } from "@/lib/domain/photoOutput";
 import { usdText } from "@/lib/domain/ai";
 import { savePhotoOutput, type PhotoSaveResult } from "@/app/tracker/photoActions";
 import type { Ahead } from "@/lib/domain/groupSpread";
@@ -42,8 +42,22 @@ interface EditRow extends PhotoRow {
 }
 
 
-/** A photo as JPEG base64, its longest side at most MAX_SIDE. */
-async function shrink(file: File): Promise<{ mediaType: "image/jpeg"; data: string }> {
+/** Each try's longest side and JPEG quality: the next, smaller one when the
+ *  photos together would pass what one request may carry (PHOTO_MAX_PAYLOAD). */
+const SHRINK_STEPS = [{ side: MAX_SIDE, quality: 0.88 }, { side: 1600, quality: 0.8 }, { side: 1280, quality: 0.72 }];
+
+/** The photos as JPEG base64, as sharp as one request can carry them all. */
+async function shrinkAll(files: File[]): Promise<{ mediaType: "image/jpeg"; data: string }[]> {
+  let images: { mediaType: "image/jpeg"; data: string }[] = [];
+  for (const step of SHRINK_STEPS) {
+    images = await Promise.all(files.map((f) => shrink(f, step.side, step.quality)));
+    if (images.reduce((n, im) => n + im.data.length, 0) <= PHOTO_MAX_PAYLOAD) return images;
+  }
+  throw new Error("The photos are too large to send together — send fewer at once.");
+}
+
+/** A photo as JPEG base64, its longest side at most `maxSide`. */
+async function shrink(file: File, maxSide: number, quality: number): Promise<{ mediaType: "image/jpeg"; data: string }> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -52,7 +66,7 @@ async function shrink(file: File): Promise<{ mediaType: "image/jpeg"; data: stri
       el.onerror = () => reject(new Error(`${file.name} is not a photo the browser can open.`));
       el.src = url;
     });
-    const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -61,7 +75,7 @@ async function shrink(file: File): Promise<{ mediaType: "image/jpeg"; data: stri
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const data = canvas.toDataURL("image/jpeg", 0.88).split(",")[1] ?? "";
+    const data = canvas.toDataURL("image/jpeg", quality).split(",")[1] ?? "";
     return { mediaType: "image/jpeg", data };
   } finally {
     URL.revokeObjectURL(url);
@@ -99,10 +113,10 @@ export function PhotoOutputReader({ depts }: { depts: Dept[] }) {
     previews.forEach((u) => URL.revokeObjectURL(u));
     setPreviews(list.map((f) => URL.createObjectURL(f)));
     try {
-      const images = await Promise.all(list.map(shrink));
+      const images = await shrinkAll(list);
       const res = await fetch("/api/ai/read-output", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ images }) });
       const body = (await res.json().catch(() => ({}))) as Partial<ReadAnswer> & { error?: string };
-      if (!res.ok || !body.rows) throw new Error(body.error || "The photo could not be read — try again.");
+      if (!res.ok || !body.rows) throw new Error(body.error || (res.status === 413 ? "The photos are too large to send together — send fewer at once." : res.status === 504 ? "The read took too long — try one photo at a time." : `The photo could not be read (error ${res.status}) — try again.`));
       const a = body as ReadAnswer;
       // the sheet's own date when it shows one, else the day being recorded now
       const dayISO = a.sheetDate ?? a.slot.dayISO;
