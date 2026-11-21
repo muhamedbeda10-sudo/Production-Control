@@ -11,7 +11,7 @@ export const lineName = (l: { bom: string; mo?: string | null; item: string }) =
 
 const trancheOf = (r: CutTranche) => ({
   line: lineName(r), bom: r.bom, mo: r.mo, item: r.item, delivery: r.deliveryISO, cutDue: r.cutDueISO, qty: r.qty, remaining: r.remaining,
-  // what set_worklist_date / clear_worklist_date name it by
+  // the date the line was first due, before any re-date on the worklist page
   origISO: r.overrideOrigISO ?? r.deliveryISO,
   ...(r.overrideOrigISO !== undefined ? { redated: true } : {}),
 });
@@ -25,7 +25,7 @@ export const getCutWorklistTool: ReadTool<Record<string, never>> = {
   name: "get_cut_worklist",
   title: "Reading the fabrication worklist",
   description:
-    "The fabrication (Cut) worklist as it stands today. `lines` is Floor → Fabrication as the page reads: every line the weekly plans ask of Fabrication by today and it has not cut — a promise is due leadDays before its delivery day; lateDays 0 is the day's plan, more is backlog (dueSince = the day its oldest promise was due) — a BOM's component over its open orders (mos), the orders' in-house quantity, what is cut, what is still to cut by today and what was recorded today, the latest first. Fabrication records there or on the Plan Tracker's Fab column, the same figure behind the same key. Then the older planning lists: the tranches due today, the overdue ones (each under its promised delivery date) and the ones an admin postponed — each with its origISO, what set_worklist_date and clear_worklist_date name it by (its original plan date, or \"\" for a part an admin scheduled out of a date-less line); the date-less lines with their open pool (pushed from the tracker, remarked this week, and the rest); the ⭐ priority lines, the ⏸ held orders and the lines an admin took off the list.",
+    "The fabrication (Cut) worklist as it stands today. `lines` is Floor → Fabrication as the page reads: every line the weekly plans ask of Fabrication by today and it has not cut — a promise is due leadDays before its delivery day; lateDays 0 is the day's plan, more is backlog (dueSince = the day its oldest promise was due) — a BOM's component over its open orders (mos), the orders' in-house quantity, what is cut, what is still to cut by today and what was recorded today, the latest first. Fabrication records there or on the Plan Tracker's Fab column, the same figure behind the same key. Then the older planning lists: the tranches due today, the overdue ones (each under its promised delivery date) and the ones an admin postponed — each with its origISO (its original plan date, or \"\" for a part an admin scheduled out of a date-less line); the date-less lines with their open pool (pushed from the tracker, remarked this week, and the rest); the ⭐ priority lines, the ⏸ held orders and the lines an admin took off the list.",
   schema: { type: "object", properties: {}, additionalProperties: false },
   tabs: ["worklist.cut"],
   status: () => "Reading the fabrication worklist",
