@@ -194,7 +194,37 @@ export function questionMessages(question: string, context: string, page?: AiPag
  *  followed by the assistant (or be last); one left behind by a question
  *  that failed before any answer is dropped. */
 export function sendableHistory(history: MessageParam[]): MessageParam[] {
-  return history.filter((m, i) => m.role !== "system" || history[i + 1]?.role === "assistant");
+  const kept = history.filter((m, i) => m.role !== "system" || history[i + 1]?.role === "assistant");
+  // a chat kept before a paused turn was joined to its rest: the halves joined
+  // now, and a search left without its result dropped — the API refuses both
+  const joined: MessageParam[] = [];
+  for (const m of kept) {
+    const prev = joined[joined.length - 1];
+    if (prev && m.role === "assistant" && prev.role === "assistant" && Array.isArray(prev.content) && Array.isArray(m.content)) {
+      joined[joined.length - 1] = { ...prev, content: [...prev.content, ...m.content] };
+    } else joined.push(m);
+  }
+  return joined.map(withAnsweredSearches);
+}
+
+/** An assistant message's server-run searches, each with its result: a
+ *  search whose result is not in the same message (a turn paused and never
+ *  carried on) goes, with any result whose search is not there. */
+function withAnsweredSearches(m: MessageParam): MessageParam {
+  if (m.role !== "assistant" || !Array.isArray(m.content)) return m;
+  const uses = new Set<string>();
+  const answered = new Set<string>();
+  for (const b of m.content) {
+    if (b.type === "server_tool_use") uses.add(b.id);
+    else if ("tool_use_id" in b && b.type !== "tool_result" && typeof b.tool_use_id === "string") answered.add(b.tool_use_id);
+  }
+  const content = m.content.filter((b) => {
+    if (b.type === "server_tool_use") return answered.has(b.id);
+    if ("tool_use_id" in b && b.type !== "tool_result" && typeof b.tool_use_id === "string") return uses.has(b.tool_use_id);
+    return true;
+  });
+  if (content.length === m.content.length) return m;
+  return { ...m, content: content.length ? content : [{ type: "text", text: "(a look-up that did not finish was left out)" }] };
 }
 
 export function usageTokens(u: Pick<Message["usage"], "input_tokens" | "output_tokens" | "cache_read_input_tokens" | "cache_creation_input_tokens">): AiTokens {
@@ -402,6 +432,7 @@ export async function ask(opts: {
       // a second stretch of answer after a look-up starts on its own paragraph
       // (a paused turn picked up again carries straight on)
       if (wroteText && step > 0 && !resumed) events.text("\n\n");
+      const continuing: boolean = resumed;
       resumed = false;
       let msg: Message;
       const textBeforeCall = answer;
@@ -433,12 +464,14 @@ export async function ask(opts: {
         if (e instanceof Anthropic.BadRequestError && !plain) {
           plain = true;
           step--;
+          resumed = continuing; // a retried carry-on still joins the paused turn
           continue;
         }
         // a tool input that was not even JSON (a streamed input cut short):
         // the same request again, at most twice
         if ((e instanceof SyntaxError || (e instanceof Error && e.message.startsWith("Unable to parse tool parameter JSON"))) && jsonRetries++ < 2) {
           step--;
+          resumed = continuing;
           continue;
         }
         throw e;
@@ -460,11 +493,16 @@ export async function ask(opts: {
         error = "The answer ran too long and was cut off — ask again, more narrowly.";
         break;
       }
-      turn.push({ role: "assistant", content: msg.content as ContentBlockParam[] });
+      // a paused turn's rest joins it in one message: the search it paused on
+      // and that search's result must sit in the same message
+      const before = turn[turn.length - 1];
+      if (continuing && before?.role === "assistant" && Array.isArray(before.content)) {
+        turn[turn.length - 1] = { role: "assistant", content: [...before.content, ...(msg.content as ContentBlockParam[])] };
+      } else turn.push({ role: "assistant", content: msg.content as ContentBlockParam[] });
       if (msg.stop_reason === "max_tokens") {
         // what was streamed stays the answer (its text blocks; a half-written
         // call would not be trusted anyway and there is none here)
-        partial = msg.content.filter((b) => b.type === "text") as ContentBlockParam[];
+        partial = (turn[turn.length - 1].content as ContentBlockParam[]).filter((b) => b.type === "text");
         error = "The answer reached its length limit and is incomplete — narrow the question before continuing.";
         break;
       }
