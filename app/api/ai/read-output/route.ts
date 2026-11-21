@@ -4,11 +4,11 @@ import { getCurrentUser } from "@/lib/server/auth";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { photoDeptsOf, photoOrders } from "@/lib/server/photoOutput";
 import { getRecordingSlot } from "@/lib/server/recordingSlot";
-import { AI_DENY_TEXT, costUsd, type AiTokens } from "@/lib/domain/ai";
+import { AI_DENY_TEXT, NO_TOKENS, addTokens, costUsd, type AiTokens } from "@/lib/domain/ai";
 import { factoryDayISO } from "@/lib/domain/dates";
 import {
   PHOTO_MAX_IMAGES, photoReadFormat, photoReadFailure, PHOTO_READ_MODEL, isPhotoMediaType, photoReadOutput, photoReadPrompt, photoRows, photoSheetDate,
-  type PhotoLine, type PhotoMediaType, type RawPhotoRow,
+  type PhotoLine, type PhotoMediaType, type PhotoSheet, type RawPhotoRow,
 } from "@/lib/domain/photoOutput";
 
 // A department's production sheet, photographed on the Plan Tracker, read by
@@ -66,52 +66,63 @@ export async function POST(request: Request) {
   const startedAt = Date.now();
   try {
     const client = new Anthropic({ apiKey, maxRetries: 2, timeout: (maxDuration - 30) * 1000 });
-    const res = await client.messages.create({
+    const system = photoReadPrompt({ orders, depts, dayISO: todayISO, line });
+    // each photo is a sheet of its own, read on its own — its rows, its date,
+    // its note — so one upload can carry several departments' sheets; the
+    // reads run side by side, and one failing leaves the others standing
+    const reads = await Promise.allSettled(images.map((im) => client.messages.create({
       model: PHOTO_READ_MODEL,
       max_tokens: 16_000,
-      system: photoReadPrompt({ orders, depts, dayISO: todayISO, line }),
+      system,
       // the read comes back as JSON in this format — the model may not be
       // forced to call a tool (tool_choice "tool" is a 400 on it)
       output_config: { format: photoReadFormat(line) },
       messages: [{
         role: "user",
         content: [
-          ...images.map((im) => ({ type: "image" as const, source: { type: "base64" as const, media_type: im.mediaType, data: im.data } })),
+          { type: "image" as const, source: { type: "base64" as const, media_type: im.mediaType, data: im.data } },
           { type: "text" as const, text: "Read the production on this sheet." },
         ],
       }],
+    })));
+    let tokens: AiTokens = NO_TOKENS;
+    const sheets: PhotoSheet[] = reads.map((r, i) => {
+      if (r.status === "rejected") {
+        const e = r.reason;
+        console.error(`AI photo read failed (photo ${i + 1})`, e);
+        return { rows: [], note: "", sheetDate: null, truncated: false, error: photoReadFailure(e instanceof Anthropic.APIError ? e.status : undefined, e instanceof Error ? e.message : String(e)) };
+      }
+      const res = r.value;
+      tokens = addTokens(tokens, {
+        inputTokens: res.usage.input_tokens ?? 0,
+        outputTokens: res.usage.output_tokens ?? 0,
+        cacheReadTokens: res.usage.cache_read_input_tokens ?? 0,
+        cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
+      });
+      const read = photoReadOutput(res);
+      const input = read ?? {};
+      const raw = Array.isArray(input.rows) ? (input.rows as RawPhotoRow[]) : [];
+      return {
+        rows: photoRows(raw, orders, line, i),
+        note: typeof input.note === "string" ? input.note.slice(0, 500)
+          : read ? ""
+          : res.stop_reason === "refusal" ? "The AI declined to read this photo — try a clear photo of the production sheet."
+          : res.stop_reason === "max_tokens" ? ""
+          : "The AI's read could not be used — try again.",
+        sheetDate: photoSheetDate(input.sheetDate, todayISO),
+        truncated: res.stop_reason === "max_tokens",
+        error: null,
+      };
     });
-    const tokens: AiTokens = {
-      inputTokens: res.usage.input_tokens ?? 0,
-      outputTokens: res.usage.output_tokens ?? 0,
-      cacheReadTokens: res.usage.cache_read_input_tokens ?? 0,
-      cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
-    };
     const cost = costUsd(PHOTO_READ_MODEL, tokens);
-    const read = photoReadOutput(res);
-    const input = read ?? {};
-    const raw = Array.isArray(input.rows) ? (input.rows as RawPhotoRow[]) : [];
-    const rows = photoRows(raw, orders, line);
+    const failed = sheets.filter((x) => x.error).length;
     await prisma.aiUsage.update({
       where: { id: usage.id },
-      data: { calls: 1, ...tokens, costUsd: cost, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(read ? {} : { error: res.stop_reason === "refusal" ? "declined" : "no read returned" }) },
+      data: { calls: reads.length, ...tokens, costUsd: cost, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(failed ? { error: `${failed} of ${reads.length} photos not read` } : {}) },
     });
-    return Response.json({
-      line,
-      rows,
-      orders,
-      depts,
-      note: typeof input.note === "string" ? input.note.slice(0, 500)
-        : read ? ""
-        : res.stop_reason === "refusal" ? "The AI declined to read this photo — try a clear photo of the production sheet."
-        : res.stop_reason === "max_tokens" ? ""
-        : "The AI's read could not be used — try again.",
-      sheetDate: photoSheetDate(input.sheetDate, todayISO),
-      slot: { dayISO: slot.dayISO },
-      todayISO,
-      costUsd: cost,
-      truncated: res.stop_reason === "max_tokens",
-    });
+    // every photo failed: the reason, as a single read's would be
+    if (failed === sheets.length) return fail(502, sheets[0].error!);
+    return Response.json({ line, sheets, orders, depts, slot: { dayISO: slot.dayISO }, todayISO, costUsd: cost });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("AI photo read failed", e);
