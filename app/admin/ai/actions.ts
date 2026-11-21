@@ -11,7 +11,6 @@ import { aiHeadToolsText, validateAiHeadTools } from "@/lib/domain/aiHeadTools";
 import { DEFAULTS } from "@/lib/domain/constants";
 import { isAiPerm, permDef, withAiPerms } from "@/lib/domain/permissions";
 import { apiKeyOf, getAiSettings } from "@/lib/server/ai/access";
-import { encryptSecret } from "@/lib/server/ai/secret";
 import { testReader } from "@/lib/server/ai/reader";
 import { apiErrorText } from "@/lib/server/ai/agent";
 import { removeScheduler, setupScheduler, tickUrlFor } from "@/lib/server/automations/scheduler";
@@ -20,7 +19,8 @@ import { savePlaybookEntry } from "@/lib/server/ai/playbook";
 import { runCheck, type CheckRun } from "@/lib/server/ai/checks";
 
 // The AI assistant's settings — the owner's alone, like Users & Permissions:
-// the Claude API key, who may use it and how much of the month's spend.
+// who may use the assistant and how much of the month's spend. The Claude
+// API key is not kept here: it is the server's ANTHROPIC_API_KEY setting.
 
 export interface AiActionResult {
   ok: boolean;
@@ -45,26 +45,6 @@ async function checkKey(apiKey: string): Promise<{ ok: boolean; refused: boolean
   }
 }
 
-export async function saveAiKey(fd: FormData): Promise<AiActionResult> {
-  const g = await requireOwner();
-  if (g.error) return { ok: false, error: g.error };
-  const key = String(fd.get("apiKey") ?? "").trim();
-  if (!/^sk-ant-[\w-]{20,}$/.test(key)) return { ok: false, error: "That does not look like a Claude API key — it starts with sk-ant-." };
-  const check = await checkKey(key);
-  if (check.refused) return { ok: false, error: `Claude refused this key: ${check.text}` };
-  await getAiSettings();
-  await prisma.aiSettings.update({ where: { id: 1 }, data: { apiKeyEnc: encryptSecret(key), apiKeyHint: key.slice(-4), updatedBy: g.user!.name } });
-  return done(check.ok ? "Key saved — Claude accepted it." : `Key saved, but it could not be checked now (${check.text}).`);
-}
-
-export async function removeAiKey(): Promise<AiActionResult> {
-  const g = await requireOwner();
-  if (g.error) return { ok: false, error: g.error };
-  await getAiSettings();
-  await prisma.aiSettings.update({ where: { id: 1 }, data: { apiKeyEnc: "", apiKeyHint: "", updatedBy: g.user!.name } });
-  return done("Key removed — the assistant is off until a key is added.");
-}
-
 /** The whole chain: the key with Claude, and the read-only database login. */
 export async function testAi(): Promise<AiActionResult> {
   const g = await requireOwner();
@@ -73,12 +53,9 @@ export async function testAi(): Promise<AiActionResult> {
   const key = apiKeyOf(s);
   const lines: string[] = [];
   let ok = true;
-  if (!s.apiKeyEnc) {
+  if (!key) {
     ok = false;
-    lines.push("No API key yet.");
-  } else if (!key) {
-    ok = false;
-    lines.push("The stored key cannot be read any more — enter it again.");
+    lines.push("No API key — set ANTHROPIC_API_KEY on the server and restart the app.");
   } else {
     const c = await checkKey(key);
     ok &&= c.ok;

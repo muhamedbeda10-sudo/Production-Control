@@ -361,7 +361,7 @@ async function callModel(
 
 /** The API's own message for a failed call, in words a person can act on. */
 export function apiErrorText(e: unknown): string {
-  if (e instanceof Anthropic.AuthenticationError) return "The Claude API key was refused — the owner should check it on AI assistant settings.";
+  if (e instanceof Anthropic.AuthenticationError) return "The Claude API key was refused — the owner should check ANTHROPIC_API_KEY on the server.";
   if (e instanceof Anthropic.PermissionDeniedError) return "The Claude API key may not use this model — the owner should check the key or pick another model.";
   if (e instanceof Anthropic.RateLimitError) return "Too many requests to Claude right now — try again in a minute.";
   if (e instanceof Anthropic.APIError) {

@@ -117,7 +117,7 @@ export interface AiGate {
 }
 
 export const AI_DENY_TEXT: Record<AiDeny, string> = {
-  noKey: "The assistant has no Claude API key yet — the owner adds it on AI assistant settings.",
+  noKey: "The assistant has no Claude API key yet — the owner sets ANTHROPIC_API_KEY on the server.",
   off: "The assistant is switched off for now.",
   noAccess: "The assistant is not opened for your account — ask the owner.",
   userDayCap: "You have used today's AI allowance — it starts again tomorrow.",
