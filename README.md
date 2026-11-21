@@ -39,7 +39,7 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 2. [Daily log](docs/features/02-daily-log.md)
 3. [Plan Tracker](docs/features/03-plan-tracker.md)
 4. [Daily worklists](docs/features/04-daily-worklists.md)
-5. [Material dashboard](docs/features/05-material-dashboard.md)
+5. ~~Material dashboard~~ — removed (21 Nov 2026)
 6. [Material](docs/features/06-material.md)
 7. [Close-out log](docs/features/07-close-out-log.md)
 8. [Shift log](docs/features/08-shift-log.md)

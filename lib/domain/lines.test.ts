@@ -52,7 +52,6 @@ describe("screens pinned to one line", () => {
     expect(pinnedLine("/worklist/cut")).toBe("TR");
     // the material sheet is the transformers' — the panels consume as their BOM says
     expect(pinnedLine("/material")).toBe("TR");
-    expect(pinnedLine("/dashboards/material")).toBe("TR");
     expect(pinnedLine("/worklist/punching")).toBe("LV");
     expect(pinnedLine("/worklist/bending")).toBe("LV");
     // welding and shot blast take no panels: the transformers' alone
@@ -70,7 +69,7 @@ describe("the screens that show both lines", () => {
     expect(showsBothLines("/")).toBe(true);
     expect(showsBothLines("/dashboards/production?from=2026-10-01#lv")).toBe(true);
     expect(showsBothLines("/?dept=Welding")).toBe(true);
-    expect(showsBothLines("/dashboards/material")).toBe(false);
+    expect(showsBothLines("/material")).toBe(false);
     expect(showsBothLines("/tracker")).toBe(false);
   });
 });

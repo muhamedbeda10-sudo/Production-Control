@@ -123,35 +123,34 @@ export const REPORT_IDEAS: readonly ReportIdea[] = [
   {
     key: "monthly-material-report",
     name: "Monthly material report",
-    about: "Last month's sheet metal: nesting planned against what was used, the plan's material sheet and the store's count.",
+    about: "Last month's sheet metal: the plan's material sheet and the store's count.",
     group: "Material",
-    tabs: ["analytics", "material", "physical"],
+    tabs: ["material", "physical"],
     spec: {
       sheets: [
-        { sheet: "material_dashboard", tab: "Used vs BOM" },
         { sheet: "material", tab: "Nesting" },
         { sheet: "physical_stock", tab: "Store count" },
       ],
       period: "lastMonth",
       style: { title: "Monthly material report" },
-      instruction: "Say how many sheets were used against the BOM, the parts that used the most over it, and the codes the store counts short of the system stock.",
+      instruction: "Say how many sheets the nesting planned, the parts that take the most, and the codes the store counts short of the system stock.",
     },
   },
   {
     key: "monthly-consumables-review",
     name: "Monthly consumables review",
-    about: "Last month's consumables: each item against its limit with the trend, what went out, and the powder scrap.",
+    about: "Last month's consumables: what went out, the limits as they stand, and the powder scrap.",
     group: "Material",
     tabs: ["consumables"],
     spec: {
       sheets: [
-        { sheet: "consumables_monthly", tab: "Monthly review" },
         { sheet: "consumables_summary", tab: "Handed out" },
+        { sheet: "consumables_limits", tab: "Limits" },
         { sheet: "powder_scrap", tab: "Powder scrap" },
       ],
       period: "lastMonth",
       style: { title: "Monthly consumables review" },
-      instruction: "Name the items over their limit and the ones rising month on month, then the powder scrap against the month before.",
+      instruction: "Name the items handed out most and the ones over their limit, then the powder scrap.",
     },
   },
   {

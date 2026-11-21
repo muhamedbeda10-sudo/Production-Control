@@ -88,7 +88,7 @@ describe("the assistant's operations", () => {
     expect(applyDashboardOps(EMPTY_SPEC, [{ op: "move_widget", id: "tr.byDay", group: "lv.charts" }], home)).toMatchObject({ error: expect.stringContaining("stays in its group") });
     expect(applyDashboardOps(EMPTY_SPEC, [{ op: "show_widget", id: "tr.byDay" }], home)).toMatchObject({ error: expect.stringContaining("Nothing would change") });
     expect(applyDashboardOps(EMPTY_SPEC, [{ op: "move_widget", id: "tr.pace", before: "lv.wip" }], home)).toMatchObject({ error: expect.stringContaining('No widget "lv.wip" in tr.charts') });
-    expect(applyDashboardOps(EMPTY_SPEC, [{ op: "hide_section", id: "main" }], dashboardPage("material"))).toMatchObject({ error: expect.stringContaining("has one section") });
+    expect(applyDashboardOps(EMPTY_SPEC, [{ op: "hide_section", id: "main" }], dashboardPage("closeout"))).toMatchObject({ error: expect.stringContaining("has one section") });
   });
 
   it("names what an operation is missing before anything is applied", () => {
