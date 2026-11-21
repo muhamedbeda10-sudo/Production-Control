@@ -445,22 +445,6 @@ export function AppNav({
     : null;
   const sideGroups = [...opsGroups, ...(adminGroup ? [adminGroup] : [])];
 
-  // where the page sits, for the top bar: its group, the line's section, the page
-  const crumbs: string[] = (() => {
-    for (const g of sideGroups) {
-      const l = g.links.find((x) => x.on);
-      if (!l) continue;
-      if (g.links.length === 1) return l.label === g.label ? [g.label] : [g.label, l.label];
-      if (l.label === g.label) return [g.label];
-      return [g.label, ...(l.section && l.section !== "Owner" ? [l.section] : []), l.label];
-    }
-    if (isActive("/inbox")) return ["Inbox"];
-    if (aiPage) return ["AI assistant"];
-    if (on("/trace")) return ["Trace"];
-    if (on("/automations")) return ["AI assistant", "Automations"];
-    return [];
-  })();
-
   // the sidebar's groups: open by hand, else open while the page is one of theirs
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const groupOpen = (g: SideGroupData) => openGroups[g.id] ?? g.active;
@@ -527,18 +511,10 @@ export function AppNav({
         <BrandLogo eager className="logo-on-light h-5 w-auto max-[400px]:h-4" />
         <BrandLogo white eager className="logo-on-dark h-5 w-auto max-[400px]:h-4" />
       </Link>
-      {crumbs.length > 0 && (
-        <nav aria-label="Breadcrumb" className="top-crumbs hidden lg:flex">
-          <ol>
-            {crumbs.map((c, i) => (
-              <li key={`${i}-${c}`} aria-current={i === crumbs.length - 1 ? "page" : undefined}>
-                {i > 0 && <ChevronRight size={13} aria-hidden className="top-crumb-sep" />}
-                {c}
-              </li>
-            ))}
-          </ol>
-        </nav>
-      )}
+      {/* a laptop up: the page's filter bar moves up here when it fits the
+          row (components/FilterControls FilterBar) — no page name, the
+          sidebar's lit link says where you are */}
+      <div id="top-slot" className="top-slot" />
 
       <div className="ml-auto flex items-center gap-1 md:gap-1.5 shrink-0">
         {/* the search that opens from anywhere — Ctrl+K too; the narrowest phones have no room for it here, so it is the drawer's first row there */}

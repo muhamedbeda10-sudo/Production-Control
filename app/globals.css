@@ -650,28 +650,28 @@ main .bg-surface.rounded-xl {
 
 /* ---- controls: one premium look for every input / select / textarea,
    regardless of the utility classes each component happens to carry ---- */
-main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]),
-main select,
-main textarea,
-main .date-period-btn,
-main .hs-trigger {
+main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]), .top-slot input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]),
+main select, .top-slot select,
+main textarea, .top-slot textarea,
+main .date-period-btn, .top-slot .date-period-btn,
+main .hs-trigger, .top-slot .hs-trigger {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
-main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):hover,
-main select:hover,
-main textarea:hover,
-main .date-period-btn:hover,
-main .hs-trigger:hover {
+main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):hover, .top-slot input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):hover,
+main select:hover, .top-slot select:hover,
+main textarea:hover, .top-slot textarea:hover,
+main .date-period-btn:hover, .top-slot .date-period-btn:hover,
+main .hs-trigger:hover, .top-slot .hs-trigger:hover {
   border-color: color-mix(in srgb, var(--brand) 55%, var(--border-strong));
 }
-main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):focus,
-main select:focus,
-main textarea:focus,
-main .date-period-btn:focus-visible,
-main .hs-trigger:focus-visible {
+main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):focus, .top-slot input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):focus,
+main select:focus, .top-slot select:focus,
+main textarea:focus, .top-slot textarea:focus,
+main .date-period-btn:focus-visible, .top-slot .date-period-btn:focus-visible,
+main .hs-trigger:focus-visible, .top-slot .hs-trigger:focus-visible {
   outline: none;
   border-color: var(--brand);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 14%, transparent);
@@ -679,7 +679,7 @@ main .hs-trigger:focus-visible {
 
 /* ---- a file to upload: the same control as the others, its "Choose file"
    a small secondary button — never the browser's own grey one ---- */
-main input[type="file"] {
+main input[type="file"], .top-slot input[type="file"] {
   max-width: 100%;
   padding: 4px;
   font-size: var(--fs-body);
@@ -690,13 +690,13 @@ main input[type="file"] {
   cursor: pointer;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-main input[type="file"]:hover { border-color: color-mix(in srgb, var(--brand) 55%, var(--border-strong)); }
-main input[type="file"]:focus-visible {
+main input[type="file"]:hover, .top-slot input[type="file"]:hover { border-color: color-mix(in srgb, var(--brand) 55%, var(--border-strong)); }
+main input[type="file"]:focus-visible, .top-slot input[type="file"]:focus-visible {
   outline: none;
   border-color: var(--brand);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 14%, transparent);
 }
-main input[type="file"]::file-selector-button {
+main input[type="file"]::file-selector-button, .top-slot input[type="file"]::file-selector-button {
   margin-inline-end: var(--sp-3);
   padding: 0.28rem 0.7rem;
   font: inherit;
@@ -708,7 +708,7 @@ main input[type="file"]::file-selector-button {
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-main input[type="file"]:hover::file-selector-button { background: var(--surface-3); border-color: var(--muted); }
+main input[type="file"]:hover::file-selector-button, .top-slot input[type="file"]:hover::file-selector-button { background: var(--surface-3); border-color: var(--muted); }
 
 /* ---- checkboxes and radios: the app's own box — one look in both themes and
    every browser. In the components layer, so a utility on the input (sr-only,
@@ -910,8 +910,8 @@ main input[type="file"]:hover::file-selector-button { background: var(--surface-
 
 /* ---- touch comfort on phones: controls grow to tappable sizes ---- */
 @media (pointer: coarse) {
-  main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]),
-  main select {
+  main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]), .top-slot input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]),
+  main select, .top-slot select {
     min-height: 42px;
   }
   .btn { min-height: 42px; }
@@ -1493,8 +1493,8 @@ div.overflow-x-auto > table thead {
 
 /* ---- filter controls: a label and a compact field, the same everywhere ---- */
 .filter-label { font-size: var(--fs-label); font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); white-space: nowrap; }
-main .ctl { height: 30px; padding: 0 var(--sp-2); font-size: var(--fs-body); font-weight: 550; }
-main select.ctl { padding-right: 1.6rem; }
+main .ctl, .top-slot .ctl { height: 30px; padding: 0 var(--sp-2); font-size: var(--fs-body); font-weight: 550; }
+main select.ctl, .top-slot select.ctl { padding-right: 1.6rem; }
 .chip-toggle {
   height: 26px; padding: 0 0.6rem; border-radius: 6px; font-size: 0.75rem; font-weight: 600;
   border: 1px solid var(--border-strong); background: var(--surface); color: var(--muted);
@@ -3585,8 +3585,9 @@ main table thead th[data-col-selected] {
 
 /* ============ the enterprise shell (components/AppNav) ============
    A deep slate sidebar down the left holds every place of the plant, by
-   question; a white top bar over the page says where you are (the
-   breadcrumb) and holds search, the assistant, the inbox and the account.
+   question (its lit link says where you are); a white top bar over the page
+   holds the page's filter bar when it fits, search, the assistant, the inbox
+   and the account.
    Below a laptop the sidebar gives way to the drawer (☰). */
 @media (min-width: 1024px) {
   html.has-side { --side-w: var(--side-mini); }
@@ -3654,7 +3655,7 @@ main table thead th[data-col-selected] {
 .app-side:not([data-open]) :is(.side-text, .side-chev, .side-sub) { display: none; }
 .app-side:not([data-open]) .side-label { height: 1px; margin: 12px 4px; padding: 0; overflow: hidden; color: transparent; background: var(--nav-border); }
 
-/* the top bar: white over the page, the breadcrumb at its start */
+/* the top bar: white over the page, the page's filter bar in it when it fits */
 .app-top {
   position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--sp-2);
   height: var(--bar-h); padding: 0 var(--sp-3);
@@ -3668,11 +3669,19 @@ main table thead th[data-col-selected] {
 .logo-on-dark { display: none; }
 html.dark .logo-on-light { display: none; }
 html.dark .logo-on-dark { display: block; }
-.top-crumbs { min-width: 0; align-items: center; }
-.top-crumbs ol { display: flex; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; min-width: 0; font-size: var(--fs-md); }
-.top-crumbs li { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); font-weight: 500; white-space: nowrap; }
-.top-crumbs li[aria-current="page"] { color: var(--foreground); font-weight: 650; }
-.top-crumb-sep { color: var(--border-strong); margin: 0 4px; }
+/* the page's filter bar, moved up into the top bar when it fits the row
+   (components/FilterControls FilterBar): one line, no card of its own, the
+   count and the export icons at its end beside the bar's own icons. Below a
+   laptop there is no slot — the bar stays over the table. */
+.top-slot { display: none; }
+@media (min-width: 1024px) { .top-slot { display: flex; flex: 1 1 0; min-width: 0; align-items: center; height: 100%; } }
+.top-slot > .toolbar {
+  display: flex !important; flex-wrap: nowrap; align-items: center; flex: 1 1 auto; min-width: max-content;
+  margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent;
+}
+/* the page's own search is in the bar: the global one (Ctrl K) folds to its icon */
+.app-top:has(.top-slot > .toolbar) .top-search { width: 36px; min-width: 0; padding: 0; justify-content: center; background: transparent; border-color: transparent; }
+.app-top:has(.top-slot > .toolbar) :is(.top-search-text, .top-kbd) { display: none; }
 /* search, drawn as the field it opens */
 .top-search {
   display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 10px; border-radius: 6px;
