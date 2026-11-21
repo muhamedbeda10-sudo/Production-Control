@@ -99,7 +99,7 @@ export async function POST(request: Request) {
       depts,
       note: typeof input.note === "string" ? input.note.slice(0, 500) : "",
       sheetDate: photoSheetDate(input.sheetDate, todayISO),
-      slot: { dayISO: slot.dayISO, shift: slot.shift },
+      slot: { dayISO: slot.dayISO },
       todayISO,
       costUsd: cost,
       truncated: res.stop_reason === "max_tokens",
