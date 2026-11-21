@@ -4,10 +4,10 @@ import Link from "next/link";
 import { BrandLogo } from "@/components/BrandLogo";
 import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, CalendarDays, Users, Timer, ClipboardCheck, Wrench, Sparkles, HardHat, SlidersHorizontal, History, Layers, Boxes, Clock, Factory, PackageMinus, Bot, Rotate3d,
-  ChevronRight, PanelLeftClose, PanelLeftOpen,
+  ChevronRight,
 } from "lucide-react";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon, WeekPlanIcon } from "@/components/icons";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -25,7 +25,6 @@ import { UNLISTED_FLOOR_PAGES } from "@/lib/domain/tabs";
 import { signOut } from "@/lib/signOut";
 import { trapTab } from "@/components/Modal";
 import { toneAt } from "@/lib/domain/tones";
-import { SIDE_KEY } from "@/components/themeInit";
 
 type Item = {
   href: string;
@@ -188,33 +187,18 @@ type SideLink = { href: string; label: string; icon: Item["icon"]; title?: strin
 /** One entry of the sidebar: a question of the plant, and the places it holds. */
 type SideGroupData = { id: string; label: string; icon: Item["icon"]; active: boolean; links: SideLink[] };
 
-// The sidebar folded down to its icons (html[data-side="mini"], set before
-// paint by SIDE_INIT_SCRIPT) — read off the page, so the server and the first
-// paint agree and the toggle only flips the attribute.
-function subscribeSide(cb: () => void) {
-  const mo = new MutationObserver(cb);
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-side"] });
-  return () => mo.disconnect();
-}
-const sideMini = () => document.documentElement.dataset.side === "mini";
-const serverMini = () => false;
 const slug = (id: string) => id.replace(/[^a-z0-9]/gi, "") || "home";
 
 /** An entry of the sidebar. A group of one place is a plain link; a group of
- *  several opens its places under it (a disclosure). Folded down to the icons,
- *  the group's places come out beside it instead, in a panel (the flyout). */
-function SideGroup({ g, open, mini, flyOpen, onToggle, onFly, onFlyLeave }: {
-  g: SideGroupData; open: boolean; mini: boolean; flyOpen: boolean;
-  onToggle: (id: string) => void;
-  onFly: (id: string, el: HTMLElement, now?: boolean) => void;
-  onFlyLeave: () => void;
-}) {
+ *  several opens its places under it (a disclosure) — shown once the sidebar
+ *  is open, its icon alone while it rests as a strip. */
+function SideGroup({ g, open, onToggle }: { g: SideGroupData; open: boolean; onToggle: (id: string) => void }) {
   const Icon = g.icon;
   const single = g.links.length === 1 ? g.links[0] : null;
   if (single) {
     return (
       <li>
-        <Link href={single.href} className={`side-item ${g.active ? "side-item-on" : ""}`} aria-current={single.on ? "page" : undefined} title={mini ? g.label : undefined}>
+        <Link href={single.href} className={`side-item ${g.active ? "side-item-on" : ""}`} aria-current={single.on ? "page" : undefined}>
           <Icon size={18} className="side-icon" />
           <span className="side-text">{g.label}</span>
         </Link>
@@ -223,24 +207,13 @@ function SideGroup({ g, open, mini, flyOpen, onToggle, onFly, onFlyLeave }: {
   }
   const subId = `side-sub-${slug(g.id)}`;
   return (
-    <li
-      data-nav-menu
-      onMouseEnter={(e) => { if (mini) onFly(g.id, e.currentTarget); }}
-      onMouseLeave={() => { if (mini) onFlyLeave(); }}
-    >
-      <button
-        type="button"
-        className={`side-item ${g.active ? "side-item-on" : ""}`}
-        aria-expanded={mini ? flyOpen : open}
-        aria-controls={mini ? `side-fly-${slug(g.id)}` : subId}
-        title={mini ? g.label : undefined}
-        onClick={(e) => (mini ? onFly(g.id, e.currentTarget.parentElement!, true) : onToggle(g.id))}
-      >
+    <li>
+      <button type="button" className={`side-item ${g.active ? "side-item-on" : ""}`} aria-expanded={open} aria-controls={subId} onClick={() => onToggle(g.id)}>
         <Icon size={18} className="side-icon" />
         <span className="side-text">{g.label}</span>
         <ChevronRight size={14} className={`side-chev ${open ? "rotate-90" : ""}`} aria-hidden />
       </button>
-      {open && !mini && (
+      {open && (
         <ul id={subId} className="side-sub">
           {g.links.map((l, i) => {
             const head = l.section && l.section !== g.links[i - 1]?.section ? l.section : null;
@@ -319,37 +292,24 @@ export function AppNav({
   // someone who sees the 3D Floor opens the tab onto its places, their one department among them
   const singleDept = floor3d ? null : worklistDepts.length === 1 ? worklistDepts[0] : !user.isAdmin && deptEdits.length === 1 ? deptEdits[0] : null;
 
-  const [tabMenu, setTabMenu] = useState<string | null>(null); // the tab whose places are open
   const [drawer, setDrawer] = useState(false); // mobile navigation drawer
-  const navRef = useRef<HTMLElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null); // the drawer panel
   const drawerCloseRef = useRef<HTMLButtonElement>(null); // its ✕, focused on open
-  // The sidebar's list scrolls, so it CLIPS anything that reaches beside it.
-  // The folded sidebar's flyout is therefore fixed to the viewport and
-  // anchored to its entry's measured rect, which no ancestor's overflow can cut off.
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
-  // the pointer may cross the gap between a tab and its panel without closing it
-  const closeTimer = useRef<number | null>(null);
-  const keepMenu = () => {
-    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
-    closeTimer.current = null;
+  // The sidebar rests as a strip of icons and opens over the page while the
+  // pointer is on it — after a breath, so a pointer only crossing it opens
+  // nothing, and it stays a moment after the pointer leaves. A keyboard opens
+  // it by tabbing in; a touch screen by a first tap on it.
+  const [peek, setPeek] = useState(false);
+  const [hover, setHover] = useState(false);
+  const peekTimer = useRef<number | null>(null);
+  const touched = useRef(false);
+  const clearPeek = () => {
+    if (peekTimer.current !== null) window.clearTimeout(peekTimer.current);
+    peekTimer.current = null;
   };
-  const openMenu = (key: string, el: HTMLElement) => {
-    keepMenu();
-    const r = el.getBoundingClientRect();
-    // beside the folded sidebar's entry, kept on screen near the bottom edge
-    setMenuPos({ top: Math.max(8, Math.min(r.top, window.innerHeight - 360)), left: r.right + 8 });
-    setTabMenu(key);
-  };
-  const closeMenuSoon = () => {
-    keepMenu();
-    closeTimer.current = window.setTimeout(() => setTabMenu(null), 150);
-  };
-  // a pointer resting on a tab — not one crossing the bar on its way elsewhere
-  const hoverMenu = (key: string, el: HTMLElement) => {
-    keepMenu();
-    if (tabMenu === key) return;
-    closeTimer.current = window.setTimeout(() => openMenu(key, el), tabMenu ? 0 : 120);
+  const peekSoon = (open: boolean, ms: number) => {
+    clearPeek();
+    peekTimer.current = window.setTimeout(() => setPeek(open), ms);
   };
 
   // close menus on navigation — state adjusted during render, not in an effect.
@@ -358,18 +318,19 @@ export function AppNav({
   const [prevPath, setPrevPath] = useState(here);
   if (prevPath !== here) {
     setPrevPath(here);
-    setTabMenu(null); // picking a place closes its panel again
     setDrawer(false);
+    // a place picked: the sidebar folds back, unless the pointer is still on it
+    if (!hover) setPeek(false);
   }
 
   // close the dropdowns on outside click; close everything on Escape
   useEffect(() => {
     function onDoc(e: MouseEvent) {
-      if (!(e.target as Element).closest?.("[data-nav-menu]")) setTabMenu(null);
+      if (!(e.target as Element).closest?.(".app-side")) setPeek(false);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        setTabMenu(null);
+        setPeek(false);
         setDrawer(false);
       }
     }
@@ -396,21 +357,7 @@ export function AppNav({
     };
   }, [drawer]);
 
-  // A flyout is fixed to where its entry WAS. Resizing the window or
-  // scrolling the sidebar moves the entry out from under it, so close it
-  // rather than leave a menu floating away from its tab.
-  useEffect(() => {
-    if (!tabMenu) return;
-    const close = () => setTabMenu(null);
-    const nav = navRef.current;
-    window.addEventListener("resize", close);
-    nav?.addEventListener("scroll", close);
-    return () => {
-      window.removeEventListener("resize", close);
-      nav?.removeEventListener("scroll", close);
-    };
-  }, [tabMenu]);
-  useEffect(() => keepMenu, []); // no timer outlives the bar
+  useEffect(() => clearPeek, []); // no timer outlives the bar
   // inside the tab on screen, a place keeps the line the address names
   const placeHref = useCarryLine();
 
@@ -521,72 +468,47 @@ export function AppNav({
     const g = sideGroups.find((x) => x.id === id);
     return { ...s, [id]: !(s[id] ?? g?.active ?? false) };
   });
-  const mini = useSyncExternalStore(subscribeSide, sideMini, serverMini);
-  const toggleMini = () => {
-    const html = document.documentElement;
-    const next = html.dataset.side === "mini" ? "" : "mini";
-    if (next) html.dataset.side = next; else delete html.dataset.side;
-    try { localStorage.setItem(SIDE_KEY, next); } catch { /* a browser that keeps nothing folds for this visit only */ }
-    setTabMenu(null);
-  };
-  const flyGroup = mini && tabMenu ? sideGroups.find((g) => g.id === tabMenu) ?? null : null;
 
   return (
     <>
     {/* ===== the sidebar: every place of the plant, by question (desktop) ===== */}
-    <aside className="app-side no-print" aria-label="Main navigation">
+    <aside
+      className="app-side no-print"
+      aria-label="Main navigation"
+      data-open={peek || undefined}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse") { setHover(true); peekSoon(true, 120); } }}
+      onPointerLeave={(e) => { if (e.pointerType === "mouse") { setHover(false); peekSoon(false, 200); } }}
+      onPointerDown={(e) => { touched.current = e.pointerType !== "mouse"; }}
+      onClickCapture={(e) => {
+        // a touch screen has no hover: its first tap opens the strip, the next one picks
+        if (peek || !touched.current) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setPeek(true);
+      }}
+      onFocus={(e) => { if (e.target.matches(":focus-visible")) { clearPeek(); setPeek(true); } }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !hover) setPeek(false); }}
+    >
       <Link href="/" className="side-brand" aria-label="ATC — home">
         <BrandLogo white eager className="side-logo-full" />
-        {/* folded, the mark alone */}
+        {/* resting as a strip, the mark alone */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/atc_white.svg" alt="" aria-hidden className="side-logo-mark" />
       </Link>
-      <nav ref={navRef} className="side-nav" aria-label="Pages">
+      <nav className="side-nav" aria-label="Pages">
         <p className="side-label">Operations</p>
         <ul className="side-list">
-          {opsGroups.map((g) => (
-            <SideGroup key={g.id} g={g} open={groupOpen(g)} mini={mini} flyOpen={tabMenu === g.id} onToggle={toggleGroup} onFly={(id, el, now) => (now ? (tabMenu === id ? setTabMenu(null) : openMenu(id, el)) : hoverMenu(id, el))} onFlyLeave={closeMenuSoon} />
-          ))}
+          {opsGroups.map((g) => <SideGroup key={g.id} g={g} open={groupOpen(g)} onToggle={toggleGroup} />)}
         </ul>
         {adminGroup && (
           <>
             <p className="side-label">Administration</p>
             <ul className="side-list">
-              <SideGroup g={adminGroup} open={groupOpen(adminGroup)} mini={mini} flyOpen={tabMenu === adminGroup.id} onToggle={toggleGroup} onFly={(id, el, now) => (now ? (tabMenu === id ? setTabMenu(null) : openMenu(id, el)) : hoverMenu(id, el))} onFlyLeave={closeMenuSoon} />
+              <SideGroup g={adminGroup} open={groupOpen(adminGroup)} onToggle={toggleGroup} />
             </ul>
           </>
         )}
       </nav>
-      <div className="side-foot">
-        <button type="button" onClick={toggleMini} className="side-item" aria-pressed={mini} aria-label={mini ? "Expand the sidebar" : "Collapse the sidebar"} title={mini ? "Expand the sidebar" : "Collapse the sidebar"}>
-          {mini ? <PanelLeftOpen size={18} className="side-icon" /> : <PanelLeftClose size={18} className="side-icon" />}
-          <span className="side-text">Collapse</span>
-        </button>
-      </div>
-      {/* folded: a group's places beside it */}
-      {flyGroup && menuPos && (
-        <div
-          id={`side-fly-${slug(flyGroup.id)}`}
-          data-nav-menu
-          role="group"
-          aria-label={flyGroup.label}
-          style={{ top: menuPos.top, left: menuPos.left }}
-          onMouseEnter={keepMenu}
-          onMouseLeave={closeMenuSoon}
-          className="side-fly nav-drop nav-drop-left"
-        >
-          <p className="side-fly-head">{flyGroup.label}</p>
-          {flyGroup.links.map((l, i) => (
-            <div key={l.href}>
-              {l.section && l.section !== flyGroup.links[i - 1]?.section && <p className="side-fly-section" aria-hidden>{l.section}</p>}
-              <Link href={l.href} className={`fly-link ${l.on ? "fly-link-on" : ""}`} aria-current={l.on ? "page" : undefined} title={l.title}>
-                <l.icon size={15} className="shrink-0" />
-                {l.label}
-              </Link>
-            </div>
-          ))}
-        </div>
-      )}
     </aside>
 
     {/* ===== the top bar: where you are, search, the assistant, the inbox, the account ===== */}
