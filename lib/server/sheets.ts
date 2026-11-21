@@ -1,8 +1,6 @@
 import "server-only";
 import { DELIVERED_STAGE, ITEMS, STAGE_SHORT, deptLabel, isPaintExempt, stageValue, trackerStagesFor, type TrackerStage } from "@/lib/domain/constants";
 import { BASIS_EXPORT, PERIOD_LABEL } from "@/lib/domain/consumableLimits";
-import { monthStatusLabel } from "@/lib/domain/consumableMonthly";
-import { ROW_STATUS_LABEL, headcountText, limitBasisText, type DecisionRow } from "@/lib/domain/consumablesDecisions";
 import type { ItemStat } from "@/lib/domain/consumablesStats";
 import type { LogRow } from "@/lib/domain/dailyLogView";
 import { downtimeLabel, stopDurationLabel } from "@/lib/domain/downtime";
@@ -19,7 +17,6 @@ import { ATTENDANCE_LABEL, ATTENDANCE_TIME, DEFAULT_SHIFT_HOURS, WORK_CENTRE_LAB
 import { soiOf } from "@/lib/domain/soi";
 import { WORKER_DEPT_LABEL } from "@/lib/domain/workerSections";
 import type { CatalogueItemDTO, LimitStandingView } from "./consumableLimits";
-import type { MonthlyReportView } from "./consumableMonthly";
 import type { ConsumablesPageData } from "./consumables";
 import type { DowntimeDay } from "./downtime";
 import type { LvTraceResult } from "./lvTrace";
@@ -27,7 +24,6 @@ import type { LvTrackerRow } from "./lvTracker";
 import type { MasterTrackerRow } from "./masterTracker";
 import type { MaterialPageData } from "./material";
 import type { CloseoutDashboardView, CloseoutPageData } from "./closeout";
-import { RATE_SOURCE_LABEL, WEIGHT_SOURCE_LABEL, type DetailRow } from "@/lib/domain/materialDashboard";
 import type { PhysicalStockData } from "./physicalStock";
 import type { PowderView } from "./powderScrap";
 import type { ShiftRosterData } from "./shifts";
@@ -181,63 +177,6 @@ export function consumablesLogRows(entries: ConsumablesPageData["entries"]): She
 /** What went out over a period, item by item. */
 export function consumablesSummaryRows(items: readonly ItemStat[]): SheetRow[] {
   return items.map((i) => ({ Item: i.item, "Hand-outs": i.issues, Qty: i.qty, Workers: i.workers }));
-}
-
-/** The Consumables dashboard's detail table: a row per item and department,
- *  against the limit that reads worst at the period's end — the screen's own
- *  columns, under the same filters. */
-export function consumablesDecisionRows(rows: readonly DecisionRow[]): SheetRow[] {
-  return rows.map((r) => {
-    const l = r.limits[0];
-    return {
-      Item: r.item,
-      Code: r.code ?? "",
-      UOM: r.uom ?? "",
-      Department: r.departmentLabel,
-      Qty: r.qty,
-      "Hand-outs": r.handOuts,
-      "Limit basis": l ? limitBasisText(l, r.uom) : "",
-      Limit: l ? l.limit : "",
-      Per: l ? PERIOD_LABEL[l.period] : "",
-      Window: l ? `${l.windowLabel}${l.toDate ? " to date" : ""}` : "",
-      "Used in window": l ? l.used : "",
-      Left: l ? l.left : "",
-      Over: l ? l.over : "",
-      Status: ROW_STATUS_LABEL[r.status],
-      "Other limits": r.limits.length > 1 ? r.limits.slice(1).map((x) => `${limitBasisText(x, r.uom)} ${PERIOD_LABEL[x.period]}: ${x.used}/${x.limit}`).join(" | ") : "",
-      Headcount: l?.headcount ? headcountText(l.headcount) : "",
-      "Recorded over": r.recordedOver,
-      "Recorded reason": r.lastReason ?? "",
-      Catalogue: r.itemId !== null ? "linked" : "not linked",
-      "Suggested item (review)": r.suggestion ? `${r.suggestion.name}${r.suggestion.code ? ` (${r.suggestion.code})` : ""} — ${r.suggestion.match} name` : "",
-      "Last hand-out": r.lastDayISO,
-    };
-  });
-}
-
-/** The monthly review: a row per item, then a row per limit under it, and a
- *  column per month of the trend. */
-export function consumablesMonthlyRows(report: MonthlyReportView): SheetRow[] {
-  return report.rows.flatMap((r) => [
-    {
-      Level: "Item", Code: r.code ?? "", Item: r.name, UOM: r.uom, Departments: "", Limit: "", "Monthly limit": r.allowance ?? "",
-      Used: r.used, Left: r.allowance === null ? "" : round3(r.allowance - r.covered), "Outside the limits": r.outside, "Of the limit": r.ratio === null ? "" : `${Math.round(r.ratio * 100)}%`,
-      Status: monthStatusLabel(r.status, report.running), [`Used ${report.prevMonth}`]: r.prevUsed,
-      "Counted over": "",
-      ...Object.fromEntries(r.trend.map((t) => [t.month, t.used])),
-    },
-    ...r.limits.map((l) => ({
-      Level: "Limit", Code: r.code ?? "", Item: r.name, UOM: r.uom, Departments: l.departmentsLabel,
-      Limit: l.perWorker
-        ? `${l.perWorker.qty} per worker × ${Math.max(1, l.perWorker.workers)} ${PERIOD_LABEL[l.period]}`
-        : `${l.qty} ${PERIOD_LABEL[l.period]} (${BASIS_EXPORT[l.basis]})`,
-      "Monthly limit": l.allowance,
-      Used: l.used, Left: l.left, "Outside the limits": "", "Of the limit": `${Math.round(l.ratio * 100)}%`, Status: monthStatusLabel(l.status, report.running),
-      [`Used ${report.prevMonth}`]: l.prevUsed,
-      "Counted over": l.toDate ?? "",
-      ...Object.fromEntries(r.trend.map((t) => [t.month, ""])),
-    })),
-  ]);
 }
 
 /** The monthly Plan Tracker (transformers): a row per order. The columns
@@ -396,19 +335,6 @@ export function rosterRows(data: ShiftRosterData): SheetRow[] {
       Note: d.note,
     };
   });
-}
-
-/** The Material dashboard's detail table: a row per MO × part × sheet spec,
- *  blank where a figure is unknown (never a zero). Closed qty is the MO's,
- *  on each of its lines. */
-export function materialDashboardRows(rows: readonly DetailRow[]): SheetRow[] {
-  const blank = (v: number | null) => (v === null ? "" : v);
-  return rows.map((r) => ({
-    MO: r.mo, SOI: r.soi, BOM: r.bom, "Part code": r.partCode, "Part name": r.partName, Material: r.material, "Thickness mm": r.thicknessMm, "Sheet size": r.sheetSize,
-    "Sheet copy": r.month || "Living sheet", Units: r.units, "BOM sheets": r.bomSheets, "Actual sheets": blank(r.actualSheets), "Delta sheets": blank(r.deltaSheets),
-    "Sheet kg": blank(r.sheetKg), "Weight source": WEIGHT_SOURCE_LABEL[r.weightSource], Utilization: r.utilization === null ? "" : Math.round(r.utilization * 1000) / 1000,
-    "Rate source": RATE_SOURCE_LABEL[r.rateSource], "Sheets per unit": r.ratePerUnit,
-  }));
 }
 
 /** The Close-out dashboard's days: a row per day with something logged or closed,

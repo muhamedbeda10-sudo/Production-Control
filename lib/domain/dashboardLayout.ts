@@ -26,7 +26,7 @@ export const DASHBOARD_LIMITS = {
   id: 40,
 } as const;
 
-export type DashboardPage = "home" | "consumables" | "material" | "closeout";
+export type DashboardPage = "home" | "closeout";
 export type WidgetKind = "tile" | "chart" | "table" | "strip";
 export type CustomSpan = "half" | "full";
 
@@ -79,29 +79,6 @@ export const DASHBOARD_PAGES: readonly PageDef[] = [
       { id: "family", label: "LV family", key: "family", values: ["panels", "mb"] },
       { id: "period", label: "The floor's period" },
     ],
-  },
-  {
-    page: "consumables", path: "/dashboards/consumables", label: "Consumables dashboard",
-    sections: [
-      { id: "main", label: "The period", groups: [
-        { id: "cons.strip", label: "Data strip", widgets: [w("cons.quality", "What the dashboard is read from", "strip")] },
-        { id: "cons.tiles", label: "Tiles", widgets: [tile("cons.handOuts", "Hand-outs"), tile("cons.quantity", "Quantity / Items handed out"), tile("cons.departments", "Departments served"), tile("cons.overNow", "Over a limit now"), tile("cons.uncovered", "No limit counts"), tile("cons.linked", "In the catalogue")] },
-        { id: "cons.charts", label: "Charts", widgets: [w("cons.notes", "How each figure is counted", "strip"), w("cons.trend", "Hand-outs over the period"), w("cons.breakdown", "By department and item"), w("cons.detail", "Detail table", "table")] },
-      ] },
-      { id: "monthly", label: "Monthly review", groups: [{ id: "cons.monthly", label: "Monthly review", widgets: [w("cons.review", "Monthly review", "table")] }] },
-    ],
-    filters: [{ id: "dept", label: "Department" }, { id: "item", label: "Item" }, { id: "link", label: "Catalogue" }, { id: "status", label: "Limit" }],
-  },
-  {
-    page: "material", path: "/dashboards/material", label: "Material dashboard",
-    sections: [
-      { id: "main", label: "The line's material", groups: [
-        { id: "mat.strip", label: "Data coverage", widgets: [w("mat.quality", "Data coverage", "strip")] },
-        { id: "mat.tiles", label: "Tiles", widgets: [w("mat.figures", "The four figures (need, nested, variance, utilization)", "tile")] },
-        { id: "mat.charts", label: "Charts", widgets: [w("mat.parts", "Actual nesting vs BOM, by part"), w("mat.breakdown", "Breakdown"), w("mat.overrun", "Most over the BOM"), w("mat.detail", "Detail by MO and part", "table")] },
-      ] },
-    ],
-    filters: [],
   },
   {
     page: "closeout", path: "/dashboards/closeout", label: "Close-out dashboard",

@@ -8,8 +8,7 @@ import { loadProductionAll } from "@/lib/server/dashboards";
 import { prisma } from "@/lib/db";
 import { hasPerm } from "@/lib/server/auth";
 import { getCatalogue, getCurrentStandings } from "@/lib/server/consumableLimits";
-import { getMonthlyReport } from "@/lib/server/consumableMonthly";
-import { getConsumablesDashboard, getConsumablesData, getConsumablesDecisions } from "@/lib/server/consumables";
+import { getConsumablesDashboard, getConsumablesData } from "@/lib/server/consumables";
 import { getDowntimeDay } from "@/lib/server/downtime";
 import { ledgerItemWhere, withLine } from "@/lib/server/line";
 import { getLvTrace } from "@/lib/server/lvTrace";
@@ -17,7 +16,6 @@ import { getLvTracker, getLvTrackerWithCloseout } from "@/lib/server/lvTracker";
 import { getMasterTracker, getTrackerSheet } from "@/lib/server/masterTracker";
 import { getMaterialData } from "@/lib/server/material";
 import { EMPTY_MATERIAL_FILTERS, NO_PLAN_MONTH, filterMaterialLines, materialPlanMonthOptions, resolvePlanMonth } from "@/lib/domain/material";
-import { getMaterialDashboard } from "@/lib/server/fabAnalytics";
 import { getCloseoutDashboard, getCloseoutData } from "@/lib/server/closeout";
 import { getPhysicalStock } from "@/lib/server/physicalStock";
 import { getOpenSheetNeeds } from "@/lib/server/materialCoverage";
@@ -28,20 +26,19 @@ import { getSoiLookup } from "@/lib/server/soi";
 import { getTrace } from "@/lib/server/trace";
 import { getWeeklyPlanTracker } from "@/lib/server/weeklyPlanTracker";
 import {
-  consumableLimitRows, consumablesDecisionRows, consumablesLogRows, consumablesMonthlyRows, consumablesSummaryRows, dailyLogRows, downtimeRows,
-  lvTraceRows, lvTrackerRows, masterTrackerRows, materialDashboardRows, materialRows, closeoutDailyRows, closeoutLogRows, physicalRows, powderRows, registryRows, rosterRows,
+  consumableLimitRows, consumablesLogRows, consumablesSummaryRows, dailyLogRows, downtimeRows,
+  lvTraceRows, lvTrackerRows, masterTrackerRows, materialRows, closeoutDailyRows, closeoutLogRows, physicalRows, powderRows, registryRows, rosterRows,
   traceRows, type SheetRow,
 } from "@/lib/server/sheets";
 import { blockedTableIn } from "@/lib/domain/ai";
 import { aiClosedTables, closedTableText } from "@/lib/server/aiClosedTables";
 import { AI_FILE_LIMITS } from "@/lib/domain/aiFiles";
-import { defaultReviewMonth, pastMonthOf } from "@/lib/domain/consumableMonthly";
+import { pastMonthOf } from "@/lib/domain/consumableMonthly";
 import { consumablesPeriod } from "@/lib/domain/consumables";
-import { readDecisionFilters } from "@/lib/domain/consumablesDecisions";
 import { filterLogRows, logRowsOf } from "@/lib/domain/dailyLogView";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { factoryToday } from "@/lib/domain/dates";
-import { MATERIAL_LINE, type ProductLine } from "@/lib/domain/lines";
+import { type ProductLine } from "@/lib/domain/lines";
 import { canSeePath, seesAnyTracker, trackerPartsSeen } from "@/lib/domain/tabs";
 import { aiFileHref, aiPdfHref } from "@/lib/domain/links";
 import { parseCloseoutScope } from "@/lib/domain/closeout";
@@ -62,7 +59,6 @@ import type { SheetDress } from "@/lib/domain/sheetBands";
 import { MAX_FILE_SHEETS, MAX_SPLIT_SHEETS, columnsOf, isTotalRow, layoutSheets } from "@/lib/domain/sheetLayout";
 import { MARK_COLORS, MARK_OPERATORS, NUMBER_FORMATS, SHEET_THEMES, type SheetStyleInput } from "@/lib/domain/sheetStyle";
 import { TRACKER_FILTER_SCHEMA, trackerFiltersFor } from "./planning";
-import { MATERIAL_SCOPE_PROPERTIES, materialScopeRequest, type MaterialScopeInput } from "./materialDashboard";
 import type { ObjectSchema } from "@/lib/domain/aiInput";
 import type { WorkbookSheet } from "@/lib/excel/workbook";
 import type { ReadResult, ReadTool, ToolCtx } from "./types";
@@ -100,13 +96,10 @@ const SHEETS = {
   closeout_log: { tab: "closeout", params: ["from", "to"], about: "the close-out log (kept by hand), both lines, with the office sheet's headers — from/to, or every day" },
   closeout_daily: { tab: "closeout", params: ["from", "to", "basis"], about: "the Close-out dashboard by day: closed (or logged) quantity per product series — a Cancelled row is a void line and counts on neither, so its logged figures run below a raw count of the log by the cancelled rows — from/to (default the last 30 days), basis" },
   material: { tab: "material", params: ["planMonth"], about: "the Material (nesting) sheet — the transformers' only; the LV panels consume as their BOM says and keep none — with the workbook's own columns — its 'Actual Nesting for Job' is the nesting PLANNED, not what was used; with its 'Batch' (one MO × part nested in runs on different material, used in turn), the transformer's 'Parent MO' (the order the line's part MO was made under) — and the Plan month each line's order is in — planMonth narrows it to one monthly plan (\"October 2026\") or \"none\" for the lines no plan carries, as the screen's Plan month filter" },
-  material_dashboard: { tab: "analytics", params: ["materialName", "thicknessMm", "sheetSize", "part", "mo", "soi"], about: "the Material dashboard's detail table (transformers only): a row per MO × part × sheet spec of the current sheet (Now) with units, BOM / actual sheets, the difference, sheet weight, utilization, coverage and rate source — filters materialName, thicknessMm, sheetSize, part, mo, soi" },
   physical_stock: { tab: "physical", params: [], about: "Physical Material: the store's count against the system's stock, code by code, with the sheets the open orders still need and the system's stock after them" },
   consumables_log: { tab: "consumables", params: ["from", "to"], about: "the consumables hand-out log — from/to (default today)" },
   consumables_limits: { tab: "consumables", params: [], about: "the consumables catalogue, its limits and where each stands now" },
   consumables_summary: { tab: "consumables", params: ["from", "to"], about: "what went out over a period, item by item — from/to" },
-  consumables_dashboard: { tab: "consumables", params: ["address", "from", "to"], about: "the Consumables dashboard's detail table: a row per item and department against its limit at the period's end — address, the dashboard's address query as on the screen (from, to, dept, item, link, status); from/to given on their own replace the address's" },
-  consumables_monthly: { tab: "consumables", params: ["month"], about: "the consumables monthly review: a row per item and per limit, with the trend — month" },
   powder_scrap: { tab: "consumables", params: ["month"], about: "a month of powder scrap: the sections' totals, then each weighing — month" },
   shift_attendance: { tab: "shifts", params: ["day", "section"], about: "a day's attendance as saved: a row per worker — day, section" },
   machine_stops: { tab: "shifts", params: ["day", "section"], about: "a day's machine stops (an open one counted up to now) — day, section" },
@@ -121,7 +114,7 @@ const SHEETS = {
 type SheetKind = keyof typeof SHEETS;
 
 /** One sheet as it is asked for: its kind and its own inputs, laid out. */
-export interface Input extends MaterialScopeInput {
+export interface Input {
   sheet: SheetKind;
   /** Its name in the file (a tab) — the screen's own when left out. */
   tab?: string;
@@ -145,7 +138,6 @@ export interface Input extends MaterialScopeInput {
   day?: string;
   section?: string;
   basis?: "closed" | "logged";
-  address?: string;
   sql?: string;
   files?: FileTableSpec[];
   file?: number;
@@ -268,18 +260,15 @@ const SHEET_PROPERTIES = {
   item: str(40, "daily_log: one component (TN, TC, CF, CB, …)."),
   urgent: { type: "string", enum: ["yes", "no"], description: "orders_registry: urgent orders only, or none of them." },
   source: str(80, "orders_registry: the import the order came from, exactly as listed."),
-  // material_dashboard's own scope, as get_material_dashboard takes it
-  ...MATERIAL_SCOPE_PROPERTIES,
-  mo: str(80, "trace: the order's MO; material_dashboard: one MO."),
+  mo: str(80, "trace: the order's MO."),
   from: { ...DAY, description: "The first day (YYYY-MM-DD) of daily_log, closeout_log, closeout_daily, consumables_log, consumables_summary, production, production_days, production_shifts; a period given by its first day alone runs to today." },
   to: { ...DAY, description: "The last day (YYYY-MM-DD), the same sheets." },
   bom: str(80, "trace: the code (BOM), when no MO is given."),
-  month: { type: "string", pattern: "^\\d{4}-\\d{2}$", description: "powder_scrap, consumables_monthly: the month (YYYY-MM); powder_scrap defaults to this one, consumables_monthly to the last finished one (as the dashboard's review opens)." },
+  month: { type: "string", pattern: "^\\d{4}-\\d{2}$", description: "powder_scrap: the month (YYYY-MM); defaults to this one." },
   planMonth: str(40, "material: one monthly plan, as the Plan Tracker labels it (\"October 2026\"), or \"none\" for the lines no plan carries; every line by default."),
   day: { ...DAY, description: "shift_attendance, machine_stops: the day; defaults to today." },
   section: str(40, "shift_attendance, machine_stops: line:TR, line:LV or a roster section, as the Shifts screen's filter."),
   basis: { type: "string", enum: ["closed", "logged"], description: "closeout_daily: count by the day closed (default) or the day logged." },
-  address: { type: "string", maxLength: 600, description: "consumables_dashboard: the dashboard's address query, exactly as on the screen — e.g. \"from=2026-10-01&to=2026-10-26&dept=WeldingTX&status=over\" (dept, item c<id> or t:<typed name>, link linked|unlinked, status over|near|within|none); empty for today with no filter." },
   sql: str(20000, "query: one SELECT statement — no semicolons, no writes."),
   files: { ...FILE_TABLES_SCHEMA, description: `query: ${FILE_TABLES_SCHEMA.description}` },
   file: { type: "integer", minimum: 1, description: "attached: the file's number in this chat (file #N)." },
@@ -694,15 +683,6 @@ async function rowsOf(i: Input, ctx: ToolCtx): Promise<Made> {
       const monthSlug = monthName ? `-${monthName.toLowerCase().replace(/\s+/g, "-")}` : "";
       return { rows: materialRows(lines), name: `material-sheet${monthSlug}`, sheet: "Material", scope: `Material sheet${monthName ? `, plan month ${monthName} (${lines.length} of ${all.length} lines)` : ""}` };
     }
-    case "material_dashboard": {
-      const d = await getMaterialDashboard(materialScopeRequest(i), MATERIAL_LINE, { maxRows: MAX_SHEET_ROWS + 1 });
-      return {
-        rows: materialDashboardRows(d.rows),
-        name: `material-dashboard-tr-${today}`,
-        sheet: "Nesting",
-        scope: `Material dashboard, the current sheet (Now), ${d.rowsTotal} lines`,
-      };
-    }
     case "physical_stock": {
       // the open orders' need comes off the nesting — only for whoever may see the Material screen
       const [{ items }, needs] = await Promise.all([getPhysicalStock(), ctx.hidden.has("material") ? null : getOpenSheetNeeds()]);
@@ -720,19 +700,6 @@ async function rowsOf(i: Input, ctx: ToolCtx): Promise<Made> {
     case "consumables_summary": {
       const p = consumablesPeriod({ from: i.from, to: i.to }, today);
       return { rows: consumablesSummaryRows(await getConsumablesDashboard(p.from, p.to)), name: `consumables-summary-${p.stamp}`, sheet: "Items", scope: `Consumables by item ${p.label}` };
-    }
-    case "consumables_dashboard": {
-      // the screen's own address, read by the screen's own rules — a period given on its own over it
-      const sp = { ...Object.fromEntries(new URLSearchParams(i.address ?? "")), ...(i.from ? { from: i.from } : {}), ...(i.to ? { to: i.to } : {}) };
-      const p = consumablesPeriod({ from: sp.from, to: sp.to }, today);
-      const d = await getConsumablesDecisions(p.from, p.to, today, readDecisionFilters(sp));
-      return { rows: consumablesDecisionRows(d.rows), name: `consumables-dashboard-${p.stamp}`, sheet: "By item and department", scope: `Consumables by item and department ${p.label}` };
-    }
-    case "consumables_monthly": {
-      // the month the dashboard's review opens on: the last finished one
-      const month = monthOf(i, ctx, defaultReviewMonth(ctx.todayISO, ctx.todayISO));
-      if (typeof month !== "string") return month;
-      return { rows: consumablesMonthlyRows(await getMonthlyReport(month, ctx.todayISO)), name: `consumables-monthly-${month}`, sheet: month, scope: `Consumables monthly review ${month}` };
     }
     case "powder_scrap": {
       const month = monthOf(i, ctx);

@@ -8,8 +8,6 @@ export type PageTone = "brand" | "closeout" | "material" | "people" | "ai" | "se
 const TONES: readonly [prefix: string, tone: PageTone][] = [
   ["/dashboards/closeout", "closeout"],
   ["/closeout", "closeout"],
-  ["/dashboards/material", "material"],
-  ["/dashboards/consumables", "material"],
   ["/material", "material"],
   ["/consumables", "material"],
   ["/physical", "material"],

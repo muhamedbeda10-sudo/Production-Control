@@ -13,7 +13,7 @@ import { AI_DOMAINS, AI_GUIDE_NAMES } from "@/lib/domain/aiGuides";
 import { AI_AREA_KEY } from "@/lib/domain/aiActions";
 
 /** Words in the rules shaped like a tool's name that are not tools. */
-const NOT_TOOLS = new Set(["tool_search_tool_bm25", "database_index", "inputs_used", "consumables_dashboard", "sheet_row"]);
+const NOT_TOOLS = new Set(["tool_search_tool_bm25", "database_index", "inputs_used", "sheet_row"]);
 
 describe("the tools' manifest", () => {
   it("puts every tool in one part, and every part has tools", () => {

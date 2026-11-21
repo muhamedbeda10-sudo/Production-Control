@@ -24,7 +24,7 @@ type PageIcon = LucideIcon | React.ComponentType<{ size?: number; className?: st
 /** Each page's icon — the one its menu entry carries (components/AppNav.tsx). */
 const PAGE_ICON: Record<RingPageId, PageIcon> = {
   tracker: Table2, handover: BookOpenCheck, closeout: Boxes,
-  dashboard: LayoutDashboard, "dash-material": ChartColumnBig, "dash-consumables": ChartColumnBig, "dash-closeout": ChartColumnBig,
+  dashboard: LayoutDashboard, "dash-closeout": ChartColumnBig,
   material: Layers, physical: Warehouse, consumables: PackageMinus, floor3d: Rotate3d,
   shifts: ClipboardCheck, downtime: Wrench,
   cut: LaserCutterIcon, welding: WeldingIcon, shotblast: Sparkles, painting: PowderCoatIcon,

@@ -32,13 +32,6 @@ export default async function ConsumablesPage({
   if (!me) redirect("/login");
 
   const sp = await searchParams;
-  // the dashboard and its monthly review live in the Dashboards tab now — an
-  // old ?view=dashboard (or ?view=monthly) link lands there, period and month kept
-  if (sp.view === "dashboard" || sp.view === "monthly") {
-    const q = new URLSearchParams();
-    for (const k of ["from", "to", "month"] as const) if (sp[k]) q.set(k, sp[k]!);
-    redirect(`/dashboards/consumables${q.size ? `?${q}` : ""}`);
-  }
   const today = factoryDayISO(new Date());
   // the items are read month by month — a limit's own window: this month,
   // or the one picked; a dashboard row's hand-outs (?ids=) keep its period

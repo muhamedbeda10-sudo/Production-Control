@@ -15,10 +15,10 @@ describe("tabs — which screens an account sees", () => {
   it("sees each dashboard with the screen it reads, so nobody's access changes with the Dashboards tab", () => {
     // the old Production address only sends to the home page, which holds its figures behind Shifts
     expect(tabForPath("/dashboards/production")).toBeNull();
-    expect(tabForPath("/dashboards/material?days=30")?.id).toBe("analytics");
-    expect(tabForPath("/dashboards/consumables")?.id).toBe("consumables");
     expect(tabForPath("/dashboards/closeout")?.id).toBe("closeout");
-    expect(tabForPath("/analytics")?.id).toBe("analytics");
+    // the Material and Consumables dashboards are gone (next.config.ts sends their addresses to the screens)
+    expect(tabForPath("/dashboards/material")).toBeNull();
+    expect(tabForPath("/dashboards/consumables")).toBeNull();
     const hidden = parseHiddenTabs("shifts,consumables");
     expect(canSeePath(hidden, "/shifts")).toBe(false);
     // a view of a screen (the green bar's Shifts places) is that screen
@@ -27,7 +27,6 @@ describe("tabs — which screens an account sees", () => {
     expect(canSeePath(parseHiddenTabs("dashboard"), "/")).toBe(true);
     expect(canSeePath(parseHiddenTabs("dashboard,shifts"), "/")).toBe(false);
     expect(canSeePath(parseHiddenTabs("shifts"), "/")).toBe(true);
-    expect(canSeePath(hidden, "/dashboards/consumables")).toBe(false);
     expect(canSeePath(hidden, "/dashboards/closeout")).toBe(true);
   });
   it("keeps what is not hidden, and every screen outside the catalog", () => {

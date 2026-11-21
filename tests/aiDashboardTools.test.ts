@@ -39,12 +39,12 @@ describe("get_dashboard_layout", () => {
     expect(v.page).toBe("home");
     expect(v.sections.map((s: { id: string }) => s.id)).toEqual(["plant", "tr", "lv", "floor"]);
     expect(v.sections[1].groups.find((g: { id: string }) => g.id === "tr.charts").widgets[0]).toMatchObject({ id: "tr.byDay", shown: true });
-    expect(json(await getDashboardLayoutTool.run({ page: "material" }, ctx({ page: null }))).page).toBe("material");
+    expect(json(await getDashboardLayoutTool.run({ page: "closeout" }, ctx({ page: null }))).page).toBe("closeout");
   });
 
   it("asks which page when none is open, and keeps a hidden screen's page closed", async () => {
     expect((await getDashboardLayoutTool.run({}, ctx({ page: { path: "/tracker", filters: {} } }))).text).toContain("Which dashboard?");
-    expect((await getDashboardLayoutTool.run({ page: "consumables" }, ctx({ hidden: new Set(["consumables"]) }))).text).toContain("not opened");
+    expect((await getDashboardLayoutTool.run({ page: "closeout" }, ctx({ hidden: new Set(["closeout"]) }))).text).toContain("not opened");
   });
 });
 

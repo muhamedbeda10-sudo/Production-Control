@@ -75,7 +75,6 @@ export const MATERIAL_LINE = "TR" satisfies ProductLine;
 export const PINNED_LINE = {
   "/import": "TR",
   "/material": MATERIAL_LINE,
-  "/dashboards/material": MATERIAL_LINE,
   "/worklist/cut": "TR",
   "/worklist/welding": "TR",
   "/worklist/shotblast": "TR",

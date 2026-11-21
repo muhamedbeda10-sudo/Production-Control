@@ -1,42 +1,13 @@
 "use client";
 
-import { Bar, BarChart, CartesianGrid, ComposedChart, LabelList, Line, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis } from "recharts";
 import { ResponsiveContainer } from "@/components/charts/zoom";
 import { TipBox, fmt, pct } from "@/components/charts/kit";
-import { LABEL_HEADROOM, segmentLabel, segmentValue, stackTotalValue, TotalLabel } from "@/components/charts/labels";
-import { monthLong, monthShort, monthStatusLabel } from "@/lib/domain/consumableMonthly";
+import { monthLong, monthShort } from "@/lib/domain/consumableMonthly";
 import type { PowderFigures } from "@/lib/domain/powderScrap";
 
 // The consumables pages' charts, apart from the pages so Recharts loads only
 // when a chart draws (LazyCharts) — the tiles and tables paint first.
-
-type Counted = "over" | "near" | "under" | "unused";
-/** The statuses the six-month chart stacks, bottom up. */
-const STACKED = ["under", "near", "over"] as const;
-
-/** CONSUMABLES monthly review: items over / close / under their limit, by month. */
-export function MonthStatusChart({ rows, color }: { rows: ({ month: string; running: boolean } & Record<Counted, number>)[]; color: Record<Counted, string> }) {
-  return (
-    <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={rows.map((c) => ({ ...c, label: monthShort(c.month) }))} margin={{ top: LABEL_HEADROOM, right: 8, left: -4, bottom: 0 }} barCategoryGap="28%">
-        <CartesianGrid vertical={false} />
-        <XAxis dataKey="label" tick={{ fontSize: 11 }} tickLine={false} />
-        <YAxis allowDecimals={false} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} width={40} />
-        <Tooltip cursor={{ fill: "var(--surface-2)" }} content={({ active, payload }) => {
-          const p = active ? (payload?.[0]?.payload as (typeof rows)[number] | undefined) : undefined;
-          return p ? <TipBox title={monthLong(p.month)} rows={(["over", "near", "under", "unused"] as const).map((s) => ({ label: monthStatusLabel(s, p.running), value: fmt(p[s]), color: color[s] }))} /> : null;
-        }} />
-        {STACKED.map((s, i) => (
-          // the status inks are text colours on the card, so the card's own colour clears them as a fill
-          <Bar key={s} dataKey={s} stackId="s" fill={color[s]} stroke="var(--surface)" strokeWidth={1} maxBarSize={36} radius={i === 2 ? [4, 4, 0, 0] : undefined} isAnimationActive={false}>
-            <LabelList valueAccessor={segmentValue(s, STACKED)} content={segmentLabel("var(--surface)")} />
-            <LabelList valueAccessor={stackTotalValue(s, STACKED)} content={TotalLabel} />
-          </Bar>
-        ))}
-      </BarChart>
-    </ResponsiveContainer>
-  );
-}
 
 /** Powder drawn and scrapped (kg, bars) and the scrap rate (line), by month. */
 export function PowderTrendChart({ series, color }: { series: ({ month: string } & PowderFigures)[]; color: { withdrawn: string; scrap: string; rate: string } }) {

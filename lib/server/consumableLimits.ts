@@ -146,13 +146,6 @@ export async function lockItemLimits(tx: Db, itemId: number | null): Promise<voi
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LIMIT_LOCK}::int, ${itemId}::int)`;
 }
 
-// ---------------------------------------------------------------- the dashboard
-
-/** A group row's short name where its workers are not listed. */
-export function groupName(scope: string, department: string, count: number): string {
-  return scope === "department" ? `Whole ${departmentLabel(department)} (${count})` : `${count} workers`;
-}
-
 // ---------------------------------------------------------------- an item's limits (its popup on the log)
 
 /** One department's own share of an "each" or per-worker limit, right now. */

@@ -30,7 +30,6 @@ import { SHIFT_TOOLS } from "./shifts";
 import { DOWNTIME_TOOLS } from "./downtime";
 import { KPI_TOOLS } from "./kpis";
 import { PLANNING_CONTROL_TOOLS } from "./planningControl";
-import { MATERIAL_DASHBOARD_TOOLS } from "./materialDashboard";
 import { MATERIAL_HISTORY_TOOLS } from "./materialHistory";
 import { MO_MATERIAL_TOOLS } from "./moMaterial";
 import { CATALOGUE_TOOLS } from "./catalogue";
@@ -75,7 +74,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   },
   {
     domain: "material",
-    tools: [...CLOSEOUT_TOOLS, ...PHYSICAL_TOOLS, ...MATERIAL_DASHBOARD_TOOLS, ...MATERIAL_HISTORY_TOOLS, ...MO_MATERIAL_TOOLS, ...CATALOGUE_TOOLS],
+    tools: [...CLOSEOUT_TOOLS, ...PHYSICAL_TOOLS, ...MATERIAL_HISTORY_TOOLS, ...MO_MATERIAL_TOOLS, ...CATALOGUE_TOOLS],
   },
   { domain: "reports", tools: [makeSheetTool, ...REPORT_TOOLS, ...TEMPLATE_TOOLS, ...IMPORT_TOOLS, ...JOB_TOOLS, ...DASHBOARD_TOOLS] },
   { domain: "automation", tools: [...AUTOMATION_TOOLS, ...AUTOMATION_IDEA_TOOLS, ...TASK_TOOLS, ...CHAT_TOOLS, ...STORE_TOOLS] },
