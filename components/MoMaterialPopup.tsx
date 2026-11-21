@@ -27,7 +27,7 @@ import { IconTag } from "@/components/Badge";
 type Loaded = { view: MoMaterialView; canEnter: boolean };
 type Part = MoMaterialItemView;
 
-function useMaterial(mos: readonly string[], items: readonly string[]) {
+export function useMaterial(mos: readonly string[], items: readonly string[]) {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState("");
   const [tick, setTick] = useState(0);
@@ -112,7 +112,7 @@ export function MoMaterialButton({ mos, items, label, state = null, className = 
 /** The 🧱's popup, opened from the Plan Tracker's 🧱: the materials popup, a part's window from it,
  *  the figures set as on the Plan Tracker. The page reads its marks again
  *  on close when a figure was saved. */
-function MoMaterialEditor({ mos, items, label, onClose }: { mos: string[]; items: string[]; label: string; onClose: () => void }) {
+export function MoMaterialEditor({ mos, items, label, onClose }: { mos: string[]; items: string[]; label: string; onClose: () => void }) {
   // "summary": the popup · otherwise the window, on that component
   const [at, setAt] = useState<{ at: "summary" } | { at: "entry"; item: string }>({ at: "summary" });
   const router = useRouter();
