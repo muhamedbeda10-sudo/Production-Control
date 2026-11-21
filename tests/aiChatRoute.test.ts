@@ -69,19 +69,6 @@ describe("the AI chat route", () => {
     expect(h.ask.mock.calls[0][0]).toMatchObject({ model: "claude-haiku-5-5", effort: "low" });
     expect(h.messages.mock.calls[0]).toHaveLength(3);
   });
-  it("carries on a chat from before, with a tool it no longer has, as its words alone", async () => {
-    h.find.mockResolvedValue({ id: 4, title: "Chat", model: "claude-opus-5-5", messages: [
-      { role: "user", content: [{ type: "text", text: "Hold MO-7" }] },
-      { role: "assistant", content: [{ type: "text", text: "Holding." }, { type: "tool_use", id: "t1", name: "set_order_hold", input: {} }] },
-      { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "Done" }] },
-      { role: "assistant", content: [{ type: "text", text: "Done." }] },
-    ] });
-    await events(await ask({ conversationId: 4, question: "And now?" }));
-    expect(h.ask.mock.calls[0][0].history).toEqual([
-      { role: "user", content: [{ type: "text", text: "Hold MO-7" }] },
-      { role: "assistant", content: [{ type: "text", text: "Holding." }, { type: "text", text: "Done." }] },
-    ]);
-  });
   it("falls back to the defaults for a model or effort it does not offer", async () => {
     h.chat = { chatModel: "claude-3-retired", chatEffort: "ultra" };
     h.find.mockResolvedValue({ id: 4, title: "Chat", model: "claude-opus-5-5", messages: [] });
@@ -108,12 +95,6 @@ describe("the AI chat route", () => {
     expect(h.usage).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ firstTokenMs: 420, totalMs: 3100 }) }));
     // the person's Stop reaches the model
     expect(h.ask.mock.calls[0][0].signal).toBeInstanceOf(AbortSignal);
-  });
-  it("runs no what-if: a scenario kept on an older chat is neither handed to the tools nor told the model", async () => {
-    h.find.mockResolvedValue({ id: 4, title: "Chat", model: "claude-opus-5-5", scenario: { workFridays: true }, messages: [] });
-    await events(await ask({ conversationId: 4, question: "And one more welder?" }));
-    expect(h.ask.mock.calls[0][0].ctx).not.toHaveProperty("working");
-    expect(h.messages.mock.calls[0][1]).not.toContain("what-if");
   });
   it("does not forward a hidden screen's context", async () => {
     h.hidden.add("tracker");

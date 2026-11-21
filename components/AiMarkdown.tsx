@@ -8,7 +8,6 @@ import { Activity, AlertTriangle, BarChart3, BadgeCheck, CalendarClock, CheckCir
 import { isChartBlock } from "@/lib/domain/aiChart";
 import { isTableBlock } from "@/lib/domain/aiTableBlock";
 import { humanizeKey, looksLikeColumn, readableDate } from "@/lib/domain/fieldNames";
-import { fileLinkKind } from "@/lib/domain/aiFiles";
 import { isHiddenFence, ltrRuns, safeHref, scopeLineOf } from "@/lib/domain/aiAnswer";
 import { writesArabic } from "@/lib/domain/ai";
 import { calloutOf, columnKind, figureColumns, groupedFigure, isFigure, sectionOf, TABLE_FOLD_AT, withoutCalloutMark, withoutLeadingEmoji, type SectionKind } from "@/lib/domain/aiTable";
@@ -289,13 +288,8 @@ function components(streaming: boolean): Components {
     h3: heading("minor"),
     h4: heading("minor"),
     // a link into the app is a link; anything outside is shown, not followed —
-    // a row of data could tell the model to put figures in an address. A file
-    // the assistant once made (an older answer's link) is kept no more: its
-    // name reads as plain text
+    // a row of data could tell the model to put figures in an address
     a: ({ children, href }) => {
-      const file = href ? fileLinkKind(href) : null;
-      // an answer from before the PDF still says "Print" on its second link
-      if (file) return <span>{file === "pdf" ? "PDF" : children}</span>;
       return href && safeHref(href) ? (
         <a href={href} className="text-brand-ink underline underline-offset-2">{children}</a>
       ) : (
@@ -374,14 +368,6 @@ function ListItem({ children, node }: { children?: ReactNode; node?: unknown }) 
   const items = Children.toArray(children);
   const rest = trimLead(items.slice(items.findIndex((c) => isValidElement(c)) + 1));
   const [head, body] = lead === "field" ? ["ai-field-label", "ai-field-value"] : ["ai-lead", "ai-lead-body"];
-  // a field whose value is files the assistant made: its buttons in a row that
-  // wraps, without the dots written between the links
-  if (lead === "field" && holdsFile(item)) return (
-    <li className="ai-field-files">
-      <span className={head}><span dir={itemDirection(b.lead)}>{b.lead}</span></span>
-      <span className={`${body} ai-files`}>{rest.filter((c) => typeof c !== "string" || /[\p{L}\p{N}]/u.test(c))}</span>
-    </li>
-  );
   return (
     <li>
       <span className={head}><span dir={itemDirection(b.lead)}>{b.lead}</span></span>
@@ -395,13 +381,6 @@ function ListItem({ children, node }: { children?: ReactNode; node?: unknown }) 
 function trimLead(nodes: ReactNode[]): ReactNode[] {
   if (nodes.length > 0 && typeof nodes[0] === "string") return [nodes[0].replace(LEAD_TIE, ""), ...nodes.slice(1)];
   return nodes;
-}
-
-/** Whether a list item links to a file the assistant made. */
-function holdsFile(n: HastNode | undefined): boolean {
-  if (!n) return false;
-  if (n.tagName === "a") return typeof n.properties?.href === "string" && fileLinkKind(n.properties.href) !== null;
-  return (n.children ?? []).some(holdsFile);
 }
 
 /** In a line that holds Arabic, each run of Latin and digits (an MO, a BOM,

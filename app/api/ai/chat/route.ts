@@ -10,7 +10,7 @@ import { getActiveLine } from "@/lib/server/line";
 import { reserveChatTurn } from "@/lib/server/ai/chatReservation";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { chatPlan } from "@/lib/domain/aiAnswer";
-import { sendableToday, trimHistory } from "@/lib/domain/aiHistory";
+import { trimHistory } from "@/lib/domain/aiHistory";
 
 // One question to the AI assistant, answered as a stream of JSON lines:
 //   {type:"start", conversationId, title, model}
@@ -86,11 +86,10 @@ export async function POST(request: Request) {
     const page = aiPageContext(body.page, hidden);
     const line = await getActiveLine();
     const tools = toolsFor({ hidden });
-    // the old look-ups' big results folded, and a chat from before the
-    // assistant became a chat that only answers sent as its words alone
-    // (lib/domain/aiHistory) — the chat as kept is not touched
+    // the old look-ups' big results folded (lib/domain/aiHistory) — the chat
+    // as kept is not touched
     const kept = (existing?.messages ?? []).map((m) => ({ role: m.role as AiMessageParam["role"], content: m.content as unknown as AiMessageParam["content"] }));
-    const history: AiMessageParam[] = trimHistory(sendableToday(kept, new Set(tools.map((t) => t.name))));
+    const history: AiMessageParam[] = trimHistory(kept);
     const context = questionContext({
       askedBy: user.name,
       now,

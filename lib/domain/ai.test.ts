@@ -1,10 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { PERM_KEYS } from "./permissions";
-import {
-  AI_PERM_TABLES,
-  blockedTablesForPerms,
-  aiDecision, aiEffort, aiVisible, blockedTableIn, blockedTablesFor, conversationTitle, costUsd, displayTurns, withModelsByTime, withoutSourceLinks, formatRows, jsonSafe, monthStart, prepareSql, questionContext, readerUrl, usdText, type AiGate,
-} from "./ai";
+import { AI_PERM_TABLES, blockedTablesForPerms, aiDecision, aiEffort, aiVisible, blockedTableIn, blockedTablesFor, conversationTitle, costUsd, displayTurns, withModelsByTime, formatRows, jsonSafe, monthStart, prepareSql, questionContext, readerUrl, usdText, type AiGate } from "./ai";
 
 const gate = (o: Partial<AiGate>): AiGate => ({
   isOwner: false, hasKey: true, enabled: true, access: { enabled: true, monthlyUsd: 0 }, userSpent: 0, plantSpent: 0, plantCap: 0, ...o,
@@ -163,28 +159,13 @@ describe("conversationTitle / displayTurns", () => {
       { role: "user", text: "Which?", lookups: [] },
     ]);
   });
-  it("takes the source links of answers kept from before out, and nothing else", () => {
-    expect(withoutSourceLinks("Ten late ([Source](#ai-source-a)). See [the order](/trace?mo=1).")).toBe("Ten late. See [the order](/trace?mo=1).");
-    expect(withoutSourceLinks("باقي 6 أوامر. [المصدر](#ai-source-t1)\n\nالترتيب")).toBe("باقي 6 أوامر.\n\nالترتيب");
-    // a closing bracket the link did not open stays
-    expect(withoutSourceLinks("(41 pieces remain [Source](#ai-source-t1))")).toBe("(41 pieces remain)");
-  });
-  it("shows an answer kept from when it cited its sources without its source links", () => {
-    const turns = displayTurns([
-      { role: "user", content: "Plan?" },
-      { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "get_tracker_summary", input: {} }] },
-      { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: '{"data":{"remaining":6},"source":{"id":"t1","citation":"#ai-source-t1"}}' }] },
-      { role: "assistant", content: [{ type: "text", text: "6 remain ([Source](#ai-source-t1)). [المصدر](#ai-source-t1)" }] },
-    ]);
-    expect(turns[1].text).toBe("6 remain.");
-  });
 });
 
-describe("an older chat with changes in it", () => {
-  it("skips the app's context messages and shows nothing for a tool the assistant no longer has", () => {
+describe("a kept chat", () => {
+  it("skips the app's context messages, and names its look-ups", () => {
     const turns = displayTurns(
       [
-        { role: "user", content: [{ type: "text", text: "Hold MO 7" }] },
+        { role: "user", content: [{ type: "text", text: "Which MOs are open?" }] },
         { role: "system", content: "Asked by Sara on …" },
         {
           role: "assistant",
@@ -194,12 +175,12 @@ describe("an older chat with changes in it", () => {
           ],
         },
         { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "{}" }] },
-        { role: "assistant", content: [{ type: "text", text: "Ready." }, { type: "tool_use", id: "t3", name: "set_order_hold", input: { mos: ["7"] } }] },
+        { role: "assistant", content: [{ type: "text", text: "Ready." }] },
       ],
       { get_orders: "Reading the orders", query_database: "Looking it up" },
     );
     expect(turns).toEqual([
-      { role: "user", text: "Hold MO 7", lookups: [] },
+      { role: "user", text: "Which MOs are open?", lookups: [] },
       { role: "assistant", text: "Ready.", lookups: ["Reading the orders", "Open orders"] },
     ]);
   });

@@ -1,5 +1,3 @@
-import { LEGACY_SOURCE_ANCHOR } from "./ai";
-
 // A long chat, as it is sent back to the model: the results its earlier
 // look-ups brought back are what grows it — a few hundred rows a time — and
 // the model has long since written its answer from them. Before it is sent,
@@ -70,22 +68,6 @@ export function readContent(text: string, links: readonly ReadLink[]): { content
   return { content: links.length ? withLinks(data, links) : text, data };
 }
 
-/** A read kept from before 28 Oct 2026 came wrapped with a source to cite
- *  ({ data, source: { citation, links } }) — sent back as a read is now: its
- *  data, with its links when it had any, never the citation. */
-export function withoutLegacySource(content: string): string {
-  if (!content.startsWith('{"data":') || !content.includes(LEGACY_SOURCE_ANCHOR)) return content;
-  try {
-    const v = JSON.parse(content) as { data?: unknown; source?: { links?: unknown } } | null;
-    if (!v || typeof v !== "object" || !("data" in v) || !v.source || typeof v.source !== "object") return content;
-    const links = Array.isArray(v.source.links) ? (v.source.links as ReadLink[]) : [];
-    if (links.length) return withLinks(v.data, links);
-    return typeof v.data === "string" ? v.data : JSON.stringify(v.data);
-  } catch {
-    return content;
-  }
-}
-
 /** The kept messages with the old look-ups folded. A question's turn starts
  *  at its user message that carries no tool results. */
 export function compactHistory<T extends HistoryMessage>(messages: readonly T[], o: { keepQuestions?: number; minChars?: number } = {}): T[] {
@@ -106,7 +88,7 @@ export function compactHistory<T extends HistoryMessage>(messages: readonly T[],
     let changed = false;
     const content = m.content.map((b) => {
       if (b.type !== "tool_result" || typeof b.content !== "string") return b;
-      const read = withoutLegacySource(b.content);
+      const read = b.content;
       const next = i < from && read.length > min ? foldedResult(read) : read;
       if (next === b.content) return b;
       changed = true;
@@ -178,41 +160,4 @@ export function trimHistory<T extends HistoryMessage>(messages: readonly T[], o:
     rest[0] = (typeof first.content === "string" ? { ...first, content: `${DROPPED_TURNS_NOTE}\n\n${first.content}` } : { ...first, content: [note, ...first.content] }) as T;
   }
   return rest;
-}
-
-type LooseBlock = HistoryBlock & { name?: string; source?: { type?: string } };
-
-/** A kept chat holds what the API will no longer take from it: a call of a
- *  tool the assistant no longer has (its changes, files and automations left
- *  the app), or a photo or PDF sent as a reference to a file the app kept. */
-function holdsRetired(messages: readonly HistoryMessage[], tools: ReadonlySet<string>): boolean {
-  return messages.some((m) => typeof m.content !== "string" && m.content.some((b) => {
-    const x = b as LooseBlock;
-    return (x.type === "tool_use" && typeof x.name === "string" && !tools.has(x.name)) || x.source?.type === "file";
-  }));
-}
-
-/** A chat as the model can still be sent it. One that holds what the
- *  assistant no longer has (holdsRetired) goes as its words alone — each
- *  question and answer as text, the look-ups, their results and the files
- *  left out — so it can still be carried on; any other goes as it was kept.
- *  What is kept in the database is never touched. */
-export function sendableToday<T extends HistoryMessage>(messages: readonly T[], tools: ReadonlySet<string>): T[] {
-  if (!holdsRetired(messages, tools)) return [...messages];
-  const out: T[] = [];
-  for (const m of messages) {
-    if (typeof m.content === "string") {
-      out.push(m);
-      continue;
-    }
-    const texts = m.content.filter((b) => b.type === "text");
-    if (texts.length === 0) continue;
-    const last = out[out.length - 1];
-    if (last && last.role === m.role && m.role !== "system" && typeof last.content !== "string") {
-      out[out.length - 1] = { ...last, content: [...last.content, ...texts] };
-    } else {
-      out.push({ ...m, content: texts });
-    }
-  }
-  return out;
 }

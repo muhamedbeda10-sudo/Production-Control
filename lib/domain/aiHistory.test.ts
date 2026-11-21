@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { DROPPED_TURNS_NOTE, compactHistory, foldedResult, readContent, sendableToday, trimHistory, withoutLegacySource } from "./aiHistory";
+import { DROPPED_TURNS_NOTE, compactHistory, foldedResult, readContent, trimHistory } from "./aiHistory";
 
 const rows = { columns: ["mo"], rows: Array.from({ length: 400 }, (_, i) => [i]) };
 const big = JSON.stringify(rows);
-// a read kept from when answers cited their sources
-const legacy = JSON.stringify({ data: rows, source: { id: "r1", citation: "#ai-source-r1", links: [] } });
 const q = (text: string) => ({ role: "user", content: [{ type: "text", text }] });
 const sys = { role: "system", content: "context" };
 const call = (id: string) => ({ role: "assistant", content: [{ type: "tool_use", id, name: "query_database", input: {} }] });
@@ -28,13 +26,6 @@ describe("folding an old chat's look-ups", () => {
     const chat = [q("One?"), sys, call("a"), result("a", "Nothing is late."), answer, q("Two?"), sys, answer, q("Three?"), sys, answer];
     expect(compactHistory(chat)).toEqual(chat);
     expect(compactHistory([q("One?"), sys, call("a"), result("a", big), answer])).toEqual([q("One?"), sys, call("a"), result("a", big), answer]);
-  });
-  it("sends a read kept with a source to cite without it — folded or in full — so no citation reaches the model", () => {
-    const chat = [q("One?"), sys, call("a"), result("a", legacy), answer, q("Two?"), sys, call("b"), result("b", legacy), answer];
-    const out = compactHistory(chat, { keepQuestions: 1 });
-    expect(contentOf(out[3])).toMatch(/^\(omitted: /);
-    expect(contentOf(out[8])).toBe(big);
-    expect(JSON.stringify(out)).not.toContain("ai-source-");
   });
   it("folds a plain result to a note", () => {
     expect(foldedResult("x".repeat(2000))).toMatch(/^\(omitted: 2,000 characters/);
@@ -83,53 +74,5 @@ describe("what a read sends the model", () => {
     expect(JSON.parse(readContent("No orders.", [{ label: "Tracker", href: "/tracker" }]).content)).toEqual({ data: "No orders.", links: [{ label: "Tracker", href: "/tracker" }] });
     // a sentence is its own data; broken JSON stays as it came
     expect(readContent("{ not json", []).data).toBe("{ not json");
-  });
-  it("drops an old read's source wrapper and citation, keeping its data and links", () => {
-    expect(withoutLegacySource(legacy)).toBe(big);
-    const linked = JSON.stringify({ data: "Six left.", source: { id: "r2", citation: "#ai-source-r2", links: [{ label: "MO A", href: "/trace?mo=A" }] } });
-    expect(JSON.parse(withoutLegacySource(linked))).toEqual({ data: "Six left.", links: [{ label: "MO A", href: "/trace?mo=A" }] });
-    expect(withoutLegacySource(JSON.stringify({ data: "Plain", source: { id: "r3", citation: "#ai-source-r3" } }))).toBe("Plain");
-    // anything else goes as it is
-    expect(withoutLegacySource(big)).toBe(big);
-    expect(withoutLegacySource("see #ai-source-x in text")).toBe("see #ai-source-x in text");
-  });
-});
-
-describe("sendableToday", () => {
-  const tools = new Set(["query_database"]);
-  it("sends a chat of today's tools as it was kept", () => {
-    const chat = [
-      { role: "user", content: [{ type: "text", text: "q" }] },
-      { role: "assistant", content: [{ type: "tool_use", name: "query_database", id: "a" }] },
-      { role: "user", content: [{ type: "tool_result", content: "rows" }] },
-      { role: "assistant", content: [{ type: "text", text: "answer" }] },
-    ];
-    expect(sendableToday(chat, tools)).toEqual(chat);
-  });
-  it("sends a chat with a retired tool's call as its words alone", () => {
-    const chat = [
-      { role: "user", content: [{ type: "text", text: "hold it" }] },
-      { role: "system", content: "context" },
-      { role: "assistant", content: [{ type: "text", text: "Holding." }, { type: "tool_use", name: "set_order_hold", id: "b" }] },
-      { role: "user", content: [{ type: "tool_result", content: "Done" }] },
-      { role: "assistant", content: [{ type: "text", text: "Done." }] },
-      { role: "user", content: [{ type: "text", text: "next" }] },
-    ];
-    expect(sendableToday(chat, tools)).toEqual([
-      { role: "user", content: [{ type: "text", text: "hold it" }] },
-      { role: "system", content: "context" },
-      { role: "assistant", content: [{ type: "text", text: "Holding." }, { type: "text", text: "Done." }] },
-      { role: "user", content: [{ type: "text", text: "next" }] },
-    ]);
-  });
-  it("takes out a photo kept as a reference to the app's file", () => {
-    const chat = [
-      { role: "user", content: [{ type: "image", source: { type: "file", file_id: "ai-file:3" } }, { type: "text", text: "read this" }] },
-      { role: "assistant", content: [{ type: "text", text: "ok" }] },
-    ];
-    expect(sendableToday(chat, tools)).toEqual([
-      { role: "user", content: [{ type: "text", text: "read this" }] },
-      { role: "assistant", content: [{ type: "text", text: "ok" }] },
-    ]);
   });
 });

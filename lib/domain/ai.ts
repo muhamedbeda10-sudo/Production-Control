@@ -2,8 +2,6 @@
 // pick and what they cost, what one question cost, who may ask right now,
 // and what the assistant's SQL may be and how its rows go back to it.
 
-import { isAttachmentNote } from "./aiFiles";
-
 export interface AiModelDef {
   id: string;
   label: string;
@@ -337,8 +335,7 @@ type Block = { type?: string; text?: string; id?: string; name?: string; input?:
  *  its message), then one answer gathering every assistant message and
  *  look-up up to the next question. The app's own context messages (role
  *  "system") are not part of what people read. `readTitles` names the read
- *  tools, whose calls show as look-ups; an older chat's calls of a tool the
- *  assistant no longer has show nothing. A message's `model`
+ *  tools, whose calls show as look-ups. A message's `model`
  *  (withModelsByTime) is shown under its answer. */
 export function displayTurns(rows: readonly { role: string; content: unknown; model?: string }[], readTitles: Readonly<Record<string, string>> = {}): AiChatTurn[] {
   const out: AiChatTurn[] = [];
@@ -349,9 +346,7 @@ export function displayTurns(rows: readonly { role: string; content: unknown; mo
       // tool results belong to the answer being worked out
       if (blocks.some((b) => b.type === "tool_result")) continue;
       const texts = blocks.filter((b) => b.type === "text");
-      // a note of the files an older chat's question came with is not the question
-      const own = texts.filter((b) => !(typeof b.text === "string" && isAttachmentNote(b.text)));
-      out.push({ role: "user", text: own[own.length - 1]?.text ?? "", lookups: [] });
+      out.push({ role: "user", text: texts[texts.length - 1]?.text ?? "", lookups: [] });
       continue;
     }
     let cur = out[out.length - 1];
@@ -361,7 +356,7 @@ export function displayTurns(rows: readonly { role: string; content: unknown; mo
     }
     if (r.model) cur.model = r.model;
     for (const b of blocks) {
-      if (b.type === "text" && b.text) cur.text += (cur.text ? "\n\n" : "") + withoutSourceLinks(b.text);
+      if (b.type === "text" && b.text) cur.text += (cur.text ? "\n\n" : "") + b.text;
       if (b.type !== "tool_use") continue;
       const purpose = b.input?.purpose;
       if (typeof purpose === "string" && purpose.trim()) cur.lookups.push(purpose.trim());
@@ -369,18 +364,6 @@ export function displayTurns(rows: readonly { role: string; content: unknown; mo
     }
   }
   return out;
-}
-
-/** The anchor answers and reads cited before 28 Oct 2026 ("#ai-source-…") —
- *  the source cards it opened are gone. */
-export const LEGACY_SOURCE_ANCHOR = "#ai-source-";
-
-const SOURCE_LINK = /\s*(?:\(\[[^\]]*\]\(#ai-source-[^)]*\)\)|\[[^\]]*\]\(#ai-source-[^)]*\))/g;
-
-/** Such an answer's source links ("([Source](#ai-source-…))", "[المصدر](…)")
- *  taken out — done once, as a kept chat is read back (displayTurns). */
-export function withoutSourceLinks(markdown: string): string {
-  return markdown.includes(LEGACY_SOURCE_ANCHOR) ? markdown.replace(SOURCE_LINK, "") : markdown;
 }
 
 /** Each kept message with the model of the question it belongs to: the
