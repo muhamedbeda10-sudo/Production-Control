@@ -4,7 +4,7 @@ import { History, Pencil, Trash2 } from "lucide-react";
 import { HistoryModal } from "@/components/HistoryModal";
 
 import { useMemo, useRef, useState, useTransition } from "react";
-import { updateHandover, deleteHandover, bulkDeleteHandover, bulkSetHandoverDate, bulkSetHandoverShift } from "@/app/handover/actions";
+import { updateHandover, deleteHandover, bulkDeleteHandover, bulkSetHandoverDate } from "@/app/handover/actions";
 import { factoryDayISO, toISODate } from "@/lib/domain/dates";
 import type { SoiLookup } from "@/lib/server/soi";
 import { OrderLink, SAVE_UNCONFIRMED, Soi } from "@/components/ui";
@@ -21,8 +21,7 @@ import { isLvPartItem, lvItemLabel } from "@/lib/domain/meterBox";
 import type { ProductLine } from "@/lib/domain/lines";
 import { trackerHref } from "@/lib/domain/links";
 import { filterLogRows, type LogRow } from "@/lib/domain/dailyLogView";
-import { IconTag, ShiftTag } from "@/components/Badge";
-import { SHIFT_CODE_OF, SHIFT_NAME_LABEL, type ShiftName } from "@/lib/domain/recordingSlot";
+import { IconTag } from "@/components/Badge";
 import { formatDate } from "@/lib/domain/format";
 import { DayText } from "@/components/DateText";
 
@@ -35,7 +34,6 @@ const LOG_DEPTS = [...DEPTS, DELIVERED_STAGE];
 const itemText = (item: string) => (item === LV_ITEM ? "Panel" : isLvPartItem(item) ? lvItemLabel(item) : item);
 const COLS: SheetCols<LogRow> = {
   date: { get: (r) => r.date, text: (v) => (typeof v === "string" ? formatDate(v) : "") },
-  shift: { get: (r) => r.shift, text: (v) => (v === "day" || v === "night" ? SHIFT_NAME_LABEL[v] : "") },
   dept: { get: (r) => r.dept, text: (v) => (typeof v === "string" ? deptLabel(v) : "") },
   bom: (r) => r.bom,
   mo: (r) => r.mo,
@@ -45,14 +43,9 @@ const COLS: SheetCols<LogRow> = {
   by: (r) => r.createdBy,
 };
 
-/** The form's value for a row's shift: its code, or "none". */
-const shiftValue = (shift: ShiftName | null) => (shift ? SHIFT_CODE_OF[shift] : "none");
-const SHIFT_OPTIONS = [["S9", "Day"], ["S11", "Night"], ["none", "No shift"]] as const;
-
 // A factory day (Cairo) offset from today — the log's exact-day presets.
 // 0 = today (what has been recorded so far), -1 = yesterday (the last whole
-// recorded day). The rows are dated with the factory day the pieces were
-// made on: the night shift's, typed the next morning, are the day before's
+// recorded day). A row is dated with the factory day it was recorded on
 // (lib/domain/recordingSlot.ts).
 function dayISO(offset: number): string {
   return addDaysISO(factoryDayISO(new Date()), offset);
@@ -71,14 +64,12 @@ export function HandoverLog({ rows, editableDepts = [], soi, line = "TR", head }
   const [editing, setEditing] = useState<number | null>(null);
   const [qty, setQty] = useState("");
   const [date, setDate] = useState("");
-  const [shift, setShift] = useState("none");
   const [rowErr, setRowErr] = useState<Record<number, string>>({});
   const [pending, startTransition] = useTransition();
 
   // bulk actions: tick rows, then re-date them all or delete them all
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkDate, setBulkDate] = useState("");
-  const [bulkShift, setBulkShift] = useState("");
   const [bulkMsg, setBulkMsg] = useState("");
   // a delete or an edit that went through with something to know
   const [notice, setNotice] = useState("");
@@ -183,29 +174,6 @@ export function HandoverLog({ rows, editableDepts = [], soi, line = "TR", head }
     });
   }
 
-  /** Put every ticked row on one shift — the correction for a morning whose
-   *  records were the day people's own, or a night's that came in late. */
-  function applyBulkShift() {
-    if (!bulkShift || selectedVisible.length === 0) return;
-    const fd = new FormData();
-    fd.set("ids", selectedVisible.join(","));
-    fd.set("shift", bulkShift);
-    setBulkMsg("");
-    startTransition(async () => {
-      try {
-        const r = await bulkSetHandoverShift(fd);
-        if (r.ok) {
-          setSelected(new Set());
-          setBulkShift("");
-        } else {
-          setBulkMsg(r.error ?? "Failed");
-        }
-      } catch {
-        setBulkMsg(SAVE_UNCONFIRMED);
-      }
-    });
-  }
-
   function applyBulkDate() {
     if (!bulkDate || selectedVisible.length === 0) return;
     if (!confirm(`Change the date of ${selectedVisible.length} record(s) to ${bulkDate}?`)) return;
@@ -233,7 +201,6 @@ export function HandoverLog({ rows, editableDepts = [], soi, line = "TR", head }
     fd.set("id", String(id));
     fd.set("qty", qty);
     fd.set("date", date);
-    fd.set("shift", shift);
     startTransition(async () => {
       try {
         const r = await updateHandover(fd);
@@ -307,16 +274,6 @@ export function HandoverLog({ rows, editableDepts = [], soi, line = "TR", head }
           <button type="button" onClick={applyBulkDate} disabled={pending || !bulkDate} className="btn btn-primary btn-sm">
             {pending ? "Applying…" : "Apply to all"}
           </button>
-          <label className="inline-flex items-center gap-1.5">
-            <span className="text-muted text-[11px] font-bold uppercase tracking-wide">Shift</span>
-            <select value={bulkShift} onChange={(e) => setBulkShift(e.target.value)} className="ctl" disabled={pending}>
-              <option value="">Choose…</option>
-              {SHIFT_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-          </label>
-          <button type="button" onClick={applyBulkShift} disabled={pending || !bulkShift} className="btn btn-secondary btn-sm">
-            {pending ? "Applying…" : "Set shift"}
-          </button>
           <button type="button" onClick={() => { setSelected(new Set()); setBulkMsg(""); }} className="btn btn-ghost btn-sm">
             Clear selection
           </button>
@@ -351,7 +308,6 @@ export function HandoverLog({ rows, editableDepts = [], soi, line = "TR", head }
                 )}
               </th>
               <th className="p-2">Date<SheetButton col="date" name="Date" /></th>
-              <th className="p-2 text-center" title="The shift the pieces were made on, by the time the record was typed — the plant's recording windows (Admin → Settings)">Shift<SheetButton col="shift" name="Shift" /></th>
               <th className="p-2">Dept<SheetButton col="dept" name="Department" /></th>
               <th className="p-2">BOM<SheetButton col="bom" name="BOM" /></th>
               <th className="p-2">MO<SheetButton col="mo" name="MO" /></th>
@@ -405,15 +361,6 @@ export function HandoverLog({ rows, editableDepts = [], soi, line = "TR", head }
                     <DayText day={r.date} />
                   )}
                 </td>
-                <td className="p-2 text-center">
-                  {editing === r.id && r.dept !== DELIVERED_STAGE ? (
-                    <select defaultValue={shiftValue(r.shift)} onChange={(e) => setShift(e.target.value)} className="border rounded px-1 py-0.5 text-xs" aria-label="Shift">
-                      {SHIFT_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
-                  ) : (
-                    <ShiftTag shift={r.shift} />
-                  )}
-                </td>
                 <td className="p-2">{deptLabel(r.dept)}</td>
                 {/* the BOM, the MO and the SOI each open the Plan Tracker searched for it */}
                 <td className="p-2 font-bold whitespace-nowrap">
@@ -445,7 +392,7 @@ export function HandoverLog({ rows, editableDepts = [], soi, line = "TR", head }
                       <span className="inline-flex items-center gap-0.5">
                         <button type="button" onClick={() => setHistoryOf(r)} className="icon-btn" title="History" aria-label="History of this entry"><History size={14} /></button>
                         {canEditRow(r) && <>
-                        <button type="button" onClick={() => { setEditing(r.id); setQty(String(r.qty)); setDate(r.date); setShift(shiftValue(r.shift)); }} className="icon-btn" title="Edit" aria-label="Edit this entry"><Pencil size={14} /></button>
+                        <button type="button" onClick={() => { setEditing(r.id); setQty(String(r.qty)); setDate(r.date); }} className="icon-btn" title="Edit" aria-label="Edit this entry"><Pencil size={14} /></button>
                         <button type="button" onClick={() => remove(r.id)} disabled={pending} className="icon-btn icon-btn-danger" title="Delete" aria-label="Delete this entry"><Trash2 size={14} /></button>
                         </>}
                       </span>

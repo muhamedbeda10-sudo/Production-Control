@@ -142,10 +142,9 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
     const fill = !lvPanel ? await fillOrderCheck(formData, bom, mo, item, dept) : { note: null };
     if ("refuse" in fill) return fill.refuse;
 
-    // the day and shift the pieces count on: a record made this morning for
-    // today is still the night shift's of the working day before
-    // (lib/domain/recordingSlot.ts); a day or a shift said outright stands
-    const { date, shift } = await getDatedSlot(dateStr, String(formData.get("shift") ?? ""));
+    // the day the pieces count on: the day said, else today — no shift
+    // (lib/domain/recordingSlot.ts)
+    const { date, shift } = await getDatedSlot(dateStr);
 
     // queue recordings land in the global bucket (plan 0) — make sure it
     // exists; any other plan has to be one that was imported

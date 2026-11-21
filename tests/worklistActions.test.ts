@@ -33,7 +33,7 @@ const h = vi.hoisted(() => {
     getSettings: vi.fn(),
     getWeekPlansAsking: vi.fn(),
     takeBackRecorded: vi.fn(),
-    // the day and shift a record lands on (lib/server/recordingSlot.ts) — stubbed, so no test depends on the hour it runs at
+    // the day a record lands on (lib/server/recordingSlot.ts) — stubbed, so no test depends on the day it runs on
     slot: vi.fn(),
     datedSlot: vi.fn(),
     // the action's catch tells a refusal by its class (lib/server/errors UserError)
@@ -68,8 +68,7 @@ const OK_GUARD = { user: { name: "tester" } };
 const DATE = "2026-07-22";
 /** The factory day the stubbed clock reads, and the day before it. */
 const TODAY = "2026-11-18";
-const YESTERDAY = "2026-11-17";
-const slotOf = (dayISO: string, shift: string) => ({ dayISO, shift, date: new Date(`${dayISO}T00:00:00.000Z`) });
+const slotOf = (dayISO: string) => ({ dayISO, shift: null, date: new Date(`${dayISO}T00:00:00.000Z`) });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -82,9 +81,9 @@ beforeEach(() => {
   h.getPlanWindows.mockResolvedValue([]);
   h.getSettings.mockResolvedValue({ leadCut: 4 });
   // after the morning cut-off: a record made now is today's day shift's
-  h.slot.mockResolvedValue(slotOf(TODAY, "S9"));
+  h.slot.mockResolvedValue(slotOf(TODAY));
   // a record that names its day keeps it, on the shift it says or the day shift
-  h.datedSlot.mockImplementation(async (dayISO: string, shift: string) => slotOf(dayISO, shift || "S9"));
+  h.datedSlot.mockImplementation(async (dayISO: string) => slotOf(dayISO || TODAY));
   h.prisma.plan.upsert.mockResolvedValue({});
   h.prisma.handoverEntry.create.mockResolvedValue({ id: 1 });
   h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 0 } });
@@ -958,56 +957,47 @@ describe("addOutsidePlanWork — Fabrication's own list of work outside the week
   });
 });
 
-describe("the night shift's output is recorded the next morning — every recording path", () => {
-  const NIGHT = { date: new Date(`${YESTERDAY}T00:00:00.000Z`), shift: "S11" };
+describe("a record counts on the day it is typed, with no shift — every recording path", () => {
+  const NOW = { date: new Date(`${TODAY}T00:00:00.000Z`), shift: null };
   const ORDER = { mo: "MO-1", bom: "B-1", planQty: 10, ospCF: 0, ospTC: 0, ospTN: 0, ospCB: 0, excludedItems: null, kva: "1000", rating: null };
 
-  it("a total typed before the cut-off lands on the working day before, on its night shift; after it, on today's day shift", async () => {
+  it("a total typed in the morning or later lands on today, with no shift", async () => {
     h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 2 } });
-    h.slot.mockResolvedValue(slotOf(YESTERDAY, "S11"));
     expect(await recordTrackerTotal(form({ source: "floor", dept: "Welding", bom: "B", mo: "MO-1", item: "TN", total: "5" }))).toEqual({ ok: true });
-    expect(txWrites).toEqual([expect.objectContaining({ ...NIGHT, qty: 3 })]);
+    expect(txWrites).toEqual([expect.objectContaining({ ...NOW, qty: 3 })]);
     // the plan it is filed under is the plan of the day it counts on
-    expect(h.prisma.plan.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: { planNo: 0, startDate: NIGHT.date } }));
-    txWrites.length = 0;
-    h.slot.mockResolvedValue(slotOf(TODAY, "S9"));
-    h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 5 } });
-    expect(await recordTrackerTotal(form({ source: "floor", dept: "Welding", bom: "B", mo: "MO-1", item: "TN", total: "6" }))).toEqual({ ok: true });
-    expect(txWrites).toEqual([expect.objectContaining({ date: new Date(`${TODAY}T00:00:00.000Z`), shift: "S9", qty: 1 })]);
+    expect(h.prisma.plan.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: { planNo: 0, startDate: NOW.date } }));
   });
 
-  it("a merged line's figure, a return and its re-delivery follow the same day and shift", async () => {
-    h.slot.mockResolvedValue(slotOf(YESTERDAY, "S11"));
+  it("a merged line's figure, a return and its re-delivery follow the same day", async () => {
     h.prisma.masterOrder.findMany.mockResolvedValue([ORDER]);
     h.prisma.handoverEntry.groupBy.mockResolvedValue([{ mo: "MO-1", dept: "Cut", _sum: { qty: 5 } }]);
     expect((await recordGroupOutput(form({ dept: "Welding", bom: "B-1", item: "CF", mos: "MO-1", qty: "3" }))).ok).toBe(true);
-    expect(txWrites).toEqual([expect.objectContaining({ ...NIGHT, mo: "MO-1", qty: 3 })]);
+    expect(txWrites).toEqual([expect.objectContaining({ ...NOW, mo: "MO-1", qty: 3 })]);
 
     txWrites.length = 0;
     h.prisma.handoverEntry.findFirst.mockResolvedValue({ id: 1 });
     h.prisma.handoverEntry.groupBy.mockResolvedValue([{ dept: "Cut", _sum: { qty: 5 } }, { dept: "Welding", _sum: { qty: 0 } }]);
     expect((await returnToUpstream(form({ fromDept: "Welding", bom: "B-1", mo: "MO-1", item: "CF", qty: "2", reason: "burr" }))).ok).toBe(true);
-    expect(txWrites).toEqual([expect.objectContaining({ ...NIGHT, dept: "Cut", qty: -2, source: "return" })]);
+    expect(txWrites).toEqual([expect.objectContaining({ ...NOW, dept: "Cut", qty: -2, source: "return" })]);
 
     txWrites.length = 0;
     h.prisma.returnEntry.findUnique.mockResolvedValue({ id: 5, status: "open", fromDept: "Welding", toDept: "Cut", mo: "MO-1", bom: "B-1", item: "CF", qty: 2, reason: "burr" });
     openReturns.add(5);
     expect((await redeliverReturn(form({ id: "5" }))).ok).toBe(true);
-    expect(txWrites).toEqual([expect.objectContaining({ ...NIGHT, dept: "Cut", qty: 2, source: "return" })]);
+    expect(txWrites).toEqual([expect.objectContaining({ ...NOW, dept: "Cut", qty: 2, source: "return" })]);
   });
 
-  it("a record that names its day asks the rule with that day and the shift it says", async () => {
+  it("a record that names its day counts on that day — a shift it says is not kept", async () => {
     h.prisma.masterOrder.findFirst.mockResolvedValue({ mo: "MO-1" });
-    // a machine card's record of today, typed before the cut-off: the rule moves it to the night before
-    h.datedSlot.mockResolvedValueOnce(slotOf(YESTERDAY, "S11"));
     expect((await recordOutput(form({ date: TODAY, dept: "Cut", bom: "B", mo: "MO-1", item: "CF", qty: "3", planNo: "0" }))).ok).toBe(true);
-    expect(h.datedSlot).toHaveBeenLastCalledWith(TODAY, "");
-    expect(txWrites).toEqual([expect.objectContaining({ ...NIGHT, qty: 3 })]);
-    // the assistant's dated row with its shift said outright
+    expect(h.datedSlot).toHaveBeenLastCalledWith(TODAY);
+    expect(txWrites).toEqual([expect.objectContaining({ ...NOW, qty: 3 })]);
+    // the assistant's dated row, a shift said with it
     txWrites.length = 0;
     expect((await recordOutput(form({ date: DATE, shift: "S11", dept: "Cut", bom: "B", mo: "MO-1", item: "CF", qty: "1", planNo: "0" }))).ok).toBe(true);
-    expect(h.datedSlot).toHaveBeenLastCalledWith(DATE, "S11");
-    expect(txWrites).toEqual([expect.objectContaining({ date: new Date(`${DATE}T00:00:00.000Z`), shift: "S11" })]);
+    expect(h.datedSlot).toHaveBeenLastCalledWith(DATE);
+    expect(txWrites).toEqual([expect.objectContaining({ date: new Date(`${DATE}T00:00:00.000Z`), shift: null })]);
   });
 
   it("asks the rule only once the record may be made", async () => {

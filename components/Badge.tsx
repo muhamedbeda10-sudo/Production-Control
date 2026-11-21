@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { ArrowUpRight, Archive, Bot, Check, CircleDashed, CircleHelp, CircleSlash, Crown, Layers, Moon, Palmtree, Pause, PenLine, Pencil, Plus, Repeat, Shield, Sparkles, Split, Star, Sun, Trash2, TriangleAlert, Undo2, Unlink, User, UserX, Users, Wrench, Zap, type LucideIcon } from "lucide-react";
 import { productColor } from "@/lib/domain/productColors";
 import { Tooltip } from "@/components/Tooltip";
-import type { ShiftName } from "@/lib/domain/recordingSlot";
 
 /** The tones a badge can carry — status meanings only; the brand green is not
  *  one of them (it marks actions and the active tab, not states). */
@@ -117,10 +116,3 @@ export function IconTagSlot({ children }: { children?: ReactNode }) {
   return <span className="icon-tag-slot">{children}</span>;
 }
 
-/** The shift a record's pieces were made on, as its mark: a sun or a moon. */
-export function ShiftTag({ shift }: { shift: ShiftName | null }) {
-  if (!shift) return <span className="text-muted" title="No shift on this row — an import, or a row dated by hand"><span aria-hidden>—</span><span className="sr-only">No shift</span></span>;
-  return shift === "night"
-    ? <IconTag kind="nightMade" title="Night shift — made on this day's night shift" />
-    : <IconTag kind="dayMade" title="Day shift — made on this day's day shift" />;
-}
