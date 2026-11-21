@@ -298,3 +298,55 @@ export function partMaterialRows(it: PartMaterialIn): PartMaterialRow[] {
   const all = [...rows.values()];
   return [...all.filter((r) => r.bomPerUnit !== null), ...all.filter((r) => r.bomPerUnit === null).sort((a, b) => a.code.localeCompare(b.code))];
 }
+
+// ---- the material a row's quantity takes, ready to copy into the ERP ----
+
+/** One material, for the rows' quantity: the sum over the rows of their
+ *  order's figure per unit × the row's units. `fromBom`: at least one row's
+ *  order has no figure set for the code, so the BOM's per unit stood in. */
+export interface RowMaterialLine {
+  code: string;
+  name: string;
+  uom: string;
+  qty: number;
+  fromBom: boolean;
+}
+
+/**
+ * What a closing's rows take, material by material: each row's units × what
+ * its order's part takes per unit now (the 🧱's figures), the BOM's per unit
+ * where the order has none set. A code set to 0 takes nothing — it stays, at
+ * 0, so the ERP's line is cleared too. Rows whose order or part is not in the
+ * view are reported in `missing` rather than guessed.
+ */
+export function rowMaterialTotals(
+  rows: readonly { mo: string; item: string; qty: number }[],
+  items: readonly {
+    item: string;
+    bom: { lines: readonly BomLine[] } | null;
+    orders: readonly { mo: string; spec: readonly { code: string; name: string; perUnit: number }[] }[];
+  }[],
+): { lines: RowMaterialLine[]; missing: string[] } {
+  const out = new Map<string, RowMaterialLine>();
+  const missing: string[] = [];
+  for (const r of rows) {
+    const part = items.find((it) => it.item === r.item);
+    const order = part?.orders.find((o) => normCode(o.mo) === normCode(r.mo));
+    if (!part || !order) { missing.push(r.mo); continue; }
+    const bomLines = part.bom?.lines ?? [];
+    const codes = [...bomLines.map((l) => l.code), ...order.spec.map((x) => x.code)]
+      .filter((c, i, all) => all.findIndex((y) => normCode(y) === normCode(c)) === i);
+    for (const code of codes) {
+      const k = normCode(code);
+      const bom = bomLines.find((l) => normCode(l.code) === k);
+      const set = order.spec.find((x) => normCode(x.code) === k);
+      const perUnit = set ? set.perUnit : (bom?.perUnit ?? 0);
+      const line = out.get(k) ?? { code: bom?.code ?? set!.code, name: bom?.name || set?.name || "", uom: bom?.uom ?? "", qty: 0, fromBom: false };
+      line.qty = round3(line.qty + perUnit * r.qty);
+      if (!set) line.fromBom = true;
+      if (!line.uom && bom?.uom) line.uom = bom.uom;
+      out.set(k, line);
+    }
+  }
+  return { lines: [...out.values()], missing: [...new Set(missing)] };
+}

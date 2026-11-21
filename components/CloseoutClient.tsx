@@ -3,13 +3,13 @@
 import { orderHref } from "@/lib/domain/links";
 import Link from "next/link";
 
-import { Check, ChevronDown, ChevronUp, CornerDownRight, Pencil, Trash2, X } from "lucide-react";
+import { BrickWall, Check, ChevronDown, ChevronUp, CornerDownRight, Copy, Pencil, Trash2, X } from "lucide-react";
 import { CellEditor, TableEmpty, TableFrame, Th, useConfirm, useRowMenu, useSheet } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
 import { IconTag } from "@/components/Badge";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useMemo, useState, Fragment } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, Fragment, type MouseEvent as ReactMouseEvent } from "react";
 import { CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, CLOSEOUT_OPEN_STATUS, CLOSEOUT_DONE_STATUS, CLOSEOUT_CANCELLED_STATUS, CANCEL_NEEDS_NOTE, cancelLocked, reasonNotes, isCancelledStatus, isDoneStatus, isOpenStatus, EMPTY_CLOSEOUT_FILTERS, parseStoredCloseoutFilters, filterCloseoutEntries, groupCloseoutEntries, splitRowsUnderParents, closeoutItemTotals, closeoutScopeLabel, singleDayOf, type CloseoutEntryView, type CloseoutGroup, type CloseoutTone, type CloseoutFilters } from "@/lib/domain/closeout";
 import { LV_PRODUCTS } from "@/lib/domain/lv";
 import { resolveLine, type ProductLine } from "@/lib/domain/lines";
@@ -22,7 +22,8 @@ import { TableExport } from "@/components/TableExport";
 import { Field } from "@/components/primitives";
 import { Msg, useAction } from "@/components/CloseoutAction";
 import { NotesCell } from "@/components/CloseoutNotes";
-import { MARK_WORDS, MoMaterialButton } from "@/components/MoMaterialPopup";
+import { MARK_WORDS, MoMaterialEditor } from "@/components/MoMaterialPopup";
+import { RowMaterialQty } from "@/components/RowMaterialQty";
 import { ENTRY_MATERIAL_FLAG, ENTRY_MATERIAL_STATES, combineMaterialStates, hasMaterialPart, type EntryMaterialState } from "@/lib/domain/moMaterial";
 import { DEFAULT_CLOSEOUT_FILTERS, FilterFields, CloseoutItemCards, ResetFilters, filtersChanged, useStoredString } from "@/components/CloseoutFilters";
 
@@ -285,14 +286,39 @@ function materialOf(rows: readonly CloseoutEntryView[]): EntryMaterialState | nu
   return combineMaterialStates(rows.flatMap((r) => (r.material ? [r.material] : [])));
 }
 
-/** The 🧱 of a row's order and component — a click opens the order's
- *  material, as on the Plan Tracker. Nothing when no closing names an
- *  order with a material part. */
-function RowMaterial({ rows }: { rows: readonly CloseoutEntryView[] }) {
-  const mos = [...new Set(rows.map((r) => r.mo).filter((m): m is string => !!m))];
-  const items = [...new Set(rows.map((r) => r.item ?? "").filter(hasMaterialPart))];
-  if (mos.length === 0 || items.length === 0) return null;
-  return <MoMaterialButton className="ms-1.5" mos={mos} items={items} label={mos.length === 1 ? mos[0] : `${mos.length} MOs`} state={materialOf(rows)} />;
+/** What a row (or a merged line's rows) reads the material of: each closing
+ *  naming an order and a part with a material — null when none does. */
+function materialRows(rows: readonly CloseoutEntryView[]) {
+  const picked = rows.flatMap((r) => (r.mo && r.item && hasMaterialPart(r.item) ? [{ mo: r.mo, item: r.item, qty: r.qty }] : []));
+  if (picked.length === 0) return null;
+  const mos = [...new Set(picked.map((r) => r.mo))];
+  return { rows: picked, mos, items: [...new Set(picked.map((r) => r.item))], label: mos.length === 1 ? mos[0] : `${mos.length} MOs` };
+}
+
+/** A click on a row opens its material for its quantity; the row's menu
+ *  (right-click) changes the figures. A click on a control in the row (a
+ *  link, a tick, a note, a field) stays that control's, a click in a popup
+ *  over the row (React bubbles portals) is not the row's, and a drag to
+ *  select text is not a click. */
+function useRowMaterial(rows: readonly CloseoutEntryView[], on: boolean) {
+  const target = useMemo(() => (on ? materialRows(rows) : null), [rows, on]);
+  const [open, setOpen] = useState<null | "qty" | "edit">(null);
+  const onClick = (e: ReactMouseEvent<HTMLTableRowElement>) => {
+    if (!target || !e.currentTarget.contains(e.target as Node)) return;
+    if ((e.target as HTMLElement).closest("a, button, input, textarea, select, label, summary, [role=button], [contenteditable=true]")) return;
+    if (window.getSelection()?.toString()) return;
+    setOpen("qty");
+  };
+  const entries = target ? [
+    { key: "material", label: "Material for this qty…", icon: Copy, onSelect: () => setOpen("qty") },
+    { key: "edit-material", label: "Edit material…", icon: BrickWall, onSelect: () => setOpen("edit") },
+  ] : [];
+  const popup = !target || !open ? null : open === "qty" ? (
+    <RowMaterialQty rows={target.rows} label={target.label} onClose={() => setOpen(null)} onEdit={() => setOpen("edit")} />
+  ) : (
+    <MoMaterialEditor mos={target.mos} items={target.items} label={target.label} onClose={() => setOpen(null)} />
+  );
+  return { on: !!target, onClick, entries, popup };
 }
 
 /** What the marks on a row mean — the one place they are spelled out. */
@@ -343,9 +369,14 @@ function Row({ e, day, knownSois, canEdit, inGroup, seeMaterial = false }: {
   const del = useAction();
   const [confirmDelete, confirmDialog] = useConfirm();
   const what = `${e.closeoutMo || `${e.product} ×${e.qty}`} · ${formatDate(e.dateISO)}`;
+  const selfRows = useMemo(() => [e], [e]);
+  const mat = useRowMaterial(selfRows, seeMaterial);
+  const hasMenu = canEdit || mat.on;
   const row = useRowMenu(() => [
     { heading: what },
+    ...mat.entries,
     ...(canEdit ? [
+    ...(mat.on ? [{ sep: true } as const] : []),
     { key: "edit", label: "Edit row…", icon: Pencil, onSelect: () => setEditing(true) },
     { sep: true } as const,
     {
@@ -369,10 +400,11 @@ function Row({ e, day, knownSois, canEdit, inGroup, seeMaterial = false }: {
   return (
     <>
       <tr
-        className={`border-t ${inGroup ? `casc-row ${inGroup === "last" ? "casc-end" : ""}` : "hover:bg-surface-2/60"}`}
+        className={`border-t ${inGroup ? `casc-row ${inGroup === "last" ? "casc-end" : ""}` : "hover:bg-surface-2/60"} ${mat.on ? "cursor-pointer" : ""}`}
         data-material={seeMaterial && e.material ? e.material : undefined}
-        title={seeMaterial && e.material ? `🧱 ${MARK_WORDS[e.material]}` : undefined}
-        onContextMenu={canEdit ? row.onContextMenu : undefined}
+        title={mat.on ? `${e.material ? `🧱 ${MARK_WORDS[e.material]} · ` : ""}click for the material of these ${e.qty} pcs · right-click to edit it` : undefined}
+        onClick={mat.onClick}
+        onContextMenu={hasMenu ? (ev) => { if (ev.currentTarget.contains(ev.target as Node)) row.onContextMenu(ev); } : undefined}
       >
         <td className={`${cell} tabnum ltr ${inGroup ? "ps-6" : ""}`}>
           {inGroup ? <span className="inline-flex items-center gap-1 text-muted"><CornerDownRight size={12} className="shrink-0" aria-hidden />{formatDate(e.dateISO)}</span> : formatDate(e.dateISO)}
@@ -384,7 +416,6 @@ function Row({ e, day, knownSois, canEdit, inGroup, seeMaterial = false }: {
         <td className={cell}>
           {e.product}
           {e.splitFromId !== null && <IconTag kind="split" className="ms-1.5" title={`Split from row #${e.splitFromId} — one MO per row`} />}
-          {seeMaterial && <RowMaterial rows={[e]} />}
         </td>
         <td className={`${cell} ltr text-xs font-bold`} title={e.closeoutMo ? undefined : "the ERP's MO is not known here — type it once the MO is printed from the ERP"}>
           {e.closeoutMo ? e.closeoutMo : canEdit ? (
@@ -401,7 +432,8 @@ function Row({ e, day, knownSois, canEdit, inGroup, seeMaterial = false }: {
           <NotesCell e={e} canEdit={canEdit} />
         </td>
         <td className="p-1 text-center whitespace-nowrap no-print">
-          {canEdit && <>{row.button}{row.menu}{confirmDialog}</>}
+          {hasMenu && <>{row.button}{row.menu}{confirmDialog}</>}
+          {mat.popup}
         </td>
       </tr>
       {editing && (
@@ -469,8 +501,11 @@ function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
   const parents = useMemo(() => [...new Set(g.rows.map((r) => r.mo).filter((m): m is string => !!m))], [g.rows]);
   // the line's 🧱: one colour for the orders of its closings
   const lineMaterial = useMemo(() => materialOf(g.rows), [g.rows]);
+  const mat = useRowMaterial(g.rows, seeMaterial);
   const row = useRowMenu(() => [
     { heading: what },
+    ...mat.entries,
+    ...(mat.on ? [{ sep: true } as const] : []),
     ...(canEdit ? [{ key: "edit", label: `Edit all ${g.rows.length} rows…`, icon: Pencil, onSelect: () => setEditing(true) }] : []),
     { key: "open", label: open ? "Hide the closings" : "Show the closings", icon: open ? ChevronUp : ChevronDown, onSelect: () => setOpen((v) => !v) },
     ...(canEdit ? [
@@ -499,10 +534,11 @@ function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
   return (
     <>
       <tr
-        className={`casc-head ${open ? "is-open" : ""} transition-colors`}
+        className={`casc-head ${open ? "is-open" : ""} transition-colors ${mat.on ? "cursor-pointer" : ""}`}
         data-material={seeMaterial ? (lineMaterial ?? undefined) : undefined}
-        title={seeMaterial && lineMaterial ? `🧱 ${MARK_WORDS[lineMaterial]}` : undefined}
-        onContextMenu={row.onContextMenu}
+        title={mat.on ? `${lineMaterial ? `🧱 ${MARK_WORDS[lineMaterial]} · ` : ""}click for the material of these ${g.qty} pcs · right-click to edit it` : undefined}
+        onClick={mat.onClick}
+        onContextMenu={(ev) => { if (ev.currentTarget.contains(ev.target as Node)) row.onContextMenu(ev); }}
       >
         <td className={`${cell} tabnum ltr`}>
           <button
@@ -526,7 +562,6 @@ function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
         <td className={cell}>
           {head.product}
           {g.rows.some((r) => r.splitFromId !== null) && <IconTag kind="split" className="ms-1.5" title="Has rows split from others — one MO per row" />}
-          {seeMaterial && <RowMaterial rows={g.rows} />}
         </td>
         <td className={`${cell} ltr text-xs font-bold`}>
           {head.closeoutMo ? head.closeoutMo : canEdit ? (
@@ -560,6 +595,7 @@ function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
         </td>
         <td className="p-1 text-center whitespace-nowrap no-print">
           {row.button}{row.menu}{confirmDialog}
+          {mat.popup}
         </td>
       </tr>
       {editing && (
