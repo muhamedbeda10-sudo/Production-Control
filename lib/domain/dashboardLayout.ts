@@ -81,7 +81,7 @@ export const DASHBOARD_PAGES: readonly PageDef[] = [
     ],
   },
   {
-    page: "closeout", path: "/dashboards/closeout", label: "Close-out dashboard",
+    page: "closeout", path: "/dashboards/closeout", label: "Closed dashboard",
     sections: [
       { id: "main", label: "The period", groups: [
         { id: "closeout.charts", label: "Charts", widgets: [w("closeout.products", "Per product — the cards", "strip"), w("closeout.perDay", "Quantity per day, by product"), w("closeout.insights", "Insights", "strip"), w("closeout.totals", "Totals per product"), w("closeout.loggedClosed", "Logged vs closed, per day")] },

@@ -12,7 +12,7 @@ import { PageHead } from "@/components/ui";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 
-export const metadata = { title: "Close-out dashboard — ATC" };
+export const metadata = { title: "Closed dashboard — ATC" };
 export const dynamic = "force-dynamic";
 
 // the ERP's dashboard, in the Dashboards tab: closed quantities per product and
@@ -42,7 +42,7 @@ export default async function CloseoutDashboardPage({
     <DashboardLayoutProvider {...dash}>
     <div className="space-y-3">
       <RememberLastVisit storageKey="dashboards:closeout" />
-      <PageHead title="Close-out" sub="Dashboard · both lines" />
+      <PageHead title="Closed" sub="Dashboard · both lines" />
       <UrlDateSlicer
         encoding="closeoutDash" from={period.fromISO} to={period.fromISO ? period.toISO : null} min={addDaysISO(today, -120)} max={today} today={today}
         presets={["today", "yesterday", "last7", "thisMonth", "lastMonth", "last30", "last90"]} allLabel="All time"

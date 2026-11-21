@@ -34,7 +34,7 @@ export const RING_PAGES = [
   { id: "handover", href: "/handover", label: "Daily log" },
   { id: "closeout", href: "/closeout", label: "Close-out log" },
   { id: "dashboard", href: "/", label: "Dashboard" },
-  { id: "dash-closeout", href: "/dashboards/closeout", label: "Close-out dashboard" },
+  { id: "dash-closeout", href: "/dashboards/closeout", label: "Closed dashboard" },
   { id: "material", href: "/material", label: "Material" },
   { id: "physical", href: "/physical", label: "Physical Material" },
   { id: "consumables", href: "/consumables", label: "Consumables" },
