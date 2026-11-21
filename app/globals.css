@@ -1881,6 +1881,15 @@ main table > tbody > tr.casc-row:nth-child(even) { background-color: color-mix(i
 main table > tbody > tr:is(.casc-head, .casc-row):hover { background-color: color-mix(in srgb, var(--brand) 14%, var(--surface)); }
 main table > tbody > tr.casc-row:focus-within { background-color: var(--row-selected); }
 main table > tbody > tr.casc-end { border-bottom: 2px solid var(--brand); }
+/* a row's 🧱 colour (the Close-out log): the material set for its order and
+   component — green every BOM material, yellow some, red none (ENTRY_MATERIAL_FLAG).
+   On the cells, so a group head's or a framed row's own colour does not hide it. */
+main table > tbody > tr[data-material="ok"] > td { background-color: color-mix(in srgb, var(--ok-bg) 70%, transparent); }
+main table > tbody > tr[data-material="partial"] > td { background-color: color-mix(in srgb, var(--warn-bg) 70%, transparent); }
+main table > tbody > tr[data-material="missing"] > td { background-color: color-mix(in srgb, var(--bad-bg) 70%, transparent); }
+main table > tbody > tr[data-material="ok"] > td:first-child { box-shadow: inset 4px 0 0 var(--ok-fg); }
+main table > tbody > tr[data-material="partial"] > td:first-child { box-shadow: inset 4px 0 0 var(--warn-fg); }
+main table > tbody > tr[data-material="missing"] > td:first-child { box-shadow: inset 4px 0 0 var(--bad-fg); }
 /* ---- an order opened into its parts (TR and LV): framed again, a few pixels
    in, in the info colour with its parts tinted, so it nests inside a BOM's
    frame. Drawn inside the cells — a pseudo-element on each cell of its edge —

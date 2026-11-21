@@ -22,6 +22,8 @@ import { TableExport } from "@/components/TableExport";
 import { Field } from "@/components/primitives";
 import { Msg, useAction } from "@/components/CloseoutAction";
 import { NotesCell } from "@/components/CloseoutNotes";
+import { MARK_WORDS, MoMaterialButton } from "@/components/MoMaterialPopup";
+import { ENTRY_MATERIAL_FLAG, ENTRY_MATERIAL_STATES, combineMaterialStates, hasMaterialPart, type EntryMaterialState } from "@/lib/domain/moMaterial";
 import { DEFAULT_CLOSEOUT_FILTERS, FilterFields, CloseoutItemCards, ResetFilters, filtersChanged, useStoredString } from "@/components/CloseoutFilters";
 
 // The Close-out log — the office's daily log of the ERP close attempts, one strip per
@@ -277,14 +279,35 @@ function StatusCell({ e, canEdit, ids }: { e: CloseoutEntryView; canEdit: boolea
   );
 }
 
+/** One colour for rows read together: green every one's BOM material set, red
+ *  none, yellow in between — null when none names an order with a material part. */
+function materialOf(rows: readonly CloseoutEntryView[]): EntryMaterialState | null {
+  return combineMaterialStates(rows.flatMap((r) => (r.material ? [r.material] : [])));
+}
+
+/** The 🧱 of a row's order and component — a click opens the order's
+ *  material, as on the Plan Tracker. Nothing when no closing names an
+ *  order with a material part. */
+function RowMaterial({ rows }: { rows: readonly CloseoutEntryView[] }) {
+  const mos = [...new Set(rows.map((r) => r.mo).filter((m): m is string => !!m))];
+  const items = [...new Set(rows.map((r) => r.item ?? "").filter(hasMaterialPart))];
+  if (mos.length === 0 || items.length === 0) return null;
+  return <MoMaterialButton className="ms-1.5" mos={mos} items={items} label={mos.length === 1 ? mos[0] : `${mos.length} MOs`} state={materialOf(rows)} />;
+}
+
 /** What the marks on a row mean — the one place they are spelled out. */
-function FlagLegend() {
+function FlagLegend({ seeMaterial }: { seeMaterial: boolean }) {
   return (
     <div className="explain flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 border-t text-xs text-muted no-print" aria-label="What the marks mean">
       <span className="filter-label">Marks</span>
       <span className="inline-flex items-center gap-1.5"><IconTag kind="needsMo" />needs an MO — waiting for the ERP&apos;s MO number</span>
       <span className="inline-flex items-center gap-1.5"><IconTag kind="split" />split from another row — one MO per row</span>
       <span className="inline-flex items-center gap-1.5"><span className="pill pill-muted">3 closings</span>rows of one closing, added up — ▶ opens them</span>
+      {seeMaterial && ENTRY_MATERIAL_STATES.map((m) => (
+        <span key={m} className="inline-flex items-center gap-1.5" title={ENTRY_MATERIAL_FLAG[m].text}>
+          <span className={`inline-block w-3.5 h-3.5 rounded-sm border-s-4 ${ENTRY_MATERIAL_FLAG[m].swatch}`} aria-hidden />🧱 {MARK_WORDS[m]}
+        </span>
+      ))}
     </div>
   );
 }
@@ -306,8 +329,10 @@ const SHEET: SheetCols<CloseoutEntryView> = {
   notes: (e) => e.notes[0]?.text ?? null,
 };
 
-function Row({ e, day, knownSois, canEdit, inGroup }: {
+function Row({ e, day, knownSois, canEdit, inGroup, seeMaterial = false }: {
   e: CloseoutEntryView; day: string; knownSois: string[]; canEdit: boolean;
+  /** The Plan Tracker's 🧱 is on for this account: the row's colour and its 🧱. */
+  seeMaterial?: boolean;
   /** One of the closings under a merged line — framed with it (the Cascade)
    *  and indented, so the line above reads as the total of what follows it;
    *  "last" closes the frame. */
@@ -345,6 +370,8 @@ function Row({ e, day, knownSois, canEdit, inGroup }: {
     <>
       <tr
         className={`border-t ${inGroup ? `casc-row ${inGroup === "last" ? "casc-end" : ""}` : "hover:bg-surface-2/60"}`}
+        data-material={seeMaterial && e.material ? e.material : undefined}
+        title={seeMaterial && e.material ? `🧱 ${MARK_WORDS[e.material]}` : undefined}
         onContextMenu={canEdit ? row.onContextMenu : undefined}
       >
         <td className={`${cell} tabnum ltr ${inGroup ? "ps-6" : ""}`}>
@@ -357,6 +384,7 @@ function Row({ e, day, knownSois, canEdit, inGroup }: {
         <td className={cell}>
           {e.product}
           {e.splitFromId !== null && <IconTag kind="split" className="ms-1.5" title={`Split from row #${e.splitFromId} — one MO per row`} />}
+          {seeMaterial && <RowMaterial rows={[e]} />}
         </td>
         <td className={`${cell} ltr text-xs font-bold`} title={e.closeoutMo ? undefined : "the ERP's MO is not known here — type it once the MO is printed from the ERP"}>
           {e.closeoutMo ? e.closeoutMo : canEdit ? (
@@ -423,8 +451,8 @@ function Row({ e, day, knownSois, canEdit, inGroup }: {
  * like a row — its notes, its ⋯ menu — and what is done there lands on every
  * row under it; the line opens to show them for a single one.
  */
-function MergedRow({ g, day, knownSois, canEdit }: {
-  g: CloseoutGroup; day: string; knownSois: string[]; canEdit: boolean;
+function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
+  g: CloseoutGroup; day: string; knownSois: string[]; canEdit: boolean; seeMaterial?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -439,6 +467,8 @@ function MergedRow({ g, day, knownSois, canEdit }: {
   const what = `${head.closeoutMo || `${head.product} ×${g.qty}`} · ${g.rows.length} closings`;
   // the orders of the closings under the line — usually one
   const parents = useMemo(() => [...new Set(g.rows.map((r) => r.mo).filter((m): m is string => !!m))], [g.rows]);
+  // the line's 🧱: one colour for the orders of its closings
+  const lineMaterial = useMemo(() => materialOf(g.rows), [g.rows]);
   const row = useRowMenu(() => [
     { heading: what },
     ...(canEdit ? [{ key: "edit", label: `Edit all ${g.rows.length} rows…`, icon: Pencil, onSelect: () => setEditing(true) }] : []),
@@ -470,6 +500,8 @@ function MergedRow({ g, day, knownSois, canEdit }: {
     <>
       <tr
         className={`casc-head ${open ? "is-open" : ""} transition-colors`}
+        data-material={seeMaterial ? (lineMaterial ?? undefined) : undefined}
+        title={seeMaterial && lineMaterial ? `🧱 ${MARK_WORDS[lineMaterial]}` : undefined}
         onContextMenu={row.onContextMenu}
       >
         <td className={`${cell} tabnum ltr`}>
@@ -494,6 +526,7 @@ function MergedRow({ g, day, knownSois, canEdit }: {
         <td className={cell}>
           {head.product}
           {g.rows.some((r) => r.splitFromId !== null) && <IconTag kind="split" className="ms-1.5" title="Has rows split from others — one MO per row" />}
+          {seeMaterial && <RowMaterial rows={g.rows} />}
         </td>
         <td className={`${cell} ltr text-xs font-bold`}>
           {head.closeoutMo ? head.closeoutMo : canEdit ? (
@@ -556,7 +589,7 @@ function MergedRow({ g, day, knownSois, canEdit }: {
       )}
       {/* the closings stand in the line's frame right under it; a failed delete's message after them */}
       {open && g.rows.map((e, i) => (
-        <Row key={e.id} e={e} day={day} knownSois={knownSois} canEdit={canEdit} inGroup={i === g.rows.length - 1 ? "last" : "child"} />
+        <Row key={e.id} e={e} day={day} knownSois={knownSois} canEdit={canEdit} inGroup={i === g.rows.length - 1 ? "last" : "child"} seeMaterial={seeMaterial} />
       ))}
       {del.msg?.ok === false && (
         <tr className="border-t-0">
@@ -588,6 +621,7 @@ export function CloseoutClient({
   totalRows,
   openRows,
   period,
+  seeMaterial = false,
 }: {
   /** The period picker, first in the log's one filter bar. */
   period?: React.ReactNode;
@@ -599,6 +633,8 @@ export function CloseoutClient({
   /** The whole log behind this day — see ElsewhereBanner. */
   totalRows: number;
   openRows: number;
+  /** The Plan Tracker's 🧱 is on for this account: each row in its material's colour. */
+  seeMaterial?: boolean;
 }) {
   // the filters last left on the log reopen on the next visit (this browser,
   // per line) — the first visit opens on the defaults
@@ -698,16 +734,16 @@ export function CloseoutClient({
                 {groups.map((g) => {
                   const can = !!canEditLine[g.rows[0].line];
                   return g.rows.length === 1 ? (
-                    <Row key={g.rows[0].id} e={g.rows[0]} day={day} knownSois={knownSois} canEdit={can} />
+                    <Row key={g.rows[0].id} e={g.rows[0]} day={day} knownSois={knownSois} canEdit={can} seeMaterial={seeMaterial} />
                   ) : (
-                    <MergedRow key={g.key} g={g} day={day} knownSois={knownSois} canEdit={can} />
+                    <MergedRow key={g.key} g={g} day={day} knownSois={knownSois} canEdit={can} seeMaterial={seeMaterial} />
                   );
                 })}
               </tbody>
             </table>
           </TableFrame>
         )}
-        {shown.length > 0 && <FlagLegend />}
+        {shown.length > 0 && <FlagLegend seeMaterial={seeMaterial} />}
       </section>
     </div>
   );
