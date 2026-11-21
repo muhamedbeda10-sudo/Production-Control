@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DASHBOARD_LIMITS, DASHBOARD_PAGES, EMPTY_SPEC, applyDashboardOps, customChartSource, dashboardPage, dashboardPageOfPath, dashboardView, fillSql, groupOrder, groupsOf, customChartRows, defaultsHref, opProblem, readDashboardSpec, sectionOrder, widgetDef,
-  type DashboardSpec,
+  type DashboardSpec, type PageDef, type WidgetDef, type WidgetKind,
 } from "./dashboardLayout";
 
 // The dashboards' layout: the catalogue's ids are sound, a stored layout is
@@ -9,7 +9,42 @@ import {
 // a group draws in the order kept, and a custom chart's query and rows
 // become the chat's chart.
 
-const home = dashboardPage("home");
+// the old home dashboard's catalogue, kept as a fixture: a page with
+// sections, groups and filters to exercise the layout's rules on
+const w = (id: string, label: string, kind: WidgetKind = "chart"): WidgetDef => ({ id, label, kind });
+const tile = (id: string, label: string) => w(id, label, "tile");
+const home: PageDef = {
+    page: "closeout" as const, path: "/", label: "Planning & Production (home)",
+    sections: [
+      { id: "plant", label: "The plant's totals (under All)", groups: [
+        { id: "plant.tiles", label: "Tiles", widgets: [tile("plant.hours", "Std-h left this month — plant"), tile("plant.people", "People to add — plant")] },
+      ] },
+      { id: "tr", label: "Transformers", groups: [
+        { id: "tr.strip", label: "Data strip", widgets: [w("tr.quality", "What the figures rest on", "strip")] },
+        { id: "tr.tiles", label: "Tiles", widgets: [tile("tr.ontime", "Plan on its date"), tile("tr.behind", "Lines behind"), tile("tr.hours", "Work hours left"), tile("tr.coverage", "Welding covered"), tile("tr.capacity", "Capacity short"), tile("tr.people", "People to add")] },
+        { id: "tr.charts", label: "Charts", widgets: [w("tr.byDay", "Planned against achieved, by due day"), w("tr.load", "Load against capacity"), w("tr.wip", "Where does the work wait?"), w("tr.pace", "Is the month on pace?"), w("tr.manpower", "Do we have the people?"), w("tr.atRisk", "At risk — the lines that will not make their date", "table")] },
+      ] },
+      { id: "lv", label: "LV panels", groups: [
+        { id: "lv.strip", label: "Data strip", widgets: [w("lv.quality", "What the figures rest on", "strip")] },
+        { id: "lv.tiles", label: "Tiles", widgets: [tile("lv.planned", "Panels this month"), tile("lv.painted", "Painted"), tile("lv.remaining", "Left to paint"), tile("lv.pace", "Done against time gone"), tile("lv.urgent", "Urgent orders short"), tile("lv.people", "People to add")] },
+        { id: "lv.charts", label: "Charts", widgets: [w("lv.byStage", "Planned against achieved, by stage"), w("lv.wip", "Where does the work wait?"), w("lv.manpower", "Do we have the people?"), w("lv.stages", "The stages day by day (without the floor's figures)", "table"), w("lv.atRisk", "At risk — the panels' orders still short", "table")] },
+      ] },
+      { id: "floor", label: "Production", groups: [
+        { id: "floor.tiles", label: "Tiles", widgets: [tile("floor.earned", "Earned standard hours"), tile("floor.booked", "Booked man-hours"), tile("floor.efficiency", "Efficiency"), tile("floor.stdpd", "Std-h a person-day"), tile("floor.attendance", "Attendance"), tile("floor.overtime", "Overtime share")] },
+        { id: "floor.charts", label: "Charts", widgets: [w("floor.daily", "Earned against booked, day by day"), w("floor.heat", "Did each unit work at the standard?"), w("floor.volume", "What was made each day?"), w("floor.attendanceChart", "Who came, and on which shift?"), w("floor.losses", "Where did the hours go?"), w("floor.shifts", "Day or night: which shift works at the standard?", "table"), w("floor.depts", "Department by department", "table")] },
+        { id: "floor.more", label: "More", widgets: [w("floor.byType", "Output by type"), w("floor.trend", "Is the floor getting faster?"), w("floor.stops", "What stopped the machines?"), w("floor.extras", "Stops and quality", "table")] },
+      ] },
+    ],
+    filters: [
+      { id: "scope", label: "Line (All | Transformers | LV Panels)", key: "scope", values: ["TR", "LV"] },
+      { id: "dept", label: "Department" },
+      { id: "plan", label: "TR plan" },
+      { id: "item", label: "TR component", key: "item", values: ["CF", "TC", "TN", "CB", "AR", "MB"] },
+      { id: "q", label: "MO / BOM / SOI search" },
+      { id: "family", label: "LV family", key: "family", values: ["panels", "mb"] },
+      { id: "period", label: "The floor's period" },
+    ],
+  };
 const ok = (r: ReturnType<typeof applyDashboardOps>) => { if ("error" in r) throw new Error(r.error); return r; };
 
 describe("the catalogue", () => {

@@ -65,7 +65,7 @@ export const TABS: TabDef[] = [
   { id: "shifts", label: "Shifts (and the dashboard's Production section)", paths: ["/shifts"] },
 
   // the id stays "dashboard": an account the home page was switched off for keeps it off
-  { id: "dashboard", label: "Dashboards · Planning & Production (home)", paths: ["/"] },
+  { id: "dashboard", label: "Dashboards · Dashboard (home)", paths: ["/"] },
   // the id stays "tracker": the transformers' sheets (monthly and weekly), and the route when the address names no line
   { id: "tracker", label: "Plan Tracker — Transformers", paths: ["/tracker"] },
   // parts of the transformers' sheets, each switched off on its own (trackerPartsSeen) — no screen of their own
