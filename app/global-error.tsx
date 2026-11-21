@@ -23,7 +23,7 @@ export default function GlobalError({ error, unstable_retry }: { error: Error & 
   return (
     <html lang="en" dir="ltr" className={`${inter.variable} h-full`} suppressHydrationWarning>
       <head>
-        <title>ATC — Steel Fabrication (ERP System)</title>
+        <title>Steel Fabrication</title>
         {/* The layout's theme script, repeated because the layout is gone. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/server/auth";
 import { LoginForm } from "./LoginForm";
 
-export const metadata = { title: "Sign in — ATC Steel Fabrication (ERP System)" };
+export const metadata = { title: "Sign in — Steel Fabrication" };
 
 // The door, split in two on a laptop: the company's side in the sidebar's
 // slate — the logo, what this is, the plant's three steps — and the form on
