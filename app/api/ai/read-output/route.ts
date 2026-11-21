@@ -7,7 +7,7 @@ import { getRecordingSlot } from "@/lib/server/recordingSlot";
 import { AI_DENY_TEXT, costUsd, type AiTokens } from "@/lib/domain/ai";
 import { factoryDayISO } from "@/lib/domain/dates";
 import {
-  PHOTO_MAX_IMAGES, PHOTO_READ_MODEL, PHOTO_READ_TOOL, isPhotoMediaType, photoReadPrompt, photoRows, photoSheetDate,
+  PHOTO_MAX_IMAGES, PHOTO_READ_FORMAT, PHOTO_READ_MODEL, isPhotoMediaType, photoReadOutput, photoReadPrompt, photoRows, photoSheetDate,
   type PhotoMediaType, type RawPhotoRow,
 } from "@/lib/domain/photoOutput";
 
@@ -68,8 +68,9 @@ export async function POST(request: Request) {
       model: PHOTO_READ_MODEL,
       max_tokens: 16_000,
       system: photoReadPrompt({ orders, depts, dayISO: todayISO }),
-      tools: [PHOTO_READ_TOOL],
-      tool_choice: { type: "tool", name: PHOTO_READ_TOOL.name },
+      // the read comes back as JSON in this format — the model may not be
+      // forced to call a tool (tool_choice "tool" is a 400 on it)
+      output_config: { format: PHOTO_READ_FORMAT },
       messages: [{
         role: "user",
         content: [
@@ -85,19 +86,23 @@ export async function POST(request: Request) {
       cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
     };
     const cost = costUsd(PHOTO_READ_MODEL, tokens);
-    const call = res.content.find((b) => b.type === "tool_use");
-    const input = (call && call.type === "tool_use" ? call.input : {}) as { rows?: unknown; sheetDate?: unknown; note?: unknown };
+    const read = photoReadOutput(res);
+    const input = read ?? {};
     const raw = Array.isArray(input.rows) ? (input.rows as RawPhotoRow[]) : [];
     const rows = photoRows(raw, orders, depts);
     await prisma.aiUsage.update({
       where: { id: usage.id },
-      data: { calls: 1, ...tokens, costUsd: cost, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(call ? {} : { error: "no read returned" }) },
+      data: { calls: 1, ...tokens, costUsd: cost, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(read ? {} : { error: res.stop_reason === "refusal" ? "declined" : "no read returned" }) },
     });
     return Response.json({
       rows,
       orders,
       depts,
-      note: typeof input.note === "string" ? input.note.slice(0, 500) : "",
+      note: typeof input.note === "string" ? input.note.slice(0, 500)
+        : read ? ""
+        : res.stop_reason === "refusal" ? "The AI declined to read this photo — try a clear photo of the production sheet."
+        : res.stop_reason === "max_tokens" ? ""
+        : "The AI's read could not be used — try again.",
       sheetDate: photoSheetDate(input.sheetDate, todayISO),
       slot: { dayISO: slot.dayISO },
       todayISO,
