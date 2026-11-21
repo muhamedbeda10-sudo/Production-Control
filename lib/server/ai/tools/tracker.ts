@@ -33,7 +33,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
   cacheable: true,
   title: "Reading the orders on the tracker",
   description:
-    "The orders exactly as the Plan Tracker computes them: status, hold, priority, required quantity, the qty a plan import is holding back, plan months, the spec columns, and per component what is cut, welded, shot blasted, painted (never the core frame) and delivered, what is made outside (OSP), which components the order does not need, and how many complete sets are done and left. An LV order made part by part lists its parts' own stages; a meter box's Box assy (BOX) and Bottom cover assy (BTM) are pressed after their punch, so they carry punching (the punched) and pressing (the pressed — what bending can take). Give MO numbers or a BOM. Read this before recording totals or changing an order.",
+    "The orders exactly as the Plan Tracker computes them: status, hold, priority, required quantity, the qty a plan import is holding back, plan months, the spec columns, and per component what is cut, welded, shot blasted, painted (never the core frame) and delivered, what is made outside (OSP), which components the order does not need, and how many complete sets are done and left. An LV order made part by part lists its parts' own stages; a meter box's Box assy (BOX) and Bottom cover assy (BTM) are pressed after their punch, so they carry punching (the punched) and pressing (the pressed — what bending can take). Give MO numbers or a BOM.",
   schema: {
     type: "object",
     properties: {
