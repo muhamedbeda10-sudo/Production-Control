@@ -10,8 +10,9 @@ name: Deploy
 # then the same rolling update as before (the old container serves until the
 # new one is healthy).
 #
-# The image is private like the repo: the server pulls it with the read-only
-# `docker login ghcr.io` done once on it (DEPLOY.md → "النشر على السيرفر").
+# The image (like the repo) is public, so the server pulls it without signing
+# in; if it goes private again the server needs `docker login ghcr.io`
+# (DEPLOY.md → "النشر على السيرفر").
 #
 # Markdown-only changes don't deploy. Run it by hand (Actions → Deploy → Run
 # workflow, on any branch or tag) to redeploy or to roll back to an older commit.
