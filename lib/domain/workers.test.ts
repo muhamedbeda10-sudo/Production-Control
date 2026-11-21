@@ -8,20 +8,22 @@ describe("worker sections", () => {
   it("reads a bare department stored before the sections existed as its first section", () => {
     expect(parseWorkerSections("Cut,Welding,Painting,ShotBlast")).toEqual(["LaserCutTX", "WeldingTX", "PaintingTX", "ShotBlast"]);
   });
-  it("keeps the leak testers and the quality inspectors under the codes already stored", () => {
+  it("keeps the leak testers under the code already stored", () => {
     expect(parseWorkerSections("LeakTest")).toEqual(["LeakTest"]);
-    expect(parseWorkerSections("WeldingTX,Quality,LeakTest")).toEqual(["WeldingTX", "Quality", "LeakTest"]);
+  });
+  it("drops the quality-control section the plant does not have", () => {
+    expect(parseWorkerSections("WeldingTX,Quality,LeakTest")).toEqual(["WeldingTX", "LeakTest"]);
+    expect(parseWorkerSections("Quality")).toEqual([]);
   });
   it("serializes in the fixed section order", () => {
     expect(serializeWorkerDepts(["ShotBlast", "Fins", "LaserCutTX", "nonsense"])).toBe("LaserCutTX,Fins,ShotBlast");
-    expect(serializeWorkerDepts(["Quality", "PaintingTX", "LeakTest", "WeldingTX"])).toBe("WeldingTX,LeakTest,PaintingTX,Quality");
+    expect(serializeWorkerDepts(["Quality", "PaintingTX", "LeakTest", "WeldingTX"])).toBe("WeldingTX,LeakTest,PaintingTX");
   });
 });
 
 describe("worker departments", () => {
-  it("credits a leak tester in LeakTest and an inspector in Quality", () => {
+  it("credits a leak tester in LeakTest", () => {
     expect(workerDepts(parseWorkerSections("LeakTest"))).toEqual(["LeakTest"]);
-    expect(workerDepts(parseWorkerSections("Quality"))).toEqual(["Quality"]);
     expect(workerDepts(parseWorkerSections("WeldingTX,LeakTest"))).toEqual(["Welding", "LeakTest"]);
   });
   it("lists a department once however many of its sections are ticked", () => {

@@ -6,7 +6,7 @@ describe("roster filter", () => {
     expect(parseRosterFilter("line:LV")).toBe("line:LV");
     expect(parseRosterFilter("Fins")).toBe("Fins");
     expect(parseRosterFilter("nonsense")).toBe("");
-    // leak testing and quality keep no shift log, so they are not a roster filter
+    // leak testing keeps no shift log, and there is no quality section, so they are not a roster filter
     expect(parseRosterFilter("LeakTest")).toBe("");
     expect(parseRosterFilter("Quality")).toBe("");
     // nor does the panels' welding, which left the app with its stage
