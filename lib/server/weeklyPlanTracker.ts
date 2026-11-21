@@ -1,8 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { loadMasterOrders } from "./loads";
-import { closeoutClosedOf } from "./closeoutClosings";
-import { isCloseoutExactOrder } from "@/lib/domain/trackerCloseout";
+import { closedOf } from "./closeoutClosings";
 import { ITEMS, isPaintExempt, ospOf, parseExcludedItems, type Item } from "@/lib/domain/constants";
 import { currentMonthLabel, dayNumber, factoryToday, toISODate } from "@/lib/domain/dates";
 import { formatDate } from "@/lib/domain/format";
@@ -98,17 +97,16 @@ export async function getWeeklyPlanTracker(planNo?: number | null, { closeout = 
   const planMonths = new Set(schedules.map((s) => currentMonthLabel(s.ovenDate)));
   const monthMos = projectMonthMos(orders, new Set(planBoms), planMonths);
   const ledgerMos = [...new Set([...planMos, ...[...monthMos.values()].flat()])];
-  // the ERP's closings of the plan's orders planned from October 2026 on — counted
-  // exactly, as on the monthly tracker; the older orders' are not counted here.
+  // the Closed figures of the plan's transformer orders, as on the monthly tracker
   // Only the Plan Tracker's own view asks (the Cut worklist and the KPIs do not).
-  const exactMos = new Set(closeout ? planMos.filter((mo) => { const o = orderOf.get(mo); return !!o && o.line !== "LV" && isCloseoutExactOrder(o); }) : []);
+  const exactMos = new Set(closeout ? planMos.filter((mo) => { const o = orderOf.get(mo); return !!o && o.line !== "LV"; }) : []);
   const [sums, closeoutClosed] = await Promise.all([
     prisma.handoverEntry.groupBy({
       by: ["mo", "bom", "dept", "item"],
       where: { OR: [{ mo: { in: ledgerMos } }, { OR: [{ mo: null }, { mo: "" }], bom: { in: planBoms } }] },
       _sum: { qty: true },
     }),
-    closeoutClosedOf([...exactMos], "TR"),
+    closedOf([...exactMos], "TR"),
   ]);
 
   // ---- what EARLIER weekly plans already asked of the same orders ----
@@ -353,7 +351,7 @@ export async function getWeeklyPlanTracker(planNo?: number | null, { closeout = 
       const cell: WeeklyPlanCell = {
         req: r, na, over, osp: cap(slice?.osp), cut: cap(slice?.cut), weld: cap(slice?.weld), shb: cap(slice?.shb), finish: cap(slice?.fin), delivered: cap(slice?.delivered),
         ...(ah ? { ahead: ah } : {}),
-        ...(closeout ? { closeout: counted ? Math.min(slice?.closeout ?? 0, owed) : null, closeoutOf: counted ? owed : undefined } : {}),
+        ...(closeout ? { closeout: counted ? Math.min(slice?.closeout ?? 0, owed) : 0 } : {}),
         mos: excluded ? [] : [mo],
       };
       items[it] = cell;
@@ -484,7 +482,7 @@ export async function getWeeklyPlanTracker(planNo?: number | null, { closeout = 
         delivered = take(delivered, "delivered");
       }
       const cap = (v: number) => Math.min(v, owed);
-      items[it] = { req, na, over, osp: cap(osp), cut: cap(cut), weld: cap(weld), shb: cap(shb), finish: cap(fin), delivered: cap(delivered), ...(aheadOf ? { ahead: aheadOf } : {}), ...(closeout ? { closeout: closeoutCounted ? Math.min(closeoutDone, closeoutOf) : null, closeoutOf: closeoutCounted ? closeoutOf : undefined } : {}), mos: mos.sort() };
+      items[it] = { req, na, over, osp: cap(osp), cut: cap(cut), weld: cap(weld), shb: cap(shb), finish: cap(fin), delivered: cap(delivered), ...(aheadOf ? { ahead: aheadOf } : {}), ...(closeout ? { closeout: closeoutCounted ? Math.min(closeoutDone, closeoutOf) : 0, ...(closeoutCounted && closeoutOf < owed ? { closeoutOf } : {}) } : {}), mos: mos.sort() };
       // the project's month: every order its monthly plan lists, and the ones due today
       const m = monthSum([...new Set([...(monthMos.get(`${currentMonthLabel(dayMeta.get(d)!.date)}|${draft.bom}`) ?? []), ...mos])], it);
       if (m) month[it] = m;

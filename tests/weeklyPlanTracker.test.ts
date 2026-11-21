@@ -13,7 +13,9 @@ const h = vi.hoisted(() => {
       planSchedule: { findMany: fn(), groupBy: vi.fn(async () => []) },
       masterOrder: { findMany: fn() },
       handoverEntry: { groupBy: fn(), findMany: fn() },
-      closeoutEntry: { findMany: fn() },
+      closeoutEntry: { findMany: fn(), findUnique: fn() },
+      closedBaseline: { findMany: vi.fn(async () => [] as { mo: string; item: string; qty: number }[]) },
+      closedBaselineRun: { findUnique: vi.fn(async () => ({ takenAt: new Date("2026-11-21T12:00:00Z") })) },
     },
   };
 });
@@ -322,31 +324,34 @@ describe("getWeeklyPlanTracker — a promise repeated later in the same plan", (
 });
 
 describe("getWeeklyPlanTracker — closed in the ERP", () => {
-  it("waterfalls an October order's Close-out closings over its promises, earliest first, and leaves older orders uncounted", async () => {
+  const done = (id: number, status: string, qty: number) => ({ id, ledgerId: 9, splitFromId: null, orderMo: null, orderItem: null, status, qty, doneAt: status === "Done" ? new Date("2026-11-24") : null, createdAt: new Date("2026-11-22") });
+
+  it("waterfalls each order's Closed figure (its Delivered baseline plus the rows ticked Done since) over its promises, earliest first — any plan month", async () => {
     h.prisma.masterOrder.findMany.mockResolvedValue([order("MO-1", { months: "October 2026", source: "October 2026" }), order("MO-OLD", { months: "September 2026", source: "September 2026" })]);
     h.prisma.planSchedule.findMany.mockResolvedValue([sched("MO-1", "TN", 4, D1), sched("MO-1", "TN", 6, D2), sched("MO-OLD", "TC", 5, D1, "B-2")]);
-    h.prisma.handoverEntry.findMany.mockResolvedValue([{ id: 9, mo: "MO-1", bom: "B-1", item: "TN" }]);
+    h.prisma.handoverEntry.findMany.mockResolvedValue([{ id: 9, mo: "MO-1", item: "TN" }]);
     h.prisma.closeoutEntry.findMany.mockResolvedValue([
-      { id: 1, ledgerId: 9, status: "Done", qty: 7 },
-      { id: 2, ledgerId: 9, status: "MO to be close", qty: 3 }, // not closed in the ERP yet
+      done(1, "Done", 5),
+      done(2, "MO to be close", 3), // not closed in the ERP yet
     ]);
+    h.prisma.closedBaseline.findMany.mockResolvedValueOnce([{ mo: "MO-1", item: "TN", qty: 2 }, { mo: "MO-OLD", item: "TC", qty: 1 }]);
 
     const t = await getWeeklyPlanTracker(34, { closeout: true });
     const cellOf = (i: number, bom: string, it: "TN" | "TC") => t.days[i].rows.find((r) => r.bom === bom)!.items[it]!;
-    expect(cellOf(0, "B-1", "TN")).toMatchObject({ closeout: 4, closeoutOf: 4 });
-    expect(cellOf(1, "B-1", "TN")).toMatchObject({ closeout: 3, closeoutOf: 6 });
-    expect(cellOf(0, "B-2", "TC").closeout).toBeNull();
-    // only the October order's closings are read, off its closing stages
-    expect(h.prisma.handoverEntry.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { mo: { in: ["MO-1"] }, OR: [{ dept: "Painting" }, { dept: "ShotBlast", item: { in: ["CF"] } }] } }));
+    expect(cellOf(0, "B-1", "TN")).toMatchObject({ closeout: 4 });
+    expect(cellOf(1, "B-1", "TN")).toMatchObject({ closeout: 3 });
+    // an older order reads its baseline too
+    expect(cellOf(0, "B-2", "TC")).toMatchObject({ closeout: 1 });
+    expect(h.prisma.closedBaseline.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { mo: { in: ["MO-1", "MO-OLD"] } } }));
   });
 
-  it("measures a day shared with an older order against the counted order's promise alone", async () => {
+  it("measures a day against the orders' own pieces, never the project's loose ones", async () => {
     h.prisma.masterOrder.findMany.mockResolvedValue([order("MO-NEW", { months: "October 2026" }), order("MO-OLD", { months: "September 2026" })]);
     h.prisma.planSchedule.findMany.mockResolvedValue([sched("MO-NEW", "TN", 4, D1), sched("MO-OLD", "TN", 6, D1)]);
-    h.prisma.handoverEntry.findMany.mockResolvedValue([{ id: 9, mo: "MO-NEW", bom: "B-1", item: "TN" }]);
-    h.prisma.closeoutEntry.findMany.mockResolvedValue([{ id: 1, ledgerId: 9, status: "Done", qty: 4 }]);
+    h.prisma.handoverEntry.findMany.mockResolvedValue([{ id: 9, mo: "MO-NEW", item: "TN" }]);
+    h.prisma.closeoutEntry.findMany.mockResolvedValue([done(1, "Done", 4)]);
     const cell = (await getWeeklyPlanTracker(34, { closeout: true })).days[0].rows[0].items.TN!;
-    expect(cell).toMatchObject({ closeout: 4, closeoutOf: 4 });
+    expect(cell).toMatchObject({ closeout: 4 });
   });
 
   it("reads nothing of the ERP for the views that do not show it (the Cut worklist, the KPIs)", async () => {
@@ -355,6 +360,7 @@ describe("getWeeklyPlanTracker — closed in the ERP", () => {
     const cell = (await getWeeklyPlanTracker(34)).days[0].rows[0].items.TN!;
     expect(cell.closeout).toBeUndefined();
     expect(h.prisma.closeoutEntry.findMany).not.toHaveBeenCalled();
+    expect(h.prisma.closedBaseline.findMany).not.toHaveBeenCalled();
   });
 });
 

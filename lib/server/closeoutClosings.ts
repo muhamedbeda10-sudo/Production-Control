@@ -1,43 +1,51 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { closeoutClosedByLedger, closeoutKey, withKeptClosings } from "@/lib/domain/trackerCloseout";
-import { PAINT_EXEMPT, SHOTBLAST_STAGE } from "@/lib/domain/constants";
+import { closedTotals, closeoutKey, withKeptClosings } from "@/lib/domain/trackerCloseout";
 import type { ProductLine } from "@/lib/domain/lines";
 
-// The Close-out log's closings of given orders, counted exactly: the rows born
-// from their own daily-log closings (lib/domain/trackerCloseout.ts
-// closeoutClosedByLedger). The Plan Tracker's Close-out columns — the transformers',
-// the panels' and the weekly plan's — read them here, for their orders only,
-// instead of the whole log.
+// The Plan Tracker's Closed columns — the transformers', the panels' and the
+// weekly plan's — read them here, for their orders only: each order's baseline
+// (its Delivered when the column was opened, ClosedBaseline) plus the Close-out
+// log rows born from its own daily-log closings and ticked Done since
+// (lib/domain/trackerCloseout.ts closedTotals).
 
-export const CLOSEOUT_ENTRY_SELECT = { id: true, date: true, line: true, ledgerId: true, soi: true, fgCode: true, product: true, qty: true, status: true } as const;
+const DONE_ROW_SELECT = { id: true, ledgerId: true, splitFromId: true, orderMo: true, orderItem: true, qty: true, status: true, doneAt: true, createdAt: true } as const;
 
-/** CLOSEOUT_ENTRY_SELECT with the order a kept row still counts for (lib/domain/trackerCloseout.ts withKeptClosings). */
-export const KEPT_SELECT = { ...CLOSEOUT_ENTRY_SELECT, orderMo: true, orderItem: true } as const;
+/** The Closed column's starting point: when it was taken (null on a database
+ *  that never took one — every Done row counts) and these orders' baselines. */
+async function closedBaselineOf(mos: readonly string[]) {
+  const [run, baseline] = await Promise.all([
+    prisma.closedBaselineRun.findUnique({ where: { id: 1 }, select: { takenAt: true } }),
+    prisma.closedBaseline.findMany({ where: { mo: { in: [...mos] } }, select: { mo: true, item: true, qty: true } }),
+  ]);
+  return { since: run?.takenAt ?? null, baseline };
+}
 
-/** The log rows born from these orders' daily-log rows, with those daily-log
- *  rows — only the closing stages', the ones a log row is ever born from
- *  (lib/domain/closeoutMirror.ts mirrorSource: a painting, or the core's shot blast). */
-export async function closeoutRowsOfOrders(mos: readonly string[], line: ProductLine) {
-  if (!mos.length) return { entries: [], ledgers: [] };
-  const ledgers = await prisma.handoverEntry.findMany({
-    where: { mo: { in: [...mos] }, OR: [{ dept: "Painting" }, { dept: SHOTBLAST_STAGE, item: { in: [...PAINT_EXEMPT] } }] },
-    select: { id: true, mo: true, bom: true, item: true },
+/** The line's Close-out rows that can add to the Closed column — ticked Done
+ *  (or, with no Done time, made) at or after `since` — each with the daily-log
+ *  closing it counts against: its own; a split row's root's (withRootLedgers);
+ *  a Done row kept after its closing was deleted, the order it was on
+ *  (withKeptClosings). Only these few rows are read, never the whole log. */
+async function closingsSince(since: Date | null, line: ProductLine) {
+  const from = since ?? new Date(0);
+  const rows = await prisma.closeoutEntry.findMany({
+    where: { line, OR: [{ doneAt: { gte: from } }, { doneAt: null, createdAt: { gte: from } }] },
+    select: DONE_ROW_SELECT,
   });
-  const parents = ledgers.length
-    ? await prisma.closeoutEntry.findMany({ where: { line, ledgerId: { in: ledgers.map((l) => l.id) } }, select: CLOSEOUT_ENTRY_SELECT })
-    : [];
-  // the Done rows kept after their closing was deleted still count for the order it was on
-  const kept = withKeptClosings(await prisma.closeoutEntry.findMany({ where: { line, ledgerId: null, orderMo: { in: [...mos] } }, select: KEPT_SELECT }));
-  const roots = [...parents, ...kept.entries.filter((e) => e.ledgerId !== null && e.ledgerId < 0)];
-  const entries = [...roots, ...(await splitChildrenOf(roots, line))];
+  const kept = withKeptClosings(rows);
+  const entries = await withRootLedgers(kept.entries);
+  const ids = [...new Set(entries.map((e) => e.ledgerId).filter((id): id is number => id !== null && id > 0))];
+  const ledgers = ids.length ? await prisma.handoverEntry.findMany({ where: { id: { in: ids } }, select: { id: true, mo: true, item: true } }) : [];
   return { entries, ledgers: [...ledgers, ...kept.ledgers] };
 }
 
-/** These orders' exact closings, as a lookup: an MO and item code → qty. */
-export async function closeoutClosedOf(mos: readonly string[], line: ProductLine): Promise<(mo: string, item: string) => number> {
-  const { entries, ledgers } = await closeoutRowsOfOrders(mos, line);
-  const closed = closeoutClosedByLedger(entries, ledgers);
+/** These orders' Closed figures, as a lookup: an MO and item code → qty — the
+ *  baseline plus the closings ticked Done since it was taken. */
+export async function closedOf(mos: readonly string[], line: ProductLine): Promise<(mo: string, item: string) => number> {
+  if (!mos.length) return () => 0;
+  const { since, baseline } = await closedBaselineOf(mos);
+  const { entries, ledgers } = await closingsSince(since, line);
+  const closed = closedTotals(entries, ledgers, since, baseline);
   return (mo, item) => closed.get(closeoutKey(mo))?.get(closeoutKey(item)) ?? 0;
 }
 
@@ -66,26 +74,5 @@ export async function withRootLedgers<T extends { id: number; ledgerId: number |
   };
   const out: T[] = [];
   for (const r of rows) out.push(r.ledgerId === null && r.splitFromId !== null ? { ...r, ledgerId: await rootLedger(r) } : r);
-  return out;
-}
-
-/** The rows split off these (an MO closed with less than a
- *  row's quantity: the rest went on a new row), and off those in turn — each
- *  carrying its root's closing (ledgerId), so it counts against the same
- *  closing as the row it came from. */
-export async function splitChildrenOf<T extends { id: number; ledgerId: number | null }>(parents: readonly T[], line: string): Promise<(Omit<T, "id" | "ledgerId"> & { id: number; ledgerId: number | null })[]> {
-  const out: (Omit<T, "id" | "ledgerId"> & { id: number; ledgerId: number | null })[] = [];
-  let ledgerOf = new Map(parents.map((p) => [p.id, p.ledgerId]));
-  for (let depth = 0; depth < 6 && ledgerOf.size > 0; depth++) {
-    const children = await prisma.closeoutEntry.findMany({ where: { line, splitFromId: { in: [...ledgerOf.keys()] } }, select: { ...CLOSEOUT_ENTRY_SELECT, splitFromId: true } });
-    if (children.length === 0) break;
-    const next = new Map<number, number | null>();
-    for (const { splitFromId, ...c } of children) {
-      const ledgerId = ledgerOf.get(splitFromId!) ?? null;
-      out.push({ ...c, ledgerId } as unknown as Omit<T, "id" | "ledgerId"> & { id: number; ledgerId: number | null });
-      next.set(c.id, ledgerId);
-    }
-    ledgerOf = next;
-  }
   return out;
 }

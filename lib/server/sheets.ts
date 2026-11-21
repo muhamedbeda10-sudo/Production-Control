@@ -266,15 +266,15 @@ export function masterTrackerRows(rows: readonly MasterTrackerRow[], stages: rea
     for (const it of ITEMS) {
       const c = r.items[it];
       const shown = scoped ? stages : trackerStagesFor(it);
-      // as the screen lists them: the stages it is made through, Close-out, then Delivered
+      // as the screen lists them: the stages it is made through, Closed, then Delivered
       for (const s of shown.filter((x) => x !== DELIVERED_STAGE)) {
         // the core frame is never painted — no Paint column of its own
         if (s === "Painting" && isPaintExempt(it)) continue;
         // N/A components (rule or manual) export blank, like the table's dashes
         row[`${it} ${STAGE_SHORT[s as TrackerStage] ?? s}`] = !c.eligible || c.excluded ? "" : stageValue(c, s);
       }
-      // closed on the Close-out log, as the screen's Close-out column — when the tracker was read with it
-      if (r.closeoutExact !== undefined) row[`${it} the ERP closed`] = !c.eligible || c.excluded ? "" : r.closeoutExact ? c.closeoutClosed ?? 0 : "Not tracked";
+      // the screen's Closed column — when the tracker was read with it
+      if (c.closeoutClosed !== undefined) row[`${it} Closed`] = !c.eligible || c.excluded ? "" : c.closeoutClosed;
       if (shown.includes(DELIVERED_STAGE)) row[`${it} ${STAGE_SHORT[DELIVERED_STAGE]}`] = !c.eligible || c.excluded ? "" : stageValue(c, DELIVERED_STAGE);
     }
     row.OSP = ITEMS.filter((it) => r.items[it].osp > 0).map((it) => `${it}×${r.items[it].osp}`).join(" ");
@@ -298,15 +298,15 @@ export function lvTrackerRows(rows: readonly LvTrackerRow[]): SheetRow[] {
     const order: SheetRow = {
       ...base, Part: r.parts ? "Whole box" : "",
       Required: r.state.required, Punched: r.state.punch, Pressed: "", Bent: r.state.bend, Painted: r.state.paint,
-      // closed on the Close-out log, as the screen's Close-out column — when the tracker was read with it
-      ...(r.closeoutClosed !== undefined ? { "the ERP closed": r.closeoutClosed ?? "Not tracked" } : {}),
+      // the screen's Closed column — when the tracker was read with it
+      ...(r.closeoutClosed !== undefined ? { Closed: r.closeoutClosed } : {}),
       Left: r.remaining, Status: r.status, "On hold": r.hold.onHold ? holdLabel(r.hold) : "",
     };
     const parts: SheetRow[] = (r.parts ?? []).map((p) => ({
       ...base, Part: lvItemLabel(p.item, r.mbKind),
       // a part pressed after its punch: both figures; the others are punched only
       Required: p.state.required, Punched: lvStepOf(p.state, "Punching"), Pressed: p.state.punched === undefined ? "" : p.state.punch, Bent: p.state.bend, Painted: p.state.paint,
-      ...(r.closeoutClosed !== undefined ? { "the ERP closed": "" } : {}),
+      ...(r.closeoutClosed !== undefined ? { Closed: "" } : {}),
       Left: Math.max(0, p.state.required - lvComplete(p.state)), Status: r.status, "On hold": r.hold.onHold ? holdLabel(r.hold) : "",
     }));
     return [order, ...parts];

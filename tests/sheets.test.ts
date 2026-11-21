@@ -33,10 +33,10 @@ describe("masterTrackerRows", () => {
     expect(Object.keys(r).at(-1)).toBe("Status");
   });
 
-  it("carries the Close-out column per component when the tracker was read with it — Not tracked on an older order", () => {
-    const exact = tracker("A", { closeoutExact: true, items: Object.fromEntries(ITEMS.map((it) => [it, { cut: 6, weld: 4, paint: 2, shp: 3, delivered: 1, osp: 0, excluded: false, eligible: true, closeoutClosed: 2 }])) as MasterTrackerRow["items"] });
-    expect(masterTrackerRows([exact], [])[0]).toMatchObject({ "TN the ERP closed": 2 });
-    expect(masterTrackerRows([tracker("B", { closeoutExact: false })], [])[0]).toMatchObject({ "TN the ERP closed": "Not tracked" });
+  it("carries the Closed column per component when the tracker was read with it", () => {
+    const read = tracker("A", { items: Object.fromEntries(ITEMS.map((it) => [it, { cut: 6, weld: 4, paint: 2, shp: 3, delivered: 1, osp: 0, excluded: false, eligible: true, closeoutClosed: 2 }])) as MasterTrackerRow["items"] });
+    expect(masterTrackerRows([read], [])[0]).toMatchObject({ "TN Closed": 2 });
+    expect(masterTrackerRows([tracker("B")], [])[0]).not.toHaveProperty("TN Closed");
   });
 
   it("narrows to the picked departments and drops the summary under a department filter", () => {

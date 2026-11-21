@@ -73,12 +73,12 @@ export const TABS: TabDef[] = [
   // the id stays "tracker": the transformers' sheets (monthly and weekly), and the route when the address names no line
   { id: "tracker", label: "Plan Tracker — Transformers", paths: ["/tracker"] },
   // parts of the transformers' sheets, each switched off on its own (trackerPartsSeen) — no screen of their own
-  { id: TRACKER_CLOSEOUT_TAB, label: "Plan Tracker — the Close-out column", paths: [] },
+  { id: TRACKER_CLOSEOUT_TAB, label: "Plan Tracker — the Closed column", paths: [] },
   { id: TRACKER_DELIVERED_TAB, label: "Plan Tracker — the Delivered column", paths: [] },
   { id: TRACKER_MATERIAL_TAB, label: "Plan Tracker — the 🧱 material and its filter", paths: [] },
   // the panels' Plan Tracker is the same route on ?line=LV — a screen of its own, with its own two columns
   { id: TRACKER_LV_TAB, label: "Plan Tracker — LV Panels", paths: ["/tracker"], line: "LV" },
-  { id: TRACKER_LV_CLOSEOUT_TAB, label: "LV Plan Tracker — the Close-out column", paths: [] },
+  { id: TRACKER_LV_CLOSEOUT_TAB, label: "LV Plan Tracker — the Closed column", paths: [] },
   { id: TRACKER_LV_DELIVERED_TAB, label: "LV Plan Tracker — the Delivered column", paths: [] },
   { id: "handover", label: "Daily log", paths: ["/handover"] },
   // the id stays "simulate": an account the Simulator was switched off for keeps the what-ifs off.
