@@ -355,7 +355,7 @@ async function runAutomationAsOwner(a: Automation, o: RunOptions, owner: User): 
     if (!status.ok) return skipRun(a, run.id, o, `The assistant is not available to ${owner.name}: ${AI_DENY_TEXT[status.reason!]}`, next);
     const settings = await getAiSettings();
     const apiKey = apiKeyOf(settings);
-    if (!apiKey) return skipRun(a, run.id, o, "The stored Claude API key cannot be read — the owner enters it again on AI assistant settings.", next);
+    if (!apiKey) return skipRun(a, run.id, o, "The server has no Claude API key — set ANTHROPIC_API_KEY on the server and restart the app.", next);
     if (config.action === "act" && settings.actionsPaused) return skipRun(a, run.id, o, "The owner has paused every change by the assistant.", next);
 
     const hidden = hiddenTabsOf(owner);

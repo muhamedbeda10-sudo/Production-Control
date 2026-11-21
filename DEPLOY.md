@@ -106,6 +106,13 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
   (الملفات القديمة هتفضل شغالة على روابطها القديمة).
 
 ## الأوتوميشنز والإشعارات على الموبايل (مرة واحدة، من صاحب الأبلكيشن)
+### مفتاح Claude (المساعد الذكي)
+المفتاح بيتحط على السيرفر بس، مش من الأبلكيشن: متغير `ANTHROPIC_API_KEY` (بيبدأ بـ `sk-ant-`).
+- **Coolify:** الخدمة → Environment Variables → ضيف `ANTHROPIC_API_KEY` → Redeploy.
+- **Vercel:** Project → Settings → Environment Variables → `ANTHROPIC_API_KEY` (Production) → Redeploy.
+- **محلي:** في ملف `.env` جنب المشروع.
+بعدها افتح **AI assistant settings** ودوس **Test** — لازم يبان «Set on the server». من غيره المساعد مقفول للكل.
+
 ### ساعة الأوتوميشنز
 الكرون بتاع Vercel في الخطة المجانية بيشتغل مرة واحدة في اليوم، فالداتابيز هي اللي بتمسك الوقت:
 من **AI assistant settings → Automations → Set up the scheduler** — زرار واحد بيفعّل `pg_cron` و`pg_net`

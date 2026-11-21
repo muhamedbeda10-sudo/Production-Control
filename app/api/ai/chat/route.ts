@@ -76,7 +76,7 @@ export async function POST(request: Request) {
   if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
   const settings = await getAiSettings();
   const apiKey = apiKeyOf(settings);
-  if (!apiKey) return fail(503, "The stored Claude API key cannot be read any more — the owner should enter it again on AI assistant settings.");
+  if (!apiKey) return fail(503, "The server has no Claude API key — set ANTHROPIC_API_KEY on the server and restart the app.");
 
   // the conversation: the person's own, or a new one on today's model
   const wanted = Number(body.conversationId);

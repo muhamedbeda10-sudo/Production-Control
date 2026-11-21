@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/server/auth";
-import { apiKeyOf, getAiSettings, todayStart } from "@/lib/server/ai/access";
+import { getAiSettings, hasApiKey, todayStart } from "@/lib/server/ai/access";
 import { monthStart } from "@/lib/domain/ai";
 import { AI_BLOCK_PREFIX, AI_MIRRORED_KEYS, AI_PERM_KEYS, aiBlockKey, parsePerms } from "@/lib/domain/permissions";
 import { AiAdmin } from "@/components/AiAdmin";
@@ -58,9 +58,7 @@ export default async function AiAdminPage() {
       clock={clock}
       automations={automations}
       data={{
-        hasKey: !!s.apiKeyEnc,
-        keyReadable: !s.apiKeyEnc || apiKeyOf(s) !== null,
-        keyHint: s.apiKeyHint,
+        hasKey: hasApiKey(),
         enabled: s.enabled,
         headTools: parseAiHeadTools(settings.aiHeadTools),
         auto: { model: s.autoModel, effort: s.autoEffort },

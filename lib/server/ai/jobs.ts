@@ -126,7 +126,7 @@ async function runLeg(j: AiJob, budgetMs: number): Promise<void> {
   }
   const settings = await getAiSettings();
   const apiKey = apiKeyOf(settings);
-  if (!apiKey) return finish(j, { error: "The stored Claude API key cannot be read — the owner enters it again on AI assistant settings." }, owner);
+  if (!apiKey) return finish(j, { error: "The server has no Claude API key — set ANTHROPIC_API_KEY on the server and restart the app." }, owner);
 
   const leg = j.legs + 1;
   const last = leg >= JOB_LIMITS.legs;

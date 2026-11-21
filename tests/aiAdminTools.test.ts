@@ -14,13 +14,13 @@ const h = vi.hoisted(() => {
       aiCheck: { findMany: fn(), findUnique: fn(), findFirst: fn(), count: fn() },
       aiPlaybookEntry: { findUnique: fn() },
     },
-    access: { getAiSettings: fn(), monthSpend: fn(), daySpend: fn(), todayStart: () => new Date("2026-10-11T22:00:00Z") },
+    access: { getAiSettings: fn(), monthSpend: fn(), daySpend: fn(), todayStart: () => new Date("2026-10-11T22:00:00Z"), hasApiKey: () => true },
     data: { getSettings: fn() },
     scheduler: { schedulerStatus: fn() },
     actions: {
       setAiEnabled: fn(), setAiModel: fn(), setAiLimits: fn(), setAiPause: fn(), setAutomationHours: fn(), setAiUserAccess: fn(), setAiUserRights: fn(),
       setupAutomationClock: fn(), removeAutomationClock: fn(), saveAiCheck: fn(), setAiCheckActive: fn(), deleteAiCheck: fn(), runAiCheck: fn(),
-      setFeedbackDone: fn(), feedbackToRule: fn(), saveAiKey: fn(), removeAiKey: fn(), testAi: fn(), saveAiHeadTools: fn(),
+      setFeedbackDone: fn(), feedbackToRule: fn(), testAi: fn(), saveAiHeadTools: fn(),
     },
     playbook: { setPlaybookRuleActive: fn() },
   };

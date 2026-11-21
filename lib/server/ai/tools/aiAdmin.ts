@@ -6,7 +6,7 @@ import {
   setAiUserRights, setAutomationHours, setFeedbackDone, setupAutomationClock, type AiActionResult,
 } from "@/app/admin/ai/actions";
 import { setPlaybookRuleActive } from "@/app/ai/playbook/actions";
-import { daySpend, getAiSettings, monthSpend, todayStart } from "@/lib/server/ai/access";
+import { daySpend, getAiSettings, hasApiKey, monthSpend, todayStart } from "@/lib/server/ai/access";
 import { checkPlaybookInput } from "@/lib/server/ai/playbook";
 import { schedulerStatus } from "@/lib/server/automations/scheduler";
 import { AI_CALLS_RANGE, AI_EFFORTS, AI_EFFORT_LABEL, AI_MODELS, aiModel, isAiEffort, monthStart } from "@/lib/domain/ai";
@@ -30,8 +30,8 @@ import { accountOr } from "./users";
 // as the owner; each setting is undone by putting its old value back.
 //
 // The Claude API key never goes through the assistant: it is a secret, so it
-// is neither read (not even its last four characters) nor saved, removed or
-// tested here — that stays on the page. Turning the assistant off for the
+// is neither read nor tested here — it lives in the server's
+// ANTHROPIC_API_KEY setting, and its test stays on the page. Turning the assistant off for the
 // team leaves the owner's own chat as it is (the owner always has it), but a
 // plant cap at or under what is already spent would stop every question at
 // once, the owner's included, so the tool refuses it. Pausing the
@@ -86,7 +86,7 @@ export const getAiSettingsTool: ReadTool<Record<string, never>> = {
     return {
       ok: true,
       text: JSON.stringify({
-        apiKey: !s.apiKeyEnc ? "none — the owner enters it on Admin → AI" : "set (kept on Admin → AI; never read here)",
+        apiKey: hasApiKey() ? "set (the server's ANTHROPIC_API_KEY; never read here)" : "none — the owner sets ANTHROPIC_API_KEY on the server",
         settings: {
           ...st,
           chatModel: `${st.chatModel} (${aiModel(st.chatModel).label})`,

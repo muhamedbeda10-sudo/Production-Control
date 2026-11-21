@@ -3,7 +3,7 @@
 import { useMemo, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Activity, ArrowDown, ArrowUp, Bot, ChevronDown, LayoutGrid, RotateCcw, ShieldCheck, Clock, Cpu, Gauge, KeyRound, ListChecks, MessageSquare, Paperclip, PlugZap, Save, Settings2, Trash2, Users,
+  Activity, ArrowDown, ArrowUp, Bot, ChevronDown, LayoutGrid, RotateCcw, ShieldCheck, Clock, Cpu, Gauge, KeyRound, ListChecks, MessageSquare, Paperclip, PlugZap, Save, Settings2, Users,
   type LucideIcon,
 } from "lucide-react";
 import { AI_CALLS_RANGE, AI_EFFORTS, AI_EFFORT_LABEL, AI_MODELS, aiModel, usdText, type AiEffort, type AiModelDef } from "@/lib/domain/ai";
@@ -11,7 +11,7 @@ import { WEEKDAY_NAMES, describeWindow } from "@/lib/domain/automations";
 import { AI_AREA_RIGHTS, AI_PERM_GROUPS, AI_RIGHTS_APART, aiBlockKey, permDef } from "@/lib/domain/permissions";
 import { durationText, formatDateTime } from "@/lib/domain/format";
 import {
-  removeAiKey, removeAutomationClock, saveAiHeadTools, saveAiKey, setAiEnabled, setAiLimits, setAiModel, setAiPause, setAiUserAccess, setAiUserRights,
+  removeAutomationClock, saveAiHeadTools, setAiEnabled, setAiLimits, setAiModel, setAiPause, setAiUserAccess, setAiUserRights,
   setAutomationHours, setupAutomationClock, testAi, type AiActionResult,
 } from "@/app/admin/ai/actions";
 import { AutomationsView } from "@/components/AutomationsView";
@@ -60,9 +60,8 @@ export interface AiAdminUser {
 }
 
 export interface AiAdminData {
+  /** Whether the server has ANTHROPIC_API_KEY set. */
   hasKey: boolean;
-  keyReadable: boolean;
-  keyHint: string;
   enabled: boolean;
   /** The tiles on the assistant's head the plant shows, in order (lib/domain/aiHeadTools). */
   headTools: AiHeadTool[];
@@ -397,58 +396,23 @@ function HeadToolsCard({ data }: { data: AiAdminData }) {
 }
 
 function KeyCard({ data }: { data: AiAdminData }) {
-  const save = useRun();
   const test = useRun();
-  const [key, setKey] = useState("");
-  const status = data.hasKey ? (
-    data.keyReadable ? <span className="pill pill-ok ltr">••••{data.keyHint}</span> : <span className="pill pill-bad">Enter it again</span>
-  ) : (
-    <span className="pill pill-muted">Not set</span>
-  );
+  const status = data.hasKey ? <span className="pill pill-ok">Set on the server</span> : <span className="pill pill-bad">Not set</span>;
   return (
-    <SectionCard icon={KeyRound} title="Claude API key" description="What the assistant calls Claude with. Kept encrypted — only its last characters are ever shown." end={status}>
-      <form
-        className="flex flex-col sm:flex-row gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save.run(() => saveAiKey(fd({ apiKey: key })), undefined, () => setKey(""));
-        }}
-      >
-        <input
-          type="password"
-          autoComplete="off"
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-          placeholder={data.hasKey ? "A new key to replace it" : "sk-ant-…"}
-          aria-label="Claude API key"
-          className={`flex-1 min-w-0 ltr ${INPUT}`}
-        />
-        <div className="flex gap-2">
-          <button type="submit" className="btn btn-primary btn-sm flex-1 sm:flex-none" disabled={save.pending || !key.trim()}>
-            {save.pending ? "Checking…" : data.hasKey ? "Replace" : "Save"}
-          </button>
-          {data.hasKey && (
-            <>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={test.pending} onClick={() => test.run(() => testAi())} title="Checks the key, and that the database login is read-only">
-                <PlugZap size={14} aria-hidden /> {test.pending ? "Testing…" : "Test"}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm text-bad-fg"
-                disabled={save.pending}
-                onClick={() => confirm("Remove the API key? The assistant stops for everyone until a key is added.") && save.run(() => removeAiKey())}
-                aria-label="Remove the key"
-                title="Remove the key"
-              >
-                <Trash2 size={14} aria-hidden />
-              </button>
-            </>
-          )}
-        </div>
-      </form>
-      {(save.msg || test.msg) && (
-        <div className="mt-2 space-y-1">
-          <Note msg={save.msg} />
+    <SectionCard
+      icon={KeyRound}
+      title="Claude API key"
+      description="Read from the server's ANTHROPIC_API_KEY setting — it is never shown or kept in the app."
+      end={status}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        {!data.hasKey && <p className="text-sm text-muted flex-1 min-w-0">Set ANTHROPIC_API_KEY on the server and restart the app.</p>}
+        <button type="button" className="btn btn-secondary btn-sm ms-auto" disabled={test.pending} onClick={() => test.run(() => testAi())} title="Checks the key, and that the database login is read-only">
+          <PlugZap size={14} aria-hidden /> {test.pending ? "Testing…" : "Test"}
+        </button>
+      </div>
+      {test.msg && (
+        <div className="mt-2">
           <Note msg={test.msg} />
         </div>
       )}

@@ -32,7 +32,7 @@ export async function runCheck(check: AiCheck, person: User): Promise<CheckRun> 
   if (!status.ok) return { ok: false, error: status.reason ? AI_DENY_TEXT[status.reason] : "The assistant is not available right now." };
   const settings = await getAiSettings();
   const apiKey = apiKeyOf(settings);
-  if (!apiKey) return { ok: false, error: "The Claude API key cannot be read — enter it again on General." };
+  if (!apiKey) return { ok: false, error: "The server has no Claude API key — set ANTHROPIC_API_KEY on the server and restart the app." };
 
   const reference = check.referenceSql ? await runAiQuery(check.referenceSql) : null;
   if (reference && !reference.ok) return { ok: false, error: `The reference SQL failed: ${reference.text}` };
