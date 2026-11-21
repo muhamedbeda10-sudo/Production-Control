@@ -43,12 +43,34 @@ export const everyMinuteAt = (at: Date) => at.getUTCHours() >= DAY_UTC_HOURS.fro
 const SECRET_NAME = "atc_automations_tick_secret";
 const URL_NAME = "atc_automations_tick_url";
 
+/** The app's production host: Vercel's, or APP_URL's on a server of its own. */
+export function productionHost(): string | null {
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  try {
+    return process.env.APP_URL ? new URL(process.env.APP_URL).host : null;
+  } catch {
+    return null;
+  }
+}
+
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+/** The tick secret a server of the app's own sets (AUTOMATIONS_TICK_SECRET) —
+ *  where the clock is the server's cron, not Supabase's pg_cron. */
+export function envTickSecret(): string | null {
+  const s = process.env.AUTOMATIONS_TICK_SECRET ?? "";
+  return /^[A-Za-z0-9_-]{32,200}$/.test(s) ? s : null;
+}
 
 /** Whether a request carries the tick secret ("Authorization: Bearer …"). */
 export async function tickSecretOk(authorization: string | null): Promise<boolean> {
   const m = /^Bearer ([A-Za-z0-9_-]{20,200})$/.exec(authorization ?? "");
   if (!m) return false;
+  const fromEnv = envTickSecret();
+  if (fromEnv) {
+    const given = Buffer.from(sha256(m[1]), "hex");
+    if (timingSafeEqual(given, Buffer.from(sha256(fromEnv), "hex"))) return true;
+  }
   const s = await prisma.aiSettings.findUnique({ where: { id: 1 }, select: { tickSecretHash: true } });
   if (!s?.tickSecretHash) return false;
   const given = Buffer.from(sha256(m[1]), "hex");
@@ -59,9 +81,10 @@ export async function tickSecretOk(authorization: string | null): Promise<boolea
 /** The tick endpoint's address: the production domain the deployment knows,
  *  else the address the owner is using. Only https, only this path. */
 export function tickUrlFor(requestHost: string | null, requestProto: string | null): string | null {
-  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || requestHost;
+  const known = productionHost();
+  const host = known || requestHost;
   if (!host || !/^[A-Za-z0-9.-]+(:\d{2,5})?$/.test(host)) return null;
-  if ((requestProto ?? "https") !== "https" && !process.env.VERCEL_PROJECT_PRODUCTION_URL) return null;
+  if ((requestProto ?? "https") !== "https" && !known) return null;
   return `https://${host}/api/automations/tick`;
 }
 
@@ -126,8 +149,12 @@ export async function removeScheduler(): Promise<{ ok: true } | { ok: false; err
 }
 
 export interface SchedulerStatus {
-  /** The day's tick job is in pg_cron, and the app holds its secret. */
+  /** The day's tick job is in pg_cron, and the app holds its secret — or the
+   *  app's own server ticks it (serverCron). */
   scheduled: boolean;
+  /** The server the app runs on ticks the clock itself (AUTOMATIONS_TICK_SECRET):
+   *  nothing to set up or remove from the app. */
+  serverCron: boolean;
   /** Scheduled, but as an earlier version of the app set it up (one job, every
    *  minute, no run-log clearing): set up again to bring it up to date. */
   outdated: boolean;
@@ -140,7 +167,8 @@ export interface SchedulerStatus {
 
 export async function schedulerStatus(): Promise<SchedulerStatus> {
   const s = await prisma.aiSettings.findUnique({ where: { id: 1 }, select: { tickSecretHash: true, lastTickAt: true } });
-  const out: SchedulerStatus = { scheduled: false, outdated: false, lastTickAt: s?.lastTickAt?.toISOString() ?? null, lastJobRuns: [], error: null };
+  const out: SchedulerStatus = { scheduled: false, serverCron: false, outdated: false, lastTickAt: s?.lastTickAt?.toISOString() ?? null, lastJobRuns: [], error: null };
+  if (envTickSecret()) return { ...out, scheduled: true, serverCron: true };
   try {
     const jobs = await prisma.$queryRawUnsafe<{ jobname: string; schedule: string }[]>(`SELECT jobname, schedule FROM cron.job WHERE ${namesAre(ALL_JOBS)}`, ...ALL_JOBS);
     const live = new Map(jobs.map((j) => [j.jobname, j.schedule]));
@@ -165,5 +193,5 @@ export async function schedulerStatus(): Promise<SchedulerStatus> {
 export async function automationsClock(now = new Date()): Promise<{ paused: boolean; stale: boolean }> {
   const s = await prisma.aiSettings.findUnique({ where: { id: 1 }, select: { automationsPaused: true, tickSecretHash: true, lastTickAt: true } });
   const last = s?.lastTickAt?.getTime() ?? 0;
-  return { paused: !!s?.automationsPaused, stale: !s?.tickSecretHash && now.getTime() - last > 15 * 60_000 };
+  return { paused: !!s?.automationsPaused, stale: !s?.tickSecretHash && !envTickSecret() && now.getTime() - last > 15 * 60_000 };
 }

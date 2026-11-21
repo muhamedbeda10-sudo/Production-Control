@@ -1,0 +1,28 @@
+# The app on a server of its own (a VPS, through Coolify or plain Docker).
+# Vercel ignores this file — its deployments build as before.
+#
+#   docker build -t prod-planner .
+#   docker run -p 3000:3000 --env-file .env -v uploads:/app/uploads prod-planner
+#
+# Needs at runtime: DATABASE_URL, DIRECT_URL, APP_URL (https://the.domain),
+# AI_SECRET, AUTOMATIONS_TICK_SECRET, TRUST_PROXY=1 behind a proxy; optional
+# NEXT_PUBLIC_SUPABASE_URL / _ANON_KEY (live chat; without them it polls).
+# The files people attach are kept under /app/uploads — mount a volume there.
+
+FROM node:22-bookworm-slim AS build
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY . .
+# the build does not touch the database: migrations run when the container starts
+RUN npm ci && npx prisma generate && npx next build && npm prune --omit=dev --ignore-scripts
+
+FROM node:22-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production PORT=3000 NEXT_TELEMETRY_DISABLED=1
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --from=build /app /app
+RUN mkdir -p /app/uploads && chown -R node:node /app/uploads
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["sh", "scripts/docker-start.sh"]

@@ -518,6 +518,7 @@ export const setAutomationClockTool: WriteTool<{ on: boolean }> = {
   async describe(i, ctx) {
     if (!ctx.user.isOwner) return { error: OWNER_ONLY };
     const s = await schedulerStatus();
+    if (s.serverCron) return { error: "The app's own server runs the clock (AUTOMATIONS_TICK_SECRET) — there is nothing to set up or remove here." };
     if (!i.on && !s.scheduled) return { error: "The scheduler is not set up — there is nothing to remove." };
     const before = s.scheduled ? (s.outdated ? "set up (an older set-up)" : "set up") : "not set up";
     return {

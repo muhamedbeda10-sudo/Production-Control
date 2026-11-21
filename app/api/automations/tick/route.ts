@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { prisma } from "@/lib/db";
 import { openJobCount } from "@/lib/server/ai/jobs";
 import { getCurrentUser } from "@/lib/server/auth";
-import { tickSecretOk } from "@/lib/server/automations/scheduler";
+import { envTickSecret, tickSecretOk } from "@/lib/server/automations/scheduler";
 import { runDueAutomations } from "@/lib/server/automations/runner";
 import { REVIEW_KEY } from "@/lib/server/automations/review";
 
@@ -31,6 +31,8 @@ async function claimMinute(now: Date): Promise<boolean> {
  *  an automation on, a task's due day to watch, or someone's morning review. A page told no asks again
  *  only rarely. */
 async function pagesNeeded(): Promise<boolean> {
+  // the server's own cron ticks (AUTOMATIONS_TICK_SECRET) — pages need not
+  if (envTickSecret()) return false;
   const s = await prisma.aiSettings.findUnique({ where: { id: 1 }, select: { tickSecretHash: true } });
   if (s?.tickSecretHash) return false;
   if ((await prisma.automation.count({ where: { enabled: true, deletedAt: null } })) > 0) return true;

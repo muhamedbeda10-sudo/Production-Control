@@ -704,7 +704,7 @@ function SchedulerCard({ clock }: { clock: SchedulerStatus }) {
     <SectionCard
       icon={PlugZap}
       title="Scheduler"
-      description={clock.scheduled ? "The database calls the app every minute through the day and every quarter hour in the small hours, so automations run with the app closed." : "Without it, automations run only while the app is open somewhere."}
+      description={clock.serverCron ? "The app's own server calls it every minute, so automations run with the app closed." : clock.scheduled ? "The database calls the app every minute through the day and every quarter hour in the small hours, so automations run with the app closed." : "Without it, automations run only while the app is open somewhere."}
       end={<span className={`pill ${clock.scheduled ? "pill-ok" : "pill-warn"}`}>{clock.scheduled ? "On time" : "Not set up"}</span>}
     >
       {(clock.lastTickAt || clock.outdated || failing || clock.error) && (
@@ -715,7 +715,7 @@ function SchedulerCard({ clock }: { clock: SchedulerStatus }) {
           {clock.error && <p className="text-bad-fg font-semibold">{clock.error}</p>}
         </div>
       )}
-      <div className="flex flex-wrap gap-2 items-center">
+      {!clock.serverCron && <div className="flex flex-wrap gap-2 items-center">
         <button
           type="button"
           className={`btn btn-sm ${clock.scheduled ? "btn-secondary" : "btn-primary"}`}
@@ -730,7 +730,7 @@ function SchedulerCard({ clock }: { clock: SchedulerStatus }) {
           </button>
         )}
         <Note msg={r.msg} />
-      </div>
+      </div>}
     </SectionCard>
   );
 }
