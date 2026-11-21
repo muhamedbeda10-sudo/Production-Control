@@ -2,13 +2,12 @@
 
 import { useMemo, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Activity, Bot, Clock, Cpu, Gauge, KeyRound, MessageSquare, PlugZap, Save, Settings2, Users } from "lucide-react";
+import { Activity, Bot, Cpu, Gauge, KeyRound, MessageSquare, PlugZap, Save, Settings2, Users } from "lucide-react";
 import { AI_CALLS_RANGE, AI_EFFORTS, AI_EFFORT_LABEL, AI_MODELS, aiModel, usdText, type AiEffort, type AiModelDef } from "@/lib/domain/ai";
 import { durationText, formatDateTime } from "@/lib/domain/format";
-import { removeAppClock, setAiEnabled, setAiLimits, setAiModel, setAiUserAccess, setupAppClock, testAi, type AiActionResult } from "@/app/admin/ai/actions";
+import { setAiEnabled, setAiLimits, setAiModel, setAiUserAccess, testAi, type AiActionResult } from "@/app/admin/ai/actions";
 import { EmptyState, Note, SectionCard, SettingRow, Switch, Tabs } from "@/components/primitives";
 import { toneAt } from "@/lib/domain/tones";
-import type { SchedulerStatus } from "@/lib/server/scheduler";
 import { Meter } from "@/components/Meter";
 import { SheetButton, useSheet, TableFrame } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
@@ -20,9 +19,8 @@ import { IconTag } from "@/components/Badge";
 // down the side on a wide screen, as tabs on a small one. General (the key
 // and the switch that opens it to the team), Models (the chat's model and
 // effort, for everyone), Limits (the plant's caps per day and month, steps
-// per question), App clock (what keeps the app's hourly housekeeping going
-// with the app closed), People (who may use it,
-// each one's caps and spend) and Activity (what it was asked).
+// per question), People (who may use it, each one's caps and spend) and
+// Activity (what it was asked).
 
 export interface AiAdminUser {
   id: number;
@@ -171,7 +169,6 @@ const SECTIONS = [
   { id: "general", label: "General", desc: "The key, open to the team", icon: Settings2 },
   { id: "models", label: "Models", desc: "Which Claude, how hard it thinks", icon: Cpu },
   { id: "limits", label: "Limits", desc: "Spend caps, steps per question", icon: Gauge },
-  { id: "clock", label: "App clock", desc: "The hourly housekeeping", icon: Clock },
   { id: "people", label: "People", desc: "Access, caps and spend", icon: Users },
   { id: "activity", label: "Activity", desc: "What it was asked", icon: Activity },
 ] as const;
@@ -182,7 +179,7 @@ function subscribeHash(cb: () => void) {
   return () => window.removeEventListener("hashchange", cb);
 }
 
-export function AiAdmin({ data, clock }: { data: AiAdminData; clock: SchedulerStatus }) {
+export function AiAdmin({ data }: { data: AiAdminData }) {
   // the section lives in the address (#models …), so a refresh stays on it
   const hash = useSyncExternalStore(subscribeHash, () => window.location.hash.slice(1), () => "");
   const section: SectionId = SECTIONS.find((t) => t.id === hash)?.id ?? "general";
@@ -202,11 +199,11 @@ export function AiAdmin({ data, clock }: { data: AiAdminData; clock: SchedulerSt
         {data.updatedBy && <span className="text-xs text-muted ms-auto">Last change by {data.updatedBy}</span>}
       </div>
 
-      <div className="kpi-strip">
-        <Kpi label="Today" value={usdText(data.plantSpentToday)} sub={data.plantDayCap > 0 ? `of ${usdText(data.plantDayCap)} · ${data.plantQuestionsToday} question${data.plantQuestionsToday === 1 ? "" : "s"}` : `${data.plantQuestionsToday} question${data.plantQuestionsToday === 1 ? "" : "s"} · no daily cap`} share={data.plantDayCap > 0 ? data.plantSpentToday / data.plantDayCap : null} />
+      <div className="kpi-strip kpi-strip-ai">
         <Kpi label="This month" value={usdText(data.plantSpent)} sub={data.plantCap > 0 ? `of ${usdText(data.plantCap)}` : "no monthly cap"} share={data.plantCap > 0 ? data.plantSpent / data.plantCap : null} />
-        <Kpi label="Questions this month" value={String(data.plantQuestions)} sub={data.plantQuestions > 0 ? `${usdText(data.plantSpent / data.plantQuestions)} each` : "none yet"} />
+        <Kpi label="Today" value={usdText(data.plantSpentToday)} sub={data.plantDayCap > 0 ? `of ${usdText(data.plantDayCap)} · ${data.plantQuestionsToday} question${data.plantQuestionsToday === 1 ? "" : "s"}` : `${data.plantQuestionsToday} question${data.plantQuestionsToday === 1 ? "" : "s"} · no daily cap`} share={data.plantDayCap > 0 ? data.plantSpentToday / data.plantDayCap : null} />
         <Kpi label="Last month" value={usdText(data.lastMonthSpent)} />
+        <Kpi label="Questions" value={String(data.plantQuestions)} sub={data.plantQuestions > 0 ? `${usdText(data.plantSpent / data.plantQuestions)} each` : "none yet"} />
         <Kpi label="People" value={String(people)} sub={data.enabled ? "with the assistant" : "closed — only you"} />
       </div>
 
@@ -235,16 +232,11 @@ export function AiAdmin({ data, clock }: { data: AiAdminData; clock: SchedulerSt
         <div className="min-w-0 space-y-4">
           {section === "general" && <GeneralSection data={data} />}
           {section === "models" && (
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+            <div className="max-w-3xl">
               <ChatModelCard current={data.chat} />
             </div>
           )}
           {section === "limits" && <LimitsCard data={data} />}
-          {section === "clock" && (
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-              <ClockCard clock={clock} />
-            </div>
-          )}
           {section === "people" && <PeopleCard data={data} />}
           {section === "activity" && <RecentCard data={data} />}
         </div>
@@ -312,9 +304,9 @@ const EFFORT_HINT: Record<AiEffort, string> = {
 /** A model's price, in and out — US dollars per million tokens. */
 function ModelPrice({ m, className = "" }: { m: AiModelDef; className?: string }) {
   return (
-    <span className={`text-xs text-muted tabnum ltr text-end block ${className}`} title="US dollars per million tokens — in / out">
-      ${m.inUsd} / ${m.outUsd}
-      <span className="block">per 1M tokens</span>
+    <span className={`model-price tabnum ltr ${className}`} title="US dollars per million tokens — in / out">
+      <span className="model-price-value">${m.inUsd} / ${m.outUsd}</span>
+      <span className="model-price-unit">per 1M tokens</span>
     </span>
   );
 }
@@ -338,7 +330,7 @@ function ChatModelCard({ current }: { current: { model: string; effort: string }
           r.run(() => setAiModel(fd({ model, effort })));
         }}
       >
-        <fieldset>
+        <fieldset className="min-w-0">
           <legend className="filter-label mb-2">Model</legend>
           <div className="space-y-1.5">
             {AI_MODELS.map((m) => (
@@ -346,17 +338,17 @@ function ChatModelCard({ current }: { current: { model: string; effort: string }
                 <input type="radio" name="model-chat" value={m.id} checked={model === m.id} onChange={() => setModel(m.id)} className="sr-only" />
                 <span className="option-radio" aria-hidden />
                 <span className="flex-1 min-w-0">
-                  <span className="block text-sm font-bold truncate">{m.label}</span>
-                  <span className="block text-xs text-muted truncate">{m.note}</span>
+                  <span className="block text-sm font-bold">{m.label}</span>
+                  <span className="block text-xs text-muted">{m.note}</span>
                 </span>
                 <ModelPrice m={m} className="shrink-0" />
               </label>
             ))}
           </div>
         </fieldset>
-        <fieldset className="mt-4">
+        <fieldset className="mt-4 min-w-0">
           <legend className="filter-label mb-2">Effort</legend>
-          <div className="segmented w-full">
+          <div className="segmented segmented-fit w-full">
             {AI_EFFORTS.map((e) => (
               <button key={e} type="button" onClick={() => setEffort(e)} aria-pressed={effort === e}>
                 {AI_EFFORT_LABEL[e]}
@@ -408,53 +400,6 @@ function LimitsCard({ data }: { data: AiAdminData }) {
         </SettingRow>
         <SaveBar msg={r.msg} pending={r.pending} />
       </form>
-    </SectionCard>
-  );
-}
-
-// ---- App clock ----
-
-/** The app's clock: what runs the hourly housekeeping while nobody has the
- *  app open. */
-function ClockCard({ clock }: { clock: SchedulerStatus }) {
-  const r = useRun();
-  const failing = clock.lastJobRuns.find((x) => x.status !== "succeeded");
-  return (
-    <SectionCard
-      icon={Clock}
-      title="App clock"
-      description="Runs the app's hourly housekeeping — clearing old inbox items, events and expired sessions."
-      end={<span className={`pill ${clock.scheduled ? "pill-ok" : "pill-warn"}`}>{clock.scheduled ? "On time" : "Not set up"}</span>}
-    >
-      <div className="text-sm space-y-1 mb-3">
-        <p className="text-muted">
-          {clock.serverCron
-            ? "The app's own server ticks it every minute, so it keeps time with the app closed."
-            : clock.scheduled
-              ? "The database calls the app every minute through the day and every quarter hour in the small hours, so it keeps time with the app closed."
-              : "Not set up: it ticks only while the app is open somewhere — enough through the working day, not at night."}
-        </p>
-        {clock.lastTickAt && <p className="text-muted">Last tick {when(clock.lastTickAt)}.</p>}
-        {clock.outdated && <p className="text-warn-fg font-semibold">Set up again once: the clock still ticks every minute all night and never clears its run log.</p>}
-        {failing && <p className="text-bad-fg font-semibold">Last run {failing.status}{failing.message ? ` — ${failing.message}` : ""}</p>}
-        {clock.error && <p className="text-bad-fg font-semibold">{clock.error}</p>}
-      </div>
-      {!clock.serverCron && <div className="flex flex-wrap gap-2 items-center">
-        <button
-          type="button"
-          className={`btn btn-sm ${clock.scheduled ? "btn-secondary" : "btn-primary"}`}
-          disabled={r.pending}
-          onClick={() => (!clock.scheduled || confirm("Set the clock up again? It gets a new secret; the old one stops at once.")) && r.run(() => setupAppClock())}
-        >
-          {r.pending ? "Working…" : clock.scheduled ? "Set up again" : "Set up"}
-        </button>
-        {clock.scheduled && (
-          <button type="button" className="btn btn-sm btn-ghost" disabled={r.pending} onClick={() => confirm("Remove the clock? It will then tick only while the app is open somewhere.") && r.run(() => removeAppClock())}>
-            Remove
-          </button>
-        )}
-        <Note msg={r.msg} />
-      </div>}
     </SectionCard>
   );
 }

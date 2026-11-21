@@ -4,14 +4,12 @@ import { getCurrentUser } from "@/lib/server/auth";
 import { getAiSettings, hasApiKey, todayStart } from "@/lib/server/ai/access";
 import { monthStart } from "@/lib/domain/ai";
 import { AiAdmin } from "@/components/AiAdmin";
-import { schedulerStatus } from "@/lib/server/scheduler";
 
 export const metadata = { title: "AI assistant settings — ATC" };
 export const dynamic = "force-dynamic";
 // The AI assistant's settings — the owner's alone: the Claude API key, the
 // chat's model and how hard it thinks, who may use it and how much each may
-// spend a day and a month, what it was asked and what it cost — and the
-// app's clock.
+// spend a day and a month, what it was asked and what it cost.
 export default async function AiAdminPage() {
   const me = await getCurrentUser();
   if (!me) redirect("/login");
@@ -32,14 +30,12 @@ export default async function AiAdminPage() {
     prisma.aiUsage.aggregate({ where: { at: { gte: lastFrom, lt: from } }, _sum: { costUsd: true } }),
     prisma.aiUsage.findMany({ orderBy: { at: "desc" }, take: 60, include: { user: { select: { name: true } } } }),
   ]);
-  const clock = await schedulerStatus();
   const accessOf = new Map(access.map((a) => [a.userId, a]));
   const usageOf = new Map(byUser.map((u) => [u.userId, u]));
   const todayOf = new Map(byUserToday.map((u) => [u.userId, u._sum.costUsd ?? 0]));
 
   return (
     <AiAdmin
-      clock={clock}
       data={{
         hasKey: hasApiKey(),
         enabled: s.enabled,
