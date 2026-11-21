@@ -8,12 +8,14 @@ import { requirePerm } from "@/lib/server/auth";
 import { findPlanForDate } from "@/lib/domain/findPlan";
 import { getPlanWindows, getSettings } from "@/lib/server/data";
 import { getStageSlot } from "@/lib/server/stageSlot";
+import { getDatedSlot } from "@/lib/server/recordingSlot";
+import { parseISODate } from "@/lib/domain/dates";
 import { spreadOverGroup } from "@/lib/domain/groupSpread";
 import { fillOrderedMos } from "@/lib/server/groupRecord";
 import { settleLvBoxRows, takeBackRecorded } from "@/lib/server/takeBack";
 import { mirrorLedgerToCloseoutLog } from "@/lib/server/closeoutMirror";
 import { readBase, shownStageTotal, staleTotalError, typedOnFloor } from "@/lib/domain/trackerEdit";
-import { LV_ITEM, LV_PRESS, isLvChainStage, isLvFloorOnlyStage, isLvFloorStage, isLvStep, lvFloorOnlyRefusal, lvPermKey, type LvStep } from "@/lib/domain/lv";
+import { LV_ITEM, LV_PRESS, LV_STAGES, isLvChainStage, isLvFloorOnlyStage, isLvFloorStage, isLvStep, lvFloorOnlyRefusal, lvPermKey, type LvStage, type LvStep } from "@/lib/domain/lv";
 import { isClosingStage } from "@/lib/domain/constants";
 import { LV_PART_ITEMS, MB_PART_ITEM, isLvItem, isMbKindOverride, isPressItem, lvItemLabel, lvUnitChainError, lvUnitGroupMembers, lvUnitRequired, lvUnitStage, mbKindOf, partsOf, pressRefusalOn } from "@/lib/domain/meterBox";
 import { linePermKey } from "@/lib/domain/permissions";
@@ -61,11 +63,11 @@ async function todaysPlan(stage: LvStep): Promise<{ today: Date; shift: string |
   return { today, shift, planNo };
 }
 
-function writeDelta(tx: Tx, a: { mo: string; bom: string; item: string; stage: LvStep; delta: number; from: number; today: Date; shift: string | null; planNo: number; by: string | null; onFloor: boolean }) {
+function writeDelta(tx: Tx, a: { mo: string; bom: string; item: string; stage: LvStep; delta: number; from: number; today: Date; shift: string | null; planNo: number; by: string | null; onFloor: boolean; photo?: boolean }) {
   return tx.handoverEntry.create({
     data: {
-      date: a.today, shift: a.shift, dept: a.stage, bom: a.bom, mo: a.mo, item: a.item, qty: a.delta, planNo: a.planNo, source: a.onFloor ? "floor" : "tracker",
-      note: a.delta < 0 ? `${a.onFloor ? "floor" : "tracker"} correction: total ${a.from} → ${a.from + a.delta}` : null,
+      date: a.today, shift: a.shift, dept: a.stage, bom: a.bom, mo: a.mo, item: a.item, qty: a.delta, planNo: a.planNo, source: a.photo ? "photo" : a.onFloor ? "floor" : "tracker",
+      note: a.photo ? "read from a photo by the AI, checked before saving" : a.delta < 0 ? `${a.onFloor ? "floor" : "tracker"} correction: total ${a.from} → ${a.from + a.delta}` : null,
       createdBy: a.by,
     },
   });
@@ -204,6 +206,63 @@ export async function recordLvGroupTotal(formData: FormData): Promise<Result> {
   } catch (e) {
     if (e instanceof UserError) return { ok: false, error: e.message };
     return { ok: false, error: userMessage(e, "save the total") };
+  }
+}
+
+/** A photo's row on the LV tracker (app/tracker/photoActions.ts): pieces
+ *  made at one stage, on the day the person picked, on one order or spread
+ *  over a BOM's open orders exactly as the merged row spreads them — filled
+ *  down the plan sheet, each to its own room before the next, the orders on
+ *  hold left out — and refused whole when they do not fit. */
+export async function recordLvPhotoOutput(formData: FormData): Promise<Result> {
+  try {
+    const raw = String(formData.get("stage") ?? "");
+    const bom = String(formData.get("bom") ?? "").trim();
+    const mos = [...new Set(String(formData.get("mos") ?? "").split(",").map((s) => s.trim()).filter(Boolean))];
+    const qty = Number(formData.get("qty"));
+    const dayISO = String(formData.get("date") ?? "");
+    if (!(LV_STAGES as readonly string[]).includes(raw)) return { ok: false, error: "Invalid stage." };
+    const stage = raw as LvStage;
+    const guard = await requirePerm(lvPermKey(stage));
+    if (guard.error) return { ok: false, error: guard.error };
+    if (!bom || mos.length === 0) return { ok: false, error: "No order to record on." };
+    if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: "Enter the pieces made (a whole number above 0)." };
+    if (!parseISODate(dayISO)) return { ok: false, error: "Pick the day." };
+
+    const { date: today, shift } = await getDatedSlot(dayISO);
+    const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
+    const planNo = findPlanForDate(windows, today, settings.leadCut) ?? (windows.length ? Math.max(...windows.map((w) => w.planNo)) : 0);
+    await prisma.plan.upsert({ where: { planNo }, create: { planNo, startDate: today }, update: {} });
+    const by = guard.user?.name ?? null;
+    const alloc = await prisma.$transaction(async (tx) => {
+      await lockOrders(tx, mos);
+      const rows: (NonNullable<Awaited<ReturnType<typeof readLvUnit>>> & { mo: string })[] = [];
+      for (const mo of await fillOrderedMos(tx, mos)) {
+        const cur = await readLvUnit(tx, mo);
+        if (!cur || cur.bom !== bom) throw new LvRefused(`${mo} is not an LV order of ${bom} any more — read the photo again.`);
+        rows.push({ ...cur, mo });
+      }
+      const onHold = rows.filter((r) => r.hold.onHold).map((r) => r.mo);
+      if (rows.length === 1 && onHold.length === 1) throw new LvRefused(holdRefusal(rows[0].mo));
+      const allHeld = groupHoldRefusal(bom, rows.map((r) => r.mo), onHold);
+      if (allHeld) throw new LvRefused(allHeld);
+      const spread = spreadOverGroup(lvUnitGroupMembers(rows, stage), qty);
+      if (spread.left > 0) {
+        throw new LvRefused(`Only ${spread.fits} fit${rows.length > 1 ? ` across the ${rows.length} orders of ${bom}` : ` on ${rows[0].mo}`} at ${stage.toLowerCase()} (the stage before it, or the order quantity, is the limit) — nothing was saved.${heldNote(onHold)}`);
+      }
+      for (const a of spread.alloc) {
+        const r = rows.find((x) => x.mo === a.mo)!;
+        await recordDelta(tx, { mo: a.mo, bom, item: LV_ITEM, stage, delta: a.qty, from: lvUnitStage(r, LV_ITEM, stage), today, shift, planNo, by, onFloor: false, photo: true }, !!r.parts);
+      }
+      return spread.alloc;
+    }, { timeout: 30_000 });
+    for (const p of PATHS) revalidatePath(p);
+    const on = alloc.length === 1 ? alloc[0].mo : `${bom} (${alloc.length} orders)`;
+    await emitEvent({ type: "output.recorded", subject: on, summary: outputSentence({ qty, item: "panels", on, stage }), data: { dept: stage, bom, mos, item: LV_ITEM, qty } });
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof UserError) return { ok: false, error: e.message };
+    return { ok: false, error: userMessage(e, "save the output") };
   }
 }
 

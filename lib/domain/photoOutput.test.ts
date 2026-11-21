@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PHOTO_READ_FORMAT, matchMo, ordersOfBom, photoDept, photoItem, photoQty, photoReadOutput, photoReadPrompt, photoRowIssue, photoRows, photoSheetDate, photoReadFailure, type PhotoOrder } from "./photoOutput";
+import { PHOTO_READ_FORMAT, matchMo, photoMatch, photoReadFormat, resolvePhotoTarget, ordersOfBom, photoDept, photoItem, photoQty, photoReadOutput, photoReadPrompt, photoRowIssue, photoRows, photoSheetDate, photoReadFailure, type PhotoOrder } from "./photoOutput";
 
 const orders: PhotoOrder[] = [
   { mo: "MO-26001", bom: "14002E13M13", kva: "500", required: 10, onHold: false },
@@ -48,37 +48,68 @@ describe("matchMo / ordersOfBom", () => {
   });
 });
 
+describe("resolvePhotoTarget / photoMatch", () => {
+  it("reads an MO as that order and a BOM as its open orders, in their order", () => {
+    expect(resolvePhotoTarget("mo-26002", orders)).toEqual({ kind: "mo", code: "MO-26002", bom: "14002E13M13", mos: ["MO-26002"], held: [] });
+    expect(resolvePhotoTarget("14002E13M13", orders)).toMatchObject({ kind: "bom", code: "14002E13M13", mos: ["MO-26001", "MO-26002"] });
+  });
+  it("finds the code among the words written beside it", () => {
+    expect(resolvePhotoTarget("14002E13M13 400", orders)?.kind).toBe("bom");
+  });
+  it("names the orders on hold", () => {
+    expect(resolvePhotoTarget("12011E14M12", orders)).toMatchObject({ mos: ["MO-26113"], held: ["MO-26113"] });
+  });
+  it("is null for nothing open", () => expect(resolvePhotoTarget("40013E11M11", orders)).toBeNull());
+  it("colours green, yellow, red", () => {
+    expect(photoMatch({ target: "MO-26001", unsure: false }, orders)).toBe("sure");
+    expect(photoMatch({ target: "MO-26001", unsure: true }, orders)).toBe("unsure");
+    expect(photoMatch({ target: "40013E11M11", unsure: false }, orders)).toBe("none");
+  });
+});
+
 describe("photoRowIssue", () => {
-  const ok = { mo: "MO-26001", item: "TN" as const, dept: "Welding" as const, qty: 3 };
-  it("passes a full row", () => expect(photoRowIssue(ok, orders, all)).toBeNull());
+  const ok = { target: "MO-26001", item: "TN" as const, dept: "Welding", qty: 3 };
+  it("passes a full row, on an MO or on a BOM", () => {
+    expect(photoRowIssue(ok, orders, all)).toBeNull();
+    expect(photoRowIssue({ ...ok, target: "14002E13M13" }, orders, all)).toBeNull();
+  });
   it("asks for what is missing", () => {
-    expect(photoRowIssue({ ...ok, mo: "" }, orders, all)).toMatch(/MO/);
+    expect(photoRowIssue({ ...ok, target: "" }, orders, all)).toMatch(/MO or the BOM/);
+    expect(photoRowIssue({ ...ok, target: "40013E11M11" }, orders, all)).toMatch(/matches no open order or BOM/);
     expect(photoRowIssue({ ...ok, item: "" }, orders, all)).toMatch(/component/);
     expect(photoRowIssue({ ...ok, dept: "" }, orders, all)).toMatch(/department/);
     expect(photoRowIssue({ ...ok, qty: 0 }, orders, all)).toMatch(/pieces/);
   });
   it("refuses an order on hold, a department not the person's, the core frame painted", () => {
-    expect(photoRowIssue({ ...ok, mo: "MO-26113" }, orders, all)).toMatch(/on hold/);
+    expect(photoRowIssue({ ...ok, target: "MO-26113" }, orders, all)).toMatch(/on hold/);
+    expect(photoRowIssue({ ...ok, target: "12011E14M12" }, orders, all)).toMatch(/Every open order .* on hold/);
     expect(photoRowIssue(ok, orders, ["Cut"])).toMatch(/do not record/);
     expect(photoRowIssue({ ...ok, item: "CF", dept: "Painting" }, orders, all)).toMatch(/shot blasted/);
+  });
+  it("needs no component on the LV line, and speaks of stages", () => {
+    expect(photoRowIssue({ target: "MO-26001", item: "", dept: "Bending", qty: 2 }, orders, ["Punching", "Bending"], "LV")).toBeNull();
+    expect(photoRowIssue({ target: "MO-26001", item: "", dept: "", qty: 2 }, orders, ["Bending"], "LV")).toMatch(/stage/);
   });
 });
 
 describe("photoRows", () => {
-  it("turns the model's lines into rows to check", () => {
+  it("keeps the code as read — matched or not — and its words", () => {
     const rows = photoRows([
       { mo: "mo-26002", item: "tn", dept: "Weld", qty: 4, text: "26002 TN 4", sure: true },
       { bom: "14002E13M13", item: "CB", dept: "Welding", qty: 2, sure: false },
+      { mo: "", bom: "40013E11M11", item: "TC", dept: "Cut", qty: 1, sure: true },
       { mo: "MO-99999", item: "TC", dept: "Cut", qty: 1, sure: true },
-      { item: "TC", dept: "", qty: 1, sure: true },
-    ], orders, all);
-    expect(rows[0]).toMatchObject({ mo: "MO-26002", bom: "14002E13M13", item: "TN", dept: "Welding", qty: 4, issue: null, unsure: false });
-    // a BOM alone goes on its first open order — changed in the popup if need be
-    expect(rows[1]).toMatchObject({ mo: "MO-26001", unsure: true, issue: null });
-    expect(rows[2].mo).toBe("");
-    expect(rows[2].issue).toMatch(/MO-99999 matches no open order/);
-    expect(rows[3].issue).toMatch(/MO/);
+    ], orders);
+    expect(rows[0]).toMatchObject({ target: "MO-26002", item: "TN", dept: "Welding", qty: 4, unsure: false });
+    expect(rows[1]).toMatchObject({ target: "14002E13M13", unsure: true });
+    expect(rows[2].target).toBe("40013E11M11");
+    expect(rows[3].target).toBe("MO-99999");
     expect(new Set(rows.map((r) => r.key)).size).toBe(4);
+  });
+  it("reads the panels' stages on the LV line, with no component", () => {
+    const [r] = photoRows([{ mo: "MO-26001", item: "TN", dept: "ثني", qty: 3, sure: true }], orders, "LV");
+    expect(r).toMatchObject({ item: "", dept: "Bending" });
+    expect(photoDept("Punch", "LV")).toBe("Punching");
   });
 });
 
@@ -94,6 +125,11 @@ describe("photoSheetDate / photoReadPrompt", () => {
     expect(p).toContain("MO-26001\t14002E13M13");
     expect(p).toContain("records: Welding");
     expect(p).toContain("2026-11-21");
+    expect(photoReadPrompt({ orders, depts: ["Bending"], dayISO: "2026-11-21", line: "LV" })).toContain("Punching");
+  });
+  it("asks the LV read for its stages", () => {
+    const f = photoReadFormat("LV") as { schema: { properties: { rows: { items: { properties: { dept: { enum: string[] } } } } } } };
+    expect(f.schema.properties.rows.items.properties.dept.enum).toEqual(["Punching", "Bending", "Painting"]);
   });
 });
 

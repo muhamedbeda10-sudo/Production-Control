@@ -67,6 +67,8 @@ export default async function TrackerPage({
     // the panels' Delivered is typed here too, behind its own key
     const lvStages: LvChainStage[] = user ? ([...LV_TRACKER_STAGES, LV_DELIVERED] as LvChainStage[]).filter((s) => hasPerm(user, lvPermKey(s)) && (s !== LV_DELIVERED || sees.delivered)) : [];
     const [lvRows, lvPrefs] = await Promise.all([sees.closeout ? getLvTrackerWithCloseout() : getLvTracker(), getUserPrefs(user?.id, LV_TRACKER_PREF_KEYS)]);
+    // "Read a photo": the stages this person records, when the AI is open to them
+    const photoStages = user && (await aiVisibleFor(user)) ? photoDeptsOf(user, "LV") : [];
     return (
       <>
         <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />
@@ -80,6 +82,7 @@ export default async function TrackerPage({
           seeCloseout={sees.closeout}
           seeDelivered={sees.delivered}
           prefs={lvPrefs}
+          photoStages={photoStages}
           head={<>
             <PageHead title="Plan Tracker" sub="One row per panel or meter box order, every stage" />
           </>}
