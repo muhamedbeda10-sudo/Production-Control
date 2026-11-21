@@ -105,7 +105,7 @@ export function UserMenu({ user }: {
         aria-expanded={open}
         aria-label={`${user.name} — account menu`}
         title={user.name}
-        className={`relative block rounded-full ring-2 transition-shadow ${open ? "ring-white/70" : "ring-transparent hover:ring-white/40"}`}
+        className={`relative block rounded-full ring-2 transition-shadow ${open ? "ring-[var(--brand)]" : "ring-transparent hover:ring-[var(--border-strong)]"}`}
       >
         <Avatar id={user.id} name={user.name} url={user.avatarUrl} />
       </button>

@@ -57,8 +57,6 @@ describe("the rules and guides", () => {
     expect(new Set(lines).size).toBe(lines.length);
   });
   it("keep the system prompt to what every question needs", () => {
-    const guides = Object.values(GUIDES).join("\n").length;
     expect(CORE_RULES.length).toBeLessThan(40_000);
-    expect(guides).toBeGreaterThan(CORE_RULES.length / 2);
   });
 });

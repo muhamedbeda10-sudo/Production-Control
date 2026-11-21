@@ -43,7 +43,7 @@ const nextConfig: NextConfig = {
       static: 300,
     },
   },
-  // the printed daily report is gone; a bookmark to it opens the cockpit.
+  // the printed daily report is gone; a bookmark to it opens the app.
   // The Material and Consumables dashboards are gone too: a bookmark to one
   // opens the screen it read.
   async redirects() {
@@ -51,6 +51,8 @@ const nextConfig: NextConfig = {
       { source: "/report", destination: "/", permanent: true },
       { source: "/dashboards/consumables", destination: "/consumables", permanent: true },
       { source: "/dashboards/material", destination: "/material", permanent: true },
+      // the dashboards were taken off to be built again: a bookmark to one opens the app
+      { source: "/dashboards/:path*", destination: "/", permanent: false },
       { source: "/analytics", destination: "/material", permanent: true },
     ];
   },

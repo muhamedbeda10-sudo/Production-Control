@@ -20,8 +20,8 @@ import { IconTag } from "@/components/Badge";
 // down the side on a wide screen, as tabs on a small one. General (the key
 // and the switch that opens it to the team), Models (the chat's model and
 // effort, for everyone), Limits (the plant's caps per day and month, steps
-// per question), App clock (what keeps the app's hourly housekeeping and the
-// KPI trend's daily point going with the app closed), People (who may use it,
+// per question), App clock (what keeps the app's hourly housekeeping going
+// with the app closed), People (who may use it,
 // each one's caps and spend) and Activity (what it was asked).
 
 export interface AiAdminUser {
@@ -171,7 +171,7 @@ const SECTIONS = [
   { id: "general", label: "General", desc: "The key, open to the team", icon: Settings2 },
   { id: "models", label: "Models", desc: "Which Claude, how hard it thinks", icon: Cpu },
   { id: "limits", label: "Limits", desc: "Spend caps, steps per question", icon: Gauge },
-  { id: "clock", label: "App clock", desc: "Housekeeping and the KPIs' daily point", icon: Clock },
+  { id: "clock", label: "App clock", desc: "The hourly housekeeping", icon: Clock },
   { id: "people", label: "People", desc: "Access, caps and spend", icon: Users },
   { id: "activity", label: "Activity", desc: "What it was asked", icon: Activity },
 ] as const;
@@ -414,8 +414,8 @@ function LimitsCard({ data }: { data: AiAdminData }) {
 
 // ---- App clock ----
 
-/** The app's clock: what runs the hourly housekeeping and the KPI trend's
- *  daily point while nobody has the app open. */
+/** The app's clock: what runs the hourly housekeeping while nobody has the
+ *  app open. */
 function ClockCard({ clock }: { clock: SchedulerStatus }) {
   const r = useRun();
   const failing = clock.lastJobRuns.find((x) => x.status !== "succeeded");
@@ -423,7 +423,7 @@ function ClockCard({ clock }: { clock: SchedulerStatus }) {
     <SectionCard
       icon={Clock}
       title="App clock"
-      description="Runs the app's hourly housekeeping — clearing old inbox items, events and expired sessions — and adds the KPI trend's point for each day."
+      description="Runs the app's hourly housekeeping — clearing old inbox items, events and expired sessions."
       end={<span className={`pill ${clock.scheduled ? "pill-ok" : "pill-warn"}`}>{clock.scheduled ? "On time" : "Not set up"}</span>}
     >
       <div className="text-sm space-y-1 mb-3">

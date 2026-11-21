@@ -86,34 +86,3 @@ export const PINNED_LINE = {
 export function pinnedLine(path: string): ProductLine | null {
   return (PINNED_LINE as Record<string, ProductLine>)[path] ?? null;
 }
-
-/** The screens that show BOTH lines on one page — the plant's dashboard (the
- *  plan and the floor), a section per line. They take no line of their own:
- *  proxy.ts sends an address naming one to that line's section (#tr, #lv),
- *  and no line is carried onto them or from them. */
-/** How each of them takes a line an address names: the dashboard opens at
- *  its section (#tr, #lv); the old Production address sets its line switch
- *  (?scope=) on its way to the dashboard. */
-const LINE_ON_BOTH: Record<string, "section" | "scope"> = { "/": "section", "/dashboards/production": "scope" };
-export const BOTH_LINES: ReadonlySet<string> = new Set(Object.keys(LINE_ON_BOTH));
-
-/** A screen that shows both lines, told of a line (an older link, a
- *  bookmark): the address it is shown at — the line's section, or its own
- *  switch — with the line parameter gone and the rest kept. */
-export function bothLinesAddress(url: URL, line: ProductLine | null): URL {
-  const to = new URL(url);
-  to.searchParams.delete(LINE_PARAM);
-  if (!line) return to;
-  if (LINE_ON_BOTH[to.pathname] === "scope") { if (!to.searchParams.has("scope")) to.searchParams.set("scope", line); }
-  else if (!to.hash) to.hash = lineSection(line);
-  return to;
-}
-
-/** A line's section on a screen that shows both — the anchor a link opens at. */
-export type LineSection = "tr" | "lv";
-export const lineSection = (line: ProductLine): LineSection => (line === "LV" ? "lv" : "tr");
-
-/** Whether a screen (a path, or an href with its query) shows both lines. */
-export function showsBothLines(href: string): boolean {
-  return BOTH_LINES.has(href.split(/[?#]/)[0] || "/");
-}

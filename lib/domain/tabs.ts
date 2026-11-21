@@ -58,14 +58,10 @@ export const TABS: TabDef[] = [
 
   { id: "material", label: "Material", paths: ["/material"] },
   // Consumables is a place of the Material tab, still switched on or off on its own
-  // each dashboard of the Dashboards tab is seen with the screen it reads
-  { id: "closeout", label: "Closed log (Plan Tracker) and its dashboard", paths: ["/closeout", "/dashboards/closeout"] },
+  { id: "closeout", label: "Closed log (Plan Tracker)", paths: ["/closeout"] },
   { id: "consumables", label: "Material · Consumables", paths: ["/consumables"] },
-  // the dashboard's Production section is the shift log's figures
-  { id: "shifts", label: "Shifts (and the dashboard's Production section)", paths: ["/shifts"] },
+  { id: "shifts", label: "Shifts", paths: ["/shifts"] },
 
-  // the id stays "dashboard": an account the home page was switched off for keeps it off
-  { id: "dashboard", label: "Dashboards · Planning & Production (home)", paths: ["/"] },
   // the id stays "tracker": the transformers' sheets (monthly and weekly), and the route when the address names no line
   { id: "tracker", label: "Plan Tracker — Transformers", paths: ["/tracker"] },
   // parts of the transformers' sheets, each switched off on its own (trackerPartsSeen) — no screen of their own
@@ -158,23 +154,15 @@ export function seesOnAnyLine(hidden: ReadonlySet<string>, pathname: string): bo
 /** Whether someone sees the Plan Tracker of either line. */
 export const seesAnyTracker = (hidden: ReadonlySet<string>): boolean => seesOnAnyLine(hidden, "/tracker");
 
-/** A screen that holds another tab's figures is seen with that tab too: the
- *  home page is the plan (its own tab) and the floor's Production section
- *  (Shifts'), so an account that sees Shifts keeps the Production figures
- *  with the home page off — the page then shows that section alone. */
-const ALSO_SEEN_WITH: Readonly<Record<string, string>> = { dashboard: "shifts" };
-
 export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?: ProductLine | null): boolean {
   const t = tabForPath(pathname, line);
-  if (!t || !hidden.has(t.id)) return true;
-  const also = ALSO_SEEN_WITH[t.id];
-  return !!also && !hidden.has(also);
+  return !t || !hidden.has(t.id);
 }
 
 /** Where to send someone whose screen is off: the first one they see, in
  *  the order the menu reads; null when every one is off. */
 export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
-  const order = ["tracker", TRACKER_LV_TAB, "dashboard", "material", "closeout", "consumables", "handover", "shifts"];
+  const order = ["tracker", TRACKER_LV_TAB, "material", "closeout", "consumables", "handover", "shifts"];
   // a right with no screen of its own is never a place to land
   const pick = [...order.map((id) => TABS.find((t) => t.id === id)!), ...TABS].find((t) => !hidden.has(t.id) && t.paths.length > 0);
   if (!pick) return null;

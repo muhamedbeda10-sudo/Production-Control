@@ -409,12 +409,11 @@ export function questionContext(o: {
   now: Date;
   /** The chat keeps a working what-if scenario (keep_scenario). */
   workingScenario?: boolean;
-  /** The line the screen shows, or "both" on a screen that shows both lines (showsBothLines). */
-  line?: "TR" | "LV" | "both";
+  /** The line the screen shows. */
+  line?: "TR" | "LV";
 }): string {
   const lines = [`Asked by ${o.askedBy} on ${FACTORY_CLOCK.format(o.now)}, Cairo time.`];
-  if (o.line === "both") lines.push("The person is on a page that shows both production lines (the plant dashboards: the plant's figures, then a section per line). Read both lines by default for this question (line all where a tool takes it) unless the person asks about one; say which line each figure is.");
-  else if (o.line) lines.push(`The app's selected production line is ${o.line === "LV" ? "LV panels (including meter boxes)" : "TR transformers"}. Use that line by default for this question unless the person explicitly asks for the other line or both. Filter SQL by the correct line; pass line explicitly to tools that accept it.`);
+  if (o.line) lines.push(`The app's selected production line is ${o.line === "LV" ? "LV panels (including meter boxes)" : "TR transformers"}. Use that line by default for this question unless the person explicitly asks for the other line or both. Filter SQL by the correct line; pass line explicitly to tools that accept it.`);
   lines.push("You only read and answer: you change nothing for this person.");
   if (o.workingScenario) {
     lines.push("This chat keeps a working what-if scenario (kept with keep_scenario earlier): simulate_scenario, keep_scenario, compare_scenarios and plan_for_deadlines start from it unless told otherwise (from: plant starts afresh). Read it with simulate_scenario before you describe it.");

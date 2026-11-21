@@ -12,3 +12,10 @@ export const THEME_INIT_SCRIPT = `(function(){var m=window.matchMedia?window.mat
 // played here already (SPLASH_KEY there) — and where the browser keeps
 // nothing, so it does not play at every visit.
 export const SPLASH_INIT_SCRIPT = `(function(){try{if(localStorage.getItem("ai-splash")){document.documentElement.dataset.splash="off"}}catch(e){document.documentElement.dataset.splash="off"}})()`;
+
+// The sidebar's width (components/AppNav.tsx): folded down to its icons or
+// open with its names, as last left on this browser — applied before paint so
+// the page does not jump sideways on load. html[data-side="mini"] is the
+// folded one (app/globals.css, --side-w).
+export const SIDE_KEY = "side";
+export const SIDE_INIT_SCRIPT = `(function(){try{if(localStorage.getItem("${SIDE_KEY}")==="mini"){document.documentElement.dataset.side="mini"}}catch(e){}})()`;

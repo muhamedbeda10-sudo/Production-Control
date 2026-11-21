@@ -2,8 +2,7 @@ import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/db";
 
-// The app's clock (lib/server/clock.ts: the hourly housekeeping and the KPIs'
-// daily point). On a free plan the deployment's own cron runs once a
+// The app's clock (lib/server/clock.ts: the hourly housekeeping). On a free plan the deployment's own cron runs once a
 // day, so the database keeps the time instead: Supabase's pg_cron calls the
 // tick endpoint through pg_net, with a secret. The secret and the address live
 // in Supabase Vault (encrypted, as Supabase recommends), the job reads them

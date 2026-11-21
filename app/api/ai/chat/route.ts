@@ -7,7 +7,6 @@ import { toolsFor } from "@/lib/server/ai/tools";
 import { AI_DENY_TEXT, AI_MAX_QUESTION, costUsd, questionContext } from "@/lib/domain/ai";
 import { aiPageContext } from "@/lib/domain/aiScreen";
 import { getActiveLine } from "@/lib/server/line";
-import { pageLineOf } from "@/lib/domain/planningDashboard";
 import { reserveChatTurn } from "@/lib/server/ai/chatReservation";
 import { factoryDayISO } from "@/lib/domain/dates";
 import type { WorkingScenario } from "@/lib/server/ai/tools/types";
@@ -101,8 +100,7 @@ export async function POST(request: Request) {
       askedBy: user.name,
       now,
       workingScenario: working.scenario !== null,
-      // a plant dashboard shows both lines (or Planning one line's scope), whatever line the person's screens open on
-      line: pageLineOf(page) ?? line,
+      line,
     });
 
     const enc = new TextEncoder();

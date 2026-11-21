@@ -70,7 +70,7 @@ describe("the colours", () => {
     expect(toneOfFill(TONE_LOOK.bad.fill)).toBe("bad");
     expect(toneOfFill("FFDCEFE4")).toBe("ok");
     expect(toneOfFill("FFF2CC")).toBe("warn");
-    expect(toneOfFill("f2f4f3")).toBeNull();
+    expect(toneOfFill("f6f7f9")).toBeNull();
     expect(toneOfFill(undefined)).toBeNull();
   });
 });
