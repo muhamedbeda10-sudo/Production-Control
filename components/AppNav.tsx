@@ -132,10 +132,6 @@ const DRAWER_VIEWS: Item[] = [
   { href: "/shifts?view=downtime", label: "Machine stops", icon: Wrench },
   { href: "/handover", label: "Daily log", icon: BookOpenCheck },
   { href: "/closeout", label: "Closed log", icon: Boxes },
-<<<<<<< HEAD
-=======
-  { href: "/physical", label: "Physical Material", icon: Warehouse },
->>>>>>> c61c163e67dfd9cac70cf2bf0cb26f77f98e43e1
   { href: "/consumables", label: "Consumables", icon: PackageMinus },
 ];
 
