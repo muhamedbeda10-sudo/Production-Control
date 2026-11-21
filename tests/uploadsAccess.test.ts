@@ -1,19 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // ---- who may open a stored photo or file ------------------------------------
-// Nobody signed out; a task's file only for its giver and people; the team
-// chat's old files (the chat is gone) for nobody; never cached by a shared cache; and a
-// name that is not one the app made answers "not found".
+// Nobody signed out; the team chat's and the tasks' old files (both gone)
+// for nobody; never cached by a shared cache; and a name that is not one the
+// app made answers "not found".
 
 const h = vi.hoisted(() => ({
   me: null as { id: number; isOwner: boolean } | null,
-  queryRaw: vi.fn(),
   get: vi.fn(),
   readFile: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: { $queryRaw: h.queryRaw } }));
 vi.mock("@/lib/server/auth", () => ({ getCurrentUser: async () => h.me }));
 vi.mock("@vercel/blob", async (orig) => ({ ...(await orig<typeof import("@vercel/blob")>()), get: h.get }));
 vi.mock("node:fs/promises", async (orig) => ({ ...(await orig<typeof import("node:fs/promises")>()), readFile: h.readFile }));
@@ -48,11 +46,8 @@ describe("serveUpload (the app's own folder)", () => {
     expect(r.headers.get("Content-Security-Policy")).toMatch(/sandbox/);
   });
 
-  it("gives a task file only to the task's giver or people", async () => {
-    h.queryRaw.mockResolvedValue([]);
-    expect((await serveUpload("tasks", "1-abc.xlsx")).status).toBe(404);
-    h.queryRaw.mockResolvedValue([{ id: 4 }]);
-    const r = await serveUpload("tasks", "1-abc.xlsx");
+  it("downloads what is not a photo or a PDF rather than opening it", async () => {
+    const r = await serveUpload("notes", "1-abc.xlsx");
     expect(r.status).toBe(200);
     expect(r.headers.get("Content-Disposition")).toMatch(/^attachment/);
   });
@@ -77,8 +72,9 @@ describe("servePrivateBlob (/files/…)", () => {
     expect(r.headers.get("Cache-Control")).toMatch(/^private/);
   });
 
-  it("serves none of the team chat's old files — the chat is gone", async () => {
+  it("serves none of the team chat's or the tasks' old files — both are gone", async () => {
     expect((await servePrivateBlob(["chat", "1-a-XYZ.pdf"])).status).toBe(404);
+    expect((await servePrivateBlob(["tasks", "1-a-XYZ.pdf"])).status).toBe(404);
     expect(h.get).not.toHaveBeenCalled();
   });
 

@@ -420,7 +420,6 @@ export const AI_AREA_LABEL: Record<AiArea, string> = {
   imports: "imports of files attached in this chat (plans, the Daily log, Material)",
   automations: "automations — scheduled reports, watched conditions and instant alerts on what happens in the app",
   dashboards: "the dashboards' layout for everyone (edit_dashboard: hide, show and move their tiles and charts, add charts of your own from a query, hide filters and set their defaults)",
-  tasks: "tasks — giving them, and reporting on and reviewing the person's own",
   playbook: "the plant's playbook",
   stores: "the assistant's own tables (stores) — making them, their columns and rules, and adding, changing and removing their rows",
   users: "users and permissions (the owner's)",
@@ -558,7 +557,7 @@ export function loopQuestion(kind: LoopKind, o: { language: "Arabic" | "English"
       return [
         "The nightly data guard found this in today's records:",
         o.guardReport ?? "",
-        "For each finding: say in a line what is probably wrong and the fix. Where a tool fixes it, prepare the fix — a double entry deleted (delete_log_entries), an entry corrected (update_log_entry) — each waits for approval; never guess a figure: a correction needs the right number from the data, else it is a task. Where a person must act — a shift day not saved, a stop to close, a return to re-deliver, a close-out row waiting for its ERP MO or for its MO to be closed on the ERP (the log is kept by hand — never type an MO or tick a row yourself here), a figure only they know — give them a task with create_task (the person who recorded it where the finding names one, else the department's usual recorder from the Daily log; the owner when nobody fits), due tomorrow, short and concrete. One task per person at most: list their items in it.",
+        "For each finding: say in a line what is probably wrong and the fix. Where a tool fixes it, prepare the fix — a double entry deleted (delete_log_entries), an entry corrected (update_log_entry) — each waits for approval; never guess a figure: a correction needs the right number from the data, else it is a message to the person who knows it. Where a person must act — a shift day not saved, a stop to close, a return to re-deliver, a close-out row waiting for its ERP MO or for its MO to be closed on the ERP (the log is kept by hand — never type an MO or tick a row yourself here), a figure only they know — send them a message with send_message (the person who recorded it where the finding names one, else the department's usual recorder from the Daily log; the owner when nobody fits), short and concrete. One message per person at most: list their items in it.",
         "End with one line per kind of finding: how many, fixed or given to whom. " + lang,
       ].join("\n");
   }

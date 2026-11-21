@@ -16,7 +16,7 @@ import { APP_EVENTS, APP_EVENT_TYPES } from "@/lib/domain/appEvents";
 
 // Making an automation without the chat: WHEN (at times, when the data
 // matches, the moment something happens) → THEN (a message, the assistant's
-// report, changes to approve, a task) → TO WHOM — with a preview of what it
+// report, changes to approve) → TO WHOM — with a preview of what it
 // would do before it is saved. The ready-made ones fill it in.
 
 export interface BuilderPeople {
@@ -31,7 +31,6 @@ const TRIGGERS: { id: AutomationTrigger; label: string }[] = [
 ];
 const ACTIONS: { id: AutomationAction; label: string; hint: string }[] = [
   { id: "notify", label: "A message", hint: "Sent as written — no AI, no cost." },
-  { id: "task", label: "A task", hint: "Given to the people below (none: you) — one for each new row. No AI, no cost." },
   { id: "report", label: "The assistant's report", hint: "It reads the live data each time and writes it up." },
   { id: "act", label: "Changes to approve", hint: "It prepares changes; they wait in your inbox for your click." },
 ];
@@ -67,8 +66,6 @@ function draftOf(c: Partial<AutomationConfig> | AutomationInput): Draft {
     message: c.message ?? "",
     prompt: c.prompt ?? "",
     recipientIds: [...(c.recipientIds ?? [])],
-    taskDueDays: c.taskDueDays ?? 1,
-    taskUrgent: c.taskUrgent ?? false,
     escalateAfterMin: c.escalateAfterMin ?? null,
     includeCurrent: false,
   };
@@ -82,8 +79,7 @@ function inputOf(d: Draft): AutomationInput & { includeCurrent?: boolean } {
       ? { conditionSql: d.conditionSql, checkEveryMin: d.checkEveryMin, activeFrom: d.limitHours ? d.activeFrom : null, activeTo: d.limitHours ? d.activeTo : null, escalateAfterMin: d.escalateAfterMin, includeCurrent: d.includeCurrent }
       : {}),
     ...(d.trigger === "event" ? { eventTypes: d.eventTypes, eventActorIds: d.eventActorIds, eventMatch: d.eventMatch || null } : {}),
-    ...(d.action === "notify" || d.action === "task" ? { message: d.message } : { prompt: d.prompt }),
-    ...(d.action === "task" ? { taskDueDays: d.taskDueDays, taskUrgent: d.taskUrgent } : {}),
+    ...(d.action === "notify" ? { message: d.message } : { prompt: d.prompt }),
   };
 }
 
@@ -225,19 +221,11 @@ export function AutomationBuilder({ id, initial, people, onClose, onSaved }: {
             {ACTIONS.map((a) => <button key={a.id} type="button" aria-pressed={d.action === a.id} onClick={() => set("action", a.id)}>{a.label}</button>)}
           </div>
           <p className="text-xs text-muted">{ACTIONS.find((a) => a.id === d.action)?.hint}</p>
-          {d.action === "notify" || d.action === "task" ? (
+          {d.action === "notify" ? (
             <>
               <textarea className="w-full" dir="auto" rows={4} maxLength={AUTOMATION_LIMITS.text} value={d.message} onChange={(e) => set("message", e.target.value)}
-                placeholder={d.action === "task" ? "The task's title on the first line\nWhat to do after it" : "The message — Markdown"} aria-label={d.action === "task" ? "The task" : "The message"} />
-              <p className="text-xs text-muted">Blanks: {"{name}"} {"{count}"}{d.trigger === "condition" ? (d.action === "task" ? " and each row's {column}" : " {rows} and each row's {column}") : ""}{d.trigger === "event" ? " {who} {what} {about} {detail} {when}" : ""}.</p>
-              {d.action === "task" && (
-                <div className="flex flex-wrap items-center gap-3 text-sm">
-                  <label className="inline-flex items-center gap-1.5">Due in
-                    <input type="number" className="w-16 text-end tabnum" min={0} max={AUTOMATION_LIMITS.taskDueDays} value={d.taskDueDays} onChange={(e) => e.target.value !== "" && set("taskDueDays", Math.max(0, Math.round(Number(e.target.value))))} /> working days
-                  </label>
-                  <span className="inline-flex items-center gap-1.5"><Switch on={d.taskUrgent} onChange={(v) => set("taskUrgent", v)} label="Urgent" size="sm" /> urgent</span>
-                </div>
-              )}
+                placeholder="The message — Markdown" aria-label="The message" />
+              <p className="text-xs text-muted">Blanks: {"{name}"} {"{count}"}{d.trigger === "condition" ? " {rows} and each row's {column}" : ""}{d.trigger === "event" ? " {who} {what} {about} {detail} {when}" : ""}.</p>
             </>
           ) : (
             <textarea className="w-full" dir="auto" rows={4} maxLength={AUTOMATION_LIMITS.text} value={d.prompt} onChange={(e) => set("prompt", e.target.value)}
@@ -247,7 +235,7 @@ export function AutomationBuilder({ id, initial, people, onClose, onSaved }: {
 
         {d.action !== "act" && (
           <fieldset>
-            <legend className="modal-section-title w-full mb-1">{d.action === "task" ? "Given to" : "To"} <span className="font-normal text-muted">(none: you)</span></legend>
+            <legend className="modal-section-title w-full mb-1">To <span className="font-normal text-muted">(none: you)</span></legend>
             <Chips label="Recipients" items={people} on={d.recipientIds} toggle={(v) => set("recipientIds", flip(d.recipientIds, v as number))} />
           </fieldset>
         )}

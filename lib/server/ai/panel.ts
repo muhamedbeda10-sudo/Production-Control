@@ -91,11 +91,11 @@ export async function inboxCounts(userId: number): Promise<Record<InboxTab, numb
 }
 
 /** A person's inbox, newest first, with the changes proposed in it — theirs
- *  to decide. A task's news is not listed: it is read on the task. */
+ *  to decide. */
 export async function inboxData(userId: number): Promise<{ items: InboxItemView[]; actions: AiActionView[]; unread: Record<InboxTab, number> }> {
   await expireProposals();
   const [rows, unread] = await Promise.all([
-    prisma.aiInboxItem.findMany({ where: { userId, kind: { not: "task" } }, orderBy: { id: "desc" }, take: INBOX_SHOWN }),
+    prisma.aiInboxItem.findMany({ where: { userId }, orderBy: { id: "desc" }, take: INBOX_SHOWN }),
     inboxCounts(userId),
   ]);
   const ids = [...new Set(rows.flatMap((r) => r.actionIds))];

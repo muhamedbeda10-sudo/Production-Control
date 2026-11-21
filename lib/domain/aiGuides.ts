@@ -25,7 +25,7 @@ export const AI_GUIDE_TOPICS: Readonly<Record<Exclude<AiDomain, "core">, string>
     "steel and the nesting (MATERIAL) sheet, its history, an MO's material, the close-out log (kept by hand), consumables",
   reports:
     "Excel files, PDFs and printing, report packs, saved reports and formats, filling a form of the person's own, big attached sheets, imports, dashboards' layout, background jobs",
-  automation: "automations, automation ideas, tasks, messages and chat groups, the assistant's own tables (stores)",
+  automation: "automations, automation ideas, messages, the assistant's own tables (stores)",
   admin: "users and permissions, password resets, standard times and plant settings, the holidays calendar, the assistant's own settings and quality checks, the playbook",
 };
 

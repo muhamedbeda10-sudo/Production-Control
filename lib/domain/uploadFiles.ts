@@ -1,4 +1,4 @@
-// What people may attach to a chat message, a task or a task's update —
+// What people may attach — a worklist note's photos, an avatar, a file for the assistant —
 // the one list the picker, a paste, a drop and the server all go by
 // (lib/server/uploads.ts stores them).
 

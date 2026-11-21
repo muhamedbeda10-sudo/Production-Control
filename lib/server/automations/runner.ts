@@ -10,13 +10,9 @@ import { toolsFor } from "@/lib/server/ai/tools";
 import { pruneAiFiles } from "@/lib/server/ai/files";
 import { plantContext } from "@/lib/server/ai/playbook";
 import { deliverToInbox } from "@/lib/server/inbox";
-import { escalateLateTasks, giveRepeatingTasks, remindDueToday, remindOverdueTasks } from "@/lib/server/tasks";
-import { runAsActor } from "@/lib/server/actor";
-import { createTask } from "@/app/tasks/actions";
-import { TASK_LIMITS } from "@/lib/domain/tasks";
 import { getCockpit, recordKpiSnapshot } from "@/lib/server/kpis";
 import { ownLine, withLine } from "@/lib/server/line";
-import { automationWindowOf, configOf, eventReaches, nextRunOf, offDays, ownerDenied, runCondition } from "./store";
+import { automationWindowOf, configOf, eventTabOpen, nextRunOf, offDays, ownerDenied, runCondition } from "./store";
 import { runDailyReviews } from "./review";
 import { runDailyLoop } from "./dailyLoop";
 import { pruneJobs, runDueJobs } from "@/lib/server/ai/jobs";
@@ -24,12 +20,12 @@ import { suggestWeeklyIdeas } from "./ideas";
 import { AI_DENY_TEXT, automationContext, costUsd } from "@/lib/domain/ai";
 import { AI_DELETE_KEY, type AiArea } from "@/lib/domain/aiActions";
 import {
-  AUTOMATION_LIMITS, describeWindow, escalationStep, freshRows, inAutomationWindow, minutesText, recipientsOf, renderMessage, rowKey, rowsTable, taskDueISO, taskFromTemplate,
-  type AutomationConfig, type OffDay,
+  AUTOMATION_LIMITS, describeWindow, escalationStep, freshRows, inAutomationWindow, minutesText, recipientsOf, renderMessage, rowKey, rowsTable,
+  type AutomationConfig,
 } from "@/lib/domain/automations";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { formatDateTime } from "@/lib/domain/format";
-import { EVENT_TAB, eventMatches, eventRow, isTaskEvent, type AppEventView } from "@/lib/domain/appEvents";
+import { EVENT_TAB, eventMatches, eventRow, type AppEventView } from "@/lib/domain/appEvents";
 
 // Running automations: the ones due, each claimed so two ticks never run it
 // twice, run as its owner with the owner's permissions as they stand now —
@@ -71,16 +67,6 @@ export async function runDueAutomations(o: { now?: Date; deadline?: number } = {
   }
   const window = automationWindowOf(settings);
   const inHours = inAutomationWindow(now, window);
-  // the tasks past their due day tell their people — inside the plant's
-  // hours (no phone buzzes at night), whether the automations are paused or not
-  // — and the repeating tasks are given, the day's due ones remind their
-  // people, and those late for days go up to the owner
-  if (inHours) {
-    await giveRepeatingTasks(now).catch((e) => console.error("tasks: repeating tasks failed", e));
-    await remindDueToday(now).catch((e) => console.error("tasks: due-today reminders failed", e));
-    await remindOverdueTasks(now).catch((e) => console.error("tasks: overdue reminders failed", e));
-    await escalateLateTasks(now).catch((e) => console.error("tasks: late escalation failed", e));
-  }
   // the background jobs move a leg each tick, paused automations or not,
   // at any hour — a person asked for them, and waits on their inbox: one
   // leg first, in half the tick's room, so a busy tick never starves them;
@@ -171,10 +157,8 @@ async function runAll(due: Automation[], deadline: number, result: TickResult): 
  *  recorded (lib/server/events.ts). A message goes at any hour, at most so
  *  many an hour per automation; a report or a change, which cost, only
  *  inside the automations' hours and at most every so many minutes, each
- *  claimed so two events never run it at once. Paused, nothing fires. A
- *  task's event reaches only the automations of people on the task, and an
- *  event from a screen hidden from the owner none of theirs. A task goes like
- *  a message. */
+ *  claimed so two events never run it at once. Paused, nothing fires. An
+ *  event from a screen hidden from the owner reaches none of theirs. */
 export async function runEventAutomations(e: AppEventView, now = new Date()): Promise<number> {
   const settings = await getAiSettings();
   if (settings.automationsPaused) return 0;
@@ -183,14 +167,11 @@ export async function runEventAutomations(e: AppEventView, now = new Date()): Pr
   let fired = 0;
   for (const a of rules) {
     if (!eventMatches(a, e)) continue;
-    // a task an automation gave never sets off another — no task begets tasks in a loop
-    if (a.action === "task" && e.byAutomation) continue;
-    if (isTaskEvent(e.type) && !(e.participants ?? []).includes(a.ownerId)) continue;
     if (EVENT_TAB[e.type]) {
       const owner = await prisma.user.findUnique({ where: { id: a.ownerId }, select: { id: true, hiddenTabs: true, isOwner: true } });
-      if (!owner || !eventReaches(e.type, e.participants, owner)) continue;
+      if (!owner || !eventTabOpen(e.type, owner)) continue;
     }
-    // a message or a task costs nothing; a report or a change uses the assistant
+    // a message costs nothing; a report or a change uses the assistant
     const ai = a.action === "report" || a.action === "act";
     if (ai) {
       if (!inHours) continue;
@@ -337,17 +318,6 @@ async function runAutomationAsOwner(a: Automation, o: RunOptions, owner: User): 
       const inboxIds = await deliverToInbox(recipients.map((userId) => ({ userId, kind: "message" as const, title, body, fromName: from, automationId: a.id, runId: run.id })));
       return finishRun(a, run.id, o, { summary: `Sent to ${inboxIds.length} person(s).`, inboxIds }, next);
     }
-    if (config.action === "task") {
-      // a test run gives the task to the tester alone
-      const given = await giveTasks(owner, config, { name: a.name, rows, fields, people: test ? [o.testTo!.id] : recipients, todayISO: factoryDayISO(o.now), offDay, test });
-      if (!given.ok) {
-        // the rows already given a task are done; the rest are tried again at the next check
-        const left = new Set(rows.slice(given.given).map(rowKey));
-        const keep = given.given > 0 && o.keys ? { ...o, retryKeys: o.keys.filter((k) => !left.has(k)) } : o;
-        return failRun(a, run.id, keep, given.ids.length ? `Gave ${given.ids.length} task(s): #${given.ids.join(", #")}; then: ${given.error}` : given.error, next);
-      }
-      return finishRun(a, run.id, o, { summary: `Gave ${given.ids.length} task(s): #${given.ids.join(", #")}.`, inboxIds: [] }, next);
-    }
     if (config.action !== "report" && config.action !== "act") return failRun(a, run.id, o, `Unknown action "${config.action}".`, next);
 
     // the assistant: open to the owner, within the month's caps
@@ -425,39 +395,6 @@ async function finishRun(a: Automation, runId: number, o: RunOptions, r: { summa
 
 const escalationOf = (o: RunOptions) => o.escalation ?? {};
 const keysOf = (o: RunOptions) => ({ ...(o.keys ? { lastKeys: o.keys, lastCheckAt: o.now } : {}), ...escalationOf(o) });
-
-/** The tasks a "task" automation gives, as its owner (their right to give
- *  tasks applies, and the task names them as its giver): one for each new
- *  row of a condition — past the limit, one that lists them — else one. */
-async function giveTasks(
-  owner: User,
-  c: AutomationConfig,
-  o: { name: string; rows: Record<string, unknown>[]; fields?: Record<string, string>; people: number[]; todayISO: string; offDay: OffDay; test: boolean },
-): Promise<{ ok: true; ids: number[] } | { ok: false; error: string; ids: number[]; given: number }> {
-  const due = taskDueISO(o.todayISO, c.taskDueDays, o.offDay);
-  const each = c.trigger === "condition" && o.rows.length > 0 && o.rows.length <= AUTOMATION_LIMITS.tasksPerRun;
-  let drafts: { title: string; details: string }[];
-  if (each) drafts = o.rows.map((row) => taskFromTemplate(c.message!, { name: o.name, count: o.rows.length, row, fields: o.fields }));
-  else {
-    const one = taskFromTemplate(c.message!, { name: o.name, count: o.rows.length, fields: o.fields });
-    // the rows listed under it, cut to what a task's details may hold
-    if (c.trigger === "condition" && o.rows.length > 0) one.details = `${one.details}\n\n${rowsTable(o.rows)}`.trim().slice(0, TASK_LIMITS.details);
-    drafts = [one];
-  }
-  const ids: number[] = [];
-  for (const [given, d] of drafts.entries()) {
-    const fd = new FormData();
-    fd.set("title", `${o.test ? "[Test] " : ""}${d.title}`.slice(0, 120));
-    fd.set("details", d.details);
-    fd.set("people", o.people.join(","));
-    fd.set("priority", c.taskUrgent ? "urgent" : "normal");
-    fd.set("due", due);
-    const r = await runAsActor(owner, "automation", () => createTask(fd));
-    if (!r.ok || !r.ids) return { ok: false, error: r.error ?? "The task was not given.", ids, given };
-    ids.push(...r.ids);
-  }
-  return { ok: true, ids };
-}
 
 /** Rows still matching after the automation's escalation time: to the
  *  plant's owner(s), the automation's owner told it went up. */

@@ -2,20 +2,17 @@ import "server-only";
 import path from "node:path";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { BlobError, BlobNotFoundError, BlobRequestAbortedError, BlobServiceNotAvailable, BlobServiceRateLimited, del, get, put } from "@vercel/blob";
-import type { User } from "@prisma/client";
-import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/server/auth";
 import { contentDisposition } from "@/lib/domain/download";
 import { IMAGE_EXTENSIONS, IMAGE_EXT_OF, MAX_UPLOAD_BYTES, SNIFF_BYTES, UPLOAD_TYPES, cleanUploadName, contentProblem, sniffImage, sniffUpload, uploadExt, uploadProblem } from "@/lib/domain/uploadFiles";
 
-// Photos and files people attach — on a task, a task's
-// update, a worklist note, their own round button — stored one way for all
-// of them, and opened only by someone signed in who may see them.
+// Photos and files people attach — on a worklist note, their own round button —
+// stored one way for both, and opened only by someone signed in who may see them.
 //
 // Where they are kept:
 //  - Vercel Blob when the deployment has a store. A PRIVATE store keeps them
 //    behind the app: the address stored is the app's own /files/<path>, which
-//    checks the session (and, for a task, that the person is in it)
+//    checks the session
 //    before it reads the blob with the store's token. A store made public
 //    takes public blobs only — those still work, at an unguessable address,
 //    until the store is replaced by a private one (DEPLOY.md).
@@ -34,19 +31,14 @@ export interface StoredFile {
   type: string;
 }
 
-export type UploadFolder = "tasks" | "notes" | "avatars";
-export const UPLOAD_FOLDERS: readonly UploadFolder[] = ["tasks", "notes", "avatars"];
+export type UploadFolder = "notes" | "avatars";
+export const UPLOAD_FOLDERS: readonly UploadFolder[] = ["notes", "avatars"];
 export const isUploadFolder = (v: string): v is UploadFolder => (UPLOAD_FOLDERS as readonly string[]).includes(v);
 
 /** The app's own address of a file in a private Blob store. */
 export const PRIVATE_PREFIX = "/files/";
 
 const MAX_DB_IMAGE_BYTES = 2 * 1024 * 1024; // DB fallback: compressed images only
-
-/** The files of a form, the empty slots left out. */
-export function filesOf(fd: FormData, field = "files"): File[] {
-  return fd.getAll(field).filter((f): f is File => f instanceof File && f.size > 0);
-}
 
 /** A file's bytes, checked: allowed by name and size, and its content what
  *  its name says. The type and extension it is kept under come from here.
@@ -158,25 +150,8 @@ export async function dropStored(url: string | null | undefined): Promise<void> 
   }
 }
 
-// ---- who may open a file ----
-
-/** Whether the person may open this stored file: signed in, and — for a
- *  task's file — one of the people of that task.
- *  A worklist note's photos and people's round buttons are for everyone
- *  signed in, as the screens that show them are. */
-export async function mayOpenUpload(user: User, folder: UploadFolder, url: string): Promise<boolean> {
-  if (folder === "notes" || folder === "avatars") return true;
-  // a task's file: on the task itself, or on one of its updates
-  const rows = await prisma.$queryRaw<{ id: number }[]>`
-    SELECT t.id FROM "Task" t
-    WHERE (strpos(t.attachments::text, ${url}) > 0
-           OR EXISTS (SELECT 1 FROM "TaskUpdate" u WHERE u."taskId" = t.id AND strpos(u.attachments::text, ${url}) > 0))
-      AND (t."createdById" = ${user.id}
-           OR (t."createdById" IS NULL AND ${user.isOwner})
-           OR EXISTS (SELECT 1 FROM "TaskAssignee" a WHERE a."taskId" = t.id AND a."userId" = ${user.id}))
-    LIMIT 1`;
-  return rows.length > 0;
-}
+// ---- who may open a file: anyone signed in — a worklist note's photos and
+// people's round buttons are for everyone signed in, as the screens that show them are ----
 
 const SAFE_NAME = /^[\w][\w.-]*$/;
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -208,7 +183,7 @@ function fileHeaders(name: string): Record<string, string> {
 export async function serveUpload(folder: UploadFolder, name: string): Promise<Response> {
   if (!SAFE_NAME.test(name) || !UPLOAD_TYPES[uploadExt(name)]) return notFound();
   const user = await getCurrentUser();
-  if (!user || !(await mayOpenUpload(user, folder, `/uploads/${folder}/${name}`))) return notFound();
+  if (!user) return notFound();
   try {
     const buf = await readFile(path.join(/*turbopackIgnore: true*/ process.cwd(), "uploads", folder, name));
     return new Response(new Uint8Array(buf), { headers: fileHeaders(name) });
@@ -224,7 +199,7 @@ export async function servePrivateBlob(parts: readonly string[]): Promise<Respon
   if (rest.length > 0 || !folder || !name || !isUploadFolder(folder) || !SAFE_NAME.test(name) || !UPLOAD_TYPES[uploadExt(name)]) return notFound();
   const user = await getCurrentUser();
   const pathname = `${folder}/${name}`;
-  if (!user || !(await mayOpenUpload(user, folder, `${PRIVATE_PREFIX}${pathname}`))) return notFound();
+  if (!user) return notFound();
   if (!process.env.BLOB_READ_WRITE_TOKEN) return notFound();
   try {
     const r = await get(pathname, { access: "private" });
@@ -234,14 +209,4 @@ export async function servePrivateBlob(parts: readonly string[]): Promise<Respon
     if (!(e instanceof BlobNotFoundError)) console.error("uploads: reading a private file failed", e);
     return notFound();
   }
-}
-
-/** Stored files read back from a JSON column — anything malformed left out. */
-export function storedFilesOf(json: unknown): StoredFile[] {
-  if (!Array.isArray(json)) return [];
-  return json.flatMap((f) =>
-    f && typeof f === "object" && typeof f.url === "string" && typeof f.name === "string"
-      ? [{ url: f.url, name: f.name, size: Number(f.size) || 0, type: typeof f.type === "string" ? f.type : "application/octet-stream" }]
-      : [],
-  );
 }

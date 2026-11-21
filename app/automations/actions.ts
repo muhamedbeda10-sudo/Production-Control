@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { Automation, User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { effectiveUser, getCurrentUser, hasPerm, requirePerm } from "@/lib/server/auth";
-import { AUTOMATIONS_KEY, automationFor, configOf, eventReaches, nextRunOf, offDays, ownerDenied, prepareAutomation, runCondition } from "@/lib/server/automations/store";
+import { AUTOMATIONS_KEY, automationFor, configOf, eventTabOpen, nextRunOf, offDays, ownerDenied, prepareAutomation, runCondition } from "@/lib/server/automations/store";
 import { testAutomation } from "@/lib/server/automations/runner";
 import { AUTOMATION_LIMITS, checkAutomation, freshRows, retimeAutomation, type AutomationInput, type AutomationTiming } from "@/lib/domain/automations";
 import { eventMatches, isAppEventType } from "@/lib/domain/appEvents";
@@ -68,7 +68,7 @@ export async function saveAutomation(fd: FormData): Promise<AutomationActionResu
     name: c.name, trigger: c.trigger, times: c.times, days: c.days, weekdays: c.weekdays, conditionSql: c.conditionSql, checkEveryMin: c.checkEveryMin,
     activeFrom: c.activeFrom, activeTo: c.activeTo, eventTypes: c.eventTypes, eventActorIds: c.eventActorIds, eventMatch: c.eventMatch,
     action: c.action, message: c.message, prompt: c.prompt, recipientIds: c.recipientIds,
-    taskDueDays: c.taskDueDays, taskUrgent: c.taskUrgent, escalateAfterMin: c.escalateAfterMin, ...escalation,
+    escalateAfterMin: c.escalateAfterMin, ...escalation,
     lastKeys: p.prepared.baselineKeys, nextRunAt: p.prepared.nextRunAt, failures: 0, updatedBy: user.name,
   };
   const saved = existing
@@ -214,7 +214,7 @@ export async function previewAutomation(fd: FormData): Promise<{ ok: boolean; er
   const checked = checkAutomation(input);
   if (!checked.ok) return { ok: false, error: checked.error };
   const c = checked.config;
-  // what saving would refuse, the preview says first (a task without the right to give tasks)
+  // what saving would refuse, the preview says first
   const denied = ownerDenied(user, c);
   if (denied) return { ok: false, error: denied };
   const now = new Date();
@@ -250,7 +250,7 @@ export async function previewAutomation(fd: FormData): Promise<{ ok: boolean; er
   });
   // only what the person may hear of — as the automation itself would be told
   const hits = events.filter((e) => isAppEventType(e.type)
-    && eventReaches(e.type, (e.data as { participants?: number[] } | null)?.participants, user)
+    && eventTabOpen(e.type, user)
     && eventMatches(c, { type: e.type, actorId: e.actorId, subject: e.subject, summary: e.summary }));
   return {
     ok: true,

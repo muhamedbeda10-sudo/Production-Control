@@ -16,7 +16,7 @@ import {
 } from "@/lib/domain/inbox";
 import { formatDateTime } from "@/lib/domain/format";
 
-// What reaches a person — an alert, a task or its news, a report or a message
+// What reaches a person — an alert, a report or a message
 // from an automation — pops up under the bell on whatever page is open, once:
 // the card chimes, stays a few seconds and goes away by itself (it waits
 // while the pointer or the keyboard is on it), and ✕ sends it away sooner.
@@ -135,8 +135,8 @@ export function InboxAlerts({ initial }: { initial: InboxHead }) {
   const open = async (it: InboxPopupItem) => {
     if (!(await read(it.id))) return;
     const tab = tabOfKind(it.kind);
-    if (inbox) inbox.open({ tab, taskId: it.taskId ?? undefined, itemId: it.taskId ? null : it.id });
-    else router.push(it.taskId ? `/inbox?task=${it.taskId}` : `/inbox?item=${it.id}`);
+    if (inbox) inbox.open({ tab, itemId: it.id });
+    else router.push(`/inbox?item=${it.id}`);
   };
 
   if (cards.length === 0 || hidden) return null;

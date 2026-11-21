@@ -158,7 +158,7 @@ describe("the person's rights under the assistant's kinds of change", () => {
   it("leave no right out: each is under a kind of change or listed apart", () => {
     const shown = new Set([...Object.values(AI_AREA_RIGHTS).flat(), ...AI_RIGHTS_APART]);
     for (const k of AI_MIRRORED_KEYS) expect(shown.has(k), k).toBe(true);
-    expect(AI_RIGHTS_APART).toEqual(expect.arrayContaining(["material.history", "tasks.assign"]));
+    expect(AI_RIGHTS_APART).toEqual(expect.arrayContaining(["material.history"]));
   });
   it("put a department's key under both the tracker and the machines it schedules — LV Bending has no machines", () => {
     expect(AI_AREA_RIGHTS["ai.act.tracker"]).toEqual(expect.arrayContaining(["cut.edit", "lv.punching", "lv.bending"]));

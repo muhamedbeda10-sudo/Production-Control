@@ -22,7 +22,6 @@ import { WORKER_TOOLS } from "./workers";
 import { MACHINE_LIST_TOOLS } from "./machineList";
 import { AUTOMATION_TOOLS } from "./automations";
 import { AUTOMATION_IDEA_TOOLS } from "./automationIdeas";
-import { TASK_TOOLS } from "./tasks";
 import { PLAYBOOK_TOOLS } from "./playbook";
 import { SHIFT_TOOLS } from "./shifts";
 import { DOWNTIME_TOOLS } from "./downtime";
@@ -75,7 +74,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
     tools: [...CLOSEOUT_TOOLS, ...MATERIAL_HISTORY_TOOLS, ...MO_MATERIAL_TOOLS, ...CATALOGUE_TOOLS],
   },
   { domain: "reports", tools: [makeSheetTool, ...REPORT_TOOLS, ...TEMPLATE_TOOLS, ...IMPORT_TOOLS, ...JOB_TOOLS, ...DASHBOARD_TOOLS] },
-  { domain: "automation", tools: [...AUTOMATION_TOOLS, ...AUTOMATION_IDEA_TOOLS, ...TASK_TOOLS, ...STORE_TOOLS] },
+  { domain: "automation", tools: [...AUTOMATION_TOOLS, ...AUTOMATION_IDEA_TOOLS, ...STORE_TOOLS] },
   { domain: "admin", tools: [...CALENDAR_TOOLS, ...PLAYBOOK_TOOLS, ...SETUP_TOOLS, ...USER_TOOLS, ...PASSWORD_TOOLS, ...AI_ADMIN_TOOLS] },
 ];
 
