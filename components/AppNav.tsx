@@ -78,14 +78,14 @@ const LINE_GROUPS = PRODUCT_LINES.map((line) => ({ line, label: LINE_LABEL[line]
 // no strip of their own. A place's own views stay behind the switch in its
 // toolbar (components/ViewTabs.tsx).
 //   Dashboards   → every dashboard, one place each: Planning & Production (the
-//                  home page), Close-out
+//                  home page), Closed (the Close-out log's dashboard)
 //   Material     → the nesting sheets, the store's physical count, and the
 //                  consumables it hands out
 //   Plan Tracker → the tracker, the daily log and the close-out log
 // Chat is not here at all — it is the icon in the right cluster.
 const DASHBOARD_PLACES: Place[] = [
   { href: "/", label: "Planning & Production", icon: LayoutDashboard, title: "The plan and the floor on one page: what needs a decision, the week, the load ahead, the month and its people — then what was made, at what efficiency, where the hours went" },
-  { href: "/dashboards/closeout", label: "Close-out", icon: Boxes, title: "Closed quantities per product and the close-out time" },
+  { href: "/dashboards/closeout", label: "Closed", icon: Boxes, title: "Closed quantities per product and the close-out time" },
 ];
 const MATERIAL_PLACES: Place[] = [
   { href: "/material", label: "Material", icon: Layers, title: "Every material entry — the units made of an order's part and the sheets and bars they took" },
@@ -133,7 +133,7 @@ const NAV_PATHS: readonly string[] = [...new Set([...MATERIAL_PLACES, ...TRACKER
 // The drawer has room for the views that ride inside a tab on desktop, so a
 // phone reaches them in one tap instead of two.
 const DRAWER_VIEWS: Item[] = [
-  { href: "/dashboards/closeout", label: "Close-out dashboard", icon: ChartColumnBig },
+  { href: "/dashboards/closeout", label: "Closed dashboard", icon: ChartColumnBig },
   { href: "/shifts?view=downtime", label: "Machine stops", icon: Wrench },
   { href: "/handover", label: "Daily log", icon: BookOpenCheck },
   { href: "/closeout", label: "Close-out log", icon: Boxes },
