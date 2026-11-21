@@ -419,7 +419,6 @@ export const AI_AREA_LABEL: Record<AiArea, string> = {
   imports: "imports of files attached in this chat (plans, the Daily log, Material)",
   automations: "automations — scheduled reports, watched conditions and instant alerts on what happens in the app",
   dashboards: "the dashboards' layout for everyone (edit_dashboard: hide, show and move their tiles and charts, add charts of your own from a query, hide filters and set their defaults)",
-  tasks: "tasks — giving them, and reporting on and reviewing the person's own",
   playbook: "the plant's playbook",
   stores: "the assistant's own tables (stores) — making them, their columns and rules, and adding, changing and removing their rows",
   users: "users and permissions (the owner's)",
@@ -549,7 +548,7 @@ export function loopQuestion(kind: LoopKind, o: { language: "Arabic" | "English"
         "Midday check against this morning's plan. Read what was recorded so far today (query the Daily log for today, both lines), the shift roster of the day (get_shift_day), the machine stops (get_data_guard lists those left open from earlier days; get_delay_pareto for today's) and each department's worklist as it stands now.",
         o.morningPlan ? `This morning's plan, as it went out:\n\n${o.morningPlan}` : "No plan went out this morning: judge against a normal day's output and the dispatch lists.",
         "1. Per department: planned so far against recorded, in pieces, and whether the day's target is still reachable at this pace.",
-        "2. Where a department is behind: the likely cause from the data (people absent, a stop, nothing fed from upstream, a wrong priority) and the one correction that helps most — prepare it where a tool exists (set_order_priority, move_line_in_queue, assign_lines_to_machines, record_shift_day for overtime the owner may want, push_to_worklist); otherwise say what to do by hand.",
+        "2. Where a department is behind: the likely cause from the data (people absent, a stop, nothing fed from upstream, a wrong priority) and the one correction that helps most — prepare it where a tool exists (set_order_priority, record_shift_day for overtime the owner may want, push_to_worklist); otherwise say what to do by hand.",
         "3. End with what is on track and needs nothing.",
         "Keep it tight: one table, then the corrections. " + lang,
       ].join("\n");
@@ -557,7 +556,7 @@ export function loopQuestion(kind: LoopKind, o: { language: "Arabic" | "English"
       return [
         "The nightly data guard found this in today's records:",
         o.guardReport ?? "",
-        "For each finding: say in a line what is probably wrong and the fix. Where a tool fixes it, prepare the fix — a double entry deleted (delete_log_entries), an entry corrected (update_log_entry) — each waits for approval; never guess a figure: a correction needs the right number from the data, else it is a task. Where a person must act — a shift day not saved, a stop to close, a return to re-deliver, a close-out row waiting for its ERP MO or for its MO to be closed on the ERP (the log is kept by hand — never type an MO or tick a row yourself here), a figure only they know — give them a task with create_task (the person who recorded it where the finding names one, else the department's usual recorder from the Daily log; the owner when nobody fits), due tomorrow, short and concrete. One task per person at most: list their items in it.",
+        "For each finding: say in a line what is probably wrong and the fix. Where a tool fixes it, prepare the fix — a double entry deleted (delete_log_entries), an entry corrected (update_log_entry) — each waits for approval; never guess a figure: a correction needs the right number from the data, else it is a message to the person who knows it. Where a person must act — a shift day not saved, a stop to close, a return to re-deliver, a close-out row waiting for its ERP MO or for its MO to be closed on the ERP (the log is kept by hand — never type an MO or tick a row yourself here), a figure only they know — send them a message with send_message (the person who recorded it where the finding names one, else the department's usual recorder from the Daily log; the owner when nobody fits), short and concrete. One message per person at most: list their items in it.",
         "End with one line per kind of finding: how many, fixed or given to whom. " + lang,
       ].join("\n");
   }

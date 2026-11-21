@@ -22,7 +22,6 @@ describe("headChanged", () => {
 describe("tabOfKind", () => {
   it("puts each kind on its tab", () => {
     expect(tabOfKind("report")).toBe("reports");
-    expect(tabOfKind("task")).toBe("tasks");
     expect(tabOfKind("message")).toBe("alerts");
     expect(tabOfKind("suggestion")).toBe("alerts");
   });
@@ -37,7 +36,7 @@ describe("inboxPreview", () => {
   });
 });
 
-const item = (id: number): InboxPopupItem => ({ id, kind: "message", title: `m${id}`, preview: "", fromName: null, createdAt: "2026-11-11T08:00:00.000Z", taskId: null });
+const item = (id: number): InboxPopupItem => ({ id, kind: "message", title: `m${id}`, preview: "", fromName: null, createdAt: "2026-11-11T08:00:00.000Z" });
 const card = (id: number, until: number): InboxPopupCard => ({ item: item(id), until });
 const ids = (cards: readonly InboxPopupCard[]) => cards.map((c) => c.item.id);
 

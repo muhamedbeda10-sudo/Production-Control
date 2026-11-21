@@ -34,7 +34,7 @@ const ASKED = 6;
 const IDEA_CONFIG_PROPS = Object.fromEntries(
   Object.entries(AUTOMATION_CONFIG_PROPS)
     .filter(([k]) => !["recipients", "recipientIds", "eventActors", "eventActorIds"].includes(k))
-    .map(([k, v]) => (k === "action" ? [k, { ...v, enum: ["notify", "report", "task"] }] : [k, v])),
+    .map(([k, v]) => (k === "action" ? [k, { ...v, enum: ["notify", "report"] }] : [k, v])),
 );
 
 const SUGGEST_TOOL: Anthropic.Tool = {
@@ -64,7 +64,7 @@ const SUGGEST_TOOL: Anthropic.Tool = {
 };
 
 /** The ideas one person sees — each fit for them: a screen hidden from them,
- *  or a task they may not give, stays out. */
+ *  stays out. */
 export async function ideasForUser(user: User, now = new Date()): Promise<IdeaView[]> {
   const [rows, live] = await Promise.all([
     prisma.automationIdea.findMany({ orderBy: { id: "desc" }, take: IDEAS_REMEMBERED }),
@@ -116,9 +116,9 @@ export async function suggestIdeas(now: Date, o: { retries?: number } = {}): Pro
   const untag = (t: string) => t.replace(/<\/?(events_last_30_days|automations_kept|ideas_already_given|schema)>/gi, "");
   const taken = [...AUTOMATION_RECIPES.map((r) => r.title), ...earlier.map((e) => e.title)];
 
-  const prompt = `You help the production planner of a transformer-parts factory (tanks, top covers, core frames, cable boxes; departments Cut, Welding, Painting, Oven; LV panels) get more from the app's automations. An automation fires on a schedule (times of day, Cairo), on a condition (a read-only SQL query; it fires for rows that start matching), or on an event in the app — and sends a message, has the assistant write a report, or gives a task.
+  const prompt = `You help the production planner of a transformer-parts factory (tanks, top covers, core frames, cable boxes; departments Cut, Welding, Painting, Oven; LV panels) get more from the app's automations. An automation fires on a schedule (times of day, Cairo), on a condition (a read-only SQL query; it fires for rows that start matching), or on an event in the app — and sends a message or has the assistant write a report.
 
-Suggest up to ${ASKED} NEW automations that would help this plant now, the most useful first — each one different from the automations kept and the ideas already given below. Base them on what actually happens (the events' counts) and on the data (the schema): late orders, held orders, stops, rework, quality failures, absence, stores, tasks left open, plans. Prefer a message or a task (no cost) to a report, unless a report adds real judgement. A condition's query must run as written on the schema below (PostgreSQL, quoted "Table"/"column" names), return a stable "key" column and only the rows that matter now (at most 200). Write in plain English.
+Suggest up to ${ASKED} NEW automations that would help this plant now, the most useful first — each one different from the automations kept and the ideas already given below. Base them on what actually happens (the events' counts) and on the data (the schema): late orders, held orders, stops, rework, quality failures, absence, stores, plans. Prefer a message (no cost) to a report, unless a report adds real judgement. A condition's query must run as written on the schema below (PostgreSQL, quoted "Table"/"column" names), return a stable "key" column and only the rows that matter now (at most 200). Write in plain English.
 
 <events_last_30_days>
 ${counts.join("\n") || "(none recorded)"}

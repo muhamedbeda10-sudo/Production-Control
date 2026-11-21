@@ -3,7 +3,6 @@ import { after } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/server/auth";
-import { currentActor } from "@/lib/server/actor";
 import type { AppEventType, AppEventView } from "@/lib/domain/appEvents";
 
 // What happened in the app, recorded by the action that did it — once it is
@@ -15,13 +14,11 @@ import type { AppEventType, AppEventView } from "@/lib/domain/appEvents";
 
 export interface EmitInput {
   type: AppEventType;
-  /** What it is about — an MO, a tank, a task — when there is one thing. */
+  /** What it is about — an MO, a tank — when there is one thing. */
   subject?: string | null;
   /** The sentence, without who: "Closed SF01/MO/06326". */
   summary: string;
   data?: Prisma.InputJsonObject;
-  /** A task's event: its giver and its people — the only ones it may reach. */
-  participants?: number[];
 }
 
 const SUMMARY_MAX = 500;
@@ -42,13 +39,12 @@ export async function emitEvent(e: EmitInput): Promise<void> {
         actorName: me?.name ?? "The app",
         subject: e.subject ? e.subject.slice(0, SUBJECT_MAX) : null,
         summary: e.summary.slice(0, SUMMARY_MAX),
-        data: { ...(e.data ?? {}), ...(e.participants ? { participants: e.participants } : {}) },
+        data: e.data ?? {},
       },
     });
     const view: AppEventView = {
       id: row.id, type: e.type, at: row.at.toISOString(), actorId: row.actorId, actorName: row.actorName,
-      subject: row.subject, summary: row.summary, participants: e.participants,
-      byAutomation: currentActor()?.via === "automation",
+      subject: row.subject, summary: row.summary,
     };
     const fire = async () => {
       try {

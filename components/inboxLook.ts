@@ -1,4 +1,4 @@
-import { ClipboardCheck, FileText, Lightbulb, MessageSquare } from "lucide-react";
+import { FileText, Lightbulb, MessageSquare } from "lucide-react";
 import type { InboxKind } from "@/lib/domain/inbox";
 
 // How each kind of inbox item looks — its icon and colours — shared by the
@@ -9,5 +9,4 @@ export const INBOX_KIND_LOOK: Record<InboxKind, { icon: typeof FileText; tile: s
   report: { icon: FileText, tile: "bg-info-bg text-info-fg" },
   message: { icon: MessageSquare, tile: "bg-warn-bg text-warn-fg" },
   suggestion: { icon: Lightbulb, tile: "bg-ok-bg text-ok-fg" },
-  task: { icon: ClipboardCheck, tile: "bg-surface-3 text-muted" },
 };

@@ -41,7 +41,7 @@ import { downloadXlsx } from "@/components/ExportButton";
 // outside: no images, and outside links are text.
 
 // The chart (and Recharts under it) is the heaviest thing an answer can carry,
-// and most answers, reports and tasks carry none. It is split into its own
+// and most answers and reports carry none. It is split into its own
 // chunk and fetched the first time a chart block is drawn, with a quiet
 // placeholder of a chart's height in the meantime — the text around it
 // paints first.
@@ -291,7 +291,7 @@ function components(streaming: boolean, mayOpen: (fileId: number) => boolean): C
     // a link into the app is a link; anything outside is shown, not followed —
     // a row of data could tell the model to put figures in an address. A file
     // the assistant made is a button in the chat it was made in; shared onward
-    // (the inbox, a task) it stays the asker's, so it reads as plain text
+    // (the inbox) it stays the asker's, so it reads as plain text
     a: ({ children, href }) => {
       const file = href ? fileLinkKind(href) : null;
       // an answer from before the PDF still says "Print" on its second link
@@ -442,7 +442,7 @@ const SHARED = components(false, () => false);
 
 /** Parsed again only when its text changes — not on every streamed token
  *  of the answer after it. `shared`: an answer read away from its chat (the
- *  inbox, a task) — the files it links to are the asker's, so they are not
+ *  inbox) — the files it links to are the asker's, so they are not
  *  offered there, except the `files` the reader may open (an automation's
  *  report carries its Excel to its recipients, AiInboxItem.fileIds). */
 export const AiMarkdown = memo(function AiMarkdown({ text, streaming = false, shared = false, files, className = "" }: { text: string; streaming?: boolean; shared?: boolean; files?: readonly number[]; className?: string }) {

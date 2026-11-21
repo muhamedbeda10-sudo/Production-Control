@@ -8,36 +8,33 @@ import { formatDate } from "./format";
 export const INBOX_TITLE_MAX = 200;
 export const INBOX_BODY_MAX = 60_000;
 
-export const INBOX_KINDS = ["report", "message", "suggestion", "task"] as const;
+export const INBOX_KINDS = ["report", "message", "suggestion"] as const;
 export type InboxKind = (typeof INBOX_KINDS)[number];
 
 export const INBOX_KIND_LABEL: Record<InboxKind, string> = {
   report: "Report",
   message: "Message",
   suggestion: "Suggestion",
-  task: "Task",
 };
 
-/** The inbox's tabs: what reaches a person (messages, changes to approve),
- *  the reports written for them, and their tasks. */
-export const INBOX_TABS = ["alerts", "reports", "tasks"] as const;
+/** The inbox's tabs: what reaches a person (messages, changes to approve)
+ *  and the reports written for them. */
+export const INBOX_TABS = ["alerts", "reports"] as const;
 export type InboxTab = (typeof INBOX_TABS)[number];
 
 export const INBOX_TAB_LABEL: Record<InboxTab, string> = {
   alerts: "Alerts",
   reports: "Reports",
-  tasks: "Tasks",
 };
 
-/** The kinds each tab lists. A task's news is read on the task itself. */
+/** The kinds each tab lists. */
 export const TAB_KINDS: Record<InboxTab, readonly InboxKind[]> = {
   alerts: ["message", "suggestion"],
   reports: ["report"],
-  tasks: ["task"],
 };
 
 export function tabOfKind(kind: InboxKind): InboxTab {
-  return kind === "report" ? "reports" : kind === "task" ? "tasks" : "alerts";
+  return kind === "report" ? "reports" : "alerts";
 }
 
 export const isInboxTab = (s: string): s is InboxTab => (INBOX_TABS as readonly string[]).includes(s);
@@ -80,8 +77,6 @@ export interface InboxPopupItem {
   preview: string;
   fromName: string | null;
   createdAt: string;
-  /** A task's news: the task it is about. */
-  taskId: number | null;
 }
 
 /** The popup cards on the screen at most — the rest waits under the bell. */

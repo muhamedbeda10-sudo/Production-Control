@@ -225,7 +225,7 @@ describe("questionContext", () => {
   });
 
   it("names the kinds of change not given — the owner's tick, not the person's own permission", () => {
-    const t = questionContext({ askedBy: "Ahmed", now, areas: ["simulator", "material", "automations", "tasks"], canDelete: false, paused: false, notes: [] });
+    const t = questionContext({ askedBy: "Ahmed", now, areas: ["simulator", "material", "automations"], canDelete: false, paused: false, notes: [] });
     expect(t).toContain('"Plan Tracker, Daily log and worklists"');
     expect(t).toContain("AI assistant settings (Admin → AI)");
     expect(t).toContain("never that the person lacks the permission");

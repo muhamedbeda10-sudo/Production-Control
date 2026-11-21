@@ -5,8 +5,8 @@ import {
   INBOX_BODY_MAX, INBOX_POPUP_PREVIEW, INBOX_POPUP_SHOWN, INBOX_TITLE_MAX, NO_INBOX_HEAD, inboxPreview, type InboxHead, type InboxKind, type InboxPopupItem,
 } from "@/lib/domain/inbox";
 
-// Putting something in a person's inbox — a report, a message, a suggestion,
-// a task's news — and pushing it to their devices. The inbox row is the delivery; the push is
+// Putting something in a person's inbox — a report, a message, a suggestion —
+// and pushing it to their devices. The inbox row is the delivery; the push is
 // a courtesy on top of it (a person with no device turned on, or a device
 // that is off, still finds it under the bell).
 
@@ -23,8 +23,6 @@ export interface InboxDelivery {
   actionIds?: number[];
   /** The files the report carries (AiFile rows) — its recipients may download them. */
   fileIds?: number[];
-  /** A task's news: the task it is about — its notification opens the task. */
-  taskId?: number | null;
   /** A Floor reminder's message (lib/server/floorReminders.ts): the reminder
    *  it carries — the reminders' own popup shows it, not the inbox's cards. */
   reminderId?: number | null;
@@ -47,7 +45,7 @@ export async function deliverToInbox(items: readonly InboxDelivery[]): Promise<n
     const row = await prisma.aiInboxItem.create({
       data: {
         userId: i.userId, kind: i.kind, title: i.title.slice(0, INBOX_TITLE_MAX), body: i.body.slice(0, INBOX_BODY_MAX), fromName: i.fromName ?? null, fromUserId: i.fromUserId ?? null,
-        automationId: i.automationId ?? null, runId: i.runId ?? null, actionIds: i.actionIds ?? [], fileIds: i.fileIds ?? [], taskId: i.taskId ?? null,
+        automationId: i.automationId ?? null, runId: i.runId ?? null, actionIds: i.actionIds ?? [], fileIds: i.fileIds ?? [],
         reminderId: i.reminderId ?? null,
       },
       select: { id: true },
@@ -57,9 +55,8 @@ export async function deliverToInbox(items: readonly InboxDelivery[]): Promise<n
   for (let k = 0; k < made.length; k += PUSH_AT_ONCE) {
     await Promise.all(
       made.slice(k, k + PUSH_AT_ONCE).map(async ({ id, item }) => {
-        const url = item.url ?? (item.taskId ? `/inbox?task=${item.taskId}` : `/inbox?item=${id}`);
-        // a task's news replaces its earlier notification on the device
-        const tag = item.taskId ? `task-${item.taskId}` : `inbox-${id}`;
+        const url = item.url ?? `/inbox?item=${id}`;
+        const tag = `inbox-${id}`;
         const pushed = await pushTo(item.userId, { title: item.title, body: inboxPreview(item.body), url, tag });
         if (pushed.sent > 0) await prisma.aiInboxItem.update({ where: { id }, data: { pushedAt: new Date() } });
       }),
@@ -82,11 +79,11 @@ export async function inboxPopups(userId: number): Promise<InboxPopupItem[]> {
   const rows = await prisma.aiInboxItem.findMany({
     where: { userId, readAt: null, reminderId: null, OR: [{ fromUserId: null }, { fromUserId: { not: userId } }] },
     orderBy: { id: "desc" }, take: INBOX_POPUP_SHOWN,
-    select: { id: true, kind: true, title: true, body: true, fromName: true, createdAt: true, taskId: true },
+    select: { id: true, kind: true, title: true, body: true, fromName: true, createdAt: true },
   });
   return rows.map((r) => ({
     id: r.id, kind: r.kind as InboxKind, title: r.title, preview: inboxPreview(r.body, INBOX_POPUP_PREVIEW), fromName: r.fromName,
-    createdAt: r.createdAt.toISOString(), taskId: r.taskId,
+    createdAt: r.createdAt.toISOString(),
   }));
 }
 

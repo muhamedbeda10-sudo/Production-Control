@@ -41,7 +41,7 @@ A few letters of a material's code, or words of its name, list the materials the
 The other screens a result can open on (Trace, Material) are the icons at the end of its line, and Ctrl+Enter takes the first; the keys are said under the list.
 
 **An order's, a code's or a sales order's link** (`orderHref` and `orderLanding` in `lib/domain/links.ts`, `app/tracker/find`, `components/TrackerFind.tsx`, tested; drawn by `OrderLink` in `components/ui.tsx`, and by `Soi` with `link`).
-An MO, a code (BOM) or an SOI clicked on any screen but the Plan Tracker opens on its line's Plan Tracker, the monthly sheet, every saved filter off and the sheet searched for it: the weekly plan, the home page's plan and at-risk lists, the LV planning lists, the Orders Registry, Material, the fabrication analytics, the tasks and the links under the assistant's answers.
+An MO, a code (BOM) or an SOI clicked on any screen but the Plan Tracker opens on its line's Plan Tracker, the monthly sheet, every saved filter off and the sheet searched for it: the weekly plan, the home page's plan and at-risk lists, the LV planning lists, the Orders Registry, Material, the fabrication analytics and the links under the assistant's answers.
 The logs link all three: the **Daily log**'s BOM, MO and SOI on every row, whatever days it shows; the **Material log**'s MO, BOM and SOI; and **Change history**'s About column, for a row about an order (`AuditLine.order`).
 An SOI opens on the line the link named when it has orders there, else on its first order's (`?soi=`); with no order of it, the tracker's search says so.
 Only the Plan Tracker's own links (an MO, a code, the row menu's **Open trace**) open the Trace, and so do the links inside a trace.

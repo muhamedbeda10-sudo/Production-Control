@@ -574,8 +574,8 @@ export function AppNav({
             ) : (
               <Link href="/ai" className={aiTile} aria-current={aiPage ? "page" : undefined} aria-label="AI assistant" title="AI assistant">{aiFace}</Link>
             ))}
-            {/* the inbox — alerts, reports and tasks — for everyone: anyone
-                can be given a task. It opens as a window of its own. */}
+            {/* the inbox — alerts and reports — for everyone. It opens as a
+                window of its own. */}
             <InboxBell
               initial={inbox.unread}
               active={isActive("/inbox") || !!inboxPanel?.shown}

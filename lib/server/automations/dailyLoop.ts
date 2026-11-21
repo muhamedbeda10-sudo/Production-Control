@@ -15,7 +15,7 @@ import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
 // until they turn it on (AI assistant settings): in the morning the day's
 // plan per department, at midday a check of what was recorded against it
 // with the corrections, at night the data guard — what looks wrong in the
-// day's records, each fix prepared or given to someone as a task. Each run
+// day's records, each fix prepared or sent to someone as a message. Each run
 // is the assistant as the owner (unattended.ts), and lands in their inbox;
 // every change waits for approval. Once a day each, on working days; a tick
 // that is late runs what it missed.

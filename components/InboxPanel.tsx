@@ -30,7 +30,6 @@ interface InboxState {
   open: boolean;
   large: boolean;
   tab: InboxTab;
-  taskId: number | null;
   /** An item opened from its popup: unfolded and in view. */
   itemId: number | null;
   /** Docked: how wide it was dragged (lib/domain/aiDock). */
@@ -42,13 +41,12 @@ interface InboxApi {
   state: InboxState;
   /** Open — or, already open, close. */
   toggle: () => void;
-  open: (o?: { tab?: InboxTab; taskId?: number | null; itemId?: number | null }) => void;
+  open: (o?: { tab?: InboxTab; itemId?: number | null }) => void;
   close: () => void;
   setLarge: (v: boolean) => void;
   /** Docked: keep this width. */
   setWidth: (width: number) => void;
   setTab: (t: InboxTab) => void;
-  setTask: (id: number | null) => void;
 }
 
 const Ctx = createContext<InboxApi | null>(null);
@@ -74,7 +72,6 @@ export function InboxPanelProvider({ children }: { children: ReactNode }) {
       open: !!s.open && (openedNow || !isPhone()),
       large: !!s.large,
       tab: s.tab && isInboxTab(s.tab) ? s.tab : "alerts",
-      taskId: typeof s.taskId === "number" && s.taskId > 0 ? s.taskId : null,
       itemId: typeof s.itemId === "number" && s.itemId > 0 ? s.itemId : null,
       width: clampDockWidth(s.width),
     };
@@ -112,12 +109,11 @@ export function InboxPanelProvider({ children }: { children: ReactNode }) {
       shown,
       state,
       toggle: () => (shown ? put({ open: false }) : put({ open: true, itemId: null })),
-      open: (o = {}) => put({ open: true, itemId: o.itemId ?? null, ...(o.tab ? { tab: o.tab } : {}), ...(o.taskId !== undefined ? { taskId: o.taskId } : {}) }),
+      open: (o = {}) => put({ open: true, itemId: o.itemId ?? null, ...(o.tab ? { tab: o.tab } : {}) }),
       close,
       setLarge: (v) => put({ large: v }),
       setWidth: (width) => put({ width }),
       setTab: (t) => put({ tab: t }),
-      setTask: (id) => put({ taskId: id }),
     }),
     [shown, state, put, close],
   );
@@ -138,8 +134,6 @@ export function InboxPanel() {
         layout={layout}
         tab={p.state.tab}
         onTab={p.setTab}
-        taskId={p.state.taskId}
-        onTask={p.setTask}
         openItem={p.state.itemId}
         visible={p.shown}
         onExpand={p.setLarge}

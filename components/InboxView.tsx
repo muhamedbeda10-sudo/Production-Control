@@ -25,11 +25,10 @@ import type { InboxItemView } from "@/lib/server/ai/panel";
 
 export type { InboxItemView };
 
-/** What the inbox lists when it is not told: everything but a task's news,
- *  which is read on the task itself. */
+/** What the inbox lists when it is not told: every kind. */
 const LISTED: readonly InboxKind[] = ["report", "message", "suggestion"];
 
-const KIND_CHIP: Record<InboxKind, string> = { report: "Reports", message: "Messages", suggestion: "To approve", task: "Tasks" };
+const KIND_CHIP: Record<InboxKind, string> = { report: "Reports", message: "Messages", suggestion: "To approve" };
 
 type Filter = "all" | "unread" | InboxKind;
 

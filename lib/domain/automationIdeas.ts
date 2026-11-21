@@ -5,7 +5,7 @@
 import { checkAutomation, type AutomationConfig, type AutomationInput, type AutomationRecipe } from "./automations";
 
 export type IdeaGroup = AutomationRecipe["group"];
-export const IDEA_GROUPS: readonly IdeaGroup[] = ["Quality", "Production", "Orders", "Reports", "Tasks"];
+export const IDEA_GROUPS: readonly IdeaGroup[] = ["Quality", "Production", "Orders", "Reports"];
 
 /** Ideas kept from one round of suggestions. */
 export const IDEAS_PER_ROUND = 3;
