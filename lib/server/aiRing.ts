@@ -32,13 +32,13 @@ export interface AiRingView {
 /** What is open to this person on the ring: what shows on it, and what they
  *  may keep on it. */
 export async function aiRingChoicesOf(user: User): Promise<AiRingItem[]> {
-  const [aiOpen, settings] = await Promise.all([aiVisibleFor(user), getSettings()]);
+  const aiOpen = await aiVisibleFor(user);
   const [ids, reports] = aiOpen ? await Promise.all([quickIdsOf(user), quickReportsOf(user.id)]) : [[], []];
   // the saved reports' tile only for someone who saved one (the chat shows it then only)
   const tiles = ids.filter((id) => id !== "saved" || reports.length > 0);
   const perms = userPerms(user);
   // the pages their bar, drawer and tools menu list
-  const pages = ringPagesFor({ hidden: hiddenTabsOf(user), line: ownLine(user), machinePlanning: settings.machinePlanning, isAdmin: user.isAdmin, isOwner: user.isOwner, perms, ai: aiOpen });
+  const pages = ringPagesFor({ hidden: hiddenTabsOf(user), line: ownLine(user), isAdmin: user.isAdmin, isOwner: user.isOwner, perms, ai: aiOpen });
   return ringChoicesFor({ tiles, pages });
 }
 

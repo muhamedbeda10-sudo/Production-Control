@@ -99,7 +99,6 @@ export default async function RootLayout({
         {user && (
           <AppNav
             user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, perms: [...userPerms(user)], avatarUrl: user.avatarUrl }}
-            machinePlanning={!!settings?.machinePlanning}
             ai={ai}
             inbox={inbox}
           />

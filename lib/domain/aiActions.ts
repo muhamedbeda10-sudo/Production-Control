@@ -17,14 +17,13 @@ import { permDef } from "./permissions";
 export type AiRisk = "low" | "high" | "destructive";
 
 /** The part of the app a write tool works on — each has its own key. */
-export type AiArea = "tracker" | "machines" | "simulator" | "data" | "material" | "setup" | "imports" | "automations" | "playbook" | "users" | "dashboards" | "stores";
+export type AiArea = "tracker" | "simulator" | "data" | "material" | "setup" | "imports" | "automations" | "playbook" | "users" | "dashboards" | "stores";
 
 /** The key a person needs for the assistant to work on an area for them. The
  *  playbook has none: it is the plant's own rules, kept by its admins; nor
  *  have users and permissions, which are the owner's alone. */
 export const AI_AREA_KEY: Record<AiArea, string | null> = {
   tracker: "ai.act.tracker",
-  machines: "ai.act.machines",
   simulator: "ai.act.simulator",
   data: "ai.act.data",
   material: "ai.act.material",

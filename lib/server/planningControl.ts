@@ -22,28 +22,15 @@ export interface ControlInputs {
   inputs: WhatIfInputs;
   priorityMos: Set<string>;
   urgentMos: Set<string>;
-  /** Jobs ("MO|ITEM") a machine is working right now, per station — the
-   *  machine boards record it for Fabrication and Painting only. */
-  running: Record<ControlStage, Set<string>>;
 }
 
 export async function getControlInputs(): Promise<ControlInputs> {
   return withLine("TR", async () => {
-    const [inputs, orders, onMachines] = await Promise.all([
-      getWhatIfInputs(),
-      loadMasterOrders(),
-      prisma.worklistMachine.findMany({ where: { running: true }, select: { dept: true, mo: true, item: true } }),
-    ]);
-    const running: Record<ControlStage, Set<string>> = { cut: new Set(), weld: new Set(), finish: new Set() };
-    for (const m of onMachines) {
-      const stage = DEPT_STAGE[m.dept];
-      if (stage) running[stage].add(`${m.mo}|${m.item}`);
-    }
+    const [inputs, orders] = await Promise.all([getWhatIfInputs(), loadMasterOrders()]);
     return {
       inputs,
       priorityMos: new Set(orders.filter((o) => o.priority).map((o) => o.mo)),
       urgentMos: new Set(orders.filter((o) => o.urgent).map((o) => o.mo)),
-      running,
     };
   });
 }

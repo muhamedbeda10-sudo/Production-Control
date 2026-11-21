@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { AI_AREA_RIGHTS, AI_BLOCK_PREFIX, AI_MIRRORED_KEYS, AI_RIGHTS_APART, aiBlockKey, aiUsablePerms, ACCESS_PERM_KEYS, MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM, accessStamp, AI_PERM_GROUPS, AI_PERM_KEYS, PERMISSIONS, defaultLineOf, PERM_ALERTS, PERM_KEYS, SEALED_PERM_KEYS, bayPermKeys, deptPermKey, ledgerPermKey, linePermKey, machineLinePermKey, mayScheduleLine, parsePerms, serializePerms, shiftPermKey, trackerPermKey, withAiPerms, withoutAiChange } from "./permissions";
+import { AI_AREA_RIGHTS, AI_BLOCK_PREFIX, AI_MIRRORED_KEYS, AI_RIGHTS_APART, aiBlockKey, aiUsablePerms, ACCESS_PERM_KEYS, MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM, accessStamp, AI_PERM_GROUPS, AI_PERM_KEYS, PERMISSIONS, defaultLineOf, PERM_ALERTS, PERM_KEYS, SEALED_PERM_KEYS, deptPermKey, ledgerPermKey, linePermKey, parsePerms, serializePerms, shiftPermKey, trackerPermKey, withAiPerms, withoutAiChange } from "./permissions";
 import { ACCESS_AREAS, RETIRED_PERM_KEYS } from "./accessAreas";
 import { DELIVERED_STAGE, DEPTS, ITEMS } from "./constants";
 import { LV_CHAIN, LV_PRODUCTS } from "./lv";
-import { MANUAL_ITEM } from "./manualJob";
 
 describe("the panels' own keys", () => {
   it("are all registered, so the Users page offers them and parsePerms keeps them", () => {
@@ -53,9 +52,6 @@ describe("the panels' own keys", () => {
     expect(ledgerPermKey("Painting", "MB-INS")).toBe("lv.painting");
     // the transformers' monobloc box keeps its department's key
     expect(ledgerPermKey("Welding", "MB")).toBe("welding.edit");
-    expect(machineLinePermKey("Cut", "MB-HNG")).toBe(bayPermKeys("Cut").lv);
-    expect(machineLinePermKey("Welding", "MB-HNG")).toBeNull(); // the welding bay takes no panel, whole or in parts
-    expect(mayScheduleLine({ tr: true, lv: false }, "MB-BTM")).toBe(false);
   });
 
   it("leave a transformer's row on its department's key — neither line opens the other's", () => {
@@ -73,40 +69,6 @@ describe("the panels' own keys", () => {
     // USS / LSS is the order's type (MasterOrder.product) — no ledger row
     // carries it, so it opens nothing on the panels' keys
     for (const type of LV_PRODUCTS) expect(ledgerPermKey("Welding", type)).toBe("welding.edit");
-  });
-
-  it("schedule a panel on the shared machines by the stage the bay works, never by the bay's key", () => {
-    expect(machineLinePermKey("Cut", "PNL")).toBe("lv.punching"); // the punches punch it
-    expect(machineLinePermKey("Welding", "PNL")).toBeNull(); // the welding bay takes no panels
-    expect(machineLinePermKey("Painting", "PNL")).toBe("lv.painting");
-    expect(machineLinePermKey("ShotBlast", "PNL")).toBeNull(); // takes no panels: no one's
-    // a transformer part, and the bay's own jobs, stay the bay's
-    expect(machineLinePermKey("Cut", "CF")).toBe("cut.edit");
-    expect(machineLinePermKey("Welding", "TN")).toBe("welding.edit");
-    expect(machineLinePermKey("Painting", "TC")).toBe("painting.edit");
-    expect(machineLinePermKey("ShotBlast", "CF")).toBe("tracker.shp");
-    expect(machineLinePermKey("Cut", MANUAL_ITEM)).toBe("cut.edit");
-  });
-
-  it("give each bay one key per line, every one of them tickable", () => {
-    expect(bayPermKeys("Cut")).toEqual({ tr: "cut.edit", lv: "lv.punching" });
-    expect(bayPermKeys("Welding")).toEqual({ tr: "welding.edit", lv: null });
-    expect(bayPermKeys("Painting")).toEqual({ tr: "painting.edit", lv: "lv.painting" });
-    expect(bayPermKeys("ShotBlast")).toEqual({ tr: "tracker.shp", lv: null });
-    for (const bay of ["Cut", "Welding", "Painting", "ShotBlast"]) {
-      for (const key of Object.values(bayPermKeys(bay))) if (key) expect(PERM_KEYS.has(key), key).toBe(true);
-    }
-  });
-
-  it("let one line's keys schedule that line's work and none of the other's", () => {
-    const transformers = { tr: true, lv: false };
-    const panels = { tr: false, lv: true };
-    expect(mayScheduleLine(transformers, "CF")).toBe(true);
-    expect(mayScheduleLine(transformers, MANUAL_ITEM)).toBe(true);
-    expect(mayScheduleLine(transformers, "PNL")).toBe(false);
-    expect(mayScheduleLine(panels, "PNL")).toBe(true);
-    expect(mayScheduleLine(panels, "CF")).toBe(false);
-    expect(mayScheduleLine(panels, MANUAL_ITEM)).toBe(false);
   });
 
   it("follow the line for closing and importing", () => {
@@ -138,7 +100,7 @@ describe("admins follow their ticks", () => {
 
 describe("the assistant's keys", () => {
   it("are registered, one per area, plus deletions, automations and the morning review", () => {
-    for (const k of ["ai.act.tracker", "ai.act.machines", "ai.act.simulator", "ai.act.data", "ai.act.delete", "ai.automations", "ai.automations.act", "ai.suggestions", "simulator.edit"]) {
+    for (const k of ["ai.act.tracker", "ai.act.simulator", "ai.act.data", "ai.act.delete", "ai.automations", "ai.automations.act", "ai.suggestions", "simulator.edit"]) {
       expect(PERM_KEYS.has(k), k).toBe(true);
     }
   });
@@ -160,10 +122,9 @@ describe("the person's rights under the assistant's kinds of change", () => {
     for (const k of AI_MIRRORED_KEYS) expect(shown.has(k), k).toBe(true);
     expect(AI_RIGHTS_APART).toEqual(expect.arrayContaining(["material.history"]));
   });
-  it("put a department's key under both the tracker and the machines it schedules — LV Bending has no machines", () => {
+  it("put a department's key under the tracker", () => {
     expect(AI_AREA_RIGHTS["ai.act.tracker"]).toEqual(expect.arrayContaining(["cut.edit", "lv.punching", "lv.bending"]));
-    expect(AI_AREA_RIGHTS["ai.act.machines"]).toEqual(expect.arrayContaining(["cut.edit", "lv.punching", "machines.manage"]));
-    expect(AI_AREA_RIGHTS["ai.act.machines"]).not.toContain("lv.bending");
+    expect(PERM_KEYS.has("ai.act.machines")).toBe(false);
     expect(AI_AREA_RIGHTS["ai.act.material"]).toEqual([MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM]);
   });
 });

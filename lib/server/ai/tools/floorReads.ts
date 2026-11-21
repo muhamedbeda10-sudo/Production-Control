@@ -21,7 +21,7 @@ import { withLine } from "@/lib/server/line";
 import { getFloorToday } from "@/lib/server/floorMachines";
 import { floorBottleneck, floorQueues } from "@/lib/domain/floorQueue";
 import { FLOOR_REPLAY_DAYS } from "@/lib/domain/floorAsOf";
-import { MACHINE_STATES, MACHINE_STATE_HINT, MACHINE_STATE_LABEL } from "@/lib/domain/floorMachines";
+import { MACHINE_STATE_LABEL } from "@/lib/domain/floorMachines";
 import { capped, lineName } from "./worklists";
 import { prisma } from "@/lib/db";
 import { getOpenCloseoutRows, type CloseoutOpenRow } from "@/lib/server/closeout";
@@ -211,29 +211,27 @@ export const getFloorMachinesTool: ReadTool<{ bay?: FloorZone }> = {
   title: "Reading what the machines are doing",
   cacheable: true,
   description:
-    `The 3D Floor's machines (/floor), as the plant's records have them NOW — no sensor: a machine is ${MACHINE_STATES.map((s) => `${s} (${MACHINE_STATE_LABEL[s]} — ${MACHINE_STATE_HINT[s].toLowerCase()})`).join("; ")}. planned says whether machine planning is on: with it off only the stops are known and a state is absent. Each machine gives its bay, the jobs marked running on it that are still open (an order's MO, or a sheet job's name), the pieces recorded done on it today, a paint line's RAL paint now, and — for a person who sees Shifts — the stop open on it (hours so far, why) and the people the shift log put on it today; peopleInToday is then each bay's people present today (absent for a bay whose roster is not saved yet). Give bay for one bay's machines. Read it for "which machines are stopped now?", "what is laser B4-09 on?", "who has no job?", "how many people are in welding today?". For a machine's whole queue and load use the machine board's tools instead.`,
+    `The 3D Floor's machines (/floor), as the plant's records have them NOW — no sensor, and no work is planned onto machines: a machine with a stop open on it is down (${MACHINE_STATE_LABEL.down}); every other machine has no state. Each machine gives its bay, the pieces recorded done on it today, and — for a person who sees Shifts — the stop open on it (hours so far, why) and the people the shift log put on it today; peopleInToday is then each bay's people present today (absent for a bay whose roster is not saved yet). Give bay for one bay's machines. Read it for "which machines are stopped now?", "how many people are in welding today?".`,
   schema: {
     type: "object",
     properties: { bay: { type: "string", enum: FLOOR_ZONES, description: "One bay's machines only." } },
     additionalProperties: false,
   },
-  tabs: ["floor3d", "worklist.machines"],
+  tabs: ["floor3d"],
   status: () => "Reading what the machines are doing",
   async run(i, ctx) {
     // the stops, the crews and the people are the shift log's: for a person who sees Shifts (getFloorToday)
-    const { machines: all, planned, crew } = await getFloorToday(ctx.hidden);
-    const machines = (all ?? []).filter((m) => !i.bay || m.zone === i.bay);
+    const { machines: all, crew } = await getFloorToday(ctx.hidden);
+    const machines = all.filter((m) => !i.bay || m.zone === i.bay);
     const people = crew ? Object.fromEntries(FLOOR_ZONES.flatMap((z) => (crew[z] !== null && (!i.bay || z === i.bay) ? [[z, crew[z]]] : []))) : null;
     return {
       ok: true,
       text: JSON.stringify({
-        planned,
         ...(people ? { peopleInToday: people } : {}),
         machines: capped(machines, (m) => ({
           code: m.code, name: m.name, ...(m.zone ? { bay: m.zone } : {}), ...(m.state ? { state: m.state } : {}),
           ...(m.stop ? { stoppedHours: Math.round(m.stop.hours * 100) / 100, ...(m.stop.reason ? { why: m.stop.reason } : {}) } : {}),
-          ...(m.running.length ? { running: m.running.map((r) => r.label) } : {}),
-          ...(m.ral ? { paint: `RAL ${m.ral}` } : {}), ...(m.doneToday > 0 ? { doneToday: m.doneToday } : {}), ...(m.crew ? { crew: m.crew } : {}),
+          ...(m.doneToday > 0 ? { doneToday: m.doneToday } : {}), ...(m.crew ? { crew: m.crew } : {}),
         })),
       }),
       links: [{ label: "3D Floor", href: "/floor" }],

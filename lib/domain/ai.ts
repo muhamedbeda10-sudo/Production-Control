@@ -412,11 +412,10 @@ export const factoryClockText = (d: Date) => FACTORY_CLOCK.format(d);
 /** The areas as the assistant is told it may work on them. */
 export const AI_AREA_LABEL: Record<AiArea, string> = {
   tracker: "the Plan Tracker and the Daily log",
-  machines: "the machines and their distribution",
   simulator: "the simulator",
   material: "the material set on the orders (the 🧱: each material's actual per unit, on the MOs named — and removing an old typed entry)",
   data: "other data (the Close-out log, Material, Consumables with its catalogue, limits and powder scrap, the shift roster, the calendar, workers, machines)",
-  setup: "the plant's set-up (the standard times, capacity and calibration, the shift hours and the master switches)",
+  setup: "the plant's set-up (the standard times, capacity and calibration, the shift hours)",
   imports: "imports of files attached in this chat (plans, the Daily log, Material)",
   automations: "automations — scheduled reports, watched conditions and instant alerts on what happens in the app",
   dashboards: "the dashboards' layout for everyone (edit_dashboard: hide, show and move their tiles and charts, add charts of your own from a query, hide filters and set their defaults)",
@@ -549,7 +548,7 @@ export function loopQuestion(kind: LoopKind, o: { language: "Arabic" | "English"
         "Midday check against this morning's plan. Read what was recorded so far today (query the Daily log for today, both lines), the shift roster of the day (get_shift_day), the machine stops (get_data_guard lists those left open from earlier days; get_delay_pareto for today's) and each department's worklist as it stands now.",
         o.morningPlan ? `This morning's plan, as it went out:\n\n${o.morningPlan}` : "No plan went out this morning: judge against a normal day's output and the dispatch lists.",
         "1. Per department: planned so far against recorded, in pieces, and whether the day's target is still reachable at this pace.",
-        "2. Where a department is behind: the likely cause from the data (people absent, a stop, nothing fed from upstream, a wrong priority) and the one correction that helps most — prepare it where a tool exists (set_order_priority, move_line_in_queue, assign_lines_to_machines, record_shift_day for overtime the owner may want, push_to_worklist); otherwise say what to do by hand.",
+        "2. Where a department is behind: the likely cause from the data (people absent, a stop, nothing fed from upstream, a wrong priority) and the one correction that helps most — prepare it where a tool exists (set_order_priority, record_shift_day for overtime the owner may want, push_to_worklist); otherwise say what to do by hand.",
         "3. End with what is on track and needs nothing.",
         "Keep it tight: one table, then the corrections. " + lang,
       ].join("\n");

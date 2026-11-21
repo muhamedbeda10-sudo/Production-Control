@@ -23,7 +23,7 @@ import type { SearchPage } from "@/lib/domain/globalSearch";
 import { useActiveLine, useCarryLine } from "@/components/LineContext";
 import { Avatar, UserMenu } from "@/components/UserMenu";
 import { LINE_LABEL, PRODUCT_LINES, hrefWithLine, pinnedLine, type ProductLine } from "@/lib/domain/lines";
-import { MACHINE_ONLY_FLOOR_PAGES } from "@/lib/domain/tabs";
+import { UNLISTED_FLOOR_PAGES } from "@/lib/domain/tabs";
 import { signOut } from "@/lib/signOut";
 import { trapTab } from "@/components/Modal";
 import { toneAt } from "@/lib/domain/tones";
@@ -49,10 +49,9 @@ type Place = { href: string; label: string; icon: Item["icon"]; title: string };
 // lines — the address's line says whose queue it shows — so every entry
 // names its line in its link.
 // The panels' first stage (Punching) is recorded on the Plan Tracker: its
-// page is its machines alone, there only while the plant plans by machine
-// (MACHINE_ONLY_FLOOR_PAGES). Every other department records on its page —
-// Fabrication there and on the Plan Tracker alike — so that page stands with
-// machine planning off too.
+// page has no lines and is left out of the menus (UNLISTED_FLOOR_PAGES).
+// Every other department records on its page — Fabrication there and on the
+// Plan Tracker alike.
 type FloorDept = { path: string; label: string; drawerLabel: string; icon: Item["icon"]; perm: string; line: ProductLine };
 const FLOOR_DEPTS: readonly FloorDept[] = [
   { path: "/worklist/cut", label: "Fabrication", drawerLabel: "Fabrication Worklist", icon: LaserCutterIcon, perm: "cut.edit", line: "TR" },
@@ -168,10 +167,6 @@ export interface NavUser {
   avatarUrl?: string | null;
 }
 
-// What only exists while machine planning is on — a first stage's Floor page
-// rides on it too (see machinePlanning below): the machine list serves that one job.
-const MACHINE_ONLY = new Set(["/admin/machines"]);
-
 /** A row of a bar menu in the assistant's tiles' look: a tile in its own
  *  colour, its name, and what it holds under it — read out as the row's
  *  description, not as part of its name. */
@@ -280,14 +275,10 @@ function MenuTab({ ctl, id, label, icon: Icon, active, href, badge, children }: 
 
 export function AppNav({
   user,
-  machinePlanning = false,
   ai = false,
   inbox = { unread: 0, any: false },
 }: {
   user: NavUser;
-  /** One switch for the machines and machine planning: off, the machine
-   *  pages are gone and the Floor keeps the departments that record on it. */
-  machinePlanning?: boolean;
   /** The AI assistant is open to this person (lib/server/ai/access). */
   ai?: boolean;
   /** The inbox's unread count, and whether anything was ever sent to them. */
@@ -315,15 +306,15 @@ export function AppNav({
   // the screens the owner switched off for this account leave the menus too
   const canSee = useCanSee();
   // each entry with its line: the panels' painting is a screen of its own
-  const worklistDepts = FLOOR_DEPTS.filter((d) => (machinePlanning || !MACHINE_ONLY_FLOOR_PAGES.has(d.path)) && canSee(deptHref(d)));
+  const worklistDepts = FLOOR_DEPTS.filter((d) => !UNLISTED_FLOOR_PAGES.has(d.path) && canSee(deptHref(d)));
   const deptOn = (d: FloorDept) => on(d.path) && line === d.line;
-  const shown = (l: { href: string }) => (machinePlanning || !MACHINE_ONLY.has(l.href)) && canSee(l.href);
+  const shown = (l: { href: string }) => canSee(l.href);
   // a tab whose own screen is off but one of its views is on opens on that view
   const reachable = (l: Item): Item | null => {
     const to = [l.href, ...(l.also ?? [])].find(canSee);
     return to ? (to === l.href ? l : { ...l, href: to, match: l.match ?? l.href }) : null;
   };
-  const barTabs = (items: Item[]) => items.filter((l) => machinePlanning || !MACHINE_ONLY.has(l.href))
+  const barTabs = (items: Item[]) => items
     .map(reachable).filter((l): l is Item => l !== null);
   // the Plan Tracker is a screen per line on one route, each switched on and
   // off apart: with this line's off and the other's on, its links open the other's

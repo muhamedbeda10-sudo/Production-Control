@@ -140,7 +140,7 @@ describe("the recording windows", () => {
 
 describe("the shift hours", () => {
   it("are undone by the hours they were", async () => {
-    h.prisma.settings.findUnique.mockResolvedValue({ shiftShortH: 9, shiftLongH: 11, overtimeH: 3, machinePlanning: false });
+    h.prisma.settings.findUnique.mockResolvedValue({ shiftShortH: 9, shiftLongH: 11, overtimeH: 3 });
     const input = parsed(setShiftHoursTool, { longH: 12 });
     expect(await setShiftHoursTool.describe(input, admin)).toMatchObject({ changes: [{ label: "The night shift (S11)", before: "11 h", after: "12 h" }] });
     const out = await setShiftHoursTool.execute(input, admin);

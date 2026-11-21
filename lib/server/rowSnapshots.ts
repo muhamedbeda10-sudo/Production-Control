@@ -4,7 +4,6 @@ import { prisma } from "@/lib/db";
 import { requireAdmin, requireOwner, requirePerm } from "@/lib/server/auth";
 import { ChainRefused, checkOutputChain, lockOrder, orderHoldError, orderLockKey, recheckChainLocked } from "@/lib/server/outputGuard";
 import { deptPermKey, linePermKey, shiftPermKey } from "@/lib/domain/permissions";
-import { MANUAL_BOM, MANUAL_ITEM, manualMo } from "@/lib/domain/manualJob";
 import type { RosterDept } from "@/lib/domain/shifts";
 import { userMessage } from "@/lib/server/errors";
 
@@ -318,109 +317,6 @@ export async function restoreUserAccess(s: UserAccessSnapshot): Promise<RestoreR
   }
   revalidatePath("/admin/users");
   revalidatePath("/admin/ai");
-  return { ok: true };
-}
-
-// ------------------------------------------------------- THE CUTTING FLOOR
-
-/** A manual job's own rows in the machine queues — its line on each
- *  machine it sits on. */
-export interface QueueRowOfJob {
-  id: number;
-  machineId: number;
-  rank: number;
-  running: boolean;
-  qty: number | null;
-  sheet: string;
-  sheetDone: number;
-  setBy: string | null;
-}
-
-const queueRowsOf = (dept: string, bom: string, mo: string, item: string) =>
-  prisma.worklistMachine.findMany({ where: { dept, bom, mo, item }, orderBy: { id: "asc" } }).then((rows) =>
-    rows.map((r) => ({ id: r.id, machineId: r.machineId, rank: r.rank, running: r.running, qty: r.qty, sheet: r.sheet, sheetDone: r.sheetDone, setBy: r.setBy })));
-
-type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
-
-/** A job's queue rows put back as snapshotted — the rows it has now that the
- *  snapshot does not are taken off. */
-async function putQueueRowsBack(tx: Tx, dept: string, key: { bom: string; mo: string; item: string }, rows: readonly QueueRowOfJob[]) {
-  // a machine taken out of the plant since cannot take its row back
-  const live = new Set((await tx.machine.findMany({ where: { id: { in: rows.map((r) => r.machineId) } }, select: { id: true } })).map((m) => m.id));
-  const back = rows.filter((r) => live.has(r.machineId));
-  await tx.worklistMachine.deleteMany({ where: { dept, ...key, id: { notIn: back.map((r) => r.id) } } });
-  for (const r of back) {
-    const data = { dept, ...key, machineId: r.machineId, rank: r.rank, running: r.running, qty: r.qty, sheet: r.sheet, sheetDone: r.sheetDone, setBy: r.setBy };
-    await tx.worklistMachine.upsert({ where: { id: r.id }, create: { id: r.id, ...data }, update: data });
-  }
-}
-
-export interface ManualJobSnapshot {
-  id: number;
-  dept: string;
-  title: string;
-  bom: string;
-  item: string;
-  qty: number;
-  doneQty: number;
-  bySheet: boolean;
-  parts: { id: number; bom: string; item: string; part: string; pcs: number | null }[];
-  material: string;
-  thicknessMm: number | null;
-  sheetSize: string;
-  sheets: number | null;
-  note: string | null;
-  machineId: number | null;
-  createdBy: string | null;
-  createdAt: string;
-  doneAt: string | null;
-  queue: QueueRowOfJob[];
-}
-
-/** A manual job as it stands, with where it is queued — null once it is gone. */
-export async function readManualJob(id: number): Promise<ManualJobSnapshot | null> {
-  const j = await prisma.manualJob.findUnique({ where: { id }, include: { parts: { orderBy: { id: "asc" } } } });
-  if (!j) return null;
-  return {
-    id: j.id, dept: j.dept, title: j.title, bom: j.bom, item: j.item, qty: j.qty, doneQty: j.doneQty,
-    bySheet: j.bySheet, parts: j.parts.map((p) => ({ id: p.id, bom: p.bom, item: p.item, part: p.part, pcs: p.pcs })),
-    material: j.material, thicknessMm: j.thicknessMm,
-    sheetSize: j.sheetSize, sheets: j.sheets, note: j.note, machineId: j.machineId, createdBy: j.createdBy, createdAt: j.createdAt.toISOString(), doneAt: iso(j.doneAt),
-    queue: await queueRowsOf(j.dept, MANUAL_BOM, manualMo(j.id), MANUAL_ITEM),
-  };
-}
-
-/** Put a manual job back exactly as snapshotted — deleted since, it comes back
- *  under its own number, with its parts, on the machines it was queued on.
- *  The undo of a ✓ also takes that ✓'s row off the sheet cut log
- *  (`cutLogId`), so the log never shows sheets the job no longer counts. */
-export async function restoreManualJob(s: ManualJobSnapshot, opts: { cutLogId?: number } = {}): Promise<RestoreResult> {
-  const guard = await requirePerm(deptPermKey(s.dept));
-  if (guard.error) return { ok: false, error: guard.error };
-  try {
-    await prisma.$transaction(async (tx) => {
-      // a machine gone since is not one to put it back on
-      const machineId = s.machineId !== null && (await tx.machine.count({ where: { id: s.machineId } })) > 0 ? s.machineId : null;
-      const data = {
-        dept: s.dept, title: s.title, bom: s.bom, item: s.item, qty: s.qty, doneQty: s.doneQty, bySheet: s.bySheet, material: s.material, thicknessMm: s.thicknessMm,
-        sheetSize: s.sheetSize, sheets: s.sheets, note: s.note, machineId, createdBy: s.createdBy, doneAt: date(s.doneAt),
-      };
-      await tx.manualJob.upsert({ where: { id: s.id }, create: { id: s.id, ...data, createdAt: date(s.createdAt)! }, update: data });
-      await tx.manualJobPart.deleteMany({ where: { jobId: s.id, id: { notIn: s.parts.map((p) => p.id) } } });
-      for (const p of s.parts) {
-        const part = { jobId: s.id, bom: p.bom, item: p.item, part: p.part, pcs: p.pcs };
-        await tx.manualJobPart.upsert({ where: { id: p.id }, create: { id: p.id, ...part }, update: part });
-      }
-      const key = { bom: MANUAL_BOM, mo: manualMo(s.id), item: MANUAL_ITEM };
-      await putQueueRowsBack(tx, s.dept, key, s.queue);
-      // only this job's own row — never another job's under a wrong number;
-      // a row gone already leaves the log and the job agreeing all the same
-      if (opts.cutLogId !== undefined) await tx.sheetCutLog.deleteMany({ where: { id: opts.cutLogId, dept: s.dept, ...key } });
-    });
-  } catch (e) {
-    return { ok: false, error: userMessage(e, "put the job back") };
-  }
-  for (const path of ["/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/worklist/machines", "/shifts"]) revalidatePath(path);
   return { ok: true };
 }
 

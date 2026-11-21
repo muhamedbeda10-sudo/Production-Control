@@ -14,12 +14,10 @@ import { formatQty } from "@/lib/domain/format";
 // orders running on it, what was recorded done on it today and who the shift
 // log put on it. An order's MO lights its pieces on the floor.
 
-export function FloorMachinesList({ machines, zone, planned, order, onOrder, onFloor }: {
+export function FloorMachinesList({ machines, zone, order, onOrder, onFloor }: {
   machines: readonly FloorMachine[];
   /** The bay picked: only its machines are listed. */
   zone: FloorZone | null;
-  /** Whether the machines are planned: without it only the stops are known. */
-  planned: boolean;
   /** The order lit on the floor ("line|mo"), and what lights one. */
   order: string | null;
   onOrder: (key: string | null) => void;
@@ -86,7 +84,6 @@ export function FloorMachinesList({ machines, zone, planned, order, onOrder, onF
           </tbody>
         </table>
       </TableFrame>
-      {!planned && <p className="model-note no-print">Machine planning is off: only the stops recorded on a machine are known here.</p>}
     </>
   );
 }

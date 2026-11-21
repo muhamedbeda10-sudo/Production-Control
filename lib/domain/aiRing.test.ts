@@ -75,20 +75,18 @@ describe("the AI ring", () => {
     expect(ringTilesFor({ personal: "page:settings,page:tracker,chart", plant: null, allowed: ["chart", "page:tracker"] })).toEqual(["page:tracker", "chart"]);
   });
   it("opens a page only to whoever's menus list it", () => {
-    const base: RingPageAccess = { hidden: new Set(), line: "TR", machinePlanning: true, isAdmin: false, isOwner: false, perms: new Set(), ai: false };
+    const base: RingPageAccess = { hidden: new Set(), line: "TR", isAdmin: false, isOwner: false, perms: new Set(), ai: false };
     const of = (o: Partial<RingPageAccess>) => ringPagesFor({ ...base, ...o });
     const plain = of({});
     expect(plain).toContain("page:tracker");
     expect(plain).toContain("page:cut");
     for (const id of ["page:settings", "page:workers", "page:users", "page:ai", "page:machines"]) expect(plain).not.toContain(id);
-    // the panels' Punching — a machine board and nothing else — and the machine list ride on machine planning
-    expect(of({ machinePlanning: false, isAdmin: true, perms: new Set(["machines.manage"]) })).not.toEqual(expect.arrayContaining(["page:lv-punching"]));
-    expect(of({ machinePlanning: false, perms: new Set(["machines.manage"]) })).not.toContain("page:machines");
-    const unplanned = of({ machinePlanning: false });
-    expect(unplanned).not.toContain("page:lv-punching");
-    // the Floor pages that record their department stand without it — Fabrication's with its lines
-    for (const id of ["page:cut", "page:welding", "page:shotblast", "page:painting", "page:lv-bending", "page:lv-painting"]) expect(unplanned, id).toContain(id);
-    expect(plain).toEqual(expect.arrayContaining(["page:cut", "page:lv-punching", "page:lv-bending", "page:lv-painting"]));
+    // the panels' Punching — no lines, left out of the menus — is never on the ring
+    expect(of({ isAdmin: true, perms: new Set(["machines.manage"]) })).not.toContain("page:lv-punching");
+    // the machine list follows its key
+    expect(of({ perms: new Set(["machines.manage"]) })).toContain("page:machines");
+    // the Floor pages that record their department
+    for (const id of ["page:cut", "page:welding", "page:shotblast", "page:painting", "page:lv-bending", "page:lv-painting"]) expect(plain, id).toContain(id);
     // a tool with its own key follows the key, admins included
     expect(of({ perms: new Set(["workers.manage"]) })).toContain("page:workers");
     expect(of({ isAdmin: true })).not.toContain("page:workers");
@@ -114,7 +112,7 @@ describe("the AI ring", () => {
     // (a page whose address names no line opens on the person's own: the
     // Plan Tracker's one page is both lines' screens)
     const covered = new Set(RING_PAGES.flatMap((p) => PRODUCT_LINES.map((l) => tabForPath(p.href, l)?.id)));
-    for (const t of TABS) if (t.paths.length > 0 && t.id !== "worklist.machines") expect(covered, t.id).toContain(t.id);
+    for (const t of TABS) if (t.paths.length > 0) expect(covered, t.id).toContain(t.id);
   });
   it("puts the tiles past the first eight on a second ring", () => {
     const ids = AI_RING_CHOICES.slice(0, 11);

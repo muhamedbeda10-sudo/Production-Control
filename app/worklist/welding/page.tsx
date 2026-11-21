@@ -1,4 +1,4 @@
-import { FloorMachinesPage } from "@/components/FloorMachinesPage";
+import { FloorDeptPage } from "@/components/FloorDeptPage";
 import { guardTab } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
@@ -8,5 +8,5 @@ export const dynamic = "force-dynamic";
 // nothing else.
 export default async function WeldingWorklistPage() {
   await guardTab("/worklist/welding");
-  return <FloorMachinesPage dept="Welding" title="Welding" sub="Transformers" />;
+  return <FloorDeptPage dept="Welding" title="Welding" sub="Transformers" />;
 }

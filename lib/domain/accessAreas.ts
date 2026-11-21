@@ -55,7 +55,7 @@ export const ACCESS_AREAS: AccessArea[] = [
     hint: "Fabrication records on its Floor page and on the Plan Tracker with the same key, and LV Punching on the Plan Tracker — their keys are in its cards. LV Bending's key records here and in the LV Plan Tracker's Bend column.",
     see: [
       s("worklist.cut", "Fabrication"), s("worklist.welding", "Welding"), s("worklist.shotblast", "Shot Blast"), s("worklist.painting", "Painting"),
-      s("worklist.punching", "LV Punching"), s("worklist.bending", "LV Bending"), s("worklist.lv-painting", "LV Painting"), s("worklist.machines", "Machines"), s("floor3d", "3D Floor"),
+      s("worklist.punching", "LV Punching"), s("worklist.bending", "LV Bending"), s("worklist.lv-painting", "LV Painting"), s("floor3d", "3D Floor"),
     ],
     edit: [s("welding.edit", "Welding — record"), s("tracker.shp", "Shot Blast — record"), s("painting.edit", "Painting — record"), s("lv.bending", "LV Bending — record"), s("lv.painting", "LV Painting — record")],
   },

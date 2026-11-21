@@ -9,8 +9,6 @@ import { TRACKER_TOOLS } from "./tracker";
 import { getTrackerSummary } from "./planning";
 import { ORDER_TOOLS } from "./orders";
 import { DAILY_LOG_TOOLS } from "./dailyLog";
-import { MACHINE_TOOLS } from "./machines";
-import { CUT_FLOOR_TOOLS } from "./cutFloor";
 import { WORKLIST_TOOLS } from "./worklists";
 import { FLOOR_READ_TOOLS } from "./floorReads";
 import { SIMULATION_REVIEW_TOOLS } from "./simulationReview";
@@ -65,7 +63,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   {
     domain: "floor",
     tools: [
-      ...DAILY_LOG_TOOLS, ...WORKLIST_TOOLS, ...FLOOR_READ_TOOLS, getDataGuardTool, ...MACHINE_TOOLS, ...CUT_FLOOR_TOOLS, ...WORKER_TOOLS, ...MACHINE_LIST_TOOLS,
+      ...DAILY_LOG_TOOLS, ...WORKLIST_TOOLS, ...FLOOR_READ_TOOLS, getDataGuardTool, ...WORKER_TOOLS, ...MACHINE_LIST_TOOLS,
       ...SHIFT_TOOLS, ...DOWNTIME_TOOLS, ...FLOOR_GAP_TOOLS, ...FLOOR_REMINDER_TOOLS,
     ],
   },

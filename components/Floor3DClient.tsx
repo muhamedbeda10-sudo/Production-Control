@@ -54,7 +54,7 @@ function useSteady<T>(value: T): T {
   return useMemo(() => JSON.parse(said) as T, [said]);
 }
 
-export function Floor3DClient({ lots: read, delivered, deliveredToday, capacity, journeys, todayISO, asOfISO, nowISO, machines: machinesRead, planned, crew: crewRead }: {
+export function Floor3DClient({ lots: read, delivered, deliveredToday, capacity, journeys, todayISO, asOfISO, nowISO, machines: machinesRead, crew: crewRead }: {
   lots: FloorLot[];
   /** The pieces of the open orders already delivered, a line — what the trailers took. */
   delivered: Record<ProductLine, number>;
@@ -72,8 +72,6 @@ export function Floor3DClient({ lots: read, delivered, deliveredToday, capacity,
   nowISO: string;
   /** The machines as the records have them now — null for an account that does not see the Machines worklist. */
   machines: FloorMachine[] | null;
-  /** Whether the machines are planned: without it only the stops are known. */
-  planned: boolean;
   /** The people each bay has in today — null for a bay whose roster is not saved yet, and altogether for an account that does not see Shifts. */
   crew: Record<FloorZone, number | null> | null;
 }) {
@@ -368,7 +366,7 @@ export function Floor3DClient({ lots: read, delivered, deliveredToday, capacity,
           )}
 
           {showMachines ? (
-            <FloorMachinesList machines={machines} zone={zone} planned={planned} order={order} onOrder={setOrder} onFloor={onFloor} />
+            <FloorMachinesList machines={machines} zone={zone} order={order} onOrder={setOrder} onFloor={onFloor} />
           ) : rows.length === 0 ? (
             all.length === 0
               ? <EmptyState compact icon={PackageOpen} title="Nothing stands on the floor" hint="A piece shows here once a department records it, until the next department records it." />

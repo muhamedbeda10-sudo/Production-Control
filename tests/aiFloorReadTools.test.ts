@@ -315,15 +315,15 @@ describe("the floor's read tools", () => {
 });
 
 describe("get_floor_machines", () => {
-  const machine = (code: string, over: Record<string, unknown> = {}) => ({ code, name: `Machine ${code}`, dept: "Cut", center: "Cutting", zone: "Cut", state: "idle", running: [], stop: null, crew: 0, doneToday: 0, ral: null, ...over });
+  const machine = (code: string, over: Record<string, unknown> = {}) => ({ code, name: `Machine ${code}`, dept: "Cut", center: "Cutting", zone: "Cut", state: null, running: [], stop: null, crew: 0, doneToday: 0, ral: null, ...over });
   const machines = [
     machine("B4-09", { state: "down", stop: { hours: 2.254, reason: "Breakdown" }, crew: 2 }),
-    machine("B4-10", { state: "running", running: [{ mo: "MO/1", line: "TR", label: "MO/1" }, { mo: null, line: null, label: "3 mm MS 1250×2500" }], doneToday: 14 }),
-    machine("PL-1", { dept: "Painting", zone: "Painting", state: "running", running: [{ mo: "MO/2", line: "TR", label: "MO/2" }], ral: "7035" }),
+    machine("B4-10", { doneToday: 14 }),
+    machine("PL-1", { dept: "Painting", zone: "Painting" }),
     machine("B4-07"),
   ];
   beforeEach(() => {
-    h.floorToday.mockReset().mockResolvedValue({ planned: true, machines, crew: { Cut: 9, Bending: null, Welding: 12, ShotBlast: 0, Painting: 5 } });
+    h.floorToday.mockReset().mockResolvedValue({ machines, crew: { Cut: 9, Bending: null, Welding: 12, ShotBlast: 0, Painting: 5 } });
   });
 
   it("says what each machine is doing now, the stopped with how long and why, and who is in", async () => {
@@ -331,14 +331,13 @@ describe("get_floor_machines", () => {
     const out = JSON.parse((await getFloorMachinesTool.run({}, ctxOf({ hidden }))).text);
     // what the person sees is the reader's to decide, by the screens hidden from them
     expect(h.floorToday).toHaveBeenCalledWith(hidden);
-    expect(out.planned).toBe(true);
     // a bay whose roster is not saved yet is left out, one with nobody in is said
     expect(out.peopleInToday).toEqual({ Cut: 9, Welding: 12, ShotBlast: 0, Painting: 5 });
     expect(out.machines.rows).toEqual([
       { code: "B4-09", name: "Machine B4-09", bay: "Cut", state: "down", stoppedHours: 2.25, why: "Breakdown", crew: 2 },
-      { code: "B4-10", name: "Machine B4-10", bay: "Cut", state: "running", running: ["MO/1", "3 mm MS 1250×2500"], doneToday: 14 },
-      { code: "PL-1", name: "Machine PL-1", bay: "Painting", state: "running", running: ["MO/2"], paint: "RAL 7035" },
-      { code: "B4-07", name: "Machine B4-07", bay: "Cut", state: "idle" },
+      { code: "B4-10", name: "Machine B4-10", bay: "Cut", doneToday: 14 },
+      { code: "PL-1", name: "Machine PL-1", bay: "Painting" },
+      { code: "B4-07", name: "Machine B4-07", bay: "Cut" },
     ]);
     const bay = JSON.parse((await getFloorMachinesTool.run({ bay: "Painting" }, ctxOf())).text);
     expect(bay.machines.rows.map((m: { code: string }) => m.code)).toEqual(["PL-1"]);
@@ -346,14 +345,14 @@ describe("get_floor_machines", () => {
   });
 
   it("says no headcount where the reader gives none — a person who does not see Shifts", async () => {
-    h.floorToday.mockResolvedValue({ planned: true, machines: [machine("B4-07")], crew: null });
+    h.floorToday.mockResolvedValue({ machines: [machine("B4-07")], crew: null });
     const out = JSON.parse((await getFloorMachinesTool.run({}, ctxOf({ hidden: new Set(["shifts"]) }))).text);
     expect(out).not.toHaveProperty("peopleInToday");
-    expect(out.machines.rows).toEqual([{ code: "B4-07", name: "Machine B4-07", bay: "Cut", state: "idle" }]);
+    expect(out.machines.rows).toEqual([{ code: "B4-07", name: "Machine B4-07", bay: "Cut" }]);
   });
 
-  it("is closed with the 3D Floor's screen, and with the Machines worklist's", () => {
-    expect(getFloorMachinesTool.tabs).toEqual(["floor3d", "worklist.machines"]);
+  it("is closed with the 3D Floor's screen", () => {
+    expect(getFloorMachinesTool.tabs).toEqual(["floor3d"]);
     expect(checkToolInput(getFloorMachinesTool, { bay: "Oven" }).ok).toBe(false);
   });
 });

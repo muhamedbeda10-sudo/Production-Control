@@ -388,7 +388,6 @@ export const AI_PAGE_SUGGESTIONS: Record<string, string[]> = {
   "worklist.cut": ["إيه الـ sheet jobs اللي واقفة في التقطيع وليه؟", "Which lines on the fabrication worklist have no machine yet?", "وزّع شغل النهارده على الليزرات واعرضلي الخطة"],
   "worklist.welding": ["إيه اللي متأخر في اللحام النهارده؟", "How is welding's coverage against the oven dates this week?", "مين أكتر عامل لحام إنتاجًا الأسبوع ده؟"],
   "worklist.painting": ["إيه اللي واقف في الدهان النهارده؟", "Which orders are painted but not delivered?", "كام قطعة اتدهنت الأسبوع ده مقارنة بالخطة؟"],
-  "worklist.machines": ["وزّن حمل الماكينات النهارده", "Which machine is overloaded this week, and what can move?", "إيه الماكينات اللي واقفة دلوقتي ومن إمتى؟"],
   floor3d: ["الأوردر ده قطعه واقفة فين دلوقتي؟", "What is welded and still waiting for shot blast?", "إيه اللي اتدهن ولسه متسلمش، وبقاله قد إيه؟"],
   "worklist.punching": ["إيه اللي واقف في الـ punching النهارده؟", "Which LV panels are behind at punching?"],
   "worklist.bending": ["إيه اللي واقف في الـ bending النهارده؟", "Which LV panels are behind at bending?"],

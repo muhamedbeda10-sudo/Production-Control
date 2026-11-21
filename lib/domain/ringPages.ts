@@ -2,11 +2,11 @@
 // tile that opens a page at once, no assistant. The same places the bar, the
 // drawer and the tools menu list (components/AppNav.tsx), each open to whoever
 // that menu shows it to: the screen not switched off for them (lib/domain/tabs),
-// the Floor and the machines only with machine planning on, the tools by
+// the Floor's listed pages, the tools by
 // their own key or to an admin, the owner's two to the owner.
 // Pure — who the person is comes in from lib/server/aiRing.
 
-import { MACHINE_ONLY_FLOOR_PAGES, canSeePath, seesOnAnyLine } from "./tabs";
+import { UNLISTED_FLOOR_PAGES, canSeePath, seesOnAnyLine } from "./tabs";
 import { hrefWithLine, type ProductLine } from "./lines";
 
 export interface RingPage {
@@ -19,15 +19,13 @@ export interface RingPage {
    *  assistant is open to. */
   need?: "admin" | "owner" | "ai";
   perm?: string;
-  /** Only while machine planning is on (Punching's Floor page, the machine list). */
-  machines?: boolean;
+  /** Left out of the menus (Punching's Floor page) — never on the ring. */
+  unlisted?: boolean;
 }
 
-/** A department's page on the Floor. One that records its department (every
- *  transformer department, the panels' stages after Punching) stands whether
- *  or not the plant plans by machine; Punching's page is its machines alone
- *  (MACHINE_ONLY_FLOOR_PAGES). */
-const floor = (id: string, path: string, line: ProductLine, label: string): RingPage => ({ id, href: hrefWithLine(path, line), label, ...(MACHINE_ONLY_FLOOR_PAGES.has(path) ? { machines: true } : {}) });
+/** A department's page on the Floor. Punching's has no lines and is left
+ *  out of the menus (UNLISTED_FLOOR_PAGES). */
+const floor = (id: string, path: string, line: ProductLine, label: string): RingPage => ({ id, href: hrefWithLine(path, line), label, ...(UNLISTED_FLOOR_PAGES.has(path) ? { unlisted: true } : {}) });
 
 export const RING_PAGES = [
   { id: "tracker", href: "/tracker", label: "Plan Tracker" },
@@ -56,7 +54,7 @@ export const RING_PAGES = [
   { id: "settings", href: "/admin/settings", label: "Settings", need: "admin" },
   { id: "history", href: "/admin/history", label: "Change history", need: "admin" },
   { id: "workers", href: "/admin/workers", label: "Production Workers", need: "admin", perm: "workers.manage" },
-  { id: "machines", href: "/admin/machines", label: "Machines & Lines", need: "admin", perm: "machines.manage", machines: true },
+  { id: "machines", href: "/admin/machines", label: "Machines & Lines", need: "admin", perm: "machines.manage" },
   { id: "standard-times", href: "/admin/standard-times", label: "Standard Times & Capacity", need: "admin" },
   { id: "users", href: "/admin/users", label: "Users & Permissions", need: "owner" },
   { id: "ai-settings", href: "/admin/ai", label: "AI assistant settings", need: "owner" },
@@ -80,7 +78,6 @@ export interface RingPageAccess {
   hidden: ReadonlySet<string>;
   /** Their own line — where a screen whose address names none opens. */
   line: ProductLine;
-  machinePlanning: boolean;
   isAdmin: boolean;
   isOwner: boolean;
   perms: ReadonlySet<string>;
@@ -92,7 +89,7 @@ export interface RingPageAccess {
 export function ringPagesFor(a: RingPageAccess): PageRingItem[] {
   return (RING_PAGES as readonly RingPage[])
     .filter((p) => {
-      if (p.machines && !a.machinePlanning) return false;
+      if (p.unlisted) return false;
       if (p.need === "owner" && !a.isOwner) return false;
       if (p.need === "ai" && !a.ai) return false;
       // a tool with its own key follows the key, admins included; one without is an admin's
