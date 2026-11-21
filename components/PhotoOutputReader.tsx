@@ -8,7 +8,7 @@ import { PhotoViewer } from "@/components/PhotoViewer";
 import { ITEMS, ITEM_NAME } from "@/lib/domain/constants";
 import {
   PHOTO_MAX_IMAGES, PHOTO_MAX_PAYLOAD, photoDeptLabel, photoMatch, photoRowIssue, resolvePhotoTarget,
-  type PhotoLine, type PhotoMatch, type PhotoOrder, type PhotoRow,
+  sheetDept, type PhotoLine, type PhotoMatch, type PhotoOrder, type PhotoRow, type PhotoSheet,
 } from "@/lib/domain/photoOutput";
 import { usdText } from "@/lib/domain/ai";
 import { savePhotoOutput, type PhotoSaveResult } from "@/app/tracker/photoActions";
@@ -17,8 +17,10 @@ import type { Ahead } from "@/lib/domain/groupSpread";
 // The Plan Tracker's "Read a photo" — the transformers' sheet and the LV
 // panels' alike: a department's production sheet photographed (or picked from
 // the gallery), read by the AI (Opus) into rows, shown here to check, and
-// recorded only on Save (app/tracker/photoActions.ts). The day and the
-// department are set once, above the rows, for all of them. Each row's code
+// recorded only on Save (app/tracker/photoActions.ts). Each photo is a sheet
+// of its own, read on its own: its rows sit under its header, where its
+// department and day are set once for all of them — one upload can carry
+// several departments' sheets. Each row's code
 // is what the AI read, as it read it, coloured by how it matches: green an
 // open MO or BOM read clearly, yellow matched but hard to read, red nothing
 // open — typed over to correct it. An MO records on that order; a BOM is
@@ -30,14 +32,21 @@ import type { Ahead } from "@/lib/domain/groupSpread";
 const MAX_SIDE = 2000;
 
 interface ReadAnswer {
-  rows: PhotoRow[];
+  sheets: PhotoSheet[];
   orders: PhotoOrder[];
   depts: string[];
-  note: string;
-  sheetDate: string | null;
   slot: { dayISO: string };
   todayISO: string;
   costUsd: number;
+}
+
+/** A sheet (one photo) as the popup edits it: its department and day, set
+ *  once in its header for every row read off it. */
+interface SheetState {
+  dept: string;
+  day: string;
+  note: string;
+  error: string | null;
   truncated: boolean;
 }
 
@@ -89,13 +98,6 @@ async function shrink(file: File, maxSide: number, quality: number): Promise<{ m
   }
 }
 
-/** The department most of the read rows name — what the bar opens on. */
-function commonDept(rows: readonly PhotoRow[]): string {
-  const n = new Map<string, number>();
-  for (const r of rows) if (r.dept) n.set(r.dept, (n.get(r.dept) ?? 0) + 1);
-  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
-}
-
 const MATCH_LOOK: Record<PhotoMatch, string> = {
   sure: "border-ok-fg bg-ok-bg text-ok-fg",
   unsure: "border-warn-fg bg-warn-bg text-warn-fg",
@@ -116,9 +118,10 @@ export function PhotoOutputReader({ depts, line = "TR" }: { depts: string[]; lin
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, startSave] = useTransition();
   const [nextKey, setNextKey] = useState(0);
-  // set once for every row
-  const [day, setDay] = useState("");
-  const [dept, setDept] = useState("");
+  // each photo a sheet: its department and day, set once for its rows
+  const [sheets, setSheets] = useState<SheetState[]>([]);
+  // the sheet shown large beside the rows
+  const [active, setActive] = useState(0);
 
   const lv = line === "LV";
   const orders = useMemo(() => answer?.orders ?? [], [answer]);
@@ -127,9 +130,10 @@ export function PhotoOutputReader({ depts, line = "TR" }: { depts: string[]; lin
     const boms = [...new Set(orders.map((o) => o.bom))];
     return [...orders.map((o) => ({ value: o.mo, label: o.bom })), ...boms.map((b) => ({ value: b, label: `BOM · ${orders.filter((o) => o.bom === b).length} orders` }))];
   }, [orders]);
-  const issueOf = (r: EditRow) => photoRowIssue({ ...r, dept }, orders, depts, line);
+  const sheetOf = (r: EditRow): SheetState => sheets[r.sheet] ?? { dept: "", day: "", note: "", error: null, truncated: false };
+  const issueOf = (r: EditRow) => photoRowIssue({ ...r, dept: sheetOf(r).dept }, orders, depts, line);
   const open = !!answer || reading || !!readError;
-  const readDepts = useMemo(() => [...new Set((answer?.rows ?? []).map((r) => r.dept).filter(Boolean))], [answer]);
+  const setSheet = (i: number, patch: Partial<SheetState>) => setSheets((ss) => ss.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
   async function pick(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -145,15 +149,16 @@ export function PhotoOutputReader({ depts, line = "TR" }: { depts: string[]; lin
       const images = await shrinkAll(list);
       const res = await fetch(`/api/ai/read-output?line=${line}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ images }) });
       const body = (await res.json().catch(() => ({}))) as Partial<ReadAnswer> & { error?: string };
-      if (!res.ok || !body.rows) throw new Error(body.error || (res.status === 413 ? "The photos are too large to send together — send fewer at once." : res.status === 504 ? "The read took too long — try one photo at a time." : `The photo could not be read (error ${res.status}) — try again.`));
+      if (!res.ok || !body.sheets) throw new Error(body.error || (res.status === 413 ? "The photos are too large to send together — send fewer at once." : res.status === 504 ? "The read took too long — try one photo at a time." : `The photo could not be read (error ${res.status}) — try again.`));
       const a = body as ReadAnswer;
       setAnswer(a);
-      // the sheet's own date when it shows one, else the day being recorded now
-      setDay(a.sheetDate ?? a.slot.dayISO);
-      const d = commonDept(a.rows);
-      setDept(depts.includes(d) ? d : depts.length === 1 ? depts[0] : "");
-      setRows(a.rows);
-      setNextKey(a.rows.length);
+      // each sheet opens on its own date when it shows one, else the day
+      // being recorded now; on the department most of its rows name
+      setSheets(a.sheets.map((x) => ({ dept: sheetDept(x.rows, depts), day: x.sheetDate ?? a.slot.dayISO, note: x.note, error: x.error, truncated: x.truncated })));
+      setActive(0);
+      const all = a.sheets.flatMap((x) => x.rows);
+      setRows(all);
+      setNextKey(all.length);
     } catch (e) {
       setReadError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -168,6 +173,7 @@ export function PhotoOutputReader({ depts, line = "TR" }: { depts: string[]; lin
     setPreviews([]);
     setAnswer(null);
     setRows([]);
+    setSheets([]);
     setReadError(null);
     setMsg(null);
   }
@@ -175,20 +181,20 @@ export function PhotoOutputReader({ depts, line = "TR" }: { depts: string[]; lin
   const edit = (key: string, patch: Partial<EditRow>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch, error: undefined, outOfOrder: undefined, confirmAhead: undefined } : r)));
   const remove = (key: string) => setRows((rs) => rs.filter((r) => r.key !== key));
-  const addRow = () => {
-    setRows((rs) => [...rs, { key: `n${nextKey}`, target: "", item: "", dept: "", qty: 0, text: "", unsure: false }]);
+  const addRow = (sheet: number) => {
+    setRows((rs) => [...rs, { key: `n${nextKey}`, sheet, target: "", item: "", dept: "", qty: 0, text: "", unsure: false }]);
     setNextKey((k) => k + 1);
   };
 
   const pendingRows = rows.filter((r) => !r.saved);
   // a row refused for running ahead of its BOM's fill order waits for its tick
-  const ready = pendingRows.filter((r) => !issueOf(r) && day && !(r.outOfOrder?.length && !r.confirmAhead));
+  const ready = pendingRows.filter((r) => !issueOf(r) && sheetOf(r).day && !(r.outOfOrder?.length && !r.confirmAhead));
   const blocked = pendingRows.length - ready.length;
 
   function save() {
     setMsg(null);
     startSave(async () => {
-      const res = await savePhotoOutput(ready.map((r) => ({ key: r.key, target: r.target, item: r.item, dept, qty: r.qty, dayISO: day, outOfOrder: !!r.confirmAhead })), line);
+      const res = await savePhotoOutput(ready.map((r) => ({ key: r.key, target: r.target, item: r.item, dept: sheetOf(r).dept, qty: r.qty, dayISO: sheetOf(r).day, outOfOrder: !!r.confirmAhead })), line);
       if (res.error && res.results.length === 0) { setMsg({ ok: false, text: res.error }); return; }
       const byKey = new Map<string, PhotoSaveResult>(res.results.map((x) => [x.key, x]));
       setRows((rs) => rs.map((r) => {
@@ -224,51 +230,37 @@ export function PhotoOutputReader({ depts, line = "TR" }: { depts: string[]; lin
             {/* the photo, large — opens in the viewer */}
             <aside className="flex min-h-0 min-w-0 flex-col gap-2">
               {previews.length > 0 && (
-                <button type="button" onClick={() => setViewing(0)} className="group relative min-h-0 overflow-hidden rounded-lg border bg-surface-2 max-lg:h-36 lg:flex-1" title="Open the photo — turn and zoom it">
+                <button type="button" onClick={() => setViewing(active)} className="group relative min-h-0 overflow-hidden rounded-lg border bg-surface-2 max-lg:h-36 lg:flex-1" title="Open the photo — turn and zoom it">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={previews[0]} alt="The sheet" className="h-full w-full object-contain" />
+                  <img src={previews[active] ?? previews[0]} alt={`Sheet ${active + 1}`} className="h-full w-full object-contain" />
+                  {previews.length > 1 && <span className="absolute start-2 top-2 rounded-md bg-black/60 px-2 py-0.5 text-xs font-bold text-white">Sheet {active + 1}</span>}
                   <span className="absolute bottom-2 end-2 inline-flex items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-xs font-semibold text-white"><Expand size={12} aria-hidden /> Open</span>
                 </button>
               )}
               {previews.length > 1 && (
                 <div className="flex gap-1.5 overflow-x-auto">
                   {previews.map((u, i) => (
-                    <button key={u} type="button" onClick={() => setViewing(i)} className="shrink-0 overflow-hidden rounded border" title={`Open photo ${i + 1}`}>
+                    <button key={u} type="button" onClick={() => setActive(i)} aria-pressed={i === active} className={`relative shrink-0 overflow-hidden rounded border-2 ${i === active ? "border-brand" : "border-transparent"}`} title={`Show sheet ${i + 1}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={u} alt={`Photo ${i + 1}`} className="h-14 w-14 object-cover" />
+                      <img src={u} alt={`Sheet ${i + 1}`} className="h-14 w-14 object-cover" />
+                      <span className="absolute bottom-0 start-0 rounded-tr bg-black/60 px-1 text-[10px] font-bold text-white">{i + 1}</span>
                     </button>
                   ))}
                 </div>
               )}
-              {answer?.note && <p className="text-xs text-muted">{answer.note}</p>}
+              {sheets[active]?.note && <p className="text-xs text-muted">{sheets[active].note}</p>}
             </aside>
 
             <section className="flex min-h-0 min-w-0 flex-col gap-2">
-              {reading && <p className="flex items-center gap-2 py-8 text-sm text-muted"><Loader2 size={16} className="animate-spin" aria-hidden /> The AI is reading the sheet…</p>}
+              {reading && <p className="flex items-center gap-2 py-8 text-sm text-muted"><Loader2 size={16} className="animate-spin" aria-hidden /> The AI is reading {previews.length > 1 ? `the ${previews.length} sheets` : "the sheet"}…</p>}
               {readError && <p role="alert" className="text-sm font-semibold text-bad-fg">{readError}</p>}
               {answer && (
                 <>
-                  {/* set once for every row */}
-                  <div className="flex flex-wrap items-end gap-3 text-sm">
-                    <label className="flex flex-col gap-0.5">
-                      <span className="text-xs font-semibold text-muted">Day</span>
-                      <input type="date" className="ctl" value={day} max={answer.todayISO} onChange={(e) => setDay(e.target.value)} disabled={saving} />
-                    </label>
-                    <label className="flex flex-col gap-0.5">
-                      <span className="text-xs font-semibold text-muted">{lv ? "Stage" : "Department"}</span>
-                      <select className={`ctl ${dept ? "" : "border-bad-fg"}`} value={dept} onChange={(e) => setDept(e.target.value)} disabled={saving}>
-                        <option value="">— pick —</option>
-                        {depts.map((d) => <option key={d} value={d}>{photoDeptLabel(line, d)}</option>)}
-                      </select>
-                    </label>
-                    <div className="ms-auto flex flex-wrap items-center gap-2 text-xs text-muted" aria-label="Colours">
-                      {(["sure", "unsure", "none"] as const).map((m) => (
-                        <span key={m} className="inline-flex items-center gap-1"><span className={`h-2.5 w-2.5 rounded-full border ${MATCH_LOOK[m]}`} aria-hidden />{MATCH_WORD[m]}</span>
-                      ))}
-                    </div>
+                  <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-muted" aria-label="Colours">
+                    {(["sure", "unsure", "none"] as const).map((m) => (
+                      <span key={m} className="inline-flex items-center gap-1"><span className={`h-2.5 w-2.5 rounded-full border ${MATCH_LOOK[m]}`} aria-hidden />{MATCH_WORD[m]}</span>
+                    ))}
                   </div>
-                  {readDepts.length > 1 && <p className="text-xs text-warn-fg">The sheet names {readDepts.map((d) => photoDeptLabel(line, d)).join(" and ")} — every row records on the {lv ? "stage" : "department"} picked above.</p>}
-                  {answer.truncated && <p className="text-xs text-warn-fg">The sheet was too long to read at once — the last lines may be missing.</p>}
 
                   <datalist id={listId}>{codes.map((c) => <option key={c.value} value={c.value} label={c.label} />)}</datalist>
                   <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
@@ -283,10 +275,33 @@ export function PhotoOutputReader({ depts, line = "TR" }: { depts: string[]; lin
                         </tr>
                       </thead>
                       <tbody>
-                        {rows.length === 0 && (
-                          <tr><td colSpan={cols} className="p-4 text-center text-muted">Nothing was read off the photo — add the rows by hand, or try a sharper photo.</td></tr>
-                        )}
-                        {rows.map((r) => {
+                        {sheets.map((sh, si) => {
+                          const own = rows.filter((r) => r.sheet === si);
+                          return (
+                          <Fragment key={`sheet${si}`}>
+                            {/* the sheet's header: its department and day, for every row under it */}
+                            <tr className={`border-t-2 ${si === active ? "bg-brand-light/40" : "bg-surface-2/60"}`}>
+                              <td colSpan={cols} className="p-2 !text-left">
+                                <div className="flex flex-wrap items-center gap-2 text-sm">
+                                  <button type="button" onClick={() => setActive(si)} className="inline-flex items-center gap-1.5 font-bold" title="Show this sheet's photo">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    {previews[si] && <img src={previews[si]} alt="" className="h-8 w-8 rounded border object-cover" />}
+                                    Sheet {si + 1}
+                                  </button>
+                                  <select className={`ctl ${sh.dept ? "" : "border-bad-fg"}`} value={sh.dept} onChange={(e) => setSheet(si, { dept: e.target.value })} disabled={saving} aria-label={`Sheet ${si + 1}: ${lv ? "stage" : "department"}`}>
+                                    <option value="">— {lv ? "stage" : "department"} —</option>
+                                    {depts.map((d) => <option key={d} value={d}>{photoDeptLabel(line, d)}</option>)}
+                                  </select>
+                                  <input type="date" className="ctl" value={sh.day} max={answer.todayISO} onChange={(e) => setSheet(si, { day: e.target.value })} disabled={saving} aria-label={`Sheet ${si + 1}: day`} />
+                                  <span className="text-xs text-muted">{own.length} row{own.length === 1 ? "" : "s"}</span>
+                                  <button type="button" className="btn btn-ghost btn-sm ms-auto" onClick={() => addRow(si)} disabled={saving}><Plus size={14} aria-hidden /> Row</button>
+                                </div>
+                                {sh.error && <p className="mt-1 text-xs font-semibold text-bad-fg">{sh.error}</p>}
+                                {sh.truncated && <p className="mt-1 text-xs text-warn-fg">The sheet was too long to read at once — the last lines may be missing.</p>}
+                                {!sh.error && own.length === 0 && <p className="mt-1 text-xs text-muted">Nothing was read off this photo — add the rows by hand, or try a sharper photo.</p>}
+                              </td>
+                            </tr>
+                        {own.map((r) => {
                           const match = photoMatch(r, orders);
                           const t = resolvePhotoTarget(r.target, orders);
                           // a fill-order refusal stands until the person ticks to record ahead
@@ -344,10 +359,12 @@ export function PhotoOutputReader({ depts, line = "TR" }: { depts: string[]; lin
                             </Fragment>
                           );
                         })}
+                          </Fragment>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
-                  <button type="button" className="btn btn-ghost btn-sm self-start" onClick={addRow} disabled={saving}><Plus size={14} aria-hidden /> Add a row</button>
                 </>
               )}
             </section>

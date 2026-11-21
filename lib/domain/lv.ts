@@ -38,9 +38,6 @@ export const LV_PRODUCTS = ["USS", "LSS"] as const;
 export const LV_FAMILIES = ["", "MB"] as const;
 export type LvFamily = (typeof LV_FAMILIES)[number];
 export const LV_FAMILY_LABEL: Record<LvFamily, string> = { "": "LV panels", MB: "Meter boxes" };
-export function isLvFamily(x: string): x is LvFamily {
-  return (LV_FAMILIES as readonly string[]).includes(x);
-}
 
 /** The three production stages, in the order a panel passes them. */
 export const LV_STAGES = ["Punching", "Bending", "Painting"] as const;

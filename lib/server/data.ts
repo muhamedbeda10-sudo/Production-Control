@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { type PlanWindow } from "@/lib/domain/findPlan";
+import { currentPlanNo, type PlanWindow } from "@/lib/domain/findPlan";
+import { factoryToday } from "@/lib/domain/dates";
 import { DEFAULTS } from "@/lib/domain/constants";
 import { DEFAULT_SHIFT_HOURS, type ShiftHours } from "@/lib/domain/shifts";
 import { loadPlans, loadSettingsRow } from "./loads";
@@ -32,6 +33,12 @@ export async function getShiftHours(): Promise<ShiftHours> {
 export async function getPlanWindows(): Promise<PlanWindow[]> {
   const plans = await loadPlans();
   return plans.map((p) => ({ planNo: p.planNo, startDate: p.startDate }));
+}
+
+/** The weekly plan of the week today falls in — what a screen or a tool
+ *  reads when no plan is picked (lib/domain/findPlan.ts currentPlanNo). */
+export async function getCurrentPlanNo(): Promise<number | null> {
+  return currentPlanNo(await getPlanWindows(), factoryToday());
 }
 
 export async function getPlanNos(): Promise<number[]> {

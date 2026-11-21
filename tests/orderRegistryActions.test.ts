@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The Orders Registry's own actions (app/orders/actions.ts): the
-// monthly import says which orders it closed, and a row edit only lands on
-// the row as it was read — against a stubbed database.
+// The Orders Registry's own actions (app/orders/actions.ts): a row edit only
+// lands on the row as it was read — against a stubbed database.
 
 const h = vi.hoisted(() => {
   const fn = () => vi.fn();
@@ -17,7 +16,6 @@ const h = vi.hoisted(() => {
     guard: fn(),
     me: fn(),
     getActiveLine: fn(),
-    importMonthlyPlan: fn(),
   };
 });
 vi.mock("server-only", () => ({}));
@@ -26,9 +24,8 @@ vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("@/lib/server/auth", () => ({ requirePerm: h.guard, requireAdmin: h.guard, getCurrentUser: h.me, hasPerm: (u: { perms: string[] }, key: string) => !u.perms || u.perms.includes(key) }));
 vi.mock("@/lib/server/line", () => ({ getActiveLine: h.getActiveLine }));
 vi.mock("@/lib/server/orderDelete", () => ({ orderDeletePreview: vi.fn() }));
-vi.mock("@/lib/server/importMonthly", () => ({ importMonthlyPlan: h.importMonthlyPlan }));
 
-import { decidePlanQty, importMonthlyAction, pushOrderToWorklist, setOrderHold, setOrderPriority, setOrderQty, setOrderStatus, updateOrder } from "@/app/orders/actions";
+import { decidePlanQty, pushOrderToWorklist, setOrderHold, setOrderPriority, setOrderQty, setOrderStatus, updateOrder } from "@/app/orders/actions";
 
 const SEEN = new Date("2026-10-20T08:00:00.000Z");
 const order = {
@@ -48,42 +45,6 @@ beforeEach(() => {
   h.tx.worklistPush.deleteMany.mockResolvedValue({ count: 0 });
   h.prisma.masterOrder.updateMany.mockResolvedValue({ count: 1 });
   h.prisma.masterOrder.findUnique.mockResolvedValue(order);
-});
-
-describe("importMonthlyAction", () => {
-  const importForm = (preview = false) => {
-    const fd = new FormData();
-    fd.set("file", new File([new Uint8Array([1, 2, 3])], "plan.xlsx"));
-    fd.set("month", "2026-10");
-    fd.set("missing", "takeOut");
-    if (preview) fd.set("preview", "on");
-    return fd;
-  };
-
-  it("hands back what the import did, the orders it took out included", async () => {
-    h.importMonthlyPlan.mockResolvedValue({
-      ok: true, added: 3, updatedMos: 1, preview: false,
-      removed: [{ mo: "SF01/MO/7", action: "closed" }, { mo: "SF01/MO/8", action: "deleted" }, { mo: "SF01/MO/9", action: "closed" }],
-    });
-    expect(await importMonthlyAction(importForm())).toMatchObject({ ok: true, added: 3, removed: [{ mo: "SF01/MO/7" }, { mo: "SF01/MO/8" }, { mo: "SF01/MO/9" }] });
-  });
-
-  it("refuses a sheet the form sent under the other line than the page's address", async () => {
-    h.getActiveLine.mockResolvedValue("TR");
-    const fd = importForm();
-    fd.set("line", "LV");
-    expect(await importMonthlyAction(fd)).toEqual({ ok: false, error: "This form was for LV Panels, but the page is now on Transformers. Reload the page and import again." });
-    expect(h.importMonthlyPlan).not.toHaveBeenCalled();
-  });
-
-  it("imports when the form's line is the page's", async () => {
-    h.getActiveLine.mockResolvedValue("TR");
-    h.importMonthlyPlan.mockResolvedValue({ ok: true, added: 1, updatedMos: 0, preview: true, removed: [] });
-    const fd = importForm(true);
-    fd.set("line", "TR");
-    expect(await importMonthlyAction(fd)).toMatchObject({ ok: true });
-    expect(h.importMonthlyPlan).toHaveBeenCalled();
-  });
 });
 
 describe("updateOrder", () => {

@@ -80,7 +80,7 @@ export const getConsumableLimitsTool: ReadTool<LimitsReadInput> = {
   title: "Reading the consumables limits",
   description:
     "The consumables catalogue's limits (Material → Consumables, the pencil on an item's row): every item with each of its limits — its id, how it reads (quantity, period, departments, basis), and where it stands in its own current window (a month, or the months of a longer limit): a shared limit as used / of / left (isOver when past it); an each-department or per-worker limit department by department in byDepartment (departmentsOver counts those past theirs) — never add those up into one figure. " +
-    "A limit is changed only on the screen (the pencil, \"Consumables — manage limits\"). item narrows to the items whose name or code contains it; overOnly to the items past a limit now.",
+    "Read-only: a limit is changed or removed by the person on the consumables page, not by the assistant. item narrows to the items whose name or code contains it; overOnly to the items past a limit now.",
   tabs: TABS,
   cacheable: true,
   schema: {
@@ -123,7 +123,7 @@ export const getConsumablesTool: ReadTool<HandoutsInput> = {
   title: "Reading the consumables hand-outs",
   description:
     "The Consumables tab (Material → Consumables) for factory days from..to (this month so far by default): each item's total out (qty, hand-outs, workers), and the hand-outs kept on the log — newest first, each with its item, qty, department, the worker (or group), the delivery it was read from (ref, recipient) and whether it took a limit over. " +
-    "overLimit lists the hand-outs past a limit (get_consumable_limits says where each limit stands; a limit set wrong is changed on the screen's pencil, otherwise it is the department's to explain). " +
+    "overLimit lists the hand-outs past a limit (get_consumable_limits says where each limit stands; a limit set wrong is the person's to change on the consumables page, otherwise it is the department's to explain). " +
     "The hand-outs are never typed or corrected in the app. item / department narrow the hand-outs and the totals (part of the item's name; a section code or department name); problemsOnly leaves out the totals and the hand-outs.",
   tabs: TABS,
   cacheable: true,

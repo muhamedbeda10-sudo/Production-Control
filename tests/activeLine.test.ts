@@ -76,13 +76,13 @@ describe("the proxy hands the address's line to the page", () => {
   });
 
   it("hands a screen pinned to one line its own line, whatever the address names", () => {
-    expect(forwarded(proxy(req("/import")))).toBe("TR");
+    expect(forwarded(proxy(req("/worklist/cut")))).toBe("TR");
     expect(forwarded(proxy(req("/worklist/punching")))).toBe("LV");
   });
 
   it("sends an address naming the other line to the pinned screen's own, the rest kept", () => {
-    const res = proxy(req("/import?plan=12&line=LV"));
-    expect(res.headers.get("location")).toBe("http://plant.test/import?plan=12&line=TR");
+    const res = proxy(req("/worklist/cut?q=12&line=LV"));
+    expect(res.headers.get("location")).toBe("http://plant.test/worklist/cut?q=12&line=TR");
   });
 
   it("hands the home page the line an address names, as any screen — it opens the first screen on that line", () => {

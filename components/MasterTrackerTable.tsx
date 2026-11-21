@@ -830,7 +830,7 @@ export function MasterTrackerTable({
               <EmptyRow span={tableCols}>
                 {closedLoading ? <div className="dt-note p-4 text-center text-muted">Loading closed orders…</div>
                   : rows.length === 0 && closedTotal === 0
-                    ? <TableEmpty title="No orders yet" hint="The tracker fills from the month's plan, imported on the Orders Registry." action={<PageLink admin href="/orders?line=TR">Import a monthly plan</PageLink>} />
+                    ? <TableEmpty title="No orders yet" hint="The tracker fills from the month's plan, imported on the Orders Registry." action={<PageLink admin href="/orders">Import a monthly plan</PageLink>} />
                     : hasActive
                       ? <TableEmpty filtered title="No row matches the filters" action={<button type="button" className="btn btn-sm btn-secondary" onClick={resetFilters}>Clear the filters</button>} />
                       : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}

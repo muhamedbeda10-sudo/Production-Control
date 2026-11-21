@@ -4,19 +4,9 @@ import { ATTENDANCE_TIME, ROSTER_DEPTS, attendanceOf, shiftSplit, type RosterDep
 import { WORKER_DEPT_LABEL } from "@/lib/domain/workerSections";
 import { type ReadTool } from "./types";
 
-// The SHIFT ROSTER for the assistant: who worked each day in each department,
-// on which shift and with how much overtime — what the Shifts tab records.
-// Through the tab's own
-// actions, under the person's own shift-log permission for each department.
-//
-// A department's day is saved WHOLE, as the tab saves it: every worker of the
-// department gets a row, so the day's man-hours stay a plain sum. A worker
-// the day has no record for yet is "not set" on the tab, and the tab will not
-// save while anyone is — so neither does the assistant: it names them, or
-// says what `rest` they get (day, night, absent, or "usual" — each on the
-// shift the workers list says he usually works; vacation is absent), or
-// the change is refused. Undone by putting the day back exactly as it was,
-// its man-hours figure included.
+// The SHIFT ROSTER for the assistant, read-only: who worked each day in each
+// department, on which shift and with how much overtime — what the Shifts tab
+// records. The day itself is recorded by the person on the tab.
 
 const TABS = ["shifts"] as const;
 const DAY = { type: "string", format: "date" } as const;
@@ -36,7 +26,7 @@ export const getShiftDayTool: ReadTool<DayInput> = {
   name: "get_shift_day",
   title: "Reading the shift roster",
   description:
-    `One day of the shift roster, as the Shifts tab shows it: per department, who came on the day shift (S9, ${ATTENDANCE_TIME.day}) and who on the night shift (S11, ${ATTENDANCE_TIME.night}), who was absent and who is not set yet, with each worker on its list (badge, name, sections, attendance day / night / absent / unset, overtime, note, and usualShift — the shift the workers list says he usually works, S9 or S11, which is NOT a record of the day), whether the department's day was saved, and its man-hours. A worker whose attendance is "unset" is NOT SET: the day has no record for him yet, and the department's day cannot be saved until he is set. Read it before you prepare record_shift_day.`,
+    `One day of the shift roster, as the Shifts tab shows it: per department, who came on the day shift (S9, ${ATTENDANCE_TIME.day}) and who on the night shift (S11, ${ATTENDANCE_TIME.night}), who was absent and who is not set yet, with each worker on its list (badge, name, sections, attendance day / night / absent / unset, overtime, note, and usualShift — the shift the workers list says he usually works, S9 or S11, which is NOT a record of the day), whether the department's day was saved, and its man-hours. A worker whose attendance is "unset" is NOT SET: the day has no record for him yet, and the department's day cannot be saved until he is set. Read-only: the day is recorded by the person on the Shifts tab.`,
   schema: {
     type: "object",
     properties: { date: DAY, depts: { type: "array", minItems: 1, maxItems: ROSTER_DEPTS.length, items: DEPT, description: "The departments to read — all of them when left out." } },

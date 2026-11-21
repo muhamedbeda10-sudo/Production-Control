@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchMo, photoMatch, photoReadFormat, resolvePhotoTarget, ordersOfBom, photoDept, photoItem, photoQty, photoReadOutput, photoReadPrompt, photoRowIssue, photoRows, photoSheetDate, photoReadFailure, type PhotoOrder } from "./photoOutput";
+import { sheetDept, matchMo, photoMatch, photoReadFormat, resolvePhotoTarget, ordersOfBom, photoDept, photoItem, photoQty, photoReadOutput, photoReadPrompt, photoRowIssue, photoRows, photoSheetDate, photoReadFailure, type PhotoOrder } from "./photoOutput";
 
 const orders: PhotoOrder[] = [
   { mo: "MO-26001", bom: "14002E13M13", kva: "500", required: 10, onHold: false },
@@ -156,5 +156,20 @@ describe("photoReadFailure", () => {
     expect(photoReadFailure(500, "")).toMatch(/busy/);
     expect(photoReadFailure(undefined, "fetch failed")).toMatch(/could not be reached/);
     expect(photoReadFailure(404, "")).toMatch(/error 404/);
+  });
+});
+
+describe("sheets", () => {
+  it("keys each sheet's rows apart and keeps the sheet on the row", () => {
+    const a = photoRows([{ mo: "MO-26001", item: "TN", dept: "Cut", qty: 1, sure: true }], orders, "TR", 0);
+    const b = photoRows([{ mo: "MO-26001", item: "TN", dept: "Welding", qty: 1, sure: true }], orders, "TR", 1);
+    expect(a[0]).toMatchObject({ sheet: 0, key: "s0r0" });
+    expect(b[0]).toMatchObject({ sheet: 1, key: "s1r0" });
+  });
+  it("opens a sheet on the department most of its rows name, when the person records it", () => {
+    expect(sheetDept([{ dept: "Welding" }, { dept: "Welding" }, { dept: "Cut" }], all)).toBe("Welding");
+    expect(sheetDept([{ dept: "Welding" }], ["Cut"])).toBe("");
+    expect(sheetDept([{ dept: "" }], ["Painting"])).toBe("Painting");
+    expect(sheetDept([], all)).toBe("");
   });
 });

@@ -74,15 +74,6 @@ export function PageHead({
   );
 }
 
-const COLUMN_WIDTH = { "3xl": "max-w-3xl", "4xl": "max-w-4xl" } as const;
-
-/** A one-column screen (the inbox, automations, settings): a width that reads
- *  well, centred in whatever room the window and the docked assistant leave —
- *  never stuck to one side of a wide screen. */
-export function ReadingColumn({ children, width = "4xl", className = "" }: { children: ReactNode; width?: keyof typeof COLUMN_WIDTH; className?: string }) {
-  return <div className={`mx-auto w-full ${COLUMN_WIDTH[width]} ${className}`}>{children}</div>;
-}
-
 /** Red→amber→green scale for a 0..1 fraction (workbook semantics, ATC-green
  *  endpoint): the class of one of five status washes (`.pct-0` … `.pct-4` in
  *  globals.css), each on the theme's own ok / warn / bad tokens so the cell
