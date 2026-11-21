@@ -21,7 +21,7 @@ export const SHEET_THEMES = {
   purple: { header: "#4a3aa7", light: "#ebe8f7", ink: "#3a2d86" }, // --viz-4
   orange: { header: "#b4521f", light: "#fdeadf", ink: "#8a3d16" }, // --viz-3 (#eb6834) darkened for white text
   red: { header: "#9c2006", light: "#fbd9d3", ink: "#9c2006" }, // --bad-fg, --bad-bg
-  gray: { header: "#4b5752", light: "#e9edeb", ink: "#2c3531" }, // a dark grey for white text; light is --surface-3
+  gray: { header: "#4a5462", light: "#eceef2", ink: "#2b3340" }, // a dark grey for white text; light is --surface-3
 } as const;
 
 /** A rule's colours: the cell's fill and its text — the app's ok / warn / bad badges. */
@@ -30,12 +30,12 @@ export const MARK_COLORS = {
   amber: { fill: "#fff2cc", ink: "#7f6000" }, // --warn-bg, --warn-fg
   green: { fill: "#dcefe4", ink: "#136041" }, // --ok-bg, --ok-fg
   blue: { fill: "#e3eefb", ink: "#1d5aa6" },
-  gray: { fill: "#e9edeb", ink: "#2c3531" }, // --surface-3
+  gray: { fill: "#eceef2", ink: "#2b3340" }, // --surface-3
 } as const;
 
 /** The banded rows' fill and the title's muted line — --surface-2, --muted. */
-export const BAND_FILL = "#f2f4f3";
-export const MUTED_INK = "#5c6964";
+export const BAND_FILL = "#f6f7f9";
+export const MUTED_INK = "#566170";
 export const WHITE = "#ffffff";
 /** A colour scale's ends and middle — Excel's own red, yellow, green. */
 export const SCALE = { bad: "#f8696b", mid: "#ffeb84", good: "#63be7b" } as const;

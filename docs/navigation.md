@@ -1,7 +1,12 @@
 # Navigation
 
-Tabs, one per QUESTION rather than per screen, in this order — Material · Shifts · Floor (the worklists) · Plan Tracker · Dashboards.
-A tab that holds several places opens a panel of their icons when the pointer rests on it (or it takes the keyboard's focus) — the places' `places` in `components/AppNav.tsx`; the pages carry no strip and show no name of their own (the lit tab says where you are;
+**The shell** (`components/AppNav.tsx`, `.app-side` / `.app-top` in `app/globals.css`) is an enterprise one: a deep slate **sidebar** down the left and a white **top bar** over the page.
+The sidebar lists the plant by QUESTION rather than by screen, under **Operations** in this order — Dashboards · Plan Tracker · Floor (the worklists) · Material · Shifts — and, for whoever has tools, **Administration** (the tools menu's entries, the owner's own after them).
+An entry that holds several places opens them under it (the active one opens by itself); the lit place wears a green dot, its entry a green bar at the sidebar's edge.
+The sidebar folds down to its icons with **Collapse** at its foot, remembered in the browser (`html[data-side="mini"]`, set before paint by `SIDE_INIT_SCRIPT` in `components/themeInit.ts`); folded, an entry's places come out beside it in a flyout on hover or click.
+The top bar says where you are — a **breadcrumb** (entry › line › place) — and holds the search field (Ctrl+K), the assistant, the inbox and the account.
+Below a laptop (1024px) the sidebar gives way to the drawer (☰) and the bar shows the logo instead of the breadcrumb.
+The places' `places` live in `components/AppNav.tsx`; the pages carry no strip and show no name of their own (the breadcrumb says where you are;
 `PageHead` gives the screen reader its `<h1>`), and each page puts its controls in ONE bar: the line switch first in its filter bar, its actions and views at the end.
 **Dashboards** holds every dashboard of the app, one place each:
 **Planning & Production** (`/`, the home page — will we make the plan, where is the next shortfall, what does it take, and what was made, at what efficiency, where the time went; feature 13) and **Close-out** (`/dashboards/closeout`, feature 7).
@@ -12,12 +17,12 @@ The recording screens still work one line at a time.
 **Floor** opens on its places: the **3D Floor** first (`/floor`, feature 18 — the finished pieces standing in each bay, both lines), then each line's departments; an account that sees the 3D Floor opens the tab onto that panel even with one department of its own, and the tab shows for the 3D Floor alone where the worklists are off.
 **Material** holds the nesting sheets and Consumables;
 **Plan Tracker** carries the tracker, the **Daily log** it adds up and the **Close-out log** (`/closeout`, feature 7).
-The rule: the tab's panel moves between its PLACES; the switch in a page's bar moves between VIEWS of one place's rows (`components/ViewTabs.tsx`).
+The rule: the sidebar moves between PLACES; the switch in a page's bar moves between VIEWS of one place's rows (`components/ViewTabs.tsx`).
 Every such switch shows icons, each named in its tooltip (`seg-icon`; each `ViewTabs` view names its `icon`).
 Two things are not tabs at all: **chat** is the icon in the nav's right cluster, docking down the right of whatever page you are on, the page moved beside it, as the assistant and the inbox do (a glance, not a destination — its bundle is fetched only on first open).
-In Admin the Orders Registry (with the monthly plan import) and the weekly plan import are two entries of the tools menu.
-The tools menu also holds Change history (`/admin/history`): the audit log for the admins, with a deleted row's Restore (see [Audit log](features/15-audit-log.md)).
-The mobile drawer (under 1200px wide; from there up the tabs are in the bar) still lists every view flat, since it has the vertical room.
+In Administration the Orders Registry (with the monthly plan import) and the weekly plan import are two entries.
+Administration also holds Change history (`/admin/history`): the audit log for the admins, with a deleted row's Restore (see [Audit log](features/15-audit-log.md)).
+The mobile drawer (under 1024px wide; from there up the sidebar holds them) still lists every view flat, since it has the vertical room.
 On a phone (under 640px) a strip of tabs with icons names only the open tab and shows the others as their icons (the name in the tooltip), so it fits the screen.
 On a phone a switch of icons alone in a date bar (the views, the line) keeps its own size instead of stretching across the bar.
 On a phone the period shares the views' line, and what ends a date bar (its "as of", its buttons, Excel and PDF) flows with the rest of the bar instead of stacking in a block of its own, so the data starts higher.

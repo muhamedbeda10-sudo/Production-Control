@@ -14,7 +14,7 @@ export default async function Home() {
   return (
     <div className="space-y-3">
       <PageHead title="Dashboard" />
-      <EmptyState icon={LayoutDashboard} title="The dashboard is being rebuilt" hint="It will come back here, built from scratch." />
+      <EmptyState icon={<LayoutDashboard size={22} aria-hidden />} title="The dashboard is being rebuilt" hint="It will come back here, built from scratch." />
     </div>
   );
 }

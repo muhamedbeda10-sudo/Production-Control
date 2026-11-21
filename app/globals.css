@@ -8,8 +8,14 @@
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
   --r-sm: 6px; /* controls, badges, buttons */
   --r-md: 8px; /* cards, table frames, toolbars */
-  --r-lg: 12px; /* dialogs, panels */
-  --bar-h: 49px; /* the green bar (components/AppNav): h-12 and its border */
+  --r-lg: 10px; /* dialogs, panels */
+  --bar-h: 49px; /* the top bar (components/AppNav .app-top): 48px and its border */
+  /* the sidebar (components/AppNav .app-side): open with its names, or folded
+     to its icons (html[data-side="mini"]); 0 below a laptop, where the drawer
+     takes its place */
+  --side-open: 232px;
+  --side-mini: 64px;
+  --side-w: 0px;
   --fs-label: 11px; /* table headers, filter labels — uppercase, tracked */
   --fs-sm: 12px; /* secondary text, badges */
   --fs-body: 13px; /* table body and controls — the floor for data */
@@ -17,13 +23,15 @@
   --fs-title: 20px; /* page titles */
   --fs-kpi: 26px; /* KPI values */
 
-  --background: #f6f7f7;
+  /* enterprise neutrals: a cool grey page, white work surfaces, slate ink —
+     the ATC green is the accent (actions, the lit place, focus), not the chrome */
+  --background: #f3f4f6;
   --surface: #ffffff;
-  --surface-2: #f2f4f3; /* table headers, filter bars, subtle wells */
-  --foreground: #1a2420;
-  --muted: #5c6964; /* ≥ 4.5:1 on every light surface, surface-3 included */
-  --border: #e4e8e6;
-  --border-strong: #cdd5d1;
+  --surface-2: #f6f7f9; /* table headers, filter bars, subtle wells */
+  --foreground: #18212d;
+  --muted: #566170; /* ≥ 4.5:1 on every light surface, surface-3 included */
+  --border: #e2e5ea;
+  --border-strong: #c8ced7;
   /* Which green when — each one passes WCAG AA for its job in both themes:
      --brand       borders, focus rings, bars, dots (never text, never under white text)
      --brand-fill  solid green under white text: buttons, header rows, badges
@@ -36,13 +44,16 @@
   --brand-fill: var(--brand); /* 4.9:1 with #fff here; the dark theme needs its own */
   --brand-ink: #157045;
   --accent-gray: #717171; /* ATC secondary gray */
-  --surface-3: #e9edeb; /* group rows, pressed controls */
-  /* the app bar: ATC green on the light theme, near-black on the dark one.
-     A step deeper than --brand so even the resting tabs (85% white) read
-     at 4.9:1; app/layout.tsx repeats it as the browser's theme colour */
-  --nav-bg: #157045;
-  --nav-border: #136041;
-  --nav-active: #ffffff;
+  --surface-3: #eceef2; /* group rows, pressed controls */
+  /* the sidebar and the phone's drawer head: a deep slate in both themes,
+     its resting names at 9:1, the lit one marked in a light ATC green */
+  --nav-bg: #121a23;
+  --nav-border: #202a35;
+  --nav-fg: #c3ccd6;
+  --nav-dim: #8793a1; /* section names: 5.6:1 on --nav-bg */
+  --nav-hover: rgb(255 255 255 / 0.06);
+  --nav-on: rgb(255 255 255 / 0.09);
+  --nav-active: #5fd09a;
   /* a page that fills the window under the bar: the bar (--bar-h) and
      <main>'s padding (py-3, md:py-4) taken off */
   --page-fill: calc(100dvh - var(--bar-h) - 1.5rem);
@@ -53,7 +64,7 @@
   --hold-row: #fff6d6;
   /* calculated columns a reader checks first (BOM vs actual, weight,
      difference): a whisper of a column tint, never a coloured cell */
-  --col-emph: #f3f7f5;
+  --col-emph: #f5f7f9;
   /* the row the cursor is working in */
   --row-selected: #e3f1e9;
   /* the Cascade's BOM group row: a green-grey band that reads apart from the
@@ -83,10 +94,10 @@
   --prod-other: #8a938f; --prod-other-ink: #0b0e0d;
 
   /* elevation scale — soft, layered, enterprise-calm */
-  --shadow-sm: 0 1px 2px rgb(18 26 22 / 0.05);
-  --shadow-md: 0 1px 2px rgb(18 26 22 / 0.05), 0 4px 14px rgb(18 26 22 / 0.06);
-  --shadow-lg: 0 4px 8px rgb(18 26 22 / 0.06), 0 16px 40px rgb(18 26 22 / 0.13);
-  --radius: 12px;
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-md: 0 1px 2px rgb(16 24 40 / 0.05), 0 3px 10px rgb(16 24 40 / 0.06);
+  --shadow-lg: 0 4px 8px rgb(16 24 40 / 0.06), 0 14px 32px rgb(16 24 40 / 0.12);
+  --radius: 10px;
   --radius-sm: 8px;
 
   /* status semantics (kept from the legacy workbook, harmonized with brand) */
@@ -176,7 +187,7 @@
   --shift-day-fg: #8a3b00;
   --shift-night-bg: #e8e5fb;
   --shift-night-fg: #3d3196;
-  --zebra: #f6f8f7;
+  --zebra: #f8f9fb;
 
   /* The Plan Tracker colours its grid by ITEM, not by stage: all four of a
      component's stage columns wear one wash so the eye finds where one
@@ -236,16 +247,14 @@
   --viz-other-ink: #14201a;
 
   /* the one tooltip (.tooltip): dark on light, so it always reads as a layer above */
-  --tip-bg: #1b211e;
-  --tip-fg: #eef2ef;
-  --tip-border: #333d38;
+  --tip-bg: #18212d;
+  --tip-fg: #eef1f5;
+  --tip-border: #2e3a48;
 
   /* the one count badge (.count-badge-*): a number on a tab or an icon */
   --count-warn-bg: #f2c94c; --count-warn-fg: #14201a;
   --count-alert-bg: #d0343a; --count-alert-fg: #ffffff; /* 4.96:1 — the old #e5484d was 3.9:1 */
 
-  /* the door's full-bleed backdrop (app/login/page.tsx): the company's green */
-  --login-gradient: linear-gradient(160deg, #1f9660 0%, #1a8150 35%, #136041 75%, #0d4530 100%);
 
   color-scheme: light;
 }
@@ -257,10 +266,11 @@ html.dark {
      reads clearly without glare; the faintest green cast keeps the ATC
      green the one colour on the screen. Three surface steps
      (page → card → header/well) and two borders carry the whole hierarchy. */
-  --background: #1c2220;
-  --surface: #242b28;
-  --surface-2: #2b3330;
-  --surface-3: #343d39;
+  /* neutral slate, a step apart each: page → card → header/well */
+  --background: #12161c;
+  --surface: #1a1f26;
+  --surface-2: #20262e;
+  --surface-3: #29303a;
   /* the same ramp and series, stepped for the dark surface:
      the pipeline's later stages get lighter, the way "more" reads on dark */
   --stage-1: #2f8a58;
@@ -270,10 +280,10 @@ html.dark {
   --series-fab: #2f9a66;
   --series-weld: #4a8fd0;
   --series-fin: #c47a22;
-  --foreground: #eef2f0;
-  --muted: #a5b0ab;
-  --border: #38423e;
-  --border-strong: #4c5853;
+  --foreground: #e8ecf1;
+  --muted: #a1abb8;
+  --border: #2d343e;
+  --border-strong: #434c58;
   --brand: #1f9660; /* ATC green, a step brighter for dark surfaces */
   --brand-dark: #146a42;
   --brand-light: #1d3628;
@@ -282,13 +292,15 @@ html.dark {
   --brand-fill: #18804f;
   --brand-ink: #4cbf86;
   --accent-gray: #9aa39d;
-  --nav-bg: #171c1a;
-  --nav-border: #2a322f;
-  --nav-active: #4cbf86;
+  --nav-bg: #0d1116;
+  --nav-border: #1f262f;
+  --nav-fg: #c3ccd6;
+  --nav-dim: #8793a1;
+  --nav-active: #5fd09a;
   --info-bg: #1c3149;
   --info-fg: #86b8f2;
   --hold-row: #2e2a19;
-  --col-emph: #28302d;
+  --col-emph: #1f252d;
   --row-selected: #20382a;
   --group-row: #2f4339;
 
@@ -374,7 +386,7 @@ html.dark {
   --shift-day-fg: #f2b077;
   --shift-night-bg: #2a2748;
   --shift-night-fg: #b4adf5;
-  --zebra: #28302d;
+  --zebra: #1d232a;
   /* the Plan Tracker's component headers: low-chroma washes, one hue each,
      only on the header — the numbers below sit on neutral ground */
   --item-cf: #213040;
@@ -412,14 +424,13 @@ html.dark {
   --viz-other-ink: #0b0e0d;
 
   /* a step darker than the darkest surface, so the tooltip still floats */
-  --tip-bg: #0f1413;
-  --tip-fg: #eef2f0;
-  --tip-border: #4c5853;
+  --tip-bg: #0b0e12;
+  --tip-fg: #e8ecf1;
+  --tip-border: #434c58;
 
   --count-warn-bg: #f2c94c; --count-warn-fg: #14201a;
   --count-alert-bg: #d0343a; --count-alert-fg: #ffffff;
 
-  --login-gradient: linear-gradient(160deg, #1a8150 0%, #146a42 35%, #0f4e34 75%, #0a3826 100%);
 
   color-scheme: dark;
 }
@@ -502,8 +513,8 @@ html, body {
 
 /* ---- data tables: neutral pinned headers, calm zebra + hover, generous
    rhythm. Green stays reserved for brand/actions — headers go quiet. ---- */
-:root { --row-hover: #eef3f0; }
-html.dark { --row-hover: #303935; }
+:root { --row-hover: #f0f3f7; }
+html.dark { --row-hover: #252c35; }
 
 /* Table data reads at 12.8px with tabular figures — dense enough for
    hundreds of rows, still comfortable at arm's length on the floor PCs. */
@@ -533,9 +544,11 @@ html[data-tone="people"] { --page-accent: var(--viz-2); --page-tint: var(--info-
 html[data-tone="ai"] { --page-accent: var(--viz-4); --page-tint: color-mix(in srgb, var(--viz-4) 16%, var(--surface)); --page-ink: color-mix(in srgb, var(--viz-4) 72%, var(--foreground)); }
 html[data-tone="settings"] { --page-accent: var(--muted); --page-tint: var(--surface-3); --page-ink: var(--foreground); }
 :root, html[data-tone] {
-  --th-bg: color-mix(in srgb, var(--page-accent) 7%, var(--surface-2));
+  /* enterprise heads: one quiet grey band over a firm grey rule on every
+     page — the area's colour stays on its headings and marks, not its grids */
+  --th-bg: var(--surface-2);
   --th-fg: color-mix(in srgb, var(--foreground) 82%, var(--muted));
-  --th-rule: color-mix(in srgb, var(--page-accent) 55%, var(--border-strong));
+  --th-rule: var(--border-strong);
 }
 main table thead tr {
   background: var(--th-bg) !important;
@@ -548,7 +561,7 @@ main table thead th {
   letter-spacing: 0.01em;
   font-weight: 650;
   color: var(--th-fg) !important;
-  border-bottom: 2px solid var(--th-rule);
+  border-bottom: 1px solid var(--th-rule);
   padding-top: 8px;
   padding-bottom: 8px;
 }
@@ -992,11 +1005,11 @@ main input[type="file"]:hover::file-selector-button { background: var(--surface-
 }
 
 /* recharts readability on dark surfaces */
-html.dark .recharts-cartesian-grid line { stroke: #2f3a33; }
-html.dark .recharts-text { fill: #aab5ae; }
+html.dark .recharts-cartesian-grid line { stroke: #2d343e; }
+html.dark .recharts-text { fill: #a1abb8; }
 html.dark .recharts-default-tooltip {
-  background-color: #1f2823 !important;
-  border-color: #2f3a33 !important;
+  background-color: #1a1f26 !important;
+  border-color: #2d343e !important;
 }
 html.dark .recharts-tooltip-item, html.dark .recharts-tooltip-label { color: #e6ece8 !important; }
 html.dark .recharts-legend-item-text { color: #aab5ae !important; }
@@ -1474,7 +1487,7 @@ div.overflow-x-auto > table thead {
 .page-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); min-height: 32px; margin-bottom: var(--sp-3); }
 
 /* ---- toolbar: one surface holding the page's controls in rows ---- */
-.toolbar { background: var(--surface); border: 1px solid var(--border); border-top: 2px solid var(--page-accent); border-radius: var(--r-md); margin-bottom: var(--sp-3); }
+.toolbar { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); margin-bottom: var(--sp-3); box-shadow: var(--shadow-sm); }
 .toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-3); }
 .toolbar-row + .toolbar-row { border-top: 1px solid var(--border); background: var(--surface-2); border-radius: 0 0 var(--r-md) var(--r-md); }
 
@@ -2091,7 +2104,7 @@ html.ai-resizing body { cursor: col-resize; user-select: none; }
 @media (prefers-reduced-motion: reduce) { .ai-pop-dock, .ai-pop-large, .ai-overlay { animation: none; } }
 html.ai-modal { overflow: hidden; }
 /* the phone's navigation drawer: its head as a popup's — the same height, padding and close — on the bar's green */
-.drawer-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 61px; padding: var(--sp-3) var(--sp-4); background: var(--nav-bg); color: #fff; border-top: 3px solid var(--brand-dark); }
+.drawer-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 61px; padding: var(--sp-3) var(--sp-4); background: var(--nav-bg); color: #fff; }
 .drawer-close { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm); color: #fff; }
 .drawer-close:hover { background: rgb(255 255 255 / 0.15); }
 .drawer-close:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
@@ -2318,7 +2331,7 @@ html.ai-modal { overflow: hidden; }
 .switch-sm.switch-on .switch-knob { transform: translateX(14px); }
 
 /* ---- settings rows and section cards ---- */
-.section-card { background: var(--surface); border: 1px solid var(--border); border-top: 2px solid var(--page-accent); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
+.section-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
 .section-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 16px 16px 12px; }
 @media (min-width: 768px) { .section-head { padding: 18px 20px 12px; } }
 /* a section's title is its own, not the quiet uppercase label of `main h2` */
@@ -2346,29 +2359,10 @@ html.ai-modal { overflow: hidden; }
    the screen. A hover still reads a card's or a figure's (its title). */
 .explain, .section-desc, .setting-hint, .settings-nav-desc, .menu-row-hint, .ai-cap-hint, .kpi-sub, .tile-sub, .chart-sub { display: none !important; }
 
-/* the app's backdrop, still and quiet: a faint wash of the brand's green and
-   the info blue from the top, over a faint dot grid that fades out further
-   down. The page wears it behind everything (pinned to the screen, so it
-   stays put while a long table scrolls); .app-backdrop gives a panel its own,
-   over its surface — the inbox. Nothing in it moves. The assistant's chat
-   wears none of it: a plain surface, by the owner's choice.
-   Cards, tables, tiles, bubbles and the composer keep their solid surfaces
-   over it, so the data reads as before. */
-.app-backdrop, body::before {
-  --backdrop-base: var(--surface);
-  --backdrop-glow: 16%;
-  --backdrop-dot: 70%;
-  background-color: var(--backdrop-base);
-  background-image:
-    radial-gradient(60% 42% at 50% -6%, color-mix(in srgb, var(--brand) var(--backdrop-glow), transparent), transparent 72%),
-    radial-gradient(38% 34% at 100% 0%, color-mix(in srgb, var(--viz-2) 9%, transparent), transparent 70%),
-    radial-gradient(34% 30% at 0% 100%, color-mix(in srgb, var(--brand) 6%, transparent), transparent 70%),
-    linear-gradient(to bottom, transparent 35%, var(--backdrop-base) 92%),
-    radial-gradient(circle, color-mix(in srgb, var(--border-strong) var(--backdrop-dot), transparent) 1px, transparent 1.5px);
-  background-size: auto, auto, auto, auto, 22px 22px;
-}
-body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; --backdrop-base: var(--background); --backdrop-glow: 8%; --backdrop-dot: 40%; }
-@media print { .app-backdrop { background: none; } body::before { display: none; } }
+/* the app's backdrop: plain — the page is the theme's grey (--background),
+   a panel that wears .app-backdrop (the inbox) its surface. */
+.app-backdrop { background-color: var(--surface); }
+@media print { .app-backdrop { background: none; } }
 
 /* the opening splash (components/AiSplash): the assistant's robot fills the
    screen in its own colours, its antenna lights, it winks and smiles, then the
@@ -2925,9 +2919,23 @@ fieldset.ai-field > .ai-field-label { margin-bottom: var(--sp-1); }
 .alert-warn { background: var(--warn-bg); color: var(--warn-fg); }
 .alert-ok { background: var(--ok-bg); color: var(--ok-fg); }
 
-/* ---- the door: one card on the company's green ---- */
-.login-backdrop { background: var(--login-gradient); }
-.login-card { width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px 28px; box-shadow: var(--shadow-lg); }
+/* ---- the door (app/login): the company's slate beside the form ---- */
+.login-shell { position: fixed; inset: 0; z-index: 1; display: grid; grid-template-columns: 1fr; background: var(--background); overflow-y: auto; }
+@media (min-width: 1024px) { .login-shell { grid-template-columns: minmax(380px, 42%) 1fr; } }
+.login-brand { display: none; flex-direction: column; justify-content: space-between; padding: 40px 48px; background: var(--nav-bg); color: var(--nav-fg); border-inline-end: 1px solid var(--nav-border); position: relative; overflow: hidden; }
+/* a quiet ATC-green light from one corner */
+.login-brand::after { content: ""; position: absolute; inset: auto -30% -40% auto; width: 80%; aspect-ratio: 1; border-radius: 999px; background: radial-gradient(closest-side, color-mix(in srgb, var(--brand) 28%, transparent), transparent); pointer-events: none; }
+@media (min-width: 1024px) { .login-brand { display: flex; } }
+.login-brand-body { position: relative; z-index: 1; max-width: 30rem; }
+.login-kicker { font-size: var(--fs-label); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--nav-active); }
+.login-headline { margin-top: 12px; font-size: 28px; line-height: 1.25; font-weight: 700; color: #fff; }
+.login-points { margin-top: 24px; display: flex; flex-direction: column; gap: 10px; font-size: var(--fs-md); }
+.login-points li { display: flex; align-items: center; gap: 10px; }
+.login-points li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 999px; background: var(--nav-active); }
+.login-foot { position: relative; z-index: 1; font-size: var(--fs-sm); color: var(--nav-dim); }
+.login-pane { display: grid; place-items: center; padding: 32px 16px; }
+.login-card { width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 32px 28px; box-shadow: var(--shadow-md); }
+@media (min-width: 1024px) { .login-card { box-shadow: none; border-color: transparent; background: transparent; } }
 @media (max-width: 639px) { .login-card { padding: 28px 20px; } }
 
 /* ---- the phone's navigation drawer ---- */
@@ -3552,3 +3560,154 @@ main table thead th[data-col-selected] {
 @media (max-width: 1599px) { .floor-layout .model-stage:has(.model-legend) .model-hint { display: none; } }
 /* on paper the stage is left out and the list beside it takes the page */
 @media print { .floor-layout { display: block; height: auto; } .floor-layout .model-side { overflow: visible; } }
+
+
+/* ============ the enterprise shell (components/AppNav) ============
+   A deep slate sidebar down the left holds every place of the plant, by
+   question; a white top bar over the page says where you are (the
+   breadcrumb) and holds search, the assistant, the inbox and the account.
+   Below a laptop the sidebar gives way to the drawer (☰). */
+@media (min-width: 1024px) {
+  html.has-side { --side-w: var(--side-open); }
+  html.has-side[data-side="mini"] { --side-w: var(--side-mini); }
+  html.has-side body { padding-inline-start: var(--side-w); }
+}
+@media print { html.has-side body { padding-inline-start: 0 !important; } }
+
+.app-side {
+  position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 31;
+  width: var(--side-w); display: none; flex-direction: column;
+  background: var(--nav-bg); color: var(--nav-fg);
+  border-inline-end: 1px solid var(--nav-border);
+  transition: width 0.18s ease;
+}
+@media (min-width: 1024px) { html.has-side .app-side { display: flex; } }
+.side-brand {
+  flex: none; display: flex; align-items: center; height: var(--bar-h);
+  padding: 0 18px; border-bottom: 1px solid var(--nav-border); overflow: hidden;
+}
+.side-brand:focus-visible { outline: 2px solid var(--nav-active); outline-offset: -2px; }
+.side-logo-full { height: 24px; width: auto; flex: none; }
+.side-logo-mark { display: none; height: 16px; width: auto; flex: none; }
+.side-nav { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 10px 12px; scrollbar-color: #2e3946 transparent; }
+.side-label {
+  padding: 16px 10px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--nav-dim); white-space: nowrap;
+}
+.side-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.side-item {
+  position: relative; display: flex; align-items: center; gap: 11px; width: 100%; height: 38px;
+  padding: 0 10px; border-radius: 6px; font-size: 13.5px; font-weight: 550; text-align: start;
+  color: var(--nav-fg); white-space: nowrap; transition: background-color 0.12s ease, color 0.12s ease;
+}
+.side-item:hover { background: var(--nav-hover); color: #fff; }
+.side-item:focus-visible, .side-link:focus-visible { outline: 2px solid var(--nav-active); outline-offset: -2px; }
+.side-item-on, .side-item-on:hover { background: var(--nav-on); color: #fff; }
+/* the lit entry: a green bar flush with the sidebar's edge */
+.side-item-on::before {
+  content: ""; position: absolute; inset-inline-start: -10px; top: 8px; bottom: 8px; width: 3px;
+  border-radius: 0 3px 3px 0; background: var(--nav-active);
+}
+.side-icon { flex: none; opacity: 0.9; }
+.side-item-on .side-icon { color: var(--nav-active); opacity: 1; }
+.side-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.side-chev { flex: none; opacity: 0.6; transition: transform 0.15s ease; }
+.side-sub { position: relative; margin: 2px 0 6px; padding: 0; list-style: none; }
+/* the places hang off a hairline under their group's icon */
+.side-sub::before { content: ""; position: absolute; inset-inline-start: 19px; top: 4px; bottom: 4px; width: 1px; background: var(--nav-border); }
+.side-link {
+  position: relative; display: flex; align-items: center; height: 32px; padding: 0 10px 0 39px; border-radius: 6px;
+  font-size: 13px; font-weight: 500; color: var(--nav-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.side-link:hover { background: var(--nav-hover); color: #fff; }
+.side-link-on, .side-link-on:hover { color: #fff; font-weight: 650; background: color-mix(in srgb, var(--nav-active) 14%, transparent); }
+.side-link-on::before { content: ""; position: absolute; inset-inline-start: 17px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 999px; background: var(--nav-active); }
+.side-section { padding: 8px 10px 3px 39px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--nav-dim); }
+.side-foot { flex: none; padding: 8px 10px; border-top: 1px solid var(--nav-border); }
+/* folded: icons alone, each group's places in a flyout beside it */
+html[data-side="mini"] .side-brand { justify-content: center; padding: 0; }
+html[data-side="mini"] .side-logo-full { display: none; }
+html[data-side="mini"] .side-logo-mark { display: block; }
+html[data-side="mini"] .side-nav { padding-inline: 8px; }
+html[data-side="mini"] :is(.side-text, .side-chev, .side-sub) { display: none; }
+html[data-side="mini"] .side-label { height: 1px; margin: 12px 8px; padding: 0; overflow: hidden; color: transparent; background: var(--nav-border); }
+html[data-side="mini"] .side-item { justify-content: center; padding: 0; }
+html[data-side="mini"] .side-item-on::before { inset-inline-start: -8px; }
+html[data-side="mini"] .side-foot { padding-inline: 8px; }
+.side-fly {
+  position: fixed; z-index: 45; min-width: 220px; max-width: 300px; max-height: calc(100dvh - 16px); overflow-y: auto;
+  padding: 6px; background: var(--surface); color: var(--foreground);
+  border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-lg);
+}
+.side-fly-head { padding: 6px 10px 6px; font-size: var(--fs-sm); font-weight: 700; color: var(--foreground); border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.side-fly-section { padding: 8px 10px 2px; font-size: var(--fs-label); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.fly-link { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 6px; font-size: var(--fs-body); font-weight: 550; color: var(--foreground); white-space: nowrap; }
+.fly-link > svg { color: var(--muted); }
+.fly-link:hover { background: var(--surface-2); }
+.fly-link-on, .fly-link-on:hover { background: var(--brand-light); color: var(--brand-ink); }
+.fly-link-on > svg { color: var(--brand-ink); }
+
+/* the top bar: white over the page, the breadcrumb at its start */
+.app-top {
+  position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--sp-2);
+  height: var(--bar-h); padding: 0 var(--sp-3);
+  background: var(--surface); color: var(--foreground);
+  border-bottom: 1px solid var(--border);
+}
+@media (min-width: 768px) { .app-top { padding: 0 var(--sp-5); gap: var(--sp-3); } }
+@media (min-width: 1024px) { .app-top .top-menu { display: none; } }
+.top-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; color: var(--muted); }
+.top-icon:hover { background: var(--surface-2); color: var(--foreground); }
+.logo-on-dark { display: none; }
+html.dark .logo-on-light { display: none; }
+html.dark .logo-on-dark { display: block; }
+.top-crumbs { min-width: 0; align-items: center; }
+.top-crumbs ol { display: flex; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; min-width: 0; font-size: var(--fs-md); }
+.top-crumbs li { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.top-crumbs li[aria-current="page"] { color: var(--foreground); font-weight: 650; }
+.top-crumb-sep { color: var(--border-strong); margin: 0 4px; }
+/* search, drawn as the field it opens */
+.top-search {
+  display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 10px; border-radius: 6px;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); font-size: var(--fs-body);
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.top-search:hover { border-color: var(--border-strong); background: var(--surface); color: var(--foreground); }
+.top-search-text { display: none; min-width: 9rem; text-align: start; }
+.top-kbd { display: none; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); font-family: inherit; font-size: 10.5px; font-weight: 600; line-height: 1.5; color: var(--muted); }
+@media (min-width: 768px) { .top-search-text, .top-kbd { display: inline-block; } .top-search { min-width: 15rem; } }
+@media (min-width: 1280px) { .top-search { min-width: 20rem; } }
+@media (max-width: 767px) { .top-search { width: 36px; padding: 0; justify-content: center; background: transparent; border-color: transparent; } }
+/* the bar's icon buttons (the inbox) on white: grey at rest, the brand when open */
+.app-top .nav-tab { color: var(--muted); padding: 0; width: 36px; height: 36px; justify-content: center; border-radius: 6px; }
+.app-top .nav-tab::after { display: none; }
+.app-top .nav-tab:hover { color: var(--foreground); background: var(--surface-2); }
+.app-top .nav-tab-active, .app-top .nav-tab-active:hover { color: var(--brand-ink); background: var(--brand-light); }
+@media (hover: hover) { .app-top .nav-tab:hover > svg:first-child { transform: none; } }
+/* the assistant's tile: still, no glow — a calm square in its colours */
+.app-top .nav-ai { width: 32px; height: 32px; border-radius: 8px; }
+.app-top .nav-ai::before { display: none; }
+.app-top .nav-ai .nav-ai-face { border-color: transparent; }
+.app-top .nav-ai .nav-ai-face::after { animation: none; display: none; }
+@media (hover: hover) { .app-top .nav-ai:hover { transform: none; } .app-top .nav-ai:hover .nav-ai-face > svg { transform: none; } }
+.app-top .nav-ai:focus-visible { outline: 2px solid var(--brand-ink); }
+.app-top .nav-ai-on .nav-ai-face { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--brand); }
+
+/* ---- calm menus: soft icon tiles, no sweeping light or tipping icons ---- */
+.tone-tile {
+  background: color-mix(in srgb, var(--tone, var(--brand)) 14%, var(--surface));
+  color: color-mix(in srgb, var(--tone, var(--brand-ink)) 78%, var(--foreground));
+  box-shadow: none;
+}
+.menu-row { border-radius: 6px; font-size: var(--fs-body); font-weight: 550; }
+.menu-row::after, .ai-cap::after { display: none; }
+@media (hover: hover) {
+  :is(.ai-cap, .menu-row, .settings-nav-item):hover:not(:disabled) .tone-tile,
+  .section-card:hover .section-icon { transform: none; }
+}
+:is(.ai-cap, .menu-row):focus-visible .tone-tile { transform: none; }
+.menu-row:hover:not(:disabled), .menu-row:focus-visible { background-color: var(--surface-2); }
+.menu-row-on, .menu-row-on:hover:not(:disabled) { background-color: var(--brand-light); color: var(--brand-ink); }
+.menu-row-danger:hover:not(:disabled) { background-color: var(--bad-bg); }
+.drawer-link { font-size: 14px; }
