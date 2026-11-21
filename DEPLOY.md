@@ -1,8 +1,9 @@
 # تشغيل التطبيق ونشره
 
-> نسخة المصنع شغالة على **سيرفر Hostinger (VPS)** عن طريق **Coolify**: التطبيق وقاعدة البيانات (PostgreSQL) وn8n كلهم على
+> نسخة المصنع شغالة على **سيرفر Hostinger (VPS، KVM 2، Ubuntu 24.04)** عن طريق **Coolify**: التطبيق وقاعدة البيانات (PostgreSQL) وn8n كلهم على
 > نفس السيرفر، على `https://atc.bedaaps.tech`. أي merge على `master` بيتنشر لوحده، والـ migrations الجديدة بتتطبّق مع
-> تشغيل النسخة الجديدة (قسم «النشر على السيرفر»). مفيش Vercel ولا Supabase خلاص.
+> تشغيل النسخة الجديدة (قسم «النشر على السيرفر»). **Vercel وSupabase مبقوش مستخدمين**: فيه نسخة قديمة لسه على Vercel
+> بتحوّل أي طلب لـ `atc.bedaaps.tech` وبس (`proxy.ts`).
 > أول جزء تحت هو تشغيل نسخة على جهاز (localhost)، بقاعدة PostgreSQL يشير إليها `DATABASE_URL` و`DIRECT_URL` في `.env`.
 
 ## المتطلب الوحيد: Node.js
