@@ -37,12 +37,11 @@ import { CalendarDays, Check, ChevronRight, CornerDownRight, Pause, Pencil, Play
 import { useConfirm, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { PageLink } from "@/components/PageLink";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, CloseoutNotCounted, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stickAt, useAccountSet, useColumns } from "@/components/TrackerColumns";
+import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stickAt, useAccountSet, useColumns } from "@/components/TrackerColumns";
 import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
 import type { SheetCols } from "@/lib/domain/sheet";
 
 import { filterMasterTracker, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
-import { CLOSEOUT_EXACT_FROM_LABEL } from "@/lib/domain/trackerCloseout";
 import { CellAlert } from "@/components/CellAlert";
 
 /** The order's spec columns. Every one of them is the planner's own — the
@@ -102,7 +101,7 @@ const SHEET_COLS: SheetCols<MasterTrackerRow> = {
     return [
       [`${it}:made`, { get: (r: MasterTrackerRow) => (needed(r) ? itemFinishShare(r.required, it, r.items[it]) : null), text: (v) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "") }],
       ...DEPTS.map((st) => [`${it}:${st}`, (r: MasterTrackerRow) => (needed(r) && !(st === "Painting" && isPaintExempt(it)) ? stageValue(r.items[it], st) : null)]),
-      [`${it}:closeout`, (r: MasterTrackerRow) => (needed(r) && r.closeoutExact ? r.items[it].closeoutClosed ?? 0 : null)],
+      [`${it}:closeout`, (r: MasterTrackerRow) => (needed(r) ? r.items[it].closeoutClosed ?? 0 : null)],
       [`${it}:${DELIVERED_STAGE}`, (r: MasterTrackerRow) => (needed(r) ? stageValue(r.items[it], DELIVERED_STAGE) : null)],
     ];
   })),
@@ -422,7 +421,7 @@ export function MasterTrackerTable({
   if (status && status !== "open") activeFilters.push({ key: "status", label: "Status", value: status === "hold" ? "On hold" : status === "closed" ? "Closed" : "All", onClear: () => setStatus("") });
   for (const m of ENTRY_MATERIAL_STATES.filter((x) => matPicked.has(x))) activeFilters.push({ key: `mat-${m}`, label: "Material", value: MARK_WORDS[m], onClear: () => toggleMat(m) });
   for (const s of stageOpts.filter((o) => stages.includes(o.value))) activeFilters.push({ key: s.value, label: "Dept", value: s.label, onClear: () => toggleStage(s.value) });
-  if (closeoutPicked) activeFilters.push({ key: "closeout", label: "Dept", value: "Close-out", onClear: () => setCloseoutPick("") });
+  if (closeoutPicked) activeFilters.push({ key: "closeout", label: "Dept", value: "Closed", onClear: () => setCloseoutPick("") });
 
   // table shape under the stage filter: only the picked columns per item, no Achv.
   // MO, SOI, BOM, KVA, Required lead the row before the per-item stage columns
@@ -678,7 +677,7 @@ export function MasterTrackerTable({
       {/* what the sheet is showing — filters don't survive onto paper otherwise */}
       <PrintScope
         parts={[
-          scoped && `Departments: ${[...stages.map(deptLabel), ...(closeoutPicked ? ["Close-out"] : [])].join(", ")}`,
+          scoped && `Departments: ${[...stages.map(deptLabel), ...(closeoutPicked ? ["Closed"] : [])].join(", ")}`,
           !!month && `Plan month: ${month}`,
           `Status: ${status === "closed" ? "Closed" : status === "open" ? "Open" : "All"}`,
           !!q && `Search: "${q}"`,
@@ -818,7 +817,7 @@ export function MasterTrackerTable({
                   {folded(it) ? <th data-col={`${it}:made`} className="p-1 font-semibold on-tint border-r border-border-strong" title={`${ITEM_NAME[it]} made through its final stage`}>Made %<SheetButton col={`${it}:made`} name={`${ITEM_NAME[it]} made %`} /></th>
                     : <>
                       {madeStagesOf(it).map((s) => <StageHead key={s} stage={s} item={it} end={!!stageEnd(it, s)} />)}
-                      {showCloseout && <th data-col={`${it}:closeout`} className={`p-1 font-semibold closeout-col ${closeoutEnd(it)}`} title={`Closed in the ERP — the Done rows of the Close-out log, each on the MO it was recorded against. Counted from the ${CLOSEOUT_EXACT_FROM_LABEL} plans on; an older order reads —`}>Close-out<SheetButton col={`${it}:closeout`} name={`${ITEM_NAME[it]} closed in the ERP`} /></th>}
+                      {showCloseout && <th data-col={`${it}:closeout`} className={`p-1 font-semibold closeout-col ${closeoutEnd(it)}`} title="Closed — each order's Delivered when this column was opened, plus the Close-out log rows ticked Done since, each on the MO it was recorded against">Closed<SheetButton col={`${it}:closeout`} name={`${ITEM_NAME[it]} closed`} /></th>}
                       {showsDelivered(it) && <StageHead stage={DELIVERED_STAGE} item={it} end />}
                     </>}
                 </Fragment>
@@ -1337,31 +1336,27 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
     return closeoutLog ? `/closeout?day=all&q=${encodeURIComponent(q)}` : undefined;
   }
 
-  /** An order's Close-out closings of one component: the Done rows of the Close-out
-   *  log recorded against its MO, read-only — a click opens its rows on the
-   *  Close-out log. An order planned before CLOSEOUT_EXACT_FROM reads — (not counted). */
+  /** An order's Closed figure of one component — its Delivered when the column
+   *  was opened plus the Close-out log rows ticked Done since on its MO,
+   *  read-only — a click opens its rows on the Close-out log. */
   function closeoutCell(r: MasterTrackerRow, it: Item) {
     const cls = `${CLOSEOUT_CELL} ${closeoutEnd(it)}`;
-    if (!r.closeoutExact) return <CloseoutNotCounted className={cls} why={`${r.mo} was planned before ${CLOSEOUT_EXACT_FROM_LABEL} — its Close-out closings are not counted here`} />;
     return <CloseoutCell className={cls} value={r.items[it].closeoutClosed ?? 0} of={Math.max(0, r.required - r.items[it].osp)} label={`${r.mo} · ${it}`} href={closeoutLogHref(r.mo)} />;
   }
-  /** The same on a merged BOM row: the sum over its MOs that are counted. */
+  /** The same on a merged BOM row: the sum over the MOs that need it. */
   function groupCloseoutCell(gBom: string, members: MasterTrackerRow[], it: Item) {
     const needed = members.filter((m) => m.items[it].eligible && !m.items[it].excluded);
     const cls = `${CLOSEOUT_CELL} ${closeoutEnd(it)}`;
     if (needed.length === 0) {
       return <td className={`na-cell ${closeoutEnd(it)}`} title={`${it} is not required for any of these ${members.length} MOs`} aria-label={`${it} not required`} />;
     }
-    const counted = needed.filter((m) => m.closeoutExact);
-    if (counted.length === 0) return <CloseoutNotCounted className={cls} why={`These MOs were planned before ${CLOSEOUT_EXACT_FROM_LABEL} — their Close-out closings are not counted here`} />;
-    const value = counted.reduce((s, m) => s + (m.items[it].closeoutClosed ?? 0), 0);
-    const target = counted.reduce((s, m) => s + Math.max(0, m.required - m.items[it].osp), 0);
+    const value = needed.reduce((s, m) => s + (m.items[it].closeoutClosed ?? 0), 0);
+    const target = needed.reduce((s, m) => s + Math.max(0, m.required - m.items[it].osp), 0);
     // every piece bought out (OSP): hatched, like the stage cells beside it
-    if (target === 0 && value === 0 && counted.some((m) => m.items[it].osp > 0)) {
+    if (target === 0 && value === 0 && needed.some((m) => m.items[it].osp > 0)) {
       return <td className={`na-cell ${closeoutEnd(it)}`} title={`${it}: all outsourced (OSP) — nothing to close in the ERP`} aria-label={`${it} outsourced`} />;
     }
-    const part = counted.length < needed.length ? ` (${counted.length} of ${needed.length} MOs — the others were planned before ${CLOSEOUT_EXACT_FROM_LABEL})` : "";
-    return <CloseoutCell className={cls} value={value} of={target} label={`${gBom} · ${it}${part}`} href={closeoutLogHref(gBom)} />;
+    return <CloseoutCell className={cls} value={value} of={target} label={`${gBom} · ${it}`} href={closeoutLogHref(gBom)} />;
   }
 
   /** A folded component: how much of it is made through its last stage. */

@@ -2516,6 +2516,25 @@ model CloseoutEntry {
   @@index([orderMo])
 }
 
+/// The Plan Tracker's Closed column starts from here: each order's Delivered
+/// per component (a panel's under PNL) as it stood when the column was opened
+/// (the migration that made this table), and every Close-out row ticked Done
+/// from ClosedBaselineRun.takenAt on is added to it (lib/server/closeoutClosings.ts).
+model ClosedBaseline {
+  mo   String
+  item String
+  qty  Float
+
+  @@id([mo, item])
+}
+
+/// When ClosedBaseline was taken — one row. A Close-out row Done from then on
+/// adds to the Closed column; one Done before is already in the baseline.
+model ClosedBaselineRun {
+  id      Int      @id @default(1)
+  takenAt DateTime @default(now())
+}
+
 /// The notes on one close-out row, oldest first — what Close-out answered, what
 /// was done about it. The clerk enters the row; the planner adds the notes
 /// and moves the status, and can delete a note that no longer applies.

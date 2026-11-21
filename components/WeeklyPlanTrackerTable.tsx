@@ -13,9 +13,8 @@ import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf
 import { itemColor } from "@/lib/domain/productColors";
 import { ITEMS, ITEM_NAME, isPaintExempt, type Item } from "@/lib/domain/constants";
 import { orderHref } from "@/lib/domain/links";
-import { CLOSEOUT_EXACT_FROM_LABEL } from "@/lib/domain/trackerCloseout";
 import { showsCloseoutColumns } from "@/lib/domain/trackerSummary";
-import { CloseoutCell, CloseoutNotCounted } from "@/components/TrackerColumns";
+import { CloseoutCell } from "@/components/TrackerColumns";
 import { SheetButton, SheetEmpty, SheetProvider, useSheet, TableFrame } from "@/components/DataTable";
 import { IconTag } from "@/components/Badge";
 import type { SheetCols } from "@/lib/domain/sheet";
@@ -127,7 +126,7 @@ export function WeeklyPlanTrackerTable({ data, capacityCard, lineSwitch, seeClos
       <PrintScope
         parts={[
           `Measured at: ${metricLabel}`,
-          (!!stage || closeoutPicked) && `Departments: ${[...WEEKLY_STAGES.filter((o) => colStages.includes(o.value)).map((o) => o.short), ...(closeoutPicked ? ["Close-out"] : [])].join(", ")}`,
+          (!!stage || closeoutPicked) && `Departments: ${[...WEEKLY_STAGES.filter((o) => colStages.includes(o.value)).map((o) => o.short), ...(closeoutPicked ? ["Closed"] : [])].join(", ")}`,
           !!q && `Search: "${q}"`,
           hideDone === "1" && "Finished rows and components hidden",
           `${shown} of ${total} rows`,
@@ -344,17 +343,15 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true }: { day: We
               </td>
             );
           })}
-          {!seeCloseout ? null : c.closeout == null ? (
-            <CloseoutNotCounted className="px-1 py-1 text-xs" />
-          ) : (
+          {seeCloseout && (
             <CloseoutCell
               className="px-1 py-1 text-xs"
-              value={c.closeout}
+              value={c.closeout ?? 0}
               of={c.closeoutOf ?? owed}
-              label={`${r.bom} · ${it}${(c.closeoutOf ?? owed) < owed ? ` (the orders planned from ${CLOSEOUT_EXACT_FROM_LABEL} on; the rest are not counted)` : ""}`}
+              label={`${r.bom} · ${it}${(c.closeoutOf ?? owed) < owed ? " (the orders' own pieces; those with no MO are no order's to close)" : ""}`}
             />
           )}
-          {/* Delivered comes after Close-out: made, closed on the ERP, then handed over */}
+          {/* Delivered comes after Closed: made, closed on the ERP, then handed over */}
           {showsDelivered && (
             <td className={`px-1 py-1 tabnum text-xs ${c.delivered >= owed ? "font-bold" : ""}`} style={{ background: TINT.delivered }}>
               {c.delivered || <span className="text-muted opacity-40">—</span>}
@@ -413,7 +410,7 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true }: { day: We
                 <SheetButton col={`${it}:${s}`} name={`${ITEM_NAME[it]} ${WEEKLY_STAGES.find((o) => o.value === s)!.label.toLowerCase()}`} />
               </th>
             ))}
-            {seeCloseout && <th data-col={`${it}:closeout`} className="closeout-col px-1 py-0.5 font-medium" title={`Closed in the ERP — the day's orders' Done rows of the Close-out log, each on the MO it was recorded against, filling the earliest promise first. Counted from the ${CLOSEOUT_EXACT_FROM_LABEL} plans on; older orders read —`}>Close-out<SheetButton col={`${it}:closeout`} name={`${ITEM_NAME[it]} closed in the ERP`} /></th>}
+            {seeCloseout && <th data-col={`${it}:closeout`} className="closeout-col px-1 py-0.5 font-medium" title="Closed — the day's orders' Delivered when this column was opened, plus their Close-out log rows ticked Done since, each on the MO it was recorded against, filling the earliest promise first">Closed<SheetButton col={`${it}:closeout`} name={`${ITEM_NAME[it]} closed`} /></th>}
             {showsDelivered && (
               <th data-col={`${it}:delivered`} className="px-1 py-0.5 font-medium" title="Delivered — what was handed over to PF01, typed on the monthly Plan Tracker">
                 {WEEKLY_STAGES.find((o) => o.value === "delivered")!.short}<SheetButton col={`${it}:delivered`} name={`${ITEM_NAME[it]} delivered`} />

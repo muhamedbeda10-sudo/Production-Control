@@ -1,55 +1,73 @@
-import { isItem, type Item } from "./constants";
 import { isDoneStatus } from "./closeout";
-import { firstPlanMonth, planMonthRank } from "./sheetOrder";
-import { monthLabelFromInput } from "./dates";
 
-// The Plan Tracker's Close-out column: what of each order the office has closed in
-// Close-out — the Done rows of the Close-out log (typed by hand: the ERP's MO and Done),
-// each counted on the order of the daily-log closing it was born from.
+// The Plan Tracker's Closed column: what of each order is closed on the ERP.
+// It starts from each order's Delivered as it stood when the column was opened
+// (ClosedBaseline, taken by its migration) and every Close-out log row ticked
+// Done from then on (ClosedBaselineRun.takenAt) is added — each counted on the
+// order of the daily-log closing it was born from.
 
-interface Order { mo: string; source?: string | null; months?: string | readonly string[]; eligibleItems?: readonly Item[] }
-interface Entry { ledgerId: number | null; status: string; qty: number; line: string }
+interface Entry { ledgerId: number | null; status: string; qty: number; doneAt?: Date | string | null; createdAt?: Date | string | null }
 interface Ledger { id: number; mo: string | null; bom: string; item: string }
 const norm = (s: string | null | undefined) => (s ?? "").trim().toUpperCase();
 /** How closeoutClosedByLedger keys an MO or item code. */
 export const closeoutKey = norm;
 
-/** The first monthly plan whose orders count the ERP's closings exactly: every
- *  Done row is credited to the one MO it was recorded against, never spread
- *  by BOM. Older plans show no Close-out figure (—). */
-export const CLOSEOUT_EXACT_FROM = "2026-10";
-/** CLOSEOUT_EXACT_FROM as the plans name their month ("October 2026"). */
-export const CLOSEOUT_EXACT_FROM_LABEL = monthLabelFromInput(CLOSEOUT_EXACT_FROM)!;
-
-/** An order planned in or after `from` (a plan month label; by the plan that first brought it). */
-export function isCloseoutExactOrder(order: Pick<Order, "source" | "months">, from = CLOSEOUT_EXACT_FROM_LABEL): boolean {
-  const month = firstPlanMonth(order);
-  return !!month && Number.isFinite(planMonthRank(month)) && planMonthRank(month) >= planMonthRank(from);
-}
-
 /** A closing the Close-out log counts: a Done / Closed row with a quantity. */
 const isClosedQty = (entry: Pick<Entry, "status" | "qty">) => isDoneStatus(entry.status) && Number.isFinite(entry.qty) && entry.qty > 0;
+
+/** A Done row adds to the Closed column when it was ticked Done at or after
+ *  `since` (the baseline's time) — one Done before is already in the baseline.
+ *  A row with no Done time counts by when it was made; `since` null counts all. */
+export function isClosedSince(entry: Pick<Entry, "doneAt" | "createdAt">, since: Date | null): boolean {
+  if (!since) return true;
+  const at = entry.doneAt ?? entry.createdAt;
+  if (at === null || at === undefined) return true;
+  const t = new Date(at).getTime();
+  return !Number.isFinite(t) || t >= since.getTime();
+}
 
 /**
  * The Done / Closed rows of the Close-out log born from a daily-log closing, summed
  * by that closing's MO and item code (both upper case) — on any line: a
  * panel's painting is born into the log the same way a tank's is. Not capped
  * at the plan qty: a closing over the plan shows as one. The ledger's MO is
- * the record — its BOM is not checked against the order's.
+ * the record — its BOM is not checked against the order's. `since`: only the
+ * rows ticked Done from then on (isClosedSince).
  */
 export function closeoutClosedByLedger(
-  entries: readonly Pick<Entry, "ledgerId" | "status" | "qty">[],
+  entries: readonly Pick<Entry, "ledgerId" | "status" | "qty" | "doneAt" | "createdAt">[],
   ledgers: readonly Pick<Ledger, "id" | "mo" | "item">[],
+  since: Date | null = null,
 ): Map<string, Map<string, number>> {
   const linked = new Map(ledgers.map((l) => [l.id, l]));
   const out = new Map<string, Map<string, number>>();
   for (const entry of entries) {
-    if (entry.ledgerId === null || !isClosedQty(entry)) continue;
+    if (entry.ledgerId === null || !isClosedQty(entry) || !isClosedSince(entry, since)) continue;
     const ledger = linked.get(entry.ledgerId);
     if (!ledger?.mo) continue;
     const mo = norm(ledger.mo), item = norm(ledger.item);
     const row = out.get(mo) ?? new Map<string, number>();
     row.set(item, (row.get(item) ?? 0) + entry.qty);
+    out.set(mo, row);
+  }
+  return out;
+}
+
+/** The Closed column's figures, by MO and item code (both upper case): each
+ *  order's baseline (its Delivered when the column was opened) plus its
+ *  closings ticked Done from `since` on. */
+export function closedTotals(
+  entries: readonly Pick<Entry, "ledgerId" | "status" | "qty" | "doneAt" | "createdAt">[],
+  ledgers: readonly Pick<Ledger, "id" | "mo" | "item">[],
+  since: Date | null,
+  baseline: readonly { mo: string; item: string; qty: number }[],
+): Map<string, Map<string, number>> {
+  const out = closeoutClosedByLedger(entries, ledgers, since);
+  for (const b of baseline) {
+    if (!Number.isFinite(b.qty) || b.qty <= 0) continue;
+    const mo = norm(b.mo), item = norm(b.item);
+    const row = out.get(mo) ?? new Map<string, number>();
+    row.set(item, (row.get(item) ?? 0) + b.qty);
     out.set(mo, row);
   }
   return out;
@@ -73,23 +91,4 @@ export function withKeptClosings<E extends { id: number; ledgerId: number | null
     return { ...e, ledgerId: -e.id };
   });
   return { entries: out, ledgers };
-}
-
-/** The exact closings of the given transformer orders, by MO and component
- *  (closeoutClosedByLedger), leaving the components an order does not need. */
-export function exactCloseoutClosings(
-  orders: readonly Pick<Order, "mo" | "eligibleItems">[],
-  entries: readonly Entry[],
-  ledgers: readonly Pick<Ledger, "id" | "mo" | "item">[],
-): Map<string, Partial<Record<Item, number>>> {
-  const closed = closeoutClosedByLedger(entries.filter((e) => e.line === "TR"), ledgers);
-  const counts = new Map<string, Partial<Record<Item, number>>>();
-  for (const order of orders) {
-    const row: Partial<Record<Item, number>> = {};
-    for (const [it, qty] of closed.get(norm(order.mo)) ?? []) {
-      if (isItem(it) && (!order.eligibleItems || order.eligibleItems.includes(it))) row[it] = qty;
-    }
-    if (Object.keys(row).length) counts.set(order.mo, row);
-  }
-  return counts;
 }

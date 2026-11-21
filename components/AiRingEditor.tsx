@@ -3,7 +3,7 @@
 import { Fragment, useState } from "react";
 import {
   ArrowDown, ArrowUp, Plus, Search, X,
-  BookOpenCheck, Bot, BotMessageSquare, CalendarDays, ChartColumnBig, ClipboardCheck, ClipboardList, Factory, HardHat, Inbox, Layers,
+  BookOpenCheck, Bot, BotMessageSquare, Boxes, CircleDot, CalendarDays, ChartColumnBig, ClipboardCheck, ClipboardList, Factory, HardHat, Inbox, Layers,
   LayoutDashboard, MessagesSquare, PackageMinus, Rotate3d, Route, SlidersHorizontal, History, Sparkles, Table2, Timer, Users, Warehouse, Wrench, type LucideIcon,
 } from "lucide-react";
 import { QUICK_ICON } from "@/components/AiQuickActions";
@@ -23,9 +23,9 @@ import { toneFor } from "@/lib/domain/tones";
 type PageIcon = LucideIcon | React.ComponentType<{ size?: number; className?: string }>;
 /** Each page's icon — the one its menu entry carries (components/AppNav.tsx). */
 const PAGE_ICON: Record<RingPageId, PageIcon> = {
-  tracker: Table2, handover: BookOpenCheck,
-  dashboard: LayoutDashboard, "dash-material": ChartColumnBig, "dash-consumables": ChartColumnBig,
-  material: Layers, physical: Warehouse, consumables: PackageMinus, model: Rotate3d,
+  tracker: Table2, handover: BookOpenCheck, closeout: Boxes,
+  dashboard: LayoutDashboard, "dash-material": ChartColumnBig, "dash-consumables": ChartColumnBig, "dash-closeout": ChartColumnBig,
+  material: Layers, physical: Warehouse, consumables: PackageMinus, floor3d: Rotate3d,
   shifts: ClipboardCheck, downtime: Wrench,
   cut: LaserCutterIcon, welding: WeldingIcon, shotblast: Sparkles, painting: PowderCoatIcon,
   "lv-punching": LaserCutterIcon, "lv-bending": LaserCutterIcon, "lv-painting": PowderCoatIcon,
@@ -34,11 +34,12 @@ const PAGE_ICON: Record<RingPageId, PageIcon> = {
   workers: HardHat, machines: Factory, "standard-times": Timer, users: Users, "ai-settings": Bot,
 };
 
-/** A ring item's icon: the assistant tile's, the page's, or the search's. */
+/** A ring item's icon: the assistant tile's, the page's, or the search's —
+ *  a plain dot for one with none, so a tile missing its icon never brings the page down. */
 export function ringItemIcon(id: AiRingItem): PageIcon {
   const page = ringPageOf(id);
-  if (page) return PAGE_ICON[page.id as RingPageId];
-  return ringItemKind(id) === "app" ? Search : QUICK_ICON[id as AiQuickId];
+  const icon = page ? PAGE_ICON[page.id as RingPageId] : ringItemKind(id) === "app" ? Search : QUICK_ICON[id as AiQuickId];
+  return icon ?? CircleDot;
 }
 
 /** The editor's groups, in the order the list offers them. */

@@ -81,7 +81,7 @@ export function showsCloseoutColumns(see: boolean, anyPicked: boolean, closeoutP
   return see && (!anyPicked || closeoutPicked);
 }
 /** The Close-out pick's tooltip in the Dept filter. */
-export const CLOSEOUT_PICK_LABEL = "Close-out — the Closed in the Close-out columns; pick it alone or with departments to narrow the columns";
+export const CLOSEOUT_PICK_LABEL = "Closed — the Closed columns; pick it alone or with departments to narrow the columns";
 export function summaryStage(picked = ""): string {
   return trackerStagesOf(picked).at(-1) ?? "";
 }
