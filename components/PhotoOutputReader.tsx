@@ -12,7 +12,7 @@ import type { Ahead } from "@/lib/domain/groupSpread";
 
 // The Plan Tracker's "Read a photo": a department's production sheet
 // photographed (or picked from the gallery), read by the AI (Opus) into rows,
-// shown here to check — every field can be changed: the day and shift the
+// shown here to check — every field can be changed: the day the
 // pieces count on, the department, the order, the component, the pieces —
 // and recorded only on Save, row by row through the Floor's own write
 // (app/tracker/photoActions.ts). Nothing is recorded by the read itself.
@@ -26,23 +26,21 @@ interface ReadAnswer {
   depts: Dept[];
   note: string;
   sheetDate: string | null;
-  slot: { dayISO: string; shift: string };
+  slot: { dayISO: string };
   todayISO: string;
   costUsd: number;
   truncated: boolean;
 }
 
-/** A row as the popup edits it: the read's row with its own day and shift. */
+/** A row as the popup edits it: the read's row with its own day. */
 interface EditRow extends PhotoRow {
   dayISO: string;
-  shift: string;
   saved?: boolean;
   error?: string;
   outOfOrder?: Ahead[];
   confirmAhead?: boolean;
 }
 
-const SHIFT_OPTS = [{ value: "S9", label: "☀ Day (S9)" }, { value: "S11", label: "☾ Night (S11)" }];
 
 /** A photo as JPEG base64, its longest side at most MAX_SIDE. */
 async function shrink(file: File): Promise<{ mediaType: "image/jpeg"; data: string }> {
@@ -83,7 +81,6 @@ export function PhotoOutputReader({ depts }: { depts: Dept[] }) {
   const [nextKey, setNextKey] = useState(0);
   // the "apply to all" bar's own picks
   const [allDay, setAllDay] = useState("");
-  const [allShift, setAllShift] = useState("");
   const [allDept, setAllDept] = useState("");
 
   const orders = useMemo(() => answer?.orders ?? [], [answer]);
@@ -109,12 +106,10 @@ export function PhotoOutputReader({ depts }: { depts: Dept[] }) {
       const a = body as ReadAnswer;
       // the sheet's own date when it shows one, else the day being recorded now
       const dayISO = a.sheetDate ?? a.slot.dayISO;
-      const shift = a.sheetDate && a.sheetDate !== a.slot.dayISO ? "S9" : a.slot.shift;
       setAnswer(a);
       setAllDay(dayISO);
-      setAllShift(shift);
       setAllDept("");
-      setRows(a.rows.map((r) => ({ ...r, dayISO, shift })));
+      setRows(a.rows.map((r) => ({ ...r, dayISO })));
       setNextKey(a.rows.length);
     } catch (e) {
       setReadError(e instanceof Error ? e.message : String(e));
@@ -138,7 +133,7 @@ export function PhotoOutputReader({ depts }: { depts: Dept[] }) {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch, error: undefined, outOfOrder: patch.confirmAhead !== undefined ? r.outOfOrder : undefined } : r)));
   const remove = (key: string) => setRows((rs) => rs.filter((r) => r.key !== key));
   const addRow = () => {
-    setRows((rs) => [...rs, { key: `n${nextKey}`, mo: "", bom: "", item: "", dept: (allDept as Dept) || (depts.length === 1 ? depts[0] : ""), qty: 0, text: "", unsure: false, issue: null, dayISO: allDay, shift: allShift }]);
+    setRows((rs) => [...rs, { key: `n${nextKey}`, mo: "", bom: "", item: "", dept: (allDept as Dept) || (depts.length === 1 ? depts[0] : ""), qty: 0, text: "", unsure: false, issue: null, dayISO: allDay }]);
     setNextKey((k) => k + 1);
   };
   /** One of the bar's picks set on every row not saved yet — the department only where none was read, unless `all`. */
@@ -147,13 +142,13 @@ export function PhotoOutputReader({ depts }: { depts: Dept[] }) {
 
   const pendingRows = rows.filter((r) => !r.saved);
   // a row refused for running ahead of its BOM's fill order waits for its tick
-  const ready = pendingRows.filter((r) => !issueOf(r) && r.dayISO && r.shift && !(r.outOfOrder?.length && !r.confirmAhead));
+  const ready = pendingRows.filter((r) => !issueOf(r) && r.dayISO && !(r.outOfOrder?.length && !r.confirmAhead));
   const blocked = pendingRows.length - ready.length;
 
   function save() {
     setMsg(null);
     startSave(async () => {
-      const res = await savePhotoOutput(ready.map((r) => ({ key: r.key, mo: r.mo, item: r.item, dept: r.dept, qty: r.qty, dayISO: r.dayISO, shift: r.shift, outOfOrder: !!r.confirmAhead })));
+      const res = await savePhotoOutput(ready.map((r) => ({ key: r.key, mo: r.mo, item: r.item, dept: r.dept, qty: r.qty, dayISO: r.dayISO, outOfOrder: !!r.confirmAhead })));
       if (res.error && res.results.length === 0) { setMsg({ ok: false, text: res.error }); return; }
       const byKey = new Map<string, PhotoSaveResult>(res.results.map((x) => [x.key, x]));
       setRows((rs) => rs.map((r) => {
@@ -223,22 +218,13 @@ export function PhotoOutputReader({ depts }: { depts: Dept[] }) {
                 </p>
               )}
 
-              <ModalSection title="Apply to every row" hint="The day and shift the pieces count on, and the department when the sheet does not say it. Each row can still be changed on its own.">
+              <ModalSection title="Apply to every row" hint="The day the pieces count on, and the department when the sheet does not say it. Each row can still be changed on its own.">
                 <div className="flex flex-wrap items-end gap-2 text-sm">
                   <label className="flex flex-col gap-0.5">
                     <span className="text-xs text-muted">Day</span>
                     <span className="flex gap-1">
                       <input type="date" className="ctl" value={allDay} max={answer.todayISO} onChange={(e) => setAllDay(e.target.value)} />
                       <button type="button" className="btn btn-secondary btn-sm" disabled={!allDay} onClick={() => applyAll({ dayISO: allDay })}>Apply</button>
-                    </span>
-                  </label>
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-xs text-muted">Shift</span>
-                    <span className="flex gap-1">
-                      <select className="ctl" value={allShift} onChange={(e) => setAllShift(e.target.value)}>
-                        {SHIFT_OPTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                      </select>
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={!allShift} onClick={() => applyAll({ shift: allShift })}>Apply</button>
                     </span>
                   </label>
                   <label className="flex flex-col gap-0.5">
@@ -265,13 +251,12 @@ export function PhotoOutputReader({ depts }: { depts: Dept[] }) {
                       <th className="p-2 text-left">Department</th>
                       <th className="p-2 text-right">Pieces</th>
                       <th className="p-2 text-left">Day</th>
-                      <th className="p-2 text-left">Shift</th>
                       <th className="p-2"><span className="sr-only">Remove</span></th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.length === 0 && (
-                      <tr><td colSpan={8} className="p-3 text-center text-muted">Nothing was read off the photo — add the rows by hand, or try a sharper photo.</td></tr>
+                      <tr><td colSpan={7} className="p-3 text-center text-muted">Nothing was read off the photo — add the rows by hand, or try a sharper photo.</td></tr>
                     )}
                     {rows.map((r) => {
                       // a fill-order refusal stands until the person ticks to record ahead
@@ -311,17 +296,12 @@ export function PhotoOutputReader({ depts }: { depts: Dept[] }) {
                             <input type="date" className="ctl" value={r.dayISO} max={answer.todayISO} disabled={dis} aria-label="Day" onChange={(e) => edit(r.key, { dayISO: e.target.value })} />
                           </td>
                           <td className="p-2">
-                            <select className="ctl" value={r.shift} disabled={dis} aria-label="Shift" onChange={(e) => edit(r.key, { shift: e.target.value })}>
-                              {SHIFT_OPTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                            </select>
-                          </td>
-                          <td className="p-2">
                             {!r.saved && <button type="button" className="icon-btn" disabled={saving} onClick={() => remove(r.key)} aria-label="Remove the row" title="Remove the row"><Trash2 size={14} aria-hidden /></button>}
                           </td>
                         </tr>
                         {/* what the row says — under it across the table, so the fields keep their width */}
                         <tr className={tint}>
-                          <td colSpan={8} className="px-2 pb-2 pt-0 text-left text-xs">
+                          <td colSpan={7} className="px-2 pb-2 pt-0 text-left text-xs">
                             {/* pinned to the left edge, so a phone scrolled sideways still reads it */}
                             <div className="sticky left-2 max-w-[calc(100vw-5rem)]">
                             {r.saved ? (
