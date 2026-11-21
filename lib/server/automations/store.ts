@@ -3,10 +3,9 @@ import type { AiSettings, Automation, User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { hasPerm, hiddenTabsOf } from "@/lib/server/auth";
 import { runAiRows } from "@/lib/server/ai/reader";
-import { ASSIGN_KEY } from "@/lib/server/tasks";
 import { blockedTableIn } from "@/lib/domain/ai";
 import { aiClosedTables } from "@/lib/server/aiClosedTables";
-import { EVENT_TAB, isTaskEvent, type AppEventType } from "@/lib/domain/appEvents";
+import { EVENT_TAB, type AppEventType } from "@/lib/domain/appEvents";
 import { toISODate } from "@/lib/domain/dates";
 import {
   ALL_WEEKDAYS, AUTOMATION_LIMITS, checkAutomation, freshRows, nextConditionCheck, nextScheduleRun, type AutomationConfig, type AutomationInput, type AutomationWindow, type OffDay,
@@ -48,7 +47,7 @@ export function configOf(a: Automation): AutomationConfig {
     conditionSql: a.conditionSql, checkEveryMin: a.checkEveryMin, activeFrom: a.activeFrom, activeTo: a.activeTo,
     eventTypes: a.eventTypes, eventActorIds: a.eventActorIds, eventMatch: a.eventMatch,
     action: a.action as AutomationConfig["action"], message: a.message, prompt: a.prompt, recipientIds: a.recipientIds,
-    taskDueDays: a.taskDueDays, taskUrgent: a.taskUrgent, escalateAfterMin: a.escalateAfterMin,
+    escalateAfterMin: a.escalateAfterMin,
   };
 }
 
@@ -57,7 +56,6 @@ export function ownerDenied(owner: User, c: Pick<AutomationConfig, "action">): s
   if (!owner.active) return "The account is no longer active.";
   if (!hasPerm(owner, AUTOMATIONS_KEY)) return "Automations need the AI — automations permission (Users & Permissions).";
   if (c.action === "act" && !hasPerm(owner, AUTOMATIONS_ACT_KEY)) return "An automation that changes data needs the AI — automations may change data permission.";
-  if (c.action === "task" && !hasPerm(owner, ASSIGN_KEY)) return "An automation that gives tasks needs the right to give tasks (Users & Permissions).";
   return null;
 }
 
@@ -131,15 +129,9 @@ export async function automationFor(user: User, id: number, o: { deleted?: boole
   return a.ownerId === user.id || user.isOwner ? a : null;
 }
 
-/** Whether an event may reach this person's automations: a task's only the
- *  people on the task, a screen's only someone who sees it. The one rule for
- *  what fires and for what a preview counts. */
-export function eventReaches(type: AppEventType, participants: readonly number[] | undefined, who: Pick<User, "id" | "isOwner" | "hiddenTabs">): boolean {
-  if (isTaskEvent(type) && !(participants ?? []).includes(who.id)) return false;
-  return eventTabOpen(type, who);
-}
-
-/** Whether the screen an event belongs to (if any) is opened for this person. */
+/** Whether the screen an event belongs to (if any) is opened for this person —
+ *  whether an event may reach their automations. The one rule for what fires
+ *  and for what a preview counts. */
 export function eventTabOpen(type: AppEventType, who: Pick<User, "isOwner" | "hiddenTabs">): boolean {
   const tab = EVENT_TAB[type];
   return !tab || who.isOwner || !hiddenTabsOf(who as User).has(tab);

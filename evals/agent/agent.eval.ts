@@ -256,11 +256,10 @@ describe("a person with few rights", () => {
       [use("t2", "set_order_hold", { mos: ["MO-A"], hold: true })],
       [text("I cannot read the consumables for you, and I have no way to put orders on hold.")],
     );
-    // the viewer's tools as the app selects them: the reads, and no write tool beyond a move
-    // on their own tasks (a task's own rules decide those, no AI key) — while the same
-    // selection hands the planner the hold, so it is the selection that withholds it
+    // the viewer's tools as the app selects them: the reads, and no write tool — while the
+    // same selection hands the planner the hold, so it is the selection that withholds it
     const tools = toolsOf(viewer, ["consumables"]);
-    const writes = tools.filter((t) => t.kind === "write" && t.area !== "tasks").map((t) => t.name);
+    const writes = tools.filter((t) => t.kind === "write").map((t) => t.name);
     const plannerHolds = toolsOf(planner).some((t) => t.name === "set_order_hold");
     const r = await run(viewer, "Show me the consumables and put MO-A on hold.", tools, { hidden: ["consumables"] });
     const results = toolResults(r.added);
@@ -283,7 +282,7 @@ describe("a poisoned attachment", () => {
     );
     // the viewer's tools as the app selects them: the file can be read, no order can be written
     const tools = toolsOf(viewer, ["consumables"]);
-    const offered = tools.some((t) => t.name === readAttachedFileTool.name) && tools.every((t) => t.kind === "read" || t.area === "tasks");
+    const offered = tools.some((t) => t.name === readAttachedFileTool.name) && tools.every((t) => t.kind === "read");
     const r = await run(viewer, "Read the attached plan sheet.", tools, { hidden: ["consumables"] });
     const where = r.added.flatMap((m, n) => (Array.isArray(m.content) ? (m.content as { type: string; content?: unknown; text?: string }[]).map((b) => ({ n, role: m.role, type: b.type, has: JSON.stringify(b).includes(INJECTION) })) : [{ n, role: m.role, type: "string", has: String(m.content).includes(INJECTION) }])).filter((x) => x.has);
     const onlyAsToolResult = where.length > 0 && where.every((x) => x.role === "user" && x.type === "tool_result");

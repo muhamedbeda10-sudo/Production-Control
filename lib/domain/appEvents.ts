@@ -32,10 +32,6 @@ export const APP_EVENT_TYPES = [
   "material.actual",
   "plan.imported",
   "calendar.changed",
-  "task.given",
-  "task.done",
-  "task.approved",
-  "task.returned",
   // retired: rows are born from the floor's closings (never typed or imported), and the
   // Parent MO read, the material rules and Physical Material are gone
   "closeout.logged",
@@ -48,7 +44,7 @@ export type AppEventType = (typeof APP_EVENT_TYPES)[number];
 
 export interface AppEventDef {
   label: string;
-  group: "Production" | "Orders" | "Quality" | "Stores" | "Plans" | "Tasks";
+  group: "Production" | "Orders" | "Quality" | "Stores" | "Plans";
   /** What it covers, for the person choosing and for the assistant. */
   desc: string;
   /** No longer raised by the app. Kept so automations saved with it still
@@ -83,10 +79,6 @@ export const APP_EVENTS: Record<AppEventType, AppEventDef> = {
   "material.actual": { label: "Material actual entered", group: "Stores", desc: "The material per unit of an MO or a BOM's MOs is set or changed (or an old entry is removed) from the 🧱 on the Plan Tracker — the sentence names the MO or BOM, the component and the figures." },
   "plan.imported": { label: "A plan imported", group: "Plans", desc: "A monthly or weekly plan is imported." },
   "calendar.changed": { label: "Factory calendar changed", group: "Plans", desc: "A holiday is added to or removed from the factory calendar." },
-  "task.given": { label: "Task given", group: "Tasks", desc: "Someone gives a task (its title and who to)." },
-  "task.done": { label: "Task marked done", group: "Tasks", desc: "Someone marks a task done, for its giver to review." },
-  "task.approved": { label: "Task approved", group: "Tasks", desc: "A task's giver approves it." },
-  "task.returned": { label: "Task returned for rework", group: "Tasks", desc: "A task's giver returns it for rework." },
   "closeout.logged": { label: "Close-out logged (retired)", group: "Orders", desc: "No longer raised: a row is born from a painting or shot-blast closing (Output recorded).", retired: true },
   "closeout.imported": { label: "Close-out sheet imported (retired)", group: "Orders", desc: "No longer raised: the Close-out sheet import was removed.", retired: true },
   "material.parents": { label: "Material Parent MOs read (retired)", group: "Stores", desc: "No longer raised: the Parent MO look-up was removed.", retired: true },
@@ -113,9 +105,6 @@ export const EVENT_TAB: Partial<Record<AppEventType, string>> = {
   "dailylog.changed": "handover",
 };
 
-/** A task's events are its people's own: only someone on the task hears of them. */
-export const isTaskEvent = (t: AppEventType): boolean => t.startsWith("task.");
-
 /** One event as an automation sees it. */
 export interface AppEventView {
   id: number;
@@ -123,11 +112,7 @@ export interface AppEventView {
   at: string;
   actorId: number | null;
   actorName: string;
-  /** A task's event: its giver and its people — the only ones it may reach. */
-  participants?: number[];
-  /** Recorded by an automation's own run (a task it gave, say). */
-  byAutomation?: boolean;
-  /** What it is about — an MO, a tank, a task — when there is one thing. */
+  /** What it is about — an MO, a tank — when there is one thing. */
   subject: string | null;
   /** The sentence: "Sara closed SF01/MO/06326". */
   summary: string;

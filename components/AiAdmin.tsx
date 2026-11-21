@@ -577,7 +577,7 @@ function AutomationsSection({ data, clock, automations }: { data: AiAdminData; c
             />
             <SwitchRow
               title="Daily planning loop"
-              hint={<>Yours, each working day: the day&apos;s plan per department at {data.loop.planAt}, a check of what was recorded against it at {data.loop.checkAt}, and the data guard at {data.loop.guardAt} — what looks wrong in the day&apos;s records, each fix prepared or given as a task. All in your inbox, every change waiting for approval.</>}
+              hint={<>Yours, each working day: the day&apos;s plan per department at {data.loop.planAt}, a check of what was recorded against it at {data.loop.checkAt}, and the data guard at {data.loop.guardAt} — what looks wrong in the day&apos;s records, each fix prepared or sent as a message. All in your inbox, every change waiting for approval.</>}
               on={!data.loop.paused}
               pending={loop.pending}
               msg={loop.msg}
@@ -993,7 +993,7 @@ function KindsWithRights({ u, kinds, on, onToggle, blocked, onBlocked }: { u: Ai
         })}
         {apart.length > 0 && (
           <div className="break-inside-avoid mb-2">
-            <div className="text-sm font-semibold py-0.5">Reads and tasks</div>
+            <div className="text-sm font-semibold py-0.5">Reads</div>
             <div className="ps-6">{apart.map((rk) => right(rk, true))}</div>
           </div>
         )}

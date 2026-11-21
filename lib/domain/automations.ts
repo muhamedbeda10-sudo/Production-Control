@@ -10,16 +10,13 @@
 //              now and did not at the last check — so a held order tells
 //              once, and again only if it is released and held again;
 //   event      the moment something happens in the app (lib/domain/
-//              appEvents.ts) — an order closed, a machine stopped, a task
-//              marked done — by anyone or by the people named, optionally
+//              appEvents.ts) — an order closed, a machine stopped — by anyone or by the people named, optionally
 //              only when it mentions some words (an MO, a department).
 // WHAT — an action:
 //   notify     a message the person wrote (with the rows, for a condition),
 //              to them and whoever they name — no AI, no cost;
 //   report     the assistant writes a report from the live data, sent to
 //              them and whoever they name;
-//   task       a task given to the people named (none: the owner) — one
-//              for each new row of a condition — due in so many days; no AI;
 //   act        the assistant makes changes as the person could — each at
 //              once, undoable from their inbox; a deletion waits there for
 //              approval.
@@ -32,7 +29,7 @@ import { stopDurationLabel } from "./downtime";
 
 export const AUTOMATION_TRIGGERS = ["schedule", "condition", "event"] as const;
 export type AutomationTrigger = (typeof AUTOMATION_TRIGGERS)[number];
-export const AUTOMATION_ACTIONS = ["notify", "report", "act", "task"] as const;
+export const AUTOMATION_ACTIONS = ["notify", "report", "act"] as const;
 export type AutomationAction = (typeof AUTOMATION_ACTIONS)[number];
 export const SCHEDULE_DAYS = ["working", "every", "weekdays"] as const;
 export type ScheduleDays = (typeof SCHEDULE_DAYS)[number];
@@ -64,10 +61,6 @@ export const AUTOMATION_LIMITS = {
   eventNotifiesPerHour: 30,
   /** event: a report or an act run at most this often, in minutes — each costs. */
   eventAiEveryMin: 15,
-  /** task: tasks one run gives at most (one per new row) — past it, one task lists them. */
-  tasksPerRun: 10,
-  /** task: days until a task is due (0 = the same day). */
-  taskDueDays: 30,
 } as const;
 
 export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
@@ -96,12 +89,8 @@ export interface AutomationConfig {
   /** report / act: what the assistant is to do. */
   prompt: string | null;
   /** Who receives it — user ids, the owner among them only if named; none =
-   *  the owner alone. Never for act: its changes are the owner's to approve.
-   *  For task: who the task is given to. */
+   *  the owner alone. Never for act: its changes are the owner's to approve. */
   recipientIds: number[];
-  /** task: days until it is due; urgent or not. */
-  taskDueDays: number;
-  taskUrgent: boolean;
   /** condition: a row still matching this many minutes after it first did
    *  goes up to the plant's owner; null = never. */
   escalateAfterMin: number | null;
@@ -125,8 +114,6 @@ export interface AutomationInput {
   message?: string | null;
   prompt?: string | null;
   recipientIds?: readonly number[];
-  taskDueDays?: number;
-  taskUrgent?: boolean;
   escalateAfterMin?: number | null;
 }
 
@@ -143,7 +130,7 @@ export function checkAutomation(i: AutomationInput): { ok: true; config: Automat
   if (!name) return { ok: false, error: "Give the automation a name." };
   if (name.length > L.name) return { ok: false, error: `Keep the name under ${L.name} characters.` };
   if (!(AUTOMATION_TRIGGERS as readonly string[]).includes(i.trigger ?? "")) return { ok: false, error: "The trigger is a schedule, a condition or an event." };
-  if (!(AUTOMATION_ACTIONS as readonly string[]).includes(i.action ?? "")) return { ok: false, error: "The action is notify, report, act or task." };
+  if (!(AUTOMATION_ACTIONS as readonly string[]).includes(i.action ?? "")) return { ok: false, error: "The action is notify, report or act." };
   const trigger = i.trigger as AutomationTrigger;
   const action = i.action as AutomationAction;
 
@@ -195,11 +182,10 @@ export function checkAutomation(i: AutomationInput): { ok: true; config: Automat
     if (activeFrom && activeFrom >= activeTo!) return { ok: false, error: "The working hours must start before they end." };
   }
 
-  const plain = action === "notify" || action === "task";
+  const plain = action === "notify";
   const message = plain ? clean(i.message) : null;
   const prompt = plain ? null : clean(i.prompt);
-  if (action === "notify" && !message) return { ok: false, error: "Write the message to send." };
-  if (action === "task" && !message) return { ok: false, error: "Write the task: its title on the first line, what to do after it." };
+  if (plain && !message) return { ok: false, error: "Write the message to send." };
   if (!plain && !prompt) return { ok: false, error: "Say what the assistant is to do each time." };
   if ((message ?? prompt ?? "").length > L.text) return { ok: false, error: `Keep the text under ${L.text} characters.` };
 
@@ -208,9 +194,6 @@ export function checkAutomation(i: AutomationInput): { ok: true; config: Automat
   if (recipientIds.length > L.recipients) return { ok: false, error: `At most ${L.recipients} recipients.` };
   if (action === "act" && recipientIds.length > 0) return { ok: false, error: "Changes an automation prepares are its owner's to approve — they go to no one else." };
 
-  const taskDueDays = action === "task" ? Number(i.taskDueDays ?? 1) : 1;
-  if (!Number.isInteger(taskDueDays) || taskDueDays < 0 || taskDueDays > L.taskDueDays) return { ok: false, error: `A task is due 0 to ${L.taskDueDays} days after it is given.` };
-  const taskUrgent = action === "task" && i.taskUrgent === true;
   // 0 (as the assistant's fields say it) is never, as null is
   const escalateAfterMin = trigger === "condition" && i.escalateAfterMin ? Number(i.escalateAfterMin) : null;
   if (escalateAfterMin !== null && !(ESCALATE_AFTER as readonly number[]).includes(escalateAfterMin)) {
@@ -219,7 +202,7 @@ export function checkAutomation(i: AutomationInput): { ok: true; config: Automat
 
   return {
     ok: true,
-    config: { name, trigger, times, days, weekdays, conditionSql, checkEveryMin, activeFrom, activeTo, eventTypes, eventActorIds, eventMatch, action, message, prompt, recipientIds, taskDueDays, taskUrgent, escalateAfterMin },
+    config: { name, trigger, times, days, weekdays, conditionSql, checkEveryMin, activeFrom, activeTo, eventTypes, eventActorIds, eventMatch, action, message, prompt, recipientIds, escalateAfterMin },
   };
 }
 
@@ -380,11 +363,9 @@ export function recipientsOf(c: Pick<AutomationConfig, "action" | "recipientIds"
 }
 
 /** The action as a person reads it — `recipients` by name, none = the owner. */
-export function describeAction(c: Pick<AutomationConfig, "action"> & Partial<Pick<AutomationConfig, "taskDueDays" | "taskUrgent" | "escalateAfterMin">>, recipients: readonly string[]): string {
+export function describeAction(c: Pick<AutomationConfig, "action"> & Partial<Pick<AutomationConfig, "escalateAfterMin">>, recipients: readonly string[]): string {
   const to = recipients.length > 0 ? ` to ${recipients.join(", ")}` : " to its owner";
   const up = c.escalateAfterMin ? `; still there after ${minutesText(c.escalateAfterMin)}, it goes up to the plant's owner` : "";
-  const days = c.taskDueDays ?? 1;
-  if (c.action === "task") return `gives ${c.taskUrgent ? "an urgent" : "a"} task${to}, due ${days === 0 ? "the same day" : `in ${days} working day${days === 1 ? "" : "s"}`}${up}`;
   if (c.action === "notify") return `sends a message${to}${up}`;
   if (c.action === "report") return `the assistant writes a report${to}${up}`;
   return `the assistant prepares changes for approval${up}`;
@@ -457,39 +438,6 @@ export function retimeAutomation(c: AutomationConfig, t: AutomationTiming): Retu
   return checkAutomation(input);
 }
 
-// ---- a task from a template ----
-
-/** A task from the automation's text: its first line the title, the rest
- *  what to do — {name} {count} and an event's {who} {what} {about} {detail}
- *  {when} filled in, and for a condition's row each {column} with its value. */
-export function taskFromTemplate(template: string, o: { name: string; count?: number; row?: Readonly<Record<string, unknown>>; fields?: Readonly<Record<string, string>> }): { title: string; details: string } {
-  let text = template.replace(/\{name\}/g, o.name).replace(/\{count\}/g, String(o.count ?? 1));
-  for (const [k, v] of Object.entries(o.fields ?? {})) text = text.split(`{${k}}`).join(v);
-  if (o.row) {
-    for (const [k, v] of Object.entries(o.row)) {
-      const j = jsonSafe(v);
-      text = text.split(`{${k}}`).join(j === null ? "—" : String(typeof j === "object" ? JSON.stringify(j) : j));
-    }
-  }
-  const [first, ...rest] = text.split("\n");
-  return { title: first.replace(/\s+/g, " ").trim().slice(0, 120) || o.name.slice(0, 120), details: rest.join("\n").trim().slice(0, 4000) };
-}
-
-/** The due day of a task given on `todayISO`, so many days on — a Friday or
- *  a holiday moves to the next working day. */
-export function taskDueISO(todayISO: string, days: number, offDay: OffDay): string {
-  let iso = todayISO;
-  let guard = 0;
-  // so many working days on — Fridays and holidays are not counted
-  for (let left = days; left > 0 && guard < 60; guard++) {
-    iso = addDays(iso, 1);
-    if (!offDay(iso)) left--;
-  }
-  // and never due on a day off (given on one, with 0 days: the next working day)
-  for (; offDay(iso) && guard < 60; guard++) iso = addDays(iso, 1);
-  return iso;
-}
-
 // ---- escalation ----
 
 /** One check's escalation bookkeeping: when each matching key was first seen
@@ -519,7 +467,7 @@ export interface AutomationRecipe {
   title: string;
   desc: string;
   /** Who it suits — a heading in the gallery. */
-  group: "Quality" | "Production" | "Orders" | "Reports" | "Tasks";
+  group: "Quality" | "Production" | "Orders" | "Reports";
   config: AutomationInput;
 }
 
@@ -558,13 +506,6 @@ WHERE d."isOpen" = true`,
     desc: "Tells you the moment an order is put on hold, and why.",
     group: "Orders",
     config: { name: "Order on hold", trigger: "event", eventTypes: ["order.held"], action: "notify", message: "{who} put {about} on hold: {detail}" },
-  },
-  {
-    id: "task-returned-message",
-    title: "A task returned for rework → a message",
-    desc: "Tells you when a task you are on is returned for rework.",
-    group: "Tasks",
-    config: { name: "Task returned", trigger: "event", eventTypes: ["task.returned"], action: "notify", message: "{who} returned “{about}” for rework: {detail}" },
   },
   {
     id: "morning-late-report",

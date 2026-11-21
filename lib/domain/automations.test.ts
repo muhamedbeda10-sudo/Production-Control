@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTOMATION_RECIPES, describeAction, minutesText, checkAutomation, checkWindow, escalationStep, taskDueISO, taskFromTemplate, describeTrigger, describeWindow, inAutomationWindow, retimeAutomation, freshRows, nextConditionCheck, nextScheduleRun, recipientsOf, renderMessage, rowKey, rowsForPeople, type AutomationConfig } from "./automations";
+import { AUTOMATION_RECIPES, describeAction, minutesText, checkAutomation, checkWindow, escalationStep, describeTrigger, describeWindow, inAutomationWindow, retimeAutomation, freshRows, nextConditionCheck, nextScheduleRun, recipientsOf, renderMessage, rowKey, rowsForPeople, type AutomationConfig } from "./automations";
 
 const base = { name: "Morning welding report", trigger: "schedule", times: ["07:30"], days: "working", action: "report", prompt: "Welding output vs plan" } as const;
 const fridayOrHoliday = (holidays: string[] = []) => (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay() === 5 || holidays.includes(iso);
@@ -196,12 +196,9 @@ describe("rows as a person reads them", () => {
   });
 });
 
-describe("automations 2.0 — tasks, escalation, ready-made ones", () => {
-  it("gives a task: a title and what to do, due in days, urgent or not", () => {
-    const r = checkAutomation({ name: "Leak", trigger: "event", eventTypes: ["machine.stopped"], action: "task", message: "Repair {about}\nSee {detail}", taskDueDays: 0, taskUrgent: true, recipientIds: [4] });
-    expect(r).toMatchObject({ ok: true, config: { action: "task", message: "Repair {about}\nSee {detail}", prompt: null, taskDueDays: 0, taskUrgent: true, recipientIds: [4] } });
-    expect(checkAutomation({ name: "x", trigger: "event", eventTypes: ["machine.stopped"], action: "task", message: "" })).toMatchObject({ ok: false });
-    expect(checkAutomation({ name: "x", trigger: "event", eventTypes: ["machine.stopped"], action: "task", message: "t", taskDueDays: 31 })).toMatchObject({ ok: false });
+describe("automations 2.0 — escalation, ready-made ones", () => {
+  it("gives no task any more: the action is a message, a report or changes", () => {
+    expect(checkAutomation({ name: "x", trigger: "event", eventTypes: ["machine.stopped"], action: "task", message: "t" })).toEqual({ ok: false, error: "The action is notify, report or act." });
   });
   it("sends a condition's lasting rows up only at the times offered, and only for a condition", () => {
     const base = { name: "x", trigger: "condition", conditionSql: 'SELECT 1 AS key', action: "notify", message: "m" } as const;
@@ -210,31 +207,9 @@ describe("automations 2.0 — tasks, escalation, ready-made ones", () => {
     expect(checkAutomation({ ...base, escalateAfterMin: 0 })).toMatchObject({ ok: true, config: { escalateAfterMin: null } });
     expect(checkAutomation({ name: "x", trigger: "schedule", times: ["07:00"], action: "notify", message: "m", escalateAfterMin: 120 })).toMatchObject({ ok: true, config: { escalateAfterMin: null } });
   });
-  it("fills a task from its template — an event's blanks and a row's columns", () => {
-    expect(taskFromTemplate("Repair {about} ({machine})\nBy {who}: {detail}", { name: "A", row: { machine: "L2", key: 3 }, fields: { about: "T-55", who: "Omar", detail: "leak at seam" } }))
-      .toEqual({ title: "Repair T-55 (L2)", details: "By Omar: leak at seam" });
-    expect(taskFromTemplate("   \nonly details", { name: "Fallback" }).title).toBe("Fallback");
-  });
-  it("puts a due day off a Friday or holiday", () => {
-    const off = (iso: string) => iso === "2026-10-30" || iso === "2026-10-31";
-    expect(taskDueISO("2026-10-29", 1, off)).toBe("2026-11-01");
-    expect(taskDueISO("2026-10-29", 0, off)).toBe("2026-10-29");
-  });
-  it("counts working days, not calendar days", () => {
-    const off = fridayOrHoliday(["2026-11-01"]);
-    // Wednesday + 3 working days: Thu, Sat, (Sun a holiday) Mon
-    expect(taskDueISO("2026-10-28", 3, off)).toBe("2026-11-02");
-    // given on a Friday with 0 days: the next working day
-    expect(taskDueISO("2026-10-30", 0, off)).toBe("2026-10-31");
-  });
-  it("fills a task's blanks — an empty cell as a dash", () => {
-    expect(taskFromTemplate("{name}: {mo}\n{count} found; note {note}", { name: "Late", count: 3, row: { key: "A", mo: "A1", note: null } }))
-      .toEqual({ title: "Late: A1", details: "3 found; note —" });
-  });
-  it("says what a task or an escalation does", () => {
-    expect(describeAction({ action: "task", taskDueDays: 2, taskUrgent: true, escalateAfterMin: 90 }, ["Ahmed"]))
-      .toBe("gives an urgent task to Ahmed, due in 2 working days; still there after 1 h 30 min, it goes up to the plant's owner");
-    expect(describeAction({ action: "task", taskDueDays: 0 }, [])).toBe("gives a task to its owner, due the same day");
+  it("says what an escalation does", () => {
+    expect(describeAction({ action: "notify", escalateAfterMin: 90 }, ["Ahmed"]))
+      .toBe("sends a message to Ahmed; still there after 1 h 30 min, it goes up to the plant's owner");
     expect(describeAction({ action: "report", escalateAfterMin: 120 }, [])).toBe("the assistant writes a report to its owner; still there after 2 h, it goes up to the plant's owner");
     expect([45, 60, 1440].map(minutesText)).toEqual(["45 min", "1 h", "24 h"]);
   });

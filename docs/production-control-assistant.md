@@ -14,7 +14,7 @@ The assistant supports decisions using the app's live data and existing tools. I
 | Follow-up | «راجع آخر الإجراءات اللي اتفقنا عليها على البيانات الحالية» | Refreshed facts; conversation history alone is not a task register |
 | A file or a printout | «اعملي إكسيل بالتراكر لشهر أكتوبر» · «اطبعلي حضور النهارده» | The sheet named in the answer, its scope and row count (`make_excel`); a screen's own filter bar also ends with the Excel and PDF icons for the tables under it |
 
-These are on-demand reviews. Existing automation tools can prepare schedules only after the exact timing, scope and recipients are specified. This update creates no schedules or outgoing messages. Tasks, run-order changes and production records still use the app's existing permission and approval rules.
+These are on-demand reviews. Existing automation tools can prepare schedules only after the exact timing, scope and recipients are specified. This update creates no schedules or outgoing messages. Run-order changes and production records still use the app's existing permission and approval rules.
 
 ## Monthly tracker calculations
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Bell, BellRing, CalendarClock, ChevronDown, ClipboardList, Clock, FileText, FlaskConical, Pause, Pencil, Play, Plus, RotateCcw, Sparkles, Trash2, Wand2, X, Zap } from "lucide-react";
+import { Bell, BellRing, CalendarClock, ChevronDown, Clock, FileText, FlaskConical, Pause, Pencil, Play, Plus, RotateCcw, Sparkles, Trash2, Wand2, X, Zap } from "lucide-react";
 import { AutomationBuilder, RecipeGallery, type BuilderPeople } from "@/components/AutomationBuilder";
 import type { AutomationConfig, AutomationInput } from "@/lib/domain/automations";
 import { deleteAutomation, restoreAutomation, runAutomationNow, setAutomationEnabled, setAutomationTiming } from "@/app/automations/actions";
@@ -20,7 +20,6 @@ const KIND: Record<string, { label: string; icon: typeof Bell; tile: string }> =
   notify: { label: "Message", icon: Bell, tile: "bg-warn-bg text-warn-fg" },
   report: { label: "Report", icon: FileText, tile: "bg-info-bg text-info-fg" },
   act: { label: "Changes", icon: Wand2, tile: "bg-ok-bg text-ok-fg" },
-  task: { label: "Task", icon: ClipboardList, tile: "bg-brand-light text-brand-ink" },
 };
 const DAYS_LABEL: Record<string, string> = { working: "Working days", every: "Every day", weekdays: "Chosen days" };
 
@@ -189,7 +188,7 @@ function Row({ a, showOwner, canTime, onChanged, onEdit }: { a: AutomationView; 
           {a.lastNote && a.lastStatus !== "ok" && <p className="text-xs text-bad-fg" dir="auto">{a.lastNote}</p>}
           {a.text && (
             <div>
-              <p className="filter-label mb-1">{a.kind === "notify" ? "The message" : a.kind === "task" ? "The task" : "The assistant's instruction"}</p>
+              <p className="filter-label mb-1">{a.kind === "notify" ? "The message" : "The assistant's instruction"}</p>
               <p className="whitespace-pre-wrap" dir="auto">{a.text}</p>
             </div>
           )}
@@ -241,7 +240,7 @@ function Row({ a, showOwner, canTime, onChanged, onEdit }: { a: AutomationView; 
                 )}
                 <button
                   type="button" className="btn btn-sm btn-secondary" disabled={pending}
-                  onClick={() => act(runAutomationNow, {}, a.kind === "task" ? "A test task was given to you." : "Sent to your inbox as a test.", a.kind === "notify" || a.kind === "task" ? undefined : "Run it now as a test? It costs like a question; the result comes to you alone.")}
+                  onClick={() => act(runAutomationNow, {}, "Sent to your inbox as a test.", a.kind === "notify" || a.kind === "task" ? undefined : "Run it now as a test? It costs like a question; the result comes to you alone.")}
                 >
                   <FlaskConical size={14} aria-hidden /> {pending ? "Running…" : "Test"}
                 </button>

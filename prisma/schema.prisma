@@ -361,11 +361,6 @@ model User {
   aiMemories       AiMemory[]
   aiReports        AiReport[]
   aiJobs           AiJob[]
-  tasksCreated     Task[]             @relation("tasksCreated")
-  taskAssignments  TaskAssignee[]
-  taskUpdates      TaskUpdate[]
-  taskTemplates    TaskTemplate[]
-  taskRepeats      TaskRepeat[]
   floorReminders   FloorReminder[]    @relation("floorRemindersSent")
 }
 
@@ -1963,9 +1958,6 @@ model AiInboxItem {
   // the files the report carries (AiFile rows an automation's run made — an
   // Excel the assistant built): the person may download them while they last
   fileIds      Int[]       @default([])
-  // a task's news (kind "task"): the task it is about — opening the task reads it
-  taskId       Int?
-  task         Task?       @relation(fields: [taskId], references: [id], onDelete: Cascade)
   // a Floor reminder's message: the reminder it carries — shown in the
   // reminders' own popup instead of the inbox's cards, and read once it is settled
   reminderId   Int?
@@ -1977,7 +1969,6 @@ model AiInboxItem {
 
   @@index([userId, createdAt])
   @@index([userId, readAt])
-  @@index([taskId])
   @@index([reminderId])
   @@index([fileIds], type: Gin)
 }
@@ -2019,140 +2010,6 @@ model FloorReminder {
 
   @@index([status, line, toDept])
   @@index([line, fromDept, createdAt])
-}
-
-// A piece of work one person gives others — by hand on the inbox's Tasks tab
-// or through the assistant. Its people report on it (text and photos) and mark
-// it done; the one who gave it approves it or returns it for rework, until it
-// is done or they cancel it. Sent to several people, it is either one task
-// they share (shared) or one task each, made together (batchId), each
-// reported on and approved on its own. Never deleted once anyone acted on it:
-// its thread is the record of who did what, when.
-model Task {
-  id            Int            @id @default(autoincrement())
-  // the tasks made together as "one each" — the giver sees them side by side
-  batchId       String?
-  title         String
-  details       String         @default("")
-  // photos and files given with it — [{url, name, size, type}], as the chat keeps them
-  attachments   Json           @default("[]")
-  priority      String         @default("normal") // normal | urgent
-  // the factory day it is due by
-  dueDate       DateTime?      @db.Date
-  // an order it is about — must be on the Orders Registry
-  mo            String?
-  shared        Boolean        @default(false)
-  status        String         @default("open") // open | in_progress | submitted | returned | done | cancelled
-  // who gave it; kept by name when the account goes
-  createdById   Int?
-  createdBy     User?          @relation("tasksCreated", fields: [createdById], references: [id], onDelete: SetNull)
-  createdByName String
-  via           String         @default("app") // app | ai | repeat
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  // the last time anything happened on it — the lists' order
-  activityAt    DateTime       @default(now())
-  submittedAt   DateTime?
-  // done or cancelled
-  closedAt      DateTime?
-  // the one reminder that it passed its due day
-  overdueSentAt DateTime?
-  // the one reminder on the morning of its due day
-  dueSoonSentAt DateTime?
-  // when, late for days, it went up to the app's owner — once
-  escalatedAt   DateTime?
-  // the steps to tick — [{id, text, done, by, at}]
-  checklist     Json           @default("[]")
-  // the repeating task it was given from, if any
-  repeatId      Int?
-  repeat        TaskRepeat?    @relation(fields: [repeatId], references: [id], onDelete: SetNull)
-  assignees     TaskAssignee[]
-  updates       TaskUpdate[]
-  inbox         AiInboxItem[]
-
-  @@index([createdById, activityAt])
-  @@index([status, dueDate])
-  @@index([batchId])
-}
-
-// A task kept to give again: what it says, its steps, who usually gets it.
-// A giver's own.
-model TaskTemplate {
-  id        Int      @id @default(autoincrement())
-  ownerId   Int
-  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  name      String
-  title     String
-  details   String   @default("")
-  checklist Json     @default("[]")
-  priority  String   @default("normal")
-  people    Int[]    @default([])
-  shared    Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([ownerId])
-}
-
-// A task given again and again by itself — each working day, on certain
-// weekdays or on a day of the month — as its giver, while they may give tasks.
-model TaskRepeat {
-  id          Int       @id @default(autoincrement())
-  ownerId     Int
-  owner       User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  title       String
-  details     String    @default("")
-  checklist   Json      @default("[]")
-  priority    String    @default("normal")
-  people      Int[]     @default([])
-  shared      Boolean   @default(false)
-  mo          String?
-  every       String // day | week | month
-  weekdays    Int[]     @default([])
-  monthDay    Int?
-  dueDays     Int       @default(0)
-  // the factory day it is given next
-  nextOn      DateTime? @db.Date
-  enabled     Boolean   @default(true)
-  lastGivenOn DateTime? @db.Date
-  lastError   String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  tasks       Task[]
-
-  @@index([enabled, nextOn])
-  @@index([ownerId])
-}
-
-// A person a task is given to.
-model TaskAssignee {
-  id     Int  @id @default(autoincrement())
-  taskId Int
-  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  userId Int
-  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([taskId, userId])
-  @@index([userId])
-}
-
-// One entry of a task's thread: a note (text, photos, files), or a move —
-// started, marked done, approved, returned, cancelled, reopened — with what
-// was said with it. Kept by name when the account goes.
-model TaskUpdate {
-  id          Int      @id @default(autoincrement())
-  taskId      Int
-  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  authorId    Int?
-  author      User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  authorName  String
-  kind        String // note | start | submit | approve | return | cancel | reopen
-  body        String   @default("")
-  attachments Json     @default("[]")
-  via         String   @default("app") // app | ai
-  createdAt   DateTime @default(now())
-
-  @@index([taskId, id])
 }
 
 // One device (a browser, an installed app) a person turned notifications on
@@ -2212,13 +2069,10 @@ model Automation {
   eventTypes    String[]        @default([])
   eventActorIds Int[]           @default([])
   eventMatch    String?
-  action        String // notify | report | act | task
-  message       String? // notify; task: its title, then what to do
+  action        String // notify | report | act
+  message       String? // notify
   prompt        String? // report | act
-  recipientIds  Int[]           @default([]) // none = the owner; task: who it is given to
-  // task: days until it is due, and urgent or not
-  taskDueDays   Int             @default(1)
-  taskUrgent    Boolean         @default(false)
+  recipientIds  Int[]           @default([]) // none = the owner
   // condition: a row still matching this many minutes after it first did
   // goes up to the plant's owner (null = never); when each key matching now
   // was first seen ({key: ISO}), and the keys already sent up
@@ -2255,7 +2109,7 @@ model AutomationIdea {
   title       String
   desc        String
   why         String
-  group       String // Quality | Production | Orders | Reports | Tasks
+  group       String // Quality | Production | Orders | Reports
   config      Json // the automation, checked (lib/domain/automations.ts)
   dismissedBy Int[]    @default([])
   createdAt   DateTime @default(now())
