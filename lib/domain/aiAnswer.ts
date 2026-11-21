@@ -403,8 +403,6 @@ export const AI_PAGE_SUGGESTIONS: Record<string, string[]> = {
   ],
   consumables: ["إيه الأصناف اللي قربت تخلص أو عدّت الحد؟", "What did painting draw this month against its limit?", "كام البودرة اللي اتهدرت الشهر ده؟"],
   orders: ["إيه الأوردرات اللي اتضافت الشهر ده ومش في أي خطة؟", "Which orders have no delivery date?"],
-  "standard-times": ["إيه المكونات اللي ملهاش standard time؟", "Which centre's capacity is set below its recent output?"],
-  machines: ["إيه القواعد الحالية لتوزيع الشغل على الماكينات؟", "Which machine has no rate for a product it runs?"],
 };
 
 export const AI_DEFAULT_SUGGESTIONS: string[] = [

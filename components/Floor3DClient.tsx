@@ -23,7 +23,7 @@ import { floorRuns, type FloorRun } from "@/lib/domain/floorMotion";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { FLOOR_REPLAY_DAYS } from "@/lib/domain/floorAsOf";
 import { journeyRoutes, type FloorJourney } from "@/lib/domain/floorJourney";
-import { floorBottleneck, floorQueues, queueDaysWords, type FloorQueue } from "@/lib/domain/floorQueue";
+import { floorQueues, type FloorQueue } from "@/lib/domain/floorQueue";
 import { FLOOR_WAIT_STEPS, daysWords, floorWaitStepLabel } from "@/lib/domain/floorList";
 import { formatDayShort, formatQty } from "@/lib/domain/format";
 import { orderHref } from "@/lib/domain/links";
@@ -54,14 +54,13 @@ function useSteady<T>(value: T): T {
   return useMemo(() => JSON.parse(said) as T, [said]);
 }
 
-export function Floor3DClient({ lots: read, delivered, deliveredToday, capacity, journeys, todayISO, asOfISO, nowISO, machines: machinesRead, crew: crewRead }: {
+export function Floor3DClient({ lots: read, delivered, deliveredToday, journeys, todayISO, asOfISO, nowISO, machines: machinesRead, crew: crewRead }: {
   lots: FloorLot[];
   /** The pieces of the open orders already delivered, a line — what the trailers took. */
   delivered: Record<ProductLine, number>;
   /** What they delivered today, a line. */
   deliveredToday: Record<ProductLine, FloorDeliveredDay>;
   /** Each bay's man-hours a working day, by its stage's name: what the work waiting for it is measured against. */
-  capacity: Record<string, number>;
   /** The journey of each order with a piece on the floor, by its key: its parts through their stages, and its first promised day. */
   journeys: Record<string, FloorJourney>;
   /** The day the floor is shown on: today, or the earlier day asked for. */
@@ -154,11 +153,10 @@ export function Floor3DClient({ lots: read, delivered, deliveredToday, capacity,
   const colors = useMemo(() => lots.map((l) => lotColor(l, look)), [lots, look]);
   const zones = useMemo(() => zoneSummaries(lots), [lots]);
   // the work waiting for each bay, of the lines shown, and the bay it holds up the most
-  const queues = useMemo(() => floorQueues(lots, capacity), [lots, capacity]);
-  const bottleneck = useMemo(() => floorBottleneck(queues), [queues]);
+  const queues = useMemo(() => floorQueues(lots), [lots]);
   const labels = useMemo(
-    () => Object.fromEntries(zones.map((z) => [z.zone, `${FLOOR_ZONE_LABEL[z.zone]} · ${formatQty(z.pieces)}${z.zone === bottleneck ? " · bottleneck" : ""}`])) as Record<FloorZone, string>,
-    [zones, bottleneck],
+    () => Object.fromEntries(zones.map((z) => [z.zone, `${FLOOR_ZONE_LABEL[z.zone]} · ${formatQty(z.pieces)}`])) as Record<FloorZone, string>,
+    [zones],
   );
   // the lots the table lists: the bay picked, and what the search finds
   const rows = useMemo(
@@ -294,7 +292,6 @@ export function Floor3DClient({ lots: read, delivered, deliveredToday, capacity,
                 <Kpi label="Pieces" value={pieces} />
                 <Kpi label="A week and more" value={late} tone={late > 0 ? "text-bad-fg" : ""} />
                 <Kpi label={`Delivered ${dayWord}`} value={goneToday} />
-                <Kpi label="Bottleneck" value={bottleneck ? FLOOR_ZONE_LABEL[bottleneck] : "—"} tone={bottleneck ? "text-bad-fg" : ""} />
                 {stopped !== null && <Kpi label="Machines stopped" value={stopped} tone={stopped > 0 ? "text-bad-fg" : ""} />}
               </KpiStrip>
               <button type="button" className="icon-btn" onClick={() => setWall(false)} title="Back to the page (Esc)" aria-label="Back to the page (Esc)"><X size={16} aria-hidden /></button>
@@ -331,7 +328,7 @@ export function Floor3DClient({ lots: read, delivered, deliveredToday, capacity,
                   <span className="min-w-0">
                     <span className="block font-semibold">{FLOOR_ZONE_LABEL[z.zone]}</span>
                     <span className="block text-muted truncate">{z.parts.length ? z.parts.slice(0, 3).map((p) => `${formatQty(p.pieces)} ${p.part}`).join(" · ") : "Nothing waiting"}</span>
-                    <QueueLine queue={queues[z.zone]} bottleneck={z.zone === bottleneck} />
+                    <QueueLine queue={queues[z.zone]} />
                   </span>
                   <span className="ms-auto text-end tabnum whitespace-nowrap">
                     <b>{formatQty(z.pieces)}</b>
@@ -418,16 +415,13 @@ export function Floor3DClient({ lots: read, delivered, deliveredToday, capacity,
   );
 }
 
-/** The work waiting FOR a bay, on its card: the pieces standing before it and bound for it, and the days of its
- *  work they are worth — the floor's bottleneck standing out. Nothing while nothing waits for it. */
-function QueueLine({ queue, bottleneck }: { queue: FloorQueue; bottleneck: boolean }) {
+/** The work waiting FOR a bay, on its card: the pieces standing before it and bound for it. Nothing while nothing
+ *  waits for it. */
+function QueueLine({ queue }: { queue: FloorQueue }) {
   if (queue.pieces === 0) return null;
-  const words = queue.days === null
-    ? "Pieces finished before this bay and waiting for it — no standard time or capacity figure prices them"
-    : `Pieces finished before this bay and waiting for it: ${Math.round(queue.hours)} standard hours of its work${queue.unpriced > 0 ? ` (${formatQty(queue.unpriced)} of them have no standard time)` : ""}`;
   return (
-    <span className={`block truncate ${bottleneck ? "text-bad-fg font-semibold" : "text-muted"}`} title={words}>
-      {bottleneck && "Bottleneck — "}{formatQty(queue.pieces)} waiting for it{queue.days !== null && ` · ${queueDaysWords(queue.days)} of work`}
+    <span className="block truncate text-muted" title="Pieces finished before this bay and waiting for it">
+      {formatQty(queue.pieces)} waiting for it
     </span>
   );
 }

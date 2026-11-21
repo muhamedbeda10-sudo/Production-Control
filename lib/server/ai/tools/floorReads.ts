@@ -4,10 +4,7 @@ import { getLvWorklist } from "@/lib/server/lvWorklist";
 import { getQueueNotes } from "@/lib/server/queueNotes";
 import { getReturnsFor } from "@/lib/server/returns";
 import { getRunOrderLines, getWorklistExtras } from "@/lib/server/worklistExtras";
-import { getPlanCapacity } from "@/lib/server/planCapacity";
-import { getCurrentPlanNo, getPlanNos } from "@/lib/server/data";
 import { getShiftHistory } from "@/lib/server/shifts";
-import { getShiftProductivity } from "@/lib/server/productivity";
 import { LV_PRESS, LV_STAGES, isLvFloorStage, lvStepOf, type LvStage } from "@/lib/domain/lv";
 import { getFloorList, getLvFloorList } from "@/lib/server/floorList";
 import type { FloorLine } from "@/lib/domain/floorList";
@@ -19,7 +16,7 @@ import { factoryToday } from "@/lib/domain/dates";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { withLine } from "@/lib/server/line";
 import { getFloorToday } from "@/lib/server/floorMachines";
-import { floorBottleneck, floorQueues } from "@/lib/domain/floorQueue";
+import { floorQueues } from "@/lib/domain/floorQueue";
 import { FLOOR_REPLAY_DAYS } from "@/lib/domain/floorAsOf";
 import { MACHINE_STATE_LABEL } from "@/lib/domain/floorMachines";
 import { capped, lineName } from "./worklists";
@@ -32,8 +29,7 @@ import type { ReadTool } from "./types";
 // The Floor's screens the assistant reads as the screens read them — the
 // same loaders, so its figures are the page's: the Welding, Shot Blast and
 // Painting worklists (the transformers'), the panels' stage worklists, the
-// weekly plan's capacity check, the shift log's history and productivity,
-// and the Close-out log's open rows. Reading alone; what each screen records has its
+// 3D Floor, the shift log's history and the Close-out log's open rows. Reading alone; what each screen records has its
 // own write tools.
 
 // ----------------------------------------------- the transformers' worklists
@@ -176,8 +172,7 @@ export const getFloorPiecesTool: ReadTool<{ bay?: FloorZone; order?: string; day
     // a day the floor cannot show (today, a later one, one too far back) is not answered with today's floor as if it were that day's
     if (i.day && !floor.asOfISO) return { ok: false, text: `The floor can be shown as it stood on an earlier day, up to ${FLOOR_REPLAY_DAYS} days back — ${i.day} is not one. Leave day out for the floor now.` };
     const lots = floor.lots.filter((l) => (!i.bay || l.zone === i.bay) && lotMatches(l, i.order ?? ""));
-    const queues = floorQueues(floor.lots, floor.capacity);
-    const bottleneck = floorBottleneck(queues);
+    const queues = floorQueues(floor.lots);
     return {
       ok: true,
       text: JSON.stringify({
@@ -186,12 +181,8 @@ export const getFloorPiecesTool: ReadTool<{ bay?: FloorZone; order?: string; day
         today: floor.todayISO,
         ...(floor.asOfISO ? { asOf: `the end of ${floor.asOfISO}` } : {}),
         deliveredToday: { transformers: floor.deliveredToday.TR, lvPanels: floor.deliveredToday.LV },
-        // of the whole floor, whatever the bay or order asked for: the work waiting for each bay, and the bay held up the most
-        ...(bottleneck ? { bottleneck } : {}),
-        waitingFor: Object.fromEntries(FLOOR_ZONES.flatMap((z) => {
-          const q = queues[z];
-          return q.pieces > 0 ? [[z, { pieces: q.pieces, ...(q.hours > 0 ? { standardHours: Math.round(q.hours * 10) / 10 } : {}), ...(q.days !== null ? { days: Math.round(q.days * 10) / 10 } : {}) }]] : [];
-        })),
+        // of the whole floor, whatever the bay or order asked for: the pieces waiting for each bay
+        waitingFor: Object.fromEntries(FLOOR_ZONES.flatMap((z) => (queues[z].pieces > 0 ? [[z, { pieces: queues[z].pieces }]] : []))),
         bays: zoneSummaries(lots).filter((z) => !i.bay || z.zone === i.bay).map((z) => ({ bay: z.zone, name: FLOOR_ZONE_LABEL[z.zone], pieces: z.pieces, orders: z.orders, parts: z.parts })),
         lots: capped(lots, (l) => {
           const { finish, paint } = lotFinishWords(l);
@@ -239,39 +230,6 @@ export const getFloorMachinesTool: ReadTool<{ bay?: FloorZone }> = {
   },
 };
 
-// ------------------------------------------------------ the capacity check
-
-export const getPlanCapacityTool: ReadTool<{ plan?: number }> = {
-  kind: "read",
-  name: "get_plan_capacity",
-  title: "Reading the weekly plan's capacity check",
-  cacheable: true,
-  tabs: ["tracker"],
-  description:
-    "The weekly plan's capacity check, as the card on the weekly Plan Tracker shows it (this week's plan by default — the plan of the week today falls in): the standard hours the plan's promises need per stage (Cut, Welding, ShotBlast, Painting) against the stage's available man-hours over the plan's own working days (Admin → Standard times sets both), the load of each (required ÷ available; over 1 = more than the stage can do), the pieces no standard time covers, and — mid-plan — where the week closes if the run-rate so far holds (projected coverage, the worst stage). Read it for \"can we make this week's plan?\" and before promising overtime; get_load_profile reads the weeks ahead the same way.",
-  schema: { type: "object", properties: { plan: { type: "integer", minimum: 1, description: "A weekly plan's number; this week's when left out." } }, additionalProperties: false },
-  status: (i) => `Reading the capacity check of ${i.plan ? `plan ${i.plan}` : "this week's plan"}`,
-  async run(i) {
-    const [planNos, current] = await Promise.all([getPlanNos(), getCurrentPlanNo()]);
-    if (planNos.length === 0) return { ok: false, text: "There is no weekly plan yet." };
-    if (i.plan && !planNos.includes(i.plan)) return { ok: false, text: `There is no weekly plan ${i.plan}. The plans: ${planNos.join(", ")}.` };
-    // the transformers' plan and orders, whatever line the chat is on
-    const check = await withLine("TR", () => getPlanCapacity(i.plan ?? current));
-    if (!check) return { ok: false, text: "That plan has no scheduled lines, so there is nothing to check." };
-    // the card's own verdicts (components/PlanCapacityCard.tsx): no figure; 0 h with hours owed; over 100 %; over 90 % tight
-    const verdict = (load: number | null) => (load === null ? "no capacity figure set" : !Number.isFinite(load) ? "no hours — over capacity" : load > 1 ? "over capacity" : load > 0.9 ? "tight" : "within capacity");
-    return {
-      ok: true,
-      text: JSON.stringify({
-        plan: check.planNo, workingDays: check.workingDays, totalPcs: check.totalPcs, uncoveredPcs: check.uncoveredPcs,
-        stages: check.stages.map((s) => ({ dept: s.dept, requiredH: Math.round(s.required * 10) / 10, availableH: s.available === null ? null : Math.round(s.available * 10) / 10, load: s.load === null || !Number.isFinite(s.load) ? null : Math.round(s.load * 100) / 100, verdict: verdict(s.load) })),
-        pace: check.pace ? { elapsedWorkingDays: check.pace.elapsedWd, projectedCoverage: Math.round(check.pace.projectedCoverage * 100) / 100, worstStage: check.pace.worstStage } : null,
-        formulas: { load: "required std-hours ÷ available man-hours over the plan's working days", projectedCoverage: "earned so far ÷ required, carried to the plan's end at the same rate" },
-      }),
-    };
-  },
-};
-
 // ------------------------------------------------- the shift log's history
 
 const SECTION = { type: "string", maxLength: 40, description: "line:TR, line:LV or a roster section, as the Shifts screen's filter; everyone when left out." } as const;
@@ -283,7 +241,7 @@ export const getShiftHistoryTool: ReadTool<{ section?: string; days?: number }> 
   cacheable: true,
   tabs: ["shifts"],
   description:
-    "The shift log's recorded days, as the History strip of the Shifts screen lists them — per day: man-hours, people present (day and night shift), attendance rows and machine stops — newest first, over the last so many days; and the Productivity table for the day: per department, the day on screen (man-hours, people, pieces, man-hours a piece, earned standard hours, efficiency) and the last recorded days' window. Read it to see which days were not recorded, how attendance moved, or which department's man-hours a piece are drifting; the day's own roster is get_shift_day, the stops machine_stops / get_delay_pareto.",
+    "The shift log's recorded days, as the History strip of the Shifts screen lists them — per day: man-hours, people present (day and night shift), attendance rows and machine stops — newest first, over the last so many days. Read it to see which days were not recorded or how attendance moved; the day's own roster is get_shift_day, the stops machine_stops / get_delay_pareto.",
   schema: {
     type: "object",
     properties: {
@@ -297,18 +255,15 @@ export const getShiftHistoryTool: ReadTool<{ section?: string; days?: number }> 
     const filter = parseRosterFilter(i.section);
     if (i.section && !filter) return { ok: false, text: `${i.section} is not a section of the Shifts screen.` };
     const depts = rosterDepts(filter);
-    const [history, productivity] = await Promise.all([getShiftHistory(depts), getShiftProductivity(ctx.todayISO, depts)]);
+    const history = await getShiftHistory(depts);
     const since = addDaysISO(ctx.todayISO, -(i.days ?? 30));
     const recent = history.filter((h) => h.dateISO >= since).sort((a, b) => b.dateISO.localeCompare(a.dateISO));
-    const stat = (s: { days: number; manHours: number; people: number; pieces: number; mhPerPiece: number | null; earned: number | null; efficiency: number | null } | null) =>
-      s && { days: s.days, manHours: Math.round(s.manHours * 10) / 10, people: Math.round(s.people * 10) / 10, pieces: s.pieces, mhPerPiece: s.mhPerPiece === null ? null : Math.round(s.mhPerPiece * 100) / 100, earnedH: s.earned === null ? null : Math.round(s.earned * 10) / 10, efficiencyPct: s.efficiency === null ? null : Math.round(s.efficiency * 100) };
     return {
       ok: true,
       text: JSON.stringify({
         departments: depts, since, today: ctx.todayISO,
         recordedDays: recent.length,
         history: recent.map((h) => ({ date: h.dateISO, manHours: Math.round(h.hours * 10) / 10, people: h.people, dayShift: h.day, nightShift: h.night, rows: h.entries ?? 0, stops: h.stops ?? 0, ...(h.legacyHours ? { totalsOnly: h.legacyHours } : {}) })),
-        productivity: { window: productivity.windowDates, rows: productivity.rows.map((r) => ({ dept: r.dept, today: stat(r.day), window: stat(r.window) })) },
       }),
     };
   },
@@ -351,4 +306,4 @@ export const getCloseoutOpenRowsTool: ReadTool<{ kind?: (typeof OPEN_KINDS)[numb
   },
 };
 
-export const FLOOR_READ_TOOLS = [getDeptWorklistTool, getLvWorklistTool, getFloorPiecesTool, getFloorMachinesTool, getPlanCapacityTool, getShiftHistoryTool, getCloseoutOpenRowsTool] as const;
+export const FLOOR_READ_TOOLS = [getDeptWorklistTool, getLvWorklistTool, getFloorPiecesTool, getFloorMachinesTool, getShiftHistoryTool, getCloseoutOpenRowsTool] as const;

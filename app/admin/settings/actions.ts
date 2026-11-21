@@ -47,6 +47,6 @@ export async function saveShiftHours(formData: FormData): Promise<SettingsAction
   });
   // the day's man-hours are recomputed as they are read, so every screen that
   // shows them wants refreshing
-  for (const p of ["/admin/workers", "/shifts", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/admin/standard-times"]) revalidatePath(p);
+  for (const p of ["/admin/workers", "/shifts", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting"]) revalidatePath(p);
   return { ok: true };
 }

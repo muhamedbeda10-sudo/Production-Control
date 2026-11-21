@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useWorkspaceBar } from "@/components/ShiftsWorkspace";
 import {
-  ATTENDANCES, ATTENDANCE_LABEL, ATTENDANCE_TIME, DEFAULT_SHIFT_HOURS, DEPT_CENTRES, OVERTIME_TIME, NIGHT_OVERTIME_TIME, overtimeHoursFor, overtimeTime, UNSET_LINE, WORK_CENTRE_LABEL, attendanceLine, attendanceOf, centreOf, lineHours, restLine, rosterLineReading, round1, shiftSplit, usualAttendance,
+  ATTENDANCES, ATTENDANCE_LABEL, ATTENDANCE_TIME, DEFAULT_SHIFT_HOURS, DEPT_CENTRES, OVERTIME_TIME, NIGHT_OVERTIME_TIME, overtimeHoursFor, overtimeTime, UNSET_LINE, WORK_CENTRE_LABEL, attendanceLine, attendanceOf, centreOf, lineHours, restLine, rosterLineReading, shiftSplit, usualAttendance,
   type Attendance, type RestChoice, type RosterDept, type ShiftCode, type WorkCentre,
 } from "@/lib/domain/shifts";
 import { WORKER_DEPT_LABEL } from "@/lib/domain/workerSections";
@@ -177,7 +177,6 @@ export function ShiftRoster({ data, editableDepts, filter, canManageWorkers = fa
   const onVacationAbsent = inFilter.filter((d) => attendanceOf(d) === "absent" && byKey.get(keyOf(d))?.onVacation).length;
 
   const depts = view === "record" ? department ? [department] : [] : rosterDepts(filter);
-  const capacity = depts.reduce<number | null>((s, d) => (data.capacityMh[d] == null ? s : (s ?? 0) + data.capacityMh[d]!), null);
   const dirty = shiftDepartmentDirty(draft, baseline);
   const departmentDirty = department ? shiftDepartmentDirty(draft, baseline, department) : false;
   useEffect(() => {
@@ -251,7 +250,7 @@ export function ShiftRoster({ data, editableDepts, filter, canManageWorkers = fa
     if (target.length === 0) return;
     const ok = await confirm({
       title: `Clear ${departmentName} on ${formatDate(data.dateISO)}?`,
-      body: `Return every worker in ${departmentName} to not set and remove this department's daily man-hours from calibration and capacity calculations.`,
+      body: `Return every worker in ${departmentName} to not set and remove this department's daily man-hours.`,
       items: target.map((d) => WORKER_DEPT_LABEL[d]),
       confirmLabel: "Clear department",
       danger: true,
@@ -266,7 +265,6 @@ export function ShiftRoster({ data, editableDepts, filter, canManageWorkers = fa
     }));
   }
 
-  const capacityTone = capacity === null ? "" : split.hours >= capacity ? "text-ok-fg" : split.hours >= capacity * 0.8 ? "text-warn-fg" : "text-bad-fg";
   const filterLabel = view === "record" && department ? `${departmentName}${sectionValue ? ` · ${rosterFilterLabel(filter)}` : ""}` : rosterFilterLabel(filter);
   const togglePick = (p: RosterPick) => { setPick((cur) => (cur === p ? "all" : p)); setView("record"); };
 
@@ -360,8 +358,8 @@ export function ShiftRoster({ data, editableDepts, filter, canManageWorkers = fa
         <PickCard on={pick === "unset"} onClick={() => togglePick("unset")} label="Not set" icon={CircleHelp} accent={split.unset ? "kpi-accent-warn" : undefined} tone={split.unset ? "text-warn-fg" : ""} value={split.unset} sub={split.unset ? "set them to save this department" : "nothing left"} />
         <div className="kpi">
           <span className="kpi-label"><Gauge size={13} aria-hidden />Man-hours</span>
-          <span className={`kpi-value block tabnum ${capacityTone}`}>{split.hours}</span>
-          <span className="kpi-sub block">{capacity !== null ? `of ${round1(capacity)} mh/day capacity` : "no capacity figure set"}</span>
+          <span className="kpi-value block tabnum">{split.hours}</span>
+          <span className="kpi-sub block">{`${split.day.hours} day · ${split.night.hours} night`}</span>
         </div>
       </div>
 

@@ -9,7 +9,7 @@ const h = vi.hoisted(() => {
   const fn = () => vi.fn();
   return {
     welding: fn(), shotblast: fn(), painting: fn(), notes: fn(), returns: fn(), extras: fn(), runOrder: fn(),
-    lv: fn(), capacity: fn(), planNos: fn(), currentPlan: fn(), history: fn(), productivity: fn(),
+    lv: fn(), planNos: fn(), currentPlan: fn(), history: fn(),
     floorList: fn(), lvFloorList: fn(), floorLots: fn(), floorToday: fn(), openCloseout: fn(), closeoutNotes: fn(),
     lines: [] as string[],
   };
@@ -23,17 +23,15 @@ vi.mock("@/lib/server/floorList", () => ({ getFloorList: h.floorList, getLvFloor
 vi.mock("@/lib/server/queueNotes", () => ({ getQueueNotes: h.notes }));
 vi.mock("@/lib/server/returns", () => ({ getReturnsFor: h.returns }));
 vi.mock("@/lib/server/worklistExtras", () => ({ getWorklistExtras: h.extras, getRunOrderLines: h.runOrder }));
-vi.mock("@/lib/server/planCapacity", () => ({ getPlanCapacity: h.capacity }));
 vi.mock("@/lib/server/data", () => ({ getPlanNos: h.planNos, getCurrentPlanNo: h.currentPlan }));
 vi.mock("@/lib/server/shifts", () => ({ getShiftHistory: h.history }));
-vi.mock("@/lib/server/productivity", () => ({ getShiftProductivity: h.productivity }));
 vi.mock("@/lib/server/floor3d", () => ({ getFloor: h.floorLots }));
 vi.mock("@/lib/server/floorMachines", () => ({ getFloorToday: h.floorToday }));
 vi.mock("@/lib/db", () => ({ prisma: { closeoutNote: { findMany: h.closeoutNotes } } }));
 vi.mock("@/lib/server/closeout", () => ({ getOpenCloseoutRows: h.openCloseout }));
 
 import type { User } from "@prisma/client";
-import { getDeptWorklistTool, getFloorMachinesTool, getFloorPiecesTool, getLvWorklistTool, getCloseoutOpenRowsTool, getPlanCapacityTool, getShiftHistoryTool } from "@/lib/server/ai/tools/floorReads";
+import { getDeptWorklistTool, getFloorMachinesTool, getFloorPiecesTool, getLvWorklistTool, getCloseoutOpenRowsTool, getShiftHistoryTool } from "@/lib/server/ai/tools/floorReads";
 import { checkToolInput, toolsFor } from "@/lib/server/ai/tools";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 
@@ -158,53 +156,22 @@ describe("get_lv_worklist", () => {
   });
 });
 
-describe("get_plan_capacity", () => {
-  it("reads this week's plan's check — each stage's load with a verdict — or the plan asked for", async () => {
-    h.planNos.mockResolvedValue([45, 44, 43]);
-    // plan 45 is next week's, imported early: today's week is plan 44's
-    h.currentPlan.mockResolvedValue(44);
-    h.capacity.mockResolvedValue({
-      planNo: 44, workingDays: 6, totalPcs: 120, uncoveredPcs: 4,
-      stages: [{ dept: "Cut", required: 100, available: 120, load: 100 / 120 }, { dept: "Welding", required: 200, available: 150, load: 200 / 150 }, { dept: "ShotBlast", required: 92, available: 100, load: 0.92 }, { dept: "Painting", required: 50, available: null, load: null }, { dept: "Cut", required: 5, available: 0, load: Infinity }],
-      pace: { elapsedWd: 2, projectedCoverage: 0.9, worstStage: { dept: "Welding", coverage: 0.7 } },
-    });
-    const j = JSON.parse((await getPlanCapacityTool.run({}, ctxOf())).text);
-    expect(h.capacity).toHaveBeenCalledWith(44);
-    expect(h.lines).toEqual(["TR"]);
-    expect(j.stages).toEqual([
-      { dept: "Cut", requiredH: 100, availableH: 120, load: 0.83, verdict: "within capacity" },
-      { dept: "Welding", requiredH: 200, availableH: 150, load: 1.33, verdict: "over capacity" },
-      { dept: "ShotBlast", requiredH: 92, availableH: 100, load: 0.92, verdict: "tight" },
-      { dept: "Painting", requiredH: 50, availableH: null, load: null, verdict: "no capacity figure set" },
-      { dept: "Cut", requiredH: 5, availableH: 0, load: null, verdict: "no hours — over capacity" },
-    ]);
-    expect(j.pace).toEqual({ elapsedWorkingDays: 2, projectedCoverage: 0.9, worstStage: { dept: "Welding", coverage: 0.7 } });
-    await getPlanCapacityTool.run({ plan: 43 }, ctxOf());
-    expect(h.capacity).toHaveBeenLastCalledWith(43);
-    expect(await getPlanCapacityTool.run({ plan: 9 }, ctxOf())).toEqual({ ok: false, text: expect.stringContaining("no weekly plan 9") });
-    h.planNos.mockResolvedValue([]);
-    expect(await getPlanCapacityTool.run({}, ctxOf())).toEqual({ ok: false, text: expect.stringContaining("no weekly plan yet") });
-  });
-});
-
 describe("get_shift_history", () => {
-  it("lists the recorded days of the section over the period, newest first, with the productivity table", async () => {
+  it("lists the recorded days of the section over the period, newest first", async () => {
     h.history.mockResolvedValue([
       { dateISO: "2026-10-01", hours: 80, people: 10, day: 10, night: 0, entries: 10, stops: 0 },
       { dateISO: "2026-11-02", hours: 72.46, people: 9, day: 7, night: 2, entries: 9, stops: 1 },
       { dateISO: "2026-11-01", hours: 64, people: 8, day: 8, night: 0, legacyHours: 64 },
     ]);
-    h.productivity.mockResolvedValue({ windowDates: ["2026-11-01", "2026-11-02"], rows: [{ dept: "Welding", day: null, window: { days: 2, manHours: 136.46, people: 8.5, pieces: 20, mhPerPiece: 6.823, earned: 120, efficiency: 0.879 } }] });
     const j = JSON.parse((await getShiftHistoryTool.run({ section: "line:TR", days: 7 }, ctxOf())).text);
     // the factory's day, not the server's clock
     expect(j.since).toBe("2026-10-27");
     expect(j.departments).toEqual(["Cut", "Welding", "ShotBlast", "Painting"]);
     expect(h.history).toHaveBeenCalledWith(["Cut", "Welding", "ShotBlast", "Painting"]);
-    expect(h.productivity).toHaveBeenCalledWith("2026-11-03", ["Cut", "Welding", "ShotBlast", "Painting"]);
     expect(j.history.map((d: { date: string }) => d.date)).toEqual(["2026-11-02", "2026-11-01"]);
     expect(j.history[0]).toMatchObject({ manHours: 72.5, people: 9, dayShift: 7, nightShift: 2, rows: 9, stops: 1 });
     expect(j.history[1]).toMatchObject({ totalsOnly: 64 });
-    expect(j.productivity.rows[0]).toEqual({ dept: "Welding", today: null, window: { days: 2, manHours: 136.5, people: 8.5, pieces: 20, mhPerPiece: 6.82, earnedH: 120, efficiencyPct: 88 } });
+    expect(j).not.toHaveProperty("productivity");
     expect(await getShiftHistoryTool.run({ section: "nowhere" }, ctxOf())).toMatchObject({ ok: false });
   });
 });
@@ -234,10 +201,10 @@ describe("get_closeout_open_rows", () => {
 
 describe("get_floor_pieces", () => {
   const lot = (zone: string, mo: string, part: string, qty: number, over: Record<string, unknown> = {}) =>
-    ({ zone, line: "TR", mo, bom: "B-1", soi: "S01-1", spec: "500 KVA", part, product: part, shape: "TN", qty, next: zone === "Welding" ? "ShotBlast" : "Dispatch", ral: "7035", urgent: false, onHold: false, sinceISO: null, ageDays: null, late: 0, nextHours: null, ...over });
+    ({ zone, line: "TR", mo, bom: "B-1", soi: "S01-1", spec: "500 KVA", part, product: part, shape: "TN", qty, next: zone === "Welding" ? "ShotBlast" : "Dispatch", ral: "7035", urgent: false, onHold: false, sinceISO: null, ageDays: null, late: 0, ...over });
   beforeEach(() => {
-    h.floorLots.mockReset().mockResolvedValue({ todayISO: "2026-11-19", asOfISO: null, capacity: { Welding: 2, ShotBlast: 100 }, delivered: { TR: 36, LV: 5 }, deliveredToday: { TR: { pieces: 4, orders: 2 }, LV: { pieces: 0, orders: 0 } }, lots: [
-      lot("Cut", "MO/1", "Tank", 3, { ageDays: 9, sinceISO: "2026-11-10", late: 2, next: "Welding", nextHours: 2.01 }), lot("Welding", "MO/1", "Tank", 4, { urgent: true }), lot("Welding", "MO/2", "Top Cover", 6, { onHold: true }),
+    h.floorLots.mockReset().mockResolvedValue({ todayISO: "2026-11-19", asOfISO: null, delivered: { TR: 36, LV: 5 }, deliveredToday: { TR: { pieces: 4, orders: 2 }, LV: { pieces: 0, orders: 0 } }, lots: [
+      lot("Cut", "MO/1", "Tank", 3, { ageDays: 9, sinceISO: "2026-11-10", late: 2, next: "Welding" }), lot("Welding", "MO/1", "Tank", 4, { urgent: true }), lot("Welding", "MO/2", "Top Cover", 6, { onHold: true }),
       lot("Painting", "LV/9", "Panel", 5, { line: "LV", bom: "LV-1", soi: null, spec: "USS" }),
     ] });
   });
@@ -252,10 +219,9 @@ describe("get_floor_pieces", () => {
     expect(out.deliveredToday).toEqual({ transformers: { pieces: 4, orders: 2 }, lvPanels: { pieces: 0, orders: 0 } });
     // how long a lot's oldest piece has stood in its bay, where the ledger tells
     expect(out.today).toBe("2026-11-19");
-    // the work waiting for each bay, and the bay held up the most
-    expect(out.bottleneck).toBe("Welding");
-    // three kits wait for welding, 2.01 h each against 2 man-hours a day; the welded wait for shot blast, unpriced
-    expect(out.waitingFor).toEqual({ Welding: { pieces: 3, standardHours: 6, days: 3 }, ShotBlast: { pieces: 4 } });
+    // the pieces waiting for each bay: three kits for welding, the welded for shot blast (the held order's left out)
+    expect(out).not.toHaveProperty("bottleneck");
+    expect(out.waitingFor).toEqual({ Welding: { pieces: 3 }, ShotBlast: { pieces: 4 } });
     expect(out.lots.rows[0]).toMatchObject({ bay: "Cut", waitedDays: 9, standingSince: "2026-11-10", piecesAWeekAndMore: 2 });
     expect(out.lots.rows[1]).not.toHaveProperty("waitedDays");
     expect(out.lots.rows[1]).toEqual({ bay: "Welding", line: "TR", mo: "MO/1", bom: "B-1", soi: "S01-1", spec: "500 KVA", part: "Tank", pieces: 4, finish: "Welded, raw steel", paint: "RAL 7035", next: "Shot Blast", urgent: true });
@@ -308,8 +274,8 @@ describe("get_floor_pieces", () => {
 describe("the floor's read tools", () => {
   it("are offered to everyone the assistant is opened to, closed with their screens", () => {
     const names = (hidden: string[]) => toolsFor({ hidden: new Set(hidden) }).map((t) => t.name);
-    expect(names([])).toEqual(expect.arrayContaining(["get_dept_worklist", "get_lv_worklist", "get_plan_capacity", "get_shift_history", "get_closeout_open_rows"]));
-    expect(names(["tracker", "shifts", "closeout"])).toEqual(expect.not.arrayContaining(["get_plan_capacity", "get_shift_history", "get_closeout_open_rows"]));
+    expect(names([])).toEqual(expect.arrayContaining(["get_dept_worklist", "get_lv_worklist", "get_shift_history", "get_closeout_open_rows"]));
+    expect(names(["tracker", "shifts", "closeout"])).toEqual(expect.not.arrayContaining(["get_shift_history", "get_closeout_open_rows"]));
     expect(names([]).filter((n) => /closeout|mtr/.test(n))).toEqual(["get_closeout_open_rows"]);
   });
 });

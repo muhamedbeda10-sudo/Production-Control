@@ -6,7 +6,7 @@ import type { AiTarget } from "@/lib/domain/aiExplain";
 // cockpit decision's "Ask the assistant", a right-click's "Ask AI"): kept
 // here until the chat takes it — the chat may not be made yet (the window
 // loads the first time it opens), or may be answering — and announced to a
-// chat already there. The chat takes it into a new chat (so no what-if kept
+// chat already there. The chat takes it into a new chat (so nothing kept
 // in an older one colours the answer). A plain hand-over is put in the box
 // for the person to send: nothing is spent until they do. An "Ask AI" hands
 // over what was clicked (`about`), not words: the chat keeps it as a chip

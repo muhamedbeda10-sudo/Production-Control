@@ -81,16 +81,10 @@ export const ACCESS_AREAS: AccessArea[] = [
     edit: [s("closeout.edit", "Closed log — Transformers"), s("lv.closeout", "Closed log — LV panels")],
   },
   {
-    id: "general",
-    title: "General",
-    see: [s("simulate", "What-ifs (assistant)")],
-    edit: [s("simulator.edit", "What-ifs — save & delete")],
-  },
-  {
     id: "admin",
     title: "Admin tools",
-    see: [s("orders", "Orders Registry"), s("history", "Change history"), s("machines", "Machines & lines"), s("standard-times", "Standard times & capacity")],
-    edit: [s("plans.import", "Import plans — Transformers"), s("lv.import", "Import plans — LV panels"), s("machines.manage", "Machines & their rules")],
+    see: [s("orders", "Orders Registry"), s("history", "Change history")],
+    edit: [s("plans.import", "Import plans — Transformers"), s("lv.import", "Import plans — LV panels")],
   },
 ];
 

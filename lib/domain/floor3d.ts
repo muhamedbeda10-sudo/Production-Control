@@ -125,9 +125,6 @@ export interface FloorLot {
   ageDays: number | null;
   /** How many of its pieces have stood here a week and more. */
   late: number;
-  /** The standard hours ONE of its pieces is worth at the bay it goes to next — null where no standard time says
-   *  (lib/domain/floorQueue.ts prices the work waiting for each bay with it). */
-  nextHours: number | null;
 }
 
 /** A transformer order as the Plan Tracker reads it — what the floor needs of it. */
@@ -199,10 +196,10 @@ export const lotOrderKey = (l: Pick<FloorLot, "line" | "mo">) => `${l.line}|${l.
 export function floorLots(tr: readonly FloorTrOrder[], lv: readonly FloorLvOrder[], wait: (lot: FloorLotAt) => FloorWaited | null = () => null): FloorLot[] {
   const lots: FloorLot[] = [];
   /** A lot, with how long it has stood where it is. */
-  const add = (lot: Omit<FloorLot, "sinceISO" | "ageDays" | "late" | "nextHours">) => {
+  const add = (lot: Omit<FloorLot, "sinceISO" | "ageDays" | "late">) => {
     const w = wait(lot);
     // the ledger is not capped as the tracker's figures are: never more late pieces than stand there
-    lots.push({ ...lot, sinceISO: w?.sinceISO ?? null, ageDays: w?.ageDays ?? null, late: Math.min(lot.qty, w?.late ?? 0), nextHours: null });
+    lots.push({ ...lot, sinceISO: w?.sinceISO ?? null, ageDays: w?.ageDays ?? null, late: Math.min(lot.qty, w?.late ?? 0) });
   };
   for (const o of tr) {
     if (o.status !== "open") continue;
@@ -482,7 +479,7 @@ export interface FloorFixture extends FloorRect {
   turn?: boolean;
   /** Its front — where its operator stands and its name sits — is its far side, up the plan. */
   back?: boolean;
-  /** The code of the machine it is on Machines & Lines — what lights its lamp (lib/domain/floorMachines.ts).
+  /** The code of the machine it is on the machines list — what lights its lamp (lib/domain/floorMachines.ts).
    *  The bending corner's presses are one machine there, and share its code. */
   machine?: string;
 }
@@ -569,7 +566,7 @@ const DISPATCH: FloorPoint = [31.2, DISPATCH_Z];
  *  across the middle of the painted ones for the forklifts' lanes
  *  (`routes`; lib/domain/floorMotion.ts drives the plant's two forklifts
  *  along them, from their parking beside the hall's door). The machines are
- *  the ones Machines & Lines lists, a bay's finished pieces standing in
+ *  the ones the machines list lists, a bay's finished pieces standing in
  *  front of them. */
 export const FLOOR_PLAN: FloorPlan = {
   w: 58.6,
@@ -585,7 +582,7 @@ export const FLOOR_PLAN: FloorPlan = {
     Painting: { pads: [{ x: 19.8, z: -1.4, w: 17.2, d: 30 }], stand: [{ x: 19.8, z: -4.8, w: 15.6, d: 14 }, { x: 19.8, z: 7.1, w: 15.6, d: 4.2 }] },
   },
   fixtures: [
-    // the five sheet lasers, the four turret punches, the bending presses — by their codes on Machines & Lines
+    // the five sheet lasers, the four turret punches, the bending presses — by their codes on the machines list
     ...row("laser", 5, -24.6, 5.1, -14.6, 4.4, 2.4, ["B4-10", "B4-09", "B4-07", "B4-12", "B4-11"]),
     ...["B4-06", "B4-05", "B4-04", "B4-03"].map((machine, i): FloorFixture => ({ kind: "punch", x: -27, z: -10.9 + i * 2.3, w: 2.2, d: 2, machine })),
     ...row("press", 3, 2.9, 2.9, -14.9, 2.5, 1.6, ["BND-1", "BND-1", "BND-1"]),

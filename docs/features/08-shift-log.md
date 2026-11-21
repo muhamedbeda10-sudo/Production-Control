@@ -18,10 +18,9 @@ The usual shift is never recorded by itself — a day still has no record until 
 The ☀🌙 **Usual shifts** popup (the shift log's bar, and Tools → Production Workers) lists the people by section with a Day / Night choice each, a ⇄ that swaps a whole section's crews when they change over, a search, and one Save for everything changed.
 Changing a usual shift needs `workers.manage` (`setUsualShifts`): the popup's button shows in the shift log's bar only to someone who keeps the workers list, and a supervisor without it records the day's own shift, as before.
 A worker's own popup on the workers list has the same field, and the list marks the ones usually on nights with a moon.
-The figures on top — day shift, night shift, overtime, absent, not set — are also the list's filters, beside the man-hours against the capacity.
+The figures on top — day shift, night shift, overtime, absent, not set — are also the list's filters, beside the man-hours (day and night).
 The **Day / Night board** lists the two shifts' people side by side by department, with the absent under them; it is what Ctrl+P prints, and its Excel comes from the assistant.
-**Save [department]** (pinned to the bottom of the screen) writes every worker in that department, including those hidden by search, section or attendance filters, and re-sums its man-hours into the figure the calibration and the plan's capacity check read (Admin → Standard Times shows it read-only).
-The capacity check (Plan Tracker) and the assistant's what-ifs price the plan's promises the same way (`owedPlanQtys`): one order's pieces once however often a line is repeated, the in-house share only (outsourced and N/A components owe no hours), the pace over the full days elapsed, and a stage set to 0 h/day as over capacity rather than unset.
+**Save [department]** (pinned to the bottom of the screen) writes every worker in that department, including those hidden by search, section or attendance filters, and re-sums its man-hours into the department's day (`DeptDayHours`).
 Undo and Clear also affect only the chosen department.
 The **Day / Night board** still covers the whole selected line/factory for print and export.
 **Recorded days** is a table of day/night attendance, absences, man-hours and machine-stop counts for every recorded date.
@@ -49,18 +48,11 @@ Timed stops cannot overlap on the same asset, including across midnight; older d
 Why — one of the plant's codes (`lib/domain/downtime.ts`: breakdown mechanical / electrical, no material, no operator, no drawing or program, setup, quality, power or air, planned maintenance, other) with an optional note; each stop can be corrected in place (hours, cause and note) or deleted on its own.
 Recording needs the machine's department's `shifts.<dept>`.
 The assistant records and deletes them too (`record_machine_stop`, `delete_machine_stop`), never guessing a reason.
-**Hours a piece, by work centre** (Admin → Standard Times, admin): the hours ONE piece of each item takes at each centre — laser / punch, bending, fin folding, welding, shot blast, painting — typed by hand per KVA class.
-An empty cell keeps the estimate (the stage's hours split over the centres the item routes through); a typed figure replaces it in the standard-hours engine itself (`lib/domain/stdEngine.ts`), so every earned hour, efficiency, calibration, load and capacity figure in the app is priced with it — and an item the timings sheet never priced (AR, MB) gets hours at last.
-The assistant sets them with `set_centre_hours`.
-The three Fabrication centres come pre-typed for every class from the plant's manpower sheet (laser 1.99 h, bending 2.45 h, fin folding 4.1 h a 500 kVA transformer, spread over the components and the classes in the estimate's proportions; migration `20261025180000`), set by "Manpower plan sheet" — clear a cell to fall back to the estimate.
-There is no figure per machine: every machine is priced and planned with the standard time of the centre it belongs to (the "Times per Machine" screen was removed; its old figures stay in the database, unread).
 **Shift hours** (Shifts → Shift hours, admin): what the day shift, the night shift and each shift's overtime are worth.
-Every man-hour the app counts is measured with them — the shift log's day, a machine's crew, the figure the standard times are calibrated against — so a new roster is a setting, not a code change.
+Every man-hour the app counts is measured with them — the shift log's day, a machine's crew — so a new roster is a setting, not a code change.
 A day already recorded keeps the shift it was recorded under and is re-counted with the new hours.
 A production record carries no shift: it counts on the day it is typed (see [Daily log](02-daily-log.md)).
-**Machines & lines** (Tools → Machines, `machines.manage`): the plant's machines by department — code, name, work centre (every laser and punch is "Cutting"; bending, fins, tubes, roll blank; a paint line or shot-blast cabinet is a "Line"), hours a day, retire / bring back — seeded from the fabrication list.
-The plant's ten-odd **bending presses are one machine** (`BND-1`) for now: one queue, one load.
-Hours a day are seeded from the capacity sheet's own crews (laser 15 + bending 8 + fin folding 10 people on the 11-hour shift → 15 h a machine, 88 for bending, 110 for fins; 22 a shot-blast cabinet, 159.5 a paint line), so fabrication totals the 363 man-hours a day the sheet states.
-Editing a figure keeps it.
+**Machines**: the plant's machines by department — code, name, work centre (every laser and punch is "Cutting"; bending, fins, tubes, roll blank; a paint line or shot-blast cabinet is a "Line") — are a fixed list (the Machines & Lines screen and the machines' settings — rules, hours a piece, hours a day — were removed on 21 Nov 2026, migration `20261121200000_drop_std_times_machine_settings`); the machine stops are recorded on it, and a stop on a retired machine is recorded as unlisted equipment.
+The plant's ten-odd **bending presses are one machine** (`BND-1`).
 The panels' welding department is no longer on the shift log (`ROSTER_DEPTS`): its stage left the app (migration `20261118120000_drop_lv_welding`), the workers registered in that section alone were made inactive, and the days already recorded for it stay in the tables, unread.
 Its section (Welding USS/LV) stays for the names on old records and hand-outs, offered to nobody new (`isRetiredSection` in `lib/domain/workerSections.ts`).

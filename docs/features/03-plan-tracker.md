@@ -22,7 +22,7 @@ With only Painting picked in the Dept filter, the core frame shows its SHB colum
 **Hide finished** on the weekly view leaves out what the measured stage has finished (`filterWeeklyDays`): the rows it finished, and in the rows left the components it finished (`weeklyCellDone`) — their cells read blank, and a component no row of the day still owes loses its columns.
 A project opened into its MOs hides its finished MOs the same way, and the day's totals, the component cards and each row's Done and monthly plan count only what is left on show.
 It opens on **this week's plan** — the plan of the week today falls in (`currentPlanNo` in `lib/domain/findPlan.ts`: the latest plan that has begun, the one that begins soonest before any has); next week's plan, imported early, is picked from the Week list ("latest") until its own week begins.
-The home dashboard's TR plan, the fabrication board and the assistant's weekly sheet and capacity check read the same plan when none is named.
+The home dashboard's TR plan, the fabrication board and the assistant's weekly sheet read the same plan when none is named.
 The order settings (specs, hold, priority, components, plan qty, close) stay on the tracker.
 An urgent order and an order on hold carry an icon beside their code (`RowMark` in `components/TrackerColumns.tsx`: a lightning, a pause), on the transformers' sheet and the panels' alike; the hold's reason, who held it and since when are the icon's tooltip, and a merged BOM row shows how many of its orders carry each.
 **Nothing is recorded on an order on hold until it is released** (`holdRefusal` in `lib/domain/hold.ts`), on the transformers and the panels alike.

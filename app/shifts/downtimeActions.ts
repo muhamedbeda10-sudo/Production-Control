@@ -119,7 +119,7 @@ export async function addDowntime(fd: FormData): Promise<DowntimeActionResult> {
   const reason = String(fd.get("reason") ?? "").trim().slice(0, 200) || null;
   const target = await targetOf(fd);
   if ("error" in target) return { ok: false, error: target.error };
-  if (!target.active) return { ok: false, error: `${target.label} is retired — bring it back under Machines & lines first.` };
+  if (!target.active) return { ok: false, error: `${target.label} is retired — record the stop on it as unlisted equipment.` };
   try {
     const result = await prisma.$transaction(async (tx) => {
       const error = await checkStop(tx, target, date, duration);

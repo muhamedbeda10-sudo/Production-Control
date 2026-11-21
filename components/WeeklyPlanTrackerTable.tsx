@@ -44,13 +44,12 @@ const doneWord = (metric: WeeklyStage, it: Item): string =>
   : metric === "delivered" ? "delivered"
   : isPaintExempt(it) ? "shot blasted" : "painted";
 
-export function WeeklyPlanTrackerTable({ data, capacityCard, lineSwitch, seeCloseout = true, seeDelivered = true }: {
+export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, seeDelivered = true }: {
   data: WeeklyPlanTracker;
   /** The Close-out and the Delivered columns, each switched off per account on
    *  Users & Permissions (lib/domain/tabs.ts — TRACKER_PARTS). */
   seeCloseout?: boolean;
   seeDelivered?: boolean;
-  capacityCard?: React.ReactNode;
   /** The Plan Tracker's Transformers | LV Panels switch, first in the filter bar. */
   lineSwitch?: React.ReactNode;
 }) {
@@ -133,8 +132,7 @@ export function WeeklyPlanTrackerTable({ data, capacityCard, lineSwitch, seeClos
         ]}
       />
 
-      {/* the capacity check, then the component cards — each a full-width row */}
-      {capacityCard}
+      {/* the component cards — each a full-width row */}
       {itemStats.length > 0 && (
         <div className={`print-keep ${RING_GRID}`}>
           {itemStats.map(({ it, need, done }) => (

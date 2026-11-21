@@ -144,3 +144,17 @@ export function stopsByMachine(rows: readonly MachineStopRow[], top = 5): Machin
     .sort((a, b) => b.hours - a.hours || a.machine.localeCompare(b.machine))
     .slice(0, top);
 }
+
+/** A Pareto: the rows most hours first, each with its share of the hours, the running share, and whether it is
+ *  among the vital few that reach 80% of them. */
+export function withCumulative<T extends { hours: number }>(rows: readonly T[]): (T & { share: number; cumShare: number; vital: boolean })[] {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const sorted = [...rows].sort((a, b) => b.hours - a.hours);
+  const total = sorted.reduce((a, r) => a + r.hours, 0);
+  let cum = 0;
+  return sorted.map((r) => {
+    const before = cum;
+    cum += r.hours;
+    return { ...r, share: total > 0 ? r2(r.hours / total) : 0, cumShare: total > 0 ? r2(cum / total) : 0, vital: total > 0 && before / total < 0.8 };
+  });
+}

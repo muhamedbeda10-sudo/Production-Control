@@ -39,7 +39,7 @@ export function isShiftCode(x: string): x is ShiftCode {
 }
 
 /** The transformer departments the shift log records, in shop-floor order —
- *  the ones the machines list and the calibration know. */
+ *  the ones the machines list knows. */
 export const SHIFT_DEPTS = ["Cut", "Welding", "ShotBlast", "Painting"] as const;
 export type ShiftDept = (typeof SHIFT_DEPTS)[number];
 export function isShiftDept(x: string): x is ShiftDept {

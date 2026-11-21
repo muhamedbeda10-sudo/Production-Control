@@ -108,8 +108,6 @@ export const PERM_CATEGORIES: PermCategory[] = [
     name: "Admin",
     perms: [
       { key: "plans.import", label: "Plans — import", desc: "Import monthly plans (Orders Registry) and weekly plans" },
-      { key: "machines.manage", label: "Machines — manage", desc: "Add, edit and retire the machines and lines of each department (the shift log and the worklists read the list), and keep each machine's rules — which work it takes, never takes or is preferred for — that ⚡ Plan follows" },
-      { key: "simulator.edit", label: "What-ifs — save and delete scenarios", desc: "Through the assistant, save what-if scenarios under a name for everyone, overwrite them and delete them. Applying a scenario as the run order stays the admin's" },
     ],
   },
 ];

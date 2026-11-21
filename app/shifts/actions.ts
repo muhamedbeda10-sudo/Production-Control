@@ -22,7 +22,7 @@ export interface ShiftActionResult {
   error?: string;
 }
 
-const PATHS = ["/shifts", "/admin/standard-times", "/tracker", "/"];
+const PATHS = ["/shifts", "/tracker", "/"];
 
 function revalidate() {
   for (const p of PATHS) revalidatePath(p);

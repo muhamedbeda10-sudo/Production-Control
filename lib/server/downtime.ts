@@ -34,7 +34,6 @@ export interface DowntimeMachine {
   name: string;
   dept: string;
   centre: WorkCentre | null;
-  hoursPerDay: number | null;
 }
 
 export interface DowntimeDay {
@@ -61,6 +60,6 @@ export async function getDowntimeDay(dateISO: string): Promise<DowntimeDay> {
       startTime: r.startTime, endTime: r.endTime, endsNextDay: r.endsNextDay,
       isOpen: r.isOpen, dateISO: toISODate(r.date), endDateISO: r.endDate ? toISODate(r.endDate) : null,
     })),
-    machines: machines.map((m) => ({ id: m.id, code: m.code, name: m.name, dept: m.dept, centre: machineWorkCentre(m.dept, m.center), hoursPerDay: m.hoursPerDay })),
+    machines: machines.map((m) => ({ id: m.id, code: m.code, name: m.name, dept: m.dept, centre: machineWorkCentre(m.dept, m.center) })),
   };
 }

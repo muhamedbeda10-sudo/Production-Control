@@ -6,8 +6,8 @@ import { saveShiftHours } from "@/app/admin/settings/actions";
 import { Clock } from "lucide-react";
 
 // The hours the plant's shifts are worth. Every man-hour the app counts is
-// measured with these — the shift log's day, a machine's crew, the day the
-// calibration compares against — so they live here rather than in the code.
+// measured with these — the shift log's day, a machine's crew — so they live
+// here rather than in the code.
 // The CODE a day was recorded under never changes; only what it is worth
 // does, and it applies from now on wherever hours are read.
 
@@ -77,7 +77,7 @@ export function ShiftHoursForm({ short, long, overtime, nightOvertime = 3, compa
       <h2 className="text-base font-bold"><Clock size={15} className="inline -mt-0.5 me-1.5" aria-hidden />Shift hours</h2>
       <p className="explain text-xs text-muted mt-0.5 mb-3">
         Net working hours after the one-hour break, plus optional overtime: day 16:00–19:00, night 04:00–07:00. Every man-hour the app counts uses
-        these: the day’s total per department, the crew on a machine, and what the standard times are calibrated against.
+        these: the day’s total per department and the crew on a machine.
         Days already recorded keep the shift they were recorded under and are re-counted with the new hours.
       </p>
       {body}

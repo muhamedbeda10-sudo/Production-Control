@@ -178,8 +178,6 @@ export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   material: ["MaterialUsage"],
   // the machine stops are recorded there, and the cockpit's stored trend is read off them and the shift log
   shifts: ["ShiftEntry", "DeptDayHours", "MachineDowntime", "KpiSnapshot"],
-  // FloorLayout: the drawn floors are gone from the app; the table stays until it is dropped
-  simulate: ["SimScenario", "FloorLayout"],
 };
 
 /** The tables behind a right of its own that is more than a write: someone
