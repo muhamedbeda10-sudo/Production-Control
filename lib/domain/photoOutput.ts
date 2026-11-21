@@ -234,3 +234,23 @@ export function photoSheetDate(v: unknown, todayISO: string): string | null {
   if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) return null;
   return s <= todayISO ? s : null;
 }
+
+/** What the person reads when the read failed at the API — the cause in a
+ *  few words, so a refusal of the request itself (a 400) is told apart from
+ *  a busy moment, and can be reported as it is. `status`: the API's HTTP
+ *  status, undefined when the call never got an answer. */
+export function photoReadFailure(status: number | undefined, message: string): string {
+  if (status === 401 || status === 403) return "The server's Claude API key was refused — the owner checks ANTHROPIC_API_KEY.";
+  if (status === 413) return "The photos are too large for the AI — send fewer at once.";
+  if (status === 429 || status === 529 || (status !== undefined && status >= 500)) return "The AI is busy just now — try again in a moment.";
+  if (status === 400) {
+    // the API's own sentence, without the JSON around it
+    const said = /"message"\s*:\s*"([^"]+)"/.exec(message)?.[1] ?? message;
+    return `The AI refused the request (${said.slice(0, 160)}) — send this to the admin.`;
+  }
+  if (status === undefined) return "The AI could not be reached — check the connection and try again.";
+  return `The AI could not read the photo (error ${status}) — try again in a moment.`;
+}
+
+/** The most base64 one read sends — four photos a phone shrank, with room for the JSON around them. */
+export const PHOTO_MAX_PAYLOAD = 4_000_000;

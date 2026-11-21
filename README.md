@@ -5,7 +5,7 @@ English UI and data values (`lang="en"`, left to right); Arabic appears only whe
 The attached VBA modules (`modShared`/`modUtil`, `modBoms`, `modCut`, `modWeld`, `modTracker`, `modReport`, `ImportWeek`) are the source of truth; their logic is ported into pure, unit-tested TypeScript in `lib/domain/` and validated against the workbook.
 
 ## Stack
-Next.js 16 (App Router) · TypeScript · Tailwind v4 · Prisma + PostgreSQL (Supabase in production) · SheetJS · Recharts · Vitest.
+Next.js 16 (App Router) · TypeScript · Tailwind v4 · Prisma + PostgreSQL (on the Hostinger VPS in production) · SheetJS · Recharts · Vitest.
 
 ## Setup
 ```bash
@@ -18,7 +18,7 @@ npm run test:run                # unit tests
 ```
 `npm run seed` defaults to the workbook on the Desktop; pass a path to override.
 Seeding is idempotent: it wipes and reloads every table, so it is for a development database only.
-Production runs on Vercel with the database on Supabase; a merge to `master` deploys and applies the new migrations (see [DEPLOY.md](DEPLOY.md)).
+Production runs on a **Hostinger VPS** (KVM 2, Ubuntu 24.04) under **Coolify**, app and PostgreSQL together, at https://atc.bedaaps.tech; a merge to `master` builds the image on GitHub, Coolify pulls it and the container applies the new migrations when it starts (see [DEPLOY.md](DEPLOY.md)). Vercel and Supabase are no longer used.
 
 ## Domain
 Each transformer = 4 components (CF, TC, TN, CB).
