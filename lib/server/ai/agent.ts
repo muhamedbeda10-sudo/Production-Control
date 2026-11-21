@@ -204,7 +204,59 @@ export function sendableHistory(history: MessageParam[]): MessageParam[] {
       joined[joined.length - 1] = { ...prev, content: [...prev.content, ...m.content] };
     } else joined.push(m);
   }
-  return joined.map(withAnsweredSearches);
+  return withAnsweredCalls(joined).map(withAnsweredSearches);
+}
+
+/** Each of the app's own tool calls with its result, as the API requires: a
+ *  call goes only when the next message answers it, and a result only when
+ *  the message before called it. A chat kept with one half of a pair (a
+ *  failure between the two, a fault since mended) still sends. */
+function withAnsweredCalls(messages: MessageParam[]): MessageParam[] {
+  const idsOf = (m: MessageParam | undefined, type: "tool_use" | "tool_result") => {
+    const ids = new Set<string>();
+    if (m && Array.isArray(m.content)) for (const b of m.content) {
+      if (type === "tool_use" && b.type === "tool_use") ids.add(b.id);
+      if (type === "tool_result" && b.type === "tool_result") ids.add(b.tool_use_id);
+    }
+    return ids;
+  };
+  return messages.map((m, i) => {
+    if (!Array.isArray(m.content)) return m;
+    let content: ContentBlockParam[] = m.content;
+    if (m.role === "assistant") {
+      const answered = idsOf(messages[i + 1]?.role === "user" ? messages[i + 1] : undefined, "tool_result");
+      content = content.filter((b) => b.type !== "tool_use" || answered.has(b.id));
+    } else if (m.role === "user") {
+      const called = idsOf(messages[i - 1]?.role === "assistant" ? messages[i - 1] : undefined, "tool_use");
+      content = content.filter((b) => b.type !== "tool_result" || called.has(b.tool_use_id));
+    }
+    if (content.length === m.content.length) return m;
+    return { ...m, content: content.length ? content : [{ type: "text", text: "(a look-up that did not finish was left out)" }] };
+  });
+}
+
+/** The chat as its words alone — each question and each answer's text, the
+ *  look-ups, their results and the app's context left out. What the API
+ *  refuses is in those; this it always takes. The last resort when a kept
+ *  chat cannot be sent as it is: the question is answered, with the chat's
+ *  thread, instead of failing every time it is asked. */
+export function textOnlyHistory(history: readonly MessageParam[]): MessageParam[] {
+  const out: { role: "user" | "assistant"; content: ContentBlockParam[] }[] = [];
+  for (const m of history) {
+    if (m.role !== "user" && m.role !== "assistant") continue;
+    if (Array.isArray(m.content) && m.content.some((b) => b.type === "tool_result")) continue;
+    const texts: ContentBlockParam[] = (typeof m.content === "string" ? [m.content] : m.content.flatMap((b) => (b.type === "text" ? [b.text] : [])))
+      .filter((t) => t.trim())
+      .map((text) => ({ type: "text", text }));
+    if (texts.length === 0) continue;
+    const prev = out[out.length - 1];
+    if (prev && prev.role === m.role) out[out.length - 1] = { ...prev, content: [...prev.content, ...texts] };
+    else out.push({ role: m.role, content: texts });
+  }
+  while (out[0]?.role === "assistant") out.shift();
+  // a question left unanswered, then the new one: the turn between them says so
+  if (out[out.length - 1]?.role === "user") out.push({ role: "assistant", content: [{ type: "text", text: "(this question was not answered)" }] });
+  return out;
 }
 
 /** An assistant message's server-run searches, each with its result: a
@@ -390,16 +442,18 @@ export async function ask(opts: {
   const maxCalls = Number.isFinite(opts.maxCalls) ? Math.max(2, Math.min(AI_CALLS_RANGE.max, Math.floor(opts.maxCalls!))) : MAX_CALLS;
   const timeout = AbortSignal.timeout(timeoutMs);
   const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
-  const history = sendableHistory(opts.history);
+  let history = sendableHistory(opts.history);
   const turn: MessageParam[] = [...opts.question];
   // what the app sent before this question, read once — the guides and table
   // definitions the chat holds — then this question's own on top
-  const historyTexts = appTexts(history);
+  let historyTexts = appTexts(history);
   const sentTexts = (results: ContentBlockParam[]) => [...historyTexts, ...appTexts([...turn, { role: "user", content: results }])];
   let tokens = NO_TOKENS;
   let calls = 0;
   let queries = 0;
   let plain = false;
+  /** The chat went as its words alone (textOnlyHistory) after the API refused it. */
+  let wordsOnly = false;
   let jsonRetries = 0;
   let stop = "";
   let error: string | undefined;
@@ -465,6 +519,17 @@ export async function ask(opts: {
           plain = true;
           step--;
           resumed = continuing; // a retried carry-on still joins the paused turn
+          continue;
+        }
+        // refused again: the chat before this question as its words alone,
+        // once — a kept chat the API will not take must not fail every question
+        if (e instanceof Anthropic.BadRequestError && !wordsOnly && history.length > 0) {
+          console.error("AI: the API refused the chat; asking again with its words alone", apiErrorText(e));
+          wordsOnly = true;
+          history = textOnlyHistory(history);
+          historyTexts = appTexts(history);
+          step--;
+          resumed = continuing;
           continue;
         }
         // a tool input that was not even JSON (a streamed input cut short):
