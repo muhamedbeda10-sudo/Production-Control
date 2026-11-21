@@ -58,3 +58,6 @@ prisma/dev.db-shm
 
 # local tooling state
 .claude/settings.local.json
+
+# written by `next dev` on every start (agent rules), not part of the app
+/AGENTS.md
