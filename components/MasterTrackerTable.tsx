@@ -729,7 +729,6 @@ export function MasterTrackerTable({
         </div>
         {/* the 🧱 filter: green every BOM material set, yellow some, red none */}
         {seeMaterial && <div className="col-span-full flex min-w-0 items-center gap-1.5 text-sm sm:col-span-1">
-          <span className="filter-label max-sm:hidden">Material</span>
           <div className="flex flex-wrap gap-1">
             {(["ok", "partial", "missing"] as const).map((m) => (
               <button
