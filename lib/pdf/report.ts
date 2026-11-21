@@ -55,9 +55,9 @@ const LOGO_W = (LOGO_H * 5268.65) / 634.64;
 const BANNER_RATIO = 120 / 1600;
 
 // the app's tokens (app/globals.css), light theme — paper has no dark one
-const INK = "#1a2420"; // --foreground
-const BORDER = "#e4e8e6"; // --border
-const BORDER_STRONG = "#cdd5d1"; // --border-strong
+const INK = "#18212d"; // --foreground
+const BORDER = "#e2e5ea"; // --border
+const BORDER_STRONG = "#c8ced7"; // --border-strong
 const WARN_INK = MARK_COLORS.amber.ink;
 const BRAND = SHEET_THEMES.green.header;
 

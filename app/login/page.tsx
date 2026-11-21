@@ -5,37 +5,38 @@ import { LoginForm } from "./LoginForm";
 
 export const metadata = { title: "Sign in — ATC Steel Fabrication (ERP System)" };
 
-// The door: the company's own green behind one card — the logo, what this
-// is, and the form. Nothing else to read.
+// The door, split in two on a laptop: the company's side in the sidebar's
+// slate — the logo, what this is, the plant's three steps — and the form on
+// the page's own grey. On a phone, the form alone in its card.
 export default async function LoginPage() {
   const user = await getCurrentUser();
   if (user) redirect("/");
   return (
-    <div className="min-h-[78vh] flex items-center justify-center">
-      {/* full-bleed ATC-branded backdrop — login page only: the brand-green
-          gradient (--login-gradient, one per theme) with the company logo
-          repeating as a subtle watermark */}
-      <div aria-hidden className="login-backdrop fixed inset-0 -z-10" />
-      {/* the tile is taller than the logo needs, so the SVG letterboxes and
-          the rows get breathing room; the second offset layer staggers them */}
-      <div
-        aria-hidden
-        className="fixed -inset-[30%] -z-10 opacity-[0.07] -rotate-6"
-        style={{
-          backgroundImage: "url(/brand/atc-logo-horizontal-white.svg), url(/brand/atc-logo-horizontal-white.svg)",
-          backgroundSize: "250px 190px, 250px 190px",
-          backgroundRepeat: "repeat, repeat",
-          backgroundPosition: "0 0, 125px 95px",
-        }}
-      />
-      <div className="login-card">
-        <div className="flex justify-center mb-6">
-          <BrandLogo eager className="w-[220px] h-auto" />
+    <div className="login-shell">
+      <aside className="login-brand" aria-hidden>
+        <BrandLogo white eager className="w-[210px] h-auto" />
+        <div className="login-brand-body">
+          <p className="login-kicker">Steel Fabrication · ERP</p>
+          <p className="login-headline">Plan, track and close every order — from the cut to the delivery.</p>
+          <ul className="login-points">
+            <li>Weekly and monthly plans, order by order</li>
+            <li>Every department&apos;s output, shift by shift</li>
+            <li>Material, consumables and the close-out log</li>
+          </ul>
         </div>
-        <h1 className="text-lg font-bold text-center leading-tight">Steel Fabrication</h1>
-        <p className="text-sm text-muted text-center mt-1 mb-6">ERP System · sign in with your account</p>
-        <LoginForm />
-        <p className="mt-6 text-center text-[11px] text-muted">Arabian Transformers Co. · Steel Fabrication</p>
+        <p className="login-foot">Arabian Transformers Co.</p>
+      </aside>
+      <div className="login-pane">
+        <div className="login-card">
+          <div className="flex justify-center mb-6 lg:hidden">
+            <BrandLogo eager className="logo-on-light w-[200px] h-auto" />
+            <BrandLogo white eager className="logo-on-dark w-[200px] h-auto" />
+          </div>
+          <h1 className="text-xl font-bold leading-tight">Sign in</h1>
+          <p className="text-sm text-muted mt-1 mb-6">Steel Fabrication ERP · use your company account</p>
+          <LoginForm />
+          <p className="mt-6 text-center text-[11px] text-muted">Arabian Transformers Co. · Steel Fabrication</p>
+        </div>
       </div>
     </div>
   );

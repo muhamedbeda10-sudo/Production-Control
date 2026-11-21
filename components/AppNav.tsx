@@ -4,9 +4,10 @@ import Link from "next/link";
 import { BrandLogo } from "@/components/BrandLogo";
 import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
-  Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, ChevronDown, CalendarDays, Users, Timer, ClipboardCheck, Wrench, Sparkles, HardHat, SlidersHorizontal, History, Layers, Boxes, Clock, Factory, PackageMinus, Bot, Rotate3d,
+  Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, CalendarDays, Users, Timer, ClipboardCheck, Wrench, Sparkles, HardHat, SlidersHorizontal, History, Layers, Boxes, Clock, Factory, PackageMinus, Bot, Rotate3d,
+  ChevronRight, PanelLeftClose, PanelLeftOpen,
 } from "lucide-react";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon, WeekPlanIcon } from "@/components/icons";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -24,6 +25,7 @@ import { UNLISTED_FLOOR_PAGES } from "@/lib/domain/tabs";
 import { signOut } from "@/lib/signOut";
 import { trapTab } from "@/components/Modal";
 import { toneAt } from "@/lib/domain/tones";
+import { SIDE_KEY } from "@/components/themeInit";
 
 type Item = {
   href: string;
@@ -181,81 +183,78 @@ function MenuRow({ href, label, hint, icon: Icon, active, tone, role, badge, cla
   );
 }
 
-/** What a tab with places needs from the bar: which panel is open, where, and
- *  the pointer's comings and goings. */
-type MenuCtl = {
-  open: string | null;
-  pos: { top: number; left: number } | null;
-  /** The pointer came to rest on the tab: open its panel after a breath, so
-   *  a pointer only passing over the bar opens nothing. */
-  onHover: (id: string, el: HTMLElement) => void;
-  /** Open now — keyboard focus, a tap. */
-  onOpen: (id: string, el: HTMLElement) => void;
-  onLeave: () => void;
-  onKeep: () => void;
-  onClose: () => void;
-};
+/** One link of the sidebar: a place inside a group, or a group of its own. */
+type SideLink = { href: string; label: string; icon: Item["icon"]; title?: string; on: boolean; section?: string };
+/** One entry of the sidebar: a question of the plant, and the places it holds. */
+type SideGroupData = { id: string; label: string; icon: Item["icon"]; active: boolean; links: SideLink[] };
 
-/** A tab holding several places. Resting the pointer on it — or focusing it
- *  from the keyboard — opens a panel of its places below it (a disclosure: the
- *  places are plain links). Clicked with a mouse, the tab opens its first
- *  place; tapped on a touch screen, which has no resting pointer, the first
- *  tap opens the panel. */
-function MenuTab({ ctl, id, label, icon: Icon, active, href, badge, children }: {
-  ctl: MenuCtl; id: string; label: string; icon: Item["icon"]; active: boolean; href?: string; badge?: React.ReactNode; children: React.ReactNode;
+// The sidebar folded down to its icons (html[data-side="mini"], set before
+// paint by SIDE_INIT_SCRIPT) — read off the page, so the server and the first
+// paint agree and the toggle only flips the attribute.
+function subscribeSide(cb: () => void) {
+  const mo = new MutationObserver(cb);
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-side"] });
+  return () => mo.disconnect();
+}
+const sideMini = () => document.documentElement.dataset.side === "mini";
+const serverMini = () => false;
+const slug = (id: string) => id.replace(/[^a-z0-9]/gi, "") || "home";
+
+/** An entry of the sidebar. A group of one place is a plain link; a group of
+ *  several opens its places under it (a disclosure). Folded down to the icons,
+ *  the group's places come out beside it instead, in a panel (the flyout). */
+function SideGroup({ g, open, mini, flyOpen, onToggle, onFly, onFlyLeave }: {
+  g: SideGroupData; open: boolean; mini: boolean; flyOpen: boolean;
+  onToggle: (id: string) => void;
+  onFly: (id: string, el: HTMLElement, now?: boolean) => void;
+  onFlyLeave: () => void;
 }) {
-  const shown = ctl.open === id && ctl.pos;
-  const cls = `nav-tab ${active || ctl.open === id ? "nav-tab-active" : ""}`;
-  const panelId = `nav-places-${id.replace(/[^a-z0-9]/gi, "") || "home"}`;
-  const touch = useRef(false);
-  const inner = (
-    <>
-      <Icon size={15} className="shrink-0" />
-      {label}
-      {badge}
-      <ChevronDown size={13} className={`shrink-0 transition-transform duration-150 ${ctl.open === id ? "rotate-180" : ""}`} />
-    </>
-  );
+  const Icon = g.icon;
+  const single = g.links.length === 1 ? g.links[0] : null;
+  if (single) {
+    return (
+      <li>
+        <Link href={single.href} className={`side-item ${g.active ? "side-item-on" : ""}`} aria-current={single.on ? "page" : undefined} title={mini ? g.label : undefined}>
+          <Icon size={18} className="side-icon" />
+          <span className="side-text">{g.label}</span>
+        </Link>
+      </li>
+    );
+  }
+  const subId = `side-sub-${slug(g.id)}`;
   return (
     <li
       data-nav-menu
-      className="relative flex items-center"
-      onPointerDown={(e) => { touch.current = e.pointerType === "touch"; }}
-      onMouseEnter={(e) => ctl.onHover(id, e.currentTarget)}
-      onMouseLeave={ctl.onLeave}
-      onFocus={(e) => { if (ctl.open !== id) ctl.onOpen(id, e.currentTarget); }}
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) ctl.onLeave(); }}
+      onMouseEnter={(e) => { if (mini) onFly(g.id, e.currentTarget); }}
+      onMouseLeave={() => { if (mini) onFlyLeave(); }}
     >
-      {href ? (
-        <Link
-          href={href} className={cls} aria-expanded={ctl.open === id} aria-controls={panelId}
-          onClick={(e) => {
-            if (!touch.current || ctl.open === id) return;
-            e.preventDefault();
-            ctl.onOpen(id, e.currentTarget.parentElement!);
-          }}
-        >
-          {inner}
-        </Link>
-      ) : (
-        // the Floor has no page of its own: a click opens or closes its departments
-        <button
-          type="button" className={cls} aria-expanded={ctl.open === id} aria-controls={panelId}
-          onClick={(e) => (ctl.open === id ? ctl.onClose() : ctl.onOpen(id, e.currentTarget.parentElement!))}
-        >
-          {inner}
-        </button>
-      )}
-      {shown && (
-        <div
-          id={panelId}
-          aria-label={label}
-          style={{ top: ctl.pos!.top, left: ctl.pos!.left }}
-          onMouseEnter={ctl.onKeep}
-          className="nav-drop nav-drop-left menu-panel fixed w-max min-w-56 max-w-80 bg-surface text-foreground border rounded-xl shadow-xl p-1.5 z-40"
-        >
-          {children}
-        </div>
+      <button
+        type="button"
+        className={`side-item ${g.active ? "side-item-on" : ""}`}
+        aria-expanded={mini ? flyOpen : open}
+        aria-controls={mini ? `side-fly-${slug(g.id)}` : subId}
+        title={mini ? g.label : undefined}
+        onClick={(e) => (mini ? onFly(g.id, e.currentTarget.parentElement!, true) : onToggle(g.id))}
+      >
+        <Icon size={18} className="side-icon" />
+        <span className="side-text">{g.label}</span>
+        <ChevronRight size={14} className={`side-chev ${open ? "rotate-90" : ""}`} aria-hidden />
+      </button>
+      {open && !mini && (
+        <ul id={subId} className="side-sub">
+          {g.links.map((l, i) => {
+            const head = l.section && l.section !== g.links[i - 1]?.section ? l.section : null;
+            return (
+              <li key={l.href}>
+                {head && <p className="side-section" aria-hidden>{head}</p>}
+                <Link href={l.href} className={`side-link ${l.on ? "side-link-on" : ""}`} aria-current={l.on ? "page" : undefined} title={l.title}>
+                  {l.label}
+                  {l.section && <span className="sr-only"> — {l.section}</span>}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </li>
   );
@@ -320,17 +319,14 @@ export function AppNav({
   // someone who sees the 3D Floor opens the tab onto its places, their one department among them
   const singleDept = floor3d ? null : worklistDepts.length === 1 ? worklistDepts[0] : !user.isAdmin && deptEdits.length === 1 ? deptEdits[0] : null;
 
-  const [open, setOpen] = useState(false); // desktop admin dropdown
   const [tabMenu, setTabMenu] = useState<string | null>(null); // the tab whose places are open
   const [drawer, setDrawer] = useState(false); // mobile navigation drawer
-  const menuRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null); // the drawer panel
   const drawerCloseRef = useRef<HTMLButtonElement>(null); // its ✕, focused on open
-  // The tab strip scrolls horizontally, so it CLIPS anything that reaches below
-  // it. An absolutely-positioned menu inside it is simply never visible. The
-  // panel is therefore fixed to the viewport and anchored to the tab's
-  // measured rect, which no ancestor's overflow can cut off.
+  // The sidebar's list scrolls, so it CLIPS anything that reaches beside it.
+  // The folded sidebar's flyout is therefore fixed to the viewport and
+  // anchored to its entry's measured rect, which no ancestor's overflow can cut off.
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   // the pointer may cross the gap between a tab and its panel without closing it
   const closeTimer = useRef<number | null>(null);
@@ -341,8 +337,8 @@ export function AppNav({
   const openMenu = (key: string, el: HTMLElement) => {
     keepMenu();
     const r = el.getBoundingClientRect();
-    // keep the panel on screen when the tab sits near the right edge
-    setMenuPos({ top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - 328)) });
+    // beside the folded sidebar's entry, kept on screen near the bottom edge
+    setMenuPos({ top: Math.max(8, Math.min(r.top, window.innerHeight - 360)), left: r.right + 8 });
     setTabMenu(key);
   };
   const closeMenuSoon = () => {
@@ -362,7 +358,6 @@ export function AppNav({
   const [prevPath, setPrevPath] = useState(here);
   if (prevPath !== here) {
     setPrevPath(here);
-    setOpen(false);
     setTabMenu(null); // picking a place closes its panel again
     setDrawer(false);
   }
@@ -370,12 +365,10 @@ export function AppNav({
   // close the dropdowns on outside click; close everything on Escape
   useEffect(() => {
     function onDoc(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpen(false);
       if (!(e.target as Element).closest?.("[data-nav-menu]")) setTabMenu(null);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        setOpen(false);
         setTabMenu(null);
         setDrawer(false);
       }
@@ -403,8 +396,8 @@ export function AppNav({
     };
   }, [drawer]);
 
-  // A tab's panel is fixed to where the tab WAS. Resizing the window or
-  // scrolling the tab strip moves the tab out from under it, so close it
+  // A flyout is fixed to where its entry WAS. Resizing the window or
+  // scrolling the sidebar moves the entry out from under it, so close it
   // rather than leave a menu floating away from its tab.
   useEffect(() => {
     if (!tabMenu) return;
@@ -418,7 +411,6 @@ export function AppNav({
     };
   }, [tabMenu]);
   useEffect(() => keepMenu, []); // no timer outlives the bar
-  const menuCtl: MenuCtl = { open: tabMenu, pos: menuPos, onHover: hoverMenu, onOpen: openMenu, onLeave: closeMenuSoon, onKeep: keepMenu, onClose: () => setTabMenu(null) };
   // inside the tab on screen, a place keeps the line the address names
   const placeHref = useCarryLine();
 
@@ -457,8 +449,8 @@ export function AppNav({
   ];
   const search = useGlobalSearch(searchPages, user.id);
 
-  /** One tab of the bar: a plain link, or a panel of its places when it holds two or more. */
-  const barTab = (l: Item) => {
+  /** One entry of the sidebar: a plain link, or a group of its places when it holds two or more. */
+  const groupOf = (l: Item, id: string): SideGroupData => {
     const active = isActive(l.href, l.match, l.also);
     const places = (l.places ?? []).filter((p) => placeShown(p) && (on(pathOf(p.href)) || (pinnedLine(pathOf(p.href)) ?? line) === line));
     // places that are one page's views (?view=): the one on screen lights, and
@@ -473,148 +465,188 @@ export function AppNav({
       if (v) q.set("view", v); else q.delete("view");
       return `${pathOf(p.href)}${q.size ? `?${q}` : ""}`;
     };
-    if (places.length < 2) {
-      return (
-        <li key={l.href}>
-          <Link href={l.href} className={`nav-tab ${active ? "nav-tab-active" : ""}`}>
-            <l.icon size={15} className="shrink-0" />
-            {l.label}
-          </Link>
-        </li>
-      );
-    }
-    return (
-      <MenuTab ctl={menuCtl} key={l.href} id={l.href} label={l.label} icon={l.icon} active={active} href={views.length && on(pathOf(l.href)) ? placeLink(places[0]) : active ? placeHref(l.href) : l.href}>
-        {places.map((p, i) => (
-          <MenuRow key={p.href} href={placeLink(p)} label={p.label} icon={p.icon} hint={p.title} active={placeOn(p)} tone={i} className="whitespace-nowrap" />
-        ))}
-      </MenuTab>
-    );
+    if (places.length < 2) return { id, label: l.label, icon: l.icon, active, links: [{ href: l.href, label: l.label, icon: l.icon, on: active }] };
+    return { id, label: l.label, icon: l.icon, active, links: places.map((p) => ({ href: placeLink(p), label: p.label, icon: p.icon, title: p.title, on: placeOn(p) })) };
   };
+  const groupsOf = (items: Item[]) => items.map((l) => {
+    const r = reachable(l);
+    return r ? groupOf(r, l.href) : null;
+  });
+  const [materialGroup, shiftsGroup] = groupsOf(BEFORE_FLOOR);
+  const [trackerGroup] = groupsOf(afterFloorItems);
+  // Floor (the worklists): the 3D floor, then each line's departments in the order a piece passes them
+  const floorGroup: SideGroupData | null = !(floor3d || worklistDepts.length > 0) ? null : singleDept
+    ? { id: "floor", label: "Floor", icon: ListChecks, active: floorActive, links: [{ href: deptHref(singleDept), label: singleDept.drawerLabel, icon: singleDept.icon, on: floorActive }] }
+    : {
+        id: "floor", label: "Floor", icon: ListChecks, active: floorActive,
+        links: [
+          ...(floor3d ? [{ href: FLOOR_3D.href, label: FLOOR_3D.label, icon: FLOOR_3D.icon, title: FLOOR_3D.hint, on: on(FLOOR_3D.href) }] : []),
+          ...LINE_GROUPS.flatMap((g) => worklistDepts.filter((d) => d.line === g.line)
+            .map((d) => ({ href: deptHref(d), label: d.label, icon: d.icon, on: deptOn(d), section: g.label }))),
+        ],
+      };
+  // the plant's day in the order it is read: the plan, the floor, what it used, who worked
+  const opsGroups = [trackerGroup, floorGroup, materialGroup, shiftsGroup].filter((g): g is SideGroupData => g !== null);
+  const adminGroup: SideGroupData | null = showTools
+    ? {
+        id: "admin", label: "Administration", icon: Settings, active: adminActive,
+        links: [
+          ...tools.map((l) => ({ href: l.href, label: l.label, icon: l.icon, title: l.desc, on: isActive(l.href) })),
+          ...ownerTools.map((l) => ({ href: l.href, label: l.label, icon: l.icon, title: l.desc, on: isActive(l.href), section: "Owner" })),
+        ],
+      }
+    : null;
+  const sideGroups = [...opsGroups, ...(adminGroup ? [adminGroup] : [])];
+
+  // where the page sits, for the top bar: its group, the line's section, the page
+  const crumbs: string[] = (() => {
+    for (const g of sideGroups) {
+      const l = g.links.find((x) => x.on);
+      if (!l) continue;
+      if (g.links.length === 1) return l.label === g.label ? [g.label] : [g.label, l.label];
+      if (l.label === g.label) return [g.label];
+      return [g.label, ...(l.section && l.section !== "Owner" ? [l.section] : []), l.label];
+    }
+    if (isActive("/inbox")) return ["Inbox"];
+    if (aiPage) return ["AI assistant"];
+    if (on("/trace")) return ["Trace"];
+    if (on("/automations")) return ["AI assistant", "Automations"];
+    return [];
+  })();
+
+  // the sidebar's groups: open by hand, else open while the page is one of theirs
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const groupOpen = (g: SideGroupData) => openGroups[g.id] ?? g.active;
+  const toggleGroup = (id: string) => setOpenGroups((s) => {
+    const g = sideGroups.find((x) => x.id === id);
+    return { ...s, [id]: !(s[id] ?? g?.active ?? false) };
+  });
+  const mini = useSyncExternalStore(subscribeSide, sideMini, serverMini);
+  const toggleMini = () => {
+    const html = document.documentElement;
+    const next = html.dataset.side === "mini" ? "" : "mini";
+    if (next) html.dataset.side = next; else delete html.dataset.side;
+    try { localStorage.setItem(SIDE_KEY, next); } catch { /* a browser that keeps nothing folds for this visit only */ }
+    setTabMenu(null);
+  };
+  const flyGroup = mini && tabMenu ? sideGroups.find((g) => g.id === tabMenu) ?? null : null;
 
   return (
-    <header className="no-print sticky top-0 z-30 bg-[var(--nav-bg)] text-white border-b border-[var(--nav-border)] shadow-sm">
-      <div className="w-full px-2.5 sm:px-4 md:px-6">
-        <div className="flex items-center gap-2 md:gap-4 h-12">
-          {/* mobile: drawer trigger */}
-          <button
-            type="button"
-            onClick={() => setDrawer(true)}
-            aria-label="Open navigation menu"
-            aria-expanded={drawer}
-            className="min-[1200px]:hidden -ml-1 rounded-lg p-2.5 hover:bg-white/15 active:bg-white/20 transition-colors"
-          >
-            <Menu size={22} />
-          </button>
-
-          {/* brand — the OFFICIAL horizontal logo (white version for the green bar) */}
-          <Link href="/" className="flex items-center shrink-0 group min-w-0">
-            <BrandLogo white eager className="h-5 w-auto max-[400px]:h-4 md:h-6 transition-opacity duration-150 group-hover:opacity-85" />
-          </Link>
-
-          {/* desktop: centered tabs */}
-          <nav ref={navRef} className="hidden min-[1200px]:block flex-1 overflow-x-auto overflow-y-hidden">
-            <ul className="flex items-center justify-center gap-1 w-max min-w-full">
-              {beforeFloor.map(barTab)}
-              {/* Floor (the worklists) — opens the departments in a panel BELOW the tab.
-                  They used to unroll sideways inside the bar, which shoved every
-                  tab to its right along and left the bar a different width open
-                  than closed. */}
-              {(floor3d || worklistDepts.length > 0) && (
-              singleDept ? (
-                <li>
-                  <Link href={deptHref(singleDept)} className={`nav-tab ${floorActive ? "nav-tab-active" : ""}`}>
-                    <ListChecks size={15} className="shrink-0" />
-                    Floor
-                  </Link>
-                </li>
-              ) : (
-                <MenuTab ctl={menuCtl} id="floor" label="Floor" icon={ListChecks} active={floorActive}>
-                  {floor3d && <MenuRow href={FLOOR_3D.href} label={FLOOR_3D.label} hint={FLOOR_3D.hint} icon={FLOOR_3D.icon} active={on(FLOOR_3D.href)} tone={0} className="whitespace-nowrap" />}
-                  {LINE_GROUPS.map((g) => {
-                    const depts = worklistDepts.filter((d) => d.line === g.line);
-                    if (depts.length === 0) return null;
-                    return (
-                      <div key={g.line} role="group" aria-label={g.label}>
-                        <p className="nav-drop-label" aria-hidden>{g.label}</p>
-                        {depts.map((d, i) => <MenuRow key={deptHref(d)} href={deptHref(d)} label={d.label} icon={d.icon} active={deptOn(d)} tone={i} className="whitespace-nowrap" />)}
-                      </div>
-                    );
-                  })}
-                </MenuTab>
-              )
-              )}
-              {afterFloor.map(barTab)}
+    <>
+    {/* ===== the sidebar: every place of the plant, by question (desktop) ===== */}
+    <aside className="app-side no-print" aria-label="Main navigation">
+      <Link href="/" className="side-brand" aria-label="ATC — home">
+        <BrandLogo white eager className="side-logo-full" />
+        {/* folded, the mark alone */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/atc_white.svg" alt="" aria-hidden className="side-logo-mark" />
+      </Link>
+      <nav ref={navRef} className="side-nav" aria-label="Pages">
+        <p className="side-label">Operations</p>
+        <ul className="side-list">
+          {opsGroups.map((g) => (
+            <SideGroup key={g.id} g={g} open={groupOpen(g)} mini={mini} flyOpen={tabMenu === g.id} onToggle={toggleGroup} onFly={(id, el, now) => (now ? (tabMenu === id ? setTabMenu(null) : openMenu(id, el)) : hoverMenu(id, el))} onFlyLeave={closeMenuSoon} />
+          ))}
+        </ul>
+        {adminGroup && (
+          <>
+            <p className="side-label">Administration</p>
+            <ul className="side-list">
+              <SideGroup g={adminGroup} open={groupOpen(adminGroup)} mini={mini} flyOpen={tabMenu === adminGroup.id} onToggle={toggleGroup} onFly={(id, el, now) => (now ? (tabMenu === id ? setTabMenu(null) : openMenu(id, el)) : hoverMenu(id, el))} onFlyLeave={closeMenuSoon} />
             </ul>
-          </nav>
+          </>
+        )}
+      </nav>
+      <div className="side-foot">
+        <button type="button" onClick={toggleMini} className="side-item" aria-pressed={mini} aria-label={mini ? "Expand the sidebar" : "Collapse the sidebar"} title={mini ? "Expand the sidebar" : "Collapse the sidebar"}>
+          {mini ? <PanelLeftOpen size={18} className="side-icon" /> : <PanelLeftClose size={18} className="side-icon" />}
+          <span className="side-text">Collapse</span>
+        </button>
+      </div>
+      {/* folded: a group's places beside it */}
+      {flyGroup && menuPos && (
+        <div
+          id={`side-fly-${slug(flyGroup.id)}`}
+          data-nav-menu
+          role="group"
+          aria-label={flyGroup.label}
+          style={{ top: menuPos.top, left: menuPos.left }}
+          onMouseEnter={keepMenu}
+          onMouseLeave={closeMenuSoon}
+          className="side-fly nav-drop nav-drop-left"
+        >
+          <p className="side-fly-head">{flyGroup.label}</p>
+          {flyGroup.links.map((l, i) => (
+            <div key={l.href}>
+              {l.section && l.section !== flyGroup.links[i - 1]?.section && <p className="side-fly-section" aria-hidden>{l.section}</p>}
+              <Link href={l.href} className={`fly-link ${l.on ? "fly-link-on" : ""}`} aria-current={l.on ? "page" : undefined} title={l.title}>
+                <l.icon size={15} className="shrink-0" />
+                {l.label}
+              </Link>
+            </div>
+          ))}
+        </div>
+      )}
+    </aside>
 
-          {/* right cluster */}
-          <div className="ml-auto flex items-center gap-1 md:gap-2 shrink-0">
-            {/* the search that opens from anywhere — Ctrl+K too; the narrowest phones have no room for it here, so it is the drawer's first row there */}
-            <button type="button" onClick={search.show} className="nav-tab nav-tab-icon flex items-center max-[379px]:!hidden" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)" aria-keyshortcuts="Control+K Meta+K">
-              <Search size={18} aria-hidden />
-            </button>
-            {/* the AI assistant: a tile of its own beside the inbox, a light
-                running across it, opening its window (components/AiPanel) —
-                on its own pages, where it is already full size, a link there */}
-            {ai && (panel ? (
-              <button type="button" onClick={() => panel.toggle()} className={aiTile} aria-expanded={aiOn} aria-label="AI assistant" title="AI assistant">{aiFace}</button>
-            ) : (
-              <Link href="/ai" className={aiTile} aria-current={aiPage ? "page" : undefined} aria-label="AI assistant" title="AI assistant">{aiFace}</Link>
+    {/* ===== the top bar: where you are, search, the assistant, the inbox, the account ===== */}
+    <header className="app-top no-print">
+      {/* below a laptop: the drawer */}
+      <button
+        type="button"
+        onClick={() => setDrawer(true)}
+        aria-label="Open navigation menu"
+        aria-expanded={drawer}
+        className="top-icon top-menu -ml-1"
+      >
+        <Menu size={20} />
+      </button>
+      <Link href="/" className="lg:hidden flex items-center shrink-0 min-w-0" aria-label="ATC — home">
+        <BrandLogo eager className="logo-on-light h-5 w-auto max-[400px]:h-4" />
+        <BrandLogo white eager className="logo-on-dark h-5 w-auto max-[400px]:h-4" />
+      </Link>
+      {crumbs.length > 0 && (
+        <nav aria-label="Breadcrumb" className="top-crumbs hidden lg:flex">
+          <ol>
+            {crumbs.map((c, i) => (
+              <li key={`${i}-${c}`} aria-current={i === crumbs.length - 1 ? "page" : undefined}>
+                {i > 0 && <ChevronRight size={13} aria-hidden className="top-crumb-sep" />}
+                {c}
+              </li>
             ))}
-            {/* the inbox — alerts and reports — for everyone. It opens as a
-                window of its own. */}
-            <InboxBell
-              initial={inbox.unread}
-              active={isActive("/inbox") || !!inboxPanel?.shown}
-              onOpen={inboxPanel && !isActive("/inbox") ? inboxPanel.toggle : undefined}
-            />
+          </ol>
+        </nav>
+      )}
 
-            {/* desktop: admin tools dropdown — admins only, invisible to everyone else */}
-            {showTools && (
-            <div className="relative shrink-0 hidden md:block" ref={menuRef}>
-              <button
-                type="button"
-                onClick={() => setOpen((v) => !v)}
-                className={`nav-tab nav-tab-icon flex items-center ${adminActive || open ? "nav-tab-active" : ""}`}
-                aria-haspopup="menu"
-                aria-expanded={open}
-                aria-label="Admin Tools"
-                title="Admin Tools"
-              >
-                <Settings size={18} />
-              </button>
-
-              {open && (
-                <div
-                  role="menu"
-                  className="nav-drop menu-panel absolute right-0 top-[calc(100%+10px)] w-80 max-h-[calc(100dvh-4.5rem)] overflow-y-auto bg-surface text-foreground border rounded-xl shadow-xl p-1.5 z-40"
-                >
-                  {tools.map((l, i) => (
-                    <MenuRow key={l.href} role="menuitem" href={l.href} label={l.label} hint={l.desc} icon={l.icon} active={isActive(l.href)} tone={i} />
-                  ))}
-                  {ownerTools.length > 0 && <div className="border-t my-1" />}
-                  {ownerTools.map((l, i) => (
-                    <MenuRow key={l.href} role="menuitem" href={l.href} label={l.label} hint={l.desc} icon={l.icon} active={isActive(l.href)} tone={tools.length + i} />
-                  ))}
-                </div>
-              )}
-            </div>
-
-            )}
-
-            {/* the account: one round button — the person's photo — opening
-                their name, photo, dark mode, install and sign out */}
-            <div className="shrink-0 flex items-center md:border-l md:border-white/15 md:pl-3">
-              <UserMenu user={user} />
-            </div>
-          </div>
+      <div className="ml-auto flex items-center gap-1 md:gap-1.5 shrink-0">
+        {/* the search that opens from anywhere — Ctrl+K too; the narrowest phones have no room for it here, so it is the drawer's first row there */}
+        <button type="button" onClick={search.show} className="top-search max-[379px]:!hidden" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)" aria-keyshortcuts="Control+K Meta+K">
+          <Search size={16} aria-hidden />
+          <span className="top-search-text">Search…</span>
+          <kbd className="top-kbd">Ctrl K</kbd>
+        </button>
+        {/* the AI assistant, opening its window (components/AiPanel) — on its
+            own pages, where it is already full size, a link there */}
+        {ai && (panel ? (
+          <button type="button" onClick={() => panel.toggle()} className={aiTile} aria-expanded={aiOn} aria-label="AI assistant" title="AI assistant">{aiFace}</button>
+        ) : (
+          <Link href="/ai" className={aiTile} aria-current={aiPage ? "page" : undefined} aria-label="AI assistant" title="AI assistant">{aiFace}</Link>
+        ))}
+        {/* the inbox — alerts and reports — for everyone. It opens as a window of its own. */}
+        <InboxBell
+          initial={inbox.unread}
+          active={isActive("/inbox") || !!inboxPanel?.shown}
+          onOpen={inboxPanel && !isActive("/inbox") ? inboxPanel.toggle : undefined}
+        />
+        {/* the account: one round button — the person's photo — opening
+            their name, photo, dark mode, install and sign out */}
+        <div className="shrink-0 flex items-center md:border-l md:border-[var(--border)] md:pl-2.5 md:ml-1">
+          <UserMenu user={user} />
         </div>
       </div>
-
       {/* ===== mobile navigation drawer ===== */}
       {drawer && (
-        <div className="min-[1200px]:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Navigation">
+        <div className="lg:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Navigation">
           <button
             type="button"
             aria-label="Close menu"
@@ -715,5 +747,6 @@ export function AppNav({
       )}
       {search.modal}
     </header>
+    </>
   );
 }
