@@ -1,10 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const h = vi.hoisted(() => ({ guard: vi.fn(), line: vi.fn(), withLine: vi.fn(), tr: vi.fn(), lv: vi.fn(), order: vi.fn(), me: vi.fn(), material: vi.fn(), prefs: vi.fn() }));
+const h = vi.hoisted(() => ({ guard: vi.fn(), line: vi.fn(), withLine: vi.fn(), tr: vi.fn(), lv: vi.fn(), order: vi.fn(), me: vi.fn(), material: vi.fn() }));
 vi.mock("@/lib/server/auth", () => ({ guardTab: h.guard, getCurrentUser: h.me, hiddenTabsOf: (u: { hiddenTabs?: string } | null) => new Set((u?.hiddenTabs ?? "").split(",").filter(Boolean)) }));
-vi.mock("@/lib/server/material", () => ({ getTraceMaterial: h.material }));
-vi.mock("@/lib/server/userPrefs", () => ({ getUserPrefs: h.prefs }));
-vi.mock("@/components/TraceMaterial", () => ({ TraceMaterial: () => null, TraceMoMaterial: () => null }));
-vi.mock("@/lib/server/moMaterial", () => ({ getMoMaterial: vi.fn(async () => ({ bom: "", soi: null, unknown: [], items: [] })) }));
+vi.mock("@/components/TraceMaterial", () => ({ TraceMoMaterial: () => null }));
+vi.mock("@/lib/server/moMaterial", () => ({ getMoMaterial: h.material }));
 vi.mock("@/lib/server/line", () => ({ getActiveLine: h.line, withLine: h.withLine }));
 vi.mock("@/lib/server/trace", () => ({ getTrace: h.tr }));
 vi.mock("@/lib/db", () => ({ prisma: { masterOrder: { findUnique: h.order } } }));
@@ -22,8 +20,7 @@ beforeEach(() => {
   h.lv.mockResolvedValue({ exists: true, members: [], bom: "B-1", scope: "bom" });
   h.order.mockResolvedValue(null);
   h.me.mockResolvedValue({ id: 1, hiddenTabs: "" });
-  h.material.mockResolvedValue({ lines: [] });
-  h.prefs.mockResolvedValue({});
+  h.material.mockResolvedValue({ bom: "", soi: null, unknown: [], items: [] });
 });
 it("opens the cited panel record even when the screen is on the transformers", async () => {
   await TracePage({ searchParams: Promise.resolve({ mo: "LV-A", line: "LV" }) });
@@ -59,9 +56,9 @@ it("checks access before loading either line", async () => {
   expect(h.lv).not.toHaveBeenCalled();
   expect(h.tr).not.toHaveBeenCalled();
 });
-it("reads a transformer order's material by its MOs, SOIs and code", async () => {
+it("reads a transformer code's material by its orders' MOs", async () => {
   await TracePage({ searchParams: Promise.resolve({ bom: "B-1", line: "TR" }) });
-  expect(h.material).toHaveBeenCalledWith({ scope: "bom", mos: ["MO-1"], sois: ["S1"], bom: "B-1" });
+  expect(h.material).toHaveBeenCalledWith(["MO-1"], expect.anything());
 });
 it("reads no material on a panel's trace — the panels consume as their BOM says", async () => {
   await TracePage({ searchParams: Promise.resolve({ bom: "B-1", line: "LV" }) });

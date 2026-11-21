@@ -2,11 +2,7 @@ import Link from "next/link";
 import { Search, SearchX } from "lucide-react";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
-import { getTraceMaterial } from "@/lib/server/material";
-import { sameOrder } from "@/lib/domain/materialParent";
-import { getUserPrefs } from "@/lib/server/userPrefs";
-import { MATERIAL_PREF_KEYS, type UserPrefs } from "@/lib/domain/userPrefs";
-import { TraceMaterial, TraceMoMaterial } from "@/components/TraceMaterial";
+import { TraceMoMaterial } from "@/components/TraceMaterial";
 import { getMoMaterial } from "@/lib/server/moMaterial";
 import { MO_MATERIAL_ITEMS } from "@/lib/domain/moMaterial";
 import { getTrace } from "@/lib/server/trace";
@@ -59,32 +55,16 @@ export default async function TracePage({
     );
   }
 
-  // a transformer order's material — the figures per order, then its lines of
-  // the earlier nesting sheet when it has any — for whoever may open
-  // the MATERIAL tab; the panels consume as their BOM says and keep none
+  // a transformer order's material — the figures per order — for whoever may
+  // open the MATERIAL tab; the panels consume as their BOM says and keep none
   const me = await getCurrentUser();
   const seesMaterial = canSeePath(hiddenTabsOf(me), "/material");
-  const materialOf = async (members: readonly { mo: string; soi: string | null }[], code: string, scope: "mo" | "bom", key: string) => {
+  const materialOf = async (members: readonly { mo: string }[], code: string, scope: "mo" | "bom", key: string) => {
     if (!seesMaterial) return null;
     const orderMos = scope === "mo" ? [key] : members.map((o) => o.mo);
-    const [m, prefs, view] = await Promise.all([
-      // an MO traced from the log alone has no registry row: its own MO still finds its lines
-      getTraceMaterial({ scope, mos: [...members.map((o) => o.mo), ...(scope === "mo" ? [key] : [])], sois: members.map((o) => o.soi ?? ""), bom: code }),
-      getUserPrefs(me?.id, MATERIAL_PREF_KEYS),
-      // the figures per order: each part's BOM, what is set and what was closed
-      getMoMaterial(orderMos, MO_MATERIAL_ITEMS),
-    ]);
-    // the tab is searched for the order's MO when its parts' lines carry it
-    // (their Parent MO), else for its SOI, else the code
-    const sois = [...new Set(members.map((o) => (o.soi ?? "").trim()).filter(Boolean))];
-    const linked = scope === "mo" && m.lines.some((l) => l.orderMos.some((o) => sameOrder(o, key)));
-    const search = linked ? key : scope === "mo" && sois.length === 1 ? sois[0] : code;
-    return (
-      <>
-        <TraceMoMaterial view={view} mos={orderMos} label={scope === "mo" ? key : code} />
-        <TraceMaterial lines={m.lines} prefs={prefs as UserPrefs} search={search} code={code} mos={orderMos} />
-      </>
-    );
+    // the figures per order: each part's BOM, what is set and what was closed
+    const view = await getMoMaterial(orderMos, MO_MATERIAL_ITEMS);
+    return <TraceMoMaterial view={view} mos={orderMos} label={scope === "mo" ? key : code} />;
   };
 
   // a panel's trace is its own shape: orders on the chain and the rows that

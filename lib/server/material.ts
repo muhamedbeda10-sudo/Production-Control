@@ -2,11 +2,10 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import {
-  actualPerUnit, lineOrders, materialPlanIndex, materialPlanMonths, traceMaterialMatch, sheetsDifference, sheetsForJob,
+  actualPerUnit, lineOrders, materialPlanIndex, materialPlanMonths, sheetsDifference, sheetsForJob,
   type MaterialLineView, type MaterialPlanIndex,
 } from "@/lib/domain/material";
 import { MATERIAL_LINE } from "@/lib/domain/lines";
-import { moBase } from "@/lib/domain/materialParent";
 
 export interface MaterialPageData {
   lines: MaterialLineView[];
@@ -59,38 +58,8 @@ export async function getMaterialData(month: string): Promise<MaterialPageData> 
   return loadMaterial(month === "all" ? { line: LINE } : { month, line: LINE });
 }
 
-/** An MO, SOI or code as the registry is matched by. */
-const up = (v: string) => v.trim().toUpperCase();
-
-/** One order's (or one code's) lines of the sheet, for its trace — which
- *  lines, lib/domain/material.ts traceMaterialMatch says. Everything is read
- *  for those lines alone, never the whole line's log and registry. */
-export async function getTraceMaterial(target: { scope: "mo" | "bom"; mos: readonly string[]; bom: string; sois: readonly string[] }): Promise<MaterialPageData> {
-  const line = LINE;
-  const mos = [...new Set(target.mos.map(up).filter(Boolean))];
-  const sois = [...new Set(target.sois.map(up).filter(Boolean))];
-  const bom = up(target.bom);
-  // the lines made under these orders — under a release, or the order as a whole
-  const parents = [...new Set([...mos, ...mos.map(moBase)])];
-  const or: Prisma.MaterialUsageWhereInput[] = [
-    ...(mos.length > 0 ? [{ mo: { in: mos, mode: "insensitive" as const } }] : []),
-    ...(parents.length > 0 ? [{ parentMo: { in: parents, mode: "insensitive" as const } }] : []),
-    ...(sois.length > 0 ? [{ soi: { in: sois, mode: "insensitive" as const } }] : []),
-    ...(bom ? [{ bom: { equals: bom, mode: "insensitive" as const } }] : []),
-  ];
-  if (or.length === 0) return { lines: [] };
-  // the living table, as the tab shows it — and the orders of the SOIs asked, read alongside
-  const [soiOrders, data] = await Promise.all([
-    sois.length > 0 ? prisma.masterOrder.findMany({ where: { line, soi: { in: sois, mode: "insensitive" } }, select: { mo: true, soi: true, bom: true } }) : Promise.resolve([]),
-    loadMaterial({ line, month: "", OR: or }, true),
-  ]);
-  const lines = data.lines.filter(traceMaterialMatch({ scope: target.scope, mos, sois, bom, soiOrders: soiOrders.map((o) => ({ mo: o.mo, soi: o.soi ?? "", bom: o.bom })) }));
-  return { lines };
-}
-
 const ORDER_SELECT = { mo: true, soi: true, bom: true, months: true, source: true, planQty: true } as const;
 const ROWS_ORDER = [{ month: "desc" as const }, { sortOrder: "asc" as const }, { id: "asc" as const }];
-const keysOf = (xs: readonly string[]) => [...new Set(xs.map((x) => x.trim().toUpperCase()).filter(Boolean))];
 
 /** What loadMaterial reads its lines with: the lines, and — once their
  *  orders are known — the registry rows. */
@@ -109,34 +78,9 @@ async function wideSource(where: Prisma.MaterialUsageWhereInput): Promise<Materi
   return { rows, orders };
 }
 
-/** A trace's few lines: only the registry rows that touch them. */
-async function narrowSource(where: Prisma.MaterialUsageWhereInput): Promise<MaterialSource> {
-  const line = LINE;
-  const rows = await prisma.materialUsage.findMany({ where, orderBy: ROWS_ORDER });
-  const mos = keysOf(rows.map((r) => r.mo));
-  // the registry rows these lines can be tied to: by MO (theirs, or the
-  // orders their parts were made under), by SOI, by code
-  const parents = keysOf(rows.map((r) => r.parentMo));
-  const orders = prisma.masterOrder.findMany({
-    where: {
-      line,
-      OR: [
-        { mo: { in: keysOf([...mos, ...parents]), mode: "insensitive" } },
-        // an order a line is tied to as a whole: its releases
-        ...parents.filter((p) => moBase(p) === p).map((p) => ({ mo: { startsWith: `${p}-`, mode: "insensitive" as const } })),
-        { soi: { in: keysOf(rows.map((r) => r.soi)), mode: "insensitive" } },
-        { bom: { in: keysOf(rows.map((r) => r.bom)), mode: "insensitive" } },
-      ],
-    },
-    select: ORDER_SELECT,
-  });
-  return { rows, orders };
-}
-
-/** The lines `where` picks, with what the registry says of them — read for
- *  the whole line (the tab) or, `narrow`, for these lines alone (a trace). */
-async function loadMaterial(where: Prisma.MaterialUsageWhereInput, narrow = false): Promise<MaterialPageData> {
-  const source = await (narrow ? narrowSource : wideSource)(where);
+/** The lines `where` picks, with what the registry says of them. */
+async function loadMaterial(where: Prisma.MaterialUsageWhereInput): Promise<MaterialPageData> {
+  const source = await wideSource(where);
   const rows = source.rows;
   const orders = await source.orders;
   const plans = materialPlanIndex(orders.map((o) => ({ ...o, months: (o.months || o.source || "").split(",") })));
