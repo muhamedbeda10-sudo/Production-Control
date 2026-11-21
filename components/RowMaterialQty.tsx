@@ -115,7 +115,6 @@ export function RowMaterialQty({ rows, label, onClose, onEdit }: {
                         aria-label={`Copy ${erpText(l.qty)}${l.uom ? ` ${l.uom}` : ""} of ${l.code}`}
                       >
                         <span className="ltr">{erpText(l.qty)}</span>
-                        {l.uom && <span className="text-[11px] font-normal text-muted">{l.uom}</span>}
                         {done ? <Check size={13} aria-hidden /> : <Copy size={13} className="text-muted" aria-hidden />}
                       </button>
                     )}
