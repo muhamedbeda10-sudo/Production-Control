@@ -175,3 +175,73 @@ describe("a paused turn", () => {
     expect(JSON.stringify(history)).toBe(kept);
   });
 });
+
+describe("a kept chat the API would refuse", () => {
+  const types = (m: AiMessageParam) => (m.content as unknown as Block[]).map((b) => b.type);
+
+  it("goes with each call beside its result: a call with no result, or a result with no call, left out", async () => {
+    h.stream.mockReturnValue(reply([{ type: "text", text: "Done." }]));
+    const history = [
+      { role: "user", content: [{ type: "text", text: "first" }] },
+      { role: "assistant", content: [{ type: "text", text: "Reading." }, { type: "tool_use", id: "a", name: "query_database", input: {} }, { type: "tool_use", id: "lost", name: "query_database", input: {} }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "a", content: "[]" }, { type: "tool_result", tool_use_id: "stray", content: "[]" }] },
+      { role: "assistant", content: [{ type: "text", text: "None." }] },
+    ] as unknown as AiMessageParam[];
+    const kept = JSON.stringify(history);
+    await run({ history });
+    const sent = h.stream.mock.calls[0][0].messages as AiMessageParam[];
+    expect(types(sent[1])).toEqual(["text", "tool_use"]);
+    expect((sent[2].content as unknown as Block[]).map((b) => b.tool_use_id)).toEqual(["a"]);
+    expect(JSON.stringify(history)).toBe(kept);
+  });
+
+  it("is asked again with its words alone when the API still refuses it — and the question is answered", async () => {
+    const Anthropic = (await import("@anthropic-ai/sdk")).default as unknown as { BadRequestError: new (m: string) => Error };
+    const refuse = () => {
+      throw new Anthropic.BadRequestError("messages.3: invalid");
+    };
+    h.stream
+      .mockImplementationOnce(refuse)
+      .mockImplementationOnce(refuse)
+      .mockReturnValueOnce(reply([{ type: "text", text: "Answered." }]));
+    const history = [
+      { role: "user", content: [{ type: "text", text: "first" }] },
+      { role: "system", content: "context" },
+      { role: "assistant", content: [{ type: "text", text: "Reading." }, { type: "tool_use", id: "a", name: "query_database", input: {} }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "a", content: "[]" }] },
+      { role: "assistant", content: [{ type: "text", text: "None." }] },
+      { role: "user", content: [{ type: "text", text: "unanswered" }] },
+    ] as unknown as AiMessageParam[];
+    const r = await run({ history });
+    expect(r.error).toBeUndefined();
+    expect(r.added[r.added.length - 1].content).toEqual([{ type: "text", text: "Answered." }]);
+    expect(h.stream).toHaveBeenCalledTimes(3);
+    const sent = h.stream.mock.calls[2][0].messages as AiMessageParam[];
+    expect(sent.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user", "system"]);
+    expect(sent[1].content).toEqual([{ type: "text", text: "Reading." }, { type: "text", text: "None." }]);
+    expect(sent[3].content).toEqual([{ type: "text", text: "(this question was not answered)" }]);
+  });
+
+  it("fails with the API's words when even its words alone are refused — after one try of each, no more", async () => {
+    const Anthropic = (await import("@anthropic-ai/sdk")).default as unknown as { BadRequestError: new (m: string) => Error };
+    h.stream.mockImplementation(() => {
+      throw new Anthropic.BadRequestError("bad");
+    });
+    const r = await run({ history: [{ role: "user", content: [{ type: "text", text: "first" }] }, { role: "assistant", content: [{ type: "text", text: "One." }] }] });
+    expect(h.stream).toHaveBeenCalledTimes(3);
+    expect(r.error).toBeTruthy();
+    expect(r.badRequest).toBe(true);
+    h.stream.mockReset();
+  });
+
+  it("with no chat before it, is not asked a third time", async () => {
+    const Anthropic = (await import("@anthropic-ai/sdk")).default as unknown as { BadRequestError: new (m: string) => Error };
+    h.stream.mockImplementation(() => {
+      throw new Anthropic.BadRequestError("bad");
+    });
+    const r = await run();
+    expect(h.stream).toHaveBeenCalledTimes(2);
+    expect(r.badRequest).toBe(true);
+    h.stream.mockReset();
+  });
+});
