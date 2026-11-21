@@ -2,83 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { BrickWall, ExternalLink } from "lucide-react";
-import { materialSummary, type MaterialLineView } from "@/lib/domain/material";
+import { BrickWall } from "lucide-react";
 import { FIELD_DP, formatNumber } from "@/lib/domain/format";
-import { MATERIAL_LINE, hrefWithLine } from "@/lib/domain/lines";
-import { sameOrderAs } from "@/lib/domain/materialParent";
-import type { UserPrefs } from "@/lib/domain/userPrefs";
 import { MO_MATERIAL_ITEMS, partMaterialRows } from "@/lib/domain/moMaterial";
 import type { MoMaterialView } from "@/lib/server/moMaterial";
-import { MaterialLinesTable } from "@/components/MaterialClient";
 import { TableEmpty, TableFrame } from "@/components/DataTable";
 import { MoMaterialWindow } from "@/components/MoMaterialPopup";
 import { varianceText, varianceTone } from "@/components/MaterialLogClient";
 
-// A transformer order's (or code's) MATERIAL on its trace. First the figures
-// per order (lib/domain/moMaterial.ts): each part's materials with the BOM's
-// quantity for a unit, the figure set now and what the closed units took. Under it, when the earlier nesting sheet carries the order, its lines:
-// the nesting sheet's lines
-// that belong to it (lib/domain/material.ts traceMaterialMatch), what they
-// add up to, and the way to the MATERIAL tab already narrowed to it.
-
-export function TraceMaterial({ lines, prefs, search, code, mos }: {
-  lines: MaterialLineView[];
-  prefs?: UserPrefs;
-  /** What the MATERIAL tab is searched for when opened from here: the order's MO, its SOI or its code. */
-  search: string;
-  /** The order's code (BOM) and MOs: a line on neither is here through its SOI alone. */
-  code: string;
-  mos: readonly string[];
-}) {
-  const router = useRouter();
-  // the sheet is no longer uploaded: an order it never carried has no section
-  if (lines.length === 0) return null;
-  // the tab's entries, searched for the order (?q=)
-  const open = () => router.push(hrefWithLine(`/material?q=${encodeURIComponent(search)}`, MATERIAL_LINE));
-  const s = materialSummary(lines);
-  // filed under the SOI on a code no order of it carries (a sub-assembly, an
-  // older revision) — the same lines show on each of the SOI's orders
-  const key = (v: string) => v.trim().toUpperCase();
-  const own = new Set(mos.map(key));
-  // tied to this order — the Parent MO the part was made under
-  const ofOrder = sameOrderAs(mos);
-  let linked = 0, viaSoi = 0;
-  for (const l of lines) {
-    if (l.orderMos.some(ofOrder)) linked += 1;
-    else if (key(l.bom) !== key(code) && !own.has(key(l.mo))) viaSoi += 1;
-  }
-  return (
-    <section id="nesting" className="rounded-xl bg-surface border overflow-hidden scroll-mt-28">
-      <div className="px-3 py-2 border-b border-border/40 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <h2 className="text-sm font-extrabold uppercase tracking-wide">Nesting sheet</h2>
-        {lines.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="pill pill-muted tabnum">{s.lines} line{s.lines === 1 ? "" : "s"}</span>
-            <span className="pill pill-muted tabnum ltr">BOM {formatNumber(s.forJob, FIELD_DP.sheets)}</span>
-            {s.sheetsUsed !== null && <span className="pill pill-muted tabnum ltr" title="Planned on the nesting sheet — not used yet">nested {formatNumber(s.sheetsUsed, FIELD_DP.sheets)}</span>}
-            {s.actualWeightKg !== null && <span className="pill pill-muted tabnum ltr">{formatNumber(s.actualWeightKg, 0)} kg</span>}
-            <span className={`pill tabnum ${s.overLines ? "pill-bad" : "pill-ok"}`}>{s.overLines ? `${s.overLines} over the BOM` : "within the BOM"}</span>
-          </div>
-        )}
-        {linked > 0 && (
-          <span className="pill pill-ok tabnum text-xs" title="Lines tied to this order exactly — their own MO, or their Parent MO">
-            {linked} linked
-          </span>
-        )}
-        {viaSoi > 0 && (
-          <span className="pill pill-warn tabnum text-xs" title="Lines the sheet files under the order's SOI on another code (a sub-assembly, an older revision of the code) — they show on each order of the SOI">
-            {viaSoi} via the SOI
-          </span>
-        )}
-        <button type="button" onClick={open} className="btn btn-ghost btn-sm ms-auto" title={`Open the MATERIAL tab searched for ${search}`}>
-          <ExternalLink size={13} aria-hidden />Open in Material
-        </button>
-      </div>
-      <MaterialLinesTable lines={lines} prefs={prefs} />
-    </section>
-  );
-}
+// A transformer order's (or code's) MATERIAL on its trace: the figures per
+// order (lib/domain/moMaterial.ts) — each part's materials with the BOM's
+// quantity for a unit, the figure set now and what the closed units took.
 
 /** The order's material by the figures per order: one row a part and code. */
 export function TraceMoMaterial({ view, mos, label }: {

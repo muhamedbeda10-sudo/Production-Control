@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeMaterialType, normalizeSheetSize, parseSheetNumber, sheetNumberOr, sheetsForJob, sheetsDifference, actualPerUnit, parseNestingTracker, round3, partNameFor, filterMaterialLines, EMPTY_MATERIAL_FILTERS, groupMaterialBySoi, materialPlanIndex, materialPlanMonths, lineOrders, batchSlices, materialPlanMonthOptions, materialSummary, resolvePlanMonth, traceMaterialMatch, NO_PLAN_MONTH, type MaterialLineView } from "./material";
+import { normalizeMaterialType, normalizeSheetSize, parseSheetNumber, sheetNumberOr, sheetsForJob, sheetsDifference, actualPerUnit, parseNestingTracker, round3, partNameFor, filterMaterialLines, EMPTY_MATERIAL_FILTERS, materialPlanIndex, materialPlanMonths, lineOrders, batchSlices, materialPlanMonthOptions, resolvePlanMonth, NO_PLAN_MONTH, type MaterialLineView } from "./material";
 import { monthLabelFromInput, monthInputFromLabel, monthLabelSortKey } from "./dates";
 
 describe("normalizeMaterialType", () => {
@@ -394,26 +394,6 @@ describe("parseNestingTracker — the sheet that opens with MTR Request #", () =
   });
 });
 
-describe("groupMaterialBySoi", () => {
-  it("groups by SOI in first-seen order, MOs together inside, every line exactly once", () => {
-    const ls = [
-      line({ id: 1, soi: "S1", mo: "MO-A", forJob: 2, sheetsUsed: 2, difference: 0 }),
-      line({ id: 2, soi: "S2", mo: "MO-C", forJob: 1, sheetsUsed: null, difference: null }),
-      line({ id: 3, soi: "S1", mo: "MO-B", forJob: 3, sheetsUsed: 4, difference: -1 }),
-      line({ id: 4, soi: "S1", mo: "MO-A", forJob: 1.5, sheetsUsed: 1, difference: 0.5 }),
-      line({ id: 5, soi: "", mo: "", forJob: 1 }),
-    ];
-    const g = groupMaterialBySoi(ls);
-    expect(g.map((x) => x.soi)).toEqual(["S1", "S2", ""]);
-    expect(g[0].lines.map((l) => l.id)).toEqual([1, 4, 3]);
-    expect(g[0].mos).toEqual(["MO-A", "MO-B"]);
-    expect(g[0]).toMatchObject({ forJob: 6.5, sheetsUsed: 7, difference: -0.5 });
-    expect(g[1]).toMatchObject({ sheetsUsed: null, difference: null });
-    expect(g[2].mos).toEqual([]);
-    expect(g.flatMap((x) => x.lines).length).toBe(ls.length);
-  });
-});
-
 describe("materialPlanMonths", () => {
   const idx = materialPlanIndex([
     { mo: "SF01/MO/100", soi: "S01035-1", bom: "10017E11M11", months: ["September 2026"] },
@@ -469,35 +449,6 @@ describe("materialPlanMonths", () => {
   });
 });
 
-describe("materialSummary", () => {
-  it("adds up the lines shown and counts their orders by SOI (as the SOI groups write it), else MO, else BOM", () => {
-    const s = materialSummary([
-      line({ id: 1, soi: "S1", mo: "MO-A", forJob: 2.5, sheetsUsed: 3, actualWeightKg: 120, difference: -0.5 }),
-      line({ id: 2, soi: "s1", mo: "MO-B", forJob: 1, sheetsUsed: null, actualWeightKg: null, difference: null }),
-      line({ id: 3, soi: "", mo: "MO-C", forJob: 4, sheetsUsed: 3.5, actualWeightKg: 80.25, difference: 0.5 }),
-      line({ id: 4, soi: "", mo: "", bom: "B9", forJob: 0, sheetsUsed: null, actualWeightKg: null, difference: null }),
-    ]);
-    // "S1" and "s1" are two SOI groups on the table, so two orders here too
-    expect(s).toMatchObject({ lines: 4, orders: 4, forJob: 7.5, sheetsUsed: 6.5, actualWeightKg: 200.25, difference: 0, overLines: 1 });
-  });
-  it("follows the filters: the strip adds up only the lines a filter leaves", () => {
-    const ls = [
-      line({ id: 1, soi: "S1", planMonths: ["October 2026"], forJob: 2, sheetsUsed: 3, difference: -1 }),
-      line({ id: 2, soi: "S2", planMonths: ["September 2026"], forJob: 5, sheetsUsed: 4, difference: 1, thicknessMm: 3 }),
-      line({ id: 3, soi: "S3", planMonths: ["October 2026"], forJob: 1, sheetsUsed: 1, difference: 0, thicknessMm: 3 }),
-    ];
-    const sum = (f: Partial<typeof EMPTY_MATERIAL_FILTERS>) => materialSummary(filterMaterialLines(ls, { ...EMPTY_MATERIAL_FILTERS, ...f }));
-    expect(sum({ planMonth: "October 2026" })).toMatchObject({ orders: 2, forJob: 3, sheetsUsed: 4, overLines: 1 });
-    expect(sum({ planMonth: "October 2026", thicknessMm: "3" })).toMatchObject({ orders: 1, forJob: 1, sheetsUsed: 1, overLines: 0 });
-    expect(sum({ status: "over" })).toMatchObject({ lines: 1, forJob: 2 });
-  });
-  it("leaves a figure no line carries empty, not zero", () => {
-    expect(materialSummary([line({ sheetsUsed: null, actualWeightKg: null, difference: null })]))
-      .toMatchObject({ sheetsUsed: null, actualWeightKg: null, difference: null, overLines: 0 });
-    expect(materialSummary([])).toMatchObject({ lines: 0, orders: 0, forJob: 0, sheetsUsed: null });
-  });
-});
-
 describe("resolvePlanMonth", () => {
   const months = ["October 2026", "September 2026"];
   it("finds the lines' own label whatever case it was asked in", () => {
@@ -510,61 +461,6 @@ describe("resolvePlanMonth", () => {
   });
   it("refuses a month no line carries", () => {
     expect(resolvePlanMonth("March 2020", months)).toBeNull();
-  });
-});
-
-describe("traceMaterialMatch", () => {
-  // S01193-3 has orders on E18 and E20; the sheet also files E16 (an older
-  // revision) and 00001D11 (a sub-assembly) under it
-  const soiOrders = [
-    { mo: "PF01/MO/35256-004", soi: "S01193-3", bom: "12008E18M18" },
-    { mo: "PF01/MO/35256-005", soi: "S01193-3", bom: "12008E18M18" },
-    { mo: "PF01/MO/35300", soi: "S01193-3", bom: "12008E20M18" },
-  ];
-  const lines = [
-    { id: 1, mo: "SF01/MO/1", soi: "S01193-3", bom: "12008E18M18", orderMos: [] as string[] },
-    { id: 2, mo: "SF01/MO/2", soi: "s01193-3", bom: "12008E16M18", orderMos: [] as string[] },
-    { id: 3, mo: "SF01/MO/3", soi: "S01193-3", bom: "00001D11", orderMos: [] as string[] },
-    { id: 4, mo: "SF01/MO/4", soi: "S01193-3", bom: "12008E20M18", orderMos: [] as string[] },
-    { id: 5, mo: "SF01/MO/5", soi: "S09999-1", bom: "12008E18M18", orderMos: [] as string[] },
-    { id: 6, mo: "", soi: "", bom: "12008e18m18", orderMos: [] as string[] },
-    { id: 7, mo: "PF01/MO/35256-004", soi: "", bom: "X", orderMos: [] as string[] },
-    { id: 8, mo: "PF01/MO/35256-005", soi: "S01193-3", bom: "12008E18M18", orderMos: [] as string[] },
-  ];
-  const ids = (scope: "mo" | "bom") =>
-    lines.filter(traceMaterialMatch({ scope, mos: ["PF01/MO/35256-004"], sois: ["S01193-3"], bom: "12008E18M18", soiOrders })).map((l) => l.id);
-  it("a code's trace: every line on the code, the SOI's lines on codes no order carries, and the order's own MO", () => {
-    expect(ids("bom")).toEqual([1, 2, 3, 5, 6, 7, 8]);
-  });
-  it("an order's trace leaves out another SOI's lines on the same code", () => {
-    expect(ids("mo")).toEqual([1, 2, 3, 6, 7]);
-  });
-  it("an order's trace leaves out a line filed on the SOI's other order's MO", () => {
-    expect(ids("mo")).not.toContain(8);
-  });
-  it("an exact link wins: the part's line belongs to the order it is tied to", () => {
-    const linked = [
-      { id: 21, mo: "SF01/MO/16397-001", soi: "S01193-3", bom: "12008E16M18", orderMos: ["PF01/MO/35256-004"] },
-      { id: 22, mo: "SF01/MO/16400", soi: "S01193-3", bom: "12008E18M18", orderMos: ["PF01/MO/35256-005"] },
-    ];
-    const pick = (scope: "mo" | "bom", mos: string[]) =>
-      linked.filter(traceMaterialMatch({ scope, mos, sois: ["S01193-3"], bom: "12008E18M18", soiOrders })).map((l) => l.id);
-    expect(pick("mo", ["PF01/MO/35256-004"])).toEqual([21]);
-    expect(pick("mo", ["PF01/MO/35256-005"])).toEqual([22]);
-    expect(pick("bom", ["PF01/MO/35256-004", "PF01/MO/35256-005"])).toEqual([21, 22]);
-    // a code's trace with no registry order: a line on the code still shows, tied or not
-    const lone = traceMaterialMatch({ scope: "bom", mos: [], sois: [], bom: "12008E18M18", soiOrders: [] });
-    expect(lone({ mo: "SF01/MO/16400", soi: "S01193-3", bom: "12008E18M18", orderMos: ["PF01/MO/1"] })).toBe(true);
-  });
-  it("a line tied to an order as a whole (its parent) belongs to each of its releases' traces", () => {
-    const whole = [{ id: 31, mo: "SF01/MO/16401", soi: "S01193-3", bom: "12008E18M18", orderMos: ["PF01/MO/35256"], orderFrom: "parent" as const }];
-    const pick = (mos: string[]) => whole.filter(traceMaterialMatch({ scope: "mo", mos, sois: ["S01193-3"], bom: "12008E18M18", soiOrders })).map((l) => l.id);
-    expect(pick(["PF01/MO/35256-004"])).toEqual([31]);
-    expect(pick(["PF01/MO/35999-001"])).toEqual([]);
-  });
-  it("never takes the SOI's line on another order's code", () => {
-    expect(ids("bom")).not.toContain(4);
-    expect(ids("mo")).not.toContain(4);
   });
 });
 

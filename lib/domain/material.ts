@@ -18,7 +18,7 @@
 // material sheet.
 
 import { monthLabelSortKey } from "./dates";
-import { moBase, sameOrderAs } from "./materialParent";
+import { moBase } from "./materialParent";
 
 /** Sheet counts are fractions of a sheet (0.429 of a sheet per unit). Excel
  *  left 0.564 × 3 as 1.6919999999999997; the nesting sheet quotes its figures
@@ -562,52 +562,6 @@ export function materialPlanMonths(
   return byBom ? { months: byBom, match: "bom" } : { months: [], match: null };
 }
 
-/**
- * Whether a line of the sheet belongs to an order's (or a code's) trace.
- * A line whose Parent MO (the order its part MO was made under) is this
- * order, or this order as a whole (its base), belongs to it. Otherwise —
- * a code's: every line on the code, whatever its order. An order's: the
- * lines on its MO, on its code under its
- * SOI, or on its code with neither MO nor SOI (a line covering the code as a
- * whole). Either way, under one of its SOIs, a line on a code no order of
- * that SOI carries (a sub-assembly, an older revision of the code) — the
- * keys materialPlanMonths ties a line to its plan by. A line of the same SOI
- * on ANOTHER order's code — or on another order's MO — is that order's, not
- * this one's.
- */
-export function traceMaterialMatch(t: {
-  scope: "mo" | "bom";
-  mos: readonly string[]; sois: readonly string[]; bom: string;
-  /** Every order of the SOIs in scope: its MO, SOI and code. */
-  soiOrders: readonly { mo: string; soi: string; bom: string }[];
-}): (l: Pick<MaterialLineView, "mo" | "soi" | "bom" | "orderMos"> & { orderFrom?: MaterialOrderFrom | null }) => boolean {
-  const mos = new Set(t.mos.map(planKey));
-  const ofOrder = sameOrderAs(mos);
-  const sois = new Set(t.sois.map(planKey));
-  const bom = planKey(t.bom);
-  const carried = new Set(t.soiOrders.map((o) => `${planKey(o.soi)}|${planKey(o.bom)}`));
-  // the SOIs' other orders: a line filed on one of their MOs is theirs
-  const others = new Set(t.soiOrders.map((o) => planKey(o.mo)).filter((m) => m && !mos.has(m)));
-  const ofOther = sameOrderAs(others);
-  return (l) => {
-    const mo = planKey(l.mo), soi = planKey(l.soi), lb = planKey(l.bom);
-    if (mo && mos.has(mo)) return true;
-    const onCode = !!bom && lb === bom;
-    // tied to an order: that order's — on a code's trace, also a line on
-    // the code tied to an order the registry does not list as one of the
-    // SOIs' others
-    if (l.orderMos.length > 0) {
-      if (l.orderMos.some(ofOrder) || (t.scope === "bom" && onCode && !l.orderMos.some(ofOther))) return true;
-      // a parent that is none of the SOIs' orders (no order of the Plan
-      // Tracker): the line's SOI and code below still decide
-      if (l.orderFrom !== "parent" || l.orderMos.some(ofOther)) return false;
-    }
-    if (t.scope === "mo" && others.has(mo)) return false;
-    if (soi && sois.has(soi) && (onCode || !carried.has(`${soi}|${lb}`))) return true;
-    return onCode && (t.scope === "bom" || (!soi && !mo));
-  };
-}
-
 /** A plan month as asked (the assistant, a typed value): the lines' own
  *  label whatever its case, NO_PLAN_MONTH for "none" (or the mark itself), ""
  *  for nothing asked — and null for a month no line carries. */
@@ -621,77 +575,4 @@ export function resolvePlanMonth(asked: string, options: readonly string[]): str
 /** The plan months the lines carry, newest first — the filter's options. */
 export function materialPlanMonthOptions(lines: readonly Pick<MaterialLineView, "planMonths">[]): string[] {
   return sortPlanMonths(new Set(lines.flatMap((l) => l.planMonths)));
-}
-
-// ---- what the lines shown add up to: the strip above the table ----
-
-export interface MaterialSummary {
-  lines: number;
-  /** Distinct orders: by SOI where the line has one (as the SOI groups write it), else its MO, else its BOM. */
-  orders: number;
-  forJob: number;
-  /** Sums over the lines that carry the figure; null when none does. */
-  sheetsUsed: number | null;
-  actualWeightKg: number | null;
-  difference: number | null;
-  /** Lines that ate more than their BOM allows (difference below zero). */
-  overLines: number;
-}
-
-export function materialSummary(lines: readonly MaterialLineView[]): MaterialSummary {
-  const orders = new Set(lines.map((l) => l.soi.trim() || l.mo.trim() || l.bom.trim()).filter(Boolean));
-  return {
-    lines: lines.length,
-    orders: orders.size,
-    forJob: round4(lines.reduce((a, l) => a + l.forJob, 0)),
-    sheetsUsed: sumOf(lines.map((l) => l.sheetsUsed)),
-    actualWeightKg: sumOf(lines.map((l) => l.actualWeightKg)),
-    difference: sumOf(lines.map((l) => l.difference)),
-    overLines: lines.filter((l) => l.difference !== null && l.difference < 0).length,
-  };
-}
-
-// ---- the table grouped by SOI, the MOs under it ----
-
-export interface MaterialSoiGroup {
-  /** The SOI as the lines write it; "" for lines without one. */
-  soi: string;
-  lines: MaterialLineView[];
-  /** The MOs under the SOI, in the order they first appear. */
-  mos: string[];
-  forJob: number;
-  /** Sums over the lines that carry the figure; null when none does. */
-  sheetsUsed: number | null;
-  actualWeightKg: number | null;
-  difference: number | null;
-}
-
-const sumOf = (xs: (number | null)[]): number | null => {
-  const ns = xs.filter((x): x is number => x !== null);
-  return ns.length ? Number(ns.reduce((a, b) => a + b, 0).toFixed(4)) : null;
-};
-
-/** Lines by SOI — groups in the order their first line appears, and inside a
- *  group the lines of one MO together, MOs in the order they first appear.
- *  Nothing is added or dropped: every line lands in exactly one group. */
-export function groupMaterialBySoi(lines: MaterialLineView[]): MaterialSoiGroup[] {
-  const bySoi = new Map<string, MaterialLineView[]>();
-  for (const l of lines) {
-    const k = l.soi.trim();
-    const g = bySoi.get(k);
-    if (g) g.push(l); else bySoi.set(k, [l]);
-  }
-  return [...bySoi.entries()].map(([soi, ls]) => {
-    const mos = [...new Set(ls.map((l) => l.mo.trim()))];
-    const ordered = mos.flatMap((mo) => ls.filter((l) => l.mo.trim() === mo));
-    return {
-      soi,
-      lines: ordered,
-      mos: mos.filter(Boolean),
-      forJob: Number(ordered.reduce((a, l) => a + l.forJob, 0).toFixed(4)),
-      sheetsUsed: sumOf(ordered.map((l) => l.sheetsUsed)),
-      actualWeightKg: sumOf(ordered.map((l) => l.actualWeightKg)),
-      difference: sumOf(ordered.map((l) => l.difference)),
-    };
-  });
 }
