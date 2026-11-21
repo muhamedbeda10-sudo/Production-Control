@@ -81,6 +81,7 @@ export async function pushPublicKey(): Promise<string> {
 async function vapidSubject(): Promise<string> {
   if (process.env.PUSH_SUBJECT) return process.env.PUSH_SUBJECT;
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  if (process.env.APP_URL?.startsWith("https://")) return new URL(process.env.APP_URL).origin;
   const owner = await prisma.user.findFirst({ where: { isOwner: true }, select: { email: true } });
   if (!owner) throw new Error("Set PUSH_SUBJECT (a mailto: or https: address) for the push services.");
   return `mailto:${owner.email}`;
