@@ -1,33 +1,10 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import { serveUpload } from "@/lib/server/uploads";
 
-// Serves note photos uploaded at runtime. They cannot live in public/ —
-// production only serves public assets that existed at build time.
+// Worklist note photos kept without Vercel Blob (local / self-hosted) — for
+// someone signed in (lib/server/uploads.ts).
 
-const MIME: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".bmp": "image/bmp",
-};
+export const dynamic = "force-dynamic";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ name: string }> }
-) {
-  const { name } = await params;
-  if (!/^[\w][\w.-]*$/.test(name)) return new Response("Not found", { status: 404 });
-  try {
-    const buf = await readFile(path.join(process.cwd(), "uploads", "notes", name));
-    return new Response(new Uint8Array(buf), {
-      headers: {
-        "Content-Type": MIME[path.extname(name).toLowerCase()] ?? "application/octet-stream",
-        "Cache-Control": "public, max-age=31536000, immutable",
-      },
-    });
-  } catch {
-    return new Response("Not found", { status: 404 });
-  }
+export async function GET(_request: Request, { params }: { params: Promise<{ name: string }> }) {
+  return serveUpload("notes", (await params).name);
 }

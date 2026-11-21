@@ -3,9 +3,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import { mkdir, writeFile, rm } from "node:fs/promises";
-import path from "node:path";
-import { put, del } from "@vercel/blob";
+import { dropStored, storeUploads } from "@/lib/server/uploads";
 import { isItem, isDept, deptLabel, applicableItems, ospOf, type Item } from "@/lib/domain/constants";
 import { parseISODate, toISODate } from "@/lib/domain/dates";
 import { findPlanForDate } from "@/lib/domain/findPlan";
@@ -792,11 +790,7 @@ export async function redeliverReturn(formData: FormData): Promise<RecordResult>
   }
 }
 
-const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // 10 MB per photo
 const MAX_PHOTOS = 6;
-// extensions the /uploads/notes route can serve with a real image MIME —
-// anything else is stored as .jpg so no foreign extension ever hits disk
-const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"]);
 
 /** Attach a note (text + optional photos) to a queue line — documents the real
  *  state of an order: missing parts, defects, disputed "done" claims. */
@@ -818,36 +812,10 @@ export async function addQueueNote(formData: FormData): Promise<RecordResult> {
     if (!text && files.length === 0) return { ok: false, error: "Write a note or attach a photo." };
     if (files.length > MAX_PHOTOS) return { ok: false, error: `Max ${MAX_PHOTOS} photos per note.` };
 
-    const urls: string[] = [];
-    const useBlob = !!process.env.BLOB_READ_WRITE_TOKEN; // Vercel Blob (cloud + any machine with the token)
-    if (files.length > 0 && !useBlob && process.env.VERCEL) {
-      // ephemeral filesystem and no blob token — refuse clearly instead of losing files
-      return { ok: false, error: "Photo storage is not configured — ask the admin." };
-    }
-    if (files.length > 0) {
-      const dir = path.join(process.cwd(), "uploads", "notes");
-      if (!useBlob) await mkdir(dir, { recursive: true });
-      for (const f of files) {
-        if (!f.type.startsWith("image/")) return { ok: false, error: `"${f.name}" is not an image.` };
-        if (f.size > MAX_PHOTO_BYTES) return { ok: false, error: `"${f.name}" is larger than 10 MB.` };
-        const rawExt = path.extname(f.name).toLowerCase();
-        const ext = IMAGE_EXTENSIONS.has(rawExt) ? rawExt : ".jpg";
-        const name = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
-        if (useBlob) {
-          const blob = await put(`notes/${name}`, Buffer.from(await f.arrayBuffer()), {
-            access: "public",
-            contentType: f.type,
-            addRandomSuffix: true, // unguessable URL — the app itself stays behind login
-          });
-          urls.push(blob.url);
-        } else {
-          // local fallback: outside public/ — production only serves public assets
-          // snapshotted at build time, so these go through the /uploads/notes route
-          await writeFile(path.join(dir, name), Buffer.from(await f.arrayBuffer()));
-          urls.push(`/uploads/notes/${name}`);
-        }
-      }
-    }
+    // checked by their bytes, stored the way chat photos are (lib/server/uploads)
+    const stored = await storeUploads(files, "notes", { imagesOnly: true, noInline: true });
+    if (!stored.ok) return { ok: false, error: stored.error };
+    const urls = stored.files.map((f) => f.url);
 
     const note = await prisma.queueNote.create({
       data: { bom, mo: mo || null, item, dept, text, photos: urls.length > 0 ? JSON.stringify(urls) : null },
@@ -897,19 +865,7 @@ export async function deleteQueueNote(formData: FormData): Promise<RecordResult>
   if (!note) return { ok: false, error: "Note not found." };
   const guard = await requireDeptEdit(note.dept);
   if (guard.error) return { ok: false, error: guard.error };
-  for (const p of note.photos ? (JSON.parse(note.photos) as string[]) : []) {
-    try {
-      if (p.startsWith("http")) {
-        await del(p); // Vercel Blob photo
-      } else {
-        // legacy local-disk photo; the hint keeps the bundler from tracing the
-        // whole project into every function that imports these actions
-        await rm(path.join(/*turbopackIgnore: true*/ process.cwd(), p));
-      }
-    } catch {
-      /* photo file already gone — fine */
-    }
-  }
+  for (const p of note.photos ? (JSON.parse(note.photos) as string[]) : []) await dropStored(p);
   await prisma.queueNote.delete({ where: { id } });
   revalidatePath("/worklist/cut");
   revalidatePath("/worklist/welding");

@@ -1,12 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { put, del } from "@vercel/blob";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/server/auth";
 import { AVATAR_TYPES, avatarFileError } from "@/lib/domain/avatar";
+import { SNIFF_BYTES, sniffImage } from "@/lib/domain/uploadFiles";
+import { dropStored, storeChecked } from "@/lib/server/uploads";
 import { userMessage } from "@/lib/server/errors";
 
 // A person's own photo for the bar's round button. Only ever their own: the
@@ -19,49 +18,26 @@ interface Result {
   error?: string;
 }
 
-const LOCAL_DIR = path.join(process.cwd(), "uploads", "avatars");
-const LOCAL_PREFIX = "/uploads/avatars/";
-
-/** Delete a photo the account no longer uses. A file already gone is fine —
- *  the account has moved on either way. */
-async function dropPhoto(url: string | null): Promise<void> {
-  if (!url) return;
-  try {
-    if (url.startsWith(LOCAL_PREFIX)) await rm(path.join(LOCAL_DIR, path.basename(url)));
-    else if (url.startsWith("https://")) await del(url);
-  } catch {
-    /* already gone */
-  }
-}
-
 export async function setAvatar(formData: FormData): Promise<Result> {
   try {
     const user = await getCurrentUser();
     if (!user) return { ok: false, error: "You are not logged in — refresh the page." };
     const file = formData.get("photo");
     if (!(file instanceof File)) return { ok: false, error: "Choose a photo." };
-    const bad = avatarFileError(file.type, file.size);
-    if (bad) return { ok: false, error: bad };
-
-    const name = `u${user.id}-${Date.now()}${AVATAR_TYPES[file.type]}`;
+    // the type is what the bytes are, not what the browser said
     const bytes = Buffer.from(await file.arrayBuffer());
-    let url: string;
-    if (process.env.BLOB_READ_WRITE_TOKEN) {
-      // an unguessable URL — the app itself stays behind the login
-      const blob = await put(`avatars/${name}`, bytes, { access: "public", contentType: file.type, addRandomSuffix: true });
-      url = blob.url;
-    } else if (process.env.VERCEL) {
+    const type = sniffImage(new Uint8Array(bytes.subarray(0, SNIFF_BYTES))) ?? "";
+    const bad = avatarFileError(type, bytes.length);
+    if (bad) return { ok: false, error: bad };
+    if (!process.env.BLOB_READ_WRITE_TOKEN && process.env.VERCEL) {
       // the server's disk does not survive a deployment there
       return { ok: false, error: "Photo storage is not configured — ask the admin." };
-    } else {
-      await mkdir(LOCAL_DIR, { recursive: true });
-      await writeFile(path.join(LOCAL_DIR, name), bytes);
-      url = `${LOCAL_PREFIX}${name}`;
     }
+    const url = await storeChecked("avatars", AVATAR_TYPES[type], bytes, type);
 
     const before = user.avatarUrl;
     await prisma.user.update({ where: { id: user.id }, data: { avatarUrl: url } });
-    await dropPhoto(before);
+    await dropStored(before);
     revalidatePath("/", "layout");
     return { ok: true };
   } catch (e) {
@@ -75,7 +51,7 @@ export async function removeAvatar(): Promise<Result> {
     if (!user) return { ok: false, error: "You are not logged in — refresh the page." };
     if (!user.avatarUrl) return { ok: true };
     await prisma.user.update({ where: { id: user.id }, data: { avatarUrl: null } });
-    await dropPhoto(user.avatarUrl);
+    await dropStored(user.avatarUrl);
     revalidatePath("/", "layout");
     return { ok: true };
   } catch (e) {

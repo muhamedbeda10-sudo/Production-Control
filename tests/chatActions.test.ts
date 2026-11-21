@@ -25,11 +25,18 @@ const h = vi.hoisted(() => {
   };
 });
 
+/** A file's bytes: these first, then zeros. */
+function bytes(n: number, head: string): Uint8Array<ArrayBuffer> {
+  const b = new Uint8Array(n);
+  b.set(new TextEncoder().encode(head).slice(0, n));
+  return b;
+}
+
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.getCurrentUser }));
 vi.mock("@/lib/server/realtimeBroadcast", () => ({ broadcast: h.broadcast }));
-vi.mock("@vercel/blob", () => ({ put: h.blobPut }));
+vi.mock("@vercel/blob", async (orig) => ({ ...(await orig<typeof import("@vercel/blob")>()), put: h.blobPut }));
 
 import {
   sendChatMessage, openChatThread, pollChat,
@@ -71,7 +78,7 @@ beforeEach(() => {
   h.prisma.chatGroupMember.deleteMany.mockResolvedValue({ count: 1 });
   h.prisma.chatGroupMember.count.mockResolvedValue(2);
   h.prisma.chatMessageHide.createMany.mockResolvedValue({ count: 0 });
-  h.blobPut.mockResolvedValue({ url: "https://blob.example/chat/x" });
+  h.blobPut.mockResolvedValue({ url: "https://store.private.blob.vercel-storage.com/chat/x.pdf", pathname: "chat/x.pdf" });
 });
 
 describe("sendChatMessage — direct", () => {
@@ -111,17 +118,28 @@ describe("sendChatMessage — direct", () => {
     expect(h.prisma.chatMessage.create).not.toHaveBeenCalled();
   });
 
-  it("uploads whitelisted files to blob storage and stores their metadata", async () => {
+  it("uploads whitelisted files to the PRIVATE blob store and stores the app's own address", async () => {
     h.prisma.chatMessage.create.mockResolvedValue({ id: 9, fromId: 1, toId: 2, groupId: null, body: "", mo: null, createdAt: NOW });
-    const pdf = new File([new Uint8Array(100)], "report.pdf", { type: "application/pdf" });
+    // sent as text/html: the server types it by its bytes, never by the browser's word
+    const pdf = new File([bytes(100, "%PDF-1.7")], "report.pdf", { type: "text/html" });
 
     const res = await sendChatMessage(form({ to: "2", body: "" }, [pdf]));
 
     expect(res.ok).toBe(true);
+    expect(h.blobPut).toHaveBeenCalledWith(expect.stringMatching(/^chat\/.*\.pdf$/), expect.any(Buffer), expect.objectContaining({ access: "private", contentType: "application/pdf" }));
     const stored = JSON.parse(h.prisma.chatMessage.create.mock.calls[0][0].data.attachments);
     expect(stored).toEqual([
-      { url: "https://blob.example/chat/x", name: "report.pdf", size: 100, type: "application/pdf" },
+      { url: "/files/chat/x.pdf", name: "report.pdf", size: 100, type: "application/pdf" },
     ]);
+  });
+
+  it("refuses a file whose bytes are not what its name says", async () => {
+    const page = new File([bytes(60, "<html><script>alert(1)</script>")], "invoice.pdf", { type: "application/pdf" });
+    const res = await sendChatMessage(form({ to: "2", body: "" }, [page]));
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/not a real PDF/);
+    expect(h.blobPut).not.toHaveBeenCalled();
+    expect(h.prisma.chatMessage.create).not.toHaveBeenCalled();
   });
 
   it("rejects file types outside the whitelist and files over 10 MB", async () => {
@@ -163,7 +181,7 @@ describe("sendChatMessage — direct", () => {
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
     vi.stubEnv("VERCEL", "1");
     h.prisma.chatMessage.create.mockResolvedValue({ id: 10, fromId: 1, toId: 2, groupId: null, body: "", mo: null, createdAt: NOW });
-    const img = new File([new Uint8Array([1, 2, 3])], "photo.jpg", { type: "image/jpeg" });
+    const img = new File([new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3])], "photo.jpg", { type: "image/jpeg" });
 
     const res = await sendChatMessage(form({ to: "2", body: "" }, [img]));
 
@@ -172,7 +190,7 @@ describe("sendChatMessage — direct", () => {
     expect(h.blobPut).not.toHaveBeenCalled();
 
     // documents cannot inline — clear refusal instead of a lost file
-    const pdf = new File([new Uint8Array(10)], "doc.pdf", { type: "application/pdf" });
+    const pdf = new File([bytes(10, "%PDF-")], "doc.pdf", { type: "application/pdf" });
     expect((await sendChatMessage(form({ to: "2", body: "" }, [pdf]))).ok).toBe(false);
   });
 });
