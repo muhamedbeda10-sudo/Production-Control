@@ -9,7 +9,7 @@
 // its pieces still owed per station: Cut → Welding → Finishing) and its
 // trailing station rates — the same inputs the forecast and the simulator use.
 
-import { ETA_STAGES, etaQueueOrder, forecastEta, forecastEtaQueued, type EtaOrder, type EtaStage } from "./eta";
+import { ETA_STAGES, type EtaStage } from "./eta";
 import { countWorkingDaysISO, dateForOffsetISO, offsetForDateISO, type WhatIfInputs, type WhatIfJob, type WiStage } from "./whatif";
 import { addDaysISO as addDays, weekStartISO } from "./dateSlicer";
 import { round1 as r1 } from "./shifts";
@@ -515,68 +515,6 @@ export function withCumulative<T extends { hours: number }>(rows: readonly T[]):
     cum += r.hours;
     return { ...r, share: total > 0 ? r2(r.hours / total) : 0, cumShare: total > 0 ? r2(cum / total) : 0, vital: total > 0 && before / total < 0.8 };
   });
-}
-
-// ---------------------------------------------------------------- rush order
-
-export interface RushJob {
-  id: string;
-  item: string;
-  qty: number;
-  perPc: Record<ControlStage, number>;
-}
-
-export interface RushPlacement { finishDays: number | null; finishISO: string | null; feasible: boolean | null; pushed: PushedJob[] }
-
-export interface RushOutcome {
-  /** Where the new order lands queued by its due date, and rushed to the front. */
-  atDuePosition: RushPlacement;
-  expedited: RushPlacement;
-  requestedISO: string;
-  blockedBy: ControlStage | null;
-}
-
-export interface PushedJob { id: string; mo: string; dueISO: string | null; beforeISO: string | null; afterISO: string | null; nowLate: boolean }
-
-const asOrder = (j: WhatIfJob): EtaOrder => ({ id: j.id, dueISO: j.dueISO, hours: { cut: stageHours(j, "cut"), weld: stageHours(j, "weld"), finish: stageHours(j, "finish") } });
-
-/** Would a new order make its date? Queue it by its due date (how the floor
- *  works today) and again at the front (expedited); each with the jobs it
- *  delays and those it makes late. Nothing is changed. */
-export function simulateRush(inputs: Pick<WhatIfInputs, "jobs" | "rates" | "todayISO" | "holidayISOs">, rush: readonly RushJob[], requestedISO: string): RushOutcome {
-  const cal = plantCalendar(inputs.todayISO, new Set(inputs.holidayISOs));
-  const toISO = (d: number | null) => (d === null ? null : cal.dateFor(d));
-  const base = inputs.jobs.map(asOrder);
-  // today's forecast of each job, as the model already holds it
-  const baseline = new Map(inputs.jobs.map((j) => [j.id, j.blockedBy ? null : j.baselineDays]));
-  const extra: EtaOrder[] = rush.map((j) => ({ id: j.id, dueISO: requestedISO, hours: { cut: j.qty * j.perPc.cut, weld: j.qty * j.perPc.weld, finish: j.qty * j.perPc.finish } }));
-  const extraIds = new Set(extra.map((e) => e.id));
-  const reqOffset = cal.offsetOf(requestedISO);
-  const meta = new Map(inputs.jobs.map((j) => [j.id, j]));
-
-  const read = (results: { id: string; days: number | null; blockedBy: ControlStage | null }[]): { placement: RushPlacement; blocked: ControlStage | null } => {
-    const mine = results.filter((r) => extraIds.has(r.id));
-    const blocked = mine.find((r) => r.blockedBy)?.blockedBy ?? null;
-    const finish = blocked ? null : Math.max(0, ...mine.map((r) => r.days ?? 0));
-    const pushed: PushedJob[] = [];
-    for (const r of results) {
-      if (extraIds.has(r.id)) continue;
-      const before = baseline.get(r.id) ?? null;
-      if (before === null || r.days === null || r.days <= before + 1e-9) continue;
-      const j = meta.get(r.id)!;
-      const beforeISO = toISO(before), afterISO = toISO(r.days);
-      if (beforeISO === afterISO) continue; // the same day — not a delay anyone sees
-      const due = j.dueISO ? cal.offsetOf(j.dueISO) : null;
-      pushed.push({ id: r.id, mo: j.mo, dueISO: j.dueISO, beforeISO, afterISO, nowLate: due !== null && Math.ceil(before) <= due && Math.ceil(r.days) > due });
-    }
-    pushed.sort((a, b) => Number(b.nowLate) - Number(a.nowLate) || dueOrder(a, b));
-    return { placement: { finishDays: r1n(finish), finishISO: toISO(finish), feasible: finish === null ? null : Math.ceil(finish) <= reqOffset, pushed }, blocked };
-  };
-
-  const atDue = read(forecastEta([...base, ...extra], inputs.rates));
-  // the new order at the front of the queue, the rest in today's order (by due date)
-  const front = read(forecastEtaQueued([...extra, ...[...base].sort(etaQueueOrder)], inputs.rates));
-  return { atDuePosition: atDue.placement, expedited: front.placement, requestedISO, blockedBy: atDue.blocked };
 }
 
 // ---------------------------------------------------------------- release checklist

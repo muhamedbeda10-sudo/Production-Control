@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pctText, plantCalendar, dispatchByCurrentStation, windowLoad, stationEvidence, queueNow, stagePerPc, arrivedPcs, compareByRule, criticalRatio, dispatchList, dispatchRow, ioBacklog, ioReport, loadPct, loadProfile, loadStatus, pastPlantWeeks, plantWeeks, rankConstraint, releaseChecklist, simulateRush, slackTime, workDaysLeft, workingDaysToDue, withCumulative, type ConstraintEvidence, type DispatchRow } from "./planningControl";
+import { pctText, plantCalendar, dispatchByCurrentStation, windowLoad, stationEvidence, queueNow, stagePerPc, arrivedPcs, compareByRule, criticalRatio, dispatchList, dispatchRow, ioBacklog, ioReport, loadPct, loadProfile, loadStatus, pastPlantWeeks, plantWeeks, rankConstraint, releaseChecklist, slackTime, workDaysLeft, workingDaysToDue, withCumulative, type ConstraintEvidence, type DispatchRow } from "./planningControl";
 import type { WhatIfJob } from "./whatif";
 
 const job = (id: string, o: Partial<WhatIfJob> = {}): WhatIfJob => ({
@@ -212,31 +212,6 @@ describe("the constraint and the Pareto", () => {
   it("ranks causes with their running share and the vital few", () => {
     const r = withCumulative([{ code: "B", hours: 2 }, { code: "A", hours: 6 }, { code: "C", hours: 2 }]);
     expect(r.map((x) => [x.code, x.share, x.cumShare, x.vital])).toEqual([["A", 0.6, 0.6, true], ["B", 0.2, 0.8, true], ["C", 0.2, 1, false]]);
-  });
-});
-
-describe("a rush order", () => {
-  // A's forecast today: welding day 0–1, finishing 1–2
-  const inputs = { todayISO: TODAY, holidayISOs: [], rates: { cut: 10, weld: 10, finish: 10 }, jobs: [job("A|TN", { dueISO: "2026-10-29", left: { cut: 0, weld: 10, finish: 10 }, perPc: { cut: 1, weld: 1, finish: 1 }, baselineDays: 2 })] };
-  const rush = [{ id: "NEW|TN", item: "TN", qty: 10, perPc: { cut: 1, weld: 1, finish: 1 } }];
-  it("queued by its date behind the earlier order, and expedited ahead of it", () => {
-    const r = simulateRush(inputs, rush, "2026-11-02");
-    // A: weld 1 day, finish 1 day → day 2. NEW: cut 0–1, weld 1–2 (after A), finish 2–3
-    expect(r.atDuePosition).toMatchObject({ finishDays: 3, feasible: true, pushed: [] });
-    // expedited, the queue is strict: NEW welds 1–2 first, so A waits and finishes on day 4 — past its date
-    expect(r.expedited).toMatchObject({ finishDays: 3, pushed: [{ mo: "A", beforeISO: "2026-10-28", afterISO: "2026-10-31", nowLate: true }] });
-    expect(r.blockedBy).toBeNull();
-  });
-  it("an order that cannot make it, and the jobs it would push", () => {
-    const big = [{ id: "NEW|TN", item: "TN", qty: 50, perPc: { cut: 0, weld: 1, finish: 1 } }];
-    const r = simulateRush(inputs, big, "2026-10-28");
-    expect(r.atDuePosition.feasible).toBe(false);
-    expect(r.expedited.pushed[0]).toMatchObject({ mo: "A", nowLate: true });
-  });
-  it("no pace at a station needed: blocked, no date", () => {
-    const r = simulateRush({ ...inputs, rates: { cut: 0, weld: 10, finish: 10 } }, rush, "2026-11-02");
-    expect(r.blockedBy).toBe("cut");
-    expect(r.atDuePosition).toMatchObject({ finishDays: null, feasible: null });
   });
 });
 

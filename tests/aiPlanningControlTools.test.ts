@@ -24,9 +24,7 @@ vi.mock("@/lib/server/planningControl", async () => {
 import type { User } from "@prisma/client";
 import type { WhatIfInputs, WhatIfJob } from "@/lib/domain/whatif";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
-import {
-  checkReleaseReadinessTool, getDelayParetoTool, getDispatchListTool, getIoReportTool, getLoadProfileTool, identifyBottleneckTool, simulateRushOrderTool,
-} from "@/lib/server/ai/tools/planningControl";
+import { checkReleaseReadinessTool, getDelayParetoTool, getDispatchListTool, getIoReportTool, getLoadProfileTool, identifyBottleneckTool } from "@/lib/server/ai/tools/planningControl";
 import { checkToolInput, toolsFor } from "@/lib/server/ai/tools";
 
 const job = (id: string, o: Partial<WhatIfJob> = {}): WhatIfJob => ({
@@ -40,7 +38,6 @@ const inputs: WhatIfInputs = {
   coverage: { openOrders: 3, heldOrders: 1, pendingQuantityOrders: 0, missingTimes: [{ mo: "C", bom: "B2", item: "CB" }], unpricedPlanPieces: 0, totalPlanPieces: 0 },
 };
 const ctx: ToolCtx = { user: { id: 1, name: "Sara" } as User, hidden: new Set(), now: new Date("2026-10-27T08:00:00Z"), todayISO: "2026-10-27", conversationId: 1 };
-const lv: ToolCtx = { ...ctx, line: "LV" };
 const json = (r: { text: string }) => JSON.parse(r.text);
 
 beforeEach(() => {
@@ -59,17 +56,9 @@ beforeEach(() => {
 describe("the planning-control tools", () => {
   it("are read tools every person with the screens gets, closed with their screen", () => {
     const names = toolsFor({ hidden: new Set() }).map((t) => t.name);
-    for (const n of ["get_dispatch_list", "get_load_profile", "get_io_report", "identify_bottleneck", "get_delay_pareto", "check_release_readiness", "simulate_rush_order"]) expect(names).toContain(n);
+    for (const n of ["get_dispatch_list", "get_load_profile", "get_io_report", "identify_bottleneck", "get_delay_pareto", "check_release_readiness"]) expect(names).toContain(n);
+    expect(names).not.toContain("simulate_rush_order");
     expect(toolsFor({ hidden: new Set(["tracker"]) }).map((t) => t.name)).not.toContain("get_dispatch_list");
-  });
-
-  it("refuse the LV line unless TR is asked for", async () => {
-    for (const [tool, input] of [[getDispatchListTool, { stage: "weld" }], [getLoadProfileTool, {}], [getIoReportTool, { stage: "weld" }], [identifyBottleneckTool, {}], [checkReleaseReadinessTool, { mo: "A" }], [simulateRushOrderTool, { kva: "1000", qty: 2, by: "2026-11-30" }]] as const) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const r = await (tool as any).run(input, lv);
-      expect(r).toMatchObject({ ok: false, text: expect.stringContaining("transformers (TR) only") });
-    }
-    expect((await getLoadProfileTool.run({ line: "TR" }, lv)).ok).toBe(true);
   });
 
   it("dispatch list: CR and slack with the formulas and inputs behind them", async () => {
@@ -163,16 +152,5 @@ describe("the planning-control tools", () => {
     // the nesting is the Material screen's
     const closed = json(await checkReleaseReadinessTool.run({ mo: "A" }, { ...ctx, hidden: new Set(["material"]) }));
     expect(closed.checks.find((c: { check: string }) => c.check === "Nesting / drawings")).toMatchObject({ status: "unknown", detail: expect.stringContaining("Material") });
-  });
-
-  it("rush order: priced by its class, or the missing standard times named", async () => {
-    h.getStdData.mockResolvedValue({ tiers: { 1000: { cut: 4, weld: 8, shb: 2, paint: 2 } }, fgMap: {}, centre: {} });
-    const j = json(await simulateRushOrderTool.run({ kva: "1000", qty: 2, by: "2026-12-30" }, ctx));
-    expect(j.scope.order).toMatchObject({ kvaClass: 1000, qty: 2, items: ["CF", "TC", "TN", "CB"] });
-    expect(j.atDuePosition.feasible).toBe(true);
-    expect(j.inputs_used.newOrderStdH.weld).toBeGreaterThan(0);
-    h.getStdData.mockResolvedValue({ tiers: {}, fgMap: {}, centre: {} });
-    expect(json(await simulateRushOrderTool.run({ kva: "1000", qty: 2, by: "2026-12-30" }, ctx))).toMatchObject({ insufficientData: true });
-    expect(await simulateRushOrderTool.run({ kva: "1000", qty: 2, by: "2026-10-01" }, ctx)).toMatchObject({ ok: false });
   });
 });

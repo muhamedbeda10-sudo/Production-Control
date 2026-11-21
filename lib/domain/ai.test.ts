@@ -218,10 +218,6 @@ describe("questionContext", () => {
     const base = { askedBy: "Sara", now: new Date("2026-10-26T08:00:00Z") };
     expect(questionContext({ ...base, line: "LV" })).toContain("selected production line is LV panels");
   });
-  it("says when the chat keeps a working what-if", () => {
-    expect(questionContext({ askedBy: "S", now, workingScenario: true })).toContain("This chat keeps a working what-if scenario");
-    expect(questionContext({ askedBy: "S", now })).not.toContain("working what-if");
-  });
 });
 
 describe("hidden screens close their tables to the assistant", () => {

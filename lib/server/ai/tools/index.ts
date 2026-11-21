@@ -6,8 +6,6 @@ import { TRACKER_TOOLS } from "./tracker";
 import { getTrackerSummary } from "./planning";
 import { WORKLIST_TOOLS } from "./worklists";
 import { FLOOR_READ_TOOLS } from "./floorReads";
-import { SIMULATION_REVIEW_TOOLS } from "./simulationReview";
-import { SIMULATOR_TOOLS } from "./simulator";
 import { SHIFT_TOOLS } from "./shifts";
 import { PLANNING_CONTROL_TOOLS } from "./planningControl";
 import { MATERIAL_HISTORY_TOOLS } from "./materialHistory";
@@ -30,7 +28,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS] },
   {
     domain: "planning",
-    tools: [...TRACKER_TOOLS, getTrackerSummary, ...SIMULATOR_TOOLS, ...SIMULATION_REVIEW_TOOLS, ...PLANNING_CONTROL_TOOLS, ...SETUP_TOOLS],
+    tools: [...TRACKER_TOOLS, getTrackerSummary, ...PLANNING_CONTROL_TOOLS, ...SETUP_TOOLS],
   },
   {
     domain: "floor",

@@ -5,16 +5,8 @@ import { toISODate } from "@/lib/domain/dates";
 import { addDaysISO, daysBetweenISO } from "@/lib/domain/dateSlicer";
 import { downtimeByCause, downtimeLabel, isPlannedCode, stopsByMachine } from "@/lib/domain/downtime";
 import { round1 as r1 } from "@/lib/domain/shifts";
-import { itemHoursFor, tierForOrder } from "@/lib/domain/stdEngine";
-import { SHEET_ITEMS } from "@/lib/domain/constants";
-import {
-  BEYOND_CAPACITY, CONTROL_STAGES, CR_ACTION, CR_ON_SCHEDULE, DISPATCH_RULES, LOAD_OVER, LOAD_TIGHT, RULE_TEXT, STAGE_NAME,
-  dispatchByCurrentStation, dispatchList, ioReport, loadProfile, pastPlantWeeks, plantCalendar, queueNow, rankConstraint, releaseChecklist, simulateRush, stagePerPc,
-  stationEvidence, statusCounts, windowLoad, withCumulative,
-  type ControlStage, type DispatchRule, type RushJob,
-} from "@/lib/domain/planningControl";
+import { BEYOND_CAPACITY, CONTROL_STAGES, CR_ACTION, CR_ON_SCHEDULE, DISPATCH_RULES, LOAD_OVER, LOAD_TIGHT, RULE_TEXT, STAGE_NAME, dispatchByCurrentStation, dispatchList, ioReport, loadProfile, pastPlantWeeks, plantCalendar, queueNow, rankConstraint, releaseChecklist, stationEvidence, statusCounts, windowLoad, withCumulative, type ControlStage, type DispatchRule } from "@/lib/domain/planningControl";
 import type { WhatIfInputs } from "@/lib/domain/whatif";
-import { getStdData } from "@/lib/server/standardTimes";
 import { loadHolidays } from "@/lib/server/loads";
 import { getWhatIfInputs } from "@/lib/server/whatif";
 import { getControlInputs, getReleaseFacts, getStationFlows, getStationStops } from "@/lib/server/planningControl";
@@ -127,7 +119,7 @@ export const getLoadProfileTool: ReadTool<LoadInput> = {
   description:
     "The TR load profile: for each station (or one) and each plant week (Saturday–Friday, the current week from today), the standard hours the open work owes by its due dates (infinite loading — what is past due lands in the current week) against the station's capacity: available = Admin capacity in man-hours a day × working days, and demonstrated = its real pace × working days. " +
     `Load % = load ÷ available × 100 — ok under ${LOAD_TIGHT}%, tight to ${LOAD_OVER}%, overloaded past it — plus the load against the demonstrated pace, the running shortfall from this week, the biggest jobs of each week, and the work with no date or due later. ` +
-    "Read it for \"is this month's plan feasible?\", overloaded weeks, and before suggesting overtime or moving orders. Finite loading at the real pace is the forecast: simulate_scenario / plan_for_deadlines.",
+    "Read it for \"is this month's plan feasible?\", overloaded weeks, and before suggesting overtime or moving orders.",
   schema: { type: "object", additionalProperties: false, properties: { weeks: { type: "integer", minimum: 1, maximum: 8, description: "Weeks ahead, the current one included; default 4." }, stage: STAGE, line: LINE } },
   async run(i, ctx) {
     const refusal = lvRefusal(i, ctx); if (refusal) return refusal;
@@ -310,53 +302,4 @@ export const checkReleaseReadinessTool: ReadTool<ReleaseInput> = {
   },
 };
 
-// ---------------------------------------------------------------- rush order
-
-interface RushInput { kva: string; qty: number; by: string; items?: string[]; fgCode?: string; line?: "TR" }
-
-export const simulateRushOrderTool: ReadTool<RushInput> = {
-  kind: "read", name: "simulate_rush_order", title: "Testing a rush order against the plan", tabs: ["simulate"],
-  description:
-    "Can the plant take a NEW transformer order (a KVA class, a quantity, the components — CF, TC, TN, CB by default) and deliver it by a date? The order is priced with the standard times of its class and put on the forecast twice: queued by its due date with today's orders (how the floor works now) and expedited to the front. " +
-    "For each: the projected finish, whether it makes the date, and the orders it delays (before → after, and the ones it makes late). Changes nothing. Read it for \"can we accept 20 × 1000 kVA by the 15th?\"; to rescue the orders it would push out, follow with plan_for_deadlines.",
-  schema: { type: "object", additionalProperties: false, required: ["kva", "qty", "by"], properties: {
-    kva: { type: "string", minLength: 1, maxLength: 20, description: "The transformer's rating in kVA, e.g. 1000." },
-    qty: { type: "integer", minimum: 1, maximum: 1000 },
-    by: { type: "string", format: "date", description: "The date asked for, YYYY-MM-DD." },
-    items: { type: "array", minItems: 1, maxItems: 4, items: { type: "string", enum: [...SHEET_ITEMS] } },
-    fgCode: { type: "string", maxLength: 60, description: "The FG code when known — it picks the class more exactly than the kVA." },
-    line: LINE,
-  } },
-  async run(i, ctx) {
-    const refusal = lvRefusal(i, ctx); if (refusal) return refusal;
-    if (i.by < ctx.todayISO) return { ok: false, text: "The date asked for has already passed." };
-    const [inputs, std] = await Promise.all([getWhatIfInputs(), getStdData()]);
-    const tier = tierForOrder(std, { kva: i.kva, fgCode: i.fgCode ?? null });
-    if (tier === null) return { ok: true, text: toJson({ insufficientData: true, missing: ["standard times for this kVA class"], note: "No standard-time class matches this rating; add it on Admin → Standard times before the order can be priced." }) };
-    const per = itemHoursFor(std, tier);
-    const items = i.items?.length ? [...new Set(i.items)] : [...SHEET_ITEMS];
-    const rush: RushJob[] = items.flatMap((item) => {
-      const p = per[item];
-      return p ? [{ id: `NEW|${item}`, item, qty: i.qty, perPc: stagePerPc(p) }] : [];
-    });
-    if (!rush.length) return { ok: true, text: toJson({ insufficientData: true, missing: ["standard times for the components asked"] }) };
-    const outcome = simulateRush(inputs, rush, i.by);
-    const hours = Object.fromEntries(CONTROL_STAGES.map((s) => [s, r1(rush.reduce((a, j) => a + j.qty * j.perPc[s], 0))]));
-    const cap = (o: typeof outcome.atDuePosition) => ({ ...o, pushedCount: o.pushed.length, madeLate: o.pushed.filter((p) => p.nowLate).length, pushed: o.pushed.slice(0, 15) });
-    return {
-      ok: true,
-      text: toJson({
-        scope: { line: "TR", order: { kvaClass: tier, qty: i.qty, items, requestedISO: i.by } },
-        inputs_used: { ...inputsUsed(inputs), newOrderStdH: hours },
-        atDuePosition: cap(outcome.atDuePosition),
-        expedited: cap(outcome.expedited),
-        blockedBy: outcome.blockedBy,
-        coverage: coverageOf(inputs),
-        assumptions: [...BASE_ASSUMPTIONS, "Material for the new order is assumed available on day one — check it.", "A what-if only: nothing is booked. Accepting it, or moving a customer date, is a decision for planning and sales management."],
-      }),
-      links: [dashboardLink, ...orderLinks(outcome.expedited.pushed.map((p) => p.mo))],
-    };
-  },
-};
-
-export const PLANNING_CONTROL_TOOLS = [getDispatchListTool, getLoadProfileTool, getIoReportTool, identifyBottleneckTool, getDelayParetoTool, checkReleaseReadinessTool, simulateRushOrderTool] as const;
+export const PLANNING_CONTROL_TOOLS = [getDispatchListTool, getLoadProfileTool, getIoReportTool, identifyBottleneckTool, getDelayParetoTool, checkReleaseReadinessTool] as const;

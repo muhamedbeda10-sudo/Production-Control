@@ -9,7 +9,6 @@ import { aiPageContext } from "@/lib/domain/aiScreen";
 import { getActiveLine } from "@/lib/server/line";
 import { reserveChatTurn } from "@/lib/server/ai/chatReservation";
 import { factoryDayISO } from "@/lib/domain/dates";
-import type { WorkingScenario } from "@/lib/server/ai/tools/types";
 import { chatPlan } from "@/lib/domain/aiAnswer";
 import { sendableToday, trimHistory } from "@/lib/domain/aiHistory";
 
@@ -23,8 +22,7 @@ import { sendableToday, trimHistory } from "@/lib/domain/aiHistory";
 // The assistant only reads and answers: its tools read, and it changes
 // nothing. Each question runs on the chat's model and effort, the owner's for
 // everyone (AI assistant settings → Models; lib/domain/aiAnswer chatPlan).
-// The chat's working what-if (keep_scenario) is read off the conversation
-// and handed to the tools. The access and the month's caps are checked before
+// The access and the month's caps are checked before
 // anything is spent; the question, the answer and what it cost are kept when
 // it ends.
 
@@ -93,13 +91,9 @@ export async function POST(request: Request) {
     // (lib/domain/aiHistory) — the chat as kept is not touched
     const kept = (existing?.messages ?? []).map((m) => ({ role: m.role as AiMessageParam["role"], content: m.content as unknown as AiMessageParam["content"] }));
     const history: AiMessageParam[] = trimHistory(sendableToday(kept, new Set(tools.map((t) => t.name))));
-    // the what-if this chat is working on (read against today's jobs only
-    // where a tool starts from it) — none for someone the what-ifs are closed to
-    const working: WorkingScenario = { scenario: hidden.has("simulate") ? null : (existing?.scenario ?? null) };
     const context = questionContext({
       askedBy: user.name,
       now,
-      workingScenario: working.scenario !== null,
       line,
     });
 
@@ -130,7 +124,7 @@ export async function POST(request: Request) {
           history,
           question: questionMessages(question, context, page),
           tools,
-          ctx: { user, hidden, now, todayISO: factoryDayISO(now), conversationId: conversation.id, working, line, page },
+          ctx: { user, hidden, now, todayISO: factoryDayISO(now), conversationId: conversation.id, line, page },
           events: {
             status: (text) => send({ type: "status", text }),
             step: (step) => send({ type: "step", ...step }),
