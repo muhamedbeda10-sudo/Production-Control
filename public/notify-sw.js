@@ -1,6 +1,5 @@
 // Service worker for notifications only — no caching, no offline.
-// It shows two kinds: the ones the open app raises itself (a chat message)
-// and the pushes the server sends with the app closed (the
+// It shows the pushes the server sends with the app closed (the
 // assistant's inbox). Clicking one focuses the app's open tab — telling it
 // what was clicked, or taking it to the page the push names — and with no tab
 // open it opens one.

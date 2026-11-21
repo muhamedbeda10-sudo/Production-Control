@@ -301,9 +301,9 @@ describe("the line a screen opens on for a person", () => {
 });
 
 describe("accessStamp — when an open page redraws its bar", () => {
-  const base = { isAdmin: false, isOwner: false, perms: "cut.edit,lv.punching", hiddenTabs: "orders,chat" };
+  const base = { isAdmin: false, isOwner: false, perms: "cut.edit,lv.punching", hiddenTabs: "orders,handover" };
   it("reads the same for the same access, whatever the order it is stored in", () => {
-    expect(accessStamp(base)).toBe(accessStamp({ ...base, perms: "lv.punching,cut.edit", hiddenTabs: "chat,orders" }));
+    expect(accessStamp(base)).toBe(accessStamp({ ...base, perms: "lv.punching,cut.edit", hiddenTabs: "handover,orders" }));
     // an old key reads as the one it became
     expect(accessStamp({ ...base, perms: "tracker.cut,lv.punching" })).toBe(accessStamp(base));
   });

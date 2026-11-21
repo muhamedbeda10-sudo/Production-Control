@@ -62,7 +62,7 @@ describe("the suggestions on an empty chat", () => {
   });
 });
 
-describe("an answer as the team chat takes it", () => {
+describe("an answer as plain text", () => {
   it("drops charts and follow-ups, and flattens tables and marks", () => {
     const md = "**Ten late**.\n\n| MO | Days |\n|---|---:|\n| 4471 | 3 |\n\n```chart\n{\"type\":\"kpi\"}\n```\n\n> ⚠️ Check it\n\n```followups\n[\"Why?\"]\n```";
     expect(chatTextOf(md)).toBe("Ten late.\n\nMO · Days\n4471 · 3\n\n⚠️ Check it");

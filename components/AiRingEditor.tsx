@@ -4,7 +4,7 @@ import { Fragment, useState } from "react";
 import {
   ArrowDown, ArrowUp, Plus, Search, X,
   BookOpenCheck, Bot, BotMessageSquare, Boxes, CircleDot, CalendarDays, ChartColumnBig, ClipboardCheck, ClipboardList, Factory, HardHat, Inbox, Layers,
-  LayoutDashboard, MessagesSquare, PackageMinus, Rotate3d, Route, SlidersHorizontal, History, Sparkles, Table2, Timer, Users, Warehouse, Wrench, type LucideIcon,
+  LayoutDashboard, PackageMinus, Rotate3d, Route, SlidersHorizontal, History, Sparkles, Table2, Timer, Users, Warehouse, Wrench, type LucideIcon,
 } from "lucide-react";
 import { QUICK_ICON } from "@/components/AiQuickActions";
 import { LaserCutterIcon, PowderCoatIcon, WeekPlanIcon, WeldingIcon } from "@/components/icons";
@@ -29,7 +29,7 @@ const PAGE_ICON: Record<RingPageId, PageIcon> = {
   shifts: ClipboardCheck, downtime: Wrench,
   cut: LaserCutterIcon, welding: WeldingIcon, shotblast: Sparkles, painting: PowderCoatIcon,
   "lv-punching": LaserCutterIcon, "lv-bending": LaserCutterIcon, "lv-painting": PowderCoatIcon,
-  chat: MessagesSquare, inbox: Inbox, trace: Route, ai: BotMessageSquare,
+  inbox: Inbox, trace: Route, ai: BotMessageSquare,
   orders: ClipboardList, import: WeekPlanIcon, calendar: CalendarDays, settings: SlidersHorizontal, history: History,
   workers: HardHat, machines: Factory, "standard-times": Timer, users: Users, "ai-settings": Bot,
 };

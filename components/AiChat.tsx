@@ -1126,7 +1126,7 @@ function Answer({
             )}
             {turn.text && <AiPrintButton title={title} text={printable} asked={question} className="text-xs" />}
             {turn.text && !turn.error && (
-              <button type="button" className="btn btn-ghost btn-sm text-xs" onClick={() => setSharing(true)} title="Send this answer to a colleague's inbox or the team chat, or keep it in your inbox">
+              <button type="button" className="btn btn-ghost btn-sm text-xs" onClick={() => setSharing(true)} title="Send this answer to a colleague's inbox, or keep it in your inbox">
                 <Share2 size={13} /> Share
               </button>
             )}

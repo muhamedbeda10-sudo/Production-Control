@@ -312,7 +312,7 @@ export function chatIdsOf(ids: unknown): number[] {
  *  app, no protocol-relative or control characters. */
 export const safeHref = (href: string) => href.startsWith("/") && !href.startsWith("//") && !/[\\\u0000-\u001f\u007f]/.test(href) && href.length <= 500;
 
-/** An answer as plain text for the team chat: no chart or follow-up
+/** An answer as plain text (a saved report's title): no chart or follow-up
  *  blocks, the Markdown marks off, a table as lines. */
 export function chatTextOf(markdown: string): string {
   return withoutFollowups(markdown)
