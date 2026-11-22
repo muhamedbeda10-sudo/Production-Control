@@ -273,6 +273,31 @@ export function closeoutSameKey(e: Pick<CloseoutEntryView, "dateISO" | "soi" | "
   ].join("|");
 }
 
+/** The rows with one SOI drawn together: each SOI holds the place of its
+ *  first row and its other rows (another day, another item) follow right
+ *  under it, in their own order. Rows with no SOI stay where they were. */
+export function clusterBySoi(entries: readonly CloseoutEntryView[]): CloseoutEntryView[] {
+  const key = (e: CloseoutEntryView) => (e.soi ?? "").trim().toUpperCase();
+  const bySoi = new Map<string, CloseoutEntryView[]>();
+  for (const e of entries) {
+    const k = key(e);
+    if (!k) continue;
+    const list = bySoi.get(k);
+    if (list) list.push(e); else bySoi.set(k, [e]);
+  }
+  if (bySoi.size === 0 || [...bySoi.values()].every((l) => l.length === 1)) return [...entries];
+  const out: CloseoutEntryView[] = [];
+  const done = new Set<string>();
+  for (const e of entries) {
+    const k = key(e);
+    if (!k) { out.push(e); continue; }
+    if (done.has(k)) continue;
+    done.add(k);
+    out.push(...bySoi.get(k)!);
+  }
+  return out;
+}
+
 /** The rows of one closing, as the log draws them. */
 export interface CloseoutGroup {
   key: string;
