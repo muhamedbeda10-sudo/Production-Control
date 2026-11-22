@@ -11,7 +11,7 @@ import { formatDate, formatDateTime } from "@/lib/domain/format";
 import { IconTag } from "@/components/Badge";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, Fragment, type MouseEvent as ReactMouseEvent } from "react";
-import { CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, CLOSEOUT_OPEN_STATUS, CLOSEOUT_DONE_STATUS, CLOSEOUT_CANCELLED_STATUS, CANCEL_NEEDS_NOTE, cancelLocked, reasonNotes, isCancelledStatus, isDoneStatus, isOpenStatus, EMPTY_CLOSEOUT_FILTERS, parseStoredCloseoutFilters, filterCloseoutEntries, groupCloseoutEntries, splitRowsUnderParents, closeoutItemTotals, closeoutScopeLabel, singleDayOf, type CloseoutEntryView, type CloseoutGroup, type CloseoutTone, type CloseoutFilters } from "@/lib/domain/closeout";
+import { CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, CLOSEOUT_OPEN_STATUS, CLOSEOUT_DONE_STATUS, CLOSEOUT_CANCELLED_STATUS, CANCEL_NEEDS_NOTE, cancelLocked, reasonNotes, isCancelledStatus, isDoneStatus, isOpenStatus, EMPTY_CLOSEOUT_FILTERS, parseStoredCloseoutFilters, filterCloseoutEntries, groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutItemTotals, closeoutScopeLabel, singleDayOf, type CloseoutEntryView, type CloseoutGroup, type CloseoutTone, type CloseoutFilters } from "@/lib/domain/closeout";
 import { LV_PRODUCTS } from "@/lib/domain/lv";
 import { resolveLine, type ProductLine } from "@/lib/domain/lines";
 import { useActiveLine, useLineKey } from "@/components/LineContext";
@@ -704,8 +704,10 @@ export function CloseoutClient({
   const sheet = useSheet(picked, SHEET);
   const shown = sheet.rows;
   // the rows that are the same closing read as one line carrying the total;
-  // a row split from another sits under it
-  const groups = useMemo(() => groupCloseoutEntries(splitRowsUnderParents(shown)), [shown]);
+  // a row split from another sits under it; with no column sorted, the rows
+  // of one SOI sit together (whatever their day or item)
+  const sorted = !!sheet.state.sort;
+  const groups = useMemo(() => groupCloseoutEntries(splitRowsUnderParents(sorted ? shown : clusterBySoi(shown))), [shown, sorted]);
   const showAll = useShowAll();
   const elsewhere = day === "all" ? 0 : Math.max(0, totalRows - entries.length);
   const elsewhereLink = elsewhere > 0 && (

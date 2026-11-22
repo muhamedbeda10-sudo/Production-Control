@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupCloseoutEntries, splitRowsUnderParents, closeoutSameKey, bomOfFgCode, closeoutRowBom, closeoutRowBomLabel, blockedItem, cancelLocked, cancelsOpenRow, reasonNotes, moTypedNote, isCancelledStatus, isOpenStatus, waitsOnSomeone, EMPTY_CLOSEOUT_FILTERS, filterCloseoutEntries, parseStoredCloseoutFilters, isDoneStatus, statusTone, type CloseoutEntryView, closeoutItemTotals, closeoutScopeKey, closeoutScopeLabel, parseCloseoutScope, singleDayOf } from "./closeout";
+import { groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutSameKey, bomOfFgCode, closeoutRowBom, closeoutRowBomLabel, blockedItem, cancelLocked, cancelsOpenRow, reasonNotes, moTypedNote, isCancelledStatus, isOpenStatus, waitsOnSomeone, EMPTY_CLOSEOUT_FILTERS, filterCloseoutEntries, parseStoredCloseoutFilters, isDoneStatus, statusTone, type CloseoutEntryView, closeoutItemTotals, closeoutScopeKey, closeoutScopeLabel, parseCloseoutScope, singleDayOf } from "./closeout";
 
 describe("status and notes helpers", () => {
   it("colours a status by what it means", () => {
@@ -332,6 +332,24 @@ describe("splitRowsUnderParents", () => {
     const rows = [row(7, 1), row(2, null)];
     expect(splitRowsUnderParents(rows).map((r) => r.id)).toEqual([7, 2]);
     expect(splitRowsUnderParents([row(2, null), row(3, null)]).map((r) => r.id)).toEqual([2, 3]);
+  });
+});
+
+describe("clusterBySoi", () => {
+  const row = (id: number, soi: string | null, over: Partial<CloseoutEntryView> = {}): CloseoutEntryView => ({
+    id, dateISO: "2026-11-21", soi, fgCode: "FB-058-12008E14M14", product: "Tank", closeoutMo: "",
+    qty: 1, status: "MO to be close", tone: "muted", done: false, doneAtISO: null, version: "", recordedBy: null, by: null, source: "manual", fgGuessed: false, mo: null, line: "TR", splitFromId: null, bom: { boms: [], via: null }, notes: [], ...over,
+  });
+  it("draws the rows of one SOI under its first row, whatever their day or item", () => {
+    const rows = [
+      row(1, "S01189-1", { product: "Top Cover" }), row(2, "S01318-1"), row(3, " s01189-1 ", { product: "Cable Box", dateISO: "2026-11-19" }),
+      row(4, null), row(5, "S01318-1"), row(6, "S01330-13"),
+    ];
+    expect(clusterBySoi(rows).map((r) => r.id)).toEqual([1, 3, 2, 5, 4, 6]);
+  });
+  it("leaves the order alone when no SOI repeats", () => {
+    const rows = [row(2, "A"), row(1, null), row(3, "B"), row(4, null)];
+    expect(clusterBySoi(rows).map((r) => r.id)).toEqual([2, 1, 3, 4]);
   });
 });
 
