@@ -80,6 +80,7 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 - **`atc-app`**: التطبيق، على `https://atc.bedaaps.tech`، بيسمع على بورت 3000، والـ health check على `/login`.
 - **`atc-db`**: PostgreSQL 17، مش مفتوحة على الإنترنت. التطبيق بيكلّمها بـ `DATABASE_URL` و`DIRECT_URL`.
 - **`n8n`** و**`edge-auth`** (بوابة الباسورد، تحت).
+- **`atc-sql`**: أداة pgweb على `https://db.bedaaps.tech`، بوابة SQL على `atc-db` عليها Basic Auth (يوزر `claude`، والباسورد في متغير `PGWEB_AUTH_PASS` بتاعها). Claude بيستخدمها من جلسات الويب (`POST /api/query`) لأن الجلسات دي مش بتقدر تفتح اتصال Postgres مباشر. بتدي تحكم كامل في الداتابيز: وقّفها من Coolify لما متحتاجهاش.
 
 متغيرات `atc-app` (من Coolify → الخدمة → Environment Variables، وبعد أي تعديل → Redeploy):
 | المتغير | لازمته |
