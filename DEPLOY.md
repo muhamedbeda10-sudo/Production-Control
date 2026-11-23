@@ -81,6 +81,7 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 - **`atc-db`**: PostgreSQL 17، مش مفتوحة على الإنترنت. التطبيق بيكلّمها بـ `DATABASE_URL` و`DIRECT_URL`.
 - **`n8n`** و**`edge-auth`** (بوابة الباسورد، تحت).
 - **`atc-sql`**: أداة pgweb على `https://db.bedaaps.tech`، بوابة SQL على `atc-db` عليها Basic Auth (يوزر `claude`، والباسورد في متغير `PGWEB_AUTH_PASS` بتاعها). Claude بيستخدمها من جلسات الويب (`POST /api/query`) لأن الجلسات دي مش بتقدر تفتح اتصال Postgres مباشر. بتدي تحكم كامل في الداتابيز: وقّفها من Coolify لما متحتاجهاش.
+- **Claude Code على السيرفر** (مش في Coolify): خدمة systemd اسمها `claude-rc` بتشغّل `claude remote-control` في `/srv/atc-ops` (فيه `CLAUDE.md` بأوامر الداتابيز واللوجز). بتظهر في claude.ai/code باسم **ATC Server**، وأي شغل فيها بيتنفّذ على السيرفر نفسه. بتاخد حوالي 200 ميجا رامات. إيقاف: `systemctl disable --now claude-rc`.
 
 متغيرات `atc-app` (من Coolify → الخدمة → Environment Variables، وبعد أي تعديل → Redeploy):
 | المتغير | لازمته |
