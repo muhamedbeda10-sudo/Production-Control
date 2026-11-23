@@ -2,11 +2,13 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/server/auth";
 import { LoginForm } from "./LoginForm";
+import { Transformer } from "./Transformer";
 
 export const metadata = { title: "Sign in — Steel Fabrication" };
 
 // The door, split in two on a laptop: the company's side in the sidebar's
-// slate — the logo, what this is, the plant's three steps — and the form on
+// slate — the logo, a transformer at work, what this is, the plant's three
+// steps — and the form on
 // the page's own grey. On a phone, the form alone in its card.
 export default async function LoginPage() {
   const user = await getCurrentUser();
@@ -16,6 +18,7 @@ export default async function LoginPage() {
       <aside className="login-brand" aria-hidden>
         <BrandLogo white eager className="w-[210px] h-auto" />
         <div className="login-brand-body">
+          <Transformer />
           <p className="login-kicker">Steel Fabrication · ERP</p>
           <p className="login-headline">Plan, track and close every order — from the cut to the delivery.</p>
           <ul className="login-points">
