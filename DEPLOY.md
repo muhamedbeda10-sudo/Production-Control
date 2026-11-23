@@ -79,8 +79,7 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 السيرفر فيه معالجين بس (2 vCPU)، وعليه في Coolify (`panel.bedaaps.tech`):
 - **`atc-app`**: التطبيق، على `https://atc.bedaaps.tech`، بيسمع على بورت 3000، والـ health check على `/login`.
 - **`atc-db`**: PostgreSQL 17، مش مفتوحة على الإنترنت. التطبيق بيكلّمها بـ `DATABASE_URL` و`DIRECT_URL`.
-- **`n8n`** و**`edge-auth`** (بوابة الباسورد، تحت).
-- **`atc-sql`**: أداة pgweb على `https://db.bedaaps.tech`، بوابة SQL على `atc-db` عليها Basic Auth (يوزر `claude`، والباسورد في متغير `PGWEB_AUTH_PASS` بتاعها). Claude بيستخدمها من جلسات الويب (`POST /api/query`) لأن الجلسات دي مش بتقدر تفتح اتصال Postgres مباشر. بتدي تحكم كامل في الداتابيز: وقّفها من Coolify لما متحتاجهاش.
+- **`n8n`** و**`authelia`** (صفحة الدخول قدام اللوحة وn8n، تحت).
 - **Claude Code على السيرفر** (مش في Coolify): خدمة systemd اسمها `claude-rc` بتشغّل `claude remote-control` في `/srv/atc-ops` (فيه `CLAUDE.md` بأوامر الداتابيز واللوجز). بتظهر في claude.ai/code باسم **ATC Server**، وأي شغل فيها بيتنفّذ على السيرفر نفسه. بتاخد حوالي 200 ميجا رامات. إيقاف: `systemctl disable --now claude-rc`.
 
 متغيرات `atc-app` (من Coolify → الخدمة → Environment Variables، وبعد أي تعديل → Redeploy):
@@ -144,12 +143,13 @@ volume دائم في Coolify (اسمه بينتهي بـ `atc-uploads`)، فال
 محتاج متغير `AUTOMATIONS_TICK_SECRET` (32 حرف أو رقم أو `-` أو `_` على الأقل)، ومفيش حاجة تانية تتظبط.
 - لو المتغير مش موجود، التنظيف بيحصل بس وفيه صفحة من الأبلكيشن مفتوحة في مكان ما، والـ logs بتقول كده أول ما الكونتينر يبدأ.
 
-### بوابة الباسورد قدام n8n ولوحة Coolify
-فيه باسورد إضافي (Basic Auth من Traefik) قدام صفحات الدخول بتاعة `n8n.bedaaps.tech` و`panel.bedaaps.tech`، علشان ما تبقاش مكشوفة على الإنترنت، وعلشان جوجل ما يعلّمش عليها كصفحات خادعة.
-- **n8n:** في الـ labels بتاعة خدمة `n8n` في Coolify. فيه router اسمه `n8n-gate` عليه الباسورد، و`n8n-open` بيسيب المسارات `/webhook*` و`/api/` و`/form` و`/healthz` مفتوحة، لأنها محمية بمفاتيحها.
-- **اللوحة:** خدمة اسمها `edge-auth` في مشروع ATC. فيها router اسمه `panel-gate` عليه الباسورد، ومستثنى منه `/app` (التحديثات اللحظية). وفيه `panel-open` بيسيب `/api` و`/webhooks` مفتوحين، علشان API بتاع Coolify والنشر التلقائي من GitHub.
-- الباسورد متخزن كـ `{SHA}` من غير `$`، لأن Coolify بيبوّظ علامة `$` في الـ labels.
-- **للإلغاء:** امسح خدمة `edge-auth`، وشيل الـ labels من خدمة `n8n`. لو خدمة `edge-auth` وقفت، اللوحة بترجع تشتغل من غير الباسورد، يعني مش هتتقفل برّه.
+### صفحة الدخول قدام n8n ولوحة Coolify (Authelia)
+قدام `panel.bedaaps.tech` و`n8n.bedaaps.tech` فيه صفحة دخول **Authelia** على `https://auth.bedaaps.tech`: يوزر `beda` وباسورد، وبعدهم كود التحقق بخطوتين (TOTP من تطبيق زي Google Authenticator). كده صفحات الدخول بتاعتهم مش مكشوفة على الإنترنت، وجوجل ما يعلّمش عليها كصفحات خادعة.
+- **فين:** خدمة `authelia` في مشروع ATC (الصورة `authelia/authelia:4.39.13`). إعداداتها وقاعدة اليوزرز والأسرار في `/data/authelia` على السيرفر، والـ routers والـ middleware (`authelia-fwd`، forwardAuth) في الـ labels بتاعتها.
+- **اللوحة:** router `panel-sso` عليه Authelia، ومستثنى منه `/app` (التحديثات اللحظية). و`panel-sso-open` بيسيب `/api` و`/webhooks` مفتوحين، علشان API بتاع Coolify والنشر التلقائي من GitHub، و`panel-sso-term` للترمينال (`/terminal/ws`).
+- **n8n:** router `n8n-sso` عليه Authelia، و`n8n-sso-open` بيسيب `/webhook*` و`/api/` و`/form` و`/healthz` مفتوحة، لأنها محمية بمفاتيحها.
+- **لو فقدت الموبايل اللي عليه الكود أو نسيت الباسورد:** من جلسة **ATC Server** اطلب تصفير الـ TOTP أو تغيير الباسورد (الملفات في `/data/authelia`).
+- **لو خدمة `authelia` وقفت:** اللوحة وn8n مش هيفتحوا (الـ forwardAuth مش هيلاقي حد يرد). شغّلها تاني من جلسة **ATC Server** (`docker start` للكونتينر) أو من الـ API بتاع Coolify (`POST /api/v1/services/<uuid>/start`)، لأن `/api` مفتوح. لو الخدمة اتمسحت، الـ routers بتتمسح معاها واللوحة بترجع تشتغل من غير حماية.
 
 ### الإشعارات على الموبايل
 مافيش حاجة تتظبط: مفاتيح الـ push بتتعمل لوحدها أول مرة وبتتحفظ مشفّرة. كل واحد بيفعّلها لنفسه على كل
