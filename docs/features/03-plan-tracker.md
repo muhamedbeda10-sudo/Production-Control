@@ -50,6 +50,16 @@ The sheet (both lines) opens on open orders: closed ones are sent only when **St
 Recording on a MERGED BOM row fills its MOs **one at a time**: the first order is closed to its own chain limit before the second is touched, then the third — never spread evenly — and a correction comes back off the LAST MOs first.
 The cell says which MOs the number will land on, in fill order, **before** it is saved; the preview and the write are the same functions (`lib/domain/groupSpread.ts`), so they cannot disagree.
 Nobody closes the delivered orders in bulk: the Close N delivered button is gone from both trackers and from the assistant.
+## Drawing & nesting (per BOM, both lines)
+
+A BOM's drawing and nesting are marked on the Plan Tracker — the transformers' monthly sheet and the LV sheet — once for every MO of the BOM (`lib/domain/bomPrep.ts`).
+The marks run in order: **Not ready → Drawing ready (DWG, amber) → Drawing & nesting ready (DWG+NEST, green)**; nesting is never marked without its drawing, and a step back is a mark like any other.
+The tag sits beside the BOM (the merged BOM row, or a lone MO's row); a click — or **Drawing & nesting…** in a row's right-click menu — opens the BOM's popup: what is ready now, a new mark with **the day it was ready** (not after today) and an optional note, and the **history**: every mark, the newest first, with who marked it and when.
+Every mark is a new row of `BomPrepEvent`, never changed or deleted; the BOM's state is its newest row.
+Marking needs **Drawing & nesting — mark** (`tracker.prep`) on the transformers and **LV drawing & nesting — mark** (`lv.prep`) on the panels; anyone signed in reads the tags and the history. Without the key, a BOM with no mark shows no tag.
+The sheets' **Drawing** filter shows the orders whose BOM is Not ready, Drawing only, Drawing & nesting, or Nesting not ready.
+The tag is read only on the weekly view, on **Floor → Fabrication** and on **Floor → LV Punching** — the first stage, where the cutting waits on the nesting.
+
 ## Editing an order (right-click → Edit order)
 
 An admin edits **any order from its row's right-click menu**, on the monthly sheet, the panels' sheet and the weekly view: **Edit order…** opens every field of the order at once (`components/OrderEditModal.tsx`) — the MO, BOM, SOI, customer, FG code, plan qty and urgent; a transformer's kVA, rating, colour, fins, CRC size and SFM; a panel's product, SEC item and OSP encloser; the remarks.

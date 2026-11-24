@@ -2122,3 +2122,22 @@ model CloseoutNote {
 
   @@index([entryId])
 }
+
+/// A BOM's drawing and nesting, mark by mark (lib/domain/bomPrep.ts): the
+/// Plan Tracker marks a BOM of a line "drawing ready" or "drawing & nesting
+/// ready" (or steps it back to "none"), with the day it was ready. Rows are
+/// never changed or deleted — the BOM's state is its latest row, and the rows
+/// before it are its history.
+model BomPrepEvent {
+  id        Int      @id @default(autoincrement())
+  line      String   @default("TR") // TR | LV
+  bom       String // trimmed, upper-cased (bomPrepKey)
+  state     String // none | drawing | nesting (nesting = drawing & nesting)
+  date      DateTime // the day it was ready, as given (day only, UTC midnight)
+  note      String?
+  byId      Int?
+  by        String?
+  createdAt DateTime @default(now())
+
+  @@index([line, bom, id])
+}

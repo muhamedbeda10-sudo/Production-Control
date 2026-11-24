@@ -39,14 +39,14 @@ export const ACCESS_AREAS: AccessArea[] = [
     see: [s("tracker", "Sheet (monthly & weekly)"), s(TRACKER_CLOSEOUT_TAB, "Closed column"), s(TRACKER_DELIVERED_TAB, "Delivered column"), s(TRACKER_MATERIAL_TAB, "🧱 Material")],
     edit: [
       s("tracker.status", "Close / reopen / hold"), s("tracker.qty", "Quantity & specs"), s("tracker.priority", "Priority ⭐"),
-      s("tracker.components", "Components (N/A)"), s("tracker.push", "Send to worklist 📤"), s("material.actual", "🧱 Material — enter"), s("material.remove", "🧱 Material — remove"),
+      s("tracker.components", "Components (N/A)"), s("tracker.push", "Send to worklist 📤"), s("tracker.prep", "Drawing & nesting — mark"), s("material.actual", "🧱 Material — enter"), s("material.remove", "🧱 Material — remove"),
     ],
   },
   {
     id: "tracker-lv",
     title: "Plan Tracker — LV Panels",
     see: [s(TRACKER_LV_TAB, "Sheet"), s(TRACKER_LV_CLOSEOUT_TAB, "Closed column")],
-    edit: [s("lv.status", "Close / reopen / hold"), s("lv.qty", "Quantity"), s("lv.priority", "Priority ⭐")],
+    edit: [s("lv.status", "Close / reopen / hold"), s("lv.qty", "Quantity"), s("lv.priority", "Priority ⭐"), s("lv.prep", "Drawing & nesting — mark")],
   },
   {
     id: "floor",

@@ -5,7 +5,9 @@ import { LineSwitch } from "@/components/LineSwitch";
 import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, ChevronRight, Circle, CircleDot, CornerDownRight, Hash, Pause, PencilLine, Play, RotateCcw, History, Search, Star, EyeOff } from "lucide-react";
+import { Check, ChevronRight, Circle, CircleDot, CornerDownRight, Hash, Pause, PencilLine, PencilRuler, Play, RotateCcw, History, Search, Star, EyeOff } from "lucide-react";
+import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
+import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { useClosedRows } from "@/components/useSetParam";
@@ -98,7 +100,11 @@ const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
 
 type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: string; members: LvTrackerRow[] };
 
-export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty = false, canPriority = false, prefs = {}, head, seeCloseout = true, isAdmin = false }: {
+export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty = false, canPriority = false, prefs = {}, head, seeCloseout = true, isAdmin = false, prepMarks = {}, canPrep = false }: {
+  /** Each BOM's drawing & nesting mark, by its key (lib/domain/bomPrep.ts) — a BOM with none is left out. */
+  prepMarks?: Record<string, BomPrepMark>;
+  /** lv.prep: may mark a BOM's drawing & nesting. */
+  canPrep?: boolean;
   /** The Closed column, switched off per account on Users & Permissions
    *  (lib/domain/tabs.ts — TRACKER_PARTS). */
   seeCloseout?: boolean;
@@ -192,15 +198,30 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
   // the line's plans present — the panels' and the meter boxes'
   const families = useMemo(() => LV_FAMILIES.filter((f) => rows.some((r) => r.family === f)), [rows]);
 
-  const filtered = useMemo(
+  const beforePrep = useMemo(
     () => {
       const base = filterLvTracker(rows, { q, month, family, product, status });
       return hideDone ? base.filter((r) => !lvDoneAt(r.state, picked)) : base;
     },
     [rows, q, month, family, product, status, hideDone, picked]
   );
+  // the drawing & nesting filter: the orders whose BOM is at the picked mark
+  const [prepSaved, setPrepFilter] = useSavedFilter("lvtracker.prep");
+  const prepFilter: BomPrepFilter = isBomPrepFilter(prepSaved) ? prepSaved : "";
+  const prepCounts = useMemo(() => {
+    const n: Record<BomPrepState, number> = { none: 0, drawing: 0, nesting: 0 };
+    for (const r of beforePrep) n[prepStateOf(prepMarks, r.bom)] += 1;
+    return n;
+  }, [beforePrep, prepMarks]);
+  const filtered = useMemo(
+    () => (prepFilter === "" ? beforePrep : beforePrep.filter((r) => matchesPrepFilter(prepStateOf(prepMarks, r.bom), prepFilter))),
+    [beforePrep, prepFilter, prepMarks]
+  );
+  // the BOM whose drawing & nesting popup is open (from a row's menu)
+  const [prepOf, setPrepOf] = useState<string | null>(null);
+  const prepTag = (bom: string) => <BomPrepTag line="LV" bom={bom} mark={prepMarks[bomPrepKey(bom)]} canMark={canPrep} />;
 
-  const resetFilters = () => { setQ(""); setProduct(""); setFamily(""); setStatus(""); setMonth(""); setStagePick(""); setCloseoutPick(""); setHideDone(""); };
+  const resetFilters = () => { setQ(""); setProduct(""); setFamily(""); setStatus(""); setMonth(""); setStagePick(""); setCloseoutPick(""); setHideDone(""); setPrepFilter(""); };
   const activeFilters: TrackerFilter[] = [];
   if (q) activeFilters.push({ key: "q", label: "Search", value: q, onClear: () => setQ("") });
   if (month) activeFilters.push({ key: "month", label: "Plan month", value: month, onClear: () => setMonth("") });
@@ -209,6 +230,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
   if (status && status !== "open") activeFilters.push({ key: "status", label: "Status", value: status === "hold" ? "On hold" : status === "closed" ? "Closed" : "All", onClear: () => setStatus("") });
   for (const st of picked) activeFilters.push({ key: st, label: "Dept", value: LV_STAGE_LABEL[st], onClear: () => toggleStage(st) });
   if (closeoutPicked) activeFilters.push({ key: "closeout", label: "Dept", value: "Closed", onClear: () => setCloseoutPick("") });
+  if (prepFilter) activeFilters.push({ key: "prep", label: "Drawing", value: prepFilterOptions(prepCounts).find((o) => o.value === prepFilter)?.label.replace(/ \(\d+\)$/, "") ?? "", onClear: () => setPrepFilter("") });
   if (hideDone) activeFilters.push({ key: "hideDone", label: "Hide finished", value: picked.length ? picked.map((st) => LV_STAGE_LABEL[st]).join(", ") : "Painted", onClear: () => setHideDone("") });
 
   // The cards report exactly the orders currently shown in the table — the picked stages' alone.
@@ -361,6 +383,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
         e.push({ key: "prio", icon: Star, label: allPrio ? `Remove priority from ${free.length} MO${free.length === 1 ? "" : "s"}` : `Flag ${free.length} MO${free.length === 1 ? "" : "s"} as priority`, hint: "A priority order comes first on the panels' Floor pages", onSelect: () => setPriority(free.map((m) => m.mo), !allPrio) });
         e.push({ sep: true });
       }
+      e.push({ key: "prep", icon: PencilRuler, label: "Drawing & nesting…", hint: `${BOM_PREP_WORDS[prepStateOf(prepMarks, t.bom)]} — mark it, or read its history`, onSelect: () => setPrepOf(t.bom) });
       e.push({ key: "trace", icon: Search, label: "Open trace for this code", href: traceHref({ bom: t.bom, line: "LV" }) });
       return e;
     }
@@ -405,6 +428,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
       }
       e.push({ sep: true });
     }
+    e.push({ key: "prep", icon: PencilRuler, label: "Drawing & nesting…", hint: `BOM ${r.bom}: ${BOM_PREP_WORDS[prepStateOf(prepMarks, r.bom)]} — mark it, or read its history`, onSelect: () => setPrepOf(r.bom) });
     e.push({ key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo: r.mo, line: "LV" }) });
     e.push({ key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(r.mo) });
     return e;
@@ -464,6 +488,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
             <span className="flex flex-wrap items-center gap-1">
               {inGroup && <CornerDownRight size={12} className="text-muted shrink-0" aria-hidden />}
               {moLink}
+              {!inGroup && prepTag(r.bom)}
               {badges}
             </span>
           </td>
@@ -481,7 +506,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
           // an opened BoM, the MO (the BoM is on the row above)
           <td className={`p-2 font-bold text-xs ${inGroup ? "pl-5" : ""} stick`} style={{ ...idLayout.at.bom, ...edge }} title={`${r.mo} · ${r.bom}${r.customer ? ` · ${r.customer}` : ""}`}>
             <span className="flex flex-wrap items-center gap-1">
-              {inGroup ? <><CornerDownRight size={12} className="text-muted shrink-0" aria-hidden />{moLink}</> : bomLink}
+              {inGroup ? <><CornerDownRight size={12} className="text-muted shrink-0" aria-hidden />{moLink}</> : <>{bomLink}{prepTag(r.bom)}</>}
               {badges}
             </span>
           </td>
@@ -613,6 +638,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
             ? `Hide finished — leave out the orders through ${picked.map((st) => LV_STAGE_LABEL[st]).join(" and ")} in full`
             : "Hide finished — leave out the orders painted in full. Pick a stage to hide what it has finished"}
         />
+        <FilterSelect label="Drawing" value={prepFilter} onChange={(v) => setPrepFilter(v)} title="The orders whose BOM's drawing & nesting is at this mark" options={prepFilterOptions(prepCounts)} />
         <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, { value: "hold", label: `On hold (${rows.filter((r) => r.hold.onHold).length})` }, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
         {msg && <span role="status" className={`text-xs font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</span>}
       </FilterBar>
@@ -693,7 +719,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
                   >
                     {moOn && (
                       <td className="p-2 font-bold text-xs stick" style={idLayout.at.mo}>
-                        <span className="flex flex-wrap items-center gap-1">{caret}{members.length} MOs{marks}</span>
+                        <span className="flex flex-wrap items-center gap-1">{caret}{members.length} MOs{prepTag(bom)}{marks}</span>
                       </td>
                     )}
                     {show("soi") && <td className="p-2 whitespace-nowrap stick" style={idLayout.at.soi}><Soi soi={null} /></td>}
@@ -703,7 +729,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
                       </td>
                     )}
                     <td className="p-2 font-bold text-xs stick" style={idLayout.at.bom}>
-                      {moOn ? bomLink : <span className="flex flex-wrap items-center gap-1">{caret}{bomLink}<span className="text-muted font-normal">×{members.length}</span>{marks}</span>}
+                      {moOn ? bomLink : <span className="flex flex-wrap items-center gap-1">{caret}{bomLink}<span className="text-muted font-normal">×{members.length}</span>{prepTag(bom)}{marks}</span>}
                     </td>
                     {show("product") && <td className="p-2 text-center">{[...new Set(members.map((m) => m.product).filter(Boolean))].map((p) => <span key={p} className="pill pill-muted me-1">{p}</span>)}</td>}
                     {show("sec") && <td className="p-2 text-xs text-muted tabnum">{[...new Set(members.map((m) => m.secItem).filter(Boolean))].join(", ") || "—"}</td>}
@@ -739,6 +765,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
       {confirmDialog}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
       {editOf && <OrderEditModal mo={editOf} onClose={() => setEditOf(null)} />}
+      {prepOf && <BomPrepModal line="LV" bom={prepOf} onClose={() => setPrepOf(null)} />}
     </div>
   );
 }
