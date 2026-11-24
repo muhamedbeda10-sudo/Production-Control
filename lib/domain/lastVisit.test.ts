@@ -28,10 +28,10 @@ describe("planLastVisit", () => {
   });
 
   it("a switch to the bare path opens that view, never the tab's last one", () => {
-    // Consumables: "Log" is /consumables itself, while the tab's last URL is the dashboard's
-    const p = planLastVisit({ storageKey: "consumables:last", pathname: "/consumables", qs: "", arriving: false, viewChanged: true, view: "log", read: store({ "consumables:last": "/consumables?view=dashboard&from=2026-10-01&to=2026-10-15" }) });
+    // A tab whose views share one path: "Log" is /reports itself, while the tab's last URL is the dashboard's
+    const p = planLastVisit({ storageKey: "reports:last", pathname: "/reports", qs: "", arriving: false, viewChanged: true, view: "log", read: store({ "reports:last": "/reports?view=dashboard&from=2026-10-01&to=2026-10-15" }) });
     expect(p.redirect).toBeNull();
-    expect(p.save).toEqual([{ key: "consumables:last", url: "/consumables" }, { key: "consumables:last:log", url: "/consumables?view=log" }]);
+    expect(p.save).toEqual([{ key: "reports:last", url: "/reports" }, { key: "reports:last:log", url: "/reports?view=log" }]);
   });
 
   it("keeps each view's memory apart: the log does not overwrite the dashboard's", () => {
@@ -47,20 +47,20 @@ describe("planLastVisit", () => {
   });
 
   it("lays what the switch carries over the view's memory", () => {
-    const read = store({ "consumables:last:powder": "/consumables?view=powder&month=2026-09&from=2026-08-01&to=2026-08-31" });
-    const p = planLastVisit({ storageKey: "consumables:last", pathname: "/consumables", qs: "from=2026-10-01&to=2026-10-15&view=powder", arriving: false, viewChanged: true, view: "powder", carry: ["from", "to"], read });
-    expect(p.redirect).toBe("/consumables?view=powder&month=2026-09&from=2026-10-01&to=2026-10-15");
+    const read = store({ "reports:last:trend": "/reports?view=trend&month=2026-09&from=2026-08-01&to=2026-08-31" });
+    const p = planLastVisit({ storageKey: "reports:last", pathname: "/reports", qs: "from=2026-10-01&to=2026-10-15&view=trend", arriving: false, viewChanged: true, view: "trend", carry: ["from", "to"], read });
+    expect(p.redirect).toBe("/reports?view=trend&month=2026-09&from=2026-10-01&to=2026-10-15");
     // no period on the link: none on the reopened view either
-    const q = planLastVisit({ storageKey: "consumables:last", pathname: "/consumables", qs: "view=powder", arriving: false, viewChanged: true, view: "powder", carry: ["from", "to"], read });
-    expect(q.redirect).toBe("/consumables?view=powder&month=2026-09");
+    const q = planLastVisit({ storageKey: "reports:last", pathname: "/reports", qs: "view=trend", arriving: false, viewChanged: true, view: "trend", carry: ["from", "to"], read });
+    expect(q.redirect).toBe("/reports?view=trend&month=2026-09");
     // a link with anything else on it is explicit
-    const r = planLastVisit({ storageKey: "consumables:last", pathname: "/consumables", qs: "view=powder&month=2026-07", arriving: true, view: "powder", carry: ["from", "to"], read });
+    const r = planLastVisit({ storageKey: "reports:last", pathname: "/reports", qs: "view=trend&month=2026-07", arriving: true, view: "trend", carry: ["from", "to"], read });
     expect(r.redirect).toBeNull();
   });
 
   it("remembers a view under the name the page resolved, not the link's alias", () => {
-    const p = planLastVisit({ storageKey: "consumables:last", pathname: "/consumables", qs: "view=monthly&from=2026-10-01", arriving: false, view: "dashboard", read: store({}) });
-    expect(p.save).toEqual([{ key: "consumables:last", url: "/consumables?view=monthly&from=2026-10-01" }, { key: "consumables:last:dashboard", url: "/consumables?view=dashboard&from=2026-10-01" }]);
+    const p = planLastVisit({ storageKey: "reports:last", pathname: "/reports", qs: "view=monthly&from=2026-10-01", arriving: false, view: "dashboard", read: store({}) });
+    expect(p.save).toEqual([{ key: "reports:last", url: "/reports?view=monthly&from=2026-10-01" }, { key: "reports:last:dashboard", url: "/reports?view=dashboard&from=2026-10-01" }]);
   });
 
   it("drops the forgotten keys from what is remembered", () => {
@@ -82,7 +82,7 @@ describe("planLastVisit", () => {
   });
 
   it("names a view's memory after the tab's key", () => {
-    expect(viewStorageKey("consumables:last", "powder")).toBe("consumables:last:powder");
+    expect(viewStorageKey("reports:last", "trend")).toBe("reports:last:trend");
   });
 });
 
@@ -98,8 +98,8 @@ describe("planLastVisit and the product line", () => {
   });
 
   it("lets the view switch reopen a view with the line carried along", () => {
-    const p = planLastVisit({ storageKey: "consumables:views", pathname: "/consumables", qs: "view=powder&line=LV", arriving: true, view: "powder", read: store({ "consumables:views:powder": "/consumables?view=powder&month=2026-09" }) });
-    expect(p.redirect).toBe("/consumables?view=powder&month=2026-09&line=LV");
+    const p = planLastVisit({ storageKey: "reports:views", pathname: "/reports", qs: "view=trend&line=LV", arriving: true, view: "trend", read: store({ "reports:views:trend": "/reports?view=trend&month=2026-09" }) });
+    expect(p.redirect).toBe("/reports?view=trend&month=2026-09&line=LV");
   });
 });
 

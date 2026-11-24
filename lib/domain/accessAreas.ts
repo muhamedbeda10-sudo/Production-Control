@@ -71,8 +71,8 @@ export const ACCESS_AREAS: AccessArea[] = [
   {
     id: "material",
     title: "Material",
-    see: [s("material", "Material"), s("consumables", "Consumables")],
-    edit: [s("consumables.edit", "Consumables — limits"), s("material.history", "History & earlier sheets")],
+    see: [s("material", "Material")],
+    edit: [s("material.history", "History & earlier sheets")],
   },
   {
     id: "closeout",

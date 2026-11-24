@@ -394,7 +394,6 @@ export const AI_PAGE_SUGGESTIONS: Record<string, string[]> = {
     "إيه الأيام اللي فيها إنتاج من غير ساعات عمالة أو العكس؟",
     "مين غايب النهارده في كل قسم؟",
   ],
-  consumables: ["إيه الأصناف اللي قربت تخلص أو عدّت الحد؟", "What did painting draw this month against its limit?", "كام البودرة اللي اتهدرت الشهر ده؟"],
   orders: ["إيه الأوردرات اللي اتضافت الشهر ده ومش في أي خطة؟", "Which orders have no delivery date?"],
 };
 

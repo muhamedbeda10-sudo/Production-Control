@@ -6,7 +6,7 @@ An entry that holds several places opens them under it (the active one opens by 
 The sidebar rests as a narrow strip of icons the page sits beside, and opens over the page to its names and places while the pointer is on it (after a short pause, so a pointer only crossing it opens nothing), folding back once the pointer leaves or a place is picked.
 A keyboard opens it by tabbing in, a touch screen by a first tap on the strip; Esc or a click outside folds it.
 The top bar shows no page name — the sidebar's lit link says where you are — and holds the search field (Ctrl+K), the assistant, the inbox and the account.
-From a laptop (1024px) up, a page's one bar of filters and tools (`FilterBar`, or `LiftedBar` for a page's own bar — the Close-out log, Consumables, the 3D Floor, Shifts, Trace, the Daily log's period — in `components/FilterControls.tsx`) moves up into the top bar (`#top-slot`) whenever it fits there on one line; the global search then folds to its icon (Ctrl+K still opens it). The table under it then runs down to the window's foot (`components/TableFill.tsx` measures again when a bar moves).
+From a laptop (1024px) up, a page's one bar of filters and tools (`FilterBar`, or `LiftedBar` for a page's own bar — the Close-out log, the 3D Floor, Shifts, Trace, the Daily log's period — in `components/FilterControls.tsx`) moves up into the top bar (`#top-slot`) whenever it fits there on one line; the global search then folds to its icon (Ctrl+K still opens it). The table under it then runs down to the window's foot (`components/TableFill.tsx` measures again when a bar moves).
 When it does not fit (a narrower window, a page with many filters, a filter set that widens its chip), it stays over its table as before, and it goes back up when the window grows or the filters are cleared.
 Below a laptop the sidebar gives way to the drawer (☰), the bar shows the logo, and the filter bar always sits over its table.
 The places' `places` live in `components/AppNav.tsx`; the pages carry no strip and show no name of their own (the sidebar says where you are;
@@ -14,7 +14,7 @@ The places' `places` live in `components/AppNav.tsx`; the pages carry no strip a
 The app has no dashboards (the Planning & Production dashboard went with the standard times on 21 Nov 2026): the home page (`/`) opens the first screen the person sees.
 The recording screens still work one line at a time.
 **Floor** opens on its places: the **3D Floor** first (`/floor`, feature 18 — the finished pieces standing in each bay, both lines), then each line's departments; an account that sees the 3D Floor opens the tab onto that panel even with one department of its own, and the tab shows for the 3D Floor alone where the worklists are off.
-**Material** holds the nesting sheets and Consumables;
+**Material** holds the nesting sheets;
 **Plan Tracker** carries the tracker, the **Daily log** it adds up, the **Close-out log** (`/closeout`, feature 7) and its **Closed dashboard** (`/dashboards/closeout`, seen with the log).
 The rule: the sidebar moves between PLACES; the switch in a page's bar moves between VIEWS of one place's rows (`components/ViewTabs.tsx`).
 Every such switch shows icons, each named in its tooltip (`seg-icon`; each `ViewTabs` view names its `icon`).

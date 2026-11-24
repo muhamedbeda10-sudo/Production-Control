@@ -10,7 +10,6 @@ import { SHIFT_TOOLS } from "./shifts";
 import { MACHINE_STOP_TOOLS } from "./machineStops";
 import { MATERIAL_HISTORY_TOOLS } from "./materialHistory";
 import { MO_MATERIAL_TOOLS } from "./moMaterial";
-import { CATALOGUE_TOOLS } from "./catalogue";
 import { FLOOR_REMINDER_TOOLS } from "./floorReminders";
 import { getDataGuardTool } from "./guard";
 import { GUIDE_TOOLS } from "./guides";
@@ -35,7 +34,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   },
   {
     domain: "material",
-    tools: [...MATERIAL_HISTORY_TOOLS, ...MO_MATERIAL_TOOLS, ...CATALOGUE_TOOLS],
+    tools: [...MATERIAL_HISTORY_TOOLS, ...MO_MATERIAL_TOOLS],
   },
 ];
 

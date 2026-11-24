@@ -13,6 +13,5 @@ function Placeholder({ h }: { h: number }) {
   return <div className="rounded-xl bg-surface-2/60 animate-pulse" style={{ height: h }} aria-hidden />;
 }
 
-export const PowderTrendChart = dynamic(() => import("./ConsumableCharts").then((m) => m.PowderTrendChart), { ssr: false, loading: () => <Placeholder h={260} /> });
 export const ClosedPerDayChart = dynamic(() => import("./ClosedDashboardCharts").then((m) => m.ClosedPerDayChart), { ssr: false, loading: () => <Placeholder h={330} /> });
 export const ClosedVsPreviousChart = dynamic(() => import("./ClosedDashboardCharts").then((m) => m.ClosedVsPreviousChart), { ssr: false, loading: () => <Placeholder h={330} /> });

@@ -45,7 +45,7 @@ describe("numbers", () => {
     expect(formatNumber(null)).toBe("—");
     expect(formatNumber(Number.NaN)).toBe("—");
   });
-  it("writes consumables quantities with only the decimals they need", () => {
+  it("writes quantities with only the decimals they need", () => {
     expect(formatQty(12)).toBe("12");
     expect(formatQty(0.5)).toBe("0.5");
     expect(formatQty(1.2345)).toBe("1.235");

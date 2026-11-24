@@ -58,9 +58,7 @@ export const TABS: TabDef[] = [
   { id: "floor3d", label: "3D Floor", paths: ["/floor"] },
 
   { id: "material", label: "Material", paths: ["/material"] },
-  // Consumables is a place of the Material tab, still switched on or off on its own
   { id: "closeout", label: "Closed log (Plan Tracker) and its dashboard", paths: ["/closeout", "/dashboards/closeout"] },
-  { id: "consumables", label: "Material · Consumables", paths: ["/consumables"] },
   { id: "shifts", label: "Shifts", paths: ["/shifts"] },
 
   // the id stays "tracker": the transformers' sheets (monthly and weekly), and the route when the address names no line
@@ -154,7 +152,7 @@ export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?:
 /** Where to send someone whose screen is off: the first one they see, in
  *  the order the menu reads; null when every one is off. */
 export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
-  const order = ["tracker", TRACKER_LV_TAB, "material", "closeout", "consumables", "handover", "shifts"];
+  const order = ["tracker", TRACKER_LV_TAB, "material", "closeout", "handover", "shifts"];
   // a right with no screen of its own is never a place to land
   const pick = [...order.map((id) => TABS.find((t) => t.id === id)!), ...TABS].find((t) => !hidden.has(t.id) && t.paths.length > 0);
   if (!pick) return null;

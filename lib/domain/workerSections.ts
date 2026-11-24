@@ -1,7 +1,7 @@
 // The shop-floor workers' sections and departments — where people are
 // registered (the plant's own section names) and the department each section
-// records on. Pure: the workers list, the shift log, the consumables and the
-// KPIs all read these.
+// records on. Pure: the workers list, the shift log and the KPIs all read
+// these.
 
 /** The departments a worker can be credited in — the dropdowns' source. The
  *  shift log counts a worker on the days of each of his departments that keeps
@@ -36,8 +36,7 @@ export const WORKER_SECTIONS = [
   { code: "Punching", label: "Punching", group: "LV", dept: "Punching" },
   { code: "BendingLV", label: "Bending LV", group: "LV", dept: "Bending" },
   // the panels are no longer welded: nobody is put in this section any more.
-  // It stays for the names of the people once in it and of what they were
-  // handed (the consumables' records and limits) — no shift log, no figures.
+  // It stays for the names of the people once in it — no shift log, no figures.
   { code: "WeldingLV", label: "Welding USS/LV", group: "LV", dept: "WeldingLV", retired: true },
   { code: "PaintingLV", label: "USS Painting", group: "LV", dept: "PaintingLV" },
 ] as const satisfies readonly { code: string; label: string; group: WorkerGroup; dept: WorkerDept; retired?: true }[];

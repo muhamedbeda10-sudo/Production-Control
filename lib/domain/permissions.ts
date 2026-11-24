@@ -53,7 +53,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
   {
     name: "Workers",
     perms: [
-      { key: "workers.manage", label: "Workers list — manage", desc: "Add, edit and deactivate the shop-floor workers who appear on the shift log and the consumables hand-outs" },
+      { key: "workers.manage", label: "Workers list — manage", desc: "Add, edit and deactivate the shop-floor workers who appear on the shift log" },
     ],
   },
   {
@@ -68,12 +68,6 @@ export const PERM_CATEGORIES: PermCategory[] = [
     name: "Close-out",
     perms: [
       { key: "closeout.edit", label: "Closed log — record", desc: "Type the ERP MO and move the status of the Close-out log's transformer rows (Done once it is closed on the ERP), edit and delete them and keep their notes — the log is kept by hand, nothing is read from the ERP" },
-    ],
-  },
-  {
-    name: "Consumables",
-    perms: [
-      { key: "consumables.edit", label: "Consumables — manage limits", desc: "Set an item's limits on Material → Consumables (the pencil on its row) — every change is recorded — and record powder scrap" },
     ],
   },
   {
