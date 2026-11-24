@@ -10,7 +10,7 @@ import { productColor } from "@/lib/domain/productColors";
 import { PageHead } from "@/components/ui";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
-import { ChartCard, DeltaChip, StatTile } from "@/components/charts/kit";
+import { ChartCard, DeltaChip } from "@/components/charts/kit";
 import { Badge } from "@/components/Badge";
 import { CalendarCheck, CalendarPlus } from "lucide-react";
 import { ClosedPerDayChart, ClosedVsPreviousChart } from "@/components/LazyCharts";
@@ -60,9 +60,9 @@ export default async function ClosedDashboardPage({
   };
   const dayWord = basis === "logged" ? "logged" : "marked Done";
   const prevLabel = data.prev ? `${formatDayShort(data.prev.fromISO)} – ${formatDayShort(data.prev.toISO)}` : "";
-  const busiest = data.days.reduce<(typeof data.days)[number] | null>((m, d) => (d.total > 0 && (!m || d.total > m.total) ? d : m), null);
-  const activeDays = data.days.filter((d) => d.total > 0).length;
-  const lines = Object.entries(data.totals.byLine).sort(([a], [b]) => a.localeCompare(b));
+  // a product's daily average: its quantity over every day of the period, the empty ones included
+  const dayCount = data.days.length;
+  const perDay = (qty: number) => (dayCount ? Math.round((qty / dayCount) * 10) / 10 : 0);
 
   return (
     <div className="space-y-3">
@@ -88,40 +88,6 @@ export default async function ClosedDashboardPage({
         }
       />
 
-      <div className="flex flex-wrap gap-3">
-        <StatTile
-          hero label="Quantity closed" value={fmt(data.totals.qty)} unit="pcs"
-          delta={<Change cur={data.totals.qty} prev={data.totals.prevQty} unit="pcs" prevLabel={prevLabel} />}
-          sub={data.prev ? `${fmt(data.totals.prevQty ?? 0)} pcs ${prevLabel}` : "All time"}
-          about={basis === "logged"
-            ? "The quantity on the Closed log's rows marked Done, each on the day it was logged on the log. Compared with as many days just before."
-            : "The quantity on the Closed log's rows marked Done, each on the factory day it was marked Done (a row Done before that moment was kept counts on its logged day). Compared with as many days just before."}
-          href="/closeout"
-        />
-        <StatTile
-          label="MOs closed" value={fmt(data.totals.rows)}
-          delta={<Change cur={data.totals.rows} prev={data.totals.prevRows} unit="MOs" prevLabel={prevLabel} />}
-          sub={data.prev ? `${fmt(data.totals.prevRows ?? 0)} ${prevLabel}` : undefined}
-          about={`How many Closed log rows marked Done count in the period, each on the day it was ${dayWord}.`}
-        />
-        <StatTile
-          label="Daily average" value={fmt(data.days.length ? Math.round((data.totals.qty / data.days.length) * 10) / 10 : 0)} unit="pcs"
-          sub={`${activeDays} of ${data.days.length} day${data.days.length === 1 ? "" : "s"} with a closing`}
-          about="The quantity closed divided by the period's days, the empty ones included."
-        />
-        <StatTile
-          label="Busiest day" value={busiest ? fmt(busiest.total) : "—"} unit={busiest ? "pcs" : undefined}
-          sub={busiest ? formatDayShort(busiest.dayISO) : "Nothing closed"}
-          about="The day with the most quantity closed in the period."
-        />
-        {lines.length > 0 && (
-          <StatTile
-            label="By line" value={lines.map(([l, q]) => `${l} ${fmt(q)}`).join(" · ")}
-            about="The quantity closed on each product line: transformers (TR) and LV panels (LV)."
-          />
-        )}
-      </div>
-
       {data.products.length > 0 ? (
         <>
           <ul className="grid gap-2 grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]" aria-label="Closed per product">
@@ -132,7 +98,9 @@ export default async function ClosedDashboardPage({
                   <Change cur={p.qty} prev={p.prevQty} unit="pcs" prevLabel={prevLabel} />
                 </div>
                 <div className="text-xl font-semibold tabnum ltr leading-tight">{fmt(p.qty)}<span className="text-sm text-muted ms-1">pcs</span></div>
-                <div className="text-xs text-muted">{p.rows} MO{p.rows === 1 ? "" : "s"}{p.prevQty !== null ? ` · before ${fmt(p.prevQty)}` : ""}</div>
+                <div className="text-xs text-muted" title={`${fmt(p.qty)} pcs over ${dayCount} day${dayCount === 1 ? "" : "s"}, the days with nothing closed included`}>
+                  Daily avg <span className="font-semibold text-foreground tabnum ltr">{fmt(perDay(p.qty))}</span> pcs/day
+                </div>
               </li>
             ))}
           </ul>
