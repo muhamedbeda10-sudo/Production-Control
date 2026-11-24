@@ -44,7 +44,7 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 7. [Close-out log](docs/features/07-close-out-log.md)
 8. [Shift log](docs/features/08-shift-log.md)
 10. ~~What-ifs — through the assistant only~~ — removed with the standard times (21 Nov 2026)
-11. [Consumables](docs/features/11-consumables.md)
+11. ~~Consumables~~ — removed (24 Nov 2026)
 12. [AI assistant](docs/features/12-ai-assistant.md)
 13. ~~The Planning & Production dashboard~~ — removed with the standard times (21 Nov 2026)
 15. [Audit log](docs/features/15-audit-log.md)

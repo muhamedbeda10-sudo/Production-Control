@@ -13,8 +13,8 @@ const LABELS: Record<string, string> = {
   scope: "Line (All | TR | LV)", centre: "Work centre", shift: "Shift", stage: "Output stage",
   // the line a page's address names (its Transformers | LV Panels switch)
   line: "Line shown",
-  // the Consumables dashboard's item (Planning's component) and catalogue filters
-  item: "Item", link: "Catalogue link",
+  // Planning's component
+  item: "Item",
 };
 
 export interface AiPageContext {

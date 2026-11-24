@@ -58,7 +58,7 @@ The private tables are never granted to it (`AI_PRIVATE_TABLES` in `lib/domain/a
 `prepareSql` takes one SELECT (or WITH … SELECT) only, refuses semicolons, Unicode-escaped names and the functions that hold or change the session (`pg_sleep`, `set_config`, advisory locks, `dblink` …), and wraps it to at most 200 rows (`AI_ROW_LIMIT`).
 The rows go back as `{columns, rowCount, rows}`, cut to 30,000 characters (`formatRows`), with a note when cut.
 
-**A screen hidden from the person closes its tables too** (`AI_TAB_TABLES`, `aiClosedTables` in `lib/server/aiClosedTables.ts`): Close-out, Consumables, Material's usage and Shifts (with the machine stops).
+**A screen hidden from the person closes its tables too** (`AI_TAB_TABLES`, `aiClosedTables` in `lib/server/aiClosedTables.ts`): Close-out, Material's usage and Shifts (with the machine stops).
 A query naming a closed table is refused before it runs (`blockedTableIn`), as is any query reaching the catalog, the planner's statistics or the XML and text-search functions that run a query given as text, while anything is closed.
 A dedicated tool on a hidden screen is not given to the person at all (`toolsFor`).
 
@@ -70,7 +70,7 @@ A dedicated tool on a hidden screen is not given to the person at all (`toolsFor
 - **Core**: `query_database` (one SELECT through `ai_reader`), `describe_tables` (up to twelve tables' whole definitions, never a closed one) and `load_guide`.
 - **Planning**: `get_tracker_summary` (the monthly Plan Tracker's totals, stage cards and bottlenecks with the screen's own filters and calculations — see `docs/production-control-assistant.md`) and `get_orders` (orders as the tracker computes them, per component and stage, an LV order part by part).
 - **Floor**: `get_cut_worklist`, `get_dept_worklist` (Welding, Shot Blast, Painting) and `get_lv_worklist` (Punching, Bending, Painting) as the Floor pages read; `get_floor_pieces` and `get_floor_machines` (the 3D Floor, now or at the end of an earlier day); `get_data_guard` (what looks wrong in today's records, `lib/domain/dataGuard.ts`); `get_shift_day` and `get_shift_history` (the Shifts tab); `get_delay_pareto` (lost time by cause); `get_closeout_open_rows`; `get_floor_reminders`.
-- **Material**: `get_material_history` (for whoever holds "Material — history & earlier sheets"), `get_mo_material` and `find_material_codes` (the 🧱 on the Plan Tracker), `get_consumables` and `get_consumable_limits`.
+- **Material**: `get_material_history` (for whoever holds "Material — history & earlier sheets"), `get_mo_material` and `find_material_codes` (the 🧱 on the Plan Tracker).
 
 Each dedicated tool reads through the screen's own loader, so its figures are the screen's; a read may come back as `{data, links}`, the links being the app's own addresses of the screens behind it, filtered to those the person may open (`readLinks`).
 

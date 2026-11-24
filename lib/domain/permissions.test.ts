@@ -165,7 +165,7 @@ describe("the line a screen opens on for a person", () => {
 
   it("is the panels' for someone who records only on the panels", () => {
     expect(defaultLineOf(["lv.punching", "lv.bending"], false)).toBe("LV");
-    expect(defaultLineOf(["shifts.lv", "consumables.edit"], false)).toBe("LV");
+    expect(defaultLineOf(["shifts.lv", "workers.manage"], false)).toBe("LV");
     expect(defaultLineOf(["lv.import", "lv.status"], false)).toBe("LV");
   });
 
@@ -178,7 +178,7 @@ describe("the line a screen opens on for a person", () => {
 
   it("is the transformers' for someone tied to neither line", () => {
     expect(defaultLineOf([], false)).toBe("TR");
-    expect(defaultLineOf(["consumables.edit", "workers.manage"], false)).toBe("TR");
+    expect(defaultLineOf(["workers.manage"], false)).toBe("TR");
   });
 });
 

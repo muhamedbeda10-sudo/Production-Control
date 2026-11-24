@@ -6,7 +6,7 @@ import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, History, Layers, Boxes, ChartColumn, Clock, PackageMinus, Bot, Rotate3d,
+  Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, History, Layers, Boxes, ChartColumn, Clock, Bot, Rotate3d,
   ChevronRight, Truck,
 } from "lucide-react";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon } from "@/components/icons";
@@ -73,11 +73,10 @@ const LINE_GROUPS = PRODUCT_LINES.map((line) => ({ line, label: LINE_LABEL[line]
 // panel of its places, which is the only way between them — the pages carry
 // no strip of their own. A place's own views stay behind the switch in its
 // toolbar (components/ViewTabs.tsx).
-//   Material     → the nesting sheets and the consumables the store hands out
+//   Material     → the nesting sheets
 //   Plan Tracker → the tracker, the daily log and the close-out log
 const MATERIAL_PLACES: Place[] = [
   { href: "/material", label: "Material", icon: Layers, title: "Every material entry — the units made of an order's part and the sheets and bars they took" },
-  { href: "/consumables", label: "Consumables", icon: PackageMinus, title: "The store's items — how much of each limit is used, and what went out" },
 ];
 const TRACKER_PLACES: Place[] = [
   { href: "/tracker", label: "Plan Tracker", icon: Table2, title: "One row per order, every stage" },
@@ -101,8 +100,7 @@ const placesTab = (href: string, label: string, icon: Item["icon"], places: Plac
 // Floor is not an item of its own (its departments come from
 // FLOOR_DEPTS), so the tabs on either side of it are two lists.
 const BEFORE_FLOOR: Item[] = [
-  // nesting is decided before a single sheet is cut. The consumables the
-  // store hands out to the floor live in the same tab, on a screen of their own.
+  // nesting is decided before a single sheet is cut
   placesTab("/material", "Material", Layers, MATERIAL_PLACES),
   // who worked today, how long, on what — the supervisors' page; its views are its places
   placesTab("/shifts", "Shifts", Clock, SHIFTS_PLACES),
@@ -122,7 +120,6 @@ const DRAWER_VIEWS: Item[] = [
   { href: "/handover", label: "Daily log", icon: BookOpenCheck },
   { href: "/closeout", label: "Closed log", icon: Boxes },
   { href: "/dashboards/closeout", label: "Closed dashboard", icon: ChartColumn },
-  { href: "/consumables", label: "Consumables", icon: PackageMinus },
 ];
 
 // `perm` opens an entry to a non-admin holding that permission — the rest of

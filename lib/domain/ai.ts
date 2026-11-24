@@ -171,10 +171,6 @@ export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
  *  the plans and the machines are every screen's, and stay readable. */
 export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   closeout: ["CloseoutEntry", "CloseoutNote"],
-  consumables: [
-    "ConsumableIssue", "ConsumableIssueRevision", "ConsumableItem", "ConsumableLimit",
-    "ConsumableCatalogueChange", "ConsumableIssueRecipient", "PowderScrap", "PowderScrapRevision", "ConsumableHeadcount",
-  ],
   material: ["MaterialUsage"],
   // the machine stops are recorded there, and the cockpit's stored trend is read off them and the shift log
   shifts: ["ShiftEntry", "DeptDayHours", "MachineDowntime", "KpiSnapshot"],

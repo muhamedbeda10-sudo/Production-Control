@@ -94,7 +94,7 @@ export const FIELD_DP = {
   factor: 4, // per-unit factors (sheets per unit, actual per unit) — the nesting sheet writes 0.2207
   sheets: 3, // sheets for a job — fractions of a sheet: 1.287
   percent: 0,
-  qty: 3, // consumables quantities (kg, L, m may be fractional)
+  qty: 3, // quantities that may be fractional (units, pieces, sheets)
 } as const;
 
 /** A number at a fixed number of decimals with thousands separators:
@@ -104,8 +104,8 @@ export function formatNumber(v: number | null | undefined, dp = 0): string {
   return v.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
 }
 
-/** A quantity of a consumable: as many decimals as it needs, up to three —
- *  12 stays "12", 0.5 L stays "0.5". */
+/** A quantity: as many decimals as it needs, up to three —
+ *  12 stays "12", 0.5 stays "0.5". */
 export function formatQty(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
   return v.toLocaleString("en-US", { maximumFractionDigits: FIELD_DP.qty });

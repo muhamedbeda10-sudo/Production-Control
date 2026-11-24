@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useCanSee } from "@/components/TabAccess";
 import { useCarryLine } from "@/components/LineContext";
-import { Layers, List, Package, PaintBucket } from "lucide-react";
+import { Layers, List } from "lucide-react";
 import type { View, ViewIcon } from "@/components/ViewTabs";
 
 const VIEW_ICON: Record<ViewIcon, typeof List> = {
-  entries: List, byMaterial: Layers, items: Package, powder: PaintBucket,
+  entries: List, byMaterial: Layers,
 };
 
 /** The tab's OTHER views. The one on screen is not offered — the page's

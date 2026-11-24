@@ -2,7 +2,7 @@
 //
 // A tab's page writes its URL (its filters) to the browser each time it
 // changes, and a bare arrival reopens that URL. A tab whose views share one
-// path and differ by `?view=` (Consumables: log / dashboard)
+// path and differ by `?view=` (say a log and a dashboard)
 // keeps one memory per VIEW as well, so the dashboard's period, BOM and
 // product survive a visit to the log, and the view switch (`?view=dashboard`,
 // nothing else) reopens the dashboard as it was left, not on its defaults.
@@ -22,7 +22,7 @@
 import { LINE_PARAM, hrefWithLine, lineParam, type ProductLine } from "./lines";
 
 export interface LastVisitInput {
-  /** The browser key for the tab's last URL, e.g. "consumables:last". */
+  /** The browser key for the tab's last URL, e.g. "material:last". */
   storageKey: string;
   pathname: string;
   /** The query on screen, without "?". */
@@ -37,11 +37,11 @@ export interface LastVisitInput {
   /** Query keys not carried to the next visit. */
   forget?: readonly string[];
   /** The query key that picks the view, and the view on screen (resolved by
-   *  the page, so "/consumables" and "/consumables?view=log" are one view). */
+   *  the page, so "/material" and "/material?view=entries" are one view). */
   viewKey?: string;
   view?: string;
-  /** Query keys the view switch carries from view to view (the Consumables
-   *  period): they do not make a link explicit, and the value on the link
+  /** Query keys the view switch carries from view to view (a period the
+   *  views share): they do not make a link explicit, and the value on the link
    *  is laid over the view's memory. */
   carry?: readonly string[];
   /** Set on a screen with a line switch of its own: the browser key of the
@@ -96,7 +96,7 @@ export function planLastVisit(i: LastVisitInput): LastVisitPlan {
   }
 
   // a bare path reopens what was left on the tab — on landing only: a view
-  // switch to the bare path (Consumables' Log) means that view, not the last one
+  // switch to the bare path (the tab's first view) means that view, not the last one
   if (i.arriving && !qs) {
     const saved = i.read(i.storageKey);
     if (ours(saved) && onLine(unforgotten(saved)) !== here) return { redirect: onLine(unforgotten(saved)), save: [] };

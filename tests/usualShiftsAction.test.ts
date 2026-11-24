@@ -15,7 +15,6 @@ vi.mock("next/cache", () => ({ revalidatePath: h.revalidatePath }));
 vi.mock("@/lib/db", () => ({ prisma: { $transaction: (fn: (tx: typeof h.tx) => unknown) => fn(h.tx) } }));
 vi.mock("@/lib/server/auth", () => ({ requirePerm: h.requirePerm }));
 vi.mock("@/lib/server/workers", () => ({ serializeWorkerDepts: (d: string[]) => d.join(",") }));
-vi.mock("@/lib/server/consumableHeadcount", () => ({ snapshotHeadcount: vi.fn() }));
 
 import { setUsualShifts } from "@/app/admin/workers/actions";
 

@@ -13,16 +13,16 @@ describe("tabs — which screens an account sees", () => {
     expect(tabForPath("/admin/users")).toBeNull();
   });
   it("has no dashboard any more — their addresses are no screen", () => {
-    for (const path of ["/dashboards/production", "/dashboards/material", "/dashboards/consumables"]) expect(tabForPath(path)).toBeNull();
+    for (const path of ["/dashboards/production", "/dashboards/material", "/dashboards/consumables", "/consumables"]) expect(tabForPath(path)).toBeNull();
     expect(tabForPath("/dashboards/closeout")?.id).toBe("closeout");
-    const hidden = parseHiddenTabs("shifts,consumables");
+    const hidden = parseHiddenTabs("shifts,closeout");
     expect(canSeePath(hidden, "/shifts")).toBe(false);
     // a view of a screen (the green bar's Shifts places) is that screen
     expect(canSeePath(hidden, "/shifts?view=history")).toBe(false);
   });
   it("keeps what is not hidden, and every screen outside the catalog", () => {
-    // "dashboard" was a screen once: an account that kept it off loses nothing now
-    const hidden = parseHiddenTabs("closeout,dashboard,nonsense");
+    // "dashboard" and "consumables" were screens once: an account that kept it off loses nothing now
+    const hidden = parseHiddenTabs("closeout,dashboard,consumables,nonsense");
     expect([...hidden].sort()).toEqual(["closeout"]);
     expect(canSeePath(hidden, "/closeout")).toBe(false);
     expect(canSeePath(hidden, "/tracker")).toBe(true);

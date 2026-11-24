@@ -333,8 +333,6 @@ model User {
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
   sessions         Session[]
-  consumableIssues ConsumableIssue[]
-  powderScraps     PowderScrap[]
   prefs            UserPref[]
   aiAccess         AiAccess?
   aiConversations  AiConversation[]
@@ -623,8 +621,7 @@ model RunOrderEntry {
   @@index([mo])
 }
 
-// A shop-floor worker: counted on the shift log of his departments and
-// handed consumables.
+// A shop-floor worker: counted on the shift log of his departments.
 // NOT an app account — the people on the floor rarely have logins. The admin
 // keeps this list in Admin → Workers.
 model Worker {
@@ -657,8 +654,6 @@ model Worker {
   updatedAt     DateTime  @updatedAt
 
   shifts           ShiftEntry[]
-  consumableIssues ConsumableIssue[]
-  consumableShares ConsumableIssueRecipient[]
 
   @@index([active])
 }
@@ -895,231 +890,6 @@ model MoMaterialEntryLine {
   entry MoMaterialEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
 
   @@unique([entryId, code])
-}
-
-// ---- CONSUMABLES — what the store hands out to the shop floor ----
-
-// One row per hand-out: an item (typed freely — the store's own words), how
-// much, the department it went to and the worker who took it. The moment is
-// the server's clock at recording, never typed, so the log cannot be
-// back-dated. Once written, a row is changed only by the person who recorded
-// it (consumables.edit) or an admin, and every change keeps the row before
-// and after in ConsumableIssueRevision, from which an admin can restore any
-// earlier version. Delete is the admin's, and soft — the row leaves the log
-// but stays in the table with who removed it and when.
-model ConsumableIssue {
-  id             Int                        @id @default(autoincrement())
-  item           String
-  // decimal, not float: grease by the kilo and paint by the litre must add
-  // up exactly when the month is totalled
-  qty            Decimal                    @db.Decimal(14, 3)
-  // A worker section's code (WeldingTX, PaintingLV … — lib/domain/workerSections.ts
-  // WORKER_SECTIONS), or a department typed by the recorder that is not one
-  // of them (Maintenance, Store …). Typed ones reappear in the dropdown.
-  department     String
-  // Who took it: one worker (workerId), or a group — several workers picked
-  // by name, or the whole department as it stood (the workers present in the
-  // section at recording). A group's people are ConsumableIssueRecipient;
-  // recipientCount is how many, kept as it was that day.
-  workerId       Int?
-  worker         Worker?                    @relation(fields: [workerId], references: [id], onDelete: Restrict)
-  recipientScope String                     @default("worker") // worker | workers | department
-  recipientCount Int                        @default(1)
-  recipients     ConsumableIssueRecipient[]
-  notes          String?
-  issuedAt       DateTime                   @default(now())
-
-  // The catalogue item it was handed out of; null for an item typed by hand
-  // (not in the catalogue — no limit applies). `item` keeps the name either way.
-  itemId          Int?
-  catalog         ConsumableItem? @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  // Recorded although it took a limit over (the recorder was warned and gave
-  // the reason); the breach as it read at that moment, for the record.
-  overLimit       Boolean         @default(false)
-  overLimitReason String?
-  overLimitNote   String?
-
-  // who typed it: the account (SetNull — accounts can be deleted) and the
-  // name as it was that day, so the record reads the same afterwards
-  recordedById   Int?
-  recordedByUser User?  @relation(fields: [recordedById], references: [id], onDelete: SetNull)
-  recordedBy     String
-
-  editedAt  DateTime?
-  editedBy  String?
-  deletedAt DateTime?
-  deletedBy String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  revisions ConsumableIssueRevision[]
-
-  // Where it was recorded: "app" (the record form) or "delivery" — a line of the
-  // store's delivery read in from outside, kept as it was and never corrected
-  // on the app. The delivery fields are null on the app's rows.
-  source            String  @default("app")
-  deliveryRef       String? // SF01/OUT/00648
-  deliveryRecipient String?
-
-  // the log is always "not deleted, in this period"
-  @@index([deletedAt, issuedAt])
-  // the limit checks: one item's hand-outs in a window
-  @@index([itemId, issuedAt])
-  @@index([workerId])
-  @@index([department])
-  @@index([recordedById])
-}
-
-/// One change to a hand-out: who, when, and the row before and after — the
-/// audit trail the admin reads, and the versions an admin can restore.
-model ConsumableIssueRevision {
-  id      Int             @id @default(autoincrement())
-  issueId Int
-  issue   ConsumableIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
-  action  String // edit | delete | restore
-  // { item, qty, department, workerId, workerEmpId, workerName, notes }
-  before  Json
-  // the same shape after the change; null for a delete (nothing is left on
-  // the log) and for revisions written before this column existed
-  after   Json?
-  byId    Int?
-  by      String
-  at      DateTime        @default(now())
-
-  @@index([issueId])
-  // the admin's Edits view: every change in a period
-  @@index([at])
-}
-
-// ---- CONSUMABLES catalogue and limits ----
-
-/// What the store hands out: the item's code and name, its unit, and the
-/// limits on how much of it may go out. Never deleted once used — retired
-/// items are made inactive and leave the record form.
-model ConsumableItem {
-  id     Int     @id @default(autoincrement())
-  code   String? @unique // C-CON-DRB-04; the markers have none
-  name   String  @unique
-  uom    String  @default("PC")
-  // the sheet's remark, kept as written ("1 month", "Qty for one person" …)
-  remark String?
-  active Boolean @default(true)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  limits ConsumableLimit[]
-  issues ConsumableIssue[]
-
-  @@index([active])
-}
-
-/// One limit on an item: `qty` per `period` for `departments`, counted as a
-/// `basis` — see lib/domain/consumableLimits.ts.
-model ConsumableLimit {
-  id          Int            @id @default(autoincrement())
-  itemId      Int
-  item        ConsumableItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  // "*" = every department, else a CSV of department keys (section codes or typed departments)
-  departments String
-  basis       String         @default("pool") // pool | person
-  period      String         @default("week") // day | week | month | quarter
-  qty         Decimal        @db.Decimal(14, 3)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([itemId])
-}
-
-/// Every change to the catalogue or a limit: who, when, and the thing before
-/// and after — so a limit that moved can always be traced.
-model ConsumableCatalogueChange {
-  id       Int      @id @default(autoincrement())
-  itemId   Int
-  entity   String // item | limit
-  entityId Int
-  action   String // create | update | delete
-  before   Json?
-  after    Json?
-  byId     Int?
-  by       String
-  at       DateTime @default(now())
-
-  @@index([itemId])
-  @@index([at])
-}
-
-/// The people of a group hand-out — several workers picked by name, or the
-/// whole department as it stood. Each counts an equal share of the quantity
-/// against a per-person limit.
-// How many workers each section had in a month — what a per-worker limit is
-// multiplied by when that month is reviewed later. Rewritten (the month's
-// rows replaced) whenever the workers list changes or a hand-out is
-// recorded, so the last write of a month is the month as it ended; a month
-// with no write reads the latest month before it. department "*" holds the
-// total, so a month whose sections all went empty is still a month on record.
-model ConsumableHeadcount {
-  month      String // "2026-10", the factory's calendar month
-  department String // a worker section's code, or "*"
-  workers    Int
-  updatedAt  DateTime @updatedAt
-
-  @@id([month, department])
-}
-
-model ConsumableIssueRecipient {
-  issueId  Int
-  issue    ConsumableIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
-  workerId Int
-  worker   Worker          @relation(fields: [workerId], references: [id], onDelete: Restrict)
-
-  @@id([issueId, workerId])
-  @@index([workerId])
-}
-
-/// POWDER SCRAP — the powder-coating powder the painting lines throw away
-/// (overspray that is not reclaimed, contaminated or expired powder), weighed
-/// in kg and recorded per painting section and day. The month's scrap is set
-/// against the powder the store handed out to that section (the consumables
-/// hand-outs of catalogue items named "…Powder…") — the scrap rate. Soft
-/// delete, every change kept in PowderScrapRevision.
-model PowderScrap {
-  id             Int       @id @default(autoincrement())
-  /// The factory day the scrap was weighed (chosen — it is often weighed after the shift).
-  day            DateTime  @db.Date
-  department     String // PaintingTX | PaintingLV
-  kg             Decimal   @db.Decimal(12, 3)
-  notes          String?
-  recordedById   Int?
-  recordedByUser User?     @relation(fields: [recordedById], references: [id], onDelete: SetNull)
-  recordedBy     String
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  editedAt       DateTime?
-  editedBy       String?
-  deletedAt      DateTime?
-  deletedBy      String?
-
-  revisions PowderScrapRevision[]
-
-  @@index([deletedAt, day])
-}
-
-model PowderScrapRevision {
-  id      Int         @id @default(autoincrement())
-  scrapId Int
-  scrap   PowderScrap @relation(fields: [scrapId], references: [id], onDelete: Cascade)
-  action  String // edit | delete | restore
-  before  Json
-  after   Json?
-  byId    Int?
-  by      String
-  at      DateTime    @default(now())
-
-  @@index([scrapId])
-  @@index([at])
 }
 
 // A job put on a machine that the plan does not carry — a repair, a sample,
