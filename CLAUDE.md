@@ -11,3 +11,6 @@
 
 ## AI calls
 - Claude Opus 5.5 (`claude-opus-5-5`) rejects a forced `tool_choice` (`tool` / `any`) with a 400: get JSON back through `output_config.format` instead (see `app/api/ai/read-output/route.ts`).
+
+## Both lines, always
+- The owner's standing rule: **every feature or change is applied to both product lines** — the transformers (TR) and the LV panels / meter boxes (LV) — on every screen it touches (Plan Tracker monthly and LV sheet, Floor pages, Daily log, worklists…), unless the owner says otherwise or the line has nothing it applies to (then say so in the report).

@@ -1,5 +1,5 @@
 import type { ComponentType, SVGProps } from "react";
-import { Boxes, CalendarDays, Moon, Sparkles, Sun, Truck, UserX, type LucideIcon } from "lucide-react";
+import { Boxes, CalendarDays, FoldVertical, Moon, Sparkles, Sun, Truck, UserX, type LucideIcon } from "lucide-react";
 
 /** Custom process icons in the lucide stroke style (24×24, stroke 2,
  *  currentColor) so they drop in anywhere a lucide icon fits. */
@@ -128,7 +128,8 @@ export const STAGE_ICON: Record<string, ComponentType<{ size?: number; className
   Closeout: Boxes,
   // the LV panels' stages: punching and bending are its sheet work, like the transformers' fabrication
   Punching: LaserCutterIcon,
-  Bending: LaserCutterIcon,
+  // bending folds the punched sheet: its own icon, so the LV Dept filter tells it from punching
+  Bending: FoldVertical,
 };
 
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { filterMasterTracker, masterDoneAt, openFirst, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "./trackerSummary";
+import { filterMasterTracker, lvDoneAt, lvStagesOf, masterDoneAt, openFirst, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "./trackerSummary";
 import { trackerStagesFor } from "./constants";
 import { TRANSFORMERS } from "@/evals/planning/fixtures";
 
@@ -103,5 +103,20 @@ describe("masterDoneAt — Delivered picked", () => {
     const row = (tn: number, cf: number) => ({ required: 10, items: { CF: cell({ paint: 0, delivered: cf }), TN: cell({ delivered: tn }), TC: na, CB: na, AR: na, MB: na } }) as never;
     expect(masterDoneAt(row(10, 10), ["Delivered"])).toBe(true);
     expect(masterDoneAt(row(10, 9), ["Delivered"])).toBe(false);
+  });
+});
+
+describe("the LV tracker's Dept filter and Hide finished", () => {
+  const st = (o: Partial<{ required: number; punch: number; bend: number; paint: number }>) => ({ required: 10, punch: 0, bend: 0, paint: 0, delivered: 0, ...o });
+  it("reads the picked stages in the order a panel passes them", () => {
+    expect(lvStagesOf("Painting,Punching,Welding")).toEqual(["Punching", "Painting"]);
+    expect(lvStagesOf("")).toEqual([]);
+  });
+  it("is done at every picked stage in full — painting when none is picked — and never with no quantity", () => {
+    expect(lvDoneAt(st({ punch: 10, bend: 4 }), ["Punching"])).toBe(true);
+    expect(lvDoneAt(st({ punch: 10, bend: 4 }), ["Punching", "Bending"])).toBe(false);
+    expect(lvDoneAt(st({ punch: 10, bend: 10, paint: 9 }), [])).toBe(false);
+    expect(lvDoneAt(st({ punch: 10, bend: 10, paint: 10 }), [])).toBe(true);
+    expect(lvDoneAt(st({ required: 0 }), ["Punching"])).toBe(false);
   });
 });
