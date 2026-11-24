@@ -5,8 +5,9 @@ import { LineSwitch } from "@/components/LineSwitch";
 import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, ChevronRight, Circle, CircleDot, CornerDownRight, Hash, Pause, PencilLine, Play, RotateCcw, History, Search, Star } from "lucide-react";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, useSavedFilter } from "@/components/FilterControls";
+import { Check, ChevronRight, Circle, CircleDot, CornerDownRight, Hash, Pause, PencilLine, Play, RotateCcw, History, Search, Star, EyeOff } from "lucide-react";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter } from "@/components/FilterControls";
+import { STAGE_ICON } from "@/components/icons";
 import { useClosedRows } from "@/components/useSetParam";
 import { Num, Soi } from "@/components/ui";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
@@ -24,7 +25,7 @@ import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/Contex
 import { LV_DELIVERED, LV_PRESS, LV_STAGES, LV_FAMILIES, LV_FAMILY_LABEL, LV_STAGE_LABEL, LV_STAGE_SHORT, lvComplete, lvFloorRecordedWords, lvStageOf, type LvMakeStep, type LvStep } from "@/lib/domain/lv";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
 import { MB_KIND_LABEL, MB_KIND_TAG, mbKindOf, mbKindOfProduct, mbPartName, type MbPartState } from "@/lib/domain/meterBox";
-import { filterLvTracker, lvStageStats } from "@/lib/domain/trackerSummary";
+import { filterLvTracker, lvDoneAt, lvStageStats, lvStagesOf, showsCloseoutColumns } from "@/lib/domain/trackerSummary";
 import { lvBottleneck } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
@@ -136,7 +137,23 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
   // folded from their heads (any column hides from the head's chooser)
   const cols = useColumns("lvtracker:cols", prefs["lvtracker:cols"], DEFAULT_COLS, undefined, ALWAYS_COLS);
   const show = cols.isOn;
-  const stages = LV_STAGES;
+  // the Dept filter, as on the transformers' sheet: only the picked stages'
+  // columns (Press rides with Punching), the cards with them; Closed is one
+  // more pick. Hide finished leaves out the orders through the picked stages
+  // in full — painted in full with none picked.
+  const [stagePick, setStagePick] = useSavedFilter("lvtracker.deptStage");
+  const picked = useMemo(() => lvStagesOf(stagePick), [stagePick]);
+  const stages = picked.length > 0 ? picked : LV_STAGES;
+  const [closeoutSaved, setCloseoutPick] = useSavedFilter("lvtracker.closeoutCol");
+  const closeoutPicked = seeCloseout && closeoutSaved === "1";
+  const showCloseout = showsCloseoutColumns(seeCloseout, picked.length > 0 || closeoutPicked, closeoutPicked);
+  const [hideDoneSaved, setHideDone] = useSavedFilter("lvtracker.hideDone");
+  const hideDone = hideDoneSaved === "1";
+  const toggleStage = (v: string) => {
+    const sel = new Set(picked as string[]);
+    if (sel.has(v)) sel.delete(v); else sel.add(v);
+    setStagePick(LV_STAGES.filter((x) => sel.has(x)).join(","));
+  };
   const moOn = show("mo");
   const idLayout = (() => {
     let left = 0;
@@ -151,7 +168,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
     left += bomW;
     return { at, req: stickAt(left, REQ_W) };
   })();
-  const tableCols = 1 + COL_KEYS.filter(show).length + stages.length + 1 + (seeCloseout ? 1 : 0); // + Press, Close-out
+  const tableCols = 1 + COL_KEYS.filter(show).length + stages.length + (stages.includes("Punching") ? 1 : 0) + (showCloseout ? 1 : 0); // + Press, Close-out
 
   // the products of the picked plan only — a meter box type is no panel's
   const products = useMemo(
@@ -176,20 +193,26 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
   const families = useMemo(() => LV_FAMILIES.filter((f) => rows.some((r) => r.family === f)), [rows]);
 
   const filtered = useMemo(
-    () => filterLvTracker(rows, { q, month, family, product, status }),
-    [rows, q, month, family, product, status]
+    () => {
+      const base = filterLvTracker(rows, { q, month, family, product, status });
+      return hideDone ? base.filter((r) => !lvDoneAt(r.state, picked)) : base;
+    },
+    [rows, q, month, family, product, status, hideDone, picked]
   );
 
-  const resetFilters = () => { setQ(""); setProduct(""); setFamily(""); setStatus(""); setMonth(""); };
+  const resetFilters = () => { setQ(""); setProduct(""); setFamily(""); setStatus(""); setMonth(""); setStagePick(""); setCloseoutPick(""); setHideDone(""); };
   const activeFilters: TrackerFilter[] = [];
   if (q) activeFilters.push({ key: "q", label: "Search", value: q, onClear: () => setQ("") });
   if (month) activeFilters.push({ key: "month", label: "Plan month", value: month, onClear: () => setMonth("") });
   if (family) activeFilters.push({ key: "family", label: "Plan", value: family === "MB" ? "Meter boxes" : "LV panels", onClear: () => setFamily("") });
   if (product) activeFilters.push({ key: "product", label: "Product", value: product, onClear: () => setProduct("") });
   if (status && status !== "open") activeFilters.push({ key: "status", label: "Status", value: status === "hold" ? "On hold" : status === "closed" ? "Closed" : "All", onClear: () => setStatus("") });
+  for (const st of picked) activeFilters.push({ key: st, label: "Dept", value: LV_STAGE_LABEL[st], onClear: () => toggleStage(st) });
+  if (closeoutPicked) activeFilters.push({ key: "closeout", label: "Dept", value: "Closed", onClear: () => setCloseoutPick("") });
+  if (hideDone) activeFilters.push({ key: "hideDone", label: "Hide finished", value: picked.length ? picked.map((st) => LV_STAGE_LABEL[st]).join(", ") : "Painted", onClear: () => setHideDone("") });
 
-  // The cards report exactly the orders currently shown in the table.
-  const cards = lvStageStats(filtered);
+  // The cards report exactly the orders currently shown in the table — the picked stages' alone.
+  const cards = lvStageStats(filtered).filter((c) => stages.includes(c.stage));
 
   // shared BOMs: one summary row per BOM, expandable to its MOs — the way the
   // planner reads the transformer tracker
@@ -472,7 +495,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
             {stage === "Punching" && noPress(`${r.mo}|press`, r.parts ? "Pressed part by part — the Box assy and the Bottom cover assy carry it on their own rows" : "A panel is not pressed")}
           </Fragment>
         ))}
-        {seeCloseout && closeoutCell([r], r.mo)}
+        {showCloseout && closeoutCell([r], r.mo)}
         {show("left") && (
           <td className="p-2 text-center font-semibold tabnum border-l border-border-strong" style={{ color: r.remaining > 0 ? undefined : "var(--ok-fg)" }}>{r.remaining}</td>
         )}
@@ -533,7 +556,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
             </Fragment>
           );
         })}
-        {seeCloseout && <td className="p-1.5" />}
+        {showCloseout && <td className="p-1.5" />}
         {show("left") && <td className="p-1.5 text-center tabnum border-l border-border-strong text-muted">{left}</td>}
         {show("pct") && <AchCell ach={p.state.required > 0 ? done / p.state.required : null} />}
         {show("status") && <td className="p-1.5 no-print" />}
@@ -572,6 +595,24 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
         <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
         {families.length > 1 && <SelectFilter label="Plan" value={family} onChange={(v) => { setFamily(v); setProduct(""); }} options={families.map((f) => ({ value: f || "PNL", label: LV_FAMILY_LABEL[f] }))} />}
         {products.length > 1 && <SelectFilter label="Product" value={product} onChange={setProduct} options={products.map((p) => ({ value: p, label: p }))} />}
+        {/* the Dept filter: the picked stages' columns and cards only, Closed one more pick */}
+        <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
+          <span className="filter-label max-sm:hidden">Dept</span>
+          <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
+            {LV_STAGES.map((st) => (
+              <IconToggle key={st} icon={STAGE_ICON[st] ?? STAGE_ICON.Painting} pressed={picked.includes(st)} onClick={() => toggleStage(st)} label={`${LV_STAGE_LABEL[st]}${st === "Punching" ? " (with Press)" : ""} — pick one or more stages; the table and the cards scope to them`} />
+            ))}
+            {seeCloseout && <CloseoutPick pressed={closeoutPicked} onToggle={() => setCloseoutPick(closeoutPicked ? "" : "1")} />}
+          </div>
+        </div>
+        <IconToggle
+          icon={EyeOff}
+          pressed={hideDone}
+          onClick={() => setHideDone(hideDone ? "" : "1")}
+          label={picked.length
+            ? `Hide finished — leave out the orders through ${picked.map((st) => LV_STAGE_LABEL[st]).join(" and ")} in full`
+            : "Hide finished — leave out the orders painted in full. Pick a stage to hide what it has finished"}
+        />
         <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, { value: "hold", label: `On hold (${rows.filter((r) => r.hold.onHold).length})` }, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
         {msg && <span role="status" className={`text-xs font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</span>}
       </FilterBar>
@@ -601,7 +642,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
                 {s === "Punching" && <th className="p-2" title={`${LV_STAGE_LABEL[LV_PRESS]} — only a meter box's Box assy and Bottom cover assy are pressed after their punch, ${lvFloorRecordedWords(LV_PRESS)}; bending takes what is pressed. Every other row is hatched`}>{LV_STAGE_SHORT[LV_PRESS]}</th>}
                 </Fragment>
               ))}
-              {seeCloseout && <th className="p-2 closeout-col" title="Closed — each order's Delivered when this column was opened, plus the Close-out log rows born from its paintings and ticked Done since">Closed<SheetButton col="closeout" name="Closed" /></th>}
+              {showCloseout && <th className="p-2 closeout-col" title="Closed — each order's Delivered when this column was opened, plus the Close-out log rows born from its paintings and ticked Done since">Closed<SheetButton col="closeout" name="Closed" /></th>}
               {show("left") && <th className="p-2 border-l border-border-strong" title="Required − painted">Left<SheetButton col="left" name="Left" /></th>}
               {show("pct") && (
                 <th className="p-1" title="Painted ÷ required">
@@ -679,7 +720,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
                       {stage === "Punching" && noPress(`g|${bom}|press`, "Pressed part by part — open an order into its parts")}
                       </Fragment>
                     ))}
-                    {seeCloseout && closeoutCell(members, bom)}
+                    {showCloseout && closeoutCell(members, bom)}
                     {show("left") && <td className="p-2 text-center font-semibold border-l border-border-strong" style={{ color: gReq - gComplete > 0 ? undefined : "var(--ok-fg)" }}><Num v={Math.max(0, gReq - gComplete)} /></td>}
                     {show("pct") && <AchCell ach={gReq > 0 ? gComplete / gReq : null} />}
                     {show("status") && (() => {

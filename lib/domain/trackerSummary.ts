@@ -1,5 +1,5 @@
 import { ITEMS, STAGE_DONE_WORD, TRACKER_STAGE_ORDER, finishDeptOf, isPaintExempt, stageValue, type Item, type TrackerStage } from "./constants";
-import { LV_STAGES, lvStageOf, type LvState } from "./lv";
+import { LV_STAGES, lvStageOf, type LvStage, type LvState } from "./lv";
 import type { ItemProgress } from "./trackerView";
 
 export interface TrackerFilters {
@@ -123,6 +123,24 @@ export function trackerItemStats(rows: readonly MasterSummaryRow[], stage = "") 
     const doneWord = STAGE_DONE_WORD[(stage || (isPaintExempt(it) ? "ShotBlast" : "Painting")) as TrackerStage];
     return { it, doneWord, need, done, remaining: Math.max(0, need - done), pct: need > 0 ? done / need : null };
   });
+}
+
+/** The panels' stages picked in the LV tracker's Dept filter ("Painting,Punching"), in the order a panel passes them. */
+export function lvStagesOf(picked = ""): LvStage[] {
+  const selected = new Set(picked.split(","));
+  return LV_STAGES.filter((s) => selected.has(s));
+}
+
+/**
+ * The panels' "Hide finished": whether an order is through every picked
+ * stage in full — a meter box as far as its slowest part, a pressed part's
+ * punch counted once it is pressed. With nothing picked it is painting, the
+ * panel's last making stage. An order with no quantity is never hidden.
+ */
+export function lvDoneAt(state: LvState, stages: readonly LvStage[]): boolean {
+  if (state.required <= 0) return false;
+  const picked = stages.length > 0 ? stages : (["Painting"] as const);
+  return picked.every((st) => lvStageOf(state, st) >= state.required);
 }
 
 export function lvStageStats(rows: readonly LvSummaryRow[]) {
