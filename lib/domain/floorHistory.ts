@@ -11,7 +11,7 @@
 import { isDept, isItem } from "./constants";
 import { auditLine, auditMoment, type AuditRow } from "./audit";
 import { LINE_PARAM, isProductLine, type ProductLine } from "./lines";
-import { isLvFloorStage } from "./lv";
+import { LV_PRESS, isLvFloorStage } from "./lv";
 import { LV_ITEMS, lvLedgerKeys } from "./meterBox";
 import { shiftNameOf, type ShiftName } from "./recordingSlot";
 
@@ -32,7 +32,7 @@ const MAX_MO = 80;
 /** A request's scope, checked — null when it names no Floor line. */
 export function floorHistoryScope(q: { line: unknown; dept: unknown; item: unknown; mos: readonly unknown[] }): FloorHistoryScope | null {
   if (!isProductLine(q.line) || typeof q.dept !== "string" || typeof q.item !== "string") return null;
-  const known = q.line === "LV" ? isLvFloorStage(q.dept) && LV_ITEMS.includes(q.item) : isDept(q.dept) && isItem(q.item);
+  const known = q.line === "LV" ? (isLvFloorStage(q.dept) || q.dept === LV_PRESS) && LV_ITEMS.includes(q.item) : isDept(q.dept) && isItem(q.item);
   if (!known) return null;
   const mos = [...new Set(q.mos.map((m) => (typeof m === "string" ? m.trim() : "")).filter(Boolean))];
   if (mos.length === 0 || mos.length > FLOOR_HISTORY_MAX_MOS || mos.some((m) => m.length > MAX_MO)) return null;
@@ -47,7 +47,7 @@ export function floorHistoryQuery(s: FloorHistoryScope): string {
 }
 
 const TR_PAGE: Record<string, string> = { Cut: "/worklist/cut", Welding: "/worklist/welding", ShotBlast: "/worklist/shotblast", Painting: "/worklist/painting" };
-const LV_PAGE: Record<string, string> = { Bending: "/worklist/bending", Painting: "/worklist/painting" };
+const LV_PAGE: Record<string, string> = { Punching: "/worklist/punching", [LV_PRESS]: "/worklist/punching", Bending: "/worklist/bending", Painting: "/worklist/painting" };
 
 /** The Floor page the line stands on: whoever sees that page reads its history. */
 export function floorPagePath(s: Pick<FloorHistoryScope, "line" | "dept">): string | null {
@@ -58,7 +58,7 @@ export function floorPagePath(s: Pick<FloorHistoryScope, "line" | "dept">): stri
  *  department — and, on a panel's part, the whole unit's rows, each counting
  *  as many pieces as one unit takes of the part (lvLedgerKeys). */
 export function floorHistoryKeys(s: Pick<FloorHistoryScope, "line" | "dept" | "item">): [item: string, dept: string, times: number][] {
-  return s.line === "LV" && isLvFloorStage(s.dept) ? lvLedgerKeys(s.item, s.dept) : [[s.item, s.dept, 1]];
+  return s.line === "LV" && (isLvFloorStage(s.dept) || s.dept === LV_PRESS) ? lvLedgerKeys(s.item, s.dept) : [[s.item, s.dept, 1]];
 }
 
 /** A Daily log row, as the history reads it. */

@@ -47,7 +47,8 @@ describe("an LV panel's chain — punched, bent, painted, delivered", () => {
     expect(lvPermKey("Punching")).toBe("lv.punching");
     expect(lvPermKey("Bending")).toBe("lv.bending");
     expect(lvPermKey("Painting")).toBe("lv.painting");
-    expect(lvPermKey("Delivered")).toBe("lv.tracker.delivered");
+    // no screen records the panels' Delivered: its Daily log rows are an admin's
+    expect(lvPermKey("Delivered")).toBe("lv.delivered.admin");
   });
 
   it("spreads a merged row's total over its MOs in order, each to its own room", () => {
@@ -120,8 +121,10 @@ describe("an LV stage's worklist", () => {
     expect(lvStageAt("ShotBlast")).toBeNull(); // takes no panels
   });
 
-  it("says where painting is recorded, and on what bending handed over", () => {
-    expect(lvFloorOnlyRefusal("Painting")).toBe("Painting is recorded on the Floor (Floor → LV Painting), on what bending handed over — the Plan Tracker takes the Punch and Bend columns only.");
+  it("says on which Floor page each step is recorded — the press on Punching's — and that the tracker only reads", () => {
+    expect(lvFloorOnlyRefusal("Painting")).toBe("Painting is recorded on the Floor (Floor → LV Painting) — the LV Plan Tracker only reads.");
+    expect(lvFloorOnlyRefusal("Pressing")).toBe("Pressing is recorded on the Floor (Floor → LV Punching) — the LV Plan Tracker only reads.");
+    expect(lvFloorOnlyRefusal("Punching")).toBe("Punching is recorded on the Floor (Floor → LV Punching) — the LV Plan Tracker only reads.");
   });
 
 });

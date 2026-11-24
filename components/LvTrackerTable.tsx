@@ -2,11 +2,10 @@
 
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { LineSwitch } from "@/components/LineSwitch";
-import { PhotoOutputReader } from "@/components/PhotoOutputReader";
 import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, ChevronRight, Circle, CircleDot, CornerDownRight, Hash, Pause, PencilLine, Play, RotateCcw, History, Search, Star, X } from "lucide-react";
+import { Check, ChevronRight, Circle, CircleDot, CornerDownRight, Hash, Pause, PencilLine, Play, RotateCcw, History, Search, Star } from "lucide-react";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, useSavedFilter } from "@/components/FilterControls";
 import { useClosedRows } from "@/components/useSetParam";
 import { Num, Soi } from "@/components/ui";
@@ -16,16 +15,15 @@ import { SheetButton, useConfirm, useSheet, EmptyRow, TableEmpty, TableFrame } f
 import { PageLink } from "@/components/PageLink";
 import { IconTag } from "@/components/Badge";
 import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, useColumns } from "@/components/TrackerColumns";
-import { recordLvGroupTotal, recordLvTotal, setMeterBoxKind } from "@/app/lv/actions";
+import { setMeterBoxKind } from "@/app/lv/actions";
 import { setOrderHold, setOrderPriority, setOrderQty, setOrderStatus } from "@/app/orders/actions";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { OrderEditModal } from "@/components/OrderEditModal";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
-import { aheadWithRoom, aheadWords, spreadOverGroup, spreadWords } from "@/lib/domain/groupSpread";
-import { LV_ITEM, LV_PRESS, LV_STAGES, LV_FAMILIES, LV_FAMILY_LABEL, LV_STAGE_LABEL, LV_STAGE_SHORT, isLvFloorOnlyStage, lvComplete, lvFloorRecordedWords, lvStageBefore, lvStageOf, type LvChainStage, type LvStep } from "@/lib/domain/lv";
+import { LV_DELIVERED, LV_PRESS, LV_STAGES, LV_FAMILIES, LV_FAMILY_LABEL, LV_STAGE_LABEL, LV_STAGE_SHORT, lvComplete, lvFloorRecordedWords, lvStageOf, type LvMakeStep, type LvStep } from "@/lib/domain/lv";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
-import { MB_KIND_LABEL, MB_KIND_TAG, lvUnitGroupMembers, mbKindOf, mbKindOfProduct, mbPartName, type MbPartState } from "@/lib/domain/meterBox";
+import { MB_KIND_LABEL, MB_KIND_TAG, mbKindOf, mbKindOfProduct, mbPartName, type MbPartState } from "@/lib/domain/meterBox";
 import { filterLvTracker, lvStageStats } from "@/lib/domain/trackerSummary";
 import { lvBottleneck } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
@@ -99,9 +97,7 @@ const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
 
 type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: string; members: LvTrackerRow[] };
 
-export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, canStatus, canQty = false, canPriority = false, prefs = {}, head, seeCloseout = true, photoStages = [], isAdmin = false }: {
-  /** The stages this person records, when they may use the AI: the bar's "Read a photo" (components/PhotoOutputReader.tsx). Empty: no button. */
-  photoStages?: string[];
+export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty = false, canPriority = false, prefs = {}, head, seeCloseout = true, isAdmin = false }: {
   /** The Closed column, switched off per account on Users & Permissions
    *  (lib/domain/tabs.ts — TRACKER_PARTS). */
   seeCloseout?: boolean;
@@ -112,8 +108,6 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
   hasClosed: boolean;
   /** How many closed orders there are, sent or not. */
   closedTotal: number;
-  /** The stages this user may record — each behind its own tracker permission. */
-  editableStages: LvChainStage[];
   canStatus: boolean;
   /** The panels' own order keys: the required quantity (lv.qty) and the priority flag (lv.priority). */
   canQty?: boolean;
@@ -123,7 +117,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
   /** The page head — inside the sheet so only the table scrolls. */
   head?: React.ReactNode;
 }) {
-  const [pending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
   // the row's right-click menu — hold, close, trace; the next action is one more entry
   const rowMenu = useContextMenu<MenuTarget>();
   const [confirmIt, confirmDialog] = useConfirm();
@@ -133,9 +127,6 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
   const [status, setStatus] = useSavedFilter("lvtracker.status");
   const closedLoading = useClosedRows(status, hasClosed);
   const [month, setMonth] = useSavedFilter("lvtracker.month");
-  const [editKey, setEditKey] = useState<string | null>(null);
-  const [editVal, setEditVal] = useState("");
-  const [cellErr, setCellErr] = useState("");
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   // the meter boxes opened into their parts
   const [openParts, setOpenParts] = useState<Set<string>>(new Set());
@@ -210,35 +201,12 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
   const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows), [sheetRows, rows]);
 
   function run(fn: (fd: FormData) => Promise<{ ok: boolean; error?: string }>, fd: FormData, after?: () => void) {
-    setCellErr("");
+    setMsg(null);
     startTransition(async () => {
       const res = await fn(fd);
-      if (res.ok) { setEditKey(null); after?.(); }
-      else setCellErr(res.error ?? "Failed");
+      if (res.ok) after?.();
+      else setMsg({ text: res.error ?? "Failed", ok: false });
     });
-  }
-
-  /** A cell's new total on one order — the panel / whole box, or one part.
-   *  More on a panel while one ahead of it in its code's fill order still has
-   *  room fills the code out of order — asked first, never refused. */
-  async function saveTotal(mo: string, item: string, stage: LvStep, base: number, total: string) {
-    const r = rows.find((x) => x.mo === mo);
-    if (r && item === LV_ITEM && stage !== LV_PRESS && total !== "" && Number(total) > base) {
-      const members = rows.filter((x) => x.bom === r.bom && x.status === "open" && !x.hold.onHold);
-      const ahead = aheadWithRoom(lvUnitGroupMembers(members, stage), mo);
-      if (ahead.length > 0) {
-        const ok = await confirmIt({
-          title: `${ahead.length === 1 ? ahead[0].mo : `${ahead.length} MOs`} of ${r.bom} come${ahead.length === 1 ? "s" : ""} before ${mo}`,
-          body: <>The fill order (the monthly sheet&apos;s rows) puts {ahead.length === 1 ? "it" : "them"} ahead, with room left at {LV_STAGE_LABEL[stage]}. To fill them in order, type the total on the merged row instead.</>,
-          items: ahead.map(aheadWords),
-          confirmLabel: `Record on ${mo} anyway`,
-        });
-        if (!ok) return;
-      }
-    }
-    const fd = new FormData();
-    fd.set("mo", mo); fd.set("item", item); fd.set("stage", stage); fd.set("total", total); fd.set("base", String(base));
-    run(recordLvTotal, fd);
   }
 
   const orderLine = (r: LvTrackerRow) => `${r.mo} · ${r.bom}${r.customer ? ` · ${r.customer}` : ""} — ${r.state.required} pcs`;
@@ -280,61 +248,22 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
   const toggleGroup = (bom: string) => setOpenGroups((s) => { const n = new Set(s); if (n.has(bom)) n.delete(bom); else n.add(bom); return n; });
   const toggleParts = (mo: string) => setOpenParts((s) => { const n = new Set(s); if (n.has(mo)) n.delete(mo); else n.add(mo); return n; });
 
-  /** One stage cell — a single MO's, or a merged BOM row's (then `preview`).
-   *  `half` draws it as one of the two steps a pressed part's Punch is split
-   *  into: a box inside the cell, under its step's name. */
-  function cell(key: string, value: number, target: number, look: { held: boolean; urgent: boolean; bottleneck?: boolean; whole?: boolean; groupHold?: string; half?: boolean }, stage: LvStep, save: (total: string) => void, preview?: (delta: number) => string) {
-    const editing = editKey === key;
-    // on hold: its cells take no total until the hold is released; the press is punching's second step, under its key
-    const editable = editableStages.includes(stage === LV_PRESS ? "Punching" : stage) && !look.held;
-    const Cell = look.half ? "div" : "td";
-    // a half's figure sits in its own box under the step's name — a 0 while there is none
-    const half = (body: React.ReactNode) => (look.half ? <span className="stage-half-val">{body}</span> : body);
-    const step = !look.half ? "" : stage === LV_PRESS ? " · pressed after its punch — what bending can take" : " · punched, pressed or not";
-    const added = editing ? Number(editVal) - value : 0;
+  /** One stage cell — a single MO's, a part's or a merged BOM row's. It only
+   *  reads: every panel stage is recorded on its Floor page. */
+  function cell(key: string, value: number, target: number, look: { held: boolean; urgent: boolean; bottleneck?: boolean; whole?: boolean; groupHold?: string }, stage: LvStep) {
     const state = stageState(value, target, look.held);
-    const meter = editing ? undefined : meterStyle(value, target);
-    const words = `${LV_STAGE_LABEL[stage]}: ${stageWords(value, target)}${step}${look.bottleneck ? " · the stage holding this order back" : ""}${look.whole ? " · the whole box: where its slowest part stands — a new total moves every part at once" : ""}${look.groupHold ? ` · ${look.groupHold}` : look.held ? ` · ${HOLD_LOCKED}` : ""}${isLvFloorOnlyStage(stage) ? ` · ${lvFloorRecordedWords(stage)}` : ""}`;
+    const meter = meterStyle(value, target);
+    const page = stage === LV_DELIVERED ? null : lvFloorRecordedWords(stage as LvMakeStep);
+    const words = `${LV_STAGE_LABEL[stage]}: ${stageWords(value, target)}${look.bottleneck ? " · the stage holding this order back" : ""}${look.whole ? " · the whole box: where its slowest part stands" : ""}${look.groupHold ? ` · ${look.groupHold}` : look.held ? ` · ${HOLD_LOCKED}` : ""}${page ? ` · ${page}` : ""}`;
     return (
-      <Cell
+      <td
         key={key}
-        className={`stage-cell ${editable ? "stage-editable" : ""} ${state} ${meter ? "stage-meter" : ""} ${look.bottleneck ? "stage-bottleneck" : ""} ${look.half ? "stage-half" : "p-1"} text-center tabnum`}
+        className={`stage-cell ${state} ${meter ? "stage-meter" : ""} ${look.bottleneck ? "stage-bottleneck" : ""} p-1 text-center tabnum`}
         style={meter}
-        title={editable ? undefined : words}
-        onClick={(e) => e.stopPropagation()}
+        title={words}
       >
-        {look.half && <span className="stage-half-cap">{LV_STAGE_SHORT[stage]}</span>}
-        {half(editing ? (
-          <span className="inline-flex flex-col items-center gap-0.5">
-            <span className="inline-flex items-center gap-1">
-              <input
-                type="number" min={0} value={editVal} autoFocus disabled={pending} aria-label={`${LV_STAGE_LABEL[stage]} — the new total`}
-                onChange={(e) => { setEditVal(e.target.value); setCellErr(""); }}
-                onKeyDown={(e) => { if (e.key === "Enter") save(editVal); if (e.key === "Escape") setEditKey(null); }}
-                className="w-16 border rounded-md px-1 py-0.5 text-center font-bold tabnum bg-surface text-foreground"
-              />
-              <button type="button" onClick={() => save(editVal)} disabled={pending} className="text-ok-fg font-extrabold px-0.5" title="Save — the difference lands in today's Daily Log" aria-label="Save"><Check size={14} strokeWidth={3} aria-hidden /></button>
-              <button type="button" onClick={() => setEditKey(null)} disabled={pending} className="text-muted px-0.5" title="Cancel" aria-label="Cancel"><X size={14} aria-hidden /></button>
-            </span>
-            {added !== 0 && !cellErr && (
-              <span className={`text-[11px] font-bold whitespace-nowrap ${added > 0 ? "text-ok-fg" : "text-bad-fg"}`}>
-                {(preview && preview(added)) || (added > 0 ? `+${added} today` : `−${-added} correction`)}
-              </span>
-            )}
-            {cellErr && <span className="text-[11px] text-bad-fg whitespace-normal max-w-48 text-start leading-tight font-normal">{cellErr}</span>}
-            <span className="print-only tabnum">{value}</span>
-          </span>
-        ) : editable ? (
-          <button
-            type="button" disabled={pending}
-            onClick={() => { setEditKey(key); setEditVal(String(value)); setCellErr(""); }}
-            className={`print-as-text w-full min-w-8 rounded px-1 ${look.half ? "py-0.5" : "py-1"} tabnum hover:ring-2 hover:ring-brand/60 transition-shadow cursor-text`}
-            title={`${words} — type the new total; the difference is recorded in today's Daily Log`}
-          >
-            {value > 0 || look.half ? value : <span className="print-only">0</span>}
-          </button>
-        ) : value > 0 || look.half ? value : "")}
-      </Cell>
+        {value > 0 ? value : ""}
+      </td>
     );
   }
 
@@ -539,7 +468,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
         {show("required") && <td className="p-2 text-center font-bold tabnum stick stick-end req-col" style={idLayout.req}>{r.state.required}</td>}
         {stages.map((stage) => (
           <Fragment key={stage}>
-            {cell(`${r.mo}|${stage}`, lvStageOf(r.state, stage), r.state.required, { held, urgent: r.urgent, bottleneck: bn === stage, whole: !!r.parts }, stage, (total) => saveTotal(r.mo, LV_ITEM, stage, lvStageOf(r.state, stage), total))}
+            {cell(`${r.mo}|${stage}`, lvStageOf(r.state, stage), r.state.required, { held, urgent: r.urgent, bottleneck: bn === stage, whole: !!r.parts }, stage)}
             {stage === "Punching" && noPress(`${r.mo}|press`, r.parts ? "Pressed part by part — the Box assy and the Bottom cover assy carry it on their own rows" : "A panel is not pressed")}
           </Fragment>
         ))}
@@ -583,12 +512,12 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
         {stages.map((stage) => {
           const punched = p.state.punched;
           if (stage !== "Punching") {
-            return cell(`${r.mo}|${p.item}|${stage}`, lvStageOf(p.state, stage), p.state.required, { held, urgent: r.urgent, bottleneck: bn === stage }, stage, (total) => saveTotal(r.mo, p.item, stage, lvStageOf(p.state, stage), total));
+            return cell(`${r.mo}|${p.item}|${stage}`, lvStageOf(p.state, stage), p.state.required, { held, urgent: r.urgent, bottleneck: bn === stage }, stage);
           }
           if (punched === undefined) {
             return (
               <Fragment key={stage}>
-                {cell(`${r.mo}|${p.item}|${stage}`, p.state.punch, p.state.required, { held, urgent: r.urgent, bottleneck: bn === stage }, stage, (total) => saveTotal(r.mo, p.item, stage, p.state.punch, total))}
+                {cell(`${r.mo}|${p.item}|${stage}`, p.state.punch, p.state.required, { held, urgent: r.urgent, bottleneck: bn === stage }, stage)}
                 {noPress(`${r.mo}|${p.item}|press`, `${name} is not pressed`)}
               </Fragment>
             );
@@ -599,8 +528,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
           const punchShort = punched < p.state.required;
           return (
             <Fragment key={stage}>
-              {cell(`${r.mo}|${p.item}|${stage}`, punched, p.state.required, { held, urgent: r.urgent, bottleneck: short && punchShort }, stage, (total) => saveTotal(r.mo, p.item, stage, punched, total))}
-              {cell(`${r.mo}|${p.item}|${LV_PRESS}`, p.state.punch, p.state.required, { held, urgent: r.urgent, bottleneck: short && !punchShort }, LV_PRESS, (total) => saveTotal(r.mo, p.item, LV_PRESS, p.state.punch, total))}
+              {cell(`${r.mo}|${p.item}|${stage}`, punched, p.state.required, { held, urgent: r.urgent, bottleneck: short && punchShort }, stage)}
+              {cell(`${r.mo}|${p.item}|${LV_PRESS}`, p.state.punch, p.state.required, { held, urgent: r.urgent, bottleneck: short && !punchShort }, LV_PRESS)}
             </Fragment>
           );
         })}
@@ -638,7 +567,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
       </div>
 
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0}
-        head={<><LineSwitch /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG / SEC…" wide settle />{photoStages.length > 0 && <PhotoOutputReader depts={photoStages} line="LV" />}</>}
+        head={<><LineSwitch /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG / SEC…" wide settle /></>}
       >
         <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
         {families.length > 1 && <SelectFilter label="Plan" value={family} onChange={(v) => { setFamily(v); setProduct(""); }} options={families.map((f) => ({ value: f || "PNL", label: LV_FAMILY_LABEL[f] }))} />}
@@ -668,8 +597,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
               )}
               {stages.map((s) => (
                 <Fragment key={s}>
-                <th className="p-2" title={s === "Punching" ? `${LV_STAGE_LABEL[s]} — typed here; what it finishes goes down to Floor → LV Bending. A meter box's Box assy and Bottom cover assy are then pressed (Press)` : s === "Bending" ? `${LV_STAGE_LABEL[s]} — typed here or on Floor → LV Bending, on what punching handed over; what it finishes goes down to Floor → LV Painting` : isLvFloorOnlyStage(s) ? `${LV_STAGE_LABEL[s]} — ${lvFloorRecordedWords(s)}, on what ${LV_STAGE_LABEL[lvStageBefore(s)].toLowerCase()} handed over; it reads only here` : LV_STAGE_LABEL[s]}>{LV_STAGE_SHORT[s]}<SheetButton col={`stage:${s}`} name={LV_STAGE_LABEL[s]} /></th>
-                {s === "Punching" && <th className="p-2" title={`${LV_STAGE_LABEL[LV_PRESS]} — only a meter box's Box assy and Bottom cover assy are pressed after their punch, typed on their part rows; bending takes what is pressed. Every other row is hatched`}>{LV_STAGE_SHORT[LV_PRESS]}</th>}
+                <th className="p-2" title={`${LV_STAGE_LABEL[s]} — ${lvFloorRecordedWords(s)}; the LV Plan Tracker only reads${s === "Punching" ? ". A meter box's Box assy and Bottom cover assy are then pressed (Press)" : ""}`}>{LV_STAGE_SHORT[s]}<SheetButton col={`stage:${s}`} name={LV_STAGE_LABEL[s]} /></th>
+                {s === "Punching" && <th className="p-2" title={`${LV_STAGE_LABEL[LV_PRESS]} — only a meter box's Box assy and Bottom cover assy are pressed after their punch, ${lvFloorRecordedWords(LV_PRESS)}; bending takes what is pressed. Every other row is hatched`}>{LV_STAGE_SHORT[LV_PRESS]}</th>}
                 </Fragment>
               ))}
               {seeCloseout && <th className="p-2 closeout-col" title="Closed — each order's Delivered when this column was opened, plus the Close-out log rows born from its paintings and ticked Done since">Closed<SheetButton col="closeout" name="Closed" /></th>}
@@ -746,15 +675,6 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
                         gReq,
                         { held: allHeld, urgent: urgentN > 0, groupHold: groupHoldWords(heldCount, members.length) },
                         stage,
-                        (total) => {
-                          const fd = new FormData();
-                          fd.set("bom", bom); fd.set("stage", stage); fd.set("total", total); fd.set("mos", members.map((m) => m.mo).join(","));
-                          fd.set("base", String(sum((r) => lvStageOf(r.state, stage))));
-                          run(recordLvGroupTotal, fd);
-                        },
-                        // which MOs the number lands on, before it is saved —
-                        // the same rule the server writes with
-                        (delta) => spreadWords(spreadOverGroup(lvUnitGroupMembers(members, stage), delta))
                       )}
                       {stage === "Punching" && noPress(`g|${bom}|press`, "Pressed part by part — open an order into its parts")}
                       </Fragment>

@@ -44,7 +44,7 @@ const rows = [
 ];
 
 function render() {
-  return renderToStaticMarkup(createElement(LvTrackerTable, { rows, hasClosed: true, closedTotal: 1, editableStages: [], canStatus: false }));
+  return renderToStaticMarkup(createElement(LvTrackerTable, { rows, hasClosed: true, closedTotal: 1, canStatus: false }));
 }
 function paintCard() {
   return cards.mock.calls.map(([props]) => props).find((props) => props.label === "Paint");
@@ -58,7 +58,7 @@ beforeEach(() => {
 describe("LV tracker view", () => {
   it("ends the stages with a Closed column in plum, every order counted whatever its plan month", () => {
     const counted = [row("N", 10, 6, { closeoutClosed: 4 }), row("O", 10, 6, { months: ["September 2026"], closeoutClosed: 2 })];
-    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows: counted, hasClosed: false, closedTotal: 0, editableStages: [], canStatus: false }));
+    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows: counted, hasClosed: false, closedTotal: 0, canStatus: false }));
     // the head carries the sheet's ▾ after its name (components/SheetHead.tsx)
     expect(html).toMatch(/<th class="p-2 closeout-col"[^>]*>Closed<button[^>]*aria-label="Sort or filter Closed"/);
     expect(html).toContain('title="Closed · N: 4 of 10 — 6 left"');
@@ -68,7 +68,7 @@ describe("LV tracker view", () => {
   });
 
   it("drops the Close-out column for whom it is switched off", () => {
-    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows, hasClosed: false, closedTotal: 0, editableStages: [], canStatus: false, seeCloseout: false }));
+    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows, hasClosed: false, closedTotal: 0, canStatus: false, seeCloseout: false }));
     expect(html).not.toContain("closeout-col");
     expect(html).not.toMatch(/Closed in the ERP/);
   });
@@ -108,24 +108,20 @@ describe("LV tracker view", () => {
     expect(paintCard()).toMatchObject({ done, need });
   });
 
-  it("opens no stage cell on an order on hold — the figure stays, with why — and the running ones still open", () => {
+  it("opens no stage cell — every stage is recorded on its Floor page — and an order on hold says so", () => {
     const onHold = { onHold: true, holdNote: "no enclosure", holdSinceISO: "2026-11-10", holdBy: "Sara" };
-    // one typed stage here (punching): an order punched 4 of 10, on hold and running
     const punched = (mo: string, extra: Partial<LvTrackerRow> = {}) => row(mo, 10, 0, { state: { required: 10, punch: 4, bend: 0, paint: 0, delivered: 0 }, ...extra });
-    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows: [punched("H", { hold: onHold }), punched("F")], hasClosed: false, closedTotal: 0, editableStages: ["Punching"], canStatus: false }));
-    expect(html).toContain('title="Punching: 4 of 10 — 6 left · on hold: nothing is recorded on it until the hold is released"');
-    expect(html.match(/type the new total/g)).toHaveLength(1);
+    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows: [punched("H", { hold: onHold }), punched("F")], hasClosed: false, closedTotal: 0, canStatus: false }));
+    expect(html).toContain('title="Punching: 4 of 10 — 6 left · on hold: nothing is recorded on it until the hold is released · recorded on Floor → LV Punching"');
+    expect(html).not.toMatch(/type the new total/);
+    expect(html).not.toMatch(/<input[^>]*type="number"/);
   });
 
-  it("opens the Punch and Bend cells, each for its key's holder: Paint only reads, and says where it is recorded", () => {
-    const render = (editableStages: ("Punching" | "Bending")[]) => renderToStaticMarkup(createElement(LvTrackerTable, { rows: [row("F", 10, 5)], hasClosed: false, closedTotal: 0, editableStages, canStatus: false }));
-    const both = render(["Punching", "Bending"]);
-    expect(both.match(/type the new total/g)).toHaveLength(2);
-    expect(both).toContain('title="Painting: 5 of 10 — 5 left · the stage holding this order back · recorded on Floor → LV Painting"');
-    // bending is typed here too: its cell never says it only reads
-    expect(both).not.toContain("recorded on Floor → LV Bending");
-    expect(render(["Punching"]).match(/type the new total/g)).toHaveLength(1);
-    expect(render(["Bending"]).match(/type the new total/g)).toHaveLength(1);
+  it("says on every stage where it is recorded", () => {
+    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows: [row("F", 10, 5)], hasClosed: false, closedTotal: 0, canStatus: false }));
+    expect(html).toContain("recorded on Floor → LV Punching");
+    expect(html).toContain("recorded on Floor → LV Bending");
+    expect(html).toContain('title="Painting: 5 of 10 — 5 left · the stage holding this order back · recorded on Floor → LV Painting"');
   });
 
   it("combines filters instead of adding their scopes together", () => {

@@ -315,6 +315,28 @@ describe("floorLvLines — a panel stage's lines", () => {
     expect(floorLvLines([box], "Painting").map((l) => [l.item, l.waiting])).toEqual([["MB-BOX", 1], ["MB-DOOR", 6]]);
   });
 
+  it("lists on Punching what the plan asks, and a pressed part's press as a line of its own beside its punch", () => {
+    const box = panel("M-1", { punch: 4 }, {
+      kind: "D",
+      parts: [
+        { part: "BOX", item: "MB-BOX", state: state({ punched: 7, punch: 4 }) },
+        { part: "DOOR", item: "MB-DOOR", state: state({ punch: 6 }) },
+      ],
+    });
+    const asked: string[] = [];
+    const lines = floorLvLines([box, panel("P-1", { punch: 3 })], "Punching", (mo, item, _s, step) => (asked.push(`${mo}|${item}|${step}`), {}));
+    const byKey = Object.fromEntries(lines.map((l) => [l.key, l]));
+    // the punch takes the order's quantity; the press takes what is punched
+    expect(byKey["M-1|MB-BOX"]).toMatchObject({ itemLabel: "DM Box assy", received: 10, done: 7, waiting: 3 });
+    expect(byKey["M-1|MB-BOX"]).not.toHaveProperty("step");
+    expect(byKey["M-1|MB-BOX|Pressing"]).toMatchObject({ item: "MB-BOX", itemLabel: "DM Box assy · Pressing", step: "Pressing", received: 7, done: 4, waiting: 3 });
+    // a part that is not pressed has its punch alone
+    expect(byKey["M-1|MB-DOOR"]).toMatchObject({ received: 10, done: 6, waiting: 4 });
+    expect(byKey["M-1|MB-DOOR|Pressing"]).toBeUndefined();
+    expect(byKey["P-1|PNL"]).toMatchObject({ received: 10, done: 3, waiting: 7 });
+    expect(asked).toEqual(expect.arrayContaining(["M-1|MB-BOX|Punching", "M-1|MB-BOX|Pressing", "M-1|MB-DOOR|Punching", "P-1|PNL|Punching"]));
+  });
+
   it("asks for a unit's wait with its own position, and reads a step off the box's records and the part's", () => {
     const seen: string[] = [];
     const box = panel("M-1", { punch: 4 }, { kind: "D", parts: [{ part: "BOX", item: "MB-BOX", state: state({ punched: 7, punch: 4, bend: 1 }) }] });

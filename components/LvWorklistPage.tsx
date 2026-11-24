@@ -2,10 +2,10 @@ import { FloorDeptPage } from "@/components/FloorDeptPage";
 import type { LvStage } from "@/lib/domain/lv";
 import type { FloorDept } from "@/components/FloorDeptPage";
 
-// The LV panels' page for one stage on the Floor. Punching is recorded on
-// the LV Plan Tracker: its page has no lines, only the Floor's reminders. Bending and painting are recorded here, on the lines
-// the stage before handed over — their pages are those lines alone; bending
-// is typed on the LV Plan Tracker too, the one total.
+// The LV panels' page for one stage on the Floor: every stage is recorded
+// here, on its page alone — Punching on what the plan asks (a pressed part's
+// press beside its punch), Bending and Painting on the lines the stage before
+// handed over. The LV Plan Tracker only reads.
 
 const BAY: Record<LvStage, FloorDept> = { Punching: "Cut", Bending: "Cut", Painting: "Painting" };
 

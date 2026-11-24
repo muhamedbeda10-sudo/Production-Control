@@ -40,7 +40,8 @@ import type { FloorListData } from "@/lib/server/floorList";
 // recorded today is off the list (the owner's call: no toggle bringing back
 // the finished ones — an earlier day's figure is corrected on the Daily log).
 // The Plan Tracker shows these columns and no
-// longer types them — but the panels' Bending, typed on both (`trackerTypes`). Each line says how long its oldest piece has stood
+// longer types them; the LV Plan Tracker types none of the panels' stages. On LV
+// Punching a pressed part has a second line, its press (`FloorLine.step`). Each line says how long its oldest piece has stood
 // here — the longest wait is on top — and the bar narrows the lines by
 // rating, wait, urgent, on hold and recorded today. Under the bar stands a
 // card per component (a panel's part): what waits on its lines, how many they
@@ -198,7 +199,7 @@ export function FloorList({ data, canEdit, tools }: {
   const menuEntries = (t: MenuTarget): MenuEntry[] => {
     const one = t.row ?? (t.line.rows.length === 1 ? t.line.rows[0] : null);
     const name = `${t.line.bom} ${t.line.itemLabel}${one ? ` · ${one.mo}` : ""}`;
-    const scope: FloorHistoryScope = { line: data.line, dept: data.dept, item: t.line.item, mos: one ? [one.mo] : t.line.rows.map((r) => r.mo) };
+    const scope: FloorHistoryScope = { line: data.line, dept: t.line.step ?? data.dept, item: t.line.item, mos: one ? [one.mo] : t.line.rows.map((r) => r.mo) };
     return [
       { heading: name },
       { key: "history", icon: History, label: "History", hint: `Every record ${data.label} made on ${one ? "this order" : "this line"} — who, when and how many`, onSelect: () => setHistoryOf({ scope, name }) },
@@ -247,7 +248,8 @@ export function FloorList({ data, canEdit, tools }: {
     fd.set("item", line.item);
     let send: () => Promise<Result>;
     if (lv) {
-      fd.set("stage", data.dept);
+      // a pressed part's press line records the press, beside its punch on Punching
+      fd.set("stage", line.step ?? data.dept);
       fd.set("mo", line.rows[0].mo);
       send = () => recordLvTotal(fd);
     } else {
@@ -316,10 +318,12 @@ export function FloorList({ data, canEdit, tools }: {
   );
   // the transformers' line carries no rating column — it is the bar's filter, and the BOM's tooltip
   const cols = (lv ? 10 : 9) + (canEdit ? 1 : 0);
-  const title = plan ? `${data.label} — the weekly plan's lines due by today` : `${data.label} — lines from ${data.fromLabel}`;
+  // the panels' punching starts from the plan's quantity: no stage hands it its lines
+  const first = lv && data.dept === "Punching";
+  const title = plan ? `${data.label} — the weekly plan's lines due by today` : first ? `${data.label} — what the plan asks` : `${data.label} — lines from ${data.fromLabel}`;
   const about = (plan
     ? `Every line the weekly plans ask of ${data.label} by today and it has not cut: a promise is due ${lead} before its delivery day — the ones due today are the day's plan, the ones whose day has passed are backlog. ${data.label} records here — the pieces cut now on a line, typed by hand (a minus takes back a mistake) — or on the Plan Tracker, which types the same column; what it finishes goes down to Welding.`
-    : `Every line ${data.fromLabel} has finished and ${data.label} has not: what was handed over, what is done here and what waits. ${data.label} records here — the pieces done now on a line, typed by hand (a minus takes back a mistake) — and what it finishes goes down to the next department. ${data.trackerTypes ? "The Plan Tracker types this column too: the one total, from either screen." : "The Plan Tracker shows this column and does not type it."}`)
+    : `${first ? `Every open order's quantity ${data.label} has not punched yet` : `Every line ${data.fromLabel} has finished and ${data.label} has not`}: what was handed over, what is done here and what waits. ${data.label} records here — the pieces done now on a line, typed by hand (a minus takes back a mistake) — and what it finishes goes down to the next department. The Plan Tracker shows this column and does not type it.${first ? " A meter box's Box assy and Bottom cover assy have a second line each, their press: it takes what is punched, and bending takes what is pressed." : ""}`)
     + ` The cards under the bar say what ${plan ? "is to cut" : "waits"} per ${lv ? "part" : "component"} — a click on one narrows the lines to it.`;
 
   return (

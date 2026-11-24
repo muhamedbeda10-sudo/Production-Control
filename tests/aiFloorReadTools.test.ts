@@ -146,8 +146,8 @@ describe("get_lv_worklist", () => {
     const j = JSON.parse((await getLvWorklistTool.run({ stage: "Punching" }, ctxOf())).text);
     // what the stage still owes, and what waits for the press, are two figures
     expect(j.totals).toMatchObject({ rows: 2, waiting: 2, waitingPress: 2 });
-    expect(h.lvFloorList).not.toHaveBeenCalled();
-    expect(j).not.toHaveProperty("lines");
+    // Punching has a Floor page of its own now: its lines are read like every stage's
+    expect(h.lvFloorList).toHaveBeenCalledExactlyOnceWith("Punching", "2026-11-03");
     // what the stage still owes, and what waits for the press, are two figures
     expect(j.totals).toMatchObject({ rows: 2, waiting: 2, waitingPress: 2 });
     expect(j.rows.rows[0]).toMatchObject({ key: "MO/5|MB-BOX", waiting: 2, done: 6, stages: { punched: 6, pressed: 4, bent: 1 } });

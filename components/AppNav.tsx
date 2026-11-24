@@ -46,10 +46,9 @@ type Place = { href: string; label: string; icon: Item["icon"]; title: string };
 // stages in the order a panel passes them. Painting is one route for both
 // lines — the address's line says whose queue it shows — so every entry
 // names its line in its link.
-// The panels' first stage (Punching) is recorded on the Plan Tracker: its
-// page has no lines and is left out of the menus (UNLISTED_FLOOR_PAGES).
-// Every other department records on its page — Fabrication there and on the
-// Plan Tracker alike.
+// Every department records on its page — Fabrication there and on the Plan
+// Tracker alike; the panels' three stages (Punching with its press) on their
+// pages alone: the LV Plan Tracker only reads.
 type FloorDept = { path: string; label: string; drawerLabel: string; icon: Item["icon"]; perm: string; line: ProductLine };
 const FLOOR_DEPTS: readonly FloorDept[] = [
   { path: "/worklist/cut", label: "Fabrication", drawerLabel: "Fabrication Worklist", icon: LaserCutterIcon, perm: "cut.edit", line: "TR" },

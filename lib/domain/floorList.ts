@@ -27,7 +27,7 @@ import { ITEMS, ITEM_NAME, UPSTREAM_OF, isPaintExempt, stageValue, type FloorDep
 import { addDaysISO, daysBetweenISO } from "./dateSlicer";
 import { dateFromDayNumber, toISODate } from "./dates";
 import { capsFor, spreadWeeksFirst, spreadWords, type GroupMember } from "./groupSpread";
-import { LV_ITEM, lvCaps, lvFed, lvStepOf, lvWaiting, type LvFloorStage, type LvState } from "./lv";
+import { LV_ITEM, LV_PRESS, LV_STAGE_LABEL, lvCaps, lvFed, lvStepOf, lvWaiting, type LvFloorStage, type LvMakeStep, type LvState } from "./lv";
 import { lvItemLabelCounted, type MbKind, type MbPartState } from "./meterBox";
 import { owedOf, type WeeklyPlanCell, type WeeklyPlanDay } from "./weeklyPlanView";
 
@@ -71,6 +71,9 @@ export interface FloorLine {
   item: string;
   /** What that item reads as ("Tank", "Panel", "DM Box assy"). */
   itemLabel: string;
+  /** The ledger stage the line records when it is not its page's own: a
+   *  pressed part's press, listed on LV Punching beside its punch. */
+  step?: string;
   /** The order's own words: kVA and rating, or the panel's product and customer. */
   description: string;
   /** Its orders, in the fill order — one on a panel's line. */
@@ -338,26 +341,35 @@ export interface FloorLvOrder {
 }
 
 /**
- * A panel stage's lines: every open order the stage before has fed — an
- * order made part by part once per part, each worked and recorded on its
- * own. `extra` is asked per ledger item (the panel's, or a part's), with
- * the unit's own position — a pressed part is fed by its press.
+ * A panel stage's lines: every open order the stage before has fed — on
+ * punching, every open order the plan asks for — an order made part by part
+ * once per part, each worked and recorded on its own. On punching a part
+ * pressed after its punch (the box, the bottom cover) has two lines: its
+ * punch, and its press, which takes what is punched. `extra` is asked per
+ * ledger item (the panel's, or a part's) and step, with the unit's own
+ * position — a pressed part is fed by its press.
  */
-export function floorLvLines(orders: readonly FloorLvOrder[], stage: LvFloorStage, extra: (mo: string, item: string, state: LvState) => FloorExtra = () => NO_EXTRA): FloorLine[] {
+export function floorLvLines(orders: readonly FloorLvOrder[], stage: LvFloorStage, extra: (mo: string, item: string, state: LvState, step: LvMakeStep) => FloorExtra = () => NO_EXTRA): FloorLine[] {
   const out: FloorLine[] = [];
   for (const o of orders) {
     const units: { item: string; state: LvState }[] = o.parts?.length ? o.parts.map((p) => ({ item: p.item, state: p.state })) : [{ item: LV_ITEM, state: o.state }];
     for (const u of units) {
-      const x = extra(o.mo, u.item, u.state);
-      const takeBack = o.onHold ? 0 : lvCaps(u.state, stage).sub;
-      const waiting = o.onHold ? 0 : lvWaiting(u.state, stage);
-      const row: FloorRow = {
-        mo: o.mo, received: lvFed(u.state, stage), done: lvStepOf(u.state, stage),
-        waiting, takeBack, today: x.today ?? 0, typed: x.typed ?? 0,
-        onHold: o.onHold, urgent: o.urgent, ...waitOf(waiting, x),
-      };
-      const line = lineOf(`${o.mo}|${u.item}`, o.bom, u.item, lvItemLabelCounted(u.item, o.kind), o.description, [row]);
-      if (listed(line)) out.push(line);
+      const steps: LvMakeStep[] = stage === "Punching" && u.state.punched !== undefined ? [stage, LV_PRESS] : [stage];
+      for (const step of steps) {
+        const x = extra(o.mo, u.item, u.state, step);
+        const takeBack = o.onHold ? 0 : lvCaps(u.state, step).sub;
+        const waiting = o.onHold ? 0 : lvWaiting(u.state, step);
+        const row: FloorRow = {
+          mo: o.mo, received: lvFed(u.state, step), done: lvStepOf(u.state, step),
+          waiting, takeBack, today: x.today ?? 0, typed: x.typed ?? 0,
+          onHold: o.onHold, urgent: o.urgent, ...waitOf(waiting, x),
+        };
+        const label = lvItemLabelCounted(u.item, o.kind);
+        const line = step === stage
+          ? lineOf(`${o.mo}|${u.item}`, o.bom, u.item, label, o.description, [row])
+          : { ...lineOf(`${o.mo}|${u.item}|${step}`, o.bom, u.item, `${label} · ${LV_STAGE_LABEL[step]}`, o.description, [row]), step };
+        if (listed(line)) out.push(line);
+      }
     }
   }
   return sortLines(out);
