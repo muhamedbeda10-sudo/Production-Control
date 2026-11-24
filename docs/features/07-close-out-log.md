@@ -33,6 +33,7 @@ The Excel export keeps the sheet's own headers.
 ## Closed dashboard
 
 **Closed dashboard** (`/dashboards/closeout`, under Plan Tracker) reads only what was closed: the rows marked Done, both lines, each on the factory day it was marked Done (a row Done before that moment was kept counts on its logged day).
+A switch beside the period counts each closing on its **Closed day** (the default) or on its **Logged day**, the day it was logged on the log (`?basis=logged`).
 Its period comes from the date slicer (the last 30 days by default) and is compared with as many days just before it.
 It shows the quantity and the MOs closed with their change, the daily average and the busiest day, the quantity per line, a card per product, the quantity closed each day stacked by product, and each product's quantity beside the days before.
 Each chart's numbers fold out as a table under it.

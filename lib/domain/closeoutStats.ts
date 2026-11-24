@@ -65,6 +65,17 @@ export function resolveClosedPeriod(sp: { range?: string; from?: string; to?: st
   }
 }
 
+/** Which day a closed row counts on: the day it was marked Done (closed),
+ *  or the day it was logged on the Closed log. Closed unless the address
+ *  says ?basis=logged. */
+export const CLOSED_BASES = ["closed", "logged"] as const;
+export type ClosedBasis = (typeof CLOSED_BASES)[number];
+export const CLOSED_BASIS_LABEL: Record<ClosedBasis, string> = { closed: "Closed day", logged: "Logged day" };
+
+export function resolveClosedBasis(sp: { basis?: string }): ClosedBasis {
+  return sp.basis === "logged" ? "logged" : "closed";
+}
+
 /** The days just before the period, as many as it holds — what it is
  *  compared with. None for "All". */
 export function previousPeriod(p: { fromISO: string | null; toISO: string }): { fromISO: string; toISO: string } | null {
@@ -84,8 +95,8 @@ export interface ClosedRow {
   dayISO: string;
 }
 
-export function closedDayOf(doneDayISO: string | null | undefined, loggedISO: string): string {
-  return doneDayISO || loggedISO;
+export function closedDayOf(doneDayISO: string | null | undefined, loggedISO: string, basis: ClosedBasis = "closed"): string {
+  return basis === "logged" ? loggedISO : doneDayISO || loggedISO;
 }
 
 export interface ClosedProductTotal {
@@ -99,6 +110,7 @@ export interface ClosedProductTotal {
 
 export interface ClosedDashboardData {
   period: ClosedPeriod;
+  basis: ClosedBasis;
   prev: { fromISO: string; toISO: string } | null;
   /** The products closed in either period, in the colour map's order, then by name. */
   series: CloseoutSeries[];
@@ -112,7 +124,7 @@ const round = (n: number) => Math.round(n * 1000) / 1000;
 
 /** Fold the closed rows onto the period's days and products, and the
  *  compared period's onto its products. Rows outside both are ignored. */
-export function buildClosedDashboard(rows: readonly ClosedRow[], period: ClosedPeriod): ClosedDashboardData {
+export function buildClosedDashboard(rows: readonly ClosedRow[], period: ClosedPeriod, basis: ClosedBasis = "closed"): ClosedDashboardData {
   const prev = previousPeriod(period);
   const inCur = (d: string) => d <= period.toISO && (!period.fromISO || d >= period.fromISO);
   const inPrev = (d: string) => !!prev && d >= prev.fromISO && d <= prev.toISO;
@@ -152,6 +164,7 @@ export function buildClosedDashboard(rows: readonly ClosedRow[], period: ClosedP
 
   return {
     period,
+    basis,
     prev,
     series: products.map((p) => p.series),
     days: [...days.values()].map((d) => ({ ...d, total: round(d.total) })),

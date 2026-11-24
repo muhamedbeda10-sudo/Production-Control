@@ -3,7 +3,7 @@ import { withRootLedgers } from "@/lib/server/closeoutClosings";
 import { prisma } from "@/lib/db";
 import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
-import { buildClosedDashboard, closedDayOf, previousPeriod, type ClosedDashboardData, type ClosedPeriod } from "@/lib/domain/closeoutStats";
+import { buildClosedDashboard, closedDayOf, previousPeriod, type ClosedBasis, type ClosedDashboardData, type ClosedPeriod } from "@/lib/domain/closeoutStats";
 import { STATUS_TONE_WORDS, blockedItem, isDoneStatus, closeoutRowBom, closeoutRowBomLabel, statusTone, waitsOnSomeone, type CloseoutEntryView, type CloseoutNoteView, type CloseoutRowBom, type CloseoutScope } from "@/lib/domain/closeout";
 import { pairMaterialStates } from "@/lib/server/moMaterial";
 import { hasMaterialPart } from "@/lib/domain/moMaterial";
@@ -207,24 +207,21 @@ export async function getOpenCloseoutRows(kind: "needsMo" | "toClose"): Promise<
 
 /** What was closed (marked Done) in the period and in the days just before
  *  it, both lines — each row on the factory day it was marked Done (or, an
- *  old row with no moment kept, the day it was logged). Only the Done rows
- *  of the two periods are read, and only the fields the charts use. */
-export async function getClosedDashboard(period: ClosedPeriod): Promise<ClosedDashboardData> {
+ *  old row with no moment kept, the day it was logged), or with
+ *  `basis: "logged"` on the day it was logged. Only the Done rows of the two
+ *  periods are read, and only the fields the charts use. */
+export async function getClosedDashboard(period: ClosedPeriod, basis: ClosedBasis = "closed"): Promise<ClosedDashboardData> {
   const prev = previousPeriod(period);
   const fromISO = prev?.fromISO ?? period.fromISO;
   // a day's bounds in UTC, a day wider each side: the factory's day (Cairo)
   // is judged per row below
   const lo = fromISO ? parseISODate(addDaysISO(fromISO, -1)) : null;
   const hi = parseISODate(addDaysISO(period.toISO, 2))!;
+  const span = { ...(lo ? { gte: lo } : {}), lt: hi };
   const rows = await prisma.closeoutEntry.findMany({
     where: {
       OR: STATUS_TONE_WORDS.ok.map((w) => ({ status: { equals: w, mode: "insensitive" as const } })),
-      AND: [{
-        OR: [
-          { doneAt: { ...(lo ? { gte: lo } : {}), lt: hi } },
-          { doneAt: null, date: { ...(lo ? { gte: lo } : {}), lt: hi } },
-        ],
-      }],
+      AND: [basis === "logged" ? { date: span } : { OR: [{ doneAt: span }, { doneAt: null, date: span }] }],
     },
     select: { line: true, product: true, qty: true, status: true, date: true, doneAt: true },
   });
@@ -233,8 +230,9 @@ export async function getClosedDashboard(period: ClosedPeriod): Promise<ClosedDa
       line: r.line,
       product: r.product,
       qty: r.qty,
-      dayISO: closedDayOf(r.doneAt ? factoryDayISO(r.doneAt) : null, toISODate(r.date)),
+      dayISO: closedDayOf(r.doneAt ? factoryDayISO(r.doneAt) : null, toISODate(r.date), basis),
     })),
     period,
+    basis,
   );
 }

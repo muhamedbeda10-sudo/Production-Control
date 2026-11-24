@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildClosedDashboard, closedDayOf, previousPeriod, productSeries, resolveClosedPeriod } from "./closeoutStats";
+import { buildClosedDashboard, closedDayOf, previousPeriod, productSeries, resolveClosedBasis, resolveClosedPeriod } from "./closeoutStats";
 
 describe("productSeries", () => {
   it("folds the sheet's product names however typed, keeps any other product by name, Other only for none", () => {
@@ -52,6 +52,18 @@ describe("closedDayOf", () => {
   it("counts on the Done day, else on the logged day", () => {
     expect(closedDayOf("2026-11-20", "2026-11-18")).toBe("2026-11-20");
     expect(closedDayOf(null, "2026-11-18")).toBe("2026-11-18");
+  });
+  it("counts on the logged day when asked", () => {
+    expect(closedDayOf("2026-11-20", "2026-11-18", "logged")).toBe("2026-11-18");
+    expect(closedDayOf("2026-11-20", "2026-11-18", "closed")).toBe("2026-11-20");
+  });
+});
+
+describe("resolveClosedBasis", () => {
+  it("is the closed day unless the address says logged", () => {
+    expect(resolveClosedBasis({})).toBe("closed");
+    expect(resolveClosedBasis({ basis: "logged" })).toBe("logged");
+    expect(resolveClosedBasis({ basis: "nonsense" })).toBe("closed");
   });
 });
 
