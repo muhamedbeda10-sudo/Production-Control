@@ -51,8 +51,10 @@ const nextConfig: NextConfig = {
       { source: "/report", destination: "/", permanent: true },
       { source: "/dashboards/consumables", destination: "/consumables", permanent: true },
       { source: "/dashboards/material", destination: "/material", permanent: true },
-      // the dashboards were taken off to be built again: a bookmark to one opens the app
-      { source: "/dashboards/:path*", destination: "/", permanent: false },
+      // the dashboards were taken off to be built again: a bookmark to one not
+      // rebuilt yet opens the app (the Closed dashboard is back at /dashboards/closeout)
+      { source: "/dashboards", destination: "/", permanent: false },
+      { source: "/dashboards/production", destination: "/", permanent: false },
       { source: "/analytics", destination: "/material", permanent: true },
     ];
   },

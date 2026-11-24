@@ -58,7 +58,7 @@ export const TABS: TabDef[] = [
 
   { id: "material", label: "Material", paths: ["/material"] },
   // Consumables is a place of the Material tab, still switched on or off on its own
-  { id: "closeout", label: "Closed log (Plan Tracker)", paths: ["/closeout"] },
+  { id: "closeout", label: "Closed log (Plan Tracker) and its dashboard", paths: ["/closeout", "/dashboards/closeout"] },
   { id: "consumables", label: "Material · Consumables", paths: ["/consumables"] },
   { id: "shifts", label: "Shifts", paths: ["/shifts"] },
 
