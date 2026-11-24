@@ -10,7 +10,7 @@ import { ChainRefused, checkOutputChain, lockOrder, lockOrders, recheckChainLock
 import { groupHoldRefusal, heldNote, holdRefusal, isOnHold } from "@/lib/domain/hold";
 import { requireDeptEdit, requirePerm } from "@/lib/server/auth";
 import { ledgerPermKey, trackerPermKey } from "@/lib/domain/permissions";
-import { DELIVERED_STAGE, floorOnlyRefusal, isClosingStage, isFloorRecordDept, stageItemError } from "@/lib/domain/constants";
+import { DELIVERED_STAGE, floorOnlyRefusal, isClosingStage, stageItemError } from "@/lib/domain/constants";
 import { aheadInFillOrder, groupShownTotal, groupTotal, heldMembers, loadGroupMembers, memberAt, spreadGroupChange } from "@/lib/server/groupRecord";
 import { outOfOrderError, outOfOrderNote, type Ahead } from "@/lib/domain/groupSpread";
 import { readBase, shownStageTotal, staleTotalError, typedOnFloor } from "@/lib/domain/trackerEdit";
@@ -52,7 +52,7 @@ async function fillOrderCheck(formData: FormData, bom: string, mo: string, item:
 
 // Every screen a production record moves. /closeout is on the list because a
 // painting (or shot-blast) record writes its own row on the Close-out log.
-const RECORD_PATHS = ["/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/handover", "/", "/tracker", "/trace", "/closeout"];
+const RECORD_PATHS = ["/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/worklist/delivered", "/handover", "/", "/tracker", "/trace", "/closeout"];
 
 /** What the weekly plan's minus cannot take back on its own. */
 
@@ -189,12 +189,12 @@ export async function recordTrackerTotal(formData: FormData): Promise<RecordResu
     const newTotal = Number(formData.get("total"));
 
     if (!isDept(dept) && dept !== DELIVERED_STAGE) return { ok: false, error: "Invalid department." };
+    // every stage — Fabrication and Delivered with the rest — is recorded on
+    // its own Floor page: the Plan Tracker only reads
+    const onFloor = typedOnFloor(formData);
+    if (!onFloor) return { ok: false, error: floorOnlyRefusal(dept) };
     const guard = await requirePerm(trackerPermKey(dept));
     if (guard.error) return { ok: false, error: guard.error };
-    // the tracker's cells take the Fab column only: the departments after it
-    // record on their Floor page, on what the one before handed over
-    const onFloor = typedOnFloor(formData);
-    if (isFloorRecordDept(dept) && !onFloor) return { ok: false, error: floorOnlyRefusal(dept) };
     if (!bom || !mo) return { ok: false, error: "Missing MO / BOM." };
     if (!isItem(item)) return { ok: false, error: "Invalid component." };
     const stageRule = stageItemError(dept, item);
@@ -314,12 +314,12 @@ export async function recordGroupOutput(formData: FormData): Promise<RecordResul
     // the weekly plans' MOs first, the oldest week first
     const fromPhoto = source === "photo";
     if (!isDept(dept) && !(fromTracker && dept === DELIVERED_STAGE)) return { ok: false, error: "Invalid department." };
+    // the Plan Tracker's merged row only reads: a typed total comes from a Floor page's line
+    if (source === "tracker") return { ok: false, error: floorOnlyRefusal(dept) };
 
     const guard = fromTracker ? await requirePerm(trackerPermKey(dept)) : await requireDeptEdit(dept);
     if (guard.error) return { ok: false, error: guard.error };
     const by = guard.user?.name ?? null;
-    // the tracker's merged row takes the Fab column only (floorOnlyRefusal)
-    if (source === "tracker" && isFloorRecordDept(dept)) return { ok: false, error: floorOnlyRefusal(dept) };
     if (!bom) return { ok: false, error: "Missing BOM." };
     if (!isItem(item)) return { ok: false, error: "Invalid component." };
     const stageRule = stageItemError(dept, item);

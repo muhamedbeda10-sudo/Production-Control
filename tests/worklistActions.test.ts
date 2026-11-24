@@ -372,14 +372,14 @@ describe("recordTrackerTotal — the Fab cell on the Plan Tracker, a later depar
     expect(h.requirePerm).not.toHaveBeenCalled();
   });
 
-  it("the tracker's cell takes the Fab column only: it records Fabrication, from the tracker", async () => {
+  it("records Fabrication from its Floor page", async () => {
     h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 1 } });
-    const res = await recordTrackerTotal(form({ dept: "Cut", bom: "B", mo: "MO-1", item: "TC", total: "4" }));
+    const res = await recordTrackerTotal(floor({ dept: "Cut", bom: "B", mo: "MO-1", item: "TC", total: "4" }));
     expect(res).toEqual({ ok: true });
-    expect(written()).toEqual([expect.objectContaining({ mo: "MO-1", dept: "Cut", item: "TC", qty: 3, source: "tracker" })]);
+    expect(written()).toEqual([expect.objectContaining({ mo: "MO-1", dept: "Cut", item: "TC", qty: 3, source: "floor" })]);
   });
 
-  it.each(["Welding", "ShotBlast", "Painting"] as const)("refuses %s typed on the tracker — a cell or a merged row — and sends it to its Floor page", async (dept) => {
+  it.each(["Cut", "Welding", "ShotBlast", "Painting", "Delivered"] as const)("refuses %s typed on the tracker — a cell or a merged row — before the key, and sends it to its Floor page", async (dept) => {
     h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 1 } });
     const cell = await recordTrackerTotal(form({ dept, bom: "B", mo: "MO-1", item: "TC", total: "4" }));
     expect(cell).toEqual({ ok: false, error: floorOnlyRefusal(dept) });
@@ -387,6 +387,7 @@ describe("recordTrackerTotal — the Fab cell on the Plan Tracker, a later depar
     const row = await recordGroupOutput(form({ source: "tracker", dept, bom: "B", item: "TC", mos: "MO-1", total: "4", base: "1" }));
     expect(row).toEqual({ ok: false, error: floorOnlyRefusal(dept) });
     expect(h.prisma.$transaction).not.toHaveBeenCalled();
+    expect(h.requirePerm).not.toHaveBeenCalled();
     expect(written()).toEqual([]);
   });
 
@@ -405,12 +406,12 @@ describe("recordTrackerTotal — the Fab cell on the Plan Tracker, a later depar
     expect(written()).toEqual([]);
   });
 
-  it("records a Delivered typed on the tracker, behind the Delivered key", async () => {
+  it("records a Delivered from Floor → Delivered, behind the Delivered key", async () => {
     h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 1 } });
-    const res = await recordTrackerTotal(form({ dept: "Delivered", bom: "B", mo: "MO-1", item: "CF", total: "5" }));
+    const res = await recordTrackerTotal(floor({ dept: "Delivered", bom: "B", mo: "MO-1", item: "CF", total: "5" }));
     expect(res).toEqual({ ok: true });
     expect(h.requirePerm).toHaveBeenLastCalledWith("tracker.delivered");
-    expect(written()).toEqual([expect.objectContaining({ mo: "MO-1", dept: "Delivered", item: "CF", qty: 4, source: "tracker" })]);
+    expect(written()).toEqual([expect.objectContaining({ mo: "MO-1", dept: "Delivered", item: "CF", qty: 4, source: "floor" })]);
   });
 
   it("rejects a non-integer total", async () => {
@@ -702,11 +703,11 @@ describe("an order on hold takes no record until it is released — every record
     expect(txWrites).toHaveLength(0);
   });
 
-  it("refuses a typed total both ways — a higher total and a correction — on the tracker's cell and a Floor line alike", async () => {
+  it("refuses a typed total both ways — a higher total and a correction — on every Floor line", async () => {
     h.prisma.masterOrder.findUnique.mockResolvedValue(HELD);
     h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 4 } });
     for (const total of ["6", "2"]) {
-      expect(await recordTrackerTotal(form({ dept: "Cut", bom: "B-1", mo: "MO-1", item: "TC", total }))).toEqual({ ok: false, error: REFUSAL });
+      expect(await recordTrackerTotal(form({ source: "floor", dept: "Cut", bom: "B-1", mo: "MO-1", item: "TC", total }))).toEqual({ ok: false, error: REFUSAL });
       expect(await recordTrackerTotal(form({ source: "floor", dept: "Welding", bom: "B-1", mo: "MO-1", item: "TC", total }))).toEqual({ ok: false, error: REFUSAL });
     }
     expect(h.takeBackRecorded).not.toHaveBeenCalled();
@@ -784,9 +785,9 @@ describe("recordGroupOutput — a panel order is not a transformer order", () =>
     expect(h.prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it("refuses a Plan Tracker cell typed on an LV order — a transformer key writes nothing onto a panel MO", async () => {
+  it("refuses a transformer Floor line typed on an LV order — a transformer key writes nothing onto a panel MO", async () => {
     h.prisma.masterOrder.findUnique.mockResolvedValue({ planQty: 10, line: "LV" });
-    const res = await recordTrackerTotal(form({ dept: "Cut", bom: "LVB-1", mo: "P-100", item: "TC", total: "5" }));
+    const res = await recordTrackerTotal(form({ source: "floor", dept: "Cut", bom: "LVB-1", mo: "P-100", item: "TC", total: "5" }));
     expect(res).toEqual({ ok: false, error: "P-100 is an LV panel order — panels are recorded on the LV worklists." });
     expect(h.checkOutputChain).not.toHaveBeenCalled();
     expect(h.prisma.$transaction).not.toHaveBeenCalled();

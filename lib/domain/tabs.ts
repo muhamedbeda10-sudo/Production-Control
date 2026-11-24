@@ -49,6 +49,7 @@ export const TABS: TabDef[] = [
   { id: "worklist.welding", label: "Welding worklist", paths: ["/worklist/welding"] },
   { id: "worklist.shotblast", label: "Shot Blast worklist", paths: ["/worklist/shotblast"] },
   { id: "worklist.painting", label: "Painting worklist", paths: ["/worklist/painting"] },
+  { id: "worklist.delivered", label: "Delivered (transformers)", paths: ["/worklist/delivered"] },
   // the panels' painting is the same route as the transformers', on ?line=LV
   { id: "worklist.lv-painting", label: "LV Painting worklist", paths: ["/worklist/painting"], line: "LV" },
   { id: "worklist.punching", label: "LV Punching worklist", paths: ["/worklist/punching"] },

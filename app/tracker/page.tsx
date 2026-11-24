@@ -6,9 +6,8 @@ import { WeeklyPlanTrackerTable } from "@/components/WeeklyPlanTrackerTable";
 import { PrintHeader } from "@/components/PrintHeader";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
-import { DELIVERED_STAGE, TRACKER_RECORD_DEPT } from "@/lib/domain/constants";
 import { trackerWeekNeed } from "@/lib/domain/weeklyPlanView";
-import { linePermKey, trackerPermKey } from "@/lib/domain/permissions";
+import { linePermKey } from "@/lib/domain/permissions";
 import { getLooseOutput } from "@/lib/server/looseOutput";
 import { LineSwitch } from "@/components/LineSwitch";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
@@ -19,8 +18,6 @@ import { getLvTracker, getLvTrackerWithCloseout } from "@/lib/server/lvTracker";
 import { getUserPrefs } from "@/lib/server/userPrefs";
 import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS } from "@/lib/domain/userPrefs";
 import { openFirst } from "@/lib/domain/trackerSummary";
-import { aiVisibleFor } from "@/lib/server/ai/access";
-import { photoDeptsOf } from "@/lib/server/photoOutput";
 
 export const dynamic = "force-dynamic";
 
@@ -105,16 +102,8 @@ export default async function TrackerPage({
 
   const user = await getCurrentUser(); // already read by guardTab — cached
   // this person's own sheet (columns, folded and hidden components) beside the sheet's data
-  // the weekly plans that still list an open order, oldest first: a total typed
-  // on a merged BOM row fills what they still ask of each MO first, the oldest
-  // week first (spreadWeeksFirst), in the fill order
-  const records = !!user && hasPerm(user, trackerPermKey(TRACKER_RECORD_DEPT));
-  // Delivered is typed here too, behind its own key
-  const recordsDelivered = !!user && sees.delivered && hasPerm(user, trackerPermKey(DELIVERED_STAGE));
   const [trRows, prefs, loose, weeks] = await Promise.all([sees.closeout ? getTrackerSheet() : getMasterTracker(), getUserPrefs(user?.id, TRACKER_PREF_KEYS), getLooseOutput(), getWeekPlansAsking()]);
   const view = openFirst(trRows, sp.closed === "1");
-  // "Read a photo": the departments this person records, when the AI is open to them
-  const photoDepts = user && (await aiVisibleFor(user)) ? photoDeptsOf(user) : [];
   // the 🧱 beside each order: green every BOM material entered, red none, yellow some
   const materialMarks = sees.material ? await trackerMaterialMarks(view.rows).catch(() => ({})) : {};
   return (
@@ -126,17 +115,13 @@ export default async function TrackerPage({
         materialMarks={materialMarks}
         prefs={prefs}
         features={user ? [...FEATURE_KEYS.filter((k) => hasPerm(user, k)), ...(user.isAdmin ? ["admin"] : [])] : []}
-        // the Fab column is recorded here, behind Fabrication's key, and
-        // Delivered behind its own; Weld, SHB and Paint read only (their Floor
-        // pages record them)
-        editableDepts={[...(records ? [TRACKER_RECORD_DEPT] : []), ...(recordsDelivered ? [DELIVERED_STAGE] : [])]}
+        // every column only reads: each stage, Delivered too, is recorded on its Floor page
         seeCloseout={sees.closeout}
         closeoutLog={canSeePath(hidden, "/closeout")}
         seeDelivered={sees.delivered}
         seeMaterial={sees.material}
         weekNeeds={weeks.map(trackerWeekNeed)}
         loose={loose}
-        photoDepts={photoDepts}
       />
     </>
   );

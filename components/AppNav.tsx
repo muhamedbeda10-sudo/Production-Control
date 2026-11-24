@@ -7,7 +7,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, History, Layers, Boxes, ChartColumn, Clock, PackageMinus, Bot, Rotate3d,
-  ChevronRight,
+  ChevronRight, Truck,
 } from "lucide-react";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon } from "@/components/icons";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -55,6 +55,7 @@ const FLOOR_DEPTS: readonly FloorDept[] = [
   { path: "/worklist/welding", label: "Welding", drawerLabel: "Welding Worklist", icon: WeldingIcon, perm: "welding.edit", line: "TR" },
   { path: "/worklist/shotblast", label: "Shot Blast", drawerLabel: "Shot Blast Worklist", icon: Sparkles, perm: "tracker.shp", line: "TR" },
   { path: "/worklist/painting", label: "Painting", drawerLabel: "Painting Worklist", icon: PowderCoatIcon, perm: "painting.edit", line: "TR" },
+  { path: "/worklist/delivered", label: "Delivered", drawerLabel: "Delivered", icon: Truck, perm: "tracker.delivered", line: "TR" },
   { path: "/worklist/punching", label: "Punching", drawerLabel: "LV Punching", icon: LaserCutterIcon, perm: "lv.punching", line: "LV" },
   { path: "/worklist/bending", label: "Bending", drawerLabel: "LV Bending", icon: LaserCutterIcon, perm: "lv.bending", line: "LV" },
   { path: "/worklist/painting", label: "Painting", drawerLabel: "LV Painting", icon: PowderCoatIcon, perm: "lv.painting", line: "LV" },

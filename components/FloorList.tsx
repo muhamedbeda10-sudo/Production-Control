@@ -17,7 +17,7 @@ import { FloorHistoryModal } from "@/components/FloorHistory";
 import { recordGroupOutput, recordTrackerTotal } from "@/app/worklist/actions";
 import { recordLvTotal } from "@/app/lv/actions";
 import { isItem } from "@/lib/domain/constants";
-import { FLOOR_WAIT_STEPS, daysWords, floorItemTotals, floorItemsTotal, floorLineMatches, floorRecordedToday, floorSpreadWords, floorTyped, floorWaitStepLabel, floorWaitTone, type FloorItemTotal, type FloorLine, type FloorRow } from "@/lib/domain/floorList";
+import { FAB_SECTIONS, FAB_SECTION_LABEL, FLOOR_WAIT_STEPS, daysWords, floorItemTotals, floorItemsTotal, floorLineMatches, floorRecordedToday, floorSpreadWords, floorTyped, floorWaitStepLabel, floorWaitTone, type FloorItemTotal, type FloorLine, type FloorRow } from "@/lib/domain/floorList";
 import { ITEM_PRODUCT } from "@/lib/domain/productColors";
 import { formatDayShort } from "@/lib/domain/format";
 import { orderHref } from "@/lib/domain/links";
@@ -39,8 +39,10 @@ import type { FloorListData } from "@/lib/server/floorList";
 // Daily log). A line with nothing waiting and nothing
 // recorded today is off the list (the owner's call: no toggle bringing back
 // the finished ones — an earlier day's figure is corrected on the Daily log).
-// The Plan Tracker shows these columns and no
-// longer types them; the LV Plan Tracker types none of the panels' stages. On LV
+// The Plan Trackers show these columns and type none of them: every stage,
+// Fabrication and Delivered with the rest, records on its Floor page. On
+// Fabrication the lines stand in three tables (`FloorLine.section`): due
+// today, the backlog, and the rest of the open orders, cut ahead. On LV
 // Punching a pressed part has a second line, its press (`FloorLine.step`). Each line says how long its oldest piece has stood
 // here — the longest wait is on top — and the bar narrows the lines by
 // rating, wait, urgent, on hold and recorded today. Under the bar stands a
@@ -171,7 +173,11 @@ export function FloorList({ data, canEdit, tools }: {
     () => pool.filter((l) => floorLineMatches(l, { q, description, minWait, urgent, held, today: todayOnly })),
     [pool, q, description, minWait, urgent, held, todayOnly],
   );
-  const cards = useMemo(() => floorItemTotals(pool, barred), [pool, barred]);
+  // on Fabrication the cards count what is due — today's and the backlog — not the rest of the orders, cut ahead
+  const cards = useMemo(() => {
+    const scheduled = (ls: readonly FloorLine[]) => (plan ? ls.filter((l) => l.section !== "other") : ls);
+    return floorItemTotals(scheduled(pool), scheduled(barred));
+  }, [pool, barred, plan]);
   // every component of the day's lines has its card: a kept one that has none narrows nothing
   const part = cards.some((t) => t.part === partSaved) ? partSaved : "";
   const all = useMemo(() => floorItemsTotal(cards), [cards]);
@@ -181,6 +187,19 @@ export function FloorList({ data, canEdit, tools }: {
     const at = (k: string, i: number) => firstOrder.get(k) ?? firstOrder.size + i;
     return out.map((l, i) => ({ l, r: at(l.key, i) })).sort((a, b) => a.r - b.r).map((x) => x.l);
   }, [barred, part, firstOrder]);
+  // Fabrication's page reads as three tables — due today, the backlog, and the
+  // rest of the open orders no plan asks by today — each under its own head
+  const sectioned = useMemo((): { l: FloorLine; head?: { section: (typeof FAB_SECTIONS)[number]; count: number; waiting: number } }[] => {
+    if (!plan) return shown.map((l) => ({ l }));
+    const out: { l: FloorLine; head?: { section: (typeof FAB_SECTIONS)[number]; count: number; waiting: number } }[] = [];
+    for (const section of FAB_SECTIONS) {
+      const ls = shown.filter((l) => (l.section ?? "today") === section);
+      if (ls.length === 0) continue;
+      out.push({ l: ls[0], head: { section, count: ls.length, waiting: ls.reduce((n, x) => n + x.waiting, 0) } });
+      for (const l of ls) out.push({ l });
+    }
+    return out;
+  }, [shown, plan]);
   // whether the bar narrows the lines — the cards' figures are then narrowed with them
   const barOn = q.trim() !== "" || description !== "" || minWait > 0 || urgent || held || todayOnly;
   const narrowed = barOn || part !== "";
@@ -238,7 +257,7 @@ export function FloorList({ data, canEdit, tools }: {
   async function save(line: FloorLine, row: FloorRow | null, raw: string): Promise<string | null> {
     const one = row ?? (line.rows.length === 1 ? line.rows[0] : null);
     const at = one ?? line;
-    const typed = floorTyped(raw, at, lv ? "panels" : "pieces", !!plan);
+    const typed = floorTyped(raw, at, lv ? "panels" : "pieces", typedMode(line));
     if (!typed.ok) return typed.error;
     const fd = new FormData();
     // the same total the Plan Tracker's cell would take, measured from the figure on screen
@@ -271,9 +290,15 @@ export function FloorList({ data, canEdit, tools }: {
     return null;
   }
 
+  /** How a line's figure is read: against what is due (Fabrication's scheduled
+   *  tables), what is left of the order (its Not scheduled table), or what was handed over. */
+  function typedMode(line: FloorLine): boolean | "ahead" {
+    return line.section === "other" ? "ahead" : !!plan;
+  }
+
   /** Where a merged line's figure lands, said before it is saved. */
   const spreadOf = (line: FloorLine, raw: string): string => {
-    const typed = floorTyped(raw, line, "pieces", !!plan);
+    const typed = floorTyped(raw, line, "pieces", typedMode(line));
     return typed.ok ? floorSpreadWords(line, typed.delta, data.weekNeeds) : "";
   };
 
@@ -322,7 +347,7 @@ export function FloorList({ data, canEdit, tools }: {
   const first = lv && data.dept === "Punching";
   const title = plan ? `${data.label} — the weekly plan's lines due by today` : first ? `${data.label} — what the plan asks` : `${data.label} — lines from ${data.fromLabel}`;
   const about = (plan
-    ? `Every line the weekly plans ask of ${data.label} by today and it has not cut: a promise is due ${lead} before its delivery day — the ones due today are the day's plan, the ones whose day has passed are backlog. ${data.label} records here — the pieces cut now on a line, typed by hand (a minus takes back a mistake) — or on the Plan Tracker, which types the same column; what it finishes goes down to Welding.`
+    ? `Every line the weekly plans ask of ${data.label} by today and it has not cut: a promise is due ${lead} before its delivery day — the ones due today are the day's plan, the ones whose day has passed are backlog — each in its own table; a third table holds what is left of every open order no plan asks by today, where pieces cut ahead of the plan are recorded. ${data.label} records here alone — the pieces cut now on a line, typed by hand (a minus takes back a mistake); the Plan Tracker only reads. What it finishes goes down to Welding.`
     : `${first ? `Every open order's quantity ${data.label} has not punched yet` : `Every line ${data.fromLabel} has finished and ${data.label} has not`}: what was handed over, what is done here and what waits. ${data.label} records here — the pieces done now on a line, typed by hand (a minus takes back a mistake) — and what it finishes goes down to the next department. The Plan Tracker shows this column and does not type it.${first ? " A meter box's Box assy and Bottom cover assy have a second line each, their press: it takes what is punched, and bending takes what is pressed." : ""}`)
     + ` The cards under the bar say what ${plan ? "is to cut" : "waits"} per ${lv ? "part" : "component"} — a click on one narrows the lines to it.`;
 
@@ -345,7 +370,8 @@ export function FloorList({ data, canEdit, tools }: {
         {today !== 0 && <span className="text-sm text-muted"><b className="text-foreground tabnum">{today}</b> recorded {nowWords}</span>}
       </FilterBar>
       {/* what waits per component — each card is that component's filter */}
-      {pool.length > 0 && (
+      {/* on Fabrication the cards count what is due: none when nothing is scheduled */}
+      {pool.length > 0 && cards.length > 0 && (
         <ItemCards label={`${plan ? "To cut" : "Waiting"} per ${lv ? "part" : "component"} — show only`} slide className="mb-3">
           {/* the one over all of them names what every card counts */}
           <ItemCard label={plan ? "All to cut" : "All waiting"} on={part === ""} onClick={() => setPart("")} title={cardTitle(lv ? "All parts" : "All components", all, part === "", true)} value={all.waiting}>{cardLine(all)}</ItemCard>
@@ -362,7 +388,7 @@ export function FloorList({ data, canEdit, tools }: {
           icon={<Inbox size={22} aria-hidden />}
           title={plan ? `Nothing is due at ${data.label}` : `Nothing waits at ${data.label}`}
           hint={plan
-            ? `A line lands here ${lead} before its delivery day in the weekly plan and stays, as backlog, until it is cut. Anything cut ahead of the plan is recorded on the Plan Tracker.`
+            ? `A line lands here ${lead} before its delivery day in the weekly plan and stays, as backlog, until it is cut. Anything cut ahead of the plan is recorded in its Not scheduled table.`
             : `A line lands here as soon as ${data.fromLabel} records pieces on it; what ${data.label} finishes goes down to the next department.`}
         />
       ) : (
@@ -400,7 +426,15 @@ export function FloorList({ data, canEdit, tools }: {
                   )}
                 </EmptyRow>
               )}
-              {shown.map((l) => {
+              {sectioned.map(({ l, head }) => {
+                if (head) return (
+                  <tr key={`section|${head.section}`} className="floor-section">
+                    {/* a cell across the row — a phone's card list draws it full width too */}
+                    <td colSpan={cols} className="!text-start p-2 text-xs font-bold uppercase tracking-wide text-muted bg-surface-2">
+                      {FAB_SECTION_LABEL[head.section]} <span className="tabnum font-semibold normal-case">· {head.count} line{head.count === 1 ? "" : "s"}{head.waiting > 0 ? ` · ${head.waiting} to cut` : ""}</span>
+                    </td>
+                  </tr>
+                );
                 const merged = l.rows.length > 1;
                 const last = l.rows.length - 1;
                 const isOpen = merged && open.has(l.key);

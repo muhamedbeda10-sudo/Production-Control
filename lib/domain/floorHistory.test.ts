@@ -33,7 +33,6 @@ describe("floorHistoryScope — what a history may be asked for", () => {
 
   it("refuses what is no Floor line: another line's department or item, no order, too many, a name too long", () => {
     expect(floorHistoryScope({ line: "TR", dept: "Bending", item: "TN", mos: ["MO-1"] })).toBeNull();
-    expect(floorHistoryScope({ line: "TR", dept: "Delivered", item: "TN", mos: ["MO-1"] })).toBeNull();
     expect(floorHistoryScope({ line: "TR", dept: "Welding", item: LV_ITEM, mos: ["MO-1"] })).toBeNull();
     expect(floorHistoryScope({ line: "LV", dept: "Welding", item: LV_ITEM, mos: ["LV-1"] })).toBeNull();
     expect(floorHistoryScope({ line: "XX", dept: "Welding", item: "TN", mos: ["MO-1"] })).toBeNull();
@@ -41,6 +40,11 @@ describe("floorHistoryScope — what a history may be asked for", () => {
     expect(floorHistoryScope({ line: "TR", dept: "Welding", item: "TN", mos: [null, 3] })).toBeNull();
     expect(floorHistoryScope({ line: "TR", dept: "Welding", item: "TN", mos: ["x".repeat(81)] })).toBeNull();
     expect(floorHistoryScope({ line: "TR", dept: "Welding", item: "TN", mos: Array.from({ length: FLOOR_HISTORY_MAX_MOS + 1 }, (_, i) => `MO-${i}`) })).toBeNull();
+  });
+
+  it("takes the transformers' Delivered — recorded on Floor → Delivered", () => {
+    expect(floorHistoryScope({ line: "TR", dept: "Delivered", item: "TN", mos: ["MO-1"] })).toMatchObject({ dept: "Delivered" });
+    expect(floorPagePath({ line: "TR", dept: "Delivered" })).toBe("/worklist/delivered");
   });
 
   it("takes the panels' Punching and a part's press — both recorded on Floor → LV Punching", () => {

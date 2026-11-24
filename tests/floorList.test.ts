@@ -137,22 +137,30 @@ describe("getFabFloorList — Fabrication's lines, from the weekly plans", () =>
     ]);
     const d = await getFabFloorList("2026-11-18");
     expect(d).toMatchObject({ line: "TR", dept: "Cut", label: "Fabrication", plan: { leadDays: 4 }, recording: { dayISO: "2026-11-18", today: true } });
-    expect(d.lines).toHaveLength(1);
-    expect(d.lines[0]).toMatchObject({ key: "B-1|TN", received: 20, done: 6, waiting: 6, today: 1, sinceISO: "2026-11-10", ageDays: 8 });
-    expect(d.lines[0].rows.map((r) => [r.mo, r.done, r.waiting, r.takeBack, r.today, r.ageDays])).toEqual([["MO-1", 6, 2, 4, 1, 8], ["MO-2", 0, 4, 0, 0, 0]]);
+    // three tables: the backlog (MO-1, due 10 Nov), today's (MO-2) and the rest of the open orders (MO-3, not due yet) — the closed MO-9 nowhere
+    const tanks = d.lines.filter((l) => l.item === "TN");
+    const by = Object.fromEntries(tanks.map((l) => [l.section, l])) as Record<string, (typeof d.lines)[number]>;
+    expect(tanks.map((l) => l.section).sort()).toEqual(["backlog", "other", "today"]);
+    // the orders' other components no plan asks by today stand under Not scheduled too
+    expect(d.lines.filter((l) => l.item !== "TN").every((l) => l.section === "other")).toBe(true);
+    expect(by.backlog).toMatchObject({ key: "B-1|TN|backlog", received: 10, done: 6, waiting: 2, today: 1, sinceISO: "2026-11-10", ageDays: 8 });
+    expect(by.backlog.rows.map((r) => [r.mo, r.done, r.waiting, r.takeBack, r.today, r.ageDays])).toEqual([["MO-1", 6, 2, 4, 1, 8]]);
+    expect(by.today.rows.map((r) => [r.mo, r.done, r.waiting, r.ageDays])).toEqual([["MO-2", 0, 4, 0]]);
+    expect(by.other.rows.map((r) => [r.mo, r.done, r.waiting, r.ageDays])).toEqual([["MO-3", 0, 10, null]]);
     // every plan that still lists an open order is read once, as the transformers'
     expect(h.weeks).toHaveBeenCalledExactlyOnceWith();
     expect(h.lines).toEqual(["TR"]);
     // the merged line's figure fills what the plans ask of its own orders first
-    expect(d.weekNeeds).toEqual([{ "MO-1|TN": 2 }, { "MO-2|TN": 4 }]);
+    // the backlog and today's stand in tables of their own: no line here spreads over several orders, so no plan's needs are read for one
+    expect(d.weekNeeds).toEqual([]);
     // the plant's own lead rules: with 6 days MO-3's promise is due too
     h.settings.mockResolvedValue({ leadCut: 6 });
-    expect((await getFabFloorList("2026-11-18")).lines[0].rows.map((r) => r.mo)).toEqual(["MO-1", "MO-2", "MO-3"]);
+    expect((await getFabFloorList("2026-11-18")).lines.filter((l) => l.section !== "other").flatMap((l) => l.rows.map((r) => r.mo)).sort()).toEqual(["MO-1", "MO-2", "MO-3"]);
   });
 
-  it("lists nothing when no weekly plan asks anything by today", async () => {
+  it("lists nothing due when no weekly plan asks anything by today — the open orders stand under Not scheduled", async () => {
     h.prisma.handoverEntry.groupBy.mockResolvedValue([]);
-    expect((await getFabFloorList("2026-11-18")).lines).toEqual([]);
+    expect((await getFabFloorList("2026-11-18")).lines.filter((l) => l.section !== "other")).toEqual([]);
   });
 });
 

@@ -32,7 +32,7 @@ const MAX_MO = 80;
 /** A request's scope, checked — null when it names no Floor line. */
 export function floorHistoryScope(q: { line: unknown; dept: unknown; item: unknown; mos: readonly unknown[] }): FloorHistoryScope | null {
   if (!isProductLine(q.line) || typeof q.dept !== "string" || typeof q.item !== "string") return null;
-  const known = q.line === "LV" ? (isLvFloorStage(q.dept) || q.dept === LV_PRESS) && LV_ITEMS.includes(q.item) : isDept(q.dept) && isItem(q.item);
+  const known = q.line === "LV" ? (isLvFloorStage(q.dept) || q.dept === LV_PRESS) && LV_ITEMS.includes(q.item) : (isDept(q.dept) || q.dept === "Delivered") && isItem(q.item);
   if (!known) return null;
   const mos = [...new Set(q.mos.map((m) => (typeof m === "string" ? m.trim() : "")).filter(Boolean))];
   if (mos.length === 0 || mos.length > FLOOR_HISTORY_MAX_MOS || mos.some((m) => m.length > MAX_MO)) return null;
@@ -46,7 +46,7 @@ export function floorHistoryQuery(s: FloorHistoryScope): string {
   return qs.toString();
 }
 
-const TR_PAGE: Record<string, string> = { Cut: "/worklist/cut", Welding: "/worklist/welding", ShotBlast: "/worklist/shotblast", Painting: "/worklist/painting" };
+const TR_PAGE: Record<string, string> = { Cut: "/worklist/cut", Welding: "/worklist/welding", ShotBlast: "/worklist/shotblast", Painting: "/worklist/painting", Delivered: "/worklist/delivered" };
 const LV_PAGE: Record<string, string> = { Punching: "/worklist/punching", [LV_PRESS]: "/worklist/punching", Bending: "/worklist/bending", Painting: "/worklist/painting" };
 
 /** The Floor page the line stands on: whoever sees that page reads its history. */

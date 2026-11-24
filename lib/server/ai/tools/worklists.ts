@@ -25,7 +25,7 @@ export const getCutWorklistTool: ReadTool<Record<string, never>> = {
   name: "get_cut_worklist",
   title: "Reading the fabrication worklist",
   description:
-    "The fabrication (Cut) worklist as it stands today. `lines` is Floor → Fabrication as the page reads: every line the weekly plans ask of Fabrication by today and it has not cut — a promise is due leadDays before its delivery day; lateDays 0 is the day's plan, more is backlog (dueSince = the day its oldest promise was due) — a BOM's component over its open orders (mos), the orders' in-house quantity, what is cut, what is still to cut by today and what was recorded today, the latest first. Fabrication records there or on the Plan Tracker's Fab column, the same figure behind the same key. Then the older planning lists: the tranches due today, the overdue ones (each under its promised delivery date) and the ones an admin postponed — each with its origISO (its original plan date, or \"\" for a part an admin scheduled out of a date-less line); the date-less lines with their open pool (pushed from the tracker, remarked this week, and the rest); the ⭐ priority lines, the ⏸ held orders and the lines an admin took off the list.",
+    "The fabrication (Cut) worklist as it stands today. `lines` is Floor → Fabrication as the page reads: every line the weekly plans ask of Fabrication by today and it has not cut — a promise is due leadDays before its delivery day; lateDays 0 is the day's plan, more is backlog (dueSince = the day its oldest promise was due) — a BOM's component over its open orders (mos), the orders' in-house quantity, what is cut, what is still to cut by today and what was recorded today, the latest first. The page stands in three tables (section): due today, the backlog, and the rest of the open orders no plan asks by today (section other — what is cut ahead of the plan is recorded there). Fabrication records there alone: the Plan Tracker only reads. Then the older planning lists: the tranches due today, the overdue ones (each under its promised delivery date) and the ones an admin postponed — each with its origISO (its original plan date, or \"\" for a part an admin scheduled out of a date-less line); the date-less lines with their open pool (pushed from the tracker, remarked this week, and the rest); the ⭐ priority lines, the ⏸ held orders and the lines an admin took off the list.",
   schema: { type: "object", properties: {}, additionalProperties: false },
   tabs: ["worklist.cut"],
   status: () => "Reading the fabrication worklist",
@@ -38,7 +38,7 @@ export const getCutWorklistTool: ReadTool<Record<string, never>> = {
         leadDays: floor.plan?.leadDays,
         lines: capped(floor.lines, (l) => ({
           bom: l.bom, item: l.item, name: l.itemLabel, description: l.description, mos: l.rows.map((r) => r.mo),
-          orderQty: l.received, cut: l.done, toCut: l.waiting, cutToday: l.today, dueSince: l.sinceISO, lateDays: l.ageDays,
+          section: l.section ?? "today", orderQty: l.received, cut: l.done, toCut: l.waiting, cutToday: l.today, dueSince: l.sinceISO, lateDays: l.ageDays,
           ...(l.urgent ? { urgent: true } : {}), ...(l.held ? { ordersOnHold: l.held } : {}),
         })),
         dueToday: capped(s.dueNow, trancheOf),

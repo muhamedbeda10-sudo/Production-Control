@@ -23,7 +23,7 @@
 // (capsFor, lvCaps), so the line, the tracker's cell and the action that
 // writes cannot disagree. Pure — the rows come from lib/server/floorList.ts.
 
-import { ITEMS, ITEM_NAME, UPSTREAM_OF, isPaintExempt, stageValue, type FloorDept, type Item } from "./constants";
+import { DELIVERED_STAGE, ITEMS, ITEM_NAME, UPSTREAM_OF, finishDeptOf, isPaintExempt, stageValue, type FloorDept, type Item } from "./constants";
 import { addDaysISO, daysBetweenISO } from "./dateSlicer";
 import { dateFromDayNumber, toISODate } from "./dates";
 import { capsFor, spreadWeeksFirst, spreadWords, type GroupMember } from "./groupSpread";
@@ -74,6 +74,10 @@ export interface FloorLine {
   /** The ledger stage the line records when it is not its page's own: a
    *  pressed part's press, listed on LV Punching beside its punch. */
   step?: string;
+  /** Fabrication's page alone: which of its three tables the line stands in —
+   *  due today, the backlog (due on an earlier day), or what is left of the
+   *  open orders no plan asks for by today (cut ahead, or never planned). */
+  section?: FabSection;
   /** The order's own words: kVA and rating, or the panel's product and customer. */
   description: string;
   /** Its orders, in the fill order — one on a panel's line. */
@@ -209,8 +213,9 @@ export function floorWaiting(handed: readonly { d: number; qty: number }[], done
  * order on hold stays in its line and takes nothing. Painting never lists
  * the core frame (shot blast is its last stage).
  */
-export function floorLines(orders: readonly FloorOrder[], dept: FloorDept, extra: (mo: string, item: Item) => FloorExtra = () => NO_EXTRA): FloorLine[] {
-  const from = UPSTREAM_OF[dept]!;
+export function floorLines(orders: readonly FloorOrder[], dept: FloorDept | typeof DELIVERED_STAGE, extra: (mo: string, item: Item) => FloorExtra = () => NO_EXTRA): FloorLine[] {
+  // Delivered takes what each component finished: its painting, the core's shot blast
+  const fromOf = (item: Item) => (dept === DELIVERED_STAGE ? finishDeptOf(item) : UPSTREAM_OF[dept]!);
   const byBom = new Map<string, FloorOrder[]>();
   for (const o of orders) (byBom.get(o.bom) ?? byBom.set(o.bom, []).get(o.bom)!).push(o);
   const out: FloorLine[] = [];
@@ -221,7 +226,7 @@ export function floorLines(orders: readonly FloorOrder[], dept: FloorDept, extra
       for (const o of members) {
         const c = o.items[item];
         if (!c || !c.needed) continue;
-        const received = stageValue(c, from);
+        const received = stageValue(c, fromOf(item));
         const done = stageValue(c, dept);
         const x = extra(o.mo, item);
         if (received <= 0 && done <= 0 && !x.today && !x.typed) continue; // nothing has reached this department on it
@@ -281,6 +286,15 @@ export function fabAsks(weeks: readonly (readonly WeeklyPlanDay[])[], todayISO: 
   return out;
 }
 
+/** Fabrication's three tables, in the order the page shows them. */
+export const FAB_SECTIONS = ["today", "backlog", "other"] as const;
+export type FabSection = (typeof FAB_SECTIONS)[number];
+export const FAB_SECTION_LABEL: Record<FabSection, string> = {
+  today: "Due today",
+  backlog: "Backlog",
+  other: "Not scheduled — the rest of the open orders",
+};
+
 /**
  * Fabrication's lines: per BOM and component, the open orders the weekly
  * plans ask pieces of by today (`asks`, from fabAsks) — the orders' in-house
@@ -288,8 +302,14 @@ export function fabAsks(weeks: readonly (readonly WeeklyPlanDay[])[], todayISO: 
  * late its oldest promise is (0 = due today). A row never asks for more than its order still needs. An
  * order on hold stays in its line and takes nothing; a line recorded on
  * today (`todayOf`), or typed on earlier in the day (`typedOf`), stays for
- * the day, to be corrected. An earlier day's figure is corrected on the Plan
- * Tracker, which types the same column.
+ * the day, to be corrected. An earlier day's figure is corrected on the
+ * Daily log.
+ *
+ * The lines stand in three tables (`section`): what is due today, the
+ * backlog (due on an earlier day), and what is left of every open order no
+ * plan asks for by today — cut ahead of its plan, or never planned — up to
+ * what its order still needs. The Plan Tracker only reads, so that third
+ * table is where work done ahead of the plan is recorded.
  */
 export function floorFabLines(
   orders: readonly FloorOrder[], asks: ReadonlyMap<string, FabAsk>, todayISO: string,
@@ -300,7 +320,7 @@ export function floorFabLines(
   const out: FloorLine[] = [];
   for (const [bom, members] of byBom) {
     for (const item of ITEMS) {
-      const rows: FloorRow[] = [];
+      const rows: Record<FabSection, FloorRow[]> = { today: [], backlog: [], other: [] };
       for (const o of members) {
         const c = o.items[item];
         if (!c || !c.needed) continue;
@@ -309,20 +329,35 @@ export function floorFabLines(
         const typed = typedOf(o.mo, item);
         const room = capsFor({ required: o.required, ...c, eligible: true, paintExempt: isPaintExempt(item) }, "Cut");
         const owed = Math.min(ask?.need ?? 0, room.add);
-        if (owed <= 0 && today === 0 && typed === 0) continue; // the plans ask nothing of it by today
-        const waiting = o.onHold ? 0 : owed;
-        rows.push({
-          // the order's in-house quantity; one with no quantity reads what is cut and still due
-          mo: o.mo, received: c.cut + (Number.isFinite(room.add) ? room.add : waiting), done: c.cut, waiting, takeBack: o.onHold ? 0 : room.sub, today, typed,
-          // an order with no quantity takes any number (Infinity), as on the Plan Tracker
-          ...(!o.onHold && room.add > waiting ? { room: room.add } : {}),
-          onHold: o.onHold, urgent: o.urgent,
-          ...waitOf(waiting, ask ? { sinceISO: ask.dueISO, ageDays: Math.max(0, daysBetweenISO(ask.dueISO, todayISO)) } : NO_EXTRA),
+        const touched = today !== 0 || typed !== 0;
+        if (ask && (owed > 0 || touched)) {
+          // asked of it by today: due today, or due on an earlier day (backlog)
+          const waiting = o.onHold ? 0 : owed;
+          rows[ask.dueISO < todayISO ? "backlog" : "today"].push({
+            // the order's in-house quantity; one with no quantity reads what is cut and still due
+            mo: o.mo, received: c.cut + (Number.isFinite(room.add) ? room.add : waiting), done: c.cut, waiting, takeBack: o.onHold ? 0 : room.sub, today, typed,
+            // an order with no quantity takes any number (Infinity), as on the Plan Tracker
+            ...(!o.onHold && room.add > waiting ? { room: room.add } : {}),
+            onHold: o.onHold, urgent: o.urgent,
+            ...waitOf(waiting, { sinceISO: ask.dueISO, ageDays: Math.max(0, daysBetweenISO(ask.dueISO, todayISO)) }),
+          });
+          continue;
+        }
+        // no plan asks it by today: what is left of the order, cut ahead or never planned
+        const left = Number.isFinite(room.add) ? room.add : 0;
+        if (left <= 0 && !touched) continue;
+        const waiting = o.onHold ? 0 : left;
+        rows.other.push({
+          mo: o.mo, received: c.cut + left, done: c.cut, waiting, takeBack: o.onHold ? 0 : room.sub, today, typed,
+          onHold: o.onHold, urgent: o.urgent, ...waitOf(waiting, NO_EXTRA),
         });
       }
-      if (rows.length === 0) continue;
-      const line = lineOf(`${bom}|${item}`, bom, item, ITEM_NAME[item], members.find((m) => m.description)?.description ?? "", rows);
-      if (!line.finished) out.push(line);
+      const description = members.find((m) => m.description)?.description ?? "";
+      for (const section of FAB_SECTIONS) {
+        if (rows[section].length === 0) continue;
+        const line = { ...lineOf(section === "today" ? `${bom}|${item}` : `${bom}|${item}|${section}`, bom, item, ITEM_NAME[item], description, rows[section]), section };
+        if (!line.finished) out.push(line);
+      }
     }
   }
   return sortLines(out);
@@ -477,8 +512,9 @@ export type FloorTyped = { ok: true; delta: number } | { ok: false; error: strin
 /** Read the figure typed on a line (or one of its rows) against its room.
  *  `first` is the line's first stage (Fabrication): what waits is what the
  *  weekly plan asks by today, and more than that is cut ahead of the plan —
- *  on the Plan Tracker. */
-export function floorTyped(raw: string, at: { waiting: number; takeBack: number }, what = "pieces", first = false): FloorTyped {
+ *  in the Not scheduled table; there (`"ahead"`) what waits is what is left
+ *  of the order. */
+export function floorTyped(raw: string, at: { waiting: number; takeBack: number }, what = "pieces", first: boolean | "ahead" = false): FloorTyped {
   const text = raw.trim();
   if (text === "") {
     return { ok: false, error: at.waiting > 0 ? `Type the ${what} done (up to ${at.waiting}), then ✓.` : `Nothing ${first ? "is due" : "waits"} here — type a minus to take ${what} back.` };
@@ -486,7 +522,8 @@ export function floorTyped(raw: string, at: { waiting: number; takeBack: number 
   const n = Number(text);
   if (!Number.isInteger(n) || n === 0) return { ok: false, error: `Enter a whole number of ${what} — a minus takes back ${what} recorded by mistake.` };
   if (n > at.waiting) {
-    if (first) return { ok: false, error: `${at.waiting > 0 ? `Only ${at.waiting} are due here by today` : "Nothing is due here by today"} — ${what} cut ahead of the weekly plan are recorded on the Plan Tracker.` };
+    if (first === "ahead") return { ok: false, error: at.waiting > 0 ? `Only ${at.waiting} are left of the order${at.waiting === 1 ? "" : "s"} to cut.` : "Nothing is left of the order to cut." };
+    if (first) return { ok: false, error: `${at.waiting > 0 ? `Only ${at.waiting} are due here by today` : "Nothing is due here by today"} — ${what} cut ahead of the weekly plan are recorded in the Not scheduled table.` };
     return { ok: false, error: at.waiting > 0 ? `Only ${at.waiting} wait here — the department before has handed over no more.` : "Nothing waits here — the department before has handed over no more." };
   }
   if (-n > at.takeBack) return { ok: false, error: at.takeBack > 0 ? `Only ${at.takeBack} can be taken back — the rest already went on to the next department.` : "Nothing can be taken back — it already went on to the next department." };

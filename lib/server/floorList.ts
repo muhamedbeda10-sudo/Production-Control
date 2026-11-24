@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { ITEMS, UPSTREAM_OF, deptLabel, itemEligible, ospOf, parseItemList, type FloorDept, type Item } from "@/lib/domain/constants";
+import { DELIVERED_STAGE, FINISHING_LABEL, ITEMS, UPSTREAM_OF, deptLabel, finishDeptOf, itemEligible, ospOf, parseItemList, type FloorDept, type Item } from "@/lib/domain/constants";
 import { dayNumber, factoryDayStart, parseISODate } from "@/lib/domain/dates";
 import { fabAsks, floorFabLines, floorLines, floorLvLines, floorWait, type FloorExtra, type FloorLine, type FloorOrder } from "@/lib/domain/floorList";
 import { isOnHold } from "@/lib/domain/hold";
@@ -125,9 +125,11 @@ function weekNeedsOf(weeks: readonly (readonly WeeklyPlanDay[])[], dept: string,
 /** A transformer department's lines for the day: Welding, Shot Blast or
  *  Painting. `preview` also reads what the weekly plans still ask — only
  *  whoever records needs it, for the words under a merged line's box. */
-export async function getFloorList(dept: FloorDept, dayISO: string, { preview = true }: { preview?: boolean } = {}): Promise<FloorListData> {
+export async function getFloorList(dept: FloorDept | typeof DELIVERED_STAGE, dayISO: string, { preview = true }: { preview?: boolean } = {}): Promise<FloorListData> {
   const day = parseISODate(dayISO) ?? new Date();
-  const from = UPSTREAM_OF[dept]!;
+  // the department that hands each component over: the one before — Delivered
+  // takes what each finished (its painting, the core's shot blast)
+  const fromOf = (item: string) => (dept === DELIVERED_STAGE ? finishDeptOf(item) : UPSTREAM_OF[dept]!);
   const slot = await getRecordingSlot();
   const [orders, ledger, today, typed] = await Promise.all([
     loadMasterOrdersOf("TR"), // the fill order
@@ -141,7 +143,7 @@ export async function getFloorList(dept: FloorDept, dayISO: string, { preview = 
   const total = ledgerTotals(ledger);
   const handed = new Map<string, Dated[]>();
   const dayNo = dayNumber(day);
-  for (const e of ledger) if (e.mo && e.dept === from) push(handed, `${e.mo}|${e.item}`, { d: dayNumber(e.date), qty: e.qty });
+  for (const e of ledger) if (e.mo && e.dept === fromOf(e.item)) push(handed, `${e.mo}|${e.item}`, { d: dayNumber(e.date), qty: e.qty });
   const open = openFloorOrders(orders, total);
   const extra = (mo: string, item: Item): FloorExtra => ({
     today: today.get(`${mo}|${item}`) ?? 0,
@@ -154,7 +156,7 @@ export async function getFloorList(dept: FloorDept, dayISO: string, { preview = 
   // at this department's stage — the spread fills those first (spreadWeeksFirst)
   const merged = preview ? lines.filter((l) => l.rows.length > 1 && l.waiting > 0) : [];
   const weeks = merged.length > 0 ? await withLine("TR", () => getWeekPlansAsking([...new Set(merged.flatMap((l) => l.rows.map((r) => r.mo)))])) : [];
-  return { line: "TR", dept, label: deptLabel(dept), fromLabel: deptLabel(from), lines, weekNeeds: weekNeedsOf(weeks, dept, merged), recording: { dayISO: slot.dayISO, today: slot.dayISO === dayISO } };
+  return { line: "TR", dept, label: deptLabel(dept), fromLabel: dept === DELIVERED_STAGE ? FINISHING_LABEL : deptLabel(UPSTREAM_OF[dept]!), lines, weekNeeds: weekNeedsOf(weeks, dept, merged), recording: { dayISO: slot.dayISO, today: slot.dayISO === dayISO } };
 }
 
 /** Fabrication's lines for the day — the transformers' first stage, which

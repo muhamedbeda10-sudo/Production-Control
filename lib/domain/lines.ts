@@ -77,6 +77,7 @@ export const PINNED_LINE = {
   "/worklist/cut": "TR",
   "/worklist/welding": "TR",
   "/worklist/shotblast": "TR",
+  "/worklist/delivered": "TR",
   "/worklist/punching": "LV",
   "/worklist/bending": "LV",
 } as const satisfies Record<string, ProductLine>;

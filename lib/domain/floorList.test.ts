@@ -15,7 +15,7 @@ function order(mo: string, bom: string, tn: Partial<{ cut: number; weld: number;
 }
 
 describe("which screen records which department", () => {
-  it("the Plan Tracker records the line's first department; every one after it records on the Floor", () => {
+  it("lists the departments after the first by what the one before handed over — the first by the plan", () => {
     expect(TRACKER_RECORD_DEPT).toBe("Cut");
     expect(FLOOR_RECORD_DEPTS).toEqual(["Welding", "ShotBlast", "Painting"]);
     expect(isFloorRecordDept("Cut")).toBe(false);
@@ -23,10 +23,10 @@ describe("which screen records which department", () => {
     for (const d of FLOOR_RECORD_DEPTS) expect(isFloorRecordDept(d)).toBe(true);
   });
 
-  it("says where a department is recorded, and what hands it its lines", () => {
-    expect(floorOnlyRefusal("Welding")).toBe("Welding is recorded on the Floor (Floor → Welding), on what Fabrication handed over — the Plan Tracker takes the Fab column only.");
-    expect(floorOnlyRefusal("ShotBlast")).toContain("on what Welding handed over");
-    expect(floorOnlyRefusal("Painting")).toContain("on what Shot Blast handed over");
+  it("says on which Floor page every stage is recorded — the Plan Tracker only reads", () => {
+    expect(floorOnlyRefusal("Welding")).toBe("Welding is recorded on the Floor (Floor → Welding) — the Plan Tracker only reads.");
+    expect(floorOnlyRefusal("Cut")).toBe("Fabrication is recorded on the Floor (Floor → Fabrication) — the Plan Tracker only reads.");
+    expect(floorOnlyRefusal("Delivered")).toBe("Delivered is recorded on the Floor (Floor → Delivered) — the Plan Tracker only reads.");
     expect(floorRecordedWords("ShotBlast")).toBe("recorded on Floor → Shot Blast");
   });
 });
@@ -136,14 +136,18 @@ describe("Fabrication's lines — what the weekly plans ask of it by today", () 
     expect(Object.fromEntries(fabAsks(weeks, TODAY, 4))).toEqual({ "MO-1|TN": { need: 6, dueISO: "2026-11-06" }, "MO-4|CF": { need: 4, dueISO: "2026-11-17" } });
   });
 
-  it("lists a BOM's component over the orders the plans ask of: the order's quantity, what is cut, what is still to cut and how late it is", () => {
+  it("lists a BOM's component in three tables — due today, the backlog, and what no plan asks by today — with the order's quantity, what is cut, what is still to cut and how late it is", () => {
     const orders = [order("MO-1", "B", { cut: 2, weld: 1 }), order("MO-2", "B", {}), order("MO-3", "B", { cut: 4 })];
     const asks = new Map([["MO-1|TN", { need: 3, dueISO: "2026-11-16" }], ["MO-2|TN", { need: 4, dueISO: TODAY }]]);
     const lines = floorFabLines(orders, asks, TODAY);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ key: "B|TN", received: 20, done: 2, waiting: 7, takeBack: 1, sinceISO: "2026-11-16", ageDays: 3, finished: false });
-    // MO-3 is asked nothing by today: not in the line. The order's room rides beside what is due, for the spread
-    expect(lines[0].rows.map((r) => [r.mo, r.received, r.done, r.waiting, r.room, r.ageDays])).toEqual([["MO-1", 10, 2, 3, 8, 3], ["MO-2", 10, 0, 4, 10, 0]]);
+    const by = Object.fromEntries(lines.map((l) => [l.section, l])) as Record<string, (typeof lines)[number]>;
+    expect(lines.map((l) => l.section).sort()).toEqual(["backlog", "other", "today"]);
+    expect(by.today).toMatchObject({ key: "B|TN", received: 10, done: 0, waiting: 4, sinceISO: TODAY, ageDays: 0, finished: false });
+    expect(by.backlog).toMatchObject({ key: "B|TN|backlog", received: 10, done: 2, waiting: 3, takeBack: 1, sinceISO: "2026-11-16", ageDays: 3 });
+    // the order's room rides beside what is due, for the spread
+    expect(by.backlog.rows.map((r) => [r.mo, r.room])).toEqual([["MO-1", 8]]);
+    // MO-3 is asked nothing by today: what is left of it, to cut ahead of its plan, with no promise to be late on
+    expect(by.other).toMatchObject({ key: "B|TN|other", received: 10, done: 4, waiting: 6, sinceISO: null, ageDays: null });
   });
 
   it("never asks for more than the order still needs, leaves the outsourced share out, and drops a component the order does not need", () => {
@@ -158,14 +162,14 @@ describe("Fabrication's lines — what the weekly plans ask of it by today", () 
   });
 
   it("keeps an order on hold in its line, taking nothing, and a line recorded on today to be corrected", () => {
-    const asks = new Map([["MO-1|TN", { need: 3, dueISO: TODAY }], ["MO-2|TN", { need: 2, dueISO: "2026-11-18" }]]);
+    const asks = new Map([["MO-1|TN", { need: 3, dueISO: TODAY }], ["MO-2|TN", { need: 2, dueISO: TODAY }]]);
     const lines = floorFabLines([order("MO-1", "B", {}, { onHold: true }), order("MO-2", "B", {})], asks, TODAY);
-    expect(lines[0]).toMatchObject({ waiting: 2, held: 1, ageDays: 1 });
-    expect(lines[0].rows.map((r) => [r.mo, r.waiting, r.takeBack, r.ageDays])).toEqual([["MO-1", 0, 0, null], ["MO-2", 2, 0, 1]]);
+    expect(lines[0]).toMatchObject({ section: "today", waiting: 2, held: 1, ageDays: 0 });
+    expect(lines[0].rows.map((r) => [r.mo, r.waiting, r.takeBack, r.ageDays])).toEqual([["MO-1", 0, 0, null], ["MO-2", 2, 0, 0]]);
     expect(floorFabLines([order("MO-1", "B", {}, { onHold: true })], asks, TODAY)).toEqual([]);
-    // all that was due is cut, some of it today: the line stays for the day
+    // all of the order is cut, some of it today: the line stays for the day
     const done = floorFabLines([order("MO-1", "B", { cut: 10 })], new Map(), TODAY, () => 4);
-    expect(done[0]).toMatchObject({ waiting: 0, today: 4, takeBack: 10, finished: false });
+    expect(done[0]).toMatchObject({ section: "other", waiting: 0, today: 4, takeBack: 10, finished: false });
     // cut this morning for the night shift, whose window has closed: it stays for the day too
     const typed = floorFabLines([order("MO-1", "B", { cut: 10 })], new Map(), TODAY, () => 0, () => 4);
     expect(typed[0]).toMatchObject({ waiting: 0, today: 0, typed: 4, finished: false });
@@ -180,10 +184,10 @@ describe("Fabrication's lines — what the weekly plans ask of it by today", () 
     expect(floorSpreadWords(lines[2], 3, [{ "PF/MO/7|TN": 2, "PF/MO/8|TN": 1 }])).toBe("7 +2 · 8 +1");
   });
 
-  it("refuses more than what is due by today on the Floor — cut ahead of the plan is the Plan Tracker's", () => {
+  it("refuses more than what is due by today on a scheduled line — cut ahead of the plan is the Not scheduled table's", () => {
     expect(floorTyped("", { waiting: 4, takeBack: 0 }, "pieces", true)).toEqual({ ok: false, error: "Type the pieces done (up to 4), then ✓." });
-    expect(floorTyped("5", { waiting: 4, takeBack: 0 }, "pieces", true)).toEqual({ ok: false, error: "Only 4 are due here by today — pieces cut ahead of the weekly plan are recorded on the Plan Tracker." });
-    expect(floorTyped("1", { waiting: 0, takeBack: 3 }, "pieces", true)).toEqual({ ok: false, error: "Nothing is due here by today — pieces cut ahead of the weekly plan are recorded on the Plan Tracker." });
+    expect(floorTyped("5", { waiting: 4, takeBack: 0 }, "pieces", true)).toEqual({ ok: false, error: "Only 4 are due here by today — pieces cut ahead of the weekly plan are recorded in the Not scheduled table." });
+    expect(floorTyped("1", { waiting: 0, takeBack: 3 }, "pieces", true)).toEqual({ ok: false, error: "Nothing is due here by today — pieces cut ahead of the weekly plan are recorded in the Not scheduled table." });
     expect(floorTyped("", { waiting: 0, takeBack: 3 }, "pieces", true)).toEqual({ ok: false, error: "Nothing is due here — type a minus to take pieces back." });
     expect(floorTyped("-2", { waiting: 0, takeBack: 3 }, "pieces", true)).toEqual({ ok: true, delta: -2 });
   });

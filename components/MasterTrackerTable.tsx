@@ -25,7 +25,7 @@ import { PrintScope } from "@/components/PrintHeader";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
-import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, floorRecordedWords, isFloorRecordDept, stageValue, trackerStagesFor, deptLabel, type Item, type Dept, type TrackerStage } from "@/lib/domain/constants";
+import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, floorRecordedWords, stageValue, trackerStagesFor, deptLabel, type Item, type Dept, type TrackerStage } from "@/lib/domain/constants";
 import { HELD_ROOM, agreedSpec, capsFor, finsGroup, spreadOverGroup, spreadWeeksFirst, spreadWords, type GroupMember } from "@/lib/domain/groupSpread";
 import { weeklyStageOfDept } from "@/lib/domain/weeklyPlanView";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
@@ -1144,7 +1144,7 @@ export function MasterTrackerTable({
       <td
         className={`stage-cell ${editable ? "stage-editable" : ""} ${state} ${!editing && meterStyle(value, target) ? "stage-meter" : ""} ${bottleneck ? "stage-bottleneck" : ""} p-1 text-center tabnum ${stageEnd(it, dept)}`}
         style={editing ? undefined : meterStyle(value, target)}
-        title={editable ? undefined : `${deptLabel(dept)} · ${it}: ${status}${bottleneck ? " · the stage holding this order back" : ""}${r.hold.onHold ? ` · ${HOLD_LOCKED}` : ""}${isFloorRecordDept(dept) ? ` · ${floorRecordedWords(dept)}` : ""}`}
+        title={editable ? undefined : `${deptLabel(dept)} · ${it}: ${status}${bottleneck ? " · the stage holding this order back" : ""}${r.hold.onHold ? ` · ${HOLD_LOCKED}` : ""} · ${floorRecordedWords(dept)}`}
       >
         {editing ? (
           <span className="inline-flex flex-col items-center gap-0.5">
@@ -1283,7 +1283,7 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
       <td
         className={`stage-cell ${editable ? "stage-editable" : ""} ${state} ${!editing && meterStyle(value, target) ? "stage-meter" : ""} p-1 text-center tabnum ${stageEnd(it, dept)}`}
         style={editing ? undefined : meterStyle(value, target)}
-        title={!editable && holdWords && editableDepts.includes(dept) ? `${deptLabel(dept)} · ${gBom} · ${it}: ${holdWords}` : isFloorRecordDept(dept) ? `${deptLabel(dept)} · ${gBom} · ${it}: ${floorRecordedWords(dept)}` : undefined}
+        title={!editable && holdWords && editableDepts.includes(dept) ? `${deptLabel(dept)} · ${gBom} · ${it}: ${holdWords}` : `${deptLabel(dept)} · ${gBom} · ${it}: ${floorRecordedWords(dept)}`}
         onClick={(e) => e.stopPropagation()}
       >
         {editing ? (
@@ -1700,11 +1700,11 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
 // stage sub-headers sit on the same tints as their data columns — readable
 // in both themes (the old dark-green fill swallowed the muted header text)
 const STAGE_TITLE: Partial<Record<string, string>> = {
-  Cut: "Fabrication — typed here; what it finishes goes down to Floor → Welding",
+  Cut: "Fabrication — recorded on Floor → Fabrication (due today, the backlog, and the rest of the orders cut ahead); it reads only here",
   Welding: "Welding — recorded on Floor → Welding, on what Fabrication handed over; it reads only here",
   ShotBlast: "Shot Blast — after welding; the core frame's last stage, the other parts' before painting. Recorded on Floor → Shot Blast; it reads only here",
   Painting: "Painting — recorded on Floor → Painting, on what Shot Blast handed over; it reads only here",
-  Delivered: "Delivered — what was handed over to PF01, typed on the Plan Tracker (Delivered — record); it cannot pass what was finished",
+  Delivered: "Delivered — what was handed over to PF01, recorded on Floor → Delivered (Delivered — record); it cannot pass what was finished, and it reads only here",
 };
 function StageHead({ stage, item, end = false }: { stage: string; item: Item; /** The component's last column: its border after it. */ end?: boolean }) {
   // The sub-header wears its ITEM's wash like the numbers under it, so the
