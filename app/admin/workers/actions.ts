@@ -4,14 +4,13 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requirePerm } from "@/lib/server/auth";
 import { serializeWorkerDepts } from "@/lib/server/workers";
-import { snapshotHeadcount } from "@/lib/server/consumableHeadcount";
 import { normalizeEmpId } from "@/lib/domain/workerSections";
 import { parseISODate } from "@/lib/domain/dates";
 import { SHIFT_CODES, isShiftCode, type ShiftCode } from "@/lib/domain/shifts";
 import { isUniqueViolation, uniqueViolationTarget, userMessage } from "@/lib/server/errors";
 
-// The shop-floor workers list: who is counted on the shift log and handed
-// consumables. Deactivating is the way to retire someone — deleting is only
+// The shop-floor workers list: who is counted on the shift log.
+// Deactivating is the way to retire someone — deleting is only
 // offered while nothing of theirs exists yet, so a record never loses the
 // name of the person on it.
 
@@ -23,10 +22,8 @@ export interface WorkerActionResult {
 const PATHS = ["/admin/workers", "/worklist/welding", "/worklist/painting", "/shifts"];
 
 /** After a change to who is on the list (or in which section): the pages
- *  that offer workers, and this month's headcount the consumables'
- *  per-worker limits are multiplied by. A vacation does not change it — the count is the staff, not who came in. */
+ *  that offer workers. */
 async function afterListChange() {
-  await snapshotHeadcount();
   revalidateWorkers();
 }
 
@@ -150,22 +147,10 @@ export async function deleteWorker(formData: FormData): Promise<WorkerActionResu
   const id = Number(formData.get("id"));
   if (!Number.isInteger(id)) return { ok: false, error: "Invalid worker." };
 
-  const [onConsumables, inGroups, onShifts] = await Promise.all([
-    // deleted hand-outs count too: the row is still in the table, keeping its worker
-    prisma.consumableIssue.count({ where: { workerId: id } }),
-    // …and the group hand-outs (several workers, a whole department) he was one of
-    prisma.consumableIssueRecipient.count({ where: { workerId: id } }),
-    // the shift log's days: deleting the worker would take his rows with him
-    // (they cascade), and the day's man-hours already counted would no longer
-    // add up to the rows that are left
-    prisma.shiftEntry.count({ where: { workerId: id } }),
-  ]);
-  if (onConsumables + inGroups > 0) {
-    return {
-      ok: false,
-      error: `Their name is on ${onConsumables + inGroups} consumables hand-out(s) — deactivate them instead of deleting, so the record survives.`,
-    };
-  }
+  // the shift log's days: deleting the worker would take his rows with him
+  // (they cascade), and the day's man-hours already counted would no longer
+  // add up to the rows that are left
+  const onShifts = await prisma.shiftEntry.count({ where: { workerId: id } });
   if (onShifts > 0) {
     return { ok: false, error: `They are on ${onShifts} day(s) of the shift log — deactivate them instead of deleting, so those days keep their record.` };
   }

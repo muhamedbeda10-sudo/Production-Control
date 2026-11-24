@@ -1,7 +1,7 @@
 import { ViewTabsNav } from "@/components/ViewTabsNav";
 
-// One place can show its rows several ways — Consumables' log, powder scrap
-// and limits. This switch, at the end of the page's bar, moves between those
+// One place can show its rows several ways — Material's entries and the
+// same entries by material. This switch, at the end of the page's bar, moves between those
 // views. (A tab holding several
 // PLACES — Dashboards, Material, Plan Tracker — moves between them with the
 // panel of the top bar's tab, components/AppNav.tsx.)
@@ -16,7 +16,7 @@ export interface View {
 }
 
 /** The icons a view switch can show (named, so a server page can pass them). */
-export type ViewIcon = "entries" | "byMaterial" | "items" | "powder";
+export type ViewIcon = "entries" | "byMaterial";
 
 /** The tab's OTHER views — those this account may see (see ViewTabsNav).
  *  This module carries no "use client", so server pages can call the helpers

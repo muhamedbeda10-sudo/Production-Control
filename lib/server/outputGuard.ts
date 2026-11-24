@@ -46,8 +46,7 @@ function excludeWhere(opts: { excludeId?: number; excludeIds?: number[] }) {
 type Db = Prisma.TransactionClient | typeof prisma;
 
 /** Arbitrary, fixed: the first key of the advisory lock an order's chain
- *  check takes (the second is the MO's hash) — its own, apart from the
- *  consumable limits' key. */
+ *  check takes (the second is the MO's hash). */
 const ORDER_LOCK = 52_613;
 
 /** Hold an order's ledger for the rest of the transaction: a second record on

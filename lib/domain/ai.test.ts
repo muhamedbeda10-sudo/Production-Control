@@ -222,11 +222,7 @@ describe("hidden screens close their tables to the assistant", () => {
     expect(blocked).toEqual(["CloseoutEntry", "CloseoutNote"]);
     expect(blockedTableIn(`SELECT count(*) FROM "CloseoutEntry"`, blocked)).toBe("CloseoutEntry");
     expect(blockedTableIn(`SELECT * FROM "CloseoutNote" n`, blocked)).toBe("CloseoutNote");
-    expect(blockedTableIn(`SELECT * FROM "ConsumableHeadcount"`, blocked)).toBeNull();
-  });
-  it("closes the consumables' headcount with the Consumables screen, and only with it", () => {
-    expect(blockedTableIn(`SELECT * FROM "ConsumableHeadcount"`, blockedTablesFor(new Set(["consumables"])))).toBe("ConsumableHeadcount");
-    expect(blockedTableIn(`SELECT * FROM "ConsumableHeadcount"`, blockedTablesFor(new Set(["material"])))).toBeNull();
+    expect(blockedTableIn(`SELECT * FROM "MaterialUsage"`, blocked)).toBeNull();
   });
   it("refuses the functions that run a query given as text while anything is closed", () => {
     const blocked = blockedTablesFor(new Set(["material"]));

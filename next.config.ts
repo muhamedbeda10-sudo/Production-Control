@@ -44,12 +44,13 @@ const nextConfig: NextConfig = {
     },
   },
   // the printed daily report is gone; a bookmark to it opens the app.
-  // The Material and Consumables dashboards are gone too: a bookmark to one
-  // opens the screen it read.
+  // The Material dashboard is gone too: a bookmark to it opens the screen it
+  // read. Consumables is gone altogether (24 Nov 2026): its bookmarks open the app.
   async redirects() {
     return [
       { source: "/report", destination: "/", permanent: true },
-      { source: "/dashboards/consumables", destination: "/consumables", permanent: true },
+      { source: "/consumables", destination: "/", permanent: true },
+      { source: "/dashboards/consumables", destination: "/", permanent: true },
       { source: "/dashboards/material", destination: "/material", permanent: true },
       // the dashboards were taken off to be built again: a bookmark to one not
       // rebuilt yet opens the app (the Closed dashboard is back at /dashboards/closeout)

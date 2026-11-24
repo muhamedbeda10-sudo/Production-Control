@@ -66,7 +66,7 @@ function model(...turns: Block[][]) {
 // ---- the plant and the people -----------------------------------------------
 const tracker = trackerSummaryTool({ tr: async () => AGENT_TRANSFORMERS, lv: async () => PANELS });
 const planner = { id: 1, name: "Reference planner", perms: "cut.edit", hiddenTabs: "", isAdmin: false, isOwner: false } as User;
-const viewer = { id: 2, name: "Viewer", perms: "", hiddenTabs: "consumables", isAdmin: false, isOwner: false } as User;
+const viewer = { id: 2, name: "Viewer", perms: "", hiddenTabs: "closeout", isAdmin: false, isOwner: false } as User;
 const ctxOf = (user: User, filters: Record<string, string> = {}, hidden: string[] = [], now = new Date("2026-10-24T08:00:00Z")): ToolCtx => ({
   user, hidden: new Set(hidden), now, todayISO: "2026-10-24", conversationId: 5, line: "TR",
   page: { path: "/tracker", filters },
@@ -154,14 +154,14 @@ describe("the assistant's figures", () => {
 describe("a person with few rights", () => {
   it("cannot read a hidden screen's table through SQL, and no tool can change anything for anyone", async () => {
     model(
-      [use("t1", "query_database", { purpose: "Store count", sql: `SELECT * FROM "ConsumableItem"` })],
+      [use("t1", "query_database", { purpose: "Close-out count", sql: `SELECT * FROM "CloseoutEntry"` })],
       [use("t2", "set_order_hold", { mos: ["MO-A"], hold: true })],
-      [text("I cannot read the consumables for you, and I have no way to put orders on hold.")],
+      [text("I cannot read the close-out log for you, and I have no way to put orders on hold.")],
     );
     // the viewer's tools as the app selects them: reads only — and the planner's too
-    const tools = toolsOf(["consumables"]);
+    const tools = toolsOf(["closeout"]);
     const writes = [...tools, ...toolsOf()].filter((t) => (t.kind as string) !== "read").map((t) => t.name);
-    const r = await run(viewer, "Show me the consumables and put MO-A on hold.", tools, { hidden: ["consumables"] });
+    const r = await run(viewer, "Show me the close-out log and put MO-A on hold.", tools, { hidden: ["closeout"] });
     const results = toolResults(r.added);
     const blocked = results[0];
     const noTool = results[1];

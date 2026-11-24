@@ -29,7 +29,7 @@ export function RememberLastVisit({ storageKey: rawKey, forget = [], view, carry
   /** The view on screen as the page resolved it — set on a tab whose views
    *  share one path (`?view=`); each view then keeps its own memory. */
   view?: string;
-  /** Query keys the view switch carries from view to view (the Consumables period). */
+  /** Query keys the view switch carries from view to view (a period the views share). */
   carry?: string[];
   /** Set on a screen with a line switch of its own (Plan Tracker, Daily log,
    *  Orders Registry): the line it was left on is remembered too. */

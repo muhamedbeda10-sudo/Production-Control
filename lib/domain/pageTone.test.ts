@@ -5,7 +5,6 @@ describe("a page's tone", () => {
   it("follows the area the page is under", () => {
     expect(pageTone("/closeout")).toBe("closeout");
     expect(pageTone("/dashboards/closeout")).toBe("closeout");
-    expect(pageTone("/consumables")).toBe("material");
     expect(pageTone("/admin/users")).toBe("people");
     expect(pageTone("/admin/machines")).toBe("settings");
     expect(pageTone("/admin/ai")).toBe("ai");

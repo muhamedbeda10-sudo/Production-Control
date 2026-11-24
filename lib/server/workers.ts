@@ -7,7 +7,7 @@ import { shiftCodeOr, type ShiftCode } from "@/lib/domain/shifts";
 
 export { parseWorkerSections, serializeWorkerDepts };
 
-// The shop-floor people: counted on the shift log and handed consumables.
+// The shop-floor people: counted on the shift log.
 // They are NOT app accounts — a welder rarely has a login. The admin keeps
 // the list.
 
