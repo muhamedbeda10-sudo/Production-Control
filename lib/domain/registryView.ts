@@ -38,6 +38,19 @@ export function orderRowOf(o: RegistryOrder): OrderRow {
   };
 }
 
+/** An order as the tracker's "Edit order" form reads it: the registry's row,
+ *  its line and the tracker's spec columns. */
+export interface OrderEditRow extends OrderRow {
+  line: string;
+  fins: string | null;
+  crcSize: string | null;
+  sfm: string | null;
+}
+
+export function orderEditRowOf(o: RegistryOrder & { line: string; fins: string | null; crcSize: string | null; sfm: string | null }): OrderEditRow {
+  return { ...orderRowOf(o), line: o.line, fins: o.fins, crcSize: o.crcSize, sfm: o.sfm };
+}
+
 export interface RegistryFilters {
   /** Matched against the MO, BOM, SOI, FG code, KVA, product and SEC item. */
   q?: string;

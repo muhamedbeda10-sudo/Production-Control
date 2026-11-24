@@ -6,7 +6,7 @@ import { PhotoOutputReader } from "@/components/PhotoOutputReader";
 import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, ChevronRight, Circle, CircleDot, CornerDownRight, Hash, Pause, Play, RotateCcw, History, Search, Star, X } from "lucide-react";
+import { Check, ChevronRight, Circle, CircleDot, CornerDownRight, Hash, Pause, PencilLine, Play, RotateCcw, History, Search, Star, X } from "lucide-react";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, useSavedFilter } from "@/components/FilterControls";
 import { useClosedRows } from "@/components/useSetParam";
 import { Num, Soi } from "@/components/ui";
@@ -20,9 +20,10 @@ import { recordLvGroupTotal, recordLvTotal, setMeterBoxKind } from "@/app/lv/act
 import { setOrderHold, setOrderPriority, setOrderQty, setOrderStatus } from "@/app/orders/actions";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
+import { OrderEditModal } from "@/components/OrderEditModal";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { aheadWithRoom, aheadWords, spreadOverGroup, spreadWords } from "@/lib/domain/groupSpread";
-import { LV_DELIVERED, LV_ITEM, LV_PRESS, LV_STAGES, LV_FAMILIES, LV_FAMILY_LABEL, LV_STAGE_LABEL, LV_STAGE_SHORT, isLvFloorOnlyStage, lvComplete, lvFloorRecordedWords, lvStageBefore, lvStageOf, type LvChainStage, type LvStep } from "@/lib/domain/lv";
+import { LV_ITEM, LV_PRESS, LV_STAGES, LV_FAMILIES, LV_FAMILY_LABEL, LV_STAGE_LABEL, LV_STAGE_SHORT, isLvFloorOnlyStage, lvComplete, lvFloorRecordedWords, lvStageBefore, lvStageOf, type LvChainStage, type LvStep } from "@/lib/domain/lv";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
 import { MB_KIND_LABEL, MB_KIND_TAG, lvUnitGroupMembers, mbKindOf, mbKindOfProduct, mbPartName, type MbPartState } from "@/lib/domain/meterBox";
 import { filterLvTracker, lvStageStats } from "@/lib/domain/trackerSummary";
@@ -32,7 +33,7 @@ import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import type { SheetCols } from "@/lib/domain/sheet";
 
 /** The heads sort and filter the rows like a spreadsheet's (components/SheetHead.tsx):
- *  a column per field, one per stage, the ERP closings, Delivered, Left and %. */
+ *  a column per field, one per stage, the ERP closings, Left and %. */
 const SHEET_COLS: SheetCols<LvTrackerRow> = {
   mo: (r) => r.mo,
   soi: (r) => r.soi,
@@ -43,7 +44,6 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
   required: (r) => r.state.required,
   ...Object.fromEntries(LV_STAGES.map((st) => [`stage:${st}`, (r: LvTrackerRow) => lvStageOf(r.state, st)])),
   closeout: (r) => r.closeoutClosed ?? null,
-  dlvd: (r) => r.state.delivered,
   left: (r) => r.remaining,
   pct: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "") },
   status: (r) => (r.status === "closed" ? "Closed" : r.hold.onHold ? "On hold" : "Open"),
@@ -63,8 +63,10 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
 // A Double or Single meter box (and a USS panel: skid + case) is made part by part: its row is the box —
 // where its slowest part stands, recorded whole (every part at once) — and
 // opens, like a merged BOM, into its eight parts, each recorded on its own.
-// The box assembly and the bottom cover are pressed after their punch: their
-// Punch cell is split in two — punched | pressed — each typed on its own.
+// The box assembly and the bottom cover are pressed after their punch: they
+// carry a figure in the Press column, right after Punch, each typed on its
+// own; every other part, and a panel or a whole box, has nothing to press —
+// its Press cell is hatched.
 //
 // What belongs together is framed (app/globals.css, "the Cascade's frames"):
 // an opened BOM with its MOs, and inside it — or on its own — an order
@@ -97,13 +99,14 @@ const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
 
 type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: string; members: LvTrackerRow[] };
 
-export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, canStatus, canQty = false, canPriority = false, prefs = {}, head, seeCloseout = true, seeDelivered = true, photoStages = [] }: {
+export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, canStatus, canQty = false, canPriority = false, prefs = {}, head, seeCloseout = true, photoStages = [], isAdmin = false }: {
   /** The stages this person records, when they may use the AI: the bar's "Read a photo" (components/PhotoOutputReader.tsx). Empty: no button. */
   photoStages?: string[];
-  /** The Close-out and the Delivered columns, each switched off per account on
-   *  Users & Permissions (lib/domain/tabs.ts — TRACKER_PARTS). */
+  /** The Closed column, switched off per account on Users & Permissions
+   *  (lib/domain/tabs.ts — TRACKER_PARTS). */
   seeCloseout?: boolean;
-  seeDelivered?: boolean;
+  /** An admin edits any order from its right-click menu (components/OrderEditModal.tsx). */
+  isAdmin?: boolean;
   rows: LvTrackerRow[];
   /** Whether `rows` carries the closed orders too (asked for with ?closed=1). */
   hasClosed: boolean;
@@ -157,7 +160,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
     left += bomW;
     return { at, req: stickAt(left, REQ_W) };
   })();
-  const tableCols = 1 + COL_KEYS.filter(show).length + stages.length + (seeCloseout ? 1 : 0) + (seeDelivered ? 1 : 0); // + Close-out, Dlvd
+  const tableCols = 1 + COL_KEYS.filter(show).length + stages.length + 1 + (seeCloseout ? 1 : 0); // + Press, Close-out
 
   // the products of the picked plan only — a meter box type is no panel's
   const products = useMemo(
@@ -257,8 +260,6 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
     run(setOrderStatus, fd);
   }
 
-  /** The open MOs of a merged code delivered in full. */
-  const groupDone = (members: LvTrackerRow[]) => members.filter((m) => m.status === "open" && m.state.required > 0 && m.state.delivered >= m.state.required);
   async function changeGroupStatus(bom: string, members: LvTrackerRow[], next: "open" | "closed") {
     if (members.length === 0) return;
     if (next === "closed") {
@@ -337,6 +338,11 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
     );
   }
 
+  /** The Press column's cell where nothing is pressed: hatched. */
+  function noPress(key: string, why: string) {
+    return <td key={key} className="na-cell" title={why} aria-label="Not pressed" />;
+  }
+
   /** The Closed column, read-only: an order's — or a merged BoM's MOs' summed. */
   function closeoutCell(members: LvTrackerRow[], label: string) {
     return (
@@ -376,6 +382,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
   }
   // the order whose history is open (right-click → History)
   const [historyOf, setHistoryOf] = useState<string | null>(null);
+  // the order open in "Edit order" (right-click, admins)
+  const [editOf, setEditOf] = useState<string | null>(null);
   function menuEntries(t: MenuTarget): MenuEntry[] {
     if (t.kind === "group") {
       const open = t.members.filter((m) => m.status === "open");
@@ -389,11 +397,9 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
           { key: "release", icon: Play, label: `Release ${held.length} from hold`, disabled: held.length === 0, onSelect: () => setHold(held.map((m) => m.mo), false) },
           { sep: true }
         );
-        // the head row closes and reopens like an MO row — for every MO under it
-        const done = groupDone(t.members);
+        // the head row reopens its closed MOs — each closes on its own row
         const closed = t.members.filter((m) => m.status === "closed");
         e.push(
-          { key: "close", icon: Check, label: `Close ${done.length} delivered MO${done.length === 1 ? "" : "s"}`, disabled: done.length === 0, hint: "Only an order delivered in full can close by hand", onSelect: () => void changeGroupStatus(t.bom, done, "closed") },
           { key: "reopen", icon: RotateCcw, label: `Reopen ${closed.length} closed MO${closed.length === 1 ? "" : "s"}`, disabled: closed.length === 0, hint: "They come back on the open screens; the log is untouched", onSelect: () => void changeGroupStatus(t.bom, closed, "open") },
           { sep: true }
         );
@@ -409,6 +415,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
     const r = t.row;
     const closed = r.status === "closed";
     const e: MenuEntry[] = [{ heading: r.mo }];
+    if (isAdmin) e.push({ key: "edit", icon: PencilLine, label: "Edit order…", hint: "Every field of the order, the MO included", onSelect: () => setEditOf(r.mo) }, { sep: true });
     if (canStatus) {
       if (r.hold.onHold) e.push({ key: "release", icon: Play, label: "Release hold", hint: holdLabel(r.hold), onSelect: () => setHold([r.mo], false) });
       else e.push({ key: "hold", icon: Pause, label: "Put on hold", disabled: closed, hint: closed ? "A closed order cannot be held — reopen it first" : "Pauses the order: it stays here, yellow, leaves every stage's worklist, and nothing is recorded on it until released", prompt: { placeholder: "Reason (optional) — e.g. waiting for enclosure", submit: "Hold", onSubmit: (note) => setHold([r.mo], true, note) } });
@@ -530,11 +537,13 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
         {show("product") && <td className="p-2 text-center"><span className="pill pill-muted">{r.product ?? "—"}</span></td>}
         {show("sec") && <td className="p-2 text-xs whitespace-nowrap tabnum text-muted">{r.secItem ?? "—"}</td>}
         {show("required") && <td className="p-2 text-center font-bold tabnum stick stick-end req-col" style={idLayout.req}>{r.state.required}</td>}
-        {stages.map((stage) =>
-          cell(`${r.mo}|${stage}`, lvStageOf(r.state, stage), r.state.required, { held, urgent: r.urgent, bottleneck: bn === stage, whole: !!r.parts }, stage, (total) => saveTotal(r.mo, LV_ITEM, stage, lvStageOf(r.state, stage), total))
-        )}
+        {stages.map((stage) => (
+          <Fragment key={stage}>
+            {cell(`${r.mo}|${stage}`, lvStageOf(r.state, stage), r.state.required, { held, urgent: r.urgent, bottleneck: bn === stage, whole: !!r.parts }, stage, (total) => saveTotal(r.mo, LV_ITEM, stage, lvStageOf(r.state, stage), total))}
+            {stage === "Punching" && noPress(`${r.mo}|press`, r.parts ? "Pressed part by part — the Box assy and the Bottom cover assy carry it on their own rows" : "A panel is not pressed")}
+          </Fragment>
+        ))}
         {seeCloseout && closeoutCell([r], r.mo)}
-        {seeDelivered && cell(`${r.mo}|${LV_DELIVERED}`, r.state.delivered, r.state.required, { held, urgent: r.urgent }, LV_DELIVERED, (total) => saveTotal(r.mo, LV_ITEM, LV_DELIVERED, r.state.delivered, total))}
         {show("left") && (
           <td className="p-2 text-center font-semibold tabnum border-l border-border-strong" style={{ color: r.remaining > 0 ? undefined : "var(--ok-fg)" }}>{r.remaining}</td>
         )}
@@ -573,24 +582,29 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
         {show("required") && <td className="p-1.5 text-center tabnum text-muted stick stick-end req-col" style={idLayout.req}>{p.state.required}</td>}
         {stages.map((stage) => {
           const punched = p.state.punched;
-          if (stage !== "Punching" || punched === undefined) {
+          if (stage !== "Punching") {
             return cell(`${r.mo}|${p.item}|${stage}`, lvStageOf(p.state, stage), p.state.required, { held, urgent: r.urgent, bottleneck: bn === stage }, stage, (total) => saveTotal(r.mo, p.item, stage, lvStageOf(p.state, stage), total));
           }
-          // pressed after its punch: the cell is its two steps, each typed on
-          // its own — the one still short of the order carries the outline
+          if (punched === undefined) {
+            return (
+              <Fragment key={stage}>
+                {cell(`${r.mo}|${p.item}|${stage}`, p.state.punch, p.state.required, { held, urgent: r.urgent, bottleneck: bn === stage }, stage, (total) => saveTotal(r.mo, p.item, stage, p.state.punch, total))}
+                {noPress(`${r.mo}|${p.item}|press`, `${name} is not pressed`)}
+              </Fragment>
+            );
+          }
+          // pressed after its punch: Punch and Press are its two steps, each
+          // typed in its own column — the one still short of the order carries the outline
           const short = bn === stage;
           const punchShort = punched < p.state.required;
           return (
-            <td key={`${r.mo}|${p.item}|${stage}`} className="stage-split">
-              <div className="stage-split-grid">
-                {cell(`${r.mo}|${p.item}|${stage}`, punched, p.state.required, { held, urgent: r.urgent, bottleneck: short && punchShort, half: true }, stage, (total) => saveTotal(r.mo, p.item, stage, punched, total))}
-                {cell(`${r.mo}|${p.item}|${LV_PRESS}`, p.state.punch, p.state.required, { held, urgent: r.urgent, bottleneck: short && !punchShort, half: true }, LV_PRESS, (total) => saveTotal(r.mo, p.item, LV_PRESS, p.state.punch, total))}
-              </div>
-            </td>
+            <Fragment key={stage}>
+              {cell(`${r.mo}|${p.item}|${stage}`, punched, p.state.required, { held, urgent: r.urgent, bottleneck: short && punchShort }, stage, (total) => saveTotal(r.mo, p.item, stage, punched, total))}
+              {cell(`${r.mo}|${p.item}|${LV_PRESS}`, p.state.punch, p.state.required, { held, urgent: r.urgent, bottleneck: short && !punchShort }, LV_PRESS, (total) => saveTotal(r.mo, p.item, LV_PRESS, p.state.punch, total))}
+            </Fragment>
           );
         })}
-        <td className="p-1.5" />
-        <td className="p-1.5" />
+        {seeCloseout && <td className="p-1.5" />}
         {show("left") && <td className="p-1.5 text-center tabnum border-l border-border-strong text-muted">{left}</td>}
         {show("pct") && <AchCell ach={p.state.required > 0 ? done / p.state.required : null} />}
         {show("status") && <td className="p-1.5 no-print" />}
@@ -653,10 +667,12 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
                 </th>
               )}
               {stages.map((s) => (
-                <th key={s} className="p-2" title={s === "Punching" ? `${LV_STAGE_LABEL[s]} — typed here; what it finishes goes down to Floor → LV Bending. A meter box's Box assy and Bottom cover assy are punched, then pressed: their cell is the two, side by side` : s === "Bending" ? `${LV_STAGE_LABEL[s]} — typed here or on Floor → LV Bending, on what punching handed over; what it finishes goes down to Floor → LV Painting` : isLvFloorOnlyStage(s) ? `${LV_STAGE_LABEL[s]} — ${lvFloorRecordedWords(s)}, on what ${LV_STAGE_LABEL[lvStageBefore(s)].toLowerCase()} handed over; it reads only here` : LV_STAGE_LABEL[s]}>{LV_STAGE_SHORT[s]}<SheetButton col={`stage:${s}`} name={LV_STAGE_LABEL[s]} /></th>
+                <Fragment key={s}>
+                <th className="p-2" title={s === "Punching" ? `${LV_STAGE_LABEL[s]} — typed here; what it finishes goes down to Floor → LV Bending. A meter box's Box assy and Bottom cover assy are then pressed (Press)` : s === "Bending" ? `${LV_STAGE_LABEL[s]} — typed here or on Floor → LV Bending, on what punching handed over; what it finishes goes down to Floor → LV Painting` : isLvFloorOnlyStage(s) ? `${LV_STAGE_LABEL[s]} — ${lvFloorRecordedWords(s)}, on what ${LV_STAGE_LABEL[lvStageBefore(s)].toLowerCase()} handed over; it reads only here` : LV_STAGE_LABEL[s]}>{LV_STAGE_SHORT[s]}<SheetButton col={`stage:${s}`} name={LV_STAGE_LABEL[s]} /></th>
+                {s === "Punching" && <th className="p-2" title={`${LV_STAGE_LABEL[LV_PRESS]} — only a meter box's Box assy and Bottom cover assy are pressed after their punch, typed on their part rows; bending takes what is pressed. Every other row is hatched`}>{LV_STAGE_SHORT[LV_PRESS]}</th>}
+                </Fragment>
               ))}
               {seeCloseout && <th className="p-2 closeout-col" title="Closed — each order's Delivered when this column was opened, plus the Close-out log rows born from its paintings and ticked Done since">Closed<SheetButton col="closeout" name="Closed" /></th>}
-              {seeDelivered && <th className="p-2" title="Delivered — what reached the store, typed here (LV Delivered — record); it cannot pass what was painted">Dlvd<SheetButton col="dlvd" name="Delivered" /></th>}
               {show("left") && <th className="p-2 border-l border-border-strong" title="Required − painted">Left<SheetButton col="left" name="Left" /></th>}
               {show("pct") && (
                 <th className="p-1" title="Painted ÷ required">
@@ -722,8 +738,9 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
                     {show("product") && <td className="p-2 text-center">{[...new Set(members.map((m) => m.product).filter(Boolean))].map((p) => <span key={p} className="pill pill-muted me-1">{p}</span>)}</td>}
                     {show("sec") && <td className="p-2 text-xs text-muted tabnum">{[...new Set(members.map((m) => m.secItem).filter(Boolean))].join(", ") || "—"}</td>}
                     {show("required") && <td className="p-2 text-center font-bold stick stick-end req-col" style={idLayout.req}><Num v={gReq} /></td>}
-                    {stages.map((stage) =>
-                      cell(
+                    {stages.map((stage) => (
+                      <Fragment key={stage}>
+                      {cell(
                         `g|${bom}|${stage}`,
                         sum((r) => lvStageOf(r.state, stage)),
                         gReq,
@@ -738,23 +755,11 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
                         // which MOs the number lands on, before it is saved —
                         // the same rule the server writes with
                         (delta) => spreadWords(spreadOverGroup(lvUnitGroupMembers(members, stage), delta))
-                      )
-                    )}
+                      )}
+                      {stage === "Punching" && noPress(`g|${bom}|press`, "Pressed part by part — open an order into its parts")}
+                      </Fragment>
+                    ))}
                     {seeCloseout && closeoutCell(members, bom)}
-                    {seeDelivered && cell(
-                      `g|${bom}|${LV_DELIVERED}`,
-                      sum((r) => r.state.delivered),
-                      gReq,
-                      { held: allHeld, urgent: urgentN > 0, groupHold: groupHoldWords(heldCount, members.length) },
-                      LV_DELIVERED,
-                      (total) => {
-                        const fd = new FormData();
-                        fd.set("bom", bom); fd.set("stage", LV_DELIVERED); fd.set("total", total); fd.set("mos", members.map((m) => m.mo).join(","));
-                        fd.set("base", String(sum((r) => r.state.delivered)));
-                        run(recordLvGroupTotal, fd);
-                      },
-                      (delta) => spreadWords(spreadOverGroup(lvUnitGroupMembers(members, LV_DELIVERED), delta))
-                    )}
                     {show("left") && <td className="p-2 text-center font-semibold border-l border-border-strong" style={{ color: gReq - gComplete > 0 ? undefined : "var(--ok-fg)" }}><Num v={Math.max(0, gReq - gComplete)} /></td>}
                     {show("pct") && <AchCell ach={gReq > 0 ? gComplete / gReq : null} />}
                     {show("status") && (() => {
@@ -772,6 +777,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, editableStages, c
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} target={rowMenu.menu.target} onClose={rowMenu.close} />}
       {confirmDialog}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
+      {editOf && <OrderEditModal mo={editOf} onClose={() => setEditOf(null)} />}
     </div>
   );
 }

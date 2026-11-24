@@ -7,7 +7,7 @@ import { PrintHeader } from "@/components/PrintHeader";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
 import { DELIVERED_STAGE, TRACKER_RECORD_DEPT } from "@/lib/domain/constants";
-import { LV_DELIVERED, LV_TRACKER_STAGES, lvPermKey, type LvChainStage } from "@/lib/domain/lv";
+import { LV_TRACKER_STAGES, lvPermKey, type LvChainStage } from "@/lib/domain/lv";
 import { trackerWeekNeed } from "@/lib/domain/weeklyPlanView";
 import { linePermKey, trackerPermKey } from "@/lib/domain/permissions";
 import { getLooseOutput } from "@/lib/server/looseOutput";
@@ -57,13 +57,13 @@ export default async function TrackerPage({
   const hidden = hiddenTabsOf(await getCurrentUser());
   const sees = trackerPartsSeen(hidden, line);
 
-  // The LV panels' side: one panel per row, its three stages and delivery.
+  // The LV panels' side: one panel per row and its three stages (with the
+  // press, on the parts pressed after their punch) — no Delivered column.
   // Punching (and the press) and bending are recorded here, each behind its
   // own key — bending on its Floor page too; painting on its Floor page alone.
   if (line === "LV") {
     const user = await getCurrentUser(); // already read by guardTab — cached
-    // the panels' Delivered is typed here too, behind its own key
-    const lvStages: LvChainStage[] = user ? ([...LV_TRACKER_STAGES, LV_DELIVERED] as LvChainStage[]).filter((s) => hasPerm(user, lvPermKey(s)) && (s !== LV_DELIVERED || sees.delivered)) : [];
+    const lvStages: LvChainStage[] = user ? ([...LV_TRACKER_STAGES] as LvChainStage[]).filter((s) => hasPerm(user, lvPermKey(s))) : [];
     const [lvRows, lvPrefs] = await Promise.all([sees.closeout ? getLvTrackerWithCloseout() : getLvTracker(), getUserPrefs(user?.id, LV_TRACKER_PREF_KEYS)]);
     // "Read a photo": the stages this person records, when the AI is open to them
     const photoStages = user && (await aiVisibleFor(user)) ? photoDeptsOf(user, "LV") : [];
@@ -78,7 +78,7 @@ export default async function TrackerPage({
           canQty={!!user && hasPerm(user, linePermKey("LV", "qty"))}
           canPriority={!!user && hasPerm(user, linePermKey("LV", "priority"))}
           seeCloseout={sees.closeout}
-          seeDelivered={sees.delivered}
+          isAdmin={!!user?.isAdmin}
           prefs={lvPrefs}
           photoStages={photoStages}
           head={<>
@@ -104,6 +104,7 @@ export default async function TrackerPage({
           lineSwitch={<LineSwitch />}
           seeCloseout={sees.closeout}
           seeDelivered={sees.delivered}
+          isAdmin={!!(await getCurrentUser())?.isAdmin}
         />
       </>
     );

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Reading the audit log for a screen's History: which rows are asked for, and
 // what an account that may not read an order's customer is shown.
 
-const h = vi.hoisted(() => ({ prisma: { auditLog: { findMany: vi.fn(), findFirst: vi.fn() }, closeoutEntry: { findMany: vi.fn() }, handoverEntry: { findMany: vi.fn() } } }));
+const h = vi.hoisted(() => ({ prisma: { auditLog: { findMany: vi.fn(), findFirst: vi.fn() }, closeoutEntry: { findMany: vi.fn() }, handoverEntry: { findMany: vi.fn() }, masterOrder: { findUnique: vi.fn() } } }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
@@ -21,6 +21,7 @@ beforeEach(() => {
   h.prisma.auditLog.findMany.mockResolvedValue([]);
   h.prisma.closeoutEntry.findMany.mockResolvedValue([]);
   h.prisma.handoverEntry.findMany.mockResolvedValue([]);
+  h.prisma.masterOrder.findUnique.mockResolvedValue(null);
 });
 
 const ALL = { customers: true, closeout: true };
@@ -33,6 +34,15 @@ describe("orderHistory", () => {
       where: { subject: "MO-1", table: { in: ["MasterOrder", "HandoverEntry", "ReturnEntry"] } },
       orderBy: [{ at: "desc" }, { id: "desc" }],
     }));
+  });
+
+  it("follows the order's own row by its id, so its changes from before an MO rename stay in its history", async () => {
+    h.prisma.masterOrder.findUnique.mockResolvedValue({ id: 14 });
+    const renamed = stored({ id: 3, subject: "MO-OLD", changed: ["mo"], before: { mo: "MO-OLD" }, after: { mo: "MO-1" } });
+    h.prisma.auditLog.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([renamed]);
+    const rows = await orderHistory("MO-1", ALL);
+    expect(h.prisma.auditLog.findMany.mock.calls[1][0].where).toEqual({ OR: [{ table: "MasterOrder", rowId: "14" }] });
+    expect(rows.map((r) => r.id)).toEqual([3]);
   });
 
   it("asks nothing for no MO", async () => {

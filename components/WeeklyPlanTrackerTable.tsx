@@ -1,6 +1,10 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
+import { History, PencilLine, Search } from "lucide-react";
+import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
+import { OrderEditModal } from "@/components/OrderEditModal";
+import { HistoryModal } from "@/components/HistoryModal";
 import Link from "next/link";
 import { MoCode, pctClass, Soi } from "@/components/ui";
 import { SearchBox, FilterBar, IconToggle, CloseoutPick, useSavedFilter } from "@/components/FilterControls";
@@ -12,7 +16,7 @@ import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, type WeeklyStage } from "@/lib/domain/weeklyPlanView";
 import { itemColor } from "@/lib/domain/productColors";
 import { ITEMS, ITEM_NAME, isPaintExempt, type Item } from "@/lib/domain/constants";
-import { orderHref } from "@/lib/domain/links";
+import { orderHref, traceHref } from "@/lib/domain/links";
 import { showsCloseoutColumns } from "@/lib/domain/trackerSummary";
 import { CloseoutCell } from "@/components/TrackerColumns";
 import { SheetButton, SheetEmpty, SheetProvider, useSheet, TableFrame } from "@/components/DataTable";
@@ -44,8 +48,10 @@ const doneWord = (metric: WeeklyStage, it: Item): string =>
   : metric === "delivered" ? "delivered"
   : isPaintExempt(it) ? "shot blasted" : "painted";
 
-export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, seeDelivered = true }: {
+export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, seeDelivered = true, isAdmin = false }: {
   data: WeeklyPlanTracker;
+  /** An admin edits any order from its row's right-click (components/OrderEditModal.tsx). */
+  isAdmin?: boolean;
   /** The Close-out and the Delivered columns, each switched off per account on
    *  Users & Permissions (lib/domain/tabs.ts — TRACKER_PARTS). */
   seeCloseout?: boolean;
@@ -53,7 +59,17 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
   /** The Plan Tracker's Transformers | LV Panels switch, first in the filter bar. */
   lineSwitch?: React.ReactNode;
 }) {
-  // the weekly sheet reads only: production is recorded on the monthly sheet
+  // the weekly sheet records nothing: production is recorded on the monthly
+  // sheet. An order's row opens a menu — edit it (admins), its trace, its history
+  const rowMenu = useContextMenu<string>();
+  const [editOf, setEditOf] = useState<string | null>(null);
+  const [historyOf, setHistoryOf] = useState<string | null>(null);
+  const menuEntries = (mo: string): MenuEntry[] => [
+    { heading: mo },
+    ...(isAdmin ? [{ key: "edit", icon: PencilLine, label: "Edit order…", hint: "Every field of the order, the MO included", onSelect: () => setEditOf(mo) }, { sep: true as const }] : []),
+    { key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo, line: "TR" }) },
+    { key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(mo) },
+  ];
   const [q, setQ] = useSavedFilter("wtracker.q");
   const [savedStage, setStage] = useSavedFilter("wtracker.stage");
   // Delivered is never picked by whom its column is switched off
@@ -172,10 +188,13 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
       ) : (
         <TableFrame className="print-flow print-fit print-tracker bg-surface border rounded-xl overflow-auto md:shrink md:min-h-0" density="own">
           <table className="w-full text-sm border-collapse" data-cols-named>
-            {days.map((d) => <DayBlock key={d.iso} day={d} stages={colStages} metric={metric} q={q} seeCloseout={showCloseout} />)}
+            {days.map((d) => <DayBlock key={d.iso} day={d} stages={colStages} metric={metric} q={q} seeCloseout={showCloseout} onMoMenu={rowMenu.open} />)}
           </table>
         </TableFrame>
       )}
+      {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} target={rowMenu.menu.target} onClose={rowMenu.close} />}
+      {editOf && <OrderEditModal mo={editOf} onClose={() => setEditOf(null)} />}
+      {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
     </div>
   );
 }
@@ -224,7 +243,7 @@ function MonthCells({ month, items, stage }: { month: WeeklyPlanRow["month"]; it
 /** One delivery day: its date as a vertical rail down the left, its own header
  *  row, then a row per project. Each day is its own <tbody> so the rail can
  *  span exactly that day's rows. */
-function DayBlock({ day, stages, metric, q = "", seeCloseout = true }: { day: WeeklyPlanDay; stages: readonly WeeklyStage[]; metric: WeeklyStage; q?: string; seeCloseout?: boolean }) {
+function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu }: { day: WeeklyPlanDay; stages: readonly WeeklyStage[]; metric: WeeklyStage; q?: string; seeCloseout?: boolean; onMoMenu?: (e: React.MouseEvent, mo: string) => void }) {
   // each component: Req, the stages it is made through, Close-out, then Delivered
   // — the core frame has no finishing column, its shot blast is its last stage
   const madeOf = useMemo(() => Object.fromEntries(day.items.map((it) => [it, weeklyStagesFor(it, stages).filter((s): s is MadeStage => s !== "delivered")])) as Partial<Record<Item, MadeStage[]>>, [day.items, stages]);
@@ -429,7 +448,11 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true }: { day: We
         return (
           <Fragment key={r.bom}>
           {/* opened into its MOs: the project and its orders in one frame (the Cascade in app/globals.css) */}
-          <tr className={`text-center border-t transition-colors ${orders.length > 0 ? `casc-head ${open ? "is-open" : ""}` : "hover:bg-brand-light/20"}`}>
+          <tr
+            className={`text-center border-t transition-colors ${orders.length > 0 ? `casc-head ${open ? "is-open" : ""}` : "hover:bg-brand-light/20"}`}
+            // a project of one order is that order's row
+            onContextMenu={onMoMenu && r.mos.length === 1 ? (e) => onMoMenu(e, r.mos[0]) : undefined}
+          >
             <td className="px-2 py-1 text-left whitespace-nowrap font-bold">
               {r.urgent && <IconTag kind="urgent" className="mr-1" />}
               {/* the code opens its orders on the monthly Plan Tracker — only
@@ -472,7 +495,7 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true }: { day: We
           {open && orders.map((o, i) => {
             const oCov = weeklyCoverage(o, metric);
             return (
-              <tr key={o.mo} className={`text-center transition-colors casc-row ${i === orders.length - 1 ? "casc-end" : ""}`}>
+              <tr key={o.mo} className={`text-center transition-colors casc-row ${i === orders.length - 1 ? "casc-end" : ""}`} onContextMenu={onMoMenu ? (e) => onMoMenu(e, o.mo) : undefined}>
                 <td className="px-2 py-1 text-left whitespace-nowrap text-muted">
                   <CornerDownRight size={12} className="inline ml-2 text-muted" aria-hidden />
                   <span className="sr-only">Order of {r.bom}</span>

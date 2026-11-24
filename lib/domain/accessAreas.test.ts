@@ -28,20 +28,20 @@ describe("the access areas of Users & Permissions", () => {
     expect(unplacedArea()).toBeNull();
     const without = ACCESS_AREAS.filter((a) => a.id !== "tracker-lv");
     const other = unplacedArea(without)!;
-    expect(other.see.map((i) => i.id)).toEqual([TRACKER_LV_TAB, "tracker.lv-closeout-col", "tracker.lv-dlvd-col"]);
+    expect(other.see.map((i) => i.id)).toEqual([TRACKER_LV_TAB, "tracker.lv-closeout-col"]);
     expect(other.edit.map((i) => i.id).sort()).toEqual(["lv.priority", "lv.punching", "lv.qty", "lv.status", "lv.tracker.delivered"]);
   });
 
   it("keeps each line's Plan Tracker in a card of its own", () => {
     expect(area("tracker-tr").see.map((i) => i.id)).toContain("tracker");
     expect(area("tracker-tr").edit.map((i) => i.id)).toEqual(expect.arrayContaining(["cut.edit", "tracker.delivered", "tracker.status", "tracker.qty", "tracker.priority"]));
-    expect(area("tracker-lv").see.map((i) => i.id)).toEqual([TRACKER_LV_TAB, "tracker.lv-closeout-col", "tracker.lv-dlvd-col"]);
+    expect(area("tracker-lv").see.map((i) => i.id)).toEqual([TRACKER_LV_TAB, "tracker.lv-closeout-col"]);
     expect(area("tracker-lv").edit.map((i) => i.id)).toEqual(["lv.punching", "lv.tracker.delivered", "lv.status", "lv.qty", "lv.priority"]);
   });
 
   it("counts an area's ticks and an account's rights", () => {
     const lv = area("tracker-lv");
-    expect(areaCount(lv, new Set(["lv.qty", "cut.edit"]), new Set(["tracker.lv-dlvd-col"]))).toEqual({ see: 2, edit: 1 });
+    expect(areaCount(lv, new Set(["lv.qty", "cut.edit"]), new Set(["tracker.lv-closeout-col"]))).toEqual({ see: 1, edit: 1 });
     // keys the app no longer knows (the assistant's old ones) are not rights of the page
     expect(rightsHeld(new Set(["lv.qty", "cut.edit", "ai.suggestions", "ai.act.tracker"]))).toBe(2);
   });

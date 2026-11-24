@@ -12,7 +12,9 @@ import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { linePermKey, qtyDecisionKeys } from "@/lib/domain/permissions";
 import { orderDeletePreview, type OrderDeletePreview } from "@/lib/server/orderDelete";
 import { userMessage } from "@/lib/server/errors";
-import { ORDER_TEXT_KEYS, orderTextValue, type OrderTextField } from "@/lib/domain/orderFields";
+import { ORDER_SPEC_KEYS, ORDER_TEXT_KEYS, orderMoValue, orderSpecValue, orderTextValue, type OrderSpecField, type OrderTextField } from "@/lib/domain/orderFields";
+import { orderEditRowOf, type OrderEditRow } from "@/lib/domain/registryView";
+import { moTaken, moveOrderRecords } from "@/lib/server/orderRename";
 
 /** Order lifecycle: close a finished order (drops out of the daily screens) or
  *  reopen it. Closing is a display/lifecycle state — the logs are untouched. */
@@ -494,4 +496,85 @@ export async function updateOrder(formData: FormData): Promise<{ ok: boolean; er
   }
   for (const p of ["/orders", "/tracker", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/worklist/punching", "/worklist/bending", "/trace", "/"]) revalidatePath(p);
   return { ok: true };
+}
+
+// ---- editing an order from the Plan Tracker (right-click → Edit order) ----
+
+const ORDER_PATHS = ["/orders", "/tracker", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/worklist/punching", "/worklist/bending", "/trace", "/closeout", "/material", "/handover", "/"];
+
+/** One order as the edit form reads it, fresh from the database — the
+ *  tracker's rows do not carry every field, nor the moment the row was last
+ *  written. Admin-only, like the edit. */
+export async function getOrderForEdit(mo: string): Promise<{ ok: true; order: OrderEditRow } | { ok: false; error: string }> {
+  const guard = await requireAdmin();
+  if (guard.error) return { ok: false, error: guard.error };
+  const key = String(mo ?? "").trim();
+  if (!key) return { ok: false, error: "Missing MO." };
+  const order = await prisma.masterOrder.findUnique({ where: { mo: key } });
+  if (!order) return { ok: false, error: `MO ${key} not found.` };
+  return { ok: true, order: orderEditRowOf(order) };
+}
+
+/** Every field of one order at once, from the Plan Tracker's right-click —
+ *  the registry's fields, the tracker's specs, and the MO itself. Admin-only.
+ *
+ *  A new MO renames the order: every record filed under the old MO moves
+ *  with it in the same transaction (lib/server/orderRename.ts), and the rename
+ *  is refused — nothing written — when anything is already filed under the
+ *  new one. The row's `updatedAt` as the form read it guards the write, as
+ *  on the registry. */
+export async function editOrder(formData: FormData): Promise<{ ok: boolean; error?: string; mo?: string }> {
+  const guard = await requireAdmin();
+  if (guard.error) return { ok: false, error: guard.error };
+  const mo = String(formData.get("mo") ?? "").trim();
+  if (!mo) return { ok: false, error: "Missing MO." };
+  const order = await prisma.masterOrder.findUnique({ where: { mo } });
+  if (!order) return { ok: false, error: `MO ${mo} not found.` };
+  const seen = new Date(String(formData.get("updatedAt") ?? ""));
+  if (Number.isNaN(seen.getTime())) return { ok: false, error: "This page is out of date — reload and try again." };
+
+  const next = orderMoValue(formData.get("newMo") ?? mo);
+  if ("error" in next) return { ok: false, error: next.error };
+  const newMo = next.value;
+  const rename = newMo !== mo;
+
+  const data: Record<string, string | number | boolean | null> = {};
+  for (const k of ORDER_TEXT_KEYS) {
+    const r = orderTextValue(k, formData.get(k));
+    if ("error" in r) return { ok: false, error: r.error };
+    data[k satisfies OrderTextField] = r.value;
+  }
+  for (const k of ORDER_SPEC_KEYS) {
+    const r = orderSpecValue(k, formData.get(k));
+    if ("error" in r) return { ok: false, error: r.error };
+    data[k satisfies OrderSpecField] = r.value;
+  }
+  const bom = String(formData.get("bom") ?? "").trim().toUpperCase();
+  if (!bom) return { ok: false, error: "The BOM cannot be empty." };
+  const planQty = Number(formData.get("planQty"));
+  if (!Number.isInteger(planQty) || planQty < 0) return { ok: false, error: "Plan qty must be a whole number ≥ 0." };
+  const ospEncloser = Number(formData.get("ospEncloser") ?? order.ospEncloser);
+  if (!Number.isInteger(ospEncloser) || ospEncloser < 0) return { ok: false, error: "OSP Encloser must be a whole number ≥ 0." };
+  Object.assign(data, { bom, planQty, ospEncloser, urgent: String(formData.get("urgent") ?? "") === "true" });
+
+  // a case-only rename (pf01 → PF01) is the same MO everywhere it is matched
+  if (rename && newMo.toUpperCase() !== mo.toUpperCase()) {
+    const taken = await moTaken(newMo);
+    if (taken.length > 0) return { ok: false, error: `${newMo} is already in use: ${taken.join(", ")}. Pick another MO.` };
+  }
+
+  try {
+    const stale = await prisma.$transaction(async (tx) => {
+      // only the row as it was read: someone else's save in between wins, and this one is told
+      const written = await tx.masterOrder.updateMany({ where: { mo, updatedAt: seen }, data: { ...data, ...(rename ? { mo: newMo } : {}) } });
+      if (written.count === 0) return true;
+      if (rename) await moveOrderRecords(tx, mo, newMo);
+      return false;
+    }, { timeout: 30_000 });
+    if (stale) return { ok: false, error: STALE_ORDER };
+  } catch (e) {
+    return { ok: false, error: userMessage(e, rename ? "rename the order" : "save the order") };
+  }
+  for (const p of ORDER_PATHS) revalidatePath(p);
+  return { ok: true, mo: newMo };
 }

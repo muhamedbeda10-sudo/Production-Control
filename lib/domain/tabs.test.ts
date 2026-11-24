@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canSeePath, firstVisiblePath, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MATERIAL_TAB, TRACKER_CLOSEOUT_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
+import { canSeePath, firstVisiblePath, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MATERIAL_TAB, TRACKER_CLOSEOUT_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
 import { PERM_KEYS } from "./permissions";
 
 describe("tabs — which screens an account sees", () => {
@@ -73,9 +73,9 @@ describe("tabs — which screens an account sees", () => {
     const hidden = parseHiddenTabs(`${TRACKER_LV_CLOSEOUT_TAB},${TRACKER_DELIVERED_TAB}`);
     expect(trackerPartsSeen(hidden, "LV")).toEqual({ closeout: false, delivered: true, material: false });
     expect(trackerPartsSeen(hidden, "TR")).toEqual({ closeout: true, delivered: false, material: true });
-    expect(trackerPartsSeen(parseHiddenTabs(TRACKER_LV_DELIVERED_TAB), "LV").delivered).toBe(false);
+    expect(trackerPartsSeen(parseHiddenTabs("tracker.lv-dlvd-col"), "LV").delivered).toBe(true); // the panels' Delivered column is gone; an old saved id is ignored
     // no screen of their own
-    for (const id of [TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_DELIVERED_TAB]) expect(TABS.find((t) => t.id === id)).toMatchObject({ paths: [] });
+    for (const id of [TRACKER_LV_CLOSEOUT_TAB]) expect(TABS.find((t) => t.id === id)).toMatchObject({ paths: [] });
   });
   it("keeps the panels' painting screen apart from the transformers' on the same route", () => {
     expect(tabForPath("/worklist/painting")?.id).toBe("worklist.painting");

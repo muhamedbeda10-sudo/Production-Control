@@ -30,16 +30,16 @@ export const TRACKER_DELIVERED_TAB = "tracker.dlvd-col";
 export const TRACKER_MATERIAL_TAB = "tracker.material";
 
 /** The LV panels' Plan Tracker is a screen of its own (the same route on
- *  `?line=LV`), switched on and off apart from the transformers', and so are
- *  its Close-out and Delivered columns. The panels keep no 🧱. */
+ *  `?line=LV`), switched on and off apart from the transformers', and so is
+ *  its Close-out column. The panels keep no 🧱 and no Delivered column. */
 export const TRACKER_LV_TAB = "tracker.lv";
 export const TRACKER_LV_CLOSEOUT_TAB = "tracker.lv-closeout-col";
-export const TRACKER_LV_DELIVERED_TAB = "tracker.lv-dlvd-col";
 
 /** Which of a line's Plan Tracker parts someone sees — each line by its own
  *  switches (the transformers' when no line is given). */
 export function trackerPartsSeen(hidden: ReadonlySet<string>, line: ProductLine = "TR"): { closeout: boolean; delivered: boolean; material: boolean } {
-  if (line === "LV") return { closeout: !hidden.has(TRACKER_LV_CLOSEOUT_TAB), delivered: !hidden.has(TRACKER_LV_DELIVERED_TAB), material: false };
+  // the panels' sheet has no Delivered column: their delivered is no part to switch off (the 3D Floor still reads it)
+  if (line === "LV") return { closeout: !hidden.has(TRACKER_LV_CLOSEOUT_TAB), delivered: true, material: false };
   return { closeout: !hidden.has(TRACKER_CLOSEOUT_TAB), delivered: !hidden.has(TRACKER_DELIVERED_TAB), material: !hidden.has(TRACKER_MATERIAL_TAB) };
 }
 
@@ -71,7 +71,6 @@ export const TABS: TabDef[] = [
   // the panels' Plan Tracker is the same route on ?line=LV — a screen of its own, with its own two columns
   { id: TRACKER_LV_TAB, label: "Plan Tracker — LV Panels", paths: ["/tracker"], line: "LV" },
   { id: TRACKER_LV_CLOSEOUT_TAB, label: "LV Plan Tracker — the Closed column", paths: [] },
-  { id: TRACKER_LV_DELIVERED_TAB, label: "LV Plan Tracker — the Delivered column", paths: [] },
   { id: "handover", label: "Daily log", paths: ["/handover"] },
 
   { id: "orders", label: "Orders Registry", paths: ["/orders", "/import"] },

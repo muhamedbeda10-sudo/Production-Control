@@ -10,7 +10,7 @@
 // want of a box. The notifications are in their own card (PERM_ALERTS).
 
 import { ACCESS_PERM_KEYS, permDef } from "./permissions";
-import { TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MATERIAL_TAB, TRACKER_CLOSEOUT_TAB } from "./tabs";
+import { TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MATERIAL_TAB, TRACKER_CLOSEOUT_TAB } from "./tabs";
 
 /** One box of a card: a screen's id or a key, under the short name the
  *  card's own title lets it carry. */
@@ -45,7 +45,7 @@ export const ACCESS_AREAS: AccessArea[] = [
   {
     id: "tracker-lv",
     title: "Plan Tracker — LV Panels",
-    see: [s(TRACKER_LV_TAB, "Sheet"), s(TRACKER_LV_CLOSEOUT_TAB, "Closed column"), s(TRACKER_LV_DELIVERED_TAB, "Delivered column")],
+    see: [s(TRACKER_LV_TAB, "Sheet"), s(TRACKER_LV_CLOSEOUT_TAB, "Closed column")],
     edit: [s("lv.punching", "Punch & Press — record"), s("lv.tracker.delivered", "Delivered — record"), s("lv.status", "Close / reopen / hold"), s("lv.qty", "Quantity"), s("lv.priority", "Priority ⭐")],
   },
   {
