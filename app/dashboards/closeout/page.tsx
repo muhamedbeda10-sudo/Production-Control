@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { getClosedDashboard } from "@/lib/server/closeout";
-import { resolveClosedPeriod } from "@/lib/domain/closeoutStats";
+import { CLOSED_BASES, CLOSED_BASIS_LABEL, resolveClosedBasis, resolveClosedPeriod, type ClosedBasis } from "@/lib/domain/closeoutStats";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { formatDayShort, formatFigure as fmt } from "@/lib/domain/format";
@@ -12,6 +12,7 @@ import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { ChartCard, DeltaChip, StatTile } from "@/components/charts/kit";
 import { Badge } from "@/components/Badge";
+import { CalendarCheck, CalendarPlus } from "lucide-react";
 import { ClosedPerDayChart, ClosedVsPreviousChart } from "@/components/LazyCharts";
 
 export const metadata = { title: "Closed dashboard — ATC" };
@@ -26,14 +27,20 @@ function Change({ cur, prev, unit, prevLabel }: { cur: number; prev: number | nu
   return <DeltaChip value={Math.round(((cur - prev) / prev) * 1000) / 10} unit="%" up="good" title={title} />;
 }
 
+const BASIS_ICON = { closed: CalendarCheck, logged: CalendarPlus } as const;
+const BASIS_TITLE: Record<ClosedBasis, string> = {
+  closed: "Count each closing on the day it was marked Done",
+  logged: "Count each closing on the day it was logged on the Closed log",
+};
+
 // The Closed dashboard: only what the office closed on the ERP — the Closed
-// log's rows marked Done, each on the day it was marked — both lines, day by
-// day per product, against the days just before. Seen with the Closed log
-// (its tab id).
+// log's rows marked Done, each on the day it was marked (or, by the switch,
+// the day it was logged) — both lines, day by day per product, against the
+// days just before. Seen with the Closed log (its tab id).
 export default async function ClosedDashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ range?: string; from?: string; to?: string; basis?: string }>;
 }) {
   await guardTab("/dashboards/closeout");
   const me = await getCurrentUser();
@@ -42,7 +49,16 @@ export default async function ClosedDashboardPage({
   const sp = await searchParams;
   const today = factoryDayISO(new Date());
   const period = resolveClosedPeriod(sp, today);
-  const data = await getClosedDashboard(period);
+  const basis = resolveClosedBasis(sp);
+  const data = await getClosedDashboard(period, basis);
+  // the switch keeps the period: each side is a link, so a bookmark opens the same count
+  const basisHref = (b: ClosedBasis) => {
+    const p = new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "basis" && typeof v === "string") as [string, string][]);
+    if (b !== "closed") p.set("basis", b);
+    const q = p.toString();
+    return `/dashboards/closeout${q ? `?${q}` : ""}`;
+  };
+  const dayWord = basis === "logged" ? "logged" : "marked Done";
   const prevLabel = data.prev ? `${formatDayShort(data.prev.fromISO)} – ${formatDayShort(data.prev.toISO)}` : "";
   const busiest = data.days.reduce<(typeof data.days)[number] | null>((m, d) => (d.total > 0 && (!m || d.total > m.total) ? d : m), null);
   const activeDays = data.days.filter((d) => d.total > 0).length;
@@ -54,11 +70,22 @@ export default async function ClosedDashboardPage({
       <PageHead
         title="Closed dashboard"
         sub="What was closed on the ERP · both lines"
-        actions={<Link href="/closeout" className="btn btn-ghost btn-sm">Closed log</Link>}
       />
       <UrlDateSlicer
         encoding="closeoutDash" from={period.fromISO} to={period.fromISO ? period.toISO : null} min={addDaysISO(today, -365)} max={today} today={today}
         presets={["today", "yesterday", "last7", "thisMonth", "lastMonth", "last30", "last90"]} allLabel="All time"
+        end={
+          <nav className="seg" aria-label="Count by">
+            {CLOSED_BASES.map((b) => {
+              const Icon = BASIS_ICON[b];
+              return (
+                <Link key={b} href={basisHref(b)} scroll={false} aria-current={b === basis ? "page" : undefined} className={`seg-icon ${b === basis ? "on" : ""}`} title={BASIS_TITLE[b]}>
+                  <Icon size={15} aria-hidden />{CLOSED_BASIS_LABEL[b]}
+                </Link>
+              );
+            })}
+          </nav>
+        }
       />
 
       <div className="flex flex-wrap gap-3">
@@ -66,19 +93,20 @@ export default async function ClosedDashboardPage({
           hero label="Quantity closed" value={fmt(data.totals.qty)} unit="pcs"
           delta={<Change cur={data.totals.qty} prev={data.totals.prevQty} unit="pcs" prevLabel={prevLabel} />}
           sub={data.prev ? `${fmt(data.totals.prevQty ?? 0)} pcs ${prevLabel}` : "All time"}
-          about="The quantity on the Closed log's rows marked Done, each on the factory day it was marked Done (a row Done before that moment was kept counts on its logged day). Compared with as many days just before."
+          about={basis === "logged"
+            ? "The quantity on the Closed log's rows marked Done, each on the day it was logged on the log. Compared with as many days just before."
+            : "The quantity on the Closed log's rows marked Done, each on the factory day it was marked Done (a row Done before that moment was kept counts on its logged day). Compared with as many days just before."}
           href="/closeout"
         />
         <StatTile
           label="MOs closed" value={fmt(data.totals.rows)}
           delta={<Change cur={data.totals.rows} prev={data.totals.prevRows} unit="MOs" prevLabel={prevLabel} />}
           sub={data.prev ? `${fmt(data.totals.prevRows ?? 0)} ${prevLabel}` : undefined}
-          about="How many Closed log rows were marked Done in the period."
+          about={`How many Closed log rows marked Done count in the period, each on the day it was ${dayWord}.`}
         />
         <StatTile
           label="Daily average" value={fmt(data.days.length ? Math.round((data.totals.qty / data.days.length) * 10) / 10 : 0)} unit="pcs"
           sub={`${activeDays} of ${data.days.length} day${data.days.length === 1 ? "" : "s"} with a closing`}
-          spark={data.days.map((d) => d.total)}
           about="The quantity closed divided by the period's days, the empty ones included."
         />
         <StatTile
@@ -110,8 +138,8 @@ export default async function ClosedDashboardPage({
           </ul>
 
           <ChartCard
-            title="Closed per day, by product"
-            about="Each column is a factory day; its segments are the quantity of each product marked Done that day, the cap the day's total."
+            title={basis === "logged" ? "Closed per logged day, by product" : "Closed per day, by product"}
+            about={`Each column is a factory day; its segments are the quantity of each closed product ${dayWord} that day, the cap the day's total.`}
             data={data.days.map((d) => ({ Day: d.dayISO, ...Object.fromEntries(data.series.map((s) => [s, d.byProduct[s] ?? 0])), Total: d.total }))}
             table
           >
@@ -121,7 +149,7 @@ export default async function ClosedDashboardPage({
           {data.prev && (
             <ChartCard
               title="This period vs the days before, per product"
-              about={`Each product's quantity marked Done in the period beside the same number of days just before it (${prevLabel}).`}
+              about={`Each product's closed quantity ${dayWord} in the period beside the same number of days just before it (${prevLabel}).`}
               data={data.products.map((p) => ({ Product: p.series, "This period": p.qty, "Days before": p.prevQty ?? 0, Change: Math.round((p.qty - (p.prevQty ?? 0)) * 1000) / 1000 }))}
               table
             >
