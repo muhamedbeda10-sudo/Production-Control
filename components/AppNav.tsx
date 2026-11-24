@@ -6,7 +6,7 @@ import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, History, Layers, Boxes, Clock, PackageMinus, Bot, Rotate3d,
+  Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, History, Layers, Boxes, ChartColumn, Clock, PackageMinus, Bot, Rotate3d,
   ChevronRight,
 } from "lucide-react";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon } from "@/components/icons";
@@ -83,6 +83,7 @@ const TRACKER_PLACES: Place[] = [
   { href: "/tracker", label: "Plan Tracker", icon: Table2, title: "One row per order, every stage" },
   { href: "/handover", label: "Daily log", icon: BookOpenCheck, title: "Every entry the floor recorded, as the tracker adds them up — an admin corrects them here" },
   { href: "/closeout", label: "Closed log", icon: Boxes, title: "The daily close-out log on the ERP, kept by hand" },
+  { href: "/dashboards/closeout", label: "Closed dashboard", icon: ChartColumn, title: "What was closed on the ERP, day by day per product, against the days before" },
 ];
 // the Shifts page's views — one page, its panes kept mounted so a draft
 // survives a switch; each is the page's ?view=, the day and line kept
@@ -120,6 +121,7 @@ const DRAWER_VIEWS: Item[] = [
   { href: "/shifts?view=downtime", label: "Machine stops", icon: Wrench },
   { href: "/handover", label: "Daily log", icon: BookOpenCheck },
   { href: "/closeout", label: "Closed log", icon: Boxes },
+  { href: "/dashboards/closeout", label: "Closed dashboard", icon: ChartColumn },
   { href: "/consumables", label: "Consumables", icon: PackageMinus },
 ];
 

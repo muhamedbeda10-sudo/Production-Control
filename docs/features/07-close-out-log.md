@@ -30,6 +30,14 @@ The bar holds the period, a search across SOI, FG-CODE, MO, product and notes, t
 The cards above the table show each product's quantity in the period, closed and still open, and a card is the product filter.
 The Excel export keeps the sheet's own headers.
 
+## Closed dashboard
+
+**Closed dashboard** (`/dashboards/closeout`, under Plan Tracker) reads only what was closed: the rows marked Done, both lines, each on the factory day it was marked Done (a row Done before that moment was kept counts on its logged day).
+Its period comes from the date slicer (the last 30 days by default) and is compared with as many days just before it.
+It shows the quantity and the MOs closed with their change, the daily average and the busiest day, the quantity per line, a card per product, the quantity closed each day stacked by product, and each product's quantity beside the days before.
+Each chart's numbers fold out as a table under it.
+It is seen by whoever sees the Closed log (the same tab).
+
 ## Who can do what
 
 Everyone who sees the tab reads it.

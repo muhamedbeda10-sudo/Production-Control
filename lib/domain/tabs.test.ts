@@ -13,7 +13,8 @@ describe("tabs — which screens an account sees", () => {
     expect(tabForPath("/admin/users")).toBeNull();
   });
   it("has no dashboard any more — their addresses are no screen", () => {
-    for (const path of ["/dashboards/production", "/dashboards/closeout", "/dashboards/material", "/dashboards/consumables"]) expect(tabForPath(path)).toBeNull();
+    for (const path of ["/dashboards/production", "/dashboards/material", "/dashboards/consumables"]) expect(tabForPath(path)).toBeNull();
+    expect(tabForPath("/dashboards/closeout")?.id).toBe("closeout");
     const hidden = parseHiddenTabs("shifts,consumables");
     expect(canSeePath(hidden, "/shifts")).toBe(false);
     // a view of a screen (the green bar's Shifts places) is that screen

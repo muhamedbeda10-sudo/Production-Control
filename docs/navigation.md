@@ -15,7 +15,7 @@ The app has no dashboards (the Planning & Production dashboard went with the sta
 The recording screens still work one line at a time.
 **Floor** opens on its places: the **3D Floor** first (`/floor`, feature 18 — the finished pieces standing in each bay, both lines), then each line's departments; an account that sees the 3D Floor opens the tab onto that panel even with one department of its own, and the tab shows for the 3D Floor alone where the worklists are off.
 **Material** holds the nesting sheets and Consumables;
-**Plan Tracker** carries the tracker, the **Daily log** it adds up and the **Close-out log** (`/closeout`, feature 7).
+**Plan Tracker** carries the tracker, the **Daily log** it adds up, the **Close-out log** (`/closeout`, feature 7) and its **Closed dashboard** (`/dashboards/closeout`, seen with the log).
 The rule: the sidebar moves between PLACES; the switch in a page's bar moves between VIEWS of one place's rows (`components/ViewTabs.tsx`).
 Every such switch shows icons, each named in its tooltip (`seg-icon`; each `ViewTabs` view names its `icon`).
 Two things are not tabs at all: **chat** is the icon in the nav's right cluster, docking down the right of whatever page you are on, the page moved beside it, as the assistant and the inbox do (a glance, not a destination — its bundle is fetched only on first open).
