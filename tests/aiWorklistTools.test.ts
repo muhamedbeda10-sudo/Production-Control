@@ -86,7 +86,7 @@ describe("get_cut_worklist", () => {
     expect(out.today).toBe("2026-10-12");
     // the Floor page's lines: what the weekly plan asks of Fabrication by today, with how late each is
     expect(out.leadDays).toBe(4);
-    expect(out.lines.rows).toEqual([{ bom: "B1", item: "CF", name: "Core Frame", description: "1000 · 13.8/0.4", mos: ["M1", "M3"], orderQty: 20, cut: 6, toCut: 8, cutToday: 2, dueSince: "2026-10-09", lateDays: 3, urgent: true }]);
+    expect(out.lines.rows).toEqual([{ section: "today", bom: "B1", item: "CF", name: "Core Frame", description: "1000 · 13.8/0.4", mos: ["M1", "M3"], orderQty: 20, cut: 6, toCut: 8, cutToday: 2, dueSince: "2026-10-09", lateDays: 3, urgent: true }]);
     expect(out.dueToday.rows[0]).toMatchObject({ line: "M1 CF", delivery: "2026-10-14", remaining: 8, origISO: "2026-10-14" });
     // a postponed tranche is named by its ORIGINAL plan date
     expect(out.postponed.rows[0]).toMatchObject({ line: "M1 TN", delivery: "2026-10-30", origISO: "2026-10-09", redated: true });

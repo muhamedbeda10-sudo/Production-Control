@@ -38,7 +38,7 @@ export const ACCESS_AREAS: AccessArea[] = [
     title: "Plan Tracker — Transformers",
     see: [s("tracker", "Sheet (monthly & weekly)"), s(TRACKER_CLOSEOUT_TAB, "Closed column"), s(TRACKER_DELIVERED_TAB, "Delivered column"), s(TRACKER_MATERIAL_TAB, "🧱 Material")],
     edit: [
-      s("cut.edit", "Fab — record"), s("tracker.delivered", "Delivered — record"), s("tracker.status", "Close / reopen / hold"), s("tracker.qty", "Quantity & specs"), s("tracker.priority", "Priority ⭐"),
+      s("tracker.status", "Close / reopen / hold"), s("tracker.qty", "Quantity & specs"), s("tracker.priority", "Priority ⭐"),
       s("tracker.components", "Components (N/A)"), s("tracker.push", "Send to worklist 📤"), s("material.actual", "🧱 Material — enter"), s("material.remove", "🧱 Material — remove"),
     ],
   },
@@ -51,12 +51,12 @@ export const ACCESS_AREAS: AccessArea[] = [
   {
     id: "floor",
     title: "Floor",
-    hint: "Fabrication records on its Floor page and on the Plan Tracker with the same key — its key is in the Plan Tracker's card. Every LV stage records on its Floor page alone: the LV Plan Tracker only reads.",
+    hint: "Every stage records on its own Floor page — Fabrication, Welding, Shot Blast, Painting and Delivered; the panels' Punching, Bending and Painting. The Plan Trackers only read.",
     see: [
-      s("worklist.cut", "Fabrication"), s("worklist.welding", "Welding"), s("worklist.shotblast", "Shot Blast"), s("worklist.painting", "Painting"),
+      s("worklist.cut", "Fabrication"), s("worklist.welding", "Welding"), s("worklist.shotblast", "Shot Blast"), s("worklist.painting", "Painting"), s("worklist.delivered", "Delivered"),
       s("worklist.punching", "LV Punching"), s("worklist.bending", "LV Bending"), s("worklist.lv-painting", "LV Painting"), s("floor3d", "3D Floor"),
     ],
-    edit: [s("welding.edit", "Welding — record"), s("tracker.shp", "Shot Blast — record"), s("painting.edit", "Painting — record"), s("lv.punching", "LV Punch & Press — record"), s("lv.bending", "LV Bending — record"), s("lv.painting", "LV Painting — record")],
+    edit: [s("cut.edit", "Fab — record"), s("welding.edit", "Welding — record"), s("tracker.shp", "Shot Blast — record"), s("painting.edit", "Painting — record"), s("tracker.delivered", "Delivered — record"), s("lv.punching", "LV Punch & Press — record"), s("lv.bending", "LV Bending — record"), s("lv.painting", "LV Painting — record")],
   },
   {
     id: "logs",

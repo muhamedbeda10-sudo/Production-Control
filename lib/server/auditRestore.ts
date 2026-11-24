@@ -136,7 +136,7 @@ async function putLedgerRowBack(tx: Tx, at: Date, before: Logged): Promise<numbe
 }
 
 const REVALIDATE: Record<string, readonly string[]> = {
-  HandoverEntry: ["/handover", "/", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/tracker", "/trace", "/closeout"],
+  HandoverEntry: ["/handover", "/", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/worklist/delivered", "/tracker", "/trace", "/closeout"],
   MasterOrder: ["/orders", "/tracker", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/trace", "/"],
   CloseoutEntry: ["/closeout", "/tracker"],
   CloseoutNote: ["/closeout"],

@@ -34,7 +34,11 @@ describe("the access areas of Users & Permissions", () => {
 
   it("keeps each line's Plan Tracker in a card of its own", () => {
     expect(area("tracker-tr").see.map((i) => i.id)).toContain("tracker");
-    expect(area("tracker-tr").edit.map((i) => i.id)).toEqual(expect.arrayContaining(["cut.edit", "tracker.delivered", "tracker.status", "tracker.qty", "tracker.priority"]));
+    // the Plan Tracker records nothing: its card holds the order's own keys; the stages' keys are the Floor's
+    expect(area("tracker-tr").edit.map((i) => i.id)).toEqual(expect.arrayContaining(["tracker.status", "tracker.qty", "tracker.priority"]));
+    expect(area("tracker-tr").edit.map((i) => i.id)).not.toContain("cut.edit");
+    expect(area("floor").edit.map((i) => i.id)).toEqual(expect.arrayContaining(["cut.edit", "welding.edit", "tracker.shp", "painting.edit", "tracker.delivered"]));
+    expect(area("floor").see.map((i) => i.id)).toContain("worklist.delivered");
     expect(area("tracker-lv").see.map((i) => i.id)).toEqual([TRACKER_LV_TAB, "tracker.lv-closeout-col"]);
     // the LV Plan Tracker records nothing: its card holds the order's own keys; the stages' keys are the Floor's
     expect(area("tracker-lv").edit.map((i) => i.id)).toEqual(["lv.status", "lv.qty", "lv.priority"]);

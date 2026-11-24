@@ -101,20 +101,22 @@ export const STAGE_DONE_WORD: Record<TrackerStage, string> = { Cut: "fabricated"
 /** The department a stage takes its pieces from — where a return goes back to. */
 export const UPSTREAM_OF: Partial<Record<Dept, Dept>> = { Welding: "Cut", ShotBlast: "Welding", Painting: "ShotBlast" };
 
-/** The department the Plan Tracker records: the line's first. Every
- *  department after it records on its own Floor page, on what the department
- *  before it handed over — a line Fabrication finished goes down to Welding,
- *  what Welding finished to Shot Blast, and on. */
+/** The line's first department: its Floor page lists what the weekly plans
+ *  ask of it (Floor → Fabrication). Every stage — Fabrication, the ones after
+ *  it and Delivered — is recorded on its own Floor page; the Plan Tracker
+ *  only reads. A line Fabrication finished goes down to Welding, what Welding
+ *  finished to Shot Blast, and on; what is finished goes down to Delivered. */
 export const TRACKER_RECORD_DEPT: Dept = "Cut";
-/** The departments recorded on the Floor, in pipeline order. */
+/** The departments whose Floor page lists what the one before handed over, in pipeline order. */
 export const FLOOR_RECORD_DEPTS = DEPTS.filter((d) => d !== TRACKER_RECORD_DEPT) as readonly FloorDept[];
 export type FloorDept = Exclude<Dept, "Cut">;
 export function isFloorRecordDept(dept: string): dept is FloorDept {
   return (FLOOR_RECORD_DEPTS as readonly string[]).includes(dept);
 }
-/** Why a department's total is not typed on the Plan Tracker. */
-export function floorOnlyRefusal(dept: FloorDept): string {
-  return `${deptLabel(dept)} is recorded on the Floor (Floor → ${deptLabel(dept)}), on what ${deptLabel(UPSTREAM_OF[dept] ?? TRACKER_RECORD_DEPT)} handed over — the Plan Tracker takes the Fab column only.`;
+/** Why a stage's total is not typed on the Plan Tracker: every stage is
+ *  recorded on its own Floor page, Delivered too. */
+export function floorOnlyRefusal(dept: string): string {
+  return `${deptLabel(dept)} is recorded on the Floor (Floor → ${deptLabel(dept)}) — the Plan Tracker only reads.`;
 }
 /** A stage cell's words on the Plan Tracker where it only reads. */
 export const floorRecordedWords = (dept: string) => `recorded on Floor → ${deptLabel(dept)}`;

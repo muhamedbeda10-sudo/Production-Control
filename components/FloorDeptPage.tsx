@@ -8,7 +8,8 @@ import { formatDate } from "@/lib/domain/format";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { canEditDept, getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { getFabFloorList, getFloorList, getLvFloorList } from "@/lib/server/floorList";
-import { TRACKER_RECORD_DEPT, isFloorRecordDept } from "@/lib/domain/constants";
+import { DELIVERED_STAGE, TRACKER_RECORD_DEPT, isFloorRecordDept } from "@/lib/domain/constants";
+import { photoDeptsOf } from "@/lib/server/photoOutput";
 import { lvDeptPermKey, lvPermKey, type LvStage } from "@/lib/domain/lv";
 import { PhotoOutputReader } from "@/components/PhotoOutputReader";
 import { aiVisibleFor } from "@/lib/server/ai/access";
@@ -17,7 +18,7 @@ import { openRemindersFor, sentReminders } from "@/lib/server/floorReminders";
 import { FloorReminderTools } from "@/components/FloorReminders";
 
 /** A department with a page on the Floor. */
-export type FloorDept = "Cut" | "Welding" | "Painting" | "ShotBlast";
+export type FloorDept = "Cut" | "Welding" | "Painting" | "ShotBlast" | "Delivered";
 
 // A department's page on the Floor: its lines — what the department before
 // handed over and it has not done yet (lib/server/floorList.ts). Fabrication,
@@ -59,15 +60,17 @@ export async function FloorDeptPage({ dept, title, sub, lvStage }: {
   const targets = canEdit ? reminderTargets(remindLine, remindDept) : [];
   const reminded = !!user && canEdit && reminderReceivers(remindLine).includes(remindDept);
   const [lines, incoming, sent] = await Promise.all([
-    lvStage ? getLvFloorList(lvStage, dayISO) : fab ? getFabFloorList(dayISO) : isFloorRecordDept(dept) ? getFloorList(dept, dayISO, { preview: canEdit }) : null,
+    lvStage ? getLvFloorList(lvStage, dayISO) : fab ? getFabFloorList(dayISO) : isFloorRecordDept(dept) || dept === DELIVERED_STAGE ? getFloorList(dept, dayISO, { preview: canEdit }) : null,
     // the bar's own read of this person's open reminders (shared in the request), narrowed to this department
     reminded ? openRemindersFor(user).then((all) => all.filter((r) => r.line === remindLine && r.toDept === remindDept).length) : 0,
     targets.length > 0 ? sentReminders(remindLine, remindDept) : [],
   ]);
-  // the panels' "Read a photo": the stage's own, for whoever records it, when the AI is open to them
-  const photo = !!lvStage && !!user && hasPerm(user, lvPermKey(lvStage)) && (await aiVisibleFor(user));
+  // "Read a photo": the page's own department (a panel stage), for whoever
+  // records it, when the AI is open to them — the Plan Trackers only read
+  const photoDept = lvStage ?? dept;
+  const photo = !!user && (lvStage ? hasPerm(user, lvPermKey(lvStage)) : photoDeptsOf(user).includes(dept)) && (await aiVisibleFor(user));
   const reminders = incoming > 0 || targets.length > 0 ? <FloorReminderTools line={remindLine} dept={remindDept} targets={targets} incoming={incoming} sent={sent} /> : null;
-  const tools = photo || reminders ? <>{photo && lvStage && <PhotoOutputReader depts={[lvStage]} line="LV" />}{reminders}</> : undefined;
+  const tools = photo || reminders ? <>{photo && <PhotoOutputReader depts={[photoDept]} line={lvStage ? "LV" : "TR"} />}{reminders}</> : undefined;
   if (lines) return <>{head}<FloorList data={lines} canEdit={canEdit} tools={tools} /></>;
   // a page with no lines (the panels' Punching) carries the reminders in a bar of its own
   return (
