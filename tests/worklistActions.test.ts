@@ -379,16 +379,32 @@ describe("recordTrackerTotal — the Fab cell on the Plan Tracker, a later depar
     expect(written()).toEqual([expect.objectContaining({ mo: "MO-1", dept: "Cut", item: "TC", qty: 3, source: "floor" })]);
   });
 
-  it.each(["Cut", "Welding", "ShotBlast", "Painting", "Delivered"] as const)("refuses %s typed on the tracker — a cell or a merged row — before the key, and sends it to its Floor page", async (dept) => {
+  it.each(["Cut", "Welding", "ShotBlast", "Painting", "Delivered"] as const)("refuses %s sent from nowhere, and sends it to its Floor page", async (dept) => {
     h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 1 } });
     const cell = await recordTrackerTotal(form({ dept, bom: "B", mo: "MO-1", item: "TC", total: "4" }));
     expect(cell).toEqual({ ok: false, error: floorOnlyRefusal(dept) });
     expect(cell.error).toContain("recorded on the Floor");
-    const row = await recordGroupOutput(form({ source: "tracker", dept, bom: "B", item: "TC", mos: "MO-1", total: "4", base: "1" }));
-    expect(row).toEqual({ ok: false, error: floorOnlyRefusal(dept) });
-    expect(h.prisma.$transaction).not.toHaveBeenCalled();
     expect(h.requirePerm).not.toHaveBeenCalled();
     expect(written()).toEqual([]);
+  });
+
+  it.each(["Cut", "Welding", "ShotBlast", "Painting", "Delivered"] as const)("types %s on the Plan Tracker — a cell or a merged row — behind the tracker's own key only", async (dept) => {
+    h.requirePerm.mockResolvedValue({ error: "You do not have permission for this action — ask the admin." });
+    const cell = await recordTrackerTotal(form({ source: "tracker", dept, bom: "B", mo: "MO-1", item: "TC", total: "4" }));
+    expect(cell.ok).toBe(false);
+    const row = await recordGroupOutput(form({ source: "tracker", dept, bom: "B", item: "TC", mos: "MO-1", total: "4", base: "1" }));
+    expect(row.ok).toBe(false);
+    expect(h.requirePerm.mock.calls.map((c) => c[0])).toEqual(["tracker.editAll", "tracker.editAll"]);
+    expect(h.prisma.$transaction).not.toHaveBeenCalled();
+    expect(written()).toEqual([]);
+  });
+
+  it("records a total typed on the Plan Tracker's cell behind its own key, as a tracker row", async () => {
+    h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 1 } });
+    const res = await recordTrackerTotal(form({ source: "tracker", dept: "Welding", bom: "B", mo: "MO-1", item: "TC", total: "4" }));
+    expect(res).toEqual({ ok: true });
+    expect(h.requirePerm).toHaveBeenCalledExactlyOnceWith("tracker.editAll");
+    expect(written()).toEqual([expect.objectContaining({ mo: "MO-1", dept: "Welding", item: "TC", qty: 3, source: "tracker" })]);
   });
 
   it("records a later department's difference on that MO, from its Floor page", async () => {

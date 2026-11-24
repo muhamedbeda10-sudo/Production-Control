@@ -78,6 +78,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
       { key: "tracker.qty", label: "Order quantity — edit", desc: "Change a transformer order's Required quantity manually (e.g. apply a confirmed decrease from a monthly revision), and type its spec columns (Fins, Colour, CRC, SFM). The panels' orders have a key of their own" },
       { key: "tracker.priority", label: "Priority flag ⭐", desc: "Flag transformer orders as priority — they show in the dedicated table on top of every dept worklist. The panels' orders have a key of their own" },
       { key: "tracker.delivered", label: "Delivered — record", desc: "Type the transformers' Delivered column on the Plan Tracker — an MO's cell, or a BOM's merged row spread over its MOs (an admin corrects its rows on the Daily log)" },
+      { key: "tracker.editAll", label: "Plan Tracker — edit every column", desc: "Type any stage cell on the Plan Tracker, both lines — the transformers' Fab, Weld, SHB, Paint and Delivered (an MO's cell or a BOM's merged row) and the panels' Punch, Press, Bend, Paint and Delivered (an order's or a part's cell). The new total's difference is recorded today in the Daily log, through the same chain checks as the Floor pages. A key of its own: a department's key records on its Floor page only" },
       { key: "tracker.push", label: "Send to worklist 📤", desc: "Send an order down to a dept worklist with a chosen quantity per item" },
       { key: "tracker.prep", label: "Drawing & nesting — mark", desc: "Mark a transformer BOM's drawing ready, or its drawing and nesting ready, with the day it was ready — from its mark on the Plan Tracker (every MO of the BOM shares it). Every mark is kept as the BOM's history; anyone signed in reads it, on the Plan Tracker and on Floor → Fabrication. The panels' BOMs have a key of their own" },
     ],
@@ -112,6 +113,9 @@ const BASE_PERMISSIONS: PermDef[] = PERM_CATEGORIES.flatMap((c) => c.perms);
 export const PERMISSIONS: PermDef[] = BASE_PERMISSIONS;
 
 export const PERM_KEYS = new Set(PERMISSIONS.map((p) => p.key));
+
+/** The key that types every stage cell on the Plan Tracker, both lines. */
+export const TRACKER_EDIT_ALL = "tracker.editAll";
 
 /** The key that records a transformer's Delivered. */
 const TR_DELIVERED_PERM = "tracker.delivered";

@@ -9,7 +9,7 @@ import { getPlanWindows, getSettings } from "@/lib/server/data";
 import { ChainRefused, checkOutputChain, lockOrder, lockOrders, recheckChainLocked, sameTotal } from "@/lib/server/outputGuard";
 import { groupHoldRefusal, heldNote, holdRefusal, isOnHold } from "@/lib/domain/hold";
 import { requireDeptEdit, requirePerm } from "@/lib/server/auth";
-import { ledgerPermKey, trackerPermKey } from "@/lib/domain/permissions";
+import { TRACKER_EDIT_ALL, ledgerPermKey, trackerPermKey } from "@/lib/domain/permissions";
 import { DELIVERED_STAGE, floorOnlyRefusal, isClosingStage, stageItemError } from "@/lib/domain/constants";
 import { aheadInFillOrder, groupShownTotal, groupTotal, heldMembers, loadGroupMembers, memberAt, spreadGroupChange } from "@/lib/server/groupRecord";
 import { outOfOrderError, outOfOrderNote, type Ahead } from "@/lib/domain/groupSpread";
@@ -77,9 +77,12 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
     const qty = Number(formData.get("qty"));
     const planNo = Number(formData.get("planNo"));
     // a photo's rows, read by the AI and checked in the Plan Tracker's popup
-    // (app/tracker/photoActions.ts), say so on the Daily log
+    // (app/tracker/photoActions.ts), and the daily report's lines, read off the
+    // uploaded Excel and checked the same way (app/tracker/sheetActions.ts),
+    // say so on the Daily log
     const fromPhoto = formData.get("source") === "photo";
-    const source = fromPhoto ? "photo" : "worklist";
+    const fromSheet = formData.get("source") === "sheet";
+    const source = fromPhoto ? "photo" : fromSheet ? "sheet" : "worklist";
 
     if (!parseISODate(dateStr)) return { ok: false, error: "Invalid date." };
     // An LV panel recorded under a bay: the fabrication bay's punches punch
@@ -92,7 +95,10 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
     // outright (the assistant's dated rows), never by a card: a bay is a stage
     const press = lvPanel && dept === LV_PRESS;
     if (press && !isPressItem(item)) return { ok: false, error: pressRefusalOn(mo || bom, item) };
-    if (lvPanel ? !press && !(LV_STAGES as readonly string[]).includes(dept) : !isDept(dept)) return { ok: false, error: "Invalid department." };
+    // the daily report also names what a transformer's components were delivered,
+    // behind Delivered's own key (ledgerPermKey)
+    const delivered = fromSheet && !lvPanel && dept === DELIVERED_STAGE;
+    if (lvPanel ? !press && !(LV_STAGES as readonly string[]).includes(dept) : !isDept(dept) && !delivered) return { ok: false, error: "Invalid department." };
     const guard = await requirePerm(ledgerPermKey(dept, item));
     if (guard.error) return { ok: false, error: guard.error };
     if (!bom) return { ok: false, error: "Missing BOM." };
@@ -158,7 +164,7 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
       // a tracker or another card may be recording on the same MO this very moment
       await recheckChainLocked(tx, { dept, bom, mo, item, qty });
       const ledger = await tx.handoverEntry.create({
-        data: { date, shift, dept, bom, mo, item, qty, planNo, source, note: [fromPhoto ? "read from a photo by the AI, checked before saving" : "", fill.note ?? ""].filter(Boolean).join(" · ") || null, createdBy: guard.user?.name ?? null },
+        data: { date, shift, dept, bom, mo, item, qty, planNo, source, note: [fromPhoto ? "read from a photo by the AI, checked before saving" : fromSheet ? "read from the daily report (Excel), checked before saving" : "", fill.note ?? ""].filter(Boolean).join(" · ") || null, createdBy: guard.user?.name ?? null },
       });
       // a closing (a transformer's delivery, an LV painting) gets its row on the Close-out log
       await mirrorLedgerToCloseoutLog(tx, ledger, guard.user?.name ?? null);
@@ -192,9 +198,11 @@ export async function recordTrackerTotal(formData: FormData): Promise<RecordResu
     if (!isDept(dept) && dept !== DELIVERED_STAGE) return { ok: false, error: "Invalid department." };
     // every stage — Fabrication and Delivered with the rest — is recorded on
     // its own Floor page: the Plan Tracker only reads
+    // the Plan Tracker's cells type a total behind their own key (tracker.editAll)
     const onFloor = typedOnFloor(formData);
-    if (!onFloor) return { ok: false, error: floorOnlyRefusal(dept) };
-    const guard = await requirePerm(trackerPermKey(dept));
+    const onTracker = !onFloor && formData.get("source") === "tracker";
+    if (!onFloor && !onTracker) return { ok: false, error: floorOnlyRefusal(dept) };
+    const guard = await requirePerm(onFloor ? trackerPermKey(dept) : TRACKER_EDIT_ALL);
     if (guard.error) return { ok: false, error: guard.error };
     if (!bom || !mo) return { ok: false, error: "Missing MO / BOM." };
     if (!isItem(item)) return { ok: false, error: "Invalid component." };
@@ -315,10 +323,8 @@ export async function recordGroupOutput(formData: FormData): Promise<RecordResul
     // the weekly plans' MOs first, the oldest week first
     const fromPhoto = source === "photo";
     if (!isDept(dept) && !(fromTracker && dept === DELIVERED_STAGE)) return { ok: false, error: "Invalid department." };
-    // the Plan Tracker's merged row only reads: a typed total comes from a Floor page's line
-    if (source === "tracker") return { ok: false, error: floorOnlyRefusal(dept) };
-
-    const guard = fromTracker ? await requirePerm(trackerPermKey(dept)) : await requireDeptEdit(dept);
+    // the Plan Tracker's merged row types a total behind its own key (tracker.editAll)
+    const guard = source === "tracker" ? await requirePerm(TRACKER_EDIT_ALL) : fromTracker ? await requirePerm(trackerPermKey(dept)) : await requireDeptEdit(dept);
     if (guard.error) return { ok: false, error: guard.error };
     const by = guard.user?.name ?? null;
     if (!bom) return { ok: false, error: "Missing BOM." };

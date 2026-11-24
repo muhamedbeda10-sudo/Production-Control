@@ -40,6 +40,7 @@ export const ACCESS_AREAS: AccessArea[] = [
     edit: [
       s("tracker.status", "Close / reopen / hold"), s("tracker.qty", "Quantity & specs"), s("tracker.priority", "Priority ⭐"),
       s("tracker.components", "Components (N/A)"), s("tracker.push", "Send to worklist 📤"), s("tracker.prep", "Drawing & nesting — mark"), s("material.actual", "🧱 Material — enter"), s("material.remove", "🧱 Material — remove"),
+      s("tracker.editAll", "Edit every column — both lines"),
     ],
   },
   {

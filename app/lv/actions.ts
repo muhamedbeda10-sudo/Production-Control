@@ -16,7 +16,7 @@ import { readBase, shownStageTotal, staleTotalError, typedOnFloor } from "@/lib/
 import { LV_ITEM, LV_PRESS, LV_STAGES, isLvChainStage, isLvFloorStage, isLvStep, lvFloorOnlyRefusal, lvPermKey, type LvStage, type LvStep } from "@/lib/domain/lv";
 import { isClosingStage } from "@/lib/domain/constants";
 import { LV_PART_ITEMS, MB_PART_ITEM, isLvItem, isMbKindOverride, isPressItem, lvItemLabel, lvUnitChainError, lvUnitGroupMembers, lvUnitRequired, lvUnitStage, mbKindOf, partsOf, pressRefusalOn } from "@/lib/domain/meterBox";
-import { linePermKey } from "@/lib/domain/permissions";
+import { TRACKER_EDIT_ALL, linePermKey } from "@/lib/domain/permissions";
 import { readLvUnit } from "@/lib/server/lvUnit";
 import { UserError, userMessage } from "@/lib/server/errors";
 import { lockOrder, lockOrders } from "@/lib/server/outputGuard";
@@ -61,11 +61,11 @@ async function todaysPlan(stage: LvStep): Promise<{ today: Date; shift: string |
   return { today, shift, planNo };
 }
 
-function writeDelta(tx: Tx, a: { mo: string; bom: string; item: string; stage: LvStep; delta: number; from: number; today: Date; shift: string | null; planNo: number; by: string | null; onFloor: boolean; photo?: boolean }) {
+function writeDelta(tx: Tx, a: { mo: string; bom: string; item: string; stage: LvStep; delta: number; from: number; today: Date; shift: string | null; planNo: number; by: string | null; onFloor: boolean; photo?: boolean; sheet?: boolean }) {
   return tx.handoverEntry.create({
     data: {
-      date: a.today, shift: a.shift, dept: a.stage, bom: a.bom, mo: a.mo, item: a.item, qty: a.delta, planNo: a.planNo, source: a.photo ? "photo" : a.onFloor ? "floor" : "tracker",
-      note: a.photo ? "read from a photo by the AI, checked before saving" : a.delta < 0 ? `${a.onFloor ? "floor" : "tracker"} correction: total ${a.from} → ${a.from + a.delta}` : null,
+      date: a.today, shift: a.shift, dept: a.stage, bom: a.bom, mo: a.mo, item: a.item, qty: a.delta, planNo: a.planNo, source: a.photo ? "photo" : a.sheet ? "sheet" : a.onFloor ? "floor" : "tracker",
+      note: a.photo ? "read from a photo by the AI, checked before saving" : a.sheet ? "read from the daily report (Excel), checked before saving" : a.delta < 0 ? `${a.onFloor ? "floor" : "tracker"} correction: total ${a.from} → ${a.from + a.delta}` : null,
       createdBy: a.by,
     },
   });
@@ -103,11 +103,13 @@ export async function recordLvTotal(formData: FormData): Promise<Result> {
     const item = itemOf(formData);
     if (!isLvStep(stage)) return { ok: false, error: "Invalid stage." };
     if (!item) return { ok: false, error: "Invalid part." };
-    // every stage is recorded on its own Floor page — the press on Punching's;
-    // the LV Plan Tracker only reads, and nothing records the panels' Delivered here
+    // every stage is recorded on its own Floor page — the press on Punching's —
+    // or typed on the LV Plan Tracker behind its own key (tracker.editAll),
+    // the panels' Delivered with them
     const onFloor = typedOnFloor(formData) && (isLvFloorStage(stage) || stage === LV_PRESS);
-    if (!onFloor) return { ok: false, error: lvFloorOnlyRefusal(stage) };
-    const guard = await requirePerm(lvPermKey(stage));
+    const onTracker = !onFloor && formData.get("source") === "tracker";
+    if (!onFloor && !onTracker) return { ok: false, error: lvFloorOnlyRefusal(stage) };
+    const guard = await requirePerm(onFloor ? lvPermKey(stage) : TRACKER_EDIT_ALL);
     if (guard.error) return { ok: false, error: guard.error };
     // the press is a part's own step — never a panel's, a whole box's or another part's
     if (stage === LV_PRESS && !isPressItem(item)) return { ok: false, error: pressRefusalOn(mo, item) };
@@ -296,5 +298,49 @@ export async function setMeterBoxKind(formData: FormData): Promise<Result> {
   } catch (e) {
     if (e instanceof UserError) return { ok: false, error: e.message };
     return { ok: false, error: userMessage(e, "change how the order is made") };
+  }
+}
+
+/** A daily report's line on the LV line (app/tracker/sheetActions.ts):
+ *  pieces made of one part — or of the whole panel or box — at one step
+ *  (the press included, on the parts pressed after their punch), on one MO,
+ *  on the report's day. The chain is judged as the order's Floor page judges
+ *  it (lvUnitChainError), under the order's lock. */
+export async function recordLvSheetOutput(formData: FormData): Promise<Result> {
+  try {
+    const stage = String(formData.get("stage") ?? "");
+    const mo = String(formData.get("mo") ?? "").trim();
+    const qty = Number(formData.get("qty"));
+    const dayISO = String(formData.get("date") ?? "");
+    const item = itemOf(formData);
+    if (!isLvStep(stage) || stage === "Delivered") return { ok: false, error: "Invalid stage." };
+    if (!item) return { ok: false, error: "Invalid part." };
+    const guard = await requirePerm(lvPermKey(stage));
+    if (guard.error) return { ok: false, error: guard.error };
+    if (stage === LV_PRESS && !isPressItem(item)) return { ok: false, error: pressRefusalOn(mo, item) };
+    if (!mo) return { ok: false, error: "Missing MO." };
+    if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: "Enter the pieces made (a whole number above 0)." };
+    if (!parseISODate(dayISO)) return { ok: false, error: "Pick the day." };
+
+    const { date: today, shift } = await getDatedSlot(dayISO);
+    const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
+    const planNo = findPlanForDate(windows, today, settings.leadCut) ?? (windows.length ? Math.max(...windows.map((w) => w.planNo)) : 0);
+    await prisma.plan.upsert({ where: { planNo }, create: { planNo, startDate: today }, update: {} });
+    await prisma.$transaction(async (tx) => {
+      await lockOrder(tx, mo);
+      const cur = await readLvUnit(tx, mo);
+      if (!cur) throw new LvRefused(`${mo} is not an LV panel order — read the sheet again.`);
+      if (cur.hold.onHold) throw new LvRefused(holdRefusal(mo));
+      if (item !== LV_ITEM && !cur.parts?.some((p) => p.item === item)) throw new LvRefused(`${mo} is not made of ${lvItemLabel(item)}.`);
+      const from = lvUnitStage(cur, item, stage);
+      const chain = lvUnitChainError(cur, item, stage, qty, mo, cur.kind);
+      if (chain) throw new LvRefused(chain);
+      await recordDelta(tx, { mo, bom: cur.bom, item, stage, delta: qty, from, today, shift, planNo, by: guard.user?.name ?? null, onFloor: false, sheet: true }, !!cur.parts);
+    });
+    for (const p of PATHS) revalidatePath(p);
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof UserError) return { ok: false, error: e.message };
+    return { ok: false, error: userMessage(e, "save the output") };
   }
 }

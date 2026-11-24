@@ -155,10 +155,13 @@ export function MasterTrackerTable({
   seeDelivered = true,
   seeMaterial = true,
   photoDepts = [],
+  barTools = null,
 }: {
   /** The departments this person records, when they may use the AI: the
    *  filter bar's "Read a photo" (components/PhotoOutputReader.tsx). Empty: no button. */
   photoDepts?: string[];
+  /** More of the filter bar's tools — the daily report's upload (components/DailySheetImport.tsx). */
+  barTools?: React.ReactNode;
   /** The sheet's parts switched off for this account on Users & Permissions
    *  (lib/domain/tabs.ts — TRACKER_PARTS): the Close-out column, the Delivered
    *  column, and the 🧱 with its filter. */
@@ -179,9 +182,9 @@ export function MasterTrackerTable({
   /** The tracker feature-permission keys this user holds (admin = all):
    *  tracker.status / tracker.components / tracker.qty / tracker.priority / tracker.push */
   features?: string[];
-  /** Stage columns this user may record on here: the Fab column (Cut),
-   *  behind Fabrication's key, and Delivered behind its own. Weld, SHB and
-   *  Paint are recorded on their Floor pages. */
+  /** Stage columns this user may type here: every one (Fab, Weld, SHB,
+   *  Paint, Delivered) for whom holds the Plan Tracker's own key
+   *  (tracker.editAll); none otherwise — each stage is recorded on its Floor page. */
   editableDepts?: string[];
   /** What each weekly plan still asks of each MO, "mo|item|stage" → pieces
    *  (trackerWeekNeed), the oldest plan first — a merged BOM row fills these
@@ -748,6 +751,7 @@ export function MasterTrackerTable({
             <PlanViewToggle value="monthly" />
             <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / KVA…" wide settle />
             {photoDepts.length > 0 && <PhotoOutputReader depts={photoDepts} />}
+            {barTools}
           </>
         }
       >
@@ -1173,6 +1177,8 @@ export function MasterTrackerTable({
       if (!closeCell(k)) return;
       if (typed === "" || Number(typed) === value) return;
       const fd = new FormData();
+      // typed on the Plan Tracker, behind its own key (tracker.editAll)
+      fd.set("source", "tracker");
       fd.set("dept", dept);
       fd.set("bom", r.bom);
       fd.set("mo", r.mo);
