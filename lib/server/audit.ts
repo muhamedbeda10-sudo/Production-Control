@@ -84,7 +84,11 @@ export async function orderHistory(mo: string, access: HistoryAccess): Promise<A
         select: { id: true },
       })).map((e) => String(e.id))
     : [];
+  // the order's own row by its id too: its changes from before an MO rename
+  // were logged under the old MO
+  const order = await prisma.masterOrder.findUnique({ where: { mo: key }, select: { id: true } });
   const linked = [
+    ...(order ? [{ table: "MasterOrder", rowId: String(order.id) }] : []),
     ...(ledgerIds.length ? [{ table: "HandoverEntry", rowId: { in: ledgerIds } }] : []),
     ...(returnIds.length ? [{ table: "ReturnEntry", rowId: { in: returnIds } }] : []),
     ...(closeoutIds.length ? [{ table: "CloseoutEntry", rowId: { in: closeoutIds } }] : []),

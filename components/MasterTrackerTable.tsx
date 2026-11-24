@@ -30,10 +30,11 @@ import { HELD_ROOM, agreedSpec, capsFor, finsGroup, spreadOverGroup, spreadWeeks
 import { weeklyStageOfDept } from "@/lib/domain/weeklyPlanView";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
+import { OrderEditModal } from "@/components/OrderEditModal";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { Modal, ModalSection } from "@/components/Modal";
 import { itemColor } from "@/lib/domain/productColors";
-import { CalendarDays, Check, ChevronRight, CornerDownRight, Pause, Pencil, Play, Repeat, RotateCcw, History, Search, Send, Settings, Star, X, Puzzle } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, CornerDownRight, Pause, Pencil, PencilLine, Play, Repeat, RotateCcw, History, Search, Send, Settings, Star, X, Puzzle } from "lucide-react";
 import { useConfirm, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { PageLink } from "@/components/PageLink";
 import { PhotoOutputReader } from "@/components/PhotoOutputReader";
@@ -557,6 +558,8 @@ export function MasterTrackerTable({
    *  whole merged BOM's. Permissions decide which entries appear. */
   // the order whose history is open (right-click → History)
   const [historyOf, setHistoryOf] = useState<string | null>(null);
+  // the order open in "Edit order" (right-click, admins)
+  const [editOf, setEditOf] = useState<string | null>(null);
   function menuEntries(t: MenuTarget): MenuEntry[] {
     if (t.kind === "group") {
       const open = t.members.filter((m) => m.status === "open");
@@ -593,6 +596,7 @@ export function MasterTrackerTable({
     const closed = r.status === "closed";
     const done = r.required > 0 && r.complete >= r.required;
     const e: MenuEntry[] = [{ heading: r.mo }];
+    if (can("admin")) e.push({ key: "edit", icon: PencilLine, label: "Edit order…", hint: "Every field of the order, the MO included", onSelect: () => setEditOf(r.mo) }, { sep: true });
     if (can("tracker.status")) {
       if (r.hold.onHold) e.push({ key: "release", icon: Play, label: "Release hold", hint: holdLabel(r.hold), onSelect: () => setHold([r.mo], false) });
       else e.push({ key: "hold", icon: Pause, label: "Put on hold", disabled: closed, hint: closed ? "A closed order cannot be held — reopen it first" : "Pauses the order: it stays here, tinted, leaves every worklist queue, and nothing is recorded on it until released", prompt: { placeholder: "Reason (optional) — e.g. waiting for CRC", submit: "Hold", onSubmit: (note) => setHold([r.mo], true, note) } });
@@ -931,6 +935,7 @@ export function MasterTrackerTable({
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} target={rowMenu.menu.target} onClose={rowMenu.close} />}
       {confirmDialog}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
+      {editOf && <OrderEditModal mo={editOf} onClose={() => setEditOf(null)} />}
       {fillOrderDialog}
     </div>
   );

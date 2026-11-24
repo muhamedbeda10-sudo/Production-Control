@@ -9,10 +9,10 @@ The actions refuse such a total typed on the tracker (`floorOnlyRefusal`, `lvFlo
 A cell takes the NEW total; the difference lands in today's Daily log on the MO, a lower total is a correction (on a closing the order's own rows are lowered, `takeBackRecorded`).
 A merged row's total fills what the **weekly plans** still ask of each MO first — the **oldest weekly plan first**, then the newer ones, each in the fill order (a plan listing an order again asks for the same pieces, not more) — then the rest up to each MO's room (`spreadWeeksFirst`, `getWeekPlansAsking`, `trackerWeekNeed`) — the cell previews which MO takes what.
 The panels' tracker records punching and bending the same way, each on its own key (`recordLvTotal`, `recordLvGroupTotal`).
-The panels' Plan Tracker is a screen of its own, switched on and off apart from the transformers', with its own Delivered column (see [Navigation](../navigation.md)).
+The panels' Plan Tracker is a screen of its own, switched on and off apart from the transformers' (see [Navigation](../navigation.md)); it has no Delivered column.
 An LV order's menu (right-click) flags it as priority (`lv.priority` — a priority order comes first on the panels' Floor pages and carries a star beside its MO) and changes its required quantity (`lv.qty`), each behind the panels' own key; a merged code's menu flags all its open orders.
 A panel is punched, bent and painted: **the panels' welding stage left the app** — its column, its Floor page, its key (`lv.welding`), its shift-log department and its records (migration `20261118120000_drop_lv_welding`), and the chain reads delivered ≤ painted ≤ bent ≤ punched ≤ order.
-On a meter box's Box assy and Bottom cover assy — pressed after their punch — the Punch cell is split in two, Punch | Press, each typed on its own (`LV_PRESS`; the rule is under **Meter boxes part by part** in `docs/navigation.md`).
+The panels' sheet has a **Press** column right after Punch: only a meter box's Box assy and Bottom cover assy are pressed after their punch, and they type their pressed figure there (`LV_PRESS`; the rule is under **Meter boxes part by part** in `docs/navigation.md`). Every other row — a panel, a whole box, a merged code and every part that is not pressed — shows its Press cell hatched (`.na-cell`).
 **What belongs together is framed** on both sheets (the Cascade, `casc-head` / `casc-row` in `app/globals.css` — the same look as every grouped table, see `docs/layout.md`): an opened BOM is framed in the brand colour with its MOs tinted under it, and on the panels' sheet an order opened into its parts is framed again, a few pixels in, in the info colour with its parts tinted (`row-frame`, `part-row`) — on its own or inside its BOM's frame.
 The weekly view frames the same way: a project opened into its MOs sits with them in one frame in the brand colour, its MOs tinted (the same Cascade).
 The transformers' sheet has no rows under an MO (its components are columns), so there the frame is the BOM's.
@@ -48,6 +48,15 @@ The sheet (both lines) opens on open orders: closed ones are sent only when **St
 Recording on a MERGED BOM row fills its MOs **one at a time**: the first order is closed to its own chain limit before the second is touched, then the third — never spread evenly — and a correction comes back off the LAST MOs first.
 The cell says which MOs the number will land on, in fill order, **before** it is saved; the preview and the write are the same functions (`lib/domain/groupSpread.ts`), so they cannot disagree.
 Nobody closes the delivered orders in bulk: the Close N delivered button is gone from both trackers and from the assistant.
+## Editing an order (right-click → Edit order)
+
+An admin edits **any order from its row's right-click menu**, on the monthly sheet, the panels' sheet and the weekly view: **Edit order…** opens every field of the order at once (`components/OrderEditModal.tsx`) — the MO, BOM, SOI, customer, FG code, plan qty and urgent; a transformer's kVA, rating, colour, fins, CRC size and SFM; a panel's product, SEC item and OSP encloser; the remarks.
+The order is read fresh when the popup opens (`getOrderForEdit`) and the save (`editOrder` in `app/orders/actions.ts`) lands only on the row as it was read: someone else's save in between wins, and this one is told.
+**A new MO renames the order**, asked first: every record filed under the old MO moves with it in the same transaction — its Daily log rows, weekly plans, worklist lines, returns, notes, nesting and cut records, reminders, 🧱 material, the Closed column's baseline and the Closed log rows kept for it (`lib/server/orderRename.ts`).
+The rename is refused, nothing written, when anything is already filed under the new MO, and the popup names what holds it; the ERP's own numbers (the Closed log's MO#, a material line's MO) are not touched.
+The order's History follows its own row by its id, so its changes from before the rename stay in it.
+A monthly sheet re-imported with the old MO adds it back as a new order.
+
 An order is closed and reopened by hand, from an order's or a BOM's right-click menu (Close order, Reopen) — nothing closes an order by itself.
 The **Status** cell holds no button: it reads Open or Closed (a merged row, how many are still open), and Open says in its tooltip to right-click the row to close it (`StatusCell` in `components/TrackerColumns.tsx`).
 A merged row's cell records exactly the figure it shows (the same eligible orders, the same capped totals), and an order whose quantity was lowered below what is already recorded is refused with a message instead of being written around.
@@ -70,7 +79,7 @@ Four spec columns ride along, all four **typed on the tracker and never imported
 Click a cell to type it.
 A merged BOM row shows a spec only when its MOs agree on it, "…" when they differ.
 All four export with the rest.
-**Delivered (Dlvd) is typed by hand on both lines** — the transformers' behind `tracker.delivered`, the panels' behind `lv.tracker.delivered` — on an MO's cell or a BOM's merged row (`recordTrackerTotal`, `recordGroupOutput`, `recordLvTotal`, `recordLvGroupTotal`), as a Daily log row like any other stage.
+**Delivered (Dlvd) is typed by hand on the transformers' sheet** behind `tracker.delivered`, on an MO's cell or a BOM's merged row (`recordTrackerTotal`, `recordGroupOutput`), as a Daily log row like any other stage. The panels' sheet has no Delivered column; their Delivered rows already recorded stay on the Daily log, the 3D Floor and the trace.
 An admin edits, re-dates or deletes a Delivered row on the Daily log.
 The chain guard is unchanged: Delivered never passes the finish (painting, shot blast for a core frame, the panels' painting) and the order's quantity.
 The Delivered rows once entered from the transfer notes (`source` "mtr") stay as ordinary rows; where they stand ahead of the finish, the chain guard refuses only a change that widens it — Delivered raised or the finish lowered (`widensDeliveryLead` in `lib/server/outputGuard.ts`) — and the finish is recorded after it as usual.
@@ -102,3 +111,12 @@ a row naming an **MO** goes on that order — on the transformers through the Fl
 a row naming a **BOM** is spread over the BOM's open orders exactly as the merged row spreads them — on the transformers the **weekly plans' MOs first, the oldest week first**, in the fill order, then the rest up to each MO's room (`recordGroupOutput` with `source` "photo"), on the panels down the plan sheet, each to its own room (`recordLvPhotoOutput`) — the orders on hold left out, refused whole when the pieces do not fit.
 A refused row keeps its reason while the others stand.
 The button shows for whoever records one of the line's departments (stages) and may use the AI assistant; the read is checked against the assistant's caps and counted on the person like a question (`AiUsage`, "📷 Production photo read").
+
+## Meter boxes on the plant's Daily Production Report
+
+The plant's Daily Production Report lists a meter box's parts (SM and DM: box assy, main doors, bottom cover, inner top and bottom doors, hinge cover, glass holder, insulation cover, accessories, top plate; the CT meter box's assemblies) against seven stages: **Punching · Laser GF Cutting · Laser Blanking / Coil Cutting · Pressing · Bending · Welding · Painting**.
+The app keeps its own stages and the report's quantities are recorded through them as usual:
+- **Punching, Laser GF Cutting and Laser Blanking / Coil Cutting** are the cutting of the part: recorded as **Punch**.
+- **Pressing** is recorded in the **Press** column, on the Box assy and the Bottom cover assy only; every other part is hatched there.
+- **Bending** and **Painting** are recorded as **Bend** and on Floor → LV Painting.
+- **Welding** has no stage on the LV line (dropped in migration `20261118120000_drop_lv_welding`).

@@ -65,7 +65,8 @@ describe("journeysSeen", () => {
   });
   it("leaves the Delivered stage out where that column is switched off, a line by its own switch", () => {
     expect(delivered(journeysSeen(journeys, new Set(["tracker.dlvd-col"])))).toEqual({ "TR|MO-1": false, "LV|LV-1": true });
-    expect(delivered(journeysSeen(journeys, new Set(["tracker.lv-dlvd-col"])))).toEqual({ "TR|MO-1": true, "LV|LV-1": false });
+    // the panels' sheet has no Delivered column to switch off: their Delivered stays
+    expect(delivered(journeysSeen(journeys, new Set(["tracker.lv-dlvd-col"])))).toEqual({ "TR|MO-1": true, "LV|LV-1": true });
     // the stages before it stay as they were, and each part's figures with them
     const seen = journeysSeen(journeys, new Set(["tracker.dlvd-col"]))["TR|MO-1"];
     expect(seen.stages.map((s) => s.label)).toEqual(["Fabrication", "Welding", "Shot Blast", "Painting"]);

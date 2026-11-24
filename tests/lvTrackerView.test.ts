@@ -63,8 +63,8 @@ describe("LV tracker view", () => {
     expect(html).toMatch(/<th class="p-2 closeout-col"[^>]*>Closed<button[^>]*aria-label="Sort or filter Closed"/);
     expect(html).toContain('title="Closed · N: 4 of 10 — 6 left"');
     expect(html).toContain('title="Closed · O: 2 of 10 — 8 left"');
-    // Closed comes before Delivered
-    expect(html.indexOf(">Closed<")).toBeLessThan(html.indexOf(">Dlvd<"));
+    // the panels' sheet has no Delivered column
+    expect(html).not.toMatch(/>Dlvd</);
   });
 
   it("drops the Close-out column for whom it is switched off", () => {
@@ -82,11 +82,15 @@ describe("LV tracker view", () => {
     expect(html).toContain('aria-label="Clear Plan month: October 2026"');
     expect(html.indexOf('aria-label="Active tracker filters"')).toBeLessThan(html.indexOf('aria-expanded="false"'));
   });
-  it("shows the three making stages in the cards — a panel is not welded — and Delivered as a column of its own", () => {
+  it("shows the three making stages in the cards — a panel is not welded — a Press column after Punch, and no Delivered column", () => {
     const html = render();
     expect(cards.mock.calls.map(([props]) => props.label)).toEqual(["Punch", "Bend", "Paint"]);
     expect(html).not.toMatch(/Weld/);
-    expect(html).toMatch(/Dlvd/);
+    expect(html).not.toMatch(/Dlvd/);
+    // Press sits right after Punch; a panel's Press cell is hatched
+    expect(html.indexOf(">Punch<")).toBeLessThan(html.indexOf(">Press</th>"));
+    expect(html.indexOf(">Press</th>")).toBeLessThan(html.indexOf(">Bend<"));
+    expect(html).toMatch(/class="na-cell" title="A panel is not pressed"/);
     expect(paintCard()).toMatchObject({ done: 25, need: 30 });
   });
 
