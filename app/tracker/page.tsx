@@ -7,7 +7,9 @@ import { PrintHeader } from "@/components/PrintHeader";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
 import { trackerWeekNeed } from "@/lib/domain/weeklyPlanView";
-import { linePermKey } from "@/lib/domain/permissions";
+import { TRACKER_EDIT_ALL, linePermKey } from "@/lib/domain/permissions";
+import { DEPTS, DELIVERED_STAGE } from "@/lib/domain/constants";
+import { LV_STAGES, LV_PRESS, LV_DELIVERED } from "@/lib/domain/lv";
 import { getLooseOutput } from "@/lib/server/looseOutput";
 import { LineSwitch } from "@/components/LineSwitch";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
@@ -19,8 +21,28 @@ import { getUserPrefs } from "@/lib/server/userPrefs";
 import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS } from "@/lib/domain/userPrefs";
 import { openFirst } from "@/lib/domain/trackerSummary";
 import { bomPrepMarks } from "@/lib/server/bomPrep";
+import { aiVisibleFor } from "@/lib/server/ai/access";
+import { photoDeptsOf } from "@/lib/server/photoOutput";
+import { dailyRightsOf, recordsAnything } from "@/lib/server/dailySheet";
+import { PhotoOutputReader } from "@/components/PhotoOutputReader";
+import { DailySheetImport } from "@/components/DailySheetImport";
+import type { User } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
+
+/** The sheet bar's recording tools, for whom they are open: "Read a photo" of
+ *  a department's sheet (the departments or stages this person records, when
+ *  the AI is open to them) and the daily report's Excel upload (whoever
+ *  records a department, a stage or a shift log). Each records through the
+ *  Floor's own rules; the sheet's cells still only read. */
+async function barToolsFor(user: User | null, line: "TR" | "LV") {
+  if (!user) return null;
+  const ai = await aiVisibleFor(user);
+  const photo = ai ? photoDeptsOf(user, line) : [];
+  const sheet = recordsAnything(dailyRightsOf(user));
+  if (!photo.length && !sheet) return null;
+  return <>{photo.length > 0 && <PhotoOutputReader depts={photo} line={line} />}{sheet && <DailySheetImport line={line} />}</>;
+}
 
 // The tab reopens where it was left — the line and the plan's view with it
 // (components/RememberLastVisit.tsx). What only a link names is not kept: the
@@ -77,6 +99,8 @@ export default async function TrackerPage({
           seeCloseout={sees.closeout}
           isAdmin={!!user?.isAdmin}
           prefs={lvPrefs}
+          barTools={await barToolsFor(user, "LV")}
+          editableStages={user && hasPerm(user, TRACKER_EDIT_ALL) ? [...LV_STAGES, LV_PRESS, LV_DELIVERED] : []}
           head={<>
             <PageHead title="Plan Tracker" sub="One row per panel or meter box order, every stage" />
           </>}
@@ -128,13 +152,16 @@ export default async function TrackerPage({
         prepMarks={prepMarks}
         prefs={prefs}
         features={user ? [...FEATURE_KEYS.filter((k) => hasPerm(user, k)), ...(user.isAdmin ? ["admin"] : [])] : []}
-        // every column only reads: each stage, Delivered too, is recorded on its Floor page
+        // every column reads; whoever holds the Plan Tracker's own key types every stage
+        // here too (Delivered when they see it) — each stage is otherwise recorded on its Floor page
+        editableDepts={user && hasPerm(user, TRACKER_EDIT_ALL) ? [...DEPTS, ...(sees.delivered ? [DELIVERED_STAGE] : [])] : []}
         seeCloseout={sees.closeout}
         closeoutLog={canSeePath(hidden, "/closeout")}
         seeDelivered={sees.delivered}
         seeMaterial={sees.material}
         weekNeeds={weeks.map(trackerWeekNeed)}
         loose={loose}
+        barTools={await barToolsFor(user, "TR")}
       />
     </>
   );

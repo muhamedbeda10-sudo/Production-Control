@@ -5,11 +5,14 @@ import { prisma } from "@/lib/db";
 import { requirePerm } from "@/lib/server/auth";
 import { shiftPermKey } from "@/lib/domain/permissions";
 import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
-import { DEFAULT_SHIFT, isRosterDept, overtimeFits, overtimeHoursFor, overtimeTime, roundOvertime, isShiftCode, isWorkCentre, workerCentres, type RosterDept, type ShiftCode } from "@/lib/domain/shifts";
+import { DEFAULT_SHIFT, ROSTER_DEPTS, isRosterDept, overtimeFits, overtimeHoursFor, overtimeTime, roundOvertime, isShiftCode, isWorkCentre, workerCentres, type RosterDept, type ShiftCode } from "@/lib/domain/shifts";
 import { WORKER_DEPT_LABEL } from "@/lib/domain/workerSections";
 import { parseWorkerSections, workerDepts } from "@/lib/domain/workers";
 import { syncDeptDayHours } from "@/lib/server/shifts";
 import { getShiftHours } from "@/lib/server/data";
+import { writeDeptDay } from "@/lib/server/deptAttendance";
+import { userMessage } from "@/lib/server/errors";
+import { attendanceIssue } from "@/lib/domain/dailySheet";
 
 // The shift roster's writes. A day is saved whole per department: every
 // worker of the department gets a row (present or not), so the day's
@@ -151,4 +154,49 @@ export async function clearShiftDay(fd: FormData): Promise<ShiftActionResult> {
   });
   revalidate();
   return { ok: true };
+}
+
+/** The day typed by department, as the daily report keeps it (Shifts tab →
+ *  Attendance): each department's total man-power, present, absent and the
+ *  people on overtime, behind its own shift-log key. `rows` is JSON; each
+ *  department's day is written whole (lib/server/deptAttendance.ts) —
+ *  replacing a total saved before, or an older day recorded worker by worker. */
+export async function saveDeptAttendance(fd: FormData): Promise<ShiftActionResult & { saved?: string[] }> {
+  const date = readDate(fd);
+  if (!(date instanceof Date)) return { ok: false, error: date.error };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(String(fd.get("rows") ?? "[]"));
+  } catch {
+    return { ok: false, error: "The day could not be read — reload the page and try again." };
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return { ok: false, error: "Nothing to save." };
+  if (parsed.length > ROSTER_DEPTS.length) return { ok: false, error: "Too many departments — reload the page." };
+  const nn = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
+  const rows: { dept: RosterDept; roster: number | null; present: number; absent: number | null; overtime: number }[] = [];
+  for (const raw of parsed as Record<string, unknown>[]) {
+    const dept = String(raw?.dept ?? "");
+    if (!isRosterDept(dept)) return { ok: false, error: "A row names no department — reload the page." };
+    if (rows.some((r) => r.dept === dept)) return { ok: false, error: `${WORKER_DEPT_LABEL[dept]} is on the page twice — reload the page.` };
+    const row = { dept, roster: nn(raw.roster), present: Number(raw.present), absent: nn(raw.absent), overtime: Number(raw.overtime ?? 0) };
+    const issue = attendanceIssue(row, [dept]);
+    if (issue) return { ok: false, error: `${WORKER_DEPT_LABEL[dept]}: ${issue}` };
+    rows.push(row);
+  }
+  let by: string | null = null;
+  for (const r of rows) {
+    const guard = await requirePerm(shiftPermKey(r.dept));
+    if (guard.error) return { ok: false, error: guard.error };
+    by = guard.user?.name ?? by;
+  }
+  try {
+    const hrs = await getShiftHours();
+    await prisma.$transaction(async (tx) => {
+      for (const r of rows) await writeDeptDay(tx, { date, ...r, source: "manual", by }, hrs);
+    });
+  } catch (e) {
+    return { ok: false, error: userMessage(e, "save the attendance") };
+  }
+  revalidate();
+  return { ok: true, saved: rows.map((r) => r.dept) };
 }

@@ -108,7 +108,7 @@ export interface FloorRecord {
 }
 
 const SOURCE_LABEL: Record<string, string> = {
-  floor: "Floor page", tracker: "Plan Tracker", worklist: "Worklist", photo: "Photo (AI)", manual: "Daily log", import: "Import", return: "Return",
+  floor: "Floor page", tracker: "Plan Tracker", worklist: "Worklist", photo: "Photo (AI)", sheet: "Daily report (Excel)", manual: "Daily log", import: "Import", return: "Return",
   mtr: "Transfer (MTR)", split: "Shot Blast split", seed: "Opening figure", reallocation: "Moved between orders",
 };
 

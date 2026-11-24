@@ -1,0 +1,96 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { prisma } from "@/lib/db";
+import { getCurrentUser } from "@/lib/server/auth";
+import { aiStatusFor, aiVisibleFor, apiKeyOf } from "@/lib/server/ai/access";
+import { dailyOrders, dailyRightsOf, readDailyWorkbook, recordsAnything } from "@/lib/server/dailySheet";
+import { getShiftHours } from "@/lib/server/data";
+import { AI_DENY_TEXT, costUsd, type AiTokens } from "@/lib/domain/ai";
+import { factoryDayISO } from "@/lib/domain/dates";
+import { photoReadFailure, photoReadOutput } from "@/lib/domain/photoOutput";
+import {
+  DAILY_SHEET_FORMAT, DAILY_SHEET_MAX_BYTES, DAILY_SHEET_MODEL, dailyReadOfAi, dailySheetDigest, dailySheetPrompt, readDailySheet, type DailyRead,
+} from "@/lib/domain/dailySheet";
+
+// The daily production report uploaded on the Plan Tracker (both lines): the
+// workbook read into the lines the popup shows (components/DailySheetImport.tsx)
+// — by the app's own reader, or, with `ai=1`, by the AI (Opus), which also
+// says what looks wrong and answers the person's question about the sheet.
+// Nothing is written here: the popup's Save records through each stage's own
+// rules (app/tracker/sheetActions.ts). The AI's read is counted on the person
+// like a question (AiUsage), under the assistant's access and caps.
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+const fail = (status: number, error: string) => Response.json({ error }, { status });
+
+export async function POST(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) return fail(401, "You are not logged in — refresh the page.");
+  const rights = dailyRightsOf(user);
+  if (!recordsAnything(rights)) return fail(403, "You record no department, stage or shift log — ask the admin for its key.");
+
+  let file: File, useAi: boolean, question: string;
+  try {
+    const fd = await request.formData();
+    const f = fd.get("file");
+    if (!(f instanceof File) || f.size === 0) return fail(400, "Choose the Excel file.");
+    file = f;
+    useAi = fd.get("ai") === "1";
+    question = String(fd.get("question") ?? "").trim().slice(0, 1000);
+  } catch {
+    return fail(400, "The request could not be read — try again.");
+  }
+  if (file.size > DAILY_SHEET_MAX_BYTES) return fail(413, "The file is larger than 4 MB.");
+  if (!/\.(xlsx|xlsm|xls)$/i.test(file.name)) return fail(400, "Send an Excel file (.xlsx, .xlsm or .xls).");
+  const sheets = readDailyWorkbook(await file.arrayBuffer());
+  if (!sheets) return fail(400, "Could not read the file — make sure it is a valid Excel file.");
+
+  const now = new Date();
+  const todayISO = factoryDayISO(now);
+  const [orders, hours, aiOpen] = await Promise.all([dailyOrders(), getShiftHours(), aiVisibleFor(user)]);
+  const direct = readDailySheet(sheets, file.name);
+  const base = { orders, rights, todayISO, shiftHours: hours, aiOpen };
+  if (!useAi) return Response.json({ read: direct, by: "app", costUsd: 0, ...base });
+
+  const status = await aiStatusFor(user);
+  if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
+  const apiKey = apiKeyOf();
+  if (!apiKey) return fail(503, "The server has no Claude API key — set ANTHROPIC_API_KEY on the server and restart the app.");
+
+  const usage = await prisma.aiUsage.create({ data: { userId: user.id, model: DAILY_SHEET_MODEL, question: `📊 Daily sheet read: ${file.name.slice(0, 100)}${question ? ` — ${question.slice(0, 150)}` : ""}` } });
+  const startedAt = Date.now();
+  try {
+    const client = new Anthropic({ apiKey, maxRetries: 2, timeout: (maxDuration - 30) * 1000 });
+    const res = await client.messages.create({
+      model: DAILY_SHEET_MODEL,
+      max_tokens: 16_000,
+      system: dailySheetPrompt({ todayISO, trOrders: orders.tr, lvOrders: orders.lv, direct, question }),
+      // JSON back through the format — the model may not be forced to call a tool
+      output_config: { format: DAILY_SHEET_FORMAT },
+      messages: [{ role: "user", content: `${dailySheetDigest(file.name, sheets)}\n\nRead this day's production and attendance.` }],
+    });
+    const tokens: AiTokens = {
+      inputTokens: res.usage.input_tokens ?? 0,
+      outputTokens: res.usage.output_tokens ?? 0,
+      cacheReadTokens: res.usage.cache_read_input_tokens ?? 0,
+      cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
+    };
+    const cost = costUsd(DAILY_SHEET_MODEL, tokens);
+    const out = photoReadOutput(res);
+    await prisma.aiUsage.update({
+      where: { id: usage.id },
+      data: { calls: 1, ...tokens, costUsd: cost, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(out ? {} : { error: res.stop_reason === "refusal" ? "declined" : "no read returned" }) },
+    });
+    if (!out) return fail(502, res.stop_reason === "refusal" ? "The AI declined to read this file." : res.stop_reason === "max_tokens" ? "The sheet is too long for one read — the app's own read stands." : "The AI's read could not be used — try again.");
+    const read: DailyRead = dailyReadOfAi(out, todayISO);
+    read.sheetDate ??= direct.sheetDate;
+    return Response.json({ read, by: "ai", costUsd: cost, ...base });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("AI daily sheet read failed", e);
+    await prisma.aiUsage.update({ where: { id: usage.id }, data: { error: msg.slice(0, 300), totalMs: Date.now() - startedAt, finishedAt: new Date() } }).catch(() => {});
+    const status = e instanceof Anthropic.APIError ? e.status : undefined;
+    return fail(502, photoReadFailure(status, msg).replace("read the photo", "read the sheet"));
+  }
+}

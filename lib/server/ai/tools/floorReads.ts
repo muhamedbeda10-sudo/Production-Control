@@ -241,7 +241,7 @@ export const getShiftHistoryTool: ReadTool<{ section?: string; days?: number }> 
   cacheable: true,
   tabs: ["shifts"],
   description:
-    "The shift log's recorded days, as the History strip of the Shifts screen lists them — per day: man-hours, people present (day and night shift), attendance rows and machine stops — newest first, over the last so many days. Read it to see which days were not recorded or how attendance moved; the day's own roster is get_shift_day, the stops machine_stops / get_delay_pareto.",
+    "The shift log's recorded days, as the History strip of the Shifts screen lists them — per day: man-hours, people present (day and night shift), attendance rows and machine stops — newest first, over the last so many days. A day whose departments were not recorded worker by worker but uploaded with the daily report (the Plan Tracker's Daily sheet) carries fromDailyReport (its man-hours: present × the day shift + overtime) and absentOnDailyReport. Read it to see which days were not recorded or how attendance moved; the day's own roster is get_shift_day, the stops machine_stops / get_delay_pareto.",
   schema: {
     type: "object",
     properties: {
@@ -263,7 +263,7 @@ export const getShiftHistoryTool: ReadTool<{ section?: string; days?: number }> 
       text: JSON.stringify({
         departments: depts, since, today: ctx.todayISO,
         recordedDays: recent.length,
-        history: recent.map((h) => ({ date: h.dateISO, manHours: Math.round(h.hours * 10) / 10, people: h.people, dayShift: h.day, nightShift: h.night, rows: h.entries ?? 0, stops: h.stops ?? 0, ...(h.legacyHours ? { totalsOnly: h.legacyHours } : {}) })),
+        history: recent.map((h) => ({ date: h.dateISO, manHours: Math.round(h.hours * 10) / 10, people: h.people, dayShift: h.day, nightShift: h.night, rows: h.entries ?? 0, stops: h.stops ?? 0, ...(h.legacyHours ? { totalsOnly: h.legacyHours } : {}), ...(h.sheetHours ? { fromDailyReport: h.sheetHours, absentOnDailyReport: h.sheetAbsent ?? 0 } : {}) })),
       }),
     };
   },

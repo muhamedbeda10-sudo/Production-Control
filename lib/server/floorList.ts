@@ -55,7 +55,7 @@ export interface FloorListData {
 const onSlot = (slot: LedgerSlot) => ({ date: slot.date });
 
 /** The records a person typed: on a Floor page, the Plan Tracker (a photo's rows, checked, among them) or a machine card — not an import, a transfer entered from its note or a return. */
-const TYPED_SOURCES = ["floor", "tracker", "worklist", "photo"];
+const TYPED_SOURCES = ["floor", "tracker", "worklist", "photo", "sheet"];
 /** Typed on the factory's day `dayISO`, by when the record was made — whatever day and shift it counts on. */
 const typedOn = (dayISO: string) => ({ source: { in: TYPED_SOURCES }, createdAt: { gte: factoryDayStart(dayISO) ?? new Date() } });
 

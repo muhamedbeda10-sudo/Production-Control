@@ -116,7 +116,8 @@ export async function syncDeptDayHours(tx: Prisma.TransactionClient, date: Date,
   const hrs = await getShiftHours();
   const hours = Math.round(rows.reduce((s, r) => s + lineHours({ present: r.present, shift: shiftCodeOr(r.shift), overtimeH: r.overtimeH }, hrs), 0) * 10) / 10;
   const present = rows.filter((r) => r.present).length;
-  const data = { hours, people: present, hoursEach: null, source: "roster", recordedBy: null };
+  // the per-worker roster replaces a total the daily report gave for the day
+  const data = { hours, people: present, hoursEach: null, source: "roster", recordedBy: null, roster: null, absent: null, overtime: null, overtimeH: null };
   await tx.deptDayHours.upsert({ where: { date_dept: { date, dept } }, create: { date, dept, ...data }, update: data });
   return hours;
 }
@@ -131,6 +132,10 @@ export interface ShiftHistoryDay {
   entries?: number;
   stops?: number;
   legacyHours?: number;
+  /** Of those totals, the man-hours the daily report gave (uploaded on the
+   *  Plan Tracker — present × the day shift + overtime), and its absent. */
+  sheetHours?: number;
+  sheetAbsent?: number;
   /** The departments that recorded the day — attendance or a saved total. */
   depts?: RosterDept[];
 }
@@ -141,7 +146,7 @@ export async function getShiftHistory(depts: readonly RosterDept[]): Promise<Shi
   if (!depts.length) return [];
   const where = { dept: { in: [...depts] } };
   const [totals, entries, stops, hours] = await Promise.all([
-    prisma.deptDayHours.findMany({ where, select: { date: true, dept: true, hours: true, people: true } }),
+    prisma.deptDayHours.findMany({ where, select: { date: true, dept: true, hours: true, people: true, source: true, absent: true } }),
     prisma.shiftEntry.groupBy({ by: ["date", "dept", "present", "shift", "overtimeH"], where, _count: { _all: true } }),
     prisma.machineDowntime.groupBy({ by: ["date"], where: downtimeScope(depts), _count: { _all: true } }),
     getShiftHours(),
@@ -175,7 +180,13 @@ export async function getShiftHistory(depts: readonly RosterDept[]): Promise<Shi
     mark(day.dateISO, row.dept);
     day.hours += row.hours;
     day.people += row.people ?? 0;
-    day.legacyHours = Math.round(((day.legacyHours ?? 0) + row.hours) * 10) / 10;
+    // a department's day as a whole (typed on Shifts, or from the daily
+    // report): its present worked the day shift
+    if (row.source === "manual" || row.source === "sheet") day.day += row.people ?? 0;
+    if (row.source === "sheet") {
+      day.sheetHours = Math.round(((day.sheetHours ?? 0) + row.hours) * 10) / 10;
+      day.sheetAbsent = (day.sheetAbsent ?? 0) + (row.absent ?? 0);
+    } else if (row.source !== "manual") day.legacyHours = Math.round(((day.legacyHours ?? 0) + row.hours) * 10) / 10;
   }
   for (const row of stops) get(row.date).stops = row._count._all;
   for (const day of byDay.values()) {

@@ -446,7 +446,16 @@ model DeptDayHours {
   // the per-worker roster.
   people     Int?
   hoursEach  Float?
-  source     String   @default("roster") // roster | quick
+  source     String   @default("roster") // roster | quick | manual | sheet
+  // The department's day as a whole — typed on the Shifts tab (source
+  // "manual") or uploaded with the daily report on the Plan Tracker (source
+  // "sheet"): its total man-power, its absent, the people on overtime and the
+  // overtime hours they make (each the overtime period of Settings), counted
+  // in `hours`. Null on an older day summed from the per-worker roster.
+  roster     Int?
+  absent     Int?
+  overtime   Int?
+  overtimeH  Float?
   recordedBy String?
   updatedAt  DateTime @default(now()) @updatedAt
 
