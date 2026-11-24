@@ -85,6 +85,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
       { key: "tracker.priority", label: "Priority flag ⭐", desc: "Flag transformer orders as priority — they show in the dedicated table on top of every dept worklist. The panels' orders have a key of their own" },
       { key: "tracker.delivered", label: "Delivered — record", desc: "Type the transformers' Delivered column on the Plan Tracker — an MO's cell, or a BOM's merged row spread over its MOs (an admin corrects its rows on the Daily log)" },
       { key: "tracker.push", label: "Send to worklist 📤", desc: "Send an order down to a dept worklist with a chosen quantity per item" },
+      { key: "tracker.prep", label: "Drawing & nesting — mark", desc: "Mark a transformer BOM's drawing ready, or its drawing and nesting ready, with the day it was ready — from its mark on the Plan Tracker (every MO of the BOM shares it). Every mark is kept as the BOM's history; anyone signed in reads it, on the Plan Tracker and on Floor → Fabrication. The panels' BOMs have a key of their own" },
     ],
   },
   {
@@ -100,6 +101,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
       { key: "lv.status", label: "LV orders — close / reopen / hold", desc: "Close finished panel orders, reopen them, and put panel orders on hold or release them" },
       { key: "lv.qty", label: "LV order quantity — edit", desc: "Change a panel order's Required quantity manually, from the order's menu on the LV Plan Tracker (e.g. apply a confirmed decrease from a monthly revision)" },
       { key: "lv.priority", label: "LV priority flag ⭐", desc: "Flag panel orders as priority, from the order's menu on the LV Plan Tracker — they come first on the panels' Floor pages" },
+      { key: "lv.prep", label: "LV drawing & nesting — mark", desc: "Mark a panel BOM's drawing ready, or its drawing and nesting ready, with the day it was ready — from its mark on the LV Plan Tracker. Every mark is kept as the BOM's history; anyone signed in reads it, on the LV Plan Tracker and on Floor → LV Punching" },
       { key: "lv.import", label: "LV plans — import", desc: "Import the panels' monthly plan (the Orders Registry on LV Panels)" },
     ],
   },
@@ -179,11 +181,12 @@ export const MATERIAL_ACTUAL_PERM = "material.actual";
 export const MATERIAL_REMOVE_PERM = "material.remove";
 
 /** The line's key for the same job: closing and holding orders, an order's
- *  quantity, its priority flag, importing plans, the Close-out log — one key per
+ *  quantity, its priority flag, importing plans, the Close-out log, a BOM's
+ *  drawing & nesting mark — one key per
  *  product line. */
-export function linePermKey(line: string, job: "status" | "qty" | "priority" | "import" | "closeout"): string {
+export function linePermKey(line: string, job: "status" | "qty" | "priority" | "import" | "closeout" | "prep"): string {
   if (line === "LV") return `lv.${job}`;
-  return { status: "tracker.status", qty: "tracker.qty", priority: "tracker.priority", import: "plans.import", closeout: "closeout.edit" }[job];
+  return { status: "tracker.status", qty: "tracker.qty", priority: "tracker.priority", import: "plans.import", closeout: "closeout.edit", prep: "tracker.prep" }[job];
 }
 
 /** The keys that may settle an order's quantity (a figure a plan import held

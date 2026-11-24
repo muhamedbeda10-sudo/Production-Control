@@ -18,6 +18,7 @@ import { getLvTracker, getLvTrackerWithCloseout } from "@/lib/server/lvTracker";
 import { getUserPrefs } from "@/lib/server/userPrefs";
 import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS } from "@/lib/domain/userPrefs";
 import { openFirst } from "@/lib/domain/trackerSummary";
+import { bomPrepMarks } from "@/lib/server/bomPrep";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ const SHEET_FORGETS = ["status", "view", "plan"];
 // every stage after the first is recorded on its Floor page, on what the one
 // before handed over — the panels' Bending on either. The
 // order-level features each carry their own key.
-const FEATURE_KEYS = ["tracker.status", "tracker.components", "tracker.qty", "tracker.priority", "tracker.push"];
+const FEATURE_KEYS = ["tracker.status", "tracker.components", "tracker.qty", "tracker.priority", "tracker.push", "tracker.prep"];
 
 // No page header — how the plan is doing lives on the home page (the
 // planner's cockpit), and the title lives in the nav tab. The filter bar's Plan toggle
@@ -59,12 +60,17 @@ export default async function TrackerPage({
   if (line === "LV") {
     const user = await getCurrentUser(); // already read by guardTab — cached
     const [lvRows, lvPrefs] = await Promise.all([sees.closeout ? getLvTrackerWithCloseout() : getLvTracker(), getUserPrefs(user?.id, LV_TRACKER_PREF_KEYS)]);
+    const lvView = openFirst(lvRows, sp.closed === "1");
+    // each BOM's drawing & nesting mark (lib/domain/bomPrep.ts) — a failed read leaves the sheet without them
+    const lvPrep = await bomPrepMarks("LV", lvView.rows.map((r) => r.bom)).catch(() => ({}));
     return (
       <>
         <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />
         <PrintHeader title="Plan Tracker — LV Panels" />
         <LvTrackerTable
-          {...openFirst(lvRows, sp.closed === "1")}
+          {...lvView}
+          prepMarks={lvPrep}
+          canPrep={!!user && hasPerm(user, linePermKey("LV", "prep"))}
           canStatus={!!user && hasPerm(user, linePermKey("LV", "status"))}
           canQty={!!user && hasPerm(user, linePermKey("LV", "qty"))}
           canPriority={!!user && hasPerm(user, linePermKey("LV", "priority"))}
@@ -83,6 +89,7 @@ export default async function TrackerPage({
     // an unknown ?plan= falls back to this week's plan inside the loader
     // read-only: production is recorded on the monthly sheet
     const data = await getWeeklyPlanTracker(Number(sp.plan) || null, { closeout: sees.closeout });
+    const prepMarks = await bomPrepMarks("TR", data.days.flatMap((d) => d.rows.map((r) => r.bom))).catch(() => ({}));
     return (
       <>
         {/* this week's plan is the default: kept as "this week", so the next plan opens by itself when its week begins */}
@@ -95,6 +102,7 @@ export default async function TrackerPage({
           seeCloseout={sees.closeout}
           seeDelivered={sees.delivered}
           isAdmin={!!(await getCurrentUser())?.isAdmin}
+          prepMarks={prepMarks}
         />
       </>
     );
@@ -105,7 +113,11 @@ export default async function TrackerPage({
   const [trRows, prefs, loose, weeks] = await Promise.all([sees.closeout ? getTrackerSheet() : getMasterTracker(), getUserPrefs(user?.id, TRACKER_PREF_KEYS), getLooseOutput(), getWeekPlansAsking()]);
   const view = openFirst(trRows, sp.closed === "1");
   // the 🧱 beside each order: green every BOM material entered, red none, yellow some
-  const materialMarks = sees.material ? await trackerMaterialMarks(view.rows).catch(() => ({})) : {};
+  // and each BOM's drawing & nesting mark (lib/domain/bomPrep.ts) — a failed read leaves the sheet without them
+  const [materialMarks, prepMarks] = await Promise.all([
+    sees.material ? trackerMaterialMarks(view.rows).catch(() => ({})) : {},
+    bomPrepMarks("TR", view.rows.map((r) => r.bom)).catch(() => ({})),
+  ]);
   return (
     <>
       <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />
@@ -113,6 +125,7 @@ export default async function TrackerPage({
       <MasterTrackerTable
         {...view}
         materialMarks={materialMarks}
+        prepMarks={prepMarks}
         prefs={prefs}
         features={user ? [...FEATURE_KEYS.filter((k) => hasPerm(user, k)), ...(user.isAdmin ? ["admin"] : [])] : []}
         // every column only reads: each stage, Delivered too, is recorded on its Floor page

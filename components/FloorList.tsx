@@ -1,6 +1,8 @@
 "use client";
 
 import { Fragment, useMemo, useRef, useState, useTransition, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { BomPrepTag } from "@/components/BomPrepPopup";
+import { bomPrepKey, type BomPrepMark } from "@/lib/domain/bomPrep";
 import Link from "next/link";
 import { CalendarCheck, Check, ChevronDown, ChevronRight, History, Inbox, Pause, Table2, Zap } from "lucide-react";
 import { EmptyRow, RowMenuButton, TableEmpty, TableFrame, Th } from "@/components/DataTable";
@@ -121,9 +123,11 @@ function RecordBox({ id, at, label, save, hintOf }: {
   );
 }
 
-export function FloorList({ data, canEdit, tools }: {
+export function FloorList({ data, canEdit, tools, prepMarks }: {
   data: FloorListData;
   canEdit: boolean;
+  /** The first stage's page alone: each BOM's drawing & nesting mark, read only (lib/domain/bomPrep.ts). */
+  prepMarks?: Record<string, BomPrepMark>;
   /** The page's buttons at the end of the bar — the Floor's reminders (components/FloorReminders.tsx). */
   tools?: React.ReactNode;
 }) {
@@ -476,11 +480,12 @@ export function FloorList({ data, canEdit, tools }: {
                           {lv
                             ? toTracker({ mo: first.mo }, <MoCode mo={first.mo} />, "text-brand-ink")
                             : toTracker({ bom: l.bom }, l.bom, "text-brand-ink", l.description ? `${l.description} — ` : "")}
+                          {!lv && prepMarks && <BomPrepTag line="TR" bom={l.bom} mark={prepMarks[bomPrepKey(l.bom)]} readOnly />}
                           {!lv && l.description && <span className="sr-only">, {l.description}</span>}
                         </span>
                       </td>
                       <td className="p-2 whitespace-nowrap">
-                        {lv ? toTracker({ bom: l.bom }, l.bom) : merged ? (
+                        {lv ? <span className="inline-flex items-center gap-1.5">{toTracker({ bom: l.bom }, l.bom)}{prepMarks && <BomPrepTag line="LV" bom={l.bom} mark={prepMarks[bomPrepKey(l.bom)]} readOnly />}</span> : merged ? (
                           <button type="button" className="pill pill-muted cursor-pointer tabnum" aria-expanded={isOpen} aria-label={`${l.rows.length} MOs of ${name}`} onClick={() => toggle(l.key)}>
                             {isOpen ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}{l.rows.length} MOs
                           </button>

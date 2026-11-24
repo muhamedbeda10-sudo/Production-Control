@@ -31,10 +31,12 @@ import { weeklyStageOfDept } from "@/lib/domain/weeklyPlanView";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { OrderEditModal } from "@/components/OrderEditModal";
+import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
+import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { Modal, ModalSection } from "@/components/Modal";
 import { itemColor } from "@/lib/domain/productColors";
-import { CalendarDays, Check, ChevronRight, CornerDownRight, EyeOff, Pause, Pencil, PencilLine, Play, Repeat, RotateCcw, History, Search, Send, Settings, Star, X, Puzzle } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, CornerDownRight, EyeOff, Pause, Pencil, PencilLine, Play, Repeat, RotateCcw, History, Search, Send, Settings, Star, X, Puzzle, PencilRuler } from "lucide-react";
 import { useConfirm, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { PageLink } from "@/components/PageLink";
 import { PhotoOutputReader } from "@/components/PhotoOutputReader";
@@ -145,6 +147,7 @@ export function MasterTrackerTable({
   editableDepts = [],
   weekNeeds = [],
   materialMarks = {},
+  prepMarks = {},
   prefs = {},
   loose = null,
   seeCloseout = true,
@@ -186,6 +189,8 @@ export function MasterTrackerTable({
   weekNeeds?: Record<string, number>[];
   /** The 🧱 of each order, by MO: green every BOM material set, red none, yellow some. */
   materialMarks?: Record<string, EntryMaterialState>;
+  /** Each BOM's drawing & nesting mark, by its key (lib/domain/bomPrep.ts) — a BOM with none is left out. */
+  prepMarks?: Record<string, BomPrepMark>;
 }) {
   const can = (k: string) => features.includes(k);
   const [pending, startTransition] = useTransition();
@@ -420,13 +425,28 @@ export function MasterTrackerTable({
     for (const r of beforeMat) { const m = materialMarks[r.mo]; if (m) n[m] += 1; }
     return n;
   }, [beforeMat, materialMarks]);
-  const filtered = useMemo(
+  const afterMat = useMemo(
     () => (matPicked.size === 0 ? beforeMat : beforeMat.filter((r) => { const m = materialMarks[r.mo]; return !!m && matPicked.has(m); })),
     [beforeMat, matPicked, materialMarks]
   );
+  // the drawing & nesting filter: the orders whose BOM is at the picked mark
+  const [prepSaved, setPrepFilter] = useSavedFilter("tracker.prep");
+  const prepFilter: BomPrepFilter = isBomPrepFilter(prepSaved) ? prepSaved : "";
+  const prepCounts = useMemo(() => {
+    const n: Record<BomPrepState, number> = { none: 0, drawing: 0, nesting: 0 };
+    for (const r of afterMat) n[prepStateOf(prepMarks, r.bom)] += 1;
+    return n;
+  }, [afterMat, prepMarks]);
+  const filtered = useMemo(
+    () => (prepFilter === "" ? afterMat : afterMat.filter((r) => matchesPrepFilter(prepStateOf(prepMarks, r.bom), prepFilter))),
+    [afterMat, prepFilter, prepMarks]
+  );
+  // the BOM whose drawing & nesting popup is open (from a row's menu)
+  const [prepOf, setPrepOf] = useState<string | null>(null);
+  const prepTag = (bom: string) => <BomPrepTag line="TR" bom={bom} mark={prepMarks[bomPrepKey(bom)]} canMark={can("tracker.prep")} />;
 
-  const hasActive = !!(q || month || scoped || hideDone || matPicked.size > 0 || (status && status !== "open"));
-  const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setStage(""); setCloseoutPick(""); setMatFilter(""); setHideDone(""); };
+  const hasActive = !!(q || month || scoped || hideDone || matPicked.size > 0 || prepFilter || (status && status !== "open"));
+  const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setStage(""); setCloseoutPick(""); setMatFilter(""); setHideDone(""); setPrepFilter(""); };
   const activeFilters: TrackerFilter[] = [];
   if (q) activeFilters.push({ key: "q", label: "Search", value: q, onClear: () => setQ("") });
   if (month) activeFilters.push({ key: "month", label: "Plan month", value: month === "—" ? "No month" : month, onClear: () => setMonth("") });
@@ -434,6 +454,7 @@ export function MasterTrackerTable({
   for (const m of ENTRY_MATERIAL_STATES.filter((x) => matPicked.has(x))) activeFilters.push({ key: `mat-${m}`, label: "Material", value: MARK_WORDS[m], onClear: () => toggleMat(m) });
   for (const s of stageOpts.filter((o) => stages.includes(o.value))) activeFilters.push({ key: s.value, label: "Dept", value: s.label, onClear: () => toggleStage(s.value) });
   if (closeoutPicked) activeFilters.push({ key: "closeout", label: "Dept", value: "Closed", onClear: () => setCloseoutPick("") });
+  if (prepFilter) activeFilters.push({ key: "prep", label: "Drawing", value: prepFilterOptions(prepCounts).find((o) => o.value === prepFilter)?.label.replace(/ \(\d+\)$/, "") ?? "", onClear: () => setPrepFilter("") });
   if (hideDone) activeFilters.push({ key: "hideDone", label: "Hide finished", value: madeStages.length ? madeStages.map(deptLabel).join(", ") : "Finished", onClear: () => setHideDone("") });
 
   // table shape under the stage filter: only the picked columns per item, no Achv.
@@ -599,6 +620,7 @@ export function MasterTrackerTable({
           { sep: true }
         );
       }
+      e.push({ key: "prep", icon: PencilRuler, label: "Drawing & nesting…", hint: `${BOM_PREP_WORDS[prepStateOf(prepMarks, t.bom)]} — mark it, or read its history`, onSelect: () => setPrepOf(t.bom) });
       e.push({ key: "trace", icon: Search, label: "Open trace for this BOM", href: traceHref({ bom: t.bom, line: "TR" }) });
       return e;
     }
@@ -619,7 +641,8 @@ export function MasterTrackerTable({
       if (closed) e.push({ key: "reopen", icon: RotateCcw, label: "Reopen order", hint: "It comes back on the daily screens; close it again any time", onSelect: () => changeStatus(r.mo, "open") });
       else e.push({ key: "close", icon: Check, label: "Close order", disabled: !done, hint: done ? "It leaves the daily screens; reopen any time" : "Only a finished order — every component through its last stage — can close", onSelect: () => changeStatus(r.mo, "closed") });
     }
-    e.push({ sep: true }, { key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo: r.mo, line: "TR" }) });
+    e.push({ sep: true }, { key: "prep", icon: PencilRuler, label: "Drawing & nesting…", hint: `BOM ${r.bom}: ${BOM_PREP_WORDS[prepStateOf(prepMarks, r.bom)]} — mark it, or read its history`, onSelect: () => setPrepOf(r.bom) });
+    e.push({ key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo: r.mo, line: "TR" }) });
     e.push({ key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(r.mo) });
     return e;
   }
@@ -776,6 +799,13 @@ export function MasterTrackerTable({
           </div>
         </div>}
         <FilterSelect
+          label="Drawing"
+          value={prepFilter}
+          onChange={(v) => setPrepFilter(v)}
+          title="The orders whose BOM's drawing & nesting is at this mark"
+          options={prepFilterOptions(prepCounts)}
+        />
+        <FilterSelect
           label="Status"
           value={status || "open"}
           emptyValue="open"
@@ -894,7 +924,7 @@ export function MasterTrackerTable({
                         <>
                           {moOn && (
                             <td className={`p-2 font-bold text-xs stick`} style={idLayout.at.mo}>
-                              <span className="flex flex-wrap items-center gap-1">{chevron}{pills}{seeMaterial && <MoMaterialButton mos={members.map((m) => m.mo)} items={materialItems(members)} label={`${gBom} — ${members.length} MOs`} state={combineMaterialStates(members.flatMap((m) => (materialMarks[m.mo] ? [materialMarks[m.mo]] : [])))} />}</span>
+                              <span className="flex flex-wrap items-center gap-1">{chevron}{pills}{prepTag(gBom)}{seeMaterial && <MoMaterialButton mos={members.map((m) => m.mo)} items={materialItems(members)} label={`${gBom} — ${members.length} MOs`} state={combineMaterialStates(members.flatMap((m) => (materialMarks[m.mo] ? [materialMarks[m.mo]] : [])))} />}</span>
                             </td>
                           )}
                           {/* the group names its MOs by count, not by list — its SOIs
@@ -912,7 +942,7 @@ export function MasterTrackerTable({
                           )}
                           {/* without the MO column, BOM carries the group's chevron and marks */}
                           <td className={`p-2 font-bold text-xs whitespace-nowrap stick`} style={idLayout.at.bom} title={gCustomer ? `${gBom} · ${gCustomer}` : gBom}>
-                            {moOn ? bomLink : <span className="flex flex-wrap items-center gap-1">{chevron}{bomLink}{pills}{seeMaterial && <MoMaterialButton mos={members.map((m) => m.mo)} items={materialItems(members)} label={`${gBom} — ${members.length} MOs`} state={combineMaterialStates(members.flatMap((m) => (materialMarks[m.mo] ? [materialMarks[m.mo]] : [])))} />}</span>}
+                            {moOn ? bomLink : <span className="flex flex-wrap items-center gap-1">{chevron}{bomLink}{pills}{prepTag(gBom)}{seeMaterial && <MoMaterialButton mos={members.map((m) => m.mo)} items={materialItems(members)} label={`${gBom} — ${members.length} MOs`} state={combineMaterialStates(members.flatMap((m) => (materialMarks[m.mo] ? [materialMarks[m.mo]] : [])))} />}</span>}
                           </td>
                         </>
                       );
@@ -954,6 +984,7 @@ export function MasterTrackerTable({
       {confirmDialog}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
       {editOf && <OrderEditModal mo={editOf} onClose={() => setEditOf(null)} />}
+      {prepOf && <BomPrepModal line="TR" bom={prepOf} onClose={() => setPrepOf(null)} />}
       {fillOrderDialog}
     </div>
   );
@@ -1472,6 +1503,7 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
                           <span className="flex flex-wrap items-center gap-1">
                             {inGroup && <CornerDownRight size={12} className="text-muted shrink-0" aria-hidden />}
                             {moLink}
+                            {!inGroup && prepTag(r.bom)}
                             {seeMaterial && <MoMaterialButton mos={[r.mo]} items={materialItems([r])} label={r.mo} state={materialMarks[r.mo] ?? null} />}
                             {badges}
                           </span>
@@ -1494,7 +1526,7 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
                         // inside an opened BOM, the MO (the BOM is on the row above)
                         <td className={`p-2 font-bold text-xs ${inGroup ? "pl-5" : ""} stick`} style={{ ...idLayout.at.bom, ...holdEdge }} title={tip}>
                           <span className="flex flex-wrap items-center gap-1">
-                            {inGroup ? <><CornerDownRight size={12} className="text-muted shrink-0" aria-hidden />{moLink}</> : bomLink}
+                            {inGroup ? <><CornerDownRight size={12} className="text-muted shrink-0" aria-hidden />{moLink}</> : <>{bomLink}{prepTag(r.bom)}</>}
                             {seeMaterial && <MoMaterialButton mos={[r.mo]} items={materialItems([r])} label={r.mo} state={materialMarks[r.mo] ?? null} />}
                             {badges}
                           </span>

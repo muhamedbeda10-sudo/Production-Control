@@ -16,6 +16,7 @@ import { aiVisibleFor } from "@/lib/server/ai/access";
 import { reminderDeptLabel, reminderReceivers, reminderTargets, type ReminderLine } from "@/lib/domain/floorReminder";
 import { openRemindersFor, sentReminders } from "@/lib/server/floorReminders";
 import { FloorReminderTools } from "@/components/FloorReminders";
+import { bomPrepMarks } from "@/lib/server/bomPrep";
 
 /** A department with a page on the Floor. */
 export type FloorDept = "Cut" | "Welding" | "Painting" | "ShotBlast" | "Delivered";
@@ -71,7 +72,11 @@ export async function FloorDeptPage({ dept, title, sub, lvStage }: {
   const photo = !!user && (lvStage ? hasPerm(user, lvPermKey(lvStage)) : photoDeptsOf(user).includes(dept)) && (await aiVisibleFor(user));
   const reminders = incoming > 0 || targets.length > 0 ? <FloorReminderTools line={remindLine} dept={remindDept} targets={targets} incoming={incoming} sent={sent} /> : null;
   const tools = photo || reminders ? <>{photo && <PhotoOutputReader depts={[photoDept]} line={lvStage ? "LV" : "TR"} />}{reminders}</> : undefined;
-  if (lines) return <>{head}<FloorList data={lines} canEdit={canEdit} tools={tools} /></>;
+  // the first stage's page (Fabrication; the panels' Punching) reads each BOM's
+  // drawing & nesting mark — what the cutting waits on; marked on the Plan Tracker
+  const prepLine = fab ? "TR" : lvStage === "Punching" ? "LV" : null;
+  const prepMarks = lines && prepLine ? await bomPrepMarks(prepLine, lines.lines.map((l) => l.bom)).catch(() => ({})) : undefined;
+  if (lines) return <>{head}<FloorList data={lines} canEdit={canEdit} tools={tools} prepMarks={prepMarks} /></>;
   // a page with no lines (the panels' Punching) carries the reminders in a bar of its own
   return (
     <>
