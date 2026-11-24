@@ -43,34 +43,30 @@ export const LV_FAMILY_LABEL: Record<LvFamily, string> = { "": "LV panels", MB: 
 export const LV_STAGES = ["Punching", "Bending", "Painting"] as const;
 export type LvStage = (typeof LV_STAGES)[number];
 
-/** The stages the LV Plan Tracker records: punching (with its press) and
- *  bending (the owner's call). */
-export const LV_TRACKER_STAGES = ["Punching", "Bending"] as const satisfies readonly LvStage[];
-export type LvTrackerStage = (typeof LV_TRACKER_STAGES)[number];
-export function isLvTrackerStage(step: string): step is LvTrackerStage {
-  return (LV_TRACKER_STAGES as readonly string[]).includes(step);
-}
-/** The stages recorded on their Floor page, on what the stage before handed
- *  over: every stage after punching. Bending is recorded in both places —
- *  its Floor page and the tracker's Bend column, the one total. */
-export type LvFloorStage = Exclude<LvStage, "Punching">;
+/** Every panel stage is recorded on its own Floor page — Floor → LV
+ *  Punching (with a pressed part's press), LV Bending, LV Painting — on what
+ *  the stage before handed over (punching: the order quantity). The LV Plan
+ *  Tracker records nothing: it reads. */
+export type LvFloorStage = LvStage;
 export function isLvFloorStage(step: string): step is LvFloorStage {
-  return step !== LV_STAGES[0] && (LV_STAGES as readonly string[]).includes(step);
+  return (LV_STAGES as readonly string[]).includes(step);
 }
-/** The stages recorded on their Floor page ALONE: the tracker only reads them. */
-export type LvFloorOnlyStage = Exclude<LvStage, LvTrackerStage>;
-export function isLvFloorOnlyStage(step: string): step is LvFloorOnlyStage {
-  return isLvFloorStage(step) && !isLvTrackerStage(step);
+/** The stage that hands a Floor stage its lines — none for punching, which
+ *  starts from the plan's quantity. */
+export function lvStageBefore(stage: LvFloorStage): LvStage | null {
+  const i = LV_STAGES.indexOf(stage);
+  return i > 0 ? LV_STAGES[i - 1] : null;
 }
-/** The stage that hands a Floor stage its lines. */
-export function lvStageBefore(stage: LvFloorStage): LvStage {
-  return LV_STAGES[LV_STAGES.indexOf(stage) - 1];
+/** The Floor page a step is recorded on: its stage's — the press on Punching's. */
+export function lvFloorPageOf(step: LvMakeStep): LvStage {
+  return step === LV_PRESS ? "Punching" : step;
 }
-/** A stage cell's words on the LV Plan Tracker where it only reads. */
-export const lvFloorRecordedWords = (stage: LvFloorOnlyStage) => `recorded on Floor → LV ${LV_STAGE_LABEL[stage]}`;
-/** Why a stage's total is not typed on the LV Plan Tracker. */
-export function lvFloorOnlyRefusal(stage: LvFloorOnlyStage): string {
-  return `${LV_STAGE_LABEL[stage]} is recorded on the Floor (Floor → LV ${LV_STAGE_LABEL[stage]}), on what ${LV_STAGE_LABEL[lvStageBefore(stage)].toLowerCase()} handed over — the Plan Tracker takes the ${LV_TRACKER_STAGES.map((s) => LV_STAGE_SHORT[s]).join(" and ")} columns only.`;
+/** A stage cell's words on the LV Plan Tracker, which only reads. */
+export const lvFloorRecordedWords = (step: LvMakeStep) => `recorded on Floor → LV ${LV_STAGE_LABEL[lvFloorPageOf(step)]}`;
+/** Why a total is not typed on the LV Plan Tracker. */
+export function lvFloorOnlyRefusal(step: LvStep): string {
+  if (step === LV_DELIVERED) return "The panels' Delivered is not recorded on the Plan Tracker — an admin corrects its rows on the Daily log.";
+  return `${LV_STAGE_LABEL[step]} is recorded on the Floor (Floor → LV ${LV_STAGE_LABEL[lvFloorPageOf(step)]}) — the LV Plan Tracker only reads.`;
 }
 
 /** The panel stage a bay of the shared floor works — the fabrication bay's
@@ -141,7 +137,9 @@ export function lvPermKey(stage: LvStep): string {
     case "Painting":
       return "lv.painting";
     case "Delivered":
-      return "lv.tracker.delivered";
+      // no column records it any more: its Daily log rows are an admin's
+      // (a key outside the catalogue is admin-only — lib/server/auth.ts)
+      return "lv.delivered.admin";
   }
 }
 

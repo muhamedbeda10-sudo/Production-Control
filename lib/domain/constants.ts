@@ -50,8 +50,8 @@ export const DEPTS = ["Cut", "Welding", "ShotBlast", "Painting"] as const;
 export type Dept = (typeof DEPTS)[number];
 
 /** Extra ledger stage (not a production dept): pieces handed on, typed on the
- *  tracker (a transformer's behind tracker.delivered, an LV panel's behind
- *  lv.tracker.delivered) or on the Daily log. Stored in the
+ *  tracker (a transformer's behind tracker.delivered) or on the Daily log
+ *  (an LV panel's, by an admin). Stored in the
  *  same daily-log ledger, capped at the finished quantity. Never enters
  *  worklists/queues. */
 export const DELIVERED_STAGE = "Delivered" as const;

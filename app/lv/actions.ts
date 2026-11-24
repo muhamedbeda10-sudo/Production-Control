@@ -13,7 +13,7 @@ import { fillOrderedMos } from "@/lib/server/groupRecord";
 import { settleLvBoxRows, takeBackRecorded } from "@/lib/server/takeBack";
 import { mirrorLedgerToCloseoutLog } from "@/lib/server/closeoutMirror";
 import { readBase, shownStageTotal, staleTotalError, typedOnFloor } from "@/lib/domain/trackerEdit";
-import { LV_ITEM, LV_PRESS, LV_STAGES, isLvChainStage, isLvFloorOnlyStage, isLvFloorStage, isLvStep, lvFloorOnlyRefusal, lvPermKey, type LvStage, type LvStep } from "@/lib/domain/lv";
+import { LV_ITEM, LV_PRESS, LV_STAGES, isLvChainStage, isLvFloorStage, isLvStep, lvFloorOnlyRefusal, lvPermKey, type LvStage, type LvStep } from "@/lib/domain/lv";
 import { isClosingStage } from "@/lib/domain/constants";
 import { LV_PART_ITEMS, MB_PART_ITEM, isLvItem, isMbKindOverride, isPressItem, lvItemLabel, lvUnitChainError, lvUnitGroupMembers, lvUnitRequired, lvUnitStage, mbKindOf, partsOf, pressRefusalOn } from "@/lib/domain/meterBox";
 import { linePermKey } from "@/lib/domain/permissions";
@@ -103,13 +103,12 @@ export async function recordLvTotal(formData: FormData): Promise<Result> {
     const item = itemOf(formData);
     if (!isLvStep(stage)) return { ok: false, error: "Invalid stage." };
     if (!item) return { ok: false, error: "Invalid part." };
+    // every stage is recorded on its own Floor page — the press on Punching's;
+    // the LV Plan Tracker only reads, and nothing records the panels' Delivered here
+    const onFloor = typedOnFloor(formData) && (isLvFloorStage(stage) || stage === LV_PRESS);
+    if (!onFloor) return { ok: false, error: lvFloorOnlyRefusal(stage) };
     const guard = await requirePerm(lvPermKey(stage));
     if (guard.error) return { ok: false, error: guard.error };
-    // the tracker types punching (and the press) and bending — bending on its
-    // Floor page too; painting is recorded on its Floor page alone
-    // only a stage with a Floor page that records is filed as the Floor's
-    const onFloor = typedOnFloor(formData) && isLvFloorStage(stage);
-    if (!onFloor && isLvFloorOnlyStage(stage)) return { ok: false, error: lvFloorOnlyRefusal(stage) };
     // the press is a part's own step — never a panel's, a whole box's or another part's
     if (stage === LV_PRESS && !isPressItem(item)) return { ok: false, error: pressRefusalOn(mo, item) };
     if (!mo) return { ok: false, error: "Missing MO." };
@@ -152,11 +151,12 @@ export async function recordLvGroupTotal(formData: FormData): Promise<Result> {
     const mos = [...new Set(String(formData.get("mos") ?? "").split(",").map((s) => s.trim()).filter(Boolean))];
     const newTotal = Number(formData.get("total"));
     if (!isLvChainStage(stage)) return { ok: false, error: "Invalid stage." };
+    // a merged row's total was the LV Plan Tracker's, which only reads now:
+    // every stage is recorded on its Floor page, order by order
+    const onFloor = typedOnFloor(formData) && isLvFloorStage(stage);
+    if (!onFloor) return { ok: false, error: lvFloorOnlyRefusal(stage) };
     const guard = await requirePerm(lvPermKey(stage));
     if (guard.error) return { ok: false, error: guard.error };
-    // only a stage with a Floor page that records is filed as the Floor's
-    const onFloor = typedOnFloor(formData) && isLvFloorStage(stage);
-    if (!onFloor && isLvFloorOnlyStage(stage)) return { ok: false, error: lvFloorOnlyRefusal(stage) };
     if (!bom || mos.length === 0) return { ok: false, error: "The group has no MOs to distribute over." };
     if (!Number.isInteger(newTotal) || newTotal < 0) return { ok: false, error: "Enter a whole number ≥ 0." };
 

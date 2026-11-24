@@ -35,13 +35,18 @@ describe("floorHistoryScope — what a history may be asked for", () => {
     expect(floorHistoryScope({ line: "TR", dept: "Bending", item: "TN", mos: ["MO-1"] })).toBeNull();
     expect(floorHistoryScope({ line: "TR", dept: "Delivered", item: "TN", mos: ["MO-1"] })).toBeNull();
     expect(floorHistoryScope({ line: "TR", dept: "Welding", item: LV_ITEM, mos: ["MO-1"] })).toBeNull();
-    expect(floorHistoryScope({ line: "LV", dept: "Punching", item: LV_ITEM, mos: ["LV-1"] })).toBeNull();
     expect(floorHistoryScope({ line: "LV", dept: "Welding", item: LV_ITEM, mos: ["LV-1"] })).toBeNull();
     expect(floorHistoryScope({ line: "XX", dept: "Welding", item: "TN", mos: ["MO-1"] })).toBeNull();
     expect(floorHistoryScope({ line: "TR", dept: "Welding", item: "TN", mos: [] })).toBeNull();
     expect(floorHistoryScope({ line: "TR", dept: "Welding", item: "TN", mos: [null, 3] })).toBeNull();
     expect(floorHistoryScope({ line: "TR", dept: "Welding", item: "TN", mos: ["x".repeat(81)] })).toBeNull();
     expect(floorHistoryScope({ line: "TR", dept: "Welding", item: "TN", mos: Array.from({ length: FLOOR_HISTORY_MAX_MOS + 1 }, (_, i) => `MO-${i}`) })).toBeNull();
+  });
+
+  it("takes the panels' Punching and a part's press — both recorded on Floor → LV Punching", () => {
+    expect(floorHistoryScope({ line: "LV", dept: "Punching", item: LV_ITEM, mos: ["LV-1"] })).toMatchObject({ dept: "Punching" });
+    expect(floorHistoryScope({ line: "LV", dept: "Pressing", item: "MB-BOX", mos: ["LV-1"] })).toMatchObject({ dept: "Pressing" });
+    expect(floorPagePath({ line: "LV", dept: "Pressing" })).toBe("/worklist/punching");
   });
 
   it("reads back the address it writes", () => {

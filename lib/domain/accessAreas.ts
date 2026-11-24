@@ -46,17 +46,17 @@ export const ACCESS_AREAS: AccessArea[] = [
     id: "tracker-lv",
     title: "Plan Tracker — LV Panels",
     see: [s(TRACKER_LV_TAB, "Sheet"), s(TRACKER_LV_CLOSEOUT_TAB, "Closed column")],
-    edit: [s("lv.punching", "Punch & Press — record"), s("lv.tracker.delivered", "Delivered — record"), s("lv.status", "Close / reopen / hold"), s("lv.qty", "Quantity"), s("lv.priority", "Priority ⭐")],
+    edit: [s("lv.status", "Close / reopen / hold"), s("lv.qty", "Quantity"), s("lv.priority", "Priority ⭐")],
   },
   {
     id: "floor",
     title: "Floor",
-    hint: "Fabrication records on its Floor page and on the Plan Tracker with the same key, and LV Punching on the Plan Tracker — their keys are in its cards. LV Bending's key records here and in the LV Plan Tracker's Bend column.",
+    hint: "Fabrication records on its Floor page and on the Plan Tracker with the same key — its key is in the Plan Tracker's card. Every LV stage records on its Floor page alone: the LV Plan Tracker only reads.",
     see: [
       s("worklist.cut", "Fabrication"), s("worklist.welding", "Welding"), s("worklist.shotblast", "Shot Blast"), s("worklist.painting", "Painting"),
       s("worklist.punching", "LV Punching"), s("worklist.bending", "LV Bending"), s("worklist.lv-painting", "LV Painting"), s("floor3d", "3D Floor"),
     ],
-    edit: [s("welding.edit", "Welding — record"), s("tracker.shp", "Shot Blast — record"), s("painting.edit", "Painting — record"), s("lv.bending", "LV Bending — record"), s("lv.painting", "LV Painting — record")],
+    edit: [s("welding.edit", "Welding — record"), s("tracker.shp", "Shot Blast — record"), s("painting.edit", "Painting — record"), s("lv.punching", "LV Punch & Press — record"), s("lv.bending", "LV Bending — record"), s("lv.painting", "LV Painting — record")],
   },
   {
     id: "logs",

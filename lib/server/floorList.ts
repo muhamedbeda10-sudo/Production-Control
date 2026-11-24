@@ -4,7 +4,7 @@ import { ITEMS, UPSTREAM_OF, deptLabel, itemEligible, ospOf, parseItemList, type
 import { dayNumber, factoryDayStart, parseISODate } from "@/lib/domain/dates";
 import { fabAsks, floorFabLines, floorLines, floorLvLines, floorWait, type FloorExtra, type FloorLine, type FloorOrder } from "@/lib/domain/floorList";
 import { isOnHold } from "@/lib/domain/hold";
-import { LV_PRESS, LV_STAGE_LABEL, isLvTrackerStage, lvStageBefore, lvStepsOf, type LvFloorStage } from "@/lib/domain/lv";
+import { LV_PRESS, LV_STAGE_LABEL, lvStageBefore, lvStepsOf, type LvFloorStage } from "@/lib/domain/lv";
 import { LV_ITEMS, lvLedgerKeys } from "@/lib/domain/meterBox";
 import { shownStageTotal } from "@/lib/domain/trackerEdit";
 import { weeklyNeedByMo, weeklyStageOfDept, type WeeklyPlanDay } from "@/lib/domain/weeklyPlanView";
@@ -49,8 +49,6 @@ export interface FloorListData {
   weekNeeds: Record<string, number>[];
   /** The day a record made now counts on — what "recorded today" reads — and whether that day is today. */
   recording: { dayISO: string; today: boolean };
-  /** The Plan Tracker types this department too (the panels' Bending): the one total, from either screen. */
-  trackerTypes?: boolean;
 }
 
 /** The records on the day being recorded now — today's, whatever shift an older row carries. */
@@ -185,7 +183,8 @@ export async function getFabFloorList(dayISO: string): Promise<FloorListData> {
   };
 }
 
-/** A panel stage's lines for the day: Bending or Painting. */
+/** A panel stage's lines for the day: Punching (with the pressed parts'
+ *  press), Bending or Painting. */
 export async function getLvFloorList(stage: LvFloorStage, dayISO: string): Promise<FloorListData> {
   const day = parseISODate(dayISO) ?? new Date();
   const dayNo = dayNumber(day);
@@ -197,7 +196,7 @@ export async function getLvFloorList(stage: LvFloorStage, dayISO: string): Promi
   // the open orders' records at the stage and at the ones that feed it — a
   // part pressed after its punch is fed by its press
   const entries = rows.length === 0 ? [] : await prisma.handoverEntry.findMany({
-    where: { mo: { in: rows.map((r) => r.mo) }, item: { in: [...LV_ITEMS] }, dept: { in: before === "Punching" ? [before, LV_PRESS, stage] : [before, stage] } },
+    where: { mo: { in: rows.map((r) => r.mo) }, item: { in: [...LV_ITEMS] }, dept: { in: stage === "Punching" ? [stage, LV_PRESS] : before === "Punching" ? [before, LV_PRESS, stage] : [before ?? stage, stage] } },
     select: { mo: true, item: true, dept: true, qty: true, date: true, shift: true, source: true, createdAt: true },
   });
   const dayStart = (factoryDayStart(dayISO) ?? new Date()).getTime();
@@ -218,11 +217,13 @@ export async function getLvFloorList(stage: LvFloorStage, dayISO: string): Promi
       urgent: r.urgent || r.priority, onHold: r.hold.onHold, state: r.state, kind: r.mbKind, parts: r.parts,
     })),
     stage,
-    (mo, item, state) => {
-      const here = at(mo, item, stage);
+    (mo, item, state, step) => {
+      const here = at(mo, item, step);
       const steps = lvStepsOf(state);
-      return { today: sum(here, "now"), typed: sum(here, "typed"), ...floorWait(at(mo, item, steps[steps.indexOf(stage) - 1]), sum(here), dayNo) };
+      const prev = steps[steps.indexOf(step) - 1];
+      // punching starts from the plan's quantity: nothing dated was handed over, so no wait is told
+      return { today: sum(here, "now"), typed: sum(here, "typed"), ...(prev ? floorWait(at(mo, item, prev), sum(here), dayNo) : null) };
     },
   );
-  return { line: "LV", dept: stage, label: `LV ${LV_STAGE_LABEL[stage]}`, fromLabel: LV_STAGE_LABEL[lvStageBefore(stage)], lines, weekNeeds: [], recording: { dayISO: slot.dayISO, today: slot.dayISO === dayISO }, ...(isLvTrackerStage(stage) ? { trackerTypes: true } : {}) };
+  return { line: "LV", dept: stage, label: `LV ${LV_STAGE_LABEL[stage]}`, fromLabel: before ? LV_STAGE_LABEL[before] : "the plan", lines, weekNeeds: [], recording: { dayISO: slot.dayISO, today: slot.dayISO === dayISO } };
 }

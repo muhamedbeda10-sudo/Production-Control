@@ -92,10 +92,9 @@ export const PERM_CATEGORIES: PermCategory[] = [
     // opens nothing on the panels, and the panel clerk's nothing on the tanks.
     name: "LV Panels",
     perms: [
-      { key: "lv.punching", label: "LV Punching — record", desc: "Type the Punch column on the LV Plan Tracker — a pressed part's Press with it — and edit Punching rows in the Daily Logs" },
-      { key: "lv.bending", label: "LV Bending — record", desc: "Record what punching handed over — on Floor → LV Bending or in the Bend column of the LV Plan Tracker, the one total — and edit Bending rows in the Daily Logs" },
-      { key: "lv.painting", label: "LV Painting — record", desc: "Record on Floor → LV Painting what bending handed over, and edit the panels' Painting rows in the Daily Logs. The Paint column on the LV Plan Tracker only reads" },
-      { key: "lv.tracker.delivered", label: "LV Delivered — record", desc: "Type the Delivered column on the LV Plan Tracker (an admin corrects its rows on the Daily log)" },
+      { key: "lv.punching", label: "LV Punching — record", desc: "Record on Floor → LV Punching the order's punching — and a pressed part's press — and edit Punching rows in the Daily Logs. The LV Plan Tracker only reads" },
+      { key: "lv.bending", label: "LV Bending — record", desc: "Record on Floor → LV Bending what punching handed over, and edit Bending rows in the Daily Logs. The LV Plan Tracker only reads" },
+      { key: "lv.painting", label: "LV Painting — record", desc: "Record on Floor → LV Painting what bending handed over, and edit the panels' Painting rows in the Daily Logs. The LV Plan Tracker only reads" },
       { key: "lv.closeout", label: "LV Close-out log — record", desc: "Type the ERP MO and move the status of the Close-out log's LV panel rows, edit and delete them and keep their notes" },
       { key: "shifts.lv", label: "Shift log — LV panels", desc: "Record who worked on the panels each day (laser, punching, bending, painting), their shift and overtime" },
       { key: "lv.status", label: "LV orders — close / reopen / hold", desc: "Close finished panel orders, reopen them, and put panel orders on hold or release them" },

@@ -93,72 +93,39 @@ beforeEach(() => {
   h.settleLvBoxRows.mockResolvedValue(undefined);
 });
 
-describe("the LV Plan Tracker types punching and bending — bending on its Floor page too, painting there alone", () => {
+describe("every panel stage is recorded on its Floor page — the LV Plan Tracker only reads", () => {
   it("puts a punch typed before the morning cut-off on the night shift of the working day before", async () => {
     h.slot.mockResolvedValue({ dayISO: "2026-11-17", shift: "S11", date: new Date("2026-11-17T00:00:00.000Z") });
-    expect(await recordLvTotal(form({ stage: "Punching", mo: "P-100", total: "6", base: "4" }))).toEqual({ ok: true });
+    expect(await recordLvTotal(floor({ stage: "Punching", mo: "P-100", total: "6", base: "4" }))).toEqual({ ok: true });
     expect(h.tx.handoverEntry.create).toHaveBeenCalledExactlyOnceWith({ data: expect.objectContaining({ date: new Date("2026-11-17T00:00:00.000Z"), shift: "S11", dept: "Punching", qty: 2 }) });
   });
 
-  it("types Delivered on the factory's today with no shift — never the night shift's day before", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-11-18T06:30:00.000Z")); // 08:30 in Cairo
-    try {
-      h.slot.mockResolvedValue({ dayISO: "2026-11-17", shift: "S11", date: new Date("2026-11-17T00:00:00.000Z") });
-      h.tx.handoverEntry.groupBy.mockResolvedValue(ledger({ Punching: 4, Bending: 4, Painting: 4 }));
-      expect(await recordLvTotal(form({ stage: "Delivered", mo: "P-100", total: "3", base: "0" }))).toEqual({ ok: true });
-      expect(h.requirePerm).toHaveBeenCalledWith("lv.tracker.delivered");
-      expect(h.slot).not.toHaveBeenCalled();
-      expect(h.tx.handoverEntry.create).toHaveBeenCalledExactlyOnceWith({ data: expect.objectContaining({ date: new Date("2026-11-18T00:00:00.000Z"), shift: null, dept: "Delivered", qty: 3 }) });
-    } finally {
-      vi.useRealTimers();
-    }
+  it.each([["Punching", "lv.punching", "6", "4"], ["Painting", "lv.painting", "3", "0"]] as const)("takes %s from its Floor page, behind the stage's key, and files it as the Floor's", async (stage, key, total, base) => {
+    h.tx.handoverEntry.groupBy.mockResolvedValue(ledger({ Punching: 4, Bending: 4 }));
+    expect(await recordLvTotal(floor({ stage, mo: "P-100", total, base }))).toEqual({ ok: true });
+    expect(h.requirePerm).toHaveBeenCalledWith(key);
+    expect(h.tx.handoverEntry.create.mock.calls.map(([a]) => [a.data.dept, a.data.source])).toEqual([[stage, "floor"]]);
   });
 
-  it("records a punch typed on the tracker, from the tracker", async () => {
-    expect(await recordLvTotal(form({ stage: "Punching", mo: "P-100", total: "6", base: "4" }))).toEqual({ ok: true });
-    expect(h.tx.handoverEntry.create.mock.calls.map(([a]) => [a.data.dept, a.data.qty, a.data.source])).toEqual([["Punching", 2, "tracker"]]);
-  });
-
-  it("records a bend typed on the tracker — a cell or a merged row — behind bending's key, from the tracker", async () => {
-    expect(await recordLvTotal(form({ stage: "Bending", mo: "P-100", total: "3", base: "0" }))).toEqual({ ok: true });
-    expect(h.requirePerm).toHaveBeenCalledWith("lv.bending");
-    expect(h.tx.handoverEntry.create.mock.calls.map(([a]) => [a.data.dept, a.data.qty, a.data.source])).toEqual([["Bending", 3, "tracker"]]);
-  });
-
-  it("spreads a bend typed on a merged row, filed under the screen that sent it", async () => {
-    for (const [send, source] of [[form, "tracker"], [floor, "floor"]] as const) {
-      h.tx.handoverEntry.create.mockClear();
-      expect(await recordLvGroupTotal(send({ stage: "Bending", bom: "LVB", mos: "P-100", total: "3" }))).toEqual({ ok: true });
-      expect(h.tx.handoverEntry.create.mock.calls.map(([a]) => [a.data.dept, a.data.qty, a.data.source])).toEqual([["Bending", 3, source]]);
-    }
-  });
-
-  it("takes the same bend from its Floor page, behind the same key, and files it as the Floor's", async () => {
+  it("takes a bend from its Floor page and files it as the Floor's", async () => {
     expect(await recordLvTotal(floor({ stage: "Bending", mo: "P-100", total: "3", base: "0" }))).toEqual({ ok: true });
     expect(h.requirePerm).toHaveBeenCalledWith("lv.bending");
     expect(h.tx.handoverEntry.create.mock.calls.map(([a]) => [a.data.dept, a.data.qty, a.data.source])).toEqual([["Bending", 3, "floor"]]);
   });
 
-  it("never files punching as the Floor's — its page records nothing", async () => {
-    expect(await recordLvTotal(floor({ stage: "Punching", mo: "P-100", total: "6", base: "4" }))).toEqual({ ok: true });
-    expect(h.tx.handoverEntry.create.mock.calls.map(([a]) => a.data.source)).toEqual(["tracker"]);
-  });
-
-  it.each(["Painting"] as const)("refuses %s typed on the tracker — a cell or a merged row — before anything is read", async (stage) => {
-    const cell = await recordLvTotal(form({ stage, mo: "P-100", total: "4", base: "0" }));
+  it.each(["Punching", "Pressing", "Bending", "Painting", "Delivered"] as const)("refuses %s typed on the tracker — a cell or a merged row — before the key or anything is read", async (stage) => {
+    const cell = await recordLvTotal(form({ stage, mo: "P-100", item: stage === "Pressing" ? "MB-BOX" : "PNL", total: "4", base: "0" }));
     expect(cell).toEqual({ ok: false, error: lvFloorOnlyRefusal(stage) });
-    expect(cell.error).toContain("recorded on the Floor");
-    expect(await recordLvGroupTotal(form({ stage, bom: "LVB", mos: "P-100", total: "4" }))).toEqual({ ok: false, error: lvFloorOnlyRefusal(stage) });
+    if (stage !== "Pressing") expect(await recordLvGroupTotal(form({ stage, bom: "LVB", mos: "P-100", total: "4" }))).toEqual({ ok: false, error: lvFloorOnlyRefusal(stage) });
+    expect(h.requirePerm).not.toHaveBeenCalled();
     expect(h.prisma.$transaction).not.toHaveBeenCalled();
     expect(h.tx.handoverEntry.create).not.toHaveBeenCalled();
   });
 
-  it("takes painting from its Floor page, behind the stage's key, and files it as the Floor's", async () => {
-    h.tx.handoverEntry.groupBy.mockResolvedValue(ledger({ Punching: 4, Bending: 4 }));
-    expect(await recordLvTotal(floor({ stage: "Painting", mo: "P-100", total: "3", base: "0" }))).toEqual({ ok: true });
-    expect(h.requirePerm).toHaveBeenCalledWith("lv.painting");
-    expect(h.tx.handoverEntry.create.mock.calls.map(([a]) => [a.data.dept, a.data.qty, a.data.source])).toEqual([["Painting", 3, "floor"]]);
+  it("never records the panels' Delivered, from either screen — an admin corrects its rows on the Daily log", async () => {
+    expect(await recordLvTotal(floor({ stage: "Delivered", mo: "P-100", total: "3", base: "0" }))).toEqual({ ok: false, error: lvFloorOnlyRefusal("Delivered") });
+    expect(lvFloorOnlyRefusal("Delivered")).toContain("Daily log");
+    expect(h.tx.handoverEntry.create).not.toHaveBeenCalled();
   });
 
   it("a panel is not welded: Welding is no stage, from either screen", async () => {
@@ -256,11 +223,11 @@ describe("recordLvTotal — the press of a meter box's box and bottom cover", ()
   it("writes the press as its own row on the part, under punching's key, up to what is punched", async () => {
     box();
     // punched 7 (4 whole + 3 own), pressed 4 (the whole-box rows): the cell shows 4
-    expect(await recordLvTotal(form({ stage: "Pressing", mo: "M-1", item: "MB-BOX", total: "7", base: "4" }))).toEqual({ ok: true });
+    expect(await recordLvTotal(floor({ stage: "Pressing", mo: "M-1", item: "MB-BOX", total: "7", base: "4" }))).toEqual({ ok: true });
     expect(h.requirePerm).toHaveBeenCalledWith("lv.punching");
     expect(h.tx.handoverEntry.create.mock.calls.map(([a]) => [a.data.mo, a.data.item, a.data.dept, a.data.qty])).toEqual([["M-1", "MB-BOX", "Pressing", 3]]);
     h.tx.handoverEntry.create.mockClear();
-    const over = await recordLvTotal(form({ stage: "Pressing", mo: "M-1", item: "MB-BOX", total: "8", base: "4" }));
+    const over = await recordLvTotal(floor({ stage: "Pressing", mo: "M-1", item: "MB-BOX", total: "8", base: "4" }));
     expect(over.error).toMatch(/^Chain check: M-1 DM Box assy would have 8 pressed but only 7 punched/);
     expect(h.tx.handoverEntry.create).not.toHaveBeenCalled();
   });
@@ -268,7 +235,7 @@ describe("recordLvTotal — the press of a meter box's box and bottom cover", ()
   it("reads the part's Punch as the punched, and bends only what is pressed", async () => {
     box();
     // the Punch half shows 7: one more punched lands as a Punching row on the part
-    expect(await recordLvTotal(form({ stage: "Punching", mo: "M-1", item: "MB-BOX", total: "8", base: "7" }))).toEqual({ ok: true });
+    expect(await recordLvTotal(floor({ stage: "Punching", mo: "M-1", item: "MB-BOX", total: "8", base: "7" }))).toEqual({ ok: true });
     expect(h.tx.handoverEntry.create.mock.calls.map(([a]) => [a.data.item, a.data.dept, a.data.qty])).toEqual([["MB-BOX", "Punching", 1]]);
     h.tx.handoverEntry.create.mockClear();
     const bent = await recordLvTotal(floor({ stage: "Bending", mo: "M-1", item: "MB-BOX", total: "5", base: "0" }));
@@ -278,16 +245,16 @@ describe("recordLvTotal — the press of a meter box's box and bottom cover", ()
 
   it("refuses a press on another part, on the whole box and on a panel", async () => {
     box();
-    expect((await recordLvTotal(form({ stage: "Pressing", mo: "M-1", item: "MB-DOOR", total: "1" }))).error).toMatch(/Main doors is not pressed/);
-    expect((await recordLvTotal(form({ stage: "Pressing", mo: "M-1", total: "5" }))).error).toMatch(/M-1 is not pressed — the press is recorded on the Box assy and the Bottom cover assy/);
+    expect((await recordLvTotal(floor({ stage: "Pressing", mo: "M-1", item: "MB-DOOR", total: "1" }))).error).toMatch(/Main doors is not pressed/);
+    expect((await recordLvTotal(floor({ stage: "Pressing", mo: "M-1", total: "5" }))).error).toMatch(/M-1 is not pressed — the press is recorded on the Box assy and the Bottom cover assy/);
     h.tx.masterOrder.findUnique.mockResolvedValue({ bom: "LVB", planQty: 10, line: "LV" });
     h.tx.handoverEntry.groupBy.mockResolvedValue(ledger({ Punching: 4 }));
-    expect((await recordLvTotal(form({ stage: "Pressing", mo: "P-100", total: "5" }))).error).toMatch(/P-100 is not pressed/);
+    expect((await recordLvTotal(floor({ stage: "Pressing", mo: "P-100", total: "5" }))).error).toMatch(/P-100 is not pressed/);
     expect(h.tx.handoverEntry.create).not.toHaveBeenCalled();
   });
 
   it("takes no press through a merged row", async () => {
-    expect(await recordLvGroupTotal(form({ stage: "Pressing", bom: "MBB", mos: "M-1", total: "3" }))).toEqual({ ok: false, error: "Invalid stage." });
+    expect(await recordLvGroupTotal(floor({ stage: "Pressing", bom: "MBB", mos: "M-1", total: "3" }))).toEqual({ ok: false, error: "Invalid stage." });
   });
 });
 

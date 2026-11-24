@@ -5,7 +5,9 @@ import { LV_CHAIN, LV_PRODUCTS } from "./lv";
 
 describe("the panels' own keys", () => {
   it("are all registered, so the Users page offers them and parsePerms keeps them", () => {
-    for (const k of ["lv.punching", "lv.bending", "lv.painting", "lv.tracker.delivered", "lv.status", "lv.import", "shifts.lv"]) {
+    // the panels' Delivered key is gone: no screen records it — its Daily log rows are an admin's
+    expect(PERM_KEYS.has("lv.tracker.delivered")).toBe(false);
+    for (const k of ["lv.punching", "lv.bending", "lv.painting", "lv.status", "lv.import", "shifts.lv"]) {
       expect(PERM_KEYS.has(k), k).toBe(true);
     }
     expect([...parsePerms("lv.punching, lv.status,nonsense")]).toEqual(["lv.punching", "lv.status"]);
@@ -36,10 +38,11 @@ describe("the panels' own keys", () => {
     expect(ledgerPermKey("Punching", "PNL")).toBe("lv.punching");
     expect(ledgerPermKey("Bending", "PNL")).toBe("lv.bending");
     expect(ledgerPermKey("Painting", "PNL")).toBe("lv.painting");
-    expect(ledgerPermKey("Delivered", "PNL")).toBe("lv.tracker.delivered");
-    // each a key the Users page can tick — one outside the catalog would
-    // quietly make the row admin-only
-    for (const d of LV_CHAIN) expect(PERM_KEYS.has(ledgerPermKey(d, "PNL")), d).toBe(true);
+    // the panels' Delivered row is an admin's alone: a key outside the catalog (lib/server/auth.ts — hasPerm)
+    expect(ledgerPermKey("Delivered", "PNL")).toBe("lv.delivered.admin");
+    expect(PERM_KEYS.has(ledgerPermKey("Delivered", "PNL"))).toBe(false);
+    // every making stage a key the Users page can tick
+    for (const d of LV_CHAIN.filter((x) => x !== "Delivered")) expect(PERM_KEYS.has(ledgerPermKey(d, "PNL")), d).toBe(true);
   });
 
   it("govern a meter box part's row with the same LV keys as the panel's", () => {
@@ -104,7 +107,7 @@ describe("the assistant has no keys of its own", () => {
 describe("one key per department", () => {
   it("records the worklist and types the tracker column alike", () => {
     for (const d of ["Cut", "Welding", "Painting", "ShotBlast", "Delivered"]) expect(trackerPermKey(d), d).toBe(ledgerPermKey(d, "CF"));
-    for (const d of LV_CHAIN) expect(PERM_KEYS.has(ledgerPermKey(d, "PNL")), d).toBe(true);
+    for (const d of LV_CHAIN.filter((x) => x !== "Delivered")) expect(PERM_KEYS.has(ledgerPermKey(d, "PNL")), d).toBe(true);
   });
 
   it("gives whoever held either of the old two keys the merged one", () => {
@@ -112,7 +115,9 @@ describe("one key per department", () => {
     expect([...parsePerms("tracker.weld,tracker.paint")]).toEqual(["welding.edit", "painting.edit"]);
     expect([...parsePerms("lv.tracker.punch,lv.tracker.bend,lv.tracker.weld,lv.tracker.paint")]).toEqual(["lv.punching", "lv.bending", "lv.painting"]);
     // saved again, only the merged keys remain
-    expect(serializePerms(parsePerms("tracker.cut,cut.edit,lv.tracker.delivered"))).toBe("cut.edit,lv.tracker.delivered");
+    expect(serializePerms(parsePerms("tracker.cut,cut.edit,lv.status"))).toBe("cut.edit,lv.status");
+    // the panels' old Delivered key is dropped from an account that still stores it
+    expect(serializePerms(parsePerms("cut.edit,lv.tracker.delivered"))).toBe("cut.edit");
     for (const old of ["tracker.cut", "tracker.weld", "tracker.paint", "lv.tracker.punch", "lv.tracker.bend", "lv.tracker.weld", "lv.tracker.paint"]) expect(PERM_KEYS.has(old), old).toBe(false);
   });
 });
@@ -161,7 +166,7 @@ describe("the line a screen opens on for a person", () => {
   it("is the panels' for someone who records only on the panels", () => {
     expect(defaultLineOf(["lv.punching", "lv.bending"], false)).toBe("LV");
     expect(defaultLineOf(["shifts.lv", "consumables.edit"], false)).toBe("LV");
-    expect(defaultLineOf(["lv.import", "lv.tracker.delivered"], false)).toBe("LV");
+    expect(defaultLineOf(["lv.import", "lv.status"], false)).toBe("LV");
   });
 
   it("is the transformers' as soon as a transformer key is held too", () => {

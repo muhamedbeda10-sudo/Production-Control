@@ -29,14 +29,16 @@ describe("the access areas of Users & Permissions", () => {
     const without = ACCESS_AREAS.filter((a) => a.id !== "tracker-lv");
     const other = unplacedArea(without)!;
     expect(other.see.map((i) => i.id)).toEqual([TRACKER_LV_TAB, "tracker.lv-closeout-col"]);
-    expect(other.edit.map((i) => i.id).sort()).toEqual(["lv.priority", "lv.punching", "lv.qty", "lv.status", "lv.tracker.delivered"]);
+    expect(other.edit.map((i) => i.id).sort()).toEqual(["lv.priority", "lv.qty", "lv.status"]);
   });
 
   it("keeps each line's Plan Tracker in a card of its own", () => {
     expect(area("tracker-tr").see.map((i) => i.id)).toContain("tracker");
     expect(area("tracker-tr").edit.map((i) => i.id)).toEqual(expect.arrayContaining(["cut.edit", "tracker.delivered", "tracker.status", "tracker.qty", "tracker.priority"]));
     expect(area("tracker-lv").see.map((i) => i.id)).toEqual([TRACKER_LV_TAB, "tracker.lv-closeout-col"]);
-    expect(area("tracker-lv").edit.map((i) => i.id)).toEqual(["lv.punching", "lv.tracker.delivered", "lv.status", "lv.qty", "lv.priority"]);
+    // the LV Plan Tracker records nothing: its card holds the order's own keys; the stages' keys are the Floor's
+    expect(area("tracker-lv").edit.map((i) => i.id)).toEqual(["lv.status", "lv.qty", "lv.priority"]);
+    expect(area("floor").edit.map((i) => i.id)).toEqual(expect.arrayContaining(["lv.punching", "lv.bending", "lv.painting"]));
   });
 
   it("counts an area's ticks and an account's rights", () => {
@@ -47,7 +49,7 @@ describe("the access areas of Users & Permissions", () => {
   });
 
   it("explains a box: the key's description, the screen's full name", () => {
-    expect(accessItemHint(area("tracker-lv").edit[3], "edit")).toBe(permDef("lv.qty")!.desc);
+    expect(accessItemHint(area("tracker-lv").edit[1], "edit")).toBe(permDef("lv.qty")!.desc);
     expect(accessItemHint(area("tracker-lv").see[0], "see")).toBe("Plan Tracker — LV Panels");
   });
 });

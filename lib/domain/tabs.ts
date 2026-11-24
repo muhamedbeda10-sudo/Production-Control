@@ -91,10 +91,9 @@ export function hiddenWithKeys(stored: string | null | undefined, holds: (key: s
   return hidden;
 }
 
-/** The Floor pages left out of the menus: the panels' Punching, recorded on
- *  the LV Plan Tracker — its page has no lines, only the Floor's reminders.
- *  Every other department's page records its department. */
-export const UNLISTED_FLOOR_PAGES: ReadonlySet<string> = new Set(["/worklist/punching"]);
+/** The Floor pages left out of the menus — none: every department's page,
+ *  the panels' Punching with them, records its department. */
+export const UNLISTED_FLOOR_PAGES: ReadonlySet<string> = new Set();
 
 const TAB_IDS = new Set(TABS.map((t) => t.id));
 
