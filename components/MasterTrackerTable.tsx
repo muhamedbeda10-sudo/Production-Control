@@ -34,7 +34,7 @@ import { OrderEditModal } from "@/components/OrderEditModal";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { Modal, ModalSection } from "@/components/Modal";
 import { itemColor } from "@/lib/domain/productColors";
-import { CalendarDays, Check, ChevronRight, CornerDownRight, Pause, Pencil, PencilLine, Play, Repeat, RotateCcw, History, Search, Send, Settings, Star, X, Puzzle } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, CornerDownRight, EyeOff, Pause, Pencil, PencilLine, Play, Repeat, RotateCcw, History, Search, Send, Settings, Star, X, Puzzle } from "lucide-react";
 import { useConfirm, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { PageLink } from "@/components/PageLink";
 import { PhotoOutputReader } from "@/components/PhotoOutputReader";
@@ -43,7 +43,7 @@ import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark
 import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
 import type { SheetCols } from "@/lib/domain/sheet";
 
-import { filterMasterTracker, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
+import { filterMasterTracker, masterDoneAt, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
 import { CellAlert } from "@/components/CellAlert";
 
 /** The order's spec columns. Every one of them is the planner's own — the
@@ -401,9 +401,18 @@ export function MasterTrackerTable({
     if (next.has(m)) next.delete(m); else next.add(m);
     setMatFilter(ENTRY_MATERIAL_STATES.filter((x) => next.has(x)).join(","));
   };
+  // Hide finished: the orders done at the picked departments (or, with none
+  // picked, finished) leave the sheet — a department reads only what it owes
+  const [hideDoneSaved, setHideDone] = useSavedFilter("tracker.hideDone");
+  const hideDone = hideDoneSaved === "1";
+  // the picked departments, Delivered with them: done there means delivered in full
+  const madeStages = stages;
   const beforeMat = useMemo(
-    () => filterMasterTracker(rows, { q, month, status }),
-    [rows, q, month, status]
+    () => {
+      const base = filterMasterTracker(rows, { q, month, status });
+      return hideDone ? base.filter((r) => !masterDoneAt(r, madeStages)) : base;
+    },
+    [rows, q, month, status, hideDone, madeStages]
   );
   // how many orders each brick would show, under the other filters
   const matCounts = useMemo(() => {
@@ -416,8 +425,8 @@ export function MasterTrackerTable({
     [beforeMat, matPicked, materialMarks]
   );
 
-  const hasActive = !!(q || month || scoped || matPicked.size > 0 || (status && status !== "open"));
-  const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setStage(""); setCloseoutPick(""); setMatFilter(""); };
+  const hasActive = !!(q || month || scoped || hideDone || matPicked.size > 0 || (status && status !== "open"));
+  const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setStage(""); setCloseoutPick(""); setMatFilter(""); setHideDone(""); };
   const activeFilters: TrackerFilter[] = [];
   if (q) activeFilters.push({ key: "q", label: "Search", value: q, onClear: () => setQ("") });
   if (month) activeFilters.push({ key: "month", label: "Plan month", value: month === "—" ? "No month" : month, onClear: () => setMonth("") });
@@ -425,6 +434,7 @@ export function MasterTrackerTable({
   for (const m of ENTRY_MATERIAL_STATES.filter((x) => matPicked.has(x))) activeFilters.push({ key: `mat-${m}`, label: "Material", value: MARK_WORDS[m], onClear: () => toggleMat(m) });
   for (const s of stageOpts.filter((o) => stages.includes(o.value))) activeFilters.push({ key: s.value, label: "Dept", value: s.label, onClear: () => toggleStage(s.value) });
   if (closeoutPicked) activeFilters.push({ key: "closeout", label: "Dept", value: "Closed", onClear: () => setCloseoutPick("") });
+  if (hideDone) activeFilters.push({ key: "hideDone", label: "Hide finished", value: madeStages.length ? madeStages.map(deptLabel).join(", ") : "Finished", onClear: () => setHideDone("") });
 
   // table shape under the stage filter: only the picked columns per item, no Achv.
   // MO, SOI, BOM, KVA, Required lead the row before the per-item stage columns
@@ -738,6 +748,14 @@ export function MasterTrackerTable({
           </div>
         </div>
         {/* the 🧱 filter: green every BOM material set, yellow some, red none */}
+        <IconToggle
+          icon={EyeOff}
+          pressed={hideDone}
+          onClick={() => setHideDone(hideDone ? "" : "1")}
+          label={madeStages.length
+            ? `Hide finished — leave out the orders done at ${madeStages.map(deptLabel).join(" and ")} in full`
+            : "Hide finished — leave out the orders finished in full (painted; the core frame shot blasted). Pick a department to hide what it has finished"}
+        />
         {seeMaterial && <div className="col-span-full flex min-w-0 items-center gap-1.5 text-sm sm:col-span-1">
           <div className="flex flex-wrap gap-1">
             {(["ok", "partial", "missing"] as const).map((m) => (

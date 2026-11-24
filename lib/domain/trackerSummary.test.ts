@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { filterMasterTracker, openFirst, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "./trackerSummary";
+import { filterMasterTracker, masterDoneAt, openFirst, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "./trackerSummary";
 import { trackerStagesFor } from "./constants";
 import { TRANSFORMERS } from "@/evals/planning/fixtures";
 
@@ -61,5 +61,47 @@ describe("shot blast — a stage of its own", () => {
     const paint = trackerItemStats([row] as never, "Painting");
     expect(paint.find((s) => s.it === "CF")).toMatchObject({ need: 0, pct: null });
     expect(paint.find((s) => s.it === "TC")).toMatchObject({ done: 2, need: 10, doneWord: "painted" });
+  });
+});
+
+describe("masterDoneAt — Hide finished on the Plan Tracker", () => {
+  const cell = (over: Record<string, number | boolean> = {}) => ({ eligible: true, excluded: false, osp: 0, cut: 0, weld: 0, paint: 0, shp: 0, delivered: 0, ...over });
+  const na = cell({ eligible: false });
+  const order = (items: Partial<Record<"CF" | "TC" | "TN" | "CB" | "AR" | "MB", ReturnType<typeof cell>>>, required = 10) =>
+    ({ required, items: { CF: na, TC: na, TN: na, CB: na, AR: na, MB: na, ...items } }) as never;
+
+  it("is done at a picked stage once every component it needs is through it in full", () => {
+    const r = order({ TN: cell({ cut: 10, weld: 4 }), TC: cell({ cut: 10 }) });
+    expect(masterDoneAt(r, ["Cut"])).toBe(true);
+    expect(masterDoneAt(r, ["Welding"])).toBe(false);
+    // several picked: done at every one of them
+    expect(masterDoneAt(r, ["Cut", "Welding"])).toBe(false);
+    expect(masterDoneAt(order({ TN: cell({ cut: 10 }), TC: cell({ cut: 9 }) }), ["Cut"])).toBe(false);
+  });
+
+  it("counts the in-house share only, asks no painting of the core, and skips a component not needed", () => {
+    expect(masterDoneAt(order({ TN: cell({ cut: 6, osp: 4 }) }), ["Cut"])).toBe(true);
+    expect(masterDoneAt(order({ CF: cell({ shp: 10 }), TN: cell({ paint: 10 }) }), ["Painting"])).toBe(true);
+    expect(masterDoneAt(order({ TN: cell({ cut: 10 }), CB: cell({ excluded: true }) }), ["Cut"])).toBe(true);
+  });
+
+  it("with nothing picked, is done once each component is finished — painted, the core shot blasted", () => {
+    expect(masterDoneAt(order({ CF: cell({ shp: 10 }), TN: cell({ paint: 10 }) }), [])).toBe(true);
+    expect(masterDoneAt(order({ CF: cell({ shp: 9 }), TN: cell({ paint: 10 }) }), [])).toBe(false);
+  });
+
+  it("never hides an order with no quantity or nothing to make", () => {
+    expect(masterDoneAt(order({ TN: cell({ cut: 5 }) }, 0), ["Cut"])).toBe(false);
+    expect(masterDoneAt(order({}), ["Cut"])).toBe(false);
+  });
+});
+
+describe("masterDoneAt — Delivered picked", () => {
+  it("hides an order only once every component it needs is delivered in full", () => {
+    const cell = (over: Record<string, number> = {}) => ({ eligible: true, excluded: false, osp: 0, cut: 10, weld: 10, paint: 10, shp: 10, delivered: 0, ...over });
+    const na = { ...cell(), eligible: false };
+    const row = (tn: number, cf: number) => ({ required: 10, items: { CF: cell({ paint: 0, delivered: cf }), TN: cell({ delivered: tn }), TC: na, CB: na, AR: na, MB: na } }) as never;
+    expect(masterDoneAt(row(10, 10), ["Delivered"])).toBe(true);
+    expect(masterDoneAt(row(10, 9), ["Delivered"])).toBe(false);
   });
 });
