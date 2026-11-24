@@ -54,7 +54,7 @@ describe("spreadLooseOutput", () => {
     expect(h.tx.handoverEntry.update).toHaveBeenNthCalledWith(1, { where: { id: 1 }, data: { mo: "MO-2", note: "put on MO-2 in the fill order (was on the BOM) by Planner" } });
     // row 2: MO-2 has 6 left, MO-1 takes the other 4 on a row of its own
     expect(h.tx.handoverEntry.update).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { id: 2 }, data: expect.objectContaining({ mo: "MO-2", qty: 6 }) }));
-    expect(h.sync).toHaveBeenCalledWith(h.tx, 2, { qty: 6, item: "TN" });
+    expect(h.sync).toHaveBeenCalledWith(h.tx, 2, { qty: 6, was: 10, item: "TN" });
     expect(h.tx.handoverEntry.create).toHaveBeenCalledWith({ data: expect.objectContaining({ mo: "MO-1", qty: 4, dept: "Cut", date: loose(2, "Cut", 10).date, note: "spread from Daily log row #2 in the fill order by Planner" }) });
     expect(h.mirror).toHaveBeenCalledTimes(1);
   });

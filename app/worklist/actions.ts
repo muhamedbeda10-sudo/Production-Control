@@ -51,7 +51,7 @@ async function fillOrderCheck(formData: FormData, bom: string, mo: string, item:
 
 
 // Every screen a production record moves. /closeout is on the list because a
-// painting (or shot-blast) record writes its own row on the Close-out log.
+// closing (a transformer's delivery, an LV painting) writes its own row on the Close-out log.
 const RECORD_PATHS = ["/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/worklist/delivered", "/handover", "/", "/tracker", "/trace", "/closeout"];
 
 /** What the weekly plan's minus cannot take back on its own. */
@@ -160,7 +160,7 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
       const ledger = await tx.handoverEntry.create({
         data: { date, shift, dept, bom, mo, item, qty, planNo, source, note: [fromPhoto ? "read from a photo by the AI, checked before saving" : "", fill.note ?? ""].filter(Boolean).join(" · ") || null, createdBy: guard.user?.name ?? null },
       });
-      // a painting record is a closing — it gets its row on the Close-out log
+      // a closing (a transformer's delivery, an LV painting) gets its row on the Close-out log
       await mirrorLedgerToCloseoutLog(tx, ledger, guard.user?.name ?? null);
       return { ledgerId: ledger.id };
     });
@@ -176,8 +176,9 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
  *  a later department (Weld / SHB / Paint) on its Floor page — behind the
  *  department's own key — the DIFFERENCE is recorded as a daily-log entry
  *  dated today, on this MO. A HIGHER total logs the work; a LOWER total is a
- *  correction — a negative row, or on a closing (Painting, the core's Shot
- *  Blast) the order's own rows lowered so its Close-out row follows. Either way the
+ *  correction — a negative row, or on a closing (Delivered; Painting and the
+ *  core's Shot Blast, whose older rows are on the log) the order's own rows
+ *  lowered so its Close-out row follows. Either way the
  *  physical chain (painted ≤ shot blasted ≤ welded ≤ cut ≤ order qty,
  *  delivered ≤ finished) is re-checked as a whole. */
 export async function recordTrackerTotal(formData: FormData): Promise<RecordResult> {
@@ -270,7 +271,7 @@ export async function recordTrackerTotal(formData: FormData): Promise<RecordResu
           createdBy: by,
         },
       });
-      // a Paint / SHB closing gets its row on the Close-out log, on this MO
+      // a delivery is the transformer's closing: it gets its row on the Close-out log, on this MO
       await mirrorLedgerToCloseoutLog(tx, ledger, by);
     });
     for (const p of RECORD_PATHS) revalidatePath(p);

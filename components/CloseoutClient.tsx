@@ -25,13 +25,14 @@ import { Msg, useAction } from "@/components/CloseoutAction";
 import { NotesCell } from "@/components/CloseoutNotes";
 import { MARK_WORDS, MoMaterialEditor } from "@/components/MoMaterialPopup";
 import { RowMaterialQty } from "@/components/RowMaterialQty";
+import { BORN_SOURCES } from "@/lib/domain/closeoutMirror";
 import { ENTRY_MATERIAL_FLAG, ENTRY_MATERIAL_STATES, combineMaterialStates, hasMaterialPart, type EntryMaterialState } from "@/lib/domain/moMaterial";
 import { DEFAULT_CLOSEOUT_FILTERS, FilterFields, CloseoutItemCards, ResetFilters, filtersChanged, useStoredString } from "@/components/CloseoutFilters";
 
 // The Close-out log — the office's daily log of the ERP close attempts, one strip per
 // row, the columns of the sheet it replaces: Date · SOI# · FG-CODE · Product ·
 // MO# · QTY · Status. The page adds no rows of its own: a row is BORN here when
-// a painting record (or the core's shot blast) writes it with everything but
+// a closing — a transformer's delivery, an LV painting — writes it with everything but
 // the ERP's MO, which the clerk types in place — and an FG-CODE the app had to
 // compose is flagged until it is looked at — or comes from the assistant. The
 // planner moves the Status in place and keeps Notes on it — a list: a click on
@@ -117,7 +118,7 @@ const TONE_PILL: Record<CloseoutTone, string> = { ok: "pill-ok", warn: "pill-war
 
 /** A row born from a closing in the ledger (old rows from before were typed or imported). */
 function isBorn(e?: CloseoutEntryView | null): boolean {
-  return e?.source === "painting" || e?.source === "shotblast";
+  return !!e && BORN_SOURCES.includes(e.source);
 }
 
 /** A merged line's day — or its first and last day, when the same MO's
@@ -742,7 +743,7 @@ export function CloseoutClient({
         {entries.length === 0 ? (
           <TableEmpty
             title={day === "all" ? "No rows logged yet" : singleDayOf(day) ? `Nothing logged on ${formatDate(singleDayOf(day))}` : `Nothing logged ${closeoutScopeLabel(day)}`}
-            hint="Rows come in from the floor's closings (painting, shot blast) — or ask the assistant to add them."
+            hint="Rows come in from the floor's closings (transformers: Delivered · LV: painting) — or ask the assistant to add them."
             action={elsewhereLink || undefined}
           />
         ) : picked.length === 0 ? (

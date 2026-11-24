@@ -13,4 +13,4 @@ A record that names its own day (a machine card, a photo read) counts on that da
 The recording windows that once moved a morning's records to the night shift of the working day before are gone, with their card under Admin → Settings (and the Settings page, which held nothing else); `Settings.recordWindows` and `Settings.nightRecordUntil` stay in the table, read by nothing.
 The older rows keep the shift they were recorded with (`HandoverEntry.shift`, S9 day | S11 night); the log no longer shows or sets it.
 Delivered rows (both lines) are edited and deleted here like any other row, under the same chain guard; the Delivered rows once entered from the transfer notes are ordinary rows now.
-A closing (a painting, the core's shot blast) has its row on the Close-out log (feature 7): an edit or a delete here takes its pieces off that row, and a row marked Done keeps them, said in the notice after the save.
+A closing (a transformer's delivery, an LV painting) has its row on the Close-out log (feature 7): an edit or a delete here takes its pieces off that row, and a row marked Done keeps them, said in the notice after the save.

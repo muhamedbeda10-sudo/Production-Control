@@ -133,10 +133,10 @@ export interface CloseoutEntryView {
    *  row reads its root's), or on an old typed / imported row its own. Null
    *  when the closing is gone. recordedBy is whoever changed the row LAST. */
   by: string | null;
-  /** painting | shotblast — the closing that wrote the row (it starts with no
-   *  MO); manual | import only on old rows from before the log was fed by the
-   *  closings. A painting / shot-blast row was
-   *  born from a closing in the ledger and starts with no MO. */
+  /** delivered (a transformer's) | painting (an LV row's; a transformer's
+   *  before 24 Nov 2026) | shotblast (the core's, before then) — the closing
+   *  that wrote the row, which starts with no MO; manual | import only on old
+   *  rows from before the log was fed by the closings. */
   source: string;
   /** The FG-CODE was composed (part code + BOM), not copied from an earlier
    *  row — check it before booking. */

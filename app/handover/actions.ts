@@ -191,7 +191,7 @@ export async function bulkSetHandoverDate(formData: FormData): Promise<ActionRes
     }
     for (const [note, ids] of byNote) await tx.handoverEntry.updateMany({ where: { id: { in: ids } }, data: { date, note } });
     for (const e of entries) {
-      await syncMirroredCloseoutLog(tx, e.id, { qty: e.qty, date, item: e.item });
+      await syncMirroredCloseoutLog(tx, e.id, { qty: e.qty, was: e.qty, date, item: e.item });
     }
   }, { timeout: 60_000 });
   revalidateEverywhere();

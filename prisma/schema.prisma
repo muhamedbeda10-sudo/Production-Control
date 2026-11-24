@@ -2049,8 +2049,9 @@ model CloseoutEntry {
   doneAt     DateTime? // when the status was moved to Done; null while it is not
   recordedBy String?
   // Where the row came from: typed (manual), the office's sheet (import), or
-  // born from a closing in the ledger — a painting row (painting) or the
-  // core's shot blast (shotblast). A born row carries its ledger entry's id
+  // born from a closing in the ledger — a transformer's delivery (delivered),
+  // an LV painting (painting); before 24 Nov 2026 a transformer's painting
+  // (painting) or the core's shot blast (shotblast). A born row carries its ledger entry's id
   // and an EMPTY closeoutMo: the ERP's number is not ours to know, the clerk types it.
   source     String    @default("manual")
   ledgerId   Int?      @unique
