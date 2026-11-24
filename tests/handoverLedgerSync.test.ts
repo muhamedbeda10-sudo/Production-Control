@@ -38,7 +38,7 @@ const returnDeletes: Record<string, unknown>[] = [];
 
 /** The Close-out row linked to the ledger row under test, if any — a painting
  *  record's row on the Close-out log follows the record while it is untouched. */
-let closeoutRow: { id: number; closeoutMo: string; status: string; _count: { notes: number } } | null = null;
+let closeoutRow: { id: number; qty?: number; closeoutMo: string; status: string; _count: { notes: number } } | null = null;
 
 const paintRow = {
   id: 7, dept: "Painting", bom: "25301", mo: "MO/1", item: "TN", qty: 3, note: null, date: new Date("2026-09-01T00:00:00Z"),
@@ -78,9 +78,9 @@ beforeEach(() => {
   );
 });
 
-const untouched = { id: 40, closeoutMo: "", status: "MO to be close", _count: { notes: 0 } };
-const worked = { id: 40, closeoutMo: "SF01/MO/1", status: "MO to be close", _count: { notes: 0 } };
-const done = { id: 40, closeoutMo: "SF01/MO/1", status: "Done", _count: { notes: 1 } };
+const untouched = { id: 40, qty: 3, closeoutMo: "", status: "MO to be close", _count: { notes: 0 } };
+const worked = { id: 40, qty: 3, closeoutMo: "SF01/MO/1", status: "MO to be close", _count: { notes: 0 } };
+const done = { id: 40, qty: 3, closeoutMo: "SF01/MO/1", status: "Done", _count: { notes: 1 } };
 let splitKids: { id: number; status: string }[] = [];
 
 describe("the row's Close-out row follows it", () => {

@@ -164,11 +164,13 @@ export function isPaintExempt(x: string): boolean {
   return (PAINT_EXEMPT as readonly string[]).includes(x);
 }
 
-/** A record that closes a component — its painting, or the core's shot
- *  blast. Taking such pieces back lowers the order's own records rather than
- *  writing a negative row (lib/server/takeBack.ts). */
+/** A record whose take-back lowers the order's own records rather than
+ *  writing a negative row (lib/server/takeBack.ts), so the Close-out log rows
+ *  born of it follow: a transformer component's delivery (its closing since
+ *  24 Nov 2026), and its finish — painting, the core's shot blast — whose
+ *  older rows on the log were born of it; an LV row's painting. */
 export function isClosingStage(dept: string, item: string): boolean {
-  return dept === finishDeptOf(item);
+  return dept === finishDeptOf(item) || (dept === DELIVERED_STAGE && isItem(item));
 }
 
 /** Why a stage cannot take a component at all — the core frame is shot

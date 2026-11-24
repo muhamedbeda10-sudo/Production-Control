@@ -1,17 +1,56 @@
 import { describe, expect, it } from "vitest";
-import { allocationOfNote, familyToLower, followsLedgerDown, isUntouched, mirrorFgCode, mirrorSource, sameProduct } from "./closeoutMirror";
+import { allocationOfNote, deliveredToLog, familyToLower, followedQty, followsLedgerDown, isUntouched, mirrorFgCode, mirrorSource, sameProduct } from "./closeoutMirror";
+import { LV_ITEMS } from "./meterBox";
+import { isClosingStage } from "./constants";
 
 describe("mirrorSource", () => {
-  it("is painting for any painted component, shot blast for the core only", () => {
-    expect(mirrorSource("Painting", "TN")).toBe("painting");
-    expect(mirrorSource("Painting", "TC")).toBe("painting");
-    expect(mirrorSource("ShotBlast", "CF")).toBe("shotblast");
+  it("is a transformer component's delivery — the core's included — and nothing at its painting or shot blast", () => {
+    expect(mirrorSource("Delivered", "TN")).toBe("delivered");
+    expect(mirrorSource("Delivered", "TC")).toBe("delivered");
+    expect(mirrorSource("Delivered", "CF")).toBe("delivered");
+    expect(mirrorSource("Painting", "TN")).toBeNull();
+    expect(mirrorSource("Painting", "TC")).toBeNull();
+    expect(mirrorSource("ShotBlast", "CF")).toBeNull();
     expect(mirrorSource("ShotBlast", "TN")).toBeNull();
     expect(mirrorSource("Welding", "TN")).toBeNull();
     expect(mirrorSource("Cut", "CF")).toBeNull();
-  });
-  it("is nothing for painting on the core frame — that component skips the booth, so such a row is a mistake, not a close", () => {
     expect(mirrorSource("Painting", "CF")).toBeNull();
+  });
+  it("is an LV row's painting, as before — never its delivery", () => {
+    for (const item of LV_ITEMS) {
+      expect(mirrorSource("Painting", item)).toBe("painting");
+      expect(mirrorSource("Delivered", item)).toBeNull();
+      expect(mirrorSource("Bending", item)).toBeNull();
+    }
+  });
+});
+
+describe("deliveredToLog", () => {
+  it("logs the whole delivery when nothing of the order × component is on the log", () => {
+    expect(deliveredToLog(4, 4, 0)).toBe(4);
+    expect(deliveredToLog(3, 7, 4)).toBe(3);
+  });
+  it("logs nothing of pieces painted before the switch and already on the log", () => {
+    expect(deliveredToLog(4, 4, 10)).toBe(0);
+    expect(deliveredToLog(6, 10, 10)).toBe(0);
+  });
+  it("logs only what is beyond the log, never more than the delivery", () => {
+    expect(deliveredToLog(5, 12, 10)).toBe(2);
+    expect(deliveredToLog(5, 20, 0)).toBe(5);
+  });
+});
+
+describe("followedQty", () => {
+  it("follows the closing's new quantity when the row holds all of it", () => {
+    expect(followedQty(5, 3, 5)).toBe(3);
+    expect(followedQty(5, 8, 5)).toBe(8);
+    expect(followedQty(5, 5, undefined)).toBe(5);
+  });
+  it("moves a row born short by the change only, within 0 and the closing", () => {
+    expect(followedQty(2, 3, 5)).toBe(0);
+    expect(followedQty(2, 4, 5)).toBe(1);
+    expect(followedQty(2, 7, 5)).toBe(4);
+    expect(followedQty(2, 5, 5)).toBe(2);
   });
 });
 
@@ -86,5 +125,22 @@ describe("allocationOfNote", () => {
     expect(allocationOfNote("linked SF01/MO/1 and set its quantity producing 0 → 2 of 5.")).toBeNull();
     expect(allocationOfNote("PF01/MO/46905 QTY 1")).toBeNull();
     expect(allocationOfNote("SF01/MO/1 QTY 0")).toBeNull();
+  });
+});
+
+describe("isClosingStage", () => {
+  it("lowers the order's own rows on a transformer delivery taken back, and on its finish (older rows on the log)", () => {
+    expect(isClosingStage("Delivered", "TN")).toBe(true);
+    expect(isClosingStage("Delivered", "CF")).toBe(true);
+    expect(isClosingStage("Painting", "TN")).toBe(true);
+    expect(isClosingStage("ShotBlast", "CF")).toBe(true);
+    expect(isClosingStage("ShotBlast", "TN")).toBe(false);
+    expect(isClosingStage("Welding", "TN")).toBe(false);
+  });
+  it("keeps an LV row's painting its closing and its delivery a plain row", () => {
+    for (const item of LV_ITEMS) {
+      expect(isClosingStage("Painting", item)).toBe(true);
+      expect(isClosingStage("Delivered", item)).toBe(false);
+    }
   });
 });

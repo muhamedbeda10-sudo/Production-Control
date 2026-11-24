@@ -4,15 +4,16 @@ import { isItem } from "@/lib/domain/constants";
 import { isLvItem, isLvPartItem, mbBoxesClosed } from "@/lib/domain/meterBox";
 import { readLvUnit } from "./lvUnit";
 import { REASON_NOTES, addTrailNote } from "@/lib/server/closeoutNotes";
-import { MIRROR_STATUS, QTY_EPS, allocationOfNote, familyToLower, followsLedgerDown, isUntouched, mirrorFgCode, mirrorSource, sameProduct } from "@/lib/domain/closeoutMirror";
-import { ITEM_PART } from "@/lib/domain/constants";
+import { MIRROR_STATUS, QTY_EPS, allocationOfNote, deliveredToLog, familyToLower, followedQty, followsLedgerDown, isUntouched, mirrorFgCode, mirrorSource, sameProduct } from "@/lib/domain/closeoutMirror";
+import { DELIVERED_STAGE, ITEM_PART, SHOTBLAST_STAGE } from "@/lib/domain/constants";
 import { round3 } from "@/lib/domain/material";
-import { bomOfFgCode, isDoneStatus } from "@/lib/domain/closeout";
+import { bomOfFgCode, isCancelledStatus, isDoneStatus } from "@/lib/domain/closeout";
 import { UserError } from "@/lib/server/errors";
 
-// The ledger → Close-out log bridge. Every place that writes a Painting or
-// ShotBlast row to the ledger calls `mirrorLedgerToCloseoutLog` inside the same
-// transaction, so a closing and its Close-out row are one write. The two edit
+// The ledger → Close-out log bridge. Every place that writes a closing to the
+// ledger — a transformer's Delivered, an LV painting — calls
+// `mirrorLedgerToCloseoutLog` inside the same transaction, so a closing and
+// its Close-out row are one write. The two edit
 // paths of the Daily Logs call `syncMirroredCloseoutLog`, which moves a row nobody
 // has touched yet with every edit — once the clerk has typed
 // the ERP's MO, moved the status or noted something, the row is the office's
@@ -67,6 +68,10 @@ export async function mirrorLedgerToCloseoutLog(tx: Prisma.TransactionClient, le
   // under — refused, and the record's transaction rolls back with it
   if (!(ledger.mo ?? "").trim()) throw new UserError(`A ${ITEM_PART[ledger.item].product} closing must name the MO it was made for — record it on the floor, on its MO.`);
   const { product } = ITEM_PART[ledger.item];
+  // a delivery logs only what of the order × component is not on the log yet
+  // (rows its painting or shot blast wrote before the closing moved to Delivered)
+  const qty = deliveredToLog(ledger.qty, await deliveredTotalOf(tx, ledger.mo!, ledger.item), await onLogOf(tx, ledger.mo!, ledger.item, ledger.id));
+  if (!(qty > 0)) return;
 
   // the last row of the same SOI and product knows the part's real FG-CODE
   let prior: string | null = null;
@@ -91,11 +96,34 @@ export async function mirrorLedgerToCloseoutLog(tx: Prisma.TransactionClient, le
   await tx.closeoutEntry.create({
     data: {
       line: order?.line ?? "TR",
-      date: ledger.date, soi, fgCode: fg.fgCode, product, closeoutMo: "", qty: ledger.qty,
+      date: ledger.date, soi, fgCode: fg.fgCode, product, closeoutMo: "", qty,
       status: MIRROR_STATUS, doneAt: null, recordedBy: by,
       source, ledgerId: ledger.id, fgGuessed: fg.guessed,
     },
   });
+}
+
+/** What is delivered of an order × component — the ledger's Delivered rows, the one being written included. */
+async function deliveredTotalOf(tx: Prisma.TransactionClient, mo: string, item: string): Promise<number> {
+  return (await tx.handoverEntry.aggregate({ where: { mo, item, dept: DELIVERED_STAGE }, _sum: { qty: true } }))._sum.qty ?? 0;
+}
+
+/** What of an order × component the Close-out log already holds, not
+ *  cancelled: the rows born of its closings — its deliveries, and its
+ *  painting or the core's shot blast from before the closing moved to
+ *  Delivered — with the rows split off them, and the Done rows kept after
+ *  their closing was deleted. `except`: the closing being written. */
+async function onLogOf(tx: Prisma.TransactionClient, mo: string, item: string, except: number): Promise<number> {
+  const ledgers = await tx.handoverEntry.findMany({
+    where: { mo, item, dept: { in: [DELIVERED_STAGE, "Painting", SHOTBLAST_STAGE] }, id: { not: except } },
+    select: { id: true },
+  });
+  const [roots, kept] = await Promise.all([
+    ledgers.length ? tx.closeoutEntry.findMany({ where: { ledgerId: { in: ledgers.map((l) => l.id) } }, select: { id: true, qty: true, status: true } }) : [],
+    tx.closeoutEntry.findMany({ where: { ledgerId: null, splitFromId: null, orderMo: mo, orderItem: item }, select: { id: true, qty: true, status: true } }),
+  ]);
+  const kids = roots.length ? await splitDescendants(tx, roots.map((r) => r.id), { skids: false }) : [];
+  return [...roots, ...kids, ...kept].filter((r) => !isCancelledStatus(r.status)).reduce((n, r) => n + r.qty, 0);
 }
 
 /** What a ledger change left on the Close-out log that it could not take with
@@ -120,7 +148,7 @@ export async function syncMirroredCloseoutLog(
 ): Promise<MirrorFollow> {
   const row = await tx.closeoutEntry.findUnique({
     where: { ledgerId },
-    select: { id: true, closeoutMo: true, status: true, _count: { select: { notes: { where: REASON_NOTES } } } },
+    select: { id: true, qty: true, closeoutMo: true, status: true, _count: { select: { notes: { where: REASON_NOTES } } } },
   });
   if (!row) return FOLLOWED;
   const untouched = isUntouched({ closeoutMo: row.closeoutMo, status: row.status, notes: row._count.notes });
@@ -162,7 +190,14 @@ export async function syncMirroredCloseoutLog(
     return FOLLOWED;
   }
   if (!untouched) return change.was !== undefined && change.qty < change.was ? lowerWorkedRows(tx, row.id, change.was - Math.max(0, change.qty)) : FOLLOWED;
-  await tx.closeoutEntry.update({ where: { id: row.id }, data: { qty: change.qty, ...(change.date ? { date: change.date } : {}) } });
+  // by the change, not to the closing's quantity: a delivery born short (part
+  // of it was on the log already) stays short by as much
+  const qty = followedQty(row.qty, change.qty, change.was);
+  if (!(qty > 0)) {
+    await cancelMirror(tx, row.id, "The daily-log record this row was born from was lowered — its pieces went with it.");
+    return FOLLOWED;
+  }
+  await tx.closeoutEntry.update({ where: { id: row.id }, data: { qty, ...(change.date ? { date: change.date } : {}) } });
   return FOLLOWED;
 }
 

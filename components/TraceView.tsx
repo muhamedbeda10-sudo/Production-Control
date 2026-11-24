@@ -522,7 +522,8 @@ function Card({ title, sub, actions, children }: { title: string; sub?: string; 
 }
 
 /** What of this order reached the Close-out log: every row born from its
- *  painting / shot-blast closings, with the ERP's MO the clerk typed (the child
+ *  closings (a transformer's deliveries — its painting / shot blast before
+ *  24 Nov 2026 — an LV order's paintings), with the ERP's MO the clerk typed (the child
  *  MO), and whether it is closed. */
 function OnCloseout({ rows }: { rows: TraceCloseoutRow[] }) {
   const sheet = useSheet(rows, CLOSEOUT_COLS);

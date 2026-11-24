@@ -119,7 +119,7 @@ export async function spreadLooseOutput(bom: string, by: string | null, may: (de
         },
       });
       // its Close-out row (untouched — a worked one never splits) follows the new quantity
-      await syncMirroredCloseoutLog(tx, r.id, { qty: keep, item: r.item });
+      await syncMirroredCloseoutLog(tx, r.id, { qty: keep, was: r.qty, item: r.item });
       for (const part of rest) {
         if (!part) continue;
         const made = await tx.handoverEntry.create({

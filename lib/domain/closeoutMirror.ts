@@ -1,30 +1,53 @@
-import { ITEM_PART, SHOTBLAST_STAGE, isPaintExempt, type Item } from "@/lib/domain/constants";
+import { DELIVERED_STAGE, ITEM_PART, isItem, type Item } from "@/lib/domain/constants";
 import { productSeries } from "@/lib/domain/closeoutStats";
 import { isCancelledStatus, isDoneStatus } from "@/lib/domain/closeout";
-import { boxRowsToLower } from "@/lib/domain/meterBox";
+import { boxRowsToLower, isLvItem } from "@/lib/domain/meterBox";
 
-// A closing in the ledger → a row on the Close-out log. Painting is the last stage
-// of every painted component and shot blast the last of the core, so the
-// moment one of them is recorded, the office has a close-out manufacturing order
-// to close for exactly that many pieces. The row is born here with what the
+// A closing in the ledger → a row on the Close-out log. The moment a closing is
+// recorded, the office has a close-out manufacturing order to close for
+// exactly that many pieces. A transformer component closes when it is
+// DELIVERED (Floor → Delivered) — what is handed on, not what left the paint
+// booth or the shot blast; an LV panel or meter box closes at its painting.
+// The row is born here with what the
 // ledger knows — day, SOI, product, qty — and an EMPTY MO: the ERP's number is
 // the ERP's, the clerk types it. The FG-CODE is copied from the last row of the
 // same SOI and product when there is one (a top cover's code carries its own
 // drawing number, which only an earlier row knows); otherwise it is composed
 // from the part code and the transformer's BOM and flagged as a guess.
 
-export type CloseoutSource = "manual" | "import" | "painting" | "shotblast";
+/** "painting" | "shotblast" are the transformers' rows from before
+ *  24 Nov 2026 (and an LV painting's still); "delivered" a transformer's since. */
+export type CloseoutSource = "manual" | "import" | "painting" | "shotblast" | "delivered";
+
+/** The rows born of a closing — the rest were typed or imported. */
+export const BORN_SOURCES: readonly string[] = ["painting", "shotblast", "delivered"];
 
 /** The default status a born row starts in — the clerk's "still to close". */
 export const MIRROR_STATUS = "MO to be close";
 
-/** Which closing a ledger row is, or null when it is not one: painting of
- *  any component, or the core's shot blast. */
-export function mirrorSource(dept: string, item: string): Extract<CloseoutSource, "painting" | "shotblast"> | null {
-  // the core is never painted: a Painting row on it is no closing (and is refused where it is typed)
-  if (dept === "Painting") return isPaintExempt(item) ? null : "painting";
-  if (dept === SHOTBLAST_STAGE && isPaintExempt(item)) return "shotblast";
+/** Which closing a ledger row is, or null when it is not one: a transformer
+ *  component's delivery, an LV panel's or meter box part's painting. */
+export function mirrorSource(dept: string, item: string): Extract<CloseoutSource, "painting" | "delivered"> | null {
+  if (isLvItem(item)) return dept === "Painting" ? "painting" : null;
+  if (isItem(item)) return dept === DELIVERED_STAGE ? "delivered" : null;
   return null;
+}
+
+/** The pieces a transformer delivery puts on the Close-out log: what is
+ *  delivered of the order × component (this delivery included) beyond what its
+ *  rows there already hold — the rows painting and shot blast wrote before
+ *  the closing moved to Delivered among them, so a piece painted then and
+ *  delivered now is never logged twice. Never more than the delivery itself. */
+export function deliveredToLog(qty: number, deliveredTotal: number, onLog: number): number {
+  return thousandths(Math.max(0, Math.min(qty, deliveredTotal - onLog)));
+}
+
+/** An untouched row's new quantity when its closing went from `was` to `qty`:
+ *  the change itself, so a delivery born short (part of it was on the log
+ *  already) stays short by as much — never above the closing, never below 0. */
+export function followedQty(rowQty: number, qty: number, was: number | undefined): number {
+  if (was === undefined) return qty;
+  return thousandths(Math.max(0, Math.min(qty, rowQty + (qty - was))));
 }
 
 /** The FG-CODE for a born row: the prior row's when one exists and is of

@@ -10,7 +10,8 @@ import { LV_ITEMS, boxRowsToLower, isLvPartItem } from "@/lib/domain/meterBox";
 import { readLvUnit } from "@/lib/server/lvUnit";
 
 // Taking pieces back on the floor when the record carries more than a number:
-// a closing (Painting, the core's Shot Blast) has its row on the Close-out log. A
+// a closing (a transformer's Delivered, an LV painting; a transformer's
+// painting or core shot blast from before 24 Nov 2026) has its row on the Close-out log. A
 // negative row would leave it behind, so the floor's correction lowers the
 // order's own records instead — newest first — and the Close-out row follows each
 // row, exactly as the admin's edit

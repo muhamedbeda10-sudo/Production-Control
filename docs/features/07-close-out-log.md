@@ -5,7 +5,11 @@ Its columns are Date · SOI# · BOM · Product · MO# · Parent MO · QTY · By 
 
 ## Where the rows come from
 
-A row is born from a closing on the floor: a painting record (any painted component, an LV panel or a meter box) or the core frame's shot blast (`lib/server/closeoutMirror.ts`).
+A row is born from a closing on the floor (`lib/server/closeoutMirror.ts`):
+- **Transformers:** a delivery recorded on Floor → Delivered, every component the core included. Painting and shot blast write no row.
+- **LV:** a painting record (an LV panel, or a meter box part).
+
+Until 24 Nov 2026 a transformer's painting (and the core's shot blast) wrote the row. Those rows stay, and a delivery logs only what of its order and component the log does not already hold, so a piece painted before then and delivered after is never logged twice.
 It carries the day, SOI, product, quantity and the order it was closed on, with an empty MO#.
 The FG-CODE is copied from the last row of the same SOI and product, or composed from the part code and the BOM and flagged as a guess until someone saves the row.
 A meter box part's painting writes a row only for the boxes it completes.
