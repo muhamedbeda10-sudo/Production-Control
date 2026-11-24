@@ -1,4 +1,4 @@
-import { ITEMS, STAGE_DONE_WORD, TRACKER_STAGE_ORDER, isPaintExempt, stageValue, type Item, type TrackerStage } from "./constants";
+import { ITEMS, STAGE_DONE_WORD, TRACKER_STAGE_ORDER, finishDeptOf, isPaintExempt, stageValue, type Item, type TrackerStage } from "./constants";
 import { LV_STAGES, lvStageOf, type LvState } from "./lv";
 import type { ItemProgress } from "./trackerView";
 
@@ -24,6 +24,26 @@ export function masterProgress(row: MasterSummaryRow): "complete" | "inprogress"
   if (row.required > 0 && row.complete >= row.required) return "complete";
   if (row.complete > 0 || ITEMS.some((it) => row.items[it].cut > 0 || row.items[it].weld > 0)) return "inprogress";
   return "notstarted";
+}
+
+/**
+ * Whether an order is done at the stages picked in the Dept filter — every
+ * component it needs is through each of them in full (its in-house share:
+ * the order less what is outsourced). The core frame is never painted, so
+ * Painting asks nothing of it. With nothing picked it is the order's last
+ * making stage — painting, the core's shot blast. "Hide finished" leaves these
+ * orders out, so a department's view lists only what it still owes.
+ */
+export function masterDoneAt(row: MasterSummaryRow, stages: readonly string[]): boolean {
+  const asked = (it: Item) => row.items[it].eligible && !row.items[it].excluded && row.items[it].osp < row.required;
+  const items = ITEMS.filter(asked);
+  if (row.required <= 0 || items.length === 0) return false;
+  return items.every((it) => {
+    const c = row.items[it];
+    const target = Math.max(0, row.required - c.osp);
+    const picked = stages.length > 0 ? stages : [finishDeptOf(it)];
+    return picked.every((st) => (st === "Painting" && isPaintExempt(it)) || stageValue(c, st) >= target);
+  });
 }
 
 /** Closed orders pile up month after month: the tracker page sends them only

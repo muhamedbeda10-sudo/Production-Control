@@ -189,17 +189,28 @@ export function FloorList({ data, canEdit, tools }: {
   }, [barred, part, firstOrder]);
   // Fabrication's page reads as three tables — due today, the backlog, and the
   // rest of the open orders no plan asks by today — each under its own head
-  const sectioned = useMemo((): { l: FloorLine; head?: { section: (typeof FAB_SECTIONS)[number]; count: number; waiting: number } }[] => {
+  // each table folds from its head (›); Not scheduled — every open order's
+  // rest, a long list — starts folded, and the choice is kept while the tab is open
+  const [foldSaved, setFold] = useSavedFilter(`${saved}.folded`);
+  const folded = useMemo(() => new Set((foldSaved || "other").split(",").filter(Boolean)), [foldSaved]);
+  const toggleFold = (section: string) => {
+    const next = new Set(folded);
+    if (next.has(section)) next.delete(section); else next.add(section);
+    // "-" keeps "everything open" apart from the default (Not scheduled folded)
+    setFold([...next].join(",") || "-");
+  };
+  const sectioned = useMemo((): { l: FloorLine; head?: { section: (typeof FAB_SECTIONS)[number]; count: number; waiting: number; open: boolean } }[] => {
     if (!plan) return shown.map((l) => ({ l }));
-    const out: { l: FloorLine; head?: { section: (typeof FAB_SECTIONS)[number]; count: number; waiting: number } }[] = [];
+    const out: { l: FloorLine; head?: { section: (typeof FAB_SECTIONS)[number]; count: number; waiting: number; open: boolean } }[] = [];
     for (const section of FAB_SECTIONS) {
       const ls = shown.filter((l) => (l.section ?? "today") === section);
       if (ls.length === 0) continue;
-      out.push({ l: ls[0], head: { section, count: ls.length, waiting: ls.reduce((n, x) => n + x.waiting, 0) } });
-      for (const l of ls) out.push({ l });
+      const open = !folded.has(section);
+      out.push({ l: ls[0], head: { section, count: ls.length, waiting: ls.reduce((n, x) => n + x.waiting, 0), open } });
+      if (open) for (const l of ls) out.push({ l });
     }
     return out;
-  }, [shown, plan]);
+  }, [shown, plan, folded]);
   // whether the bar narrows the lines — the cards' figures are then narrowed with them
   const barOn = q.trim() !== "" || description !== "" || minWait > 0 || urgent || held || todayOnly;
   const narrowed = barOn || part !== "";
@@ -430,8 +441,17 @@ export function FloorList({ data, canEdit, tools }: {
                 if (head) return (
                   <tr key={`section|${head.section}`} className="floor-section">
                     {/* a cell across the row — a phone's card list draws it full width too */}
-                    <td colSpan={cols} className="!text-start p-2 text-xs font-bold uppercase tracking-wide text-muted bg-surface-2">
-                      {FAB_SECTION_LABEL[head.section]} <span className="tabnum font-semibold normal-case">· {head.count} line{head.count === 1 ? "" : "s"}{head.waiting > 0 ? ` · ${head.waiting} to cut` : ""}</span>
+                    <td colSpan={cols} className="!text-start p-0 bg-surface-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleFold(head.section)}
+                        aria-expanded={head.open}
+                        className="w-full flex items-center gap-1.5 p-2 text-xs font-bold uppercase tracking-wide text-muted hover:text-foreground text-start cursor-pointer"
+                        title={head.open ? "Fold this table" : "Open this table"}
+                      >
+                        <ChevronRight size={14} className={`shrink-0 transition-transform duration-150 ${head.open ? "rotate-90" : ""}`} aria-hidden />
+                        {FAB_SECTION_LABEL[head.section]} <span className="tabnum font-semibold normal-case">· {head.count} line{head.count === 1 ? "" : "s"}{head.waiting > 0 ? ` · ${head.waiting} to cut` : ""}</span>
+                      </button>
                     </td>
                   </tr>
                 );
