@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  absentOf, attendanceDept, attendanceHours, attendanceIssue, attendanceWarning, cellQty, dailyLvIssue, dailyLvItem, dailyReadOfAi, dailyTrIssue, dayInText,
+  absentOf, attendanceDept, dayManpower, attendanceHours, attendanceIssue, attendanceWarning, cellQty, dailyLvIssue, dailyLvItem, dailyReadOfAi, dailyTrIssue, dayInText,
   lvPartOfName, lvSaveOrder, lvStepWord, readDailySheet, trItemWord, trSaveOrder, trStageWord, type DailyLvOrder, type SheetGrid,
 } from "./dailySheet";
 import type { PhotoOrder } from "./photoOutput";
@@ -152,5 +152,18 @@ describe("dailyReadOfAi", () => {
     expect(r.sheetDate).toBe("2026-11-23");
     expect(r.notes).toHaveLength(1);
     expect(dailyReadOfAi({ sheetDate: "2026-12-01" }, "2026-11-24").sheetDate).toBeNull();
+  });
+});
+
+describe("dayManpower", () => {
+  it("keeps the figure the day was recorded with", () => {
+    expect(dayManpower({ source: "sheet", roster: 37, listed: 30 })).toBe(37);
+    expect(dayManpower({ source: "manual", roster: 12, listed: 0 })).toBe(12);
+    expect(dayManpower({ source: "roster", roster: 9, listed: 10 })).toBe(9);
+  });
+  it("takes the registered workers for a day not recorded yet", () => {
+    expect(dayManpower({ source: null, roster: null, listed: 32 })).toBe(32);
+    expect(dayManpower({ source: "manual", roster: null, listed: 28 })).toBe(28);
+    expect(dayManpower({ source: null, roster: null, listed: 0 })).toBeNull();
   });
 });

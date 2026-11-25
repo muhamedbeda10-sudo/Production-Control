@@ -435,6 +435,13 @@ export function attendanceHours(a: Pick<DailyAttendance, "present" | "overtime">
 export const absentOf = (a: Pick<DailyAttendance, "roster" | "present" | "absent">): number | null =>
   a.absent ?? (a.roster !== null ? Math.max(0, a.roster - a.present) : null);
 
+/** A department's man-power on the Shifts tab — not typed there: the figure
+ *  the day was recorded with (the daily report, an earlier save, or its
+ *  worker-by-worker rows), else the active workers registered in the
+ *  department (Workers). Null when neither is known. */
+export const dayManpower = (r: { source: string | null; roster: number | null; listed: number }): number | null =>
+  r.source && r.roster !== null ? r.roster : r.listed > 0 ? r.listed : null;
+
 /** Why a department's attendance cannot be saved — null when it can. `depts`: the roster departments this person records. */
 export function attendanceIssue(a: Pick<DailyAttendance, "dept" | "present" | "roster" | "absent" | "overtime">, depts: readonly string[]): string | null {
   if (!a.dept) return "The app keeps no attendance for this department.";

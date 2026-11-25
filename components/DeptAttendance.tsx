@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, TriangleAlert } from "lucide-react";
 import { saveDeptAttendance } from "@/app/shifts/actions";
-import { absentOf, attendanceDeptLabel, attendanceHours, attendanceIssue, attendanceWarning } from "@/lib/domain/dailySheet";
+import { absentOf, attendanceDeptLabel, attendanceHours, attendanceIssue, attendanceWarning, dayManpower } from "@/lib/domain/dailySheet";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { DeptDayData, DeptDayRow } from "@/lib/server/deptAttendance";
 
@@ -13,14 +13,15 @@ import type { DeptDayData, DeptDayRow } from "@/lib/server/deptAttendance";
 // absent and the people on overtime, with the man-hours they make and the
 // line's total. Typed here, or uploaded with the report on the Plan Tracker
 // (components/DailySheetImport.tsx) — the same figures either way
-// (lib/server/deptAttendance.ts).
+// (lib/server/deptAttendance.ts). The man-power is not typed here: it is the
+// workers registered in the department (Workers), or the figure the day was
+// recorded with (dayManpower) — the server takes the same, never the page's.
 
-type Draft = { roster: string; present: string; absent: string; overtime: string };
+type Draft = { present: string; absent: string; overtime: string };
 
 const num = (s: string): number | null => (s.trim() === "" ? null : Math.max(0, Math.trunc(Number(s) || 0)));
 const txt = (n: number | null) => (n === null ? "" : String(n));
 const draftOf = (r: DeptDayRow): Draft => ({
-  roster: txt(r.roster ?? (r.listed || null)),
   present: txt(r.present),
   absent: r.source ? txt(r.absent) : "",
   overtime: r.source ? txt(r.overtime) : "",
@@ -41,12 +42,12 @@ export function DeptAttendance({ data, editableDepts, depts }: { data: DeptDayDa
 
   const valuesOf = (r: DeptDayRow) => {
     const d = drafts[r.dept];
-    const roster = num(d.roster), present = num(d.present) ?? 0;
+    const roster = dayManpower(r), present = num(d.present) ?? 0;
     return { dept: r.dept, roster, present, absent: num(d.absent), overtime: num(d.overtime) ?? 0 };
   };
   const changed = (r: DeptDayRow) => {
     const a = draftOf(r), b = drafts[r.dept];
-    return a.roster !== b.roster || a.present !== b.present || a.absent !== b.absent || a.overtime !== b.overtime;
+    return a.present !== b.present || a.absent !== b.absent || a.overtime !== b.overtime;
   };
   // a department is sent once its present is typed and something moved
   const toSave = shown.filter((r) => editableDepts.includes(r.dept) && drafts[r.dept].present.trim() !== "" && changed(r));
@@ -85,7 +86,7 @@ export function DeptAttendance({ data, editableDepts, depts }: { data: DeptDayDa
               <thead className="bg-brand-fill text-xs text-white">
                 <tr>
                   <th className="p-2 text-left">Department</th>
-                  <th className="p-2 text-center">Total Man-Power</th>
+                  <th className="p-2 text-center" title="From the workers registered in each department (Workers) — not typed here">Total Man-Power</th>
                   <th className="p-2 text-center">Present</th>
                   <th className="p-2 text-center">Absent</th>
                   <th className="p-2 text-center" title={`People who stayed for overtime — each ${hrs.overtime} h (Settings)`}>Overtime</th>
@@ -110,7 +111,7 @@ export function DeptAttendance({ data, editableDepts, depts }: { data: DeptDayDa
                   return (
                     <tr key={r.dept} className="border-t align-top">
                       <td className="p-2 font-semibold">{attendanceDeptLabel(r.dept)}</td>
-                      {cell("roster")}
+                      <td className="p-2 text-center font-semibold tabnum" title="From Workers — not typed here">{v.roster ?? "—"}</td>
                       {cell("present")}
                       {cell("absent", filled && v.roster !== null ? String(Math.max(0, v.roster - v.present)) : "")}
                       {cell("overtime", "0")}
