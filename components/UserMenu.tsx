@@ -14,12 +14,14 @@ import { removeAvatar, setAvatar } from "@/app/profile/actions";
 // signed in, their photo, what's new in the app, dark mode, installing the
 // app, and signing out.
 
-/** A person's photo in a circle, or their initials on their colour. */
+/** A person's photo in a circle, or their initials on their colour — also
+ *  when the photo cannot be loaded (an address left from the old Blob store). */
 export function Avatar({ id, name, url, size = 32 }: { id: number; name: string; url?: string | null; size?: number }) {
   const box = { width: size, height: size };
-  if (url) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (url && failed !== url) {
     // eslint-disable-next-line @next/next/no-img-element -- runtime uploads
-    return <img src={url} alt={name} style={box} className="shrink-0 rounded-full object-cover bg-surface-2" />;
+    return <img src={url} alt={name} style={box} onError={() => setFailed(url)} className="shrink-0 rounded-full object-cover bg-surface-2" />;
   }
   return (
     <span

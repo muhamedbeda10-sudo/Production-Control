@@ -1,5 +1,6 @@
-# نظام تخطيط ومتابعة الإنتاج — Transformer Production Planning & Tracking
+# نظام متابعة الإنتاج — Production Control
 
+Production planning and tracking for the plant's two lines: the **transformers (TR)** and the **LV panels and meter boxes (LV)**, at https://atc.bedaaps.tech.
 A Next.js replacement for the `Production_Master_Excel.xlsm` VBA system.
 English UI and data values (`lang="en"`, left to right); Arabic appears only where the assistant answers in it.
 The attached VBA modules (`modShared`/`modUtil`, `modBoms`, `modCut`, `modWeld`, `modTracker`, `modReport`, `ImportWeek`) are the source of truth; their logic is ported into pure, unit-tested TypeScript in `lib/domain/` and validated against the workbook.
@@ -21,13 +22,22 @@ Seeding is idempotent: it wipes and reloads every table, so it is for a developm
 Production runs on a **Hostinger VPS** (KVM 2, Ubuntu 24.04) under **Coolify**, app and PostgreSQL together, at https://atc.bedaaps.tech; a merge to `master` builds the image on GitHub, Coolify pulls it and the container applies the new migrations when it starts (see [DEPLOY.md](DEPLOY.md)). Vercel and Supabase are no longer used.
 
 ## Domain
-Each transformer = 4 components (CF, TC, TN, CB).
-A complete transformer = MIN of the welded components.
-Process flow Cut → Welding → Oven; **plan dates are OVEN dates**.
-Lead days:
-Cut = oven−2, Welding = oven−1 (Lists!J2:J3).
-Daily capacity 27 per item per dept (Lists!J4). "Done" everywhere = Welding output;
-Cut gates Welding.
+Every feature applies to both lines, on every screen it touches, unless the line has nothing it applies to.
+
+### Transformers (TR)
+- Each transformer has up to **6 components**: CF (Core Frame), TC (Top Cover), TN (Tank), CB (Cable Box) on every order, and AR (Arrester Bracket) and MB (Mono Box) only where the order's KVA / rating call for them (`ITEMS`, `itemApplies` in `lib/domain/constants.ts`).
+- Each component passes **Cut (Fabrication) → Welding → Shot Blast → Painting → Delivered**.
+  The core frame is never painted: Shot Blast is its finish, and it is delivered from there.
+- Chain: delivered ≤ painted ≤ shot blasted ≤ welded ≤ cut ≤ order (the core: delivered ≤ shot blasted ≤ welded).
+- A complete transformer (a set) = the least of the components the order needs through a stage.
+- Every stage is recorded on its own Floor page (Floor → Fabrication, Welding, Shot Blast, Painting, Delivered); the Plan Tracker only reads.
+
+### LV panels and meter boxes (LV)
+- A panel (USS, LSS) is one piece (`PNL`) that passes **Punching → Bending → Painting**, then is delivered (`lib/domain/lv.ts`).
+- A meter box (the MB plan) is made of parts; its Box assy and Bottom cover assy are **pressed** after the punch, before bending (`lib/domain/meterBox.ts`).
+- Chain: delivered ≤ painted ≤ bent ≤ (pressed ≤) punched ≤ order.
+- The panels are no longer welded: that stage left the app (migration `20261118120000_drop_lv_welding`); only the names of old records (a retired worker section, old access keys read as nothing) remain.
+- Every stage is recorded on its own Floor page (Floor → LV Punching, LV Bending, LV Painting); the LV Plan Tracker only reads and has no Delivered column (an admin corrects the panels' Delivered rows on the Daily log).
 
 ## Navigation
 See [docs/navigation.md](docs/navigation.md).
