@@ -32,6 +32,7 @@ import { lvBottleneck } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import type { SheetCols } from "@/lib/domain/sheet";
+import { NO_WEEK, comparePlanWeek, planWeekOptions } from "@/lib/domain/planWeek";
 
 /** The heads sort and filter the rows like a spreadsheet's (components/SheetHead.tsx):
  *  a column per field, one per stage, the ERP closings, Left and %. */
@@ -42,6 +43,7 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
   bom: (r) => r.bom,
   product: (r) => r.product,
   sec: (r) => r.secItem,
+  week: (r) => r.planWeek,
   required: (r) => r.state.required,
   ...Object.fromEntries(LV_STAGES.map((st) => [`stage:${st}`, (r: LvTrackerRow) => lvStageOf(r.state, st)])),
   closeout: (r) => r.closeoutClosed ?? null,
@@ -88,12 +90,12 @@ const bomWidth = (boms: readonly string[], floor: number) => Math.min(BOM_W_MAX,
  *  BoM's arrow, Product and SEC Item behind Required's, Left behind %'s; the
  *  rest always draw — the table head's own chooser hides any column. BoM
  *  always shows. */
-type ColKey = "mo" | "soi" | "customer" | "product" | "sec" | "required" | "left" | "pct" | "status";
-const COL_KEYS: ColKey[] = ["mo", "soi", "customer", "product", "sec", "required", "left", "pct", "status"];
-/** What a first visit shows: BoM, Required, the stages, %, Status. */
-const DEFAULT_COLS: ColKey[] = ["required", "pct", "status"];
+type ColKey = "mo" | "soi" | "customer" | "product" | "sec" | "week" | "required" | "left" | "pct" | "status";
+const COL_KEYS: ColKey[] = ["mo", "soi", "customer", "product", "sec", "week", "required", "left", "pct", "status"];
+/** What a first visit shows: BoM, the plan's Week, Required, the stages, %, Status. */
+const DEFAULT_COLS: ColKey[] = ["week", "required", "pct", "status"];
 const ID_GROUP: ColKey[] = ["mo", "soi", "customer"];
-const SPEC_GROUP: ColKey[] = ["product", "sec"];
+const SPEC_GROUP: ColKey[] = ["product", "sec", "week"];
 const SUMMARY_GROUP: ColKey[] = ["left"];
 /** No arrow folds these: an older save that hid them is read as shown. */
 const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
@@ -143,6 +145,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
   const [status, setStatus] = useSavedFilter("lvtracker.status");
   const closedLoading = useClosedRows(status, hasClosed);
   const [month, setMonth] = useSavedFilter("lvtracker.month");
+  // the plan's week of the month (the sheet's WEEK column)
+  const [week, setWeek] = useSavedFilter("lvtracker.week");
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   // the meter boxes opened into their parts
   const [openParts, setOpenParts] = useState<Set<string>>(new Set());
@@ -204,15 +208,22 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
     return [...seen].sort((a, b) => monthKey(b) - monthKey(a));
   }, [rows, month]);
 
+  // the weeks the plan puts the orders in — a saved pick keeps its option
+  const weeks = useMemo(() => {
+    const opts = planWeekOptions(rows.map((r) => r.planWeek));
+    return week && !opts.some((o) => o.value === week) ? [...opts, { value: week, label: week === NO_WEEK ? "No week" : week }] : opts;
+  }, [rows, week]);
+  const weekLabel = weeks.find((o) => o.value === week)?.label ?? week;
+
   // the line's plans present — the panels' and the meter boxes'
   const families = useMemo(() => LV_FAMILIES.filter((f) => rows.some((r) => r.family === f)), [rows]);
 
   const beforePrep = useMemo(
     () => {
-      const base = filterLvTracker(rows, { q, month, family, product, status });
+      const base = filterLvTracker(rows, { q, month, family, product, status, week });
       return hideDone ? base.filter((r) => !lvDoneAt(r.state, picked)) : base;
     },
-    [rows, q, month, family, product, status, hideDone, picked]
+    [rows, q, month, family, product, status, week, hideDone, picked]
   );
   // the drawing & nesting filter: the orders whose BOM is at the picked mark
   const [prepSaved, setPrepFilter] = useSavedFilter("lvtracker.prep");
@@ -230,10 +241,11 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
   const [prepOf, setPrepOf] = useState<string | null>(null);
   const prepTag = (bom: string) => <BomPrepTag line="LV" bom={bom} mark={prepMarks[bomPrepKey(bom)]} canMark={canPrep} />;
 
-  const resetFilters = () => { setQ(""); setProduct(""); setFamily(""); setStatus(""); setMonth(""); setStagePick(""); setCloseoutPick(""); setHideDone(""); setPrepFilter(""); };
+  const resetFilters = () => { setQ(""); setProduct(""); setFamily(""); setStatus(""); setMonth(""); setWeek(""); setStagePick(""); setCloseoutPick(""); setHideDone(""); setPrepFilter(""); };
   const activeFilters: TrackerFilter[] = [];
   if (q) activeFilters.push({ key: "q", label: "Search", value: q, onClear: () => setQ("") });
   if (month) activeFilters.push({ key: "month", label: "Plan month", value: month, onClear: () => setMonth("") });
+  if (week) activeFilters.push({ key: "week", label: "Week", value: weekLabel, onClear: () => setWeek("") });
   if (family) activeFilters.push({ key: "family", label: "Plan", value: family === "MB" ? "Meter boxes" : "LV panels", onClear: () => setFamily("") });
   if (product) activeFilters.push({ key: "product", label: "Product", value: product, onClear: () => setProduct("") });
   if (status && status !== "open") activeFilters.push({ key: "status", label: "Status", value: status === "hold" ? "On hold" : status === "closed" ? "Closed" : "All", onClear: () => setStatus("") });
@@ -566,6 +578,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
         )}
         {show("product") && <td className="p-2 text-center"><span className="pill pill-muted">{r.product ?? "—"}</span></td>}
         {show("sec") && <td className="p-2 text-xs whitespace-nowrap tabnum text-muted">{r.secItem ?? "—"}</td>}
+        {show("week") && <td className="p-2 text-xs text-center whitespace-nowrap">{r.planWeek ?? <span className="text-muted">—</span>}</td>}
         {show("required") && <td className="p-2 text-center font-bold tabnum stick stick-end req-col" style={idLayout.req}>{r.state.required}</td>}
         {stages.map((stage) => (
           <Fragment key={stage}>
@@ -609,6 +622,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
         <td className="p-1.5 stick" style={idLayout.at.bom}>{moOn ? null : label}</td>
         {show("product") && <td className="p-1.5" />}
         {show("sec") && <td className="p-1.5" />}
+        {show("week") && <td className="p-1.5" />}
         {show("required") && <td className="p-1.5 text-center tabnum text-muted stick stick-end req-col" style={idLayout.req}>{p.state.required}</td>}
         {stages.map((stage) => {
           const punched = p.state.punched;
@@ -671,6 +685,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
         head={<><LineSwitch /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG / SEC…" wide settle />{barTools}</>}
       >
         <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
+        {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
         {families.length > 1 && <SelectFilter label="Plan" value={family} onChange={(v) => { setFamily(v); setProduct(""); }} options={families.map((f) => ({ value: f || "PNL", label: LV_FAMILY_LABEL[f] }))} />}
         {products.length > 1 && <SelectFilter label="Product" value={product} onChange={setProduct} options={products.map((p) => ({ value: p, label: p }))} />}
         {/* the Dept filter: the picked stages' columns and cards only, Closed one more pick */}
@@ -709,9 +724,10 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
               </th>
               {show("product") && <th className="p-2" title="The panel or meter box type">Product<SheetButton col="product" name="Product" /></th>}
               {show("sec") && <th className="p-2 text-left">SEC Item<SheetButton col="sec" name="SEC Item" /></th>}
+              {show("week") && <th className="p-2" title="The week of its month the plan puts the order in — the monthly sheet's WEEK column">Week<SheetButton col="week" name="Week" /></th>}
               {show("required") && (
                 <th className="p-1 stick stick-end req-col" style={idLayout.req}>
-                  <FoldButton open={cols.anyOn(SPEC_GROUP)} onClick={() => cols.toggle(SPEC_GROUP)} label="Required" title={cols.anyOn(SPEC_GROUP) ? "Fold Product and SEC Item away" : "Show Product and SEC Item"} back />
+                  <FoldButton open={cols.anyOn(SPEC_GROUP)} onClick={() => cols.toggle(SPEC_GROUP)} label="Required" title={cols.anyOn(SPEC_GROUP) ? "Fold Product, SEC Item and Week away" : "Show Product, SEC Item and Week"} back />
                   <SheetButton col="required" name="Required" />
                 </th>
               )}
@@ -786,6 +802,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
                     </td>
                     {show("product") && <td className="p-2 text-center">{[...new Set(members.map((m) => m.product).filter(Boolean))].map((p) => <span key={p} className="pill pill-muted me-1">{p}</span>)}</td>}
                     {show("sec") && <td className="p-2 text-xs text-muted tabnum">{[...new Set(members.map((m) => m.secItem).filter(Boolean))].join(", ") || "—"}</td>}
+                    {show("week") && <td className="p-2 text-xs text-center whitespace-nowrap">{[...new Set(members.map((m) => m.planWeek).filter(Boolean))].sort(comparePlanWeek).join(", ") || <span className="text-muted">—</span>}</td>}
                     {show("required") && <td className="p-2 text-center font-bold stick stick-end req-col" style={idLayout.req}><Num v={gReq} /></td>}
                     {stages.map((stage) => (
                       <Fragment key={stage}>

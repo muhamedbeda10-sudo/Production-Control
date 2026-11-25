@@ -46,6 +46,8 @@ export interface MasterTrackerRow {
   hold: HoldView;
   priority: boolean; // ⭐ flagged by the admin — shows on every dept worklist
   months: string[]; // every monthly plan the MO appeared in (e.g. ["July 2026", "August 2026"])
+  /** The week of its month the plan puts it in (the sheet's WEEK column), or null. */
+  planWeek?: string | null;
   /** A qty a plan import brought and held back for the planner: the sheet's
    *  figure and the plan it came with. Null when nothing is waiting. */
   pendingQty: { to: number; month: string | null } | null;
@@ -120,6 +122,7 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
       // months CSV is backfilled from source by the migration; keep the
       // fallback for rows created before either existed
       months: (o.months || o.source || "").split(",").map((s) => s.trim()).filter(Boolean),
+      planWeek: o.planWeek,
       pendingQty: o.pendingPlanQty !== null ? { to: o.pendingPlanQty, month: o.pendingQtyMonth } : null,
     };
   });

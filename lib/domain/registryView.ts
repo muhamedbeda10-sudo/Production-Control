@@ -24,6 +24,8 @@ export interface OrderRow {
   secItem: string | null;
   ospEncloser: number;
   materialsRemarks: string | null;
+  /** The plan's week of the month (the sheet's WEEK column) — read from the sheet, not typed here. */
+  planWeek?: string | null;
 }
 
 /** An order as the database keeps it — the registry's columns, its times as dates. */
@@ -35,6 +37,7 @@ export function orderRowOf(o: RegistryOrder): OrderRow {
     planQty: o.planQty, colorRal: o.colorRal, remarks: o.remarks, source: o.source,
     createdAt: o.createdAt.toISOString(), updatedAt: o.updatedAt.toISOString(),
     product: o.product, secItem: o.secItem, ospEncloser: o.ospEncloser, materialsRemarks: o.materialsRemarks,
+    planWeek: o.planWeek ?? null,
   };
 }
 

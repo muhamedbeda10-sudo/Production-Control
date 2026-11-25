@@ -50,6 +50,10 @@ The sheet (both lines) opens on open orders: closed ones are sent only when **St
 Recording on a MERGED BOM row fills its MOs **one at a time**: the first order is closed to its own chain limit before the second is touched, then the third — never spread evenly — and a correction comes back off the LAST MOs first.
 The cell says which MOs the number will land on, in fill order, **before** it is saved; the preview and the write are the same functions (`lib/domain/groupSpread.ts`), so they cannot disagree.
 Nobody closes the delivered orders in bulk: the Close N delivered button is gone from both trackers and from the assistant.
+## The plan's week (both lines)
+
+Each order carries the week of its month the plan puts it in (the monthly sheet's WEEK column — see Plan import). The monthly Plan Tracker's bar has a **Week** filter on both lines, offered once any order carries a week: a single week takes the orders planned in it **and** those spread over a range covering it (`WEEK 1-3` shows under Week 1, 2 and 3), a label such as `DEC` matches itself, and **No week** the orders with none (`planWeekMatches`, shared with the assistant's `get_tracker_summary` filter `week`). The LV sheet also shows a **Week** column (folded with Product and SEC Item behind Required's arrow); a merged BOM row lists its orders' weeks. The transformers keep their day-by-day weekly plan (the Weekly view) beside it.
+
 ## Drawing & nesting (per BOM, both lines)
 
 A BOM's drawing and nesting are marked on the Plan Tracker — the transformers' monthly sheet and the LV sheet — once for every MO of the BOM (`lib/domain/bomPrep.ts`).

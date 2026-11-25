@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { filterMasterTracker, lvDoneAt, lvStagesOf, masterDoneAt, openFirst, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "./trackerSummary";
+import { filterLvTracker, filterMasterTracker, lvDoneAt, lvStagesOf, masterDoneAt, openFirst, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "./trackerSummary";
 import { trackerStagesFor } from "./constants";
 import { TRANSFORMERS } from "@/evals/planning/fixtures";
 
@@ -118,5 +118,26 @@ describe("the LV tracker's Dept filter and Hide finished", () => {
     expect(lvDoneAt(st({ punch: 10, bend: 10, paint: 9 }), [])).toBe(false);
     expect(lvDoneAt(st({ punch: 10, bend: 10, paint: 10 }), [])).toBe(true);
     expect(lvDoneAt(st({ required: 0 }), ["Punching"])).toBe(false);
+  });
+});
+
+describe("the Week filter — both lines", () => {
+  const weeks: Record<string, string | null> = { "MO-A": "WEEK 1-3", "MO-C": "WEEK 4", "MO-E": null };
+  const trs = TRANSFORMERS.map((r) => ({ ...r, planWeek: weeks[r.mo] ?? null }));
+  it("transformers: a week takes its own orders and a range covering it; none the orders with no week", () => {
+    expect(filterMasterTracker(trs, { week: "WEEK 2" }).map((r) => r.mo)).toEqual(["MO-A"]);
+    expect(filterMasterTracker(trs, { week: "WEEK 4" }).map((r) => r.mo)).toEqual(["MO-C"]);
+    expect(filterMasterTracker(trs, { week: "none" }).map((r) => r.mo)).toEqual(["MO-E"]);
+    expect(filterMasterTracker(trs, {}).map((r) => r.mo)).toEqual(["MO-A", "MO-C", "MO-E"]);
+  });
+  it("LV panels: the same reading", () => {
+    const lv = (mo: string, planWeek: string | null) => ({
+      mo, bom: "B", soi: null, customer: null, status: "open", urgent: false, months: [], hold: { onHold: false }, complete: 0, remaining: 1,
+      product: "USS", family: "", fgCode: null, secItem: null, planWeek, state: { required: 1, punch: 0, bend: 0, paint: 0, delivered: 0 },
+    });
+    const rows = [lv("L1", "WEEK 3"), lv("L2", "DEC"), lv("L3", null)];
+    expect(filterLvTracker(rows, { week: "WEEK 3" }).map((r) => r.mo)).toEqual(["L1"]);
+    expect(filterLvTracker(rows, { week: "DEC" }).map((r) => r.mo)).toEqual(["L2"]);
+    expect(filterLvTracker(rows, { week: "none" }).map((r) => r.mo)).toEqual(["L3"]);
   });
 });

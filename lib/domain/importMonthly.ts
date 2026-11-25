@@ -10,6 +10,7 @@
 
 import { sheetNumberOr } from "./material";
 import type { ProductLine } from "./lines";
+import { cleanPlanWeek } from "./planWeek";
 
 export type CoreItem = "CF" | "TC" | "TN" | "CB";
 
@@ -40,6 +41,10 @@ export interface MonthlyOrderRow {
   product: string | null;
   ospEncloser: number;
   materialsRemarks: string | null;
+  /** The sheet's WEEK column, tidied (lib/domain/planWeek.ts) — null when the
+   *  cell is blank or "-", undefined when the sheet has no such column (a
+   *  revision then leaves the order's week as it is). */
+  planWeek?: string | null;
   done: DoneMatrix; // raw sheet values (see applyCascade for the effective view)
   osp: Record<CoreItem, number>; // OSP section — quantities OUTSOURCED per component (made outside, not by our depts)
 }
@@ -100,6 +105,7 @@ export interface ExistingOrderFields {
   product: string | null;
   ospEncloser: number;
   materialsRemarks: string | null;
+  planWeek?: string | null;
   ospCF: number;
   ospTC: number;
   ospTN: number;
@@ -143,6 +149,8 @@ export function diffRevisionRow(row: MonthlyOrderRow, cur: ExistingOrderFields):
   push("Product", T(cur.product), T(row.product));
   push("OSP Encloser", String(cur.ospEncloser), String(row.ospEncloser));
   push("Materials Remarks", T(cur.materialsRemarks), T(row.materialsRemarks));
+  // a sheet with no WEEK column says nothing about the week
+  if (row.planWeek !== undefined) push("Week", T(cur.planWeek), T(row.planWeek));
   push("OSP CF", String(cur.ospCF), String(row.osp.CF));
   push("OSP TC", String(cur.ospTC), String(row.osp.TC));
   push("OSP TN", String(cur.ospTN), String(row.osp.TN));
@@ -178,6 +186,9 @@ const HEADERS: Record<string, string> = {
   PRODUCT: "product",
   OSPENCLOSER: "ospEncloser",
   MATERIALSREMARKS: "materialsRemarks",
+  // the week of the month the planner puts the order in (both lines' sheets)
+  WEEK: "planWeek",
+  PLANWEEK: "planWeek",
   KV: "rating", // and label the rating column just "KV"
   REVREMARKS: "remarks",
   REMARKS: "remarks",
@@ -275,6 +286,13 @@ export function parseMonthlyPlan(grid: unknown[][], line: ProductLine = "TR"): P
     const row = grid[r] ?? [];
     const mo = S(row[cols.mo]);
     if (!mo) continue; // sub-header / blank / Total footer
+    // the header written again lower down (a second block on the same sheet) is no order
+    if (norm(mo) === "MO") continue;
+    // a dash or a note in the MO cell ("-", "PRODUCE AFTER PROTOTYPE") is no order number — every MO carries a digit
+    if (!/\d/.test(mo)) {
+      if (!/^[-–—.\s]+$/.test(mo)) issues.push(`Row ${r + 1}: "${mo}" in the MO column is not an order number — skipped.`);
+      continue;
+    }
     const bom = S(row[cols.bom]);
     if (!bom) {
       issues.push(`Row ${r + 1}: MO "${mo}" has no BOM — skipped.`);
@@ -318,6 +336,7 @@ export function parseMonthlyPlan(grid: unknown[][], line: ProductLine = "TR"): P
       product: clean(get("product")),
       ospEncloser: cols.ospEncloser === undefined ? 0 : N(row[cols.ospEncloser]),
       materialsRemarks: clean(get("materialsRemarks")),
+      ...(cols.planWeek === undefined ? {} : { planWeek: cleanPlanWeek(get("planWeek")) }),
       done,
       osp,
     });

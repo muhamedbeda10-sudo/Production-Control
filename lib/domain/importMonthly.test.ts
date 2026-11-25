@@ -298,3 +298,69 @@ describe("parseMonthlyPlan — numbers and identities as the other sheets read t
     expect(parsed.rows[1]).toMatchObject({ planQty: 60 });
   });
 });
+
+describe("parseMonthlyPlan — the plan's WEEK column", () => {
+  // the meter boxes' and panels' November sheet, as the planner sends it: SN, WEEK, SOI, Product, FG Code, MO …
+  const header = ["SN", "WEEK", "SOI", "Product", "FG Code", "MO", "Design. No.", "SEC Item", "Qty", "TOT DONE", "TOT REMAINING"];
+  const grid: unknown[][] = [
+    ["NOV MB"],
+    header,
+    [null, null, null, null, null, null, null, null, null, null, null],
+    [2, "WEEK 3", "S01340-1", "CTMB", "FG-SDMB-8421036", "SF01/MO/19808-001", "FG-SDMB-8421036", "908421036", 70, 30, 40],
+    [6, "WEEK 4", "S01345-1", "DMB GI V2.3", "FG-LV-B-DMB-000002", "SF01/MO/16639", "FG-908421031_R2.3_IH", "908421031", 3000, 0, 3000],
+    [7, "DEC", "S01345-2", "DMB GI V2.3", "FG-LV-B-DMB-000002", "SF01/MO/16640", "FG-908421031_R2.3_IH", "908421031", 3000, 0, 3000],
+    [30, "WEEK 1-3", "MIX", "SMB", "FG-LV-B-DMB-000001", "SF01/MO/21020", "MEC-LV-B-DMB-000001-2", "908421025", 4900, 1040, 3860],
+    [4, "-", "S01185-1", "USS", "FG-SUSA-8569114", "SF01/MO/11956-001", "FG-SUSA-8569114", "908569114", 50, 50, 0],
+    ["TOT", null, null, null, null, null, null, null, 58175, 21498, 36677],
+    ["NOV LV"],
+    header, // the second block's header, written again lower down
+  ];
+
+  it("reads each order's week, a dash as none", () => {
+    const { rows } = parseMonthlyPlan(grid, "LV");
+    expect(rows.map((r) => [r.mo, r.planWeek])).toEqual([
+      ["SF01/MO/19808-001", "WEEK 3"],
+      ["SF01/MO/16639", "WEEK 4"],
+      ["SF01/MO/16640", "DEC"],
+      ["SF01/MO/21020", "WEEK 1-3"],
+      ["SF01/MO/11956-001", null],
+    ]);
+  });
+
+  it("skips a dash or a note in the MO column, naming the note", () => {
+    const g = [...grid.slice(0, 3), [1, "WEEK 3", "-", "-", "FP 5W Main doors repainting", "-", "-", "-", 3731, 754, 2977], [22, null, "S01372-8", "PSS", "FG-LIB-PSC-AQ-AF-001", "PRODUCE AFTER PROTOTYPE", null, "-", 29, 0, 29], ...grid.slice(3)];
+    const { rows, issues } = parseMonthlyPlan(g, "LV");
+    expect(rows.map((r) => r.mo)).not.toContain("-");
+    expect(rows.map((r) => r.mo)).not.toContain("PRODUCE AFTER PROTOTYPE");
+    expect(issues).toEqual(['Row 5: "PRODUCE AFTER PROTOTYPE" in the MO column is not an order number — skipped.']);
+  });
+
+  it("never reads a header written again lower down as an order", () => {
+    expect(parseMonthlyPlan(grid, "LV").rows.some((r) => r.mo === "MO")).toBe(false);
+  });
+
+  it("a sheet with no WEEK column says nothing about the week — a revision leaves it alone", () => {
+    const tr: unknown[][] = [
+      ["SOI", "MO", "BoM Ref.", "Plan Qty"],
+      ["S1", "PF01/MO/1", "14003E11M11", 4],
+    ];
+    const [r] = parseMonthlyPlan(tr, "TR").rows;
+    expect(r.planWeek).toBeUndefined();
+    const d = diffRevisionRow(r, { ...r, ospCF: 0, ospTC: 0, ospTN: 0, ospCB: 0, planWeek: "WEEK 2" });
+    expect(d.changes).toEqual([]);
+  });
+
+  it("the transformers' sheet carries a WEEK column the same way", () => {
+    const tr: unknown[][] = [
+      ["SOI", "Week", "MO", "BoM Ref.", "Plan Qty"],
+      ["S1", "week 2", "PF01/MO/1", "14003E11M11", 4],
+    ];
+    expect(parseMonthlyPlan(tr, "TR").rows[0].planWeek).toBe("WEEK 2");
+  });
+
+  it("reports a revision's new week", () => {
+    const [first] = parseMonthlyPlan(grid, "LV").rows;
+    const d = diffRevisionRow(first, { ...first, ospCF: 0, ospTC: 0, ospTN: 0, ospCB: 0, planWeek: "WEEK 2" });
+    expect(d.changes).toEqual([{ mo: "SF01/MO/19808-001", field: "Week", from: "WEEK 2", to: "WEEK 3" }]);
+  });
+});
