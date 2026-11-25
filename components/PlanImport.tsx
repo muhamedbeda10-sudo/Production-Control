@@ -2,19 +2,23 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bot, ChevronDown, FileSpreadsheet, FileUp, Loader2, MessageCircle, MessageCircleQuestion, RotateCcw, Send, Sparkles, User } from "lucide-react";
+import { Bot, ChevronDown, FileSpreadsheet, FileUp, Loader2, MessageCircle, MessageCircleQuestion, RotateCcw, Send, Sparkles, TriangleAlert, User } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { AiReadingCard } from "@/components/AiReadingCard";
 import { runPlanImportAction } from "@/app/orders/importActions";
 import type { PlanImportOutcome } from "@/lib/server/planImport";
 import { PLAN_IMPORT_MAX_ANSWER, PLAN_IMPORT_MAX_BYTES, PLAN_IMPORT_MAX_TURNS, planParamsWords, type PlanImportParams, type PlanTurn } from "@/lib/domain/planImport";
 import { MonthlyImportReport, WeeklyImportReport } from "@/components/PlanImportReports";
+import { priorWords, type PriorImport } from "@/lib/domain/importGuard";
 
 // The plan import, on the Orders Registry: one place for every plan. The planner picks the
 // Excel file, the AI says which plan it is and asks what it cannot tell, the
 // planner answers in plain words, and once nothing is open the import's dry
 // run is shown — saved only when Import is pressed (app/api/ai/plan-import,
 // app/orders/importActions.ts).
+// A file already imported (the same bytes — lib/domain/importGuard.ts) is said
+// so before the AI reads it: who imported it and when, and it is read and
+// imported again only when the planner chooses to.
 
 interface ReadReply {
   reply: string;
@@ -23,6 +27,8 @@ interface ReadReply {
   params: PlanImportParams | null;
   outcome: PlanImportOutcome | null;
   denied?: string;
+  /** The file was already imported: its imports, the newest first — nothing was read. */
+  duplicate?: PriorImport[];
 }
 
 const PLAN_READ_STEPS = ["Opening the workbook", "Looking through the sheets", "Working out which plan this is", "Matching it against the orders"];
@@ -64,6 +70,9 @@ export function PlanImport() {
   const [done, setDone] = useState<PlanImportOutcome | null>(null);
   const [keep, setKeep] = useState(true);
   const [error, setError] = useState("");
+  // the file was imported before (its imports, the newest first), and the planner chose to import it again
+  const [dup, setDup] = useState<PriorImport[] | null>(null);
+  const [again, setAgain] = useState(false);
   const [pending, start] = useTransition();
   const busy = reading || pending;
   const open = shown.length > 0 && shown[shown.length - 1].role === "assistant" && !params;
@@ -82,20 +91,26 @@ export function PlanImport() {
 
   /** Back to no conversation; `clearPicker` also empties the file picker (Start over — not a new file just picked). */
   function reset(clearPicker = true) {
-    setFile(null); setTurns([]); setShown([]); setAnswer(""); setParams(null); setPreview(null); setDenied(""); setDone(null); setKeep(true); setError(""); setChatOpen(false);
+    setFile(null); setTurns([]); setShown([]); setAnswer(""); setParams(null); setPreview(null); setDenied(""); setDone(null); setKeep(true); setError(""); setChatOpen(false); setDup(null); setAgain(false);
     if (clearPicker && fileRef.current) fileRef.current.value = "";
   }
 
   /** One read: the file and the conversation so far (ending on the person's answer, or empty for the first). */
-  async function read(f: File, history: PlanTurn[]) {
+  async function read(f: File, history: PlanTurn[], anyway = again) {
     setReading(true);
     setError("");
     try {
       const fd = new FormData();
       fd.set("file", f);
       fd.set("turns", JSON.stringify(history));
+      if (anyway) fd.set("again", "1");
       const res = await fetch("/api/ai/plan-import", { method: "POST", body: fd });
       const body = (await res.json().catch(() => ({}))) as Partial<ReadReply> & { error?: string };
+      // already imported: said before the AI reads anything — read again only when the planner says so
+      if (res.ok && body.duplicate?.length) {
+        setDup(body.duplicate);
+        return true;
+      }
       if (!res.ok || !body.reply) {
         setError(body.error ?? "The AI couldn’t read this file. Give it another try.");
         return false;
@@ -151,6 +166,7 @@ export function PlanImport() {
     fd.set("params", JSON.stringify(params));
     fd.set("missing", keepMissing ? "keep" : "takeOut");
     if (!real) fd.set("preview", "on");
+    if (again) fd.set("again", "on");
     setError("");
     start(async () => {
       const r = await runPlanImportAction(fd);
@@ -189,6 +205,20 @@ export function PlanImport() {
           Nothing is saved until you&apos;ve checked the preview and pressed Import.
         </p>
       </div>
+
+      {dup && !again && file && !reading && (
+        <div className="rounded-lg border border-warn-fg bg-warn-bg px-3 py-2 text-sm text-warn-fg space-y-2" role="alert">
+          <p className="flex items-start gap-1.5 font-semibold">
+            <TriangleAlert size={15} className="mt-0.5 shrink-0" aria-hidden />
+            <span>This file was already imported — {priorWords(dup[0])}{dup.length > 1 ? ` (and ${dup.length - 1} time${dup.length === 2 ? "" : "s"} before)` : ""}.</span>
+          </p>
+          <p>Nothing was read. Importing it again puts the plan back as this file says — over what was changed in the app since. If the plan was revised, pick the revised file instead.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setAgain(true); void read(file, [], true); }} disabled={busy}>Import it again anyway</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => reset()} disabled={busy}><RotateCcw size={14} aria-hidden />Pick another file</button>
+          </div>
+        </div>
+      )}
 
       {reading && shown.length === 0 && <AiReadingCard title="The AI is reading your plan" subject={file?.name} steps={PLAN_READ_STEPS} hint="Usually under a minute. If something isn’t clear, it will ask you." />}
 
@@ -292,6 +322,7 @@ export function PlanImport() {
       {params && preview && !done && (
         <div className="border rounded-lg p-3 space-y-3">
           <div className="font-bold text-sm">{planParamsWords(params)}</div>
+          {again && dup && <p className="flex items-start gap-1.5 text-xs font-semibold text-warn-fg"><TriangleAlert size={13} className="mt-px shrink-0" aria-hidden />Imported before ({priorWords(dup[0])}) — you chose to import it again.</p>}
           {preview.kind === "monthly" ? <MonthlyImportReport res={preview.result} /> : <WeeklyImportReport res={preview.result} />}
           {preview.kind === "monthly" && previewOk && (
             <label className="inline-flex items-center gap-1.5 text-sm font-semibold cursor-pointer">

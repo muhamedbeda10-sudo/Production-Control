@@ -14,6 +14,7 @@ const h = vi.hoisted(() => {
       aiUsage: { create: fn(), update: fn() },
       plan: { findMany: fn() },
       masterOrder: { groupBy: fn() },
+      importFile: { findMany: fn(), create: fn(), update: fn() },
     },
     me: fn(),
     aiStatus: fn(),
@@ -53,13 +54,19 @@ const reply = (o: Record<string, unknown>) => ({
   usage: { input_tokens: 100, output_tokens: 20 },
   content: [{ type: "text", text: JSON.stringify({ kind: "weekly_tr", sheet: "week-29", month: "", planNo: 29, startDate: "2026-11-28", understood: "خطة أسبوعية رقم 29", questions: [], ...o }) }],
 });
-const request = (turns: unknown[] = []) => {
+const request = (turns: unknown[] = [], extra: Record<string, string> = {}) => {
   const fd = new FormData();
   fd.set("file", workbook());
   fd.set("turns", JSON.stringify(turns));
+  for (const [k, v] of Object.entries(extra)) fd.set(k, v);
   return new Request("http://x/api/ai/plan-import", { method: "POST", body: fd });
 };
-const ADMIN = { id: 1, isAdmin: true, perms: ["plans.import", "lv.import"] };
+const ADMIN = { id: 1, name: "Beda", isAdmin: true, perms: ["plans.import", "lv.import"] };
+/** An earlier import of this very file (whatever hash is asked for). */
+const importedBefore = () =>
+  h.prisma.importFile.findMany.mockImplementation(async (q: { where: { sha256: { in: string[] } } }) => [
+    { id: 4, sha256: q.where.sha256.in[0], createdAt: new Date("2026-11-20T09:00:00Z"), by: "Ali", about: "Weekly delivery schedule · plan 29", lines: 12, again: false },
+  ]);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -71,6 +78,8 @@ beforeEach(() => {
   h.prisma.plan.findMany.mockResolvedValue([{ planNo: 28, startDate: new Date("2026-11-21T00:00:00Z") }]);
   h.prisma.masterOrder.groupBy.mockResolvedValue([{ line: "TR", sheetMonth: "November 2026" }]);
   h.importWeeklyPlan.mockResolvedValue({ ok: true, preview: true, planNo: 29, orderCount: 1, scheduleCount: 0 });
+  h.prisma.importFile.findMany.mockResolvedValue([]);
+  h.prisma.importFile.create.mockResolvedValue({ id: 9 });
 });
 
 describe("the AI read (route)", () => {
@@ -118,6 +127,26 @@ describe("the AI read (route)", () => {
   });
 });
 
+describe("a file already imported (route)", () => {
+  it("says who imported it and when, and asks the AI nothing", async () => {
+    importedBefore();
+    const body = await (await POST(request())).json();
+    expect(body.duplicate).toEqual([expect.objectContaining({ id: 4, by: "Ali", lines: 12 })]);
+    expect(h.prisma.importFile.findMany.mock.calls[0][0].where).toMatchObject({ kind: "plan", sha256: { in: [expect.stringMatching(/^[0-9a-f]{64}$/)] } });
+    expect(h.create).not.toHaveBeenCalled();
+    expect(h.prisma.aiUsage.create).not.toHaveBeenCalled();
+  });
+
+  it("is read again once the planner chose to", async () => {
+    importedBefore();
+    h.create.mockResolvedValue(reply({}));
+    const body = await (await POST(request([], { again: "1" }))).json();
+    expect(body.duplicate).toBeUndefined();
+    expect(body.params).toMatchObject({ kind: "weekly_tr", planNo: 29 });
+    expect(h.create).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the import (action)", () => {
   const form = (params: Record<string, unknown>, extra: Record<string, string> = {}) => {
     const fd = new FormData();
@@ -132,6 +161,33 @@ describe("the import (action)", () => {
     const r = await runPlanImportAction(form({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" }));
     expect(r).toMatchObject({ kind: "weekly", result: { ok: true } });
     expect(h.importWeeklyPlan.mock.calls[0][4]).toBe(false);
+    // the file is kept by its hash, with who imported it and as what
+    expect(h.prisma.importFile.create.mock.calls[0][0].data).toMatchObject({
+      kind: "plan", sha256: expect.stringMatching(/^[0-9a-f]{64}$/), fileName: "Plan 29.xlsx", line: "TR", lines: 1, again: false, byId: 1, by: "Beda",
+      about: expect.stringContaining("plan 29"),
+    });
+  });
+
+  it("refuses a file already imported until importing it again is chosen — a dry run is never refused or kept", async () => {
+    importedBefore();
+    const params = { kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" };
+    const refused = await runPlanImportAction(form(params));
+    expect(refused).toEqual({ kind: "error", error: expect.stringContaining("already imported") });
+    expect(refused).toEqual({ kind: "error", error: expect.stringContaining("by Ali") });
+    expect(h.importWeeklyPlan).not.toHaveBeenCalled();
+
+    expect(await runPlanImportAction(form(params, { preview: "on" }))).toMatchObject({ kind: "weekly", result: { ok: true } });
+    expect(h.prisma.importFile.create).not.toHaveBeenCalled();
+
+    h.importWeeklyPlan.mockResolvedValue({ ok: true, planNo: 29, orderCount: 1, scheduleCount: 0 });
+    expect(await runPlanImportAction(form(params, { again: "on" }))).toMatchObject({ kind: "weekly", result: { ok: true } });
+    expect(h.prisma.importFile.create.mock.calls[0][0].data).toMatchObject({ kind: "plan", again: true });
+  });
+
+  it("keeps no file of an import that failed", async () => {
+    h.importWeeklyPlan.mockResolvedValue({ ok: false, error: "No order rows found." });
+    await runPlanImportAction(form({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" }));
+    expect(h.prisma.importFile.create).not.toHaveBeenCalled();
   });
 
   it("refuses parameters the checks do not hold, and a kind without its key", async () => {

@@ -4,6 +4,8 @@ import { getCurrentUser } from "@/lib/server/auth";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { photoDeptsOf, photoOrders } from "@/lib/server/photoOutput";
 import { getRecordingSlot } from "@/lib/server/recordingSlot";
+import { dayRecordedRows, priorImports, sha256Hex } from "@/lib/server/importFiles";
+import { isSha256 } from "@/lib/domain/importGuard";
 import { AI_DENY_TEXT, NO_TOKENS, addTokens, costUsd, type AiTokens } from "@/lib/domain/ai";
 import { factoryDayISO } from "@/lib/domain/dates";
 import {
@@ -17,6 +19,10 @@ import {
 // records through the Floor's own rules (app/tracker/photoActions.ts). The
 // assistant's access and caps hold, and what the read cost is counted on the
 // person like a question (AiUsage).
+// Each photo is known by the SHA-256 of the file as it was picked (the page
+// sends it; the photo it sends is a shrunk copy): the read says whether that
+// very photo was saved from before (ImportFile), and what the Daily log
+// already holds on the sheets' days (lib/domain/importGuard.ts).
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -38,10 +44,12 @@ export async function POST(request: Request) {
 
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "The photos are too large — send fewer at once.");
   let images: { mediaType: PhotoMediaType; data: string }[];
+  let picked: { sha256?: unknown; name?: unknown; size?: unknown }[] = [];
   try {
     const raw = await request.text();
     if (raw.length > MAX_BODY) return fail(413, "The photos are too large — send fewer at once.");
-    const body = JSON.parse(raw) as { images?: unknown };
+    const body = JSON.parse(raw) as { images?: unknown; files?: unknown };
+    if (Array.isArray(body.files)) picked = body.files.map((f) => (f && typeof f === "object" ? f : {}));
     if (!Array.isArray(body.images) || body.images.length === 0) return fail(400, "Pick a photo.");
     if (body.images.length > PHOTO_MAX_IMAGES) return fail(400, `At most ${PHOTO_MAX_IMAGES} photos at once.`);
     images = body.images.map((x) => {
@@ -57,6 +65,14 @@ export async function POST(request: Request) {
   if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
   const apiKey = apiKeyOf();
   if (!apiKey) return fail(503, "The server has no Claude API key — set ANTHROPIC_API_KEY on the server and restart the app.");
+
+  // each photo's hash — the picked file's own, as the page sent it; else the shrunk copy's — and the saves already made from it
+  const files = images.map((im, i) => {
+    const f = picked[i] ?? {};
+    const size = Number(f.size);
+    return { sha256: isSha256(f.sha256) ? f.sha256 : sha256Hex(Buffer.from(im.data, "base64")), name: String(f.name ?? "").slice(0, 200), size: Number.isInteger(size) && size >= 0 ? size : 0 };
+  });
+  const prior = await priorImports("photo", files.map((f) => f.sha256));
 
   const now = new Date();
   const [orders, slot] = await Promise.all([photoOrders(line), getRecordingSlot(now)]);
@@ -122,7 +138,11 @@ export async function POST(request: Request) {
     });
     // every photo failed: the reason, as a single read's would be
     if (failed === sheets.length) return fail(502, sheets[0].error!);
-    return Response.json({ line, sheets, orders, depts, slot: { dayISO: slot.dayISO }, todayISO, costUsd: cost });
+    const recorded = await dayRecordedRows(sheets.map((x) => x.sheetDate ?? slot.dayISO));
+    return Response.json({
+      line, sheets, orders, depts, slot: { dayISO: slot.dayISO }, todayISO, costUsd: cost,
+      isAdmin: user.isAdmin, files: files.map((f) => ({ ...f, prior: prior.get(f.sha256) ?? [] })), recorded,
+    });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("AI photo read failed", e);

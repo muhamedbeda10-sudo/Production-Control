@@ -15,6 +15,7 @@ import { LV_PARTS, MB_PART_ITEM, MB_PART_LABEL, isPressItem, type MbPart } from 
 import { isRosterDept, type RosterDept } from "./shifts";
 import { WORKER_DEPT_LABEL } from "./workerSections";
 import { resolvePhotoTarget, type PhotoOrder } from "./photoOutput";
+import type { DayScope } from "./importGuard";
 
 /** A cell as the workbook gives it, merged cells filled across their range. */
 export type SheetCell = string | number | boolean | null;
@@ -377,6 +378,18 @@ export interface DailyLvOrder extends PhotoOrder {
 export function matchDailyOrder<T extends PhotoOrder>(mo: string, orders: readonly T[]): T | null {
   const t = resolvePhotoTarget(mo, orders);
   return t?.kind === "mo" ? orders.find((o) => o.mo === t.code) ?? null : null;
+}
+
+/** What a transformer line records on, on the report's day — the same on the popup and on Save
+ *  (lib/domain/importGuard.ts). Null when its MO matches no open order. */
+export function dailyTrScope(r: { mo: string; item: string; dept: string }, orders: readonly PhotoOrder[], dayISO: string): DayScope | null {
+  const o = matchDailyOrder(r.mo, orders);
+  return o ? { dayISO, dept: r.dept, item: r.item, mo: o.mo, bom: o.bom } : null;
+}
+/** What an LV line records on, on the report's day. */
+export function dailyLvScope(r: { mo: string; item: string; step: string }, orders: readonly DailyLvOrder[], dayISO: string): DayScope | null {
+  const o = matchDailyOrder(r.mo, orders);
+  return o ? { dayISO, dept: r.step, item: r.item, mo: o.mo, bom: o.bom } : null;
 }
 
 /** The item an LV line records on, once its order is known: its part when the

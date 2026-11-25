@@ -5,17 +5,20 @@ import { useRouter } from "next/navigation";
 import { Bot, CheckCircle2, FileSpreadsheet, Loader2, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
 import { AiReadingCard } from "@/components/AiReadingCard";
+import { ImportGuardNote } from "@/components/ImportGuardNote";
 import { ITEMS, ITEM_NAME, type Item } from "@/lib/domain/constants";
 import { LV_ITEM, LV_STAGE_LABEL } from "@/lib/domain/lv";
 import { usdText } from "@/lib/domain/ai";
 import type { PhotoOrder } from "@/lib/domain/photoOutput";
 import type { ShiftHours } from "@/lib/domain/shifts";
 import {
-  DAILY_LV_STEPS, DAILY_TR_DEPTS, attendanceDeptLabel, attendanceHours, attendanceIssue, attendanceWarning, dailyLvIssue, dailyLvItem, dailyTrDeptLabel,
-  dailyTrIssue, lvItemChoiceLabel, matchDailyOrder,
+  DAILY_LV_STEPS, DAILY_TR_DEPTS, attendanceDeptLabel, attendanceHours, attendanceIssue, attendanceWarning, dailyLvIssue, dailyLvItem, dailyLvScope, dailyTrDeptLabel,
+  dailyTrIssue, dailyTrScope, lvItemChoiceLabel, matchDailyOrder,
   type DailyAttendance, type DailyLvOrder, type DailyLvRow, type DailyRead, type DailyTrRow,
 } from "@/lib/domain/dailySheet";
+import { recordedOn, topUpLines, topUpWords, type DayRecordedRow, type PriorImport, type TopUp, type TopUpLine } from "@/lib/domain/importGuard";
 import { saveDailySheet, type SheetSaveResult } from "@/app/tracker/sheetActions";
+import { getDayRecorded } from "@/app/tracker/importGuardActions";
 
 
 const DAILY_APP_STEPS = ["Opening the workbook", "Reading the lines"];
@@ -29,6 +32,9 @@ const DAILY_AI_STEPS = ["Opening the workbook", "Reading every sheet", "Matching
 // layout; "Check with AI" hands the workbook to the AI (Opus), which reads a
 // layout the app does not know, says what looks wrong, and answers a
 // question typed beside it (app/api/daily-sheet).
+// A report is not counted twice (lib/domain/importGuard.ts): the popup says
+// when this very file was saved from before, and a line only adds what its
+// day does not already hold — "Add on top" is the one choice that does.
 
 interface ReadAnswer {
   read: DailyRead;
@@ -39,6 +45,11 @@ interface ReadAnswer {
   shiftHours: ShiftHours;
   aiOpen: boolean;
   costUsd: number;
+  isAdmin?: boolean;
+  /** The file by its bytes' hash, and the saves already made from it. */
+  file?: { sha256: string; name: string; size: number; prior: PriorImport[] };
+  /** What the Daily log holds on the day the popup opens on. */
+  recorded?: { dayISO: string; rows: DayRecordedRow[] };
 }
 
 type Mark = { saved?: boolean; error?: string; off?: boolean };
@@ -67,11 +78,26 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
   const [question, setQuestion] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, startSave] = useTransition();
+  // what the Daily log already holds on the day shown; "add on top" of it; the row this popup's save made of the file
+  const [recorded, setRecorded] = useState<{ dayISO: string; rows: DayRecordedRow[] } | null>(null);
+  const [onTop, setOnTop] = useState(false);
+  const [importId, setImportId] = useState<number | null>(null);
 
   const orders = answer?.orders ?? { tr: [], lv: [] };
   const rights = answer?.rights ?? { tr: [], lv: [], attendance: [] };
   const hrs = answer?.shiftHours;
   const open = !!answer || !!reading || !!error;
+
+  /** What the Daily log holds on a day — read again when the day changes and after a save. */
+  async function loadRecorded(dayISO: string) {
+    if (!dayISO) return;
+    try {
+      const rows = await getDayRecorded([dayISO]);
+      setRecorded({ dayISO, rows });
+    } catch {
+      // the popup shows no figure; Save counts the day's pieces itself
+    }
+  }
 
   async function read(f: File, ai: boolean) {
     setError(null);
@@ -96,8 +122,12 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
         const item = r.item && o && (r.item === LV_ITEM ? o.parts.length === 0 : o.parts.includes(r.item)) ? r.item : dailyLvItem(r.part, o);
         return { ...r, item };
       }));
-      setAtt(a.read.attendance);
-      setDay((d) => (ai && d ? d : a.read.sheetDate ?? a.todayISO));
+      // a file already saved from: its attendance would replace what the day holds now — left out until kept
+      setAtt(a.file?.prior.length ? a.read.attendance.map((x) => ({ ...x, off: true })) : a.read.attendance);
+      const openOn = ai && day ? day : a.read.sheetDate ?? a.todayISO;
+      setDay(openOn);
+      if (a.recorded?.dayISO === openOn) setRecorded(a.recorded);
+      else void loadRecorded(openOn);
       // open on what has something to check: the line asked for, else the other, else attendance
       setTab((t) => (ai ? (a.read.notes.length ? "NOTES" : t) : line === "LV" ? (a.read.lv.length ? "LV" : a.read.tr.length ? "TR" : "ATT") : a.read.tr.length ? "TR" : a.read.lv.length ? "LV" : "ATT"));
     } catch (e) {
@@ -114,6 +144,10 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
     setFile(f);
     setAnswer(null);
     setQuestion("");
+    setDay("");
+    setRecorded(null);
+    setOnTop(false);
+    setImportId(null);
     void read(f, false);
   }
 
@@ -124,6 +158,10 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
     setError(null);
     setMsg(null);
     setTr([]); setLv([]); setAtt([]);
+    setDay("");
+    setRecorded(null);
+    setOnTop(false);
+    setImportId(null);
   }
 
   const trIssue = (r: TrEdit) => dailyTrIssue(r, orders.tr, rights.tr);
@@ -138,6 +176,25 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
   const ready = trReady.length + lvReady.length + attReady.length;
   const blocked = [...tr, ...lv, ...att].filter((r) => live(r)).length - ready;
 
+  // what each line adds once the day's own pieces are counted — the same rule Save holds (lib/domain/importGuard.ts)
+  const dayRows = recorded && recorded.dayISO === day ? recorded.rows : null;
+  const onDay = onTop ? "add" : "missing";
+  const upLines: TopUpLine[] = !dayRows ? [] : [
+    ...trReady.map((r) => ({ key: `tr:${r.key}`, scope: dailyTrScope(r, orders.tr, day)!, qty: r.qty })),
+    ...lvReady.map((r) => ({ key: `lv:${r.key}`, scope: dailyLvScope(r, orders.lv, day)!, qty: r.qty })),
+  ];
+  const savedLines = [
+    ...tr.filter((r) => r.saved).map((r) => ({ scope: dailyTrScope(r, orders.tr, day), qty: r.qty })),
+    ...lv.filter((r) => r.saved).map((r) => ({ scope: dailyLvScope(r, orders.lv, day), qty: r.qty })),
+  ].filter((d): d is Pick<TopUpLine, "scope" | "qty"> => d.scope !== null);
+  const ups = dayRows ? topUpLines(upLines, savedLines, (sc) => recordedOn(dayRows, sc), onDay) : new Map<string, TopUp>();
+  const heldN = upLines.filter((l) => (ups.get(l.key)?.held ?? 0) > 0).length;
+  const fullN = upLines.filter((l) => (ups.get(l.key)?.held ?? 0) > 0 && ups.get(l.key)?.add === 0).length;
+  const upWords = (key: string, qty: number) => topUpWords(qty, ups.get(key), onDay);
+  // the lines Save adds something of — the ones the day already holds in full go with them, and add nothing
+  const toSave = ready - fullN;
+  const readyWords = fullN ? (toSave ? `${toSave} to save · ${fullN} already on the day` : "Nothing to add — every line is already on the Daily log for this day") : `${ready} ready`;
+
   const editTr = (key: string, p: Partial<TrEdit>) => setTr((rs) => rs.map((r) => (r.key === key ? { ...r, ...p, error: undefined } : r)));
   const editLv = (key: string, p: Partial<LvEdit>) => setLv((rs) => rs.map((r) => (r.key === key ? { ...r, ...p, error: undefined } : r)));
   const editAtt = (key: string, p: Partial<AttEdit>) => setAtt((rs) => rs.map((r) => (r.key === key ? { ...r, ...p, error: undefined } : r)));
@@ -150,6 +207,13 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
         tr: trReady.map((r) => ({ key: r.key, mo: r.mo, item: r.item, dept: r.dept, qty: r.qty })),
         lv: lvReady.map((r) => ({ key: r.key, mo: r.mo, item: r.item, step: r.step, qty: r.qty })),
         attendance: attReady.map((a) => ({ key: a.key, dept: a.dept, roster: a.roster, present: a.present, absent: a.absent, overtime: a.overtime })),
+        file: answer?.file ? { sha256: answer.file.sha256, name: answer.file.name, size: answer.file.size, importId } : undefined,
+        onDay,
+        // the lines already saved from this popup: part of the report's totals, already in the day's figures
+        done: {
+          tr: tr.filter((r) => r.saved).map((r) => ({ mo: r.mo, item: r.item, dept: r.dept, qty: r.qty })),
+          lv: lv.filter((r) => r.saved).map((r) => ({ mo: r.mo, item: r.item, step: r.step, qty: r.qty })),
+        },
       });
       if (res.error && res.results.length === 0) { setMsg({ ok: false, text: res.error }); return; }
       const byKey = new Map<string, SheetSaveResult>(res.results.map((x) => [x.key, x]));
@@ -158,9 +222,14 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
         return !x ? r : x.ok ? { ...r, saved: true, error: undefined } : { ...r, error: x.error };
       });
       setTr(apply); setLv(apply); setAtt(apply);
-      const okN = res.results.filter((x) => x.ok).length;
-      const badN = res.results.length - okN;
-      setMsg({ ok: badN === 0, text: badN === 0 ? `${okN} line${okN === 1 ? "" : "s"} saved.` : `${okN} saved, ${badN} not — each says why.` });
+      if (res.importId) setImportId(res.importId);
+      // a line the day already held in full is on the log — nothing was added for it
+      const inN = res.results.filter((x) => x.ok && x.added === 0).length;
+      const okN = res.results.filter((x) => x.ok).length - inN;
+      const badN = res.results.length - okN - inN;
+      const already = inN ? ` ${inN} ${inN === 1 ? "was" : "were"} already on the day — nothing added.` : "";
+      setMsg({ ok: badN === 0, text: (badN === 0 ? `${okN} line${okN === 1 ? "" : "s"} saved.` : `${okN} saved, ${badN} not — each says why.`) + already });
+      void loadRecorded(day);
       if (okN > 0) router.refresh();
     });
   }
@@ -223,7 +292,7 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
               {/* the day and how the report is read */}
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <label className="flex items-center gap-1.5 font-semibold">Day
-                  <input type="date" className={`ctl ${day ? "" : "border-bad-fg"}`} value={day} max={answer.todayISO} onChange={(e) => setDay(e.target.value)} disabled={saving} />
+                  <input type="date" className={`ctl ${day ? "" : "border-bad-fg"}`} value={day} max={answer.todayISO} onChange={(e) => { setDay(e.target.value); void loadRecorded(e.target.value); }} disabled={saving} />
                 </label>
                 <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${answer.by === "ai" ? "bg-brand-light text-brand-ink" : "bg-surface-2 text-muted"}`}>
                   {answer.by === "ai" ? <Bot size={12} aria-hidden /> : <FileSpreadsheet size={12} aria-hidden />}
@@ -239,6 +308,10 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
                   </div>
                 )}
               </div>
+
+              <ImportGuardNote files={answer.file ? [{ prior: answer.file.prior }] : []} what="report" held={heldN} full={fullN} onTop={onTop} setOnTop={setOnTop} isAdmin={!!answer.isAdmin} busy={saving}>
+                {!!answer.file?.prior.length && att.length > 0 && <p>Its attendance lines are left out — keep one (on the Attendance tab) to replace that department&apos;s day.</p>}
+              </ImportGuardNote>
 
               <div className="flex flex-wrap gap-1 border-b" role="tablist">
                 {tabs.map((t) => (
@@ -282,7 +355,7 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
                                 <td className="p-1.5 text-right"><input type="number" min={1} step={1} inputMode="numeric" className="ctl w-20 text-right tabnum" value={r.qty || ""} disabled={dis(r) || r.off} aria-label="Pieces" onChange={(e) => editTr(r.key, { qty: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })} /></td>
                                 {endCell(r, () => editTr(r.key, { off: !r.off }))}
                               </tr>
-                              {issueRow(6, r, issue)}
+                              {issueRow(6, r, issue, upWords(`tr:${r.key}`, r.qty))}
                             </Fragment>
                           );
                         })}
@@ -327,7 +400,7 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
                                 <td className="p-1.5 text-right"><input type="number" min={1} step={1} inputMode="numeric" className="ctl w-20 text-right tabnum" value={r.qty || ""} disabled={dis(r) || r.off} aria-label="Pieces" onChange={(e) => editLv(r.key, { qty: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })} /></td>
                                 {endCell(r, () => editLv(r.key, { off: !r.off }))}
                               </tr>
-                              {issueRow(7, r, issue)}
+                              {issueRow(7, r, issue, upWords(`lv:${r.key}`, r.qty))}
                             </Fragment>
                           );
                         })}
@@ -399,11 +472,11 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
             </div>
           )}
 
-          <ModalActions start={answer ? <span className={`text-xs ${msg ? (msg.ok ? "font-semibold text-ok-fg" : "font-semibold text-bad-fg") : "text-muted"}`} role="status">{msg ? msg.text : `${ready} ready${blocked ? ` · ${blocked} to fix` : ""}`}</span> : undefined}>
+          <ModalActions start={answer ? <span className={`text-xs ${msg ? (msg.ok ? "font-semibold text-ok-fg" : "font-semibold text-bad-fg") : "text-muted"}`} role="status">{msg ? msg.text : `${readyWords}${blocked ? ` · ${blocked} to fix` : ""}`}</span> : undefined}>
             <button type="button" className="btn btn-ghost btn-sm" onClick={close} disabled={saving || !!reading}>{[...tr, ...lv, ...att].some((r) => r.saved) ? "Done" : "Cancel"}</button>
             {answer && (
-              <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={saving || !!reading || ready === 0 || !day}>
-                {saving ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null} Save {ready || ""} line{ready === 1 ? "" : "s"}
+              <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={saving || !!reading || toSave === 0 || !day}>
+                {saving ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null} Save {toSave || ""} line{toSave === 1 ? "" : "s"}
               </button>
             )}
           </ModalActions>

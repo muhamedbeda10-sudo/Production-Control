@@ -1926,3 +1926,29 @@ model BomPrepEvent {
 
   @@index([line, bom, id])
 }
+
+/// One file brought in and saved from (lib/domain/importGuard.ts): the
+/// plant's daily production report (Excel) and a production sheet's photo on
+/// the Plan Tracker, a plan workbook on the Orders Registry — who saved from
+/// it, when, as what, and how many lines. The file is known by the SHA-256 of
+/// its own bytes: the same file picked again is told so, with this row, before
+/// anything is saved twice. Rows are never changed by hand or deleted.
+model ImportFile {
+  id        Int      @id @default(autoincrement())
+  kind      String // daily-sheet | photo | plan
+  sha256    String // of the file's own bytes, lower-case hex
+  fileName  String   @default("")
+  size      Int      @default(0) // bytes
+  line      String? // TR | LV — the line it was saved on; null: both (the daily report)
+  about     String? // what it was saved as: the report's day, the plan and its month or number
+  lines     Int      @default(0) // the lines saved from it (a plan: its orders)
+  // saved although the same file was already in: its lines added on top of
+  // what the day held (an admin's choice), or the plan imported again
+  again     Boolean  @default(false)
+  byId      Int?
+  by        String?
+  createdAt DateTime @default(now())
+
+  @@index([kind, sha256])
+  @@index([createdAt])
+}

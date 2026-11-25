@@ -3,7 +3,7 @@
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { isItem, isDept, deptLabel } from "@/lib/domain/constants";
-import { parseISODate } from "@/lib/domain/dates";
+import { parseISODate, toISODate } from "@/lib/domain/dates";
 import { findPlanForDate } from "@/lib/domain/findPlan";
 import { getPlanWindows, getSettings } from "@/lib/server/data";
 import { ChainRefused, checkOutputChain, lockOrder, lockOrders, recheckChainLocked, sameTotal } from "@/lib/server/outputGuard";
@@ -20,6 +20,7 @@ import { userMessage } from "@/lib/server/errors";
 import { takeBackRecorded } from "@/lib/server/takeBack";
 import { mirrorLedgerToCloseoutLog } from "@/lib/server/closeoutMirror";
 import { getDatedSlot } from "@/lib/server/recordingSlot";
+import { assertDayHolds, dayHoldsOf } from "@/lib/server/importFiles";
 import { getStageSlot } from "@/lib/server/stageSlot";
 import { getWeekPlansAsking } from "@/lib/server/weeklyPlanTracker";
 import { weeklyNeedByMo, weeklyStageOfDept } from "@/lib/domain/weeklyPlanView";
@@ -83,6 +84,11 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
     const fromPhoto = formData.get("source") === "photo";
     const fromSheet = formData.get("source") === "sheet";
     const source = fromPhoto ? "photo" : fromSheet ? "sheet" : "worklist";
+    // an import's line that only brings the day's total up to the report's
+    // figure (lib/domain/importGuard.ts): what the day must still hold when it
+    // is written, judged under the order's lock, and what its row says of it
+    const dayHolds = fromPhoto || fromSheet ? dayHoldsOf(formData) : null;
+    const importNote = fromPhoto || fromSheet ? String(formData.get("importNote") ?? "").trim().slice(0, 200) : "";
 
     if (!parseISODate(dateStr)) return { ok: false, error: "Invalid date." };
     // An LV panel recorded under a bay: the fabrication bay's punches punch
@@ -149,7 +155,7 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
 
     // the day the pieces count on: the day said, else today — no shift
     // (lib/domain/recordingSlot.ts)
-    const { date, shift } = await getDatedSlot(dateStr);
+    const { date, shift, dayISO } = await getDatedSlot(dateStr);
 
     // queue recordings land in the global bucket (plan 0) — make sure it
     // exists; any other plan has to be one that was imported
@@ -162,9 +168,14 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
     const made = await prisma.$transaction(async (tx) => {
       // the record waits on its order's lock and is judged again under it —
       // a tracker or another card may be recording on the same MO this very moment
+      if (dayHolds !== null) {
+        // an import's top-up: the day still holds what the import read, or someone saved the same report meanwhile
+        await lockOrder(tx, mo);
+        await assertDayHolds(tx, { dayISO, dept, item, mo }, dayHolds);
+      }
       await recheckChainLocked(tx, { dept, bom, mo, item, qty });
       const ledger = await tx.handoverEntry.create({
-        data: { date, shift, dept, bom, mo, item, qty, planNo, source, note: [fromPhoto ? "read from a photo by the AI, checked before saving" : fromSheet ? "read from the daily report (Excel), checked before saving" : "", fill.note ?? ""].filter(Boolean).join(" · ") || null, createdBy: guard.user?.name ?? null },
+        data: { date, shift, dept, bom, mo, item, qty, planNo, source, note: [fromPhoto ? "read from a photo by the AI, checked before saving" : fromSheet ? "read from the daily report (Excel), checked before saving" : "", importNote, fill.note ?? ""].filter(Boolean).join(" · ") || null, createdBy: guard.user?.name ?? null },
       });
       // a closing (a transformer's delivery, an LV painting) gets its row on the Close-out log
       await mirrorLedgerToCloseoutLog(tx, ledger, guard.user?.name ?? null);
@@ -322,6 +333,9 @@ export async function recordGroupOutput(formData: FormData): Promise<RecordResul
     // on the day the person picked, spread as the merged row spreads them —
     // the weekly plans' MOs first, the oldest week first
     const fromPhoto = source === "photo";
+    // a photo's row that only brings the day's total up to the sheet's figure (lib/domain/importGuard.ts)
+    const dayHolds = fromPhoto ? dayHoldsOf(formData) : null;
+    const importNote = fromPhoto ? String(formData.get("importNote") ?? "").trim().slice(0, 200) : "";
     if (!isDept(dept) && !(fromTracker && dept === DELIVERED_STAGE)) return { ok: false, error: "Invalid department." };
     // the Plan Tracker's merged row types a total behind its own key (tracker.editAll)
     const guard = source === "tracker" ? await requirePerm(TRACKER_EDIT_ALL) : fromTracker ? await requirePerm(trackerPermKey(dept)) : await requireDeptEdit(dept);
@@ -405,6 +419,8 @@ export async function recordGroupOutput(formData: FormData): Promise<RecordResul
       // hold NOW: had one of them moved, the pieces would land on room that is
       // no longer there
       await lockOrders(tx, list.map((m) => m.mo));
+      // a photo's top-up: the day still holds what the photo's read found
+      if (dayHolds !== null) await assertDayHolds(tx, { dayISO: toISODate(today), dept, item, bom, mos }, dayHolds);
       const held = await loadGroupMembers(bom, item, mos, tx);
       if (!held) throw new ChainRefused(`An MO in the group is not on ${bom} any more — refresh the page.`);
       // a typed total is a difference from the group's total: it only stands while that total does
@@ -423,6 +439,7 @@ export async function recordGroupOutput(formData: FormData): Promise<RecordResul
             source: fromTracker || fromPhoto ? source : "worklist",
             note: [
               fromPhoto ? "read from a photo by the AI, checked before saving" : "",
+              importNote,
               delta < 0 ? (newTotal !== null ? `group correction: ${bom} ${item} total → ${newTotal}` : "correction") : "",
               alloc.size > 1 ? `group record on ${bom}${weekNeeds?.length ? " · the weekly plans' MOs first, oldest week first" : ""}` : "",
             ].filter(Boolean).join(" · ") || null,

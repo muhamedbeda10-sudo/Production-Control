@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/server/auth";
 import { aiStatusFor, aiVisibleFor, apiKeyOf } from "@/lib/server/ai/access";
 import { dailyOrders, dailyRightsOf, readDailyWorkbook, recordsAnything } from "@/lib/server/dailySheet";
 import { getShiftHours } from "@/lib/server/data";
+import { dayRecordedRows, priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { AI_DENY_TEXT, costUsd, type AiTokens } from "@/lib/domain/ai";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { photoReadFailure, photoReadOutput } from "@/lib/domain/photoOutput";
@@ -18,6 +19,10 @@ import {
 // Nothing is written here: the popup's Save records through each stage's own
 // rules (app/tracker/sheetActions.ts). The AI's read is counted on the person
 // like a question (AiUsage), under the assistant's access and caps.
+// The read also says whether this very file was saved from before — by the
+// SHA-256 of its bytes (ImportFile) — and what the Daily log already holds on
+// the report's day, so the popup shows what Save would add
+// (lib/domain/importGuard.ts).
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -43,15 +48,20 @@ export async function POST(request: Request) {
   }
   if (file.size > DAILY_SHEET_MAX_BYTES) return fail(413, "The file is larger than 4 MB.");
   if (!/\.(xlsx|xlsm|xls)$/i.test(file.name)) return fail(400, "Send an Excel file (.xlsx, .xlsm or .xls).");
-  const sheets = readDailyWorkbook(await file.arrayBuffer());
+  const bytes = await file.arrayBuffer();
+  const sheets = readDailyWorkbook(bytes);
   if (!sheets) return fail(400, "Could not read the file — make sure it is a valid Excel file.");
+  const sha256 = sha256Hex(bytes);
 
   const now = new Date();
   const todayISO = factoryDayISO(now);
   const [orders, hours, aiOpen] = await Promise.all([dailyOrders(), getShiftHours(), aiVisibleFor(user)]);
   const direct = readDailySheet(sheets, file.name);
-  const base = { orders, rights, todayISO, shiftHours: hours, aiOpen };
-  if (!useAi) return Response.json({ read: direct, by: "app", costUsd: 0, ...base });
+  const prior = (await priorImports("daily-sheet", [sha256])).get(sha256) ?? [];
+  const base = { orders, rights, todayISO, shiftHours: hours, aiOpen, isAdmin: user.isAdmin, file: { sha256, name: file.name.slice(0, 200), size: file.size, prior } };
+  /** What the Daily log holds on the day the popup opens on. */
+  const recordedOf = async (dayISO: string) => ({ dayISO, rows: await dayRecordedRows([dayISO]) });
+  if (!useAi) return Response.json({ read: direct, by: "app", costUsd: 0, ...base, recorded: await recordedOf(direct.sheetDate ?? todayISO) });
 
   const status = await aiStatusFor(user);
   if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
@@ -85,7 +95,7 @@ export async function POST(request: Request) {
     if (!out) return fail(502, res.stop_reason === "refusal" ? "The AI declined to read this file." : res.stop_reason === "max_tokens" ? "The sheet is too long for one read — the app's own read stands." : "The AI's read could not be used — try again.");
     const read: DailyRead = dailyReadOfAi(out, todayISO);
     read.sheetDate ??= direct.sheetDate;
-    return Response.json({ read, by: "ai", costUsd: cost, ...base });
+    return Response.json({ read, by: "ai", costUsd: cost, ...base, recorded: await recordedOf(read.sheetDate ?? todayISO) });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("AI daily sheet read failed", e);
