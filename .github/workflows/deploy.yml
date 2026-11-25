@@ -60,6 +60,9 @@ jobs:
           context: .
           push: true
           provenance: false
+          # baked into the pages: open ones notice the new version and reload
+          build-args: |
+            APP_VERSION=${{ github.sha }}
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:latest

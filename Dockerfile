@@ -11,12 +11,17 @@ FROM node:22-bookworm-slim AS build
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY . .
+# the version open pages compare with the server's to pick up a new deploy
+# (next.config.ts → components/UpdateNotice.tsx); the deploy passes the commit
+ARG APP_VERSION=""
+ENV APP_VERSION=$APP_VERSION
 # the build does not touch the database: migrations run when the container starts
 RUN npm ci && npx prisma generate && npx next build && npm prune --omit=dev --ignore-scripts
 
 FROM node:22-bookworm-slim
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000 NEXT_TELEMETRY_DISABLED=1
+ARG APP_VERSION=""
+ENV NODE_ENV=production PORT=3000 NEXT_TELEMETRY_DISABLED=1 APP_VERSION=$APP_VERSION
 # curl: Coolify's health check calls the app with it
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates curl && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app /app

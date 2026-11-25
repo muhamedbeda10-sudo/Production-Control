@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { CornerCard } from "@/components/primitives";
 import { VERSION_CHECK_MS, newerVersion, updateStep } from "@/lib/domain/appVersion";
+import { RELOADED_KEY, isStaleDeployError } from "@/lib/domain/staleDeploy";
 
 // A new version of the app reaching a page that is already open (see
 // lib/domain/appVersion.ts): the page asks the server now and then which
@@ -15,7 +16,6 @@ const MINE = process.env.APP_VERSION ?? "";
 const TICK_MS = 60_000;
 /** Coming back to the page asks again at most this often. */
 const SHOW_CHECK_MS = 60_000;
-const RELOADED_KEY = "app-update-reloaded";
 const INPUT_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
 /** Boxes people type into — a tick box, a button or a picked date holds nothing half done. */
 const TYPED = 'textarea, [contenteditable="true"], input:not([type]), input[type="text"], input[type="number"], input[type="email"], input[type="tel"], input[type="url"], input[type="password"]';
@@ -88,6 +88,25 @@ export function UpdateNotice() {
     shownPath.current = pathname;
     reloadIfSafe(true);
   }, [pathname, reloadIfSafe]);
+
+  // an action or a chunk of the old build failing (a button, a background
+  // load that no error page caught) is a new version too: take it as one
+  useEffect(() => {
+    const onStale = (reason: unknown) => {
+      if (!isStaleDeployError(reason)) return;
+      pendingRef.current = pendingRef.current ?? "new";
+      setPending((p) => p ?? "new");
+      reloadIfSafe(true);
+    };
+    const onRejection = (e: PromiseRejectionEvent) => onStale(e.reason);
+    const onError = (e: ErrorEvent) => onStale(e.error);
+    window.addEventListener("unhandledrejection", onRejection);
+    window.addEventListener("error", onError);
+    return () => {
+      window.removeEventListener("unhandledrejection", onRejection);
+      window.removeEventListener("error", onError);
+    };
+  }, [reloadIfSafe]);
 
   useEffect(() => {
     if (!MINE) return;
