@@ -4,6 +4,7 @@ import { Fragment, useId, useMemo, useRef, useState, useTransition } from "react
 import { useRouter } from "next/navigation";
 import { Bot, CheckCircle2, FileSpreadsheet, Loader2, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
+import { AiReadingCard } from "@/components/AiReadingCard";
 import { ITEMS, ITEM_NAME, type Item } from "@/lib/domain/constants";
 import { LV_ITEM, LV_STAGE_LABEL } from "@/lib/domain/lv";
 import { usdText } from "@/lib/domain/ai";
@@ -16,13 +17,16 @@ import {
 } from "@/lib/domain/dailySheet";
 import { saveDailySheet, type SheetSaveResult } from "@/app/tracker/sheetActions";
 
+
+const DAILY_APP_STEPS = ["Opening the workbook", "Reading the lines"];
+const DAILY_AI_STEPS = ["Opening the workbook", "Reading every sheet", "Matching the MOs and stages", "Checking what looks off"];
 // The Plan Tracker's "Daily sheet" — the transformers' and the LV panels'
 // alike: the plant's daily production report (Excel) uploaded, read into its
 // lines — each MO's pieces per component (or part) and stage, and each
 // department's attendance — checked here, and saved only on Save
 // (app/tracker/sheetActions.ts), on the report's day, each line behind its
 // own key and through the Floor's own rules. The app reads the report's own
-// layout; "Read with AI" hands the workbook to the AI (Opus), which reads a
+// layout; "Check with AI" hands the workbook to the AI (Opus), which reads a
 // layout the app does not know, says what looks wrong, and answers a
 // question typed beside it (app/api/daily-sheet).
 
@@ -202,8 +206,17 @@ export function DailySheetImport({ line = "TR" }: { line?: "TR" | "LV" }) {
 
       {open && (
         <Modal title={`Daily report${file ? ` — ${file.name}` : ""}`} icon={FileSpreadsheet} tone="ai" width="max-w-[min(1300px,96vw)]" busy={saving || !!reading} focusField={false} onClose={close}>
-          {reading && !answer && <p className="flex items-center gap-2 py-8 text-sm text-muted"><Loader2 size={16} className="animate-spin" aria-hidden /> Reading the sheet…</p>}
+          {reading && !answer && (
+            <AiReadingCard
+              title={reading === "ai" ? "The AI is reading your daily report" : "Reading your daily report"}
+              subject={file?.name}
+              steps={reading === "ai" ? DAILY_AI_STEPS : DAILY_APP_STEPS}
+              stepSeconds={reading === "ai" ? 6 : 2}
+              hint={reading === "ai" ? "Usually under a minute. It will point out anything that looks off." : "Just a few seconds."}
+            />
+          )}
           {error && <p role="alert" className="mb-2 text-sm font-semibold text-bad-fg">{error}</p>}
+          {reading === "ai" && answer && <div className="mb-3"><AiReadingCard compact title="The AI is going over the whole report" subject={question.trim() ? `and your question` : undefined} steps={DAILY_AI_STEPS} stepSeconds={6} /></div>}
           {answer && hrs && (
             <div className="flex flex-col gap-3 lg:h-[68dvh]">
               {/* the day and how the report is read */}
@@ -217,9 +230,9 @@ export function DailySheetImport({ line = "TR" }: { line?: "TR" | "LV" }) {
                 </span>
                 {answer.aiOpen && file && (
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:justify-end">
-                    <input className="ctl min-w-0 flex-1 sm:max-w-xs" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask the AI about the sheet (optional)…" disabled={!!reading || saving} aria-label="Question for the AI" maxLength={1000} />
+                    <input className="ctl min-w-0 flex-1 sm:max-w-xs" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask the AI anything about this report (optional)…" disabled={!!reading || saving} aria-label="Question for the AI" maxLength={1000} />
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => void read(file, true)} disabled={!!reading || saving} title="The AI (Opus) reads the whole workbook, says what looks wrong and answers your question — its read replaces the lines below">
-                      {reading === "ai" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Sparkles size={14} aria-hidden />} Read with AI
+                      {reading === "ai" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Sparkles size={14} aria-hidden />} {reading === "ai" ? "Reading…" : "Check with AI"}
                     </button>
                     {answer.by === "ai" && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void read(file, false)} disabled={!!reading || saving}>App&apos;s read</button>}
                   </div>
@@ -366,8 +379,20 @@ export function DailySheetImport({ line = "TR" }: { line?: "TR" | "LV" }) {
 
                 {tab === "NOTES" && (
                   answer.read.notes.length === 0
-                    ? <p className="p-4 text-sm text-muted">{answer.by === "ai" ? "The AI found nothing to point out." : "Everything on the sheet was read. Ask the AI to check it, or to answer a question about it."}</p>
-                    : <ul className="list-disc space-y-1.5 p-4 ps-8 text-sm">{answer.read.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+                    ? <p className="flex items-center gap-2 p-4 text-sm text-muted">{answer.by === "ai" ? <><CheckCircle2 size={16} aria-hidden className="text-ok-fg" />All good — the AI found nothing to point out.</> : "Everything on the sheet was read. Want a second pair of eyes? Press Check with AI — you can ask it a question too."}</p>
+                    : (
+                      <div className="flex gap-2.5 items-start p-4">
+                        <span className="tone-tile tone-tile-sm ai-tone-tile" aria-hidden>{answer.by === "ai" ? <Bot size={15} /> : <FileSpreadsheet size={15} />}</span>
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <p className="text-sm font-semibold">{answer.by === "ai" ? `The AI spotted ${answer.read.notes.length === 1 ? "one thing" : `${answer.read.notes.length} things`} worth a look:` : "A few things to check:"}</p>
+                          <ol className="space-y-1.5">
+                            {answer.read.notes.map((n, i) => (
+                              <li key={i} className="ai-note" dir="auto"><span className="ai-note-num" aria-hidden>{i + 1}</span><span className="min-w-0">{n}</span></li>
+                            ))}
+                          </ol>
+                        </div>
+                      </div>
+                    )
                 )}
               </div>
             </div>
