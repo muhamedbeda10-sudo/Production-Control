@@ -29,7 +29,7 @@ export async function setAvatar(formData: FormData): Promise<Result> {
     const type = sniffImage(new Uint8Array(bytes.subarray(0, SNIFF_BYTES))) ?? "";
     const bad = avatarFileError(type, bytes.length);
     if (bad) return { ok: false, error: bad };
-    const url = await storeChecked("avatars", AVATAR_TYPES[type], bytes, type);
+    const url = await storeChecked("avatars", AVATAR_TYPES[type], bytes);
 
     const before = user.avatarUrl;
     await prisma.user.update({ where: { id: user.id }, data: { avatarUrl: url } });

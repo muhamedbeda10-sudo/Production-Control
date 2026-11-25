@@ -1,6 +1,6 @@
 import { serveUpload } from "@/lib/server/uploads";
 
-// Worklist note photos kept without Vercel Blob (local / self-hosted) — for
+// Worklist note photos kept in the app's own uploads folder — for
 // someone signed in (lib/server/uploads.ts).
 
 export const dynamic = "force-dynamic";

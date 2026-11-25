@@ -44,7 +44,6 @@ const h = vi.hoisted(() => {
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("next/cache", () => ({ revalidatePath: h.revalidatePath }));
-vi.mock("@vercel/blob", () => ({ put: vi.fn(), del: vi.fn() }));
 vi.mock("@/lib/server/outputGuard", () => ({ checkOutputChain: h.checkOutputChain, recheckChainLocked: h.recheck, lockOrder: h.lockOrder, ChainRefused: h.ChainRefused, lockOrders: h.lockOrders, orderHoldError: h.orderHoldError, orderLockKey: (r: { mo?: string | null; bom: string }) => (r.mo ?? "").trim() || `bom:${r.bom}`, sameTotal: (a: number, b: number) => Math.abs(a - b) < 1e-6 }));
 vi.mock("@/lib/server/data", () => ({ getPlanWindows: h.getPlanWindows, getSettings: h.getSettings }));
 vi.mock("@/lib/server/auth", () => ({
