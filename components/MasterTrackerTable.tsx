@@ -737,6 +737,8 @@ export function MasterTrackerTable({
 
       <PageHead title="Plan Tracker" sub="One row per order, every stage" />
 
+      <TrackerScope filters={activeFilters} onReset={resetFilters} />
+
       <FilterBar
         count={sheet.rows.length}
         total={rows.length}
@@ -823,7 +825,6 @@ export function MasterTrackerTable({
         {closeMsg && <span role="status" className={`text-xs font-semibold ${closeMsg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{closeMsg.text}</span>}
       </FilterBar>
 
-      <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
       {/* per-component plan progress — remaining / of total / execution % (display only) */}
       {/* the cards share the page's width between them */}

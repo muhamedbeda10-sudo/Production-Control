@@ -673,6 +673,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
     // filters stay put and ONLY the table scrolls (its header pinned).
     <div className="tracker-view view-pinned print-flow md:flex md:flex-col md:h-[var(--page-fill)]">
       {head}
+      <TrackerScope filters={activeFilters} onReset={resetFilters} />
+
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0}
         head={<><LineSwitch /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG / SEC…" wide settle />{barTools}</>}
       >
@@ -703,7 +705,6 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
         {msg && <span role="status" className={`text-xs font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</span>}
       </FilterBar>
 
-      <TrackerScope filters={activeFilters} onReset={resetFilters} />
       {/* the filtered orders at a glance: panels through each making stage */}
       <div className={`print-keep ${RING_GRID} mb-3`}>
         {cards.map((c) => (
