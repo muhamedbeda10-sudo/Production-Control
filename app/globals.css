@@ -3352,6 +3352,13 @@ html.dark .logo-on-dark { display: block; }
 /* the page's own search is in the bar: the global one (Ctrl K) folds to its icon */
 .app-top:has(.top-slot > *) .top-search { width: 36px; min-width: 0; padding: 0; justify-content: center; background: transparent; border-color: transparent; }
 .app-top:has(.top-slot > *) :is(.top-search-text, .top-kbd) { display: none; }
+/* a bar that always goes up (FilterBar wrapUp — the Plan Tracker's): when it
+   doesn't fit one line the top bar takes a second row instead of sending it
+   back over the page. --bar-h follows the bar's real height then
+   (FilterControls syncBarHeight). Below a laptop it stays over the page. */
+.top-slot > [data-wrap] { flex-wrap: wrap; min-width: 0; row-gap: var(--sp-2); padding-block: 6px; }
+.top-slot:has(> [data-wrap]) { height: auto; }
+.app-top:has(.top-slot > [data-wrap]) { height: auto; min-height: 49px; }
 /* search, drawn as the field it opens */
 .top-search {
   display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 10px; border-radius: 6px;

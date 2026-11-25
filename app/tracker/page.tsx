@@ -41,7 +41,7 @@ async function barToolsFor(user: User | null, line: "TR" | "LV") {
   const photo = ai ? photoDeptsOf(user, line) : [];
   const sheet = recordsAnything(dailyRightsOf(user));
   if (!photo.length && !sheet) return null;
-  return <>{photo.length > 0 && <PhotoOutputReader depts={photo} line={line} />}{sheet && <DailySheetImport line={line} />}</>;
+  return <>{photo.length > 0 && <PhotoOutputReader depts={photo} line={line} iconOnly />}{sheet && <DailySheetImport line={line} iconOnly />}</>;
 }
 
 // The tab reopens where it was left — the line and the plan's view with it

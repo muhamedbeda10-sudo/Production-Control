@@ -49,7 +49,8 @@ type Tab = "TR" | "LV" | "ATT" | "NOTES";
 
 const MATCH = { ok: "border-ok-fg bg-ok-bg text-ok-fg", none: "border-bad-fg bg-bad-bg text-bad-fg" };
 
-export function DailySheetImport({ line = "TR" }: { line?: "TR" | "LV" }) {
+/** `iconOnly`: the sheet icon alone, its name in the tooltip (the Plan Tracker's bar). */
+export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR" | "LV"; iconOnly?: boolean }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const trList = useId();
@@ -195,13 +196,13 @@ export function DailySheetImport({ line = "TR" }: { line?: "TR" | "LV" }) {
       <input ref={fileRef} type="file" accept=".xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" className="hidden" onChange={(e) => pick(e.target.files)} aria-hidden tabIndex={-1} />
       <button
         type="button"
-        className="btn btn-secondary btn-sm whitespace-nowrap"
+        className={`btn btn-secondary btn-sm whitespace-nowrap ${iconOnly ? "!px-2" : ""}`}
         onClick={() => fileRef.current?.click()}
         disabled={!!reading}
         title="Upload the daily production report (Excel) — production of both lines and attendance; you check the lines, then save"
       >
         {reading && !answer ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FileSpreadsheet size={14} aria-hidden />}
-        <span className="max-sm:sr-only">Daily sheet</span>
+        <span className={iconOnly ? "sr-only" : "max-sm:sr-only"}>Daily sheet</span>
       </button>
 
       {open && (

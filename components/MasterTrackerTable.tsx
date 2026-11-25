@@ -739,7 +739,7 @@ export function MasterTrackerTable({
 
       <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
-      <FilterBar
+      <FilterBar wrapUp
         count={sheet.rows.length}
         total={rows.length}
         onReset={resetFilters}
@@ -749,8 +749,8 @@ export function MasterTrackerTable({
           <>
             <LineSwitch />
             <PlanViewToggle value="monthly" />
-            <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / KVA…" wide settle />
-            {photoDepts.length > 0 && <PhotoOutputReader depts={photoDepts} />}
+            <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / KVA…" settle />
+            {photoDepts.length > 0 && <PhotoOutputReader depts={photoDepts} iconOnly />}
             {barTools}
           </>
         }
