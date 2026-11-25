@@ -7,6 +7,7 @@ import { findPlanForDate } from "@/lib/domain/findPlan";
 import { getPlanWindows, getSettings } from "@/lib/server/data";
 import { getStageSlot } from "@/lib/server/stageSlot";
 import { getDatedSlot } from "@/lib/server/recordingSlot";
+import { assertDayHolds, dayHoldsOf } from "@/lib/server/importFiles";
 import { parseISODate } from "@/lib/domain/dates";
 import { spreadOverGroup } from "@/lib/domain/groupSpread";
 import { fillOrderedMos } from "@/lib/server/groupRecord";
@@ -61,11 +62,13 @@ async function todaysPlan(stage: LvStep): Promise<{ today: Date; shift: string |
   return { today, shift, planNo };
 }
 
-function writeDelta(tx: Tx, a: { mo: string; bom: string; item: string; stage: LvStep; delta: number; from: number; today: Date; shift: string | null; planNo: number; by: string | null; onFloor: boolean; photo?: boolean; sheet?: boolean }) {
+function writeDelta(tx: Tx, a: { mo: string; bom: string; item: string; stage: LvStep; delta: number; from: number; today: Date; shift: string | null; planNo: number; by: string | null; onFloor: boolean; photo?: boolean; sheet?: boolean; importNote?: string }) {
+  const read = a.photo ? "read from a photo by the AI, checked before saving" : a.sheet ? "read from the daily report (Excel), checked before saving" : "";
   return tx.handoverEntry.create({
     data: {
       date: a.today, shift: a.shift, dept: a.stage, bom: a.bom, mo: a.mo, item: a.item, qty: a.delta, planNo: a.planNo, source: a.photo ? "photo" : a.sheet ? "sheet" : a.onFloor ? "floor" : "tracker",
-      note: a.photo ? "read from a photo by the AI, checked before saving" : a.sheet ? "read from the daily report (Excel), checked before saving" : a.delta < 0 ? `${a.onFloor ? "floor" : "tracker"} correction: total ${a.from} → ${a.from + a.delta}` : null,
+      // an import's row says where it was read and, when the day already held pieces, what it added (lib/domain/importGuard.ts)
+      note: read ? [read, a.importNote ?? ""].filter(Boolean).join(" · ") : a.delta < 0 ? `${a.onFloor ? "floor" : "tracker"} correction: total ${a.from} → ${a.from + a.delta}` : null,
       createdBy: a.by,
     },
   });
@@ -225,6 +228,9 @@ export async function recordLvPhotoOutput(formData: FormData): Promise<Result> {
     if (!bom || mos.length === 0) return { ok: false, error: "No order to record on." };
     if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: "Enter the pieces made (a whole number above 0)." };
     if (!parseISODate(dayISO)) return { ok: false, error: "Pick the day." };
+    // a row that only brings the day's total up to the sheet's figure (lib/domain/importGuard.ts)
+    const dayHolds = dayHoldsOf(formData);
+    const importNote = String(formData.get("importNote") ?? "").trim().slice(0, 200);
 
     const { date: today, shift } = await getDatedSlot(dayISO);
     const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
@@ -233,6 +239,9 @@ export async function recordLvPhotoOutput(formData: FormData): Promise<Result> {
     const by = guard.user?.name ?? null;
     await prisma.$transaction(async (tx) => {
       await lockOrders(tx, mos);
+      // the day still holds what the photo's read found, or someone saved the same sheet meanwhile
+      // (a row naming one MO is judged on that order, one naming a BOM on the BOM's orders)
+      await assertDayHolds(tx, formData.get("dayScope") === "mo" && mos.length === 1 ? { dayISO, dept: stage, item: LV_ITEM, mo: mos[0] } : { dayISO, dept: stage, item: LV_ITEM, bom, mos }, dayHolds);
       const rows: (NonNullable<Awaited<ReturnType<typeof readLvUnit>>> & { mo: string })[] = [];
       for (const mo of await fillOrderedMos(tx, mos)) {
         const cur = await readLvUnit(tx, mo);
@@ -249,7 +258,7 @@ export async function recordLvPhotoOutput(formData: FormData): Promise<Result> {
       }
       for (const a of spread.alloc) {
         const r = rows.find((x) => x.mo === a.mo)!;
-        await recordDelta(tx, { mo: a.mo, bom, item: LV_ITEM, stage, delta: a.qty, from: lvUnitStage(r, LV_ITEM, stage), today, shift, planNo, by, onFloor: false, photo: true }, !!r.parts);
+        await recordDelta(tx, { mo: a.mo, bom, item: LV_ITEM, stage, delta: a.qty, from: lvUnitStage(r, LV_ITEM, stage), today, shift, planNo, by, onFloor: false, photo: true, importNote }, !!r.parts);
       }
       return spread.alloc;
     }, { timeout: 30_000 });
@@ -321,6 +330,9 @@ export async function recordLvSheetOutput(formData: FormData): Promise<Result> {
     if (!mo) return { ok: false, error: "Missing MO." };
     if (!Number.isInteger(qty) || qty <= 0) return { ok: false, error: "Enter the pieces made (a whole number above 0)." };
     if (!parseISODate(dayISO)) return { ok: false, error: "Pick the day." };
+    // a line that only brings the day's total up to the report's figure (lib/domain/importGuard.ts)
+    const dayHolds = dayHoldsOf(formData);
+    const importNote = String(formData.get("importNote") ?? "").trim().slice(0, 200);
 
     const { date: today, shift } = await getDatedSlot(dayISO);
     const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
@@ -328,6 +340,8 @@ export async function recordLvSheetOutput(formData: FormData): Promise<Result> {
     await prisma.plan.upsert({ where: { planNo }, create: { planNo, startDate: today }, update: {} });
     await prisma.$transaction(async (tx) => {
       await lockOrder(tx, mo);
+      // the day still holds what the report's read found, or someone saved the same report meanwhile
+      await assertDayHolds(tx, { dayISO, dept: stage, item, mo }, dayHolds);
       const cur = await readLvUnit(tx, mo);
       if (!cur) throw new LvRefused(`${mo} is not an LV panel order — read the sheet again.`);
       if (cur.hold.onHold) throw new LvRefused(holdRefusal(mo));
@@ -335,7 +349,7 @@ export async function recordLvSheetOutput(formData: FormData): Promise<Result> {
       const from = lvUnitStage(cur, item, stage);
       const chain = lvUnitChainError(cur, item, stage, qty, mo, cur.kind);
       if (chain) throw new LvRefused(chain);
-      await recordDelta(tx, { mo, bom: cur.bom, item, stage, delta: qty, from, today, shift, planNo, by: guard.user?.name ?? null, onFloor: false, sheet: true }, !!cur.parts);
+      await recordDelta(tx, { mo, bom: cur.bom, item, stage, delta: qty, from, today, shift, planNo, by: guard.user?.name ?? null, onFloor: false, sheet: true, importNote }, !!cur.parts);
     });
     for (const p of PATHS) revalidatePath(p);
     return { ok: true };

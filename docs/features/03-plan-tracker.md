@@ -128,6 +128,15 @@ a row naming a **BOM** is spread over the BOM's open orders exactly as the merge
 A refused row keeps its reason while the others stand.
 The button shows for whoever records one of the line's departments (stages) and may use the AI assistant; the read is checked against the assistant's caps and counted on the person like a question (`AiUsage`, "📷 Production photo read").
 
+**A file is never counted twice** (the daily report's Excel and a sheet's photo, both lines; `lib/domain/importGuard.ts`, `lib/server/importFiles.ts`, tested):
+Every file saved from is kept by the SHA-256 of its bytes with who saved from it, when, what as and how many lines (`ImportFile`; a photo is hashed in the browser before it is shrunk).
+A file picked again says so at the top of the popup — who saved from it and when — before anything is saved (`components/ImportGuardNote.tsx`).
+A line only brings its day's total up to the report's figure: what the Daily log already holds on that day for the line's order (or BOM), item and stage is taken off first, whether it came from a file or was typed on the Floor — so the same report saved twice adds nothing, the same figures in another file add nothing, and a report half saved is finished from the same file.
+The row says what the day already holds, and the Save button counts only the lines that add something.
+The figure is judged again inside the write, under the order's lock (`assertDayHolds`): two people saving the same report at once add once, and the other is told someone recorded meanwhile.
+**Add on top instead** counts the pieces again on purpose; on a file already saved from it is an admin's alone, and the row kept says so (`ImportFile.again`, the Daily log's note).
+A report's attendance lines replace the department's day, so on a file already saved from they start left out.
+
 ## Meter boxes on the plant's Daily Production Report
 
 The plant's Daily Production Report lists a meter box's parts (SM and DM: box assy, main doors, bottom cover, inner top and bottom doors, hinge cover, glass holder, insulation cover, accessories, top plate; the CT meter box's assemblies) against seven stages: **Punching · Laser GF Cutting · Laser Blanking / Coil Cutting · Pressing · Bending · Welding · Painting**.

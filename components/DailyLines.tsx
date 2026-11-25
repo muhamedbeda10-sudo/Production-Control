@@ -41,6 +41,8 @@ interface CardsProps<L extends CardLine> {
   moIssue: (mo: string) => string | null;
   /** Why the line cannot be saved (the MO's own reason included) — null when it can. */
   lineIssue: (l: L) => string | null;
+  /** What a line that can be saved says of the pieces its day already holds (lib/domain/importGuard.ts) — null when it holds none. */
+  lineNote?: (l: L) => string | null;
   /** Why nothing is typed in an empty cell — null when pieces can be. */
   blocked: (row: DailyGroupRow<L>, col: string) => string | null;
   rowHead: (row: DailyGroupRow<L>, disabled: boolean) => ReactNode;
@@ -104,6 +106,9 @@ function Card<L extends CardLine>({ g, fixed, ...p }: CardsProps<L> & { g: Daily
   // what is said per cell: a line's own reason, not the order's
   const cellWhy = (l: L) => (l.saved || l.off ? null : l.error ?? (moWhy ? null : p.lineIssue(l)));
   const reasons = issueSummary(live, cellWhy);
+  // the day's own pieces, said under the card with the cell they are about — a line that cannot be saved says its reason instead
+  const noteOf = (l: L) => (l.saved || l.off || moWhy || cellWhy(l) ? null : p.lineNote?.(l) ?? null);
+  const held = g.rows.flatMap((row) => row.lines.map((l) => ({ l, row, note: noteOf(l) }))).filter((x): x is { l: L; row: DailyGroupRow<L>; note: string } => !!x.note);
   const warn = !off && (!!moWhy || reasons.length > 0);
   const locked = p.saving || allSaved;
   const rowNums = [...new Set(g.lines.map((l) => l.rowNum).filter((n) => n > 0))].sort((a, b) => a - b);
@@ -177,13 +182,14 @@ function Card<L extends CardLine>({ g, fixed, ...p }: CardsProps<L> & { g: Daily
                     );
                   }
                   const why = cellWhy(line);
+                  const note = noteOf(line);
                   return (
                     <td key={col}>
                       <input
                         type="number" min={0} step={1} inputMode="numeric"
                         className={`ctl dm-qty tabnum ${line.saved ? "dm-qty-saved" : line.off && line.qty > 0 ? "dm-qty-off" : why ? "dm-ctl-warn" : ""}`}
                         value={line.qty || ""} placeholder=" " disabled={p.saving || !!line.saved || (!!line.off && line.qty > 0)}
-                        aria-label={label} aria-invalid={!!why} title={line.saved ? "Saved" : why ?? undefined}
+                        aria-label={label} aria-invalid={!!why} title={line.saved ? "Saved" : why ?? note ?? undefined}
                         onChange={(e) => p.onQty(g, row, col, line, Number(e.target.value) || 0)}
                       />
                     </td>
@@ -198,6 +204,11 @@ function Card<L extends CardLine>({ g, fixed, ...p }: CardsProps<L> & { g: Daily
       {!off && reasons.length > 0 && (
         <ul className="dm-reasons">
           {reasons.map((x) => <li key={x.text} className="dm-why"><TriangleAlert size={13} className="mt-px shrink-0" aria-hidden /> <span>{x.text}{x.n > 1 ? ` (${x.n} lines)` : ""}</span></li>)}
+        </ul>
+      )}
+      {!off && held.length > 0 && (
+        <ul className="dm-reasons">
+          {held.map((x) => <li key={x.l.key} className="dm-why dm-why-soft"><TriangleAlert size={13} className="mt-px shrink-0" aria-hidden /> <span><b>{p.rowName(x.row)} — {p.colLabel(p.colOf(x.l))}:</b> {x.note}</span></li>)}
         </ul>
       )}
     </article>

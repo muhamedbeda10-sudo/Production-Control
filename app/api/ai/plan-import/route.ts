@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { planImportContext, readPlanWorkbook, runPlanImport } from "@/lib/server/planImport";
+import { priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { AI_DENY_TEXT, costUsd, type AiTokens } from "@/lib/domain/ai";
 import {
   PLAN_IMPORT_FORMAT, PLAN_IMPORT_MAX_BYTES, PLAN_IMPORT_MODEL, PLAN_KINDS, PLAN_KIND_LABEL, checkPlanTurns, planImportPrompt, planKindPerm,
@@ -15,6 +16,9 @@ import {
 // app's own importer and its report comes back — nothing is written here; the
 // page's Import button does that (app/orders/importActions.ts). The assistant's
 // access and caps hold, and the read is counted on the person (AiUsage).
+// A file already imported — the same bytes, by their SHA-256 (ImportFile) —
+// is not read again unasked: the page is told who imported it and when, and
+// reads it again only when the planner says so (`again`).
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -27,13 +31,14 @@ export async function POST(request: Request) {
   // the import page is the admins'; each kind of plan then needs its own import key
   if (!user.isAdmin || !PLAN_KINDS.some((k) => hasPerm(user, planKindPerm(k)))) return fail(403, "You may not import plans — ask the owner for the import key.");
 
-  let file: File, turnsRaw: unknown;
+  let file: File, turnsRaw: unknown, again: boolean;
   try {
     const fd = await request.formData();
     const f = fd.get("file");
     if (!(f instanceof File) || f.size === 0) return fail(400, "Choose an Excel file.");
     file = f;
     turnsRaw = JSON.parse(String(fd.get("turns") ?? "[]"));
+    again = fd.get("again") === "1";
   } catch {
     return fail(400, "The request could not be read — try again.");
   }
@@ -42,14 +47,21 @@ export async function POST(request: Request) {
   const turns = checkPlanTurns(turnsRaw);
   if (!turns) return fail(400, "The conversation is too long or out of order — start again with the file.");
 
+  const buffer = await file.arrayBuffer();
+  const book = readPlanWorkbook(buffer);
+  if (!book) return fail(400, "Could not read the file — make sure it is a valid Excel file.");
+  // the same file, already imported: said before the AI is asked anything
+  if (!again) {
+    const sha256 = sha256Hex(buffer);
+    const prior = (await priorImports("plan", [sha256])).get(sha256) ?? [];
+    if (prior.length > 0) return Response.json({ duplicate: prior });
+  }
+
   const status = await aiStatusFor(user);
   if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
   const apiKey = apiKeyOf();
   if (!apiKey) return fail(503, "The server has no Claude API key — set ANTHROPIC_API_KEY on the server and restart the app.");
 
-  const buffer = await file.arrayBuffer();
-  const book = readPlanWorkbook(buffer);
-  if (!book) return fail(400, "Could not read the file — make sure it is a valid Excel file.");
   const ctx = await planImportContext();
 
   const usage = await prisma.aiUsage.create({ data: { userId: user.id, model: PLAN_IMPORT_MODEL, question: `📥 Plan import read: ${file.name.slice(0, 120)}${turns.length ? ` (answer ${turns.length / 2})` : ""}` } });

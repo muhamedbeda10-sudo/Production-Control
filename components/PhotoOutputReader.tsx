@@ -6,13 +6,17 @@ import { Camera, CheckCircle2, Expand, Loader2, Plus, Trash2, TriangleAlert } fr
 import { Modal, ModalActions } from "@/components/Modal";
 import { AiReadingCard } from "@/components/AiReadingCard";
 import { PhotoViewer } from "@/components/PhotoViewer";
+import { ImportGuardNote } from "@/components/ImportGuardNote";
 import { ITEMS, ITEM_NAME } from "@/lib/domain/constants";
 import {
-  PHOTO_MAX_IMAGES, PHOTO_MAX_PAYLOAD, photoDeptLabel, photoMatch, photoRowIssue, resolvePhotoTarget,
+  PHOTO_MAX_IMAGES, PHOTO_MAX_PAYLOAD, photoDeptLabel, photoMatch, photoRowIssue, photoScope, resolvePhotoTarget,
   sheetDept, type PhotoLine, type PhotoMatch, type PhotoOrder, type PhotoRow, type PhotoSheet,
 } from "@/lib/domain/photoOutput";
 import { usdText } from "@/lib/domain/ai";
+import { recordedOn, topUpLines, topUpWords, type DayRecordedRow, type PriorImport, type TopUp, type TopUpLine } from "@/lib/domain/importGuard";
+import { fileSha256 } from "@/lib/fileHash";
 import { savePhotoOutput, type PhotoSaveResult } from "@/app/tracker/photoActions";
+import { getDayRecorded } from "@/app/tracker/importGuardActions";
 import type { Ahead } from "@/lib/domain/groupSpread";
 
 // The Plan Tracker's "Read a photo" — the transformers' sheet and the LV
@@ -28,6 +32,9 @@ import type { Ahead } from "@/lib/domain/groupSpread";
 // spread over its open orders as the tracker's merged row spreads them (the
 // weekly plans' MOs first on the transformers). The photo opens large in the
 // app (components/PhotoViewer.tsx).
+// A sheet is not counted twice (lib/domain/importGuard.ts): the popup says
+// when this very photo was saved from before, and a row only adds what its
+// day does not already hold — "Add on top" is the one choice that does.
 
 /** The longest side a photo is shrunk to before it is sent — sharp enough for handwriting. */
 const MAX_SIDE = 2000;
@@ -39,6 +46,11 @@ interface ReadAnswer {
   slot: { dayISO: string };
   todayISO: string;
   costUsd: number;
+  isAdmin?: boolean;
+  /** Each photo by the hash of the file picked, with the saves already made from it. */
+  files?: { sha256: string; name: string; size: number; prior: PriorImport[] }[];
+  /** What the Daily log holds on the sheets' days. */
+  recorded?: DayRecordedRow[];
 }
 
 /** A sheet (one photo) as the popup edits it: its department and day, set
@@ -124,6 +136,11 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
   const [sheets, setSheets] = useState<SheetState[]>([]);
   // the sheet shown large beside the rows
   const [active, setActive] = useState(0);
+  // what the Daily log already holds on the sheets' days (each day read once it is picked); "add on top"
+  // of it; the rows this popup's saves made of the photos
+  const [recorded, setRecorded] = useState<{ days: string[]; rows: DayRecordedRow[] }>({ days: [], rows: [] });
+  const [onTop, setOnTop] = useState(false);
+  const [importIds, setImportIds] = useState<(number | null)[]>([]);
 
   const lv = line === "LV";
   const orders = useMemo(() => answer?.orders ?? [], [answer]);
@@ -137,6 +154,18 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
   const open = !!answer || reading || !!readError;
   const setSheet = (i: number, patch: Partial<SheetState>) => setSheets((ss) => ss.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
+  /** What the Daily log holds on these days — read when a sheet's day changes and after a save. */
+  async function loadRecorded(days: string[]) {
+    const want = [...new Set(days.filter(Boolean))];
+    if (want.length === 0) return;
+    try {
+      const rows = await getDayRecorded(want);
+      setRecorded((cur) => ({ days: [...new Set([...cur.days, ...want])], rows: [...cur.rows.filter((r) => !want.includes(r.dayISO)), ...rows] }));
+    } catch {
+      // the popup shows no figure; Save counts the days' pieces itself
+    }
+  }
+
   async function pick(files: FileList | null) {
     if (!files || files.length === 0) return;
     const list = Array.from(files).slice(0, PHOTO_MAX_IMAGES);
@@ -144,19 +173,27 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
     setMsg(null);
     setAnswer(null);
     setRows([]);
+    setRecorded({ days: [], rows: [] });
+    setOnTop(false);
+    setImportIds([]);
     setReading(true);
     previews.forEach((u) => URL.revokeObjectURL(u));
     setPreviews(list.map((f) => URL.createObjectURL(f)));
     try {
-      const images = await shrinkAll(list);
-      const res = await fetch(`/api/ai/read-output?line=${line}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ images }) });
+      // each photo is known by the hash of the file as it was picked — the copy sent is shrunk
+      const [images, hashes] = await Promise.all([shrinkAll(list), Promise.all(list.map(fileSha256))]);
+      const picked = list.map((f, i) => ({ sha256: hashes[i], name: f.name, size: f.size }));
+      const res = await fetch(`/api/ai/read-output?line=${line}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ images, files: picked }) });
       const body = (await res.json().catch(() => ({}))) as Partial<ReadAnswer> & { error?: string };
       if (!res.ok || !body.sheets) throw new Error(body.error || (res.status === 413 ? "The photos are too large to send together — send fewer at once." : res.status === 504 ? "The read took too long — try one photo at a time." : `The photo could not be read (error ${res.status}) — try again.`));
       const a = body as ReadAnswer;
       setAnswer(a);
       // each sheet opens on its own date when it shows one, else the day
       // being recorded now; on the department most of its rows name
-      setSheets(a.sheets.map((x) => ({ dept: sheetDept(x.rows, depts), day: x.sheetDate ?? a.slot.dayISO, note: x.note, error: x.error, truncated: x.truncated })));
+      const days = a.sheets.map((x) => x.sheetDate ?? a.slot.dayISO);
+      setSheets(a.sheets.map((x, i) => ({ dept: sheetDept(x.rows, depts), day: days[i], note: x.note, error: x.error, truncated: x.truncated })));
+      if (a.recorded) setRecorded({ days: [...new Set(days)], rows: a.recorded });
+      else void loadRecorded(days);
       setActive(0);
       const all = a.sheets.flatMap((x) => x.rows);
       setRows(all);
@@ -178,6 +215,9 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
     setSheets([]);
     setReadError(null);
     setMsg(null);
+    setRecorded({ days: [], rows: [] });
+    setOnTop(false);
+    setImportIds([]);
   }
 
   const edit = (key: string, patch: Partial<EditRow>) =>
@@ -193,10 +233,42 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
   const ready = pendingRows.filter((r) => !issueOf(r) && sheetOf(r).day && !(r.outOfOrder?.length && !r.confirmAhead));
   const blocked = pendingRows.length - ready.length;
 
+  // what each row adds once its day's own pieces are counted — the same rule Save holds (lib/domain/importGuard.ts)
+  const onDay = onTop ? "add" : "missing";
+  const scopeOf = (r: EditRow) => {
+    const t = resolvePhotoTarget(r.target, orders);
+    const sh = sheetOf(r);
+    return t && sh.day ? photoScope(t, sh.day, sh.dept, r.item, line) : null;
+  };
+  const upLines: TopUpLine[] = ready.flatMap((r) => {
+    const scope = scopeOf(r);
+    return scope && recorded.days.includes(scope.dayISO) ? [{ key: r.key, scope, qty: r.qty }] : [];
+  });
+  const savedLines = rows.filter((r) => r.saved).flatMap((r) => {
+    const scope = scopeOf(r);
+    return scope ? [{ scope, qty: r.qty }] : [];
+  });
+  const ups: Map<string, TopUp> = topUpLines(upLines, savedLines, (sc) => recordedOn(recorded.rows, sc), onDay);
+  const heldN = upLines.filter((l) => (ups.get(l.key)?.held ?? 0) > 0).length;
+  const fullN = upLines.filter((l) => (ups.get(l.key)?.held ?? 0) > 0 && ups.get(l.key)?.add === 0).length;
+  const files = answer?.files ?? [];
+  // the rows Save adds something of — the ones their day already holds in full go with them, and add nothing
+  const toSave = ready.length - fullN;
+  const readyWords = fullN ? (toSave ? `${toSave} to save · ${fullN} already on the day` : "Nothing to add — every row is already on the Daily log") : `${ready.length} ready`;
+
   function save() {
     setMsg(null);
     startSave(async () => {
-      const res = await savePhotoOutput(ready.map((r) => ({ key: r.key, target: r.target, item: r.item, dept: sheetOf(r).dept, qty: r.qty, dayISO: sheetOf(r).day, outOfOrder: !!r.confirmAhead })), line);
+      const res = await savePhotoOutput(
+        ready.map((r) => ({ key: r.key, target: r.target, item: r.item, dept: sheetOf(r).dept, qty: r.qty, dayISO: sheetOf(r).day, outOfOrder: !!r.confirmAhead, sheet: r.sheet })),
+        line,
+        {
+          onDay,
+          files: files.map((f, i) => ({ sha256: f.sha256, name: f.name, size: f.size, importId: importIds[i] ?? null })),
+          // the rows already saved from this popup: part of the sheets' totals, already in the days' figures
+          done: rows.filter((r) => r.saved).map((r) => ({ target: r.target, item: r.item, dept: sheetOf(r).dept, qty: r.qty, dayISO: sheetOf(r).day })),
+        },
+      );
       if (res.error && res.results.length === 0) { setMsg({ ok: false, text: res.error }); return; }
       const byKey = new Map<string, PhotoSaveResult>(res.results.map((x) => [x.key, x]));
       setRows((rs) => rs.map((r) => {
@@ -204,9 +276,14 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
         if (!x) return r;
         return x.ok ? { ...r, saved: true, error: undefined, outOfOrder: undefined } : { ...r, error: x.error, outOfOrder: x.outOfOrder };
       }));
-      const okN = res.results.filter((x) => x.ok).length;
-      const badN = res.results.length - okN;
-      setMsg({ ok: badN === 0, text: badN === 0 ? `${okN} row${okN === 1 ? "" : "s"} recorded.` : `${okN} recorded, ${badN} not — each says why.` });
+      if (res.importIds) setImportIds(res.importIds);
+      // a row its day already held in full is on the log — nothing was added for it
+      const inN = res.results.filter((x) => x.ok && x.added === 0).length;
+      const okN = res.results.filter((x) => x.ok).length - inN;
+      const badN = res.results.length - okN - inN;
+      const already = inN ? ` ${inN} ${inN === 1 ? "was" : "were"} already on the day — nothing added.` : "";
+      setMsg({ ok: badN === 0, text: (badN === 0 ? `${okN} row${okN === 1 ? "" : "s"} recorded.` : `${okN} recorded, ${badN} not — each says why.`) + already });
+      void loadRecorded(sheets.map((x) => x.day));
       if (okN > 0) router.refresh();
     });
   }
@@ -271,6 +348,11 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
                     ))}
                   </div>
 
+                  <ImportGuardNote
+                    files={files.map((f, i) => ({ label: files.length > 1 ? `Sheet ${i + 1}` : undefined, prior: f.prior }))}
+                    what="photo" held={heldN} full={fullN} onTop={onTop} setOnTop={setOnTop} isAdmin={!!answer.isAdmin} busy={saving}
+                  />
+
                   <datalist id={listId}>{codes.map((c) => <option key={c.value} value={c.value} label={c.label} />)}</datalist>
                   <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
                     <table className="w-full border-collapse text-sm">
@@ -301,7 +383,7 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
                                     <option value="">— {lv ? "stage" : "department"} —</option>
                                     {depts.map((d) => <option key={d} value={d}>{photoDeptLabel(line, d)}</option>)}
                                   </select>
-                                  <input type="date" className="ctl" value={sh.day} max={answer.todayISO} onChange={(e) => setSheet(si, { day: e.target.value })} disabled={saving} aria-label={`Sheet ${si + 1}: day`} />
+                                  <input type="date" className="ctl" value={sh.day} max={answer.todayISO} onChange={(e) => { setSheet(si, { day: e.target.value }); void loadRecorded([e.target.value]); }} disabled={saving} aria-label={`Sheet ${si + 1}: day`} />
                                   <span className="text-xs text-muted">{own.length} row{own.length === 1 ? "" : "s"}</span>
                                   <button type="button" className="btn btn-ghost btn-sm ms-auto" onClick={() => addRow(si)} disabled={saving}><Plus size={14} aria-hidden /> Row</button>
                                 </div>
@@ -316,6 +398,8 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
                           // a fill-order refusal stands until the person ticks to record ahead
                           const issue = r.saved ? null : (r.outOfOrder?.length && r.confirmAhead ? null : r.error) ?? issueOf(r);
                           const dis = r.saved || saving;
+                          // what its day already holds, and what Save adds of it
+                          const up = r.saved || issue ? null : topUpWords(r.qty, ups.get(r.key), onDay);
                           const where = !t ? "" : t.kind === "mo" ? t.bom : `${t.mos.length} order${t.mos.length === 1 ? "" : "s"} · ${lv ? "in plan order" : "weekly plans first"}${t.held.length ? ` · ${t.held.length} on hold` : ""}`;
                           return (
                             <Fragment key={r.key}>
@@ -352,10 +436,11 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
                                     : <button type="button" className="icon-btn" disabled={saving} onClick={() => remove(r.key)} aria-label="Remove the row" title="Remove the row"><Trash2 size={14} aria-hidden /></button>}
                                 </td>
                               </tr>
-                              {(issue || (!r.saved && r.outOfOrder?.length)) && (
+                              {(issue || up || (!r.saved && r.outOfOrder?.length)) && (
                                 <tr>
                                   <td colSpan={cols} className="px-2 pb-2 pt-0 !text-left text-xs">
                                     {issue && <span className="flex items-start gap-1 font-semibold text-bad-fg"><TriangleAlert size={13} className="mt-px shrink-0" aria-hidden /> {issue}</span>}
+                                    {up && <span className="flex items-start gap-1 text-warn-fg"><TriangleAlert size={13} className="mt-px shrink-0" aria-hidden /> {up}</span>}
                                     {!r.saved && !!r.outOfOrder?.length && (
                                       <label className="mt-1 flex items-center gap-1.5 font-semibold">
                                         <input type="checkbox" checked={!!r.confirmAhead} disabled={saving} onChange={(e) => setRows((rs) => rs.map((x) => (x.key === r.key ? { ...x, confirmAhead: e.target.checked } : x)))} />
@@ -379,11 +464,11 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
             </section>
           </div>
 
-          <ModalActions start={answer ? <span className={`text-xs ${msg ? (msg.ok ? "font-semibold text-ok-fg" : "font-semibold text-bad-fg") : "text-muted"}`} role="status">{msg ? msg.text : `${ready.length} ready${blocked ? ` · ${blocked} to fix` : ""} · read for ${usdText(answer.costUsd)}`}</span> : undefined}>
+          <ModalActions start={answer ? <span className={`text-xs ${msg ? (msg.ok ? "font-semibold text-ok-fg" : "font-semibold text-bad-fg") : "text-muted"}`} role="status">{msg ? msg.text : `${readyWords}${blocked ? ` · ${blocked} to fix` : ""} · read for ${usdText(answer.costUsd)}`}</span> : undefined}>
             <button type="button" className="btn btn-ghost btn-sm" onClick={close} disabled={saving || reading}>{rows.some((r) => r.saved) ? "Done" : "Cancel"}</button>
             {answer && (
-              <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={saving || ready.length === 0}>
-                {saving ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null} Save {ready.length || ""} row{ready.length === 1 ? "" : "s"}
+              <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={saving || toSave === 0}>
+                {saving ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null} Save {toSave || ""} row{toSave === 1 ? "" : "s"}
               </button>
             )}
           </ModalActions>

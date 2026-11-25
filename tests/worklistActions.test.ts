@@ -861,3 +861,34 @@ describe("a record counts on the day it is typed, with no shift — every record
     expect(h.datedSlot).not.toHaveBeenCalled();
   });
 });
+
+describe("an import's line that only tops its day up is judged under the order's lock (lib/domain/importGuard.ts)", () => {
+  const line = (extra: Record<string, string> = {}) => form({ source: "sheet", date: DATE, dept: "Cut", bom: "B", mo: "MO-1", item: "CF", qty: "2", planNo: "0", outOfOrder: "1", ...extra });
+  beforeEach(() => {
+    h.prisma.masterOrder.findFirst.mockResolvedValue({ mo: "MO-1" });
+  });
+
+  it("a report's line is written when the day still holds what the import read — and says what it added", async () => {
+    h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 3 } });
+    expect((await recordOutput(line({ dayHolds: "3", importNote: "the day already held 3: 2 of the report's 5 added" }))).ok).toBe(true);
+    expect(h.lockOrder).toHaveBeenCalledWith(expect.anything(), "MO-1");
+    expect(h.prisma.handoverEntry.aggregate).toHaveBeenCalledWith({
+      _sum: { qty: true },
+      where: { date: { gte: new Date(`${DATE}T00:00:00.000Z`), lt: new Date("2026-07-23T00:00:00.000Z") }, dept: "Cut", item: "CF", mo: "MO-1" },
+    });
+    expect(txWrites).toEqual([expect.objectContaining({ qty: 2, source: "sheet", note: "read from the daily report (Excel), checked before saving · the day already held 3: 2 of the report's 5 added" })]);
+  });
+
+  it("is refused, nothing written, when someone saved the same report meanwhile", async () => {
+    h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 5 } });
+    expect(await recordOutput(line({ dayHolds: "3" }))).toEqual({ ok: false, error: expect.stringMatching(/now 5, not 3 — someone recorded meanwhile/) });
+    expect(txWrites).toEqual([]);
+  });
+
+  it("only an import's line is judged — a Floor record sent the same field is not", async () => {
+    h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 5 } });
+    expect((await recordOutput(line({ source: "", dayHolds: "3", importNote: "x" }))).ok).toBe(true);
+    expect(txWrites).toEqual([expect.objectContaining({ qty: 2, source: "worklist" })]);
+    expect(txWrites[0].note ?? "").not.toContain("x");
+  });
+});

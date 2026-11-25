@@ -8,7 +8,8 @@
 // rows the person checks (lib/domain/photoOutput.test.ts).
 
 import { DEPTS, ITEMS, deptLabel, stageItemError, type Dept, type Item } from "./constants";
-import { LV_STAGES, LV_STAGE_LABEL, type LvStage } from "./lv";
+import { LV_ITEM, LV_STAGES, LV_STAGE_LABEL, type LvStage } from "./lv";
+import type { DayScope } from "./importGuard";
 
 /** The model that reads the photos — the most capable, whatever the chat runs on. */
 export const PHOTO_READ_MODEL = "claude-opus-5-5";
@@ -164,6 +165,12 @@ export function resolvePhotoTarget(written: string, orders: readonly PhotoOrder[
     if (list.length) return { kind: "bom", code: list[0].bom, bom: list[0].bom, mos: list.map((x) => x.mo), held: list.filter((x) => x.onHold).map((x) => x.mo) };
   }
   return null;
+}
+
+/** What a row records on, on its day — one order when it names an MO, the BOM's orders when it names a
+ *  BOM — the same on the popup and on Save (lib/domain/importGuard.ts). A panel is recorded whole. */
+export function photoScope(t: PhotoTarget, dayISO: string, dept: string, item: string, line: PhotoLine = "TR"): DayScope {
+  return { dayISO, dept, item: line === "LV" ? LV_ITEM : item, ...(t.kind === "mo" ? { mo: t.code, bom: t.bom } : { bom: t.bom, mos: t.mos }) };
 }
 
 /** How sure the row's code is, as its colour says: matched and read clearly

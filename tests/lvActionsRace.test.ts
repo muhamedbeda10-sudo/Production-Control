@@ -15,7 +15,7 @@ const h = vi.hoisted(() => {
     $executeRaw: fn(),
     masterOrder: { findUnique: fn(), findMany: fn() },
     planSchedule: { groupBy: vi.fn(async () => []) },
-    handoverEntry: { groupBy: fn(), create: fn() },
+    handoverEntry: { groupBy: fn(), create: fn(), aggregate: fn() },
   };
   return {
     trace,
@@ -31,6 +31,7 @@ const h = vi.hoisted(() => {
     getPlanWindows: vi.fn(),
     getSettings: vi.fn(),
     slot: vi.fn(),
+    datedSlot: vi.fn(),
     mirrorLedgerToCloseoutLog: vi.fn(),
     takeBackRecorded: vi.fn(),
     settleLvBoxRows: vi.fn(),
@@ -43,11 +44,11 @@ vi.mock("next/cache", () => ({ revalidatePath: h.revalidatePath }));
 vi.mock("@/lib/server/auth", () => ({ requirePerm: h.requirePerm }));
 vi.mock("@/lib/server/data", () => ({ getPlanWindows: h.getPlanWindows, getSettings: h.getSettings }));
 // the day and shift a record lands on — stubbed, so no test depends on the hour it runs at
-vi.mock("@/lib/server/recordingSlot", () => ({ getRecordingSlot: h.slot }));
+vi.mock("@/lib/server/recordingSlot", () => ({ getRecordingSlot: h.slot, getDatedSlot: h.datedSlot }));
 vi.mock("@/lib/server/closeoutMirror", () => ({ mirrorLedgerToCloseoutLog: h.mirrorLedgerToCloseoutLog }));
 vi.mock("@/lib/server/takeBack", () => ({ takeBackRecorded: h.takeBackRecorded, settleLvBoxRows: h.settleLvBoxRows }));
 
-import { recordLvGroupTotal, recordLvTotal } from "@/app/lv/actions";
+import { recordLvGroupTotal, recordLvPhotoOutput, recordLvSheetOutput, recordLvTotal } from "@/app/lv/actions";
 import { lvFloorOnlyRefusal } from "@/lib/domain/lv";
 
 function form(fields: Record<string, string>): FormData {
@@ -79,6 +80,8 @@ beforeEach(() => {
   h.getPlanWindows.mockResolvedValue([]);
   h.getSettings.mockResolvedValue({ leadCut: 0 });
   h.slot.mockResolvedValue({ dayISO: "2026-11-18", shift: "S9", date: new Date("2026-11-18T00:00:00.000Z") });
+  h.datedSlot.mockImplementation(async (dayISO: string) => ({ dayISO, shift: null, date: new Date(`${dayISO}T00:00:00.000Z`) }));
+  h.tx.handoverEntry.aggregate.mockImplementation(async () => { h.trace.push("day"); return { _sum: { qty: 0 } }; });
   h.prisma.plan.upsert.mockResolvedValue({ planNo: 0 });
   h.prisma.$transaction.mockImplementation(async (fn: (tx: typeof h.tx) => Promise<unknown>) => fn(h.tx));
   h.tx.$executeRaw.mockImplementation(async (...call: unknown[]) => { h.trace.push(`lock ${sqlOf(call)}`); return 1; });
@@ -328,5 +331,47 @@ describe("recordLvGroupTotal — a merged row's total over its MOs", () => {
     const res = await recordLvGroupTotal(floor({ stage: "Bending", bom: "LVB", mos: "P-100", total: "9" }));
     expect(res).toEqual({ ok: false, error: "An MO in the group is no longer on this BOM — refresh the page." });
     expect(h.tx.handoverEntry.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("an import's line that only tops its day up is judged under the order's lock (lib/domain/importGuard.ts)", () => {
+  const DAY = "2026-11-17";
+  const sheet = (extra: Record<string, string> = {}) => form({ stage: "Punching", mo: "P-100", item: "PNL", qty: "2", date: DAY, ...extra });
+
+  it("a report's line is written when the day still holds what the import read — and says what it added", async () => {
+    h.tx.handoverEntry.aggregate.mockImplementation(async () => { h.trace.push("day"); return { _sum: { qty: 1 } }; });
+    expect(await recordLvSheetOutput(sheet({ dayHolds: "1", importNote: "the day already held 1: 2 of the report's 3 added" }))).toEqual({ ok: true });
+    // the lock, then the day's figure, then the order — nothing is read before the lock
+    expect(h.trace.slice(0, 3)).toEqual([expect.stringMatching(/^lock /), "day", "order P-100"]);
+    expect(h.tx.handoverEntry.aggregate.mock.calls[0][0].where).toEqual({
+      date: { gte: new Date(`${DAY}T00:00:00.000Z`), lt: new Date("2026-11-18T00:00:00.000Z") }, dept: "Punching", item: "PNL", mo: "P-100",
+    });
+    expect(h.tx.handoverEntry.create.mock.calls[0][0].data).toMatchObject({
+      qty: 2, source: "sheet", date: new Date(`${DAY}T00:00:00.000Z`),
+      note: "read from the daily report (Excel), checked before saving · the day already held 1: 2 of the report's 3 added",
+    });
+  });
+
+  it("is refused, nothing written, when someone saved the same report meanwhile", async () => {
+    h.tx.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 3 } });
+    const res = await recordLvSheetOutput(sheet({ dayHolds: "1" }));
+    expect(res).toEqual({ ok: false, error: expect.stringMatching(/now 3, not 1 — someone recorded meanwhile/) });
+    expect(h.tx.handoverEntry.create).not.toHaveBeenCalled();
+  });
+
+  it("a line added on top is judged against nothing", async () => {
+    expect(await recordLvSheetOutput(sheet())).toEqual({ ok: true });
+    expect(h.tx.handoverEntry.aggregate).not.toHaveBeenCalled();
+    expect(h.tx.handoverEntry.create.mock.calls[0][0].data.note).toBe("read from the daily report (Excel), checked before saving");
+  });
+
+  it("a photo's row is judged on its order, one naming a BOM on the BOM's orders", async () => {
+    const photo = (extra: Record<string, string>) => form({ stage: "Punching", bom: "LVB", mos: "P-100", qty: "1", date: DAY, dayHolds: "0", ...extra });
+    expect(await recordLvPhotoOutput(photo({ dayScope: "mo" }))).toEqual({ ok: true });
+    expect(h.tx.handoverEntry.aggregate.mock.calls[0][0].where).toMatchObject({ dept: "Punching", item: "PNL", mo: "P-100" });
+    expect(await recordLvPhotoOutput(photo({ dayScope: "bom" }))).toEqual({ ok: true });
+    expect(h.tx.handoverEntry.aggregate.mock.calls[1][0].where).toMatchObject({ dept: "Punching", item: "PNL", OR: [{ bom: "LVB" }, { mo: { in: ["P-100"] } }] });
+    h.tx.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 1 } });
+    expect(await recordLvPhotoOutput(photo({ dayScope: "bom" }))).toEqual({ ok: false, error: expect.stringMatching(/someone recorded meanwhile/) });
   });
 });
