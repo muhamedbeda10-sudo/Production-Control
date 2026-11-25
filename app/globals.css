@@ -3422,3 +3422,100 @@ html.dark .logo-on-dark { display: block; }
 @media (prefers-reduced-motion: reduce) { .ai-reading-orb::after, .ai-reading-bar > span { animation: none; } .ai-reading-bar > span { inset-inline-start: 0; width: 100%; opacity: 0.5; } }
 .ai-reading-compact { padding: var(--sp-2) var(--sp-3); }
 .ai-reading-compact .ai-reading-orb { width: 30px; height: 30px; }
+
+/* ---- the daily report's popup: its lines as a card per order (components/DailyLines.tsx) — the MO once,
+   a small table of components (or parts) against the stages under it. What needs fixing wears a quiet amber
+   edge and one line of words, not red fills: it is a thing to check, not a failure. ---- */
+.dm { --dm-accent: var(--viz-5); display: grid; gap: var(--sp-4); padding: var(--sp-3); }
+.dm-section { display: grid; gap: var(--sp-2); min-width: 0; }
+.dm-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-3); }
+.dm-section-title { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-body); font-weight: 700; }
+.dm-section-title > svg { align-self: center; }
+.dm-section-warn { color: var(--warn-fg); }
+.dm-section-done { color: var(--ok-fg); }
+.dm-section-hint { font-size: var(--fs-sm); color: var(--muted); }
+.dm-grid { display: grid; gap: var(--sp-2); align-items: start; grid-template-columns: repeat(auto-fill, minmax(min(100%, 29rem), 1fr)); }
+.dm-card { min-width: 0; border: 1px solid var(--border); border-inline-start: 3px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
+.dm-card.dm-warn { border-inline-start-color: var(--dm-accent); }
+.dm-card.dm-saved { border-inline-start-color: var(--ok-fg); }
+.dm-card.dm-off > :not(.dm-head), .dm-card.dm-off .dm-mo, .dm-card.dm-off .dm-meta { opacity: 0.5; }
+.dm-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); padding: var(--sp-2) var(--sp-2) 6px var(--sp-3); }
+.dm-mo { display: flex; align-items: center; gap: 6px; flex: 1 1 10rem; min-width: 0; max-width: 15rem; }
+main .dm-mo-input { width: 100%; min-width: 0; font-weight: 700; }
+.dm-meta { flex: 1 1 7rem; min-width: 0; font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-tools { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+.dm-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; font-size: var(--fs-label); font-weight: 650; background: var(--surface-3); color: var(--muted); white-space: nowrap; }
+.dm-tag-ok { background: var(--ok-bg); color: var(--ok-fg); }
+.dm-jump { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); font-size: var(--fs-label); font-weight: 600; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.dm-jump:hover, .dm-jump:focus-visible { color: var(--brand-ink); border-color: var(--brand); background: var(--brand-light); }
+.dm-why { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-sm); line-height: 1.45; font-weight: 550; color: var(--warn-fg); text-align: start; }
+.dm-why > svg { color: var(--dm-accent, var(--viz-5)); }
+.dm-why-soft { font-weight: 450; }
+.dm-card > .dm-why, .dm-reasons { margin: 0; padding: 0 var(--sp-3) var(--sp-2); }
+.dm-reasons { display: grid; gap: 2px; list-style: none; padding-top: 6px; }
+.dm-reasons > .dm-why { padding: 0; }
+main .dm-ctl-warn, main .dm-ctl-warn:disabled { border-color: var(--dm-accent, var(--viz-5)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dm-accent, var(--viz-5)) 55%, transparent); }
+.dm-scroll { overflow-x: auto; border-top: 1px solid var(--border); }
+main table.dm-table { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
+main table.dm-table thead th { padding: 4px 6px; font-size: var(--fs-label); white-space: nowrap; }
+main table.dm-table tbody :is(th, td) { padding: 3px 4px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+main table.dm-table tbody tr:last-child :is(th, td) { border-bottom: none; }
+main table.dm-table tbody tr:hover { background-color: transparent; }
+main table.dm-table > :is(thead, tbody) > tr > th.dm-band-head, main table.dm-table > tbody > tr > th.dm-band { text-align: start !important; padding-inline-start: var(--sp-3); font-weight: 600; }
+main table.dm-table th.dm-band { width: 42%; max-width: 15rem; }
+main .dm-band-pick { max-width: 100%; height: 26px; border-color: transparent; background-color: transparent; font-weight: 600; padding-inline-start: 2px; text-overflow: ellipsis; }
+main .dm-band-pick:hover:not(:disabled), main .dm-band-pick:focus-visible { border-color: var(--border-strong); background-color: var(--surface); }
+main .dm-band-pick:disabled { opacity: 1; color: var(--foreground); }
+main .dm-band-pick.dm-ctl-warn { background-color: var(--surface); }
+.dm-part { display: grid; gap: 1px; min-width: 0; }
+.dm-part-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.dm-part > .dm-band-pick { font-weight: 500; font-size: var(--fs-sm); height: 24px; }
+main .dm-qty { width: 3.4rem; height: 26px; padding: 0 2px; text-align: center; font-weight: 650; -moz-appearance: textfield; appearance: textfield; }
+.dm-qty::-webkit-outer-spin-button, .dm-qty::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+main .dm-qty:placeholder-shown:not(:focus):not(.dm-ctl-warn) { border-color: transparent; background-color: color-mix(in srgb, var(--surface-2) 70%, transparent); }
+main .dm-qty:placeholder-shown:hover:not(:focus):not(:disabled) { border-color: var(--border-strong); }
+main .dm-qty-saved, main .dm-qty-saved:disabled { opacity: 1; border-color: transparent; background-color: var(--ok-bg); color: var(--ok-fg); }
+main .dm-qty-off, main .dm-qty-off:disabled { text-decoration: line-through; color: var(--muted); border-style: dashed; }
+.dm-na { color: var(--border-strong); user-select: none; }
+.dm-tab-fix { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px; font-size: var(--fs-label); font-weight: 700; background: var(--warn-bg); color: var(--warn-fg); }
+main table tbody tr.dm-why-row:hover { background-color: transparent; }
+
+/* ---- the uploaded workbook, drawn as Excel shows it (components/SheetPreview.tsx): only the cells in view,
+   each placed by its row and column, so a merged heading is one box and a long sheet scrolls like a short one ---- */
+.xls { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; height: 100%; background: var(--surface); }
+.xls[hidden] { display: none; }
+.xls-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--sp-3); padding: 6px var(--sp-2); border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.xls-tabs { display: flex; gap: 4px; min-width: 0; flex: 1 1 12rem; overflow-x: auto; padding-block: 2px; scrollbar-width: none; }
+.xls-tabs > .chip { flex: none; }
+.xls-find { display: flex; align-items: center; gap: 4px; flex: 0 1 17rem; min-width: 0; padding-inline-start: 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); }
+.xls-find:focus-within { border-color: var(--brand); }
+.xls-find-input { flex: 1 1 auto; min-width: 0; height: 28px; border: 0; outline: 0; background: transparent; font-size: var(--fs-body); color: var(--foreground); }
+.xls-find .icon-btn { width: 24px; height: 24px; }
+.xls-box { position: relative; flex: 1 1 auto; min-height: 12rem; overflow: auto; overscroll-behavior: contain; background: var(--surface); }
+.xls-box:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.xls-size { position: relative; min-width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.xls-head { position: sticky; top: 0; z-index: 3; display: flex; background: var(--surface-2); border-bottom: 1px solid var(--border-strong); }
+.xls-corner { position: sticky; left: 0; z-index: 1; flex: none; box-sizing: border-box; background: var(--surface-2); border-inline-end: 1px solid var(--border-strong); }
+.xls-col { position: absolute; top: 0; box-sizing: border-box; display: grid; place-items: center; border-inline-end: 1px solid var(--border); font-size: var(--fs-label); font-weight: 650; color: var(--muted); }
+.xls-rows { position: sticky; left: 0; z-index: 2; background: var(--surface-2); border-inline-end: 1px solid var(--border-strong); box-sizing: border-box; }
+.xls-row { position: absolute; left: 0; right: 0; box-sizing: border-box; display: grid; place-items: center; border-bottom: 1px solid var(--border); font-size: var(--fs-label); font-weight: 600; color: var(--muted); }
+.xls-row-on { background: var(--brand-fill, var(--brand)); color: #fff; }
+.xls-cells { position: absolute; }
+.xls-band { position: absolute; left: 0; right: 0; background: var(--row-selected); box-shadow: inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); }
+.xls-cell { position: absolute; box-sizing: border-box; padding: 0 6px; border-inline-end: 1px solid var(--border); border-bottom: 1px solid var(--border); line-height: 25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--foreground); text-align: start; }
+.xls-num { text-align: end; }
+.xls-found { background: color-mix(in srgb, var(--viz-5) 26%, transparent); }
+.xls-at { outline: 2px solid var(--brand); outline-offset: -2px; background: color-mix(in srgb, var(--viz-5) 40%, transparent); }
+.xls-foot { display: flex; flex-wrap: wrap; gap: 2px 6px; padding: 4px var(--sp-2); border-top: 1px solid var(--border); background: var(--surface-2); font-size: var(--fs-label); color: var(--muted); }
+/* a phone: the stages under their short names, the pieces in narrower cells — an order's five stages fit its card */
+@media (max-width: 639px) {
+  .dm { padding: var(--sp-2); }
+  main table.dm-table thead th { padding-inline: 2px; }
+  main table.dm-table tbody :is(th, td) { padding-inline: 2px; }
+  main table.dm-table > :is(thead, tbody) > tr > th.dm-band-head, main table.dm-table > tbody > tr > th.dm-band { padding-inline-start: var(--sp-2); }
+  main table.dm-table th.dm-band { width: auto; max-width: 8rem; }
+  main .dm-band-pick { max-width: 5rem; padding-right: 1.2rem; }
+  main .dm-qty { width: 2.45rem; }
+  .dm-part { min-width: 5.5rem; max-width: 8rem; }
+  .dm-part > .dm-band-pick { max-width: 100%; }
+}

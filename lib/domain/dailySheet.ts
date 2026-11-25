@@ -410,12 +410,21 @@ export const lvItemChoiceLabel = (item: string): string => {
   return p ? MB_PART_LABEL[p] : item;
 };
 
+/** Why nothing can be saved on this MO, whatever the line — null when it means
+ *  an open order that is not on hold. One reason for the whole order: the
+ *  popup says it once, on the order's card (components/DailyLines.tsx). */
+export function dailyMoIssue(mo: string, orders: readonly PhotoOrder[], kind: "transformer" | "LV"): string | null {
+  if (!mo.trim()) return "Type the MO.";
+  const o = matchDailyOrder(mo, orders);
+  if (!o) return `"${mo.trim()}" is no open ${kind} order — type the right MO.`;
+  if (o.onHold) return `${o.mo} is on hold — nothing is recorded on it until it is released.`;
+  return null;
+}
+
 /** Why a transformer line cannot be saved as it stands — null when it can. `depts`: the stages this person records. */
 export function dailyTrIssue(r: Pick<DailyTrRow, "mo" | "item" | "dept" | "qty">, orders: readonly PhotoOrder[], depts: readonly string[]): string | null {
-  if (!r.mo.trim()) return "Type the MO.";
-  const o = matchDailyOrder(r.mo, orders);
-  if (!o) return `"${r.mo.trim()}" is no open transformer order — type the right MO.`;
-  if (o.onHold) return `${o.mo} is on hold — nothing is recorded on it until it is released.`;
+  const stop = dailyMoIssue(r.mo, orders, "transformer");
+  if (stop) return stop;
   const rule = stageItemError(r.dept, r.item);
   if (rule) return rule;
   if (!depts.includes(r.dept)) return `You do not record ${dailyTrDeptLabel(r.dept)}.`;
@@ -425,10 +434,9 @@ export function dailyTrIssue(r: Pick<DailyTrRow, "mo" | "item" | "dept" | "qty">
 
 /** Why an LV line cannot be saved as it stands — null when it can. `steps`: the steps this person records. */
 export function dailyLvIssue(r: Pick<DailyLvRow, "mo" | "item" | "step" | "qty">, orders: readonly DailyLvOrder[], steps: readonly string[]): string | null {
-  if (!r.mo.trim()) return "Type the MO.";
-  const o = matchDailyOrder(r.mo, orders);
-  if (!o) return `"${r.mo.trim()}" is no open LV order — type the right MO.`;
-  if (o.onHold) return `${o.mo} is on hold — nothing is recorded on it until it is released.`;
+  const stop = dailyMoIssue(r.mo, orders, "LV");
+  if (stop) return stop;
+  const o = matchDailyOrder(r.mo, orders)!;
   if (!r.item) return "Pick the part this line is.";
   if (r.item !== LV_ITEM && !o.parts.includes(r.item)) return `${o.mo} is not made of ${lvItemChoiceLabel(r.item)}.`;
   if (r.step === LV_PRESS && !isPressItem(r.item)) return "Only a meter box's Box assy and Bottom cover assy are pressed.";

@@ -1,21 +1,25 @@
 "use client";
 
-import { Fragment, useId, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bot, CheckCircle2, FileSpreadsheet, Loader2, Sparkles, Trash2, TriangleAlert } from "lucide-react";
+import { Bot, CheckCircle2, FileSpreadsheet, Loader2, Sparkles, Table2, Trash2, TriangleAlert } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
 import { AiReadingCard } from "@/components/AiReadingCard";
 import { ImportGuardNote } from "@/components/ImportGuardNote";
-import { ITEMS, ITEM_NAME, type Item } from "@/lib/domain/constants";
-import { LV_ITEM, LV_STAGE_LABEL } from "@/lib/domain/lv";
+import { DailyCards } from "@/components/DailyLines";
+import { SheetPreview, type SheetFocus } from "@/components/SheetPreview";
+import { ITEMS, ITEM_NAME, stageItemError, type Item } from "@/lib/domain/constants";
+import { LV_ITEM, LV_PRESS, LV_STAGE_LABEL } from "@/lib/domain/lv";
+import { isPressItem } from "@/lib/domain/meterBox";
 import { usdText } from "@/lib/domain/ai";
 import type { PhotoOrder } from "@/lib/domain/photoOutput";
 import type { ShiftHours } from "@/lib/domain/shifts";
 import {
-  DAILY_LV_STEPS, DAILY_TR_DEPTS, attendanceDeptLabel, attendanceHours, attendanceIssue, attendanceWarning, dailyLvIssue, dailyLvItem, dailyLvScope, dailyTrDeptLabel,
+  DAILY_LV_STEPS, DAILY_TR_DEPTS, attendanceDeptLabel, attendanceHours, attendanceIssue, attendanceWarning, dailyLvIssue, dailyLvItem, dailyLvScope, dailyMoIssue, dailyTrDeptLabel,
   dailyTrIssue, dailyTrScope, lvItemChoiceLabel, matchDailyOrder,
-  type DailyAttendance, type DailyLvOrder, type DailyLvRow, type DailyRead, type DailyTrRow,
+  type DailyAttendance, type DailyLvOrder, type DailyLvRow, type DailyLvStep, type DailyRead, type DailyTrDept, type DailyTrRow,
 } from "@/lib/domain/dailySheet";
+import { placeDaily, retypeLine, setOff, stuckGids, type DailyGroup, type DailyGroupRow, type LineMark, type Placed } from "@/lib/domain/dailyGroups";
 import { recordedOn, topUpLines, topUpWords, type DayRecordedRow, type PriorImport, type TopUp, type TopUpLine } from "@/lib/domain/importGuard";
 import { saveDailySheet, type SheetSaveResult } from "@/app/tracker/sheetActions";
 import { getDayRecorded } from "@/app/tracker/importGuardActions";
@@ -28,7 +32,10 @@ const DAILY_AI_STEPS = ["Opening the workbook", "Reading every sheet", "Matching
 // lines — each MO's pieces per component (or part) and stage, and each
 // department's attendance — checked here, and saved only on Save
 // (app/tracker/sheetActions.ts), on the report's day, each line behind its
-// own key and through the Floor's own rules. The app reads the report's own
+// own key and through the Floor's own rules. The lines read as cards, one per
+// order (components/DailyLines.tsx); the "Excel sheet" tab draws the uploaded
+// workbook itself, to check a line against (components/SheetPreview.tsx) — a
+// card's "Row" opens it on that row. The app reads the report's own
 // layout; "Check with AI" hands the workbook to the AI (Opus), which reads a
 // layout the app does not know, says what looks wrong, and answers a
 // question typed beside it (app/api/daily-sheet).
@@ -52,13 +59,18 @@ interface ReadAnswer {
   recorded?: { dayISO: string; rows: DayRecordedRow[] };
 }
 
-type Mark = { saved?: boolean; error?: string; off?: boolean };
-type TrEdit = DailyTrRow & Mark;
-type LvEdit = DailyLvRow & Mark;
+type Mark = LineMark;
+type TrEdit = DailyTrRow & Mark & Placed;
+type LvEdit = DailyLvRow & Mark & Placed;
 type AttEdit = DailyAttendance & Mark;
-type Tab = "TR" | "LV" | "ATT" | "NOTES";
+type Tab = "TR" | "LV" | "ATT" | "NOTES" | "SHEET";
 
-const MATCH = { ok: "border-ok-fg bg-ok-bg text-ok-fg", none: "border-bad-fg bg-bad-bg text-bad-fg" };
+/** The line a row's band is read from: one still to be saved, else its first. */
+const leadOf = <L extends Mark>(lines: readonly L[]): L => lines.find((l) => !l.saved) ?? lines[0];
+/** The stages' short names, as the Plan Tracker heads them — for a phone's narrow columns. */
+const TR_SHORT: Record<string, string> = { Cut: "Fab", Welding: "Weld", ShotBlast: "SHB", Painting: "Paint" };
+const LV_SHORT: Record<string, string> = { Punching: "Punch", [LV_PRESS]: "Press", Bending: "Bend", Painting: "Paint" };
+const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
 
 /** `iconOnly`: the sheet icon alone, its name in the tooltip (the Plan Tracker's bar). */
 export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR" | "LV"; iconOnly?: boolean }) {
@@ -75,6 +87,11 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
   const [att, setAtt] = useState<AttEdit[]>([]);
   const [day, setDay] = useState("");
   const [tab, setTab] = useState<Tab>(line === "LV" ? "LV" : "TR");
+  // the orders shown under "Needs fixing" — as the report was read, and after each save
+  const [fixIds, setFixIds] = useState<{ tr: Set<string>; lv: Set<string> }>({ tr: new Set(), lv: new Set() });
+  // the uploaded sheet: opened on the first look, then kept; `focus` is the row a card asked for
+  const [peek, setPeek] = useState(false);
+  const [focus, setFocus] = useState<SheetFocus | null>(null);
   const [question, setQuestion] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, startSave] = useTransition();
@@ -115,13 +132,16 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
       if (!res.ok || !body.read) throw new Error(body.error || (res.status === 504 ? "The read took too long — try again." : `The sheet could not be read (error ${res.status}).`));
       const a = body as ReadAnswer;
       setAnswer(a);
-      setTr(a.read.tr);
-      setLv(a.read.lv.map((r) => {
+      const trNew = placeDaily(a.read.tr, (r) => r.item, (r) => r.dept);
+      const lvNew = placeDaily(a.read.lv.map((r) => {
         const o = matchDailyOrder(r.mo, a.orders.lv);
         // the AI's own part when it fits the order, else the app's match by name
         const item = r.item && o && (r.item === LV_ITEM ? o.parts.length === 0 : o.parts.includes(r.item)) ? r.item : dailyLvItem(r.part, o);
         return { ...r, item };
-      }));
+      }), (r) => r.part, (r) => r.step);
+      setTr(trNew);
+      setLv(lvNew);
+      setFixIds({ tr: stuckGids(trNew, (r) => dailyTrIssue(r, a.orders.tr, a.rights.tr)), lv: stuckGids(lvNew, (r) => dailyLvIssue(r, a.orders.lv, a.rights.lv)) });
       // a file already saved from: its attendance would replace what the day holds now — left out until kept
       setAtt(a.file?.prior.length ? a.read.attendance.map((x) => ({ ...x, off: true })) : a.read.attendance);
       const openOn = ai && day ? day : a.read.sheetDate ?? a.todayISO;
@@ -143,6 +163,8 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
     if (!f) return;
     setFile(f);
     setAnswer(null);
+    setPeek(false);
+    setFocus(null);
     setQuestion("");
     setDay("");
     setRecorded(null);
@@ -162,6 +184,15 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
     setRecorded(null);
     setOnTop(false);
     setImportId(null);
+    setPeek(false);
+    setFocus(null);
+  }
+
+  /** The uploaded sheet, on the row a line was read from. */
+  function jump(sheet: string, rowNum: number) {
+    setPeek(true);
+    setTab("SHEET");
+    setFocus((f) => ({ sheet, row: rowNum, n: (f?.n ?? 0) + 1 }));
   }
 
   const trIssue = (r: TrEdit) => dailyTrIssue(r, orders.tr, rights.tr);
@@ -195,8 +226,28 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
   const toSave = ready - fullN;
   const readyWords = fullN ? (toSave ? `${toSave} to save · ${fullN} already on the day` : "Nothing to add — every line is already on the Daily log for this day") : `${ready} ready`;
 
-  const editTr = (key: string, p: Partial<TrEdit>) => setTr((rs) => rs.map((r) => (r.key === key ? { ...r, ...p, error: undefined } : r)));
-  const editLv = (key: string, p: Partial<LvEdit>) => setLv((rs) => rs.map((r) => (r.key === key ? { ...r, ...p, error: undefined } : r)));
+  // ---- the cards' edits: an order's MO and a row's band reach all their unsaved lines; a cell is one line
+  const trMo = (g: DailyGroup<TrEdit>, mo: string) => setTr((rs) => rs.map((r) => (r.gid === g.id && !r.saved ? { ...r, mo, error: undefined } : r)));
+  const lvMo = (g: DailyGroup<LvEdit>, mo: string) => setLv((rs) => rs.map((r) => (r.gid === g.id && !r.saved ? { ...r, mo, item: dailyLvItem(r.part, matchDailyOrder(mo, orders.lv)), error: undefined } : r)));
+  const trBand = (row: DailyGroupRow<TrEdit>, item: Item) => setTr((rs) => rs.map((r) => (r.rid === row.id && !r.saved ? { ...r, item, error: undefined } : r)));
+  const lvBand = (row: DailyGroupRow<LvEdit>, item: string) => setLv((rs) => rs.map((r) => (r.rid === row.id && !r.saved ? { ...r, item, error: undefined } : r)));
+  function trQty(g: DailyGroup<TrEdit>, row: DailyGroupRow<TrEdit>, col: string, at: TrEdit | undefined, qty: number) {
+    if (at) return setTr((rs) => rs.map((r) => (r.key === at.key ? retypeLine(r, qty) : r)));
+    if (!(qty > 0)) return;
+    // pieces typed where the report had none: a line of its own, on the card's order and the row's component
+    const band = leadOf(row.lines);
+    const add: TrEdit = { key: `add:${row.id}:${col}`, gid: g.id, rid: row.id, sheet: band.sheet, rowNum: band.rowNum, mo: leadOf(g.lines).mo, bom: band.bom, item: band.item, dept: col as DailyTrDept, qty: Math.trunc(qty) };
+    setTr((rs) => (rs.some((r) => r.key === add.key) ? rs : [...rs, add]));
+  }
+  function lvQty(g: DailyGroup<LvEdit>, row: DailyGroupRow<LvEdit>, col: string, at: LvEdit | undefined, qty: number) {
+    if (at) return setLv((rs) => rs.map((r) => (r.key === at.key ? retypeLine(r, qty) : r)));
+    if (!(qty > 0)) return;
+    const band = leadOf(row.lines);
+    const add: LvEdit = { key: `add:${row.id}:${col}`, gid: g.id, rid: row.id, sheet: band.sheet, rowNum: band.rowNum, mo: leadOf(g.lines).mo, bom: band.bom, part: band.part, item: band.item, step: col as DailyLvStep, qty: Math.trunc(qty) };
+    setLv((rs) => (rs.some((r) => r.key === add.key) ? rs : [...rs, add]));
+  }
+  const trOff = (ls: readonly TrEdit[], off: boolean) => { const keys = new Set(ls.map((l) => l.key)); setTr((rs) => rs.map((r) => (keys.has(r.key) ? setOff(r, off) : r))); };
+  const lvOff = (ls: readonly LvEdit[], off: boolean) => { const keys = new Set(ls.map((l) => l.key)); setLv((rs) => rs.map((r) => (keys.has(r.key) ? setOff(r, off) : r))); };
   const editAtt = (key: string, p: Partial<AttEdit>) => setAtt((rs) => rs.map((r) => (r.key === key ? { ...r, ...p, error: undefined } : r)));
 
   function save() {
@@ -221,7 +272,10 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
         const x = byKey.get(r.key);
         return !x ? r : x.ok ? { ...r, saved: true, error: undefined } : { ...r, error: x.error };
       });
-      setTr(apply); setLv(apply); setAtt(apply);
+      const trNext = apply(tr), lvNext = apply(lv);
+      setTr(trNext); setLv(lvNext); setAtt(apply);
+      // what was refused moves up to "Needs fixing"; what was fixed and saved leaves it
+      setFixIds({ tr: stuckGids(trNext, trIssue), lv: stuckGids(lvNext, lvIssue) });
       if (res.importId) setImportId(res.importId);
       // a line the day already held in full is on the log — nothing was added for it
       const inN = res.results.filter((x) => x.ok && x.added === 0).length;
@@ -235,13 +289,14 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
   }
 
   const count = (rs: Mark[]) => rs.filter((r) => !r.off).length;
-  const tabs: { id: Tab; label: string; n: number }[] = [
-    { id: "TR", label: "Transformers", n: count(tr) },
-    { id: "LV", label: "LV panels & meter boxes", n: count(lv) },
-    { id: "ATT", label: "Attendance", n: count(att) },
+  const toFix = <T extends Mark>(rs: T[], issue: (r: T) => string | null) => rs.filter((r) => live(r) && (r.error ?? issue(r))).length;
+  const tabs: { id: Tab; label: string; n?: number; fix?: number }[] = [
+    { id: "TR", label: "Transformers", n: count(tr), fix: toFix(tr, trIssue) },
+    { id: "LV", label: "LV panels & meter boxes", n: count(lv), fix: toFix(lv, lvIssue) },
+    { id: "ATT", label: "Attendance", n: count(att), fix: toFix(att, attIssue) },
     { id: "NOTES", label: answer?.by === "ai" ? "AI notes" : "Notes", n: answer?.read.notes.length ?? 0 },
+    ...(file ? [{ id: "SHEET" as const, label: "Excel sheet" }] : []),
   ];
-  const lvOrderOf = useMemo(() => new Map(orders.lv.map((o) => [o.mo, o])), [orders.lv]);
   const dis = (r: Mark) => !!r.saved || saving;
 
   /** The line's status cell: saved, its remove / keep toggle. */
@@ -253,12 +308,11 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
     </td>
   );
   const issueRow = (cols: number, r: Mark, issue: string | null, warn?: string | null) => (issue || warn) && !r.saved && !r.off ? (
-    <tr><td colSpan={cols} className="px-2 pb-2 pt-0 !text-left text-xs">
-      {issue && <span className="flex items-start gap-1 font-semibold text-bad-fg"><TriangleAlert size={13} className="mt-px shrink-0" aria-hidden /> {issue}</span>}
-      {warn && <span className="flex items-start gap-1 text-warn-fg"><TriangleAlert size={13} className="mt-px shrink-0" aria-hidden /> {warn}</span>}
+    <tr className="dm-why-row"><td colSpan={cols} className="cell-panel px-2 pb-2 pt-0 text-xs">
+      {issue && <span className="dm-why"><TriangleAlert size={13} className="mt-px shrink-0" aria-hidden /> <span>{issue}</span></span>}
+      {warn && <span className="dm-why dm-why-soft"><TriangleAlert size={13} className="mt-px shrink-0" aria-hidden /> <span>{warn}</span></span>}
     </td></tr>
   ) : null;
-  const where = (r: { sheet: string; rowNum: number }) => <span className="text-xs text-muted tabnum" title={r.sheet}>{r.rowNum ? `#${r.rowNum}` : "—"}</span>;
 
   return (
     <>
@@ -299,7 +353,7 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
                   {answer.by === "ai" ? `Read by the AI · ${usdText(answer.costUsd)}` : "Read by the app"}
                 </span>
                 {answer.aiOpen && file && (
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:justify-end">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 max-sm:basis-full sm:justify-end">
                     <input className="ctl min-w-0 flex-1 sm:max-w-xs" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask the AI anything about this report (optional)…" disabled={!!reading || saving} aria-label="Question for the AI" maxLength={1000} />
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => void read(file, true)} disabled={!!reading || saving} title="The AI (Opus) reads the whole workbook, says what looks wrong and answers your question — its read replaces the lines below">
                       {reading === "ai" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Sparkles size={14} aria-hidden />} {reading === "ai" ? "Reading…" : "Check with AI"}
@@ -313,100 +367,78 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
                 {!!answer.file?.prior.length && att.length > 0 && <p>Its attendance lines are left out — keep one (on the Attendance tab) to replace that department&apos;s day.</p>}
               </ImportGuardNote>
 
-              <div className="flex flex-wrap gap-1 border-b" role="tablist">
+              <div className="flex gap-1 border-b max-sm:overflow-x-auto sm:flex-wrap" role="tablist">
                 {tabs.map((t) => (
-                  <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`-mb-px border-b-2 px-3 py-1.5 text-sm font-semibold ${tab === t.id ? "border-brand text-brand-ink" : "border-transparent text-muted hover:text-foreground"}`}>
-                    {t.label} <span className="tabnum text-xs font-normal">({t.n})</span>
+                  <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => { if (t.id === "SHEET") setPeek(true); setTab(t.id); }} className={`-mb-px inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-1.5 text-sm font-semibold ${tab === t.id ? "border-brand text-brand-ink" : "border-transparent text-muted hover:text-foreground"} ${t.id === "SHEET" ? "sm:ms-auto" : ""}`}>
+                    {t.id === "SHEET" && <Table2 size={14} aria-hidden />}
+                    {t.label}
+                    {t.n !== undefined && <span className="tabnum text-xs font-normal">({t.n})</span>}
+                    {!!t.fix && <span className="dm-tab-fix tabnum" title={`${t.fix} line${t.fix === 1 ? "" : "s"} to fix`}><TriangleAlert size={10} aria-hidden /> {t.fix}<span className="sr-only"> to fix</span></span>}
                   </button>
                 ))}
               </div>
 
-              <div className="min-h-0 flex-1 overflow-auto rounded-lg border">
+              {/* the uploaded workbook itself — opened on the first look, then kept while the popup is open */}
+              {peek && file && (
+                <div className={tab === "SHEET" ? "flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border max-lg:h-[62dvh]" : "hidden"}>
+                  <SheetPreview file={file} focus={focus} shown={tab === "SHEET"} />
+                </div>
+              )}
+
+              <div className={tab === "SHEET" ? "hidden" : "min-h-0 flex-1 overflow-auto rounded-lg border"}>
                 <datalist id={lvList}>{orders.lv.map((o) => <option key={o.mo} value={o.mo} label={o.bom} />)}</datalist>
                 <datalist id={trList}>{orders.tr.map((o) => <option key={o.mo} value={o.mo} label={o.bom} />)}</datalist>
                 {tab === "TR" && (
-                  tr.length === 0 ? <p className="p-4 text-sm text-muted">No transformer lines in this report.</p> : (
-                    <table className="w-full border-collapse text-sm">
-                      <thead className="sticky top-0 z-10 bg-surface-2 text-xs text-muted">
-                        <tr><th className="p-2">Row</th><th className="p-2 !text-left">MO</th><th className="p-2 !text-left">Component</th><th className="p-2 !text-left">Stage</th><th className="p-2 text-right">Pieces</th><th className="w-10 p-2"><span className="sr-only">Leave out</span></th></tr>
-                      </thead>
-                      <tbody>
-                        {tr.map((r) => {
-                          const o = matchDailyOrder(r.mo, orders.tr);
-                          const issue = r.error ?? trIssue(r);
-                          return (
-                            <Fragment key={r.key}>
-                              <tr className={`border-t align-top ${r.saved ? "bg-ok-bg/40" : r.off ? "opacity-40" : ""}`}>
-                                <td className="p-1.5 text-center">{where(r)}</td>
-                                <td className="p-1.5 !text-left">
-                                  <input list={trList} className={`ctl w-full min-w-[10rem] font-semibold tabnum ${r.saved ? "" : o ? MATCH.ok : MATCH.none}`} value={r.mo} disabled={dis(r) || r.off} aria-label="MO" onChange={(e) => editTr(r.key, { mo: e.target.value })} />
-                                  {o && <div className="mt-0.5 text-xs text-muted">{o.bom} · {o.required} pcs{o.onHold ? " · on hold" : ""}</div>}
-                                </td>
-                                <td className="p-1.5">
-                                  <select className="ctl" value={r.item} disabled={dis(r) || r.off} aria-label="Component" onChange={(e) => editTr(r.key, { item: e.target.value as Item })}>
-                                    {ITEMS.map((it) => <option key={it} value={it}>{it} · {ITEM_NAME[it]}</option>)}
-                                  </select>
-                                </td>
-                                <td className="p-1.5">
-                                  <select className="ctl" value={r.dept} disabled={dis(r) || r.off} aria-label="Stage" onChange={(e) => editTr(r.key, { dept: e.target.value as DailyTrRow["dept"] })}>
-                                    {DAILY_TR_DEPTS.map((d) => <option key={d} value={d}>{dailyTrDeptLabel(d)}</option>)}
-                                  </select>
-                                </td>
-                                <td className="p-1.5 text-right"><input type="number" min={1} step={1} inputMode="numeric" className="ctl w-20 text-right tabnum" value={r.qty || ""} disabled={dis(r) || r.off} aria-label="Pieces" onChange={(e) => editTr(r.key, { qty: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })} /></td>
-                                {endCell(r, () => editTr(r.key, { off: !r.off }))}
-                              </tr>
-                              {issueRow(6, r, issue, upWords(`tr:${r.key}`, r.qty))}
-                            </Fragment>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )
+                  <DailyCards<TrEdit>
+                    lines={tr} fixIds={fixIds.tr} noun="transformer" empty="No transformer lines in this report." orders={orders.tr} listId={trList}
+                    bandHead="Component" cols={DAILY_TR_DEPTS} colLabel={dailyTrDeptLabel} colShort={(c) => TR_SHORT[c] ?? "Dlvd"} colOf={(r) => r.dept} records={(c) => rights.tr.includes(c)}
+                    moIssue={(mo) => dailyMoIssue(mo, orders.tr, "transformer")} lineIssue={trIssue}
+                    blocked={(row, col) => stageItemError(col, leadOf(row.lines).item) ?? (rights.tr.includes(col) ? null : `You do not record ${dailyTrDeptLabel(col)}.`)}
+                    rowName={(row) => { const it = leadOf(row.lines).item; return `${it} ${ITEM_NAME[it]}`; }}
+                    rowHead={(row, off) => (
+                      <select className="ctl dm-band-pick" value={leadOf(row.lines).item} disabled={off} aria-label="Component" onChange={(e) => trBand(row, e.target.value as Item)}>
+                        {ITEMS.map((it) => <option key={it} value={it}>{it} · {ITEM_NAME[it]}</option>)}
+                      </select>
+                    )}
+                    lineNote={(l) => upWords(`tr:${l.key}`, l.qty)}
+                    saving={saving} onMo={trMo} onQty={trQty} onOff={trOff} onJump={file ? jump : undefined}
+                  />
                 )}
 
                 {tab === "LV" && (
-                  lv.length === 0 ? <p className="p-4 text-sm text-muted">No LV lines in this report.</p> : (
-                    <table className="w-full border-collapse text-sm">
-                      <thead className="sticky top-0 z-10 bg-surface-2 text-xs text-muted">
-                        <tr><th className="p-2">Row</th><th className="p-2 !text-left">MO</th><th className="p-2 !text-left max-md:hidden">On the sheet</th><th className="p-2 !text-left">Part</th><th className="p-2 !text-left">Stage</th><th className="p-2 text-right">Pieces</th><th className="w-10 p-2"><span className="sr-only">Leave out</span></th></tr>
-                      </thead>
-                      <tbody>
-                        {lv.map((r) => {
-                          const o = matchDailyOrder(r.mo, orders.lv);
-                          const own = o ? lvOrderOf.get(o.mo) : null;
-                          const choices = own ? (own.parts.length ? own.parts : [LV_ITEM]) : [];
-                          const issue = r.error ?? lvIssue(r);
-                          return (
-                            <Fragment key={r.key}>
-                              <tr className={`border-t align-top ${r.saved ? "bg-ok-bg/40" : r.off ? "opacity-40" : ""}`}>
-                                <td className="p-1.5 text-center">{where(r)}</td>
-                                <td className="p-1.5 !text-left">
-                                  <input list={lvList} className={`ctl w-full min-w-[10rem] font-semibold tabnum ${r.saved ? "" : o ? MATCH.ok : MATCH.none}`} value={r.mo} disabled={dis(r) || r.off} aria-label="MO"
-                                    onChange={(e) => { const mo = e.target.value; editLv(r.key, { mo, item: dailyLvItem(r.part, matchDailyOrder(mo, orders.lv)) }); }} />
-                                  {o && <div className="mt-0.5 text-xs text-muted">{o.bom} · {o.required} pcs{own?.parts.length ? " · by parts" : ""}{o.onHold ? " · on hold" : ""}</div>}
-                                </td>
-                                <td className="p-1.5 !text-left text-xs text-muted max-md:hidden">{r.part || "—"}</td>
-                                <td className="p-1.5">
-                                  <select className={`ctl ${r.item ? "" : "border-bad-fg"}`} value={r.item} disabled={dis(r) || r.off || !choices.length} aria-label="Part" onChange={(e) => editLv(r.key, { item: e.target.value })}>
-                                    <option value="">— pick —</option>
-                                    {choices.map((it) => <option key={it} value={it}>{lvItemChoiceLabel(it)}</option>)}
-                                  </select>
-                                </td>
-                                <td className="p-1.5">
-                                  <select className="ctl" value={r.step} disabled={dis(r) || r.off} aria-label="Stage" onChange={(e) => editLv(r.key, { step: e.target.value as DailyLvRow["step"] })}>
-                                    {DAILY_LV_STEPS.map((s) => <option key={s} value={s}>{LV_STAGE_LABEL[s]}</option>)}
-                                  </select>
-                                </td>
-                                <td className="p-1.5 text-right"><input type="number" min={1} step={1} inputMode="numeric" className="ctl w-20 text-right tabnum" value={r.qty || ""} disabled={dis(r) || r.off} aria-label="Pieces" onChange={(e) => editLv(r.key, { qty: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })} /></td>
-                                {endCell(r, () => editLv(r.key, { off: !r.off }))}
-                              </tr>
-                              {issueRow(7, r, issue, upWords(`lv:${r.key}`, r.qty))}
-                            </Fragment>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )
+                  <DailyCards<LvEdit>
+                    lines={lv} fixIds={fixIds.lv} noun="LV" empty="No LV lines in this report." orders={orders.lv} listId={lvList}
+                    bandHead="Part" cols={DAILY_LV_STEPS} colLabel={(c) => LV_STAGE_LABEL[c as DailyLvStep]} colShort={(c) => LV_SHORT[c] ?? c} colOf={(r) => r.step} records={(c) => rights.lv.includes(c)}
+                    moIssue={(mo) => dailyMoIssue(mo, orders.lv, "LV")} lineIssue={lvIssue}
+                    blocked={(row, col) => {
+                      const item = leadOf(row.lines).item;
+                      if (col === LV_PRESS && item && !isPressItem(item)) return "Only a meter box's Box assy and Bottom cover assy are pressed.";
+                      return rights.lv.includes(col) ? null : `You do not record ${LV_STAGE_LABEL[col as DailyLvStep]}.`;
+                    }}
+                    orderNote={(o) => ((o as DailyLvOrder).parts.length ? " · by parts" : "")}
+                    rowName={(row) => { const l = leadOf(row.lines); return l.part && !sameText(l.part, l.mo) ? l.part : l.item ? lvItemChoiceLabel(l.item) : "Part"; }}
+                    rowHead={(row, off) => {
+                      const l = leadOf(row.lines);
+                      const o = matchDailyOrder(l.mo, orders.lv);
+                      const choices = o ? (o.parts.length ? o.parts : [LV_ITEM]) : [];
+                      // the part as the report names it; the MO repeated there is the panel as a whole
+                      const name = l.part && !(o && sameText(l.part, l.mo)) ? l.part : "";
+                      const pick = choices.length > 1 || (choices.length === 1 && l.item !== choices[0]);
+                      return (
+                        <div className="dm-part">
+                          {name && <span className="dm-part-name" dir="auto" title={name}>{name}</span>}
+                          {pick ? (
+                            <select className={`ctl dm-band-pick ${l.item ? "" : "dm-ctl-warn"}`} value={l.item} disabled={off} aria-label="Part" onChange={(e) => lvBand(row, e.target.value)}>
+                              <option value="">— pick the part —</option>
+                              {choices.map((it) => <option key={it} value={it}>{lvItemChoiceLabel(it)}</option>)}
+                            </select>
+                          ) : !name ? <span className="dm-part-name">{choices.length ? lvItemChoiceLabel(choices[0]) : "—"}</span> : null}
+                        </div>
+                      );
+                    }}
+                    lineNote={(l) => upWords(`lv:${l.key}`, l.qty)}
+                    saving={saving} onMo={lvMo} onQty={lvQty} onOff={lvOff} onJump={file ? jump : undefined}
+                  />
                 )}
 
                 {tab === "ATT" && (
@@ -430,9 +462,12 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
                             return (
                               <Fragment key={a.key}>
                                 <tr className={`border-t align-top ${a.saved ? "bg-ok-bg/40" : a.off ? "opacity-40" : ""}`}>
-                                  <td className="p-1.5 !text-left"><span className="font-semibold">{a.label}</span> <span className="text-xs text-muted">{a.line}</span></td>
+                                  <td className="p-1.5 !text-left">
+                                    <span className="font-semibold">{a.label}</span> <span className="text-xs text-muted">{a.line}</span>
+                                    {file && a.rowNum > 0 && <button type="button" className="dm-jump tabnum ms-2 align-middle" onClick={() => jump(a.sheet, a.rowNum)} title={`Open the sheet${a.sheet ? ` "${a.sheet}"` : ""} on this row`}><Table2 size={12} aria-hidden /> Row {a.rowNum}</button>}
+                                  </td>
                                   <td className="p-1.5">
-                                    <select className={`ctl ${a.dept ? "" : "border-bad-fg"}`} value={a.dept} disabled={dis(a) || a.off} aria-label="Department" onChange={(e) => editAtt(a.key, { dept: e.target.value as AttEdit["dept"] })}>
+                                    <select className={`ctl ${a.dept ? "" : "dm-ctl-warn"}`} value={a.dept} disabled={dis(a) || a.off} aria-label="Department" onChange={(e) => editAtt(a.key, { dept: e.target.value as AttEdit["dept"] })}>
                                       <option value="">— none —</option>
                                       {(a.line === "LV" ? ["Punching", "Bending", "PaintingLV"] : ["Cut", "Welding", "ShotBlast", "Painting"]).map((d) => <option key={d} value={d}>{attendanceDeptLabel(d)}</option>)}
                                     </select>
