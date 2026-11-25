@@ -739,14 +739,6 @@ export function MasterTrackerTable({
 
       <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
-      {/* per-component plan progress — remaining / of total / execution % (display only) */}
-      {/* the cards share the page's width between them */}
-      <div className={`print-keep ${RING_GRID} mb-3`}>
-        {itemStats.map(({ it, doneWord, need, done }) => (
-          <RingCard key={it} label={it} name={ITEM_NAME[it]} color={itemColor(it)} note={doneWord} done={done} need={need} wide compact />
-        ))}
-      </div>
-
       <FilterBar
         count={sheet.rows.length}
         total={rows.length}
@@ -832,6 +824,15 @@ export function MasterTrackerTable({
         />
         {closeMsg && <span role="status" className={`text-xs font-semibold ${closeMsg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{closeMsg.text}</span>}
       </FilterBar>
+
+
+      {/* per-component plan progress — remaining / of total / execution % (display only) */}
+      {/* the cards share the page's width between them */}
+      <div className={`print-keep ${RING_GRID} mb-3`}>
+        {itemStats.map(({ it, doneWord, need, done }) => (
+          <RingCard key={it} label={it} name={ITEM_NAME[it]} color={itemColor(it)} note={doneWord} done={done} need={need} wide compact />
+        ))}
+      </div>
 
 
       <TableFrame sheet={sheet} className={`print-flow print-fit print-tracker ${stageCols > 12 ? "print-tight" : ""} erp-scroll bg-surface border rounded-[10px] overflow-auto md:shrink md:min-h-0`} density="own">

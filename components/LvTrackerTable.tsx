@@ -674,12 +674,6 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
     <div className="tracker-view view-pinned print-flow md:flex md:flex-col md:h-[var(--page-fill)]">
       {head}
       <TrackerScope filters={activeFilters} onReset={resetFilters} />
-      {/* the filtered orders at a glance: panels through each making stage */}
-      <div className={`print-keep ${RING_GRID} mb-3`}>
-        {cards.map((c) => (
-          <RingCard wide compact key={c.stage} label={LV_STAGE_SHORT[c.stage]} note={`${c.stage.toLowerCase().replace(/ing$/, "ed")}`} done={c.done} need={c.need} />
-        ))}
-      </div>
 
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0}
         head={<><LineSwitch /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG / SEC…" wide settle />{barTools}</>}
@@ -710,6 +704,13 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
         <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, { value: "hold", label: `On hold (${rows.filter((r) => r.hold.onHold).length})` }, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
         {msg && <span role="status" className={`text-xs font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</span>}
       </FilterBar>
+
+      {/* the filtered orders at a glance: panels through each making stage */}
+      <div className={`print-keep ${RING_GRID} mb-3`}>
+        {cards.map((c) => (
+          <RingCard wide compact key={c.stage} label={LV_STAGE_SHORT[c.stage]} note={`${c.stage.toLowerCase().replace(/ing$/, "ed")}`} done={c.done} need={c.need} />
+        ))}
+      </div>
 
       <TableFrame sheet={sheet} className="print-flow print-fit erp-scroll bg-surface border rounded-[10px] overflow-auto md:shrink md:min-h-0" density="own">
         <table className="erp-table grid-lines w-full border-collapse">
