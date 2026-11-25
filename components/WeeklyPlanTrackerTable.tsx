@@ -152,15 +152,6 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
         ]}
       />
 
-      {/* the component cards — each a full-width row */}
-      {itemStats.length > 0 && (
-        <div className={`print-keep ${RING_GRID}`}>
-          {itemStats.map(({ it, need, done }) => (
-            <RingCard key={it} label={it} name={ITEM_NAME[it]} color={itemColor(it)} note={doneWord(metric, it)} done={done} need={need} wide compact />
-          ))}
-        </div>
-      )}
-
       <FilterBar
         count={shown}
         total={total}
@@ -182,6 +173,15 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
         </div>
         <IconToggle label={`Hide finished — the rows ${metricLabel} has finished, and in the rows left the components it has finished`} icon={EyeOff} pressed={hideDone === "1"} onClick={() => setHideDone(hideDone === "1" ? "" : "1")} />
       </FilterBar>
+
+      {/* the component cards — each a full-width row */}
+      {itemStats.length > 0 && (
+        <div className={`print-keep ${RING_GRID}`}>
+          {itemStats.map(({ it, need, done }) => (
+            <RingCard key={it} label={it} name={ITEM_NAME[it]} color={itemColor(it)} note={doneWord(metric, it)} done={done} need={need} wide compact />
+          ))}
+        </div>
+      )}
 
       {data.planNo === null ? (
         <div className="bg-surface border rounded-xl p-8 text-center text-muted">
