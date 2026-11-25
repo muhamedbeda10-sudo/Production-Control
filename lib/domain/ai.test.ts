@@ -217,7 +217,7 @@ describe("hidden screens close their tables to the assistant", () => {
     expect(blockedTableIn(`SELECT sum(hours) FROM "MachineDowntime"`, blocked)).toBe("MachineDowntime");
     expect(blockedTableIn(`SELECT * FROM "Machine"`, blocked)).toBeNull();
   });
-  it("closes the Close-out log's rows and notes with its screen", () => {
+  it("closes the Closing page's rows and notes with its screen", () => {
     const blocked = blockedTablesFor(new Set(["closeout"]));
     expect(blocked).toEqual(["CloseoutEntry", "CloseoutNote"]);
     expect(blockedTableIn(`SELECT count(*) FROM "CloseoutEntry"`, blocked)).toBe("CloseoutEntry");

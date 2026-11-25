@@ -7,14 +7,15 @@ import { useRouter } from "next/navigation";
 import { SearchBox, SelectFilter, FilterBar, useSavedFilter } from "@/components/FilterControls";
 import { SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { deleteOrders, previewOrderDelete, updateOrder } from "@/app/orders/actions";
+import { deleteOrders, previewOrderDelete } from "@/app/orders/actions";
+import { OrderEditModal } from "@/components/OrderEditModal";
 import type { OrderDeletePreview } from "@/lib/server/orderDelete";
 import { LINE_LABEL, type ProductLine } from "@/lib/domain/lines";
 import { filterOrderRows, type OrderRow } from "@/lib/domain/registryView";
 import { IconTag } from "@/components/Badge";
 import { formatDate } from "@/lib/domain/format";
 import { DayText } from "@/components/DateText";
-import { Pencil, Trash2, X } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 
 export type { OrderRow };
 
@@ -64,20 +65,8 @@ export function OrdersTable({ rows, line = "TR", lineSwitch }: {
   const [force, setForce] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
-  // one row at a time turns into inputs; Save writes every field of it at once
+  // the order open in "Edit order" (components/OrderEditModal.tsx) — the one place an order's data is changed
   const [editing, setEditing] = useState<string | null>(null);
-  const [editErr, setEditErr] = useState("");
-
-  function saveRow(form: HTMLFormElement, mo: string) {
-    const fd = new FormData(form);
-    fd.set("mo", mo);
-    setEditErr("");
-    startTransition(async () => {
-      const res = await updateOrder(fd);
-      if (res.ok) { setEditing(null); router.refresh(); }
-      else setEditErr(res.error ?? "Failed");
-    });
-  }
 
   const sources = useMemo(() => [...new Set(rows.map((r) => r.source ?? ""))].filter(Boolean).sort(), [rows]);
 
@@ -257,9 +246,7 @@ export function OrdersTable({ rows, line = "TR", lineSwitch }: {
                   : <TableEmpty filtered title="No row matches the filters" action={hasActive ? <button type="button" className="btn btn-sm btn-secondary" onClick={resetFilters}>Clear the filters</button> : undefined} />}
               </EmptyRow>
             )}
-            {sheet.rows.map((r) => (editing === r.mo ? (
-              <EditRow key={r.id} r={r} lv={lv} pending={pending} err={editErr} onSave={(form) => saveRow(form, r.mo)} onCancel={() => { setEditing(null); setEditErr(""); }} />
-            ) : (
+            {sheet.rows.map((r) => (
               <tr key={r.id} className={picked.has(r.mo) ? "bg-brand-light/40" : ""}>
                 <td className="p-2 text-center">
                   <input
@@ -297,64 +284,14 @@ export function OrdersTable({ rows, line = "TR", lineSwitch }: {
                 <td className="p-2 text-xs text-center whitespace-nowrap">{r.planWeek ?? <span className="text-muted">—</span>}</td>
                 <td className="p-2 text-xs whitespace-nowrap text-muted" title={r.source ?? ""}><DayText day={r.createdAt} /></td>
                 <td className="p-1 text-center no-print">
-                  <button type="button" className="btn btn-sm btn-ghost" title="Edit this order" aria-label={`Edit ${r.mo}`} disabled={pending} onClick={() => { setEditing(r.mo); setEditErr(""); }}><Pencil size={14} aria-hidden /></button>
+                  <button type="button" className="btn btn-sm btn-ghost" title="Edit this order — every field, the Required quantity and the Closed (Odoo) quantities" aria-label={`Edit ${r.mo}`} disabled={pending} onClick={() => setEditing(r.mo)}><Pencil size={14} aria-hidden /></button>
                 </td>
               </tr>
-            )))}
+            ))}
           </tbody>
         </table>
       </TableFrame>
+      {editing && <OrderEditModal mo={editing} onClose={() => setEditing(null)} onSaved={() => router.refresh()} />}
     </>
-  );
-}
-
-const cell = "w-full min-w-[5rem] border rounded-md px-1.5 py-1 bg-surface text-xs";
-
-/** The row as inputs. A plain form: Enter saves, Escape cancels, and the
- *  fields travel by name so the action reads them without a mapping. */
-function EditRow({ r, lv, pending, err, onSave, onCancel }: { r: OrderRow; lv: boolean; pending: boolean; err: string; onSave: (form: HTMLFormElement) => void; onCancel: () => void }) {
-  const formId = `edit-${r.id}`;
-  const keys = (e: React.KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); onCancel(); } };
-  return (
-    <tr className="bg-brand-light/30" onKeyDown={keys}>
-      <td className="p-2 text-center">
-        <form id={formId} onSubmit={(e) => { e.preventDefault(); onSave(e.currentTarget); }}>
-          <input type="hidden" name="updatedAt" value={r.updatedAt} />
-        </form>
-      </td>
-      <td className="p-2 font-bold whitespace-nowrap text-xs">{r.mo}</td>
-      <td className="p-1"><input form={formId} name="bom" defaultValue={r.bom} required aria-label="BOM" className={`${cell} font-bold uppercase ltr`} autoFocus /></td>
-      <td className="p-1"><input form={formId} name="soi" defaultValue={r.soi ?? ""} aria-label="SOI" className={`${cell} ltr`} /></td>
-      <td className="p-1"><input form={formId} name="customer" defaultValue={r.customer ?? ""} aria-label="Customer" className={cell} /></td>
-      <td className="p-1 text-center"><input form={formId} type="checkbox" name="urgent" value="true" defaultChecked={r.urgent} aria-label="Urgent" className="mt-1.5" /></td>
-      <td className="p-1"><input form={formId} name="fgCode" defaultValue={r.fgCode ?? ""} aria-label="FG Code" className={`${cell} ltr`} /></td>
-      {lv ? (
-        <>
-          <td className="p-1"><input form={formId} name="product" defaultValue={r.product ?? ""} aria-label="Product" className={`${cell} text-center`} /></td>
-          <td className="p-1"><input form={formId} name="secItem" defaultValue={r.secItem ?? ""} aria-label="SEC Item" className={`${cell} ltr`} /></td>
-          <td className="p-1"><input form={formId} name="planQty" type="number" min={0} step={1} defaultValue={r.planQty} required aria-label="Planned Qty" className={`${cell} text-center font-extrabold tabnum`} /></td>
-          <td className="p-1"><input form={formId} name="ospEncloser" type="number" min={0} step={1} defaultValue={r.ospEncloser} aria-label="OSP Encloser" className={`${cell} text-center tabnum`} /></td>
-          <td className="p-1"><input form={formId} name="remarks" defaultValue={r.remarks ?? ""} aria-label="Remarks" className={cell} /></td>
-          <td className="p-1"><input form={formId} name="materialsRemarks" defaultValue={r.materialsRemarks ?? ""} aria-label="Materials remarks" className={cell} /></td>
-        </>
-      ) : (
-        <>
-          <td className="p-1"><input form={formId} name="kva" defaultValue={r.kva ?? ""} aria-label="KVA" className={`${cell} text-center tabnum`} /></td>
-          <td className="p-1"><input form={formId} name="rating" defaultValue={r.rating ?? ""} aria-label="Rating" className={`${cell} ltr`} /></td>
-          <td className="p-1"><input form={formId} name="planQty" type="number" min={0} step={1} defaultValue={r.planQty} required aria-label="Plan Qty" className={`${cell} text-center font-extrabold tabnum`} /></td>
-          <td className="p-1">
-            <input form={formId} name="colorRal" defaultValue={r.colorRal ?? ""} aria-label="RAL" className={`${cell} ltr`} />
-            <input form={formId} type="hidden" name="remarks" value={r.remarks ?? ""} />
-          </td>
-        </>
-      )}
-      <td className="p-2 text-xs text-center whitespace-nowrap text-muted" title="Set by the plan import from the sheet's WEEK column">{r.planWeek ?? "—"}</td>
-      <td className="p-2 text-xs whitespace-nowrap text-muted"><DayText day={r.createdAt} /></td>
-      <td className="p-1 whitespace-nowrap no-print">
-        <button type="submit" form={formId} className="btn btn-sm btn-primary" disabled={pending}>Save</button>
-        <button type="button" className="btn btn-sm btn-ghost ms-1" disabled={pending} onClick={onCancel} aria-label="Cancel editing" title="Cancel editing"><X size={14} aria-hidden /></button>
-        {err && <div className="text-[11px] text-bad-fg mt-1 max-w-[12rem]">{err}</div>}
-      </td>
-    </tr>
   );
 }

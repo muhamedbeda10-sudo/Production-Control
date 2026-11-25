@@ -12,7 +12,7 @@ A cell takes the NEW total; the difference lands in today's Daily log on the MO,
 A merged row's total fills what the **weekly plans** still ask of each MO first — the **oldest weekly plan first**, then the newer ones, each in the fill order (a plan listing an order again asks for the same pieces, not more) — then the rest up to each MO's room (`spreadWeeksFirst`, `getWeekPlansAsking`, `trackerWeekNeed`) — the cell previews which MO takes what.
 The panels' tracker records punching and bending the same way, each on its own key (`recordLvTotal`, `recordLvGroupTotal`).
 The panels' Plan Tracker is a screen of its own, switched on and off apart from the transformers' (see [Navigation](../navigation.md)); it has no Delivered column.
-An LV order's menu (right-click) flags it as priority (`lv.priority` — a priority order comes first on the panels' Floor pages and carries a star beside its MO) and changes its required quantity (`lv.qty`), each behind the panels' own key; a merged code's menu flags all its open orders.
+An LV order's menu (right-click) flags it as priority (`lv.priority` — a priority order comes first on the panels' Floor pages and carries a star beside its MO) behind the panels' own key; a merged code's menu flags all its open orders. Its Required quantity (`lv.qty`) is changed in **Edit order** — from the menu, or a click on the Required figure.
 A panel is punched, bent and painted: **the panels' welding stage left the app** — its column, its Floor page, its key (`lv.welding`), its shift-log department and its records (migration `20261118120000_drop_lv_welding`), and the chain reads delivered ≤ painted ≤ bent ≤ punched ≤ order.
 The panels' sheet has a **Press** column right after Punch: only a meter box's Box assy and Bottom cover assy are pressed after their punch, and their pressed figure reads there, recorded on Floor → LV Punching (`LV_PRESS`; the rule is under **Meter boxes part by part** in `docs/navigation.md`). Every other row — a panel, a whole box, a merged code and every part that is not pressed — shows its Press cell hatched (`.na-cell`).
 **What belongs together is framed** on both sheets (the Cascade, `casc-head` / `casc-row` in `app/globals.css` — the same look as every grouped table, see `docs/layout.md`): an opened BOM is framed in the brand colour with its MOs tinted under it, and on the panels' sheet an order opened into its parts is framed again, a few pixels in, in the info colour with its parts tinted (`row-frame`, `part-row`) — on its own or inside its BOM's frame.
@@ -64,12 +64,18 @@ Marking needs **Drawing & nesting — mark** (`tracker.prep`) on the transformer
 The sheets' **Drawing** filter shows the orders whose BOM is Not ready, Drawing only, Drawing & nesting, or Nesting not ready.
 The tag is read only on the weekly view, on **Floor → Fabrication** and on **Floor → LV Punching** — the first stage, where the cutting waits on the nesting.
 
-## Editing an order (right-click → Edit order)
+## Editing an order (Edit order — the one place)
 
-An admin edits **any order from its row's right-click menu**, on the monthly sheet, the panels' sheet and the weekly view: **Edit order…** opens every field of the order at once (`components/OrderEditModal.tsx`) — the MO, BOM, SOI, customer, FG code, plan qty and urgent; a transformer's kVA, rating, colour, fins, CRC size and SFM; a panel's product, SEC item and OSP encloser; the remarks.
-The order is read fresh when the popup opens (`getOrderForEdit`) and the save (`editOrder` in `app/orders/actions.ts`) lands only on the row as it was read: someone else's save in between wins, and this one is told.
-**A new MO renames the order**, asked first: every record filed under the old MO moves with it in the same transaction — its Daily log rows, weekly plans, worklist lines, returns, notes, nesting and cut records, reminders, 🧱 material, the Closed column's baseline and the Closed log rows kept for it (`lib/server/orderRename.ts`).
-The rename is refused, nothing written, when anything is already filed under the new MO, and the popup names what holds it; the ERP's own numbers (the Closed log's MO#, a material line's MO) are not touched.
+**An order's own data is changed in one place, on both lines: Edit order** (`components/OrderEditModal.tsx`) — from a row's right-click menu on the monthly sheet, the panels' sheet and the weekly view, from a click on its Required quantity or a spec cell, and from the pencil on the Orders Registry.
+It holds the MO, BOM, SOI, customer, FG code, **Required qty** and urgent; a transformer's kVA, rating, colour, fins, CRC size and SFM and **which components it needs**; a panel's product, SEC item, colour and OSP encloser; the remarks; and the **Closed on Odoo** quantities (per component on a transformer, one figure on a panel order — feature 7).
+Nothing of it is typed in place on the sheets any more: the Required cell, the spec cells, a BOM group's spec and Fins total, the Required components popup, the panels' "Change required quantity" and the registry's row editor all lead here.
+
+**Each part is open by its own key** (`lib/server/orderEditRights.ts`): an admin every field, the MO included, with the Required quantity and the specs; the line's order-quantity key (`tracker.qty` / `lv.qty`) the Required quantity, and on a transformer its specs; `tracker.components` which components it needs; the line's Close-out key (`closeout.edit` / `lv.closeout`) the Closed quantities — these two follow the account's ticks, an admin's too. A part the account may not change is shown greyed and keeps what the order holds, whatever the form sent.
+A Required quantity below what is already recorded is asked first (`lowerQtyWarning`), a negative or fractional one refused; a spec can be put on every MO of the BOM in the same save (Fins stays each MO's own).
+**History** in the popup's foot opens the order's history — who changed what, when, the old value and the new — and every Closed quantity typed here is a row of its own in it and on the Daily log.
+The order is read fresh when the popup opens (`getOrderForEdit`) and the save (`editOrder` in `app/orders/actions.ts`) writes only what differs, only on the row as it was read: someone else's save in between wins, and this one is told. The Closed quantities are written in the same transaction and taken back with it.
+**A new MO renames the order**, asked first: every record filed under the old MO moves with it in the same transaction — its Daily log rows, weekly plans, worklist lines, returns, notes, nesting and cut records, reminders, 🧱 material, the Closed column's baseline and the Closing rows kept for it (`lib/server/orderRename.ts`).
+The rename is refused, nothing written, when anything is already filed under the new MO, and the popup names what holds it; the ERP's own numbers (a Closing row's MO#, a material line's MO) are not touched.
 The order's History follows its own row by its id, so its changes from before the rename stay in it.
 A monthly sheet re-imported with the old MO adds it back as a new order.
 
@@ -90,9 +96,9 @@ Each weekly row also shows the monthly plan beside it:
 A closed order counts in Month req and leaves nothing in Left, whatever its stages recorded.
 Recording more on ONE transformer MO while an MO ahead of it in that order still has room is refused with the MOs ahead (`aheadInFillOrder`, `RecordResult.outOfOrder`) until the person confirms (`useFillOrderGuard`) — on the machine cards and the tracker's cells — and the Daily log row then carries a note naming what it jumped over.
 Daily log rows of a BOM with no MO (the Daily log's form has no MO field) count on no order: the tracker lists the BOMs carrying them since their open orders came in (read-only there), and "Spread over its MOs" — on the Daily log, and the assistant's (`spreadLooseBomOutput`, `lib/domain/looseOutput.ts`) — puts them on the open MOs in the fill order within each MO's chain room — splitting a row when it must, never touching tank rows.
-Four spec columns ride along, all four **typed on the tracker and never imported**, so a re-import of the monthly plan can't blank or overwrite what the planner wrote:
+Four spec columns ride along, all four **typed by the planner (in Edit order) and never imported**, so a re-import of the monthly plan can't blank or overwrite what the planner wrote:
 **Color** (RAL), **CRC** and **SFM** beside KVA, and **Fins** immediately before the Core Frame — it is a component welded onto the tank, not a spec, and it carries its own rose down the whole column (the one hue the stage tints, the status pills and the brand green leave free) so the eye finds it without counting across.
-Click a cell to type it.
+Click a cell to open the order's Edit order, where it is typed (a merged BOM row's cells only read — open one of its MOs).
 A merged BOM row shows a spec only when its MOs agree on it, "…" when they differ.
 All four export with the rest.
 **Delivered (Dlvd) is recorded on Floor → Delivered** (`/worklist/delivered`, the transformers' alone) behind `tracker.delivered`: its lines are what each component finished — its painting, the core frame's shot blast — and was not handed on yet, recorded as a Daily log row like any other stage; the tracker's Dlvd column only reads. The panels' sheet has no Delivered column; their Delivered rows already recorded stay on the Daily log, the 3D Floor and the trace.
@@ -101,11 +107,11 @@ The chain guard is unchanged: Delivered never passes the finish (painting, shot 
 The Delivered rows once entered from the transfer notes (`source` "mtr") stay as ordinary rows; where they stand ahead of the finish, the chain guard refuses only a change that widens it — Delivered raised or the finish lowered (`widensDeliveryLead` in `lib/server/outputGuard.ts`) — and the finish is recorded after it as usual.
 An account that held the older Delivered key holds `tracker.delivered` now (`LEGACY`).
 
-**The Close-out column** shows, per order and component, how much is marked Done on the Close-out log (feature 7) against the order's quantity, on the transformers' monthly sheet, the panels' sheet and the weekly plan.
+**The Close-out column** shows, per order and component, how much is closed on the ERP — the rows ticked Done on the Closing page or typed in Edit order (feature 7) — against the order's quantity, on the transformers' monthly sheet, the panels' sheet and the weekly plan.
 It sits after the making stages and before Delivered, in plum (`.closeout-col`), full when everything is closed (`.closeout-full`).
 Only the orders planned from October 2026 on are counted exactly (`isCloseoutExactOrder`, `CLOSEOUT_EXACT_FROM`); an older order reads "—".
 A merged row shows the sum over its counted MOs, and the Dept filter has a close-out pick that narrows the sheet to it.
-On the monthly sheet the cell links to the Close-out log searched for the MO, for an account that sees the log.
+On the monthly sheet the cell links to the Closing page searched for the MO (what of it still waits), for an account that sees the page.
 The column is switched off like a screen, each line apart (`TRACKER_CLOSEOUT_TAB`, `TRACKER_LV_CLOSEOUT_TAB`).
 On the tracker each component reads Fab · Weld · SHB · Paint · **Dlvd**: made, then moved.
 

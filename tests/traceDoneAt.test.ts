@@ -26,7 +26,7 @@ const closedAt = new Date("2026-08-02T10:00:00Z");
 const now = new Date("2026-08-20T08:00:00Z");
 
 describe("getTrace → closeout rows", () => {
-  it("carries the closing as an instant, so it reads the same stamp as the Close-out log", async () => {
+  it("carries the closing as an instant, so it reads the same stamp as the Closing page", async () => {
     for (const m of [h.prisma.planOrder, h.prisma.masterOrder, h.prisma.plan, h.prisma.queueNote, h.prisma.returnEntry]) m.findMany.mockResolvedValue([]);
     h.prisma.handoverEntry.findMany.mockResolvedValue([{
       id: 7, date: new Date("2026-08-01T00:00:00Z"), planNo: 3, dept: "Painting", bom: "B1", bomRaw: "B1", mo: "MO-1", item: "TN", qty: 1,

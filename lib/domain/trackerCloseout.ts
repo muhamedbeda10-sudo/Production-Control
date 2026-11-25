@@ -1,19 +1,24 @@
 import { isDoneStatus } from "./closeout";
+import { ODOO_TRACKER_SOURCE } from "./odooClosed";
 
 // The Plan Tracker's Closed column: what of each order is closed on the ERP.
 // It starts from each order's Delivered as it stood when the column was opened
 // (ClosedBaseline, taken by its migration) and every Close-out log row ticked
 // Done from then on (ClosedBaselineRun.takenAt) is added — each counted on the
-// order of the daily-log closing it was born from.
+// order of the daily-log closing it was born from. A row typed on the Plan
+// Tracker's Edit order (lib/domain/odooClosed.ts) is filed under its order and
+// counts the same way; a correction typed there counts below zero.
 
-interface Entry { ledgerId: number | null; status: string; qty: number; doneAt?: Date | string | null; createdAt?: Date | string | null }
+interface Entry { ledgerId: number | null; status: string; qty: number; doneAt?: Date | string | null; createdAt?: Date | string | null; source?: string | null }
 interface Ledger { id: number; mo: string | null; bom: string; item: string }
 const norm = (s: string | null | undefined) => (s ?? "").trim().toUpperCase();
 /** How closeoutClosedByLedger keys an MO or item code. */
 export const closeoutKey = norm;
 
-/** A closing the Close-out log counts: a Done / Closed row with a quantity. */
-const isClosedQty = (entry: Pick<Entry, "status" | "qty">) => isDoneStatus(entry.status) && Number.isFinite(entry.qty) && entry.qty > 0;
+/** A closing the Close-out log counts: a Done / Closed row with a quantity —
+ *  below zero only on a correction typed on the Plan Tracker. */
+const isClosedQty = (entry: Pick<Entry, "status" | "qty" | "source">) =>
+  isDoneStatus(entry.status) && Number.isFinite(entry.qty) && (entry.qty > 0 || (entry.qty < 0 && entry.source === ODOO_TRACKER_SOURCE));
 
 /** A Done row adds to the Closed column when it was ticked Done at or after
  *  `since` (the baseline's time) — one Done before is already in the baseline.
@@ -35,7 +40,7 @@ export function isClosedSince(entry: Pick<Entry, "doneAt" | "createdAt">, since:
  * rows ticked Done from then on (isClosedSince).
  */
 export function closeoutClosedByLedger(
-  entries: readonly Pick<Entry, "ledgerId" | "status" | "qty" | "doneAt" | "createdAt">[],
+  entries: readonly Pick<Entry, "ledgerId" | "status" | "qty" | "doneAt" | "createdAt" | "source">[],
   ledgers: readonly Pick<Ledger, "id" | "mo" | "item">[],
   since: Date | null = null,
 ): Map<string, Map<string, number>> {
@@ -57,7 +62,7 @@ export function closeoutClosedByLedger(
  *  order's baseline (its Delivered when the column was opened) plus its
  *  closings ticked Done from `since` on. */
 export function closedTotals(
-  entries: readonly Pick<Entry, "ledgerId" | "status" | "qty" | "doneAt" | "createdAt">[],
+  entries: readonly Pick<Entry, "ledgerId" | "status" | "qty" | "doneAt" | "createdAt" | "source">[],
   ledgers: readonly Pick<Ledger, "id" | "mo" | "item">[],
   since: Date | null,
   baseline: readonly { mo: string; item: string; qty: number }[],

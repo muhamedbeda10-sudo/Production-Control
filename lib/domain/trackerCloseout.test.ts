@@ -63,3 +63,17 @@ describe("withKeptClosings", () => {
     expect(kept.ledgers).toEqual([]);
   });
 });
+
+describe("a Closed figure typed on the Plan Tracker's Edit order", () => {
+  it("counts a typed row on its order, and a correction below zero — only one typed there", () => {
+    const kept = withKeptClosings([
+      { id: 5, ledgerId: null, orderMo: "PF01/MO/9", orderItem: "TN", status: "Done", qty: 6, source: "tracker" },
+      { id: 6, ledgerId: null, orderMo: "PF01/MO/9", orderItem: "TN", status: "Done", qty: -2, source: "tracker" },
+      // a quantity below zero on any other row is a typing slip, not a correction
+      { id: 7, ledgerId: null, orderMo: "PF01/MO/9", orderItem: "TC", status: "Done", qty: -4, source: "manual" },
+    ]);
+    const closed = closedTotals(kept.entries, kept.ledgers, null, [{ mo: "PF01/MO/9", item: "TN", qty: 3 }]);
+    expect(closed.get("PF01/MO/9")).toEqual(new Map([["TN", 7]]));
+  });
+});
+

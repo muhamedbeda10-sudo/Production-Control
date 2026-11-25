@@ -11,7 +11,7 @@ import { CloseoutClient } from "@/components/CloseoutClient";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 
-export const metadata = { title: "Closed log — ATC" };
+export const metadata = { title: "Closing — ATC" };
 export const dynamic = "force-dynamic";
 
 export default async function CloseoutPage({
@@ -27,10 +27,11 @@ export default async function CloseoutPage({
   if (!me) redirect("/login");
 
   const sp = await searchParams;
-  // the last 30 days by default (the whole log grows without end and made the
-  // page heavy), "All days" (?day=all), one day, or a from..to period
+  // every day by default: a row waits until it is closed, whatever day it was
+  // logged ("All days", ?day=all), or one day, or a from..to period. The rows
+  // closed on the ERP are not read — they are the Daily log's.
   const today = factoryDayISO(new Date());
-  const scope = parseCloseoutScope(sp.day ?? `${addDaysISO(today, -29)}..${today}`, today);
+  const scope = parseCloseoutScope(sp.day ?? "all", today);
   const day = closeoutScopeKey(scope);
   // kept by hand: the office types each row's MO and moves its status itself
   // the 🧱's colours on each row, as on the Plan Tracker — read only for whom
@@ -46,7 +47,7 @@ export default async function CloseoutPage({
   return (
     <div className="space-y-3">
       <RememberLastVisit storageKey="closeout:log" />
-      <PageHead title="Closed log" sub="The daily close-out log on the ERP · both lines" />
+      <PageHead title="Closing" sub="What still waits to be closed on the ERP (Odoo) · both lines — a closed row moves to the Daily log" />
       <CloseoutClient
         period={
           <UrlDateSlicer

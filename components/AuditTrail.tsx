@@ -86,7 +86,7 @@ export function AuditTrail({ rows, more, since, filter, paged, tables }: {
       {lines.length === 0 ? (
         hasActive || paged
           ? <TableEmpty filtered title="No change matches" hint="Widen the dates or clear a filter." />
-          : <EmptyState icon={History} title="No change recorded yet" hint="Every change to an order, a record, the Close-out log, an account or the settings is listed here from now on." />
+          : <EmptyState icon={History} title="No change recorded yet" hint="Every change to an order, a record, the Closing page, an account or the settings is listed here from now on." />
       ) : (
         <TableFrame>
           <table className="table-cards erp-table grid-lines w-full border-collapse">

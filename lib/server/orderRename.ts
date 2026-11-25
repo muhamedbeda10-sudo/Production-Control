@@ -37,7 +37,7 @@ const TABLES: { name: string; label: string; count: (db: Db, w: Where) => Promis
   { name: "NestRunPart", label: "nesting parts", count: (db, w) => db.nestRunPart.count({ where: w }), move: (db, a, b) => db.nestRunPart.updateMany({ where: { mo: a }, data: { mo: b } }) },
   { name: "FloorReminder", label: "floor reminders", count: (db, w) => db.floorReminder.count({ where: w }), move: (db, a, b) => db.floorReminder.updateMany({ where: { mo: a }, data: { mo: b } }) },
   { name: "ClosedBaseline", label: "Closed column baselines", count: (db, w) => db.closedBaseline.count({ where: w }), move: (db, a, b) => db.closedBaseline.updateMany({ where: { mo: a }, data: { mo: b } }) },
-  { name: "CloseoutEntry", label: "Closed log rows", count: (db, w) => db.closeoutEntry.count({ where: { orderMo: w.mo } }), move: (db, a, b) => db.closeoutEntry.updateMany({ where: { orderMo: a }, data: { orderMo: b } }) },
+  { name: "CloseoutEntry", label: "Closing rows", count: (db, w) => db.closeoutEntry.count({ where: { orderMo: w.mo } }), move: (db, a, b) => db.closeoutEntry.updateMany({ where: { orderMo: a }, data: { orderMo: b } }) },
   { name: "MaterialUsage", label: "material lines", count: (db, w) => db.materialUsage.count({ where: { parentMo: w.mo } }), move: (db, a, b) => db.materialUsage.updateMany({ where: { parentMo: a }, data: { parentMo: b } }) },
   // the 🧱 material keeps the MO in upper case
   { name: "MoMaterialBom", label: "🧱 material BOMs", count: (db, w) => db.moMaterialBom.count({ where: w }), move: (db, a, b) => db.moMaterialBom.updateMany({ where: { mo: { equals: a, mode: "insensitive" } }, data: { mo: b.toUpperCase() } }) },

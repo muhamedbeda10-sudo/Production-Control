@@ -54,6 +54,52 @@ export function orderEditRowOf(o: RegistryOrder & { line: string; fins: string |
   return { ...orderRowOf(o), line: o.line, fins: o.fins, crcSize: o.crcSize, sfm: o.sfm };
 }
 
+/** What the asking account may change on "Edit order" — the form's parts open
+ *  to it. An admin holds them all; a key opens its own part alone. */
+export interface OrderEditRights {
+  /** Every field of the order, the MO included (an admin). */
+  all: boolean;
+  /** The Required quantity (the line's order-quantity key). */
+  qty: boolean;
+  /** A transformer's spec columns — Fins, Colour, CRC size, SFM (the order-quantity key). */
+  specs: boolean;
+  /** Which components a transformer needs (the Required components key). */
+  components: boolean;
+  /** The quantities closed on the ERP — Odoo (the line's Close-out key). */
+  odoo: boolean;
+}
+
+/** Whether the account may open the form at all. */
+export const canEditOrder = (r: OrderEditRights): boolean => r.all || r.qty || r.specs || r.components || r.odoo;
+
+/** One of a transformer's six components on the form: needed or not, and what the KVA / rating rule says. */
+export interface OrderEditComponent { item: string; label: string; needed: boolean; byRule: boolean }
+
+/** One Closed (Odoo) figure on the form (lib/server/odooClosed.ts OdooLine). */
+export interface OrderEditOdoo { item: string; label: string; closed: number; required: number }
+
+/** The most recorded on the order at any one stage — what a lower Required quantity is judged against. */
+export interface OrderEditRecorded { qty: number; item: string; dept: string }
+
+/** Everything "Edit order" opens with. */
+export interface OrderEditData {
+  order: OrderEditRow;
+  rights: OrderEditRights;
+  /** A transformer's components; null on a panel order. */
+  components: OrderEditComponent[] | null;
+  /** The Closed (Odoo) figures: one per needed component, or one for a panel order. */
+  odoo: OrderEditOdoo[];
+  recorded: OrderEditRecorded | null;
+  /** The other orders of the same BOM on the line — a spec may be set on them all at once. */
+  bomMates: number;
+}
+
+/** The sentence that asks before the Required quantity goes below what is recorded. */
+export function lowerQtyWarning(planQty: number, recorded: OrderEditRecorded | null, stageLabel: (dept: string) => string): string | null {
+  if (!recorded || !(recorded.qty > planQty)) return null;
+  return `${recorded.qty} × ${recorded.item} are already recorded at ${stageLabel(recorded.dept)} — more than the ${planQty} required. The tracker will show them held to ${planQty}.`;
+}
+
 export interface RegistryFilters {
   /** Matched against the MO, BOM, SOI, FG code, KVA, product and SEC item. */
   q?: string;

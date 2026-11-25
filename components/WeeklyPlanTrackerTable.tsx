@@ -50,12 +50,12 @@ const doneWord = (metric: WeeklyStage, it: Item): string =>
   : metric === "delivered" ? "delivered"
   : isPaintExempt(it) ? "shot blasted" : "painted";
 
-export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, seeDelivered = true, isAdmin = false, prepMarks }: {
+export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, seeDelivered = true, canEdit = false, prepMarks }: {
   data: WeeklyPlanTracker;
   /** Each BOM's drawing & nesting mark, read only here — marked on the monthly sheet (lib/domain/bomPrep.ts). */
   prepMarks?: Record<string, BomPrepMark>;
-  /** An admin edits any order from its row's right-click (components/OrderEditModal.tsx). */
-  isAdmin?: boolean;
+  /** The account may open "Edit order" from a row's right-click (components/OrderEditModal.tsx). */
+  canEdit?: boolean;
   /** The Close-out and the Delivered columns, each switched off per account on
    *  Users & Permissions (lib/domain/tabs.ts — TRACKER_PARTS). */
   seeCloseout?: boolean;
@@ -64,13 +64,13 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
   lineSwitch?: React.ReactNode;
 }) {
   // the weekly sheet records nothing: production is recorded on the monthly
-  // sheet. An order's row opens a menu — edit it (admins), its trace, its history
+  // sheet. An order's row opens a menu — edit it, its trace, its history
   const rowMenu = useContextMenu<string>();
   const [editOf, setEditOf] = useState<string | null>(null);
   const [historyOf, setHistoryOf] = useState<string | null>(null);
   const menuEntries = (mo: string): MenuEntry[] => [
     { heading: mo },
-    ...(isAdmin ? [{ key: "edit", icon: PencilLine, label: "Edit order…", hint: "Every field of the order, the MO included", onSelect: () => setEditOf(mo) }, { sep: true as const }] : []),
+    ...(canEdit ? [{ key: "edit", icon: PencilLine, label: "Edit order…", hint: "The order's data, its Required and Closed (Odoo) quantities", onSelect: () => setEditOf(mo) }, { sep: true as const }] : []),
     { key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo, line: "TR" }) },
     { key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(mo) },
   ];
@@ -431,7 +431,7 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, p
                 <SheetButton col={`${it}:${s}`} name={`${ITEM_NAME[it]} ${WEEKLY_STAGES.find((o) => o.value === s)!.label.toLowerCase()}`} />
               </th>
             ))}
-            {seeCloseout && <th data-col={`${it}:closeout`} className="closeout-col px-1 py-0.5 font-medium" title="Closed — the day's orders' Delivered when this column was opened, plus their Close-out log rows ticked Done since, each on the MO it was recorded against, filling the earliest promise first">Closed<SheetButton col={`${it}:closeout`} name={`${ITEM_NAME[it]} closed`} /></th>}
+            {seeCloseout && <th data-col={`${it}:closeout`} className="closeout-col px-1 py-0.5 font-medium" title="Closed — the day's orders' Delivered when this column was opened, plus their Closing rows ticked Done since, each on the MO it was recorded against, filling the earliest promise first">Closed<SheetButton col={`${it}:closeout`} name={`${ITEM_NAME[it]} closed`} /></th>}
             {showsDelivered && (
               <th data-col={`${it}:delivered`} className="px-1 py-0.5 font-medium" title="Delivered — what was handed over to PF01, typed on the monthly Plan Tracker">
                 {WEEKLY_STAGES.find((o) => o.value === "delivered")!.short}<SheetButton col={`${it}:delivered`} name={`${ITEM_NAME[it]} delivered`} />

@@ -97,7 +97,7 @@ export async function settleLvBoxRows(tx: Prisma.TransactionClient, mo: string):
   // a row the office worked gives way too — only what the ERP closed stays
   const plan = boxRowsToLower(live.map((r) => ({ id: r.id, qty: r.qty, open: followsLedgerDown(r.status) })), excess);
   if (plan.stuck > 0) {
-    throw new UserError(`The Close-out log has ${logged} of ${mo} closed, and only ${unit.state.paint} would still be painted in every part — the rest of its rows are already closed on the ERP. Undo the closing on the ERP (unbuild) first. Nothing was saved.`);
+    throw new UserError(`${mo} has ${logged} on its closing rows, and only ${unit.state.paint} would still be painted in every part — the rest of its rows are already closed on the ERP. Undo the closing on the ERP (unbuild) first. Nothing was saved.`);
   }
   const byId = new Map(live.map((r) => [r.id, r]));
   const zeroed = plan.lower.filter((c) => !(c.qty > 0)).map((c) => c.id);

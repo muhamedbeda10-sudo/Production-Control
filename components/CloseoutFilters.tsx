@@ -4,20 +4,22 @@ import { useSyncExternalStore } from "react";
 import { FilterX } from "lucide-react";
 import { FilterSelect, SearchBox } from "@/components/FilterControls";
 import { ItemCard, ItemCards } from "@/components/ItemCards";
-import { EMPTY_CLOSEOUT_FILTERS, CLOSEOUT_STATUSES, type CloseoutEntryView, type CloseoutFilters, type CloseoutItemTotal } from "@/lib/domain/closeout";
+import { EMPTY_CLOSEOUT_FILTERS, CLOSEOUT_STATUSES, isDoneStatus, type CloseoutEntryView, type CloseoutFilters, type CloseoutItemTotal } from "@/lib/domain/closeout";
 
 // ---- filters: one row above the table ----
-// The first visit opens on the rows still marked "MO to be close" — the
-// office's to-do list. After that the log reopens on the filters last left on
-// it (kept on this browser, per line), like every other tab; Reset comes back
-// to this.
-export const DEFAULT_CLOSEOUT_FILTERS: CloseoutFilters = { ...EMPTY_CLOSEOUT_FILTERS, status: "MO to be close" };
+// The page lists what still waits to be closed on the ERP, so it opens on
+// every such row — whatever its status reads (MO to be close, Pending,
+// Blocked). A cancelled row waits on nobody: it is listed only when the
+// Status filter asks for it (visibleCloseoutEntries). After the first visit
+// the page reopens on the filters last left on it (kept on this browser, per
+// line), like every other tab; Reset comes back to this.
+export const DEFAULT_CLOSEOUT_FILTERS: CloseoutFilters = EMPTY_CLOSEOUT_FILTERS;
 const DEFAULT_CLOSEOUT_FILTERS_JSON = JSON.stringify(DEFAULT_CLOSEOUT_FILTERS);
 export const filtersChanged = (f: CloseoutFilters) => JSON.stringify(f) !== DEFAULT_CLOSEOUT_FILTERS_JSON;
 
 /** Back to the tab's first filters — in the bar, and under "No row matches". */
 export function ResetFilters({ onChange }: { onChange: (f: CloseoutFilters) => void }) {
-  return <button type="button" className="btn btn-sm btn-ghost text-bad-fg" onClick={() => onChange(DEFAULT_CLOSEOUT_FILTERS)} title="Back to the rows marked MO to be close"><FilterX size={13} aria-hidden />Reset</button>;
+  return <button type="button" className="btn btn-sm btn-ghost text-bad-fg" onClick={() => onChange(DEFAULT_CLOSEOUT_FILTERS)} title="Back to every row still waiting to be closed"><FilterX size={13} aria-hidden />Reset</button>;
 }
 
 /** A string kept on this browser under `key`, read after hydration (the
@@ -47,7 +49,8 @@ export function FilterFields({ entries, filters, onChange }: {
   entries: CloseoutEntryView[]; filters: CloseoutFilters; onChange: (f: CloseoutFilters) => void;
 }) {
   const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
-  const statuses = uniq([...CLOSEOUT_STATUSES, ...entries.map((e) => e.status)]);
+  // Done is not a filter here: a row closed on the ERP has left for the Daily log
+  const statuses = uniq([...CLOSEOUT_STATUSES, ...entries.map((e) => e.status)]).filter((st) => !isDoneStatus(st));
   const set = (patch: Partial<CloseoutFilters>) => onChange({ ...filters, ...patch });
   return (
     <>
@@ -70,9 +73,9 @@ export function CloseoutItemCards({ totals, selected, onPick, periodLabel }: { t
   const all = totals.reduce((a, t) => ({ qty: a.qty + t.qty, rows: a.rows + t.rows, doneQty: a.doneQty + t.doneQty, openQty: a.openQty + t.openQty }), { qty: 0, rows: 0, doneQty: 0, openQty: 0 });
   const card = (key: string, label: string, t: { qty: number; rows: number; doneQty: number; openQty: number }, on: boolean, onClick: () => void, title: string) => (
     <ItemCard key={key} label={label} product={key !== "all" ? key : undefined} on={on} onClick={onClick} title={title} value={t.qty}>
-      <span title={`${t.rows} row${t.rows === 1 ? "" : "s"} · ${t.doneQty} closed · ${t.openQty} open`}>
-        <span className="text-ok-fg font-semibold">{t.doneQty.toLocaleString("en")} closed</span>
-        {t.openQty > 0 && <> · <span className="text-bad-fg font-semibold">{t.openQty.toLocaleString("en")} open</span></>}
+      <span title={`${t.rows} row${t.rows === 1 ? "" : "s"} · ${t.openQty} still to close on the ERP`}>
+        {t.doneQty > 0 && <><span className="text-ok-fg font-semibold">{t.doneQty.toLocaleString("en")} closed</span> · </>}
+        <span className={t.openQty > 0 ? "text-bad-fg font-semibold" : "text-muted"}>{t.openQty.toLocaleString("en")} to close</span>
       </span>
     </ItemCard>
   );

@@ -9,7 +9,7 @@ import type { ProductLine } from "@/lib/domain/lines";
 // log rows born from its own daily-log closings and ticked Done since
 // (lib/domain/trackerCloseout.ts closedTotals).
 
-const DONE_ROW_SELECT = { id: true, ledgerId: true, splitFromId: true, orderMo: true, orderItem: true, qty: true, status: true, doneAt: true, createdAt: true } as const;
+const DONE_ROW_SELECT = { id: true, ledgerId: true, splitFromId: true, orderMo: true, orderItem: true, qty: true, status: true, doneAt: true, createdAt: true, source: true } as const;
 
 /** The Closed column's starting point: when it was taken (null on a database
  *  that never took one — every Done row counts) and these orders' baselines. */
@@ -42,6 +42,16 @@ async function closingsSince(since: Date | null, line: ProductLine) {
 /** These orders' Closed figures, as a lookup: an MO and item code → qty — the
  *  baseline plus the closings ticked Done since it was taken. */
 export async function closedOf(mos: readonly string[], line: ProductLine): Promise<(mo: string, item: string) => number> {
+  const raw = await closedRawOf(mos, line);
+  // a correction typed on the Plan Tracker can outlast the rows it corrected (one reopened since): never below nothing
+  return (mo, item) => Math.max(0, raw(mo, item));
+}
+
+/** The same figures before they are held at nothing: what the rows really add
+ *  up to — below zero when a correction typed on the Plan Tracker outlasted
+ *  the rows it corrected. What a newly typed total is planned against
+ *  (lib/server/odooClosed.ts), so the figure it leaves is the one typed. */
+export async function closedRawOf(mos: readonly string[], line: ProductLine): Promise<(mo: string, item: string) => number> {
   if (!mos.length) return () => 0;
   const { since, baseline } = await closedBaselineOf(mos);
   const { entries, ledgers } = await closingsSince(since, line);

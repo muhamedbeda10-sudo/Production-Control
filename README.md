@@ -51,7 +51,7 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 4. [Daily worklists](docs/features/04-daily-worklists.md)
 5. ~~Material dashboard~~ — removed (21 Nov 2026)
 6. [Material](docs/features/06-material.md)
-7. [Close-out log](docs/features/07-close-out-log.md)
+7. [Closing](docs/features/07-close-out-log.md)
 8. [Shift log](docs/features/08-shift-log.md)
 10. ~~What-ifs — through the assistant only~~ — removed with the standard times (21 Nov 2026)
 11. ~~Consumables~~ — removed (24 Nov 2026)

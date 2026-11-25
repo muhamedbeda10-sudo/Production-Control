@@ -81,7 +81,7 @@ const MATERIAL_PLACES: Place[] = [
 const TRACKER_PLACES: Place[] = [
   { href: "/tracker", label: "Plan Tracker", icon: Table2, title: "One row per order, every stage" },
   { href: "/handover", label: "Daily log", icon: BookOpenCheck, title: "Every entry the floor recorded, as the tracker adds them up — an admin corrects them here" },
-  { href: "/closeout", label: "Closed log", icon: Boxes, title: "The daily close-out log on the ERP, kept by hand" },
+  { href: "/closeout", label: "Closing", icon: Boxes, title: "What still waits to be closed on the ERP (Odoo) — a closed row moves to the Daily log" },
   { href: "/dashboards/closeout", label: "Closed dashboard", icon: ChartColumn, title: "What was closed on the ERP, day by day per product, against the days before" },
 ];
 // the Shifts page's views — one page, its panes kept mounted so a draft
@@ -118,7 +118,7 @@ const NAV_PATHS: readonly string[] = [...new Set([...MATERIAL_PLACES, ...TRACKER
 const DRAWER_VIEWS: Item[] = [
   { href: "/shifts?view=downtime", label: "Machine stops", icon: Wrench },
   { href: "/handover", label: "Daily log", icon: BookOpenCheck },
-  { href: "/closeout", label: "Closed log", icon: Boxes },
+  { href: "/closeout", label: "Closing", icon: Boxes },
   { href: "/dashboards/closeout", label: "Closed dashboard", icon: ChartColumn },
 ];
 

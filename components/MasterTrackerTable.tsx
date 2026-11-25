@@ -12,7 +12,7 @@ import { PendingQty, PendingQtyBanner } from "@/components/TrackerPendingQty";
 import { useClosedRows } from "@/components/useSetParam";
 import Link from "next/link";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
-import { setOrderStatus, setExcludedItems, setOrderQty, setOrderSpec, setGroupOrderSpec, setGroupFins, setOrderPriority, setOrderHold, pushOrderToWorklist, removeOrderMonth } from "@/app/orders/actions";
+import { setOrderStatus, setOrderPriority, setOrderHold, pushOrderToWorklist, removeOrderMonth } from "@/app/orders/actions";
 import { recordTrackerTotal, recordGroupOutput } from "@/app/worklist/actions";
 import { Num, PageHead, Soi } from "@/components/ui";
 import { MARK_WORDS, MaterialBrick, MoMaterialButton } from "@/components/MoMaterialPopup";
@@ -26,7 +26,7 @@ import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutP
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, floorRecordedWords, stageValue, trackerStagesFor, deptLabel, type Item, type Dept, type TrackerStage } from "@/lib/domain/constants";
-import { HELD_ROOM, agreedSpec, capsFor, finsGroup, spreadOverGroup, spreadWeeksFirst, spreadWords, type GroupMember } from "@/lib/domain/groupSpread";
+import { HELD_ROOM, agreedSpec, capsFor, finsGroup, spreadWeeksFirst, spreadWords, type GroupMember } from "@/lib/domain/groupSpread";
 import { weeklyStageOfDept } from "@/lib/domain/weeklyPlanView";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
@@ -36,7 +36,7 @@ import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFil
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { Modal, ModalSection } from "@/components/Modal";
 import { itemColor } from "@/lib/domain/productColors";
-import { CalendarDays, Check, ChevronRight, CornerDownRight, EyeOff, Pause, Pencil, PencilLine, Play, Repeat, RotateCcw, History, Search, Send, Settings, Star, X, Puzzle, PencilRuler } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, CornerDownRight, EyeOff, Pause, Pencil, PencilLine, Play, Repeat, RotateCcw, History, Search, Send, Star, X, PencilRuler } from "lucide-react";
 import { useConfirm, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { PageLink } from "@/components/PageLink";
 import { PhotoOutputReader } from "@/components/PhotoOutputReader";
@@ -121,11 +121,13 @@ const ALWAYS_COLS: ColKey[] = ["required", "fins", "achv", "status"];
 type SpecField = "fins" | "colorRal" | "crcSize" | "sfm";
 
 const SPEC_TITLE: Record<SpecField, string> = {
-  fins: "Fins — type it here",
-  colorRal: "Colour RAL — type it here",
-  crcSize: "CRC size — type it here",
-  sfm: "SFM — type it here",
+  fins: "Fins",
+  colorRal: "Colour RAL",
+  crcSize: "CRC size",
+  sfm: "SFM",
 };
+/** The feature key of whoever may open "Edit order" (app/tracker/page.tsx). */
+const ORDER_EDIT = "order.edit";
 
 // the tracker's stage columns, in pipeline order — the Dept filter picks any
 // subset of these (the core frame has no Painting column: it is only shot blasted)
@@ -255,77 +257,10 @@ export function MasterTrackerTable({
     setEditKey(null);
     return true;
   }
-  // inline Required-qty editor (manual order-qty change, e.g. after a revision
-  // lowered a quantity — the import never lowers it automatically)
-  const [qtyEditMo, setQtyEditMo] = useState<string | null>(null);
-  const [qtyVal, setQtyVal] = useState("");
-  const [qtyErr, setQtyErr] = useState("");
-  // The spec columns — Fins, Colour, CRC, SFM. No plan sheet carries them in a
-  // form the import can trust, so all four are typed here and a re-import
-  // never touches them. One cell at a time, keyed "mo|field".
-  const [specEdit, setSpecEdit] = useState<string | null>(null);
-  const [specVal, setSpecVal] = useState("");
-
-  // the same three cells on a merged BOM row, where one value covers every MO —
-  // it writes every MO underneath, so it names them and their values first
-  const askingRef = useRef(false);
-  async function commitGroupSpec(bom: string, members: MasterTrackerRow[], field: SpecField) {
-    if (askingRef.current) return; // the dialog taking focus blurs the field
-    const next = specVal.trim();
-    const changing = members.filter((m) => (m[field] ?? "").trim() !== next);
-    if (changing.length === 0) { setSpecEdit(null); return; }
-    askingRef.current = true;
-    const label = SPEC_TITLE[field].split(" —")[0];
-    const ok = await confirmIt({
-      title: `Set ${label} on ${changing.length} MO${changing.length === 1 ? "" : "s"} of ${bom}?`,
-      body: <>Every MO of this BOM takes the same {label}: <b>{next || "blank"}</b>.</>,
-      items: changing.map((m) => `${m.mo}: ${m[field] || "—"} → ${next || "—"}`),
-      confirmLabel: `Set ${label}`,
-    });
-    askingRef.current = false;
-    if (ok) saveGroupSpec(bom, field);
-    else setSpecEdit(null);
-  }
-  function saveGroupSpec(bom: string, field: SpecField) {
-    const fd = new FormData();
-    fd.set("bom", bom);
-    fd.set("field", field);
-    fd.set("value", specVal);
-    startTransition(async () => {
-      const res = await setGroupOrderSpec(fd);
-      if (res.ok) {
-        setSpecEdit(null);
-      } else setCellErr(res.error ?? "Failed", `g|${bom}|${field}`);
-    });
-  }
-
-  function saveSpec(mo: string, field: SpecField) {
-    const fd = new FormData();
-    fd.set("mo", mo);
-    fd.set("field", field);
-    fd.set("value", specVal);
-    startTransition(async () => {
-      const res = await setOrderSpec(fd);
-      if (res.ok) {
-        setSpecEdit(null);
-      } else setCellErr(res.error ?? "Failed", `${mo}|${field}`);
-    });
-  }
-
-  function saveQty(mo: string) {
-    const fd = new FormData();
-    fd.set("mo", mo);
-    fd.set("qty", qtyVal);
-    setQtyErr("");
-    startTransition(async () => {
-      const res = await setOrderQty(fd);
-      if (res.ok) {
-        setQtyEditMo(null);
-      } else {
-        setQtyErr(res.error ?? "Failed");
-      }
-    });
-  }
+  // An order's own data — its Required quantity, its specs (Fins, Colour,
+  // CRC, SFM), the components it needs — is changed in ONE place: "Edit
+  // order" (components/OrderEditModal.tsx). The cells here read; for whom the
+  // form is open, a click on one opens it.
   // filters survive navigating away and back (sessionStorage per tab)
   const [q, setQ] = useSavedFilter("tracker.q");
   // lifecycle: open orders unless the planner asks for more ("" = open, as on
@@ -367,26 +302,6 @@ export function MasterTrackerTable({
   // the cards talk about ONE stage: the furthest (most downstream) picked one
   // (Close-out picked alone leaves them at the final stage)
   const cardStage = stages.at(-1) ?? "";
-  const [openConfig, setOpenConfig] = useState<string | null>(null); // per-MO "required components" editor
-
-  function saveExcluded(r: MasterTrackerRow, form: HTMLFormElement) {
-    const fd = new FormData(form);
-    // the six ticks, as ticked — the server turns them into the order's
-    // overrides against the KVA/rating rule (forced on, or N/A)
-    const required = fd.getAll("req").map(String);
-    const out = new FormData();
-    out.set("mo", r.mo);
-    out.set("required", required.join(","));
-    startTransition(async () => {
-      const res = await setExcludedItems(out);
-      if (res.ok) {
-        setOpenConfig(null);
-      } else {
-        alert(res.error ?? "Failed");
-      }
-    });
-  }
-
   const holdCount = useMemo(() => rows.filter((r) => r.hold.onHold).length, [rows]);
   // what a close or a reopen from the row menu could not do
   const [closeMsg, setCloseMsg] = useState<{ text: string; ok: boolean } | null>(null);
@@ -600,7 +515,7 @@ export function MasterTrackerTable({
    *  whole merged BOM's. Permissions decide which entries appear. */
   // the order whose history is open (right-click → History)
   const [historyOf, setHistoryOf] = useState<string | null>(null);
-  // the order open in "Edit order" (right-click, admins)
+  // the order open in "Edit order" (right-click, or a click on one of its data cells)
   const [editOf, setEditOf] = useState<string | null>(null);
   function menuEntries(t: MenuTarget): MenuEntry[] {
     if (t.kind === "group") {
@@ -639,14 +554,13 @@ export function MasterTrackerTable({
     const closed = r.status === "closed";
     const done = r.required > 0 && r.complete >= r.required;
     const e: MenuEntry[] = [{ heading: r.mo }];
-    if (can("admin")) e.push({ key: "edit", icon: PencilLine, label: "Edit order…", hint: "Every field of the order, the MO included", onSelect: () => setEditOf(r.mo) }, { sep: true });
+    if (can(ORDER_EDIT)) e.push({ key: "edit", icon: PencilLine, label: "Edit order…", hint: "The order's data in one place: Required quantity, specs, components and the quantities closed on Odoo", onSelect: () => setEditOf(r.mo) }, { sep: true });
     if (can("tracker.status")) {
       if (r.hold.onHold) e.push({ key: "release", icon: Play, label: "Release hold", hint: holdLabel(r.hold), onSelect: () => setHold([r.mo], false) });
       else e.push({ key: "hold", icon: Pause, label: "Put on hold", disabled: closed, hint: closed ? "A closed order cannot be held — reopen it first" : "Pauses the order: it stays here, tinted, leaves every worklist queue, and nothing is recorded on it until released", prompt: { placeholder: "Reason (optional) — e.g. waiting for CRC", submit: "Hold", onSubmit: (note) => setHold([r.mo], true, note) } });
     }
     if (can("tracker.priority") && !closed) e.push({ key: "prio", icon: Star, label: r.priority ? "Remove priority flag" : "Flag as priority", hint: "A priority order shows in the dedicated table on top of every dept worklist", onSelect: () => togglePriority(r) });
     if (can("tracker.push") && !closed) e.push({ key: "push", icon: Send, label: "Send to a worklist", hint: "Pick the dept, items and quantities", onSelect: () => openPushPanel(r) });
-    if (can("tracker.components")) e.push({ key: "comp", icon: Settings, label: "Required components", hint: "Which components this project actually needs", onSelect: () => setOpenConfig(openConfig === r.mo ? null : r.mo) });
     if (can("tracker.status")) {
       e.push({ sep: true });
       if (closed) e.push({ key: "reopen", icon: RotateCcw, label: "Reopen order", hint: "It comes back on the daily screens; close it again any time", onSelect: () => changeStatus(r.mo, "open") });
@@ -884,7 +798,7 @@ export function MasterTrackerTable({
                   {folded(it) ? <th data-col={`${it}:made`} className="p-1 font-semibold on-tint border-r border-border-strong" title={`${ITEM_NAME[it]} made through its final stage`}>Made %<SheetButton col={`${it}:made`} name={`${ITEM_NAME[it]} made %`} /></th>
                     : <>
                       {madeStagesOf(it).map((s) => <StageHead key={s} stage={s} item={it} end={!!stageEnd(it, s)} />)}
-                      {showCloseout && <th data-col={`${it}:closeout`} className={`p-1 font-semibold closeout-col ${closeoutEnd(it)}`} title="Closed — each order's Delivered when this column was opened, plus the Close-out log rows ticked Done since, each on the MO it was recorded against">Closed<SheetButton col={`${it}:closeout`} name={`${ITEM_NAME[it]} closed`} /></th>}
+                      {showCloseout && <th data-col={`${it}:closeout`} className={`p-1 font-semibold closeout-col ${closeoutEnd(it)}`} title="Closed — each order's Delivered when this column was opened, plus the Closing rows ticked Done since, each on the MO it was recorded against">Closed<SheetButton col={`${it}:closeout`} name={`${ITEM_NAME[it]} closed`} /></th>}
                       {showsDelivered(it) && <StageHead stage={DELIVERED_STAGE} item={it} end />}
                     </>}
                 </Fragment>
@@ -1003,34 +917,19 @@ export function MasterTrackerTable({
     </div>
   );
 
-  /** One spec cell on an MO row: click the value to type a new one. Free text
-   *  — a spec is a size on some orders and a dash on others, and the dashes he
-   *  types are worth keeping as typed. */
+  /** One spec cell on an MO row. It reads; for whom "Edit order" is open, a
+   *  click opens the order there — the one place its data is changed. */
   function specCell(r: MasterTrackerRow, field: SpecField) {
-    const key = `${r.mo}|${field}`;
     const val = r[field];
     return (
       <td key={field} className="p-2 text-xs whitespace-nowrap text-center">
-        {specEdit === key ? (
-          <input
-            value={specVal}
-            autoFocus
-            onChange={(e) => setSpecVal(e.target.value)}
-            onBlur={() => saveSpec(r.mo, field)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") saveSpec(r.mo, field);
-              if (e.key === "Escape") setSpecEdit(null);
-            }}
-            className="w-20 border rounded-md px-1 py-0.5 text-center bg-surface"
-            disabled={pending}
-            aria-label={`${SPEC_TITLE[field].split(" —")[0]} for ${r.mo}`}
-          />
-        ) : can("tracker.qty") ? (
+        {can(ORDER_EDIT) ? (
           <button
             type="button"
-            className={`w-full ${val ? "font-semibold" : "text-muted"}`}
-            title={SPEC_TITLE[field]}
-            onClick={() => { setSpecEdit(key); setSpecVal(val ?? ""); }}
+            className={`print-as-text w-full rounded hover:ring-2 hover:ring-brand/60 transition-shadow ${val ? "font-semibold" : "text-muted"}`}
+            title={`${SPEC_TITLE[field]} — click to edit the order`}
+            aria-label={`${SPEC_TITLE[field]} of ${r.mo}: ${val || "none"} — edit the order`}
+            onClick={() => setEditOf(r.mo)}
           >
             {val || "—"}
           </button>
@@ -1041,44 +940,15 @@ export function MasterTrackerTable({
     );
   }
 
-  /** The same spec cell on a MERGED BOM row. The value there stands for the
-   *  whole group, so typing it writes it to EVERY MO underneath — the planner
-   *  sets a BOM's colour once, not once per MO. A group whose MOs disagree
-   *  reads "…" until he types a value, which then makes them agree. */
+  /** The same spec cell on a MERGED BOM row: the value its MOs agree on, "…"
+   *  where they differ. It only reads — a spec is set from an MO's "Edit
+   *  order", which can put it on every MO of the BOM at once. */
   function groupSpecCell(gBom: string, members: MasterTrackerRow[], field: SpecField) {
-    const key = `g|${gBom}|${field}`;
     const val = agreedSpec(members.map((m) => m[field]));
-    const label = SPEC_TITLE[field].split(" —")[0];
     const shown = val === null ? "…" : val || "—";
-    const note = `${label} — typing it here sets the SAME value on all ${members.length} MOs of ${gBom}`;
     return (
-      <td key={field} className="p-2 text-xs whitespace-nowrap text-center" onClick={(e) => e.stopPropagation()}>
-        {specEdit === key ? (
-          <input
-            value={specVal}
-            autoFocus
-            onChange={(e) => setSpecVal(e.target.value)}
-            onBlur={() => commitGroupSpec(gBom, members, field)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") commitGroupSpec(gBom, members, field);
-              if (e.key === "Escape") setSpecEdit(null);
-            }}
-            className="w-20 border rounded-md px-1 py-0.5 text-center bg-surface"
-            disabled={pending}
-            aria-label={`${label} for every MO of ${gBom}`}
-          />
-        ) : can("tracker.qty") ? (
-          <button
-            type="button"
-            className={`w-full ${val ? "font-semibold" : "text-muted"}`}
-            title={note}
-            onClick={() => { setCellErr(""); setSpecEdit(key); setSpecVal(val ?? ""); }}
-          >
-            {shown}
-          </button>
-        ) : (
-          <span className={val ? "font-semibold" : "text-muted"}>{shown}</span>
-        )}
+      <td key={field} className="p-2 text-xs whitespace-nowrap text-center" title={`${SPEC_TITLE[field]} of the ${members.length} MOs of ${gBom}${val === null ? " — they differ" : ""}. Set it from an MO's Edit order (right-click the MO), which can put it on every MO of the BOM.`}>
+        <span className={val ? "font-semibold" : "text-muted"}>{shown}</span>
       </td>
     );
   }
@@ -1087,75 +957,16 @@ export function MasterTrackerTable({
    *  of the MOs under it, the way every other number on this row is. It only
    *  adds up while each MO's Fins reads as a number — the column is free text,
    *  and a group holding "2 rows" beside "3" would sum to nonsense, so that
-   *  one falls back to the agreed-value reading instead. */
+   *  one falls back to the agreed-value reading instead. It only reads: each
+   *  MO's Fins is typed in its own "Edit order". */
   function groupFinsCell(gBom: string, members: MasterTrackerRow[]) {
     const group = finsGroup(members.map((m) => ({ mo: m.mo, required: m.required, fins: m.fins })));
-    const k = `g|${gBom}|fins`;
-    const editing = editKey === k;
-    const editable = group !== null && can("tracker.qty");
-    const added = editing && group ? Number(editVal) - group.current : 0;
-    const tanks = members.reduce((s, m) => s + m.required, 0);
-    const cellErr = errFor(k);
-
-    function save() {
-      const fd = new FormData();
-      fd.set("bom", gBom);
-      fd.set("total", editVal);
-      fd.set("mos", members.map((m) => m.mo).join(","));
-      setCellErr("");
-      startTransition(async () => {
-        const res = await setGroupFins(fd);
-        if (res.ok) {
-          setEditKey(null);
-        } else setCellErr(res.error ?? "Failed", k);
-      });
-    }
-
     return (
-      <td className="p-2 text-xs whitespace-nowrap text-center font-semibold tabnum" onClick={(e) => e.stopPropagation()}>
-        {editing && group ? (
-          <span className="inline-flex flex-col items-center gap-0.5">
-            <span className="inline-flex items-center gap-1">
-              <input
-                type="number"
-                min={0}
-                max={tanks}
-                value={editVal}
-                autoFocus
-                onChange={(e) => { setEditVal(e.target.value); setCellErr(""); }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") save();
-                  if (e.key === "Escape") setEditKey(null);
-                }}
-                className="w-16 border rounded-md px-1 py-0.5 text-center font-bold tabnum bg-surface text-foreground"
-                disabled={pending}
-              />
-              <button type="button" onClick={save} disabled={pending} className="text-ok-fg font-extrabold px-0.5" title={`Save — spread over the ${members.length} MOs in order`} aria-label="Save"><Check size={14} strokeWidth={3} aria-hidden /></button>
-              <button type="button" onClick={() => setEditKey(null)} disabled={pending} className="text-muted px-0.5" title="Cancel" aria-label="Cancel"><X size={14} aria-hidden /></button>
-            </span>
-            {/* which MOs the number lands on, before it is saved — the same
-                rule the server writes with */}
-            {added !== 0 && !cellErr && (
-              <span className={`text-[11px] font-bold whitespace-nowrap ${added > 0 ? "text-ok-fg" : "text-bad-fg"}`}>
-                {spreadWords(spreadOverGroup(group.members, added)) || (added > 0 ? `+${added}` : `−${-added}`)}
-              </span>
-            )}
-            {cellErr && <span className="text-[11px] text-bad-fg whitespace-normal max-w-48 text-start leading-tight font-normal">{cellErr}</span>}
-          </span>
-        ) : editable ? (
-          <button
-            type="button"
-            onClick={() => { setEditKey(k); setEditVal(String(group!.current)); setCellErr(""); }}
-            disabled={pending}
-            className="print-as-text w-full min-w-8 rounded px-1 py-0.5 tabnum hover:ring-2 hover:ring-brand/60 transition-shadow cursor-text"
-            title={`Fins on the WHOLE BOM — how many of its ${tanks} tanks carry fins. Type the group's figure: it fills each MO to its own quantity before the next, and a reduction comes off the last MOs first.`}
-          >
-            {group!.current > 0 ? group!.current.toLocaleString("en-US") : <span className="opacity-60">—</span>}
-          </button>
-        ) : group ? (
+      <td className="p-2 text-xs whitespace-nowrap text-center font-semibold tabnum" title={`Fins on the whole BOM ${gBom} — the sum of its MOs. Each MO's Fins is typed in its own Edit order.`}>
+        {group ? (
           group.current > 0 ? group.current.toLocaleString("en-US") : <span className="opacity-60">—</span>
         ) : (
-          <span title="One of these MOs has Fins written as text — expand the group and set them one at a time">
+          <span title="One of these MOs has Fins written as text — expand the group to read them one at a time">
             {agreedSpec(members.map((m) => m.fins)) || "…"}
           </span>
         )}
@@ -1556,39 +1367,14 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
                 {show("crc") && specCell(r, "crcSize")}
                 {show("sfm") && specCell(r, "sfm")}
                 {show("required") && <td className={`p-2 text-center font-bold ${REQ_CLS}`} style={REQ_STICK}>
-                  {qtyEditMo === r.mo ? (
-                    <span className="inline-flex flex-col items-center gap-0.5">
-                      <span className="inline-flex items-center gap-1">
-                        <input
-                          type="number"
-                          min={1}
-                          value={qtyVal}
-                          autoFocus
-                          onChange={(e) => { setQtyVal(e.target.value); setQtyErr(""); }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") saveQty(r.mo);
-                            if (e.key === "Escape") setQtyEditMo(null);
-                          }}
-                          className="w-16 border rounded-md px-1 py-0.5 text-center font-bold tabnum bg-surface"
-                          disabled={pending}
-                        />
-                        <button type="button" onClick={() => saveQty(r.mo)} disabled={pending} className="text-ok-fg font-extrabold px-0.5" title="Save the new order quantity" aria-label="Save the new order quantity">
-                          <Check size={14} strokeWidth={3} aria-hidden />
-                        </button>
-                        <button type="button" onClick={() => setQtyEditMo(null)} disabled={pending} className="text-muted px-0.5" title="Cancel" aria-label="Cancel">
-                          <X size={14} aria-hidden />
-                        </button>
-                      </span>
-                      {qtyErr && <span className="text-[11px] text-bad-fg whitespace-normal max-w-48 leading-tight">{qtyErr}</span>}
-                      <span className="print-only tabnum"><Num v={r.required} /></span>
-                    </span>
-                  ) : can("tracker.qty") ? (
+                  {can(ORDER_EDIT) ? (
                     <button
                       type="button"
-                      onClick={() => { setQtyEditMo(r.mo); setQtyVal(String(r.required)); setQtyErr(""); }}
+                      onClick={() => setEditOf(r.mo)}
                       disabled={pending}
-                      className="print-as-text w-full min-w-10 rounded px-1 py-1 tabnum font-bold hover:ring-2 hover:ring-brand/60 transition-shadow cursor-text"
-                      title={`${r.mo} — click to change the required quantity (revisions that LOWER a qty are applied here manually)`}
+                      className="print-as-text w-full min-w-10 rounded px-1 py-1 tabnum font-bold hover:ring-2 hover:ring-brand/60 transition-shadow"
+                      title={`${r.mo} — click to edit the order (its Required quantity is changed there)`}
+                      aria-label={`Required ${r.required} — edit order ${r.mo}`}
                     >
                       <Num v={r.required} />
                     </button>
@@ -1727,33 +1513,6 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
                       <div className="modal-actions">
                         <button type="button" onClick={() => setOpenPush(null)} disabled={pending} className="btn btn-sm btn-ghost">Cancel</button>
                         <button type="submit" disabled={pending} className="btn btn-sm btn-primary">Send</button>
-                      </div>
-                    </form>
-                </Modal>
-              )}
-              {openConfig === r.mo && (
-                <Modal icon={Puzzle} tone="material" title={`Components ${r.mo} actually needs`} onClose={() => setOpenConfig(null)} busy={pending}>
-                    <form
-                      onSubmit={(e) => { e.preventDefault(); saveExcluded(r, e.currentTarget); }}
-                      className="text-sm"
-                    >
-                      <ModalSection title="Components" hint={<>Ticked components are what this project is made of — all six are yours to switch, whatever the KVA/rating rule says. Unticked ones leave the worklists and stop gating completion &amp; OTD.</>}>
-                      <div className="flex flex-wrap items-center gap-4">
-                      {ITEMS.map((it) => {
-                        const c = r.items[it];
-                        const needed = c.eligible && !c.excluded;
-                        return (
-                          <label key={it} className="inline-flex items-center gap-1.5 font-semibold cursor-pointer" title={it === "AR" ? "Arrester — the KVA rule adds it on 100–300 kVA; tick or untick it here regardless" : it === "MB" ? "Mono Box — the rating rule adds it when the secondary lists two voltages; tick or untick it here regardless" : undefined}>
-                            <input type="checkbox" name="req" value={it} defaultChecked={needed} />
-                            {it}
-                          </label>
-                        );
-                      })}
-                      </div>
-                      </ModalSection>
-                      <div className="modal-actions">
-                        <button type="button" onClick={() => setOpenConfig(null)} disabled={pending} className="btn btn-sm btn-ghost">Cancel</button>
-                        <button type="submit" disabled={pending} className="btn btn-sm btn-primary">Save</button>
                       </div>
                     </form>
                 </Modal>

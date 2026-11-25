@@ -185,7 +185,7 @@ describe("a painting taken back on its Floor page — the panel's closing", () =
   it("hands the office's refusal out as it is, nothing saved", async () => {
     h.tx.handoverEntry.groupBy.mockResolvedValue(ledger({ Punching: 10, Bending: 10, Painting: 10 }));
     const { UserError } = await import("@/lib/server/errors");
-    h.takeBackRecorded.mockRejectedValue(new UserError("The Close-out log row of 10 × PNL on P-100 (2026-11-12) is already being worked by the office (its ERP MO, status or a note) — an admin corrects it in the Daily log. Nothing was saved."));
+    h.takeBackRecorded.mockRejectedValue(new UserError("The Closing row of 10 × PNL on P-100 (2026-11-12) is already being worked by the office (its ERP MO, status or a note) — an admin corrects it in the Daily log. Nothing was saved."));
     const res = await recordLvTotal(floor({ stage: "Painting", mo: "P-100", total: "4", base: "10" }));
     expect(res.ok).toBe(false);
     expect(res.error).toMatch(/already being worked by the office/);
@@ -203,8 +203,8 @@ describe("a painting taken back on its Floor page — the panel's closing", () =
     expect(h.mirrorLedgerToCloseoutLog).not.toHaveBeenCalled();
     // what only worked rows would have to give up is refused, as the office's
     const { UserError } = await import("@/lib/server/errors");
-    h.settleLvBoxRows.mockRejectedValue(new UserError("The Close-out log has 6 of M-1 closed, and only 4 would still be painted in every part"));
-    expect((await recordLvTotal(floor({ stage: "Painting", mo: "M-1", item: "MB-DOOR", total: "4", base: "6" }))).error).toMatch(/^The Close-out log has 6 of M-1 closed/);
+    h.settleLvBoxRows.mockRejectedValue(new UserError("The Closing page has 6 of M-1 closed, and only 4 would still be painted in every part"));
+    expect((await recordLvTotal(floor({ stage: "Painting", mo: "M-1", item: "MB-DOOR", total: "4", base: "6" }))).error).toMatch(/^The Closing page has 6 of M-1 closed/);
   });
 
   it("takes a merged row's lower painting off each order's own records", async () => {

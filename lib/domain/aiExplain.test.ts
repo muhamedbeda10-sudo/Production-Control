@@ -59,19 +59,19 @@ describe("an Ask AI with the person's own words", () => {
   const row = { kind: "row" as const, title: "Thu 12 Nov", column: "MO #", fields: [["Status", "MO to be close"], ["Qty", "12"]] as [string, string][] };
 
   it("puts the person's words first, then what was clicked", () => {
-    const q = explainQuestion(row, "Close-out log", "  why is this 12 and not 22?  ");
-    expect(q).toMatch(/^why is this 12 and not 22\?\n\nThat is about this on the Close-out log screen\. /);
+    const q = explainQuestion(row, "Closing page", "  why is this 12 and not 22?  ");
+    expect(q).toMatch(/^why is this 12 and not 22\?\n\nThat is about this on the Closing page screen\. /);
     expect(q).not.toContain("Explain this");
     expect(q).toContain("Table row: Thu 12 Nov");
     expect(q).toContain("- Status: MO to be close");
   });
 
   it("explains it when nothing was typed", () => {
-    expect(explainQuestion(row, "Close-out log", "   ")).toMatch(/^Explain this on the Close-out log screen: /);
+    expect(explainQuestion(row, "Closing page", "   ")).toMatch(/^Explain this on the Closing page screen: /);
   });
 
   it("keeps room for what was clicked under long words", () => {
-    const q = explainQuestion(row, "Close-out log", "x".repeat(5000));
+    const q = explainQuestion(row, "Closing page", "x".repeat(5000));
     expect(q.length).toBeLessThanOrEqual(AI_MAX_QUESTION);
     expect(q.indexOf("\n\nThat is about this")).toBe(AI_ASK_MAX);
     expect(q).toContain("Table row: Thu 12 Nov");
@@ -87,14 +87,14 @@ describe("splitExplain", () => {
   const row = { kind: "row" as const, title: "Thu 12 Nov", column: "MO #", fields: [["Status", "MO to be close"]] as [string, string][] };
 
   it("takes the person's words and what they clicked apart again", () => {
-    const parts = splitExplain(explainQuestion(row, "Close-out log", "why 12?\n\nand who closed it?"));
+    const parts = splitExplain(explainQuestion(row, "Closing page", "why 12?\n\nand who closed it?"));
     expect(parts?.ask).toBe("why 12?\n\nand who closed it?");
     expect(parts?.subject).toBe("Table row · Thu 12 Nov · MO #");
     expect(parts?.details).toMatch(/^Table row: Thu 12 Nov\nColumn clicked: MO #\nIts cells:\n- Status: MO to be close$/);
   });
 
   it("has no words of the person's own for one sent to be explained", () => {
-    const parts = splitExplain(explainQuestion(row, "Close-out log"));
+    const parts = splitExplain(explainQuestion(row, "Closing page"));
     expect(parts?.ask).toBe("");
     expect(parts?.subject).toBe("Table row · Thu 12 Nov · MO #");
   });

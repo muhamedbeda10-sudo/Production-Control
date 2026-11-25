@@ -66,7 +66,7 @@ describe("orderHistory", () => {
     expect(h.prisma.auditLog.findMany.mock.calls[1][0].where).toEqual({ OR: [{ table: "HandoverEntry", rowId: { in: ["9"] } }] });
   });
 
-  it("adds the Close-out log's rows of the order's records only for an account that sees the Close-out log", async () => {
+  it("adds the Closing page's rows of the order's records only for an account that sees the Closing page", async () => {
     const rec = stored({ id: 5, table: "HandoverEntry", rowId: "9", action: "insert", changed: [], before: null, after: {} });
     h.prisma.auditLog.findMany.mockResolvedValue([rec]);
     h.prisma.handoverEntry.findMany.mockResolvedValue([{ id: 12 }]);
@@ -114,7 +114,7 @@ describe("auditSince", () => {
 });
 
 describe("auditTablesClosedTo", () => {
-  it("closes the accounts' tables to all but the owner, and the Close-out log's to whoever does not see it", () => {
+  it("closes the accounts' tables to all but the owner, and the Closing page's to whoever does not see it", () => {
     expect(auditTablesClosedTo(true, { closeout: true })).toEqual([]);
     expect(auditTablesClosedTo(false, { closeout: true })).toEqual(["User", "Role"]);
     expect(auditTablesClosedTo(true, { closeout: false })).toEqual(["CloseoutEntry", "CloseoutNote"]);
