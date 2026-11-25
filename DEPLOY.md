@@ -101,6 +101,12 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
    الجديد يبقى healthy.
 4. الكونتينر وهو بيبدأ (`scripts/docker-start.sh`) بيطبّق الـ migrations (`prisma migrate deploy`)، وبيشغّل ساعة
    التطبيق، وبعدين التطبيق.
+5. علشان الصفحات متطلعش من غير تنسيق وقت التبديل:
+   - ملفات الـ CSS والـ JS (`/_next/static`) بتاعة كل نسخة بتتنسخ في `uploads/_next-static` على الـ volume المشترك، والقديم
+     منها بيفضل 30 يوم. كده الصفحة المفتوحة من نسخة قديمة بتلاقي ملفاتها على الكونتينر الجديد.
+   - في الكام ثانية اللي الكونتينرين شغالين فيهم مع بعض، Traefik بيثبّت كل متصفح على كونتينر واحد بكوكي (`atc_srv`). ده
+     في Coolify → `atc-app` → Container Labels: `traefik.http.services.https-0-<uuid>.loadbalancer.sticky.cookie.*`.
+     لو اتعمل تطبيق جديد في Coolify لازم تتضاف تاني.
 
 من الـ merge لحد ما النسخة تبقى شغالة: حوالي 5-8 دقايق. تتابعه من GitHub → Actions → Deploy، وبعده Coolify → `atc-app` → Deployments.
 
