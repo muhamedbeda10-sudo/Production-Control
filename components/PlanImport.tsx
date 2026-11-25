@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bot, ChevronDown, FileSpreadsheet, FileUp, RotateCcw, Send, User } from "lucide-react";
+import { Bot, ChevronDown, FileSpreadsheet, FileUp, Loader2, MessageCircle, MessageCircleQuestion, RotateCcw, Send, Sparkles, User } from "lucide-react";
+import { Modal } from "@/components/Modal";
+import { AiReadingCard } from "@/components/AiReadingCard";
 import { runPlanImportAction } from "@/app/orders/importActions";
 import type { PlanImportOutcome } from "@/lib/server/planImport";
 import { PLAN_IMPORT_MAX_ANSWER, PLAN_IMPORT_MAX_BYTES, PLAN_IMPORT_MAX_TURNS, planParamsWords, type PlanImportParams, type PlanTurn } from "@/lib/domain/planImport";
@@ -22,6 +24,8 @@ interface ReadReply {
   outcome: PlanImportOutcome | null;
   denied?: string;
 }
+
+const PLAN_READ_STEPS = ["Opening the workbook", "Looking through the sheets", "Working out which plan this is", "Matching it against the orders"];
 
 /** What the page shows of the conversation: the AI's reads (what it understood, what it asks) and the answers. */
 type Shown = { role: "assistant"; understood: string; questions: string[] } | { role: "user"; text: string };
@@ -63,10 +67,22 @@ export function PlanImport() {
   const [pending, start] = useTransition();
   const busy = reading || pending;
   const open = shown.length > 0 && shown[shown.length - 1].role === "assistant" && !params;
+  // the conversation's popup: opened by itself when the AI asks, by hand for a correction
+  const [chatOpen, setChatOpen] = useState(false);
+  // still in the asking part: the AI has not settled the plan (an answer may be on its way)
+  const asking = shown.length > 0 && !params;
+  const chatEnd = useRef<HTMLDivElement>(null);
+  const lastAssistant = [...shown].reverse().find((m) => m.role === "assistant");
+  const lastQuestions = lastAssistant && lastAssistant.role === "assistant" ? lastAssistant.questions.length : 0;
+
+  // the newest turn (or the "thinking" line) kept in view in the popup
+  useEffect(() => {
+    if (chatOpen) chatEnd.current?.scrollIntoView({ block: "nearest" });
+  }, [chatOpen, shown.length, reading, error]);
 
   /** Back to no conversation; `clearPicker` also empties the file picker (Start over — not a new file just picked). */
   function reset(clearPicker = true) {
-    setFile(null); setTurns([]); setShown([]); setAnswer(""); setParams(null); setPreview(null); setDenied(""); setDone(null); setKeep(true); setError("");
+    setFile(null); setTurns([]); setShown([]); setAnswer(""); setParams(null); setPreview(null); setDenied(""); setDone(null); setKeep(true); setError(""); setChatOpen(false);
     if (clearPicker && fileRef.current) fileRef.current.value = "";
   }
 
@@ -81,18 +97,21 @@ export function PlanImport() {
       const res = await fetch("/api/ai/plan-import", { method: "POST", body: fd });
       const body = (await res.json().catch(() => ({}))) as Partial<ReadReply> & { error?: string };
       if (!res.ok || !body.reply) {
-        setError(body.error ?? "The AI could not read the file — try again.");
+        setError(body.error ?? "The AI couldn’t read this file. Give it another try.");
         return false;
       }
       setTurns([...history, { role: "assistant", text: body.reply }]);
       setShown((cur) => [...cur, { role: "assistant", understood: body.understood ?? "", questions: body.questions ?? [] }]);
       setParams(body.params ?? null);
       setPreview(body.outcome ?? null);
+      // a question opens the popup; nothing left to ask closes it — the preview is on the page
+      if (!body.params) setChatOpen(true);
+      else setChatOpen(false);
       setDenied(body.denied ?? "");
       setKeep(true);
       return true;
     } catch {
-      setError("The AI could not be reached — check the connection and try again.");
+      setError("Couldn’t reach the AI. Check your connection and try again.");
       return false;
     } finally {
       setReading(false);
@@ -102,7 +121,7 @@ export function PlanImport() {
   function pick(f: File | null) {
     reset(false);
     if (!f) return;
-    if (f.size > PLAN_IMPORT_MAX_BYTES) { setError("The file is larger than 4 MB."); return; }
+    if (f.size > PLAN_IMPORT_MAX_BYTES) { setError("That file is over 4 MB. Try a smaller copy (only the plan’s sheets)."); return; }
     setFile(f);
     void read(f, []);
   }
@@ -111,7 +130,7 @@ export function PlanImport() {
     e?.preventDefault();
     const text = answer.trim();
     if (!file || !text || busy) return;
-    if (turns.length + 2 > PLAN_IMPORT_MAX_TURNS) { setError("The conversation is long — start again with the file."); return; }
+    if (turns.length + 2 > PLAN_IMPORT_MAX_TURNS) { setError("This chat has run long. Press Start over and pick the file again."); return; }
     const history: PlanTurn[] = [...turns, { role: "user", text }];
     setShown((cur) => [...cur, { role: "user", text }]);
     setAnswer("");
@@ -165,58 +184,107 @@ export function PlanImport() {
           )}
         </label>
         <p className="explain text-xs text-muted">
-          Any plan: the transformers&apos; or the LV panels&apos; / meter boxes&apos; monthly plan, or the transformers&apos; weekly delivery schedule.
-          The AI reads the file, says which plan it is and asks what it cannot tell — answer it in your own words.
-          Nothing is saved until you check the preview and press Import.
+          Drop in any plan — the transformers&apos; or the LV panels&apos; / meter boxes&apos; monthly plan, or the transformers&apos; weekly delivery schedule.
+          The AI reads it, tells you which plan it found, and asks only what it can&apos;t work out on its own — just answer in your own words.
+          Nothing is saved until you&apos;ve checked the preview and pressed Import.
         </p>
       </div>
 
-      {shown.length > 0 && (
-        <div className="border rounded-lg p-3 space-y-3" aria-live="polite">
-          {shown.map((m, i) =>
-            m.role === "assistant" ? (
-              <div key={i} className="flex gap-2 items-start">
-                <span className="tone-tile shrink-0" aria-hidden><Bot size={16} /></span>
-                <div className="min-w-0 space-y-1 text-sm" dir="auto">
-                  {m.understood && <p>{m.understood}</p>}
-                  {m.questions.length > 0 && (
-                    <ul className="list-disc ps-5 font-semibold text-brand-ink">
-                      {m.questions.map((q, j) => <li key={j}>{q}</li>)}
-                    </ul>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div key={i} className="flex gap-2 items-start justify-end">
-                <p className="text-sm bg-brand-light rounded-lg px-3 py-1.5 max-w-[85%] whitespace-pre-wrap" dir="auto">{m.text}</p>
-                <span className="tone-tile shrink-0" aria-hidden><User size={16} /></span>
-              </div>
-            ),
-          )}
-          {reading && <p className="text-sm text-muted">Reading…</p>}
-          {/* an answer to what it asked — or, once it has read it all, a correction */}
-          {!done && file && !reading && (
-            <form onSubmit={send} className="flex gap-2 items-end">
-              <textarea
-                value={answer}
-                onChange={(e) => setAnswer(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
-                maxLength={PLAN_IMPORT_MAX_ANSWER}
-                rows={open ? 2 : 1}
-                dir="auto"
-                className="ctl w-full"
-                placeholder={open ? "Your answer…" : "Something to correct? Write it here…"}
-                aria-label={open ? "Your answer to the AI" : "A correction for the AI"}
-                disabled={busy}
-              />
-              <button type="submit" className="btn btn-primary" disabled={busy || !answer.trim()}>
-                <Send size={14} aria-hidden />Send
-              </button>
-            </form>
-          )}
-        </div>
+      {reading && shown.length === 0 && <AiReadingCard title="The AI is reading your plan" subject={file?.name} steps={PLAN_READ_STEPS} hint="Usually under a minute. If something isn’t clear, it will ask you." />}
+
+      {/* the conversation lives in a popup; folded away, it leaves a line that opens it again */}
+      {shown.length > 0 && !done && !chatOpen && (
+        open ? (
+          <div className="plan-ask-banner" role="status">
+            <span className="tone-tile tone-tile-sm ai-tone-tile" aria-hidden><MessageCircleQuestion size={15} /></span>
+            <p className="min-w-0 flex-1 text-sm">
+              <span className="font-bold">The AI has {lastQuestions === 1 ? "a quick question" : `${lastQuestions || "a few"} quick questions`} for you</span>
+              <span className="text-muted"> — answer {lastQuestions === 1 ? "it" : "them"} and it will finish reading the plan.</span>
+            </p>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setChatOpen(true)} disabled={busy}>
+              <MessageCircle size={14} aria-hidden />Answer
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="inline-flex items-center gap-1.5 text-muted"><Sparkles size={14} aria-hidden className="ai-tone-ink" />The AI has read the plan.</span>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setChatOpen(true)} disabled={busy}>
+              <MessageCircle size={14} aria-hidden />{reading ? "Reading…" : "Something off? Tell the AI"}
+            </button>
+          </div>
+        )
       )}
-      {reading && shown.length === 0 && <p className="text-sm text-muted">The AI is reading the file…</p>}
+
+      {chatOpen && file && !done && (
+        <Modal
+          title={asking && lastQuestions > 0 ? (lastQuestions === 1 ? "A quick question about your plan" : "A few quick questions about your plan") : "Your chat with the AI"}
+          sub={<span className="inline-flex items-center gap-1.5 min-w-0"><FileSpreadsheet size={13} aria-hidden className="shrink-0" /><span className="truncate" dir="auto">{file.name}</span></span>}
+          icon={Bot}
+          tone="ai"
+          width="max-w-xl"
+          onClose={() => setChatOpen(false)}
+        >
+          <div className="space-y-3" aria-live="polite">
+            {shown.map((m, i) =>
+              m.role === "assistant" ? (
+                <div key={i} className="flex gap-2.5 items-start">
+                  <span className="tone-tile tone-tile-sm ai-tone-tile" aria-hidden><Bot size={15} /></span>
+                  <div className="min-w-0 flex-1 space-y-2" dir="auto">
+                    {m.understood && <p className="plan-bubble">{m.understood}</p>}
+                    {m.questions.length > 0 && (
+                      <ol className="space-y-1.5" aria-label="The AI's questions">
+                        {m.questions.map((q, j) => (
+                          <li key={j} className="ai-note">
+                            <span className="ai-note-num" aria-hidden>{m.questions.length > 1 ? j + 1 : "?"}</span>
+                            <span className="min-w-0">{q}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                    {!m.understood && m.questions.length === 0 && <p className="plan-bubble">Got it — all clear.</p>}
+                  </div>
+                </div>
+              ) : (
+                <div key={i} className="flex gap-2.5 items-start justify-end">
+                  <p className="plan-bubble plan-bubble-me" dir="auto">{m.text}</p>
+                  <span className="tone-tile tone-tile-sm" aria-hidden><User size={15} /></span>
+                </div>
+              ),
+            )}
+            {reading && (
+              <div className="flex gap-2.5 items-center" role="status">
+                <span className="tone-tile tone-tile-sm ai-tone-tile" aria-hidden><Bot size={15} /></span>
+                <span className="ai-live mt-0"><span className="ai-dots" aria-hidden><span /><span /><span /></span><span className="ai-live-text">Thinking it over…</span></span>
+              </div>
+            )}
+            {error && !chatOpen && <div className="bg-bad-bg text-bad-fg rounded-md px-3 py-2 text-sm font-semibold" role="alert">{error}</div>}
+            <div ref={chatEnd} />
+          </div>
+          {/* an answer to what it asked — or, once it has read it all, a correction */}
+          <form onSubmit={send} className="plan-composer">
+            <textarea
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
+              maxLength={PLAN_IMPORT_MAX_ANSWER}
+              rows={2}
+              dir="auto"
+              readOnly={busy}
+              className="ctl w-full"
+              placeholder={asking ? "Type your answer — Arabic or English, in your own words…" : "Anything the AI got wrong? Tell it here…"}
+              aria-label={asking ? "Your answer to the AI" : "A correction for the AI"}
+            />
+            <div className="flex items-center gap-2">
+              <span className="explain text-xs text-muted">Enter to send · Shift+Enter for a new line</span>
+              <span className="ms-auto" />
+              {!asking && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChatOpen(false)} disabled={busy}>Done</button>}
+              <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !answer.trim()}>
+                {reading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Send size={14} aria-hidden />}{reading ? "Sending…" : "Send"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {error && <div className="bg-bad-bg text-bad-fg rounded-md px-3 py-2 text-sm font-semibold" role="alert">{error}</div>}
       {denied && <div className="bg-bad-bg text-bad-fg rounded-md px-3 py-2 text-sm font-semibold">{denied}</div>}

@@ -4,6 +4,7 @@ import { Fragment, useId, useMemo, useRef, useState, useTransition } from "react
 import { useRouter } from "next/navigation";
 import { Camera, CheckCircle2, Expand, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
+import { AiReadingCard } from "@/components/AiReadingCard";
 import { PhotoViewer } from "@/components/PhotoViewer";
 import { ITEMS, ITEM_NAME } from "@/lib/domain/constants";
 import {
@@ -252,7 +253,14 @@ export function PhotoOutputReader({ depts, line = "TR" }: { depts: string[]; lin
             </aside>
 
             <section className="flex min-h-0 min-w-0 flex-col gap-2">
-              {reading && <p className="flex items-center gap-2 py-8 text-sm text-muted"><Loader2 size={16} className="animate-spin" aria-hidden /> The AI is reading {previews.length > 1 ? `the ${previews.length} sheets` : "the sheet"}…</p>}
+              {reading && (
+                <AiReadingCard
+                  title={previews.length > 1 ? `The AI is reading your ${previews.length} photos` : "The AI is reading your photo"}
+                  steps={["Looking at the handwriting", "Reading the rows", "Matching the MOs and components", "Double-checking the numbers"]}
+                  stepSeconds={6}
+                  hint="Usually under a minute. Rows it isn’t sure about come up in amber for you to check."
+                />
+              )}
               {readError && <p role="alert" className="text-sm font-semibold text-bad-fg">{readError}</p>}
               {answer && (
                 <>

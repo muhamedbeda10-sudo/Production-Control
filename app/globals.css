@@ -3394,3 +3394,24 @@ html.dark .logo-on-dark { display: block; }
 .menu-row-on, .menu-row-on:hover:not(:disabled) { background-color: var(--brand-light); color: var(--brand-ink); }
 .menu-row-danger:hover:not(:disabled) { background-color: var(--bad-bg); }
 .drawer-link { font-size: 14px; }
+
+/* ---- the AI reading a file (components/AiReadingCard.tsx) and its questions / notes as cards: the plan import,
+   the daily sheet, the photo reader ---- */
+.ai-tone-tile { --tone: var(--viz-4); --tone-ink: var(--viz-4-ink); }
+.ai-tone-ink { color: color-mix(in srgb, var(--viz-4) 72%, var(--foreground)); }
+.ai-reading { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-3) var(--sp-4); border: 1px solid color-mix(in srgb, var(--viz-4) 35%, var(--border)); border-radius: var(--r-lg, 12px); background: linear-gradient(135deg, color-mix(in srgb, var(--viz-4) 10%, var(--surface)), var(--surface) 70%); }
+.ai-reading-orb { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: #fff; background: var(--ai-face); }
+.ai-reading-orb::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--viz-4); border-right-color: var(--brand); animation: ai-reading-spin 1s linear infinite; }
+.ai-reading-bar { position: relative; height: 4px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--viz-4) 15%, var(--surface-2)); }
+.ai-reading-bar > span { position: absolute; inset-block: 0; width: 40%; border-radius: inherit; background: linear-gradient(90deg, var(--brand), var(--viz-4)); animation: ai-reading-slide 1.4s ease-in-out infinite; }
+@keyframes ai-reading-spin { to { transform: rotate(360deg); } }
+@keyframes ai-reading-slide { from { inset-inline-start: -40%; } to { inset-inline-start: 100%; } }
+.plan-ask-banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--viz-4) 40%, var(--border)); background: color-mix(in srgb, var(--viz-4) 9%, var(--surface)); }
+.plan-bubble { font-size: var(--fs-body, 0.875rem); line-height: 1.6; padding: var(--sp-2) var(--sp-3); border-radius: 12px; border-start-start-radius: 4px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.plan-bubble-me { max-width: 85%; background: var(--brand-light); color: var(--foreground); border-start-start-radius: 12px; border-start-end-radius: 4px; }
+.ai-note { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-2) var(--sp-3); border-radius: 10px; font-size: var(--fs-body, 0.875rem); font-weight: 600; line-height: 1.55; border: 1px solid color-mix(in srgb, var(--viz-4) 35%, var(--border)); border-inline-start: 3px solid var(--viz-4); background: color-mix(in srgb, var(--viz-4) 8%, var(--surface)); }
+.ai-note-num { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; font-size: 12px; font-weight: 800; background: var(--viz-4); color: var(--viz-4-ink); }
+.plan-composer { position: sticky; bottom: calc(-1 * var(--sp-4, 16px)); margin: var(--sp-3) calc(-1 * var(--sp-4, 16px)) calc(-1 * var(--sp-4, 16px)); padding: var(--sp-3) var(--sp-4); display: grid; gap: var(--sp-2); background: var(--surface); border-top: 1px solid var(--border); }
+@media (prefers-reduced-motion: reduce) { .ai-reading-orb::after, .ai-reading-bar > span { animation: none; } .ai-reading-bar > span { inset-inline-start: 0; width: 100%; opacity: 0.5; } }
+.ai-reading-compact { padding: var(--sp-2) var(--sp-3); }
+.ai-reading-compact .ai-reading-orb { width: 30px; height: 30px; }
