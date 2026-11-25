@@ -26,6 +26,13 @@ ENV NODE_ENV=production PORT=3000 NEXT_TELEMETRY_DISABLED=1 APP_VERSION=$APP_VER
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates curl && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app /app
 RUN mkdir -p /app/uploads && chown -R node:node /app/uploads
+# A page still open from the build before asks for its CSS and JS after the
+# switch-over, and the new container never had them: it came up unstyled.
+# Every build's /_next/static is served from one folder on the shared volume
+# that keeps the files of the builds before it (scripts/docker-start.sh).
+# (While both containers serve, the proxy keeps each browser on one of them
+# with a cookie — Coolify's labels, DEPLOY.md.)
+RUN mv .next/static .next/static-build && ln -s /app/uploads/_next-static .next/static
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 CMD curl -fsS -o /dev/null "http://127.0.0.1:${PORT:-3000}/login" || exit 1
