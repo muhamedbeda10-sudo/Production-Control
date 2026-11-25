@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { Inter } from "next/font/google";
 import { ErrorState } from "@/components/DataTable";
 import { THEME_INIT_SCRIPT } from "@/components/themeInit";
+import { isStaleDeployError, reloadForNewBuild } from "@/lib/domain/staleDeploy";
 import "./globals.css";
 
 // When the root layout itself fails (a data load behind the navigation threw):
@@ -19,7 +20,11 @@ const inter = Inter({
 });
 
 export default function GlobalError({ error, unstable_retry }: { error: Error & { digest?: string }; unstable_retry: () => void }) {
-  useEffect(() => { console.error(error); }, [error]);
+  const stale = isStaleDeployError(error);
+  useEffect(() => {
+    if (stale) reloadForNewBuild();
+    else console.error(error);
+  }, [error, stale]);
   return (
     <html lang="en" dir="ltr" className={`${inter.variable} h-full`} suppressHydrationWarning>
       <head>
@@ -30,10 +35,14 @@ export default function GlobalError({ error, unstable_retry }: { error: Error & 
       <body className="min-h-full flex flex-col antialiased">
         <main className="flex-1 w-full px-3 py-3 md:px-5 md:py-4">
           <div className="bg-surface border rounded-[10px]">
-            <ErrorState
-              detail={<>Nothing was changed. Try again; if it keeps failing, send the admin this reference: <code className="ltr">{error.digest ?? "—"}</code></>}
-              onRetry={unstable_retry}
-            />
+            {stale ? (
+              <ErrorState title="A new version of the app was installed" detail="Nothing was changed. Reload the page to continue." onRetry={() => window.location.reload()} />
+            ) : (
+              <ErrorState
+                detail={<>Nothing was changed. Try again; if it keeps failing, send the admin this reference: <code className="ltr">{error.digest ?? "—"}</code></>}
+                onRetry={unstable_retry}
+              />
+            )}
           </div>
         </main>
       </body>

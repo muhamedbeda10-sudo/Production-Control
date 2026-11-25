@@ -2,12 +2,26 @@
 
 import { useEffect } from "react";
 import { ErrorState } from "@/components/DataTable";
+import { isStaleDeployError, reloadForNewBuild } from "@/lib/domain/staleDeploy";
 
 // When a page fails to load: say so plainly, keep the navigation, offer the
 // retry. The detail stays in the server log (production hides the message);
-// the digest is what to quote when reporting it.
+// the digest is what to quote when reporting it. A page opened before a
+// deploy fails on the old build's actions and chunks: it reloads itself into
+// the new one (once), and its retry is a reload.
 export default function Error({ error, unstable_retry }: { error: Error & { digest?: string }; unstable_retry: () => void }) {
-  useEffect(() => { console.error(error); }, [error]);
+  const stale = isStaleDeployError(error);
+  useEffect(() => {
+    if (stale) reloadForNewBuild();
+    else console.error(error);
+  }, [error, stale]);
+  if (stale) {
+    return (
+      <div className="bg-surface border rounded-[10px]">
+        <ErrorState title="A new version of the app was installed" detail="Nothing was changed. Reload the page to continue." onRetry={() => window.location.reload()} />
+      </div>
+    );
+  }
   return (
     <div className="bg-surface border rounded-[10px]">
       <ErrorState
