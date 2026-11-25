@@ -35,6 +35,7 @@ const COLS: SheetCols<OrderRow> = {
   kva: (r) => r.kva,
   rating: (r) => r.rating,
   colorRal: (r) => r.colorRal,
+  week: (r) => r.planWeek ?? null,
   added: { get: (r) => r.createdAt.slice(0, 10), text: (v) => (typeof v === "string" ? formatDate(v) : "") },
 };
 
@@ -243,13 +244,14 @@ export function OrdersTable({ rows, line = "TR", lineSwitch }: {
                   <th className="p-2">RAL<SheetButton col="colorRal" name="RAL" /></th>
                 </>
               )}
+              <th className="p-2 text-center" title="The week of its month the plan puts the order in — the monthly sheet's WEEK column, set by the import">Week<SheetButton col="week" name="Week" /></th>
               <th className="p-2">Added<SheetButton col="added" name="Added" /></th>
               <th className="p-2 w-16 no-print" />
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 && (
-              <EmptyRow span={lv ? 15 : 13}>
+              <EmptyRow span={lv ? 16 : 14}>
                 {rows.length === 0
                   ? <TableEmpty title={`No ${LINE_LABEL[line]} orders yet`} hint="Import their monthly plan above — its orders are listed here." />
                   : <TableEmpty filtered title="No row matches the filters" action={hasActive ? <button type="button" className="btn btn-sm btn-secondary" onClick={resetFilters}>Clear the filters</button> : undefined} />}
@@ -292,6 +294,7 @@ export function OrdersTable({ rows, line = "TR", lineSwitch }: {
                     <td className="p-2 text-xs whitespace-nowrap">{r.colorRal ?? "—"}</td>
                   </>
                 )}
+                <td className="p-2 text-xs text-center whitespace-nowrap">{r.planWeek ?? <span className="text-muted">—</span>}</td>
                 <td className="p-2 text-xs whitespace-nowrap text-muted" title={r.source ?? ""}><DayText day={r.createdAt} /></td>
                 <td className="p-1 text-center no-print">
                   <button type="button" className="btn btn-sm btn-ghost" title="Edit this order" aria-label={`Edit ${r.mo}`} disabled={pending} onClick={() => { setEditing(r.mo); setEditErr(""); }}><Pencil size={14} aria-hidden /></button>
@@ -345,6 +348,7 @@ function EditRow({ r, lv, pending, err, onSave, onCancel }: { r: OrderRow; lv: b
           </td>
         </>
       )}
+      <td className="p-2 text-xs text-center whitespace-nowrap text-muted" title="Set by the plan import from the sheet's WEEK column">{r.planWeek ?? "—"}</td>
       <td className="p-2 text-xs whitespace-nowrap text-muted"><DayText day={r.createdAt} /></td>
       <td className="p-1 whitespace-nowrap no-print">
         <button type="submit" form={formId} className="btn btn-sm btn-primary" disabled={pending}>Save</button>

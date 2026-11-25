@@ -45,6 +45,7 @@ import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark
 import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
 import type { SheetCols } from "@/lib/domain/sheet";
 
+import { NO_WEEK, planWeekOptions } from "@/lib/domain/planWeek";
 import { filterMasterTracker, masterDoneAt, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
 import { CellAlert } from "@/components/CellAlert";
 
@@ -400,6 +401,12 @@ export function MasterTrackerTable({
     return [...seen].sort((a, b) => key(b) - key(a)); // unparseable labels sort last
   }, [rows, month]);
   const hasNoMonth = useMemo(() => month === "—" || rows.some((r) => r.months.length === 0), [rows, month]);
+  // the plan's week of the month (the sheet's WEEK column) — offered once any order carries one
+  const [week, setWeek] = useSavedFilter("tracker.week");
+  const weeks = useMemo(() => {
+    const opts = rows.some((r) => r.planWeek) ? planWeekOptions(rows.map((r) => r.planWeek)) : [];
+    return week && !opts.some((o) => o.value === week) ? [...opts, { value: week, label: week === NO_WEEK ? "No week" : week }] : opts;
+  }, [rows, week]);
 
   // the 🧱 filter: the orders whose material reads green, yellow or red (several may be picked)
   const [matFilter, setMatFilter] = useSavedFilter("tracker.material");
@@ -417,10 +424,10 @@ export function MasterTrackerTable({
   const madeStages = stages;
   const beforeMat = useMemo(
     () => {
-      const base = filterMasterTracker(rows, { q, month, status });
+      const base = filterMasterTracker(rows, { q, month, status, week });
       return hideDone ? base.filter((r) => !masterDoneAt(r, madeStages)) : base;
     },
-    [rows, q, month, status, hideDone, madeStages]
+    [rows, q, month, status, week, hideDone, madeStages]
   );
   // how many orders each brick would show, under the other filters
   const matCounts = useMemo(() => {
@@ -448,11 +455,12 @@ export function MasterTrackerTable({
   const [prepOf, setPrepOf] = useState<string | null>(null);
   const prepTag = (bom: string) => <BomPrepTag line="TR" bom={bom} mark={prepMarks[bomPrepKey(bom)]} canMark={can("tracker.prep")} />;
 
-  const hasActive = !!(q || month || scoped || hideDone || matPicked.size > 0 || prepFilter || (status && status !== "open"));
-  const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setStage(""); setCloseoutPick(""); setMatFilter(""); setHideDone(""); setPrepFilter(""); };
+  const hasActive = !!(q || month || week || scoped || hideDone || matPicked.size > 0 || prepFilter || (status && status !== "open"));
+  const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setWeek(""); setStage(""); setCloseoutPick(""); setMatFilter(""); setHideDone(""); setPrepFilter(""); };
   const activeFilters: TrackerFilter[] = [];
   if (q) activeFilters.push({ key: "q", label: "Search", value: q, onClear: () => setQ("") });
   if (month) activeFilters.push({ key: "month", label: "Plan month", value: month === "—" ? "No month" : month, onClear: () => setMonth("") });
+  if (week) activeFilters.push({ key: "week", label: "Week", value: weeks.find((o) => o.value === week)?.label ?? week, onClear: () => setWeek("") });
   if (status && status !== "open") activeFilters.push({ key: "status", label: "Status", value: status === "hold" ? "On hold" : status === "closed" ? "Closed" : "All", onClear: () => setStatus("") });
   for (const m of ENTRY_MATERIAL_STATES.filter((x) => matPicked.has(x))) activeFilters.push({ key: `mat-${m}`, label: "Material", value: MARK_WORDS[m], onClear: () => toggleMat(m) });
   for (const s of stageOpts.filter((o) => stages.includes(o.value))) activeFilters.push({ key: s.value, label: "Dept", value: s.label, onClear: () => toggleStage(s.value) });
@@ -764,6 +772,7 @@ export function MasterTrackerTable({
             ...(hasNoMonth ? [{ value: "—", label: "No month" }] : []),
           ]}
         />
+        {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
         {/* multi-pick dept toggle: show only the ticked stages' columns */}
         <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
           <span className="filter-label max-sm:hidden">Dept</span>

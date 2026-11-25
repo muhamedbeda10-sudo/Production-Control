@@ -137,6 +137,7 @@ export async function importMonthlyPlan(
         product: r.product,
         ospEncloser: r.ospEncloser,
         materialsRemarks: r.materialsRemarks,
+        planWeek: r.planWeek ?? null,
         source: sourceLabel,
         sheetMonth: sourceLabel,
         sheetRow: r.rowNum,
@@ -200,6 +201,8 @@ export async function importMonthlyPlan(
             product: r.product,
             ospEncloser: r.ospEncloser,
             materialsRemarks: r.materialsRemarks,
+            // a sheet with no WEEK column leaves the order's week alone
+            ...(r.planWeek !== undefined ? { planWeek: r.planWeek } : {}),
             ospCF: r.osp.CF,
             ospTC: r.osp.TC,
             ospTN: r.osp.TN,

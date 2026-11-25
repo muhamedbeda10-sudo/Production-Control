@@ -134,3 +134,37 @@ describe("the monthly plan import — add and update only", () => {
     expect(h.prisma.masterOrder.deleteMany).toHaveBeenCalledWith({ where: { mo: { in: oldMos.slice(1) } } });
   });
 });
+
+describe("the monthly plan import — the plan's WEEK column", () => {
+  function weekSheet(rows: [string, string][]): ArrayBuffer {
+    const aoa: unknown[][] = [
+      ["NOV LV"],
+      ["MO.", "WEEK", "BoM Ref.", "Customer", "Planned Qty", "Product"],
+      ...rows.map(([mo, week]) => [mo, week, "R2.3_IH", "SEC", 10, "FP 5W GI"]),
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "11-2026");
+    return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  }
+
+  it("stamps each new order with its week, a dash as none", async () => {
+    await importMonthlyPlan(weekSheet([["SF01/MO/N1", "Week 3"], ["SF01/MO/N2", "-"], ["SF01/MO/N3", "WEEK 1-3"]]), MONTH, false, "LV", "");
+    const data = h.prisma.masterOrder.createMany.mock.calls[0][0].data as { mo: string; planWeek: string | null }[];
+    expect(data.map((d) => [d.mo, d.planWeek])).toEqual([["SF01/MO/N1", "WEEK 3"], ["SF01/MO/N2", null], ["SF01/MO/N3", "WEEK 1-3"]]);
+  });
+
+  it("moves an order already in to the week the revision gives it", async () => {
+    h.prisma.masterOrder.findMany.mockResolvedValue([{ ...existing(oldMos[0]), planWeek: "WEEK 2" }]);
+    const r = await importMonthlyPlan(weekSheet([[oldMos[0], "WEEK 4"]]), MONTH, false, "LV", "");
+    expect(r.changes).toEqual([{ mo: oldMos[0], field: "Week", from: "WEEK 2", to: "WEEK 4" }]);
+    expect(h.prisma.masterOrder.update).toHaveBeenCalledWith(expect.objectContaining({ where: { mo: oldMos[0] }, data: expect.objectContaining({ planWeek: "WEEK 4" }) }));
+  });
+
+  it("leaves the week alone when the sheet has no WEEK column", async () => {
+    h.prisma.masterOrder.findMany.mockResolvedValue([{ ...existing(oldMos[0]), customer: "Old", planWeek: "WEEK 2" }]);
+    await importMonthlyPlan(sheet([oldMos[0]]), MONTH, false, "LV", "");
+    const update = h.prisma.masterOrder.update.mock.calls.find((c) => c[0].data.customer === "SEC");
+    expect(update).toBeDefined();
+    expect("planWeek" in update![0].data).toBe(false);
+  });
+});

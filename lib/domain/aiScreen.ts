@@ -15,6 +15,8 @@ const LABELS: Record<string, string> = {
   line: "Line shown",
   // Planning's component
   item: "Item",
+  // the Plan Tracker's week of the month (the plan's WEEK column)
+  week: "Plan week",
 };
 
 export interface AiPageContext {
@@ -53,7 +55,7 @@ export function captureAiPage(path: string, line: ProductLine, search: string, r
   }
   if (path === "/tracker" && params.get("view") !== "weekly") {
     const prefix = line === "LV" ? "lvtracker" : "tracker";
-    for (const key of ["q", "month", "product", "family", "status", "progress", "urgent", "deptStage"]) {
+    for (const key of ["q", "month", "product", "family", "status", "progress", "urgent", "deptStage", "week"]) {
       try {
         const value = read(`flt:${line}:${prefix}.${key}`);
         if (value) filters[key] = value;

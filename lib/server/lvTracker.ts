@@ -46,6 +46,8 @@ export interface LvTrackerRow {
   hold: HoldView;
   priority: boolean;
   months: string[];
+  /** The week of its month the plan puts it in (the sheet's WEEK column), or null. */
+  planWeek?: string | null;
   /** The Closed column: the order's Delivered when the column was opened plus the
    *  Close-out log rows born from its own paintings and ticked Done since —
    *  undefined when not read (only getLvTrackerWithCloseout reads it). */
@@ -77,6 +79,7 @@ export const getLvTracker = cache(async (): Promise<LvTrackerRow[]> => {
       achievement: o.planQty > 0 ? complete / o.planQty : null,
       status: o.status, hold: holdView(o), priority: o.priority,
       months: (o.months || o.source || "").split(",").map((s) => s.trim()).filter(Boolean),
+      planWeek: o.planWeek,
     };
   });
 });

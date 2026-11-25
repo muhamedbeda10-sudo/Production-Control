@@ -11,9 +11,9 @@ import type { ReadTool } from "./types";
 
 export const TRACKER_FILTER_SCHEMA: ObjectSchema = {
   type: "object", additionalProperties: false,
-  properties: Object.fromEntries(["q", "month", "status", "progress", "urgent", "product", "family", "deptStage"].map((key) => [key, {
+  properties: Object.fromEntries(["q", "month", "status", "progress", "urgent", "product", "family", "deptStage", "week"].map((key) => [key, {
     type: "string" as const, maxLength: 160,
-    description: key === "status" ? "open, closed, hold or all; default open" : key === "progress" ? "complete, inprogress or notstarted (LV aliases: done, partial, none)" : key === "deptStage" ? "TR card scope: comma-separated Cut,Welding,Painting,Delivered; last selected stage wins" : key === "urgent" ? "yes; LV also accepts no" : key === "family" ? "LV only: PNL or MB" : key === "product" ? "LV product, exactly as registered" : "The tracker's filter value; month is its exact plan label, or — for TR orders without a month",
+    description: key === "status" ? "open, closed, hold or all; default open" : key === "progress" ? "complete, inprogress or notstarted (LV aliases: done, partial, none)" : key === "deptStage" ? "TR card scope: comma-separated Cut,Welding,Painting,Delivered; last selected stage wins" : key === "urgent" ? "yes; LV also accepts no" : key === "family" ? "LV only: PNL or MB" : key === "product" ? "LV product, exactly as registered" : key === "week" ? "The plan's week of the month (both lines): WEEK 2 (also takes orders spread over a range covering it, e.g. WEEK 1-3), a label as written such as DEC, or none for orders with no week" : "The tracker's filter value; month is its exact plan label, or — for TR orders without a month",
   }])),
 };
 

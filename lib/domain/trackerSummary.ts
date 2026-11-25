@@ -1,14 +1,19 @@
 import { ITEMS, STAGE_DONE_WORD, TRACKER_STAGE_ORDER, finishDeptOf, isPaintExempt, stageValue, type Item, type TrackerStage } from "./constants";
 import { LV_STAGES, lvStageOf, type LvStage, type LvState } from "./lv";
 import type { ItemProgress } from "./trackerView";
+import { planWeekMatches } from "./planWeek";
 
 export interface TrackerFilters {
   q?: string; month?: string; status?: string; progress?: string; urgent?: string;
   product?: string; family?: string; deptStage?: string;
+  /** The plan's week (lib/domain/planWeek.ts): "WEEK 2" takes the orders of week 2 and of a range covering it. */
+  week?: string;
 }
 interface CommonRow {
   mo: string; bom: string; soi: string | null; customer: string | null; status: string;
   urgent: boolean; months: string[]; hold: { onHold: boolean };
+  /** The sheet's WEEK column — absent on a row that does not carry it. */
+  planWeek?: string | null;
   complete: number; remaining: number;
 }
 export interface MasterSummaryRow extends CommonRow {
@@ -63,6 +68,7 @@ export function filterMasterTracker<T extends MasterSummaryRow>(rows: readonly T
     else if (status !== "all" && r.status !== status) return false;
     if (needle && !`${r.mo} ${r.bom} ${r.soi ?? ""} ${r.customer ?? ""} ${r.kva ?? ""}`.toUpperCase().includes(needle)) return false;
     if (f.progress && masterProgress(r) !== f.progress) return false;
+    if (f.week && !planWeekMatches(r.planWeek, f.week)) return false;
     return f.urgent !== "yes" || r.urgent;
   });
 }
@@ -75,6 +81,7 @@ export function filterLvTracker<T extends LvSummaryRow>(rows: readonly T[], f: T
     if (f.family && r.family !== (f.family === "PNL" ? "" : f.family)) return false;
     if (needle && !`${r.mo} ${r.bom} ${r.soi ?? ""} ${r.fgCode ?? ""} ${r.secItem ?? ""} ${r.customer ?? ""}`.toUpperCase().includes(needle)) return false;
     if (f.product && r.product !== f.product) return false;
+    if (f.week && !planWeekMatches(r.planWeek, f.week)) return false;
     if (status === "hold") { if (!r.hold.onHold) return false; }
     else if (status !== "all" && r.status !== status) return false;
     if (f.urgent === "yes" && !r.urgent) return false;
