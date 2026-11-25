@@ -106,7 +106,8 @@ const MATCH_LOOK: Record<PhotoMatch, string> = {
 };
 const MATCH_WORD: Record<PhotoMatch, string> = { sure: "Matched", unsure: "Hard to read — check it", none: "No open MO or BOM" };
 
-export function PhotoOutputReader({ depts, line = "TR" }: { depts: string[]; line?: PhotoLine }) {
+/** `iconOnly`: the camera alone, its name in the tooltip (the Plan Tracker's bar). */
+export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { depts: string[]; line?: PhotoLine; iconOnly?: boolean }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const listId = useId();
@@ -216,13 +217,13 @@ export function PhotoOutputReader({ depts, line = "TR" }: { depts: string[]; lin
       <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => void pick(e.target.files)} aria-hidden tabIndex={-1} />
       <button
         type="button"
-        className="btn btn-secondary btn-sm whitespace-nowrap"
+        className={`btn btn-secondary btn-sm whitespace-nowrap ${iconOnly ? "!px-2" : ""}`}
         onClick={() => fileRef.current?.click()}
         disabled={reading}
         title="Photograph a department's production sheet — the AI (Opus) reads it, you check the rows, then save"
       >
         {reading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Camera size={14} aria-hidden />}
-        <span className="max-sm:sr-only">Read a photo</span>
+        <span className={iconOnly ? "sr-only" : "max-sm:sr-only"}>Read a photo</span>
       </button>
 
       {open && (

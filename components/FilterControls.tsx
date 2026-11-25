@@ -284,6 +284,7 @@ export function FilterBar({
   exportRows,
   last,
   lift = true,
+  wrapUp = false,
 }: {
   children: React.ReactNode;
   /** An optional first row above the filters: the view switch and search. */
@@ -302,6 +303,10 @@ export function FilterBar({
   last?: React.ReactNode;
   /** Off: the bar stays over its table even where the top bar has room for it. */
   lift?: boolean;
+  /** On: the bar always goes up into the top bar (a laptop up), the top bar
+   *  growing to a second row when the bar doesn't fit on one — every screen
+   *  shows it in the same place. */
+  wrapUp?: boolean;
 }) {
   const countText = (
     <span className="text-xs text-muted tabnum whitespace-nowrap" aria-live="polite">
@@ -319,7 +324,7 @@ export function FilterBar({
     // narrowed, and on the right the count and any action. A phone keeps the
     // view and the search in sight and folds the rest behind "Filters".
     return (
-      <LiftedBar className="no-print toolbar toolbar-row" lift={lift} retry={hasActive}>
+      <LiftedBar className="no-print toolbar toolbar-row" lift={lift} wrapUp={wrapUp} retry={hasActive}>
         {head}
         <PhoneFold active={hasActive}>
           {children}
@@ -337,7 +342,7 @@ export function FilterBar({
   return (
     // phones get one column — the search, then each filter the screen's
     // width, one under the other; ≥sm it flows as the usual inline bar
-    <LiftedBar className="no-print toolbar toolbar-row grid grid-cols-1 items-end sm:flex sm:items-center" lift={lift} retry={hasActive}>
+    <LiftedBar className="no-print toolbar toolbar-row grid grid-cols-1 items-end sm:flex sm:items-center" lift={lift} wrapUp={wrapUp} retry={hasActive}>
       {children}
       {showCount && <span className="col-span-full sm:col-span-1 sm:mr-auto">{countText}</span>}
       {hasActive && <span className={showCount ? "" : "sm:ml-auto"}>{reset}</span>}
@@ -362,14 +367,16 @@ function fitsSlot(el: HTMLElement, slot: HTMLElement): boolean {
  *  there, else back where the page draws it (just before `anchor`). Only DOM
  *  moves, read and written in one go, so nothing is painted in between; the
  *  element that had the focus (the search box, typing) keeps it. */
-function settle(el: HTMLElement, anchor: HTMLElement, st: Lift, retry: boolean, className?: string) {
+function settle(el: HTMLElement, anchor: HTMLElement, st: Lift, retry: boolean, className?: string, wrapUp = false) {
   const parent = anchor.parentNode;
   if (!parent) return;
   const was = el.isConnected ? st.up : null;
   if (className !== undefined && el.className !== className) el.className = className;
+  const wasWrapped = el.hasAttribute("data-wrap");
   const slot = document.getElementById("top-slot");
   const focused = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement : null;
   const down = () => {
+    el.removeAttribute("data-wrap");
     if (el.parentNode !== parent || el.nextSibling !== anchor) parent.insertBefore(el, anchor);
     st.up = false;
     st.downWidth = slot ? slot.getBoundingClientRect().width : 0;
@@ -377,6 +384,17 @@ function settle(el: HTMLElement, anchor: HTMLElement, st: Lift, retry: boolean, 
   // one bar up there at a time: a second one on the page stays over its table
   const taken = !!slot?.firstElementChild && slot.firstElementChild !== el;
   if (!slot || taken) down();
+  else if (wrapUp) {
+    // always up while the slot shows (a laptop up): one line when it fits,
+    // else the top bar takes a second row — measured on one line first
+    el.removeAttribute("data-wrap");
+    if (el.parentNode !== slot) slot.appendChild(el);
+    if (slot.getBoundingClientRect().width <= 0) down();
+    else {
+      st.up = true;
+      if (!fitsSlot(el, slot)) el.setAttribute("data-wrap", "");
+    }
+  }
   else if (st.up) { if (!fitsSlot(el, slot)) down(); }
   else if (retry || !el.isConnected || slot.getBoundingClientRect().width !== st.downWidth) {
     slot.appendChild(el);
@@ -385,7 +403,20 @@ function settle(el: HTMLElement, anchor: HTMLElement, st: Lift, retry: boolean, 
   }
   if (focused && document.activeElement !== focused) focused.focus({ preventScroll: true });
   // the page under it grew or shrank by the bar: the table filling the window measures again (components/TableFill)
-  if (was !== st.up) window.dispatchEvent(new Event(BAR_MOVED));
+  syncBarHeight(slot);
+  if (was !== st.up || wasWrapped !== el.hasAttribute("data-wrap")) window.dispatchEvent(new Event(BAR_MOVED));
+}
+
+/** The top bar on a second row (a wrapped bar up there): --bar-h follows its
+ *  real height, so the pages that fill the window under it (--page-fill) and
+ *  what sits under it still fit; back to the stylesheet's own otherwise. */
+function syncBarHeight(slot: HTMLElement | null) {
+  const top = slot?.closest<HTMLElement>(".app-top");
+  const root = document.documentElement.style;
+  if (top && slot?.querySelector(":scope > [data-wrap]")) {
+    const h = `${Math.ceil(top.getBoundingClientRect().height)}px`;
+    if (root.getPropertyValue("--bar-h") !== h) root.setProperty("--bar-h", h);
+  } else if (root.getPropertyValue("--bar-h")) root.removeProperty("--bar-h");
 }
 
 /** The filter bar's own element. Drawn in place until the page is live, then
@@ -398,7 +429,7 @@ const noSubscribe = () => () => {};
 
 /** Any page's one bar of filters and tools (a filter bar, a log's period and
  *  search): it moves up into the top bar while it fits there — see FilterBar. */
-export function LiftedBar({ className, lift = true, retry, children }: { className: string; lift?: boolean; retry?: unknown; children: React.ReactNode }) {
+export function LiftedBar({ className, lift = true, wrapUp = false, retry, children }: { className: string; lift?: boolean; wrapUp?: boolean; retry?: unknown; children: React.ReactNode }) {
   const anchor = useRef<HTMLSpanElement>(null);
   // the node the bar is drawn into once live — the server and the hydrating
   // pass draw it in place, as before
@@ -413,6 +444,7 @@ export function LiftedBar({ className, lift = true, retry, children }: { classNa
     if (!host) return;
     return () => {
       host.remove();
+      syncBarHeight(document.getElementById("top-slot"));
       st.current = { up: false, downWidth: -1 };
     };
   }, [host]);
@@ -423,7 +455,7 @@ export function LiftedBar({ className, lift = true, retry, children }: { classNa
     if (!host || !a) return;
     const changed = lastRetry.current !== retry;
     lastRetry.current = retry;
-    settle(host, a, st.current, changed, className);
+    settle(host, a, st.current, changed, className, wrapUp);
   });
 
   // the room changing (the window, the sidebar) or the bar's own width
@@ -435,12 +467,12 @@ export function LiftedBar({ className, lift = true, retry, children }: { classNa
     if (!host || !a || !slot) return;
     let frame = 0;
     const obs = new ResizeObserver(() => {
-      if (!frame) frame = requestAnimationFrame(() => { frame = 0; settle(host, a, st.current, false); });
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; settle(host, a, st.current, false, undefined, wrapUp); });
     });
     obs.observe(slot);
     obs.observe(host);
     return () => { obs.disconnect(); cancelAnimationFrame(frame); };
-  }, [host]);
+  }, [host, wrapUp]);
 
   return (
     <>
