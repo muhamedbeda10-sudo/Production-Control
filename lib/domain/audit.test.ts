@@ -25,7 +25,7 @@ describe("auditLine — the floor's records", () => {
   });
 });
 
-describe("auditLine — orders, the Close-out log, returns", () => {
+describe("auditLine — orders, the Closing page, returns", () => {
   const order = { id: 1, mo: "MO-1", planQty: 10, status: "open", holdAt: null, remarks: null, urgent: false };
 
   it("names an order's close, reopen and hold", () => {
@@ -41,8 +41,8 @@ describe("auditLine — orders, the Close-out log, returns", () => {
   });
 
   it("reads a close-out row, a note and a return", () => {
-    expect(auditLine(row({ table: "CloseoutEntry", action: "delete", before: { product: "Tank", qty: 3 } })).what).toBe("Deleted the Close-out log row — Tank × 3");
-    expect(auditLine(row({ table: "CloseoutNote", after: { text: "waiting for steel" } })).what).toBe("Added a close-out log note: “waiting for steel”");
+    expect(auditLine(row({ table: "CloseoutEntry", action: "delete", before: { product: "Tank", qty: 3 } })).what).toBe("Deleted the Closing row — Tank × 3");
+    expect(auditLine(row({ table: "CloseoutNote", after: { text: "waiting for steel" } })).what).toBe("Added a closing note: “waiting for steel”");
     const ret = { qty: 2, item: "TN", fromDept: "Painting", toDept: "Welding", status: "open" };
     expect(auditLine(row({ table: "ReturnEntry", after: ret })).what).toBe("Returned 2 × TN from Painting to Welding");
     expect(auditLine(row({ table: "ReturnEntry", action: "update", changed: ["status"], before: ret, after: { ...ret, status: "resolved" } })).what).toBe("Re-delivered the return — 2 × TN from Painting to Welding");
@@ -76,7 +76,7 @@ describe("auditLine — accounts", () => {
 });
 
 describe("putting a deleted row back", () => {
-  it("offers it for the floor's records — a typed Delivered row too —, orders and the Close-out log — not a return's rows or an account", () => {
+  it("offers it for the floor's records — a typed Delivered row too —, orders and the Closing page — not a return's rows or an account", () => {
     expect(restoreRefusal("HandoverEntry", { ...ledger, source: "manual" })).toBeNull();
     expect(restoreRefusal("MasterOrder", { id: 1, mo: "MO-1" })).toBeNull();
     expect(restoreRefusal("CloseoutEntry", { id: 4 })).toBeNull();

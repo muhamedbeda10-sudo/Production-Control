@@ -173,7 +173,7 @@ export async function restoreDeleted(auditId: number): Promise<RestoreOutcome> {
           const entryId = int(before.entryId);
           if (await tx.closeoutNote.findUnique({ where: { id }, select: { id: true } })) throw new UserError(GONE);
           if (entryId === null || !(await tx.closeoutEntry.findUnique({ where: { id: entryId }, select: { id: true } }))) {
-            throw new UserError("The Close-out log row this note was on is gone — put the row back first.");
+            throw new UserError("The Closing row this note was on is gone — put the row back first.");
           }
           await tx.closeoutNote.create({ data: dataOf("CloseoutNote", before) as Prisma.CloseoutNoteUncheckedCreateInput });
         }

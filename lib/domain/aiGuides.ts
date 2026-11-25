@@ -22,7 +22,7 @@ export const AI_GUIDE_TOPICS: Readonly<Record<Exclude<AiDomain, "core">, string>
   floor:
     "the Floor's worklists and where each stage is recorded, machine stops, the data guard, shifts and workers",
   material:
-    "steel and the nesting (MATERIAL) sheet, its history, an MO's material, the close-out log (kept by hand)",
+    "steel and the nesting (MATERIAL) sheet, its history, an MO's material, the Closing page (what waits to be closed on the ERP, kept by hand)",
 };
 
 export type AiGuideName = keyof typeof AI_GUIDE_TOPICS;

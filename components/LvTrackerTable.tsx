@@ -5,7 +5,7 @@ import { LineSwitch } from "@/components/LineSwitch";
 import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { X, Check, ChevronRight, Circle, CircleDot, CornerDownRight, Hash, Pause, PencilLine, PencilRuler, Play, RotateCcw, History, Search, Star, EyeOff } from "lucide-react";
+import { X, Check, ChevronRight, Circle, CircleDot, CornerDownRight, Pause, PencilLine, PencilRuler, Play, RotateCcw, History, Search, Star, EyeOff } from "lucide-react";
 import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
 import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter } from "@/components/FilterControls";
@@ -19,7 +19,7 @@ import { PageLink } from "@/components/PageLink";
 import { IconTag } from "@/components/Badge";
 import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, useColumns } from "@/components/TrackerColumns";
 import { recordLvTotal, setMeterBoxKind } from "@/app/lv/actions";
-import { setOrderHold, setOrderPriority, setOrderQty, setOrderStatus } from "@/app/orders/actions";
+import { setOrderHold, setOrderPriority, setOrderStatus } from "@/app/orders/actions";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { OrderEditModal } from "@/components/OrderEditModal";
@@ -102,7 +102,7 @@ const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
 
 type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: string; members: LvTrackerRow[] };
 
-export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty = false, canPriority = false, prefs = {}, head, seeCloseout = true, isAdmin = false, prepMarks = {}, canPrep = false, barTools = null, editableStages = [] }: {
+export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPriority = false, prefs = {}, head, seeCloseout = true, canEdit = false, prepMarks = {}, canPrep = false, barTools = null, editableStages = [] }: {
   /** The filter bar's tools: "Read a photo" and the daily report's upload, for whom they are open. */
   barTools?: React.ReactNode;
   /** The stages this person types here — every one for whom holds the Plan
@@ -115,16 +115,16 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
   /** The Closed column, switched off per account on Users & Permissions
    *  (lib/domain/tabs.ts — TRACKER_PARTS). */
   seeCloseout?: boolean;
-  /** An admin edits any order from its right-click menu (components/OrderEditModal.tsx). */
-  isAdmin?: boolean;
+  /** The account may open "Edit order" — the one place an order's data, its Required and its
+   *  Closed (Odoo) quantities are edited (components/OrderEditModal.tsx). */
+  canEdit?: boolean;
   rows: LvTrackerRow[];
   /** Whether `rows` carries the closed orders too (asked for with ?closed=1). */
   hasClosed: boolean;
   /** How many closed orders there are, sent or not. */
   closedTotal: number;
   canStatus: boolean;
-  /** The panels' own order keys: the required quantity (lv.qty) and the priority flag (lv.priority). */
-  canQty?: boolean;
+  /** The panels' priority flag (lv.priority). */
   canPriority?: boolean;
   /** This account's saved view settings (the folded columns). */
   prefs?: UserPrefs;
@@ -410,18 +410,9 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
     fd.set("priority", String(priority));
     run(setOrderPriority, fd);
   }
-  // the order's required quantity, typed in the menu's box
-  function setQty(mo: string, text: string) {
-    const qty = Number(text);
-    if (!Number.isInteger(qty) || qty <= 0) { setMsg({ text: "Enter a whole number of panels greater than zero.", ok: false }); return; }
-    const fd = new FormData();
-    fd.set("mo", mo);
-    fd.set("qty", String(qty));
-    run(setOrderQty, fd);
-  }
   // the order whose history is open (right-click → History)
   const [historyOf, setHistoryOf] = useState<string | null>(null);
-  // the order open in "Edit order" (right-click, admins)
+  // the order open in "Edit order" (right-click, or a click on its Required)
   const [editOf, setEditOf] = useState<string | null>(null);
   function menuEntries(t: MenuTarget): MenuEntry[] {
     if (t.kind === "group") {
@@ -455,7 +446,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
     const r = t.row;
     const closed = r.status === "closed";
     const e: MenuEntry[] = [{ heading: r.mo }];
-    if (isAdmin) e.push({ key: "edit", icon: PencilLine, label: "Edit order…", hint: "Every field of the order, the MO included", onSelect: () => setEditOf(r.mo) }, { sep: true });
+    if (canEdit) e.push({ key: "edit", icon: PencilLine, label: "Edit order…", hint: "The order's data, its Required and Closed (Odoo) quantities", onSelect: () => setEditOf(r.mo) }, { sep: true });
     if (canStatus) {
       if (r.hold.onHold) e.push({ key: "release", icon: Play, label: "Release hold", hint: holdLabel(r.hold), onSelect: () => setHold([r.mo], false) });
       else e.push({ key: "hold", icon: Pause, label: "Put on hold", disabled: closed, hint: closed ? "A closed order cannot be held — reopen it first" : "Pauses the order: it stays here, yellow, leaves every stage's worklist, and nothing is recorded on it until released", prompt: { placeholder: "Reason (optional) — e.g. waiting for enclosure", submit: "Hold", onSubmit: (note) => setHold([r.mo], true, note) } });
@@ -465,9 +456,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
         : { key: "close", icon: Check, label: "Close order", hint: "It leaves the open screens; the log is untouched", onSelect: () => void changeStatus(r, "closed") });
       e.push({ sep: true });
     }
-    if ((canPriority || canQty) && !closed) {
-      if (canPriority) e.push({ key: "prio", icon: Star, label: r.priority ? "Remove priority flag" : "Flag as priority", hint: "A priority order comes first on the panels' Floor pages", onSelect: () => setPriority([r.mo], !r.priority) });
-      if (canQty) e.push({ key: "qty", icon: Hash, label: "Change required quantity", hint: `Required now: ${r.state.required} — e.g. a confirmed decrease from a monthly revision`, prompt: { placeholder: `New quantity (now ${r.state.required})`, submit: "Save", onSubmit: (text) => setQty(r.mo, text) } });
+    if (canPriority && !closed) {
+      e.push({ key: "prio", icon: Star, label: r.priority ? "Remove priority flag" : "Flag as priority", hint: "A priority order comes first on the panels' Floor pages", onSelect: () => setPriority([r.mo], !r.priority) });
       e.push({ sep: true });
     }
     // made part by part (a double / single meter box, a USS panel's skid and
@@ -579,7 +569,13 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
         {show("product") && <td className="p-2 text-center"><span className="pill pill-muted">{r.product ?? "—"}</span></td>}
         {show("sec") && <td className="p-2 text-xs whitespace-nowrap tabnum text-muted">{r.secItem ?? "—"}</td>}
         {show("week") && <td className="p-2 text-xs text-center whitespace-nowrap">{r.planWeek ?? <span className="text-muted">—</span>}</td>}
-        {show("required") && <td className="p-2 text-center font-bold tabnum stick stick-end req-col" style={idLayout.req}>{r.state.required}</td>}
+        {show("required") && (
+          <td className="p-2 text-center font-bold tabnum stick stick-end req-col" style={idLayout.req}>
+            {canEdit
+              ? <button type="button" className="tabnum font-bold hover:underline" title="Edit the order — its Required quantity is changed in Edit order" onClick={() => setEditOf(r.mo)}>{r.state.required}</button>
+              : r.state.required}
+          </td>
+        )}
         {stages.map((stage) => (
           <Fragment key={stage}>
             {cell(`${r.mo}|${stage}`, lvStageOf(r.state, stage), r.state.required, { held, urgent: r.urgent, bottleneck: bn === stage, whole: !!r.parts }, stage, (t) => saveTotal(r.mo, LV_ITEM, stage, lvStageOf(r.state, stage), t))}
@@ -738,7 +734,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canQty
                 {s === "Punching" && <th className="p-2" title={`${LV_STAGE_LABEL[LV_PRESS]} — only a meter box's Box assy and Bottom cover assy are pressed after their punch, ${lvFloorRecordedWords(LV_PRESS)}; bending takes what is pressed. Every other row is hatched`}>{LV_STAGE_SHORT[LV_PRESS]}</th>}
                 </Fragment>
               ))}
-              {showCloseout && <th className="p-2 closeout-col" title="Closed — each order's Delivered when this column was opened, plus the Close-out log rows born from its paintings and ticked Done since">Closed<SheetButton col="closeout" name="Closed" /></th>}
+              {showCloseout && <th className="p-2 closeout-col" title="Closed — each order's Delivered when this column was opened, plus the Closing rows born from its paintings and ticked Done since">Closed<SheetButton col="closeout" name="Closed" /></th>}
               {show("left") && <th className="p-2 border-l border-border-strong" title="Required − painted">Left<SheetButton col="left" name="Left" /></th>}
               {show("pct") && (
                 <th className="p-1" title="Painted ÷ required">

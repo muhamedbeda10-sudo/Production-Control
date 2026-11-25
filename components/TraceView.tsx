@@ -71,7 +71,7 @@ export function TraceView({ t, planNo, view = "", material, closeout = true }: {
 
   const tabs: { key: RecordTab; label: string; icon: React.ReactNode; count?: number }[] = [
     { key: "ledger", label: "Ledger — every record of the floor", icon: <ScrollText size={14} aria-hidden />, count: t.ledgerCount },
-    ...(closeout ? [{ key: "closeout" as const, label: "On Close-out — the closings on the Close-out log", icon: <Boxes size={14} aria-hidden />, count: t.closeout.length }] : []),
+    ...(closeout ? [{ key: "closeout" as const, label: "On Close-out — its closing rows, waiting or closed on the ERP", icon: <Boxes size={14} aria-hidden />, count: t.closeout.length }] : []),
     ...(material ? [{ key: "material" as const, label: "Material — the figures per order", icon: <BrickWall size={14} aria-hidden /> }] : []),
     { key: "orders", label: "Plan orders — the plans it was planned in", icon: <CalendarRange size={14} aria-hidden />, count: t.orders.length },
   ];
@@ -558,7 +558,7 @@ function OnCloseout({ rows }: { rows: TraceCloseoutRow[] }) {
         )}
       </div>
       {rows.length === 0 ? (
-        <p className="px-5 py-4 text-sm text-muted text-center">Not on the Close-out log yet.</p>
+        <p className="px-5 py-4 text-sm text-muted text-center">No closing row yet.</p>
       ) : (
         <TableFrame sheet={sheet}>
           <table className="w-full text-sm border-collapse">
@@ -579,7 +579,7 @@ function OnCloseout({ rows }: { rows: TraceCloseoutRow[] }) {
                 <tr key={r.id} className="border-t border-border/40 hover:bg-brand-light/20">
                   <td className="px-4 py-2 tabnum ltr whitespace-nowrap">{formatDate(r.dateISO)}</td>
                   <td className="px-4 py-2 whitespace-nowrap"><b>{r.item || "—"}</b> <span className="text-muted text-xs">{r.product}</span></td>
-                  <td className="px-4 py-2 ltr font-bold whitespace-nowrap select-all">{r.closeoutMo || <IconTag kind="needsMo" />}</td>
+                  <td className="px-4 py-2 ltr font-bold whitespace-nowrap select-all">{r.closeoutMo || (r.done ? <span className="text-muted font-normal" title="Closed with no ERP MO typed — a quantity typed on the Plan Tracker's Edit order">—</span> : <IconTag kind="needsMo" />)}</td>
                   <td className="px-4 py-2 ltr text-xs text-muted whitespace-nowrap">{r.fgCode || "—"}</td>
                   <td className="px-4 py-2 text-end tabnum font-bold">{r.qty}</td>
                   <td className="px-4 py-2"><Chip tone={r.done ? "ok" : r.status === "Blocked" ? "bad" : r.status === "Cancelled" ? "muted" : "warn"}>{r.status}</Chip></td>

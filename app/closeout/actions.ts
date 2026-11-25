@@ -28,6 +28,8 @@ export interface CloseoutActionResult {
 function revalidateCloseout() {
   revalidatePath("/closeout");
   revalidatePath("/tracker");
+  // a row ticked Done leaves this page for the Daily log; one opened again comes back
+  revalidatePath("/handover");
 }
 
 // The tab shows both product lines at once: a write is guarded by the ERP

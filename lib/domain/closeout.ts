@@ -219,7 +219,8 @@ export function parseStoredCloseoutFilters(raw: string | null, fallback: Closeou
   return {
     q: str("q", 200),
     product: str("product", 200),
-    status: str("status", 100),
+    // a Done status kept by an older visit shows nothing here any more (the closed rows are the Daily log's): lifted
+    status: isDoneStatus(str("status", 100)) ? fallback.status : str("status", 100),
     notes: pick(o.notes, CLOSEOUT_NOTE_FILTERS, fallback.notes),
     mo: pick(o.mo, CLOSEOUT_MO_FILTERS, fallback.mo),
     closed: pick(o.closed, CLOSEOUT_CLOSED_FILTERS, fallback.closed),
@@ -394,6 +395,13 @@ export function filterCloseoutEntries(entries: CloseoutEntryView[], f: CloseoutF
     }
     return true;
   });
+}
+
+/** The rows the Closing page lists before its filters: the ones not cancelled —
+ *  a cancelled row waits on nobody — unless the Status filter asks for a status
+ *  by name (so a cancelled row can still be found, and opened again). */
+export function visibleCloseoutEntries<T extends Pick<CloseoutEntryView, "status">>(entries: readonly T[], f: Pick<CloseoutFilters, "status">): T[] {
+  return f.status ? [...entries] : entries.filter((e) => !isCancelledStatus(e.status));
 }
 
 // ---- the log's period: one day, a from..to range, or every day ----

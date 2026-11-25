@@ -59,7 +59,7 @@ describe("spreadLooseOutput", () => {
     expect(h.mirror).toHaveBeenCalledTimes(1);
   });
 
-  it("gives a share no Close-out log row when the row it came from had none", async () => {
+  it("gives a share no Closing row when the row it came from had none", async () => {
     h.tx.handoverEntry.findMany.mockResolvedValue([loose(2, "Cut", 14)]);
     await spreadLooseOutput("B", "Planner", () => true);
     expect(h.tx.handoverEntry.create).toHaveBeenCalledTimes(1);

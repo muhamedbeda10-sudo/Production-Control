@@ -58,7 +58,7 @@ export function planLooseRows(rows: readonly LooseRow[], members: ReadonlyMap<st
     const spread = spreadOverGroup(list.map((m) => ({ mo: m.mo, capAdd: capsFor(m.state, r.dept).add, capSub: 0 })), r.qty);
     if (spread.alloc.length === 0) { plan.push({ id: r.id, kind: "skip", reason: "no open order has room for it at this stage" }); continue; }
     if (r.closeoutWorked && (spread.alloc.length > 1 || spread.left > 0)) {
-      plan.push({ id: r.id, kind: "skip", reason: "its Close-out log row is already worked — it can only move whole onto one MO" });
+      plan.push({ id: r.id, kind: "skip", reason: "its Closing row is already worked — it can only move whole onto one MO" });
       continue;
     }
     for (const a of spread.alloc) {

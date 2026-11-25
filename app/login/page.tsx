@@ -24,7 +24,7 @@ export default async function LoginPage() {
           <ul className="login-points">
             <li>Weekly and monthly plans, order by order</li>
             <li>Every department&apos;s output, shift by shift</li>
-            <li>Material and the close-out log</li>
+            <li>Material and Closing</li>
           </ul>
         </div>
         <p className="login-foot">Arabian Transformers Co.</p>

@@ -66,7 +66,7 @@ describe("the Closed column on the Plan Tracker screen", () => {
     expect(html).not.toContain("planned before");
   });
 
-  it("links a figure to the Close-out log only for whom that tab is on", () => {
+  it("links a figure to the Closing page only for whom that tab is on", () => {
     expect(render()).not.toContain('href="/closeout');
   });
 

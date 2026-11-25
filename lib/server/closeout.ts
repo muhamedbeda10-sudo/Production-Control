@@ -8,6 +8,9 @@ import { STATUS_TONE_WORDS, blockedItem, isDoneStatus, closeoutRowBom, closeoutR
 import { pairMaterialStates } from "@/lib/server/moMaterial";
 import { hasMaterialPart } from "@/lib/domain/moMaterial";
 
+/** Every row not closed on the ERP yet — the Done words in any case (statusTone). */
+const NOT_DONE = { NOT: { OR: STATUS_TONE_WORDS.ok.map((w) => ({ status: { equals: w, mode: "insensitive" as const } })) } };
+
 export interface CloseoutPageData {
   entries: CloseoutEntryView[];
   /** Every day that has at least one row — the day picker's quick jumps. */
@@ -16,19 +19,21 @@ export interface CloseoutPageData {
   knownSois: string[];
   /** The registry's BOM(s) per SOI — the transformer a row's SOI is for. */
   soiBoms: Record<string, string[]>;
-  /** The WHOLE log, not just the day on screen: how many rows it holds and how
-   *  many are still not closed. The tab opens on one day, so without this a
+  /** The WHOLE page, not just the day on screen: how many rows are not closed
+   *  yet (the Done ones are the Daily log's) and how many of them still wait on someone. The tab opens on one day, so without this a
    *  row logged last week reads as lost — it says what is off-screen. */
   totalRows: number;
   openRows: number;
 }
 
-/** The tab for one day, a from..to range (both days included), or every day. */
+/** The rows not closed on the ERP yet — of one day, a from..to range (both days included), or every day. */
 export async function getCloseoutData(scope: CloseoutScope, opts: { material?: boolean } = {}): Promise<CloseoutPageData> {
   const DAY_MS = 24 * 60 * 60 * 1000;
   const from = scope.kind === "day" ? parseISODate(scope.iso) : scope.kind === "range" ? parseISODate(scope.from) : null;
   const to = scope.kind === "day" ? parseISODate(scope.iso) : scope.kind === "range" ? parseISODate(scope.to) : null;
-  const where = from && to ? { date: { gte: from, lt: new Date(to.getTime() + DAY_MS) } } : undefined;
+  // the page lists what still waits on the ERP: a row ticked Done has left it for
+  // the Daily log (lib/server/handover.ts — getRecentOdooClosings)
+  const where = { ...NOT_DONE, ...(from && to ? { date: { gte: from, lt: new Date(to.getTime() + DAY_MS) } } : {}) };
 
   // both product lines together — each row carries its own
   const [rows, dayRows, orders, totalRows, byStatus] = await Promise.all([
@@ -39,13 +44,13 @@ export async function getCloseoutData(scope: CloseoutScope, opts: { material?: b
       include: { notes: { orderBy: { id: "desc" } } },
     }).then(withRootLedgers),
     // grouped in SQL: `distinct` would read every row and dedupe in memory
-    prisma.closeoutEntry.groupBy({ by: ["date"], orderBy: { date: "desc" } }),
+    prisma.closeoutEntry.groupBy({ by: ["date"], where: NOT_DONE, orderBy: { date: "desc" } }),
     prisma.masterOrder.findMany({ select: { soi: true, bom: true } }),
-    prisma.closeoutEntry.count(),
+    prisma.closeoutEntry.count({ where: NOT_DONE }),
     // grouped and judged in JS, so "off-screen, still open" counts a status
     // exactly the way the rows on screen are coloured
-    prisma.closeoutEntry.groupBy({ by: ["status"], _count: { _all: true } }),
-  ]);
+    prisma.closeoutEntry.groupBy({ by: ["status"], where: NOT_DONE, _count: { _all: true } }),
+  ]).then(([all, ...rest]) => [all.filter((r) => !isDoneStatus(r.status)), ...rest] as const);
 
   const soiBoms = soiIndex(orders);
 
@@ -71,7 +76,9 @@ export async function getCloseoutData(scope: CloseoutScope, opts: { material?: b
     : null;
 
   const entries: CloseoutEntryView[] = rows.map((r) => ({
-    mo: r.ledgerId !== null ? (moOfLedger.get(r.ledgerId) ?? null) : null,
+    // the order its closing names — or, with no closing behind it (typed on the Plan Tracker's
+    // Edit order; a Done row whose closing was deleted), the order kept on the row
+    mo: (r.ledgerId !== null ? moOfLedger.get(r.ledgerId) : null) ?? ((r.orderMo ?? "").trim().toUpperCase() || null),
     line: r.line,
     splitFromId: r.splitFromId,
     id: r.id,
@@ -103,7 +110,7 @@ export async function getCloseoutData(scope: CloseoutScope, opts: { material?: b
     knownSois: uniq(orders.map((o) => o.soi)),
     soiBoms,
     totalRows,
-    openRows: byStatus.reduce((n, g) => n + (isDoneStatus(g.status) ? 0 : g._count._all), 0),
+    openRows: byStatus.reduce((n, g) => n + (waitsOnSomeone(g.status) ? g._count._all : 0), 0),
   };
 }
 

@@ -133,7 +133,7 @@ describe("the transformers' Delivered key", () => {
     expect([...parsePerms(key)]).toEqual([key]);
   });
 
-  it("keeps the Close-out log's keys and drops unknown keys", () => {
+  it("keeps the Closing page's keys and drops unknown keys", () => {
     expect([...parsePerms("closeout.edit,lv.closeout,nope")].sort()).toEqual(["closeout.edit", "lv.closeout"]);
     expect(linePermKey("TR", "closeout")).toBe("closeout.edit");
     expect(linePermKey("LV", "closeout")).toBe("lv.closeout");

@@ -62,8 +62,8 @@ export interface AuditLine {
 export const AUDIT_TABLE_LABEL: Record<string, string> = {
   HandoverEntry: "Daily log record",
   MasterOrder: "Order",
-  CloseoutEntry: "Close-out log row",
-  CloseoutNote: "Close-out log note",
+  CloseoutEntry: "Closing row",
+  CloseoutNote: "Closing note",
   ReturnEntry: "Return",
   User: "Account",
   Role: "Role",
@@ -161,8 +161,8 @@ function sentence(r: AuditRow): string {
   if (r.action === "insert" && r.via === VIA_RESTORE) {
     if (r.table === "HandoverEntry") return `Put back the record of ${pieces(row)} (${show("date", row?.date)})`;
     if (r.table === "MasterOrder") return "Put the order back";
-    if (r.table === "CloseoutEntry") return `Put back the Close-out log row — ${str(row, "product")} × ${formatQty(num(row, "qty"))}`;
-    return `Put back ${thing === "Close-out log note" ? "a close-out log note" : `the ${thing.toLowerCase()}`}${str(row, "text") ? `: “${str(row, "text").slice(0, 120)}”` : ""}`;
+    if (r.table === "CloseoutEntry") return `Put back the Closing row — ${str(row, "product")} × ${formatQty(num(row, "qty"))}`;
+    return `Put back ${thing === "Closing note" ? "a closing note" : `the ${thing.toLowerCase()}`}${str(row, "text") ? `: “${str(row, "text").slice(0, 120)}”` : ""}`;
   }
   if (r.table === "HandoverEntry") {
     if (r.action === "insert") return num(row, "qty") < 0 ? `Took back ${pieces(row)}` : `Recorded ${pieces(row)}`;
@@ -178,13 +178,13 @@ function sentence(r: AuditRow): string {
   }
   if (r.table === "CloseoutEntry") {
     const of = `${str(row, "product")} × ${formatQty(num(row, "qty"))}`;
-    if (r.action === "insert") return `Added the Close-out log row — ${of}`;
-    if (r.action === "delete") return `Deleted the Close-out log row — ${of}`;
-    return `Changed the Close-out log row — ${of}`;
+    if (r.action === "insert") return `Added the Closing row — ${of}`;
+    if (r.action === "delete") return `Deleted the Closing row — ${of}`;
+    return `Changed the Closing row — ${of}`;
   }
   if (r.table === "CloseoutNote") {
     const text = str(row, "text");
-    return `${r.action === "insert" ? "Added" : r.action === "delete" ? "Deleted" : "Rewrote"} a close-out log note${text ? `: “${text.length > 120 ? `${text.slice(0, 120)}…` : text}”` : ""}`;
+    return `${r.action === "insert" ? "Added" : r.action === "delete" ? "Deleted" : "Rewrote"} a closing note${text ? `: “${text.length > 120 ? `${text.slice(0, 120)}…` : text}”` : ""}`;
   }
   if (r.table === "ReturnEntry") {
     const of = `${formatQty(num(row, "qty"))} × ${str(row, "item")} from ${deptLabel(str(row, "fromDept"))} to ${deptLabel(str(row, "toDept"))}`;

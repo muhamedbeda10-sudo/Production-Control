@@ -82,7 +82,7 @@ describe("takeBackRecorded — a correction on a closing", () => {
   });
 });
 
-describe("settleLvBoxRows — the boxes a part's take-back un-closes on the Close-out log", () => {
+describe("settleLvBoxRows — the boxes a part's take-back un-closes on the Closing page", () => {
   type Closeout = { id: number; qty: number; closeoutMo: string; status: string; notes: number };
   const OPEN = "MO to be close";
   /** The order's rows born of its paintings, newest first, and the rows split off them. */
@@ -141,7 +141,7 @@ describe("settleLvBoxRows — the boxes a part's take-back un-closes on the Clos
   it("refuses when only rows closed on the ERP hold the difference", async () => {
     painted(2);
     const { tx, updates, deletes } = boxTx([{ id: 30, qty: 5, closeoutMo: "SF01/MO/1", status: "Done", notes: 0 }]);
-    await expect(settleLvBoxRows(tx as never, "M-1")).rejects.toThrow(/The Close-out log has 5 of M-1 closed, and only 2 would still be painted in every part — the rest of its rows are already closed on the ERP/);
+    await expect(settleLvBoxRows(tx as never, "M-1")).rejects.toThrow(/M-1 has 5 on its closing rows, and only 2 would still be painted in every part — the rest of its rows are already closed on the ERP/);
     expect(updates).toEqual([]);
     expect(deletes).toEqual([]);
   });

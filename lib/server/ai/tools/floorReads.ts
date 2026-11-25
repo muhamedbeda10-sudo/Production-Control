@@ -276,13 +276,13 @@ const OPEN_KINDS = ["toClose", "needsMo", "both"] as const;
 export const getCloseoutOpenRowsTool: ReadTool<{ kind?: (typeof OPEN_KINDS)[number] }> = {
   kind: "read",
   name: "get_closeout_open_rows",
-  title: "Reading the Close-out log's open rows",
+  title: "Reading the Closing page's open rows",
   cacheable: true,
   tabs: ["closeout"],
   description:
-    "The Close-out log's rows still open, both lines, oldest first — the log is kept by hand and the app does not read the ERP: the rows that NEED AN MO (born from a painting or core shot-blast closing with no ERP MO typed yet — the person types it on the log) and the rows TO CLOSE (they have their MO and are not Done, Blocked or Cancelled yet — the office closes the MO on the ERP, then the person marks the row Done on the log). Each row: its id, line, day, SOI, BOM, product, ERP MO, qty, status, where it came from (painting / shotblast; manual or import on old rows) and its notes' count with the latest note. Asked what waits on the log, read this; never say an MO is closed on the ERP — only the person knows.",
+    "The Closing page's rows still open, both lines, oldest first — the log is kept by hand and the app does not read the ERP: the rows that NEED AN MO (born from a painting or core shot-blast closing with no ERP MO typed yet — the person types it on the log) and the rows TO CLOSE (they have their MO and are not Done, Blocked or Cancelled yet — the office closes the MO on the ERP, then the person marks the row Done on the page, and it moves to the Daily log under Closed (Odoo)). Each row: its id, line, day, SOI, BOM, product, ERP MO, qty, status, where it came from (painting / shotblast; manual or import on old rows) and its notes' count with the latest note. Asked what waits on the log, read this; never say an MO is closed on the ERP — only the person knows.",
   schema: { type: "object", properties: { kind: { type: "string", enum: OPEN_KINDS, description: "Which list — both by default." } }, additionalProperties: false },
-  status: () => "Reading the Close-out log's open rows",
+  status: () => "Reading the Closing page's open rows",
   async run(i) {
     const kind = i.kind ?? "both";
     const [toClose, needsMo] = await Promise.all([kind === "needsMo" ? [] : getOpenCloseoutRows("toClose"), kind === "toClose" ? [] : getOpenCloseoutRows("needsMo")]);
@@ -301,7 +301,7 @@ export const getCloseoutOpenRowsTool: ReadTool<{ kind?: (typeof OPEN_KINDS)[numb
         ...(kind !== "needsMo" ? { toClose: { count: toClose.length, ...capped(toClose, row) } } : {}),
         ...(kind !== "toClose" ? { needsMo: { count: needsMo.length, ...capped(needsMo, row) } } : {}),
       }),
-      links: [{ label: "Closed log", href: "/closeout?day=all" }],
+      links: [{ label: "Closing", href: "/closeout?day=all" }],
     };
   },
 };

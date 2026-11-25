@@ -8,6 +8,7 @@ import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/au
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
 import { trackerWeekNeed } from "@/lib/domain/weeklyPlanView";
 import { TRACKER_EDIT_ALL, linePermKey } from "@/lib/domain/permissions";
+import { mayEditOrders } from "@/lib/server/orderEditRights";
 import { DEPTS, DELIVERED_STAGE } from "@/lib/domain/constants";
 import { LV_STAGES, LV_PRESS, LV_DELIVERED } from "@/lib/domain/lv";
 import { getLooseOutput } from "@/lib/server/looseOutput";
@@ -94,10 +95,9 @@ export default async function TrackerPage({
           prepMarks={lvPrep}
           canPrep={!!user && hasPerm(user, linePermKey("LV", "prep"))}
           canStatus={!!user && hasPerm(user, linePermKey("LV", "status"))}
-          canQty={!!user && hasPerm(user, linePermKey("LV", "qty"))}
           canPriority={!!user && hasPerm(user, linePermKey("LV", "priority"))}
           seeCloseout={sees.closeout}
-          isAdmin={!!user?.isAdmin}
+          canEdit={mayEditOrders(user, "LV")}
           prefs={lvPrefs}
           barTools={await barToolsFor(user, "LV")}
           editableStages={user && hasPerm(user, TRACKER_EDIT_ALL) ? [...LV_STAGES, LV_PRESS, LV_DELIVERED] : []}
@@ -125,7 +125,7 @@ export default async function TrackerPage({
           lineSwitch={<LineSwitch />}
           seeCloseout={sees.closeout}
           seeDelivered={sees.delivered}
-          isAdmin={!!(await getCurrentUser())?.isAdmin}
+          canEdit={mayEditOrders(await getCurrentUser(), "TR")}
           prepMarks={prepMarks}
         />
       </>
@@ -151,7 +151,7 @@ export default async function TrackerPage({
         materialMarks={materialMarks}
         prepMarks={prepMarks}
         prefs={prefs}
-        features={user ? [...FEATURE_KEYS.filter((k) => hasPerm(user, k)), ...(user.isAdmin ? ["admin"] : [])] : []}
+        features={user ? [...FEATURE_KEYS.filter((k) => hasPerm(user, k)), ...(user.isAdmin ? ["admin"] : []), ...(mayEditOrders(user, "TR") ? ["order.edit"] : [])] : []}
         // every column reads; whoever holds the Plan Tracker's own key types every stage
         // here too (Delivered when they see it) — each stage is otherwise recorded on its Floor page
         editableDepts={user && hasPerm(user, TRACKER_EDIT_ALL) ? [...DEPTS, ...(sees.delivered ? [DELIVERED_STAGE] : [])] : []}

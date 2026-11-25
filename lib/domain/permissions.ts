@@ -67,15 +67,15 @@ export const PERM_CATEGORIES: PermCategory[] = [
   {
     name: "Close-out",
     perms: [
-      { key: "closeout.edit", label: "Closed log — record", desc: "Type the ERP MO and move the status of the Close-out log's transformer rows (Done once it is closed on the ERP), edit and delete them and keep their notes — the log is kept by hand, nothing is read from the ERP" },
+      { key: "closeout.edit", label: "Closing — record", desc: "Type the ERP MO and move the status of the Closing page's transformer rows (Done once it is closed on the ERP — the row then moves to the Daily log, where this key opens it again), edit and delete them and keep their notes; and type a transformer order's Closed (Odoo) quantities in the Plan Tracker's Edit order — kept by hand, nothing is read from the ERP" },
     ],
   },
   {
     name: "Plan Tracker",
     perms: [
       { key: "tracker.status", label: "Close / reopen / hold orders", desc: "Close finished orders (they leave the daily screens), reopen them, and put orders on hold or release them" },
-      { key: "tracker.components", label: "Required components (N/A)", desc: "Mark which components an order does not need — they leave the worklists and stop gating completion" },
-      { key: "tracker.qty", label: "Order quantity — edit", desc: "Change a transformer order's Required quantity manually (e.g. apply a confirmed decrease from a monthly revision), and type its spec columns (Fins, Colour, CRC, SFM). The panels' orders have a key of their own" },
+      { key: "tracker.components", label: "Required components (N/A)", desc: "Mark which components an order does not need, in the Plan Tracker's Edit order — they leave the worklists and stop gating completion" },
+      { key: "tracker.qty", label: "Order quantity — edit", desc: "Change a transformer order's Required quantity (e.g. apply a confirmed decrease from a monthly revision) and its specs (Fins, Colour, CRC, SFM) in the Plan Tracker's Edit order. The panels' orders have a key of their own" },
       { key: "tracker.priority", label: "Priority flag ⭐", desc: "Flag transformer orders as priority — they show in the dedicated table on top of every dept worklist. The panels' orders have a key of their own" },
       { key: "tracker.delivered", label: "Delivered — record", desc: "Type the transformers' Delivered column on the Plan Tracker — an MO's cell, or a BOM's merged row spread over its MOs (an admin corrects its rows on the Daily log)" },
       { key: "tracker.editAll", label: "Plan Tracker — edit every column", desc: "Type any stage cell on the Plan Tracker, both lines — the transformers' Fab, Weld, SHB, Paint and Delivered (an MO's cell or a BOM's merged row) and the panels' Punch, Press, Bend, Paint and Delivered (an order's or a part's cell). The new total's difference is recorded today in the Daily log, through the same chain checks as the Floor pages. A key of its own: a department's key records on its Floor page only" },
@@ -91,10 +91,10 @@ export const PERM_CATEGORIES: PermCategory[] = [
       { key: "lv.punching", label: "LV Punching — record", desc: "Record on Floor → LV Punching the order's punching — and a pressed part's press — and edit Punching rows in the Daily Logs. The LV Plan Tracker only reads" },
       { key: "lv.bending", label: "LV Bending — record", desc: "Record on Floor → LV Bending what punching handed over, and edit Bending rows in the Daily Logs. The LV Plan Tracker only reads" },
       { key: "lv.painting", label: "LV Painting — record", desc: "Record on Floor → LV Painting what bending handed over, and edit the panels' Painting rows in the Daily Logs. The LV Plan Tracker only reads" },
-      { key: "lv.closeout", label: "LV Close-out log — record", desc: "Type the ERP MO and move the status of the Close-out log's LV panel rows, edit and delete them and keep their notes" },
+      { key: "lv.closeout", label: "LV Closing — record", desc: "Type the ERP MO and move the status of the Closing page's LV panel rows (a Done row moves to the Daily log, where this key opens it again), edit and delete them and keep their notes; and type a panel order's Closed (Odoo) quantity in the Plan Tracker's Edit order" },
       { key: "shifts.lv", label: "Shift log — LV panels", desc: "Record who worked on the panels each day (laser, punching, bending, painting), their shift and overtime" },
       { key: "lv.status", label: "LV orders — close / reopen / hold", desc: "Close finished panel orders, reopen them, and put panel orders on hold or release them" },
-      { key: "lv.qty", label: "LV order quantity — edit", desc: "Change a panel order's Required quantity manually, from the order's menu on the LV Plan Tracker (e.g. apply a confirmed decrease from a monthly revision)" },
+      { key: "lv.qty", label: "LV order quantity — edit", desc: "Change a panel order's Required quantity in the LV Plan Tracker's Edit order (e.g. apply a confirmed decrease from a monthly revision)" },
       { key: "lv.priority", label: "LV priority flag ⭐", desc: "Flag panel orders as priority, from the order's menu on the LV Plan Tracker — they come first on the panels' Floor pages" },
       { key: "lv.prep", label: "LV drawing & nesting — mark", desc: "Mark a panel BOM's drawing ready, or its drawing and nesting ready, with the day it was ready — from its mark on the LV Plan Tracker. Every mark is kept as the BOM's history; anyone signed in reads it, on the LV Plan Tracker and on Floor → LV Punching" },
       { key: "lv.import", label: "LV plans — import", desc: "Import the panels' monthly plan (the Orders Registry on LV Panels)" },

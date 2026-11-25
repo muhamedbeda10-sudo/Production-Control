@@ -58,7 +58,7 @@ export const TABS: TabDef[] = [
   { id: "floor3d", label: "3D Floor", paths: ["/floor"] },
 
   { id: "material", label: "Material", paths: ["/material"] },
-  { id: "closeout", label: "Closed log (Plan Tracker) and its dashboard", paths: ["/closeout", "/dashboards/closeout"] },
+  { id: "closeout", label: "Closing (Plan Tracker) and its dashboard", paths: ["/closeout", "/dashboards/closeout"] },
   { id: "shifts", label: "Shifts", paths: ["/shifts"] },
 
   // the id stays "tracker": the transformers' sheets (monthly and weekly), and the route when the address names no line

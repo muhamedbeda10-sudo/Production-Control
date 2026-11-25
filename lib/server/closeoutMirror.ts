@@ -123,7 +123,8 @@ async function onLogOf(tx: Prisma.TransactionClient, mo: string, item: string, e
     tx.closeoutEntry.findMany({ where: { ledgerId: null, splitFromId: null, orderMo: mo, orderItem: item }, select: { id: true, qty: true, status: true } }),
   ]);
   const kids = roots.length ? await splitDescendants(tx, roots.map((r) => r.id), { skids: false }) : [];
-  return [...roots, ...kids, ...kept].filter((r) => !isCancelledStatus(r.status)).reduce((n, r) => n + r.qty, 0);
+  // a correction typed on the Plan Tracker (a quantity below zero) holds no pieces
+  return [...roots, ...kids, ...kept].filter((r) => !isCancelledStatus(r.status) && r.qty > 0).reduce((n, r) => n + r.qty, 0);
 }
 
 /** What a ledger change left on the Close-out log that it could not take with
@@ -236,7 +237,7 @@ async function lowerWorkedRows(tx: Prisma.TransactionClient, rootId: number, tak
     // the planner's notes may put part of the row on other MOs ("SF01/MO/… QTY n"): the row can't hold less than they give away
     const elsewhere = notes.filter((n) => n.entryId === r.id).reduce((n, note) => n + (allocationOfNote(note.text)?.qty ?? 0), 0);
     if (c.qty + QTY_EPS < elsewhere) {
-      throw new UserError(`The Close-out log row of ${r.qty} on ${mo || "no MO yet"} puts ${elsewhere} on other MOs in its notes — take those notes down on the Close-out log first. Nothing was saved.`);
+      throw new UserError(`The Closing row of ${r.qty} on ${mo || "no MO yet"} puts ${elsewhere} on other MOs in its notes — take those notes down on the Closing page first. Nothing was saved.`);
     }
     if (c.qty > 0) {
       await tx.closeoutEntry.update({ where: { id: r.id }, data: { qty: c.qty } });
@@ -318,5 +319,5 @@ export function closedOnCloseoutNotice(follow: MirrorFollow): string | undefined
   const mos = follow.closedMos;
   const on = mos.length ? ` on ${mos.join(", ")}` : "";
   const pcs = follow.stuck === 1 ? "1 piece is" : `${follow.stuck} pieces are`;
-  return `Saved — but ${pcs} already closed on the ERP${on}, so ${mos.length === 1 ? "that row stays" : "those rows stay"} Done on the Close-out log. Undo the closing on the ERP (unbuild) if the pieces were never made.`;
+  return `Saved — but ${pcs} already closed on the ERP${on}, so ${mos.length === 1 ? "that row stays" : "those rows stay"} closed (Daily log — Closed (Odoo)). Undo the closing on the ERP (unbuild) if the pieces were never made.`;
 }

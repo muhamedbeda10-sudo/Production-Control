@@ -29,7 +29,7 @@ it("reads Closed as each order's Delivered baseline plus the Close-out rows tick
   expect(h.ledgers).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [9] } } }));
   expect(h.baseline).toHaveBeenCalledWith(expect.objectContaining({ where: { mo: { in: ["PLAN-MO", "OLD-MO"] } } }));
 });
-it("leaves the Close-out log alone for the sheet's other readers (the assistant, the ETA, the trace)", async () => {
+it("leaves the Closing page alone for the sheet's other readers (the assistant, the ETA, the trace)", async () => {
   h.orders.mockResolvedValue([order("PLAN-MO", "October 2026")]);
   const rows = await getMasterTracker();
   expect(rows[0].items.TN.closeoutClosed).toBeUndefined();

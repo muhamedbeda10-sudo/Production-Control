@@ -14,4 +14,8 @@ A line saved from a file — the daily report's Excel, a sheet's photo — adds 
 The recording windows that once moved a morning's records to the night shift of the working day before are gone, with their card under Admin → Settings (and the Settings page, which held nothing else); `Settings.recordWindows` and `Settings.nightRecordUntil` stay in the table, read by nothing.
 The older rows keep the shift they were recorded with (`HandoverEntry.shift`, S9 day | S11 night); the log no longer shows or sets it.
 Delivered rows (both lines) are edited and deleted here like any other row, under the same chain guard; the Delivered rows once entered from the transfer notes are ordinary rows now.
-A closing (a transformer's delivery, an LV painting) has its row on the Close-out log (feature 7): an edit or a delete here takes its pieces off that row, and a row marked Done keeps them, said in the notice after the save.
+A closing (a transformer's delivery, an LV painting) has its row on the Closing page (feature 7): an edit or a delete here takes its pieces off that row, and a row marked Done keeps them, said in the notice after the save.
+
+**Closed (Odoo).** What the ERP closed is listed with the floor's entries, under the department **Closed (Odoo)** (`ODOO_LOG_DEPT`; `getRecentOdooClosings` in `lib/server/handover.ts`, `odooLogRows` / `mergeLogRows` in `lib/domain/dailyLogView.ts`): every row ticked Done on the Closing page, and every total typed in the Plan Tracker's Edit order (Source "plan tracker"; a correction reads below zero) — on both lines, each on the factory day it was closed, under the order and component it closes.
+A Done row is read here and no longer on the Closing page. It is not edited here: its History opens the row's own, and ↺ (the line's Close-out key) opens it again — back to the Closing page; a total typed in Edit order is changed there.
+The Dept / Stage filter has **Closed (Odoo)** on both lines.

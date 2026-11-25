@@ -11,7 +11,7 @@ import { formatDate, formatDateTime } from "@/lib/domain/format";
 import { IconTag } from "@/components/Badge";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, Fragment, type MouseEvent as ReactMouseEvent } from "react";
-import { CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, CLOSEOUT_OPEN_STATUS, CLOSEOUT_DONE_STATUS, CLOSEOUT_CANCELLED_STATUS, CANCEL_NEEDS_NOTE, cancelLocked, reasonNotes, isCancelledStatus, isDoneStatus, isOpenStatus, EMPTY_CLOSEOUT_FILTERS, parseStoredCloseoutFilters, filterCloseoutEntries, groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutItemTotals, closeoutScopeLabel, singleDayOf, type CloseoutEntryView, type CloseoutGroup, type CloseoutTone, type CloseoutFilters } from "@/lib/domain/closeout";
+import { CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, CLOSEOUT_OPEN_STATUS, CLOSEOUT_DONE_STATUS, CLOSEOUT_CANCELLED_STATUS, CANCEL_NEEDS_NOTE, cancelLocked, reasonNotes, isCancelledStatus, isDoneStatus, isOpenStatus, EMPTY_CLOSEOUT_FILTERS, parseStoredCloseoutFilters, filterCloseoutEntries, visibleCloseoutEntries, groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutItemTotals, closeoutScopeLabel, singleDayOf, type CloseoutEntryView, type CloseoutGroup, type CloseoutTone, type CloseoutFilters } from "@/lib/domain/closeout";
 import { LV_PRODUCTS } from "@/lib/domain/lv";
 import { resolveLine, type ProductLine } from "@/lib/domain/lines";
 import { useActiveLine, useLineKey } from "@/components/LineContext";
@@ -256,7 +256,7 @@ function StatusCell({ e, canEdit, ids }: { e: CloseoutEntryView; canEdit: boolea
           onClick={() => tick(CLOSEOUT_DONE_STATUS)}
           // a toggle keeps one name — aria-pressed says whether it is ticked
           aria-label="Done"
-          title={done ? "Done — click to open the row again" : "Mark Done once the MO is closed on the ERP — saves at once"}
+          title={done ? "Done — click to open the row again" : "Mark Done once the MO is closed on the ERP — saves at once, and the row moves to the Daily log"}
         >
           <Check size={15} strokeWidth={3} aria-hidden />
         </button>
@@ -699,7 +699,7 @@ export function CloseoutClient({
     router.replace(rest.size ? `${pathname}?${rest}` : pathname, { scroll: false });
   });
   useEffect(() => { if (askedQ) applyAskedQ(askedQ); }, [askedQ]);
-  const pick = useCallback((f: CloseoutFilters) => filterCloseoutEntries(entries, f), [entries]);
+  const pick = useCallback((f: CloseoutFilters) => filterCloseoutEntries(visibleCloseoutEntries(entries, f), f), [entries]);
   const picked = useMemo(() => pick(filters), [pick, filters]);
   // the heads sort and filter what the chips leave (components/SheetHead.tsx)
   const sheet = useSheet(picked, SHEET);
@@ -712,8 +712,8 @@ export function CloseoutClient({
   const showAll = useShowAll();
   const elsewhere = day === "all" ? 0 : Math.max(0, totalRows - entries.length);
   const elsewhereLink = elsewhere > 0 && (
-    <button type="button" className="text-brand-ink font-semibold hover:underline" onClick={showAll} title="Show every row ever logged">
-      +{elsewhere} on other days{openRows > 0 ? ` (${openRows} open)` : ""} — show all
+    <button type="button" className="text-brand-ink font-semibold hover:underline" onClick={showAll} title="Show every row not closed yet, whatever day it was logged">
+      +{elsewhere} on other days{openRows > 0 ? ` (${openRows} waiting)` : ""} — show all
     </button>
   );
   // the cards: every filter but the product one, so all items stay in view —
@@ -742,14 +742,14 @@ export function CloseoutClient({
       <section className="bg-surface border rounded-xl overflow-hidden">
         {entries.length === 0 ? (
           <TableEmpty
-            title={day === "all" ? "No rows logged yet" : singleDayOf(day) ? `Nothing logged on ${formatDate(singleDayOf(day))}` : `Nothing logged ${closeoutScopeLabel(day)}`}
-            hint="Rows come in from the floor's closings (transformers: Delivered · LV: painting) — or ask the assistant to add them."
+            title={day === "all" ? "Nothing is waiting to be closed" : singleDayOf(day) ? `Nothing waiting from ${formatDate(singleDayOf(day))}` : `Nothing waiting ${closeoutScopeLabel(day)}`}
+            hint="Rows come in from the floor's closings (transformers: Delivered · LV: painting) and leave for the Daily log once they are ticked Done."
             action={elsewhereLink || undefined}
           />
         ) : picked.length === 0 ? (
           <TableEmpty
             title={`No row matches these filters${day !== "all" ? ` ${closeoutScopeLabel(day)}` : ""}`}
-            hint={day !== "all" ? `The search only covers ${singleDayOf(day) ? "the day" : "the period"} on screen — switch to All days to search the whole log.` : undefined}
+            hint={day !== "all" ? `The search only covers ${singleDayOf(day) ? "the day" : "the period"} on screen — switch to All days to search every waiting row. A row already closed is on the Daily log.` : "A row already closed on the ERP is on the Daily log, under Closed (Odoo)."}
             action={filtersChanged(filters) ? <ResetFilters onChange={setFilters} /> : undefined}
             filtered
           />

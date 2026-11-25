@@ -273,16 +273,24 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   const itemOfLedger = new Map(handover.map((h) => [h.id, h.item]));
   // who recorded the closing — a row's own recordedBy is whoever changed it last
   const byOfLedger = new Map(handover.map((h) => [h.id, h.createdBy]));
-  const closeoutRows = handover.length && opts.closeout !== false
+  // with the rows filed under these orders with no closing behind them: a
+  // Closed quantity typed on the Plan Tracker's Edit order, a Done row kept
+  // after its closing was deleted — the Plan Tracker's Closed column counts them too
+  const mosInScope = [...new Set(masters.map((m) => m.mo))];
+  const closeoutRows = (handover.length || mosInScope.length) && opts.closeout !== false
     ? await prisma.closeoutEntry.findMany({
-        where: { ledgerId: { in: handover.map((h) => h.id) } },
+        where: { OR: [
+          ...(handover.length ? [{ ledgerId: { in: handover.map((h) => h.id) } }] : []),
+          ...(mosInScope.length ? [{ ledgerId: null, orderMo: { in: mosInScope } }] : []),
+        ] },
         orderBy: [{ date: "asc" }, { id: "asc" }],
-        select: { id: true, date: true, product: true, closeoutMo: true, qty: true, status: true, doneAt: true, fgCode: true, ledgerId: true },
+        select: { id: true, date: true, product: true, closeoutMo: true, qty: true, status: true, doneAt: true, fgCode: true, ledgerId: true, orderItem: true, recordedBy: true },
       })
     : [];
   const closeout: TraceCloseoutRow[] = closeoutRows.map((r) => ({
-    id: r.id, dateISO: toISODate(r.date), item: itemOfLedger.get(r.ledgerId!) ?? "", product: r.product, closeoutMo: r.closeoutMo, qty: r.qty,
-    status: r.status, done: isDoneStatus(r.status), doneAtISO: r.doneAt ? r.doneAt.toISOString() : null, fgCode: r.fgCode, by: byOfLedger.get(r.ledgerId!) ?? null,
+    id: r.id, dateISO: toISODate(r.date), item: (r.ledgerId !== null ? itemOfLedger.get(r.ledgerId) : r.orderItem) ?? "", product: r.product, closeoutMo: r.closeoutMo, qty: r.qty,
+    status: r.status, done: isDoneStatus(r.status), doneAtISO: r.doneAt ? r.doneAt.toISOString() : null, fgCode: r.fgCode,
+    by: (r.ledgerId !== null ? byOfLedger.get(r.ledgerId) : r.recordedBy) ?? null,
   }));
 
   return {

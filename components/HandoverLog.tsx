@@ -1,6 +1,6 @@
 "use client";
 
-import { History, Pencil, Trash2 } from "lucide-react";
+import { History, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { HistoryModal } from "@/components/HistoryModal";
 
 import { useMemo, useRef, useState, useTransition } from "react";
@@ -15,26 +15,31 @@ import { PageLink } from "@/components/PageLink";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { DateSlicer } from "@/components/DateSlicer";
 import { addDaysISO, slicerPresets } from "@/lib/domain/dateSlicer";
-import { ITEMS, DEPTS, DELIVERED_STAGE, deptLabel } from "@/lib/domain/constants";
+import { ITEMS, DEPTS, DELIVERED_STAGE } from "@/lib/domain/constants";
 import { LV_ITEM, LV_STEPS } from "@/lib/domain/lv";
 import { isLvPartItem, lvItemLabel } from "@/lib/domain/meterBox";
 import type { ProductLine } from "@/lib/domain/lines";
 import { trackerHref } from "@/lib/domain/links";
-import { filterLogRows, type LogRow } from "@/lib/domain/dailyLogView";
+import { ODOO_SOURCE_TRACKER, filterLogRows, logDeptLabel, type LogRow } from "@/lib/domain/dailyLogView";
+import { setCloseoutStatus } from "@/app/closeout/actions";
+import { CLOSEOUT_OPEN_STATUS } from "@/lib/domain/closeout";
+import { ODOO_LOG_DEPT } from "@/lib/domain/odooClosed";
 import { IconTag } from "@/components/Badge";
 import { formatDate } from "@/lib/domain/format";
 import { DayText } from "@/components/DateText";
 
 export type { LogRow };
 
-// every ledger stage the log can carry — production depts + the tracker-only Delivered
-const LOG_DEPTS = [...DEPTS, DELIVERED_STAGE];
+// every stage the log can carry — production depts, the tracker-only Delivered,
+// and what the ERP closed (the Close-out log's Done rows)
+const LOG_DEPTS = [...DEPTS, DELIVERED_STAGE, ODOO_LOG_DEPT];
+const LV_LOG_DEPTS = [...LV_STEPS, ODOO_LOG_DEPT];
 
 // the heads sort and filter like a spreadsheet's (components/SheetHead.tsx)
 const itemText = (item: string) => (item === LV_ITEM ? "Panel" : isLvPartItem(item) ? lvItemLabel(item) : item);
 const COLS: SheetCols<LogRow> = {
   date: { get: (r) => r.date, text: (v) => (typeof v === "string" ? formatDate(v) : "") },
-  dept: { get: (r) => r.dept, text: (v) => (typeof v === "string" ? deptLabel(v) : "") },
+  dept: { get: (r) => r.dept, text: (v) => (typeof v === "string" ? logDeptLabel(v) : "") },
   bom: (r) => r.bom,
   mo: (r) => r.mo,
   item: { get: (r) => r.item, text: (v) => (typeof v === "string" ? itemText(v) : "") },
@@ -51,16 +56,19 @@ function dayISO(offset: number): string {
   return addDaysISO(factoryDayISO(new Date()), offset);
 }
 
-export function HandoverLog({ rows, editableDepts = [], soi, line = "TR", head }: {
+export function HandoverLog({ rows, editableDepts = [], canReopenClosed = false, soi, line = "TR", head }: {
   rows: LogRow[];
   editableDepts?: string[];
+  /** The account holds the line's Close-out key: it may send a row closed on the ERP back to the Closing page. */
+  canReopenClosed?: boolean;
   /** Whose log this is — the transformers' departments and components, or the panels' stages. */
   line?: ProductLine;
   /** First in the filter bar: the page's Transformers | LV Panels switch. */
   head?: React.ReactNode;
   soi?: SoiLookup;
 }) {
-  const canEditRow = (r: LogRow) => editableDepts.includes(r.dept);
+  // a closing on the ERP is the Close-out log's row — never edited here
+  const canEditRow = (r: LogRow) => r.closeoutId === undefined && editableDepts.includes(r.dept);
   const [editing, setEditing] = useState<number | null>(null);
   const [qty, setQty] = useState("");
   const [date, setDate] = useState("");
@@ -216,6 +224,22 @@ export function HandoverLog({ rows, editableDepts = [], soi, line = "TR", head }
       }
     });
   }
+  /** A closing ticked Done by mistake: back to the Closing page, waiting again. */
+  function reopen(r: LogRow) {
+    if (r.closeoutId === undefined) return;
+    if (!confirm(`Open this closing again?\n\n${r.qty} × ${r.item}${r.mo ? ` of ${r.mo}` : ""} goes back to the Closing page as "${CLOSEOUT_OPEN_STATUS}" and stops counting as closed on the Plan Tracker.`)) return;
+    const fd = new FormData();
+    fd.set("ids", String(r.closeoutId));
+    fd.set("status", CLOSEOUT_OPEN_STATUS);
+    startTransition(async () => {
+      try {
+        const res = await setCloseoutStatus(fd);
+        setRowErr((s) => ({ ...s, [r.id]: res.ok ? "" : res.error ?? "Failed" }));
+      } catch {
+        setRowErr((s) => ({ ...s, [r.id]: SAVE_UNCONFIRMED }));
+      }
+    });
+  }
   function remove(id: number) {
     if (!confirm("Delete this record permanently? Its quantity will return to the pending balance on every screen.")) return;
     const fd = new FormData();
@@ -252,7 +276,7 @@ export function HandoverLog({ rows, editableDepts = [], soi, line = "TR", head }
         }
       >
         <SearchBox value={q} onChange={setQ} placeholder="Search BOM or MO…" settle />
-        <SelectFilter label={line === "LV" ? "Stage" : "Dept"} value={dept} onChange={setDept} options={(line === "LV" ? [...LV_STEPS] : LOG_DEPTS).map((d) => ({ value: d, label: deptLabel(d) }))} />
+        <SelectFilter label={line === "LV" ? "Stage" : "Dept"} value={dept} onChange={setDept} options={(line === "LV" ? LV_LOG_DEPTS : LOG_DEPTS).map((d) => ({ value: d, label: logDeptLabel(d) }))} />
         {line !== "LV" && <SelectFilter label="Item" value={item} onChange={setItem} options={ITEMS.map((i) => ({ value: i, label: i }))} />}
       </FilterBar>
 
@@ -361,7 +385,7 @@ export function HandoverLog({ rows, editableDepts = [], soi, line = "TR", head }
                     <DayText day={r.date} />
                   )}
                 </td>
-                <td className="p-2">{deptLabel(r.dept)}</td>
+                <td className="p-2">{r.closeoutId === undefined ? logDeptLabel(r.dept) : <span className="whitespace-nowrap" title="Closed on the ERP (Odoo) — ticked Done on the Closing page, or typed on the order's Edit order (Plan Tracker). It is not edited here.">{logDeptLabel(r.dept)}</span>}</td>
                 {/* the BOM, the MO and the SOI each open the Plan Tracker searched for it */}
                 <td className="p-2 font-bold whitespace-nowrap">
                   <OrderLink bom={r.bom} line={line} />
@@ -391,6 +415,9 @@ export function HandoverLog({ rows, editableDepts = [], soi, line = "TR", head }
                     ) : (
                       <span className="inline-flex items-center gap-0.5">
                         <button type="button" onClick={() => setHistoryOf(r)} className="icon-btn" title="History" aria-label="History of this entry"><History size={14} /></button>
+                        {r.closeoutId !== undefined && canReopenClosed && r.source !== ODOO_SOURCE_TRACKER && (
+                          <button type="button" onClick={() => reopen(r)} disabled={pending} className="icon-btn" title="Open again — back to the Closing page; it stops counting as closed" aria-label="Open this closing again — back to the Closing page"><RotateCcw size={14} /></button>
+                        )}
                         {canEditRow(r) && <>
                         <button type="button" onClick={() => { setEditing(r.id); setQty(String(r.qty)); setDate(r.date); }} className="icon-btn" title="Edit" aria-label="Edit this entry"><Pencil size={14} /></button>
                         <button type="button" onClick={() => remove(r.id)} disabled={pending} className="icon-btn icon-btn-danger" title="Delete" aria-label="Delete this entry"><Trash2 size={14} /></button>
@@ -407,8 +434,8 @@ export function HandoverLog({ rows, editableDepts = [], soi, line = "TR", head }
       </TableFrame>
       {historyOf && (
         <HistoryModal
-          title={`${historyOf.mo ?? historyOf.bom} ${historyOf.item} · ${deptLabel(historyOf.dept)}`}
-          query={`table=HandoverEntry&id=${historyOf.id}`}
+          title={`${historyOf.mo ?? historyOf.bom} ${historyOf.item} · ${logDeptLabel(historyOf.dept)}`}
+          query={historyOf.closeoutId === undefined ? `table=HandoverEntry&id=${historyOf.id}` : `table=CloseoutEntry&id=${historyOf.closeoutId}`}
           onClose={() => setHistoryOf(null)}
         />
       )}

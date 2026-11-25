@@ -3,17 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requirePerm, requireAdmin, getCurrentUser, hasPerm } from "@/lib/server/auth";
-import { applicableItems, ospOf, isDept, isPaintExempt, deptLabel, itemOverrides, isItem } from "@/lib/domain/constants";
-import { finsGroup, spreadOverGroup } from "@/lib/domain/groupSpread";
-import { SHEET_ORDER_SELECT, inFillOrder } from "@/lib/domain/sheetOrder";
-import { loadFirstDue } from "@/lib/server/groupRecord";
+import { applicableItems, ospOf, isDept, isPaintExempt, deptLabel, itemOverrides, isItem, itemApplies, ITEMS, ITEM_NAME } from "@/lib/domain/constants";
+import { itemPerBox } from "@/lib/domain/meterBox";
+import { lockOrder } from "@/lib/server/outputGuard";
+import { readOdooLines, writeOdooTotals, type OdooTyped } from "@/lib/server/odooClosed";
 import { getActiveLine } from "@/lib/server/line";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { linePermKey, qtyDecisionKeys } from "@/lib/domain/permissions";
 import { orderDeletePreview, type OrderDeletePreview } from "@/lib/server/orderDelete";
-import { userMessage } from "@/lib/server/errors";
-import { ORDER_SPEC_KEYS, ORDER_TEXT_KEYS, orderMoValue, orderSpecValue, orderTextValue, type OrderSpecField, type OrderTextField } from "@/lib/domain/orderFields";
-import { orderEditRowOf, type OrderEditRow } from "@/lib/domain/registryView";
+import { UserError, userMessage } from "@/lib/server/errors";
+import { ORDER_TEXT_KEYS, orderMoValue, orderSpecValue, orderTextValue, type OrderTextField } from "@/lib/domain/orderFields";
+import { orderEditRights } from "@/lib/server/orderEditRights";
+import { canEditOrder, lowerQtyWarning, orderEditRowOf, type OrderEditData, type OrderEditRecorded } from "@/lib/domain/registryView";
 import { moTaken, moveOrderRecords } from "@/lib/server/orderRename";
 
 /** Order lifecycle: close a finished order (drops out of the daily screens) or
@@ -35,24 +36,6 @@ export async function setOrderStatus(formData: FormData): Promise<{ ok: boolean;
   const data = { status, closedAt: status === "closed" ? new Date() : null, autoCloseOff: false, autoClosedAt: null };
   await prisma.masterOrder.updateMany({ where: { mo: { in: done } }, data });
   for (const p of ["/tracker", "/orders", "/worklist/cut", "/trace"]) revalidatePath(p);
-  return { ok: true };
-}
-
-/** Manually set an order's required quantity. The monthly import only RAISES
- *  quantities automatically — a revision that lowers one is just reported, and
- *  the planner confirms it here (a lowered qty may cancel produced work). */
-export async function setOrderQty(formData: FormData): Promise<{ ok: boolean; error?: string }> {
-  const mo = String(formData.get("mo") ?? "").trim();
-  const qty = Number(formData.get("qty"));
-  const order = mo ? await prisma.masterOrder.findUnique({ where: { mo } }) : null;
-  // the order's own line decides the key: a transformer's or a panel's
-  const guard = await requirePerm(linePermKey(order?.line ?? (await getActiveLine()), "qty"));
-  if (guard.error) return { ok: false, error: guard.error };
-  if (!mo) return { ok: false, error: "Missing MO." };
-  if (!Number.isFinite(qty) || qty <= 0) return { ok: false, error: "Quantity must be a number > 0." };
-  if (!order) return { ok: false, error: `MO ${mo} not found.` };
-  await prisma.masterOrder.update({ where: { mo }, data: { planQty: qty } });
-  for (const p of ["/tracker", "/orders", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/trace", "/"]) revalidatePath(p);
   return { ok: true };
 }
 
@@ -97,129 +80,6 @@ export async function decidePlanQty(formData: FormData): Promise<{ ok: boolean; 
   if (used.length > 0) {
   }
   return { ok: true, done: orders.length };
-}
-
-/** The order's spec columns — Fins, Colour RAL, CRC size, SFM. No monthly
- *  sheet carries them in a form the import can trust, so the planner types
- *  them on the tracker and a re-import never touches them. All four are free
- *  text: a spec is a size on some orders and a dash on others, and the dashes
- *  he types are worth keeping as typed. */
-const SPEC_FIELDS = ["fins", "colorRal", "crcSize", "sfm"] as const;
-type SpecField = (typeof SPEC_FIELDS)[number];
-const SPEC_LABEL: Record<SpecField, string> = { fins: "Fins", colorRal: "Colour", crcSize: "CRC size", sfm: "SFM" };
-const isSpecField = (v: string): v is SpecField => (SPEC_FIELDS as readonly string[]).includes(v);
-
-export async function setOrderSpec(formData: FormData): Promise<{ ok: boolean; error?: string }> {
-  const guard = await requirePerm("tracker.qty");
-  if (guard.error) return { ok: false, error: guard.error };
-  const mo = String(formData.get("mo") ?? "").trim();
-  if (!mo) return { ok: false, error: "Missing MO." };
-  const field = String(formData.get("field") ?? "");
-  if (!isSpecField(field)) return { ok: false, error: "Unknown spec column." };
-  const raw = String(formData.get("value") ?? "").trim();
-  if (raw.length > 40) return { ok: false, error: `Keep ${SPEC_LABEL[field]} under 40 characters.` };
-  const order = await prisma.masterOrder.findUnique({ where: { mo } });
-  if (!order) return { ok: false, error: `MO ${mo} not found.` };
-  await prisma.masterOrder.update({ where: { mo }, data: { [field]: raw || null } });
-  for (const p of ["/tracker", "/orders"]) revalidatePath(p);
-  return { ok: true };
-}
-
-/**
- * The same spec on every MO of a merged BOM row.
- *
- * A colour, a CRC size or an SFM belongs to the transformer, not to the slice
- * of it one MO happens to cover — typing it twelve times down an expanded
- * group was the planner copying a value the app could have copied itself. So
- * the group row takes it once and every member gets THAT value, unchanged.
- * Nothing is split: these are descriptions, not quantities.
- *
- * The BOM decides the members, not the page: a stale or filtered view can
- * never write a spec onto an order that is no longer part of the group.
- */
-/**
- * FINS typed on a merged BOM row, and spread over the MOs under it.
- *
- * Fins is a count of the order's tanks that carry fins, not a property of the
- * BOM, so this one cannot behave like Colour or CRC: the planner types the
- * whole BOM's figure and the app fills the MOs the way he would by hand —
- * the first order finished before the second is touched, a reduction off the
- * last orders first. Nothing is clamped: a total the MOs cannot hold is
- * refused whole, naming what would fit.
- *
- * The MOs arrive in the order the row shows them, so the fill order is the
- * one he read in the preview; every one of them is checked against the BOM
- * here, so a stale or filtered page can never write onto an order that has
- * since left the group.
- */
-export async function setGroupFins(formData: FormData): Promise<{ ok: boolean; error?: string; changed?: number }> {
-  const guard = await requirePerm("tracker.qty");
-  if (guard.error) return { ok: false, error: guard.error };
-  const bom = String(formData.get("bom") ?? "").trim().toUpperCase();
-  if (!bom) return { ok: false, error: "Missing BOM." };
-  const mos = [...new Set(String(formData.get("mos") ?? "").split(",").map((m) => m.trim()).filter(Boolean))];
-  if (mos.length === 0) return { ok: false, error: "The group has no MOs to spread over." };
-
-  const raw = String(formData.get("total") ?? "").trim();
-  const total = raw === "" ? 0 : Number(raw);
-  if (!Number.isInteger(total) || total < 0) return { ok: false, error: "Type the BOM's whole Fins count — a whole number, 0 or more." };
-
-  const [orders, due] = await Promise.all([
-    prisma.masterOrder.findMany({ where: { mo: { in: mos } }, select: { ...SHEET_ORDER_SELECT, bom: true, planQty: true, fins: true } }),
-    loadFirstDue(prisma, mos),
-  ]);
-  const byMo = new Map(orders.map((o) => [o.mo, o]));
-  if (mos.some((mo) => byMo.get(mo)?.bom !== bom)) {
-    return { ok: false, error: `An MO in the group is no longer on ${bom} — refresh the page.` };
-  }
-  // filled in the fill order: the weekly plan's first, then the monthly sheet
-  const rows = inFillOrder(mos, orders, due).map((mo) => {
-    const o = byMo.get(mo)!;
-    return { mo, required: o.planQty, fins: o.fins };
-  });
-
-  const group = finsGroup(rows);
-  if (!group) {
-    return { ok: false, error: "One of these MOs has Fins written as text, not a number — set those MOs one at a time." };
-  }
-  const spread = spreadOverGroup(group.members, total - group.current);
-  if (spread.left > 0) {
-    const tanks = rows.reduce((s, r) => s + r.required, 0);
-    return { ok: false, error: `Only ${group.current + spread.fits} fit — the ${rows.length} MOs carry ${tanks} tanks in all.` };
-  }
-  if (spread.alloc.length === 0) return { ok: true, changed: 0 };
-
-  const now = new Map(rows.map((r) => [r.mo, Number((r.fins ?? "").trim() || 0)]));
-  await prisma.$transaction(
-    spread.alloc.map((a) => {
-      const v = (now.get(a.mo) ?? 0) + a.qty;
-      // nothing finned reads as an empty cell, the way it does before anyone
-      // types on the line — "0 of them" and "none" are the same thing here
-      return prisma.masterOrder.update({ where: { mo: a.mo }, data: { fins: v > 0 ? String(v) : null } });
-    })
-  );
-  for (const p of ["/tracker", "/orders"]) revalidatePath(p);
-  return { ok: true, changed: spread.alloc.length };
-}
-
-export async function setGroupOrderSpec(formData: FormData): Promise<{ ok: boolean; error?: string; changed?: number }> {
-  const guard = await requirePerm("tracker.qty");
-  if (guard.error) return { ok: false, error: guard.error };
-  const bom = String(formData.get("bom") ?? "").trim().toUpperCase();
-  if (!bom) return { ok: false, error: "Missing BOM." };
-  const field = String(formData.get("field") ?? "");
-  if (!isSpecField(field)) return { ok: false, error: "Unknown spec column." };
-  const raw = String(formData.get("value") ?? "").trim();
-  if (raw.length > 40) return { ok: false, error: `Keep ${SPEC_LABEL[field]} under 40 characters.` };
-
-  const members = await prisma.masterOrder.findMany({ where: { bom }, select: { mo: true } });
-  if (members.length === 0) return { ok: false, error: `No order carries BOM ${bom} — refresh the page.` };
-  const res = await prisma.masterOrder.updateMany({
-    where: { mo: { in: members.map((m) => m.mo) } },
-    data: { [field]: raw || null },
-  });
-  for (const p of ["/tracker", "/orders"]) revalidatePath(p);
-  return { ok: true, changed: res.count };
 }
 
 /** tracker.priority (lv.priority for a panel order) — flag/unflag an order
@@ -353,27 +213,6 @@ export async function removeOrderMonth(formData: FormData): Promise<{ ok: boolea
 }
 
 
-/** Which of the six components an order needs — the planner's ticks on the
- *  tracker, whatever the KVA/rating rule says. A tick against the rule forces
- *  the component on (an Arrester on an order the rule skipped); an untick
- *  against it marks the component N/A (no Cable Box for this project). Items
- *  not needed leave the cut worklist and stop gating completion/OTD. */
-export async function setExcludedItems(formData: FormData): Promise<{ ok: boolean; error?: string }> {
-  const guard = await requirePerm("tracker.components");
-  if (guard.error) return { ok: false, error: guard.error };
-  const mo = String(formData.get("mo") ?? "").trim();
-  const raw = String(formData.get("required") ?? "").trim(); // CSV of the ticked components
-  if (!mo) return { ok: false, error: "Missing MO." };
-  const needed = raw ? raw.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean) : [];
-  if (needed.some((i) => !isItem(i))) return { ok: false, error: "Invalid component." };
-  if (needed.length === 0) return { ok: false, error: "An order needs at least one component." };
-  const order = await prisma.masterOrder.findUnique({ where: { mo } });
-  if (!order) return { ok: false, error: `MO ${mo} not found.` };
-  await prisma.masterOrder.update({ where: { mo }, data: itemOverrides(order, needed) });
-  for (const p of ["/tracker", "/orders", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/trace", "/"]) revalidatePath(p);
-  return { ok: true };
-}
-
 // ---- Deleting orders out of the registry ----
 
 /** Count what hangs off each MO, so the delete button can say it out loud. */
@@ -440,122 +279,166 @@ function parseMos(raw: FormDataEntryValue | null): string[] {
   return [...new Set(list)].slice(0, 500);
 }
 
-// ---- closing the orders that are finished ----
-
-// ---- editing an order on the registry ----
-
 const STALE_ORDER = "This order was changed by someone else meanwhile — reload and try again.";
 
-/** The registry's own edit: every plan field of one order at once, from the
- *  row on the Orders Registry. Admin-only like the page. The qty may go down
- *  here as well — the registry is where planning's word is kept. Fins, colour,
- *  CRC and SFM are the tracker's columns and are not touched.
- *
- *  The form carries the row's `updatedAt` as it was rendered: the write only
- *  lands while the row still reads so, so two people editing the same order
- *  cannot overwrite each other unawares. A form without it (an older page)
- *  writes as before. */
-export async function updateOrder(formData: FormData): Promise<{ ok: boolean; error?: string }> {
-  const guard = await requireAdmin();
-  if (guard.error) return { ok: false, error: guard.error };
-  const mo = String(formData.get("mo") ?? "").trim();
-  if (!mo) return { ok: false, error: "Missing MO." };
-  const order = await prisma.masterOrder.findUnique({ where: { mo } });
-  if (!order) return { ok: false, error: `MO ${mo} not found.` };
-  const seenRaw = String(formData.get("updatedAt") ?? "").trim();
-  const seen = seenRaw ? new Date(seenRaw) : null;
-  if (seen && Number.isNaN(seen.getTime())) return { ok: false, error: "This page is out of date — reload and try again." };
-
-  const texts: Partial<Record<OrderTextField, string | null>> = {};
-  for (const k of ORDER_TEXT_KEYS) {
-    const r = orderTextValue(k, formData.get(k));
-    if ("error" in r) return { ok: false, error: r.error };
-    texts[k] = r.value;
-  }
-  try {
-    const bom = String(formData.get("bom") ?? "").trim().toUpperCase();
-    if (!bom) return { ok: false, error: "The BOM cannot be empty." };
-    const planQty = Number(formData.get("planQty"));
-    if (!Number.isInteger(planQty) || planQty < 0) return { ok: false, error: "Plan qty must be a whole number ≥ 0." };
-    const ospEncloser = Number(formData.get("ospEncloser") ?? order.ospEncloser);
-    if (!Number.isInteger(ospEncloser) || ospEncloser < 0) return { ok: false, error: "OSP Encloser must be a whole number ≥ 0." };
-    // only the row as it was read: someone else's save in between wins, and this one is told
-    const written = await prisma.masterOrder.updateMany({
-      where: { mo, ...(seen ? { updatedAt: seen } : {}) },
-      data: {
-        bom,
-        planQty,
-        urgent: String(formData.get("urgent") ?? "") === "true",
-        ...texts,
-        ospEncloser,
-      },
-    });
-    if (written.count === 0) return { ok: false, error: STALE_ORDER };
-  } catch (e) {
-    return { ok: false, error: userMessage(e, "save the order") };
-  }
-  for (const p of ["/orders", "/tracker", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/worklist/punching", "/worklist/bending", "/trace", "/"]) revalidatePath(p);
-  return { ok: true };
-}
-
-// ---- editing an order from the Plan Tracker (right-click → Edit order) ----
+// ---- "Edit order": the one place an order's own data is changed ----
 
 const ORDER_PATHS = ["/orders", "/tracker", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/worklist/punching", "/worklist/bending", "/trace", "/closeout", "/material", "/handover", "/"];
 
-/** One order as the edit form reads it, fresh from the database — the
- *  tracker's rows do not carry every field, nor the moment the row was last
- *  written. Admin-only, like the edit. */
-export async function getOrderForEdit(mo: string): Promise<{ ok: true; order: OrderEditRow } | { ok: false; error: string }> {
-  const guard = await requireAdmin();
-  if (guard.error) return { ok: false, error: guard.error };
+/** The tracker's spec columns a transformer's key holder types (Fins, Colour, CRC size, SFM). */
+const SPEC_KEYS = ["fins", "colorRal", "crcSize", "sfm"] as const;
+/** The specs that describe the transformer, not the order: one value may be set on every MO of the BOM. */
+const BOM_SPEC_KEYS = ["colorRal", "crcSize", "sfm"] as const;
+
+const NO_EDIT_RIGHT = "You do not have permission to edit orders — ask the admin.";
+
+/** The most recorded on the order at any one stage, in whole units (a meter
+ *  box part that goes several to a box counts by the box). */
+async function mostRecorded(mo: string): Promise<OrderEditRecorded | null> {
+  const sums = await prisma.handoverEntry.groupBy({ by: ["item", "dept"], where: { mo }, _sum: { qty: true } });
+  let top: OrderEditRecorded | null = null;
+  for (const s of sums) {
+    const qty = Math.round(((s._sum.qty ?? 0) / itemPerBox(s.item)) * 1000) / 1000;
+    if (qty > 0 && (!top || qty > top.qty)) top = { qty, item: s.item, dept: s.dept };
+  }
+  return top;
+}
+
+/** One order as the edit form reads it, fresh from the database — every
+ *  field, what this account may change, the components it needs, its Closed
+ *  (Odoo) figures and the most recorded on it. For an admin, or whoever holds
+ *  a key that opens a part of the form. */
+export async function getOrderForEdit(mo: string): Promise<({ ok: true } & OrderEditData) | { ok: false; error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not logged in — refresh the page." };
   const key = String(mo ?? "").trim();
   if (!key) return { ok: false, error: "Missing MO." };
   const order = await prisma.masterOrder.findUnique({ where: { mo: key } });
   if (!order) return { ok: false, error: `MO ${key} not found.` };
-  return { ok: true, order: orderEditRowOf(order) };
+  const rights = orderEditRights(user, order.line);
+  if (!canEditOrder(rights)) return { ok: false, error: NO_EDIT_RIGHT };
+  const needed = applicableItems(order);
+  const [odoo, recorded, bomMates] = await Promise.all([
+    readOdooLines(order),
+    mostRecorded(order.mo),
+    order.line === "LV" ? 0 : prisma.masterOrder.count({ where: { bom: order.bom, line: order.line, mo: { not: order.mo } } }),
+  ]);
+  return {
+    ok: true,
+    order: orderEditRowOf(order),
+    rights,
+    components: order.line === "LV" ? null : ITEMS.map((item) => ({ item, label: ITEM_NAME[item], needed: needed.includes(item), byRule: itemApplies(item, order) })),
+    odoo,
+    recorded,
+    bomMates,
+  };
 }
 
-/** Every field of one order at once, from the Plan Tracker's right-click —
- *  the registry's fields, the tracker's specs, and the MO itself. Admin-only.
+/** The Closed (Odoo) totals the form typed: `odoo_<item>` with the figure it showed (`odooBase_<item>`). */
+function readOdooTyped(formData: FormData): OdooTyped[] | { error: string } {
+  const out: OdooTyped[] = [];
+  for (const [k, v] of formData.entries()) {
+    if (!k.startsWith("odoo_")) continue;
+    const item = k.slice("odoo_".length).trim().toUpperCase();
+    const raw = String(v).trim();
+    if (!item || raw === "") continue;
+    const total = Number(raw), base = Number(String(formData.get(`odooBase_${item}`) ?? "").trim() || NaN);
+    if (!Number.isFinite(total) || total < 0) return { error: `${item}: the closed quantity must be a number, 0 or more.` };
+    if (!Number.isFinite(base)) return { error: "This page is out of date — reload and try again." };
+    out.push({ item, base, total });
+  }
+  return out;
+}
+
+/**
+ * "Edit order" — the one place an order's own data is changed, on both lines:
+ * the registry's fields, the Required quantity, the tracker's specs, the
+ * components it needs, the MO itself, and its Closed (Odoo) quantities.
  *
- *  A new MO renames the order: every record filed under the old MO moves
- *  with it in the same transaction (lib/server/orderRename.ts), and the rename
- *  is refused — nothing written — when anything is already filed under the
- *  new one. The row's `updatedAt` as the form read it guards the write, as
- *  on the registry. */
+ * Each part of the form is written only for whom it is open (lib/server/orderEditRights.ts):
+ * an admin every field; the order-quantity key the Required quantity and a
+ * transformer's specs; the components key which components it needs; the
+ * Close-out key the Closed quantities. A part the account may not change keeps
+ * what the order holds, whatever the form sent.
+ *
+ * A new MO renames the order: every record filed under the old MO moves with
+ * it in the same transaction (lib/server/orderRename.ts), refused — nothing
+ * written — when anything is already filed under the new one. A Required
+ * quantity below what is already recorded is written only when the form says
+ * the person was asked (`confirmLower`). The row's `updatedAt` as the form
+ * read it guards the write; the database's audit log keeps every change
+ * (the order's History).
+ */
 export async function editOrder(formData: FormData): Promise<{ ok: boolean; error?: string; mo?: string }> {
-  const guard = await requireAdmin();
-  if (guard.error) return { ok: false, error: guard.error };
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not logged in — refresh the page." };
   const mo = String(formData.get("mo") ?? "").trim();
   if (!mo) return { ok: false, error: "Missing MO." };
   const order = await prisma.masterOrder.findUnique({ where: { mo } });
   if (!order) return { ok: false, error: `MO ${mo} not found.` };
+  const rights = orderEditRights(user, order.line);
+  if (!canEditOrder(rights)) return { ok: false, error: NO_EDIT_RIGHT };
   const seen = new Date(String(formData.get("updatedAt") ?? ""));
   if (Number.isNaN(seen.getTime())) return { ok: false, error: "This page is out of date — reload and try again." };
+  const tr = order.line !== "LV";
 
-  const next = orderMoValue(formData.get("newMo") ?? mo);
+  // ---- what the account may change; the rest stays as the order holds it ----
+  const next = rights.all ? orderMoValue(formData.get("newMo") ?? mo) : { value: mo };
   if ("error" in next) return { ok: false, error: next.error };
   const newMo = next.value;
   const rename = newMo !== mo;
 
   const data: Record<string, string | number | boolean | null> = {};
-  for (const k of ORDER_TEXT_KEYS) {
-    const r = orderTextValue(k, formData.get(k));
-    if ("error" in r) return { ok: false, error: r.error };
-    data[k satisfies OrderTextField] = r.value;
+  if (rights.all) {
+    for (const k of ORDER_TEXT_KEYS) {
+      if (!formData.has(k)) continue;
+      const r = orderTextValue(k, formData.get(k));
+      if ("error" in r) return { ok: false, error: r.error };
+      data[k satisfies OrderTextField] = r.value;
+    }
+    const bom = String(formData.get("bom") ?? "").trim().toUpperCase();
+    if (!bom) return { ok: false, error: "The BOM cannot be empty." };
+    const ospEncloser = Number(formData.get("ospEncloser") ?? order.ospEncloser);
+    if (!Number.isInteger(ospEncloser) || ospEncloser < 0) return { ok: false, error: "OSP Encloser must be a whole number ≥ 0." };
+    Object.assign(data, { bom, ospEncloser, urgent: String(formData.get("urgent") ?? "") === "true" });
   }
-  for (const k of ORDER_SPEC_KEYS) {
-    const r = orderSpecValue(k, formData.get(k));
-    if ("error" in r) return { ok: false, error: r.error };
-    data[k satisfies OrderSpecField] = r.value;
+  if (rights.all || rights.specs) {
+    for (const k of SPEC_KEYS) {
+      if (!formData.has(k) || (!tr && !rights.all)) continue;
+      const r = k === "colorRal" ? orderTextValue(k, formData.get(k)) : orderSpecValue(k, formData.get(k));
+      if ("error" in r) return { ok: false, error: r.error };
+      data[k] = r.value;
+    }
   }
-  const bom = String(formData.get("bom") ?? "").trim().toUpperCase();
-  if (!bom) return { ok: false, error: "The BOM cannot be empty." };
-  const planQty = Number(formData.get("planQty"));
-  if (!Number.isInteger(planQty) || planQty < 0) return { ok: false, error: "Plan qty must be a whole number ≥ 0." };
-  const ospEncloser = Number(formData.get("ospEncloser") ?? order.ospEncloser);
-  if (!Number.isInteger(ospEncloser) || ospEncloser < 0) return { ok: false, error: "OSP Encloser must be a whole number ≥ 0." };
-  Object.assign(data, { bom, planQty, ospEncloser, urgent: String(formData.get("urgent") ?? "") === "true" });
+  if (rights.qty && formData.has("planQty")) {
+    const planQty = Number(formData.get("planQty"));
+    if (!Number.isInteger(planQty) || planQty < 0) return { ok: false, error: "Required quantity must be a whole number, 0 or more." };
+    data.planQty = planQty;
+  }
+  if (tr && rights.components && formData.has("components")) {
+    const needed = String(formData.get("components") ?? "").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean);
+    if (needed.some((i) => !isItem(i))) return { ok: false, error: "Invalid component." };
+    if (needed.length === 0) return { ok: false, error: "An order needs at least one component." };
+    // judged by the KVA / rating as they will be saved
+    Object.assign(data, itemOverrides({ kva: (data.kva as string | null | undefined) ?? order.kva, rating: (data.rating as string | null | undefined) ?? order.rating }, needed));
+  }
+  const odooTyped = rights.odoo ? readOdooTyped(formData) : [];
+  if ("error" in odooTyped) return { ok: false, error: odooTyped.error };
+  const specAll = tr && rights.specs && String(formData.get("specAll") ?? "") === "true";
+
+  // only what really differs is written — a save that changed nothing leaves the order (and its history) alone
+  const stored = order as unknown as Record<string, unknown>;
+  for (const k of Object.keys(data)) if ((stored[k] ?? null) === (data[k] ?? null)) delete data[k];
+  const changesOrder = rename || Object.keys(data).length > 0;
+  if (!changesOrder && odooTyped.length === 0 && !specAll) return { ok: true, mo };
+  if (order.updatedAt.getTime() !== seen.getTime()) return { ok: false, error: STALE_ORDER };
+
+  // a quantity below what is already recorded is the planner's to confirm
+  const planQty = typeof data.planQty === "number" ? data.planQty : order.planQty;
+  if (typeof data.planQty === "number" && String(formData.get("confirmLower") ?? "") !== "true") {
+    const warning = lowerQtyWarning(planQty, await mostRecorded(mo), deptLabel);
+    if (warning) return { ok: false, error: `${warning} Confirm the lower quantity to save it.` };
+  }
 
   // a case-only rename (pf01 → PF01) is the same MO everywhere it is matched
   if (rename && newMo.toUpperCase() !== mo.toUpperCase()) {
@@ -563,16 +446,32 @@ export async function editOrder(formData: FormData): Promise<{ ok: boolean; erro
     if (taken.length > 0) return { ok: false, error: `${newMo} is already in use: ${taken.join(", ")}. Pick another MO.` };
   }
 
+  const after = { ...order, ...data, planQty } as typeof order;
+  const by = user.name ?? null;
   try {
-    const stale = await prisma.$transaction(async (tx) => {
-      // only the row as it was read: someone else's save in between wins, and this one is told
-      const written = await tx.masterOrder.updateMany({ where: { mo, updatedAt: seen }, data: { ...data, ...(rename ? { mo: newMo } : {}) } });
-      if (written.count === 0) return true;
-      if (rename) await moveOrderRecords(tx, mo, newMo);
-      return false;
+    await prisma.$transaction(async (tx) => {
+      // one save at a time on the order: two forms never judge the same Closed figure
+      await lockOrder(tx, mo);
+      // the Closed quantities first, under the MO the records still carry — a rename then moves them with the rest
+      if (odooTyped.length > 0) await writeOdooTotals(tx, { ...after, mo }, odooTyped, by);
+      if (changesOrder) {
+        // only the row as it was read: someone else's save in between wins, and this one is told
+        const written = await tx.masterOrder.updateMany({ where: { mo, updatedAt: seen }, data: { ...data, ...(rename ? { mo: newMo } : {}) } });
+        // thrown, so the Closed quantities written just above are taken back with it
+        if (written.count === 0) throw new UserError(STALE_ORDER);
+        if (rename) await moveOrderRecords(tx, mo, newMo);
+      }
+      if (specAll) {
+        // the transformer's description, the same on every MO of its BOM
+        const spec = Object.fromEntries(BOM_SPEC_KEYS.map((k) => [k, after[k]]));
+        const mates = await tx.masterOrder.findMany({ where: { bom: after.bom, line: order.line, mo: { not: newMo } }, select: { mo: true, colorRal: true, crcSize: true, sfm: true } });
+        // only the MOs that differ are written, so the others' history stays quiet
+        const differ = mates.filter((m) => BOM_SPEC_KEYS.some((k) => (m[k] ?? null) !== (after[k] ?? null))).map((m) => m.mo);
+        if (differ.length > 0) await tx.masterOrder.updateMany({ where: { mo: { in: differ } }, data: spec });
+      }
     }, { timeout: 30_000 });
-    if (stale) return { ok: false, error: STALE_ORDER };
   } catch (e) {
+    if (e instanceof UserError) return { ok: false, error: e.message };
     return { ok: false, error: userMessage(e, rename ? "rename the order" : "save the order") };
   }
   for (const p of ORDER_PATHS) revalidatePath(p);
