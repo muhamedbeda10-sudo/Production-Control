@@ -80,9 +80,19 @@ beforeEach(() => {
   h.importWeeklyPlan.mockResolvedValue({ ok: true, preview: true, planNo: 29, orderCount: 1, scheduleCount: 0 });
   h.prisma.importFile.findMany.mockResolvedValue([]);
   h.prisma.importFile.create.mockResolvedValue({ id: 9 });
+  // the AI's read is off unless the server turns it on (lib/server/aiImports.ts)
+  vi.stubEnv("AI_IMPORTS", "1");
 });
 
 describe("the AI read (route)", () => {
+  it("reads nothing while the AI's imports are off — the import is by hand", async () => {
+    vi.stubEnv("AI_IMPORTS", "");
+    const res = await POST(request());
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/turned off/);
+    expect(h.create).not.toHaveBeenCalled();
+  });
+
   it("asks what is open and runs nothing", async () => {
     h.create.mockResolvedValue(reply({ planNo: 0, questions: ["رقم الخطة كام؟"] }));
     const res = await POST(request());

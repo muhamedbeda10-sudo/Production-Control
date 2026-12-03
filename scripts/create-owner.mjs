@@ -10,6 +10,7 @@
 import { PrismaClient } from "@prisma/client";
 import { randomBytes, scryptSync } from "node:crypto";
 
+const STAND_IN = "owner@atc.local";
 const args = process.argv.slice(2);
 const reset = args.includes("--reset");
 const [email, name, passwordArg] = args.filter((a) => a !== "--reset");
@@ -28,7 +29,14 @@ const prisma = new PrismaClient();
 try {
   const mail = email.trim().toLowerCase();
   const owner = await prisma.user.findFirst({ where: { isOwner: true } });
-  if (owner && !(reset && owner.email === mail)) {
+  // an older local run made its owner under a stand-in address: it moves to the real one
+  const standIn = owner?.email === STAND_IN && mail !== STAND_IN;
+  if (owner && standIn) {
+    const password = passwordArg || randomBytes(9).toString("base64url");
+    await prisma.user.update({ where: { id: owner.id }, data: { email: mail, name: name.trim(), passwordHash: hashPassword(password) } });
+    console.log(`Owner ready: ${mail} (was ${STAND_IN})`);
+    console.log(`Password:    ${password}`);
+  } else if (owner && !(reset && owner.email === mail)) {
     console.log(`An owner already exists (${owner.email}) — nothing changed.${reset ? " --reset works only on the owner's own email." : ""}`);
   } else {
     const password = passwordArg || randomBytes(9).toString("base64url");

@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
+import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { planImportContext, readPlanWorkbook, runPlanImport } from "@/lib/server/planImport";
 import { priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { AI_DENY_TEXT, costUsd, type AiTokens } from "@/lib/domain/ai";
@@ -28,6 +29,7 @@ const fail = (status: number, error: string) => Response.json({ error }, { statu
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return fail(401, "You are not logged in — refresh the page.");
+  if (!aiImportsOn()) return fail(403, AI_IMPORTS_OFF);
   // the import page is the admins'; each kind of plan then needs its own import key
   if (!user.isAdmin || !PLAN_KINDS.some((k) => hasPerm(user, planKindPerm(k)))) return fail(403, "You may not import plans — ask the owner for the import key.");
 

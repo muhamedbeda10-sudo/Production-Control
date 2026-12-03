@@ -1,6 +1,7 @@
 import "server-only";
 import type { User } from "@prisma/client";
 import { hasPerm } from "@/lib/server/auth";
+import { aiImportsOn } from "@/lib/server/aiImports";
 import { loadMasterOrdersOf } from "@/lib/server/loads";
 import { isOnHold } from "@/lib/domain/hold";
 import { DEPTS } from "@/lib/domain/constants";
@@ -14,7 +15,8 @@ import { PHOTO_LV_STAGES, type PhotoLine, type PhotoOrder } from "@/lib/domain/p
 
 /** The departments (TR) or stages (LV) this person records. */
 export function photoDeptsOf(user: User | null, line: PhotoLine = "TR"): string[] {
-  if (!user) return [];
+  // reading a photo into the records is the AI's import: off while imports are manual
+  if (!user || !aiImportsOn()) return [];
   return line === "LV"
     ? PHOTO_LV_STAGES.filter((s) => hasPerm(user, lvPermKey(s)))
     : DEPTS.filter((d) => hasPerm(user, ledgerPermKey(d, "CF")));

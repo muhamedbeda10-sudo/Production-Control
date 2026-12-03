@@ -6,7 +6,7 @@ import { userMessage } from "@/lib/server/errors";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { PLAN_IMPORT_MAX_BYTES, PLAN_KIND_LABEL, checkPlanParams, planKindLine, planKindPerm, planParamsWords } from "@/lib/domain/planImport";
 import { noteImport, priorImports, sha256Hex } from "@/lib/server/importFiles";
-import { priorWords } from "@/lib/domain/importGuard";
+import { priorWords, type PriorImport } from "@/lib/domain/importGuard";
 
 /** The plan import itself (on the Orders Registry): the file and the parameters the AI read settled, run through the app's own
  *  importer — a dry run when `preview` is on (the page re-checks a choice with it), for real otherwise. The
@@ -55,5 +55,26 @@ export async function runPlanImportAction(formData: FormData): Promise<PlanImpor
     return outcome;
   } catch (e) {
     return { kind: "error", error: userMessage(e, "import the plan") };
+  }
+}
+
+/** A plan file picked by hand (the AI's read is off — lib/server/aiImports.ts): its sheets, for the
+ *  person to pick one, and its imports before (the same bytes), said before anything is run. */
+export async function planFileSheets(formData: FormData): Promise<{ ok: true; sheets: string[]; prior: PriorImport[] } | { ok: false; error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not logged in — refresh the page." };
+  if (!user.isAdmin) return { ok: false, error: "You may not import plans." };
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose an Excel file." };
+  if (file.size > PLAN_IMPORT_MAX_BYTES) return { ok: false, error: "The file is larger than 4 MB." };
+  try {
+    const buffer = await file.arrayBuffer();
+    const book = readPlanWorkbook(buffer);
+    if (!book) return { ok: false, error: "Could not read the file — make sure it is a valid Excel file." };
+    const sha256 = sha256Hex(buffer);
+    const prior = (await priorImports("plan", [sha256])).get(sha256) ?? [];
+    return { ok: true, sheets: book.sheetNames, prior };
+  } catch (e) {
+    return { ok: false, error: userMessage(e, "read the file") };
   }
 }

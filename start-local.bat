@@ -22,7 +22,11 @@ if not exist "local-config.bat" (
   )
   echo Made local-config.bat with the default paths.
 )
-call "local-config.bat"
+call "%~dp0local-config.bat"
+rem the owner's sign-in: asked once, kept in local-config.bat
+if not defined OWNER_EMAIL set /p "OWNER_EMAIL=The owner's email (your sign-in to the app): "
+if not defined OWNER_EMAIL ( echo [ERROR] No owner email - put it in local-config.bat: set "OWNER_EMAIL=you@company.com" & pause & exit /b 1 )
+findstr /c:"OWNER_EMAIL=%OWNER_EMAIL%" "%~dp0local-config.bat" >nul 2>nul || >> "%~dp0local-config.bat" echo set "OWNER_EMAIL=%OWNER_EMAIL%"
 if not exist "%PLANNER_DIR%\97_App\app.py" if exist "%ATC_ROOT%\planning-\97_App\app.py" set "PLANNER_DIR=%ATC_ROOT%\planning-"
 
 echo ============================================
@@ -65,6 +69,12 @@ if not exist ".env" (
     echo # ANTHROPIC_API_KEY=sk-ant-...   the AI assistant's key
   )
 )
+rem the key the planner reads this app's machines and week's plan with (added to an older .env too)
+findstr /b /c:"PLANNING_SHARED_KEY=" ".env" >nul 2>nul
+if errorlevel 1 (
+  for /f %%s in ('powershell -NoProfile -Command "[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')"') do >> ".env" echo PLANNING_SHARED_KEY=%%s
+)
+for /f "usebackq tokens=1,* delims==" %%a in (".env") do if "%%a"=="PLANNING_SHARED_KEY" set "PLANNING_KEY=%%b"
 
 echo [4/8] Packages...
 for /f %%h in ('powershell -NoProfile -Command "(Get-FileHash package-lock.json).Hash"') do set "LOCKHASH=%%h"
@@ -89,8 +99,12 @@ if not "%HEAD%"=="%BUILT%" (
 )
 
 echo [7/8] The owner account...
-if not exist "owner-login.txt" (
-  node --env-file=.env scripts\create-owner.mjs owner@atc.local Owner > owner-login.txt
+set "MAKE_OWNER="
+if not exist "owner-login.txt" set "MAKE_OWNER=1"
+rem an owner made by an older run under the stand-in address moves to the real one
+if exist "owner-login.txt" findstr /c:"owner@atc.local" "owner-login.txt" >nul 2>nul && set "MAKE_OWNER=1"
+if defined MAKE_OWNER (
+  node --env-file=.env scripts\create-owner.mjs "%OWNER_EMAIL%" Owner > owner-login.txt || ( echo [ERROR] The owner account was not made & type owner-login.txt & pause & exit /b 1 )
 )
 type owner-login.txt
 
@@ -99,15 +113,23 @@ if not exist "%PLANNER_DIR%\.venv\Scripts\python.exe" (
   echo Planning: first setup ^(Python packages^)...
   pushd "%PLANNER_DIR%"
   where py >nul 2>nul && (py -3.13 -m venv .venv) || (python -m venv .venv)
-  ".venv\Scripts\python.exe" -m pip install -r requirements.txt
+  if not exist ".venv\Scripts\python.exe" ( echo [ERROR] Python 3.13 not found - install it from python.org & popd & pause & exit /b 1 )
+  ".venv\Scripts\python.exe" -m pip install -r requirements.txt || ( echo [ERROR] pip install failed & rmdir /s /q .venv & popd & pause & exit /b 1 )
+  popd
+)
+rem the nesting engine: fetched until it is there, never reported running without it
+if not exist "%PLANNER_DIR%\97_App\engine\nestbolt\nestbolt.exe" (
+  echo Planning: getting the nesting engine ^(nestbolt^)...
+  pushd "%PLANNER_DIR%"
   ".venv\Scripts\python.exe" 97_App\tools\get_nestbolt.py
   popd
 )
+if not exist "%PLANNER_DIR%\97_App\engine\nestbolt\nestbolt.exe" ( echo [ERROR] The nesting engine was not downloaded - %PLANNER_DIR%\97_App\engine\nestbolt\nestbolt.exe is missing. Pull the latest planning code and run this again. & pause & exit /b 1 )
 if not exist "%PLANNER_DIR%\97_App\data\atc.db" (
   if not exist "%PLANNER_DIR%\97_App\data" mkdir "%PLANNER_DIR%\97_App\data"
   copy "%PLANNER_DIR%\deploy\seed_atc.db" "%PLANNER_DIR%\97_App\data\atc.db" >nul
 )
-start "ATC Planning (keep open)" /min cmd /c "cd /d "%PLANNER_DIR%\97_App" && set ATC_HOST=127.0.0.1&& set ATC_PORT=%PLANNER_PORT%&& "%PLANNER_DIR%\.venv\Scripts\python.exe" app.py --no-browser"
+start "ATC Planning (keep open)" /min cmd /c "cd /d "%PLANNER_DIR%\97_App" && set ATC_HOST=127.0.0.1&& set ATC_PORT=%PLANNER_PORT%&& set ATC_APP_URL=http://127.0.0.1:3000&& set PLANNING_SHARED_KEY=%PLANNING_KEY%&& "%PLANNER_DIR%\.venv\Scripts\python.exe" app.py --no-browser"
 start "ATC App (keep open)" /min cmd /c "cd /d "%~dp0" && npx next start -p 3000"
 
 powershell -NoProfile -Command "for($i=0;$i -lt 60;$i++){ try { if((Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 http://localhost:3000/login).StatusCode -eq 200){ exit 0 } } catch {}; Start-Sleep 2 }; exit 1"
