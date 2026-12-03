@@ -9,23 +9,25 @@ const h = vi.hoisted(() => {
   const tx = {
     cutPlanLine: { updateMany: vi.fn(), findMany: vi.fn() },
     cutPlanRecord: { create: vi.fn() },
-    handoverEntry: { aggregate: vi.fn(), create: vi.fn() },
+    masterOrder: { findUnique: vi.fn() },
+    handoverEntry: { aggregate: vi.fn(), groupBy: vi.fn(), create: vi.fn() },
     $executeRaw: vi.fn(),
   };
   return {
     tx,
     prisma: {
       cutPlanLine: { findUnique: vi.fn() },
-      masterOrder: { findUnique: vi.fn() },
       plan: { upsert: vi.fn() },
       $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
     },
     chain: vi.fn(),
+    takeBack: vi.fn(),
   };
 });
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("@/lib/server/outputGuard", () => ({ checkOutputChain: h.chain, lockOrders: vi.fn() }));
+vi.mock("@/lib/server/takeBack", () => ({ takeBackRecorded: h.takeBack }));
 vi.mock("@/lib/server/recordingSlot", () => ({ getRecordingSlot: async () => ({ dayISO: "2026-12-03", shift: null, date: new Date("2026-12-03T00:00:00Z") }) }));
 vi.mock("@/lib/server/data", () => ({ getPlanWindows: async () => [{ planNo: 49, startDate: new Date("2026-12-01T00:00:00Z") }], getSettings: async () => ({ leadCut: 4 }) }));
 
@@ -39,11 +41,15 @@ const sibs = (cover: number, arm: number) => [
   { model: "B-1", mo: "MO-1", item: "TC", part: "027 Arm", units: 4, qtyPcs: 8, cutPcs: arm, cutPlan: PLAN },
 ];
 
+/** The Daily log's Fabrication for MO-1 TC since the window (one day's total). */
+const logged = (qty: number) => h.tx.handoverEntry.groupBy.mockResolvedValue(qty ? [{ mo: "MO-1", item: "TC", date: new Date("2026-12-02T00:00:00Z"), _sum: { qty } }] : []);
+
 beforeEach(() => {
   vi.clearAllMocks();
   h.prisma.cutPlanLine.findUnique.mockResolvedValue(LINE);
-  h.prisma.masterOrder.findUnique.mockResolvedValue({ bom: "B-1", line: "TR", holdAt: null });
+  h.tx.masterOrder.findUnique.mockResolvedValue({ bom: "B-1", line: "TR", holdAt: null });
   h.tx.cutPlanLine.updateMany.mockResolvedValue({ count: 1 });
+  logged(0);
   h.tx.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 0 } });
   h.chain.mockResolvedValue(null);
 });
@@ -60,11 +66,11 @@ describe("recordPlanCut", () => {
 
   it("writes the complete units, less what the Daily log holds since the plan's window, under Fabrication", async () => {
     h.tx.cutPlanLine.findMany.mockResolvedValue(sibs(4, 6)); // arms for 3 units
-    h.tx.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 1 } }); // one recorded by hand already
+    logged(1); // one recorded by hand already
     const r = await recordPlanCut({ lineId: 11, qty: 4, base: 0, by: "Op" });
     expect(r.logged).toBe(2);
     // counted from the day it came in (before its first day)
-    expect(h.tx.handoverEntry.aggregate).toHaveBeenCalledWith({ where: { dept: "Cut", mo: "MO-1", item: "TC", date: { gte: new Date("2026-12-02T00:00:00Z") } }, _sum: { qty: true } });
+    expect(h.tx.handoverEntry.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { dept: "Cut", mo: { in: ["MO-1"] }, date: { gte: new Date("2026-12-02T00:00:00Z") } } }));
     expect(h.tx.handoverEntry.create).toHaveBeenCalledWith({ data: expect.objectContaining({ dept: "Cut", bom: "B-1", mo: "MO-1", item: "TC", qty: 2, planNo: 49, machineId: 5, source: "cutplan" }) });
   });
 
@@ -80,15 +86,53 @@ describe("recordPlanCut", () => {
 
   it("keeps the pieces but writes no Daily log for an order on hold, an LV order, or one the chain refuses", async () => {
     h.tx.cutPlanLine.findMany.mockResolvedValue(sibs(4, 8));
-    h.prisma.masterOrder.findUnique.mockResolvedValue({ bom: "B-1", line: "TR", holdAt: new Date() });
+    h.tx.masterOrder.findUnique.mockResolvedValue({ bom: "B-1", line: "TR", holdAt: new Date() });
     expect((await recordPlanCut({ lineId: 11, qty: 4, base: 0, by: null })).logNote).toMatch(/on hold/);
-    h.prisma.masterOrder.findUnique.mockResolvedValue({ bom: "B-1", line: "LV", holdAt: null });
+    h.tx.masterOrder.findUnique.mockResolvedValue({ bom: "B-1", line: "LV", holdAt: null });
     expect((await recordPlanCut({ lineId: 11, qty: 4, base: 0, by: null })).logNote).toMatch(/LV order/);
-    h.prisma.masterOrder.findUnique.mockResolvedValue({ bom: "B-1", line: "TR", holdAt: null });
+    h.tx.masterOrder.findUnique.mockResolvedValue({ bom: "B-1", line: "TR", holdAt: null });
     h.chain.mockResolvedValue("cut would pass the order");
     expect((await recordPlanCut({ lineId: 11, qty: 4, base: 0, by: null })).logNote).toMatch(/Not written to the Daily log: cut would pass/);
     expect(h.tx.handoverEntry.create).not.toHaveBeenCalled();
     expect(h.tx.cutPlanRecord.create).toHaveBeenCalledTimes(3);
+  });
+
+  it("a minus takes back the complete units it undid, from this plan's own rows (takeBackRecorded)", async () => {
+    // 4 units complete (cover 4, arm 8) and on the Daily log; the arm is corrected by -2 → 3 complete: 1 unit undone
+    h.prisma.cutPlanLine.findUnique.mockResolvedValue({ ...LINE, id: 12, part: "027 Arm", cutPcs: 8, qtyPcs: 8 });
+    h.tx.cutPlanLine.findMany.mockResolvedValue(sibs(4, 6).map((x, i) => ({ ...x, id: 11 + i })));
+    logged(4);
+    h.tx.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 4 } }); // this plan's own rows
+    const r = await recordPlanCut({ lineId: 12, qty: -2, base: 8, by: "Op" });
+    expect(r).toEqual({ cutPcs: 6, logged: -1 });
+    expect(h.chain).toHaveBeenCalledWith(expect.objectContaining({ dept: "Cut", mo: "MO-1", item: "TC", qty: -1 }), h.tx);
+    expect(h.takeBack).toHaveBeenCalledWith(h.tx, expect.objectContaining({ dept: "Cut", mo: "MO-1", item: "TC", qty: 1, only: { source: "cutplan", note: { contains: "(#1)" } } }));
+    expect(h.tx.handoverEntry.create).not.toHaveBeenCalled();
+  });
+
+  it("a minus takes back no more than the Daily log holds beyond what stays complete", async () => {
+    // 4 complete but only 2 on the Daily log (2 waited on a hold): a minus to 3 complete takes nothing back
+    h.prisma.cutPlanLine.findUnique.mockResolvedValue({ ...LINE, id: 12, part: "027 Arm", cutPcs: 8, qtyPcs: 8 });
+    h.tx.cutPlanLine.findMany.mockResolvedValue(sibs(4, 6).map((x, i) => ({ ...x, id: 11 + i })));
+    logged(2);
+    h.tx.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 2 } });
+    expect(await recordPlanCut({ lineId: 12, qty: -2, base: 8, by: "Op" })).toEqual({ cutPcs: 6, logged: 0 });
+    expect(h.takeBack).not.toHaveBeenCalled();
+  });
+
+  it("a plus never takes back; a later stage that took the units stops the minus", async () => {
+    h.tx.cutPlanLine.findMany.mockResolvedValue(sibs(4, 6).map((x, i) => ({ ...x, id: 11 + i })));
+    logged(6); // a hand surplus on the Daily log
+    expect(await recordPlanCut({ lineId: 11, qty: 4, base: 0, by: null })).toEqual({ cutPcs: 4, logged: 0 });
+    expect(h.takeBack).not.toHaveBeenCalled();
+    // cover 4 → 3 with the arm complete: 1 undone, but Welding has it
+    h.prisma.cutPlanLine.findUnique.mockResolvedValue({ ...LINE, cutPcs: 4 });
+    h.tx.cutPlanLine.findMany.mockResolvedValue(sibs(3, 8).map((x, i) => ({ ...x, id: 11 + i })));
+    logged(4);
+    h.tx.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 4 } });
+    h.chain.mockResolvedValue("Welding already has 4.");
+    await expect(recordPlanCut({ lineId: 11, qty: -1, base: 4, by: null })).rejects.toThrow(/cannot take these units back: Welding already has 4/);
+    expect(h.takeBack).not.toHaveBeenCalled();
   });
 
   it("someone else's record between the read and the write is refused", async () => {

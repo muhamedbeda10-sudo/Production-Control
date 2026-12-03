@@ -49,7 +49,7 @@ const isFeedItem = (s: string): s is FeedItem => (FEED_ITEMS as readonly string[
 
 /** The week a balance remark names ("BALANCE W48", "balance from week 47"). */
 export function balanceWeek(remark: string | null | undefined): number | null {
-  const m = /W(?:EEK)?\s*[-#]?\s*(\d{1,2})\b/i.exec(remark ?? "");
+  const m = /\bW(?:EEK)?\s*[-#]?\s*(\d{1,2})\b/i.exec(remark ?? "");
   return m ? Number(m[1]) : null;
 }
 
@@ -63,14 +63,14 @@ export function weeklyPlanFeed(
   info: ReadonlyMap<string, { kva: string | null; rating: string | null; planQty: number }>,
 ): WeeklyPlanFeed {
   const ovenDays = [...new Set(schedules.filter((s) => s.qty > 0).map((s) => s.ovenISO))].sort();
-  const byMo = new Map<string, WeeklyPlanFeed["rows"][number] & { grid: ItemQty; target: ItemQty; given: ItemQty; hasGiven: boolean; remarks: Set<string> }>();
+  const byMo = new Map<string, WeeklyPlanFeed["rows"][number] & { grid: ItemQty; target: ItemQty; given: ItemQty; hasGiven: Set<FeedItem>; remarks: Set<string> }>();
   const rowOf = (o: { mo: string; bom: string; soi: string | null }) => {
     let r = byMo.get(o.mo);
     if (!r) {
       const i = info.get(o.mo);
       r = {
         model: o.bom, so: o.soi ?? "", mo: o.mo, kva: i?.kva ?? "", kv: i?.rating ?? "", total: i?.planQty ?? 0,
-        days: {}, balance: null, remark: "", grid: zero(), target: zero(), given: zero(), hasGiven: false, remarks: new Set(),
+        days: {}, balance: null, remark: "", grid: zero(), target: zero(), given: zero(), hasGiven: new Set(), remarks: new Set(),
       };
       byMo.set(o.mo, r);
     }
@@ -83,7 +83,7 @@ export function weeklyPlanFeed(
     r.total = Math.max(r.total, o.requiredQty);
     if (o.plannerBalance !== null) {
       r.given[o.item] += o.plannerBalance;
-      r.hasGiven = true;
+      r.hasGiven.add(o.item);
     }
     if (o.remark?.trim()) r.remarks.add(o.remark.trim());
   }
@@ -97,7 +97,8 @@ export function weeklyPlanFeed(
   const rows = [...byMo.values()].map((r) => {
     const remark = [...r.remarks].join(" · ");
     const bal = zero();
-    for (const it of FEED_ITEMS) bal[it] = r.hasGiven ? r.given[it] : Math.max(0, r.target[it] - r.grid[it]);
+    // per item: the planner's own figure where it gave one, else the week's target beyond its days
+    for (const it of FEED_ITEMS) bal[it] = r.hasGiven.has(it) ? r.given[it] : Math.max(0, r.target[it] - r.grid[it]);
     const any = FEED_ITEMS.some((it) => bal[it] > 0);
     return { model: r.model, so: r.so, mo: r.mo, kva: r.kva, kv: r.kv, total: r.total, days: r.days, balance: any ? { ...bal, fromWeek: balanceWeek(remark) } : null, remark };
   });

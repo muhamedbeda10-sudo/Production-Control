@@ -237,8 +237,12 @@ export async function saveMachineCrew(fd: FormData): Promise<PlantActionResult> 
   const refused = await prisma.$transaction(async (tx) => {
     if (!(await tx.machine.findUnique({ where: { id: machineId } }))) return "That machine is no longer there — reload the page.";
     const ids = crew.map((c) => c.workerId);
-    if (ids.length > 0 && (await tx.worker.count({ where: { id: { in: ids }, active: true } })) !== ids.length) return "A worker on the list is no longer active — reload the page.";
     const now = await tx.workerMachine.findMany({ where: { machineId } });
+    // a worker joining the crew must be active; one already on it and since
+    // deactivated stays until taken off (else no save of the crew could pass)
+    const had0 = new Set(now.map((r) => r.workerId));
+    const joining = ids.filter((w) => !had0.has(w));
+    if (joining.length > 0 && (await tx.worker.count({ where: { id: { in: joining }, active: true } })) !== joining.length) return "A worker being added is no longer active — reload the page.";
     const keep = new Set(ids);
     const gone = now.filter((r) => !keep.has(r.workerId)).map((r) => r.id);
     if (gone.length > 0) await tx.workerMachine.deleteMany({ where: { id: { in: gone } } });

@@ -16,5 +16,6 @@ export default async function CutPlanPage({ searchParams }: { searchParams: Prom
   if (!me) redirect("/login");
   const { plan } = await searchParams;
   const data = await getMachinePlan(Number(plan) || null);
-  return <MachinePlan data={data} canRecord={hasPerm(me, "cut.edit")} canImport={hasPerm(me, "cutplan.import")} />;
+  // keyed by the plan: another plan opens on its own days and filters
+  return <MachinePlan key={data.plan?.id ?? 0} data={data} canRecord={hasPerm(me, "cut.edit")} canImport={hasPerm(me, "cutplan.import")} />;
 }

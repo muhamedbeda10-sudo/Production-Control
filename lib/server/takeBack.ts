@@ -25,12 +25,15 @@ import { readLvUnit } from "@/lib/server/lvUnit";
  *  caller settles those rows first. */
 export async function takeBackRecorded(
   tx: Prisma.TransactionClient,
-  a: { dept: string; mo: string; item: string; qty: number; by: string | null; /** Where it was taken back, as the record's note says it. */ on?: string },
+  a: {
+    dept: string; mo: string; item: string; qty: number; by: string | null; /** Where it was taken back, as the record's note says it. */ on?: string;
+    /** Only these of the order's rows (the machine plan takes back its own rows alone). */ only?: Prisma.HandoverEntryWhereInput;
+  },
 ): Promise<void> {
   let left = a.qty;
   const rows = await tx.handoverEntry.findMany({
     // a return's own rows are the return's bookkeeping — never re-quantified here
-    where: { dept: a.dept, mo: a.mo, item: a.item, qty: { gt: 0 }, source: { not: "return" } },
+    where: { dept: a.dept, mo: a.mo, item: a.item, qty: { gt: 0 }, AND: [{ source: { not: "return" } }, a.only ?? {}] },
     orderBy: [{ date: "desc" }, { id: "desc" }],
   });
   for (const row of rows) {
