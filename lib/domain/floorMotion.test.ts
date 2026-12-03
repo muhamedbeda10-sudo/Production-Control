@@ -301,7 +301,8 @@ describe("the forklifts", () => {
     });
     // of every thousand moments, less than one
     expect(hits / steps).toBeLessThan(0.001);
-  });
+    // 128 fleets driven twice: seconds of work on a busy CI runner
+  }, 30_000);
   it("keep clear, on their side of the lane, of every machine, each other's parking and where the pieces stand", () => {
     // where a bay's pieces stand: inside its patch by the margin the layout keeps
     const pieces = stands.map(({ what, r }) => ({ what, r: { ...r, w: r.w - 2 * PACK.margin, d: r.d - 2 * PACK.margin } }));

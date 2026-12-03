@@ -51,6 +51,11 @@ describe("the way to the planner", async () => {
     expect(decodeURIComponent(h.get("x-atc-user")!)).toBe("Bēda A");
     expect(h.get("x-forwarded-prefix")).toBe("/planning");
   });
+  it("never forwards the planner's key from a browser", () => {
+    const h = plannerRequestHeaders(new Headers({ "x-planning-key": "guessed-key-0123456789", "content-length": "12" }), { id: 1, name: "A" });
+    expect(h.get("x-planning-key")).toBeNull();
+    expect(h.get("content-length")).toBeNull();
+  });
   it("drops the planner's cookies and coding, and maps its own redirects here", () => {
     const h = plannerResponseHeaders(new Headers({ "set-cookie": "a=b", "content-encoding": "gzip", "content-type": "text/html", location: "http://planner:8765/plans/" }), "http://planner:8765");
     expect(h.get("set-cookie")).toBeNull();

@@ -36,15 +36,17 @@ async function pass(request: NextRequest): Promise<Response> {
   const hasBody = !["GET", "HEAD"].includes(request.method);
   let res: Response;
   try {
+    // the body is read whole and sent with its length: the planner reads a
+    // body by its Content-Length alone, so a streamed (chunked) one reached
+    // it empty — an upload saved as 0 bytes, every POST's JSON missing
+    const body = hasBody ? await request.arrayBuffer() : undefined;
     res = await fetch(url, {
       method: request.method,
       headers: plannerRequestHeaders(request.headers, { id: user.id, name: user.name }),
-      body: hasBody ? request.body : undefined,
+      body,
       redirect: "manual",
       cache: "no-store",
-      // a request body is streamed through
-      ...(hasBody ? { duplex: "half" } : {}),
-    } as RequestInit);
+    });
   } catch (e) {
     console.error(`[planning] the planner at ${PLANNER} did not answer:`, e);
     return new Response("Planning is not running right now — the planning service did not answer. Try again in a minute; if it stays, the planning service must be started.", {
