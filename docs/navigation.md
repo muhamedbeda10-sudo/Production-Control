@@ -1,28 +1,30 @@
 # Navigation
 
 **The shell** (`components/AppNav.tsx`, `.app-side` / `.app-top` in `app/globals.css`) is an enterprise one: a deep slate **sidebar** down the left and a white **top bar** over the page.
-The sidebar lists the plant by QUESTION rather than by screen, under **Operations** in this order — Plan Tracker · Floor (the worklists) · Material · Shifts — and, for whoever has tools, **Administration** (the tools menu's entries, the owner's own after them).
+The sidebar lists the plant by QUESTION rather than by screen, under **Operations** in this order — Planning · Tracking · Floor (the worklists) · Material · Shifts — and, for whoever has tools, **Administration** (Plant Setup, Production Workers, Planning library, Planning database, Change history; the owner's own after them).
+One place per function (Beda, 3 Dec 2026): the sidebar, the phone's drawer, its bottom bar and the search list the same groups in the same order (spec #97).
 An entry that holds several places opens them under it (the active one opens by itself); the lit place wears a green dot, its entry a green bar at the sidebar's edge.
 The sidebar rests as a narrow strip of icons the page sits beside, and opens over the page to its names and places while the pointer is on it (after a short pause, so a pointer only crossing it opens nothing), folding back once the pointer leaves or a place is picked.
 A keyboard opens it by tabbing in, a touch screen by a first tap on the strip; Esc or a click outside folds it.
 The top bar shows no page name — the sidebar's lit link says where you are — and holds the search field (Ctrl+K), the assistant, the inbox and the account.
 From a laptop (1024px) up, a page's one bar of filters and tools (`FilterBar`, or `LiftedBar` for a page's own bar — the Closing page, the 3D Floor, Shifts, Trace, the Daily log's period — in `components/FilterControls.tsx`) moves up into the top bar (`#top-slot`) whenever it fits there on one line; the global search then folds to its icon (Ctrl+K still opens it). The table under it then runs down to the window's foot (`components/TableFill.tsx` measures again when a bar moves).
 When it does not fit (a narrower window, a page with many filters, a filter set that widens its chip), it stays over its table as before, and it goes back up when the window grows or the filters are cleared.
-Below a laptop the sidebar gives way to the drawer (☰), the bar shows the logo, and the filter bar always sits over its table.
+Below a laptop the sidebar gives way to a **bottom bar** (`.app-bottom`, `lib/domain/navBar.ts` `tabTap`, tested): Planning · Tracking · Floor · Shifts · More. A tab outside its group opens the group's main place (Plans; the Plan Tracker; the first department the person records in; Daily attendance); the lit tab opens a sheet of its places over the bar; More opens the drawer, which lists every group in the sidebar's order. The page keeps room under the bar (`--bottom-h`, part of `--page-fill`). The top bar shows the logo, and the filter bar always sits over its table.
 The places' `places` live in `components/AppNav.tsx`; the pages carry no strip and show no name of their own (the sidebar says where you are;
 `PageHead` gives the screen reader its `<h1>`), and each page puts its controls in ONE bar: the line switch first in its filter bar, its actions and views at the end.
 The app has no dashboards (the Planning & Production dashboard went with the standard times on 21 Nov 2026): the home page (`/`) opens the first screen the person sees.
 The recording screens still work one line at a time.
 **Floor** opens on its places: the **3D Floor** first (`/floor`, feature 18 — the finished pieces standing in each bay, both lines), then each line's departments; an account that sees the 3D Floor opens the tab onto that panel even with one department of its own, and the tab shows for the 3D Floor alone where the worklists are off.
 **Material** holds the nesting sheets;
-**Plan Tracker** carries the tracker, the **Daily log** it adds up, **Closing** (`/closeout`, feature 7 — what waits to be closed on the ERP) and its **Closed dashboard** (`/dashboards/closeout`, seen with it).
+**Planning** carries the way of a plan: the **Orders Registry** (admins; the week's plan is imported there, and inside this app it is the planner's only source of it), the planner's **New plan** and **Plans** (in its frame at `/planner`, `PLANNER_SECTIONS` in `lib/domain/planning.ts`), and the **Machine plan** (`/cutplan`). The planner's What-if is a step of New plan and its settings (light or dark) are the account menu's, so neither has an entry.
+**Tracking** carries the Plan Tracker, the **Daily log** it adds up, **Closing** (`/closeout`, feature 7 — what waits to be closed on the ERP), its **Closed dashboard** (`/dashboards/closeout`, seen with it) and **Trace**.
 The rule: the sidebar moves between PLACES; the switch in a page's bar moves between VIEWS of one place's rows (`components/ViewTabs.tsx`).
 Every such switch shows icons, each named in its tooltip (`seg-icon`; each `ViewTabs` view names its `icon`).
 Two things are not tabs at all: **chat** is the icon in the nav's right cluster, docking down the right of whatever page you are on, the page moved beside it, as the assistant and the inbox do (a glance, not a destination — its bundle is fetched only on first open).
-In Administration the **Orders Registry** is one entry: every plan is imported there (monthly and weekly, read by the AI — feature 1), and its Monthly | Weekly switch shows the monthly plans' orders or one weekly plan.
+The **Orders Registry** (in Planning) is one entry: every plan is imported there (monthly and weekly — feature 1), and its Monthly | Weekly switch shows the monthly plans' orders or one weekly plan.
 Administration also holds Change history (`/admin/history`): the audit log for the admins, with a deleted row's Restore (see [Audit log](features/15-audit-log.md)).
 And **Plant Setup** (`/admin/plant`, behind `plant.manage`): the places, work centres and machines, and who works each machine (see [Plant setup](features/20-plant-setup.md)).
-The mobile drawer (under 1024px wide; from there up the sidebar holds them) still lists every view flat, since it has the vertical room.
+The mobile drawer (under 1024px wide; from there up the sidebar holds them) lists every group's places under the group's name, a group of one place as a row of its own.
 On a phone (under 640px) a strip of tabs with icons names only the open tab and shows the others as their icons (the name in the tooltip), so it fits the screen.
 On a phone a switch of icons alone in a date bar (the views, the line) keeps its own size instead of stretching across the bar.
 On a phone the period shares the views' line, and what ends a date bar (its "as of", its buttons, Excel and PDF) flows with the rest of the bar instead of stacking in a block of its own, so the data starts higher.

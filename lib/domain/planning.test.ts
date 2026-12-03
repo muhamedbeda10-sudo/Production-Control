@@ -108,7 +108,8 @@ describe("Planning's pages in this app's menu", () => {
   });
   it("lights the section the frame is on", () => {
     expect(plannerSectionOf(null)).toBe("/planning/");
-    expect(plannerSectionOf("/planning/plans/view/?path=x")).toBe("/planning/plans/");
+    expect(plannerSectionOf("/planning/plans/view/?path=x")).toBe("/planning/");
+    expect(plannerSectionOf("/planning/settings/")).toBe("/planning/");
     expect(plannerSectionOf("/planning/library/")).toBe("/planning/library/");
     expect(plannerSectionOf("/planning/unknown/")).toBe("/planning/");
   });
