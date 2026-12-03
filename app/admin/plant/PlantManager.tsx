@@ -176,7 +176,7 @@ function CenterForm({ center, sites, defaultSiteId, onClose }: { center: WorkCen
 
 function CrewEditor({ machine, workers }: { machine: MachineDTO; workers: CrewCandidate[] }) {
   const save = useAction();
-  const [crew, setCrew] = useState(() => machine.crew.map((c) => ({ workerId: c.workerId, empId: c.empId, name: c.name, main: c.main })));
+  const [crew, setCrew] = useState(() => machine.crew.map((c) => ({ workerId: c.workerId, empId: c.empId, name: c.name, main: c.main, active: c.active })));
   const [q, setQ] = useState("");
   const taken = new Set(crew.map((c) => c.workerId));
   const needle = q.trim().toLowerCase();
@@ -190,7 +190,7 @@ function CrewEditor({ machine, workers }: { machine: MachineDTO; workers: CrewCa
         <ul className="divide-y rounded-lg border">
           {crew.map((c) => (
             <li key={c.workerId} className="flex items-center gap-2 px-3 py-1.5">
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{c.name} <span className="text-xs font-normal text-muted ltr tabnum">{c.empId}</span></span>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{c.name} <span className="text-xs font-normal text-muted ltr tabnum">{c.empId}</span>{!c.active && <span className="pill pill-muted ms-1" title="Deactivated on Production Workers — take them off the machine">deactivated</span>}</span>
               <label className="inline-flex items-center gap-1 text-xs font-semibold text-muted cursor-pointer">
                 <input type="checkbox" checked={c.main} disabled={save.pending} onChange={(e) => setCrew((list) => list.map((x) => (x.workerId === c.workerId ? { ...x, main: e.target.checked } : x)))} />
                 Main
@@ -206,7 +206,7 @@ function CrewEditor({ machine, workers }: { machine: MachineDTO; workers: CrewCa
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a name, ID or section" aria-label="Search the workers" className={inputCls} />
         <select
           value="" aria-label="Add a worker" className={inputCls} disabled={save.pending || offer.length === 0}
-          onChange={(e) => { const w = workers.find((x) => x.id === Number(e.target.value)); if (w) setCrew((list) => [...list, { workerId: w.id, empId: w.empId, name: w.name, main: false }]); }}
+          onChange={(e) => { const w = workers.find((x) => x.id === Number(e.target.value)); if (w) setCrew((list) => [...list, { workerId: w.id, empId: w.empId, name: w.name, main: false, active: true }]); }}
         >
           <option value="">{offer.length === 0 ? "No worker matches" : `Add a worker… (${offer.length})`}</option>
           {offer.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.empId}{w.sections ? ` · ${w.sections}` : ""}</option>)}

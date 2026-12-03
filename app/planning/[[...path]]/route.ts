@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
+import { MOVED_TO } from "@/proxy";
 import { forwardVerdict, framedRedirect, PLANNING_PATH, plannerRequestHeaders, plannerResponseHeaders, plannerTarget } from "@/lib/domain/planning";
 
 // Planning (lib/domain/planning.ts): every request under /planning/ reaches
@@ -18,6 +19,8 @@ export const maxDuration = 300;
 const PLANNER = (process.env.PLANNER_INTERNAL_URL || "http://127.0.0.1:8765").replace(/\/+$/, "");
 
 async function pass(request: NextRequest): Promise<Response> {
+  // an old deployment still on Vercel sends every request to the server (as proxy.ts does — /planning skips it)
+  if (process.env.VERCEL) return Response.redirect(new URL(request.nextUrl.pathname + request.nextUrl.search, MOVED_TO), 308);
   const user = await getCurrentUser();
   const verdict = forwardVerdict({
     signedIn: !!user,

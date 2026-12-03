@@ -33,9 +33,19 @@ describe("the weekly plan as the planner reads it", () => {
     expect(b.so).toBe("");
   });
 
+  it("an item without the planner's own figure keeps its week target beyond its days, beside one with it", () => {
+    const f = weeklyPlanFeed(plan, [
+      { bom: "B", soi: null, mo: "MO-1", item: "CF", requiredQty: 10, plannerBalance: 3, targetQty: 10, remark: null },
+      { bom: "B", soi: null, mo: "MO-1", item: "TC", requiredQty: 10, plannerBalance: null, targetQty: 10, remark: null },
+    ], [{ mo: "MO-1", item: "TC", ovenISO: "2026-12-06", qty: 6 }], info);
+    expect(f.rows[0].balance).toMatchObject({ CF: 3, TC: 4 });
+  });
+
   it("reads the week a balance remark names", () => {
     expect(balanceWeek("BALANCE W48")).toBe(48);
     expect(balanceWeek("balance week-47 qty")).toBe(47);
     expect(balanceWeek("no week here")).toBeNull();
+    // a W at the end of a word is no week
+    expect(balanceWeek("BALANCE NEW 2 PCS")).toBeNull();
   });
 });

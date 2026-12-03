@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requirePerm } from "@/lib/server/auth";
 import { userMessage } from "@/lib/server/errors";
-import { importPlannerPlan, plannerPlans, recordPlanCut, rematchMachines, sendActuals, actualsFor, type PlannerPlanRow } from "@/lib/server/cutPlan";
+import { importPlannerPlan, plannerPlans, recordPlanCut, rematchMachines, sendActuals, actualsFor, syncPlanDailyLog, type PlannerPlanRow } from "@/lib/server/cutPlan";
 
 // The Machine plan's writes. Bringing a plan in and sending its cuts back
 // need cutplan.import; the pieces cut are Fabrication's record (cut.edit).
@@ -46,7 +46,8 @@ export async function bringInPlan(fd: FormData): Promise<CutPlanActionResult> {
     refresh();
     const parts = [`${r.lines} line(s) on the machines`];
     if (r.skipped) parts.push(`${r.skipped} row(s) without a day, machine or pieces left out`);
-    if (r.unmatched.length) parts.push(`no machine set up for ${r.unmatched.join(", ")} — give a machine that plan code on Plant setup`);
+    if (r.missing.length) parts.push(`no machine set up for ${r.missing.join(", ")} — give a machine that plan code on Plant setup`);
+    if (r.inactive.length) parts.push(`the machine with plan code ${r.inactive.join(", ")} is deactivated — activate it on Plant setup`);
     return { ok: true, message: parts.join(" · ") };
   } catch (e) {
     return { ok: false, error: userMessage(e, "bring the plan in") };
@@ -75,11 +76,31 @@ export async function recordCut(fd: FormData): Promise<CutPlanActionResult & { c
     const r = await recordPlanCut({ lineId, qty, base, by: guard.user?.name ?? null });
     refresh();
     const msg = [`${qty > 0 ? "+" : ""}${qty} recorded`];
-    if (r.logged) msg.push(`${r.logged} complete unit(s) to the Daily log`);
+    if (r.logged) msg.push(loggedText(r.logged));
     if (r.logNote) msg.push(r.logNote);
     return { ok: true, cutPcs: r.cutPcs, message: msg.join(" · ") };
   } catch (e) {
     return { ok: false, error: userMessage(e, "record the cut") };
+  }
+}
+
+/** What a record or a sync did to the Daily log, as the person reads it. */
+const loggedText = (n: number): string => (n > 0 ? `${n} complete unit(s) to the Daily log` : `${-n} unit(s) taken back off the Daily log`);
+
+/** Bring the plan's complete units to the Daily log where they waited (an
+ *  order on hold since released, a chain check since passed). */
+export async function bringUnitsToDailyLog(fd: FormData): Promise<CutPlanActionResult> {
+  const guard = await requirePerm(RECORD);
+  if (guard.error) return { ok: false, error: guard.error };
+  const id = idOf(fd, "planId");
+  if (!id) return { ok: false, error: "Invalid plan." };
+  try {
+    const r = await syncPlanDailyLog(id, guard.user?.name ?? null);
+    refresh();
+    const head = r.logged ? `${loggedText(r.logged)}.` : "The Daily log already holds every complete unit.";
+    return { ok: true, message: [head, ...r.notes].join(" · ") };
+  } catch (e) {
+    return { ok: false, error: userMessage(e, "bring the units to the Daily log") };
   }
 }
 
@@ -90,7 +111,8 @@ export async function previewActuals(fd: FormData): Promise<{ ok: boolean; error
   if (!id) return { ok: false, error: "Invalid plan." };
   try {
     const a = await actualsFor(id);
-    const planned = new Map(a.rows.map((r) => [`${r.model}|${r.so}|${r.mo}|${r.assy}`, r.planned_units]));
+    // keyed as actualsPayload spells its rows (a missing SO or MO is "")
+    const planned = new Map(a.rows.map((r) => [`${r.model}|${r.so ?? ""}|${r.mo ?? ""}|${r.assy}`, r.planned_units]));
     return { ok: true, cuts: a.cuts.map((c) => ({ model: c.model, mo: c.mo, assy: c.assy, cut: c.cut, planned: planned.get(`${c.model}|${c.so}|${c.mo}|${c.assy}`) ?? 0 })) };
   } catch (e) {
     return { ok: false, error: userMessage(e, "read the actual cuts") };

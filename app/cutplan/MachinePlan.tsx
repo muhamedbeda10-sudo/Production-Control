@@ -10,7 +10,7 @@ import { FilterBar, SearchBox } from "@/components/FilterControls";
 import { lineState, sheetLabel, type LineState } from "@/lib/domain/cutPlan";
 import type { MachinePlanData, MachinePlanLine } from "@/lib/server/cutPlan";
 import type { PlannerPlanRow } from "@/lib/server/cutPlan";
-import { bringInPlan, closePlan, listPlannerPlans, matchMachines, previewActuals, recordCut, removePlan } from "./actions";
+import { bringInPlan, closePlan, listPlannerPlans, matchMachines, previewActuals, recordCut, removePlan, bringUnitsToDailyLog } from "./actions";
 
 // The Machine plan: a day's lines machine by machine — order, part, sheet,
 // the pieces asked and cut — each ticked as it is cut (Fabrication's key).
@@ -226,7 +226,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
             </>
           )}
 
-          <OrdersPanel data={data} />
+          <OrdersPanel data={data} onSync={canRecord && editable && plan ? () => run(() => bringUnitsToDailyLog(fd({ planId: String(plan.id) }))) : undefined} pending={pending} />
         </>
       )}
 
@@ -352,13 +352,22 @@ function LineRow({ l, showDay, canRecord, pending, run }: RowProps) {
   );
 }
 
-function OrdersPanel({ data }: { data: MachinePlanData }) {
+function OrdersPanel({ data, onSync, pending }: { data: MachinePlanData; onSync?: () => void; pending: boolean }) {
   if (data.orders.length === 0) return null;
+  // an order's item with complete units the Daily log is to take and does
+  // not hold yet (they waited: an order on hold since released, a chain check)
+  const behind = data.orders.filter((o) => o.waiting > 0).length;
   return (
     <details className="bg-surface border rounded-xl" open>
       <summary className="p-2 text-sm font-extrabold cursor-pointer">
         Orders — complete units <span className="text-xs font-semibold text-muted">· from the pieces cut on every part of the item; what is complete goes to the Daily log (Fabrication)</span>
       </summary>
+      {onSync && behind > 0 && (
+        <div className="px-2 pb-2 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted">{behind} order item(s) have complete units the Daily log does not hold yet (an order released from hold, or refused by the chain check at the time).</span>
+          <button type="button" className="btn btn-sm" disabled={pending} onClick={onSync}>Bring complete units to the Daily log</button>
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-sm border-collapse">
           <thead>
