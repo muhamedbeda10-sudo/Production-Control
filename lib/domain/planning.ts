@@ -10,6 +10,10 @@
 export const PLANNING_PATH = "/planning";
 /** The link the menus open (its home page). */
 export const PLANNING_HREF = "/planning/";
+/** This app's page that holds Planning in a frame, under this app's own
+ *  menu — the planner's own bar and menu hide inside a frame, so there is
+ *  one navigation. A page of the planner opened on its own is sent here. */
+export const PLANNER_PAGE = "/planner";
 /** The key that opens it: the owner holds it; anyone else is ticked for it. */
 export const PLANNING_PERM = "planning.use";
 
@@ -17,6 +21,52 @@ export const PLANNING_PERM = "planning.use";
  *  whole, never Next's client navigation. */
 export function isPlanningHref(href: string): boolean {
   return href === PLANNING_PATH || href.startsWith(`${PLANNING_PATH}/`) || href.startsWith(`${PLANNING_PATH}?`);
+}
+
+/** Planning's own pages, as this app's menu lists them (the planner hides
+ *  its own menu in the frame). */
+export const PLANNER_SECTIONS: readonly { path: string; label: string }[] = [
+  { path: "/planning/", label: "Planning home" },
+  { path: "/planning/new/", label: "New plan" },
+  { path: "/planning/plans/", label: "Plans" },
+  { path: "/planning/simulate/", label: "What-if" },
+  { path: "/planning/library/", label: "Library" },
+  { path: "/planning/database/", label: "Database" },
+  { path: "/planning/settings/", label: "Planning settings" },
+];
+
+/** This app's link to a page of Planning: the page with the frame, opened on it. */
+export const plannerHref = (path: string): string => (path === PLANNING_HREF ? PLANNER_PAGE : `${PLANNER_PAGE}?p=${encodeURIComponent(path)}`);
+
+/** The section a page of Planning belongs to (no section's path holds another's, home aside). */
+export function plannerSectionOf(p: string | null | undefined): string {
+  const path = (p || PLANNING_HREF).split("?")[0];
+  return PLANNER_SECTIONS.find((s) => s.path !== PLANNING_HREF && path.startsWith(s.path))?.path ?? PLANNING_HREF;
+}
+
+/** What the frame opens: a page of the planner the address names (?p=), else its home. */
+export function plannerFrameSrc(p: string | null | undefined): string {
+  const asked = (p ?? "").trim();
+  // only a path of the planner — never another site or another of this app's
+  // pages, also not by way of "..": the path as the browser resolves it must
+  // still be the planner's
+  if (!isPlanningHref(asked) || asked.includes("//") || /[\\\s]/.test(asked)) return PLANNING_HREF;
+  const resolved = new URL(asked, "http://frame.invalid");
+  return resolved.host === "frame.invalid" && isPlanningHref(resolved.pathname) ? asked : PLANNING_HREF;
+}
+
+/** A browser loading a page (not a fetch, a script or a file). */
+function isPageLoad(method: string, accept: string): boolean {
+  return /^(GET|HEAD)$/i.test(method || "GET") && /text\/html/i.test(accept);
+}
+
+/** A page of the planner loaded on its own (the browser's address bar, a
+ *  bookmark) goes into the frame on this app's page instead — its API,
+ *  downloads, and the frame's own loads pass. Null: serve it. */
+export function framedRedirect(ask: { method: string; accept: string; dest: string | null; pathname: string; search: string }): string | null {
+  if (ask.dest !== "document" || !isPageLoad(ask.method, ask.accept)) return null;
+  if (ask.pathname.startsWith(`${PLANNING_PATH}/api/`)) return null;
+  return plannerHref(ask.pathname + ask.search);
 }
 
 export interface ForwardAsk {
@@ -41,8 +91,7 @@ export interface ForwardVerdict {
  *  session goes to the sign-in page; a fetch gets a bare 401 it can read. */
 export function forwardVerdict(ask: ForwardAsk): ForwardVerdict {
   if (!ask.signedIn) {
-    const page = /^(GET|HEAD)$/i.test(ask.method || "GET") && /text\/html/i.test(ask.accept);
-    return page ? { status: 302, location: "/login" } : { status: 401 };
+    return isPageLoad(ask.method, ask.accept) ? { status: 302, location: "/login" } : { status: 401 };
   }
   return ask.allowed ? { status: 200 } : { status: 403 };
 }

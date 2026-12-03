@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
-import { forwardVerdict, PLANNING_PATH, plannerRequestHeaders, plannerResponseHeaders, plannerTarget } from "@/lib/domain/planning";
+import { forwardVerdict, framedRedirect, PLANNING_PATH, plannerRequestHeaders, plannerResponseHeaders, plannerTarget } from "@/lib/domain/planning";
 
 // Planning (lib/domain/planning.ts): every request under /planning/ reaches
 // the planner (the planning app beside this one, PLANNER_INTERNAL_URL) through
@@ -32,9 +32,17 @@ async function pass(request: NextRequest): Promise<Response> {
     return new Response(body, { status: verdict.status, headers });
   }
 
+  // a page of the planner opened on its own goes into this app's frame (one menu)
+  const framed = framedRedirect({
+    method: request.method, accept: request.headers.get("accept") ?? "", dest: request.headers.get("sec-fetch-dest"),
+    pathname: request.nextUrl.pathname, search: request.nextUrl.search,
+  });
+  if (framed) return new Response(null, { status: 302, headers: { Location: framed, "Cache-Control": "no-store" } });
+
   const url = plannerTarget(PLANNER, request.nextUrl.pathname, request.nextUrl.search);
   const hasBody = !["GET", "HEAD"].includes(request.method);
   let res: Response;
+  let answer: ArrayBuffer | null = null;
   try {
     // the body is read whole and sent with its length: the planner reads a
     // body by its Content-Length alone, so a streamed (chunked) one reached
@@ -46,15 +54,23 @@ async function pass(request: NextRequest): Promise<Response> {
       body,
       redirect: "manual",
       cache: "no-store",
+      signal: request.signal,
     });
+    // the answer is read whole before it is passed on: the planner closes its
+    // connection after each answer, and a streamed body the browser read
+    // slowly (or left, on a reload) then crashed fetch (undici's
+    // assert(!this.paused)). Nothing of the planner streams — its pages, JSON
+    // and Excel files are a few MB at most.
+    if (request.method !== "HEAD" && ![204, 205, 304].includes(res.status)) answer = await res.arrayBuffer();
   } catch (e) {
+    if (request.signal.aborted) return new Response(null, { status: 499 });
     console.error(`[planning] the planner at ${PLANNER} did not answer:`, e);
     return new Response("Planning is not running right now — the planning service did not answer. Try again in a minute; if it stays, the planning service must be started.", {
       status: 502,
       headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
     });
   }
-  return new Response(request.method === "HEAD" ? null : res.body, {
+  return new Response(answer, {
     status: res.status,
     statusText: res.statusText,
     headers: plannerResponseHeaders(res.headers, PLANNER),

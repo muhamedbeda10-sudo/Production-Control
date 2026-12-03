@@ -23,6 +23,8 @@ if not exist "local-config.bat" (
   echo Made local-config.bat with the default paths.
 )
 call "%~dp0local-config.bat"
+rem an older local-config.bat may not name the planner's port
+if not defined PLANNER_PORT set "PLANNER_PORT=8765"
 rem the owner's sign-in: asked once, kept in local-config.bat
 if not defined OWNER_EMAIL set /p "OWNER_EMAIL=The owner's email (your sign-in to the app): "
 if not defined OWNER_EMAIL ( echo [ERROR] No owner email - put it in local-config.bat: set "OWNER_EMAIL=you@company.com" & pause & exit /b 1 )
@@ -39,8 +41,16 @@ if not exist "%PG_BIN%\pg_ctl.exe" ( echo [ERROR] PostgreSQL not found in %PG_BI
 if not exist "%PLANNER_DIR%\97_App\app.py" ( echo [ERROR] Planning not found in %PLANNER_DIR% - clone https://github.com/muhamedbeda10-sudo/planning-.git there, or fix PLANNER_DIR in local-config.bat & pause & exit /b 1 )
 
 echo [1/8] Latest code from GitHub...
+rem  a run left from before (its window closed, its server still up) is stopped
+rem  first (before the pull and npm ci, which cannot replace files it holds),
+rem  so the new one gets the ports; Planning busy building is kept
+set "PLANNER_BUSY="
+(call )
+if exist "%~dp0scripts\stop-local.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\stop-local.ps1" -PlannerPort %PLANNER_PORT% >nul
+if errorlevel 2 set "PLANNER_BUSY=1"
+if defined PLANNER_BUSY echo Planning is already running and building a plan - kept as it is.
 git pull --ff-only
-git -C "%PLANNER_DIR%" pull --ff-only
+if not defined PLANNER_BUSY git -C "%PLANNER_DIR%" pull --ff-only
 
 echo [2/8] Database (PostgreSQL on port %PG_PORT%)...
 if not exist "%PG_DATA%\PG_VERSION" (
@@ -129,7 +139,7 @@ if not exist "%PLANNER_DIR%\97_App\data\atc.db" (
   if not exist "%PLANNER_DIR%\97_App\data" mkdir "%PLANNER_DIR%\97_App\data"
   copy "%PLANNER_DIR%\deploy\seed_atc.db" "%PLANNER_DIR%\97_App\data\atc.db" >nul
 )
-start "ATC Planning (keep open)" /min cmd /c "cd /d "%PLANNER_DIR%\97_App" && set ATC_HOST=127.0.0.1&& set ATC_PORT=%PLANNER_PORT%&& set ATC_APP_URL=http://127.0.0.1:3000&& set PLANNING_SHARED_KEY=%PLANNING_KEY%&& "%PLANNER_DIR%\.venv\Scripts\python.exe" app.py --no-browser"
+if not defined PLANNER_BUSY start "ATC Planning (keep open)" /min cmd /c "cd /d "%PLANNER_DIR%\97_App" && set ATC_HOST=127.0.0.1&& set ATC_PORT=%PLANNER_PORT%&& set ATC_APP_URL=http://127.0.0.1:3000&& set PLANNING_SHARED_KEY=%PLANNING_KEY%&& "%PLANNER_DIR%\.venv\Scripts\python.exe" app.py --no-browser"
 start "ATC App (keep open)" /min cmd /c "cd /d "%~dp0" && npx next start -p 3000"
 
 powershell -NoProfile -Command "for($i=0;$i -lt 60;$i++){ try { if((Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 http://localhost:3000/login).StatusCode -eq 200){ exit 0 } } catch {}; Start-Sleep 2 }; exit 1"

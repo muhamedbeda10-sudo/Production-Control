@@ -1,6 +1,6 @@
 # 21. Planning — the cutting-plan app inside this one
 
-**Where:** the sidebar's first entry, **Planning** (`/planning/`). Shown to the owner, and to whom the owner ticks **Planning — open the planning app** (Users & Permissions → Planning).
+**Where:** the sidebar's first entry, **Planning** — its pages (home, New plan, Plans, What-if, Library, Database, Planning settings) and the Machine plan. Shown to the owner, and to whom the owner ticks **Planning — open the planning app** (Users & Permissions → Planning).
 
 ## What it is
 The planning app (repo `planning-`: the week's plan uploaded, built, nested, compared and accepted, and the plan library) runs beside Production-Control and is opened **under this app's own address and sign-in**. It has no sign-in and no address of its own: every request under `/planning/` goes through `app/planning/[[...path]]/route.ts`, which checks the session and the Planning key, then passes the request to the planner (`PLANNER_INTERNAL_URL`, default `http://127.0.0.1:8765`).
@@ -9,6 +9,9 @@ The planning app (repo `planning-`: the week's plan uploaded, built, nested, com
 - Without a session a page load goes to the sign-in page; without the key: 403.
 - When the planner is down: a 502 page that says so.
 - `GET /api/auth/forward` gives the same answer for a router's forward-auth (Traefik), should a server route `/planning` to the planner directly.
+
+## In this app's frame — one menu
+Planning opens on this app's page **`/planner`** in a frame (`app/planner`); the planner hides its own bar and menu inside a frame, and this app's sidebar lists its pages (`PLANNER_SECTIONS`). `?p=/planning/…` opens one of them, and the address follows the frame as the person moves, so the menu lights the right page and a reload or a shared link opens it again. A page of the planner loaded on its own (address bar, bookmark — `Sec-Fetch-Dest: document`, HTML, not `/planning/api/`) is sent into the frame (`framedRedirect`); the API, downloads and the frame's own loads pass. The app's pages may be framed by its own pages only (`X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`).
 
 ## Trailing slashes
 The planner's pages end in `/` (`/planning/plans/`). Next's own trailing-slash redirect is off (`skipTrailingSlashRedirect`); `proxy.ts` serves this app's own pages at their bare path instead, so `/tracker/` still opens the tracker.
