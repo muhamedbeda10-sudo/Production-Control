@@ -4,16 +4,19 @@
 # server running on 3000). The planner is never stopped in the middle of a
 # plan build, a what-if or a compare (or when it does not answer whether it
 # is) unless -Force: stopping it then left Excel's automation half done.
+# -KeepAppIfBusy: while the planner is busy, leave the app running too, so
+# nothing is stopped before the person is asked and the build can be watched.
 # After the planner stops, the Excel / LibreOffice copies its automation
 # left behind are closed; an Excel the person opened is left alone.
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\stop-local.ps1 [-AppPort 3000] [-PlannerPort 8765] [-Force]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\stop-local.ps1 [-AppPort 3000] [-PlannerPort 8765] [-Force] [-KeepAppIfBusy]
 #
 # Exit 0: stopped. Exit 2: the planner is busy and was left running.
 param(
   [int]$AppPort = 3000,
   [int]$PlannerPort = 8765,
-  [switch]$Force
+  [switch]$Force,
+  [switch]$KeepAppIfBusy
 )
 
 function Get-Listeners([int]$Port) {
@@ -87,10 +90,9 @@ function Stop-OrphanOffice([datetime]$Since) {
 }
 
 Write-Host "Stopping the local run..."
-Stop-Served -Port $AppPort -Pattern 'next|npx' -Label 'App'
-
 $plannerIds = Get-Listeners $PlannerPort
 $busy = if ($plannerIds -and -not $Force) { Test-PlannerBusy $PlannerPort } else { $null }
+if (-not ($busy -and $KeepAppIfBusy)) { Stop-Served -Port $AppPort -Pattern 'next|npx' -Label 'App' }
 if ($busy) {
   Write-Host "  Planning - $busy`: left running so its work finishes cleanly."
   exit 2
