@@ -7,3 +7,5 @@ uploads
 coverage
 *.tsbuildinfo
 reference
+owner-login.txt
+local-config.bat

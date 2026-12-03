@@ -47,6 +47,11 @@ const nextConfig: NextConfig = {
   // the printed daily report is gone; a bookmark to it opens the app.
   // The Material dashboard is gone too: a bookmark to it opens the screen it
   // read. Consumables is gone altogether (24 Nov 2026): its bookmarks open the app.
+  // Next's own trailing-slash redirect is off: the planner under /planning/
+  // (lib/domain/planning.ts) serves its pages WITH the slash, and Next would
+  // bounce /planning/plans/ to /planning/plans and back. proxy.ts strips the
+  // slash for this app's own pages, as Next did.
+  skipTrailingSlashRedirect: true,
   async redirects() {
     return [
       { source: "/report", destination: "/", permanent: true },

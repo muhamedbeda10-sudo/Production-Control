@@ -76,12 +76,17 @@ export const TABS: TabDef[] = [
   { id: "history", label: "Change history", paths: ["/admin/history"] },
   { id: "workers", label: "Production workers", paths: ["/admin/workers"] },
   { id: "plant", label: "Plant setup", paths: ["/admin/plant"] },
+  // the cutting-plan app, opened under this app's address (lib/domain/planning.ts)
+  { id: "planning", label: "Planning", paths: ["/planning"] },
 ];
 
 /** Tabs that open only with a key of their own as well (lib/domain/permissions.ts):
  *  to whom lacks the key the tab is hidden, wherever the hidden screens are read
  *  (hiddenTabsOf). */
-export const TAB_KEYS: Readonly<Record<string, string>> = {};
+export const TAB_KEYS: Readonly<Record<string, string>> = {
+  // the planner builds and accepts the cutting plans: shown only to whom is ticked for it
+  planning: "planning.use",
+};
 
 /** The screens hidden from someone: those switched off for them, and the keyed
  *  tabs whose key they lack. */

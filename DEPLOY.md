@@ -6,6 +6,27 @@
 > بتحوّل أي طلب لـ `atc.bedaaps.tech` وبس (`proxy.ts`).
 > أول جزء تحت هو تشغيل نسخة على جهاز (localhost)، بقاعدة PostgreSQL يشير إليها `DATABASE_URL` و`DIRECT_URL` في `.env`.
 
+## Local run — the whole app on one Windows computer (no Docker, no admin)
+Production-Control + its PostgreSQL + Planning (repo `planning-`): one address, http://localhost:3000, one sign-in. Planning opens at http://localhost:3000/planning/ (the first entry of the menu) — the planner itself listens on 127.0.0.1:8765 only.
+
+What the computer needs (no admin rights):
+- **Node.js** LTS (22 or newer) and **Git for Windows**.
+- **PostgreSQL 16 binaries** unzipped (the EDB "zip archive" build) into `<root>\tools\pgsql` — no service, no installer.
+- **Python 3.13** (python.org, "install for me only").
+
+Folders (the defaults; change them in `local-config.bat`, made on the first run):
+```
+D:\BEDA\Production-Control     this repo
+D:\BEDA\planning               git clone https://github.com/muhamedbeda10-sudo/planning-.git planning
+D:\BEDA\tools\pgsql\bin        pg_ctl.exe, initdb.exe, psql.exe ...
+D:\BEDA\data\pg                the database files (made on the first run)
+```
+Then double-click **`Production-Control\start-local.bat`**. Each run it: pulls the latest code of both repos, starts PostgreSQL (port 5432, 127.0.0.1 only), writes `.env` once (random secrets), installs packages when `package-lock.json` changed, applies the migrations, builds when the code changed, makes the owner account once (sign-in written to `owner-login.txt`), sets Planning up once (`.venv`, packages, Nestbolt, its seed library), starts both apps in two minimized windows and opens the browser. The first run takes 10–20 minutes.
+
+**`stop-local.bat`** stops both apps and the database; the data stays. The AI assistant needs `ANTHROPIC_API_KEY=...` in `.env`.
+
+(`docker-compose.yml` runs the same three on any computer with Docker: `docker compose up -d --build`, the planner built from `..\planning-`.)
+
 ## المتطلب الوحيد: Node.js
 ثبّت **Node.js LTS** على الجهاز الجديد من <https://nodejs.org> (نسخة 20 أو أحدث).
 تأكّد بكتابة `node -v` في موجّه الأوامر.
