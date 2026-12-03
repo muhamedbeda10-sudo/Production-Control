@@ -13,7 +13,7 @@ import { PLANNER_PAGE, plannerHref, plannerSectionOf } from "./planning";
 import { UNLISTED_FLOOR_PAGES } from "./tabs";
 import type { SearchPage } from "./globalSearch";
 
-/** An icon by name: the shell draws it (components/AppNav NAV_ICON). */
+/** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
   | "planning" | "orders" | "plans" | "newPlan" | "machinePlan"
   | "tracking" | "tracker" | "dailyLog" | "closing" | "closed" | "trace"
@@ -70,10 +70,12 @@ export interface NavAccess {
   perms: readonly string[];
 }
 
-/** The address on screen: its path, the planner's page in the frame (?p=) and the line. */
+/** The address on screen: its path, the planner's page in the frame (?p=),
+ *  its whole query (a page whose views are one route's ?view= reads it) and the line. */
 export interface NavLocation {
   pathname: string;
   p?: string | null;
+  search?: string | null;
   line: ProductLine;
 }
 
@@ -160,14 +162,26 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     find: [...(floor3d ? [{ href: "/floor", label: "3D Floor" }] : []), ...depts.map((d) => ({ href: deptHref(d), label: d.full }))],
   });
   // on a department of its own, the page is lit even where that view is not listed (an admin's other line)
-  if (floorPage && (under("/worklist") || under("/floor"))) floorPage.on = true;
+  if (floorPage && (under("/worklist") || under("/floor"))) {
+    // someone whose Floor is one department, on another's screen (opened from the search): the page is Floor again
+    if (single && !floorPage.on) { floorPage.label = "Floor"; floorPage.icon = "floor"; }
+    floorPage.on = true;
+  }
 
-  // ---- Material, Shifts: a page each. The Shifts page's own switch moves between its views.
+  // ---- Material, Shifts: a page each; the Shifts page's two views are the day's attendance and its machine stops.
   const materialPage = page({ id: "material", href: "/material", label: "Material", icon: "material", title: "Every material entry — the units made of an order's part and the sheets and bars they took", open: a.canSee("/material"), on: under("/material") });
-  const shiftsPage = page({
-    id: "shifts", href: "/shifts", label: "Shifts", icon: "shifts", title: "Who worked the day, on which shift, how long — and the day's machine stops", open: a.canSee("/shifts"), on: under("/shifts"),
-    find: [{ href: "/shifts", label: "Daily attendance" }, { href: "/shifts?view=downtime", label: "Machine stops" }],
-  });
+  // They are one route (?view=): between them the page's other choices — the day, the section, the line — stay.
+  const query = new URLSearchParams(at.search ?? "");
+  const onShifts = under("/shifts"), stops = query.get("view") === "downtime";
+  const shiftsHref = (view?: string) => {
+    const q = new URLSearchParams(onShifts ? query : undefined);
+    if (view) q.set("view", view); else q.delete("view");
+    return `/shifts${q.size ? `?${q}` : ""}`;
+  };
+  const shiftsPage = page({ id: "shifts", label: "Shifts", icon: "shifts", title: "Who worked the day, on which shift, how long — and the day's machine stops", views: [
+    { href: shiftsHref(), label: "Attendance", full: "Daily attendance", icon: "attendance", title: "Who worked the day, on which shift, how long — the recorded days from its calendar icon", open: a.canSee("/shifts"), on: onShifts && !stops },
+    { href: shiftsHref("downtime"), label: "Machine stops", full: "Machine stops", icon: "stops", title: "The day's machine stops and why", open: a.canSee("/shifts"), on: onShifts && stops },
+  ] });
 
   // ---- Administration: the plant and its people, Planning's data, the accounts, the change history.
   // A link with its own key follows the tick, admins included; one without is an admin page.

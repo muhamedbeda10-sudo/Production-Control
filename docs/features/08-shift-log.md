@@ -3,7 +3,7 @@
 **Shift log** (`/shifts`) — the supervisors' page, one day at a time: every worker registered in a section (Tools → Production Workers), narrowed to a line, a section or a search.
 On top, the **last 30 days** at a glance, one cell a day: green when every department with people recorded, amber when some did, red when none did, grey on a Friday with nothing recorded — a cell opens its day.
 Under it, the page's one bar: the line, the day (‹ › or typed), the section, then the attendance's Record / Day-Night board switch, its search and the 📅 **Recorded days** popup.
-Its two views — Daily attendance and Machine stops — are the Shifts tab's places in the green bar (`?view=`), the day and line kept.
+Its two views — Attendance and Machine stops — are the switch after the page's name in the top bar (`?view=`, `lib/domain/appNav.ts`), the day, the section and the line kept.
 What a shift is worth (Shift hours) is set with Tools → Production Workers.
 Each worker gets ONE choice that says whether he came and on which shift — ☀ **Day** (07:00–16:00), 🌙 **Night** (19:00–04:00) or ✕ **Absent** — plus optional overtime (day 16:00–19:00, night 04:00–07:00 the next morning) and a note.
 Both shifts default to 8 net base hours plus 3 optional OT hours.
@@ -32,7 +32,7 @@ Recording needs `shifts.<dept>`; viewing is free, and the save action itself ref
 The assistant reads each worker's usual shift with the day (`get_shift_day`).
 The vacation rule applies to today only: the workers list keeps when a vacation ends, not when it began.
 **Work centres**: a Fabrication worker is booked to the centre he was on — laser / punch, bending or fin folding — his section's by default (Channels book to bending), changed on the row when he moved that day, so each centre's man-hours can be set against what it produced.
-**Machine stops** (a view of the shift log, from the Shifts menu in the green bar): choose start/end clock times and the app computes duration to the minute.
+**Machine stops** (a view of the shift log, on the switch after the page's name in the top bar): choose start/end clock times and the app computes duration to the minute.
 **To is optional while unresolved**: save only From, then use **Resolve** later to enter the actual end time and date.
 Open incidents remain visible on subsequent days with elapsed duration.
 **Still open** clears a previously guessed end.

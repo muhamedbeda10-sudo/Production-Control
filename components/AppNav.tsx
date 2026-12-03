@@ -82,7 +82,7 @@ export function AppNav({
   // the one menu (lib/domain/appNav): sections, their pages, a page's views — and what the address lights
   const sections = appNav(
     { canSee, isAdmin: user.isAdmin, isOwner: !!user.isOwner, perms: user.perms },
-    { pathname, p: searchParams.get("p"), line },
+    { pathname, p: searchParams.get("p"), search: searchParams.toString(), line },
   );
   const here = navHere(sections);
 

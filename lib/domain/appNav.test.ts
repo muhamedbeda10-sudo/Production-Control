@@ -26,7 +26,7 @@ describe("appNav: the approved map (spec #103)", () => {
     expect(views("Planning library")).toEqual(["Library", "Database"]);
     expect(views("Users")).toEqual(["Accounts", "AI assistant"]);
     expect(views("Floor")).toEqual(["3D Floor", "Fabrication", "Welding", "Shot Blast", "Painting", "Delivered", "Punching", "Bending", "Painting"]);
-    expect(views("Shifts")).toEqual([]);
+    expect(views("Shifts")).toEqual(["Attendance", "Machine stops"]);
     expect(views("Plans")).toEqual([]);
   });
 
@@ -49,6 +49,13 @@ describe("appNav: what an account may open", () => {
     expect(nav.map((s) => s.id)).toEqual(["tracking", "floor", "material", "shifts"]);
     const floor = nav[1].pages[0];
     expect(floor).toMatchObject({ label: "Fabrication Worklist", href: "/worklist/cut?line=TR", views: [], on: true });
+  });
+
+  it("names the page Floor when a one-department worker opens another department", () => {
+    const worker: NavAccess = { canSee: hiding("/floor"), isAdmin: false, isOwner: false, perms: ["cut.edit"] };
+    const floor = (path: string) => appNav(worker, at(path)).find((s) => s.id === "floor")!.pages[0];
+    expect(floor("/worklist/cut")).toMatchObject({ label: "Fabrication Worklist", icon: "laser", on: true });
+    expect(floor("/worklist/welding")).toMatchObject({ label: "Floor", icon: "floor", href: "/worklist/cut?line=TR", on: true });
   });
 
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
@@ -99,6 +106,13 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/planner", { p: "/planning/database/" }))).toEqual(["admin", "Planning library", "Database"]);
   });
 
+  it("keeps the day and the section between the Shifts page's two views", () => {
+    const views = navHere(appNav(owner, at("/shifts", { search: "day=2026-12-01&sec=welding&view=downtime" })))!.page.views;
+    expect(views.map((v) => [v.href, v.on])).toEqual([["/shifts?day=2026-12-01&sec=welding", false], ["/shifts?day=2026-12-01&sec=welding&view=downtime", true]]);
+    // from another page they open plain
+    expect(appNav(owner, at("/tracker", { search: "view=weekly" })).find((s) => s.id === "shifts")!.pages[0].views.map((v) => v.href)).toEqual(["/shifts", "/shifts?view=downtime"]);
+  });
+
   it("tells the two lines' Painting apart", () => {
     const view = (line: "TR" | "LV") => navHere(appNav(owner, at("/worklist/painting", { line })))!.view!;
     expect(view("TR")).toMatchObject({ label: "Painting", group: "Transformers" });
@@ -108,7 +122,8 @@ describe("navHere: the section, page and view of an address", () => {
   it("lights the page of an address under it, and nothing outside the menu", () => {
     expect(here(at("/import"))).toEqual(["planning", "Orders", null]);
     expect(here(at("/tracker/find"))).toEqual(["tracking", "Plan Tracker", null]);
-    expect(here(at("/shifts"))).toEqual(["shifts", "Shifts", null]);
+    expect(here(at("/shifts"))).toEqual(["shifts", "Shifts", "Attendance"]);
+    expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["shifts", "Shifts", "Machine stops"]);
     expect(here(at("/floor"))).toEqual(["floor", "Floor", "3D Floor"]);
     expect(here(at("/inbox"))).toBeNull();
     expect(here(at("/"))).toBeNull();

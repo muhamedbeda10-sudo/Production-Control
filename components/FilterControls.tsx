@@ -389,7 +389,8 @@ function settle(el: HTMLElement, anchor: HTMLElement, st: { up: boolean }, class
 function syncBarHeight(slot: HTMLElement | null) {
   const top = slot?.closest<HTMLElement>(".app-top");
   const root = document.documentElement.style;
-  if (top && slot?.querySelector(":scope > [data-wrap]")) {
+  // a short screen lets a wrapped bar scroll away with the page (globals.css): nothing is held under it then
+  if (top && slot?.querySelector(":scope > [data-wrap]") && getComputedStyle(top).position === "sticky") {
     const h = `${Math.ceil(top.getBoundingClientRect().height)}px`;
     if (root.getPropertyValue("--bar-h") !== h) root.setProperty("--bar-h", h);
   } else if (root.getPropertyValue("--bar-h")) root.removeProperty("--bar-h");
@@ -410,8 +411,9 @@ export function LiftedBar({ className, children }: { className: string; children
   const host = live ? node : null;
   const st = useRef({ up: false });
 
-  // off the page with it when the bar goes
-  useEffect(() => {
+  // off the page with it when the bar goes — before the next page's bar settles (a layout
+  // effect's cleanup runs first), so that one finds the top bar's slot free
+  useLayoutEffect(() => {
     if (!host) return;
     return () => {
       host.remove();

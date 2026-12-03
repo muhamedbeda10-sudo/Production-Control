@@ -52,7 +52,7 @@ export function ShiftsWorkspace({ top, bar, attendance, downtime, history, dayIS
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   // the recorded days: a popup from the attendance's bar
   const [historyOpen, setHistoryOpen] = useState(false);
-  // the views are the Shifts tab's places in the green bar (?view=, components/AppNav.tsx):
+  // the views are the switch after the page's name in the top bar (?view=, lib/domain/appNav):
   // the page has no tab strip of its own, only its one bar
   return (
     <section className="shifts-workspace rounded-xl border bg-surface shadow-sm print:border-0 print:shadow-none">

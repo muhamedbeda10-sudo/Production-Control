@@ -61,9 +61,11 @@ function Face({ icon: Icon, text }: { icon: IconType; text: string }) {
 }
 
 /** The page's views: a switch of icons for up to three (their names beside
- *  them from a tablet up), a picker under the open view's name for more. */
+ *  them from a tablet up), a picker under the open view's name for more and
+ *  for the Floor's departments. */
 function Views({ page, view, go, resetKey }: { page: NavPage; view: NavView | null; go: (href: string) => string; resetKey: string }) {
-  if (page.views.length <= 3) {
+  // departments (listed under their line) are always a picker: two of them share a name and an icon
+  if (page.views.length <= 3 && !page.views.some((v) => v.group)) {
     return (
       <nav className="seg top-views" aria-label={`${page.label} — views`}>
         {page.views.map((v) => {
@@ -79,8 +81,10 @@ function Views({ page, view, go, resetKey }: { page: NavPage; view: NavView | nu
     );
   }
   const shown = view ?? page.views[0];
+  // the two lines' Painting: the open one says whose it is
+  const twin = !!view?.group && page.views.some((v) => v !== view && v.label === view.label);
   return (
-    <Disclosure label={`${page.label} — views`} className="top-pick" resetKey={resetKey} face={<Face icon={NAV_ICON[shown.icon]} text={view ? view.label : "Choose…"} />}>
+    <Disclosure label={`${page.label} — views`} className="top-pick" resetKey={resetKey} face={<Face icon={NAV_ICON[shown.icon]} text={view ? (twin ? `${view.label} · ${view.group}` : view.label) : "Choose…"} />}>
       {page.views.map((v, i) => (
         <Fragment key={v.href}>
           {v.group && v.group !== page.views[i - 1]?.group && <p className="drawer-sublabel">{v.group}</p>}

@@ -3318,12 +3318,13 @@ main table thead th[data-col-selected] {
 
 /* the top bar: white over the page, the page's filter bar in it when it fits */
 .app-top {
+  --top-pad: var(--sp-3);
   position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--sp-2);
-  height: var(--bar-h); padding: 0 var(--sp-3);
+  height: var(--bar-h); padding: 0 var(--top-pad);
   background: var(--surface); color: var(--foreground);
   border-bottom: 1px solid var(--border);
 }
-@media (min-width: 768px) { .app-top { padding: 0 var(--sp-5); gap: var(--sp-3); } }
+@media (min-width: 768px) { .app-top { --top-pad: var(--sp-5); gap: var(--sp-3); } }
 .top-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; color: var(--muted); }
 .top-icon:hover { background: var(--surface-2); color: var(--foreground); }
 .logo-on-dark { display: none; }
@@ -3385,7 +3386,7 @@ html.dark .logo-on-dark { display: block; }
   /* below a laptop the wrapped bar is the top bar's second row, edge to edge under the name */
   .app-top:has(.top-slot > [data-wrap]) { flex-wrap: wrap; row-gap: 0; }
   .top-slot:has(> [data-wrap]) {
-    order: 9; flex: 1 0 100%; margin-inline: calc(-1 * var(--sp-3)); padding-inline: var(--sp-3);
+    order: 9; flex: 1 0 100%; margin-inline: calc(-1 * var(--top-pad)); padding-inline: var(--top-pad);
     border-top: 1px solid var(--border); background: var(--surface-2);
   }
   .top-slot > [data-wrap] { gap: 6px var(--sp-2); }
@@ -3394,6 +3395,11 @@ html.dark .logo-on-dark { display: block; }
   .top-slot > [data-wrap] > select, .top-slot > [data-wrap] > label:has(> select), .top-slot > [data-wrap] > .toolbar-row > select { flex: 1 1 8rem; min-width: 0; }
   .top-slot > [data-wrap] .filter-chip { flex: 1 1 8rem; }
   .top-slot > [data-wrap] .seg:not(:has(> .seg-icon)) { display: inline-flex; flex: 0 1 auto; }
+}
+/* a short screen (a phone on its side): a bar of several rows goes with the page
+   instead of holding the screen (FilterControls syncBarHeight leaves --bar-h alone then) */
+@media (max-width: 1023.98px) and (max-height: 560px) {
+  .app-top:has(.top-slot > [data-wrap]) { position: relative; }
 }
 /* search, drawn as the field it opens */
 .top-search {
