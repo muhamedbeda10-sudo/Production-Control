@@ -21,6 +21,7 @@ Every such switch shows icons, each named in its tooltip (`seg-icon`; each `View
 Two things are not tabs at all: **chat** is the icon in the nav's right cluster, docking down the right of whatever page you are on, the page moved beside it, as the assistant and the inbox do (a glance, not a destination — its bundle is fetched only on first open).
 In Administration the **Orders Registry** is one entry: every plan is imported there (monthly and weekly, read by the AI — feature 1), and its Monthly | Weekly switch shows the monthly plans' orders or one weekly plan.
 Administration also holds Change history (`/admin/history`): the audit log for the admins, with a deleted row's Restore (see [Audit log](features/15-audit-log.md)).
+And **Plant Setup** (`/admin/plant`, behind `plant.manage`): the places, work centres and machines, and who works each machine (see [Plant setup](features/20-plant-setup.md)).
 The mobile drawer (under 1024px wide; from there up the sidebar holds them) still lists every view flat, since it has the vertical room.
 On a phone (under 640px) a strip of tabs with icons names only the open tab and shows the others as their icons (the name in the tooltip), so it fits the screen.
 On a phone a switch of icons alone in a date bar (the views, the line) keeps its own size instead of stretching across the bar.

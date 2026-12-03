@@ -6,7 +6,7 @@ import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, History, Layers, Boxes, ChartColumn, Clock, Bot, Rotate3d,
+  Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, Factory, History, Layers, Boxes, ChartColumn, Clock, Bot, Rotate3d,
   ChevronRight, Truck,
 } from "lucide-react";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon } from "@/components/icons";
@@ -129,6 +129,7 @@ const ADMIN: (Item & { desc: string; perm?: string })[] = [
   { href: "/orders", label: "Orders Registry", desc: "Master MO list and the plan import — monthly & weekly, read by the AI", icon: ClipboardList },
   { href: "/admin/history", label: "Change history", desc: "Who changed what, and when — and deleted rows put back", icon: History },
   { href: "/admin/workers", label: "Production Workers", desc: "The shop-floor people of every department — the shift log and the hand-outs", icon: HardHat, perm: "workers.manage" },
+  { href: "/admin/plant", label: "Plant Setup", desc: "Places, work centres and machines — and who works each machine", icon: Factory, perm: "plant.manage" },
 ];
 
 // After ADMIN in the tools menu (and the drawer) — after a line — the owner's own two.

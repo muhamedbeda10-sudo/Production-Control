@@ -84,7 +84,10 @@ function Field({ label, title, children }: { label: string; title?: string; chil
 }
 
 /** One person, open in the popup: what they are, then the form. */
-function WorkerCard({ worker, onClose }: { worker: WorkerDTO; onClose: () => void }) {
+/** A machine a worker is on as a rule (Admin → Plant setup). */
+export interface WorkerMachineTag { code: string; name: string; main: boolean }
+
+function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines: WorkerMachineTag[]; onClose: () => void }) {
   const edit = useAction();
   const act = useAction();
   const del = useAction();
@@ -102,6 +105,11 @@ function WorkerCard({ worker, onClose }: { worker: WorkerDTO; onClose: () => voi
         {worker.usualShift === "S11" && <IconTag kind="nightShift" />}
         <span className="text-xs text-muted">{worker.sections.length > 0 ? worker.sections.map(sectionLabel).join(" · ") : "No section assigned"}</span>
       </div>
+      {/* the machines he works as a rule — set on Plant setup, per machine */}
+      <p className="text-xs text-muted">
+        <span className="font-semibold">Machines:</span>{" "}
+        {machines.length === 0 ? "none set (Plant setup → a machine → Who works it)" : machines.map((m) => `${m.code} ${m.name}${m.main ? " (main)" : ""}`).join(" · ")}
+      </p>
 
       <div className="flex flex-wrap items-center gap-2">
         {worker.onVacation ? (
@@ -222,8 +230,10 @@ function DeptColumn({ title, count, workers, selectedId, onPick, tone }: { title
   );
 }
 
-export function WorkersManager({ workers, shiftHours }: {
+export function WorkersManager({ workers, machinesOf = {}, shiftHours }: {
   workers: WorkerDTO[];
+  /** Each worker's machines as a rule, by worker id (Plant setup). */
+  machinesOf?: Record<number, WorkerMachineTag[]>;
   /** What a shift is worth (admins): the hours every man-hour the shift log counts is measured with. */
   shiftHours?: React.ReactNode;
 }) {
@@ -318,7 +328,7 @@ export function WorkersManager({ workers, shiftHours }: {
       {/* the one being edited, in a popup over the columns */}
       {selected && (
         <Modal icon={User} tone="people" title={selected.name} sub={`ID ${selected.empId}`} onClose={() => setSelectedId(null)} width="max-w-3xl">
-          <WorkerCard key={selected.id} worker={selected} onClose={() => setSelectedId(null)} />
+          <WorkerCard key={selected.id} worker={selected} machines={machinesOf[selected.id] ?? []} onClose={() => setSelectedId(null)} />
         </Modal>
       )}
 

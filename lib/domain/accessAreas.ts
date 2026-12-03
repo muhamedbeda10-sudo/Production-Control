@@ -84,8 +84,8 @@ export const ACCESS_AREAS: AccessArea[] = [
   {
     id: "admin",
     title: "Admin tools",
-    see: [s("orders", "Orders Registry"), s("history", "Change history")],
-    edit: [s("plans.import", "Import plans — Transformers"), s("lv.import", "Import plans — LV panels")],
+    see: [s("orders", "Orders Registry"), s("history", "Change history"), s("plant", "Plant setup")],
+    edit: [s("plans.import", "Import plans — Transformers"), s("lv.import", "Import plans — LV panels"), s("plant.manage", "Plant setup — places, work centres, machines & crews")],
   },
 ];
 

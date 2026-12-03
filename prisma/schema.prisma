@@ -467,12 +467,53 @@ model DeptDayHours {
 
 // ---- Machines and the shift log ----
 
+// ---- Plant setup: where the machines stand (Admin → Plant setup) ----
+
+// A place of the plant — the factory, a hall, a building. Its work centres
+// stand in it. Retired by deactivating; deleted only while it holds nothing.
+model Site {
+  id        Int          @id @default(autoincrement())
+  code      String       @unique // ATC, HALL-2 — what the screens print
+  name      String
+  active    Boolean      @default(true)
+  sortOrder Int          @default(0)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  centers   WorkCenter[]
+}
+
+// A work centre: a group of machines (or a station) of one department that do
+// the same work, in one place. `dept` and `center` are the department and the
+// kind of work the app already counts on (lib/domain/plant.ts PLANT_CENTERS):
+// a machine put in the centre takes both, so the shift log, the machine stops
+// and the 3D Floor keep reading it as before. `productLines` = the product
+// lines it works for (CSV of TR, LV).
+model WorkCenter {
+  id        Int       @id @default(autoincrement())
+  code      String    @unique // CUT-LASER
+  name      String // Laser cutting
+  siteId    Int
+  site      Site      @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  dept      String // Cut | Welding | ShotBlast | Painting
+  center    String    @default("") // Cutting | Tubes | RollBlank | Bending | Fins | Welding | Line
+  productLines String @default("TR,LV")
+  active    Boolean   @default(true)
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  machines  Machine[]
+
+  @@index([siteId])
+}
+
 // One machine (or line) of a department — a laser, a punch, the fins press,
 // a paint line, a shot-blast cabinet. `center` groups the ones that do the
 // same work: every laser and punch is "Cutting" (a job goes to whichever is
-// free), the fins press is "Fins", a paint line is "Line". Bending has no
-// machines yet — it is a stage worked by people. A fixed list (no screen edits
-// it); the shift log, its machine stops and the 3D Floor read it.
+// free), the fins press is "Fins", a paint line is "Line". Kept on Admin →
+// Plant setup, in its work centre (whose department and kind it carries);
+// the shift log, its machine stops and the 3D Floor read it. The rest is
+// what a plan needs to put work on it: the planning library's code for it,
+// the thicknesses it cuts and the lines it works for.
 model Machine {
   id          Int      @id @default(autoincrement())
   code        String   @unique // the plant's asset code: B4-10
@@ -481,6 +522,18 @@ model Machine {
   center      String   @default("") // Cutting | Fins | Tubes | RollBlank | Line
   active      Boolean  @default(true)
   sortOrder   Int      @default(0)
+  // Plant setup (null on a machine not placed yet)
+  workCenterId Int?
+  workCenter   WorkCenter? @relation(fields: [workCenterId], references: [id], onDelete: SetNull)
+  // The cutting-plan library's id for it (BOD1, PUN4, HEG) — the key a plan
+  // puts work on the machine by. Unique when set.
+  planCode    String?  @unique
+  // The thicknesses it cuts, in mm — null = not limited / not given.
+  thkMinMm    Float?
+  thkMaxMm    Float?
+  // The product lines it works for (CSV of TR, LV).
+  productLines String  @default("TR,LV")
+  note        String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -490,8 +543,27 @@ model Machine {
   output     HandoverEntry[]
   manualJobs ManualJob[]
   sheetCuts  SheetCutLog[]
+  crew       WorkerMachine[]
 
   @@index([dept])
+  @@index([workCenterId])
+}
+
+// Who works a machine as a rule — the standing crew the planner sets on Plant
+// setup (a day's attendance is still the shift log's). `main` = the machine
+// is the worker's own; a worker has at most one main machine.
+model WorkerMachine {
+  id        Int      @id @default(autoincrement())
+  workerId  Int
+  worker    Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  machineId Int
+  machine   Machine  @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  main      Boolean  @default(false)
+  setBy     String?
+  createdAt DateTime @default(now())
+
+  @@unique([workerId, machineId])
+  @@index([machineId])
 }
 
 // One worker's day in one department, as the supervisor records it: present
@@ -659,6 +731,7 @@ model Worker {
   updatedAt     DateTime  @updatedAt
 
   shifts           ShiftEntry[]
+  machines         WorkerMachine[]
 
   @@index([active])
 }

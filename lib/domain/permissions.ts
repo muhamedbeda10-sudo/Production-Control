@@ -57,6 +57,12 @@ export const PERM_CATEGORIES: PermCategory[] = [
     ],
   },
   {
+    name: "Plant",
+    perms: [
+      { key: "plant.manage", label: "Plant setup — manage", desc: "Add, edit and deactivate the plant's places, work centres and machines (with the plan code, the thicknesses and the lines each works for), and set who works each machine as a rule — Admin → Plant setup" },
+    ],
+  },
+  {
     name: "Material",
     perms: [
       { key: "material.actual", label: "Material — actual", desc: "The 🧱 on the monthly Plan Tracker (an MO's, or a BOM's for all its MOs): enter the sheets and bars one unit actually takes (adding a material not on the BOM), against the BOM kept for the order — for one MO, part of it, or a whole BOM spread over its MOs in the plan's order. Removing an entry is Material — remove an entry. Never writes to the Daily log" },
