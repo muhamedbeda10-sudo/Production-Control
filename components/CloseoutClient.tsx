@@ -1,6 +1,6 @@
 "use client";
 
-import { LiftedBar } from "@/components/FilterControls";
+import { LiftedBar } from "@/components/LiftedBar";
 import { orderHref } from "@/lib/domain/links";
 import Link from "next/link";
 
@@ -730,7 +730,7 @@ export function CloseoutClient({
     <div className="space-y-3">
       {/* one bar: the period, the search and the filters */}
       {/* a filter set or cleared widens or narrows the chips: the top bar is tried again (the search typed is not — its box keeps its width) */}
-      <LiftedBar className="toolbar toolbar-row no-print !mb-0" retry={JSON.stringify({ ...filters, q: "", day })}>
+      <LiftedBar className="toolbar toolbar-row no-print !mb-0">
         {period}
         {entries.length > 0 && <FilterFields entries={entries} filters={filters} onChange={setFilters} />}
         <span className="ms-auto inline-flex items-center gap-2"><TableExport /></span>

@@ -1,10 +1,10 @@
 # Shift log
 
-**Shift log** (`/shifts`) — the supervisors' page, one day at a time: every worker registered in a section (Tools → Production Workers), narrowed to a line, a section or a search.
+**Shift log** (`/shifts`) — the supervisors' page, one day at a time: every worker registered in a section (Administration → Plant → Workers), narrowed to a line, a section or a search.
 On top, the **last 30 days** at a glance, one cell a day: green when every department with people recorded, amber when some did, red when none did, grey on a Friday with nothing recorded — a cell opens its day.
 Under it, the page's one bar: the line, the day (‹ › or typed), the section, then the attendance's Record / Day-Night board switch, its search and the 📅 **Recorded days** popup.
-Its two views — Daily attendance and Machine stops — are the Shifts tab's places in the green bar (`?view=`), the day and line kept.
-What a shift is worth (Shift hours) is set with Tools → Production Workers.
+Its two views — Attendance and Machine stops — are the switch after the page's name in the top bar (`?view=`, `lib/domain/appNav.ts`), the day, the section and the line kept.
+What a shift is worth (Shift hours) is set with Administration → Plant → Workers.
 Each worker gets ONE choice that says whether he came and on which shift — ☀ **Day** (07:00–16:00), 🌙 **Night** (19:00–04:00) or ✕ **Absent** — plus optional overtime (day 16:00–19:00, night 04:00–07:00 the next morning) and a note.
 Both shifts default to 8 net base hours plus 3 optional OT hours.
 The overtime saved is the period Settings names, to the hundredth of an hour (2.25 h is a period), and a day recorded under an earlier period keeps the figures already on its rows when it is re-saved.
@@ -15,7 +15,7 @@ Switching departments and a successful save preserve other departments' drafts. 
 **Usual shifts**: every worker has the shift he usually works — days or nights (`Worker.usualShift`, days unless set; migration `20261117064500_worker_usual_shift` put the night crew of the plant's employees sheet on nights and added the one press operator of that sheet who was not on the list).
 **Usual** sets each not-set worker to his own usual shift, so a day is one click and then only the exceptions: a swap for one day is picked on that day's row and changes that day alone.
 The usual shift is never recorded by itself — a day still has no record until the supervisor saves it — and it carries a dot on the worker's Day or Night choice.
-The ☀🌙 **Usual shifts** popup (the shift log's bar, and Tools → Production Workers) lists the people by section with a Day / Night choice each, a ⇄ that swaps a whole section's crews when they change over, a search, and one Save for everything changed.
+The ☀🌙 **Usual shifts** popup (the shift log's bar, and Administration → Plant → Workers) lists the people by section with a Day / Night choice each, a ⇄ that swaps a whole section's crews when they change over, a search, and one Save for everything changed.
 Changing a usual shift needs `workers.manage` (`setUsualShifts`): the popup's button shows in the shift log's bar only to someone who keeps the workers list, and a supervisor without it records the day's own shift, as before.
 A worker's own popup on the workers list has the same field, and the list marks the ones usually on nights with a moon.
 The figures on top — day shift, night shift, overtime, absent, not set — are also the list's filters, beside the man-hours (day and night).
@@ -32,7 +32,7 @@ Recording needs `shifts.<dept>`; viewing is free, and the save action itself ref
 The assistant reads each worker's usual shift with the day (`get_shift_day`).
 The vacation rule applies to today only: the workers list keeps when a vacation ends, not when it began.
 **Work centres**: a Fabrication worker is booked to the centre he was on — laser / punch, bending or fin folding — his section's by default (Channels book to bending), changed on the row when he moved that day, so each centre's man-hours can be set against what it produced.
-**Machine stops** (a view of the shift log, from the Shifts menu in the green bar): choose start/end clock times and the app computes duration to the minute.
+**Machine stops** (a view of the shift log, on the switch after the page's name in the top bar): choose start/end clock times and the app computes duration to the minute.
 **To is optional while unresolved**: save only From, then use **Resolve** later to enter the actual end time and date.
 Open incidents remain visible on subsequent days with elapsed duration.
 **Still open** clears a previously guessed end.

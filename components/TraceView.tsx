@@ -1,6 +1,6 @@
 "use client";
 
-import { LiftedBar } from "@/components/FilterControls";
+import { LiftedBar } from "@/components/LiftedBar";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";

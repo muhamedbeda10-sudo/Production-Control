@@ -133,8 +133,9 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
 
   return (
     <div className="space-y-3">
-      <PageHead title="Machine plan" sub={plan ? `${plan.name} · ${plan.firstDay} → ${plan.lastDay}` : undefined} actions={actions || undefined}>
-        {planPicker}
+      {/* one bar a page: with a plan open its picker and actions lead and end the filter bar below */}
+      <PageHead title="Machine plan" sub={plan ? `${plan.name} · ${plan.firstDay} → ${plan.lastDay}` : undefined} actions={plan ? undefined : actions || undefined}>
+        {plan ? null : planPicker}
       </PageHead>
       <Note msg={msg} />
 
@@ -170,7 +171,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
             ))}
           </div>
 
-          <FilterBar count={shown.length} total={dayLines.length} hasActive={!!(machine || state || q)} onReset={() => { setMachine(""); setState(""); setQ(""); }}>
+          <FilterBar head={planPicker} actions={actions || undefined} count={shown.length} total={dayLines.length} hasActive={!!(machine || state || q)} onReset={() => { setMachine(""); setState(""); setQ(""); }}>
             <select className="px-2 py-1 text-sm font-semibold" value={machine} onChange={(e) => setMachine(e.target.value)} aria-label="Machine">
               <option value="">Every machine</option>
               {machinesOfDay.map((m) => <option key={m} value={m}>{m}</option>)}

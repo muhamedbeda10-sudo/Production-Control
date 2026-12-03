@@ -50,6 +50,8 @@ export interface SearchPage {
   label: string;
   /** Where it sits in the bar ("Plan Tracker", "Admin") — said beside its name. */
   group?: string;
+  /** Other words it is found by, not shown: a view's name on its page's switch ("Plant Machines"). */
+  also?: string;
 }
 
 /** Where a result opens: a page as it is, or a screen already searched for it. */
@@ -134,7 +136,7 @@ export function matchPages(pages: readonly SearchPage[], text: string, limit = 6
   const seen = new Set<string>();
   return pages
     .filter((p) => {
-      const hay = norm(`${p.label} ${p.group ?? ""}`);
+      const hay = norm(`${p.label} ${p.group ?? ""} ${p.also ?? ""}`);
       if (!words.every((w) => hay.includes(w)) || seen.has(p.href)) return false;
       seen.add(p.href);
       return true;

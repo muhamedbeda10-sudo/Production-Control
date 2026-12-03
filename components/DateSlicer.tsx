@@ -5,7 +5,8 @@ import { CalendarRange, Check, ChevronDown, ChevronLeft, ChevronRight } from "lu
 import { addDaysISO, clampISO, daysBetweenISO, fitSlicerTicks, slicerTicks, type SlicerPreset } from "@/lib/domain/dateSlicer";
 import { formatDate } from "@/lib/domain/format";
 import { TableExport } from "@/components/TableExport";
-import { PhoneFold, LiftedBar } from "@/components/FilterControls";
+import { PhoneFold } from "@/components/FilterControls";
+import { LiftedBar } from "@/components/LiftedBar";
 
 // The one date filter of the app, small enough to sit in any filter bar:
 // the period as one pick list — Today, Yesterday, Last 7 days… — that opens
