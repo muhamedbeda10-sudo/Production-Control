@@ -9,6 +9,10 @@
 - Server work (database, containers, logs) is done in the **ATC Server** Remote Control session (systemd `claude-rc` on the VPS, folder `/srv/atc-ops`), which runs on the server itself. A cloud session cannot reach the database: the session proxy blocks raw Postgres, and there is no HTTPS gateway to it.
 - The Coolify panel and n8n sit behind **Authelia** (`auth.bedaaps.tech`, password + TOTP); the panel's `/api` and `/webhooks` stay open, so the Coolify API works from a cloud session. Details in `DEPLOY.md`.
 
+## Branches (Beda, 3 Dec 2026)
+- All work goes into **`dev`**: branch from `dev`, open the PR into `dev`, merge it there. `master` stays frozen until one final merge, which is what deploys.
+- Nothing runs on GitHub for `dev` (CI and the deploy build run only for `master`): run `npx tsc --noEmit`, `npx eslint` and `npx vitest run` yourself before merging into `dev`.
+
 ## AI calls
 - Claude Opus 5.5 (`claude-opus-5-5`) rejects a forced `tool_choice` (`tool` / `any`) with a 400: get JSON back through `output_config.format` instead (see `app/api/ai/read-output/route.ts`).
 
