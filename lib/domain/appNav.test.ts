@@ -3,7 +3,7 @@ import { appNav, navHere, navSearchPages, type NavAccess, type NavLocation } fro
 
 const ALL_PERMS = ["cut.edit", "welding.edit", "tracker.shp", "painting.edit", "tracker.delivered", "lv.punching", "lv.bending", "lv.painting", "plant.manage", "workers.manage"];
 const owner: NavAccess = { canSee: () => true, isAdmin: true, isOwner: true, perms: ALL_PERMS };
-const at = (pathname: string, more: Partial<NavLocation> = {}): NavLocation => ({ pathname, p: null, line: "TR", ...more });
+const at = (pathname: string, more: Partial<NavLocation> = {}): NavLocation => ({ pathname, line: "TR", ...more });
 const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.includes(href);
 const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) => [s.id, s.pages.map((p) => p.label)]);
 
@@ -100,10 +100,10 @@ describe("navHere: the section, page and view of an address", () => {
 
   it("reads the planner's page from the frame's address", () => {
     expect(here(at("/planner"))).toEqual(["planning", "Plans", null]);
-    expect(here(at("/planner", { p: "/planning/new/" }))).toEqual(["planning", "Plans", null]);
-    expect(here(at("/planner", { p: "/planning/plans/view/?path=x" }))).toEqual(["planning", "Plans", null]);
-    expect(here(at("/planner", { p: "/planning/library/" }))).toEqual(["admin", "Planning library", "Library"]);
-    expect(here(at("/planner", { p: "/planning/database/" }))).toEqual(["admin", "Planning library", "Database"]);
+    expect(here(at("/planner", { search: "p=/planning/new/" }))).toEqual(["planning", "Plans", null]);
+    expect(here(at("/planner", { search: "p=/planning/plans/view/%3Fpath%3Dx" }))).toEqual(["planning", "Plans", null]);
+    expect(here(at("/planner", { search: "p=/planning/library/" }))).toEqual(["admin", "Planning library", "Library"]);
+    expect(here(at("/planner", { search: "p=/planning/database/" }))).toEqual(["admin", "Planning library", "Database"]);
   });
 
   it("keeps the day and the section between the Shifts page's two views", () => {

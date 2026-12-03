@@ -9,13 +9,13 @@
 // draws it — the sidebar, the drawer, the bottom bar, the top bar, the search.
 
 import { LINE_LABEL, PRODUCT_LINES, hrefWithLine, type ProductLine } from "./lines";
-import { PLANNER_PAGE, plannerHref, plannerSectionOf } from "./planning";
+import { PLANNER_DATABASE, PLANNER_LIBRARY, PLANNER_PAGE, plannerHref, plannerSectionOf } from "./planning";
 import { UNLISTED_FLOOR_PAGES } from "./tabs";
 import type { SearchPage } from "./globalSearch";
 
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
-  | "planning" | "orders" | "plans" | "newPlan" | "machinePlan"
+  | "planning" | "orders" | "plans" | "machinePlan"
   | "tracking" | "tracker" | "dailyLog" | "closing" | "closed" | "trace"
   | "floor" | "floor3d" | "laser" | "welding" | "shotblast" | "painting" | "delivered"
   | "material" | "shifts" | "attendance" | "stops"
@@ -70,11 +70,10 @@ export interface NavAccess {
   perms: readonly string[];
 }
 
-/** The address on screen: its path, the planner's page in the frame (?p=),
- *  its whole query (a page whose views are one route's ?view= reads it) and the line. */
+/** The address on screen: its path, its query (the planner's page in the
+ *  frame is its ?p=, the Shifts page's view its ?view=) and the line. */
 export interface NavLocation {
   pathname: string;
-  p?: string | null;
   search?: string | null;
   line: ProductLine;
 }
@@ -93,37 +92,39 @@ const FLOOR_DEPTS: readonly { path: string; label: string; full: string; icon: N
   { path: "/worklist/painting", label: "Painting", full: "LV Painting", icon: "painting", perm: "lv.painting", line: "LV" },
 ];
 
-const LIBRARY = "/planning/library/";
-const DATABASE = "/planning/database/";
 const NEW_PLAN = "/planning/new/";
 
-type ViewDraft = Omit<NavView, "on"> & { on: boolean; open: boolean };
+type ViewDraft = NavView & { open: boolean };
 type PageDraft = Omit<NavPage, "views" | "href" | "on"> & { href?: string; on?: boolean; open?: boolean; views?: ViewDraft[]; mainView?: string };
 
 /** A page from what the account may open of it: gone with nothing left, the
- *  one view left under that view's own name, else the page and its views. */
+ *  one view left under that view's own name, else the page and its views.
+ *  Lit on any of its views — or by its own word (`on`), on a screen of it
+ *  that is not among them; a lone view lends its name only while that holds. */
 function page(d: PageDraft): NavPage | null {
   const { views: drafts, open, mainView, ...rest } = d;
   if (!drafts) return open === false || !rest.href ? null : { ...rest, href: rest.href, on: !!rest.on, views: [] };
-  const views: NavView[] = drafts.filter((v) => v.open).map((v) => ({ href: v.href, label: v.label, full: v.full, icon: v.icon, on: v.on, group: v.group, title: v.title }));
+  const views: NavView[] = drafts.filter((v) => v.open);
   if (views.length === 0) return null;
-  const on = views.some((v) => v.on);
-  if (views.length === 1) return { ...rest, href: views[0].href, label: views[0].full, icon: views[0].icon, title: views[0].title ?? rest.title, on, views: [] };
+  const on = !!rest.on || views.some((v) => v.on);
+  const [only] = views;
+  if (views.length === 1) return { ...rest, href: only.href, on, views: [], ...(only.on || !on ? { label: only.full, icon: only.icon, title: only.title ?? rest.title } : {}) };
   return { ...rest, href: (views.find((v) => v.href === mainView) ?? views[0]).href, on, views };
 }
 
 /** The menu this account is offered, with what the address on screen lights. */
 export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const under = (base: string) => at.pathname === base || at.pathname.startsWith(`${base}/`);
+  const query = new URLSearchParams(at.search ?? "");
   const planning = a.canSee(PLANNER_PAGE);
-  const framed = under(PLANNER_PAGE) ? plannerSectionOf(at.p) : null;
+  const framed = under(PLANNER_PAGE) ? plannerSectionOf(query.get("p")) : null;
 
   // ---- Planning: the plan's way — the week's plan imported, a plan built, the accepted one on the machines
   const planningPages = [
     page({ id: "orders", href: "/orders", label: "Orders", icon: "orders", title: "Master MO list and the plan import — monthly & weekly",
       open: a.isAdmin && a.canSee("/orders"), on: under("/orders") || under("/import"), find: [{ href: "/orders", label: "Orders Registry" }] }),
     page({ id: "plans", href: plannerHref("/planning/"), label: "Plans", icon: "plans", main: true, title: "Every cutting plan, and a new one",
-      open: planning, on: framed !== null && framed !== LIBRARY && framed !== DATABASE,
+      open: planning, on: framed !== null && framed !== PLANNER_LIBRARY && framed !== PLANNER_DATABASE,
       find: [{ href: plannerHref("/planning/"), label: "Plans" }, { href: plannerHref(NEW_PLAN), label: "New plan" }] }),
     page({ id: "cutplan", href: "/cutplan", label: "Machine plan", icon: "machinePlan", title: "The accepted plan on the machines, ticked as it is cut",
       open: a.canSee("/cutplan"), on: under("/cutplan") }),
@@ -158,20 +159,16 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   ];
   const floorPage = page({
     id: "floor", label: "Floor", icon: "floor", views: floorViews, mainView: edits[0] ? deptHref(edits[0]) : undefined,
+    // lit on every department's screen, also one that is not listed (an admin's other line; someone whose
+    // Floor is one department, on another's from the search — the page reads Floor there)
+    on: under("/worklist") || under("/floor"),
     // the search lists every department, also for someone the menu shows one
     find: [...(floor3d ? [{ href: "/floor", label: "3D Floor" }] : []), ...depts.map((d) => ({ href: deptHref(d), label: d.full }))],
   });
-  // on a department of its own, the page is lit even where that view is not listed (an admin's other line)
-  if (floorPage && (under("/worklist") || under("/floor"))) {
-    // someone whose Floor is one department, on another's screen (opened from the search): the page is Floor again
-    if (single && !floorPage.on) { floorPage.label = "Floor"; floorPage.icon = "floor"; }
-    floorPage.on = true;
-  }
 
   // ---- Material, Shifts: a page each; the Shifts page's two views are the day's attendance and its machine stops.
   const materialPage = page({ id: "material", href: "/material", label: "Material", icon: "material", title: "Every material entry — the units made of an order's part and the sheets and bars they took", open: a.canSee("/material"), on: under("/material") });
   // They are one route (?view=): between them the page's other choices — the day, the section, the line — stay.
-  const query = new URLSearchParams(at.search ?? "");
   const onShifts = under("/shifts"), stops = query.get("view") === "downtime";
   const shiftsHref = (view?: string) => {
     const q = new URLSearchParams(onShifts ? query : undefined);
@@ -192,8 +189,8 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
       { href: "/admin/workers", label: "Workers", full: "Production Workers", icon: "workers", title: "The shop-floor people of every department", open: tool("/admin/workers", "workers.manage"), on: under("/admin/workers") },
     ] }),
     page({ id: "library", label: "Planning library", icon: "library", views: [
-      { href: plannerHref(LIBRARY), label: "Library", full: "Planning library", icon: "library", title: "The tables every plan is built from", open: planning, on: framed === LIBRARY },
-      { href: plannerHref(DATABASE), label: "Database", full: "Planning database", icon: "database", title: "The library's database and its files, kept in step", open: planning, on: framed === DATABASE },
+      { href: plannerHref(PLANNER_LIBRARY), label: "Library", full: "Planning library", icon: "library", title: "The tables every plan is built from", open: planning, on: framed === PLANNER_LIBRARY },
+      { href: plannerHref(PLANNER_DATABASE), label: "Database", full: "Planning database", icon: "database", title: "The library's database and its files, kept in step", open: planning, on: framed === PLANNER_DATABASE },
     ] }),
     page({ id: "users", label: "Users", icon: "users", views: [
       { href: "/admin/users", label: "Accounts", full: "Users & Permissions", icon: "users", title: "Accounts, passwords & what each can edit", open: a.isOwner, on: under("/admin/users") },
@@ -218,17 +215,13 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
 }
 
 /** Where the address on screen is: its section, its page, and the view of it — null off the menu (the inbox, the assistant). */
-export function navHere(sections: readonly NavSection[]): { section: NavSection; page: NavPage; view: NavView | null } | null {
+export type NavHere = { section: NavSection; page: NavPage; view: NavView | null } | null;
+export function navHere(sections: readonly NavSection[]): NavHere {
   for (const section of sections) {
     const page = section.pages.find((p) => p.on);
     if (page) return { section, page, view: page.views.find((v) => v.on) ?? null };
   }
   return null;
-}
-
-/** The page a section opens on: its main one, else its first. */
-export function sectionHref(s: NavSection): string {
-  return (s.pages.find((p) => p.main) ?? s.pages[0]).href;
 }
 
 /** What the search (Ctrl+K) offers: every page and every view under a name of

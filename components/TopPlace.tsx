@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import type { NavPage, NavSection, NavView } from "@/lib/domain/appNav";
+import type { NavHere, NavPage, NavView } from "@/lib/domain/appNav";
 import { MenuRow, NAV_ICON, type IconType } from "@/components/NavBits";
 
 // The start of the top bar (spec #103): where you are, and the way to its
@@ -48,7 +48,7 @@ function Disclosure({ label, face, className, resetKey, children }: {
       </button>
       {open && (
         // a pick closes it, the page on screen too (its address does not change)
-        <div id={id} role="group" aria-label={label} className="nav-drop nav-drop-left top-pop" onClick={(e) => { if ((e.target as Element).closest("a")) setOpen(false); }}>
+        <div id={id} role="group" aria-label={label} className="nav-drop nav-drop-left menu-panel top-pop" onClick={(e) => { if ((e.target as Element).closest("a")) setOpen(false); }}>
           {children}
         </div>
       )}
@@ -67,13 +67,13 @@ function Views({ page, view, go, resetKey }: { page: NavPage; view: NavView | nu
   // departments (listed under their line) are always a picker: two of them share a name and an icon
   if (page.views.length <= 3 && !page.views.some((v) => v.group)) {
     return (
-      <nav className="seg top-views" aria-label={`${page.label} — views`}>
+      <nav className="seg flex-none" aria-label={`${page.label} — views`}>
         {page.views.map((v) => {
           const Icon = NAV_ICON[v.icon];
           return (
             <Link key={v.href} href={go(v.href)} className={`seg-icon ${v.on ? "on" : ""}`} aria-current={v.on ? "page" : undefined} aria-label={v.label} title={v.title ?? v.full}>
               <Icon size={15} />
-              <span className="top-view-text" aria-hidden>{v.label}</span>
+              <span className="hidden md:inline" aria-hidden>{v.label}</span>
             </Link>
           );
         })}
@@ -97,7 +97,7 @@ function Views({ page, view, go, resetKey }: { page: NavPage; view: NavView | nu
 
 export function TopPlace({ here, name, go, resetKey }: {
   /** The section, page and view on screen (lib/domain/appNav navHere) — null off the menu. */
-  here: { section: NavSection; page: NavPage; view: NavView | null } | null;
+  here: NavHere;
   /** The name of a page that is in no section (the inbox, the assistant). */
   name?: string;
   /** A link inside the section on screen keeps the line the address names. */

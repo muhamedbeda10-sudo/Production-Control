@@ -356,31 +356,30 @@ function fitsSlot(el: HTMLElement, slot: HTMLElement): boolean {
  *  page draws it (just before `anchor`) only with no top bar to go to (a
  *  print, another bar already up there). Only DOM moves, read and written in
  *  one go, so nothing is painted in between; the element that had the focus
- *  (the search box, typing) keeps it. */
-function settle(el: HTMLElement, anchor: HTMLElement, st: { up: boolean }, className?: string) {
+ *  (the search box, typing) keeps it. With `measure` off a bar already in its
+ *  place is left as it is: nothing that decides its fit changed. */
+function settle(el: HTMLElement, anchor: HTMLElement, className?: string, measure = true) {
   const parent = anchor.parentNode;
   if (!parent) return;
-  const was = el.isConnected ? st.up : null;
-  if (className !== undefined && el.className !== className) el.className = className;
-  const wasWrapped = el.hasAttribute("data-wrap");
+  const restyled = className !== undefined && el.className !== className;
+  if (restyled) el.className = className;
   const slot = document.getElementById("top-slot");
+  // one bar up there at a time: a second one on the page stays over its table — until the slot is free
+  const taken = !!slot?.firstElementChild && slot.firstElementChild !== el;
+  if (!measure && !restyled && el.isConnected && (el.parentNode === slot || taken)) return;
+  const was = el.isConnected ? el.parentNode === slot : null;
+  const wasWrapped = el.hasAttribute("data-wrap");
   const focused = document.activeElement instanceof HTMLElement && el.contains(document.activeElement) ? document.activeElement : null;
   el.removeAttribute("data-wrap");
-  // one bar up there at a time: a second one on the page stays over its table
-  const taken = !!slot?.firstElementChild && slot.firstElementChild !== el;
-  if (slot && !taken && el.parentNode !== slot) slot.appendChild(el);
   // a slot that is not drawn (a print) has no box at all — one with no room left on its line still has
-  if (!slot || taken || slot.getClientRects().length === 0) {
-    if (el.parentNode !== parent || el.nextSibling !== anchor) parent.insertBefore(el, anchor);
-    st.up = false;
-  } else {
-    st.up = true;
+  if (slot && !taken && slot.getClientRects().length > 0) {
+    if (el.parentNode !== slot) slot.appendChild(el);
     if (!fitsSlot(el, slot)) el.setAttribute("data-wrap", "");
-  }
+  } else if (el.parentNode !== parent || el.nextSibling !== anchor) parent.insertBefore(el, anchor);
   if (focused && document.activeElement !== focused) focused.focus({ preventScroll: true });
   // the page under it grew or shrank by the bar: the table filling the window measures again (components/TableFill)
   syncBarHeight(slot);
-  if (was !== st.up || wasWrapped !== el.hasAttribute("data-wrap")) window.dispatchEvent(new Event(BAR_MOVED));
+  if (was !== (el.parentNode === slot) || wasWrapped !== el.hasAttribute("data-wrap")) window.dispatchEvent(new Event(BAR_MOVED));
 }
 
 /** The top bar on a second row (a wrapped bar up there): --bar-h follows its
@@ -396,12 +395,15 @@ function syncBarHeight(slot: HTMLElement | null) {
   } else if (root.getPropertyValue("--bar-h")) root.removeProperty("--bar-h");
 }
 
+const noSubscribe = () => () => {};
+
+/** A change under the bar that can change its fit — not `settle`'s own marks on the bar's node. */
+const reshapes = (host: HTMLElement) => (r: MutationRecord) => r.target !== host || r.type !== "attributes";
+
 /** Any page's one bar of filters and tools (a filter bar, a log's period and
  *  search, a page's buttons). Drawn in place until the page is live, then
  *  into a node of its own that moves up into the top bar — the node moves,
  *  React's tree under it stays, so the menus and the search keep their state. */
-const noSubscribe = () => () => {};
-
 export function LiftedBar({ className, children }: { className: string; children: React.ReactNode }) {
   const anchor = useRef<HTMLSpanElement>(null);
   // the node the bar is drawn into once live — the server and the hydrating
@@ -409,40 +411,40 @@ export function LiftedBar({ className, children }: { className: string; children
   const [node] = useState(() => (typeof document === "undefined" ? null : document.createElement("div")));
   const live = useSyncExternalStore(noSubscribe, () => true, () => false);
   const host = live ? node : null;
-  const st = useRef({ up: false });
+  // what changed under the bar since it was last settled (a chip's text, a filter shown or gone)
+  const watch = useRef<MutationObserver | null>(null);
 
-  // off the page with it when the bar goes — before the next page's bar settles (a layout
-  // effect's cleanup runs first), so that one finds the top bar's slot free
+  // between renders — the room changing (the window, the sidebar), the bar's own
+  // width, its content changed by other hands: settled on the next frame. Off the
+  // page with it when the bar goes — before the next page's bar settles (a layout
+  // effect's cleanup runs first), so that one finds the top bar's slot free.
   useLayoutEffect(() => {
-    if (!host) return;
+    const a = anchor.current;
+    if (!host || !a) return;
+    let frame = 0;
+    const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; settle(host, a); }); };
+    const changes = new MutationObserver((records) => { if (records.some(reshapes(host))) later(); });
+    changes.observe(host, { subtree: true, childList: true, characterData: true, attributes: true });
+    watch.current = changes;
+    const sizes = new ResizeObserver(later);
+    const slot = document.getElementById("top-slot");
+    if (slot) sizes.observe(slot);
+    sizes.observe(host);
     return () => {
+      changes.disconnect(); sizes.disconnect(); cancelAnimationFrame(frame);
+      watch.current = null;
       host.remove();
       syncBarHeight(document.getElementById("top-slot"));
-      st.current = { up: false };
     };
   }, [host]);
 
-  // every render: the class, then where it sits — before the paint
+  // every render, before the paint: the class, and — when the render changed
+  // something under the bar — where it sits and how it wraps. Typing in its
+  // search changes nothing there, so a keystroke measures nothing.
   useLayoutEffect(() => {
     const a = anchor.current;
-    if (host && a) settle(host, a, st.current, className);
+    if (host && a) settle(host, a, className, watch.current?.takeRecords().some(reshapes(host)) ?? true);
   });
-
-  // the room changing (the window, the sidebar) or the bar's own width
-  // changing without a render here (the export icons showing): settled on the
-  // next frame, so the observer never sees its own move
-  useEffect(() => {
-    const a = anchor.current;
-    const slot = document.getElementById("top-slot");
-    if (!host || !a || !slot) return;
-    let frame = 0;
-    const obs = new ResizeObserver(() => {
-      if (!frame) frame = requestAnimationFrame(() => { frame = 0; settle(host, a, st.current); });
-    });
-    obs.observe(slot);
-    obs.observe(host);
-    return () => { obs.disconnect(); cancelAnimationFrame(frame); };
-  }, [host]);
 
   return (
     <>

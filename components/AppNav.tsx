@@ -6,8 +6,8 @@ import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Menu, X, LogOut, Search, Bot, ChevronUp } from "lucide-react";
-import { appNav, navHere, navSearchPages, sectionHref, type NavPage, type NavSection, type SectionId } from "@/lib/domain/appNav";
-import { tabTap } from "@/lib/domain/navBar";
+import { appNav, navHere, navSearchPages, type NavPage, type NavSection, type SectionId } from "@/lib/domain/appNav";
+import { mainHref, tabTap } from "@/lib/domain/navBar";
 import { MenuRow, NAV_ICON } from "@/components/NavBits";
 import { TopPlace } from "@/components/TopPlace";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -82,7 +82,7 @@ export function AppNav({
   // the one menu (lib/domain/appNav): sections, their pages, a page's views — and what the address lights
   const sections = appNav(
     { canSee, isAdmin: user.isAdmin, isOwner: !!user.isOwner, perms: user.perms },
-    { pathname, p: searchParams.get("p"), search: searchParams.toString(), line },
+    { pathname, search: searchParams.toString(), line },
   );
   const here = navHere(sections);
 
@@ -169,26 +169,26 @@ export function AppNav({
   // inside the section on screen, a page keeps the line the address names (the pages that show either line)
   const carryLine = useCarryLine();
   const go = (s: NavSection) => (href: string) => (s.on && LINE_SECTIONS.has(s.id) ? carryLine(href) : href);
-  const under = (base: string) => pathname === base || pathname.startsWith(base + "/");
-
-  // the pages the search (Ctrl+K) offers: every page and view of the menu under a name of its own
-  const searchPages: SearchPage[] = [
-    ...navSearchPages(sections.filter((s) => s.id !== "admin")),
-    { href: "/inbox", label: "Inbox" },
-    ...(ai ? [{ href: "/ai", label: "AI assistant" }] : []),
-    ...navSearchPages(sections.filter((s) => s.id === "admin")),
-  ];
-  const search = useGlobalSearch(searchPages, user.id);
+  const onInbox = pathname === "/inbox" || pathname.startsWith("/inbox/");
 
   const opsSections = sections.filter((s) => s.id !== "admin");
   const adminSection = sections.find((s) => s.id === "admin") ?? null;
+  // the pages the search (Ctrl+K) offers: every page and view of the menu under a name of its own
+  const searchPages: SearchPage[] = [
+    ...navSearchPages(opsSections),
+    { href: "/inbox", label: "Inbox" },
+    ...(ai ? [{ href: "/ai", label: "AI assistant" }] : []),
+    ...navSearchPages(adminSection ? [adminSection] : []),
+  ];
+  const search = useGlobalSearch(searchPages, user.id);
+
   // the phone's bottom bar: the four questions a thumb reaches, then More (the drawer)
   const bottomSections = BOTTOM_SECTIONS.map((id) => sections.find((s) => s.id === id)).filter((s): s is NavSection => !!s);
   const sheetSection = sheet ? bottomSections.find((s) => s.id === sheet) ?? null : null;
   /** A section's entry in the sidebar: one link, to the page it opens on. */
   const sideEntry = (s: NavSection) => {
     const Icon = NAV_ICON[s.icon];
-    const to = sectionHref(s);
+    const to = mainHref(s.pages);
     return (
       <li key={s.id}>
         <Link href={go(s)(to)} className={`side-item ${s.on ? "side-item-on" : ""}`} aria-current={s.on ? (s.pages.some((p) => p.on && p.href === to) ? "page" : "true") : undefined}>
@@ -266,8 +266,8 @@ export function AppNav({
         {/* the inbox — alerts and reports — for everyone. It opens as a window of its own. */}
         <InboxBell
           initial={inbox.unread}
-          active={under("/inbox") || !!inboxPanel?.shown}
-          onOpen={inboxPanel && !under("/inbox") ? inboxPanel.toggle : undefined}
+          active={onInbox || !!inboxPanel?.shown}
+          onOpen={inboxPanel && !onInbox ? inboxPanel.toggle : undefined}
         />
         {/* the account: one round button — the person's photo — opening
             their name, photo, dark mode, install and sign out */}

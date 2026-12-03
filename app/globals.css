@@ -3353,10 +3353,6 @@ html.dark .logo-on-dark { display: block; }
   background: var(--surface); color: var(--foreground); border: 1px solid var(--border); border-radius: 12px;
 }
 .top-pop .menu-row + .menu-row { margin-top: 1px; }
-/* a view's name beside its icon from a tablet up; a phone shows the icon, named in its tooltip */
-.top-view-text { display: none; }
-@media (min-width: 768px) { .top-view-text { display: inline; } }
-.top-views { flex: none; }
 .top-end { display: flex; align-items: center; gap: 4px; flex: none; min-height: 48px; margin-left: auto; }
 @media (min-width: 768px) { .top-end { gap: 6px; } }
 

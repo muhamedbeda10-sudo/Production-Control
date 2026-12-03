@@ -24,10 +24,12 @@ export function isPlanningHref(href: string): boolean {
 }
 
 /** Planning's own pages this app's menu knows apart (lib/domain/appNav; the
- *  planner hides its own menu in the frame): a new plan, the library and the
- *  database. Every other page of it — a plan, What-if, its settings — is
- *  under its home, the Plans page. */
-const PLANNER_SECTIONS: readonly string[] = ["/planning/new/", "/planning/library/", "/planning/database/"];
+ *  planner hides its own menu in the frame): the library and the database,
+ *  views of one page of Administration. Every other page of it — a plan, a
+ *  new one, What-if, its settings — is under its home, the Plans page. */
+export const PLANNER_LIBRARY = "/planning/library/";
+export const PLANNER_DATABASE = "/planning/database/";
+const PLANNER_SECTIONS: readonly string[] = [PLANNER_LIBRARY, PLANNER_DATABASE];
 
 /** This app's link to a page of Planning: the page with the frame, opened on it. */
 export const plannerHref = (path: string): string => (path === PLANNING_HREF ? PLANNER_PAGE : `${PLANNER_PAGE}?p=${encodeURIComponent(path)}`);
