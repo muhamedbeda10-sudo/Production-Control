@@ -14,3 +14,12 @@
 
 ## Both lines, always
 - The owner's standing rule: **every feature or change is applied to both product lines** — the transformers (TR) and the LV panels / meter boxes (LV) — on every screen it touches (Plan Tracker monthly and LV sheet, Floor pages, Daily log, worklists…), unless the owner says otherwise or the line has nothing it applies to (then say so in the report).
+
+## Agent skills
+Matt Pocock's skills (mattpocock/skills, pinned in `skills-lock.json`) live in `.claude/skills/`. Invoke by name: `/grill-me`, `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement`, `/diagnosing-bugs`, `/retro`, `/to-questionnaire`, `/mp-code-review` (their `code-review`, renamed so the built-in `/code-review` keeps its name). It is an extra review: `/code-review` + `/simplify` before every merge stay the rule. Update: `npx skills@latest update -p`.
+
+### Issue tracker
+GitHub Issues of this repo. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+Single-context: `GLOSSARY.md` + `docs/adr/` at the root, created when first needed. See `docs/agents/domain.md`.
