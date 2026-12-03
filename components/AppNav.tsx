@@ -4,12 +4,13 @@ import Link from "next/link";
 import { BrandLogo } from "@/components/BrandLogo";
 import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
   Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, Factory, History, Layers, Boxes, ChartColumn, Clock, Bot, Rotate3d,
-  ChevronRight, Truck, CalendarRange, Cog, CirclePlus, FlaskConical, Library, Database, SlidersHorizontal, Files,
+  ChevronRight, ChevronUp, Truck, CalendarRange, Cog, CirclePlus, Library, Database, Files, Route,
 } from "lucide-react";
-import { PLANNER_PAGE, PLANNER_SECTIONS, PLANNING_HREF, plannerHref, plannerSectionOf } from "@/lib/domain/planning";
+import { PLANNER_PAGE, PLANNER_SECTIONS, plannerHref, plannerSectionOf } from "@/lib/domain/planning";
+import { tabTap } from "@/lib/domain/navBar";
 
 const CUTPLAN_HREF = "/cutplan";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon } from "@/components/icons";
@@ -31,8 +32,7 @@ import { toneAt } from "@/lib/domain/tones";
 
 /** Planning's pages in the menu, each by its own icon. */
 const PLANNER_ICON: Record<string, Item["icon"]> = {
-  "/planning/": CalendarRange, "/planning/new/": CirclePlus, "/planning/plans/": Files, "/planning/simulate/": FlaskConical,
-  "/planning/library/": Library, "/planning/database/": Database, "/planning/settings/": SlidersHorizontal,
+  "/planning/": Files, "/planning/new/": CirclePlus, "/planning/library/": Library, "/planning/database/": Database,
 };
 
 type Item = {
@@ -83,7 +83,7 @@ const LINE_GROUPS = PRODUCT_LINES.map((line) => ({ line, label: LINE_LABEL[line]
 // no strip of their own. A place's own views stay behind the switch in its
 // toolbar (components/ViewTabs.tsx).
 //   Material     → the nesting sheets
-//   Plan Tracker → the tracker, the daily log and the close-out log
+//   Tracking     → the tracker, the daily log, the close-out log and Trace
 const MATERIAL_PLACES: Place[] = [
   { href: "/material", label: "Material", icon: Layers, title: "Every material entry — the units made of an order's part and the sheets and bars they took" },
 ];
@@ -92,6 +92,7 @@ const TRACKER_PLACES: Place[] = [
   { href: "/handover", label: "Daily log", icon: BookOpenCheck, title: "Every entry the floor recorded, as the tracker adds them up — an admin corrects them here" },
   { href: "/closeout", label: "Closing", icon: Boxes, title: "What still waits to be closed on the ERP (Odoo) — a closed row moves to the Daily log" },
   { href: "/dashboards/closeout", label: "Closed dashboard", icon: ChartColumn, title: "What was closed on the ERP, day by day per product, against the days before" },
+  { href: "/trace", label: "Trace", icon: Route, title: "An order or a code, stage by stage" },
 ];
 // the Shifts page's views — one page, its panes kept mounted so a draft
 // survives a switch; each is the page's ?view=, the day and line kept
@@ -105,9 +106,8 @@ const viewOf = (href: string) => new URLSearchParams(href.split("?")[1] ?? "").g
 const placesTab = (href: string, label: string, icon: Item["icon"], places: Place[]): Item =>
   ({ href, label, icon, places, also: places.map((p) => p.href).filter((h) => h !== href) });
 
-// The bar's order, left to right: Material · Shifts · Floor · Plan Tracker.
-// Floor is not an item of its own (its departments come from
-// FLOOR_DEPTS), so the tabs on either side of it are two lists.
+// Floor is not an item of its own (its departments come from FLOOR_DEPTS),
+// so the tabs on either side of it are two lists.
 const BEFORE_FLOOR: Item[] = [
   // nesting is decided before a single sheet is cut
   placesTab("/material", "Material", Layers, MATERIAL_PLACES),
@@ -115,30 +115,24 @@ const BEFORE_FLOOR: Item[] = [
   placesTab("/shifts", "Shifts", Clock, SHIFTS_PLACES),
 ];
 const AFTER_FLOOR: Item[] = [
-  placesTab("/tracker", "Plan Tracker", Table2, TRACKER_PLACES),
+  placesTab("/tracker", "Tracking", Table2, TRACKER_PLACES),
 ];
 
 
 /** Every page the bar and the drawer link to, by path. */
 const NAV_PATHS: readonly string[] = [...new Set([...MATERIAL_PLACES, ...TRACKER_PLACES, ...SHIFTS_PLACES].map((p) => pathOf(p.href)))];
 
-// The drawer has room for the views that ride inside a tab on desktop, so a
-// phone reaches them in one tap instead of two.
-const DRAWER_VIEWS: Item[] = [
-  { href: "/shifts?view=downtime", label: "Machine stops", icon: Wrench },
-  { href: "/handover", label: "Daily log", icon: BookOpenCheck },
-  { href: "/closeout", label: "Closing", icon: Boxes },
-  { href: "/dashboards/closeout", label: "Closed dashboard", icon: ChartColumn },
-];
+// The registry, where every plan is imported: the first step of Planning
+// (the planner takes the week's plan from it). An admin page.
+const ORDERS = { href: "/orders", label: "Orders Registry", desc: "Master MO list and the plan import — monthly & weekly", icon: ClipboardList };
 
 // `perm` opens an entry to a non-admin holding that permission — the rest of
-// the list stays admin-only, exactly as it was.
+// the list stays admin-only, exactly as it was. Planning's library and
+// database go between the workers and the change history.
 const ADMIN: (Item & { desc: string; perm?: string })[] = [
-  // the registry, where every plan is imported too — read by the AI
-  { href: "/orders", label: "Orders Registry", desc: "Master MO list and the plan import — monthly & weekly, read by the AI", icon: ClipboardList },
-  { href: "/admin/history", label: "Change history", desc: "Who changed what, and when — and deleted rows put back", icon: History },
-  { href: "/admin/workers", label: "Production Workers", desc: "The shop-floor people of every department — the shift log and the hand-outs", icon: HardHat, perm: "workers.manage" },
   { href: "/admin/plant", label: "Plant Setup", desc: "Places, work centres and machines — and who works each machine", icon: Factory, perm: "plant.manage" },
+  { href: "/admin/workers", label: "Production Workers", desc: "The shop-floor people of every department — the shift log and the hand-outs", icon: HardHat, perm: "workers.manage" },
+  { href: "/admin/history", label: "Change history", desc: "Who changed what, and when — and deleted rows put back", icon: History },
 ];
 
 // After ADMIN in the tools menu (and the drawer) — after a line — the owner's own two.
@@ -185,7 +179,7 @@ function MenuRow({ href, label, hint, icon: Icon, active, tone, role, badge, cla
 }
 
 /** One link of the sidebar: a place inside a group, or a group of its own. */
-type SideLink = { href: string; label: string; icon: Item["icon"]; title?: string; on: boolean; section?: string };
+type SideLink = { href: string; label: string; icon: Item["icon"]; title?: string; on: boolean; section?: string; main?: boolean };
 /** One entry of the sidebar: a question of the plant, and the places it holds. */
 type SideGroupData = { id: string; label: string; icon: Item["icon"]; active: boolean; links: SideLink[] };
 
@@ -287,8 +281,6 @@ export function AppNav({
   const placeShown = (p: Place) => p.href === trackerTo || shown({ href: pathOf(p.href) });
   const beforeFloor = barTabs(BEFORE_FLOOR);
   const afterFloor = barTabs(afterFloorItems);
-  const drawerTabs = [...BEFORE_FLOOR, ...afterFloorItems].filter(shown);
-  const drawerViews = DRAWER_VIEWS.filter((l) => canSee(l.href));
   const deptEdits = worklistDepts.filter((d) => user.perms.includes(d.perm));
   const floor3d = canSee(FLOOR_3D.href);
   // the cutting-plan app under this app's address — for whom it is opened (its key)
@@ -299,6 +291,7 @@ export function AppNav({
   const singleDept = floor3d ? null : worklistDepts.length === 1 ? worklistDepts[0] : !user.isAdmin && deptEdits.length === 1 ? deptEdits[0] : null;
 
   const [drawer, setDrawer] = useState(false); // mobile navigation drawer
+  const [sheet, setSheet] = useState<string | null>(null); // the phone bar's lit tab, its places open
   const drawerRef = useRef<HTMLDivElement>(null); // the drawer panel
   const drawerCloseRef = useRef<HTMLButtonElement>(null); // its ✕, focused on open
   // The sidebar rests as a strip of icons and opens over the page while the
@@ -325,6 +318,7 @@ export function AppNav({
   if (prevPath !== here) {
     setPrevPath(here);
     setDrawer(false);
+    setSheet(null);
     // a place picked: the sidebar folds back, unless the pointer is still on it
     if (!hover) setPeek(false);
   }
@@ -338,6 +332,7 @@ export function AppNav({
       if (e.key === "Escape") {
         setPeek(false);
         setDrawer(false);
+        setSheet(null);
       }
     }
     document.addEventListener("mousedown", onDoc);
@@ -379,30 +374,12 @@ export function AppNav({
   // a link with its own key follows the tick, admins included; one without
   // is an admin page
   const adminLinks = ADMIN.filter((l) => shown(l) && (l.perm ? user.perms.includes(l.perm) : user.isAdmin));
-  // the whole tools menu in order — the desktop menu and the drawer list the same rows in the same colours
-  const tools = adminLinks;
   const ownerTools = user.isOwner ? OWNER_TOOLS : [];
-  const allTools = [...tools, ...ownerTools];
-  const showTools = allTools.length > 0;
-  const adminActive = allTools.some((l) => isActive(l.href));
+  const orders = shown(ORDERS) && user.isAdmin;
+  const ordersOn = isActive(ORDERS.href, undefined, ["/import"]);
 
   // the pages the search (Ctrl+K) offers: the ones this account's bar,
   // drawer and tools menu list, under the names they carry there
-  const searchPages: SearchPage[] = [
-    ...[...beforeFloor, ...afterFloor].flatMap((l) => l.places?.length
-      ? l.places.filter(placeShown).map((p) => ({ href: p.href, label: p.label, group: l.label }))
-      : [{ href: l.href, label: l.label }]),
-    ...(planning ? PLANNER_SECTIONS.map((sec) => ({ href: plannerHref(sec.path), label: sec.path === PLANNING_HREF ? "Planning" : sec.label, group: "Planning — build, nest and accept the week's cutting plan" })) : []),
-    ...(cutplan ? [{ href: CUTPLAN_HREF, label: "Machine plan", group: "The accepted plan on each machine, ticked as it is cut" }] : []),
-    ...(floor3d ? [{ href: FLOOR_3D.href, label: FLOOR_3D.label, group: "Floor" }] : []),
-    ...worklistDepts.map((d) => ({ href: deptHref(d), label: d.drawerLabel, group: "Floor" })),
-    ...drawerViews.map((l) => ({ href: l.href, label: l.label })),
-    { href: "/inbox", label: "Inbox" },
-    ...(ai ? [{ href: "/ai", label: "AI assistant" }] : []),
-    { href: "/trace", label: "Trace", group: "An order or a code, stage by stage" },
-    ...allTools.map((l) => ({ href: l.href, label: l.label, group: "Admin" })),
-  ];
-  const search = useGlobalSearch(searchPages, user.id);
 
   /** One entry of the sidebar: a plain link, or a group of its places when it holds two or more. */
   const groupOf = (l: Item, id: string): SideGroupData => {
@@ -429,7 +406,8 @@ export function AppNav({
   });
   const [materialGroup, shiftsGroup] = groupsOf(BEFORE_FLOOR);
   const [trackerGroup] = groupsOf(afterFloorItems);
-  // Floor (the worklists): the 3D floor, then each line's departments in the order a piece passes them
+  // Floor (the worklists): the 3D floor, then each line's departments in the order a piece passes them.
+  // The phone bar's Floor tab opens the first department this person records in (main).
   const floorGroup: SideGroupData | null = !(floor3d || worklistDepts.length > 0) ? null : singleDept
     ? { id: "floor", label: "Floor", icon: ListChecks, active: floorActive, links: [{ href: deptHref(singleDept), label: singleDept.drawerLabel, icon: singleDept.icon, on: floorActive }] }
     : {
@@ -437,7 +415,7 @@ export function AppNav({
         links: [
           ...(floor3d ? [{ href: FLOOR_3D.href, label: FLOOR_3D.label, icon: FLOOR_3D.icon, title: FLOOR_3D.hint, on: on(FLOOR_3D.href) }] : []),
           ...LINE_GROUPS.flatMap((g) => worklistDepts.filter((d) => d.line === g.line)
-            .map((d) => ({ href: deptHref(d), label: d.label, icon: d.icon, on: deptOn(d), section: g.label }))),
+            .map((d) => ({ href: deptHref(d), label: d.label, icon: d.icon, on: deptOn(d), section: g.label, main: d === deptEdits[0] }))),
         ],
       };
   // Planning: the planning app in its frame on /planner (lit there), and the Machine plan
@@ -445,25 +423,56 @@ export function AppNav({
   const planningOn = isActive(PLANNER_PAGE);
   // Planning's own pages (it hides its menu in the frame): the one open lights
   const plannerSection = planningOn ? plannerSectionOf(searchParams.get("p")) : null;
+  const plannerLinks = (group: "planning" | "admin"): SideLink[] => (planning ? PLANNER_SECTIONS.filter((sec) => sec.group === group)
+    .map((sec) => ({ href: plannerHref(sec.path), label: sec.label, icon: PLANNER_ICON[sec.path] ?? CalendarRange, on: plannerSection === sec.path })) : []);
+  // the plan's way, in order: the week's plan imported, a plan built, the plans, the accepted one on the machines.
+  // The phone bar's Planning tab opens the plans (main).
+  const [plansLink, newPlanLink] = plannerLinks("planning");
   const planningLinks: SideLink[] = [
-    ...(planning ? PLANNER_SECTIONS.map((sec) => ({ href: plannerHref(sec.path), label: sec.label, icon: PLANNER_ICON[sec.path] ?? CalendarRange, on: plannerSection === sec.path })) : []),
+    ...(orders ? [{ href: ORDERS.href, label: ORDERS.label, icon: ORDERS.icon, title: ORDERS.desc, on: ordersOn }] : []),
+    ...(newPlanLink ? [newPlanLink] : []),
+    ...(plansLink ? [{ ...plansLink, main: true }] : []),
     ...(cutplan ? [{ href: CUTPLAN_HREF, label: "Machine plan", icon: Cog, on: cutplanOn }] : []),
   ];
   const planningGroup: SideGroupData | null = planningLinks.length
-    ? { id: "planning", label: "Planning", icon: CalendarRange, active: cutplanOn || planningOn, links: planningLinks }
+    ? { id: "planning", label: "Planning", icon: CalendarRange, active: planningLinks.some((l) => l.on), links: planningLinks }
     : null;
   // the plant's day in the order it is read: the plan built, the plan tracked, the floor, what it used, who worked
   const opsGroups = [planningGroup, trackerGroup, floorGroup, materialGroup, shiftsGroup].filter((g): g is SideGroupData => g !== null);
-  const adminGroup: SideGroupData | null = showTools
-    ? {
-        id: "admin", label: "Administration", icon: Settings, active: adminActive,
-        links: [
-          ...tools.map((l) => ({ href: l.href, label: l.label, icon: l.icon, title: l.desc, on: isActive(l.href) })),
-          ...ownerTools.map((l) => ({ href: l.href, label: l.label, icon: l.icon, title: l.desc, on: isActive(l.href), section: "Owner" })),
-        ],
-      }
+  // Administration: the plant and its people, Planning's library and database, the change history; the owner's own two last
+  const toolLink = (l: { href: string; label: string; icon: Item["icon"]; desc: string }): SideLink => ({ href: l.href, label: l.label, icon: l.icon, title: l.desc, on: isActive(l.href) });
+  const adminSideLinks: SideLink[] = [
+    ...adminLinks.filter((l) => l.href !== "/admin/history").map(toolLink),
+    ...plannerLinks("admin"),
+    ...adminLinks.filter((l) => l.href === "/admin/history").map(toolLink),
+    ...ownerTools.map((l) => ({ ...toolLink(l), section: "Owner" })),
+  ];
+  const adminGroup: SideGroupData | null = adminSideLinks.length
+    ? { id: "admin", label: "Administration", icon: Settings, active: adminSideLinks.some((l) => l.on), links: adminSideLinks }
     : null;
   const sideGroups = [...opsGroups, ...(adminGroup ? [adminGroup] : [])];
+
+  // the pages the search (Ctrl+K) offers: every place of the menus, under the
+  // group it sits in — a tab's places on both lines, and the Floor's
+  // departments by their full names, all of them (the menu may show one
+  // person a single department)
+  const groupPages = (g: SideGroupData | null) => (g?.links ?? []).map((l) => ({ href: l.href, label: l.label, group: g!.label }));
+  const searchPages: SearchPage[] = [
+    ...groupPages(planningGroup),
+    ...[...afterFloor, ...beforeFloor].flatMap((l) => l.places?.length
+      ? l.places.filter(placeShown).map((p) => ({ href: p.href, label: p.label, group: l.label }))
+      : [{ href: l.href, label: l.label }]),
+    ...(floor3d ? [{ href: FLOOR_3D.href, label: FLOOR_3D.label, group: "Floor" }] : []),
+    ...worklistDepts.map((d) => ({ href: deptHref(d), label: d.drawerLabel, group: "Floor" })),
+    { href: "/inbox", label: "Inbox" },
+    ...(ai ? [{ href: "/ai", label: "AI assistant" }] : []),
+    ...groupPages(adminGroup),
+  ];
+  const search = useGlobalSearch(searchPages, user.id);
+
+  // the phone's bottom bar: the four questions a thumb reaches, then More (the drawer)
+  const bottomGroups = [planningGroup, trackerGroup, floorGroup, shiftsGroup].filter((g): g is SideGroupData => g !== null);
+  const sheetGroup = sheet ? bottomGroups.find((g) => g.id === sheet) ?? null : null;
 
   // the sidebar's groups: open by hand, else open while the page is one of theirs
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
@@ -517,16 +526,7 @@ export function AppNav({
 
     {/* ===== the top bar: where you are, search, the assistant, the inbox, the account ===== */}
     <header className="app-top no-print">
-      {/* below a laptop: the drawer */}
-      <button
-        type="button"
-        onClick={() => setDrawer(true)}
-        aria-label="Open navigation menu"
-        aria-expanded={drawer}
-        className="top-icon top-menu -ml-1"
-      >
-        <Menu size={20} />
-      </button>
+      {/* below a laptop the drawer opens from the bottom bar's More */}
       <Link href="/" className="lg:hidden flex items-center shrink-0 min-w-0" aria-label="ATC — home">
         <BrandLogo eager className="logo-on-light h-5 w-auto max-[400px]:h-4" />
         <BrandLogo white eager className="logo-on-dark h-5 w-auto max-[400px]:h-4" />
@@ -595,67 +595,38 @@ export function AppNav({
               </div>
             </div>
 
-            {/* links */}
+            {/* links: the sidebar's groups in its order; a group of one place is a row of its own */}
             <nav className="flex-1 overflow-y-auto py-1">
               <button type="button" className={`menu-row drawer-link ${toneAt(0)} min-[380px]:!hidden`} onClick={() => { setDrawer(false); search.show(); }}>
                 <span className="tone-tile" aria-hidden><Search size={16} /></span>
                 Search
               </button>
-              {floor3d && (
-                <>
-                  <p className="drawer-label">Floor</p>
-                  <MenuRow className="drawer-link" href={FLOOR_3D.href} label={FLOOR_3D.label} icon={FLOOR_3D.icon} active={on(FLOOR_3D.href)} tone={0} />
-                </>
-              )}
-              {LINE_GROUPS.map((g) => {
-                const depts = worklistDepts.filter((d) => d.line === g.line);
-                return depts.length > 0 && (
-                  <div key={g.line} role="group" aria-label={`Floor — ${g.label}`}>
-                    <p className="drawer-label">Floor · {g.label}</p>
-                    {depts.map((d, i) => (
-                      <MenuRow key={deptHref(d)} className="drawer-link" href={deptHref(d)} label={d.drawerLabel} icon={d.icon} active={deptOn(d)} tone={i} />
-                    ))}
-                  </div>
-                );
-              })}
-              {/* Planning's pages (it hides its own menu in the frame) and the Machine plan, as in the sidebar */}
-              {planningLinks.length > 0 && (
-                <div role="group" aria-label="Planning">
-                  <p className="drawer-label">Planning</p>
-                  {planningLinks.map((l, i) => (
-                    <MenuRow key={l.href} className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={l.on} tone={i} />
+              {sideGroups.map((g) => (
+                <div key={g.id} role="group" aria-label={g.label} className={g.links.length === 1 ? "drawer-solo" : undefined}>
+                  {g.links.length > 1 && <p className="drawer-label">{g.label}</p>}
+                  {g.links.map((l, i) => (
+                    <Fragment key={l.href}>
+                      {l.section && l.section !== g.links[i - 1]?.section && <p className="drawer-sublabel">{l.section}</p>}
+                      <MenuRow className="drawer-link" href={l.href} label={g.links.length === 1 ? g.label : l.label} icon={l.icon} active={l.on} tone={i} />
+                    </Fragment>
                   ))}
                 </div>
-              )}
-              <p className="drawer-label">Production</p>
-              {drawerTabs.map((l, i) => (
-                <MenuRow key={l.href} className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={isActive(l.href, l.match)} tone={i} />
-              ))}
-
-              {/* on desktop these sit behind a tab's own switcher; the drawer
-                  has the room to list them, so a phone reaches them in one tap */}
-              <p className="drawer-label">More</p>
-              {drawerViews.map((l, i) => (
-                <MenuRow key={l.href} className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={isActive(l.href, l.match)} tone={i} />
               ))}
               {ai && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDrawer(false);
-                    if (panel) panel.openTab("chat");
-                  }}
-                  className={`menu-row drawer-link ${toneAt(drawerViews.length)} ${aiOn ? "menu-row-on" : ""}`}
-                >
-                  <span className="tone-tile" aria-hidden><Bot size={16} /></span>
-                  AI assistant
-                </button>
+                <div className="drawer-solo">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawer(false);
+                      if (panel) panel.openTab("chat");
+                    }}
+                    className={`menu-row drawer-link ${toneAt(1)} ${aiOn ? "menu-row-on" : ""}`}
+                  >
+                    <span className="tone-tile" aria-hidden><Bot size={16} /></span>
+                    AI assistant
+                  </button>
+                </div>
               )}
-
-              {showTools && <p className="drawer-label">Admin tools</p>}
-              {allTools.map((l, i) => (
-                <MenuRow key={l.href} className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={isActive(l.href)} tone={i} />
-              ))}
             </nav>
 
             {/* drawer foot */}
@@ -674,6 +645,49 @@ export function AppNav({
       )}
       {search.modal}
     </header>
+
+    {/* ===== the phone's bottom bar (below a laptop): Planning, Tracking, Floor, Shifts, and More (the drawer) ===== */}
+    <nav className="app-bottom no-print" aria-label="Sections">
+      {bottomGroups.map((g) => {
+        const tap = tabTap(g.links, g.active);
+        if (!tap) return null;
+        const Icon = g.icon;
+        const face = (
+          <>
+            <span className="bottom-ico" aria-hidden><Icon size={20} /></span>
+            <span className="bottom-text">{g.label}</span>
+          </>
+        );
+        return "go" in tap ? (
+          <Link key={g.id} href={tap.go} className={`bottom-tab ${g.active ? "bottom-tab-on" : ""}`} aria-current={g.active ? "page" : undefined}>{face}</Link>
+        ) : (
+          // the lit tab: its places, in a sheet over the bar
+          <button key={g.id} type="button" className="bottom-tab bottom-tab-on" aria-expanded={sheet === g.id} aria-controls="bottom-sheet"
+            onClick={() => setSheet((s) => (s === g.id ? null : g.id))}>
+            {face}
+            <ChevronUp size={12} className={`bottom-chev ${sheet === g.id ? "rotate-180" : ""}`} aria-hidden />
+          </button>
+        );
+      })}
+      <button type="button" className="bottom-tab" onClick={() => { setSheet(null); setDrawer(true); }} aria-expanded={drawer} aria-label="More — every page">
+        <span className="bottom-ico" aria-hidden><Menu size={20} /></span>
+        <span className="bottom-text" aria-hidden>More</span>
+      </button>
+    </nav>
+    {sheetGroup && (
+      <div className="bottom-sheet-wrap no-print">
+        <button type="button" className="bottom-sheet-scrim" aria-label="Close" tabIndex={-1} onClick={() => setSheet(null)} />
+        <div id="bottom-sheet" className="bottom-sheet" role="group" aria-label={sheetGroup.label}>
+          <p className="drawer-label !pt-1">{sheetGroup.label}</p>
+          {sheetGroup.links.map((l, i) => (
+            <Fragment key={l.href}>
+              {l.section && l.section !== sheetGroup.links[i - 1]?.section && <p className="drawer-sublabel">{l.section}</p>}
+              <MenuRow className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={l.on} tone={i} />
+            </Fragment>
+          ))}
+        </div>
+      </div>
+    )}
     </>
   );
 }

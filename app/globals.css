@@ -56,7 +56,9 @@
   --nav-active: #5fd09a;
   /* a page that fills the window under the bar: the bar (--bar-h) and
      <main>'s padding (py-3, md:py-4) taken off */
-  --page-fill: calc(100dvh - var(--bar-h) - 1.5rem);
+  --page-fill: calc(100dvh - var(--bar-h) - var(--bottom-h) - 1.5rem);
+  /* the phone's bottom bar (components/AppNav .app-bottom): 0 from a laptop up */
+  --bottom-h: 0px;
   /* informational status (in progress, notes) — the fifth of the status set */
   --info-bg: #e4eefb;
   --info-fg: #1d5aa8;
@@ -242,7 +244,7 @@
 
   color-scheme: light;
 }
-@media (min-width: 768px) { :root { --page-fill: calc(100dvh - var(--bar-h) - 2rem); } }
+@media (min-width: 768px) { :root { --page-fill: calc(100dvh - var(--bar-h) - var(--bottom-h) - 2rem); } }
 
 /* ============ dark mode ============ */
 html.dark {
@@ -2867,6 +2869,10 @@ fieldset.ai-field > .ai-field-label { margin-bottom: var(--sp-1); }
 
 /* ---- the phone's navigation drawer ---- */
 .drawer-label { padding: 14px 16px 4px; font-size: var(--fs-label); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+/* a line's departments inside a group (the Floor) */
+.drawer-sublabel { padding: 6px 16px 2px 20px; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+/* a group of one place: its row alone, set apart from the group above it */
+.drawer-solo { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--border); }
 
 /* ---- a code chip: a machine's code, a badge number ---- */
 .code-chip { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-weight: 700; line-height: 1.2; padding: 3px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); direction: ltr; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -3331,7 +3337,6 @@ main table thead th[data-col-selected] {
   border-bottom: 1px solid var(--border);
 }
 @media (min-width: 768px) { .app-top { padding: 0 var(--sp-5); gap: var(--sp-3); } }
-@media (min-width: 1024px) { .app-top .top-menu { display: none; } }
 .top-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; color: var(--muted); }
 .top-icon:hover { background: var(--surface-2); color: var(--foreground); }
 .logo-on-dark { display: none; }
@@ -3521,5 +3526,42 @@ main table tbody tr.dm-why-row:hover { background-color: transparent; }
 }
 
 /* Planning in its frame (app/planner): the page's height less the bar and main's padding */
-.planner-frame { height: calc(100dvh - 5.5rem); min-height: 28rem; }
-@media (min-width: 768px) { .planner-frame { height: calc(100dvh - 4.5rem); } }
+.planner-frame { height: calc(100dvh - 5.5rem - var(--bottom-h)); min-height: 28rem; }
+@media (min-width: 768px) { .planner-frame { height: calc(100dvh - 4.5rem - var(--bottom-h)); } }
+
+/* ---- the phone's bottom bar (components/AppNav): below a laptop, the four
+   questions of the plant a thumb reaches in one tap, then More (the drawer).
+   The page keeps its own room under it (--bottom-h). Above it, the lit tab's
+   places open in a sheet. ---- */
+.app-bottom { display: none; }
+@media (max-width: 1023.98px) {
+  html:has(.app-bottom) { --bottom-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
+  html:has(.app-bottom) body { padding-bottom: var(--bottom-h); }
+  .app-bottom {
+    position: fixed; inset-inline: 0; bottom: 0; z-index: 29; display: flex; align-items: stretch;
+    height: var(--bottom-h); padding: 0 4px env(safe-area-inset-bottom, 0px);
+    background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgb(0 0 0 / 0.06);
+  }
+}
+@media print { .app-bottom, .bottom-sheet-wrap { display: none !important; } html:has(.app-bottom) body { padding-bottom: 0 !important; } }
+.bottom-tab {
+  position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: 11.5px; font-weight: 600; color: var(--muted); -webkit-tap-highlight-color: transparent;
+}
+.bottom-tab:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -4px; border-radius: var(--r-md); }
+.bottom-ico { display: grid; place-items: center; width: 52px; height: 28px; border-radius: 999px; transition: background-color 0.15s ease; }
+.bottom-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bottom-tab-on { color: var(--brand-ink); font-weight: 700; }
+.bottom-tab-on .bottom-ico { background: var(--brand-light); }
+.bottom-tab:active .bottom-ico { background: var(--surface-3); }
+.bottom-chev { position: absolute; top: 3px; inset-inline-end: calc(50% - 32px); transition: transform 0.15s ease; }
+.bottom-sheet-wrap { position: fixed; inset: 0 0 var(--bottom-h) 0; z-index: 29; }
+@media (min-width: 1024px) { .bottom-sheet-wrap { display: none; } }
+.bottom-sheet-scrim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.35); animation: drawerfade 0.18s ease-out; }
+.bottom-sheet {
+  position: absolute; inset-inline: 0; bottom: 0; max-height: 70dvh; overflow-y: auto; padding: 10px 0 8px;
+  background: var(--surface); color: var(--foreground); border-radius: 14px 14px 0 0; border-top: 1px solid var(--border);
+  box-shadow: 0 -8px 28px rgb(0 0 0 / 0.18); animation: sheetup 0.2s ease-out;
+}
+@keyframes sheetup { from { transform: translateY(16px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bottom-sheet, .bottom-sheet-scrim { animation: none; } }

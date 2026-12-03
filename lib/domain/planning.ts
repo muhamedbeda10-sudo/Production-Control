@@ -24,15 +24,15 @@ export function isPlanningHref(href: string): boolean {
 }
 
 /** Planning's own pages, as this app's menu lists them (the planner hides
- *  its own menu in the frame). */
-export const PLANNER_SECTIONS: readonly { path: string; label: string }[] = [
-  { path: "/planning/", label: "Planning home" },
-  { path: "/planning/new/", label: "New plan" },
-  { path: "/planning/plans/", label: "Plans" },
-  { path: "/planning/simulate/", label: "What-if" },
-  { path: "/planning/library/", label: "Library" },
-  { path: "/planning/database/", label: "Database" },
-  { path: "/planning/settings/", label: "Planning settings" },
+ *  its own menu in the frame): the plans and a new one in the Planning
+ *  group, the library and the database under Administration. Its other
+ *  pages have no entry: What-if is a step of New plan, its settings (light
+ *  or dark) are this app's account menu, and its home is the Plans page. */
+export const PLANNER_SECTIONS: readonly { path: string; label: string; group: "planning" | "admin" }[] = [
+  { path: "/planning/", label: "Plans", group: "planning" },
+  { path: "/planning/new/", label: "New plan", group: "planning" },
+  { path: "/planning/library/", label: "Planning library", group: "admin" },
+  { path: "/planning/database/", label: "Planning database", group: "admin" },
 ];
 
 /** This app's link to a page of Planning: the page with the frame, opened on it. */
