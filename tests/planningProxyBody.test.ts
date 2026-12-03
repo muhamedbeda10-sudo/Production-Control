@@ -50,4 +50,22 @@ describe("the /planning proxy — request bodies", () => {
     await GET(new NextRequest("http://localhost:3000/planning/api/plans"));
     expect(sent[0].init.body).toBeUndefined();
   });
+
+  it("passes the planner's answer on whole, and a 204/304 with no body", async () => {
+    const { GET } = await import("@/app/planning/[[...path]]/route");
+    const res = await GET(new NextRequest("http://localhost:3000/planning/api/plans"));
+    expect(await res.text()).toBe("{}");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 304 })));
+    const cached = await GET(new NextRequest("http://localhost:3000/planning/_next/static/a.js"));
+    expect(cached.status).toBe(304);
+    expect(cached.body).toBeNull();
+  });
+
+  it("sends a page of the planner loaded on its own into this app's frame", async () => {
+    const { GET } = await import("@/app/planning/[[...path]]/route");
+    const res = await GET(new NextRequest("http://localhost:3000/planning/plans/?x=1", { headers: { accept: "text/html", "sec-fetch-dest": "document" } }));
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(`/planner?p=${encodeURIComponent("/planning/plans/?x=1")}`);
+    expect(sent).toHaveLength(0);
+  });
 });

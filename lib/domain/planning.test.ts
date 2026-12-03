@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { forwardVerdict, isPlanningHref, PLANNING_HREF } from "./planning";
+import { forwardVerdict, framedRedirect, isPlanningHref, plannerFrameSrc, plannerHref, plannerRequestHeaders, plannerResponseHeaders, plannerSectionOf, plannerTarget, PLANNING_HREF, stripTrailingSlash } from "./planning";
 import { canSeePath, hiddenWithKeys } from "./tabs";
 
 describe("planning links", () => {
@@ -36,8 +36,7 @@ describe("the planning screen", () => {
   });
 });
 
-describe("the way to the planner", async () => {
-  const { plannerTarget, plannerRequestHeaders, plannerResponseHeaders } = await import("./planning");
+describe("the way to the planner", () => {
   it("keeps the path under /planning and the query", () => {
     expect(plannerTarget("http://planner:8765/", "/planning/plans/", "?path=a%2Fb")).toBe("http://planner:8765/planning/plans/?path=a%2Fb");
     expect(plannerTarget("http://planner:8765", "/planning", "")).toBe("http://planner:8765/planning");
@@ -67,13 +66,50 @@ describe("the way to the planner", async () => {
   });
 });
 
-describe("trailing slashes", async () => {
-  const { stripTrailingSlash } = await import("./planning");
+describe("trailing slashes", () => {
   it("strips this app's, keeps the planner's and the root", () => {
     expect(stripTrailingSlash("/tracker/")).toBe("/tracker");
     expect(stripTrailingSlash("/tracker")).toBe("/tracker");
     expect(stripTrailingSlash("/")).toBe("/");
     expect(stripTrailingSlash("/planning/plans/")).toBe("/planning/plans/");
     expect(stripTrailingSlash("/planning/")).toBe("/planning/");
+  });
+});
+
+describe("Planning in this app's frame", () => {
+  const page = { method: "GET", accept: "text/html,application/xhtml+xml", dest: "document", pathname: "/planning/plans/", search: "?path=a" };
+  it("sends a page of the planner loaded on its own into the frame", () => {
+    expect(framedRedirect(page)).toBe("/planner?p=%2Fplanning%2Fplans%2F%3Fpath%3Da");
+  });
+  it("serves the frame's own loads, the API, downloads and posts", () => {
+    expect(framedRedirect({ ...page, dest: "iframe" })).toBeNull();
+    expect(framedRedirect({ ...page, pathname: "/planning/api/download" })).toBeNull();
+    expect(framedRedirect({ ...page, method: "POST" })).toBeNull();
+    expect(framedRedirect({ ...page, accept: "application/json" })).toBeNull();
+    expect(framedRedirect({ ...page, dest: null })).toBeNull();
+  });
+  it("frames only the planner's own pages", () => {
+    expect(plannerFrameSrc("/planning/plans/?path=a")).toBe("/planning/plans/?path=a");
+    expect(plannerFrameSrc(null)).toBe("/planning/");
+    expect(plannerFrameSrc("https://evil.example/")).toBe("/planning/");
+    expect(plannerFrameSrc("/planning//evil.example")).toBe("/planning/");
+    expect(plannerFrameSrc("/tracker")).toBe("/planning/");
+    // ".." (or its %2e spelling) never leads out of the planner
+    expect(plannerFrameSrc("/planning/../admin/users")).toBe("/planning/");
+    expect(plannerFrameSrc("/planning/%2e%2e/planner?p=x")).toBe("/planning/");
+    expect(plannerFrameSrc("/planning/library/../plans/")).toBe("/planning/library/../plans/");
+  });
+});
+
+describe("Planning's pages in this app's menu", () => {
+  it("links each page into the frame", () => {
+    expect(plannerHref("/planning/")).toBe("/planner");
+    expect(plannerHref("/planning/library/")).toBe("/planner?p=%2Fplanning%2Flibrary%2F");
+  });
+  it("lights the section the frame is on", () => {
+    expect(plannerSectionOf(null)).toBe("/planning/");
+    expect(plannerSectionOf("/planning/plans/view/?path=x")).toBe("/planning/plans/");
+    expect(plannerSectionOf("/planning/library/")).toBe("/planning/library/");
+    expect(plannerSectionOf("/planning/unknown/")).toBe("/planning/");
   });
 });

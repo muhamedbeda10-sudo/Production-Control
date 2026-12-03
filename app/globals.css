@@ -3519,3 +3519,7 @@ main table tbody tr.dm-why-row:hover { background-color: transparent; }
   .dm-part { min-width: 5.5rem; max-width: 8rem; }
   .dm-part > .dm-band-pick { max-width: 100%; }
 }
+
+/* Planning in its frame (app/planner): the page's height less the bar and main's padding */
+.planner-frame { height: calc(100dvh - 5.5rem); min-height: 28rem; }
+@media (min-width: 768px) { .planner-frame { height: calc(100dvh - 4.5rem); } }

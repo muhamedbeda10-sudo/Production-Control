@@ -7,9 +7,9 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, Factory, History, Layers, Boxes, ChartColumn, Clock, Bot, Rotate3d,
-  ChevronRight, Truck, CalendarRange, Cog,
+  ChevronRight, Truck, CalendarRange, Cog, CirclePlus, FlaskConical, Library, Database, SlidersHorizontal, Files,
 } from "lucide-react";
-import { PLANNING_HREF, isPlanningHref } from "@/lib/domain/planning";
+import { PLANNER_PAGE, PLANNER_SECTIONS, PLANNING_HREF, plannerHref, plannerSectionOf } from "@/lib/domain/planning";
 
 const CUTPLAN_HREF = "/cutplan";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon } from "@/components/icons";
@@ -28,6 +28,12 @@ import { UNLISTED_FLOOR_PAGES } from "@/lib/domain/tabs";
 import { signOut } from "@/lib/signOut";
 import { trapTab } from "@/components/Modal";
 import { toneAt } from "@/lib/domain/tones";
+
+/** Planning's pages in the menu, each by its own icon. */
+const PLANNER_ICON: Record<string, Item["icon"]> = {
+  "/planning/": CalendarRange, "/planning/new/": CirclePlus, "/planning/plans/": Files, "/planning/simulate/": FlaskConical,
+  "/planning/library/": Library, "/planning/database/": Database, "/planning/settings/": SlidersHorizontal,
+};
 
 type Item = {
   href: string;
@@ -152,19 +158,13 @@ export interface NavUser {
   avatarUrl?: string | null;
 }
 
-/** A link of the menus: a page of this app through Next's navigation; the
- *  planner (another app under /planning/) as a plain link the browser loads. */
-function NavLink({ href, ...rest }: React.ComponentProps<"a"> & { href: string }) {
-  return isPlanningHref(href) ? <a href={href} {...rest} /> : <Link href={href} {...rest} />;
-}
-
 /** A row of a bar menu in the assistant's tiles' look: a tile in its own
  *  colour, its name, and what it holds under it — read out as the row's
  *  description, not as part of its name. */
 function MenuRow({ href, label, hint, icon: Icon, active, tone, role, badge, className = "" }: { href: string; label: string; hint?: string; icon: Item["icon"]; active: boolean; tone: number; role?: "menuitem"; badge?: React.ReactNode; className?: string }) {
   const id = useId();
   return (
-    <NavLink
+    <Link
       href={href}
       role={role}
       aria-current={active ? "page" : undefined}
@@ -180,7 +180,7 @@ function MenuRow({ href, label, hint, icon: Icon, active, tone, role, badge, cla
         </span>
       ) : label}
       {badge}
-    </NavLink>
+    </Link>
   );
 }
 
@@ -200,10 +200,10 @@ function SideGroup({ g, open, onToggle }: { g: SideGroupData; open: boolean; onT
   if (single) {
     return (
       <li>
-        <NavLink href={single.href} className={`side-item ${g.active ? "side-item-on" : ""}`} aria-current={single.on ? "page" : undefined}>
+        <Link href={single.href} className={`side-item ${g.active ? "side-item-on" : ""}`} aria-current={single.on ? "page" : undefined}>
           <Icon size={18} className="side-icon" />
           <span className="side-text">{g.label}</span>
-        </NavLink>
+        </Link>
       </li>
     );
   }
@@ -222,10 +222,10 @@ function SideGroup({ g, open, onToggle }: { g: SideGroupData; open: boolean; onT
             return (
               <li key={l.href}>
                 {head && <p className="side-section" aria-hidden>{head}</p>}
-                <NavLink href={l.href} className={`side-link ${l.on ? "side-link-on" : ""}`} aria-current={l.on ? "page" : undefined} title={l.title}>
+                <Link href={l.href} className={`side-link ${l.on ? "side-link-on" : ""}`} aria-current={l.on ? "page" : undefined} title={l.title}>
                   {l.label}
                   {l.section && <span className="sr-only"> — {l.section}</span>}
-                </NavLink>
+                </Link>
               </li>
             );
           })}
@@ -292,7 +292,7 @@ export function AppNav({
   const deptEdits = worklistDepts.filter((d) => user.perms.includes(d.perm));
   const floor3d = canSee(FLOOR_3D.href);
   // the cutting-plan app under this app's address — for whom it is opened (its key)
-  const planning = canSee(PLANNING_HREF);
+  const planning = canSee(PLANNER_PAGE);
   // the accepted plan on the machines, ticked as it is cut
   const cutplan = canSee(CUTPLAN_HREF);
   // someone who sees the 3D Floor opens the tab onto its places, their one department among them
@@ -392,7 +392,7 @@ export function AppNav({
     ...[...beforeFloor, ...afterFloor].flatMap((l) => l.places?.length
       ? l.places.filter(placeShown).map((p) => ({ href: p.href, label: p.label, group: l.label }))
       : [{ href: l.href, label: l.label }]),
-    ...(planning ? [{ href: PLANNING_HREF, label: "Planning", group: "Build, nest and accept the week's cutting plan" }] : []),
+    ...(planning ? PLANNER_SECTIONS.map((sec) => ({ href: plannerHref(sec.path), label: sec.path === PLANNING_HREF ? "Planning" : sec.label, group: "Planning — build, nest and accept the week's cutting plan" })) : []),
     ...(cutplan ? [{ href: CUTPLAN_HREF, label: "Machine plan", group: "The accepted plan on each machine, ticked as it is cut" }] : []),
     ...(floor3d ? [{ href: FLOOR_3D.href, label: FLOOR_3D.label, group: "Floor" }] : []),
     ...worklistDepts.map((d) => ({ href: deptHref(d), label: d.drawerLabel, group: "Floor" })),
@@ -440,15 +440,17 @@ export function AppNav({
             .map((d) => ({ href: deptHref(d), label: d.label, icon: d.icon, on: deptOn(d), section: g.label }))),
         ],
       };
-  // Planning: another app under /planning/ — one link, never lit here
-  // and the Machine plan beside it: the accepted plan on the machines
+  // Planning: the planning app in its frame on /planner (lit there), and the Machine plan
   const cutplanOn = isActive(CUTPLAN_HREF);
+  const planningOn = isActive(PLANNER_PAGE);
+  // Planning's own pages (it hides its menu in the frame): the one open lights
+  const plannerSection = planningOn ? plannerSectionOf(searchParams.get("p")) : null;
   const planningLinks: SideLink[] = [
-    ...(planning ? [{ href: PLANNING_HREF, label: "Planning", icon: CalendarRange, on: false }] : []),
+    ...(planning ? PLANNER_SECTIONS.map((sec) => ({ href: plannerHref(sec.path), label: sec.label, icon: PLANNER_ICON[sec.path] ?? CalendarRange, on: plannerSection === sec.path })) : []),
     ...(cutplan ? [{ href: CUTPLAN_HREF, label: "Machine plan", icon: Cog, on: cutplanOn }] : []),
   ];
   const planningGroup: SideGroupData | null = planningLinks.length
-    ? { id: "planning", label: "Planning", icon: CalendarRange, active: cutplanOn, links: planningLinks }
+    ? { id: "planning", label: "Planning", icon: CalendarRange, active: cutplanOn || planningOn, links: planningLinks }
     : null;
   // the plant's day in the order it is read: the plan built, the plan tracked, the floor, what it used, who worked
   const opsGroups = [planningGroup, trackerGroup, floorGroup, materialGroup, shiftsGroup].filter((g): g is SideGroupData => g !== null);
@@ -616,11 +618,18 @@ export function AppNav({
                   </div>
                 );
               })}
+              {/* Planning's pages (it hides its own menu in the frame) and the Machine plan, as in the sidebar */}
+              {planningLinks.length > 0 && (
+                <div role="group" aria-label="Planning">
+                  <p className="drawer-label">Planning</p>
+                  {planningLinks.map((l, i) => (
+                    <MenuRow key={l.href} className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={l.on} tone={i} />
+                  ))}
+                </div>
+              )}
               <p className="drawer-label">Production</p>
-              {planning && <MenuRow className="drawer-link" href={PLANNING_HREF} label="Planning" icon={CalendarRange} active={false} tone={0} />}
-              {cutplan && <MenuRow className="drawer-link" href={CUTPLAN_HREF} label="Machine plan" icon={Cog} active={cutplanOn} tone={planning ? 1 : 0} />}
               {drawerTabs.map((l, i) => (
-                <MenuRow key={l.href} className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={isActive(l.href, l.match)} tone={i + (planning ? 1 : 0) + (cutplan ? 1 : 0)} />
+                <MenuRow key={l.href} className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={isActive(l.href, l.match)} tone={i} />
               ))}
 
               {/* on desktop these sit behind a tab's own switcher; the drawer

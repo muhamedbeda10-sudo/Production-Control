@@ -74,10 +74,19 @@ const nextConfig: NextConfig = {
           // HTTPS only, for a year — a browser ignores it over plain http (a local run)
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
           { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
           { key: "Referrer-Policy", value: "same-origin" },
           // the microphone is the page's own, for dictating to the assistant
           // (lib/speechInput.ts); the camera and the location stay closed
           { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
+        ],
+      },
+      {
+        // Planning alone opens in a frame, on this app's own /planner page (the last match wins)
+        source: "/planning/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
         ],
       },
     ];

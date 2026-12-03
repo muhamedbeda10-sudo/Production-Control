@@ -1,4 +1,4 @@
 @echo off
-rem Stops the ATC Production Planner server (anything listening on port 3000)
-powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }; Write-Host 'Server stopped.'"
+rem Stops what listens on port 3000 (the app) and on 8765 (Planning, left running while it builds) - the same as stop-local.bat without its database
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\stop-local.ps1"
 pause
