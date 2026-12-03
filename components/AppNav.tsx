@@ -47,8 +47,9 @@ function PageRows({ pages, go }: { pages: NavPage[]; go: (href: string) => strin
   ));
 }
 
-/** The names of the pages that sit in no section, for the top bar. */
-const OFF_MENU: Record<string, string> = { "/inbox": "Inbox", "/ai": "AI assistant" };
+/** The pages that sit in no section: named in the top bar, and found by the search. */
+const INBOX: SearchPage = { href: "/inbox", label: "Inbox" };
+const AI_PAGE: SearchPage = { href: "/ai", label: "AI assistant" };
 
 export function AppNav({
   user,
@@ -87,7 +88,7 @@ export function AppNav({
   const here = navHere(sections);
 
   const [drawer, setDrawer] = useState(false); // mobile navigation drawer
-  const [sheet, setSheet] = useState<string | null>(null); // the phone bar's lit tab, its places open
+  const [sheet, setSheet] = useState<string | null>(null); // the phone bar's lit tab, its pages open
   const drawerRef = useRef<HTMLDivElement>(null); // the drawer panel
   const drawerCloseRef = useRef<HTMLButtonElement>(null); // its ✕, focused on open
   const sheetRef = useRef<HTMLDivElement>(null); // the bottom bar's sheet, its lit place focused on open
@@ -116,7 +117,7 @@ export function AppNav({
     setPrevPath(hereKey);
     setDrawer(false);
     setSheet(null);
-    // a place picked: the sidebar folds back, unless the pointer is still on it
+    // a page picked: the sidebar folds back, unless the pointer is still on it
     if (!hover) setPeek(false);
   }
 
@@ -176,8 +177,8 @@ export function AppNav({
   // the pages the search (Ctrl+K) offers: every page and view of the menu under a name of its own
   const searchPages: SearchPage[] = [
     ...navSearchPages(opsSections),
-    { href: "/inbox", label: "Inbox" },
-    ...(ai ? [{ href: "/ai", label: "AI assistant" }] : []),
+    INBOX,
+    ...(ai ? [AI_PAGE] : []),
     ...navSearchPages(adminSection ? [adminSection] : []),
   ];
   const search = useGlobalSearch(searchPages, user.id);
@@ -244,8 +245,8 @@ export function AppNav({
     {/* ===== the top bar: where you are, search, the assistant, the inbox, the account ===== */}
     <header className="app-top no-print">
       {/* where you are: the page's name (pressing it lists the section's pages), then its views */}
-      <TopPlace here={here} name={OFF_MENU[pathname]} go={here ? go(here.section) : (h) => h} resetKey={hereKey} />
-      {/* the page's own bar of filters and tools moves up here (components/FilterControls LiftedBar):
+      <TopPlace here={here} name={onInbox ? INBOX.label : aiPage ? AI_PAGE.label : undefined} go={here ? go(here.section) : (h) => h} resetKey={hereKey} />
+      {/* the page's own bar of filters and tools moves up here (components/LiftedBar):
           beside the name while it fits on the line, else on a second row of this bar */}
       <div id="top-slot" className="top-slot" />
 
@@ -308,7 +309,7 @@ export function AppNav({
               </div>
             </div>
 
-            {/* links: the sidebar's groups in its order; a group of one place is a row of its own */}
+            {/* links: the sidebar's sections in its order, each one's pages under its name; a section of one page is a row of its own */}
             <nav className="flex-1 overflow-y-auto py-1">
               <button type="button" className={`menu-row drawer-link ${toneAt(0)} min-[380px]:!hidden`} onClick={() => { setDrawer(false); search.show(); }}>
                 <span className="tone-tile" aria-hidden><Search size={16} /></span>

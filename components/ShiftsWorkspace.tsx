@@ -1,6 +1,6 @@
 "use client";
 
-import { LiftedBar } from "@/components/FilterControls";
+import { LiftedBar } from "@/components/LiftedBar";
 import { CalendarDays } from "lucide-react";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { ShiftHistory } from "@/components/ShiftHistory";
@@ -10,7 +10,7 @@ import type { RosterFilter } from "@/lib/domain/roster";
 import type { ShiftHistoryDay } from "@/lib/server/shifts";
 import { TableExport } from "@/components/TableExport";
 
-/** The Shifts page's two views — its places in the green bar (?view=). */
+/** The Shifts page's two views — the switch after its name in the top bar (?view=). */
 export type WorkspaceTab = "attendance" | "downtime";
 
 /** The workspace's one bar, for a pane's own controls: the open tab and the

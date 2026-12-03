@@ -10,7 +10,7 @@ import { MenuRow, NAV_ICON, type IconType } from "@/components/NavBits";
 // neighbours. The open page's NAME — pressing it lists the section's pages —
 // then the page's VIEWS: a switch of up to three, a picker for more (the
 // Floor's departments). The page's own controls follow in the bar's slot
-// (components/FilterControls LiftedBar).
+// (components/LiftedBar).
 
 /** A button and the list it opens under it: a disclosure — closed by Esc
  *  (focus back on the button), a press outside it, a pick, or the page changing. */
@@ -71,7 +71,7 @@ function Views({ page, view, go, resetKey }: { page: NavPage; view: NavView | nu
         {page.views.map((v) => {
           const Icon = NAV_ICON[v.icon];
           return (
-            <Link key={v.href} href={go(v.href)} className={`seg-icon ${v.on ? "on" : ""}`} aria-current={v.on ? "page" : undefined} aria-label={v.label} title={v.title ?? v.full}>
+            <Link key={v.href} href={go(v.href)} className={`seg-icon ${v.on ? "on" : ""}`} aria-current={v.on ? "page" : undefined} aria-label={v.label} title={v.title ? `${v.label} — ${v.title}` : v.label}>
               <Icon size={15} />
               <span className="hidden md:inline" aria-hidden>{v.label}</span>
             </Link>

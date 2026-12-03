@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { appNav, navHere, navSearchPages, type NavAccess, type NavLocation } from "./appNav";
+import { matchPages } from "./globalSearch";
 
 const ALL_PERMS = ["cut.edit", "welding.edit", "tracker.shp", "painting.edit", "tracker.delivered", "lv.punching", "lv.bending", "lv.painting", "plant.manage", "workers.manage"];
 const owner: NavAccess = { canSee: () => true, isAdmin: true, isOwner: true, perms: ALL_PERMS };
@@ -56,6 +57,19 @@ describe("appNav: what an account may open", () => {
     const floor = (path: string) => appNav(worker, at(path)).find((s) => s.id === "floor")!.pages[0];
     expect(floor("/worklist/cut")).toMatchObject({ label: "Fabrication Worklist", icon: "laser", on: true });
     expect(floor("/worklist/welding")).toMatchObject({ label: "Floor", icon: "floor", href: "/worklist/cut?line=TR", on: true });
+  });
+
+  it("an admin who is not the owner has no Users page", () => {
+    const admin = appNav({ ...owner, isOwner: false }, at("/tracker")).find((s) => s.id === "admin")!;
+    expect(admin.pages.map((p) => p.label)).toEqual(["Plant", "Planning library", "Change history"]);
+  });
+
+  it("someone who records on the panels alone opens Floor on Punching, with the whole picker", () => {
+    const lv: NavAccess = { canSee: () => true, isAdmin: false, isOwner: false, perms: ["lv.punching", "lv.bending", "lv.painting"] };
+    const nav = appNav(lv, at("/tracker", { line: "LV" }));
+    expect(nav.map((s) => s.id)).toEqual(["planning", "tracking", "floor", "material", "shifts", "admin"]);
+    expect(nav[2].pages[0]).toMatchObject({ label: "Floor", href: "/worklist/punching?line=LV" });
+    expect(nav[2].pages[0].views).toHaveLength(9);
   });
 
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
@@ -141,6 +155,13 @@ describe("navSearchPages: every page and view by a name of its own", () => {
     expect(hrefOf("Planning database")).toBe("/planner?p=%2Fplanning%2Fdatabase%2F");
     expect(hrefOf("LV Punching")).toBe("/worklist/punching?line=LV");
     expect(hrefOf("AI assistant settings")).toBe("/admin/ai");
+  });
+
+  it("finds a view by the name its page's switch shows", () => {
+    const first = (text: string) => matchPages(found, text)[0]?.href;
+    expect(first("machines")).toBe("/admin/plant");
+    expect(first("accounts")).toBe("/admin/users");
+    expect(first("waiting")).toBe("/closeout");
   });
 
   it("says each one's section and lists none twice", () => {

@@ -50,7 +50,7 @@ export interface NavPage {
   views: NavView[];
   title?: string;
   /** What the search lists for it, where that is more than the page and its views. */
-  find?: SearchPage[];
+  search?: SearchPage[];
 }
 
 export interface NavSection {
@@ -81,7 +81,8 @@ export interface NavLocation {
 /** The Floor's departments, in the order a piece passes them, each line's
  *  apart. Painting is one route for both lines — the address's line says whose
  *  queue it shows — so every entry names its line in its link. */
-const FLOOR_DEPTS: readonly { path: string; label: string; full: string; icon: NavIcon; perm: string; line: ProductLine }[] = [
+interface FloorDept { path: string; label: string; full: string; icon: NavIcon; perm: string; line: ProductLine }
+const FLOOR_DEPTS: readonly FloorDept[] = [
   { path: "/worklist/cut", label: "Fabrication", full: "Fabrication Worklist", icon: "laser", perm: "cut.edit", line: "TR" },
   { path: "/worklist/welding", label: "Welding", full: "Welding Worklist", icon: "welding", perm: "welding.edit", line: "TR" },
   { path: "/worklist/shotblast", label: "Shot Blast", full: "Shot Blast Worklist", icon: "shotblast", perm: "tracker.shp", line: "TR" },
@@ -122,10 +123,10 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   // ---- Planning: the plan's way — the week's plan imported, a plan built, the accepted one on the machines
   const planningPages = [
     page({ id: "orders", href: "/orders", label: "Orders", icon: "orders", title: "Master MO list and the plan import — monthly & weekly",
-      open: a.isAdmin && a.canSee("/orders"), on: under("/orders") || under("/import"), find: [{ href: "/orders", label: "Orders Registry" }] }),
+      open: a.isAdmin && a.canSee("/orders"), on: under("/orders") || under("/import"), search: [{ href: "/orders", label: "Orders Registry" }] }),
     page({ id: "plans", href: plannerHref("/planning/"), label: "Plans", icon: "plans", main: true, title: "Every cutting plan, and a new one",
       open: planning, on: framed !== null && framed !== PLANNER_LIBRARY && framed !== PLANNER_DATABASE,
-      find: [{ href: plannerHref("/planning/"), label: "Plans" }, { href: plannerHref(NEW_PLAN), label: "New plan" }] }),
+      search: [{ href: plannerHref("/planning/"), label: "Plans" }, { href: plannerHref(NEW_PLAN), label: "New plan" }] }),
     page({ id: "cutplan", href: "/cutplan", label: "Machine plan", icon: "machinePlan", title: "The accepted plan on the machines, ticked as it is cut",
       open: a.canSee("/cutplan"), on: under("/cutplan") }),
   ];
@@ -145,12 +146,12 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
 
   // ---- Floor: one page — the 3D floor, then each line's departments. Someone who records in exactly one
   // department (and does not see the 3D floor) gets Floor as that department.
-  const deptHref = (d: (typeof FLOOR_DEPTS)[number]) => hrefWithLine(d.path, d.line);
+  const deptHref = (d: FloorDept) => hrefWithLine(d.path, d.line);
   const depts = FLOOR_DEPTS.filter((d) => !UNLISTED_FLOOR_PAGES.has(d.path) && a.canSee(deptHref(d)));
   const edits = depts.filter((d) => a.perms.includes(d.perm));
   const floor3d = a.canSee("/floor");
   const single = floor3d ? null : depts.length === 1 ? depts[0] : !a.isAdmin && edits.length === 1 ? edits[0] : null;
-  const deptView = (d: (typeof FLOOR_DEPTS)[number]): ViewDraft => ({
+  const deptView = (d: FloorDept): ViewDraft => ({
     href: deptHref(d), label: d.label, full: d.full, icon: d.icon, group: LINE_LABEL[d.line], open: true, on: under(d.path) && at.line === d.line,
   });
   const floorViews: ViewDraft[] = single ? [deptView(single)] : [
@@ -163,7 +164,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     // Floor is one department, on another's from the search — the page reads Floor there)
     on: under("/worklist") || under("/floor"),
     // the search lists every department, also for someone the menu shows one
-    find: [...(floor3d ? [{ href: "/floor", label: "3D Floor" }] : []), ...depts.map((d) => ({ href: deptHref(d), label: d.full }))],
+    search: [...(floor3d ? [{ href: "/floor", label: "3D Floor" }] : []), ...depts.map((d) => ({ href: deptHref(d), label: d.full }))],
   });
 
   // ---- Material, Shifts: a page each; the Shifts page's two views are the day's attendance and its machine stops.
@@ -182,11 +183,11 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
 
   // ---- Administration: the plant and its people, Planning's data, the accounts, the change history.
   // A link with its own key follows the tick, admins included; one without is an admin page.
-  const tool = (href: string, perm?: string) => a.canSee(href) && (perm ? a.perms.includes(perm) : a.isAdmin);
+  const adminOpen = (href: string, perm?: string) => a.canSee(href) && (perm ? a.perms.includes(perm) : a.isAdmin);
   const adminPages = [
     page({ id: "plant", label: "Plant", icon: "plant", views: [
-      { href: "/admin/plant", label: "Machines", full: "Plant Setup", icon: "plant", title: "Places, work centres and machines — and who works each machine", open: tool("/admin/plant", "plant.manage"), on: under("/admin/plant") },
-      { href: "/admin/workers", label: "Workers", full: "Production Workers", icon: "workers", title: "The shop-floor people of every department", open: tool("/admin/workers", "workers.manage"), on: under("/admin/workers") },
+      { href: "/admin/plant", label: "Machines", full: "Plant Setup", icon: "plant", title: "Places, work centres and machines — and who works each machine", open: adminOpen("/admin/plant", "plant.manage"), on: under("/admin/plant") },
+      { href: "/admin/workers", label: "Workers", full: "Production Workers", icon: "workers", title: "The shop-floor people of every department", open: adminOpen("/admin/workers", "workers.manage"), on: under("/admin/workers") },
     ] }),
     page({ id: "library", label: "Planning library", icon: "library", views: [
       { href: plannerHref(PLANNER_LIBRARY), label: "Library", full: "Planning library", icon: "library", title: "The tables every plan is built from", open: planning, on: framed === PLANNER_LIBRARY },
@@ -196,7 +197,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
       { href: "/admin/users", label: "Accounts", full: "Users & Permissions", icon: "users", title: "Accounts, passwords & what each can edit", open: a.isOwner, on: under("/admin/users") },
       { href: "/admin/ai", label: "AI assistant", full: "AI assistant settings", icon: "ai", title: "The Claude key, who may use it & monthly limits", open: a.isOwner, on: under("/admin/ai") },
     ] }),
-    page({ id: "history", href: "/admin/history", label: "Change history", icon: "history", title: "Who changed what, and when — and deleted rows put back", open: tool("/admin/history"), on: under("/admin/history") }),
+    page({ id: "history", href: "/admin/history", label: "Change history", icon: "history", title: "Who changed what, and when — and deleted rows put back", open: adminOpen("/admin/history"), on: under("/admin/history") }),
   ];
 
   const section = (id: SectionId, label: string, icon: NavIcon, pages: (NavPage | null)[]): NavSection | null => {
@@ -218,8 +219,8 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
 export type NavHere = { section: NavSection; page: NavPage; view: NavView | null } | null;
 export function navHere(sections: readonly NavSection[]): NavHere {
   for (const section of sections) {
-    const page = section.pages.find((p) => p.on);
-    if (page) return { section, page, view: page.views.find((v) => v.on) ?? null };
+    const lit = section.pages.find((p) => p.on);
+    if (lit) return { section, page: lit, view: lit.views.find((v) => v.on) ?? null };
   }
   return null;
 }
@@ -228,6 +229,6 @@ export function navHere(sections: readonly NavSection[]): NavHere {
  *  its own, its section said beside it. */
 export function navSearchPages(sections: readonly NavSection[]): SearchPage[] {
   return sections.flatMap((s) => s.pages.flatMap((p) => (
-    p.find ?? (p.views.length ? p.views.map((v) => ({ href: v.href, label: v.full })) : [{ href: p.href, label: p.label }])
+    p.search ?? (p.views.length ? p.views.map((v) => ({ href: v.href, label: v.full, also: `${p.label} ${v.label}` })) : [{ href: p.href, label: p.label }])
   ).map((f) => ({ ...f, group: s.label }))));
 }

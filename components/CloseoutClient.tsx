@@ -1,6 +1,6 @@
 "use client";
 
-import { LiftedBar } from "@/components/FilterControls";
+import { LiftedBar } from "@/components/LiftedBar";
 import { orderHref } from "@/lib/domain/links";
 import Link from "next/link";
 
