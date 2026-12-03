@@ -82,6 +82,13 @@ export const ACCESS_AREAS: AccessArea[] = [
     edit: [s("closeout.edit", "Closing — Transformers"), s("lv.closeout", "Closing — LV panels")],
   },
   {
+    id: "planning",
+    title: "Planning",
+    hint: "The cutting-plan app inside this one: the week's plan built, nested and accepted.",
+    see: [s("planning", "Planning")],
+    edit: [s("planning.use", "Open Planning — build, nest and accept plans")],
+  },
+  {
     id: "admin",
     title: "Admin tools",
     see: [s("orders", "Orders Registry"), s("history", "Change history"), s("plant", "Plant setup")],

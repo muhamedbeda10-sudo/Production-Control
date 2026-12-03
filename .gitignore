@@ -61,3 +61,7 @@ prisma/dev.db-shm
 
 # written by `next dev` on every start (agent rules), not part of the app
 /AGENTS.md
+
+# the local run's owner sign-in (start-local.bat) — never committed
+owner-login.txt
+local-config.bat

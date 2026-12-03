@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LINE_HEADER, LINE_PARAM, lineParam, pinnedLine } from "@/lib/domain/lines";
+import { stripTrailingSlash } from "@/lib/domain/planning";
 
 // Optimistic gate (Next 16 proxy — no DB here): no session cookie means
 // straight to /login. Real validation happens server-side in lib/server/auth.
@@ -18,12 +19,23 @@ export const MOVED_TO = "https://atc.bedaaps.tech";
 export function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
   if (process.env.VERCEL) return NextResponse.redirect(new URL(pathname + request.nextUrl.search, MOVED_TO), 308);
-  if (pathname === "/login") return NextResponse.next();
+  // this app's pages have no trailing slash (Next's own redirect is off for
+  // the planner's sake, next.config.ts); the planner's keep theirs
+  // (served as the bare path: a redirect's Location gets the slash put back
+  // on by Next while its own redirect is off)
+  const bare = stripTrailingSlash(pathname);
+  const onward = (init?: Parameters<typeof NextResponse.next>[0]) => {
+    if (bare === pathname) return NextResponse.next(init);
+    const to = request.nextUrl.clone();
+    to.pathname = bare;
+    return NextResponse.rewrite(to, init);
+  };
+  if (bare === "/login") return onward();
   if (!request.cookies.get("atc_session")?.value) {
     const login = new URL("/login", request.url);
     return NextResponse.redirect(login);
   }
-  const pinned = pinnedLine(pathname);
+  const pinned = pinnedLine(bare);
   const asked = lineParam(searchParams.get(LINE_PARAM));
   if (pinned && asked && asked !== pinned && request.method === "GET") {
     const to = request.nextUrl.clone();
@@ -34,7 +46,7 @@ export function proxy(request: NextRequest) {
   const line = pinned ?? asked;
   if (line) headers.set(LINE_HEADER, line);
   else headers.delete(LINE_HEADER);
-  const res = NextResponse.next({ request: { headers } });
+  const res = onward({ request: { headers } });
   // the line used to be a cookie set by a switch in the top bar — gone now
   if (request.cookies.has("line")) res.cookies.delete("line");
   return res;
@@ -44,5 +56,5 @@ export const config = {
   // everything except static assets and Next internals — and the clock's
   // tick, which the server's cron calls with its own secret (no session); the
   // route itself checks the secret, or a session for a page's tick
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|api/automations/tick).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|api/automations/tick|api/auth/forward).*)"],
 };

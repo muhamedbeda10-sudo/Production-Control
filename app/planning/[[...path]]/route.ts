@@ -1,0 +1,67 @@
+import type { NextRequest } from "next/server";
+import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
+import { canSeePath } from "@/lib/domain/tabs";
+import { forwardVerdict, PLANNING_PATH, plannerRequestHeaders, plannerResponseHeaders, plannerTarget } from "@/lib/domain/planning";
+
+// Planning (lib/domain/planning.ts): every request under /planning/ reaches
+// the planner (the planning app beside this one, PLANNER_INTERNAL_URL) through
+// here, after this app's own sign-in and the account's Planning key — the
+// planner itself has no sign-in and is never published on its own. Pages,
+// files and the engine's API alike; the address keeps /planning (the planner
+// serves under it), and the person's session cookie never leaves this app.
+
+export const dynamic = "force-dynamic";
+// a plan build answers at once (it runs in the background); a big Excel or
+// drawing download may take a while
+export const maxDuration = 300;
+
+const PLANNER = (process.env.PLANNER_INTERNAL_URL || "http://127.0.0.1:8765").replace(/\/+$/, "");
+
+async function pass(request: NextRequest): Promise<Response> {
+  const user = await getCurrentUser();
+  const verdict = forwardVerdict({
+    signedIn: !!user,
+    allowed: !!user && canSeePath(hiddenTabsOf(user), PLANNING_PATH),
+    method: request.method,
+    accept: request.headers.get("accept") ?? "",
+  });
+  if (verdict.status !== 200 || !user) {
+    const headers = new Headers({ "Cache-Control": "no-store" });
+    if (verdict.location) headers.set("Location", verdict.location);
+    const body = verdict.status === 403 ? "Planning is not opened for this account — ask the owner (Users & Permissions → Planning)." : null;
+    return new Response(body, { status: verdict.status, headers });
+  }
+
+  const url = plannerTarget(PLANNER, request.nextUrl.pathname, request.nextUrl.search);
+  const hasBody = !["GET", "HEAD"].includes(request.method);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: request.method,
+      headers: plannerRequestHeaders(request.headers, { id: user.id, name: user.name }),
+      body: hasBody ? request.body : undefined,
+      redirect: "manual",
+      cache: "no-store",
+      // a request body is streamed through
+      ...(hasBody ? { duplex: "half" } : {}),
+    } as RequestInit);
+  } catch (e) {
+    console.error(`[planning] the planner at ${PLANNER} did not answer:`, e);
+    return new Response("Planning is not running right now — the planning service did not answer. Try again in a minute; if it stays, the planning service must be started.", {
+      status: 502,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
+  return new Response(request.method === "HEAD" ? null : res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: plannerResponseHeaders(res.headers, PLANNER),
+  });
+}
+
+export const GET = pass;
+export const HEAD = pass;
+export const POST = pass;
+export const PUT = pass;
+export const PATCH = pass;
+export const DELETE = pass;

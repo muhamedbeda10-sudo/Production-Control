@@ -1,5 +1,6 @@
 "use client";
 
+import { isPlanningHref } from "@/lib/domain/planning";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Boxes, ClipboardList, History, Layers, PanelsTopLeft, Route, Search, Table2, type LucideIcon } from "lucide-react";
@@ -88,7 +89,9 @@ function SearchBox({ pages, userId, onClose }: { pages: SearchPage[]; userId: nu
     if (t.find) findOnTracker(t.find.line, t.find.text, t.find.closed);
     try { localStorage.setItem(recentKey(userId), JSON.stringify(withRecent(recent, h))); } catch { /* storage unavailable — nothing is remembered */ }
     onClose();
-    router.push(t.href);
+    // the planner is another app under this address: the browser loads it whole
+    if (isPlanningHref(t.href)) window.location.assign(t.href);
+    else router.push(t.href);
   };
 
   useEffect(() => {

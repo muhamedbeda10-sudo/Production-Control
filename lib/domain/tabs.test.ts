@@ -113,8 +113,9 @@ describe("tabs — which screens an account sees", () => {
 });
 
 describe("keyed tabs — a tab that opens only with its own key", () => {
-  it("hides nothing more when no tab has a key", () => {
-    expect([...hiddenWithKeys("", () => false)]).toEqual([]);
+  it("hides only the keyed tabs whose key is missing", () => {
+    expect([...hiddenWithKeys("", () => false)]).toEqual(Object.keys(TAB_KEYS));
+    expect([...hiddenWithKeys("", () => true)]).toEqual([]);
     expect(firstVisiblePath(new Set(TABS.map((t) => t.id)))).toBeNull();
   });
   it("names a tab and a key that exist", () => {
