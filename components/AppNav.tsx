@@ -139,7 +139,7 @@ const ADMIN_AFTER_PLANNING: AdminItem[] = [
   { href: "/admin/history", label: "Change history", desc: "Who changed what, and when — and deleted rows put back", icon: History },
 ];
 
-// After ADMIN in the tools menu (and the drawer) — after a line — the owner's own two.
+// Last in Administration (the sidebar, the drawer, the search), under "Owner": the owner's own two.
 const OWNER_TOOLS = [
   { href: "/admin/users", label: "Users & Permissions", desc: "Accounts, passwords & what each can edit", icon: Users },
   { href: "/admin/ai", label: "AI assistant settings", desc: "The Claude key, who may use it & monthly limits", icon: Bot },
@@ -395,16 +395,13 @@ export function AppNav({
   const isActive = (href: string, match?: string, also?: string[]) =>
     on(match ?? href) || (also ?? []).some(on);
   const floorActive = isActive("/worklist", undefined, [FLOOR_3D.href]);
-  // what THIS account may open from the tools menu
-  // a link with its own key follows the tick, admins included; one without
-  // is an admin page
+  // what THIS account may open in Administration: a link with its own key
+  // follows the tick, admins included; one without is an admin page
   const adminOpen = (l: AdminItem) => shown(l) && (l.perm ? user.perms.includes(l.perm) : user.isAdmin);
   const ownerTools = user.isOwner ? OWNER_TOOLS : [];
   const orders = shown(ORDERS) && user.isAdmin;
   const ordersOn = isActive(ORDERS.href, undefined, ["/import"]);
 
-  // the pages the search (Ctrl+K) offers: the ones this account's bar,
-  // drawer and tools menu list, under the names they carry there
 
   /** One entry of the sidebar: a plain link, or a group of its places when it holds two or more. */
   const groupOf = (l: Item, id: string): SideGroupData => {
@@ -474,21 +471,27 @@ export function AppNav({
     : null;
   const sideGroups = [...opsGroups, ...(adminGroup ? [adminGroup] : [])];
 
-  // the pages the search (Ctrl+K) offers: every place of the menus, under the
-  // group it sits in — a tab's places on both lines, and the Floor's
-  // departments by their full names, all of them (the menu may show one
-  // person a single department)
-  const groupPages = (g: SideGroupData | null) => (g?.links ?? []).map((l) => ({ href: l.href, label: l.label, group: g!.label }));
+  // the pages the search (Ctrl+K) offers: every group of the sidebar in its
+  // order, each place under its group's name — a tab's places on both lines
+  // (the sidebar shows the line on screen), the Floor's departments by their
+  // full names, all of them (the menu may show one person a single department)
+  // a group's id is its tab's address as listed; a tab moved to one of its views keeps that in `match`
+  const tabOf = new Map([...beforeFloor, ...afterFloor].flatMap((l) => [[l.href, l], [l.match ?? l.href, l]] as const));
+  const pagesOf = (g: SideGroupData): SearchPage[] => {
+    if (g.id === "floor") return [
+      ...(floor3d ? [{ href: FLOOR_3D.href, label: FLOOR_3D.label, group: g.label }] : []),
+      ...worklistDepts.map((d) => ({ href: deptHref(d), label: d.drawerLabel, group: g.label })),
+    ];
+    const places = tabOf.get(g.id)?.places?.filter(placeShown);
+    return places?.length
+      ? places.map((p) => ({ href: p.href, label: p.label, group: g.label }))
+      : g.links.map((l) => ({ href: l.href, label: l.label, group: g.label }));
+  };
   const searchPages: SearchPage[] = [
-    ...groupPages(planningGroup),
-    ...[...afterFloor, ...beforeFloor].flatMap((l) => l.places?.length
-      ? l.places.filter(placeShown).map((p) => ({ href: p.href, label: p.label, group: l.label }))
-      : [{ href: l.href, label: l.label }]),
-    ...(floor3d ? [{ href: FLOOR_3D.href, label: FLOOR_3D.label, group: "Floor" }] : []),
-    ...worklistDepts.map((d) => ({ href: deptHref(d), label: d.drawerLabel, group: "Floor" })),
+    ...opsGroups.flatMap(pagesOf),
     { href: "/inbox", label: "Inbox" },
     ...(ai ? [{ href: "/ai", label: "AI assistant" }] : []),
-    ...groupPages(adminGroup),
+    ...(adminGroup ? pagesOf(adminGroup) : []),
   ];
   const search = useGlobalSearch(searchPages, user.id);
 
