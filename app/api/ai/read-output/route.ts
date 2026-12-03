@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/server/auth";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
@@ -37,6 +38,7 @@ const fail = (status: number, error: string) => Response.json({ error }, { statu
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return fail(401, "You are not logged in — refresh the page.");
+  if (!aiImportsOn()) return fail(403, AI_IMPORTS_OFF);
   // the line's sheet the photo is of — the transformers' unless the LV tracker sent it
   const line: PhotoLine = new URL(request.url).searchParams.get("line") === "LV" ? "LV" : "TR";
   const depts = photoDeptsOf(user, line);

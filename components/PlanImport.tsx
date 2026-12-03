@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { Bot, ChevronDown, FileSpreadsheet, FileUp, Loader2, MessageCircle, MessageCircleQuestion, RotateCcw, Send, Sparkles, TriangleAlert, User } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { AiReadingCard } from "@/components/AiReadingCard";
-import { runPlanImportAction } from "@/app/orders/importActions";
+import { planFileSheets, runPlanImportAction } from "@/app/orders/importActions";
 import type { PlanImportOutcome } from "@/lib/server/planImport";
-import { PLAN_IMPORT_MAX_ANSWER, PLAN_IMPORT_MAX_BYTES, PLAN_IMPORT_MAX_TURNS, planParamsWords, type PlanImportParams, type PlanTurn } from "@/lib/domain/planImport";
+import { PLAN_IMPORT_MAX_ANSWER, PLAN_IMPORT_MAX_BYTES, PLAN_IMPORT_MAX_TURNS, PLAN_KINDS, PLAN_KIND_LABEL, planParamsWords, type PlanImportParams, type PlanKind, type PlanTurn } from "@/lib/domain/planImport";
 import { MonthlyImportReport, WeeklyImportReport } from "@/components/PlanImportReports";
 import { priorWords, type PriorImport } from "@/lib/domain/importGuard";
 
@@ -19,6 +19,9 @@ import { priorWords, type PriorImport } from "@/lib/domain/importGuard";
 // A file already imported (the same bytes — lib/domain/importGuard.ts) is said
 // so before the AI reads it: who imported it and when, and it is read and
 // imported again only when the planner chooses to.
+// With the AI's read off (lib/server/aiImports.ts — the owner keeps imports
+// manual), the planner picks the kind of plan, the sheet and the month or
+// week by hand; the same dry run, the same Import.
 
 interface ReadReply {
   reply: string;
@@ -38,24 +41,24 @@ type Shown = { role: "assistant"; understood: string; questions: string[] } | { 
 
 /** The import as the Orders Registry shows it: a fold over the orders, folded until it is opened — the orders
  *  stay at the top of the page. */
-export function PlanImportBox({ weeklyPlans }: { weeklyPlans: number[] }) {
+export function PlanImportBox({ weeklyPlans, ai }: { weeklyPlans: number[]; ai: boolean }) {
   return (
     <details className="fold bg-surface border rounded-xl p-4">
       <summary>
         <FileUp size={16} aria-hidden className="shrink-0 text-brand-ink" />
         <span className="font-bold">Import a plan</span>
-        <span className="explain text-xs text-muted font-normal">(monthly — Transformers, LV panels, meter boxes — or the weekly schedule; the AI reads the Excel)</span>
+        <span className="explain text-xs text-muted font-normal">(monthly — Transformers, LV panels, meter boxes — or the weekly schedule{ai ? "; the AI reads the Excel" : ""})</span>
         <ChevronDown size={16} aria-hidden className="fold-chevron ms-auto" />
       </summary>
       <div className="mt-3 space-y-3">
-        <PlanImport />
+        <PlanImport ai={ai} />
         {weeklyPlans.length > 0 && <p className="text-xs text-muted">Weekly plans already in: {weeklyPlans.join(", ")}</p>}
       </div>
     </details>
   );
 }
 
-export function PlanImport() {
+export function PlanImport({ ai = true }: { ai?: boolean }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -75,6 +78,13 @@ export function PlanImport() {
   const [again, setAgain] = useState(false);
   const [pending, start] = useTransition();
   const busy = reading || pending;
+  // by hand (the AI's read off): the file's sheets, and what the planner picks
+  const [sheets, setSheets] = useState<string[] | null>(null);
+  const [kind, setKind] = useState<PlanKind>("weekly_tr");
+  const [sheet, setSheet] = useState("");
+  const [month, setMonth] = useState("");
+  const [planNo, setPlanNo] = useState("");
+  const [startDate, setStartDate] = useState("");
   const open = shown.length > 0 && shown[shown.length - 1].role === "assistant" && !params;
   // the conversation's popup: opened by itself when the AI asks, by hand for a correction
   const [chatOpen, setChatOpen] = useState(false);
@@ -91,7 +101,7 @@ export function PlanImport() {
 
   /** Back to no conversation; `clearPicker` also empties the file picker (Start over — not a new file just picked). */
   function reset(clearPicker = true) {
-    setFile(null); setTurns([]); setShown([]); setAnswer(""); setParams(null); setPreview(null); setDenied(""); setDone(null); setKeep(true); setError(""); setChatOpen(false); setDup(null); setAgain(false);
+    setFile(null); setTurns([]); setShown([]); setAnswer(""); setParams(null); setPreview(null); setDenied(""); setDone(null); setKeep(true); setError(""); setChatOpen(false); setDup(null); setAgain(false); setSheets(null);
     if (clearPicker && fileRef.current) fileRef.current.value = "";
   }
 
@@ -138,8 +148,24 @@ export function PlanImport() {
     if (!f) return;
     if (f.size > PLAN_IMPORT_MAX_BYTES) { setError("That file is over 4 MB. Try a smaller copy (only the plan’s sheets)."); return; }
     setFile(f);
-    void read(f, []);
+    if (ai) { void read(f, []); return; }
+    const fd = new FormData();
+    fd.set("file", f);
+    start(async () => {
+      const r = await planFileSheets(fd);
+      if (!r.ok) { setError(r.error); return; }
+      setSheets(r.sheets);
+      setSheet(r.sheets[0] ?? "");
+      if (r.prior.length > 0) setDup(r.prior);
+    });
   }
+
+  /** The planner's picks, as the import takes them. */
+  function manualParams(): PlanImportParams {
+    return kind === "weekly_tr" ? { kind, sheet, planNo: Number(planNo), startDate } : { kind, sheet, month };
+  }
+  /** A pick changed: the dry run shown no longer holds. */
+  const changed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPreview(null); setParams(null); };
 
   async function send(e?: React.FormEvent) {
     e?.preventDefault();
@@ -159,11 +185,11 @@ export function PlanImport() {
   }
 
   /** The import run through the action: a dry run again (a changed choice), or for real. */
-  function run(real: boolean, keepMissing = keep) {
-    if (!file || !params) return;
+  function run(real: boolean, keepMissing = keep, given: PlanImportParams | null = params) {
+    if (!file || !given) return;
     const fd = new FormData();
     fd.set("file", file);
-    fd.set("params", JSON.stringify(params));
+    fd.set("params", JSON.stringify(given));
     fd.set("missing", keepMissing ? "keep" : "takeOut");
     if (!real) fd.set("preview", "on");
     if (again) fd.set("again", "on");
@@ -171,6 +197,7 @@ export function PlanImport() {
     start(async () => {
       const r = await runPlanImportAction(fd);
       if (r.kind === "error") { setError(r.error); return; }
+      if (given !== params) setParams(given);
       if (real) {
         if (r.result.ok) { setDone(r); router.refresh(); } else setError(r.result.error ?? "The import failed.");
       } else setPreview(r);
@@ -199,11 +226,17 @@ export function PlanImport() {
             </button>
           )}
         </label>
-        <p className="explain text-xs text-muted">
+        {!ai && (
+          <p className="explain text-xs text-muted">
+            Pick the plan file, then say which plan it is — the kind, the sheet, and its month (a monthly plan) or its number and first oven day (the weekly schedule).
+            Check shows what the import would do; nothing is saved until you press Import.
+          </p>
+        )}
+        {ai && <p className="explain text-xs text-muted">
           Drop in any plan — the transformers&apos; or the LV panels&apos; / meter boxes&apos; monthly plan, or the transformers&apos; weekly delivery schedule.
           The AI reads it, tells you which plan it found, and asks only what it can&apos;t work out on its own — just answer in your own words.
           Nothing is saved until you&apos;ve checked the preview and pressed Import.
-        </p>
+        </p>}
       </div>
 
       {dup && !again && file && !reading && (
@@ -214,10 +247,52 @@ export function PlanImport() {
           </p>
           <p>Nothing was read. Importing it again puts the plan back as this file says — over what was changed in the app since. If the plan was revised, pick the revised file instead.</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setAgain(true); void read(file, [], true); }} disabled={busy}>Import it again anyway</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setAgain(true); if (ai) void read(file, [], true); }} disabled={busy}>Import it again anyway</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => reset()} disabled={busy}><RotateCcw size={14} aria-hidden />Pick another file</button>
           </div>
         </div>
+      )}
+
+      {!ai && file && sheets && !done && (!dup || again) && (
+        <form
+          className="border rounded-lg p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end"
+          onSubmit={(e) => { e.preventDefault(); run(false, keep, manualParams()); }}
+        >
+          <label className="block">
+            <span className="field-label">Which plan</span>
+            <select className="ctl w-full" value={kind} onChange={(e) => changed(setKind)(e.target.value as PlanKind)} disabled={busy}>
+              {PLAN_KINDS.map((k) => <option key={k} value={k}>{PLAN_KIND_LABEL[k]}</option>)}
+            </select>
+          </label>
+          <label className="block">
+            <span className="field-label">Sheet</span>
+            <select className="ctl w-full" value={sheet} onChange={(e) => changed(setSheet)(e.target.value)} disabled={busy}>
+              {sheets.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          {kind === "weekly_tr" ? (
+            <>
+              <label className="block">
+                <span className="field-label">Weekly plan number</span>
+                <input className="ctl w-full" type="number" min={1} step={1} inputMode="numeric" value={planNo} onChange={(e) => changed(setPlanNo)(e.target.value)} disabled={busy} required />
+              </label>
+              <label className="block">
+                <span className="field-label">First oven day</span>
+                <input className="ctl w-full" type="date" value={startDate} onChange={(e) => changed(setStartDate)(e.target.value)} disabled={busy} required />
+              </label>
+            </>
+          ) : (
+            <label className="block">
+              <span className="field-label">Month</span>
+              <input className="ctl w-full" type="month" value={month} onChange={(e) => changed(setMonth)(e.target.value)} disabled={busy} required />
+            </label>
+          )}
+          <div className="sm:col-span-2 lg:col-span-4">
+            <button type="submit" className="btn btn-secondary" disabled={busy || !sheet}>
+              {pending && !preview ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FileSpreadsheet size={14} aria-hidden />}Check
+            </button>
+          </div>
+        </form>
       )}
 
       {reading && shown.length === 0 && <AiReadingCard title="The AI is reading your plan" subject={file?.name} steps={PLAN_READ_STEPS} hint="Usually under a minute. If something isn’t clear, it will ask you." />}

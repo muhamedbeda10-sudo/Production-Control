@@ -1,3 +1,4 @@
+import { aiImportsOn } from "@/lib/server/aiImports";
 import { redirect } from "next/navigation";
 import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { prisma } from "@/lib/db";
@@ -42,7 +43,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <div className="space-y-6">
         <RememberLastVisit storageKey="orders:last" />
         <PageHead title="Orders Registry" sub={planNo === null ? "Weekly plan · none imported yet" : `Weekly plan ${planNo} · ${rows.length} lines`} />
-        <PlanImportBox weeklyPlans={plans} />
+        <PlanImportBox weeklyPlans={plans} ai={aiImportsOn()} />
         <div>
           <WeeklyPlanRegistry rows={rows} planNo={planNo} startISO={startISO} plans={plans} current={current} />
         </div>
@@ -59,8 +60,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     <div className="space-y-6">
       <RememberLastVisit storageKey="orders:last" keepLine />
       <PageHead title="Orders Registry" sub={`Monthly plan · ${orders.length} orders · ${totalQty} pcs planned`} />
-      {/* every plan comes in here — both lines' monthly plans and the weekly schedule, read by the AI */}
-      <PlanImportBox weeklyPlans={plans} />
+      {/* every plan comes in here — both lines' monthly plans and the weekly schedule (read by the AI only when AI_IMPORTS is on) */}
+      <PlanImportBox weeklyPlans={plans} ai={aiImportsOn()} />
       <div>
         <OrdersTable
           line={line}

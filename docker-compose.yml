@@ -33,6 +33,10 @@ services:
     build:
       context: ../planning-
     restart: unless-stopped
+    environment:
+      # the planner reads the app's machines and week's plan with this key
+      ATC_APP_URL: http://app:3000
+      PLANNING_SHARED_KEY: local-trial-only-planning-key-0123456789
     volumes:
       - planner_data:/app/97_App/data
       - planner_plans:/app/90_Plans
@@ -55,6 +59,7 @@ services:
       PLANNER_INTERNAL_URL: http://planner:8765
       AI_SECRET: local-trial-only-ai-secret-0123456789abcdef
       AUTOMATIONS_TICK_SECRET: local-trial-only-tick-secret-0123456789
+      PLANNING_SHARED_KEY: local-trial-only-planning-key-0123456789
       # the AI assistant: put the key in a file named .env next to this one
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:

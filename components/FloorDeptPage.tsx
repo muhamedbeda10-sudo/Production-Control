@@ -10,6 +10,7 @@ import { canEditDept, getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { getFabFloorList, getFloorList, getLvFloorList } from "@/lib/server/floorList";
 import { DELIVERED_STAGE, TRACKER_RECORD_DEPT, isFloorRecordDept } from "@/lib/domain/constants";
 import { photoDeptsOf } from "@/lib/server/photoOutput";
+import { aiImportsOn } from "@/lib/server/aiImports";
 import { lvDeptPermKey, lvPermKey, type LvStage } from "@/lib/domain/lv";
 import { PhotoOutputReader } from "@/components/PhotoOutputReader";
 import { aiVisibleFor } from "@/lib/server/ai/access";
@@ -69,7 +70,7 @@ export async function FloorDeptPage({ dept, title, sub, lvStage }: {
   // "Read a photo": the page's own department (a panel stage), for whoever
   // records it, when the AI is open to them — the Plan Trackers only read
   const photoDept = lvStage ?? dept;
-  const photo = !!user && (lvStage ? hasPerm(user, lvPermKey(lvStage)) : photoDeptsOf(user).includes(dept)) && (await aiVisibleFor(user));
+  const photo = !!user && aiImportsOn() && (lvStage ? hasPerm(user, lvPermKey(lvStage)) : photoDeptsOf(user).includes(dept)) && (await aiVisibleFor(user));
   const reminders = incoming > 0 || targets.length > 0 ? <FloorReminderTools line={remindLine} dept={remindDept} targets={targets} incoming={incoming} sent={sent} /> : null;
   const tools = photo || reminders ? <>{photo && <PhotoOutputReader depts={[photoDept]} line={lvStage ? "LV" : "TR"} />}{reminders}</> : undefined;
   // the first stage's page (Fabrication; the panels' Punching) reads each BOM's
