@@ -56,5 +56,5 @@ export const config = {
   // everything except static assets and Next internals — and the clock's
   // tick, which the server's cron calls with its own secret (no session); the
   // route itself checks the secret, or a session for a page's tick
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|api/automations/tick|api/auth/forward).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|api/automations/tick|api/auth/forward|api/planning/).*)"],
 };

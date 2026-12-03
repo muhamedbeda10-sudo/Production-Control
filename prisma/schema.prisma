@@ -108,7 +108,6 @@ model HandoverEntry {
   // item at one stage
   @@index([mo, item, dept])
   @@index([machineId])
-
 }
 
 // Master order registry — fed by the MONTHLY plan. Import upserts by MO:
@@ -319,40 +318,40 @@ model QueueNote {
 // Application account. Admin manages accounts and assigns granular permission
 // keys (see lib/domain/permissions.ts) from the in-app Users page.
 model User {
-  id               Int                @id @default(autoincrement())
-  email            String             @unique // login identifier (their Gmail)
-  name             String
-  passwordHash     String // scrypt: salt:hash hex
-  isAdmin          Boolean            @default(false) // full access to the app's tools
+  id              Int                @id @default(autoincrement())
+  email           String             @unique // login identifier (their Gmail)
+  name            String
+  passwordHash    String // scrypt: salt:hash hex
+  isAdmin         Boolean            @default(false) // full access to the app's tools
   // The one account that owns the app: every right, and the only one that
   // sees and manages Users & Permissions — admins included.
-  isOwner          Boolean            @default(false)
-  perms            String             @default("") // CSV of permission keys
+  isOwner         Boolean            @default(false)
+  perms           String             @default("") // CSV of permission keys
   // The screens this account does NOT see (CSV of tab ids — lib/domain/tabs.ts).
   // Empty sees everything; the owner sets it per person, admins included.
-  hiddenTabs       String             @default("")
+  hiddenTabs      String             @default("")
   // The person's own photo, in the bar's round button — a Vercel Blob URL,
   // or /uploads/avatars/<file> where there is no Blob store. Null = initials.
-  avatarUrl        String?
-  active           Boolean            @default(true) // deactivated users cannot log in
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-  sessions         Session[]
-  prefs            UserPref[]
-  aiAccess         AiAccess?
-  aiConversations  AiConversation[]
-  aiUsage          AiUsage[]
-  aiActions        AiAction[]
-  aiInbox          AiInboxItem[]
-  aiInboxSent      AiInboxItem[]      @relation("inboxSent")
-  pushDevices      PushSubscription[]
-  automations      Automation[]
-  aiFiles          AiFile[]
-  aiFeedback       AiFeedback[]
-  aiMemories       AiMemory[]
-  aiReports        AiReport[]
-  aiJobs           AiJob[]
-  floorReminders   FloorReminder[]    @relation("floorRemindersSent")
+  avatarUrl       String?
+  active          Boolean            @default(true) // deactivated users cannot log in
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  sessions        Session[]
+  prefs           UserPref[]
+  aiAccess        AiAccess?
+  aiConversations AiConversation[]
+  aiUsage         AiUsage[]
+  aiActions       AiAction[]
+  aiInbox         AiInboxItem[]
+  aiInboxSent     AiInboxItem[]      @relation("inboxSent")
+  pushDevices     PushSubscription[]
+  automations     Automation[]
+  aiFiles         AiFile[]
+  aiFeedback      AiFeedback[]
+  aiMemories      AiMemory[]
+  aiReports       AiReport[]
+  aiJobs          AiJob[]
+  floorReminders  FloorReminder[]    @relation("floorRemindersSent")
 }
 
 // A person's own view settings — the Plan Tracker's columns, folded and
@@ -414,24 +413,24 @@ model Settings {
   // Editable: a roster changes (Ramadan, a second shift starting), and every
   // man-hour the app counts — the shift log, a machine's crew, the day's
   // capacity — is measured with these.
-  shiftShortH Float @default(8)
-  shiftLongH  Float @default(8)
-  overtimeH   Float @default(3)
-  nightOvertimeH Float @default(3)
+  shiftShortH      Float  @default(8)
+  shiftLongH       Float  @default(8)
+  overtimeH        Float  @default(3)
+  nightOvertimeH   Float  @default(3)
   // Read by nothing any more: the morning cut-off kept for an hour before
   // the recording windows below replaced it.
   nightRecordUntil String @default("10:00")
   // Read by nothing any more: the recording windows that once said which day
   // and shift a record typed at an hour counted on. A record now counts on the
   // day it is typed, with no shift (lib/domain/recordingSlot.ts).
-  recordWindows Json?
+  recordWindows    Json?
 
   // The AI ring's tiles for the plant ("report,chart,…", lib/domain/aiRing) —
   // Settings → AI ring; null: its default eight. A person may keep their own.
-  aiRing String?
+  aiRing      String?
   // The look the plant's ring wears ("slices", "tags" …, lib/domain/aiRing);
   // null is the default. A person may keep their own (UserPref "ai:ring:look").
-  aiRingLook String?
+  aiRingLook  String?
   // The tiles in the middle of the assistant's head the plant shows, in order
   // ("new,chats,…" — lib/domain/aiHeadTools; Chats always among them); null:
   // all of them in the default order. AI assistant settings → Tools on its head.
@@ -489,19 +488,19 @@ model Site {
 // and the 3D Floor keep reading it as before. `productLines` = the product
 // lines it works for (CSV of TR, LV).
 model WorkCenter {
-  id        Int       @id @default(autoincrement())
-  code      String    @unique // CUT-LASER
-  name      String // Laser cutting
-  siteId    Int
-  site      Site      @relation(fields: [siteId], references: [id], onDelete: Restrict)
-  dept      String // Cut | Welding | ShotBlast | Painting
-  center    String    @default("") // Cutting | Tubes | RollBlank | Bending | Fins | Welding | Line
-  productLines String @default("TR,LV")
-  active    Boolean   @default(true)
-  sortOrder Int       @default(0)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  machines  Machine[]
+  id           Int       @id @default(autoincrement())
+  code         String    @unique // CUT-LASER
+  name         String // Laser cutting
+  siteId       Int
+  site         Site      @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  dept         String // Cut | Welding | ShotBlast | Painting
+  center       String    @default("") // Cutting | Tubes | RollBlank | Bending | Fins | Welding | Line
+  productLines String    @default("TR,LV")
+  active       Boolean   @default(true)
+  sortOrder    Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  machines     Machine[]
 
   @@index([siteId])
 }
@@ -515,27 +514,27 @@ model WorkCenter {
 // what a plan needs to put work on it: the planning library's code for it,
 // the thicknesses it cuts and the lines it works for.
 model Machine {
-  id          Int      @id @default(autoincrement())
-  code        String   @unique // the plant's asset code: B4-10
-  name        String // Bodor 3K watt
-  dept        String // Cut | Welding | ShotBlast | Painting
-  center      String   @default("") // Cutting | Fins | Tubes | RollBlank | Line
-  active      Boolean  @default(true)
-  sortOrder   Int      @default(0)
+  id           Int         @id @default(autoincrement())
+  code         String      @unique // the plant's asset code: B4-10
+  name         String // Bodor 3K watt
+  dept         String // Cut | Welding | ShotBlast | Painting
+  center       String      @default("") // Cutting | Fins | Tubes | RollBlank | Line
+  active       Boolean     @default(true)
+  sortOrder    Int         @default(0)
   // Plant setup (null on a machine not placed yet)
   workCenterId Int?
   workCenter   WorkCenter? @relation(fields: [workCenterId], references: [id], onDelete: SetNull)
   // The cutting-plan library's id for it (BOD1, PUN4, HEG) — the key a plan
   // puts work on the machine by. Unique when set.
-  planCode    String?  @unique
+  planCode     String?     @unique
   // The thicknesses it cuts, in mm — null = not limited / not given.
-  thkMinMm    Float?
-  thkMaxMm    Float?
+  thkMinMm     Float?
+  thkMaxMm     Float?
   // The product lines it works for (CSV of TR, LV).
-  productLines String  @default("TR,LV")
-  note        String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  productLines String      @default("TR,LV")
+  note         String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 
   shifts     ShiftEntry[]
   downtimes  MachineDowntime[]
@@ -544,6 +543,8 @@ model Machine {
   manualJobs ManualJob[]
   sheetCuts  SheetCutLog[]
   crew       WorkerMachine[]
+  planLines  CutPlanLine[]
+  planCuts   CutPlanRecord[]
 
   @@index([dept])
   @@index([workCenterId])
@@ -601,30 +602,30 @@ model ShiftEntry {
 // Hours a machine stood still on a day, and why — the planner's reason a
 // day's load did not land, and the capacity a machine really had.
 model MachineDowntime {
-  id         Int      @id @default(autoincrement())
-  date       DateTime
-  machineId  Int?
-  machine    Machine? @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  id           Int       @id @default(autoincrement())
+  date         DateTime
+  machineId    Int?
+  machine      Machine?  @relation(fields: [machineId], references: [id], onDelete: Cascade)
   // An unlisted asset can be logged without creating a schedulable machine.
   customName   String?
   customDept   String?
   customCentre String?
   // Factory wall-clock times on `date`; a next-day end belongs to this starting day.
   // Null for historical duration-only records. Timed records keep minute precision.
-  startTime    String? @db.VarChar(5)
-  endTime      String? @db.VarChar(5)
-  endsNextDay  Boolean @default(false)
+  startTime    String?   @db.VarChar(5)
+  endTime      String?   @db.VarChar(5)
+  endsNextDay  Boolean   @default(false)
   // Open incidents have no end and hours=0 in storage. Readers calculate elapsed time as of now.
   // An explicit closing date supports repairs spanning multiple days; old records keep their booking.
-  isOpen       Boolean @default(false)
+  isOpen       Boolean   @default(false)
   endDate      DateTime? @db.Date
-  hours      Float
+  hours        Float
   // Why, as one of the plant's codes (lib/domain/downtime.ts) so the stops can
   // be counted by cause; `reason` keeps the supervisor's own words.
-  reasonCode String?
-  reason     String?
-  recordedBy String?
-  createdAt  DateTime @default(now())
+  reasonCode   String?
+  reason       String?
+  recordedBy   String?
+  createdAt    DateTime  @default(now())
 
   @@index([date])
   @@index([machineId])
@@ -730,8 +731,8 @@ model Worker {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  shifts           ShiftEntry[]
-  machines         WorkerMachine[]
+  shifts   ShiftEntry[]
+  machines WorkerMachine[]
 
   @@index([active])
 }
@@ -752,22 +753,22 @@ model Worker {
 // label the monthly plan uses). It is part of the identity, so importing a
 // month's sheet again updates that month's lines instead of doubling them.
 model MaterialUsage {
-  id                  Int      @id @default(autoincrement())
+  id                  Int       @id @default(autoincrement())
   // Which product line's nesting this is — TR or LV, stamped from the line on
   // screen when the line is typed or its sheet imported. The tab shows one at a time.
-  line                String   @default("TR")
-  month               String   @default("") // "" = entered before months existed
+  line                String    @default("TR")
+  month               String    @default("") // "" = entered before months existed
   bom                 String
-  mo                  String   @default("") // "" = the line covers the BOM (how the sheet writes it)
-  units               Float    @default(0) // Quantity of Units
-  partCode            String   @default("") // FB-022 — the part this line's sheets go into
+  mo                  String    @default("") // "" = the line covers the BOM (how the sheet writes it)
+  units               Float     @default(0) // Quantity of Units
+  partCode            String    @default("") // FB-022 — the part this line's sheets go into
   // The sheet's Batch: an order's part nested in batches on different
   // material (5 on 5 mm, 5 on 6 mm) — one batch per piece run, used in turn
   // "" = the line covers every
   // piece of its MO × part.
-  batch               String   @default("")
-  partName            String   @default("") // TANK, TOP COVER …
-  materialCode        String   @default("") // the sheet's "Codes": T-SSS-5MM
+  batch               String    @default("")
+  partName            String    @default("") // TANK, TOP COVER …
+  materialCode        String    @default("") // the sheet's "Codes": T-SSS-5MM
   material            String // Steel | Stainless steel | … (lib/domain/material.ts)
   thicknessMm         Float
   sheetSize           String // "1220*2440"
@@ -781,29 +782,29 @@ model MaterialUsage {
   // The rate was TYPED in the tab rather than read off the sheet. A re-import
   // then leaves it alone: the planner types it for the lines the sheet does
   // not carry, and a fresh sheet must never blank what he worked out.
-  actualPerUnitManual Boolean  @default(false)
+  actualPerUnitManual Boolean   @default(false)
   sheetsUsed          Float? // No. of Sheets in Actual Nesting for Job — blank until nested
   producedQty         Float? // units actually produced so far — the daily entry
   // The order (the transformer's PF01/MO/…) the line's MO was made under,
   // as it was last looked up — "" when none is known. parentMoAt: when it
   // was last looked up. Kept as it was; nothing looks it up any more.
-  parentMo            String   @default("")
+  parentMo            String    @default("")
   parentMoAt          DateTime?
   // The line's row in the sheet it came from, so the tab reads in the sheet's
   // own order rather than alphabetically. Lines typed in the tab sort last.
-  sortOrder           Int      @default(0)
+  sortOrder           Int       @default(0)
   // The newer sheet's own columns: the SOI it files the MO under, the weight
   // of one sheet (kg — the actual weight is that × the pieces nested for the
   // job), and the planner's average utilization of the nesting.
-  soi                 String   @default("")
+  soi                 String    @default("")
   // the newest sheet's first column: the MTR request the sheets were drawn on
-  mtr                 String   @default("")
+  mtr                 String    @default("")
   weightKg            Float?
   utilization         Float?
   note                String?
   recordedBy          String?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   @@unique([month, bom, mo, partCode, material, thicknessMm, sheetSize, batch])
   @@index([bom])
@@ -873,12 +874,12 @@ model MaterialRevision {
 /// materials one unit of the part takes (MoMaterialBomLine), as the planner
 /// entered them — the popups read them from here.
 model MoMaterialBom {
-  id       Int      @id @default(autoincrement())
-  mo       String // the plan's order, upper case
-  item     String // CF | TC | TN | CB | AR
-  bom      String   @default("") // the project's BOM code, so a sibling order of it can share it
-  setAt    DateTime @default(now())
-  setBy    String   @default("")
+  id    Int      @id @default(autoincrement())
+  mo    String // the plan's order, upper case
+  item  String // CF | TC | TN | CB | AR
+  bom   String   @default("") // the project's BOM code, so a sibling order of it can share it
+  setAt DateTime @default(now())
+  setBy String   @default("")
 
   lines MoMaterialBomLine[]
 
@@ -945,8 +946,8 @@ model MoMaterialEntry {
   voidedAt DateTime?
   voidedBy String?
   // typed | closed
-  source      String  @default("typed")
-  closedMo    String?
+  source   String    @default("typed")
+  closedMo String?
 
   lines MoMaterialEntryLine[]
 
@@ -997,18 +998,18 @@ model ManualJob {
   parts       ManualJobPart[]
   // the sheet it is cut from, typed with it — the same facts the nesting
   // gives a plan line: thickness, material, sheet size, sheets for the job
-  material    String    @default("")
+  material    String          @default("")
   thicknessMm Float?
-  sheetSize   String    @default("")
+  sheetSize   String          @default("")
   sheets      Float?
   note        String?
   // the machine it was last put on — kept when it comes off, for the record
   machineId   Int?
-  machine     Machine?  @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  machine     Machine?        @relation(fields: [machineId], references: [id], onDelete: SetNull)
   createdBy   String?
-  createdAt   DateTime  @default(now())
+  createdAt   DateTime        @default(now())
   doneAt      DateTime?
-  updatedAt   DateTime  @updatedAt
+  updatedAt   DateTime        @updatedAt
 
   @@index([dept])
   @@index([machineId])
@@ -1436,18 +1437,18 @@ model AiMemory {
 // writes with it (lib/domain/aiReports.ts). Theirs; shared, anyone with the
 // assistant may run it — with their own permissions, never the owner's.
 model AiReport {
-  id        Int      @id @default(autoincrement())
-  userId    Int
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name      String
-  about     String   @default("")
-  spec      Json
-  shared    Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  form      AiReportForm?
+  id           Int                   @id @default(autoincrement())
+  userId       Int
+  user         User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  about        String                @default("")
+  spec         Json
+  shared       Boolean               @default(false)
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+  form         AiReportForm?
   formVersions AiReportFormVersion[]
-  versions  AiReportVersion[]
+  versions     AiReportVersion[]
 
   @@index([userId])
   @@index([shared])
@@ -1575,34 +1576,34 @@ model AiStoreRevision {
 // person's inbox when it is done. Private, like the rest of the assistant's
 // records.
 model AiJob {
-  id          Int       @id @default(autoincrement())
-  userId      Int
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title       String
-  instruction String
+  id             Int       @id @default(autoincrement())
+  userId         Int
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String
+  instruction    String
   // the line the job reads as its own (TR / LV), as the chat that started it
-  line        String?
+  line           String?
   // the chat it was queued from — the sheets attached there stay the job's to
   // read (read_attached_file); no relation: a deleted chat takes its files along
   conversationId Int?
-  status      String    @default("queued") // queued | running | done | failed | cancelled
-  legs        Int       @default(0)
+  status         String    @default("queued") // queued | running | done | failed | cancelled
+  legs           Int       @default(0)
   // ticks that claimed it — a leg that never came back is tried again, within reason
-  attempts    Int       @default(0)
+  attempts       Int       @default(0)
   // legs that failed in a row — past the limit the job stops
-  failures    Int       @default(0)
-  history     Json      @default("[]")
+  failures       Int       @default(0)
+  history        Json      @default("[]")
   // the files the legs made (AiFile rows) — the report carries them
-  fileIds     Int[]     @default([])
+  fileIds        Int[]     @default([])
   // the changes the legs prepared (AiAction rows) — the report carries them
-  actionIds   Int[]     @default([])
-  costUsd     Float     @default(0)
-  error       String?
-  lockedUntil DateTime?
-  inboxId     Int?
-  createdAt   DateTime  @default(now())
-  startedAt   DateTime?
-  finishedAt  DateTime?
+  actionIds      Int[]     @default([])
+  costUsd        Float     @default(0)
+  error          String?
+  lockedUntil    DateTime?
+  inboxId        Int?
+  createdAt      DateTime  @default(now())
+  startedAt      DateTime?
+  finishedAt     DateTime?
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -1639,9 +1640,9 @@ model AiCheck {
 // app's inbox (the bell) shows them; a push reaches the person's devices.
 // Private, like the rest of the assistant's records.
 model AiInboxItem {
-  id           Int         @id @default(autoincrement())
+  id           Int            @id @default(autoincrement())
   userId       Int
-  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   kind         String // report | message | suggestion
   title        String
   body         String // Markdown, charts included
@@ -1651,19 +1652,19 @@ model AiInboxItem {
   // who sent it by hand through the assistant (a message) — what lets them
   // take it back; null for an automation's
   fromUserId   Int?
-  fromUser     User?       @relation("inboxSent", fields: [fromUserId], references: [id], onDelete: SetNull)
+  fromUser     User?          @relation("inboxSent", fields: [fromUserId], references: [id], onDelete: SetNull)
   automationId Int?
-  automation   Automation? @relation(fields: [automationId], references: [id], onDelete: SetNull)
+  automation   Automation?    @relation(fields: [automationId], references: [id], onDelete: SetNull)
   runId        Int?
-  actionIds    Int[]       @default([])
+  actionIds    Int[]          @default([])
   // the files the report carries (AiFile rows an automation's run made — an
   // Excel the assistant built): the person may download them while they last
-  fileIds      Int[]       @default([])
+  fileIds      Int[]          @default([])
   // a Floor reminder's message: the reminder it carries — shown in the
   // reminders' own popup instead of the inbox's cards, and read once it is settled
   reminderId   Int?
   reminder     FloorReminder? @relation(fields: [reminderId], references: [id], onDelete: Cascade)
-  createdAt    DateTime    @default(now())
+  createdAt    DateTime       @default(now())
   readAt       DateTime?
   // when a push reached at least one of the person's devices
   pushedAt     DateTime?
@@ -1752,51 +1753,51 @@ model PushKeys {
 // and stops itself after failing five times in a row. Deleting keeps it (and
 // its runs) on record, off. Private: the assistant's own records.
 model Automation {
-  id            Int             @id @default(autoincrement())
-  ownerId       Int
-  owner         User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  name          String
-  enabled       Boolean         @default(true)
-  trigger       String // schedule | condition | event
-  times         String[]        @default([]) // "HH:MM", Cairo
-  days          String          @default("working") // working | every | weekdays
-  weekdays      Int[]           @default([]) // 0 = Sunday
-  conditionSql  String?
-  checkEveryMin Int             @default(30)
-  activeFrom    String? // "HH:MM" — a condition checked only inside these hours, on working days
-  activeTo      String?
+  id               Int             @id @default(autoincrement())
+  ownerId          Int
+  owner            User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name             String
+  enabled          Boolean         @default(true)
+  trigger          String // schedule | condition | event
+  times            String[]        @default([]) // "HH:MM", Cairo
+  days             String          @default("working") // working | every | weekdays
+  weekdays         Int[]           @default([]) // 0 = Sunday
+  conditionSql     String?
+  checkEveryMin    Int             @default(30)
+  activeFrom       String? // "HH:MM" — a condition checked only inside these hours, on working days
+  activeTo         String?
   // event: the kinds of event that fire it (lib/domain/appEvents.ts), by whom
   // (none = anyone), and words the event must carry (an MO, a department)
-  eventTypes    String[]        @default([])
-  eventActorIds Int[]           @default([])
-  eventMatch    String?
-  action        String // notify | report | act
-  message       String? // notify
-  prompt        String? // report | act
-  recipientIds  Int[]           @default([]) // none = the owner
+  eventTypes       String[]        @default([])
+  eventActorIds    Int[]           @default([])
+  eventMatch       String?
+  action           String // notify | report | act
+  message          String? // notify
+  prompt           String? // report | act
+  recipientIds     Int[]           @default([]) // none = the owner
   // condition: a row still matching this many minutes after it first did
   // goes up to the plant's owner (null = never); when each key matching now
   // was first seen ({key: ISO}), and the keys already sent up
   escalateAfterMin Int?
-  keySeenAt     Json            @default("{}")
-  escalatedKeys String[]        @default([])
+  keySeenAt        Json            @default("{}")
+  escalatedKeys    String[]        @default([])
   // the keys the condition matched at its last check: what fires is what was not there
-  lastKeys      String[]        @default([])
-  nextRunAt     DateTime?
-  lastRunAt     DateTime?
-  lastCheckAt   DateTime?
-  lastStatus    String? // ok | failed | skipped
-  lastNote      String?
-  failures      Int             @default(0) // in a row
-  lockedUntil   DateTime?
-  deletedAt     DateTime?
-  createdBy     String?
-  updatedBy     String?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
-  runs          AutomationRun[]
-  inbox         AiInboxItem[]
-  actions       AiAction[]
+  lastKeys         String[]        @default([])
+  nextRunAt        DateTime?
+  lastRunAt        DateTime?
+  lastCheckAt      DateTime?
+  lastStatus       String? // ok | failed | skipped
+  lastNote         String?
+  failures         Int             @default(0) // in a row
+  lockedUntil      DateTime?
+  deletedAt        DateTime?
+  createdBy        String?
+  updatedBy        String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  runs             AutomationRun[]
+  inbox            AiInboxItem[]
+  actions          AiAction[]
 
   @@index([enabled, nextRunAt])
   @@index([ownerId])
@@ -1891,30 +1892,30 @@ model AutomationRun {
 // plan's MOs (PF01/MO/…), so the row stands on its own rather than linking
 // to the orders registry.
 model CloseoutEntry {
-  id         Int       @id @default(autoincrement())
+  id          Int       @id @default(autoincrement())
   // Which product line's close-out this is — TR or LV. Stamped from the
   // line picked when the row is typed or imported, from the order when it is born
   // of a closing. The tab shows one line at a time.
-  line       String    @default("TR")
-  date       DateTime // the day of the attempt (day-only granularity)
-  soi        String?
-  fgCode     String // FB-022-14003E11M11 — the ERP's finished-good code
-  product    String // Tank | Top Cover | Core Frame | Encloser | Cable Box …
-  closeoutMo     String // SF01/MO/06234
-  qty        Float
-  status     String    @default("MO to be close") // MO to be close | Pending | Done | Blocked | Cancelled …
-  doneAt     DateTime? // when the status was moved to Done; null while it is not
-  recordedBy String?
+  line        String    @default("TR")
+  date        DateTime // the day of the attempt (day-only granularity)
+  soi         String?
+  fgCode      String // FB-022-14003E11M11 — the ERP's finished-good code
+  product     String // Tank | Top Cover | Core Frame | Encloser | Cable Box …
+  closeoutMo  String // SF01/MO/06234
+  qty         Float
+  status      String    @default("MO to be close") // MO to be close | Pending | Done | Blocked | Cancelled …
+  doneAt      DateTime? // when the status was moved to Done; null while it is not
+  recordedBy  String?
   // Where the row came from: typed (manual), the office's sheet (import), or
   // born from a closing in the ledger — a transformer's delivery (delivered),
   // an LV painting (painting); before 24 Nov 2026 a transformer's painting
   // (painting) or the core's shot blast (shotblast). A born row carries its ledger entry's id
   // and an EMPTY closeoutMo: the ERP's number is not ours to know, the clerk types it.
-  source     String    @default("manual")
-  ledgerId   Int?      @unique
+  source      String    @default("manual")
+  ledgerId    Int?      @unique
   // The FG-CODE was composed (part code + BOM) rather than copied from an
   // earlier row of the same SOI and product — worth a look before it is booked.
-  fgGuessed  Boolean   @default(false)
+  fgGuessed   Boolean   @default(false)
   // The row this one was split off when its MO closed on the ERP with less than
   // the row's quantity: the parent keeps the
   // closing's link (ledgerId), this one carries the rest. The tracker counts
@@ -1923,15 +1924,15 @@ model CloseoutEntry {
   // The LV panel row this skid base row was made beside: the skid's close-out only — the tracker never counts it
   // against the panel's closing — and it leaves the log with the row it was
   // made beside.
-  skidOfId   Int?
+  skidOfId    Int?
   // A Done row whose daily-log closing was deleted after the ERP closed its MO
   // (ledgerId is null again): the order (PF01/MO/…) and the item (TN, CF …)
   // that closing was recorded on, so the Plan Tracker's Close-out column still
   // counts what the ERP closed. Null on every other row.
-  orderMo    String?
-  orderItem  String?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  orderMo     String?
+  orderItem   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   notes CloseoutNote[]
 
@@ -1967,16 +1968,16 @@ model ClosedBaselineRun {
 /// was done about it. The clerk enters the row; the planner adds the notes
 /// and moves the status, and can delete a note that no longer applies.
 model CloseoutNote {
-  id         Int       @id @default(autoincrement())
+  id         Int           @id @default(autoincrement())
   entryId    Int
   entry      CloseoutEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
   text       String
   recordedBy String?
-  at         DateTime  @default(now())
+  at         DateTime      @default(now())
   // the log's own trail, written by the app: who typed its MO, a row lowered
   // with its closing. It is not work on the row — the row stays untouched to the
   // daily log, and it is no reason to cancel it.
-  auto       Boolean   @default(false)
+  auto       Boolean       @default(false)
 
   @@index([entryId])
 }
@@ -2024,4 +2025,80 @@ model ImportFile {
 
   @@index([kind, sha256])
   @@index([createdAt])
+}
+
+// A cutting plan accepted in Planning (the planning app under /planning/),
+// brought in line by line so each machine sees what it cuts each day
+// (lib/domain/cutPlan.ts). One per accepted plan of the planner, by the
+// plan's file there. The planner keeps the plan; this is its copy here.
+model CutPlan {
+  id            Int           @id @default(autoincrement())
+  plannerPath   String        @unique // the plan's Excel in the planner (90_Plans/…/Cutting_Plan_TX_….xlsx)
+  name          String
+  title         String?
+  verdict       String? // the planner's release check line ("RELEASE OK …")
+  firstDay      DateTime // the plan's first and last day (UTC midnight, factory days)
+  lastDay       DateTime
+  // a plan is closed once its actual cuts went back to Planning; it stays readable
+  active        Boolean       @default(true)
+  importedBy    String?
+  importedAt    DateTime      @default(now())
+  // the actual cut units last sent back to Planning (its backlog), and by whom
+  actualsSentAt DateTime?
+  actualsSentBy String?
+  updatedAt     DateTime      @updatedAt
+  lines         CutPlanLine[]
+
+  @@index([active, firstDay])
+}
+
+// One line of a machine's day: the pieces of one part of an order's item,
+// cut from one sheet (thickness, material, size) on one machine.
+model CutPlanLine {
+  id          Int             @id @default(autoincrement())
+  cutPlanId   Int
+  cutPlan     CutPlan         @relation(fields: [cutPlanId], references: [id], onDelete: Cascade)
+  day         DateTime // the factory day it is planned on (UTC midnight)
+  dayLabel    String // as the plan names it ("07-Dec Mon")
+  kind        String // sheet | profile | fin
+  planMachine String // the planner's machine id (BOD1, HEG, FIN…) = Machine.planCode
+  machineId   Int? // the machine of Plant setup with that plan code (null = none has it yet)
+  machine     Machine?        @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  model       String // the BOM
+  mo          String          @default("")
+  item        String // CF | TC | TN | CB …
+  part        String
+  partSize    String          @default("")
+  material    String          @default("")
+  thkMm       Float?
+  sheetSize   String          @default("")
+  units       Int             @default(0) // the units of the item these pieces are for
+  qtyPcs      Int // pieces planned (fin panels on the fin machine)
+  sheets      Float? // sheets planned (a sheet part)
+  note        String?
+  cutPcs      Int             @default(0) // pieces cut so far — the sum of its records
+  records     CutPlanRecord[]
+
+  @@index([cutPlanId, day])
+  @@index([machineId, day])
+  @@index([mo, item])
+}
+
+// Every tick of cut pieces on a plan line: how many, on which machine, which
+// day, by whom. Undone by a record of minus the pieces (never deleted).
+model CutPlanRecord {
+  id        Int         @id @default(autoincrement())
+  lineId    Int
+  line      CutPlanLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  date      DateTime // the factory day it was cut on (UTC midnight)
+  qtyPcs    Int // pieces (negative = a correction)
+  sheets    Float?
+  machineId Int?
+  machine   Machine?    @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  createdBy String?
+  at        DateTime    @default(now())
+
+  @@index([lineId])
+  @@index([machineId, date])
+  @@index([date])
 }

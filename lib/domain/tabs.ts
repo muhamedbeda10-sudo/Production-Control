@@ -78,6 +78,8 @@ export const TABS: TabDef[] = [
   { id: "plant", label: "Plant setup", paths: ["/admin/plant"] },
   // the cutting-plan app, opened under this app's address (lib/domain/planning.ts)
   { id: "planning", label: "Planning", paths: ["/planning"] },
+  // the accepted plan on the machines: day × machine × order × part, ticked as it is cut (lib/domain/cutPlan.ts)
+  { id: "cutplan", label: "Machine plan", paths: ["/cutplan"] },
 ];
 
 /** Tabs that open only with a key of their own as well (lib/domain/permissions.ts):

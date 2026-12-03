@@ -7,9 +7,11 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, Factory, History, Layers, Boxes, ChartColumn, Clock, Bot, Rotate3d,
-  ChevronRight, Truck, CalendarRange,
+  ChevronRight, Truck, CalendarRange, Cog,
 } from "lucide-react";
 import { PLANNING_HREF, isPlanningHref } from "@/lib/domain/planning";
+
+const CUTPLAN_HREF = "/cutplan";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon } from "@/components/icons";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { InstallApp } from "@/components/InstallApp";
@@ -291,6 +293,8 @@ export function AppNav({
   const floor3d = canSee(FLOOR_3D.href);
   // the cutting-plan app under this app's address — for whom it is opened (its key)
   const planning = canSee(PLANNING_HREF);
+  // the accepted plan on the machines, ticked as it is cut
+  const cutplan = canSee(CUTPLAN_HREF);
   // someone who sees the 3D Floor opens the tab onto its places, their one department among them
   const singleDept = floor3d ? null : worklistDepts.length === 1 ? worklistDepts[0] : !user.isAdmin && deptEdits.length === 1 ? deptEdits[0] : null;
 
@@ -389,6 +393,7 @@ export function AppNav({
       ? l.places.filter(placeShown).map((p) => ({ href: p.href, label: p.label, group: l.label }))
       : [{ href: l.href, label: l.label }]),
     ...(planning ? [{ href: PLANNING_HREF, label: "Planning", group: "Build, nest and accept the week's cutting plan" }] : []),
+    ...(cutplan ? [{ href: CUTPLAN_HREF, label: "Machine plan", group: "The accepted plan on each machine, ticked as it is cut" }] : []),
     ...(floor3d ? [{ href: FLOOR_3D.href, label: FLOOR_3D.label, group: "Floor" }] : []),
     ...worklistDepts.map((d) => ({ href: deptHref(d), label: d.drawerLabel, group: "Floor" })),
     ...drawerViews.map((l) => ({ href: l.href, label: l.label })),
@@ -436,8 +441,14 @@ export function AppNav({
         ],
       };
   // Planning: another app under /planning/ — one link, never lit here
-  const planningGroup: SideGroupData | null = planning
-    ? { id: "planning", label: "Planning", icon: CalendarRange, active: false, links: [{ href: PLANNING_HREF, label: "Planning", icon: CalendarRange, on: false }] }
+  // and the Machine plan beside it: the accepted plan on the machines
+  const cutplanOn = isActive(CUTPLAN_HREF);
+  const planningLinks: SideLink[] = [
+    ...(planning ? [{ href: PLANNING_HREF, label: "Planning", icon: CalendarRange, on: false }] : []),
+    ...(cutplan ? [{ href: CUTPLAN_HREF, label: "Machine plan", icon: Cog, on: cutplanOn }] : []),
+  ];
+  const planningGroup: SideGroupData | null = planningLinks.length
+    ? { id: "planning", label: "Planning", icon: CalendarRange, active: cutplanOn, links: planningLinks }
     : null;
   // the plant's day in the order it is read: the plan built, the plan tracked, the floor, what it used, who worked
   const opsGroups = [planningGroup, trackerGroup, floorGroup, materialGroup, shiftsGroup].filter((g): g is SideGroupData => g !== null);
@@ -607,8 +618,9 @@ export function AppNav({
               })}
               <p className="drawer-label">Production</p>
               {planning && <MenuRow className="drawer-link" href={PLANNING_HREF} label="Planning" icon={CalendarRange} active={false} tone={0} />}
+              {cutplan && <MenuRow className="drawer-link" href={CUTPLAN_HREF} label="Machine plan" icon={Cog} active={cutplanOn} tone={planning ? 1 : 0} />}
               {drawerTabs.map((l, i) => (
-                <MenuRow key={l.href} className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={isActive(l.href, l.match)} tone={i + (planning ? 1 : 0)} />
+                <MenuRow key={l.href} className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={isActive(l.href, l.match)} tone={i + (planning ? 1 : 0) + (cutplan ? 1 : 0)} />
               ))}
 
               {/* on desktop these sit behind a tab's own switcher; the drawer
