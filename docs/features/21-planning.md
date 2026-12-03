@@ -16,3 +16,26 @@ The planner's pages end in `/` (`/planning/plans/`). Next's own trailing-slash r
 ## Running it
 - **On one Windows computer (trial):** `start-local.bat` (no Docker, no admin), or `docker-compose.yml` with Docker — DEPLOY.md → "Local run".
 - **On a server:** the planner as a second container on the same network, not published; set `PLANNER_INTERNAL_URL=http://<planner>:8765` on this app.
+
+## One source for each thing (no duplicates)
+| What | The one source | The planner |
+|---|---|---|
+| Machines | **Plant setup** (`Machine.planCode` = the library's id: BOD1, PUN1…, HEG, FIN) | reads `GET /api/planning/machines`; keeps only capacity figures (hours, rates) by id |
+| The week's plan (demand, oven days, balances) | **Import plans** on the Orders Registry (Plan, PlanOrder, PlanSchedule) | reads `GET /api/planning/weekly-plan` instead of its own upload |
+| What was cut | **Daily log** (Fabrication), recorded on the **Machine plan** or the Floor | gets it back with `POST /api/plan/actuals` from the Machine plan; its Actual cuts screen only reads |
+| Who | this app's account | `X-Atc-User` on every request |
+
+### What the planner reads here (`app/api/planning/…`)
+Server to server, never through a browser: header `X-Planning-Key` = `PLANNING_SHARED_KEY` (the same on both, 20+ characters; unset = nothing is served). `proxy.ts` lets `/api/planning/` through without a session; each route checks the key. The `/planning` proxy never forwards a browser's `X-Planning-Key`.
+
+- `GET /api/planning/machines` → `[{planCode, code, name, dept, center, thkMinMm, thkMaxMm, lines:["TR","LV"], active, workCenter, site}]` — every machine with a plan code.
+- `GET /api/planning/weekly-plan[?week=N]` (the newest imported when no week) → `{week, start, end, ovenDays:[ISO], rows:[{model, so, mo, kva, kv, total, days:{ISO:{CF,TC,TN,CB}}, balance:{CF,TC,TN,CB,fromWeek}|null, remark}]}` — transformers only (`lib/domain/planningFeed.ts`). `model` is the BOM (10004E13M14); `balance` is the remark's balance when given, else what the week targets beyond its days; `fromWeek` from the remark (BALANCE W48).
+
+## The Machine plan (`/cutplan`, sidebar → Planning → Machine plan)
+A plan **accepted in Planning** brought onto the machines: each day, each machine (by plan code), each line — MO, model, item, part and size, the sheet (thickness · material · size, sheets), the units and pieces — and what is cut of it.
+
+- **From Planning** (key **Machine plan — bring in & close**, `cutplan.import`): lists Planning's app-built plans; an accepted one comes in (`lib/domain/cutPlan.ts planLines`: Bodor and punches, Hegstar profiles, fin panels; rows without day, machine, part or pieces are left out and counted). A plan comes in again only while nothing is cut on it. A plan code no machine has is shown as "no machine set up"; **Match machines** puts those lines on their machine once Plant setup gives it the code.
+- **Recording** (key **Fabrication — record**, `cut.edit`): the pieces just cut on a line (a minus corrects), or ✓ the rest. A record keeps its machine, day and person (`CutPlanRecord`, in Change history). The line never goes above its pieces or below 0; a figure that moved meanwhile is refused.
+- **Daily log:** after each record the order's item's **complete units** are worked out from every part of the item (each part's pieces cut over the pieces one unit takes; the scarcest part decides, never more than planned). What is complete, **less what the Daily log already holds** for that MO and item since the plan's first day (or the day it came in) — from any source, so a unit typed on the Fabrication page is not counted twice — is written to the Daily log under Fabrication (`source: cutplan`, on the line's machine), through the order's lock and the physical-chain check. An order on hold, an LV order, an order not in the Orders Registry, or one the chain refuses keeps its pieces and gets a note instead.
+- **Send cuts to Planning** (`cutplan.import`): shows each of the plan's open rows — the units the Daily log holds for its MO and item since the plan's window, never more than planned — and sends them (`POST /api/plan/actuals` with the key); the plan closes here and what is not cut stays backlog for the next plan in Planning. **Remove** takes a plan off while nothing is cut on it.
+- **Both lines:** Planning builds transformer plans only, so the Machine plan carries transformers; the LV panels have no cutting plan yet (their Floor pages record as before).

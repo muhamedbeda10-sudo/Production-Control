@@ -1,0 +1,41 @@
+import { describe, it, expect } from "vitest";
+import { balanceWeek, weeklyPlanFeed } from "./planningFeed";
+
+const plan = { planNo: 49, startISO: "2026-12-05" };
+const info = new Map([["MO-1", { kva: "1000", rating: "11 KV", planQty: 40 }]]);
+
+describe("the weekly plan as the planner reads it", () => {
+  it("one row per MO, each oven day's CF/TC/TN/CB, the days sorted", () => {
+    const f = weeklyPlanFeed(plan, [
+      { bom: "10004E13M14", soi: "SO-9", mo: "MO-1", item: "TN", requiredQty: 40, plannerBalance: null, targetQty: 10, remark: null },
+      { bom: "10004E13M14", soi: "SO-9", mo: "MO-1", item: "TC", requiredQty: 40, plannerBalance: null, targetQty: 10, remark: null },
+    ], [
+      { mo: "MO-1", item: "TN", ovenISO: "2026-12-07", qty: 6 },
+      { mo: "MO-1", item: "TN", ovenISO: "2026-12-06", qty: 4 },
+      { mo: "MO-1", item: "TC", ovenISO: "2026-12-06", qty: 10 },
+      { mo: "MO-1", item: "AR", ovenISO: "2026-12-06", qty: 10 },
+    ], info);
+    expect(f).toMatchObject({ week: 49, start: "2026-12-05", end: "2026-12-07", ovenDays: ["2026-12-06", "2026-12-07"] });
+    expect(f.rows).toHaveLength(1);
+    expect(f.rows[0]).toMatchObject({ model: "10004E13M14", so: "SO-9", mo: "MO-1", kva: "1000", kv: "11 KV", total: 40, balance: null });
+    expect(f.rows[0].days["2026-12-06"]).toEqual({ CF: 0, TC: 10, TN: 4, CB: 0 });
+    expect(f.rows[0].days["2026-12-07"]).toEqual({ CF: 0, TC: 0, TN: 6, CB: 0 });
+  });
+
+  it("the balance carried in: the remark's figure when given, else what the week targets beyond its days", () => {
+    const f = weeklyPlanFeed(plan, [
+      { bom: "B", soi: null, mo: "MO-1", item: "CF", requiredQty: 40, plannerBalance: null, targetQty: 12, remark: "BALANCE W48" },
+      { bom: "B", soi: null, mo: "MO-2", item: "CB", requiredQty: 5, plannerBalance: 3, targetQty: 5, remark: "balance from week 47" },
+    ], [{ mo: "MO-1", item: "CF", ovenISO: "2026-12-06", qty: 8 }, { mo: "MO-2", item: "CB", ovenISO: "2026-12-06", qty: 2 }], info);
+    const [a, b] = f.rows;
+    expect(a.balance).toEqual({ CF: 4, TC: 0, TN: 0, CB: 0, fromWeek: 48 });
+    expect(b.balance).toEqual({ CF: 0, TC: 0, TN: 0, CB: 3, fromWeek: 47 });
+    expect(b.so).toBe("");
+  });
+
+  it("reads the week a balance remark names", () => {
+    expect(balanceWeek("BALANCE W48")).toBe(48);
+    expect(balanceWeek("balance week-47 qty")).toBe(47);
+    expect(balanceWeek("no week here")).toBeNull();
+  });
+});

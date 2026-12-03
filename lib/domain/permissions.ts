@@ -40,7 +40,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
   {
     name: "Departments",
     perms: [
-      { key: "cut.edit", label: "Fabrication — record", desc: "Type the Fab column on the Plan Tracker — an MO's cell, or a BOM's merged row spread over its MOs (the weekly plan first) — and edit Fabrication rows in the Daily Logs" },
+      { key: "cut.edit", label: "Fabrication — record", desc: "Type the Fab column on the Plan Tracker — an MO's cell, or a BOM's merged row spread over its MOs (the weekly plan first) — and edit Fabrication rows in the Daily Logs — and tick the pieces cut on the Machine plan" },
       { key: "welding.edit", label: "Welding — record", desc: "Record on Floor → Welding what Fabrication handed over — an MO's line, or a BOM's merged line spread over its MOs (the weekly plan first) — and edit Welding rows in the Daily Logs. The Weld column on the Plan Tracker only reads" },
       { key: "tracker.shp", label: "Shot blast — record", desc: "Record on Floor → Shot Blast what Welding handed over — an MO's line, or a BOM's merged line spread over its MOs (the weekly plan first) — and edit Shot Blast rows in the Daily Logs (every component — the core's last stage, the others' before painting). The SHB column on the Plan Tracker only reads" },
       { key: "painting.edit", label: "Painting — record", desc: "Record on Floor → Painting what Shot Blast handed over — an MO's line, or a BOM's merged line spread over its MOs (the weekly plan first) — and edit Painting rows in the Daily Logs. The Paint column on the Plan Tracker only reads" },
@@ -60,6 +60,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
     name: "Planning",
     perms: [
       { key: "planning.use", label: "Planning — open the planning app", desc: "Open Planning (/planning/): upload the week's plan, build it, generate the nesting, compare the methods and accept a plan, and the plan library. Signed in with this app's own account" },
+      { key: "cutplan.import", label: "Machine plan — bring in & close", desc: "On the Machine plan: bring a plan accepted in Planning onto the machines (or again while nothing is cut on it), and send its actual cuts back to Planning — which closes it; the rest stays backlog for the next plan. Recording the pieces cut is Fabrication's own key" },
     ],
   },
   {
