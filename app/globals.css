@@ -3298,7 +3298,7 @@ main table thead th[data-col-selected] {
   color: var(--nav-fg); white-space: nowrap; transition: background-color 0.12s ease, color 0.12s ease;
 }
 .side-item:hover { background: var(--nav-hover); color: #fff; }
-.side-item:focus-visible, .side-link:focus-visible { outline: 2px solid var(--nav-active); outline-offset: -2px; }
+.side-item:focus-visible { outline: 2px solid var(--nav-active); outline-offset: -2px; }
 .side-item-on, .side-item-on:hover { background: var(--nav-on); color: #fff; }
 /* the lit entry: a green bar flush with the sidebar's edge */
 .side-item-on::before {
@@ -3308,25 +3308,12 @@ main table thead th[data-col-selected] {
 .side-icon { flex: none; opacity: 0.9; }
 .side-item-on .side-icon { color: var(--nav-active); opacity: 1; }
 .side-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.side-chev { flex: none; opacity: 0.6; transition: transform 0.15s ease; }
-.side-sub { position: relative; margin: 2px 0 6px; padding: 0; list-style: none; }
-/* the places hang off a hairline under their group's icon */
-.side-sub::before { content: ""; position: absolute; inset-inline-start: 22px; top: 4px; bottom: 4px; width: 1px; background: var(--nav-border); }
-.side-link {
-  position: relative; display: flex; align-items: center; height: 32px; padding: 0 10px 0 44px; border-radius: 6px;
-  font-size: 13px; font-weight: 500; color: var(--nav-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-.side-link:hover { background: var(--nav-hover); color: #fff; }
-.side-link-on, .side-link-on:hover { color: #fff; font-weight: 650; background: color-mix(in srgb, var(--nav-active) 14%, transparent); }
-.side-link-on::before { content: ""; position: absolute; inset-inline-start: 20px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 999px; background: var(--nav-active); }
-.side-section { padding: 8px 10px 3px 44px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--nav-dim); }
 /* resting as a strip: the icons alone, each section's name a hairline */
 .app-side:not([data-open]) .side-brand { justify-content: center; padding: 0; }
 .app-side:not([data-open]) .side-logo-full { display: none; }
 .app-side:not([data-open]) .side-logo-mark { display: block; }
 .app-side:not([data-open]) .side-nav { width: var(--side-mini); scrollbar-width: none; }
-.app-side:not([data-open]) :is(.side-text, .side-chev, .side-sub) { display: none; }
+.app-side:not([data-open]) .side-text { display: none; }
 .app-side:not([data-open]) .side-label { height: 1px; margin: 12px 4px; padding: 0; overflow: hidden; color: transparent; background: var(--nav-border); }
 
 /* the top bar: white over the page, the page's filter bar in it when it fits */
@@ -3342,12 +3329,43 @@ main table thead th[data-col-selected] {
 .logo-on-dark { display: none; }
 html.dark .logo-on-light { display: none; }
 html.dark .logo-on-dark { display: block; }
-/* the page's filter bar, moved up into the top bar when it fits the row
-   (components/FilterControls FilterBar): one line, no card of its own, the
-   count and the export icons at its end beside the bar's own icons. Below a
-   laptop there is no slot — the bar stays over the table. */
-.top-slot { display: none; }
-@media (min-width: 1024px) { .top-slot { display: flex; flex: 1 1 0; min-width: 0; align-items: center; height: 100%; } }
+/* where you are (components/TopPlace): the page's name — a button listing the
+   section's pages where there are several — then the page's views */
+.top-place { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: 48px; flex: 0 1 auto; }
+.top-name {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 34px; padding: 0 4px; border-radius: 6px;
+  font-size: var(--fs-md); font-weight: 700; letter-spacing: -0.005em; color: var(--foreground); white-space: nowrap;
+}
+.top-name-btn { transition: background-color 0.12s ease; }
+.top-name-btn:hover, .top-name-btn[aria-expanded="true"], .top-pick:hover, .top-pick[aria-expanded="true"] { background: var(--surface-2); }
+.top-name-icon { flex: none; color: var(--brand-ink); }
+.top-chev { flex: none; color: var(--muted); transition: transform 0.15s ease; }
+/* more views than a switch holds (the Floor's departments): the open one's name, its list under it */
+.top-pick {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 11rem; height: 30px; padding: 0 6px 0 8px;
+  border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface);
+  font-size: var(--fs-body); font-weight: 600; color: var(--foreground); white-space: nowrap; transition: background-color 0.12s ease;
+}
+.top-pop {
+  position: absolute; left: 0; top: calc(100% + 8px); z-index: 40; width: max-content; min-width: 14rem; max-width: min(21rem, calc(100vw - 24px));
+  max-height: min(70dvh, 32rem); overflow-y: auto; padding: 6px;
+  background: var(--surface); color: var(--foreground); border: 1px solid var(--border); border-radius: 12px;
+}
+.top-pop .menu-row + .menu-row { margin-top: 1px; }
+/* a view's name beside its icon from a tablet up; a phone shows the icon, named in its tooltip */
+.top-view-text { display: none; }
+@media (min-width: 768px) { .top-view-text { display: inline; } }
+.top-views { flex: none; }
+.top-end { display: flex; align-items: center; gap: 4px; flex: none; min-height: 48px; margin-left: auto; }
+@media (min-width: 768px) { .top-end { gap: 6px; } }
+
+/* the page's own bar of filters and tools, moved up into the top bar
+   (components/FilterControls LiftedBar): no card of its own, the count and the
+   export icons at its end beside the bar's own icons. On one line beside the
+   name while it fits; else (`data-wrap`) the top bar takes a second row for
+   it — the slot's own width from a laptop up, the whole bar's below it.
+   --bar-h follows the bar's real height then (FilterControls syncBarHeight). */
+.top-slot { display: flex; flex: 1 1 0; min-width: 0; align-items: center; align-self: stretch; }
 .top-slot > * {
   display: flex !important; flex-wrap: nowrap; align-items: center; flex: 1 1 auto; min-width: max-content;
   position: static !important; margin: 0 !important; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent;
@@ -3357,13 +3375,26 @@ html.dark .logo-on-dark { display: block; }
 /* the page's own search is in the bar: the global one (Ctrl K) folds to its icon */
 .app-top:has(.top-slot > *) .top-search { width: 36px; min-width: 0; padding: 0; justify-content: center; background: transparent; border-color: transparent; }
 .app-top:has(.top-slot > *) :is(.top-search-text, .top-kbd) { display: none; }
-/* a bar that always goes up (FilterBar wrapUp — the Plan Tracker's): when it
-   doesn't fit one line the top bar takes a second row instead of sending it
-   back over the page. --bar-h follows the bar's real height then
-   (FilterControls syncBarHeight). Below a laptop it stays over the page. */
 .top-slot > [data-wrap] { flex-wrap: wrap; min-width: 0; row-gap: var(--sp-2); padding-block: 6px; }
-.top-slot:has(> [data-wrap]) { height: auto; }
+.top-slot > [data-wrap] > .toolbar-row { flex-wrap: wrap; row-gap: var(--sp-2); }
 .app-top:has(.top-slot > [data-wrap]) { height: auto; min-height: 49px; }
+/* a wrapped bar's search gives its width up first: the rest of the bar keeps to fewer lines */
+.top-slot > [data-wrap] .bar-search { flex: 1 1 9rem; width: auto; min-width: 0; max-width: 22rem; }
+.top-slot > [data-wrap] .bar-search > input { width: 100%; }
+@media (max-width: 1023.98px) {
+  /* below a laptop the wrapped bar is the top bar's second row, edge to edge under the name */
+  .app-top:has(.top-slot > [data-wrap]) { flex-wrap: wrap; row-gap: 0; }
+  .top-slot:has(> [data-wrap]) {
+    order: 9; flex: 1 0 100%; margin-inline: calc(-1 * var(--sp-3)); padding-inline: var(--sp-3);
+    border-top: 1px solid var(--border); background: var(--surface-2);
+  }
+  .top-slot > [data-wrap] { gap: 6px var(--sp-2); }
+  /* a phone: the bar's pickers share a line with its switches instead of taking one each */
+  .top-slot > [data-wrap] .date-period { flex: 1 1 9rem; width: auto; min-width: 0; }
+  .top-slot > [data-wrap] > select, .top-slot > [data-wrap] > label:has(> select), .top-slot > [data-wrap] > .toolbar-row > select { flex: 1 1 8rem; min-width: 0; }
+  .top-slot > [data-wrap] .filter-chip { flex: 1 1 8rem; }
+  .top-slot > [data-wrap] .seg:not(:has(> .seg-icon)) { display: inline-flex; flex: 0 1 auto; }
+}
 /* search, drawn as the field it opens */
 .top-search {
   display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 10px; border-radius: 6px;

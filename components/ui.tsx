@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { orderHref } from "@/lib/domain/links";
 import type { ProductLine } from "@/lib/domain/lines";
+import { LiftedBar } from "@/components/FilterControls";
 
 /**
  * The older page header, kept as an adapter so every page wears the ONE head:
@@ -33,8 +34,8 @@ export function PageHeader({
  * The head of a screen. A screen shows no name of its own — the top bar's lit
  * tab says where you are, and every row of the screen goes to its work — so
  * the title and the line under it are read to a screen reader only (the
- * page's one <h1>). What shows is ONE toolbar row, and only when there is
- * something for it: anything that belongs at its start (a picker, the line
+ * page's one <h1>). What shows is ONE toolbar row, up in the top bar like every
+ * page's bar (LiftedBar), and only when there is something for it: anything that belongs at its start (a picker, the line
  * switch), then on the right the page's actions (a decisions button …) and — always last,
  * in the same place on every view of a tab — the switch to the tab's OTHER
  * views. A screen with a filter bar puts these in that bar instead. Off the
@@ -60,7 +61,7 @@ export function PageHead({
     <>
       <h1 className="sr-only">{title}{sub ? <> — {sub}</> : null}</h1>
       {(children || actions || views) && (
-        <div className="page-head no-print">
+        <LiftedBar className="page-head no-print">
           {children}
           {(actions || views) && (
             <span className="ms-auto flex flex-wrap items-center gap-2">
@@ -68,7 +69,7 @@ export function PageHead({
               {views}
             </span>
           )}
-        </div>
+        </LiftedBar>
       )}
     </>
   );

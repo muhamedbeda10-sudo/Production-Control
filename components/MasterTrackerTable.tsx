@@ -653,7 +653,7 @@ export function MasterTrackerTable({
 
       <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
-      <FilterBar wrapUp
+      <FilterBar
         count={sheet.rows.length}
         total={rows.length}
         onReset={resetFilters}

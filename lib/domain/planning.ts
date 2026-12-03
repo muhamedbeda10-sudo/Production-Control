@@ -23,19 +23,11 @@ export function isPlanningHref(href: string): boolean {
   return href === PLANNING_PATH || href.startsWith(`${PLANNING_PATH}/`) || href.startsWith(`${PLANNING_PATH}?`);
 }
 
-/** Planning's own pages, as this app's menu lists them (the planner hides
- *  its own menu in the frame): the plans and a new one in the Planning
- *  group, the library and the database under Administration. Its other
- *  pages have no entry: What-if is a step of New plan, its settings (light
- *  or dark) are this app's account menu, and its home is the Plans page. */
-export type PlannerGroup = "planning" | "admin";
-/** In menu order; `main` is the page the phone bar's Planning tab opens. */
-export const PLANNER_SECTIONS: readonly { path: string; label: string; group: PlannerGroup; main?: true }[] = [
-  { path: "/planning/new/", label: "New plan", group: "planning" },
-  { path: "/planning/", label: "Plans", group: "planning", main: true },
-  { path: "/planning/library/", label: "Planning library", group: "admin" },
-  { path: "/planning/database/", label: "Planning database", group: "admin" },
-];
+/** Planning's own pages this app's menu knows apart (lib/domain/appNav; the
+ *  planner hides its own menu in the frame): a new plan, the library and the
+ *  database. Every other page of it — a plan, What-if, its settings — is
+ *  under its home, the Plans page. */
+const PLANNER_SECTIONS: readonly string[] = ["/planning/new/", "/planning/library/", "/planning/database/"];
 
 /** This app's link to a page of Planning: the page with the frame, opened on it. */
 export const plannerHref = (path: string): string => (path === PLANNING_HREF ? PLANNER_PAGE : `${PLANNER_PAGE}?p=${encodeURIComponent(path)}`);
@@ -43,7 +35,7 @@ export const plannerHref = (path: string): string => (path === PLANNING_HREF ? P
 /** The section a page of Planning belongs to (no section's path holds another's, home aside). */
 export function plannerSectionOf(p: string | null | undefined): string {
   const path = (p || PLANNING_HREF).split("?")[0];
-  return PLANNER_SECTIONS.find((s) => s.path !== PLANNING_HREF && path.startsWith(s.path))?.path ?? PLANNING_HREF;
+  return PLANNER_SECTIONS.find((s) => path.startsWith(s)) ?? PLANNING_HREF;
 }
 
 /** What the frame opens: a page of the planner the address names (?p=), else its home. */

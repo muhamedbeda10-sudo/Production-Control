@@ -671,7 +671,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
       {head}
       <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
-      <FilterBar wrapUp count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0}
+      <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0}
         head={<><LineSwitch /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG / SEC…" settle />{barTools}</>}
       >
         <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
