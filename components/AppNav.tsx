@@ -9,7 +9,7 @@ import {
   Menu, X, LogOut, Search, Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, Factory, History, Layers, Boxes, ChartColumn, Clock, Bot, Rotate3d,
   ChevronRight, ChevronUp, Truck, CalendarRange, Cog, CirclePlus, Library, Database, Files, Route,
 } from "lucide-react";
-import { PLANNER_PAGE, PLANNER_SECTIONS, plannerHref, plannerSectionOf } from "@/lib/domain/planning";
+import { PLANNER_PAGE, PLANNER_SECTIONS, plannerHref, plannerSectionOf, type PlannerGroup } from "@/lib/domain/planning";
 import { tabTap } from "@/lib/domain/navBar";
 
 const CUTPLAN_HREF = "/cutplan";
@@ -128,10 +128,14 @@ const ORDERS = { href: "/orders", label: "Orders Registry", desc: "Master MO lis
 
 // `perm` opens an entry to a non-admin holding that permission — the rest of
 // the list stays admin-only, exactly as it was. Planning's library and
-// database go between the workers and the change history.
-const ADMIN: (Item & { desc: string; perm?: string })[] = [
+// database go between the two lists: after the plant and its people, before
+// the change history.
+type AdminItem = Item & { desc: string; perm?: string };
+const ADMIN_BEFORE_PLANNING: AdminItem[] = [
   { href: "/admin/plant", label: "Plant Setup", desc: "Places, work centres and machines — and who works each machine", icon: Factory, perm: "plant.manage" },
   { href: "/admin/workers", label: "Production Workers", desc: "The shop-floor people of every department — the shift log and the hand-outs", icon: HardHat, perm: "workers.manage" },
+];
+const ADMIN_AFTER_PLANNING: AdminItem[] = [
   { href: "/admin/history", label: "Change history", desc: "Who changed what, and when — and deleted rows put back", icon: History },
 ];
 
@@ -182,6 +186,16 @@ function MenuRow({ href, label, hint, icon: Icon, active, tone, role, badge, cla
 type SideLink = { href: string; label: string; icon: Item["icon"]; title?: string; on: boolean; section?: string; main?: boolean };
 /** One entry of the sidebar: a question of the plant, and the places it holds. */
 type SideGroupData = { id: string; label: string; icon: Item["icon"]; active: boolean; links: SideLink[] };
+
+/** A group's places as the phone's rows (the drawer, the bottom bar's sheet): a line's name over its departments. */
+function GroupRows({ links }: { links: SideLink[] }) {
+  return links.map((l, i) => (
+    <Fragment key={l.href}>
+      {l.section && l.section !== links[i - 1]?.section && <p className="drawer-sublabel">{l.section}</p>}
+      <MenuRow className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={l.on} tone={i} />
+    </Fragment>
+  ));
+}
 
 const slug = (id: string) => id.replace(/[^a-z0-9]/gi, "") || "home";
 
@@ -294,6 +308,7 @@ export function AppNav({
   const [sheet, setSheet] = useState<string | null>(null); // the phone bar's lit tab, its places open
   const drawerRef = useRef<HTMLDivElement>(null); // the drawer panel
   const drawerCloseRef = useRef<HTMLButtonElement>(null); // its ✕, focused on open
+  const sheetRef = useRef<HTMLDivElement>(null); // the bottom bar's sheet, its lit place focused on open
   // The sidebar rests as a strip of icons and opens over the page while the
   // pointer is on it — after a breath, so a pointer only crossing it opens
   // nothing, and it stays a moment after the pointer leaves. A keyboard opens
@@ -358,6 +373,16 @@ export function AppNav({
     };
   }, [drawer]);
 
+  // the sheet opens with focus on its lit place (else its first), so a keyboard or a screen reader starts there
+  // and focus goes back to the tab when it closes
+  useEffect(() => {
+    if (!sheet) return;
+    const before = document.activeElement as HTMLElement | null;
+    const box = sheetRef.current;
+    (box?.querySelector<HTMLElement>("[aria-current=page]") ?? box?.querySelector<HTMLElement>("a"))?.focus();
+    return () => { if (before?.isConnected) before.focus(); };
+  }, [sheet]);
+
   useEffect(() => clearPeek, []); // no timer outlives the bar
   // inside the tab on screen, a place keeps the line the address names
   const placeHref = useCarryLine();
@@ -373,7 +398,7 @@ export function AppNav({
   // what THIS account may open from the tools menu
   // a link with its own key follows the tick, admins included; one without
   // is an admin page
-  const adminLinks = ADMIN.filter((l) => shown(l) && (l.perm ? user.perms.includes(l.perm) : user.isAdmin));
+  const adminOpen = (l: AdminItem) => shown(l) && (l.perm ? user.perms.includes(l.perm) : user.isAdmin);
   const ownerTools = user.isOwner ? OWNER_TOOLS : [];
   const orders = shown(ORDERS) && user.isAdmin;
   const ordersOn = isActive(ORDERS.href, undefined, ["/import"]);
@@ -423,15 +448,12 @@ export function AppNav({
   const planningOn = isActive(PLANNER_PAGE);
   // Planning's own pages (it hides its menu in the frame): the one open lights
   const plannerSection = planningOn ? plannerSectionOf(searchParams.get("p")) : null;
-  const plannerLinks = (group: "planning" | "admin"): SideLink[] => (planning ? PLANNER_SECTIONS.filter((sec) => sec.group === group)
-    .map((sec) => ({ href: plannerHref(sec.path), label: sec.label, icon: PLANNER_ICON[sec.path] ?? CalendarRange, on: plannerSection === sec.path })) : []);
-  // the plan's way, in order: the week's plan imported, a plan built, the plans, the accepted one on the machines.
-  // The phone bar's Planning tab opens the plans (main).
-  const [plansLink, newPlanLink] = plannerLinks("planning");
+  const plannerLinks = (group: PlannerGroup): SideLink[] => (planning ? PLANNER_SECTIONS.filter((sec) => sec.group === group)
+    .map((sec) => ({ href: plannerHref(sec.path), label: sec.label, icon: PLANNER_ICON[sec.path] ?? CalendarRange, on: plannerSection === sec.path, main: sec.main })) : []);
+  // the plan's way, in order: the week's plan imported, a plan built, the plans, the accepted one on the machines
   const planningLinks: SideLink[] = [
     ...(orders ? [{ href: ORDERS.href, label: ORDERS.label, icon: ORDERS.icon, title: ORDERS.desc, on: ordersOn }] : []),
-    ...(newPlanLink ? [newPlanLink] : []),
-    ...(plansLink ? [{ ...plansLink, main: true }] : []),
+    ...plannerLinks("planning"),
     ...(cutplan ? [{ href: CUTPLAN_HREF, label: "Machine plan", icon: Cog, on: cutplanOn }] : []),
   ];
   const planningGroup: SideGroupData | null = planningLinks.length
@@ -442,9 +464,9 @@ export function AppNav({
   // Administration: the plant and its people, Planning's library and database, the change history; the owner's own two last
   const toolLink = (l: { href: string; label: string; icon: Item["icon"]; desc: string }): SideLink => ({ href: l.href, label: l.label, icon: l.icon, title: l.desc, on: isActive(l.href) });
   const adminSideLinks: SideLink[] = [
-    ...adminLinks.filter((l) => l.href !== "/admin/history").map(toolLink),
+    ...ADMIN_BEFORE_PLANNING.filter(adminOpen).map(toolLink),
     ...plannerLinks("admin"),
-    ...adminLinks.filter((l) => l.href === "/admin/history").map(toolLink),
+    ...ADMIN_AFTER_PLANNING.filter(adminOpen).map(toolLink),
     ...ownerTools.map((l) => ({ ...toolLink(l), section: "Owner" })),
   ];
   const adminGroup: SideGroupData | null = adminSideLinks.length
@@ -604,12 +626,7 @@ export function AppNav({
               {sideGroups.map((g) => (
                 <div key={g.id} role="group" aria-label={g.label} className={g.links.length === 1 ? "drawer-solo" : undefined}>
                   {g.links.length > 1 && <p className="drawer-label">{g.label}</p>}
-                  {g.links.map((l, i) => (
-                    <Fragment key={l.href}>
-                      {l.section && l.section !== g.links[i - 1]?.section && <p className="drawer-sublabel">{l.section}</p>}
-                      <MenuRow className="drawer-link" href={l.href} label={g.links.length === 1 ? g.label : l.label} icon={l.icon} active={l.on} tone={i} />
-                    </Fragment>
-                  ))}
+                  <GroupRows links={g.links} />
                 </div>
               ))}
               {ai && (
@@ -677,14 +694,11 @@ export function AppNav({
     {sheetGroup && (
       <div className="bottom-sheet-wrap no-print">
         <button type="button" className="bottom-sheet-scrim" aria-label="Close" tabIndex={-1} onClick={() => setSheet(null)} />
-        <div id="bottom-sheet" className="bottom-sheet" role="group" aria-label={sheetGroup.label}>
+        {/* a pick closes it, the page on screen too (its address does not change) */}
+        <div id="bottom-sheet" ref={sheetRef} className="bottom-sheet" role="group" aria-label={sheetGroup.label}
+          onClick={(e) => { if ((e.target as Element).closest("a")) setSheet(null); }}>
           <p className="drawer-label !pt-1">{sheetGroup.label}</p>
-          {sheetGroup.links.map((l, i) => (
-            <Fragment key={l.href}>
-              {l.section && l.section !== sheetGroup.links[i - 1]?.section && <p className="drawer-sublabel">{l.section}</p>}
-              <MenuRow className="drawer-link" href={l.href} label={l.label} icon={l.icon} active={l.on} tone={i} />
-            </Fragment>
-          ))}
+          <GroupRows links={sheetGroup.links} />
         </div>
       </div>
     )}

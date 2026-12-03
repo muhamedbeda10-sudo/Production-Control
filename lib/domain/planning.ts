@@ -28,9 +28,11 @@ export function isPlanningHref(href: string): boolean {
  *  group, the library and the database under Administration. Its other
  *  pages have no entry: What-if is a step of New plan, its settings (light
  *  or dark) are this app's account menu, and its home is the Plans page. */
-export const PLANNER_SECTIONS: readonly { path: string; label: string; group: "planning" | "admin" }[] = [
-  { path: "/planning/", label: "Plans", group: "planning" },
+export type PlannerGroup = "planning" | "admin";
+/** In menu order; `main` is the page the phone bar's Planning tab opens. */
+export const PLANNER_SECTIONS: readonly { path: string; label: string; group: PlannerGroup; main?: true }[] = [
   { path: "/planning/new/", label: "New plan", group: "planning" },
+  { path: "/planning/", label: "Plans", group: "planning", main: true },
   { path: "/planning/library/", label: "Planning library", group: "admin" },
   { path: "/planning/database/", label: "Planning database", group: "admin" },
 ];

@@ -3526,8 +3526,7 @@ main table tbody tr.dm-why-row:hover { background-color: transparent; }
 }
 
 /* Planning in its frame (app/planner): the page's height less the bar and main's padding */
-.planner-frame { height: calc(100dvh - 5.5rem - var(--bottom-h)); min-height: 28rem; }
-@media (min-width: 768px) { .planner-frame { height: calc(100dvh - 4.5rem - var(--bottom-h)); } }
+.planner-frame { height: var(--page-fill); min-height: 28rem; }
 
 /* ---- the phone's bottom bar (components/AppNav): below a laptop, the four
    questions of the plant a thumb reaches in one tap, then More (the drawer).
@@ -3535,15 +3534,15 @@ main table tbody tr.dm-why-row:hover { background-color: transparent; }
    places open in a sheet. ---- */
 .app-bottom { display: none; }
 @media (max-width: 1023.98px) {
-  html:has(.app-bottom) { --bottom-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
-  html:has(.app-bottom) body { padding-bottom: var(--bottom-h); }
+  html.has-bottom { --bottom-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
+  html.has-bottom body { padding-bottom: var(--bottom-h); }
   .app-bottom {
     position: fixed; inset-inline: 0; bottom: 0; z-index: 29; display: flex; align-items: stretch;
     height: var(--bottom-h); padding: 0 4px env(safe-area-inset-bottom, 0px);
     background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgb(0 0 0 / 0.06);
   }
 }
-@media print { .app-bottom, .bottom-sheet-wrap { display: none !important; } html:has(.app-bottom) body { padding-bottom: 0 !important; } }
+@media print { html.has-bottom body { padding-bottom: 0 !important; } }
 .bottom-tab {
   position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   font-size: 11.5px; font-weight: 600; color: var(--muted); -webkit-tap-highlight-color: transparent;
@@ -3557,11 +3556,10 @@ main table tbody tr.dm-why-row:hover { background-color: transparent; }
 .bottom-chev { position: absolute; top: 3px; inset-inline-end: calc(50% - 32px); transition: transform 0.15s ease; }
 .bottom-sheet-wrap { position: fixed; inset: 0 0 var(--bottom-h) 0; z-index: 29; }
 @media (min-width: 1024px) { .bottom-sheet-wrap { display: none; } }
-.bottom-sheet-scrim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.35); animation: drawerfade 0.18s ease-out; }
+.bottom-sheet-scrim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.45); animation: drawerfade 0.18s ease-out; }
 .bottom-sheet {
   position: absolute; inset-inline: 0; bottom: 0; max-height: 70dvh; overflow-y: auto; padding: 10px 0 8px;
   background: var(--surface); color: var(--foreground); border-radius: 14px 14px 0 0; border-top: 1px solid var(--border);
-  box-shadow: 0 -8px 28px rgb(0 0 0 / 0.18); animation: sheetup 0.2s ease-out;
+  box-shadow: 0 -8px 28px rgb(0 0 0 / 0.18); animation: ai-rise 0.2s ease-out;
 }
-@keyframes sheetup { from { transform: translateY(16px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .bottom-sheet, .bottom-sheet-scrim { animation: none; } }
