@@ -55,8 +55,9 @@ export function plannerTarget(base: string, pathname: string, search: string): s
 }
 
 // what never crosses to the planner: the connection's own headers, and this
-// app's session (the cookie) — the planner learns who it is from X-Atc-User
-const DROP_TO_PLANNER = new Set(["host", "connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer", "proxy-authorization", "proxy-connection", "cookie", "content-length", "x-atc-user", "x-atc-user-id", "x-forwarded-prefix"]);
+// app's session (the cookie) — the planner learns who it is from X-Atc-User —
+// and the planner's key, which only this server's own calls carry, never a browser's
+const DROP_TO_PLANNER = new Set(["host", "connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer", "proxy-authorization", "proxy-connection", "cookie", "content-length", "x-atc-user", "x-atc-user-id", "x-forwarded-prefix", "x-planning-key"]);
 // what never comes back: the connection's own, the length and coding of a
 // body fetch already decoded, and any cookie the planner sets
 const DROP_FROM_PLANNER = new Set(["connection", "keep-alive", "transfer-encoding", "content-encoding", "content-length", "set-cookie", "upgrade", "trailer"]);
