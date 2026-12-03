@@ -75,6 +75,7 @@ export const TABS: TabDef[] = [
   { id: "orders", label: "Orders Registry", paths: ["/orders", "/import"] },
   { id: "history", label: "Change history", paths: ["/admin/history"] },
   { id: "workers", label: "Production workers", paths: ["/admin/workers"] },
+  { id: "plant", label: "Plant setup", paths: ["/admin/plant"] },
 ];
 
 /** Tabs that open only with a key of their own as well (lib/domain/permissions.ts):

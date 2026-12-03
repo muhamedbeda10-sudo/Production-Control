@@ -60,6 +60,7 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 15. [Audit log](docs/features/15-audit-log.md)
 18. [3D Floor](docs/features/18-3d-floor.md)
 19. ~~Weekly plan by e-mail~~ — removed with the assistant's write tools (21 Nov 2026)
+20. [Plant setup — places, work centres, machines and their crews](docs/features/20-plant-setup.md)
 
 ## Validation against the workbook
 The pure logic is checked cell-for-cell against the workbook's own computed sheets:
