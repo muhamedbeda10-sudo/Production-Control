@@ -85,5 +85,5 @@ export function PlannerFrame({ src }: { src: string }) {
     };
   }, []);
 
-  return <iframe ref={ref} src={first} title="Planning" className="planner-frame block w-full bg-surface border rounded-xl" />;
+  return <iframe ref={ref} src={first} title="Planning" className="planner-frame block w-full" />;
 }
