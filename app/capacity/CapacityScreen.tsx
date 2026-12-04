@@ -51,6 +51,8 @@ export function CapacityScreen({ data, canManage }: { data: CapacityData; canMan
 function DailyPanel({ data }: { data: CapacityData }) {
   const [view, setView] = useState<DailyView>(data.daily);
   const [mix, setMix] = useState<MixLine[]>(data.daily.mix);
+  // the figures as typed, so a decimal ("0.") or a cleared field can be entered; read on Work it out
+  const [typed, setTyped] = useState<string[]>(() => data.daily.mix.map((m) => String(m.qty)));
   const [kva, setKva] = useState<string>(String(data.daily.trKva ?? ""));
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
@@ -60,8 +62,9 @@ function DailyPanel({ data }: { data: CapacityData }) {
   function recalc() {
     start(async () => {
       const k = Number(kva);
-      const res = await readDaily(mix.map((m) => ({ ...m, kva: m.line === "TR" && k > 0 ? k : m.kva })), k > 0 ? k : null);
-      if (res.ok) { setView(res.view); setMsg(null); } else setMsg({ ok: false, text: res.error });
+      const next = mix.map((m, i) => ({ ...m, qty: Math.max(0, Number(typed[i].replace(",", ".")) || 0), kva: m.line === "TR" && k > 0 ? k : m.kva }));
+      const res = await readDaily(next, k > 0 ? k : null);
+      if (res.ok) { setView(res.view); setMix(next); setTyped(next.map((m) => String(m.qty))); setMsg(null); } else setMsg({ ok: false, text: res.error });
     });
   }
 
@@ -88,8 +91,8 @@ function DailyPanel({ data }: { data: CapacityData }) {
               <legend className="text-[11px] font-bold text-muted uppercase tracking-wide">{lineName(l)}</legend>
               {mix.map((m, i) => m.line !== l ? null : (
                 <Field key={`${m.line}-${m.code}`} label={m.code}>
-                  <input className="w-16 px-2 py-1 text-sm" inputMode="decimal" value={String(m.qty)} aria-label={`${m.code} a day`}
-                    onChange={(e) => setMix(mix.map((x, j) => (j === i ? { ...x, qty: Math.max(0, Number(e.target.value) || 0) } : x)))} />
+                  <input className="w-16 px-2 py-1 text-sm" inputMode="decimal" value={typed[i]} aria-label={`${m.code} a day`}
+                    onChange={(e) => setTyped(typed.map((x, j) => (j === i ? e.target.value : x)))} />
                 </Field>
               ))}
             </fieldset>
@@ -121,7 +124,7 @@ function DailyPanel({ data }: { data: CapacityData }) {
                 <tr key={`${i.line}-${i.code}`} className="border-t">
                   <td className="p-1.5"><b>{i.code}</b> <span className="text-xs text-muted">{lineName(i.line)} · {i.name}</span></td>
                   <td className="p-1.5 text-right">{fmt(i.target)}</td>
-                  <td className={`p-1.5 text-right font-semibold ${i.expected < i.target ? "text-bad-fg" : ""}`}>{fmt(i.expected)}</td>
+                  <td className={`p-1.5 text-right font-semibold ${i.expected !== null && i.expected < i.target ? "text-bad-fg" : ""}`}>{i.expected === null ? <span className="text-xs text-warn-fg font-normal">not costed</span> : fmt(i.expected)}</td>
                   <td className="p-1.5 text-right">{fmt(i.maxAlone)}</td>
                   <td className="p-1.5 text-xs text-muted">{i.limitedBy ?? "—"}</td>
                 </tr>

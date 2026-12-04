@@ -17,6 +17,7 @@
 // Deterministic: the same model and demand give the same answer.
 
 import { isFridayISO, parseISODate, toISODate } from "./dates";
+import { cleanPlanWeek } from "./planWeek";
 
 export const CAP_POOLS = ["Cut", "Welding", "ShotBlast", "Painting", "Punching", "Bending", "PaintingLV"] as const;
 export type CapPool = (typeof CAP_POOLS)[number];
@@ -362,8 +363,9 @@ export interface ItemDaily {
   code: string;
   name: string;
   target: number;
-  /** What the day's mix lets it make: its target held back by its busiest resource. */
-  expected: number;
+  /** What the day's mix lets it make: its target held back by its busiest
+   *  resource; null when none of its route is in the setup (not costed). */
+  expected: number | null;
   /** The most a day of it alone, and the resource that stops it. */
   maxAlone: number | null;
   limitedBy: string | null;
@@ -416,8 +418,10 @@ export function dailyCapacity(model: CapModel, mix: MixLine[]): DailyResult {
     const di = demands.findIndex((d) => d.line === i.line && d.code === i.code);
     let worst = 1;
     if (di >= 0) for (const k of loaded.perDemand[di].keys()) { const u = utilOf.get(k); if (u === null) worst = Infinity; else if (u !== undefined) worst = Math.max(worst, u); }
+    const costed = di < 0 || loaded.perDemand[di].size > 0;
     const alone = maxOf(model, [{ ref: "alone", line: i.line, code: i.code, kva: m?.kva ?? null, fg: m?.fg ?? null, qty: 1 }]);
-    return { line: i.line, code: i.code, name: i.name, target, expected: Number.isFinite(worst) ? Math.floor((target / worst) * 10) / 10 : 0, maxAlone: alone.max, limitedBy: alone.by };
+    const expected = !costed ? null : Number.isFinite(worst) ? Math.floor((target / worst) * 10) / 10 : 0;
+    return { line: i.line, code: i.code, name: i.name, target, expected, maxAlone: alone.max, limitedBy: alone.by };
   });
   const lines = [...new Set(model.items.filter((i) => i.active).map((i) => i.line))];
   const complete = lines.map((line) => {
@@ -432,6 +436,9 @@ export function dailyCapacity(model: CapModel, mix: MixLine[]): DailyResult {
 }
 
 // ---- loading orders ----
+
+/** A finish further out than this many working days (about ten years) is given no date. */
+export const MAX_FINISH_DAYS = 3000;
 
 /** The working days from a day on: the plant works every day but Friday. */
 export function workDays(startISO: string, count: number): string[] {
@@ -451,8 +458,11 @@ export interface OrderLoad {
   items: string[];
   /** Hours it puts on the bottleneck. */
   bottleneckHours: number;
-  /** The working day (1-based) its last stage is reached; null when a stage has no capacity. */
+  /** The working day (1-based) its last stage is reached; null when a stage
+   *  has no capacity or nothing of it is costed. */
   finishDay: number | null;
+  /** None of its items has a route in the setup: no finish day can be given. */
+  uncosted: boolean;
   finishISO: string | null;
   /** Inside the horizon. */
   fits: boolean;
@@ -469,6 +479,8 @@ export interface SimResult {
   orders: OrderLoad[];
   overflow: string[];
   late: string[];
+  /** Orders none of whose items the setup can cost — no date can be promised. */
+  uncosted: string[];
   noCapacity: string[];
   warnings: string[];
   gaps: CapGap[];
@@ -486,8 +498,9 @@ export function simulateLoad(model: CapModel, demands: CapDemand[], startISO: st
   const cum = new Map<string, number>();
   const byRef = new Map<string, OrderLoad & { lastDay: number; blocked: boolean }>();
   demands.forEach((d, i) => {
-    const o = byRef.get(d.ref) ?? { ref: d.ref, items: [], bottleneckHours: 0, finishDay: null, finishISO: null, fits: false, dueISO: dueByRef[d.ref] ?? null, late: false, lastDay: 0, blocked: false };
+    const o = byRef.get(d.ref) ?? { ref: d.ref, items: [], bottleneckHours: 0, finishDay: null, finishISO: null, uncosted: true, fits: false, dueISO: dueByRef[d.ref] ?? null, late: false, lastDay: 0, blocked: false };
     if (!o.items.includes(d.code)) o.items.push(d.code);
+    if (loaded.perDemand[i].size > 0) o.uncosted = false;
     for (const [k, min] of loaded.perDemand[i]) {
       const r = loaded.resources.get(k)!;
       const c = (cum.get(k) ?? 0) + min;
@@ -498,17 +511,23 @@ export function simulateLoad(model: CapModel, demands: CapDemand[], startISO: st
     }
     byRef.set(d.ref, o);
   });
-  const orders: OrderLoad[] = [...byRef.values()].map(({ lastDay, blocked, ...o }) => {
-    const finishDay = blocked ? null : Math.max(1, lastDay);
-    const fits = finishDay !== null && finishDay <= days.length;
-    const finishISO = finishDay !== null ? (workDays(startISO, finishDay).at(-1) ?? null) : null;
-    const late = o.dueISO !== null && (finishISO === null || finishISO > o.dueISO);
-    return { ...o, finishDay, finishISO, fits, late };
+  const finishes = [...byRef.values()].map((o) => ({ o, finishDay: o.blocked || o.uncosted ? null : Math.max(1, o.lastDay) }));
+  // the calendar is walked once, and never past MAX_FINISH_DAYS: a tiny capacity
+  // can put a finish millions of days out, which is "no date" all the same
+  const calendar = workDays(startISO, Math.min(MAX_FINISH_DAYS, Math.max(days.length, ...finishes.map((f) => f.finishDay ?? 0))));
+  const orders: OrderLoad[] = finishes.map(({ o, finishDay }) => {
+    const finishISO = finishDay !== null ? (calendar[finishDay - 1] ?? null) : null;
+    return {
+      ref: o.ref, items: o.items, bottleneckHours: o.bottleneckHours, dueISO: o.dueISO, uncosted: o.uncosted, finishDay, finishISO,
+      fits: finishDay !== null && finishDay <= days.length,
+      late: !o.uncosted && o.dueISO !== null && (finishISO === null || finishISO > o.dueISO),
+    };
   });
   return {
     days, resources, bottleneck, orders,
-    overflow: orders.filter((o) => !o.fits).map((o) => o.ref),
+    overflow: orders.filter((o) => !o.fits && !o.uncosted).map((o) => o.ref),
     late: orders.filter((o) => o.late).map((o) => o.ref),
+    uncosted: orders.filter((o) => o.uncosted).map((o) => o.ref),
     noCapacity: noCapacity(rows), warnings: loaded.warnings, gaps: loaded.gaps,
   };
 }
@@ -554,6 +573,22 @@ export function lvItemCode(o: { mbKind: string | null; product: string | null })
   if (/\bFP\b|FEEDER/.test(p)) return "FP";
   if (/USS|LSS|PSS|SUB/.test(p)) return "USS";
   return null;
+}
+
+/** An open LV order as the planner loads it: what each stage still has to
+ *  do of it (the tracker's state off the Daily log), so a box already
+ *  punched loads only bending and painting. Null when it maps to no item. */
+export function lvOrderDemand(o: {
+  mo: string; mbKind: string | null; product: string | null; fgCode: string | null; remaining: number;
+  state: { required: number; punch: number; bend: number; paint: number };
+}): CapDemand | null {
+  const code = lvItemCode(o);
+  if (!code) return null;
+  const left = (done: number) => Math.max(0, o.state.required - done);
+  return {
+    ref: o.mo, line: "LV", code, kva: null, fg: o.fgCode, qty: o.remaining,
+    qtyByPool: { Punching: left(o.state.punch), Bending: left(o.state.bend), PaintingLV: left(o.state.paint) },
+  };
 }
 
 // ---- gaps of the setup ----
@@ -640,7 +675,7 @@ export function parseSimInput(raw: unknown, todayISO: string): SimInput | string
     const fg = typeof w?.fg === "string" && w.fg.trim() ? w.fg.trim() : null;
     whatIf.push({ line, code, qty, kva: parseKva(w?.kva as string | number | null), fg });
   }
-  const planWeek = typeof o.planWeek === "string" && o.planWeek.trim() ? o.planWeek.trim() : null;
+  const planWeek = cleanPlanWeek(o.planWeek);
   return { lines, planWeek, urgentOnly: o.urgentOnly === true, mos, whatIf, whatIfFirst: o.whatIfFirst === true, startISO, days };
 }
 
@@ -656,9 +691,12 @@ export function whatIfDemands(w: WhatIfOrder[]): CapDemand[] {
 
 // ---- the Setup view's checks (the form and its action say the same) ----
 
-/** A number out of a form field: null when blank, NaN when it is not one in [min, max]. */
+/** A number out of a form field: null when blank, NaN when it is not one in
+ *  [min, max]. Commas in groups of three are thousands ("1,200" = 1200, as
+ *  parseKva reads them); a lone other comma is a decimal point ("2,5" = 2.5). */
 export function readCapNumber(raw: string, min: number, max: number): number | null {
-  const s = raw.trim().replace(",", ".");
+  const t = raw.trim();
+  const s = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, "") : t.replace(",", ".");
   if (s === "") return null;
   const n = Number(s);
   return Number.isFinite(n) && n >= min && n <= max ? Math.round(n * 1000) / 1000 : NaN;

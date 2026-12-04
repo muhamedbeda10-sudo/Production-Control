@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   dailyCapacity, labourHoursPerDay, lvItemCode, machineHoursPerDay, parseKva, parseSimInput, routeFor, setupGaps, simulateLoad, whatIfDemands, stepRefusal, machineCapRefusal, readCapNumber, loadTone,
-  trOrderDemands, workDays, type CapItemIn, type CapMachineIn, type CapModel, type CapStepIn,
+  trOrderDemands, workDays, lvOrderDemand, type CapItemIn, type CapMachineIn, type CapModel, type CapStepIn,
 } from "./capacity";
 
 const machine = (over: Partial<CapMachineIn>): CapMachineIn => ({
@@ -109,6 +109,11 @@ describe("dailyCapacity", () => {
     expect(r.complete[0]).toEqual({ line: "TR", maxPerDay: 25, limitedBy: "Welders (TR)" });
   });
 
+  it("an item with no route in the setup is not costed, not its full target", () => {
+    const r = dailyCapacity(model([item({ steps: [] })]), [{ line: "TR", code: "TN", qty: 30 }]);
+    expect(r.items[0].expected).toBeNull();
+  });
+
   it("one setup a day for each item, and the most alone after it", () => {
     const one = item({ steps: [step({ workCenterId: 1, machineCodes: "B4-10", runMin: 10, setupMin: 10, manMin: 0 })] });
     const r = dailyCapacity(model([one]), [{ line: "TR", code: "TN", qty: 30 }]);
@@ -156,9 +161,21 @@ describe("simulateLoad", () => {
     expect(r.orders[0]).toMatchObject({ finishDay: null, fits: false });
   });
 
-  it("an unknown item is a gap", () => {
-    const r = simulateLoad(model([]), [{ ref: "W1", line: "LV", code: "USS", kva: null, fg: null, qty: 1 }], "2026-12-05", 6);
+  it("an unknown item is a gap, and an order with nothing costed gets no date", () => {
+    const r = simulateLoad(model([]), [{ ref: "W1", line: "LV", code: "USS", kva: null, fg: null, qty: 1 }], "2026-12-05", 6, { W1: "2026-12-06" });
     expect(r.gaps).toEqual([{ ref: "W1", item: "LV USS", why: "no such item in the capacity setup" }]);
+    expect(r.orders[0]).toMatchObject({ uncosted: true, finishDay: null, finishISO: null, fits: false, late: false });
+    expect(r.uncosted).toEqual(["W1"]);
+    expect(r.overflow).toEqual([]);
+  });
+
+  it("a finish years out is given no date, without walking the calendar to it", () => {
+    const m = model([item({ steps: [step({ labourPool: "Cut", manMin: 60 })] })]);
+    m.labour[0] = { ...m.labour[0], mhPerDay: 0.01 };
+    const t = Date.now();
+    const r = simulateLoad(m, [{ ref: "MO-1", line: "TR", code: "TN", kva: 500, fg: null, qty: 100000 }], "2026-12-05", 6, { "MO-1": "2026-12-10" });
+    expect(Date.now() - t).toBeLessThan(1000);
+    expect(r.orders[0]).toMatchObject({ finishDay: 10_000_000, finishISO: null, fits: false, late: true });
   });
 });
 
@@ -202,7 +219,19 @@ describe("setupGaps", () => {
   });
 });
 
+describe("lvOrderDemand", () => {
+  it("loads each stage with what it still has to do of the order", () => {
+    const d = lvOrderDemand({ mo: "LV-1", mbKind: "S", product: "Meter box", fgCode: null, remaining: 300, state: { required: 300, punch: 300, bend: 100, paint: 0 } });
+    expect(d).toMatchObject({ ref: "LV-1", code: "SMB", qty: 300, qtyByPool: { Punching: 0, Bending: 200, PaintingLV: 300 } });
+    expect(lvOrderDemand({ mo: "LV-2", mbKind: null, product: "Cable", fgCode: null, remaining: 5, state: { required: 5, punch: 0, bend: 0, paint: 0 } })).toBeNull();
+  });
+});
+
 describe("parseSimInput / whatIfDemands", () => {
+  it("tidies the plan week as the Plan Tracker does", () => {
+    expect((parseSimInput({ planWeek: "w2" }, "2026-12-05") as { planWeek: string }).planWeek).toBe("WEEK 2");
+    expect((parseSimInput({ planWeek: "-" }, "2026-12-05") as { planWeek: null }).planWeek).toBeNull();
+  });
   it("defaults to both lines, today and a week", () => {
     expect(parseSimInput({}, "2026-12-05")).toEqual({ lines: ["TR", "LV"], planWeek: null, urgentOnly: false, mos: [], whatIf: [], whatIfFirst: false, startISO: "2026-12-05", days: 6 });
   });
@@ -239,6 +268,8 @@ describe("setup checks", () => {
   it("reads numbers off a form", () => {
     expect(readCapNumber("", 0, 10)).toBeNull();
     expect(readCapNumber("2,5", 0, 10)).toBe(2.5);
+    expect(readCapNumber("1,200", 0, 5000)).toBe(1200);
+    expect(readCapNumber("1,200.5", 0, 5000)).toBe(1200.5);
     expect(readCapNumber("11", 0, 10)).toBeNaN();
   });
   it("tones a load", () => {

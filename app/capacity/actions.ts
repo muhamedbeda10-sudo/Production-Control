@@ -63,7 +63,11 @@ export async function saveScenario(name: string, raw: unknown): Promise<CapActio
   if (typeof input === "string") return { ok: false, error: input };
   const sim = await runSimulation(input);
   const { input: used, ...result } = sim;
-  await prisma.capScenario.create({ data: { name: n, input: JSON.parse(JSON.stringify(used)), result: JSON.parse(JSON.stringify(result)), createdBy: guard.user?.name ?? null } });
+  try {
+    await prisma.capScenario.create({ data: { name: n, input: JSON.parse(JSON.stringify(used)), result: JSON.parse(JSON.stringify(result)), createdBy: guard.user?.name ?? null } });
+  } catch (e) {
+    return { ok: false, error: userMessage(e, "save the simulation") };
+  }
   revalidatePath(PATH);
   return { ok: true };
 }
@@ -110,7 +114,11 @@ export async function saveLabour(fd: FormData): Promise<CapActionResult> {
   const mh = readCapNumber(text(fd, "mhPerDay"), 0, 5000);
   if (Number.isNaN(mh)) return { ok: false, error: "Man-hours a day: a number from 0 to 5000, or blank to measure them." };
   const note = text(fd, "note").slice(0, 300) || null;
-  await prisma.capLabour.upsert({ where: { pool }, create: { pool, mhPerDay: mh, note }, update: { mhPerDay: mh, note } });
+  try {
+    await prisma.capLabour.upsert({ where: { pool }, create: { pool, mhPerDay: mh, note }, update: { mhPerDay: mh, note } });
+  } catch (e) {
+    return { ok: false, error: userMessage(e, "save the labour pool") };
+  }
   revalidatePath(PATH);
   return { ok: true };
 }
@@ -124,7 +132,11 @@ export async function saveItem(fd: FormData): Promise<CapActionResult> {
   if (target === null || Number.isNaN(target)) return { ok: false, error: "Target a day: a number from 0." };
   const name = text(fd, "name").slice(0, 120);
   if (!name) return { ok: false, error: "Enter the item's name." };
-  await prisma.capItem.update({ where: { id }, data: { targetPerDay: target, name, active: text(fd, "active") !== "false" } });
+  try {
+    await prisma.capItem.update({ where: { id }, data: { targetPerDay: target, name, active: text(fd, "active") !== "false" } });
+  } catch (e) {
+    return { ok: false, error: userMessage(e, "save the item") };
+  }
   revalidatePath(PATH);
   return { ok: true };
 }

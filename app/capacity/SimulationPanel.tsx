@@ -50,6 +50,9 @@ function toInput(f: Form) {
   };
 }
 
+/** A saved simulation's inputs to run again: a start already past moves to today. */
+const reopened = (i: Partial<SimInput>, today: string): Partial<SimInput> => ({ ...i, startISO: i.startISO && i.startISO > today ? i.startISO : today });
+
 function fromInput(i: Partial<SimInput>, today: string): Form {
   return {
     tr: i.lines?.includes("TR") ?? true,
@@ -81,8 +84,10 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
     });
   }
   function save() {
+    if (!sim) return;
     start(async () => {
-      const r = await saveScenario(name, toInput(form));
+      // the inputs of the result on screen, not the form as it may have been edited since
+      const r = await saveScenario(name, sim.input);
       setMsg(r.ok ? { ok: true, text: `Saved "${name.trim()}".` } : { ok: false, text: r.error ?? "Failed." });
       if (r.ok) { setName(""); router.refresh(); }
     });
@@ -155,7 +160,7 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
 
       {sim && <SimResultView sim={sim} />}
 
-      <SectionCard icon={CalendarClock} title="Saved simulations" description="Open one to load its inputs again — the plant's figures and the orders are read again when it runs.">
+      <SectionCard icon={CalendarClock} title="Saved simulations" description="Use one to load its inputs again, from today if its start has passed — the plant's figures and the orders are read again when it runs.">
         {scenarios.length === 0 ? <EmptyState compact icon={CalendarClock} title="None saved yet" /> : (
           <ul className="divide-y">
             {scenarios.map((s) => {
@@ -165,7 +170,7 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
                   <span className="font-semibold text-sm min-w-0 break-words">{s.name}</span>
                   <span className="text-xs text-muted">{s.createdAt.slice(0, 10)}{s.createdBy ? ` · ${s.createdBy}` : ""} · {r.orders?.length ?? 0} orders · {r.late?.length ?? 0} late · {r.overflow?.length ?? 0} past the horizon{r.bottleneck ? ` · bottleneck ${r.bottleneck.label}` : ""}</span>
                   <span className="ms-auto flex gap-1">
-                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setForm(fromInput((s.input ?? {}) as Partial<SimInput>, today)); setSim(null); }}>Use</button>
+                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setForm(fromInput(reopened((s.input ?? {}) as Partial<SimInput>, today), today)); setSim(null); }}>Use</button>
                     {canManage && <button type="button" className="btn btn-sm btn-ghost" aria-label={`Delete ${s.name}`} disabled={pending} onClick={() => remove(s.id)}><Trash2 size={14} /></button>}
                   </span>
                 </li>
@@ -184,7 +189,7 @@ function SimResultView({ sim }: { sim: SimView }) {
     <>
       <KpiStrip label="The simulation" tight>
         <Kpi label="Orders" value={sim.orders.length} />
-        <Kpi label="Done in the horizon" value={sim.orders.length - sim.overflow.length} tone="text-ok-fg" sub={`by ${sim.days.at(-1) ?? "—"}`} />
+        <Kpi label="Done in the horizon" value={sim.orders.filter((o) => o.fits).length} tone="text-ok-fg" sub={`by ${sim.days.at(-1) ?? "—"}`} />
         <Kpi label="Past the horizon" value={sim.overflow.length} tone={sim.overflow.length ? "text-bad-fg" : ""} />
         <Kpi label="Late" value={sim.late.length} tone={sim.late.length ? "text-bad-fg" : ""} sub="done after their first oven day in the weekly plans" />
         <Kpi label="Bottleneck" value={sim.bottleneck ? pct(sim.bottleneck.util) : "—"} sub={sim.bottleneck?.label ?? "nothing loaded"} tone={sim.bottleneck && (sim.bottleneck.util ?? 0) > 1 ? "text-bad-fg" : ""} />
@@ -214,7 +219,7 @@ function SimResultView({ sim }: { sim: SimView }) {
                   <td className="p-1.5 whitespace-nowrap">{o.dueISO ?? "—"}</td>
                   <td className="p-1.5 text-right">{fmt(o.bottleneckHours)}</td>
                   <td className="p-1.5">
-                    {o.finishDay === null ? <span className="pill pill-bad">No capacity</span> : o.late ? <span className="pill pill-bad">Late</span> : !o.fits ? <span className="pill pill-warn">Past horizon</span> : <span className="pill pill-ok">On time</span>}
+                    {o.uncosted ? <span className="pill pill-warn">Not costed</span> : o.finishDay === null ? <span className="pill pill-bad">No capacity</span> : o.late ? <span className="pill pill-bad">Late</span> : !o.fits ? <span className="pill pill-warn">Past horizon</span> : <span className="pill pill-ok">On time</span>}
                   </td>
                 </tr>
               ))}
@@ -222,10 +227,11 @@ function SimResultView({ sim }: { sim: SimView }) {
           </table>
         </div>
       </SectionCard>
-      {(sim.warnings.length > 0 || sim.gaps.length > 0 || sim.skipped.length > 0 || sim.noCapacity.length > 0) && (
+      {(sim.warnings.length > 0 || sim.gaps.length > 0 || sim.skipped.length > 0 || sim.noCapacity.length > 0 || sim.uncosted.length > 0) && (
         <SectionCard icon={TriangleAlert} title="Notes" description="What the figures above stand on">
           <ul className="text-sm list-disc ps-5 space-y-0.5">
             {sim.noCapacity.length > 0 && <li className="text-bad-fg">No capacity known for: {sim.noCapacity.join(", ")} — set it on Setup.</li>}
+            {sim.uncosted.length > 0 && <li className="text-warn-fg">Not costed, none of their items has a route on Setup — no date can be promised: {sim.uncosted.join(", ")}</li>}
             {sim.skipped.length > 0 && <li>Left out, no capacity item for their product: {sim.skipped.join(", ")}</li>}
             {sim.warnings.map((w) => <li key={w}>{w}</li>)}
             {sim.gaps.map((g, i) => <li key={i}>{g.ref} {g.item}: {g.why}</li>)}

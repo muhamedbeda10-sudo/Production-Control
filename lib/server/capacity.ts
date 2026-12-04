@@ -4,10 +4,11 @@ import { factoryDayISO, factoryToday, toISODate } from "@/lib/domain/dates";
 import { SHEET_ITEMS, isPaintExempt, itemEligible, ospOf, parseExcludedItems } from "@/lib/domain/constants";
 import { LEGACY_SECTION, WORKER_SECTIONS } from "@/lib/domain/workerSections";
 import {
-  CAP_POOLS, dailyCapacity, lvItemCode, parseKva, setupGaps, simulateLoad, trOrderDemands, whatIfDemands,
+  CAP_POOLS, dailyCapacity, lvOrderDemand, parseKva, setupGaps, simulateLoad, trOrderDemands, whatIfDemands,
   type CapDemand, type CapModel, type DailyResult, type MixLine, type SimInput, type SimResult,
 } from "@/lib/domain/capacity";
 import { canSeePath } from "@/lib/domain/tabs";
+import { planWeekMatches } from "@/lib/domain/planWeek";
 import { getCurrentUser, hiddenTabsOf } from "./auth";
 import { getSettings } from "./data";
 import { planningKeyOk } from "./planningKey";
@@ -119,7 +120,7 @@ async function openOrderDemands(input: SimInput): Promise<{ demands: CapDemand[]
   const demands: CapDemand[] = [];
   const skipped: string[] = [];
   const pass = (o: { mo: string; urgent: boolean; planWeek?: string | null }) =>
-    (input.mos.length === 0 || input.mos.includes(o.mo)) && (!input.urgentOnly || o.urgent) && (!input.planWeek || (o.planWeek ?? "").toUpperCase().includes(input.planWeek.toUpperCase()));
+    (input.mos.length === 0 || input.mos.includes(o.mo)) && (!input.urgentOnly || o.urgent) && (!input.planWeek || planWeekMatches(o.planWeek, input.planWeek));
   const rank = (o: { priority: boolean; urgent: boolean }) => (o.priority ? 0 : 2) + (o.urgent ? 0 : 1);
 
   if (input.lines.includes("TR")) {
@@ -142,9 +143,9 @@ async function openOrderDemands(input: SimInput): Promise<{ demands: CapDemand[]
     const rows = (await getLvTracker()).filter((r) => r.status === "open" && !r.hold.onHold && r.remaining > 0 && pass(r));
     const sorted = rows.map((o, i) => ({ o, i })).sort((a, b) => rank(a.o) - rank(b.o) || a.i - b.i).map((x) => x.o);
     for (const r of sorted) {
-      const code = lvItemCode({ mbKind: r.mbKind, product: r.product });
-      if (!code) { skipped.push(`${r.mo} (${r.product ?? "no product"})`); continue; }
-      demands.push({ ref: r.mo, line: "LV", code, kva: null, fg: r.fgCode, qty: r.remaining });
+      const d = lvOrderDemand(r);
+      if (d) demands.push(d);
+      else skipped.push(`${r.mo} (${r.product ?? "no product"})`);
     }
   }
   const dueAll = await loadFirstDueAll();
