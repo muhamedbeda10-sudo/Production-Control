@@ -8,7 +8,8 @@
 //
 // Pure rules only: the reads and writes are lib/server/productionDesk.ts.
 
-import { ITEMS, itemPartCode } from "./constants";
+import { DELIVERED_STAGE, ITEMS, applicableItems, isPaintExempt, itemPartCode, type ItemRuleFields } from "./constants";
+import { LV_ITEM } from "./lv";
 import { parseISODate } from "./dates";
 import { spreadOverGroup } from "./groupSpread";
 import { SHIFT_REQUIRED, recordShift } from "./recordingSlot";
@@ -184,4 +185,26 @@ export function readDeskInput(raw: Record<string, unknown>): DeskInput | string 
     mo: clean(raw.mo, 80) || null,
     note: clean(raw.note, 500) || null,
   };
+}
+
+// ---- the Daily log ledger the tracker reads ----
+
+/** The ledger's stage (HandoverEntry.dept) a desk stage's whole units land
+ *  on. A transformer's Fabrication is done once it is bent — its cutting
+ *  stays with the parts; an LV panel's cutting is its punching, and it is
+ *  never welded or shot blasted. Null: the stage has no ledger column. */
+export function ledgerDeptOf(stage: OpeningStage, line: "TR" | "LV"): string | null {
+  if (line === "TR") return ({ Cut: null, Bend: "Cut", Weld: "Welding", ShotBlast: "ShotBlast", Paint: "Painting", Delivered: DELIVERED_STAGE } as const)[stage];
+  return ({ Cut: "Punching", Bend: "Bending", Weld: null, ShotBlast: null, Paint: "Painting", Delivered: DELIVERED_STAGE } as const)[stage];
+}
+
+/** The ledger rows N whole units of an order at a desk stage make: one per
+ *  component of a transformer (those it has; the core is never painted), the
+ *  panel (PNL) of an LV order. Empty when the stage has no ledger column. */
+export function deskLedgerRows(stage: OpeningStage, order: ItemRuleFields & { line: string }): { dept: string; item: string }[] {
+  const line = order.line === "LV" ? "LV" : "TR";
+  const dept = ledgerDeptOf(stage, line);
+  if (!dept) return [];
+  if (line === "LV") return [{ dept, item: LV_ITEM }];
+  return applicableItems(order).filter((item) => !(dept === "Painting" && isPaintExempt(item))).map((item) => ({ dept, item }));
 }
