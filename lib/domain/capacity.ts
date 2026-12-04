@@ -18,8 +18,11 @@
 
 import { isFridayISO, parseISODate, toISODate } from "./dates";
 import { cleanPlanWeek } from "./planWeek";
+import type { WorkerDept } from "./workerSections";
+import { mbKindOfProduct, type MbKind } from "./meterBox";
 
-export const CAP_POOLS = ["Cut", "Welding", "ShotBlast", "Painting", "Punching", "Bending", "PaintingLV"] as const;
+/** The labour pools: the worker departments the capacity counts (no leak test, no LV welding). */
+export const CAP_POOLS = ["Cut", "Welding", "ShotBlast", "Painting", "Punching", "Bending", "PaintingLV"] as const satisfies readonly WorkerDept[];
 export type CapPool = (typeof CAP_POOLS)[number];
 export const CAP_POOL_LABEL: Record<CapPool, string> = {
   Cut: "Fabrication people (TR)",
@@ -33,6 +36,8 @@ export const CAP_POOL_LABEL: Record<CapPool, string> = {
 export function isCapPool(x: unknown): x is CapPool {
   return typeof x === "string" && (CAP_POOLS as readonly string[]).includes(x);
 }
+/** A pool's name as the screens show it. */
+export const poolLabel = (pool: string): string => (isCapPool(pool) ? CAP_POOL_LABEL[pool] : pool);
 
 export const CONFIDENCES = ["High", "Medium", "Low"] as const;
 export type Confidence = (typeof CONFIDENCES)[number];
@@ -177,7 +182,7 @@ function machineGroup(model: CapModel, centerId: number, codes: string[]): CapRe
 
 function labourPool(model: CapModel, pool: string): CapResource {
   const { hours, basis } = labourHoursPerDay(model.labour.find((l) => l.pool === pool));
-  return { key: poolKey(pool), kind: "labour", label: isCapPool(pool) ? CAP_POOL_LABEL[pool] : pool, machines: [], hoursPerDay: r2(hours), basis };
+  return { key: poolKey(pool), kind: "labour", label: poolLabel(pool), machines: [], hoursPerDay: r2(hours), basis };
 }
 
 // ---- a step's cost ----
@@ -452,6 +457,10 @@ export function workDays(startISO: string, count: number): string[] {
   return out;
 }
 
+/** Where a loaded order stands: none of it costed, a stage with no capacity,
+ *  done after its promised day, done after the horizon, or on time. */
+export type OrderState = "uncosted" | "noCapacity" | "late" | "pastHorizon" | "onTime";
+
 export interface OrderLoad {
   ref: string;
   /** Its items, as the screen lists them. */
@@ -470,6 +479,7 @@ export interface OrderLoad {
   dueISO: string | null;
   /** Done after its promised day — or never, with a promised day. */
   late: boolean;
+  state: OrderState;
 }
 
 export interface SimResult {
@@ -496,9 +506,10 @@ export function simulateLoad(model: CapModel, demands: CapDemand[], startISO: st
   const resources = rows.map((r) => ({ ...r, daysNeeded: r.hoursPerDay > 0 ? Math.round((r.loadHours / r.hoursPerDay) * 10) / 10 : r.loadHours > 0 ? null : 0 }));
   const bottleneck = bottleneckOf(rows);
   const cum = new Map<string, number>();
-  const byRef = new Map<string, OrderLoad & { lastDay: number; blocked: boolean }>();
+  type Acc = Pick<OrderLoad, "ref" | "items" | "bottleneckHours" | "dueISO" | "uncosted"> & { lastDay: number; blocked: boolean };
+  const byRef = new Map<string, Acc>();
   demands.forEach((d, i) => {
-    const o = byRef.get(d.ref) ?? { ref: d.ref, items: [], bottleneckHours: 0, finishDay: null, finishISO: null, uncosted: true, fits: false, dueISO: dueByRef[d.ref] ?? null, late: false, lastDay: 0, blocked: false };
+    const o: Acc = byRef.get(d.ref) ?? { ref: d.ref, items: [], bottleneckHours: 0, dueISO: dueByRef[d.ref] ?? null, uncosted: true, lastDay: 0, blocked: false };
     if (!o.items.includes(d.code)) o.items.push(d.code);
     if (loaded.perDemand[i].size > 0) o.uncosted = false;
     for (const [k, min] of loaded.perDemand[i]) {
@@ -517,11 +528,10 @@ export function simulateLoad(model: CapModel, demands: CapDemand[], startISO: st
   const calendar = workDays(startISO, Math.min(MAX_FINISH_DAYS, Math.max(days.length, ...finishes.map((f) => f.finishDay ?? 0))));
   const orders: OrderLoad[] = finishes.map(({ o, finishDay }) => {
     const finishISO = finishDay !== null ? (calendar[finishDay - 1] ?? null) : null;
-    return {
-      ref: o.ref, items: o.items, bottleneckHours: o.bottleneckHours, dueISO: o.dueISO, uncosted: o.uncosted, finishDay, finishISO,
-      fits: finishDay !== null && finishDay <= days.length,
-      late: !o.uncosted && o.dueISO !== null && (finishISO === null || finishISO > o.dueISO),
-    };
+    const fits = finishDay !== null && finishDay <= days.length;
+    const late = !o.uncosted && o.dueISO !== null && (finishISO === null || finishISO > o.dueISO);
+    const state: OrderState = o.uncosted ? "uncosted" : finishDay === null ? "noCapacity" : late ? "late" : fits ? "onTime" : "pastHorizon";
+    return { ref: o.ref, items: o.items, bottleneckHours: o.bottleneckHours, dueISO: o.dueISO, uncosted: o.uncosted, finishDay, finishISO, fits, late, state };
   });
   return {
     days, resources, bottleneck, orders,
@@ -564,11 +574,13 @@ export function trOrderDemands(o: { mo: string; kva: number | null; planQty: num
   return out;
 }
 
-/** The capacity item an LV order is made as: its meter-box kind, else its product. */
+const MB_ITEM: Record<MbKind, string> = { D: "DMB", S: "SMB", U: "USS" };
+
+/** The capacity item an LV order is made as: its meter-box kind (the
+ *  order's, else its product's), else its product. */
 export function lvItemCode(o: { mbKind: string | null; product: string | null }): string | null {
-  if (o.mbKind === "D") return "DMB";
-  if (o.mbKind === "S") return "SMB";
-  if (o.mbKind === "U") return "USS";
+  const kind = (o.mbKind && o.mbKind in MB_ITEM ? o.mbKind : mbKindOfProduct(o.product)) as MbKind | null;
+  if (kind) return MB_ITEM[kind];
   const p = (o.product ?? "").toUpperCase();
   if (/\bFP\b|FEEDER/.test(p)) return "FP";
   if (/USS|LSS|PSS|SUB/.test(p)) return "USS";
@@ -615,18 +627,24 @@ export function setupGaps(model: CapModel): SetupGap[] {
   const pools = new Set(model.items.flatMap((i) => (i.active ? i.steps.filter((s) => s.active).map((s) => s.labourPool) : [])));
   for (const p of pools) {
     const { basis } = labourHoursPerDay(model.labour.find((l) => l.pool === p));
-    if (basis === "none") out.push({ where: isCapPool(p) ? CAP_POOL_LABEL[p] : p, why: "no man-hours: set them, or record the shift log, or list its workers" });
+    if (basis === "none") out.push({ where: poolLabel(p), why: "no man-hours: set them, or record the shift log, or list its workers" });
   }
   // one line per place and reason
-  return out.filter((g, i) => out.findIndex((x) => x.where === g.where && x.why === g.why) === i);
+  const seen = new Set<string>();
+  return out.filter((g) => !seen.has(`${g.where}|${g.why}`) && !!seen.add(`${g.where}|${g.why}`));
 }
 
-/** How a load reads (Beda 4 Dec 2026): over its capacity red, from 85 % amber, else green. */
+/** From this share of its day a resource reads tight (amber). */
+export const LOAD_TIGHT = 0.85;
+/** Days of the shift log a labour pool's measured man-hours average over. */
+export const MEASURED_DAYS = 20;
+
+/** How a load reads (Beda 4 Dec 2026): over its capacity red, from LOAD_TIGHT amber, else green. */
 export type LoadTone = "over" | "tight" | "ok" | "none";
 export function loadTone(util: number | null): LoadTone {
   if (util === null) return "none";
   if (util > 1) return "over";
-  return util >= 0.85 ? "tight" : "ok";
+  return util >= LOAD_TIGHT ? "tight" : "ok";
 }
 
 // ---- what a simulation is asked (the screen's form, the API's body) ----
@@ -654,6 +672,24 @@ export interface SimInput {
 }
 
 export const MAX_SIM_DAYS = 60;
+
+/** The day's mix out of what the screen or a caller sent — quantities as
+ *  typed ("2,5", "1,200") or numbers; the transformers at the kVA given
+ *  ("630 kVA"), when one is. Null for no mix (the targets); the refusal as a string. */
+export function parseMix(raw: unknown, kvaRaw: unknown): { mix: MixLine[] | null; kva: number | null } | string {
+  const kva = parseKva(typeof kvaRaw === "number" || typeof kvaRaw === "string" ? kvaRaw : null);
+  if (!Array.isArray(raw) || raw.length === 0) return { mix: null, kva };
+  const mix: MixLine[] = [];
+  for (const m of raw.slice(0, 100) as Record<string, unknown>[]) {
+    if (!m || typeof m !== "object") return "Invalid mix.";
+    const code = String(m.code ?? "");
+    const qty = readCapNumber(String(m.qty ?? ""), 0, 100000) ?? 0;
+    if (Number.isNaN(qty)) return `${code} a day: a number from 0 to 100000.`;
+    const line = String(m.line ?? "");
+    mix.push({ line, code, qty, kva: line === "TR" && kva !== null ? kva : parseKva(m.kva as string | number | null), fg: m.fg ? String(m.fg) : null });
+  }
+  return { mix, kva };
+}
 
 /** A simulation's input out of what a form or a caller sent — the refusal as a string. */
 export function parseSimInput(raw: unknown, todayISO: string): SimInput | string {

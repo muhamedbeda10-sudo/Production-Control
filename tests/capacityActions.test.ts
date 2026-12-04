@@ -19,7 +19,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/server/auth", () => ({ requirePerm: h.requirePerm, getCurrentUser: vi.fn(), hiddenTabsOf: vi.fn() }));
-vi.mock("@/lib/server/capacity", () => ({ runSimulation: h.runSimulation, getDailyView: vi.fn(), todayISO: () => "2026-12-05" }));
+vi.mock("@/lib/server/capacity", () => ({ runSimulation: h.runSimulation, getDailyView: vi.fn(), canSeeCapacity: vi.fn(), todayISO: () => "2026-12-05" }));
 
 import { deleteStep, saveItem, saveLabour, saveMachineCapacity, saveScenario, saveStep } from "@/app/capacity/actions";
 
@@ -59,7 +59,7 @@ describe("capacity setup actions", () => {
   it("an item's target is a number", async () => {
     expect((await saveItem(form({ id: "3", name: "Tank", targetPerDay: "x" }))).error).toMatch(/Target/);
     expect(await saveItem(form({ id: "3", name: "Tank", targetPerDay: "30" }))).toEqual({ ok: true });
-    expect(h.prisma.capItem.update).toHaveBeenCalledWith({ where: { id: 3 }, data: { targetPerDay: 30, name: "Tank", active: true } });
+    expect(h.prisma.capItem.update).toHaveBeenCalledWith({ where: { id: 3 }, data: { targetPerDay: 30, name: "Tank" } });
   });
 
   it("a new step is checked and created on its item", async () => {

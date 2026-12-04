@@ -2,13 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { getCurrentUser, hiddenTabsOf, requirePerm } from "@/lib/server/auth";
+import { requirePerm } from "@/lib/server/auth";
 import { userMessage } from "@/lib/server/errors";
-import { canSeePath } from "@/lib/domain/tabs";
 import {
-  isCapPool, machineCapRefusal, parseSimInput, readCapNumber, splitCodes, stepRefusal, type MixLine, type StepFields,
+  isCapPool, machineCapRefusal, parseMix, parseSimInput, readCapNumber, splitCodes, stepRefusal, type StepFields,
 } from "@/lib/domain/capacity";
-import { getDailyView, runSimulation, todayISO, type DailyView, type SimView } from "@/lib/server/capacity";
+import { canSeeCapacity, getDailyView, runSimulation, todayISO, type DailyView, type SimView } from "@/lib/server/capacity";
 
 // Capacity's actions (Planning → Capacity, spec #119). Reading — the day's
 // mix and a simulation — needs the Capacity tab; changing the setup and
@@ -23,11 +22,6 @@ export interface CapActionResult {
 const KEY = "capacity.manage";
 const PATH = "/capacity";
 
-async function canRead(): Promise<boolean> {
-  const user = await getCurrentUser();
-  return !!user && canSeePath(hiddenTabsOf(user), PATH);
-}
-
 const text = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const idOf = (fd: FormData, k = "id") => {
   const n = Number(fd.get(k));
@@ -36,17 +30,15 @@ const idOf = (fd: FormData, k = "id") => {
 
 // ---- reads ----
 
-export async function readDaily(mix: MixLine[] | null, kva: number | null): Promise<{ ok: true; view: DailyView } | { ok: false; error: string }> {
-  if (!(await canRead())) return { ok: false, error: "Capacity is not open to this account." };
-  const clean = Array.isArray(mix)
-    ? mix.slice(0, 100).map((m) => ({ line: String(m.line), code: String(m.code), qty: Math.max(0, Math.min(100000, Number(m.qty) || 0)), kva: m.kva == null ? null : Number(m.kva) || null, fg: m.fg ? String(m.fg) : null }))
-    : null;
-  const k = kva !== null && Number.isFinite(kva) && kva > 0 ? kva : null;
-  return { ok: true, view: await getDailyView(clean, k) };
+export async function readDaily(mix: unknown, kva: unknown): Promise<{ ok: true; view: DailyView } | { ok: false; error: string }> {
+  if (!(await canSeeCapacity())) return { ok: false, error: "Capacity is not open to this account." };
+  const p = parseMix(mix, kva);
+  if (typeof p === "string") return { ok: false, error: p };
+  return { ok: true, view: await getDailyView(p.mix, p.kva) };
 }
 
 export async function readSimulation(raw: unknown): Promise<{ ok: true; sim: SimView } | { ok: false; error: string }> {
-  if (!(await canRead())) return { ok: false, error: "Capacity is not open to this account." };
+  if (!(await canSeeCapacity())) return { ok: false, error: "Capacity is not open to this account." };
   const input = parseSimInput(raw, todayISO());
   if (typeof input === "string") return { ok: false, error: input };
   return { ok: true, sim: await runSimulation(input) };
@@ -133,7 +125,7 @@ export async function saveItem(fd: FormData): Promise<CapActionResult> {
   const name = text(fd, "name").slice(0, 120);
   if (!name) return { ok: false, error: "Enter the item's name." };
   try {
-    await prisma.capItem.update({ where: { id }, data: { targetPerDay: target, name, active: text(fd, "active") !== "false" } });
+    await prisma.capItem.update({ where: { id }, data: { targetPerDay: target, name } });
   } catch (e) {
     return { ok: false, error: userMessage(e, "save the item") };
   }

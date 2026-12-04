@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { Cog, Pencil, Plus, Route, Trash2, TriangleAlert, Users } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
 import { Field, Note, SectionCard } from "@/components/primitives";
-import { CAP_POOLS, CAP_POOL_LABEL, CONFIDENCES, type CapItemIn, type CapStepIn } from "@/lib/domain/capacity";
+import { useConfirm } from "@/components/DataTable";
+import { CAP_POOLS, CONFIDENCES, MEASURED_DAYS, poolLabel, type CapItemIn, type CapStepIn } from "@/lib/domain/capacity";
 import { deleteStep, saveItem, saveLabour, saveMachineCapacity, saveStep, type CapActionResult } from "./actions";
 import type { CapacityData } from "./CapacityScreen";
-import { fmt, lineName } from "./parts";
+import { BASIS_LABEL, fmt, lineName, useCapWrite } from "./parts";
 
 // Setup: every figure Daily and Load orders stand on — each machine's shifts,
 // hours, overtime and availability; each labour pool's man-hours; each item's
@@ -19,21 +19,14 @@ import { fmt, lineName } from "./parts";
 type Msg = { ok: boolean; text: string } | null;
 const CONF_PILL: Record<string, string> = { High: "pill-ok", Medium: "pill-info", Low: "pill-warn" };
 
-function useSave(setMsg: (m: Msg) => void) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const run = (fn: () => Promise<CapActionResult>, done?: () => void) =>
-    start(async () => {
-      const r = await fn();
-      setMsg(r.ok ? { ok: true, text: "Saved." } : { ok: false, text: r.error ?? "Failed." });
-      if (r.ok) { done?.(); router.refresh(); }
-    });
-  return { pending, run };
-}
-
 export function SetupPanel({ data, canManage }: { data: CapacityData; canManage: boolean }) {
   const [msg, setMsg] = useState<Msg>(null);
-  const { pending, run } = useSave(setMsg);
+  const { pending, run } = useCapWrite(setMsg);
+  const [confirm, confirmDialog] = useConfirm();
+  const removeStep = async (item: CapItemIn, s: CapStepIn) => {
+    if (await confirm({ title: "Delete this step?", body: `${item.line} ${item.code} step ${s.seq} goes out of the route for good (Change history keeps it).`, confirmLabel: "Delete", danger: true }))
+      run(() => deleteStep(s.id), "Deleted.");
+  };
   const [editing, setEditing] = useState<{ item: CapItemIn; step: CapStepIn | null } | null>(null);
   const gaps = data.daily.gaps;
   const submit = (fn: (fd: FormData) => Promise<CapActionResult>) => (e: React.FormEvent<HTMLFormElement>) => {
@@ -46,6 +39,7 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
   return (
     <div className="space-y-3">
       <Note msg={msg} />
+      {confirmDialog}
       {gaps.length > 0 && (
         <SectionCard icon={TriangleAlert} title={`Gaps (${gaps.length})`} description="Figures missing or of Low confidence — the results stand on guesses there until they are given">
           <ul className="text-sm list-disc ps-5 space-y-0.5">
@@ -76,16 +70,16 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
         </ul>
       </SectionCard>
 
-      <SectionCard icon={Users} title="Labour" description="Man-hours a day of each pool: the figure set here, else the shift log's average of its last 20 days, else its active workers × the day shift's hours. Blank = measured.">
+      <SectionCard icon={Users} title="Labour" description={`Man-hours a day of each pool: the figure set here, else the shift log's average of its last ${MEASURED_DAYS} days, else its active workers × the day shift's hours. Blank = measured.`}>
         <ul className="divide-y">
           {data.labour.map((l) => (
             <li key={l.pool} className="py-2">
               <form className="flex flex-wrap items-end gap-2" onSubmit={submit(saveLabour)}>
                 <input type="hidden" name="pool" value={l.pool} />
                 <div className="min-w-0 flex-[1_1_12rem]">
-                  <div className="font-semibold text-sm">{CAP_POOL_LABEL[l.pool as keyof typeof CAP_POOL_LABEL] ?? l.pool}</div>
+                  <div className="font-semibold text-sm">{poolLabel(l.pool)}</div>
                   <div className="text-xs text-muted">
-                    <b>{fmt(l.hours)} man-h a day</b> · {l.basis === "set" ? "as set" : l.basis === "measured" ? "measured" : l.basis === "headcount" ? "head count" : "none known"} · shift log {fmt(l.measured)} · {l.headcount} workers
+                    <b>{fmt(l.hours)} man-h a day</b> · {BASIS_LABEL[l.basis]} · shift log {fmt(l.measured)} · {l.headcount} workers
                   </div>
                 </div>
                 <Field label="Set man-h"><input name="mhPerDay" className="w-20 px-2 py-1 text-sm" inputMode="decimal" defaultValue={l.mhPerDay ?? ""} disabled={!canManage} placeholder="measured" /></Field>
@@ -98,28 +92,28 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
 
       <SectionCard icon={Route} title="Items and their routes" description="Each item's daily target and the steps it goes through. Steps of one number are variants: the order's FG, else its kVA band, else the general one.">
         <div className="space-y-4">
-          {data.items.map((item) => <ItemBlock key={item.id} item={item} data={data} canManage={canManage} pending={pending} onSubmit={submit(saveItem)} onEdit={(step) => setEditing({ item, step })} onDelete={(id) => run(() => deleteStep(id))} />)}
+          {data.items.map((item) => <ItemBlock key={item.id} item={item} data={data} canManage={canManage} pending={pending} onSubmit={submit(saveItem)} onEdit={(step) => setEditing({ item, step })} onDelete={(s) => removeStep(item, s)} />)}
         </div>
       </SectionCard>
 
       {editing && (
         <StepModal item={editing.item} step={editing.step} data={data} pending={pending}
           onClose={() => setEditing(null)}
-          onSave={(fd) => run(() => saveStep(fd), () => setEditing(null))} />
+          onSave={(fd) => run(() => saveStep(fd), "Saved.", () => setEditing(null))} />
       )}
     </div>
   );
 }
 
 function stepTime(s: CapStepIn): string {
-  if (s.ratePerDay !== null) return `${fmt(s.ratePerDay)} a machine-day`;
+  if (s.ratePerDay !== null && s.ratePerDay > 0) return `${fmt(s.ratePerDay)} a machine-day`;
   const t = [s.loadMin, s.runMin, s.finishMin].reduce<number>((a, v) => a + (v ?? 0), 0);
   return s.loadMin === null && s.runMin === null && s.finishMin === null ? "—" : `${fmt(t, 2)} min`;
 }
 
 function ItemBlock({ item, data, canManage, pending, onSubmit, onEdit, onDelete }: {
   item: CapItemIn; data: CapacityData; canManage: boolean; pending: boolean;
-  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void; onEdit: (s: CapStepIn | null) => void; onDelete: (id: number) => void;
+  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void; onEdit: (s: CapStepIn | null) => void; onDelete: (s: CapStepIn) => void;
 }) {
   const [open, setOpen] = useState(false);
   const center = new Map(data.centers.map((c) => [c.id, c.name]));
@@ -134,7 +128,6 @@ function ItemBlock({ item, data, canManage, pending, onSubmit, onEdit, onDelete 
         </div>
         <Field label="Name"><input name="name" className="w-48 max-w-full px-2 py-1 text-sm" defaultValue={item.name} disabled={!canManage} /></Field>
         <Field label="Target a day"><input name="targetPerDay" className="w-16 px-2 py-1 text-sm" inputMode="decimal" defaultValue={item.targetPerDay} disabled={!canManage} /></Field>
-        <input type="hidden" name="active" value={String(item.active)} />
         {canManage && <button type="submit" className="btn btn-sm btn-secondary" disabled={pending}>Save</button>}
         <button type="button" className="btn btn-sm btn-ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide route" : "Route"}</button>
       </form>
@@ -159,7 +152,7 @@ function ItemBlock({ item, data, canManage, pending, onSubmit, onEdit, onDelete 
                   {canManage && (
                     <td className="p-1 whitespace-nowrap">
                       <button type="button" className="btn btn-sm btn-ghost" aria-label="Edit the step" onClick={() => onEdit(s)}><Pencil size={12} /></button>
-                      <button type="button" className="btn btn-sm btn-ghost" aria-label="Delete the step" disabled={pending} onClick={() => onDelete(s.id)}><Trash2 size={12} /></button>
+                      <button type="button" className="btn btn-sm btn-ghost" aria-label="Delete the step" disabled={pending} onClick={() => onDelete(s)}><Trash2 size={12} /></button>
                     </td>
                   )}
                 </tr>
@@ -193,7 +186,7 @@ function StepModal({ item, step, data, pending, onClose, onSave }: {
         <Field label="Only machines" hint="Machine codes of the centre, comma between; blank = any" stack><input name="machineCodes" className="px-2 py-1 text-sm" defaultValue={s?.machineCodes ?? ""} placeholder="B4-10,B4-09" /></Field>
         <Field label="Labour" stack>
           <select name="labourPool" className="px-2 py-1 text-sm" defaultValue={s?.labourPool ?? "Cut"}>
-            {CAP_POOLS.map((p) => <option key={p} value={p}>{CAP_POOL_LABEL[p]}</option>)}
+            {CAP_POOLS.map((p) => <option key={p} value={p}>{poolLabel(p)}</option>)}
           </select>
         </Field>
         <Field label="From kVA" hint="The kVA band this variant starts at — blank for every kVA" stack><input name="kvaFrom" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.kvaFrom)} /></Field>
@@ -213,8 +206,9 @@ function StepModal({ item, step, data, pending, onClose, onSave }: {
         </Field>
         <Field label="Source" stack className="col-span-2 sm:col-span-3"><input name="source" className="px-2 py-1 text-sm" defaultValue={s?.source ?? ""} placeholder="Where the figure comes from" /></Field>
         <Field label="Note" stack className="col-span-2 sm:col-span-3"><input name="note" className="px-2 py-1 text-sm" defaultValue={s?.note ?? ""} /></Field>
-        <label className="inline-flex items-center gap-1 text-sm col-span-2"><input type="checkbox" defaultChecked={s?.active ?? true} onChange={(e) => { const h = e.currentTarget.form?.elements.namedItem("active") as HTMLInputElement | null; if (h) h.value = String(e.currentTarget.checked); }} /> In use</label>
-        <input type="hidden" name="active" defaultValue={String(s?.active ?? true)} />
+        {/* ticked, the form sends "true" first; unticked, only the hidden "false" (the action reads the first) */}
+        <label className="inline-flex items-center gap-1 text-sm col-span-2"><input type="checkbox" name="active" value="true" defaultChecked={s?.active ?? true} /> In use</label>
+        <input type="hidden" name="active" value="false" />
       </form>
       <ModalActions>
         <button type="button" className="btn btn-sm btn-ghost" onClick={onClose}>Cancel</button>

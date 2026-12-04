@@ -1,13 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { CalendarClock, ListOrdered, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
 import { EmptyState, Field, Kpi, KpiStrip, Note, SectionCard } from "@/components/primitives";
-import type { CapItemIn, SimInput, WhatIfOrder } from "@/lib/domain/capacity";
+import { useConfirm } from "@/components/DataTable";
+import type { CapItemIn, OrderState, SimInput, WhatIfOrder } from "@/lib/domain/capacity";
 import type { SimView } from "@/lib/server/capacity";
 import { deleteScenario, readSimulation, saveScenario } from "./actions";
-import { ResourceRow, fmt, lineName, pct } from "./parts";
+import { ResourceRow, fmt, lineName, pct, useCapWrite } from "./parts";
 
 // Load orders: the open orders (and what-if orders) on the plant from a day
 // for N working days, before they are promised — each one's finish day
@@ -20,8 +20,13 @@ export interface ScenarioRow {
   createdBy: string | null;
   createdAt: string;
   input: unknown;
-  result: unknown;
+  /** What the list shows of its result. */
+  summary: { orders: number; late: number; overflow: number; bottleneck: string | null };
 }
+
+const STATE_PILL: Record<OrderState, [string, string]> = {
+  uncosted: ["pill-warn", "Not costed"], noCapacity: ["pill-bad", "No capacity"], late: ["pill-bad", "Late"], pastHorizon: ["pill-warn", "Past horizon"], onTime: ["pill-ok", "On time"],
+};
 
 type Msg = { ok: boolean; text: string } | null;
 
@@ -68,36 +73,34 @@ function fromInput(i: Partial<SimInput>, today: string): Form {
 }
 
 export function SimulationPanel({ today, items, scenarios, canManage }: { today: string; items: CapItemIn[]; scenarios: ScenarioRow[]; canManage: boolean }) {
-  const router = useRouter();
   const [form, setForm] = useState<Form>(() => fromInput({}, today));
   const [sim, setSim] = useState<SimView | null>(null);
   const [name, setName] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
-  const [pending, start] = useTransition();
+  const [reading, start] = useTransition();
+  const write = useCapWrite(setMsg);
+  const pending = reading || write.pending;
+  const [confirm, confirmDialog] = useConfirm();
   const set = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
   const codes = (line: string) => [...(line === "TR" ? ["TX"] : []), ...items.filter((i) => i.active && i.line === line).map((i) => i.code)];
 
   function run() {
     start(async () => {
-      const r = await readSimulation(toInput(form));
-      if (r.ok) { setSim(r.sim); setMsg(null); } else setMsg({ ok: false, text: r.error });
+      try {
+        const r = await readSimulation(toInput(form));
+        if (r.ok) { setSim(r.sim); setMsg(null); } else setMsg({ ok: false, text: r.error });
+      } catch {
+        setMsg({ ok: false, text: "Could not reach the server — try again." });
+      }
     });
   }
   function save() {
-    if (!sim) return;
-    start(async () => {
-      // the inputs of the result on screen, not the form as it may have been edited since
-      const r = await saveScenario(name, sim.input);
-      setMsg(r.ok ? { ok: true, text: `Saved "${name.trim()}".` } : { ok: false, text: r.error ?? "Failed." });
-      if (r.ok) { setName(""); router.refresh(); }
-    });
+    // the inputs of the result on screen, not the form as it may have been edited since
+    if (sim) write.run(() => saveScenario(name, sim.input), `Saved "${name.trim()}".`, () => setName(""));
   }
-  function remove(id: number) {
-    start(async () => {
-      const r = await deleteScenario(id);
-      if (!r.ok) setMsg({ ok: false, text: r.error ?? "Failed." });
-      else router.refresh();
-    });
+  async function remove(s: ScenarioRow) {
+    if (await confirm({ title: "Delete this simulation?", body: `"${s.name}" goes for good. No order or plan changes.`, confirmLabel: "Delete", danger: true }))
+      write.run(() => deleteScenario(s.id), null);
   }
 
   return (
@@ -156,6 +159,7 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
           )}
         </div>
         <Note msg={msg} className="mt-2" />
+        {confirmDialog}
       </SectionCard>
 
       {sim && <SimResultView sim={sim} />}
@@ -164,14 +168,14 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
         {scenarios.length === 0 ? <EmptyState compact icon={CalendarClock} title="None saved yet" /> : (
           <ul className="divide-y">
             {scenarios.map((s) => {
-              const r = (s.result ?? {}) as Partial<SimView>;
+              const r = s.summary;
               return (
                 <li key={s.id} className="py-2 flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-sm min-w-0 break-words">{s.name}</span>
-                  <span className="text-xs text-muted">{s.createdAt.slice(0, 10)}{s.createdBy ? ` · ${s.createdBy}` : ""} · {r.orders?.length ?? 0} orders · {r.late?.length ?? 0} late · {r.overflow?.length ?? 0} past the horizon{r.bottleneck ? ` · bottleneck ${r.bottleneck.label}` : ""}</span>
+                  <span className="text-xs text-muted">{s.createdAt.slice(0, 10)}{s.createdBy ? ` · ${s.createdBy}` : ""} · {r.orders} orders · {r.late} late · {r.overflow} past the horizon{r.bottleneck ? ` · bottleneck ${r.bottleneck}` : ""}</span>
                   <span className="ms-auto flex gap-1">
                     <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setForm(fromInput(reopened((s.input ?? {}) as Partial<SimInput>, today), today)); setSim(null); }}>Use</button>
-                    {canManage && <button type="button" className="btn btn-sm btn-ghost" aria-label={`Delete ${s.name}`} disabled={pending} onClick={() => remove(s.id)}><Trash2 size={14} /></button>}
+                    {canManage && <button type="button" className="btn btn-sm btn-ghost" aria-label={`Delete ${s.name}`} disabled={pending} onClick={() => remove(s)}><Trash2 size={14} /></button>}
                   </span>
                 </li>
               );
@@ -219,7 +223,7 @@ function SimResultView({ sim }: { sim: SimView }) {
                   <td className="p-1.5 whitespace-nowrap">{o.dueISO ?? "—"}</td>
                   <td className="p-1.5 text-right">{fmt(o.bottleneckHours)}</td>
                   <td className="p-1.5">
-                    {o.uncosted ? <span className="pill pill-warn">Not costed</span> : o.finishDay === null ? <span className="pill pill-bad">No capacity</span> : o.late ? <span className="pill pill-bad">Late</span> : !o.fits ? <span className="pill pill-warn">Past horizon</span> : <span className="pill pill-ok">On time</span>}
+                    <span className={`pill ${STATE_PILL[o.state][0]}`}>{STATE_PILL[o.state][1]}</span>
                   </td>
                 </tr>
               ))}

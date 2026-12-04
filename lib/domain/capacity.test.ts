@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   dailyCapacity, labourHoursPerDay, lvItemCode, machineHoursPerDay, parseKva, parseSimInput, routeFor, setupGaps, simulateLoad, whatIfDemands, stepRefusal, machineCapRefusal, readCapNumber, loadTone,
-  trOrderDemands, workDays, lvOrderDemand, type CapItemIn, type CapMachineIn, type CapModel, type CapStepIn,
+  trOrderDemands, workDays, lvOrderDemand, parseMix, type CapItemIn, type CapMachineIn, type CapModel, type CapStepIn,
 } from "./capacity";
 
 const machine = (over: Partial<CapMachineIn>): CapMachineIn => ({
@@ -144,6 +144,7 @@ describe("simulateLoad", () => {
       ["MO-1", 1, "2026-12-03", true], ["MO-2", 3, "2026-12-06", true], ["MO-3", 3, "2026-12-06", true], ["MO-4", 4, "2026-12-07", false],
     ]);
     expect(r.overflow).toEqual(["MO-4"]);
+    expect(r.orders.map((o) => o.state)).toEqual(["onTime", "late", "onTime", "pastHorizon"]);
     expect(r.late).toEqual(["MO-2"]); // promised Sat, done Sun
     expect(r.resources[0].daysNeeded).toBe(3.1);
     expect(r.bottleneck?.util).toBeCloseTo(67.1 / 66, 2);
@@ -216,6 +217,16 @@ describe("setupGaps", () => {
       "no running machine in Laser & punch cutting — NOPE",
       "no man-hours: set them, or record the shift log, or list its workers",
     ]);
+  });
+});
+
+describe("parseMix", () => {
+  it("reads the figures as typed and puts the transformers at the kVA given", () => {
+    expect(parseMix([{ line: "TR", code: "TN", qty: "2,5", kva: 500 }, { line: "LV", code: "SMB", qty: "1,200" }], "630 kVA")).toEqual({
+      kva: 630, mix: [{ line: "TR", code: "TN", qty: 2.5, kva: 630, fg: null }, { line: "LV", code: "SMB", qty: 1200, kva: null, fg: null }],
+    });
+    expect(parseMix(null, "")).toEqual({ mix: null, kva: null });
+    expect(parseMix([{ line: "TR", code: "TN", qty: "x" }], null)).toMatch(/TN a day/);
   });
 });
 

@@ -1,8 +1,7 @@
-import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, guardTab, hasPerm } from "@/lib/server/auth";
 import { getDailyView, loadCapacityModel, todayISO } from "@/lib/server/capacity";
-import { labourHoursPerDay, machineHoursPerDay } from "@/lib/domain/capacity";
+import { labourHoursPerDay, machineHoursPerDay, type SimResult } from "@/lib/domain/capacity";
 import { CapacityScreen, type CapacityData } from "./CapacityScreen";
 
 export const metadata = { title: "Capacity — ATC" };
@@ -13,8 +12,7 @@ export const dynamic = "force-dynamic";
 // are promised, and the setup every figure comes from — both lines.
 export default async function CapacityPage() {
   await guardTab("/capacity");
-  const me = await getCurrentUser();
-  if (!me) redirect("/login");
+  const me = (await getCurrentUser())!; // guardTab sent anyone signed out to the login
   const [daily, model, scenarios] = await Promise.all([
     getDailyView(null, null),
     loadCapacityModel(),
@@ -28,7 +26,13 @@ export default async function CapacityPage() {
     machines: model.machines.map((m) => ({ ...m, center: m.workCenterId ? (centerName.get(m.workCenterId) ?? "") : "Not placed", hoursPerDay: machineHoursPerDay(m) })),
     labour: model.labour.map((l) => ({ ...l, ...labourHoursPerDay(l) })),
     items: model.items,
-    scenarios: scenarios.map((s) => ({ id: s.id, name: s.name, createdBy: s.createdBy, createdAt: s.createdAt.toISOString(), input: s.input, result: s.result })),
+    scenarios: scenarios.map((s) => {
+      const r = (s.result ?? {}) as Partial<SimResult>;
+      return {
+        id: s.id, name: s.name, createdBy: s.createdBy, createdAt: s.createdAt.toISOString(), input: s.input,
+        summary: { orders: r.orders?.length ?? 0, late: r.late?.length ?? 0, overflow: r.overflow?.length ?? 0, bottleneck: r.bottleneck?.label ?? null },
+      };
+    }),
   };
   return <CapacityScreen data={data} canManage={hasPerm(me, "capacity.manage")} />;
 }

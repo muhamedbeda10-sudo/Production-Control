@@ -1,10 +1,11 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { factoryDayISO, factoryToday, toISODate } from "@/lib/domain/dates";
+import { cache } from "react";
+import { dateFromDayNumber, dayNumber, factoryDayISO, factoryToday, toISODate } from "@/lib/domain/dates";
 import { SHEET_ITEMS, isPaintExempt, itemEligible, ospOf, parseExcludedItems } from "@/lib/domain/constants";
-import { LEGACY_SECTION, WORKER_SECTIONS } from "@/lib/domain/workerSections";
+import { parseWorkerSections, workerDepts } from "@/lib/domain/workers";
 import {
-  CAP_POOLS, dailyCapacity, lvOrderDemand, parseKva, setupGaps, simulateLoad, trOrderDemands, whatIfDemands,
+  CAP_POOLS, DEFAULT_KVA, MEASURED_DAYS, dailyCapacity, lvOrderDemand, parseKva, setupGaps, simulateLoad, trOrderDemands, whatIfDemands,
   type CapDemand, type CapModel, type DailyResult, type MixLine, type SimInput, type SimResult,
 } from "@/lib/domain/capacity";
 import { canSeePath } from "@/lib/domain/tabs";
@@ -20,8 +21,8 @@ import { getLvTracker } from "./lvTracker";
 // as demand. The maths is lib/domain/capacity.ts; the screen and the API the
 // assistant calls both come through here.
 
-/** Days of the shift log a labour pool's measured man-hours average over. */
-const MEASURED_DAYS = 20;
+/** How far back the shift log is read for them: 20 recorded days fit in it with Fridays and gaps. */
+const MEASURED_WINDOW_DAYS = 45;
 
 /** The labour pools' head counts: active workers not on vacation, by the
  *  department their sections roll up to. */
@@ -30,23 +31,16 @@ async function headcounts(todayStart: Date): Promise<Map<string, number>> {
     where: { active: true, OR: [{ vacationUntil: null }, { vacationUntil: { lt: todayStart } }] },
     select: { depts: true },
   });
-  const deptOf = new Map<string, string>(WORKER_SECTIONS.map((s) => [s.code, s.dept]));
   const out = new Map<string, number>();
-  for (const w of workers) {
-    const depts = new Set(
-      w.depts.split(",").map((s) => s.trim()).filter(Boolean)
-        .map((s) => deptOf.get(s) ?? deptOf.get(LEGACY_SECTION[s] ?? "") ?? null)
-        .filter((d): d is string => d !== null),
-    );
-    for (const d of depts) out.set(d, (out.get(d) ?? 0) + 1);
-  }
+  for (const w of workers) for (const d of workerDepts(parseWorkerSections(w.depts))) out.set(d, (out.get(d) ?? 0) + 1);
   return out;
 }
 
 /** Each pool's measured man-hours a day: the mean of its last recorded days of the shift log. */
-async function measured(): Promise<Map<string, number>> {
+async function measured(today: Date): Promise<Map<string, number>> {
   const out = new Map<string, number>();
-  const rows = await prisma.deptDayHours.findMany({ where: { hours: { gt: 0 }, dept: { in: [...CAP_POOLS] } }, orderBy: { date: "desc" }, take: 2000, select: { dept: true, hours: true } });
+  const since = dateFromDayNumber(dayNumber(today) - MEASURED_WINDOW_DAYS);
+  const rows = await prisma.deptDayHours.findMany({ where: { hours: { gt: 0 }, dept: { in: [...CAP_POOLS] }, date: { gte: since } }, orderBy: { date: "desc" }, select: { dept: true, hours: true } });
   const by = new Map<string, number[]>();
   for (const r of rows) {
     const xs = by.get(r.dept) ?? [];
@@ -57,7 +51,8 @@ async function measured(): Promise<Map<string, number>> {
   return out;
 }
 
-export async function loadCapacityModel(): Promise<CapModel> {
+/** Request-cached: the page and its daily view read it once. */
+export const loadCapacityModel = cache(async (): Promise<CapModel> => {
   const today = factoryToday();
   const [centers, machines, items, labourRows, heads, meas, settings] = await Promise.all([
     prisma.workCenter.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }], select: { id: true, code: true, name: true, dept: true } }),
@@ -65,7 +60,7 @@ export async function loadCapacityModel(): Promise<CapModel> {
     prisma.capItem.findMany({ orderBy: [{ line: "desc" }, { sortOrder: "asc" }, { id: "asc" }], include: { steps: { orderBy: [{ seq: "asc" }, { id: "asc" }] } } }),
     prisma.capLabour.findMany(),
     headcounts(today),
-    measured(),
+    measured(today),
     getSettings(),
   ]);
   return {
@@ -80,10 +75,10 @@ export async function loadCapacityModel(): Promise<CapModel> {
       shiftHours: settings.shiftShortH,
     })),
   };
-}
+});
 
 /** The kVA most open transformer orders are — what the daily mix is costed at by default. */
-export async function commonKva(): Promise<number | null> {
+async function commonKva(): Promise<number | null> {
   const rows = await prisma.masterOrder.findMany({ where: { line: "TR", status: "open", holdAt: null }, select: { kva: true, planQty: true } });
   const by = new Map<number, number>();
   for (const r of rows) {
@@ -96,20 +91,20 @@ export async function commonKva(): Promise<number | null> {
 }
 
 /** The day's mix: each active item at its daily target, the transformers at one kVA. */
-export function defaultMix(model: CapModel, trKva: number | null): MixLine[] {
+function defaultMix(model: CapModel, trKva: number): MixLine[] {
   return model.items.filter((i) => i.active).map((i) => ({ line: i.line, code: i.code, qty: i.targetPerDay, kva: i.line === "TR" ? trKva : null, fg: null }));
 }
 
 export interface DailyView {
   result: DailyResult;
   mix: MixLine[];
-  trKva: number | null;
+  trKva: number;
   gaps: ReturnType<typeof setupGaps>;
 }
 
 export async function getDailyView(mixIn?: MixLine[] | null, kvaIn?: number | null): Promise<DailyView> {
-  const model = await loadCapacityModel();
-  const trKva = kvaIn ?? (await commonKva()) ?? 500;
+  const [model, common] = await Promise.all([loadCapacityModel(), kvaIn ?? commonKva()]);
+  const trKva = common ?? DEFAULT_KVA;
   const mix = mixIn?.length ? mixIn.map((m) => ({ ...m, kva: m.line === "TR" ? (m.kva ?? trKva) : (m.kva ?? null) })) : defaultMix(model, trKva);
   return { result: dailyCapacity(model, mix), mix, trKva, gaps: setupGaps(model) };
 }
@@ -117,44 +112,46 @@ export async function getDailyView(mixIn?: MixLine[] | null, kvaIn?: number | nu
 /** The open orders the simulation loads, in the plant's order: the important
  *  first, then the urgent, then the plan sheet's fill order. */
 async function openOrderDemands(input: SimInput): Promise<{ demands: CapDemand[]; due: Record<string, string>; skipped: string[] }> {
-  const demands: CapDemand[] = [];
-  const skipped: string[] = [];
   const pass = (o: { mo: string; urgent: boolean; planWeek?: string | null }) =>
     (input.mos.length === 0 || input.mos.includes(o.mo)) && (!input.urgentOnly || o.urgent) && (!input.planWeek || planWeekMatches(o.planWeek, input.planWeek));
   const rank = (o: { priority: boolean; urgent: boolean }) => (o.priority ? 0 : 2) + (o.urgent ? 0 : 1);
+  const inOrder = <T extends { priority: boolean; urgent: boolean }>(xs: T[]) => xs.map((o, i) => ({ o, i })).sort((a, b) => rank(a.o) - rank(b.o) || a.i - b.i).map((x) => x.o);
 
-  if (input.lines.includes("TR")) {
+  const trDemands = async (): Promise<CapDemand[]> => {
+    if (!input.lines.includes("TR")) return [];
     const orders = (await loadMasterOrdersOf("TR")).filter((o) => o.status === "open" && o.holdAt === null && pass(o));
-    const sums = orders.length
-      ? await prisma.handoverEntry.groupBy({ by: ["mo", "dept", "item"], where: { mo: { in: orders.map((o) => o.mo) } }, _sum: { qty: true } })
-      : [];
+    if (orders.length === 0) return [];
+    const sums = await prisma.handoverEntry.groupBy({ by: ["mo", "dept", "item"], where: { mo: { in: orders.map((o) => o.mo) }, dept: { in: ["Cut", "Welding", "ShotBlast", "Painting"] } }, _sum: { qty: true } });
     const done = new Map(sums.map((s) => [`${s.mo}|${s.dept}|${s.item}`, s._sum.qty ?? 0]));
     const g = (mo: string, dept: string, item: string) => done.get(`${mo}|${dept}|${item}`) ?? 0;
-    const sorted = orders.map((o, i) => ({ o, i })).sort((a, b) => rank(a.o) - rank(b.o) || a.i - b.i).map((x) => x.o);
-    for (const o of sorted) {
+    return inOrder(orders).flatMap((o) => {
       const excluded = parseExcludedItems(o.excludedItems);
       const items = SHEET_ITEMS.filter((it) => itemEligible(it, o) && !excluded.has(it)).map((it) => ({
         item: it, osp: ospOf(o, it), cut: g(o.mo, "Cut", it), weld: g(o.mo, "Welding", it), shp: g(o.mo, "ShotBlast", it), paint: g(o.mo, "Painting", it), painted: !isPaintExempt(it),
       }));
-      demands.push(...trOrderDemands({ mo: o.mo, kva: parseKva(o.kva), planQty: o.planQty, items }));
-    }
-  }
-  if (input.lines.includes("LV")) {
+      return trOrderDemands({ mo: o.mo, kva: parseKva(o.kva), planQty: o.planQty, items });
+    });
+  };
+  const lvDemands = async (): Promise<{ demands: CapDemand[]; skipped: string[] }> => {
+    const out = { demands: [] as CapDemand[], skipped: [] as string[] };
+    if (!input.lines.includes("LV")) return out;
     const rows = (await getLvTracker()).filter((r) => r.status === "open" && !r.hold.onHold && r.remaining > 0 && pass(r));
-    const sorted = rows.map((o, i) => ({ o, i })).sort((a, b) => rank(a.o) - rank(b.o) || a.i - b.i).map((x) => x.o);
-    for (const r of sorted) {
+    for (const r of inOrder(rows)) {
       const d = lvOrderDemand(r);
-      if (d) demands.push(d);
-      else skipped.push(`${r.mo} (${r.product ?? "no product"})`);
+      if (d) out.demands.push(d);
+      else out.skipped.push(`${r.mo} (${r.product ?? "no product"})`);
     }
-  }
-  const dueAll = await loadFirstDueAll();
+    return out;
+  };
+
+  const [tr, lv, dueAll] = await Promise.all([trDemands(), lvDemands(), loadFirstDueAll()]);
+  const demands = [...tr, ...lv.demands];
   const due: Record<string, string> = {};
   for (const d of demands) {
     const t = dueAll.get(d.ref);
     if (t !== undefined) due[d.ref] = toISODate(new Date(t));
   }
-  return { demands, due, skipped };
+  return { demands, due, skipped: lv.skipped };
 }
 
 export interface SimView extends SimResult {
@@ -174,10 +171,14 @@ export function todayISO(): string {
   return factoryDayISO(new Date());
 }
 
+/** Whether the signed-in account sees the Capacity tab — what reading capacity takes. */
+export async function canSeeCapacity(): Promise<boolean> {
+  const user = await getCurrentUser();
+  return !!user && canSeePath(hiddenTabsOf(user), "/capacity");
+}
+
 /** Whether a caller of the capacity API may read it: the planner's key, or an
  *  account that sees the Capacity tab. */
 export async function capacityReader(request: Request): Promise<boolean> {
-  if (planningKeyOk(request.headers.get("x-planning-key"))) return true;
-  const user = await getCurrentUser();
-  return !!user && canSeePath(hiddenTabsOf(user), "/capacity");
+  return planningKeyOk(request.headers.get("x-planning-key")) || canSeeCapacity();
 }

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { Gauge, ListOrdered, Settings2, TriangleAlert } from "lucide-react";
 import { PageHead } from "@/components/ui";
 import { EmptyState, Field, Kpi, KpiStrip, Note, SectionCard, Tabs } from "@/components/primitives";
-import { loadTone, type CapItemIn, type CapLabourIn, type CapMachineIn, type LabourBasis, type MixLine } from "@/lib/domain/capacity";
+import { LOAD_TIGHT, loadTone, type CapItemIn, type CapLabourIn, type CapMachineIn, type LabourBasis } from "@/lib/domain/capacity";
 import type { DailyView } from "@/lib/server/capacity";
 import { readDaily } from "./actions";
 import { SimulationPanel, type ScenarioRow } from "./SimulationPanel";
@@ -50,10 +50,10 @@ export function CapacityScreen({ data, canManage }: { data: CapacityData; canMan
 
 function DailyPanel({ data }: { data: CapacityData }) {
   const [view, setView] = useState<DailyView>(data.daily);
-  const [mix, setMix] = useState<MixLine[]>(data.daily.mix);
-  // the figures as typed, so a decimal ("0.") or a cleared field can be entered; read on Work it out
+  const mix = view.mix;
+  // the figures as typed, so a decimal ("0.") or a cleared field can be entered; the server reads them on Work it out
   const [typed, setTyped] = useState<string[]>(() => data.daily.mix.map((m) => String(m.qty)));
-  const [kva, setKva] = useState<string>(String(data.daily.trKva ?? ""));
+  const [kva, setKva] = useState<string>(String(data.daily.trKva));
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   const r = view.result;
@@ -61,10 +61,14 @@ function DailyPanel({ data }: { data: CapacityData }) {
 
   function recalc() {
     start(async () => {
-      const k = Number(kva);
-      const next = mix.map((m, i) => ({ ...m, qty: Math.max(0, Number(typed[i].replace(",", ".")) || 0), kva: m.line === "TR" && k > 0 ? k : m.kva }));
-      const res = await readDaily(next, k > 0 ? k : null);
-      if (res.ok) { setView(res.view); setMix(next); setTyped(next.map((m) => String(m.qty))); setMsg(null); } else setMsg({ ok: false, text: res.error });
+      let res: Awaited<ReturnType<typeof readDaily>>;
+      try {
+        res = await readDaily(mix.map((m, i) => ({ ...m, qty: typed[i] })), kva);
+      } catch {
+        setMsg({ ok: false, text: "Could not reach the server — try again." });
+        return;
+      }
+      if (res.ok) { setView(res.view); setTyped(res.view.mix.map((m) => String(m.qty))); setMsg(null); } else setMsg({ ok: false, text: res.error });
     });
   }
 
@@ -81,7 +85,7 @@ function DailyPanel({ data }: { data: CapacityData }) {
       </KpiStrip>
       {r.bottleneck && <p className="text-sm"><b>Bottleneck:</b> {r.bottleneck.label} — {pct(r.bottleneck.util)} of its day with this mix.</p>}
 
-      <SectionCard icon={ListOrdered} title="The day's mix" description="Each item's daily target (Beda 4 Dec 2026: 30 of every transformer assembly, 10 USS, 300 meter boxes). Change a figure and press Work it out.">
+      <SectionCard icon={ListOrdered} title="The day's mix" description="Each item's daily target (set on Setup). Change a figure and press Work it out.">
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Transformers' kVA" hint="The kVA the transformers' times are taken at — by default the kVA most open orders are">
             <input className="w-24 px-2 py-1 text-sm" inputMode="decimal" value={kva} onChange={(e) => setKva(e.target.value)} aria-label="Transformers' kVA" />
@@ -102,7 +106,7 @@ function DailyPanel({ data }: { data: CapacityData }) {
         <Note msg={msg} className="mt-2" />
       </SectionCard>
 
-      <SectionCard icon={Gauge} title="Each stage's day" description="Machine hours (shifts × hours × availability) and man-hours of each labour pool, against the load of the mix. Red over 100 %, amber from 85 %.">
+      <SectionCard icon={Gauge} title="Each stage's day" description={`Machine hours (shifts × hours × availability) and man-hours of each labour pool, against the load of the mix. Red over 100 %, amber from ${Math.round(LOAD_TIGHT * 100)} %.`}>
         {r.resources.length === 0 ? <EmptyState compact icon={Gauge} title="Nothing loaded" hint="Give the mix a quantity." /> : (
           <ul className="divide-y">
             {r.resources.map((x) => <ResourceRow key={x.key} r={x} capHours={x.hoursPerDay} bottleneck={x.key === r.bottleneck?.key} />)}
