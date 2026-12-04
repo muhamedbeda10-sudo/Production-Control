@@ -19,6 +19,7 @@ Folders (the defaults; change them in `local-config.bat`, made on the first run)
 D:\BEDA\Production-Control     this repo
 D:\BEDA\planning               git clone https://github.com/muhamedbeda10-sudo/planning-.git planning
 D:\BEDA\tools\pgsql\bin        pg_ctl.exe, initdb.exe, psql.exe ...
+D:\BEDA\tools\LibreOffice      optional: LibreOffice unzipped here (program\soffice.exe) builds the plans' Excel files instead of Excel
 D:\BEDA\data\pg                the database files (made on the first run)
 ```
 Then double-click **`Production-Control\start-local.bat`**. Each run it: pulls the latest code of both repos, starts PostgreSQL (port 5432, 127.0.0.1 only), writes `.env` once (random secrets), installs packages when `package-lock.json` changed, applies the migrations, builds when the code changed, makes the owner account once (sign-in written to `owner-login.txt`), sets Planning up once (`.venv`, packages, Nestbolt, its seed library), starts both apps in two minimized windows and opens the browser. The first run takes 10–20 minutes.
