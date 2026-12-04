@@ -93,7 +93,7 @@ export function actionCard(a: StoredAction, now: Date): AiActionCard {
   const status = actionStatus(a, now);
   return {
     id: a.id, tool: a.tool, toolUseId: a.toolUseId, title: a.title, summary: a.summary, changes: changesOf(a.changes),
-    risk: a.risk === "high" ? "high" : "low", status, expiresAtISO: a.expiresAt?.toISOString() ?? null,
+    risk: a.risk === "low" ? "low" : "high", status, expiresAtISO: a.expiresAt?.toISOString() ?? null,
     result: a.result, error: a.error ?? (status === "failed" && a.status === "executing" ? STUCK_ERROR : null),
   };
 }
