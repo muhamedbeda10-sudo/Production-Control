@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDailyReport, reportSheets, soOf, statusOf, type ReportOrder } from "./dailyReport";
-import { monthEndISO, pastDayOr } from "./dates";
+import { buildDailyReport, monthPlanEnd, onTheDay, reportSheets, soOf, statusOf, type ReportOrder } from "./dailyReport";
 
 const order = (o: Partial<ReportOrder>): ReportOrder => ({
   line: "TR", mo: "MO-1", soi: "S00908-1", product: "14005E13M11", fgCode: null, orderQty: 10,
@@ -57,21 +56,26 @@ describe("the report's Excel sheets", () => {
     const report = buildDailyReport([order({ made: 7, madeToday: 3, plannedToday: 5, fg: 3, lastPlanDay: "2026-12-06" }), order({ line: "LV", mo: "LV-1", orderQty: 0 })], "2026-12-04");
     const sheets = reportSheets(report, "2026-12-04");
     expect(sheets.map((s) => s.name)).toEqual(["Summary", "Transformers", "LV"]);
-    expect(sheets[0].rows).toContainEqual({ Figure: "Made today (both lines)", Value: 3 });
+    expect(sheets[0].rows).toContainEqual({ Figure: "Made today", Value: 3, Note: "Complete units of both lines" });
     expect(sheets[1].rows).toEqual([expect.objectContaining({ SO: "S00908", MO: "MO-1", "Made today": 3, "Transferred to FG": 3, Remaining: 7, Status: "In Progress", "Achievement %": 70, "Shortage %": 30, "Plan due": "2026-12-06" })]);
     expect(sheets[2].rows[0]).toMatchObject({ MO: "LV-1", "Achievement %": "—", "Planned today": "—" });
   });
 
-  it("reads a monthly plan's last day", () => {
-    expect(monthEndISO("November 2026")).toBe("2026-11-30");
-    expect(monthEndISO("February 2028")).toBe("2028-02-29");
-    expect(monthEndISO("W49")).toBeNull();
-  });
+});
 
-  it("opens the day asked when it is a real day not after today", () => {
-    expect(pastDayOr("2026-12-01", "2026-12-04")).toBe("2026-12-01");
-    expect(pastDayOr("2026-12-05", "2026-12-04")).toBe("2026-12-04");
-    expect(pastDayOr("x", "2026-12-04")).toBe("2026-12-04");
-    expect(pastDayOr(null, "2026-12-04")).toBe("2026-12-04");
+describe("which orders a day lists", () => {
+  const day = new Date("2026-12-04T00:00:00Z");
+  const next = new Date("2026-12-05T00:00:00Z");
+  const o = { status: "open", createdAt: new Date("2026-11-01"), closedAt: null, autoClosedAt: null };
+  it("an open order, one closed since the day, and any the day moved; not one made after it", () => {
+    expect(onTheDay(o, day, next, false)).toBe(true);
+    expect(onTheDay({ ...o, status: "closed", closedAt: new Date("2026-12-10") }, day, next, false)).toBe(true);
+    expect(onTheDay({ ...o, status: "closed", closedAt: new Date("2026-12-01") }, day, next, false)).toBe(false);
+    expect(onTheDay({ ...o, status: "closed", closedAt: new Date("2026-12-01") }, day, next, true)).toBe(true);
+    expect(onTheDay({ ...o, createdAt: new Date("2026-12-06") }, day, next, false)).toBe(false);
+  });
+  it("is due by the end of its newest monthly plan", () => {
+    expect(monthPlanEnd({ months: "October 2026, November 2026", source: null })).toBe("2026-11-30");
+    expect(monthPlanEnd({ months: "", source: null })).toBeNull();
   });
 });

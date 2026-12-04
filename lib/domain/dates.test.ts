@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calendarDate, parseISODate, excelSerialToDate, dayNumber, factoryClockHHMM, factoryDayISO, factoryDaysBefore, factoryWallClockMs, factoryToday } from "./dates";
+import { calendarDate, parseISODate, excelSerialToDate, dayNumber, factoryClockHHMM, factoryDayISO, factoryDaysBefore, factoryWallClockMs, factoryToday, monthEndISO, pastDayOr } from "./dates";
 
 describe("excel serial dates", () => {
   it("a cell carrying a time of day (a datetime pasted from the ERP) is still that day", () => {
@@ -56,5 +56,19 @@ describe("the factory's today", () => {
     expect(factoryToday(new Date("2026-10-25T12:00:00Z")).toISOString()).toBe("2026-10-25T00:00:00.000Z");
     // 22:30 UTC on 15 Jan is 00:30 on 16 Jan in Cairo (UTC+2 in winter)
     expect(factoryToday(new Date("2026-01-15T22:30:00Z")).toISOString()).toBe("2026-01-16T00:00:00.000Z");
+  });
+});
+
+describe("a monthly plan's last day and a screen's day", () => {
+  it("reads a month label's last day", () => {
+    expect(monthEndISO("November 2026")).toBe("2026-11-30");
+    expect(monthEndISO("February 2028")).toBe("2028-02-29");
+    expect(monthEndISO("W49")).toBeNull();
+  });
+  it("opens the day asked when it is a real day not after today", () => {
+    expect(pastDayOr("2026-12-01", "2026-12-04")).toBe("2026-12-01");
+    expect(pastDayOr("2026-12-05", "2026-12-04")).toBe("2026-12-04");
+    expect(pastDayOr("x", "2026-12-04")).toBe("2026-12-04");
+    expect(pastDayOr(null, "2026-12-04")).toBe("2026-12-04");
   });
 });

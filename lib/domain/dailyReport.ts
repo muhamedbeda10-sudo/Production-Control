@@ -3,6 +3,8 @@
 // tested without a database; the page and the Excel download render its output.
 
 import type { ProductLine } from "./lines";
+import { monthEndISO, monthLabelSortKey } from "./dates";
+import { monthsOf } from "./sheetOrder";
 
 export type MoStatus = "Completed" | "In Progress" | "Delayed";
 
@@ -82,6 +84,21 @@ function reportRow(o: ReportOrder, dayISO: string): ReportRow {
   };
 }
 
+/** The last day of the newest monthly plan an order came with, or null. */
+export function monthPlanEnd(o: { months: string; source: string | null }): string | null {
+  const month = monthsOf(o).sort((x, y) => monthLabelSortKey(x) - monthLabelSortKey(y)).pop();
+  return month ? monthEndISO(month) : null;
+}
+
+/** An order the day's report lists: one the day moved, or one open on it
+ *  (made by then, not closed before it). `day` and `next` bound the day. */
+export function onTheDay(o: { status: string; createdAt: Date; closedAt: Date | null; autoClosedAt: Date | null }, day: Date, next: Date, moved: boolean): boolean {
+  if (moved) return true;
+  if (o.createdAt >= next) return false;
+  const closed = o.closedAt ?? o.autoClosedAt;
+  return o.status === "open" || (closed !== null && closed >= day);
+}
+
 const STATUS_ORDER: Record<MoStatus, number> = { Delayed: 0, "In Progress": 1, Completed: 2 };
 
 /** The report of a day: its rows (delayed first, then by line and MO) and the summary on top. */
@@ -108,58 +125,67 @@ export function buildDailyReport(orders: readonly ReportOrder[], dayISO: string)
   };
 }
 
+export type ReportColumnId =
+  | "so" | "soi" | "mo" | "product" | "fg" | "orderQty" | "plannedToday" | "madeToday" | "made"
+  | "toFg" | "remaining" | "status" | "achievement" | "shortage" | "planDue" | "onHold";
+
 /** The report's columns, in order: what the page's table and the Excel sheets
- *  both show, by one list. `pct` marks a figure in per cent. */
-export const REPORT_COLUMNS: readonly { head: string; cell: (r: ReportRow) => string | number; pct?: boolean }[] = [
-  { head: "SO", cell: (r) => r.so ?? "—" },
-  { head: "SOI", cell: (r) => r.soi ?? "—" },
-  { head: "MO", cell: (r) => r.mo },
-  { head: "Product", cell: (r) => r.product },
-  { head: "FG number", cell: (r) => r.fgCode ?? "—" },
-  { head: "Order qty", cell: (r) => r.orderQty },
-  { head: "Planned today", cell: (r) => r.plannedToday ?? "—" },
-  { head: "Made today", cell: (r) => r.madeToday },
-  { head: "Made to date", cell: (r) => r.made },
-  { head: "Transferred to FG", cell: (r) => r.fg },
-  { head: "Remaining", cell: (r) => r.remaining },
-  { head: "Status", cell: (r) => r.status },
-  { head: "Achievement %", cell: (r) => r.achievementPct ?? "—", pct: true },
-  { head: "Shortage %", cell: (r) => r.shortagePct ?? "—", pct: true },
-  { head: "Plan due", cell: (r) => r.lastPlanDay ?? "—" },
-  { head: "On hold", cell: (r) => (r.onHold ? "Yes" : "") },
+ *  both show, by one list. `num` marks a figure, `pct` one in per cent. */
+export const REPORT_COLUMNS: readonly { id: ReportColumnId; head: string; cell: (r: ReportRow) => string | number; num?: boolean; pct?: boolean }[] = [
+  { id: "so", head: "SO", cell: (r) => r.so ?? "—" },
+  { id: "soi", head: "SOI", cell: (r) => r.soi ?? "—" },
+  { id: "mo", head: "MO", cell: (r) => r.mo },
+  { id: "product", head: "Product", cell: (r) => r.product },
+  { id: "fg", head: "FG number", cell: (r) => r.fgCode ?? "—" },
+  { id: "orderQty", head: "Order qty", cell: (r) => r.orderQty, num: true },
+  { id: "plannedToday", head: "Planned today", cell: (r) => r.plannedToday ?? "—", num: true },
+  { id: "madeToday", head: "Made today", cell: (r) => r.madeToday, num: true },
+  { id: "made", head: "Made to date", cell: (r) => r.made, num: true },
+  { id: "toFg", head: "Transferred to FG", cell: (r) => r.fg, num: true },
+  { id: "remaining", head: "Remaining", cell: (r) => r.remaining, num: true },
+  { id: "status", head: "Status", cell: (r) => r.status },
+  { id: "achievement", head: "Achievement %", cell: (r) => r.achievementPct ?? "—", num: true, pct: true },
+  { id: "shortage", head: "Shortage %", cell: (r) => r.shortagePct ?? "—", num: true, pct: true },
+  { id: "planDue", head: "Plan due", cell: (r) => r.lastPlanDay ?? "—" },
+  { id: "onHold", head: "On hold", cell: (r) => (r.onHold ? "Yes" : "") },
 ];
+
+export const headOf = (id: ReportColumnId): string => REPORT_COLUMNS.find((c) => c.id === id)!.head;
+
+/** The summary's figures, in order — the page's strip and the Excel Summary sheet. */
+export function summaryFigures(s: ReportSummary): { id: "orders" | "completed" | "inProgress" | "delayed" | "madeToday" | "dayAchievement"; label: string; value: number | null; pct?: boolean; sub?: string }[] {
+  return [
+    { id: "orders", label: "Orders", value: s.orders },
+    { id: "completed", label: "Completed", value: s.completed },
+    { id: "inProgress", label: "In progress", value: s.inProgress },
+    { id: "delayed", label: "Delayed", value: s.delayed },
+    { id: "madeToday", label: "Made today", value: s.madeToday, sub: "Complete units of both lines" },
+    { id: "dayAchievement", label: "Day achievement %", value: s.dayAchievementPct, pct: true, sub: `${s.madePlannedToday} made of ${s.plannedToday} planned today (transformers)` },
+  ];
+}
 
 export const PCT_HEADS = REPORT_COLUMNS.filter((c) => c.pct).map((c) => c.head);
 
 export interface ReportSheet {
   name: string;
   rows: Record<string, string | number>[];
-  /** A sheet of the orders of one line (not the summary). */
-  orders: boolean;
+  kind: "summary" | "orders";
 }
 
 /** The report as the Excel download's sheets: the summary, then one sheet per
  *  line — the same columns and figures as the page. */
 export function reportSheets(report: { rows: readonly ReportRow[]; summary: ReportSummary }, dayISO: string): ReportSheet[] {
-  const s = report.summary;
   const line = (l: ProductLine) => report.rows.filter((r) => r.line === l).map((r) => Object.fromEntries(REPORT_COLUMNS.map((c) => [c.head, c.cell(r)])));
   return [
     {
       name: "Summary",
-      orders: false,
+      kind: "summary",
       rows: [
-        { Figure: "Day", Value: dayISO },
-        { Figure: "Orders", Value: s.orders },
-        { Figure: "Completed", Value: s.completed },
-        { Figure: "In progress", Value: s.inProgress },
-        { Figure: "Delayed", Value: s.delayed },
-        { Figure: "Planned today (transformers)", Value: s.plannedToday },
-        { Figure: "Made today (both lines)", Value: s.madeToday },
-        { Figure: "Made today by the planned orders", Value: s.madePlannedToday },
-        { Figure: "Day achievement %", Value: s.dayAchievementPct ?? "—" },
+        { Figure: "Day", Value: dayISO, Note: "" },
+        ...summaryFigures(report.summary).map((f) => ({ Figure: f.label, Value: f.value ?? "—", Note: f.sub ?? "" })),
       ],
     },
-    { name: "Transformers", orders: true, rows: line("TR") },
-    { name: "LV", orders: true, rows: line("LV") },
+    { name: "Transformers", kind: "orders", rows: line("TR") },
+    { name: "LV", kind: "orders", rows: line("LV") },
   ];
 }

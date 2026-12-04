@@ -3,13 +3,12 @@ import { prisma } from "@/lib/db";
 import { loadMasterOrdersOf } from "./loads";
 import { closedOf } from "./closeoutClosings";
 import { lvClosedUnits } from "./lvTracker";
-import { buildDailyReport, type ReportOrder } from "@/lib/domain/dailyReport";
+import { buildDailyReport, monthPlanEnd, onTheDay, type ReportOrder } from "@/lib/domain/dailyReport";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
-import { monthEndISO, monthLabelSortKey, parseISODate } from "@/lib/domain/dates";
+import { parseISODate } from "@/lib/domain/dates";
 import { isOnHold } from "@/lib/domain/hold";
 import { lvComplete } from "@/lib/domain/lv";
 import { lvUnitFromSums, mbKindOf } from "@/lib/domain/meterBox";
-import { monthsOf } from "@/lib/domain/sheetOrder";
 import { shownStageTotal } from "@/lib/domain/trackerEdit";
 import { trCompleteOf, trSetsOf } from "@/lib/domain/trackerSets";
 
@@ -67,29 +66,14 @@ async function weeklyPlanOf(mos: string[], dayISO: string): Promise<Map<string, 
   return out;
 }
 
-/** The last day of the newest monthly plan an order came with, or null. */
-function monthPlanEnd(o: { months: string; source: string | null }): string | null {
-  const month = monthsOf(o).sort((x, y) => monthLabelSortKey(x) - monthLabelSortKey(y)).pop();
-  return month ? monthEndISO(month) : null;
-}
-
-/** An order the day's report lists: one the day moved, or one open on it (made
- *  by then, not closed before it). */
-function onTheDay(o: { mo: string; status: string; createdAt: Date; closedAt: Date | null; autoClosedAt: Date | null }, day: Date, next: Date, moved: Set<string>): boolean {
-  if (moved.has(o.mo)) return true;
-  if (o.createdAt >= next) return false;
-  const closed = o.closedAt ?? o.autoClosedAt;
-  return o.status === "open" || (closed !== null && closed >= day);
-}
-
 /** The report of a factory day for both lines: open orders, and any other the day moved. */
 export async function getDailyReport(dayISO: string) {
   const day = parseISODate(dayISO);
   if (!day) throw new Error(`Not a day: ${dayISO}`);
   const next = parseISODate(addDaysISO(dayISO, 1))!;
   const [allTr, allLv, t] = await Promise.all([loadMasterOrdersOf("TR"), loadMasterOrdersOf("LV"), finalTotals(day, next)]);
-  const tr = allTr.filter((o) => onTheDay(o, day, next, t.moved));
-  const lv = allLv.filter((o) => onTheDay(o, day, next, t.moved));
+  const tr = allTr.filter((o) => onTheDay(o, day, next, t.moved.has(o.mo)));
+  const lv = allLv.filter((o) => onTheDay(o, day, next, t.moved.has(o.mo)));
   const [trClosed, lvClosed, plans] = await Promise.all([
     closedOf(tr.map((o) => o.mo), "TR"),
     closedOf(lv.map((o) => o.mo), "LV"),

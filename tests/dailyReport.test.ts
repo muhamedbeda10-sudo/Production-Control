@@ -80,3 +80,21 @@ describe("getDailyReport", () => {
     expect(rows.map((r) => r.mo)).toEqual(["MO-1"]);
   });
 });
+
+describe("the report workbook", () => {
+  it("has the summary and one sheet per line, with the page's totals", async () => {
+    const { workbookBytes } = await import("@/lib/excel/workbook");
+    const { reportSheets } = await import("@/lib/domain/dailyReport");
+    const ExcelJS = (await import("exceljs")).default;
+    const report = await getDailyReport("2026-12-04");
+    const file = await workbookBytes(reportSheets(report, "2026-12-04"));
+    expect(file.ok).toBe(true);
+    if (!file.ok) return;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(file.data.buffer);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Summary", "Transformers", "LV"]);
+    const values = wb.getWorksheet("Summary")!.getSheetValues().flat().filter((v) => typeof v === "number");
+    expect(values).toContain(report.summary.madeToday);
+    expect(wb.getWorksheet("Transformers")!.actualRowCount).toBeGreaterThan(report.rows.filter((r) => r.line === "TR").length);
+  });
+});
