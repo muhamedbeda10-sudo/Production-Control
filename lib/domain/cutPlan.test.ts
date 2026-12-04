@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carryPieces, completeUnits, donePcs, leftoverPieces, dailyLogDelta, lineState, planDayISO, planLines, planMachineCode, sheetLabel } from "./cutPlan";
+import { carryPieces, completeUnits, creditedUnits, donePcs, leftoverPieces, dailyLogDelta, lineState, planDayISO, planLines, planMachineCode, sheetLabel } from "./cutPlan";
 
 describe("plan days", () => {
   const near = new Date(Date.UTC(2026, 11, 3));
@@ -109,6 +109,18 @@ describe("carry from a replaced plan", () => {
     expect(left.get("MO/1|TN|a")).toBe(14);
     expect(left.has("MO/1|TN|b")).toBe(false);
     expect(left.get("BOM:M|TN|z")).toBe(2);
+  });
+
+  it("with Planning's count, units finished after it leave their pieces too", () => {
+    const lines = [
+      { ...base, part: "a", units: 10, qtyPcs: 20, cutPcs: 20 },
+      { ...base, part: "b", units: 10, qtyPcs: 10, cutPcs: 3 },
+    ];
+    // 3 complete, Planning counted 1: a leaves 20 - 2, b leaves 3 - 1
+    const left = leftoverPieces(lines, creditedUnits([{ model: "M", mo: "MO/1", assy: "tn", cut_units: 1 }]));
+    expect([left.get("MO/1|TN|a"), left.get("MO/1|TN|b")]).toEqual([18, 2]);
+    // a row Planning does not have counts nothing
+    expect(leftoverPieces(lines, new Map()).get("MO/1|TN|b")).toBe(3);
   });
 
   it("spreads leftover pieces earliest day first, none past a line, the rest ahead", () => {

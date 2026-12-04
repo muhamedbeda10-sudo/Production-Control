@@ -2064,6 +2064,10 @@ model CutPlan {
   replacedBy    CutPlan?      @relation("PlanReplaced", fields: [replacedById], references: [id], onDelete: SetNull)
   replaces      CutPlan[]     @relation("PlanReplaced")
   replacedAt    DateTime?
+  // per "MO|ITEM": complete units the plans it replaced put on the Daily log
+  // beyond what Planning counted when it built this one — their pieces are
+  // carried here, so this plan's Daily log counts them as written (decision 13)
+  carriedLogged Json          @default("{}")
   updatedAt     DateTime      @updatedAt
   lines         CutPlanLine[]
 

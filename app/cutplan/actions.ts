@@ -5,8 +5,8 @@ import { requirePerm } from "@/lib/server/auth";
 import { userMessage } from "@/lib/server/errors";
 import { importPlannerPlan, plannerPlans, removeMachinePlan, recordPlanCut, rematchMachines, syncPlanDailyLog, type PlannerPlanRow } from "@/lib/server/cutPlan";
 
-// The Machine plan.s writes. Bringing a plan in
-// need cutplan.import; the pieces cut are Fabrication's record (cut.edit).
+// The Machine plan's writes. Bringing a plan in (or taking it off) needs
+// cutplan.import; the pieces cut are Fabrication's record (cut.edit).
 
 export interface CutPlanActionResult {
   ok: boolean;

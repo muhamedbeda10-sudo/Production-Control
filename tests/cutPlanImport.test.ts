@@ -10,12 +10,15 @@ const h = vi.hoisted(() => {
     cutPlan: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     cutPlanLine: { findMany: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn() },
     partRecord: { count: vi.fn() },
+    handoverEntry: { findMany: vi.fn() },
+    $queryRaw: vi.fn(),
   };
   return {
     tx,
     planner: vi.fn(),
     prisma: {
       machine: { findMany: vi.fn() },
+      cutPlan: { findMany: vi.fn() },
       $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
     },
   };
@@ -34,34 +37,69 @@ const row = (day: string, part: string, units: number, qty: number) => ({
 });
 const PLAN = { path: "90_Plans/new.xlsx", name: "New", days: ["08-Dec Tue"], bodor: [row("08-Dec Tue", "cover", 4, 4), row("09-Dec Wed", "arm", 4, 8)] };
 
+/** What Planning answers: the new plan accepted, its plan, and an older plan's Actual cuts rows. */
+const answers = (oldRows: object[] | null = null) =>
+  h.planner.mockImplementation(async (url: string) => {
+    if (url.includes("old.xlsx")) return oldRows ? { accepted: true, rows: oldRows } : { accepted: false, rows: [] };
+    return url.startsWith("/api/plan/actuals") ? { accepted: true } : PLAN;
+  });
+const OLD = { id: 2, name: "Old", plannerPath: "90_Plans/old.xlsx", firstDay: new Date("2026-12-01T00:00:00Z"), active: true };
+
 beforeEach(() => {
   vi.clearAllMocks();
-  h.planner.mockImplementation(async (url: string) => (url.startsWith("/api/plan/actuals") ? { accepted: true } : PLAN));
+  answers();
+  h.prisma.cutPlan.findMany.mockResolvedValue([]);
+  h.tx.$queryRaw.mockResolvedValue([]);
+  h.tx.handoverEntry.findMany.mockResolvedValue([]);
   h.prisma.machine.findMany.mockResolvedValue([{ id: 5, planCode: "BOD1", active: true }]);
   h.tx.cutPlan.findUnique.mockResolvedValue(null);
   h.tx.cutPlan.create.mockResolvedValue({ id: 9 });
 });
 
 describe("importPlannerPlan", () => {
-  it("replaces the older open plans and carries the pieces they cut beyond complete units", async () => {
-    h.tx.cutPlan.findMany.mockResolvedValue([{ id: 2, name: "Old" }]);
-    // the old plan: 6 TC planned, cover 1 a unit (5 cut), arm 2 a unit (6 cut) → 3 complete; 2 covers left over
-    h.tx.cutPlanLine.findMany.mockResolvedValue([
-      { model: "B-1", mo: "MO-1", item: "TC", part: "cover", units: 6, qtyPcs: 6, cutPcs: 5, carriedPcs: 0 },
-      { model: "B-1", mo: "MO-1", item: "TC", part: "arm", units: 6, qtyPcs: 12, cutPcs: 6, carriedPcs: 0 },
-    ]);
+  const oldLines = (cover: number, arm: number) => [
+    // the old plan: 6 TC planned, cover 1 a unit, arm 2 a unit
+    { cutPlanId: 2, model: "B-1", mo: "MO-1", item: "TC", part: "cover", units: 6, qtyPcs: 6, cutPcs: cover, carriedPcs: 0 },
+    { cutPlanId: 2, model: "B-1", mo: "MO-1", item: "TC", part: "arm", units: 6, qtyPcs: 12, cutPcs: arm, carriedPcs: 0 },
+  ];
+
+  it("replaces the older open plans (locked) and carries the pieces they cut beyond complete units", async () => {
+    h.prisma.cutPlan.findMany.mockResolvedValue([OLD]);
+    h.tx.$queryRaw.mockResolvedValue([{ id: 2, name: "Old", carriedLogged: {} }]);
+    h.tx.cutPlanLine.findMany.mockResolvedValue(oldLines(5, 6)); // 3 complete; 2 covers left over
     const r = await importPlannerPlan(PLAN.path, "Beda");
     expect(r).toMatchObject({ id: 9, lines: 2, replaced: ["Old"], carriedPcs: 2, aheadPcs: 0 });
-    expect(h.tx.cutPlan.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: { not: 9 }, firstDay: { lte: new Date("2026-12-09T00:00:00Z") }, OR: [{ active: true }, { replacedById: 9 }] },
+    expect(h.prisma.cutPlan.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { plannerPath: { not: PLAN.path }, firstDay: { lte: new Date("2026-12-09T00:00:00Z") }, OR: [{ active: true }, { replacedBy: { plannerPath: PLAN.path } }] },
     }));
     expect(h.tx.cutPlan.updateMany).toHaveBeenCalledWith({ where: { id: { in: [2] } }, data: expect.objectContaining({ active: false, replacedById: 9 }) });
     const made = h.tx.cutPlanLine.createMany.mock.calls[0][0].data;
     expect(made.map((l: { part: string; carriedPcs: number; machineId: number }) => [l.part, l.carriedPcs, l.machineId])).toEqual([["cover", 2, 5], ["arm", 0, 5]]);
   });
 
+  it("units the old plan finished after Planning counted it carry over whole, with their Daily log", async () => {
+    // Planning counted 1 unit when it built the new plan; the floor has 3 complete since, all 3 on the Daily log
+    answers([{ model: "B-1", mo: "MO-1", assy: "TC", cut_units: 1 }]);
+    h.prisma.cutPlan.findMany.mockResolvedValue([OLD]);
+    h.tx.$queryRaw.mockResolvedValue([{ id: 2, name: "Old", carriedLogged: {} }]);
+    h.tx.cutPlanLine.findMany.mockResolvedValue(oldLines(5, 6));
+    h.tx.handoverEntry.findMany.mockResolvedValue([
+      { mo: "MO-1", item: "TC", qty: 3, note: "complete units from the machine plan Old (#2)" },
+      { mo: "MO-1", item: "TC", qty: 7, note: "complete units from the machine plan Older (#1)" },
+    ]);
+    const r = await importPlannerPlan(PLAN.path, null);
+    // covers: 5 - 1 = 4 carried (the new plan asks 4); arms: 6 - 2 = 4 of 8
+    expect(r).toMatchObject({ carriedPcs: 8, aheadPcs: 0 });
+    expect(h.tx.cutPlan.create).toHaveBeenCalledWith({ data: expect.objectContaining({ carriedLogged: { "MO-1|TC": 2 } }) });
+  });
+
+  it("a plan older than one on the machines for its days is refused", async () => {
+    h.prisma.cutPlan.findMany.mockResolvedValue([{ ...OLD, name: "W50", firstDay: new Date("2026-12-09T00:00:00Z") }]);
+    await expect(importPlannerPlan(PLAN.path, null)).rejects.toThrow(/W50 is on the machines for these days and is newer/);
+    expect(h.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it("with no older plan open, replaces nothing", async () => {
-    h.tx.cutPlan.findMany.mockResolvedValue([]);
     const r = await importPlannerPlan(PLAN.path, null);
     expect(r).toMatchObject({ replaced: [], carriedPcs: 0, aheadPcs: 0 });
     expect(h.tx.cutPlan.updateMany).not.toHaveBeenCalled();

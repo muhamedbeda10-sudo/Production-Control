@@ -48,7 +48,7 @@ ALTER TABLE "PartRecord" ADD CONSTRAINT "PartRecord_cutPlanLineId_fkey" FOREIGN 
 -- line, as it was (the line's own machine when the record named none)
 INSERT INTO "PartRecord" ("date", "at", "stage", "line", "machineId", "model", "mo", "item", "part", "qty", "kind", "source", "cutPlanLineId", "note", "createdBy")
 SELECT r."date", r."at", 'Cut', COALESCE(o."line", 'TR'), COALESCE(r."machineId", l."machineId"), l."model", l."mo", l."item", l."part",
-       r."qtyPcs", 'good', 'migrated', l."id", 'machine plan record #' || r."id", r."createdBy"
+       r."qtyPcs", 'good', 'migrated', l."id", 'machine plan record #' || r."id" || COALESCE(' · ' || r."sheets"::text || ' sheet(s)', ''), r."createdBy"
 FROM "CutPlanRecord" r
 JOIN "CutPlanLine" l ON l."id" = r."lineId"
 LEFT JOIN "MasterOrder" o ON o."mo" = l."mo"

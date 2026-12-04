@@ -196,12 +196,17 @@ export function dailyLogDelta(complete: number, recorded: number, item: string, 
   return Math.max(0, Math.floor(complete) - Math.floor(recorded));
 }
 
-/** The pieces a replaced plan cut that no complete unit used: for every part
- *  of an order's item, the pieces it has less those its complete units take.
- *  Keyed `order|item|part` (orderKey). A part planned without units has no
- *  units to take its pieces, so all of them are left. */
-export function leftoverPieces(lines: readonly ProgressLine[]): Map<string, number> {
+/** The pieces a replaced plan cut that no counted unit used: for every part
+ *  of an order's item, the pieces it has less those its counted units take.
+ *  The counted units are what Planning credited the plan with when it built
+ *  the newer plan (`credited`, keyed `order|item`), else its complete units:
+ *  units it completed after that build are not in Planning's count, so their
+ *  pieces carry too and are not cut twice. Keyed `order|item|part`
+ *  (orderKey). A part planned without units has no units to take its pieces,
+ *  so all of them are left. */
+export function leftoverPieces(lines: readonly ProgressLine[], credited?: ReadonlyMap<string, number>): Map<string, number> {
   const complete = completeUnits(lines);
+  const counted = (k: string) => (credited ? credited.get(k) ?? 0 : complete.get(k)?.complete ?? 0);
   const parts = new Map<string, { pcs: number; units: number; done: number }>();
   for (const l of lines) {
     const k = `${orderKey(l)}|${l.item}|${l.part}`;
@@ -214,9 +219,20 @@ export function leftoverPieces(lines: readonly ProgressLine[]): Map<string, numb
   const out = new Map<string, number>();
   for (const [k, p] of parts) {
     const unitKey = k.slice(0, k.lastIndexOf("|"));
-    const used = p.units > 0 ? Math.ceil(((complete.get(unitKey)?.complete ?? 0) * p.pcs) / p.units - 1e-9) : 0;
+    const used = p.units > 0 ? Math.ceil((counted(unitKey) * p.pcs) / p.units - 1e-9) : 0;
     const left = Math.max(0, p.done - used);
     if (left > 0) out.set(k, left);
+  }
+  return out;
+}
+
+/** Planning's credited units of a plan, out of its Actual cuts rows (the
+ *  cut units of each row), keyed `order|item` as completeUnits keys them. */
+export function creditedUnits(rows: readonly { model: string; mo: string; assy: string; cut_units: number }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) {
+    const k = `${orderKey(r)}|${r.assy.toUpperCase()}`;
+    out.set(k, (out.get(k) ?? 0) + Math.max(0, Math.floor(r.cut_units)));
   }
   return out;
 }

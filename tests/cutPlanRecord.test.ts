@@ -12,6 +12,7 @@ const h = vi.hoisted(() => {
     masterOrder: { findUnique: vi.fn() },
     handoverEntry: { aggregate: vi.fn(), findMany: vi.fn(), create: vi.fn() },
     $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
   };
   return {
     tx,
@@ -53,6 +54,7 @@ beforeEach(() => {
   logged(0);
   h.tx.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 0 } });
   h.chain.mockResolvedValue(null);
+  h.tx.$queryRaw.mockResolvedValue([{ active: true }]); // the plan's row, read under a share lock
 });
 
 describe("recordPlanCut", () => {
@@ -149,6 +151,12 @@ describe("recordPlanCut", () => {
     const row = (plan: number, qty: number) => ({ mo: "MO-1", item: "TC", date: new Date("2026-12-03T00:00:00Z"), qty, source: "cutplan", note: `complete units from the machine plan P (#${plan})` });
     logged(0, [row(7, 3), row(1, 1)]); // plan 7 was replaced; plan 1 is this one
     expect(await recordPlanCut({ lineId: 11, qty: 4, base: 0, by: null })).toEqual({ cutPcs: 4, logged: 3 });
+  });
+
+  it("a plan closed by a newer one brought in meanwhile takes no record (read under the lock)", async () => {
+    h.tx.$queryRaw.mockResolvedValue([{ active: false }]);
+    await expect(recordPlanCut({ lineId: 11, qty: 1, base: 0, by: null })).rejects.toThrow(/closed — a newer plan/);
+    expect(h.tx.cutPlanLine.updateMany).not.toHaveBeenCalled();
   });
 
   it("someone else's record between the read and the write is refused", async () => {
