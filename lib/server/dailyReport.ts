@@ -30,9 +30,10 @@ type DayRow = { mo: string; dept: string; item: string; qty: number; shift: stri
  *  the day's own rows of each order in the order they were recorded. */
 async function finalTotals(day: Date, next: Date): Promise<{ before: Map<string, number>; today: Map<string, DayRow[]> }> {
   const [sums, rows] = await Promise.all([
-    prisma.handoverEntry.groupBy({ by: ["mo", "dept", "item"], where: { mo: { not: null }, dept: { in: FINAL_DEPTS }, date: { lt: day } }, _sum: { qty: true } }),
+    // an opening balance (Daily log → Opening) is what stood BY its day — never that day's output
+    prisma.handoverEntry.groupBy({ by: ["mo", "dept", "item"], where: { mo: { not: null }, dept: { in: FINAL_DEPTS }, OR: [{ date: { lt: day } }, { source: "opening", date: { lt: next } }] }, _sum: { qty: true } }),
     prisma.handoverEntry.findMany({
-      where: { mo: { not: null }, dept: { in: FINAL_DEPTS }, date: { gte: day, lt: next } },
+      where: { mo: { not: null }, dept: { in: FINAL_DEPTS }, date: { gte: day, lt: next }, source: { not: "opening" } },
       select: { mo: true, dept: true, item: true, qty: true, shift: true },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }),

@@ -98,8 +98,14 @@ model HandoverEntry {
   cutPlanId Int?
   cutPlan   CutPlan? @relation(fields: [cutPlanId], references: [id], onDelete: SetNull)
 
+  // The production desk's line that wrote it (source "desk"): its whole
+  // units on one order, at the ledger's own stage (lib/domain/productionDesk.ts
+  // deskLedgerRows). Taken back with the line.
+  deskLineId Int?
+  deskLine   ProductionLogLine? @relation(fields: [deskLineId], references: [id], onDelete: SetNull)
+
   // audit
-  source    String   @default("manual") // manual | import | seed | reallocation
+  source    String   @default("manual") // manual | import | seed | reallocation | desk | opening
   note      String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -114,6 +120,7 @@ model HandoverEntry {
   @@index([mo, item, dept])
   @@index([machineId])
   @@index([cutPlanId])
+  @@index([deskLineId])
 }
 
 // Master order registry — fed by the MONTHLY plan. Import upserts by MO:
@@ -2307,6 +2314,7 @@ model ProductionLogLine {
   createdBy   String?
   createdAt   DateTime     @default(now())
   records     PartRecord[]
+  ledger      HandoverEntry[]
 
   @@index([date, shift])
   @@index([bom])

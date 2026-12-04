@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deskOrder, itemOfPart, productOfOrder, readDeskInput, spreadDesk, spreadText, type DeskMember } from "./productionDesk";
+import { deskLedgerRows, deskOrder, itemOfPart, productOfOrder, readDeskInput, spreadDesk, spreadText, type DeskMember } from "./productionDesk";
 
 const m = (mo: string, room: number, o: Partial<DeskMember> = {}): DeskMember => ({ mo, room, planDue: null, due: null, fillIdx: 0, ...o });
 
@@ -70,5 +70,22 @@ describe("readDeskInput", () => {
     expect(readDeskInput({ ...ok, stage: "ShotBlast", product: "SMB" })).toMatch(/Shot blast/);
     expect(readDeskInput({ ...ok, downH: "2" })).toMatch(/why/);
     expect(readDeskInput({ ...ok, runH: "30" })).toMatch(/0 to 24/);
+  });
+});
+
+describe("deskLedgerRows", () => {
+  const tx = { line: "TR", kva: "1000", rating: "13.8/0.4" };
+  it("puts a transformer's bent units on Fabrication, one row per component it has", () => {
+    expect(deskLedgerRows("Bend", tx)).toEqual(["CF", "TC", "TN", "CB"].map((item) => ({ dept: "Cut", item })));
+    expect(deskLedgerRows("Cut", tx)).toEqual([]);
+  });
+  it("never paints the core, and adds AR where the rating takes it", () => {
+    expect(deskLedgerRows("Paint", tx).map((r) => r.item)).toEqual(["TC", "TN", "CB"]);
+    expect(deskLedgerRows("Weld", { line: "TR", kva: "200", rating: "13.8/0.4" }).map((r) => r.item)).toContain("AR");
+  });
+  it("puts an LV order's units on its panel, punching for cutting, nothing for welding", () => {
+    expect(deskLedgerRows("Cut", { line: "LV" })).toEqual([{ dept: "Punching", item: "PNL" }]);
+    expect(deskLedgerRows("Weld", { line: "LV" })).toEqual([]);
+    expect(deskLedgerRows("Delivered", { line: "LV" })).toEqual([{ dept: "Delivered", item: "PNL" }]);
   });
 });

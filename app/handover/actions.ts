@@ -15,6 +15,7 @@ import { ledgerPermKey } from "@/lib/domain/permissions";
 import { UserError } from "@/lib/server/errors";
 import { spreadLooseOutput } from "@/lib/server/looseOutput";
 import { loosePlanWords } from "@/lib/domain/looseOutput";
+import { DESK_ROW_REFUSAL, isDeskRow } from "@/lib/domain/productionDesk";
 
 export interface ActionResult {
   ok: boolean;
@@ -100,6 +101,7 @@ export async function updateHandover(formData: FormData): Promise<ActionResult> 
 
   const entry = await prisma.handoverEntry.findUnique({ where: { id } });
   if (!entry) return { ok: false, error: "Record not found." };
+  if (isDeskRow(entry)) return { ok: false, error: DESK_ROW_REFUSAL };
   // a panel is one thing — every other LV write path insists on whole panels
   if (isLvItem(entry.item) && !Number.isInteger(qty)) return { ok: false, error: "Panels are recorded by the piece — enter a whole number." };
   // a return's deduction is negative and may keep its figure (a date change);
@@ -172,8 +174,9 @@ export async function bulkSetHandoverDate(formData: FormData): Promise<ActionRes
   if (ids.length === 0) return { ok: false, error: "No rows selected." };
   if (ids.length > 500) return { ok: false, error: "Too many rows at once — max 500." };
 
-  const entries = await prisma.handoverEntry.findMany({ where: { id: { in: ids } }, select: { id: true, dept: true, item: true, mo: true, qty: true, date: true, note: true } });
+  const entries = await prisma.handoverEntry.findMany({ where: { id: { in: ids } }, select: { id: true, dept: true, item: true, mo: true, qty: true, date: true, note: true, source: true } });
   if (entries.length === 0) return { ok: false, error: "Records not found." };
+  if (entries.some(isDeskRow)) return { ok: false, error: DESK_ROW_REFUSAL };
   // only an admin corrects the Daily log
   const guard = await requireAdmin();
   if (guard.error) return { ok: false, error: guard.error };
@@ -227,6 +230,7 @@ export async function bulkDeleteHandover(formData: FormData): Promise<ActionResu
 
   const entries = await prisma.handoverEntry.findMany({ where: { id: { in: ids } } });
   if (entries.length === 0) return { ok: false, error: "Records not found." };
+  if (entries.some(isDeskRow)) return { ok: false, error: DESK_ROW_REFUSAL };
   // only an admin corrects the Daily log
   const guard = await requireAdmin();
   if (guard.error) return { ok: false, error: guard.error };
@@ -275,6 +279,7 @@ export async function deleteHandover(formData: FormData): Promise<ActionResult> 
 
   const entry = await prisma.handoverEntry.findUnique({ where: { id } });
   if (!entry) return { ok: false, error: "Record not found." };
+  if (isDeskRow(entry)) return { ok: false, error: DESK_ROW_REFUSAL };
   // only an admin corrects the Daily log
   const guard = await requireAdmin();
   if (guard.error) return { ok: false, error: guard.error };

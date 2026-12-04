@@ -5,8 +5,10 @@ import { UserError, isUniqueViolation } from "@/lib/server/errors";
 import { parseISODate, toISODate } from "@/lib/domain/dates";
 import { fillOrderedMos, loadFirstDue } from "@/lib/server/groupRecord";
 import { lockOrders } from "@/lib/server/outputGuard";
+import { planNoFor } from "@/lib/server/cutPlan";
+import { mirrorLedgerToCloseoutLog, syncMirroredCloseoutLog } from "@/lib/server/closeoutMirror";
 import {
-  DESK_STAGES, OPENING_STAGES, deskOrder, itemOfPart, lineOfProduct, productOfOrder, spreadDesk, stageApplies,
+  DESK_STAGES, OPENING_STAGES, deskLedgerRows, deskOrder, itemOfPart, lineOfProduct, productOfOrder, spreadDesk, stageApplies,
   type DeskInput, type DeskMember, type DeskProduct, type DeskStage, type OpeningStage,
 } from "@/lib/domain/productionDesk";
 
@@ -45,11 +47,46 @@ async function unitsDone(db: Tx | typeof prisma, mos: readonly string[]) {
 /** The open orders of a BOM, locked, with their room at a stage and their
  *  place in the desk's order. The orders' own locks: a line typed by the FG
  *  code, a tracker cell or an opening balance on the same orders waits. */
-async function membersOf(tx: Tx, bom: string, stage: DeskStage): Promise<{ members: DeskMember[]; orders: { mo: string; line: string; product: string | null; family: string; mbKind: string | null }[] }> {
-  const orders = await tx.masterOrder.findMany({
-    where: openOrdersWhere(bom),
-    select: { mo: true, planQty: true, dueDate: true, line: true, product: true, family: true, mbKind: true },
-  });
+const ORDER_SELECT = {
+  mo: true, bom: true, planQty: true, dueDate: true, line: true, product: true, family: true, mbKind: true,
+  kva: true, rating: true, includedItems: true, excludedItems: true,
+} as const satisfies Prisma.MasterOrderSelect;
+type DeskOrder = Prisma.MasterOrderGetPayload<{ select: typeof ORDER_SELECT }>;
+
+/** Write N whole units of an order at a desk stage to the Daily log ledger —
+ *  what the Plan Tracker, the worklists and the daily report read — one row
+ *  per component (lib/domain/productionDesk.ts deskLedgerRows), each with its
+ *  Close-out log row where it is a closing (not an opening balance's: what
+ *  was finished before recording started was closed on the ERP then).
+ *  No chain check (welded ≤ fabricated …): the desk is the one person's record
+ *  of what the floor really made, and an opening balance may be missing a
+ *  stage — a refusal would lose the record. The rows are corrected on the
+ *  desk only (isDeskRow). */
+async function toLedger(tx: Tx, o: DeskOrder, stage: OpeningStage, qty: number, at: {
+  date: Date; shift: string | null; planNo: number; machineId: number | null; source: "desk" | "opening"; deskLineId: number | null; by: string | null;
+}): Promise<void> {
+  if (qty <= 0) return;
+  for (const { dept, item } of deskLedgerRows(stage, o)) {
+    const row = await tx.handoverEntry.create({
+      data: {
+        date: at.date, shift: at.shift, dept, bom: o.bom, mo: o.mo, item, qty, planNo: at.planNo, machineId: at.machineId,
+        source: at.source, deskLineId: at.deskLineId, createdBy: at.by,
+        note: at.source === "opening" ? "Opening balance (Daily log → Opening)" : `Production desk line #${at.deskLineId}`,
+      },
+    });
+    if (at.source === "desk") await mirrorLedgerToCloseoutLog(tx, row, at.by);
+  }
+}
+
+/** Take ledger rows back, with their Close-out log rows (one marked Done stays). */
+async function dropLedger(tx: Tx, where: Prisma.HandoverEntryWhereInput): Promise<void> {
+  const rows = await tx.handoverEntry.findMany({ where, select: { id: true } });
+  for (const r of rows) await syncMirroredCloseoutLog(tx, r.id, "delete");
+  if (rows.length) await tx.handoverEntry.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+}
+
+async function membersOf(tx: Tx, bom: string, stage: DeskStage): Promise<{ members: DeskMember[]; orders: DeskOrder[] }> {
+  const orders = await tx.masterOrder.findMany({ where: openOrdersWhere(bom), select: ORDER_SELECT });
   const mos = orders.map((o) => o.mo);
   await lockOrders(tx, mos);
   const [done, firstDue, fill] = await Promise.all([unitsDone(tx, mos), loadFirstDue(tx, mos), fillOrderedMos(tx, mos)]);
@@ -85,6 +122,10 @@ export interface DeskSaved { id: number; alloc: { mo: string; qty: number }[]; a
 /** Record one desk line and spread it, under the BOM's lock: two lines of one
  *  BOM saved at once queue, so each sees the room the other left. */
 export async function recordDeskLine(input: DeskInput, by: string | null): Promise<DeskSaved> {
+  // the day's plan number, as the Floor's rows take it (it may add the day's
+  // Plan row) — only a line of whole units reaches the ledger that needs it
+  const toLedgerToo = input.unit === "unit" && !input.part;
+  const planNo = toLedgerToo ? await planNoFor(dayOf(input.dateISO)) : 0;
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DESK_LOCK}::int, hashtext(${input.bom})::int)`;
     const [{ members, orders }, machineId] = await Promise.all([membersOf(tx, input.bom, input.stage), machineOf(tx, input.machine)]);
@@ -113,14 +154,28 @@ export async function recordDeskLine(input: DeskInput, by: string | null): Promi
     };
     const rows = [...spread.alloc.map((a) => ({ ...base, mo: a.mo, qty: a.qty })), ...(spread.ahead > 0 ? [{ ...base, mo: "", qty: spread.ahead }] : [])];
     if (rows.length) await tx.partRecord.createMany({ data: rows });
+    // whole units reach the ledger the tracker reads; a part's pieces wait for
+    // the part-level what's-left
+    if (toLedgerToo) {
+      const byMo = new Map(orders.map((o) => [o.mo, o]));
+      for (const a of spread.alloc) {
+        const o = byMo.get(a.mo);
+        if (o) await toLedger(tx, o, input.stage, a.qty, { date, shift: input.shift, planNo, machineId, source: "desk", deskLineId: line.id, by });
+      }
+    }
     return { id: line.id, alloc: spread.alloc, ahead: spread.ahead };
   }, { timeout: 30_000 });
 }
 
 /** Take a desk line back, with every share it put on the orders. */
 export async function deleteDeskLine(id: number): Promise<void> {
-  const gone = await prisma.productionLogLine.deleteMany({ where: { id } });
-  if (gone.count === 0) throw new UserError("That line is no longer here — reload the page.");
+  await prisma.$transaction(async (tx) => {
+    const mos = await tx.partRecord.findMany({ where: { logLineId: id }, select: { mo: true } });
+    await lockOrders(tx, mos.map((m) => m.mo));
+    await dropLedger(tx, { deskLineId: id });
+    const gone = await tx.productionLogLine.deleteMany({ where: { id } });
+    if (gone.count === 0) throw new UserError("That line is no longer here — reload the page.");
+  }, { timeout: 30_000 });
 }
 
 export interface DeskLineRow {
@@ -258,12 +313,19 @@ export async function closeOrder(mo: string): Promise<void> {
  *  day (a stage left out keeps its figure; 0 clears it). One opening row per
  *  order and stage, replaced when typed again. */
 export async function setOpening(mo: string, dateISO: string, units: Partial<Record<OpeningStage, number>>, by: string | null): Promise<void> {
+  const date = dayOf(dateISO);
+  // filed on plan 0, the setup balances' bucket (scripts/setup-balances.mjs): no weekly plan's output
+  await prisma.plan.upsert({ where: { planNo: SETUP_PLAN }, create: { planNo: SETUP_PLAN, startDate: date }, update: {} });
+  const planNo = SETUP_PLAN;
   await prisma.$transaction(async (tx) => {
     await lockOrders(tx, [mo]);
-    const o = await tx.masterOrder.findUnique({ where: { mo }, select: { mo: true, bom: true, line: true, product: true, family: true, mbKind: true, planQty: true } });
+    const o = await tx.masterOrder.findUnique({ where: { mo }, select: ORDER_SELECT });
     if (!o) throw new UserError(`${mo} is not an order — add it first.`);
     const product = productOfOrder(o);
-    const typed = (Object.entries(units) as [OpeningStage, number][]).filter(([stage]) => OPENING_STAGES.includes(stage));
+    // only the stages whose figure changed are rewritten: an unchanged stage
+    // keeps its rows and their Close-out rows
+    const stored = new Map((await tx.partRecord.findMany({ where: { mo, part: null, source: "opening" }, select: { stage: true, qty: true } })).map((r) => [r.stage, r.qty]));
+    const typed = (Object.entries(units) as [OpeningStage, number][]).filter(([stage, qty]) => OPENING_STAGES.includes(stage) && (stored.get(stage) ?? 0) !== qty);
     for (const [stage, qty] of typed) {
       if (!Number.isInteger(qty) || qty < 0) throw new UserError(`${mo}: units are whole numbers ≥ 0.`);
       if (qty > o.planQty) throw new UserError(`${mo}: ${qty} at ${stage} is more than the order's ${o.planQty}.`);
@@ -272,10 +334,14 @@ export async function setOpening(mo: string, dateISO: string, units: Partial<Rec
     await tx.partRecord.deleteMany({ where: { mo, stage: { in: typed.map(([s]) => s) }, part: null, source: "opening" } });
     await tx.partRecord.createMany({
       data: typed.filter(([, qty]) => qty > 0).map(([stage, qty]) => ({
-        date: dayOf(dateISO), stage, line: lineOfProduct(product), model: o.bom, mo, item: "UNIT", part: null, qty, kind: "good", source: "opening", createdBy: by,
+        date, stage, line: lineOfProduct(product), model: o.bom, mo, item: "UNIT", part: null, qty, kind: "good", source: "opening", createdBy: by,
       })),
     });
-  });
+    // the same units on the ledger the tracker reads, replaced the same way
+    const depts = typed.flatMap(([s]) => deskLedgerRows(s, o).map((r) => r.dept));
+    if (depts.length) await dropLedger(tx, { mo, source: "opening", dept: { in: depts } });
+    for (const [stage, qty] of typed) await toLedger(tx, o, stage, qty, { date, shift: null, planNo, machineId: null, source: "opening", deskLineId: null, by });
+  }, { timeout: 30_000 });
 }
 
 /** Set the pieces of one part done at a stage as of the opening day (0 clears it). */
@@ -328,6 +394,8 @@ export async function addOrder(n: NewOrder): Promise<void> {
   });
 }
 
+/** The synthetic plan the setup balances and the opening balance are filed on. */
+const SETUP_PLAN = 0;
 const SHOT_BLAST_TX = "Shot blast is for transformers (TX) only.";
 
 /** The advisory-lock namespace of a BOM's desk spread. */
