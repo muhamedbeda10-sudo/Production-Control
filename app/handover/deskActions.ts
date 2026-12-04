@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/server/auth";
 import { parseISODate } from "@/lib/domain/dates";
 import { userMessage } from "@/lib/server/errors";
-import { addOrder, deleteDeskLine, recordDeskLine, setOpening, setOpeningPart, type DeskSaved } from "@/lib/server/productionDesk";
+import { addOrder, closeOrder, setOrderDue, deleteDeskLine, recordDeskLine, setOpening, setOpeningPart, type DeskSaved } from "@/lib/server/productionDesk";
 import { DESK_PRODUCTS, OPENING_STAGES, readDeskInput, spreadText, type DeskProduct, type DeskStage, type OpeningStage } from "@/lib/domain/productionDesk";
 
 // The production desk and the opening balance (Daily log → Record / Opening).
@@ -72,6 +72,26 @@ export async function saveOpening(fd: FormData): Promise<Result> {
     return { ok: true };
   } catch (e) {
     return fail(e, "save the opening balance");
+  }
+}
+
+/** Set an order's due date, or close an order that is not open on the floor. */
+export async function editOpeningOrder(fd: FormData): Promise<Result> {
+  const guard = await requireAdmin();
+  if (guard.error) return { ok: false, error: guard.error };
+  const mo = String(fd.get("mo") ?? "").trim();
+  if (!mo) return { ok: false, error: "Which order?" };
+  try {
+    if (fd.get("close") === "1") await closeOrder(mo);
+    else {
+      const due = String(fd.get("due") ?? "").trim();
+      if (due && !isoOk(due)) return { ok: false, error: "The due date is not a date." };
+      await setOrderDue(mo, due || null);
+    }
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return fail(e, "change the order");
   }
 }
 

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus } from "lucide-react";
-import { addOpeningOrder, saveOpening, saveOpeningPart } from "@/app/handover/deskActions";
+import { addOpeningOrder, editOpeningOrder, saveOpening, saveOpeningPart } from "@/app/handover/deskActions";
 import { DESK_PRODUCTS, DESK_STAGES, OPENING_STAGES, STAGE_LABEL, stageApplies, type DeskProduct, type OpeningStage } from "@/lib/domain/productionDesk";
 import type { OpeningRow } from "@/lib/server/productionDesk";
 import { SAVE_UNCONFIRMED } from "@/components/ui";
@@ -76,6 +76,19 @@ function OrderRow({ r, asOf }: { r: OpeningRow; asOf: string }) {
   const [saving, start] = useTransition();
   const [partsOpen, setPartsOpen] = useState(false);
   const changed = OPENING_STAGES.some((s) => draft[s] !== txt(r.opening[s]));
+  const [closing, setClosing] = useState(false);
+
+  function editOrder(what: { due?: string; close?: string }) {
+    const fd = new FormData();
+    fd.set("mo", r.mo);
+    for (const [k, v] of Object.entries(what)) fd.set(k, v ?? "");
+    setClosing(false);
+    start(async () => {
+      const res = await editOpeningOrder(fd).catch(() => ({ ok: false as const, error: SAVE_UNCONFIRMED }));
+      setMsg(res.ok ? { ok: true, text: what.close ? "Closed" : "Due date saved" } : { ok: false, text: res.error });
+      if (res.ok) router.refresh();
+    });
+  }
 
   function save() {
     const fd = new FormData();
@@ -95,7 +108,12 @@ function OrderRow({ r, asOf }: { r: OpeningRow; asOf: string }) {
         <td className="p-2">
           <span className="font-semibold">{r.mo}</span> <span className="text-xs text-muted">{r.product}{r.onHold ? " · on hold" : ""}</span>
           <span className="block text-xs">{r.bom}{r.soi ? ` · ${r.soi}` : ""}</span>
-          {(r.name || r.dueISO) && <span className="block text-xs text-muted">{[r.name, r.dueISO && `due ${r.dueISO}`].filter(Boolean).join(" · ")}</span>}
+          {r.name && <span className="block text-xs text-muted">{r.name}</span>}
+          <label className="mt-1 flex items-center gap-1 text-xs text-muted">
+            Due
+            <input type="date" className="ctl py-0.5 text-xs" defaultValue={r.dueISO ?? ""} disabled={saving} aria-label={`${r.mo} due date`}
+              onBlur={(e) => e.target.value !== (r.dueISO ?? "") && editOrder({ due: e.target.value })} />
+          </label>
         </td>
         <td className="p-2 text-right font-semibold tabnum">{r.planQty}</td>
         {OPENING_STAGES.map((s) => {
@@ -120,6 +138,8 @@ function OrderRow({ r, asOf }: { r: OpeningRow; asOf: string }) {
               {saving && <Loader2 size={12} className="animate-spin" aria-hidden />} Save
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPartsOpen((o) => !o)}>Parts{r.parts.length ? ` (${r.parts.length})` : ""}</button>
+            <button type="button" className={`btn btn-sm ${closing ? "btn-danger" : "btn-ghost"}`} disabled={saving} title="It is not open on the floor any more: it leaves the desk and this list"
+              onClick={() => (closing ? editOrder({ close: "1" }) : setClosing(true))}>{closing ? "Close it?" : "Close order"}</button>
             <Note msg={msg} />
           </div>
         </td>

@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS "ProductionLogLine" (
     "date" TIMESTAMP(3) NOT NULL,
     "shift" TEXT NOT NULL,
     "stage" TEXT NOT NULL,
-    "line" TEXT NOT NULL,
+    "product" TEXT NOT NULL,
     "machineId" INTEGER,
     "machineName" TEXT,
     "bom" TEXT NOT NULL,

@@ -101,7 +101,7 @@ export async function recordDeskLine(input: DeskInput, by: string | null): Promi
     const date = dayOf(input.dateISO);
     const line = await tx.productionLogLine.create({
       data: {
-        date, shift: input.shift, stage: input.stage, line: product, machineId, machineName: machineId ? null : input.machine || null,
+        date, shift: input.shift, stage: input.stage, product, machineId, machineName: machineId ? null : input.machine || null,
         bom: input.bom, part: input.part, qty: input.qty, unit: input.unit, mo: input.mo,
         runH: input.runH, downH: input.downH, downReason: input.downReason, note: input.note, ahead: spread.ahead, createdBy: by,
       },
@@ -173,7 +173,7 @@ export async function getDeskDay(dateISO: string): Promise<DeskDay> {
   return {
     dateISO,
     lines: lines.map((l) => ({
-      id: l.id, shift: l.shift, stage: l.stage, product: l.line,
+      id: l.id, shift: l.shift, stage: l.stage, product: l.product,
       machine: l.machine ? machineLabel(l.machine) : l.machineName ?? "",
       bom: l.bom, part: l.part, qty: l.qty, unit: l.unit, mo: l.mo, runH: l.runH, downH: l.downH, downReason: l.downReason, note: l.note,
       alloc: l.records.filter((r) => r.mo !== "").map((r) => ({ mo: r.mo, qty: r.qty })), ahead: l.ahead, by: l.createdBy,
@@ -239,6 +239,19 @@ export async function getOpening(): Promise<OpeningRow[]> {
   // listed in the order the desk fills them
   const place = new Map(deskOrder(orders.map((o) => ({ mo: o.mo, planDue: firstDue.get(o.mo) ?? null, due: o.dueDate?.getTime() ?? null, fillIdx: at.get(o.mo) ?? Number.MAX_SAFE_INTEGER }))).map((x, i) => [x.mo, i]));
   return [...rows.values()].sort((a, b) => place.get(a.mo)! - place.get(b.mo)!);
+}
+
+/** Set an order's due date (null clears it) — the desk fills the oldest due first. */
+export async function setOrderDue(mo: string, dueISO: string | null): Promise<void> {
+  const r = await prisma.masterOrder.updateMany({ where: { mo }, data: { dueDate: dueISO ? dayOf(dueISO) : null } });
+  if (r.count === 0) throw new UserError(`${mo} is not an order.`);
+}
+
+/** Close an order that is no longer open on the floor (a clean start keeps
+ *  only the real open orders): it leaves the desk's spread and this list. */
+export async function closeOrder(mo: string): Promise<void> {
+  const r = await prisma.masterOrder.updateMany({ where: { mo, status: "open" }, data: { status: "closed", closedAt: new Date() } });
+  if (r.count === 0) throw new UserError(`${mo} is not an open order.`);
 }
 
 /** Set an order's opening balance: the units done at each stage as of the

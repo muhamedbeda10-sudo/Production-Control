@@ -2290,7 +2290,7 @@ model ProductionLogLine {
   date        DateTime // the factory day (UTC midnight)
   shift       String // S9 day | S11 night
   stage       String // Cut | Bend | Weld | ShotBlast | Paint
-  line        String // TX | SMB | DMB | USS | LSS — the product as the floor names it
+  product     String // TX | SMB | DMB | USS | LSS — the product as the floor names it
   machineId   Int?
   machine     Machine?     @relation(fields: [machineId], references: [id], onDelete: SetNull)
   machineName String? // as typed, when it is not a machine of Plant setup
