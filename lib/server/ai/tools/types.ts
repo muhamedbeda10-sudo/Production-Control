@@ -25,8 +25,9 @@ export interface ToolCtx {
   conversationId: number | null;
   line?: ProductLine;
   page?: AiPageContext | null;
-  /** When the question's time is nearly spent (epoch ms): a tool that waits
-   *  on a long run (the planner's comparison) returns what it has by then. */
+  /** The time (epoch ms) a tool must return by: one that waits on a long run
+   *  (the planner's comparison) returns what it has then — the answer's own
+   *  time is already kept aside. */
   deadline?: number;
   /** The question was stopped: a waiting tool stops waiting. */
   signal?: AbortSignal;

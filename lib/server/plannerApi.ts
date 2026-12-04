@@ -46,3 +46,9 @@ export async function planner<T>(path: string, init?: RequestInit & { timeoutMs?
 export function plannerPost<T>(path: string, body: unknown, opts?: { timeoutMs?: number; signal?: AbortSignal }): Promise<T> {
   return planner<T>(path, { method: "POST", body: JSON.stringify(body ?? {}), ...opts });
 }
+
+/** Whether a plan is accepted in the planner (its units are the open demand
+ *  being cut) — null when the planner did not say. */
+export function plannerAccepted(path: string): Promise<boolean | null> {
+  return planner<{ accepted?: boolean }>(`/api/plan/actuals?path=${encodeURIComponent(path)}`, { timeoutMs: 15_000 }).then((a) => !!a?.accepted, () => null);
+}

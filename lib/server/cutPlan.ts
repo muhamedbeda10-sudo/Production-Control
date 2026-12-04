@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { UserError, userMessage } from "@/lib/server/errors";
-import { planner } from "@/lib/server/plannerApi";
+import { planner, plannerAccepted } from "@/lib/server/plannerApi";
 import { checkOutputChain, lockOrders } from "@/lib/server/outputGuard";
 import { takeBackRecorded } from "@/lib/server/takeBack";
 import { getRecordingSlot } from "@/lib/server/recordingSlot";
@@ -42,7 +42,7 @@ export async function plannerPlans(limit = 12): Promise<PlannerPlanRow[]> {
   const list = await planner<{ name: string; path: string; mtime: number; app_run?: boolean; check?: { verdict?: string | null } }[]>("/api/plans");
   const mine = list.filter((p) => p.app_run).slice(0, limit);
   const accepted = await Promise.all(
-    mine.map((p) => planner<{ accepted?: boolean }>(`/api/plan/actuals?path=${encodeURIComponent(p.path)}`, { timeoutMs: 15_000 }).then((a) => !!a?.accepted, () => false)),
+    mine.map((p) => plannerAccepted(p.path).then((a) => a ?? false)),
   );
   const have = await prisma.cutPlan.findMany({
     where: { plannerPath: { in: mine.map((p) => p.path) } },

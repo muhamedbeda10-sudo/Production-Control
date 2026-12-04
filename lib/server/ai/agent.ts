@@ -123,6 +123,12 @@ export const AI_ASK_TIMEOUT_MAX = 740_000;
 const AI_ASK_TIMEOUT_DEFAULT = 240_000;
 /** Past this share of the time, the next call must answer with what it has. */
 const TIME_BUDGET_SHARE = 0.75;
+/** A tool that waits on a long run returns this long before that point, so
+ *  the model still has its time to answer (ToolCtx.deadline). */
+const TOOL_RETURN_MARGIN_MS = 20_000;
+/** The most text one tool result sends the model: past it the model is told
+ *  to narrow the read, never sent half a result. */
+const RESULT_MAX_CHARS = 120_000;
 
 export interface AskEvents {
   /** What the assistant is looking up now. */
@@ -468,8 +474,8 @@ export async function ask(opts: {
   let firstTokenMs: number | null = null;
   /** The time budget is nearly spent: the next call answers, with what it has. */
   let outOfTime = false;
-  // a tool that waits on a long run gives up before the answer must be written
-  const ctx: ToolCtx = { ...opts.ctx, deadline: startedAt + timeoutMs * TIME_BUDGET_SHARE, signal };
+  // a tool that waits on a long run returns by then, leaving the answer its time
+  const ctx: ToolCtx = { ...opts.ctx, deadline: startedAt + timeoutMs * TIME_BUDGET_SHARE - TOOL_RETURN_MARGIN_MS, signal };
 
   const events: AskEvents = {
     status: opts.events.status,
@@ -618,6 +624,7 @@ export async function ask(opts: {
           queries++;
           try {
             const got = await tool.run(checked.input, ctx);
+            if (got.ok && got.text.length > RESULT_MAX_CHARS) return { ok: false, text: `The result is too long to read whole (${got.text.length} characters). Ask for less: a narrower filter, one day, one plan or one order at a time.` };
             if (reusable && got.ok) readCache.set(key, got);
             return got;
           } catch (e) {

@@ -41,13 +41,14 @@ const finished = (methods: string[]) => ({
 
 describe("compare_plan_methods", () => {
   it("takes the week from Orders, starts the comparison on the next working day, waits, and ranks the result", async () => {
-    let polls = 0;
+    let busy = 0;
     answer = (c) => {
       if (c.url === "/api/compare/status") return { compare_id: null, running: false, rows: [] };
-      if (c.url === "/api/busy") return { sim: false, compare: false };
+      // free before the start, then running for two polls
+      if (c.url === "/api/busy") return { sim: false, compare: busy++ > 0 && busy <= 3 };
       if (c.url === "/api/demand/main-app") return { id: "D1" };
       if (c.url === "/api/compare/start") return { compare_id: "C20261204-103000" };
-      if (c.url.startsWith("/api/compare/status?id=")) return ++polls < 3 ? { compare_id: "C20261204-103000", running: true, rows: [{ plan_method: "as_file", running: false }] } : finished(["as_file", "by_model", "complete_sets", "least_scrap"]);
+      if (c.url === "/api/compare/status?id=C20261204-103000") return finished(["as_file", "by_model", "complete_sets", "least_scrap"]);
       throw new Error(c.url);
     };
     const p = comparePlanMethods.run({ day: "2026-12-06" }, ctx());
@@ -59,11 +60,16 @@ describe("compare_plan_methods", () => {
     expect(o.best).toMatchObject({ plan_method: "least_scrap", nest_method: "repeat_fill", sheets: 37, why: "fewer sheets (37 vs 38)" });
     expect(o.combinations).toHaveLength(8);
     expect(o.methods[0].day).toMatchObject({ day: "06-Dec Sun", complete_sets: 25 });
+    // the result is read once, after the light busy polls
+    expect(calls.filter((c) => c.url.startsWith("/api/compare/status?id=")).length).toBe(1);
+    expect(calls.filter((c) => c.url === "/api/busy").length).toBe(4);
   });
 
   it("joins a comparison already running instead of starting another", async () => {
+    let polls = 0;
     answer = (c) => {
       if (c.url === "/api/compare/status") return { ...finished(["by_model"]), running: true };
+      if (c.url === "/api/busy") return { compare: polls++ < 1 };
       if (c.url.startsWith("/api/compare/status?id=C20261204-103000")) return finished(["by_model"]);
       throw new Error(c.url);
     };
@@ -86,11 +92,15 @@ describe("compare_plan_methods", () => {
   });
 
   it("returns the run's id while it still runs when the question's time is nearly up", async () => {
+    let started = false;
     answer = (c) => {
       if (c.url === "/api/compare/status") return { compare_id: null, running: false, rows: [] };
-      if (c.url === "/api/busy") return { sim: false, compare: false };
+      if (c.url === "/api/busy") return { sim: false, compare: started };
       if (c.url === "/api/demand/main-app") return { id: "D1" };
-      if (c.url === "/api/compare/start") return { compare_id: "C20261204-103000" };
+      if (c.url === "/api/compare/start") {
+        started = true;
+        return { compare_id: "C20261204-103000" };
+      }
       return { compare_id: "C20261204-103000", running: true, rows: [] };
     };
     const p = comparePlanMethods.run({}, ctx(Date.now() + 30_000));
@@ -124,7 +134,7 @@ describe("preview_plan", () => {
     const o = JSON.parse(r.text);
     expect(o.base.models.map((m: { model: string }) => m.model)).toEqual(["B2", "B1"]);
     expect(o.changes).toEqual([{ kpi: "late_units", base: 0, scenario: 4 }]);
-    expect(o.moved.total).toBe(1);
+    expect(o.moved).toHaveLength(1);
   });
   it("does not start a preview while another run is going", async () => {
     answer = () => ({ sim: false, compare: true });
