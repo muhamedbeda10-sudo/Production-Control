@@ -1,4 +1,5 @@
 import "server-only";
+import { DESK_SOURCES } from "@/lib/domain/productionDesk";
 import type { Prisma } from "@prisma/client";
 import { toISODate } from "@/lib/domain/dates";
 import { REASON_NOTES, addTrailNote } from "@/lib/server/closeoutNotes";
@@ -32,8 +33,9 @@ export async function takeBackRecorded(
 ): Promise<void> {
   let left = a.qty;
   const rows = await tx.handoverEntry.findMany({
-    // a return's own rows are the return's bookkeeping — never re-quantified here
-    where: { dept: a.dept, mo: a.mo, item: a.item, qty: { gt: 0 }, AND: [{ source: { not: "return" } }, a.only ?? {}] },
+    // a return's own rows are the return's bookkeeping, and the production
+    // desk's are corrected on the desk with their part records — never re-quantified here
+    where: { dept: a.dept, mo: a.mo, item: a.item, qty: { gt: 0 }, AND: [{ source: { notIn: ["return", ...DESK_SOURCES] } }, a.only ?? {}] },
     orderBy: [{ date: "desc" }, { id: "desc" }],
   });
   for (const row of rows) {

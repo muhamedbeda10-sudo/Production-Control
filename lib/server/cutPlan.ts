@@ -369,7 +369,7 @@ export interface PlanCutResult {
 }
 
 /** The plan number a Daily log row of `date` counts on (as the Floor's). */
-async function planNoFor(date: Date): Promise<number> {
+export async function planNoFor(date: Date): Promise<number> {
   const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
   const planNo = findPlanForDate(windows, date, settings.leadCut) ?? (windows.length ? Math.max(...windows.map((w) => w.planNo)) : 0);
   await prisma.plan.upsert({ where: { planNo }, create: { planNo, startDate: date }, update: {} });
