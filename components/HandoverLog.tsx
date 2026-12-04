@@ -27,6 +27,7 @@ import { ODOO_LOG_DEPT } from "@/lib/domain/odooClosed";
 import { IconTag } from "@/components/Badge";
 import { formatDate } from "@/lib/domain/format";
 import { DayText } from "@/components/DateText";
+import { ATTENDANCE_LABEL } from "@/lib/domain/shifts";
 
 export type { LogRow };
 
@@ -39,7 +40,7 @@ const LV_LOG_DEPTS = [...LV_STEPS, ODOO_LOG_DEPT];
 const itemText = (item: string) => (item === LV_ITEM ? "Panel" : isLvPartItem(item) ? lvItemLabel(item) : item);
 const COLS: SheetCols<LogRow> = {
   date: { get: (r) => r.date, text: (v) => (typeof v === "string" ? formatDate(v) : "") },
-  shift: { get: (r) => r.shift ?? "", text: (v) => (v === "day" ? "Day" : v === "night" ? "Night" : "—") },
+  shift: { get: (r) => r.shift ?? "", text: (v) => (v === "day" || v === "night" ? ATTENDANCE_LABEL[v] : "—") },
   dept: { get: (r) => r.dept, text: (v) => (typeof v === "string" ? logDeptLabel(v) : "") },
   bom: (r) => r.bom,
   mo: (r) => r.mo,
@@ -387,7 +388,7 @@ export function HandoverLog({ rows, editableDepts = [], canReopenClosed = false,
                     <DayText day={r.date} />
                   )}
                 </td>
-                <td className="p-2 text-xs whitespace-nowrap">{r.shift === "day" ? "Day" : r.shift === "night" ? "Night" : <span className="text-muted">—</span>}</td>
+                <td className="p-2 text-xs whitespace-nowrap">{r.shift ? ATTENDANCE_LABEL[r.shift] : <span className="text-muted">—</span>}</td>
                 <td className="p-2">{r.closeoutId === undefined ? logDeptLabel(r.dept) : <span className="whitespace-nowrap" title="Closed on the ERP (Odoo) — ticked Done on the Closing page, or typed on the order's Edit order (Plan Tracker). It is not edited here.">{logDeptLabel(r.dept)}</span>}</td>
                 {/* the BOM, the MO and the SOI each open the Plan Tracker searched for it */}
                 <td className="p-2 font-bold whitespace-nowrap">

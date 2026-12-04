@@ -113,10 +113,10 @@ export function buildDailyReport(orders: readonly ReportOrder[], dayISO: string)
     .map((o) => reportRow(o, dayISO))
     .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.line.localeCompare(b.line) || a.mo.localeCompare(b.mo));
   const count = (s: MoStatus) => rows.filter((r) => r.status === s).length;
-  const plannedToday = rows.reduce((t, r) => t + (r.plannedToday ?? 0), 0);
   const sum = (f: (r: ReportRow) => number) => rows.reduce((t, r) => t + f(r), 0);
+  const plannedToday = sum((r) => r.plannedToday ?? 0);
   const madeToday = sum((r) => r.madeToday);
-  const madePlannedToday = rows.reduce((t, r) => t + (r.plannedToday === null ? 0 : r.madeToday), 0);
+  const madePlannedToday = sum((r) => (r.plannedToday === null ? 0 : r.madeToday));
   return {
     rows,
     summary: {

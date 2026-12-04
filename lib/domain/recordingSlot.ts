@@ -9,27 +9,26 @@
 // through this one rule (lib/server/recordingSlot.ts), so a figure, its
 // take-back and a return typed in the same minute land on the same day.
 //
-// The Daily log's older rows keep the shift they were recorded with (day or
-// night) — shiftNameOf reads it for them; an admin still changes it there.
+// A row's shift is stored S9 (day) | S11 (night) — shiftNameOf reads it; a
+// delivery and the rows recorded before it was asked carry none.
 
 import { DELIVERED_STAGE } from "./constants";
 import { factoryDayISO } from "./dates";
+import { ATTENDANCE_SHIFT, isShiftCode, type ShiftCode } from "./shifts";
 
 export interface RecordingSlot {
   /** The factory day the record counts on. */
   dayISO: string;
-  /** No shift: a record made now counts on the day alone. */
-  shift: null;
 }
 
 /** The day a record made at `now` counts on: the factory's today. */
 export function recordingSlot(now: Date): RecordingSlot {
-  return { dayISO: factoryDayISO(now), shift: null };
+  return { dayISO: factoryDayISO(now) };
 }
 
 /** The day of a record that names its own day — that day; one that names none, today's. */
 export function datedSlot(dayISO: string | null | undefined, now: Date): RecordingSlot {
-  return dayISO ? { dayISO, shift: null } : recordingSlot(now);
+  return dayISO ? { dayISO } : recordingSlot(now);
 }
 
 /** "day" / "night" / null of a stored shift — a row with none says neither. */
@@ -38,9 +37,10 @@ export const shiftNameOf = (shift: string | null | undefined): ShiftName | null 
 
 /** The shift a person picked for a record, as stored (S9 day | S11 night),
  *  or null when none was picked. Every production record carries one (spec #130). */
-export function recordShift(raw: unknown): "S9" | "S11" | null {
-  const v = String(raw ?? "").trim().toLowerCase();
-  return v === "day" || v === "s9" ? "S9" : v === "night" || v === "s11" ? "S11" : null;
+export function recordShift(raw: unknown): ShiftCode | null {
+  const v = String(raw ?? "").trim();
+  const lower = v.toLowerCase();
+  return lower === "day" || lower === "night" ? ATTENDANCE_SHIFT[lower] : isShiftCode(v.toUpperCase()) ? (v.toUpperCase() as ShiftCode) : null;
 }
 
 /** Whether a record at `stage` carries a shift: every production stage; a delivery is no production. */

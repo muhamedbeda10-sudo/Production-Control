@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import { requirePerm } from "@/lib/server/auth";
 import { findPlanForDate } from "@/lib/domain/findPlan";
 import { getPlanWindows, getSettings } from "@/lib/server/data";
-import { getStageSlot, pickedShift } from "@/lib/server/stageSlot";
-import { getDatedSlot } from "@/lib/server/recordingSlot";
+import { pickedShift } from "@/lib/server/stageSlot";
+import { getDatedSlot, getRecordingSlot } from "@/lib/server/recordingSlot";
 import { assertDayHolds, dayHoldsOf } from "@/lib/server/importFiles";
 import { parseISODate } from "@/lib/domain/dates";
 import { spreadOverGroup } from "@/lib/domain/groupSpread";
@@ -51,11 +51,10 @@ function itemOf(formData: FormData): string | null {
   return isLvItem(item) ? item : null;
 }
 
-/** The day and shift a record made now counts on (the night shift's is
- *  typed the next morning — lib/domain/recordingSlot.ts), and that day's plan
- *  bucket, the way every tracker record is filed (Delivered: today, no shift). */
-async function todaysPlan(stage: LvStep): Promise<{ today: Date; planNo: number }> {
-  const { date: today } = await getStageSlot(stage);
+/** The day a record made now counts on (lib/domain/recordingSlot.ts) and that
+ *  day's plan bucket, the way every tracker record is filed. */
+async function todaysPlan(): Promise<{ today: Date; planNo: number }> {
+  const { date: today } = await getRecordingSlot();
   const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
   const planNo = findPlanForDate(windows, today, settings.leadCut) ?? (windows.length ? Math.max(...windows.map((w) => w.planNo)) : 0);
   await prisma.plan.upsert({ where: { planNo }, create: { planNo, startDate: today }, update: {} });
@@ -120,9 +119,9 @@ export async function recordLvTotal(formData: FormData): Promise<Result> {
     if (!Number.isInteger(newTotal) || newTotal < 0) return { ok: false, error: "Enter a whole number ≥ 0." };
 
     const picked = pickedShift(formData, stage);
-    if ("error" in picked) return { ok: false, error: picked.error };
+    if (!picked.ok) return picked;
     const { shift } = picked;
-    const { today, planNo } = await todaysPlan(stage);
+    const { today, planNo } = await todaysPlan();
     await prisma.$transaction(async (tx) => {
       await lockOrder(tx, mo);
       const cur = await readLvUnit(tx, mo);
@@ -169,9 +168,9 @@ export async function recordLvGroupTotal(formData: FormData): Promise<Result> {
     if (!Number.isInteger(newTotal) || newTotal < 0) return { ok: false, error: "Enter a whole number ≥ 0." };
 
     const picked = pickedShift(formData, stage);
-    if ("error" in picked) return { ok: false, error: picked.error };
+    if (!picked.ok) return picked;
     const { shift } = picked;
-    const { today, planNo } = await todaysPlan(stage);
+    const { today, planNo } = await todaysPlan();
     await prisma.$transaction(async (tx) => {
       // every MO's lock, always in the same order — two groups that share MOs
       // then queue behind each other instead of deadlocking
@@ -239,7 +238,7 @@ export async function recordLvPhotoOutput(formData: FormData): Promise<Result> {
     const importNote = String(formData.get("importNote") ?? "").trim().slice(0, 200);
 
     const picked = pickedShift(formData, stage);
-    if ("error" in picked) return { ok: false, error: picked.error };
+    if (!picked.ok) return picked;
     const { shift } = picked;
     const { date: today } = await getDatedSlot(dayISO);
     const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
@@ -344,7 +343,7 @@ export async function recordLvSheetOutput(formData: FormData): Promise<Result> {
     const importNote = String(formData.get("importNote") ?? "").trim().slice(0, 200);
 
     const picked = pickedShift(formData, stage);
-    if ("error" in picked) return { ok: false, error: picked.error };
+    if (!picked.ok) return picked;
     const { shift } = picked;
     const { date: today } = await getDatedSlot(dayISO);
     const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);

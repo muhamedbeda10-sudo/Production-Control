@@ -7,6 +7,7 @@ import { buildDailyReport, monthPlanEnd, onTheDay, type ReportOrder } from "@/li
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { parseISODate } from "@/lib/domain/dates";
 import { isOnHold } from "@/lib/domain/hold";
+import { isShiftCode, type ShiftCode } from "@/lib/domain/shifts";
 import { lvComplete } from "@/lib/domain/lv";
 import { lvUnitFromSums, mbKindOf } from "@/lib/domain/meterBox";
 import { shownStageTotal } from "@/lib/domain/trackerEdit";
@@ -37,7 +38,11 @@ async function finalTotals(day: Date, next: Date): Promise<{ before: Map<string,
     }),
   ]);
   const today = new Map<string, DayRow[]>();
-  for (const r of rows) today.set(r.mo!, [...(today.get(r.mo!) ?? []), { ...r, mo: r.mo! }]);
+  for (const r of rows) {
+    const list = today.get(r.mo!) ?? [];
+    if (!list.length) today.set(r.mo!, list);
+    list.push({ ...r, mo: r.mo! });
+  }
   return { before: new Map(sums.map((r) => [keyOf(r.mo!, r.dept, r.item), r._sum.qty ?? 0])), today };
 }
 
@@ -50,14 +55,17 @@ function madeOf(mo: string, complete: (totals: Totals) => number, t: Awaited<Ret
   const upTo: Totals = (m, dept, item) => (t.before.get(keyOf(m, dept, item)) ?? 0) + (added.get(keyOf(m, dept, item)) ?? 0);
   const start = complete(upTo);
   let now = start;
-  const by: Record<string, number> = { S9: 0, S11: 0 };
-  for (const r of t.today.get(mo) ?? []) {
+  const by: Record<ShiftCode, number> = { S9: 0, S11: 0 };
+  const rows = t.today.get(mo) ?? [];
+  rows.forEach((r, i) => {
     const k = keyOf(r.mo, r.dept, r.item);
     added.set(k, (added.get(k) ?? 0) + r.qty);
+    // the units are counted where a run of one shift's rows ends
+    if (rows[i + 1]?.shift === r.shift) return;
     const next = complete(upTo);
-    if (r.shift === "S9" || r.shift === "S11") by[r.shift] += next - now;
+    if (r.shift && isShiftCode(r.shift)) by[r.shift] += next - now;
     now = next;
-  }
+  });
   return { figures: { made: now, madeToday: Math.max(0, now - start), madeDay: Math.max(0, by.S9), madeNight: Math.max(0, by.S11) }, upTo };
 }
 

@@ -31,10 +31,6 @@ function fd(o: Record<string, string | number>): FormData {
   return f;
 }
 
-/** Send a production record with the shift picked (spec #130) — refused here, unsent, without one. */
-function withPickedShift<R>(f: FormData, send: (f: FormData) => Promise<R>): Promise<R | { ok: false; error: string }> {
-  return withShift(f) ? send(f) : Promise.resolve({ ok: false, error: SHIFT_REQUIRED });
-}
 
 export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanData; canRecord: boolean; canImport: boolean }) {
   const router = useRouter();
@@ -278,7 +274,9 @@ function Recorder({ l, pending, run }: Pick<RowProps, "l" | "pending" | "run">) 
   const [qty, setQty] = useState("");
   const left = Math.max(0, l.qtyPcs - donePcs(l));
   const record = (n: number) => run(async () => {
-    const r = await withPickedShift(fd({ lineId: l.id, qty: n, base: l.cutPcs }), recordCut);
+    const f = fd({ lineId: l.id, qty: n, base: l.cutPcs });
+    // the shift picked goes with it (spec #130) — none picked, nothing is sent
+    const r = withShift(f) ? await recordCut(f) : { ok: false, error: SHIFT_REQUIRED };
     if (r.ok) setQty("");
     return r;
   });

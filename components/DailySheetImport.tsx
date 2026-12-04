@@ -24,7 +24,6 @@ import { recordedOn, topUpLines, topUpWords, type DayRecordedRow, type PriorImpo
 import { saveDailySheet, type SheetSaveResult } from "@/app/tracker/sheetActions";
 import { getDayRecorded } from "@/app/tracker/importGuardActions";
 import { ShiftPicker, useShift } from "@/components/ShiftPicker";
-import { recordShift } from "@/lib/domain/recordingSlot";
 
 
 const DAILY_APP_STEPS = ["Opening the workbook", "Reading the lines"];
@@ -101,7 +100,7 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
   const [recorded, setRecorded] = useState<{ dayISO: string; rows: DayRecordedRow[] } | null>(null);
   // the shift the lines go on: what the day holds is read on it alone (a night report is not the day shift's)
   const shift = useShift();
-  const pickedShift = shift ? recordShift(shift) : undefined;
+  const pickedShift = shift ?? undefined;
   const [onTop, setOnTop] = useState(false);
   const [importId, setImportId] = useState<number | null>(null);
 

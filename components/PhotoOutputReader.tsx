@@ -19,7 +19,6 @@ import { savePhotoOutput, type PhotoSaveResult } from "@/app/tracker/photoAction
 import { getDayRecorded } from "@/app/tracker/importGuardActions";
 import type { Ahead } from "@/lib/domain/groupSpread";
 import { ShiftPicker, useShift } from "@/components/ShiftPicker";
-import { recordShift } from "@/lib/domain/recordingSlot";
 
 // The Plan Tracker's "Read a photo" — the transformers' sheet and the LV
 // panels' alike: a department's production sheet photographed (or picked from
@@ -143,7 +142,7 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
   const [recorded, setRecorded] = useState<{ days: string[]; rows: DayRecordedRow[] }>({ days: [], rows: [] });
   // the shift the rows go on: what the day holds is read on it alone (a night sheet is not the day shift's)
   const shift = useShift();
-  const pickedShift = shift ? recordShift(shift) : undefined;
+  const pickedShift = shift ?? undefined;
   const [onTop, setOnTop] = useState(false);
   const [importIds, setImportIds] = useState<(number | null)[]>([]);
 

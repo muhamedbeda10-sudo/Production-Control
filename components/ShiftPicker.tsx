@@ -1,8 +1,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { Moon, Sun } from "lucide-react";
-import { recordsShift, type ShiftName } from "@/lib/domain/recordingSlot";
+import { floatStore, parseStored } from "@/components/floatWindow";
+import { ATTENDANCE_ICON } from "@/components/icons";
+import { recordsShift } from "@/lib/domain/recordingSlot";
+import { ATTENDANCE_LABEL, ATTENDANCE_TIME, SHIFT_CODES, isShiftCode, usualAttendance, type ShiftCode } from "@/lib/domain/shifts";
 
 // The shift every production record carries (spec #130): the supervisor picks
 // Day or Night, and this device keeps the pick for PICK_HOURS — less than a
@@ -11,43 +13,40 @@ import { recordsShift, type ShiftName } from "@/lib/domain/recordingSlot";
 // Floor holds on the tracker and the machine plan too. The server refuses a
 // record without one (lib/server/stageSlot.ts pickedShift).
 
-const KEY = "recordShift";
 /** How long a pick holds on the device. */
 export const PICK_HOURS = 8;
-const listeners = new Set<() => void>();
-const subscribe = (cb: () => void) => {
-  listeners.add(cb);
-  // a pick that runs out says so on screen without a click: checked each minute and on coming back
-  const tick = window.setInterval(cb, 60_000);
-  window.addEventListener("storage", cb);
-  window.addEventListener("focus", cb);
-  return () => {
-    listeners.delete(cb);
-    window.clearInterval(tick);
-    window.removeEventListener("storage", cb);
-    window.removeEventListener("focus", cb);
-  };
-};
+const store = floatStore("recordShift");
 
-/** The shift picked on this device within the last PICK_HOURS, or null. */
-export function currentShift(): ShiftName | null {
-  try {
-    const [at, shift] = (localStorage.getItem(KEY) ?? "").split("|");
-    const age = Date.now() - Number(at);
-    return age >= 0 && age < PICK_HOURS * 3_600_000 && (shift === "day" || shift === "night") ? shift : null;
-  } catch {
-    return null;
+// a pick that runs out says so on screen without a click: one check a minute
+// and on coming back to the window, shared by every picker on the page
+const ticking = new Set<() => void>();
+const tick = () => ticking.forEach((l) => l());
+let timer = 0;
+function subscribe(cb: () => void) {
+  const off = store.subscribe(cb);
+  ticking.add(cb);
+  if (ticking.size === 1) {
+    timer = window.setInterval(tick, 60_000);
+    window.addEventListener("focus", tick);
   }
+  return () => {
+    off();
+    ticking.delete(cb);
+    if (ticking.size === 0) {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", tick);
+    }
+  };
 }
 
-function setShift(shift: ShiftName) {
-  try {
-    localStorage.setItem(KEY, `${Date.now()}|${shift}`);
-  } catch {}
-  listeners.forEach((l) => l());
+/** The shift picked on this device within the last PICK_HOURS, as stored (S9 | S11), or null. */
+export function currentShift(): ShiftCode | null {
+  const { at, shift } = parseStored<{ at: number; shift: string }>(store.read());
+  const age = Date.now() - Number(at);
+  return age >= 0 && age < PICK_HOURS * 3_600_000 && typeof shift === "string" && isShiftCode(shift) ? shift : null;
 }
 
-export function useShift(): ShiftName | null {
+export function useShift(): ShiftCode | null {
   return useSyncExternalStore(subscribe, currentShift, () => null);
 }
 
@@ -60,23 +59,22 @@ export function withShift(fd: FormData, stage?: string): boolean {
   return shift !== null;
 }
 
-const CHOICES: { id: ShiftName; label: string; Icon: typeof Sun }[] = [
-  { id: "day", label: "Day", Icon: Sun },
-  { id: "night", label: "Night", Icon: Moon },
-];
-
-/** Day | Night — the shift the records typed here go on. Outlined while none is picked. */
+/** Day | Night — the shift the records typed here go on; marked while none is picked. */
 export function ShiftPicker({ className = "" }: { className?: string }) {
   const shift = useShift();
   return (
-    <div role="group" aria-label="Shift" className={`inline-flex items-center gap-2 ${className}`}>
-      <span className={`text-xs font-semibold ${shift ? "text-muted" : "text-bad-fg"}`}>{shift ? "Shift" : "Pick the shift"}</span>
-      <div className={`segmented${shift ? "" : " ring-2 ring-[var(--bad-fg)]"}`}>
-        {CHOICES.map(({ id, label, Icon }) => (
-          <button key={id} type="button" className="seg-icon" aria-pressed={shift === id} onClick={() => setShift(id)}>
-            <Icon size={14} aria-hidden /> {label}
-          </button>
-        ))}
+    <div className={`inline-flex items-center gap-2 ${className}`}>
+      <span className={`text-xs font-semibold ${shift ? "text-muted" : "text-warn-fg"}`}>{shift ? "Shift" : "Pick the shift"}</span>
+      <div className={`att${shift ? "" : " att-unset"}`} role="group" aria-label="Shift of the records typed here">
+        {SHIFT_CODES.map((s) => {
+          const a = usualAttendance(s);
+          const Icon = ATTENDANCE_ICON[a];
+          return (
+            <button key={s} type="button" data-att={a} aria-pressed={shift === s} title={`${ATTENDANCE_LABEL[a]} shift ${ATTENDANCE_TIME[a]}`} onClick={() => store.write({ at: Date.now(), shift: s })}>
+              <Icon size={14} aria-hidden />{ATTENDANCE_LABEL[a]}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
