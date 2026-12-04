@@ -628,7 +628,7 @@ export async function ask(opts: {
         const run = async (): Promise<ReadResult> => {
           queries++;
           try {
-            const got = await tool.run(checked.input, tool.kind === "propose" ? { ...ctx, toolUseId: u.id } : ctx);
+            const got = await tool.run(checked.input, { ...ctx, toolUseId: u.id });
             if (got.ok && got.text.length > RESULT_MAX_CHARS) return { ok: false, text: `The result is too long to read whole (${got.text.length} characters). Ask for less: a narrower filter, one day, one plan or one order at a time.` };
             if (reusable && got.ok) readCache.set(key, got);
             return got;

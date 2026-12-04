@@ -3,6 +3,7 @@
 // database (the audit_rows trigger, prisma/migrations/…_audit_log); this turns
 // its rows into sentences. Pure.
 
+import { AI_ACTION_DONE_WORDS } from "@/lib/domain/aiActions";
 import { deptLabel } from "./constants";
 import { formatDate, formatDateTime, formatQty } from "./format";
 
@@ -205,8 +206,7 @@ function sentence(r: AuditRow): string {
     if (r.action === "insert") return `Proposed: ${title}`;
     if (r.action === "update" && r.changed.includes("status")) {
       const s = str(r.after, "status");
-      const how: Record<string, string> = { executing: "Approved", executed: "Done", failed: "Approved, failed", rejected: "Rejected", stale: "Not run, the data changed", expired: "Expired", undone: "Undone" };
-      return `${how[s] ?? "Changed"}: ${title}`;
+      return `${(AI_ACTION_DONE_WORDS as Record<string, string>)[s] ?? "Changed"}: ${title}`;
     }
   }
   const named = r.subject ? ` ${r.subject}` : "";

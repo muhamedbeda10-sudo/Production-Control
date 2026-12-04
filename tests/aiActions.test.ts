@@ -5,22 +5,36 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // it, Approve rechecks the data and runs the change as them; a card past its
 // day, a paused assistant or a screen taken away runs nothing.
 
-const h = vi.hoisted(() => ({ rows: new Map<number, Record<string, unknown>>(), nextId: 1, paused: false, hidden: new Set<string>() }));
+const h = vi.hoisted(() => ({ rows: new Map<number, Record<string, unknown>>(), nextId: 1, paused: false, visible: true, hidden: new Set<string>() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/server/auditActor", () => ({ runViaAi: <T>(fn: () => Promise<T>) => fn() }));
 vi.mock("@/lib/server/auth", () => ({ hiddenTabsOf: () => h.hidden }));
-vi.mock("@/lib/server/ai/access", () => ({ getAiSettings: async () => ({ actionsPaused: h.paused }) }));
+vi.mock("@/lib/server/ai/access", () => ({ getAiSettings: async () => ({ enabled: true, actionsPaused: h.paused }), hasApiKey: () => true }));
 vi.mock("@/lib/db", () => {
-  const match = (r: Record<string, unknown>, where: Record<string, unknown>) => Object.entries(where).every(([k, v]) => r[k] === v);
+  // equality, {in}, {not: null} and a moment's {lt}/{lte} — what the module asks
+  const one = (x: unknown, v: unknown): boolean => {
+    if (v && typeof v === "object" && !(v instanceof Date)) {
+      const o = v as { in?: unknown[]; not?: unknown; lt?: Date; lte?: Date };
+      if (o.in) return o.in.includes(x);
+      if ("not" in o) return x !== o.not;
+      if (!(x instanceof Date)) return false;
+      return o.lt ? x < o.lt : o.lte ? x <= o.lte : false;
+    }
+    return x === v;
+  };
+  const match = (r: Record<string, unknown>, where: Record<string, unknown>): boolean =>
+    Object.entries(where).every(([k, v]) => (k === "OR" ? (v as Record<string, unknown>[]).some((w) => match(r, w)) : one(r[k], v)));
   return {
     prisma: {
+      aiAccess: { findUnique: async () => (h.visible ? { enabled: true } : null) },
       aiAction: {
         create: async ({ data }: { data: Record<string, unknown> }) => {
-          const row = { id: h.nextId++, status: "proposed", result: null, error: null, toolUseId: null, ...data };
+          const row = { id: h.nextId++, status: "proposed", result: null, error: null, toolUseId: null, reportedAt: null, decidedAt: null, ...data };
           h.rows.set(row.id as number, row);
           return row;
         },
         findFirst: async ({ where }: { where: Record<string, unknown> }) => [...h.rows.values()].find((r) => match(r, where)) ?? null,
+        findMany: async ({ where }: { where: Record<string, unknown> }) => [...h.rows.values()].filter((r) => match(r, where)),
         updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
           const hit = [...h.rows.values()].filter((r) => match(r, where));
           for (const r of hit) Object.assign(r, data);
@@ -32,7 +46,7 @@ vi.mock("@/lib/db", () => {
   };
 });
 
-import { decideAiAction, proposeTool } from "@/lib/server/ai/actions";
+import { chatActions, decideAiAction, proposeTool, unreportedActions } from "@/lib/server/ai/actions";
 import type { ActionDef, AnyActionDef, ToolCtx } from "@/lib/server/ai/tools/types";
 import type { User } from "@prisma/client";
 
@@ -58,6 +72,7 @@ beforeEach(() => {
   h.rows.clear();
   h.nextId = 1;
   h.paused = false;
+  h.visible = true;
   h.hidden.clear();
   data = "v1";
   ran.length = 0;
@@ -123,9 +138,35 @@ describe("the person's tap", () => {
     h.paused = true;
     expect(await decideAiAction(sara, id, true, defs, at)).toMatchObject({ ok: false, error: expect.stringContaining("paused") });
     h.paused = false;
+    h.visible = false;
+    expect(await decideAiAction(sara, id, true, defs, at)).toMatchObject({ ok: false, error: expect.stringContaining("no longer has the assistant") });
+    h.visible = true;
     h.hidden.add("planning");
     expect(await decideAiAction(sara, id, true, defs, at)).toMatchObject({ ok: false, error: expect.stringContaining("no longer has the screen") });
     expect(h.rows.get(id)?.status).toBe("proposed");
     expect(ran).toEqual([]);
+  });
+});
+
+describe("what the assistant hears at the next question", () => {
+  it("each decision once it is made — a card left past its day as expired, a run that never reported back as failed", async () => {
+    const decided = (await tool.run({ n: 2 }, ctx)).action!.id;
+    const untouched = (await tool.run({ n: 3 }, ctx)).action!.id;
+    const stuck = (await tool.run({ n: 1 }, ctx)).action!.id;
+    const waiting = (await tool.run({ n: 5 }, ctx)).action!.id;
+    await decideAiAction(sara, decided, false, defs, new Date("2026-12-04T10:00:00Z"));
+    Object.assign(h.rows.get(stuck)!, { status: "executing", decidedAt: new Date("2026-12-04T10:00:00Z") });
+    h.rows.get(waiting)!.expiresAt = new Date("2026-12-05T22:00:00Z");
+    const r = await unreportedActions(3, new Date("2026-12-05T08:00:00Z"));
+    expect(r.ids.sort()).toEqual([decided, untouched, stuck].sort());
+    expect(r.note).toContain(`#${decided} Do it 2 times: rejected by the person.`);
+    expect(r.note).toContain(`#${untouched} Do it 3 times: expired without a decision.`);
+    expect(r.note).toContain(`#${stuck} Do it 1 times: approved, but it failed — The change did not report back`);
+    expect(h.rows.get(waiting)?.status).toBe("proposed");
+  });
+  it("a reopened chat shows each card under its call, settled the same way", async () => {
+    const id = (await tool.run({ n: 2 }, ctx)).action!.id;
+    const cards = await chatActions(3, new Date("2026-12-05T08:00:00Z"));
+    expect(cards.get("toolu_1")).toMatchObject({ id, status: "expired" });
   });
 });

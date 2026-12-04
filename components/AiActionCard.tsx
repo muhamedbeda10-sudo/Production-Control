@@ -3,15 +3,16 @@
 import { useState, useTransition } from "react";
 import { AlertTriangle, Check, Loader2, ShieldCheck, X } from "lucide-react";
 import { decideAiActionCard } from "@/app/ai/actions";
-import { AI_ACTION_STATUS_LABEL, type AiActionCard as Card, type AiActionStatus } from "@/lib/domain/aiActions";
+import { Badge, type BadgeTone } from "@/components/Badge";
+import { actionStatus, AI_ACTION_STATUS_LABEL, type AiActionCard as Card, type AiActionStatus } from "@/lib/domain/aiActions";
 
 // One approval card under an answer: what the assistant prepared, line by
 // line, and Approve / Reject while it waits. Approved, the app checks the data
 // still reads as it did, then makes the change as this person; the card then
 // says what it did (or why it did not).
 
-const TONE: Record<AiActionStatus, string> = {
-  proposed: "pill-info", executing: "pill-info", executed: "pill-ok", failed: "pill-bad", rejected: "pill-muted", stale: "pill-warn", expired: "pill-muted", undone: "pill-muted",
+const TONE: Record<AiActionStatus, BadgeTone> = {
+  proposed: "info", executing: "info", executed: "success", failed: "danger", rejected: "neutral", stale: "warning", expired: "neutral", undone: "neutral",
 };
 
 export function AiActionCard({ card: initial }: { card: Card }) {
@@ -20,8 +21,7 @@ export function AiActionCard({ card: initial }: { card: Card }) {
   const [pending, start] = useTransition();
   // a card waiting past its day reads as expired without a round trip (as of when it was drawn)
   const [drawnAt] = useState(() => Date.now());
-  const expired = card.status === "proposed" && card.expiresAtISO !== null && Date.parse(card.expiresAtISO) <= drawnAt;
-  const status: AiActionStatus = expired ? "expired" : card.status;
+  const status = actionStatus({ status: card.status, expiresAt: card.expiresAtISO ? new Date(card.expiresAtISO) : null }, new Date(drawnAt));
   const open = status === "proposed";
 
   const decide = (approve: boolean) => start(async () => {
@@ -36,7 +36,7 @@ export function AiActionCard({ card: initial }: { card: Card }) {
       <header className="ai-action-head">
         {card.risk === "high" ? <AlertTriangle size={15} className="text-warn-fg shrink-0" aria-hidden /> : <ShieldCheck size={15} className="text-brand-ink shrink-0" aria-hidden />}
         <strong className="ai-action-title" dir="auto">{card.title}</strong>
-        <span className={`pill ${TONE[status]}`}>{pending ? "Running…" : AI_ACTION_STATUS_LABEL[status]}</span>
+        <Badge tone={TONE[status]} title={AI_ACTION_STATUS_LABEL[status]}>{pending ? "Running…" : AI_ACTION_STATUS_LABEL[status]}</Badge>
       </header>
       <p className="ai-action-summary" dir="auto">{card.summary}</p>
       {card.changes.length > 0 && (

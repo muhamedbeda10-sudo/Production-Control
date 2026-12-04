@@ -85,11 +85,14 @@ describe("propose_accept_plan", () => {
   const path = "90_Plans/TX_APP_2026-12-04_101500_w49/Cutting_Plan_TX_W49.xlsx";
   let plan: Record<string, unknown>;
   let accepted = false;
+  let nesting = "yes";
   beforeEach(() => {
     accepted = false;
+    nesting = "yes";
     plan = { name: "Cutting_Plan_TX_W49.xlsx", path, mtime: 1_700_000_000, app_run: true, check: { passed: 12, total: 12, verdict: "RELEASE OK" } };
     answer = (c) => {
       if (c.url === "/api/plans") return [plan];
+      if (c.url === "/api/run/status") return { running: false, runs: [{ run_id: "R1", excel: path, nesting }] };
       if (c.url.startsWith("/api/plan/actuals")) return { accepted, rows: accepted ? [{}] : [] };
       if (c.url === "/api/plan/accept") return { recorded: 48, carried: 3, workbook: 0, conflicts: 1, pieces: 900 };
       throw new Error(c.url);
@@ -100,13 +103,16 @@ describe("propose_accept_plan", () => {
     const p = (await accept.prepare({ path }, ctx)) as Proposal;
     expect(p).toMatchObject({ title: "Accept Cutting_Plan_TX_W49.xlsx", risk: "high", snapshot: { path, mtime: 1_700_000_000 } });
   });
-  it("is not offered for a plan whose check does not pass in full, one not built by the app, or one already accepted", async () => {
+  it("is not offered for a plan whose check does not pass in full, one not built by the app, one without nesting, or one already accepted", async () => {
     plan.check = { passed: 11, total: 12, verdict: "RELEASE BLOCKED (item 6)" };
     expect(await accept.prepare({ path }, ctx)).toMatch(/does not pass in full \(11\/12/);
     plan.check = { passed: 12, total: 12, verdict: "RELEASE OK" };
     plan.app_run = false;
     expect(await accept.prepare({ path }, ctx)).toMatch(/built by the planner app/);
     plan.app_run = true;
+    nesting = "no";
+    expect(await accept.prepare({ path }, ctx)).toMatch(/no nesting yet/);
+    nesting = "yes";
     accepted = true;
     expect(await accept.prepare({ path }, ctx)).toBe("This plan is already accepted.");
     expect(await accept.prepare({ path: "90_Plans/none.xlsx" }, ctx)).toMatch(/no built plan/);

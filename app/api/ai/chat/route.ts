@@ -87,13 +87,12 @@ export async function POST(request: Request) {
     const now = new Date();
     const hidden = hiddenTabsOf(user);
     const page = aiPageContext(body.page, hidden);
-    const line = await getActiveLine();
+    const [line, decided] = await Promise.all([getActiveLine(), unreportedActions(conversation.id)]);
     const tools = toolsFor({ hidden, actionsPaused: settings.actionsPaused });
     // the old look-ups' big results folded (lib/domain/aiHistory) — the chat
     // as kept is not touched
     const kept = (existing?.messages ?? []).map((m) => ({ role: m.role as AiMessageParam["role"], content: m.content as unknown as AiMessageParam["content"] }));
     const history: AiMessageParam[] = trimHistory(kept);
-    const decided = await unreportedActions(conversation.id);
     const context = [questionContext({ askedBy: user.name, now, line }), decided.note].filter(Boolean).join("\n\n");
 
     const enc = new TextEncoder();
@@ -148,8 +147,9 @@ export async function POST(request: Request) {
               prisma.aiMessage.create({ data: { conversationId: conversation.id, role: m.role, content: m.content as unknown as Prisma.InputJsonValue } }),
             ),
             prisma.aiConversation.update({ where: { id: conversation.id }, data: { updatedAt: new Date() } }),
-            // the decisions this question told the assistant are told once
-            prisma.aiAction.updateMany({ where: { id: { in: decided.ids } }, data: { reportedAt: new Date() } }),
+            // the decisions this question told the assistant are told once — when the
+            // context that carried them is kept (a question that failed at once keeps its words alone)
+            ...(decided.ids.length > 0 && keep.some((m) => m.role === "system") ? [prisma.aiAction.updateMany({ where: { id: { in: decided.ids } }, data: { reportedAt: new Date() } })] : []),
             prisma.aiUsage.update({
               where: { id: usage.id },
               data: { calls: result.calls, queries: result.queries, ...result.tokens, costUsd: cost, error: result.error?.slice(0, 1000) ?? null, firstTokenMs: result.firstTokenMs, totalMs: result.totalMs, finishedAt: new Date() },

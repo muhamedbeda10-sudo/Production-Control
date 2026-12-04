@@ -46,8 +46,8 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
 // exports and the one the registry hands out stay the same object
 export const AI_TOOLS: readonly AiTool[] = AI_TOOL_GROUPS.flatMap((g) => g.tools.map((t) => Object.assign(t, { domain: g.domain })));
 
-/** The read tools' titles — how a look-up reads in the chat's history. */
-export const READ_TOOL_TITLES: Readonly<Record<string, string>> = Object.fromEntries(AI_TOOLS.map((t) => [t.name, t.title]));
+/** The read tools' titles — how a look-up reads in the chat's history (a proposal shows as its card). */
+export const READ_TOOL_TITLES: Readonly<Record<string, string>> = Object.fromEntries(AI_TOOLS.filter((t) => t.kind === "read").map((t) => [t.name, t.title]));
 
 /** The tools this person's assistant gets, in the fixed order. */
 export function toolsFor(o: { hidden: ReadonlySet<string>; actionsPaused?: boolean }): AiTool[] {
@@ -55,6 +55,4 @@ export function toolsFor(o: { hidden: ReadonlySet<string>; actionsPaused?: boole
 }
 
 /** The changes the assistant may propose, by tool name — what an approved card runs. */
-export const AI_ACTIONS: ReadonlyMap<string, AnyActionDef> = new Map(
-  AI_TOOLS.flatMap((t) => ("action" in t && t.kind === "propose" ? [[t.name, (t as { action: AnyActionDef }).action] as const] : [])),
-);
+export const AI_ACTIONS: ReadonlyMap<string, AnyActionDef> = new Map(PLANNER_ACTION_TOOLS.map((t) => [t.name, t.action as AnyActionDef]));

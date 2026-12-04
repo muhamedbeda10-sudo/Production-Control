@@ -66,8 +66,7 @@ const buildPlan: ActionDef<BuildInput> = {
     const busy = await buildBusy();
     if (busy) throw new UserError(busy);
     const r = await plannerPost<{ run_id: string }>("/api/run/start", {
-      demand_id: snapshot.demand_id, mode: "auto", per_day: 0, nesting: true, weights: "balanced", scenario: null, nest_settings: null,
-      start_date: snapshot.start_date, first: snapshot.first, lead_days: snapshot.lead_days, per_day_units: snapshot.per_day_units,
+      ...snapshot, mode: "auto", per_day: 0, nesting: true, weights: "balanced", scenario: null, nest_settings: null,
       plan_method: input.plan_method, nest_method: input.nest_method,
     }, { timeoutMs: 120_000 });
     return `Plan build ${r.run_id} started for ${by.name} (${PLAN_METHOD_LABEL[input.plan_method]} + ${NEST_METHOD_LABEL[input.nest_method]}, nested). It takes a few minutes; it shows in Planning → Plans when done.`;
@@ -88,7 +87,11 @@ const acceptPlan: ActionDef<{ path: string }> = {
     if (!p) return `There is no built plan at ${input.path} — list them with get_planner_plans.`;
     if (!p.app_run) return "Only a plan built by the planner app can be accepted.";
     if (!releasePasses(p.check)) return `Its release check does not pass in full (${p.check?.passed ?? 0}/${p.check?.total ?? 0}, ${p.check?.verdict ?? "no check"}) — it cannot be accepted. Read the failed items with get_planner_plan.`;
-    if ((await plannerAccepted(input.path)) === true) return "This plan is already accepted.";
+    // a plan without nesting is a preview and is never accepted (the planner's rule) — known from its build's row
+    const [status, accepted] = await Promise.all([planner<{ runs?: { excel?: string; nesting?: string }[] }>("/api/run/status"), plannerAccepted(input.path)]);
+    const run = status.runs?.find((r) => r.excel === input.path);
+    if (run && run.nesting !== "yes") return "This plan has no nesting yet — it is a preview and cannot be accepted. Propose building it with its nesting (propose_build_plan), or Generate nesting on it in Planning → Plans.";
+    if (accepted === true) return "This plan is already accepted.";
     return {
       title: `Accept ${p.name}`,
       summary: "The plan becomes the plan being cut: its units are the open demand the machines record against, and the backlog it took is settled.",

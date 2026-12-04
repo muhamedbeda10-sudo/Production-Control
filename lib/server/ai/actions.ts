@@ -2,12 +2,13 @@ import "server-only";
 import type { Prisma, User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { hiddenTabsOf } from "@/lib/server/auth";
-import { getAiSettings } from "./access";
+import { getAiSettings, hasApiKey } from "./access";
 import { runViaAi } from "@/lib/server/auditActor";
 import { userMessage } from "@/lib/server/errors";
-import { actionCard, actionExpiry, actionsReport, DECIDED_STATUSES, type AiActionCard } from "@/lib/domain/aiActions";
+import { actionCard, actionExpiry, actionsReport, actionStatus, DECIDED_STATUSES, STUCK_ERROR, STUCK_MS, type AiActionCard } from "@/lib/domain/aiActions";
+import { aiVisible } from "@/lib/domain/ai";
 import { checkToolInput } from "./input";
-import type { ActionDef, AnyActionDef, ReadResult, ReadTool, ToolCtx } from "./tools/types";
+import type { ActionDef, AnyActionDef, Proposal, ReadResult, ReadTool, ToolCtx } from "./tools/types";
 
 // The assistant's one way to change anything: a proposal. Its tool prepares a
 // card (an AiAction row, status "proposed") and changes nothing; the chat
@@ -25,14 +26,13 @@ export function proposeTool<I>(def: ActionDef<I>): ReadTool<I> & { action: Actio
     action: def,
     status: () => `Preparing a card: ${def.title}`,
     async run(input: I, ctx: ToolCtx): Promise<ReadResult> {
-      let p: Awaited<ReturnType<typeof def.prepare>>;
+      let proposal: Proposal | string;
       try {
-        p = await def.prepare(input, ctx);
+        proposal = await def.prepare(input, ctx);
       } catch (e) {
         return { ok: false, text: userMessage(e, "prepare the card") };
       }
-      if (typeof p === "string") return { ok: false, text: p };
-      const proposal = p;
+      if (typeof proposal === "string") return { ok: false, text: proposal };
       const row = await runViaAi(() => prisma.aiAction.create({
         data: {
           userId: ctx.user.id, conversationId: ctx.conversationId, toolUseId: ctx.toolUseId ?? null, tool: def.name,
@@ -57,7 +57,12 @@ export async function decideAiAction(user: User, id: number, approve: boolean, d
   const find = () => prisma.aiAction.findFirst({ where: { id, userId: user.id } });
   const row = await find();
   if (!row) return { ok: false, error: "That card is not there any more." };
-  const card = (r: NonNullable<typeof row>): Decided => ({ ok: true, card: actionCard(r, new Date()) });
+  const card = (r: NonNullable<typeof row>): Decided => ({ ok: true, card: actionCard(r, now) });
+  // a run that never reported back is written down as failed when it is tapped again
+  if (row.status === "executing" && actionStatus(row, now) === "failed") {
+    await prisma.aiAction.updateMany({ where: { id, status: "executing" }, data: { status: "failed", error: STUCK_ERROR } });
+    return card((await find()) ?? row);
+  }
   if (row.status !== "proposed") return card(row);
   // moves the card on from "proposed" — only once, whoever taps first
   const claim = async (data: Prisma.AiActionUpdateManyMutationInput) => (await prisma.aiAction.updateMany({ where: { id, status: "proposed" }, data })).count === 1;
@@ -70,7 +75,9 @@ export async function decideAiAction(user: User, id: number, approve: boolean, d
     await claim({ status: "rejected", decidedAt: now });
     return card((await find()) ?? row);
   }
-  if ((await getAiSettings()).actionsPaused) return { ok: false, error: "The owner has paused the assistant's changes — nothing it prepares runs until they switch it back on." };
+  const [settings, access] = await Promise.all([getAiSettings(), prisma.aiAccess.findUnique({ where: { userId: user.id } })]);
+  if (!aiVisible({ isOwner: user.isOwner, hasKey: hasApiKey(), enabled: settings.enabled, access })) return { ok: false, error: "Your account no longer has the assistant — nothing it prepared for you runs." };
+  if (settings.actionsPaused) return { ok: false, error: "The owner has paused the assistant's changes — nothing it prepares runs until they switch it back on." };
   const def = defs.get(row.tool);
   if (!def) return { ok: false, error: "The app no longer has this change — ask the assistant again." };
   const hidden = hiddenTabsOf(user);
@@ -78,25 +85,45 @@ export async function decideAiAction(user: User, id: number, approve: boolean, d
   const checked = checkToolInput(def, row.input);
   if (!checked.ok) return { ok: false, error: "The card no longer fits the app — ask the assistant again." };
   if (!(await claim({ status: "executing", decidedAt: now }))) return card((await find()) ?? row);
+  const snapshot = (row.snapshot ?? {}) as Record<string, unknown>;
+  let result: string;
   try {
-    const snapshot = (row.snapshot ?? {}) as Record<string, unknown>;
     const changed = await def.recheck(checked.input, snapshot);
     if (changed) return await finish({ status: "stale", error: changed.slice(0, 1000) });
-    const result = await def.execute(checked.input, user, snapshot);
-    return await finish({ status: "executed", executedAt: new Date(), result: result.slice(0, 2000) });
+    result = await def.execute(checked.input, user, snapshot);
   } catch (e) {
     return finish({ status: "failed", error: userMessage(e, "make the change").slice(0, 1000) });
   }
+  // the change is made: its record is tried twice, never turned into a failure
+  const done = { status: "executed", executedAt: new Date(), result: result.slice(0, 2000) };
+  return finish(done).catch(() => finish(done));
 }
 
 /** The cards of a chat, by the model's call that proposed each. */
 export async function chatActions(conversationId: number, now = new Date()): Promise<Map<string, AiActionCard>> {
-  const rows = await prisma.aiAction.findMany({ where: { conversationId, toolUseId: { not: null } }, orderBy: { id: "asc" } });
+  const rows = await prisma.aiAction.findMany({ where: { conversationId, toolUseId: { not: null } }, orderBy: { id: "asc" }, select: CARD_FIELDS });
   return new Map(rows.map((r) => [r.toolUseId!, actionCard(r, now)]));
 }
 
 /** What the person decided on this chat's cards since the assistant last heard: the note for its next question, and the rows it covers. */
-export async function unreportedActions(conversationId: number): Promise<{ note: string | null; ids: number[] }> {
-  const rows = await prisma.aiAction.findMany({ where: { conversationId, reportedAt: null, status: { in: [...DECIDED_STATUSES] } }, orderBy: { id: "asc" }, take: 20 });
+export async function unreportedActions(conversationId: number, now = new Date()): Promise<{ note: string | null; ids: number[] }> {
+  // decided, or past the day untapped, or running too long — each as it stands (read-only)
+  const rows = (await prisma.aiAction.findMany({
+    where: {
+      conversationId, reportedAt: null,
+      OR: [
+        { status: { in: [...DECIDED_STATUSES] } },
+        { status: "proposed", expiresAt: { lte: now } },
+        { status: "executing", decidedAt: { lt: new Date(now.getTime() - STUCK_MS) } },
+      ],
+    },
+    orderBy: { id: "asc" }, take: 20, select: CARD_FIELDS,
+  })).map((r) => actionCard(r, now));
   return { note: actionsReport(rows), ids: rows.map((r) => r.id) };
 }
+
+/** What a card or its report reads of a row. */
+const CARD_FIELDS = {
+  id: true, tool: true, toolUseId: true, title: true, summary: true, changes: true, risk: true, status: true,
+  expiresAt: true, decidedAt: true, result: true, error: true,
+} as const;

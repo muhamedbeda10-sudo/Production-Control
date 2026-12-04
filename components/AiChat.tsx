@@ -727,7 +727,7 @@ function Answer({
       <div className="flex-1 min-w-0">
         <Steps steps={turn.steps} lookups={turn.lookups} streaming={streaming} />
         {turn.text && <AiMarkdown text={turn.text} streaming={streaming} className="ai-answer ai-answer-card" />}
-        {turn.actions?.map((a) => <AiActionCard key={a.id} card={a} />)}
+        {turn.actions?.map((a) => <AiActionCard key={`${a.id}:${a.status}`} card={a} />)}
         {live && <Live text={live} since={turn.startedAt} />}
         {turn.stopped && !streaming && (
           <p className="text-sm text-muted mt-2 flex items-start gap-1.5"><Square size={13} className="mt-1 shrink-0" aria-hidden /> Stopped — what was written stays in this chat.</p>
