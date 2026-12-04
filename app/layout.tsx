@@ -74,7 +74,7 @@ export default async function RootLayout({
     : [false, { ...NO_INBOX_HEAD, any: false }, [], null];
 
   return (
-    <html lang="en" dir="ltr" className={`${inter.variable} h-full ${user ? "has-side" : ""}`} suppressHydrationWarning>
+    <html lang="en" dir="ltr" className={`${inter.variable} h-full ${user ? "has-side has-bottom" : ""}`} suppressHydrationWarning>
       <head>
         {/* Applied before paint so there is no light/dark flash on load: the
             choice made on the toggle and remembered, else the device's own

@@ -1,6 +1,6 @@
 "use client";
 
-import { LiftedBar } from "@/components/FilterControls";
+import { LiftedBar } from "@/components/LiftedBar";
 import { CalendarDays } from "lucide-react";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { ShiftHistory } from "@/components/ShiftHistory";
@@ -10,7 +10,7 @@ import type { RosterFilter } from "@/lib/domain/roster";
 import type { ShiftHistoryDay } from "@/lib/server/shifts";
 import { TableExport } from "@/components/TableExport";
 
-/** The Shifts page's two views — its places in the green bar (?view=). */
+/** The Shifts page's two views — the switch after its name in the top bar (?view=). */
 export type WorkspaceTab = "attendance" | "downtime";
 
 /** The workspace's one bar, for a pane's own controls: the open tab and the
@@ -52,7 +52,7 @@ export function ShiftsWorkspace({ top, bar, attendance, downtime, history, dayIS
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   // the recorded days: a popup from the attendance's bar
   const [historyOpen, setHistoryOpen] = useState(false);
-  // the views are the Shifts tab's places in the green bar (?view=, components/AppNav.tsx):
+  // the views are the switch after the page's name in the top bar (?view=, lib/domain/appNav):
   // the page has no tab strip of its own, only its one bar
   return (
     <section className="shifts-workspace rounded-xl border bg-surface shadow-sm print:border-0 print:shadow-none">

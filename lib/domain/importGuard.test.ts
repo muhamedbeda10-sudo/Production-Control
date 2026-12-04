@@ -7,7 +7,7 @@ import {
 const SHA = "a".repeat(64);
 const DAY = "2026-11-23";
 const prior = (o: Partial<PriorImport> = {}): PriorImport => ({ id: 1, atISO: "2026-11-24T12:05:00.000Z", by: "Ali", about: "the report of 2026-11-23", lines: 42, again: false, ...o });
-const row = (o: Partial<DayRecordedRow>): DayRecordedRow => ({ dayISO: DAY, dept: "Welding", item: "CF", mo: "MO/1", bom: "B1", qty: 0, ...o });
+const row = (o: Partial<DayRecordedRow>): DayRecordedRow => ({ dayISO: DAY, dept: "Welding", item: "CF", mo: "MO/1", bom: "B1", shift: "S9", qty: 0, ...o });
 const mo = (m: string, o: Partial<DayScope> = {}): DayScope => ({ dayISO: DAY, dept: "Welding", item: "CF", mo: m, bom: "B1", ...o });
 const bom = (b: string, mos: string[], o: Partial<DayScope> = {}): DayScope => ({ dayISO: DAY, dept: "Welding", item: "CF", bom: b, mos, ...o });
 const line = (key: string, scope: DayScope, qty: number): TopUpLine => ({ key, scope, qty });
@@ -59,6 +59,14 @@ describe("what the day already holds", () => {
     // MO/1 (4) + MO/2 (4) + the row with no MO (1) by the BOM; MO/9 by being one of its orders
     expect(recordedOn(rows, bom("B1", ["MO/1", "MO/2"]))).toBe(9);
     expect(recordedOn(rows, bom("BX", ["MO/9"]))).toBe(7);
+  });
+  it("reads the shift a save goes on alone — a night sheet is not judged against the day shift's rows; a delivery reads the rows with none", () => {
+    const day = [row({ qty: 6 }), row({ qty: 2, shift: "S11" }), row({ qty: 1, shift: null })];
+    expect(recordedOn(day, mo("MO/1"))).toBe(9); // no shift picked: the whole day
+    expect(recordedOn(day, mo("MO/1"), "S9")).toBe(6);
+    expect(recordedOn(day, mo("MO/1"), "S11")).toBe(2);
+    const delivered = [row({ dept: "Delivered", qty: 3, shift: null }), row({ dept: "Delivered", qty: 4 })];
+    expect(recordedOn(delivered, { ...mo("MO/1"), dept: "Delivered" }, "S11")).toBe(3);
   });
   it("never reads below nothing", () => {
     expect(recordedOn([row({ qty: -5 })], mo("MO/1"))).toBe(0);

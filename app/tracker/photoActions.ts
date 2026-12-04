@@ -7,6 +7,7 @@ import { photoDeptsOf, photoOrders } from "@/lib/server/photoOutput";
 import { getPlanWindows, getSettings } from "@/lib/server/data";
 import { findPlanForDate } from "@/lib/domain/findPlan";
 import { parseISODate, factoryDayISO } from "@/lib/domain/dates";
+import { SHIFT_REQUIRED, recordShift } from "@/lib/domain/recordingSlot";
 import { PHOTO_MAX_IMAGES, PHOTO_MAX_ROWS, photoDept, photoDeptLabel, photoItem, photoRowIssue, photoScope, resolvePhotoTarget, type PhotoLine } from "@/lib/domain/photoOutput";
 import { dayRecordedRows, noteImport, ownImportIds, priorImports } from "@/lib/server/importFiles";
 import { addOnTopRefusal, createTopUp, importFileRef, onDayOf, recordedOn, topUpNote, type ImportFileRef, type TopUpLine } from "@/lib/domain/importGuard";
@@ -56,6 +57,8 @@ export interface PhotoSaveOptions {
   files?: unknown[];
   /** The rows already saved from this popup: part of the sheets' totals, already in the days' figures. */
   done?: Pick<PhotoSaveRow, "target" | "item" | "dept" | "qty" | "dayISO">[];
+  /** The shift the rows go on (day | night), picked by the person (spec #130). */
+  shift?: string;
 }
 
 export interface PhotoSaveResult {
@@ -76,6 +79,9 @@ export async function savePhotoOutput(rows: PhotoSaveRow[], lineIn: PhotoLine = 
   if (depts.length === 0) return { ok: false, error: `You record no ${line === "LV" ? "LV stage" : "department"}.`, results: [] };
   if (!Array.isArray(rows) || rows.length === 0) return { ok: false, error: "Nothing to save.", results: [] };
   if (rows.length > PHOTO_MAX_ROWS) return { ok: false, error: `At most ${PHOTO_MAX_ROWS} rows at once.`, results: [] };
+  // a sheet's production goes on the shift picked
+  const shift = recordShift(opts?.shift);
+  if (!shift) return { ok: false, error: SHIFT_REQUIRED, results: [] };
 
   // the photos, and whether each was saved from before (this popup's own earlier save aside)
   const onDay = onDayOf(opts?.onDay);
@@ -114,7 +120,7 @@ export async function savePhotoOutput(rows: PhotoSaveRow[], lineIn: PhotoLine = 
     return t && parseISODate(dayISO) && Number.isFinite(qty) && qty > 0 ? [{ scope: photoScope(t, dayISO, photoDept(d?.dept, line), line === "LV" ? "" : photoItem(d?.item), line), qty }] : [];
   });
   const recorded = await dayRecordedRows([...good.map((r) => r.dayISO), ...doneLines.map((d) => d.scope.dayISO)]);
-  const topUp = createTopUp(good.map(lineOf), doneLines, (sc) => recordedOn(recorded, sc), onDay);
+  const topUp = createTopUp(good.map(lineOf), doneLines, (sc) => recordedOn(recorded, sc, shift), onDay);
 
   const results: PhotoSaveResult[] = [];
   for (const r of checked) {
@@ -126,6 +132,7 @@ export async function savePhotoOutput(rows: PhotoSaveRow[], lineIn: PhotoLine = 
     const note = topUpNote(r.qty, up, onDay);
     const fd = new FormData();
     fd.set("date", r.dayISO);
+    fd.set("shift", shift);
     fd.set("bom", t.bom);
     fd.set("qty", String(up.add));
     fd.set("source", "photo");

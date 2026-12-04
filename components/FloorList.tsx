@@ -18,6 +18,8 @@ import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/Contex
 import { FloorHistoryModal } from "@/components/FloorHistory";
 import { recordGroupOutput, recordTrackerTotal } from "@/app/worklist/actions";
 import { recordLvTotal } from "@/app/lv/actions";
+import { ShiftPicker, withShift } from "@/components/ShiftPicker";
+import { SHIFT_REQUIRED } from "@/lib/domain/recordingSlot";
 import { isItem } from "@/lib/domain/constants";
 import { FAB_SECTIONS, FAB_SECTION_LABEL, FLOOR_WAIT_STEPS, daysWords, floorItemTotals, floorItemsTotal, floorLineMatches, floorRecordedToday, floorSpreadWords, floorTyped, floorWaitStepLabel, floorWaitTone, type FloorItemTotal, type FloorLine, type FloorRow } from "@/lib/domain/floorList";
 import { ITEM_PRODUCT } from "@/lib/domain/productColors";
@@ -275,6 +277,7 @@ export function FloorList({ data, canEdit, tools, prepMarks }: {
     const typed = floorTyped(raw, at, lv ? "panels" : "pieces", typedMode(line));
     if (!typed.ok) return typed.error;
     const fd = new FormData();
+    if (!withShift(fd, lv ? line.step ?? data.dept : data.dept)) return SHIFT_REQUIRED;
     // the same total the Plan Tracker's cell would take, measured from the figure on screen
     fd.set("source", "floor");
     fd.set("total", String(at.done + typed.delta));
@@ -372,7 +375,7 @@ export function FloorList({ data, canEdit, tools, prepMarks }: {
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} target={rowMenu.menu.target} onClose={rowMenu.close} />}
       {historyOf && <FloorHistoryModal scope={historyOf.scope} name={historyOf.name} dept={data.label} onClose={closeHistory} />}
       <p className="sr-only" role="status">{said}</p>
-      <FilterBar count={shown.length} total={pool.length} onReset={clear} hasActive={narrowed} head={<><SearchBox value={q} onChange={setQ} placeholder={lv ? "Search MO / BOM / part…" : "Search BOM / MO / component…"} share /></>} actions={tools}>
+      <FilterBar count={shown.length} total={pool.length} onReset={clear} hasActive={narrowed} head={<><SearchBox value={q} onChange={setQ} placeholder={lv ? "Search MO / BOM / part…" : "Search BOM / MO / component…"} share />{canEdit && <ShiftPicker />}</>} actions={tools}>
         {descriptions.length > 1 && <FilterSelect label={lv ? "Product" : "Rating"} value={description} onChange={setDesc} options={descriptions} />}
         <FilterSelect
           label={plan ? "Late" : "Waited"} value={minWait ? String(minWait) : ""} onChange={setWait}

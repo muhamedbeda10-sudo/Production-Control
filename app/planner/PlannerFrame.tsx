@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { isPlanningHref, plannerFrameSrc } from "@/lib/domain/planning";
+import { PLANNER_BAR_ASK, fromPlannerFrame, parsePlannerBar, plannerBarHeard, plannerBarPress, withPick, type PlannerBar as Bar } from "@/lib/domain/plannerBar";
+import { PlannerBar } from "@/components/PlannerBar";
 
 // The frame Planning opens in. As the person moves inside it, the page's own
 // address follows (?p=), so the menu lights the right entry and a reload, a
@@ -12,10 +14,47 @@ import { isPlanningHref, plannerFrameSrc } from "@/lib/domain/planning";
 // entry that names another page of Planning moves the frame there: the frame
 // keeps the page it first opened as its src (a src that did not change would
 // not move it), and a ?p that differs from where the frame is sends it.
+// The planner draws no bar of its own in here: its page names what its bar
+// holds and this page draws it up in the top bar (lib/domain/plannerBar), a
+// press going back to the frame — heard and sent only between this page and
+// its own frame.
+/** How long the bar stays after the frame says its page has none (see below). */
+const BAR_HOLD_MS = 200;
+const NO_BAR: Bar = { items: [], locked: false };
+
 export function PlannerFrame({ src }: { src: string }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [first] = useState(src);
   const asked = plannerFrameSrc(useSearchParams().get("p"));
+  const [bar, setBar] = useState<Bar>(NO_BAR);
+
+  useEffect(() => {
+    let hold = 0;
+    const hear = (e: MessageEvent) => {
+      const win = ref.current?.contentWindow;
+      if (!fromPlannerFrame(e.source, e.origin, win, window.location.origin)) return;
+      const told = parsePlannerBar(e.data);
+      if (!told) return;
+      window.clearTimeout(hold);
+      // a page of the planner leaving says "no bar" just before the next one names its own: the bar is held
+      // that moment, so the top bar does not fold and open again between two pages
+      if (told.items.length) setBar(told);
+      else hold = window.setTimeout(() => setBar(NO_BAR), BAR_HOLD_MS);
+      win?.postMessage(plannerBarHeard(told), window.location.origin);
+    };
+    window.addEventListener("message", hear);
+    // a frame that told its bar before this page listened tells it again
+    ref.current?.contentWindow?.postMessage({ type: PLANNER_BAR_ASK }, window.location.origin);
+    return () => { window.removeEventListener("message", hear); window.clearTimeout(hold); };
+  }, []);
+
+  const press = (id: string, value?: string) => {
+    const win = ref.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(plannerBarPress(id, value), window.location.origin);
+    if (value === undefined) win.focus(); // what a button opens (a dialog, a download) is the frame's: the keyboard goes with it
+    else setBar((b) => ({ ...b, items: withPick(b.items, id, value) })); // a choice keeps the keyboard, and shows the pick at once
+  };
 
   useEffect(() => {
     try {
@@ -85,5 +124,10 @@ export function PlannerFrame({ src }: { src: string }) {
     };
   }, []);
 
-  return <iframe ref={ref} src={first} title="Planning" className="planner-frame block w-full bg-surface border rounded-xl" />;
+  return (
+    <>
+      <PlannerBar items={bar.items} locked={bar.locked} onPress={press} />
+      <iframe ref={ref} src={first} title="Planning" className="planner-frame block w-full" />
+    </>
+  );
 }

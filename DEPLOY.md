@@ -19,11 +19,12 @@ Folders (the defaults; change them in `local-config.bat`, made on the first run)
 D:\BEDA\Production-Control     this repo
 D:\BEDA\planning               git clone https://github.com/muhamedbeda10-sudo/planning-.git planning
 D:\BEDA\tools\pgsql\bin        pg_ctl.exe, initdb.exe, psql.exe ...
+D:\BEDA\tools\LibreOffice      optional: LibreOffice unzipped here (program\soffice.exe) builds the plans' Excel files instead of Excel
 D:\BEDA\data\pg                the database files (made on the first run)
 ```
 Then double-click **`Production-Control\start-local.bat`**. Each run it: pulls the latest code of both repos, starts PostgreSQL (port 5432, 127.0.0.1 only), writes `.env` once (random secrets), installs packages when `package-lock.json` changed, applies the migrations, builds when the code changed, makes the owner account once (sign-in written to `owner-login.txt`), sets Planning up once (`.venv`, packages, Nestbolt, its seed library), starts both apps in two minimized windows and opens the browser. The first run takes 10–20 minutes.
 
-**`stop-local.bat`** stops both apps and the database; the data stays. It finds each app by the port it listens on (3000, and the planner's 8765), so a server whose window was closed is stopped too, and `start-local.bat` stops a run left from before the same way. While Planning is building a plan, a what-if or a compare, it is left running (stop-local asks before stopping it anyway); after it stops, Excel and LibreOffice copies its automation left behind are closed, and an Excel you opened yourself is not touched (`scripts/stop-local.ps1`). The AI assistant needs `ANTHROPIC_API_KEY=...` in `.env`.
+**`stop-local.bat`** stops both apps and the database; the data stays. It finds each app by the port it listens on (3000, and the planner's 8765), so a server whose window was closed is stopped too, and `start-local.bat` stops a run left from before the same way. While Planning is building a plan, a what-if or a compare, stop-local asks before it stops anything: a no leaves the app and Planning running so the build can be watched, a yes stops both; after it stops, Excel and LibreOffice copies its automation left behind are closed, and an Excel you opened yourself is not touched (`scripts/stop-local.ps1`). The AI assistant needs `ANTHROPIC_API_KEY=...` in `.env`.
 
 (`docker-compose.yml` runs the same three on any computer with Docker: `docker compose up -d --build`, the planner built from `..\planning-`.)
 
@@ -113,7 +114,7 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 | `AUTOMATIONS_TICK_SECRET` | ساعة التطبيق (تحت) |
 | `TRUST_PROXY=1` | علشان حدّ محاولات الدخول يشوف عنوان الجهاز الحقيقي من ورا Traefik |
 | `PLANNER_INTERNAL_URL` | عنوان Planning جوه السيرفر (مثلًا `http://planner:8765`) — مش مفتوح على الإنترنت |
-| `PLANNING_SHARED_KEY` | نفس المفتاح على التطبيق وعلى Planning (40 حرف عشوائي): Planning بيقرا بيه المكن والخطة الأسبوعية، والتطبيق بيبعت بيه القطع الفعلي |
+| `PLANNING_SHARED_KEY` | نفس المفتاح على التطبيق وعلى Planning (40 حرف عشوائي): Planning بيقرا بيه المكن والخطة الأسبوعية واللي اتقطع فعلًا على المكن (لايف، `/api/planning/actuals`). ولما يكون متسجّل، Planning مابيردّش على أي طلب من غيره (ماعدا `/api/ping` و`/api/busy`)، فشاشاته بتتفتح من التطبيق بس |
 | `AI_IMPORTS` | سيبه فاضي: استيراد الخطط وقراية الصور بالـ AI مقفولين، وكله مانوال. `1` بيشغّلهم |
 
 ### إزاي النسخة الجديدة بتوصل: GitHub بيبني، والسيرفر بيسحب بس

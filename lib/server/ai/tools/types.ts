@@ -4,15 +4,18 @@ import type { AiDomain } from "@/lib/domain/aiGuides";
 import type { ObjectSchema } from "@/lib/domain/aiInput";
 import type { AiPageContext } from "@/lib/domain/aiScreen";
 import type { ProductLine } from "@/lib/domain/lines";
+import type { AiActionCard, AiActionChange } from "@/lib/domain/aiActions";
 
 // The assistant's tools, as the app defines them. Each has the JSON Schema the
 // model reads, and the app checks every call against that same schema before
 // it does anything (lib/domain/aiInput.ts).
 //
-// The assistant is a chat that answers questions: every tool READS. It
-// answers from the app's own loaders — the same numbers the screens show,
-// which SQL alone often cannot reproduce (what a line still owes, the
-// machine queues). It changes nothing in the plant's data.
+// The assistant is a chat that answers questions: its tools READ, from the
+// app's own loaders — the same numbers the screens show, which SQL alone often
+// cannot reproduce (what a line still owes, the machine queues). The one way
+// it changes anything is a PROPOSAL (kind "propose", lib/server/ai/actions.ts):
+// a card the person approves with one tap; only then does the app make the
+// change, as that person.
 
 export interface ToolCtx {
   /** The person the assistant works for — the effective user, their own name. */
@@ -25,6 +28,14 @@ export interface ToolCtx {
   conversationId: number | null;
   line?: ProductLine;
   page?: AiPageContext | null;
+  /** The time (epoch ms) a tool must return by: one that waits on a long run
+   *  (the planner's comparison) returns what it has then — the answer's own
+   *  time is already kept aside. */
+  deadline?: number;
+  /** The question was stopped: a waiting tool stops waiting. */
+  signal?: AbortSignal;
+  /** The model's call being run — a proposal's card is placed by it. */
+  toolUseId?: string;
 }
 
 export interface ReadResult {
@@ -33,6 +44,8 @@ export interface ReadResult {
   text: string;
   /** Links produced by the app, not by the model, supporting this result. */
   links?: { label: string; href: string }[];
+  /** A proposal's approval card, for the chat to show. */
+  action?: AiActionCard;
 }
 
 interface ToolBase<I> {
@@ -57,7 +70,8 @@ interface ToolBase<I> {
 }
 
 export interface ReadTool<I = Record<string, unknown>> extends ToolBase<I> {
-  kind: "read";
+  /** "propose": its run prepares an approval card and changes nothing (proposeTool). */
+  kind: "read" | "propose";
   /** Identical successful reads may be reused within ONE model tool batch.
    * Never for a tool that changes a screen, and never across questions. */
   cacheable?: true;
@@ -74,3 +88,26 @@ export interface ReadTool<I = Record<string, unknown>> extends ToolBase<I> {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyReadTool = ReadTool<any>;
 export type AiTool = AnyReadTool;
+
+/** What a proposal shows the person, and the data it was made on. */
+export interface Proposal {
+  title: string;
+  summary: string;
+  changes: AiActionChange[];
+  risk: "low" | "high";
+  /** The data as it read when the card was made: approved, the change runs only while it still reads so. */
+  snapshot: Record<string, unknown>;
+}
+
+/** A change the assistant may propose. Its card waits for the person; approved,
+ *  the app checks the data still reads as the snapshot, then runs it as them. */
+export interface ActionDef<I = Record<string, unknown>> extends Omit<ToolBase<I>, "loaded"> {
+  /** The card, or why the change cannot be proposed now (a sentence for the model). */
+  prepare(input: I, ctx: ToolCtx): Promise<Proposal | string>;
+  /** null while the data reads as the snapshot; else what changed. */
+  recheck(input: I, snapshot: Record<string, unknown>): Promise<string | null>;
+  /** Make the change as this person, on the data of the snapshot: what it did, in one sentence. A refusal throws. */
+  execute(input: I, by: User, snapshot: Record<string, unknown>): Promise<string>;
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyActionDef = ActionDef<any>;

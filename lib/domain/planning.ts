@@ -23,17 +23,13 @@ export function isPlanningHref(href: string): boolean {
   return href === PLANNING_PATH || href.startsWith(`${PLANNING_PATH}/`) || href.startsWith(`${PLANNING_PATH}?`);
 }
 
-/** Planning's own pages, as this app's menu lists them (the planner hides
- *  its own menu in the frame). */
-export const PLANNER_SECTIONS: readonly { path: string; label: string }[] = [
-  { path: "/planning/", label: "Planning home" },
-  { path: "/planning/new/", label: "New plan" },
-  { path: "/planning/plans/", label: "Plans" },
-  { path: "/planning/simulate/", label: "What-if" },
-  { path: "/planning/library/", label: "Library" },
-  { path: "/planning/database/", label: "Database" },
-  { path: "/planning/settings/", label: "Planning settings" },
-];
+/** Planning's own pages this app's menu knows apart (lib/domain/appNav; the
+ *  planner hides its own menu in the frame): the library and the database,
+ *  views of one page of Administration. Every other page of it — a plan, a
+ *  new one, What-if, its settings — is under its home, the Plans page. */
+export const PLANNER_LIBRARY = "/planning/library/";
+export const PLANNER_DATABASE = "/planning/database/";
+const PLANNER_SECTIONS: readonly string[] = [PLANNER_LIBRARY, PLANNER_DATABASE];
 
 /** This app's link to a page of Planning: the page with the frame, opened on it. */
 export const plannerHref = (path: string): string => (path === PLANNING_HREF ? PLANNER_PAGE : `${PLANNER_PAGE}?p=${encodeURIComponent(path)}`);
@@ -41,7 +37,7 @@ export const plannerHref = (path: string): string => (path === PLANNING_HREF ? P
 /** The section a page of Planning belongs to (no section's path holds another's, home aside). */
 export function plannerSectionOf(p: string | null | undefined): string {
   const path = (p || PLANNING_HREF).split("?")[0];
-  return PLANNER_SECTIONS.find((s) => s.path !== PLANNING_HREF && path.startsWith(s.path))?.path ?? PLANNING_HREF;
+  return PLANNER_SECTIONS.find((s) => path.startsWith(s)) ?? PLANNING_HREF;
 }
 
 /** What the frame opens: a page of the planner the address names (?p=), else its home. */
@@ -105,7 +101,7 @@ export function plannerTarget(base: string, pathname: string, search: string): s
 
 // what never crosses to the planner: the connection's own headers, and this
 // app's session (the cookie) — the planner learns who it is from X-Atc-User —
-// and the planner's key, which only this server's own calls carry, never a browser's
+// and any key a browser sends (this server adds its own: the planner answers only with it)
 const DROP_TO_PLANNER = new Set(["host", "connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer", "proxy-authorization", "proxy-connection", "cookie", "content-length", "x-atc-user", "x-atc-user-id", "x-forwarded-prefix", "x-planning-key"]);
 // what never comes back: the connection's own, the length and coding of a
 // body fetch already decoded, and any cookie the planner sets
@@ -113,7 +109,7 @@ const DROP_FROM_PLANNER = new Set(["connection", "keep-alive", "transfer-encodin
 
 /** The headers the planner gets: the browser's, less the session and the
  *  hop's own, plus who is asking and the prefix it is served under. */
-export function plannerRequestHeaders(from: Headers, user: { id: number; name: string }): Headers {
+export function plannerRequestHeaders(from: Headers, user: { id: number; name: string }, key?: string): Headers {
   const out = new Headers();
   from.forEach((v, k) => {
     if (!DROP_TO_PLANNER.has(k.toLowerCase())) out.set(k, v);
@@ -121,6 +117,9 @@ export function plannerRequestHeaders(from: Headers, user: { id: number; name: s
   out.set("X-Forwarded-Prefix", PLANNING_PATH);
   out.set("X-Atc-User-Id", String(user.id));
   out.set("X-Atc-User", encodeURIComponent(user.name));
+  // audit H1: the planner answers only a call with the shared key; this app's
+  // sign-in stands in front of it, so the key is added here, never the browser's
+  if (key) out.set("X-Planning-Key", key);
   return out;
 }
 

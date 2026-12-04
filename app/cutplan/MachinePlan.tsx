@@ -2,15 +2,17 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CloudDownload, Send, Trash2, Wrench } from "lucide-react";
+import { Check, CloudDownload, Trash2, Wrench } from "lucide-react";
 import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
 import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
 import { FilterBar, SearchBox } from "@/components/FilterControls";
-import { lineState, sheetLabel, type LineState } from "@/lib/domain/cutPlan";
+import { ShiftPicker, withShift } from "@/components/ShiftPicker";
+import { SHIFT_REQUIRED } from "@/lib/domain/recordingSlot";
+import { donePcs, lineStateOf, sheetLabel, type LineState } from "@/lib/domain/cutPlan";
 import type { MachinePlanData, MachinePlanLine } from "@/lib/server/cutPlan";
 import type { PlannerPlanRow } from "@/lib/server/cutPlan";
-import { bringInPlan, closePlan, listPlannerPlans, matchMachines, previewActuals, recordCut, removePlan, bringUnitsToDailyLog } from "./actions";
+import { bringInPlan, listPlannerPlans, matchMachines, recordCut, removePlan, bringUnitsToDailyLog } from "./actions";
 
 // The Machine plan: a day's lines machine by machine — order, part, sheet,
 // the pieces asked and cut — each ticked as it is cut (Fabrication's key).
@@ -39,7 +41,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
   const [machine, setMachine] = useState<string>("");
   const [state, setState] = useState<LineState | "">("");
   const [q, setQ] = useState("");
-  const [modal, setModal] = useState<"import" | "send" | null>(null);
+  const [importing, setImporting] = useState(false);
 
   const machineName = useMemo(() => {
     const byId = new Map(data.machines.map((m) => [m.id, m]));
@@ -55,7 +57,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
     const needle = q.trim().toLowerCase();
     return dayLines.filter((l) =>
       (!machine || l.planMachine === machine) &&
-      (!state || lineState(l.qtyPcs, l.cutPcs) === state) &&
+      (!state || lineStateOf(l) === state) &&
       (!needle || [l.mo, l.model, l.part, l.item, l.material].some((x) => x.toLowerCase().includes(needle))));
   }, [dayLines, machine, state, q]);
   const groups = useMemo(() => {
@@ -65,14 +67,14 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
   }, [shown]);
 
   const kpi = useMemo(() => {
-    const st = dayLines.map((l) => lineState(l.qtyPcs, l.cutPcs));
+    const st = dayLines.map((l) => lineStateOf(l));
     return {
       lines: dayLines.length,
       done: st.filter((s) => s === "done").length,
       part: st.filter((s) => s === "part").length,
       open: st.filter((s) => s === "open").length,
       planned: dayLines.reduce((s, l) => s + l.qtyPcs, 0),
-      cut: dayLines.reduce((s, l) => s + Math.min(l.cutPcs, l.qtyPcs), 0),
+      cut: dayLines.reduce((s, l) => s + Math.min(donePcs(l), l.qtyPcs), 0),
     };
   }, [dayLines]);
   const unmatched = data.lines.filter((l) => l.machineId === null).length;
@@ -101,7 +103,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
       >
         {data.plans.map((p) => (
           <option key={p.id} value={p.id}>
-            {p.name} · {p.firstDay} → {p.lastDay}{p.active ? "" : " · closed"}
+            {p.name} · {p.firstDay} → {p.lastDay}{p.active ? "" : p.replacedBy ? " · replaced" : " · closed"}
           </option>
         ))}
       </select>
@@ -110,17 +112,12 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
 
   const actions = canImport && (
     <>
-      <button type="button" className="btn btn-sm btn-secondary" onClick={() => setModal("import")} disabled={pending}>
+      <button type="button" className="btn btn-sm btn-secondary" onClick={() => setImporting(true)} disabled={pending}>
         <CloudDownload size={14} /> From Planning
       </button>
       {plan && editable && unmatched > 0 && (
         <button type="button" className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => matchMachines(fd({ planId: plan.id })))} title="Put lines whose plan code now has a machine on it">
           <Wrench size={14} /> Match machines
-        </button>
-      )}
-      {plan && editable && (
-        <button type="button" className="btn btn-sm btn-primary" onClick={() => setModal("send")} disabled={pending}>
-          <Send size={14} /> Send cuts to Planning
         </button>
       )}
       {plan && !anyCut && (
@@ -133,8 +130,9 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
 
   return (
     <div className="space-y-3">
-      <PageHead title="Machine plan" sub={plan ? `${plan.name} · ${plan.firstDay} → ${plan.lastDay}` : undefined} actions={actions || undefined}>
-        {planPicker}
+      {/* one bar a page: with a plan open its picker and actions lead and end the filter bar below */}
+      <PageHead title="Machine plan" sub={plan ? `${plan.name} · ${plan.firstDay} → ${plan.lastDay}` : undefined} actions={plan ? undefined : actions || undefined}>
+        {plan ? null : planPicker}
       </PageHead>
       <Note msg={msg} />
 
@@ -143,13 +141,15 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
           icon={CloudDownload}
           title="No plan on the machines yet"
           hint="A plan accepted in Planning comes onto the machines from here — each day, each machine, what it cuts."
-          action={canImport ? <button type="button" className="btn btn-sm btn-primary" onClick={() => setModal("import")}>From Planning</button> : undefined}
+          action={canImport ? <button type="button" className="btn btn-sm btn-primary" onClick={() => setImporting(true)}>From Planning</button> : undefined}
         />
       ) : (
         <>
           {!plan.active && (
             <p className="text-xs font-semibold text-muted">
-              Closed — its cuts were sent to Planning{plan.actualsSentAt ? ` on ${plan.actualsSentAt.slice(0, 10)}` : ""}{plan.actualsSentBy ? ` by ${plan.actualsSentBy}` : ""}. The rest is backlog for the next plan.
+              {plan.replacedBy
+                ? <>Replaced by {plan.replacedBy}{plan.replacedAt ? ` on ${plan.replacedAt.slice(0, 10)}` : ""} — read-only. What it left open is in that plan; record there.</>
+                : <>Closed — its cuts were sent to Planning{plan.actualsSentAt ? ` on ${plan.actualsSentAt.slice(0, 10)}` : ""}{plan.actualsSentBy ? ` by ${plan.actualsSentBy}` : ""}. The rest went to the next plan.</>}
             </p>
           )}
           <KpiStrip label="The day's lines" tight>
@@ -161,16 +161,19 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
             {unmatched > 0 && <Kpi label="No machine" value={unmatched} tone="text-bad-fg" sub="lines whose plan code no machine has on Plant setup" />}
           </KpiStrip>
 
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Day">
-            <button type="button" className={`chip ${day === "" ? "chip-on" : ""}`} onClick={() => setDay("")}>All days</button>
-            {days.map((d) => (
-              <button key={d.day} type="button" className={`chip ${day === d.day ? "chip-on" : ""}`} onClick={() => { setDay(d.day); setMachine(""); }}>
-                {d.label}{d.day === data.today ? " · today" : ""}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Day">
+              <button type="button" className={`chip ${day === "" ? "chip-on" : ""}`} onClick={() => setDay("")}>All days</button>
+              {days.map((d) => (
+                <button key={d.day} type="button" className={`chip ${day === d.day ? "chip-on" : ""}`} onClick={() => { setDay(d.day); setMachine(""); }}>
+                  {d.label}{d.day === data.today ? " · today" : ""}
+                </button>
+              ))}
+            </div>
+            {canRecord && editable && <ShiftPicker className="ms-auto" />}
           </div>
 
-          <FilterBar count={shown.length} total={dayLines.length} hasActive={!!(machine || state || q)} onReset={() => { setMachine(""); setState(""); setQ(""); }}>
+          <FilterBar head={planPicker} actions={actions || undefined} count={shown.length} total={dayLines.length} hasActive={!!(machine || state || q)} onReset={() => { setMachine(""); setState(""); setQ(""); }}>
             <select className="px-2 py-1 text-sm font-semibold" value={machine} onChange={(e) => setMachine(e.target.value)} aria-label="Machine">
               <option value="">Every machine</option>
               {machinesOfDay.map((m) => <option key={m} value={m}>{m}</option>)}
@@ -191,7 +194,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
               {groups.map(([code, ls]) => (
                 <section key={code} className="bg-surface border rounded-xl" aria-label={machineName(ls[0])}>
                   <h2 className="p-2 text-sm font-extrabold border-b">
-                    {machineName(ls[0])} <span className="text-xs font-semibold text-muted">· {ls.filter((l) => lineState(l.qtyPcs, l.cutPcs) === "done").length}/{ls.length} done</span>
+                    {machineName(ls[0])} <span className="text-xs font-semibold text-muted">· {ls.filter((l) => lineStateOf(l) === "done").length}/{ls.length} done</span>
                   </h2>
                   <ul className="divide-y">
                     {ls.map((l) => <LineCard key={l.id} l={l} showDay={!day} canRecord={canRecord && editable} pending={pending} run={run} />)}
@@ -230,8 +233,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
         </>
       )}
 
-      {modal === "import" && <ImportModal onClose={() => setModal(null)} onDone={(text) => { setMsg({ ok: true, text }); setModal(null); router.refresh(); }} />}
-      {modal === "send" && plan && <SendModal planId={plan.id} onClose={() => setModal(null)} onDone={(text) => { setMsg({ ok: true, text }); setModal(null); router.refresh(); }} />}
+      {importing && <ImportModal onClose={() => setImporting(false)} onDone={(text) => { setMsg({ ok: true, text }); setImporting(false); router.refresh(); }} />}
     </div>
   );
 }
@@ -245,7 +247,7 @@ function MachineGroup({ title, lines, showDay, canRecord, pending, run }: {
   run: (fn: () => Promise<{ ok: boolean; error?: string; message?: string }>) => void;
 }) {
   const cols = 9 + (showDay ? 1 : 0) + (canRecord ? 1 : 0);
-  const done = lines.filter((l) => lineState(l.qtyPcs, l.cutPcs) === "done").length;
+  const done = lines.filter((l) => lineStateOf(l) === "done").length;
   return (
     <>
       <tr className="bg-surface-2 border-t">
@@ -269,9 +271,11 @@ type RowProps = {
 /** A line's record: the pieces just cut (a minus corrects), or the rest at once. */
 function Recorder({ l, pending, run }: Pick<RowProps, "l" | "pending" | "run">) {
   const [qty, setQty] = useState("");
-  const left = Math.max(0, l.qtyPcs - l.cutPcs);
+  const left = Math.max(0, l.qtyPcs - donePcs(l));
   const record = (n: number) => run(async () => {
-    const r = await recordCut(fd({ lineId: l.id, qty: n, base: l.cutPcs }));
+    const f = fd({ lineId: l.id, qty: n, base: l.cutPcs });
+    // the shift picked goes with it (spec #130) — none picked, nothing is sent
+    const r = withShift(f) ? await recordCut(f) : { ok: false, error: SHIFT_REQUIRED };
     if (r.ok) setQty("");
     return r;
   });
@@ -308,7 +312,7 @@ function Recorder({ l, pending, run }: Pick<RowProps, "l" | "pending" | "run">) 
 const sheetText = (l: MachinePlanLine) => `${sheetLabel(l) || (l.kind === "profile" ? "Profile" : l.kind === "fin" ? "Fin panel" : "—")}${l.sheets !== null ? ` · ${l.sheets} sh` : ""}`;
 
 function LineCard({ l, showDay, canRecord, pending, run }: RowProps) {
-  const st = lineState(l.qtyPcs, l.cutPcs);
+  const st = lineStateOf(l);
   return (
     <li className="p-2 space-y-1">
       <div className="flex items-start gap-2">
@@ -318,7 +322,7 @@ function LineCard({ l, showDay, canRecord, pending, run }: RowProps) {
       <p className="text-xs text-muted">{showDay ? `${l.dayLabel} · ` : ""}<b className="text-foreground">{l.mo || "—"}</b> · {l.model} · {l.item} · {sheetText(l)}</p>
       {l.note && <p className="text-xs text-muted">{l.note}</p>}
       <div className="flex items-center gap-2">
-        <span className="text-sm tabnum">Cut <b>{num(l.cutPcs)}</b> / {num(l.qtyPcs)}</span>
+        <span className="text-sm tabnum">Cut <b>{num(donePcs(l))}</b> / {num(l.qtyPcs)}{l.carriedPcs > 0 && <span className="text-xs text-muted"> · {num(l.carriedPcs)} from the plan it replaced</span>}</span>
         {canRecord && <span className="ms-auto"><Recorder l={l} pending={pending} run={run} /></span>}
       </div>
     </li>
@@ -326,7 +330,7 @@ function LineCard({ l, showDay, canRecord, pending, run }: RowProps) {
 }
 
 function LineRow({ l, showDay, canRecord, pending, run }: RowProps) {
-  const st = lineState(l.qtyPcs, l.cutPcs);
+  const st = lineStateOf(l);
   return (
     <tr className="border-t">
       {showDay && <td className="p-2 text-xs whitespace-nowrap">{l.dayLabel}</td>}
@@ -341,7 +345,10 @@ function LineRow({ l, showDay, canRecord, pending, run }: RowProps) {
       <td className="p-2 text-xs whitespace-nowrap">{sheetText(l)}</td>
       <td className="p-2 text-center tabnum">{num(l.units)}</td>
       <td className="p-2 text-center tabnum font-bold">{num(l.qtyPcs)}</td>
-      <td className="p-2 text-center tabnum font-bold">{num(l.cutPcs)}</td>
+      <td className="p-2 text-center tabnum font-bold" title={l.carriedPcs > 0 ? `${l.carriedPcs} cut on the plan it replaced` : undefined}>
+        {num(donePcs(l))}
+        {l.carriedPcs > 0 && <span className="block text-xs font-normal text-muted">{num(l.carriedPcs)} carried</span>}
+      </td>
       <td className="p-2 text-center"><span className={`pill ${STATE_PILL[st]}`}>{STATE_LABEL[st]}</span></td>
       {canRecord && (
         <td className="p-2">
@@ -449,66 +456,6 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: (text: 
               </li>
             ))}
           </ul>
-        )}
-      </ModalSection>
-    </Modal>
-  );
-}
-
-function SendModal({ planId, onClose, onDone }: { planId: number; onClose: () => void; onDone: (text: string) => void }) {
-  const [cuts, setCuts] = useState<{ model: string; mo: string; assy: string; cut: number; planned: number }[] | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  useEffect(() => {
-    start(async () => {
-      const r = await previewActuals(fd({ planId }));
-      if (r.ok) setCuts(r.cuts ?? []);
-      else setErr(r.error ?? "Failed.");
-    });
-  }, [planId]);
-  const send = () => start(async () => {
-    const r = await closePlan(fd({ planId }));
-    if (r.ok) onDone(r.message ?? "Sent.");
-    else setErr(r.error ?? "Failed.");
-  });
-  const left = cuts?.reduce((s, c) => s + (c.planned - c.cut), 0) ?? 0;
-  return (
-    <Modal title="Send cuts to Planning" sub="The plan closes here; what is not cut stays backlog for the next plan" icon={Send} onClose={onClose} busy={pending}>
-      <ModalSection title="Actual cuts" hint="Units per order's item — Fabrication on the Daily log since the plan's first day (from any source), never more than planned.">
-        {err && <Note msg={{ ok: false, text: err }} />}
-        {!cuts ? (
-          <p className="text-sm text-muted">{pending ? "Reading…" : ""}</p>
-        ) : (
-          <>
-            <div className="max-h-[50vh] overflow-auto">
-              <table className="w-full text-sm border-collapse">
-                <thead>
-                  <tr className="text-left text-xs text-muted">
-                    <th className="p-1.5">MO</th><th className="p-1.5">Model</th><th className="p-1.5 text-center">Item</th>
-                    <th className="p-1.5 text-center">Planned</th><th className="p-1.5 text-center">Cut</th><th className="p-1.5 text-center">Backlog</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {cuts.map((c) => (
-                    <tr key={`${c.model}|${c.mo}|${c.assy}`} className="border-t">
-                      <td className="p-1.5 text-xs font-bold">{c.mo || "—"}</td>
-                      <td className="p-1.5 text-xs">{c.model}</td>
-                      <td className="p-1.5 text-center"><span className="pill pill-muted">{c.assy}</span></td>
-                      <td className="p-1.5 text-center tabnum">{c.planned}</td>
-                      <td className="p-1.5 text-center tabnum font-bold">{c.cut}</td>
-                      <td className={`p-1.5 text-center tabnum ${c.planned - c.cut > 0 ? "text-warn-fg font-bold" : "text-muted"}`}>{c.planned - c.cut}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex items-center gap-2 pt-2">
-              <span className="text-xs text-muted">{left > 0 ? `${left} unit(s) go to the backlog.` : "Everything planned is cut."}</span>
-              <button type="button" className="btn btn-sm btn-primary ms-auto" disabled={pending || cuts.length === 0} onClick={send}>
-                <Send size={14} /> Send and close the plan
-              </button>
-            </div>
-          </>
         )}
       </ModalSection>
     </Modal>

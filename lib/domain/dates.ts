@@ -74,6 +74,20 @@ export function monthInputFromLabel(label: string): string | null {
   return `${m[2]}-${String(idx + 1).padStart(2, "0")}`;
 }
 
+/** The last day of a monthly plan's month ("December 2026" → "2026-12-31"), or null when it is no month. */
+export function monthEndISO(label: string): string | null {
+  const v = monthInputFromLabel(label);
+  if (!v) return null;
+  const [y, m] = v.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+/** The day a screen asks for (?day=): a real day not after today, else today. */
+export function pastDayOr(asked: string | null | undefined, todayISO: string): string {
+  const d = asked?.trim();
+  return d && parseISODate(d) && d <= todayISO ? d : todayISO;
+}
+
 /** Today's month as a label, e.g. "September 2026". */
 export function currentMonthLabel(now: Date = new Date()): string {
   return `${MONTH_NAMES[now.getUTCMonth()]} ${now.getUTCFullYear()}`;

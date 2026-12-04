@@ -7,12 +7,21 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
-import { AI_TOOL_GROUPS, AI_TOOLS } from "@/lib/server/ai/tools";
+import { AI_ACTIONS, AI_TOOL_GROUPS, AI_TOOLS } from "@/lib/server/ai/tools";
 import { CORE_RULES, GUIDES } from "@/lib/server/ai/guides";
 import { AI_DOMAINS, AI_GUIDE_NAMES } from "@/lib/domain/aiGuides";
+import type { JsonSchema } from "@/lib/domain/aiInput";
 
 /** Words in the rules shaped like a tool's name that are not tools. */
 const NOT_TOOLS = new Set(["tool_search_tool_bm25", "database_index", "inputs_used"]);
+
+/** The words of the tools' own inputs — their fields and the values they take (a method's name) — which a guide may name too. */
+function inputWords(s: JsonSchema, out = new Set<string>()): Set<string> {
+  if (s.type === "object") for (const [k, v] of Object.entries(s.properties)) inputWords(v, out.add(k));
+  else if (s.type === "array") inputWords(s.items, out);
+  else if ("enum" in s) for (const e of s.enum ?? []) out.add(e);
+  return out;
+}
 
 describe("the tools' manifest", () => {
   it("puts every tool in one part, and every part has tools", () => {
@@ -32,8 +41,18 @@ describe("the tools' manifest", () => {
       expect(t.schema.additionalProperties, t.name).toBe(false);
     }
   });
-  it("has only tools that read — the assistant changes nothing", () => {
-    for (const t of AI_TOOLS) expect(t.kind, t.name).toBe("read");
+  it("has tools that read, and proposals that only prepare a card — each on a screen, each with what an approval runs", () => {
+    for (const t of AI_TOOLS) expect(["read", "propose"], t.name).toContain(t.kind);
+    const proposals = AI_TOOLS.filter((t) => t.kind === "propose");
+    expect(proposals.map((t) => t.name).sort()).toEqual(["propose_accept_plan", "propose_build_plan"]);
+    for (const t of proposals) {
+      expect(t.name, t.name).toMatch(/^propose_/);
+      expect(t.serial, t.name).toBe(true);
+      expect(t.tabs?.length, t.name).toBeGreaterThan(0);
+      expect(AI_ACTIONS.get(t.name), t.name).toBeDefined();
+      expect(t.description, t.name).toMatch(/approval card/);
+    }
+    expect([...AI_ACTIONS.keys()].sort()).toEqual(proposals.map((t) => t.name).sort());
   });
   it("keeps the always-loaded tools few — the core", () => {
     const loaded = AI_TOOLS.filter((t) => t.loaded).map((t) => t.name).sort();
@@ -48,8 +67,9 @@ describe("the rules and guides", () => {
   });
   it("name only tools the assistant has", () => {
     const names = new Set(AI_TOOLS.map((t) => t.name));
+    const words = new Set(AI_TOOLS.flatMap((t) => [...inputWords(t.schema)]));
     for (const [where, text] of [["core", CORE_RULES], ...Object.entries(GUIDES)]) {
-      for (const n of text.match(/\b[a-z]+(?:_[a-z0-9]+)+\b/g) ?? []) if (!NOT_TOOLS.has(n)) expect(names.has(n), `${where} → ${n}`).toBe(true);
+      for (const n of text.match(/\b[a-z]+(?:_[a-z0-9]+)+\b/g) ?? []) if (!NOT_TOOLS.has(n) && !words.has(n)) expect(names.has(n), `${where} → ${n}`).toBe(true);
     }
   });
   it("say once each, in one place", () => {

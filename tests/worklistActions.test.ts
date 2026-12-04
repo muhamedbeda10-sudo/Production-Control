@@ -56,9 +56,12 @@ vi.mock("@/lib/server/takeBack", () => ({ takeBackRecorded: h.takeBackRecorded }
 vi.mock("@/lib/server/recordingSlot", () => ({ getRecordingSlot: h.slot, getDatedSlot: h.datedSlot }));
 
 import { recordOutput, recordTrackerTotal, recordGroupOutput } from "@/app/worklist/actions";
+import { SHIFT_REQUIRED } from "@/lib/domain/recordingSlot";
 
 function form(fields: Record<string, string>): FormData {
   const fd = new FormData();
+  // every production record carries the shift the person picked (spec #130)
+  fd.set("shift", "day");
   for (const [k, v] of Object.entries(fields)) fd.set(k, v);
   return fd;
 }
@@ -593,6 +596,11 @@ describe("recordGroupOutput — a BOM's merged row", () => {
       expect((await recordGroupOutput(trackerForm({ total: "-1" }))).error).toMatch(/whole number/);
       expect(txWrites).toHaveLength(0);
     });
+
+    it("refuses a total with no shift picked, nothing written (spec #130)", async () => {
+      expect(await recordGroupOutput(trackerForm({ shift: "" }))).toEqual({ ok: false, error: SHIFT_REQUIRED });
+      expect(txWrites).toHaveLength(0);
+    });
   });
 
   it("asks for the department's own permission — the floor's", async () => {
@@ -832,10 +840,10 @@ describe("Fabrication is no longer held to the nesting sheet", () => {
   });
 });
 
-describe("a record counts on the day it is typed, with no shift — every recording path", () => {
-  const NOW = { date: new Date(`${TODAY}T00:00:00.000Z`), shift: null };
+describe("a record counts on the day it is typed, on the shift the person picked — every recording path", () => {
+  const NOW = { date: new Date(`${TODAY}T00:00:00.000Z`), shift: "S9" };
 
-  it("a total typed in the morning or later lands on today, with no shift", async () => {
+  it("a total typed in the morning or later lands on today, on the shift picked", async () => {
     h.prisma.handoverEntry.aggregate.mockResolvedValue({ _sum: { qty: 2 } });
     expect(await recordTrackerTotal(form({ source: "floor", dept: "Welding", bom: "B", mo: "MO-1", item: "TN", total: "5" }))).toEqual({ ok: true });
     expect(txWrites).toEqual([expect.objectContaining({ ...NOW, qty: 3 })]);
@@ -843,16 +851,24 @@ describe("a record counts on the day it is typed, with no shift — every record
     expect(h.prisma.plan.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: { planNo: 0, startDate: NOW.date } }));
   });
 
-  it("a record that names its day counts on that day — a shift it says is not kept", async () => {
+  it("a record that names its day counts on that day, on the shift picked", async () => {
     h.prisma.masterOrder.findFirst.mockResolvedValue({ mo: "MO-1" });
     expect((await recordOutput(form({ date: TODAY, dept: "Cut", bom: "B", mo: "MO-1", item: "CF", qty: "3", planNo: "0" }))).ok).toBe(true);
     expect(h.datedSlot).toHaveBeenLastCalledWith(TODAY);
     expect(txWrites).toEqual([expect.objectContaining({ ...NOW, qty: 3 })]);
-    // the assistant's dated row, a shift said with it
+    // a dated row on the night shift
     txWrites.length = 0;
-    expect((await recordOutput(form({ date: DATE, shift: "S11", dept: "Cut", bom: "B", mo: "MO-1", item: "CF", qty: "1", planNo: "0" }))).ok).toBe(true);
+    expect((await recordOutput(form({ date: DATE, shift: "night", dept: "Cut", bom: "B", mo: "MO-1", item: "CF", qty: "1", planNo: "0" }))).ok).toBe(true);
     expect(h.datedSlot).toHaveBeenLastCalledWith(DATE);
-    expect(txWrites).toEqual([expect.objectContaining({ date: new Date(`${DATE}T00:00:00.000Z`), shift: null })]);
+    expect(txWrites).toEqual([expect.objectContaining({ date: new Date(`${DATE}T00:00:00.000Z`), shift: "S11" })]);
+  });
+
+  it("refuses a record with no shift picked — an order's, a cell's, a merged row's — and writes nothing (spec #130)", async () => {
+    h.prisma.masterOrder.findFirst.mockResolvedValue({ mo: "MO-1" });
+    const none = { shift: "" };
+    expect(await recordOutput(form({ date: TODAY, dept: "Cut", bom: "B", mo: "MO-1", item: "CF", qty: "3", planNo: "0", ...none }))).toEqual({ ok: false, error: SHIFT_REQUIRED });
+    expect(await recordTrackerTotal(form({ source: "floor", dept: "Welding", bom: "B", mo: "MO-1", item: "TN", total: "5", ...none }))).toEqual({ ok: false, error: SHIFT_REQUIRED });
+    expect(txWrites).toEqual([]);
   });
 
   it("asks the rule only once the record may be made", async () => {
@@ -874,7 +890,7 @@ describe("an import's line that only tops its day up is judged under the order's
     expect(h.lockOrder).toHaveBeenCalledWith(expect.anything(), "MO-1");
     expect(h.prisma.handoverEntry.aggregate).toHaveBeenCalledWith({
       _sum: { qty: true },
-      where: { date: { gte: new Date(`${DATE}T00:00:00.000Z`), lt: new Date("2026-07-23T00:00:00.000Z") }, dept: "Cut", item: "CF", mo: "MO-1" },
+      where: { date: { gte: new Date(`${DATE}T00:00:00.000Z`), lt: new Date("2026-07-23T00:00:00.000Z") }, dept: "Cut", item: "CF", shift: "S9", mo: "MO-1" },
     });
     expect(txWrites).toEqual([expect.objectContaining({ qty: 2, source: "sheet", note: "read from the daily report (Excel), checked before saving · the day already held 3: 2 of the report's 5 added" })]);
   });

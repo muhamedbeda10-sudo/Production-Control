@@ -48,6 +48,8 @@ import type { SheetCols } from "@/lib/domain/sheet";
 import { NO_WEEK, planWeekOptions } from "@/lib/domain/planWeek";
 import { filterMasterTracker, masterDoneAt, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
 import { CellAlert } from "@/components/CellAlert";
+import { withShift } from "@/components/ShiftPicker";
+import { SHIFT_REQUIRED } from "@/lib/domain/recordingSlot";
 
 /** The order's spec columns. Every one of them is the planner's own — the
  *  monthly import writes none of them, so a re-import can never blank what he
@@ -653,7 +655,7 @@ export function MasterTrackerTable({
 
       <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
-      <FilterBar wrapUp
+      <FilterBar
         count={sheet.rows.length}
         total={rows.length}
         onReset={resetFilters}
@@ -998,6 +1000,7 @@ export function MasterTrackerTable({
       if (!closeCell(k)) return;
       if (typed === "" || Number(typed) === value) return;
       const fd = new FormData();
+      if (!withShift(fd, dept)) { setCellErr(SHIFT_REQUIRED, k); return; }
       // typed on the Plan Tracker, behind its own key (tracker.editAll)
       fd.set("source", "tracker");
       fd.set("dept", dept);
@@ -1141,6 +1144,7 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
       if (!closeCell(k)) return;
       if (typed === "" || Number(typed) === value) return;
       const fd = new FormData();
+      if (!withShift(fd, dept)) { setCellErr(SHIFT_REQUIRED, k); return; }
       fd.set("source", "tracker");
       fd.set("dept", dept);
       fd.set("bom", gBom);

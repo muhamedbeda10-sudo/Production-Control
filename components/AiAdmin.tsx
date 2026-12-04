@@ -12,6 +12,7 @@ import { Meter } from "@/components/Meter";
 import { SheetButton, useSheet, TableFrame } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { IconTag } from "@/components/Badge";
+import { LiftedBar } from "@/components/LiftedBar";
 
 // The owner's page for the AI assistant — a plain chat that reads the plant's
 // data and answers, with tables and charts, and changes nothing. The figures
@@ -191,13 +192,12 @@ export function AiAdmin({ data }: { data: AiAdminData }) {
   const people = data.users.filter((u) => u.enabled && u.active).length;
   return (
     <div className="space-y-4">
-      <div className="page-head">
-        {/* no name on screen — the screen reader still hears it */}
-        <h1 className="sr-only">AI settings</h1>
-        <Bot size={18} className="text-brand-ink" aria-hidden />
+      {/* no name on screen — the screen reader still hears it; the page's state sits in the top bar */}
+      <h1 className="sr-only">AI settings</h1>
+      <LiftedBar className="page-head">
         <span className={`pill ${data.enabled ? "pill-ok" : "pill-muted"}`}>{data.enabled ? "Open to the team" : "Only you"}</span>
         {data.updatedBy && <span className="text-xs text-muted ms-auto">Last change by {data.updatedBy}</span>}
-      </div>
+      </LiftedBar>
 
       <div className="kpi-strip kpi-strip-ai">
         <Kpi label="This month" value={usdText(data.plantSpent)} sub={data.plantCap > 0 ? `of ${usdText(data.plantCap)}` : "no monthly cap"} share={data.plantCap > 0 ? data.plantSpent / data.plantCap : null} />

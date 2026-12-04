@@ -3,11 +3,13 @@ import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
 import { MOVED_TO } from "@/proxy";
 import { forwardVerdict, framedRedirect, PLANNING_PATH, plannerRequestHeaders, plannerResponseHeaders, plannerTarget } from "@/lib/domain/planning";
+import { planningKey } from "@/lib/server/planningKey";
 
 // Planning (lib/domain/planning.ts): every request under /planning/ reaches
 // the planner (the planning app beside this one, PLANNER_INTERNAL_URL) through
 // here, after this app's own sign-in and the account's Planning key — the
-// planner itself has no sign-in and is never published on its own. Pages,
+// planner answers only calls carrying the shared key (audit H1), which this
+// route adds, and it is never published on its own. Pages,
 // files and the engine's API alike; the address keeps /planning (the planner
 // serves under it), and the person's session cookie never leaves this app.
 
@@ -53,7 +55,7 @@ async function pass(request: NextRequest): Promise<Response> {
     const body = hasBody ? await request.arrayBuffer() : undefined;
     res = await fetch(url, {
       method: request.method,
-      headers: plannerRequestHeaders(request.headers, { id: user.id, name: user.name }),
+      headers: plannerRequestHeaders(request.headers, { id: user.id, name: user.name }, planningKey() ?? undefined),
       body,
       redirect: "manual",
       cache: "no-store",

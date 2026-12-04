@@ -25,6 +25,8 @@ if not exist "local-config.bat" (
 call "%~dp0local-config.bat"
 rem an older local-config.bat may not name the planner's port
 if not defined PLANNER_PORT set "PLANNER_PORT=8765"
+rem LibreOffice unzipped beside the other tools: the planner builds its Excel files with it, no setting needed
+if not defined SOFFICE if exist "%ATC_ROOT%\tools\LibreOffice\program\soffice.exe" set "SOFFICE=%ATC_ROOT%\tools\LibreOffice\program\soffice.exe"
 rem the owner's sign-in: asked once, kept in local-config.bat
 if not defined OWNER_EMAIL set /p "OWNER_EMAIL=The owner's email (your sign-in to the app): "
 if not defined OWNER_EMAIL ( echo [ERROR] No owner email - put it in local-config.bat: set "OWNER_EMAIL=you@company.com" & pause & exit /b 1 )

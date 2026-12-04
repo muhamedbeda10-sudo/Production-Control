@@ -63,10 +63,10 @@ export const ACCESS_AREAS: AccessArea[] = [
     id: "logs",
     title: "Daily log & Shifts",
     hint: "A Daily log row is edited with its department's record key.",
-    see: [s("handover", "Daily log"), s("shifts", "Shifts"), s("workers", "Production workers")],
+    see: [s("handover", "Daily log"), s("report.daily", "Daily production report"), s("shifts", "Shifts"), s("workers", "Production workers")],
     edit: [
       s("shifts.cut", "Shift log — Fabrication"), s("shifts.welding", "Shift log — Welding"), s("shifts.shotblast", "Shift log — Shot Blast"), s("shifts.painting", "Shift log — Painting"),
-      s("shifts.lv", "Shift log — LV panels"), s("workers.manage", "Workers list"),
+      s("shifts.lv", "Shift log — LV panels"), s("workers.manage", "Workers list"), s("reports.daily", "Daily production report — open"),
     ],
   },
   {
@@ -85,8 +85,8 @@ export const ACCESS_AREAS: AccessArea[] = [
     id: "planning",
     title: "Planning",
     hint: "The cutting-plan app inside this one: the week's plan built, nested and accepted — then on the machines, ticked as it is cut (Fab — record).",
-    see: [s("planning", "Planning"), s("cutplan", "Machine plan")],
-    edit: [s("planning.use", "Open Planning — build, nest and accept plans"), s("cutplan.import", "Machine plan — bring in & close")],
+    see: [s("planning", "Planning"), s("cutplan", "Machine plan"), s("capacity", "Capacity")],
+    edit: [s("planning.use", "Open Planning — build, nest and accept plans"), s("cutplan.import", "Machine plan — bring in & close"), s("capacity.manage", "Capacity — edit the setup & save simulations")],
   },
   {
     id: "admin",

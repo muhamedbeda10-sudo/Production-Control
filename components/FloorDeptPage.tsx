@@ -1,5 +1,5 @@
 import { Factory } from "lucide-react";
-import { LiftedBar } from "@/components/FilterControls";
+import { LiftedBar } from "@/components/LiftedBar";
 import { PageHead } from "@/components/ui";
 import { PrintHeader } from "@/components/PrintHeader";
 import { FloorList } from "@/components/FloorList";

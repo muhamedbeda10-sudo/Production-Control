@@ -152,7 +152,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
         ]}
       />
 
-      <FilterBar wrapUp
+      <FilterBar
         count={shown}
         total={total}
         hasActive={hasActive}

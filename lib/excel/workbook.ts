@@ -117,7 +117,7 @@ export function sheetOptions(plan: StylePlan, dress?: SheetDress): Partial<Excel
   return {
     views: [{ ...(frozen ? { state: "frozen" as const, xSplit: plan.freezeColumns, ySplit } : { state: "normal" as const }), ...(look?.rtl && { rightToLeft: true }) }],
     pageSetup: {
-      orientation: (look?.landscape ?? plan.columns.length > 6) ? "landscape" : "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+      orientation: (look?.landscape ?? plan.columns.length > 6) ? "landscape" : "portrait", paperSize: 9 /* A4 */, fitToPage: true, fitToWidth: 1, fitToHeight: 0,
       // the bands' row repeats over the heads on every page
       printTitlesRow: `${headerRow - (banded ? 1 : 0)}:${headerRow}`,
       margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 },

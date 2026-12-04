@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { ChainRefused, sameTotal } from "@/lib/server/outputGuard";
 import { parseISODate, toISODate } from "@/lib/domain/dates";
-import { dayMovedRefusal, isSha256, type DayRecordedRow, type DayScope, type ImportFileRef, type ImportKind, type PriorImport } from "@/lib/domain/importGuard";
+import { dayMovedRefusal, isSha256, shiftOfLine, type DayRecordedRow, type DayScope, type ImportFileRef, type ImportKind, type PriorImport } from "@/lib/domain/importGuard";
 
 // The server side of the guard against a file counted twice
 // (lib/domain/importGuard.ts): the file's hash and the saves already made
@@ -65,11 +65,11 @@ export async function noteImport(a: {
   }
 }
 
-/** The Daily log rows a line's day total is read from. */
-function scopeWhere(s: DayScope): Prisma.HandoverEntryWhereInput | null {
+/** The Daily log rows a line's day total is read from — on the shift its save goes on (shiftOfLine). */
+function scopeWhere(s: DayScope, shift: string | null): Prisma.HandoverEntryWhereInput | null {
   const date = parseISODate(s.dayISO);
   if (!date) return null;
-  const day = { date: { gte: date, lt: new Date(date.getTime() + MS_PER_DAY) }, dept: s.dept, item: s.item };
+  const day = { date: { gte: date, lt: new Date(date.getTime() + MS_PER_DAY) }, dept: s.dept, item: s.item, shift: shiftOfLine(s.dept, shift) };
   if (s.mo) return { ...day, mo: s.mo };
   const any: Prisma.HandoverEntryWhereInput[] = [...(s.bom ? [{ bom: s.bom }] : []), ...(s.mos?.length ? [{ mo: { in: [...s.mos] } }] : [])];
   return any.length ? { ...day, OR: any } : null;
@@ -77,8 +77,8 @@ function scopeWhere(s: DayScope): Prisma.HandoverEntryWhereInput | null {
 
 /** The pieces the Daily log holds on a day for a line's order (or BOM), item and stage — corrections taken
  *  off, never below 0. Read through the transaction that writes when one is given. */
-export async function dayRecorded(db: Db, s: DayScope): Promise<number> {
-  const where = scopeWhere(s);
+export async function dayRecorded(db: Db, s: DayScope, shift: string | null): Promise<number> {
+  const where = scopeWhere(s, shift);
   if (!where) return 0;
   const sum = await db.handoverEntry.aggregate({ _sum: { qty: true }, where });
   return Math.max(0, Math.round((sum._sum.qty ?? 0) * 1000) / 1000);
@@ -86,9 +86,9 @@ export async function dayRecorded(db: Db, s: DayScope): Promise<number> {
 
 /** A top-up's figure judged again under the order's lock: the day must still hold what the save read, or
  *  the line is refused — two people saving the same report at once cannot both add. */
-export async function assertDayHolds(tx: Prisma.TransactionClient, s: DayScope, holds: number | null): Promise<void> {
+export async function assertDayHolds(tx: Prisma.TransactionClient, s: DayScope, holds: number | null, shift: string | null): Promise<void> {
   if (holds === null) return;
-  const now = await dayRecorded(tx, s);
+  const now = await dayRecorded(tx, s, shift);
   if (!sameTotal(now, holds)) throw new ChainRefused(dayMovedRefusal(holds, now));
 }
 
@@ -106,9 +106,9 @@ export async function dayRecordedRows(dayISOs: readonly string[]): Promise<DayRe
   const days = [...new Set(dayISOs)].map((d) => parseISODate(d)).filter((d): d is Date => d !== null).slice(0, 31);
   if (days.length === 0) return [];
   const rows = await prisma.handoverEntry.groupBy({
-    by: ["date", "dept", "item", "mo", "bom"],
+    by: ["date", "dept", "item", "mo", "bom", "shift"],
     where: { OR: days.map((d) => ({ date: { gte: d, lt: new Date(d.getTime() + MS_PER_DAY) } })) },
     _sum: { qty: true },
   });
-  return rows.map((r) => ({ dayISO: toISODate(r.date), dept: r.dept, item: r.item, mo: r.mo, bom: r.bom, qty: r._sum.qty ?? 0 }));
+  return rows.map((r) => ({ dayISO: toISODate(r.date), dept: r.dept, item: r.item, mo: r.mo, bom: r.bom, shift: r.shift, qty: r._sum.qty ?? 0 }));
 }

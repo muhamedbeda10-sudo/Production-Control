@@ -1,6 +1,6 @@
 # 21. Planning — the cutting-plan app inside this one
 
-**Where:** the sidebar's first entry, **Planning** — its pages (home, New plan, Plans, What-if, Library, Database, Planning settings) and the Machine plan. Shown to the owner, and to whom the owner ticks **Planning — open the planning app** (Users & Permissions → Planning).
+**Where:** the sidebar's first entry, **Planning** — its pages (home, New plan, Plans, What-if, Library, Database, Planning settings), the Machine plan and Capacity ([22](22-capacity.md)). Shown to the owner, and to whom the owner ticks **Planning — open the planning app** (Users & Permissions → Planning).
 
 ## What it is
 The planning app (repo `planning-`: the week's plan uploaded, built, nested, compared and accepted, and the plan library) runs beside Production-Control and is opened **under this app's own address and sign-in**. It has no sign-in and no address of its own: every request under `/planning/` goes through `app/planning/[[...path]]/route.ts`, which checks the session and the Planning key, then passes the request to the planner (`PLANNER_INTERNAL_URL`, default `http://127.0.0.1:8765`).
@@ -11,7 +11,12 @@ The planning app (repo `planning-`: the week's plan uploaded, built, nested, com
 - `GET /api/auth/forward` gives the same answer for a router's forward-auth (Traefik), should a server route `/planning` to the planner directly.
 
 ## In this app's frame — one menu
-Planning opens on this app's page **`/planner`** in a frame (`app/planner`); the planner hides its own bar and menu inside a frame, and this app's sidebar lists its pages (`PLANNER_SECTIONS`). `?p=/planning/…` opens one of them, and the address follows the frame as the person moves, so the menu lights the right page and a reload or a shared link opens it again. A page of the planner loaded on its own (address bar, bookmark — `Sec-Fetch-Dest: document`, HTML, not `/planning/api/`) is sent into the frame (`framedRedirect`); the API, downloads and the frame's own loads pass. The app's pages may be framed by its own pages only (`X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`).
+Planning opens on this app's page **`/planner`** in a frame (`app/planner`); the planner hides its own bar and menu inside a frame, and this app's menu holds its pages (`lib/domain/appNav.ts`: Plans in Planning, the Planning library and its Database view in Administration). `?p=/planning/…` opens one of them, and the address follows the frame as the person moves, so the menu lights the right page and a reload or a shared link opens it again.
+The planner's page bar is drawn in this app's top bar: inside the frame the planner keeps its bar out of sight and tells this page what it holds — buttons, choices (a switch, tabs, a select) and status pills, as plain data (`planning:bar`, with the bar's number and `locked` while a dialog is open in the frame).
+`lib/domain/plannerBar.ts` checks it: only the frame's own window on this app's origin is heard, and only text and names from short lists pass, never markup or an address.
+`components/PlannerBar.tsx` draws it with this app's own controls (not pressable while `locked`), and a press goes back by the item's id (`planning:bar-press`) to be played on the planner's real control, so its dialogs and downloads stay its own.
+This page answers each bar with its number and how many items it draws (`planning:bar-heard`), and asks for the bar when it starts listening (`planning:bar-ask`).
+A planner that gets no answer, or is told fewer items are drawn than it named, shows its bar itself, so no control is lost between the two.
 
 ## Trailing slashes
 The planner's pages end in `/` (`/planning/plans/`). Next's own trailing-slash redirect is off (`skipTrailingSlashRedirect`); `proxy.ts` serves this app's own pages at their bare path instead, so `/tracker/` still opens the tracker.

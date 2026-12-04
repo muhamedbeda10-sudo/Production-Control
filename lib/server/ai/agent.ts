@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { addTokens, aiEffort, aiModel, AI_CALLS_RANGE, NO_TOKENS, type AiEffort, type AiModelDef, type AiStep, type AiTokens } from "@/lib/domain/ai";
+import type { AiActionCard } from "@/lib/domain/aiActions";
 import { aiPageNote, type AiPageContext } from "@/lib/domain/aiScreen";
 import { safeHref, withoutFollowups } from "@/lib/domain/aiAnswer";
 import { readContent } from "@/lib/domain/aiHistory";
@@ -13,8 +14,9 @@ import type { AiTool, ReadResult, ToolCtx } from "./tools/types";
 
 // One question to the assistant: Claude reads the question, looks the facts
 // up with its read tools (as many times as it needs, up to a limit), and
-// answers. It changes nothing: every tool it has reads. The
-// conversation is only ever appended to — the system prompt and the person's
+// answers. Its tools read; a proposal only prepares a card that the person
+// approves with a tap (lib/server/ai/actions.ts) — the model itself changes
+// nothing. The conversation is only ever appended to — the system prompt and the person's
 // tools are the same on every request, and every message goes back exactly as
 // the API sent it, thinking blocks included — so the prompt cache keeps
 // hitting and the model keeps its earlier reasoning.
@@ -123,6 +125,12 @@ export const AI_ASK_TIMEOUT_MAX = 740_000;
 const AI_ASK_TIMEOUT_DEFAULT = 240_000;
 /** Past this share of the time, the next call must answer with what it has. */
 const TIME_BUDGET_SHARE = 0.75;
+/** A tool that waits on a long run returns this long before that point, so
+ *  the model still has its time to answer (ToolCtx.deadline). */
+const TOOL_RETURN_MARGIN_MS = 20_000;
+/** The most text one tool result sends the model: past it the model is told
+ *  to narrow the read, never sent half a result. */
+const RESULT_MAX_CHARS = 120_000;
 
 export interface AskEvents {
   /** What the assistant is looking up now. */
@@ -131,6 +139,8 @@ export interface AskEvents {
   step?(step: AiStep): void;
   /** A piece of the answer. */
   text(delta: string): void;
+  /** An approval card a proposal made, for the chat to show under the answer. */
+  action?(card: AiActionCard): void;
 }
 
 export interface AskResult {
@@ -468,10 +478,13 @@ export async function ask(opts: {
   let firstTokenMs: number | null = null;
   /** The time budget is nearly spent: the next call answers, with what it has. */
   let outOfTime = false;
+  // a tool that waits on a long run returns by then, leaving the answer its time
+  const ctx: ToolCtx = { ...opts.ctx, deadline: startedAt + timeoutMs * TIME_BUDGET_SHARE - TOOL_RETURN_MARGIN_MS, signal };
 
   const events: AskEvents = {
     status: opts.events.status,
     step: opts.events.step,
+    action: opts.events.action,
     text: (d) => {
       if (firstTokenMs === null && d.trim()) firstTokenMs = Date.now() - startedAt;
       wroteText = true;
@@ -615,7 +628,8 @@ export async function ask(opts: {
         const run = async (): Promise<ReadResult> => {
           queries++;
           try {
-            const got = await tool.run(checked.input, opts.ctx);
+            const got = await tool.run(checked.input, { ...ctx, toolUseId: u.id });
+            if (got.ok && got.text.length > RESULT_MAX_CHARS) return { ok: false, text: `The result is too long to read whole (${got.text.length} characters). Ask for less: a narrower filter, one day, one plan or one order at a time.` };
             if (reusable && got.ok) readCache.set(key, got);
             return got;
           } catch (e) {
@@ -641,7 +655,8 @@ export async function ask(opts: {
           if (reusable) firstByKey.set(key, p);
           r = await p;
         }
-        const read = readContent(r.text, r.ok ? readLinks(r.links, tool, opts.ctx.hidden) : []);
+        if (r.ok && r.action) events.action?.(r.action);
+        const read = readContent(r.text, r.ok ? readLinks(r.links, tool, ctx.hidden) : []);
         const content = read.content;
         const rows = r.ok ? rowsOf(read.data) : null;
         events.step?.({ id: u.id, kind: "read", text: title, state: r.ok ? "done" : "error", ms: Date.now() - t0, ...(rows === null ? {} : { rows }) });
