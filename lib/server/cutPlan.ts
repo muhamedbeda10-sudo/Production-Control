@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { UserError, userMessage } from "@/lib/server/errors";
+import { planner, plannerAccepted } from "@/lib/server/plannerApi";
 import { checkOutputChain, lockOrders } from "@/lib/server/outputGuard";
 import { takeBackRecorded } from "@/lib/server/takeBack";
 import { getRecordingSlot } from "@/lib/server/recordingSlot";
@@ -22,41 +23,6 @@ import {
 // Daily log — read by the Plan Tracker, the Floor, Planning and the
 // productivity alike.
 
-const KEY = () => (process.env.PLANNING_SHARED_KEY ?? "").trim();
-const PLANNER = () => (process.env.PLANNER_INTERNAL_URL || "http://127.0.0.1:8765").replace(/\/+$/, "");
-
-/** The planner's API (it serves under /planning). */
-async function planner<T>(path: string, init?: RequestInit & { timeoutMs?: number }): Promise<T> {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), init?.timeoutMs ?? 30_000);
-  try {
-    const res = await fetch(`${PLANNER()}/planning${path}`, {
-      ...init,
-      signal: ctl.signal,
-      // this server's own call: it shows the planner's key (never a browser's request — app/planning)
-      headers: { "Content-Type": "application/json", "X-Forwarded-Prefix": "/planning", ...(KEY() ? { "X-Planning-Key": KEY() } : {}), ...(init?.headers ?? {}) },
-      cache: "no-store",
-    });
-    const text = await res.text();
-    let body: unknown = null;
-    try {
-      body = text ? JSON.parse(text) : null;
-    } catch {
-      body = null;
-    }
-    if (!res.ok) {
-      const msg = body && typeof body === "object" && "error" in body ? String((body as { error: unknown }).error) : `HTTP ${res.status}`;
-      throw new UserError(`Planning answered: ${msg}`);
-    }
-    return body as T;
-  } catch (e) {
-    if (e instanceof UserError) throw e;
-    throw new UserError("Planning is not reachable right now — is the planner running?");
-  } finally {
-    clearTimeout(t);
-  }
-}
-
 // ---------------------------------------------------------------- planner side
 
 export interface PlannerPlanRow {
@@ -76,7 +42,7 @@ export async function plannerPlans(limit = 12): Promise<PlannerPlanRow[]> {
   const list = await planner<{ name: string; path: string; mtime: number; app_run?: boolean; check?: { verdict?: string | null } }[]>("/api/plans");
   const mine = list.filter((p) => p.app_run).slice(0, limit);
   const accepted = await Promise.all(
-    mine.map((p) => planner<{ accepted?: boolean }>(`/api/plan/actuals?path=${encodeURIComponent(p.path)}`, { timeoutMs: 15_000 }).then((a) => !!a?.accepted, () => false)),
+    mine.map((p) => plannerAccepted(p.path).then((a) => a ?? false)),
   );
   const have = await prisma.cutPlan.findMany({
     where: { plannerPath: { in: mine.map((p) => p.path) } },
