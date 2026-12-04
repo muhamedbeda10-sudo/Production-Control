@@ -16,7 +16,8 @@ import { LIST_MAX } from "./worklists";
 // method on the week's demand, and a what-if against the plan. A run writes
 // only the planner's own work folders (97_App/data/sims, compares): nothing
 // in the library, the plans folder or this app's data — so it needs no
-// confirmation. Building, nesting or accepting a real plan is not here.
+// confirmation. Building or accepting a real plan is a card the person
+// approves (./plannerActions.ts).
 // Every tool is on the Planning screen: a person without it has none of them.
 
 const TABS = ["planning"] as const;
@@ -49,7 +50,7 @@ function guarded<I>(run: ReadTool<I>["run"]): ReadTool<I>["run"] {
 
 const DAY = { type: "string", maxLength: 20, description: "One day of the plan: its date YYYY-MM-DD (or the plan's day label, e.g. 06-Dec Sun). A day is a slice of the WEEK plan, never a plan built for that day alone. Turn tomorrow, yesterday or a weekday into its date first." } as const;
 const UNITS: Record<string, JsonSchema> = Object.fromEntries(PLAN_ASSY.map((a) => [a, { type: "integer", minimum: 0, maximum: 500 }]));
-const RUN_PROPS = {
+export const RUN_PROPS = {
   start_date: { type: "string", format: "date", description: "The plan's first cutting day (not a Friday). Default: the next working day." },
   first: { type: "array", maxItems: 30, items: { type: "string", maxLength: 40 }, description: "Models (BOMs) to put first, in order. Default none." },
   lead_days: { type: "integer", minimum: 0, maximum: 10, description: "Cutting due = oven day minus these days. Default 4 (the plant's rule)." },
@@ -57,12 +58,12 @@ const RUN_PROPS = {
   day: DAY,
 } as const;
 
-interface RunInput { start_date?: string; first?: string[]; lead_days?: number; per_day_units?: Record<string, number>; day?: string }
+export interface RunInput { start_date?: string; first?: string[]; lead_days?: number; per_day_units?: Record<string, number>; day?: string }
 
-interface Busy { sim?: boolean; compare?: boolean; run?: boolean }
+export interface Busy { sim?: boolean; compare?: boolean; run?: boolean }
 
 /** The week's demand from Orders, as the planner's weekly-plan workbook (the same plan = the same file). */
-async function weekDemand(signal?: AbortSignal): Promise<string> {
+export async function weekDemand(signal?: AbortSignal): Promise<string> {
   const d = await plannerPost<{ id: string }>("/api/demand/main-app", {}, { timeoutMs: 60_000, signal });
   return d.id;
 }
@@ -85,7 +86,7 @@ function sameRun(params: Record<string, unknown> | null | undefined, body: Retur
 }
 
 /** A run's inputs, with the planner's defaults made explicit. */
-function runBody(input: RunInput, ctx: ToolCtx) {
+export function runBody(input: RunInput, ctx: ToolCtx) {
   return {
     start_date: input.start_date ?? nextWorkDayISO(ctx.todayISO),
     first: input.first ?? [],
@@ -294,7 +295,7 @@ export const getPlanPreviewResult: ReadTool<{ sim_id?: string; day?: string }> =
 
 // ---------------------------------------------------------------- built plans
 
-interface PlanListRow { name: string; path: string; mtime: number; app_run?: boolean; check?: { passed?: number; total?: number; verdict?: string | null } }
+export interface PlanListRow { name: string; path: string; mtime: number; app_run?: boolean; check?: { passed?: number; total?: number; verdict?: string | null } }
 
 export const getPlannerPlans: ReadTool<{ limit?: number }> = {
   kind: "read", cacheable: true, name: "get_planner_plans", title: "Listing the built plans",
@@ -321,7 +322,7 @@ interface PlanData {
   check?: { items?: { n: number; status: string; text: string }[]; verdict?: string | null; passed?: number; total?: number };
 }
 
-const PATH = { type: "string", minLength: 5, maxLength: 400, description: "The plan's path, as get_planner_plans lists it." } as const;
+export const PATH = { type: "string", minLength: 5, maxLength: 400, description: "The plan's path, as get_planner_plans lists it." } as const;
 
 export const getPlannerPlan: ReadTool<{ path: string; day?: string }> = {
   kind: "read", cacheable: true, name: "get_planner_plan", title: "Reading a built plan",

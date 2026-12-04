@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { aiStatusFor, apiKeyOf, getAiSettings } from "@/lib/server/ai/access";
 import { ask, questionMessages, type AiMessageParam } from "@/lib/server/ai/agent";
+import { unreportedActions } from "@/lib/server/ai/actions";
 import { toolsFor } from "@/lib/server/ai/tools";
 import { AI_DENY_TEXT, AI_MAX_QUESTION, costUsd, questionContext } from "@/lib/domain/ai";
 import { aiPageContext } from "@/lib/domain/aiScreen";
@@ -18,9 +19,11 @@ import { trimHistory } from "@/lib/domain/aiHistory";
 //   {type:"step", id, kind, text, state, ms?, rows?}
 //                           — a look-up starting, done or failed
 //   {type:"text", delta}    — a piece of the answer
+//   {type:"action", action} — an approval card a proposal made (AiActionCard)
 //   {type:"done", costUsd, totalMs?, error?}
-// The assistant only reads and answers: its tools read, and it changes
-// nothing. Each question runs on the chat's model and effort, the owner's for
+// The assistant reads and answers; the one change it makes is a card the
+// person approves with a tap (lib/server/ai/actions.ts) — what they decided on
+// the chat's cards since its last answer goes with the next question. Each question runs on the chat's model and effort, the owner's for
 // everyone (AI assistant settings → Models; lib/domain/aiAnswer chatPlan).
 // The access and the month's caps are checked before
 // anything is spent; the question, the answer and what it cost are kept when
@@ -84,17 +87,13 @@ export async function POST(request: Request) {
     const now = new Date();
     const hidden = hiddenTabsOf(user);
     const page = aiPageContext(body.page, hidden);
-    const line = await getActiveLine();
-    const tools = toolsFor({ hidden });
+    const [line, decided] = await Promise.all([getActiveLine(), unreportedActions(conversation.id)]);
+    const tools = toolsFor({ hidden, actionsPaused: settings.actionsPaused });
     // the old look-ups' big results folded (lib/domain/aiHistory) — the chat
     // as kept is not touched
     const kept = (existing?.messages ?? []).map((m) => ({ role: m.role as AiMessageParam["role"], content: m.content as unknown as AiMessageParam["content"] }));
     const history: AiMessageParam[] = trimHistory(kept);
-    const context = questionContext({
-      askedBy: user.name,
-      now,
-      line,
-    });
+    const context = [questionContext({ askedBy: user.name, now, line }), decided.note].filter(Boolean).join("\n\n");
 
     const enc = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
@@ -128,6 +127,7 @@ export async function POST(request: Request) {
             status: (text) => send({ type: "status", text }),
             step: (step) => send({ type: "step", ...step }),
             text: (delta) => send({ type: "text", delta }),
+            action: (action) => send({ type: "action", action }),
           },
         }).catch(async () => {
           const error = "The answer could not finish. Reopen the chat and try again.";
@@ -147,6 +147,9 @@ export async function POST(request: Request) {
               prisma.aiMessage.create({ data: { conversationId: conversation.id, role: m.role, content: m.content as unknown as Prisma.InputJsonValue } }),
             ),
             prisma.aiConversation.update({ where: { id: conversation.id }, data: { updatedAt: new Date() } }),
+            // the decisions this question told the assistant are told once — when the
+            // context that carried them is kept (a question that failed at once keeps its words alone)
+            ...(decided.ids.length > 0 && keep.some((m) => m.role === "system") ? [prisma.aiAction.updateMany({ where: { id: { in: decided.ids } }, data: { reportedAt: new Date() } })] : []),
             prisma.aiUsage.update({
               where: { id: usage.id },
               data: { calls: result.calls, queries: result.queries, ...result.tokens, costUsd: cost, error: result.error?.slice(0, 1000) ?? null, firstTokenMs: result.firstTokenMs, totalMs: result.totalMs, finishedAt: new Date() },

@@ -2,6 +2,8 @@
 // pick and what they cost, what one question cost, who may ask right now,
 // and what the assistant's SQL may be and how its rows go back to it.
 
+import type { AiActionCard } from "@/lib/domain/aiActions";
+
 export interface AiModelDef {
   id: string;
   label: string;
@@ -321,6 +323,8 @@ export interface AiChatTurn {
   lookups: string[];
   /** The model that wrote an answer — each question runs on the one picked for it. */
   model?: string;
+  /** The approval cards the answer's proposals made. */
+  actions?: AiActionCard[];
 }
 
 type Block = { type?: string; text?: string; id?: string; name?: string; input?: { purpose?: unknown }; content?: unknown; tool_use_id?: string };
@@ -331,7 +335,7 @@ type Block = { type?: string; text?: string; id?: string; name?: string; input?:
  *  "system") are not part of what people read. `readTitles` names the read
  *  tools, whose calls show as look-ups. A message's `model`
  *  (withModelsByTime) is shown under its answer. */
-export function displayTurns(rows: readonly { role: string; content: unknown; model?: string }[], readTitles: Readonly<Record<string, string>> = {}): AiChatTurn[] {
+export function displayTurns(rows: readonly { role: string; content: unknown; model?: string }[], readTitles: Readonly<Record<string, string>> = {}, cards: ReadonlyMap<string, AiActionCard> = new Map()): AiChatTurn[] {
   const out: AiChatTurn[] = [];
   for (const r of rows) {
     if (r.role === "system") continue;
@@ -352,6 +356,8 @@ export function displayTurns(rows: readonly { role: string; content: unknown; mo
     for (const b of blocks) {
       if (b.type === "text" && b.text) cur.text += (cur.text ? "\n\n" : "") + b.text;
       if (b.type !== "tool_use") continue;
+      const card = b.id ? cards.get(b.id) : undefined;
+      if (card) cur.actions = [...(cur.actions ?? []), card];
       const purpose = b.input?.purpose;
       if (typeof purpose === "string" && purpose.trim()) cur.lookups.push(purpose.trim());
       else if (b.name && readTitles[b.name]) cur.lookups.push(readTitles[b.name]);
@@ -387,7 +393,7 @@ export function questionContext(o: {
 }): string {
   const lines = [`Asked by ${o.askedBy} on ${FACTORY_CLOCK.format(o.now)}, Cairo time.`];
   if (o.line) lines.push(`The app's selected production line is ${o.line === "LV" ? "LV panels (including meter boxes)" : "TR transformers"}. Use that line by default for this question unless the person explicitly asks for the other line or both. Filter SQL by the correct line; pass line explicitly to tools that accept it.`);
-  lines.push("You only read and answer: you change nothing for this person.");
+  lines.push("You read and answer. You change nothing yourself: the only change is an approval card a propose_ tool shows, made only when this person taps Approve.");
   return lines.join("\n");
 }
 

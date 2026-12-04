@@ -29,6 +29,14 @@ export function runAsRestore<T>(fn: () => Promise<T>): Promise<T> {
   return restoring.run(true, fn);
 }
 
+const viaAi = new AsyncLocalStorage<true>();
+
+/** Run a write the assistant makes for the signed-in person (a card it
+ *  proposes) so the log names them, marked as made by the assistant. */
+export function runViaAi<T>(fn: () => Promise<T>): Promise<T> {
+  return viaAi.run(true, fn);
+}
+
 /** The signed-in person, found once per request: a request's cookie store is
  *  one object, so it keys the answer (a handler outside React's render has no
  *  cache of its own, and a batch of writes would look the session up each time). */
@@ -49,7 +57,8 @@ export async function currentAuditActor(): Promise<AuditActor | null> {
   if (app) return { id: null, name: app, via: "system" };
   try {
     const me = await signedIn();
-    return me && restoring.getStore() ? { ...me, via: VIA_RESTORE } : me;
+    if (me && restoring.getStore()) return { ...me, via: VIA_RESTORE };
+    return me && viaAi.getStore() ? { ...me, via: "ai" } : me;
   } catch {
     // no request to read a session from
     return null;
