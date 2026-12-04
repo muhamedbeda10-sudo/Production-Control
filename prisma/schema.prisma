@@ -182,6 +182,9 @@ model MasterOrder {
   // EVERY monthly plan the MO appeared in (CSV of month labels) — a carried-over
   // order shows under each of its months in the tracker filter, with a badge
   months           String    @default("")
+  // The order's due date as typed on the opening balance (Daily log →
+  // Opening): after the weekly plans, the desk fills the oldest due first.
+  dueDate          DateTime?
   status           String    @default("open") // open | closed
   // OSP — quantities outsourced per component (made outside, not by our depts).
   // They never appear in the dept worklists and count as covered in the tracker.
@@ -553,16 +556,17 @@ model Machine {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
-  shifts     ShiftEntry[]
-  downtimes  MachineDowntime[]
-  lines      WorklistMachine[]
-  output     HandoverEntry[]
-  manualJobs ManualJob[]
-  sheetCuts  SheetCutLog[]
-  crew       WorkerMachine[]
-  planLines  CutPlanLine[]
-  planCuts   CutPlanRecord[]
+  shifts      ShiftEntry[]
+  downtimes   MachineDowntime[]
+  lines       WorklistMachine[]
+  output      HandoverEntry[]
+  manualJobs  ManualJob[]
+  sheetCuts   SheetCutLog[]
+  crew        WorkerMachine[]
+  planLines   CutPlanLine[]
+  planCuts    CutPlanRecord[]
   partRecords PartRecord[]
+  deskLines   ProductionLogLine[]
 
   @@index([dept])
   @@index([workCenterId])
@@ -2050,9 +2054,9 @@ model ImportFile {
 // (lib/domain/cutPlan.ts). One per accepted plan of the planner, by the
 // plan's file there. The planner keeps the plan; this is its copy here.
 model CutPlan {
-  id            Int           @id @default(autoincrement())
-  plannerPath   String        @unique // the plan's Excel in the planner (90_Plans/…/Cutting_Plan_TX_….xlsx)
-  plannerPlanId String?       @unique // the planner's id of the accepted plan (its run): what it asks the actual cuts by
+  id            Int             @id @default(autoincrement())
+  plannerPath   String          @unique // the plan's Excel in the planner (90_Plans/…/Cutting_Plan_TX_….xlsx)
+  plannerPlanId String?         @unique // the planner's id of the accepted plan (its run): what it asks the actual cuts by
   name          String
   title         String?
   verdict       String? // the planner's release check line ("RELEASE OK …")
@@ -2060,22 +2064,22 @@ model CutPlan {
   lastDay       DateTime
   // a plan is closed once a newer plan covering its days came in (replacedBy),
   // or (before spec #124) once its cuts were sent to Planning; it stays readable
-  active        Boolean       @default(true)
+  active        Boolean         @default(true)
   importedBy    String?
-  importedAt    DateTime      @default(now())
+  importedAt    DateTime        @default(now())
   // the actual cut units last sent back to Planning (history: there is no Send since spec #124)
   actualsSentAt DateTime?
   actualsSentBy String?
   // the newer plan that took over its days: records go on that one (decision 4)
   replacedById  Int?
-  replacedBy    CutPlan?      @relation("PlanReplaced", fields: [replacedById], references: [id], onDelete: SetNull)
-  replaces      CutPlan[]     @relation("PlanReplaced")
+  replacedBy    CutPlan?        @relation("PlanReplaced", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces      CutPlan[]       @relation("PlanReplaced")
   replacedAt    DateTime?
   // per "MO|ITEM": complete units the plans it replaced put on the Daily log
   // beyond what Planning counted when it built this one — their pieces are
   // carried here, so this plan's Daily log counts them as written (decision 13)
-  carriedLogged Json          @default("{}")
-  updatedAt     DateTime      @updatedAt
+  carriedLogged Json            @default("{}")
+  updatedAt     DateTime        @updatedAt
   lines         CutPlanLine[]
   dailyLogRows  HandoverEntry[]
 
@@ -2238,33 +2242,70 @@ model CapScenario {
 // reports and the planner's what's-left all read them, nothing is copied.
 // Never deleted: a correction is a row of minus the pieces.
 model PartRecord {
-  id            Int          @id @default(autoincrement())
+  id            Int                @id @default(autoincrement())
   date          DateTime // the factory day it was made on (UTC midnight)
   shift         String? // S9 day | S11 night, as the supervisor picked it (spec #130); null on older records
-  at            DateTime     @default(now())
+  at            DateTime           @default(now())
   stage         String // Cut | Press | Bend | Weld | ShotBlast | Paint (spec #124 decision 8; phase 1 writes Cut)
-  line          String       @default("TR") // TR | LV
+  line          String             @default("TR") // TR | LV
   machineId     Int?
-  machine       Machine?     @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  machine       Machine?           @relation(fields: [machineId], references: [id], onDelete: SetNull)
   model         String // the BOM
-  mo            String       @default("")
+  mo            String             @default("")
   item          String // the assembly (CF, TC, TN, CB…) or the LV product's kit
   part          String? // the part as the plan or the BOM names it; empty for a unit record (welding on)
   qty           Int // pieces; below 0 = a correction
   // good = made right; reject = scrapped (back to what's left); repair = made
   // and waiting on a repair (not done); repaired = a repair finished (done);
   // returned = sent back from a later stage (back to what's left)
-  kind          String       @default("good")
+  kind          String             @default("good")
   source        String // planLine | planSheet | operatorNest | part | migrated
   cutPlanLineId Int?
-  cutPlanLine   CutPlanLine? @relation(fields: [cutPlanLineId], references: [id], onDelete: SetNull)
+  cutPlanLine   CutPlanLine?       @relation(fields: [cutPlanLineId], references: [id], onDelete: SetNull)
   ref           String? // the plan sheet or the operator's nest Result it came from
+  // The production desk's line it was spread from (source "desk"): its share
+  // on one open order, or on none ("ahead", mo ""). Deleted with its line.
+  logLineId     Int?
+  logLine       ProductionLogLine? @relation(fields: [logLineId], references: [id], onDelete: Cascade)
   note          String?
   createdBy     String?
 
   @@index([mo, item, stage])
+  @@index([logLineId])
   @@index([machineId, date])
   @@index([date])
   @@index([cutPlanLineId])
   @@index([model, item, part])
+}
+
+// One line typed on the production desk (Daily log → Record, go-live
+// 5 Dec 2026): what a machine made on a shift of a day, as the floor reports
+// it — a BOM and a part (or whole units), with no MO. The desk spreads it
+// over the BOM's open orders (lib/domain/productionDesk.ts) into PartRecord
+// rows that point back here; what found no open order is `ahead`.
+model ProductionLogLine {
+  id          Int          @id @default(autoincrement())
+  date        DateTime // the factory day (UTC midnight)
+  shift       String // S9 day | S11 night
+  stage       String // Cut | Bend | Weld | ShotBlast | Paint
+  line        String // TX | SMB | DMB | USS | LSS — the product as the floor names it
+  machineId   Int?
+  machine     Machine?     @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  machineName String? // as typed, when it is not a machine of Plant setup
+  bom         String
+  part        String? // null = whole units of the product
+  qty         Int
+  unit        String // unit | pcs | sheet
+  mo          String? // the MO the person named; null = spread by the app
+  runH        Float?
+  downH       Float?
+  downReason  String?
+  note        String?
+  ahead       Int          @default(0) // what found no open order's room
+  createdBy   String?
+  createdAt   DateTime     @default(now())
+  records     PartRecord[]
+
+  @@index([date, shift])
+  @@index([bom])
 }
