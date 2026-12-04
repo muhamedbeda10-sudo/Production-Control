@@ -1,6 +1,7 @@
 // Granular permission keys. The admin assigns any combination per account from
 // the in-app Users page. Viewing is free for every active account — permissions
-// gate WRITES only. Admins follow their ticks like everyone else; isAdmin
+// gate WRITES, save the few screens a key opens (TAB_KEYS in lib/domain/tabs.ts:
+// Planning, the daily production report). Admins follow their ticks like everyone else; isAdmin
 // itself unlocks user management, settings and the admin pages with no key.
 //
 // One key records a department everywhere: where its production is recorded

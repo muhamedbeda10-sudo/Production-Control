@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // what reached Finished Goods — both lines.
 
 const h = vi.hoisted(() => ({
-  prisma: { handoverEntry: { groupBy: vi.fn() }, planSchedule: { findMany: vi.fn() } },
+  prisma: { handoverEntry: { groupBy: vi.fn(), findMany: vi.fn() }, planSchedule: { findMany: vi.fn() } },
   orders: { TR: [] as unknown[], LV: [] as unknown[] },
   closed: vi.fn(),
 }));
@@ -23,12 +23,16 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.orders.TR = [{ ...base, mo: "MO-1", bom: "14005E13M11", planQty: 10, line: "TR" }];
   h.orders.LV = [{ ...base, mo: "LV-1", bom: "P1", product: "Panel", planQty: 4, line: "LV", months: "November 2026", soi: null }];
-  // painting / shot blast up to the day (lt day+1) and up to the day before (lt day)
-  h.prisma.handoverEntry.groupBy.mockImplementation(async ({ where }: { where: { date: { lt: Date } } }) => {
-    const upToDay = where.date.lt.getTime() === day("2026-12-05").getTime();
-    const tr = (n: number) => ["TC", "TN", "CB"].map((item) => ({ mo: "MO-1", dept: "Painting", item, _sum: { qty: n } })).concat({ mo: "MO-1", dept: "ShotBlast", item: "CF", _sum: { qty: n } });
-    return [...tr(upToDay ? 6 : 4), { mo: "LV-1", dept: "Painting", item: "PNL", _sum: { qty: upToDay ? 3 : 3 } }];
-  });
+  // the final stages before the day, and the day's own rows
+  h.prisma.handoverEntry.groupBy.mockResolvedValue([
+    ...["TC", "TN", "CB"].map((item) => ({ mo: "MO-1", dept: "Painting", item, _sum: { qty: 4 } })),
+    { mo: "MO-1", dept: "ShotBlast", item: "CF", _sum: { qty: 4 } },
+    { mo: "LV-1", dept: "Painting", item: "PNL", _sum: { qty: 3 } },
+  ]);
+  h.prisma.handoverEntry.findMany.mockResolvedValue([
+    ...["TC", "TN", "CB"].map((item) => ({ mo: "MO-1", dept: "Painting", item, qty: 2 })),
+    { mo: "MO-1", dept: "ShotBlast", item: "CF", qty: 2 },
+  ]);
   const w48 = { planNo: 48, plan: { startDate: day("2026-11-24") } };
   const w49 = { planNo: 49, plan: { startDate: day("2026-12-01") } };
   h.prisma.planSchedule.findMany.mockResolvedValue([

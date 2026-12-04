@@ -3,7 +3,6 @@
 // tested without a database; the page and the Excel download render its output.
 
 import type { ProductLine } from "./lines";
-import { monthInputFromLabel } from "./dates";
 
 export type MoStatus = "Completed" | "In Progress" | "Delayed";
 
@@ -19,8 +18,8 @@ export interface ReportOrder {
   orderQty: number;
   /** Complete units at the line's last stage, up to the end of the report day. */
   made: number;
-  /** …and up to the end of the day before: made − this = made on the day. */
-  madeBefore: number;
+  /** …of them made on the report day. */
+  madeToday: number;
   /** Planned on the report day (the weekly plan's units due that day), or null when no plan gives one. */
   plannedToday: number | null;
   /** The last day a plan puts it on (ISO), or null when no plan has it. */
@@ -32,7 +31,6 @@ export interface ReportOrder {
 
 export interface ReportRow extends ReportOrder {
   so: string | null;
-  madeToday: number;
   /** Order quantity − transferred to FG, never below nothing. */
   remaining: number;
   status: MoStatus;
@@ -72,12 +70,11 @@ export function statusOf(o: Pick<ReportOrder, "orderQty" | "made" | "fg" | "last
   return "In Progress";
 }
 
-export function reportRow(o: ReportOrder, dayISO: string): ReportRow {
+function reportRow(o: ReportOrder, dayISO: string): ReportRow {
   const achievementPct = pct(Math.min(o.made, o.orderQty), o.orderQty);
   return {
     ...o,
     so: soOf(o.soi),
-    madeToday: Math.max(0, o.made - o.madeBefore),
     remaining: Math.max(0, o.orderQty - o.fg),
     status: statusOf(o, dayISO),
     achievementPct,
@@ -111,30 +108,45 @@ export function buildDailyReport(orders: readonly ReportOrder[], dayISO: string)
   };
 }
 
-/** The last day of a monthly plan's month ("December 2026" → "2026-12-31"), or null when it is no month. */
-export function monthEndISO(label: string): string | null {
-  const v = monthInputFromLabel(label);
-  if (!v) return null;
-  const [y, m] = v.split("-").map(Number);
-  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+/** The report's columns, in order: what the page's table and the Excel sheets
+ *  both show, by one list. `pct` marks a figure in per cent. */
+export const REPORT_COLUMNS: readonly { head: string; cell: (r: ReportRow) => string | number; pct?: boolean }[] = [
+  { head: "SO", cell: (r) => r.so ?? "—" },
+  { head: "SOI", cell: (r) => r.soi ?? "—" },
+  { head: "MO", cell: (r) => r.mo },
+  { head: "Product", cell: (r) => r.product },
+  { head: "FG number", cell: (r) => r.fgCode ?? "—" },
+  { head: "Order qty", cell: (r) => r.orderQty },
+  { head: "Planned today", cell: (r) => r.plannedToday ?? "—" },
+  { head: "Made today", cell: (r) => r.madeToday },
+  { head: "Made to date", cell: (r) => r.made },
+  { head: "Transferred to FG", cell: (r) => r.fg },
+  { head: "Remaining", cell: (r) => r.remaining },
+  { head: "Status", cell: (r) => r.status },
+  { head: "Achievement %", cell: (r) => r.achievementPct ?? "—", pct: true },
+  { head: "Shortage %", cell: (r) => r.shortagePct ?? "—", pct: true },
+  { head: "Plan due", cell: (r) => r.lastPlanDay ?? "—" },
+  { head: "On hold", cell: (r) => (r.onHold ? "Yes" : "") },
+];
+
+export const PCT_HEADS = REPORT_COLUMNS.filter((c) => c.pct).map((c) => c.head);
+
+export interface ReportSheet {
+  name: string;
+  rows: Record<string, string | number>[];
+  /** A sheet of the orders of one line (not the summary). */
+  orders: boolean;
 }
 
-/** The report as the Excel download's sheets: the summary, then one sheet per line,
- *  the same figures as the page (one builder, two renderings). */
-export function reportSheets(report: { rows: readonly ReportRow[]; summary: ReportSummary }, dayISO: string): { name: string; rows: Record<string, string | number>[] }[] {
+/** The report as the Excel download's sheets: the summary, then one sheet per
+ *  line — the same columns and figures as the page. */
+export function reportSheets(report: { rows: readonly ReportRow[]; summary: ReportSummary }, dayISO: string): ReportSheet[] {
   const s = report.summary;
-  const pctCell = (v: number | null) => v ?? "—";
-  const line = (l: ProductLine) =>
-    report.rows.filter((r) => r.line === l).map((r) => ({
-      SO: r.so ?? "—", SOI: r.soi ?? "—", MO: r.mo, Product: r.product, "FG number": r.fgCode ?? "—",
-      "Order qty": r.orderQty, "Planned today": r.plannedToday ?? "—", "Made today": r.madeToday, "Made to date": r.made,
-      "Transferred to FG": r.fg, Remaining: r.remaining, Status: r.status,
-      "Achievement %": pctCell(r.achievementPct), "Shortage %": pctCell(r.shortagePct), "Plan due": r.lastPlanDay ?? "—",
-      "On hold": r.onHold ? "Yes" : "",
-    }));
+  const line = (l: ProductLine) => report.rows.filter((r) => r.line === l).map((r) => Object.fromEntries(REPORT_COLUMNS.map((c) => [c.head, c.cell(r)])));
   return [
     {
       name: "Summary",
+      orders: false,
       rows: [
         { Figure: "Day", Value: dayISO },
         { Figure: "Orders", Value: s.orders },
@@ -144,10 +156,10 @@ export function reportSheets(report: { rows: readonly ReportRow[]; summary: Repo
         { Figure: "Planned today (transformers)", Value: s.plannedToday },
         { Figure: "Made today (both lines)", Value: s.madeToday },
         { Figure: "Made today by the planned orders", Value: s.madePlannedToday },
-        { Figure: "Day achievement %", Value: s.dayAchievementPct === null ? "—" : `${s.dayAchievementPct}%` },
+        { Figure: "Day achievement %", Value: s.dayAchievementPct ?? "—" },
       ],
     },
-    { name: "Transformers", rows: line("TR") },
-    { name: "LV", rows: line("LV") },
+    { name: "Transformers", orders: true, rows: line("TR") },
+    { name: "LV", orders: true, rows: line("LV") },
   ];
 }

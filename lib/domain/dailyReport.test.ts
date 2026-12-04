@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildDailyReport, monthEndISO, reportSheets, soOf, statusOf, type ReportOrder } from "./dailyReport";
+import { buildDailyReport, reportSheets, soOf, statusOf, type ReportOrder } from "./dailyReport";
+import { monthEndISO, pastDayOr } from "./dates";
 
 const order = (o: Partial<ReportOrder>): ReportOrder => ({
   line: "TR", mo: "MO-1", soi: "S00908-1", product: "14005E13M11", fgCode: null, orderQty: 10,
-  made: 0, madeBefore: 0, plannedToday: null, lastPlanDay: null, fg: 0, onHold: false, ...o,
+  made: 0, madeToday: 0, plannedToday: null, lastPlanDay: null, fg: 0, onHold: false, ...o,
 });
 
 describe("the daily report", () => {
@@ -25,9 +26,9 @@ describe("the daily report", () => {
   it("counts the day's output, the balance, achievement and shortage, both lines, delayed first", () => {
     const { rows, summary } = buildDailyReport(
       [
-        order({ mo: "MO-2", made: 7, madeBefore: 4, plannedToday: 5, fg: 3, lastPlanDay: "2026-12-06" }),
-        order({ line: "LV", mo: "LV-1", soi: null, product: "SMB", orderQty: 300, made: 120, madeBefore: 20, plannedToday: 150, lastPlanDay: "2026-12-02" }),
-        order({ mo: "MO-3", made: 10, madeBefore: 10, fg: 10 }),
+        order({ mo: "MO-2", made: 7, madeToday: 3, plannedToday: 5, fg: 3, lastPlanDay: "2026-12-06" }),
+        order({ line: "LV", mo: "LV-1", soi: null, product: "SMB", orderQty: 300, made: 120, madeToday: 100, plannedToday: 150, lastPlanDay: "2026-12-02" }),
+        order({ mo: "MO-3", made: 10, madeToday: 0, fg: 10 }),
       ],
       "2026-12-04",
     );
@@ -38,7 +39,7 @@ describe("the daily report", () => {
   });
 
   it("never shows a balance below nothing nor an achievement over 100%", () => {
-    const [r] = buildDailyReport([order({ made: 12, madeBefore: 15, fg: 11 })], "2026-12-04").rows;
+    const [r] = buildDailyReport([order({ made: 12, madeToday: 0, fg: 11 })], "2026-12-04").rows;
     expect(r).toMatchObject({ madeToday: 0, remaining: 0, achievementPct: 100, shortagePct: 0 });
     expect(buildDailyReport([order({ orderQty: 0 })], "2026-12-04").rows[0]).toMatchObject({ achievementPct: null, shortagePct: null });
   });
@@ -46,14 +47,14 @@ describe("the daily report", () => {
 
 describe("the day's achievement", () => {
   it("counts only what the orders planned that day made", () => {
-    const { summary } = buildDailyReport([order({ made: 10, plannedToday: 20 }), order({ line: "LV", mo: "LV-1", made: 100, plannedToday: null })], "2026-12-04");
+    const { summary } = buildDailyReport([order({ made: 10, madeToday: 10, plannedToday: 20 }), order({ line: "LV", mo: "LV-1", made: 100, madeToday: 100, plannedToday: null })], "2026-12-04");
     expect(summary).toMatchObject({ plannedToday: 20, madeToday: 110, madePlannedToday: 10, dayAchievementPct: 50 });
   });
 });
 
 describe("the report's Excel sheets", () => {
   it("carry the page's figures: a summary, then one sheet per line", () => {
-    const report = buildDailyReport([order({ made: 7, madeBefore: 4, plannedToday: 5, fg: 3, lastPlanDay: "2026-12-06" }), order({ line: "LV", mo: "LV-1", orderQty: 0 })], "2026-12-04");
+    const report = buildDailyReport([order({ made: 7, madeToday: 3, plannedToday: 5, fg: 3, lastPlanDay: "2026-12-06" }), order({ line: "LV", mo: "LV-1", orderQty: 0 })], "2026-12-04");
     const sheets = reportSheets(report, "2026-12-04");
     expect(sheets.map((s) => s.name)).toEqual(["Summary", "Transformers", "LV"]);
     expect(sheets[0].rows).toContainEqual({ Figure: "Made today (both lines)", Value: 3 });
@@ -65,5 +66,12 @@ describe("the report's Excel sheets", () => {
     expect(monthEndISO("November 2026")).toBe("2026-11-30");
     expect(monthEndISO("February 2028")).toBe("2028-02-29");
     expect(monthEndISO("W49")).toBeNull();
+  });
+
+  it("opens the day asked when it is a real day not after today", () => {
+    expect(pastDayOr("2026-12-01", "2026-12-04")).toBe("2026-12-01");
+    expect(pastDayOr("2026-12-05", "2026-12-04")).toBe("2026-12-04");
+    expect(pastDayOr("x", "2026-12-04")).toBe("2026-12-04");
+    expect(pastDayOr(null, "2026-12-04")).toBe("2026-12-04");
   });
 });

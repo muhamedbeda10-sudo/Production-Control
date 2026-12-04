@@ -2,11 +2,11 @@ import "server-only";
 import { cache } from "react";
 import { holdView, type HoldView } from "@/lib/domain/hold";
 import { prisma } from "@/lib/db";
-import type { MasterOrder } from "@prisma/client";
 import { loadMasterOrders } from "./loads";
 import { closedOf } from "./closeoutClosings";
-import { ITEMS, applicableItems, isPaintExempt, itemEligible, ospOf, parseExcludedItems, type Item } from "@/lib/domain/constants";
+import { ITEMS, applicableItems, itemEligible, ospOf, parseExcludedItems, type Item } from "@/lib/domain/constants";
 import { shownStageTotal } from "@/lib/domain/trackerEdit";
+import { trCompleteOf, trSetsOf } from "@/lib/domain/trackerSets";
 
 // Plan Tracker on the MONTHLY registry: one row per MO. Progress is GLOBAL —
 // setup balances plus every logged output, regardless of week — capped at the
@@ -54,25 +54,6 @@ export interface MasterTrackerRow {
   pendingQty: { to: number; month: string | null } | null;
 }
 
-/** Sets of a transformer order from a per-component count: the MIN over the
- *  components it needs of that count plus what is outsourced, each held at the
- *  plan qty. */
-export function trSetsOf(o: MasterOrder, count: (item: Item) => number): number {
-  const excluded = parseExcludedItems(o.excludedItems);
-  let sets = Infinity;
-  for (const it of ITEMS) {
-    if (!itemEligible(it, o) || excluded.has(it)) continue;
-    sets = Math.min(sets, shownStageTotal(count(it) + ospOf(o, it), o.planQty));
-  }
-  return Number.isFinite(sets) ? sets : 0;
-}
-
-/** Complete sets of a transformer order: its components at their final stage
- *  (Shot blast for the paint-exempt core, Painting otherwise). The Plan Tracker
- *  and the daily report count by this one rule. */
-export const trCompleteOf = (o: MasterOrder, total: (dept: string, item: Item) => number): number =>
-  trSetsOf(o, (it) => total(isPaintExempt(it) ? "ShotBlast" : "Painting", it));
-
 /** `closeout: true` also reads every order's Closed figure (its baseline plus
  *  the Close-out log rows of its own closings ticked Done since) — what the Plan
  *  Tracker screen's Closed column shows; only their own rows of the log are read. */
@@ -97,7 +78,6 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
     const excluded = parseExcludedItems(o.excludedItems);
     const items = {} as MasterTrackerRow["items"];
     const applicable = closed ? applicableItems(o) : [];
-    let welded = Infinity;
     for (const it of ITEMS) {
       const cap = (v: number) => shownStageTotal(v, o.planQty);
       const osp = ospOf(o, it);
@@ -109,11 +89,9 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
       const eligible = itemEligible(it, o); // AR/MB when the KVA/rating rule matches, or the planner forced them on
       const isExcluded = excluded.has(it);
       items[it] = { cut, weld, paint, shp, delivered, osp, excluded: isExcluded, eligible, ...(closed ? { closeoutClosed: applicable.includes(it) ? closed(o.mo, it) : 0 } : {}) };
-      // a component gates completion only when the order needs it and it isn't N/A
-      if (!eligible || isExcluded) continue;
-      welded = Math.min(welded, cap(weld + osp));
     }
-    if (!Number.isFinite(welded)) welded = 0;
+    // a component gates the sets only when the order needs it and it isn't N/A (lib/domain/trackerSets.ts)
+    const welded = trSetsOf(o, (it) => g(o.mo, "Welding", it));
     const complete = trCompleteOf(o, (dept, it) => g(o.mo, dept, it));
     return {
       mo: o.mo,
