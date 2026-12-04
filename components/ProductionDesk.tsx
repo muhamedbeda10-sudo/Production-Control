@@ -27,7 +27,7 @@ type Draft = {
   stage: DeskStage; machine: string; product: DeskProduct; bom: string; part: string; qty: string; unit: DeskUnit;
   mo: string; runH: string; downH: string; downReason: string; note: string;
 };
-const EMPTY: Draft = { stage: "Cut", machine: "", product: "TX", bom: "", part: "", qty: "", unit: "pcs", mo: "", runH: "", downH: "", downReason: "", note: "" };
+const EMPTY: Draft = { stage: "Cut", machine: "", product: "TX", bom: "", part: "", qty: "", unit: "unit", mo: "", runH: "", downH: "", downReason: "", note: "" };
 
 export function ProductionDesk({ data, todayISO }: { data: DeskDay; todayISO: string }) {
   const router = useRouter();
@@ -48,6 +48,12 @@ export function ProductionDesk({ data, todayISO }: { data: DeskDay; todayISO: st
     const b = bomInfo.get(v.trim().toUpperCase());
     setMsg(null);
     setD((x) => ({ ...x, bom: v, product: b ? b.product : x.product, mo: "" }));
+  }
+
+  // a part's quantity is pieces, whole units have no part — sheets stay as picked
+  function pickPart(v: string) {
+    setMsg(null);
+    setD((x) => ({ ...x, part: v, unit: !v.trim() ? "unit" : x.unit === "unit" ? "pcs" : x.unit }));
   }
 
   function save(e: React.FormEvent) {
@@ -122,7 +128,7 @@ export function ProductionDesk({ data, todayISO }: { data: DeskDay; todayISO: st
           </label>
           <label className={`${field} col-span-2 sm:col-span-1`}>
             Part <span className="font-normal text-muted">(empty = whole units)</span>
-            <input className="ctl" value={d.part} placeholder="022 tank side wall" onChange={(e) => { set("part", e.target.value); if (!e.target.value && d.unit !== "unit") set("unit", "unit"); }} />
+            <input className="ctl" value={d.part} placeholder="022 tank side wall" onChange={(e) => pickPart(e.target.value)} />
           </label>
           <div className="grid grid-cols-2 gap-2">
             <label className={field}>

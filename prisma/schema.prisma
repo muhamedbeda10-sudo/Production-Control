@@ -2240,7 +2240,9 @@ model CapScenario {
 // a plan line's pieces, a plan sheet ticked, the operator's own nest, a part
 // typed by hand — writes rows here; the machine plan, the trackers, the
 // reports and the planner's what's-left all read them, nothing is copied.
-// Never deleted: a correction is a row of minus the pieces.
+// Never deleted: a correction is a row of minus the pieces — but for the
+// production desk's rows, which go with their desk line when it is taken
+// back, and an order's opening balance, replaced when it is typed again.
 model PartRecord {
   id            Int                @id @default(autoincrement())
   date          DateTime // the factory day it was made on (UTC midnight)

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/server/auth";
+import { parseISODate } from "@/lib/domain/dates";
 import { UserError } from "@/lib/server/errors";
 import { addOrder, deleteDeskLine, recordDeskLine, setOpening, setOpeningPart, type DeskSaved } from "@/lib/server/productionDesk";
 import { DESK_PRODUCTS, OPENING_STAGES, readDeskInput, spreadText, type DeskProduct, type DeskStage, type OpeningStage } from "@/lib/domain/productionDesk";
@@ -23,7 +24,7 @@ function refresh() {
   revalidatePath("/handover/opening");
 }
 
-const isoOk = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+const isoOk = (s: string) => parseISODate(s) !== null;
 
 /** Save one desk line and spread it over its BOM's open orders. */
 export async function saveDeskLine(fd: FormData): Promise<Result<{ saved: DeskSaved; text: string }>> {

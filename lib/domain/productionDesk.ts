@@ -9,6 +9,7 @@
 // Pure rules only: the reads and writes are lib/server/productionDesk.ts.
 
 import { ATTENDANCE_SHIFT } from "./shifts";
+import { parseISODate } from "./dates";
 
 /** The stages the desk records, in the order the work goes. */
 export const DESK_STAGES = ["Cut", "Bend", "Weld", "ShotBlast", "Paint"] as const;
@@ -160,7 +161,7 @@ const hoursOf = (v: unknown): number | null | "bad" => {
 /** Read and check one desk line. A string is the reason it is refused. */
 export function readDeskInput(raw: Record<string, unknown>): DeskInput | string {
   const dateISO = clean(raw.date, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return "Pick the day.";
+  if (!parseISODate(dateISO)) return "Pick the day.";
   const shiftRaw = clean(raw.shift).toLowerCase();
   const shift = shiftRaw === "day" || shiftRaw === "s9" ? ATTENDANCE_SHIFT.day : shiftRaw === "night" || shiftRaw === "s11" ? ATTENDANCE_SHIFT.night : null;
   if (shift !== "S9" && shift !== "S11") return "Pick the shift — Day or Night.";

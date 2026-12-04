@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/server/errors";
 import { fillOrderedMos, loadFirstDue } from "@/lib/server/groupRecord";
+import { lockOrders } from "@/lib/server/outputGuard";
 import {
   DESK_STAGES, OPENING_STAGES, deskOrder, itemOfPart, lineOfProduct, productOfOrder, spreadDesk, stageApplies,
   type DeskInput, type DeskMember, type DeskProduct, type DeskStage, type OpeningStage,
@@ -19,8 +20,10 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 type Tx = Prisma.TransactionClient;
 
 /** The orders a BOM's line may land on: open, not on hold, of that BOM (or FG code). */
-const openOrdersWhere = (bom: string): Prisma.MasterOrderWhereInput => ({
-  status: "open", holdAt: null, OR: [{ bom }, { fgCode: bom }],
+const openOrdersWhere = (bom: string): Prisma.MasterOrderWhereInput => ({ status: "open", holdAt: null, ...bomWhere(bom) });
+/** An order of a BOM: its BOM or its FG code, whatever the case it was typed in. */
+const bomWhere = (bom: string): Prisma.MasterOrderWhereInput => ({
+  OR: [{ bom: { equals: bom, mode: "insensitive" } }, { fgCode: { equals: bom, mode: "insensitive" } }],
 });
 
 /** Units done per order and stage: the opening balance and the desk's whole-unit records. */
@@ -76,8 +79,11 @@ export interface DeskSaved { id: number; alloc: { mo: string; qty: number }[]; a
 export async function recordDeskLine(input: DeskInput, by: string | null): Promise<DeskSaved> {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DESK_LOCK}::int, hashtext(${input.bom})::int)`;
-    const known = await tx.masterOrder.count({ where: { OR: [{ bom: input.bom }, { fgCode: input.bom }] } });
+    const known = await tx.masterOrder.count({ where: bomWhere(input.bom) });
     if (known === 0) throw new UserError(`No order has the BOM ${input.bom} — check it, or add its order on Daily log → Opening.`);
+    // the orders' own locks too: a line typed by the FG code, a tracker cell
+    // or an opening balance on the same orders then waits for this one
+    await lockOrders(tx, (await tx.masterOrder.findMany({ where: openOrdersWhere(input.bom), select: { mo: true } })).map((o) => o.mo));
     const { members, orders } = await membersOf(tx, input.bom, input.stage);
     if (input.mo && !orders.some((o) => o.mo === input.mo)) {
       throw new UserError(`${input.mo} is not an open order of ${input.bom}. Leave the MO empty and the app puts it on the open orders.`);
@@ -148,13 +154,16 @@ export async function getDeskDay(dateISO: string): Promise<DeskDay> {
       include: { machine: { select: { code: true, name: true, planCode: true } }, records: { select: { mo: true, qty: true }, orderBy: { id: "asc" } } },
     }),
     prisma.machine.findMany({ where: { active: true }, orderBy: [{ dept: "asc" }, { sortOrder: "asc" }, { code: "asc" }], select: { code: true, name: true, planCode: true, dept: true, center: true } }),
-    prisma.masterOrder.findMany({ where: { status: "open" }, select: { mo: true, bom: true, line: true, product: true, family: true, mbKind: true }, orderBy: { mo: "asc" } }),
+    prisma.masterOrder.findMany({ where: { status: "open", holdAt: null }, select: { mo: true, bom: true, fgCode: true, line: true, product: true, family: true, mbKind: true }, orderBy: { mo: "asc" } }),
   ]);
   const boms = new Map<string, { bom: string; product: DeskProduct; mos: string[] }>();
+  // listed by BOM and by FG code, upper-cased as the desk sends them
   for (const o of orders) {
-    const b = boms.get(o.bom) ?? { bom: o.bom, product: productOfOrder(o), mos: [] };
-    b.mos.push(o.mo);
-    boms.set(o.bom, b);
+    for (const key of new Set([o.bom, o.fgCode].filter((k): k is string => !!k).map((k) => k.trim().toUpperCase()))) {
+      const b = boms.get(key) ?? { bom: key, product: productOfOrder(o), mos: [] };
+      b.mos.push(o.mo);
+      boms.set(key, b);
+    }
   }
   return {
     dateISO,
@@ -224,6 +233,7 @@ export async function getOpening(): Promise<OpeningRow[]> {
  *  order and stage, replaced when typed again. */
 export async function setOpening(mo: string, dateISO: string, units: Partial<Record<OpeningStage, number>>, by: string | null): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await lockOrders(tx, [mo]);
     const o = await tx.masterOrder.findUnique({ where: { mo }, select: { mo: true, bom: true, line: true, product: true, family: true, mbKind: true, planQty: true } });
     if (!o) throw new UserError(`${mo} is not an order — add it first.`);
     const product = productOfOrder(o);
@@ -248,9 +258,11 @@ export async function setOpeningPart(mo: string, dateISO: string, stage: DeskSta
   if (!part.trim()) throw new UserError("Type the part.");
   if (!Number.isInteger(qty) || qty < 0) throw new UserError("Pieces are whole numbers ≥ 0.");
   await prisma.$transaction(async (tx) => {
+    await lockOrders(tx, [mo]);
     const o = await tx.masterOrder.findUnique({ where: { mo }, select: { bom: true, line: true, product: true, family: true, mbKind: true } });
     if (!o) throw new UserError(`${mo} is not an order — add it first.`);
     const product = productOfOrder(o);
+    if (qty > 0 && !stageApplies(stage, product)) throw new UserError("Shot blast is for transformers (TX) only.");
     await tx.partRecord.deleteMany({ where: { mo, stage, part: part.trim(), source: "opening" } });
     if (qty > 0) {
       await tx.partRecord.create({
@@ -283,6 +295,10 @@ export async function addOrder(n: NewOrder): Promise<void> {
       remarks: n.name, kva, source: "opening",
       ...(line === "LV" ? { product: n.product, family: mb ? "MB" : "", mbKind: mb ? n.product[0] : null } : {}),
     },
+  }).catch((e: unknown) => {
+    // added twice at once: the other one won
+    if ((e as { code?: string }).code === "P2002") throw new UserError(`${n.mo} is already an order.`);
+    throw e;
   });
 }
 
