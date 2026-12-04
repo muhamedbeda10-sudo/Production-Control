@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const h = vi.hoisted(() => {
   const tx = {
     cutPlanLine: { updateMany: vi.fn(), findMany: vi.fn() },
-    cutPlanRecord: { create: vi.fn() },
+    partRecord: { create: vi.fn() },
     masterOrder: { findUnique: vi.fn() },
     handoverEntry: { aggregate: vi.fn(), groupBy: vi.fn(), create: vi.fn() },
     $executeRaw: vi.fn(),
@@ -60,7 +60,7 @@ describe("recordPlanCut", () => {
     const r = await recordPlanCut({ lineId: 11, qty: 4, base: 0, by: "Op" });
     expect(r).toEqual({ cutPcs: 4, logged: 0 });
     expect(h.tx.cutPlanLine.updateMany).toHaveBeenCalledWith({ where: { id: 11, cutPcs: 0 }, data: { cutPcs: 4 } });
-    expect(h.tx.cutPlanRecord.create).toHaveBeenCalledWith({ data: expect.objectContaining({ lineId: 11, qtyPcs: 4, machineId: 5, createdBy: "Op" }) });
+    expect(h.tx.partRecord.create).toHaveBeenCalledWith({ data: expect.objectContaining({ cutPlanLineId: 11, qty: 4, machineId: 5, stage: "Cut", line: "TR", mo: "MO-1", item: "TC", part: "051 Top cover", kind: "good", source: "planLine", createdBy: "Op" }) });
     expect(h.tx.handoverEntry.create).not.toHaveBeenCalled();
   });
 
@@ -81,7 +81,7 @@ describe("recordPlanCut", () => {
     await expect(recordPlanCut({ lineId: 11, qty: 0, base: 0, by: null })).rejects.toThrow(/whole number/);
     h.prisma.cutPlanLine.findUnique.mockResolvedValue({ ...LINE, cutPlan: { ...PLAN, active: false } });
     await expect(recordPlanCut({ lineId: 11, qty: 1, base: 0, by: null })).rejects.toThrow(/closed/);
-    expect(h.tx.cutPlanRecord.create).not.toHaveBeenCalled();
+    expect(h.tx.partRecord.create).not.toHaveBeenCalled();
   });
 
   it("keeps the pieces but writes no Daily log for an order on hold, an LV order, or one the chain refuses", async () => {
@@ -94,7 +94,7 @@ describe("recordPlanCut", () => {
     h.chain.mockResolvedValue("cut would pass the order");
     expect((await recordPlanCut({ lineId: 11, qty: 4, base: 0, by: null })).logNote).toMatch(/Not written to the Daily log: cut would pass/);
     expect(h.tx.handoverEntry.create).not.toHaveBeenCalled();
-    expect(h.tx.cutPlanRecord.create).toHaveBeenCalledTimes(3);
+    expect(h.tx.partRecord.create).toHaveBeenCalledTimes(3);
   });
 
   it("a minus takes back the complete units it undid, from this plan's own rows (takeBackRecorded)", async () => {
@@ -138,6 +138,6 @@ describe("recordPlanCut", () => {
   it("someone else's record between the read and the write is refused", async () => {
     h.tx.cutPlanLine.updateMany.mockResolvedValue({ count: 0 });
     await expect(recordPlanCut({ lineId: 11, qty: 1, base: 0, by: null })).rejects.toThrow(/meanwhile/);
-    expect(h.tx.cutPlanRecord.create).not.toHaveBeenCalled();
+    expect(h.tx.partRecord.create).not.toHaveBeenCalled();
   });
 });

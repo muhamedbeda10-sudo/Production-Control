@@ -140,7 +140,7 @@ export async function removePlan(fd: FormData): Promise<CutPlanActionResult> {
   if (guard.error) return { ok: false, error: guard.error };
   const id = idOf(fd, "planId");
   if (!id) return { ok: false, error: "Invalid plan." };
-  const cuts = await prisma.cutPlanRecord.count({ where: { line: { cutPlanId: id } } });
+  const cuts = await prisma.partRecord.count({ where: { cutPlanLine: { cutPlanId: id } } });
   if (cuts > 0) return { ok: false, error: `${cuts} cut(s) are recorded on it — send its cuts to Planning instead.` };
   await prisma.cutPlan.deleteMany({ where: { id } });
   refresh();

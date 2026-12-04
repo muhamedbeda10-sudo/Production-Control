@@ -46,9 +46,9 @@ export async function plannerPlans(limit = 12): Promise<PlannerPlanRow[]> {
   );
   const have = await prisma.cutPlan.findMany({
     where: { plannerPath: { in: mine.map((p) => p.path) } },
-    select: { id: true, plannerPath: true, active: true, lines: { select: { _count: { select: { records: true } } } } },
+    select: { id: true, plannerPath: true, active: true, lines: { select: { _count: { select: { partRecords: true } } } } },
   });
-  const by = new Map(have.map((h) => [h.plannerPath, { id: h.id, active: h.active, records: h.lines.reduce((s, l) => s + l._count.records, 0) }]));
+  const by = new Map(have.map((h) => [h.plannerPath, { id: h.id, active: h.active, records: h.lines.reduce((s, l) => s + l._count.partRecords, 0) }]));
   return mine.map((p, i) => ({ path: p.path, name: p.name, mtime: p.mtime, verdict: p.check?.verdict ?? null, accepted: accepted[i], imported: by.get(p.path) ?? null }));
 }
 
@@ -73,7 +73,7 @@ export async function importPlannerPlan(path: string, by: string | null): Promis
   return prisma.$transaction(async (tx) => {
     const before = await tx.cutPlan.findUnique({ where: { plannerPath: path }, select: { id: true } });
     if (before) {
-      const recorded = await tx.cutPlanRecord.count({ where: { line: { cutPlanId: before.id } } });
+      const recorded = await tx.partRecord.count({ where: { cutPlanLine: { cutPlanId: before.id } } });
       if (recorded > 0) throw new UserError(`${recorded} cut(s) are already recorded on this plan — it is not brought in again.`);
       await tx.cutPlanLine.deleteMany({ where: { cutPlanId: before.id } });
     }
@@ -363,7 +363,13 @@ export async function recordPlanCut(opts: { lineId: number; qty: number; sheets?
     if (line.mo) await lockOrders(tx, [line.mo]);
     const moved = await tx.cutPlanLine.updateMany({ where: { id: lineId, cutPcs: line.cutPcs }, data: { cutPcs: after } });
     if (moved.count !== 1) throw new UserError("Someone recorded on this line meanwhile — reload and try again.");
-    await tx.cutPlanRecord.create({ data: { lineId, date: slot.date, qtyPcs: qty, sheets: opts.sheets ?? null, machineId: line.machineId, createdBy: by } });
+    const order = line.mo ? await tx.masterOrder.findUnique({ where: { mo: line.mo }, select: { line: true } }) : null;
+    await tx.partRecord.create({
+      data: {
+        date: slot.date, stage: "Cut", line: order?.line ?? "TR", machineId: line.machineId, model: line.model, mo: line.mo, item: line.item, part: line.part,
+        qty, kind: "good", source: "planLine", cutPlanLineId: lineId, note: opts.sheets ? `${opts.sheets} sheet(s)` : null, createdBy: by,
+      },
+    });
     const log = await syncDailyLog(tx, {
       mo: line.mo, item: line.item, machineId: line.machineId, plan: line.cutPlan, by, slot, planNo,
       corrected: qty < 0 ? { lineId, cutPcsBefore: line.cutPcs } : undefined,
@@ -384,13 +390,13 @@ export async function syncPlanDailyLog(cutPlanId: number, by: string | null): Pr
   const waiting = data.orders.filter((o) => o.waiting > 0);
   if (waiting.length === 0) return { logged: 0, notes: [] };
   // the machine each order's item was finished on: its last record in this plan
-  const recs = await prisma.cutPlanRecord.findMany({
-    where: { line: { cutPlanId, mo: { in: waiting.map((o) => o.mo) } }, qtyPcs: { gt: 0 } },
+  const recs = await prisma.partRecord.findMany({
+    where: { cutPlanLine: { cutPlanId }, mo: { in: waiting.map((o) => o.mo) }, stage: "Cut", qty: { gt: 0 } },
     orderBy: { id: "desc" },
-    select: { machineId: true, line: { select: { mo: true, item: true } } },
+    select: { machineId: true, mo: true, item: true },
   });
   const lastMachine = new Map<string, number | null>();
-  for (const r of recs) if (!lastMachine.has(`${r.line.mo}|${r.line.item}`)) lastMachine.set(`${r.line.mo}|${r.line.item}`, r.machineId);
+  for (const r of recs) if (!lastMachine.has(`${r.mo}|${r.item}`)) lastMachine.set(`${r.mo}|${r.item}`, r.machineId);
   const slot = await getRecordingSlot();
   const planNo = await planNoFor(slot.date);
   let logged = 0;

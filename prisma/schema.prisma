@@ -556,6 +556,7 @@ model Machine {
   crew       WorkerMachine[]
   planLines  CutPlanLine[]
   planCuts   CutPlanRecord[]
+  partRecords PartRecord[]
 
   @@index([dept])
   @@index([workCenterId])
@@ -2089,14 +2090,16 @@ model CutPlanLine {
   note        String?
   cutPcs      Int             @default(0) // pieces cut so far — the sum of its records
   records     CutPlanRecord[]
+  partRecords PartRecord[]
 
   @@index([cutPlanId, day])
   @@index([machineId, day])
   @@index([mo, item])
 }
 
-// Every tick of cut pieces on a plan line: how many, on which machine, which
-// day, by whom. Undone by a record of minus the pieces (never deleted).
+// Every tick of cut pieces on a plan line, as recorded before PartRecord
+// (migration 20261204170000 copied each into it). Read-only history: nothing
+// writes here any more.
 model CutPlanRecord {
   id        Int         @id @default(autoincrement())
   lineId    Int
@@ -2207,4 +2210,40 @@ model CapScenario {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// The ONE record of what a machine made, part by part (spec #124, phase 1:
+// cutting, the meter boxes' press, bending). Every way the floor records —
+// a plan line's pieces, a plan sheet ticked, the operator's own nest, a part
+// typed by hand — writes rows here; the machine plan, the trackers, the
+// reports and the planner's what's-left all read them, nothing is copied.
+// Never deleted: a correction is a row of minus the pieces.
+model PartRecord {
+  id            Int          @id @default(autoincrement())
+  date          DateTime // the factory day it was made on (UTC midnight)
+  at            DateTime     @default(now())
+  stage         String // Cut | Press | Bend
+  line          String       @default("TR") // TR | LV
+  machineId     Int?
+  machine       Machine?     @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  model         String // the BOM
+  mo            String       @default("")
+  item          String // the assembly (CF, TC, TN, CB…) or the LV product's kit
+  part          String // the part as the plan or the BOM names it
+  qty           Int // pieces; below 0 = a correction
+  // good = made right; reject = scrapped (back to what's left); repair = made
+  // and waiting on a repair (not done); repaired = a repair finished (done)
+  kind          String       @default("good")
+  source        String // planLine | planSheet | operatorNest | part | migrated
+  cutPlanLineId Int?
+  cutPlanLine   CutPlanLine? @relation(fields: [cutPlanLineId], references: [id], onDelete: SetNull)
+  ref           String? // the plan sheet or the operator's nest Result it came from
+  note          String?
+  createdBy     String?
+
+  @@index([mo, item, stage])
+  @@index([machineId, date])
+  @@index([date])
+  @@index([cutPlanLineId])
+  @@index([model, item, part])
 }
