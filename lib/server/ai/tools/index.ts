@@ -4,6 +4,7 @@ export { checkToolInput } from "../input";
 import { queryDatabase } from "./sql";
 import { TRACKER_TOOLS } from "./tracker";
 import { getTrackerSummary } from "./planning";
+import { PLANNER_TOOLS } from "./planner";
 import { WORKLIST_TOOLS } from "./worklists";
 import { FLOOR_READ_TOOLS } from "./floorReads";
 import { SHIFT_TOOLS } from "./shifts";
@@ -28,6 +29,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
     domain: "planning",
     tools: [...TRACKER_TOOLS, getTrackerSummary],
   },
+  { domain: "planner", tools: [...PLANNER_TOOLS] },
   {
     domain: "floor",
     tools: [...WORKLIST_TOOLS, ...FLOOR_READ_TOOLS, getDataGuardTool, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS, ...FLOOR_REMINDER_TOOLS],

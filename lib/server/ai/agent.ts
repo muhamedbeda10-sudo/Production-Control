@@ -468,6 +468,8 @@ export async function ask(opts: {
   let firstTokenMs: number | null = null;
   /** The time budget is nearly spent: the next call answers, with what it has. */
   let outOfTime = false;
+  // a tool that waits on a long run gives up before the answer must be written
+  const ctx: ToolCtx = { ...opts.ctx, deadline: startedAt + timeoutMs * TIME_BUDGET_SHARE, signal };
 
   const events: AskEvents = {
     status: opts.events.status,
@@ -615,7 +617,7 @@ export async function ask(opts: {
         const run = async (): Promise<ReadResult> => {
           queries++;
           try {
-            const got = await tool.run(checked.input, opts.ctx);
+            const got = await tool.run(checked.input, ctx);
             if (reusable && got.ok) readCache.set(key, got);
             return got;
           } catch (e) {
@@ -641,7 +643,7 @@ export async function ask(opts: {
           if (reusable) firstByKey.set(key, p);
           r = await p;
         }
-        const read = readContent(r.text, r.ok ? readLinks(r.links, tool, opts.ctx.hidden) : []);
+        const read = readContent(r.text, r.ok ? readLinks(r.links, tool, ctx.hidden) : []);
         const content = read.content;
         const rows = r.ok ? rowsOf(read.data) : null;
         events.step?.({ id: u.id, kind: "read", text: title, state: r.ok ? "done" : "error", ms: Date.now() - t0, ...(rows === null ? {} : { rows }) });

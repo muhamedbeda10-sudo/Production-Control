@@ -25,6 +25,11 @@ export interface ToolCtx {
   conversationId: number | null;
   line?: ProductLine;
   page?: AiPageContext | null;
+  /** When the question's time is nearly spent (epoch ms): a tool that waits
+   *  on a long run (the planner's comparison) returns what it has by then. */
+  deadline?: number;
+  /** The question was stopped: a waiting tool stops waiting. */
+  signal?: AbortSignal;
 }
 
 export interface ReadResult {

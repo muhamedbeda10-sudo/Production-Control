@@ -1,0 +1,47 @@
+import "server-only";
+import { UserError } from "@/lib/server/errors";
+
+// The planner's API (the planning app beside this one, PLANNER_INTERNAL_URL),
+// as this server calls it — never a browser's request (app/planning): it
+// shows the planner's key. Shared by the machine plan (lib/server/cutPlan.ts)
+// and the assistant's planner tools (lib/server/ai/tools/planner.ts).
+
+const KEY = () => (process.env.PLANNING_SHARED_KEY ?? "").trim();
+const PLANNER = () => (process.env.PLANNER_INTERNAL_URL || "http://127.0.0.1:8765").replace(/\/+$/, "");
+
+/** One call to the planner (it serves under /planning): its JSON, or a
+ *  UserError in words a person can act on. */
+export async function planner<T>(path: string, init?: RequestInit & { timeoutMs?: number }): Promise<T> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), init?.timeoutMs ?? 30_000);
+  try {
+    const res = await fetch(`${PLANNER()}/planning${path}`, {
+      ...init,
+      signal: ctl.signal,
+      headers: { "Content-Type": "application/json", "X-Forwarded-Prefix": "/planning", ...(KEY() ? { "X-Planning-Key": KEY() } : {}), ...(init?.headers ?? {}) },
+      cache: "no-store",
+    });
+    const text = await res.text();
+    let body: unknown = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      body = null;
+    }
+    if (!res.ok) {
+      const msg = body && typeof body === "object" && "error" in body ? String((body as { error: unknown }).error) : `HTTP ${res.status}`;
+      throw new UserError(`Planning answered: ${msg}`);
+    }
+    return body as T;
+  } catch (e) {
+    if (e instanceof UserError) throw e;
+    throw new UserError("Planning is not reachable right now — is the planner running?");
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** A POST of a JSON body to the planner. */
+export function plannerPost<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
+  return planner<T>(path, { method: "POST", body: JSON.stringify(body ?? {}), timeoutMs });
+}

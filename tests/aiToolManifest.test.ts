@@ -10,9 +10,12 @@ vi.mock("@/lib/db", () => ({ prisma: {} }));
 import { AI_TOOL_GROUPS, AI_TOOLS } from "@/lib/server/ai/tools";
 import { CORE_RULES, GUIDES } from "@/lib/server/ai/guides";
 import { AI_DOMAINS, AI_GUIDE_NAMES } from "@/lib/domain/aiGuides";
+import { NEST_METHODS, PLAN_METHODS } from "@/lib/domain/plannerAdvice";
 
 /** Words in the rules shaped like a tool's name that are not tools. */
-const NOT_TOOLS = new Set(["tool_search_tool_bm25", "database_index", "inputs_used"]);
+const NOT_TOOLS = new Set(["tool_search_tool_bm25", "database_index", "inputs_used",
+  // the planner's own words: its methods and the fields of its tools' inputs
+  ...PLAN_METHODS, ...NEST_METHODS, "plan_method", "nest_method"]);
 
 describe("the tools' manifest", () => {
   it("puts every tool in one part, and every part has tools", () => {

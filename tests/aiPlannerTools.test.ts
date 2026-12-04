@@ -1,0 +1,137 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The assistant's planner tools (lib/server/ai/tools/planner.ts) against a
+// stubbed planner: the week's demand is taken from Orders, a comparison is
+// started (or the running one joined), waited on within the question's time,
+// and comes back ranked; a preview's day is that day of the week plan; a
+// built plan's day lists its models and sheets.
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db", () => ({ prisma: {} }));
+
+import { comparePlanMethods, getPlannerPlan, previewPlan } from "@/lib/server/ai/tools/planner";
+import type { ToolCtx } from "@/lib/server/ai/tools/types";
+
+const ctx = (deadline = Date.now() + 600_000): ToolCtx => ({ user: {} as ToolCtx["user"], hidden: new Set(), now: new Date(), todayISO: "2026-12-04", conversationId: 1, deadline });
+type Call = { url: string; method: string; body: unknown };
+let calls: Call[] = [];
+let answer: (c: Call) => unknown;
+
+beforeEach(() => {
+  calls = [];
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const c = { url: url.replace(/^https?:\/\/[^/]+\/planning/, ""), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null };
+    calls.push(c);
+    const a = answer(c);
+    return a instanceof Response ? a : new Response(JSON.stringify(a));
+  }));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const kpis = { late_units: 0, week_end: "2026-12-10", overflow_units: { CF: 0 }, days: 5, issued: 40 };
+const perDay = [{ day: "05-Dec Sat", date: "2026-12-05", complete_sets: 30, units: { CF: 30 }, issued: 8 }, { day: "06-Dec Sun", date: "2026-12-06", complete_sets: 25, issued: 7 }];
+const finished = (methods: string[]) => ({
+  compare_id: "C20261204-103000", running: false, params: { start_date: "2026-12-05", lead_days: 4 },
+  rows: methods.map((m, i) => ({ plan_method: m, running: false, kpis, per_day: perDay, nest: { repeat_fill: { sheets: 40 - i, programs: 3, scrap_pct: 12 }, operator: { sheets: 45, programs: 2, scrap_pct: 15 } } })),
+});
+
+describe("compare_plan_methods", () => {
+  it("takes the week from Orders, starts the comparison on the next working day, waits, and ranks the result", async () => {
+    let polls = 0;
+    answer = (c) => {
+      if (c.url === "/api/compare/status") return { compare_id: null, running: false, rows: [] };
+      if (c.url === "/api/demand/main-app") return { id: "D1" };
+      if (c.url === "/api/compare/start") return { compare_id: "C20261204-103000" };
+      if (c.url.startsWith("/api/compare/status?id=")) return ++polls < 3 ? { compare_id: "C20261204-103000", running: true, rows: [{ plan_method: "as_file", running: false }] } : finished(["as_file", "by_model", "complete_sets", "least_scrap"]);
+      throw new Error(c.url);
+    };
+    const p = comparePlanMethods.run({ day: "2026-12-06" }, ctx());
+    await vi.runAllTimersAsync();
+    const r = await p;
+    expect(r.ok).toBe(true);
+    expect(calls.find((c) => c.url === "/api/compare/start")?.body).toEqual({ demand_id: "D1", start_date: "2026-12-05", first: [], lead_days: 4, per_day_units: null });
+    const o = JSON.parse(r.text);
+    expect(o.best).toMatchObject({ plan_method: "least_scrap", nest_method: "repeat_fill", sheets: 37, why: "fewer sheets (37 vs 38)" });
+    expect(o.combinations).toHaveLength(8);
+    expect(o.methods[0].day).toMatchObject({ day: "06-Dec Sun", complete_sets: 25 });
+  });
+
+  it("joins a comparison already running instead of starting another", async () => {
+    answer = (c) => {
+      if (c.url === "/api/compare/status") return { ...finished(["by_model"]), running: true };
+      if (c.url.startsWith("/api/compare/status?id=C20261204-103000")) return finished(["by_model"]);
+      throw new Error(c.url);
+    };
+    const p = comparePlanMethods.run({}, ctx());
+    await vi.runAllTimersAsync();
+    expect((await p).ok).toBe(true);
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("returns the run's id while it still runs when the question's time is nearly up", async () => {
+    answer = (c) => {
+      if (c.url === "/api/compare/status") return { compare_id: null, running: false, rows: [] };
+      if (c.url === "/api/demand/main-app") return { id: "D1" };
+      if (c.url === "/api/compare/start") return { compare_id: "C20261204-103000" };
+      return { compare_id: "C20261204-103000", running: true, rows: [] };
+    };
+    const p = comparePlanMethods.run({}, ctx(Date.now() + 30_000));
+    await vi.runAllTimersAsync();
+    const o = JSON.parse((await p).text);
+    expect(o).toMatchObject({ compare_id: "C20261204-103000", running: true });
+    expect(o.note).toMatch(/get_compare_result/);
+  });
+
+  it("says plainly when the planner is not running", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed"); }));
+    const r = await comparePlanMethods.run({}, ctx());
+    expect(r).toEqual({ ok: false, text: expect.stringMatching(/not reachable/) });
+  });
+});
+
+describe("preview_plan", () => {
+  it("sends the what-if and gives the day's models, the changes and what moved", async () => {
+    const report = (late: number) => ({ kpis: { ...kpis, late_units: late }, per_day: perDay, sets_plan: [{ model: "B1", day: "06-Dec Sun", sets: 10 }, { model: "B2", day: "06-Dec Sun", sets: 15 }, { model: "B3", day: "05-Dec Sat", sets: 30 }], late: [], overflow: [] });
+    answer = (c) => {
+      if (c.url === "/api/sim/status") return { sim_id: null, running: false };
+      if (c.url === "/api/demand/main-app") return { id: "D1" };
+      if (c.url === "/api/sim/start") return { sim_id: "S20261204-103000" };
+      return { sim_id: "S20261204-103000", running: false, result: { base: report(0), scenario: report(4), moved: [{ model: "B1" }] }, params: { plan_method: "by_model" } };
+    };
+    const p = previewPlan.run({ day: "06-Dec Sun", plan_method: "complete_sets", scenario: { capacity: [{ date: "2026-12-06", units: { CF: 0 } }], urgent: [{ model: "B9", CF: 2 }] } }, ctx());
+    await vi.runAllTimersAsync();
+    const r = await p;
+    const start = calls.find((c) => c.url === "/api/sim/start")!.body as Record<string, unknown>;
+    expect(start).toMatchObject({ plan_method: "complete_sets", nest_method: null, scenario: { urgent: [{ model: "B9", CF: 2, so: "URGENT" }], capacity: [{ date: "2026-12-06", units: { CF: 0 } }], shortage: [] } });
+    const o = JSON.parse(r.text);
+    expect(o.base.models.map((m: { model: string }) => m.model)).toEqual(["B2", "B1"]);
+    expect(o.changes).toEqual([{ kpi: "late_units", base: 0, scenario: 4 }]);
+    expect(o.moved.total).toBe(1);
+  });
+  it("does not start a second preview while one runs", async () => {
+    answer = () => ({ sim_id: "S20261204-090000", running: true });
+    const r = await previewPlan.run({}, ctx());
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(/get_plan_preview_result/);
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+});
+
+describe("get_planner_plan", () => {
+  it("gives one day of a built plan: its models, sets and sheets", async () => {
+    answer = () => ({
+      path: "90_Plans/x/Cutting_Plan.xlsx", name: "Cutting_Plan.xlsx", days: ["05-Dec Sat", "06-Dec Sun"], models: ["B1", "B2"],
+      finished: [{ day: "06-Dec Sun", model: "B1", sets: 5, CF: 5, TC: 5 }, { day: "05-Dec Sat", model: "B2", sets: 9 }],
+      issue: { "06-Dec Sun": [{ machine: "BOD1", material: "MS HR", thk: 3, size: "1500x3000", issue: 4, net: 3.2 }, { machine: "Total", issue: 4, net: 3.2 }] },
+      check: { verdict: "RELEASE OK", passed: 12, total: 12, items: [] },
+    });
+    const r = await getPlannerPlan.run({ path: "90_Plans/x/Cutting_Plan.xlsx", day: "2026-12-06" }, ctx());
+    const o = JSON.parse(r.text);
+    expect(o).toMatchObject({ day: "06-Dec Sun", complete_sets: 5, models: [{ model: "B1", sets: 5, CF: 5, TC: 5, TN: 0, CB: 0 }], sheets_total: { issue: 4 } });
+    expect(o.sheets).toHaveLength(1);
+  });
+});
