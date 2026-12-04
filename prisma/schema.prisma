@@ -2146,8 +2146,8 @@ model CapItem {
 // One step of an item's route: where it is done (a work centre's machines, or
 // none: hand work), whose labour it takes, and how long. Steps of one item
 // with the same `seq` are variants of one step: the one for the order's FG,
-// else the kVA band the order's kVA falls in (the highest `kvaFrom` at or
-// below it; below every band, the lowest), else the general one (neither
+// else the kVA the variant is timed at: the smallest `kvaFrom` at or above
+// the order's kVA (spec #119; above every one, the largest), else the general one (neither
 // set). Time per unit = loadMin + runMin + finishMin, or one machine's day /
 // ratePerDay; setupMin once for each order on the step's machines (Beda 4 Dec
 // 2026); man-minutes = manMin, else that time × (operators + helpers).

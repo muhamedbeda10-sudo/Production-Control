@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({
   prisma: {
     machine: { update: vi.fn() },
     capLabour: { upsert: vi.fn() },
-    capItem: { update: vi.fn() },
+    capItem: { update: vi.fn(), create: vi.fn(), aggregate: vi.fn() },
     capStep: { update: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
     capScenario: { create: vi.fn(), deleteMany: vi.fn() },
   },
@@ -59,7 +59,18 @@ describe("capacity setup actions", () => {
   it("an item's target is a number", async () => {
     expect((await saveItem(form({ id: "3", name: "Tank", targetPerDay: "x" }))).error).toMatch(/Target/);
     expect(await saveItem(form({ id: "3", name: "Tank", targetPerDay: "30" }))).toEqual({ ok: true });
-    expect(h.prisma.capItem.update).toHaveBeenCalledWith({ where: { id: 3 }, data: { targetPerDay: 30, name: "Tank" } });
+    expect(h.prisma.capItem.update).toHaveBeenCalledWith({ where: { id: 3 }, data: { targetPerDay: 30, name: "Tank", active: true } });
+  });
+
+  it("a new item takes its line and code, and an unticked one goes out of use", async () => {
+    h.prisma.capItem.aggregate.mockResolvedValue({ _max: { sortOrder: 3 } });
+    expect((await saveItem(form({ line: "XX", code: "BSS", name: "BSS panel", targetPerDay: "5" }))).error).toMatch(/line/);
+    expect(await saveItem(form({ line: "LV", code: "bss", name: "BSS panel", targetPerDay: "5" }))).toEqual({ ok: true });
+    expect(h.prisma.capItem.create).toHaveBeenCalledWith({ data: { targetPerDay: 5, name: "BSS panel", active: true, line: "LV", code: "BSS", sortOrder: 4 } });
+    const off = form({ id: "3", name: "Tank", targetPerDay: "30" });
+    off.append("active", "false");
+    await saveItem(off);
+    expect(h.prisma.capItem.update).toHaveBeenLastCalledWith({ where: { id: 3 }, data: { targetPerDay: 30, name: "Tank", active: false } });
   });
 
   it("a new step is checked and created on its item", async () => {

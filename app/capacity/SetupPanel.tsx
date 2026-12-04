@@ -5,10 +5,11 @@ import { Cog, Pencil, Plus, Route, Trash2, TriangleAlert, Users } from "lucide-r
 import { Modal, ModalActions } from "@/components/Modal";
 import { Field, Note, SectionCard } from "@/components/primitives";
 import { useConfirm } from "@/components/DataTable";
+import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { CAP_POOLS, CONFIDENCES, MEASURED_DAYS, poolLabel, type CapItemIn, type CapStepIn } from "@/lib/domain/capacity";
 import { deleteStep, saveItem, saveLabour, saveMachineCapacity, saveStep, type CapActionResult } from "./actions";
 import type { CapacityData } from "./CapacityScreen";
-import { BASIS_LABEL, fmt, lineName, useCapWrite } from "./parts";
+import { BASIS_LABEL, fmt, lineName, useCapWrite, type Msg } from "./parts";
 
 // Setup: every figure Daily and Load orders stand on — each machine's shifts,
 // hours, overtime and availability; each labour pool's man-hours; each item's
@@ -16,7 +17,6 @@ import { BASIS_LABEL, fmt, lineName, useCapWrite } from "./parts";
 // and the gaps (figures missing or of Low confidence). Editing needs
 // capacity.manage; everyone who sees the tab reads it.
 
-type Msg = { ok: boolean; text: string } | null;
 const CONF_PILL: Record<string, string> = { High: "pill-ok", Medium: "pill-info", Low: "pill-warn" };
 
 export function SetupPanel({ data, canManage }: { data: CapacityData; canManage: boolean }) {
@@ -94,6 +94,20 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
         <div className="space-y-4">
           {data.items.map((item) => <ItemBlock key={item.id} item={item} data={data} canManage={canManage} pending={pending} onSubmit={submit(saveItem)} onEdit={(step) => setEditing({ item, step })} onDelete={(s) => removeStep(item, s)} />)}
         </div>
+        {canManage && (
+          <form className="mt-3 flex flex-wrap items-end gap-2 border-t pt-3" onSubmit={submit(saveItem)}>
+            <span className="text-sm font-semibold w-full">New item</span>
+            <Field label="Line">
+              <select name="line" className="px-2 py-1 text-sm" defaultValue="LV">
+                {PRODUCT_LINES.map((l) => <option key={l} value={l}>{lineName(l)}</option>)}
+              </select>
+            </Field>
+            <Field label="Code"><input name="code" className="w-24 px-2 py-1 text-sm" placeholder="BSS" /></Field>
+            <Field label="Name"><input name="name" className="w-48 max-w-full px-2 py-1 text-sm" /></Field>
+            <Field label="Target a day"><input name="targetPerDay" className="w-16 px-2 py-1 text-sm" inputMode="decimal" defaultValue="0" /></Field>
+            <button type="submit" className="btn btn-sm btn-secondary" disabled={pending}><Plus size={14} /> Add</button>
+          </form>
+        )}
       </SectionCard>
 
       {editing && (
@@ -128,6 +142,8 @@ function ItemBlock({ item, data, canManage, pending, onSubmit, onEdit, onDelete 
         </div>
         <Field label="Name"><input name="name" className="w-48 max-w-full px-2 py-1 text-sm" defaultValue={item.name} disabled={!canManage} /></Field>
         <Field label="Target a day"><input name="targetPerDay" className="w-16 px-2 py-1 text-sm" inputMode="decimal" defaultValue={item.targetPerDay} disabled={!canManage} /></Field>
+        <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" name="active" value="true" defaultChecked={item.active} disabled={!canManage} /> In use</label>
+        <input type="hidden" name="active" value="false" />
         {canManage && <button type="submit" className="btn btn-sm btn-secondary" disabled={pending}>Save</button>}
         <button type="button" className="btn btn-sm btn-ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide route" : "Route"}</button>
       </form>
@@ -141,7 +157,7 @@ function ItemBlock({ item, data, canManage, pending, onSubmit, onEdit, onDelete 
               {item.steps.map((s) => (
                 <tr key={s.id} className={`border-t ${s.active ? "" : "opacity-50"}`} title={`${s.source}${s.note ? ` — ${s.note}` : ""}`}>
                   <td className="p-1">{s.seq}</td>
-                  <td className="p-1 whitespace-nowrap">{s.fgCode ?? (s.kvaFrom !== null ? `from ${fmt(s.kvaFrom, 0)} kVA` : "all")}</td>
+                  <td className="p-1 whitespace-nowrap">{s.fgCode ?? (s.kvaFrom !== null ? `${fmt(s.kvaFrom, 0)} kVA` : "all")}</td>
                   <td className="p-1">{s.workCenterId ? `${center.get(s.workCenterId) ?? "?"}${s.machineCodes ? ` (${s.machineCodes})` : ""}` : "hand work"}</td>
                   <td className="p-1">{s.labourPool}</td>
                   <td className="p-1 text-right">{fmt(s.setupMin)}</td>
@@ -189,7 +205,7 @@ function StepModal({ item, step, data, pending, onClose, onSave }: {
             {CAP_POOLS.map((p) => <option key={p} value={p}>{poolLabel(p)}</option>)}
           </select>
         </Field>
-        <Field label="From kVA" hint="The kVA band this variant starts at — blank for every kVA" stack><input name="kvaFrom" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.kvaFrom)} /></Field>
+        <Field label="kVA" hint="The kVA this variant is timed at: an order takes the smallest at or above its own (the largest above them all) — blank for every kVA" stack><input name="kvaFrom" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.kvaFrom)} /></Field>
         <Field label="FG" hint="This variant is for one FG only" stack><input name="fgCode" className="px-2 py-1 text-sm" defaultValue={s?.fgCode ?? ""} /></Field>
         <Field label="Setup min / order" stack><input name="setupMin" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.setupMin ?? 10)} /></Field>
         <Field label="Load min / unit" stack><input name="loadMin" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.loadMin)} /></Field>

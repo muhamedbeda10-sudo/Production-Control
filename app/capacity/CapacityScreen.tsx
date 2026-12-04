@@ -9,7 +9,7 @@ import type { DailyView } from "@/lib/server/capacity";
 import { readDaily } from "./actions";
 import { SimulationPanel, type ScenarioRow } from "./SimulationPanel";
 import { SetupPanel } from "./SetupPanel";
-import { ResourceRow, TONE_TEXT, fmt, lineName, pct } from "./parts";
+import { ResourceRow, TONE_TEXT, fmt, lineName, pct, type Msg } from "./parts";
 
 // Capacity: three views of one model. Daily — each machine group's and labour
 // pool's day against the day's mix (each item's daily target), the
@@ -27,7 +27,6 @@ export interface CapacityData {
   scenarios: ScenarioRow[];
 }
 
-type Msg = { ok: boolean; text: string } | null;
 type View = "daily" | "sim" | "setup";
 
 export function CapacityScreen({ data, canManage }: { data: CapacityData; canManage: boolean }) {

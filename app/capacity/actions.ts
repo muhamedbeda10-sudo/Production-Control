@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requirePerm } from "@/lib/server/auth";
+import { isProductLine } from "@/lib/domain/lines";
 import { userMessage } from "@/lib/server/errors";
 import {
   isCapPool, machineCapRefusal, parseMix, parseSimInput, readCapNumber, splitCodes, stepRefusal, type StepFields,
@@ -64,6 +65,15 @@ export async function saveScenario(name: string, raw: unknown): Promise<CapActio
   return { ok: true };
 }
 
+/** A saved simulation as it was saved: its inputs and its result, to set beside a new run. */
+export async function readScenario(id: number): Promise<{ ok: true; sim: SimView } | { ok: false; error: string }> {
+  if (!(await canSeeCapacity())) return { ok: false, error: "Capacity is not open to this account." };
+  if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Invalid simulation." };
+  const s = await prisma.capScenario.findUnique({ where: { id } });
+  if (!s) return { ok: false, error: "That simulation is gone." };
+  return { ok: true, sim: { ...(s.result as unknown as Omit<SimView, "input">), input: s.input as unknown as SimView["input"] } };
+}
+
 export async function deleteScenario(id: number): Promise<CapActionResult> {
   const guard = await requirePerm(KEY);
   if (guard.error) return { ok: false, error: guard.error };
@@ -115,17 +125,27 @@ export async function saveLabour(fd: FormData): Promise<CapActionResult> {
   return { ok: true };
 }
 
+/** An item's name, target and use; with no id, a new item of a line under its own code. */
 export async function saveItem(fd: FormData): Promise<CapActionResult> {
   const guard = await requirePerm(KEY);
   if (guard.error) return { ok: false, error: guard.error };
   const id = idOf(fd);
-  if (!id) return { ok: false, error: "Invalid item." };
   const target = readCapNumber(text(fd, "targetPerDay"), 0, 100000);
   if (target === null || Number.isNaN(target)) return { ok: false, error: "Target a day: a number from 0." };
   const name = text(fd, "name").slice(0, 120);
   if (!name) return { ok: false, error: "Enter the item's name." };
+  // a ticked "In use" sends "true" before its hidden "false"; a form without it keeps the item in use
+  const data = { targetPerDay: target, name, active: text(fd, "active") !== "false" };
   try {
-    await prisma.capItem.update({ where: { id }, data: { targetPerDay: target, name } });
+    if (id) await prisma.capItem.update({ where: { id }, data });
+    else {
+      const line = text(fd, "line");
+      const code = text(fd, "code").toUpperCase().slice(0, 20);
+      if (!isProductLine(line)) return { ok: false, error: "Choose the item's line." };
+      if (!/^[A-Z0-9][A-Z0-9-]*$/.test(code)) return { ok: false, error: "The code: letters, digits and dashes." };
+      const last = await prisma.capItem.aggregate({ where: { line }, _max: { sortOrder: true } });
+      await prisma.capItem.create({ data: { ...data, line, code, sortOrder: (last._max.sortOrder ?? 0) + 1 } });
+    }
   } catch (e) {
     return { ok: false, error: userMessage(e, "save the item") };
   }

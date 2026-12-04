@@ -204,7 +204,8 @@ export function routeFor(item: CapItemIn, kva: number | null, fg: string | null)
     if (bands.length) {
       const k = kva ?? DEFAULT_KVA;
       if (kva === null) usedDefaultKva = true;
-      steps.push([...bands].reverse().find((s) => (s.kvaFrom ?? 0) <= k) ?? bands[0]);
+      // the smallest band at or above the order's kVA (spec #119); above every band, the largest
+      steps.push(bands.find((s) => (s.kvaFrom ?? 0) >= k) ?? bands[bands.length - 1]);
       continue;
     }
     const general = all.find((s) => s.kvaFrom === null && !s.fgCode);
@@ -428,7 +429,9 @@ export function dailyCapacity(model: CapModel, mix: MixLine[]): DailyResult {
     const expected = !costed ? null : Number.isFinite(worst) ? Math.floor((target / worst) * 10) / 10 : 0;
     return { line: i.line, code: i.code, name: i.name, target, expected, maxAlone: alone.max, limitedBy: alone.by };
   });
-  const lines = [...new Set(model.items.filter((i) => i.active).map((i) => i.line))];
+  // a complete unit is one of each assembly — the transformers' only: an LV
+  // order is one item (a USS, a meter box), never a set of them
+  const lines = [...new Set(model.items.filter((i) => i.active && SET_LINES.includes(i.line)).map((i) => i.line))];
   const complete = lines.map((line) => {
     const one = model.items.filter((i) => i.active && i.line === line && i.targetPerDay > 0).map((i) => {
       const m = mix.find((x) => x.line === i.line && x.code === i.code);
@@ -441,6 +444,9 @@ export function dailyCapacity(model: CapModel, mix: MixLine[]): DailyResult {
 }
 
 // ---- loading orders ----
+
+/** The lines whose items make one complete unit together. */
+const SET_LINES: readonly string[] = ["TR"];
 
 /** A finish further out than this many working days (about ten years) is given no date. */
 export const MAX_FINISH_DAYS = 3000;

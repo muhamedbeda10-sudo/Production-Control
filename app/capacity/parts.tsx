@@ -10,7 +10,7 @@ import { loadTone, type LabourBasis, type ResourceLoad } from "@/lib/domain/capa
 // resource's row (its hours, its load, a bar in its tone), and a write's
 // pending state and note.
 
-type Msg = { ok: boolean; text: string } | null;
+export type Msg = { ok: boolean; text: string } | null;
 
 /** Runs a Capacity write: its note, and a rejected call (network, server
  *  fault) kept as a note rather than thrown to the route's error boundary.

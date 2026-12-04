@@ -64,10 +64,12 @@ describe("routeFor", () => {
       step({ seq: 3, fgCode: "FG-2", runMin: 9 }),
     ],
   });
-  it("takes the kVA band the order falls in (below every band: the lowest)", () => {
-    expect(routeFor(tn, 800, null).steps[0].runMin).toBe(20);
+  it("takes the smallest kVA band at or above the order's (above every band: the largest)", () => {
+    expect(routeFor(tn, 800, null).steps[0].runMin).toBe(30);
     expect(routeFor(tn, 1000, null).steps[0].runMin).toBe(30);
+    expect(routeFor(tn, 400, null).steps[0].runMin).toBe(20);
     expect(routeFor(tn, 50, null).steps[0].runMin).toBe(10);
+    expect(routeFor(tn, 2500, null).steps[0].runMin).toBe(30);
   });
   it("an order with no kVA is costed at 500 and says so", () => {
     const r = routeFor(tn, null, null);

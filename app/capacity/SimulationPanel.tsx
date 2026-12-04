@@ -6,8 +6,8 @@ import { EmptyState, Field, Kpi, KpiStrip, Note, SectionCard } from "@/component
 import { useConfirm } from "@/components/DataTable";
 import type { CapItemIn, OrderState, SimInput, WhatIfOrder } from "@/lib/domain/capacity";
 import type { SimView } from "@/lib/server/capacity";
-import { deleteScenario, readSimulation, saveScenario } from "./actions";
-import { ResourceRow, fmt, lineName, pct, useCapWrite } from "./parts";
+import { deleteScenario, readScenario, readSimulation, saveScenario } from "./actions";
+import { ResourceRow, fmt, lineName, pct, useCapWrite, type Msg } from "./parts";
 
 // Load orders: the open orders (and what-if orders) on the plant from a day
 // for N working days, before they are promised — each one's finish day
@@ -28,7 +28,6 @@ const STATE_PILL: Record<OrderState, [string, string]> = {
   uncosted: ["pill-warn", "Not costed"], noCapacity: ["pill-bad", "No capacity"], late: ["pill-bad", "Late"], pastHorizon: ["pill-warn", "Past horizon"], onTime: ["pill-ok", "On time"],
 };
 
-type Msg = { ok: boolean; text: string } | null;
 
 interface Form {
   tr: boolean;
@@ -75,6 +74,8 @@ function fromInput(i: Partial<SimInput>, today: string): Form {
 export function SimulationPanel({ today, items, scenarios, canManage }: { today: string; items: CapItemIn[]; scenarios: ScenarioRow[]; canManage: boolean }) {
   const [form, setForm] = useState<Form>(() => fromInput({}, today));
   const [sim, setSim] = useState<SimView | null>(null);
+  /** The saved simulation on screen, as it was saved — null for a run of today's figures. */
+  const [saved, setSaved] = useState<ScenarioRow | null>(null);
   const [name, setName] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
   const [reading, start] = useTransition();
@@ -88,7 +89,17 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
     start(async () => {
       try {
         const r = await readSimulation(toInput(form));
-        if (r.ok) { setSim(r.sim); setMsg(null); } else setMsg({ ok: false, text: r.error });
+        if (r.ok) { setSim(r.sim); setSaved(null); setMsg(null); } else setMsg({ ok: false, text: r.error });
+      } catch {
+        setMsg({ ok: false, text: "Could not reach the server — try again." });
+      }
+    });
+  }
+  function open(s: ScenarioRow) {
+    start(async () => {
+      try {
+        const r = await readScenario(s.id);
+        if (r.ok) { setSim(r.sim); setSaved(s); setMsg(null); } else setMsg({ ok: false, text: r.error });
       } catch {
         setMsg({ ok: false, text: "Could not reach the server — try again." });
       }
@@ -151,7 +162,7 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
         </div>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <button type="button" className="btn btn-sm btn-primary" disabled={pending} onClick={run}>{pending ? "Working…" : "Load them"}</button>
-          {canManage && sim && (
+          {canManage && sim && !saved && (
             <>
               <input className="px-2 py-1 text-sm min-w-0 flex-[0_1_16rem]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name to save it under" aria-label="Simulation name" />
               <button type="button" className="btn btn-sm btn-secondary" disabled={pending || !name.trim()} onClick={save}><Save size={14} /> Save</button>
@@ -162,9 +173,10 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
         {confirmDialog}
       </SectionCard>
 
+      {saved && <p className="text-sm rounded-lg border bg-surface-2 px-3 py-2"><b>{saved.name}</b> as saved on {saved.createdAt.slice(0, 10)}: its orders and figures of that day. Use loads its inputs to run them on today&apos;s.</p>}
       {sim && <SimResultView sim={sim} />}
 
-      <SectionCard icon={CalendarClock} title="Saved simulations" description="Use one to load its inputs again, from today if its start has passed — the plant's figures and the orders are read again when it runs.">
+      <SectionCard icon={CalendarClock} title="Saved simulations" description="Open one to see it as it was saved; Use loads its inputs again, from today if its start has passed, to run on today's orders and figures — and compare.">
         {scenarios.length === 0 ? <EmptyState compact icon={CalendarClock} title="None saved yet" /> : (
           <ul className="divide-y">
             {scenarios.map((s) => {
@@ -174,7 +186,8 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
                   <span className="font-semibold text-sm min-w-0 break-words">{s.name}</span>
                   <span className="text-xs text-muted">{s.createdAt.slice(0, 10)}{s.createdBy ? ` · ${s.createdBy}` : ""} · {r.orders} orders · {r.late} late · {r.overflow} past the horizon{r.bottleneck ? ` · bottleneck ${r.bottleneck}` : ""}</span>
                   <span className="ms-auto flex gap-1">
-                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setForm(fromInput(reopened((s.input ?? {}) as Partial<SimInput>, today), today)); setSim(null); }}>Use</button>
+                    <button type="button" className="btn btn-sm btn-ghost" disabled={pending} onClick={() => open(s)}>Open</button>
+                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setForm(fromInput(reopened((s.input ?? {}) as Partial<SimInput>, today), today)); setSim(null); setSaved(null); }}>Use</button>
                     {canManage && <button type="button" className="btn btn-sm btn-ghost" aria-label={`Delete ${s.name}`} disabled={pending} onClick={() => remove(s)}><Trash2 size={14} /></button>}
                   </span>
                 </li>

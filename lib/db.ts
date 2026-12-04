@@ -26,7 +26,7 @@ export interface AuditActor {
 }
 
 /** The audited tables (the triggers of the audit_log migration, and of closeout_log_back for the Close-out log). */
-const AUDITED: ReadonlySet<string> = new Set(["HandoverEntry", "MasterOrder", "CloseoutEntry", "CloseoutNote", "ReturnEntry", "User", "Settings"]);
+const AUDITED: ReadonlySet<string> = new Set(["HandoverEntry", "MasterOrder", "CloseoutEntry", "CloseoutNote", "ReturnEntry", "User", "Settings", "Machine", "CapItem", "CapStep", "CapLabour", "CapScenario"]);
 const WRITES: ReadonlySet<string> = new Set(["create", "createMany", "createManyAndReturn", "update", "updateMany", "updateManyAndReturn", "upsert", "delete", "deleteMany"]);
 
 type Resolver = () => Promise<AuditActor | null>;
