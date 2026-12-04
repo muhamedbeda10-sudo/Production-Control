@@ -2,7 +2,7 @@ import "server-only";
 import { getDailyView, runSimulation } from "@/lib/server/capacity";
 import { MAX_SIM_DAYS, parseMix, parseSimInput } from "@/lib/domain/capacity";
 import type { ReadTool } from "./types";
-import { guarded, json } from "./planner";
+import { guarded, json } from "./result";
 
 // The capacity planner (Planning → Capacity, lib/server/capacity.ts) for the
 // assistant: what each stage can make a day against the daily targets, and
@@ -23,13 +23,6 @@ const ITEM = {
 } as const;
 type MixIn = { line: string; code: string; qty: number; fg?: string };
 
-/** A whole transformer is its four assemblies and its set — as the simulation's what-if orders are. */
-const TX_STEPS = ["CF", "TC", "TN", "CB", "SET"] as const;
-const expandMix = (mix: readonly MixIn[]): MixIn[] => mix.flatMap((m) => {
-  const code = m.code.trim().toUpperCase();
-  return m.line === "TR" && (code === "TX" || code === "TR") ? TX_STEPS.map((c) => ({ ...m, code: c })) : [{ ...m, code }];
-});
-
 export const getCapacityDay: ReadTool<{ mix?: MixIn[]; kva?: number }> = {
   kind: "read", cacheable: true, name: "get_capacity_day", title: "Reading the plant's daily capacity",
   tabs: TABS,
@@ -42,7 +35,7 @@ export const getCapacityDay: ReadTool<{ mix?: MixIn[]; kva?: number }> = {
     },
   },
   run: guarded(async (input) => {
-    const m = parseMix(input.mix ? expandMix(input.mix) : null, input.kva ?? null);
+    const m = parseMix(input.mix ?? null, input.kva ?? null);
     if (typeof m === "string") return { ok: false, text: m };
     return json(await getDailyView(m.mix, m.kva), LINK);
   }, "read the capacity"),
@@ -68,7 +61,8 @@ export const simulateOrderLoad: ReadTool<Record<string, unknown>> = {
   run: guarded(async (input, ctx) => {
     const sim = parseSimInput(input, ctx.todayISO);
     if (typeof sim === "string") return { ok: false, text: sim };
-    return json(await runSimulation(sim), LINK);
+    // its input is what the assistant just sent: not echoed back
+    return json({ ...(await runSimulation(sim)), input: undefined }, LINK);
   }, "load the orders"),
 };
 

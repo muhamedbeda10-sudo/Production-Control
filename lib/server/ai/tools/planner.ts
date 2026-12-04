@@ -1,6 +1,5 @@
 import "server-only";
 import { planner, plannerAccepted, plannerPost } from "@/lib/server/plannerApi";
-import { userMessage } from "@/lib/server/errors";
 import { plannerHref } from "@/lib/domain/planning";
 import {
   NEST_METHODS, NEST_METHOD_LABEL, PLAN_ASSY, PLAN_METHODS, PLAN_METHOD_LABEL, RANKING_RULE, LEAD_DAYS, nextWorkDayISO, pickDay, rankCombos,
@@ -8,7 +7,7 @@ import {
 } from "@/lib/domain/plannerAdvice";
 import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import type { ReadResult, ReadTool, ToolCtx } from "./types";
-import { LIST_MAX } from "./worklists";
+import { guarded, json } from "./result";
 
 // The planner (the cutting-planning app beside this one) for the assistant:
 // its plans, one day of a week plan, the backlog, a plan's capacity, nesting
@@ -28,25 +27,8 @@ const POLL_FIRST_MS = 3_000;
 const POLL_MAX_MS = 15_000;
 const WAIT_MAX_MS = 8 * 60_000;
 
-/** A planner answer with its long lists cut to their first rows, at any depth — the worklists' shape ({rows, more}). */
-export function trimmed(o: unknown): unknown {
-  if (Array.isArray(o)) return o.length > LIST_MAX ? { rows: o.slice(0, LIST_MAX).map(trimmed), more: o.length - LIST_MAX } : o.map(trimmed);
-  if (o && typeof o === "object") return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, trimmed(v)]));
-  return o;
-}
-
-export const json = (o: unknown, links?: ReadResult["links"]): ReadResult => ({ ok: true, text: JSON.stringify(trimmed(o)), ...(links ? { links } : {}) });
-
-/** A tool's run whose failure (the planner down, a refusal) is a result in words, never a throw. */
-export function guarded<I>(run: ReadTool<I>["run"], what = "planner"): ReadTool<I>["run"] {
-  return async (input, ctx) => {
-    try {
-      return await run(input, ctx);
-    } catch (e) {
-      return { ok: false, text: userMessage(e, what) };
-    }
-  };
-}
+/** A planner tool's run: the planner down or refusing is a result in words. */
+const guardedPlanner = <I>(run: ReadTool<I>["run"]) => guarded(run, "planner");
 
 const DAY = { type: "string", maxLength: 20, description: "One day of the plan: its date YYYY-MM-DD (or the plan's day label, e.g. 06-Dec Sun). A day is a slice of the WEEK plan, never a plan built for that day alone. Turn tomorrow, yesterday or a weekday into its date first." } as const;
 const UNITS: Record<string, JsonSchema> = Object.fromEntries(PLAN_ASSY.map((a) => [a, { type: "integer", minimum: 0, maximum: 500 }]));
@@ -169,7 +151,7 @@ export const comparePlanMethods: ReadTool<CompareInput> = {
   tabs: TABS,
   description: "RUNS the planner on this week's demand (from Orders) once per plan method — as_file, by_model, complete_sets, least_scrap — each with the fast nesting preview of the four nesting methods (operator, repeat_fill, hybrid, auto): 16 combinations, ranked by the plant's rules (no late, most complete sets in the week, least carried over, fewest sheets, fewest programs). Use it for 'which plan / method is best, cheapest, fewest sheets, fewest late this week'. Optional day = that day's slice of each method's week plan. Writes nothing to the plans or the library (the planner's comparison folder only). Takes about one to a few minutes; when it is still running at the end it returns its id: read it with get_compare_result.",
   schema: { type: "object", additionalProperties: false, properties: { ...RUN_PROPS, wait: { type: "boolean", description: "false = start it and return at once. Default true (wait for the result)." } } } as ObjectSchema,
-  run: guarded(async (input, ctx) => {
+  run: guardedPlanner(async (input, ctx) => {
     const signal = ctx.signal;
     const [now, busy] = await Promise.all([planner<CompareStatus>("/api/compare/status", { signal }), planner<Busy>("/api/busy", { signal })]);
     const body = runBody(input, ctx);
@@ -191,7 +173,7 @@ export const getCompareResult: ReadTool<{ compare_id?: string; day?: string }> =
   tabs: TABS,
   description: "The result of a plan × nesting methods comparison (compare_plan_methods): ranked combinations, each method's week and the day asked for. Without compare_id, the latest. Reads it once, without waiting: a run still going says so.",
   schema: { type: "object", additionalProperties: false, properties: { compare_id: { type: "string", pattern: "^C[0-9-]{8,20}$" }, day: DAY } },
-  run: guarded(async (input, ctx) => compareText(await planner<CompareStatus>(`/api/compare/status${input.compare_id ? `?id=${encodeURIComponent(input.compare_id)}` : ""}`, { signal: ctx.signal }), input.day)),
+  run: guardedPlanner(async (input, ctx) => compareText(await planner<CompareStatus>(`/api/compare/status${input.compare_id ? `?id=${encodeURIComponent(input.compare_id)}` : ""}`, { signal: ctx.signal }), input.day)),
 };
 
 // ---------------------------------------------------------------- one method, what-if
@@ -272,7 +254,7 @@ export const previewPlan: ReadTool<PreviewInput> = {
       wait: { type: "boolean", description: "false = start it and return at once. Default true." },
     },
   } as ObjectSchema,
-  run: guarded(async (input, ctx) => {
+  run: guardedPlanner(async (input, ctx) => {
     const signal = ctx.signal;
     const other = runningText(await planner<Busy>("/api/busy", { signal }));
     if (other) return { ok: false, text: other };
@@ -290,7 +272,7 @@ export const getPlanPreviewResult: ReadTool<{ sim_id?: string; day?: string }> =
   tabs: TABS,
   description: "The result of a week-plan preview or what-if (preview_plan): the week or one day of it, late, overflow, nesting preview, and the what-if's changes. Without sim_id, the latest.",
   schema: { type: "object", additionalProperties: false, properties: { sim_id: { type: "string", pattern: "^S[0-9-]{8,20}$" }, day: DAY } },
-  run: guarded(async (input, ctx) => simText(await planner<SimStatus>(`/api/sim/status${input.sim_id ? `?id=${encodeURIComponent(input.sim_id)}` : ""}`, { signal: ctx.signal }), input.day)),
+  run: guardedPlanner(async (input, ctx) => simText(await planner<SimStatus>(`/api/sim/status${input.sim_id ? `?id=${encodeURIComponent(input.sim_id)}` : ""}`, { signal: ctx.signal }), input.day)),
 };
 
 // ---------------------------------------------------------------- built plans
@@ -302,7 +284,7 @@ export const getPlannerPlans: ReadTool<{ limit?: number }> = {
   tabs: TABS,
   description: "The cutting plans built in the planner, newest first: name, path (what the other plan tools take), when built, release check (passed/total, verdict), whether accepted (its units are the open demand being cut; null = the planner did not say), and what the planner is running now. Use before reading a plan, or for 'which plans do we have / which is accepted'.",
   schema: { type: "object", additionalProperties: false, properties: { limit: { type: "integer", minimum: 1, maximum: 30 } } },
-  run: guarded(async (input, ctx) => {
+  run: guardedPlanner(async (input, ctx) => {
     const [list, busy] = await Promise.all([planner<PlanListRow[]>("/api/plans", { signal: ctx.signal }), planner<Busy>("/api/busy", { signal: ctx.signal }).catch(() => null)]);
     const rows = list.slice(0, input.limit ?? 12);
     // the listing has no "accepted": each listed plan is asked (null: the planner did not say)
@@ -329,7 +311,7 @@ export const getPlannerPlan: ReadTool<{ path: string; day?: string }> = {
   tabs: TABS,
   description: "One built cutting plan: its days with complete sets and sheets issued per day, the release check (failed items named), and with day = that day of the plan: the models with their sets and units per assembly, and the sheets per machine, material, thickness and size. Use for 'what does plan X cut on Sunday', 'what did yesterday's plan hold'.",
   schema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: PATH, day: DAY } },
-  run: guarded(async (input, ctx) => {
+  run: guardedPlanner(async (input, ctx) => {
     const p = await planner<PlanData>(`/api/plan?path=${encodeURIComponent(input.path)}`, { timeoutMs: 120_000, signal: ctx.signal });
     const total = (d: string) => p.issue[d]?.find((r) => r.machine === "Total") ?? null;
     const check = { verdict: p.check?.verdict ?? null, passed: p.check?.passed, total: p.check?.total, failed: (p.check?.items ?? []).filter((i) => i.status !== "PASS").map((i) => `${i.n}. ${i.status}: ${i.text}`).slice(0, 15) };
@@ -354,7 +336,7 @@ function passThrough(name: string, title: string, description: string, url: (pat
   return {
     kind: "read", cacheable: true, name, title, tabs: TABS, description,
     schema: { type: "object", additionalProperties: false, required: ["path"], properties: { path: PATH } },
-    run: guarded(async (input, ctx) => {
+    run: guardedPlanner(async (input, ctx) => {
       const o = await planner<Record<string, unknown>>(url(input.path), { timeoutMs: 120_000, signal: ctx.signal });
       return json(pick ? pick(o) : o, [{ label: "Plan", href: planLink(input.path) }]);
     }),
@@ -385,7 +367,7 @@ export const getPlannerBacklog: ReadTool<Record<string, never>> = {
   tabs: TABS,
   description: "The planning backlog: open units of accepted plans that were not cut (per plan and assembly, oldest due), each row, and accepted plans still waiting for their actual cuts (no new plan can be built until those are in). The backlog is cut first in the next plan.",
   schema: { type: "object", additionalProperties: false, properties: {} },
-  run: guarded(async (_input, ctx) => json(await planner<Record<string, unknown>>("/api/backlog", { signal: ctx.signal }), [{ label: "Plans", href: PLANS }])),
+  run: guardedPlanner(async (_input, ctx) => json(await planner<Record<string, unknown>>("/api/backlog", { signal: ctx.signal }), [{ label: "Plans", href: PLANS }])),
 };
 
 export const PLANNER_TOOLS = [
