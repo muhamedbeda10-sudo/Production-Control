@@ -60,6 +60,16 @@ describe("getDailyReport", () => {
     expect(h.prisma.handoverEntry.findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] }));
   });
 
+  it("splits the panels' day by shift as well, an older row's units apart (No shift)", async () => {
+    h.prisma.handoverEntry.findMany.mockResolvedValue([{ mo: "LV-1", dept: "Painting", item: "PNL", qty: 1, shift: "S11" }]);
+    const { rows, summary } = await getDailyReport("2026-12-04");
+    expect(rows.find((r) => r.mo === "LV-1")).toMatchObject({ line: "LV", made: 4, madeToday: 1, madeDay: 0, madeNight: 1, madeNoShift: 0 });
+    h.prisma.handoverEntry.findMany.mockResolvedValue([{ mo: "LV-1", dept: "Painting", item: "PNL", qty: 1, shift: null }]);
+    const older = await getDailyReport("2026-12-04");
+    expect(older.rows.find((r) => r.mo === "LV-1")).toMatchObject({ madeToday: 1, madeDay: 0, madeNight: 0, madeNoShift: 1 });
+    expect(summary.madeNight).toBe(1);
+  });
+
   it("reads both lines: made on the day, the newest plan's units due, FG and status", async () => {
     const { rows } = await getDailyReport("2026-12-04");
     const tr = rows.find((r) => r.mo === "MO-1")!;

@@ -75,7 +75,8 @@ model HandoverEntry {
   date   DateTime // work date (day-only granularity)
   // The shift the pieces were made on: S9 day | S11 night. The supervisor
   // picks it on every production record (spec #130, lib/domain/recordingSlot.ts);
-  // null on deliveries, imports, transfers and the rows recorded before it was asked.
+  // null on deliveries, transfers, the machine plan's catch-up and the rows
+  // recorded before it was asked (a photo's or a report's lines carry the pick).
   shift  String?
   dept   String // Cut | Welding
   bom    String // raw as entered (may be auto-corrected at entry time)

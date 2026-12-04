@@ -31,7 +31,6 @@ function fd(o: Record<string, string | number>): FormData {
   return f;
 }
 
-
 export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanData; canRecord: boolean; canImport: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();

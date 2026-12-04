@@ -142,7 +142,6 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
   const [recorded, setRecorded] = useState<{ days: string[]; rows: DayRecordedRow[] }>({ days: [], rows: [] });
   // the shift the rows go on: what the day holds is read on it alone (a night sheet is not the day shift's)
   const shift = useShift();
-  const pickedShift = shift ?? undefined;
   const [onTop, setOnTop] = useState(false);
   const [importIds, setImportIds] = useState<(number | null)[]>([]);
 
@@ -252,7 +251,7 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
     const scope = scopeOf(r);
     return scope ? [{ scope, qty: r.qty }] : [];
   });
-  const ups: Map<string, TopUp> = topUpLines(upLines, savedLines, (sc) => recordedOn(recorded.rows, sc, pickedShift), onDay);
+  const ups: Map<string, TopUp> = topUpLines(upLines, savedLines, (sc) => recordedOn(recorded.rows, sc, shift ?? undefined), onDay);
   const heldN = upLines.filter((l) => (ups.get(l.key)?.held ?? 0) > 0).length;
   const fullN = upLines.filter((l) => (ups.get(l.key)?.held ?? 0) > 0 && ups.get(l.key)?.add === 0).length;
   const files = answer?.files ?? [];

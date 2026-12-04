@@ -82,7 +82,7 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
         {rows.length === 0 && <TableEmpty title="No open order and nothing made on this day." />}
       </TableFrame>
       <p className="text-xs text-muted">
-        Made = complete units at the line&apos;s last stage (transformers: painted sets, the core shot-blasted; LV: painted). Day shift / Night shift = the units made today on each shift, as the supervisor picked it on each record (a record from before the shift was asked counts in Made today alone). Transferred to FG = the Close-out log&apos;s rows ticked Done, as of now. Remaining = order qty − transferred to FG. Delayed = its last plan day has passed with units still to make (an order on hold is never delayed). The panels have no weekly plan by day: their plan day is the end of their monthly plan, and Planned today stays —.
+        Made = complete units at the line&apos;s last stage (transformers: painted sets, the core shot-blasted; LV: painted). Day shift / Night shift = the units made today on each shift, as the supervisor picked it on each record (a record from before the shift was asked stands apart, under No shift). Transferred to FG = the Close-out log&apos;s rows ticked Done, as of now. Remaining = order qty − transferred to FG. Delayed = its last plan day has passed with units still to make (an order on hold is never delayed). The panels have no weekly plan by day: their plan day is the end of their monthly plan, and Planned today stays —.
       </p>
     </div>
   );

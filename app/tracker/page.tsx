@@ -43,8 +43,8 @@ async function barToolsFor(user: User | null, line: "TR" | "LV") {
   const photo = ai ? photoDeptsOf(user, line) : [];
   const sheet = recordsAnything(dailyRightsOf(user));
   // whoever records here picks the shift every record goes on (spec #130)
-  const types = hasPerm(user, TRACKER_EDIT_ALL);
-  if (!photo.length && !sheet && !types) return null;
+  const canType = hasPerm(user, TRACKER_EDIT_ALL);
+  if (!photo.length && !sheet && !canType) return null;
   return <><ShiftPicker />{photo.length > 0 && <PhotoOutputReader depts={photo} line={line} iconOnly />}{sheet && <DailySheetImport line={line} iconOnly />}</>;
 }
 

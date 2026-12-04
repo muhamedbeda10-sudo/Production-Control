@@ -100,7 +100,6 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
   const [recorded, setRecorded] = useState<{ dayISO: string; rows: DayRecordedRow[] } | null>(null);
   // the shift the lines go on: what the day holds is read on it alone (a night report is not the day shift's)
   const shift = useShift();
-  const pickedShift = shift ?? undefined;
   const [onTop, setOnTop] = useState(false);
   const [importId, setImportId] = useState<number | null>(null);
 
@@ -222,7 +221,7 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
     ...tr.filter((r) => r.saved).map((r) => ({ scope: dailyTrScope(r, orders.tr, day), qty: r.qty })),
     ...lv.filter((r) => r.saved).map((r) => ({ scope: dailyLvScope(r, orders.lv, day), qty: r.qty })),
   ].filter((d): d is Pick<TopUpLine, "scope" | "qty"> => d.scope !== null);
-  const ups = dayRows ? topUpLines(upLines, savedLines, (sc) => recordedOn(dayRows, sc, pickedShift), onDay) : new Map<string, TopUp>();
+  const ups = dayRows ? topUpLines(upLines, savedLines, (sc) => recordedOn(dayRows, sc, shift ?? undefined), onDay) : new Map<string, TopUp>();
   const heldN = upLines.filter((l) => (ups.get(l.key)?.held ?? 0) > 0).length;
   const fullN = upLines.filter((l) => (ups.get(l.key)?.held ?? 0) > 0 && ups.get(l.key)?.add === 0).length;
   const upWords = (key: string, qty: number) => topUpWords(qty, ups.get(key), onDay);
