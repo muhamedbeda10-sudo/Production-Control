@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  dailyCapacity, labourHoursPerDay, lvItemCode, machineHoursPerDay, parseKva, routeFor, setupGaps, simulateLoad,
+  dailyCapacity, labourHoursPerDay, lvItemCode, machineHoursPerDay, parseKva, parseSimInput, routeFor, setupGaps, simulateLoad, whatIfDemands, stepRefusal, machineCapRefusal, readCapNumber, loadTone,
   trOrderDemands, workDays, type CapItemIn, type CapMachineIn, type CapModel, type CapStepIn,
 } from "./capacity";
 
@@ -9,7 +9,7 @@ const machine = (over: Partial<CapMachineIn>): CapMachineIn => ({
 });
 let sid = 0;
 const step = (over: Partial<CapStepIn>): CapStepIn => ({
-  id: ++sid, seq: 1, workCenterId: null, machineCodes: "", labourPool: "Cut", kvaFrom: null, fgCode: null, setupMin: 0, batchQty: 1,
+  id: ++sid, seq: 1, workCenterId: null, machineCodes: "", labourPool: "Cut", kvaFrom: null, fgCode: null, setupMin: 0,
   loadMin: null, runMin: null, finishMin: null, ratePerDay: null, operators: 1, helpers: 0, manMin: null, confidence: "Medium", source: "test", note: null, active: true, ...over,
 });
 const item = (over: Partial<CapItemIn>): CapItemIn => ({ id: 1, line: "TR", code: "TN", name: "Tank", active: true, targetPerDay: 30, steps: [], ...over });
@@ -109,10 +109,11 @@ describe("dailyCapacity", () => {
     expect(r.complete[0]).toEqual({ line: "TR", maxPerDay: 25, limitedBy: "Welders (TR)" });
   });
 
-  it("setups are a share of a batch a day", () => {
-    const one = item({ steps: [step({ workCenterId: 1, machineCodes: "B4-10", runMin: 10, setupMin: 10, batchQty: 10, manMin: 0 })] });
+  it("one setup a day for each item, and the most alone after it", () => {
+    const one = item({ steps: [step({ workCenterId: 1, machineCodes: "B4-10", runMin: 10, setupMin: 10, manMin: 0 })] });
     const r = dailyCapacity(model([one]), [{ line: "TR", code: "TN", qty: 30 }]);
-    expect(r.resources[0].loadHours).toBe(5.5); // 300 min + 3 setups × 10
+    expect(r.resources[0].loadHours).toBe(5.17); // 300 min + one setup of 10
+    expect(r.items[0].maxAlone).toBe(131); // (1320 − 10) / 10
   });
 
   it("a resource with no capacity is reported, not left out", () => {
@@ -132,19 +133,20 @@ describe("simulateLoad", () => {
       { ref: "MO-2", line: "TR", code: "TN", kva: 500, fg: null, qty: 30 }, // +33 h → 55 h → day 3
       { ref: "MO-3", line: "TR", code: "TN", kva: 500, fg: null, qty: 10 }, // +11 h → 66 h → day 3
       { ref: "MO-4", line: "TR", code: "TN", kva: 500, fg: null, qty: 1 }, // day 4
-    ], "2026-12-03", 3); // Thu, (Fri off), Sat, Sun
+    ], "2026-12-03", 3, { "MO-2": "2026-12-05", "MO-3": "2026-12-06" }); // Thu, (Fri off), Sat, Sun
     expect(r.days).toEqual(["2026-12-03", "2026-12-05", "2026-12-06"]);
     expect(r.orders.map((o) => [o.ref, o.finishDay, o.finishISO, o.fits])).toEqual([
       ["MO-1", 1, "2026-12-03", true], ["MO-2", 3, "2026-12-06", true], ["MO-3", 3, "2026-12-06", true], ["MO-4", 4, "2026-12-07", false],
     ]);
     expect(r.overflow).toEqual(["MO-4"]);
+    expect(r.late).toEqual(["MO-2"]); // promised Sat, done Sun
     expect(r.resources[0].daysNeeded).toBe(3.1);
     expect(r.bottleneck?.util).toBeCloseTo(67.1 / 66, 2);
   });
 
-  it("whole setups per order", () => {
-    const tn = item({ steps: [step({ workCenterId: 1, machineCodes: "B4-10", kvaFrom: 100, runMin: 0, setupMin: 60, batchQty: 10, manMin: 0 })] });
-    const r = simulateLoad(model([tn]), [{ ref: "MO-1", line: "TR", code: "TN", kva: null, fg: null, qty: 11 }], "2026-12-05", 1);
+  it("one setup per order on each step's machines", () => {
+    const tn = item({ steps: [step({ workCenterId: 1, machineCodes: "B4-10", kvaFrom: 100, runMin: 0, setupMin: 60, manMin: 0 })] });
+    const r = simulateLoad(model([tn]), [{ ref: "MO-1", line: "TR", code: "TN", kva: null, fg: null, qty: 11 }, { ref: "MO-2", line: "TR", code: "TN", kva: 100, fg: null, qty: 3 }], "2026-12-05", 1);
     expect(r.resources[0].loadHours).toBe(2);
     expect(r.warnings[0]).toMatch(/no kVA/);
   });
@@ -197,5 +199,49 @@ describe("setupGaps", () => {
       "no running machine in Laser & punch cutting — NOPE",
       "no man-hours: set them, or record the shift log, or list its workers",
     ]);
+  });
+});
+
+describe("parseSimInput / whatIfDemands", () => {
+  it("defaults to both lines, today and a week", () => {
+    expect(parseSimInput({}, "2026-12-05")).toEqual({ lines: ["TR", "LV"], planWeek: null, urgentOnly: false, mos: [], whatIf: [], whatIfFirst: false, startISO: "2026-12-05", days: 6 });
+  });
+  it("refuses a bad horizon, date or what-if", () => {
+    expect(parseSimInput({ days: 0 }, "2026-12-05")).toMatch(/horizon/);
+    expect(parseSimInput({ startISO: "x" }, "2026-12-05")).toMatch(/date/);
+    expect(parseSimInput({ whatIf: [{ line: "TR", code: "TX", qty: -1 }] }, "2026-12-05")).toMatch(/quantity/);
+  });
+  it("a what-if transformer is its four assemblies and its set", () => {
+    const i = parseSimInput({ lines: [], whatIf: [{ line: "TR", code: "tx", qty: 5, kva: "1000 kVA" }] }, "2026-12-05");
+    expect(typeof i).toBe("object");
+    const d = whatIfDemands((i as Exclude<typeof i, string>).whatIf);
+    expect(d.map((x) => x.code)).toEqual(["CF", "TC", "TN", "CB", "SET"]);
+    expect(d[0]).toMatchObject({ ref: "What-if 1", kva: 1000, qty: 5 });
+  });
+});
+
+describe("setup checks", () => {
+  const ok = { seq: 1, workCenterId: 1, machineCodes: "", labourPool: "Cut", kvaFrom: null, fgCode: null, setupMin: 10, loadMin: null, runMin: 5, finishMin: null, ratePerDay: null, operators: 1, helpers: 0, manMin: null, confidence: "Low", source: "Beda" };
+  it("a step needs a time, a pool, a source; a rate needs machines", () => {
+    expect(stepRefusal(ok)).toBeNull();
+    expect(stepRefusal({ ...ok, runMin: null })).toMatch(/time/);
+    expect(stepRefusal({ ...ok, labourPool: "X" })).toMatch(/labour/);
+    expect(stepRefusal({ ...ok, source: " " })).toMatch(/source/);
+    expect(stepRefusal({ ...ok, workCenterId: null, ratePerDay: 30 })).toMatch(/work centre/);
+    expect(stepRefusal({ ...ok, kvaFrom: 500, fgCode: "FG" })).toMatch(/not both/);
+    expect(stepRefusal({ ...ok, runMin: NaN })).toMatch(/numbers/);
+  });
+  it("a machine's day holds in 24 hours", () => {
+    expect(machineCapRefusal({ units: 1, shiftsPerDay: 2, shiftHours: 8, otHours: 3, availPct: 100 })).toBeNull();
+    expect(machineCapRefusal({ units: 1, shiftsPerDay: 3, shiftHours: 8, otHours: 3, availPct: 100 })).toMatch(/24/);
+    expect(machineCapRefusal({ units: 1, shiftsPerDay: 2, shiftHours: 8, otHours: 3, availPct: 120 })).toMatch(/Availability/);
+  });
+  it("reads numbers off a form", () => {
+    expect(readCapNumber("", 0, 10)).toBeNull();
+    expect(readCapNumber("2,5", 0, 10)).toBe(2.5);
+    expect(readCapNumber("11", 0, 10)).toBeNaN();
+  });
+  it("tones a load", () => {
+    expect([loadTone(1.2), loadTone(0.9), loadTone(0.5), loadTone(null)]).toEqual(["over", "tight", "ok", "none"]);
   });
 });

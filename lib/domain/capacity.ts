@@ -68,7 +68,6 @@ export interface CapStepIn {
   kvaFrom: number | null;
   fgCode: string | null;
   setupMin: number;
-  batchQty: number;
   loadMin: number | null;
   runMin: number | null;
   finishMin: number | null;
@@ -212,10 +211,10 @@ export function routeFor(item: CapItemIn, kva: number | null, fg: string | null)
 export interface StepCost {
   machineKey: string | null;
   poolKey: string;
-  /** Machine minutes of one unit, setups apart. */
+  /** Machine minutes of one unit, the setup apart. */
   unitMin: number;
+  /** Machine minutes of the setup — once for each order on the step. */
   setupMin: number;
-  batchQty: number;
   /** Man-minutes of one unit, setups apart. */
   manUnitMin: number;
   /** Man-minutes of one setup. */
@@ -240,13 +239,11 @@ export function stepCost(model: CapModel, step: CapStepIn, group: CapResource | 
     missing = "no time given";
   }
   const setupMin = Math.max(0, step.setupMin);
-  const batchQty = step.batchQty > 0 ? step.batchQty : 1;
   return {
     machineKey: group?.key ?? null,
     poolKey: poolKey(step.labourPool),
     unitMin: group ? unitMin : 0,
     setupMin: group ? setupMin : 0,
-    batchQty,
     manUnitMin: step.manMin !== null ? Math.max(0, step.manMin) : unitMin * crew,
     manSetupMin: setupMin * crew,
     missing,
@@ -282,9 +279,10 @@ interface Loaded {
   gaps: CapGap[];
 }
 
-/** The minutes each demand puts on each resource. `wholeBatches`: an order's
- *  setups are whole (ceil); a daily mix's are a share of a batch. */
-export function loadDemands(model: CapModel, demands: CapDemand[], wholeBatches: boolean): Loaded {
+/** The minutes each demand puts on each resource: its units' time, and one
+ *  setup on each step's machines (a demand is one order's item — in a daily
+ *  mix, one order of the item that day). */
+export function loadDemands(model: CapModel, demands: CapDemand[]): Loaded {
   const resources = new Map<string, CapResource>();
   const warnings = new Set<string>();
   const gaps: CapGap[] = [];
@@ -311,9 +309,8 @@ export function loadDemands(model: CapModel, demands: CapDemand[], wholeBatches:
       const pool = res(labourPool(model, step.labourPool));
       const c = stepCost(model, step, group);
       if (c.missing) { gaps.push({ ref: d.ref, item: item.code, why: `step ${step.seq}: ${c.missing}` }); continue; }
-      const batches = wholeBatches ? Math.ceil(q / c.batchQty) : q / c.batchQty;
-      if (group) add(group.key, q * c.unitMin + batches * c.setupMin);
-      add(pool.key, q * c.manUnitMin + batches * c.manSetupMin);
+      if (group) add(group.key, q * c.unitMin + c.setupMin);
+      add(pool.key, q * c.manUnitMin + c.manSetupMin);
     }
     return out;
   });
@@ -384,24 +381,33 @@ export interface DailyResult {
 }
 
 function maxOf(model: CapModel, demands: CapDemand[]): { max: number | null; by: string | null } {
-  const l = loadDemands(model, demands, false);
-  const total = new Map<string, number>();
-  for (const d of l.perDemand) for (const [k, v] of d) total.set(k, (total.get(k) ?? 0) + v);
+  // one setup a day whatever the count: the minutes of 1 and of 2 give each
+  // resource's minutes a unit and its setup
+  const totals = (qty: number) => {
+    const l = loadDemands(model, demands.map((d) => ({ ...d, qty })));
+    const t = new Map<string, number>();
+    for (const d of l.perDemand) for (const [k, v] of d) t.set(k, (t.get(k) ?? 0) + v);
+    return { t, resources: l.resources };
+  };
+  const one = totals(1);
+  const two = totals(2).t;
   let max: number | null = null;
   let by: string | null = null;
-  for (const [key, min] of total) {
-    const r = l.resources.get(key)!;
-    const n = r.hoursPerDay > 0 ? (r.hoursPerDay * 60) / min : 0;
+  for (const [key, min1] of one.t) {
+    const r = one.resources.get(key)!;
+    const unit = (two.get(key) ?? min1) - min1;
+    const setup = min1 - unit;
+    const n = r.hoursPerDay > 0 ? (unit > 0 ? Math.max(0, r.hoursPerDay * 60 - setup) / unit : Infinity) : 0;
     if (max === null || n < max) { max = n; by = r.label; }
   }
-  return { max: max === null ? null : Math.floor(max * 10) / 10, by };
+  return { max: max === null || !Number.isFinite(max) ? null : Math.floor(max * 10) / 10, by: max !== null && Number.isFinite(max) ? by : null };
 }
 
 /** A day of the mix: each resource's load against its day, the bottleneck,
  *  what each item can make, and the most of each alone. */
 export function dailyCapacity(model: CapModel, mix: MixLine[]): DailyResult {
   const demands: CapDemand[] = mix.filter((m) => m.qty > 0).map((m) => ({ ref: "daily mix", line: m.line, code: m.code, kva: m.kva ?? null, fg: m.fg ?? null, qty: m.qty }));
-  const loaded = loadDemands(model, demands, false);
+  const loaded = loadDemands(model, demands);
   const resources = summarise(loaded);
   const utilOf = new Map(resources.map((r) => [r.key, r.util]));
   const items: ItemDaily[] = model.items.filter((i) => i.active).map((i) => {
@@ -448,7 +454,12 @@ export interface OrderLoad {
   /** The working day (1-based) its last stage is reached; null when a stage has no capacity. */
   finishDay: number | null;
   finishISO: string | null;
+  /** Inside the horizon. */
   fits: boolean;
+  /** The order's promised day (its first oven day in the weekly plans), or null. */
+  dueISO: string | null;
+  /** Done after its promised day — or never, with a promised day. */
+  late: boolean;
 }
 
 export interface SimResult {
@@ -457,6 +468,7 @@ export interface SimResult {
   bottleneck: ResourceLoad | null;
   orders: OrderLoad[];
   overflow: string[];
+  late: string[];
   noCapacity: string[];
   warnings: string[];
   gaps: CapGap[];
@@ -464,17 +476,17 @@ export interface SimResult {
 
 /** Load the demands, in their order, on the plant from a day for N working
  *  days: each resource works the orders in that order, an order is done the
- *  day its last resource reaches it. */
-export function simulateLoad(model: CapModel, demands: CapDemand[], startISO: string, horizonDays: number): SimResult {
+ *  day its last resource reaches it, and is late after its promised day. */
+export function simulateLoad(model: CapModel, demands: CapDemand[], startISO: string, horizonDays: number, dueByRef: Readonly<Record<string, string>> = {}): SimResult {
   const days = workDays(startISO, horizonDays);
-  const loaded = loadDemands(model, demands, true);
+  const loaded = loadDemands(model, demands);
   const rows = summarise(loaded, Math.max(1, days.length));
   const resources = rows.map((r) => ({ ...r, daysNeeded: r.hoursPerDay > 0 ? Math.round((r.loadHours / r.hoursPerDay) * 10) / 10 : r.loadHours > 0 ? null : 0 }));
   const bottleneck = bottleneckOf(rows);
   const cum = new Map<string, number>();
   const byRef = new Map<string, OrderLoad & { lastDay: number; blocked: boolean }>();
   demands.forEach((d, i) => {
-    const o = byRef.get(d.ref) ?? { ref: d.ref, items: [], bottleneckHours: 0, finishDay: null, finishISO: null, fits: false, lastDay: 0, blocked: false };
+    const o = byRef.get(d.ref) ?? { ref: d.ref, items: [], bottleneckHours: 0, finishDay: null, finishISO: null, fits: false, dueISO: dueByRef[d.ref] ?? null, late: false, lastDay: 0, blocked: false };
     if (!o.items.includes(d.code)) o.items.push(d.code);
     for (const [k, min] of loaded.perDemand[i]) {
       const r = loaded.resources.get(k)!;
@@ -489,11 +501,14 @@ export function simulateLoad(model: CapModel, demands: CapDemand[], startISO: st
   const orders: OrderLoad[] = [...byRef.values()].map(({ lastDay, blocked, ...o }) => {
     const finishDay = blocked ? null : Math.max(1, lastDay);
     const fits = finishDay !== null && finishDay <= days.length;
-    return { ...o, finishDay, finishISO: finishDay !== null ? (workDays(startISO, finishDay).at(-1) ?? null) : null, fits };
+    const finishISO = finishDay !== null ? (workDays(startISO, finishDay).at(-1) ?? null) : null;
+    const late = o.dueISO !== null && (finishISO === null || finishISO > o.dueISO);
+    return { ...o, finishDay, finishISO, fits, late };
   });
   return {
     days, resources, bottleneck, orders,
     overflow: orders.filter((o) => !o.fits).map((o) => o.ref),
+    late: orders.filter((o) => o.late).map((o) => o.ref),
     noCapacity: noCapacity(rows), warnings: loaded.warnings, gaps: loaded.gaps,
   };
 }
@@ -569,4 +584,134 @@ export function setupGaps(model: CapModel): SetupGap[] {
   }
   // one line per place and reason
   return out.filter((g, i) => out.findIndex((x) => x.where === g.where && x.why === g.why) === i);
+}
+
+/** How a load reads (Beda 4 Dec 2026): over its capacity red, from 85 % amber, else green. */
+export type LoadTone = "over" | "tight" | "ok" | "none";
+export function loadTone(util: number | null): LoadTone {
+  if (util === null) return "none";
+  if (util > 1) return "over";
+  return util >= 0.85 ? "tight" : "ok";
+}
+
+// ---- what a simulation is asked (the screen's form, the API's body) ----
+
+export interface WhatIfOrder {
+  line: string;
+  code: string;
+  qty: number;
+  kva: number | null;
+  fg: string | null;
+}
+
+export interface SimInput {
+  lines: string[];
+  /** Only orders the plan puts in this week of their month ("WEEK 2"); null = all. */
+  planWeek: string | null;
+  urgentOnly: boolean;
+  /** Only these MOs; empty = every open order that passes the rest. */
+  mos: string[];
+  whatIf: WhatIfOrder[];
+  /** The what-if orders before the open ones (a rush), else after them. */
+  whatIfFirst: boolean;
+  startISO: string;
+  days: number;
+}
+
+export const MAX_SIM_DAYS = 60;
+
+/** A simulation's input out of what a form or a caller sent — the refusal as a string. */
+export function parseSimInput(raw: unknown, todayISO: string): SimInput | string {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const lines = Array.isArray(o.lines) ? [...new Set(o.lines.filter((l): l is string => l === "TR" || l === "LV"))] : ["TR", "LV"];
+  if (lines.length === 0 && !(Array.isArray(o.whatIf) && o.whatIf.length)) return "Pick a line, or add a what-if order.";
+  const startISO = typeof o.startISO === "string" && o.startISO ? o.startISO : todayISO;
+  if (!parseISODate(startISO)) return "The start day is a date (YYYY-MM-DD).";
+  const days = o.days === undefined ? 6 : Number(o.days);
+  if (!Number.isInteger(days) || days < 1 || days > MAX_SIM_DAYS) return `The horizon is 1 to ${MAX_SIM_DAYS} working days.`;
+  const mos = Array.isArray(o.mos) ? [...new Set(o.mos.map((m) => String(m).trim()).filter(Boolean))].slice(0, 500) : [];
+  const whatIf: WhatIfOrder[] = [];
+  for (const w of Array.isArray(o.whatIf) ? (o.whatIf as Record<string, unknown>[]).slice(0, 50) : []) {
+    const qty = Number(w?.qty);
+    const line = String(w?.line ?? "");
+    const code = String(w?.code ?? "").trim().toUpperCase();
+    if ((line !== "TR" && line !== "LV") || !code) return "A what-if order needs its line and item.";
+    if (!Number.isFinite(qty) || qty <= 0 || qty > 100000) return `What-if ${code}: the quantity is a number above 0.`;
+    const fg = typeof w?.fg === "string" && w.fg.trim() ? w.fg.trim() : null;
+    whatIf.push({ line, code, qty, kva: parseKva(w?.kva as string | number | null), fg });
+  }
+  const planWeek = typeof o.planWeek === "string" && o.planWeek.trim() ? o.planWeek.trim() : null;
+  return { lines, planWeek, urgentOnly: o.urgentOnly === true, mos, whatIf, whatIfFirst: o.whatIfFirst === true, startISO, days };
+}
+
+/** The demands of what-if orders: a transformer is its four assemblies and its set. */
+export function whatIfDemands(w: WhatIfOrder[]): CapDemand[] {
+  return w.flatMap((x, i) => {
+    const ref = `What-if ${i + 1}`;
+    if (x.line === "TR" && (x.code === "TX" || x.code === "TR"))
+      return ["CF", "TC", "TN", "CB", "SET"].map((code) => ({ ref, line: "TR", code, kva: x.kva, fg: null, qty: x.qty }));
+    return [{ ref, line: x.line, code: x.code, kva: x.kva, fg: x.fg, qty: x.qty }];
+  });
+}
+
+// ---- the Setup view's checks (the form and its action say the same) ----
+
+/** A number out of a form field: null when blank, NaN when it is not one in [min, max]. */
+export function readCapNumber(raw: string, min: number, max: number): number | null {
+  const s = raw.trim().replace(",", ".");
+  if (s === "") return null;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= min && n <= max ? Math.round(n * 1000) / 1000 : NaN;
+}
+
+export interface MachineCapFields {
+  units: number;
+  shiftsPerDay: number;
+  shiftHours: number;
+  otHours: number;
+  availPct: number;
+}
+
+export function machineCapRefusal(f: MachineCapFields): string | null {
+  if (!Number.isInteger(f.units) || f.units < 0 || f.units > 50) return "Machines on the row: a whole number from 0 to 50.";
+  if (!Number.isInteger(f.shiftsPerDay) || f.shiftsPerDay < 0 || f.shiftsPerDay > 3) return "Shifts a day: 0 to 3.";
+  if (!(f.shiftHours >= 0 && f.shiftHours <= 12)) return "Hours of a shift: 0 to 12.";
+  if (!(f.otHours >= 0 && f.otHours <= 8)) return "Overtime on a shift: 0 to 8 hours.";
+  if (f.shiftsPerDay * (f.shiftHours + f.otHours) > 24) return "A machine's day is 24 hours at most (shifts × (hours + overtime)).";
+  if (!(f.availPct >= 0 && f.availPct <= 100)) return "Availability: 0 to 100 %.";
+  return null;
+}
+
+export interface StepFields {
+  seq: number;
+  workCenterId: number | null;
+  machineCodes: string;
+  labourPool: string;
+  kvaFrom: number | null;
+  fgCode: string | null;
+  setupMin: number;
+  loadMin: number | null;
+  runMin: number | null;
+  finishMin: number | null;
+  ratePerDay: number | null;
+  operators: number;
+  helpers: number;
+  manMin: number | null;
+  confidence: string;
+  source: string;
+}
+
+export function stepRefusal(f: StepFields): string | null {
+  if (!Number.isInteger(f.seq) || f.seq < 1 || f.seq > 99) return "Step number: 1 to 99.";
+  if (!isCapPool(f.labourPool)) return "Pick whose labour the step takes.";
+  const nums = [f.kvaFrom, f.setupMin, f.loadMin, f.runMin, f.finishMin, f.ratePerDay, f.manMin];
+  if (nums.some((n) => Number.isNaN(n))) return "Times, rates and kVA are numbers from 0.";
+  if (f.kvaFrom !== null && f.fgCode) return "A step is for a kVA band or for an FG, not both.";
+  if (!Number.isInteger(f.operators) || !Number.isInteger(f.helpers) || f.operators < 0 || f.helpers < 0 || f.operators + f.helpers > 30) return "Operators and helpers: whole numbers, 30 at most together.";
+  if (f.ratePerDay !== null && f.workCenterId === null) return "A rate a day is a machine's: pick the work centre.";
+  if (f.ratePerDay === null && f.loadMin === null && f.runMin === null && f.finishMin === null && f.manMin === null) return "Give the step a time (load, run, finish or man-minutes) or a rate a day.";
+  if (f.workCenterId === null && f.manMin === null && f.operators + f.helpers === 0) return "Hand work needs its man-minutes, or a crew to count the time on.";
+  if (!(CONFIDENCES as readonly string[]).includes(f.confidence)) return "Confidence is High, Medium or Low.";
+  if (!f.source.trim()) return "Say where the figure comes from (its source).";
+  return null;
 }

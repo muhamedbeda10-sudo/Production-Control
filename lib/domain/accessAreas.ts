@@ -85,8 +85,8 @@ export const ACCESS_AREAS: AccessArea[] = [
     id: "planning",
     title: "Planning",
     hint: "The cutting-plan app inside this one: the week's plan built, nested and accepted — then on the machines, ticked as it is cut (Fab — record).",
-    see: [s("planning", "Planning"), s("cutplan", "Machine plan")],
-    edit: [s("planning.use", "Open Planning — build, nest and accept plans"), s("cutplan.import", "Machine plan — bring in & close")],
+    see: [s("planning", "Planning"), s("cutplan", "Machine plan"), s("capacity", "Capacity")],
+    edit: [s("planning.use", "Open Planning — build, nest and accept plans"), s("cutplan.import", "Machine plan — bring in & close"), s("capacity.manage", "Capacity — edit the setup & save simulations")],
   },
   {
     id: "admin",

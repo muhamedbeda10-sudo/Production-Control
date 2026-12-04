@@ -60,6 +60,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
     name: "Planning",
     perms: [
       { key: "planning.use", label: "Planning — open the planning app", desc: "Open Planning (/planning/): upload the week's plan, build it, generate the nesting, compare the methods and accept a plan, and the plan library. Signed in with this app's own account" },
+      { key: "capacity.manage", label: "Capacity — edit the setup & save simulations", desc: "On Capacity: change the machines' shifts, hours, overtime and availability, the labour pools' man-hours, the items' daily targets and their route steps (times, rates, crew, confidence, source), and save or delete a simulation. Looking at Capacity is its tab" },
       { key: "cutplan.import", label: "Machine plan — bring in & close", desc: "On the Machine plan: bring a plan accepted in Planning onto the machines (or again while nothing is cut on it), and send its actual cuts back to Planning — which closes it; the rest stays backlog for the next plan. Recording the pieces cut is Fabrication's own key" },
     ],
   },

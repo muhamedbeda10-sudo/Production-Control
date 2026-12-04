@@ -2147,9 +2147,10 @@ model CapItem {
 // none: hand work), whose labour it takes, and how long. Steps of one item
 // with the same `seq` are variants of one step: the one for the order's FG,
 // else the kVA band the order's kVA falls in (the highest `kvaFrom` at or
-// below it; below every band, the lowest), else the general one (neither set). Time per unit = setupMin / batchQty + loadMin + runMin +
-// finishMin, or one machine's day / ratePerDay; man-minutes = manMin, else that
-// time × (operators + helpers).
+// below it; below every band, the lowest), else the general one (neither
+// set). Time per unit = loadMin + runMin + finishMin, or one machine's day /
+// ratePerDay; setupMin once for each order on the step's machines (Beda 4 Dec
+// 2026); man-minutes = manMin, else that time × (operators + helpers).
 model CapStep {
   id           Int         @id @default(autoincrement())
   itemId       Int
@@ -2166,7 +2167,6 @@ model CapStep {
   kvaFrom      Float?
   fgCode       String?
   setupMin     Float       @default(0)
-  batchQty     Float       @default(1)
   loadMin      Float?
   runMin       Float?
   finishMin    Float?

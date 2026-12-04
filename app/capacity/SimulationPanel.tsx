@@ -1,0 +1,237 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { CalendarClock, ListOrdered, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
+import { EmptyState, Field, Kpi, KpiStrip, Note, SectionCard } from "@/components/primitives";
+import type { CapItemIn, SimInput, WhatIfOrder } from "@/lib/domain/capacity";
+import type { SimView } from "@/lib/server/capacity";
+import { deleteScenario, readSimulation, saveScenario } from "./actions";
+import { ResourceRow, fmt, lineName, pct } from "./parts";
+
+// Load orders: the open orders (and what-if orders) on the plant from a day
+// for N working days, before they are promised — each one's finish day
+// against its first oven day, what overflows the horizon, the bottleneck.
+// Saving keeps the simulation by name; it changes no order and no plan.
+
+export interface ScenarioRow {
+  id: number;
+  name: string;
+  createdBy: string | null;
+  createdAt: string;
+  input: unknown;
+  result: unknown;
+}
+
+type Msg = { ok: boolean; text: string } | null;
+
+interface Form {
+  tr: boolean;
+  lv: boolean;
+  planWeek: string;
+  urgentOnly: boolean;
+  mos: string;
+  startISO: string;
+  days: string;
+  whatIfFirst: boolean;
+  whatIf: { line: string; code: string; qty: string; kva: string; fg: string }[];
+}
+
+function toInput(f: Form) {
+  return {
+    lines: [...(f.tr ? ["TR"] : []), ...(f.lv ? ["LV"] : [])],
+    planWeek: f.planWeek,
+    urgentOnly: f.urgentOnly,
+    mos: f.mos.split(/[\s,;]+/).filter(Boolean),
+    startISO: f.startISO,
+    days: Number(f.days),
+    whatIfFirst: f.whatIfFirst,
+    whatIf: f.whatIf.map((w) => ({ line: w.line, code: w.code, qty: Number(w.qty), kva: w.kva || null, fg: w.fg || null })),
+  };
+}
+
+function fromInput(i: Partial<SimInput>, today: string): Form {
+  return {
+    tr: i.lines?.includes("TR") ?? true,
+    lv: i.lines?.includes("LV") ?? true,
+    planWeek: i.planWeek ?? "",
+    urgentOnly: !!i.urgentOnly,
+    mos: (i.mos ?? []).join(" "),
+    startISO: i.startISO ?? today,
+    days: String(i.days ?? 6),
+    whatIfFirst: !!i.whatIfFirst,
+    whatIf: (i.whatIf ?? []).map((w: WhatIfOrder) => ({ line: w.line, code: w.code, qty: String(w.qty), kva: w.kva ? String(w.kva) : "", fg: w.fg ?? "" })),
+  };
+}
+
+export function SimulationPanel({ today, items, scenarios, canManage }: { today: string; items: CapItemIn[]; scenarios: ScenarioRow[]; canManage: boolean }) {
+  const router = useRouter();
+  const [form, setForm] = useState<Form>(() => fromInput({}, today));
+  const [sim, setSim] = useState<SimView | null>(null);
+  const [name, setName] = useState("");
+  const [msg, setMsg] = useState<Msg>(null);
+  const [pending, start] = useTransition();
+  const set = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
+  const codes = (line: string) => [...(line === "TR" ? ["TX"] : []), ...items.filter((i) => i.active && i.line === line).map((i) => i.code)];
+
+  function run() {
+    start(async () => {
+      const r = await readSimulation(toInput(form));
+      if (r.ok) { setSim(r.sim); setMsg(null); } else setMsg({ ok: false, text: r.error });
+    });
+  }
+  function save() {
+    start(async () => {
+      const r = await saveScenario(name, toInput(form));
+      setMsg(r.ok ? { ok: true, text: `Saved "${name.trim()}".` } : { ok: false, text: r.error ?? "Failed." });
+      if (r.ok) { setName(""); router.refresh(); }
+    });
+  }
+  function remove(id: number) {
+    start(async () => {
+      const r = await deleteScenario(id);
+      if (!r.ok) setMsg({ ok: false, text: r.error ?? "Failed." });
+      else router.refresh();
+    });
+  }
+
+  return (
+    <div className="space-y-3">
+      <SectionCard icon={ListOrdered} title="What to load" description="Open orders not on hold, the important first, then the urgent, then the plan sheet's order — and what-if orders to test a promise. Nothing is changed.">
+        <div className="flex flex-wrap items-end gap-3">
+          <fieldset className="flex items-center gap-3">
+            <legend className="sr-only">Lines</legend>
+            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.tr} onChange={(e) => set({ tr: e.target.checked })} /> {lineName("TR")}</label>
+            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.lv} onChange={(e) => set({ lv: e.target.checked })} /> {lineName("LV")}</label>
+          </fieldset>
+          <Field label="Start"><input type="date" className="px-2 py-1 text-sm" value={form.startISO} onChange={(e) => set({ startISO: e.target.value })} /></Field>
+          <Field label="Working days" hint="Fridays are off"><input className="w-16 px-2 py-1 text-sm" inputMode="numeric" value={form.days} onChange={(e) => set({ days: e.target.value })} /></Field>
+          <Field label="Plan week" hint="Only orders the plan puts in this week of their month (WEEK 2) — blank for all"><input className="w-24 px-2 py-1 text-sm" value={form.planWeek} onChange={(e) => set({ planWeek: e.target.value })} placeholder="WEEK 2" /></Field>
+          <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.urgentOnly} onChange={(e) => set({ urgentOnly: e.target.checked })} /> Urgent only</label>
+          <Field label="Only these MOs" hint="Blank for every open order" className="min-w-0 flex-[1_1_14rem]">
+            <input className="w-full px-2 py-1 text-sm" value={form.mos} onChange={(e) => set({ mos: e.target.value })} placeholder="SF01/MO/16637 …" />
+          </Field>
+        </div>
+
+        <div className="mt-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold text-muted uppercase tracking-wide">What-if orders</span>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => set({ whatIf: [...form.whatIf, { line: "TR", code: "TX", qty: "10", kva: "", fg: "" }] })}><Plus size={14} /> Add</button>
+            {form.whatIf.length > 0 && <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.whatIfFirst} onChange={(e) => set({ whatIfFirst: e.target.checked })} /> Before the open orders (a rush)</label>}
+          </div>
+          {form.whatIf.map((w, i) => {
+            const put = (p: Partial<Form["whatIf"][number]>) => set({ whatIf: form.whatIf.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+            return (
+              <div key={i} className="flex flex-wrap items-end gap-2">
+                <Field label="Line">
+                  <select className="px-2 py-1 text-sm" value={w.line} onChange={(e) => put({ line: e.target.value, code: codes(e.target.value)[0] ?? "" })}>
+                    <option value="TR">{lineName("TR")}</option><option value="LV">{lineName("LV")}</option>
+                  </select>
+                </Field>
+                <Field label="Item" hint="TX = a whole transformer (its four assemblies and its set)">
+                  <select className="px-2 py-1 text-sm" value={w.code} onChange={(e) => put({ code: e.target.value })}>
+                    {codes(w.line).map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </Field>
+                <Field label="Qty"><input className="w-16 px-2 py-1 text-sm" inputMode="decimal" value={w.qty} onChange={(e) => put({ qty: e.target.value })} /></Field>
+                {w.line === "TR" ? <Field label="kVA"><input className="w-20 px-2 py-1 text-sm" inputMode="decimal" value={w.kva} onChange={(e) => put({ kva: e.target.value })} /></Field>
+                  : <Field label="FG"><input className="w-40 px-2 py-1 text-sm" value={w.fg} onChange={(e) => put({ fg: e.target.value })} placeholder="FG-SUSA-…" /></Field>}
+                <button type="button" className="btn btn-sm btn-ghost" aria-label="Remove the what-if order" onClick={() => set({ whatIf: form.whatIf.filter((_, j) => j !== i) })}><Trash2 size={14} /></button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <button type="button" className="btn btn-sm btn-primary" disabled={pending} onClick={run}>{pending ? "Working…" : "Load them"}</button>
+          {canManage && sim && (
+            <>
+              <input className="px-2 py-1 text-sm min-w-0 flex-[0_1_16rem]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name to save it under" aria-label="Simulation name" />
+              <button type="button" className="btn btn-sm btn-secondary" disabled={pending || !name.trim()} onClick={save}><Save size={14} /> Save</button>
+            </>
+          )}
+        </div>
+        <Note msg={msg} className="mt-2" />
+      </SectionCard>
+
+      {sim && <SimResultView sim={sim} />}
+
+      <SectionCard icon={CalendarClock} title="Saved simulations" description="Open one to load its inputs again — the plant's figures and the orders are read again when it runs.">
+        {scenarios.length === 0 ? <EmptyState compact icon={CalendarClock} title="None saved yet" /> : (
+          <ul className="divide-y">
+            {scenarios.map((s) => {
+              const r = (s.result ?? {}) as Partial<SimView>;
+              return (
+                <li key={s.id} className="py-2 flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-sm min-w-0 break-words">{s.name}</span>
+                  <span className="text-xs text-muted">{s.createdAt.slice(0, 10)}{s.createdBy ? ` · ${s.createdBy}` : ""} · {r.orders?.length ?? 0} orders · {r.late?.length ?? 0} late · {r.overflow?.length ?? 0} past the horizon{r.bottleneck ? ` · bottleneck ${r.bottleneck.label}` : ""}</span>
+                  <span className="ms-auto flex gap-1">
+                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setForm(fromInput((s.input ?? {}) as Partial<SimInput>, today)); setSim(null); }}>Use</button>
+                    {canManage && <button type="button" className="btn btn-sm btn-ghost" aria-label={`Delete ${s.name}`} disabled={pending} onClick={() => remove(s.id)}><Trash2 size={14} /></button>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </SectionCard>
+    </div>
+  );
+}
+
+function SimResultView({ sim }: { sim: SimView }) {
+  const n = Math.max(1, sim.days.length);
+  return (
+    <>
+      <KpiStrip label="The simulation" tight>
+        <Kpi label="Orders" value={sim.orders.length} />
+        <Kpi label="Done in the horizon" value={sim.orders.length - sim.overflow.length} tone="text-ok-fg" sub={`by ${sim.days.at(-1) ?? "—"}`} />
+        <Kpi label="Past the horizon" value={sim.overflow.length} tone={sim.overflow.length ? "text-bad-fg" : ""} />
+        <Kpi label="Late" value={sim.late.length} tone={sim.late.length ? "text-bad-fg" : ""} sub="done after their first oven day in the weekly plans" />
+        <Kpi label="Bottleneck" value={sim.bottleneck ? pct(sim.bottleneck.util) : "—"} sub={sim.bottleneck?.label ?? "nothing loaded"} tone={sim.bottleneck && (sim.bottleneck.util ?? 0) > 1 ? "text-bad-fg" : ""} />
+      </KpiStrip>
+      <SectionCard icon={ListOrdered} title={`Each stage over ${sim.days.length} working days`} description={`${sim.days[0] ?? ""} → ${sim.days.at(-1) ?? ""} (Fridays off)`}>
+        {sim.resources.length === 0 ? <EmptyState compact icon={ListOrdered} title="Nothing to load" hint="No open order passed the filters." /> : (
+          <ul className="divide-y">
+            {sim.resources.map((r) => (
+              <ResourceRow key={r.key} r={r} capHours={r.hoursPerDay * n} bottleneck={r.key === sim.bottleneck?.key}
+                extra={<span>{r.daysNeeded === null ? "no capacity" : `${fmt(r.daysNeeded)} working days of work`}</span>} />
+            ))}
+          </ul>
+        )}
+      </SectionCard>
+      <SectionCard icon={CalendarClock} title="When each order is done" description="The day its last stage reaches it, each stage working the orders in the order above. Late = after its first oven day.">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm border-collapse">
+            <thead>
+              <tr className="text-left text-muted text-xs"><th className="p-1.5">Order</th><th className="p-1.5">Items</th><th className="p-1.5">Done</th><th className="p-1.5">Oven</th><th className="p-1.5 text-right">Bottleneck h</th><th className="p-1.5">State</th></tr>
+            </thead>
+            <tbody>
+              {sim.orders.map((o) => (
+                <tr key={o.ref} className="border-t">
+                  <td className="p-1.5 font-semibold whitespace-nowrap">{o.ref}</td>
+                  <td className="p-1.5 text-xs">{o.items.join(" ")}</td>
+                  <td className="p-1.5 whitespace-nowrap">{o.finishISO ?? "—"}{o.finishDay ? <span className="text-xs text-muted"> · day {o.finishDay}</span> : null}</td>
+                  <td className="p-1.5 whitespace-nowrap">{o.dueISO ?? "—"}</td>
+                  <td className="p-1.5 text-right">{fmt(o.bottleneckHours)}</td>
+                  <td className="p-1.5">
+                    {o.finishDay === null ? <span className="pill pill-bad">No capacity</span> : o.late ? <span className="pill pill-bad">Late</span> : !o.fits ? <span className="pill pill-warn">Past horizon</span> : <span className="pill pill-ok">On time</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </SectionCard>
+      {(sim.warnings.length > 0 || sim.gaps.length > 0 || sim.skipped.length > 0 || sim.noCapacity.length > 0) && (
+        <SectionCard icon={TriangleAlert} title="Notes" description="What the figures above stand on">
+          <ul className="text-sm list-disc ps-5 space-y-0.5">
+            {sim.noCapacity.length > 0 && <li className="text-bad-fg">No capacity known for: {sim.noCapacity.join(", ")} — set it on Setup.</li>}
+            {sim.skipped.length > 0 && <li>Left out, no capacity item for their product: {sim.skipped.join(", ")}</li>}
+            {sim.warnings.map((w) => <li key={w}>{w}</li>)}
+            {sim.gaps.map((g, i) => <li key={i}>{g.ref} {g.item}: {g.why}</li>)}
+          </ul>
+        </SectionCard>
+      )}
+    </>
+  );
+}

@@ -15,7 +15,7 @@ import type { SearchPage } from "./globalSearch";
 
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
-  | "planning" | "orders" | "plans" | "machinePlan"
+  | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
   | "tracking" | "tracker" | "dailyLog" | "closing" | "closed" | "trace"
   | "floor" | "floor3d" | "laser" | "welding" | "shotblast" | "painting" | "delivered"
   | "material" | "shifts" | "attendance" | "stops"
@@ -129,6 +129,8 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
       search: [{ href: plannerHref("/planning/"), label: "Plans" }, { href: plannerHref(NEW_PLAN), label: "New plan" }] }),
     page({ id: "cutplan", href: "/cutplan", label: "Machine plan", icon: "machinePlan", title: "The accepted plan on the machines, ticked as it is cut",
       open: a.canSee("/cutplan"), on: under("/cutplan") }),
+    page({ id: "capacity", href: "/capacity", label: "Capacity", icon: "capacity", title: "What each stage can make a day, the bottleneck, and orders loaded before promising",
+      open: a.canSee("/capacity"), on: under("/capacity") }),
   ];
 
   // ---- Tracking. The Plan Tracker is a screen per line on one route, each switched on and off apart:
