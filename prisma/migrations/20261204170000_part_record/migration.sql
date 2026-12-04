@@ -11,7 +11,7 @@ CREATE TABLE "PartRecord" (
     "model" TEXT NOT NULL,
     "mo" TEXT NOT NULL DEFAULT '',
     "item" TEXT NOT NULL,
-    "part" TEXT NOT NULL,
+    "part" TEXT,
     "qty" INTEGER NOT NULL,
     "kind" TEXT NOT NULL DEFAULT 'good',
     "source" TEXT NOT NULL,

@@ -12,7 +12,7 @@ import { isItem, stageItemError } from "@/lib/domain/constants";
 import { isOnHold } from "@/lib/domain/hold";
 import { parseISODate, toISODate } from "@/lib/domain/dates";
 import {
-  carryFromReplaced, carryPieces, completeUnits, creditedUnits, dailyLogDelta, donePcs, orderKey, planLines, planMachineCode, readCarriedLogged, unitKey,
+  carryFromReplaced, carryPieces, completeUnits, creditedUnits, dailyLogDelta, donePcs, itemKey, orderKey, planLines, planMachineCode, readCarriedLogged, unitKey,
   type PlannerPlan,
 } from "@/lib/domain/cutPlan";
 
@@ -125,7 +125,7 @@ export async function importPlannerPlan(path: string, by: string | null): Promis
       carry = carryFromReplaced(older.map((o) => ({
         lines: olderLines.filter((l) => l.cutPlanId === o.id),
         credited: credited.get(o.id),
-        logged: new Map(logged.filter((r) => r.cutPlanId === o.id).map((r) => [unitKey({ model: "", mo: r.mo ?? "", item: r.item }), r._sum.qty ?? 0])),
+        logged: new Map(logged.filter((r) => r.cutPlanId === o.id).map((r) => [itemKey(r.mo ?? "", r.item), r._sum.qty ?? 0])),
         carriedLogged: readCarriedLogged(o.carriedLogged),
       })));
     }
@@ -204,7 +204,7 @@ type Db = Prisma.TransactionClient | typeof prisma;
 async function recordedSince(mos: string[], since: Date): Promise<Map<string, number>> {
   if (mos.length === 0) return new Map();
   const rows = await prisma.handoverEntry.groupBy({ by: ["mo", "item"], where: { dept: "Cut", mo: { in: mos }, date: { gte: since } }, _sum: { qty: true } });
-  return new Map(rows.map((r) => [`${r.mo}|${r.item}`, r._sum.qty ?? 0]));
+  return new Map(rows.map((r) => [itemKey(r.mo ?? "", r.item), r._sum.qty ?? 0]));
 }
 
 /** Where each order's item stands for the Daily log, as its write counts it:
@@ -240,7 +240,7 @@ async function dailyLogStanding(db: Db, mos: string[]): Promise<Map<string, { co
   const recorded = new Map<string, { date: Date; qty: number }[]>();
   for (const r of rows) {
     if (r.cutPlanId !== null && !plans.has(r.cutPlanId)) continue;
-    const k = unitKey({ model: "", mo: r.mo ?? "", item: r.item });
+    const k = itemKey(r.mo ?? "", r.item);
     recorded.set(k, [...(recorded.get(k) ?? []), { date: r.date, qty: r._sum.qty ?? 0 }]);
   }
   const inherited = new Map<string, number>();
@@ -346,9 +346,8 @@ export async function getMachinePlan(planId?: number | null): Promise<MachinePla
   ]);
   const reg = new Map(registry.map((r) => [r.mo, r]));
   const orders = [...completeUnits(lines)].map(([key, o]) => {
-    const k = `${o.mo}|${o.item}`;
-    const st = standing.get(k);
-    const rec = !o.mo ? 0 : cp.active ? st?.recorded ?? 0 : closedRecorded.get(`${o.mo}|${o.item.toUpperCase()}`) ?? 0;
+    const st = standing.get(key);
+    const rec = !o.mo ? 0 : cp.active ? st?.recorded ?? 0 : closedRecorded.get(key) ?? 0;
     const r = reg.get(o.mo);
     // the units the Daily log is to take and does not hold yet (an order on hold waits; LV is not written from here)
     const loggable = cp.active && !!r && r.line !== "LV" && !isOnHold(r) && cutLogsItem(o.item);
@@ -409,7 +408,7 @@ async function syncDailyLog(
   if (!order) return { logged: 0, logNote: `${o.mo} is not in the Orders Registry — the Daily log is not written for it.` };
   // LV is not written from the machine plan: its panels are recorded stage by stage on the LV sheet
   if (order.line === "LV") return { logged: 0, logNote: `${o.mo} is an LV order — the Daily log is not written from the machine plan.` };
-  const st = (await dailyLogStanding(tx, [o.mo])).get(`${o.mo}|${o.item}`);
+  const st = (await dailyLogStanding(tx, [o.mo])).get(itemKey(o.mo, o.item));
   if (!st) return { logged: 0 };
 
   if (o.corrected) {
@@ -419,7 +418,7 @@ async function syncDailyLog(
       where: { mo: o.mo, item: o.item, cutPlan: { active: true } },
       select: { id: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, cutPcs: true, carriedPcs: true },
     });
-    const before = completeUnits(sib.map((s) => (s.id === fix.lineId ? { ...s, cutPcs: fix.cutPcsBefore } : s))).get(`${o.mo}|${o.item}`)?.complete ?? 0;
+    const before = completeUnits(sib.map((s) => (s.id === fix.lineId ? { ...s, cutPcs: fix.cutPcsBefore } : s))).get(itemKey(o.mo, o.item))?.complete ?? 0;
     const undone = Math.floor(before) - Math.floor(st.complete);
     // never more than the Daily log holds beyond what is still complete, nor than this plan's own rows hold
     const mine = { source: "cutplan", cutPlanId: o.plan.id };
@@ -508,7 +507,7 @@ export async function syncPlanDailyLog(cutPlanId: number, by: string | null): Pr
     select: { machineId: true, mo: true, item: true },
   });
   const lastMachine = new Map<string, number | null>();
-  for (const r of recs) if (!lastMachine.has(`${r.mo}|${r.item}`)) lastMachine.set(`${r.mo}|${r.item}`, r.machineId);
+  for (const r of recs) if (!lastMachine.has(itemKey(r.mo, r.item))) lastMachine.set(itemKey(r.mo, r.item), r.machineId);
   const slot = await getRecordingSlot();
   const planNo = await planNoFor(slot.date);
   let logged = 0;
@@ -517,7 +516,7 @@ export async function syncPlanDailyLog(cutPlanId: number, by: string | null): Pr
     try {
       const r = await prisma.$transaction(async (tx) => {
         await lockOrders(tx, [o.mo]);
-        return syncDailyLog(tx, { mo: o.mo, item: o.item, machineId: lastMachine.get(`${o.mo}|${o.item}`) ?? null, plan, by, slot, planNo });
+        return syncDailyLog(tx, { mo: o.mo, item: o.item, machineId: lastMachine.get(itemKey(o.mo, o.item)) ?? null, plan, by, slot, planNo });
       }, { timeout: 30_000 });
       logged += r.logged;
       if (r.logNote) notes.push(r.logNote);

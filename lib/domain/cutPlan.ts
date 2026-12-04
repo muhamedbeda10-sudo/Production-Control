@@ -157,9 +157,13 @@ export const lineStateOf = (l: { qtyPcs: number; cutPcs: number; carriedPcs?: nu
 /** The order key of a line: its MO, or its BOM when it has none. */
 export const orderKey = (l: { model: string; mo: string }): string => l.mo || `BOM:${l.model}`;
 
-/** The key of an order's item — what completeUnits, Planning's credited
- *  units and a plan's carried Daily log units are all keyed by. */
-export const unitKey = (l: { model: string; mo: string; item: string }): string => `${orderKey(l)}|${l.item.toUpperCase()}`;
+/** The key of an order's item (the item upper-cased) — what completeUnits,
+ *  Planning's credited units, the Daily log's standing and a plan's carried
+ *  Daily log units are all keyed by. */
+export const itemKey = (order: string, item: string): string => `${order}|${item.toUpperCase()}`;
+
+/** itemKey of a line's order (its MO, or its BOM when it has none). */
+export const unitKey = (l: { model: string; mo: string; item: string }): string => itemKey(orderKey(l), l.item);
 
 /** The key of one part of an order's item (leftover and carried pieces). */
 export const partKey = (l: { model: string; mo: string; item: string; part: string }): string => `${unitKey(l)}|${l.part}`;

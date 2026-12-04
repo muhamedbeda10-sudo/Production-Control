@@ -2241,17 +2241,18 @@ model PartRecord {
   id            Int          @id @default(autoincrement())
   date          DateTime // the factory day it was made on (UTC midnight)
   at            DateTime     @default(now())
-  stage         String // Cut | Press | Bend
+  stage         String // Cut | Press | Bend | Weld | ShotBlast | Paint (spec #124 decision 8; phase 1 writes Cut)
   line          String       @default("TR") // TR | LV
   machineId     Int?
   machine       Machine?     @relation(fields: [machineId], references: [id], onDelete: SetNull)
   model         String // the BOM
   mo            String       @default("")
   item          String // the assembly (CF, TC, TN, CB…) or the LV product's kit
-  part          String // the part as the plan or the BOM names it
+  part          String? // the part as the plan or the BOM names it; empty for a unit record (welding on)
   qty           Int // pieces; below 0 = a correction
   // good = made right; reject = scrapped (back to what's left); repair = made
-  // and waiting on a repair (not done); repaired = a repair finished (done)
+  // and waiting on a repair (not done); repaired = a repair finished (done);
+  // returned = sent back from a later stage (back to what's left)
   kind          String       @default("good")
   source        String // planLine | planSheet | operatorNest | part | migrated
   cutPlanLineId Int?
