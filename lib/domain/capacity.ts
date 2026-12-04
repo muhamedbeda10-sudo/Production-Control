@@ -688,11 +688,12 @@ export function parseMix(raw: unknown, kvaRaw: unknown): { mix: MixLine[] | null
   const mix: MixLine[] = [];
   for (const m of raw.slice(0, 100) as Record<string, unknown>[]) {
     if (!m || typeof m !== "object") return "Invalid mix.";
-    const code = String(m.code ?? "");
+    const code = String(m.code ?? "").trim().toUpperCase();
     const qty = readCapNumber(String(m.qty ?? ""), 0, 100000) ?? 0;
     if (Number.isNaN(qty)) return `${code} a day: a number from 0 to 100000.`;
     const line = String(m.line ?? "");
-    mix.push({ line, code, qty, kva: line === "TR" && kva !== null ? kva : parseKva(m.kva as string | number | null), fg: m.fg ? String(m.fg) : null });
+    const itemKva = line === "TR" && kva !== null ? kva : parseKva(m.kva as string | number | null);
+    for (const c of unitSteps(line, code)) mix.push({ line, code: c, qty, kva: itemKva, fg: m.fg ? String(m.fg) : null });
   }
   return { mix, kva };
 }
@@ -721,13 +722,18 @@ export function parseSimInput(raw: unknown, todayISO: string): SimInput | string
   return { lines, planWeek, urgentOnly: o.urgentOnly === true, mos, whatIf, whatIfFirst: o.whatIfFirst === true, startISO, days };
 }
 
+/** A whole transformer (TX, or TR) is its four assemblies and its set; any other item is itself. */
+const TX_STEPS = ["CF", "TC", "TN", "CB", "SET"] as const;
+export function unitSteps(line: string, code: string): readonly string[] {
+  return line === "TR" && (code === "TX" || code === "TR") ? TX_STEPS : [code];
+}
+
 /** The demands of what-if orders: a transformer is its four assemblies and its set. */
 export function whatIfDemands(w: WhatIfOrder[]): CapDemand[] {
   return w.flatMap((x, i) => {
     const ref = `What-if ${i + 1}`;
-    if (x.line === "TR" && (x.code === "TX" || x.code === "TR"))
-      return ["CF", "TC", "TN", "CB", "SET"].map((code) => ({ ref, line: "TR", code, kva: x.kva, fg: null, qty: x.qty }));
-    return [{ ref, line: x.line, code: x.code, kva: x.kva, fg: x.fg, qty: x.qty }];
+    const whole = unitSteps(x.line, x.code).length > 1;
+    return unitSteps(x.line, x.code).map((code) => ({ ref, line: x.line, code, kva: x.kva, fg: whole ? null : x.fg, qty: x.qty }));
   });
 }
 

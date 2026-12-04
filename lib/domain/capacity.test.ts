@@ -230,6 +230,10 @@ describe("parseMix", () => {
     expect(parseMix(null, "")).toEqual({ mix: null, kva: null });
     expect(parseMix([{ line: "TR", code: "TN", qty: "x" }], null)).toMatch(/TN a day/);
   });
+  it("takes a whole transformer as its steps, and codes in any case", () => {
+    const m = parseMix([{ line: "TR", code: "tx", qty: 30 }, { line: "LV", code: " uss ", qty: 10 }], 630);
+    expect(typeof m !== "string" && m.mix?.map((x) => `${x.code}:${x.qty}:${x.kva}`)).toEqual(["CF:30:630", "TC:30:630", "TN:30:630", "CB:30:630", "SET:30:630", "USS:10:null"]);
+  });
 });
 
 describe("lvOrderDemand", () => {
