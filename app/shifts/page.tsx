@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser, hasPerm, guardTab } from "@/lib/server/auth";
 import { shiftPermKey } from "@/lib/domain/permissions";
 import { ROSTER_DEPTS } from "@/lib/domain/shifts";
-import { factoryDayISO, parseISODate } from "@/lib/domain/dates";
+import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
 import { getShiftHistory } from "@/lib/server/shifts";
 import { getDeptAttendanceDay } from "@/lib/server/deptAttendance";
 import { getDowntimeDay } from "@/lib/server/downtime";
@@ -34,8 +34,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
 
   const sp = await searchParams;
   const today = factoryDayISO(new Date());
-  const requestedDay = sp.day?.trim() ?? today;
-  const day = parseISODate(requestedDay) && requestedDay <= today ? requestedDay : today;
+  const day = pastDayOr(sp.day, today);
   const view: WorkspaceTab = sp.view === "downtime" ? "downtime" : "attendance";
   const filter = parseRosterFilter(sp.sec);
 

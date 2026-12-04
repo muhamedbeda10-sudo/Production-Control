@@ -71,6 +71,8 @@ export const TABS: TabDef[] = [
   { id: TRACKER_LV_TAB, label: "Plan Tracker — LV Panels", paths: ["/tracker"], line: "LV" },
   { id: TRACKER_LV_CLOSEOUT_TAB, label: "LV Plan Tracker — the Closed column", paths: [] },
   { id: "handover", label: "Daily log", paths: ["/handover"] },
+  // the management's daily production report (spec #130), a view of the Daily log page
+  { id: "report.daily", label: "Daily production report", paths: ["/dashboards/daily"] },
 
   { id: "orders", label: "Orders Registry", paths: ["/orders", "/import"] },
   { id: "history", label: "Change history", paths: ["/admin/history"] },
@@ -90,6 +92,8 @@ export const TABS: TabDef[] = [
 export const TAB_KEYS: Readonly<Record<string, string>> = {
   // the planner builds and accepts the cutting plans: shown only to whom is ticked for it
   planning: "planning.use",
+  // every order of both lines, downloadable: shown only to whom is ticked for it
+  "report.daily": "reports.daily",
 };
 
 /** The screens hidden from someone: those switched off for them, and the keyed

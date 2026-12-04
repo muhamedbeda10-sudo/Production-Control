@@ -4,8 +4,9 @@ import { holdView, type HoldView } from "@/lib/domain/hold";
 import { prisma } from "@/lib/db";
 import { loadMasterOrders } from "./loads";
 import { closedOf } from "./closeoutClosings";
-import { ITEMS, applicableItems, isPaintExempt, itemEligible, ospOf, parseExcludedItems, type Item } from "@/lib/domain/constants";
+import { ITEMS, applicableItems, itemEligible, ospOf, parseExcludedItems, type Item } from "@/lib/domain/constants";
 import { shownStageTotal } from "@/lib/domain/trackerEdit";
+import { trCompleteOf, trSetsOf } from "@/lib/domain/trackerSets";
 
 // Plan Tracker on the MONTHLY registry: one row per MO. Progress is GLOBAL —
 // setup balances plus every logged output, regardless of week — capped at the
@@ -77,8 +78,6 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
     const excluded = parseExcludedItems(o.excludedItems);
     const items = {} as MasterTrackerRow["items"];
     const applicable = closed ? applicableItems(o) : [];
-    let welded = Infinity;
-    let complete = Infinity;
     for (const it of ITEMS) {
       const cap = (v: number) => shownStageTotal(v, o.planQty);
       const osp = ospOf(o, it);
@@ -90,14 +89,10 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
       const eligible = itemEligible(it, o); // AR/MB when the KVA/rating rule matches, or the planner forced them on
       const isExcluded = excluded.has(it);
       items[it] = { cut, weld, paint, shp, delivered, osp, excluded: isExcluded, eligible, ...(closed ? { closeoutClosed: applicable.includes(it) ? closed(o.mo, it) : 0 } : {}) };
-      // a component gates completion only when the order needs it and it isn't N/A
-      if (!eligible || isExcluded) continue;
-      welded = Math.min(welded, cap(weld + osp));
-      // final stage = SHOT BLAST for the paint-exempt core (CF), Painting otherwise
-      complete = Math.min(complete, cap((isPaintExempt(it) ? shp : paint) + osp));
     }
-    if (!Number.isFinite(welded)) welded = 0;
-    if (!Number.isFinite(complete)) complete = 0;
+    // a component gates the sets only when the order needs it and it isn't N/A (lib/domain/trackerSets.ts)
+    const welded = trSetsOf(o, (it) => g(o.mo, "Welding", it));
+    const complete = trCompleteOf(o, (dept, it) => g(o.mo, dept, it));
     return {
       mo: o.mo,
       bom: o.bom,
