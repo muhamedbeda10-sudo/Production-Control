@@ -250,7 +250,7 @@ export async function recordLvPhotoOutput(formData: FormData): Promise<Result> {
       await lockOrders(tx, mos);
       // the day still holds what the photo's read found, or someone saved the same sheet meanwhile
       // (a row naming one MO is judged on that order, one naming a BOM on the BOM's orders)
-      await assertDayHolds(tx, formData.get("dayScope") === "mo" && mos.length === 1 ? { dayISO, dept: stage, item: LV_ITEM, mo: mos[0] } : { dayISO, dept: stage, item: LV_ITEM, bom, mos }, dayHolds);
+      await assertDayHolds(tx, formData.get("dayScope") === "mo" && mos.length === 1 ? { dayISO, dept: stage, item: LV_ITEM, mo: mos[0] } : { dayISO, dept: stage, item: LV_ITEM, bom, mos }, dayHolds, shift);
       const rows: (NonNullable<Awaited<ReturnType<typeof readLvUnit>>> & { mo: string })[] = [];
       for (const mo of await fillOrderedMos(tx, mos)) {
         const cur = await readLvUnit(tx, mo);
@@ -353,7 +353,7 @@ export async function recordLvSheetOutput(formData: FormData): Promise<Result> {
     await prisma.$transaction(async (tx) => {
       await lockOrder(tx, mo);
       // the day still holds what the report's read found, or someone saved the same report meanwhile
-      await assertDayHolds(tx, { dayISO, dept: stage, item, mo }, dayHolds);
+      await assertDayHolds(tx, { dayISO, dept: stage, item, mo }, dayHolds, shift);
       const cur = await readLvUnit(tx, mo);
       if (!cur) throw new LvRefused(`${mo} is not an LV panel order — read the sheet again.`);
       if (cur.hold.onHold) throw new LvRefused(holdRefusal(mo));

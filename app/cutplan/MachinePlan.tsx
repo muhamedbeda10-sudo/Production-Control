@@ -234,7 +234,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
             </>
           )}
 
-          <OrdersPanel data={data} onSync={canRecord && editable && plan ? () => run(() => withPickedShift(fd({ planId: String(plan.id) }), bringUnitsToDailyLog)) : undefined} pending={pending} />
+          <OrdersPanel data={data} onSync={canRecord && editable && plan ? () => run(() => bringUnitsToDailyLog(fd({ planId: String(plan.id) }))) : undefined} pending={pending} />
         </>
       )}
 

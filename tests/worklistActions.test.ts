@@ -890,7 +890,7 @@ describe("an import's line that only tops its day up is judged under the order's
     expect(h.lockOrder).toHaveBeenCalledWith(expect.anything(), "MO-1");
     expect(h.prisma.handoverEntry.aggregate).toHaveBeenCalledWith({
       _sum: { qty: true },
-      where: { date: { gte: new Date(`${DATE}T00:00:00.000Z`), lt: new Date("2026-07-23T00:00:00.000Z") }, dept: "Cut", item: "CF", mo: "MO-1" },
+      where: { date: { gte: new Date(`${DATE}T00:00:00.000Z`), lt: new Date("2026-07-23T00:00:00.000Z") }, dept: "Cut", item: "CF", shift: "S9", mo: "MO-1" },
     });
     expect(txWrites).toEqual([expect.objectContaining({ qty: 2, source: "sheet", note: "read from the daily report (Excel), checked before saving · the day already held 3: 2 of the report's 5 added" })]);
   });

@@ -493,7 +493,7 @@ export async function recordPlanCut(opts: { lineId: number; qty: number; sheets?
  *  that waited (an order on hold since released, a chain check since
  *  passed). Only adds; each order's item on its own, so one that still
  *  cannot go is said and the rest go. */
-export async function syncPlanDailyLog(cutPlanId: number, by: string | null, shift: string): Promise<{ logged: number; notes: string[] }> {
+export async function syncPlanDailyLog(cutPlanId: number, by: string | null): Promise<{ logged: number; notes: string[] }> {
   const data = await getMachinePlan(cutPlanId);
   const plan = data.plan?.id === cutPlanId ? data.plan : null;
   if (!plan) throw new UserError("That plan is no longer here — reload the page.");
@@ -508,7 +508,8 @@ export async function syncPlanDailyLog(cutPlanId: number, by: string | null, shi
   });
   const lastMachine = new Map<string, number | null>();
   for (const r of recs) if (!lastMachine.has(itemKey(r.mo, r.item))) lastMachine.set(itemKey(r.mo, r.item), r.machineId);
-  const slot = { ...(await getRecordingSlot()), shift };
+  // units that waited were made over earlier shifts: the catch-up carries none
+  const slot = await getRecordingSlot();
   const planNo = await planNoFor(slot.date);
   let logged = 0;
   const notes: string[] = [];

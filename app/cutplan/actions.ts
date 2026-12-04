@@ -98,11 +98,9 @@ export async function bringUnitsToDailyLog(fd: FormData): Promise<CutPlanActionR
   const guard = await requirePerm(RECORD);
   if (guard.error) return { ok: false, error: guard.error };
   const id = idOf(fd, "planId");
-  const shift = recordShift(fd.get("shift"));
   if (!id) return { ok: false, error: "Invalid plan." };
-  if (!shift) return { ok: false, error: SHIFT_REQUIRED };
   try {
-    const r = await syncPlanDailyLog(id, guard.user?.name ?? null, shift);
+    const r = await syncPlanDailyLog(id, guard.user?.name ?? null);
     refresh();
     const head = r.logged ? `${loggedText(r.logged)}.` : "The Daily log already holds every complete unit.";
     return { ok: true, message: [head, ...r.notes].join(" · ") };

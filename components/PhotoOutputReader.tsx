@@ -18,7 +18,8 @@ import { fileSha256 } from "@/lib/fileHash";
 import { savePhotoOutput, type PhotoSaveResult } from "@/app/tracker/photoActions";
 import { getDayRecorded } from "@/app/tracker/importGuardActions";
 import type { Ahead } from "@/lib/domain/groupSpread";
-import { ShiftPicker, currentShift } from "@/components/ShiftPicker";
+import { ShiftPicker, useShift } from "@/components/ShiftPicker";
+import { recordShift } from "@/lib/domain/recordingSlot";
 
 // The Plan Tracker's "Read a photo" — the transformers' sheet and the LV
 // panels' alike: a department's production sheet photographed (or picked from
@@ -140,6 +141,9 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
   // what the Daily log already holds on the sheets' days (each day read once it is picked); "add on top"
   // of it; the rows this popup's saves made of the photos
   const [recorded, setRecorded] = useState<{ days: string[]; rows: DayRecordedRow[] }>({ days: [], rows: [] });
+  // the shift the rows go on: what the day holds is read on it alone (a night sheet is not the day shift's)
+  const shift = useShift();
+  const pickedShift = shift ? recordShift(shift) : undefined;
   const [onTop, setOnTop] = useState(false);
   const [importIds, setImportIds] = useState<(number | null)[]>([]);
 
@@ -249,7 +253,7 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
     const scope = scopeOf(r);
     return scope ? [{ scope, qty: r.qty }] : [];
   });
-  const ups: Map<string, TopUp> = topUpLines(upLines, savedLines, (sc) => recordedOn(recorded.rows, sc), onDay);
+  const ups: Map<string, TopUp> = topUpLines(upLines, savedLines, (sc) => recordedOn(recorded.rows, sc, pickedShift), onDay);
   const heldN = upLines.filter((l) => (ups.get(l.key)?.held ?? 0) > 0).length;
   const fullN = upLines.filter((l) => (ups.get(l.key)?.held ?? 0) > 0 && ups.get(l.key)?.add === 0).length;
   const files = answer?.files ?? [];
@@ -265,7 +269,7 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
         line,
         {
           onDay,
-          shift: currentShift() ?? undefined,
+          shift: shift ?? undefined,
           files: files.map((f, i) => ({ sha256: f.sha256, name: f.name, size: f.size, importId: importIds[i] ?? null })),
           // the rows already saved from this popup: part of the sheets' totals, already in the days' figures
           done: rows.filter((r) => r.saved).map((r) => ({ target: r.target, item: r.item, dept: sheetOf(r).dept, qty: r.qty, dayISO: sheetOf(r).day })),

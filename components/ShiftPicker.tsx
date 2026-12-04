@@ -2,31 +2,39 @@
 
 import { useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
-import { factoryDayISO } from "@/lib/domain/dates";
 import { recordsShift, type ShiftName } from "@/lib/domain/recordingSlot";
 
 // The shift every production record carries (spec #130): the supervisor picks
-// Day or Night once, and this device keeps it for the rest of the factory day
-// (a new day asks again). One store for every recording screen, so the pick on
-// the Floor holds on the tracker and the machine plan too. The server refuses
-// a record without one (lib/server/stageSlot.ts pickedShift).
+// Day or Night, and this device keeps the pick for PICK_HOURS — less than a
+// shift, so a shared tablet asks again before the next shift's records can go
+// on the last one's. One store for every recording screen, so the pick on the
+// Floor holds on the tracker and the machine plan too. The server refuses a
+// record without one (lib/server/stageSlot.ts pickedShift).
 
 const KEY = "recordShift";
+/** How long a pick holds on the device. */
+export const PICK_HOURS = 8;
 const listeners = new Set<() => void>();
 const subscribe = (cb: () => void) => {
   listeners.add(cb);
+  // a pick that runs out says so on screen without a click: checked each minute and on coming back
+  const tick = window.setInterval(cb, 60_000);
   window.addEventListener("storage", cb);
+  window.addEventListener("focus", cb);
   return () => {
     listeners.delete(cb);
+    window.clearInterval(tick);
     window.removeEventListener("storage", cb);
+    window.removeEventListener("focus", cb);
   };
 };
 
-/** The shift picked on this device today, or null. */
+/** The shift picked on this device within the last PICK_HOURS, or null. */
 export function currentShift(): ShiftName | null {
   try {
-    const [day, shift] = (localStorage.getItem(KEY) ?? "").split("|");
-    return day === factoryDayISO(new Date()) && (shift === "day" || shift === "night") ? shift : null;
+    const [at, shift] = (localStorage.getItem(KEY) ?? "").split("|");
+    const age = Date.now() - Number(at);
+    return age >= 0 && age < PICK_HOURS * 3_600_000 && (shift === "day" || shift === "night") ? shift : null;
   } catch {
     return null;
   }
@@ -34,7 +42,7 @@ export function currentShift(): ShiftName | null {
 
 function setShift(shift: ShiftName) {
   try {
-    localStorage.setItem(KEY, `${factoryDayISO(new Date())}|${shift}`);
+    localStorage.setItem(KEY, `${Date.now()}|${shift}`);
   } catch {}
   listeners.forEach((l) => l());
 }

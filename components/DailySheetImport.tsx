@@ -23,7 +23,8 @@ import { placeDaily, retypeLine, setOff, stuckGids, type DailyGroup, type DailyG
 import { recordedOn, topUpLines, topUpWords, type DayRecordedRow, type PriorImport, type TopUp, type TopUpLine } from "@/lib/domain/importGuard";
 import { saveDailySheet, type SheetSaveResult } from "@/app/tracker/sheetActions";
 import { getDayRecorded } from "@/app/tracker/importGuardActions";
-import { ShiftPicker, currentShift } from "@/components/ShiftPicker";
+import { ShiftPicker, useShift } from "@/components/ShiftPicker";
+import { recordShift } from "@/lib/domain/recordingSlot";
 
 
 const DAILY_APP_STEPS = ["Opening the workbook", "Reading the lines"];
@@ -98,6 +99,9 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
   const [saving, startSave] = useTransition();
   // what the Daily log already holds on the day shown; "add on top" of it; the row this popup's save made of the file
   const [recorded, setRecorded] = useState<{ dayISO: string; rows: DayRecordedRow[] } | null>(null);
+  // the shift the lines go on: what the day holds is read on it alone (a night report is not the day shift's)
+  const shift = useShift();
+  const pickedShift = shift ? recordShift(shift) : undefined;
   const [onTop, setOnTop] = useState(false);
   const [importId, setImportId] = useState<number | null>(null);
 
@@ -219,7 +223,7 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
     ...tr.filter((r) => r.saved).map((r) => ({ scope: dailyTrScope(r, orders.tr, day), qty: r.qty })),
     ...lv.filter((r) => r.saved).map((r) => ({ scope: dailyLvScope(r, orders.lv, day), qty: r.qty })),
   ].filter((d): d is Pick<TopUpLine, "scope" | "qty"> => d.scope !== null);
-  const ups = dayRows ? topUpLines(upLines, savedLines, (sc) => recordedOn(dayRows, sc), onDay) : new Map<string, TopUp>();
+  const ups = dayRows ? topUpLines(upLines, savedLines, (sc) => recordedOn(dayRows, sc, pickedShift), onDay) : new Map<string, TopUp>();
   const heldN = upLines.filter((l) => (ups.get(l.key)?.held ?? 0) > 0).length;
   const fullN = upLines.filter((l) => (ups.get(l.key)?.held ?? 0) > 0 && ups.get(l.key)?.add === 0).length;
   const upWords = (key: string, qty: number) => topUpWords(qty, ups.get(key), onDay);
@@ -261,7 +265,7 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
         attendance: attReady.map((a) => ({ key: a.key, dept: a.dept, roster: a.roster, present: a.present, absent: a.absent, overtime: a.overtime })),
         file: answer?.file ? { sha256: answer.file.sha256, name: answer.file.name, size: answer.file.size, importId } : undefined,
         onDay,
-        shift: currentShift() ?? undefined,
+        shift: shift ?? undefined,
         // the lines already saved from this popup: part of the report's totals, already in the day's figures
         done: {
           tr: tr.filter((r) => r.saved).map((r) => ({ mo: r.mo, item: r.item, dept: r.dept, qty: r.qty })),

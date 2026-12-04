@@ -174,7 +174,7 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
       if (dayHolds !== null) {
         // an import's top-up: the day still holds what the import read, or someone saved the same report meanwhile
         await lockOrder(tx, mo);
-        await assertDayHolds(tx, { dayISO, dept, item, mo }, dayHolds);
+        await assertDayHolds(tx, { dayISO, dept, item, mo }, dayHolds, shift);
       }
       await recheckChainLocked(tx, { dept, bom, mo, item, qty });
       const ledger = await tx.handoverEntry.create({
@@ -429,7 +429,7 @@ export async function recordGroupOutput(formData: FormData): Promise<RecordResul
       // no longer there
       await lockOrders(tx, list.map((m) => m.mo));
       // a photo's top-up: the day still holds what the photo's read found
-      if (dayHolds !== null) await assertDayHolds(tx, { dayISO: toISODate(today), dept, item, bom, mos }, dayHolds);
+      if (dayHolds !== null) await assertDayHolds(tx, { dayISO: toISODate(today), dept, item, bom, mos }, dayHolds, shift);
       const held = await loadGroupMembers(bom, item, mos, tx);
       if (!held) throw new ChainRefused(`An MO in the group is not on ${bom} any more — refresh the page.`);
       // a typed total is a difference from the group's total: it only stands while that total does

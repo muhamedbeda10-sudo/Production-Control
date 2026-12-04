@@ -120,7 +120,7 @@ export async function savePhotoOutput(rows: PhotoSaveRow[], lineIn: PhotoLine = 
     return t && parseISODate(dayISO) && Number.isFinite(qty) && qty > 0 ? [{ scope: photoScope(t, dayISO, photoDept(d?.dept, line), line === "LV" ? "" : photoItem(d?.item), line), qty }] : [];
   });
   const recorded = await dayRecordedRows([...good.map((r) => r.dayISO), ...doneLines.map((d) => d.scope.dayISO)]);
-  const topUp = createTopUp(good.map(lineOf), doneLines, (sc) => recordedOn(recorded, sc), onDay);
+  const topUp = createTopUp(good.map(lineOf), doneLines, (sc) => recordedOn(recorded, sc, shift), onDay);
 
   const results: PhotoSaveResult[] = [];
   for (const r of checked) {

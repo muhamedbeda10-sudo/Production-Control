@@ -51,8 +51,9 @@ const TR_ORDERS = [{ mo: "MO-1", bom: "B1", kva: "500", required: 10, onHold: fa
 const LV_ORDERS = [{ mo: "LV-1", bom: "LVB", kva: null, required: 5, onHold: false, parts: [] }];
 
 /** What the Daily log already holds, as the day's groupBy hands it back. */
-const dayHolds = (rows: { dept: string; item: string; mo: string; bom: string; qty: number; day?: string }[]) =>
-  h.prisma.handoverEntry.groupBy.mockResolvedValue(rows.map((r) => ({ date: new Date(`${r.day ?? DAY}T00:00:00.000Z`), dept: r.dept, item: r.item, mo: r.mo, bom: r.bom, _sum: { qty: r.qty } })));
+/** What the Daily log holds on the day — on the day shift, unless a row says another. */
+const dayHolds = (rows: { dept: string; item: string; mo: string; bom: string; qty: number; day?: string; shift?: string | null }[]) =>
+  h.prisma.handoverEntry.groupBy.mockResolvedValue(rows.map((r) => ({ date: new Date(`${r.day ?? DAY}T00:00:00.000Z`), dept: r.dept, item: r.item, mo: r.mo, bom: r.bom, shift: r.shift === undefined ? "S9" : r.shift, _sum: { qty: r.qty } })));
 /** An earlier save from this very file. */
 const savedBefore = (o: Record<string, unknown> = {}) =>
   h.prisma.importFile.findMany.mockImplementation(async (q: { where: { sha256?: { in: string[] }; id?: unknown; byId?: number } }) =>
@@ -105,6 +106,13 @@ describe("the daily report's Save", () => {
     expect(h.recordOutput).not.toHaveBeenCalled();
     expect(h.recordLvSheetOutput).not.toHaveBeenCalled();
     expect(h.prisma.importFile.create).not.toHaveBeenCalled();
+  });
+
+  it("reads what the day holds on the shift picked alone: the night's report is not the day shift's (spec #130)", async () => {
+    dayHolds([{ dept: "Cut", item: "CF", mo: "MO-1", bom: "B1", qty: 5 }]);
+    const r = await save({ shift: "night", tr: [tr[0]], lv: [] });
+    expect(r.results).toEqual([{ key: "t1", ok: true, added: 5 }]);
+    expect(sent(h.recordOutput)).toMatchObject({ qty: "5", dayHolds: "0", shift: "S11" });
   });
 
   it("adds only what the day does not hold yet, and the row says so", async () => {

@@ -356,7 +356,7 @@ describe("an import's line that only tops its day up is judged under the order's
     // the lock, then the day's figure, then the order — nothing is read before the lock
     expect(h.trace.slice(0, 3)).toEqual([expect.stringMatching(/^lock /), "day", "order P-100"]);
     expect(h.tx.handoverEntry.aggregate.mock.calls[0][0].where).toEqual({
-      date: { gte: new Date(`${DAY}T00:00:00.000Z`), lt: new Date("2026-11-18T00:00:00.000Z") }, dept: "Punching", item: "PNL", mo: "P-100",
+      date: { gte: new Date(`${DAY}T00:00:00.000Z`), lt: new Date("2026-11-18T00:00:00.000Z") }, dept: "Punching", item: "PNL", shift: "S9", mo: "P-100",
     });
     expect(h.tx.handoverEntry.create.mock.calls[0][0].data).toMatchObject({
       qty: 2, source: "sheet", date: new Date(`${DAY}T00:00:00.000Z`),

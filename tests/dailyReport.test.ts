@@ -29,11 +29,12 @@ beforeEach(() => {
     { mo: "MO-1", dept: "ShotBlast", item: "CF", _sum: { qty: 4 } },
     { mo: "LV-1", dept: "Painting", item: "PNL", _sum: { qty: 3 } },
   ]);
-  // a set on each shift: the core shot-blasted on the day shift, the rest painted one a shift
-  h.prisma.handoverEntry.findMany.mockResolvedValue([
-    ...["TC", "TN", "CB"].flatMap((item) => ["S9", "S11"].map((shift) => ({ mo: "MO-1", dept: "Painting", item, qty: 1, shift }))),
-    { mo: "MO-1", dept: "ShotBlast", item: "CF", qty: 2, shift: "S9" },
-  ]);
+  // the day's rows as recorded, oldest first: a set finished on each shift
+  const set = (shift: string) => [
+    ...["TC", "TN", "CB"].map((item) => ({ mo: "MO-1", dept: "Painting", item, qty: 1, shift })),
+    { mo: "MO-1", dept: "ShotBlast", item: "CF", qty: 1, shift },
+  ];
+  h.prisma.handoverEntry.findMany.mockResolvedValue([...set("S9"), ...set("S11")]);
   const w48 = { planNo: 48, plan: { startDate: day("2026-11-24") } };
   const w49 = { planNo: 49, plan: { startDate: day("2026-12-01") } };
   h.prisma.planSchedule.findMany.mockResolvedValue([
@@ -47,6 +48,18 @@ beforeEach(() => {
 });
 
 describe("getDailyReport", () => {
+  it("gives each unit to the shift whose record completed it, the day's rows in the order they were recorded", async () => {
+    // the night shift's rows typed after midnight come first; the day shift's core finishes their set
+    h.prisma.handoverEntry.findMany.mockResolvedValue([
+      ...["TC", "TN", "CB"].map((item) => ({ mo: "MO-1", dept: "Painting", item, qty: 1, shift: "S11" })),
+      { mo: "MO-1", dept: "ShotBlast", item: "CF", qty: 1, shift: "S9" },
+      { mo: "MO-1", dept: "Painting", item: "TC", qty: 1, shift: null }, // an older row: the day's total alone
+    ]);
+    const { rows } = await getDailyReport("2026-12-04");
+    expect(rows.find((r) => r.mo === "MO-1")).toMatchObject({ made: 5, madeToday: 1, madeDay: 1, madeNight: 0 });
+    expect(h.prisma.handoverEntry.findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] }));
+  });
+
   it("reads both lines: made on the day, the newest plan's units due, FG and status", async () => {
     const { rows } = await getDailyReport("2026-12-04");
     const tr = rows.find((r) => r.mo === "MO-1")!;

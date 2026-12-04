@@ -112,7 +112,7 @@ export async function saveDailySheet(input: {
     ...(Array.isArray(input.done?.tr) ? input.done.tr : []).slice(0, DAILY_SHEET_MAX_ROWS).map((x) => ({ scope: dailyTrScope({ mo: String(x?.mo ?? "").trim(), item: String(x?.item ?? "").toUpperCase(), dept: String(x?.dept ?? "") }, orders.tr, dayISO), qty: Number(x?.qty) })),
     ...(Array.isArray(input.done?.lv) ? input.done.lv : []).slice(0, DAILY_SHEET_MAX_ROWS).map((x) => ({ scope: dailyLvScope({ mo: String(x?.mo ?? "").trim(), item: String(x?.item ?? "").toUpperCase(), step: String(x?.step ?? "") }, orders.lv, dayISO), qty: Number(x?.qty) })),
   ].filter((d): d is { scope: DayScope; qty: number } => d.scope !== null && Number.isFinite(d.qty) && d.qty > 0);
-  const topUp = createTopUp([...trRows.filter((r) => !r.issue).map(trLine), ...lvRows.filter((r) => !r.issue).map(lvLine)], doneLines, (sc) => recordedOn(recorded, sc), onDay);
+  const topUp = createTopUp([...trRows.filter((r) => !r.issue).map(trLine), ...lvRows.filter((r) => !r.issue).map(lvLine)], doneLines, (sc) => recordedOn(recorded, sc, shift), onDay);
   /** One production line: what it adds once the day's own pieces are counted, written through `write`. */
   const saveLine = async (key: string, line: TopUpLine, write: (fd: FormData) => Promise<{ ok: boolean; error?: string }>) => {
     const t = topUp.plan(line);

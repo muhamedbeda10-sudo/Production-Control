@@ -23,31 +23,42 @@ const FINAL_DEPTS = ["Painting", "ShotBlast"];
 type Totals = (mo: string, dept: string, item: string) => number;
 const keyOf = (mo: string, dept: string, item: string) => `${mo}|${dept}|${item}`;
 
-/** The final stages' totals before the day (one grouped read of the log), then
- *  after the day shift's rows, after the night shift's, and up to the day's end
- *  (with the rows that carry no shift) — the day shift works before the night. */
-async function finalTotals(day: Date, next: Date): Promise<{ before: Totals; afterDay: Totals; afterNight: Totals; upTo: Totals; moved: Set<string> }> {
-  const [sums, today] = await Promise.all([
+type DayRow = { mo: string; dept: string; item: string; qty: number; shift: string | null };
+
+/** The final stages' totals before the day (one grouped read of the log), and
+ *  the day's own rows of each order in the order they were recorded. */
+async function finalTotals(day: Date, next: Date): Promise<{ before: Map<string, number>; today: Map<string, DayRow[]> }> {
+  const [sums, rows] = await Promise.all([
     prisma.handoverEntry.groupBy({ by: ["mo", "dept", "item"], where: { mo: { not: null }, dept: { in: FINAL_DEPTS }, date: { lt: day } }, _sum: { qty: true } }),
-    prisma.handoverEntry.findMany({ where: { mo: { not: null }, dept: { in: FINAL_DEPTS }, date: { gte: day, lt: next } }, select: { mo: true, dept: true, item: true, qty: true, shift: true } }),
+    prisma.handoverEntry.findMany({
+      where: { mo: { not: null }, dept: { in: FINAL_DEPTS }, date: { gte: day, lt: next } },
+      select: { mo: true, dept: true, item: true, qty: true, shift: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    }),
   ]);
-  const before = new Map(sums.map((r) => [keyOf(r.mo!, r.dept, r.item), r._sum.qty ?? 0]));
-  const plus = (from: Map<string, number>, rows: typeof today) => {
-    const m = new Map(from);
-    for (const r of rows) m.set(keyOf(r.mo!, r.dept, r.item), (m.get(keyOf(r.mo!, r.dept, r.item)) ?? 0) + r.qty);
-    return m;
-  };
-  const afterDay = plus(before, today.filter((r) => r.shift === "S9"));
-  const afterNight = plus(afterDay, today.filter((r) => r.shift === "S11"));
-  const upTo = plus(afterNight, today.filter((r) => r.shift !== "S9" && r.shift !== "S11"));
-  const read = (m: Map<string, number>): Totals => (mo, dept, item) => m.get(keyOf(mo, dept, item)) ?? 0;
-  return { before: read(before), afterDay: read(afterDay), afterNight: read(afterNight), upTo: read(upTo), moved: new Set(today.map((r) => r.mo!)) };
+  const today = new Map<string, DayRow[]>();
+  for (const r of rows) today.set(r.mo!, [...(today.get(r.mo!) ?? []), { ...r, mo: r.mo! }]);
+  return { before: new Map(sums.map((r) => [keyOf(r.mo!, r.dept, r.item), r._sum.qty ?? 0])), today };
 }
 
-/** The complete units an order has at each point of the day: made by its end, on the day, on each shift. */
-function madeOf(complete: (totals: Totals) => number, t: Awaited<ReturnType<typeof finalTotals>>) {
-  const [c0, c1, c2, made] = [t.before, t.afterDay, t.afterNight, t.upTo].map(complete);
-  return { made, madeToday: Math.max(0, made - c0), madeDay: Math.max(0, c1 - c0), madeNight: Math.max(0, c2 - c1) };
+/** An order's complete units by the day's end, made on the day, and on each
+ *  shift: the day's rows applied in the order they were recorded, each unit to
+ *  the shift whose record completed it (a row with no shift: the day's total
+ *  alone). `upTo` reads its totals by the day's end. */
+function madeOf(mo: string, complete: (totals: Totals) => number, t: Awaited<ReturnType<typeof finalTotals>>) {
+  const added = new Map<string, number>();
+  const upTo: Totals = (m, dept, item) => (t.before.get(keyOf(m, dept, item)) ?? 0) + (added.get(keyOf(m, dept, item)) ?? 0);
+  const start = complete(upTo);
+  let now = start;
+  const by: Record<string, number> = { S9: 0, S11: 0 };
+  for (const r of t.today.get(mo) ?? []) {
+    const k = keyOf(r.mo, r.dept, r.item);
+    added.set(k, (added.get(k) ?? 0) + r.qty);
+    const next = complete(upTo);
+    if (r.shift === "S9" || r.shift === "S11") by[r.shift] += next - now;
+    now = next;
+  }
+  return { figures: { made: now, madeToday: Math.max(0, now - start), madeDay: Math.max(0, by.S9), madeNight: Math.max(0, by.S11) }, upTo };
 }
 
 /** The transformers' weekly plans by MO, read off the NEWEST plan that lists it
@@ -82,8 +93,8 @@ export async function getDailyReport(dayISO: string) {
   if (!day) throw new Error(`Not a day: ${dayISO}`);
   const next = parseISODate(addDaysISO(dayISO, 1))!;
   const [allTr, allLv, t] = await Promise.all([loadMasterOrdersOf("TR"), loadMasterOrdersOf("LV"), finalTotals(day, next)]);
-  const tr = allTr.filter((o) => onTheDay(o, day, next, t.moved.has(o.mo)));
-  const lv = allLv.filter((o) => onTheDay(o, day, next, t.moved.has(o.mo)));
+  const tr = allTr.filter((o) => onTheDay(o, day, next, t.today.has(o.mo)));
+  const lv = allLv.filter((o) => onTheDay(o, day, next, t.today.has(o.mo)));
   const [trClosed, lvClosed, plans] = await Promise.all([
     closedOf(tr.map((o) => o.mo), "TR"),
     closedOf(lv.map((o) => o.mo), "LV"),
@@ -95,7 +106,7 @@ export async function getDailyReport(dayISO: string) {
     const plan = plans.get(o.mo);
     orders.push({
       line: "TR", mo: o.mo, soi: o.soi, product: o.bom, fgCode: o.fgCode, orderQty: o.planQty,
-      ...madeOf((totals) => trCompleteOf(o, (dept, it) => totals(o.mo, dept, it)), t),
+      ...madeOf(o.mo, (totals) => trCompleteOf(o, (dept, it) => totals(o.mo, dept, it)), t).figures,
       // an order no weekly plan has yet is due by its monthly plan's end, as the panels are
       plannedToday: plan?.today ?? null, lastPlanDay: plan?.last ?? monthPlanEnd(o),
       fg: trSetsOf(o, (it) => trClosed(o.mo, it)), onHold: isOnHold(o),
@@ -104,13 +115,13 @@ export async function getDailyReport(dayISO: string) {
   for (const o of lv) {
     const kind = mbKindOf(o);
     const unit = (totals: Totals) => lvUnitFromSums(o.planQty, (item, dept) => totals(o.mo, dept, item), kind, shownStageTotal);
-    const now = unit(t.upTo);
+    const { figures, upTo } = madeOf(o.mo, (totals) => lvComplete(unit(totals).state), t);
     orders.push({
       line: "LV", mo: o.mo, soi: o.soi, product: o.product ?? o.bom, fgCode: o.fgCode, orderQty: o.planQty,
-      ...madeOf((totals) => lvComplete(unit(totals).state), t),
+      ...figures,
       // the panels have no weekly plan by day: due by their monthly plan's end
       plannedToday: null, lastPlanDay: monthPlanEnd(o),
-      fg: lvClosedUnits(lvClosed, o.mo, now.parts), onHold: isOnHold(o),
+      fg: lvClosedUnits(lvClosed, o.mo, unit(upTo).parts), onHold: isOnHold(o),
     });
   }
   return buildDailyReport(orders, dayISO);
