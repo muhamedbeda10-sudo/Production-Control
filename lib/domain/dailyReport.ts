@@ -48,7 +48,9 @@ export interface ReportSummary {
   delayed: number;
   plannedToday: number;
   madeToday: number;
-  /** madeToday ÷ plannedToday in %, or null when nothing was planned. */
+  /** Made on the day by the orders a plan gave units that day. */
+  madePlannedToday: number;
+  /** madePlannedToday ÷ plannedToday in %, or null when nothing was planned. */
   dayAchievementPct: number | null;
 }
 
@@ -63,9 +65,10 @@ const pct = (part: number, whole: number): number | null => (whole > 0 ? Math.ro
 
 /** Completed once nothing is left to transfer; Delayed when the last day a plan
  *  gave it has passed and units are still to make; In Progress otherwise. */
-export function statusOf(o: Pick<ReportOrder, "orderQty" | "made" | "fg" | "lastPlanDay">, dayISO: string): MoStatus {
+export function statusOf(o: Pick<ReportOrder, "orderQty" | "made" | "fg" | "lastPlanDay" | "onHold">, dayISO: string): MoStatus {
   if (o.orderQty > 0 && o.fg >= o.orderQty) return "Completed";
-  if (o.lastPlanDay !== null && o.lastPlanDay < dayISO && o.made < o.orderQty) return "Delayed";
+  // a paused order waits on the planner, not on the floor: it is not late
+  if (!o.onHold && o.lastPlanDay !== null && o.lastPlanDay < dayISO && o.made < o.orderQty) return "Delayed";
   return "In Progress";
 }
 
@@ -92,6 +95,7 @@ export function buildDailyReport(orders: readonly ReportOrder[], dayISO: string)
   const count = (s: MoStatus) => rows.filter((r) => r.status === s).length;
   const plannedToday = rows.reduce((t, r) => t + (r.plannedToday ?? 0), 0);
   const madeToday = rows.reduce((t, r) => t + r.madeToday, 0);
+  const madePlannedToday = rows.reduce((t, r) => t + (r.plannedToday === null ? 0 : r.madeToday), 0);
   return {
     rows,
     summary: {
@@ -101,7 +105,8 @@ export function buildDailyReport(orders: readonly ReportOrder[], dayISO: string)
       delayed: count("Delayed"),
       plannedToday,
       madeToday,
-      dayAchievementPct: pct(madeToday, plannedToday),
+      madePlannedToday,
+      dayAchievementPct: pct(madePlannedToday, plannedToday),
     },
   };
 }
@@ -137,7 +142,8 @@ export function reportSheets(report: { rows: readonly ReportRow[]; summary: Repo
         { Figure: "In progress", Value: s.inProgress },
         { Figure: "Delayed", Value: s.delayed },
         { Figure: "Planned today (transformers)", Value: s.plannedToday },
-        { Figure: "Made today", Value: s.madeToday },
+        { Figure: "Made today (both lines)", Value: s.madeToday },
+        { Figure: "Made today by the planned orders", Value: s.madePlannedToday },
         { Figure: "Day achievement %", Value: s.dayAchievementPct === null ? "—" : `${s.dayAchievementPct}%` },
       ],
     },

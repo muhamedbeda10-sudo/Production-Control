@@ -66,7 +66,7 @@ export const ACCESS_AREAS: AccessArea[] = [
     see: [s("handover", "Daily log"), s("report.daily", "Daily production report"), s("shifts", "Shifts"), s("workers", "Production workers")],
     edit: [
       s("shifts.cut", "Shift log — Fabrication"), s("shifts.welding", "Shift log — Welding"), s("shifts.shotblast", "Shift log — Shot Blast"), s("shifts.painting", "Shift log — Painting"),
-      s("shifts.lv", "Shift log — LV panels"), s("workers.manage", "Workers list"),
+      s("shifts.lv", "Shift log — LV panels"), s("workers.manage", "Workers list"), s("reports.daily", "Daily production report — open"),
     ],
   },
   {

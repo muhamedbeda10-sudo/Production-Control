@@ -81,8 +81,8 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
         <Tile label="Completed" value={fmt(summary.completed)} />
         <Tile label="In progress" value={fmt(summary.inProgress)} />
         <Tile label="Delayed" value={fmt(summary.delayed)} />
-        <Tile label="Made today" value={fmt(summary.madeToday)} sub={`Planned ${fmt(summary.plannedToday)} (transformers)`} />
-        <Tile label="Day achievement" value={pctText(summary.dayAchievementPct)} />
+        <Tile label="Made today" value={fmt(summary.madeToday)} sub="both lines" />
+        <Tile label="Day achievement" value={pctText(summary.dayAchievementPct)} sub={`${fmt(summary.madePlannedToday)} of ${fmt(summary.plannedToday)} planned (transformers)`} />
       </ul>
 
       {rows.length ? (
@@ -99,7 +99,7 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
         <div className="bg-surface border rounded-xl p-6 text-center text-muted">No open order and nothing made on this day.</div>
       )}
       <p className="text-xs text-muted">
-        Made = complete units at the line&apos;s last stage (transformers: painted sets, the core shot-blasted; LV: painted). To FG = the Close-out log&apos;s rows ticked Done, as of now. Remaining = order qty − to FG. Delayed = its last plan day has passed with units still to make.
+        Made = complete units at the line&apos;s last stage (transformers: painted sets, the core shot-blasted; LV: painted). To FG = the Close-out log&apos;s rows ticked Done, as of now. Remaining = order qty − to FG. Delayed = its last plan day has passed with units still to make (an order on hold is never delayed). The panels have no weekly plan by day: their plan day is the end of their monthly plan, and Planned today stays —.
       </p>
     </div>
   );

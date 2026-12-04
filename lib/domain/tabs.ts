@@ -92,6 +92,8 @@ export const TABS: TabDef[] = [
 export const TAB_KEYS: Readonly<Record<string, string>> = {
   // the planner builds and accepts the cutting plans: shown only to whom is ticked for it
   planning: "planning.use",
+  // every order of both lines, downloadable: shown only to whom is ticked for it
+  "report.daily": "reports.daily",
 };
 
 /** The screens hidden from someone: those switched off for them, and the keyed

@@ -25,29 +25,47 @@ async function totalsBefore(before: Date): Promise<Totals> {
   return (mo, dept, item) => m.get(`${mo}|${dept}|${item}`) ?? 0;
 }
 
-/** The transformers' weekly plans by MO: the units due on the day (the newest
- *  plan's, as sets: the least of its components) and the last day any plan gives it. */
+/** The transformers' weekly plans by MO, read off the NEWEST plan that lists it
+ *  (by its start day, a new year's week 1 after week 52): the units due on the
+ *  day (as sets: the least of its components) and the last day it gives. */
 async function weeklyPlanOf(mos: string[], dayISO: string): Promise<Map<string, { today: number | null; last: string }>> {
-  const rows = await prisma.planSchedule.findMany({ where: { mo: { in: mos } }, select: { planNo: true, mo: true, item: true, ovenDate: true, qty: true } });
+  const rows = await prisma.planSchedule.findMany({
+    where: { mo: { in: mos } },
+    select: { planNo: true, mo: true, item: true, ovenDate: true, qty: true, plan: { select: { startDate: true } } },
+  });
+  const rank = (r: (typeof rows)[number]) => r.plan.startDate.getTime() * 1000 + r.planNo;
+  const newest = new Map<string, number>(); // mo → the newest plan's rank
+  for (const r of rows) newest.set(r.mo, Math.max(newest.get(r.mo) ?? -Infinity, rank(r)));
   const out = new Map<string, { today: number | null; last: string }>();
-  const newest = new Map<string, number>(); // mo|item|day → the newest plan that gives it
+  const due = new Map<string, Map<string, number>>(); // mo → item → qty due on the day
   for (const r of rows) {
+    if (rank(r) !== newest.get(r.mo)) continue;
     const day = r.ovenDate.toISOString().slice(0, 10);
     const o = out.get(r.mo) ?? { today: null, last: day };
     if (day > o.last) o.last = day;
     out.set(r.mo, o);
-    const k = `${r.mo}|${r.item}|${day}`;
-    newest.set(k, Math.max(newest.get(k) ?? 0, r.planNo));
-  }
-  const today = new Map<string, Map<string, number>>(); // mo → item → qty due on the day
-  for (const r of rows) {
-    if (r.ovenDate.toISOString().slice(0, 10) !== dayISO || newest.get(`${r.mo}|${r.item}|${dayISO}`) !== r.planNo) continue;
-    const items = today.get(r.mo) ?? new Map<string, number>();
+    if (day !== dayISO) continue;
+    const items = due.get(r.mo) ?? new Map<string, number>();
     items.set(r.item, (items.get(r.item) ?? 0) + r.qty);
-    today.set(r.mo, items);
+    due.set(r.mo, items);
   }
-  for (const [mo, items] of today) out.get(mo)!.today = Math.min(...items.values());
+  for (const [mo, items] of due) out.get(mo)!.today = Math.min(...items.values());
   return out;
+}
+
+/** The last day of the newest monthly plan an order came with, or null. */
+function monthPlanEnd(o: { months: string; source: string | null }): string | null {
+  const month = (o.months || o.source || "").split(",").map((s) => s.trim()).filter(Boolean).sort((x, y) => monthLabelSortKey(x) - monthLabelSortKey(y)).pop();
+  return month ? monthEndISO(month) : null;
+}
+
+/** An order the day's report lists: one that was open on the day (made by then,
+ *  not closed before it), or any the day moved. */
+function onTheDay(o: { status: string; createdAt: Date; closedAt: Date | null; autoClosedAt: Date | null }, day: Date, next: Date, moved: boolean): boolean {
+  if (moved) return true;
+  if (o.createdAt >= next) return false;
+  const closed = o.closedAt ?? o.autoClosedAt;
+  return o.status === "open" || (closed !== null && closed >= day);
 }
 
 /** The report of a factory day for both lines: open orders, and any other the day moved. */
@@ -66,11 +84,12 @@ export async function getDailyReport(dayISO: string) {
   for (const o of tr) {
     const made = trCompleteOf(o, (dept, it) => upTo(o.mo, dept, it));
     const madeBefore = trCompleteOf(o, (dept, it) => before(o.mo, dept, it));
-    if (o.status !== "open" && made === madeBefore) continue;
+    if (!onTheDay(o, day, next, made !== madeBefore)) continue;
     const plan = plans.get(o.mo);
     orders.push({
       line: "TR", mo: o.mo, soi: o.soi, product: o.bom, fgCode: o.fgCode, orderQty: o.planQty, made, madeBefore,
-      plannedToday: plan?.today ?? null, lastPlanDay: plan?.last ?? null,
+      // an order no weekly plan has yet is due by its monthly plan's end, as the panels are
+      plannedToday: plan?.today ?? null, lastPlanDay: plan?.last ?? monthPlanEnd(o),
       fg: trSetsOf(o, (it) => trClosed(o.mo, it)), onHold: isOnHold(o),
     });
   }
@@ -79,11 +98,11 @@ export async function getDailyReport(dayISO: string) {
     const completeBy = (t: Totals) => lvComplete(lvUnitFromSums(o.planQty, (item, dept) => t(o.mo, dept, item), kind, shownStageTotal).state);
     const made = completeBy(upTo);
     const madeBefore = completeBy(before);
-    if (o.status !== "open" && made === madeBefore) continue;
-    const month = (o.months || o.source || "").split(",").map((s) => s.trim()).filter(Boolean).sort((a, b) => monthLabelSortKey(a) - monthLabelSortKey(b)).pop();
+    if (!onTheDay(o, day, next, made !== madeBefore)) continue;
     orders.push({
       line: "LV", mo: o.mo, soi: o.soi, product: o.product ?? o.bom, fgCode: o.fgCode, orderQty: o.planQty, made, madeBefore,
-      plannedToday: null, lastPlanDay: month ? monthEndISO(month) : null,
+      // the panels have no weekly plan by day: due by their monthly plan's end
+      plannedToday: null, lastPlanDay: monthPlanEnd(o),
       fg: lvClosedUnits(lvClosed, o.mo, lvUnitFromSums(o.planQty, () => 0, kind).parts),
       onHold: isOnHold(o),
     });

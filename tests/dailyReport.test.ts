@@ -16,7 +16,7 @@ vi.mock("@/lib/server/closeoutClosings", () => ({ closedOf: vi.fn(async () => h.
 
 import { getDailyReport } from "@/lib/server/dailyReport";
 
-const base = { soi: "S00908-1", fgCode: null, status: "open", holdAt: null, excludedItems: null, includedItems: null, kva: "1000", rating: null, ospCF: 0, ospTC: 0, ospTN: 0, ospCB: 0, ospEncloser: 0, family: "", product: null, mbKind: null, months: "", source: null };
+const base = { createdAt: new Date("2026-01-01"), closedAt: null, autoClosedAt: null, soi: "S00908-1", fgCode: null, status: "open", holdAt: null, excludedItems: null, includedItems: null, kva: "1000", rating: null, ospCF: 0, ospTC: 0, ospTN: 0, ospCB: 0, ospEncloser: 0, family: "", product: null, mbKind: null, months: "", source: null };
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 beforeEach(() => {
@@ -29,11 +29,14 @@ beforeEach(() => {
     const tr = (n: number) => ["TC", "TN", "CB"].map((item) => ({ mo: "MO-1", dept: "Painting", item, _sum: { qty: n } })).concat({ mo: "MO-1", dept: "ShotBlast", item: "CF", _sum: { qty: n } });
     return [...tr(upToDay ? 6 : 4), { mo: "LV-1", dept: "Painting", item: "PNL", _sum: { qty: upToDay ? 3 : 3 } }];
   });
+  const w48 = { planNo: 48, plan: { startDate: day("2026-11-24") } };
+  const w49 = { planNo: 49, plan: { startDate: day("2026-12-01") } };
   h.prisma.planSchedule.findMany.mockResolvedValue([
-    { planNo: 48, mo: "MO-1", item: "CF", ovenDate: day("2026-12-04"), qty: 3 },
-    { planNo: 49, mo: "MO-1", item: "CF", ovenDate: day("2026-12-04"), qty: 2 },
-    { planNo: 49, mo: "MO-1", item: "TC", ovenDate: day("2026-12-04"), qty: 2 },
-    { planNo: 49, mo: "MO-1", item: "CF", ovenDate: day("2026-12-07"), qty: 4 },
+    { ...w48, mo: "MO-1", item: "CF", ovenDate: day("2026-12-04"), qty: 3 },
+    { ...w48, mo: "MO-1", item: "CF", ovenDate: day("2026-12-10"), qty: 3 }, // the newer plan pulled it in: not its day any more
+    { ...w49, mo: "MO-1", item: "CF", ovenDate: day("2026-12-04"), qty: 2 },
+    { ...w49, mo: "MO-1", item: "TC", ovenDate: day("2026-12-04"), qty: 2 },
+    { ...w49, mo: "MO-1", item: "CF", ovenDate: day("2026-12-07"), qty: 4 },
   ]);
   h.closed.mockImplementation((mo: string, item: string) => (mo === "MO-1" ? 5 : item === "PNL" ? 1 : 0));
 });
@@ -46,6 +49,25 @@ describe("getDailyReport", () => {
     const lv = rows.find((r) => r.mo === "LV-1")!;
     // its monthly plan ended with units still to make
     expect(lv).toMatchObject({ line: "LV", product: "Panel", made: 3, madeToday: 0, lastPlanDay: "2026-11-30", fg: 1, remaining: 3, status: "Delayed" });
+  });
+
+  it("reads the newest plan by its start day: a new year's week 1 after week 52", async () => {
+    h.prisma.planSchedule.findMany.mockResolvedValue([
+      { planNo: 52, plan: { startDate: day("2026-12-22") }, mo: "MO-1", item: "CF", ovenDate: day("2027-01-02"), qty: 9 },
+      { planNo: 1, plan: { startDate: day("2026-12-29") }, mo: "MO-1", item: "CF", ovenDate: day("2027-01-02"), qty: 1 },
+    ]);
+    const { rows } = await getDailyReport("2027-01-02");
+    expect(rows.find((r) => r.mo === "MO-1")).toMatchObject({ plannedToday: 1, lastPlanDay: "2027-01-02" });
+  });
+
+  it("lists an order open on a past day though closed since, and not one made after it", async () => {
+    h.orders.TR = [
+      { ...(h.orders.TR[0] as object), status: "closed", closedAt: day("2026-12-10") },
+      { ...(h.orders.TR[0] as object), mo: "MO-NEW", createdAt: day("2026-12-08") },
+    ];
+    const { rows } = await getDailyReport("2026-12-04");
+    expect(rows.map((r) => r.mo)).toContain("MO-1");
+    expect(rows.map((r) => r.mo)).not.toContain("MO-NEW");
   });
 
   it("leaves out a closed order the day did not move", async () => {

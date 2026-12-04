@@ -65,6 +65,12 @@ export const PERM_CATEGORIES: PermCategory[] = [
     ],
   },
   {
+    name: "Reports",
+    perms: [
+      { key: "reports.daily", label: "Daily production report — open", desc: "Open the management's daily production report (Daily log → Report): every order of both lines, planned vs made, transferred to FG, remaining, status, and its Excel download" },
+    ],
+  },
+  {
     name: "Plant",
     perms: [
       { key: "plant.manage", label: "Plant setup — manage", desc: "Add, edit and deactivate the plant's places, work centres and machines (with the plan code, the thicknesses and the lines each works for), and set who works each machine as a rule — Admin → Plant setup" },
