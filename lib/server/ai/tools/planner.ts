@@ -29,16 +29,16 @@ const POLL_MAX_MS = 15_000;
 const WAIT_MAX_MS = 8 * 60_000;
 
 /** A planner answer with its long lists cut to their first rows, at any depth — the worklists' shape ({rows, more}). */
-function trimmed(o: unknown): unknown {
+export function trimmed(o: unknown): unknown {
   if (Array.isArray(o)) return o.length > LIST_MAX ? { rows: o.slice(0, LIST_MAX).map(trimmed), more: o.length - LIST_MAX } : o.map(trimmed);
   if (o && typeof o === "object") return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, trimmed(v)]));
   return o;
 }
 
-const json = (o: unknown, links?: ReadResult["links"]): ReadResult => ({ ok: true, text: JSON.stringify(trimmed(o)), ...(links ? { links } : {}) });
+export const json = (o: unknown, links?: ReadResult["links"]): ReadResult => ({ ok: true, text: JSON.stringify(trimmed(o)), ...(links ? { links } : {}) });
 
 /** A tool's run whose failure (the planner down, a refusal) is a result in words, never a throw. */
-function guarded<I>(run: ReadTool<I>["run"]): ReadTool<I>["run"] {
+export function guarded<I>(run: ReadTool<I>["run"]): ReadTool<I>["run"] {
   return async (input, ctx) => {
     try {
       return await run(input, ctx);
