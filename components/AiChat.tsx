@@ -24,6 +24,8 @@ import { captureAiPage } from "@/lib/domain/aiScreen";
 import { tabForPath } from "@/lib/domain/tabs";
 import { useActiveLine, useCarryLine } from "@/components/LineContext";
 import { readAiStream } from "@/lib/aiStream";
+import { AiActionCard } from "@/components/AiActionCard";
+import type { AiActionCard as ActionCard } from "@/lib/domain/aiActions";
 
 // The AI assistant's chat: the person asks, it answers. The open conversation
 // (whoever holds the chat draws the list of them — components/AiChatList —
@@ -31,8 +33,9 @@ import { readAiStream } from "@/lib/aiStream";
 // and charts (components/AiMarkdown) — the look-ups it makes as a timeline
 // (each with its time and its rows, folded once the answer is in), the next
 // questions it offers as chips, and a bar under it naming the model, the time
-// and (for the owner) the cost, with Copy and Print. The assistant only reads
-// the plant's figures; it changes nothing. Stop halts an answer — the server
+// and (for the owner) the cost, with Copy and Print. The assistant reads the
+// plant's figures; a change it prepares is an approval card under the answer
+// (components/AiActionCard) that the person approves or rejects. Stop halts an answer — the server
 // stops too and keeps what was written; Retry asks a failed question again;
 // ↑ in the empty box brings the last question back. The model and the effort
 // are the owner's, the same for everyone (AI assistant settings → Models).
@@ -330,6 +333,10 @@ export function AiChat({
         const at = steps.findIndex((s) => s.id === step.id);
         return { ...t, steps: at >= 0 ? steps.map((s, i) => (i === at ? { ...s, ...step } : s)) : [...steps, step] };
       });
+    } else if (ev.type === "action") {
+      const card = ev.action as ActionCard | undefined;
+      if (!card || typeof card.id !== "number") return;
+      patchLast((t) => ({ ...t, actions: [...(t.actions ?? []).filter((a) => a.id !== card.id), card] }));
     } else if (ev.type === "text") {
       setLive(null);
       delta.current += String(ev.delta ?? "");
@@ -720,6 +727,7 @@ function Answer({
       <div className="flex-1 min-w-0">
         <Steps steps={turn.steps} lookups={turn.lookups} streaming={streaming} />
         {turn.text && <AiMarkdown text={turn.text} streaming={streaming} className="ai-answer ai-answer-card" />}
+        {turn.actions?.map((a) => <AiActionCard key={`${a.id}:${a.status}`} card={a} />)}
         {live && <Live text={live} since={turn.startedAt} />}
         {turn.stopped && !streaming && (
           <p className="text-sm text-muted mt-2 flex items-start gap-1.5"><Square size={13} className="mt-1 shrink-0" aria-hidden /> Stopped — what was written stays in this chat.</p>

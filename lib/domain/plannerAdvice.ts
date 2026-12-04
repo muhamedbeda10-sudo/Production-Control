@@ -154,6 +154,12 @@ export function whyFirst(best: Combo, next: Combo | undefined): string {
   return r ? `${r.says} (${best[r.key] ?? "?"} vs ${next[r.key] ?? "?"})` : "a tie on every measure — the engine's method order decides";
 }
 
+/** A plan's release check passed in full (every item PASS, the RELEASE line OK) — the only plan the chat offers to accept (Beda, 04-12 Q12). */
+export function releasePasses(check: { passed?: number; total?: number; verdict?: string | null } | null | undefined): boolean {
+  const v = check?.verdict ?? "";
+  return !!check && (check.total ?? 0) > 0 && check.passed === check.total && /\bOK\b/.test(v) && !v.includes("BLOCKED");
+}
+
 /** The engine's label of an ISO date ("2026-12-06" → "06-Dec Sun"), as plan sheets and per_day name days. */
 export function engineDayLabel(iso: string): string | null {
   const d = parseISODate(iso);

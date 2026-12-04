@@ -2505,6 +2505,23 @@ html.ai-printing .md-table-folded .md-table tbody tr.md-row-over { display: tabl
 
 /* ---- an answer's frame: its steps, its head, its scope, its follow-ups ---- */
 /* the steps the assistant took, as a timeline: a dot per step, lit while it runs */
+/* an approval card under an answer (components/AiActionCard): what the
+   assistant prepared, and Approve / Reject while it waits */
+.ai-action { margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-inline-start: 3px solid var(--brand); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-sm); font-size: var(--fs-sm); }
+.ai-action-executed { border-inline-start-color: var(--ok-fg); }
+.ai-action-failed { border-inline-start-color: var(--bad-fg); }
+.ai-action-stale { border-inline-start-color: var(--warn-fg); }
+.ai-action-rejected, .ai-action-expired, .ai-action-undone { border-inline-start-color: var(--border-strong); opacity: .85; }
+.ai-action-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai-action-title { flex: 1 1 12rem; min-width: 0; }
+.ai-action-summary { margin: 4px 0 0; color: var(--muted); }
+.ai-action-changes { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0 0; }
+.ai-action-changes > div { display: contents; }
+.ai-action-changes dt { color: var(--muted); }
+.ai-action-changes dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ai-action-note { margin: 8px 0 0; }
+.ai-action-buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+@media (max-width: 639px) { .ai-action-changes { grid-template-columns: 1fr; } .ai-action-changes dd { margin-bottom: 4px; } }
 .ai-steps { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--muted); }
 .ai-steps-head { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px 2px 2px; border-radius: 6px; font-weight: 600; color: var(--muted); }
 .ai-steps-head:hover { background: var(--surface-2); color: var(--foreground); }

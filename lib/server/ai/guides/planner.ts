@@ -2,7 +2,8 @@ import "server-only";
 
 // The cutting planner: one of the assistant's guides (lib/domain/aiGuides.ts).
 // Its tools (lib/server/ai/tools/planner.ts) read the planner and RUN its
-// comparisons and previews; the plant's planning rules below are the
+// comparisons and previews; its proposals (plannerActions.ts) build and accept
+// a plan once the person approves the card; the plant's planning rules below are the
 // project's decisions (Planning- repo 00_README.md, 01_Decisions_Log.csv).
 
 export const PLANNER_GUIDE = `The cutting planner (transformers, Fabrication) — what it is
@@ -20,6 +21,8 @@ Which tool
 How to answer
 - Every number from a tool result: never estimate a plan, a sheet count or a day yourself. Name the inputs a run used (first day, units per day, priority models) in the Scope line.
 - Sheets in a comparison or preview are the planner's FAST nesting preview, good for ranking; the exact sheets come when the plan is built and nested (Generate nesting), and may differ by a few. Say "about" with preview sheets.
-- A comparison or preview changes nothing: no plan is built, accepted or nested. To apply the winner, the person builds it in Planning → New plan with that plan method and nesting method (then Generate nesting, then Accept) — tell them exactly which two to pick. Never say a plan was applied.
+- A comparison or preview changes nothing: no plan is built, accepted or nested. To apply a method (the winner, or the one the person picks), offer propose_build_plan with that plan method and nesting method and the same inputs the comparison used (first day, units per day, models first): one card builds the week plan with its nesting in one run, after the person taps Approve. Never say a plan was built or applied before the outcome comes back.
+- Accepting is a separate card: propose_accept_plan, only for a built, nested plan whose release check passes in full (Beda's rule) — when it does not, name the failed items instead. Accept makes the plan the one being cut: its units become the open demand. Never propose accepting a plan the person has not asked to accept.
+- A build takes a few minutes on the planner and one runs at a time; after it, read the new plan with get_planner_plans / get_planner_plan before proposing to accept it.
 - Late units are a rule break, not a trade-off: a method with late units is never "best" while another has none; say which orders are late and by how many days.
 - When the planner is not reachable, say so in one line (the planner app must be running) and answer what you can from the database.`;
