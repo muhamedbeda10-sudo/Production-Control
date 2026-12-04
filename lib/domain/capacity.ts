@@ -1,0 +1,572 @@
+// The capacity planner (Planning → Capacity, spec #119): what the plant can
+// make a day at each stage, the load of a mix or of open orders against it,
+// and the bottleneck. Pure — the screen, the API the assistant calls and the
+// tests all read these, so they all say the same thing.
+//
+// Two kinds of resource carry the load:
+//   MACHINE  a work centre's machines a step runs on (all of them, or the few
+//            the step names) — hours a day = Σ units × shifts × (shift + OT) ×
+//            availability
+//   LABOUR   a pool of people (a worker department) — man-hours a day as the
+//            planner set them, else measured from the shift log, else head
+//            count × the day shift's hours
+// A step of an item's route loads one machine group (when it has a centre) and
+// one labour pool. Utilisation = load / capacity; the bottleneck is the
+// resource with the highest utilisation among those with any capacity. A
+// resource with no capacity at all is reported, never silently left out.
+// Deterministic: the same model and demand give the same answer.
+
+import { isFridayISO, parseISODate, toISODate } from "./dates";
+
+export const CAP_POOLS = ["Cut", "Welding", "ShotBlast", "Painting", "Punching", "Bending", "PaintingLV"] as const;
+export type CapPool = (typeof CAP_POOLS)[number];
+export const CAP_POOL_LABEL: Record<CapPool, string> = {
+  Cut: "Fabrication people (TR)",
+  Welding: "Welders (TR)",
+  ShotBlast: "Shot blast people (TR)",
+  Painting: "Painters (TR)",
+  Punching: "Punching & LV laser people",
+  Bending: "LV benders",
+  PaintingLV: "LV painters",
+};
+export function isCapPool(x: unknown): x is CapPool {
+  return typeof x === "string" && (CAP_POOLS as readonly string[]).includes(x);
+}
+
+export const CONFIDENCES = ["High", "Medium", "Low"] as const;
+export type Confidence = (typeof CONFIDENCES)[number];
+
+/** The kVA a step is costed at when the order gives none — flagged on the result. */
+export const DEFAULT_KVA = 500;
+
+export interface CapMachineIn {
+  id: number;
+  code: string;
+  name: string;
+  workCenterId: number | null;
+  active: boolean;
+  units: number;
+  shiftsPerDay: number;
+  shiftHours: number;
+  otHours: number;
+  availPct: number;
+}
+
+export interface CapCenterIn {
+  id: number;
+  code: string;
+  name: string;
+  dept: string;
+}
+
+export interface CapStepIn {
+  id: number;
+  seq: number;
+  workCenterId: number | null;
+  machineCodes: string;
+  labourPool: string;
+  kvaFrom: number | null;
+  fgCode: string | null;
+  setupMin: number;
+  batchQty: number;
+  loadMin: number | null;
+  runMin: number | null;
+  finishMin: number | null;
+  ratePerDay: number | null;
+  operators: number;
+  helpers: number;
+  manMin: number | null;
+  confidence: string;
+  source: string;
+  note: string | null;
+  active: boolean;
+}
+
+export interface CapItemIn {
+  id: number;
+  line: string;
+  code: string;
+  name: string;
+  active: boolean;
+  targetPerDay: number;
+  steps: CapStepIn[];
+}
+
+export interface CapLabourIn {
+  pool: string;
+  /** Set by the planner; null = measured. */
+  mhPerDay: number | null;
+  /** The shift log's average man-hours a day over its last recorded days, or null. */
+  measured: number | null;
+  /** Active workers of the pool. */
+  headcount: number;
+  /** The day shift's hours (Settings). */
+  shiftHours: number;
+}
+
+export interface CapModel {
+  centers: CapCenterIn[];
+  machines: CapMachineIn[];
+  items: CapItemIn[];
+  labour: CapLabourIn[];
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** One physical machine's hours a day (shifts × (shift + OT) × availability). */
+export function machineDayHours(m: Pick<CapMachineIn, "shiftsPerDay" | "shiftHours" | "otHours" | "availPct">): number {
+  return Math.max(0, m.shiftsPerDay) * Math.max(0, m.shiftHours + m.otHours) * Math.max(0, m.availPct) / 100;
+}
+
+/** A machine row's hours a day — all the alike machines it stands for; 0 when stopped. */
+export function machineHoursPerDay(m: CapMachineIn): number {
+  return m.active ? Math.max(0, m.units) * machineDayHours(m) : 0;
+}
+
+export type LabourBasis = "set" | "measured" | "headcount" | "none";
+
+/** A labour pool's man-hours a day and where the figure comes from. */
+export function labourHoursPerDay(l: CapLabourIn | undefined): { hours: number; basis: LabourBasis } {
+  if (!l) return { hours: 0, basis: "none" };
+  if (l.mhPerDay !== null && l.mhPerDay >= 0) return { hours: l.mhPerDay, basis: "set" };
+  if (l.measured !== null && l.measured > 0) return { hours: l.measured, basis: "measured" };
+  if (l.headcount > 0 && l.shiftHours > 0) return { hours: l.headcount * l.shiftHours, basis: "headcount" };
+  return { hours: 0, basis: "none" };
+}
+
+/** A kVA out of an order's text ("1000", "1,500 KVA", "630kVA") — null when none. */
+export function parseKva(raw: string | number | null | undefined): number | null {
+  if (typeof raw === "number") return Number.isFinite(raw) && raw > 0 ? raw : null;
+  const m = String(raw ?? "").replace(/,/g, "").match(/\d+(\.\d+)?/);
+  const n = m ? Number(m[0]) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+export const splitCodes = (csv: string | null | undefined): string[] =>
+  [...new Set((csv ?? "").split(",").map((s) => s.trim().toUpperCase()).filter(Boolean))].sort();
+
+// ---- resources ----
+
+export interface CapResource {
+  key: string;
+  kind: "machine" | "labour";
+  label: string;
+  /** Machine codes of a machine group (active or not); empty for a labour pool. */
+  machines: string[];
+  hoursPerDay: number;
+  /** Labour only: where its figure comes from. */
+  basis?: LabourBasis;
+}
+
+const poolKey = (pool: string) => `L:${pool}`;
+
+function machineGroup(model: CapModel, centerId: number, codes: string[]): CapResource {
+  const center = model.centers.find((c) => c.id === centerId);
+  const inCenter = model.machines.filter((m) => m.workCenterId === centerId);
+  const picked = codes.length ? inCenter.filter((m) => codes.includes(m.code.toUpperCase())) : inCenter;
+  const names = picked.map((m) => m.name);
+  const label = `${center?.name ?? `Centre ${centerId}`}${codes.length ? ` — ${[...new Set(names)].join(", ") || codes.join(", ")}` : ""}`;
+  return {
+    key: `M:${centerId}:${codes.join(",") || "*"}`,
+    kind: "machine",
+    label,
+    machines: picked.map((m) => m.code),
+    hoursPerDay: r2(picked.reduce((s, m) => s + machineHoursPerDay(m), 0)),
+  };
+}
+
+function labourPool(model: CapModel, pool: string): CapResource {
+  const { hours, basis } = labourHoursPerDay(model.labour.find((l) => l.pool === pool));
+  return { key: poolKey(pool), kind: "labour", label: isCapPool(pool) ? CAP_POOL_LABEL[pool] : pool, machines: [], hoursPerDay: r2(hours), basis };
+}
+
+// ---- a step's cost ----
+
+/** The steps of an item an order goes through: per `seq`, the FG's own, else
+ *  the kVA band, else the general one. A seq with none that fits is a gap. */
+export function routeFor(item: CapItemIn, kva: number | null, fg: string | null): { steps: CapStepIn[]; missingSeqs: number[]; usedDefaultKva: boolean } {
+  const bySeq = new Map<number, CapStepIn[]>();
+  for (const s of item.steps) if (s.active) bySeq.set(s.seq, [...(bySeq.get(s.seq) ?? []), s]);
+  const steps: CapStepIn[] = [];
+  const missingSeqs: number[] = [];
+  let usedDefaultKva = false;
+  const fgKey = (fg ?? "").trim().toUpperCase();
+  for (const seq of [...bySeq.keys()].sort((a, b) => a - b)) {
+    const all = (bySeq.get(seq) ?? []).sort((a, b) => a.id - b.id);
+    const own = fgKey ? all.find((s) => (s.fgCode ?? "").trim().toUpperCase() === fgKey) : undefined;
+    if (own) { steps.push(own); continue; }
+    const bands = all.filter((s) => s.kvaFrom !== null && !s.fgCode).sort((a, b) => (a.kvaFrom ?? 0) - (b.kvaFrom ?? 0));
+    if (bands.length) {
+      const k = kva ?? DEFAULT_KVA;
+      if (kva === null) usedDefaultKva = true;
+      steps.push([...bands].reverse().find((s) => (s.kvaFrom ?? 0) <= k) ?? bands[0]);
+      continue;
+    }
+    const general = all.find((s) => s.kvaFrom === null && !s.fgCode);
+    if (general) steps.push(general);
+    else missingSeqs.push(seq);
+  }
+  return { steps, missingSeqs, usedDefaultKva };
+}
+
+export interface StepCost {
+  machineKey: string | null;
+  poolKey: string;
+  /** Machine minutes of one unit, setups apart. */
+  unitMin: number;
+  setupMin: number;
+  batchQty: number;
+  /** Man-minutes of one unit, setups apart. */
+  manUnitMin: number;
+  /** Man-minutes of one setup. */
+  manSetupMin: number;
+  /** Why the step cannot be costed — null when it can. */
+  missing: string | null;
+}
+
+export function stepCost(model: CapModel, step: CapStepIn, group: CapResource | null): StepCost {
+  const crew = Math.max(0, step.operators) + Math.max(0, step.helpers);
+  const timed = [step.loadMin, step.runMin, step.finishMin].filter((v): v is number => v !== null);
+  let unitMin = timed.reduce((s, v) => s + Math.max(0, v), 0);
+  let missing: string | null = null;
+  if (step.ratePerDay !== null && step.ratePerDay > 0) {
+    const ms = model.machines.filter((m) => group?.machines.includes(m.code) && m.active);
+    const units = ms.reduce((s, m) => s + Math.max(0, m.units), 0);
+    // one machine's day: the group's hours over its machines
+    const dayMin = units > 0 ? (ms.reduce((s, m) => s + machineHoursPerDay(m), 0) / units) * 60 : 0;
+    if (dayMin > 0) unitMin = dayMin / step.ratePerDay;
+    else missing = "a rate a day, but no running machine to give the day's minutes";
+  } else if (timed.length === 0 && step.manMin === null) {
+    missing = "no time given";
+  }
+  const setupMin = Math.max(0, step.setupMin);
+  const batchQty = step.batchQty > 0 ? step.batchQty : 1;
+  return {
+    machineKey: group?.key ?? null,
+    poolKey: poolKey(step.labourPool),
+    unitMin: group ? unitMin : 0,
+    setupMin: group ? setupMin : 0,
+    batchQty,
+    manUnitMin: step.manMin !== null ? Math.max(0, step.manMin) : unitMin * crew,
+    manSetupMin: setupMin * crew,
+    missing,
+  };
+}
+
+// ---- demand ----
+
+/** What is asked of one item: an order's item, a what-if, or a daily mix. */
+export interface CapDemand {
+  /** The order it belongs to (an MO, "what-if 1", "daily mix"). */
+  ref: string;
+  line: string;
+  code: string;
+  kva: number | null;
+  fg: string | null;
+  qty: number;
+  /** Units still to make at a labour pool's stage, where it differs from qty. */
+  qtyByPool?: Partial<Record<string, number>>;
+}
+
+export interface CapGap {
+  ref: string;
+  item: string;
+  why: string;
+}
+
+interface Loaded {
+  resources: Map<string, CapResource>;
+  /** Minutes per resource for each demand, in the demand's order. */
+  perDemand: Map<string, number>[];
+  warnings: string[];
+  gaps: CapGap[];
+}
+
+/** The minutes each demand puts on each resource. `wholeBatches`: an order's
+ *  setups are whole (ceil); a daily mix's are a share of a batch. */
+export function loadDemands(model: CapModel, demands: CapDemand[], wholeBatches: boolean): Loaded {
+  const resources = new Map<string, CapResource>();
+  const warnings = new Set<string>();
+  const gaps: CapGap[] = [];
+  const res = (r: CapResource) => {
+    if (!resources.has(r.key)) resources.set(r.key, r);
+    return resources.get(r.key)!;
+  };
+  const perDemand = demands.map((d) => {
+    const out = new Map<string, number>();
+    const add = (key: string, min: number) => { if (min > 0) out.set(key, (out.get(key) ?? 0) + min); };
+    const item = model.items.find((i) => i.active && i.line === d.line && i.code === d.code);
+    if (!item) {
+      gaps.push({ ref: d.ref, item: `${d.line} ${d.code}`, why: "no such item in the capacity setup" });
+      return out;
+    }
+    const route = routeFor(item, d.kva, d.fg);
+    if (route.usedDefaultKva) warnings.add(`${d.ref}: no kVA on the order — costed at ${DEFAULT_KVA} kVA`);
+    for (const seq of route.missingSeqs) gaps.push({ ref: d.ref, item: item.code, why: `step ${seq}: no figures for ${d.fg ? `FG ${d.fg}` : "it"} and no general step` });
+    if (route.steps.length === 0 && route.missingSeqs.length === 0) gaps.push({ ref: d.ref, item: item.code, why: "the item has no route" });
+    for (const step of route.steps) {
+      const q = Math.max(0, d.qtyByPool?.[step.labourPool] ?? d.qty);
+      if (q <= 0) continue;
+      const group = step.workCenterId !== null ? res(machineGroup(model, step.workCenterId, splitCodes(step.machineCodes))) : null;
+      const pool = res(labourPool(model, step.labourPool));
+      const c = stepCost(model, step, group);
+      if (c.missing) { gaps.push({ ref: d.ref, item: item.code, why: `step ${step.seq}: ${c.missing}` }); continue; }
+      const batches = wholeBatches ? Math.ceil(q / c.batchQty) : q / c.batchQty;
+      if (group) add(group.key, q * c.unitMin + batches * c.setupMin);
+      add(pool.key, q * c.manUnitMin + batches * c.manSetupMin);
+    }
+    return out;
+  });
+  return { resources, perDemand, warnings: [...warnings], gaps };
+}
+
+export interface ResourceLoad extends CapResource {
+  loadHours: number;
+  /** load / capacity; null when the resource has no capacity. */
+  util: number | null;
+}
+
+function summarise(loaded: Loaded, days = 1): ResourceLoad[] {
+  const total = new Map<string, number>();
+  for (const d of loaded.perDemand) for (const [k, v] of d) total.set(k, (total.get(k) ?? 0) + v);
+  return [...loaded.resources.values()]
+    .map((r) => {
+      const loadHours = (total.get(r.key) ?? 0) / 60;
+      const cap = r.hoursPerDay * days;
+      return { ...r, loadHours: r2(loadHours), util: cap > 0 ? Math.round((loadHours / cap) * 1000) / 1000 : null };
+    })
+    .sort((a, b) => (a.kind === b.kind ? a.label.localeCompare(b.label) : a.kind === "machine" ? -1 : 1));
+}
+
+/** The resource with the highest utilisation (ties: the first in the list). */
+export function bottleneckOf(rows: ResourceLoad[]): ResourceLoad | null {
+  let best: ResourceLoad | null = null;
+  for (const r of rows) if (r.util !== null && r.loadHours > 0 && (best === null || r.util > (best.util ?? 0))) best = r;
+  return best;
+}
+
+/** Resources a demand needs that have no capacity at all — the result cannot hold there. */
+function noCapacity(rows: ResourceLoad[]): string[] {
+  return rows.filter((r) => r.util === null && r.loadHours > 0).map((r) => r.label);
+}
+
+// ---- the daily view ----
+
+export interface MixLine {
+  line: string;
+  code: string;
+  qty: number;
+  kva?: number | null;
+  fg?: string | null;
+}
+
+export interface ItemDaily {
+  line: string;
+  code: string;
+  name: string;
+  target: number;
+  /** What the day's mix lets it make: its target held back by its busiest resource. */
+  expected: number;
+  /** The most a day of it alone, and the resource that stops it. */
+  maxAlone: number | null;
+  limitedBy: string | null;
+}
+
+export interface DailyResult {
+  resources: ResourceLoad[];
+  bottleneck: ResourceLoad | null;
+  items: ItemDaily[];
+  /** Complete units a day of each line's items together (one of each), and what stops them. */
+  complete: { line: string; maxPerDay: number | null; limitedBy: string | null }[];
+  noCapacity: string[];
+  warnings: string[];
+  gaps: CapGap[];
+}
+
+function maxOf(model: CapModel, demands: CapDemand[]): { max: number | null; by: string | null } {
+  const l = loadDemands(model, demands, false);
+  const total = new Map<string, number>();
+  for (const d of l.perDemand) for (const [k, v] of d) total.set(k, (total.get(k) ?? 0) + v);
+  let max: number | null = null;
+  let by: string | null = null;
+  for (const [key, min] of total) {
+    const r = l.resources.get(key)!;
+    const n = r.hoursPerDay > 0 ? (r.hoursPerDay * 60) / min : 0;
+    if (max === null || n < max) { max = n; by = r.label; }
+  }
+  return { max: max === null ? null : Math.floor(max * 10) / 10, by };
+}
+
+/** A day of the mix: each resource's load against its day, the bottleneck,
+ *  what each item can make, and the most of each alone. */
+export function dailyCapacity(model: CapModel, mix: MixLine[]): DailyResult {
+  const demands: CapDemand[] = mix.filter((m) => m.qty > 0).map((m) => ({ ref: "daily mix", line: m.line, code: m.code, kva: m.kva ?? null, fg: m.fg ?? null, qty: m.qty }));
+  const loaded = loadDemands(model, demands, false);
+  const resources = summarise(loaded);
+  const utilOf = new Map(resources.map((r) => [r.key, r.util]));
+  const items: ItemDaily[] = model.items.filter((i) => i.active).map((i) => {
+    const m = mix.find((x) => x.line === i.line && x.code === i.code);
+    const target = m?.qty ?? 0;
+    const di = demands.findIndex((d) => d.line === i.line && d.code === i.code);
+    let worst = 1;
+    if (di >= 0) for (const k of loaded.perDemand[di].keys()) { const u = utilOf.get(k); if (u === null) worst = Infinity; else if (u !== undefined) worst = Math.max(worst, u); }
+    const alone = maxOf(model, [{ ref: "alone", line: i.line, code: i.code, kva: m?.kva ?? null, fg: m?.fg ?? null, qty: 1 }]);
+    return { line: i.line, code: i.code, name: i.name, target, expected: Number.isFinite(worst) ? Math.floor((target / worst) * 10) / 10 : 0, maxAlone: alone.max, limitedBy: alone.by };
+  });
+  const lines = [...new Set(model.items.filter((i) => i.active).map((i) => i.line))];
+  const complete = lines.map((line) => {
+    const one = model.items.filter((i) => i.active && i.line === line && i.targetPerDay > 0).map((i) => {
+      const m = mix.find((x) => x.line === i.line && x.code === i.code);
+      return { ref: "set", line, code: i.code, kva: m?.kva ?? null, fg: m?.fg ?? null, qty: 1 } satisfies CapDemand;
+    });
+    const r = one.length ? maxOf(model, one) : { max: null, by: null };
+    return { line, maxPerDay: r.max, limitedBy: r.by };
+  });
+  return { resources, bottleneck: bottleneckOf(resources), items, complete, noCapacity: noCapacity(resources), warnings: loaded.warnings, gaps: loaded.gaps };
+}
+
+// ---- loading orders ----
+
+/** The working days from a day on: the plant works every day but Friday. */
+export function workDays(startISO: string, count: number): string[] {
+  const start = parseISODate(startISO);
+  if (!start || count <= 0) return [];
+  const out: string[] = [];
+  for (let d = new Date(start); out.length < count; d.setUTCDate(d.getUTCDate() + 1)) {
+    const iso = toISODate(d);
+    if (!isFridayISO(iso)) out.push(iso);
+  }
+  return out;
+}
+
+export interface OrderLoad {
+  ref: string;
+  /** Its items, as the screen lists them. */
+  items: string[];
+  /** Hours it puts on the bottleneck. */
+  bottleneckHours: number;
+  /** The working day (1-based) its last stage is reached; null when a stage has no capacity. */
+  finishDay: number | null;
+  finishISO: string | null;
+  fits: boolean;
+}
+
+export interface SimResult {
+  days: string[];
+  resources: (ResourceLoad & { daysNeeded: number | null })[];
+  bottleneck: ResourceLoad | null;
+  orders: OrderLoad[];
+  overflow: string[];
+  noCapacity: string[];
+  warnings: string[];
+  gaps: CapGap[];
+}
+
+/** Load the demands, in their order, on the plant from a day for N working
+ *  days: each resource works the orders in that order, an order is done the
+ *  day its last resource reaches it. */
+export function simulateLoad(model: CapModel, demands: CapDemand[], startISO: string, horizonDays: number): SimResult {
+  const days = workDays(startISO, horizonDays);
+  const loaded = loadDemands(model, demands, true);
+  const rows = summarise(loaded, Math.max(1, days.length));
+  const resources = rows.map((r) => ({ ...r, daysNeeded: r.hoursPerDay > 0 ? Math.round((r.loadHours / r.hoursPerDay) * 10) / 10 : r.loadHours > 0 ? null : 0 }));
+  const bottleneck = bottleneckOf(rows);
+  const cum = new Map<string, number>();
+  const byRef = new Map<string, OrderLoad & { lastDay: number; blocked: boolean }>();
+  demands.forEach((d, i) => {
+    const o = byRef.get(d.ref) ?? { ref: d.ref, items: [], bottleneckHours: 0, finishDay: null, finishISO: null, fits: false, lastDay: 0, blocked: false };
+    if (!o.items.includes(d.code)) o.items.push(d.code);
+    for (const [k, min] of loaded.perDemand[i]) {
+      const r = loaded.resources.get(k)!;
+      const c = (cum.get(k) ?? 0) + min;
+      cum.set(k, c);
+      if (bottleneck && k === bottleneck.key) o.bottleneckHours = r2(o.bottleneckHours + min / 60);
+      if (r.hoursPerDay > 0) o.lastDay = Math.max(o.lastDay, Math.ceil(c / 60 / r.hoursPerDay - 1e-9));
+      else o.blocked = true;
+    }
+    byRef.set(d.ref, o);
+  });
+  const orders: OrderLoad[] = [...byRef.values()].map(({ lastDay, blocked, ...o }) => {
+    const finishDay = blocked ? null : Math.max(1, lastDay);
+    const fits = finishDay !== null && finishDay <= days.length;
+    return { ...o, finishDay, finishISO: finishDay !== null ? (workDays(startISO, finishDay).at(-1) ?? null) : null, fits };
+  });
+  return {
+    days, resources, bottleneck, orders,
+    overflow: orders.filter((o) => !o.fits).map((o) => o.ref),
+    noCapacity: noCapacity(rows), warnings: loaded.warnings, gaps: loaded.gaps,
+  };
+}
+
+// ---- orders → demand ----
+
+/** A transformer order's item with what the Daily log holds of it. */
+export interface TrItemDone {
+  item: string;
+  osp: number;
+  cut: number;
+  weld: number;
+  shp: number;
+  paint: number;
+  /** The core is never painted. */
+  painted: boolean;
+}
+
+/** A transformer order as the planner loads it: each assembly's cutting still
+ *  to do, and the set's welding, shot blast and painting still to do (the
+ *  mean of what its items still need at that stage). */
+export function trOrderDemands(o: { mo: string; kva: number | null; planQty: number; items: TrItemDone[] }): CapDemand[] {
+  const left = (done: number, osp: number) => Math.max(0, o.planQty - osp - done);
+  const out: CapDemand[] = [];
+  for (const it of o.items) {
+    const q = left(it.cut, it.osp);
+    if (q > 0) out.push({ ref: o.mo, line: "TR", code: it.item, kva: o.kva, fg: null, qty: q });
+  }
+  const mean = (xs: number[]) => (xs.length ? r2(xs.reduce((s, x) => s + x, 0) / xs.length) : 0);
+  const weld = mean(o.items.map((i) => left(i.weld, i.osp)));
+  const shp = mean(o.items.map((i) => left(i.shp, i.osp)));
+  const paint = mean(o.items.filter((i) => i.painted).map((i) => left(i.paint, i.osp)));
+  if (weld + shp + paint > 0) out.push({ ref: o.mo, line: "TR", code: "SET", kva: o.kva, fg: null, qty: weld, qtyByPool: { Welding: weld, ShotBlast: shp, Painting: paint } });
+  return out;
+}
+
+/** The capacity item an LV order is made as: its meter-box kind, else its product. */
+export function lvItemCode(o: { mbKind: string | null; product: string | null }): string | null {
+  if (o.mbKind === "D") return "DMB";
+  if (o.mbKind === "S") return "SMB";
+  if (o.mbKind === "U") return "USS";
+  const p = (o.product ?? "").toUpperCase();
+  if (/\bFP\b|FEEDER/.test(p)) return "FP";
+  if (/USS|LSS|PSS|SUB/.test(p)) return "USS";
+  return null;
+}
+
+// ---- gaps of the setup ----
+
+export interface SetupGap {
+  where: string;
+  why: string;
+}
+
+/** What the setup misses or only guesses: steps of Low confidence, steps with
+ *  no time, machine groups with no running machine, pools with no labour. */
+export function setupGaps(model: CapModel): SetupGap[] {
+  const out: SetupGap[] = [];
+  for (const i of model.items.filter((x) => x.active)) {
+    const low = i.steps.filter((s) => s.active && s.confidence === "Low");
+    if (low.length) out.push({ where: `${i.line} ${i.code}`, why: `${low.length} step(s) of Low confidence: ${[...new Set(low.map((s) => s.source))].join("; ")}` });
+    for (const s of i.steps.filter((x) => x.active)) {
+      const group = s.workCenterId !== null ? machineGroup(model, s.workCenterId, splitCodes(s.machineCodes)) : null;
+      const c = stepCost(model, s, group);
+      if (c.missing) out.push({ where: `${i.line} ${i.code} step ${s.seq}`, why: c.missing });
+      if (group && group.hoursPerDay <= 0) out.push({ where: `${i.line} ${i.code} step ${s.seq}`, why: `no running machine in ${group.label}` });
+    }
+  }
+  const pools = new Set(model.items.flatMap((i) => (i.active ? i.steps.filter((s) => s.active).map((s) => s.labourPool) : [])));
+  for (const p of pools) {
+    const { basis } = labourHoursPerDay(model.labour.find((l) => l.pool === p));
+    if (basis === "none") out.push({ where: isCapPool(p) ? CAP_POOL_LABEL[p] : p, why: "no man-hours: set them, or record the shift log, or list its workers" });
+  }
+  // one line per place and reason
+  return out.filter((g, i) => out.findIndex((x) => x.where === g.where && x.why === g.why) === i);
+}
