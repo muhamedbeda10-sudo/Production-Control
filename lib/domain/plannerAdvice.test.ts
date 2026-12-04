@@ -37,10 +37,14 @@ describe("rankCombos", () => {
     expect(a.map((c) => `${c.plan_method}/${c.nest_method}`)).toEqual(["by_model/operator", "by_model/auto", "least_scrap/operator", "least_scrap/auto"]);
     expect(whyFirst(a[0], a[1])).toMatch(/tie/);
   });
-  it("leaves out a method that failed or is not the engine's, and uses the scheduler's sheets when no nesting ran", () => {
-    const r = rankCombos([{ plan_method: "by_model", error: "boom" }, { ...row("as_file", {}), nest: null }, row("mystery", {})]);
-    expect(r).toHaveLength(1);
-    expect(r[0]).toMatchObject({ plan_method: "as_file", nest_method: "repeat_fill", sheets: 99, programs: null });
+  it("leaves out a method that failed or is not the engine's, and never ranks a missing nesting on sheets", () => {
+    const r = rankCombos([{ plan_method: "by_model", error: "boom" }, { ...row("as_file", {}), nest: null }, row("mystery", {}), row("least_scrap", { nest: { auto: [120, 9] } })]);
+    expect(r.map((c) => `${c.plan_method}/${c.nest_method}`)).toEqual(["least_scrap/auto", "as_file/null"]);
+    expect(r[1]).toMatchObject({ sheets: null, programs: null });
+  });
+  it("names the earlier finish when only the average set day differs", () => {
+    const a = { rank: 1, plan_method: "by_model", nest_method: "auto", week_complete_sets: 1, late_units: 0, overflow_units: 0, sheets: 1, scrap_pct: 1, programs: 1, avg_set_day: 2.1 } as const;
+    expect(whyFirst(a, { ...a, avg_set_day: 2.4 })).toMatch(/earlier/);
   });
 });
 

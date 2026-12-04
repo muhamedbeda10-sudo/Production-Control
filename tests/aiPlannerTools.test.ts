@@ -44,6 +44,7 @@ describe("compare_plan_methods", () => {
     let polls = 0;
     answer = (c) => {
       if (c.url === "/api/compare/status") return { compare_id: null, running: false, rows: [] };
+      if (c.url === "/api/busy") return { sim: false, compare: false };
       if (c.url === "/api/demand/main-app") return { id: "D1" };
       if (c.url === "/api/compare/start") return { compare_id: "C20261204-103000" };
       if (c.url.startsWith("/api/compare/status?id=")) return ++polls < 3 ? { compare_id: "C20261204-103000", running: true, rows: [{ plan_method: "as_file", running: false }] } : finished(["as_file", "by_model", "complete_sets", "least_scrap"]);
@@ -72,9 +73,22 @@ describe("compare_plan_methods", () => {
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 
+  it("does not take a running comparison of other inputs as this one", async () => {
+    answer = (c) => {
+      if (c.url === "/api/compare/status") return { ...finished(["by_model"]), running: true };
+      if (c.url === "/api/busy") return { sim: false, compare: true };
+      throw new Error(c.url);
+    };
+    const r = await comparePlanMethods.run({ first: ["B9"] }, ctx());
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(/comparison .* is running/);
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
   it("returns the run's id while it still runs when the question's time is nearly up", async () => {
     answer = (c) => {
       if (c.url === "/api/compare/status") return { compare_id: null, running: false, rows: [] };
+      if (c.url === "/api/busy") return { sim: false, compare: false };
       if (c.url === "/api/demand/main-app") return { id: "D1" };
       if (c.url === "/api/compare/start") return { compare_id: "C20261204-103000" };
       return { compare_id: "C20261204-103000", running: true, rows: [] };
@@ -97,7 +111,7 @@ describe("preview_plan", () => {
   it("sends the what-if and gives the day's models, the changes and what moved", async () => {
     const report = (late: number) => ({ kpis: { ...kpis, late_units: late }, per_day: perDay, sets_plan: [{ model: "B1", day: "06-Dec Sun", sets: 10 }, { model: "B2", day: "06-Dec Sun", sets: 15 }, { model: "B3", day: "05-Dec Sat", sets: 30 }], late: [], overflow: [] });
     answer = (c) => {
-      if (c.url === "/api/sim/status") return { sim_id: null, running: false };
+      if (c.url === "/api/busy") return { sim: false, compare: false };
       if (c.url === "/api/demand/main-app") return { id: "D1" };
       if (c.url === "/api/sim/start") return { sim_id: "S20261204-103000" };
       return { sim_id: "S20261204-103000", running: false, result: { base: report(0), scenario: report(4), moved: [{ model: "B1" }] }, params: { plan_method: "by_model" } };
@@ -112,11 +126,11 @@ describe("preview_plan", () => {
     expect(o.changes).toEqual([{ kpi: "late_units", base: 0, scenario: 4 }]);
     expect(o.moved.total).toBe(1);
   });
-  it("does not start a second preview while one runs", async () => {
-    answer = () => ({ sim_id: "S20261204-090000", running: true });
+  it("does not start a preview while another run is going", async () => {
+    answer = () => ({ sim: false, compare: true });
     const r = await previewPlan.run({}, ctx());
     expect(r.ok).toBe(false);
-    expect(r.text).toMatch(/get_plan_preview_result/);
+    expect(r.text).toMatch(/get_compare_result/);
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 });

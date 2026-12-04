@@ -27,7 +27,12 @@ const WAIT_MAX_MS = 8 * 60_000;
 const ANSWER_ROOM_MS = 20_000;
 
 const fail = (e: unknown): ReadResult => ({ ok: false, text: userMessage(e, "planner") });
-const json = (o: unknown, links?: ReadResult["links"]): ReadResult => ({ ok: true, text: JSON.stringify(o), ...(links ? { links } : {}) });
+const json = (o: unknown, links?: ReadResult["links"]): ReadResult => {
+  const text = JSON.stringify(o);
+  // too long even with its lists cut: the model is told so, never sent half a JSON
+  if (text.length > TEXT_MAX) return { ok: false, text: `The planner's answer is too long to read whole (${text.length} characters). Ask for one day or one plan at a time.` };
+  return { ok: true, text, ...(links ? { links } : {}) };
+};
 
 const DAY = { type: "string", maxLength: 20, description: "One day of the plan: its date YYYY-MM-DD (or the plan's day label, e.g. 06-Dec Sun). A day is a slice of the WEEK plan, never a plan built for that day alone." } as const;
 const UNITS: Record<string, JsonSchema> = Object.fromEntries(PLAN_ASSY.map((a) => [a, { type: "integer", minimum: 0, maximum: 500 }]));
@@ -42,9 +47,27 @@ const RUN_PROPS = {
 interface RunInput { start_date?: string; first?: string[]; lead_days?: number; per_day_units?: Record<string, number>; day?: string }
 
 /** The week's demand from Orders, as the planner's weekly-plan workbook (the same plan = the same file). */
-async function weekDemand(): Promise<string> {
-  const d = await plannerPost<{ id: string }>("/api/demand/main-app", {}, 60_000);
+async function weekDemand(signal?: AbortSignal): Promise<string> {
+  const d = await plannerPost<{ id: string }>("/api/demand/main-app", {}, { timeoutMs: 60_000, signal });
   return d.id;
+}
+
+/** The planner runs one comparison or preview at a time: what runs now, in words, or null. */
+async function runningNow(signal?: AbortSignal): Promise<string | null> {
+  const b = await planner<{ sim?: boolean; compare?: boolean }>("/api/busy", { signal });
+  if (b.compare) return "A comparison of the plan methods is running on the planner. Read it with get_compare_result, or try again in a minute.";
+  if (b.sim) return "A plan preview is running on the planner. Read it with get_plan_preview_result, or try again in a minute.";
+  return null;
+}
+
+/** Whether a running comparison was started with these inputs (its sched_params). */
+export function sameRun(params: Record<string, unknown> | null | undefined, body: ReturnType<typeof runBody>): boolean {
+  if (!params) return false;
+  const units = (v: unknown) => JSON.stringify(v ?? null);
+  return params.start_date === body.start_date
+    && JSON.stringify(params.priority_first ?? []) === JSON.stringify(body.first)
+    && Number(params.lead_days ?? 4) === body.lead_days
+    && (body.per_day_units === null || units(params.per_day_units) === units(body.per_day_units));
 }
 
 function runBody(input: RunInput, ctx: ToolCtx, demandId: string) {
@@ -75,7 +98,7 @@ async function waitFor<T extends { running?: boolean }>(read: () => Promise<T>, 
 
 // ---------------------------------------------------------------- comparison
 
-interface CompareStatus { compare_id: string | null; running: boolean; rows: CompareRow[]; params?: { start_date?: string; per_day_units?: unknown; lead_days?: number } | null }
+interface CompareStatus { compare_id: string | null; running: boolean; rows: CompareRow[]; params?: { start_date?: string; per_day_units?: unknown; lead_days?: number; priority_first?: string[] } | null }
 
 /** What the model gets of a comparison: the 16 combinations ranked, each plan method's week, and the day asked for. */
 export function compareText(s: CompareStatus, day?: string): ReadResult {
@@ -106,7 +129,7 @@ export function compareText(s: CompareStatus, day?: string): ReadResult {
     inputs: s.params ? { start_date: s.params.start_date, lead_days: s.params.lead_days, per_day_units: s.params.per_day_units ?? "30 of each assembly" } : null,
     best: { ...ranked[0], why: whyFirst(ranked[0], ranked[1]) },
     ranking_rule: "fewest late units, then most complete sets inside the week, then fewest units carried past the week, then fewest sheets, then fewest programs",
-    combinations: ranked.map((c) => ({ ...c, nest_label: NEST_METHOD_LABEL[c.nest_method] })),
+    combinations: ranked.map((c) => ({ ...c, nest_label: c.nest_method ? NEST_METHOD_LABEL[c.nest_method] : "nesting preview did not run" })),
     methods,
     ...(errors.length ? { failed: errors } : {}),
     note: "Sheets, scrap and programs are the planner's FAST nesting preview (rectangles), good for ranking; the exact nesting is made by Generate nesting on the built plan and may differ by a few sheets.",
@@ -123,13 +146,18 @@ export const comparePlanMethods: ReadTool<CompareInput> = {
   schema: { type: "object", additionalProperties: false, properties: { ...RUN_PROPS, wait: { type: "boolean", description: "false = start it and return at once. Default true (wait for the result)." } } } as ObjectSchema,
   async run(input, ctx) {
     try {
-      const busy = await planner<CompareStatus>("/api/compare/status");
-      let id: string | null = busy.running ? busy.compare_id : null;
-      if (!id) {
-        const started = await plannerPost<{ compare_id: string }>("/api/compare/start", runBody(input, ctx, await weekDemand()), 120_000);
-        id = started.compare_id;
+      const signal = ctx.signal;
+      const now = await planner<CompareStatus>("/api/compare/status", { signal });
+      const body = runBody(input, ctx, "");
+      let id: string | null = null;
+      // a comparison already running on the same inputs is this one; another one waits
+      if (now.running && now.compare_id && sameRun(now.params, body)) id = now.compare_id;
+      else {
+        const busy = await runningNow(signal);
+        if (busy) return { ok: false, text: busy };
+        id = (await plannerPost<{ compare_id: string }>("/api/compare/start", { ...body, demand_id: await weekDemand(signal) }, { timeoutMs: 120_000, signal })).compare_id;
       }
-      const read = () => planner<CompareStatus>(`/api/compare/status?id=${encodeURIComponent(id!)}`);
+      const read = () => planner<CompareStatus>(`/api/compare/status?id=${encodeURIComponent(id!)}`, { signal });
       const s = input.wait === false ? await read() : await waitFor(read, ctx);
       return compareText(s, input.day);
     } catch (e) {
@@ -236,13 +264,14 @@ export const previewPlan: ReadTool<PreviewInput> = {
   } as ObjectSchema,
   async run(input, ctx) {
     try {
-      const busy = await planner<SimStatus>("/api/sim/status");
-      if (busy.running) return { ok: false, text: `Another preview (${busy.sim_id}) is running on the planner. Read it with get_plan_preview_result, or try again in a minute.` };
+      const signal = ctx.signal;
+      const busy = await runningNow(signal);
+      if (busy) return { ok: false, text: busy };
       const urgent = input.scenario?.urgent?.map((u) => ({ ...u, so: (u.so as string | undefined) || "URGENT" }));
       const scenario = input.scenario ? { urgent: urgent ?? [], capacity: input.scenario.capacity ?? [], shortage: input.scenario.shortage ?? [] } : null;
-      const body = { ...runBody(input, ctx, await weekDemand()), plan_method: input.plan_method ?? null, nest_method: input.nest_method ?? null, scenario };
-      const { sim_id } = await plannerPost<{ sim_id: string }>("/api/sim/start", body, 120_000);
-      const read = () => planner<SimStatus>(`/api/sim/status?id=${encodeURIComponent(sim_id)}`);
+      const body = { ...runBody(input, ctx, await weekDemand(signal)), plan_method: input.plan_method ?? null, nest_method: input.nest_method ?? null, scenario };
+      const { sim_id } = await plannerPost<{ sim_id: string }>("/api/sim/start", body, { timeoutMs: 120_000, signal });
+      const read = () => planner<SimStatus>(`/api/sim/status?id=${encodeURIComponent(sim_id)}`, { signal });
       const s = input.wait === false ? await read() : await waitFor(read, ctx);
       return simText(s, input.day);
     } catch (e) {
@@ -272,16 +301,17 @@ interface PlanListRow { name: string; path: string; mtime: number; app_run?: boo
 export const getPlannerPlans: ReadTool<{ limit?: number }> = {
   kind: "read", cacheable: true, name: "get_planner_plans", title: "Listing the built plans",
   tabs: TABS,
-  description: "The cutting plans built in the planner, newest first: name, path (what the other plan tools take), when built, release check (passed/total, verdict), whether accepted (its units are the open demand being cut), and what the planner is running now. Use before reading a plan, or for 'which plans do we have / which is accepted'.",
+  description: "The cutting plans built in the planner, newest first: name, path (what the other plan tools take), when built, release check (passed/total, verdict), whether accepted (its units are the open demand being cut; null = the planner did not say), and what the planner is running now. Use before reading a plan, or for 'which plans do we have / which is accepted'.",
   schema: { type: "object", additionalProperties: false, properties: { limit: { type: "integer", minimum: 1, maximum: 30 } } },
   async run(input) {
     try {
       const [list, busy] = await Promise.all([planner<PlanListRow[]>("/api/plans"), planner<Record<string, boolean>>("/api/busy").catch(() => null)]);
       const rows = list.slice(0, input.limit ?? 12);
-      const accepted = await Promise.all(rows.map((p) => (p.app_run ? planner<{ accepted?: boolean }>(`/api/plan/actuals?path=${encodeURIComponent(p.path)}`, { timeoutMs: 15_000 }).then((a) => !!a?.accepted, () => null) : Promise.resolve(false))));
+      // every listed plan asked (null: the planner did not say)
+      const accepted = await Promise.all(rows.map((p) => planner<{ accepted?: boolean }>(`/api/plan/actuals?path=${encodeURIComponent(p.path)}`, { timeoutMs: 15_000 }).then((a) => !!a?.accepted, () => null)));
       return json({
         running_now: busy,
-        plans: rows.map((p, i) => ({ name: p.name, path: p.path, built: new Date(p.mtime * 1000).toISOString(), app_built: !!p.app_run, release_check: p.check ? `${p.check.passed ?? 0}/${p.check.total ?? 0}` : null, verdict: p.check?.verdict ?? null, accepted: accepted[i] })),
+        plans: rows.map((p, i) => ({ name: p.name, path: p.path, built: Number.isFinite(p.mtime) ? new Date(p.mtime * 1000).toISOString() : null, app_built: !!p.app_run, release_check: p.check ? `${p.check.passed ?? 0}/${p.check.total ?? 0}` : null, verdict: p.check?.verdict ?? null, accepted: accepted[i] })),
         total: list.length,
       }, [{ label: "Plans", href: PLANS }, ...rows.slice(0, 5).map((p) => ({ label: p.name, href: planLink(p.path) }))]);
     } catch (e) {
@@ -324,12 +354,15 @@ export const getPlannerPlan: ReadTool<{ path: string; day?: string }> = {
   },
 };
 
-/** A planner answer as text, its long lists cut to their first rows (and how many there were). */
-function trimmed(o: unknown, depth = 0): unknown {
-  if (Array.isArray(o)) return o.length > LIST_MAX ? { first: o.slice(0, LIST_MAX).map((x) => trimmed(x, depth + 1)), of: o.length } : o.map((x) => trimmed(x, depth + 1));
-  if (o && typeof o === "object" && depth < 6) return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, trimmed(v, depth + 1)]));
+/** A planner answer with its long lists cut to their first rows (and how many there were), at any depth. */
+export function trimmed(o: unknown): unknown {
+  if (Array.isArray(o)) return o.length > LIST_MAX ? { first: o.slice(0, LIST_MAX).map(trimmed), of: o.length } : o.map(trimmed);
+  if (o && typeof o === "object") return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, trimmed(v)]));
   return o;
 }
+
+/** The most text one planner read sends the model. */
+const TEXT_MAX = 60_000;
 
 function passThrough(name: string, title: string, description: string, url: (path: string) => string, pick?: (o: Record<string, unknown>) => unknown): ReadTool<{ path: string }> {
   return {

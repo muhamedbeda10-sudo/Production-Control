@@ -69,7 +69,8 @@ export interface CompareRow {
 export interface Combo {
   rank: number;
   plan_method: PlanMethod;
-  nest_method: NestMethod;
+  /** null: the nesting preview did not run for this plan method. */
+  nest_method: NestMethod | null;
   /** Complete sets finished inside the plan week (up to its last working day). */
   week_complete_sets: number;
   late_units: number;
@@ -102,8 +103,10 @@ export function compareCombos(a: Omit<Combo, "rank">, b: Omit<Combo, "rank">): n
     || nullLast(a.programs, b.programs)
     || nullLast(a.avg_set_day, b.avg_set_day)
     || PLAN_METHODS.indexOf(a.plan_method) - PLAN_METHODS.indexOf(b.plan_method)
-    || NEST_METHODS.indexOf(a.nest_method) - NEST_METHODS.indexOf(b.nest_method);
+    || nestOrder(a.nest_method) - nestOrder(b.nest_method);
 }
+
+const nestOrder = (m: NestMethod | null) => (m === null ? NEST_METHODS.length : NEST_METHODS.indexOf(m));
 
 /** Every finished plan method x nesting method of a comparison, best first. */
 export function rankCombos(rows: readonly CompareRow[]): Combo[] {
@@ -120,7 +123,8 @@ export function rankCombos(rows: readonly CompareRow[]): Combo[] {
     };
     const nest = r.nest ?? {};
     const methods = NEST_METHODS.filter((m) => nest[m]);
-    if (methods.length === 0) out.push({ ...base, nest_method: "repeat_fill", sheets: num(k.issued), scrap_pct: null, programs: null });
+    // no nesting preview: ranked on the plan alone, never on a sheet count of another kind
+    if (methods.length === 0) out.push({ ...base, nest_method: null, sheets: null, scrap_pct: null, programs: null });
     for (const m of methods) out.push({ ...base, nest_method: m, sheets: num(nest[m].sheets), scrap_pct: num(nest[m].scrap_pct), programs: num(nest[m].programs) });
   }
   return out.sort(compareCombos).map((c, i) => ({ rank: i + 1, ...c }));
@@ -134,6 +138,7 @@ export function whyFirst(best: Combo, next: Combo | undefined): string {
   if (best.overflow_units !== next.overflow_units) return `fewer units carried past the week (${best.overflow_units} vs ${next.overflow_units})`;
   if (best.sheets !== next.sheets) return `fewer sheets (${best.sheets ?? "?"} vs ${next.sheets ?? "?"})`;
   if (best.programs !== next.programs) return `fewer cutting programs (${best.programs ?? "?"} vs ${next.programs ?? "?"})`;
+  if (best.avg_set_day !== next.avg_set_day) return `sets finished earlier in the week (average day ${best.avg_set_day ?? "?"} vs ${next.avg_set_day ?? "?"})`;
   return "a tie on every measure — the engine's method order decides";
 }
 

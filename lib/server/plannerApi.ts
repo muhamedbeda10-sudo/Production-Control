@@ -17,7 +17,8 @@ export async function planner<T>(path: string, init?: RequestInit & { timeoutMs?
   try {
     const res = await fetch(`${PLANNER()}/planning${path}`, {
       ...init,
-      signal: ctl.signal,
+      // the caller's own stop (a question stopped) ends the call too
+      signal: init?.signal ? AbortSignal.any([ctl.signal, init.signal]) : ctl.signal,
       headers: { "Content-Type": "application/json", "X-Forwarded-Prefix": "/planning", ...(KEY() ? { "X-Planning-Key": KEY() } : {}), ...(init?.headers ?? {}) },
       cache: "no-store",
     });
@@ -42,6 +43,6 @@ export async function planner<T>(path: string, init?: RequestInit & { timeoutMs?
 }
 
 /** A POST of a JSON body to the planner. */
-export function plannerPost<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
-  return planner<T>(path, { method: "POST", body: JSON.stringify(body ?? {}), timeoutMs });
+export function plannerPost<T>(path: string, body: unknown, opts?: { timeoutMs?: number; signal?: AbortSignal }): Promise<T> {
+  return planner<T>(path, { method: "POST", body: JSON.stringify(body ?? {}), ...opts });
 }
