@@ -38,12 +38,12 @@ export function trimmed(o: unknown): unknown {
 export const json = (o: unknown, links?: ReadResult["links"]): ReadResult => ({ ok: true, text: JSON.stringify(trimmed(o)), ...(links ? { links } : {}) });
 
 /** A tool's run whose failure (the planner down, a refusal) is a result in words, never a throw. */
-export function guarded<I>(run: ReadTool<I>["run"]): ReadTool<I>["run"] {
+export function guarded<I>(run: ReadTool<I>["run"], what = "planner"): ReadTool<I>["run"] {
   return async (input, ctx) => {
     try {
       return await run(input, ctx);
     } catch (e) {
-      return { ok: false, text: userMessage(e, "planner") };
+      return { ok: false, text: userMessage(e, what) };
     }
   };
 }

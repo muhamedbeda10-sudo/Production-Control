@@ -21,8 +21,11 @@ describe("capacity tools", () => {
   it("read the day on the targets, or on the mix asked about", async () => {
     expect(JSON.parse((await getCapacityDay.run({}, ctx)).text).result.bottleneck.key).toBe("Paint");
     expect(h.daily).toHaveBeenLastCalledWith(null, null);
-    await getCapacityDay.run({ mix: [{ line: "TR", code: "TX", qty: 40 }], kva: 630 }, ctx);
-    expect(h.daily.mock.calls[1][0]).toEqual([{ line: "TR", code: "TX", qty: 40, kva: 630, fg: null }]);
+    await getCapacityDay.run({ mix: [{ line: "TR", code: "TX", qty: 40 }, { line: "LV", code: "uss", qty: 12 }], kva: 630 }, ctx);
+    // a whole transformer is its four assemblies and its set; codes as the screen names them
+    expect(h.daily.mock.calls[1][0].map((m: { code: string; qty: number; kva: number | null }) => [m.code, m.qty, m.kva])).toEqual([
+      ["CF", 40, 630], ["TC", 40, 630], ["TN", 40, 630], ["CB", 40, 630], ["SET", 40, 630], ["USS", 12, null],
+    ]);
   });
   it("load the orders from today by default, and refuse what the screen refuses", async () => {
     const r = await simulateOrderLoad.run({ whatIf: [{ line: "TR", code: "TX", qty: 50, kva: 250 }], whatIfFirst: true }, ctx);

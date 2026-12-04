@@ -16,17 +16,24 @@ const ITEM = {
   type: "object", additionalProperties: false, required: ["line", "code", "qty"],
   properties: {
     line: LINE,
-    code: { type: "string", maxLength: 20, description: "The item: TR assemblies CF, TC, TN, CB, SET (complete unit) or TX (a whole transformer); LV items as the Capacity screen names them (e.g. SMB, DMB, USS, BSS)." },
+    code: { type: "string", maxLength: 20, description: "The item: TX (a whole transformer: its CF, TC, TN, CB and SET steps), or one TR step CF, TC, TN, CB, SET (the set's assembly step); LV items as the Capacity screen names them (e.g. SMB, DMB, USS, BSS)." },
     qty: { type: "number", minimum: 0, maximum: 100000 },
-    kva: { type: "number", minimum: 0, maximum: 100000, description: "A transformer's kVA (TR)." },
     fg: { type: "string", maxLength: 60, description: "An LV finished good, when the item is one." },
   },
 } as const;
+type MixIn = { line: string; code: string; qty: number; fg?: string };
 
-export const getCapacityDay: ReadTool<{ mix?: { line: string; code: string; qty: number; kva?: number; fg?: string }[]; kva?: number }> = {
+/** A whole transformer is its four assemblies and its set — as the simulation's what-if orders are. */
+const TX_STEPS = ["CF", "TC", "TN", "CB", "SET"] as const;
+const expandMix = (mix: readonly MixIn[]): MixIn[] => mix.flatMap((m) => {
+  const code = m.code.trim().toUpperCase();
+  return m.line === "TR" && (code === "TX" || code === "TR") ? TX_STEPS.map((c) => ({ ...m, code: c })) : [{ ...m, code }];
+});
+
+export const getCapacityDay: ReadTool<{ mix?: MixIn[]; kva?: number }> = {
   kind: "read", cacheable: true, name: "get_capacity_day", title: "Reading the plant's daily capacity",
   tabs: TABS,
-  description: "The plant's capacity for one day (both lines): each machine group's and labour pool's load against what it can do for the day's mix (by default each item's daily target: TX 30 complete units at every stage, USS 10, meter boxes 300), the bottleneck (highest load / capacity), the expected output per item, complete units per line, and the setup's gaps (figures still a placeholder). Give mix to ask 'can we make X a day' (what-if mix), kva for the transformers' size. Use for 'what is our bottleneck', 'can we make 40 TX a day', 'how much can painting do'.",
+  description: "The plant's capacity for one day (both lines): each machine group's and labour pool's load against what it can do for the day's mix (by default each item's daily target as set on the Capacity screen — read them in the result's mix), the bottleneck (highest load / capacity), the expected output per item, complete units per line, and the setup's gaps (figures still a placeholder). Give mix to ask 'can we make X a day': the mix is the WHOLE day, items left out count as 0 — to add to the targets, read the targets first and send them with the change. kva = the transformers' size. Use for 'what is our bottleneck', 'can we make 40 TX a day', 'how much can painting do'.",
   schema: {
     type: "object", additionalProperties: false,
     properties: {
@@ -35,10 +42,10 @@ export const getCapacityDay: ReadTool<{ mix?: { line: string; code: string; qty:
     },
   },
   run: guarded(async (input) => {
-    const m = parseMix(input.mix ?? null, input.kva ?? null);
+    const m = parseMix(input.mix ? expandMix(input.mix) : null, input.kva ?? null);
     if (typeof m === "string") return { ok: false, text: m };
     return json(await getDailyView(m.mix, m.kva), LINK);
-  }),
+  }, "read the capacity"),
 };
 
 export const simulateOrderLoad: ReadTool<Record<string, unknown>> = {
@@ -52,7 +59,7 @@ export const simulateOrderLoad: ReadTool<Record<string, unknown>> = {
       planWeek: { type: "string", maxLength: 20, description: "Only orders the plan puts in this week of their month, e.g. WEEK 2." },
       urgentOnly: { type: "boolean" },
       mos: { type: "array", maxItems: 500, items: { type: "string", maxLength: 40 }, description: "Only these MOs." },
-      whatIf: { type: "array", maxItems: 50, items: ITEM, description: "Orders that are not in the app yet (a new or rush order)." },
+      whatIf: { type: "array", maxItems: 50, items: { ...ITEM, properties: { ...ITEM.properties, kva: { type: "number", minimum: 0, maximum: 100000, description: "A transformer's kVA (TR)." } } }, description: "Orders that are not in the app yet (a new or rush order)." },
       whatIfFirst: { type: "boolean", description: "The what-if orders before the open ones (a rush). Default after." },
       startISO: { type: "string", format: "date", description: "The first day. Default today." },
       days: { type: "integer", minimum: 1, maximum: MAX_SIM_DAYS, description: "Working days to load. Default 6." },
@@ -62,7 +69,7 @@ export const simulateOrderLoad: ReadTool<Record<string, unknown>> = {
     const sim = parseSimInput(input, ctx.todayISO);
     if (typeof sim === "string") return { ok: false, text: sim };
     return json(await runSimulation(sim), LINK);
-  }),
+  }, "load the orders"),
 };
 
 export const CAPACITY_TOOLS = [getCapacityDay, simulateOrderLoad] as const;
