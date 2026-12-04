@@ -3,6 +3,7 @@ import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
 import { MOVED_TO } from "@/proxy";
 import { forwardVerdict, framedRedirect, PLANNING_PATH, plannerRequestHeaders, plannerResponseHeaders, plannerTarget } from "@/lib/domain/planning";
+import { planningKey } from "@/lib/server/planningKey";
 
 // Planning (lib/domain/planning.ts): every request under /planning/ reaches
 // the planner (the planning app beside this one, PLANNER_INTERNAL_URL) through
@@ -54,7 +55,7 @@ async function pass(request: NextRequest): Promise<Response> {
     const body = hasBody ? await request.arrayBuffer() : undefined;
     res = await fetch(url, {
       method: request.method,
-      headers: plannerRequestHeaders(request.headers, { id: user.id, name: user.name }, process.env.PLANNING_SHARED_KEY),
+      headers: plannerRequestHeaders(request.headers, { id: user.id, name: user.name }, planningKey() ?? undefined),
       body,
       redirect: "manual",
       cache: "no-store",

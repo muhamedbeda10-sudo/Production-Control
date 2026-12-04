@@ -10,7 +10,7 @@ const h = vi.hoisted(() => {
     cutPlan: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     cutPlanLine: { findMany: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn() },
     partRecord: { count: vi.fn() },
-    handoverEntry: { findMany: vi.fn() },
+    handoverEntry: { groupBy: vi.fn() },
     $queryRaw: vi.fn(),
   };
   return {
@@ -25,7 +25,11 @@ const h = vi.hoisted(() => {
 });
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
-vi.mock("@/lib/server/plannerApi", () => ({ planner: h.planner, plannerAccepted: vi.fn() }));
+vi.mock("@/lib/server/plannerApi", () => ({
+  planner: h.planner,
+  plannerAccepted: vi.fn(),
+  plannerActuals: (path: string) => h.planner(`/api/plan/actuals?path=${encodeURIComponent(path)}`).catch(() => null),
+}));
 vi.mock("@/lib/server/outputGuard", () => ({ checkOutputChain: vi.fn(), lockOrders: vi.fn() }));
 vi.mock("@/lib/server/recordingSlot", () => ({ getRecordingSlot: vi.fn() }));
 vi.mock("@/lib/server/data", () => ({ getPlanWindows: vi.fn(), getSettings: vi.fn() }));
@@ -41,7 +45,7 @@ const PLAN = { path: "90_Plans/new.xlsx", name: "New", days: ["08-Dec Tue"], bod
 const answers = (oldRows: object[] | null = null) =>
   h.planner.mockImplementation(async (url: string) => {
     if (url.includes("old.xlsx")) return oldRows ? { accepted: true, rows: oldRows } : { accepted: false, rows: [] };
-    return url.startsWith("/api/plan/actuals") ? { accepted: true } : PLAN;
+    return url.startsWith("/api/plan/actuals") ? { accepted: true, plan_id: "R9", rows: [] } : PLAN;
   });
 const OLD = { id: 2, name: "Old", plannerPath: "90_Plans/old.xlsx", firstDay: new Date("2026-12-01T00:00:00Z"), active: true };
 
@@ -50,7 +54,7 @@ beforeEach(() => {
   answers();
   h.prisma.cutPlan.findMany.mockResolvedValue([]);
   h.tx.$queryRaw.mockResolvedValue([]);
-  h.tx.handoverEntry.findMany.mockResolvedValue([]);
+  h.tx.handoverEntry.groupBy.mockResolvedValue([]);
   h.prisma.machine.findMany.mockResolvedValue([{ id: 5, planCode: "BOD1", active: true }]);
   h.tx.cutPlan.findUnique.mockResolvedValue(null);
   h.tx.cutPlan.create.mockResolvedValue({ id: 9 });
@@ -83,14 +87,11 @@ describe("importPlannerPlan", () => {
     h.prisma.cutPlan.findMany.mockResolvedValue([OLD]);
     h.tx.$queryRaw.mockResolvedValue([{ id: 2, name: "Old", carriedLogged: {} }]);
     h.tx.cutPlanLine.findMany.mockResolvedValue(oldLines(5, 6));
-    h.tx.handoverEntry.findMany.mockResolvedValue([
-      { mo: "MO-1", item: "TC", qty: 3, note: "complete units from the machine plan Old (#2)" },
-      { mo: "MO-1", item: "TC", qty: 7, note: "complete units from the machine plan Older (#1)" },
-    ]);
+    h.tx.handoverEntry.groupBy.mockResolvedValue([{ cutPlanId: 2, mo: "MO-1", item: "TC", _sum: { qty: 3 } }]);
     const r = await importPlannerPlan(PLAN.path, null);
     // covers: 5 - 1 = 4 carried (the new plan asks 4); arms: 6 - 2 = 4 of 8
     expect(r).toMatchObject({ carriedPcs: 8, aheadPcs: 0 });
-    expect(h.tx.cutPlan.create).toHaveBeenCalledWith({ data: expect.objectContaining({ carriedLogged: { "MO-1|TC": 2 } }) });
+    expect(h.tx.cutPlan.create).toHaveBeenCalledWith({ data: expect.objectContaining({ plannerPlanId: "R9", carriedLogged: { "MO-1|TC": 2 } }) });
   });
 
   it("a plan older than one on the machines for its days is refused", async () => {

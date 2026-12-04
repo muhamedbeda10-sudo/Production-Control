@@ -10,7 +10,7 @@ const h = vi.hoisted(() => {
     cutPlanLine: { updateMany: vi.fn(), findMany: vi.fn() },
     partRecord: { create: vi.fn() },
     masterOrder: { findUnique: vi.fn() },
-    handoverEntry: { aggregate: vi.fn(), findMany: vi.fn(), create: vi.fn() },
+    handoverEntry: { aggregate: vi.fn(), groupBy: vi.fn(), create: vi.fn() },
     $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
   };
@@ -34,7 +34,7 @@ vi.mock("@/lib/server/data", () => ({ getPlanWindows: async () => [{ planNo: 49,
 
 import { recordPlanCut } from "@/lib/server/cutPlan";
 
-const PLAN = { id: 1, name: "Plan A", active: true, firstDay: new Date("2026-12-03T00:00:00Z"), importedAt: new Date("2026-12-02T10:00:00Z") };
+const PLAN = { id: 1, name: "Plan A", active: true, firstDay: new Date("2026-12-03T00:00:00Z"), importedAt: new Date("2026-12-02T10:00:00Z"), carriedLogged: {} };
 const LINE = { id: 11, cutPlanId: 1, mo: "MO-1", item: "TC", model: "B-1", part: "051 Top cover", units: 4, qtyPcs: 4, cutPcs: 0, carriedPcs: 0, machineId: 5, cutPlan: PLAN };
 // the item's two parts: top cover (1 a unit) and arm (2 a unit), 4 units planned
 const sibs = (cover: number, arm: number) => [
@@ -42,9 +42,9 @@ const sibs = (cover: number, arm: number) => [
   { model: "B-1", mo: "MO-1", item: "TC", part: "027 Arm", units: 4, qtyPcs: 8, cutPcs: arm, carriedPcs: 0, cutPlanId: 1, cutPlan: PLAN },
 ];
 
-/** The Daily log's Fabrication for MO-1 TC since the window (one row, by hand). */
+/** The Daily log's Fabrication for MO-1 TC since the window (one day's total, by hand). */
 const logged = (qty: number, extra: object[] = []) =>
-  h.tx.handoverEntry.findMany.mockResolvedValue([...(qty ? [{ mo: "MO-1", item: "TC", date: new Date("2026-12-02T00:00:00Z"), qty, source: "manual", note: null }] : []), ...extra]);
+  h.tx.handoverEntry.groupBy.mockResolvedValue([...(qty ? [{ mo: "MO-1", item: "TC", date: new Date("2026-12-02T00:00:00Z"), cutPlanId: null, _sum: { qty } }] : []), ...extra]);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -73,7 +73,7 @@ describe("recordPlanCut", () => {
     const r = await recordPlanCut({ lineId: 11, qty: 4, base: 0, by: "Op" });
     expect(r.logged).toBe(2);
     // counted from the day it came in (before its first day)
-    expect(h.tx.handoverEntry.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { dept: "Cut", mo: { in: ["MO-1"] }, date: { gte: new Date("2026-12-02T00:00:00Z") } } }));
+    expect(h.tx.handoverEntry.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { dept: "Cut", mo: { in: ["MO-1"] }, date: { gte: new Date("2026-12-02T00:00:00Z") } } }));
     expect(h.tx.handoverEntry.create).toHaveBeenCalledWith({ data: expect.objectContaining({ dept: "Cut", bom: "B-1", mo: "MO-1", item: "TC", qty: 2, planNo: 49, machineId: 5, source: "cutplan" }) });
   });
 
@@ -109,7 +109,7 @@ describe("recordPlanCut", () => {
     const r = await recordPlanCut({ lineId: 12, qty: -2, base: 8, by: "Op" });
     expect(r).toEqual({ cutPcs: 6, logged: -1 });
     expect(h.chain).toHaveBeenCalledWith(expect.objectContaining({ dept: "Cut", mo: "MO-1", item: "TC", qty: -1 }), h.tx);
-    expect(h.takeBack).toHaveBeenCalledWith(h.tx, expect.objectContaining({ dept: "Cut", mo: "MO-1", item: "TC", qty: 1, only: { source: "cutplan", note: { contains: "(#1)" } } }));
+    expect(h.takeBack).toHaveBeenCalledWith(h.tx, expect.objectContaining({ dept: "Cut", mo: "MO-1", item: "TC", qty: 1, only: { source: "cutplan", cutPlanId: 1 } }));
     expect(h.tx.handoverEntry.create).not.toHaveBeenCalled();
   });
 
@@ -148,9 +148,12 @@ describe("recordPlanCut", () => {
 
   it("leaves out the Daily log rows a replaced plan wrote: its complete units are its own", async () => {
     h.tx.cutPlanLine.findMany.mockResolvedValue(sibs(4, 8));
-    const row = (plan: number, qty: number) => ({ mo: "MO-1", item: "TC", date: new Date("2026-12-03T00:00:00Z"), qty, source: "cutplan", note: `complete units from the machine plan P (#${plan})` });
+    const row = (plan: number, qty: number) => ({ mo: "MO-1", item: "TC", date: new Date("2026-12-03T00:00:00Z"), cutPlanId: plan, _sum: { qty } });
     logged(0, [row(7, 3), row(1, 1)]); // plan 7 was replaced; plan 1 is this one
     expect(await recordPlanCut({ lineId: 11, qty: 4, base: 0, by: null })).toEqual({ cutPcs: 4, logged: 3 });
+    // what this plan carries as written from the plans it replaced counts too
+    h.tx.cutPlanLine.findMany.mockResolvedValue(sibs(4, 8).map((x) => ({ ...x, cutPlan: { ...PLAN, carriedLogged: { "MO-1|TC": 2 } } })));
+    expect(await recordPlanCut({ lineId: 11, qty: 4, base: 0, by: null })).toEqual({ cutPcs: 4, logged: 1 });
   });
 
   it("a plan closed by a newer one brought in meanwhile takes no record (read under the lock)", async () => {

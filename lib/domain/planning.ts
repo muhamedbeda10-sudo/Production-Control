@@ -119,7 +119,7 @@ export function plannerRequestHeaders(from: Headers, user: { id: number; name: s
   out.set("X-Atc-User", encodeURIComponent(user.name));
   // audit H1: the planner answers only a call with the shared key; this app's
   // sign-in stands in front of it, so the key is added here, never the browser's
-  if (key?.trim()) out.set("X-Planning-Key", key.trim());
+  if (key) out.set("X-Planning-Key", key);
   return out;
 }
 

@@ -93,6 +93,11 @@ model HandoverEntry {
   machineId Int?
   machine   Machine? @relation(fields: [machineId], references: [id], onDelete: SetNull)
 
+  // the machine plan that wrote it (source "cutplan"): its complete units,
+  // taken back or carried by that plan alone (lib/server/cutPlan.ts)
+  cutPlanId Int?
+  cutPlan   CutPlan? @relation(fields: [cutPlanId], references: [id], onDelete: SetNull)
+
   // audit
   source    String   @default("manual") // manual | import | seed | reallocation
   note      String?
@@ -108,6 +113,7 @@ model HandoverEntry {
   // item at one stage
   @@index([mo, item, dept])
   @@index([machineId])
+  @@index([cutPlanId])
 }
 
 // Master order registry — fed by the MONTHLY plan. Import upserts by MO:
@@ -2046,6 +2052,7 @@ model ImportFile {
 model CutPlan {
   id            Int           @id @default(autoincrement())
   plannerPath   String        @unique // the plan's Excel in the planner (90_Plans/…/Cutting_Plan_TX_….xlsx)
+  plannerPlanId String?       @unique // the planner's id of the accepted plan (its run): what it asks the actual cuts by
   name          String
   title         String?
   verdict       String? // the planner's release check line ("RELEASE OK …")
@@ -2070,6 +2077,7 @@ model CutPlan {
   carriedLogged Json          @default("{}")
   updatedAt     DateTime      @updatedAt
   lines         CutPlanLine[]
+  dailyLogRows  HandoverEntry[]
 
   @@index([active, firstDay])
 }

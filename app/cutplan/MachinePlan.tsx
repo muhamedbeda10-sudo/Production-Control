@@ -7,7 +7,7 @@ import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
 import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
 import { FilterBar, SearchBox } from "@/components/FilterControls";
-import { donePcs, lineState, sheetLabel, type LineState } from "@/lib/domain/cutPlan";
+import { donePcs, lineStateOf, sheetLabel, type LineState } from "@/lib/domain/cutPlan";
 import type { MachinePlanData, MachinePlanLine } from "@/lib/server/cutPlan";
 import type { PlannerPlanRow } from "@/lib/server/cutPlan";
 import { bringInPlan, listPlannerPlans, matchMachines, recordCut, removePlan, bringUnitsToDailyLog } from "./actions";
@@ -39,7 +39,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
   const [machine, setMachine] = useState<string>("");
   const [state, setState] = useState<LineState | "">("");
   const [q, setQ] = useState("");
-  const [modal, setModal] = useState<"import" | null>(null);
+  const [importing, setImporting] = useState(false);
 
   const machineName = useMemo(() => {
     const byId = new Map(data.machines.map((m) => [m.id, m]));
@@ -55,7 +55,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
     const needle = q.trim().toLowerCase();
     return dayLines.filter((l) =>
       (!machine || l.planMachine === machine) &&
-      (!state || lineState(l.qtyPcs, donePcs(l)) === state) &&
+      (!state || lineStateOf(l) === state) &&
       (!needle || [l.mo, l.model, l.part, l.item, l.material].some((x) => x.toLowerCase().includes(needle))));
   }, [dayLines, machine, state, q]);
   const groups = useMemo(() => {
@@ -65,7 +65,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
   }, [shown]);
 
   const kpi = useMemo(() => {
-    const st = dayLines.map((l) => lineState(l.qtyPcs, donePcs(l)));
+    const st = dayLines.map((l) => lineStateOf(l));
     return {
       lines: dayLines.length,
       done: st.filter((s) => s === "done").length,
@@ -110,7 +110,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
 
   const actions = canImport && (
     <>
-      <button type="button" className="btn btn-sm btn-secondary" onClick={() => setModal("import")} disabled={pending}>
+      <button type="button" className="btn btn-sm btn-secondary" onClick={() => setImporting(true)} disabled={pending}>
         <CloudDownload size={14} /> From Planning
       </button>
       {plan && editable && unmatched > 0 && (
@@ -139,7 +139,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
           icon={CloudDownload}
           title="No plan on the machines yet"
           hint="A plan accepted in Planning comes onto the machines from here — each day, each machine, what it cuts."
-          action={canImport ? <button type="button" className="btn btn-sm btn-primary" onClick={() => setModal("import")}>From Planning</button> : undefined}
+          action={canImport ? <button type="button" className="btn btn-sm btn-primary" onClick={() => setImporting(true)}>From Planning</button> : undefined}
         />
       ) : (
         <>
@@ -189,7 +189,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
               {groups.map(([code, ls]) => (
                 <section key={code} className="bg-surface border rounded-xl" aria-label={machineName(ls[0])}>
                   <h2 className="p-2 text-sm font-extrabold border-b">
-                    {machineName(ls[0])} <span className="text-xs font-semibold text-muted">· {ls.filter((l) => lineState(l.qtyPcs, donePcs(l)) === "done").length}/{ls.length} done</span>
+                    {machineName(ls[0])} <span className="text-xs font-semibold text-muted">· {ls.filter((l) => lineStateOf(l) === "done").length}/{ls.length} done</span>
                   </h2>
                   <ul className="divide-y">
                     {ls.map((l) => <LineCard key={l.id} l={l} showDay={!day} canRecord={canRecord && editable} pending={pending} run={run} />)}
@@ -228,7 +228,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
         </>
       )}
 
-      {modal === "import" && <ImportModal onClose={() => setModal(null)} onDone={(text) => { setMsg({ ok: true, text }); setModal(null); router.refresh(); }} />}
+      {importing && <ImportModal onClose={() => setImporting(false)} onDone={(text) => { setMsg({ ok: true, text }); setImporting(false); router.refresh(); }} />}
     </div>
   );
 }
@@ -242,7 +242,7 @@ function MachineGroup({ title, lines, showDay, canRecord, pending, run }: {
   run: (fn: () => Promise<{ ok: boolean; error?: string; message?: string }>) => void;
 }) {
   const cols = 9 + (showDay ? 1 : 0) + (canRecord ? 1 : 0);
-  const done = lines.filter((l) => lineState(l.qtyPcs, donePcs(l)) === "done").length;
+  const done = lines.filter((l) => lineStateOf(l) === "done").length;
   return (
     <>
       <tr className="bg-surface-2 border-t">
@@ -305,7 +305,7 @@ function Recorder({ l, pending, run }: Pick<RowProps, "l" | "pending" | "run">) 
 const sheetText = (l: MachinePlanLine) => `${sheetLabel(l) || (l.kind === "profile" ? "Profile" : l.kind === "fin" ? "Fin panel" : "—")}${l.sheets !== null ? ` · ${l.sheets} sh` : ""}`;
 
 function LineCard({ l, showDay, canRecord, pending, run }: RowProps) {
-  const st = lineState(l.qtyPcs, donePcs(l));
+  const st = lineStateOf(l);
   return (
     <li className="p-2 space-y-1">
       <div className="flex items-start gap-2">
@@ -323,7 +323,7 @@ function LineCard({ l, showDay, canRecord, pending, run }: RowProps) {
 }
 
 function LineRow({ l, showDay, canRecord, pending, run }: RowProps) {
-  const st = lineState(l.qtyPcs, donePcs(l));
+  const st = lineStateOf(l);
   return (
     <tr className="border-t">
       {showDay && <td className="p-2 text-xs whitespace-nowrap">{l.dayLabel}</td>}
