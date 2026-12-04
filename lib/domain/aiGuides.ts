@@ -11,7 +11,7 @@
 
 /** The parts of the app the assistant's tools are grouped in. "core" tools
  *  are always at hand and have no guide of their own. */
-export const AI_DOMAINS = ["core", "planning", "floor", "material"] as const;
+export const AI_DOMAINS = ["core", "planning", "planner", "floor", "material"] as const;
 export type AiDomain = (typeof AI_DOMAINS)[number];
 
 /** The parts that have a guide, and what each guide covers — the words the
@@ -19,6 +19,8 @@ export type AiDomain = (typeof AI_DOMAINS)[number];
 export const AI_GUIDE_TOPICS: Readonly<Record<Exclude<AiDomain, "core">, string>> = {
   planning:
     "the monthly Plan Tracker's summary, orders, KPIs, the planning method (dispatch rules, load, input/output, the constraint, release, exceptions), the start-, end-of-day and weekly reviews",
+  planner:
+    "the cutting planner: its plan methods and nesting methods, comparing them on the week's demand and picking the best, a week plan and one day of it, what-ifs (urgent order, machine down, material shortage), built plans, their capacity, nesting and actual cuts, the backlog",
   floor:
     "the Floor's worklists and where each stage is recorded, machine stops, the data guard, shifts and workers",
   material:

@@ -1,6 +1,6 @@
 # Production-control assistant
 
-The assistant supports decisions by reading the app's live data through its read-only tools and answering in the chat (feature 12, `docs/features/12-ai-assistant.md`).
+The assistant supports decisions by reading the app's live data through its read-only tools — and the cutting planner's comparisons and what-ifs, which save nothing — and answering in the chat (feature 12, `docs/features/12-ai-assistant.md`).
 It can review the plan, read output, holds, worklists, shifts, machine stops and material, and explain what it finds.
 It changes nothing: the person makes every change on the screen it belongs to, under the app's own permissions.
 Recommendations depend on the freshness and completeness of the underlying records.
