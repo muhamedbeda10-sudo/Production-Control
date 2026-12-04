@@ -63,7 +63,7 @@ export const ACCESS_AREAS: AccessArea[] = [
     id: "logs",
     title: "Daily log & Shifts",
     hint: "A Daily log row is edited with its department's record key.",
-    see: [s("handover", "Daily log"), s("shifts", "Shifts"), s("workers", "Production workers")],
+    see: [s("handover", "Daily log"), s("report.daily", "Daily production report"), s("shifts", "Shifts"), s("workers", "Production workers")],
     edit: [
       s("shifts.cut", "Shift log — Fabrication"), s("shifts.welding", "Shift log — Welding"), s("shifts.shotblast", "Shift log — Shot Blast"), s("shifts.painting", "Shift log — Painting"),
       s("shifts.lv", "Shift log — LV panels"), s("workers.manage", "Workers list"),

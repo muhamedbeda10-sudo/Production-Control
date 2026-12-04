@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId } from "react";
 import {
   Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, Factory, History, Layers, Boxes, ChartColumn, Clock, Bot, Rotate3d,
-  Truck, CalendarRange, Cog, Library, Database, Files, Route, Gauge,
+  Truck, CalendarRange, Cog, Library, Database, Files, Route, Gauge, FileChartColumn,
 } from "lucide-react";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon } from "@/components/icons";
 import type { NavIcon } from "@/lib/domain/appNav";
@@ -15,7 +15,7 @@ export type IconType = React.ComponentType<{ size?: number; className?: string }
 /** The menu's icons by the names the navigation model gives them (lib/domain/appNav). */
 export const NAV_ICON: Record<NavIcon, IconType> = {
   planning: CalendarRange, orders: ClipboardList, plans: Files, machinePlan: Cog, capacity: Gauge,
-  tracking: Table2, tracker: Table2, dailyLog: BookOpenCheck, closing: Boxes, closed: ChartColumn, trace: Route,
+  tracking: Table2, tracker: Table2, dailyLog: BookOpenCheck, dailyReport: FileChartColumn, closing: Boxes, closed: ChartColumn, trace: Route,
   floor: ListChecks, floor3d: Rotate3d, laser: LaserCutterIcon, welding: WeldingIcon, shotblast: Sparkles, painting: PowderCoatIcon, delivered: Truck,
   material: Layers, shifts: Clock, attendance: ClipboardCheck, stops: Wrench,
   admin: Settings, plant: Factory, workers: HardHat, library: Library, database: Database, users: Users, ai: Bot, history: History,

@@ -84,11 +84,15 @@ export const getLvTracker = cache(async (): Promise<LvTrackerRow[]> => {
   });
 });
 
+/** The units of a panel order closed on the ERP: its whole rows, and — made part
+ *  by part — its parts' paintings as well. */
+export const lvClosedUnits = (closed: (mo: string, item: string) => number, mo: string, parts: readonly { item: string }[] | null): number =>
+  closed(mo, LV_ITEM) + (parts ?? []).reduce((s, p) => s + closed(mo, p.item), 0);
+
 /** The panels' tracker with its Closed column — the Plan Tracker screen's, the
  *  assistant's and its sheet's, counted as the transformers' is. */
 export const getLvTrackerWithCloseout = cache(async (): Promise<LvTrackerRow[]> => {
   const rows = await getLvTracker();
   const closed = await closedOf(rows.map((r) => r.mo), "LV");
-  // an order made part by part closes from its parts' paintings as well as its whole rows
-  return rows.map((r) => ({ ...r, closeoutClosed: closed(r.mo, LV_ITEM) + (r.parts ?? []).reduce((s, p) => s + closed(r.mo, p.item), 0) }));
+  return rows.map((r) => ({ ...r, closeoutClosed: lvClosedUnits(closed, r.mo, r.parts) }));
 });

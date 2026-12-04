@@ -16,7 +16,7 @@ import type { SearchPage } from "./globalSearch";
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
   | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
-  | "tracking" | "tracker" | "dailyLog" | "closing" | "closed" | "trace"
+  | "tracking" | "tracker" | "dailyLog" | "dailyReport" | "closing" | "closed" | "trace"
   | "floor" | "floor3d" | "laser" | "welding" | "shotblast" | "painting" | "delivered"
   | "material" | "shifts" | "attendance" | "stops"
   | "admin" | "plant" | "workers" | "library" | "database" | "users" | "ai" | "history";
@@ -139,7 +139,10 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const trackerTo = a.canSee("/tracker") ? "/tracker" : PRODUCT_LINES.map((l) => hrefWithLine("/tracker", l)).find(a.canSee) ?? null;
   const trackingPages = [
     page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") }),
-    page({ id: "handover", href: "/handover", label: "Daily log", icon: "dailyLog", title: "Every entry the floor recorded, as the tracker adds them up", open: a.canSee("/handover"), on: under("/handover") }),
+    page({ id: "handover", label: "Daily log", icon: "dailyLog", views: [
+      { href: "/handover", label: "Entries", full: "Daily log", icon: "dailyLog", title: "Every entry the floor recorded, as the tracker adds them up", open: a.canSee("/handover"), on: under("/handover") },
+      { href: "/dashboards/daily", label: "Report", full: "Daily production report", icon: "dailyReport", title: "The management's daily report: every order of both lines, planned vs made, FG, status", open: a.canSee("/dashboards/daily"), on: under("/dashboards/daily") },
+    ] }),
     page({ id: "closing", label: "Closing", icon: "closing", views: [
       { href: "/closeout", label: "Waiting", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo)", open: a.canSee("/closeout"), on: under("/closeout") },
       { href: "/dashboards/closeout", label: "Closed", full: "Closed dashboard", icon: "closed", title: "What was closed on the ERP, day by day per product", open: a.canSee("/dashboards/closeout"), on: under("/dashboards/closeout") },
