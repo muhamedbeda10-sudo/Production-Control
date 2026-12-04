@@ -126,7 +126,8 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
       open: a.isAdmin && a.canSee("/orders"), on: under("/orders") || under("/import"), search: [{ href: "/orders", label: "Orders Registry" }] }),
     page({ id: "plans", href: plannerHref("/planning/"), label: "Plans", icon: "plans", main: true, title: "Every cutting plan, and a new one",
       open: planning, on: framed !== null && framed !== PLANNER_LIBRARY && framed !== PLANNER_DATABASE,
-      search: [{ href: plannerHref("/planning/"), label: "Plans" }, { href: plannerHref(NEW_PLAN), label: "New plan" }] }),
+      search: [{ href: plannerHref("/planning/"), label: "Plans" }, { href: plannerHref(NEW_PLAN), label: "New plan" },
+        { href: plannerHref(`${NEW_PLAN}?method=manual`), label: "Manual plan" }] }),
     page({ id: "cutplan", href: "/cutplan", label: "Machine plan", icon: "machinePlan", title: "The accepted plan on the machines, ticked as it is cut",
       open: a.canSee("/cutplan"), on: under("/cutplan") }),
   ];
