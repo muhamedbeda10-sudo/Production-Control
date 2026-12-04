@@ -8,8 +8,11 @@
 //
 // Pure rules only: the reads and writes are lib/server/productionDesk.ts.
 
-import { ATTENDANCE_SHIFT } from "./shifts";
+import { ITEMS, itemPartCode } from "./constants";
 import { parseISODate } from "./dates";
+import { spreadOverGroup } from "./groupSpread";
+import { SHIFT_REQUIRED, recordShift } from "./recordingSlot";
+import type { ShiftCode } from "./shifts";
 
 /** The stages the desk records, in the order the work goes. */
 export const DESK_STAGES = ["Cut", "Bend", "Weld", "ShotBlast", "Paint"] as const;
@@ -54,8 +57,9 @@ export const DESK_UNITS = ["unit", "pcs", "sheet"] as const;
 export type DeskUnit = (typeof DESK_UNITS)[number];
 export const UNIT_LABEL: Record<DeskUnit, string> = { unit: "Units", pcs: "Pieces", sheet: "Sheets" };
 
-/** A transformer part's code → the component it belongs to (022 is a tank). */
-const PART_ITEM: Record<string, string> = { "058": "CF", "051": "TC", "022": "TN", "024": "CB", "027": "AR", "052": "MB" };
+/** A transformer part's code → the component it belongs to (022 is a tank),
+ *  from the components' own part codes (FB-022 → "022"). */
+const PART_ITEM: Record<string, string> = Object.fromEntries(ITEMS.map((it) => [itemPartCode(it)?.replace(/^FB-/, ""), it]).filter(([code]) => code));
 
 /** The component a part belongs to — a transformer's from its part code
  *  (022…, FB-022…), an LV part's is its product. "PART" when not known;
@@ -112,16 +116,8 @@ export function spreadDesk(members: readonly DeskMember[], qty: number, unit: De
     const first = order.find((m) => m.room > 0);
     return first ? { alloc: [{ mo: first.mo, qty }], ahead: 0 } : { alloc: [], ahead: qty };
   }
-  const alloc: { mo: string; qty: number }[] = [];
-  let left = qty;
-  for (const m of order) {
-    if (left === 0) break;
-    const take = Math.min(left, Math.max(0, Math.floor(m.room)));
-    if (take > 0) {
-      alloc.push({ mo: m.mo, qty: take });
-      left -= take;
-    }
-  }
+  // the tracker's merged-row rule: each order to its room before the next
+  const { alloc, left } = spreadOverGroup(order.map((m) => ({ mo: m.mo, capAdd: Math.floor(m.room), capSub: 0 })), qty);
   return { alloc, ahead: left };
 }
 
@@ -135,7 +131,7 @@ export function spreadText(s: { alloc: readonly { mo: string; qty: number }[]; a
 /** A desk line as typed, checked. */
 export interface DeskInput {
   dateISO: string;
-  shift: "S9" | "S11";
+  shift: ShiftCode;
   stage: DeskStage;
   product: DeskProduct;
   machine: string;
@@ -162,9 +158,8 @@ const hoursOf = (v: unknown): number | null | "bad" => {
 export function readDeskInput(raw: Record<string, unknown>): DeskInput | string {
   const dateISO = clean(raw.date, 10);
   if (!parseISODate(dateISO)) return "Pick the day.";
-  const shiftRaw = clean(raw.shift).toLowerCase();
-  const shift = shiftRaw === "day" || shiftRaw === "s9" ? ATTENDANCE_SHIFT.day : shiftRaw === "night" || shiftRaw === "s11" ? ATTENDANCE_SHIFT.night : null;
-  if (shift !== "S9" && shift !== "S11") return "Pick the shift — Day or Night.";
+  const shift = recordShift(raw.shift);
+  if (!shift) return SHIFT_REQUIRED;
   const stage = clean(raw.stage) as DeskStage;
   if (!DESK_STAGES.includes(stage)) return "Pick the department.";
   const product = clean(raw.product).toUpperCase() as DeskProduct;

@@ -1,7 +1,8 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { UserError } from "@/lib/server/errors";
+import { UserError, isUniqueViolation } from "@/lib/server/errors";
+import { parseISODate, toISODate } from "@/lib/domain/dates";
 import { fillOrderedMos, loadFirstDue } from "@/lib/server/groupRecord";
 import { lockOrders } from "@/lib/server/outputGuard";
 import {
@@ -15,8 +16,12 @@ import {
 // "opening" (where an order stood when recording started). A whole-unit
 // record has no part; a part's pieces carry it.
 
-const dayOf = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+/** The factory day of a checked ISO date (the actions check it first). */
+function dayOf(iso: string): Date {
+  const d = parseISODate(iso);
+  if (!d) throw new UserError("Pick the day.");
+  return d;
+}
 type Tx = Prisma.TransactionClient;
 
 /** The orders a BOM's line may land on: open, not on hold, of that BOM (or FG code). */
@@ -37,13 +42,16 @@ async function unitsDone(db: Tx | typeof prisma, mos: readonly string[]) {
   return new Map(rows.map((r) => [`${r.mo}|${r.stage}`, r._sum.qty ?? 0]));
 }
 
-/** The open orders of a BOM, with their room at a stage and their place in the desk's order. */
+/** The open orders of a BOM, locked, with their room at a stage and their
+ *  place in the desk's order. The orders' own locks: a line typed by the FG
+ *  code, a tracker cell or an opening balance on the same orders waits. */
 async function membersOf(tx: Tx, bom: string, stage: DeskStage): Promise<{ members: DeskMember[]; orders: { mo: string; line: string; product: string | null; family: string; mbKind: string | null }[] }> {
   const orders = await tx.masterOrder.findMany({
     where: openOrdersWhere(bom),
     select: { mo: true, planQty: true, dueDate: true, line: true, product: true, family: true, mbKind: true },
   });
   const mos = orders.map((o) => o.mo);
+  await lockOrders(tx, mos);
   const [done, firstDue, fill] = await Promise.all([unitsDone(tx, mos), loadFirstDue(tx, mos), fillOrderedMos(tx, mos)]);
   const at = new Map(fill.map((mo, i) => [mo, i]));
   const members = orders.map((o): DeskMember => ({
@@ -79,20 +87,17 @@ export interface DeskSaved { id: number; alloc: { mo: string; qty: number }[]; a
 export async function recordDeskLine(input: DeskInput, by: string | null): Promise<DeskSaved> {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DESK_LOCK}::int, hashtext(${input.bom})::int)`;
-    const known = await tx.masterOrder.count({ where: bomWhere(input.bom) });
-    if (known === 0) throw new UserError(`No order has the BOM ${input.bom} — check it, or add its order on Daily log → Opening.`);
-    // the orders' own locks too: a line typed by the FG code, a tracker cell
-    // or an opening balance on the same orders then waits for this one
-    await lockOrders(tx, (await tx.masterOrder.findMany({ where: openOrdersWhere(input.bom), select: { mo: true } })).map((o) => o.mo));
-    const { members, orders } = await membersOf(tx, input.bom, input.stage);
+    const [{ members, orders }, machineId] = await Promise.all([membersOf(tx, input.bom, input.stage), machineOf(tx, input.machine)]);
+    if (orders.length === 0 && (await tx.masterOrder.count({ where: bomWhere(input.bom) })) === 0) {
+      throw new UserError(`No order has the BOM ${input.bom} — check it, or add its order on Daily log → Opening.`);
+    }
     if (input.mo && !orders.some((o) => o.mo === input.mo)) {
       throw new UserError(`${input.mo} is not an open order of ${input.bom}. Leave the MO empty and the app puts it on the open orders.`);
     }
     // the product the BOM's orders are; the typed one when it has none open
     const product: DeskProduct = orders[0] ? productOfOrder(orders[0]) : input.product;
-    if (!stageApplies(input.stage, product)) throw new UserError("Shot blast is for transformers (TX) only.");
+    if (!stageApplies(input.stage, product)) throw new UserError(SHOT_BLAST_TX);
     const spread = spreadDesk(members, input.qty, input.unit, input.mo);
-    const machineId = await machineOf(tx, input.machine);
     const date = dayOf(input.dateISO);
     const line = await tx.productionLogLine.create({
       data: {
@@ -206,26 +211,34 @@ export async function getOpening(): Promise<OpeningRow[]> {
     select: { mo: true, soi: true, bom: true, line: true, product: true, family: true, mbKind: true, remarks: true, planQty: true, dueDate: true, holdAt: true, sheetMonth: true, sheetRow: true },
   });
   const mos = orders.map((o) => o.mo);
-  const recs = mos.length ? await prisma.partRecord.groupBy({
-    by: ["mo", "stage", "source", "part"],
-    where: { mo: { in: mos }, source: { in: ["desk", "opening"] } },
-    _sum: { qty: true },
-  }) : [];
-  const [fill, firstDue] = await Promise.all([fillOrderedMos(prisma, mos), loadFirstDue(prisma, mos)]);
+  const [recs, fill, firstDue] = await Promise.all([
+    mos.length ? prisma.partRecord.groupBy({
+      by: ["mo", "stage", "source", "part"],
+      where: { mo: { in: mos }, source: { in: ["desk", "opening"] } },
+      _sum: { qty: true },
+    }) : [],
+    fillOrderedMos(prisma, mos), loadFirstDue(prisma, mos),
+  ]);
   const at = new Map(fill.map((mo, i) => [mo, i]));
-  const rows = orders.map((o): OpeningRow => {
-    const mine = recs.filter((r) => r.mo === o.mo);
-    const sumOf = (source: string) => Object.fromEntries(OPENING_STAGES.map((s) => [s, mine.filter((r) => r.source === source && r.stage === s && r.part === null).reduce((t, r) => t + (r._sum.qty ?? 0), 0)]).filter(([, v]) => v !== 0));
-    return {
-      mo: o.mo, soi: o.soi, bom: o.bom, product: productOfOrder(o), name: o.remarks, planQty: o.planQty,
-      dueISO: o.dueDate ? iso(o.dueDate) : null, onHold: !!o.holdAt,
-      opening: sumOf("opening"), recorded: sumOf("desk"),
-      parts: mine.filter((r) => r.source === "opening" && r.part !== null).map((r) => ({ stage: r.stage, part: r.part!, qty: r._sum.qty ?? 0 })),
-    };
-  });
+  const rows = new Map(orders.map((o): [string, OpeningRow] => [o.mo, {
+    mo: o.mo, soi: o.soi, bom: o.bom, product: productOfOrder(o), name: o.remarks, planQty: o.planQty,
+    dueISO: o.dueDate ? toISODate(o.dueDate) : null, onHold: !!o.holdAt, opening: {}, recorded: {}, parts: [],
+  }]));
+  // one pass: whole units by source and stage, an opening's loose parts apart
+  for (const r of recs) {
+    const row = rows.get(r.mo)!;
+    const qty = r._sum.qty ?? 0;
+    if (r.part !== null) {
+      if (r.source === "opening") row.parts.push({ stage: r.stage, part: r.part, qty });
+      continue;
+    }
+    const into = r.source === "opening" ? row.opening : row.recorded;
+    const stage = r.stage as OpeningStage;
+    into[stage] = (into[stage] ?? 0) + qty;
+  }
   // listed in the order the desk fills them
-  const place = new Map(deskOrder(orders.map((o) => ({ mo: o.mo, planDue: firstDue.get(o.mo) ?? null, due: o.dueDate?.getTime() ?? null, fillIdx: at.get(o.mo) ?? 0 }))).map((x, i) => [x.mo, i]));
-  return rows.sort((a, b) => place.get(a.mo)! - place.get(b.mo)!);
+  const place = new Map(deskOrder(orders.map((o) => ({ mo: o.mo, planDue: firstDue.get(o.mo) ?? null, due: o.dueDate?.getTime() ?? null, fillIdx: at.get(o.mo) ?? Number.MAX_SAFE_INTEGER }))).map((x, i) => [x.mo, i]));
+  return [...rows.values()].sort((a, b) => place.get(a.mo)! - place.get(b.mo)!);
 }
 
 /** Set an order's opening balance: the units done at each stage as of the
@@ -237,18 +250,18 @@ export async function setOpening(mo: string, dateISO: string, units: Partial<Rec
     const o = await tx.masterOrder.findUnique({ where: { mo }, select: { mo: true, bom: true, line: true, product: true, family: true, mbKind: true, planQty: true } });
     if (!o) throw new UserError(`${mo} is not an order — add it first.`);
     const product = productOfOrder(o);
-    for (const [stage, qty] of Object.entries(units) as [OpeningStage, number][]) {
-      if (!OPENING_STAGES.includes(stage)) continue;
+    const typed = (Object.entries(units) as [OpeningStage, number][]).filter(([stage]) => OPENING_STAGES.includes(stage));
+    for (const [stage, qty] of typed) {
       if (!Number.isInteger(qty) || qty < 0) throw new UserError(`${mo}: units are whole numbers ≥ 0.`);
       if (qty > o.planQty) throw new UserError(`${mo}: ${qty} at ${stage} is more than the order's ${o.planQty}.`);
-      if (qty > 0 && !stageApplies(stage, product)) throw new UserError("Shot blast is for transformers (TX) only.");
-      await tx.partRecord.deleteMany({ where: { mo, stage, part: null, source: "opening" } });
-      if (qty > 0) {
-        await tx.partRecord.create({
-          data: { date: dayOf(dateISO), stage, line: lineOfProduct(product), model: o.bom, mo, item: "UNIT", part: null, qty, kind: "good", source: "opening", createdBy: by },
-        });
-      }
+      if (qty > 0 && !stageApplies(stage, product)) throw new UserError(SHOT_BLAST_TX);
     }
+    await tx.partRecord.deleteMany({ where: { mo, stage: { in: typed.map(([s]) => s) }, part: null, source: "opening" } });
+    await tx.partRecord.createMany({
+      data: typed.filter(([, qty]) => qty > 0).map(([stage, qty]) => ({
+        date: dayOf(dateISO), stage, line: lineOfProduct(product), model: o.bom, mo, item: "UNIT", part: null, qty, kind: "good", source: "opening", createdBy: by,
+      })),
+    });
   });
 }
 
@@ -262,7 +275,7 @@ export async function setOpeningPart(mo: string, dateISO: string, stage: DeskSta
     const o = await tx.masterOrder.findUnique({ where: { mo }, select: { bom: true, line: true, product: true, family: true, mbKind: true } });
     if (!o) throw new UserError(`${mo} is not an order — add it first.`);
     const product = productOfOrder(o);
-    if (qty > 0 && !stageApplies(stage, product)) throw new UserError("Shot blast is for transformers (TX) only.");
+    if (qty > 0 && !stageApplies(stage, product)) throw new UserError(SHOT_BLAST_TX);
     await tx.partRecord.deleteMany({ where: { mo, stage, part: part.trim(), source: "opening" } });
     if (qty > 0) {
       await tx.partRecord.create({
@@ -297,10 +310,12 @@ export async function addOrder(n: NewOrder): Promise<void> {
     },
   }).catch((e: unknown) => {
     // added twice at once: the other one won
-    if ((e as { code?: string }).code === "P2002") throw new UserError(`${n.mo} is already an order.`);
+    if (isUniqueViolation(e)) throw new UserError(`${n.mo} is already an order.`);
     throw e;
   });
 }
+
+const SHOT_BLAST_TX = "Shot blast is for transformers (TX) only.";
 
 /** The advisory-lock namespace of a BOM's desk spread. */
 const DESK_LOCK = 52618;

@@ -63,7 +63,7 @@ describe("readDeskInput", () => {
     expect(r).toMatchObject({ bom: "14002E13M13", qty: 8, shift: "S9", mo: null, runH: null });
   });
   it("refuses what cannot be recorded", () => {
-    expect(readDeskInput({ ...ok, shift: "" })).toMatch(/shift/);
+    expect(readDeskInput({ ...ok, shift: "" })).toMatch(/shift/i);
     expect(readDeskInput({ ...ok, qty: "0" })).toMatch(/quantity/);
     expect(readDeskInput({ ...ok, qty: "2.5" })).toMatch(/quantity/);
     expect(readDeskInput({ ...ok, part: "" })).toMatch(/part/);

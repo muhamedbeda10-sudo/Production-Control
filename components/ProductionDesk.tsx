@@ -6,6 +6,7 @@ import { Loader2, Trash2 } from "lucide-react";
 import { saveDeskLine, removeDeskLine } from "@/app/handover/deskActions";
 import { ShiftPicker, useShift } from "@/components/ShiftPicker";
 import { ATTENDANCE_LABEL } from "@/lib/domain/shifts";
+import { SAVE_UNCONFIRMED } from "@/components/ui";
 import {
   DESK_PRODUCTS, DESK_STAGES, DESK_UNITS, STAGE_LABEL, UNIT_LABEL, spreadText, stageApplies,
   type DeskProduct, type DeskStage, type DeskUnit,
@@ -64,7 +65,9 @@ export function ProductionDesk({ data, todayISO }: { data: DeskDay; todayISO: st
     fd.set("shift", shift);
     for (const [k, v] of Object.entries(d)) fd.set(k, v);
     startSave(async () => {
-      const res = await saveDeskLine(fd);
+      // a save that did not answer may still have landed: say so, never resend blind
+      const res = await saveDeskLine(fd).catch(() => null);
+      if (!res) { setMsg({ ok: false, text: SAVE_UNCONFIRMED }); router.refresh(); return; }
       if (!res.ok) { setMsg({ ok: false, text: res.error }); return; }
       setMsg({ ok: true, text: `Saved: ${res.text}` });
       setD((x) => ({ ...x, part: "", qty: "", mo: "", runH: "", downH: "", downReason: "", note: "" }));
@@ -79,7 +82,7 @@ export function ProductionDesk({ data, todayISO }: { data: DeskDay; todayISO: st
     const fd = new FormData();
     fd.set("id", String(id));
     startSave(async () => {
-      const res = await removeDeskLine(fd);
+      const res = await removeDeskLine(fd).catch(() => ({ ok: false as const, error: SAVE_UNCONFIRMED }));
       setMsg(res.ok ? { ok: true, text: "Line deleted — its quantities came off the orders." } : { ok: false, text: res.error });
       if (res.ok) router.refresh();
     });

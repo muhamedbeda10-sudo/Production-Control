@@ -6,13 +6,15 @@ import { Loader2, Plus } from "lucide-react";
 import { addOpeningOrder, saveOpening, saveOpeningPart } from "@/app/handover/deskActions";
 import { DESK_PRODUCTS, DESK_STAGES, OPENING_STAGES, STAGE_LABEL, stageApplies, type DeskProduct, type OpeningStage } from "@/lib/domain/productionDesk";
 import type { OpeningRow } from "@/lib/server/productionDesk";
+import { SAVE_UNCONFIRMED } from "@/components/ui";
+import { Note } from "@/components/primitives";
 
 // The opening balance (Daily log → Opening): every open order with the
 // complete units it had at each stage on the day recording started, typed
 // once; the desk's records count on top ("+3 → 15"). An order the app does
 // not have yet is added on top; a stage's loose pieces go under Parts.
 
-type Msg = { ok: boolean; text: string } | null;
+type Msg = Parameters<typeof Note>[0]["msg"];
 const txt = (n: number | undefined) => (n ? String(n) : "");
 
 export function OpeningBalance({ rows, todayISO }: { rows: OpeningRow[]; todayISO: string }) {
@@ -81,7 +83,7 @@ function OrderRow({ r, asOf }: { r: OpeningRow; asOf: string }) {
     fd.set("date", asOf);
     for (const s of OPENING_STAGES) if (draft[s] !== txt(r.opening[s])) fd.set(s, draft[s]);
     start(async () => {
-      const res = await saveOpening(fd);
+      const res = await saveOpening(fd).catch(() => ({ ok: false as const, error: SAVE_UNCONFIRMED }));
       setMsg(res.ok ? { ok: true, text: "Saved" } : { ok: false, text: res.error });
       if (res.ok) router.refresh();
     });
@@ -118,7 +120,7 @@ function OrderRow({ r, asOf }: { r: OpeningRow; asOf: string }) {
               {saving && <Loader2 size={12} className="animate-spin" aria-hidden />} Save
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPartsOpen((o) => !o)}>Parts{r.parts.length ? ` (${r.parts.length})` : ""}</button>
-            {msg && <span role="status" className={`text-xs font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</span>}
+            <Note msg={msg} />
           </div>
         </td>
       </tr>
@@ -148,7 +150,7 @@ function Parts({ r, asOf }: { r: OpeningRow; asOf: string }) {
     fd.set("part", p.part);
     fd.set("qty", p.qty);
     start(async () => {
-      const res = await saveOpeningPart(fd);
+      const res = await saveOpeningPart(fd).catch(() => ({ ok: false as const, error: SAVE_UNCONFIRMED }));
       setMsg(res.ok ? { ok: true, text: "Saved" } : { ok: false, text: res.error });
       if (res.ok) { setPart(""); setQty(""); router.refresh(); }
     });
@@ -175,7 +177,7 @@ function Parts({ r, asOf }: { r: OpeningRow; asOf: string }) {
         <input className="ctl grow" required value={part} placeholder="Part (code or name)" onChange={(e) => setPart(e.target.value)} aria-label="Part" />
         <input className="ctl w-20 tabnum" required type="number" min={1} step={1} inputMode="numeric" value={qty} placeholder="pcs" onChange={(e) => setQty(e.target.value)} aria-label="Pieces" />
         <button type="submit" className="btn btn-secondary btn-sm" disabled={saving}>Add</button>
-        {msg && <span role="status" className={`text-xs font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</span>}
+        <Note msg={msg} />
       </form>
     </div>
   );
@@ -192,7 +194,7 @@ function AddOrder() {
     const form = e.currentTarget;
     const fd = new FormData(form);
     start(async () => {
-      const res = await addOpeningOrder(fd);
+      const res = await addOpeningOrder(fd).catch(() => ({ ok: false as const, error: SAVE_UNCONFIRMED }));
       setMsg(res.ok ? { ok: true, text: `${fd.get("mo")} added — type its balance below.` } : { ok: false, text: res.error });
       if (res.ok) {
         // the product and the BOM stay: a BOM's orders often come together
@@ -219,7 +221,7 @@ function AddOrder() {
         <label className={field}>Due date<input name="due" className="ctl" type="date" /></label>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {msg && <span role="status" className={`text-sm font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</span>}
+        <Note msg={msg} className="text-sm" />
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>Close</button>
         <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>{saving && <Loader2 size={12} className="animate-spin" aria-hidden />} Add order</button>
       </div>

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/server/auth";
 import { parseISODate } from "@/lib/domain/dates";
-import { UserError } from "@/lib/server/errors";
+import { userMessage } from "@/lib/server/errors";
 import { addOrder, deleteDeskLine, recordDeskLine, setOpening, setOpeningPart, type DeskSaved } from "@/lib/server/productionDesk";
 import { DESK_PRODUCTS, OPENING_STAGES, readDeskInput, spreadText, type DeskProduct, type DeskStage, type OpeningStage } from "@/lib/domain/productionDesk";
 
@@ -13,11 +13,7 @@ import { DESK_PRODUCTS, OPENING_STAGES, readDeskInput, spreadText, type DeskProd
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
-const fail = (e: unknown): { ok: false; error: string } => {
-  if (e instanceof UserError) return { ok: false, error: e.message };
-  console.error("[production desk]", e);
-  return { ok: false, error: "Not saved — try again." };
-};
+const fail = (e: unknown, what: string): { ok: false; error: string } => ({ ok: false, error: userMessage(e, what) });
 
 function refresh() {
   revalidatePath("/handover/desk");
@@ -37,7 +33,7 @@ export async function saveDeskLine(fd: FormData): Promise<Result<{ saved: DeskSa
     refresh();
     return { ok: true, saved, text: spreadText(saved) };
   } catch (e) {
-    return fail(e);
+    return fail(e, "save the line");
   }
 }
 
@@ -51,7 +47,7 @@ export async function removeDeskLine(fd: FormData): Promise<Result> {
     refresh();
     return { ok: true };
   } catch (e) {
-    return fail(e);
+    return fail(e, "delete the line");
   }
 }
 
@@ -75,7 +71,7 @@ export async function saveOpening(fd: FormData): Promise<Result> {
     refresh();
     return { ok: true };
   } catch (e) {
-    return fail(e);
+    return fail(e, "save the opening balance");
   }
 }
 
@@ -91,7 +87,7 @@ export async function saveOpeningPart(fd: FormData): Promise<Result> {
     refresh();
     return { ok: true };
   } catch (e) {
-    return fail(e);
+    return fail(e, "save the part");
   }
 }
 
@@ -115,6 +111,6 @@ export async function addOpeningOrder(fd: FormData): Promise<Result> {
     refresh();
     return { ok: true };
   } catch (e) {
-    return fail(e);
+    return fail(e, "add the order");
   }
 }
