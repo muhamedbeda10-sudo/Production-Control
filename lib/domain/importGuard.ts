@@ -1,4 +1,5 @@
 import { formatDateTime } from "./format";
+import { recordsShift } from "./recordingSlot";
 
 // The guard against a file counted twice — the plant's daily production
 // report (Excel) and a production sheet's photo on the Plan Tracker, a plan
@@ -96,6 +97,8 @@ export interface DayRecordedRow {
   item: string;
   mo: string | null;
   bom: string;
+  /** The shift the pieces were recorded on (S9 | S11), null on a delivery or an older row. */
+  shift: string | null;
   qty: number;
 }
 
@@ -105,10 +108,17 @@ export const dayGroupKey = (s: DayScope): string => [s.dayISO, s.dept, s.item, s
 /** Whether a Daily log row counts towards a line's day total. */
 const inScope = (r: Pick<DayRecordedRow, "mo" | "bom">, s: DayScope): boolean => (s.mo ? r.mo === s.mo : (!!s.bom && r.bom === s.bom) || (!!r.mo && !!s.mos?.includes(r.mo)));
 
-/** The pieces the day already holds for a line — corrections taken off, never below 0. */
-export function recordedOn(rows: readonly DayRecordedRow[], s: DayScope): number {
+/** The shift a line's day total is read on: the one its save goes on (S9 | S11) for production —
+ *  none for a delivery, which carries none; undefined (the whole day) while none is picked. */
+export const shiftOfLine = (dept: string, shift: string | null | undefined): string | null | undefined =>
+  shift === undefined ? undefined : recordsShift(dept) ? shift : null;
+
+/** The pieces the day (on `shift`, when one is given) already holds for a line — corrections taken
+ *  off, never below 0. A night shift's sheet is not judged against the day shift's records. */
+export function recordedOn(rows: readonly DayRecordedRow[], s: DayScope, shift?: string | null): number {
+  const on = shiftOfLine(s.dept, shift);
   let n = 0;
-  for (const r of rows) if (r.dayISO === s.dayISO && r.dept === s.dept && r.item === s.item && inScope(r, s)) n += r.qty;
+  for (const r of rows) if (r.dayISO === s.dayISO && r.dept === s.dept && r.item === s.item && inScope(r, s) && (on === undefined || r.shift === on)) n += r.qty;
   return Math.max(0, Math.round(n * 1000) / 1000);
 }
 

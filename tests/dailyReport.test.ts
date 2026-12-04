@@ -29,10 +29,12 @@ beforeEach(() => {
     { mo: "MO-1", dept: "ShotBlast", item: "CF", _sum: { qty: 4 } },
     { mo: "LV-1", dept: "Painting", item: "PNL", _sum: { qty: 3 } },
   ]);
-  h.prisma.handoverEntry.findMany.mockResolvedValue([
-    ...["TC", "TN", "CB"].map((item) => ({ mo: "MO-1", dept: "Painting", item, qty: 2 })),
-    { mo: "MO-1", dept: "ShotBlast", item: "CF", qty: 2 },
-  ]);
+  // the day's rows as recorded, oldest first: a set finished on each shift
+  const set = (shift: string) => [
+    ...["TC", "TN", "CB"].map((item) => ({ mo: "MO-1", dept: "Painting", item, qty: 1, shift })),
+    { mo: "MO-1", dept: "ShotBlast", item: "CF", qty: 1, shift },
+  ];
+  h.prisma.handoverEntry.findMany.mockResolvedValue([...set("S9"), ...set("S11")]);
   const w48 = { planNo: 48, plan: { startDate: day("2026-11-24") } };
   const w49 = { planNo: 49, plan: { startDate: day("2026-12-01") } };
   h.prisma.planSchedule.findMany.mockResolvedValue([
@@ -46,13 +48,35 @@ beforeEach(() => {
 });
 
 describe("getDailyReport", () => {
+  it("gives each unit to the shift whose record completed it, the day's rows in the order they were recorded", async () => {
+    // the night shift's rows typed after midnight come first; the day shift's core finishes their set
+    h.prisma.handoverEntry.findMany.mockResolvedValue([
+      ...["TC", "TN", "CB"].map((item) => ({ mo: "MO-1", dept: "Painting", item, qty: 1, shift: "S11" })),
+      { mo: "MO-1", dept: "ShotBlast", item: "CF", qty: 1, shift: "S9" },
+      { mo: "MO-1", dept: "Painting", item: "TC", qty: 1, shift: null }, // an older row: the day's total alone
+    ]);
+    const { rows } = await getDailyReport("2026-12-04");
+    expect(rows.find((r) => r.mo === "MO-1")).toMatchObject({ made: 5, madeToday: 1, madeDay: 1, madeNight: 0 });
+    expect(h.prisma.handoverEntry.findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] }));
+  });
+
+  it("splits the panels' day by shift as well, an older row's units apart (No shift)", async () => {
+    h.prisma.handoverEntry.findMany.mockResolvedValue([{ mo: "LV-1", dept: "Painting", item: "PNL", qty: 1, shift: "S11" }]);
+    const { rows, summary } = await getDailyReport("2026-12-04");
+    expect(rows.find((r) => r.mo === "LV-1")).toMatchObject({ line: "LV", made: 4, madeToday: 1, madeDay: 0, madeNight: 1, madeNoShift: 0 });
+    h.prisma.handoverEntry.findMany.mockResolvedValue([{ mo: "LV-1", dept: "Painting", item: "PNL", qty: 1, shift: null }]);
+    const older = await getDailyReport("2026-12-04");
+    expect(older.rows.find((r) => r.mo === "LV-1")).toMatchObject({ madeToday: 1, madeDay: 0, madeNight: 0, madeNoShift: 1 });
+    expect(summary.madeNight).toBe(1);
+  });
+
   it("reads both lines: made on the day, the newest plan's units due, FG and status", async () => {
     const { rows } = await getDailyReport("2026-12-04");
     const tr = rows.find((r) => r.mo === "MO-1")!;
-    expect(tr).toMatchObject({ line: "TR", so: "S00908", made: 6, madeToday: 2, plannedToday: 2, lastPlanDay: "2026-12-07", fg: 5, remaining: 5, status: "In Progress", achievementPct: 60 });
+    expect(tr).toMatchObject({ line: "TR", so: "S00908", made: 6, madeToday: 2, madeDay: 1, madeNight: 1, plannedToday: 2, lastPlanDay: "2026-12-07", fg: 5, remaining: 5, status: "In Progress", achievementPct: 60 });
     const lv = rows.find((r) => r.mo === "LV-1")!;
     // its monthly plan ended with units still to make
-    expect(lv).toMatchObject({ line: "LV", product: "Panel", made: 3, madeToday: 0, lastPlanDay: "2026-11-30", fg: 1, remaining: 3, status: "Delayed" });
+    expect(lv).toMatchObject({ line: "LV", product: "Panel", made: 3, madeToday: 0, madeDay: 0, madeNight: 0, lastPlanDay: "2026-11-30", fg: 1, remaining: 3, status: "Delayed" });
   });
 
   it("reads the newest plan by its start day: a new year's week 1 after week 52", async () => {

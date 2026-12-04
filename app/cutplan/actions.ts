@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requirePerm } from "@/lib/server/auth";
 import { userMessage } from "@/lib/server/errors";
+import { pickedShift } from "@/lib/server/stageSlot";
 import { importPlannerPlan, plannerPlans, removeMachinePlan, recordPlanCut, rematchMachines, syncPlanDailyLog, type PlannerPlanRow } from "@/lib/server/cutPlan";
 
 // The Machine plan's writes. Bringing a plan in (or taking it off) needs
@@ -72,10 +73,12 @@ export async function recordCut(fd: FormData): Promise<CutPlanActionResult & { c
   const lineId = idOf(fd, "lineId");
   const qty = Number(String(fd.get("qty") ?? "").trim());
   const base = Number(fd.get("base"));
+  const picked = pickedShift(fd, "Cut");
   if (!lineId) return { ok: false, error: "Invalid line." };
+  if (!picked.ok) return picked;
   if (!Number.isInteger(base) || base < 0) return { ok: false, error: "Reload the page and try again." };
   try {
-    const r = await recordPlanCut({ lineId, qty, base, by: guard.user?.name ?? null });
+    const r = await recordPlanCut({ lineId, qty, base, by: guard.user?.name ?? null, shift: picked.shift });
     refresh();
     const msg = [`${qty > 0 ? "+" : ""}${qty} recorded`];
     if (r.logged) msg.push(loggedText(r.logged));

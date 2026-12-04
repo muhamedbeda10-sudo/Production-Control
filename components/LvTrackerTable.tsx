@@ -19,6 +19,8 @@ import { PageLink } from "@/components/PageLink";
 import { IconTag } from "@/components/Badge";
 import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, useColumns } from "@/components/TrackerColumns";
 import { recordLvTotal, setMeterBoxKind } from "@/app/lv/actions";
+import { withShift } from "@/components/ShiftPicker";
+import { SHIFT_REQUIRED } from "@/lib/domain/recordingSlot";
 import { setOrderHold, setOrderPriority, setOrderStatus } from "@/app/orders/actions";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
@@ -368,6 +370,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
   function saveTotal(mo: string, item: string, stage: LvStep, base: number, total: string) {
     if (total === "" || Number(total) === base) { setEditKey(null); return; }
     const fd = new FormData();
+    if (!withShift(fd, stage)) { setCellErr(SHIFT_REQUIRED); return; }
     fd.set("source", "tracker"); fd.set("mo", mo); fd.set("item", item); fd.set("stage", stage); fd.set("total", total); fd.set("base", String(base));
     setCellErr("");
     startTransition(async () => {

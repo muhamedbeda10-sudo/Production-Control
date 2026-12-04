@@ -73,10 +73,10 @@ model PlanSchedule {
 model HandoverEntry {
   id     Int      @id @default(autoincrement())
   date   DateTime // work date (day-only granularity)
-  // The shift the pieces were made on: S9 day | S11 night — on the older rows
-  // only. A record made now counts on the day it is typed, with no shift
-  // (lib/domain/recordingSlot.ts): null on every new row, as on imports,
-  // transfers and rows dated by hand.
+  // The shift the pieces were made on: S9 day | S11 night. The supervisor
+  // picks it on every production record (spec #130, lib/domain/recordingSlot.ts);
+  // null on deliveries, transfers, the machine plan's catch-up and the rows
+  // recorded before it was asked (a photo's or a report's lines carry the pick).
   shift  String?
   dept   String // Cut | Welding
   bom    String // raw as entered (may be auto-corrected at entry time)
@@ -2240,6 +2240,7 @@ model CapScenario {
 model PartRecord {
   id            Int          @id @default(autoincrement())
   date          DateTime // the factory day it was made on (UTC midnight)
+  shift         String? // S9 day | S11 night, as the supervisor picked it (spec #130); null on older records
   at            DateTime     @default(now())
   stage         String // Cut | Press | Bend | Weld | ShotBlast | Paint (spec #124 decision 8; phase 1 writes Cut)
   line          String       @default("TR") // TR | LV

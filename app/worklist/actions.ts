@@ -19,9 +19,9 @@ import { isLvItem, isPressItem, pressRefusalOn } from "@/lib/domain/meterBox";
 import { userMessage } from "@/lib/server/errors";
 import { takeBackRecorded } from "@/lib/server/takeBack";
 import { mirrorLedgerToCloseoutLog } from "@/lib/server/closeoutMirror";
-import { getDatedSlot } from "@/lib/server/recordingSlot";
+import { getDatedSlot, getRecordingSlot } from "@/lib/server/recordingSlot";
 import { assertDayHolds, dayHoldsOf } from "@/lib/server/importFiles";
-import { getStageSlot } from "@/lib/server/stageSlot";
+import { pickedShift } from "@/lib/server/stageSlot";
 import { getWeekPlansAsking } from "@/lib/server/weeklyPlanTracker";
 import { weeklyNeedByMo, weeklyStageOfDept } from "@/lib/domain/weeklyPlanView";
 
@@ -153,9 +153,12 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
     const fill = !lvPanel ? await fillOrderCheck(formData, bom, mo, item, dept) : { note: null };
     if ("refuse" in fill) return fill.refuse;
 
-    // the day the pieces count on: the day said, else today — no shift
+    // the day the pieces count on: the day said, else today; the shift the person picked
     // (lib/domain/recordingSlot.ts)
-    const { date, shift, dayISO } = await getDatedSlot(dateStr);
+    const picked = pickedShift(formData, dept);
+    if (!picked.ok) return picked;
+    const { shift } = picked;
+    const { date, dayISO } = await getDatedSlot(dateStr);
 
     // queue recordings land in the global bucket (plan 0) — make sure it
     // exists; any other plan has to be one that was imported
@@ -171,7 +174,7 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
       if (dayHolds !== null) {
         // an import's top-up: the day still holds what the import read, or someone saved the same report meanwhile
         await lockOrder(tx, mo);
-        await assertDayHolds(tx, { dayISO, dept, item, mo }, dayHolds);
+        await assertDayHolds(tx, { dayISO, dept, item, mo }, dayHolds, shift);
       }
       await recheckChainLocked(tx, { dept, bom, mo, item, qty });
       const ledger = await tx.handoverEntry.create({
@@ -252,11 +255,14 @@ export async function recordTrackerTotal(formData: FormData): Promise<RecordResu
     const fill = delta > 0 ? await fillOrderCheck(formData, bom, mo, item, dept) : { note: null };
     if ("refuse" in fill) return fill.refuse;
 
-    // the day and shift the record counts on (the night shift's is typed the
-    // next morning — lib/domain/recordingSlot.ts); plan = whichever plan
+    // the shift picked and the day the record counts on (lib/domain/recordingSlot.ts);
+    // plan = whichever plan
     // covers that day (ahead-of-plan work falls back to the newest plan, then
     // the setup bucket 0)
-    const { date: today, shift } = await getStageSlot(dept);
+    const picked = pickedShift(formData, dept);
+    if (!picked.ok) return picked;
+    const { shift } = picked;
+    const { date: today } = await getRecordingSlot();
     const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
     const planNo =
       findPlanForDate(windows, today, settings.leadCut) ??
@@ -406,7 +412,10 @@ export async function recordGroupOutput(formData: FormData): Promise<RecordResul
       };
     }
     // the day the record counts on (a photo's: the day the person picked); plan = whichever plan covers that day (same as tracker cells)
-    const { date: today, shift } = fromPhoto ? await getDatedSlot(String(formData.get("date") ?? "")) : await getStageSlot(dept);
+    const picked = pickedShift(formData, dept);
+    if (!picked.ok) return picked;
+    const { shift } = picked;
+    const { date: today } = fromPhoto ? await getDatedSlot(String(formData.get("date") ?? "")) : await getRecordingSlot();
     const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
     const planNo =
       findPlanForDate(windows, today, settings.leadCut) ??
@@ -420,7 +429,7 @@ export async function recordGroupOutput(formData: FormData): Promise<RecordResul
       // no longer there
       await lockOrders(tx, list.map((m) => m.mo));
       // a photo's top-up: the day still holds what the photo's read found
-      if (dayHolds !== null) await assertDayHolds(tx, { dayISO: toISODate(today), dept, item, bom, mos }, dayHolds);
+      if (dayHolds !== null) await assertDayHolds(tx, { dayISO: toISODate(today), dept, item, bom, mos }, dayHolds, shift);
       const held = await loadGroupMembers(bom, item, mos, tx);
       if (!held) throw new ChainRefused(`An MO in the group is not on ${bom} any more — refresh the page.`);
       // a typed total is a difference from the group's total: it only stands while that total does

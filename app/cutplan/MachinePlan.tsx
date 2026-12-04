@@ -7,6 +7,8 @@ import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
 import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
 import { FilterBar, SearchBox } from "@/components/FilterControls";
+import { ShiftPicker, withShift } from "@/components/ShiftPicker";
+import { SHIFT_REQUIRED } from "@/lib/domain/recordingSlot";
 import { donePcs, lineStateOf, sheetLabel, type LineState } from "@/lib/domain/cutPlan";
 import type { MachinePlanData, MachinePlanLine } from "@/lib/server/cutPlan";
 import type { PlannerPlanRow } from "@/lib/server/cutPlan";
@@ -159,13 +161,16 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
             {unmatched > 0 && <Kpi label="No machine" value={unmatched} tone="text-bad-fg" sub="lines whose plan code no machine has on Plant setup" />}
           </KpiStrip>
 
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Day">
-            <button type="button" className={`chip ${day === "" ? "chip-on" : ""}`} onClick={() => setDay("")}>All days</button>
-            {days.map((d) => (
-              <button key={d.day} type="button" className={`chip ${day === d.day ? "chip-on" : ""}`} onClick={() => { setDay(d.day); setMachine(""); }}>
-                {d.label}{d.day === data.today ? " · today" : ""}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Day">
+              <button type="button" className={`chip ${day === "" ? "chip-on" : ""}`} onClick={() => setDay("")}>All days</button>
+              {days.map((d) => (
+                <button key={d.day} type="button" className={`chip ${day === d.day ? "chip-on" : ""}`} onClick={() => { setDay(d.day); setMachine(""); }}>
+                  {d.label}{d.day === data.today ? " · today" : ""}
+                </button>
+              ))}
+            </div>
+            {canRecord && editable && <ShiftPicker className="ms-auto" />}
           </div>
 
           <FilterBar head={planPicker} actions={actions || undefined} count={shown.length} total={dayLines.length} hasActive={!!(machine || state || q)} onReset={() => { setMachine(""); setState(""); setQ(""); }}>
@@ -268,7 +273,9 @@ function Recorder({ l, pending, run }: Pick<RowProps, "l" | "pending" | "run">) 
   const [qty, setQty] = useState("");
   const left = Math.max(0, l.qtyPcs - donePcs(l));
   const record = (n: number) => run(async () => {
-    const r = await recordCut(fd({ lineId: l.id, qty: n, base: l.cutPcs }));
+    const f = fd({ lineId: l.id, qty: n, base: l.cutPcs });
+    // the shift picked goes with it (spec #130) — none picked, nothing is sent
+    const r = withShift(f) ? await recordCut(f) : { ok: false, error: SHIFT_REQUIRED };
     if (r.ok) setQty("");
     return r;
   });

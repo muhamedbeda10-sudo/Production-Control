@@ -397,7 +397,7 @@ async function syncDailyLog(
   tx: Prisma.TransactionClient,
   o: {
     mo: string; item: string; machineId: number | null; plan: { id: number; name: string }; by: string | null;
-    slot: { date: Date; shift?: string | null }; planNo: number; corrected?: { lineId: number; cutPcsBefore: number };
+    slot: { date: Date }; shift: string | null; planNo: number; corrected?: { lineId: number; cutPcsBefore: number };
     /** The order as the caller read it in this transaction (read here when not given). */
     order?: DailyLogOrder | null;
   },
@@ -438,7 +438,7 @@ async function syncDailyLog(
   if (chain) return { logged: 0, logNote: `Not written to the Daily log: ${chain}` };
   await tx.handoverEntry.create({
     data: {
-      date: o.slot.date, shift: o.slot.shift ?? null, dept: "Cut", bom: order.bom, mo: o.mo, item, qty: delta, planNo: o.planNo, machineId: o.machineId,
+      date: o.slot.date, shift: o.shift, dept: "Cut", bom: order.bom, mo: o.mo, item, qty: delta, planNo: o.planNo, machineId: o.machineId,
       source: "cutplan", cutPlanId: o.plan.id, note: planRowNote(o.plan), createdBy: o.by,
     },
   });
@@ -449,7 +449,7 @@ async function syncDailyLog(
  *  moves, the record is kept with its machine and day, and the Daily log
  *  follows the units the order's item now has complete (syncDailyLog), on
  *  the same machine. */
-export async function recordPlanCut(opts: { lineId: number; qty: number; sheets?: number | null; base: number; by: string | null }): Promise<PlanCutResult> {
+export async function recordPlanCut(opts: { lineId: number; qty: number; sheets?: number | null; base: number; by: string | null; shift: string | null }): Promise<PlanCutResult> {
   const { lineId, qty, by } = opts;
   if (!Number.isInteger(qty) || qty === 0) throw new UserError("Enter the pieces cut — a whole number (a minus corrects).");
   const line = await prisma.cutPlanLine.findUnique({ where: { id: lineId }, include: { cutPlan: true } });
@@ -477,12 +477,12 @@ export async function recordPlanCut(opts: { lineId: number; qty: number; sheets?
     const order = line.mo ? await readOrder(tx, line.mo) : null;
     await tx.partRecord.create({
       data: {
-        date: slot.date, stage: "Cut", line: order?.line ?? "TR", machineId: line.machineId, model: line.model, mo: line.mo, item: line.item, part: line.part,
+        date: slot.date, shift: opts.shift, stage: "Cut", line: order?.line ?? "TR", machineId: line.machineId, model: line.model, mo: line.mo, item: line.item, part: line.part,
         qty, kind: "good", source: "planLine", cutPlanLineId: lineId, note: opts.sheets ? `${opts.sheets} sheet(s)` : null, createdBy: by,
       },
     });
     const log = await syncDailyLog(tx, {
-      mo: line.mo, item: line.item, machineId: line.machineId, plan: line.cutPlan, by, slot, planNo,
+      mo: line.mo, item: line.item, machineId: line.machineId, plan: line.cutPlan, by, slot, shift: opts.shift, planNo,
       corrected: qty < 0 ? { lineId, cutPcsBefore: line.cutPcs } : undefined, order,
     });
     return { cutPcs: after, ...log };
@@ -508,6 +508,7 @@ export async function syncPlanDailyLog(cutPlanId: number, by: string | null): Pr
   });
   const lastMachine = new Map<string, number | null>();
   for (const r of recs) if (!lastMachine.has(itemKey(r.mo, r.item))) lastMachine.set(itemKey(r.mo, r.item), r.machineId);
+  // units that waited were made over earlier shifts: the catch-up carries none
   const slot = await getRecordingSlot();
   const planNo = await planNoFor(slot.date);
   let logged = 0;
@@ -516,7 +517,7 @@ export async function syncPlanDailyLog(cutPlanId: number, by: string | null): Pr
     try {
       const r = await prisma.$transaction(async (tx) => {
         await lockOrders(tx, [o.mo]);
-        return syncDailyLog(tx, { mo: o.mo, item: o.item, machineId: lastMachine.get(itemKey(o.mo, o.item)) ?? null, plan, by, slot, planNo });
+        return syncDailyLog(tx, { mo: o.mo, item: o.item, machineId: lastMachine.get(itemKey(o.mo, o.item)) ?? null, plan, by, slot, shift: null, planNo });
       }, { timeout: 30_000 });
       logged += r.logged;
       if (r.logNote) notes.push(r.logNote);

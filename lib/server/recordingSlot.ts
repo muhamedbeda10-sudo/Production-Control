@@ -3,7 +3,7 @@ import { parseISODate } from "@/lib/domain/dates";
 import { datedSlot, recordingSlot, type RecordingSlot } from "@/lib/domain/recordingSlot";
 
 // The day a production record made now counts on (lib/domain/recordingSlot.ts):
-// the factory's today, with no shift.
+// the factory's today. Its shift is the person's pick (lib/server/stageSlot.ts).
 
 export interface LedgerSlot extends RecordingSlot {
   /** The day as the Daily log stores it. */
