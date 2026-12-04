@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { engineDayLabel, nextWorkDayISO, pickDay, rankCombos, whatIfDelta, whyFirst, type CompareRow } from "./plannerAdvice";
+import { engineDayLabel, nextWorkDayISO, releasePasses, pickDay, rankCombos, whatIfDelta, whyFirst, type CompareRow } from "./plannerAdvice";
 
 // The planner's comparison as the assistant reads it: ranked by the plant's
 // rules in code (no late, most complete sets in the week, least carried over,
@@ -67,5 +67,16 @@ describe("whatIfDelta", () => {
     expect(whatIfDelta({ days: 5, late_units: 0, overflow_units: { CF: 1 } }, { days: 6, late_units: 0, overflow_units: { CF: 3, TN: 2 } })).toEqual([
       { kpi: "days", base: 5, scenario: 6 }, { kpi: "overflow_units", base: 1, scenario: 5 },
     ]);
+  });
+});
+
+describe("releasePasses", () => {
+  it("is a release check passed in full: every item PASS and the RELEASE line OK", () => {
+    expect(releasePasses({ passed: 12, total: 12, verdict: "RELEASE OK" })).toBe(true);
+    expect(releasePasses({ passed: 11, total: 12, verdict: "RELEASE OK" })).toBe(false);
+    expect(releasePasses({ passed: 12, total: 12, verdict: "RELEASE BLOCKED" })).toBe(false);
+    expect(releasePasses({ passed: 0, total: 0, verdict: "RELEASE OK" })).toBe(false);
+    expect(releasePasses({ passed: 12, total: 12, verdict: null })).toBe(false);
+    expect(releasePasses(null)).toBe(false);
   });
 });

@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({ chat: {} as Record<string, unknown>,
   reserve: vi.fn(), ask: vi.fn(), messages: vi.fn(), usage: vi.fn(), transaction: vi.fn(),
   message: vi.fn(), update: vi.fn(), find: vi.fn(), line: vi.fn(), hidden: new Set<string>(),
+  unreported: vi.fn(), reported: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {
-  aiUsage: { update: h.usage }, aiConversation: { update: h.update, findFirst: h.find }, aiMessage: { create: h.message }, $transaction: h.transaction,
+  aiUsage: { update: h.usage }, aiConversation: { update: h.update, findFirst: h.find }, aiMessage: { create: h.message }, aiAction: { updateMany: h.reported }, $transaction: h.transaction,
 } }));
 vi.mock("@/lib/server/auth", () => ({ getCurrentUser: async () => ({ id: 1, name: "Sara" }), hasPerm: () => false, hiddenTabsOf: () => h.hidden }));
 vi.mock("@/lib/server/line", () => ({ getActiveLine: h.line }));
@@ -13,6 +14,7 @@ vi.mock("@/lib/server/ai/access", () => ({ aiStatusFor: async () => ({ ok: true 
 vi.mock("@/lib/server/ai/chatReservation", () => ({ reserveChatTurn: h.reserve }));
 vi.mock("@/lib/server/ai/agent", () => ({ ask: h.ask, questionMessages: h.messages }));
 vi.mock("@/lib/server/ai/tools", () => ({ toolsFor: () => [{ name: "query_database" }] }));
+vi.mock("@/lib/server/ai/actions", () => ({ unreportedActions: h.unreported }));
 import { POST } from "@/app/api/ai/chat/route";
 
 beforeEach(() => {
@@ -27,6 +29,8 @@ beforeEach(() => {
   h.ask.mockResolvedValue({ tokens: { inputTokens: 10, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 }, calls: 1, queries: 0, added: [], text: "Answer", firstTokenMs: 420, totalMs: 3100 });
   h.transaction.mockResolvedValue([]);
   h.find.mockResolvedValue(null);
+  h.unreported.mockResolvedValue({ note: null, ids: [] });
+  h.reported.mockReturnValue("reported");
 });
 const ask = (body: object) => POST(new Request("http://localhost/api/ai/chat", { method: "POST", body: JSON.stringify(body) }));
 function request() {
@@ -46,9 +50,21 @@ describe("the AI chat route", () => {
     expect(h.messages.mock.calls[0][2]).toEqual({ path: "/tracker", filters: { month: "October 2026" } });
     expect(h.transaction).toHaveBeenCalledTimes(1);
   });
-  it("tells the model it only reads and answers", async () => {
+  it("tells the model it changes nothing itself — only a card the person approves", async () => {
     await events(await POST(request()));
-    expect(h.messages.mock.calls[0][1]).toContain("You only read and answer");
+    expect(h.messages.mock.calls[0][1]).toContain("You change nothing yourself");
+  });
+  it("tells the model what the person decided on its cards, once, and streams a new card", async () => {
+    h.unreported.mockResolvedValue({ note: "Since your last answer, your approval cards:\n- #3 Build the week plan: approved and done.", ids: [3] });
+    h.ask.mockImplementation(async (o: { events: { action: (c: object) => void } }) => {
+      o.events.action({ id: 9, title: "Accept plan X", status: "proposed" });
+      return { tokens: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 }, calls: 1, queries: 1, added: [], text: "Card ready", firstTokenMs: 1, totalMs: 2 };
+    });
+    const sent = await events(await POST(request()));
+    expect(h.messages.mock.calls[0][1]).toContain("#3 Build the week plan: approved and done");
+    expect(sent.find((e) => e.type === "action")).toMatchObject({ action: { id: 9, title: "Accept plan X" } });
+    expect(h.reported).toHaveBeenCalledWith({ where: { id: { in: [3] } }, data: { reportedAt: expect.any(Date) } });
+    expect(h.transaction.mock.calls[0][0]).toContain("reported");
   });
   it("runs a question on the chat's settings — Opus at medium effort until the owner sets them — and reserves the turn on it", async () => {
     h.chat = {};

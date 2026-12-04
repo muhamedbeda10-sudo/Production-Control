@@ -161,6 +161,19 @@ describe("conversationTitle / displayTurns", () => {
   });
 });
 
+describe("a kept chat's approval cards", () => {
+  it("sit under the answer whose call proposed them", () => {
+    const card = { id: 9, tool: "propose_accept_plan", toolUseId: "t2", title: "Accept W49", summary: "", changes: [], risk: "high" as const, status: "executed" as const, expiresAtISO: null, result: "Accepted.", error: null };
+    const turns = displayTurns([
+      { role: "user", content: [{ type: "text", text: "Accept it" }] },
+      { role: "assistant", content: [{ type: "tool_use", id: "t2", name: "propose_accept_plan", input: { path: "p" } }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "t2", content: "card" }] },
+      { role: "assistant", content: [{ type: "text", text: "Tap Approve." }] },
+    ], { propose_accept_plan: "Accept a plan" }, new Map([["t2", card]]));
+    expect(turns[1]).toMatchObject({ text: "Tap Approve.", lookups: ["Accept a plan"], actions: [card] });
+  });
+});
+
 describe("a kept chat", () => {
   it("skips the app's context messages, and names its look-ups", () => {
     const turns = displayTurns(
@@ -188,11 +201,12 @@ describe("a kept chat", () => {
 
 describe("questionContext", () => {
   const now = new Date("2026-10-12T05:30:00Z");
-  it("says who asks and when, and that the assistant only reads and answers", () => {
+  it("says who asks and when, and that the assistant changes nothing itself — only a card the person approves", () => {
     const t = questionContext({ askedBy: "Sara", now });
     expect(t).toContain("Asked by Sara on Monday, 12 October 2026");
     expect(t).toContain("08:30");
-    expect(t).toContain("You only read and answer");
+    expect(t).toContain("You change nothing yourself");
+    expect(t).toContain("taps Approve");
     expect(t).not.toContain("You may make changes");
   });
   it("says the screen's line", () => {

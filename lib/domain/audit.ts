@@ -72,6 +72,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   WorkCenter: "Work centre",
   Machine: "Machine",
   WorkerMachine: "Machine crew",
+  AiAction: "AI action",
 };
 
 /** A column's name on screen, where the column's own name is not it. */
@@ -198,6 +199,15 @@ function sentence(r: AuditRow): string {
     if (r.action === "delete") return `Took the return back — ${of}`;
     if (r.changed.includes("status")) return str(r.after, "status") === "resolved" ? `Re-delivered the return — ${of}` : `Reopened the return — ${of}`;
     return `Changed the return — ${of}`;
+  }
+  if (r.table === "AiAction") {
+    const title = str(row, "title") || "a change";
+    if (r.action === "insert") return `Proposed: ${title}`;
+    if (r.action === "update" && r.changed.includes("status")) {
+      const s = str(r.after, "status");
+      const how: Record<string, string> = { executing: "Approved", executed: "Done", failed: "Approved, failed", rejected: "Rejected", stale: "Not run, the data changed", expired: "Expired", undone: "Undone" };
+      return `${how[s] ?? "Changed"}: ${title}`;
+    }
   }
   const named = r.subject ? ` ${r.subject}` : "";
   return `${r.action === "insert" ? "Added" : r.action === "delete" ? "Deleted" : "Changed"} the ${thing.toLowerCase()}${named}`;

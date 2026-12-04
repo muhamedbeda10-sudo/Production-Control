@@ -1,7 +1,7 @@
 # AI assistant
 
 **AI assistant** (`/ai`, and the window on every page) — a chat that answers questions from the live data, in Arabic or English, with tables and charts.
-It reads, and runs the cutting planner's comparisons and previews (they save nothing in the planner's plans or library, nor in this app): it changes nothing — no record, setting, plan, file, message or permission (`lib/server/ai/tools/types.ts`, `CORE_RULES` in `lib/server/ai/guides/core.ts`).
+It reads, and runs the cutting planner's comparisons and previews (they save nothing in the planner's plans or library, nor in this app): it changes nothing itself — no record, setting, plan, file, message or permission. The one way a change happens is an **approval card** (see below) (`lib/server/ai/tools/types.ts`, `CORE_RULES` in `lib/server/ai/guides/core.ts`).
 Asked for a change, it says so and names the screen where the person makes it themselves.
 Its SQL runs through `ai_reader`, a read-only database login that cannot see the private tables, nor the tables of a screen hidden from the person.
 
@@ -64,12 +64,15 @@ A dedicated tool on a hidden screen is not given to the person at all (`toolsFor
 
 ## Tools
 
-**One manifest** (`AI_TOOL_GROUPS` in `lib/server/ai/tools/index.ts`): every tool sits in one part of the app — core, planning, planner, floor, material (`AI_DOMAINS` in `lib/domain/aiGuides.ts`) — and every one is a read (the planner's runs included: they write only the planner's own work folders).
+**One manifest** (`AI_TOOL_GROUPS` in `lib/server/ai/tools/index.ts`): every tool sits in one part of the app — core, planning, planner, floor, material (`AI_DOMAINS` in `lib/domain/aiGuides.ts`) — and every one is a read (the planner's runs included: they write only the planner's own work folders), but for the proposals (`kind: "propose"`), which only prepare an approval card.
 `tests/aiToolManifest.test.ts` holds it to its rules: one part a tool, a valid schema, only reads, a short list loaded from the start, and every tool the rules and guides name being one the assistant has.
 
 - **Core**: `query_database` (one SELECT through `ai_reader`), `describe_tables` (up to twelve tables' whole definitions, never a closed one) and `load_guide`.
 - **Planning**: `get_tracker_summary` (the monthly Plan Tracker's totals, stage cards and bottlenecks with the screen's own filters and calculations — see `docs/production-control-assistant.md`) and `get_orders` (orders as the tracker computes them, per component and stage, an LV order part by part).
 - **Planner** (transformers' cutting planner, over its HTTP API — `lib/server/plannerApi.ts`; on the Planning screen only; LV has no cutting planner yet): `compare_plan_methods` (the four plan methods × the four nesting methods on the week's demand from Orders, ranked in code by the plant's rules — `lib/domain/plannerAdvice.ts`), `get_compare_result`, `preview_plan` (one method's week or one day of it, with a what-if: urgent order, a day's capacity, a material shortage), `get_plan_preview_result`, `get_planner_plans`, `get_planner_plan` (a built plan, or one day of it), `get_plan_capacity`, `get_plan_nesting`, `get_plan_actuals`, `get_planner_backlog`. A run waits for its result until the question's time (`ToolCtx.deadline`) and otherwise returns its id.
+- **Proposals** (`lib/server/ai/tools/plannerActions.ts`, Planning screen only): `propose_build_plan` (the week plan with one plan method and one nesting method, nested in the same run) and `propose_accept_plan` (only a plan the app built whose release check passes in full). Each prepares an approval card and changes nothing.
+
+**Approval cards** (`lib/server/ai/actions.ts`, `AiAction` rows, `components/AiActionCard.tsx`): a proposal saves a card (status `proposed`) under the model's call; the chat shows it under the answer with what it changes, and Approve / Reject. A card is valid until the end of the factory day it was made on and only while the data it was made on reads the same (the week's plan in Orders for a build, the plan file for an accept) — else it is `expired` or `stale` and runs nothing. Approved, the app runs the change as the person who taps (their own card only, once; their screens decide; nothing runs while the owner's `actionsPaused` is on). Every card and decision is a line of Change history ("AI action"); what the person decided is told to the assistant once, at their next question in that chat. Production recording from the chat is not here yet: it waits for the app's main workflow (recording per machine card).
 - **Floor**: `get_cut_worklist`, `get_dept_worklist` (Welding, Shot Blast, Painting) and `get_lv_worklist` (Punching, Bending, Painting) as the Floor pages read; `get_floor_pieces` and `get_floor_machines` (the 3D Floor, now or at the end of an earlier day); `get_data_guard` (what looks wrong in today's records, `lib/domain/dataGuard.ts`); `get_shift_day` and `get_shift_history` (the Shifts tab); `get_delay_pareto` (lost time by cause); `get_closeout_open_rows`; `get_floor_reminders`.
 - **Material**: `get_material_history` (for whoever holds "Material — history & earlier sheets"), `get_mo_material` and `find_material_codes` (the 🧱 on the Plan Tracker).
 
@@ -80,7 +83,7 @@ A chat from before keeps the tools it called loaded, a find of a tool the person
 
 ## Rules, guides and the database index
 
-**The system prompt** holds only what every question needs (`CORE_RULES`, `lib/server/ai/guides/core.ts`): how the assistant works, that it changes nothing, the database, the plant's words, how it answers, sheets and charts.
+**The system prompt** holds only what every question needs (`CORE_RULES`, `lib/server/ai/guides/core.ts`): how the assistant works, that it changes nothing itself (a change is a card the person approves), the database, the plant's words, how it answers, sheets and charts.
 The detailed rules of each part are in that part's guide (`planning.ts`, `floor.ts`, `material.ts` in `lib/server/ai/guides/`).
 The model reads a guide with `load_guide` before it works in a part, and the first result of a part's tool in a chat brings its guide back with it as well (`contextAfter`).
 A guide comes into a chat once and stays; only what the app itself sent counts as read (`appTexts`), never a tag typed in a question or found in the data.

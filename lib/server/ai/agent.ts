@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { addTokens, aiEffort, aiModel, AI_CALLS_RANGE, NO_TOKENS, type AiEffort, type AiModelDef, type AiStep, type AiTokens } from "@/lib/domain/ai";
+import type { AiActionCard } from "@/lib/domain/aiActions";
 import { aiPageNote, type AiPageContext } from "@/lib/domain/aiScreen";
 import { safeHref, withoutFollowups } from "@/lib/domain/aiAnswer";
 import { readContent } from "@/lib/domain/aiHistory";
@@ -13,8 +14,9 @@ import type { AiTool, ReadResult, ToolCtx } from "./tools/types";
 
 // One question to the assistant: Claude reads the question, looks the facts
 // up with its read tools (as many times as it needs, up to a limit), and
-// answers. It changes nothing: every tool it has reads. The
-// conversation is only ever appended to — the system prompt and the person's
+// answers. Its tools read; a proposal only prepares a card that the person
+// approves with a tap (lib/server/ai/actions.ts) — the model itself changes
+// nothing. The conversation is only ever appended to — the system prompt and the person's
 // tools are the same on every request, and every message goes back exactly as
 // the API sent it, thinking blocks included — so the prompt cache keeps
 // hitting and the model keeps its earlier reasoning.
@@ -137,6 +139,8 @@ export interface AskEvents {
   step?(step: AiStep): void;
   /** A piece of the answer. */
   text(delta: string): void;
+  /** An approval card a proposal made, for the chat to show under the answer. */
+  action?(card: AiActionCard): void;
 }
 
 export interface AskResult {
@@ -480,6 +484,7 @@ export async function ask(opts: {
   const events: AskEvents = {
     status: opts.events.status,
     step: opts.events.step,
+    action: opts.events.action,
     text: (d) => {
       if (firstTokenMs === null && d.trim()) firstTokenMs = Date.now() - startedAt;
       wroteText = true;
@@ -623,7 +628,7 @@ export async function ask(opts: {
         const run = async (): Promise<ReadResult> => {
           queries++;
           try {
-            const got = await tool.run(checked.input, ctx);
+            const got = await tool.run(checked.input, tool.kind === "propose" ? { ...ctx, toolUseId: u.id } : ctx);
             if (got.ok && got.text.length > RESULT_MAX_CHARS) return { ok: false, text: `The result is too long to read whole (${got.text.length} characters). Ask for less: a narrower filter, one day, one plan or one order at a time.` };
             if (reusable && got.ok) readCache.set(key, got);
             return got;
@@ -650,6 +655,7 @@ export async function ask(opts: {
           if (reusable) firstByKey.set(key, p);
           r = await p;
         }
+        if (r.ok && r.action) events.action?.(r.action);
         const read = readContent(r.text, r.ok ? readLinks(r.links, tool, ctx.hidden) : []);
         const content = read.content;
         const rows = r.ok ? rowsOf(read.data) : null;

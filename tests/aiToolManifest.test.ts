@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
-import { AI_TOOL_GROUPS, AI_TOOLS } from "@/lib/server/ai/tools";
+import { AI_ACTIONS, AI_TOOL_GROUPS, AI_TOOLS } from "@/lib/server/ai/tools";
 import { CORE_RULES, GUIDES } from "@/lib/server/ai/guides";
 import { AI_DOMAINS, AI_GUIDE_NAMES } from "@/lib/domain/aiGuides";
 import type { JsonSchema } from "@/lib/domain/aiInput";
@@ -41,8 +41,18 @@ describe("the tools' manifest", () => {
       expect(t.schema.additionalProperties, t.name).toBe(false);
     }
   });
-  it("has only tools that read — the assistant changes nothing", () => {
-    for (const t of AI_TOOLS) expect(t.kind, t.name).toBe("read");
+  it("has tools that read, and proposals that only prepare a card — each on a screen, each with what an approval runs", () => {
+    for (const t of AI_TOOLS) expect(["read", "propose"], t.name).toContain(t.kind);
+    const proposals = AI_TOOLS.filter((t) => t.kind === "propose");
+    expect(proposals.map((t) => t.name).sort()).toEqual(["propose_accept_plan", "propose_build_plan"]);
+    for (const t of proposals) {
+      expect(t.name, t.name).toMatch(/^propose_/);
+      expect(t.serial, t.name).toBe(true);
+      expect(t.tabs?.length, t.name).toBeGreaterThan(0);
+      expect(AI_ACTIONS.get(t.name), t.name).toBeDefined();
+      expect(t.description, t.name).toMatch(/approval card/);
+    }
+    expect([...AI_ACTIONS.keys()].sort()).toEqual(proposals.map((t) => t.name).sort());
   });
   it("keeps the always-loaded tools few — the core", () => {
     const loaded = AI_TOOLS.filter((t) => t.loaded).map((t) => t.name).sort();
