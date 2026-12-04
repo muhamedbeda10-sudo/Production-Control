@@ -33,6 +33,8 @@ const TABLES: { name: string; label: string; count: (db: Db, w: Where) => Promis
   { name: "ReturnEntry", label: "returns", count: (db, w) => db.returnEntry.count({ where: w }), move: (db, a, b) => db.returnEntry.updateMany({ where: { mo: a }, data: { mo: b } }) },
   { name: "QueueNote", label: "worklist notes", count: (db, w) => db.queueNote.count({ where: w }), move: (db, a, b) => db.queueNote.updateMany({ where: { mo: a }, data: { mo: b } }) },
   { name: "RunOrderEntry", label: "run-order entries", count: (db, w) => db.runOrderEntry.count({ where: w }), move: (db, a, b) => db.runOrderEntry.updateMany({ where: { mo: a }, data: { mo: b } }) },
+  { name: "PartRecord", label: "part records and opening balance", count: (db, w) => db.partRecord.count({ where: w }), move: (db, a, b) => db.partRecord.updateMany({ where: { mo: a }, data: { mo: b } }) },
+  { name: "ProductionLogLine", label: "production desk lines", count: (db, w) => db.productionLogLine.count({ where: w }), move: (db, a, b) => db.productionLogLine.updateMany({ where: { mo: a }, data: { mo: b } }) },
   { name: "SheetCutLog", label: "sheet cut records", count: (db, w) => db.sheetCutLog.count({ where: w }), move: (db, a, b) => db.sheetCutLog.updateMany({ where: { mo: a }, data: { mo: b } }) },
   { name: "NestRunPart", label: "nesting parts", count: (db, w) => db.nestRunPart.count({ where: w }), move: (db, a, b) => db.nestRunPart.updateMany({ where: { mo: a }, data: { mo: b } }) },
   { name: "FloorReminder", label: "floor reminders", count: (db, w) => db.floorReminder.count({ where: w }), move: (db, a, b) => db.floorReminder.updateMany({ where: { mo: a }, data: { mo: b } }) },

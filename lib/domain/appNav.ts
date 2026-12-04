@@ -140,7 +140,9 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const trackingPages = [
     page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") }),
     page({ id: "handover", label: "Daily log", icon: "dailyLog", views: [
-      { href: "/handover", label: "Entries", full: "Daily log", icon: "dailyLog", title: "Every entry the floor recorded, as the tracker adds them up", open: a.canSee("/handover"), on: under("/handover") },
+      { href: "/handover/desk", label: "Record", full: "Record production", icon: "dailyLog", title: "Record the day machine by machine, shift by shift — the app puts it on the open orders", open: a.isAdmin && a.canSee("/handover"), on: under("/handover/desk") },
+      { href: "/handover/opening", label: "Opening", full: "Opening balance", icon: "orders", title: "Where each open order stood when recording started", open: a.isAdmin && a.canSee("/handover"), on: under("/handover/opening") },
+      { href: "/handover", label: "Entries", full: "Daily log", icon: "dailyLog", title: "Every entry the floor recorded, as the tracker adds them up", open: a.canSee("/handover"), on: at.pathname === "/handover" },
       { href: "/dashboards/daily", label: "Report", full: "Daily production report", icon: "dailyReport", title: "The management's daily report: every order of both lines, planned vs made, FG, status", open: a.canSee("/dashboards/daily"), on: under("/dashboards/daily") },
     ] }),
     page({ id: "closing", label: "Closing", icon: "closing", views: [
