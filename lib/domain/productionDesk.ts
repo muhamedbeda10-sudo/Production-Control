@@ -8,7 +8,7 @@
 //
 // Pure rules only: the reads and writes are lib/server/productionDesk.ts.
 
-import { DELIVERED_STAGE, ITEMS, applicableItems, isPaintExempt, itemPartCode, type ItemRuleFields } from "./constants";
+import { DELIVERED_STAGE, ITEMS, applicableItems, itemPartCode, stageItemError, type ItemRuleFields } from "./constants";
 import { LV_ITEM } from "./lv";
 import { parseISODate } from "./dates";
 import { spreadOverGroup } from "./groupSpread";
@@ -193,7 +193,7 @@ export function readDeskInput(raw: Record<string, unknown>): DeskInput | string 
  *  on. A transformer's Fabrication is done once it is bent — its cutting
  *  stays with the parts; an LV panel's cutting is its punching, and it is
  *  never welded or shot blasted. Null: the stage has no ledger column. */
-export function ledgerDeptOf(stage: OpeningStage, line: "TR" | "LV"): string | null {
+function ledgerDeptOf(stage: OpeningStage, line: "TR" | "LV"): string | null {
   if (line === "TR") return ({ Cut: null, Bend: "Cut", Weld: "Welding", ShotBlast: "ShotBlast", Paint: "Painting", Delivered: DELIVERED_STAGE } as const)[stage];
   return ({ Cut: "Punching", Bend: "Bending", Weld: null, ShotBlast: null, Paint: "Painting", Delivered: DELIVERED_STAGE } as const)[stage];
 }
@@ -206,10 +206,11 @@ export function deskLedgerRows(stage: OpeningStage, order: ItemRuleFields & { li
   const dept = ledgerDeptOf(stage, line);
   if (!dept) return [];
   if (line === "LV") return [{ dept, item: LV_ITEM }];
-  return applicableItems(order).filter((item) => !(dept === "Painting" && isPaintExempt(item))).map((item) => ({ dept, item }));
+  return applicableItems(order).filter((item) => !stageItemError(dept, item)).map((item) => ({ dept, item }));
 }
 
 /** A Daily log row the desk or the opening balance wrote: it is corrected
  *  there, with its part records, never on the Daily log or from the history. */
-export const isDeskRow = (r: { source?: string | null }) => r.source === "desk" || r.source === "opening";
+export const DESK_SOURCES = ["desk", "opening"] as const;
+export const isDeskRow = (r: { source?: string | null }) => (DESK_SOURCES as readonly (string | null | undefined)[]).includes(r.source);
 export const DESK_ROW_REFUSAL = "This row came from Daily log → Record or Opening — take the line back or retype the balance there.";

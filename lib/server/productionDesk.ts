@@ -8,7 +8,7 @@ import { lockOrders } from "@/lib/server/outputGuard";
 import { planNoFor } from "@/lib/server/cutPlan";
 import { mirrorLedgerToCloseoutLog, syncMirroredCloseoutLog } from "@/lib/server/closeoutMirror";
 import {
-  DESK_STAGES, OPENING_STAGES, deskLedgerRows, deskOrder, itemOfPart, ledgerDeptOf, lineOfProduct, productOfOrder, spreadDesk, stageApplies,
+  DESK_STAGES, OPENING_STAGES, deskLedgerRows, deskOrder, itemOfPart, lineOfProduct, productOfOrder, spreadDesk, stageApplies,
   type DeskInput, type DeskMember, type DeskProduct, type DeskStage, type OpeningStage,
 } from "@/lib/domain/productionDesk";
 
@@ -122,8 +122,10 @@ export interface DeskSaved { id: number; alloc: { mo: string; qty: number }[]; a
 /** Record one desk line and spread it, under the BOM's lock: two lines of one
  *  BOM saved at once queue, so each sees the room the other left. */
 export async function recordDeskLine(input: DeskInput, by: string | null): Promise<DeskSaved> {
-  // the day's plan number, as the Floor's rows take it (it may add the day's Plan row)
-  const planNo = await planNoFor(dayOf(input.dateISO));
+  // the day's plan number, as the Floor's rows take it (it may add the day's
+  // Plan row) — only a line of whole units reaches the ledger that needs it
+  const toLedgerToo = input.unit === "unit" && !input.part;
+  const planNo = toLedgerToo ? await planNoFor(dayOf(input.dateISO)) : 0;
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DESK_LOCK}::int, hashtext(${input.bom})::int)`;
     const [{ members, orders }, machineId] = await Promise.all([membersOf(tx, input.bom, input.stage), machineOf(tx, input.machine)]);
@@ -154,7 +156,7 @@ export async function recordDeskLine(input: DeskInput, by: string | null): Promi
     if (rows.length) await tx.partRecord.createMany({ data: rows });
     // whole units reach the ledger the tracker reads; a part's pieces wait for
     // the part-level what's-left
-    if (input.unit === "unit" && !input.part) {
+    if (toLedgerToo) {
       const byMo = new Map(orders.map((o) => [o.mo, o]));
       for (const a of spread.alloc) {
         const o = byMo.get(a.mo);
@@ -312,7 +314,9 @@ export async function closeOrder(mo: string): Promise<void> {
  *  order and stage, replaced when typed again. */
 export async function setOpening(mo: string, dateISO: string, units: Partial<Record<OpeningStage, number>>, by: string | null): Promise<void> {
   const date = dayOf(dateISO);
-  const planNo = await planNoFor(date);
+  // filed on plan 0, the setup balances' bucket (scripts/setup-balances.mjs): no weekly plan's output
+  await prisma.plan.upsert({ where: { planNo: SETUP_PLAN }, create: { planNo: SETUP_PLAN, startDate: date }, update: {} });
+  const planNo = SETUP_PLAN;
   await prisma.$transaction(async (tx) => {
     await lockOrders(tx, [mo]);
     const o = await tx.masterOrder.findUnique({ where: { mo }, select: ORDER_SELECT });
@@ -334,8 +338,7 @@ export async function setOpening(mo: string, dateISO: string, units: Partial<Rec
       })),
     });
     // the same units on the ledger the tracker reads, replaced the same way
-    const line = lineOfProduct(product);
-    const depts = typed.map(([s]) => ledgerDeptOf(s, line)).filter((d): d is string => !!d);
+    const depts = typed.flatMap(([s]) => deskLedgerRows(s, o).map((r) => r.dept));
     if (depts.length) await dropLedger(tx, { mo, source: "opening", dept: { in: depts } });
     for (const [stage, qty] of typed) await toLedger(tx, o, stage, qty, { date, shift: null, planNo, machineId: null, source: "opening", deskLineId: null, by });
   }, { timeout: 30_000 });
@@ -391,6 +394,8 @@ export async function addOrder(n: NewOrder): Promise<void> {
   });
 }
 
+/** The synthetic plan the setup balances and the opening balance are filed on. */
+const SETUP_PLAN = 0;
 const SHOT_BLAST_TX = "Shot blast is for transformers (TX) only.";
 
 /** The advisory-lock namespace of a BOM's desk spread. */
