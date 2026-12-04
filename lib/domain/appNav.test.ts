@@ -9,9 +9,9 @@ const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.i
 const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) => [s.id, s.pages.map((p) => p.label)]);
 
 describe("appNav: the approved map (spec #103)", () => {
-  it("offers the owner 12 pages in 6 sections", () => {
+  it("offers the owner 13 pages in 6 sections (Capacity added, Beda 4 Dec 2026)", () => {
     expect(pagesOf(owner)).toEqual([
-      ["planning", ["Orders", "Plans", "Machine plan"]],
+      ["planning", ["Orders", "Plans", "Machine plan", "Capacity"]],
       ["tracking", ["Plan Tracker", "Daily log", "Closing", "Trace"]],
       ["floor", ["Floor"]],
       ["material", ["Material"]],
@@ -45,7 +45,7 @@ describe("appNav: the approved map (spec #103)", () => {
 
 describe("appNav: what an account may open", () => {
   it("a worker of one department gets Floor as that department, and no Administration", () => {
-    const worker: NavAccess = { canSee: hiding("/floor", "/planner", "/cutplan"), isAdmin: false, isOwner: false, perms: ["cut.edit"] };
+    const worker: NavAccess = { canSee: hiding("/floor", "/planner", "/cutplan", "/capacity"), isAdmin: false, isOwner: false, perms: ["cut.edit"] };
     const nav = appNav(worker, at("/worklist/cut"));
     expect(nav.map((s) => s.id)).toEqual(["tracking", "floor", "material", "shifts"]);
     const floor = nav[1].pages[0];
@@ -89,12 +89,12 @@ describe("appNav: what an account may open", () => {
     const admin = nav.find((s) => s.id === "admin")!;
     // Planning's library is open to whoever opens Planning, as before
     expect(admin.pages.map((p) => p.label)).toEqual(["Plant Setup", "Planning library"]);
-    expect(nav[0].pages.map((p) => p.label)).toEqual(["Plans", "Machine plan"]);
+    expect(nav[0].pages.map((p) => p.label)).toEqual(["Plans", "Machine plan", "Capacity"]);
   });
 
   it("with Planning closed to the account, its pages are gone", () => {
     const nav = appNav({ ...owner, canSee: hiding("/planner") }, at("/tracker"));
-    expect(nav[0].pages.map((p) => p.label)).toEqual(["Orders", "Machine plan"]);
+    expect(nav[0].pages.map((p) => p.label)).toEqual(["Orders", "Machine plan", "Capacity"]);
     expect(nav.find((s) => s.id === "admin")!.pages.map((p) => p.label)).toEqual(["Plant", "Users", "Change history"]);
   });
 });

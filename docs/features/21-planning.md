@@ -1,6 +1,6 @@
 # 21. Planning — the cutting-plan app inside this one
 
-**Where:** the sidebar's first entry, **Planning** — its pages (home, New plan, Plans, What-if, Library, Database, Planning settings) and the Machine plan. Shown to the owner, and to whom the owner ticks **Planning — open the planning app** (Users & Permissions → Planning).
+**Where:** the sidebar's first entry, **Planning** — its pages (home, New plan, Plans, What-if, Library, Database, Planning settings), the Machine plan and Capacity ([22](22-capacity.md)). Shown to the owner, and to whom the owner ticks **Planning — open the planning app** (Users & Permissions → Planning).
 
 ## What it is
 The planning app (repo `planning-`: the week's plan uploaded, built, nested, compared and accepted, and the plan library) runs beside Production-Control and is opened **under this app's own address and sign-in**. It has no sign-in and no address of its own: every request under `/planning/` goes through `app/planning/[[...path]]/route.ts`, which checks the session and the Planning key, then passes the request to the planner (`PLANNER_INTERNAL_URL`, default `http://127.0.0.1:8765`).

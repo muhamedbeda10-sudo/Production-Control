@@ -80,6 +80,8 @@ export const TABS: TabDef[] = [
   { id: "planning", label: "Planning", paths: ["/planning", "/planner"] },
   // the accepted plan on the machines: day × machine × order × part, ticked as it is cut (lib/domain/cutPlan.ts)
   { id: "cutplan", label: "Machine plan", paths: ["/cutplan"] },
+  // what each stage can make a day, the bottleneck, and open orders loaded before promising (lib/domain/capacity.ts)
+  { id: "capacity", label: "Capacity", paths: ["/capacity"] },
 ];
 
 /** Tabs that open only with a key of their own as well (lib/domain/permissions.ts):
