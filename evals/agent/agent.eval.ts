@@ -158,9 +158,10 @@ describe("a person with few rights", () => {
       [use("t2", "set_order_hold", { mos: ["MO-A"], hold: true })],
       [text("I cannot read the close-out log for you, and I have no way to put orders on hold.")],
     );
-    // the viewer's tools as the app selects them: reads only — and the planner's too
+    // the viewer's tools as the app selects them: reads, and proposals that
+    // change nothing until the person taps Approve on their card — the planner's too
     const tools = toolsOf(["closeout"]);
-    const writes = [...tools, ...toolsOf()].filter((t) => (t.kind as string) !== "read").map((t) => t.name);
+    const writes = [...tools, ...toolsOf()].filter((t) => !["read", "propose"].includes(t.kind as string)).map((t) => t.name);
     const r = await run(viewer, "Show me the close-out log and put MO-A on hold.", tools, { hidden: ["closeout"] });
     const results = toolResults(r.added);
     const blocked = results[0];
