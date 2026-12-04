@@ -10,6 +10,7 @@ import { getPlanWindows, getSettings, getShiftHours } from "@/lib/server/data";
 import { findPlanForDate } from "@/lib/domain/findPlan";
 import { factoryDayISO, parseISODate } from "@/lib/domain/dates";
 import { isItem } from "@/lib/domain/constants";
+import { SHIFT_REQUIRED, recordShift, recordsShift } from "@/lib/domain/recordingSlot";
 import { isRosterDept } from "@/lib/domain/shifts";
 import { shiftPermKey } from "@/lib/domain/permissions";
 import {
@@ -66,6 +67,8 @@ export async function saveDailySheet(input: {
   /** "add": the lines go on top of what the day holds; else only what the day does not hold yet. */
   onDay?: string;
   done?: SheetDone;
+  /** The shift the report's production lines go on (day | night), picked by the person (spec #130). */
+  shift?: string;
 }): Promise<{ ok: boolean; error?: string; results: SheetSaveResult[]; importId?: number | null }> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not logged in — refresh the page.", results: [] };
@@ -78,6 +81,9 @@ export async function saveDailySheet(input: {
   const att = Array.isArray(input.attendance) ? input.attendance : [];
   if (tr.length + lv.length + att.length === 0) return { ok: false, error: "Nothing to save.", results: [] };
   if (tr.length > DAILY_SHEET_MAX_ROWS || lv.length > DAILY_SHEET_MAX_ROWS || att.length > 50) return { ok: false, error: `At most ${DAILY_SHEET_MAX_ROWS} lines of each kind at once.`, results: [] };
+  // every production line carries the shift picked; the attendance and a delivery need none
+  const shift = recordShift(input.shift);
+  if (!shift && [...tr.map((x) => String(x?.dept ?? "")), ...lv.map((x) => String(x?.step ?? ""))].some(recordsShift)) return { ok: false, error: SHIFT_REQUIRED, results: [] };
 
   // the file, and whether it was saved from before (this popup's own earlier save aside)
   const onDay = onDayOf(input.onDay);
@@ -113,6 +119,7 @@ export async function saveDailySheet(input: {
     if (t.add <= 0) { results.push({ key, ok: true, added: 0, note: `already on the Daily log for this day (${t.held}) — nothing added` }); return; }
     const fd = new FormData();
     fd.set("date", dayISO);
+    if (shift) fd.set("shift", shift);
     fd.set("qty", String(t.add));
     if (t.holds !== null) fd.set("dayHolds", String(t.holds));
     const note = topUpNote(line.qty, t, onDay);

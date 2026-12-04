@@ -449,7 +449,7 @@ async function syncDailyLog(
  *  moves, the record is kept with its machine and day, and the Daily log
  *  follows the units the order's item now has complete (syncDailyLog), on
  *  the same machine. */
-export async function recordPlanCut(opts: { lineId: number; qty: number; sheets?: number | null; base: number; by: string | null }): Promise<PlanCutResult> {
+export async function recordPlanCut(opts: { lineId: number; qty: number; sheets?: number | null; base: number; by: string | null; shift: string }): Promise<PlanCutResult> {
   const { lineId, qty, by } = opts;
   if (!Number.isInteger(qty) || qty === 0) throw new UserError("Enter the pieces cut — a whole number (a minus corrects).");
   const line = await prisma.cutPlanLine.findUnique({ where: { id: lineId }, include: { cutPlan: true } });
@@ -463,7 +463,7 @@ export async function recordPlanCut(opts: { lineId: number; qty: number; sheets?
     const from = line.carriedPcs ? ` (${line.carriedPcs} carried from the plan it replaced)` : "";
     throw new UserError(`The line asks ${line.qtyPcs} pieces; ${has} already cut${from} — at most ${Math.max(0, line.qtyPcs - has)} more.`);
   }
-  const slot = await getRecordingSlot();
+  const slot = { ...(await getRecordingSlot()), shift: opts.shift };
   const item = line.item.toUpperCase();
   const planNo = qty > 0 && line.mo && cutLogsItem(item) ? await planNoFor(slot.date) : 0;
 
@@ -477,7 +477,7 @@ export async function recordPlanCut(opts: { lineId: number; qty: number; sheets?
     const order = line.mo ? await readOrder(tx, line.mo) : null;
     await tx.partRecord.create({
       data: {
-        date: slot.date, stage: "Cut", line: order?.line ?? "TR", machineId: line.machineId, model: line.model, mo: line.mo, item: line.item, part: line.part,
+        date: slot.date, shift: slot.shift, stage: "Cut", line: order?.line ?? "TR", machineId: line.machineId, model: line.model, mo: line.mo, item: line.item, part: line.part,
         qty, kind: "good", source: "planLine", cutPlanLineId: lineId, note: opts.sheets ? `${opts.sheets} sheet(s)` : null, createdBy: by,
       },
     });
@@ -493,7 +493,7 @@ export async function recordPlanCut(opts: { lineId: number; qty: number; sheets?
  *  that waited (an order on hold since released, a chain check since
  *  passed). Only adds; each order's item on its own, so one that still
  *  cannot go is said and the rest go. */
-export async function syncPlanDailyLog(cutPlanId: number, by: string | null): Promise<{ logged: number; notes: string[] }> {
+export async function syncPlanDailyLog(cutPlanId: number, by: string | null, shift: string): Promise<{ logged: number; notes: string[] }> {
   const data = await getMachinePlan(cutPlanId);
   const plan = data.plan?.id === cutPlanId ? data.plan : null;
   if (!plan) throw new UserError("That plan is no longer here — reload the page.");
@@ -508,7 +508,7 @@ export async function syncPlanDailyLog(cutPlanId: number, by: string | null): Pr
   });
   const lastMachine = new Map<string, number | null>();
   for (const r of recs) if (!lastMachine.has(itemKey(r.mo, r.item))) lastMachine.set(itemKey(r.mo, r.item), r.machineId);
-  const slot = await getRecordingSlot();
+  const slot = { ...(await getRecordingSlot()), shift };
   const planNo = await planNoFor(slot.date);
   let logged = 0;
   const notes: string[] = [];

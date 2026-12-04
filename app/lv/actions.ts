@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requirePerm } from "@/lib/server/auth";
 import { findPlanForDate } from "@/lib/domain/findPlan";
 import { getPlanWindows, getSettings } from "@/lib/server/data";
-import { getStageSlot } from "@/lib/server/stageSlot";
+import { getStageSlot, pickedShift } from "@/lib/server/stageSlot";
 import { getDatedSlot } from "@/lib/server/recordingSlot";
 import { assertDayHolds, dayHoldsOf } from "@/lib/server/importFiles";
 import { parseISODate } from "@/lib/domain/dates";
@@ -54,12 +54,12 @@ function itemOf(formData: FormData): string | null {
 /** The day and shift a record made now counts on (the night shift's is
  *  typed the next morning — lib/domain/recordingSlot.ts), and that day's plan
  *  bucket, the way every tracker record is filed (Delivered: today, no shift). */
-async function todaysPlan(stage: LvStep): Promise<{ today: Date; shift: string | null; planNo: number }> {
-  const { date: today, shift } = await getStageSlot(stage);
+async function todaysPlan(stage: LvStep): Promise<{ today: Date; planNo: number }> {
+  const { date: today } = await getStageSlot(stage);
   const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
   const planNo = findPlanForDate(windows, today, settings.leadCut) ?? (windows.length ? Math.max(...windows.map((w) => w.planNo)) : 0);
   await prisma.plan.upsert({ where: { planNo }, create: { planNo, startDate: today }, update: {} });
-  return { today, shift, planNo };
+  return { today, planNo };
 }
 
 function writeDelta(tx: Tx, a: { mo: string; bom: string; item: string; stage: LvStep; delta: number; from: number; today: Date; shift: string | null; planNo: number; by: string | null; onFloor: boolean; photo?: boolean; sheet?: boolean; importNote?: string }) {
@@ -119,7 +119,10 @@ export async function recordLvTotal(formData: FormData): Promise<Result> {
     if (!mo) return { ok: false, error: "Missing MO." };
     if (!Number.isInteger(newTotal) || newTotal < 0) return { ok: false, error: "Enter a whole number ≥ 0." };
 
-    const { today, shift, planNo } = await todaysPlan(stage);
+    const picked = pickedShift(formData, stage);
+    if ("error" in picked) return { ok: false, error: picked.error };
+    const { shift } = picked;
+    const { today, planNo } = await todaysPlan(stage);
     await prisma.$transaction(async (tx) => {
       await lockOrder(tx, mo);
       const cur = await readLvUnit(tx, mo);
@@ -165,7 +168,10 @@ export async function recordLvGroupTotal(formData: FormData): Promise<Result> {
     if (!bom || mos.length === 0) return { ok: false, error: "The group has no MOs to distribute over." };
     if (!Number.isInteger(newTotal) || newTotal < 0) return { ok: false, error: "Enter a whole number ≥ 0." };
 
-    const { today, shift, planNo } = await todaysPlan(stage);
+    const picked = pickedShift(formData, stage);
+    if ("error" in picked) return { ok: false, error: picked.error };
+    const { shift } = picked;
+    const { today, planNo } = await todaysPlan(stage);
     await prisma.$transaction(async (tx) => {
       // every MO's lock, always in the same order — two groups that share MOs
       // then queue behind each other instead of deadlocking
@@ -232,7 +238,10 @@ export async function recordLvPhotoOutput(formData: FormData): Promise<Result> {
     const dayHolds = dayHoldsOf(formData);
     const importNote = String(formData.get("importNote") ?? "").trim().slice(0, 200);
 
-    const { date: today, shift } = await getDatedSlot(dayISO);
+    const picked = pickedShift(formData, stage);
+    if ("error" in picked) return { ok: false, error: picked.error };
+    const { shift } = picked;
+    const { date: today } = await getDatedSlot(dayISO);
     const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
     const planNo = findPlanForDate(windows, today, settings.leadCut) ?? (windows.length ? Math.max(...windows.map((w) => w.planNo)) : 0);
     await prisma.plan.upsert({ where: { planNo }, create: { planNo, startDate: today }, update: {} });
@@ -334,7 +343,10 @@ export async function recordLvSheetOutput(formData: FormData): Promise<Result> {
     const dayHolds = dayHoldsOf(formData);
     const importNote = String(formData.get("importNote") ?? "").trim().slice(0, 200);
 
-    const { date: today, shift } = await getDatedSlot(dayISO);
+    const picked = pickedShift(formData, stage);
+    if ("error" in picked) return { ok: false, error: picked.error };
+    const { shift } = picked;
+    const { date: today } = await getDatedSlot(dayISO);
     const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
     const planNo = findPlanForDate(windows, today, settings.leadCut) ?? (windows.length ? Math.max(...windows.map((w) => w.planNo)) : 0);
     await prisma.plan.upsert({ where: { planNo }, create: { planNo, startDate: today }, update: {} });

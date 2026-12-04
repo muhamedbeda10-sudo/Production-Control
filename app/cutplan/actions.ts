@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requirePerm } from "@/lib/server/auth";
 import { userMessage } from "@/lib/server/errors";
+import { SHIFT_REQUIRED, recordShift } from "@/lib/domain/recordingSlot";
 import { importPlannerPlan, plannerPlans, removeMachinePlan, recordPlanCut, rematchMachines, syncPlanDailyLog, type PlannerPlanRow } from "@/lib/server/cutPlan";
 
 // The Machine plan's writes. Bringing a plan in (or taking it off) needs
@@ -72,10 +73,12 @@ export async function recordCut(fd: FormData): Promise<CutPlanActionResult & { c
   const lineId = idOf(fd, "lineId");
   const qty = Number(String(fd.get("qty") ?? "").trim());
   const base = Number(fd.get("base"));
+  const shift = recordShift(fd.get("shift"));
   if (!lineId) return { ok: false, error: "Invalid line." };
+  if (!shift) return { ok: false, error: SHIFT_REQUIRED };
   if (!Number.isInteger(base) || base < 0) return { ok: false, error: "Reload the page and try again." };
   try {
-    const r = await recordPlanCut({ lineId, qty, base, by: guard.user?.name ?? null });
+    const r = await recordPlanCut({ lineId, qty, base, by: guard.user?.name ?? null, shift });
     refresh();
     const msg = [`${qty > 0 ? "+" : ""}${qty} recorded`];
     if (r.logged) msg.push(loggedText(r.logged));
@@ -95,9 +98,11 @@ export async function bringUnitsToDailyLog(fd: FormData): Promise<CutPlanActionR
   const guard = await requirePerm(RECORD);
   if (guard.error) return { ok: false, error: guard.error };
   const id = idOf(fd, "planId");
+  const shift = recordShift(fd.get("shift"));
   if (!id) return { ok: false, error: "Invalid plan." };
+  if (!shift) return { ok: false, error: SHIFT_REQUIRED };
   try {
-    const r = await syncPlanDailyLog(id, guard.user?.name ?? null);
+    const r = await syncPlanDailyLog(id, guard.user?.name ?? null, shift);
     refresh();
     const head = r.logged ? `${loggedText(r.logged)}.` : "The Daily log already holds every complete unit.";
     return { ok: true, message: [head, ...r.notes].join(" · ") };

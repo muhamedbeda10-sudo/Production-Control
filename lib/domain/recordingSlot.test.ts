@@ -42,3 +42,21 @@ describe("shiftNameOf — the older rows' shift, as recorded", () => {
     expect(shiftNameOf("x")).toBeNull();
   });
 });
+
+describe("the shift a record carries", () => {
+  it("is the one the person picked, stored as S9 / S11; none picked is none", async () => {
+    const { recordShift } = await import("./recordingSlot");
+    expect(recordShift("day")).toBe("S9");
+    expect(recordShift("Night")).toBe("S11");
+    expect(recordShift("S11")).toBe("S11");
+    expect(recordShift("")).toBeNull();
+    expect(recordShift(null)).toBeNull();
+    expect(recordShift("evening")).toBeNull();
+  });
+
+  it("is asked of every production stage, never of a delivery", async () => {
+    const { recordsShift } = await import("./recordingSlot");
+    expect(["Cut", "Welding", "ShotBlast", "Painting", "Punching", "Pressing", "Bending"].every(recordsShift)).toBe(true);
+    expect(recordsShift("Delivered")).toBe(false);
+  });
+});

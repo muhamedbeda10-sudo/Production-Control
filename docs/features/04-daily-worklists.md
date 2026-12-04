@@ -2,7 +2,7 @@
 
 **Daily worklists** (`/worklist/cut`, `/worklist/welding`, `/worklist/shotblast`, `/worklist/painting`) — due/still/today-target with capacity allocation, overdue rollover, fill-up rows, Cut Alarm (Cut ready / Partial / NOT CUT YET).
 Every worklist, the Daily log's day presets and the shift roster read the factory's day (Africa/Cairo, `factoryDayISO`).
-A production record counts on the factory day it is typed, with no shift (see [Daily log](02-daily-log.md)).
+A production record counts on the factory day it is typed, on the shift the supervisor picked — Day or Night, required (see [Daily log](02-daily-log.md)).
 One rule for the finishing stages everywhere output is recorded (`stageItemError`):
 **Shot Blast** is a department of its own between Welding and Painting for every component (its worklist, Daily log rows, the tracker's SHB column, its shift crew's output and hours) — the core frame's last stage, the others' before the paint line, which takes only what shot blast finished (painted ≤ shot blasted ≤ welded).
 The core frame is never painted.

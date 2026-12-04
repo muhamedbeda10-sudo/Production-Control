@@ -22,6 +22,10 @@ export interface ReportOrder {
   made: number;
   /** …of them made on the report day. */
   madeToday: number;
+  /** …of them on the day shift, and on the night shift (spec #130). A row recorded
+   *  with no shift (before the shift was asked) counts in madeToday alone. */
+  madeDay: number;
+  madeNight: number;
   /** Planned on the report day (the weekly plan's units due that day), or null when no plan gives one. */
   plannedToday: number | null;
   /** The last day a plan puts it on (ISO), or null when no plan has it. */
@@ -48,6 +52,8 @@ export interface ReportSummary {
   delayed: number;
   plannedToday: number;
   madeToday: number;
+  madeDay: number;
+  madeNight: number;
   /** Made on the day by the orders a plan gave units that day. */
   madePlannedToday: number;
   /** madePlannedToday ÷ plannedToday in %, or null when nothing was planned. */
@@ -108,7 +114,8 @@ export function buildDailyReport(orders: readonly ReportOrder[], dayISO: string)
     .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.line.localeCompare(b.line) || a.mo.localeCompare(b.mo));
   const count = (s: MoStatus) => rows.filter((r) => r.status === s).length;
   const plannedToday = rows.reduce((t, r) => t + (r.plannedToday ?? 0), 0);
-  const madeToday = rows.reduce((t, r) => t + r.madeToday, 0);
+  const sum = (f: (r: ReportRow) => number) => rows.reduce((t, r) => t + f(r), 0);
+  const madeToday = sum((r) => r.madeToday);
   const madePlannedToday = rows.reduce((t, r) => t + (r.plannedToday === null ? 0 : r.madeToday), 0);
   return {
     rows,
@@ -119,6 +126,8 @@ export function buildDailyReport(orders: readonly ReportOrder[], dayISO: string)
       delayed: count("Delayed"),
       plannedToday,
       madeToday,
+      madeDay: sum((r) => r.madeDay),
+      madeNight: sum((r) => r.madeNight),
       madePlannedToday,
       dayAchievementPct: pct(madePlannedToday, plannedToday),
     },
@@ -126,7 +135,7 @@ export function buildDailyReport(orders: readonly ReportOrder[], dayISO: string)
 }
 
 export type ReportColumnId =
-  | "so" | "soi" | "mo" | "product" | "fg" | "orderQty" | "plannedToday" | "madeToday" | "made"
+  | "so" | "soi" | "mo" | "product" | "fg" | "orderQty" | "plannedToday" | "madeToday" | "madeDay" | "madeNight" | "made"
   | "toFg" | "remaining" | "status" | "achievement" | "shortage" | "planDue" | "onHold";
 
 /** The report's columns, in order: what the page's table and the Excel sheets
@@ -140,6 +149,8 @@ export const REPORT_COLUMNS: readonly { id: ReportColumnId; head: string; cell: 
   { id: "orderQty", head: "Order qty", cell: (r) => r.orderQty, num: true },
   { id: "plannedToday", head: "Planned today", cell: (r) => r.plannedToday ?? "—", num: true },
   { id: "madeToday", head: "Made today", cell: (r) => r.madeToday, num: true },
+  { id: "madeDay", head: "Day shift", cell: (r) => r.madeDay, num: true },
+  { id: "madeNight", head: "Night shift", cell: (r) => r.madeNight, num: true },
   { id: "made", head: "Made to date", cell: (r) => r.made, num: true },
   { id: "toFg", head: "Transferred to FG", cell: (r) => r.fg, num: true },
   { id: "remaining", head: "Remaining", cell: (r) => r.remaining, num: true },
@@ -159,7 +170,7 @@ export function summaryFigures(s: ReportSummary): { id: "orders" | "completed" |
     { id: "completed", label: "Completed", value: s.completed },
     { id: "inProgress", label: "In progress", value: s.inProgress },
     { id: "delayed", label: "Delayed", value: s.delayed },
-    { id: "madeToday", label: "Made today", value: s.madeToday, sub: "Complete units of both lines" },
+    { id: "madeToday", label: "Made today", value: s.madeToday, sub: `Complete units of both lines · day shift ${s.madeDay} · night shift ${s.madeNight}` },
     { id: "dayAchievement", label: "Day achievement %", value: s.dayAchievementPct, pct: true, sub: `${s.madePlannedToday} made of ${s.plannedToday} planned today (transformers)` },
   ];
 }

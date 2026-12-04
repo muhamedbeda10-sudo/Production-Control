@@ -3,7 +3,7 @@ import { buildDailyReport, monthPlanEnd, onTheDay, reportSheets, soOf, statusOf,
 
 const order = (o: Partial<ReportOrder>): ReportOrder => ({
   line: "TR", mo: "MO-1", soi: "S00908-1", product: "14005E13M11", fgCode: null, orderQty: 10,
-  made: 0, madeToday: 0, plannedToday: null, lastPlanDay: null, fg: 0, onHold: false, ...o,
+  made: 0, madeToday: 0, madeDay: 0, madeNight: 0, plannedToday: null, lastPlanDay: null, fg: 0, onHold: false, ...o,
 });
 
 describe("the daily report", () => {
@@ -25,8 +25,8 @@ describe("the daily report", () => {
   it("counts the day's output, the balance, achievement and shortage, both lines, delayed first", () => {
     const { rows, summary } = buildDailyReport(
       [
-        order({ mo: "MO-2", made: 7, madeToday: 3, plannedToday: 5, fg: 3, lastPlanDay: "2026-12-06" }),
-        order({ line: "LV", mo: "LV-1", soi: null, product: "SMB", orderQty: 300, made: 120, madeToday: 100, plannedToday: 150, lastPlanDay: "2026-12-02" }),
+        order({ mo: "MO-2", made: 7, madeToday: 3, madeDay: 2, madeNight: 1, plannedToday: 5, fg: 3, lastPlanDay: "2026-12-06" }),
+        order({ line: "LV", mo: "LV-1", soi: null, product: "SMB", orderQty: 300, made: 120, madeToday: 100, madeDay: 60, madeNight: 30, plannedToday: 150, lastPlanDay: "2026-12-02" }),
         order({ mo: "MO-3", made: 10, madeToday: 0, fg: 10 }),
       ],
       "2026-12-04",
@@ -34,7 +34,7 @@ describe("the daily report", () => {
     expect(rows.map((r) => [r.mo, r.status])).toEqual([["LV-1", "Delayed"], ["MO-2", "In Progress"], ["MO-3", "Completed"]]);
     expect(rows[1]).toMatchObject({ so: "S00908", madeToday: 3, remaining: 7, achievementPct: 70, shortagePct: 30 });
     expect(rows[0]).toMatchObject({ so: null, madeToday: 100, remaining: 300, achievementPct: 40, shortagePct: 60 });
-    expect(summary).toEqual({ orders: 3, completed: 1, inProgress: 1, delayed: 1, plannedToday: 155, madeToday: 103, madePlannedToday: 103, dayAchievementPct: 66.5 });
+    expect(summary).toEqual({ orders: 3, completed: 1, inProgress: 1, delayed: 1, plannedToday: 155, madeToday: 103, madeDay: 62, madeNight: 31, madePlannedToday: 103, dayAchievementPct: 66.5 });
   });
 
   it("never shows a balance below nothing nor an achievement over 100%", () => {
@@ -56,7 +56,7 @@ describe("the report's Excel sheets", () => {
     const report = buildDailyReport([order({ made: 7, madeToday: 3, plannedToday: 5, fg: 3, lastPlanDay: "2026-12-06" }), order({ line: "LV", mo: "LV-1", orderQty: 0 })], "2026-12-04");
     const sheets = reportSheets(report, "2026-12-04");
     expect(sheets.map((s) => s.name)).toEqual(["Summary", "Transformers", "LV"]);
-    expect(sheets[0].rows).toContainEqual({ Figure: "Made today", Value: 3, Note: "Complete units of both lines" });
+    expect(sheets[0].rows).toContainEqual({ Figure: "Made today", Value: 3, Note: "Complete units of both lines · day shift 0 · night shift 0" });
     expect(sheets[1].rows).toEqual([expect.objectContaining({ SO: "S00908", MO: "MO-1", "Made today": 3, "Transferred to FG": 3, Remaining: 7, Status: "In Progress", "Achievement %": 70, "Shortage %": 30, "Plan due": "2026-12-06" })]);
     expect(sheets[2].rows[0]).toMatchObject({ MO: "LV-1", "Achievement %": "—", "Planned today": "—" });
   });

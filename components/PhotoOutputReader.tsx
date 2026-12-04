@@ -18,6 +18,7 @@ import { fileSha256 } from "@/lib/fileHash";
 import { savePhotoOutput, type PhotoSaveResult } from "@/app/tracker/photoActions";
 import { getDayRecorded } from "@/app/tracker/importGuardActions";
 import type { Ahead } from "@/lib/domain/groupSpread";
+import { ShiftPicker, currentShift } from "@/components/ShiftPicker";
 
 // The Plan Tracker's "Read a photo" — the transformers' sheet and the LV
 // panels' alike: a department's production sheet photographed (or picked from
@@ -264,6 +265,7 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
         line,
         {
           onDay,
+          shift: currentShift() ?? undefined,
           files: files.map((f, i) => ({ sha256: f.sha256, name: f.name, size: f.size, importId: importIds[i] ?? null })),
           // the rows already saved from this popup: part of the sheets' totals, already in the days' figures
           done: rows.filter((r) => r.saved).map((r) => ({ target: r.target, item: r.item, dept: sheetOf(r).dept, qty: r.qty, dayISO: sheetOf(r).day })),
@@ -466,6 +468,7 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
 
           <ModalActions start={answer ? <span className={`text-xs ${msg ? (msg.ok ? "font-semibold text-ok-fg" : "font-semibold text-bad-fg") : "text-muted"}`} role="status">{msg ? msg.text : `${readyWords}${blocked ? ` · ${blocked} to fix` : ""} · read for ${usdText(answer.costUsd)}`}</span> : undefined}>
             <button type="button" className="btn btn-ghost btn-sm" onClick={close} disabled={saving || reading}>{rows.some((r) => r.saved) ? "Done" : "Cancel"}</button>
+            {answer && <ShiftPicker />}
             {answer && (
               <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={saving || toSave === 0}>
                 {saving ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null} Save {toSave || ""} row{toSave === 1 ? "" : "s"}

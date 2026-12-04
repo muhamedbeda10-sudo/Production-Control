@@ -50,9 +50,12 @@ vi.mock("@/lib/server/takeBack", () => ({ takeBackRecorded: h.takeBackRecorded, 
 
 import { recordLvGroupTotal, recordLvPhotoOutput, recordLvSheetOutput, recordLvTotal } from "@/app/lv/actions";
 import { lvFloorOnlyRefusal } from "@/lib/domain/lv";
+import { SHIFT_REQUIRED } from "@/lib/domain/recordingSlot";
 
 function form(fields: Record<string, string>): FormData {
   const fd = new FormData();
+  // every production record carries the shift the person picked (spec #130)
+  fd.set("shift", "day");
   for (const [k, v] of Object.entries(fields)) fd.set(k, v);
   return fd;
 }
@@ -97,10 +100,19 @@ beforeEach(() => {
 });
 
 describe("every panel stage is recorded on its Floor page — the LV Plan Tracker only reads", () => {
-  it("puts a punch typed before the morning cut-off on the night shift of the working day before", async () => {
-    h.slot.mockResolvedValue({ dayISO: "2026-11-17", shift: "S11", date: new Date("2026-11-17T00:00:00.000Z") });
-    expect(await recordLvTotal(floor({ stage: "Punching", mo: "P-100", total: "6", base: "4" }))).toEqual({ ok: true });
+  it("files a punch on the day it is typed and the shift the person picked (spec #130)", async () => {
+    h.slot.mockResolvedValue({ dayISO: "2026-11-17", shift: null, date: new Date("2026-11-17T00:00:00.000Z") });
+    expect(await recordLvTotal(floor({ stage: "Punching", mo: "P-100", total: "6", base: "4", shift: "night" }))).toEqual({ ok: true });
     expect(h.tx.handoverEntry.create).toHaveBeenCalledExactlyOnceWith({ data: expect.objectContaining({ date: new Date("2026-11-17T00:00:00.000Z"), shift: "S11", dept: "Punching", qty: 2 }) });
+  });
+
+  it("refuses a record with no shift picked — a cell, a merged row, a photo's and a report's — and writes nothing", async () => {
+    const none = { shift: "" };
+    expect(await recordLvTotal(floor({ stage: "Punching", mo: "P-100", total: "6", base: "4", ...none }))).toEqual({ ok: false, error: SHIFT_REQUIRED });
+    expect(await recordLvGroupTotal(floor({ stage: "Punching", bom: "LVB", mos: "P-100", total: "6", ...none }))).toEqual({ ok: false, error: SHIFT_REQUIRED });
+    expect(await recordLvPhotoOutput(form({ source: "photo", stage: "Punching", bom: "LVB", mos: "P-100", qty: "2", date: "2026-11-17", ...none }))).toEqual({ ok: false, error: SHIFT_REQUIRED });
+    expect(await recordLvSheetOutput(form({ source: "sheet", stage: "Punching", mo: "P-100", item: "PNL", qty: "2", date: "2026-11-17", ...none }))).toEqual({ ok: false, error: SHIFT_REQUIRED });
+    expect(h.tx.handoverEntry.create).not.toHaveBeenCalled();
   });
 
   it.each([["Punching", "lv.punching", "6", "4"], ["Painting", "lv.painting", "3", "0"]] as const)("takes %s from its Floor page, behind the stage's key, and files it as the Floor's", async (stage, key, total, base) => {

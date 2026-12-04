@@ -29,9 +29,10 @@ beforeEach(() => {
     { mo: "MO-1", dept: "ShotBlast", item: "CF", _sum: { qty: 4 } },
     { mo: "LV-1", dept: "Painting", item: "PNL", _sum: { qty: 3 } },
   ]);
+  // a set on each shift: the core shot-blasted on the day shift, the rest painted one a shift
   h.prisma.handoverEntry.findMany.mockResolvedValue([
-    ...["TC", "TN", "CB"].map((item) => ({ mo: "MO-1", dept: "Painting", item, qty: 2 })),
-    { mo: "MO-1", dept: "ShotBlast", item: "CF", qty: 2 },
+    ...["TC", "TN", "CB"].flatMap((item) => ["S9", "S11"].map((shift) => ({ mo: "MO-1", dept: "Painting", item, qty: 1, shift }))),
+    { mo: "MO-1", dept: "ShotBlast", item: "CF", qty: 2, shift: "S9" },
   ]);
   const w48 = { planNo: 48, plan: { startDate: day("2026-11-24") } };
   const w49 = { planNo: 49, plan: { startDate: day("2026-12-01") } };
@@ -49,10 +50,10 @@ describe("getDailyReport", () => {
   it("reads both lines: made on the day, the newest plan's units due, FG and status", async () => {
     const { rows } = await getDailyReport("2026-12-04");
     const tr = rows.find((r) => r.mo === "MO-1")!;
-    expect(tr).toMatchObject({ line: "TR", so: "S00908", made: 6, madeToday: 2, plannedToday: 2, lastPlanDay: "2026-12-07", fg: 5, remaining: 5, status: "In Progress", achievementPct: 60 });
+    expect(tr).toMatchObject({ line: "TR", so: "S00908", made: 6, madeToday: 2, madeDay: 1, madeNight: 1, plannedToday: 2, lastPlanDay: "2026-12-07", fg: 5, remaining: 5, status: "In Progress", achievementPct: 60 });
     const lv = rows.find((r) => r.mo === "LV-1")!;
     // its monthly plan ended with units still to make
-    expect(lv).toMatchObject({ line: "LV", product: "Panel", made: 3, madeToday: 0, lastPlanDay: "2026-11-30", fg: 1, remaining: 3, status: "Delayed" });
+    expect(lv).toMatchObject({ line: "LV", product: "Panel", made: 3, madeToday: 0, madeDay: 0, madeNight: 0, lastPlanDay: "2026-11-30", fg: 1, remaining: 3, status: "Delayed" });
   });
 
   it("reads the newest plan by its start day: a new year's week 1 after week 52", async () => {

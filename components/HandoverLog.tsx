@@ -39,6 +39,7 @@ const LV_LOG_DEPTS = [...LV_STEPS, ODOO_LOG_DEPT];
 const itemText = (item: string) => (item === LV_ITEM ? "Panel" : isLvPartItem(item) ? lvItemLabel(item) : item);
 const COLS: SheetCols<LogRow> = {
   date: { get: (r) => r.date, text: (v) => (typeof v === "string" ? formatDate(v) : "") },
+  shift: { get: (r) => r.shift ?? "", text: (v) => (v === "day" ? "Day" : v === "night" ? "Night" : "—") },
   dept: { get: (r) => r.dept, text: (v) => (typeof v === "string" ? logDeptLabel(v) : "") },
   bom: (r) => r.bom,
   mo: (r) => r.mo,
@@ -332,6 +333,7 @@ export function HandoverLog({ rows, editableDepts = [], canReopenClosed = false,
                 )}
               </th>
               <th className="p-2">Date<SheetButton col="date" name="Date" /></th>
+              <th className="p-2" title="The shift the supervisor picked on the record — none on a delivery or a row from before it was asked">Shift<SheetButton col="shift" name="Shift" /></th>
               <th className="p-2">Dept<SheetButton col="dept" name="Department" /></th>
               <th className="p-2">BOM<SheetButton col="bom" name="BOM" /></th>
               <th className="p-2">MO<SheetButton col="mo" name="MO" /></th>
@@ -345,7 +347,7 @@ export function HandoverLog({ rows, editableDepts = [], canReopenClosed = false,
           </thead>
           <tbody>
             {filtered.length === 0 && (
-              <EmptyRow span={12}>
+              <EmptyRow span={13}>
                 {rows.length === 0 ? (
                   <TableEmpty title="No records yet" hint="What the floor records on the Plan Tracker and the worklists lands here, entry by entry." action={<PageLink href={trackerHref(0, undefined, line)}>Open the Plan Tracker</PageLink>} />
                 ) : (
@@ -385,6 +387,7 @@ export function HandoverLog({ rows, editableDepts = [], canReopenClosed = false,
                     <DayText day={r.date} />
                   )}
                 </td>
+                <td className="p-2 text-xs whitespace-nowrap">{r.shift === "day" ? "Day" : r.shift === "night" ? "Night" : <span className="text-muted">—</span>}</td>
                 <td className="p-2">{r.closeoutId === undefined ? logDeptLabel(r.dept) : <span className="whitespace-nowrap" title="Closed on the ERP (Odoo) — ticked Done on the Closing page, or typed on the order's Edit order (Plan Tracker). It is not edited here.">{logDeptLabel(r.dept)}</span>}</td>
                 {/* the BOM, the MO and the SOI each open the Plan Tracker searched for it */}
                 <td className="p-2 font-bold whitespace-nowrap">

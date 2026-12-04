@@ -23,6 +23,7 @@ import { placeDaily, retypeLine, setOff, stuckGids, type DailyGroup, type DailyG
 import { recordedOn, topUpLines, topUpWords, type DayRecordedRow, type PriorImport, type TopUp, type TopUpLine } from "@/lib/domain/importGuard";
 import { saveDailySheet, type SheetSaveResult } from "@/app/tracker/sheetActions";
 import { getDayRecorded } from "@/app/tracker/importGuardActions";
+import { ShiftPicker, currentShift } from "@/components/ShiftPicker";
 
 
 const DAILY_APP_STEPS = ["Opening the workbook", "Reading the lines"];
@@ -260,6 +261,7 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
         attendance: attReady.map((a) => ({ key: a.key, dept: a.dept, roster: a.roster, present: a.present, absent: a.absent, overtime: a.overtime })),
         file: answer?.file ? { sha256: answer.file.sha256, name: answer.file.name, size: answer.file.size, importId } : undefined,
         onDay,
+        shift: currentShift() ?? undefined,
         // the lines already saved from this popup: part of the report's totals, already in the day's figures
         done: {
           tr: tr.filter((r) => r.saved).map((r) => ({ mo: r.mo, item: r.item, dept: r.dept, qty: r.qty })),
@@ -509,6 +511,7 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
 
           <ModalActions start={answer ? <span className={`text-xs ${msg ? (msg.ok ? "font-semibold text-ok-fg" : "font-semibold text-bad-fg") : "text-muted"}`} role="status">{msg ? msg.text : `${readyWords}${blocked ? ` · ${blocked} to fix` : ""}`}</span> : undefined}>
             <button type="button" className="btn btn-ghost btn-sm" onClick={close} disabled={saving || !!reading}>{[...tr, ...lv, ...att].some((r) => r.saved) ? "Done" : "Cancel"}</button>
+            {answer && <ShiftPicker />}
             {answer && (
               <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={saving || !!reading || toSave === 0 || !day}>
                 {saving ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null} Save {toSave || ""} line{toSave === 1 ? "" : "s"}
