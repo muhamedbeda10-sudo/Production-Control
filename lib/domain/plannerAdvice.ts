@@ -13,6 +13,8 @@ export const PLAN_METHODS = ["as_file", "by_model", "complete_sets", "least_scra
 export const NEST_METHODS = ["operator", "repeat_fill", "hybrid", "auto"] as const;
 type PlanMethod = (typeof PLAN_METHODS)[number];
 type NestMethod = (typeof NEST_METHODS)[number];
+/** Cutting is due this many days before the oven day (the plant's rule, D067). */
+export const LEAD_DAYS = 4;
 /** The assemblies the cutting plan schedules (engine ASSY) — the four sheet items. */
 export const PLAN_ASSY = SHEET_ITEMS;
 

@@ -3,11 +3,12 @@ import { planner, plannerAccepted, plannerPost } from "@/lib/server/plannerApi";
 import { userMessage } from "@/lib/server/errors";
 import { plannerHref } from "@/lib/domain/planning";
 import {
-  NEST_METHODS, NEST_METHOD_LABEL, PLAN_ASSY, PLAN_METHODS, PLAN_METHOD_LABEL, RANKING_RULE, nextWorkDayISO, pickDay, rankCombos,
+  NEST_METHODS, NEST_METHOD_LABEL, PLAN_ASSY, PLAN_METHODS, PLAN_METHOD_LABEL, RANKING_RULE, LEAD_DAYS, nextWorkDayISO, pickDay, rankCombos,
   weekDays, whatIfDelta, whyFirst, type CompareRow, type PlanDay, type PlanKpis,
 } from "@/lib/domain/plannerAdvice";
 import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import type { ReadResult, ReadTool, ToolCtx } from "./types";
+import { LIST_MAX } from "./worklists";
 
 // The planner (the cutting-planning app beside this one) for the assistant:
 // its plans, one day of a week plan, the backlog, a plan's capacity, nesting
@@ -25,8 +26,6 @@ const planLink = (path: string) => plannerHref(`/planning/plans/view/?path=${enc
 const POLL_FIRST_MS = 3_000;
 const POLL_MAX_MS = 15_000;
 const WAIT_MAX_MS = 8 * 60_000;
-/** The most rows of one list a planner read sends (the rest counted). */
-const LIST_MAX = 40;
 
 /** A planner answer with its long lists cut to their first rows, at any depth — the worklists' shape ({rows, more}). */
 function trimmed(o: unknown): unknown {
@@ -48,7 +47,7 @@ function guarded<I>(run: ReadTool<I>["run"]): ReadTool<I>["run"] {
   };
 }
 
-const DAY = { type: "string", maxLength: 20, description: "One day of the plan: its date YYYY-MM-DD (or the plan's day label, e.g. 06-Dec Sun). A day is a slice of the WEEK plan, never a plan built for that day alone." } as const;
+const DAY = { type: "string", maxLength: 20, description: "One day of the plan: its date YYYY-MM-DD (or the plan's day label, e.g. 06-Dec Sun). A day is a slice of the WEEK plan, never a plan built for that day alone. Turn tomorrow, yesterday or a weekday into its date first." } as const;
 const UNITS: Record<string, JsonSchema> = Object.fromEntries(PLAN_ASSY.map((a) => [a, { type: "integer", minimum: 0, maximum: 500 }]));
 const RUN_PROPS = {
   start_date: { type: "string", format: "date", description: "The plan's first cutting day (not a Friday). Default: the next working day." },
@@ -81,8 +80,8 @@ function sameRun(params: Record<string, unknown> | null | undefined, body: Retur
   const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   return params.start_date === body.start_date
     && same(params.priority_first ?? [], body.first)
-    && Number(params.lead_days ?? 4) === body.lead_days
-    && (body.per_day_units === null || same(params.per_day_units, body.per_day_units));
+    && Number(params.lead_days ?? LEAD_DAYS) === body.lead_days
+    && same(params.per_day_units, body.per_day_units);
 }
 
 /** A run's inputs, with the planner's defaults made explicit. */
@@ -90,7 +89,7 @@ function runBody(input: RunInput, ctx: ToolCtx) {
   return {
     start_date: input.start_date ?? nextWorkDayISO(ctx.todayISO),
     first: input.first ?? [],
-    lead_days: input.lead_days ?? 4,
+    lead_days: input.lead_days ?? LEAD_DAYS,
     per_day_units: input.per_day_units ?? null,
   };
 }
@@ -189,7 +188,7 @@ export const comparePlanMethods: ReadTool<CompareInput> = {
 export const getCompareResult: ReadTool<{ compare_id?: string; day?: string }> = {
   kind: "read", name: "get_compare_result", title: "Reading the plan methods' comparison",
   tabs: TABS,
-  description: "The result of a plan × nesting methods comparison (compare_plan_methods): ranked combinations, each method's week and the day asked for. Without compare_id, the latest. Waits no longer than a few seconds: a run still going says so.",
+  description: "The result of a plan × nesting methods comparison (compare_plan_methods): ranked combinations, each method's week and the day asked for. Without compare_id, the latest. Reads it once, without waiting: a run still going says so.",
   schema: { type: "object", additionalProperties: false, properties: { compare_id: { type: "string", pattern: "^C[0-9-]{8,20}$" }, day: DAY } },
   run: guarded(async (input, ctx) => compareText(await planner<CompareStatus>(`/api/compare/status${input.compare_id ? `?id=${encodeURIComponent(input.compare_id)}` : ""}`, { signal: ctx.signal }), input.day)),
 };
@@ -308,7 +307,7 @@ export const getPlannerPlans: ReadTool<{ limit?: number }> = {
     // the listing has no "accepted": each listed plan is asked (null: the planner did not say)
     const accepted = await Promise.all(rows.map((p) => plannerAccepted(p.path)));
     return json({
-        running_now: busy,
+      running_now: busy,
       plans: rows.map((p, i) => ({ name: p.name, path: p.path, built: Number.isFinite(p.mtime) ? new Date(p.mtime * 1000).toISOString() : null, app_built: !!p.app_run, release_check: p.check ? `${p.check.passed ?? 0}/${p.check.total ?? 0}` : null, verdict: p.check?.verdict ?? null, accepted: accepted[i] })),
       total: list.length,
     }, [{ label: "Plans", href: PLANS }, ...rows.slice(0, 5).map((p) => ({ label: p.name, href: planLink(p.path) }))]);
