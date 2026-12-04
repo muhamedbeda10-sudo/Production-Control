@@ -101,7 +101,7 @@ export function plannerTarget(base: string, pathname: string, search: string): s
 
 // what never crosses to the planner: the connection's own headers, and this
 // app's session (the cookie) — the planner learns who it is from X-Atc-User —
-// and the planner's key, which only this server's own calls carry, never a browser's
+// and any key a browser sends (this server adds its own: the planner answers only with it)
 const DROP_TO_PLANNER = new Set(["host", "connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer", "proxy-authorization", "proxy-connection", "cookie", "content-length", "x-atc-user", "x-atc-user-id", "x-forwarded-prefix", "x-planning-key"]);
 // what never comes back: the connection's own, the length and coding of a
 // body fetch already decoded, and any cookie the planner sets
@@ -109,7 +109,7 @@ const DROP_FROM_PLANNER = new Set(["connection", "keep-alive", "transfer-encodin
 
 /** The headers the planner gets: the browser's, less the session and the
  *  hop's own, plus who is asking and the prefix it is served under. */
-export function plannerRequestHeaders(from: Headers, user: { id: number; name: string }): Headers {
+export function plannerRequestHeaders(from: Headers, user: { id: number; name: string }, key?: string): Headers {
   const out = new Headers();
   from.forEach((v, k) => {
     if (!DROP_TO_PLANNER.has(k.toLowerCase())) out.set(k, v);
@@ -117,6 +117,9 @@ export function plannerRequestHeaders(from: Headers, user: { id: number; name: s
   out.set("X-Forwarded-Prefix", PLANNING_PATH);
   out.set("X-Atc-User-Id", String(user.id));
   out.set("X-Atc-User", encodeURIComponent(user.name));
+  // audit H1: the planner answers only a call with the shared key; this app's
+  // sign-in stands in front of it, so the key is added here, never the browser's
+  if (key) out.set("X-Planning-Key", key);
   return out;
 }
 

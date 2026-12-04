@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
 
 // The Machine plan: the plan accepted in Planning on the plant's machines —
 // each day, each machine, what it cuts (order, part, sheet) — ticked as it is
-// cut. The pieces make complete units, which go to the Daily log; the plan's
-// actual cuts go back to Planning, the rest stays backlog.
+// cut. The pieces make complete units, which go to the Daily log; Planning
+// reads them live, and what is not cut is the next plan's backlog.
 export default async function CutPlanPage({ searchParams }: { searchParams: Promise<{ plan?: string }> }) {
   await guardTab("/cutplan");
   const me = await getCurrentUser();

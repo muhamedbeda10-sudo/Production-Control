@@ -55,6 +55,11 @@ describe("the way to the planner", () => {
     expect(h.get("x-planning-key")).toBeNull();
     expect(h.get("content-length")).toBeNull();
   });
+  it("adds this server's own key for a signed-in person (audit H1: the planner answers only with it)", () => {
+    const h = plannerRequestHeaders(new Headers({ "x-planning-key": "guessed-key-0123456789" }), { id: 1, name: "A" }, "server-key-0123456789abc");
+    expect(h.get("x-planning-key")).toBe("server-key-0123456789abc");
+    expect(plannerRequestHeaders(new Headers(), { id: 1, name: "A" }).get("x-planning-key")).toBeNull(); // no key (planningKey: unset or too short)
+  });
   it("drops the planner's cookies and coding, and maps its own redirects here", () => {
     const h = plannerResponseHeaders(new Headers({ "set-cookie": "a=b", "content-encoding": "gzip", "content-type": "text/html", location: "http://planner:8765/plans/" }), "http://planner:8765");
     expect(h.get("set-cookie")).toBeNull();

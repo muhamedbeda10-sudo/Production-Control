@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actualsPayload, completeUnits, dailyLogDelta, lineState, planDayISO, planLines, sheetLabel } from "./cutPlan";
+import { carryPieces, completeUnits, creditedUnits, donePcs, leftoverPieces, dailyLogDelta, lineState, planDayISO, planLines, planMachineCode, sheetLabel } from "./cutPlan";
 
 describe("plan days", () => {
   const near = new Date(Date.UTC(2026, 11, 3));
@@ -37,6 +37,28 @@ describe("plan lines", () => {
   });
 });
 
+describe("plan machine code (audit C1)", () => {
+  it("reads the machine names the planner writes as the library's codes", () => {
+    expect(planMachineCode("Bodor 1")).toBe("BOD1");
+    expect(planMachineCode("BODOR 2")).toBe("BOD2");
+    expect(planMachineCode("Hegstar")).toBe("HEG");
+    expect(planMachineCode("Fin machine")).toBe("FIN");
+    expect(planMachineCode("Saw")).toBe("SAW");
+    expect(planMachineCode(" bod1 ")).toBe("BOD1");
+    expect(planMachineCode("GF")).toBe("GF");
+    expect(planMachineCode("")).toBe("");
+  });
+  it("puts a real plan's rows on the coded machine", () => {
+    const { lines } = planLines({
+      path: "p", name: "p", days: ["07-Dec Mon"],
+      bodor: [{ Day: "07-Dec Mon", Machine: "Bodor 2", Part: "022-01", "Qty (pcs)": 4 }],
+      profiles: [{ Day: "07-Dec Mon", Machine: "Hegstar", Part: "frame", "Qty (pcs)": 2 }],
+      fins: [{ Day: "07-Dec Mon", Machine: "Fin machine", Part: "fin", Panels: 6 }],
+    }, new Date(Date.UTC(2026, 11, 3)));
+    expect(lines.map((l) => l.planMachine)).toEqual(["BOD2", "HEG", "FIN"]);
+  });
+});
+
 describe("progress", () => {
   it("names a line done, part-cut or open", () => {
     expect(lineState(10, 10)).toBe("done");
@@ -65,17 +87,52 @@ describe("progress", () => {
   });
 });
 
-describe("actual cuts back to Planning", () => {
-  it("gives every editable row its Daily log units, never more than planned", () => {
-    const rows = [
-      { model: "M", so: "S", mo: "MO/1", assy: "TN", planned_units: 10, cut_units: 0, status: "open", cut_source: "assumed", editable: true },
-      { model: "M", so: "S", mo: "MO/1", assy: "TC", planned_units: 10, cut_units: 0, status: "open", cut_source: "assumed", editable: true },
-      { model: "M", so: "S", mo: "MO/2", assy: "CF", planned_units: 5, cut_units: 5, status: "carried", cut_source: "actual", editable: false },
-    ];
-    const got = actualsPayload(rows, (mo, item) => (item === "TN" ? 12 : 4));
-    expect(got).toEqual([
-      { model: "M", so: "S", mo: "MO/1", assy: "TN", cut: 10 },
-      { model: "M", so: "S", mo: "MO/1", assy: "TC", cut: 4 },
+describe("carry from a replaced plan", () => {
+  const base = { model: "M", mo: "MO/1", item: "TN" };
+
+  it("counts carried pieces toward an item's complete units", () => {
+    const u = completeUnits([
+      { ...base, part: "a", units: 5, qtyPcs: 10, cutPcs: 4, carriedPcs: 6 },
+      { ...base, part: "b", units: 5, qtyPcs: 5, cutPcs: 5 },
     ]);
+    expect(u.get("MO/1|TN")?.complete).toBe(5);
+    expect(donePcs({ cutPcs: 4, carriedPcs: 6 })).toBe(10);
+  });
+
+  it("leaves the pieces no complete unit took, part by part", () => {
+    // 10 units planned: a = 2 a unit, b = 1 a unit; a fully cut, b 3 → 3 complete
+    const left = leftoverPieces([
+      { ...base, part: "a", units: 10, qtyPcs: 20, cutPcs: 20 },
+      { ...base, part: "b", units: 10, qtyPcs: 10, cutPcs: 3 },
+      { ...base, mo: "", part: "z", units: 0, qtyPcs: 4, cutPcs: 2 }, // no units: all of it left
+    ]);
+    expect(left.get("MO/1|TN|a")).toBe(14);
+    expect(left.has("MO/1|TN|b")).toBe(false);
+    expect(left.get("BOM:M|TN|z")).toBe(2);
+  });
+
+  it("with Planning's count, units finished after it leave their pieces too", () => {
+    const lines = [
+      { ...base, part: "a", units: 10, qtyPcs: 20, cutPcs: 20 },
+      { ...base, part: "b", units: 10, qtyPcs: 10, cutPcs: 3 },
+    ];
+    // 3 complete, Planning counted 1: a leaves 20 - 2, b leaves 3 - 1
+    const left = leftoverPieces(lines, creditedUnits([{ model: "M", mo: "MO/1", assy: "tn", cut_units: 1 }]));
+    expect([left.get("MO/1|TN|a"), left.get("MO/1|TN|b")]).toEqual([18, 2]);
+    // a row Planning does not have counts nothing
+    expect(leftoverPieces(lines, new Map()).get("MO/1|TN|b")).toBe(3);
+  });
+
+  it("spreads leftover pieces earliest day first, none past a line, the rest ahead", () => {
+    const lines = [
+      { ...base, day: "2026-12-08", part: "a", qtyPcs: 6 },
+      { ...base, day: "2026-12-07", part: "a", qtyPcs: 10 },
+      { ...base, day: "2026-12-07", part: "b", qtyPcs: 5 },
+      { ...base, day: "2026-12-07", mo: "MO/2", part: "a", qtyPcs: 5 },
+    ];
+    const { carried, ahead } = carryPieces(lines, new Map([["MO/1|TN|a", 14], ["MO/9|TN|a", 3]]));
+    expect(carried).toEqual([4, 10, 0, 0]);
+    expect(ahead).toBe(3);
+    expect(carryPieces(lines, new Map([["MO/1|TN|a", 20]])).ahead).toBe(4);
   });
 });
