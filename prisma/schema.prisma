@@ -2051,13 +2051,19 @@ model CutPlan {
   verdict       String? // the planner's release check line ("RELEASE OK …")
   firstDay      DateTime // the plan's first and last day (UTC midnight, factory days)
   lastDay       DateTime
-  // a plan is closed once its actual cuts went back to Planning; it stays readable
+  // a plan is closed once a newer plan covering its days came in (replacedBy),
+  // or (before spec #124) once its cuts were sent to Planning; it stays readable
   active        Boolean       @default(true)
   importedBy    String?
   importedAt    DateTime      @default(now())
-  // the actual cut units last sent back to Planning (its backlog), and by whom
+  // the actual cut units last sent back to Planning (history: there is no Send since spec #124)
   actualsSentAt DateTime?
   actualsSentBy String?
+  // the newer plan that took over its days: records go on that one (decision 4)
+  replacedById  Int?
+  replacedBy    CutPlan?      @relation("PlanReplaced", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces      CutPlan[]     @relation("PlanReplaced")
+  replacedAt    DateTime?
   updatedAt     DateTime      @updatedAt
   lines         CutPlanLine[]
 
@@ -2089,6 +2095,7 @@ model CutPlanLine {
   sheets      Float? // sheets planned (a sheet part)
   note        String?
   cutPcs      Int             @default(0) // pieces cut so far — the sum of its records
+  carriedPcs  Int             @default(0) // pieces cut on a plan it replaced, counted here (decision 13)
   records     CutPlanRecord[]
   partRecords PartRecord[]
 

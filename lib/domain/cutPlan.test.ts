@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actualsPayload, completeUnits, dailyLogDelta, lineState, planDayISO, planLines, planMachineCode, sheetLabel } from "./cutPlan";
+import { carryPieces, completeUnits, donePcs, leftoverPieces, dailyLogDelta, lineState, planDayISO, planLines, planMachineCode, sheetLabel } from "./cutPlan";
 
 describe("plan days", () => {
   const near = new Date(Date.UTC(2026, 11, 3));
@@ -87,17 +87,40 @@ describe("progress", () => {
   });
 });
 
-describe("actual cuts back to Planning", () => {
-  it("gives every editable row its Daily log units, never more than planned", () => {
-    const rows = [
-      { model: "M", so: "S", mo: "MO/1", assy: "TN", planned_units: 10, cut_units: 0, status: "open", cut_source: "assumed", editable: true },
-      { model: "M", so: "S", mo: "MO/1", assy: "TC", planned_units: 10, cut_units: 0, status: "open", cut_source: "assumed", editable: true },
-      { model: "M", so: "S", mo: "MO/2", assy: "CF", planned_units: 5, cut_units: 5, status: "carried", cut_source: "actual", editable: false },
-    ];
-    const got = actualsPayload(rows, (mo, item) => (item === "TN" ? 12 : 4));
-    expect(got).toEqual([
-      { model: "M", so: "S", mo: "MO/1", assy: "TN", cut: 10 },
-      { model: "M", so: "S", mo: "MO/1", assy: "TC", cut: 4 },
+describe("carry from a replaced plan", () => {
+  const base = { model: "M", mo: "MO/1", item: "TN" };
+
+  it("counts carried pieces toward an item's complete units", () => {
+    const u = completeUnits([
+      { ...base, part: "a", units: 5, qtyPcs: 10, cutPcs: 4, carriedPcs: 6 },
+      { ...base, part: "b", units: 5, qtyPcs: 5, cutPcs: 5 },
     ]);
+    expect(u.get("MO/1|TN")?.complete).toBe(5);
+    expect(donePcs({ cutPcs: 4, carriedPcs: 6 })).toBe(10);
+  });
+
+  it("leaves the pieces no complete unit took, part by part", () => {
+    // 10 units planned: a = 2 a unit, b = 1 a unit; a fully cut, b 3 → 3 complete
+    const left = leftoverPieces([
+      { ...base, part: "a", units: 10, qtyPcs: 20, cutPcs: 20 },
+      { ...base, part: "b", units: 10, qtyPcs: 10, cutPcs: 3 },
+      { ...base, mo: "", part: "z", units: 0, qtyPcs: 4, cutPcs: 2 }, // no units: all of it left
+    ]);
+    expect(left.get("MO/1|TN|a")).toBe(14);
+    expect(left.has("MO/1|TN|b")).toBe(false);
+    expect(left.get("BOM:M|TN|z")).toBe(2);
+  });
+
+  it("spreads leftover pieces earliest day first, none past a line, the rest ahead", () => {
+    const lines = [
+      { ...base, day: "2026-12-08", part: "a", qtyPcs: 6 },
+      { ...base, day: "2026-12-07", part: "a", qtyPcs: 10 },
+      { ...base, day: "2026-12-07", part: "b", qtyPcs: 5 },
+      { ...base, day: "2026-12-07", mo: "MO/2", part: "a", qtyPcs: 5 },
+    ];
+    const { carried, ahead } = carryPieces(lines, new Map([["MO/1|TN|a", 14], ["MO/9|TN|a", 3]]));
+    expect(carried).toEqual([4, 10, 0, 0]);
+    expect(ahead).toBe(3);
+    expect(carryPieces(lines, new Map([["MO/1|TN|a", 20]])).ahead).toBe(4);
   });
 });

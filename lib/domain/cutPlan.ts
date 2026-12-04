@@ -5,10 +5,9 @@
 // what was cut, and the plan shows what is done and what is not.
 //
 // Pure: reading the planner's plan, the plan's days, the progress of each
-// line and of each order's item, the units a Daily log still lacks, and the
-// actual cuts the planner takes back for the backlog.
+// line and of each order's item, and the units a Daily log still lacks.
 
-import { isItem, type Item } from "./constants";
+import { isItem } from "./constants";
 
 /** What the planner's GET /api/plan answers (core/plans.py read_plan), the parts read here. */
 export interface PlannerPlan {
@@ -145,7 +144,12 @@ export interface ProgressLine {
   units: number;
   qtyPcs: number;
   cutPcs: number;
+  /** Pieces cut on a plan this one replaced, counted here (see carryPieces). */
+  carriedPcs?: number;
 }
+
+/** The pieces a line has: cut on it, and carried from a plan it replaced. */
+export const donePcs = (l: { cutPcs: number; carriedPcs?: number }): number => l.cutPcs + (l.carriedPcs ?? 0);
 
 /** The order key of a line: its MO, or its BOM when it has none. */
 export const orderKey = (l: { model: string; mo: string }): string => l.mo || `BOM:${l.model}`;
@@ -163,7 +167,7 @@ export function completeUnits(lines: readonly ProgressLine[]): Map<string, { mod
     const p = a.parts.get(l.part) ?? { pcs: 0, units: 0, cut: 0 };
     p.pcs += l.qtyPcs;
     p.units += l.units;
-    p.cut += l.cutPcs;
+    p.cut += donePcs(l);
     a.parts.set(l.part, p);
     by.set(k, a);
   }
@@ -192,29 +196,50 @@ export function dailyLogDelta(complete: number, recorded: number, item: string, 
   return Math.max(0, Math.floor(complete) - Math.floor(recorded));
 }
 
-/** The planner's open-demand row (GET /api/plan/actuals). */
-export interface PlannerActualRow {
-  model: string;
-  so: string;
-  mo: string;
-  assy: string;
-  planned_units: number;
-  cut_units: number;
-  status: string;
-  cut_source: string;
-  editable?: boolean;
+/** The pieces a replaced plan cut that no complete unit used: for every part
+ *  of an order's item, the pieces it has less those its complete units take.
+ *  Keyed `order|item|part` (orderKey). A part planned without units has no
+ *  units to take its pieces, so all of them are left. */
+export function leftoverPieces(lines: readonly ProgressLine[]): Map<string, number> {
+  const complete = completeUnits(lines);
+  const parts = new Map<string, { pcs: number; units: number; done: number }>();
+  for (const l of lines) {
+    const k = `${orderKey(l)}|${l.item}|${l.part}`;
+    const p = parts.get(k) ?? { pcs: 0, units: 0, done: 0 };
+    p.pcs += l.qtyPcs;
+    p.units += l.units;
+    p.done += donePcs(l);
+    parts.set(k, p);
+  }
+  const out = new Map<string, number>();
+  for (const [k, p] of parts) {
+    const unitKey = k.slice(0, k.lastIndexOf("|"));
+    const used = p.units > 0 ? Math.ceil(((complete.get(unitKey)?.complete ?? 0) * p.pcs) / p.units - 1e-9) : 0;
+    const left = Math.max(0, p.done - used);
+    if (left > 0) out.set(k, left);
+  }
+  return out;
 }
 
-/** The actual cuts to send back to Planning for an accepted plan — every
- *  editable row, the units the Daily log holds for its MO and item since
- *  the plan's first day, never more than planned (the planner refuses
- *  more). The rest of a row stays backlog for the next plan. */
-export function actualsPayload(rows: readonly PlannerActualRow[], cutOf: (mo: string, item: Item) => number): { model: string; so: string; mo: string; assy: string; cut: number }[] {
-  return rows
-    .filter((r) => r.editable !== false && r.status !== "carried" && r.cut_source !== "workbook")
-    .map((r) => {
-      const item = r.assy.toUpperCase();
-      const cut = r.mo && isItem(item) ? Math.floor(cutOf(r.mo, item)) : 0;
-      return { model: r.model, so: r.so ?? "", mo: r.mo ?? "", assy: r.assy, cut: Math.max(0, Math.min(r.planned_units, cut)) };
-    });
+/** Spread a replaced plan's leftover pieces (leftoverPieces) over the new
+ *  plan's lines of the same order's item and part, earliest day first, none
+ *  past what a line asks (spec #124, decision 13: the new plan cuts only the
+ *  missing parts of a part-cut unit). Gives the pieces carried onto each line
+ *  (in the lines' order) and the pieces no line took (ahead). */
+export function carryPieces(
+  lines: readonly { day: string; model: string; mo: string; item: string; part: string; qtyPcs: number }[],
+  leftover: ReadonlyMap<string, number>,
+): { carried: number[]; ahead: number } {
+  const left = new Map(leftover);
+  const carried = lines.map(() => 0);
+  const order = lines.map((_, i) => i).sort((a, b) => lines[a].day.localeCompare(lines[b].day) || a - b);
+  for (const i of order) {
+    const l = lines[i];
+    const k = `${orderKey(l)}|${l.item}|${l.part}`;
+    const n = Math.min(left.get(k) ?? 0, l.qtyPcs);
+    if (n <= 0) continue;
+    carried[i] = n;
+    left.set(k, (left.get(k) ?? 0) - n);
+  }
+  return { carried, ahead: [...left.values()].reduce((s, n) => s + n, 0) };
 }

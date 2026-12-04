@@ -12,7 +12,7 @@ import { isItem, stageItemError } from "@/lib/domain/constants";
 import { isOnHold } from "@/lib/domain/hold";
 import { parseISODate, toISODate } from "@/lib/domain/dates";
 import {
-  actualsPayload, completeUnits, dailyLogDelta, planLines, type PlannerActualRow, type PlannerPlan,
+  carryPieces, completeUnits, dailyLogDelta, donePcs, leftoverPieces, planLines, type PlannerPlan,
 } from "@/lib/domain/cutPlan";
 
 // The machine plan (lib/domain/cutPlan.ts): the planner's accepted plans
@@ -52,9 +52,26 @@ export async function plannerPlans(limit = 12): Promise<PlannerPlanRow[]> {
   return mine.map((p, i) => ({ path: p.path, name: p.name, mtime: p.mtime, verdict: p.check?.verdict ?? null, accepted: accepted[i], imported: by.get(p.path) ?? null }));
 }
 
+export interface ImportResult {
+  id: number;
+  lines: number;
+  skipped: number;
+  missing: string[];
+  inactive: string[];
+  /** The older plans this one replaced (they cover days it covers, or end before it). */
+  replaced: string[];
+  /** Pieces those plans cut that no complete unit used, counted on this plan's lines… */
+  carriedPcs: number;
+  /** …and those no line of this plan takes (ahead). */
+  aheadPcs: number;
+}
+
 /** Bring an accepted plan in (or bring it in again while nothing is recorded
- *  on it): its lines on their machines by plan code. */
-export async function importPlannerPlan(path: string, by: string | null): Promise<{ id: number; lines: number; skipped: number; missing: string[]; inactive: string[] }> {
+ *  on it): its lines on their machines by plan code. It replaces every older
+ *  open plan that starts on or before its last day (spec #124, decision 4):
+ *  those close, read-only, and the pieces they cut beyond their complete
+ *  units are carried onto this plan's lines of the same part (decision 13). */
+export async function importPlannerPlan(path: string, by: string | null): Promise<ImportResult> {
   const acc = await planner<{ accepted?: boolean }>(`/api/plan/actuals?path=${encodeURIComponent(path)}`);
   if (!acc?.accepted) throw new UserError("Only a plan accepted in Planning comes onto the machines — accept it there first.");
   const plan = await planner<PlannerPlan>(`/api/plan?path=${encodeURIComponent(path)}`, { timeoutMs: 120_000 });
@@ -78,20 +95,55 @@ export async function importPlannerPlan(path: string, by: string | null): Promis
       await tx.cutPlanLine.deleteMany({ where: { cutPlanId: before.id } });
     }
     // brought in again: open again, its earlier send forgotten
-    const data = { name: plan.name, title: plan.title ?? null, verdict: plan.check?.verdict ?? null, firstDay, lastDay, active: true, importedBy: by, importedAt: new Date(), actualsSentAt: null, actualsSentBy: null };
+    const data = {
+      name: plan.name, title: plan.title ?? null, verdict: plan.check?.verdict ?? null, firstDay, lastDay, active: true, importedBy: by, importedAt: new Date(),
+      actualsSentAt: null, actualsSentBy: null, replacedById: null, replacedAt: null,
+    };
     const cp = before
       ? await tx.cutPlan.update({ where: { id: before.id }, data })
       : await tx.cutPlan.create({ data: { plannerPath: path, ...data } });
+    // the plans it replaces: open ones starting by its last day (and, brought in again, the ones it replaced before)
+    const older = await tx.cutPlan.findMany({
+      where: { id: { not: cp.id }, firstDay: { lte: lastDay }, OR: [{ active: true }, { replacedById: cp.id }] },
+      select: { id: true, name: true },
+    });
+    const olderLines = older.length
+      ? await tx.cutPlanLine.findMany({
+          where: { cutPlanId: { in: older.map((o) => o.id) } },
+          select: { model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, cutPcs: true, carriedPcs: true },
+        })
+      : [];
+    const { carried, ahead } = carryPieces(lines, leftoverPieces(olderLines));
+    if (older.length) {
+      await tx.cutPlan.updateMany({ where: { id: { in: older.map((o) => o.id) } }, data: { active: false, replacedById: cp.id, replacedAt: new Date() } });
+    }
     await tx.cutPlanLine.createMany({
-      data: lines.map((l) => ({
+      data: lines.map((l, i) => ({
         cutPlanId: cp.id, day: parseISODate(l.day)!, dayLabel: l.dayLabel, kind: l.kind, planMachine: l.planMachine,
         machineId: byCode.get(l.planMachine)?.active ? byCode.get(l.planMachine)!.id : null,
         model: l.model, mo: l.mo, item: l.item, part: l.part, partSize: l.partSize, material: l.material, thkMm: l.thkMm,
-        sheetSize: l.sheetSize, units: l.units, qtyPcs: l.qtyPcs, sheets: l.sheets, note: l.note,
+        sheetSize: l.sheetSize, units: l.units, qtyPcs: l.qtyPcs, sheets: l.sheets, note: l.note, carriedPcs: carried[i],
       })),
     });
-    return { id: cp.id, lines: lines.length, skipped, missing, inactive };
+    return {
+      id: cp.id, lines: lines.length, skipped, missing, inactive,
+      replaced: older.map((o) => o.name), carriedPcs: carried.reduce((s, n) => s + n, 0), aheadPcs: ahead,
+    };
   }, { timeout: 60_000 });
+}
+
+/** Take a plan off the machines while nothing is recorded on it: the plans
+ *  it replaced open again (their carried pieces were never cut here). Gives
+ *  the names of those plans. */
+export async function removeMachinePlan(id: number): Promise<string[]> {
+  return prisma.$transaction(async (tx) => {
+    const cuts = await tx.partRecord.count({ where: { cutPlanLine: { cutPlanId: id } } });
+    if (cuts > 0) throw new UserError(`${cuts} cut(s) are recorded on it — it stays; the next plan brought in replaces it.`);
+    const back = await tx.cutPlan.findMany({ where: { replacedById: id }, select: { name: true } });
+    await tx.cutPlan.updateMany({ where: { replacedById: id }, data: { active: true, replacedById: null, replacedAt: null } });
+    await tx.cutPlan.deleteMany({ where: { id } });
+    return back.map((p) => p.name);
+  });
 }
 
 /** Put the lines of a plan whose machine was set up after it came in on
@@ -132,14 +184,16 @@ async function recordedSince(mos: string[], since: Date): Promise<Map<string, nu
 
 /** Where each order's item stands for the Daily log, as its write counts it:
  *  the units complete over every active plan carrying it, and the Daily
- *  log's Fabrication (all sources) since the earliest window of those plans.
+ *  log's Fabrication (all sources) since the earliest window of those plans
+ *  — less the rows a replaced plan wrote: its complete units are its own, the
+ *  newer plan carries only the pieces they did not use (decision 13).
  *  One reading for the page and for the write, so the two never disagree. */
 async function dailyLogStanding(db: Db, mos: string[]): Promise<Map<string, { complete: number; recorded: number }>> {
   const out = new Map<string, { complete: number; recorded: number }>();
   if (mos.length === 0) return out;
   const lines = await db.cutPlanLine.findMany({
     where: { mo: { in: mos }, cutPlan: { active: true } },
-    select: { model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, cutPcs: true, cutPlan: { select: { firstDay: true, importedAt: true } } },
+    select: { model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, cutPcs: true, carriedPcs: true, cutPlanId: true, cutPlan: { select: { firstDay: true, importedAt: true } } },
   });
   if (lines.length === 0) return out;
   const complete = completeUnits(lines);
@@ -149,14 +203,18 @@ async function dailyLogStanding(db: Db, mos: string[]): Promise<Map<string, { co
     const w = planWindowStart(l.cutPlan);
     if (!since.has(k) || w < since.get(k)!) since.set(k, w);
   }
-  const days = await db.handoverEntry.groupBy({
-    by: ["mo", "item", "date"],
+  const open = new Set(lines.map((l) => l.cutPlanId));
+  const rows = await db.handoverEntry.findMany({
     where: { dept: "Cut", mo: { in: mos }, date: { gte: earliestWindow(lines.map((l) => l.cutPlan)) } },
-    _sum: { qty: true },
+    select: { mo: true, item: true, date: true, qty: true, source: true, note: true },
+  });
+  const days = rows.filter((r) => {
+    const plan = r.source === "cutplan" ? planOfRow(r.note) : null;
+    return plan === null || open.has(plan);
   });
   for (const [k, from] of since) {
     const [mo, item] = k.split("|");
-    const recorded = days.filter((d) => d.mo === mo && d.item === item.toUpperCase() && d.date >= from).reduce((n, d) => n + (d._sum.qty ?? 0), 0);
+    const recorded = days.filter((d) => d.mo === mo && d.item === item.toUpperCase() && d.date >= from).reduce((n, d) => n + d.qty, 0);
     out.set(k, { complete: complete.get(k)?.complete ?? 0, recorded });
   }
   return out;
@@ -182,6 +240,8 @@ export interface MachinePlanLine {
   sheets: number | null;
   note: string | null;
   cutPcs: number;
+  /** Pieces carried from a plan this one replaced (they count as cut). */
+  carriedPcs: number;
 }
 
 export interface MachinePlanOrder {
@@ -198,7 +258,12 @@ export interface MachinePlanOrder {
 }
 
 export interface MachinePlanData {
-  plans: { id: number; name: string; title: string | null; firstDay: string; lastDay: string; active: boolean; importedAt: string; importedBy: string | null; actualsSentAt: string | null; actualsSentBy: string | null }[];
+  plans: {
+    id: number; name: string; title: string | null; firstDay: string; lastDay: string; active: boolean; importedAt: string; importedBy: string | null;
+    actualsSentAt: string | null; actualsSentBy: string | null;
+    /** The newer plan that took over its days, and when. */
+    replacedBy: string | null; replacedAt: string | null;
+  }[];
   plan: MachinePlanData["plans"][number] | null;
   machines: { id: number; code: string; name: string; planCode: string | null }[];
   lines: MachinePlanLine[];
@@ -210,10 +275,11 @@ export interface MachinePlanData {
 
 export async function getMachinePlan(planId?: number | null): Promise<MachinePlanData> {
   const today = toISODate((await getRecordingSlot()).date);
-  const all = await prisma.cutPlan.findMany({ orderBy: [{ active: "desc" }, { firstDay: "desc" }], take: 30 });
+  const all = await prisma.cutPlan.findMany({ orderBy: [{ active: "desc" }, { firstDay: "desc" }], take: 30, include: { replacedBy: { select: { name: true } } } });
   const plans = all.map((p) => ({
     id: p.id, name: p.name, title: p.title, firstDay: toISODate(p.firstDay), lastDay: toISODate(p.lastDay), active: p.active,
     importedAt: p.importedAt.toISOString(), importedBy: p.importedBy, actualsSentAt: p.actualsSentAt?.toISOString() ?? null, actualsSentBy: p.actualsSentBy,
+    replacedBy: p.replacedBy?.name ?? null, replacedAt: p.replacedAt?.toISOString() ?? null,
   }));
   // the asked plan; else the active one whose days hold today; else the newest active
   const pick =
@@ -233,7 +299,7 @@ export async function getMachinePlan(planId?: number | null): Promise<MachinePla
   const lines: MachinePlanLine[] = rows.map((l) => ({
     id: l.id, day: toISODate(l.day), dayLabel: l.dayLabel, kind: l.kind, planMachine: l.planMachine, machineId: l.machineId, model: l.model, mo: l.mo,
     item: l.item, part: l.part, partSize: l.partSize, material: l.material, thkMm: l.thkMm, sheetSize: l.sheetSize, units: l.units, qtyPcs: l.qtyPcs,
-    sheets: l.sheets, note: l.note, cutPcs: l.cutPcs,
+    sheets: l.sheets, note: l.note, cutPcs: l.cutPcs, carriedPcs: l.carriedPcs,
   }));
   const days: { day: string; label: string }[] = [];
   for (const l of lines) if (!days.some((d) => d.day === l.day)) days.push({ day: l.day, label: l.dayLabel });
@@ -285,6 +351,15 @@ async function planNoFor(date: Date): Promise<number> {
 const planRowNote = (p: { id: number; name: string }) => `complete units from the machine plan ${p.name} (#${p.id})`;
 const planRowTag = (id: number) => `(#${id})`;
 
+/** The machine plan that wrote a Daily log row, read off its note (planRowNote). */
+function planOfRow(note: string | null): number | null {
+  const m = /\(#(\d+)\)/.exec(note ?? "");
+  return m ? Number(m[1]) : null;
+}
+
+/** A closed plan takes no records: a newer plan took over its days. */
+const CLOSED = "This plan is closed — a newer plan took over its days; record on that one.";
+
 /** One order's item on the Daily log (Fabrication) after a change on the
  *  active machine plans: units complete and not on the Daily log yet are
  *  written (one row, source "cutplan", on the machine given). After a minus
@@ -312,7 +387,7 @@ async function syncDailyLog(
     const fix = o.corrected;
     const sib = await tx.cutPlanLine.findMany({
       where: { mo: o.mo, item: o.item, cutPlan: { active: true } },
-      select: { id: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, cutPcs: true },
+      select: { id: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, cutPcs: true, carriedPcs: true },
     });
     const before = completeUnits(sib.map((s) => (s.id === fix.lineId ? { ...s, cutPcs: fix.cutPcsBefore } : s))).get(`${o.mo}|${o.item}`)?.complete ?? 0;
     const undone = Math.floor(before) - Math.floor(st.complete);
@@ -350,11 +425,15 @@ export async function recordPlanCut(opts: { lineId: number; qty: number; sheets?
   if (!Number.isInteger(qty) || qty === 0) throw new UserError("Enter the pieces cut — a whole number (a minus corrects).");
   const line = await prisma.cutPlanLine.findUnique({ where: { id: lineId }, include: { cutPlan: true } });
   if (!line) throw new UserError("That line is no longer in the plan — reload the page.");
-  if (!line.cutPlan.active) throw new UserError("This plan is closed — its cuts were sent to Planning.");
+  if (!line.cutPlan.active) throw new UserError(CLOSED);
   if (line.cutPcs !== opts.base) throw new UserError(`Someone recorded on this line meanwhile — it now stands at ${line.cutPcs}. Reload and try again.`);
   const after = line.cutPcs + qty;
   if (after < 0) throw new UserError(`Only ${line.cutPcs} recorded on this line — it cannot go below 0.`);
-  if (after > line.qtyPcs) throw new UserError(`The line asks ${line.qtyPcs} pieces; ${line.cutPcs} already cut — at most ${line.qtyPcs - line.cutPcs} more.`);
+  const has = donePcs(line);
+  if (after + line.carriedPcs > line.qtyPcs) {
+    const from = line.carriedPcs ? ` (${line.carriedPcs} carried from the plan it replaced)` : "";
+    throw new UserError(`The line asks ${line.qtyPcs} pieces; ${has} already cut${from} — at most ${Math.max(0, line.qtyPcs - has)} more.`);
+  }
   const slot = await getRecordingSlot();
   const item = line.item.toUpperCase();
   const planNo = qty > 0 && line.mo && cutLogsItem(item) ? await planNoFor(slot.date) : 0;
@@ -386,7 +465,7 @@ export async function syncPlanDailyLog(cutPlanId: number, by: string | null): Pr
   const data = await getMachinePlan(cutPlanId);
   const plan = data.plan?.id === cutPlanId ? data.plan : null;
   if (!plan) throw new UserError("That plan is no longer here — reload the page.");
-  if (!plan.active) throw new UserError("This plan is closed — its cuts were sent to Planning.");
+  if (!plan.active) throw new UserError(CLOSED);
   const waiting = data.orders.filter((o) => o.waiting > 0);
   if (waiting.length === 0) return { logged: 0, notes: [] };
   // the machine each order's item was finished on: its last record in this plan
@@ -418,39 +497,17 @@ export async function syncPlanDailyLog(cutPlanId: number, by: string | null): Pr
 
 // ---------------------------------------------------------------- back to Planning
 
-/** The actual cuts of a plan as Planning takes them: each of its open rows,
- *  the units the Daily log holds for its MO and item since the plan's
- *  window, never more than planned. */
-export async function actualsFor(cutPlanId: number): Promise<{ path: string; rows: PlannerActualRow[]; cuts: ReturnType<typeof actualsPayload> }> {
-  const cp = await prisma.cutPlan.findUnique({ where: { id: cutPlanId } });
-  if (!cp) throw new UserError("That plan is no longer here — reload the page.");
-  const a = await planner<{ rows?: PlannerActualRow[]; accepted?: boolean }>(`/api/plan/actuals?path=${encodeURIComponent(cp.plannerPath)}`);
-  const rows = a?.rows ?? [];
-  if (!a?.accepted || rows.length === 0) throw new UserError("Planning no longer holds this plan as accepted.");
-  const recorded = await recordedSince([...new Set(rows.map((r) => r.mo).filter(Boolean))], planWindowStart(cp));
-  return { path: cp.plannerPath, rows, cuts: actualsPayload(rows, (mo, item) => recorded.get(`${mo}|${item}`) ?? 0) };
-}
-
-/** Send the actual cuts to Planning and close the plan here: the rest of
- *  each row stays backlog for the next plan. */
-export async function sendActuals(cutPlanId: number, by: string | null): Promise<{ updated: number; open: Record<string, number> }> {
-  const { path, cuts } = await actualsFor(cutPlanId);
-  // claimed first, in one step: of two people pressing Send, one sends
-  const claimed = await prisma.cutPlan.updateMany({ where: { id: cutPlanId, active: true }, data: { active: false, actualsSentAt: new Date(), actualsSentBy: by } });
-  if (claimed.count !== 1) {
-    const cp = await prisma.cutPlan.findUnique({ where: { id: cutPlanId }, select: { actualsSentBy: true } });
-    throw new UserError(`This plan is closed already${cp?.actualsSentBy ? ` — ${cp.actualsSentBy} sent its cuts` : ""}. Reload the page.`);
-  }
-  try {
-    const res = await planner<{ updated?: number; open_units?: Record<string, number> }>("/api/plan/actuals", {
-      method: "POST",
-      body: JSON.stringify({ path, cuts }),
-      headers: by ? { "X-Atc-User": encodeURIComponent(by) } : {},
-    });
-    return { updated: res?.updated ?? 0, open: res?.open_units ?? {} };
-  } catch (e) {
-    // not sent: open again, as it was
-    await prisma.cutPlan.update({ where: { id: cutPlanId }, data: { active: true, actualsSentAt: null, actualsSentBy: null } });
-    throw e;
-  }
+/** What a plan's own lines make complete, per order's item: the planner takes
+ *  it as the plan's actual cuts whenever it builds (its backlog = planned less
+ *  this) — no Send (spec #124, decision 18). Only this plan's records count,
+ *  never another plan's on the same order (audit H4), and an order missing
+ *  from the Orders Registry counts as well (audit H3). */
+export async function planUnitsDone(plannerPath: string): Promise<{ onMachines: boolean; units: { model: string; mo: string; item: string; planned: number; complete: number }[] }> {
+  const cp = await prisma.cutPlan.findUnique({ where: { plannerPath }, select: { id: true } });
+  if (!cp) return { onMachines: false, units: [] };
+  const lines = await prisma.cutPlanLine.findMany({
+    where: { cutPlanId: cp.id },
+    select: { model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, cutPcs: true, carriedPcs: true },
+  });
+  return { onMachines: true, units: [...completeUnits(lines).values()] };
 }
