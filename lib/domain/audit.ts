@@ -3,6 +3,7 @@
 // database (the audit_rows trigger, prisma/migrations/…_audit_log); this turns
 // its rows into sentences. Pure.
 
+import { DESK_ROW_REFUSAL, isDeskRow } from "./productionDesk";
 import { AI_ACTION_DONE_WORDS } from "@/lib/domain/aiActions";
 import { deptLabel } from "./constants";
 import { formatDate, formatDateTime, formatQty } from "./format";
@@ -137,6 +138,7 @@ export function restoreRefusal(table: string, before: Record<string, unknown> | 
   if (!RESTORE_TABLES.includes(table) || !before) return "This row cannot be put back from the history.";
   if (table !== "HandoverEntry") return null;
   if (str(before, "source") === "return") return "This row belongs to a return — record the return again instead.";
+  if (isDeskRow({ source: str(before, "source") })) return DESK_ROW_REFUSAL;
   return null;
 }
 

@@ -56,7 +56,12 @@ type DeskOrder = Prisma.MasterOrderGetPayload<{ select: typeof ORDER_SELECT }>;
 /** Write N whole units of an order at a desk stage to the Daily log ledger —
  *  what the Plan Tracker, the worklists and the daily report read — one row
  *  per component (lib/domain/productionDesk.ts deskLedgerRows), each with its
- *  Close-out log row where it is a closing. */
+ *  Close-out log row where it is a closing (not an opening balance's: what
+ *  was finished before recording started was closed on the ERP then).
+ *  No chain check (welded ≤ fabricated …): the desk is the one person's record
+ *  of what the floor really made, and an opening balance may be missing a
+ *  stage — a refusal would lose the record. The rows are corrected on the
+ *  desk only (isDeskRow). */
 async function toLedger(tx: Tx, o: DeskOrder, stage: OpeningStage, qty: number, at: {
   date: Date; shift: string | null; planNo: number; machineId: number | null; source: "desk" | "opening"; deskLineId: number | null; by: string | null;
 }): Promise<void> {
@@ -69,7 +74,7 @@ async function toLedger(tx: Tx, o: DeskOrder, stage: OpeningStage, qty: number, 
         note: at.source === "opening" ? "Opening balance (Daily log → Opening)" : `Production desk line #${at.deskLineId}`,
       },
     });
-    await mirrorLedgerToCloseoutLog(tx, row, at.by);
+    if (at.source === "desk") await mirrorLedgerToCloseoutLog(tx, row, at.by);
   }
 }
 
@@ -117,6 +122,7 @@ export interface DeskSaved { id: number; alloc: { mo: string; qty: number }[]; a
 /** Record one desk line and spread it, under the BOM's lock: two lines of one
  *  BOM saved at once queue, so each sees the room the other left. */
 export async function recordDeskLine(input: DeskInput, by: string | null): Promise<DeskSaved> {
+  // the day's plan number, as the Floor's rows take it (it may add the day's Plan row)
   const planNo = await planNoFor(dayOf(input.dateISO));
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DESK_LOCK}::int, hashtext(${input.bom})::int)`;
@@ -312,7 +318,10 @@ export async function setOpening(mo: string, dateISO: string, units: Partial<Rec
     const o = await tx.masterOrder.findUnique({ where: { mo }, select: ORDER_SELECT });
     if (!o) throw new UserError(`${mo} is not an order — add it first.`);
     const product = productOfOrder(o);
-    const typed = (Object.entries(units) as [OpeningStage, number][]).filter(([stage]) => OPENING_STAGES.includes(stage));
+    // only the stages whose figure changed are rewritten: an unchanged stage
+    // keeps its rows and their Close-out rows
+    const stored = new Map((await tx.partRecord.findMany({ where: { mo, part: null, source: "opening" }, select: { stage: true, qty: true } })).map((r) => [r.stage, r.qty]));
+    const typed = (Object.entries(units) as [OpeningStage, number][]).filter(([stage, qty]) => OPENING_STAGES.includes(stage) && (stored.get(stage) ?? 0) !== qty);
     for (const [stage, qty] of typed) {
       if (!Number.isInteger(qty) || qty < 0) throw new UserError(`${mo}: units are whole numbers ≥ 0.`);
       if (qty > o.planQty) throw new UserError(`${mo}: ${qty} at ${stage} is more than the order's ${o.planQty}.`);
@@ -329,7 +338,7 @@ export async function setOpening(mo: string, dateISO: string, units: Partial<Rec
     const depts = typed.map(([s]) => ledgerDeptOf(s, line)).filter((d): d is string => !!d);
     if (depts.length) await dropLedger(tx, { mo, source: "opening", dept: { in: depts } });
     for (const [stage, qty] of typed) await toLedger(tx, o, stage, qty, { date, shift: null, planNo, machineId: null, source: "opening", deskLineId: null, by });
-  });
+  }, { timeout: 30_000 });
 }
 
 /** Set the pieces of one part done at a stage as of the opening day (0 clears it). */

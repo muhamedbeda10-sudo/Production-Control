@@ -208,3 +208,8 @@ export function deskLedgerRows(stage: OpeningStage, order: ItemRuleFields & { li
   if (line === "LV") return [{ dept, item: LV_ITEM }];
   return applicableItems(order).filter((item) => !(dept === "Painting" && isPaintExempt(item))).map((item) => ({ dept, item }));
 }
+
+/** A Daily log row the desk or the opening balance wrote: it is corrected
+ *  there, with its part records, never on the Daily log or from the history. */
+export const isDeskRow = (r: { source?: string | null }) => r.source === "desk" || r.source === "opening";
+export const DESK_ROW_REFUSAL = "This row came from Daily log → Record or Opening — take the line back or retype the balance there.";
