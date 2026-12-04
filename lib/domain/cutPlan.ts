@@ -63,6 +63,20 @@ export function planDayISO(label: string, near: Date): string | null {
   return best ? best.toISOString().slice(0, 10) : null;
 }
 
+// The planner's day sheets name a machine as a person reads it ("Bodor 1",
+// "Hegstar"); Plant setup keys it by the library's code (Machine.planCode:
+// BOD1, HEG). Audit C1: matched by name, no plan line found its machine.
+const PLAN_MACHINE_NAMES: Record<string, string> = {
+  "BODOR 1": "BOD1", "BODOR LASER 1": "BOD1", "BODOR 2": "BOD2", "BODOR LASER 2": "BOD2",
+  HEGSTAR: "HEG", "FIN MACHINE": "FIN", FIN: "FIN", SAW: "SAW",
+};
+
+/** The library's code of a machine the plan names (a code passes as it is). */
+export function planMachineCode(name: string): string {
+  const k = name.trim().toUpperCase().replace(/\s+/g, " ");
+  return PLAN_MACHINE_NAMES[k] ?? k.replace(/\s+/g, "");
+}
+
 const str = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
 const num = (v: unknown): number | null => {
   if (typeof v === "number" && Number.isFinite(v)) return v;
@@ -80,7 +94,7 @@ export function planLines(plan: PlannerPlan, near: Date): { lines: PlanLineIn[];
   const add = (kind: PlanLineIn["kind"], r: Record<string, unknown>, qtyKey: string) => {
     const dayLabel = str(r["Day"]);
     const day = planDayISO(dayLabel, near);
-    const planMachine = str(r["Machine"]).toUpperCase();
+    const planMachine = planMachineCode(str(r["Machine"]));
     const part = str(r["Part"]);
     const qtyPcs = whole(r[qtyKey]);
     if (!day || !planMachine || !part || qtyPcs <= 0) {

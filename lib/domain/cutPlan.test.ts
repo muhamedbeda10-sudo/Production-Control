@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actualsPayload, completeUnits, dailyLogDelta, lineState, planDayISO, planLines, sheetLabel } from "./cutPlan";
+import { actualsPayload, completeUnits, dailyLogDelta, lineState, planDayISO, planLines, planMachineCode, sheetLabel } from "./cutPlan";
 
 describe("plan days", () => {
   const near = new Date(Date.UTC(2026, 11, 3));
@@ -34,6 +34,28 @@ describe("plan lines", () => {
     expect(lines[1]).toMatchObject({ kind: "profile", planMachine: "HEG", qtyPcs: 40, sheets: null, partSize: "L50" });
     expect(lines[2]).toMatchObject({ kind: "fin", day: "2026-12-08", qtyPcs: 60 });
     expect(sheetLabel(lines[0])).toBe("3 mm · ST37 · 1500 x 3000");
+  });
+});
+
+describe("plan machine code (audit C1)", () => {
+  it("reads the machine names the planner writes as the library's codes", () => {
+    expect(planMachineCode("Bodor 1")).toBe("BOD1");
+    expect(planMachineCode("BODOR 2")).toBe("BOD2");
+    expect(planMachineCode("Hegstar")).toBe("HEG");
+    expect(planMachineCode("Fin machine")).toBe("FIN");
+    expect(planMachineCode("Saw")).toBe("SAW");
+    expect(planMachineCode(" bod1 ")).toBe("BOD1");
+    expect(planMachineCode("GF")).toBe("GF");
+    expect(planMachineCode("")).toBe("");
+  });
+  it("puts a real plan's rows on the coded machine", () => {
+    const { lines } = planLines({
+      path: "p", name: "p", days: ["07-Dec Mon"],
+      bodor: [{ Day: "07-Dec Mon", Machine: "Bodor 2", Part: "022-01", "Qty (pcs)": 4 }],
+      profiles: [{ Day: "07-Dec Mon", Machine: "Hegstar", Part: "frame", "Qty (pcs)": 2 }],
+      fins: [{ Day: "07-Dec Mon", Machine: "Fin machine", Part: "fin", Panels: 6 }],
+    }, new Date(Date.UTC(2026, 11, 3)));
+    expect(lines.map((l) => l.planMachine)).toEqual(["BOD2", "HEG", "FIN"]);
   });
 });
 
