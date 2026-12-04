@@ -8,7 +8,7 @@ vi.mock("@/lib/db", () => ({ prisma: {} }));
 
 import { RENAMED_TABLES, moTaken, moveOrderRecords } from "@/lib/server/orderRename";
 
-const MODELS = ["masterOrder", "planOrder", "planSchedule", "handoverEntry", "worklistDateOverride", "worklistLineHide", "worklistPush", "worklistMachine", "returnEntry", "queueNote", "runOrderEntry", "sheetCutLog", "nestRunPart", "floorReminder", "closedBaseline", "closeoutEntry", "materialUsage", "moMaterialBom", "moMaterialSpec", "moMaterialEntry"];
+const MODELS = ["masterOrder", "planOrder", "planSchedule", "handoverEntry", "worklistDateOverride", "worklistLineHide", "worklistPush", "worklistMachine", "returnEntry", "queueNote", "runOrderEntry", "partRecord", "productionLogLine", "sheetCutLog", "nestRunPart", "floorReminder", "closedBaseline", "closeoutEntry", "materialUsage", "moMaterialBom", "moMaterialSpec", "moMaterialEntry"];
 const fakeDb = (counts: Record<string, number> = {}) =>
   Object.fromEntries(MODELS.map((m) => [m, { count: vi.fn(async () => counts[m] ?? 0), updateMany: vi.fn(async () => ({ count: 1 })) }])) as unknown as Record<string, { count: ReturnType<typeof vi.fn>; updateMany: ReturnType<typeof vi.fn> }>;
 
@@ -16,7 +16,7 @@ describe("moveOrderRecords", () => {
   it("moves the MO in every table that files records under it", async () => {
     const db = fakeDb();
     await moveOrderRecords(db as never, "PF01/MO/1", "pf01/mo/2");
-    expect(RENAMED_TABLES).toHaveLength(19);
+    expect(RENAMED_TABLES).toHaveLength(21);
     expect(db.handoverEntry.updateMany).toHaveBeenCalledWith({ where: { mo: "PF01/MO/1" }, data: { mo: "pf01/mo/2" } });
     expect(db.planOrder.updateMany).toHaveBeenCalledWith({ where: { mo: "PF01/MO/1" }, data: { mo: "pf01/mo/2" } });
     // the Closed log keeps the plan's MO as orderMo — its closeoutMo is the ERP's own number, untouched
