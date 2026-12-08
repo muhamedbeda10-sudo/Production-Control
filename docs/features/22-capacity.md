@@ -1,6 +1,6 @@
 # 22. Capacity — what each stage can make, the bottleneck, orders loaded before promising
 
-**Where:** Planning → **Capacity** (`/capacity`), both lines (spec #119; decisions D122 in the planning library).
+**Where:** Planning → **Capacity** (`/capacity`), both lines (spec #119; decision D187 in the planning library (was D122 before the 08-12 branch merge)).
 Anyone who sees the tab reads it; changing the setup and saving a simulation take **Capacity — manage** (`capacity.manage`, Planning card on Users & Permissions).
 
 ## One model, three views
