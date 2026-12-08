@@ -150,7 +150,7 @@ describe("navSearchPages: every page and view by a name of its own", () => {
 
   it("finds what the menu no longer lists", () => {
     expect(hrefOf("New plan")).toBe("/planner?p=%2Fplanning%2Fnew%2F");
-    // D189 (Planning-, was D124) the manual plan method: New plan opened on Manual
+    // D190 (Planning-, was D124) the manual plan method: New plan opened on Manual
     expect(hrefOf("Manual plan")).toBe("/planner?p=%2Fplanning%2Fnew%2F%3Fmethod%3Dmanual");
     expect(hrefOf("Machine stops")).toBe("/shifts?view=downtime");
     expect(hrefOf("Closed dashboard")).toBe("/dashboards/closeout");
