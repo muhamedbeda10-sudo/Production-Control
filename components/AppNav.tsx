@@ -4,8 +4,8 @@ import Link from "next/link";
 import { BrandLogo } from "@/components/BrandLogo";
 import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { Menu, X, LogOut, Search, Bot, ChevronUp } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Menu, X, LogOut, Search, Bot, ChevronUp, ChevronDown } from "lucide-react";
 import { appNav, navHere, navSearchPages, type NavPage, type NavSection, type SectionId } from "@/lib/domain/appNav";
 import { mainHref, tabTap } from "@/lib/domain/navBar";
 import { MenuRow, NAV_ICON } from "@/components/NavBits";
@@ -41,9 +41,18 @@ export interface NavUser {
 }
 
 /** A section's pages as the phone's rows (the drawer, the bottom bar's sheet). */
-function PageRows({ pages, go }: { pages: NavPage[]; go: (href: string) => string }) {
+function PageRows({ pages, go, views = false }: { pages: NavPage[]; go: (href: string) => string; views?: boolean }) {
   return pages.map((p, i) => (
-    <MenuRow key={p.id} className="drawer-link" href={go(p.href)} label={p.label} icon={NAV_ICON[p.icon]} active={p.on} tone={i} />
+    <Fragment key={p.id}>
+      <MenuRow className="drawer-link" href={go(p.href)} label={p.label} icon={NAV_ICON[p.icon]} active={p.on && !(views && p.views.length)} tone={i} />
+      {/* the drawer: a page's views under it, since the top bar lists none (Beda 08-12) */}
+      {views && p.views.map((v, j) => (
+        <Fragment key={v.href}>
+          {v.group && v.group !== p.views[j - 1]?.group && <p className="drawer-sublabel !pl-12">{v.group}</p>}
+          <MenuRow className="drawer-link drawer-view" href={go(v.href)} label={v.label} icon={NAV_ICON[v.icon]} active={v.on} tone={j} />
+        </Fragment>
+      ))}
+    </Fragment>
   ));
 }
 
@@ -97,6 +106,11 @@ export function AppNav({
   // nothing, and it stays a moment after the pointer leaves. A keyboard opens
   // it by tabbing in; a touch screen by a first tap on it.
   const [peek, setPeek] = useState(false);
+  // the sidebar's tree: the section on screen stands open unless shut by its arrow; another opens by its arrow
+  const [opened, setOpened] = useState<ReadonlySet<SectionId>>(new Set());
+  const [shut, setShut] = useState<ReadonlySet<SectionId>>(new Set());
+  const flip = (set: ReadonlySet<SectionId>, id: SectionId) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n; };
+  const toggleSection = (s: NavSection) => (s.on ? setShut((v) => flip(v, s.id)) : setOpened((v) => flip(v, s.id)));
   const [hover, setHover] = useState(false);
   const peekTimer = useRef<number | null>(null);
   const touched = useRef(false);
@@ -186,16 +200,56 @@ export function AppNav({
   // the phone's bottom bar: the four questions a thumb reaches, then More (the drawer)
   const bottomSections = BOTTOM_SECTIONS.map((id) => sections.find((s) => s.id === id)).filter((s): s is NavSection => !!s);
   const sheetSection = sheet ? bottomSections.find((s) => s.id === sheet) ?? null : null;
-  /** A section's entry in the sidebar: one link, to the page it opens on. */
+  /** A section's entry in the sidebar: a link to the page it opens on, and under it — while the sidebar is open —
+   *  its pages and each page's views (Beda 08-12: the lists live here, not in the top bar). The section on screen
+   *  stands open; another opens by its arrow. */
   const sideEntry = (s: NavSection) => {
     const Icon = NAV_ICON[s.icon];
     const to = mainHref(s.pages);
+    const link = go(s);
+    // a section of one page with no views has nothing to list under it
+    const tree = s.pages.length > 1 || s.pages.some((p) => p.views.length > 0);
+    const open = tree && (s.on ? !shut.has(s.id) : opened.has(s.id));
     return (
       <li key={s.id}>
-        <Link href={go(s)(to)} className={`side-item ${s.on ? "side-item-on" : ""}`} aria-current={s.on ? (s.pages.some((p) => p.on && p.href === to) ? "page" : "true") : undefined}>
-          <Icon size={18} className="side-icon" />
-          <span className="side-text">{s.label}</span>
-        </Link>
+        <div className="side-row">
+          <Link href={link(to)} className={`side-item ${s.on ? "side-item-on" : ""}`} aria-current={s.on ? (s.pages.some((p) => p.on && p.href === to) ? "page" : "true") : undefined}>
+            <Icon size={18} className="side-icon" />
+            <span className="side-text">{s.label}</span>
+          </Link>
+          {tree && (
+            <button type="button" className="side-fold" aria-expanded={open} aria-controls={`side-sub-${s.id}`} aria-label={`${s.label} — ${open ? "hide" : "show"} its pages`}
+              onClick={() => toggleSection(s)}>
+              <ChevronDown size={14} className={open ? "rotate-180" : ""} aria-hidden />
+            </button>
+          )}
+        </div>
+        {open && (
+          <ul id={`side-sub-${s.id}`} className="side-sub">
+            {s.pages.map((p) => (
+              <li key={p.id}>
+                {(s.pages.length > 1 || p.views.length === 0) && (
+                  <Link href={link(p.href)} className={`side-subitem ${p.on && !p.views.length ? "side-subitem-on" : ""} ${p.views.length ? "side-subhead" : ""}`} aria-current={p.on && !p.views.length ? "page" : undefined}>
+                    <span className="side-text">{p.label}</span>
+                  </Link>
+                )}
+                {p.views.length > 0 && (
+                  <ul className={s.pages.length > 1 ? "side-sub side-sub-2" : "side-sub-flat"}>
+                    {p.views.map((v, i) => (
+                      <li key={v.href}>
+                        {/* departments: their line's name once, over its first */}
+                        {v.group && v.group !== p.views[i - 1]?.group && <p className="side-group">{v.group}</p>}
+                        <Link href={link(v.href)} className={`side-subitem ${v.on ? "side-subitem-on" : ""}`} aria-current={v.on ? "page" : undefined}>
+                          <span className="side-text">{v.label}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </li>
     );
   };
@@ -244,8 +298,8 @@ export function AppNav({
 
     {/* ===== the top bar: where you are, search, the assistant, the inbox, the account ===== */}
     <header className="app-top no-print">
-      {/* where you are: the page's name (pressing it lists the section's pages), then its views */}
-      <TopPlace here={here} name={onInbox ? INBOX.label : aiPage ? AI_PAGE.label : undefined} go={here ? go(here.section) : (h) => h} resetKey={hereKey} />
+      {/* where you are: the page's name, then its views (their lists are in the sidebar) */}
+      <TopPlace here={here} name={onInbox ? INBOX.label : aiPage ? AI_PAGE.label : undefined} go={here ? go(here.section) : (h) => h} />
       {/* the page's own bar of filters and tools moves up here (components/LiftedBar):
           beside the name while it fits on the line, else on a second row of this bar */}
       <div id="top-slot" className="top-slot" />
@@ -318,7 +372,7 @@ export function AppNav({
               {sections.map((s) => (
                 <div key={s.id} role="group" aria-label={s.label} className={s.pages.length === 1 ? "drawer-solo" : undefined}>
                   {s.pages.length > 1 && <p className="drawer-label">{s.label}</p>}
-                  <PageRows pages={s.pages} go={go(s)} />
+                  <PageRows pages={s.pages} go={go(s)} views />
                 </div>
               ))}
               {ai && (
