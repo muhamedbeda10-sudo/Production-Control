@@ -132,7 +132,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   const scope = isMo ? { mo } : { bom };
 
   const line = await getActiveLine(); // the trace stays inside the line on screen
-  const [orders, handover, allBoms, masters, plans, notes, returns, masterRows] = await Promise.all([
+  const [orders, handover, allBoms, masters, plans, notes, returns, masterRows, paperRows] = await Promise.all([
     prisma.planOrder.findMany({ where: scope, orderBy: [{ planNo: "asc" }, { mo: "asc" }, { item: "asc" }] }),
     prisma.handoverEntry.findMany({ where: { ...scope, ...ledgerItemWhere(line) }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
     isMo ? Promise.resolve([]) : prisma.planOrder.groupBy({ by: ["bom"] }),
@@ -142,8 +142,8 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     prisma.returnEntry.findMany({ where: scope, orderBy: { date: "asc" } }),
     // the Plan Tracker's own rows: the sheet's plans counted by the engine (09-12); the old registry only before it
     engineTracker().catch(() => null).then((t) => t?.tr ?? getMasterTracker()),
+    engineLogOf(scope).catch(() => []),
   ]);
-  const paperRows = await engineLogOf(scope).catch(() => []);
 
   // ---- plan labels ("July 2026", "Setup balances", disambiguated) ----
   const planMonth = new Map(plans.map((p) => [p.planNo, `${MONTHS[p.startDate.getUTCMonth()]} ${p.startDate.getUTCFullYear()}`]));

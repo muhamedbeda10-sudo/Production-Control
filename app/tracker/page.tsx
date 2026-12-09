@@ -34,7 +34,7 @@ export const dynamic = "force-dynamic";
 function barToolsFor(user: User | null) {
   if (!user) return null;
   const record = hasPerm(user, INTAKE_PERM), ai = aiImportsOn() && !!apiKeyOf();
-  return <>{record && <ReportIntake enabled={ai} offReason={!aiImportsOn() ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} />}</>;
+  return record ? <ReportIntake enabled={ai} offReason={!aiImportsOn() ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} /> : null;
 }
 
 // The tab reopens where it was left — the line and the plan's view with it

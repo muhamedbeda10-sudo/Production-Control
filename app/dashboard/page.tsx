@@ -5,7 +5,9 @@ import { guardTab } from "@/lib/server/auth";
 import { reportFor } from "@/lib/server/tracking";
 import { ENG } from "@/lib/tracking/engine";
 import { SHIFTS, dayLabel, isoOf } from "@/lib/tracking/views";
-import { DASH_STAGES, dashMonths, dashView, type DashLine, type DashRaw, type DashView } from "@/lib/tracking/dashboard";
+import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, type DashLine, type DashRaw } from "@/lib/tracking/dashboard";
+import { monthName } from "@/lib/tracking/oldTracker";
+import { traceHref } from "@/lib/domain/links";
 import { PageHead, pctClass } from "@/components/ui";
 import { Meter } from "@/components/Meter";
 import { DashboardBar } from "@/components/dashboard/DashboardBar";
@@ -20,13 +22,6 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard — ATC" };
 
 type Search = { day?: string; shift?: string; month?: string };
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-/** 'Dec-2026' → 'December 2026', the Plan Tracker's month filter. */
-const trackerMonth = (label: string) => {
-  const [m, y] = label.split("-");
-  const full = MONTHS.find((x) => x.startsWith(m));
-  return full && y ? `${full} ${y}` : label;
-};
 const fmt = (n: number) => n.toLocaleString("en-US");
 const pct = (f: number | null) => (f === null ? "—" : `${Math.round(f * 100)}%`);
 const LINE_COLOR: Record<DashLine, string> = { TX: "var(--viz-1)", LV: "var(--viz-2)", MB: "var(--viz-4)" }; // the report's line colours
@@ -50,12 +45,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const day = rep.rd !== null ? isoOf(rep.rd) : "";
   const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayLabel(d) }));
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayLabel(rep.rd) });
-  const q = (extra: Record<string, string>) => `?${new URLSearchParams({ day, shift: rep.shift.id, ...extra })}`;
+  const qs = `?${new URLSearchParams({ day, shift: rep.shift.id })}`;
   // a line's Plan Tracker on exactly the figure's rows: its plan, the picked month, open orders or all of them
   // (the address names every filter, so none saved from an earlier visit narrows it — useFiltersFromAddress)
   const tracker = (key: DashLine, status: "" | "all" = "") => `/tracker?${new URLSearchParams({
-    line: key === "TX" ? "TR" : "LV", month: month ? trackerMonth(month) : "", status, ...(key === "TX" ? {} : { family: key === "MB" ? "MB" : "PNL" }),
+    line: key === "TX" ? "TR" : "LV", month: month ? monthName(month) ?? month : "", status, ...(key === "TX" ? {} : { family: key === "MB" ? "MB" : "PNL" }),
   })}`;
+  const anchored = new Set<DashLine>(); // the first delayed MO of each line carries its line's anchor
   const scope = month ? `MOs planned in ${month}` : "all plan MOs";
   const dayName = rep.rd !== null ? dayLabel(rep.rd) : "";
 
@@ -90,12 +86,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <Section title="The report day" sub={`${dayName} · ${rep.shift.label}`}>
         <div className="grid gap-2 grid-cols-2 sm:grid-cols-4 lg:grid-cols-7">
-          <Tile href={`/report/machines${q({})}`} label="Machines / stations" value={fmt(v.day.machines)} sub={`${v.day.entries} log entries${v.day.issues ? ` · ${v.day.issues} with issues` : ""}`} />
-          {(["Cutting", "Bending", "Welding", "Painting"] as const).map((s) => (
-            <Tile key={s} href={`/report/daily${q({})}`} label={`Pieces ${s === "Cutting" ? "cut" : s === "Bending" ? "bent" : s === "Welding" ? "welded" : "painted"}`} value={fmt(v.day.pcs[s] ?? 0)}
+          <Tile href={`/report/machines${qs}`} label="Machines / stations" value={fmt(v.day.machines)} sub={`${v.day.entries} log entries${v.day.issues ? ` · ${v.day.issues} with issues` : ""}`} />
+          {DAY_STEPS.map(([s, done]) => (
+            <Tile key={s} href={`/report/daily${qs}`} label={`Pieces ${done}`} value={fmt(v.day.pcs[s] ?? 0)}
               sub={`Day ${fmt(v.day.pcsDay[s])} · Night ${fmt(v.day.pcsNight[s])}`} />
           ))}
-          <Tile href={`/report/mtr${q({})}`} label="Supplied to Area 2" value={fmt(v.day.supplied)} sub={`${v.day.mtrLines} MTR lines`} />
+          <Tile href={`/report/mtr${qs}`} label="Supplied to Area 2" value={fmt(v.day.supplied)} sub={`${v.day.mtrLines} MTR lines`} />
           <Tile href={`/shifts?${new URLSearchParams({ day })}`} label="Workers present" value={fmt(v.day.present)} sub={`TR ${v.day.presentTR} · LV/MB ${v.day.presentLV} · absent ${v.day.absent}`} />
         </div>
       </Section>
@@ -129,7 +125,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             {v.lines.map((l) => {
               const f = l.target ? l.madeToday / l.target : null;
               return (
-                <Link key={l.key} href={`/report/daily${q({})}`} className="dash-row block">
+                <Link key={l.key} href={`/report/daily${qs}`} className="dash-row block">
                   <div className="flex items-baseline gap-2 text-sm">
                     <span className="font-semibold" style={{ color: LINE_COLOR[l.key] }}>{l.name}</span>
                     <span className="ms-auto tabnum"><b>{fmt(l.madeToday)}</b> <span className="text-muted">of {fmt(l.target)} a day</span></span>
@@ -154,7 +150,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             { n: l.done, name: "Done", color: LINE_COLOR[l.key] }, { n: l.remaining, name: "Remaining", color: "var(--border-strong)" }] }))} />
         </Section>
         <Section title="Pieces per stage" sub={`${dayName} · Day vs Night`}>
-          <Bars rows={(["Cutting", "Bending", "Welding", "Painting"] as const).map((s) => ({ label: s, href: `/report/machines${q({})}`, parts: [
+          <Bars rows={DAY_STEPS.map(([s]) => ({ label: s, href: `/report/machines${qs}`, parts: [
             { n: v.day.pcsDay[s], name: "Day", color: "var(--viz-5)" }, { n: v.day.pcsNight[s], name: "Night", color: "var(--viz-4)" }] }))} />
         </Section>
       </div>
@@ -162,10 +158,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <Section title="Component progress" sub={`${scope} · units done ÷ units required`}>
         <div className="grid gap-5 lg:grid-cols-3">
           {v.heat.map((h) => {
-            const name = v.lines.find((l) => l.key === h.line)!;
+            const ln = v.lines.find((l) => l.key === h.line)!;
             const href = tracker(h.line, "all");
             return (
-              <Table key={h.line} caption={name.name} head={["Component", ...h.stages]}>
+              <Table key={h.line} caption={ln.name} head={["Component", ...h.stages]}>
                 {h.rows.map((r) => (
                   <tr key={r.name} className="border-t">
                     <td className="p-1.5 text-xs font-semibold whitespace-nowrap">{r.name}</td>
@@ -186,10 +182,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         {v.delayed.length === 0 ? <div className="rounded-lg border p-4 text-center text-muted">No delayed MOs.</div> : (
           <Table head={["MO", "SOI", "Line", "Planned", "Done", "Left", "Due", "Days late", "Achieved", "Why late", "Still open"]}>
             {v.delayed.map((d, i) => {
-              const first = v.delayed.findIndex((x) => x.key === d.key) === i;
+              const first = !anchored.has(d.key) && !!anchored.add(d.key);
               return (
                 <tr key={`${d.mo}|${i}`} id={first ? `delayed-${d.key}` : undefined} className="border-t scroll-mt-24">
-                  <td className="p-2 whitespace-nowrap font-semibold"><Link className="text-brand hover:underline" href={`/trace?${new URLSearchParams({ mo: d.mo })}`}>{d.mo}</Link></td>
+                  <td className="p-2 whitespace-nowrap font-semibold"><Link className="text-brand hover:underline" href={traceHref({ mo: d.mo, line: d.key === "TX" ? "TR" : "LV" })}>{d.mo}</Link></td>
                   <td className="p-2 whitespace-nowrap">{d.soi}</td>
                   <td className="p-2">{d.line}</td>
                   <td className="p-2 tabnum">{fmt(d.planned)}</td>
@@ -267,4 +263,3 @@ function Bars({ rows }: { rows: { label: string; href: string; parts: { n: numbe
   );
 }
 
-export type { DashView };

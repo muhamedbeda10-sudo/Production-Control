@@ -16,7 +16,6 @@ import { isoOf } from "./views";
 //     fills them, the balance first, then the days in order, each capped at what it asks.
 
 type Stage = Exclude<WeeklyStage, "delivered">;
-const WEEK_ITEMS: readonly Item[] = SHEET_ITEMS;
 const str = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const moKey = (c: Cell | undefined) => str(c).toLowerCase().replace(/\s/g, "");
 const BALANCE = -1; // the balance block's day
@@ -24,7 +23,7 @@ const BALANCE = -1; // the balance block's day
 /** A balance row's components: the Comp column when it names one, else the remark's ('13 CF & 32 TN BLNCE FRM WEEK-47':
  *  a number holds for the components after it; none named = all four at the row's qty) — Engine.gs balParse. */
 function balanceOf(comp: string, remark: string, qty: number): Partial<Record<Item, number>> {
-  if ((WEEK_ITEMS as readonly string[]).includes(comp)) return { [comp]: qty };
+  if ((SHEET_ITEMS as readonly string[]).includes(comp)) return { [comp]: qty };
   const s = remark.toUpperCase().replace(/(WEEK|WK)\s*-?\s*[\d-]+/g, " ");
   const out: Partial<Record<Item, number>> = {};
   let n: number | null = null;
@@ -73,7 +72,7 @@ export function engineWeeklyTracker(weekly: readonly Cell[][], tr: readonly Mast
     const qty = typeof r[6] === "number" ? r[6] : 0, comp = str(r[5]).toUpperCase();
     const base = { mo: str(r[1]), soi: str(r[2]), bom: str(r[3]) };
     if (typeof r[4] === "number") {
-      if ((WEEK_ITEMS as readonly string[]).includes(comp) && qty > 0) promises.push({ ...base, day: r[4], item: comp as Item, qty });
+      if ((SHEET_ITEMS as readonly string[]).includes(comp) && qty > 0) promises.push({ ...base, day: r[4], item: comp as Item, qty });
     } else {
       for (const [it, q] of Object.entries(balanceOf(comp, str(r[7]), qty))) if (q! > 0) promises.push({ ...base, day: BALANCE, item: it as Item, qty: q! });
     }
@@ -108,10 +107,10 @@ export function engineWeeklyTracker(weekly: readonly Cell[][], tr: readonly Mast
       ? { ...o, req: o.req + c.req, osp: o.osp + c.osp, cut: o.cut + c.cut, weld: o.weld + c.weld, shb: o.shb + c.shb, finish: o.finish + c.finish, delivered: o.delivered + c.delivered, mos: [...new Set([...o.mos, ...c.mos])].sort() }
       : { ...c, mos: [...c.mos] };
   };
-  const todayDays = new Map<number, Owed[]>();
-  for (const p of promises) (todayDays.get(p.day) ?? todayDays.set(p.day, []).get(p.day)!).push(p);
-  const days: WeeklyPlanDay[] = [...todayDays.keys()].sort((a, b) => a - b).map((d) => {
-    const ps = todayDays.get(d)!;
+  const byDay = new Map<number, Owed[]>();
+  for (const p of promises) (byDay.get(p.day) ?? byDay.set(p.day, []).get(p.day)!).push(p);
+  const days: WeeklyPlanDay[] = [...byDay.keys()].sort((a, b) => a - b).map((d) => {
+    const ps = byDay.get(d)!;
     const rows = new Map<string, WeeklyPlanRow & { byMo: Map<string, WeeklyPlanMoRow> }>();
     for (const p of ps) {
       const c = fill.get(p)!, row = rowOf.get(moKey(p.mo));
@@ -146,7 +145,7 @@ export function engineWeeklyTracker(weekly: readonly Cell[][], tr: readonly Mast
     return {
       iso, label: d === BALANCE ? "Balance (earlier weeks)" : formatDate(iso),
       isToday: d === todaySerial, isPast: d === BALANCE || d < todaySerial,
-      req, covered, items: WEEK_ITEMS.filter((it) => ps.some((p) => p.item === it)), rows: out,
+      req, covered, items: SHEET_ITEMS.filter((it) => ps.some((p) => p.item === it)), rows: out,
     };
   });
   return { ...empty, days, req: days.reduce((s, d) => s + d.req, 0), covered: days.reduce((s, d) => s + d.covered, 0) };

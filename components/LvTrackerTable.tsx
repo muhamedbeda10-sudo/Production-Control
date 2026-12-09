@@ -167,7 +167,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
   const picked = useMemo(() => lvStagesOf(stagePick), [stagePick]);
   const stages = picked.length > 0 ? picked : LV_STAGES;
   // the Weld column (read only) rides with Bending, where the sheet's plans carry a Weld cell
-  const showWeld = stages.includes("Bending") && rows.some((r) => r.state.weld !== undefined);
+  const anyWeld = useMemo(() => rows.some((r) => r.state.weld !== undefined), [rows]);
+  const showWeld = stages.includes("Bending") && anyWeld;
   const [closeoutSaved, setCloseoutPick] = useSavedFilter("lvtracker.closeoutCol");
   const closeoutPicked = seeCloseout && closeoutSaved === "1";
   const showCloseout = showsCloseoutColumns(seeCloseout, picked.length > 0 || closeoutPicked, closeoutPicked);
@@ -839,8 +840,9 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
                       {stage === "Punching" && noPress(`g|${bom}|press`, "Pressed part by part — open an order into its parts")}
                       {stage === "Bending" && showWeld && (() => {
                         // against the orders that have a Weld cell only: one without it is no welding owed
-                        const welded = members.filter((m) => m.state.weld !== undefined);
-                        return weldCell(`g|${bom}|weld`, welded.length ? welded.reduce((t, m) => t + m.state.weld!, 0) : undefined, welded.reduce((t, m) => t + m.state.required, 0), allHeld);
+                        let weld: number | undefined, owed = 0;
+                        for (const m of members) if (m.state.weld !== undefined) { weld = (weld ?? 0) + m.state.weld; owed += m.state.required; }
+                        return weldCell(`g|${bom}|weld`, weld, owed, allHeld);
                       })()}
                       </Fragment>
                     ))}
