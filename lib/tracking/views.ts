@@ -6,7 +6,7 @@
 // Details or Pieces tab. The block's rows are its sheet rows less 4 (those tabs start their rows at sheet row 4).
 import type { Cell, Grid, TrackOutput } from "./engine";
 
-export type ViewId = "dashboard" | "daily" | "mo-items" | "sources" | "details" | "pieces" | "delayed" | "mtr" | "machines" | "gaps" | "search";
+export type ViewId = "dashboard" | "tx-plan" | "mb-plan" | "lv-plan" | "daily" | "mo-items" | "sources" | "details" | "pieces" | "delayed" | "mtr" | "machines" | "gaps" | "search";
 
 /** How a row is drawn. */
 export type RowKind =
@@ -61,6 +61,9 @@ function attendanceKind(cells: ParsedCell[]): RowKind {
 
 export const VIEWS: ViewDef[] = [
   { id: "dashboard", label: "Dashboard", full: "Production dashboard", about: "Plan status, the report day, done per stage, output vs target, component progress, delayed MOs", wholeDay: false, cols: 0, kinds: {} },
+  { id: "tx-plan", label: "TX Plan", full: "TX plan", about: "Every transformer order with its plan and what each component has done at each stage, to date", wholeDay: true, cols: 0, kinds: {} },
+  { id: "mb-plan", label: "MB Plan", full: "MB plan", about: "Every meter-box order: plan, done and left per part and stage, to date", wholeDay: true, cols: 0, kinds: {} },
+  { id: "lv-plan", label: "LV Plan", full: "LV plan", about: "Every LV panel order (USS / PSS): plan, done and left per part and stage, to date", wholeDay: true, cols: 0, kinds: {} },
   { id: "daily", label: "Daily Report", full: "Daily report", about: "Each department's output by component and its attendance · tap a number for the records behind it", wholeDay: false, cols: 20, parts: [{ cols: [1, 11] }, { cols: [13, 20], kindOf: attendanceKind }],
     kinds: { ...COMMON, SA: "section", HA: "head", EA: "row", EZ: "total" } },
   { id: "mo-items", label: "MO Items", full: "MO items", about: "Every MO worked on the day: today's figures and done to date per component", wholeDay: false, cols: 17,
@@ -110,12 +113,13 @@ export function viewRows(out: TrackOutput, id: ViewId): { rows: Grid; top: strin
 export interface CellLink { view: ViewId; gid: number; from: number; to: number }
 export interface ParsedCell { text: string; num: boolean; link: CellLink | null }
 
-const LINK_RE = /^=HYPERLINK\("#gid=(\d+)&range=[A-Z]+(\d+)(?::[A-Z]+(\d+))?","((?:[^"]|"")*)"\)$/;
+// the shown part is a quoted text or a bare number (=HYPERLINK("#gid=…",2000), the plan tabs' done cells)
+const LINK_RE = /^=HYPERLINK\("#gid=(\d+)&range=[A-Z]+(\d+)(?::[A-Z]+(\d+))?",\s*(?:"((?:[^"]|"")*)"|(-?[\d.]+))\)$/;
 
 /** A number as the sheet shows it: whole numbers with thousands, fractions as a percentage. */
 export function numText(n: number): string {
   if (!Number.isFinite(n)) return "";
-  if (Number.isInteger(n)) return n.toLocaleString("en-US");
+  if (Number.isInteger(n)) return Math.abs(n) >= 1e6 ? String(n) : n.toLocaleString("en-US"); // a code (SEC item) has no thousands
   if (Math.abs(n) <= 1.5) return `${Math.round(n * 100)}%`;
   return n.toLocaleString("en-US", { maximumFractionDigits: 1 });
 }
@@ -127,7 +131,7 @@ export function parseCell(v: Cell | null | undefined): ParsedCell {
   if (typeof v === "boolean") return { text: v ? "✔" : "", num: false, link: null };
   const m = LINK_RE.exec(v);
   if (!m) return { text: v, num: /^[-+]?[\d,]+(\.\d+)?%?$/.test(v.trim()), link: null };
-  const gid = +m[1], view = GID_VIEW[gid], text = m[4].replace(/""/g, '"');
+  const gid = +m[1], view = GID_VIEW[gid], text = m[5] !== undefined ? numText(+m[5]) : m[4].replace(/""/g, '"');
   if (!view) return { text, num: false, link: null };
   const from = +m[2] - FIRST_ROW, to = (m[3] ? +m[3] : +m[2]) - FIRST_ROW;
   return { text, num: /^[\d,]+( |$)/.test(text), link: { view, gid, from, to } };

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { linkNote } from "./notes";
+import { planTable } from "./plans";
 import { VIEW, VIEWS, dayLabel, detailsIndex, isoOf, parseAt, parseCell, searchViews, serialOf, shiftOf, viewCards, viewRows } from "./views";
 
 // The report's screens read off the engine's result of Tue 08-12-2026 (the fixture the engine tests pin).
@@ -13,6 +14,8 @@ describe("report cells", () => {
     expect(parseCell('=HYPERLINK("#gid=900119&range=B4:L76","21 units + 54 pcs")')).toEqual({ text: "21 units + 54 pcs", num: true, link: { view: "sources", gid: 900119, from: 0, to: 72 } });
     expect(parseCell('=HYPERLINK("#gid=900118&range=B87:L97","PF01/MO/48676")').link).toEqual({ view: "details", gid: 900118, from: 83, to: 93 });
     expect(parseCell('=HYPERLINK("#gid=900117&range=B53:L70","2 pcs")').link?.view).toBe("pieces");
+    // a plan tab's done cell shows a bare number
+    expect(parseCell('=HYPERLINK("#gid=900118&range=B3991:L3991",2000)')).toMatchObject({ text: "2,000", num: true, link: { view: "details", from: 3987 } });
     // a quote inside the text
     expect(parseCell('=HYPERLINK("#gid=900119&range=B4:L5","say ""hi""")').text).toBe('say "hi"');
     // a link to another tab is its text only
@@ -24,6 +27,7 @@ describe("report cells", () => {
     expect(parseCell(0.6704).text).toBe("67%");
     expect(parseCell("").text).toBe("");
     expect(parseCell("36%").num).toBe(true);
+    expect(parseCell(908513006).text).toBe("908513006");
   });
 
   it("the day in the address and the engine's serial agree", () => {
@@ -89,5 +93,20 @@ describe("report popups (the sheet's cell notes)", () => {
     expect(linkNote(900118, mo.from + 3, src, det)).toBe(linkNote(900118, mo.from, src, det));
     expect(linkNote(900118, mo.from, src, det)).toContain("•  Top Cover:  Cut 1/1 ✔   Bend 1/1 ✔   Weld 1/1 ✔   Paint 0/1   Deliv 0/1");
     expect(linkNote(900117, 5, src, det)).toBe("");
+  });
+});
+
+describe("plan tabs (the sheet's TX / MB / LV Plan)", () => {
+  const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
+  it("every order with the engine's numbers, totals as the Dashboard", () => {
+    const tx = planTable(inp, out, "TX"), mb = planTable(inp, out, "MB"), lv = planTable(inp, out, "LV");
+    expect([tx.rows.length, mb.rows.length, lv.rows.length]).toEqual([136, 6, 27]);
+    expect(tx.sumTot.slice(0, 3)).toEqual([1359, 796, 563]);
+    expect(mb.total?.slice(8, 11)).toEqual([12000, 647, 11353]);
+    const r = tx.rows[0];
+    expect(parseCell(r[tx.mo])).toMatchObject({ text: "PF01/MO/49333", link: { view: "details" } });
+    expect(r[6]).toBe("FG-12015E13M15"); // FG with its model's E..M (fgFormats_)
+    expect(r[1]).toBe("Finished");
+    expect(mb.sub?.[0]).toEqual(["T", "SUB-ITEMS PER MO"]);
   });
 });

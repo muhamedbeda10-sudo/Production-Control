@@ -3,12 +3,14 @@ import Link from "next/link";
 import { guardTab } from "@/lib/server/auth";
 import { reportFor } from "@/lib/server/tracking";
 import { SHIFTS, VIEW, dayLabel, detailsIndex, isViewId, isoOf, parseAt, searchViews, viewCards, viewRows, type ViewDef } from "@/lib/tracking/views";
-import type { Grid, TrackOutput } from "@/lib/tracking/engine";
+import type { Grid, TrackInputs, TrackOutput } from "@/lib/tracking/engine";
 import { PageHead } from "@/components/ui";
 import { ReportBar } from "@/components/report/ReportBar";
 import { ReportCardView, type LinkCtx } from "@/components/report/ReportCards";
 import { ReportDashboard } from "@/components/report/ReportDashboard";
 import { ScrollToHit } from "@/components/report/ReportLink";
+import { PlanView } from "@/components/report/PlanView";
+import { planTable } from "@/lib/tracking/plans";
 
 // The production report (app cutover from the planning sheet, Beda 09-12 'same concept, nicer design'): each view is a
 // tab of the sheet's report, computed by its engine (lib/tracking/engine.js) on the inputs in force, for the day and
@@ -51,13 +53,14 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         <ReportBar days={days} day={day} shift={rep.shift.id} shifts={SHIFTS} wholeDay={def.wholeDay} />
       </PageHead>
       {top && <p className="rp-top">{top}</p>}
-      <ViewBody def={def} out={rep.out} ctx={ctx} sp={sp} />
+      <ViewBody def={def} out={rep.out} inp={rep.inp} ctx={ctx} sp={sp} />
     </div>
   );
 }
 
-function ViewBody({ def, out, ctx, sp }: { def: ViewDef; out: TrackOutput; ctx: LinkCtx; sp: Search }) {
+function ViewBody({ def, out, inp, ctx, sp }: { def: ViewDef; out: TrackOutput; inp: TrackInputs; ctx: LinkCtx; sp: Search }) {
   if (def.id === "dashboard") return <ReportDashboard dash={out.dash} />;
+  if (def.id === "tx-plan" || def.id === "mb-plan" || def.id === "lv-plan") return <PlanView t={planTable(inp, out, def.id === "tx-plan" ? "TX" : def.id === "mb-plan" ? "MB" : "LV")} ctx={ctx} />;
   if (def.id === "search") return <SearchView out={out} ctx={ctx} q={sp.q ?? ""} />;
   const { rows } = viewRows(out, def.id);
   const hit = parseAt(sp.at);

@@ -3701,3 +3701,7 @@ main table tbody tr.dm-why-row:hover { background-color: transparent; }
 .rp-empty { padding: 32px; text-align: center; color: var(--muted); }
 .rp-search { display: flex; gap: var(--sp-2); }
 .rp-search input { flex: 1; height: 36px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--foreground); padding: 0 12px; font-size: var(--fs-md); }
+.rp-plan { max-height: calc(100dvh - var(--bar-h) - var(--bottom-h) - 220px); overflow: auto; }
+.rp-plan thead td { position: sticky; z-index: 1; }
+.rp-plan thead tr.k-group td { top: 0; }
+.rp-plan thead tr.k-head td { top: 26px; }

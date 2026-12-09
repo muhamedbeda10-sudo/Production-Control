@@ -149,5 +149,5 @@ export async function reportFor(day?: string | null, shift?: string | null) {
   const sh = shiftOf(shift);
   const rep = await trackingReport({ ...(rd !== null ? { rd } : {}), shift: sh.engine });
   if (!rep) return null;
-  return { out: rep.out, rd, shift: sh, days: d.days, importedAt: d.importedAt };
+  return { out: rep.out, inp: rep.inp, rd, shift: sh, days: d.days, importedAt: d.importedAt };
 }

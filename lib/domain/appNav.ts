@@ -17,7 +17,7 @@ import { VIEWS, type ViewId } from "../tracking/views";
 /** The production report's screens, one route each under this. */
 export const REPORT_PAGE = "/report";
 const REPORT_ICON: Record<ViewId, NavIcon> = {
-  dashboard: "rpDash", daily: "dailyReport", "mo-items": "rpItems", sources: "rpSources", details: "rpDetails", pieces: "rpPieces",
+  dashboard: "rpDash", "tx-plan": "tracker", "mb-plan": "tracker", "lv-plan": "tracker", daily: "dailyReport", "mo-items": "rpItems", sources: "rpSources", details: "rpDetails", pieces: "rpPieces",
   delayed: "rpDelayed", mtr: "rpMtr", machines: "rpMachines", gaps: "rpGaps", search: "rpSearch",
 };
 
