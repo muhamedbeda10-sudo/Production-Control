@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync, writeFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import JSZip from "jszip";
+import { ENG, type TrackInputs } from "./engine";
+import { SHIFTS, dayText } from "./views";
+import { bookCheckFailed, bookRun, linkShown, reportBook, reportParts, viewFormula } from "./excelReport";
+import { XSheet, cellText, esc, sharedStrings } from "./xlsxSheet";
+
+// The report Excel file (Beda 09-12 13:07: the sheet's file, made by the app). The numbers of every view were checked
+// once against the engine in LibreOffice for every day x shift and month pick (0 differences, 0 errors); these tests pin
+// what the file holds for the day it opens on, and that the views keep the sheet's own formula.
+const fixture = (): TrackInputs =>
+  JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8"));
+const template = () => readFileSync(new URL("../../data/tracking/report-template.xlsx", import.meta.url));
+
+describe("report Excel file", async () => {
+  const inp = fixture(), all = ENG.logDays(inp), days = all.slice(0, 2);
+  const outs = days.flatMap((day) => SHIFTS.map((s) => ({ day, shift: s.engine, out: ENG.computeAll({ ...inp, rd: day, shift: s.engine }) })));
+  const newest = outs[0].out;
+  const runs = outs.map((o) => bookRun(o.day, o.shift, o.out));
+  const bytes = await reportBook({ template: template(), inp, runs, newest, allDays: all });
+  if (process.env.XL_OUT) writeFileSync(process.env.XL_OUT, bytes); // to open it, or check it in LibreOffice
+  const zip = await JSZip.loadAsync(bytes);
+  const part = async (p: string) => zip.file(p)!.async("string");
+  const sst = sharedStrings(await part("xl/sharedStrings.xml"));
+  const sheet = async (n: number) => new XSheet(await part(`xl/worksheets/sheet${n}.xml`));
+  const valueAt = (s: XSheet, r: number, c: number) => /<v>([\s\S]*?)<\/v>/.exec(s.cell(r, c) ?? "")?.[1];
+
+  it("checks every day x shift as the sheet's file: a failed check is caught (it goes in the file's name)", () => {
+    expect(runs.every((r) => r.checks > 0)).toBe(true);
+    expect(bookCheckFailed(runs)).toBe(false);
+    expect(bookCheckFailed([{ ...runs[0], failed: 1 }, ...runs.slice(1)])).toBe(true);
+  });
+
+  it("opens on the newest recorded day, whole day; the pickers list the month's days", async () => {
+    expect(dayText(all[0])).toBe("Tue 08-Dec-2026");
+    const dr = await sheet(3), lists = await sheet(16);
+    expect(cellText(dr.cell(1, 14), sst)).toBe("Tue 08-Dec-2026");
+    expect(cellText(dr.cell(1, 9), sst)).toBe("Shift: Day + Night");
+    expect([1, 2].map((r) => cellText(lists.cell(r, 2), sst))).toEqual(["Tue 08-Dec-2026", "Mon 07-Dec-2026"]);
+    expect(cellText(lists.cell(1, 3), sst)).toBe("Month: —");
+    expect(await part("xl/workbook.xml")).toContain('fullCalcOnLoad="1"');
+  });
+
+  it("stores every day x shift block, and the views show the newest day's numbers", async () => {
+    const ix = await sheet(15), parts = reportParts(newest);
+    const keys = [...ix.rows.keys()].filter((r) => r >= 2).map((r) => cellText(ix.cell(r, 1), sst)).filter(Boolean);
+    expect(keys).toContain("Tue 08-Dec-2026|Shift: Day + Night|DR");
+    expect(keys).toContain("Mon 07-Dec-2026|Shift: Night|SR");
+    expect(keys).toContain("Dec-2026|Shift: Day|DASH");
+    expect(keys.filter((k) => k.endsWith("|PC"))).toEqual(["Tue 08-Dec-2026|Shift: Day + Night|PC", "Mon 07-Dec-2026|Shift: Day + Night|PC"]); // whole-day views: first shift only
+    // Daily Report C14 = the Cutting x Core Frame figure, a link to its Sources block; the view's formula is shared from A12
+    const dr = await sheet(3), master = dr.cell(12, 1) ?? "", si = master.match(/si="(\d+)"/)?.[1];
+    expect(master).toContain(esc(viewFormula({ part: "DR", r0: 12, c0: 1, w: 26 }, 0).slice(1)));
+    expect(dr.cell(14, 3)).toContain(`<f t="shared" si="${si}"/>`);
+    expect(valueAt(dr, 14, 3)).toBe(String(linkShown(String(parts.DR[2][2]))));
+    expect(valueAt(dr, 14, 3)).toBe("21 units + 54 pcs");
+  });
+
+  it("Details and the plans hold the newest day's values, links to the tabs by name", async () => {
+    const det = await sheet(10), tx = await sheet(11), out = newest;
+    expect(det.maxRow).toBe(3 + out.det.rows.length);
+    expect(cellText(det.cell(5, 2), sst)).toBe("PF01/MO/49333");
+    expect(tx.cell(4, 8)).toContain("HYPERLINK(&quot;#Details!B5:L13&quot;,&quot;PF01/MO/49333&quot;)");
+    expect(cellText(tx.cell(1, 5), sst)).toBe("Transformers   ·   done up to Tue 08-Dec-2026");
+  });
+
+  it("carries no stale notes", async () => {
+    expect(Object.keys(zip.files).some((f) => /comments\d+\.xml$|vmlDrawing/.test(f))).toBe(false);
+  });
+}, 120_000);
