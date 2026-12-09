@@ -14,6 +14,7 @@ import { Alert, EmptyState, Kpi, KpiStrip, Ltr, SectionCard } from "@/components
 import { Tooltip } from "@/components/Tooltip";
 import { DayChips } from "@/components/plan/DayChips";
 import { GenerateNesting } from "@/components/plan/PlanExtras";
+import { PlanBatch } from "@/components/plan/PlanBatch";
 
 interface Shot { src: string; caption: string; block: NestBlock; layout: NestLayout }
 
@@ -45,6 +46,7 @@ export function PlanNesting({ path, run, onRun }: { path: string; /** The nestin
             <GenerateNesting path={path} className="btn btn-primary" run={run} onRun={onRun} />
           </div>
         </Alert>
+        <PlanBatch path={path} onRun={onRun} />
         <NestPreviewCard path={path} />
       </div>
     );
@@ -53,6 +55,7 @@ export function PlanNesting({ path, run, onRun }: { path: string; /** The nestin
 
   return (
     <div className="space-y-4">
+      <PlanBatch path={path} />
       <div className="card p-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
         <span className="inline-flex items-center gap-1.5" dir="ltr"><Cpu size={14} aria-hidden /><b className="text-foreground">Engine:</b> <Ltr>{n.engine ?? "—"}</Ltr></span>
         {n.true_shapes && <Badge tone="info">True shapes</Badge>}

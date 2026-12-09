@@ -115,7 +115,7 @@ def _nest_block(R, SW, SH, method, edge, lib=None):
         h = _solve(lib, R, SW, SH, edge); sig = N._gsig(R)
         if mode == 'hybrid': return h, 'hybrid'
         s = dict(nest_mode=mode, repeat_extra_max=m['repeat_extra_max'] or '0', cut_path='off',
-                 sheet_limit='none')                                    # repeat vs hybrid by the build's own rule (D163 / D180)
+                 sheet_limit='none', batch_forced=NM.batch_forced(R.to_dict('records')))   # repeat vs hybrid by the build's own rule (D163 / D180 / D211)
         base = dict(name='hybrid', sheets=len(h), programs=len({sig(b) for b in h}), net_mm=None, bins=h)
         c, _ = NM.choose(base, _repeat_layouts(lib, R, SW, SH, edge, NM.search_opts(s, len(h))), s)
         return c['bins'], ('hybrid' if c is base else 'repeat')

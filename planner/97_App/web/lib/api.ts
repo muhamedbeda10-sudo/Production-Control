@@ -232,6 +232,16 @@ export interface CapResource {
   load: number; capacity: number; util: number | null; peak_day: string | null; peak_util: number | null; over_days: number; no_capacity?: boolean;
 }
 export interface CapCell { day: string; resource: string; load: number; capacity: number | null; util: number | null; no_capacity?: boolean }
+/** D211 batch per model: one model's options of K (units cut together on every thickness) */
+export interface BatchOption { k: number; sheets: number; sheet_area_m2: number; util_pct: number; scrap_pct: number; programs: number }
+export interface BatchModel {
+  model: string; units: number; best_k: number | null; picked: number | null; used_k: number | null; options: BatchOption[];
+  /** each thickness its own kit size (the rule before D211), for comparison */
+  today: { sheets: number; util_pct: number; scrap_pct: number; programs: number };
+}
+export interface BatchSplit { model: string; assy: string; units: number; days: string[] }
+export type PlanBatch = { available: false } | { available: true; models: BatchModel[]; split: BatchSplit[]; moved_sets: number; nested: boolean };
+
 export interface PlanCapacity {
   days: string[]; dates: Record<string, string | null>; resources: CapResource[]; cells: CapCell[]; notes: string[];
   bottleneck: { resource: string; name: string; day: string; util: number | null } | null;
@@ -345,6 +355,9 @@ export const api = {
     post<{ run_id: string; folder: string }>("/api/plan/nest", { path, nest_settings: nest_settings ?? null, nest_method, days: days ?? null }),
   planNestPreview: (path: string) => call<NestPreview>(`/api/plan/nest_preview?path=${q(path)}`),
   drawNestPreview: (path: string) => post<{ redrawn: boolean; sheets?: number }>("/api/plan/nest_preview/draw", { path }),
+  planBatch: (path: string) => call<PlanBatch>(`/api/plan/batch?path=${q(path)}`),
+  /** D211 Beda's batch sizes {model: K} (0 = back to the best): the same plan is built again with them */
+  rebatch: (path: string, picks: Record<string, number>) => post<{ run_id: string; folder: string }>("/api/plan/batch", { path, picks }),
   planCapacity: (path: string) => call<PlanCapacity>(`/api/plan/capacity?path=${q(path)}`),
   planActuals: (path: string) => call<Actuals>(`/api/plan/actuals?path=${q(path)}&live=1`),
   saveActuals: (path: string, cuts: ActualCut[]) => post<{ updated: number; open_units: Record<Assy, number> }>("/api/plan/actuals", { path, cuts }),

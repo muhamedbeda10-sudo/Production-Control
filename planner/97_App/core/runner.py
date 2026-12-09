@@ -681,7 +681,7 @@ def status():
 
 def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced', tracker_id=None, scenario=None,
           nest_vals=None, db_conn=None, lead_days=4, sheet=None, per_day_units=None, snapshot_from=None,
-          plan_method=None, nest_method=None, build_days=None, manual_days=None):
+          plan_method=None, nest_method=None, build_days=None, manual_days=None, batch_picks=None):
     """mode 'auto' (default in the app) = the scheduler decides the days (delivery dates / complete sets / sheet use,
     Beda 02-12 11:35); 'sets' / 'sheets' = the fixed per-day split of the demand-file runner. snapshot_from = the
     preview folder whose backlog files and pinned scheduler this build reuses (Generate nesting)."""
@@ -795,6 +795,7 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
         if nesting and not os.environ.get('NEST_CACHE'):
             os.makedirs(NEST_CACHE_DIR, exist_ok=True); env['NEST_CACHE'] = NEST_CACHE_DIR   # D082 shared by every build
         env['NEST_METHOD'] = nest_method               # D081: the preview build's rough nest uses the same method
+        env.update(_batch_setup(folder, snapshot_from, batch_picks))    # D211 batch per model
         if mode == 'sheets':
             env['SHEETS_PER_DAY'] = str(per_day)
         from . import nest_settings
@@ -804,7 +805,7 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
                        runner_source=os.path.relpath(src_dir, cfg['library_root']), created=now.isoformat(timespec='seconds'),
                        demand_id=did, lead_days=lead_days, sheet=sheet, per_day_units=per_day_units, nest_vals=nest_vals,
                        plan_method=plan_method, nest_method=nest_method, nest_env=nenv if nesting else None, build_days=build_days,
-                       manual_days=SP.get('manual_days') if mode == 'auto' else None,
+                       manual_days=SP.get('manual_days') if mode == 'auto' else None, batch_picks=batch_picks or None,
                        snapshot_from=os.path.relpath(snapshot_from, cfg['library_root']) if snapshot_from else None),
                   open(os.path.join(folder, 'app_run_params.json'), 'w', encoding='utf-8', newline='\n'), indent=1, ensure_ascii=False)
         # rolling carry-over (Beda 03-12): open units of older plans. A failure stops the build (a plan without its
@@ -998,7 +999,68 @@ def nest_existing(cfg, rel, db_conn=None, nest_vals=None, nest_method=None, days
                  p.get('weights') or 'balanced', p.get('tracker'), p.get('scenario'), nest_vals or p.get('nest_vals'), db_conn,
                  p.get('lead_days', 4), p.get('sheet'), p.get('per_day_units'), snapshot_from=os.path.dirname(xl),
                  plan_method=p.get('plan_method'), nest_method=nest_method or p.get('nest_method'),
-                 manual_days=p.get('manual_days'), build_days=_nest_days(os.path.dirname(xl), p.get('build_days'), days))
+                 manual_days=p.get('manual_days'), build_days=_nest_days(os.path.dirname(xl), p.get('build_days'), days),
+                 batch_picks=p.get('batch_picks'))
+
+
+# ---------------- D211 batch per model ----------------
+def _batch_env(folder):
+    """the env of an engine process on a plan folder: its batch size per model (batch_k.json, D211) when it has one"""
+    f = os.path.join(folder, 'batch_k.json')
+    return {'NEST_BATCH_K': open(f, encoding='utf-8').read()} if os.path.exists(f) else {}
+
+
+def _batch_setup(folder, snapshot_from, picks):
+    """D211: a new build of a plan (Generate nesting, new batch picks) reuses its batch study (same inputs); a plan made
+    before D211 (no study) is built again without batches, as it was. picks {model: K} -> batch_picks.json. -> env."""
+    if picks: json.dump({str(m): int(k) for m, k in picks.items()}, open(os.path.join(folder, 'batch_picks.json'), 'w', encoding='utf-8', newline='\n'))
+    if not snapshot_from: return {}
+    f = os.path.join(snapshot_from, 'batch_study.json')
+    if not os.path.exists(f): return {'BATCH_STUDY': '0'}
+    shutil.copy(f, os.path.join(folder, 'batch_study.json'))
+    return {}
+
+
+def plan_batch(cfg, rel):
+    """D211 the plan's batch study: per model the options of K (sheets, utilization, scrap, programs), the best K, Beda's
+    pick and the K the plan was built with; what the scheduler could not put on one day."""
+    folder = os.path.dirname(plan_file(cfg, rel))
+    f = os.path.join(folder, 'batch_study.json')
+    if not os.path.exists(f): return dict(available=False)
+    rd = lambda n: json.load(open(os.path.join(folder, n), encoding='utf-8')) if os.path.exists(os.path.join(folder, n)) else {}
+    st, picks, used = rd('batch_study.json'), rd('batch_picks.json'), rd('batch_k.json')
+    rep = (_schedule_report(folder) or {}).get('batch') or {}
+    models = [dict(model=m, units=r['units'], best_k=r['best_k'], picked=picks.get(m), used_k=used.get(m),
+                   options=[{k: o[k] for k in ('k', 'sheets', 'sheet_area_m2', 'util_pct', 'scrap_pct', 'programs')} for o in r['options']],
+                   today={k: r['today'][k] for k in ('sheets', 'util_pct', 'scrap_pct', 'programs')}) for m, r in st.items()]
+    nested = bool(json.load(open(os.path.join(folder, 'app_run_params.json'), encoding='utf-8')).get('nesting')) \
+        if os.path.exists(os.path.join(folder, 'app_run_params.json')) else False
+    return dict(available=True, models=models, split=rep.get('split') or [], moved_sets=rep.get('moved_sets', 0), nested=nested)
+
+
+def rebatch(cfg, rel, picks):
+    """D211: Beda's batch sizes {model: K} (0 / empty = back to the best K) -> the same plan built again (no nesting) with
+    them: same demand, days, method and backlog; the new plan is a new folder, as every build."""
+    xl = plan_file(cfg, rel); folder = os.path.dirname(xl)
+    pj = os.path.join(folder, 'app_run_params.json')
+    if not os.path.exists(pj) or not os.path.exists(os.path.join(folder, 'batch_study.json')):
+        raise ValueError('This plan has no batch study; build it again from New plan')
+    p = json.load(open(pj, encoding='utf-8'))
+    if p.get('nesting'): raise ValueError('Pick the batch sizes on the plan before its nesting')
+    st = json.load(open(os.path.join(folder, 'batch_study.json'), encoding='utf-8'))
+    clean = {}
+    for m, k in (picks or {}).items():
+        if m not in st: raise ValueError(f'{m} is not a model of this plan')
+        try: k = int(k)
+        except (TypeError, ValueError): raise ValueError(f'{m}: the batch size must be a whole number')
+        if k < 0 or k > max(st[m]['units'], 1): raise ValueError(f'{m}: the batch size must be 1 to {st[m]["units"]} (0 = the best)')
+        if k: clean[m] = k
+    return start(cfg, p['demand_id'], p.get('mode') or 'auto', p.get('per_day'), p['start_date'], p.get('priority_first') or [], False,
+                 p.get('weights') or 'balanced', p.get('tracker'), p.get('scenario'), p.get('nest_vals'), None,
+                 p.get('lead_days', 4), p.get('sheet'), p.get('per_day_units'), snapshot_from=folder,
+                 plan_method=p.get('plan_method'), nest_method=p.get('nest_method'),
+                 manual_days=p.get('manual_days'), build_days=_nest_days(folder, p.get('build_days'), None),
+                 batch_picks=clean)
 
 
 def _plan_is_all(folder, pv):
@@ -1082,7 +1144,8 @@ def redraw_nest_preview(cfg, rel):
         script = os.path.join(cfg['engine_dir'], 'plan_build', 'plan', 'nest_preview.py')
         try:
             r = subprocess.run([cfg['python'], script, os.path.join(pl, 'L_rates.pkl'), os.path.join(pl, 'sched.json'), old['method'], tmp],
-                               cwd=pl, capture_output=True, text=True, timeout=900, env=engine_env(CL_ROOT=cfg['library_root']),
+                               cwd=pl, capture_output=True, text=True, timeout=900,
+                               env=engine_env(CL_ROOT=cfg['library_root'], **_batch_env(folder)),
                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except subprocess.TimeoutExpired:
             raise RuntimeError('Drawing the sheets took more than 15 minutes and was stopped')

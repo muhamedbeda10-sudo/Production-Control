@@ -711,9 +711,54 @@ def week_report(P, days):
                 fits_in_week=bool(last is None or last <= P.week_end))
 
 
+def batch_days(P, days, batch):
+    """D211 batch per model (Beda 09-12): the units of a model with a batch size K are cut in whole batches of K on one
+    day, on every thickness, so a batch closes K complete units. After the plan is filled, the model's sets of one
+    assembly kind (in day order, then set order) go in chunks of K units (the last chunk = what is left), and each chunk is
+    moved onto one day of its own sets: the earliest one with free room for the whole chunk (the day units per assembly,
+    D074). A set is never moved past its latest feasible day (method) or its due date, nor across the week end, and no other
+    set is moved, so the method's plan and its rules stay as they were. A chunk that fits no day stays split (reported).
+    -> (days, report dict(batch_k, moved_sets, split [{model, assy, units, days}]))."""
+    if not batch: return days, None
+    where = {s: d for d, ss in enumerate(days) for s in ss}
+    use = [[sum(1 for s in ss if a in P.SA[s]) for a in ASSY] for ss in days]
+    inweek = lambda d: P.week_end is None or P.dates[d] <= P.week_end
+    groups = defaultdict(list)
+    for s in sorted(where, key=lambda s: (where[s], s)):
+        m = P.S[s]['model']
+        if batch.get(m): groups[(m, P.SA[s], inweek(where[s]))].append(s)
+
+    def may(s, d):                       # s may be cut on day d: room checked by the caller
+        if not P.allowed(s, d): return False
+        if d <= where[s]: return True    # earlier: never later than before
+        if P.method: return s not in P.late_set and d <= P.LF[s]
+        return all(late_days(due, P.dates[d]) == 0 for due in P.S[s]['due'].values())
+
+    moved, split = 0, []
+    for (m, sa, _), ss in sorted(groups.items(), key=lambda g: (g[0][0], g[0][1], not g[0][2])):
+        K = int(batch[m])
+        for c in range(0, len(ss), K):
+            ch = ss[c:c + K]; ds = sorted({where[s] for s in ch})
+            if len(ds) == 1: continue
+            for d in ds:
+                mv = [s for s in ch if where[s] != d]; U = P.day_units(d)
+                if any(use[d][ASSY.index(a)] + len(mv) > U[a] for a in sa) or not all(may(s, d) for s in mv): continue
+                for s in mv:
+                    for a in sa: use[where[s]][ASSY.index(a)] -= 1; use[d][ASSY.index(a)] += 1
+                    where[s] = d
+                moved += len(mv); break
+            else:
+                split.append(dict(model=m, assy='+'.join(sa), units=len(ch), days=[label(P.dates[d]) for d in ds]))
+    out = [[] for _ in days]
+    for d, ss in enumerate(days):
+        for s in ss: out[where[s]].append(s)
+    while out and not out[-1]: out.pop()
+    return out, dict(batch_k=dict(sorted(batch.items())), moved_sets=moved, split=split)
+
+
 def solve(orders, need, rate, start, weights, priority_first=(), cap=None, shortage=None, mo_of=lambda m, s: '-', log=print,
           lead_days=LEAD_DAYS, per_day_units=None, workers=None, week_end=None, week_priority='backlog_first', cb_own=True,
-          plan_method=None, manual_days=None):
+          plan_method=None, manual_days=None, batch=None):
     if plan_method == 'manual':          # D190: Beda's own layout, checked and reported like a method's plan (manual.py)
         import manual
         return manual.solve_manual(orders, need, rate, start, weights, priority_first, cap, shortage, mo_of, log, lead_days,
@@ -723,10 +768,11 @@ def solve(orders, need, rate, start, weights, priority_first=(), cap=None, short
     P = Problem(sets, vec, start, weights, cap, shortage, per_day_units=per_day_units, week_end=week_end, week_priority=week_priority,
                 method=plan_method)
     res = optimise(P, log, workers)
-    days = res['days']
+    days, brep = batch_days(P, res['days'], batch)            # D211: whole batches of a model on one day
     hard_checks(P, days)
-    rep = report(P, days, orders, res['obj'], mo_of)
+    rep = report(P, days, orders, P.objectives(days) if brep else res['obj'], mo_of)
     rep.update(seed=res['seed'], score=round(res['score'], 4), weights=list(weights))
+    if brep: rep['batch'] = brep
     # check: every open unit planned exactly once
     got = defaultdict(int)
     for v in rep['sched'].values():
@@ -849,6 +895,7 @@ def capacity_of(P):
     return dict(per_day_units=per_day_units_of(P.get('per_day_units')), week_end=week_end_of(P),
                 week_priority=P.get('week_priority') or 'backlog_first', cb_own=bool(P.get('cb_own_days', True)),
                 plan_method=P.get('plan_method') or None,
+                **({'batch': {str(m): int(k) for m, k in P['batch_k'].items() if int(k) >= 1}} if P.get('batch_k') and P.get('plan_method') != 'manual' else {}),   # D211
                 **({'manual_days': P.get('manual_days') or {}} if P.get('plan_method') == 'manual' else {}))   # D190
 
 

@@ -470,7 +470,9 @@ def _repeat(lib, d, R, SW, SH, edge, bins):
     except NM.NestTimeout:                       # D168: a kit that timed out may have won on an idle PC: no load-dependent
         cands = []                               # choice, the hybrid layout is kept and the block is flagged (-> Review)
         flag = 'Nestbolt safety time limit in the kit search (D168): repeat layouts dropped, re-run on an idle PC'
-    c, why = NM.choose(base, cands, dict(NSET, issue_cap=cap) if cap is not None else NSET)
+    s = dict(NSET, batch_forced=NM.batch_forced(R.to_dict('records')))         # D211: a block of batch models keeps the batch
+    if cap is not None: s['issue_cap'] = cap
+    c, why = NM.choose(base, cands, s)
     note = why or ('hybrid (kit search voided, D168)' if flag else 'hybrid' if cands else 'hybrid (no whole units to repeat)')
     if err: note += ' [' + '; '.join(err) + ']'
     ch = dict(layout=c['name'], sheets=c['sheets'], programs=c['programs'], sheets_hybrid=base['sheets'], programs_hybrid=base['programs'],

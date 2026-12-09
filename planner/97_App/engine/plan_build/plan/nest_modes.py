@@ -224,6 +224,31 @@ def _types(rows, area=None):
     return sorted(T, key=lambda t: (-t['units'] * t['ua'], t['model'])), total(P['rest'])
 
 
+def batch_k(env=None):
+    """D211 batch per model: {model: K} the build applies (env NEST_BATCH_K, JSON, written by the build from batch_study:
+    Beda's pick, else the best K). A model in it is cut in kits of exactly K units on every block, never another K."""
+    v = (env if env is not None else os.environ).get('NEST_BATCH_K') or ''
+    if not v.strip(): return {}
+    d = json.loads(v)
+    return {str(m): int(k) for m, k in d.items() if int(k) >= 1}
+
+
+def batch_of(t, batch):
+    """D211: the batch size K of a unit type (dict model, units) when its model has one and the block holds at least one
+    whole batch of it, else None (fewer units than K = the model's last part batch: today's kit size)."""
+    k = batch.get(t['model'])
+    return k if k and t['units'] >= k else None
+
+
+def batch_forced(rows, batch=None):
+    """D211: every whole-unit type of the block is a model with a batch size and at least one whole batch -> its batch
+    layout is cut, not the hybrid (the batch is the model's own choice, made on all its thicknesses at once)."""
+    batch = batch_k() if batch is None else batch
+    if not batch: return False
+    T = _types(rows)[0]
+    return bool(T) and all(batch_of(t, batch) for t in T)
+
+
 def kit_plan(rows, sheet_area, ks=(BEST,), area=None, tries=KIT_TRIES, always=(), spares=True):
     """D163: the repeat layouts to nest for a block, in order -> (main unit type or None, [(k for plan_repeat, K main)]).
     ks = repeat_ks of the mode: fixed K (unit_repeat_1 / _2) -> those K for every unit type; (BEST,) -> the main unit
@@ -235,10 +260,14 @@ def kit_plan(rows, sheet_area, ks=(BEST,), area=None, tries=KIT_TRIES, always=()
     if tuple(ks) != (BEST,): return None, [(k, k) for k in ks]
     T, loose = _types(rows, area)
     if not T: return None, []
-    kmap = {t['model']: kit_sizes(t['ua'], t['units'], sheet_area)[0][1] for t in reversed(T)}
+    batch = batch_k()
+    kmap = {t['model']: batch_of(t, batch) or kit_sizes(t['ua'], t['units'], sheet_area)[0][1] for t in reversed(T)}
     known = loose is not None and all(t['ua'] > 0 for t in T[1:])
     first = [k for _, k in kit_sizes(T[0]['ua'], T[0]['units'], sheet_area)][:tries]
+    kb = batch_of(T[0], batch)
+    if kb: first = [kb]                                            # D211: the model's batch size, no search
     main = dict(T[0], rest=loose + sum(t['units'] * t['ua'] for t in T[1:]) if known else None, first=first)
+    if kb: return main, [(kmap, kb)]
     mk = [k for _, k in kit_sizes(main['ua'], main['units'], sheet_area, spares=True)] if spares else first
     return main, [(dict(kmap, **{main['model']: k}), k) for k in mk] + [(k, k) for k in always if spares or k not in mk]
 
@@ -378,6 +407,9 @@ def choose(base, cands, s):
             c = min(fit, key=lambda c: (c['sheets'], c['programs'], c['name']))
             return c, f"zero_extra: {c['name']} keeps the issue {cap} ({c['sheets']} sheets; hybrid needs {base['sheets']})"
     if mode == 'hybrid' or not cands: return base, ''
+    if s.get('batch_forced'):                    # D211: the models' batch sizes, chosen on all their thicknesses at once
+        c = cands[0]
+        return c, f"batch per model: {c['name']} {c['sheets']} sheets / {c['programs']} programs (hybrid {base['sheets']} / {base['programs']}, D211)"
     ok = [c for c in cands if limit_ok(c['sheets'], base['sheets'], s['sheet_limit'])]
     if mode != 'hybrid_repeat':                  # unit_repeat_*, repeat_first: the repeat layout first
         if not ok: return base, f"{mode}: over sheet_limit {s['sheet_limit']} ({cands[0]['sheets']} vs hybrid {base['sheets']}), hybrid kept"
