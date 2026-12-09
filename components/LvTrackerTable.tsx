@@ -9,7 +9,8 @@ import Link from "next/link";
 import { X, Check, ChevronRight, Circle, CircleDot, CornerDownRight, Pause, PencilLine, PencilRuler, Play, RotateCcw, History, Search, Star, EyeOff } from "lucide-react";
 import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
 import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
+import { TableExport } from "@/components/TableExport";
 import { STAGE_ICON } from "@/components/icons";
 import { useClosedRows } from "@/components/useSetParam";
 import { Num, Soi } from "@/components/ui";
@@ -697,12 +698,10 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
       {head}
       <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
-      <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0}
+      <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0} exportHere={false}
         head={<><LineSwitch /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG / SEC…" settle />{barTools}</>}
       >
         <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
-        {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
-        {families.length > 1 && <SelectFilter label="Plan" value={family} onChange={(v) => { setFamily(v); setProduct(""); }} options={families.map((f) => ({ value: f || "PNL", label: LV_FAMILY_LABEL[f] }))} />}
         {products.length > 1 && <SelectFilter label="Product" value={product} onChange={setProduct} options={products.map((p) => ({ value: p, label: p }))} />}
         {/* the Dept filter: the picked stages' columns and cards only, Closed one more pick */}
         <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
@@ -722,7 +721,13 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
             ? `Hide finished — leave out the orders through ${picked.map((st) => LV_STAGE_LABEL[st]).join(" and ")} in full`
             : "Hide finished — leave out the orders painted in full. Pick a stage to hide what it has finished"}
         />
-        <FilterSelect label="Drawing" value={prepFilter} onChange={(v) => setPrepFilter(v)} title="The orders whose BOM's drawing & nesting is at this mark" options={prepFilterOptions(prepCounts)} />
+        {/* the filters used now and then, and the table's export, behind one chip (Beda 09-12: one clean bar) */}
+        <MoreFilters active={(week ? 1 : 0) + (family ? 1 : 0) + (prepFilter ? 1 : 0)}>
+          {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
+          {families.length > 1 && <SelectFilter label="Plan" value={family} onChange={(v) => { setFamily(v); setProduct(""); }} options={families.map((f) => ({ value: f || "PNL", label: LV_FAMILY_LABEL[f] }))} />}
+          <FilterSelect label="Drawing" value={prepFilter} onChange={(v) => setPrepFilter(v)} title="The orders whose BOM's drawing & nesting is at this mark" options={prepFilterOptions(prepCounts)} />
+          <span className="flex items-center gap-2 text-sm"><span className="filter-label">Export the table</span><TableExport /></span>
+        </MoreFilters>
         <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, { value: "hold", label: `On hold (${rows.filter((r) => r.hold.onHold).length})` }, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
         {msg && <span role="status" className={`text-xs font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</span>}
       </FilterBar>

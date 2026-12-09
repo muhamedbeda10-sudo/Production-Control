@@ -23,7 +23,8 @@ import { LineSwitch } from "@/components/LineSwitch";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { PrintScope } from "@/components/PrintHeader";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
+import { TableExport } from "@/components/TableExport";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, floorRecordedWords, stageValue, trackerStagesFor, deptLabel, type Item, type Dept, type TrackerStage } from "@/lib/domain/constants";
@@ -666,6 +667,7 @@ export function MasterTrackerTable({
         onReset={resetFilters}
         showReset={false}
         hasActive={hasActive}
+        exportHere={false}
         head={
           <>
             <LineSwitch />
@@ -685,7 +687,6 @@ export function MasterTrackerTable({
             ...(hasNoMonth ? [{ value: "—", label: "No month" }] : []),
           ]}
         />
-        {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
         {/* multi-pick dept toggle: show only the ticked stages' columns */}
         <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
           <span className="filter-label max-sm:hidden">Dept</span>
@@ -705,32 +706,38 @@ export function MasterTrackerTable({
             ? `Hide finished — leave out the orders done at ${madeStages.map(deptLabel).join(" and ")} in full`
             : "Hide finished — leave out the orders finished in full (painted; the core frame shot blasted). Pick a department to hide what it has finished"}
         />
-        {seeMaterial && <div className="col-span-full flex min-w-0 items-center gap-1.5 text-sm sm:col-span-1">
-          <div className="flex flex-wrap gap-1">
-            {(["ok", "partial", "missing"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => toggleMat(m)}
-                aria-pressed={matPicked.has(m)}
-                // the brick keeps its own colour, so a picked one is marked by its frame, not a fill
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold transition-colors hover:border-brand ${matPicked.has(m) ? "border-brand bg-brand-light ring-1 ring-brand" : "bg-surface"}`}
-                title={`Show only the orders with ${MARK_WORDS[m]} — pick one or more`}
-                aria-label={`Material: ${MARK_WORDS[m]} (${matCounts[m]})`}
-              >
-                <MaterialBrick state={m} />
-                <span className="tabnum">{matCounts[m]}</span>
-              </button>
-            ))}
-          </div>
-        </div>}
-        <FilterSelect
-          label="Drawing"
-          value={prepFilter}
-          onChange={(v) => setPrepFilter(v)}
-          title="The orders whose BOM's drawing & nesting is at this mark"
-          options={prepFilterOptions(prepCounts)}
-        />
+        {/* the filters used now and then, and the table's export, behind one chip (Beda 09-12: one clean bar) */}
+        <MoreFilters active={(week ? 1 : 0) + matPicked.size + (prepFilter ? 1 : 0)}>
+          {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
+          {seeMaterial && <div className="flex min-w-0 items-center gap-1.5 text-sm">
+            <span className="filter-label">Material</span>
+            <div className="flex flex-wrap gap-1">
+              {(["ok", "partial", "missing"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => toggleMat(m)}
+                  aria-pressed={matPicked.has(m)}
+                  // the brick keeps its own colour, so a picked one is marked by its frame, not a fill
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold transition-colors hover:border-brand ${matPicked.has(m) ? "border-brand bg-brand-light ring-1 ring-brand" : "bg-surface"}`}
+                  title={`Show only the orders with ${MARK_WORDS[m]} — pick one or more`}
+                  aria-label={`Material: ${MARK_WORDS[m]} (${matCounts[m]})`}
+                >
+                  <MaterialBrick state={m} />
+                  <span className="tabnum">{matCounts[m]}</span>
+                </button>
+              ))}
+            </div>
+          </div>}
+          <FilterSelect
+            label="Drawing"
+            value={prepFilter}
+            onChange={(v) => setPrepFilter(v)}
+            title="The orders whose BOM's drawing & nesting is at this mark"
+            options={prepFilterOptions(prepCounts)}
+          />
+          <span className="flex items-center gap-2 text-sm"><span className="filter-label">Export the table</span><TableExport /></span>
+        </MoreFilters>
         <FilterSelect
           label="Status"
           value={status || "open"}
