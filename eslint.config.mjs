@@ -23,6 +23,10 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "lib/server/ai/schemaText.generated.ts",
+    // the planning sheet's Engine.gs, copied verbatim (scripts/tracking-engine-copy.mjs)
+    "lib/tracking/engine.js", "lib/tracking/notes.js",
+    // the planner (Python + its own Next.js screens) has its own tooling
+    "planner/**",
   ]),
 ]);
 

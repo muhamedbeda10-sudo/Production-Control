@@ -6,7 +6,7 @@ title ATC - local run
 rem ==========================================================================
 rem  The whole app on this Windows computer, no Docker, no admin rights:
 rem  Production-Control (http://localhost:3000) + its PostgreSQL (portable)
-rem  + Planning (repo planning-, opened at http://localhost:3000/planning/
+rem  + Planning (this repo's planner folder, opened at http://localhost:3000/planning/
 rem  behind this app's sign-in). Paths: local-config.bat (made on first run).
 rem ==========================================================================
 if not exist "local-config.bat" (
@@ -17,7 +17,6 @@ if not exist "local-config.bat" (
     echo set "PG_BIN=%%ATC_ROOT%%\tools\pgsql\bin"
     echo set "PG_DATA=%%ATC_ROOT%%\data\pg"
     echo set "PG_PORT=5432"
-    echo set "PLANNER_DIR=%%ATC_ROOT%%\planning"
     echo set "PLANNER_PORT=8765"
   )
   echo Made local-config.bat with the default paths.
@@ -31,7 +30,12 @@ rem the owner's sign-in: asked once, kept in local-config.bat
 if not defined OWNER_EMAIL set /p "OWNER_EMAIL=The owner's email (your sign-in to the app): "
 if not defined OWNER_EMAIL ( echo [ERROR] No owner email - put it in local-config.bat: set "OWNER_EMAIL=you@company.com" & pause & exit /b 1 )
 findstr /c:"OWNER_EMAIL=%OWNER_EMAIL%" "%~dp0local-config.bat" >nul 2>nul || >> "%~dp0local-config.bat" echo set "OWNER_EMAIL=%OWNER_EMAIL%"
-if not exist "%PLANNER_DIR%\97_App\app.py" if exist "%ATC_ROOT%\planning-\97_App\app.py" set "PLANNER_DIR=%ATC_ROOT%\planning-"
+rem the planner is this repo's planner\ folder since 09-12 (D206). PLANNER_DIR in an older
+rem local-config.bat names the old separate clone: its local data is copied over once, after
+rem the step below has stopped the old planner (:copy_old_planner_data at the end)
+set "OLD_PLANNER_DIR=%PLANNER_DIR%"
+if not exist "%OLD_PLANNER_DIR%\97_App\data\atc.db" set "OLD_PLANNER_DIR=%ATC_ROOT%\planning-"
+set "PLANNER_DIR=%~dp0planner"
 
 echo ============================================
 echo   ATC Production Control + Planning (local)
@@ -40,7 +44,7 @@ echo ============================================
 
 where node >nul 2>nul || ( echo [ERROR] Node.js is missing - install Node.js LTS from https://nodejs.org & pause & exit /b 1 )
 if not exist "%PG_BIN%\pg_ctl.exe" ( echo [ERROR] PostgreSQL not found in %PG_BIN% - unzip the PostgreSQL 16 binaries there, or fix PG_BIN in local-config.bat & pause & exit /b 1 )
-if not exist "%PLANNER_DIR%\97_App\app.py" ( echo [ERROR] Planning not found in %PLANNER_DIR% - clone https://github.com/muhamedbeda10-sudo/planning-.git there, or fix PLANNER_DIR in local-config.bat & pause & exit /b 1 )
+if not exist "%PLANNER_DIR%\97_App\app.py" ( echo [ERROR] Planning not found in %PLANNER_DIR% - pull the latest code of this repo (the planner is its planner folder) & pause & exit /b 1 )
 
 echo [1/8] Latest code from GitHub...
 rem  a run left from before (its window closed, its server still up) is stopped
@@ -51,8 +55,10 @@ set "PLANNER_BUSY="
 if exist "%~dp0scripts\stop-local.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\stop-local.ps1" -PlannerPort %PLANNER_PORT% >nul
 if errorlevel 2 set "PLANNER_BUSY=1"
 if defined PLANNER_BUSY echo Planning is already running and building a plan - kept as it is.
-git pull --ff-only
-if not defined PLANNER_BUSY git -C "%PLANNER_DIR%" pull --ff-only
+rem  a busy planner runs from planner\: its code and library stay as they are this run
+if defined PLANNER_BUSY echo The code is not pulled this run - run this again once the plan is built.
+if not defined PLANNER_BUSY git pull --ff-only
+if not defined PLANNER_BUSY if not exist "%PLANNER_DIR%\97_App\data\atc.db" if exist "%OLD_PLANNER_DIR%\97_App\data\atc.db" call :copy_old_planner_data
 
 echo [2/8] Database (PostgreSQL on port %PG_PORT%)...
 if not exist "%PG_DATA%\PG_VERSION" (
@@ -99,15 +105,18 @@ if not "%LOCKHASH%"=="%OLDHASH%" (
 
 echo [5/8] Database tables (migrations)...
 call npx prisma migrate deploy || ( echo [ERROR] migrations failed & pause & exit /b 1 )
+rem the client follows the schema even when the packages did not change (npm ci skipped)
+call npx prisma generate || ( echo [ERROR] prisma generate failed & pause & exit /b 1 )
 
 echo [6/8] Build (only when the code changed)...
-for /f %%c in ('git rev-parse HEAD') do set "HEAD=%%c"
+rem  the last commit outside planner\ (a planner-only change needs no app build)
+for /f %%c in ('git log -1 --format^=%%H -- . ":!planner"') do set "APP_COMMIT=%%c"
 set "BUILT="
 if exist ".next\.built-commit" set /p BUILT=<".next\.built-commit"
 if not exist ".next\BUILD_ID" set "BUILT="
-if not "%HEAD%"=="%BUILT%" (
+if not "%APP_COMMIT%"=="%BUILT%" (
   call npm run build || ( echo [ERROR] build failed & pause & exit /b 1 )
-  > ".next\.built-commit" echo %HEAD%
+  > ".next\.built-commit" echo %APP_COMMIT%
 )
 
 echo [7/8] The owner account...
@@ -151,3 +160,10 @@ echo.
 echo Running: http://localhost:3000  - Planning is the first entry of the menu.
 echo Sign in with owner-login.txt. To stop everything: stop-local.bat (the data stays).
 pause
+exit /b 0
+
+:copy_old_planner_data
+rem the old clone's library database, plans and backups; only files planner\ does not have yet
+echo Planning: copying its local data from "%OLD_PLANNER_DIR%" ...
+for %%d in ("97_App\data" 90_Plans 98_Backup) do if exist "%OLD_PLANNER_DIR%\%%~d" robocopy "%OLD_PLANNER_DIR%\%%~d" "%PLANNER_DIR%\%%~d" /E /XC /XN /XO /NFL /NDL /NJH /NJS >nul
+exit /b 0

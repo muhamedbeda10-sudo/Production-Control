@@ -4,7 +4,7 @@ import "server-only";
 // Its tools (lib/server/ai/tools/planner.ts) read the planner and RUN its
 // comparisons and previews; its proposals (plannerActions.ts) build and accept
 // a plan once the person approves the card; the plant's planning rules below are the
-// project's decisions (Planning- repo 00_README.md, 01_Decisions_Log.csv).
+// project's decisions (planner/00_README.md, planner/01_Decisions_Log.csv).
 
 export const PLANNER_GUIDE = `The cutting planner (transformers, Fabrication) — what it is
 - The planner builds the weekly CUTTING plan of the transformer parts (CF core frame, TC top cover, TN tank, CB cable box) from the week's plan in Orders, then nests the parts on sheets for the lasers. Its rules are fixed in code — same inputs, same plan. You never change a rule; you run the planner and read what it gives.

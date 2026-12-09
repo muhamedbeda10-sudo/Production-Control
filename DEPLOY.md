@@ -7,7 +7,7 @@
 > أول جزء تحت هو تشغيل نسخة على جهاز (localhost)، بقاعدة PostgreSQL يشير إليها `DATABASE_URL` و`DIRECT_URL` في `.env`.
 
 ## Local run — the whole app on one Windows computer (no Docker, no admin)
-Production-Control + its PostgreSQL + Planning (repo `planning-`): one address, http://localhost:3000, one sign-in. Planning opens at http://localhost:3000/planning/ (the first entry of the menu) — the planner itself listens on 127.0.0.1:8765 only.
+Production-Control + its PostgreSQL + Planning (this repo's `planner/` folder, D206): one address, http://localhost:3000, one sign-in. Planning opens at http://localhost:3000/planning/ (the first entry of the menu) — the planner itself listens on 127.0.0.1:8765 only.
 
 What the computer needs (no admin rights):
 - **Node.js** LTS (22 or newer) and **Git for Windows**.
@@ -16,17 +16,18 @@ What the computer needs (no admin rights):
 
 Folders (the defaults; change them in `local-config.bat`, made on the first run):
 ```
-D:\BEDA\Production-Control     this repo
-D:\BEDA\planning               git clone https://github.com/muhamedbeda10-sudo/planning-.git planning
+D:\BEDA\Production-Control     this repo (the planner is its planner\ folder)
 D:\BEDA\tools\pgsql\bin        pg_ctl.exe, initdb.exe, psql.exe ...
 D:\BEDA\tools\LibreOffice      optional: LibreOffice unzipped here (program\soffice.exe) builds the plans' Excel files instead of Excel
 D:\BEDA\data\pg                the database files (made on the first run)
 ```
-Then double-click **`Production-Control\start-local.bat`**. Each run it: pulls the latest code of both repos, starts PostgreSQL (port 5432, 127.0.0.1 only), writes `.env` once (random secrets), installs packages when `package-lock.json` changed, applies the migrations, builds when the code changed, makes the owner account once (sign-in written to `owner-login.txt`), sets Planning up once (`.venv`, packages, Nestbolt, its seed library), starts both apps in two minimized windows and opens the browser. The first run takes 10–20 minutes.
+Then double-click **`Production-Control\start-local.bat`**. Each run it: pulls the latest code, starts PostgreSQL (port 5432, 127.0.0.1 only), writes `.env` once (random secrets), installs packages when `package-lock.json` changed, applies the migrations, builds when the code changed, makes the owner account once (sign-in written to `owner-login.txt`), sets Planning up once (`.venv`, packages, Nestbolt, its seed library), starts both apps in two minimized windows and opens the browser. The first run takes 10–20 minutes.
 
 **`stop-local.bat`** stops both apps and the database; the data stays. It finds each app by the port it listens on (3000, and the planner's 8765), so a server whose window was closed is stopped too, and `start-local.bat` stops a run left from before the same way. While Planning is building a plan, a what-if or a compare, stop-local asks before it stops anything: a no leaves the app and Planning running so the build can be watched, a yes stops both; after it stops, Excel and LibreOffice copies its automation left behind are closed, and an Excel you opened yourself is not touched (`scripts/stop-local.ps1`). The AI assistant needs `ANTHROPIC_API_KEY=...` in `.env`.
 
-(`docker-compose.yml` runs the same three on any computer with Docker: `docker compose up -d --build`, the planner built from `..\planning-`.)
+(`docker-compose.yml` runs the same three on any computer with Docker: `docker compose up -d --build`, the planner built from `planner/`.)
+
+A local-config.bat from before 09-12 may still name the old separate planner clone in `PLANNER_DIR`: start-local now always runs `planner\`, and on the first run copies the old clone's local data (`97_App\data`, `90_Plans`, `98_Backup`, only files the folder lacks) into it. The old clone can be deleted after that. **Once, on the first update past D206, run `git pull` by hand before `start-local.bat`**: cmd keeps reading a .bat by position while it runs, so a pull that changes start-local.bat under it can skip or cut lines on that run.
 
 ## المتطلب الوحيد: Node.js
 ثبّت **Node.js LTS** على الجهاز الجديد من <https://nodejs.org> (نسخة 20 أو أحدث).
@@ -132,6 +133,13 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
    - في الكام ثانية اللي الكونتينرين شغالين فيهم مع بعض، Traefik بيثبّت كل متصفح على كونتينر واحد بكوكي (`atc_srv`). ده
      في Coolify → `atc-app` → Container Labels: `traefik.http.services.https-0-<uuid>.loadbalancer.sticky.cookie.*`.
      لو اتعمل تطبيق جديد في Coolify لازم تتضاف تاني.
+
+**Planning (`atc-planner`):** الكود في فولدر `planner/` من 09-12 (D206، كان ريبو Planning-). أي merge على `master` بيغيّر
+`planner/` بيشغّل `.github/workflows/planner-image.yml`: بيبني `planner/Dockerfile` ويتأكد إن Nestbolt شغال والـ health check بيرد،
+وبعدين يرفع `ghcr.io/muhamedbeda10-sudo/atc-planner:latest` و`:<sha>`. التطبيق بيتبني بس لما حاجة برا `planner/` تتغيّر، والبلانر
+بيتبني بس لما `planner/` يتغيّر. Coolify → `atc-planner` بيسحب `:latest` (Redeploy). **مرة واحدة قبل أول بناء:** الـ package اتعمل
+من ريبو Planning-، فلازم GitHub → Packages → `atc-planner` → Package settings → Manage Actions access → Add repository →
+`Production-Control` بصلاحية Write؛ من غيرها خطوة الرفع بتفشل بـ 403 والسيرفر بيفضل على الصورة الحالية.
 
 من الـ merge لحد ما النسخة تبقى شغالة: حوالي 5-8 دقايق. تتابعه من GitHub → Actions → Deploy، وبعده Coolify → `atc-app` → Deployments.
 

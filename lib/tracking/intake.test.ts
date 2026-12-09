@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { ENG, type Cell, type TrackInputs } from "./engine";
+import { fromRows, toRows } from "./inputs";
+import { APP_ROW0, alreadyIn, attCells, attIssues, cleanRead, intakeFormat, intakePrompt, intakeVocab, logCells, logExamples, logIssues, type AttDraft, type LogDraft } from "./intake";
+
+// The AI intake of the production report: a read row checked against the sheet's lists and recorded in the sheet's
+// own Log / Attendance columns, so the engine counts it like a typed row (fixture: the live sheet of 09-12).
+const fixture = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
+const v = intakeVocab(fixture);
+const TODAY = "2026-12-09";
+
+const draft = (p: Partial<LogDraft> = {}): LogDraft => ({ date: "2026-12-09", shift: "Day", stage: "Cutting", machine: "Punch 2", fg: "FG-SUSA-8567020", part: "ENCLOSURE", qty: 2, partsNo: "", mo: "SF01/MO/16503-001", bom: "", note: "", sure: true, file: 0, ...p });
+const attDraft = (p: Partial<AttDraft> = {}): AttDraft => ({ date: "2026-12-09", shift: "Day", dept: "Welding TX", present: 12, absent: 1, vacation: 0, rental: 2, overtime: 4, leadman: 1, note: "", sure: true, file: 0, ...p });
+
+describe("intake lists", () => {
+  it("come from the sheet's Lists tab", () => {
+    expect(v.stages).toContain("Cutting");
+    expect(v.stages).toContain("Shot Blasting");
+    expect(v.machines).toContain("Bodor 1 (B4-09)");
+    expect(v.depts).toHaveLength(16);
+    expect(v.parts).toEqual(expect.arrayContaining(["Core", "Tank", "BODY", "HNG COV", "ENCLOSURE"]));
+    expect(v.mos.length).toBe(169);
+    expect(v.boms).toContain("12007E17M15");
+  });
+
+  it("the AI's format names every stage and department, and the prompt carries the rules and examples", () => {
+    const f = intakeFormat(v);
+    const items = (f.schema.properties.production.items.properties as Record<string, { enum?: string[] }>);
+    expect(items.stage.enum).toEqual([...v.stages, ""]);
+    const p = intakePrompt(v, { dayISO: "2026-12-09", shift: "Night", examples: logExamples(fixture) });
+    expect(p).toContain("A night paper's written date IS its start day");
+    expect(p).toContain("use Night");
+    expect(p).toContain("PF01/MO/28505-001");
+    expect(logExamples(fixture).length).toBe(30);
+    expect(logExamples(fixture)[0]).toMatch(/^2026-12-0\d \| (Day|Night) \| /);
+  });
+});
+
+describe("a read row", () => {
+  it("is cleaned: list spelling, numbers, the picked day + shift when the paper has none", () => {
+    const got = cleanRead({
+      production: [{ date: "", shift: "", stage: "cutting", machine: "punch 2", fg: "fg-susa-8567020", part: "enclosure", qty: "3", partsNo: "", mo: "", bom: "", note: "x", sure: false }],
+      attendance: [{ date: "2026-12-08", shift: "night", dept: "welding tx", present: 5, absent: null, vacation: null, rental: null, overtime: 5, leadman: null, note: "", sure: true }],
+    }, v, 1, { dayISO: "2026-12-09", shift: "Day" });
+    expect(got.log[0]).toMatchObject({ date: "2026-12-09", shift: "Day", stage: "Cutting", machine: "Punch 2", fg: "FG-SUSA-8567020", part: "ENCLOSURE", qty: 3, sure: false, file: 1 });
+    expect(got.att[0]).toMatchObject({ date: "2026-12-08", shift: "Night", dept: "Welding TX", present: 5, absent: null, overtime: 5 });
+  });
+
+  it("is blocked when it cannot be counted, and flagged when it needs a look", () => {
+    expect(logIssues(draft(), v, TODAY)).toEqual({ block: [], warn: [] });
+    expect(logIssues(draft({ qty: 0, stage: "Sawing", date: "2026-12-10", shift: "" }), v, TODAY).block).toEqual(["date in the future", "no shift", "stage not in the list", "quantity must be a whole number above 0"]);
+    expect(logIssues(draft({ partsNo: "1, 3-5" }), v, TODAY).block).toEqual([]);
+    expect(logIssues(draft({ partsNo: "one" }), v, TODAY).block).toEqual(["parts # not readable (e.g. 1, 3-5)"]);
+    expect(logIssues(draft({ mo: "PF01/MO/99999", machine: "Laser 9", sure: false }), v, TODAY).warn).toEqual(["machine not in the list", "MO not in the plan", "hard to read: check it"]);
+    expect(attIssues(attDraft(), v, TODAY)).toEqual({ block: [], warn: [] });
+    expect(attIssues(attDraft({ dept: "Kitchen", present: -1 }), v, TODAY).block).toEqual(["department not in the list", "figures must be whole numbers, 0 or more"]);
+  });
+
+  it("is recorded in the sheet's columns, and a row already in is caught", () => {
+    const last = fixture.log[fixture.log.length - 1];
+    const same = draft({ date: "2026-12-08", machine: String(last[3]), part: String(last[5]), qty: Number(last[6]) });
+    const cells = logCells(same, "paper.jpg");
+    expect(cells.slice(0, 7)).toEqual(last.slice(0, 7));
+    expect(cells[7]).toBe("read by AI from paper.jpg");
+    expect(cells[9]).toBe("SF01/MO/16503-001");
+    expect(logCells(draft({ sure: false, note: "smudged" }), "a.pdf")[7]).toBe("smudged · read by AI from a.pdf · conf Low");
+    expect(logCells(draft(), "")[7]).toBe("typed in the app");
+    expect(attCells(attDraft(), "f.xlsx")).toEqual([46365, "Day", "Welding TX", 12, 1, 0, 2, 4, 1, "read by AI from f.xlsx"]);
+    const dup = alreadyIn(fixture, [cells, logCells(draft({ qty: 99 }), "")], [attCells(attDraft({ date: "2026-12-08" }), ""), attCells(attDraft({ date: "2026-12-08", dept: "Welding TX" }), "")]);
+    expect(dup.log).toEqual([true, false]);
+    expect(dup.att[0]).toBe(fixture.att.some((r) => r[0] === 46364 && r[1] === "Day" && r[2] === "Welding TX"));
+    expect(dup.att[1]).toBe(true); // the same department + day + shift twice in one batch
+    const twice = alreadyIn(fixture, [logCells(draft({ qty: 7 }), "a.jpg"), logCells(draft({ qty: 7 }), "a.pdf")], []);
+    expect(twice.log).toEqual([false, true]);
+  });
+
+  it("is counted by the engine like a typed row, after the sheet's rows", () => {
+    const { meta, rows } = toRows(fixture);
+    const add: Cell[][] = [logCells(draft({ qty: 3 }), "p.jpg")];
+    const withApp = fromRows(meta, [...rows, ...add.map((cells, i) => ({ tab: "log" as const, rowNo: APP_ROW0 + i, cells }))]);
+    expect(withApp.log).toHaveLength(fixture.log.length + 1);
+    expect(withApp.log[withApp.log.length - 1][0]).toBe(46365);
+    expect(ENG.logDays(withApp)[0]).toBe(46365);
+    expect(ENG.logDays(fixture)).not.toContain(46365);
+  });
+});

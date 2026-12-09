@@ -11,7 +11,12 @@
 
 ## Branches (Beda, 3 Dec 2026)
 - All work goes into **`dev`**: branch from `dev`, open the PR into `dev`, merge it there. `master` stays frozen until one final merge, which is what deploys.
-- Nothing runs on GitHub for `dev` (CI and the deploy build run only for `master`): run `npx tsc --noEmit`, `npx eslint` and `npx vitest run` yourself before merging into `dev`.
+- Nothing runs on GitHub for `dev` (CI and the deploy build run only for `master`): run `npx tsc --noEmit`, `npx eslint` and `npx vitest run` yourself before merging into `dev`; for a change under `planner/`, run its Python tests too (in `planner/97_App`: `python -m pytest tests`).
+
+## Planner (`planner/`, since 9 Dec 2026, D206)
+- The planning engine, the cutting library and the **one decision log** live in `planner/` (was the Planning- repo, merged with its full history; nothing is developed there any more, and it is archived once the server builds `atc-planner` from here). Before changing anything there, read `planner/CLAUDE.md`.
+- Decision numbers: take the next `D` from `planner/01_Decisions_Log.csv` on `dev` just before you merge; app changes that carry a decision log it there too.
+- Two images, each built only when its own files change on `master`: the app (`deploy.yml`, everything outside `planner/`) and `atc-planner` (`planner-image.yml`). Details in `DEPLOY.md`.
 
 ## AI calls
 - Claude Opus 5.5 (`claude-opus-5-5`) rejects a forced `tool_choice` (`tool` / `any`) with a 400: get JSON back through `output_config.format` instead (see `app/api/ai/read-output/route.ts`).
@@ -26,4 +31,4 @@ Matt Pocock's skills (mattpocock/skills, pinned in `skills-lock.json`) live in `
 GitHub Issues of this repo. See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
-Single-context: `GLOSSARY.md` + `docs/adr/` at the root, created when first needed. See `docs/agents/domain.md`.
+Single-context. Decisions are rows in `planner/01_Decisions_Log.csv` (D206), not ADRs; terms in `planner/GLOSSARY.md`. See `docs/agents/domain.md`.

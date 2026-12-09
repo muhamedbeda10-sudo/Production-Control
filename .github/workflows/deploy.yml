@@ -14,12 +14,13 @@ name: Deploy
 # in; if it goes private again the server needs `docker login ghcr.io`
 # (DEPLOY.md → "النشر على السيرفر").
 #
-# Markdown-only changes don't deploy. Run it by hand (Actions → Deploy → Run
+# Markdown-only changes don't deploy, nor changes only under planner/ (they
+# build the planner image instead: planner-image.yml). Run it by hand (Actions → Deploy → Run
 # workflow, on any branch or tag) to redeploy or to roll back to an older commit.
 on:
   push:
     branches: [master]
-    paths-ignore: ["**/*.md"]
+    paths-ignore: ["**/*.md", "planner/**"]
   workflow_dispatch:
 
 # a newer merge makes the running build pointless — only the newest ships
