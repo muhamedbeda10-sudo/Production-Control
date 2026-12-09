@@ -7,7 +7,8 @@ import { prisma } from "@/lib/db";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
 import { APP_ROW0, logCells, type LogDraft } from "@/lib/tracking/intake";
 import { expectedPapers, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
-import { lvTrackerRows, trTrackerRows } from "@/lib/tracking/oldTracker";
+import { attendanceDays, engineAttendance, type EngineAttRow, lvTrackerRows, trTrackerRows } from "@/lib/tracking/oldTracker";
+import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
@@ -75,7 +76,7 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>> };
 let cache: Held | null = null;
 let loading: { at: number; got: Promise<Held> } | null = null;
-const KEEP = 4;
+const KEEP = 6; // the screens' day, Shifts' days, the Read papers checks
 
 /** The planning sheet's last state (Beda 09-12: the app is the source from now on), shipped with the app: a database
  *  with no inputs yet (the server's first start) takes it once, by itself. */
@@ -218,6 +219,17 @@ export async function engineTracker(): Promise<{ tr: MasterTrackerRow[]; lv: LvT
     got.catch(() => { if (trackerRows?.got === got) trackerRows = null; });
   }
   return trackerRows.got;
+}
+
+// ---------- the old Shifts screen's attendance, from the engine (Beda 09-12 15:48) ----------
+
+/** The Shifts screen's attendance of a day (the engine's whole-day Daily Report) and the days each old roster department
+ *  has its own rows. Null when there are no inputs or the day is not a day. */
+export async function engineShifts(dayISO: string): Promise<{ groups: { line: "TR" | "LV"; rows: EngineAttRow[] }[]; days: Map<string, Set<RosterDept>> } | null> {
+  const held = await inputsInForce(), rd = serialOf(dayISO);
+  if (!held || rd === null) return null;
+  const run = runOf(held, { rd, shift: WHOLE_DAY });
+  return { groups: engineAttendance(run.inp, await run.out, rd), days: attendanceDays(held.inp) };
 }
 
 // ---------- Read papers: the day's expected papers and the stage warnings (Beda 09-12 15:25, D208) ----------

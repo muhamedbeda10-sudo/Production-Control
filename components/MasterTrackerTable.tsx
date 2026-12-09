@@ -1064,7 +1064,7 @@ export function MasterTrackerTable({
             {err && <CellAlert>{err}{err === SHIFT_REQUIRED && <ShiftPicker className="mt-1 flex" />}</CellAlert>}
           </span>
         ) : (
-          value > 0 ? value : ""
+          value > 0 ? value : dept === "ShotBlast" ? "-" : "" // shot blast comes off its own papers: none recorded is "-"
         )}
       </td>
     );
@@ -1205,7 +1205,7 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
             {err && <CellAlert>{err}{err === SHIFT_REQUIRED && <ShiftPicker className="mt-1 flex" />}</CellAlert>}
           </span>
         ) : (
-          value > 0 ? value : ""
+          value > 0 ? value : dept === "ShotBlast" ? "-" : ""
         )}
       </td>
     );
