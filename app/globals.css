@@ -3359,7 +3359,6 @@ main table thead th[data-col-selected] {
 /* the drawer: a page's views indented under it */
 .drawer-view { padding-inline-start: 36px; }
 /* the top bar: the open view's name after the page's */
-.top-view { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 11rem; font-size: var(--fs-body); font-weight: 600; color: var(--muted); white-space: nowrap; }
 /* resting as a strip: the icons alone, each section's name a hairline */
 .app-side:not([data-open]) .side-brand { justify-content: center; padding: 0; }
 .app-side:not([data-open]) .side-logo-full { display: none; }
@@ -3384,7 +3383,6 @@ html.dark .logo-on-light { display: none; }
 html.dark .logo-on-dark { display: block; }
 /* where you are (components/TopPlace): the page's views (its name is read to a screen reader only) */
 .top-place { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: 48px; flex: 0 1 auto; }
-.top-name-icon { flex: none; color: var(--brand-ink); }
 .top-end { display: flex; align-items: center; gap: 4px; flex: none; min-height: 48px; margin-left: auto; }
 @media (min-width: 768px) { .top-end { gap: 6px; } }
 
