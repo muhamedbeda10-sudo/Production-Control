@@ -1033,7 +1033,7 @@ def _batch_env(folder):
 def _batch_setup(folder, snapshot_from, picks):
     """D211: a new build of a plan (Generate nesting, new batch picks) reuses its batch study (same inputs); a plan made
     before D211 (no study) is built again without batches, as it was. picks {model: K} -> batch_picks.json. -> env."""
-    if picks: json.dump({str(m): int(k) for m, k in picks.items()}, open(os.path.join(folder, 'batch_picks.json'), 'w', encoding='utf-8', newline='\n'))
+    if picks: json.dump({str(m): int(k) for m, k in picks.items()}, open(os.path.join(folder, 'batch_picks.json'), 'w', encoding='utf-8', newline='\n'), sort_keys=True)
     if not snapshot_from: return {}
     f = os.path.join(snapshot_from, 'batch_study.json')
     if not os.path.exists(f): return {'BATCH_STUDY': '0'}
@@ -1068,8 +1068,8 @@ def rebatch(cfg, rel, picks):
         if m not in st: raise ValueError(f'{m} is not a model of this plan')
         try: k = int(k)
         except (TypeError, ValueError): raise ValueError(f'{m}: the batch size must be a whole number')
-        ks = [o['k'] for o in st[m]['options']]
-        if k and k not in ks: raise ValueError(f'{m}: the batch size must be one of {", ".join(map(str, ks))} (0 = the best)')
+        top = min(int(st[m]['units']), 30)                  # Beda may type any K (D211); a batch above 30 cannot be one day
+        if k < 0 or k > top: raise ValueError(f'{m}: the batch size must be 1 to {top} (0 = the best)')
         if k: clean[m] = k
     return _rebuild(cfg, folder, p, False, build_days=_nest_days(folder, p.get('build_days'), None), batch_picks=clean)
 

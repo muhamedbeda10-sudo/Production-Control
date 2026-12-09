@@ -38,8 +38,8 @@ def test_model_units_and_kit_sizes():
     assert BS.model_units(S) == {'10017E11M11': 2, '12007E15M13': 6, '14002E13M13': 1, '14006E15M16': 10,
                                  '44003E19M13': 1, '44003E19M14': 13}
     assert BS.kit_sizes(1) == [1] and BS.kit_sizes(6) == [1, 2, 3, 4, 5, 6]
-    assert BS.kit_sizes(13) == list(range(1, 13)) + [13]           # the whole week above KMAX, within one day's 30
-    assert BS.kit_sizes(40) == list(range(1, 13))                  # a whole week above 30 cannot be one day
+    assert BS.kit_sizes(13) == list(range(1, 14))
+    assert BS.kit_sizes(40) == list(range(1, 31))                  # a batch above 30 cannot be one day (D074)
 
 
 def test_study_options_best_and_picks():

@@ -18,8 +18,8 @@ import nest_engine as ne
 import nest_modes as NM
 import nest_preview as PV
 
-KMAX = 12          # kit sizes tried: 1 .. min(units, KMAX), and the model's whole week when it is above KMAX but within MAX_ALL
-MAX_ALL = 30       # the plan's 30 units of each assembly a day (D074): a batch above it cannot be one day
+MAX_K = 30         # kit sizes tried: 1 .. the model's units, at most the plan's 30 units of each assembly a day (D074):
+                   # a bigger batch cannot be one day
 
 
 def model_units(sched):
@@ -46,9 +46,7 @@ def model_rows(L, sched, model):
 
 
 def kit_sizes(units):
-    ks = list(range(1, min(int(units), KMAX) + 1))
-    if KMAX < units <= MAX_ALL: ks.append(int(units))
-    return ks
+    return list(range(1, min(int(units), MAX_K) + 1))
 
 
 def _blocks(lib, D):

@@ -39,12 +39,12 @@ class BatchApiTest(unittest.TestCase):
 
     def test_rebatch_checks_and_builds(self):
         self.w('batch_study.json', STUDY)
-        for bad in ({'X': 2}, {'M1': 7}, {'M1': 3}, {'M1': -1}, {'M1': 'a'}):
+        for bad in ({'X': 2}, {'M1': 7}, {'M1': -1}, {'M1': 'a'}):
             with self.assertRaises(ValueError): R.rebatch({}, 'x', bad)
         with mock.patch.object(R, 'start', return_value={'run_id': 'R2'}) as st:
-            R.rebatch({}, 'x', {'M1': '1', 'M2': 0})
+            R.rebatch({}, 'x', {'M1': '3', 'M2': 0})          # 3 was not studied: Beda may type any K
         a, kw = st.call_args.args, st.call_args.kwargs
-        self.assertEqual(kw['batch_picks'], {'M1': 1}); self.assertEqual(kw['snapshot_from'], self.d)
+        self.assertEqual(kw['batch_picks'], {'M1': 3}); self.assertEqual(kw['snapshot_from'], self.d)
         self.assertFalse(a[6]); self.assertEqual(kw['plan_method'], 'by_model')       # no nesting, same method
         self.w('app_run_params.json', dict(PARAMS, nesting=True))
         with self.assertRaises(ValueError): R.rebatch({}, 'x', {'M1': 2})
