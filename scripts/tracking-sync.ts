@@ -7,6 +7,7 @@ import { gunzipSync } from "node:zlib";
 import { prisma } from "../lib/db";
 import { ENG, type TrackInputs } from "../lib/tracking/engine";
 import { toRows } from "../lib/tracking/inputs";
+import { isoOf } from "../lib/tracking/views";
 
 async function main() {
   const [flag, path] = process.argv.slice(2);
@@ -25,7 +26,7 @@ async function main() {
   const { saveInputs } = await import("../lib/server/tracking");
   await saveInputs(inp, flag === "--sheet" ? "sheet" : "file", "tracking-sync");
   const out = ENG.computeAll(inp);
-  console.log(`${rows.length} rows taken (engine ${ENG.VER}); report day ${inp.rd}, ${inp.shift}`);
+  console.log(`${rows.length} rows taken (engine ${ENG.VER}); report day ${inp.rd === "" ? "-" : isoOf(inp.rd)}, ${inp.shift}`);
   console.log("summary (open, completed, in progress, delayed, qty, done, ach):", JSON.stringify(out.dr.summary));
 }
 
