@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useHrefWith } from "@/components/useSetParam";
+import { useDashGo } from "./DashFrame";
 
 /** The Dashboard's pickers, in the app's filter look: the report day (a recorded day), its shift, and the plan month
  *  ("All months" = every MO of the plans). Each choice is in the address, so a link or a refresh keeps it. */
@@ -12,12 +13,8 @@ export function DashboardBar({ days, day, shift, shifts, months, month }: {
   months: string[];
   month: string;
 }) {
-  const router = useRouter(), path = usePathname(), params = useSearchParams();
-  const go = (k: string, v: string) => {
-    const q = new URLSearchParams(params);
-    if (v) q.set(k, v); else q.delete(k);
-    router.push(`${path}?${q}`, { scroll: false });
-  };
+  const nav = useDashGo(), hrefWith = useHrefWith();
+  const go = (k: string, v: string) => nav(hrefWith({ [k]: v || null }));
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Dashboard day, shift and plan month">
       <span className="filter-chip">

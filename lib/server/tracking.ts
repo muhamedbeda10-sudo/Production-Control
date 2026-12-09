@@ -42,7 +42,7 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
     const m = { rd: meta.rd === "" ? null : meta.rd, shift: meta.shift, mtrError: meta.mtrError, source, rows: rows.length + appRows, engineVer: ENG.VER, importedAt: new Date(), importedBy: by };
     await tx.trackMeta.upsert({ where: { id: 1 }, create: { id: 1, ...m }, update: m });
   }, { timeout: 120_000 });
-  cache = null;
+  inputsChanged();
   return { rows: rows.length, appRows };
 }
 
@@ -63,8 +63,16 @@ export async function appendAppRows(add: { log: Cell[][]; att: Cell[][] }, by: s
     }
     await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: add.log.length + add.att.length } } });
   });
-  cache = null;
+  inputsChanged();
   return { log: add.log.length, att: add.att.length };
+}
+
+/** After a write: the cache goes, and the new inputs are loaded (and their runs made) at once, while the screen that
+ *  wrote is still answering, not when the next screen asks. */
+function inputsChanged() {
+  S.cache = null;
+  const inNextServer = Boolean(process.env.NEXT_RUNTIME); // a script (tracking:sync) has nobody to read it
+  if (inNextServer) void warmTracking();
 }
 
 /** The inputs in force as a meta row reads them. */
@@ -76,17 +84,21 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
 // in memory until the inputs change (TrackMeta.importedAt): reading 20,000 input rows again per screen is the slow part.
 // A load or a run already under way is shared by the requests that arrive meanwhile.
-type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>> };
-let cache: Held | null = null;
-let loading: { at: number; got: Promise<Held> } | null = null;
-const KEEP = 4; // the last runs used (a hit moves to the back): the screens' day, a Shifts day, the Read papers checks
+type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; warmed?: boolean };
+type TrackerRows = { at: number; got: Promise<{ tr: MasterTrackerRow[]; lv: LvTrackerRow[] }> };
+type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null };
+// One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
+// with its own copy of this file, and they must share what is loaded (a new engine version starts it afresh).
+const G = globalThis as { __tracking?: TrackState };
+if (G.__tracking?.ver !== ENG.VER) G.__tracking = { ver: ENG.VER, cache: null, loading: null, trackerRows: null, seeding: null };
+const S = G.__tracking!;
+const KEEP = 8; // the last runs used (a hit moves to the back): the screens' day, the Dashboard's recent days (warmed below), a Shifts day, the Read papers checks (about 7 MB each)
 
 /** The planning sheet's last state (Beda 09-12: the app is the source from now on), shipped with the app: a database
  *  with no inputs yet (the server's first start) takes it once, by itself. */
 const SHEET_FINAL = path.join(process.cwd(), "data/tracking/sheet-final-2026-12-09.json.gz");
-let seeding: Promise<boolean> | null = null;
 function seedFromSheetFinal(): Promise<boolean> {
-  seeding ??= (async () => {
+  S.seeding ??= (async () => {
     try {
       const inp = JSON.parse(gunzipSync(await readFile(SHEET_FINAL)).toString("utf8")) as TrackInputs;
       if (await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { id: true } })) return true;
@@ -97,10 +109,10 @@ function seedFromSheetFinal(): Promise<boolean> {
       console.error("tracking: the sheet's last state could not be taken", e);
       return false;
     } finally {
-      seeding = null;
+      S.seeding = null;
     }
   })();
-  return seeding;
+  return S.seeding;
 }
 
 async function inputsInForce(): Promise<Held | null> {
@@ -109,13 +121,37 @@ async function inputsInForce(): Promise<Held | null> {
   if (!m && (await seedFromSheetFinal())) m = await meta();
   if (!m) return null;
   const at = m.importedAt.getTime();
-  if (cache?.at === at) return cache;
-  if (loading?.at !== at) {
+  if (S.cache?.at === at) return S.cache;
+  if (S.loading?.at !== at) {
     const got = loadInputs(m).then((inp): Held => ({ at, inp, days: ENG.logDays(inp), runs: new Map() }));
-    loading = { at, got };
-    got.then((h) => { if (cache === null || cache.at <= h.at) cache = h; }, () => {}).finally(() => { if (loading?.got === got) loading = null; });
+    S.loading = { at, got };
+    // a load overtaken by a newer write is dropped, not cached
+    got.then((h) => { if (S.loading?.got === got && (S.cache === null || S.cache.at <= h.at)) S.cache = h; }, () => {}).finally(() => { if (S.loading?.got === got) S.loading = null; });
   }
-  return loading.got;
+  return S.loading.got;
+}
+
+const WHOLE_DAY = SHIFTS[0].engine; // the screens' own run; the engine's Paper gaps result is a whole-day one
+
+// The report screens' day picker (the Dashboard's above all) moves back a day at a time: once one is opened on a set of
+// inputs, the previous days' whole-day runs are made in the background, one at a time with a pause between them (a run
+// holds the server for about half a second), so a picked day finds its run ready instead of waiting for it.
+const PREVIOUS_DAYS = 5, WARM_GAP_MS = 250;
+function warmRecentDays(held: Held) {
+  if (held.warmed) return;
+  held.warmed = true;
+  const days = held.days.slice(1, 1 + PREVIOUS_DAYS).filter((rd) => !held.runs.has(`${rd}|${WHOLE_DAY}`));
+  const next = (i: number) => {
+    if (S.cache !== held || i >= days.length) return;
+    void runOf(held, { rd: days[i], shift: WHOLE_DAY }).out.catch(() => {}).finally(() => setTimeout(() => next(i + 1), WARM_GAP_MS));
+  };
+  setTimeout(() => next(0), WARM_GAP_MS);
+}
+
+/** Loads the inputs and makes the newest day's run, which every screen opens on (app/api/tracking/warm: the server's
+ *  start, so the first screen opened after a deploy does not wait for it). */
+export async function warmTracking(): Promise<void> {
+  await engineTracker().catch(() => null);
 }
 
 /** The inputs in force (no engine run): what the AI intake checks its rows against. */
@@ -203,26 +239,27 @@ export async function reportFor(day?: string | null, shift?: string | null) {
   const rd = asked !== null && held.days.includes(asked) ? asked : held.days[0] ?? own;
   const sh = shiftOf(shift);
   const r = runOf(held, { ...(rd !== null ? { rd } : {}), shift: sh.engine });
-  return { out: await r.out, inp: r.inp, rd, shift: sh, days: held.days, importedAt: new Date(held.at) };
+  const out = await r.out;
+  warmRecentDays(held);
+  return { out, inp: r.inp, rd, shift: sh, days: held.days, importedAt: new Date(held.at) };
 }
 
 // ---------- the old Plan Tracker's rows, from the engine (Beda 09-12 15:29) ----------
 
-let trackerRows: { at: number; got: Promise<{ tr: MasterTrackerRow[]; lv: LvTrackerRow[] }> } | null = null;
 
 /** The Plan Tracker's rows (transformers; panels and meter boxes) from the engine's plans, to date (the newest recorded
  *  day, whole day: the screens' own run). Made once per change of the inputs. Null when there are no inputs. */
 export async function engineTracker(): Promise<{ tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
   const held = await inputsInForce();
   if (!held) return null;
-  if (trackerRows?.at !== held.at) {
+  if (S.trackerRows?.at !== held.at) {
     const rd = held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : undefined);
-    const run = runOf(held, { ...(rd !== undefined ? { rd } : {}), shift: SHIFTS[0].engine });
+    const run = runOf(held, { ...(rd !== undefined ? { rd } : {}), shift: WHOLE_DAY });
     const got = run.out.then((out) => ({ tr: trTrackerRows(run.inp, out), lv: lvTrackerRows(run.inp, out) }));
-    trackerRows = { at: held.at, got };
-    got.catch(() => { if (trackerRows?.got === got) trackerRows = null; });
+    S.trackerRows = { at: held.at, got };
+    got.catch(() => { if (S.trackerRows?.got === got) S.trackerRows = null; });
   }
-  return trackerRows.got;
+  return S.trackerRows.got;
 }
 
 /** The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (lib/tracking/engineWeekly.ts): one week, by delivery
@@ -273,7 +310,6 @@ export async function engineShifts(dayISO: string): Promise<{ groups: { line: "T
 
 // ---------- Read papers: the day's expected papers and the stage warnings (Beda 09-12 15:25, D208) ----------
 
-const WHOLE_DAY = SHIFTS[0].engine; // the engine's Paper gaps result is a whole-day one
 const STAGE_CHECK_DAYS = 3; // a review holds one paper day, two at most: more days are not checked (half a second each)
 
 /** The papers the day expects and which of them are recorded (the engine's Paper gaps table of the day). */
@@ -330,7 +366,7 @@ export async function reportWorkbook(dayISO?: string | null): Promise<{ name: st
 async function makeBook(held: Held, rd: number): Promise<{ name: string; bytes: Uint8Array }> {
   const days = held.days.filter((d) => monthLabel(d) === monthLabel(rd));
   if (!days.includes(rd)) days.unshift(rd);
-  const newest = await runOf(held, { rd, shift: SHIFTS[0].engine }).out; // the run the screens share
+  const newest = await runOf(held, { rd, shift: WHOLE_DAY }).out; // the run the screens share
   const runs: BookRun[] = [], t0 = Date.now();
   let partial = false;
   for (const day of days) { // newest first
