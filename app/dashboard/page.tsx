@@ -48,7 +48,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const qs = `?${new URLSearchParams({ day, shift: rep.shift.id })}`;
   // a line's Plan Tracker on exactly the figure's rows: its plan, the picked month, open orders or all of them
   // (the address names every filter, so none saved from an earlier visit narrows it — useFiltersFromAddress)
-  const tracker = (key: DashLine, status: "" | "all" = "") => `/tracker?${new URLSearchParams({
+  const tracker = (key: DashLine, status: "" | "all" | "closed" = "") => `/tracker?${new URLSearchParams({
     line: key === "TX" ? "TR" : "LV", month: month ? monthName(month) ?? month : "", status, ...(key === "TX" ? {} : { family: key === "MB" ? "MB" : "PNL" }),
   })}`;
   const anchored = new Set<DashLine>(); // the first delayed MO of each line carries its line's anchor
@@ -74,7 +74,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   <span className="inline-block h-3 w-3 rounded-sm" style={{ background: LINE_COLOR[l.key] }} aria-hidden />{l.name}
                 </div>
                 <Tile href={all} label="Planned" value={l.none ? "—" : fmt(l.planned)} sub={`${l.mos} MOs · ${l.open} open`} />
-                <Tile href={all} label="Done" value={l.none ? "—" : fmt(l.done)} sub="all components finished" tone="ok" />
+                <Tile href={tracker(l.key, "closed")} label="Done" value={l.none ? "—" : fmt(l.done)} sub="all components finished" tone="ok" />
                 <Tile href={open} label="Remaining" value={l.none ? "—" : fmt(l.remaining)} sub="planned − done" />
                 <Tile href={all} label="Achievement" value={pct(l.achievement)} sub="average progress of all components" meter={l.achievement} color={LINE_COLOR[l.key]} />
                 <Tile href={l.delayed ? `#delayed-${l.key}` : undefined} label="Delayed MOs" value={l.none ? "—" : fmt(l.delayed)} sub={`${l.inProgress} not late · ${l.finished} finished`} tone={l.delayed ? "bad" : undefined} />

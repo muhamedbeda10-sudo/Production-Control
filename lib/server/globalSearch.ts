@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { engineOrders } from "./tracking";
 import { SEARCH_MIN, type SearchCode, type SearchMaterial, type SearchOrder } from "@/lib/domain/globalSearch";
 
 // The registry's side of the search that opens from anywhere
@@ -41,7 +42,9 @@ export async function searchRegistry(
   const by = (how: "startsWith" | "contains") => fields.map((f) => ({ [f]: { [how]: q, mode: "insensitive" as const } }));
   // the closest matches are read on their own: a short text that hundreds of
   // orders hold must not push the one order it names off the end of the read
-  const [starts, rest, groups, taken] = await Promise.all([
+  const [engine, starts, rest, groups, taken] = await Promise.all([
+    // the Plan Tracker's own orders (the sheet's plans counted by the engine, 09-12); the old registry is empty since
+    engineOrders().catch(() => []),
     prisma.masterOrder.findMany({ where: { OR: by("startsWith") }, select: SELECT, orderBy: ORDER, take: READ_STARTS }),
     prisma.masterOrder.findMany({ where: { OR: by("contains") }, select: SELECT, orderBy: ORDER, take: READ_HOLDS }),
     prisma.masterOrder.groupBy({
@@ -63,13 +66,22 @@ export async function searchRegistry(
         })
       : [],
   ]);
+  const low = q.toLowerCase(), has = (v: string | null) => !!v && v.toLowerCase().includes(low);
+  const sheet = engine.filter((o) => has(o.mo) || has(o.soi) || has(o.bom)).map((o) => ({ ...o, customer: null }));
+  const sheetCodes = new Map<string, SearchCode>();
+  for (const o of engine) {
+    if (!has(o.bom)) continue;
+    const k = `${o.bom}|${o.line}|${o.status}`;
+    const c = sheetCodes.get(k) ?? sheetCodes.set(k, { bom: o.bom, line: o.line, status: o.status, count: 0 }).get(k)!;
+    c.count++;
+  }
   const seen = new Set<string>();
-  const orders = [...starts, ...rest]
+  const orders = [...sheet, ...starts, ...rest]
     .filter((o) => !seen.has(o.mo) && !!seen.add(o.mo))
     .map((o) => (customers ? o : { ...o, customer: null }));
   return {
     orders,
-    codes: groups.map((g) => ({ bom: g.bom, line: g.line, status: g.status, count: g._count._all })),
+    codes: [...sheetCodes.values(), ...groups.map((g) => ({ bom: g.bom, line: g.line, status: g.status, count: g._count._all }))],
     materials: taken.map((g) => ({ code: g.code, name: g.name, entries: g._count._all })),
   };
 }
