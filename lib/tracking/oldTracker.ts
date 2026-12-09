@@ -159,7 +159,7 @@ export function lvTrackerRows(inp: TrackInputs, out: TrackOutput): LvTrackerRow[
   });
 }
 
-// ---------- the old Orders Registry, from the same plan rows (coordinator 09-12: the sheet's orders on Orders) ----------
+// ---------- the old Orders Registry, from the same plan rows (D212: the sheet's orders on Orders) ----------
 
 /** The Orders Registry's monthly rows of a line: the Plan Tracker's orders as the registry lists them, read only.
  *  `source` carries the plan month (the registry's Source filter becomes a Month filter); no import date. */
@@ -201,7 +201,6 @@ export function engineAttendance(inp: TrackInputs, out: TrackOutput, rd: number)
   }
   return res.filter((g) => g.rows.length);
 }
-
 
 /** The days each old roster department has attendance on (the sheet's own rows), for the Shifts 30-day strip. */
 export function attendanceDays(inp: TrackInputs): Map<string, Set<RosterDept>> {
