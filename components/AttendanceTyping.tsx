@@ -105,7 +105,7 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg
                     </td>
                     <td className="p-2 text-xs">
                       {changed(r.dept)
-                        ? <span className="font-semibold text-warn-fg">{!filled && p ? "Will be cleared" : "Not saved"}</span>
+                        ? <span className="font-semibold text-warn-fg">{filled ? "Not saved" : p ? "Will be cleared" : "Type Present to save"}</span>
                         : p ? <span className="inline-flex items-center gap-1 text-ok-fg"><CheckCircle2 size={13} aria-hidden /> {p.from}</span>
                           : <span className="text-muted">Not recorded</span>}
                     </td>

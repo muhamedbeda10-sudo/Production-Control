@@ -49,7 +49,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   const rec = sp.rec === "day" ? "Day" : sp.rec === "night" ? "Night" : null; // typing one shift's attendance
   const [data, history, downtime, eng, typed] = await Promise.all([
     getDeptAttendanceDay(day), getShiftHistory(depts), getDowntimeDay(day), engineShifts(day).catch(() => null),
-    rec ? attOfDay(day).catch(() => ({ at: 0, depts: [] as string[], rows: {} })) : null,
+    attOfDay(day).catch(() => null), // its departments decide the Type buttons; cheap (no engine run)
   ]);
   // attendance is the tracking engine's count (Beda 09-12): from Read papers or typed here (18:01, both), in the old
   // table; the old roster form only while the engine has no inputs

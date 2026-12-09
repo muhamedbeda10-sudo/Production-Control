@@ -322,9 +322,11 @@ export function attCells(r: AttDraft, from: string): Cell[] {
  *  keeping the figures the form does not show (vacation, rental, leadman) from the row it replaces. */
 /** present null = clear the department's row of that day + shift. */
 export interface TypedAtt { date: string; shift: ShiftName; dept: string; present: number | null; absent: number | null; overtime: number | null }
+/** The note on an attendance row typed on Shifts (what tells it apart from a paper's row). */
+export const TYPED_NOTE = "typed on Shifts";
 export function typedAttCells(t: TypedAtt, was?: readonly Cell[]): Cell[] {
   const keep = (i: number) => (was && was[i] !== undefined ? was[i] : "");
-  return [serialOf(t.date) ?? "", t.shift, t.dept, t.present ?? "", t.absent ?? "", keep(5), keep(6), t.overtime ?? "", keep(8), "typed in the app"];
+  return [serialOf(t.date) ?? "", t.shift, t.dept, t.present ?? "", t.absent ?? "", keep(5), keep(6), t.overtime ?? "", keep(8), TYPED_NOTE];
 }
 
 /** What blocks a typed attendance row (the same rules as a read one, the present figure required). */

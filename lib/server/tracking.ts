@@ -6,7 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { prisma } from "@/lib/db";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
-import { APP_ROW0, attKeyOf, intakeVocab, logCells, typedAttCells, type LogDraft, type TypedAtt } from "@/lib/tracking/intake";
+import { APP_ROW0, TYPED_NOTE, attKeyOf, intakeVocab, logCells, typedAttCells, type LogDraft, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
@@ -105,7 +105,7 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
       if (same.length) changed++; else added++;
     }
     if (added + changed + cleared) await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: added + changed - removed } } });
-  });
+  }, { timeout: 60_000, maxWait: 30_000 }); // may wait behind a paper's Confirm on the lock
   inputsChanged();
   return { added, changed, cleared };
 }
@@ -118,7 +118,7 @@ export async function attOfDay(dayISO: string): Promise<{ at: number; depts: str
   const n = (c: Cell | undefined) => (typeof c === "number" ? c : null);
   return { at: held.at, depts: intakeVocab(held.inp).depts, rows: Object.fromEntries((held.inp.att ?? []).filter((r) => typeof r[0] === "number" && Math.floor(r[0]) === rd).map((r) => [
     `${String(r[1]).trim().toLowerCase()}|${String(r[2]).trim().toLowerCase()}`,
-    { present: n(r[3]), absent: n(r[4]), overtime: n(r[7]), from: String(r[9] ?? "").includes("typed") ? "Typed" : "From the papers" },
+    { present: n(r[3]), absent: n(r[4]), overtime: n(r[7]), from: String(r[9] ?? "") === TYPED_NOTE ? "Typed" : "From the papers" },
   ])) };
 }
 
