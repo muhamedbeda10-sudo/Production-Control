@@ -9,9 +9,6 @@ import type { LvState } from "@/lib/domain/lv";
 import { mbBoxState, mbKindOfProduct, partPerBox, MB_PART_ITEM, type MbKind, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
-import { LOG_SOURCE_PAPER, type LogRow } from "@/lib/domain/dailyLogView";
-import type { ReportOrder } from "@/lib/domain/dailyReport";
-import { monthEndISO } from "@/lib/domain/dates";
 import type { RosterDept } from "@/lib/domain/shifts";
 
 type PlanCols = { fg: number; qty: number; soi: number; mo: number; bom?: number; product?: number; kva?: number; rating?: number; doneFrom: number; doneTo: number; lastData: number };
@@ -160,87 +157,6 @@ export function lvTrackerRows(inp: TrackInputs, out: TrackOutput): LvTrackerRow[
   });
 }
 
-// ---------- the old Daily log screens (Entries, Report), filled from the engine (Beda 09-12 15:48) ----------
-
-const TR_DEPT: Record<string, string> = { cutting: "Cut", welding: "Welding", "shot blasting": "ShotBlast", painting: "Painting", delivery: "Delivered" };
-const LV_DEPT: Record<string, string> = { cutting: "Punching", punching: "Punching", pressing: "Pressing", bending: "Bending", painting: "Painting", delivery: "Delivered" };
-const isoOfSerial = (s: number) => new Date(Date.UTC(1899, 11, 30) + s * 86_400_000).toISOString().slice(0, 10);
-
-/** The Log's rows as the old Daily log lists them, newest first, split by line (TX = transformers; MB, USS, PSS = the
- *  panels): stage as the old department, the component as the old item, the paper's shift. Rows the engine flags (⚠)
- *  are listed too: the Log holds them. `max` keeps the newest. */
-export function logEntries(inp: TrackInputs, out: TrackOutput, max: number): { TR: LogRow[]; LV: LogRow[] } {
-  const ij = (out.logIJ ?? []) as Cell[][], res: { TR: LogRow[]; LV: LogRow[] } = { TR: [], LV: [] };
-  (inp.log ?? []).forEach((r, i) => {
-    if (typeof r[0] !== "number" || typeof r[6] !== "number") return;
-    const lineOf = str(ij[i]?.[1]), stage = lc(r[2]);
-    const lv = lineOf ? lineOf !== "TX" : /^(punching|pressing)$/.test(stage);
-    const part = PART_OF[partKey(r[5])];
-    const shift = str(r[1]).toLowerCase();
-    res[lv ? "LV" : "TR"].push({
-      id: i + 1, date: isoOfSerial(r[0]), dept: (lv ? LV_DEPT : TR_DEPT)[stage] ?? str(r[2]),
-      bom: str(r[10]) || str(r[4]), bomRaw: null, mo: str(r[9]) || null,
-      item: lv ? (part ? MB_PART_ITEM[part] : str(r[5])) : (TX_ITEM[lc(r[5])] ?? str(r[5])),
-      qty: r[6], shift: shift === "day" || shift === "night" ? shift : null, source: LOG_SOURCE_PAPER, createdBy: null,
-    });
-  });
-  for (const k of ["TR", "LV"] as const) res[k] = res[k].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).slice(0, max);
-  return res;
-}
-
-/** An order of the daily report as the engine counts it (lib/domain/dailyReport.ts ReportOrder, less the app's own
- *  Close-out and hold figures, which the server adds). */
-export type EngineReportOrder = Omit<ReportOrder, "fg" | "onHold">;
-
-/** The daily report's orders from three engine runs of the plans (Done to date = complete units): the day, the day
- *  before, and the day without its night papers. Made today = Done(day) − Done(day before); its day shift = Done by the
- *  day shift's end − Done(day before), the rest the night's. Listed: every order still open the day before, and any the
- *  day moved. Delayed as the engine's Delayed MOs (its due day is the plan day); planned today = the weekly sheet's
- *  units due that day (TX, as sets: the least of its components). */
-export function engineReportOrders(inp: TrackInputs, runs: { day: TrackOutput; before: TrackOutput; dayEnd: TrackOutput }, rd: number): EngineReportOrder[] {
-  const due = new Map<string, string | null>(); // every MO on the engine's Delayed MOs, with its due day when readable
-  for (const r of ((runs.day.dl?.rows ?? []) as Cell[][])) {
-    if (r[0] !== "D") continue;
-    const mo = /"([^"]+)"\)$/.exec(str(r[1]))?.[1] ?? str(r[1]), d = /^(\d{2})-(\d{2})-(\d{4})$/.exec(str(r[7]));
-    if (mo) due.set(lc(mo), d ? `${d[3]}-${d[2]}-${d[1]}` : null);
-  }
-  const week = new Map<string, { last: number; today: Map<string, number> }>();
-  for (const w of inp.weekly ?? []) {
-    const mo = lc(w[1]), day = w[4], q = w[6];
-    if (!mo || typeof day !== "number") continue;
-    const x = week.get(mo) ?? { last: day, today: new Map<string, number>() };
-    x.last = Math.max(x.last, day);
-    if (day === rd && typeof q === "number") x.today.set(str(w[5]), (x.today.get(str(w[5])) ?? 0) + q);
-    week.set(mo, x);
-  }
-  const orders: EngineReportOrder[] = [];
-  for (const line of ["TX", "MB", "LV"] as const) {
-    const { P, rows } = planOrders(inp, runs.day, line);
-    const doneOf = (o: TrackOutput) => ((o.plans?.[line]?.sum ?? []) as Cell[][]).map((s) => n(s?.[1]));
-    const before = doneOf(runs.before), dayEnd = doneOf(runs.dayEnd);
-    const statusBefore = ((runs.before.plans?.[line]?.status ?? []) as Cell[][]).map((s) => str(s?.[0]));
-    // planOrders skips plan rows with no MO: map each kept row back to its plan row
-    const src = inp.plans[line] ?? [];
-    const at: number[] = [];
-    for (let i = 0; i < Math.max(0, P.lastData - 3); i++) if (str((src[3 + i] ?? [])[P.mo])) at.push(i);
-    rows.forEach(({ r, sum }, k) => {
-      const i = at[k], made = n(sum[1]), madeToday = Math.max(0, made - before[i]);
-      if (statusBefore[i] === "Finished" && madeToday === 0) return;
-      const mo = str(r[P.mo]), w = week.get(lc(mo)), month = monthName(r[line === "TX" ? 0 : 1]);
-      const plannedToday = line === "TX" && w && w.today.size ? Math.min(...w.today.values()) : null;
-      orders.push({
-        line: line === "TX" ? "TR" : "LV", mo, soi: orNull(r[P.soi]),
-        product: line === "TX" ? str(r[P.bom ?? P.fg]) : str(r[P.product ?? -1]) || str(r[P.fg]), fgCode: orNull(r[P.fg]),
-        orderQty: n(r[P.qty]), made, madeToday,
-        madeDay: Math.max(0, dayEnd[i] - before[i]), madeNight: Math.max(0, made - dayEnd[i]),
-        plannedToday, delayed: due.has(lc(mo)),
-        lastPlanDay: due.get(lc(mo)) || (w ? isoOfSerial(w.last) : month ? monthEndISO(month) : null),
-      });
-    });
-  }
-  return orders;
-}
-
 // ---------- the old Shifts screen's attendance, from the engine (Beda 09-12 15:48) ----------
 
 /** One department's day as the engine's Daily Report counts it (its carry and forklift rules applied). */
@@ -267,6 +183,8 @@ export function engineAttendance(inp: TrackInputs, out: TrackOutput, rd: number)
   }
   return res.filter((g) => g.rows.length);
 }
+
+const isoOfSerial = (s: number) => new Date(Date.UTC(1899, 11, 30) + s * 86_400_000).toISOString().slice(0, 10);
 
 /** The days each old roster department has attendance on (the sheet's own rows), for the Shifts 30-day strip. */
 export function attendanceDays(inp: TrackInputs): Map<string, Set<RosterDept>> {

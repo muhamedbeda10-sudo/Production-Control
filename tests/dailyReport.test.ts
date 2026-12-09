@@ -8,14 +8,11 @@ const h = vi.hoisted(() => ({
   prisma: { handoverEntry: { groupBy: vi.fn(), findMany: vi.fn() }, planSchedule: { findMany: vi.fn() } },
   orders: { TR: [] as unknown[], LV: [] as unknown[] },
   closed: vi.fn(),
-  engine: null as unknown[] | null,
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("@/lib/server/loads", () => ({ loadMasterOrdersOf: vi.fn(async (line: "TR" | "LV") => h.orders[line]) }));
 vi.mock("@/lib/server/closeoutClosings", () => ({ closedOf: vi.fn(async () => h.closed) }));
-// no engine inputs: the old count (the engine's own figures are tested in lib/tracking/oldTracker.test.ts)
-vi.mock("@/lib/server/tracking", () => ({ engineDailyOrders: vi.fn(async () => h.engine) }));
 
 import { getDailyReport } from "@/lib/server/dailyReport";
 
@@ -24,7 +21,6 @@ const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.engine = null;
   h.orders.TR = [{ ...base, mo: "MO-1", bom: "14005E13M11", planQty: 10, line: "TR" }];
   h.orders.LV = [{ ...base, mo: "LV-1", bom: "P1", product: "Panel", planQty: 4, line: "LV", months: "November 2026", soi: null }];
   // the final stages before the day, and the day's own rows
@@ -106,21 +102,6 @@ describe("getDailyReport", () => {
     h.orders.LV = [{ ...(h.orders.LV[0] as object), status: "closed" }];
     const { rows } = await getDailyReport("2026-12-04");
     expect(rows.map((r) => r.mo)).toEqual(["MO-1"]);
-  });
-});
-
-describe("getDailyReport from the tracking engine", () => {
-  it("takes the engine's made and delays, the app's FG and hold", async () => {
-    h.closed = vi.fn(() => 0);
-    h.engine = [
-      { line: "TR", mo: "MO-1", soi: "S00908-1", product: "14005E13M11", fgCode: null, orderQty: 10, made: 6, madeToday: 2, madeDay: 1, madeNight: 1, plannedToday: 3, lastPlanDay: "2026-12-01", delayed: true },
-      { line: "LV", mo: "NOT-IN-REGISTRY", soi: null, product: "P", fgCode: null, orderQty: 5, made: 5, madeToday: 0, madeDay: 0, madeNight: 0, plannedToday: null, lastPlanDay: null, delayed: false },
-    ];
-    const r = await getDailyReport("2026-12-04");
-    expect(h.prisma.handoverEntry.findMany).not.toHaveBeenCalled();
-    expect(r.rows.find((x) => x.mo === "MO-1")).toMatchObject({ made: 6, madeToday: 2, status: "Delayed", fg: 0, onHold: false });
-    expect(r.rows.find((x) => x.mo === "NOT-IN-REGISTRY")).toMatchObject({ status: "In Progress", fg: 0 });
-    expect(r.summary).toMatchObject({ madeToday: 2, madeDay: 1, madeNight: 1, delayed: 1 });
   });
 });
 

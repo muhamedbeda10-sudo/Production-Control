@@ -20,7 +20,7 @@ import { LV_ITEM, LV_STEPS } from "@/lib/domain/lv";
 import { isLvPartItem, lvItemLabel } from "@/lib/domain/meterBox";
 import type { ProductLine } from "@/lib/domain/lines";
 import { trackerHref } from "@/lib/domain/links";
-import { ODOO_SOURCE_TRACKER, LOG_SOURCE_PAPER, filterLogRows, logDeptLabel, type LogRow } from "@/lib/domain/dailyLogView";
+import { ODOO_SOURCE_TRACKER, filterLogRows, logDeptLabel, type LogRow } from "@/lib/domain/dailyLogView";
 import { setCloseoutStatus } from "@/app/closeout/actions";
 import { CLOSEOUT_OPEN_STATUS } from "@/lib/domain/closeout";
 import { ODOO_LOG_DEPT } from "@/lib/domain/odooClosed";
@@ -418,7 +418,7 @@ export function HandoverLog({ rows, editableDepts = [], canReopenClosed = false,
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-0.5">
-                        {r.source !== LOG_SOURCE_PAPER && <button type="button" onClick={() => setHistoryOf(r)} className="icon-btn" title="History" aria-label="History of this entry"><History size={14} /></button>}
+                        <button type="button" onClick={() => setHistoryOf(r)} className="icon-btn" title="History" aria-label="History of this entry"><History size={14} /></button>
                         {r.closeoutId !== undefined && canReopenClosed && r.source !== ODOO_SOURCE_TRACKER && (
                           <button type="button" onClick={() => reopen(r)} disabled={pending} className="icon-btn" title="Open again — back to the Closing page; it stops counting as closed" aria-label="Open this closing again — back to the Closing page"><RotateCcw size={14} /></button>
                         )}

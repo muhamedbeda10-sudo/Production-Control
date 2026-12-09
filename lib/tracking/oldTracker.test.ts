@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
-import { attendanceDays, engineAttendance, engineReportOrders, logEntries, lvTrackerRows, monthName, trTrackerRows } from "./oldTracker";
+import { attendanceDays, engineAttendance, lvTrackerRows, monthName, trTrackerRows } from "./oldTracker";
 import { planTable } from "./plans";
 
 // The old Plan Tracker filled by the engine (Beda 09-12 15:29): every order of the plans, with the plan's own numbers.
@@ -41,7 +41,7 @@ describe("old Plan Tracker rows from the engine", () => {
   });
 });
 
-describe("old screens: shot blast, Daily log entries and report from the engine", () => {
+describe("old Plan Tracker: shot blast from the papers", () => {
   it("SHB is the Log's shot blasting (never a copy of Paint); the core keeps its plan Paint", () => {
     const rows = trTrackerRows(inp, out);
     const sum = (it: "TN" | "TC" | "CB") => rows.reduce((t, r) => t + r.items[it].shp, 0);
@@ -58,29 +58,6 @@ describe("old screens: shot blast, Daily log entries and report from the engine"
     }
   });
 
-  it("Entries: every Log row once, on its line, newest first", () => {
-    const e = logEntries(inp, out, 100_000);
-    const counted = inp.log.filter((r) => typeof r[0] === "number" && typeof r[6] === "number").length;
-    expect(e.TR.length + e.LV.length).toBe(counted);
-    expect(e.TR.some((r) => r.dept === "ShotBlast")).toBe(true);
-    expect(e.LV.some((r) => r.dept === "Punching")).toBe(true);
-    expect(e.TR[0].date >= e.TR[e.TR.length - 1].date).toBe(true);
-    expect(logEntries(inp, out, 10).TR).toHaveLength(10);
-  });
-
-  it("Report: made today = Done(day) - Done(day before), split day / night; delays as the engine's", () => {
-    const run = (day: number, log = inp.log) => ENG.computeAll({ ...inp, log, rd: day, shift: "Shift: Day + Night" });
-    const dayEnd = run(rd, inp.log.filter((r) => !(r[0] === rd && r[1] === "Night")));
-    const orders = engineReportOrders({ ...inp, rd }, { day: out, before: run(rd - 1), dayEnd }, rd);
-    const tx = orders.filter((o) => o.line === "TR");
-    const madeToday = orders.reduce((t, o) => t + o.madeToday, 0);
-    expect(madeToday).toBeGreaterThan(0);
-    for (const o of orders) expect(o.madeDay + o.madeNight).toBe(o.madeToday);
-    // the engine's TX Done moved 767 -> 796 from the day before (probe, 09-12)
-    expect(tx.reduce((t, o) => t + o.madeToday, 0)).toBe(29);
-    const delayed = orders.filter((o) => o.delayed).length;
-    expect(delayed).toBe((out.dl.rows as unknown[][]).filter((r) => r[0] === "D").length);
-  });
 });
 
 describe("old Shifts screen: attendance from the engine", () => {
