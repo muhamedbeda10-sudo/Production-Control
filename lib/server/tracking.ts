@@ -15,6 +15,7 @@ import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
+import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
@@ -27,14 +28,18 @@ import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "
 const PLANNING_SHEET = process.env.PLANNING_SHEET_ID ?? "19lcGOLgDNhf7TnLhKJZJ-W0G_84zOhzo7qelKZ1jmTs";
 const API = "https://sheets.googleapis.com/v4/spreadsheets";
 const CHUNK = 1000;
+/** One write into the tracking inputs at a time (papers, typed attendance, plan uploads): they take row numbers. */
+const TRACK_LOCK = 7381001;
 
-/** Replaces the inputs in force with these, in one transaction. The rows recorded in the app (origin "app") stay:
- *  they come after the sheet's rows (APP_ROW0), so the sheet's row numbers are its own. */
+/** Replaces the inputs in force with these, in one transaction. The rows recorded in the app after the sheet's rows
+ *  (APP_ROW0 on: papers, typed attendance) stay, so the sheet's row numbers are its own; app rows among the sheet's
+ *  (an uploaded plan's orders and stage rows) go with them, the new inputs being the whole list. */
 export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by: string | null): Promise<{ rows: number; appRows: number }> {
   const { meta, rows } = toRows(inp);
   let appRows = 0;
   await prisma.$transaction(async (tx) => {
-    await tx.trackRow.deleteMany({ where: { origin: "sheet" } });
+    // the sheet's rows, and app rows placed among them (a plan upload's orders): the new rows take those numbers
+    await tx.trackRow.deleteMany({ where: { OR: [{ origin: "sheet" }, { rowNo: { lt: APP_ROW0 } }] } });
     appRows = await tx.trackRow.count({ where: { origin: "app" } });
     for (let i = 0; i < rows.length; i += CHUNK) {
       await tx.trackRow.createMany({ data: rows.slice(i, i + CHUNK).map((r) => ({ tab: r.tab, rowNo: r.rowNo, cells: r.cells })) });
@@ -53,7 +58,7 @@ export async function appendAppRows(add: { log: Cell[][]; att: Cell[][] }, by: s
   const now = new Date();
   await prisma.$transaction(async (tx) => {
     // one record at a time: two Confirms at once would both take the same next row numbers
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(7381001)`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     for (const tab of ["log", "att"] as const) {
       const cells = add[tab];
       if (!cells.length) continue;
@@ -84,7 +89,7 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
   if (!rows.length) return { added, changed, cleared };
   const now = new Date();
   await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(7381001)`; // the same lock as a paper's Confirm
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`; // the same lock as a paper's Confirm
     const held = await tx.trackRow.findMany({ where: { tab: "att" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
     const byKey = new Map<string, typeof held>();
     for (const r of held) { const k = attKeyOf(r.cells as Cell[]), list = byKey.get(k); if (list) list.push(r); else byKey.set(k, [r]); }
@@ -199,6 +204,85 @@ function warmRecentDays(held: Held) {
  *  start, so the first screen opened after a deploy does not wait for it). */
 export async function warmTracking(): Promise<void> {
   await engineTracker().catch(() => null);
+}
+
+// ---------- the TX monthly plan file into the plan list (Beda 09-12 18:01, D219) ----------
+
+/** What the review shows before Confirm. */
+export interface TxPlanReview {
+  at: number;
+  month: string;
+  added: { mo: string; bom: string; qty: number; remark: string; marked: string[]; unknownBom: boolean }[];
+  changed: { mo: string; set: { field: string; was: Cell; now: Cell }[]; kept: { field: string; was: Cell; now: Cell }[] }[];
+  notInFile: { mo: string; qty: Cell }[];
+  otherMonth: { mo: string; month: string }[];
+  moved: MovedOrder[];
+  /** The month's orders and units in the list, before and after. */
+  units: { mos: [number, number]; qty: [number, number] };
+}
+
+/** The file against the list in force, and the engine run on both: what Confirm would change, and the orders whose
+ *  figures it moves. Nothing is written. */
+export async function reviewTxPlan(file: TxPlanFile): Promise<TxPlanReview | null> {
+  const held = await inputsInForce();
+  if (!held) return null;
+  const { inp } = held;
+  const diff = txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap);
+  const after = applyTxPlanDiff(inp.plans.TX, inp.calc, diff);
+  const before = await runOf(held, { shift: WHOLE_DAY }).out;
+  const now = diff.added.length || diff.changed.some((c) => c.set.length) ? ENG.computeAll({ ...inp, plans: { ...inp.plans, TX: after.plan }, calc: after.calc, shift: WHOLE_DAY }) : before;
+  const [m0, q0] = monthTotals(inp.plans.TX, diff.month), [m1, q1] = monthTotals(after.plan, diff.month);
+  return {
+    at: held.at,
+    month: diff.month,
+    added: diff.added.map(addedView),
+    changed: diff.changed.map((c) => ({ mo: c.mo, set: c.set.map(({ field, was, now }) => ({ field, was, now })), kept: c.kept })),
+    notInFile: diff.notInFile,
+    otherMonth: diff.otherMonth,
+    moved: movedOrders(inp.plans.TX, before.plans.TX, after.plan, now.plans.TX),
+    units: { mos: [m0, m1], qty: [q0, q1] },
+  };
+}
+
+/** Confirm: the reviewed file written into the list, refused when the list changed since the review (`at`). New orders
+ *  go in after their month's last order (the rows after them move down), changed quantities in place, the new orders'
+ *  stage rows after the last; a Change history row per order, the report recomputed. */
+export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number | null; name: string | null }, fromFile: string): Promise<{ added: number; changed: number } | { stale: true }> {
+  const held = await inputsInForce();
+  if (!held || held.at !== at) return { stale: true };
+  const diff: TxPlanDiff = txPlanDiff(file, held.inp.plans.TX, held.inp.calc, held.inp.pmap);
+  const set = diff.changed.filter((c) => c.set.length);
+  if (!diff.added.length && !set.length) return { added: 0, changed: 0 };
+  const now = new Date(), subject = (mo: string) => `Plan ${diff.month} ${mo}`;
+  const stale = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
+    const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
+    if (meta?.importedAt.getTime() !== at) return true;
+    const rows = await tx.trackRow.findMany({ where: { tab: "plan:TX" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
+    for (const c of set) {
+      const r = rows[c.at], cells = [...(r.cells as Cell[])];
+      for (const s of c.set) cells[s.col] = s.now;
+      await tx.trackRow.update({ where: { id: r.id }, data: { cells } });
+      await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: subject(c.mo), changed: c.set.map((x) => x.field), before: r.cells as Cell[], after: cells } });
+    }
+    if (diff.added.length) {
+      const n = diff.added.length, from = rows[diff.insertAt]?.rowNo ?? (rows.at(-1)?.rowNo ?? 0) + 1, PARK = 500_000;
+      // the rows after the new ones move down by n (through a free range: the row numbers are unique)
+      await tx.trackRow.updateMany({ where: { tab: "plan:TX", rowNo: { gte: from } }, data: { rowNo: { increment: PARK } } });
+      await tx.trackRow.updateMany({ where: { tab: "plan:TX", rowNo: { gte: from + PARK } }, data: { rowNo: { decrement: PARK - n } } });
+      const made = await tx.trackRow.createManyAndReturn({ data: diff.added.map((a, i) => ({ tab: "plan:TX", rowNo: from + i, cells: a.cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })), select: { id: true, rowNo: true } });
+      const idAt = new Map(made.map((m) => [m.rowNo, m.id]));
+      await tx.auditLog.createMany({ data: diff.added.map((a, i) => ({ table: "TrackRow", rowId: String(idAt.get(from + i)), action: "insert", actorId: by.id, actorName: by.name, subject: subject(a.mo), after: a.cells })) });
+      const last = await tx.trackRow.aggregate({ where: { tab: "calc" }, _max: { rowNo: true } });
+      const c0 = (last._max.rowNo ?? 0) + 1;
+      await tx.trackRow.createMany({ data: diff.calc.map((cells, i) => ({ tab: "calc", rowNo: c0 + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })) });
+    }
+    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: diff.added.length + diff.calc.length } } });
+    return false;
+  }, { timeout: 60_000, maxWait: 30_000 });
+  if (stale) return { stale: true };
+  inputsChanged();
+  return { added: diff.added.length, changed: set.length };
 }
 
 /** The inputs in force (no engine run): what the AI intake checks its rows against. */

@@ -17,6 +17,7 @@ import { closedOf } from "@/lib/server/closeoutClosings";
 import { engineTracker, engineWeekly } from "@/lib/server/tracking";
 import { INTAKE_PERM } from "@/lib/tracking/intake";
 import { ReportIntake } from "@/components/report/ReportIntake";
+import { PlanUpload } from "@/components/report/PlanUpload";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { apiKeyOf } from "@/lib/server/ai/access";
 import { factoryDayISO } from "@/lib/domain/dates";
@@ -30,11 +31,18 @@ export const dynamic = "force-dynamic";
 
 /** The sheet bar's tools (Beda 09-12 15:33: the old screens, with the new ideas added): "Read papers" — production
  *  and attendance read by the AI, checked, then recorded into the tracking engine's inputs, the one count every number
- *  here comes from — for whom records papers. The report's Excel file is on the Dashboard only (Beda 09-12 17:23). */
-function barToolsFor(user: User | null) {
+ *  here comes from — for whom records papers; "Upload plan" (D219) — the TX monthly plan file, reviewed then confirmed
+ *  into the plan list — for whom imports the transformer plan. The report's Excel file is on the Dashboard only (Beda 09-12 17:23). */
+function barToolsFor(user: User | null, line: "TR" | "LV") {
   if (!user) return null;
-  const record = hasPerm(user, INTAKE_PERM), ai = aiImportsOn() && !!apiKeyOf();
-  return record ? <ReportIntake enabled={ai} offReason={!aiImportsOn() ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} /> : null;
+  const record = hasPerm(user, INTAKE_PERM), ai = aiImportsOn() && !!apiKeyOf(), plan = line === "TR" && hasPerm(user, linePermKey("TR", "import")); // LV / MB plan files: not yet (D219)
+  if (!record && !plan) return null;
+  return (
+    <>
+      {record && <ReportIntake enabled={ai} offReason={!aiImportsOn() ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} />}
+      {plan && <PlanUpload />}
+    </>
+  );
 }
 
 // The tab reopens where it was left — the line and the plan's view with it
@@ -91,7 +99,7 @@ export default async function TrackerPage({
           seeCloseout={sees.closeout}
           canEdit={false}
           prefs={lvPrefs}
-          barTools={barToolsFor(user)}
+          barTools={barToolsFor(user, "LV")}
           // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here
           editableStages={[]}
           head={<>
@@ -161,7 +169,7 @@ export default async function TrackerPage({
         closeoutLog={canSeePath(hidden, "/closeout")}
         seeDelivered={sees.delivered}
         seeMaterial={sees.material}
-        barTools={barToolsFor(user)}
+        barTools={barToolsFor(user, "TR")}
       />
     </>
   );

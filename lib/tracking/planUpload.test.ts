@@ -1,0 +1,132 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { ENG, type Cell, type TrackInputs } from "./engine";
+import { applyTxPlanDiff, monthOfName, movedOrders, readTxPlanSheet, txPlanDiff } from "./planUpload";
+
+// The TX monthly plan file into the plan list (D219). Fixture: Beda's 12-2026 Rev_2.0 file (sent 09-12 17:18) on the
+// sheet's list before D214; D214 + D216 applied the same file by hand, so the upload must give the same orders.
+
+const root = new URL("../../", import.meta.url);
+const file = JSON.parse(readFileSync(new URL("data/tracking/tx-plan-12-2026-rev2.json", root), "utf8")) as { sheet: string; grid: unknown[][] };
+const mo = (r: readonly Cell[]) => String(r[7]).trim();
+
+describe("reading the monthly plan file", () => {
+  it("the month from the sheet or the file name", () => {
+    expect(monthOfName("12-2026")).toBe("Dec-2026");
+    expect(monthOfName("11-2026 Rev_4.0.xlsx")).toBe("Nov-2026");
+    expect(monthOfName("Sheet1")).toBeNull();
+    expect(monthOfName("13-2026")).toBeNull();
+  });
+
+  it("82 orders / 891 units in the plan's columns, the MO cleaned of no-break spaces", () => {
+    const f = readTxPlanSheet(file.grid, file.sheet);
+    expect(f.issues).toEqual([]);
+    expect(f.month).toBe("Dec-2026");
+    expect(f.lines.length).toBe(82);
+    expect(f.lines.reduce((s, l) => s + Number(l[14]), 0)).toBe(891);
+    const r = f.lines.find((l) => mo(l) === "PF01/MO/45280")!;
+    expect([r[0], r[3], r[6], r[8], r[9], r[14]]).toEqual(["Dec-2026", "S01370-1", "FG-10004", "10004E13M14", 1500, 4]);
+  });
+
+  it("refuses another layout, a bad quantity and an order twice", () => {
+    const other = file.grid.map((r) => [...r]);
+    other[0][12] = "Units";
+    expect(readTxPlanSheet(other, "12-2026").issues[0]).toMatch(/not the TX monthly plan layout: column M should read qty/);
+    const bad = file.grid.map((r) => [...r]);
+    bad[2][12] = 1.5;
+    bad[4][5] = bad[3][5];
+    const issues = readTxPlanSheet(bad, "12-2026").issues;
+    expect(issues.some((i) => /row 3 .*not a whole number/.test(i))).toBe(true);
+    expect(issues.some((i) => /row 5: .* is also on row 4/.test(i))).toBe(true);
+  });
+
+  it("an outsourced core or tank takes its plan cells out (OSP)", () => {
+    const g = file.grid.map((r) => [...r]);
+    g[2][15] = "OSP";
+    const r = readTxPlanSheet(g, "12-2026").lines[0];
+    expect(r.slice(21, 26)).toEqual(Array(5).fill("OSP"));
+    expect(r.slice(31, 36)).toEqual(Array(5).fill(""));
+  });
+});
+
+describe("the Dec Rev 2.0 file on the list before D214", () => {
+  let inp: TrackInputs;
+  beforeAll(() => { inp = JSON.parse(gunzipSync(readFileSync(new URL("data/tracking/sheet-final-2026-12-09.json.gz", root))).toString()); });
+  const diff = () => txPlanDiff(readTxPlanSheet(file.grid, file.sheet), inp.plans.TX, inp.calc, inp.pmap);
+
+  it("27 new orders / 301 units after the list's last order, 49412 25 -> 0, 39835-001 left under Nov", () => {
+    const d = diff();
+    expect(d.added.length).toBe(27);
+    expect(d.added.reduce((s, a) => s + Number(a.cells[14]), 0)).toBe(301);
+    expect(d.added.map((a) => a.cells[55])).toEqual(Array.from({ length: 27 }, (_, i) => `TX-${145 + i}`));
+    expect(d.insertAt).toBe(inp.plans.TX.length);
+    expect(d.changed.map((c) => [c.mo, c.set.map((s) => [s.field, s.was, s.now])])).toEqual([["PF01/MO/49412", [["Quantity", 25, 0], ["Remarks", "", "25 Units shifted to Jan"]]]]);
+    expect(d.otherMonth).toEqual([{ mo: "PF01/MO/39835-001", month: "Nov-2026" }]);
+    expect(d.notInFile).toEqual([]);
+    expect(d.added.filter((a) => a.unknownBom)).toEqual([]);
+  });
+
+  it("the Dec orders count as D214 + D216 made them by hand (openings aside): the list Dec 890 units", () => {
+    const d = diff();
+    const after = applyTxPlanDiff(inp.plans.TX, inp.calc, d);
+    const P = ENG.computeAll({ ...inp, plans: { ...inp.plans, TX: after.plan }, calc: after.calc }).plans.TX;
+    const rows = after.plan.slice(3);
+    const dec = rows.filter((r) => r[0] === "Dec-2026");
+    expect(dec.reduce((s, r) => s + Number(r[14]), 0)).toBe(890);
+    const of = (m: string) => { const k = rows.findIndex((r) => mo(r) === `PF01/MO/${m}`); return { done: Number(P.sum[k][1]) || 0, status: P.status[k][0] }; };
+    expect(of("45406-001")).toEqual({ done: 78, status: "Finished" });
+    expect(of("45406-003").done).toBe(1);
+    // every order already in the list before keeps its row and figures, 49412 aside
+    const before = ENG.computeAll(inp).plans.TX;
+    inp.plans.TX.slice(3).forEach((r, k) => { if (mo(r) !== "PF01/MO/49412" && mo(r) !== "PF01/MO/45406-003") expect([mo(rows[k]), P.sum[k]]).toEqual([mo(r), before.sum[k]]); });
+  });
+
+  it("the same file again on the list it made changes nothing", () => {
+    const after = applyTxPlanDiff(inp.plans.TX, inp.calc, diff());
+    const again = txPlanDiff(readTxPlanSheet(file.grid, file.sheet), after.plan, after.calc, inp.pmap);
+    expect([again.added.length, again.changed.length, again.calc.length]).toEqual([0, 0, 0]);
+  });
+
+  it("a month before the last goes after that month's last order", () => {
+    const nov = file.grid.map((r) => [...r]);
+    nov[2][5] = "PF01/MO/99999-001";
+    const d = txPlanDiff(readTxPlanSheet(nov.slice(0, 3), "11-2026"), inp.plans.TX, inp.calc, inp.pmap);
+    const lastNov = inp.plans.TX.reduce((a, r, i) => (r[0] === "Nov-2026" ? i : a), -1);
+    expect(d.insertAt).toBe(lastNov + 1);
+    expect(d.notInFile.length).toBe(inp.plans.TX.filter((r) => r[0] === "Nov-2026").length);
+  });
+});
+
+describe("the orders a plan change moves", () => {
+  it("45406-003 gives 20 units to the new older 45406-001; the new orders with units done are listed", () => {
+    const inp = JSON.parse(gunzipSync(readFileSync(new URL("data/tracking/sheet-final-2026-12-09.json.gz", root))).toString()) as TrackInputs;
+    const after = applyTxPlanDiff(inp.plans.TX, inp.calc, txPlanDiff(readTxPlanSheet(file.grid, file.sheet), inp.plans.TX, inp.calc, inp.pmap));
+    const b = ENG.computeAll(inp).plans.TX, a = ENG.computeAll({ ...inp, plans: { ...inp.plans, TX: after.plan }, calc: after.calc }).plans.TX;
+    const moved = movedOrders(inp.plans.TX, b, after.plan, a);
+    const of = (m: string) => moved.find((x) => x.mo === `PF01/MO/${m}`);
+    expect(of("45406-003")).toMatchObject({ was: { done: 21 }, now: { done: 1 } });
+    expect(of("45406-001")).toMatchObject({ was: null, now: { done: 78, status: "Finished" } });
+    expect(moved.every((x) => x.was === null ? x.now.done > 0 : x.was.done !== x.now.done || x.was.status !== x.now.status)).toBe(true);
+  });
+});
+
+describe("the new orders' stage rows", () => {
+  it("each Dec order gets the stage rows D214 gave it (openings aside)", () => {
+    const inp = JSON.parse(gunzipSync(readFileSync(new URL("data/tracking/sheet-final-2026-12-09.json.gz", root))).toString()) as TrackInputs;
+    const sql = readFileSync(new URL("scripts/data-changes/2026-12-09-tx-plan-d214.sql", root), "utf8").split("\n");
+    const json = (l: string, re: RegExp) => { const m = re.exec(l); return m ? (JSON.parse(m[1]) as Cell[]) : null; };
+    const moOfKey = new Map(sql.map((l) => json(l, /VALUES \('plan:TX',\d+,\$j\$(.*?)\$j\$::jsonb/)).filter((r): r is Cell[] => !!r).map((r) => [String(r[55]), mo(r)]));
+    const stagesOf = (rows: Cell[][], keyMo: (k: string) => string | undefined) => {
+      const by = new Map<string, string[]>();
+      for (const r of rows) { const m = keyMo(String(r[0])); if (m) by.set(m, [...(by.get(m) ?? []), `${r[3]}|${r[5]}|${r[6]}`]); }
+      return by;
+    };
+    const d214 = stagesOf(sql.map((l) => json(l, /SELECT 'calc', m\+\d+, \$j\$(.*?)\$j\$::jsonb/)).filter((r): r is Cell[] => !!r), (k) => moOfKey.get(k));
+    const d = txPlanDiff(readTxPlanSheet(file.grid, file.sheet), inp.plans.TX, inp.calc, inp.pmap);
+    const keyMo = new Map(d.added.map((a) => [String(a.cells[55]), mo(a.cells)]));
+    const ours = stagesOf(d.calc, (k) => keyMo.get(k));
+    expect(ours.size).toBe(27);
+    for (const [m, st] of ours) expect(st).toEqual(d214.get(m));
+  });
+});
