@@ -15,7 +15,7 @@ import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
-import { applyTxPlanDiff, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
+import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
@@ -219,14 +219,9 @@ export interface TxPlanReview {
   units: { mos: [number, number]; qty: [number, number] };
 }
 
-const planMonth = (plan: Cell[][], month: string) => {
-  const rows = plan.slice(3).filter((r) => String(r[0] ?? "").trim() === month);
-  return [rows.length, rows.reduce((s, r) => s + (Number(r[14]) || 0), 0)] as const;
-};
-
 /** The file against the list in force, and the engine run on both: what Confirm would change, and the orders whose
  *  figures it moves. Nothing is written. */
-export async function reviewTxPlan(file: TxPlanFile): Promise<{ review: TxPlanReview; diff: TxPlanDiff } | null> {
+export async function reviewTxPlan(file: TxPlanFile): Promise<TxPlanReview | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const { inp } = held;
@@ -234,19 +229,16 @@ export async function reviewTxPlan(file: TxPlanFile): Promise<{ review: TxPlanRe
   const after = applyTxPlanDiff(inp.plans.TX, inp.calc, diff);
   const before = await runOf(held, { shift: WHOLE_DAY }).out;
   const now = diff.added.length || diff.changed.some((c) => c.set.length) ? ENG.computeAll({ ...inp, plans: { ...inp.plans, TX: after.plan }, calc: after.calc, shift: WHOLE_DAY }) : before;
-  const [m0, q0] = planMonth(inp.plans.TX, diff.month), [m1, q1] = planMonth(after.plan, diff.month);
+  const [m0, q0] = monthTotals(inp.plans.TX, diff.month), [m1, q1] = monthTotals(after.plan, diff.month);
   return {
-    diff,
-    review: {
-      at: held.at,
-      month: diff.month,
-      added: diff.added.map((a) => ({ mo: String(a.cells[7]).trim(), bom: String(a.cells[8]), qty: Number(a.cells[14]) || 0, remark: String(a.cells[54] ?? ""), marked: a.marked, unknownBom: a.unknownBom })),
-      changed: diff.changed.map((c) => ({ mo: c.mo, set: c.set.map(({ field, was, now }) => ({ field, was, now })), kept: c.kept })),
-      notInFile: diff.notInFile,
-      otherMonth: diff.otherMonth,
-      moved: movedOrders(inp.plans.TX, before.plans.TX, after.plan, now.plans.TX),
-      units: { mos: [m0, m1], qty: [q0, q1] },
-    },
+    at: held.at,
+    month: diff.month,
+    added: diff.added.map(addedView),
+    changed: diff.changed.map((c) => ({ mo: c.mo, set: c.set.map(({ field, was, now }) => ({ field, was, now })), kept: c.kept })),
+    notInFile: diff.notInFile,
+    otherMonth: diff.otherMonth,
+    moved: movedOrders(inp.plans.TX, before.plans.TX, after.plan, now.plans.TX),
+    units: { mos: [m0, m1], qty: [q0, q1] },
   };
 }
 
@@ -254,9 +246,9 @@ export async function reviewTxPlan(file: TxPlanFile): Promise<{ review: TxPlanRe
  *  go in after their month's last order (the rows after them move down), changed quantities in place, the new orders'
  *  stage rows after the last; a Change history row per order, the report recomputed. */
 export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number | null; name: string | null }, fromFile: string): Promise<{ added: number; changed: number } | { stale: true }> {
-  const got = await reviewTxPlan(file);
-  if (!got || got.review.at !== at) return { stale: true };
-  const { diff } = got;
+  const held = await inputsInForce();
+  if (!held || held.at !== at) return { stale: true };
+  const diff: TxPlanDiff = txPlanDiff(file, held.inp.plans.TX, held.inp.calc, held.inp.pmap);
   const set = diff.changed.filter((c) => c.set.length);
   if (!diff.added.length && !set.length) return { added: 0, changed: 0 };
   const now = new Date(), subject = (mo: string) => `Plan ${diff.month} ${mo}`;
@@ -276,10 +268,9 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
       // the rows after the new ones move down by n (through a free range: the row numbers are unique)
       await tx.trackRow.updateMany({ where: { tab: "plan:TX", rowNo: { gte: from } }, data: { rowNo: { increment: PARK } } });
       await tx.trackRow.updateMany({ where: { tab: "plan:TX", rowNo: { gte: from + PARK } }, data: { rowNo: { decrement: PARK - n } } });
-      for (const [i, a] of diff.added.entries()) {
-        const row = await tx.trackRow.create({ data: { tab: "plan:TX", rowNo: from + i, cells: a.cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile } });
-        await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(row.id), action: "insert", actorId: by.id, actorName: by.name, subject: subject(String(a.cells[7]).trim()), after: a.cells } });
-      }
+      const made = await tx.trackRow.createManyAndReturn({ data: diff.added.map((a, i) => ({ tab: "plan:TX", rowNo: from + i, cells: a.cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })), select: { id: true, rowNo: true } });
+      const idAt = new Map(made.map((m) => [m.rowNo, m.id]));
+      await tx.auditLog.createMany({ data: diff.added.map((a, i) => ({ table: "TrackRow", rowId: String(idAt.get(from + i)), action: "insert", actorId: by.id, actorName: by.name, subject: subject(a.mo), after: a.cells })) });
       const last = await tx.trackRow.aggregate({ where: { tab: "calc" }, _max: { rowNo: true } });
       const c0 = (last._max.rowNo ?? 0) + 1;
       await tx.trackRow.createMany({ data: diff.calc.map((cells, i) => ({ tab: "calc", rowNo: c0 + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })) });

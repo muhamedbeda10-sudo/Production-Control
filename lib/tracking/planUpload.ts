@@ -21,8 +21,8 @@ const HEAD: [number, RegExp][] = [[5, /^mo$/i], [6, /^bom/i], [12, /^qty$/i], [1
 /** The plan cells an outsourced (OSP) component covers: Core -> Core Frame, Tank -> Tank. */
 const OSP_CELLS = { core: 21, tank: 31 } as const;
 
-export interface TxPlanLine { row: number; cells: Cell[] }
-export interface TxPlanFile { month: string; lines: TxPlanLine[]; issues: string[] }
+/** The file's orders as plan rows. */
+export interface TxPlanFile { month: string; lines: Cell[][]; issues: string[] }
 
 const clean = (v: unknown): Cell => (typeof v === "string" ? v.replace(/ /g, " ").trim() : typeof v === "number" ? v : v === null || v === undefined ? "" : String(v));
 const moOf = (r: readonly Cell[]) => String(r[TX.mo] ?? "").replace(/ /g, " ").trim().toUpperCase();
@@ -43,7 +43,7 @@ export function readTxPlanSheet(grid: readonly (readonly unknown[])[], sheetName
   const head = (grid[0] ?? []).map((v) => String(clean(v)));
   const off = HEAD.filter(([c, re]) => !re.test(head[c] ?? ""));
   if (off.length) return { month, lines: [], issues: [...issues, `not the TX monthly plan layout: column ${off.map(([c]) => String.fromCharCode(65 + c)).join(", ")} should read ${off.map(([, re]) => re.source.replace(/[\^$]/g, "").replace(/\/i$/, "")).join(", ")}`] };
-  const lines: TxPlanLine[] = [];
+  const lines: Cell[][] = [];
   const seen = new Map<string, number>();
   for (let i = 2; i < grid.length; i++) {
     const src = grid[i] ?? [];
@@ -58,9 +58,8 @@ export function readTxPlanSheet(grid: readonly (readonly unknown[])[], sheetName
     if (!String(c[TX.bom]).trim()) issues.push(`row ${i + 1} (${mo}): no BoM`);
     if (seen.has(mo)) issues.push(`row ${i + 1}: ${mo} is also on row ${seen.get(mo)}`);
     seen.set(mo, i + 1);
-    if (isOsp(c[COLS.core[1]])) for (let k = OSP_CELLS.core; k < OSP_CELLS.core + 5; k++) c[k] = "OSP";
-    if (isOsp(c[COLS.tank[1]])) for (let k = OSP_CELLS.tank; k < OSP_CELLS.tank + 5; k++) c[k] = "OSP";
-    lines.push({ row: i + 1, cells: c });
+    for (const k of ["core", "tank"] as const) if (isOsp(c[COLS[k][1]])) c.fill("OSP", OSP_CELLS[k], OSP_CELLS[k] + 5);
+    lines.push(c);
   }
   if (!lines.length) issues.push("no orders from row 3 on");
   return { month, lines, issues };
@@ -75,7 +74,7 @@ export interface PlanChange { mo: string; at: number; set: { field: string; was:
 export interface TxPlanDiff {
   month: string;
   /** New orders, as plan rows ready to add (key, marks). */
-  added: { line: TxPlanLine; cells: Cell[]; marked: string[]; unknownBom: boolean }[];
+  added: { mo: string; cells: Cell[]; marked: string[]; unknownBom: boolean }[];
   /** Orders of the list whose figures the file changes (index in the plan grid). */
   changed: PlanChange[];
   /** Orders of the month in the list that the file does not have: left as they are. */
@@ -109,22 +108,22 @@ export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid)
   const added: TxPlanDiff["added"] = [], changed: PlanChange[] = [], otherMonth: TxPlanDiff["otherMonth"] = [], calcAdd: Cell[][] = [];
   const inFile = new Set<string>();
   for (const line of file.lines) {
-    const mo = moOf(line.cells);
+    const mo = moOf(line);
     inFile.add(mo);
     const i = at.get(mo);
     if (i === undefined) {
-      const { row, marked, unknownBom } = markItems(line.cells, rules);
+      const { row, marked, unknownBom } = markItems(line, rules);
       const key = `TX-${next++}`;
       row[TX.key] = key;
       for (const t of tmpl.values()) if (row[Number(t[3])] !== "OSP") calcAdd.push([key, "TX", "TX", t[3], "", t[5], t[6], ""]);
-      added.push({ line, cells: row, marked, unknownBom });
+      added.push({ mo, cells: row, marked, unknownBom });
       continue;
     }
     const was = plan[i];
     if (!sameCell(was[TX.month], file.month)) { otherMonth.push({ mo, month: String(was[TX.month]) }); continue; }
     // a blank remark in the file never wipes the list's
-    const set = sameCell(was[TX.qty], line.cells[TX.qty]) ? [] : FIELDS.filter(([, c]) => !sameCell(was[c], line.cells[c]) && (c === TX.qty || String(line.cells[c] ?? "").trim() !== "")).map(([field, col]) => ({ field, col, was: was[col], now: line.cells[col] }));
-    const kept = KEPT.filter(([, c]) => !sameCell(was[c], line.cells[c])).map(([field, c]) => ({ field, was: was[c], now: line.cells[c] }));
+    const set = sameCell(was[TX.qty], line[TX.qty]) ? [] : FIELDS.filter(([, c]) => !sameCell(was[c], line[c]) && (c === TX.qty || String(line[c] ?? "").trim() !== "")).map(([field, col]) => ({ field, col, was: was[col], now: line[col] }));
+    const kept = KEPT.filter(([, c]) => !sameCell(was[c], line[c])).map(([field, c]) => ({ field, was: was[c], now: line[c] }));
     if (set.length || kept.length) changed.push({ mo, at: i, set, kept });
   }
   const notInFile = plan.flatMap((r, i) => (i >= FIRST && moOf(r) && sameCell(r[TX.month], file.month) && !inFile.has(moOf(r)) ? [{ mo: moOf(r), qty: r[TX.qty] }] : []));
@@ -138,8 +137,9 @@ export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid)
 
 /** The plan and calc grids with the diff applied (the same order the database will hold). */
 export function applyTxPlanDiff(plan: Grid, calc: Grid, d: TxPlanDiff): { plan: Grid; calc: Grid } {
+  const byRow = new Map(d.changed.map((c) => [c.at, c]));
   const out = plan.map((r, i) => {
-    const ch = d.changed.find((c) => c.at === i);
+    const ch = byRow.get(i);
     if (!ch?.set.length) return r;
     const row = [...r];
     for (const s of ch.set) row[s.col] = s.now;
@@ -164,3 +164,12 @@ export function movedOrders(before: Grid, beforeRun: PlanRun, after: Grid, after
     return moved ? [{ mo: moOf(r), month: String(r[TX.month] ?? ""), was: old, now }] : [];
   });
 }
+
+/** A month's orders and units in a plan grid. */
+export function monthTotals(plan: Grid, month: string): [number, number] {
+  const rows = plan.slice(FIRST).filter((r) => sameCell(r[TX.month], month) && moOf(r));
+  return [rows.length, rows.reduce((s, r) => s + (Number(r[TX.qty]) || 0), 0)];
+}
+
+/** What the review shows of a new order. */
+export const addedView = (a: TxPlanDiff["added"][number]) => ({ mo: a.mo, bom: String(a.cells[TX.bom] ?? ""), qty: Number(a.cells[TX.qty]) || 0, remark: String(a.cells[REMARKS] ?? ""), marked: a.marked, unknownBom: a.unknownBom });

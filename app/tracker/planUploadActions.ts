@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { linePermKey } from "@/lib/domain/permissions";
 import { reviewTxPlan, saveTxPlan, type TxPlanReview } from "@/lib/server/tracking";
+import { gridOf } from "@/lib/server/planImport";
+import { PLAN_IMPORT_MAX_BYTES } from "@/lib/domain/planImport";
 import { userMessage } from "@/lib/server/errors";
 import { monthOfName, readTxPlanSheet, type TxPlanFile } from "@/lib/tracking/planUpload";
 
@@ -12,7 +14,6 @@ import { monthOfName, readTxPlanSheet, type TxPlanFile } from "@/lib/tracking/pl
 // plan list and reviewed (new orders, changed quantities, orders whose figures move) before anything is written;
 // Confirm writes it. The same file is read again on Confirm and refused if the list changed in between.
 
-const MAX_BYTES = 4 * 1024 * 1024;
 export type PlanUploadResult = { ok: true; review: TxPlanReview } | { ok: false; error: string; issues?: string[] };
 
 async function readFile(fd: FormData): Promise<{ file: TxPlanFile; name: string } | { error: string; issues?: string[] }> {
@@ -21,7 +22,7 @@ async function readFile(fd: FormData): Promise<{ file: TxPlanFile; name: string 
   if (!hasPerm(user, linePermKey("TR", "import"))) return { error: "Uploading the transformer plan is not among your rights — ask the admin." };
   const f = fd.get("file");
   if (!(f instanceof File) || f.size === 0) return { error: "Choose the plan's Excel file." };
-  if (f.size > MAX_BYTES) return { error: "The file is larger than 4 MB." };
+  if (f.size > PLAN_IMPORT_MAX_BYTES) return { error: "The file is larger than 4 MB." };
   let book: XLSX.WorkBook;
   try {
     book = XLSX.read(new Uint8Array(await f.arrayBuffer()), { cellDates: false });
@@ -30,10 +31,10 @@ async function readFile(fd: FormData): Promise<{ file: TxPlanFile; name: string 
   }
   // the sheet of the file name's month, else the one sheet named after a month (MM-YYYY), else the only sheet
   const named = book.SheetNames.filter((n) => monthOfName(n)), want = monthOfName(f.name);
+  if (!book.SheetNames.length) return { error: "The file has no sheet." };
   const sheet = named.find((n) => monthOfName(n) === want) ?? (named.length === 1 ? named[0] : book.SheetNames.length === 1 ? book.SheetNames[0] : null);
   if (!sheet) return { error: `The file has ${named.length > 1 ? "several month sheets" : "several sheets"} (${book.SheetNames.join(", ")}): name the file after its month (MM-YYYY) or keep one sheet.` };
-  if (!sheet) return { error: "The file has no sheet." };
-  const grid = XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[sheet], { header: 1, raw: true, defval: null, blankrows: true });
+  const grid = gridOf(book.Sheets[sheet]); // from A1, so row 3 is the sheet's row 3
   const file = readTxPlanSheet(grid, sheet, f.name);
   if (file.issues.length) return { error: "The file cannot go in as it is:", issues: file.issues };
   return { file, name: f.name };
@@ -44,9 +45,9 @@ export async function reviewPlanUpload(fd: FormData): Promise<PlanUploadResult> 
   try {
     const got = await readFile(fd);
     if ("error" in got) return { ok: false, error: got.error, issues: got.issues };
-    const r = await reviewTxPlan(got.file);
-    if (!r) return { ok: false, error: "The plan list is not loaded yet — try again in a minute." };
-    return { ok: true, review: r.review };
+    const review = await reviewTxPlan(got.file);
+    if (!review) return { ok: false, error: "The plan list is not loaded yet — try again in a minute." };
+    return { ok: true, review };
   } catch (e) {
     return { ok: false, error: userMessage(e, "read the plan") };
   }

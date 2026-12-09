@@ -24,8 +24,8 @@ describe("reading the monthly plan file", () => {
     expect(f.issues).toEqual([]);
     expect(f.month).toBe("Dec-2026");
     expect(f.lines.length).toBe(82);
-    expect(f.lines.reduce((s, l) => s + Number(l.cells[14]), 0)).toBe(891);
-    const r = f.lines.find((l) => mo(l.cells) === "PF01/MO/45280")!.cells;
+    expect(f.lines.reduce((s, l) => s + Number(l[14]), 0)).toBe(891);
+    const r = f.lines.find((l) => mo(l) === "PF01/MO/45280")!;
     expect([r[0], r[3], r[6], r[8], r[9], r[14]]).toEqual(["Dec-2026", "S01370-1", "FG-10004", "10004E13M14", 1500, 4]);
   });
 
@@ -44,7 +44,7 @@ describe("reading the monthly plan file", () => {
   it("an outsourced core or tank takes its plan cells out (OSP)", () => {
     const g = file.grid.map((r) => [...r]);
     g[2][15] = "OSP";
-    const r = readTxPlanSheet(g, "12-2026").lines[0].cells;
+    const r = readTxPlanSheet(g, "12-2026").lines[0];
     expect(r.slice(21, 26)).toEqual(Array(5).fill("OSP"));
     expect(r.slice(31, 36)).toEqual(Array(5).fill(""));
   });
