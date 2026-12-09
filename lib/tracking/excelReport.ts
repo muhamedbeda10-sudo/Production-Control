@@ -112,7 +112,10 @@ const linkFormula = (v: string) => v.replace(/#gid=(\d+)&range=/, (m, g) => (GID
 
 // ---------- the inputs of the file: every recorded day of the report month x every shift ----------
 
-export interface BookRun { day: number; shift: string; out: TrackOutput }
+/** One day x shift of the file: its blocks and the Dashboard numbers its month is summed from (not the whole engine
+ *  result: a month of them would hold hundreds of MB). */
+export interface BookRun { day: number; shift: string; parts: Record<string, Grid>; dashRaw: unknown }
+export const bookRun = (day: number, shift: string, out: TrackOutput): BookRun => ({ day, shift, parts: reportParts(out), dashRaw: out.dash?.raw });
 interface Entry { base: string; shift: string; month?: boolean; ps: Record<string, Grid> }
 
 /** The store's entries (days newest first, each with its three shifts; then the months' Dashboards, as Code.gs). */
@@ -120,11 +123,11 @@ export function bookEntries(runs: BookRun[], allDays: number[]): { entries: Entr
   const rd = runs[0].day, lb = E.monthLabel(rd), entries: Entry[] = [], raws: Record<string, { rd: number; raw: unknown }[]> = {}, days: number[] = [];
   for (const r of runs) {
     if (!days.includes(r.day)) days.push(r.day);
-    entries.push({ base: dayText(r.day), shift: r.shift, ps: reportParts(r.out) });
-    (raws[r.shift] ??= []).push({ rd: r.day, raw: r.out.dash?.raw });
+    entries.push({ base: dayText(r.day), shift: r.shift, ps: r.parts });
+    (raws[r.shift] ??= []).push({ rd: r.day, raw: r.dashRaw });
   }
   const own = new Set(allDays.map((d) => E.monthLabel(d)));
-  const months = E.monthsSort([lb, ...E.planMonths(runs[0].out.dash?.raw).filter((pm) => !own.has(pm))]);
+  const months = E.monthsSort([lb, ...E.planMonths(runs[0].dashRaw).filter((pm) => !own.has(pm))]);
   for (const sh of SHIFT_NAMES) for (const pm of months) {
     const md = raws[sh]?.length ? E.monthDash(raws[sh], pm) : null;
     if (md) entries.push({ base: pm, shift: sh, month: true, ps: { DASH: dashGrid(md) } });
@@ -204,13 +207,15 @@ export function viewFormula(v: RsView, i: number): string {
 }
 
 const XL_SEARCH_TABS = ["Daily Report", "MO Items", "Pieces", "Sources", "Details", "Machine Logs", "Delayed MOs", "MTR", "TX Plan", "MB Plan", "LV Plan"];
-const XL_SEARCH_K = 50, SUB_ROWS = 400;
+const XL_SEARCH_K = 50, SUB_ROWS = 400; // the sheet keeps 400 rows for the sub-items
 
 export interface BookData {
   template: Uint8Array;
   inp: TrackInputs;
-  /** Newest day first; the first run is the newest day, whole day (Details and plans are its values). */
+  /** Newest day first, each day with its three shifts (the newest day's whole day first). */
   runs: BookRun[];
+  /** The engine's result for the newest day, whole day: Details and the plan tabs are its values. */
+  newest: TrackOutput;
   /** Every recorded day (ENG.logDays), newest first. */
   allDays: number[];
 }
@@ -219,7 +224,7 @@ export interface BookData {
 export async function reportBook(d: BookData): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(d.template), book = new Book(zip);
   await book.init();
-  const newest = d.runs[0].out, rd = d.runs[0].day, day = dayText(rd), shift0 = SHIFT_NAMES[0];
+  const newest = d.newest, rd = d.runs[0].day, day = dayText(rd), shift0 = SHIFT_NAMES[0];
   const { entries, days, months } = bookEntries(d.runs, d.allDays);
 
   // the store: one block per entry x part (Excel.gs xlStore_)
@@ -319,9 +324,15 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
   for (const line of ["TX", "MB", "LV"] as const) {
     const tab = `${line} Plan`;
     if (!book.has(tab)) continue;
-    const s = await book.sheet(tab), P = E.PLAN[line], po = newest.plans?.[line] ?? {}, pl = newest.planLinks?.[line] ?? {};
+    const s = await book.sheet(tab), P: Record<string, number> = newest.PLAN?.[line] ?? E.PLAN[line], po = newest.plans?.[line] ?? {}, pl = newest.planLinks?.[line] ?? {};
+    const src = d.inp.plans[line] ?? [], fresh = alignPlan(book, s, P);
+    const typed = (r: number, row: Cell[] | undefined) => {
+      if (fresh.has(r)) { s.row(r).attrs = s.rows.get(4)?.attrs ?? ""; for (const c of s.rows.get(4)?.cells.keys() ?? []) put(s, r, c, "", s.styleAt(4, c)); }
+      (row ?? []).forEach((v, c) => put(s, r, c + 1, v));
+    };
     for (let i = 0; i < P.lastData - 3; i++) {
       const r = 4 + i;
+      typed(r, src[3 + i]); // the order as typed on the plan, then the engine's values over it
       (po.grid?.[i] ?? []).forEach((v: Cell, j: number) => put(s, r, P.doneFrom + 1 + j, pl.grid?.[i]?.[j] || v));
       if (pl.mo?.[i]?.[0]) put(s, r, P.mo + 1, pl.mo[i][0]);
       if (line === "TX") {
@@ -333,10 +344,11 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
       }
     }
     if (line !== "TX" && P.totRow >= 0) {
+      typed(P.totRow + 1, src[P.totRow]);
       (po.tot ?? []).forEach((v: Cell, j: number) => put(s, P.totRow + 1, P.totFrom + 1 + j, v));
       if (po.sum?.length) (po.sumTot ?? []).forEach((v: Cell, j: number) => put(s, P.totRow + 1, P.sumCol + 1 + j, v));
     }
-    if (line !== "TX" && po.sub?.start) subItems(s, po.sub.start, po.sub.rows as Grid);
+    if (line !== "TX" && po.sub?.start) subItems(book, s, po.sub.start, po.sub.rows as Grid);
     for (let c = 12; c >= 1; c--) { // the title says the day the plan cells stand at
       const t = book.text(s, 1, c);
       if (t) { if (/done up to /.test(t)) put(s, 1, c, t.replace(/done up to .*$/, "done up to " + dayText(d.allDays[0] ?? rd))); break; }
@@ -362,29 +374,49 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
 }
 
+/** The template's plan rows made to fit the plan now: when orders were added or taken off since the template was made,
+ *  the rows under the orders (TOT, sub-items) move with them, ranges and merges too. Returns the new order rows. */
+function alignPlan(book: Book, s: XSheet, P: Record<string, number>): Set<number> {
+  let from: number, delta: number;
+  if (P.totRow >= 0) { // MB / LV: the TOT row is the one merged over A:E
+    const tot = [...s.tail.matchAll(/<mergeCell ref="A(\d+):E\1"\/>/g)].map((m) => +m[1]).find((r) => r > 3);
+    if (!tot) return new Set();
+    from = tot; delta = P.totRow + 1 - tot;
+  } else { // TX: the orders run to the last row with a key
+    let last = 3;
+    for (const r of s.rows.keys()) if (r > last && book.text(s, r, P.key + 1)) last = r;
+    from = last + 1; delta = P.lastData - last;
+  }
+  s.shiftRows(from, delta);
+  return new Set(Array.from({ length: Math.max(0, delta) }, (_, k) => from + k));
+}
+
+const SUB_TITLE = "SUB-ITEMS PER MO";
 /** MB / LV sub-items under the plan (Code.gs subItems_): each row styled like the template's row of its kind. */
-function subItems(s: XSheet, start: number, rows: Grid) {
+function subItems(book: Book, s: XSheet, start: number, rows: Grid) {
   const C0 = 5, W = 11, hid = mergedHidden(s.tail), merged = (r: number) => hid.has(`${r},${C0 + 3}`);
   // the template's own rows, read by their shape: T the title, M an MO band (G:O merged), H its header, R its items, E a gap
-  const look: Record<string, number> = { T: start };
-  for (let r = start + 1; r < start + SUB_ROWS; r++) {
+  const t0 = [...s.rows.keys()].find((r) => book.text(s, r, C0) === SUB_TITLE) ?? start;
+  const look: Record<string, number> = { T: t0 };
+  for (let r = t0 + 1; r < t0 + SUB_ROWS; r++) {
     if (merged(r)) { look.M ??= r; look.H ??= r + 1; look.R ??= r + 2; continue; }
     if (look.M && r > look.M + 1 && !s.cell(r, C0)?.match(/<v>|<is>/)) { look.E ??= r; break; }
   }
   const ex = Object.fromEntries(Object.entries(look).map(([t, r]) => [t, { attrs: s.rows.get(r)?.attrs ?? "", st: Array.from({ length: W }, (_, j) => s.styleAt(r, C0 + j)) }]));
-  s.tail = s.tail.replace(/<mergeCell ref="G(\d+):O\1"\/>/g, (m, r) => (+r >= start ? "" : m));
+  const top = Math.min(start, t0); // the block is the last thing on the tab: written again from its first row down
+  for (const r of [...s.rows.keys()]) if (r >= top) s.rows.delete(r);
   const adds: string[] = [];
-  for (let i = 0; i < SUB_ROWS; i++) {
-    const r = start + i, row = rows[i], tag = row ? String(row[0]) : "E", e = ex[tag] ?? ex.E ?? ex.R;
-    if (!row && !s.rows.has(r)) continue;
+  rows.forEach((row, i) => {
+    const r = start + i, tag = String(row[0]), e = ex[tag] ?? ex.E ?? ex.R;
     s.row(r).attrs = e?.attrs ?? "";
-    for (let j = 0; j < W; j++) put(s, r, C0 + j, row ? (row[j + 1] ?? "") : "", e?.st[j] ?? "");
+    for (let j = 0; j < W; j++) put(s, r, C0 + j, row[j + 1] ?? "", e?.st[j] ?? "");
     if (tag === "M") adds.push(`<mergeCell ref="G${r}:O${r}"/>`);
-  }
-  s.tail = s.tail.replace(/<mergeCells count="\d+">([\s\S]*?)<\/mergeCells>/, (_, body: string) => {
-    const all = body + adds.join("");
-    return `<mergeCells count="${(all.match(/<mergeCell /g) ?? []).length}">${all}</mergeCells>`;
   });
+  s.tail = s.tail.replace(/<mergeCell ref="G(\d+):O\1"\/>/g, (m, r) => (+r >= top ? "" : m))
+    .replace(/<mergeCells count="\d+">([\s\S]*?)<\/mergeCells>/, (_, body: string) => {
+      const all = body + adds.join("");
+      return `<mergeCells count="${(all.match(/<mergeCell /g) ?? []).length}">${all}</mergeCells>`;
+    });
 }
 
 /** The Search tab over the file's rows (Code.gs xlSearch_): a hidden helper counts the matching rows of each tab. */

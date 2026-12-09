@@ -105,6 +105,32 @@ export class XSheet {
     this.row(r).cells.set(c, x);
   }
 
+  /** Moves every row from 'from' down by delta (rows are inserted above 'from', or removed above it when delta < 0),
+   *  with the merges, conditional formats and lists of the sheet: a range that ends just above 'from' grows with it. */
+  shiftRows(from: number, delta: number): void {
+    if (!delta) return;
+    if (delta < 0) for (let r = from + delta; r < from; r++) this.rows.delete(r);
+    const moved = [...this.rows.values()].filter((x) => x.r >= from).sort((a, b) => (delta > 0 ? b.r - a.r : a.r - b.r));
+    for (const x of moved) {
+      this.rows.delete(x.r);
+      x.r += delta;
+      for (const [c, cx] of x.cells) x.cells.set(c, cx.replace(/^<c r="([A-Z]+)\d+"/, `<c r="$1${x.r}"`));
+      this.rows.set(x.r, x);
+    }
+    const row = (r: number) => (r >= from ? r + delta : r);
+    const range = (t: string) => t.replace(/(\$?[A-Z]{1,3}\$?)(\d+)(?::(\$?[A-Z]{1,3}\$?)(\d+))?/g, (m, c1: string, r1: string, c2?: string, r2?: string) => {
+      if (!c2 || !r2) return c1 + row(+r1);
+      const a = +r1, b = +r2, nb = b >= from - 1 ? b + delta : b; // a range ending just above 'from' takes the new rows
+      return nb < row(a) ? "" : `${c1}${row(a)}:${c2}${nb}`;
+    }).replace(/\s{2,}/g, " ").trim();
+    this.tail = this.tail
+      .replace(/(<mergeCell ref=")([^"]*)("\/>)/g, (_, a, t, b) => { const n = range(t); return n.includes(":") ? a + n + b : ""; })
+      .replace(/(\ssqref=")([^"]*)(")/g, (_, a, t, b) => a + range(t) + b)
+      .replace(/(<formula>)([\s\S]*?)(<\/formula>)/g, (_, a, t, b) => a + t.replace(/(\$?[A-Z]{1,3}\$?)(\d+)(?![\d(])/g, (m: string, c: string, r: string) => c + row(+r)) + b);
+    const n = (this.tail.match(/<mergeCell /g) ?? []).length;
+    this.tail = this.tail.replace(/<mergeCells count="\d+"/, `<mergeCells count="${n}"`);
+  }
+
   toXml(): string {
     const out: string[] = [this.head];
     for (const r of [...this.rows.keys()].sort((a, b) => a - b)) {

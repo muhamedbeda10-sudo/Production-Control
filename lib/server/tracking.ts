@@ -9,7 +9,7 @@ import { APP_ROW0 } from "@/lib/tracking/intake";
 import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
-import { reportBook, type BookRun } from "@/lib/tracking/excelReport";
+import { bookRun, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
 // The inputs are taken whole from the sheet (or an inputs file) and replace the sheet's rows before; rows recorded in
@@ -200,8 +200,9 @@ export async function reportFor(day?: string | null, shift?: string | null) {
 // ---------- the report file (Excel), as the sheet's (Beda 09-12 13:07; the button is on the Dashboard, card 13:37) ----------
 
 const TEMPLATE = path.join(process.cwd(), "data/tracking/report-template.xlsx");
-/** Older days of the month stop being added after this (each day = three runs of about half a second). */
-const BOOK_BUDGET_MS = 90_000;
+/** A safety stop: a month of days takes about a minute (three runs of half a second a day). Days cut by it are left out
+ *  of the file (its name then says 'part'), never summed short silently. */
+const BOOK_BUDGET_MS = 240_000;
 let book: { at: number; got: Promise<{ name: string; bytes: Uint8Array }> } | null = null;
 
 /** The report file of the newest recorded day: every recorded day of its month x every shift (made once per change
@@ -223,14 +224,19 @@ async function makeBook(held: Held): Promise<{ name: string; bytes: Uint8Array }
   const month = ENG.monthLabel as (d: number) => string;
   const days = held.days.filter((d) => month(d) === month(rd));
   if (!days.includes(rd)) days.unshift(rd);
+  const newest = await runOf(held, { rd, shift: SHIFTS[0].engine }).out; // the run the screens share
   const runs: BookRun[] = [], t0 = Date.now();
-  for (const day of days) { // newest first; the older days of the month stop at the time guard
-    if (day !== rd && Date.now() - t0 > BOOK_BUDGET_MS) break;
+  let partial = false;
+  for (const day of days) { // newest first
+    if (day !== rd && Date.now() - t0 > BOOK_BUDGET_MS) { partial = true; break; }
     for (const s of SHIFTS) {
       await new Promise((r) => setImmediate(r)); // each run blocks for its half second: let other requests in between
-      runs.push({ day, shift: s.engine, out: await runOf(held, { rd: day, shift: s.engine }).out });
+      if (book?.at !== held.at) { const now = await reportWorkbook(); if (now) return now; } // the data changed: the new file instead
+      const out = day === rd && s === SHIFTS[0] ? newest : ENG.computeAll({ ...held.inp, rd: day, shift: s.engine }); // not cached: the screens keep theirs
+      runs.push(bookRun(day, s.engine, out));
     }
   }
-  const bytes = await reportBook({ template: await readFile(TEMPLATE), inp: held.inp, runs, allDays: held.days });
-  return { name: `ATC_Daily_Production_Report_${isoOf(rd)}.xlsx`, bytes };
+  if (partial) console.warn(`report file: ${runs.length / SHIFTS.length} of ${days.length} days of the month (time limit)`);
+  const bytes = await reportBook({ template: await readFile(TEMPLATE), inp: held.inp, runs, newest, allDays: held.days });
+  return { name: `ATC_Daily_Production_Report_${isoOf(rd)}${partial ? "_part" : ""}.xlsx`, bytes };
 }

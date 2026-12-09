@@ -14,7 +14,10 @@ export function ReportExcelButton() {
     setBusy(true); setError("");
     try {
       const r = await fetch("/api/report/excel");
-      if (!r.ok) throw new Error((await r.text()) || `The file could not be made (${r.status}).`);
+      if (!r.ok) { // the route answers in a short plain sentence; a proxy's error page is not shown as it is
+        const text = /^text\/plain/.test(r.headers.get("content-type") ?? "") ? (await r.text()).slice(0, 200) : "";
+        throw new Error(text || `The file could not be made (${r.status}): try again in a minute.`);
+      }
       const name = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "ATC_Daily_Production_Report.xlsx";
       const url = URL.createObjectURL(await r.blob());
       const a = document.createElement("a");
