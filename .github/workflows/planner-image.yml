@@ -89,6 +89,8 @@ jobs:
           docker logs planner; exit 1
 
       - name: Planner tests (app, plan build, scheduler) inside the image
+        # a hung test fails here, with its log, instead of at the job's limit
+        timeout-minutes: 15
         run: |
           docker run --rm --entrypoint sh "$IMAGE:${{ github.sha }}" -c '
             pip install -q pytest && cd /app/97_App &&
