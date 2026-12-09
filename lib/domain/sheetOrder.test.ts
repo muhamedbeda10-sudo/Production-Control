@@ -49,6 +49,31 @@ describe("groupByBomInFillOrder", () => {
   });
 });
 
+describe("groupByBomInFillOrder by plan month (Beda 09-12 17:08: a group row never sums two months)", () => {
+  const sheet = [
+    { bom: "B1", mo: "A", months: ["December 2026"] }, { bom: "B2", mo: "X", months: ["December 2026"] },
+    { bom: "B1", mo: "B", months: ["November 2026"] }, { bom: "B1", mo: "C", months: ["December 2026"] },
+    { bom: "B1", mo: "D", months: ["November 2026"] },
+  ];
+  const monthOf = (r: { months: string[] }) => r.months[0] ?? "";
+  it("splits a BOM over two months into one group per month, the older month first, each in the sheet's order", () => {
+    const got = groupByBomInFillOrder(sheet, sheet, monthOf);
+    expect(got.map(([bom, ms, key, month]) => [bom, ms.map((m) => m.mo), key, month])).toEqual([
+      ["B1", ["B", "D"], "B1|November 2026", "November 2026"],
+      ["B1", ["A", "C"], "B1|December 2026", "December 2026"],
+      ["B2", ["X"], "B2|December 2026", "December 2026"],
+    ]);
+  });
+  it("keeps every MO once: the split groups hold exactly the rows of the unsplit group", () => {
+    const split = groupByBomInFillOrder(sheet, sheet, monthOf).filter(([bom]) => bom === "B1").flatMap(([, ms]) => ms.map((m) => m.mo)).sort();
+    const whole = groupByBomInFillOrder(sheet, sheet).find(([bom]) => bom === "B1")![1].map((m) => m.mo).sort();
+    expect(split).toEqual(whole);
+  });
+  it("without a month reader it groups by BOM alone, the key the BOM", () => {
+    expect(groupByBomInFillOrder(sheet, sheet).map(([bom, , key]) => [bom, key])).toEqual([["B1", "B1"], ["B2", "B2"]]);
+  });
+});
+
 describe("the weekly plan first", () => {
   const day = (iso: string) => new Date(`${iso}T00:00:00Z`).getTime();
 

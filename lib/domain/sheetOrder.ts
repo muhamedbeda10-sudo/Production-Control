@@ -33,7 +33,7 @@ export function firstPlanMonth(order: { source?: string | null; months?: string 
   const months = typeof order.months === "string" ? order.months.split(",").map((m) => m.trim()).filter(Boolean) : [...(order.months ?? [])];
   const source = order.source?.trim();
   if (source && (!months.length || months.includes(source))) return source;
-  return months.sort((a, b) => planMonthRank(a) - planMonthRank(b) || a.localeCompare(b))[0] ?? null;
+  return months.sort(comparePlanMonths)[0] ?? null;
 }
 
 const cmp = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);
@@ -54,6 +54,8 @@ const rankOf = (label: string) => {
   if (r === undefined) { r = planMonthRank(label); if (ranks.size < 500) ranks.set(label, r); }
   return r;
 };
+/** Plan month labels oldest first (a label that names no month last, then by name). */
+function comparePlanMonths(a: string, b: string): number { return rankOf(a) - rankOf(b) || a.localeCompare(b); }
 
 /** Each MO's FIRST promised delivery in the weekly plans (ms since epoch),
  *  from the plans' dated rows. */
@@ -115,15 +117,21 @@ export function inFillOrder(mos: readonly string[], orders: readonly SheetPlaced
 
 /** The rows grouped by BOM, the groups in the order the rows come (a head's
  *  sort), each group's MOs in `sheet`'s order — the server's, the fill
- *  order — since a total typed on the group fills them in that order. */
-export function groupByBomInFillOrder<T extends { bom: string; mo: string }>(rows: readonly T[], sheet: readonly T[]): [string, T[]][] {
+ *  order — since a total typed on the group fills them in that order.
+ *  With `monthOf`, a BOM whose MOs sit in two plan months is two groups, one
+ *  per month, side by side and the older month first (Beda 09-12 17:08: a
+ *  group row never sums two months). Each group: [BOM, its MOs, a key unique
+ *  among the groups, its plan month ("" without monthOf)]. */
+export function groupByBomInFillOrder<T extends { bom: string; mo: string }>(rows: readonly T[], sheet: readonly T[], monthOf?: (r: T) => string): [bom: string, members: T[], key: string, month: string][] {
   const at = new Map(sheet.map((r, i) => [r.mo, i]));
-  const groups = new Map<string, T[]>();
+  const byBom = new Map<string, Map<string, T[]>>(); // in the rows' order
   for (const r of rows) {
-    const list = groups.get(r.bom);
-    if (list) list.push(r);
-    else groups.set(r.bom, [r]);
+    const month = monthOf?.(r) ?? "";
+    const months = byBom.get(r.bom) ?? byBom.set(r.bom, new Map()).get(r.bom)!;
+    (months.get(month) ?? months.set(month, []).get(month)!).push(r);
   }
-  for (const list of groups.values()) list.sort((a, b) => (at.get(a.mo) ?? 0) - (at.get(b.mo) ?? 0));
-  return [...groups.entries()];
+  return [...byBom].flatMap(([bom, months]) => [...months.keys()].sort(comparePlanMonths).map((month) => {
+    const list = months.get(month)!.sort((a, b) => (at.get(a.mo) ?? 0) - (at.get(b.mo) ?? 0));
+    return [bom, list, monthOf ? `${bom}|${month}` : bom, month] as [string, T[], string, string];
+  }));
 }

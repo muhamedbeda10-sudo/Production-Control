@@ -289,6 +289,34 @@ export function PhoneFold({ active, children }: { active: boolean; children: Rea
   );
 }
 
+/** The filters a page uses now and then (Beda 09-12: one clean bar): behind one "More filters" chip, with a count of the
+ *  ones in use, and with `withExport` the table's export (the page's FilterBar then has exportHere={false}).
+ *  Closes on a click outside it or on Escape. */
+export function MoreFilters({ active, withExport = false, children }: { active: number; withExport?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return (
+    // a phone shows them in its folded "Filters" with the rest (no popover off the screen's edge)
+    <div ref={ref} className="relative max-sm:contents">
+      <button type="button" className="chip-toggle inline-flex items-center gap-1.5 whitespace-nowrap max-sm:hidden" aria-expanded={open} aria-pressed={active > 0} onClick={() => setOpen((v) => !v)}>
+        <SlidersHorizontal size={13} aria-hidden />More filters{active ? ` · ${active}` : ""}
+      </button>
+      <div role="group" aria-label="More filters" className={`menu-panel max-sm:contents sm:absolute sm:left-0 sm:top-[calc(100%+8px)] sm:z-40 sm:w-[24rem] sm:flex-col sm:items-start sm:gap-3 sm:rounded-xl sm:border sm:bg-surface sm:p-3 sm:text-foreground sm:shadow-xl ${open ? "sm:flex" : "sm:hidden"}`}>
+        {children}
+        {withExport && <span className="flex items-center gap-2 text-sm"><span className="filter-label">Export the table</span><TableExport /></span>}
+      </div>
+    </div>
+  );
+}
+
 export function FilterBar({
   children,
   head,
@@ -301,6 +329,7 @@ export function FilterBar({
   showReset = true,
   exportRows,
   last,
+  exportHere = true,
 }: {
   children: React.ReactNode;
   /** An optional first row above the filters: the view switch and search. */
@@ -317,6 +346,8 @@ export function FilterBar({
   exportRows?: ExportRows;
   /** A page icon after everything else, the export icons included — the very end of the bar. */
   last?: React.ReactNode;
+  /** false: the page puts the export icons elsewhere (in its More filters). */
+  exportHere?: boolean;
 }) {
   const countText = (
     <span className="text-xs text-muted tabnum whitespace-nowrap" aria-live="polite">
@@ -343,7 +374,7 @@ export function FilterBar({
         <span className="ms-auto flex flex-wrap items-center gap-2">
           {showCount && countText}
           {actions}
-          <TableExport rows={exportRows} />
+          {exportHere && <TableExport rows={exportRows} />}
           {last}
         </span>
       </LiftedBar>
