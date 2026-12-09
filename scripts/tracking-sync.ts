@@ -1,7 +1,9 @@
 // Takes the tracking engine's inputs into the app's database (app cutover from the planning sheet, S1):
 //   npx tsx scripts/tracking-sync.ts --sheet            read the planning sheet now (needs GOOGLE_SA_KEY)
 //   npx tsx scripts/tracking-sync.ts --file inp.json[.gz] an inputs file (the shape of Code.gs readInputs_)
-// The inputs replace the ones before; the engine then runs once and prints the report day's summary.
+// The inputs replace the sheet's rows before; the engine then runs once and prints the report day's summary.
+// Since Beda 09-12 (card: papers are recorded in the app only) the app is the source: once rows were recorded in the
+// app the sync refuses, as a sheet typed on the same days would count them twice. --force takes it anyway.
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { prisma } from "../lib/db";
@@ -20,6 +22,11 @@ async function main() {
     inp = await readSheetInputs();
   } else {
     console.error("usage: tsx scripts/tracking-sync.ts --sheet | --file <inputs.json[.gz]>");
+    process.exit(1);
+  }
+  const appRows = await prisma.trackRow.count({ where: { origin: "app" } });
+  if (appRows && !process.argv.includes("--force")) {
+    console.error(`${appRows} rows were recorded in the app: the app is the source now (Beda 09-12), so the sheet is not taken again. Add --force to take it anyway (its rows are added beside the app's: the same paper in both is counted twice).`);
     process.exit(1);
   }
   const { rows } = toRows(inp);
