@@ -1,5 +1,6 @@
 "use client";
 
+import { groupAchievement } from "@/lib/domain/achievement";
 import { LooseOutputBanner } from "@/components/LooseOutputBanner";
 import type { LooseBom } from "@/lib/domain/looseOutput";
 import { useFillOrderGuard } from "@/components/useFillOrderGuard";
@@ -826,7 +827,7 @@ export function MasterTrackerTable({
               const sum = (f: (r: MasterTrackerRow) => number) => members.reduce((s, r) => s + f(r), 0);
               const gReq = sum((r) => r.required);
               const gComplete = sum((r) => r.complete);
-              const gAch = gReq > 0 ? gComplete / gReq : null;
+              const gAch = groupAchievement(members);
               const urgentCount = members.filter((m) => m.urgent).length;
               const gKva = members.find((m) => m.kva)?.kva ?? "—";
               const heldCount = members.filter((m) => m.hold.onHold).length;

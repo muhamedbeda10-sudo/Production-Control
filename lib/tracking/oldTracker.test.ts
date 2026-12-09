@@ -86,3 +86,10 @@ describe("old Orders Registry: the sheet's orders", () => {
     expect(new Set([...tr, ...lv].map((r) => r.source)).has(null)).toBe(false);
   });
 });
+
+describe("audit 09-12: Fins and the group Achv.", () => {
+  it("Fins = fins welded on the plan (36609 = 60), not the OSP spec cell", () => {
+    const r = trTrackerRows(inp, out).find((x) => x.mo.includes("36609"));
+    expect(r?.fins).toBe("60");
+  });
+});

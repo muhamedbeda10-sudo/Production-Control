@@ -1,5 +1,6 @@
 "use client";
 
+import { groupAchievement } from "@/lib/domain/achievement";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { LineSwitch } from "@/components/LineSwitch";
 import { traceHref } from "@/lib/domain/links";
@@ -818,7 +819,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
                     ))}
                     {showCloseout && closeoutCell(members, bom)}
                     {show("left") && <td className="p-2 text-center font-semibold border-l border-border-strong" style={{ color: gReq - gComplete > 0 ? undefined : "var(--ok-fg)" }}><Num v={Math.max(0, gReq - gComplete)} /></td>}
-                    {show("pct") && <AchCell ach={gReq > 0 ? gComplete / gReq : null} />}
+                    {show("pct") && <AchCell ach={groupAchievement(members.map((m) => ({ required: m.state.required, complete: m.complete, achievement: m.achievement })))} />}
                     {show("status") && (() => {
                       const closedN = members.filter((m) => m.status === "closed").length;
                       return <StatusCell closed={closedN === members.length} {...groupStatusWords(closedN, members.length)} />;

@@ -44,6 +44,7 @@ function planOrders(inp: TrackInputs, out: TrackOutput, line: "TX" | "MB" | "LV"
 // The TX plan's component bands, in its order (CF, TC, TN, CB, MB, AB), each five columns: Cut, Bend, Weld, Paint, Delivery
 const TX_BAND: Item[] = ["CF", "TC", "TN", "CB", "MB", "AR"];
 const [CUT, , WELD, PAINT, DELIVERY] = [0, 1, 2, 3, 4];
+const FINS_WELD = TX_BAND.length * 5; // the done grid's cell after the six bands: Fins · Weld
 
 const lc = (c: Cell | undefined) => str(c).toLowerCase();
 // The Log's TX component names as the old tracker's items
@@ -104,7 +105,8 @@ export function trTrackerRows(inp: TrackInputs, out: TrackOutput): MasterTracker
     return {
       mo: str(r[P.mo]), bom: str(r[P.bom ?? P.fg]), soi: orNull(r[col.soi]), customer: orNull(r[col.customer]),
       urgent: /^y/i.test(str(r[col.urgent])), kva: orNull(r[P.kva ?? -1]), rating: orNull(r[P.rating ?? -1]),
-      fins: orNull(r[col.fins]), crcSize: orNull(r[col.crc]), colorRal: orNull(r[col.ral]), sfm: orNull(r[col.sfm]),
+      // Fins = fins welded to date (the plan's Fins · Weld cell), OSP where the plan buys them (audit 09-12)
+      fins: str(r[col.fins]).toUpperCase() === "OSP" ? "OSP" : typeof done[FINS_WELD] === "number" ? String(done[FINS_WELD]) : orNull(done[FINS_WELD]), crcSize: orNull(r[col.crc]), colorRal: orNull(r[col.ral]), sfm: orNull(r[col.sfm]),
       required, items, welded, complete,
       remaining: typeof sum[2] === "number" ? sum[2] : Math.max(0, required - complete),
       achievement: typeof sum[3] === "number" ? sum[3] : required > 0 ? complete / required : null,
