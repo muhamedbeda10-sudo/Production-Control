@@ -34,7 +34,11 @@ describe("get_production_report", () => {
     expect(h.report).toHaveBeenCalledWith(null, null);
     expect(r).toMatchObject({ day: "2026-12-08", shift: "full", recordedDays: ["2026-12-08", "2026-12-07"] });
     // the TX line's tile: planned 1359, done 796, remaining 563, 67 %, 29 delayed MOs (the sheet's own figures)
-    expect(r.dashboard.blocks[0][1]).toEqual([1359, 796, 563, "67%", 29]);
+    expect(r.dashboard.lines.map((l: { line: string; Planned: { value: number } }) => [l.line, l.Planned.value])).toEqual([
+      ["Transformers (TX)", 1359], ["LV panels (USS / PSS)", 254], ["Meter boxes (MB)", 12000],
+    ]);
+    expect(r.dashboard.lines[0]).toMatchObject({ Done: { value: 796 }, Remaining: { value: 563 }, Achievement: { value: "67%" }, "Delayed MOs": { value: 29 } });
+    expect(r.dashboard.blocks.length).toBeGreaterThan(5);
     expect(r.delayed.count).toBe(29);
     expect(r.delayed.rows[1][1]).toBe("PF01/MO/48034-001");          // the MO cell's link is its text
     expect(r.machines.title).toContain("Day 11650 pcs");
@@ -48,8 +52,8 @@ describe("get_production_report", () => {
   });
 
   it("says when the day asked is not recorded (the newest recorded day comes back)", async () => {
-    const r = await run({ date: "2026-12-01" });
-    expect(r.note).toContain("2026-12-01 is not a recorded day");
+    expect((await run({ date: "2026-12-01" })).note).toContain("2026-12-01 is not a recorded day");
+    expect((await run({ date: "2026-12-08" })).note).toBeUndefined();
   });
 
   it("says so when nothing is recorded yet", async () => {
@@ -61,6 +65,7 @@ describe("get_production_report", () => {
 describe("the report's cells", () => {
   it("a link is its shown text; trailing blanks and blank rows go", () => {
     expect(shown('=HYPERLINK("#gid=1&range=B4:L76", "21 units + 54 pcs")')).toBe("21 units + 54 pcs");
+    expect(shown('=HYPERLINK("#gid=1", "MO ""A""")')).toBe('MO "A"');
     expect(shown(7)).toBe(7);
     expect(cleanRows([["D", 1, "", ""], ["", ""], ["S", "x"]], 10)).toEqual([["D", 1], ["S", "x"]]);
     expect(cleanRows([["a"], ["b"], ["c"]], 2)).toEqual([["a"], ["b"]]);

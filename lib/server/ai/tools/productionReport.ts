@@ -1,6 +1,6 @@
 import "server-only";
 import { reportFor } from "@/lib/server/tracking";
-import { isoOf, SHIFTS } from "@/lib/tracking/views";
+import { isoOf, serialOf, SHIFTS } from "@/lib/tracking/views";
 import { type ReadTool } from "./types";
 
 // The production report for the assistant (Beda 09-12 card: "the chat reads the new report"): the numbers the tracking
@@ -22,7 +22,7 @@ interface ReportInput {
 export function shown(v: unknown): unknown {
   if (typeof v !== "string") return v;
   const m = /^=HYPERLINK\(".*?",\s*"(.*)"\)$/.exec(v);
-  return m ? m[1] : v;
+  return m ? m[1].replace(/""/g, '"') : v;
 }
 
 /** A view's rows: links to their text, the trailing blanks of each row off, blank rows dropped. */
@@ -37,16 +37,29 @@ export function cleanRows(rows: unknown[][] | undefined, max: number): unknown[]
   return out;
 }
 
-/** The Dashboard's tiles and tables: every block's grid, its blanks dropped. */
+// The Dashboard's plan tiles: one row of five per line from row 5, four rows apart, in the engine's line order (Engine.gs
+// LN3 / buildDash): transformers, LV panels, meter boxes.
+const TILE_LINES = ["Transformers (TX)", "LV panels (USS / PSS)", "Meter boxes (MB)"];
+
+/** The Dashboard: each line's plan tiles by name (planned, done, remaining, achievement, delayed MOs, with their hints),
+ *  then every other block's grid, its blanks dropped. */
 export function dashboardOf(dash: { top?: unknown; blocks?: [number, number, unknown[][]][] } | undefined) {
   if (!dash) return null;
-  return {
-    title: dash.top,
-    blocks: (dash.blocks ?? []).map((b) => cleanRows(b[2], 60).map((r) => r.filter((v) => v !== ""))).filter((g) => g.length),
-  };
+  const lines: Record<string, unknown>[] = [], blocks: unknown[][][] = [];
+  for (const [row, col, grid] of dash.blocks ?? []) {
+    const k = (row - 5) / 4;
+    if (col === 3 && Number.isInteger(k) && TILE_LINES[k] && grid[0]?.[0] === "Planned") {
+      const [labels, values, hints] = grid.map((r) => r.filter((v) => v !== ""));
+      lines.push({ line: TILE_LINES[k], ...Object.fromEntries(labels.map((l, j) => [String(l), { value: shown(values?.[j]), hint: hints?.[j] }])) });
+      continue;
+    }
+    const g = cleanRows(grid, 60).map((r) => r.filter((v) => v !== ""));
+    if (g.length) blocks.push(g);
+  }
+  return { title: dash.top, lines, blocks };
 }
 
-const ROWS: Record<Part, number> = { dashboard: 0, delayed: 120, machines: 250, departments: 80 };
+const ROWS = { delayed: 120, machines: 250, departments: 80 };
 
 export const getProductionReport: ReadTool<ReportInput> = {
   kind: "read",
@@ -54,7 +67,7 @@ export const getProductionReport: ReadTool<ReportInput> = {
   cacheable: true,
   title: "Reading the production report",
   description:
-    "The production report the app computes from the recorded papers (the tracking engine; recording is in the app since 09 Dec 2026, Read papers): for one recorded day and shift — dashboard (planned / done / remaining / achievement / delayed MOs per line TX, MB, LV, and the report day's pieces cut, bent, welded, painted, supplied and workers present), delayed (every delayed MO: planned, done, left, due, days late, why late, what is still open, expected delivery, delay reason and action), machines (the machine logs: per machine and shift the FG / BOM, component, parts and pieces, day / night / total) and departments (the Daily report's department × component table with target and achieved %, and the attendance beside it). Rows are the screen's rows: the first cell is the row's kind (S section, H header, D / P / Q / R record, M total). With no date: the newest recorded day. These numbers are what the Plan Tracker, the Daily log and Shifts show now; use this before query_database for production, delays and output.",
+    "The production report the app computes from the recorded papers (the tracking engine; recording is in the app since 09 Dec 2026, Read papers): for one recorded day and shift — dashboard (per line — transformers, LV panels, meter boxes — planned / done / remaining / achievement / delayed MOs, and the report day's pieces cut, bent, welded, painted, supplied and workers present), delayed (every delayed MO: planned, done, left, due, days late, why late, what is still open, expected delivery, delay reason and action), machines (the machine logs: per machine and shift the FG / BOM, component, parts and pieces, day / night / total) and departments (the Daily report's department × component table with target and achieved %, and the attendance beside it). Rows are the screen's rows: the first cell is the row's kind (S section, H header, D / P / Q / R record, M total). With no date: the newest recorded day. These numbers are what the Plan Tracker, the Daily log and Shifts show now; use this before query_database for production, delays and output.",
   schema: {
     type: "object",
     properties: {
@@ -64,7 +77,8 @@ export const getProductionReport: ReadTool<ReportInput> = {
     },
     additionalProperties: false,
   },
-  tabs: ["handover"],
+  // the Daily log shows these numbers now (D208); the report's own screens may be hidden too
+  tabs: ["handover", "report.production"],
   status: (i) => `Reading the production report${i.date ? ` of ${i.date}` : ""}`,
   async run(i) {
     const rep = await reportFor(i.date ?? null, i.shift ?? null);
@@ -76,7 +90,7 @@ export const getProductionReport: ReadTool<ReportInput> = {
     return {
       ok: true,
       text: JSON.stringify({
-        day, shift: rep.shift.id, asked: i.date ?? null, ...(i.date && i.date !== day ? { note: `${i.date} is not a recorded day: this is the newest recorded day` } : {}),
+        day, shift: rep.shift.id, asked: i.date ?? null, ...(i.date && serialOf(i.date) !== rep.rd ? { note: `${i.date} is not a recorded day: this is the newest recorded day` } : {}),
         recordedDays: recorded,
         ...(want.has("dashboard") ? { dashboard: dashboardOf(out.dash) } : {}),
         ...(want.has("delayed") ? { delayed: { count: out.dl?.n ?? null, rows: cleanRows(out.dl?.rows, ROWS.delayed) } } : {}),

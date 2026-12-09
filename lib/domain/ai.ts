@@ -178,6 +178,7 @@ export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   shifts: ["ShiftEntry", "DeptDayHours", "MachineDowntime", "KpiSnapshot"],
   // the recorded papers the production report is computed from (the Daily log shows its numbers, D208)
   handover: ["TrackRow", "TrackMeta"],
+  "report.production": ["TrackRow", "TrackMeta"],
 };
 
 /** The tables behind a right of its own that is more than a write: someone

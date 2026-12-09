@@ -32,9 +32,11 @@ describe("get_orders", () => {
     expect(h.lv).not.toHaveBeenCalled();
   });
 
-  it("falls back to the older loader while nothing is recorded in the app", async () => {
-    h.engine.mockResolvedValue(null);
+  it("falls back to the older loader while nothing is recorded in the app, or when the engine fails", async () => {
     h.lv.mockResolvedValue([lvRow("MO-OLD", 5)]);
+    h.engine.mockResolvedValue(null);
+    expect(await mos()).toEqual([["MO-OLD", 5]]);
+    h.engine.mockRejectedValue(new Error("bad stored row"));
     expect(await mos()).toEqual([["MO-OLD", 5]]);
   });
 });

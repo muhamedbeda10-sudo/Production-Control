@@ -19,6 +19,10 @@ import { type ReadTool } from "./types";
 const MO = { type: "string", minLength: 1, maxLength: 60, description: "The MO number exactly as on the plan (e.g. PF01/MO/12345)." } as const;
 const MOS = (max: number) => ({ type: "array", items: MO, minItems: 1, maxItems: max, description: "MO numbers exactly as on the plan." }) as const;
 
+/** The Plan Tracker's rows from the tracking engine; null (the older loaders answer) while nothing is recorded in the
+ *  app or when the engine's run fails — a question about an order never fails on the report's engine. */
+export const engineRows = () => engineTracker().catch(() => null);
+
 const uniq = (xs: readonly string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))];
 
 // ---------------------------------------------------------------- reading
@@ -53,7 +57,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
   async run(i, ctx) {
     const want = (mo: string, bom: string) => (i.mos ? i.mos.includes(mo) : true) && (i.bom ? bom.toUpperCase() === i.bom : true);
     if ((i.line ?? ctx.line ?? "TR") === "LV") {
-      const rows = ((await engineTracker())?.lv ?? (await withLine("LV", () => getLvTracker()))).filter((r) => want(r.mo, r.bom));
+      const rows = ((await engineRows())?.lv ?? (await withLine("LV", () => getLvTracker()))).filter((r) => want(r.mo, r.bom));
       if (rows.length === 0) return { ok: true, text: "No LV order matches." };
       return {
         ok: true,
@@ -74,7 +78,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
         }))),
       };
     }
-    const rows = ((await engineTracker())?.tr ?? (await withLine("TR", () => getMasterTracker()))).filter((r) => want(r.mo, r.bom));
+    const rows = ((await engineRows())?.tr ?? (await withLine("TR", () => getMasterTracker()))).filter((r) => want(r.mo, r.bom));
     if (rows.length === 0) return { ok: true, text: "No transformer order matches (for panels, ask with line LV)." };
     return {
       ok: true,
