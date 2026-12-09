@@ -1,0 +1,70 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
+import { appendAppRows, trackingReport } from "@/lib/server/tracking";
+import { noteImport } from "@/lib/server/importFiles";
+import { canSeePath } from "@/lib/domain/tabs";
+import { factoryDayISO } from "@/lib/domain/dates";
+import { isSha256 } from "@/lib/domain/importGuard";
+import { alreadyIn, attCells, attIssues, intakeVocab, logCells, logIssues, type AttDraft, type LogDraft } from "@/lib/tracking/intake";
+
+// Confirm on the production report's AI review (components/report/ReportIntake.tsx): the rows the person checked are
+// recorded as Log / Attendance rows of the engine's inputs (TrackRow, origin "app"), and every report screen is
+// recomputed from them. Every row is checked again here; a row the inputs already hold is refused unless the person
+// ticked "record them anyway" (a paper read twice is not counted twice by mistake).
+
+const MAX_ROWS = 2000;
+
+export type IntakeResult =
+  | { ok: true; log: number; att: number }
+  | { ok: false; error: string; dupLog?: number[]; dupAtt?: number[] };
+
+export async function recordIntake(input: {
+  log: LogDraft[];
+  att: AttDraft[];
+  files: { sha256: string; name: string; size: number }[];
+  recordDuplicates: boolean;
+}): Promise<IntakeResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not logged in: refresh the page." };
+  if (!canSeePath(hiddenTabsOf(user), "/report")) return { ok: false, error: "The production report is not among your screens." };
+  const log = Array.isArray(input.log) ? input.log : [], att = Array.isArray(input.att) ? input.att : [];
+  if (log.length + att.length === 0) return { ok: false, error: "Nothing to record." };
+  if (log.length + att.length > MAX_ROWS) return { ok: false, error: `At most ${MAX_ROWS} rows at once.` };
+  const rep = await trackingReport();
+  if (!rep) return { ok: false, error: "The report has no inputs yet." };
+
+  const vocab = intakeVocab(rep.inp), today = factoryDayISO(new Date());
+  const bad = [
+    ...log.flatMap((r, i) => logIssues(r, vocab, today).block.map((b) => `production row ${i + 1}: ${b}`)),
+    ...att.flatMap((r, i) => attIssues(r, vocab, today).block.map((b) => `attendance row ${i + 1}: ${b}`)),
+  ];
+  if (bad.length) return { ok: false, error: `Fix these first: ${bad.slice(0, 5).join("; ")}${bad.length > 5 ? ` (+${bad.length - 5} more)` : ""}.` };
+
+  const files = (Array.isArray(input.files) ? input.files : []).filter((f) => f && isSha256(f.sha256));
+  const nameOf = (i: number) => files[i]?.name || "an uploaded file";
+  const logRows = log.map((r) => logCells(r, nameOf(r.file)));
+  const attRows = att.map((r) => attCells(r, nameOf(r.file)));
+  const dup = alreadyIn(rep.inp, logRows, attRows);
+  const dupLog = dup.log.flatMap((d, i) => (d ? [i] : [])), dupAtt = dup.att.flatMap((d, i) => (d ? [i] : []));
+  if ((dupLog.length || dupAtt.length) && !input.recordDuplicates) {
+    return { ok: false, dupLog, dupAtt, error: `${dupLog.length + dupAtt.length} row${dupLog.length + dupAtt.length === 1 ? " is" : "s are"} already recorded (marked): remove ${dupLog.length + dupAtt.length === 1 ? "it" : "them"}, or tick "record them anyway".` };
+  }
+
+  const by = user.name ?? user.email ?? null;
+  const saved = await appendAppRows({ log: logRows, att: attRows }, by, files.map((f) => f.name).join(", ") || "upload");
+  const days = [...new Set([...log, ...att].map((r) => r.date))].sort();
+  await Promise.all(files.map((f, i) => noteImport({
+    kind: "report",
+    file: { sha256: f.sha256, name: String(f.name).slice(0, 200), size: Number(f.size) || 0, importId: null },
+    own: [],
+    line: null,
+    about: `Production report ${days.join(", ")}`,
+    lines: log.filter((r) => r.file === i).length + att.filter((r) => r.file === i).length,
+    again: (dupLog.length + dupAtt.length) > 0,
+    user: { id: user.id, name: user.name ?? null },
+  })));
+  revalidatePath("/report", "layout");
+  return { ok: true, ...saved };
+}

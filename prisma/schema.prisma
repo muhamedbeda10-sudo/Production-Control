@@ -2038,7 +2038,7 @@ model BomPrepEvent {
 /// anything is saved twice. Rows are never changed by hand or deleted.
 model ImportFile {
   id        Int      @id @default(autoincrement())
-  kind      String // daily-sheet | photo | plan
+  kind      String // daily-sheet | photo | plan | report (a paper the production report's AI read)
   sha256    String // of the file's own bytes, lower-case hex
   fileName  String   @default("")
   size      Int      @default(0) // bytes
@@ -2325,12 +2325,19 @@ model ProductionLogLine {
 // `tab` = the input (log, att, plan:TX, mtr…), `rowNo` = the row's place in it (Log row n is the sheet's row n + 2,
 // the row every report figure cites), `cells` = the row's values exactly as the engine takes them.
 model TrackRow {
-  id    Int    @id @default(autoincrement())
-  tab   String
-  rowNo Int
-  cells Json
+  id         Int       @id @default(autoincrement())
+  tab        String
+  rowNo      Int
+  cells      Json
+  // "sheet" (taken from the planning sheet; a sync replaces these) | "app" (recorded here from a paper the AI read,
+  // checked and confirmed; rowNo from APP_ROW0 on, so they come after the sheet's rows)
+  origin     String    @default("sheet")
+  recordedBy String?
+  recordedAt DateTime?
+  fromFile   String? // the paper's file name(s) it was read from
 
   @@unique([tab, rowNo])
+  @@index([origin])
 }
 
 // The one set of inputs in force: the report day and shift it was taken with, where it came from and when.

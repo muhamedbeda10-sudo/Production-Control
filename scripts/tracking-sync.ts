@@ -24,7 +24,8 @@ async function main() {
   }
   const { rows } = toRows(inp);
   const { saveInputs } = await import("../lib/server/tracking");
-  await saveInputs(inp, flag === "--sheet" ? "sheet" : "file", "tracking-sync");
+  const saved = await saveInputs(inp, flag === "--sheet" ? "sheet" : "file", "tracking-sync");
+  if (saved.appRows) console.log(`${saved.appRows} rows recorded in the app kept beside them`);
   const out = ENG.computeAll(inp);
   console.log(`${rows.length} rows taken (engine ${ENG.VER}); report day ${inp.rd === "" ? "-" : isoOf(inp.rd)}, ${inp.shift}`);
   console.log("summary (open, completed, in progress, delayed, qty, done, ach):", JSON.stringify(out.dr.summary));

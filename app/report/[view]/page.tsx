@@ -11,6 +11,10 @@ import { ReportDashboard } from "@/components/report/ReportDashboard";
 import { ScrollToHit } from "@/components/report/ReportLink";
 import { PlanView } from "@/components/report/PlanView";
 import { planTable } from "@/lib/tracking/plans";
+import { ReportIntake } from "@/components/report/ReportIntake";
+import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
+import { apiKeyOf } from "@/lib/server/ai/access";
+import { factoryDayISO } from "@/lib/domain/dates";
 
 // The production report (app cutover from the planning sheet, Beda 09-12 'same concept, nicer design'): each view is a
 // tab of the sheet's report, computed by its engine (lib/tracking/engine.js) on the inputs in force, for the day and
@@ -46,10 +50,17 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayLabel(rep.rd) });
   const { top } = viewRows(rep.out, view, rep.inp);
   const taken = rep.importedAt.toISOString().slice(0, 16).replace("T", " ");
+  const aiOn = aiImportsOn() && !!apiKeyOf();
+  const aiOff = !aiImportsOn() ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app.";
 
   return (
     <div className="rp space-y-3">
-      <PageHead title={def.full} sub={def.about} actions={<span className="rp-top" title="When the data was last taken from the planning sheet">Data taken {taken} UTC</span>}>
+      <PageHead title={def.full} sub={def.about} actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rp-top" title="When the report's data last changed (taken from the sheet, or recorded here)">Updated {taken} UTC</span>
+          <ReportIntake enabled={aiOn} offReason={aiOff} todayISO={factoryDayISO(new Date())} />
+        </div>
+      }>
         <ReportBar days={days} day={day} shift={rep.shift.id} shifts={SHIFTS} wholeDay={def.wholeDay} />
       </PageHead>
       {top && <p className="rp-top">{top}</p>}

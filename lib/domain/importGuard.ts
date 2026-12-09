@@ -20,7 +20,7 @@ import { recordsShift } from "./recordingSlot";
 // The plans and a department's attendance replace what was there, so the
 // same file twice changes nothing; the file's row still says it was in.
 
-export const IMPORT_KINDS = ["daily-sheet", "photo", "plan"] as const;
+export const IMPORT_KINDS = ["daily-sheet", "photo", "plan", "report"] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
 /** A SHA-256 as the app keeps it: 64 lower-case hex digits. */

@@ -1,0 +1,295 @@
+// The AI intake of the production report (Beda 09-12: "the AI reads anything I upload, photo, Excel or PDF, takes the
+// production and the attendance, shows me a review first, and records it when I confirm"). Pure: what the AI is told,
+// the shape it answers in, and how a read row is checked and turned into a Log / Attendance row of the engine's inputs
+// (the sheet's own columns, so the engine counts it exactly like a row typed in the sheet). The call is
+// app/api/report/read/route.ts; the record is app/report/intakeActions.ts.
+import type { Cell, TrackInputs } from "./engine";
+import { isoOf, serialOf } from "./views";
+
+/** App-recorded rows are numbered from here, after every row the sheet can have (TrackRow.rowNo). */
+export const APP_ROW0 = 1_000_000;
+export const SHIFT_NAMES = ["Day", "Night"] as const;
+export type ShiftName = (typeof SHIFT_NAMES)[number];
+
+/** The lists a read row is checked against: the sheet's Lists tab (the same drop-downs the Log and Attendance use). */
+export interface IntakeVocab {
+  stages: string[];
+  machines: string[];
+  depts: string[];
+  fgs: string[];
+  parts: string[];
+  mos: string[];
+  boms: string[];
+}
+
+const LIST_COL = { stage: 1, machine: 2, fg: 4, txParts: 6, lvParts: 7, dept: 28, mo: 31, bom: 32, logParts: 33 } as const;
+
+const uniq = (xs: Iterable<string>) => [...new Set([...xs].map((x) => x.trim()).filter(Boolean))];
+
+export function intakeVocab(inp: TrackInputs): IntakeVocab {
+  const col = (c: number) => uniq(inp.lists.slice(1).map((r) => (r[c] === undefined || r[c] === null ? "" : String(r[c]))));
+  return {
+    stages: col(LIST_COL.stage),
+    machines: col(LIST_COL.machine),
+    depts: col(LIST_COL.dept),
+    fgs: col(LIST_COL.fg),
+    parts: uniq([...col(LIST_COL.txParts), ...col(LIST_COL.lvParts), ...col(LIST_COL.logParts)]),
+    mos: col(LIST_COL.mo),
+    boms: col(LIST_COL.bom),
+  };
+}
+
+/** A production row as read and as the review edits it (a Log row of the sheet). */
+export interface LogDraft {
+  date: string; // YYYY-MM-DD, the shift's start day
+  shift: ShiftName | "";
+  stage: string;
+  machine: string;
+  fg: string;
+  part: string;
+  qty: number | null;
+  partsNo: string;
+  mo: string;
+  bom: string;
+  note: string;
+  sure: boolean;
+  file: number; // which uploaded file it came from
+}
+
+/** An attendance row as read and as the review edits it (an Attendance row of the sheet). */
+export interface AttDraft {
+  date: string;
+  shift: ShiftName | "";
+  dept: string;
+  present: number | null;
+  absent: number | null;
+  vacation: number | null;
+  rental: number | null;
+  overtime: number | null;
+  leadman: number | null;
+  note: string;
+  sure: boolean;
+  file: number;
+}
+
+export const ATT_NUMS = ["present", "absent", "vacation", "rental", "overtime", "leadman"] as const;
+
+/** The JSON the AI answers in (output_config.format: the model may not be forced to call a tool). */
+export function intakeFormat(v: IntakeVocab) {
+  const s = (description: string) => ({ type: "string", description });
+  const n = (description: string) => ({ anyOf: [{ type: "integer" }, { type: "null" }], description });
+  return {
+    type: "json_schema" as const,
+    schema: {
+      type: "object",
+      properties: {
+        production: {
+          type: "array",
+          description: "Every production line on the paper: one row per machine, item (FG / MO / BOM) and part.",
+          items: {
+            type: "object",
+            properties: {
+              date: s("The shift's start day, YYYY-MM-DD (a night paper's own date is the night's start day)."),
+              shift: { type: "string", enum: ["Day", "Night", ""] },
+              stage: { type: "string", enum: [...v.stages, ""] },
+              machine: s("The machine, written as in the machine list; empty when the paper names none."),
+              fg: s("The FG code as in the FG list (FG-12007...), or empty."),
+              part: s("The part / component, written as in the part list."),
+              qty: n("Pieces (or units) made, as written."),
+              partsNo: s("The part numbers ticked on a parts form (e.g. '1, 3-5'), or empty."),
+              mo: s("The MO as in the MO list (PF01/MO/...), or empty."),
+              bom: s("The BOM / model code (e.g. 12007E17M15), or empty."),
+              note: s("What the paper says beside the line, and anything you had to guess, short."),
+              sure: { type: "boolean", description: "false when any figure or code was hard to read or guessed." },
+            },
+            required: ["date", "shift", "stage", "machine", "fg", "part", "qty", "partsNo", "mo", "bom", "note", "sure"],
+            additionalProperties: false,
+          },
+        },
+        attendance: {
+          type: "array",
+          description: "The attendance on the paper: one row per department and shift.",
+          items: {
+            type: "object",
+            properties: {
+              date: s("The shift's start day, YYYY-MM-DD."),
+              shift: { type: "string", enum: ["Day", "Night", ""] },
+              dept: { type: "string", enum: [...v.depts, ""] },
+              present: n("Workers present."),
+              absent: n("Absent."),
+              vacation: n("On vacation."),
+              rental: n("Rental (hired) workers."),
+              overtime: n("Workers on overtime."),
+              leadman: n("Leadmen."),
+              note: s("Anything worth knowing, short."),
+              sure: { type: "boolean", description: "false when a figure was hard to read or guessed." },
+            },
+            required: ["date", "shift", "dept", "present", "absent", "vacation", "rental", "overtime", "leadman", "note", "sure"],
+            additionalProperties: false,
+          },
+        },
+        note: s("One or two sentences for the person: what the file is, and what was unclear or left out."),
+      },
+      required: ["production", "attendance", "note"],
+      additionalProperties: false,
+    },
+  };
+}
+
+/** Up to `max` recorded Log rows, the newest days first and every stage represented: examples of the target form. */
+export function logExamples(inp: TrackInputs, max = 30): string[] {
+  const rows = inp.log.filter((r) => typeof r[0] === "number" && r[6] !== "" && r[6] !== null);
+  const byStage = new Map<string, Cell[][]>();
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const k = String(rows[i][2]);
+    const list = byStage.get(k) ?? [];
+    if (list.length < 4) list.push(rows[i]);
+    byStage.set(k, list);
+  }
+  const out: string[] = [];
+  for (let round = 0; out.length < max && round < 4; round++) {
+    for (const list of byStage.values()) {
+      const r = list[round];
+      if (!r || out.length >= max) continue;
+      out.push([isoOf(r[0] as number), ...r.slice(1, 7), r[8], r[9], r[10]].map((c) => String(c ?? "")).join(" | "));
+    }
+  }
+  return out;
+}
+
+/** What the AI is told: the factory's rules for reading its papers, and the lists to write the rows in. */
+export function intakePrompt(v: IntakeVocab, ctx: { dayISO: string; shift: ShiftName | ""; examples: string[] }): string {
+  return [
+    "You read production and attendance papers of a steel fabrication factory (transformer tanks = TX; LV panels, USS and meter boxes = LV/MB) and return them as rows for its production log.",
+    "The file may be a photo or scan of a handwritten form, an Excel sheet (given as CSV text), or a PDF. Read every line that reports work done or workers present. Do not invent rows: a line you cannot read at all is left out and named in the note.",
+    "",
+    "Rules:",
+    `- Date = the day the shift STARTED, YYYY-MM-DD. A night paper's written date IS its start day. When the paper shows no date use ${ctx.dayISO}.`,
+    `- Shift = Day or Night as on the paper${ctx.shift ? `; when the paper does not say, use ${ctx.shift}` : ""}.`,
+    "- One production row per machine + item + part. qty = the number written for that line (pieces; for TX whole components count as units). Never add lines up across machines.",
+    "- Stage: choose from the stage list. Laser / punch / blanking = Cutting; press brake (B5-xx) = Bending ('Pressing' only for meter-box BODY / BOTT on the MB Press); TX welding = Welding; meter-box welding steps keep their own stage (Stud / Spot / Assembly / Full Welding, Grinding).",
+    "- Machine: write it exactly as in the machine list (e.g. 'B523' on paper = 'B5-23'; Bodor 6 kW = 'Bodor 1 (B4-09)', Bodor 3 kW = 'Bodor 2 (B4-10)'). Empty when the paper names none.",
+    "- MO: write it as in the MO list (PF01/MO/12345 or PF01/MO/12345-001; 'SF01/MO/...' for USS). BOM = the model code like 12007E17M15. FG = the FG code (FG-12007). Fill what the paper gives; leave the rest empty.",
+    "- Part: as in the part list (TX components: Core, Top Cover, Tank, Cable Box, Mono Box, Arrester Bracket, Fins, Mono Frame, Drain Valve; meter box: BODY, M. D., IN. D. T, IN. D. B, BOTT, HNG COV, Glass, Aluminum; USS: ENCLOSURE, SKID BASE).",
+    "- A parts form with ticked part numbers: put the numbers in partsNo ('1, 3-5') and the component in part.",
+    "- Attendance: one row per department as in the department list. A number written only in a 'PRESENT (= 8H + OT)' box means all of those worked overtime (present = overtime = that number). Forklift crews are added by the system: do not read them.",
+    "- sure = false when any figure or code was hard to read or chosen by you; say what in note.",
+    "",
+    `Stages: ${v.stages.join(" · ")}`,
+    `Machines: ${v.machines.join(" · ")}`,
+    `Attendance departments: ${v.depts.join(" · ")}`,
+    `Parts: ${v.parts.join(" · ")}`,
+    `FG codes: ${v.fgs.join(" · ")}`,
+    `BOMs: ${v.boms.join(" · ")}`,
+    `Open MOs: ${v.mos.join(" · ")}`,
+    "",
+    "Rows already in the log, as examples of the form (date | shift | stage | machine | FG | part | qty | parts # | MO | BOM):",
+    ...ctx.examples,
+  ].join("\n");
+}
+
+const str = (x: unknown, max = 200) => (typeof x === "string" ? x.trim().slice(0, max) : typeof x === "number" ? String(x) : "");
+const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : typeof x === "string" && x.trim() !== "" && Number.isFinite(Number(x)) ? Number(x) : null);
+const shiftOfText = (x: unknown): ShiftName | "" => (/^n/i.test(str(x)) ? "Night" : /^d/i.test(str(x)) ? "Day" : "");
+const dateOf = (x: unknown, fallback: string): string => {
+  const s = str(x);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : fallback;
+};
+/** A value written the way the list writes it (case and spaces aside), else as read. */
+const inList = (x: string, list: readonly string[]) => {
+  const k = x.toLowerCase().replace(/\s+/g, " ");
+  return list.find((l) => l.toLowerCase().replace(/\s+/g, " ") === k) ?? x;
+};
+
+/** The AI's rows, cleaned: text trimmed, numbers numbers, the day + shift the person picked where the paper had none. */
+export function cleanRead(read: { production?: unknown; attendance?: unknown }, v: IntakeVocab, file: number, dflt: { dayISO: string; shift: ShiftName | "" }): { log: LogDraft[]; att: AttDraft[] } {
+  const arr = (x: unknown) => (Array.isArray(x) ? (x as Record<string, unknown>[]).filter((r) => r && typeof r === "object") : []);
+  const log = arr(read.production).map((r): LogDraft => ({
+    date: dateOf(r.date, dflt.dayISO),
+    shift: shiftOfText(r.shift) || dflt.shift,
+    stage: inList(str(r.stage), v.stages),
+    machine: inList(str(r.machine), v.machines),
+    fg: inList(str(r.fg), v.fgs),
+    part: inList(str(r.part), v.parts),
+    qty: num(r.qty),
+    partsNo: str(r.partsNo),
+    mo: inList(str(r.mo), v.mos),
+    bom: inList(str(r.bom), v.boms),
+    note: str(r.note, 300),
+    sure: r.sure !== false,
+    file,
+  }));
+  const att = arr(read.attendance).map((r): AttDraft => ({
+    date: dateOf(r.date, dflt.dayISO),
+    shift: shiftOfText(r.shift) || dflt.shift,
+    dept: inList(str(r.dept), v.depts),
+    present: num(r.present),
+    absent: num(r.absent),
+    vacation: num(r.vacation),
+    rental: num(r.rental),
+    overtime: num(r.overtime),
+    leadman: num(r.leadman),
+    note: str(r.note, 300),
+    sure: r.sure !== false,
+    file,
+  }));
+  return { log, att };
+}
+
+/** What stops a production row being recorded (`block`) and what only needs a look (`warn`). */
+export function logIssues(r: LogDraft, v: IntakeVocab, todayISO: string): { block: string[]; warn: string[] } {
+  const block: string[] = [], warn: string[] = [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) block.push("no date");
+  else if (r.date > todayISO) block.push("date in the future");
+  if (!r.shift) block.push("no shift");
+  if (!r.stage) block.push("no stage");
+  else if (!v.stages.includes(r.stage)) block.push("stage not in the list");
+  if (!r.part) block.push("no part");
+  if (r.qty === null) block.push("no quantity");
+  else if (!Number.isInteger(r.qty) || r.qty <= 0) block.push("quantity must be a whole number above 0");
+  if (r.partsNo && !/^\s*\d+(\s*-\s*\d+)?(\s*,\s*\d+(\s*-\s*\d+)?)*\s*$/.test(r.partsNo)) block.push("parts # not readable (e.g. 1, 3-5)");
+  if (r.machine && !v.machines.includes(r.machine)) warn.push("machine not in the list");
+  if (r.mo && !v.mos.includes(r.mo)) warn.push("MO not in the plan");
+  if (r.fg && !v.fgs.includes(r.fg)) warn.push("FG not in the plan");
+  if (r.part && !v.parts.includes(r.part)) warn.push("part not in the list (counted as pieces only)");
+  if (!r.mo && !r.fg && !r.bom) warn.push("no MO, FG or BOM: counted as pieces only");
+  if (!r.sure) warn.push("hard to read: check it");
+  return { block, warn };
+}
+
+export function attIssues(r: AttDraft, v: IntakeVocab, todayISO: string): { block: string[]; warn: string[] } {
+  const block: string[] = [], warn: string[] = [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) block.push("no date");
+  else if (r.date > todayISO) block.push("date in the future");
+  if (!r.shift) block.push("no shift");
+  if (!r.dept) block.push("no department");
+  else if (!v.depts.includes(r.dept)) block.push("department not in the list");
+  if (ATT_NUMS.every((k) => r[k] === null)) block.push("no figures");
+  if (ATT_NUMS.some((k) => r[k] !== null && (!Number.isInteger(r[k]) || (r[k] as number) < 0))) block.push("figures must be whole numbers, 0 or more");
+  if (!r.sure) warn.push("hard to read: check it");
+  return { block, warn };
+}
+
+const tail = (note: string, from: string, sure: boolean) => [note, `read by AI from ${from}`, sure ? "" : "conf Low"].filter(Boolean).join(" · ");
+
+/** The Log row (the sheet's columns A:K) a checked production row is recorded as. */
+export function logCells(r: LogDraft, from: string): Cell[] {
+  return [serialOf(r.date) ?? "", r.shift, r.stage, r.machine, r.fg, r.part, r.qty ?? "", tail(r.note, from, r.sure), r.partsNo, r.mo, r.bom];
+}
+
+/** The Attendance row (the sheet's columns A:J). */
+export function attCells(r: AttDraft, from: string): Cell[] {
+  return [serialOf(r.date) ?? "", r.shift, r.dept, ...ATT_NUMS.map((k) => r[k] ?? ""), tail(r.note, from, r.sure)];
+}
+
+const keyOf = (cells: readonly Cell[], n: number) => cells.slice(0, n).map((c) => String(c ?? "").trim().toLowerCase()).join("|");
+const LOG_KEY = 7; // date, shift, stage, machine, FG, part, qty
+const ATT_KEY = 3; // date, shift, department
+
+/** Which rows the inputs already hold: the same production line (day, shift, stage, machine, FG, part, qty), or the
+ *  same department's attendance on that day + shift. A paper read twice is caught here before it is counted twice. */
+export function alreadyIn(inp: TrackInputs, log: readonly Cell[][], att: readonly Cell[][]): { log: boolean[]; att: boolean[] } {
+  const hasLog = new Set(inp.log.map((r) => keyOf(r, LOG_KEY)));
+  const hasAtt = new Set(inp.att.map((r) => keyOf(r, ATT_KEY)));
+  return { log: log.map((c) => hasLog.has(keyOf(c, LOG_KEY))), att: att.map((c) => hasAtt.has(keyOf(c, ATT_KEY))) };
+}

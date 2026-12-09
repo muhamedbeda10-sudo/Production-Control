@@ -1,33 +1,56 @@
 import "server-only";
 import { createSign } from "node:crypto";
 import { prisma } from "@/lib/db";
-import { ENG, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
+import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
+import { APP_ROW0 } from "@/lib/tracking/intake";
 import { fromRows, toRows, type InputRow, type InputTab } from "@/lib/tracking/inputs";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
 import { serialOf, shiftOf } from "@/lib/tracking/views";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
-// The inputs are taken whole from the sheet (or an inputs file) and replace the ones before: the sheet stays the
-// place they are typed until the app's own recording takes over (S4).
+// The inputs are taken whole from the sheet (or an inputs file) and replace the sheet's rows before; rows recorded in
+// the app (the AI intake, origin "app") are kept beside them.
 
 /** The planning sheet (Google Sheets id). */
 export const PLANNING_SHEET = process.env.PLANNING_SHEET_ID ?? "19lcGOLgDNhf7TnLhKJZJ-W0G_84zOhzo7qelKZ1jmTs";
 const API = "https://sheets.googleapis.com/v4/spreadsheets";
 const CHUNK = 1000;
 
-/** Replaces the inputs in force with these, in one transaction. */
-export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by: string | null): Promise<{ rows: number }> {
+/** Replaces the inputs in force with these, in one transaction. The rows recorded in the app (origin "app") stay:
+ *  they come after the sheet's rows (APP_ROW0), so the sheet's row numbers are its own. */
+export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by: string | null): Promise<{ rows: number; appRows: number }> {
   const { meta, rows } = toRows(inp);
+  let appRows = 0;
   await prisma.$transaction(async (tx) => {
-    await tx.trackRow.deleteMany({});
+    await tx.trackRow.deleteMany({ where: { origin: "sheet" } });
+    appRows = await tx.trackRow.count({ where: { origin: "app" } });
     for (let i = 0; i < rows.length; i += CHUNK) {
       await tx.trackRow.createMany({ data: rows.slice(i, i + CHUNK).map((r) => ({ tab: r.tab, rowNo: r.rowNo, cells: r.cells })) });
     }
-    const m = { rd: meta.rd === "" ? null : meta.rd, shift: meta.shift, mtrError: meta.mtrError, source, rows: rows.length, engineVer: ENG.VER, importedAt: new Date(), importedBy: by };
+    const m = { rd: meta.rd === "" ? null : meta.rd, shift: meta.shift, mtrError: meta.mtrError, source, rows: rows.length + appRows, engineVer: ENG.VER, importedAt: new Date(), importedBy: by };
     await tx.trackMeta.upsert({ where: { id: 1 }, create: { id: 1, ...m }, update: m });
   }, { timeout: 120_000 });
   cache = null;
-  return { rows: rows.length };
+  return { rows: rows.length, appRows };
+}
+
+/** Rows recorded in the app (a paper the AI read, checked and confirmed): added after the last row of their tab, in
+ *  one transaction, and the report recomputed from them (TrackMeta.importedAt moves, the cache follows it). */
+export async function appendAppRows(add: { log: Cell[][]; att: Cell[][] }, by: string | null, fromFile: string): Promise<{ log: number; att: number }> {
+  if (!add.log.length && !add.att.length) return { log: 0, att: 0 };
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    for (const tab of ["log", "att"] as const) {
+      const cells = add[tab];
+      if (!cells.length) continue;
+      const last = await tx.trackRow.aggregate({ where: { tab, rowNo: { gte: APP_ROW0 } }, _max: { rowNo: true } });
+      const from = (last._max.rowNo ?? APP_ROW0 - 1) + 1;
+      await tx.trackRow.createMany({ data: cells.map((c, i) => ({ tab, rowNo: from + i, cells: c, origin: "app", recordedBy: by, recordedAt: now, fromFile: fromFile.slice(0, 300) })) });
+    }
+    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: add.log.length + add.att.length } } });
+  });
+  cache = null;
+  return { log: add.log.length, att: add.att.length };
 }
 
 /** The inputs in force, or null when none were taken yet. */
