@@ -19,7 +19,7 @@ import { PageLink } from "@/components/PageLink";
 import { IconTag } from "@/components/Badge";
 import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, useColumns } from "@/components/TrackerColumns";
 import { recordLvTotal, setMeterBoxKind } from "@/app/lv/actions";
-import { withShift } from "@/components/ShiftPicker";
+import { ShiftPicker, withShift } from "@/components/ShiftPicker";
 import { SHIFT_REQUIRED } from "@/lib/domain/recordingSlot";
 import { setOrderHold, setOrderPriority, setOrderStatus } from "@/app/orders/actions";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
@@ -348,7 +348,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
               <button type="button" onClick={() => setEditKey(null)} disabled={pending} className="text-muted px-0.5" title="Cancel" aria-label="Cancel"><X size={14} aria-hidden /></button>
             </span>
             {added !== 0 && !cellErr && <span className={`text-[11px] font-bold whitespace-nowrap ${added > 0 ? "text-ok-fg" : "text-bad-fg"}`}>{added > 0 ? `+${added} today` : `−${-added} correction`}</span>}
-            {cellErr && <span className="text-[11px] text-bad-fg whitespace-normal max-w-48 text-start leading-tight font-normal">{cellErr}</span>}
+            {cellErr && <span className="text-[11px] text-bad-fg whitespace-normal max-w-48 text-start leading-tight font-normal">{cellErr}{cellErr === SHIFT_REQUIRED && <ShiftPicker className="mt-1 flex" />}</span>}
           </span>
         ) : editable ? (
           <button

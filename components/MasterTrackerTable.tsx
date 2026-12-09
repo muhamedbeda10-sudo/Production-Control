@@ -48,7 +48,7 @@ import type { SheetCols } from "@/lib/domain/sheet";
 import { NO_WEEK, planWeekOptions } from "@/lib/domain/planWeek";
 import { filterMasterTracker, masterDoneAt, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
 import { CellAlert } from "@/components/CellAlert";
-import { withShift } from "@/components/ShiftPicker";
+import { ShiftPicker, withShift } from "@/components/ShiftPicker";
 import { SHIFT_REQUIRED } from "@/lib/domain/recordingSlot";
 
 /** The order's spec columns. Every one of them is the planner's own — the
@@ -1061,7 +1061,7 @@ export function MasterTrackerTable({
             >
               {value > 0 ? value : <span className="print-only">0</span>}
             </button>
-            {err && <CellAlert>{err}</CellAlert>}
+            {err && <CellAlert>{err}{err === SHIFT_REQUIRED && <ShiftPicker className="mt-1 flex" />}</CellAlert>}
           </span>
         ) : (
           value > 0 ? value : ""
@@ -1202,7 +1202,7 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
             >
               {value > 0 ? value : <span className="print-only">0</span>}
             </button>
-            {err && <CellAlert>{err}</CellAlert>}
+            {err && <CellAlert>{err}{err === SHIFT_REQUIRED && <ShiftPicker className="mt-1 flex" />}</CellAlert>}
           </span>
         ) : (
           value > 0 ? value : ""

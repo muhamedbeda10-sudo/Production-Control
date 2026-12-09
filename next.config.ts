@@ -54,7 +54,6 @@ const nextConfig: NextConfig = {
   skipTrailingSlashRedirect: true,
   async redirects() {
     return [
-      { source: "/report", destination: "/", permanent: true },
       { source: "/consumables", destination: "/", permanent: true },
       { source: "/dashboards/consumables", destination: "/", permanent: true },
       { source: "/dashboards/material", destination: "/material", permanent: true },

@@ -105,6 +105,8 @@ if not "%LOCKHASH%"=="%OLDHASH%" (
 
 echo [5/8] Database tables (migrations)...
 call npx prisma migrate deploy || ( echo [ERROR] migrations failed & pause & exit /b 1 )
+rem the client follows the schema even when the packages did not change (npm ci skipped)
+call npx prisma generate || ( echo [ERROR] prisma generate failed & pause & exit /b 1 )
 
 echo [6/8] Build (only when the code changed)...
 rem  the last commit outside planner\ (a planner-only change needs no app build)

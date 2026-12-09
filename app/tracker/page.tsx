@@ -27,7 +27,6 @@ import { photoDeptsOf } from "@/lib/server/photoOutput";
 import { dailyRightsOf, recordsAnything } from "@/lib/server/dailySheet";
 import { PhotoOutputReader } from "@/components/PhotoOutputReader";
 import { DailySheetImport } from "@/components/DailySheetImport";
-import { ShiftPicker } from "@/components/ShiftPicker";
 import type { User } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -42,10 +41,9 @@ async function barToolsFor(user: User | null, line: "TR" | "LV") {
   const ai = await aiVisibleFor(user);
   const photo = ai ? photoDeptsOf(user, line) : [];
   const sheet = recordsAnything(dailyRightsOf(user));
-  // whoever records here picks the shift every record goes on (spec #130)
-  const canType = hasPerm(user, TRACKER_EDIT_ALL);
-  if (!photo.length && !sheet && !canType) return null;
-  return <><ShiftPicker />{photo.length > 0 && <PhotoOutputReader depts={photo} line={line} iconOnly />}{sheet && <DailySheetImport line={line} iconOnly />}</>;
+  // the shift is picked inside the reading / import popups only (Beda 09-12: off the page)
+  if (!photo.length && !sheet) return null;
+  return <>{photo.length > 0 && <PhotoOutputReader depts={photo} line={line} iconOnly />}{sheet && <DailySheetImport line={line} iconOnly />}</>;
 }
 
 // The tab reopens where it was left — the line and the plan's view with it

@@ -2038,7 +2038,7 @@ model BomPrepEvent {
 /// anything is saved twice. Rows are never changed by hand or deleted.
 model ImportFile {
   id        Int      @id @default(autoincrement())
-  kind      String // daily-sheet | photo | plan
+  kind      String // daily-sheet | photo | plan | report (a paper the production report's AI read)
   sha256    String // of the file's own bytes, lower-case hex
   fileName  String   @default("")
   size      Int      @default(0) // bytes
@@ -2318,4 +2318,37 @@ model ProductionLogLine {
 
   @@index([date, shift])
   @@index([bom])
+}
+
+// The planning sheet's input tabs, row by row (app cutover from the sheet, 09-12, S1). The tracking engine
+// (lib/tracking/engine.js = the sheet's Engine.gs) reads them as the sheet hands them (lib/tracking/inputs.ts):
+// `tab` = the input (log, att, plan:TX, mtr…), `rowNo` = the row's place in it (Log row n is the sheet's row n + 2,
+// the row every report figure cites), `cells` = the row's values exactly as the engine takes them.
+model TrackRow {
+  id         Int       @id @default(autoincrement())
+  tab        String
+  rowNo      Int
+  cells      Json
+  // "sheet" (taken from the planning sheet; a sync replaces these) | "app" (recorded here from a paper the AI read,
+  // checked and confirmed; rowNo from APP_ROW0 on, so they come after the sheet's rows)
+  origin     String    @default("sheet")
+  recordedBy String?
+  recordedAt DateTime?
+  fromFile   String? // the paper's file name(s) it was read from
+
+  @@unique([tab, rowNo])
+  @@index([origin])
+}
+
+// The one set of inputs in force: the report day and shift it was taken with, where it came from and when.
+model TrackMeta {
+  id         Int      @id @default(1)
+  rd         Int? // the report day (serial, epoch 1899-12-30); null = none on the sheet
+  shift      String
+  mtrError   Boolean  @default(false)
+  source     String // "sheet" (read from the planning sheet) | "file" (an inputs file)
+  rows       Int
+  engineVer  String // the engine VER the inputs were taken under
+  importedAt DateTime @default(now())
+  importedBy String?
 }
