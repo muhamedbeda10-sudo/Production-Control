@@ -12,6 +12,7 @@ import { lvComplete } from "@/lib/domain/lv";
 import { lvUnitFromSums, mbKindOf } from "@/lib/domain/meterBox";
 import { shownStageTotal } from "@/lib/domain/trackerEdit";
 import { trCompleteOf, trSetsOf } from "@/lib/domain/trackerSets";
+import { engineDailyOrders } from "./tracking";
 
 // The management's daily production report (spec #130), gathered from what the
 // app records: the Orders Registry, the Daily log, the weekly plans and the
@@ -96,10 +97,28 @@ async function weeklyPlanOf(mos: string[], dayISO: string): Promise<Map<string, 
   return out;
 }
 
-/** The report of a factory day for both lines: open orders, and any other the day moved. */
+/** The report of a factory day for both lines: open orders, and any other the day moved. Its made figures and delays
+ *  are the tracking engine's (the plans, recorded through Read papers); transferred to FG and on hold stay the app's
+ *  own (the Close-out log, the Orders Registry). Without engine inputs it falls back to the old count below. */
 export async function getDailyReport(dayISO: string) {
   const day = parseISODate(dayISO);
   if (!day) throw new Error(`Not a day: ${dayISO}`);
+  const engine = await engineDailyOrders(dayISO).catch((e) => { console.error("daily report: the tracking engine failed", e); return null; });
+  if (engine) {
+    const [allTr, allLv] = await Promise.all([loadMasterOrdersOf("TR"), loadMasterOrdersOf("LV")]);
+    const byMo = new Map([...allTr, ...allLv].map((o) => [o.mo, o]));
+    const mos = (line: "TR" | "LV") => engine.filter((o) => o.line === line).map((o) => o.mo);
+    const [trClosed, lvClosed] = await Promise.all([closedOf(mos("TR"), "TR"), closedOf(mos("LV"), "LV")]);
+    const orders: ReportOrder[] = engine.map((e) => {
+      const o = byMo.get(e.mo);
+      if (!o) return { ...e, fg: 0, onHold: false };
+      const fg = e.line === "TR"
+        ? trSetsOf(o, (it) => trClosed(o.mo, it))
+        : lvClosedUnits(lvClosed, o.mo, lvUnitFromSums(o.planQty, () => 0, mbKindOf(o), shownStageTotal).parts);
+      return { ...e, fg, onHold: isOnHold(o) };
+    });
+    return buildDailyReport(orders, dayISO);
+  }
   const next = parseISODate(addDaysISO(dayISO, 1))!;
   const [allTr, allLv, t] = await Promise.all([loadMasterOrdersOf("TR"), loadMasterOrdersOf("LV"), finalTotals(day, next)]);
   const tr = allTr.filter((o) => onTheDay(o, day, next, t.today.has(o.mo)));

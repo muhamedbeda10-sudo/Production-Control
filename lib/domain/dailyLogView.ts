@@ -75,6 +75,8 @@ export interface OdooClosing {
 
 /** The Source a closing on the ERP reads on the log. */
 export const ODOO_SOURCE_TRACKER = "plan tracker";
+/** A row of the tracking engine's Log (a paper recorded through Read papers): no HandoverEntry behind it, so no history here. */
+export const LOG_SOURCE_PAPER = "paper";
 export const ODOO_SOURCE_LOG = "closing";
 
 /** The closings as rows of the log — under the "Closed (Odoo)" department, with

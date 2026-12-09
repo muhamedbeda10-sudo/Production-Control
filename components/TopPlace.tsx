@@ -4,8 +4,8 @@ import Link from "next/link";
 import type { NavHere, NavPage, NavView } from "@/lib/domain/appNav";
 import { NAV_ICON, type IconType } from "@/components/NavBits";
 
-// The start of the top bar: where you are. The open page's NAME, then its
-// VIEWS: a switch of up to three; for more (the Floor's departments) the open
+// The start of the top bar: where you are. The open page's NAME (read to a screen reader only, Beda 09-12: the
+// room goes to the page's controls), then its VIEWS: a switch of up to three; for more (the Floor's departments) the open
 // one's name alone. The lists of a section's pages and of a page's views are
 // in the sidebar and the drawer (components/AppNav, Beda 08-12: no lists in
 // the top bar). The page's own controls follow in the bar's slot
@@ -49,12 +49,14 @@ export function TopPlace({ here, name, go }: {
   /** A link inside the section on screen keeps the line the address names. */
   go: (href: string) => string;
 }) {
-  if (!here) return name ? <div className="top-place"><span className="top-name">{name}</span></div> : null;
+  // no page name on show (Beda 09-12 16:00: the bar's room goes to the page's controls); a screen reader still hears it
+  if (!here) return name ? <span className="sr-only">{name}</span> : null;
   const { page, view } = here;
+  if (page.views.length === 0) return <span className="sr-only">{page.label}</span>;
   return (
     <div className="top-place">
-      <span className="top-name"><Face icon={NAV_ICON[page.icon]} text={page.label} /></span>
-      {page.views.length > 0 && <Views page={page} view={view} go={go} />}
+      <span className="sr-only">{page.label}</span>
+      <Views page={page} view={view} go={go} />
     </div>
   );
 }

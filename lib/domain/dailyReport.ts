@@ -33,6 +33,9 @@ export interface ReportOrder {
   /** Transferred to Finished Goods (Close-out rows ticked Done). */
   fg: number;
   onHold: boolean;
+  /** Late as the tracking engine judges it (its Delayed MOs: the weekly sheet in force for TX, the plan month for the
+   *  panels); when given it decides Delayed instead of lastPlanDay. */
+  delayed?: boolean;
 }
 
 export interface ReportRow extends ReportOrder {
@@ -74,8 +77,9 @@ const pct = (part: number, whole: number): number | null => (whole > 0 ? Math.ro
 
 /** Completed once nothing is left to transfer; Delayed when the last day a plan
  *  gave it has passed and units are still to make; In Progress otherwise. */
-export function statusOf(o: Pick<ReportOrder, "orderQty" | "made" | "fg" | "lastPlanDay" | "onHold">, dayISO: string): MoStatus {
+export function statusOf(o: Pick<ReportOrder, "orderQty" | "made" | "fg" | "lastPlanDay" | "onHold" | "delayed">, dayISO: string): MoStatus {
   if (o.orderQty > 0 && o.fg >= o.orderQty) return "Completed";
+  if (o.delayed !== undefined) return o.delayed && !o.onHold ? "Delayed" : "In Progress";
   // a paused order waits on the planner, not on the floor: it is not late
   if (!o.onHold && o.lastPlanDay !== null && o.lastPlanDay < dayISO && o.made < o.orderQty) return "Delayed";
   return "In Progress";
