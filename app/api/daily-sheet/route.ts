@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/server/auth";
 import { aiStatusFor, aiVisibleFor, apiKeyOf } from "@/lib/server/ai/access";
+import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { dailyOrders, dailyRightsOf, readDailyWorkbook, recordsAnything } from "@/lib/server/dailySheet";
 import { getShiftHours } from "@/lib/server/data";
 import { dayRecordedRows, priorImports, sha256Hex } from "@/lib/server/importFiles";
@@ -58,11 +59,13 @@ export async function POST(request: Request) {
   const [orders, hours, aiOpen] = await Promise.all([dailyOrders(), getShiftHours(), aiVisibleFor(user)]);
   const direct = readDailySheet(sheets, file.name);
   const prior = (await priorImports("daily-sheet", [sha256])).get(sha256) ?? [];
-  const base = { orders, rights, todayISO, shiftHours: hours, aiOpen, isAdmin: user.isAdmin, file: { sha256, name: file.name.slice(0, 200), size: file.size, prior } };
+  // the AI read is a file read like the photos' and the plans': off unless AI_IMPORTS is on (lib/server/aiImports.ts)
+  const base = { orders, rights, todayISO, shiftHours: hours, aiOpen: aiOpen && aiImportsOn(), isAdmin: user.isAdmin, file: { sha256, name: file.name.slice(0, 200), size: file.size, prior } };
   /** What the Daily log holds on the day the popup opens on. */
   const recordedOf = async (dayISO: string) => ({ dayISO, rows: await dayRecordedRows([dayISO]) });
   if (!useAi) return Response.json({ read: direct, by: "app", costUsd: 0, ...base, recorded: await recordedOf(direct.sheetDate ?? todayISO) });
 
+  if (!aiImportsOn()) return fail(403, AI_IMPORTS_OFF);
   const status = await aiStatusFor(user);
   if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
   const apiKey = apiKeyOf();

@@ -3,13 +3,15 @@ import { orderHref } from "@/lib/domain/links";
 import { withLine } from "@/lib/server/line";
 import { getMasterTracker } from "@/lib/server/masterTracker";
 import { getLvTracker } from "@/lib/server/lvTracker";
+import { engineTracker } from "@/lib/server/tracking";
 import { ITEMS, isPaintExempt } from "@/lib/domain/constants";
 import { lvStepOf } from "@/lib/domain/lv";
 import { lvItemLabel, partPerBox } from "@/lib/domain/meterBox";
 import { type ReadTool } from "./types";
 
 // The Plan Tracker for the assistant: the orders as the tracker computes
-// them, and every change the tracker's own cells and buttons make — closing,
+// them (since D208 the tracking engine's plans, as the Plan Tracker shows them;
+// the older loaders only while nothing is recorded in the app yet), and every change the tracker's own cells and buttons make — closing,
 // holding, flagging, quantities, specs, components, a push to a worklist,
 // recorded totals. Each write runs the tracker's own server action, as the
 // person (their tracker permission decides), and says before → after.
@@ -51,7 +53,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
   async run(i, ctx) {
     const want = (mo: string, bom: string) => (i.mos ? i.mos.includes(mo) : true) && (i.bom ? bom.toUpperCase() === i.bom : true);
     if ((i.line ?? ctx.line ?? "TR") === "LV") {
-      const rows = (await withLine("LV", () => getLvTracker())).filter((r) => want(r.mo, r.bom));
+      const rows = ((await engineTracker())?.lv ?? (await withLine("LV", () => getLvTracker()))).filter((r) => want(r.mo, r.bom));
       if (rows.length === 0) return { ok: true, text: "No LV order matches." };
       return {
         ok: true,
@@ -72,7 +74,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
         }))),
       };
     }
-    const rows = (await withLine("TR", () => getMasterTracker())).filter((r) => want(r.mo, r.bom));
+    const rows = ((await engineTracker())?.tr ?? (await withLine("TR", () => getMasterTracker()))).filter((r) => want(r.mo, r.bom));
     if (rows.length === 0) return { ok: true, text: "No transformer order matches (for panels, ask with line LV)." };
     return {
       ok: true,

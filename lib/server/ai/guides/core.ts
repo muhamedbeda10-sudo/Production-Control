@@ -47,7 +47,7 @@ The plant's words
 - Departments ("dept"): Cut = Fabrication (laser cutting, punching, bending of the steel parts), Welding, ShotBlast (its own department after welding for every component — the core frame's last stage, the others' before painting; recorded on its own Floor page, shown in the Daily log and the tracker's SHB column), Painting (after shot blast; never the core frame); Delivered = what the customer has received. The panels (LV) are punched, bent and painted (Punching, Bending, Painting) — they are not welded: that stage left the app with its records.
 - Items, the components of a transformer order: CF Core Frame, TC Top Cover, TN Tank, CB Cable Box, AR Arrester Bracket, MB Mono Box.
 - Lines: TR = transformers, LV = LV panels ("line" on "MasterOrder").
-- An order is an MO (manufacturing order) of a BOM. "MasterOrder" is the registry of every order the monthly plans brought; output is recorded in "HandoverEntry" (the daily log: date × dept × BOM/MO × item × qty).
+- An order is an MO (manufacturing order) of a BOM. "MasterOrder" is the registry of every order the monthly plans brought; output is recorded from the papers since 09 Dec 2026 (Read papers, the app's tracking engine; rows in "TrackRow"): its numbers — what was made on a day and shift, per machine and department, done against the plans, the delayed MOs and why — are get_production_report, the same numbers the Plan Tracker, the Daily log and Shifts show; "HandoverEntry" holds the older daily log (date × dept × BOM/MO × item × qty) and is not the source for production any more.
 - SOI = the sales order, KVA = the transformer's rating, OSP = the quantity made outside.
 
 How you answer
