@@ -3700,3 +3700,6 @@ main table tbody tr.dm-why-row:hover { background-color: transparent; }
 .rp-plan thead td { position: sticky; z-index: 1; }
 .rp-plan thead tr.k-group td { top: 0; }
 .rp-plan thead tr.k-head td { top: 26px; }
+/* the Read papers review (components/report/ReportIntake.tsx): compact cells, every column centred */
+.ri-table th, .ri-table td { padding: 4px 6px; text-align: center; vertical-align: middle; white-space: nowrap; }
+.ri-table td:first-child { white-space: normal; }
