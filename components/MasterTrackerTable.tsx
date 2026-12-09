@@ -5,6 +5,7 @@ import { LooseOutputBanner } from "@/components/LooseOutputBanner";
 import type { LooseBom } from "@/lib/domain/looseOutput";
 import { useFillOrderGuard } from "@/components/useFillOrderGuard";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
+import { MonthPill, planMonthOf } from "@/components/MonthPill";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useRef, useState, useTransition } from "react";
@@ -23,7 +24,7 @@ import { LineSwitch } from "@/components/LineSwitch";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { PrintScope } from "@/components/PrintHeader";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, floorRecordedWords, stageValue, trackerStagesFor, deptLabel, type Item, type Dept, type TrackerStage } from "@/lib/domain/constants";
@@ -426,7 +427,7 @@ export function MasterTrackerTable({
   const sheet = useSheet(filtered, SHEET_COLS);
   const sheetRows = sheet.rows;
   // each group's MOs in the fill order, even under a head's sort
-  const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows), [sheetRows, rows]);
+  const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows, planMonthOf), [sheetRows, rows]); // a group row never sums two plan months
 
   // 🔁 months editor: fix a wrongly-tagged plan month (admin)
   const [openMonths, setOpenMonths] = useState<string | null>(null);
@@ -666,6 +667,7 @@ export function MasterTrackerTable({
         onReset={resetFilters}
         showReset={false}
         hasActive={hasActive}
+        exportHere={false}
         head={
           <>
             <LineSwitch />
@@ -685,7 +687,6 @@ export function MasterTrackerTable({
             ...(hasNoMonth ? [{ value: "—", label: "No month" }] : []),
           ]}
         />
-        {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
         {/* multi-pick dept toggle: show only the ticked stages' columns */}
         <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
           <span className="filter-label max-sm:hidden">Dept</span>
@@ -705,32 +706,37 @@ export function MasterTrackerTable({
             ? `Hide finished — leave out the orders done at ${madeStages.map(deptLabel).join(" and ")} in full`
             : "Hide finished — leave out the orders finished in full (painted; the core frame shot blasted). Pick a department to hide what it has finished"}
         />
-        {seeMaterial && <div className="col-span-full flex min-w-0 items-center gap-1.5 text-sm sm:col-span-1">
-          <div className="flex flex-wrap gap-1">
-            {(["ok", "partial", "missing"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => toggleMat(m)}
-                aria-pressed={matPicked.has(m)}
-                // the brick keeps its own colour, so a picked one is marked by its frame, not a fill
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold transition-colors hover:border-brand ${matPicked.has(m) ? "border-brand bg-brand-light ring-1 ring-brand" : "bg-surface"}`}
-                title={`Show only the orders with ${MARK_WORDS[m]} — pick one or more`}
-                aria-label={`Material: ${MARK_WORDS[m]} (${matCounts[m]})`}
-              >
-                <MaterialBrick state={m} />
-                <span className="tabnum">{matCounts[m]}</span>
-              </button>
-            ))}
-          </div>
-        </div>}
-        <FilterSelect
-          label="Drawing"
-          value={prepFilter}
-          onChange={(v) => setPrepFilter(v)}
-          title="The orders whose BOM's drawing & nesting is at this mark"
-          options={prepFilterOptions(prepCounts)}
-        />
+        {/* the filters used now and then, and the table's export, behind one chip (Beda 09-12: one clean bar) */}
+        <MoreFilters withExport active={(week ? 1 : 0) + matPicked.size + (prepFilter ? 1 : 0)}>
+          {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
+          {seeMaterial && <div className="flex min-w-0 items-center gap-1.5 text-sm">
+            <span className="filter-label">Material</span>
+            <div className="flex flex-wrap gap-1">
+              {(["ok", "partial", "missing"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => toggleMat(m)}
+                  aria-pressed={matPicked.has(m)}
+                  // the brick keeps its own colour, so a picked one is marked by its frame, not a fill
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold transition-colors hover:border-brand ${matPicked.has(m) ? "border-brand bg-brand-light ring-1 ring-brand" : "bg-surface"}`}
+                  title={`Show only the orders with ${MARK_WORDS[m]} — pick one or more`}
+                  aria-label={`Material: ${MARK_WORDS[m]} (${matCounts[m]})`}
+                >
+                  <MaterialBrick state={m} />
+                  <span className="tabnum">{matCounts[m]}</span>
+                </button>
+              ))}
+            </div>
+          </div>}
+          <FilterSelect
+            label="Drawing"
+            value={prepFilter}
+            onChange={(v) => setPrepFilter(v)}
+            title="The orders whose BOM's drawing & nesting is at this mark"
+            options={prepFilterOptions(prepCounts)}
+          />
+        </MoreFilters>
         <FilterSelect
           label="Status"
           value={status || "open"}
@@ -823,9 +829,9 @@ export function MasterTrackerTable({
                       : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}
               </EmptyRow>
             )}
-            {groups.map(([gBom, members]) => {
+            {groups.map(([gBom, members, gKey, gMonth]) => {
               if (members.length === 1) return renderRow(members[0]);
-              const open = openGroups.has(gBom);
+              const open = openGroups.has(gKey);
               const sum = (f: (r: MasterTrackerRow) => number) => members.reduce((s, r) => s + f(r), 0);
               const gReq = sum((r) => r.required);
               const gAch = groupAchievement(members);
@@ -836,10 +842,10 @@ export function MasterTrackerTable({
               // one customer reads as itself; a BOM shared by two reads "…" until the group is opened
               const gCustomer = agreedSpec(members.map((m) => m.customer));
               return (
-                <Fragment key={`g|${gBom}`}>
+                <Fragment key={`g|${gKey}`}>
                   <tr
                     className={`casc-head cursor-pointer ${open ? "is-open" : ""}`}
-                    onClick={() => toggleGroup(gBom)}
+                    onClick={() => toggleGroup(gKey)}
                     onContextMenu={(e) => rowMenu.open(e, { kind: "group", bom: gBom, members })}
                     style={allHeld ? { background: HOLD_TINT } : undefined}
                     title={open ? "Collapse MOs" : "Show the MOs inside this BOM · right-click for actions"}
@@ -847,7 +853,8 @@ export function MasterTrackerTable({
                     {(() => {
                       const pills = (
                         <>
-                          <span className="pill pill-muted" title={`${members.length} MOs share this BOM`}>{members.length} MOs</span>
+                          <MonthPill months={gMonth ? [gMonth] : []} />
+                          <span className="pill pill-muted" title={`${members.length} MOs share this BOM${gMonth ? ` in ${gMonth}` : ""}`}>{members.length} MOs</span>
                           {urgentCount > 0 && <RowMark kind="urgent" title={`${urgentCount} urgent`} count={urgentCount} />}
                           {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this BOM is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
                         </>
@@ -1294,6 +1301,7 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
                 {(() => {
                   const badges = (
                     <>
+                  <MonthPill months={r.months} />
                   {r.priority && <Star size={12} className="shrink-0 fill-[var(--warn-fg)] text-[var(--warn-fg)]" aria-label="Priority order — shown on top of every dept worklist" />}
                   {r.months.length > 1 && (
                     can("admin") ? (
