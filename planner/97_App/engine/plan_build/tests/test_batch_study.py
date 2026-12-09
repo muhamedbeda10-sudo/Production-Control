@@ -83,11 +83,11 @@ def test_kit_plan_and_choose_keep_the_batch():
     rows = rows_of({'A': 12, 'B': 4})
     with env(None):
         main, plans = NM.kit_plan(rows, 3e6)
-        assert len(plans) > 1 and not NM.batch_forced(rows)        # today: the kit size search
+        assert len(plans) > 1 and NM.batch_forced(rows) == 0        # today: the kit size search
     with env({'A': 6, 'B': 4}):
         main, plans = NM.kit_plan(rows, 3e6)
         assert main['model'] == 'A' and main['first'] == [6] and plans == [({'A': 6, 'B': 4}, 6)]   # no search
-        assert NM.batch_forced(rows)
+        assert NM.batch_forced(rows) == 6                          # the main unit type's batch
     with env({'A': 6}): assert not NM.batch_forced(rows)           # B has no batch: the block keeps today's choice
     with env({'A': 6, 'B': 5}):                                    # B: 4 units < its batch 5 = its last part batch
         kmap, k = NM.kit_plan(rows, 3e6)[1][0]
@@ -95,12 +95,14 @@ def test_kit_plan_and_choose_keep_the_batch():
     with env({'A': 20}):                                           # fewer units than the batch: today's kit size search
         assert len(NM.kit_plan(rows, 3e6)[1]) > 1
     base = dict(name='hybrid', sheets=5, programs=2)
-    rep = dict(name='unit_repeat_6', sheets=7, programs=3)
+    rep = dict(name='unit_repeat_6', k=6, sheets=7, programs=3)
     s = dict(nest_mode='repeat_first', repeat_extra_max='0', sheet_limit='none', cut_path='off')
     assert NM.choose(base, [rep], s)[0] is base                    # D209: the hybrid dominates
-    c, why = NM.choose(base, [rep], dict(s, batch_forced=True))
+    c, why = NM.choose(base, [dict(rep, k=1, name='unit_repeat_1'), rep], dict(s, batch_forced=6))
     assert c is rep and 'D211' in why                              # the model's batch, chosen on all its thicknesses
-    assert NM.choose(base, [rep], dict(s, nest_mode='hybrid', batch_forced=True))[0] is base   # method hybrid: no repeat
+    assert NM.choose(base, [rep], dict(s, nest_mode='hybrid', batch_forced=6))[0] is base      # method hybrid: no repeat
+    assert NM.choose(base, [rep], dict(s, batch_forced=6, sheet_limit='zero_extra'))[0] is base   # over the user's limit
+    assert 'D211' not in NM.choose(base, [dict(rep, k=1)], dict(s, batch_forced=6))[1]         # no layout of the batch K
 
 
 def test_preview_with_batches_and_without():

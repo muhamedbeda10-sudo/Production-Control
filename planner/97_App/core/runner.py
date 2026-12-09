@@ -796,6 +796,7 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
             os.makedirs(NEST_CACHE_DIR, exist_ok=True); env['NEST_CACHE'] = NEST_CACHE_DIR   # D082 shared by every build
         env['NEST_METHOD'] = nest_method               # D081: the preview build's rough nest uses the same method
         env.update(_batch_setup(folder, snapshot_from, batch_picks))    # D211 batch per model
+        if plan_method == 'manual': env['BATCH_STUDY'] = '0'           # D211: a manual plan (D190) keeps Beda's own days
         if mode == 'sheets':
             env['SHEETS_PER_DAY'] = str(per_day)
         from . import nest_settings
@@ -831,7 +832,8 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
         def wait():
             t0 = time.time(); rc = proc.wait(); lf.close()
             ck = os.path.join(folder, f'{name}_v1_release_check.txt')
-            st, err, rel = finish_status(rc, xl, ck, log, os.path.join(snapshot_from, '_run', 'plan', 'sched.json') if snapshot_from else None,
+            # D082: a nesting build is scheduled as its preview (a D211 new-batch build moves days on purpose: not compared)
+            st, err, rel = finish_status(rc, xl, ck, log, os.path.join(snapshot_from, '_run', 'plan', 'sched.json') if snapshot_from and nesting else None,
                                          os.path.join(folder, '_run', 'plan', 'sched.json'))
             update_row(RUNS_CSV, RUN_COLS, 'run_id', run_id, dict(status=st, exit_code=str(rc), seconds=str(int(time.time() - t0)),
                                                                   excel=os.path.relpath(xl, cfg['library_root']) if os.path.exists(xl) else '',
@@ -1053,7 +1055,8 @@ def rebatch(cfg, rel, picks):
         if m not in st: raise ValueError(f'{m} is not a model of this plan')
         try: k = int(k)
         except (TypeError, ValueError): raise ValueError(f'{m}: the batch size must be a whole number')
-        if k < 0 or k > max(st[m]['units'], 1): raise ValueError(f'{m}: the batch size must be 1 to {st[m]["units"]} (0 = the best)')
+        ks = [o['k'] for o in st[m]['options']]
+        if k and k not in ks: raise ValueError(f'{m}: the batch size must be one of {", ".join(map(str, ks))} (0 = the best)')
         if k: clean[m] = k
     return start(cfg, p['demand_id'], p.get('mode') or 'auto', p.get('per_day'), p['start_date'], p.get('priority_first') or [], False,
                  p.get('weights') or 'balanced', p.get('tracker'), p.get('scenario'), p.get('nest_vals'), None,

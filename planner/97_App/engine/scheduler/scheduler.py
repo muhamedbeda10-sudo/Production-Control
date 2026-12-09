@@ -770,8 +770,9 @@ def solve(orders, need, rate, start, weights, priority_first=(), cap=None, short
     res = optimise(P, log, workers)
     days, brep = batch_days(P, res['days'], batch)            # D211: whole batches of a model on one day
     hard_checks(P, days)
-    rep = report(P, days, orders, P.objectives(days) if brep else res['obj'], mo_of)
-    rep.update(seed=res['seed'], score=round(res['score'], 4), weights=list(weights))
+    obj = P.objectives(days) if brep else res['obj']
+    rep = report(P, days, orders, obj, mo_of)
+    rep.update(seed=res['seed'], score=round(_weighted(P.W, obj, res['ref']) if brep else res['score'], 4), weights=list(weights))
     if brep: rep['batch'] = brep
     # check: every open unit planned exactly once
     got = defaultdict(int)

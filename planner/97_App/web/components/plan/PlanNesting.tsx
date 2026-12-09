@@ -46,7 +46,7 @@ export function PlanNesting({ path, run, onRun }: { path: string; /** The nestin
             <GenerateNesting path={path} className="btn btn-primary" run={run} onRun={onRun} />
           </div>
         </Alert>
-        <PlanBatch path={path} onRun={onRun} />
+        <PlanBatch path={path} />
         <NestPreviewCard path={path} />
       </div>
     );

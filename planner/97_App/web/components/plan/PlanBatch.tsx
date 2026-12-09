@@ -15,7 +15,7 @@ import { useToast } from "@/components/Toast";
 
 const choice = (m: BatchModel) => m.picked ?? m.best_k ?? 0;
 
-export function PlanBatch({ path, onRun }: { path: string; onRun?: (runId: string) => void }) {
+export function PlanBatch({ path }: { path: string }) {
   const b = useApi(`batch:${path}`, () => api.planBatch(path));
   const toast = useToast();
   const [picks, setPicks] = useState<Record<string, number>>({});
@@ -30,7 +30,7 @@ export function PlanBatch({ path, onRun }: { path: string; onRun?: (runId: strin
     try {
       const all = Object.fromEntries(d.models.map((m) => [m.model, cur(m) === m.best_k ? 0 : cur(m)]));
       const r = await api.rebatch(path, all);
-      setStarted(r.run_id); onRun?.(r.run_id);
+      setStarted(r.run_id);
       toast(`Plan building again with your batch sizes (${r.run_id}). Follow it in the build log on New plan.`);
     } catch (e) { toast((e as Error).message, true); }
     setBusy(false);
@@ -39,7 +39,7 @@ export function PlanBatch({ path, onRun }: { path: string; onRun?: (runId: strin
     <section className="section-card" aria-labelledby="batch-h">
       <header className="sc-head">
         <h2 id="batch-h" className="sc-title"><Boxes size={13} className="inline -mt-0.5 me-1" aria-hidden />Batch per model · {d.models.length}</h2>
-        <p className="sc-desc">Units of one model cut together on every thickness (whole units each batch). ★ = best (least sheets, then fewest programs). The plan is built with your pick, else the best.</p>
+        <p className="sc-desc">Units of one model cut together on every thickness (whole units each batch). ★ = best (least sheet area = best use, then fewest programs). The plan is built with your pick, else the best.</p>
         {!d.nested && (
           <div className="sc-end">
             {started

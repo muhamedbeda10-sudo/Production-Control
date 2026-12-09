@@ -241,12 +241,13 @@ def batch_of(t, batch):
 
 
 def batch_forced(rows, batch=None):
-    """D211: every whole-unit type of the block is a model with a batch size and at least one whole batch -> its batch
-    layout is cut, not the hybrid (the batch is the model's own choice, made on all its thicknesses at once)."""
+    """D211: every whole-unit type of the block is a model with a batch size and at least one whole batch -> the main unit
+    type's K (the batch layout is cut, not the hybrid: the batch is the model's own choice, made on all its thicknesses at
+    once), else 0 (the block's own choice)."""
     batch = batch_k() if batch is None else batch
-    if not batch: return False
+    if not batch: return 0
     T = _types(rows)[0]
-    return bool(T) and all(batch_of(t, batch) for t in T)
+    return batch_of(T[0], batch) if T and all(batch_of(t, batch) for t in T) else 0
 
 
 def kit_plan(rows, sheet_area, ks=(BEST,), area=None, tries=KIT_TRIES, always=(), spares=True):
@@ -407,8 +408,9 @@ def choose(base, cands, s):
             c = min(fit, key=lambda c: (c['sheets'], c['programs'], c['name']))
             return c, f"zero_extra: {c['name']} keeps the issue {cap} ({c['sheets']} sheets; hybrid needs {base['sheets']})"
     if mode == 'hybrid' or not cands: return base, ''
-    if s.get('batch_forced'):                    # D211: the models' batch sizes, chosen on all their thicknesses at once
-        c = cands[0]
+    kb = s.get('batch_forced')                   # D211: the models' batch sizes, chosen on all their thicknesses at once
+    c = next((c for c in cands if c.get('k') == kb), None) if kb else None
+    if c and limit_ok(c['sheets'], base['sheets'], s['sheet_limit']):     # within the user's sheet_limit (D072), else as before
         return c, f"batch per model: {c['name']} {c['sheets']} sheets / {c['programs']} programs (hybrid {base['sheets']} / {base['programs']}, D211)"
     ok = [c for c in cands if limit_ok(c['sheets'], base['sheets'], s['sheet_limit'])]
     if mode != 'hybrid_repeat':                  # unit_repeat_*, repeat_first: the repeat layout first
