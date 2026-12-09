@@ -110,3 +110,23 @@ describe("the orders a plan change moves", () => {
     expect(moved.every((x) => x.was === null ? x.now.done > 0 : x.was.done !== x.now.done || x.was.status !== x.now.status)).toBe(true);
   });
 });
+
+describe("the new orders' stage rows", () => {
+  it("each Dec order gets the stage rows D214 gave it (openings aside)", () => {
+    const inp = JSON.parse(gunzipSync(readFileSync(new URL("data/tracking/sheet-final-2026-12-09.json.gz", root))).toString()) as TrackInputs;
+    const sql = readFileSync(new URL("scripts/data-changes/2026-12-09-tx-plan-d214.sql", root), "utf8").split("\n");
+    const json = (l: string, re: RegExp) => { const m = re.exec(l); return m ? (JSON.parse(m[1]) as Cell[]) : null; };
+    const moOfKey = new Map(sql.map((l) => json(l, /VALUES \('plan:TX',\d+,\$j\$(.*?)\$j\$::jsonb/)).filter((r): r is Cell[] => !!r).map((r) => [String(r[55]), mo(r)]));
+    const stagesOf = (rows: Cell[][], keyMo: (k: string) => string | undefined) => {
+      const by = new Map<string, string[]>();
+      for (const r of rows) { const m = keyMo(String(r[0])); if (m) by.set(m, [...(by.get(m) ?? []), `${r[3]}|${r[5]}|${r[6]}`]); }
+      return by;
+    };
+    const d214 = stagesOf(sql.map((l) => json(l, /SELECT 'calc', m\+\d+, \$j\$(.*?)\$j\$::jsonb/)).filter((r): r is Cell[] => !!r), (k) => moOfKey.get(k));
+    const d = txPlanDiff(readTxPlanSheet(file.grid, file.sheet), inp.plans.TX, inp.calc, inp.pmap);
+    const keyMo = new Map(d.added.map((a) => [String(a.cells[55]), mo(a.cells)]));
+    const ours = stagesOf(d.calc, (k) => keyMo.get(k));
+    expect(ours.size).toBe(27);
+    for (const [m, st] of ours) expect(st).toEqual(d214.get(m));
+  });
+});

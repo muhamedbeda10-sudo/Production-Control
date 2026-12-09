@@ -29,13 +29,15 @@ const PLANNING_SHEET = process.env.PLANNING_SHEET_ID ?? "19lcGOLgDNhf7TnLhKJZJ-W
 const API = "https://sheets.googleapis.com/v4/spreadsheets";
 const CHUNK = 1000;
 
-/** Replaces the inputs in force with these, in one transaction. The rows recorded in the app (origin "app") stay:
- *  they come after the sheet's rows (APP_ROW0), so the sheet's row numbers are its own. */
+/** Replaces the inputs in force with these, in one transaction. The rows recorded in the app after the sheet's rows
+ *  (APP_ROW0 on: papers, typed attendance) stay, so the sheet's row numbers are its own; app rows among the sheet's
+ *  (an uploaded plan's orders and stage rows) go with them, the new inputs being the whole list. */
 export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by: string | null): Promise<{ rows: number; appRows: number }> {
   const { meta, rows } = toRows(inp);
   let appRows = 0;
   await prisma.$transaction(async (tx) => {
-    await tx.trackRow.deleteMany({ where: { origin: "sheet" } });
+    // the sheet's rows, and app rows placed among them (a plan upload's orders): the new rows take those numbers
+    await tx.trackRow.deleteMany({ where: { OR: [{ origin: "sheet" }, { rowNo: { lt: APP_ROW0 } }] } });
     appRows = await tx.trackRow.count({ where: { origin: "app" } });
     for (let i = 0; i < rows.length; i += CHUNK) {
       await tx.trackRow.createMany({ data: rows.slice(i, i + CHUNK).map((r) => ({ tab: r.tab, rowNo: r.rowNo, cells: r.cells })) });

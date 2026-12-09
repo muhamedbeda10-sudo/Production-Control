@@ -50,7 +50,12 @@ export function PlanUpload() {
     setError(null);
     start(async () => {
       const r = await confirmPlanUpload(form({ at: String(review.at) }));
-      if (!r.ok) { setError({ text: r.error }); return; }
+      if (!r.ok) {
+        setError({ text: r.error });
+        // the list moved under the review: show the file against the list as it is now
+        if (r.stale) { const again = await reviewPlanUpload(form()); setReview(again.ok ? again.review : null); }
+        return;
+      }
       setReview(null);
       setDone(`${review.month}: ${r.added} new order${r.added === 1 ? "" : "s"}, ${r.changed} quantit${r.changed === 1 ? "y" : "ies"} changed — the Plan Tracker and the Dashboard count them now.`);
     });

@@ -97,11 +97,15 @@ export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid)
   const at = new Map<string, number>();
   plan.forEach((r, i) => { if (i >= FIRST && moOf(r)) at.set(moOf(r), i); });
   const rules = markRules(plan.slice(FIRST), pmap);
-  let next = Math.max(0, ...plan.slice(FIRST).map((r) => keyNo(r[TX.key]))) + 1;
-  // the stage rows a TX order gets: those of the last order that has them (every order has the same set)
+  // a key no plan row and no stage row has yet
+  let next = Math.max(0, ...plan.slice(FIRST).map((r) => keyNo(r[TX.key])), ...calc.map((r) => keyNo(r[0]))) + 1;
+  // the stage rows a TX order gets: those of the order with the most (an outsourced order has fewer), in its order,
+  // and any stage only other orders have after them
   const byKey = new Map<string, Cell[][]>();
-  for (const r of calc) if (/^TX-\d+$/.test(String(r[0]))) byKey.set(String(r[0]), [...(byKey.get(String(r[0])) ?? []), r]);
-  const tmpl = [...byKey.entries()].sort((a, b) => keyNo(b[0]) - keyNo(a[0]))[0]?.[1] ?? [];
+  for (const r of calc) if (keyNo(r[0])) byKey.set(String(r[0]), [...(byKey.get(String(r[0])) ?? []), r]);
+  const stage = (r: readonly Cell[]) => `${r[3]}|${r[5]}|${r[6]}`;
+  const tmpl = new Map<string, Cell[]>();
+  for (const rows of [...byKey.values()].sort((a, b) => b.length - a.length)) for (const r of rows) if (!tmpl.has(stage(r))) tmpl.set(stage(r), r);
   const added: TxPlanDiff["added"] = [], changed: PlanChange[] = [], otherMonth: TxPlanDiff["otherMonth"] = [], calcAdd: Cell[][] = [];
   const inFile = new Set<string>();
   for (const line of file.lines) {
@@ -112,13 +116,14 @@ export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid)
       const { row, marked, unknownBom } = markItems(line.cells, rules);
       const key = `TX-${next++}`;
       row[TX.key] = key;
-      for (const t of tmpl) if (row[Number(t[3])] !== "OSP") calcAdd.push([key, "TX", "TX", t[3], "", t[5], t[6], ""]);
+      for (const t of tmpl.values()) if (row[Number(t[3])] !== "OSP") calcAdd.push([key, "TX", "TX", t[3], "", t[5], t[6], ""]);
       added.push({ line, cells: row, marked, unknownBom });
       continue;
     }
     const was = plan[i];
     if (!sameCell(was[TX.month], file.month)) { otherMonth.push({ mo, month: String(was[TX.month]) }); continue; }
-    const set = sameCell(was[TX.qty], line.cells[TX.qty]) ? [] : FIELDS.filter(([, c]) => !sameCell(was[c], line.cells[c])).map(([field, col]) => ({ field, col, was: was[col], now: line.cells[col] }));
+    // a blank remark in the file never wipes the list's
+    const set = sameCell(was[TX.qty], line.cells[TX.qty]) ? [] : FIELDS.filter(([, c]) => !sameCell(was[c], line.cells[c]) && (c === TX.qty || String(line.cells[c] ?? "").trim() !== "")).map(([field, col]) => ({ field, col, was: was[col], now: line.cells[col] }));
     const kept = KEPT.filter(([, c]) => !sameCell(was[c], line.cells[c])).map(([field, c]) => ({ field, was: was[c], now: line.cells[c] }));
     if (set.length || kept.length) changed.push({ mo, at: i, set, kept });
   }
@@ -151,9 +156,10 @@ export interface MovedOrder { mo: string; month: string; was: { done: number; st
  *  order that starts with units done. `before` / `after` = the plan grids, `*Run` the engine's plans.TX of each. */
 export function movedOrders(before: Grid, beforeRun: PlanRun, after: Grid, afterRun: PlanRun): MovedOrder[] {
   const fig = (run: PlanRun, k: number) => ({ done: Number(run.sum[k]?.[1]) || 0, status: String(run.status[k]?.[0] ?? "") });
-  const was = new Map(before.slice(FIRST).map((r, k) => [String(r[TX.key]), fig(beforeRun, k)]));
+  const id = (r: readonly Cell[]) => `${String(r[TX.key] ?? "")}|${moOf(r)}`;
+  const was = new Map(before.slice(FIRST).map((r, k) => [id(r), fig(beforeRun, k)]));
   return after.slice(FIRST).flatMap((r, k) => {
-    const now = fig(afterRun, k), old = was.get(String(r[TX.key])) ?? null;
+    const now = fig(afterRun, k), old = was.get(id(r)) ?? null;
     const moved = old ? old.done !== now.done || old.status !== now.status : now.done > 0;
     return moved ? [{ mo: moOf(r), month: String(r[TX.month] ?? ""), was: old, now }] : [];
   });
