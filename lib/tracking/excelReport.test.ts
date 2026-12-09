@@ -3,9 +3,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import JSZip from "jszip";
 import { ENG, type TrackInputs } from "./engine";
-import { SHIFTS } from "./views";
-import { bookRun, dayText, linkShown, reportBook, reportParts, viewFormula } from "./excelReport";
-import { XSheet, cellText, sharedStrings } from "./xlsxSheet";
+import { SHIFTS, dayText } from "./views";
+import { bookRun, linkShown, reportBook, reportParts, viewFormula } from "./excelReport";
+import { XSheet, cellText, esc, sharedStrings } from "./xlsxSheet";
 
 // The report Excel file (Beda 09-12 13:07: the sheet's file, made by the app). The numbers of every view were checked
 // once against the engine in LibreOffice for every day x shift and month pick (0 differences, 0 errors); these tests pin
@@ -43,9 +43,10 @@ describe("report Excel file", async () => {
     expect(keys).toContain("Mon 07-Dec-2026|Shift: Night|SR");
     expect(keys).toContain("Dec-2026|Shift: Day|DASH");
     expect(keys.filter((k) => k.endsWith("|PC"))).toEqual(["Tue 08-Dec-2026|Shift: Day + Night|PC", "Mon 07-Dec-2026|Shift: Day + Night|PC"]); // whole-day views: first shift only
-    // Daily Report C14 = the Cutting x Core Frame figure, a link to its Sources block
-    const dr = await sheet(3), x = dr.cell(14, 3) ?? "";
-    expect(x).toContain(viewFormula({ part: "DR", r0: 12, c0: 1, w: 26 }, 0).slice(1).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;"));
+    // Daily Report C14 = the Cutting x Core Frame figure, a link to its Sources block; the view's formula is shared from A12
+    const dr = await sheet(3), master = dr.cell(12, 1) ?? "", si = master.match(/si="(\d+)"/)?.[1];
+    expect(master).toContain(esc(viewFormula({ part: "DR", r0: 12, c0: 1, w: 26 }, 0).slice(1)));
+    expect(dr.cell(14, 3)).toContain(`<f t="shared" si="${si}"/>`);
     expect(valueAt(dr, 14, 3)).toBe(String(linkShown(String(parts.DR[2][2]))));
     expect(valueAt(dr, 14, 3)).toBe("21 units + 54 pcs");
   });

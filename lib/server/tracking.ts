@@ -9,7 +9,7 @@ import { APP_ROW0 } from "@/lib/tracking/intake";
 import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
-import { bookRun, reportBook, type BookRun } from "@/lib/tracking/excelReport";
+import { bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
 // The inputs are taken whole from the sheet (or an inputs file) and replace the sheet's rows before; rows recorded in
@@ -221,8 +221,7 @@ export async function reportWorkbook(): Promise<{ name: string; bytes: Uint8Arra
 async function makeBook(held: Held): Promise<{ name: string; bytes: Uint8Array }> {
   const rd = held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : null);
   if (rd === null) throw new Error("No recorded day to put in the report file.");
-  const month = ENG.monthLabel as (d: number) => string;
-  const days = held.days.filter((d) => month(d) === month(rd));
+  const days = held.days.filter((d) => monthLabel(d) === monthLabel(rd));
   if (!days.includes(rd)) days.unshift(rd);
   const newest = await runOf(held, { rd, shift: SHIFTS[0].engine }).out; // the run the screens share
   const runs: BookRun[] = [], t0 = Date.now();

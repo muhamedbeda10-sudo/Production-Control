@@ -1,6 +1,7 @@
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
 import { reportWorkbook } from "@/lib/server/tracking";
+import { XLSX_TYPE } from "@/lib/excel/workbook";
 
 // The production report as an Excel file, the same file the planning sheet made (Beda 09-12 13:07): every recorded day
 // of the newest day's month x every shift, with the sheet's day / shift / month pickers (lib/tracking/excelReport.ts).
@@ -15,9 +16,9 @@ export async function GET() {
   try {
     const file = await reportWorkbook();
     if (!file) return new Response("No production data yet.", { status: 404 });
-    return new Response(Buffer.from(file.bytes), {
+    return new Response(file.bytes as Uint8Array<ArrayBuffer>, { // JSZip hands back a plain ArrayBuffer-backed array
       headers: {
-        "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "content-type": XLSX_TYPE,
         "content-disposition": `attachment; filename="${file.name}"`,
         "cache-control": "private, no-store",
       },

@@ -2,16 +2,15 @@
 // (the planning sheet's Excel export, the template of the report file) without losing what this code does not know
 // (charts, conditional formats, merges, lists). Pure: strings in, strings out.
 
+import { colLetters } from "./sheetInputs";
+
 export type XCell = string | number | boolean | null | undefined;
 
-export const esc = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const NEEDS_ESC = /[&<>"\u0000-\u0008\u000B\u000C\u000E-\u001F]/;
+export const esc = (s: string) => !NEEDS_ESC.test(s) ? s : s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 export const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
-export function colName(c: number): string { // 1 -> A
-  let s = "";
-  for (let n = c; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
-  return s;
-}
+export const colName = (c: number): string => colLetters(c - 1); // 1 -> A
 export function colNum(name: string): number { // A -> 1
   let n = 0;
   for (const ch of name) n = n * 26 + (ch.charCodeAt(0) - 64);
@@ -19,8 +18,8 @@ export function colNum(name: string): number { // A -> 1
 }
 
 /** One cell as XML: a number, a text, a formula (text starting '=') or only a style (blank). */
-export function cellXml(ref: string, v: XCell, s?: number | string): string {
-  const st = s !== undefined && s !== "" ? ` s="${s}"` : "";
+function cellXml(ref: string, v: XCell, s?: string): string {
+  const st = s ? ` s="${s}"` : "";
   if (v === null || v === undefined || v === "") return `<c r="${ref}"${st}/>`;
   if (typeof v === "number") return Number.isFinite(v) ? `<c r="${ref}"${st}><v>${v}</v></c>` : `<c r="${ref}"${st}/>`;
   if (typeof v === "boolean") return `<c r="${ref}"${st} t="b"><v>${v ? 1 : 0}</v></c>`;
@@ -33,13 +32,18 @@ export interface XRow { r: number; attrs: string; cells: Map<number, string> } /
 const ROW_RE = /<row r="(\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g;
 const CELL_RE = /<c r="([A-Z]+)(\d+)"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g;
 
-/** A formula cell with the value it shows (so a reader that does not recalculate still shows it). */
-export function formulaXml(ref: string, f: string, shown: XCell, s?: string): string {
-  const st = s ? ` s="${s}"` : "", fx = `<f>${esc(f.replace(/^=/, ""))}</f>`;
-  if (typeof shown === "number" && Number.isFinite(shown)) return `<c r="${ref}"${st}>${fx}<v>${shown}</v></c>`;
-  if (typeof shown === "boolean") return `<c r="${ref}"${st} t="b">${fx}<v>${shown ? 1 : 0}</v></c>`;
-  return `<c r="${ref}"${st} t="str">${fx}<v>${esc(shown == null ? "" : String(shown))}</v></c>`;
+/** The type attribute and value element of what a formula cell shows (so a reader that does not recalculate shows it). */
+export function shownXml(shown: XCell): string {
+  if (typeof shown === "number" && Number.isFinite(shown)) return `><v>${shown}</v>`;
+  if (typeof shown === "boolean") return ` t="b"><v>${shown ? 1 : 0}</v>`;
+  return ` t="str"><v>${esc(shown == null ? "" : String(shown))}</v>`;
 }
+/** A formula cell (fx = its <f> element) with the value it shows. */
+const fCell = (ref: string, fx: string, shown: XCell, s?: string) => {
+  const sv = shownXml(shown), cut = sv.indexOf(">") + 1;
+  return `<c r="${ref}"${s ? ` s="${s}"` : ""}${sv.slice(0, cut)}${fx}${sv.slice(cut)}</c>`;
+};
+export const formulaXml = (ref: string, f: string, shown: XCell, s?: string) => fCell(ref, `<f>${esc(f.replace(/^=/, ""))}</f>`, shown, s);
 /** A text cell, even one that starts with '=' (the store keeps the engine's link text as text). */
 export function textXml(ref: string, t: string, s?: string): string {
   const st = s ? ` s="${s}"` : "";
@@ -98,11 +102,31 @@ export class XSheet {
     if (this.rows.get(r)?.cells.has(c)) this.row(r).cells.set(c, `<c r="${colName(c) + r}"${s ? ` s="${s}"` : ""}/>`);
   }
 
-  /** A cell's raw XML put at another place (its references made its own). */
-  copyCell(fromXml: string, r: number, c: number): void {
-    const ref = colName(c) + r;
-    const x = fromXml.replace(/^<c r="[A-Z]+\d+"/, `<c r="${ref}"`).replace(/(<f[^>]*\sref=")[A-Z]+\d+(?::[A-Z]+\d+)?"/, `$1${ref}"`).replace(/<v>[\s\S]*?<\/v>/, "");
-    this.row(r).cells.set(c, x);
+  /** One formula over a block of cells (with no relative references every cell computes the same text): written once,
+   *  as a shared formula, each cell with the value it shows and its style. */
+  fillFormula(r1: number, c1: number, r2: number, c2: number, f: string, shown: (r: number, c: number) => XCell, style: (r: number, c: number) => string): void {
+    let si = 0;
+    for (const x of this.rows.values()) for (const cx of x.cells.values()) for (const m of cx.matchAll(/\ssi="(\d+)"/g)) si = Math.max(si, +m[1] + 1);
+    const body = esc(f.replace(/^=/, ""));
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) {
+      const fx = r === r1 && c === c1 ? `<f t="shared" ref="${colName(c1)}${r1}:${colName(c2)}${r2}" si="${si}">${body}</f>` : `<f t="shared" si="${si}"/>`;
+      this.row(r).cells.set(c, fCell(colName(c) + r, fx, shown(r, c), style(r, c)));
+    }
+  }
+
+  /** Writes again the value a formula cell shows, its formula kept. */
+  reshow(r: number, c: number, shown: XCell): void {
+    const x = this.cell(r, c), m = x && /^<c r="([A-Z]+\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)$/.exec(x);
+    const fx = m && m[3] ? /<f[\s\S]*?(?:\/>|<\/f>)/.exec(m[3])?.[0] : undefined;
+    if (!m || !fx) return;
+    const s = /\ss="(\d+)"/.exec(m[2])?.[1];
+    this.row(r).cells.set(c, fCell(m[1], fx, shown, s));
+  }
+
+  /** Brings the merge count up to date after merges were added or taken out of the tail. */
+  recountMerges(): void {
+    const n = (this.tail.match(/<mergeCell /g) ?? []).length;
+    this.tail = this.tail.replace(/<mergeCells count="\d+"/, `<mergeCells count="${n}"`);
   }
 
   /** Moves every row from 'from' down by delta (rows are inserted above 'from', or removed above it when delta < 0),
@@ -127,8 +151,7 @@ export class XSheet {
       .replace(/(<mergeCell ref=")([^"]*)("\/>)/g, (_, a, t, b) => { const n = range(t); return n.includes(":") ? a + n + b : ""; })
       .replace(/(\ssqref=")([^"]*)(")/g, (_, a, t, b) => a + range(t) + b)
       .replace(/(<formula>)([\s\S]*?)(<\/formula>)/g, (_, a, t, b) => a + t.replace(/(\$?[A-Z]{1,3}\$?)(\d+)(?![\d(])/g, (m: string, c: string, r: string) => c + row(+r)) + b);
-    const n = (this.tail.match(/<mergeCell /g) ?? []).length;
-    this.tail = this.tail.replace(/<mergeCells count="\d+"/, `<mergeCells count="${n}"`);
+    this.recountMerges();
   }
 
   toXml(): string {
