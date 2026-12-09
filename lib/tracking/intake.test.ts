@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
 import { fromRows, toRows } from "./inputs";
-import { APP_ROW0, alreadyIn, attCells, attIssues, cleanRead, intakeFormat, intakePrompt, intakeVocab, logCells, logExamples, logIssues, type AttDraft, type LogDraft } from "./intake";
+import { APP_ROW0, alreadyIn, attCells, attIssues, cleanRead, intakeFormat, intakePrompt, intakeVocab, logCells, logExamples, logIssues, machineExamples, sortRead, type AttDraft, type LogDraft } from "./intake";
 
 // The AI intake of the production report: a read row checked against the sheet's lists and recorded in the sheet's
 // own Log / Attendance columns, so the engine counts it like a typed row (fixture: the live sheet of 09-12).
@@ -84,5 +84,32 @@ describe("a read row", () => {
     expect(withApp.log[withApp.log.length - 1][0]).toBe(46365);
     expect(ENG.logDays(withApp)[0]).toBe(46365);
     expect(ENG.logDays(fixture)).not.toContain(46365);
+  });
+});
+
+describe("Read papers: the Hegstar angle sheet and many papers at once (Beda 09-12 17:00)", () => {
+  const row = (o: Partial<LogDraft>): LogDraft => ({ date: TODAY, shift: "Day", stage: "Cutting", machine: "Hegstar", fg: "", part: "Hook (Standard)", qty: 29, partsNo: "", mo: "", bom: "", note: "", sure: true, file: 0, ...o });
+  it("a Cutting row with no machine is stopped (which machine would it go to?); other stages may have none", () => {
+    expect(logIssues(row({ machine: "" }), v, TODAY).block).toContain("no machine");
+    expect(logIssues(row({ machine: "", stage: "Painting" }), v, TODAY).block).not.toContain("no machine");
+  });
+  it("the AI is told each machine's earlier readings (the Hegstar sheet among them) and never to leave the shift or a cutting machine empty", () => {
+    const m = machineExamples(fixture);
+    expect(m.some((x) => x.startsWith("Hegstar | Cutting |"))).toBe(true);
+    const p = intakePrompt(v, { dayISO: TODAY, shift: "", examples: [], machines: m });
+    expect(p).toMatch(/use Day/);
+    expect(p).toMatch(/A Cutting row ALWAYS has a machine/);
+    expect(p).toMatch(/'Hegstar', the TX tube laser/);
+    expect(p).toContain("How earlier papers of each machine were read");
+  });
+  it("rows of many papers come back by day, shift (Day first), stage order, machine, then the paper", () => {
+    const log = [row({ shift: "Night", file: 0 }), row({ stage: "Painting", machine: "", file: 1 }), row({ date: "2026-12-08", file: 2 }), row({ machine: "Bodor 1 (B4-09)", file: 3 })];
+    const att: AttDraft[] = [
+      { date: TODAY, shift: "Night", dept: "Welding TX", present: 1, absent: null, vacation: null, rental: null, overtime: null, leadman: null, note: "", sure: true, file: 0 },
+      { date: TODAY, shift: "Day", dept: "Welding TX", present: 1, absent: null, vacation: null, rental: null, overtime: null, leadman: null, note: "", sure: true, file: 1 },
+    ];
+    const s = sortRead(log, att, v);
+    expect(s.log.map((r) => r.file)).toEqual([2, 3, 1, 0]);
+    expect(s.att.map((r) => r.shift)).toEqual(["Day", "Night"]);
   });
 });
