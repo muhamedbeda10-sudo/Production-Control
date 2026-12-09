@@ -24,6 +24,9 @@ plan folder's own inputs (sched_params.json, input/, _run/plan/L.pkl); each buil
          [--priority backlog_first] [--out verify_report.json]
   e.g.   python verify_plan.py ../../../90_Plans/<W49 plan> "../../../90_Plans/<W49 plan>::input/pLAN 1.xlsx"
   -> a pass / fail table on stdout and the rows in --out; exit 0 = every check passed (SKIP counts as passed).
+D211: the checks are of the methods' own days, before the batch-per-model pass (scheduler.batch_days moves whole batches
+of a model onto one day on purpose, earlier when there is room, so as_file's 'as late as it can' and the backlog order do
+not hold after it; tests/test_batch_days.py checks that pass: day limit, never later than its due, whole batches).
 Nothing in a plan folder is changed. Heavy (complete_sets / least_scrap search every seed): Beda's PC / laptop."""
 import argparse, datetime as dt, json, os, sys, time
 from collections import Counter, defaultdict

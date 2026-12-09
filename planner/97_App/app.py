@@ -254,6 +254,8 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/plan/balance_trimmed':     # D186: balances cut down to the app's open units
                 from core import backlog
                 return self._send(200, backlog.balance_trimmed(os.path.dirname(self._lib_file(q['path']))))
+            if u.path == '/api/plan/batch':              # D211 batch per model: the options of K per model of a plan
+                return self._send(200, runner.plan_batch(CFG, q['path']))
             if u.path == '/api/plan/capacity':           # capacity of the plan: machines of the library vs the plan's load
                 from core import capacity
                 return self._send(200, capacity.plan_capacity(CFG, q['path']))
@@ -340,6 +342,9 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, runner.compare_objectives(CFG, b['demand_id'], b['start_date'], b.get('first') or [],
                                                                  b.get('tracker_id'), b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'),
                                                                  b.get('nest_method')))
+            if u.path == '/api/plan/batch':         # D211 Beda's batch sizes -> the plan built again with them
+                b = json.loads(self._body() or b'{}')
+                return self._send(200, runner.rebatch(CFG, b['path'], b.get('picks') or {}))
             if u.path == '/api/plan/nest':          # Beda 03-12: plan first, then 'Generate nesting' on it
                 b = json.loads(self._body() or b'{}')
                 return self._send(200, runner.nest_existing(CFG, b['path'], conn(), b.get('nest_settings'), b.get('nest_method'), b.get('days')))
