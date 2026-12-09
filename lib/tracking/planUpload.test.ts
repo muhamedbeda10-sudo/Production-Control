@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { applyTxPlanDiff, monthOfName, movedOrders, readTxPlanSheet, txPlanDiff } from "./planUpload";
+import { applyTxPlanDiff, monthOfName, movedOrders, orderOf, planMonthsOf, readTxPlanSheet, txPlanDiff, typedOrderFile } from "./planUpload";
 
 // The TX monthly plan file into the plan list (D219). Fixture: Beda's 12-2026 Rev_2.0 file (sent 09-12 17:18) on the
 // sheet's list before D214; D214 + D216 applied the same file by hand, so the upload must give the same orders.
@@ -128,5 +128,39 @@ describe("the new orders' stage rows", () => {
     const ours = stagesOf(d.calc, (k) => keyMo.get(k));
     expect(ours.size).toBe(27);
     for (const [m, st] of ours) expect(st).toEqual(d214.get(m));
+  });
+});
+
+describe("one order typed by hand", () => {
+  const inp = JSON.parse(gunzipSync(readFileSync(new URL("data/tracking/sheet-final-2026-12-09.json.gz", root))).toString()) as TrackInputs;
+  it("a new order: checked, marked like a file's, after its month's last order; the month's other orders untouched", () => {
+    expect(typedOrderFile({ month: "Dec", mo: "x45280", bom: "", qty: 1.5 }).issues.length).toBe(4);
+    // only the months the form offers; the short MO the screens show gets its prefix back
+    const months = planMonthsOf(inp.plans.TX);
+    expect(typedOrderFile({ month: "Mar-2031", mo: "99999-001", bom: "B", qty: 1 }, null, months).issues).toEqual(["pick the plan month"]);
+    expect(typedOrderFile({ month: "Jan-2027", mo: "99999-001", bom: "B", qty: 1 }, null, months).lines[0][7]).toBe("PF01/MO/99999-001");
+    const f = typedOrderFile({ month: "Dec-2026", mo: " pf01/mo/99999-001 ", bom: "10004E13M14", qty: 3, tankOsp: true });
+    expect(f.issues).toEqual([]);
+    const d = txPlanDiff(f, inp.plans.TX, inp.calc, inp.pmap);
+    expect(d.added.map((a) => [a.mo, a.cells[0], a.cells[14], a.cells[31]])).toEqual([["PF01/MO/99999-001", "Dec-2026", 3, "OSP"]]);
+    expect([d.notInFile.length, d.changed.length]).toEqual([0, 0]);
+  });
+
+  it("an order of the list: the quantity and remark typed, nothing else; its month and figures read back", () => {
+    const o = orderOf(inp.plans.TX, "PF01/MO/49412")!;
+    expect([o.month, o.qty]).toEqual(["Dec-2026", 25]);
+    const d = txPlanDiff(typedOrderFile({ ...o, qty: 0, remark: "25 Units shifted to Jan", bom: "X", month: "Jan-2027" }, o), inp.plans.TX, inp.calc, inp.pmap);
+    expect(d.changed.map((c) => c.set.map((s) => [s.field, s.was, s.now]))).toEqual([[["Quantity", 25, 0], ["Remarks", "", "25 Units shifted to Jan"]]]);
+    expect(d.added).toEqual([]);
+    expect(orderOf(inp.plans.TX, "PF01/MO/0")).toBeNull();
+    expect(orderOf(inp.plans.TX, "49412")?.mo).toBe("PF01/MO/49412");
+    // the remark alone, or cleared
+    const r = txPlanDiff(typedOrderFile({ ...o, remark: "waiting for core" }, o), inp.plans.TX, inp.calc, inp.pmap);
+    expect(r.changed.map((c) => c.set.map((s) => [s.field, s.now]))).toEqual([[["Remarks", "waiting for core"]]]);
+    expect(typedOrderFile({ ...o, qty: -1 }, o).issues).toEqual(["the quantity must be a whole number from 0 to 9999"]);
+  });
+
+  it("the months offered: the next one first, then the list's newest first", () => {
+    expect(planMonthsOf(inp.plans.TX)).toEqual(["Jan-2027", "Dec-2026", "Nov-2026"]);
   });
 });
