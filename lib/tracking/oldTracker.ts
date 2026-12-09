@@ -4,6 +4,7 @@
 // screen show one count. Pure: the engine's inputs and result in, the old rows out.
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from "./engine";
 import { isoOf } from "./views";
+import { TYPED_NOTE } from "./intake";
 import { ITEMS, type Item } from "@/lib/domain/constants";
 import type { HoldView } from "@/lib/domain/hold";
 import type { LvState } from "@/lib/domain/lv";
@@ -181,7 +182,7 @@ export function sheetOrderRows(tracker: { tr: MasterTrackerRow[]; lv: LvTrackerR
 // ---------- the old Shifts screen's attendance, from the engine (Beda 09-12 15:48) ----------
 
 /** One department's day as the engine's Daily Report counts it (its carry and forklift rules applied). */
-export interface EngineAttRow { dept: string; total: number; present: number; absent: number; overtime: number; recorded: boolean }
+export interface EngineAttRow { dept: string; total: number; present: number; absent: number; overtime: number; recorded: boolean; typed: boolean }
 
 /** The sheet's attendance departments as the old roster's (Shifts' line / section filter and its 30-day strip); a
  *  department the old roster has no row for (forklift, material handler, LV welding) has none. */
@@ -194,13 +195,14 @@ export const ATT_ROSTER: Record<string, RosterDept> = {
 /** The day's attendance by line, off the engine's whole-day Daily Report (its ATTENDANCE tables). `recorded`: the day
  *  has its own row for the department (else the engine carried the last one, or it is the fixed forklift count). */
 export function engineAttendance(inp: TrackInputs, out: TrackOutput, rd: number): { line: "TR" | "LV"; rows: EngineAttRow[] }[] {
-  const own = new Set((inp.att ?? []).filter((r) => r[0] === rd).map((r) => lc(r[2])));
+  const day = (inp.att ?? []).filter((r) => r[0] === rd);
+  const own = new Set(day.map((r) => lc(r[2]))), typed = new Set(day.filter((r) => r[9] === TYPED_NOTE).map((r) => lc(r[2])));
   const res: { line: "TR" | "LV"; rows: EngineAttRow[] }[] = [];
   for (const r of ((out.dr?.body ?? []) as Cell[][]).map((b) => b.slice(12))) {
     const head = str(r[1]);
     if (/^ATTENDANCE/.test(head)) { res.push({ line: /·\s*TR\b/.test(head) ? "TR" : "LV", rows: [] }); continue; }
     if (!res.length || head === "Department" || head === "Total" || typeof r[2] !== "number") continue;
-    res[res.length - 1].rows.push({ dept: head, total: n(r[2]), present: n(r[3]), absent: n(r[4]), overtime: n(r[7]), recorded: own.has(lc(head)) });
+    res[res.length - 1].rows.push({ dept: head, total: n(r[2]), present: n(r[3]), absent: n(r[4]), overtime: n(r[7]), recorded: own.has(lc(head)), typed: typed.has(lc(head)) });
   }
   return res.filter((g) => g.rows.length);
 }
