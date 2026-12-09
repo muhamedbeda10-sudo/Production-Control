@@ -28,6 +28,8 @@ import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "
 const PLANNING_SHEET = process.env.PLANNING_SHEET_ID ?? "19lcGOLgDNhf7TnLhKJZJ-W0G_84zOhzo7qelKZ1jmTs";
 const API = "https://sheets.googleapis.com/v4/spreadsheets";
 const CHUNK = 1000;
+/** One write into the tracking inputs at a time (papers, typed attendance, plan uploads): they take row numbers. */
+const TRACK_LOCK = 7381001;
 
 /** Replaces the inputs in force with these, in one transaction. The rows recorded in the app after the sheet's rows
  *  (APP_ROW0 on: papers, typed attendance) stay, so the sheet's row numbers are its own; app rows among the sheet's
@@ -56,7 +58,7 @@ export async function appendAppRows(add: { log: Cell[][]; att: Cell[][] }, by: s
   const now = new Date();
   await prisma.$transaction(async (tx) => {
     // one record at a time: two Confirms at once would both take the same next row numbers
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(7381001)`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     for (const tab of ["log", "att"] as const) {
       const cells = add[tab];
       if (!cells.length) continue;
@@ -87,7 +89,7 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
   if (!rows.length) return { added, changed, cleared };
   const now = new Date();
   await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(7381001)`; // the same lock as a paper's Confirm
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`; // the same lock as a paper's Confirm
     const held = await tx.trackRow.findMany({ where: { tab: "att" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
     const byKey = new Map<string, typeof held>();
     for (const r of held) { const k = attKeyOf(r.cells as Cell[]), list = byKey.get(k); if (list) list.push(r); else byKey.set(k, [r]); }
@@ -253,7 +255,7 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
   if (!diff.added.length && !set.length) return { added: 0, changed: 0 };
   const now = new Date(), subject = (mo: string) => `Plan ${diff.month} ${mo}`;
   const stale = await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(7381001)`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
     if (meta?.importedAt.getTime() !== at) return true;
     const rows = await tx.trackRow.findMany({ where: { tab: "plan:TX" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });

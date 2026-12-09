@@ -33,9 +33,9 @@ export const dynamic = "force-dynamic";
  *  and attendance read by the AI, checked, then recorded into the tracking engine's inputs, the one count every number
  *  here comes from — for whom records papers; "Upload plan" (D219) — the TX monthly plan file, reviewed then confirmed
  *  into the plan list — for whom imports the transformer plan. The report's Excel file is on the Dashboard only (Beda 09-12 17:23). */
-function barToolsFor(user: User | null) {
+function barToolsFor(user: User | null, line: "TR" | "LV") {
   if (!user) return null;
-  const record = hasPerm(user, INTAKE_PERM), ai = aiImportsOn() && !!apiKeyOf(), plan = hasPerm(user, linePermKey("TR", "import"));
+  const record = hasPerm(user, INTAKE_PERM), ai = aiImportsOn() && !!apiKeyOf(), plan = line === "TR" && hasPerm(user, linePermKey("TR", "import")); // LV / MB plan files: not yet (D219)
   if (!record && !plan) return null;
   return (
     <>
@@ -99,7 +99,7 @@ export default async function TrackerPage({
           seeCloseout={sees.closeout}
           canEdit={false}
           prefs={lvPrefs}
-          barTools={barToolsFor(user)}
+          barTools={barToolsFor(user, "LV")}
           // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here
           editableStages={[]}
           head={<>
@@ -169,7 +169,7 @@ export default async function TrackerPage({
         closeoutLog={canSeePath(hidden, "/closeout")}
         seeDelivered={sees.delivered}
         seeMaterial={sees.material}
-        barTools={barToolsFor(user)}
+        barTools={barToolsFor(user, "TR")}
       />
     </>
   );
