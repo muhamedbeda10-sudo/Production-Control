@@ -2,6 +2,8 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { getActiveLine, ledgerItemWhere } from "./line";
 import { getMasterTracker, type MasterTrackerRow } from "./masterTracker";
+import { engineLogOf, engineTracker } from "./tracking";
+import { isoOf } from "@/lib/tracking/views";
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import { groupKey } from "@/lib/domain/bom";
 import { toISODate } from "@/lib/domain/dates";
@@ -130,7 +132,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   const scope = isMo ? { mo } : { bom };
 
   const line = await getActiveLine(); // the trace stays inside the line on screen
-  const [orders, handover, allBoms, masters, plans, notes, returns, masterRows] = await Promise.all([
+  const [orders, handover, allBoms, masters, plans, notes, returns, masterRows, paperRows] = await Promise.all([
     prisma.planOrder.findMany({ where: scope, orderBy: [{ planNo: "asc" }, { mo: "asc" }, { item: "asc" }] }),
     prisma.handoverEntry.findMany({ where: { ...scope, ...ledgerItemWhere(line) }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
     isMo ? Promise.resolve([]) : prisma.planOrder.groupBy({ by: ["bom"] }),
@@ -138,7 +140,9 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     prisma.plan.findMany(),
     prisma.queueNote.findMany({ where: scope, orderBy: { createdAt: "asc" } }),
     prisma.returnEntry.findMany({ where: scope, orderBy: { date: "asc" } }),
-    getMasterTracker(),
+    // the Plan Tracker's own rows: the sheet's plans counted by the engine (09-12); the old registry only before it
+    engineTracker().catch(() => null).then((t) => t?.tr ?? getMasterTracker()),
+    engineLogOf(scope).catch(() => []),
   ]);
 
   // ---- plan labels ("July 2026", "Setup balances", disambiguated) ----
@@ -152,11 +156,15 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     return (monthCount.get(m) ?? 0) > 1 ? `${m} · P${n}` : m;
   };
 
-  const resolvedBom = masters[0]?.bom ?? orders[0]?.bom ?? handover[0]?.bom ?? bom;
+  const inPlans = masterRows.filter((r) => (isMo ? r.mo.toUpperCase() === mo.toUpperCase() : r.bom.toUpperCase() === bom.toUpperCase()));
+  const resolvedBom = inPlans[0]?.bom ?? masters[0]?.bom ?? orders[0]?.bom ?? handover[0]?.bom ?? (String(paperRows[0]?.[10] ?? "") || bom);
 
   // ---- identity: the master order(s) in scope ----
   const completeOf = new Map(masterRows.map((r) => [r.mo, r.complete]));
-  const members = masters
+  const members = (inPlans.length ? inPlans.map((r) => ({
+      mo: r.mo, soi: r.soi, kva: r.kva, rating: r.rating, urgent: r.urgent, priority: r.priority, status: r.status,
+      planQty: r.required, complete: r.complete, remarks: "", months: r.months,
+    })) : masters
     .map((m) => ({
       mo: m.mo,
       soi: (m.soi ?? "").trim() || null,
@@ -169,11 +177,11 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
       complete: completeOf.get(m.mo) ?? 0,
       remarks: (m.remarks ?? "").trim(),
       months: (m.months || m.source || "").split(",").map((s) => s.trim()).filter(Boolean),
-    }))
+    })))
     .sort((a, b) => (a.mo < b.mo ? -1 : 1));
 
   // ---- pipeline: reuse the master-tracker computation (capped, OSP-credited) ----
-  const rows: MasterTrackerRow[] = isMo
+  const rows: MasterTrackerRow[] = inPlans.length ? inPlans : isMo
     ? masterRows.filter((r) => r.mo === mo)
     : masterRows.filter((r) => r.bom === resolvedBom);
 
@@ -222,6 +230,15 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
       by: h.createdBy,
       source: h.source,
       corrected: h.bomRaw && h.bomRaw !== h.bom ? h.bomRaw : null,
+    });
+  }
+  // the papers recorded (the Log): each row an output of its stage
+  for (const r of paperRows) {
+    const dateISO = isoOf(r[0] as number);
+    events.push({
+      ts: Date.parse(dateISO) + (r[1] === "Night" ? 12 * 3_600_000 : 0), dateISO, kind: "output", mo: String(r[9] ?? "") || null,
+      dept: String(r[2] ?? ""), item: String(r[5] ?? ""), qty: Number(r[6]) || 0, by: null,
+      source: [r[1], r[3], r[8] ? `parts ${r[8]}` : ""].filter(Boolean).join(" · "),
     });
   }
   for (const r of returns) {
@@ -297,7 +314,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     scope: isMo ? "mo" : "bom",
     key: isMo ? mo : bom,
     bom: resolvedBom,
-    exists: orders.length > 0 || masters.length > 0 || handover.length > 0,
+    exists: inPlans.length > 0 || paperRows.length > 0 || orders.length > 0 || masters.length > 0 || handover.length > 0,
     members,
     kva: members.find((m) => m.kva)?.kva ?? null,
     rating: members.find((m) => m.rating)?.rating ?? null,
@@ -317,12 +334,19 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
       item: o.item, requiredQty: o.requiredQty, plannerBalance: o.plannerBalance ?? null, targetQty: o.targetQty,
       remark: remarksByMo.get(o.mo) || "",
     })),
-    ledger: handover.map((h) => ({
-      id: h.id, dateISO: toISODate(h.date), planNo: h.planNo, planLabel: planLabel(h.planNo), dept: h.dept,
-      item: h.item, qty: h.qty, source: h.source, by: h.createdBy, corrected: h.bomRaw && h.bomRaw !== h.bom ? h.bomRaw : null,
-      mo: h.mo ?? null,
-    })),
-    ledgerCount: handover.length,
+    // papers and the old Daily log together, by day (the screen shows the newest first)
+    ledger: [
+      ...paperRows.map((r, i) => ({
+        id: -(i + 1), dateISO: isoOf(r[0] as number), planNo: 0, planLabel: "Papers", dept: String(r[2] ?? ""), item: String(r[5] ?? ""),
+        qty: Number(r[6]) || 0, source: [r[1], r[3], r[8] ? `parts ${r[8]}` : ""].filter(Boolean).join(" · "), by: null, corrected: null, mo: String(r[9] ?? "") || null,
+      })),
+      ...handover.map((h) => ({
+        id: h.id, dateISO: toISODate(h.date), planNo: h.planNo, planLabel: planLabel(h.planNo), dept: h.dept,
+        item: h.item, qty: h.qty, source: h.source, by: h.createdBy, corrected: h.bomRaw && h.bomRaw !== h.bom ? h.bomRaw : null,
+        mo: h.mo ?? null,
+      })),
+    ].sort((a, b) => a.dateISO.localeCompare(b.dateISO)),
+    ledgerCount: paperRows.length + handover.length,
     orderPlans: [...new Set(orders.map((o) => o.planNo))].sort((a, b) => a - b).map(planLabel),
     closeout,
   };

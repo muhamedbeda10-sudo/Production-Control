@@ -18,6 +18,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("@/lib/server/line", () => ({ getActiveLine: async () => "TR", ledgerItemWhere: () => ({ item: { not: "PNL" } }) }));
 vi.mock("@/lib/server/masterTracker", () => ({ getMasterTracker: async () => [] }));
+// no sheet inputs: the trace falls back to the old tracker and has no paper rows
+vi.mock("@/lib/server/tracking", () => ({ engineTracker: async () => null, engineLogOf: async () => [] }));
 
 import { getTrace } from "@/lib/server/trace";
 import { formatDateTime } from "@/lib/domain/format";

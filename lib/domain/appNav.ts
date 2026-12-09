@@ -8,20 +8,19 @@
 // which section, page and view an address is. The shell (components/AppNav)
 // draws it — the sidebar, the drawer, the bottom bar, the top bar, the search.
 
-import { LINE_LABEL, PRODUCT_LINES, hrefWithLine, type ProductLine } from "./lines";
+import { PRODUCT_LINES, hrefWithLine, type ProductLine } from "./lines";
 import { PLANNER_DATABASE, PLANNER_LIBRARY, PLANNER_PAGE, plannerHref, plannerSectionOf } from "./planning";
-import { UNLISTED_FLOOR_PAGES } from "./tabs";
 import type { SearchPage } from "./globalSearch";
 
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
-  | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
+  | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
   | "tracking" | "tracker" | "closing" | "closed" | "trace"
   | "floor" | "floor3d" | "laser" | "welding" | "shotblast" | "painting" | "delivered"
   | "material" | "shifts" | "attendance" | "stops"
   | "admin" | "plant" | "workers" | "library" | "database" | "users" | "ai" | "history";
 
-export type SectionId = "planning" | "tracking" | "floor" | "material" | "shifts" | "admin";
+export type SectionId = "dashboard" | "planning" | "tracking" | "floor" | "material" | "shifts" | "admin";
 
 /** One face of a page — a screen of its own, picked in the top bar after the page's name. */
 export interface NavView {
@@ -78,21 +77,6 @@ export interface NavLocation {
   line: ProductLine;
 }
 
-/** The Floor's departments, in the order a piece passes them, each line's
- *  apart. Painting is one route for both lines — the address's line says whose
- *  queue it shows — so every entry names its line in its link. */
-interface FloorDept { path: string; label: string; full: string; icon: NavIcon; perm: string; line: ProductLine }
-const FLOOR_DEPTS: readonly FloorDept[] = [
-  { path: "/worklist/cut", label: "Fabrication", full: "Fabrication Worklist", icon: "laser", perm: "cut.edit", line: "TR" },
-  { path: "/worklist/welding", label: "Welding", full: "Welding Worklist", icon: "welding", perm: "welding.edit", line: "TR" },
-  { path: "/worklist/shotblast", label: "Shot Blast", full: "Shot Blast Worklist", icon: "shotblast", perm: "tracker.shp", line: "TR" },
-  { path: "/worklist/painting", label: "Painting", full: "Painting Worklist", icon: "painting", perm: "painting.edit", line: "TR" },
-  { path: "/worklist/delivered", label: "Delivered", full: "Delivered", icon: "delivered", perm: "tracker.delivered", line: "TR" },
-  { path: "/worklist/punching", label: "Punching", full: "LV Punching", icon: "laser", perm: "lv.punching", line: "LV" },
-  { path: "/worklist/bending", label: "Bending", full: "LV Bending", icon: "laser", perm: "lv.bending", line: "LV" },
-  { path: "/worklist/painting", label: "Painting", full: "LV Painting", icon: "painting", perm: "lv.painting", line: "LV" },
-];
-
 const NEW_PLAN = "/planning/new/";
 
 type ViewDraft = NavView & { open: boolean };
@@ -147,28 +131,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     page({ id: "trace", href: "/trace", label: "Trace", icon: "trace", title: "An order or a code, stage by stage", open: a.canSee("/trace"), on: under("/trace") }),
   ];
 
-  // ---- Floor: one page — the 3D floor, then each line's departments. Someone who records in exactly one
-  // department (and does not see the 3D floor) gets Floor as that department.
-  const deptHref = (d: FloorDept) => hrefWithLine(d.path, d.line);
-  const depts = FLOOR_DEPTS.filter((d) => !UNLISTED_FLOOR_PAGES.has(d.path) && a.canSee(deptHref(d)));
-  const edits = depts.filter((d) => a.perms.includes(d.perm));
-  const floor3d = a.canSee("/floor");
-  const single = floor3d ? null : depts.length === 1 ? depts[0] : !a.isAdmin && edits.length === 1 ? edits[0] : null;
-  const deptView = (d: FloorDept): ViewDraft => ({
-    href: deptHref(d), label: d.label, full: d.full, icon: d.icon, group: LINE_LABEL[d.line], open: true, on: under(d.path) && at.line === d.line,
-  });
-  const floorViews: ViewDraft[] = single ? [deptView(single)] : [
-    { href: "/floor", label: "3D Floor", full: "3D Floor", icon: "floor3d", title: "The finished pieces standing in each bay", open: floor3d, on: under("/floor") },
-    ...depts.map(deptView),
-  ];
-  const floorPage = page({
-    id: "floor", label: "Floor", icon: "floor", views: floorViews, mainView: edits[0] ? deptHref(edits[0]) : undefined,
-    // lit on every department's screen, also one that is not listed (an admin's other line; someone whose
-    // Floor is one department, on another's from the search — the page reads Floor there)
-    on: under("/worklist") || under("/floor"),
-    // the search lists every department, also for someone the menu shows one
-    search: [...(floor3d ? [{ href: "/floor", label: "3D Floor" }] : []), ...depts.map((d) => ({ href: deptHref(d), label: d.full }))],
-  });
+  // Floor (the 3D floor and the eight department worklists) left the app (Beda 09-12 17:29): its addresses open the Plan Tracker
 
   // ---- Material, Shifts: a page each; the Shifts page's two views are the day's attendance and its machine stops.
   const materialPage = page({ id: "material", href: "/material", label: "Material", icon: "material", title: "Every material entry — the units made of an order's part and the sheets and bars they took", open: a.canSee("/material"), on: under("/material") });
@@ -208,10 +171,13 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     return open.length ? { id, label, icon, on: open.some((p) => p.on), pages: open } : null;
   };
   // the plant's day in the order it is read: the plan built, the plan tracked, the floor, what it used, who worked
+  // ---- Dashboard: a page of its own, first (Beda 09-12 17:23): the plant at a glance, the report's Excel file
+  const dashboardPage = page({ id: "dashboard", href: "/dashboard", label: "Dashboard", icon: "dashboard", title: "Plan status, the report day, done per stage, delayed MOs — every figure opens its rows; the Excel report",
+    open: a.canSee("/dashboard"), on: under("/dashboard") });
   return [
+    section("dashboard", "Dashboard", "dashboard", [dashboardPage]),
     section("planning", "Planning", "planning", planningPages),
     section("tracking", "Tracking", "tracking", trackingPages),
-    section("floor", "Floor", "floor", [floorPage]),
     section("material", "Material", "material", [materialPage]),
     section("shifts", "Shifts", "shifts", [shiftsPage]),
     section("admin", "Administration", "admin", adminPages),

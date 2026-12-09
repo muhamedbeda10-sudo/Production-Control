@@ -153,12 +153,15 @@ export interface LvState {
    *  or not (`punch` ≤ `punched`). Absent where punching is one step. */
   punched?: number;
   bend: number;
+  /** Welded — read from the sheet's MB / LV plans (their Weld cells), shown on the Plan Tracker only; no
+   *  stage of the app's chain (it records no welding). Absent where the plan has no Weld cell. */
+  weld?: number;
   paint: number;
   delivered: number;
 }
 
 /** A state's figures that every state carries — one per stage, and the order's. */
-export type LvStateField = Exclude<keyof LvState, "punched">;
+export type LvStateField = Exclude<keyof LvState, "punched" | "weld">;
 
 const FIELD: Record<LvChainStage, LvStateField> = {
   Punching: "punch",

@@ -1,5 +1,6 @@
 "use client";
 
+import { groupAchievement } from "@/lib/domain/achievement";
 import { LooseOutputBanner } from "@/components/LooseOutputBanner";
 import type { LooseBom } from "@/lib/domain/looseOutput";
 import { useFillOrderGuard } from "@/components/useFillOrderGuard";
@@ -22,7 +23,7 @@ import { LineSwitch } from "@/components/LineSwitch";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { PrintScope } from "@/components/PrintHeader";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, floorRecordedWords, stageValue, trackerStagesFor, deptLabel, type Item, type Dept, type TrackerStage } from "@/lib/domain/constants";
@@ -360,6 +361,8 @@ export function MasterTrackerTable({
   );
   // the drawing & nesting filter: the orders whose BOM is at the picked mark
   const [prepSaved, setPrepFilter] = useSavedFilter("tracker.prep");
+  // a link that names filters (the Dashboard's) opens the sheet on exactly those
+  useFiltersFromAddress({ q: setQ, month: setMonth, status: setStatus, stage: setStage, week: setWeek, material: setMatFilter, hideDone: setHideDone, prep: setPrepFilter });
   const prepFilter: BomPrepFilter = isBomPrepFilter(prepSaved) ? prepSaved : "";
   const prepCounts = useMemo(() => {
     const n: Record<BomPrepState, number> = { none: 0, drawing: 0, nesting: 0 };
@@ -825,8 +828,7 @@ export function MasterTrackerTable({
               const open = openGroups.has(gBom);
               const sum = (f: (r: MasterTrackerRow) => number) => members.reduce((s, r) => s + f(r), 0);
               const gReq = sum((r) => r.required);
-              const gComplete = sum((r) => r.complete);
-              const gAch = gReq > 0 ? gComplete / gReq : null;
+              const gAch = groupAchievement(members);
               const urgentCount = members.filter((m) => m.urgent).length;
               const gKva = members.find((m) => m.kva)?.kva ?? "—";
               const heldCount = members.filter((m) => m.hold.onHold).length;

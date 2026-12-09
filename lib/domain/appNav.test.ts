@@ -9,11 +9,11 @@ const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.i
 const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) => [s.id, s.pages.map((p) => p.label)]);
 
 describe("appNav: the approved map (spec #103)", () => {
-  it("offers the owner 12 pages in 6 sections (Capacity added, Beda 4 Dec 2026; Daily log out, 9 Dec)", () => {
+  it("offers the owner 12 pages in 6 sections (Dashboard first, Beda 09-12 17:23; Floor out, 17:29)", () => {
     expect(pagesOf(owner)).toEqual([
+      ["dashboard", ["Dashboard"]],
       ["planning", ["Orders", "Plans", "Machine plan", "Capacity"]],
       ["tracking", ["Plan Tracker", "Closing", "Trace"]],
-      ["floor", ["Floor"]],
       ["material", ["Material"]],
       ["shifts", ["Shifts"]],
       ["admin", ["Plant", "Planning library", "Users", "Change history"]],
@@ -26,50 +26,21 @@ describe("appNav: the approved map (spec #103)", () => {
     expect(views("Plant")).toEqual(["Machines", "Workers"]);
     expect(views("Planning library")).toEqual(["Library", "Database"]);
     expect(views("Users")).toEqual(["Accounts", "AI assistant"]);
-    expect(views("Floor")).toEqual(["3D Floor", "Fabrication", "Welding", "Shot Blast", "Painting", "Delivered", "Punching", "Bending", "Painting"]);
     expect(views("Shifts")).toEqual(["Attendance", "Machine stops"]);
     expect(views("Plans")).toEqual([]);
   });
 
-  it("names the Floor's departments under their line", () => {
-    const floor = appNav(owner, at("/floor"))[2].pages[0];
-    expect(floor.views.map((v) => v.group)).toEqual([undefined, "Transformers", "Transformers", "Transformers", "Transformers", "Transformers", "LV Panels", "LV Panels", "LV Panels"]);
-  });
-
-  it("opens Plans as Planning's main page and Floor on the first department the person records in", () => {
+  it("opens Plans as Planning's main page", () => {
     const nav = appNav({ ...owner, perms: ["welding.edit"] }, at("/tracker"));
-    expect(nav[0].pages.find((p) => p.main)?.label).toBe("Plans");
-    expect(nav[2].pages[0].href).toBe("/worklist/welding?line=TR");
+    expect(nav.find((s) => s.id === "planning")!.pages.find((p) => p.main)?.label).toBe("Plans");
+    expect(nav.some((s) => s.id === "floor")).toBe(false);
   });
 });
 
 describe("appNav: what an account may open", () => {
-  it("a worker of one department gets Floor as that department, and no Administration", () => {
-    const worker: NavAccess = { canSee: hiding("/floor", "/planner", "/cutplan", "/capacity"), isAdmin: false, isOwner: false, perms: ["cut.edit"] };
-    const nav = appNav(worker, at("/worklist/cut"));
-    expect(nav.map((s) => s.id)).toEqual(["tracking", "floor", "material", "shifts"]);
-    const floor = nav[1].pages[0];
-    expect(floor).toMatchObject({ label: "Fabrication Worklist", href: "/worklist/cut?line=TR", views: [], on: true });
-  });
-
-  it("names the page Floor when a one-department worker opens another department", () => {
-    const worker: NavAccess = { canSee: hiding("/floor"), isAdmin: false, isOwner: false, perms: ["cut.edit"] };
-    const floor = (path: string) => appNav(worker, at(path)).find((s) => s.id === "floor")!.pages[0];
-    expect(floor("/worklist/cut")).toMatchObject({ label: "Fabrication Worklist", icon: "laser", on: true });
-    expect(floor("/worklist/welding")).toMatchObject({ label: "Floor", icon: "floor", href: "/worklist/cut?line=TR", on: true });
-  });
-
   it("an admin who is not the owner has no Users page", () => {
     const admin = appNav({ ...owner, isOwner: false }, at("/tracker")).find((s) => s.id === "admin")!;
     expect(admin.pages.map((p) => p.label)).toEqual(["Plant", "Planning library", "Change history"]);
-  });
-
-  it("someone who records on the panels alone opens Floor on Punching, with the whole picker", () => {
-    const lv: NavAccess = { canSee: () => true, isAdmin: false, isOwner: false, perms: ["lv.punching", "lv.bending", "lv.painting"] };
-    const nav = appNav(lv, at("/tracker", { line: "LV" }));
-    expect(nav.map((s) => s.id)).toEqual(["planning", "tracking", "floor", "material", "shifts", "admin"]);
-    expect(nav[2].pages[0]).toMatchObject({ label: "Floor", href: "/worklist/punching?line=LV" });
-    expect(nav[2].pages[0].views).toHaveLength(9);
   });
 
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
@@ -81,7 +52,7 @@ describe("appNav: what an account may open", () => {
 
   it("opens the Plan Tracker on the line whose tracker the account sees", () => {
     const nav = appNav({ ...owner, canSee: hiding("/tracker", "/tracker?line=TR") }, at("/handover"));
-    expect(nav[1].pages[0]).toMatchObject({ label: "Plan Tracker", href: "/tracker?line=LV" });
+    expect(nav.find((s) => s.id === "tracking")!.pages[0]).toMatchObject({ label: "Plan Tracker", href: "/tracker?line=LV" });
   });
 
   it("a non-admin holding one admin key sees that page under its own name", () => {
@@ -89,12 +60,12 @@ describe("appNav: what an account may open", () => {
     const admin = nav.find((s) => s.id === "admin")!;
     // Planning's library is open to whoever opens Planning, as before
     expect(admin.pages.map((p) => p.label)).toEqual(["Plant Setup", "Planning library"]);
-    expect(nav[0].pages.map((p) => p.label)).toEqual(["Plans", "Machine plan", "Capacity"]);
+    expect(nav.find((s) => s.id === "planning")!.pages.map((p) => p.label)).toEqual(["Plans", "Machine plan", "Capacity"]);
   });
 
   it("with Planning closed to the account, its pages are gone", () => {
     const nav = appNav({ ...owner, canSee: hiding("/planner") }, at("/tracker"));
-    expect(nav[0].pages.map((p) => p.label)).toEqual(["Orders", "Machine plan", "Capacity"]);
+    expect(nav.find((s) => s.id === "planning")!.pages.map((p) => p.label)).toEqual(["Orders", "Machine plan", "Capacity"]);
     expect(nav.find((s) => s.id === "admin")!.pages.map((p) => p.label)).toEqual(["Plant", "Users", "Change history"]);
   });
 });
@@ -127,18 +98,12 @@ describe("navHere: the section, page and view of an address", () => {
     expect(appNav(owner, at("/tracker", { search: "view=weekly" })).find((s) => s.id === "shifts")!.pages[0].views.map((v) => v.href)).toEqual(["/shifts", "/shifts?view=downtime"]);
   });
 
-  it("tells the two lines' Painting apart", () => {
-    const view = (line: "TR" | "LV") => navHere(appNav(owner, at("/worklist/painting", { line })))!.view!;
-    expect(view("TR")).toMatchObject({ label: "Painting", group: "Transformers" });
-    expect(view("LV")).toMatchObject({ label: "Painting", group: "LV Panels" });
-  });
-
   it("lights the page of an address under it, and nothing outside the menu", () => {
     expect(here(at("/import"))).toEqual(["planning", "Orders", null]);
     expect(here(at("/tracker/find"))).toEqual(["tracking", "Plan Tracker", null]);
     expect(here(at("/shifts"))).toEqual(["shifts", "Shifts", "Attendance"]);
     expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["shifts", "Shifts", "Machine stops"]);
-    expect(here(at("/floor"))).toEqual(["floor", "Floor", "3D Floor"]);
+    expect(here(at("/dashboard"))).toEqual(["dashboard", "Dashboard", null]);
     expect(here(at("/inbox"))).toBeNull();
     expect(here(at("/"))).toBeNull();
   });
@@ -155,7 +120,7 @@ describe("navSearchPages: every page and view by a name of its own", () => {
     expect(hrefOf("Machine stops")).toBe("/shifts?view=downtime");
     expect(hrefOf("Closed dashboard")).toBe("/dashboards/closeout");
     expect(hrefOf("Planning database")).toBe("/planner?p=%2Fplanning%2Fdatabase%2F");
-    expect(hrefOf("LV Punching")).toBe("/worklist/punching?line=LV");
+    expect(hrefOf("LV Punching")).toBeUndefined(); // the Floor left the app (Beda 09-12 17:29)
     expect(hrefOf("AI assistant settings")).toBe("/admin/ai");
   });
 
@@ -170,12 +135,5 @@ describe("navSearchPages: every page and view by a name of its own", () => {
     expect(found.find((p) => p.label === "Plan Tracker")?.group).toBe("Tracking");
     expect(found.some((p) => p.label === "Daily log")).toBe(false); // out of the app (Beda 09-12 16:04)
     expect(new Set(found.map((p) => p.href)).size).toBe(found.length);
-  });
-
-  it("lists every department for someone the menu shows one", () => {
-    const worker: NavAccess = { canSee: hiding("/floor"), isAdmin: false, isOwner: false, perms: ["cut.edit"] };
-    const labels = navSearchPages(appNav(worker, at("/tracker"))).map((p) => p.label);
-    expect(labels).toContain("Welding Worklist");
-    expect(labels).toContain("LV Bending");
   });
 });

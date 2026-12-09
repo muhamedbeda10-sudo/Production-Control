@@ -1,5 +1,6 @@
 "use client";
 
+import { groupAchievement } from "@/lib/domain/achievement";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { LineSwitch } from "@/components/LineSwitch";
 import { traceHref } from "@/lib/domain/links";
@@ -8,7 +9,7 @@ import Link from "next/link";
 import { X, Check, ChevronRight, Circle, CircleDot, CornerDownRight, Pause, PencilLine, PencilRuler, Play, RotateCcw, History, Search, Star, EyeOff } from "lucide-react";
 import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
 import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { useClosedRows } from "@/components/useSetParam";
 import { Num, Soi } from "@/components/ui";
@@ -165,6 +166,9 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
   const [stagePick, setStagePick] = useSavedFilter("lvtracker.deptStage");
   const picked = useMemo(() => lvStagesOf(stagePick), [stagePick]);
   const stages = picked.length > 0 ? picked : LV_STAGES;
+  // the Weld column (read only) rides with Bending, where the sheet's plans carry a Weld cell
+  const anyWeld = useMemo(() => rows.some((r) => r.state.weld !== undefined), [rows]);
+  const showWeld = stages.includes("Bending") && anyWeld;
   const [closeoutSaved, setCloseoutPick] = useSavedFilter("lvtracker.closeoutCol");
   const closeoutPicked = seeCloseout && closeoutSaved === "1";
   const showCloseout = showsCloseoutColumns(seeCloseout, picked.length > 0 || closeoutPicked, closeoutPicked);
@@ -189,7 +193,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
     left += bomW;
     return { at, req: stickAt(left, REQ_W) };
   })();
-  const tableCols = 1 + COL_KEYS.filter(show).length + stages.length + (stages.includes("Punching") ? 1 : 0) + (showCloseout ? 1 : 0); // + Press, Close-out
+  const tableCols = 1 + COL_KEYS.filter(show).length + stages.length + (stages.includes("Punching") ? 1 : 0) + (showWeld ? 1 : 0) + (showCloseout ? 1 : 0); // + Press, Weld, Close-out
 
   // the products of the picked plan only — a meter box type is no panel's
   const products = useMemo(
@@ -229,6 +233,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
   );
   // the drawing & nesting filter: the orders whose BOM is at the picked mark
   const [prepSaved, setPrepFilter] = useSavedFilter("lvtracker.prep");
+  // a link that names filters (the Dashboard's) opens the sheet on exactly those
+  useFiltersFromAddress({ q: setQ, month: setMonth, status: setStatus, family: setFamily, product: setProduct, week: setWeek, stage: setStagePick, hideDone: setHideDone, prep: setPrepFilter });
   const prepFilter: BomPrepFilter = isBomPrepFilter(prepSaved) ? prepSaved : "";
   const prepCounts = useMemo(() => {
     const n: Record<BomPrepState, number> = { none: 0, drawing: 0, nesting: 0 };
@@ -383,6 +389,17 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
   /** The Press column's cell where nothing is pressed: hatched. */
   function noPress(key: string, why: string) {
     return <td key={key} className="na-cell" title={why} aria-label="Not pressed" />;
+  }
+
+  /** The Weld cell, read only: welded as the sheet's plan counts it (no stage the app records). */
+  function weldCell(key: string, value: number | undefined, target: number, held: boolean) {
+    if (value === undefined) return <td key={key} className="na-cell" title="No welding on this order's plan" aria-label="Not welded" />;
+    const meter = meterStyle(value, target);
+    return (
+      <td key={key} className={`stage-cell ${stageState(value, target, held)} ${meter ? "stage-meter" : ""} p-1 text-center tabnum`} style={meter} title={`Welding: ${stageWords(value, target)} · as the plan counts it`}>
+        {value > 0 ? value : ""}
+      </td>
+    );
   }
 
   /** The Closed column, read-only: an order's — or a merged BoM's MOs' summed. */
@@ -583,6 +600,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
           <Fragment key={stage}>
             {cell(`${r.mo}|${stage}`, lvStageOf(r.state, stage), r.state.required, { held, urgent: r.urgent, bottleneck: bn === stage, whole: !!r.parts }, stage, (t) => saveTotal(r.mo, LV_ITEM, stage, lvStageOf(r.state, stage), t))}
             {stage === "Punching" && noPress(`${r.mo}|press`, r.parts ? "Pressed part by part — the Box assy and the Bottom cover assy carry it on their own rows" : "A panel is not pressed")}
+            {stage === "Bending" && showWeld && weldCell(`${r.mo}|weld`, r.state.weld, r.state.required, held)}
           </Fragment>
         ))}
         {showCloseout && closeoutCell([r], r.mo)}
@@ -626,7 +644,12 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
         {stages.map((stage) => {
           const punched = p.state.punched;
           if (stage !== "Punching") {
-            return cell(`${r.mo}|${p.item}|${stage}`, lvStageOf(p.state, stage), p.state.required, { held, urgent: r.urgent, bottleneck: bn === stage }, stage, (t) => saveTotal(r.mo, p.item, stage, lvStageOf(p.state, stage), t));
+            return (
+              <Fragment key={stage}>
+                {cell(`${r.mo}|${p.item}|${stage}`, lvStageOf(p.state, stage), p.state.required, { held, urgent: r.urgent, bottleneck: bn === stage }, stage, (t) => saveTotal(r.mo, p.item, stage, lvStageOf(p.state, stage), t))}
+                {stage === "Bending" && showWeld && weldCell(`${r.mo}|${p.item}|weld`, p.state.weld, p.state.required, held)}
+              </Fragment>
+            );
           }
           if (punched === undefined) {
             return (
@@ -734,6 +757,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
               {stages.map((s) => (
                 <Fragment key={s}>
                 <th className="p-2" title={`${LV_STAGE_LABEL[s]} — ${lvFloorRecordedWords(s)}; the LV Plan Tracker only reads${s === "Punching" ? ". A meter box's Box assy and Bottom cover assy are then pressed (Press)" : ""}`}>{LV_STAGE_SHORT[s]}<SheetButton col={`stage:${s}`} name={LV_STAGE_LABEL[s]} /></th>
+                {s === "Bending" && showWeld && <th className="p-2" title="Welding — as the sheet's MB and LV plans count it (their Weld cells); read only">Weld</th>}
                 {s === "Punching" && <th className="p-2" title={`${LV_STAGE_LABEL[LV_PRESS]} — only a meter box's Box assy and Bottom cover assy are pressed after their punch, ${lvFloorRecordedWords(LV_PRESS)}; bending takes what is pressed. Every other row is hatched`}>{LV_STAGE_SHORT[LV_PRESS]}</th>}
                 </Fragment>
               ))}
@@ -814,11 +838,17 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
                         stage,
                       )}
                       {stage === "Punching" && noPress(`g|${bom}|press`, "Pressed part by part — open an order into its parts")}
+                      {stage === "Bending" && showWeld && (() => {
+                        // against the orders that have a Weld cell only: one without it is no welding owed
+                        let weld: number | undefined, owed = 0;
+                        for (const m of members) if (m.state.weld !== undefined) { weld = (weld ?? 0) + m.state.weld; owed += m.state.required; }
+                        return weldCell(`g|${bom}|weld`, weld, owed, allHeld);
+                      })()}
                       </Fragment>
                     ))}
                     {showCloseout && closeoutCell(members, bom)}
                     {show("left") && <td className="p-2 text-center font-semibold border-l border-border-strong" style={{ color: gReq - gComplete > 0 ? undefined : "var(--ok-fg)" }}><Num v={Math.max(0, gReq - gComplete)} /></td>}
-                    {show("pct") && <AchCell ach={gReq > 0 ? gComplete / gReq : null} />}
+                    {show("pct") && <AchCell ach={groupAchievement(members.map((m) => ({ required: m.state.required, complete: m.complete, achievement: m.achievement })))} />}
                     {show("status") && (() => {
                       const closedN = members.filter((m) => m.status === "closed").length;
                       return <StatusCell closed={closedN === members.length} {...groupStatusWords(closedN, members.length)} />;
