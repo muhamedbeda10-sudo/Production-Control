@@ -188,6 +188,13 @@ export function dayLabel(serial: number): string {
   return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()]} ${p(d.getUTCDate())}-${p(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}`;
 }
 
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** 'Tue 08-Dec-2026': how the sheet's pickers (and its report file) name a day (Code.gs dayText_). */
+export function dayText(serial: number): string {
+  const d = new Date(EPOCH + serial * 86_400_000);
+  return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()]} ${String(d.getUTCDate()).padStart(2, "0")}-${MON[d.getUTCMonth()]}-${d.getUTCFullYear()}`;
+}
+
 /** The shifts as the address names them, and as the engine reads them (Code.gs SHIFTS_). */
 export const SHIFTS = [
   { id: "full", label: "Day + Night", engine: "Shift: Day + Night" },

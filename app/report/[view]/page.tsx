@@ -13,6 +13,7 @@ import { PlanView } from "@/components/report/PlanView";
 import { planTable, type PlanLine } from "@/lib/tracking/plans";
 import { INTAKE_PERM } from "@/lib/tracking/intake";
 import { ReportIntake } from "@/components/report/ReportIntake";
+import { ReportExcelButton } from "@/components/report/ReportExcelButton";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { apiKeyOf } from "@/lib/server/ai/access";
 import { factoryDayISO } from "@/lib/domain/dates";
@@ -61,6 +62,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       <PageHead title={def.full} sub={def.about} actions={
         <div className="flex flex-wrap items-center gap-2">
           <span className="rp-top" title="When the report's data last changed (taken from the sheet, or recorded here)">Updated {formatDateTime(rep.importedAt)}</span>
+          {view === "dashboard" && <ReportExcelButton day={day} />}
           {mayRecord && <ReportIntake enabled={aiOn} offReason={aiOff} todayISO={factoryDayISO(new Date())} />}
         </div>
       }>
