@@ -25,7 +25,8 @@ const OSP_CELLS = { core: 21, tank: 31 } as const;
 export interface TxPlanFile { month: string; lines: Cell[][]; issues: string[]; /** one typed order, not the whole month */ partial?: true }
 
 const clean = (v: unknown): Cell => (typeof v === "string" ? v.replace(/ /g, " ").trim() : typeof v === "number" ? v : v === null || v === undefined ? "" : String(v));
-const moOf = (r: readonly Cell[]) => String(r[TX.mo] ?? "").replace(/ /g, " ").trim().toUpperCase();
+const normMo = (v: unknown) => String(v ?? "").replace(/ /g, " ").trim().toUpperCase();
+const moOf = (r: readonly Cell[]) => normMo(r[TX.mo]);
 const isOsp = (v: Cell) => v !== "" && v !== "-";
 
 /** "12-2026" (the sheet's name) or "12-2026 Rev_2.0.xlsx" (the file's) → "Dec-2026". */
@@ -123,8 +124,8 @@ export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid)
     if (!sameCell(was[TX.month], file.month)) { otherMonth.push({ mo, month: String(was[TX.month]) }); continue; }
     // a file changes the remark with the quantity, and a blank remark in it never wipes the list's; one typed order
     // takes the quantity and the remark as typed
-    const set = (file.partial ? FIELDS.filter(([, c]) => !sameCell(was[c], line[c]))
-      : sameCell(was[TX.qty], line[TX.qty]) ? [] : FIELDS.filter(([, c]) => !sameCell(was[c], line[c]) && (c === TX.qty || String(line[c] ?? "").trim() !== "")))
+    const set = (!file.partial && sameCell(was[TX.qty], line[TX.qty]) ? []
+      : FIELDS.filter(([, c]) => !sameCell(was[c], line[c]) && (file.partial || c === TX.qty || String(line[c] ?? "").trim() !== "")))
       .map(([field, col]) => ({ field, col, was: was[col], now: line[col] }));
     const kept = KEPT.filter(([, c]) => !sameCell(was[c], line[c])).map(([field, c]) => ({ field, was: was[c], now: line[c] }));
     if (set.length || kept.length) changed.push({ mo, at: i, set, kept });
@@ -185,7 +186,7 @@ export function typedOrderFile(typed: TypedOrder, inList: TypedOrder | null = nu
   // an order of the list keeps everything but its quantity and remark (the rest is its model)
   const o: TypedOrder = inList ? { ...inList, qty: typed.qty, remark: typed.remark } : typed;
   const issues: string[] = [];
-  const mo = String(o.mo ?? "").replace(/\u00a0/g, " ").trim().toUpperCase();
+  const mo = normMo(o.mo);
   if (!Number.isInteger(o.qty) || o.qty < 0 || o.qty > 9999) issues.push("the quantity must be a whole number from 0 to 9999");
   if (!inList) {
     if (!/^[A-Z][a-z]{2}-20\d\d$/.test(o.month) || !MON.includes(o.month.slice(0, 3))) issues.push("pick the plan month");
@@ -215,7 +216,7 @@ export function typedOrderFile(typed: TypedOrder, inList: TypedOrder | null = nu
 
 /** An order of the list, for the edit form. */
 export function orderOf(plan: Grid, mo: string): TypedOrder | null {
-  const want = mo.replace(/ /g, " ").trim().toUpperCase();
+  const want = normMo(mo);
   const r = plan.slice(FIRST).find((x) => moOf(x) === want);
   if (!r) return null;
   const s = (c: number) => String(r[c] ?? "").trim();

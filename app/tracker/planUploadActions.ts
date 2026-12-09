@@ -14,12 +14,21 @@ import { monthOfName, orderOf, planMonthsOf, readTxPlanSheet, typedOrderFile, ty
 // plan list and reviewed (new orders, changed quantities, orders whose figures move) before anything is written;
 // Confirm writes it. The same file is read again on Confirm and refused if the list changed in between.
 
+const NO_RIGHT = "Changing the transformer plan is not among your rights — ask the admin.";
+const NOT_LOADED = "The plan list is not loaded yet — try again in a minute.";
+const refresh = () => { for (const p of ["/tracker", "/dashboard", "/"]) revalidatePath(p); };
+
+/** The signed-in user when they may change the TX plan (file or one order). */
+async function mayEdit(): Promise<{ id: number; name: string | null } | null> {
+  const user = await getCurrentUser();
+  return user && hasPerm(user, linePermKey("TR", "import")) ? { id: user.id, name: user.name ?? user.email ?? null } : null;
+}
+
 export type PlanUploadResult = { ok: true; review: TxPlanReview } | { ok: false; error: string; issues?: string[] };
 
-async function readFile(fd: FormData): Promise<{ file: TxPlanFile; name: string } | { error: string; issues?: string[] }> {
-  const user = await getCurrentUser();
-  if (!user) return { error: "You are not logged in — refresh the page." };
-  if (!hasPerm(user, linePermKey("TR", "import"))) return { error: "Uploading the transformer plan is not among your rights — ask the admin." };
+async function readFile(fd: FormData): Promise<{ file: TxPlanFile; name: string; by: { id: number; name: string | null } } | { error: string; issues?: string[] }> {
+  const by = await mayEdit();
+  if (!by) return { error: NO_RIGHT };
   const f = fd.get("file");
   if (!(f instanceof File) || f.size === 0) return { error: "Choose the plan's Excel file." };
   if (f.size > PLAN_IMPORT_MAX_BYTES) return { error: "The file is larger than 4 MB." };
@@ -37,7 +46,7 @@ async function readFile(fd: FormData): Promise<{ file: TxPlanFile; name: string 
   const grid = gridOf(book.Sheets[sheet]); // from A1, so row 3 is the sheet's row 3
   const file = readTxPlanSheet(grid, sheet, f.name);
   if (file.issues.length) return { error: "The file cannot go in as it is:", issues: file.issues };
-  return { file, name: f.name };
+  return { file, name: f.name, by };
 }
 
 /** Read the file and compare it with the list: nothing is written. */
@@ -46,7 +55,7 @@ export async function reviewPlanUpload(fd: FormData): Promise<PlanUploadResult> 
     const got = await readFile(fd);
     if ("error" in got) return { ok: false, error: got.error, issues: got.issues };
     const review = await reviewTxPlan(got.file);
-    if (!review) return { ok: false, error: "The plan list is not loaded yet — try again in a minute." };
+    if (!review) return { ok: false, error: NOT_LOADED };
     return { ok: true, review };
   } catch (e) {
     return { ok: false, error: userMessage(e, "read the plan") };
@@ -58,11 +67,9 @@ export async function confirmPlanUpload(fd: FormData): Promise<{ ok: true; added
   try {
     const got = await readFile(fd);
     if ("error" in got) return { ok: false, error: [got.error, ...(got.issues ?? [])].join(" ") };
-    const user = await getCurrentUser();
-    const at = Number(fd.get("at"));
-    const res = await saveTxPlan(got.file, at, { id: user?.id ?? null, name: user?.name ?? user?.email ?? null }, got.name.slice(0, 300));
+    const res = await saveTxPlan(got.file, Number(fd.get("at")), got.by, got.name.slice(0, 300));
     if ("stale" in res) return { ok: false, stale: true, error: "The plan list changed since this review (a paper or another upload): here is the file reviewed again." };
-    for (const p of ["/tracker", "/dashboard", "/"]) revalidatePath(p);
+    refresh();
     return { ok: true, ...res };
   } catch (e) {
     return { ok: false, error: userMessage(e, "save the plan") };
@@ -70,11 +77,6 @@ export async function confirmPlanUpload(fd: FormData): Promise<{ ok: true; added
 }
 
 // ---------- one order by hand (Beda 09-12 18:01: plans uploaded AND added / edited by hand) ----------
-
-async function mayEdit(): Promise<{ id: number; name: string | null } | null> {
-  const user = await getCurrentUser();
-  return user && hasPerm(user, linePermKey("TR", "import")) ? { id: user.id, name: user.name ?? user.email ?? null } : null;
-}
 
 /** The form's start: the months an order can go into, and an order of the list when its MO is typed. */
 export async function orderForm(mo: string | null): Promise<{ months: string[]; order: TypedOrder | null } | null> {
@@ -93,12 +95,12 @@ async function orderFile(o: TypedOrder) {
 /** Review one order: the same review as a file of one line. */
 export async function reviewOrder(o: TypedOrder): Promise<PlanUploadResult> {
   try {
-    if (!(await mayEdit())) return { ok: false, error: "Changing the transformer plan is not among your rights — ask the admin." };
+    if (!(await mayEdit())) return { ok: false, error: NO_RIGHT };
     const file = await orderFile(o);
-    if (!file) return { ok: false, error: "The plan list is not loaded yet — try again in a minute." };
+    if (!file) return { ok: false, error: NOT_LOADED };
     if (file.issues.length) return { ok: false, error: "Fix these first:", issues: file.issues };
     const review = await reviewTxPlan(file);
-    return review ? { ok: true, review } : { ok: false, error: "The plan list is not loaded yet — try again in a minute." };
+    return review ? { ok: true, review } : { ok: false, error: NOT_LOADED };
   } catch (e) {
     return { ok: false, error: userMessage(e, "check the order") };
   }
@@ -108,13 +110,13 @@ export async function reviewOrder(o: TypedOrder): Promise<PlanUploadResult> {
 export async function confirmOrder(o: TypedOrder, at: number): Promise<{ ok: true; added: number; changed: number } | { ok: false; error: string; stale?: true }> {
   try {
     const by = await mayEdit();
-    if (!by) return { ok: false, error: "Changing the transformer plan is not among your rights — ask the admin." };
+    if (!by) return { ok: false, error: NO_RIGHT };
     const file = await orderFile(o);
-    if (!file) return { ok: false, error: "The plan list is not loaded yet — try again in a minute." };
+    if (!file) return { ok: false, error: NOT_LOADED };
     if (file.issues.length) return { ok: false, error: file.issues.join("; ") };
     const res = await saveTxPlan(file, Number(at), by, "typed on the Plan Tracker");
     if ("stale" in res) return { ok: false, stale: true, error: "The plan list changed since this review: here is the order checked again." };
-    for (const p of ["/tracker", "/dashboard", "/"]) revalidatePath(p);
+    refresh();
     return { ok: true, ...res };
   } catch (e) {
     return { ok: false, error: userMessage(e, "save the order") };

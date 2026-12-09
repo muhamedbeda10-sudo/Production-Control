@@ -14,6 +14,9 @@ import type { TxPlanReview } from "@/lib/server/tracking";
 type Cell = string | number | boolean | null;
 const txt = (v: Cell) => (v === null || v === "" ? "—" : String(v));
 const short = (mo: string) => mo.replace(/^PF01\/MO\//, "");
+const diffText = (list: { field: string; was: Cell; now: Cell }[]) => list.map((s) => `${s.field}: ${txt(s.was)} → ${txt(s.now)}`).join(" · ");
+/** New orders plus orders whose quantity / remark Confirm changes. */
+const changesOf = (r: TxPlanReview) => r.added.length + r.changed.filter((c) => c.set.length).length;
 
 function Section({ title, count, note, children }: { title: string; count: number; note?: string; children: React.ReactNode }) {
   if (!count) return null;
@@ -27,7 +30,8 @@ function Section({ title, count, note, children }: { title: string; count: numbe
 
 /** The review of a file or of one order: what Confirm would change. */
 function ReviewView({ review }: { review: TxPlanReview }) {
-  const changes = review.added.length + review.changed.filter((c) => c.set.length).length;
+  const changes = changesOf(review);
+  const set = review.changed.filter((c) => c.set.length), kept = review.changed.filter((c) => c.kept.length);
   return (
     <>
       <p className="text-sm">
@@ -43,20 +47,20 @@ function ReviewView({ review }: { review: TxPlanReview }) {
             <td className="p-2 text-xs">{a.remark || "—"}</td>
           </tr>))}</tbody>
       </Section>
-      <Section title="Changed orders" count={review.changed.filter((c) => c.set.length).length}>
+      <Section title="Changed orders" count={set.length}>
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Change</th></tr></thead>
-        <tbody>{review.changed.filter((c) => c.set.length).map((c) => (
-          <tr key={c.mo} className="border-t"><td className="p-2 font-semibold">{short(c.mo)}</td><td className="p-2">{c.set.map((s) => `${s.field}: ${txt(s.was)} → ${txt(s.now)}`).join(" · ")}</td></tr>))}</tbody>
+        <tbody>{set.map((c) => (
+          <tr key={c.mo} className="border-t"><td className="p-2 font-semibold">{short(c.mo)}</td><td className="p-2">{diffText(c.set)}</td></tr>))}</tbody>
       </Section>
       <Section title="Orders whose figures move" count={review.moved.length} note="production goes to the oldest open order of the BoM">
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Month</th><th className="p-2">Done now</th><th className="p-2">Done after</th><th className="p-2">Status after</th></tr></thead>
         <tbody>{review.moved.map((m) => (
           <tr key={m.mo} className="border-t"><td className="p-2 font-semibold">{short(m.mo)}</td><td className="p-2">{m.month}</td><td className="p-2 tabnum">{m.was ? `${m.was.done} (${m.was.status})` : "new"}</td><td className="p-2 tabnum font-semibold">{m.now.done}</td><td className="p-2">{m.now.status}</td></tr>))}</tbody>
       </Section>
-      <Section title="Differences not applied" count={review.changed.filter((c) => c.kept.length).length} note="they change the order's model: change them by hand if right">
+      <Section title="Differences not applied" count={kept.length} note="they change the order's model: change them by hand if right">
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">List → file</th></tr></thead>
-        <tbody>{review.changed.filter((c) => c.kept.length).map((c) => (
-          <tr key={c.mo} className="border-t"><td className="p-2 font-semibold">{short(c.mo)}</td><td className="p-2">{c.kept.map((s) => `${s.field}: ${txt(s.was)} → ${txt(s.now)}`).join(" · ")}</td></tr>))}</tbody>
+        <tbody>{kept.map((c) => (
+          <tr key={c.mo} className="border-t"><td className="p-2 font-semibold">{short(c.mo)}</td><td className="p-2">{diffText(c.kept)}</td></tr>))}</tbody>
       </Section>
       <Section title="In the list, not in the file" count={review.notInFile.length} note="left as they are">
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Qty</th></tr></thead>
@@ -76,6 +80,7 @@ const BLANK: TypedOrder = { month: "", mo: "", bom: "", qty: 0, fg: "", soi: "",
 /** One order: find it by MO (its figures come in to edit) or type a new one. */
 function OrderForm({ order, setOrder, months, found, onFind, busy }: { order: TypedOrder; setOrder: (o: TypedOrder) => void; months: string[]; found: boolean | null; onFind: () => void; busy: boolean }) {
   const set = <K extends keyof TypedOrder>(k: K, v: TypedOrder[K]) => setOrder({ ...order, [k]: v });
+  const locked = busy || !!found; // an order of the list keeps its model: only quantity and remark change
   const field = (label: string, el: React.ReactNode) => <label className="flex flex-col gap-1 text-xs font-semibold">{label}{el}</label>;
   return (
     <div className="flex flex-col gap-3">
@@ -85,19 +90,19 @@ function OrderForm({ order, setOrder, months, found, onFind, busy }: { order: Ty
         {found !== null && <span className={`text-xs font-semibold ${found ? "text-ok-fg" : "text-muted"}`}>{found ? "In the list: change its quantity or remark" : "Not in the list: a new order"}</span>}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {field("Plan month", <select className="ctl" value={order.month} disabled={busy || !!found} onChange={(e) => set("month", e.target.value)}><option value="">Pick…</option>{months.map((m) => <option key={m}>{m}</option>)}</select>)}
-        {field("BoM", <input className="ctl" value={order.bom} disabled={busy || !!found} onChange={(e) => set("bom", e.target.value)} />)}
+        {field("Plan month", <select className="ctl" value={order.month} disabled={locked} onChange={(e) => set("month", e.target.value)}><option value="">Pick…</option>{months.map((m) => <option key={m}>{m}</option>)}</select>)}
+        {field("BoM", <input className="ctl" value={order.bom} disabled={locked} onChange={(e) => set("bom", e.target.value)} />)}
         {field("Quantity", <input className="ctl text-center tabnum" type="number" min={0} step={1} inputMode="numeric" value={String(order.qty)} disabled={busy} onChange={(e) => set("qty", Number(e.target.value))} />)}
-        {field("FG", <input className="ctl" value={order.fg ?? ""} disabled={busy || !!found} onChange={(e) => set("fg", e.target.value)} />)}
-        {field("SOI", <input className="ctl" value={order.soi ?? ""} disabled={busy || !!found} onChange={(e) => set("soi", e.target.value)} />)}
-        {field("KVA", <input className="ctl text-center tabnum" type="number" min={0} value={order.kva ?? ""} disabled={busy || !!found} onChange={(e) => set("kva", e.target.value === "" ? null : Number(e.target.value))} />)}
-        {field("KV", <input className="ctl" value={order.kv ?? ""} disabled={busy || !!found} onChange={(e) => set("kv", e.target.value)} />)}
-        {field("Type", <input className="ctl" value={order.type ?? ""} disabled={busy || !!found} placeholder="- or Dry" onChange={(e) => set("type", e.target.value)} />)}
+        {field("FG", <input className="ctl" value={order.fg ?? ""} disabled={locked} onChange={(e) => set("fg", e.target.value)} />)}
+        {field("SOI", <input className="ctl" value={order.soi ?? ""} disabled={locked} onChange={(e) => set("soi", e.target.value)} />)}
+        {field("KVA", <input className="ctl text-center tabnum" type="number" min={0} value={order.kva ?? ""} disabled={locked} onChange={(e) => set("kva", e.target.value === "" ? null : Number(e.target.value))} />)}
+        {field("KV", <input className="ctl" value={order.kv ?? ""} disabled={locked} onChange={(e) => set("kv", e.target.value)} />)}
+        {field("Type", <input className="ctl" value={order.type ?? ""} disabled={locked} placeholder="- or Dry" onChange={(e) => set("type", e.target.value)} />)}
       </div>
       {field("Remarks", <input className="ctl" value={order.remark ?? ""} disabled={busy} onChange={(e) => set("remark", e.target.value)} />)}
       <div className="flex flex-wrap gap-4 text-sm">
-        <label className="inline-flex items-center gap-2"><input type="checkbox" checked={!!order.coreOsp} disabled={busy || !!found} onChange={(e) => set("coreOsp", e.target.checked)} /> Core outsourced (OSP)</label>
-        <label className="inline-flex items-center gap-2"><input type="checkbox" checked={!!order.tankOsp} disabled={busy || !!found} onChange={(e) => set("tankOsp", e.target.checked)} /> Tank outsourced (OSP)</label>
+        <label className="inline-flex items-center gap-2"><input type="checkbox" checked={!!order.coreOsp} disabled={locked} onChange={(e) => set("coreOsp", e.target.checked)} /> Core outsourced (OSP)</label>
+        <label className="inline-flex items-center gap-2"><input type="checkbox" checked={!!order.tankOsp} disabled={locked} onChange={(e) => set("tankOsp", e.target.checked)} /> Tank outsourced (OSP)</label>
       </div>
     </div>
   );
@@ -160,7 +165,7 @@ export function PlanUpload() {
     });
   }
 
-  const changes = review ? review.added.length + review.changed.filter((c) => c.set.length).length : 0;
+  const changes = review ? changesOf(review) : 0;
   const editing = !review && !done;
   return (
     <>
