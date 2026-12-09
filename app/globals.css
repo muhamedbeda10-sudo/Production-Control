@@ -3651,7 +3651,7 @@ main table tbody tr.dm-why-row:hover { background-color: transparent; }
 .rp-t { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
 .rp-t td { padding: 5px 10px; vertical-align: middle; white-space: nowrap; }
 .rp-t td.rp-wrap { white-space: normal; min-width: 14rem; max-width: 34rem; }
-.rp-t td.rp-num { text-align: end; font-variant-numeric: tabular-nums; }
+.rp-t td.rp-num { font-variant-numeric: tabular-nums; }
 .rp-t tr.k-head td { background: var(--surface-2); color: var(--muted); font-size: var(--fs-label); font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; white-space: normal; vertical-align: bottom; }
 .rp-t tr.k-group td { background: var(--surface-3); color: var(--muted); font-size: var(--fs-label); font-weight: 700; letter-spacing: 0.06em; text-align: center; }
 .rp-t tr.k-how td { color: var(--muted); font-size: var(--fs-sm); white-space: normal; border-top: 0; padding-top: 6px; }

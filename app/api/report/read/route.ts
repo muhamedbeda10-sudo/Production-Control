@@ -12,7 +12,7 @@ import { isSha256 } from "@/lib/domain/importGuard";
 import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
 import { canSeePath } from "@/lib/domain/tabs";
 import { PHOTO_READ_MODEL as MODEL, isPhotoMediaType, photoReadFailure, photoReadOutput, type PhotoMediaType } from "@/lib/domain/photoOutput";
-import { INTAKE_PERM, alreadyIn, attCells, cleanRead, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
+import { INTAKE_PERM, SHIFT_NAMES, alreadyIn, attCells, cleanRead, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
 
 // The production report's AI intake (Beda 09-12): the papers uploaded (photos, Excel files, PDFs) are read by the AI
 // into production (Log) and attendance rows, in the sheet's own columns and lists. This route only READS: the person
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     if (!Array.isArray(body.files) || body.files.length === 0) return fail(400, "Pick a file.");
     if (body.files.length > MAX_FILES) return fail(400, `At most ${MAX_FILES} files at once.`);
     dayISO = pastDayOr(typeof body.day === "string" ? body.day : null, factoryDayISO(new Date()));
-    shift = body.shift === "Day" || body.shift === "Night" ? body.shift : "";
+    shift = SHIFT_NAMES.find((s) => s === body.shift) ?? "";
     files = body.files.map((x) => {
       const o = (x ?? {}) as { name?: unknown; type?: unknown; data?: unknown; sha256?: unknown; size?: unknown };
       const name = String(o.name ?? "file").slice(0, 200), type = String(o.type ?? "");

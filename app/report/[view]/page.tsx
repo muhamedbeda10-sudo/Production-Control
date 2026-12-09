@@ -42,7 +42,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     return (
       <div className="rp space-y-3">
         <PageHead title={def.full} />
-        <div className="rp-card rp-empty">No production data was taken yet. Run <code>npm run tracking:sync -- --sheet</code> to take it from the planning sheet.</div>
+        <div className="rp-card rp-empty">No production data yet: the sheet&apos;s last state could not be loaded (see the server log).</div>
       </div>
     );
   }

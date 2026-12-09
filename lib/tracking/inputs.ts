@@ -1,5 +1,5 @@
 // The engine's inputs as rows of the database (TrackRow) and back. Each input tab of the planning sheet is kept row by
-// row, in its order: `rowNo` is the row's place in its tab (Log row n = the sheet's row n + 1, the row the reports cite),
+// row, in its order: `rowNo` is the row's place in its tab (Log row n = the sheet's row n + 2, the row the reports cite),
 // `cells` its values exactly as the engine reads them. Pure: no database here (lib/server/tracking.ts reads and writes).
 import type { Cell, Grid, TrackInputs } from "./engine";
 

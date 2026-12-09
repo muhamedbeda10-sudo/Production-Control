@@ -169,7 +169,7 @@ export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?:
 /** Where to send someone whose screen is off: the first one they see, in
  *  the order the menu reads; null when every one is off. */
 export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
-  // the Plan Tracker of the tracking engine first (Beda 09-12: the old count is off the menu)
+  // the production Dashboard first: the page the app opens on (Beda 09-12)
   const order = ["report.production", "tracker", TRACKER_LV_TAB, "material", "closeout", "handover", "shifts"];
   // a right with no screen of its own is never a place to land
   const pick = [...order.map((id) => TABS.find((t) => t.id === id)!), ...TABS].find((t) => !hidden.has(t.id) && t.paths.length > 0);

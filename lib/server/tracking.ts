@@ -127,14 +127,6 @@ function runOf(held: Held, opts: { rd?: number; shift?: string }): { out: Promis
   return { out, inp };
 }
 
-/** Every view of the report for a day and shift (default: the ones the inputs were taken with). */
-export async function trackingReport(opts: { rd?: number; shift?: string } = {}): Promise<{ out: TrackOutput; inp: TrackInputs; importedAt: Date } | null> {
-  const held = await inputsInForce();
-  if (!held) return null;
-  const r = runOf(held, opts);
-  return { out: await r.out, inp: r.inp, importedAt: new Date(held.at) };
-}
-
 // ---------- reading the planning sheet (a Google service account, key in GOOGLE_SA_KEY) ----------
 
 interface SaKey { client_email: string; private_key: string }
@@ -190,14 +182,15 @@ export async function readSheetInputs(): Promise<TrackInputs> {
   return inputsFromSheet(tabs, { rd: meta[0]?.[0]?.[0], shift: metaShown[0]?.[0]?.[0], mtrA1: meta[1]?.[0]?.[0] });
 }
 
-/** The report a screen asks for by its address: ?day= (ISO; a recorded day, else the one the inputs were taken with,
- *  else the newest recorded) and ?shift= (full | day | night). Null when no inputs were taken yet. */
+/** The report a screen asks for by its address: ?day= (ISO; a recorded day, else the newest recorded, else the one
+ *  the inputs were taken with) and ?shift= (full | day | night). Null when no inputs were taken yet. */
 export async function reportFor(day?: string | null, shift?: string | null) {
   const held = await inputsInForce();
   if (!held) return null;
   const asked = day ? serialOf(day) : null;
+  // default: the newest recorded day (the app records after the sheet's report day, Beda 09-12)
   const own = typeof held.inp.rd === "number" ? held.inp.rd : null;
-  const rd = asked !== null && held.days.includes(asked) ? asked : own ?? held.days[0] ?? null;
+  const rd = asked !== null && held.days.includes(asked) ? asked : held.days[0] ?? own;
   const sh = shiftOf(shift);
   const r = runOf(held, { ...(rd !== null ? { rd } : {}), shift: sh.engine });
   return { out: await r.out, inp: r.inp, rd, shift: sh, days: held.days, importedAt: new Date(held.at) };
