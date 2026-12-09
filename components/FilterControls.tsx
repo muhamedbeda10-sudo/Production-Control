@@ -290,8 +290,9 @@ export function PhoneFold({ active, children }: { active: boolean; children: Rea
 }
 
 /** The filters a page uses now and then (Beda 09-12: one clean bar): behind one "More filters" chip, with a count of the
- *  ones in use. Closes on a click outside it or on Escape. */
-export function MoreFilters({ active, children }: { active: number; children: React.ReactNode }) {
+ *  ones in use, and with `withExport` the table's export (the page's FilterBar then has exportHere={false}).
+ *  Closes on a click outside it or on Escape. */
+export function MoreFilters({ active, withExport = false, children }: { active: number; withExport?: boolean; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -310,6 +311,7 @@ export function MoreFilters({ active, children }: { active: number; children: Re
       </button>
       <div role="group" aria-label="More filters" className={`menu-panel max-sm:contents sm:absolute sm:left-0 sm:top-[calc(100%+8px)] sm:z-40 sm:w-[24rem] sm:flex-col sm:items-start sm:gap-3 sm:rounded-xl sm:border sm:bg-surface sm:p-3 sm:text-foreground sm:shadow-xl ${open ? "sm:flex" : "sm:hidden"}`}>
         {children}
+        {withExport && <span className="flex items-center gap-2 text-sm"><span className="filter-label">Export the table</span><TableExport /></span>}
       </div>
     </div>
   );

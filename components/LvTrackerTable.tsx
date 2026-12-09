@@ -11,7 +11,6 @@ import { X, Check, ChevronRight, Circle, CircleDot, CornerDownRight, Pause, Penc
 import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
 import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
-import { TableExport } from "@/components/TableExport";
 import { STAGE_ICON } from "@/components/icons";
 import { useClosedRows } from "@/components/useSetParam";
 import { Num, Soi } from "@/components/ui";
@@ -532,7 +531,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
     const frame = `${inGroup ? `casc-row ${lastInGroup ? "casc-end" : ""}` : ""} ${r.parts && partsOpen ? "row-frame row-frame-top" : ""}`;
     const badges = (
       <>
-        <MonthPill month={r.months[0]} all={r.months} />
+        <MonthPill months={r.months} />
         {r.parts && (
           <button
             type="button"
@@ -724,11 +723,10 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
             : "Hide finished — leave out the orders painted in full. Pick a stage to hide what it has finished"}
         />
         {/* the filters used now and then, and the table's export, behind one chip (Beda 09-12: one clean bar) */}
-        <MoreFilters active={(week ? 1 : 0) + (family ? 1 : 0) + (prepFilter ? 1 : 0)}>
+        <MoreFilters withExport active={(week ? 1 : 0) + (family ? 1 : 0) + (prepFilter ? 1 : 0)}>
           {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
           {families.length > 1 && <SelectFilter label="Plan" value={family} onChange={(v) => { setFamily(v); setProduct(""); }} options={families.map((f) => ({ value: f || "PNL", label: LV_FAMILY_LABEL[f] }))} />}
           <FilterSelect label="Drawing" value={prepFilter} onChange={(v) => setPrepFilter(v)} title="The orders whose BOM's drawing & nesting is at this mark" options={prepFilterOptions(prepCounts)} />
-          <span className="flex items-center gap-2 text-sm"><span className="filter-label">Export the table</span><TableExport /></span>
         </MoreFilters>
         <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, { value: "hold", label: `On hold (${rows.filter((r) => r.hold.onHold).length})` }, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
         {msg && <span role="status" className={`text-xs font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</span>}
@@ -802,7 +800,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
               const customers = [...new Set(members.map((m) => m.customer).filter(Boolean))];
               const marks = (
                 <>
-                  <MonthPill month={gMonth} />
+                  <MonthPill months={gMonth ? [gMonth] : []} />
                   {urgentN > 0 && <RowMark kind="urgent" title={`${urgentN} urgent`} count={urgentN} />}
                   {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this code is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
                 </>

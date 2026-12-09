@@ -25,7 +25,6 @@ import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { PrintScope } from "@/components/PrintHeader";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
-import { TableExport } from "@/components/TableExport";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, floorRecordedWords, stageValue, trackerStagesFor, deptLabel, type Item, type Dept, type TrackerStage } from "@/lib/domain/constants";
@@ -708,7 +707,7 @@ export function MasterTrackerTable({
             : "Hide finished — leave out the orders finished in full (painted; the core frame shot blasted). Pick a department to hide what it has finished"}
         />
         {/* the filters used now and then, and the table's export, behind one chip (Beda 09-12: one clean bar) */}
-        <MoreFilters active={(week ? 1 : 0) + matPicked.size + (prepFilter ? 1 : 0)}>
+        <MoreFilters withExport active={(week ? 1 : 0) + matPicked.size + (prepFilter ? 1 : 0)}>
           {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
           {seeMaterial && <div className="flex min-w-0 items-center gap-1.5 text-sm">
             <span className="filter-label">Material</span>
@@ -737,7 +736,6 @@ export function MasterTrackerTable({
             title="The orders whose BOM's drawing & nesting is at this mark"
             options={prepFilterOptions(prepCounts)}
           />
-          <span className="flex items-center gap-2 text-sm"><span className="filter-label">Export the table</span><TableExport /></span>
         </MoreFilters>
         <FilterSelect
           label="Status"
@@ -855,7 +853,7 @@ export function MasterTrackerTable({
                     {(() => {
                       const pills = (
                         <>
-                          <MonthPill month={gMonth} />
+                          <MonthPill months={gMonth ? [gMonth] : []} />
                           <span className="pill pill-muted" title={`${members.length} MOs share this BOM${gMonth ? ` in ${gMonth}` : ""}`}>{members.length} MOs</span>
                           {urgentCount > 0 && <RowMark kind="urgent" title={`${urgentCount} urgent`} count={urgentCount} />}
                           {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this BOM is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
@@ -1303,7 +1301,7 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
                 {(() => {
                   const badges = (
                     <>
-                  <MonthPill month={r.months[0]} all={r.months} />
+                  <MonthPill months={r.months} />
                   {r.priority && <Star size={12} className="shrink-0 fill-[var(--warn-fg)] text-[var(--warn-fg)]" aria-label="Priority order — shown on top of every dept worklist" />}
                   {r.months.length > 1 && (
                     can("admin") ? (
