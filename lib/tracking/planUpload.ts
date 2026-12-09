@@ -22,7 +22,7 @@ const HEAD: [number, RegExp][] = [[5, /^mo$/i], [6, /^bom/i], [12, /^qty$/i], [1
 const OSP_CELLS = { core: 21, tank: 31 } as const;
 
 /** The file's orders as plan rows. */
-export interface TxPlanFile { month: string; lines: Cell[][]; issues: string[] }
+export interface TxPlanFile { month: string; lines: Cell[][]; issues: string[]; /** one typed order, not the whole month */ partial?: true }
 
 const clean = (v: unknown): Cell => (typeof v === "string" ? v.replace(/ /g, " ").trim() : typeof v === "number" ? v : v === null || v === undefined ? "" : String(v));
 const moOf = (r: readonly Cell[]) => String(r[TX.mo] ?? "").replace(/ /g, " ").trim().toUpperCase();
@@ -126,7 +126,7 @@ export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid)
     const kept = KEPT.filter(([, c]) => !sameCell(was[c], line[c])).map(([field, c]) => ({ field, was: was[c], now: line[c] }));
     if (set.length || kept.length) changed.push({ mo, at: i, set, kept });
   }
-  const notInFile = plan.flatMap((r, i) => (i >= FIRST && moOf(r) && sameCell(r[TX.month], file.month) && !inFile.has(moOf(r)) ? [{ mo: moOf(r), qty: r[TX.qty] }] : []));
+  const notInFile = file.partial ? [] : plan.flatMap((r, i) => (i >= FIRST && moOf(r) && sameCell(r[TX.month], file.month) && !inFile.has(moOf(r)) ? [{ mo: moOf(r), qty: r[TX.qty] }] : []));
   // after the month's last order; else after the last order of the latest earlier month; else at the top
   const newestFirst = monthsSort([...new Set([...plan.slice(FIRST).map((r) => String(r[TX.month] ?? "")).filter(Boolean), file.month])]);
   const upTo = new Set(newestFirst.slice(newestFirst.indexOf(file.month)));
@@ -173,3 +173,51 @@ export function monthTotals(plan: Grid, month: string): [number, number] {
 
 /** What the review shows of a new order. */
 export const addedView = (a: TxPlanDiff["added"][number]) => ({ mo: a.mo, bom: String(a.cells[TX.bom] ?? ""), qty: Number(a.cells[TX.qty]) || 0, remark: String(a.cells[REMARKS] ?? ""), marked: a.marked, unknownBom: a.unknownBom });
+
+/** One order typed on the Plan Tracker (Beda 09-12 18:01: plans uploaded AND added / edited by hand), as a file of
+ *  one line: the same checks, review and Confirm as the monthly file. An order already in the list takes the
+ *  quantity and remark typed; a new one is added to its month. */
+export interface TypedOrder { month: string; mo: string; bom: string; qty: number; fg?: string; soi?: string; kva?: number | null; kv?: string; type?: string; remark?: string; coreOsp?: boolean; tankOsp?: boolean }
+export function typedOrderFile(o: TypedOrder): TxPlanFile {
+  const issues: string[] = [];
+  if (!/^[A-Z][a-z]{2}-20\d\d$/.test(o.month) || !MON.includes(o.month.slice(0, 3))) issues.push("pick the plan month");
+  const mo = String(o.mo ?? "").replace(/ /g, " ").trim().toUpperCase();
+  if (!/^[A-Z0-9]+\/MO\/[0-9A-Z-]+$/.test(mo)) issues.push(`"${o.mo}" is not an MO number (like PF01/MO/45280)`);
+  if (!String(o.bom ?? "").trim()) issues.push("the BoM is needed");
+  if (!Number.isInteger(o.qty) || o.qty < 0 || o.qty > 9999) issues.push("the quantity must be a whole number from 0 to 9999");
+  const c: Cell[] = Array(WIDTH).fill("");
+  c[TX.month] = o.month;
+  c[TX.mo] = mo;
+  c[TX.bom] = String(o.bom ?? "").trim();
+  c[TX.qty] = o.qty;
+  c[COLS.fg[1]] = String(o.fg ?? "").trim();
+  c[COLS.soi[1]] = String(o.soi ?? "").trim();
+  c[COLS.kva[1]] = o.kva ?? "";
+  c[COLS.kv[1]] = String(o.kv ?? "").trim();
+  c[COLS.type[1]] = String(o.type ?? "").trim() || "-";
+  c[REMARKS] = String(o.remark ?? "").trim();
+  for (const [k, on] of [["core", o.coreOsp], ["tank", o.tankOsp]] as const) {
+    c[COLS[k][1]] = on ? "OSP" : "-";
+    if (on) c.fill("OSP", OSP_CELLS[k], OSP_CELLS[k] + 5);
+  }
+  c[COLS.fins[1]] = "-";
+  return { month: o.month, lines: issues.length ? [] : [c], issues, partial: true };
+}
+
+/** An order of the list, for the edit form. */
+export function orderOf(plan: Grid, mo: string): TypedOrder | null {
+  const want = mo.replace(/ /g, " ").trim().toUpperCase();
+  const r = plan.slice(FIRST).find((x) => moOf(x) === want);
+  if (!r) return null;
+  const s = (c: number) => String(r[c] ?? "").trim();
+  return { month: s(TX.month), mo: want, bom: s(TX.bom), qty: Number(r[TX.qty]) || 0, fg: s(COLS.fg[1]), soi: s(COLS.soi[1]), kva: typeof r[COLS.kva[1]] === "number" ? (r[COLS.kva[1]] as number) : null, kv: s(COLS.kv[1]), type: s(COLS.type[1]), remark: s(REMARKS), coreOsp: r[OSP_CELLS.core] === "OSP", tankOsp: r[OSP_CELLS.tank] === "OSP" };
+}
+
+/** The months an order can be typed into: the list's, and the month after the newest. */
+export function planMonthsOf(plan: Grid): string[] {
+  const have = monthsSort([...new Set(plan.slice(FIRST).map((r) => String(r[TX.month] ?? "").trim()).filter(Boolean))]);
+  const newest = have[0];
+  if (!newest) return [];
+  const k = MON.indexOf(newest.slice(0, 3)), y = Number(newest.slice(4));
+  return [k === 11 ? `Jan-${y + 1}` : `${MON[k + 1]}-${y}`, ...have];
+}
