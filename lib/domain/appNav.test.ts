@@ -9,10 +9,10 @@ const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.i
 const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) => [s.id, s.pages.map((p) => p.label)]);
 
 describe("appNav: the approved map (spec #103)", () => {
-  it("offers the owner 13 pages in 6 sections (Capacity added, Beda 4 Dec 2026)", () => {
+  it("offers the owner 14 pages in 6 sections (Production report added, Beda 9 Dec 2026)", () => {
     expect(pagesOf(owner)).toEqual([
       ["planning", ["Orders", "Plans", "Machine plan", "Capacity"]],
-      ["tracking", ["Plan Tracker", "Daily log", "Closing", "Trace"]],
+      ["tracking", ["Plan Tracker", "Production report", "Daily log", "Closing", "Trace"]],
       ["floor", ["Floor"]],
       ["material", ["Material"]],
       ["shifts", ["Shifts"]],
@@ -29,6 +29,7 @@ describe("appNav: the approved map (spec #103)", () => {
     expect(views("Floor")).toEqual(["3D Floor", "Fabrication", "Welding", "Shot Blast", "Painting", "Delivered", "Punching", "Bending", "Painting"]);
     expect(views("Shifts")).toEqual(["Attendance", "Machine stops"]);
     expect(views("Plans")).toEqual([]);
+    expect(views("Production report")).toEqual(["Dashboard", "Daily Report", "MO Items", "Sources", "Details", "Pieces", "Delayed MOs", "MTR / W49", "Machine Logs", "Paper gaps", "Search"]);
   });
 
   it("names the Floor's departments under their line", () => {
@@ -75,8 +76,8 @@ describe("appNav: what an account may open", () => {
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
     const nav = appNav({ ...owner, canSee: hiding("/closeout", "/trace") }, at("/tracker"));
     const tracking = nav.find((s) => s.id === "tracking")!;
-    expect(tracking.pages.map((p) => p.label)).toEqual(["Plan Tracker", "Daily log", "Closed dashboard"]);
-    expect(tracking.pages[2]).toMatchObject({ href: "/dashboards/closeout", views: [] });
+    expect(tracking.pages.map((p) => p.label)).toEqual(["Plan Tracker", "Production report", "Daily log", "Closed dashboard"]);
+    expect(tracking.pages[3]).toMatchObject({ href: "/dashboards/closeout", views: [] });
   });
 
   it("opens the Plan Tracker on the line whose tracker the account sees", () => {

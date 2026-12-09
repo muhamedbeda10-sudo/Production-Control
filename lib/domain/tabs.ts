@@ -70,6 +70,8 @@ export const TABS: TabDef[] = [
   // the panels' Plan Tracker is the same route on ?line=LV — a screen of its own, with its own two columns
   { id: TRACKER_LV_TAB, label: "Plan Tracker — LV Panels", paths: ["/tracker"], line: "LV" },
   { id: TRACKER_LV_CLOSEOUT_TAB, label: "LV Plan Tracker — the Closed column", paths: [] },
+  // the production report: the planning sheet's report tabs (Dashboard, Daily Report, Sources, Details…), computed by its engine
+  { id: "report.production", label: "Production report", paths: ["/report"] },
   { id: "handover", label: "Daily log", paths: ["/handover"] },
   // the management's daily production report (spec #130), a view of the Daily log page
   { id: "report.daily", label: "Daily production report", paths: ["/dashboards/daily"] },

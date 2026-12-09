@@ -12,6 +12,14 @@ import { LINE_LABEL, PRODUCT_LINES, hrefWithLine, type ProductLine } from "./lin
 import { PLANNER_DATABASE, PLANNER_LIBRARY, PLANNER_PAGE, plannerHref, plannerSectionOf } from "./planning";
 import { UNLISTED_FLOOR_PAGES } from "./tabs";
 import type { SearchPage } from "./globalSearch";
+import { VIEWS, type ViewId } from "../tracking/views";
+
+/** The production report's screens, one route each under this. */
+export const REPORT_PAGE = "/report";
+const REPORT_ICON: Record<ViewId, NavIcon> = {
+  dashboard: "rpDash", daily: "dailyReport", "mo-items": "rpItems", sources: "rpSources", details: "rpDetails", pieces: "rpPieces",
+  delayed: "rpDelayed", mtr: "rpMtr", machines: "rpMachines", gaps: "rpGaps", search: "rpSearch",
+};
 
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
@@ -19,6 +27,7 @@ export type NavIcon =
   | "tracking" | "tracker" | "dailyLog" | "dailyReport" | "closing" | "closed" | "trace"
   | "floor" | "floor3d" | "laser" | "welding" | "shotblast" | "painting" | "delivered"
   | "material" | "shifts" | "attendance" | "stops"
+  | "rpDash" | "rpSources" | "rpDetails" | "rpPieces" | "rpDelayed" | "rpMtr" | "rpMachines" | "rpGaps" | "rpItems" | "rpSearch"
   | "admin" | "plant" | "workers" | "library" | "database" | "users" | "ai" | "history";
 
 export type SectionId = "planning" | "tracking" | "floor" | "material" | "shifts" | "admin";
@@ -137,8 +146,13 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   // ---- Tracking. The Plan Tracker is a screen per line on one route, each switched on and off apart:
   // with this line's off and the other's on, its link opens the other's.
   const trackerTo = a.canSee("/tracker") ? "/tracker" : PRODUCT_LINES.map((l) => hrefWithLine("/tracker", l)).find(a.canSee) ?? null;
+  const reportOpen = a.canSee(REPORT_PAGE);
   const trackingPages = [
     page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") }),
+    // the production report (app cutover from the planning sheet, Beda 09-12): the sheet's report tabs, computed by its engine
+    page({ id: "report", label: "Production report", icon: "dailyReport", views: VIEWS.map((v) => ({
+      href: `${REPORT_PAGE}/${v.id}`, label: v.label, full: v.full, icon: REPORT_ICON[v.id], title: v.about, open: reportOpen, on: under(`${REPORT_PAGE}/${v.id}`),
+    })) }),
     page({ id: "handover", label: "Daily log", icon: "dailyLog", views: [
       { href: "/handover/desk", label: "Record", full: "Record production", icon: "dailyLog", title: "Record the day machine by machine, shift by shift — the app puts it on the open orders", open: a.isAdmin && a.canSee("/handover"), on: under("/handover/desk") },
       { href: "/handover/opening", label: "Opening", full: "Opening balance", icon: "orders", title: "Where each open order stood when recording started", open: a.isAdmin && a.canSee("/handover"), on: under("/handover/opening") },
