@@ -21,7 +21,7 @@ name: CI
 on:
   push:
     branches: [master]
-    paths-ignore: ["**/*.md"]
+    paths-ignore: ["**/*.md", "planner/**"]
   pull_request:
     branches: [master]
     types: [opened, synchronize, reopened, ready_for_review]

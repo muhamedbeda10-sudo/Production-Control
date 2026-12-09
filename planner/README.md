@@ -3,8 +3,9 @@
 A local web app that builds the weekly cutting plan for the transformer (TX) steel fabrication from the library
 and the rules. It runs on your own computer (Mac or Windows); nothing is sent anywhere.
 
-GitHub (`muhamedbeda10-sudo/planning-`, private) holds the CODE only and is its single source (D078): change it
-there, then `git pull` on each computer. GitHub does not run the app. The database `97_App/data/atc.db`, plans
+Since 09-12 (D206) the code lives in the `planner/` folder of the Production-Control repo
+(`muhamedbeda10-sudo/Production-Control`), which holds the CODE only and is its single source (D078): change it
+there, then `git pull` on each computer. The old Planning- repo is retired. GitHub does not run the app. The database `97_App/data/atc.db`, plans
 (`90_Plans`) and backups (`98_Backup`) stay on each computer and are never uploaded.
 
 ## Needs
@@ -16,11 +17,11 @@ there, then `git pull` on each computer. GitHub does not run the app. The databa
 
 Mac (Apple silicon): install Python 3.13 (python.org) and LibreOffice (libreoffice.org), then in Terminal:
 
-    git clone https://github.com/muhamedbeda10-sudo/planning-.git ~/Desktop/ATC_Planner
-    cd ~/Desktop/ATC_Planner && ./Setup.command
+    git clone https://github.com/muhamedbeda10-sudo/Production-Control.git ~/Desktop/ATC
+    cd ~/Desktop/ATC/planner && ./Setup.command
 
-Windows: `git clone https://github.com/muhamedbeda10-sudo/planning-.git D:\ATC_Planner`, then double-click
-`Setup.bat`. Setup makes `.venv`, installs `requirements.txt` and downloads the Nestbolt nesting engine for the
+Windows: `git clone https://github.com/muhamedbeda10-sudo/Production-Control.git D:\ATC`, then double-click
+`planner\Setup.bat` (or just `start-local.bat` at the root, which runs both apps). Setup makes `.venv`, installs `requirements.txt` and downloads the Nestbolt nesting engine for the
 machine. Copy `97_App/data/atc.db` from the working PC (it is not on GitHub).
 
 Update later: `git pull` in the folder (run Setup again only if `requirements.txt` changed).
