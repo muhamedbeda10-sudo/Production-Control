@@ -23,7 +23,7 @@ import { LineSwitch } from "@/components/LineSwitch";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { PrintScope } from "@/components/PrintHeader";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, floorRecordedWords, stageValue, trackerStagesFor, deptLabel, type Item, type Dept, type TrackerStage } from "@/lib/domain/constants";
@@ -274,6 +274,7 @@ export function MasterTrackerTable({
   const [status, setStatus] = useSavedFilter("tracker.status");
   const closedLoading = useClosedRows(status, hasClosed);
   const [month, setMonth] = useSavedFilter("tracker.month"); // monthly plan (import source), "" = all months
+  useFiltersFromAddress({ q: setQ, month: setMonth, status: setStatus });
   // stage scope: only the picked depts' columns per item (one or SEVERAL), and
   // the summary cards report the furthest picked stage — the wide table
   // becomes readable per department. Stored as a comma-separated list.
@@ -826,7 +827,6 @@ export function MasterTrackerTable({
               const open = openGroups.has(gBom);
               const sum = (f: (r: MasterTrackerRow) => number) => members.reduce((s, r) => s + f(r), 0);
               const gReq = sum((r) => r.required);
-              const gComplete = sum((r) => r.complete);
               const gAch = groupAchievement(members);
               const urgentCount = members.filter((m) => m.urgent).length;
               const gKva = members.find((m) => m.kva)?.kva ?? "—";

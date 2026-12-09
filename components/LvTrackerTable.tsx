@@ -9,7 +9,7 @@ import Link from "next/link";
 import { X, Check, ChevronRight, Circle, CircleDot, CornerDownRight, Pause, PencilLine, PencilRuler, Play, RotateCcw, History, Search, Star, EyeOff } from "lucide-react";
 import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
 import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { useClosedRows } from "@/components/useSetParam";
 import { Num, Soi } from "@/components/ui";
@@ -148,6 +148,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
   const [status, setStatus] = useSavedFilter("lvtracker.status");
   const closedLoading = useClosedRows(status, hasClosed);
   const [month, setMonth] = useSavedFilter("lvtracker.month");
+  useFiltersFromAddress({ q: setQ, month: setMonth, status: setStatus, family: setFamily });
   // the plan's week of the month (the sheet's WEEK column)
   const [week, setWeek] = useSavedFilter("lvtracker.week");
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
@@ -166,6 +167,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
   const [stagePick, setStagePick] = useSavedFilter("lvtracker.deptStage");
   const picked = useMemo(() => lvStagesOf(stagePick), [stagePick]);
   const stages = picked.length > 0 ? picked : LV_STAGES;
+  // the Weld column (read only) rides with Bending, where the sheet's plans carry a Weld cell
+  const showWeld = stages.includes("Bending") && rows.some((r) => r.state.weld !== undefined);
   const [closeoutSaved, setCloseoutPick] = useSavedFilter("lvtracker.closeoutCol");
   const closeoutPicked = seeCloseout && closeoutSaved === "1";
   const showCloseout = showsCloseoutColumns(seeCloseout, picked.length > 0 || closeoutPicked, closeoutPicked);
@@ -190,7 +193,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
     left += bomW;
     return { at, req: stickAt(left, REQ_W) };
   })();
-  const tableCols = 1 + COL_KEYS.filter(show).length + stages.length + (stages.includes("Punching") ? 1 : 0) + (showCloseout ? 1 : 0); // + Press, Close-out
+  const tableCols = 1 + COL_KEYS.filter(show).length + stages.length + (stages.includes("Punching") ? 1 : 0) + (showWeld ? 1 : 0) + (showCloseout ? 1 : 0); // + Press, Weld, Close-out
 
   // the products of the picked plan only — a meter box type is no panel's
   const products = useMemo(
@@ -384,6 +387,17 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
   /** The Press column's cell where nothing is pressed: hatched. */
   function noPress(key: string, why: string) {
     return <td key={key} className="na-cell" title={why} aria-label="Not pressed" />;
+  }
+
+  /** The Weld cell, read only: welded as the sheet's plan counts it (no stage the app records). */
+  function weldCell(key: string, value: number | undefined, target: number, held: boolean) {
+    if (value === undefined) return <td key={key} className="na-cell" title="No welding on this order's plan" aria-label="Not welded" />;
+    const meter = meterStyle(value, target);
+    return (
+      <td key={key} className={`stage-cell ${stageState(value, target, held)} ${meter ? "stage-meter" : ""} p-1 text-center tabnum`} style={meter} title={`Welding: ${stageWords(value, target)} · as the plan counts it`}>
+        {value > 0 ? value : ""}
+      </td>
+    );
   }
 
   /** The Closed column, read-only: an order's — or a merged BoM's MOs' summed. */
@@ -584,6 +598,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
           <Fragment key={stage}>
             {cell(`${r.mo}|${stage}`, lvStageOf(r.state, stage), r.state.required, { held, urgent: r.urgent, bottleneck: bn === stage, whole: !!r.parts }, stage, (t) => saveTotal(r.mo, LV_ITEM, stage, lvStageOf(r.state, stage), t))}
             {stage === "Punching" && noPress(`${r.mo}|press`, r.parts ? "Pressed part by part — the Box assy and the Bottom cover assy carry it on their own rows" : "A panel is not pressed")}
+            {stage === "Bending" && showWeld && weldCell(`${r.mo}|weld`, r.state.weld, r.state.required, held)}
           </Fragment>
         ))}
         {showCloseout && closeoutCell([r], r.mo)}
@@ -627,7 +642,12 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
         {stages.map((stage) => {
           const punched = p.state.punched;
           if (stage !== "Punching") {
-            return cell(`${r.mo}|${p.item}|${stage}`, lvStageOf(p.state, stage), p.state.required, { held, urgent: r.urgent, bottleneck: bn === stage }, stage, (t) => saveTotal(r.mo, p.item, stage, lvStageOf(p.state, stage), t));
+            return (
+              <Fragment key={stage}>
+                {cell(`${r.mo}|${p.item}|${stage}`, lvStageOf(p.state, stage), p.state.required, { held, urgent: r.urgent, bottleneck: bn === stage }, stage, (t) => saveTotal(r.mo, p.item, stage, lvStageOf(p.state, stage), t))}
+                {stage === "Bending" && showWeld && weldCell(`${r.mo}|${p.item}|weld`, p.state.weld, p.state.required, held)}
+              </Fragment>
+            );
           }
           if (punched === undefined) {
             return (
@@ -735,6 +755,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
               {stages.map((s) => (
                 <Fragment key={s}>
                 <th className="p-2" title={`${LV_STAGE_LABEL[s]} — ${lvFloorRecordedWords(s)}; the LV Plan Tracker only reads${s === "Punching" ? ". A meter box's Box assy and Bottom cover assy are then pressed (Press)" : ""}`}>{LV_STAGE_SHORT[s]}<SheetButton col={`stage:${s}`} name={LV_STAGE_LABEL[s]} /></th>
+                {s === "Bending" && showWeld && <th className="p-2" title="Welding — as the sheet's MB and LV plans count it (their Weld cells); read only">Weld</th>}
                 {s === "Punching" && <th className="p-2" title={`${LV_STAGE_LABEL[LV_PRESS]} — only a meter box's Box assy and Bottom cover assy are pressed after their punch, ${lvFloorRecordedWords(LV_PRESS)}; bending takes what is pressed. Every other row is hatched`}>{LV_STAGE_SHORT[LV_PRESS]}</th>}
                 </Fragment>
               ))}
@@ -815,6 +836,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
                         stage,
                       )}
                       {stage === "Punching" && noPress(`g|${bom}|press`, "Pressed part by part — open an order into its parts")}
+                      {stage === "Bending" && showWeld && weldCell(`g|${bom}|weld`, members.some((m) => m.state.weld !== undefined) ? sum((r) => r.state.weld ?? 0) : undefined, gReq, allHeld)}
                       </Fragment>
                     ))}
                     {showCloseout && closeoutCell(members, bom)}

@@ -8,8 +8,6 @@ import { TableFill } from "@/components/TableFill";
 import { TableCards } from "@/components/TableCards";
 import { AskAiAnywhere } from "@/components/AskAi";
 import { InboxAlerts } from "@/components/InboxAlerts";
-import { FloorReminderAlerts } from "@/components/FloorReminders";
-import { openRemindersSafe, receivingDepts } from "@/lib/server/floorReminders";
 import { InboxPanel, InboxPanelProvider } from "@/components/InboxPanel";
 import { TouchLongPress } from "@/components/TouchLongPress";
 import { UpdateNotice } from "@/components/UpdateNotice";
@@ -62,16 +60,12 @@ export default async function RootLayout({
   // the keyed tabs hidden from whom lacks their key too
   const hiddenTabs = hiddenTabsOf(user);
   // every read the bar needs, at once
-  // the Floor's reminders: for whoever records at a department the next one can remind
-  const reminded = !!user && receivingDepts(user).length > 0;
-  const [ai, inbox, tableOrders, reminders] = user
+  const [ai, inbox, tableOrders] = user
     ? await Promise.all([
         aiVisibleFor(user), inboxState(user.id),
         getUserPrefsByPrefix(user.id, TABLE_ORDER_PREFIX, MAX_TABLE_ORDERS),
-        // the open reminders waiting on their departments — the popup's list
-        reminded ? openRemindersSafe(user) : null,
       ])
-    : [false, { ...NO_INBOX_HEAD, any: false }, [], null];
+    : [false, { ...NO_INBOX_HEAD, any: false }, []];
 
   return (
     <html lang="en" dir="ltr" className={`${inter.variable} h-full ${user ? "has-side has-bottom" : ""}`} suppressHydrationWarning>
@@ -108,8 +102,6 @@ export default async function RootLayout({
           {user && <AskAiAnywhere />}
           {user && <InboxPanel />}
           {user && <InboxAlerts initial={{ unread: inbox.unread, latestId: inbox.latestId }} />}
-          {/* what the next department holds and this person's has not recorded — the owner opens it from the Floor page */}
-          {user && reminders && <FloorReminderAlerts initial={reminders} head={{ unread: inbox.unread, latestId: inbox.latestId }} auto={!user.isOwner} userId={user.id} />}
         </main>
         </InboxPanelProvider>
         </AiPanelProvider>

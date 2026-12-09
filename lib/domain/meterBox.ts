@@ -247,7 +247,11 @@ export function lvLedgerKeys(item: string, step: LvStep): [item: string, dept: s
  *  boxes any part's pieces make. */
 export function mbBoxState(required: number, parts: readonly MbPartState[], delivered: number): LvState {
   const min = (f: LvStateField) => (parts.length ? Math.min(...parts.map((p) => boxesOf(p.part, p.state[f]))) : 0);
-  return { required, punch: min("punch"), bend: min("bend"), paint: min("paint"), delivered };
+  const state: LvState = { required, punch: min("punch"), bend: min("bend"), paint: min("paint"), delivered };
+  // welded (the sheet's plans only): the whole box where its slowest welded part stands
+  const welded = parts.filter((p) => p.state.weld !== undefined);
+  if (welded.length) state.weld = Math.min(...welded.map((p) => boxesOf(p.part, p.state.weld!)));
+  return state;
 }
 
 /** How many more a WHOLE-BOX record can take at a stage, and how many it can

@@ -4,9 +4,12 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { prisma } from "@/lib/db";
+import { factoryDayISO } from "@/lib/domain/dates";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
 import { APP_ROW0, logCells, type LogDraft } from "@/lib/tracking/intake";
 import { expectedPapers, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
+import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
+import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import { attendanceDays, engineAttendance, type EngineAttRow, lvTrackerRows, trTrackerRows } from "@/lib/tracking/oldTracker";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
@@ -220,6 +223,14 @@ export async function engineTracker(): Promise<{ tr: MasterTrackerRow[]; lv: LvT
     got.catch(() => { if (trackerRows?.got === got) trackerRows = null; });
   }
   return trackerRows.got;
+}
+
+/** The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (lib/tracking/engineWeekly.ts): one week, by delivery
+ *  day, each MO's engine progress filling the week's promises. `week` null = the week in force today. */
+export async function engineWeekly(week: number | null): Promise<WeeklyPlanTracker | null> {
+  const [held, t] = await Promise.all([inputsInForce(), engineTracker()]);
+  if (!held || !t) return null;
+  return engineWeeklyTracker(held.inp.weekly, t.tr, week, serialOf(factoryDayISO(new Date())) ?? 0);
 }
 
 /** Every order on the Plan Tracker (both lines) with its line, code, SOI and status, from the engine's plans: the

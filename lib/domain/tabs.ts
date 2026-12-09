@@ -72,7 +72,7 @@ export const TABS: TabDef[] = [
   { id: TRACKER_LV_CLOSEOUT_TAB, label: "LV Plan Tracker — the Closed column", paths: [] },
   // the production report: the planning sheet's report tabs (Dashboard, Daily Report, Sources, Details…), computed by its engine
   // the landing address first: "/report" alone was an old bookmark sent to "/" (308, kept by browsers)
-  { id: "report.production", label: "Production report", paths: ["/report/dashboard", "/report"] },
+  { id: "report.production", label: "Dashboard (and the production report behind its figures)", paths: ["/dashboard", "/report"] },
   { id: "handover", label: "Daily log", paths: ["/handover"] },
   // the management's daily production report (spec #130), a view of the Daily log page
   { id: "report.daily", label: "Daily production report", paths: ["/dashboards/daily"] },

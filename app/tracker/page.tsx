@@ -14,10 +14,9 @@ import { LvTrackerTable } from "@/components/LvTrackerTable";
 import { getActiveLine } from "@/lib/server/line";
 import { lvClosedUnits } from "@/lib/server/lvTracker";
 import { closedOf } from "@/lib/server/closeoutClosings";
-import { engineTracker } from "@/lib/server/tracking";
+import { engineTracker, engineWeekly } from "@/lib/server/tracking";
 import { INTAKE_PERM } from "@/lib/tracking/intake";
 import { ReportIntake } from "@/components/report/ReportIntake";
-import { ReportExcelButton } from "@/components/report/ReportExcelButton";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { apiKeyOf } from "@/lib/server/ai/access";
 import { factoryDayISO } from "@/lib/domain/dates";
@@ -31,11 +30,11 @@ export const dynamic = "force-dynamic";
 
 /** The sheet bar's tools (Beda 09-12 15:33: the old screens, with the new ideas added): "Read papers" — production
  *  and attendance read by the AI, checked, then recorded into the tracking engine's inputs, the one count every number
- *  here comes from — for whom records papers; and the report as an Excel file, the planning sheet's own file. */
+ *  here comes from — for whom records papers. The report's Excel file is on the Dashboard only (Beda 09-12 17:23). */
 function barToolsFor(user: User | null) {
   if (!user) return null;
   const record = hasPerm(user, INTAKE_PERM), ai = aiImportsOn() && !!apiKeyOf();
-  return <>{record && <ReportIntake enabled={ai} offReason={!aiImportsOn() ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} />}<ReportExcelButton day="" /></>;
+  return <>{record && <ReportIntake enabled={ai} offReason={!aiImportsOn() ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} />}</>;
 }
 
 // The tab reopens where it was left — the line and the plan's view with it
@@ -61,7 +60,8 @@ export default async function TrackerPage({
   // the Delivered column and the 🧱 — the ERP's closings and the 🧱 marks are
   // not even read for whom they are off
   const hidden = hiddenTabsOf(await getCurrentUser());
-  const sees = trackerPartsSeen(hidden, line);
+  // no Closed column: the sheet carries no ERP closings (the old ones were deleted 09-12), so it would only read empty
+  const sees = { ...trackerPartsSeen(hidden, line), closeout: false };
 
   // The LV panels' side: one panel per row and its three stages (with the
   // press, on the parts pressed after their punch) — no Delivered column. It
@@ -105,7 +105,8 @@ export default async function TrackerPage({
   if (sp.view === "weekly") {
     // an unknown ?plan= falls back to this week's plan inside the loader
     // read-only: production is recorded on the monthly sheet
-    const data = await getWeeklyPlanTracker(Number(sp.plan) || null, { closeout: sees.closeout });
+    // the sheet's Weekly Plan tab (W31..), the engine's progress (audit fix 2, 09-12); the old plans when there are no inputs
+    const data = (await engineWeekly(Number(sp.plan) || null)) ?? (await getWeeklyPlanTracker(Number(sp.plan) || null, { closeout: sees.closeout }));
     const prepMarks = await bomPrepMarks("TR", data.days.flatMap((d) => d.rows.map((r) => r.bom))).catch(() => ({}));
     return (
       <>

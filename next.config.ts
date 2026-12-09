@@ -65,6 +65,12 @@ const nextConfig: NextConfig = {
       // the Daily log (Record, Opening, Entries, Report) left the app (Beda 09-12 16:04, D210): recording is Read papers
       // on the Plan Tracker; its records stay in the database
       { source: "/handover/:path*", destination: "/tracker", permanent: false },
+      // the Floor (3D floor + the department worklists) left the app (Beda 09-12 17:29); their records stay in the database
+      { source: "/floor/:path*", destination: "/tracker", permanent: false },
+      { source: "/worklist/:path*", destination: "/tracker", permanent: false },
+      // the Dashboard is a page of its own (Beda 09-12 17:23); the report's other views stay behind its figures
+      { source: "/report/dashboard", destination: "/dashboard", permanent: false },
+      { source: "/report", destination: "/dashboard", permanent: false },
       { source: "/dashboards/daily/:path*", destination: "/tracker", permanent: false },
     ];
   },

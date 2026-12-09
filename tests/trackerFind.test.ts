@@ -1,52 +1,50 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ me: vi.fn(), line: vi.fn(), order: vi.fn(), count: vi.fn(), redirect: vi.fn((to: string) => { throw new Error(`redirect:${to}`); }) }));
+// the orders are the Plan Tracker's own: the engine's plans (09-12, audit fix 1)
+type O = { line: "TR" | "LV"; mo: string; bom: string; soi: string | null; status: string };
+const h = vi.hoisted(() => ({ me: vi.fn(), line: vi.fn(), orders: vi.fn(), redirect: vi.fn((to: string) => { throw new Error(`redirect:${to}`); }) }));
 vi.mock("next/navigation", () => ({ redirect: h.redirect }));
 vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, hiddenTabsOf: (u: { hiddenTabs?: string } | null) => new Set((u?.hiddenTabs ?? "").split(",").filter(Boolean)) }));
 vi.mock("@/lib/server/line", () => ({ getActiveLine: h.line }));
-vi.mock("@/lib/db", () => ({ prisma: { masterOrder: { findUnique: h.order, count: h.count } } }));
+vi.mock("@/lib/server/tracking", () => ({ engineOrders: h.orders }));
 vi.mock("@/components/TrackerFind", () => ({ TrackerFind: () => null }));
 import TrackerFindPage from "@/app/tracker/find/page";
 
-const open = (sp: { mo?: string; bom?: string; line?: string }) => TrackerFindPage({ searchParams: Promise.resolve(sp) });
-const props = async (sp: { mo?: string; bom?: string; line?: string }) => (await open(sp)).props;
+const open = (sp: { mo?: string; bom?: string; soi?: string; line?: string }) => TrackerFindPage({ searchParams: Promise.resolve(sp) });
+const props = async (sp: { mo?: string; bom?: string; soi?: string; line?: string }) => (await open(sp)).props;
+const o = (mo: string, line: "TR" | "LV", status = "open", bom = "B-1", soi: string | null = null): O => ({ mo, line, status, bom, soi });
 
 beforeEach(() => {
   vi.clearAllMocks();
   h.me.mockResolvedValue({ id: 1, hiddenTabs: "" });
   h.line.mockResolvedValue("TR");
-  h.order.mockResolvedValue({ line: "TR", status: "open" });
-  h.count.mockResolvedValue(0);
+  h.orders.mockResolvedValue([]);
 });
 
 it("opens an order on the Plan Tracker of its own line, whatever the link named", async () => {
-  h.order.mockResolvedValue({ line: "LV", status: "open" });
-  expect(await props({ mo: "LV-A", line: "TR" })).toEqual({ line: "LV", text: "LV-A", closed: false });
+  h.orders.mockResolvedValue([o("LV-A", "LV")]);
+  expect(await props({ mo: "lv-a", line: "TR" })).toEqual({ line: "LV", text: "lv-a", closed: false });
   expect(h.line).not.toHaveBeenCalled();
 });
 
 it("asks for the closed orders when the order is closed", async () => {
-  h.order.mockResolvedValue({ line: "TR", status: "closed" });
+  h.orders.mockResolvedValue([o("MO-1", "TR", "closed")]);
   expect(await props({ mo: "MO-1" })).toEqual({ line: "TR", text: "MO-1", closed: true });
 });
 
 it("opens a code on the link's line: its open orders, or the closed ones when none is open", async () => {
-  h.count.mockResolvedValueOnce(2);
+  h.orders.mockResolvedValue([o("A", "LV"), o("B", "LV"), o("C", "TR", "closed")]);
   expect(await props({ bom: "B-1", line: "LV" })).toEqual({ line: "LV", text: "B-1", closed: false });
-  expect(h.count).toHaveBeenCalledTimes(1);
-  expect(h.count).toHaveBeenCalledWith({ where: { bom: "B-1", line: "LV", status: { not: "closed" } } });
-  expect(h.order).not.toHaveBeenCalled();
-  h.count.mockResolvedValueOnce(0).mockResolvedValueOnce(3);
   expect(await props({ bom: "B-1" })).toEqual({ line: "TR", text: "B-1", closed: true });
 });
 
 it("sends what the tracker has no row of to its trace", async () => {
-  h.order.mockResolvedValue(null);
   await expect(open({ mo: "LOG-ONLY", line: "LV" })).rejects.toThrow("redirect:/trace?mo=LOG-ONLY&line=LV");
   await expect(open({ bom: "NO-ORDER", line: "TR" })).rejects.toThrow("redirect:/trace?bom=NO-ORDER&line=TR");
 });
 
 it("sends an account that does not see the tracker to the trace", async () => {
+  h.orders.mockResolvedValue([o("MO-1", "TR")]);
   h.me.mockResolvedValue({ id: 1, hiddenTabs: "tracker" });
   await expect(open({ mo: "MO-1" })).rejects.toThrow("redirect:/trace?mo=MO-1&line=TR");
 });
@@ -54,7 +52,7 @@ it("sends an account that does not see the tracker to the trace", async () => {
 it("reads nothing for a visitor who is not signed in", async () => {
   h.me.mockResolvedValue(null);
   await expect(open({ mo: "MO-1" })).rejects.toThrow("redirect:/login");
-  expect(h.order).not.toHaveBeenCalled();
+  expect(h.orders).not.toHaveBeenCalled();
 });
 
 it("opens the tracker itself when the link names nothing", async () => {

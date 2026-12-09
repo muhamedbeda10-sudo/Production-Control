@@ -7,6 +7,8 @@ vi.mock("@/lib/server/line", () => ({ getActiveLine: h.line, withLine: h.withLin
 vi.mock("@/lib/server/trace", () => ({ getTrace: h.tr }));
 vi.mock("@/lib/db", () => ({ prisma: { masterOrder: { findUnique: h.order } } }));
 vi.mock("@/lib/server/lvTrace", () => ({ getLvTrace: h.lv }));
+// an order's line comes from the Plan Tracker's orders (the engine's plans, audit fix 1) — here the same mock as the old registry
+vi.mock("@/lib/server/tracking", () => ({ engineOrders: async () => { const r = await h.order(); return r ? [{ mo: "LV-A", line: r.line }] : []; } }));
 vi.mock("@/components/LvTraceView", () => ({ LvTraceView: () => null }));
 vi.mock("@/components/TraceView", () => ({ TraceView: () => null }));
 vi.mock("@/components/TraceSearch", () => ({ TraceSearch: () => null }));

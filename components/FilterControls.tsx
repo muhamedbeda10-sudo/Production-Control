@@ -21,6 +21,26 @@ const subscribeFilters = (cb: () => void) => {
   };
 };
 
+/** A link may name filters in its address (the Dashboard's: ?month=December 2026, ?q=…): they are put into the
+ *  page's saved filters once, and taken off the address so a refresh keeps what the person changed since. */
+export function useFiltersFromAddress(setters: Record<string, (v: string) => void>) {
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current) return;
+    done.current = true;
+    const url = new URL(window.location.href);
+    let any = false;
+    for (const [k, set] of Object.entries(setters)) {
+      const v = url.searchParams.get(k);
+      if (v === null) continue;
+      set(v);
+      url.searchParams.delete(k);
+      any = true;
+    }
+    if (any) window.history.replaceState(window.history.state, "", url.toString());
+  }, [setters]);
+}
+
 /** useState that survives navigation: the value is mirrored to
  *  sessionStorage, so leaving a page and coming back restores the search /
  *  filters exactly as they were (per browser tab; a new tab starts clean).
