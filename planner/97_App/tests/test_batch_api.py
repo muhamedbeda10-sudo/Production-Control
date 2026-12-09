@@ -31,7 +31,7 @@ class BatchApiTest(unittest.TestCase):
         self.w('batch_study.json', STUDY); self.w('batch_picks.json', {'M1': 1}); self.w('batch_k.json', {'M1': 1, 'M2': 2})
         self.w('schedule_report.json', dict(batch=dict(moved_sets=3, split=[dict(model='M1', assy='CB', units=1, days=['a', 'b'])])))
         out = R.plan_batch({}, 'x')
-        self.assertTrue(out['available']); self.assertEqual(out['moved_sets'], 3); self.assertEqual(len(out['split']), 1)
+        self.assertTrue(out['available']); self.assertEqual(len(out['split']), 1)
         m1 = out['models'][0]
         self.assertEqual((m1['model'], m1['best_k'], m1['picked'], m1['used_k']), ('M1', 6, 1, 1))
         self.assertEqual([o['k'] for o in m1['options']], [1, 6]); self.assertNotIn('blocks', m1['options'][0])

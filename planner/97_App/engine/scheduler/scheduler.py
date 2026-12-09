@@ -770,9 +770,10 @@ def solve(orders, need, rate, start, weights, priority_first=(), cap=None, short
     res = optimise(P, log, workers)
     days, brep = batch_days(P, res['days'], batch)            # D211: whole batches of a model on one day
     hard_checks(P, days)
-    obj = P.objectives(days) if brep else res['obj']
+    obj, score = res['obj'], res['score']
+    if brep: obj = P.objectives(days); score = _weighted(P.W, obj, res['ref'])      # of the days after the batches
     rep = report(P, days, orders, obj, mo_of)
-    rep.update(seed=res['seed'], score=round(_weighted(P.W, obj, res['ref']) if brep else res['score'], 4), weights=list(weights))
+    rep.update(seed=res['seed'], score=round(score, 4), weights=list(weights))
     if brep: rep['batch'] = brep
     # check: every open unit planned exactly once
     got = defaultdict(int)
@@ -896,7 +897,7 @@ def capacity_of(P):
     return dict(per_day_units=per_day_units_of(P.get('per_day_units')), week_end=week_end_of(P),
                 week_priority=P.get('week_priority') or 'backlog_first', cb_own=bool(P.get('cb_own_days', True)),
                 plan_method=P.get('plan_method') or None,
-                **({'batch': {str(m): int(k) for m, k in P['batch_k'].items() if int(k) >= 1}} if P.get('batch_k') and P.get('plan_method') != 'manual' else {}),   # D211
+                **({'batch': P['batch_k']} if P.get('batch_k') else {}),     # D211 batch_k.json (run_thu.py: none for a manual plan)
                 **({'manual_days': P.get('manual_days') or {}} if P.get('plan_method') == 'manual' else {}))   # D190
 
 

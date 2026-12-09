@@ -40,8 +40,8 @@ def model_rows(L, sched, model):
     for us in sched.values():
         for u in us:
             if u['model'] != model: continue
-            k = (u['model'], u.get('so'), u.get('mo'), u['assy']); merged[k] = merged.get(k, 0) + int(u['units'])
-    entries = [dict(model=m, so=s, mo=mo, assy=a, units=n) for (m, s, mo, a), n in merged.items()]
+            k = (u.get('so'), u.get('mo'), u['assy']); merged[k] = merged.get(k, 0) + int(u['units'])
+    entries = [dict(model=model, so=s, mo=mo, assy=a, units=n) for (s, mo, a), n in merged.items()]
     return PV.day_rows(L, {'BATCH': entries})
 
 
@@ -52,12 +52,13 @@ def kit_sizes(units):
 
 
 def _blocks(lib, D):
-    """the model's blocks: (machine, mat, thk, size) -> (rows R, sheet W, H, edge), in a fixed order."""
+    """the model's blocks: (machine, mat, thk, size) -> rows R, sheet W x H, edge, piece areas, program key, solve memo."""
     out = []
     for (mch, _, mt, t, sz), blk in D.groupby(['machine', 'o', 'mat', 'thk', 'size'], sort=True):
         SW, SH = [int(x) for x in sz.split('x')]
         R = PV._rows(lib, blk.assign(rid=blk.index, pull_from=''), t)
-        out.append(dict(machine=mch, mat=mt, thk=float(t), size=sz, R=R, SW=SW, SH=SH, edge=N._edge_for(R, SW, SH)))
+        out.append(dict(machine=mch, mat=mt, thk=float(t), size=sz, R=R, SW=SW, SH=SH, edge=N._edge_for(R, SW, SH),
+                        rows=R.to_dict('records'), area={int(x.rid): float(x.area) for x in R.itertuples()}, sig=N._gsig(R)))
     return out
 
 
@@ -68,8 +69,7 @@ def _nest(lib, b, k):
     m0 = ne.MARGIN; ne.MARGIN = edge
     try:
         if k is None: return PV._nest_block(R, SW, SH, 'repeat_fill', edge, lib)[0]
-        rows = R.to_dict('records')
-        return NM.compose(NM.plan_repeat(rows, k), lambda pcs, kk: PV._solve(lib, N._sub(R, pcs, kk), SW, SH, edge), N._relabel)
+        return PV.kit_layout(lib, R, SW, SH, edge, k, b['rows'])
     finally:
         ne.MARGIN = m0
 
@@ -79,9 +79,8 @@ def _measure(lib, blocks, k):
     S = dict(sheets=0, sheet_area=0.0, area=0.0, programs=0, blocks=[])
     for b in blocks:
         bins = _nest(lib, b, k)
-        area = {int(x.rid): float(x.area) for x in b['R'].itertuples()}
-        a = sum(area[int(p.key)] for s in bins for p in s.placed); sa = b['SW'] * b['SH']
-        prog = len({N._gsig(b['R'])(s) for s in bins})
+        a = sum(b['area'][int(p.key)] for s in bins for p in s.placed); sa = b['SW'] * b['SH']
+        prog = len({b['sig'](s) for s in bins})
         S['sheets'] += len(bins); S['sheet_area'] += len(bins) * sa; S['area'] += a; S['programs'] += prog
         S['blocks'].append(dict(mat=b['mat'], thk=b['thk'], size=b['size'], sheets=len(bins), programs=prog))
     util = 100.0 * S['area'] / S['sheet_area'] if S['sheet_area'] else 0.0
@@ -94,12 +93,11 @@ def best(options):
     return min(options, key=lambda o: (o['sheet_area_m2'], o['programs'], o['k'])) if options else None
 
 
-def study_model(L, sched, model, ks=None, lib=None):
+def study_model(L, sched, model, units, ks=None, lib=None):
     """-> dict(model, units, options [per K], best_k, today (each block's own kit size, D163)) or None (no Bodor rows)."""
     lib = lib if isinstance(lib, PV._Lib) else PV._Lib(lib)
     D = model_rows(L, sched, model)
     if not len(D): return None
-    units = model_units({'w': [u for us in sched.values() for u in us if u['model'] == model]})[model]
     blocks = _blocks(lib, D)
     opts = [_measure(lib, blocks, k) for k in (ks or kit_sizes(units))]
     today = _measure(lib, blocks, None); today['k'] = 'per thickness'
@@ -107,14 +105,28 @@ def study_model(L, sched, model, ks=None, lib=None):
     return dict(model=model, units=units, options=opts, best_k=b['k'] if b else None, today=today)
 
 
-def study(L, sched, models=None, lib=None):
-    """the options of every model of the week (or of `models`) -> {model: study_model}."""
-    lib = lib if isinstance(lib, PV._Lib) else PV._Lib(lib)
-    out = {}
-    for m in (models or model_units(sched)):
-        r = study_model(L, sched, m, lib=lib)
-        if r: out[m] = r
-    return out
+_LIB = None
+
+
+def _one(job):
+    """one model in a worker process (one library per process)"""
+    global _LIB
+    if _LIB is None: _LIB = PV._Lib(None)
+    return study_model(*job, lib=_LIB)
+
+
+def study(L, sched, models=None, workers=None):
+    """the options of every model of the week (or of `models`), each model in its own process (the models are
+    independent) -> {model: study_model}, in model order."""
+    mu = model_units(sched)
+    jobs = [(L, sched, m, mu[m]) for m in (models or mu)]
+    if workers == 1 or len(jobs) < 2:
+        res = [study_model(*j, lib=PV._Lib(None)) for j in jobs]
+    else:
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(max_workers=min(workers or os.cpu_count() or 1, len(jobs))) as ex:
+            res = list(ex.map(_one, jobs))
+    return {j[2]: r for j, r in zip(jobs, res) if r}
 
 
 def chosen(study_out, picks=None):

@@ -241,9 +241,15 @@ def build_days_tag(v):
     return f"_{len(v['dates'])}d{v['dates'][0][5:].replace('-', '')}"
 
 
+def _folder_json(folder, name):
+    """a JSON file of a plan folder, None when it is not there"""
+    f = os.path.join(folder, name)
+    if not os.path.exists(f): return None
+    with open(f, encoding='utf-8') as fh: return json.load(fh)
+
+
 def _schedule_report(folder):
-    f = os.path.join(folder, 'schedule_report.json')
-    return json.load(open(f, encoding='utf-8')) if os.path.exists(f) else None
+    return _folder_json(folder, 'schedule_report.json')
 
 
 def built_days(folder):
@@ -796,7 +802,6 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
             os.makedirs(NEST_CACHE_DIR, exist_ok=True); env['NEST_CACHE'] = NEST_CACHE_DIR   # D082 shared by every build
         env['NEST_METHOD'] = nest_method               # D081: the preview build's rough nest uses the same method
         env.update(_batch_setup(folder, snapshot_from, batch_picks))    # D211 batch per model
-        if plan_method == 'manual': env['BATCH_STUDY'] = '0'           # D211: a manual plan (D190) keeps Beda's own days
         if mode == 'sheets':
             env['SHEETS_PER_DAY'] = str(per_day)
         from . import nest_settings
@@ -987,22 +992,35 @@ def nest_existing(cfg, rel, db_conn=None, nest_vals=None, nest_method=None, days
     nest (default: every day the preview built). D184: each of them is that day of the preview's plan (the week): it takes
     pieces of any later day of the week and has lost what the earlier days take, nested or not."""
     xl = plan_file(cfg, rel)
-    pj = os.path.join(os.path.dirname(xl), 'app_run_params.json')
-    if not os.path.exists(pj):
+    folder = os.path.dirname(xl); p = _built_params(folder)
+    return _rebuild(cfg, folder, p, True, nest_vals=nest_vals or p.get('nest_vals'), db_conn=db_conn,
+                    nest_method=nest_method or p.get('nest_method'), build_days=_nest_days(folder, p.get('build_days'), days),
+                    batch_picks=p.get('batch_picks'))
+
+
+def _built_params(folder):
+    """app_run_params.json of a preview build that can be built again (Generate nesting, D211 new batch sizes)"""
+    p = _folder_json(folder, 'app_run_params.json')
+    if p is None:
         raise ValueError('This plan was not built by the app, so its inputs are unknown')
-    p = json.load(open(pj, encoding='utf-8'))
     if p.get('nesting'):
         raise ValueError('This plan already has nesting')
     if not p.get('demand_id'):
         raise ValueError('This plan was built before the two-step flow; build it again from New plan')
     if (p.get('mode') or 'auto') == 'auto' and not p.get('plan_method'):
         raise ValueError('This plan was built before the plan methods (D079); build it again from New plan')
-    return start(cfg, p['demand_id'], p.get('mode') or 'auto', p.get('per_day'), p['start_date'], p.get('priority_first') or [], True,
-                 p.get('weights') or 'balanced', p.get('tracker'), p.get('scenario'), nest_vals or p.get('nest_vals'), db_conn,
-                 p.get('lead_days', 4), p.get('sheet'), p.get('per_day_units'), snapshot_from=os.path.dirname(xl),
-                 plan_method=p.get('plan_method'), nest_method=nest_method or p.get('nest_method'),
-                 manual_days=p.get('manual_days'), build_days=_nest_days(os.path.dirname(xl), p.get('build_days'), days),
-                 batch_picks=p.get('batch_picks'))
+    return p
+
+
+def _rebuild(cfg, folder, p, nesting, **over):
+    """the plan of `folder` built again from its own inputs (p = its app_run_params.json, the same backlog and pinned
+    scheduler), with nesting or not; `over` = the start() arguments that change"""
+    kw = dict(weights=p.get('weights') or 'balanced', tracker_id=p.get('tracker'), scenario=p.get('scenario'), nest_vals=p.get('nest_vals'),
+              lead_days=p.get('lead_days', 4), sheet=p.get('sheet'), per_day_units=p.get('per_day_units'), snapshot_from=folder,
+              plan_method=p.get('plan_method'), nest_method=p.get('nest_method'), manual_days=p.get('manual_days'),
+              build_days=p.get('build_days'))
+    kw.update(over)
+    return start(cfg, p['demand_id'], p.get('mode') or 'auto', p.get('per_day'), p['start_date'], p.get('priority_first') or [], nesting, **kw)
 
 
 # ---------------- D211 batch per model ----------------
@@ -1027,29 +1045,24 @@ def plan_batch(cfg, rel):
     """D211 the plan's batch study: per model the options of K (sheets, utilization, scrap, programs), the best K, Beda's
     pick and the K the plan was built with; what the scheduler could not put on one day."""
     folder = os.path.dirname(plan_file(cfg, rel))
-    f = os.path.join(folder, 'batch_study.json')
-    if not os.path.exists(f): return dict(available=False)
-    rd = lambda n: json.load(open(os.path.join(folder, n), encoding='utf-8')) if os.path.exists(os.path.join(folder, n)) else {}
-    st, picks, used = rd('batch_study.json'), rd('batch_picks.json'), rd('batch_k.json')
+    st = _folder_json(folder, 'batch_study.json')
+    if st is None: return dict(available=False)
+    picks, used = _folder_json(folder, 'batch_picks.json') or {}, _folder_json(folder, 'batch_k.json') or {}
     rep = (_schedule_report(folder) or {}).get('batch') or {}
+    nob = lambda o: {k: v for k, v in o.items() if k != 'blocks'}
     models = [dict(model=m, units=r['units'], best_k=r['best_k'], picked=picks.get(m), used_k=used.get(m),
-                   options=[{k: o[k] for k in ('k', 'sheets', 'sheet_area_m2', 'util_pct', 'scrap_pct', 'programs')} for o in r['options']],
-                   today={k: r['today'][k] for k in ('sheets', 'util_pct', 'scrap_pct', 'programs')}) for m, r in st.items()]
-    nested = bool(json.load(open(os.path.join(folder, 'app_run_params.json'), encoding='utf-8')).get('nesting')) \
-        if os.path.exists(os.path.join(folder, 'app_run_params.json')) else False
-    return dict(available=True, models=models, split=rep.get('split') or [], moved_sets=rep.get('moved_sets', 0), nested=nested)
+                   options=[nob(o) for o in r['options']], today=nob(r['today'])) for m, r in st.items()]
+    return dict(available=True, models=models, split=rep.get('split') or [],
+                nested=bool((_folder_json(folder, 'app_run_params.json') or {}).get('nesting')))
 
 
 def rebatch(cfg, rel, picks):
     """D211: Beda's batch sizes {model: K} (0 / empty = back to the best K) -> the same plan built again (no nesting) with
     them: same demand, days, method and backlog; the new plan is a new folder, as every build."""
-    xl = plan_file(cfg, rel); folder = os.path.dirname(xl)
-    pj = os.path.join(folder, 'app_run_params.json')
-    if not os.path.exists(pj) or not os.path.exists(os.path.join(folder, 'batch_study.json')):
-        raise ValueError('This plan has no batch study; build it again from New plan')
-    p = json.load(open(pj, encoding='utf-8'))
-    if p.get('nesting'): raise ValueError('Pick the batch sizes on the plan before its nesting')
-    st = json.load(open(os.path.join(folder, 'batch_study.json'), encoding='utf-8'))
+    folder = os.path.dirname(plan_file(cfg, rel))
+    st = _folder_json(folder, 'batch_study.json')
+    if st is None: raise ValueError('This plan has no batch study; build it again from New plan')
+    p = _built_params(folder)
     clean = {}
     for m, k in (picks or {}).items():
         if m not in st: raise ValueError(f'{m} is not a model of this plan')
@@ -1058,12 +1071,7 @@ def rebatch(cfg, rel, picks):
         ks = [o['k'] for o in st[m]['options']]
         if k and k not in ks: raise ValueError(f'{m}: the batch size must be one of {", ".join(map(str, ks))} (0 = the best)')
         if k: clean[m] = k
-    return start(cfg, p['demand_id'], p.get('mode') or 'auto', p.get('per_day'), p['start_date'], p.get('priority_first') or [], False,
-                 p.get('weights') or 'balanced', p.get('tracker'), p.get('scenario'), p.get('nest_vals'), None,
-                 p.get('lead_days', 4), p.get('sheet'), p.get('per_day_units'), snapshot_from=folder,
-                 plan_method=p.get('plan_method'), nest_method=p.get('nest_method'),
-                 manual_days=p.get('manual_days'), build_days=_nest_days(folder, p.get('build_days'), None),
-                 batch_picks=clean)
+    return _rebuild(cfg, folder, p, False, build_days=_nest_days(folder, p.get('build_days'), None), batch_picks=clean)
 
 
 def _plan_is_all(folder, pv):

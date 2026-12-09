@@ -240,7 +240,7 @@ export interface BatchModel {
   today: { sheets: number; util_pct: number; scrap_pct: number; programs: number };
 }
 export interface BatchSplit { model: string; assy: string; units: number; days: string[] }
-export type PlanBatch = { available: false } | { available: true; models: BatchModel[]; split: BatchSplit[]; moved_sets: number; nested: boolean };
+export type PlanBatch = { available: false } | { available: true; models: BatchModel[]; split: BatchSplit[]; nested: boolean };
 
 export interface PlanCapacity {
   days: string[]; dates: Record<string, string | null>; resources: CapResource[]; cells: CapCell[]; notes: string[];

@@ -91,10 +91,16 @@ def _solve(lib, R, SW, SH, edge):
         return alone
 
 
+def kit_layout(lib, R, SW, SH, edge, k, rows=None):
+    """the block's sheets as kits of k units per unit type (int or {model: K}, nest_modes.plan_repeat), the rest in one nest"""
+    rows = R.to_dict('records') if rows is None else rows
+    return NM.compose(NM.plan_repeat(rows, k), lambda pcs, kk: _solve(lib, N._sub(R, pcs, kk), SW, SH, edge), N._relabel)
+
+
 def _repeat_layouts(lib, R, SW, SH, edge, opts=None):
     """D163: the repeat layouts as the build nests them (nest_modes.search_kit), rectangles -> [best first]."""
     def layout(k, k_main):
-        bins = NM.compose(NM.plan_repeat(rows, k), lambda pcs, kk: _solve(lib, N._sub(R, pcs, kk), SW, SH, edge), N._relabel)
+        bins = kit_layout(lib, R, SW, SH, edge, k, rows)
         return dict(name=f'unit_repeat_{k_main}', k=k_main, sheets=len(bins), programs=len({sig(b) for b in bins}),
                     net_mm=None, bins=bins)
     rows = R.to_dict('records'); sig = N._gsig(R)                        # programs counted as the build counts them
@@ -115,7 +121,7 @@ def _nest_block(R, SW, SH, method, edge, lib=None):
         h = _solve(lib, R, SW, SH, edge); sig = N._gsig(R)
         if mode == 'hybrid': return h, 'hybrid'
         s = dict(nest_mode=mode, repeat_extra_max=m['repeat_extra_max'] or '0', cut_path='off',
-                 sheet_limit='none', batch_forced=NM.batch_forced(R.to_dict('records')))   # repeat vs hybrid by the build's own rule (D163 / D180 / D211)
+                 sheet_limit='none')                                    # repeat vs hybrid by the build's own rule (D163 / D180 / D211)
         base = dict(name='hybrid', sheets=len(h), programs=len({sig(b) for b in h}), net_mm=None, bins=h)
         c, _ = NM.choose(base, _repeat_layouts(lib, R, SW, SH, edge, NM.search_opts(s, len(h))), s)
         return c['bins'], ('hybrid' if c is base else 'repeat')

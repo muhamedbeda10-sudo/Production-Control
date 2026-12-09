@@ -24,8 +24,9 @@ if run(['plan.py']): sys.exit('plan.py (rates) failed')                     # sh
 shutil.copy(os.path.join(PLAN, 'L.pkl'), os.path.join(PLAN, 'L_rates.pkl'))   # D081: the rough nesting preview needs the rates rows
 BK = os.path.join(HERE, 'batch_k.json')
 if os.path.exists(BK): os.remove(BK)                                          # never an older run's batch sizes
-if os.path.exists(os.path.join(HERE, 'sched_params.json')) and os.environ.get('BATCH_STUDY', '1') != '0':
-    # D211 batch per model (scheduler plans): the options of every model's batch size K on all its thicknesses, Beda's pick
+_SP = json.load(open(os.path.join(HERE, 'sched_params.json'), encoding='utf-8-sig')) if os.path.exists(os.path.join(HERE, 'sched_params.json')) else None
+if _SP is not None and _SP.get('plan_method') != 'manual' and os.environ.get('BATCH_STUDY', '1') != '0':
+    # D211 batch per model (scheduler plans; a manual plan, D190, keeps Beda's own days): the options of every model's batch size K on all its thicknesses, Beda's pick
     # (batch_picks.json) else the best K -> batch_k.json: the scheduler puts whole batches on a day, the nesting cuts kits of K
     with open(os.path.join(HERE, 'batch_study.log'), 'w', encoding='utf-8', newline='\n') as f:
         if run(['batch_study.py', os.path.join(PLAN, 'L_rates.pkl'), os.path.join(PLAN, 'sched.json'), os.path.join(HERE, 'batch_study.json'),

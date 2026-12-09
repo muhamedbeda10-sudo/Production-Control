@@ -42,6 +42,6 @@ def test_by_model_moves_the_split_batch():
     assert r['batch']['moved_sets'] > 0
 
 
-def test_manual_plan_keeps_its_layout():
-    assert 'batch' not in S.capacity_of({'plan_method': 'manual', 'batch_k': BATCH})
-    assert S.capacity_of({'plan_method': 'by_model', 'batch_k': {'A': 3, 'B': 0}})['batch'] == {'A': 3}
+def test_capacity_carries_the_batch():
+    assert 'batch' not in S.capacity_of({'plan_method': 'by_model'})
+    assert S.capacity_of({'plan_method': 'by_model', 'batch_k': {'A': 3}})['batch'] == {'A': 3}
