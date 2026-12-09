@@ -93,7 +93,8 @@ def test_choose():
 
 
 def test_choose_repeat_first():
-    # D180 (Beda 04-12): the default method keeps the repeat layout unless the hybrid needs fewer sheets with not more programs
+    # D180 (Beda 04-12) + D209 (09-12): the default method keeps the repeat layout unless the hybrid is no worse on sheets and
+    # programs and better on one of them
     s = dict(nest_mode='repeat_first', repeat_extra_max='max(1,3%)', cut_path='off', sheet_limit='none')
     base = dict(name='hybrid', sheets=26, programs=2, net_mm=None)
     rep = lambda sheets, programs: dict(name='unit_repeat_3', sheets=sheets, programs=programs, net_mm=None)
@@ -101,7 +102,9 @@ def test_choose_repeat_first():
     assert c is base and 'D180' in why and '41' in why
     assert NM.choose(base, [rep(41, 2)], s)[0] is base                          # same programs, fewer sheets: hybrid
     assert NM.choose(base, [rep(41, 1)], s)[0]['name'] == 'unit_repeat_3'       # the hybrid has more programs: repeat
-    assert NM.choose(base, [rep(26, 4)], s)[0]['name'] == 'unit_repeat_3'       # same sheets: repeat
+    assert NM.choose(base, [rep(26, 4)], s)[0] is base                          # D209: same sheets, more programs: hybrid
+    assert NM.choose(base, [rep(26, 2)], s)[0]['name'] == 'unit_repeat_3'       # same sheets + programs: repeat
+    assert NM.choose(base, [rep(26, 1)], s)[0]['name'] == 'unit_repeat_3'       # same sheets, fewer programs: repeat
     assert NM.choose(base, [rep(25, 9)], s)[0]['name'] == 'unit_repeat_3'       # repeat has fewer sheets: repeat
     assert NM.choose(base, [], s) == (base, '')                                 # nothing to repeat
     assert NM.choose(base, [rep(41, 4)], dict(s, nest_mode='unit_repeat_best'))[0]['name'] == 'unit_repeat_3'   # the pure repeat mode

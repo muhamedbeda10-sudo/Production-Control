@@ -13,7 +13,8 @@
 #                                    sheets); otherwise hybrid
 #                    repeat_first = D180 (Beda 04-12; methods repeat_fill and, D183, operator): the unit_repeat_best layout, unless the hybrid needs FEWER sheets with
 #                                    NOT MORE unique programs: then the hybrid (a repeat kit that wastes sheets and saves
-#                                    no program is not worth it). Same sheets, or a hybrid with more programs: the repeat
+#                                    no program is not worth it). D209 (Beda 09-12): also the same sheets with FEWER programs
+#                                    (a repeat layout that is worse on one count and no better on the other is never taken). Same sheets, or a hybrid with more programs: the repeat
 #   repeat_extra_max sheets a repeat layout may add per block (machine / material / thk / sheet size / day) over the hybrid:
 #                    '0' | '<n>' sheets | '<p>%' of the hybrid sheets | 'max(<a>,<b>)' of those     (default max(1,3%))
 #   cut_path         off | short. short = tie-breaker only: among layouts with the same sheets (and programs) the one with the
@@ -363,6 +364,11 @@ def cut_metrics(sheets, touch=0.1):
     return dict(pierces=int(P), gross_mm=round(G, 1), shared_mm=round(S, 1), net_mm=round(G - S, 1))
 
 
+def dominates(a, b):
+    """D209 (Beda 09-12): layout a is at least as good as b on sheets AND programs and better on one of them."""
+    return a['sheets'] <= b['sheets'] and a['programs'] <= b['programs'] and (a['sheets'] < b['sheets'] or a['programs'] < b['programs'])
+
+
 def choose(base, cands, s):
     """base / cands: dict(name, sheets, programs, net_mm or None). -> (chosen dict, reason). Rules: see the header."""
     mode, short = s['nest_mode'], s['cut_path'] == 'short'
@@ -377,9 +383,9 @@ def choose(base, cands, s):
     if mode != 'hybrid_repeat':                  # unit_repeat_*, repeat_first: the repeat layout first
         if not ok: return base, f"{mode}: over sheet_limit {s['sheet_limit']} ({cands[0]['sheets']} vs hybrid {base['sheets']}), hybrid kept"
         c = ok[0]
-        if mode == 'repeat_first' and base['sheets'] < c['sheets'] and base['programs'] <= c['programs']:        # D180
+        if mode == 'repeat_first' and dominates(base, c):                                               # D180 + D209
             return base, (f"repeat_first: hybrid {base['sheets']} sheets / {base['programs']} programs vs {c['name']} "
-                          f"{c['sheets']} / {c['programs']} (fewer sheets, not more programs, D180)")
+                          f"{c['sheets']} / {c['programs']} (not more sheets, not more programs, one of them fewer: D180, D209)")
         return c, f"{mode}: {c['name']}"
     al = allowance(s['repeat_extra_max'], base['sheets'])
     ok = [c for c in ok if c['sheets'] <= base['sheets'] + al + 1e-9]
