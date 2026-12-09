@@ -1,15 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// get_orders reads the orders as the Plan Tracker shows them: the tracking engine's plans since D208, the older
-// loaders only while nothing is recorded in the app yet.
+// get_orders reads the orders as the Plan Tracker shows them: the tracking engine's plans since D208.
 
-const h = vi.hoisted(() => ({ engine: vi.fn(), lv: vi.fn(), tr: vi.fn() }));
+const h = vi.hoisted(() => ({ engine: vi.fn() }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/server/tracking", () => ({ engineTracker: h.engine }));
-vi.mock("@/lib/server/line", () => ({ withLine: (_l: string, f: () => unknown) => f() }));
-vi.mock("@/lib/server/masterTracker", () => ({ getMasterTracker: h.tr }));
-vi.mock("@/lib/server/lvTracker", () => ({ getLvTracker: h.lv }));
 
 import type { User } from "@prisma/client";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
@@ -27,16 +23,11 @@ beforeEach(() => vi.clearAllMocks());
 describe("get_orders", () => {
   it("takes the engine's rows, as the Plan Tracker shows them", async () => {
     h.engine.mockResolvedValue({ tr: [], lv: [lvRow("MO-E", 40)] });
-    h.lv.mockResolvedValue([lvRow("MO-OLD", 5)]);
     expect(await mos()).toEqual([["MO-E", 40]]);
-    expect(h.lv).not.toHaveBeenCalled();
   });
 
-  it("falls back to the older loader while nothing is recorded in the app, or when the engine fails", async () => {
-    h.lv.mockResolvedValue([lvRow("MO-OLD", 5)]);
+  it("finds none while nothing is recorded in the app, as the screen", async () => {
     h.engine.mockResolvedValue(null);
-    expect(await mos()).toEqual([["MO-OLD", 5]]);
-    h.engine.mockRejectedValue(new Error("bad stored row"));
-    expect(await mos()).toEqual([["MO-OLD", 5]]);
+    expect((await getOrders.run({ bom: "FG-LV-B-DMB-000002", line: "LV" }, ctx)).text).toBe("No LV order matches.");
   });
 });

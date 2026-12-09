@@ -40,7 +40,6 @@ vi.mock("@/lib/server/auth", () => ({
 vi.mock("@/lib/server/line", () => ({ withLine: (_l: string, f: () => unknown) => f() }));
 vi.mock("@/lib/server/masterTracker", () => ({ getMasterTracker: vi.fn() }));
 vi.mock("@/lib/server/lvTracker", () => ({ getLvTracker: vi.fn() }));
-vi.mock("@/lib/server/tracking", () => ({ engineTracker: async () => null }));
 vi.mock("@/lib/server/data", () => ({ getSettings: h.getSettings }));
 // no weekly plan: a merged row fills its MOs in the fill order alone
 vi.mock("@/lib/server/weeklyPlanTracker", () => ({ getWeekPlansAsking: async () => [] }));

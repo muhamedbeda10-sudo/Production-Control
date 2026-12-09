@@ -1,9 +1,7 @@
 import "server-only";
 import { orderHref, trackerHref } from "@/lib/domain/links";
 import { withLine } from "@/lib/server/line";
-import { getMasterTracker } from "@/lib/server/masterTracker";
-import { getLvTracker } from "@/lib/server/lvTracker";
-import { engineRows } from "./tracker";
+import { screenRows } from "./tracker";
 import { canSeePath } from "@/lib/domain/tabs";
 import { TRACKER_STAGE_ORDER, filterLvTracker, filterMasterTracker, lvStageStats, masterProgress, summaryStage, trackerItemStats, trackerTotals, type TrackerFilters } from "@/lib/domain/trackerSummary";
 import { lvBottleneck, rowBottleneck } from "@/lib/domain/trackerView";
@@ -20,13 +18,6 @@ export const TRACKER_FILTER_SCHEMA: ObjectSchema = {
 
 interface Input { line?: "TR" | "LV"; usePageFilters?: boolean; filters?: TrackerFilters; detailLimit?: number }
 const onTracker = (mo: string, line: "TR" | "LV") => orderHref({ mo, line });
-
-// the Plan Tracker's rows as the screen has them: the tracking engine's plans (D208); the older loaders only while nothing
-// is recorded in the app yet (the screen then shows none) or when the engine's run fails
-const screenRows = {
-  tr: async () => (await engineRows())?.tr ?? getMasterTracker(),
-  lv: async () => (await engineRows())?.lv ?? getLvTracker(),
-};
 
 export function trackerSummaryTool(loaders = screenRows): ReadTool<Input> {
   return {

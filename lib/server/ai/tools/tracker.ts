@@ -1,8 +1,5 @@
 import "server-only";
 import { orderHref } from "@/lib/domain/links";
-import { withLine } from "@/lib/server/line";
-import { getMasterTracker } from "@/lib/server/masterTracker";
-import { getLvTracker } from "@/lib/server/lvTracker";
 import { engineTracker } from "@/lib/server/tracking";
 import { ITEMS, isPaintExempt } from "@/lib/domain/constants";
 import { lvStepOf } from "@/lib/domain/lv";
@@ -10,8 +7,7 @@ import { lvItemLabel, partPerBox } from "@/lib/domain/meterBox";
 import { type ReadTool } from "./types";
 
 // The Plan Tracker for the assistant: the orders as the tracker computes
-// them (since D208 the tracking engine's plans, as the Plan Tracker shows them;
-// the older loaders only while nothing is recorded in the app yet), and every change the tracker's own cells and buttons make — closing,
+// them (since D208 the tracking engine's plans, as the Plan Tracker shows them), and every change the tracker's own cells and buttons make — closing,
 // holding, flagging, quantities, specs, components, a push to a worklist,
 // recorded totals. Each write runs the tracker's own server action, as the
 // person (their tracker permission decides), and says before → after.
@@ -19,9 +15,12 @@ import { type ReadTool } from "./types";
 const MO = { type: "string", minLength: 1, maxLength: 60, description: "The MO number exactly as on the plan (e.g. PF01/MO/12345)." } as const;
 const MOS = (max: number) => ({ type: "array", items: MO, minItems: 1, maxItems: max, description: "MO numbers exactly as on the plan." }) as const;
 
-/** The Plan Tracker's rows from the tracking engine; null (the older loaders answer) while nothing is recorded in the
- *  app or when the engine's run fails — a question about an order never fails on the report's engine. */
-export const engineRows = () => engineTracker().catch(() => null);
+/** The Plan Tracker's rows exactly as the screen has them (app/tracker/page.tsx): the tracking engine's plans (D208);
+ *  none while nothing is recorded in the app. */
+export const screenRows = {
+  tr: async () => (await engineTracker())?.tr ?? [],
+  lv: async () => (await engineTracker())?.lv ?? [],
+};
 
 const uniq = (xs: readonly string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))];
 
@@ -57,7 +56,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
   async run(i, ctx) {
     const want = (mo: string, bom: string) => (i.mos ? i.mos.includes(mo) : true) && (i.bom ? bom.toUpperCase() === i.bom : true);
     if ((i.line ?? ctx.line ?? "TR") === "LV") {
-      const rows = ((await engineRows())?.lv ?? (await withLine("LV", () => getLvTracker()))).filter((r) => want(r.mo, r.bom));
+      const rows = (await screenRows.lv()).filter((r) => want(r.mo, r.bom));
       if (rows.length === 0) return { ok: true, text: "No LV order matches." };
       return {
         ok: true,
@@ -78,7 +77,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
         }))),
       };
     }
-    const rows = ((await engineRows())?.tr ?? (await withLine("TR", () => getMasterTracker()))).filter((r) => want(r.mo, r.bom));
+    const rows = (await screenRows.tr()).filter((r) => want(r.mo, r.bom));
     if (rows.length === 0) return { ok: true, text: "No transformer order matches (for panels, ask with line LV)." };
     return {
       ok: true,
