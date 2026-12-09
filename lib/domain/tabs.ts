@@ -71,7 +71,8 @@ export const TABS: TabDef[] = [
   { id: TRACKER_LV_TAB, label: "Plan Tracker — LV Panels", paths: ["/tracker"], line: "LV" },
   { id: TRACKER_LV_CLOSEOUT_TAB, label: "LV Plan Tracker — the Closed column", paths: [] },
   // the production report: the planning sheet's report tabs (Dashboard, Daily Report, Sources, Details…), computed by its engine
-  { id: "report.production", label: "Production report", paths: ["/report"] },
+  // the landing address first: "/report" alone was an old bookmark sent to "/" (308, kept by browsers)
+  { id: "report.production", label: "Production report", paths: ["/report/dashboard", "/report"] },
   { id: "handover", label: "Daily log", paths: ["/handover"] },
   // the management's daily production report (spec #130), a view of the Daily log page
   { id: "report.daily", label: "Daily production report", paths: ["/dashboards/daily"] },
@@ -168,7 +169,8 @@ export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?:
 /** Where to send someone whose screen is off: the first one they see, in
  *  the order the menu reads; null when every one is off. */
 export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
-  const order = ["tracker", TRACKER_LV_TAB, "material", "closeout", "handover", "shifts"];
+  // the Plan Tracker of the tracking engine first (Beda 09-12: the old count is off the menu)
+  const order = ["report.production", "tracker", TRACKER_LV_TAB, "material", "closeout", "handover", "shifts"];
   // a right with no screen of its own is never a place to land
   const pick = [...order.map((id) => TABS.find((t) => t.id === id)!), ...TABS].find((t) => !hidden.has(t.id) && t.paths.length > 0);
   if (!pick) return null;

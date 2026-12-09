@@ -8,7 +8,7 @@
 // which section, page and view an address is. The shell (components/AppNav)
 // draws it — the sidebar, the drawer, the bottom bar, the top bar, the search.
 
-import { LINE_LABEL, PRODUCT_LINES, hrefWithLine, type ProductLine } from "./lines";
+import { LINE_LABEL, hrefWithLine, type ProductLine } from "./lines";
 import { PLANNER_DATABASE, PLANNER_LIBRARY, PLANNER_PAGE, plannerHref, plannerSectionOf } from "./planning";
 import { UNLISTED_FLOOR_PAGES } from "./tabs";
 import type { SearchPage } from "./globalSearch";
@@ -143,22 +143,22 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
       open: a.canSee("/capacity"), on: under("/capacity") }),
   ];
 
-  // ---- Tracking. The Plan Tracker is a screen per line on one route, each switched on and off apart:
-  // with this line's off and the other's on, its link opens the other's.
-  const trackerTo = a.canSee("/tracker") ? "/tracker" : PRODUCT_LINES.map((l) => hrefWithLine("/tracker", l)).find(a.canSee) ?? null;
+  // ---- Tracking (Beda 09-12: "the old app, with these added, nothing more"). The numbers come from the tracking engine
+  // (the planning sheet's, lib/tracking): the plans and their summary are the Plan Tracker's views, the day's report is
+  // the Daily log's. Sources, Details and Pieces are not in the menu: a number or an MO opens them (and the Plan
+  // Tracker stays lit there). The screens of the old count (the old tracker, Record, Opening, Entries, the old daily
+  // report) are off the menu: one count only. Their routes and data stay.
   const reportOpen = a.canSee(REPORT_PAGE);
+  const rv = (id: ViewId, label?: string): ViewDraft => {
+    const v = VIEWS.find((x) => x.id === id)!;
+    return { href: `${REPORT_PAGE}/${id}`, label: label ?? v.label, full: v.full, icon: REPORT_ICON[id], title: v.about, open: reportOpen, on: under(`${REPORT_PAGE}/${id}`) };
+  };
   const trackingPages = [
-    page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") }),
-    // the production report (app cutover from the planning sheet, Beda 09-12): the sheet's report tabs, computed by its engine
-    page({ id: "report", label: "Production report", icon: "dailyReport", views: VIEWS.map((v) => ({
-      href: `${REPORT_PAGE}/${v.id}`, label: v.label, full: v.full, icon: REPORT_ICON[v.id], title: v.about, open: reportOpen, on: under(`${REPORT_PAGE}/${v.id}`),
-    })) }),
-    page({ id: "handover", label: "Daily log", icon: "dailyLog", views: [
-      { href: "/handover/desk", label: "Record", full: "Record production", icon: "dailyLog", title: "Record the day machine by machine, shift by shift — the app puts it on the open orders", open: a.isAdmin && a.canSee("/handover"), on: under("/handover/desk") },
-      { href: "/handover/opening", label: "Opening", full: "Opening balance", icon: "orders", title: "Where each open order stood when recording started", open: a.isAdmin && a.canSee("/handover"), on: under("/handover/opening") },
-      { href: "/handover", label: "Entries", full: "Daily log", icon: "dailyLog", title: "Every entry the floor recorded, as the tracker adds them up", open: a.canSee("/handover"), on: at.pathname === "/handover" },
-      { href: "/dashboards/daily", label: "Report", full: "Daily production report", icon: "dailyReport", title: "The management's daily report: every order of both lines, planned vs made, FG, status", open: a.canSee("/dashboards/daily"), on: under("/dashboards/daily") },
-    ] }),
+    // the sheet's Dashboard: a page of its own, the first the app opens on
+    page({ id: "dashboard", label: "Dashboard", icon: "rpDash", views: [rv("dashboard")] }),
+    page({ id: "tracker", label: "Plan Tracker", icon: "tracker", views: [rv("tx-plan", "TX"), rv("mb-plan", "MB"), rv("lv-plan", "LV"), rv("delayed"), rv("mtr")],
+      on: ["sources", "details", "pieces", "search"].some((id) => under(`${REPORT_PAGE}/${id}`)) }),
+    page({ id: "handover", label: "Daily log", icon: "dailyLog", views: [rv("daily", "Report"), rv("mo-items"), rv("gaps")] }),
     page({ id: "closing", label: "Closing", icon: "closing", views: [
       { href: "/closeout", label: "Waiting", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo)", open: a.canSee("/closeout"), on: under("/closeout") },
       { href: "/dashboards/closeout", label: "Closed", full: "Closed dashboard", icon: "closed", title: "What was closed on the ERP, day by day per product", open: a.canSee("/dashboards/closeout"), on: under("/dashboards/closeout") },
@@ -198,8 +198,9 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     if (view) q.set("view", view); else q.delete("view");
     return `/shifts${q.size ? `?${q}` : ""}`;
   };
-  const shiftsPage = page({ id: "shifts", label: "Shifts", icon: "shifts", title: "Who worked the day, on which shift, how long — and the day's machine stops", views: [
-    { href: shiftsHref(), label: "Attendance", full: "Daily attendance", icon: "attendance", title: "Who worked the day, on which shift, how long — the recorded days from its calendar icon", open: a.canSee("/shifts"), on: onShifts && !stops },
+  // the attendance and the machines' logs are the tracking engine's (Beda 09-12); the old per-worker attendance is off the menu
+  const shiftsPage = page({ id: "shifts", label: "Shifts", icon: "shifts", title: "Each department's attendance per shift, the machines' logs, and the machine stops", views: [
+    rv("attendance"), rv("machines"),
     { href: shiftsHref("downtime"), label: "Machine stops", full: "Machine stops", icon: "stops", title: "The day's machine stops and why", open: a.canSee("/shifts"), on: onShifts && stops },
   ] });
 

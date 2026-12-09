@@ -3637,6 +3637,8 @@ main table tbody tr.dm-why-row:hover { background-color: transparent; }
 .rp { --rp-tx: var(--viz-1); --rp-lv: var(--viz-2); --rp-mb: var(--viz-4); }
 .rp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
 .rp-bar select { height: 32px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--foreground); padding: 0 28px 0 10px; font-size: var(--fs-body); font-weight: 600; }
+.rp-search { margin-inline-start: auto; }
+.rp-search input { width: min(16rem, 60vw); height: 32px; }
 .rp-top { font-size: var(--fs-sm); color: var(--muted); }
 .rp-cards { display: grid; gap: var(--sp-3); }
 .rp-split { display: grid; gap: var(--sp-3); grid-template-columns: minmax(0, 1fr); align-items: start; }

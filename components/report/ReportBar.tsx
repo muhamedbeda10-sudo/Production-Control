@@ -33,6 +33,13 @@ export function ReportBar({ days, day, shift, shifts, wholeDay }: {
           ))}
         </nav>
       )}
+      {/* the report's search (the sheet's Search tab): MOs, BoMs, FGs, parts across every view */}
+      <form action="/report/search" className="rp-search" role="search">
+        <input type="hidden" name="day" value={day} />
+        <input type="hidden" name="shift" value={shift} />
+        <label className="sr-only" htmlFor="rp-q">Search the report</label>
+        <input id="rp-q" type="search" name="q" className="ctl" placeholder="Search MO, BoM, FG, part" defaultValue={path.endsWith("/search") ? params.get("q") ?? "" : ""} />
+      </form>
     </div>
   );
 }

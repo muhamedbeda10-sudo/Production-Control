@@ -54,7 +54,8 @@ const nextConfig: NextConfig = {
   skipTrailingSlashRedirect: true,
   async redirects() {
     return [
-      { source: "/report", destination: "/", permanent: true },
+      // the production report (Beda 09-12) opens on its Dashboard (temporary: an old 308 to "/" may sit in browsers)
+      { source: "/report", destination: "/report/dashboard", permanent: false },
       { source: "/consumables", destination: "/", permanent: true },
       { source: "/dashboards/consumables", destination: "/", permanent: true },
       { source: "/dashboards/material", destination: "/material", permanent: true },
