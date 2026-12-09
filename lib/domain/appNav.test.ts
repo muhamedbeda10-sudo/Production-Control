@@ -9,10 +9,10 @@ const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.i
 const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) => [s.id, s.pages.map((p) => p.label)]);
 
 describe("appNav: the approved map (spec #103)", () => {
-  it("offers the owner 13 pages in 6 sections (Capacity added, Beda 4 Dec 2026)", () => {
+  it("offers the owner 12 pages in 6 sections (Capacity added, Beda 4 Dec 2026; Daily log out, 9 Dec)", () => {
     expect(pagesOf(owner)).toEqual([
       ["planning", ["Orders", "Plans", "Machine plan", "Capacity"]],
-      ["tracking", ["Plan Tracker", "Daily log", "Closing", "Trace"]],
+      ["tracking", ["Plan Tracker", "Closing", "Trace"]],
       ["floor", ["Floor"]],
       ["material", ["Material"]],
       ["shifts", ["Shifts"]],
@@ -75,8 +75,8 @@ describe("appNav: what an account may open", () => {
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
     const nav = appNav({ ...owner, canSee: hiding("/closeout", "/trace") }, at("/tracker"));
     const tracking = nav.find((s) => s.id === "tracking")!;
-    expect(tracking.pages.map((p) => p.label)).toEqual(["Plan Tracker", "Daily log", "Closed dashboard"]);
-    expect(tracking.pages[2]).toMatchObject({ href: "/dashboards/closeout", views: [] });
+    expect(tracking.pages.map((p) => p.label)).toEqual(["Plan Tracker", "Closed dashboard"]);
+    expect(tracking.pages[1]).toMatchObject({ href: "/dashboards/closeout", views: [] });
   });
 
   it("opens the Plan Tracker on the line whose tracker the account sees", () => {
@@ -167,7 +167,8 @@ describe("navSearchPages: every page and view by a name of its own", () => {
   });
 
   it("says each one's section and lists none twice", () => {
-    expect(found.find((p) => p.label === "Daily log")?.group).toBe("Tracking");
+    expect(found.find((p) => p.label === "Plan Tracker")?.group).toBe("Tracking");
+    expect(found.some((p) => p.label === "Daily log")).toBe(false); // out of the app (Beda 09-12 16:04)
     expect(new Set(found.map((p) => p.href)).size).toBe(found.length);
   });
 

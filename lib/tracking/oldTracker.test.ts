@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
-import { lvTrackerRows, monthName, trTrackerRows } from "./oldTracker";
+import { attendanceDays, engineAttendance, lvTrackerRows, monthName, trTrackerRows } from "./oldTracker";
 import { planTable } from "./plans";
 
 // The old Plan Tracker filled by the engine (Beda 09-12 15:29): every order of the plans, with the plan's own numbers.
@@ -38,5 +38,36 @@ describe("old Plan Tracker rows from the engine", () => {
   it("names the plan's month as the old tracker does", () => {
     expect(monthName("Nov-2026")).toBe("November 2026");
     expect(monthName("")).toBeNull();
+  });
+});
+
+describe("old Plan Tracker: shot blast from the papers", () => {
+  it("SHB is the Log's shot blasting (never a copy of Paint); the core keeps its plan Paint", () => {
+    const rows = trTrackerRows(inp, out);
+    const sum = (it: "TN" | "TC" | "CB") => rows.reduce((t, r) => t + r.items[it].shp, 0);
+    const shot = (part: string) => inp.log.filter((r) => /^shot blast/i.test(String(r[2])) && r[5] === part && !String(r[8] ?? "").trim() && typeof r[0] === "number" && r[0] <= rd)
+      .reduce((t, r) => t + (r[6] as number), 0);
+    // put on orders, never more than was shot blasted
+    expect(sum("TN")).toBeGreaterThan(0);
+    expect(sum("TN")).toBeLessThanOrEqual(shot("Tank"));
+    expect(sum("TC")).toBeLessThanOrEqual(shot("Top Cover"));
+    expect(rows.some((r) => r.items.TN.paint > 0 && r.items.TN.shp !== r.items.TN.paint)).toBe(true);
+    for (const r of rows) {
+      expect(r.items.CF.shp).toBeGreaterThanOrEqual(r.items.CF.paint);
+      for (const it of ["TC", "TN", "CB"] as const) expect(r.items[it].shp).toBeLessThanOrEqual(r.required);
+    }
+  });
+
+});
+
+describe("old Shifts screen: attendance from the engine", () => {
+  it("both lines' departments as the engine's Daily Report counts them, own rows marked", () => {
+    const day = ENG.logDays(inp)[1], o = ENG.computeAll({ ...inp, rd: day, shift: "Shift: Day + Night" });
+    const g = engineAttendance({ ...inp, rd: day }, o, day);
+    expect(g.map((x) => x.line)).toEqual(["TR", "LV"]);
+    expect(g[0].rows.find((r) => r.dept === "Welding TX")).toMatchObject({ total: 35, present: 33, absent: 0, overtime: 25, recorded: true });
+    expect(g[0].rows.reduce((t, r) => t + r.present, 0)).toBe(90);
+    expect(g[1].rows.reduce((t, r) => t + r.present, 0)).toBe(102);
+    expect(attendanceDays(inp).size).toBeGreaterThan(0);
   });
 });

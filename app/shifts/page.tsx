@@ -17,6 +17,10 @@ import { ShiftDaysStrip } from "@/components/ShiftDaysStrip";
 import { shiftCoverage } from "@/lib/domain/shiftCoverage";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { parseRosterFilter, rosterDepts } from "@/lib/domain/roster";
+import { ROSTER_DEPT_LINE } from "@/lib/domain/shifts";
+import { engineShifts } from "@/lib/server/tracking";
+import { ATT_ROSTER } from "@/lib/tracking/oldTracker";
+import { EngineAttendance } from "@/components/EngineAttendance";
 
 export const metadata = { title: "Shifts — ATC" };
 export const dynamic = "force-dynamic";
@@ -39,7 +43,17 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   const filter = parseRosterFilter(sp.sec);
 
   const depts = rosterDepts(filter);
-  const [data, history, downtime] = await Promise.all([getDeptAttendanceDay(day), getShiftHistory(depts), getDowntimeDay(day)]);
+  const [data, history, downtime, eng] = await Promise.all([getDeptAttendanceDay(day), getShiftHistory(depts), getDowntimeDay(day), engineShifts(day).catch(() => null)]);
+  // attendance recorded through Read papers (the engine's count, Beda 09-12) shows in the old table, read only; a day
+  // with no paper of its own keeps the old screen
+  const lines = new Set(depts.map((d) => ROSTER_DEPT_LINE[d]));
+  const engGroups = (eng?.groups ?? [])
+    .filter((g) => lines.has(g.line))
+    .map((g) => ({ ...g, rows: g.rows.filter((r) => { const d = ATT_ROSTER[r.dept.toLowerCase()]; return !d || depts.includes(d); }) }))
+    .filter((g) => g.rows.length);
+  // per line: a line with a paper of the day shows the engine's table; the other line keeps the old, typed one
+  const engShown = engGroups.filter((g) => g.rows.some((r) => r.recorded));
+  const typedDepts = depts.filter((d) => !engShown.some((g) => g.line === ROSTER_DEPT_LINE[d]));
   const scopedDowntime = { ...downtime, rows: downtime.rows.filter((r) => depts.some((d) => d === r.dept)), machines: downtime.machines.filter((m) => depts.some((d) => d === m.dept)) };
   const editableDepts = ROSTER_DEPTS.filter((d) => hasPerm(me, shiftPermKey(d)));
   // the last 30 days at a glance: the departments with people in the line or
@@ -47,7 +61,9 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   const staffedDepts = depts.filter((d) => data.rows.some((r) => r.dept === d && (r.listed > 0 || r.source)));
   const coverage = shiftCoverage({
     todayISO: today, days: 30, expected: staffedDepts,
-    recordedByDay: new Map(history.map((h) => [h.dateISO, new Set(h.depts ?? [])])),
+    recordedByDay: new Map([...new Set([...history.map((h) => h.dateISO), ...(eng?.days.keys() ?? [])])].map((iso) => [
+      iso, new Set([...(history.find((h) => h.dateISO === iso)?.depts ?? []), ...(eng?.days.get(iso) ?? [])]),
+    ])),
   });
 
   return (
@@ -62,7 +78,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
             period={
               <UrlDateSlicer
                 inline encoding="day" mode="day" from={day} to={day} min={[addDaysISO(today, -60), day].sort()[0]} max={today} today={today}
-                presets={["today", "yesterday"]} marks={history.map((h) => h.dateISO)}
+                presets={["today", "yesterday"]} marks={[...new Set([...history.map((h) => h.dateISO), ...(eng?.days.keys() ?? [])])]}
               />
             }
           />
@@ -72,7 +88,10 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         today={today}
         attendance={
           /* keyed on the day so the draft starts fresh on every navigation */
-          <DeptAttendance key={day} data={data} editableDepts={editableDepts} depts={depts} />
+          <div className="space-y-4">
+            {engShown.length > 0 && <EngineAttendance groups={engShown} hrs={data.shiftHours} />}
+            {(typedDepts.length > 0 || engShown.length === 0) && <DeptAttendance key={day} data={data} editableDepts={editableDepts.filter((d) => typedDepts.includes(d))} depts={typedDepts} />}
+          </div>
         }
         downtime={<ShiftDowntime key={`${day}:${filter}`} data={scopedDowntime} editableDepts={editableDepts.filter((d) => depts.includes(d))} />}
         history={history}
