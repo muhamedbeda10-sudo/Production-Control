@@ -2,13 +2,15 @@ import type { ParsedCell, ReportCard } from "@/lib/tracking/views";
 import { ReportLink } from "./ReportLink";
 
 /** Where a link of this report leads, and where its popup is read. */
-export interface LinkCtx { day: string; shift: string }
+/** The day + shift the report shows, and `v` the version of its data (TrackMeta.importedAt): a popup read before a
+ *  record is not shown after it. */
+export interface LinkCtx { day: string; shift: string; v: string }
 
 export function linkHref(c: NonNullable<ParsedCell["link"]>, ctx: LinkCtx): string {
   return `/report/${c.view}?${new URLSearchParams({ day: ctx.day, shift: ctx.shift, at: `${c.from}-${c.to}` })}`;
 }
-const noteHref = (c: NonNullable<ParsedCell["link"]>, ctx: LinkCtx) =>
-  c.view === "sources" || c.view === "details" ? `/api/report/note?${new URLSearchParams({ day: ctx.day, shift: ctx.shift, gid: String(c.gid), k: String(c.from) })}` : null;
+export const noteHref = (c: { view: string; gid: number; from: number }, ctx: LinkCtx) =>
+  c.view === "sources" || c.view === "details" ? `/api/report/note?${new URLSearchParams({ day: ctx.day, shift: ctx.shift, gid: String(c.gid), k: String(c.from), v: ctx.v })}` : null;
 
 function CellView({ c, ctx }: { c: ParsedCell; ctx: LinkCtx }) {
   if (!c.link) return <>{c.text}</>;

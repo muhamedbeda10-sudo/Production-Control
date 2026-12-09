@@ -16,6 +16,7 @@ export function ReportLink({ href, note, children }: { href: string; note: strin
   const [text, setText] = useState<string | null>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | "sheet" | null>(null);
   const timer = useRef<number | null>(null);
+  const hovering = useRef(false); // the mouse is still on the number when its popup text arrives
   const ref = useRef<HTMLAnchorElement>(null);
 
   const load = async () => {
@@ -23,12 +24,13 @@ export function ReportLink({ href, note, children }: { href: string; note: strin
     if (cache.has(note)) return cache.get(note)!;
     try {
       const r = await fetch(note, { cache: "no-store" });
-      const t = r.ok ? ((await r.json()) as { text?: string }).text ?? "" : "";
+      if (!r.ok) return ""; // a failed read is tried again on the next hover
+      const t = ((await r.json()) as { text?: string }).text ?? "";
       cache.set(note, t);
       return t;
     } catch { return ""; }
   };
-  const close = () => { if (timer.current) window.clearTimeout(timer.current); setPos(null); };
+  const close = () => { hovering.current = false; if (timer.current) window.clearTimeout(timer.current); setPos(null); };
   useEffect(() => {
     if (pos !== "sheet") return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
@@ -45,10 +47,11 @@ export function ReportLink({ href, note, children }: { href: string; note: strin
         className="rp-link"
         onPointerEnter={(e) => {
           if (e.pointerType !== "mouse") return;
+          hovering.current = true;
           timer.current = window.setTimeout(async () => {
             const t = await load();
             const b = ref.current?.getBoundingClientRect();
-            if (!t || !b) return;
+            if (!t || !b || !hovering.current) return;
             setText(t);
             const x = Math.min(b.left, window.innerWidth - 432), below = b.bottom + 6;
             setPos({ x: Math.max(12, x), y: below + 320 > window.innerHeight ? Math.max(12, b.top - 6 - 320) : below });

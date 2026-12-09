@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/db";
-import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
+import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { priorImports, sha256Hex } from "@/lib/server/importFiles";
@@ -10,7 +10,7 @@ import { AI_DENY_TEXT, NO_TOKENS, addTokens, costUsd, type AiTokens } from "@/li
 import { factoryDayISO } from "@/lib/domain/dates";
 import { canSeePath } from "@/lib/domain/tabs";
 import { photoReadFailure, photoReadOutput } from "@/lib/domain/photoOutput";
-import { alreadyIn, attCells, cleanRead, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
+import { INTAKE_PERM, alreadyIn, attCells, cleanRead, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
 
 // The production report's AI intake (Beda 09-12): the papers uploaded (photos, Excel files, PDFs) are read by the AI
 // into production (Log) and attendance rows, in the sheet's own columns and lists. This route only READS: the person
@@ -51,7 +51,7 @@ function sheetText(name: string, bytes: Buffer): string {
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return fail(401, "You are not logged in: refresh the page.");
-  if (!canSeePath(hiddenTabsOf(user), "/report")) return fail(403, "The production report is not among your screens.");
+  if (!canSeePath(hiddenTabsOf(user), "/report") || !hasPerm(user, INTAKE_PERM)) return fail(403, "Recording papers on the production report is not among your rights.");
   if (!aiImportsOn()) return fail(403, AI_IMPORTS_OFF);
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "The files are too large: send fewer at once.");
 

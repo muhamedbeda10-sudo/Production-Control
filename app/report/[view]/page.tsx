@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { guardTab } from "@/lib/server/auth";
+import { getCurrentUser, guardTab, hasPerm } from "@/lib/server/auth";
 import { reportFor } from "@/lib/server/tracking";
 import { SHIFTS, VIEW, dayLabel, detailsIndex, isViewId, isoOf, parseAt, searchViews, viewCards, viewRows, type ViewDef } from "@/lib/tracking/views";
 import type { Grid, TrackInputs, TrackOutput } from "@/lib/tracking/engine";
@@ -11,6 +11,7 @@ import { ReportDashboard } from "@/components/report/ReportDashboard";
 import { ScrollToHit } from "@/components/report/ReportLink";
 import { PlanView } from "@/components/report/PlanView";
 import { planTable } from "@/lib/tracking/plans";
+import { INTAKE_PERM } from "@/lib/tracking/intake";
 import { ReportIntake } from "@/components/report/ReportIntake";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { apiKeyOf } from "@/lib/server/ai/access";
@@ -45,11 +46,13 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     );
   }
   const day = rep.rd !== null ? isoOf(rep.rd) : "";
-  const ctx: LinkCtx = { day, shift: rep.shift.id };
+  const ctx: LinkCtx = { day, shift: rep.shift.id, v: String(rep.importedAt.getTime()) };
   const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayLabel(d) }));
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayLabel(rep.rd) });
   const { top } = viewRows(rep.out, view, rep.inp);
   const taken = rep.importedAt.toISOString().slice(0, 16).replace("T", " ");
+  const user = await getCurrentUser();
+  const mayRecord = !!user && hasPerm(user, INTAKE_PERM);
   const aiOn = aiImportsOn() && !!apiKeyOf();
   const aiOff = !aiImportsOn() ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app.";
 
@@ -58,7 +61,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       <PageHead title={def.full} sub={def.about} actions={
         <div className="flex flex-wrap items-center gap-2">
           <span className="rp-top" title="When the report's data last changed (taken from the sheet, or recorded here)">Updated {taken} UTC</span>
-          <ReportIntake enabled={aiOn} offReason={aiOff} todayISO={factoryDayISO(new Date())} />
+          {mayRecord && <ReportIntake enabled={aiOn} offReason={aiOff} todayISO={factoryDayISO(new Date())} />}
         </div>
       }>
         <ReportBar days={days} day={day} shift={rep.shift.id} shifts={SHIFTS} wholeDay={def.wholeDay} />

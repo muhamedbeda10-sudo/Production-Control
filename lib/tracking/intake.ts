@@ -6,6 +6,10 @@
 import type { Cell, TrackInputs } from "./engine";
 import { isoOf, serialOf } from "./views";
 
+/** Who may read papers into the report and record them: a key outside the rights catalog, so an admin's right only
+ *  (lib/server/auth.ts hasPerm) until supervisors are given it. */
+export const INTAKE_PERM = "report.record";
+
 /** App-recorded rows are numbered from here, after every row the sheet can have (TrackRow.rowNo). */
 export const APP_ROW0 = 1_000_000;
 export const SHIFT_NAMES = ["Day", "Night"] as const;
@@ -53,7 +57,7 @@ export interface LogDraft {
   bom: string;
   note: string;
   sure: boolean;
-  file: number; // which uploaded file it came from
+  file: number; // which uploaded file it came from (-1: added by hand in the review)
 }
 
 /** An attendance row as read and as the review edits it (an Attendance row of the sheet). */
@@ -270,7 +274,7 @@ export function attIssues(r: AttDraft, v: IntakeVocab, todayISO: string): { bloc
   return { block, warn };
 }
 
-const tail = (note: string, from: string, sure: boolean) => [note, `read by AI from ${from}`, sure ? "" : "conf Low"].filter(Boolean).join(" · ");
+const tail = (note: string, from: string, sure: boolean) => [note, from ? `read by AI from ${from}` : "typed in the app", sure ? "" : "conf Low"].filter(Boolean).join(" · ");
 
 /** The Log row (the sheet's columns A:K) a checked production row is recorded as. */
 export function logCells(r: LogDraft, from: string): Cell[] {
@@ -282,14 +286,18 @@ export function attCells(r: AttDraft, from: string): Cell[] {
   return [serialOf(r.date) ?? "", r.shift, r.dept, ...ATT_NUMS.map((k) => r[k] ?? ""), tail(r.note, from, r.sure)];
 }
 
-const keyOf = (cells: readonly Cell[], n: number) => cells.slice(0, n).map((c) => String(c ?? "").trim().toLowerCase()).join("|");
+const keyOf = (cells: readonly Cell[], n: number) => cells.slice(0, n).map((c, i) => (i === 0 && typeof c === "number" ? String(Math.floor(c)) : String(c ?? "").trim().toLowerCase())).join("|");
 const LOG_KEY = 7; // date, shift, stage, machine, FG, part, qty
 const ATT_KEY = 3; // date, shift, department
 
-/** Which rows the inputs already hold: the same production line (day, shift, stage, machine, FG, part, qty), or the
- *  same department's attendance on that day + shift. A paper read twice is caught here before it is counted twice. */
+/** Which rows the inputs already hold, or an earlier row of the same batch: the same production line (day, shift,
+ *  stage, machine, FG, part, qty), or the same department's attendance on that day + shift. A paper read twice (or sent
+ *  as a photo and a PDF together) is caught here before it is counted twice. */
 export function alreadyIn(inp: TrackInputs, log: readonly Cell[][], att: readonly Cell[][]): { log: boolean[]; att: boolean[] } {
-  const hasLog = new Set(inp.log.map((r) => keyOf(r, LOG_KEY)));
-  const hasAtt = new Set(inp.att.map((r) => keyOf(r, ATT_KEY)));
-  return { log: log.map((c) => hasLog.has(keyOf(c, LOG_KEY))), att: att.map((c) => hasAtt.has(keyOf(c, ATT_KEY))) };
+  const seen = (held: readonly Cell[][], n: number) => {
+    const has = new Set(held.map((r) => keyOf(r, n)));
+    return (c: readonly Cell[]) => { const k = keyOf(c, n); const d = has.has(k); has.add(k); return d; };
+  };
+  const l = seen(inp.log, LOG_KEY), a = seen(inp.att, ATT_KEY);
+  return { log: log.map(l), att: att.map(a) };
 }

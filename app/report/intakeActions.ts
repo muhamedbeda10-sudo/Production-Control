@@ -1,13 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
+import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
 import { appendAppRows, trackingReport } from "@/lib/server/tracking";
 import { noteImport } from "@/lib/server/importFiles";
 import { canSeePath } from "@/lib/domain/tabs";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { isSha256 } from "@/lib/domain/importGuard";
-import { alreadyIn, attCells, attIssues, intakeVocab, logCells, logIssues, type AttDraft, type LogDraft } from "@/lib/tracking/intake";
+import { INTAKE_PERM, alreadyIn, attCells, attIssues, intakeVocab, logCells, logIssues, type AttDraft, type LogDraft } from "@/lib/tracking/intake";
 
 // Confirm on the production report's AI review (components/report/ReportIntake.tsx): the rows the person checked are
 // recorded as Log / Attendance rows of the engine's inputs (TrackRow, origin "app"), and every report screen is
@@ -28,7 +28,7 @@ export async function recordIntake(input: {
 }): Promise<IntakeResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not logged in: refresh the page." };
-  if (!canSeePath(hiddenTabsOf(user), "/report")) return { ok: false, error: "The production report is not among your screens." };
+  if (!canSeePath(hiddenTabsOf(user), "/report") || !hasPerm(user, INTAKE_PERM)) return { ok: false, error: "Recording papers on the production report is not among your rights." };
   const log = Array.isArray(input.log) ? input.log : [], att = Array.isArray(input.att) ? input.att : [];
   if (log.length + att.length === 0) return { ok: false, error: "Nothing to record." };
   if (log.length + att.length > MAX_ROWS) return { ok: false, error: `At most ${MAX_ROWS} rows at once.` };
@@ -42,8 +42,8 @@ export async function recordIntake(input: {
   ];
   if (bad.length) return { ok: false, error: `Fix these first: ${bad.slice(0, 5).join("; ")}${bad.length > 5 ? ` (+${bad.length - 5} more)` : ""}.` };
 
-  const files = (Array.isArray(input.files) ? input.files : []).filter((f) => f && isSha256(f.sha256));
-  const nameOf = (i: number) => files[i]?.name || "an uploaded file";
+  const files = Array.isArray(input.files) ? input.files : [];
+  const nameOf = (i: number) => (i < 0 ? "" : String(files[i]?.name ?? "") || "an uploaded file");
   const logRows = log.map((r) => logCells(r, nameOf(r.file)));
   const attRows = att.map((r) => attCells(r, nameOf(r.file)));
   const dup = alreadyIn(rep.inp, logRows, attRows);
@@ -53,18 +53,20 @@ export async function recordIntake(input: {
   }
 
   const by = user.name ?? user.email ?? null;
-  const saved = await appendAppRows({ log: logRows, att: attRows }, by, files.map((f) => f.name).join(", ") || "upload");
+  const saved = await appendAppRows({ log: logRows, att: attRows }, by, files.map((f) => f?.name).filter(Boolean).join(", ") || "typed in the review");
   const days = [...new Set([...log, ...att].map((r) => r.date))].sort();
-  await Promise.all(files.map((f, i) => noteImport({
+  const linesOf = (i: number) => log.filter((r) => r.file === i).length + att.filter((r) => r.file === i).length;
+  // a file is kept as read only when rows of it were recorded (a file the AI could not read can be sent again)
+  await Promise.all(files.map((f, i) => (f && isSha256(f.sha256) && linesOf(i) > 0 ? noteImport({
     kind: "report",
     file: { sha256: f.sha256, name: String(f.name).slice(0, 200), size: Number(f.size) || 0, importId: null },
     own: [],
     line: null,
     about: `Production report ${days.join(", ")}`,
-    lines: log.filter((r) => r.file === i).length + att.filter((r) => r.file === i).length,
+    lines: linesOf(i),
     again: (dupLog.length + dupAtt.length) > 0,
     user: { id: user.id, name: user.name ?? null },
-  })));
+  }) : null)));
   revalidatePath("/report", "layout");
   return { ok: true, ...saved };
 }

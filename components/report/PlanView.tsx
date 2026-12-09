@@ -1,7 +1,7 @@
 import type { Cell } from "@/lib/tracking/engine";
 import type { PlanTable } from "@/lib/tracking/plans";
 import { VIEW, parseCell, viewCards } from "@/lib/tracking/views";
-import { ReportCardView, linkHref, type LinkCtx } from "./ReportCards";
+import { ReportCardView, linkHref, noteHref, type LinkCtx } from "./ReportCards";
 import { ReportLink } from "./ReportLink";
 
 // A plan tab of the sheet (TX / MB / LV Plan): every order on one row, the done cells shaded against the plan qty
@@ -64,7 +64,7 @@ export function PlanView({ t, ctx }: { t: PlanTable; ctx: LinkCtx }) {
                       const cls = [p.num ? "rp-num" : "", p.text.length > 42 ? "rp-wrap" : ""].filter(Boolean).join(" ") || undefined;
                       return (
                         <td key={c} className={cls} style={bg ? { background: bg } : undefined}>
-                          {p.link ? <ReportLink href={linkHref(p.link, ctx)} note={`/api/report/note?${new URLSearchParams({ day: ctx.day, shift: ctx.shift, gid: String(p.link.gid), k: String(p.link.from) })}`}>{p.text}</ReportLink> : p.text}
+                          {p.link ? <ReportLink href={linkHref(p.link, ctx)} note={noteHref(p.link, ctx)}>{p.text}</ReportLink> : p.text}
                         </td>
                       );
                     })}

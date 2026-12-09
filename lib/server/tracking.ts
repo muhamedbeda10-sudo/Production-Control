@@ -43,6 +43,8 @@ export async function appendAppRows(add: { log: Cell[][]; att: Cell[][] }, by: s
   if (!add.log.length && !add.att.length) return { log: 0, att: 0 };
   const now = new Date();
   await prisma.$transaction(async (tx) => {
+    // one record at a time: two Confirms at once would both take the same next row numbers
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(7381001)`;
     for (const tab of ["log", "att"] as const) {
       const cells = add[tab];
       if (!cells.length) continue;

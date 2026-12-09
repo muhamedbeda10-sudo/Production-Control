@@ -61,8 +61,8 @@ async function payloadOf(f: File) {
   return { name: f.name, type: isPhoto ? "image/jpeg" : f.type, data: isPhoto ? await photoJpeg(f) : base64Of(buf), sha256, size: f.size };
 }
 
-const blankLog = (date: string, shift: ShiftName | ""): LogDraft => ({ date, shift, stage: "", machine: "", fg: "", part: "", qty: null, partsNo: "", mo: "", bom: "", note: "", sure: true, file: 0 });
-const blankAtt = (date: string, shift: ShiftName | ""): AttDraft => ({ date, shift, dept: "", present: null, absent: null, vacation: null, rental: null, overtime: null, leadman: null, note: "", sure: true, file: 0 });
+const blankLog = (date: string, shift: ShiftName | ""): LogDraft => ({ date, shift, stage: "", machine: "", fg: "", part: "", qty: null, partsNo: "", mo: "", bom: "", note: "", sure: true, file: -1 });
+const blankAtt = (date: string, shift: ShiftName | ""): AttDraft => ({ date, shift, dept: "", present: null, absent: null, vacation: null, rental: null, overtime: null, leadman: null, note: "", sure: true, file: -1 });
 const numIn = (v: string): number | null => (v.trim() === "" ? null : Number(v));
 
 function Check({ block, warn, dup }: { block: string[]; warn: string[]; dup: boolean }) {
@@ -149,7 +149,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
 
   const setL = (k: number, p: Partial<LogDraft>) => setLog((xs) => xs.map((r) => (r.key === k ? { ...r, ...p, sure: true, dup: false } : r)));
   const setA = (k: number, p: Partial<AttDraft>) => setAtt((xs) => xs.map((r) => (r.key === k ? { ...r, ...p, sure: true, dup: false } : r)));
-  const fileName = (i: number) => (answer && answer.files.length > 1 ? answer.files[i]?.name ?? "" : "");
+  const fileName = (i: number) => (i < 0 ? "added by hand" : answer && answer.files.length > 1 ? answer.files[i]?.name ?? "" : "");
 
   return (
     <>
