@@ -1,0 +1,32 @@
+// Takes the tracking engine's inputs into the app's database (app cutover from the planning sheet, S1):
+//   npx tsx scripts/tracking-sync.ts --sheet            read the planning sheet now (needs GOOGLE_SA_KEY)
+//   npx tsx scripts/tracking-sync.ts --file inp.json[.gz] an inputs file (the shape of Code.gs readInputs_)
+// The inputs replace the ones before; the engine then runs once and prints the report day's summary.
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { prisma } from "../lib/db";
+import { ENG, type TrackInputs } from "../lib/tracking/engine";
+import { toRows } from "../lib/tracking/inputs";
+
+async function main() {
+  const [flag, path] = process.argv.slice(2);
+  let inp: TrackInputs;
+  if (flag === "--file" && path) {
+    const buf = readFileSync(path);
+    inp = JSON.parse((path.endsWith(".gz") ? gunzipSync(buf) : buf).toString("utf8"));
+  } else if (flag === "--sheet") {
+    const { readSheetInputs } = await import("../lib/server/tracking");
+    inp = await readSheetInputs();
+  } else {
+    console.error("usage: tsx scripts/tracking-sync.ts --sheet | --file <inputs.json[.gz]>");
+    process.exit(1);
+  }
+  const { rows } = toRows(inp);
+  const { saveInputs } = await import("../lib/server/tracking");
+  await saveInputs(inp, flag === "--sheet" ? "sheet" : "file", "tracking-sync");
+  const out = ENG.computeAll(inp);
+  console.log(`${rows.length} rows taken (engine ${ENG.VER}); report day ${inp.rd}, ${inp.shift}`);
+  console.log("summary (open, completed, in progress, delayed, qty, done, ach):", JSON.stringify(out.dr.summary));
+}
+
+main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); }).finally(() => prisma.$disconnect());

@@ -1,0 +1,122 @@
+import "server-only";
+import { createSign } from "node:crypto";
+import { prisma } from "@/lib/db";
+import { ENG, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
+import { fromRows, toRows, type InputRow, type InputTab } from "@/lib/tracking/inputs";
+import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
+
+// The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
+// The inputs are taken whole from the sheet (or an inputs file) and replace the ones before: the sheet stays the
+// place they are typed until the app's own recording takes over (S4).
+
+/** The planning sheet (Google Sheets id). */
+export const PLANNING_SHEET = process.env.PLANNING_SHEET_ID ?? "19lcGOLgDNhf7TnLhKJZJ-W0G_84zOhzo7qelKZ1jmTs";
+const API = "https://sheets.googleapis.com/v4/spreadsheets";
+const CHUNK = 1000;
+
+/** Replaces the inputs in force with these, in one transaction. */
+export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by: string | null): Promise<{ rows: number }> {
+  const { meta, rows } = toRows(inp);
+  await prisma.$transaction(async (tx) => {
+    await tx.trackRow.deleteMany({});
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      await tx.trackRow.createMany({ data: rows.slice(i, i + CHUNK).map((r) => ({ tab: r.tab, rowNo: r.rowNo, cells: r.cells })) });
+    }
+    const m = { rd: meta.rd === "" ? null : meta.rd, shift: meta.shift, mtrError: meta.mtrError, source, rows: rows.length, engineVer: ENG.VER, importedAt: new Date(), importedBy: by };
+    await tx.trackMeta.upsert({ where: { id: 1 }, create: { id: 1, ...m }, update: m });
+  }, { timeout: 120_000 });
+  cache = null;
+  return { rows: rows.length };
+}
+
+/** The inputs in force, or null when none were taken yet. */
+export async function loadInputs(): Promise<{ inp: TrackInputs; importedAt: Date } | null> {
+  const meta = await prisma.trackMeta.findUnique({ where: { id: 1 } });
+  if (!meta) return null;
+  const rows = await prisma.trackRow.findMany({ select: { tab: true, rowNo: true, cells: true } });
+  const inp = fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows as unknown as InputRow[]);
+  return { inp, importedAt: meta.importedAt };
+}
+
+// The engine's result for the inputs in force and one report day + shift (a run takes about half a second):
+// the last few kept, dropped when the inputs change.
+let cache: { at: number; runs: Map<string, TrackOutput> } | null = null;
+const KEEP = 12;
+
+/** Every view of the report for a day and shift (default: the ones the inputs were taken with). */
+export async function trackingReport(opts: { rd?: number; shift?: string } = {}): Promise<{ out: TrackOutput; inp: TrackInputs; importedAt: Date } | null> {
+  const got = await loadInputs();
+  if (!got) return null;
+  const inp: TrackInputs = { ...got.inp, ...(opts.rd !== undefined ? { rd: opts.rd } : {}), ...(opts.shift ? { shift: opts.shift } : {}) };
+  const at = got.importedAt.getTime();
+  if (!cache || cache.at !== at) cache = { at, runs: new Map() };
+  const key = `${inp.rd}|${inp.shift}`;
+  let out = cache.runs.get(key);
+  if (!out) {
+    out = ENG.computeAll(inp);
+    cache.runs.set(key, out);
+    if (cache.runs.size > KEEP) cache.runs.delete(cache.runs.keys().next().value as string);
+  }
+  return { out, inp, importedAt: got.importedAt };
+}
+
+// ---------- reading the planning sheet (a Google service account, key in GOOGLE_SA_KEY) ----------
+
+interface SaKey { client_email: string; private_key: string }
+function saKey(): SaKey {
+  const raw = process.env.GOOGLE_SA_KEY;
+  if (!raw) throw new Error("GOOGLE_SA_KEY is not set: the app cannot read the planning sheet.");
+  const text = raw.trim().startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8");
+  const k = JSON.parse(text) as SaKey;
+  if (!k.client_email || !k.private_key) throw new Error("GOOGLE_SA_KEY is not a service-account key.");
+  return k;
+}
+
+async function accessToken(): Promise<string> {
+  const k = saKey();
+  const now = Math.floor(Date.now() / 1000);
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const head = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iss: k.client_email, scope: "https://www.googleapis.com/auth/spreadsheets.readonly", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;
+  const sig = createSign("RSA-SHA256").update(head).sign(k.private_key, "base64url");
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${head}.${sig}` }),
+  });
+  if (!r.ok) throw new Error(`Google sign-in failed (${r.status}).`);
+  return ((await r.json()) as { access_token: string }).access_token;
+}
+
+async function get<T>(url: string, token: string): Promise<T> {
+  const r = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  if (!r.ok) throw new Error(`Reading the planning sheet failed (${r.status}): is it shared with the service account?`);
+  return (await r.json()) as T;
+}
+
+type ValueRanges = { valueRanges: { values?: unknown[][] }[] };
+const batch = (token: string, ranges: string[], render: "UNFORMATTED_VALUE" | "FORMATTED_VALUE") =>
+  get<ValueRanges>(`${API}/${PLANNING_SHEET}/values:batchGet?${new URLSearchParams([...ranges.map((r) => ["ranges", r]), ["valueRenderOption", render], ["dateTimeRenderOption", "SERIAL_NUMBER"]])}`, token)
+    .then((d) => d.valueRanges.map((v) => v.values ?? []));
+
+/** The engine's inputs read from the planning sheet now (Code.gs readInputs_). */
+export async function readSheetInputs(): Promise<TrackInputs> {
+  const token = await accessToken();
+  const info = await get<{ sheets: { properties: { title: string } }[] }>(`${API}/${PLANNING_SHEET}?fields=sheets.properties.title`, token);
+  const have = new Set(info.sheets.map((s) => s.properties.title));
+  const ranges = INPUT_RANGES.filter((r) => have.has(r.tab));
+  const a1 = ranges.map(a1Of);
+  const [raw, shown, meta, metaShown] = await Promise.all([
+    batch(token, a1, "UNFORMATTED_VALUE"),
+    batch(token, a1, "FORMATTED_VALUE"),
+    batch(token, [META_CELLS.rd, META_CELLS.mtrA1], "UNFORMATTED_VALUE"),
+    batch(token, [META_CELLS.shift], "FORMATTED_VALUE"),
+  ]);
+  const tabs = Object.fromEntries(ranges.map((r, i) => [r.key, { raw: raw[i], shown: shown[i] }]));
+  return inputsFromSheet(tabs, { rd: meta[0]?.[0]?.[0], shift: metaShown[0]?.[0]?.[0], mtrA1: meta[1]?.[0]?.[0] });
+}
+
+/** How many rows each input holds now (for the sync's report). */
+export async function inputCounts(): Promise<Partial<Record<InputTab, number>>> {
+  const g = await prisma.trackRow.groupBy({ by: ["tab"], _count: { _all: true } });
+  return Object.fromEntries(g.map((x) => [x.tab, x._count._all]));
+}
