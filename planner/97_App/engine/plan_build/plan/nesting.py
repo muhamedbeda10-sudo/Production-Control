@@ -459,7 +459,7 @@ def _kit_search(lib, d, R, SW, SH, edge, base_sheets, short, err, engine=None):
 def _repeat(lib, d, R, SW, SH, edge, bins):
     """D072 nest_mode: the hybrid layout `bins` vs the unit-repeat layouts of the block (_kit_search: fixed K of
     unit_repeat_1 / _2, or D163 the kit size searched; hybrid_repeat weighs every layout nested, nest_modes.search_opts;
-    D180 + D209 repeat_first keeps the hybrid when it is no worse on sheets and programs and better on one, nest_modes.choose).
+    D180 + D209 repeat_first takes the hybrid when it dominates the repeat, nest_modes.dominates).
     -> (chosen bins, choice dict for nest_blocks.csv)."""
     short = NSET['cut_path'] == 'short'
     base = _measure('hybrid', bins, R, lib, short); err = []
