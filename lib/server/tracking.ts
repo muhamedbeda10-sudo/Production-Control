@@ -8,7 +8,8 @@ import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracki
 import { APP_ROW0 } from "@/lib/tracking/intake";
 import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
-import { serialOf, shiftOf } from "@/lib/tracking/views";
+import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
+import { reportBook, type BookRun } from "@/lib/tracking/excelReport";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
 // The inputs are taken whole from the sheet (or an inputs file) and replace the sheet's rows before; rows recorded in
@@ -194,4 +195,42 @@ export async function reportFor(day?: string | null, shift?: string | null) {
   const sh = shiftOf(shift);
   const r = runOf(held, { ...(rd !== null ? { rd } : {}), shift: sh.engine });
   return { out: await r.out, inp: r.inp, rd, shift: sh, days: held.days, importedAt: new Date(held.at) };
+}
+
+// ---------- the report file (Excel), as the sheet's (Beda 09-12 13:07; the button is on the Dashboard, card 13:37) ----------
+
+const TEMPLATE = path.join(process.cwd(), "data/tracking/report-template.xlsx");
+/** Older days of the month stop being added after this (each day = three runs of about half a second). */
+const BOOK_BUDGET_MS = 90_000;
+let book: { at: number; got: Promise<{ name: string; bytes: Uint8Array }> } | null = null;
+
+/** The report file of the newest recorded day: every recorded day of its month x every shift (made once per change
+ *  of the inputs, then served from memory). Null when there are no inputs. */
+export async function reportWorkbook(): Promise<{ name: string; bytes: Uint8Array } | null> {
+  const held = await inputsInForce();
+  if (!held) return null;
+  if (book?.at !== held.at) {
+    const got = makeBook(held);
+    book = { at: held.at, got };
+    got.catch(() => { if (book?.got === got) book = null; });
+  }
+  return book.got;
+}
+
+async function makeBook(held: Held): Promise<{ name: string; bytes: Uint8Array }> {
+  const rd = held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : null);
+  if (rd === null) throw new Error("No recorded day to put in the report file.");
+  const month = ENG.monthLabel as (d: number) => string;
+  const days = held.days.filter((d) => month(d) === month(rd));
+  if (!days.includes(rd)) days.unshift(rd);
+  const runs: BookRun[] = [], t0 = Date.now();
+  for (const day of days) { // newest first; the older days of the month stop at the time guard
+    if (day !== rd && Date.now() - t0 > BOOK_BUDGET_MS) break;
+    for (const s of SHIFTS) {
+      await new Promise((r) => setImmediate(r)); // each run blocks for its half second: let other requests in between
+      runs.push({ day, shift: s.engine, out: await runOf(held, { rd: day, shift: s.engine }).out });
+    }
+  }
+  const bytes = await reportBook({ template: await readFile(TEMPLATE), inp: held.inp, runs, allDays: held.days });
+  return { name: `ATC_Daily_Production_Report_${isoOf(rd)}.xlsx`, bytes };
 }

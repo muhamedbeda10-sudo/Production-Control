@@ -1,0 +1,412 @@
+// The report as an Excel file: the same file the planning sheet made (Code.gs makeReportFile_ + Excel.gs, Beda 09-12
+// 13:07 'a report out of the app, the same form, as Excel'; the button sits on the Dashboard only, card 13:37).
+// The file is the sheet's own export (data/tracking/report-template.xlsx, scripts/tracking-report-template.mjs) with the
+// app's numbers written in: the same tabs, look, charts and pickers. As on the sheet, the report tabs are INDEX formulas
+// over a hidden store ('Report Rows' + 'Report Index') holding every recorded day of the report month x every shift, plus
+// the month's Dashboard, so the day / shift / month pickers work in Excel with nothing running (rsFormula_, xlStore_).
+// Details and the TX / MB / LV Plan tabs hold the newest day's values; the Search tab is rebuilt over the new rows.
+// The xlsx XML is edited in place (lib/tracking/xlsxSheet.ts): a library that rewrites the file would drop its charts.
+import JSZip from "jszip";
+import { ENG, type Cell, type Grid, type TrackInputs, type TrackOutput } from "./engine";
+import { SHIFTS } from "./views";
+import { XSheet, cellText, colName, colNum, esc, sharedStrings, textXml, unesc, type XCell } from "./xlsxSheet";
+
+type Dash = { top: Cell; blocks: [number, number, Grid][]; raw?: unknown };
+const E = ENG as unknown as {
+  PLAN: Record<"TX" | "MB" | "LV", Record<string, number>>;
+  PCS_GID: number; DET_GID: number; SRC_GID: number;
+  monthLabel(d: number): string;
+  monthDash(raws: { rd: number; raw: unknown }[], label: string): Dash | null;
+  planMonths(raw: unknown): string[];
+  monthsSort(a: string[]): string[];
+};
+
+const SHIFT_NAMES = SHIFTS.map((s) => s.engine);
+const RS_W = 26;
+const NO_MONTH = "Month: —";
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** 'Tue 08-Dec-2026': how the sheet's pickers name a day (Code.gs dayText_). */
+export function dayText(serial: number): string {
+  const d = new Date(Date.UTC(1899, 11, 30) + serial * 86_400_000), p = (n: number) => String(n).padStart(2, "0");
+  return `${WEEKDAYS[d.getUTCDay()]} ${p(d.getUTCDate())}-${MONTHS[d.getUTCMonth()]}-${d.getUTCFullYear()}`;
+}
+
+// Report.gs RS_VIEWS_: the order matters, a view's lookup row in 'Report Index' G:J is its place here (+2).
+interface RsView { part: string; tab?: string; sh?: string | null; dy?: string; r0: number; c0: number; w: number; fixed?: number; dash?: boolean }
+const V = (part: string, tab?: string, sh?: string | null, r0 = 0, c0 = 1, w = 0, x: Partial<RsView> = {}): RsView => ({ part, tab, sh, r0, c0, w, ...x });
+const RS_VIEWS: RsView[] = [
+  V("DR", "Daily Report", "I1", 12, 1, 26), V("DRS", "Daily Report", "I1", 6, 3, 7, { fixed: 5 }),
+  V("MS"), V("MST"), // gone tabs keep their place
+  V("MC", "Machine Logs", "B2", 4, 1, 10), V("MCT", "Machine Logs", "B2", 2, 5, 1, { fixed: 1 }), // MC: 10 wide in the file (its empty col K goes)
+  V("MT", "MTR", "B2", 4, 1, 11), V("MTT", "MTR", "B2", 2, 5, 1, { fixed: 1 }),
+  V("DASH", "Dashboard", "B2", 1, 1, 22, { dash: true }),
+  V("PR"), V("SO"), V("SOT"),
+  V("DL", "Delayed MOs", null, 4, 1, 17), V("DLT", "Delayed MOs", null, 2, 5, 1, { fixed: 1 }),
+  V("DMI", "MO Items", "I1", 3, 1, 26),
+  V("PG"), V("PGT"), // Paper gaps: not in the file
+  V("PC", "Pieces", null, 4, 1, 14), V("PCT", "Pieces", null, 2, 5, 1, { fixed: 1 }),
+  V("SR", "Sources", "B2", 4, 1, 12), V("SRT", "Sources", "B2", 2, 5, 1, { fixed: 1 }),
+];
+// the parts the file stores (Excel.gs XL_TABS_), the views whose store holds links (Report.gs RS_LINKED_)
+const ST_PARTS = ["DASH", "DR", "DRS", "MC", "MCT", "DL", "DLT", "MT", "MTT", "DMI", "PC", "PCT", "SR", "SRT"];
+const LINKED = new Set(["DR", "DMI", "PC", "DL", "SR"]);
+const WHOLE_DAY = new Set(RS_VIEWS.filter((v) => v.sh === null).map((v) => v.part));
+const LINK = '=HYPERLINK("#gid=';
+
+// ---------- the blocks of one computed report (Report.gs rsParts_, rsDashGrid_) ----------
+
+type Sep = { r0: number; n: number; cols: number[] };
+function flagged(b: { body: Grid; seps: Sep[] }): Grid {
+  const body = b.body.map((r) => { const x = r.slice(0, RS_W - 1); while (x.length < RS_W - 1) x.push(""); x.push(""); return x; });
+  for (const s of b.seps) { // flag column Z = the section's column layout (the tints); headers centred, one word per cell
+    const c = s.cols, n = c.length, flag = c.join("-");
+    for (let i = s.r0; i < s.r0 + s.n && i < body.length; i++) body[i][RS_W - 1] = flag;
+    if (n < 3 || !body[s.r0]) continue;
+    for (const g of [[c[n - 3], c[n - 2]], [c[n - 2], c[n - 1]]]) {
+      const row = body[s.r0], mid = Math.floor((g[0] + g[1] - 1) / 2);
+      if (mid !== g[0] && row[g[0]] !== "" && row[mid] === "") { row[mid] = row[g[0]]; row[g[0]] = ""; }
+      const ws = String(row[mid]).split(" "), st = mid - Math.floor((ws.length - 1) / 2);
+      if (ws.length > 1 && st >= g[0] && st + ws.length <= g[1] && ws.every((_, k) => st + k === mid || row[st + k] === "")) ws.forEach((x, k) => { row[st + k] = x; });
+    }
+  }
+  return body;
+}
+
+export function dashGrid(d: Dash | null | undefined): Grid {
+  const g: Cell[][] = [];
+  const at = (r: number, c: number, v: Cell) => { while (g.length < r) g.push([]); const row = g[r - 1]; while (row.length < c) row.push(""); row[c - 1] = v; };
+  if (d?.blocks) {
+    at(2, 7, d.top);
+    for (const b of d.blocks) b[2].forEach((row, i) => row.forEach((v, j) => at(b[0] + i, b[1] + j, v)));
+  }
+  return g.map((r) => { const x = r.slice(0, 22); while (x.length < 22) x.push(""); return x; });
+}
+
+export function reportParts(rep: TrackOutput): Record<string, Grid> {
+  const p: Record<string, Grid> = {};
+  p.DR = flagged(rep.dr);
+  if (rep.dr.mo) p.DMI = flagged(rep.dr.mo);
+  p.DRS = rep.dr.summary;
+  p.MC = rep.mc.rows; p.MCT = [[rep.mc.top]];
+  p.MT = rep.mtr.rows; p.MTT = [[rep.mtr.top]];
+  p.DASH = dashGrid(rep.dash);
+  if (rep.dl) { p.DL = rep.dl.rows; p.DLT = [[rep.dl.top]]; }
+  if (rep.pcs) { p.PC = rep.pcs.rows; p.PCT = [[rep.pcs.top]]; }
+  if (rep.src) { p.SR = rep.src.rows; p.SRT = [[rep.src.top]]; }
+  return p;
+}
+
+// ---------- links: the engine's '=HYPERLINK("#gid=…&range=B5:L13","text")' as a link to the tab by name ----------
+
+const GID_TAB: Record<number, string> = { [E.DET_GID]: "Details", [E.PCS_GID]: "Pieces", [E.SRC_GID]: "Sources" };
+const isLink = (v: unknown): v is string => typeof v === "string" && v.startsWith(LINK);
+/** The text (or number) a link shows. */
+export function linkShown(v: string): XCell {
+  const t = /","((?:[^"]|"")*)"\)$/.exec(v);
+  if (t) return t[1].replace(/""/g, '"');
+  const n = /,\s*(-?[\d.]+)\)$/.exec(v);
+  return n ? Number(n[1]) : v;
+}
+const linkFormula = (v: string) => v.replace(/#gid=(\d+)&range=/, (m, g) => (GID_TAB[+g] ? `#${GID_TAB[+g]}!` : m));
+
+// ---------- the inputs of the file: every recorded day of the report month x every shift ----------
+
+export interface BookRun { day: number; shift: string; out: TrackOutput }
+interface Entry { base: string; shift: string; month?: boolean; ps: Record<string, Grid> }
+
+/** The store's entries (days newest first, each with its three shifts; then the months' Dashboards, as Code.gs). */
+export function bookEntries(runs: BookRun[], allDays: number[]): { entries: Entry[]; days: number[]; months: string[] } {
+  const rd = runs[0].day, lb = E.monthLabel(rd), entries: Entry[] = [], raws: Record<string, { rd: number; raw: unknown }[]> = {}, days: number[] = [];
+  for (const r of runs) {
+    if (!days.includes(r.day)) days.push(r.day);
+    entries.push({ base: dayText(r.day), shift: r.shift, ps: reportParts(r.out) });
+    (raws[r.shift] ??= []).push({ rd: r.day, raw: r.out.dash?.raw });
+  }
+  const own = new Set(allDays.map((d) => E.monthLabel(d)));
+  const months = E.monthsSort([lb, ...E.planMonths(runs[0].out.dash?.raw).filter((pm) => !own.has(pm))]);
+  for (const sh of SHIFT_NAMES) for (const pm of months) {
+    const md = raws[sh]?.length ? E.monthDash(raws[sh], pm) : null;
+    if (md) entries.push({ base: pm, shift: sh, month: true, ps: { DASH: dashGrid(md) } });
+  }
+  return { entries, days, months };
+}
+
+// ---------- the workbook ----------
+
+class Book {
+  zip: JSZip; sst: string[] = []; part: Record<string, string> = {}; open = new Map<string, XSheet>();
+  constructor(zip: JSZip) { this.zip = zip; }
+  async init() {
+    const t = (p: string) => this.zip.file(p)!.async("string");
+    const [wb, rels, ss] = await Promise.all([t("xl/workbook.xml"), t("xl/_rels/workbook.xml.rels"), this.zip.file("xl/sharedStrings.xml")?.async("string") ?? ""]);
+    const target = Object.fromEntries([...rels.matchAll(/<Relationship [^>]*Id="([^"]+)"[^>]*Target="([^"]+)"/g)].map((m) => [m[1], m[2]]));
+    for (const m of wb.matchAll(/<sheet [^>]*name="([^"]+)"[^>]*r:id="([^"]+)"/g)) this.part[unesc(m[1])] = "xl/" + target[m[2]].replace(/^\/?xl\//, "");
+    this.sst = sharedStrings(ss);
+  }
+  has(tab: string) { return !!this.part[tab]; }
+  async sheet(tab: string): Promise<XSheet> {
+    let s = this.open.get(tab);
+    if (!s) { s = new XSheet(await this.zip.file(this.part[tab])!.async("string")); this.open.set(tab, s); }
+    return s;
+  }
+  text(s: XSheet, r: number, c: number) { return cellText(s.cell(r, c), this.sst); }
+  save() { for (const [tab, s] of this.open) this.zip.file(this.part[tab], s.toXml()); }
+}
+
+/** A value at a cell: a link becomes its formula, text stays text (never read as a formula), '' empties the cell. */
+function put(s: XSheet, r: number, c: number, v: Cell | null | undefined, style?: string, raw = false) {
+  const st = style ?? s.styleAt(r, c);
+  if (!raw && isLink(v)) s.setFormula(r, c, linkFormula(v), linkShown(v), st);
+  else if (typeof v === "number" || typeof v === "boolean") s.set(r, c, v, st);
+  else s.row(r).cells.set(c, textXml(colName(c) + r, v == null ? "" : String(v), st));
+}
+
+/** The value a formula cell holds, replaced (its formula kept). */
+function reshow(x: string, shown: XCell): string {
+  const m = /^<c r="([A-Z]+\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)$/.exec(x);
+  const f = m?.[3] ? /<f[\s\S]*?(?:\/>|<\/f>)/.exec(m[3])?.[0] : undefined;
+  if (!m || !f) return x;
+  const attrs = m[2].replace(/\s+t="[^"]*"/, "");
+  if (typeof shown === "number") return `<c r="${m[1]}"${attrs}>${f}<v>${shown}</v></c>`;
+  if (typeof shown === "boolean") return `<c r="${m[1]}"${attrs} t="b">${f}<v>${shown ? 1 : 0}</v></c>`;
+  return `<c r="${m[1]}"${attrs} t="str">${f}<v>${esc(shown == null ? "" : String(shown))}</v></c>`;
+}
+
+/** Conditional formats (and the like) that run to a view's last row: they follow it when the view grows. */
+function extendRanges(tail: string, from: number, to: number): string {
+  if (to <= from) return tail;
+  return tail.replace(/(<conditionalFormatting [^>]*sqref=")([^"]*)"/g, (_, a: string, sq: string) =>
+    a + sq.replace(/([A-Z]+)(\d+):([A-Z]+)(\d+)/g, (m, c1, r1, c2, r2) => (+r2 >= from && +r2 < to ? `${c1}${r1}:${c2}${to}` : m)) + '"');
+}
+
+function mergedHidden(tail: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of tail.matchAll(/<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)) {
+    const c1 = colNum(m[1]), r1 = +m[2], c2 = colNum(m[3]), r2 = +m[4];
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (r !== r1 || c !== c1) out.add(`${r},${c}`);
+  }
+  return out;
+}
+
+/** Report.gs rsFormula_: the view formula, the same text in every cell of the view. */
+export function viewFormula(v: RsView, i: number): string {
+  const G = `'Report Index'!$I$${i + 2}`, H = `'Report Index'!$J$${i + 2}`, off = `ROW()-${v.r0}`, col = "COLUMN()" + (v.c0 > 1 ? `-${v.c0 - 1}` : "");
+  const ix = `INDEX('Report Rows'!$B:$AA,${G}+${off},${col})`;
+  let cell = ix;
+  if (LINKED.has(v.part)) {
+    const p = (LINK + E.PCS_GID + "&range=B").length + 1, q = `FIND(""",""",${ix})`;
+    const gd = `MID(${ix},${LINK.length + 1},${String(E.DET_GID).length})`;
+    const tb = `IF(${gd}="${E.DET_GID}","#Details!",IF(${gd}="${E.SRC_GID}","#Sources!","#Pieces!"))&MID(${ix},${p - 1},1)`;
+    cell = `IF(LEFT(${ix},11)="=HYPERLINK(",HYPERLINK(${tb}&MID(${ix},${p},FIND("""",${ix},${p})-${p}),MID(${ix},${q}+3,LEN(${ix})-${q}-4)),${ix})`;
+  }
+  return `=IF(${off}>=${H},"",IF(${ix}="","",${cell}))`;
+}
+
+const XL_SEARCH_TABS = ["Daily Report", "MO Items", "Pieces", "Sources", "Details", "Machine Logs", "Delayed MOs", "MTR", "TX Plan", "MB Plan", "LV Plan"];
+const XL_SEARCH_K = 50, SUB_ROWS = 400;
+
+export interface BookData {
+  template: Uint8Array;
+  inp: TrackInputs;
+  /** Newest day first; the first run is the newest day, whole day (Details and plans are its values). */
+  runs: BookRun[];
+  /** Every recorded day (ENG.logDays), newest first. */
+  allDays: number[];
+}
+
+/** The report file (.xlsx bytes). */
+export async function reportBook(d: BookData): Promise<Uint8Array> {
+  const zip = await JSZip.loadAsync(d.template), book = new Book(zip);
+  await book.init();
+  const newest = d.runs[0].out, rd = d.runs[0].day, day = dayText(rd), shift0 = SHIFT_NAMES[0];
+  const { entries, days, months } = bookEntries(d.runs, d.allDays);
+
+  // the store: one block per entry x part (Excel.gs xlStore_)
+  const store = new Map<string, Grid>(), keys: [string, number, number][] = [], blocks: Record<string, Grid[]> = {};
+  const rr = await book.sheet("Report Rows");
+  rr.rows.clear();
+  let next = 2;
+  for (const o of entries) for (const p of ST_PARTS) {
+    if (o.month && p !== "DASH") continue;
+    if (WHOLE_DAY.has(p) && o.shift !== shift0) continue;
+    const rows: Grid = o.ps[p]?.length ? o.ps[p] : [[""]];
+    const key = `${o.base}|${o.shift}|${p}`;
+    keys.push([key, next, rows.length]); store.set(key, rows); (blocks[p] ??= []).push(rows);
+    for (const r of rows) {
+      for (let c = 0; c < RS_W; c++) { const v = r[c]; if (v !== "" && v !== undefined && v !== null) put(rr, next, c + 2, v, "", true); } // links stay text here
+      next++;
+    }
+  }
+  const slot = new Map(keys.map((k) => [k[0], k]));
+
+  const ix = await book.sheet("Report Index");
+  for (const [r, row] of ix.rows) if (r >= 2) for (const c of [1, 2, 3]) row.cells.delete(c);
+  keys.forEach((k, n) => { put(ix, n + 2, 1, k[0], ""); ix.set(n + 2, 2, k[1], ""); ix.set(n + 2, 3, k[2], ""); });
+  const keyOf = (v: RsView) => `${day}|${shift0}|${v.part}`; // the picks the file opens on (newest day, whole day, no month)
+  RS_VIEWS.forEach((v, i) => {
+    if (!ST_PARTS.includes(v.part)) return;
+    const k = keyOf(v), s = slot.get(k), r = i + 2;
+    for (const [c, shown] of [[8, k], [9, s?.[1] ?? 0], [10, s?.[2] ?? 0]] as const) { const x = ix.cell(r, c); if (x) ix.row(r).cells.set(c, reshow(x, shown)); }
+  });
+
+  // pickers: the lists, Daily Report I1 / N1 (every tab's pickers follow them), the Dashboard's month
+  const dayList = days.map(dayText), monList = [NO_MONTH, ...months.map((m) => "Month: " + m)];
+  const ls = await book.sheet("Lists");
+  ls.rows.clear();
+  for (let i = 0; i < Math.max(SHIFT_NAMES.length, dayList.length, monList.length); i++) {
+    [SHIFT_NAMES[i], dayList[i], monList[i]].forEach((v, c) => { if (v) put(ls, i + 1, c + 1, v, ""); });
+  }
+  const dr = await book.sheet("Daily Report");
+  put(dr, 1, 9, shift0); put(dr, 1, 14, day);
+  const dash = await book.sheet("Dashboard");
+  put(dash, 2, 5, NO_MONTH);
+
+  // the views: formulas as far as the longest block of the file, the rest of the template's view emptied
+  for (const [i, v] of RS_VIEWS.entries()) {
+    if (!v.tab || !ST_PARTS.includes(v.part) || !book.has(v.tab)) continue;
+    const s = await book.sheet(v.tab), f = viewFormula(v, i), mark = `'Report Index'!$J$${i + 2}`;
+    const def = store.get(keyOf(v));
+    const shown = (r: number, c: number): XCell => {
+      const k = r - v.r0, x = def && k < def.length ? def[k][c - v.c0] : "";
+      if (x === "" || x === undefined || x === null) return "";
+      return LINKED.has(v.part) && isLink(x) ? String(linkShown(x)) : (x as XCell);
+    };
+    const isView = (r: number, c: number) => s.cell(r, c)?.includes(mark) ?? false;
+    if (v.dash) {
+      const hid = mergedHidden(s.tail), at = new Set<string>();
+      for (const [r, row] of s.rows) for (const c of row.cells.keys()) if (isView(r, c)) at.add(`${r},${c}`);
+      for (const b of blocks.DASH ?? []) b.forEach((row, k) => row.forEach((x, j) => {
+        const r = k + 1, c = j + 1, cx = s.cell(r, c);
+        if (x === "" || hid.has(`${r},${c}`) || (r === 2 && c <= 5) || (cx && /<f[ >]/.test(cx) && !cx.includes(mark))) return;
+        at.add(`${r},${c}`);
+      }));
+      for (const rc of at) { const [r, c] = rc.split(",").map(Number); s.setFormula(r, c, f, shown(r, c)); }
+      continue;
+    }
+    let last = v.r0 - 1;
+    for (const [r] of s.rows) if (r >= v.r0 && r > last && isView(r, v.c0)) last = r;
+    const mx = v.fixed ?? Math.max(1, ...(blocks[v.part] ?? []).map((b) => b.length));
+    const end = v.r0 + mx - 1, ref = Math.max(last, v.r0);
+    for (let r = v.r0; r <= end; r++) {
+      if (r > last && last >= v.r0) s.row(r).attrs = s.rows.get(last)!.attrs;
+      for (let c = v.c0; c < v.c0 + v.w; c++) s.setFormula(r, c, f, shown(r, c), s.styleAt(r <= last ? r : ref, c));
+    }
+    for (let r = end + 1; r <= last; r++) for (let c = v.c0; c < v.c0 + v.w; c++) if (isView(r, c)) s.clear(r, c);
+    s.tail = extendRanges(s.tail, last, end);
+  }
+
+  // Details: one page per MO, the newest day's values (D160); each row styled like the template's row of its kind
+  if (book.has("Details") && newest.det) {
+    const s = await book.sheet("Details"), last = s.maxRow, look = new Map<string, { attrs: string; st: string[] }>();
+    for (const [r, row] of [...s.rows].sort((a, b) => a[0] - b[0])) {
+      if (r < 4) continue;
+      const tag = book.text(s, r, 1);
+      if (tag && !look.has(tag)) look.set(tag, { attrs: row.attrs, st: Array.from({ length: 15 }, (_, c) => s.styleAt(r, c)) });
+    }
+    for (const r of [...s.rows.keys()]) if (r >= 4) s.rows.delete(r);
+    const rows = newest.det.rows as Grid, fallback = look.get("R") ?? look.values().next().value;
+    rows.forEach((row, k) => {
+      const r = 4 + k, lk = look.get(String(row[0])) ?? fallback;
+      s.row(r).attrs = lk?.attrs ?? "";
+      for (let c = 1; c <= 14; c++) put(s, r, c, row[c - 1], lk?.st[c] ?? "");
+    });
+    put(s, 2, 5, String(newest.det.top ?? ""));
+    s.tail = extendRanges(s.tail, last, 3 + rows.length);
+  }
+
+  // the plan tabs: the engine's values over the typed plan, the newest day (Code.gs plan loop, planValues_, subItems_)
+  for (const line of ["TX", "MB", "LV"] as const) {
+    const tab = `${line} Plan`;
+    if (!book.has(tab)) continue;
+    const s = await book.sheet(tab), P = E.PLAN[line], po = newest.plans?.[line] ?? {}, pl = newest.planLinks?.[line] ?? {};
+    for (let i = 0; i < P.lastData - 3; i++) {
+      const r = 4 + i;
+      (po.grid?.[i] ?? []).forEach((v: Cell, j: number) => put(s, r, P.doneFrom + 1 + j, pl.grid?.[i]?.[j] || v));
+      if (pl.mo?.[i]?.[0]) put(s, r, P.mo + 1, pl.mo[i][0]);
+      if (line === "TX") {
+        put(s, r, P.status + 1, po.status?.[i]?.[0] ?? "");
+        (po.sum?.[i] ?? []).forEach((v: Cell, j: number) => put(s, r, P.sumCol + 1 + j, v));
+      } else {
+        if (po.dk?.[i]) { put(s, r, P.qty + 2, po.dk[i][0]); put(s, r, P.qty + 3, po.dk[i][1]); }
+        if (po.sum?.length && P.totRow >= 0) (po.sum[i] ?? []).forEach((v: Cell, j: number) => put(s, r, P.sumCol + 1 + j, v));
+      }
+    }
+    if (line !== "TX" && P.totRow >= 0) {
+      (po.tot ?? []).forEach((v: Cell, j: number) => put(s, P.totRow + 1, P.totFrom + 1 + j, v));
+      if (po.sum?.length) (po.sumTot ?? []).forEach((v: Cell, j: number) => put(s, P.totRow + 1, P.sumCol + 1 + j, v));
+    }
+    if (line !== "TX" && po.sub?.start) subItems(s, po.sub.start, po.sub.rows as Grid);
+    for (let c = 12; c >= 1; c--) { // the title says the day the plan cells stand at
+      const t = book.text(s, 1, c);
+      if (t) { if (/done up to /.test(t)) put(s, 1, c, t.replace(/done up to .*$/, "done up to " + dayText(d.allDays[0] ?? rd))); break; }
+    }
+  }
+
+  await searchTabs(book);
+
+  // every picker formula (='Daily Report'!I1 / N1) shows the day + shift the file opens on
+  for (const s of book.open.values()) for (const row of s.rows.values()) for (const [c, x] of row.cells) {
+    const m = /<f>'Daily Report'!\$?([IN])\$?1<\/f>/.exec(x);
+    if (m) row.cells.set(c, reshow(x, m[1] === "I" ? shift0 : day));
+  }
+  for (const v of RS_VIEWS) { // the lists' lengths in the pickers' drop-downs
+    if (!v.tab || !book.has(v.tab)) continue;
+    const s = await book.sheet(v.tab);
+    s.tail = s.tail.replace(/Lists!\$B\$1:\$B\$\d+/g, `Lists!$B$1:$B$${Math.max(1, dayList.length)}`).replace(/Lists!\$C\$1:\$C\$\d+/g, `Lists!$C$1:$C$${monList.length}`);
+  }
+
+  book.save();
+  const wb = (await zip.file("xl/workbook.xml")!.async("string")).replace(/<calcPr[^>]*\/>/, '<calcPr fullCalcOnLoad="1"/>');
+  zip.file("xl/workbook.xml", wb);
+  return zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
+}
+
+/** MB / LV sub-items under the plan (Code.gs subItems_): each row styled like the template's row of its kind. */
+function subItems(s: XSheet, start: number, rows: Grid) {
+  const C0 = 5, W = 11, hid = mergedHidden(s.tail), merged = (r: number) => hid.has(`${r},${C0 + 3}`);
+  // the template's own rows, read by their shape: T the title, M an MO band (G:O merged), H its header, R its items, E a gap
+  const look: Record<string, number> = { T: start };
+  for (let r = start + 1; r < start + SUB_ROWS; r++) {
+    if (merged(r)) { look.M ??= r; look.H ??= r + 1; look.R ??= r + 2; continue; }
+    if (look.M && r > look.M + 1 && !s.cell(r, C0)?.match(/<v>|<is>/)) { look.E ??= r; break; }
+  }
+  const ex = Object.fromEntries(Object.entries(look).map(([t, r]) => [t, { attrs: s.rows.get(r)?.attrs ?? "", st: Array.from({ length: W }, (_, j) => s.styleAt(r, C0 + j)) }]));
+  s.tail = s.tail.replace(/<mergeCell ref="G(\d+):O\1"\/>/g, (m, r) => (+r >= start ? "" : m));
+  const adds: string[] = [];
+  for (let i = 0; i < SUB_ROWS; i++) {
+    const r = start + i, row = rows[i], tag = row ? String(row[0]) : "E", e = ex[tag] ?? ex.E ?? ex.R;
+    if (!row && !s.rows.has(r)) continue;
+    s.row(r).attrs = e?.attrs ?? "";
+    for (let j = 0; j < W; j++) put(s, r, C0 + j, row ? (row[j + 1] ?? "") : "", e?.st[j] ?? "");
+    if (tag === "M") adds.push(`<mergeCell ref="G${r}:O${r}"/>`);
+  }
+  s.tail = s.tail.replace(/<mergeCells count="\d+">([\s\S]*?)<\/mergeCells>/, (_, body: string) => {
+    const all = body + adds.join("");
+    return `<mergeCells count="${(all.match(/<mergeCell /g) ?? []).length}">${all}</mergeCells>`;
+  });
+}
+
+/** The Search tab over the file's rows (Code.gs xlSearch_): a hidden helper counts the matching rows of each tab. */
+async function searchTabs(book: Book) {
+  if (!book.has("Search") || !book.has("Search Rows")) return;
+  const tabs = XL_SEARCH_TABS.filter((n) => book.has(n)), s = await book.sheet("Search"), hp = await book.sheet("Search Rows"), R0 = 8;
+  hp.rows.clear();
+  for (const [i, n] of tabs.entries()) {
+    const sh = await book.sheet(n), N = Math.max(sh.maxRow, 2);
+    const cols = Math.max(...[...sh.head.matchAll(/<col [^>]*max="(\d+)"/g)].map((m) => +m[1]), 2), C = Math.min(cols, 14);
+    const q = `'${n.replace(/'/g, "''")}'!`, hc = colName(i + 1), last = colName(Math.max(C, 2)), cc = 2 + i;
+    hp.set(1, i + 1, 0, "");
+    for (let r = 2; r <= N + 1; r++) {
+      const cat = Array.from({ length: C }, (_, k) => `${q}$${colName(k + 1)}${r - 1}`).join('&"|"&');
+      hp.setFormula(r, i + 1, `IF(Search!$C$4="",0,${hc}${r - 1}+ISNUMBER(SEARCH(Search!$C$4,${cat})))`, 0, "");
+    }
+    const tot = `'Search Rows'!$${hc}$${N + 1}`, col = `'Search Rows'!$${hc}$1:$${hc}$${N + 1}`;
+    s.setFormula(7, cc, `IF($C$4="","",${tot})`, "");
+    for (let k = 1; k <= XL_SEARCH_K; k++) {
+      const rr = `(MATCH(${k},${col},0)-1)`;
+      const txt = [2, 3, 4].filter((x) => x <= C).map((x) => `INDEX(${q}$${colName(x)}$1:$${colName(x)}$${N},${rr})`).join('&"  "&');
+      s.setFormula(R0 + k - 1, cc, `IF(OR($C$4="",${k}>${tot}),"",HYPERLINK("#${q}B"&${rr}&":${last}"&${rr},"row "&${rr}&"   "&LEFT(TRIM(${txt}),48)))`, "");
+    }
+  }
+}
