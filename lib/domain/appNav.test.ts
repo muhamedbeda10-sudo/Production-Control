@@ -9,10 +9,10 @@ const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.i
 const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) => [s.id, s.pages.map((p) => p.label)]);
 
 describe("appNav: the approved map (spec #103)", () => {
-  it("offers the owner 14 pages in 6 sections (the old app's menu, the tracking engine's screens inside it: Beda 9 Dec 2026)", () => {
+  it("offers the owner 13 pages in 6 sections (Capacity added, Beda 4 Dec 2026)", () => {
     expect(pagesOf(owner)).toEqual([
       ["planning", ["Orders", "Plans", "Machine plan", "Capacity"]],
-      ["tracking", ["Production dashboard", "Plan Tracker", "Daily log", "Closing", "Trace"]],
+      ["tracking", ["Plan Tracker", "Daily log", "Closing", "Trace"]],
       ["floor", ["Floor"]],
       ["material", ["Material"]],
       ["shifts", ["Shifts"]],
@@ -29,8 +29,6 @@ describe("appNav: the approved map (spec #103)", () => {
     expect(views("Floor")).toEqual(["3D Floor", "Fabrication", "Welding", "Shot Blast", "Painting", "Delivered", "Punching", "Bending", "Painting"]);
     expect(views("Shifts")).toEqual(["Attendance", "Machine stops"]);
     expect(views("Plans")).toEqual([]);
-    expect(views("Daily log")).toEqual(["Report", "MO Items", "Paper gaps", "Machine Logs"]);
-    expect(views("Plan Tracker")).toEqual(["TX", "MB", "LV", "Delayed MOs", "MTR / W49"]);
   });
 
   it("names the Floor's departments under their line", () => {
@@ -77,15 +75,13 @@ describe("appNav: what an account may open", () => {
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
     const nav = appNav({ ...owner, canSee: hiding("/closeout", "/trace") }, at("/tracker"));
     const tracking = nav.find((s) => s.id === "tracking")!;
-    expect(tracking.pages.map((p) => p.label)).toEqual(["Production dashboard", "Plan Tracker", "Daily log", "Closed dashboard"]);
-    expect(tracking.pages[3]).toMatchObject({ href: "/dashboards/closeout", views: [] });
+    expect(tracking.pages.map((p) => p.label)).toEqual(["Plan Tracker", "Daily log", "Closed dashboard"]);
+    expect(tracking.pages[2]).toMatchObject({ href: "/dashboards/closeout", views: [] });
   });
 
-  it("opens the Dashboard first and the Plan Tracker on TX; without the report neither is there", () => {
-    expect(appNav(owner, at("/orders"))[1].pages[0]).toMatchObject({ href: "/report/dashboard" });
-    expect(appNav(owner, at("/orders"))[1].pages[1]).toMatchObject({ label: "Plan Tracker", href: "/report/tx-plan" });
-    const nav = appNav({ ...owner, canSee: hiding("/report") }, at("/orders"));
-    expect(nav.find((s) => s.id === "tracking")!.pages.map((p) => p.label)).toEqual(["Closing", "Trace"]);
+  it("opens the Plan Tracker on the line whose tracker the account sees", () => {
+    const nav = appNav({ ...owner, canSee: hiding("/tracker", "/tracker?line=TR") }, at("/handover"));
+    expect(nav[1].pages[0]).toMatchObject({ label: "Plan Tracker", href: "/tracker?line=LV" });
   });
 
   it("a non-admin holding one admin key sees that page under its own name", () => {
@@ -126,9 +122,9 @@ describe("navHere: the section, page and view of an address", () => {
 
   it("keeps the day and the section between the Shifts page's two views", () => {
     const views = navHere(appNav(owner, at("/shifts", { search: "day=2026-12-01&sec=welding&view=downtime" })))!.page.views;
-    expect(views.map((v) => [v.href, v.on])).toEqual([["/report/attendance", false], ["/shifts?day=2026-12-01&sec=welding&view=downtime", true]]);
+    expect(views.map((v) => [v.href, v.on])).toEqual([["/shifts?day=2026-12-01&sec=welding", false], ["/shifts?day=2026-12-01&sec=welding&view=downtime", true]]);
     // from another page they open plain
-    expect(appNav(owner, at("/tracker", { search: "view=weekly" })).find((s) => s.id === "shifts")!.pages[0].views.map((v) => v.href)).toEqual(["/report/attendance", "/shifts?view=downtime"]);
+    expect(appNav(owner, at("/tracker", { search: "view=weekly" })).find((s) => s.id === "shifts")!.pages[0].views.map((v) => v.href)).toEqual(["/shifts", "/shifts?view=downtime"]);
   });
 
   it("tells the two lines' Painting apart", () => {
@@ -139,10 +135,8 @@ describe("navHere: the section, page and view of an address", () => {
 
   it("lights the page of an address under it, and nothing outside the menu", () => {
     expect(here(at("/import"))).toEqual(["planning", "Orders", null]);
-    expect(here(at("/report/tx-plan"))).toEqual(["tracking", "Plan Tracker", "TX"]);
-    expect(here(at("/report/details"))).toEqual(["tracking", "Plan Tracker", null]);
-    expect(here(at("/report/daily"))).toEqual(["tracking", "Daily log", "Report"]);
-    expect(here(at("/report/attendance"))).toEqual(["shifts", "Shifts", "Attendance"]);
+    expect(here(at("/tracker/find"))).toEqual(["tracking", "Plan Tracker", null]);
+    expect(here(at("/shifts"))).toEqual(["shifts", "Shifts", "Attendance"]);
     expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["shifts", "Shifts", "Machine stops"]);
     expect(here(at("/floor"))).toEqual(["floor", "Floor", "3D Floor"]);
     expect(here(at("/inbox"))).toBeNull();
@@ -156,7 +150,7 @@ describe("navSearchPages: every page and view by a name of its own", () => {
 
   it("finds what the menu no longer lists", () => {
     expect(hrefOf("New plan")).toBe("/planner?p=%2Fplanning%2Fnew%2F");
-    // D190 (Planning-, was D124) the manual plan method: New plan opened on Manual
+    // D124 (Planning-) the manual plan method: New plan opened on Manual
     expect(hrefOf("Manual plan")).toBe("/planner?p=%2Fplanning%2Fnew%2F%3Fmethod%3Dmanual");
     expect(hrefOf("Machine stops")).toBe("/shifts?view=downtime");
     expect(hrefOf("Closed dashboard")).toBe("/dashboards/closeout");
@@ -173,7 +167,7 @@ describe("navSearchPages: every page and view by a name of its own", () => {
   });
 
   it("says each one's section and lists none twice", () => {
-    expect(found.find((p) => p.label === "Daily report")?.group).toBe("Tracking");
+    expect(found.find((p) => p.label === "Daily log")?.group).toBe("Tracking");
     expect(new Set(found.map((p) => p.href)).size).toBe(found.length);
   });
 

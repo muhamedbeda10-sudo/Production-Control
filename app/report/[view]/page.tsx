@@ -51,7 +51,10 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const ctx: LinkCtx = { day, shift: rep.shift.id, v: String(rep.importedAt.getTime()) };
   const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayLabel(d) }));
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayLabel(rep.rd) });
-  const { top } = viewRows(rep.out, view, rep.inp);
+  // Delayed MOs carries Paper gaps' two lists (D208), which only a whole-day run has: a one-shift pick takes them from one
+  const whole = view === "delayed" && rep.out.gaps?.off ? await reportFor(day, SHIFTS[0].id) : null;
+  const out: TrackOutput = whole ? { ...rep.out, gaps: whole.out.gaps } : rep.out;
+  const { top } = viewRows(out, view, rep.inp);
   const user = await getCurrentUser();
   const mayRecord = !!user && hasPerm(user, INTAKE_PERM);
   const aiOn = aiImportsOn() && !!apiKeyOf();
@@ -69,7 +72,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         <ReportBar days={days} day={day} shift={rep.shift.id} shifts={SHIFTS} wholeDay={def.wholeDay} />
       </PageHead>
       {top && <p className="rp-top">{top}</p>}
-      <ViewBody def={def} out={rep.out} inp={rep.inp} ctx={ctx} sp={sp} />
+      <ViewBody def={def} out={out} inp={rep.inp} ctx={ctx} sp={sp} />
     </div>
   );
 }

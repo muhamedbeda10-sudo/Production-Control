@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId } from "react";
 import {
   Settings, ClipboardList, Table2, BookOpenCheck, ListChecks, Users, ClipboardCheck, Wrench, Sparkles, HardHat, Factory, History, Layers, Boxes, ChartColumn, Clock, Bot, Rotate3d,
-  Truck, CalendarRange, Cog, Library, Database, Files, Route, Gauge, FileChartColumn, LayoutDashboard, FileSearch, Package, Puzzle, AlarmClock, Search, FileWarning, ListTree, Cpu,
+  Truck, CalendarRange, Cog, Library, Database, Files, Route, Gauge, FileChartColumn,
 } from "lucide-react";
 import { LaserCutterIcon, WeldingIcon, PowderCoatIcon } from "@/components/icons";
 import type { NavIcon } from "@/lib/domain/appNav";
@@ -18,7 +18,6 @@ export const NAV_ICON: Record<NavIcon, IconType> = {
   tracking: Table2, tracker: Table2, dailyLog: BookOpenCheck, dailyReport: FileChartColumn, closing: Boxes, closed: ChartColumn, trace: Route,
   floor: ListChecks, floor3d: Rotate3d, laser: LaserCutterIcon, welding: WeldingIcon, shotblast: Sparkles, painting: PowderCoatIcon, delivered: Truck,
   material: Layers, shifts: Clock, attendance: ClipboardCheck, stops: Wrench,
-  rpDash: LayoutDashboard, rpSources: FileSearch, rpDetails: Package, rpPieces: Puzzle, rpDelayed: AlarmClock, rpMtr: Truck, rpMachines: Cpu, rpGaps: FileWarning, rpItems: ListTree, rpSearch: Search,
   admin: Settings, plant: Factory, workers: HardHat, library: Library, database: Database, users: Users, ai: Bot, history: History,
 };
 

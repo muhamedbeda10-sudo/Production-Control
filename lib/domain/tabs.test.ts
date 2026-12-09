@@ -29,11 +29,10 @@ describe("tabs — which screens an account sees", () => {
     expect(canSeePath(hidden, "/admin/users")).toBe(true);
   });
   it("sends a hidden screen's visitor to the first one they see", () => {
-    // the tracking engine's Plan Tracker first (Beda 09-12)
-    expect(firstVisiblePath(new Set())).toBe("/report/dashboard");
+    expect(firstVisiblePath(new Set())).toBe("/tracker");
     // the transformers' Plan Tracker off: the panels' is the next, on its own line
-    expect(firstVisiblePath(new Set(["report.production", "tracker", "dashboard"]))).toBe("/tracker?line=LV");
-    expect(firstVisiblePath(new Set(["report.production", "tracker", TRACKER_LV_TAB, "dashboard"]))).toBe("/material");
+    expect(firstVisiblePath(new Set(["tracker", "dashboard"]))).toBe("/tracker?line=LV");
+    expect(firstVisiblePath(new Set(["tracker", TRACKER_LV_TAB, "dashboard"]))).toBe("/material");
     expect(firstVisiblePath(new Set(TABS.map((t) => t.id)))).toBeNull();
     // the screens taken off are nobody's: no tab covers them
     expect(tabForPath("/simulate")).toBeNull();
@@ -66,9 +65,9 @@ describe("tabs — which screens an account sees", () => {
     expect(seesAnyTracker(trOff)).toBe(true);
     expect(seesAnyTracker(parseHiddenTabs(`tracker,${TRACKER_LV_TAB}`))).toBe(false);
     // the landing address names the line, so it cannot open on the one switched off
-    const noReport = (h: ReadonlySet<string>) => new Set([...h, "report.production"]);
-    expect(firstVisiblePath(noReport(lvOff))).toBe("/tracker?line=TR");
-    expect(firstVisiblePath(noReport(trOff))).toBe("/tracker?line=LV");
+    expect(firstVisiblePath(lvOff)).toBe("/tracker?line=TR");
+    expect(firstVisiblePath(trOff)).toBe("/tracker?line=LV");
+    expect(firstVisiblePath(new Set())).toBe("/tracker");
   });
   it("switches each line's Close-out and Delivered columns apart", () => {
     const hidden = parseHiddenTabs(`${TRACKER_LV_CLOSEOUT_TAB},${TRACKER_DELIVERED_TAB}`);

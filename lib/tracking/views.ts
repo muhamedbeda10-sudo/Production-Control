@@ -5,6 +5,7 @@
 // can be a link the sheet writes as =HYPERLINK("#gid=900119&range=B4:L76","21 units + 54 pcs"): a block of the Sources,
 // Details or Pieces tab. The block's rows are its sheet rows less 4 (those tabs start their rows at sheet row 4).
 import type { Cell, Grid, TrackInputs, TrackOutput } from "./engine";
+import { delayedExtras } from "./paperChecks";
 
 export type ViewId = "dashboard" | "tx-plan" | "mb-plan" | "lv-plan" | "daily" | "mo-items" | "sources" | "details" | "pieces" | "delayed" | "mtr" | "machines" | "attendance" | "gaps" | "search";
 
@@ -74,8 +75,8 @@ export const VIEWS: ViewDef[] = [
     kinds: { ...COMMON, M: "mo", C: "row", N: "note", L: "head", R: "row", D: "row" } },
   { id: "pieces", label: "Pieces", full: "Pieces", about: "Loose pieces per MO and part: needed, done, left", wholeDay: true, cols: 11,
     kinds: { ...COMMON, M: "mo", D: "row" } },
-  { id: "delayed", label: "Delayed MOs", full: "Delayed MOs", about: "Every delayed MO, why, what is still open, the reason and the action", wholeDay: true, cols: 15,
-    kinds: { H: "head", D: "row" } },
+  { id: "delayed", label: "Delayed MOs", full: "Delayed MOs", about: "Every delayed MO, why, what is still open, the reason and the action; TX supplied with no painting record; stages recorded below a later stage", wholeDay: true, cols: 15,
+    kinds: { ...COMMON, D: "row", C: "row", B: "row" } },
   { id: "mtr", label: "MTR / W49", full: "MTR and the week plan", about: "Pieces supplied to Area 2 and the week plan against what was supplied", wholeDay: false, cols: 10,
     kinds: { ...COMMON, K1: "kpiHead", K2: "kpi", G: "row", g: "alt", Z: "total", P: "first", Q: "row", p: "altFirst", q: "alt" } },
   { id: "machines", label: "Machine Logs", full: "Machine logs", about: "What each machine and station made, day and night", wholeDay: false, cols: 9,
@@ -127,7 +128,7 @@ export function viewRows(out: TrackOutput, id: ViewId, inp?: TrackInputs): { row
     case "sources": return { rows: out.src?.rows ?? [], top: t(out.src?.top) };
     case "details": return { rows: out.det?.rows ?? [], top: t(out.det?.top) };
     case "pieces": return { rows: out.pcs?.rows ?? [], top: t(out.pcs?.top) };
-    case "delayed": return { rows: out.dl?.rows ?? [], top: t(out.dl?.top) };
+    case "delayed": return { rows: [...(out.dl?.rows ?? []), ...delayedExtras(out)], top: t(out.dl?.top) }; // + what Paper gaps listed (D208)
     case "mtr": return { rows: out.mtr?.rows ?? [], top: t(out.mtr?.top) };
     case "machines": return { rows: out.mc?.rows ?? [], top: t(out.mc?.top) };
     case "gaps": return { rows: out.gaps?.rows ?? [], top: t(out.gaps?.top) };
@@ -255,7 +256,7 @@ export function detailsIndex(rows: Grid): MoIndexRow[] {
 // ---------- search: every view's rows holding the words ----------
 
 export interface SearchHit { view: ViewId; i: number; to: number; text: string }
-const SEARCHED: ViewId[] = ["daily", "mo-items", "sources", "details", "pieces", "delayed", "mtr", "machines", "gaps"];
+const SEARCHED: ViewId[] = ["daily", "mo-items", "sources", "details", "pieces", "delayed", "mtr", "machines"]; // Paper gaps: off the menu (D208), its lists are on Delayed MOs
 
 /** Rows of each view whose shown text holds every word of the query (at most `max` per view). */
 export function searchViews(out: TrackOutput, q: string, max = 50): { view: ViewId; hits: SearchHit[]; total: number }[] {
