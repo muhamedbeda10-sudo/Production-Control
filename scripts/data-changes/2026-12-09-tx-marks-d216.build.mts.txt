@@ -1,0 +1,75 @@
+// D216: "-" on the components the 31 new TX orders of D214 (TX-145..175) do not have. Builds the SQL from the rule in
+// lib/tracking/planMarks.ts on the sheet seed + the D214 rows, and prints the before/after figures per MO.
+// Run: cp this to /tmp/x.mts && npx tsx /tmp/x.mts <out.sql>   (from the repo root)
+import { gunzipSync } from "node:zlib";
+import { readFileSync, writeFileSync } from "node:fs";
+import * as E from "../../lib/tracking/engine.js";
+import { markItems, markRules } from "../../lib/tracking/planMarks.ts";
+import { dashView, dashMonths } from "../../lib/tracking/dashboard.ts";
+const ENG: any = (E as any).ENG ?? (E as any).default?.ENG;
+const root = process.cwd();
+const inp = JSON.parse(gunzipSync(readFileSync(`${root}/data/tracking/sheet-final-2026-12-09.json.gz`)).toString());
+const sql = readFileSync(`${root}/scripts/data-changes/2026-12-09-tx-plan-d214.sql`, "utf8").split("\n");
+// the D214 state: its inserted plan rows at their rowNo, the old rows from 85 on moved down 4, 49412 at 0
+const ins: [number, unknown[]][] = [], calcAdd: unknown[][] = [];
+for (const l of sql) {
+  let m = l.match(/VALUES \('plan:TX',(\d+),\$j\$(.*?)\$j\$::jsonb/);
+  if (m) { ins.push([Number(m[1]), JSON.parse(m[2])]); continue; }
+  m = l.match(/SELECT 'calc', m\+(\d+), \$j\$(.*?)\$j\$::jsonb/);
+  if (m) calcAdd.push(JSON.parse(m[2]));
+}
+const tx = inp.plans.TX as unknown[][];
+const rows = tx.map((r, i) => [i >= 85 ? i + 4 : i, [...r]] as [number, unknown[]]).concat(ins).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
+const i49 = rows.findIndex((r) => String(r[7]).trim() === "PF01/MO/49412"); rows[i49][14] = 0; rows[i49][54] = "25 Units shifted to Jan";
+const d214 = { ...inp, plans: { ...inp.plans, TX: rows }, calc: [...inp.calc, ...calcAdd] };
+
+const keyNo = (r: unknown[]) => Number(String(r[55]).slice(3)) || 0;
+const rules = markRules(rows.slice(3).filter((r) => keyNo(r) < 145) as any, inp.pmap); // the plan as it stood before D214
+const changes: { key: string; mo: string; was: unknown[]; now: unknown[]; marked: string[] }[] = [];
+const unknown: string[] = [];
+const fixed = rows.map((r, i) => {
+  if (i < 3 || keyNo(r) < 145) return r;
+  const m = markItems(r as any, rules);
+  if (m.unknownBom) unknown.push(`${String(r[7]).replace("PF01/MO/", "")} ${r[8]}`);
+  if (m.marked.length) changes.push({ key: String(r[55]), mo: String(r[7]), was: r, now: m.row, marked: m.marked });
+  return m.row;
+});
+const after = { ...d214, plans: { ...d214.plans, TX: fixed } };
+
+// one engine run per input; the three views read it
+const report = (i: any) => { const R = ENG.computeAll(i), raw = R.dash.raw, P = R.plans.TX;
+  const pick = (mo: string | null) => { const l = dashView(raw, mo).lines.find((x: any) => x.key === "TX"); return [l.mos, l.planned, l.done, l.delayed]; };
+  const figs = { all: pick(null), ...Object.fromEntries(dashMonths(raw, ENG.monthsSort).map((mo: string) => [mo, pick(mo)])), lv: dashView(raw, null).lines.filter((x: any) => x.key !== "TX").map((x: any) => [x.key, x.mos, x.planned, x.done, x.delayed]) };
+  const status: Record<string, number> = {}; for (const s of P.status) status[s[0]] = (status[s[0]] ?? 0) + 1;
+  const perMo = new Map<string, string>();
+  i.plans.TX.slice(3).forEach((r: any, k: number) => perMo.set(`${r[55]} ${String(r[7]).replace("PF01/MO/", "")}`, `${r[0]} q${r[14]} done ${P.sum[k]?.[1]} ${P.status[k]?.[0]}`));
+  return { figs, status, perMo }; };
+const RB = report(d214), RA = report(after);
+console.log("D214 now ", JSON.stringify(RB.figs), JSON.stringify(RB.status));
+console.log("D216 after", JSON.stringify(RA.figs), JSON.stringify(RA.status));
+const b = RB.perMo, a = RA.perMo;
+for (const [k, v] of a) if (b.get(k) !== v) console.log("MOVES", k, "|", b.get(k), "->", v);
+console.log("rows marked", changes.length, "| BoM unknown (left as is):", unknown.join(", ") || "none");
+for (const c of changes) console.log("  ", c.key, c.mo.replace("PF01/MO/", ""), c.marked.join(", "));
+
+const j = (v: unknown) => `$j$${JSON.stringify(v)}$j$::jsonb`;
+const out = [
+  `-- D216: "-" on the components the new TX orders of D214 do not have (Beda 09-12 19:09 card). Built by 2026-12-09-tx-marks-d216.build.mts.txt.`,
+  `-- One transaction; every row is updated only if it still holds exactly what D214 wrote, else nothing changes.`,
+  "BEGIN;",
+  "SELECT pg_advisory_xact_lock(7381001);",
+  "CREATE TEMP TABLE d216(k text, was jsonb, now jsonb) ON COMMIT DROP;",
+  ...changes.map((c) => `INSERT INTO d216 VALUES ('${c.key}', ${j(c.was)}, ${j(c.now)});`),
+  `DO $g$ DECLARE c int; BEGIN
+  SELECT count(*) INTO c FROM "TrackRow" t JOIN d216 d ON t.tab='plan:TX' AND t.cells->>55 = d.k AND t.cells = d.was;
+  IF c <> ${changes.length} THEN RAISE EXCEPTION 'only % of ${changes.length} rows hold what D214 wrote', c; END IF;
+END $g$;`,
+  `UPDATE "TrackRow" t SET cells = d.now FROM d216 d WHERE t.tab='plan:TX' AND t.cells->>55 = d.k AND t.cells = d.was;`,
+  `INSERT INTO "AuditLog"("table","rowId",action,"actorName",via,subject,changed,before,after)
+  SELECT 'TrackRow', t.id::text, 'update', 'Beda (card 09-12 19:09)', 'data change D216', 'Plan ' || (d.now->>7), ARRAY['cells'], jsonb_build_object('cells', d.was), jsonb_build_object('cells', d.now)
+  FROM "TrackRow" t JOIN d216 d ON t.tab='plan:TX' AND t.cells->>55 = d.k AND t.cells = d.now;`,
+  `UPDATE "TrackMeta" SET "importedAt"=now() WHERE id=1;`,
+  "COMMIT;",
+  "",
+];
+writeFileSync(process.argv[2], out.join("\n"));
