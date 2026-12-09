@@ -5,7 +5,11 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { prisma } from "@/lib/db";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
-import { APP_ROW0 } from "@/lib/tracking/intake";
+import { APP_ROW0, logCells, type LogDraft } from "@/lib/tracking/intake";
+import { expectedPapers, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
+import { lvTrackerRows, trTrackerRows } from "@/lib/tracking/oldTracker";
+import type { MasterTrackerRow } from "@/lib/server/masterTracker";
+import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
@@ -195,6 +199,55 @@ export async function reportFor(day?: string | null, shift?: string | null) {
   const sh = shiftOf(shift);
   const r = runOf(held, { ...(rd !== null ? { rd } : {}), shift: sh.engine });
   return { out: await r.out, inp: r.inp, rd, shift: sh, days: held.days, importedAt: new Date(held.at) };
+}
+
+// ---------- the old Plan Tracker's rows, from the engine (Beda 09-12 15:29) ----------
+
+let trackerRows: { at: number; got: Promise<{ tr: MasterTrackerRow[]; lv: LvTrackerRow[] }> } | null = null;
+
+/** The Plan Tracker's rows (transformers; panels and meter boxes) from the engine's plans, to date (the newest recorded
+ *  day, whole day: the screens' own run). Made once per change of the inputs. Null when there are no inputs. */
+export async function engineTracker(): Promise<{ tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
+  const held = await inputsInForce();
+  if (!held) return null;
+  if (trackerRows?.at !== held.at) {
+    const rd = held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : undefined);
+    const run = runOf(held, { ...(rd !== undefined ? { rd } : {}), shift: SHIFTS[0].engine });
+    const got = run.out.then((out) => ({ tr: trTrackerRows(run.inp, out), lv: lvTrackerRows(run.inp, out) }));
+    trackerRows = { at: held.at, got };
+    got.catch(() => { if (trackerRows?.got === got) trackerRows = null; });
+  }
+  return trackerRows.got;
+}
+
+// ---------- Read papers: the day's expected papers and the stage warnings (Beda 09-12 15:25, D208) ----------
+
+const WHOLE_DAY = SHIFTS[0].engine; // the engine's Paper gaps result is a whole-day one
+const STAGE_CHECK_DAYS = 3; // a review holds one paper day, two at most: more days are not checked (half a second each)
+
+/** The papers the day expects and which of them are recorded (the engine's Paper gaps table of the day). */
+export async function papersOfDay(dayISO: string): Promise<PaperChip[] | null> {
+  const held = await inputsInForce(), rd = serialOf(dayISO);
+  if (!held || rd === null) return null;
+  return expectedPapers(await runOf(held, { rd, shift: WHOLE_DAY }).out);
+}
+
+/** Per production row under review: the stages it would push past the stage before them (warnings, never a block). */
+export async function intakeStageWarnings(log: LogDraft[]): Promise<string[][]> {
+  const res = log.map((): string[] => []);
+  const held = await inputsInForce();
+  if (!held) return res;
+  const ok = log.filter((r) => serialOf(r.date) !== null && r.stage && r.part && typeof r.qty === "number" && r.qty > 0);
+  const cells = ok.map((r) => logCells(r, ""));
+  const dates = [...new Set(ok.map((r) => r.date))].sort().slice(-STAGE_CHECK_DAYS);
+  for (const date of dates) {
+    const rd = serialOf(date)!;
+    const before = await runOf(held, { rd, shift: WHOLE_DAY }).out;
+    await new Promise((r) => setImmediate(r));
+    const after = ENG.computeAll({ ...held.inp, log: [...held.inp.log, ...cells], rd, shift: WHOLE_DAY });
+    stageWarnings(before, after, log, date).forEach((w, i) => res[i].push(...w));
+  }
+  return res;
 }
 
 // ---------- the report file (Excel), as the sheet's (Beda 09-12 13:07; the button is on the Dashboard, card 13:37) ----------

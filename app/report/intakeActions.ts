@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
-import { appendAppRows, trackingInputs } from "@/lib/server/tracking";
+import { appendAppRows, intakeStageWarnings, papersOfDay, trackingInputs } from "@/lib/server/tracking";
+import type { PaperChip } from "@/lib/tracking/paperChecks";
 import { noteImport } from "@/lib/server/importFiles";
 import { canSeePath } from "@/lib/domain/tabs";
 import { factoryDayISO } from "@/lib/domain/dates";
@@ -19,6 +20,24 @@ const MAX_ROWS = 2000;
 export type IntakeResult =
   | { ok: true; log: number; att: number }
   | { ok: false; error: string; dupLog?: number[]; dupAtt?: number[] };
+
+/** The person may record papers on the report (the same rights as Confirm). */
+async function mayRecord(): Promise<boolean> {
+  const user = await getCurrentUser();
+  return !!user && canSeePath(hiddenTabsOf(user), "/report") && hasPerm(user, INTAKE_PERM);
+}
+
+/** The strip at the top of Read papers (Beda 09-12 15:26, D208): every paper the day expects, recorded or not. */
+export async function expectedPapersOf(dayISO: string): Promise<PaperChip[] | null> {
+  if (typeof dayISO !== "string" || !(await mayRecord())) return null;
+  return papersOfDay(dayISO);
+}
+
+/** The stage warnings of the rows under review (Beda 09-12 15:25, D208): a warning only, Confirm stays open. */
+export async function stageChecks(log: LogDraft[]): Promise<string[][] | null> {
+  if (!Array.isArray(log) || log.length > MAX_ROWS || !(await mayRecord())) return null;
+  return intakeStageWarnings(log);
+}
 
 export async function recordIntake(input: {
   log: LogDraft[];
@@ -68,5 +87,6 @@ export async function recordIntake(input: {
     user: { id: user.id, name: user.name ?? null },
   }) : null)));
   revalidatePath("/report", "layout");
+  revalidatePath("/tracker"); // the Plan Tracker reads the same count
   return { ok: true, ...saved };
 }
