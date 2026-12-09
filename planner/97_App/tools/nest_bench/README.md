@@ -23,6 +23,8 @@ python report.py <out_dir>                               # our sheets vs the ope
 - Set `ORDER=small` to run the small blocks first.
 - `run.py` skips a job whose result JSON is already there. To re-run a job, delete its JSON. Leaving the cache folder in `<out_dir>/cache` gives the warm timing.
 - Set `NESTBOLT` when the binary is not in `engine/nestbolt`. Without Nestbolt, every method nests with rectangles only.
+- `keys.py` holds the keys both scripts share (piece type, sheet size, result file name), so blocks.csv and the bench always agree.
+- `run.py` points `NEST_SETTINGS` at a file that does not exist, so every PC nests with the methods' own settings; each JSON records them (`nest_settings`).
 - One result JSON per job holds:
   - our sheets and programs, against the operator's sheets and programs;
   - the lower bound `ceil(true area / sheet area)`;

@@ -1,14 +1,18 @@
 # blocks.csv: one block per operator CypNest file x sheet size (from tx_nest_patterns.json.gz), with the units inferred
 # (the count that makes the most piece area come in whole units per unit) and a bbox -> plan group map from the layout
 # parts table. python make_blocks.py <CL_ROOT> [out_csv]   (default: blocks.csv next to this script, which bench.py reads)
-import os, sys, json, gzip, math, collections
+import os, sys, json, collections
 import pandas as pd
 CL = sys.argv[1]; NEST = os.path.join(CL, '10_TX_Library', 'nesting')
-D = json.load(gzip.open(os.path.join(NEST, 'patterns', 'tx_nest_patterns.json.gz'), 'rt'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import keys
+sys.path.insert(0, os.path.join(CL, '97_App', 'engine', 'plan_build', 'plan'))
+import nest_patterns as NP
+D = keys.patterns(os.path.join(NEST, 'patterns', 'tx_nest_patterns.json.gz'), NP.FILE_VERSION)
 L = pd.read_csv(os.path.join(NEST, 'tx_nest_layouts.csv')); P = pd.read_csv(os.path.join(NEST, 'tx_nest_layout_parts.csv'))
 by = collections.defaultdict(list)
 for p in D['programs']:
-    by[(p['file'], f"{int(min(p['W'], p['H']))}x{int(max(p['W'], p['H']))}")].append(p)
+    by[(p['file'], keys.size_key(p))].append(p)
 out = []
 for i, ((f, size), progs) in enumerate(sorted(by.items())):
     lay = L[(L.file == f)]
@@ -17,16 +21,16 @@ for i, ((f, size), progs) in enumerate(sorted(by.items())):
     gm = {}
     for r in pp.itertuples():
         if isinstance(r.grp, str) and r.grp != 'UNK':
-            gm.setdefault(f'{round(max(r.bbox_w, r.bbox_h))}x{round(min(r.bbox_w, r.bbox_h))}', r.grp)
+            gm.setdefault(keys.bbox_key(r.bbox_w, r.bbox_h), r.grp)
     types = collections.Counter(); area = {}
     for p in progs:
         for pc in p['pieces']:
-            sig = (round(float(pc['area']) / 50) * 50, round(pc['size'][0]), round(pc['size'][1]), len(pc.get('holes') or []))
+            sig = keys.piece_sig(pc)
             types[sig] += int(p['plan']); area[sig] = float(pc['area'])
     tot = sum(area[s] * q for s, q in types.items())
     def whole(u): return sum(area[s] * q for s, q in types.items() if q % u == 0) / tot
     big = sorted(types, key=lambda s: -area[s] * types[s])[:6]
-    cands = sorted({uf} | {types[s] for s in big} | {types[s] // 2 for s in big if types[s] % 2 == 0} - {0})
+    cands = sorted(({uf} | {types[s] for s in big} | {types[s] // 2 for s in big if types[s] % 2 == 0}) - {0})
     best = max(cands, key=lambda u: (round(whole(u), 2), u >= 2, -abs(u - uf)))
     models = sorted({m for p in progs for m in p.get('models') or []})
     out.append(dict(block=f'B{i:03d}', file=f, sheet=size, thk=progs[0]['thk'], mat=progs[0]['mat'], model=models[0] if models else '?',
