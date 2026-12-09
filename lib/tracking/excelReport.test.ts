@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import JSZip from "jszip";
 import { ENG, type TrackInputs } from "./engine";
 import { SHIFTS, dayText } from "./views";
-import { bookRun, linkShown, reportBook, reportParts, viewFormula } from "./excelReport";
+import { bookCheckFailed, bookRun, linkShown, reportBook, reportParts, viewFormula } from "./excelReport";
 import { XSheet, cellText, esc, sharedStrings } from "./xlsxSheet";
 
 // The report Excel file (Beda 09-12 13:07: the sheet's file, made by the app). The numbers of every view were checked
@@ -18,13 +18,20 @@ describe("report Excel file", async () => {
   const inp = fixture(), all = ENG.logDays(inp), days = all.slice(0, 2);
   const outs = days.flatMap((day) => SHIFTS.map((s) => ({ day, shift: s.engine, out: ENG.computeAll({ ...inp, rd: day, shift: s.engine }) })));
   const newest = outs[0].out;
-  const bytes = await reportBook({ template: template(), inp, runs: outs.map((o) => bookRun(o.day, o.shift, o.out)), newest, allDays: all });
+  const runs = outs.map((o) => bookRun(o.day, o.shift, o.out));
+  const bytes = await reportBook({ template: template(), inp, runs, newest, allDays: all });
   if (process.env.XL_OUT) writeFileSync(process.env.XL_OUT, bytes); // to open it, or check it in LibreOffice
   const zip = await JSZip.loadAsync(bytes);
   const part = async (p: string) => zip.file(p)!.async("string");
   const sst = sharedStrings(await part("xl/sharedStrings.xml"));
   const sheet = async (n: number) => new XSheet(await part(`xl/worksheets/sheet${n}.xml`));
   const valueAt = (s: XSheet, r: number, c: number) => /<v>([\s\S]*?)<\/v>/.exec(s.cell(r, c) ?? "")?.[1];
+
+  it("checks every day x shift as the sheet's file: a failed check is caught (it goes in the file's name)", () => {
+    expect(runs.every((r) => r.checks > 0)).toBe(true);
+    expect(bookCheckFailed(runs)).toBe(false);
+    expect(bookCheckFailed([{ ...runs[0], failed: 1 }, ...runs.slice(1)])).toBe(true);
+  });
 
   it("opens on the newest recorded day, whole day; the pickers list the month's days", async () => {
     expect(dayText(all[0])).toBe("Tue 08-Dec-2026");

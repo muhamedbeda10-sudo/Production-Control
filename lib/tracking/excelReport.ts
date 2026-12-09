@@ -19,6 +19,7 @@ const E = ENG as unknown as {
   monthDash(raws: { rd: number; raw: unknown }[], label: string): Dash | null;
   planMonths(raw: unknown): string[];
   monthsSort(a: string[]): string[];
+  chainCheck(raws: { rd: number; raw: unknown }[]): string[][];
 };
 
 /** 'Dec-2026': the month a day belongs to (the engine's). */
@@ -109,8 +110,20 @@ const linkFormula = (v: string) => v.replace(/#gid=(\d+)&range=/, (m, g) => (GID
 
 /** One day x shift of the file: its blocks and the Dashboard numbers its month is summed from (not the whole engine
  *  result: a month of them would hold hundreds of MB). */
-export interface BookRun { day: number; shift: string; parts: Record<string, Grid>; dashRaw: unknown }
-export const bookRun = (day: number, shift: string, out: TrackOutput): BookRun => ({ day, shift, parts: reportParts(out), dashRaw: out.dash?.raw });
+export interface BookRun { day: number; shift: string; parts: Record<string, Grid>; dashRaw: unknown; failed: number; checks: number }
+export const bookRun = (day: number, shift: string, out: TrackOutput): BookRun => {
+  const check = (out.check ?? []) as string[][];
+  return { day, shift, parts: reportParts(out), dashRaw: out.dash?.raw, failed: check.filter((r) => r[1] !== "OK").length, checks: check.length };
+};
+
+/** The consistency check of every day x shift in the file, as the sheet's file (Report.gs checkRows_): each run's own
+ *  check, then the day chain per shift. True when one of them failed: the file's name then says so (Code.gs). */
+export function bookCheckFailed(runs: BookRun[]): boolean {
+  if (runs.some((r) => r.failed > 0)) return true;
+  const byShift = new Map<string, { rd: number; raw: unknown }[]>();
+  for (const r of runs) if (r.dashRaw) byShift.set(r.shift, [...(byShift.get(r.shift) ?? []), { rd: r.day, raw: r.dashRaw }]);
+  return [...byShift.values()].some((raws) => E.chainCheck(raws).some((row) => row[1] !== "OK"));
+}
 interface Entry { base: string; shift: string; month?: boolean; ps: Record<string, Grid> }
 
 /** The store's entries (days newest first, each with its three shifts; then the months' Dashboards, as Code.gs). */

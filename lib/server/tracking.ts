@@ -9,7 +9,7 @@ import { APP_ROW0 } from "@/lib/tracking/intake";
 import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
-import { bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
+import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
 // The inputs are taken whole from the sheet (or an inputs file) and replace the sheet's rows before; rows recorded in
@@ -203,24 +203,27 @@ const TEMPLATE = path.join(process.cwd(), "data/tracking/report-template.xlsx");
 /** A safety stop: a month of days takes about a minute (three runs of half a second a day). Days cut by it are left out
  *  of the file (its name then says 'part'), never summed short silently. */
 const BOOK_BUDGET_MS = 240_000;
-let book: { at: number; got: Promise<{ name: string; bytes: Uint8Array }> } | null = null;
+let book: { key: string; got: Promise<{ name: string; bytes: Uint8Array }> } | null = null;
 
-/** The report file of the newest recorded day: every recorded day of its month x every shift (made once per change
- *  of the inputs, then served from memory). Null when there are no inputs. */
-export async function reportWorkbook(): Promise<{ name: string; bytes: Uint8Array } | null> {
+/** The report file of a day (the one on screen; the newest recorded day when none or not a recorded day): every
+ *  recorded day of its month x every shift, as the sheet's file was made for the day on screen (Code.gs makeReportFile_).
+ *  Made once per day and change of the inputs, then served from memory. Null when there are no inputs. */
+export async function reportWorkbook(dayISO?: string | null): Promise<{ name: string; bytes: Uint8Array } | null> {
   const held = await inputsInForce();
   if (!held) return null;
-  if (book?.at !== held.at) {
-    const got = makeBook(held);
-    book = { at: held.at, got };
+  const want = dayISO ? serialOf(dayISO) : null;
+  const rd = want !== null && held.days.includes(want) ? want : held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : null);
+  if (rd === null) throw new Error("No recorded day to put in the report file.");
+  const key = `${held.at}|${rd}`;
+  if (book?.key !== key) {
+    const got = makeBook(held, rd);
+    book = { key, got };
     got.catch(() => { if (book?.got === got) book = null; });
   }
   return book.got;
 }
 
-async function makeBook(held: Held): Promise<{ name: string; bytes: Uint8Array }> {
-  const rd = held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : null);
-  if (rd === null) throw new Error("No recorded day to put in the report file.");
+async function makeBook(held: Held, rd: number): Promise<{ name: string; bytes: Uint8Array }> {
   const days = held.days.filter((d) => monthLabel(d) === monthLabel(rd));
   if (!days.includes(rd)) days.unshift(rd);
   const newest = await runOf(held, { rd, shift: SHIFTS[0].engine }).out; // the run the screens share
@@ -230,12 +233,14 @@ async function makeBook(held: Held): Promise<{ name: string; bytes: Uint8Array }
     if (day !== rd && Date.now() - t0 > BOOK_BUDGET_MS) { partial = true; break; }
     for (const s of SHIFTS) {
       await new Promise((r) => setImmediate(r)); // each run blocks for its half second: let other requests in between
-      if (book?.at !== held.at) { const now = await reportWorkbook(); if (now) return now; } // the data changed: the new file instead
+      if (book && !book.key.startsWith(`${held.at}|`)) { const now = await reportWorkbook(isoOf(rd)); if (now) return now; } // the data changed: the new file instead
       const out = day === rd && s === SHIFTS[0] ? newest : ENG.computeAll({ ...held.inp, rd: day, shift: s.engine }); // not cached: the screens keep theirs
       runs.push(bookRun(day, s.engine, out));
     }
   }
   if (partial) console.warn(`report file: ${runs.length / SHIFTS.length} of ${days.length} days of the month (time limit)`);
   const bytes = await reportBook({ template: await readFile(TEMPLATE), inp: held.inp, runs, newest, allDays: held.days });
-  return { name: `ATC_Daily_Production_Report_${isoOf(rd)}${partial ? "_part" : ""}.xlsx`, bytes };
+  const failed = bookCheckFailed(runs);
+  if (failed) console.warn(`report file ${isoOf(rd)}: the consistency check failed (see the Rules check)`);
+  return { name: `ATC_Daily_Production_Report_${isoOf(rd)}${partial ? "_part" : ""}${failed ? "_CHECK_FAILED" : ""}.xlsx`, bytes };
 }

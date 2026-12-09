@@ -62,7 +62,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       <PageHead title={def.full} sub={def.about} actions={
         <div className="flex flex-wrap items-center gap-2">
           <span className="rp-top" title="When the report's data last changed (taken from the sheet, or recorded here)">Updated {formatDateTime(rep.importedAt)}</span>
-          {view === "dashboard" && <ReportExcelButton />}
+          {view === "dashboard" && <ReportExcelButton day={day} />}
           {mayRecord && <ReportIntake enabled={aiOn} offReason={aiOff} todayISO={factoryDayISO(new Date())} />}
         </div>
       }>

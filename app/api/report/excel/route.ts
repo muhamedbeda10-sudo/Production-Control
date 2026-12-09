@@ -9,12 +9,12 @@ import { XLSX_TYPE } from "@/lib/excel/workbook";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-export async function GET() {
+export async function GET(req: Request) {
   const user = await getCurrentUser();
   if (!user) return new Response("You are not logged in: refresh the page.", { status: 401 });
   if (!canSeePath(hiddenTabsOf(user), "/report")) return new Response("The production report is not among your tabs.", { status: 403 });
   try {
-    const file = await reportWorkbook();
+    const file = await reportWorkbook(new URL(req.url).searchParams.get("day"));
     if (!file) return new Response("No production data yet.", { status: 404 });
     return new Response(file.bytes as Uint8Array<ArrayBuffer>, { // JSZip hands back a plain ArrayBuffer-backed array
       headers: {

@@ -6,14 +6,14 @@ import { FileSpreadsheet, Loader2 } from "lucide-react";
 // The report file (Beda 09-12 13:07: the report out of the app as Excel, the same form as the sheet's; on the Dashboard
 // only, card 13:37). The first file after a change of the data takes a while to make (every day of the month x every
 // shift), so the button says so while it waits.
-export function ReportExcelButton() {
+export function ReportExcelButton({ day }: { day: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function download() {
     setBusy(true); setError("");
     try {
-      const r = await fetch("/api/report/excel");
+      const r = await fetch(`/api/report/excel?day=${encodeURIComponent(day)}`); // the day on screen, as the sheet's file
       if (!r.ok) { // the route answers in a short plain sentence; a proxy's error page is not shown as it is
         const text = /^text\/plain/.test(r.headers.get("content-type") ?? "") ? (await r.text()).slice(0, 200) : "";
         throw new Error(text || `The file could not be made (${r.status}): try again in a minute.`);
