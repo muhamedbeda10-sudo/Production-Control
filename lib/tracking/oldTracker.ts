@@ -3,6 +3,7 @@
 // LvTrackerTable.tsx); their numbers are the engine's plan tabs (TX / MB / LV), so the Plan Tracker and every report
 // screen show one count. Pure: the engine's inputs and result in, the old rows out.
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from "./engine";
+import { isoOf } from "./views";
 import { ITEMS, type Item } from "@/lib/domain/constants";
 import type { HoldView } from "@/lib/domain/hold";
 import type { LvState } from "@/lib/domain/lv";
@@ -10,6 +11,7 @@ import { mbBoxState, mbKindOfProduct, partPerBox, MB_PART_ITEM, type MbKind, typ
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import type { RosterDept } from "@/lib/domain/shifts";
+import type { OrderRow } from "@/lib/domain/registryView";
 
 type PlanCols = { fg: number; qty: number; soi: number; mo: number; bom?: number; product?: number; kva?: number; rating?: number; doneFrom: number; doneTo: number; lastData: number };
 
@@ -157,6 +159,22 @@ export function lvTrackerRows(inp: TrackInputs, out: TrackOutput): LvTrackerRow[
   });
 }
 
+// ---------- the old Orders Registry, from the same plan rows (coordinator 09-12: the sheet's orders on Orders) ----------
+
+/** The Orders Registry's monthly rows of a line: the Plan Tracker's orders as the registry lists them, read only.
+ *  `source` carries the plan month (the registry's Source filter becomes a Month filter); no import date. */
+export function sheetOrderRows(tracker: { tr: MasterTrackerRow[]; lv: LvTrackerRow[] }, line: "TR" | "LV"): OrderRow[] {
+  const base = { createdAt: "", updatedAt: "", planWeek: null, product: null, secItem: null, ospEncloser: 0, materialsRemarks: null, remarks: null };
+  if (line === "TR") return tracker.tr.map((r, id) => ({
+    ...base, id, mo: r.mo, soi: r.soi, urgent: r.urgent, customer: r.customer, fgCode: null, bom: r.bom, kva: r.kva, rating: r.rating,
+    planQty: r.required, colorRal: r.colorRal, source: r.months[0] ?? null,
+  }));
+  return tracker.lv.map((r, id) => ({
+    ...base, id, mo: r.mo, soi: r.soi, urgent: r.urgent, customer: r.customer, fgCode: r.fgCode, bom: r.bom, kva: null, rating: null,
+    planQty: r.state.required, colorRal: r.colorRal, source: r.months[0] ?? null, product: r.product, secItem: r.secItem,
+  }));
+}
+
 // ---------- the old Shifts screen's attendance, from the engine (Beda 09-12 15:48) ----------
 
 /** One department's day as the engine's Daily Report counts it (its carry and forklift rules applied). */
@@ -184,7 +202,6 @@ export function engineAttendance(inp: TrackInputs, out: TrackOutput, rd: number)
   return res.filter((g) => g.rows.length);
 }
 
-const isoOfSerial = (s: number) => new Date(Date.UTC(1899, 11, 30) + s * 86_400_000).toISOString().slice(0, 10);
 
 /** The days each old roster department has attendance on (the sheet's own rows), for the Shifts 30-day strip. */
 export function attendanceDays(inp: TrackInputs): Map<string, Set<RosterDept>> {
@@ -192,7 +209,7 @@ export function attendanceDays(inp: TrackInputs): Map<string, Set<RosterDept>> {
   for (const r of inp.att ?? []) {
     const d = ATT_ROSTER[lc(r[2])];
     if (typeof r[0] !== "number" || !d) continue;
-    const iso = isoOfSerial(r[0]);
+    const iso = isoOf(r[0]);
     by.set(iso, (by.get(iso) ?? new Set<RosterDept>()).add(d));
   }
   return by;

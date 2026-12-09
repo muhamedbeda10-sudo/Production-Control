@@ -16,7 +16,7 @@ import type { SearchPage } from "./globalSearch";
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
   | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
-  | "tracking" | "tracker" | "dailyLog" | "dailyReport" | "closing" | "closed" | "trace"
+  | "tracking" | "tracker" | "closing" | "closed" | "trace"
   | "floor" | "floor3d" | "laser" | "welding" | "shotblast" | "painting" | "delivered"
   | "material" | "shifts" | "attendance" | "stops"
   | "admin" | "plant" | "workers" | "library" | "database" | "users" | "ai" | "history";

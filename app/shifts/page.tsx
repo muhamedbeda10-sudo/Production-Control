@@ -59,12 +59,10 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   // the last 30 days at a glance: the departments with people in the line or
   // section on screen, against the ones that recorded each day
   const staffedDepts = depts.filter((d) => data.rows.some((r) => r.dept === d && (r.listed > 0 || r.source)));
-  const coverage = shiftCoverage({
-    todayISO: today, days: 30, expected: staffedDepts,
-    recordedByDay: new Map([...new Set([...history.map((h) => h.dateISO), ...(eng?.days.keys() ?? [])])].map((iso) => [
-      iso, new Set([...(history.find((h) => h.dateISO === iso)?.depts ?? []), ...(eng?.days.get(iso) ?? [])]),
-    ])),
-  });
+  // the days each department recorded: typed (history) and from the papers (the engine)
+  const recordedByDay = new Map(history.map((h) => [h.dateISO, new Set(h.depts)]));
+  for (const [iso, ds] of eng?.days ?? []) recordedByDay.set(iso, new Set([...(recordedByDay.get(iso) ?? []), ...ds]));
+  const coverage = shiftCoverage({ todayISO: today, days: 30, expected: staffedDepts, recordedByDay });
 
   return (
     <div className="space-y-3">
@@ -78,7 +76,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
             period={
               <UrlDateSlicer
                 inline encoding="day" mode="day" from={day} to={day} min={[addDaysISO(today, -60), day].sort()[0]} max={today} today={today}
-                presets={["today", "yesterday"]} marks={[...new Set([...history.map((h) => h.dateISO), ...(eng?.days.keys() ?? [])])]}
+                presets={["today", "yesterday"]} marks={[...recordedByDay.keys()]}
               />
             }
           />
