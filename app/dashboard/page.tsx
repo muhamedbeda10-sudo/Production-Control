@@ -11,6 +11,7 @@ import { traceHref } from "@/lib/domain/links";
 import { PageHead, pctClass } from "@/components/ui";
 import { Meter } from "@/components/Meter";
 import { DashboardBar } from "@/components/dashboard/DashboardBar";
+import { DashFrame } from "@/components/dashboard/DashFrame";
 import { ReportExcelButton } from "@/components/report/ReportExcelButton";
 import { formatDateTime } from "@/lib/domain/format";
 
@@ -56,7 +57,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const dayName = rep.rd !== null ? dayLabel(rep.rd) : "";
 
   return (
-    <div className="space-y-5 dash">
+    <DashFrame>
       <PageHead title="Dashboard" actions={<>
         <span className="text-xs text-muted" title="When the data last changed">Updated {formatDateTime(rep.importedAt)}</span>
         <ReportExcelButton day={day} />
@@ -106,7 +107,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   {s.cells.map((c, k) => (
                     <td key={k} className="p-2">
                       {c.share === null ? <span className="text-muted">—</span> : (
-                        <Link href={tracker(s.line, "all")} className="dash-cell">
+                        <Link prefetch={false} href={tracker(s.line, "all")} className="dash-cell">
                           <b className="tabnum">{pct(c.share)}</b>
                           <Meter value={c.share} color={LINE_COLOR[s.line]} size="sm" />
                           <small className="text-muted tabnum">{c.text}</small>
@@ -125,7 +126,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             {v.lines.map((l) => {
               const f = l.target ? l.madeToday / l.target : null;
               return (
-                <Link key={l.key} href={`/report/daily${qs}`} className="dash-row block">
+                <Link prefetch={false} key={l.key} href={`/report/daily${qs}`} className="dash-row block">
                   <div className="flex items-baseline gap-2 text-sm">
                     <span className="font-semibold" style={{ color: LINE_COLOR[l.key] }}>{l.name}</span>
                     <span className="ms-auto tabnum"><b>{fmt(l.madeToday)}</b> <span className="text-muted">of {fmt(l.target)} a day</span></span>
@@ -167,7 +168,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     <td className="p-1.5 text-xs font-semibold whitespace-nowrap">{r.name}</td>
                     {r.cells.map((c, k) => (
                       <td key={k} className={`p-0 text-xs tabnum ${pctClass(c)}`}>
-                        {c === null ? <span className="text-muted">—</span> : <Link href={href} className="block p-1.5">{pct(c)}</Link>}
+                        {c === null ? <span className="text-muted">—</span> : <Link prefetch={false} href={href} className="block p-1.5">{pct(c)}</Link>}
                       </td>
                     ))}
                   </tr>
@@ -185,7 +186,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               const first = !anchored.has(d.key) && !!anchored.add(d.key);
               return (
                 <tr key={`${d.mo}|${i}`} id={first ? `delayed-${d.key}` : undefined} className="border-t scroll-mt-24">
-                  <td className="p-2 whitespace-nowrap font-semibold"><Link className="text-brand hover:underline" href={traceHref({ mo: d.mo, line: d.key === "TX" ? "TR" : "LV" })}>{d.mo}</Link></td>
+                  <td className="p-2 whitespace-nowrap font-semibold"><Link prefetch={false} className="text-brand hover:underline" href={traceHref({ mo: d.mo, line: d.key === "TX" ? "TR" : "LV" })}>{d.mo}</Link></td>
                   <td className="p-2 whitespace-nowrap">{d.soi}</td>
                   <td className="p-2">{d.line}</td>
                   <td className="p-2 tabnum">{fmt(d.planned)}</td>
@@ -202,7 +203,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </Table>
         )}
       </Section>
-    </div>
+    </DashFrame>
   );
 }
 
@@ -223,7 +224,7 @@ function Tile({ href, label, value, sub, tone, meter, color }: { href?: string; 
     <div className="mt-0.5 truncate text-[11px] text-muted">{sub}</div>
   </>;
   const title = `${label}: ${value} · ${sub}`;
-  return href ? <Link href={href} className="kpi dash-tile block" title={title}>{body}</Link> : <div className="kpi" title={title}>{body}</div>;
+  return href ? <Link prefetch={false} href={href} className="kpi dash-tile block" title={title}>{body}</Link> : <div className="kpi" title={title}>{body}</div>;
 }
 
 function Table({ head, caption, children }: { head: string[]; caption?: string; children: ReactNode }) {
@@ -248,7 +249,7 @@ function Bars({ rows }: { rows: { label: string; href: string; parts: { n: numbe
       {rows.map((r) => {
         const total = r.parts.reduce((s, p) => s + p.n, 0);
         return (
-          <Link key={r.label} href={r.href} className="dash-row block" title={`${r.label}: ${r.parts.map((p) => `${p.name} ${fmt(p.n)}`).join(" · ")}`}>
+          <Link prefetch={false} key={r.label} href={r.href} className="dash-row block" title={`${r.label}: ${r.parts.map((p) => `${p.name} ${fmt(p.n)}`).join(" · ")}`}>
             <div className="flex items-baseline text-sm"><span className="font-semibold">{r.label}</span><span className="ms-auto tabnum text-muted">{fmt(total)}</span></div>
             <div className="mt-1 flex h-3 overflow-hidden rounded-sm bg-surface-2" style={{ width: `${(total / max) * 100}%`, minWidth: total ? "4px" : 0 }} aria-hidden>
               {r.parts.map((p) => p.n > 0 && <span key={p.name} style={{ flexGrow: p.n, background: p.color }} className="border-e-2 border-surface last:border-e-0" />)}
