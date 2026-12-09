@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
-import { attendanceDays, engineAttendance, lvTrackerRows, monthName, trTrackerRows } from "./oldTracker";
+import { attendanceDays, engineAttendance, lvTrackerRows, monthName, sheetOrderRows, trTrackerRows } from "./oldTracker";
 import { planTable } from "./plans";
 
 // The old Plan Tracker filled by the engine (Beda 09-12 15:29): every order of the plans, with the plan's own numbers.
@@ -69,5 +69,20 @@ describe("old Shifts screen: attendance from the engine", () => {
     expect(g[0].rows.reduce((t, r) => t + r.present, 0)).toBe(90);
     expect(g[1].rows.reduce((t, r) => t + r.present, 0)).toBe(102);
     expect(attendanceDays(inp).size).toBeGreaterThan(0);
+  });
+});
+
+describe("old Orders Registry: the sheet's orders", () => {
+  it("one registry row per Plan Tracker order of the line, its qty and plan month", () => {
+    const tracker = { tr: trTrackerRows(inp, out), lv: lvTrackerRows(inp, out) };
+    const tr = sheetOrderRows(tracker, "TR"), lv = sheetOrderRows(tracker, "LV");
+    expect(tr.map((r) => r.mo)).toEqual(tracker.tr.map((r) => r.mo));
+    expect(lv.map((r) => r.mo)).toEqual(tracker.lv.map((r) => r.mo));
+    const t = tr.find((r) => r.mo === "PF01/MO/49333")!, tt = tracker.tr.find((r) => r.mo === "PF01/MO/49333")!;
+    expect([t.planQty, t.bom, t.source]).toEqual([tt.required, tt.bom, tt.months[0]]);
+    const m = lv.find((r) => r.mo === "SF01/MO/16637")!;
+    expect(m.planQty).toBeGreaterThan(0);
+    expect(m.fgCode).toBe(tracker.lv.find((r) => r.mo === "SF01/MO/16637")!.fgCode);
+    expect(new Set([...tr, ...lv].map((r) => r.source)).has(null)).toBe(false);
   });
 });

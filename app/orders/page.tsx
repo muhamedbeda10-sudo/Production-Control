@@ -2,7 +2,9 @@ import { aiImportsOn } from "@/lib/server/aiImports";
 import { redirect } from "next/navigation";
 import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { prisma } from "@/lib/db";
-import { orderRowOf, weeklyRegistryRows } from "@/lib/domain/registryView";
+import { weeklyRegistryRows } from "@/lib/domain/registryView";
+import { engineTracker } from "@/lib/server/tracking";
+import { sheetOrderRows } from "@/lib/tracking/oldTracker";
 import { toISODate } from "@/lib/domain/dates";
 import { PageHead } from "@/components/ui";
 import { PlanImportBox } from "@/components/PlanImport";
@@ -25,9 +27,9 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const me = await getCurrentUser();
   if (!me?.isAdmin) redirect("/");
   const sp = await searchParams;
-  const plans = await getPlanNos();
 
   if (sp.view === "weekly") {
+    const plans = await getPlanNos();
     // the weekly delivery schedule is the transformers' — whatever line the page was on
     const current = await getCurrentPlanNo();
     const asked = Number(sp.plan);
@@ -51,22 +53,22 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     );
   }
 
-  // one product line at a time — the switch in the orders' bar decides which
-  const line = await getActiveLine();
-  const orders = await prisma.masterOrder.findMany({ where: { line }, orderBy: [{ createdAt: "desc" }, { mo: "asc" }] });
-  const totalQty = orders.reduce((s, o) => s + o.planQty, 0);
+  // one product line at a time — the switch in the orders' bar decides which. The monthly orders are the sheet's
+  // plans (the Plan Tracker's rows, read only); the registry's own monthly import feeds nothing any more, so its box
+  // stays on the Weekly view only, where the weekly plan comes in for the planner.
+  const [line, tracker] = await Promise.all([getActiveLine(), engineTracker().catch(() => null)]);
+  const rows = tracker ? sheetOrderRows(tracker, line) : [];
+  const totalQty = rows.reduce((s, o) => s + o.planQty, 0);
 
   return (
     <div className="space-y-6">
       <RememberLastVisit storageKey="orders:last" keepLine />
-      <PageHead title="Orders Registry" sub={`Monthly plan · ${orders.length} orders · ${totalQty} pcs planned`} />
-      {/* every plan comes in here — both lines' monthly plans and the weekly schedule (read by the AI only when AI_IMPORTS is on) */}
-      <PlanImportBox weeklyPlans={plans} ai={aiImportsOn()} />
+      <PageHead title="Orders Registry" sub={`Monthly plans · ${rows.length} orders · ${totalQty} pcs planned`} />
       <div>
         <OrdersTable
           line={line}
           lineSwitch={<><PlanViewToggle value="monthly" basePath="/orders" /><LineSwitch /></>}
-          rows={orders.map(orderRowOf)}
+          rows={rows}
         />
       </div>
     </div>

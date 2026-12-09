@@ -76,7 +76,7 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>> };
 let cache: Held | null = null;
 let loading: { at: number; got: Promise<Held> } | null = null;
-const KEEP = 6; // the screens' day, Shifts' days, the Read papers checks
+const KEEP = 4; // the last runs used (a hit moves to the back): the screens' day, a Shifts day, the Read papers checks
 
 /** The planning sheet's last state (Beda 09-12: the app is the source from now on), shipped with the app: a database
  *  with no inputs yet (the server's first start) takes it once, by itself. */
@@ -124,7 +124,8 @@ function runOf(held: Held, opts: { rd?: number; shift?: string }): { out: Promis
   const inp: TrackInputs = { ...held.inp, ...(opts.rd !== undefined ? { rd: opts.rd } : {}), ...(opts.shift ? { shift: opts.shift } : {}) };
   const key = `${inp.rd}|${inp.shift}`;
   let out = held.runs.get(key);
-  if (!out) {
+  if (out) { held.runs.delete(key); held.runs.set(key, out); } // the oldest unused goes first
+  else {
     out = Promise.resolve().then(() => ENG.computeAll(inp));
     held.runs.set(key, out);
     out.catch(() => held.runs.delete(key));
@@ -225,11 +226,16 @@ export async function engineTracker(): Promise<{ tr: MasterTrackerRow[]; lv: LvT
 
 /** The Shifts screen's attendance of a day (the engine's whole-day Daily Report) and the days each old roster department
  *  has its own rows. Null when there are no inputs or the day is not a day. */
+let attDays: { at: number; days: Map<string, Set<RosterDept>> } | null = null; // the inputs' attendance days, per load
 export async function engineShifts(dayISO: string): Promise<{ groups: { line: "TR" | "LV"; rows: EngineAttRow[] }[]; days: Map<string, Set<RosterDept>> } | null> {
   const held = await inputsInForce(), rd = serialOf(dayISO);
   if (!held || rd === null) return null;
+  if (attDays?.at !== held.at) attDays = { at: held.at, days: attendanceDays(held.inp) };
+  const days = attDays.days;
+  // a day with no attendance paper of its own keeps the old screen: no engine run for it
+  if (!(held.inp.att ?? []).some((r) => r[0] === rd)) return { groups: [], days };
   const run = runOf(held, { rd, shift: WHOLE_DAY });
-  return { groups: engineAttendance(run.inp, await run.out, rd), days: attendanceDays(held.inp) };
+  return { groups: engineAttendance(run.inp, await run.out, rd), days };
 }
 
 // ---------- Read papers: the day's expected papers and the stage warnings (Beda 09-12 15:25, D208) ----------

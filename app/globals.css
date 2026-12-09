@@ -3358,7 +3358,6 @@ main table thead th[data-col-selected] {
 .app-side:not([data-open]) .side-sub, .app-side:not([data-open]) .side-fold { display: none; }
 /* the drawer: a page's views indented under it */
 .drawer-view { padding-inline-start: 36px; }
-/* the top bar: the open view's name after the page's */
 /* resting as a strip: the icons alone, each section's name a hairline */
 .app-side:not([data-open]) .side-brand { justify-content: center; padding: 0; }
 .app-side:not([data-open]) .side-logo-full { display: none; }
@@ -3701,3 +3700,6 @@ main table tbody tr.dm-why-row:hover { background-color: transparent; }
 .rp-plan thead td { position: sticky; z-index: 1; }
 .rp-plan thead tr.k-group td { top: 0; }
 .rp-plan thead tr.k-head td { top: 26px; }
+/* the Read papers review (components/report/ReportIntake.tsx): compact cells, every column centred */
+.ri-table th, .ri-table td { padding: 4px 6px; text-align: center; vertical-align: middle; white-space: nowrap; }
+.ri-table td:first-child { white-space: normal; }

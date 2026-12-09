@@ -30,6 +30,7 @@ def inputs_fingerprint(P, runplan):
     files['plan_build/plan/sched.json (MO lookup)'] = os.path.join((os.environ.get('ATC_ENGINE') or os.path.join(CL, '99_Scripts', 'tx')), 'plan_build', 'plan', 'sched.json')
     files['_run/plan/L.pkl (rates)'] = os.path.join(runplan, 'L.pkl')
     files['_run/plan/cut_ahead.json'] = os.path.join(runplan, 'cut_ahead.json')
+    files['batch_k.json'] = os.path.join(HERE, 'batch_k.json')           # D211: the batch size per model (run_thu.py)
     files['backlog_in.csv'] = os.path.join(HERE, 'backlog_in.csv'); files['backlog_pieces_in.csv'] = os.path.join(HERE, 'backlog_pieces_in.csv')
     h = {k: _h(v) for k, v in files.items()}
     h['fingerprint'] = hashlib.sha256(json.dumps(h, sort_keys=True).encode()).hexdigest()[:16]
@@ -157,6 +158,8 @@ def main():
     W = S.weights_of(P)
     print('weights (delivery, sets, sheets):', W, '| tracker:', P.get('tracker_file') or '-',
           '| cutting due = weekly plan date -', int(P.get('lead_days', S.LEAD_DAYS)), 'days')
+    BK = os.path.join(HERE, 'batch_k.json')                       # D211: batch per model, written by run_thu.py (batch_study.py)
+    if os.path.exists(BK): P['batch_k'] = json.load(open(BK, encoding='utf-8'))
     CAP = S.capacity_of(P)
     print('day capacity (D074, the only limit): units per assembly', CAP['per_day_units'], '| overrides:', {str(k): v for k, v in sorted(cap.items())} or '-', '| no sheets / hours limit', '| order (D075):', CAP['week_priority'], '| CB own days:', CAP['cb_own'])
     INP = inputs_fingerprint(P, RUNPLAN)

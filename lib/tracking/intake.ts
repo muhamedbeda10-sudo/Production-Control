@@ -161,22 +161,37 @@ export function logExamples(inp: TrackInputs, max = 30): string[] {
   return out;
 }
 
+/** How each machine's papers were read before: its newest `per` Log rows that carry a reading note (machine | stage |
+ *  FG | part | qty | parts # | BOM | note). The AI learns a machine's own paper (e.g. the Hegstar tube laser's angle
+ *  sheet: frame angles = Tank parts, the core clamp bridge = Core) from how it was recorded, not from a hard-coded list. */
+export function machineExamples(inp: TrackInputs, per = 3): string[] {
+  const by = new Map<string, Cell[][]>();
+  for (let i = inp.log.length - 1; i >= 0; i--) {
+    const r = inp.log[i], m = String(r[3] ?? "").trim();
+    if (!m || typeof r[0] !== "number" || !String(r[7] ?? "").trim()) continue;
+    const list = by.get(m) ?? [];
+    if (list.length < per) list.push(r);
+    by.set(m, list);
+  }
+  return [...by.values()].flat().map((r) => [r[3], r[2], r[4], r[5], r[6], r[8], r[10], String(r[7]).slice(0, 220)].map((c) => String(c ?? "")).join(" | "));
+}
+
 /** What the AI is told: the factory's rules for reading its papers, and the lists to write the rows in. */
-export function intakePrompt(v: IntakeVocab, ctx: { dayISO: string; shift: ShiftName | ""; examples: string[] }): string {
+export function intakePrompt(v: IntakeVocab, ctx: { dayISO: string; shift: ShiftName | ""; examples: string[]; machines?: string[] }): string {
   return [
     "You read production and attendance papers of a steel fabrication factory (transformer tanks = TX; LV panels, USS and meter boxes = LV/MB) and return them as rows for its production log.",
     "The file may be a photo or scan of a handwritten form, an Excel sheet (given as CSV text), or a PDF. Read every line that reports work done or workers present. Do not invent rows: a line you cannot read at all is left out and named in the note.",
     "",
     "Rules:",
     `- Date = the day the shift STARTED, YYYY-MM-DD. A night paper's written date IS its start day. When the paper shows no date use ${ctx.dayISO}.`,
-    `- Shift = Day or Night as on the paper${ctx.shift ? `; when the paper does not say, use ${ctx.shift}` : ""}.`,
+    `- Shift = Day or Night as on the paper${ctx.shift ? `; when the paper does not say, use ${ctx.shift}` : "; when the paper does not say, use Day (a typed machine sheet with no shift is a day sheet) and say so in note"}. Never leave it empty.`,
     "- One production row per machine + item + part. qty = the number written for that line (pieces; for TX whole components count as units). Never add lines up across machines.",
     "- Stage: choose from the stage list. Laser / punch / blanking = Cutting; press brake (B5-xx) = Bending ('Pressing' only for meter-box BODY / BOTT on the MB Press); TX welding = Welding; meter-box welding steps keep their own stage (Stud / Spot / Assembly / Full Welding, Grinding).",
-    "- Machine: write it exactly as in the machine list (e.g. 'B523' on paper = 'B5-23'; Bodor 6 kW = 'Bodor 1 (B4-09)', Bodor 3 kW = 'Bodor 2 (B4-10)'). Empty when the paper names none.",
+    "- Machine: write it exactly as in the machine list (e.g. 'B523' on paper = 'B5-23'; Bodor 6 kW = 'Bodor 1 (B4-09)', Bodor 3 kW = 'Bodor 2 (B4-10)'). A Cutting row ALWAYS has a machine: when the paper names none, take it from the kind of paper (a tube / angle / channel laser sheet with frame angles, channels or hooks and an operator + helper = 'Hegstar', the TX tube laser) and set sure = false. Other stages: empty when the paper names none.",
     "- MO: write it as in the MO list (PF01/MO/12345 or PF01/MO/12345-001; 'SF01/MO/...' for USS). BOM = the model code like 12007E17M15. FG = the FG code (FG-12007). Fill what the paper gives; leave the rest empty.",
     "- Part: as in the part list (TX components: Core, Top Cover, Tank, Cable Box, Mono Box, Arrester Bracket, Fins, Mono Frame, Drain Valve; meter box: BODY, M. D., IN. D. T, IN. D. B, BOTT, HNG COV, Glass, Aluminum; USS: ENCLOSURE, SKID BASE).",
     "- A parts form with ticked part numbers: put the numbers in partsNo ('1, 3-5') and the component in part.",
-    "- Attendance: one row per department as in the department list. A number written only in a 'PRESENT (= 8H + OT)' box means all of those worked overtime (present = overtime = that number). Forklift crews are added by the system: do not read them.",
+    "- Attendance: one row per department as in the department list. A number written only in a 'PRESENT (= 8H + OT)' box means all of those worked overtime (present = overtime = that number). A machine sheet that names its operator and helper with their hours and no department: one row for the machine's department (Hegstar and the Bodors = Laser Cutting TX), present = the people named, overtime = those with more than 8 hours, sure = false. Forklift crews are added by the system: do not read them.",
     "- sure = false when any figure or code was hard to read or chosen by you; say what in note.",
     "",
     `Stages: ${v.stages.join(" · ")}`,
@@ -189,6 +204,7 @@ export function intakePrompt(v: IntakeVocab, ctx: { dayISO: string; shift: Shift
     "",
     "Rows already in the log, as examples of the form (date | shift | stage | machine | FG | part | qty | parts # | MO | BOM):",
     ...ctx.examples,
+    ...(ctx.machines?.length ? ["", "How earlier papers of each machine were read (machine | stage | FG | part | qty | parts # | BOM | reading note): read the same kind of paper the same way.", ...ctx.machines] : []),
   ].join("\n");
 }
 
@@ -240,6 +256,21 @@ export function cleanRead(read: { production?: unknown; attendance?: unknown }, 
   return { log, att };
 }
 
+/** The rows of many papers in one order (Beda 09-12: drop them all at once, the app sorts them): day, shift (Day before
+ *  Night), the stage in the list's order, machine, then the paper; attendance by day, shift and department. */
+export function sortRead<L extends LogDraft, A extends AttDraft>(log: L[], att: A[], v: IntakeVocab): { log: L[]; att: A[] } {
+  const sh = (x: ShiftName | "") => (x === "Day" ? 0 : x === "Night" ? 1 : 2);
+  const st = (x: string) => { const i = v.stages.indexOf(x); return i < 0 ? v.stages.length : i; };
+  const by = <T>(...keys: ((r: T) => string | number)[]) => (a: T, b: T) => {
+    for (const k of keys) { const x = k(a), y = k(b); if (x !== y) return x < y ? -1 : 1; }
+    return 0;
+  };
+  return {
+    log: [...log].sort(by<L>((r) => r.date, (r) => sh(r.shift), (r) => st(r.stage), (r) => r.machine, (r) => r.file)),
+    att: [...att].sort(by<A>((r) => r.date, (r) => sh(r.shift), (r) => r.dept, (r) => r.file)),
+  };
+}
+
 /** What stops a production row being recorded (`block`) and what only needs a look (`warn`). */
 export function logIssues(r: LogDraft, v: IntakeVocab, todayISO: string): { block: string[]; warn: string[] } {
   const block: string[] = [], warn: string[] = [];
@@ -248,6 +279,7 @@ export function logIssues(r: LogDraft, v: IntakeVocab, todayISO: string): { bloc
   if (!r.shift) block.push("no shift");
   if (!r.stage) block.push("no stage");
   else if (!v.stages.includes(r.stage)) block.push("stage not in the list");
+  if (r.stage === "Cutting" && !r.machine) block.push("no machine");
   if (!r.part) block.push("no part");
   if (r.qty === null) block.push("no quantity");
   else if (!Number.isInteger(r.qty) || r.qty <= 0) block.push("quantity must be a whole number above 0");

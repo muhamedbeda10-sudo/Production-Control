@@ -22,6 +22,17 @@ def run(args, cwd=PLAN, out=None):
 if run([os.path.join(HERE, 'make_demand.py'), 'rates'], cwd=HERE): sys.exit('demand (rates) failed')
 if run(['plan.py']): sys.exit('plan.py (rates) failed')                     # sheets per unit per block for the day grouping
 shutil.copy(os.path.join(PLAN, 'L.pkl'), os.path.join(PLAN, 'L_rates.pkl'))   # D081: the rough nesting preview needs the rates rows
+BK = os.path.join(HERE, 'batch_k.json')
+if os.path.exists(BK): os.remove(BK)                                          # never an older run's batch sizes
+_SP = json.load(open(os.path.join(HERE, 'sched_params.json'), encoding='utf-8-sig')) if os.path.exists(os.path.join(HERE, 'sched_params.json')) else None
+if _SP is not None and _SP.get('plan_method') != 'manual' and os.environ.get('BATCH_STUDY', '1') != '0':
+    # D211 batch per model (scheduler plans; a manual plan, D190, keeps Beda's own days): the options of every model's batch size K on all its thicknesses, Beda's pick
+    # (batch_picks.json) else the best K -> batch_k.json: the scheduler puts whole batches on a day, the nesting cuts kits of K
+    with open(os.path.join(HERE, 'batch_study.log'), 'w', encoding='utf-8', newline='\n') as f:
+        if run(['batch_study.py', os.path.join(PLAN, 'L_rates.pkl'), os.path.join(PLAN, 'sched.json'), os.path.join(HERE, 'batch_study.json'),
+                os.path.join(HERE, 'batch_picks.json'), BK], out=f):
+            print('batch study failed (plan is built without batches): see batch_study.log')
+    if os.path.exists(BK): env['NEST_BATCH_K'] = open(BK, encoding='utf-8').read()
 with open(os.path.join(HERE, f'{NAME}_{VER}_day_grouping.txt'), 'w', encoding='utf-8', newline='\n') as f:
     if run([os.path.join(HERE, 'make_demand.py')], cwd=HERE, out=f): sys.exit('demand failed')
 print(open(os.path.join(HERE, f'{NAME}_{VER}_day_grouping.txt'), encoding='utf-8').read())
@@ -47,7 +58,7 @@ shutil.copy(os.path.join(PLAN, 'erp_fix.csv'), os.path.join(HERE, f'{NAME}_{VER}
 h = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()[:16]
 rec = {os.path.relpath(p, CL): h(p) for p in sorted(glob.glob(os.path.join(SRC, 'plan', '*.py'))) + [os.path.join(SRC, f) for f in ('P.pkl', 'A.pkl', 'B.pkl')]
        + [os.path.join(HERE, 'input', 'pLAN 1.xlsx'), os.path.join(PLAN, 'sched.json'), os.path.join(HERE, 'nonest.py')]
-       + [p for p in [os.path.join(PLAN, 'sched_week.json')] if os.path.exists(p)]}      # D184: the plan the days made are days of
+       + [p for p in [os.path.join(PLAN, 'sched_week.json'), BK] if os.path.exists(p)]}      # D184: the plan the days made are days of
 rec['fingerprint'] = json.load(open(os.path.join(PLAN, 'fingerprint.json')))
 json.dump(rec, open(os.path.join(HERE, f'{NAME}_{VER}_build_record.json'), 'w', newline='\n'), indent=1)
 with open(os.path.join(HERE, f'{NAME}_{VER}_release_check.txt'), 'w', encoding='utf-8', newline='\n') as f:

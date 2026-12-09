@@ -12,7 +12,7 @@ import { isSha256 } from "@/lib/domain/importGuard";
 import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
 import { canSeePath } from "@/lib/domain/tabs";
 import { PHOTO_READ_MODEL as MODEL, isPhotoMediaType, photoReadFailure, photoReadOutput, type PhotoMediaType } from "@/lib/domain/photoOutput";
-import { INTAKE_PERM, SHIFT_NAMES, alreadyIn, attCells, cleanRead, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
+import { INTAKE_PERM, SHIFT_NAMES, alreadyIn, attCells, cleanRead, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
 
 // The production report's AI intake (Beda 09-12): the papers uploaded (photos, Excel files, PDFs) are read by the AI
 // into production (Log) and attendance rows, in the sheet's own columns and lists. This route only READS: the person
@@ -23,7 +23,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 const MAX_BODY = 40_000_000;
-const MAX_FILES = 8;
+const MAX_FILES = 20; // every paper of a day at once (Beda 09-12: drop them all, the app sorts them)
 const MAX_TEXT = 300_000; // an Excel file's CSV, at most
 type Kind = "image" | "pdf" | "sheet";
 
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
   if (!inp) return fail(409, "The report has no inputs yet.");
 
   const vocab = intakeVocab(inp);
-  const system = intakePrompt(vocab, { dayISO, shift, examples: logExamples(inp) });
+  const system = intakePrompt(vocab, { dayISO, shift, examples: logExamples(inp), machines: machineExamples(inp) });
   const format = intakeFormat(vocab);
   const usage = await prisma.aiUsage.create({ data: { userId: user.id, model: MODEL, question: `📄 Production report: paper read (${files.length} file${files.length === 1 ? "" : "s"})` } });
   const startedAt = Date.now();
@@ -142,10 +142,11 @@ export async function POST(request: Request) {
   }).catch(() => {});
   if (failed === results.length) return fail(502, results[0].error!);
 
-  const dup = alreadyIn(inp, log.map((r) => logCells(r, "")), att.map((r) => attCells(r, "")));
+  const sorted = sortRead(log, att, vocab);
+  const dup = alreadyIn(inp, sorted.log.map((r) => logCells(r, "")), sorted.att.map((r) => attCells(r, "")));
   return Response.json({
     dupLog: dup.log, dupAtt: dup.att,
     files: results.map((x, i) => ({ ...x, sha256: files[i].sha256, size: files[i].size, prior: prior.get(files[i].sha256) ?? [] })),
-    log, att, vocab, todayISO: factoryDayISO(new Date()), costUsd: cost,
+    log: sorted.log, att: sorted.att, vocab, todayISO: factoryDayISO(new Date()), costUsd: cost,
   });
 }
