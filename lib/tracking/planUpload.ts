@@ -121,8 +121,11 @@ export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid)
     }
     const was = plan[i];
     if (!sameCell(was[TX.month], file.month)) { otherMonth.push({ mo, month: String(was[TX.month]) }); continue; }
-    // a blank remark in the file never wipes the list's
-    const set = sameCell(was[TX.qty], line[TX.qty]) ? [] : FIELDS.filter(([, c]) => !sameCell(was[c], line[c]) && (c === TX.qty || String(line[c] ?? "").trim() !== "")).map(([field, col]) => ({ field, col, was: was[col], now: line[col] }));
+    // a file changes the remark with the quantity, and a blank remark in it never wipes the list's; one typed order
+    // takes the quantity and the remark as typed
+    const set = (file.partial ? FIELDS.filter(([, c]) => !sameCell(was[c], line[c]))
+      : sameCell(was[TX.qty], line[TX.qty]) ? [] : FIELDS.filter(([, c]) => !sameCell(was[c], line[c]) && (c === TX.qty || String(line[c] ?? "").trim() !== "")))
+      .map(([field, col]) => ({ field, col, was: was[col], now: line[col] }));
     const kept = KEPT.filter(([, c]) => !sameCell(was[c], line[c])).map(([field, c]) => ({ field, was: was[c], now: line[c] }));
     if (set.length || kept.length) changed.push({ mo, at: i, set, kept });
   }
@@ -178,13 +181,19 @@ export const addedView = (a: TxPlanDiff["added"][number]) => ({ mo: a.mo, bom: S
  *  one line: the same checks, review and Confirm as the monthly file. An order already in the list takes the
  *  quantity and remark typed; a new one is added to its month. */
 export interface TypedOrder { month: string; mo: string; bom: string; qty: number; fg?: string; soi?: string; kva?: number | null; kv?: string; type?: string; remark?: string; coreOsp?: boolean; tankOsp?: boolean }
-export function typedOrderFile(o: TypedOrder): TxPlanFile {
+export function typedOrderFile(typed: TypedOrder, inList: TypedOrder | null = null): TxPlanFile {
+  // an order of the list keeps everything but its quantity and remark (the rest is its model)
+  const o: TypedOrder = inList ? { ...inList, qty: typed.qty, remark: typed.remark } : typed;
   const issues: string[] = [];
-  if (!/^[A-Z][a-z]{2}-20\d\d$/.test(o.month) || !MON.includes(o.month.slice(0, 3))) issues.push("pick the plan month");
-  const mo = String(o.mo ?? "").replace(/ /g, " ").trim().toUpperCase();
-  if (!/^[A-Z0-9]+\/MO\/[0-9A-Z-]+$/.test(mo)) issues.push(`"${o.mo}" is not an MO number (like PF01/MO/45280)`);
-  if (!String(o.bom ?? "").trim()) issues.push("the BoM is needed");
+  const mo = String(o.mo ?? "").replace(/\u00a0/g, " ").trim().toUpperCase();
   if (!Number.isInteger(o.qty) || o.qty < 0 || o.qty > 9999) issues.push("the quantity must be a whole number from 0 to 9999");
+  if (!inList) {
+    if (!/^[A-Z][a-z]{2}-20\d\d$/.test(o.month) || !MON.includes(o.month.slice(0, 3))) issues.push("pick the plan month");
+    if (!/^[A-Z0-9]+\/MO\/[0-9A-Z-]+$/.test(mo)) issues.push(`"${o.mo}" is not an MO number (like PF01/MO/45280)`);
+    if (!String(o.bom ?? "").trim()) issues.push("the BoM is needed");
+    if (o.kva !== null && o.kva !== undefined && !(typeof o.kva === "number" && Number.isFinite(o.kva) && o.kva >= 0)) issues.push("the KVA must be a number");
+    if (!["", "-", "Dry"].includes(String(o.type ?? ""))) issues.push("the type is '-' or Dry");
+  }
   const c: Cell[] = Array(WIDTH).fill("");
   c[TX.month] = o.month;
   c[TX.mo] = mo;

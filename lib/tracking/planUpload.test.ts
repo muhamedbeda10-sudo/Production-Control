@@ -145,10 +145,14 @@ describe("one order typed by hand", () => {
   it("an order of the list: the quantity and remark typed, nothing else; its month and figures read back", () => {
     const o = orderOf(inp.plans.TX, "PF01/MO/49412")!;
     expect([o.month, o.qty]).toEqual(["Dec-2026", 25]);
-    const d = txPlanDiff(typedOrderFile({ ...o, qty: 0, remark: "25 Units shifted to Jan" }), inp.plans.TX, inp.calc, inp.pmap);
+    const d = txPlanDiff(typedOrderFile({ ...o, qty: 0, remark: "25 Units shifted to Jan", bom: "X", month: "Jan-2027" }, o), inp.plans.TX, inp.calc, inp.pmap);
     expect(d.changed.map((c) => c.set.map((s) => [s.field, s.was, s.now]))).toEqual([[["Quantity", 25, 0], ["Remarks", "", "25 Units shifted to Jan"]]]);
     expect(d.added).toEqual([]);
     expect(orderOf(inp.plans.TX, "PF01/MO/0")).toBeNull();
+    // the remark alone, or cleared
+    const r = txPlanDiff(typedOrderFile({ ...o, remark: "waiting for core" }, o), inp.plans.TX, inp.calc, inp.pmap);
+    expect(r.changed.map((c) => c.set.map((s) => [s.field, s.now]))).toEqual([[["Remarks", "waiting for core"]]]);
+    expect(typedOrderFile({ ...o, qty: -1 }, o).issues).toEqual(["the quantity must be a whole number from 0 to 9999"]);
   });
 
   it("the months offered: the next one first, then the list's newest first", () => {

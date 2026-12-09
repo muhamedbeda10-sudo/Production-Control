@@ -84,11 +84,18 @@ export async function orderForm(mo: string | null): Promise<{ months: string[]; 
   return { months: planMonthsOf(inp.plans.TX), order: typeof mo === "string" && mo.trim() ? orderOf(inp.plans.TX, mo) : null };
 }
 
+/** The typed order as a file of one line; an order of the list is taken from the list, its quantity and remark typed. */
+async function orderFile(o: TypedOrder) {
+  const inp = await trackingInputs();
+  return inp ? typedOrderFile(o, typeof o?.mo === "string" ? orderOf(inp.plans.TX, o.mo) : null) : null;
+}
+
 /** Review one order: the same review as a file of one line. */
 export async function reviewOrder(o: TypedOrder): Promise<PlanUploadResult> {
   try {
     if (!(await mayEdit())) return { ok: false, error: "Changing the transformer plan is not among your rights — ask the admin." };
-    const file = typedOrderFile(o);
+    const file = await orderFile(o);
+    if (!file) return { ok: false, error: "The plan list is not loaded yet — try again in a minute." };
     if (file.issues.length) return { ok: false, error: "Fix these first:", issues: file.issues };
     const review = await reviewTxPlan(file);
     return review ? { ok: true, review } : { ok: false, error: "The plan list is not loaded yet — try again in a minute." };
@@ -102,7 +109,8 @@ export async function confirmOrder(o: TypedOrder, at: number): Promise<{ ok: tru
   try {
     const by = await mayEdit();
     if (!by) return { ok: false, error: "Changing the transformer plan is not among your rights — ask the admin." };
-    const file = typedOrderFile(o);
+    const file = await orderFile(o);
+    if (!file) return { ok: false, error: "The plan list is not loaded yet — try again in a minute." };
     if (file.issues.length) return { ok: false, error: file.issues.join("; ") };
     const res = await saveTxPlan(file, Number(at), by, "typed on the Plan Tracker");
     if ("stale" in res) return { ok: false, stale: true, error: "The plan list changed since this review: here is the order checked again." };

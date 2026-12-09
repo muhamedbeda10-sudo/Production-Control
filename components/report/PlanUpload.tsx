@@ -43,7 +43,7 @@ function ReviewView({ review }: { review: TxPlanReview }) {
             <td className="p-2 text-xs">{a.remark || "—"}</td>
           </tr>))}</tbody>
       </Section>
-      <Section title="Changed quantities" count={review.changed.filter((c) => c.set.length).length}>
+      <Section title="Changed orders" count={review.changed.filter((c) => c.set.length).length}>
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Change</th></tr></thead>
         <tbody>{review.changed.filter((c) => c.set.length).map((c) => (
           <tr key={c.mo} className="border-t"><td className="p-2 font-semibold">{short(c.mo)}</td><td className="p-2">{c.set.map((s) => `${s.field}: ${txt(s.was)} → ${txt(s.now)}`).join(" · ")}</td></tr>))}</tbody>
@@ -156,7 +156,7 @@ export function PlanUpload() {
         return;
       }
       setReview(null);
-      setDone(`${review.month}: ${r.added} new order${r.added === 1 ? "" : "s"}, ${r.changed} quantit${r.changed === 1 ? "y" : "ies"} changed — the Plan Tracker and the Dashboard count them now.`);
+      setDone(`${review.month}: ${r.added} new order${r.added === 1 ? "" : "s"}, ${r.changed} order${r.changed === 1 ? "" : "s"} changed — the Plan Tracker and the Dashboard count them now.`);
     });
   }
 
@@ -182,7 +182,7 @@ export function PlanUpload() {
                 <span className="text-xs text-muted">sheet MM-YYYY, orders from row 3</span>
               </div>
             )}
-            {editing && mode === "order" && <OrderForm order={order} setOrder={(o) => { setOrder(o); setError(null); }} months={months} found={found} onFind={find} busy={busy} />}
+            {editing && mode === "order" && <OrderForm order={order} setOrder={(o) => { if (o.mo !== order.mo) setFound(null); setOrder(o); setError(null); }} months={months} found={found} onFind={find} busy={busy} />}
             {error && (
               <div role="alert" className="rounded-lg border border-bad-fg/40 bg-bad-bg p-3 text-sm text-bad-fg">
                 <p className="font-semibold">{error.text}</p>
