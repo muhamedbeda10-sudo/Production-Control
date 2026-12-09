@@ -21,6 +21,25 @@ const subscribeFilters = (cb: () => void) => {
   };
 };
 
+/** A link may name filters in its address (the Dashboard's: ?month=December 2026, ?q=…). When it names any of
+ *  them, the page shows exactly what it names: each named filter takes its value and every other one listed is
+ *  cleared, so the rows match the figure the link came from. Done once; the filters leave the address, so a
+ *  refresh keeps what the person changed since. */
+export function useFiltersFromAddress(setters: Record<string, (v: string) => void>) {
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current) return;
+    done.current = true;
+    const url = new URL(window.location.href);
+    if (!Object.keys(setters).some((k) => url.searchParams.has(k))) return;
+    for (const [k, set] of Object.entries(setters)) {
+      set(url.searchParams.get(k) ?? "");
+      url.searchParams.delete(k);
+    }
+    window.history.replaceState(window.history.state, "", url.toString());
+  }, [setters]);
+}
+
 /** useState that survives navigation: the value is mirrored to
  *  sessionStorage, so leaving a page and coming back restores the search /
  *  filters exactly as they were (per browser tab; a new tab starts clean).

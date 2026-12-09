@@ -25,7 +25,7 @@ import { trapTab } from "@/components/Modal";
 import { toneAt } from "@/lib/domain/tones";
 
 /** The phone's bottom bar, in its order; the rest of the menu is behind More. */
-const BOTTOM_SECTIONS: readonly SectionId[] = ["planning", "tracking", "floor", "shifts"];
+const BOTTOM_SECTIONS: readonly SectionId[] = ["dashboard", "planning", "tracking", "shifts"];
 /** The sections whose pages show either line: a link between them keeps the line on screen. */
 const LINE_SECTIONS: ReadonlySet<SectionId> = new Set(["tracking", "material", "shifts"]);
 

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { prisma } from "@/lib/db";
+import { engineOrders } from "@/lib/server/tracking";
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { getActiveLine } from "@/lib/server/line";
 import { TrackerFind } from "@/components/TrackerFind";
@@ -31,21 +31,24 @@ export default async function TrackerFindPage({
 
   // an order's own line, whatever the link named — as its trace opens; a
   // code's is the link's, else the line on screen
-  const order = mo ? await prisma.masterOrder.findUnique({ where: { mo }, select: { line: true, status: true } }) : null;
+  // the orders are the Plan Tracker's own: the sheet's plans as the engine counts them (09-12)
+  const planned = await engineOrders().catch(() => []);
+  const order = mo ? planned.find((o) => o.mo.toUpperCase() === mo.toUpperCase()) ?? null : null;
   // an SOI's orders, as the tracker's search finds them (its letters anywhere in the order's SOI)
-  const ofSoi = soi ? await prisma.masterOrder.findMany({ where: { soi: { contains: soi, mode: "insensitive" } }, select: { mo: true, line: true, status: true }, orderBy: { id: "asc" } }) : [];
+  const ofSoi = soi ? planned.filter((o) => (o.soi ?? "").toLowerCase().includes(soi.toLowerCase())) : [];
   // the line the link named when the SOI has orders there, else its first order's
   const named = lineParam(sp.line);
   const soiLine = ofSoi.some((o) => o.line === named) ? named : lineParam(ofSoi[0]?.line);
   const line: ProductLine = lineParam(order?.line) ?? soiLine ?? named ?? await getActiveLine();
   const onLine = ofSoi.filter((o) => o.line === line);
   // a code's open orders are what the tracker shows; all of them are counted only when none is open
-  const openOfCode = bom ? await prisma.masterOrder.count({ where: { bom, line, status: { not: "closed" } } }) : 0;
+  const ofCode = bom ? planned.filter((o) => o.line === line && o.bom.toUpperCase() === bom.toUpperCase()) : [];
+  const openOfCode = ofCode.filter((o) => o.status !== "closed").length;
   const found = mo
     ? { orders: order ? 1 : 0, open: order && order.status !== "closed" ? 1 : 0 }
     : soi
       ? { orders: onLine.length, open: onLine.filter((o) => o.status !== "closed").length }
-      : { orders: openOfCode || await prisma.masterOrder.count({ where: { bom, line } }), open: openOfCode };
+      : { orders: openOfCode || ofCode.length, open: openOfCode };
 
   const landing = orderLanding({ mo, bom, soi, soiMo: onLine[0]?.mo, line }, found, canSeePath(hiddenTabsOf(user), "/tracker", line));
   if (landing.to === "trace") redirect(landing.href);
