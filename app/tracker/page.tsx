@@ -1,62 +1,47 @@
-import { getMasterTracker, getTrackerSheet } from "@/lib/server/masterTracker";
 import { trackerMaterialMarks } from "@/lib/server/moMaterial";
-import { getWeeklyPlanTracker, getWeekPlansAsking } from "@/lib/server/weeklyPlanTracker";
+import { getWeeklyPlanTracker } from "@/lib/server/weeklyPlanTracker";
 import { MasterTrackerTable } from "@/components/MasterTrackerTable";
 import { WeeklyPlanTrackerTable } from "@/components/WeeklyPlanTrackerTable";
 import { PrintHeader } from "@/components/PrintHeader";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
-import { trackerWeekNeed } from "@/lib/domain/weeklyPlanView";
-import { TRACKER_EDIT_ALL, linePermKey } from "@/lib/domain/permissions";
+import { linePermKey } from "@/lib/domain/permissions";
 import { mayEditOrders } from "@/lib/server/orderEditRights";
-import { DEPTS, DELIVERED_STAGE } from "@/lib/domain/constants";
-import { LV_STAGES, LV_PRESS, LV_DELIVERED } from "@/lib/domain/lv";
-import { getLooseOutput } from "@/lib/server/looseOutput";
 import { LineSwitch } from "@/components/LineSwitch";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { PageHead } from "@/components/ui";
 import { LvTrackerTable } from "@/components/LvTrackerTable";
 import { getActiveLine } from "@/lib/server/line";
-import { getLvTracker, getLvTrackerWithCloseout } from "@/lib/server/lvTracker";
+import { lvClosedUnits } from "@/lib/server/lvTracker";
+import { closedOf } from "@/lib/server/closeoutClosings";
+import { engineTracker } from "@/lib/server/tracking";
+import { INTAKE_PERM } from "@/lib/tracking/intake";
+import { ReportIntake } from "@/components/report/ReportIntake";
+import { ReportExcelButton } from "@/components/report/ReportExcelButton";
+import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
+import { apiKeyOf } from "@/lib/server/ai/access";
+import { factoryDayISO } from "@/lib/domain/dates";
 import { getUserPrefs } from "@/lib/server/userPrefs";
 import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS } from "@/lib/domain/userPrefs";
 import { openFirst } from "@/lib/domain/trackerSummary";
 import { bomPrepMarks } from "@/lib/server/bomPrep";
-import { aiVisibleFor } from "@/lib/server/ai/access";
-import { photoDeptsOf } from "@/lib/server/photoOutput";
-import { dailyRightsOf, recordsAnything } from "@/lib/server/dailySheet";
-import { PhotoOutputReader } from "@/components/PhotoOutputReader";
-import { DailySheetImport } from "@/components/DailySheetImport";
 import type { User } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
-/** The sheet bar's recording tools, for whom they are open: "Read a photo" of
- *  a department's sheet (the departments or stages this person records, when
- *  the AI is open to them) and the daily report's Excel upload (whoever
- *  records a department, a stage or a shift log). Each records through the
- *  Floor's own rules; the sheet's cells still only read. */
-async function barToolsFor(user: User | null, line: "TR" | "LV") {
+/** The sheet bar's tools (Beda 09-12 15:33: the old screens, with the new ideas added): "Read papers" — production
+ *  and attendance read by the AI, checked, then recorded into the tracking engine's inputs, the one count every number
+ *  here comes from — for whom records papers; and the report as an Excel file, the planning sheet's own file. */
+function barToolsFor(user: User | null) {
   if (!user) return null;
-  const ai = await aiVisibleFor(user);
-  const photo = ai ? photoDeptsOf(user, line) : [];
-  const sheet = recordsAnything(dailyRightsOf(user));
-  // the shift is picked inside the reading / import popups only (Beda 09-12: off the page)
-  if (!photo.length && !sheet) return null;
-  return <>{photo.length > 0 && <PhotoOutputReader depts={photo} line={line} iconOnly />}{sheet && <DailySheetImport line={line} iconOnly />}</>;
+  const record = hasPerm(user, INTAKE_PERM), ai = aiImportsOn() && !!apiKeyOf();
+  return <>{record && <ReportIntake enabled={ai} offReason={!aiImportsOn() ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} />}<ReportExcelButton day="" /></>;
 }
 
 // The tab reopens where it was left — the line and the plan's view with it
 // (components/RememberLastVisit.tsx). What only a link names is not kept: the
 // monthly sheet is the default view, and a plan number means nothing on it.
 const SHEET_FORGETS = ["status", "view", "plan"];
-
-// The tracker types each line's FIRST stage (Fab; the panels' Punch, with
-// its Press) and the panels' Bend, each behind that department's own key;
-// every stage after the first is recorded on its Floor page, on what the one
-// before handed over — the panels' Bending on either. The
-// order-level features each carry their own key.
-const FEATURE_KEYS = ["tracker.status", "tracker.components", "tracker.qty", "tracker.priority", "tracker.push", "tracker.prep"];
 
 // No page header — how the plan is doing lives on the home page (the
 // planner's cockpit), and the title lives in the nav tab. The filter bar's Plan toggle
@@ -83,7 +68,13 @@ export default async function TrackerPage({
   // only reads: every stage is recorded on its own Floor page.
   if (line === "LV") {
     const user = await getCurrentUser(); // already read by guardTab — cached
-    const [lvRows, lvPrefs] = await Promise.all([sees.closeout ? getLvTrackerWithCloseout() : getLvTracker(), getUserPrefs(user?.id, LV_TRACKER_PREF_KEYS)]);
+    // the rows are the tracking engine's MB and LV plans (lib/tracking/oldTracker.ts); the Closed column the ERP's closings
+    const [eng, lvPrefs] = await Promise.all([engineTracker(), getUserPrefs(user?.id, LV_TRACKER_PREF_KEYS)]);
+    let lvRows = eng?.lv ?? [];
+    if (sees.closeout) {
+      const closed = await closedOf(lvRows.map((r) => r.mo), "LV");
+      lvRows = lvRows.map((r) => ({ ...r, closeoutClosed: lvClosedUnits(closed, r.mo, r.parts) }));
+    }
     const lvView = openFirst(lvRows, sp.closed === "1");
     // each BOM's drawing & nesting mark (lib/domain/bomPrep.ts) — a failed read leaves the sheet without them
     const lvPrep = await bomPrepMarks("LV", lvView.rows.map((r) => r.bom)).catch(() => ({}));
@@ -95,13 +86,14 @@ export default async function TrackerPage({
           {...lvView}
           prepMarks={lvPrep}
           canPrep={!!user && hasPerm(user, linePermKey("LV", "prep"))}
-          canStatus={!!user && hasPerm(user, linePermKey("LV", "status"))}
-          canPriority={!!user && hasPerm(user, linePermKey("LV", "priority"))}
+          canStatus={false}
+          canPriority={false}
           seeCloseout={sees.closeout}
-          canEdit={mayEditOrders(user, "LV")}
+          canEdit={false}
           prefs={lvPrefs}
-          barTools={await barToolsFor(user, "LV")}
-          editableStages={user && hasPerm(user, TRACKER_EDIT_ALL) ? [...LV_STAGES, LV_PRESS, LV_DELIVERED] : []}
+          barTools={barToolsFor(user)}
+          // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here
+          editableStages={[]}
           head={<>
             <PageHead title="Plan Tracker" sub="One row per panel or meter box order, every stage" />
           </>}
@@ -135,7 +127,13 @@ export default async function TrackerPage({
 
   const user = await getCurrentUser(); // already read by guardTab — cached
   // this person's own sheet (columns, folded and hidden components) beside the sheet's data
-  const [trRows, prefs, loose, weeks] = await Promise.all([sees.closeout ? getTrackerSheet() : getMasterTracker(), getUserPrefs(user?.id, TRACKER_PREF_KEYS), getLooseOutput(), getWeekPlansAsking()]);
+  // the rows are the tracking engine's TX plan (lib/tracking/oldTracker.ts); the Closed column the ERP's closings
+  const [eng, prefs] = await Promise.all([engineTracker(), getUserPrefs(user?.id, TRACKER_PREF_KEYS)]);
+  let trRows = eng?.tr ?? [];
+  if (sees.closeout) {
+    const closed = await closedOf(trRows.map((r) => r.mo), "TR");
+    trRows = trRows.map((r) => ({ ...r, items: Object.fromEntries(Object.entries(r.items).map(([it, c]) => [it, { ...c, closeoutClosed: c.eligible ? closed(r.mo, it) : 0 }])) as typeof r.items }));
+  }
   const view = openFirst(trRows, sp.closed === "1");
   // the 🧱 beside each order: green every BOM material entered, red none, yellow some
   // and each BOM's drawing & nesting mark (lib/domain/bomPrep.ts) — a failed read leaves the sheet without them
@@ -152,17 +150,16 @@ export default async function TrackerPage({
         materialMarks={materialMarks}
         prepMarks={prepMarks}
         prefs={prefs}
-        features={user ? [...FEATURE_KEYS.filter((k) => hasPerm(user, k)), ...(user.isAdmin ? ["admin"] : []), ...(mayEditOrders(user, "TR") ? ["order.edit"] : [])] : []}
+        // the orders and their numbers are the plan's and the engine's: nothing on an order is changed here
+        features={user && hasPerm(user, "tracker.prep") ? ["tracker.prep"] : []}
         // every column reads; whoever holds the Plan Tracker's own key types every stage
         // here too (Delivered when they see it) — each stage is otherwise recorded on its Floor page
-        editableDepts={user && hasPerm(user, TRACKER_EDIT_ALL) ? [...DEPTS, ...(sees.delivered ? [DELIVERED_STAGE] : [])] : []}
+        editableDepts={[]}
         seeCloseout={sees.closeout}
         closeoutLog={canSeePath(hidden, "/closeout")}
         seeDelivered={sees.delivered}
         seeMaterial={sees.material}
-        weekNeeds={weeks.map(trackerWeekNeed)}
-        loose={loose}
-        barTools={await barToolsFor(user, "TR")}
+        barTools={barToolsFor(user)}
       />
     </>
   );

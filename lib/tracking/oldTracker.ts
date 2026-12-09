@@ -1,0 +1,120 @@
+// The old Plan Tracker's rows, filled from the tracking engine (Beda 09-12 15:29: "the old app, its look, order and
+// speed, with the new logic inside"). The screens are the old ones (components/MasterTrackerTable.tsx,
+// LvTrackerTable.tsx); their numbers are the engine's plan tabs (TX / MB / LV), so the Plan Tracker and every report
+// screen show one count. Pure: the engine's inputs and result in, the old rows out.
+import { ENG, type Cell, type TrackInputs, type TrackOutput } from "./engine";
+import { ITEMS, type Item } from "@/lib/domain/constants";
+import type { HoldView } from "@/lib/domain/hold";
+import type { LvState } from "@/lib/domain/lv";
+import { mbBoxState, mbKindOfProduct, partPerBox, MB_PART_ITEM, type MbKind, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
+import type { MasterTrackerRow } from "@/lib/server/masterTracker";
+import type { LvTrackerRow } from "@/lib/server/lvTracker";
+
+type PlanCols = { fg: number; qty: number; soi: number; mo: number; bom?: number; product?: number; kva?: number; rating?: number; doneFrom: number; doneTo: number; lastData: number };
+
+const str = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
+const orNull = (c: Cell | undefined) => { const s = str(c); return s && s !== "-" ? s : null; };
+const n = (c: Cell | undefined) => (typeof c === "number" ? c : 0);
+const NO_HOLD: HoldView = { onHold: false, holdNote: null, holdSinceISO: null, holdBy: null };
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const SHORT = MONTHS.map((m) => m.slice(0, 3));
+
+/** 'Nov-2026' (the plan's month) as the old tracker names a month: 'November 2026'. */
+export function monthName(c: Cell | undefined): string | null {
+  const m = /^([A-Za-z]{3})-(\d{4})$/.exec(str(c));
+  const i = m ? SHORT.indexOf(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) : -1;
+  return i < 0 ? null : `${MONTHS[i]} ${m![2]}`;
+}
+
+/** Each order row of a plan tab with its engine values: [the typed row, its done cells, Planned / Done / Remaining / Achievement, status]. */
+function planOrders(inp: TrackInputs, out: TrackOutput, line: "TX" | "MB" | "LV") {
+  const P = ENG.PLAN[line] as unknown as PlanCols, src = inp.plans[line] ?? [], po = out.plans?.[line] ?? {};
+  const rows: { r: Cell[]; done: Cell[]; sum: Cell[]; status: string }[] = [];
+  for (let i = 0; i < Math.max(0, P.lastData - 3); i++) {
+    const r = src[3 + i] ?? [];
+    if (!str(r[P.mo])) continue; // a row with no MO is no order
+    rows.push({ r, done: (po.grid?.[i] ?? []) as Cell[], sum: (po.sum?.[i] ?? []) as Cell[], status: str(po.status?.[i]?.[0]) });
+  }
+  return { P, rows, groups: src[1] ?? [], heads: src[2] ?? [] };
+}
+
+// The TX plan's component bands, in its order (CF, TC, TN, CB, MB, AB), each five columns: Cut, Bend, Weld, Paint, Delivery
+const TX_BAND: Item[] = ["CF", "TC", "TN", "CB", "MB", "AR"];
+const [CUT, , WELD, PAINT, DELIVERY] = [0, 1, 2, 3, 4];
+
+/** The transformers' Plan Tracker (one row per MO) from the engine's TX plan. Fab = the plan's Cut (TX bending = cutting,
+ *  D148); SHB = Paint, the plan has no shot-blast column and a painted piece was shot blasted; an order the plan marks
+ *  Finished is closed (out of the open list). */
+export function trTrackerRows(inp: TrackInputs, out: TrackOutput): MasterTrackerRow[] {
+  const { P, rows } = planOrders(inp, out, "TX");
+  const col = { month: 0, soi: P.soi, urgent: 4, customer: 5, fins: 15, sfm: 18, ral: 19, crc: 20 };
+  return rows.map(({ r, done, sum, status }) => {
+    const required = n(r[P.qty]);
+    const items = {} as MasterTrackerRow["items"];
+    for (const it of ITEMS) {
+      const k = TX_BAND.indexOf(it), cell = (s: number) => done[k * 5 + s];
+      const cells = [0, 1, 2, 3, 4].map(cell), osp = cells.some((c) => str(c) === "OSP");
+      const eligible = k >= 0 && !cells.every((c) => str(c) === "-");
+      const v = (s: number) => (osp ? 0 : n(cell(s)));
+      items[it] = { cut: v(CUT), weld: v(WELD), paint: v(PAINT), shp: v(PAINT), delivered: v(DELIVERY), osp: osp ? required : 0, excluded: false, eligible };
+    }
+    const need = ITEMS.filter((it) => items[it].eligible);
+    const welded = need.length ? Math.min(required, ...need.map((it) => items[it].weld + items[it].osp)) : 0;
+    const complete = n(sum[1]);
+    return {
+      mo: str(r[P.mo]), bom: str(r[P.bom ?? P.fg]), soi: orNull(r[col.soi]), customer: orNull(r[col.customer]),
+      urgent: /^y/i.test(str(r[col.urgent])), kva: orNull(r[P.kva ?? -1]), rating: orNull(r[P.rating ?? -1]),
+      fins: orNull(r[col.fins]), crcSize: orNull(r[col.crc]), colorRal: orNull(r[col.ral]), sfm: orNull(r[col.sfm]),
+      required, items, welded, complete,
+      remaining: typeof sum[2] === "number" ? sum[2] : Math.max(0, required - complete),
+      achievement: typeof sum[3] === "number" ? sum[3] : required > 0 ? complete / required : null,
+      status: status === "Finished" ? "closed" : "open", hold: NO_HOLD, priority: false,
+      months: [monthName(r[col.month])].filter((m): m is string => !!m), planWeek: null, pendingQty: null,
+    };
+  });
+}
+
+// The MB / LV plans' part bands as the old tracker's parts (lib/domain/meterBox.ts)
+const PART_OF: Record<string, MbPart> = {
+  BODY: "BOX", MD: "DOOR", INDT: "ITD", INDB: "IBD", BOTT: "BTM", HNGCOV: "HNG", GLASS: "GLS", ALUMINUM: "INS",
+  ENCLOSURE: "CASE", SKIDBASE: "SKID",
+};
+const partKey = (c: Cell | undefined) => str(c).toUpperCase().replace(/[^A-Z]/g, "");
+
+/** The panels' and meter boxes' Plan Tracker (one row per MO) from the engine's MB and LV plans: each part's stages
+ *  (Cut = punching; a pressed part's Press; Bend; Paint), a stage the plan marks '-' standing where the stage before it
+ *  does; the box where its slowest part stands; Done / Remaining as the plan counts them. */
+export function lvTrackerRows(inp: TrackInputs, out: TrackOutput): LvTrackerRow[] {
+  return (["MB", "LV"] as const).flatMap((line) => {
+    const { P, rows, groups, heads } = planOrders(inp, out, line);
+    const bands: { part: MbPart; at: number }[] = [];
+    for (let c = P.doneFrom; c <= P.doneTo; c += 5) { const part = PART_OF[partKey(groups[c])]; if (part) bands.push({ part, at: c - P.doneFrom }); }
+    const stageAt = (at: number, name: RegExp) => { for (let s = 0; s < 5; s++) if (name.test(str(heads[P.doneFrom + at + s]))) return s; return -1; };
+    return rows.map(({ r, done, sum }): LvTrackerRow => {
+      const required = n(r[P.qty]), product = orNull(r[P.product ?? -1]);
+      const kind: MbKind | null = mbKindOfProduct(product);
+      const partStates: MbPartState[] = bands.map(({ part, at }) => {
+        let last = required; // a stage marked '-' stands where the one before it does (punching: the order)
+        const at5 = [0, 1, 2, 3, 4].map((s) => { const c = done[at + s]; last = str(c) === "-" ? last : n(c); return last; });
+        const per = kind ? partPerBox(part) : 1, pcs = (s: number) => (s < 0 ? 0 : at5[s] * per);
+        const press = stageAt(at, /^Press/i), bend = stageAt(at, /^Bend/i);
+        const rest = { bend: pcs(bend >= 0 ? bend : press), paint: pcs(stageAt(at, /^Paint/i)), delivered: pcs(stageAt(at, /^Deliver/i)) };
+        const state: LvState = press >= 0
+          ? { required: required * per, punched: pcs(stageAt(at, /^Cut/i)), punch: pcs(press), ...rest }
+          : { required: required * per, punch: pcs(stageAt(at, /^Cut/i)), ...rest };
+        return { part, item: MB_PART_ITEM[part], state };
+      });
+      const state = mbBoxState(required, partStates, 0);
+      const complete = n(sum[1]);
+      return {
+        mo: str(r[P.mo]), bom: str(r[6]) || str(r[P.fg]), soi: orNull(r[P.soi]), urgent: false, customer: null, product,
+        family: line === "MB" ? "MB" : "", fgCode: orNull(r[P.fg]), secItem: orNull(r[7]), colorRal: null, ospEncloser: 0,
+        remarks: null, materialsRemarks: null, state, mbKind: kind, mbKindSet: null, parts: kind ? partStates : null, complete,
+        remaining: typeof sum[2] === "number" ? sum[2] : Math.max(0, required - complete),
+        achievement: typeof sum[3] === "number" ? sum[3] : required > 0 ? complete / required : null,
+        status: required > 0 && complete >= required ? "closed" : "open", hold: NO_HOLD, priority: false,
+        months: [monthName(r[1])].filter((m): m is string => !!m), planWeek: null,
+      };
+    });
+  });
+}

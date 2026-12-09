@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileUp, Trash2, Plus } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
@@ -9,7 +9,8 @@ import { usdText } from "@/lib/domain/ai";
 import { priorWords, type PriorImport } from "@/lib/domain/importGuard";
 import { fileSha256 } from "@/lib/fileHash";
 import { shrinkPhoto } from "@/lib/photoShrink";
-import { recordIntake } from "@/app/report/intakeActions";
+import { expectedPapersOf, recordIntake, stageChecks } from "@/app/report/intakeActions";
+import type { PaperChip } from "@/lib/tracking/paperChecks";
 import { ATT_NUMS, attIssues, logIssues, type AttDraft, type IntakeVocab, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
 
 // The production report's "Read papers" (Beda 09-12): photos, Excel files or PDFs go to the AI, which reads the
@@ -40,6 +41,8 @@ async function payloadOf(f: File) {
 
 const blankLog = (date: string, shift: ShiftName | ""): LogDraft => ({ date, shift, stage: "", machine: "", fg: "", part: "", qty: null, partsNo: "", mo: "", bom: "", note: "", sure: true, file: -1 });
 const blankAtt = (date: string, shift: ShiftName | ""): AttDraft => ({ date, shift, dept: "", present: null, absent: null, vacation: null, rental: null, overtime: null, leadman: null, note: "", sure: true, file: -1 });
+/** A reviewed row as the server takes it (without the popup's own key and duplicate mark). */
+const draftOf = <T extends object>(r: Row<T>): T => { const rest: Partial<Row<T>> = { ...r }; delete rest.key; delete rest.dup; return rest as T; };
 const numIn = (v: string): number | null => (v.trim() === "" ? null : Number(v));
 
 function Check({ block, warn, dup }: { block: string[]; warn: string[]; dup: boolean }) {
@@ -47,6 +50,29 @@ function Check({ block, warn, dup }: { block: string[]; warn: string[]; dup: boo
   const w = dup ? ["already recorded", ...warn] : warn;
   if (w.length) return <span className="text-xs font-semibold text-warn-fg">{w.join(" · ")}</span>;
   return <span className="text-xs font-semibold text-ok-fg">OK</span>;
+}
+
+/** Every paper the picked day expects (department x Day / Night): green once recorded, red while not (Beda 09-12 15:26). */
+function PaperStrip({ papers }: { papers: PaperChip[] | null }) {
+  if (!papers) return null;
+  if (!papers.length) return <p className="text-xs text-muted">No papers are expected on this day.</p>;
+  const lines = new Map<string, number>();
+  for (const p of papers) lines.set(p.dept, (lines.get(p.dept) ?? 0) + 1);
+  const chips = papers.flatMap((p) => (["day", "night"] as const).filter((s) => p[s] !== "none").map((s) => ({ p, s, ok: p[s] === "ok" })));
+  const got = chips.filter((c) => c.ok).length;
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-xs font-semibold text-muted">Papers of this day: {got} of {chips.length} recorded</p>
+      <ul className="flex flex-wrap gap-1.5" aria-label="Papers of this day">
+        {chips.map(({ p, s, ok }) => (
+          <li key={`${p.dept}|${p.line}|${s}`} className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${ok ? "border-ok-fg/30 bg-ok-bg text-ok-fg" : "border-bad-fg/30 bg-bad-bg text-bad-fg"}`}>
+            <span aria-hidden>{ok ? "✓" : "✗"}</span> {p.dept}{(lines.get(p.dept) ?? 0) > 1 ? ` · ${p.line}` : ""} · {s === "day" ? "Day" : "Night"}
+            <span className="sr-only">{ok ? " recorded" : " not recorded yet"}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolean; offReason: string; todayISO: string }) {
@@ -64,6 +90,30 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
   const [recordDup, setRecordDup] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, start] = useTransition();
+  const [papers, setPapers] = useState<PaperChip[] | null>(null);
+  const [papersTick, setPapersTick] = useState(0);
+  const [stageWarn, setStageWarn] = useState<Map<number, string[]>>(new Map());
+
+  // the picked day's papers, again after each Confirm
+  useEffect(() => {
+    if (!open || !day) return;
+    let live = true;
+    expectedPapersOf(day).then((p) => { if (live) setPapers(p); }).catch(() => { if (live) setPapers(null); });
+    return () => { live = false; };
+  }, [open, day, papersTick]);
+
+  // the stage warnings of the rows, checked again a moment after each edit (a whole-day run on the server)
+  useEffect(() => {
+    if (!answer || !log.length) return; // keys are never reused: a stale entry matches no row
+    let live = true;
+    const keys = log.map((r) => r.key);
+    const t = setTimeout(() => {
+      stageChecks(log.map(draftOf)).then((w) => {
+        if (live && w) setStageWarn(new Map(keys.map((k, i) => [k, w[i] ?? []])));
+      }).catch(() => undefined);
+    }, 700);
+    return () => { live = false; clearTimeout(t); };
+  }, [answer, log]);
 
   const vocab = answer?.vocab;
   const checks = useMemo(() => (vocab ? {
@@ -71,6 +121,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
     att: att.map((r) => attIssues(r, vocab, answer!.todayISO)),
   } : { log: [], att: [] }), [log, att, vocab, answer]);
   const blocked = checks.log.filter((c) => c.block.length).length + checks.att.filter((c) => c.block.length).length;
+  const behind = log.filter((r) => stageWarn.get(r.key)?.length).length;
   const dups = log.filter((r) => r.dup).length + att.filter((r) => r.dup).length;
   const total = log.length + att.length;
 
@@ -106,9 +157,8 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
     if (!answer) return;
     setMsg(null);
     start(async () => {
-      const strip = <T extends object>(r: Row<T>): T => { const rest: Partial<Row<T>> = { ...r }; delete rest.key; delete rest.dup; return rest as T; };
       const res = await recordIntake({
-        log: log.map(strip), att: att.map(strip),
+        log: log.map(draftOf), att: att.map(draftOf),
         files: answer.files.map((f) => ({ sha256: f.sha256, name: f.name, size: f.size })),
         recordDuplicates: recordDup,
       });
@@ -119,7 +169,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
         return;
       }
       setMsg({ ok: true, text: `Recorded ${res.log} production and ${res.att} attendance row${res.att === 1 ? "" : "s"}. The report is updated.` });
-      setAnswer(null); setLog([]); setAtt([]); setPicked([]);
+      setAnswer(null); setLog([]); setAtt([]); setPicked([]); setPapersTick((n) => n + 1);
       router.refresh();
     });
   }
@@ -136,6 +186,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
       {open && (
         <Modal title="Read papers with AI" sub="Photos, Excel files or PDFs: production and attendance, checked by you before anything is recorded." icon={FileUp} tone="ai" width="max-w-[min(1500px,96vw)]" busy={reading || saving} focusField={false} onClose={close}>
           <div className="flex flex-col gap-3">
+            <PaperStrip papers={papers} />
             {!answer && (
               <div className="flex flex-wrap items-end gap-3">
                 <label className="flex flex-col gap-1 text-xs text-muted">Day (when the paper shows none)
@@ -199,10 +250,10 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                       </thead>
                       <tbody>
                         {log.map((r, i) => {
-                          const c = checks.log[i];
+                          const c = checks.log[i], sw = stageWarn.get(r.key) ?? [];
                           return (
-                            <tr key={r.key} className={`border-t ${c?.block.length ? "bg-bad-bg/40" : r.dup || !r.sure ? "bg-warn-bg/40" : ""}`}>
-                              <td className="min-w-[9rem] max-w-[13rem]">{c && <Check block={c.block} warn={c.warn} dup={r.dup} />}</td>
+                            <tr key={r.key} className={`border-t ${c?.block.length ? "bg-bad-bg/40" : r.dup || !r.sure || sw.length ? "bg-warn-bg/40" : ""}`}>
+                              <td className="min-w-[9rem] max-w-[13rem]">{c && <Check block={c.block} warn={[...sw, ...c.warn]} dup={r.dup} />}</td>
                               <td><input type="date" className="ctl" value={r.date} max={answer.todayISO} onChange={(e) => setL(r.key, { date: e.target.value })} aria-label="Date" /></td>
                               <td><select className="ctl" value={r.shift} onChange={(e) => setL(r.key, { shift: e.target.value as ShiftName | "" })} aria-label="Shift"><option value="">-</option><option>Day</option><option>Night</option></select></td>
                               <td><select className="ctl" value={r.stage} onChange={(e) => setL(r.key, { stage: e.target.value })} aria-label="Stage"><option value="">-</option>{vocab.stages.map((s) => <option key={s}>{s}</option>)}{r.stage && !vocab.stages.includes(r.stage) && <option>{r.stage}</option>}</select></td>
@@ -256,7 +307,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
               </>
             )}
           </div>
-          <ModalActions start={answer ? <span className="text-xs text-muted">{total} row{total === 1 ? "" : "s"}{blocked ? ` · ${blocked} to fix` : ""} · read for {usdText(answer.costUsd)}</span> : undefined}>
+          <ModalActions start={answer ? <span className="text-xs text-muted">{total} row{total === 1 ? "" : "s"}{blocked ? ` · ${blocked} to fix` : ""}{behind ? ` · ${behind} ahead of the stage before` : ""} · read for {usdText(answer.costUsd)}</span> : undefined}>
             <button type="button" className="btn btn-ghost" onClick={close} disabled={reading || saving}>{answer ? "Cancel" : "Close"}</button>
             {answer && <button type="button" className="btn btn-ghost" onClick={reset} disabled={saving}>Read other files</button>}
             {answer && (
