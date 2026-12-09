@@ -14,7 +14,7 @@
 - Nothing runs on GitHub for `dev` (CI and the deploy build run only for `master`): run `npx tsc --noEmit`, `npx eslint` and `npx vitest run` yourself before merging into `dev`; for a change under `planner/`, run its Python tests too (in `planner/97_App`: `python -m pytest tests`).
 
 ## Planner (`planner/`, since 9 Dec 2026, D206)
-- The planning engine, the cutting library and the **one decision log** live in `planner/` (was the Planning- repo, merged with its full history; Planning- is retired). Before changing anything there, read `planner/CLAUDE.md`.
+- The planning engine, the cutting library and the **one decision log** live in `planner/` (was the Planning- repo, merged with its full history; nothing is developed there any more, and it is archived once the server builds `atc-planner` from here). Before changing anything there, read `planner/CLAUDE.md`.
 - Decision numbers: take the next `D` from `planner/01_Decisions_Log.csv` on `dev` just before you merge; app changes that carry a decision log it there too.
 - Two images, each built only when its own files change on `master`: the app (`deploy.yml`, everything outside `planner/`) and `atc-planner` (`planner-image.yml`). Details in `DEPLOY.md`.
 

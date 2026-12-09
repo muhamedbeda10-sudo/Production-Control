@@ -5,7 +5,7 @@ and the rules. It runs on your own computer (Mac or Windows); nothing is sent an
 
 Since 09-12 (D206) the code lives in the `planner/` folder of the Production-Control repo
 (`muhamedbeda10-sudo/Production-Control`), which holds the CODE only and is its single source (D078): change it
-there, then `git pull` on each computer. The old Planning- repo is retired. GitHub does not run the app. The database `97_App/data/atc.db`, plans
+there, then `git pull` on each computer. Nothing is developed in the old Planning- repo any more (archived once the server builds from here). GitHub does not run the app. The database `97_App/data/atc.db`, plans
 (`90_Plans`) and backups (`98_Backup`) stay on each computer and are never uploaded.
 
 ## Needs

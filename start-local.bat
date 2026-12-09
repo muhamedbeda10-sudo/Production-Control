@@ -108,13 +108,13 @@ call npx prisma migrate deploy || ( echo [ERROR] migrations failed & pause & exi
 
 echo [6/8] Build (only when the code changed)...
 rem  the last commit outside planner\ (a planner-only change needs no app build)
-for /f %%c in ('git log -1 --format^=%%H -- . ":!planner"') do set "HEAD=%%c"
+for /f %%c in ('git log -1 --format^=%%H -- . ":!planner"') do set "APP_COMMIT=%%c"
 set "BUILT="
 if exist ".next\.built-commit" set /p BUILT=<".next\.built-commit"
 if not exist ".next\BUILD_ID" set "BUILT="
-if not "%HEAD%"=="%BUILT%" (
+if not "%APP_COMMIT%"=="%BUILT%" (
   call npm run build || ( echo [ERROR] build failed & pause & exit /b 1 )
-  > ".next\.built-commit" echo %HEAD%
+  > ".next\.built-commit" echo %APP_COMMIT%
 )
 
 echo [7/8] The owner account...

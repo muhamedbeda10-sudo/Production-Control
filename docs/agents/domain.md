@@ -2,6 +2,8 @@
 
 How the engineering skills should consume this repo's domain documentation when exploring the codebase.
 
+**In this repo (D206):** decisions are rows in `planner/01_Decisions_Log.csv` (not ADRs; there is no `docs/adr/`) and terms live in `planner/GLOSSARY.md`. Read those where this page says root `GLOSSARY.md` / `docs/adr/`.
+
 ## Before exploring, read these
 
 - **`GLOSSARY.md`** at the repo root, or
