@@ -1,5 +1,8 @@
 import "server-only";
 import { createSign } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { prisma } from "@/lib/db";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
 import { APP_ROW0 } from "@/lib/tracking/intake";
@@ -67,8 +70,31 @@ export async function loadInputs(): Promise<{ inp: TrackInputs; importedAt: Date
 let cache: { at: number; inp: TrackInputs; runs: Map<string, TrackOutput> } | null = null;
 const KEEP = 12;
 
+/** The planning sheet's last state (Beda 09-12: the app is the source from now on), shipped with the app: a database
+ *  with no inputs yet (the server's first start) takes it once, by itself. */
+export const SHEET_FINAL = path.join(process.cwd(), "data/tracking/sheet-final-2026-12-09.json.gz");
+let seeding: Promise<boolean> | null = null;
+function seedFromSheetFinal(): Promise<boolean> {
+  seeding ??= (async () => {
+    try {
+      const inp = JSON.parse(gunzipSync(await readFile(SHEET_FINAL)).toString("utf8")) as TrackInputs;
+      if (await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { id: true } })) return true;
+      const r = await saveInputs(inp, "file", "the sheet's last state (09-12)");
+      console.log(`tracking: took the sheet's last state (${r.rows} rows)`);
+      return true;
+    } catch (e) {
+      console.error("tracking: the sheet's last state could not be taken", e);
+      return false;
+    } finally {
+      seeding = null;
+    }
+  })();
+  return seeding;
+}
+
 async function inputsInForce(): Promise<{ inp: TrackInputs; importedAt: Date } | null> {
-  const meta = await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
+  let meta = await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
+  if (!meta && (await seedFromSheetFinal())) meta = await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
   if (!meta) return null;
   const at = meta.importedAt.getTime();
   if (cache?.at !== at) {
