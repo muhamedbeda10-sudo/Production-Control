@@ -1,0 +1,11 @@
+// Runs once when the server starts. After a deploy the first screen
+// opened used to wait for the tracking inputs to load and the engine to run (a few seconds on the server). A moment
+// later the server asks itself to do that work (app/api/tracking/warm: a request, so it runs in the app's own code and
+// fills the app's own cache).
+export async function register() {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const port = process.env.PORT || "3000";
+  setTimeout(() => {
+    fetch(`http://127.0.0.1:${port}/api/tracking/warm`).catch((e) => console.error("tracking: warm-up failed", e));
+  }, 3000);
+}
