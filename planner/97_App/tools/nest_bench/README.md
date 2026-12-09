@@ -30,3 +30,9 @@ python report.py <out_dir>                               # our sheets vs the ope
   - the lower bound `ceil(true area / sheet area)`;
   - the layout chosen and the kit sizes tried (`choice.cands`);
   - the run time, geometry problems (`n_bad`), and whether every piece was placed (`placed_ok`).
+
+## Limits
+
+- **Units are inferred.** `make_blocks.py` guesses a block's unit count from its piece counts (ties go to the folder's `NNU`). So `k6` is 6 kits of the block's pieces, which is 6 transformers only when `units` matches `units_folder`. Check that column before reading the kit table as whole units.
+- **One block = one thickness.** A unit is complete only when every thickness of its order is cut. The kit table is per block; to judge a batch for a whole order, read the blocks of that order together.
+- **Server.** The live server has 2 cores and runs the app too. Run at most `1` job at a time there (`python run.py <root> <out_dir> 1 ...`). Measured 09-12: 9 blocks cold 23 min, warm 47 s.

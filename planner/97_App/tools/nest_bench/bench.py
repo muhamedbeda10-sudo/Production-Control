@@ -10,6 +10,7 @@
 # Read-only on the library: caches and results go to out_dir.
 import os, sys, json, time, math
 METHOD, BID, OUT = sys.argv[1:4]
+OUT = os.path.abspath(OUT)   # the job chdirs into OUT; every path below must stay valid
 VAR = sys.argv[4] if len(sys.argv) > 4 else 'new'
 CL = os.environ['CL_ROOT']
 PLAN = os.path.join(CL, '97_App', 'engine', 'plan_build', 'plan')
@@ -113,6 +114,7 @@ else:
                pattern_sheets=sum(1 for x in bins if getattr(x, 'program', None)),
                true_pieces=sum(1 for x in bins for p in x.placed if getattr(p, 'geom', None) is not None),
                pieces=placed, qty=qty, placed_ok=placed == qty, nest_settings=nesting.NSET)
-json.dump(res, open(os.path.join(OUT, f'{TAG}.json'), 'w'), default=str)
+with open(os.path.join(OUT, f'{TAG}.json'), 'w') as f:
+    json.dump(res, f, default=str)
 print(TAG, {k: res.get(k) for k in ('sheets', 'op_sheets', 'lb', 'programs', 'util', 'op_util', 'runtime_s', 'n_bad', 'note')})
 if err: print(err)

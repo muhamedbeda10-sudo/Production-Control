@@ -8,7 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import keys
 sys.path.insert(0, os.path.join(CL, '97_App', 'engine', 'plan_build', 'plan'))
 import nest_patterns as NP
-D = keys.patterns(os.path.join(NEST, 'patterns', 'tx_nest_patterns.json.gz'), NP.FILE_VERSION)
+# same file as the bench reads (NP.PATH, env NEST_PATTERNS overrides), else this root's library
+D = keys.patterns(os.environ.get('NEST_PATTERNS') or os.path.join(NEST, 'patterns', 'tx_nest_patterns.json.gz'), NP.FILE_VERSION)
 L = pd.read_csv(os.path.join(NEST, 'tx_nest_layouts.csv')); P = pd.read_csv(os.path.join(NEST, 'tx_nest_layout_parts.csv'))
 by = collections.defaultdict(list)
 for p in D['programs']:
