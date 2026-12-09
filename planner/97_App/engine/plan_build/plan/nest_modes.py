@@ -11,9 +11,9 @@
 #                    hybrid_repeat = hybrid, plus the best unit-repeat layout (D163 kit size search; was K = 1 and 2); taken when its
 #                                    sheets <= hybrid sheets + repeat_extra_max and it has fewer unique programs (or fewer
 #                                    sheets); otherwise hybrid
-#                    repeat_first = D180 (Beda 04-12; methods repeat_fill and, D183, operator): the unit_repeat_best layout, unless the hybrid needs FEWER sheets with
-#                                    NOT MORE unique programs: then the hybrid (a repeat kit that wastes sheets and saves
-#                                    no program is not worth it). Same sheets, or a hybrid with more programs: the repeat
+#                    repeat_first = D180 + D209 (Beda 04-12, 09-12; methods repeat_fill and, D183, operator): the unit_repeat_best
+#                                    layout, unless the hybrid dominates it (not more sheets, not more programs, fewer of one,
+#                                    `dominates`): then the hybrid. A hybrid with fewer sheets but more programs: the repeat
 #   repeat_extra_max sheets a repeat layout may add per block (machine / material / thk / sheet size / day) over the hybrid:
 #                    '0' | '<n>' sheets | '<p>%' of the hybrid sheets | 'max(<a>,<b>)' of those     (default max(1,3%))
 #   cut_path         off | short. short = tie-breaker only: among layouts with the same sheets (and programs) the one with the
@@ -109,12 +109,12 @@ def limit_ok(n, base, lim):
 # the app runner; env beats nest_settings.json, nest_modes.settings order). edge = the plate margin of every block (mm): None =
 # library rule NR02 (3 mm, NR23 1.5 mm only for a block that needs it); 'NR23' = the operator's 1.5 mm on every block.
 #   operator    = unit-repeat like CypNest: the parts of K units (D163: K searched, fewest sheets) nested once per thickness and repeated, gap 0 (NR01),
-#                 edge NR02 3 mm like the operator (D166; was NR23 1.5 mm), no pull-ahead; a block whose mixed hybrid needs fewer
-#                 sheets with not more programs takes the hybrid (D183, Beda 04-12: the D180 rule, as repeat_fill; was the pure repeat)
+#                 edge NR02 3 mm like the operator (D166; was NR23 1.5 mm), no pull-ahead; a block whose mixed hybrid dominates the
+#                 repeat (D209) takes the hybrid (D183, Beda 04-12: the D180 rule, as repeat_fill; was the pure repeat)
 #   repeat_fill = unit-repeat (D163 kit size) + the free space of every sheet filled with same material + thk + sheet size parts pulled from
 #                 the nearest later days of the same week (D045 / D049); the source day keeps only what was not pulled, so
 #                 the last batch of a model gets a reduced nest (its pulled pieces are loose rows, not whole units)  [default]
-#                 D180 (Beda 04-12): a block whose mixed hybrid needs fewer sheets with not more programs takes the hybrid
+#                 D180 + D209: a block whose mixed hybrid dominates the repeat (not more sheets / programs, fewer of one) takes the hybrid
 #                 (nest_mode repeat_first)
 #   hybrid      = full mixed D060 hybrid per block (fewest sheets), pull-ahead on
 #   auto        = per block: the repeat layout when it adds <= max(1 sheet, 3%) over the hybrid and has fewer programs,
@@ -363,6 +363,11 @@ def cut_metrics(sheets, touch=0.1):
     return dict(pierces=int(P), gross_mm=round(G, 1), shared_mm=round(S, 1), net_mm=round(G - S, 1))
 
 
+def dominates(a, b):
+    """D209 (Beda 09-12): layout a is at least as good as b on sheets AND programs and better on one of them."""
+    return a['sheets'] <= b['sheets'] and a['programs'] <= b['programs'] and (a['sheets'] < b['sheets'] or a['programs'] < b['programs'])
+
+
 def choose(base, cands, s):
     """base / cands: dict(name, sheets, programs, net_mm or None). -> (chosen dict, reason). Rules: see the header."""
     mode, short = s['nest_mode'], s['cut_path'] == 'short'
@@ -377,9 +382,9 @@ def choose(base, cands, s):
     if mode != 'hybrid_repeat':                  # unit_repeat_*, repeat_first: the repeat layout first
         if not ok: return base, f"{mode}: over sheet_limit {s['sheet_limit']} ({cands[0]['sheets']} vs hybrid {base['sheets']}), hybrid kept"
         c = ok[0]
-        if mode == 'repeat_first' and base['sheets'] < c['sheets'] and base['programs'] <= c['programs']:        # D180
+        if mode == 'repeat_first' and dominates(base, c):                                               # D180 + D209
             return base, (f"repeat_first: hybrid {base['sheets']} sheets / {base['programs']} programs vs {c['name']} "
-                          f"{c['sheets']} / {c['programs']} (fewer sheets, not more programs, D180)")
+                          f"{c['sheets']} / {c['programs']} (not more sheets, not more programs, one of them fewer: D180, D209)")
         return c, f"{mode}: {c['name']}"
     al = allowance(s['repeat_extra_max'], base['sheets'])
     ok = [c for c in ok if c['sheets'] <= base['sheets'] + al + 1e-9]
