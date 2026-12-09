@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { saveTypedAtt } from "@/app/shifts/actions";
 import { attendanceHours } from "@/lib/domain/dailySheet";
 import type { EngineAttRow } from "@/lib/tracking/oldTracker";
+import type { AttFigures } from "@/lib/tracking/intake";
 
 // One shift's attendance typed by hand (Beda 09-12 18:01: manual and Read papers both), in the old attendance table's
 // look: the sheet's departments, Present / Absent / Overtime per department, saved into the same count the papers go
@@ -13,7 +13,6 @@ import type { EngineAttRow } from "@/lib/tracking/oldTracker";
 // (typed or from a paper) starts from its figures; saving replaces them.
 
 type Draft = { present: string; absent: string; overtime: string };
-export type AttPrefill = Record<string, { present: number | null; absent: number | null; overtime: number | null; from: string }>;
 
 const txt = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n));
 const num = (s: string): number | null => (s.trim() === "" ? null : Number(s)); // a decimal is refused on save, never cut
@@ -22,7 +21,8 @@ type Props = {
   groups: { line: "TR" | "LV"; rows: EngineAttRow[] }[];
   dayISO: string;
   shift: "Day" | "Night";
-  prefill: AttPrefill;
+  /** the day + shift's recorded figures by the engine's department name */
+  prefill: Record<string, AttFigures>;
   editable: string[];
   hrs: { short: number; overtime: number };
   /** the inputs' load time: the form starts again from the saved figures when it moves */
@@ -37,21 +37,20 @@ export function AttendanceTyping(props: Props) {
 }
 
 function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg }: Props & { msg: Msg; setMsg: (m: Msg) => void }) {
-  const router = useRouter();
-  const keyOf = (dept: string) => `${shift.toLowerCase()}|${dept.trim().toLowerCase()}`;
-  const start = () => Object.fromEntries(groups.flatMap((g) => g.rows).map((r) => {
-    const p = prefill[keyOf(r.dept)];
+  const allRows = groups.flatMap((g) => g.rows);
+  const start = () => Object.fromEntries(allRows.map((r) => {
+    const p = prefill[r.dept];
     return [r.dept, { present: txt(p?.present), absent: txt(p?.absent), overtime: txt(p?.overtime) }];
   })) as Record<string, Draft>;
   const [drafts, setDrafts] = useState<Record<string, Draft>>(start);
   const [saving, startSave] = useTransition();
 
   const changed = (dept: string) => {
-    const p = prefill[keyOf(dept)], d = drafts[dept];
+    const p = prefill[dept], d = drafts[dept];
     return d.present !== txt(p?.present) || d.absent !== txt(p?.absent) || d.overtime !== txt(p?.overtime);
   };
   // a department with Present filled is saved; one already recorded whose Present was emptied is cleared
-  const toSave = groups.flatMap((g) => g.rows).filter((r) => editable.includes(r.dept) && changed(r.dept) && (drafts[r.dept].present.trim() !== "" || prefill[keyOf(r.dept)] !== undefined));
+  const toSave = allRows.filter((r) => editable.includes(r.dept) && changed(r.dept) && (drafts[r.dept].present.trim() !== "" || prefill[r.dept] !== undefined));
   const set = (dept: string, k: keyof Draft, v: string) => { setMsg(null); setDrafts((ds) => ({ ...ds, [dept]: { ...ds[dept], [k]: v } })); };
 
   function save() {
@@ -63,7 +62,6 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg
       if (!res.ok) { setMsg({ ok: false, text: res.error }); return; }
       const saved = res.added + res.changed;
       setMsg({ ok: true, text: [saved ? `${saved} department${saved === 1 ? "" : "s"} saved` : "", res.cleared ? `${res.cleared} cleared` : ""].filter(Boolean).join(", ") + " — the report counts it now." });
-      router.refresh();
     });
   }
 
@@ -85,7 +83,7 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg
             </thead>
             <tbody>
               {rows.map((r) => {
-                const d = drafts[r.dept], p = prefill[keyOf(r.dept)];
+                const d = drafts[r.dept], p = prefill[r.dept];
                 const can = editable.includes(r.dept) && !saving;
                 const filled = d.present.trim() !== "";
                 const cell = (k: keyof Draft) => (

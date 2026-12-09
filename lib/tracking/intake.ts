@@ -318,12 +318,14 @@ export function attCells(r: AttDraft, from: string): Cell[] {
   return [serialOf(r.date) ?? "", r.shift, r.dept, ...ATT_NUMS.map((k) => r[k] ?? ""), tail(r.note, from, r.sure)];
 }
 
-/** A department's attendance typed on the Shifts tab (Beda 09-12 18:01: manual and Read papers both): its Attendance row,
- *  keeping the figures the form does not show (vacation, rental, leadman) from the row it replaces. */
 /** present null = clear the department's row of that day + shift. */
 export interface TypedAtt { date: string; shift: ShiftName; dept: string; present: number | null; absent: number | null; overtime: number | null }
+/** A department's recorded figures of a day + shift, as the Shifts form starts from them. */
+export type AttFigures = { present: number | null; absent: number | null; overtime: number | null; from: string };
 /** The note on an attendance row typed on Shifts (what tells it apart from a paper's row). */
 export const TYPED_NOTE = "typed on Shifts";
+/** A department's attendance typed on the Shifts tab (Beda 09-12 18:01: manual and Read papers both): its Attendance row,
+ *  keeping the figures the form does not show (vacation, rental, leadman) from the row it replaces. */
 export function typedAttCells(t: TypedAtt, was?: readonly Cell[]): Cell[] {
   const keep = (i: number) => (was && was[i] !== undefined ? was[i] : "");
   return [serialOf(t.date) ?? "", t.shift, t.dept, t.present ?? "", t.absent ?? "", keep(5), keep(6), t.overtime ?? "", keep(8), TYPED_NOTE];

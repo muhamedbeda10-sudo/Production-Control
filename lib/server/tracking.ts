@@ -6,7 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { prisma } from "@/lib/db";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
-import { APP_ROW0, TYPED_NOTE, attKeyOf, intakeVocab, logCells, typedAttCells, type LogDraft, type TypedAtt } from "@/lib/tracking/intake";
+import { APP_ROW0, TYPED_NOTE, attKeyOf, intakeVocab, logCells, typedAttCells, type AttFigures, type LogDraft, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
@@ -87,7 +87,7 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7381001)`; // the same lock as a paper's Confirm
     const held = await tx.trackRow.findMany({ where: { tab: "att" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
     const byKey = new Map<string, typeof held>();
-    for (const r of held) { const k = attKeyOf(r.cells as Cell[]); byKey.set(k, [...(byKey.get(k) ?? []), r]); }
+    for (const r of held) { const k = attKeyOf(r.cells as Cell[]), list = byKey.get(k); if (list) list.push(r); else byKey.set(k, [r]); }
     let next = Math.max(APP_ROW0 - 1, ...held.map((r) => r.rowNo)) + 1, removed = 0;
     for (const t of rows) {
       const subject = `Attendance ${t.date} ${t.shift} ${t.dept}`;
@@ -101,7 +101,7 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
       }
       if (!cells) { if (same.length) cleared++; continue; }
       const row = await tx.trackRow.create({ data: { tab: "att", rowNo: next++, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: "typed on Shifts" } });
-      await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(row.id), action: "insert", actorId: by.id, actorName: by.name, subject, before: (same[0]?.cells as Cell[] | undefined) ?? undefined, after: cells } });
+      await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(row.id), action: "insert", actorId: by.id, actorName: by.name, subject, before: same[0]?.cells as Cell[] | undefined, after: cells } });
       if (same.length) changed++; else added++;
     }
     if (added + changed + cleared) await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: added + changed - removed } } });
@@ -110,9 +110,9 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
   return { added, changed, cleared };
 }
 
-/** A day's attendance rows by "shift|department" (lower case): the figures the Shifts form starts from, and who gave
- *  them; `at` = the inputs' load time (the form starts again when it moves). */
-export async function attOfDay(dayISO: string): Promise<{ at: number; depts: string[]; rows: Record<string, { present: number | null; absent: number | null; overtime: number | null; from: string }> }> {
+/** A day's attendance rows by "shift|department" (lower case, as attKeyOf): the figures the Shifts form starts from, and
+ *  who gave them; `at` = the inputs' load time (the form starts again when it moves). */
+export async function attOfDay(dayISO: string): Promise<{ at: number; depts: string[]; rows: Record<string, AttFigures> }> {
   const held = await inputsInForce(), rd = serialOf(dayISO);
   if (!held || rd === null) return { at: 0, depts: [], rows: {} };
   const n = (c: Cell | undefined) => (typeof c === "number" ? c : null);

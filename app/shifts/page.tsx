@@ -60,6 +60,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
     .filter((g) => g.rows.length);
   // only departments the engine's list knows (the save refuses any other) and the user records
   const typable = engGroups.flatMap((g) => g.rows.map((r) => r.dept)).filter((d) => typed?.depts.includes(d) && canTypeAtt(me, d));
+  const canType = typable.length > 0;
   const scopedDowntime = { ...downtime, rows: downtime.rows.filter((r) => depts.some((d) => d === r.dept)), machines: downtime.machines.filter((m) => depts.some((d) => d === m.dept)) };
   const editableDepts = ROSTER_DEPTS.filter((d) => hasPerm(me, shiftPermKey(d)));
   // the last 30 days at a glance: the departments with people in the line or
@@ -91,13 +92,14 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         editableDepts={editableDepts}
         today={today}
         attendance={
-          /* keyed on the day so the draft starts fresh on every navigation */
+          /* the forms are keyed on the day (and shift) so a draft starts fresh on every navigation */
           <div className="space-y-4">
-            {engGroups.length > 0 && typable.length > 0 && <AttendanceModes day={day} sec={sp.sec} rec={rec} />}
+            {canType && <AttendanceModes day={day} sec={sp.sec} rec={rec} />}
             {engGroups.length === 0
-              ? <DeptAttendance key={day} data={data} editableDepts={editableDepts} depts={depts} />
-              : rec && typed && typable.length > 0
-                ? <AttendanceTyping key={`${day}|${rec}`} at={typed.at} groups={engGroups} dayISO={day} shift={rec} prefill={typed.rows} editable={typable} hrs={data.shiftHours} />
+              ? <DeptAttendance key={day} data={data} editableDepts={editableDepts.filter((d) => depts.includes(d))} depts={depts} />
+              : rec && typed && canType
+                ? <AttendanceTyping key={`${day}|${rec}`} at={typed.at} groups={engGroups} dayISO={day} shift={rec} hrs={data.shiftHours} editable={typable}
+                    prefill={Object.fromEntries(engGroups.flatMap((g) => g.rows).flatMap((r) => { const f = typed.rows[`${rec.toLowerCase()}|${r.dept.trim().toLowerCase()}`]; return f ? [[r.dept, f]] : []; }))} />
                 : <EngineAttendance groups={engGroups} hrs={data.shiftHours} />}
           </div>
         }
