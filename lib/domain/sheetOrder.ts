@@ -115,15 +115,29 @@ export function inFillOrder(mos: readonly string[], orders: readonly SheetPlaced
 
 /** The rows grouped by BOM, the groups in the order the rows come (a head's
  *  sort), each group's MOs in `sheet`'s order — the server's, the fill
- *  order — since a total typed on the group fills them in that order. */
-export function groupByBomInFillOrder<T extends { bom: string; mo: string }>(rows: readonly T[], sheet: readonly T[]): [string, T[]][] {
+ *  order — since a total typed on the group fills them in that order.
+ *  With `monthOf`, a BOM whose MOs sit in two plan months is two groups, one
+ *  per month, side by side and the older month first (Beda 09-12 17:08: a
+ *  group row never sums two months). Each group: [BOM, its MOs, a key unique
+ *  among the groups, its plan month ("" without monthOf)]. */
+export function groupByBomInFillOrder<T extends { bom: string; mo: string }>(rows: readonly T[], sheet: readonly T[], monthOf?: (r: T) => string): [bom: string, members: T[], key: string, month: string][] {
   const at = new Map(sheet.map((r, i) => [r.mo, i]));
-  const groups = new Map<string, T[]>();
+  const groups = new Map<string, { bom: string; month: string; list: T[] }>();
+  const bomOrder = new Set<string>();
   for (const r of rows) {
-    const list = groups.get(r.bom);
-    if (list) list.push(r);
-    else groups.set(r.bom, [r]);
+    const month = monthOf?.(r) ?? "";
+    const key = monthOf ? `${r.bom}|${month}` : r.bom;
+    const g = groups.get(key);
+    if (g) g.list.push(r);
+    else {
+      bomOrder.add(r.bom);
+      groups.set(key, { bom: r.bom, month, list: [r] });
+    }
   }
-  for (const list of groups.values()) list.sort((a, b) => (at.get(a.mo) ?? 0) - (at.get(b.mo) ?? 0));
-  return [...groups.entries()];
+  for (const g of groups.values()) g.list.sort((a, b) => (at.get(a.mo) ?? 0) - (at.get(b.mo) ?? 0));
+  const byBom = new Map<string, [string, { bom: string; month: string; list: T[] }][]>();
+  for (const e of groups.entries()) (byBom.get(e[1].bom) ?? byBom.set(e[1].bom, []).get(e[1].bom)!).push(e);
+  return [...bomOrder].flatMap((bom) => byBom.get(bom)!
+    .sort(([, a], [, b]) => planMonthRank(a.month) - planMonthRank(b.month) || a.month.localeCompare(b.month))
+    .map(([key, g]) => [bom, g.list, key, g.month] as [string, T[], string, string]));
 }

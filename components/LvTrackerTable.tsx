@@ -2,6 +2,7 @@
 
 import { groupAchievement } from "@/lib/domain/achievement";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
+import { MonthPill, planMonthOf } from "@/components/MonthPill";
 import { LineSwitch } from "@/components/LineSwitch";
 import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState, useTransition } from "react";
@@ -273,7 +274,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
   const sheet = useSheet(filtered, SHEET_COLS);
   const sheetRows = sheet.rows;
   // each group's MOs in the fill order, even under a head's sort
-  const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows), [sheetRows, rows]);
+  const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows, planMonthOf), [sheetRows, rows]); // a group row never sums two plan months
 
   function run(fn: (fd: FormData) => Promise<{ ok: boolean; error?: string }>, fd: FormData, after?: () => void) {
     setMsg(null);
@@ -531,6 +532,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
     const frame = `${inGroup ? `casc-row ${lastInGroup ? "casc-end" : ""}` : ""} ${r.parts && partsOpen ? "row-frame row-frame-top" : ""}`;
     const badges = (
       <>
+        <MonthPill month={r.months[0]} all={r.months} />
         {r.parts && (
           <button
             type="button"
@@ -788,9 +790,9 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
                       : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}
               </EmptyRow>
             )}
-            {groups.map(([bom, members]) => {
+            {groups.map(([bom, members, gKey, gMonth]) => {
               if (members.length === 1) return orderRows(members[0], false);
-              const open = openGroups.has(bom);
+              const open = openGroups.has(gKey);
               const sum = (f: (r: LvTrackerRow) => number) => members.reduce((s, r) => s + f(r), 0);
               const gReq = sum((r) => r.state.required);
               const gComplete = sum((r) => r.complete);
@@ -800,6 +802,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
               const customers = [...new Set(members.map((m) => m.customer).filter(Boolean))];
               const marks = (
                 <>
+                  <MonthPill month={gMonth} />
                   {urgentN > 0 && <RowMark kind="urgent" title={`${urgentN} urgent`} count={urgentN} />}
                   {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this code is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
                 </>
@@ -807,11 +810,11 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
               const caret = <ChevronRight size={12} className={`shrink-0 transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden />;
               const bomLink = <Link href={traceHref({ bom: bom, line: "LV" })} onClick={(e) => e.stopPropagation()} className="text-brand-ink hover:underline whitespace-nowrap">{bom}</Link>;
               return (
-                <Fragment key={`g|${bom}`}>
+                <Fragment key={`g|${gKey}`}>
                   <tr
                     className={`casc-head cursor-pointer ${open ? "is-open" : ""}`}
                     style={allHeld ? { background: HOLD_TINT } : undefined}
-                    onClick={() => toggleGroup(bom)}
+                    onClick={() => toggleGroup(gKey)}
                     onContextMenu={(e) => rowMenu.open(e, { kind: "group", bom, members })}
                     title={open ? "Collapse MOs" : "Show the MOs inside this BOM · right-click for actions"}
                   >
