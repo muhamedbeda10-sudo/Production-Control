@@ -1,0 +1,50 @@
+// Pure: the TX plan change (Beda 09-12 17:23) applied to a set of inputs. Prints the before/after dashboard figures.
+import { gunzipSync } from "node:zlib";
+import { readFileSync, writeFileSync } from "node:fs";
+import * as E from "/home/user/Production-Control/lib/tracking/engine.js";
+const ENG: any = (E as any).ENG ?? (E as any).default?.ENG;
+import { dashView, dashMonths } from "/home/user/Production-Control/lib/tracking/dashboard.ts";
+const inp = JSON.parse(gunzipSync(readFileSync("/home/user/Production-Control/data/tracking/sheet-final-2026-12-09.json.gz")).toString());
+const neu = JSON.parse(readFileSync("/tmp/txp/new.json", "utf8"));
+const OPENING: Record<string, [number, number][]> = { // [first col, last col] made through painting, per the file's remarks
+  "PF01/MO/39523-002": [[31, 34]], "PF01/MO/35324": [[26, 29], [31, 34]], "PF01/MO/35281": [[26, 29], [31, 34]],
+};
+const tx = inp.plans.TX as unknown[][];
+const tmpl = (inp.calc as unknown[][]).filter((c) => c[0] === "TX-144");
+let next = Math.max(...tx.slice(3).map((r) => Number(String(r[55]).slice(3)) || 0)) + 1;
+const calcAdd: unknown[][] = [];
+function row(o: any) {
+  const c: unknown[] = Array(56).fill("");
+  Object.assign(c, { 0: o.month, 3: o.soi, 4: o.urgent, 5: o.cust, 6: o.fg, 7: o.mo, 8: o.bom, 9: o.kva, 10: o.kv, 11: o.type, 12: o.pt, 13: o.sec, 14: o.qty, 15: o.osp[0], 16: o.osp[1], 17: o.osp[2], 54: o.rem });
+  const key = `TX-${next++}`; c[55] = key;
+  const ospFrom = [];
+  if (o.osp[2] !== "-" && o.osp[2] !== "") ospFrom.push(21); // Core OSP -> CF cells OSP
+  if (o.osp[1] !== "-" && o.osp[1] !== "") ospFrom.push(31); // Tank OSP -> TN cells OSP
+  for (const f of ospFrom) for (let k = f; k < f + 5; k++) c[k] = "OSP";
+  const open = OPENING[o.mo] ?? [];
+  for (const t of tmpl) {
+    const pc = t[3] as number; if (c[pc] === "OSP") continue;
+    const h = open.some(([a, b]) => pc >= a && pc <= b) ? o.qty : "";
+    calcAdd.push([key, "TX", "TX", pc, "", t[5], t[6], h]);
+  }
+  return c;
+}
+const figs = (i: any) => { const out = ENG.computeAll(i); const raw = out.dash.raw; const all = dashView(raw, null).lines.find((l: any) => l.key === "TX");
+  const m = Object.fromEntries(dashMonths(raw, ENG.monthsSort).map((mo: string) => [mo, dashView(raw, mo).lines.find((l: any) => l.key === "TX")]));
+  return { all: [all.mos, all.planned, all.done, all.delayed], ...Object.fromEntries(Object.entries(m).map(([k, v]: any) => [k, [v.mos, v.planned, v.done, v.delayed]])) }; };
+console.log("before", JSON.stringify(figs(inp)));
+const lastNov = tx.reduce((a, r, i) => (r[0] === "Nov-2026" ? i : a), -1);
+const novRows = neu.nov.map(row), decRows = neu.dec.map(row);
+const after = { ...inp, plans: { ...inp.plans, TX: [...tx.slice(0, lastNov + 1), ...novRows, ...tx.slice(lastNov + 1), ...decRows] }, calc: [...inp.calc, ...calcAdd] };
+const i49412 = after.plans.TX.findIndex((r: any) => String(r[7]).trim() === "PF01/MO/49412"); const r49412 = [...after.plans.TX[i49412]]; r49412[14] = 0; r49412[54] = "25 Units shifted to Jan"; after.plans.TX[i49412] = r49412;
+console.log("after ", JSON.stringify(figs(after)));
+console.log("lastNov", lastNov, "keys", novRows[0][55], "..", decRows.at(-1)[55], "calc+", calcAdd.length);
+writeFileSync("/tmp/txs/change.json", JSON.stringify({ lastNov, novRows, decRows, calcAdd }));
+const moOf = (i: any, mos: string[]) => { const out = ENG.computeAll(i); const P = out.plans.TX; const g = P.grid; const rows = i.plans.TX;
+  return mos.map((mo) => { const r = rows.findIndex((x: any) => String(x[7]).trim() === mo); const gr = g[r - 3] ?? []; return [mo, rows[r]?.[14], JSON.stringify(gr), JSON.stringify(P.sum[r - 3]), P.status[r - 3]]; }); };
+console.log(moOf(inp, ["PF01/MO/49412"]));
+console.log(moOf(after, ["PF01/MO/49412", "PF01/MO/45406-001", "PF01/MO/45407-001", "PF01/MO/47074", "PF01/MO/39523-002", "PF01/MO/35324"]));
+const perMo = (i: any) => { const out = ENG.computeAll(i); const P = out.plans.TX; const m = new Map<string, string>(); i.plans.TX.slice(3).forEach((r: any, k: number) => m.set(String(r[7]).trim(), `${r[0]} q${r[14]} done${P.sum[k]?.[1]} ${P.status[k]}`)); return m; };
+const b = perMo(inp), a = perMo(after);
+for (const [mo, v] of a) if (b.has(mo) && b.get(mo) !== v) console.log("CHG", mo, b.get(mo), "->", v);
+for (const [mo, v] of a) if (!b.has(mo) && !/done0 /.test(v)) console.log("NEW", mo, v);
