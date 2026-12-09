@@ -133,6 +133,8 @@ const ORDER_EDIT = "order.edit";
 
 // the tracker's stage columns, in pipeline order — the Dept filter picks any
 // subset of these (the core frame has no Painting column: it is only shot blasted)
+/** A zero cell that cannot be typed into: blank, but shot blast comes off its own papers, so none recorded is "-". */
+const emptyText = (dept: string) => (dept === "ShotBlast" ? "-" : "");
 const STAGE_OPTS = TRACKER_STAGE_ORDER.map((value) => ({ value, label: deptLabel(value) }));
 
 
@@ -1064,7 +1066,7 @@ export function MasterTrackerTable({
             {err && <CellAlert>{err}{err === SHIFT_REQUIRED && <ShiftPicker className="mt-1 flex" />}</CellAlert>}
           </span>
         ) : (
-          value > 0 ? value : dept === "ShotBlast" ? "-" : "" // shot blast comes off its own papers: none recorded is "-"
+          value > 0 ? value : emptyText(dept)
         )}
       </td>
     );
@@ -1205,7 +1207,7 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
             {err && <CellAlert>{err}{err === SHIFT_REQUIRED && <ShiftPicker className="mt-1 flex" />}</CellAlert>}
           </span>
         ) : (
-          value > 0 ? value : dept === "ShotBlast" ? "-" : ""
+          value > 0 ? value : emptyText(dept)
         )}
       </td>
     );
