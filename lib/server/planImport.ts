@@ -17,7 +17,7 @@ import type { ProductLine } from "@/lib/domain/lines";
 // screens' refresh once it is for real.
 
 /** A sheet's cells from A1 — the importers' own reading, so a row number is the sheet's. */
-function gridOf(ws: XLSX.WorkSheet): unknown[][] {
+export function gridOf(ws: XLSX.WorkSheet): unknown[][] {
   const opts: XLSX.Sheet2JSONOpts = { header: 1, raw: true, defval: null, blankrows: true };
   if (ws["!ref"]) {
     const range = XLSX.utils.decode_range(ws["!ref"]);
