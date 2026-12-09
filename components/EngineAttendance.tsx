@@ -39,7 +39,7 @@ export function EngineAttendance({ groups, hrs }: { groups: { line: "TR" | "LV";
                     <td className="p-2 text-center font-semibold tabnum">{Math.round(hours(r) * 10) / 10}</td>
                     <td className="p-2 text-xs">
                       {r.recorded
-                        ? <span className="inline-flex items-center gap-1 text-ok-fg"><CheckCircle2 size={13} aria-hidden /> From the papers</span>
+                        ? <span className="inline-flex items-center gap-1 text-ok-fg"><CheckCircle2 size={13} aria-hidden /> {r.typed ? "Typed" : "From the papers"}</span>
                         : <span className="text-muted">No paper today · carried / fixed</span>}
                     </td>
                   </tr>
@@ -58,7 +58,7 @@ export function EngineAttendance({ groups, hrs }: { groups: { line: "TR" | "LV";
           </section>
         );
       })}
-      <p className="text-xs text-muted">Recorded through Read papers on the Plan Tracker. Man-hours = present × {hrs.short} h + overtime people × {hrs.overtime} h.</p>
+      <p className="text-xs text-muted">Recorded through Read papers on the Plan Tracker or typed here. Man-hours = present × {hrs.short} h + overtime people × {hrs.overtime} h.</p>
     </div>
   );
 }

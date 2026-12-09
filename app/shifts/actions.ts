@@ -213,8 +213,9 @@ export async function saveDeptAttendance(fd: FormData): Promise<ShiftActionResul
 export async function saveTypedAtt(input: { rows: TypedAtt[] }): Promise<{ ok: true; added: number; changed: number; cleared: number } | { ok: false; error: string }> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not logged in — refresh the page." };
-  const rows = Array.isArray(input?.rows) ? input.rows.slice(0, 60) : [];
+  const rows = Array.isArray(input?.rows) ? input.rows : [];
   if (!rows.length) return { ok: false, error: "Nothing to save." };
+  if (rows.length > 60) return { ok: false, error: "Too many departments in one save — reload the page." };
   const inp = await trackingInputs();
   if (!inp) return { ok: false, error: "The tracking data is not loaded yet — try again in a minute." };
   const depts = intakeVocab(inp).depts, today = factoryDayISO(new Date());

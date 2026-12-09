@@ -338,7 +338,7 @@ export function typedAttIssue(t: TypedAtt, depts: readonly string[], todayISO: s
   if (!SHIFT_NAMES.includes(t.shift)) return "no shift";
   if (!depts.includes(t.dept)) return `${t.dept}: not in the attendance list`;
   const nums = [t.present, t.absent, t.overtime];
-  if (nums.some((n) => n !== null && (!Number.isInteger(n) || n < 0 || n > 999))) return `${t.dept}: figures must be whole numbers, 0 or more`;
+  if (nums.some((n) => n !== null && (!Number.isInteger(n) || n < 0 || n > 999))) return `${t.dept}: figures must be whole numbers from 0 to 999`;
   return null;
 }
 
