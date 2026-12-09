@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
 import { fromRows, toRows } from "./inputs";
-import { APP_ROW0, alreadyIn, attCells, attIssues, cleanRead, intakeFormat, intakePrompt, intakeVocab, logCells, logExamples, logIssues, machineExamples, sortRead, type AttDraft, type LogDraft } from "./intake";
+import { APP_ROW0, alreadyIn, attCells, attIssues, cleanRead, intakeFormat, intakePrompt, intakeVocab, logCells, logExamples, logIssues, machineExamples, sortRead, TYPED_NOTE, attKeyOf, typedAttCells, typedAttIssue, type AttDraft, type LogDraft, type TypedAtt } from "./intake";
 
 // The AI intake of the production report: a read row checked against the sheet's lists and recorded in the sheet's
 // own Log / Attendance columns, so the engine counts it like a typed row (fixture: the live sheet of 09-12).
@@ -111,5 +111,47 @@ describe("Read papers: the Hegstar angle sheet and many papers at once (Beda 09-
     const s = sortRead(log, att, v);
     expect(s.log.map((r) => r.file)).toEqual([2, 3, 1, 0]);
     expect(s.att.map((r) => r.shift)).toEqual(["Day", "Night"]);
+  });
+});
+
+describe("attendance typed on Shifts: the engine's att row", () => {
+  const dept = v.depts[0];
+  const t: TypedAtt = { date: "2026-12-08", shift: "Day", dept, present: 12, absent: 1, overtime: null };
+
+  it("writes the same att columns as a paper read, keeping what it does not type", () => {
+    const was: Cell[] = [1, "Day", dept, 9, 0, 2, 1, 4, "Ali", "from a paper"];
+    const c = typedAttCells(t, was);
+    expect(c.slice(1, 5)).toEqual(["Day", dept, 12, 1]);
+    expect(c.slice(5, 7)).toEqual([2, 1]); // vacation, rental kept
+    expect(c[7]).toBe(""); // overtime cleared when left blank
+    expect(c[8]).toBe("Ali");
+    expect(typedAttCells(t)[5]).toBe("");
+    expect(c[0]).toBe(typedAttCells(t)[0]);
+    expect(typeof c[0]).toBe("number");
+    expect(c[9]).toBe(TYPED_NOTE); // what the Shifts form labels "Typed"
+    expect(typedAttCells({ ...t, present: null })[3]).toBe(""); // a cleared Present
+  });
+
+  it("one key per day, shift and department, whatever the case, spaces or time of day", () => {
+    const c = typedAttCells(t);
+    expect(attKeyOf([Number(c[0]) + 0.5, " day ", ` ${dept.toUpperCase()} `, 3])).toBe(attKeyOf(c));
+    expect(attKeyOf(typedAttCells({ ...t, shift: "Night" }))).not.toBe(attKeyOf(c));
+  });
+
+  it("the engine counts a typed row like a paper row", () => {
+    const other = fixture.att.filter((r) => !(r[1] === "Day" && r[2] === dept && r[0] === typedAttCells(t)[0]));
+    const out = ENG.computeAll({ ...fixture, att: [...other, typedAttCells(t)] });
+    const plain = ENG.computeAll({ ...fixture, att: [...other, attCells({ ...attDraft(), date: t.date, shift: t.shift, dept, present: 12, absent: 1, vacation: null, rental: null, overtime: null, leadman: null }, "x")] });
+    expect(JSON.stringify(out.dash.raw)).toBe(JSON.stringify(plain.dash.raw));
+  });
+
+  it("refuses a bad day, shift, line or figure", () => {
+    expect(typedAttIssue(t, v.depts, TODAY)).toBeNull();
+    expect(typedAttIssue({ ...t, date: "2026-12-10" }, v.depts, TODAY)).toMatch(/not come/);
+    expect(typedAttIssue({ ...t, date: "08-12" }, v.depts, TODAY)).toBe("no date");
+    expect(typedAttIssue({ ...t, shift: "Evening" as never }, v.depts, TODAY)).toBe("no shift");
+    expect(typedAttIssue({ ...t, dept: "Nowhere" }, v.depts, TODAY)).toMatch(/not in the attendance list/);
+    expect(typedAttIssue({ ...t, present: -1 }, v.depts, TODAY)).toMatch(/whole numbers/);
+    expect(typedAttIssue({ ...t, overtime: 1.5 }, v.depts, TODAY)).toMatch(/whole numbers/);
   });
 });
