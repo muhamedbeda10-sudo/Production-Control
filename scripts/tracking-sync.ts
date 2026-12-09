@@ -8,7 +8,6 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { prisma } from "../lib/db";
 import { ENG, type TrackInputs } from "../lib/tracking/engine";
-import { toRows } from "../lib/tracking/inputs";
 import { isoOf } from "../lib/tracking/views";
 
 async function main() {
@@ -29,12 +28,11 @@ async function main() {
     console.error(`${appRows} rows were recorded in the app: the app is the source now (Beda 09-12), so the sheet is not taken again. Add --force to take it anyway (its rows are added beside the app's: the same paper in both is counted twice).`);
     process.exit(1);
   }
-  const { rows } = toRows(inp);
   const { saveInputs } = await import("../lib/server/tracking");
   const saved = await saveInputs(inp, flag === "--sheet" ? "sheet" : "file", "tracking-sync");
   if (saved.appRows) console.log(`${saved.appRows} rows recorded in the app kept beside them`);
   const out = ENG.computeAll(inp);
-  console.log(`${rows.length} rows taken (engine ${ENG.VER}); report day ${inp.rd === "" ? "-" : isoOf(inp.rd)}, ${inp.shift}`);
+  console.log(`${saved.rows} rows taken (engine ${ENG.VER}); report day ${inp.rd === "" ? "-" : isoOf(inp.rd)}, ${inp.shift}`);
   console.log("summary (open, completed, in progress, delayed, qty, done, ach):", JSON.stringify(out.dr.summary));
 }
 

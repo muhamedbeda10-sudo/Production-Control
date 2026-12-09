@@ -6,16 +6,17 @@ import { SHIFTS, VIEW, dayLabel, detailsIndex, isViewId, isoOf, parseAt, searchV
 import type { Grid, TrackInputs, TrackOutput } from "@/lib/tracking/engine";
 import { PageHead } from "@/components/ui";
 import { ReportBar } from "@/components/report/ReportBar";
-import { ReportCardView, type LinkCtx } from "@/components/report/ReportCards";
+import { ReportCardView, reportHref, type LinkCtx } from "@/components/report/ReportCards";
 import { ReportDashboard } from "@/components/report/ReportDashboard";
 import { ScrollToHit } from "@/components/report/ReportLink";
 import { PlanView } from "@/components/report/PlanView";
-import { planTable } from "@/lib/tracking/plans";
+import { planTable, type PlanLine } from "@/lib/tracking/plans";
 import { INTAKE_PERM } from "@/lib/tracking/intake";
 import { ReportIntake } from "@/components/report/ReportIntake";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { apiKeyOf } from "@/lib/server/ai/access";
 import { factoryDayISO } from "@/lib/domain/dates";
+import { formatDateTime } from "@/lib/domain/format";
 
 // The production report (app cutover from the planning sheet, Beda 09-12 'same concept, nicer design'): each view is a
 // tab of the sheet's report, computed by its engine (lib/tracking/engine.js) on the inputs in force, for the day and
@@ -50,7 +51,6 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayLabel(d) }));
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayLabel(rep.rd) });
   const { top } = viewRows(rep.out, view, rep.inp);
-  const taken = rep.importedAt.toISOString().slice(0, 16).replace("T", " ");
   const user = await getCurrentUser();
   const mayRecord = !!user && hasPerm(user, INTAKE_PERM);
   const aiOn = aiImportsOn() && !!apiKeyOf();
@@ -60,7 +60,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     <div className="rp space-y-3">
       <PageHead title={def.full} sub={def.about} actions={
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rp-top" title="When the report's data last changed (taken from the sheet, or recorded here)">Updated {taken} UTC</span>
+          <span className="rp-top" title="When the report's data last changed (taken from the sheet, or recorded here)">Updated {formatDateTime(rep.importedAt)}</span>
           {mayRecord && <ReportIntake enabled={aiOn} offReason={aiOff} todayISO={factoryDayISO(new Date())} />}
         </div>
       }>
@@ -72,9 +72,12 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   );
 }
 
+const PLAN_OF: Partial<Record<ViewDef["id"], PlanLine>> = { "tx-plan": "TX", "mb-plan": "MB", "lv-plan": "LV" };
+
 function ViewBody({ def, out, inp, ctx, sp }: { def: ViewDef; out: TrackOutput; inp: TrackInputs; ctx: LinkCtx; sp: Search }) {
   if (def.id === "dashboard") return <ReportDashboard dash={out.dash} />;
-  if (def.id === "tx-plan" || def.id === "mb-plan" || def.id === "lv-plan") return <PlanView t={planTable(inp, out, def.id === "tx-plan" ? "TX" : def.id === "mb-plan" ? "MB" : "LV")} ctx={ctx} />;
+  const plan = PLAN_OF[def.id];
+  if (plan) return <PlanView t={planTable(inp, out, plan)} ctx={ctx} />;
   if (def.id === "search") return <SearchView out={out} ctx={ctx} q={sp.q ?? ""} />;
   const { rows } = viewRows(out, def.id, inp);
   const hit = parseAt(sp.at);
@@ -85,7 +88,7 @@ function ViewBody({ def, out, inp, ctx, sp }: { def: ViewDef; out: TrackOutput; 
       const cards = viewCards(def, rows, { from: hit.from, to: hit.to });
       return (
         <div className="rp-cards">
-          <p><Link className="rp-link" href={`/report/details?${new URLSearchParams({ day: ctx.day, shift: ctx.shift })}`}>‹ Every MO</Link></p>
+          <p><Link className="rp-link" href={reportHref("details", ctx)}>‹ Every MO</Link></p>
           {cards.map((c, k) => <ReportCardView key={k} card={c} ctx={ctx} />)}
         </div>
       );
@@ -147,7 +150,7 @@ function DetailsIndex({ rows, ctx }: { rows: Grid; ctx: LinkCtx }) {
                   <tr className="k-head">{["MO", "SOI", "FG", "Plan month", "Plan qty", "Status", "Rating"].map((h) => <td key={h}>{h}</td>)}</tr>
                   {mos.map((m) => (
                     <tr key={m.from}>
-                      <td><Link className="rp-link" href={`/report/details?${new URLSearchParams({ day: ctx.day, shift: ctx.shift, at: `${m.from}-${m.to}` })}`}>{m.mo}</Link></td>
+                      <td><Link className="rp-link" href={reportHref("details", ctx, `${m.from}-${m.to}`)}>{m.mo}</Link></td>
                       <td>{m.soi}</td><td>{m.fg}</td><td>{m.month}</td><td className="rp-num">{m.qty}</td><td>{m.status}</td><td>{m.kva}</td>
                     </tr>
                   ))}
@@ -167,8 +170,7 @@ function SearchView({ out, ctx, q }: { out: TrackOutput; ctx: LinkCtx; q: string
   const hrefOf = (view: string, i: number) => {
     // a Details row opens its MO's page; any other row its own place on its view
     const mo = view === "details" ? det.find((m) => i >= m.from && i <= m.to) : null;
-    const at = mo ? `${mo.from}-${mo.to}` : `${i}-${i}`;
-    return `/report/${view}?${new URLSearchParams({ day: ctx.day, shift: ctx.shift, at })}`;
+    return reportHref(view, ctx, mo ? `${mo.from}-${mo.to}` : `${i}-${i}`);
   };
   return (
     <div className="rp-cards">

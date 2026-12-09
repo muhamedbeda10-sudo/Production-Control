@@ -27,10 +27,10 @@ describe("appNav: the approved map (spec #103)", () => {
     expect(views("Planning library")).toEqual(["Library", "Database"]);
     expect(views("Users")).toEqual(["Accounts", "AI assistant"]);
     expect(views("Floor")).toEqual(["3D Floor", "Fabrication", "Welding", "Shot Blast", "Painting", "Delivered", "Punching", "Bending", "Painting"]);
-    expect(views("Shifts")).toEqual(["Attendance", "Machine Logs", "Machine stops"]);
+    expect(views("Shifts")).toEqual(["Attendance", "Machine stops"]);
     expect(views("Plans")).toEqual([]);
+    expect(views("Daily log")).toEqual(["Report", "MO Items", "Paper gaps", "Machine Logs"]);
     expect(views("Plan Tracker")).toEqual(["TX", "MB", "LV", "Delayed MOs", "MTR / W49"]);
-    expect(views("Daily log")).toEqual(["Report", "MO Items", "Paper gaps"]);
   });
 
   it("names the Floor's departments under their line", () => {
@@ -126,9 +126,9 @@ describe("navHere: the section, page and view of an address", () => {
 
   it("keeps the day and the section between the Shifts page's two views", () => {
     const views = navHere(appNav(owner, at("/shifts", { search: "day=2026-12-01&sec=welding&view=downtime" })))!.page.views;
-    expect(views.map((v) => [v.href, v.on])).toEqual([["/report/attendance", false], ["/report/machines", false], ["/shifts?day=2026-12-01&sec=welding&view=downtime", true]]);
+    expect(views.map((v) => [v.href, v.on])).toEqual([["/report/attendance", false], ["/shifts?day=2026-12-01&sec=welding&view=downtime", true]]);
     // from another page they open plain
-    expect(appNav(owner, at("/tracker", { search: "view=weekly" })).find((s) => s.id === "shifts")!.pages[0].views.map((v) => v.href)).toEqual(["/report/attendance", "/report/machines", "/shifts?view=downtime"]);
+    expect(appNav(owner, at("/tracker", { search: "view=weekly" })).find((s) => s.id === "shifts")!.pages[0].views.map((v) => v.href)).toEqual(["/report/attendance", "/shifts?view=downtime"]);
   });
 
   it("tells the two lines' Painting apart", () => {

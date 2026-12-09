@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
-import { appendAppRows, trackingReport } from "@/lib/server/tracking";
+import { appendAppRows, trackingInputs } from "@/lib/server/tracking";
 import { noteImport } from "@/lib/server/importFiles";
 import { canSeePath } from "@/lib/domain/tabs";
 import { factoryDayISO } from "@/lib/domain/dates";
@@ -32,10 +32,10 @@ export async function recordIntake(input: {
   const log = Array.isArray(input.log) ? input.log : [], att = Array.isArray(input.att) ? input.att : [];
   if (log.length + att.length === 0) return { ok: false, error: "Nothing to record." };
   if (log.length + att.length > MAX_ROWS) return { ok: false, error: `At most ${MAX_ROWS} rows at once.` };
-  const rep = await trackingReport();
-  if (!rep) return { ok: false, error: "The report has no inputs yet." };
+  const inp = await trackingInputs();
+  if (!inp) return { ok: false, error: "The report has no inputs yet." };
 
-  const vocab = intakeVocab(rep.inp), today = factoryDayISO(new Date());
+  const vocab = intakeVocab(inp), today = factoryDayISO(new Date());
   const bad = [
     ...log.flatMap((r, i) => logIssues(r, vocab, today).block.map((b) => `production row ${i + 1}: ${b}`)),
     ...att.flatMap((r, i) => attIssues(r, vocab, today).block.map((b) => `attendance row ${i + 1}: ${b}`)),
@@ -46,7 +46,7 @@ export async function recordIntake(input: {
   const nameOf = (i: number) => (i < 0 ? "" : String(files[i]?.name ?? "") || "an uploaded file");
   const logRows = log.map((r) => logCells(r, nameOf(r.file)));
   const attRows = att.map((r) => attCells(r, nameOf(r.file)));
-  const dup = alreadyIn(rep.inp, logRows, attRows);
+  const dup = alreadyIn(inp, logRows, attRows);
   const dupLog = dup.log.flatMap((d, i) => (d ? [i] : [])), dupAtt = dup.att.flatMap((d, i) => (d ? [i] : []));
   if ((dupLog.length || dupAtt.length) && !input.recordDuplicates) {
     return { ok: false, dupLog, dupAtt, error: `${dupLog.length + dupAtt.length} row${dupLog.length + dupAtt.length === 1 ? " is" : "s are"} already recorded (marked): remove ${dupLog.length + dupAtt.length === 1 ? "it" : "them"}, or tick "record them anyway".` };

@@ -6,6 +6,9 @@ import { FileUp, Trash2, Plus } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
 import { AiReadingCard } from "@/components/AiReadingCard";
 import { usdText } from "@/lib/domain/ai";
+import { priorWords, type PriorImport } from "@/lib/domain/importGuard";
+import { fileSha256 } from "@/lib/fileHash";
+import { shrinkPhoto } from "@/lib/photoShrink";
 import { recordIntake } from "@/app/report/intakeActions";
 import { ATT_NUMS, attIssues, logIssues, type AttDraft, type IntakeVocab, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
 
@@ -14,18 +17,13 @@ import { ATT_NUMS, attIssues, logIssues, type AttDraft, type IntakeVocab, type L
 // Confirm records them (app/report/intakeActions.ts) and the report is recomputed. Nothing is recorded before Confirm.
 // The day and shift are picked inside this popup (Beda 09-12: the shift picker lives only in the popup).
 
-interface FileRead { name: string; kind: string; rows: number; note: string; truncated: boolean; error: string | null; sha256: string; size: number; prior: { atISO: string; by: string | null }[] }
+interface FileRead { name: string; kind: string; rows: number; note: string; error: string | null; sha256: string; size: number; prior: PriorImport[] }
 interface Answer { files: FileRead[]; log: LogDraft[]; att: AttDraft[]; dupLog: boolean[]; dupAtt: boolean[]; vocab: IntakeVocab; todayISO: string; costUsd: number }
 type Row<T> = T & { key: number; dup: boolean };
 
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf,.pdf,.xlsx,.xlsm,.xls,.csv";
 const MAX_SIDE = 2400;
 let seq = 0;
-
-async function sha256Of(buf: ArrayBuffer): Promise<string> {
-  const h = await crypto.subtle.digest("SHA-256", buf);
-  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 function base64Of(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf);
@@ -34,31 +32,10 @@ function base64Of(buf: ArrayBuffer): string {
   return btoa(s);
 }
 
-/** A photo as JPEG, its longest side at most MAX_SIDE (a phone photo is far larger than the AI needs). */
-async function photoJpeg(file: File): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((ok, no) => { const el = new Image(); el.onload = () => ok(el); el.onerror = () => no(new Error(`${file.name} is not a photo the browser can open.`)); el.src = url; });
-    const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-    const c = document.createElement("canvas");
-    c.width = Math.max(1, Math.round(img.naturalWidth * k));
-    c.height = Math.max(1, Math.round(img.naturalHeight * k));
-    const ctx = c.getContext("2d");
-    if (!ctx) throw new Error("The browser could not prepare the photo.");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.85).split(",")[1] ?? "";
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 async function payloadOf(f: File) {
-  const buf = await f.arrayBuffer();
-  const sha256 = await sha256Of(buf);
   const isPhoto = f.type.startsWith("image/");
-  return { name: f.name, type: isPhoto ? "image/jpeg" : f.type, data: isPhoto ? await photoJpeg(f) : base64Of(buf), sha256, size: f.size };
+  const [sha256, data] = await Promise.all([fileSha256(f), isPhoto ? shrinkPhoto(f, MAX_SIDE, 0.85).then((x) => x.data) : f.arrayBuffer().then(base64Of)]);
+  return { name: f.name, type: isPhoto ? "image/jpeg" : f.type, data, sha256, size: f.size };
 }
 
 const blankLog = (date: string, shift: ShiftName | ""): LogDraft => ({ date, shift, stage: "", machine: "", fg: "", part: "", qty: null, partsNo: "", mo: "", bom: "", note: "", sure: true, file: -1 });
@@ -194,7 +171,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                   {answer.files.map((f) => (
                     <li key={f.sha256} className="!text-left">
                       <b>{f.name}</b>: {f.error ? <span className="font-semibold text-bad-fg">{f.error}</span> : <>{f.rows} row{f.rows === 1 ? "" : "s"}{f.note ? ` · ${f.note}` : ""}</>}
-                      {f.prior.length > 0 && <span className="font-semibold text-warn-fg"> · this same file was recorded before ({f.prior[0].atISO.slice(0, 10)}{f.prior[0].by ? `, ${f.prior[0].by}` : ""})</span>}
+                      {f.prior.length > 0 && <span className="font-semibold text-warn-fg"> · this same file was recorded before ({priorWords(f.prior[0])})</span>}
                     </li>
                   ))}
                 </ul>

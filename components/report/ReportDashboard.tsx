@@ -1,17 +1,16 @@
 import type { Cell, Grid } from "@/lib/tracking/engine";
 import { numText } from "@/lib/tracking/views";
+import { LINE_LOOK, type PlanLine } from "@/lib/tracking/plans";
 
 // The Dashboard tab (Engine.gs buildDash): its blocks sit at the sheet's rows and columns; each is drawn here as the
 // app draws figures. The column names the sheet keeps on the tab itself (format-scripts/build_dash.py, dash_compact.py)
 // are written here.
 
 type Block = [number, number, Grid];
-const LINES = [
-  { row: 5, name: "Transformers", c: "var(--rp-tx)" },
-  { row: 9, name: "LV panels", c: "var(--rp-lv)" },
-  { row: 13, name: "Meter boxes", c: "var(--rp-mb)" },
-];
-const LINE_COLOR: Record<string, string> = { Transformers: "var(--rp-tx)", "LV panels": "var(--rp-lv)", "Meter boxes": "var(--rp-mb)" };
+// the lines in the Dashboard's order (TX, LV, MB): their plan blocks start at rows 5, 9, 13
+const DASH_LINES: PlanLine[] = ["TX", "LV", "MB"];
+const LINES = DASH_LINES.map((l, k) => ({ row: 5 + 4 * k, name: LINE_LOOK[l].name, c: LINE_LOOK[l].color }));
+const LINE_COLOR: Record<string, string> = Object.fromEntries(LINES.map((l) => [l.name, l.c]));
 const STAGES = ["Cutting", "Bending", "Welding", "Painting", "Delivery"];
 // the cells of each stage in a 'done per stage' row: the % and the 'units / planned' text (dash_compact.py GROUPS)
 const STAGE_CELLS: [number, number][] = [[1, 3], [4, 6], [7, 8], [9, 11], [12, 14]];
@@ -117,10 +116,10 @@ export function ReportDashboard({ dash }: { dash: { top?: string; blocks?: Block
       <div className="rp-grid3">
         {targets.map((t, k) => {
           if (!t) return null;
-          const made = num(t[1]?.[1]) ?? 0, target = num(t[2]?.[2]) ?? 0, color = Object.values(LINE_COLOR)[k];
+          const made = num(t[1]?.[1]) ?? 0, target = num(t[2]?.[2]) ?? 0, color = LINES[k].c;
           return (
             <section key={k} className="rp-card">
-              <h3 className="rp-card-title" style={{ borderLeftColor: color }}>{str(captions[k * 5]) || ["Transformers", "LV panels", "Meter boxes"][k]}</h3>
+              <h3 className="rp-card-title" style={{ borderLeftColor: color }}>{str(captions[k * 5]) || LINES[k].name}</h3>
               <div className="rp-chart">
                 <div className="rp-tiles" style={{ gridTemplateColumns: "1fr 1fr" }}>
                   <div className="rp-tile"><div className="rp-tile-l">Finished by record</div><div className="rp-tile-v" style={{ color }}>{made.toLocaleString("en-US")}</div></div>
@@ -152,9 +151,9 @@ export function ReportDashboard({ dash }: { dash: { top?: string; blocks?: Block
       {/* component progress */}
       <h2 className="rp-h">{title(61)}</h2>
       <div className="rp-grid3">
-        {tx && <Progress name="Transformers" color="var(--rp-tx)" heads={["Cut", "Bend", "Weld", "Paint", "Delivery"]} rows={tx.map((r) => [r[0], ...r.slice(1, 6)])} />}
-        {mb && <Progress name="Meter boxes" color="var(--rp-mb)" heads={["Cut", "Bend", "Weld", "Paint"]} rows={mb.map((r) => [r[0], ...r.slice(2, 6)])} />}
-        {lv && <Progress name="LV panels" color="var(--rp-lv)" heads={["Cut", "Bend", "Weld", "Paint"]} rows={lv.map((r) => [r[0], ...r.slice(1, 5)])} />}
+        {tx && <Progress name={LINE_LOOK.TX.name} color={LINE_LOOK.TX.color} heads={["Cut", "Bend", "Weld", "Paint", "Delivery"]} rows={tx.map((r) => [r[0], ...r.slice(1, 6)])} />}
+        {mb && <Progress name={LINE_LOOK.MB.name} color={LINE_LOOK.MB.color} heads={["Cut", "Bend", "Weld", "Paint"]} rows={mb.map((r) => [r[0], ...r.slice(2, 6)])} />}
+        {lv && <Progress name={LINE_LOOK.LV.name} color={LINE_LOOK.LV.color} heads={["Cut", "Bend", "Weld", "Paint"]} rows={lv.map((r) => [r[0], ...r.slice(1, 5)])} />}
       </div>
 
       {/* delayed MOs */}

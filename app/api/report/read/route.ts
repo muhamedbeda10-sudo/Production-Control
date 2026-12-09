@@ -5,11 +5,13 @@ import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { priorImports, sha256Hex } from "@/lib/server/importFiles";
-import { trackingReport } from "@/lib/server/tracking";
+import { trackingInputs } from "@/lib/server/tracking";
 import { AI_DENY_TEXT, NO_TOKENS, addTokens, costUsd, type AiTokens } from "@/lib/domain/ai";
-import { factoryDayISO } from "@/lib/domain/dates";
+import { usageTokens } from "@/lib/server/ai/agent";
+import { isSha256 } from "@/lib/domain/importGuard";
+import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
 import { canSeePath } from "@/lib/domain/tabs";
-import { photoReadFailure, photoReadOutput } from "@/lib/domain/photoOutput";
+import { PHOTO_READ_MODEL as MODEL, isPhotoMediaType, photoReadFailure, photoReadOutput, type PhotoMediaType } from "@/lib/domain/photoOutput";
 import { INTAKE_PERM, alreadyIn, attCells, cleanRead, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
 
 // The production report's AI intake (Beda 09-12): the papers uploaded (photos, Excel files, PDFs) are read by the AI
@@ -20,18 +22,15 @@ import { INTAKE_PERM, alreadyIn, attCells, cleanRead, intakeFormat, logCells, in
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-const MODEL = "claude-opus-5-5";
 const MAX_BODY = 40_000_000;
 const MAX_FILES = 8;
 const MAX_TEXT = 300_000; // an Excel file's CSV, at most
-const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
-type ImageType = (typeof IMAGE_TYPES)[number];
 type Kind = "image" | "pdf" | "sheet";
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 
 function kindOf(name: string, type: string): Kind | null {
-  if ((IMAGE_TYPES as readonly string[]).includes(type)) return "image";
+  if (isPhotoMediaType(type)) return "image";
   if (type === "application/pdf" || /\.pdf$/i.test(name)) return "pdf";
   if (/\.(xlsx|xlsm|xls|csv)$/i.test(name)) return "sheet";
   return null;
@@ -63,38 +62,36 @@ export async function POST(request: Request) {
     const body = JSON.parse(raw) as { files?: unknown; day?: unknown; shift?: unknown };
     if (!Array.isArray(body.files) || body.files.length === 0) return fail(400, "Pick a file.");
     if (body.files.length > MAX_FILES) return fail(400, `At most ${MAX_FILES} files at once.`);
-    dayISO = typeof body.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.day) ? body.day : factoryDayISO(new Date());
+    dayISO = pastDayOr(typeof body.day === "string" ? body.day : null, factoryDayISO(new Date()));
     shift = body.shift === "Day" || body.shift === "Night" ? body.shift : "";
     files = body.files.map((x) => {
       const o = (x ?? {}) as { name?: unknown; type?: unknown; data?: unknown; sha256?: unknown; size?: unknown };
       const name = String(o.name ?? "file").slice(0, 200), type = String(o.type ?? "");
       const kind = kindOf(name, type);
       if (!kind || typeof o.data !== "string" || !o.data || !/^[A-Za-z0-9+/=]+$/.test(o.data)) throw new Error(`${name}: not a photo, Excel file or PDF`);
-      const sha = typeof o.sha256 === "string" && /^[0-9a-f]{64}$/.test(o.sha256) ? o.sha256 : sha256Hex(Buffer.from(o.data, "base64"));
+      const sha = isSha256(o.sha256) ? o.sha256 : sha256Hex(Buffer.from(o.data, "base64"));
       return { name, kind, mediaType: type, data: o.data, sha256: sha, size: Number(o.size) || 0 };
     });
   } catch (e) {
     return fail(400, e instanceof Error && e.message.includes(":") ? `${e.message}.` : "The files could not be read: send photos, Excel files or PDFs.");
   }
 
-  const status = await aiStatusFor(user);
-  if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
   const apiKey = apiKeyOf();
   if (!apiKey) return fail(503, "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app.");
-  const rep = await trackingReport();
-  if (!rep) return fail(409, "The report has no inputs yet: take them from the sheet first (npm run tracking:sync).");
+  const [status, inp, prior] = await Promise.all([aiStatusFor(user), trackingInputs(), priorImports("report", files.map((f) => f.sha256))]);
+  if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
+  if (!inp) return fail(409, "The report has no inputs yet.");
 
-  const vocab = intakeVocab(rep.inp);
-  const system = intakePrompt(vocab, { dayISO, shift, examples: logExamples(rep.inp) });
+  const vocab = intakeVocab(inp);
+  const system = intakePrompt(vocab, { dayISO, shift, examples: logExamples(inp) });
   const format = intakeFormat(vocab);
-  const prior = await priorImports("report", files.map((f) => f.sha256));
   const usage = await prisma.aiUsage.create({ data: { userId: user.id, model: MODEL, question: `📄 Production report: paper read (${files.length} file${files.length === 1 ? "" : "s"})` } });
   const startedAt = Date.now();
   const client = new Anthropic({ apiKey, maxRetries: 2, timeout: (maxDuration - 20) * 1000 });
 
   const reads = await Promise.allSettled(files.map(async (f) => {
     const doc =
-      f.kind === "image" ? { type: "image" as const, source: { type: "base64" as const, media_type: f.mediaType as ImageType, data: f.data } }
+      f.kind === "image" ? { type: "image" as const, source: { type: "base64" as const, media_type: f.mediaType as PhotoMediaType, data: f.data } }
       : f.kind === "pdf" ? { type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: f.data } }
       : { type: "text" as const, text: sheetText(f.name, Buffer.from(f.data, "base64")) };
     return client.beta.messages.stream({
@@ -117,10 +114,10 @@ export async function POST(request: Request) {
     if (r.status === "rejected") {
       const e = r.reason;
       console.error(`AI paper read failed (${f.name})`, e);
-      return { name: f.name, kind: f.kind, rows: 0, note: "", truncated: false, error: photoReadFailure(e instanceof Anthropic.APIError ? e.status : undefined, e instanceof Error ? e.message : String(e)) };
+      return { name: f.name, kind: f.kind, rows: 0, note: "", error: photoReadFailure(e instanceof Anthropic.APIError ? e.status : undefined, e instanceof Error ? e.message : String(e)) };
     }
     const res = r.value;
-    const t = { inputTokens: res.usage.input_tokens ?? 0, outputTokens: res.usage.output_tokens ?? 0, cacheReadTokens: res.usage.cache_read_input_tokens ?? 0, cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0 };
+    const t = usageTokens(res.usage);
     tokens = addTokens(tokens, t);
     cost += costUsd(res.model || MODEL, t);
     const read = photoReadOutput(res as unknown as Parameters<typeof photoReadOutput>[0]) as { production?: unknown; attendance?: unknown; note?: unknown } | null;
@@ -135,7 +132,6 @@ export async function POST(request: Request) {
         : res.stop_reason === "refusal" ? "The AI declined to read this file."
         : res.stop_reason === "max_tokens" ? "The file was too long to read at once: the last lines may be missing."
         : "The AI's read could not be used: try again.",
-      truncated: res.stop_reason === "max_tokens",
       error: null as string | null,
     };
   });
@@ -146,10 +142,10 @@ export async function POST(request: Request) {
   }).catch(() => {});
   if (failed === results.length) return fail(502, results[0].error!);
 
-  const dup = alreadyIn(rep.inp, log.map((r) => logCells(r, "")), att.map((r) => attCells(r, "")));
+  const dup = alreadyIn(inp, log.map((r) => logCells(r, "")), att.map((r) => attCells(r, "")));
   return Response.json({
     dupLog: dup.log, dupAtt: dup.att,
     files: results.map((x, i) => ({ ...x, sha256: files[i].sha256, size: files[i].size, prior: prior.get(files[i].sha256) ?? [] })),
-    log, att, vocab, dayISO, shift, todayISO: factoryDayISO(new Date()), costUsd: cost,
+    log, att, vocab, todayISO: factoryDayISO(new Date()), costUsd: cost,
   });
 }

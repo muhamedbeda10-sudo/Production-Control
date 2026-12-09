@@ -12,7 +12,7 @@ import { LINE_LABEL, hrefWithLine, type ProductLine } from "./lines";
 import { PLANNER_DATABASE, PLANNER_LIBRARY, PLANNER_PAGE, plannerHref, plannerSectionOf } from "./planning";
 import { UNLISTED_FLOOR_PAGES } from "./tabs";
 import type { SearchPage } from "./globalSearch";
-import { VIEWS, type ViewId } from "../tracking/views";
+import { VIEW, type ViewId } from "../tracking/views";
 
 /** The production report's screens, one route each under this. */
 export const REPORT_PAGE = "/report";
@@ -150,7 +150,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   // report) are off the menu: one count only. Their routes and data stay.
   const reportOpen = a.canSee(REPORT_PAGE);
   const rv = (id: ViewId, label?: string): ViewDraft => {
-    const v = VIEWS.find((x) => x.id === id)!;
+    const v = VIEW[id];
     return { href: `${REPORT_PAGE}/${id}`, label: label ?? v.label, full: v.full, icon: REPORT_ICON[id], title: v.about, open: reportOpen, on: under(`${REPORT_PAGE}/${id}`) };
   };
   const trackingPages = [
@@ -158,7 +158,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     page({ id: "dashboard", label: "Dashboard", icon: "rpDash", views: [rv("dashboard")] }),
     page({ id: "tracker", label: "Plan Tracker", icon: "tracker", views: [rv("tx-plan", "TX"), rv("mb-plan", "MB"), rv("lv-plan", "LV"), rv("delayed"), rv("mtr")],
       on: ["sources", "details", "pieces", "search"].some((id) => under(`${REPORT_PAGE}/${id}`)) }),
-    page({ id: "handover", label: "Daily log", icon: "dailyLog", views: [rv("daily", "Report"), rv("mo-items"), rv("gaps")] }),
+    page({ id: "handover", label: "Daily log", icon: "dailyLog", views: [rv("daily", "Report"), rv("mo-items"), rv("gaps"), rv("machines")] }),
     page({ id: "closing", label: "Closing", icon: "closing", views: [
       { href: "/closeout", label: "Waiting", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo)", open: a.canSee("/closeout"), on: under("/closeout") },
       { href: "/dashboards/closeout", label: "Closed", full: "Closed dashboard", icon: "closed", title: "What was closed on the ERP, day by day per product", open: a.canSee("/dashboards/closeout"), on: under("/dashboards/closeout") },
@@ -200,7 +200,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   };
   // the attendance and the machines' logs are the tracking engine's (Beda 09-12); the old per-worker attendance is off the menu
   const shiftsPage = page({ id: "shifts", label: "Shifts", icon: "shifts", title: "Each department's attendance per shift, the machines' logs, and the machine stops", views: [
-    rv("attendance"), rv("machines"),
+    rv("attendance"),
     { href: shiftsHref("downtime"), label: "Machine stops", full: "Machine stops", icon: "stops", title: "The day's machine stops and why", open: a.canSee("/shifts"), on: onShifts && stops },
   ] });
 

@@ -6,7 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { prisma } from "@/lib/db";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
 import { APP_ROW0 } from "@/lib/tracking/intake";
-import { fromRows, toRows, type InputRow, type InputTab } from "@/lib/tracking/inputs";
+import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
 import { serialOf, shiftOf } from "@/lib/tracking/views";
 
@@ -15,7 +15,7 @@ import { serialOf, shiftOf } from "@/lib/tracking/views";
 // the app (the AI intake, origin "app") are kept beside them.
 
 /** The planning sheet (Google Sheets id). */
-export const PLANNING_SHEET = process.env.PLANNING_SHEET_ID ?? "19lcGOLgDNhf7TnLhKJZJ-W0G_84zOhzo7qelKZ1jmTs";
+const PLANNING_SHEET = process.env.PLANNING_SHEET_ID ?? "19lcGOLgDNhf7TnLhKJZJ-W0G_84zOhzo7qelKZ1jmTs";
 const API = "https://sheets.googleapis.com/v4/spreadsheets";
 const CHUNK = 1000;
 
@@ -58,23 +58,23 @@ export async function appendAppRows(add: { log: Cell[][]; att: Cell[][] }, by: s
   return { log: add.log.length, att: add.att.length };
 }
 
-/** The inputs in force, or null when none were taken yet. */
-export async function loadInputs(): Promise<{ inp: TrackInputs; importedAt: Date } | null> {
-  const meta = await prisma.trackMeta.findUnique({ where: { id: 1 } });
-  if (!meta) return null;
+/** The inputs in force as a meta row reads them. */
+async function loadInputs(meta: { rd: number | null; shift: string; mtrError: boolean }): Promise<TrackInputs> {
   const rows = await prisma.trackRow.findMany({ select: { tab: true, rowNo: true, cells: true } });
-  const inp = fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows as unknown as InputRow[]);
-  return { inp, importedAt: meta.importedAt };
+  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows as unknown as InputRow[]);
 }
 
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
 // in memory until the inputs change (TrackMeta.importedAt): reading 20,000 input rows again per screen is the slow part.
-let cache: { at: number; inp: TrackInputs; runs: Map<string, TrackOutput> } | null = null;
-const KEEP = 12;
+// A load or a run already under way is shared by the requests that arrive meanwhile.
+type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>> };
+let cache: Held | null = null;
+let loading: { at: number; got: Promise<Held> } | null = null;
+const KEEP = 4;
 
 /** The planning sheet's last state (Beda 09-12: the app is the source from now on), shipped with the app: a database
  *  with no inputs yet (the server's first start) takes it once, by itself. */
-export const SHEET_FINAL = path.join(process.cwd(), "data/tracking/sheet-final-2026-12-09.json.gz");
+const SHEET_FINAL = path.join(process.cwd(), "data/tracking/sheet-final-2026-12-09.json.gz");
 let seeding: Promise<boolean> | null = null;
 function seedFromSheetFinal(): Promise<boolean> {
   seeding ??= (async () => {
@@ -94,39 +94,45 @@ function seedFromSheetFinal(): Promise<boolean> {
   return seeding;
 }
 
-async function inputsInForce(): Promise<{ inp: TrackInputs; importedAt: Date } | null> {
-  let meta = await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
-  if (!meta && (await seedFromSheetFinal())) meta = await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
-  if (!meta) return null;
-  const at = meta.importedAt.getTime();
-  if (cache?.at !== at) {
-    const got = await loadInputs();
-    if (!got) return null;
-    cache = { at: got.importedAt.getTime(), inp: got.inp, runs: new Map() };
+async function inputsInForce(): Promise<Held | null> {
+  const meta = async () => prisma.trackMeta.findUnique({ where: { id: 1 }, select: { rd: true, shift: true, mtrError: true, importedAt: true } });
+  let m = await meta();
+  if (!m && (await seedFromSheetFinal())) m = await meta();
+  if (!m) return null;
+  const at = m.importedAt.getTime();
+  if (cache?.at === at) return cache;
+  if (loading?.at !== at) {
+    const got = loadInputs(m).then((inp): Held => ({ at, inp, days: ENG.logDays(inp), runs: new Map() }));
+    loading = { at, got };
+    got.then((h) => { if (cache === null || cache.at <= h.at) cache = h; }, () => {}).finally(() => { if (loading?.got === got) loading = null; });
   }
-  return { inp: cache.inp, importedAt: new Date(cache.at) };
+  return loading.got;
+}
+
+/** The inputs in force (no engine run): what the AI intake checks its rows against. */
+export async function trackingInputs(): Promise<TrackInputs | null> {
+  return (await inputsInForce())?.inp ?? null;
+}
+
+function runOf(held: Held, opts: { rd?: number; shift?: string }): { out: Promise<TrackOutput>; inp: TrackInputs } {
+  const inp: TrackInputs = { ...held.inp, ...(opts.rd !== undefined ? { rd: opts.rd } : {}), ...(opts.shift ? { shift: opts.shift } : {}) };
+  const key = `${inp.rd}|${inp.shift}`;
+  let out = held.runs.get(key);
+  if (!out) {
+    out = Promise.resolve().then(() => ENG.computeAll(inp));
+    held.runs.set(key, out);
+    out.catch(() => held.runs.delete(key));
+    if (held.runs.size > KEEP) held.runs.delete(held.runs.keys().next().value as string);
+  }
+  return { out, inp };
 }
 
 /** Every view of the report for a day and shift (default: the ones the inputs were taken with). */
 export async function trackingReport(opts: { rd?: number; shift?: string } = {}): Promise<{ out: TrackOutput; inp: TrackInputs; importedAt: Date } | null> {
-  const got = await inputsInForce();
-  if (!got || !cache) return null;
-  const inp: TrackInputs = { ...got.inp, ...(opts.rd !== undefined ? { rd: opts.rd } : {}), ...(opts.shift ? { shift: opts.shift } : {}) };
-  const key = `${inp.rd}|${inp.shift}`;
-  let out = cache.runs.get(key);
-  if (!out) {
-    out = ENG.computeAll(inp);
-    cache.runs.set(key, out);
-    if (cache.runs.size > KEEP) cache.runs.delete(cache.runs.keys().next().value as string);
-  }
-  return { out, inp, importedAt: got.importedAt };
-}
-
-/** The recorded days (serials, newest first) and the report day the inputs were taken with. */
-export async function trackingDays(): Promise<{ days: number[]; rd: number | null; importedAt: Date } | null> {
-  const got = await inputsInForce();
-  if (!got) return null;
-  return { days: ENG.logDays(got.inp), rd: typeof got.inp.rd === "number" ? got.inp.rd : null, importedAt: got.importedAt };
+  const held = await inputsInForce();
+  if (!held) return null;
+  const r = runOf(held, opts);
+  return { out: await r.out, inp: r.inp, importedAt: new Date(held.at) };
 }
 
 // ---------- reading the planning sheet (a Google service account, key in GOOGLE_SA_KEY) ----------
@@ -184,21 +190,15 @@ export async function readSheetInputs(): Promise<TrackInputs> {
   return inputsFromSheet(tabs, { rd: meta[0]?.[0]?.[0], shift: metaShown[0]?.[0]?.[0], mtrA1: meta[1]?.[0]?.[0] });
 }
 
-/** How many rows each input holds now (for the sync's report). */
-export async function inputCounts(): Promise<Partial<Record<InputTab, number>>> {
-  const g = await prisma.trackRow.groupBy({ by: ["tab"], _count: { _all: true } });
-  return Object.fromEntries(g.map((x) => [x.tab, x._count._all]));
-}
-
 /** The report a screen asks for by its address: ?day= (ISO; a recorded day, else the one the inputs were taken with,
  *  else the newest recorded) and ?shift= (full | day | night). Null when no inputs were taken yet. */
 export async function reportFor(day?: string | null, shift?: string | null) {
-  const d = await trackingDays();
-  if (!d) return null;
+  const held = await inputsInForce();
+  if (!held) return null;
   const asked = day ? serialOf(day) : null;
-  const rd = asked !== null && d.days.includes(asked) ? asked : d.rd ?? d.days[0] ?? null;
+  const own = typeof held.inp.rd === "number" ? held.inp.rd : null;
+  const rd = asked !== null && held.days.includes(asked) ? asked : own ?? held.days[0] ?? null;
   const sh = shiftOf(shift);
-  const rep = await trackingReport({ ...(rd !== null ? { rd } : {}), shift: sh.engine });
-  if (!rep) return null;
-  return { out: rep.out, inp: rep.inp, rd, shift: sh, days: d.days, importedAt: d.importedAt };
+  const r = runOf(held, { ...(rd !== null ? { rd } : {}), shift: sh.engine });
+  return { out: await r.out, inp: r.inp, rd, shift: sh, days: held.days, importedAt: new Date(held.at) };
 }

@@ -1,14 +1,14 @@
 import type { ParsedCell, ReportCard } from "@/lib/tracking/views";
 import { ReportLink } from "./ReportLink";
 
-/** Where a link of this report leads, and where its popup is read. */
 /** The day + shift the report shows, and `v` the version of its data (TrackMeta.importedAt): a popup read before a
  *  record is not shown after it. */
 export interface LinkCtx { day: string; shift: string; v: string }
 
-export function linkHref(c: NonNullable<ParsedCell["link"]>, ctx: LinkCtx): string {
-  return `/report/${c.view}?${new URLSearchParams({ day: ctx.day, shift: ctx.shift, at: `${c.from}-${c.to}` })}`;
-}
+/** A report screen for the day + shift shown, opened at rows `at` ("from-to") when given. */
+export const reportHref = (view: string, ctx: LinkCtx, at?: string) =>
+  `/report/${view}?${new URLSearchParams({ day: ctx.day, shift: ctx.shift, ...(at ? { at } : {}) })}`;
+export const linkHref = (c: NonNullable<ParsedCell["link"]>, ctx: LinkCtx) => reportHref(c.view, ctx, `${c.from}-${c.to}`);
 export const noteHref = (c: { view: string; gid: number; from: number }, ctx: LinkCtx) =>
   c.view === "sources" || c.view === "details" ? `/api/report/note?${new URLSearchParams({ day: ctx.day, shift: ctx.shift, gid: String(c.gid), k: String(c.from), v: ctx.v })}` : null;
 
@@ -18,10 +18,9 @@ function CellView({ c, ctx }: { c: ParsedCell; ctx: LinkCtx }) {
 }
 
 /** A band over column groups: each name spans to the next one (the sheet centres it over its group). */
-function groupSpans(cells: ParsedCell[], width: number): { text: string; span: number }[] {
+export function groupSpans(texts: string[]): { text: string; span: number }[] {
   const out: { text: string; span: number }[] = [];
-  for (let k = 0; k < width; k++) {
-    const t = cells[k]?.text ?? "";
+  for (const t of texts) {
     if (t || !out.length) out.push({ text: t, span: 1 });
     else out[out.length - 1].span++;
   }
@@ -54,7 +53,7 @@ export function ReportCardView({ card, ctx, hit }: { card: ReportCard; ctx: Link
                     {full ? (
                       <td colSpan={width}>{r.cells.map((c) => c.text).filter(Boolean).join("  ·  ")}</td>
                     ) : r.kind === "group" ? (
-                      groupSpans(r.cells, width).map((g, k) => <td key={k} colSpan={g.span}>{g.text}</td>)
+                      groupSpans(Array.from({ length: width }, (_, k) => r.cells[k]?.text ?? "")).map((g, k) => <td key={k} colSpan={g.span}>{g.text}</td>)
                     ) : (
                       Array.from({ length: width }, (_, k) => {
                         const c = r.cells[k] ?? { text: "", num: false, link: null };

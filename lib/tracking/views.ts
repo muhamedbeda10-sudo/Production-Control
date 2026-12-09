@@ -194,7 +194,6 @@ export const SHIFTS = [
   { id: "day", label: "Day", engine: "Shift: Day" },
   { id: "night", label: "Night", engine: "Shift: Night" },
 ] as const;
-export type ShiftId = (typeof SHIFTS)[number]["id"];
 export const shiftOf = (s: string | undefined | null): (typeof SHIFTS)[number] => SHIFTS.find((x) => x.id === s) ?? SHIFTS[0];
 
 // ---------- cards: a view cut where a section (or a Sources block) starts ----------
