@@ -4,9 +4,9 @@
 // A view is rows whose first cell names the row's kind (S section, H header, R record…); the rest are its cells. A cell
 // can be a link the sheet writes as =HYPERLINK("#gid=900119&range=B4:L76","21 units + 54 pcs"): a block of the Sources,
 // Details or Pieces tab. The block's rows are its sheet rows less 4 (those tabs start their rows at sheet row 4).
-import type { Cell, Grid, TrackOutput } from "./engine";
+import type { Cell, Grid, TrackInputs, TrackOutput } from "./engine";
 
-export type ViewId = "dashboard" | "tx-plan" | "mb-plan" | "lv-plan" | "daily" | "mo-items" | "sources" | "details" | "pieces" | "delayed" | "mtr" | "machines" | "gaps" | "search";
+export type ViewId = "dashboard" | "tx-plan" | "mb-plan" | "lv-plan" | "daily" | "mo-items" | "sources" | "details" | "pieces" | "delayed" | "mtr" | "machines" | "attendance" | "gaps" | "search";
 
 /** How a row is drawn. */
 export type RowKind =
@@ -80,6 +80,8 @@ export const VIEWS: ViewDef[] = [
     kinds: { ...COMMON, K1: "kpiHead", K2: "kpi", G: "row", g: "alt", Z: "total", P: "first", Q: "row", p: "altFirst", q: "alt" } },
   { id: "machines", label: "Machine Logs", full: "Machine logs", about: "What each machine and station made, day and night", wholeDay: false, cols: 9,
     kinds: { ...COMMON, P: "first", Q: "row", p: "altFirst", q: "alt", M: "total", Z: "total" } },
+  { id: "attendance", label: "Attendance", full: "Attendance", about: "Every department's attendance per shift as recorded (Attendance tab), with carried and fixed rows marked in the note", wholeDay: false, cols: 10,
+    kinds: { ...COMMON, R: "row", Z: "total" } },
   { id: "gaps", label: "Paper gaps", full: "Paper gaps", about: "Papers not received, attendance with no production, and what the papers leave open", wholeDay: true, cols: 11,
     kinds: { ...COMMON, W: "warn", D: "row", C: "row", B: "row", R: "row", O: "row" } },
   { id: "search", label: "Search", full: "Search the report", about: "An MO, SOI, FG, BoM, part or machine across every view", wholeDay: false, cols: 0, kinds: {} },
@@ -93,8 +95,31 @@ export const GID_VIEW: Record<number, ViewId> = { 900119: "sources", 900118: "de
 /** The first sheet row of those tabs: a link's row less this is the row in the view. */
 const FIRST_ROW = 4;
 
+/** The day's Attendance rows (the sheet's input tab) per shift: S shift, H names, R a department, Z the shift's total. */
+export function attendanceRows(inp: TrackInputs): { rows: Grid; top: string } {
+  const rd = inp.rd, only = /Shift: (Day|Night)$/.exec(inp.shift)?.[1] ?? null;
+  const rows: Grid = [];
+  let people = 0;
+  for (const sh of ["Day", "Night"]) {
+    if (only && only !== sh) continue;
+    const day = (inp.att ?? []).filter((r) => typeof r[0] === "number" && Math.floor(r[0]) === rd && String(r[1]) === sh);
+    if (!day.length) continue;
+    const tot = [0, 0, 0, 0, 0, 0, 0];
+    rows.push(["S", `${sh.toUpperCase()} SHIFT  ·  ${day.length} departments`], ["H", "Department", "Total", "Present", "Absent", "Vacation", "Rental", "Overtime", "Leadman", "Note"]);
+    for (const r of day) {
+      const v = [3, 4, 5, 6, 7, 8].map((c) => (typeof r[c] === "number" ? r[c] : 0));
+      const row = [v[0] + v[1] + v[2], ...v];
+      row.forEach((x, j) => { tot[j] += x; });
+      rows.push(["R", String(r[2] ?? ""), ...row, String(r[9] ?? "")]);
+    }
+    people += tot[1];
+    rows.push(["Z", "Total", ...tot, ""], ["E"]);
+  }
+  return { rows, top: rows.length ? `${people} present` : "No attendance recorded on this day" };
+}
+
 /** A view's rows and its top line, as the engine gives them. */
-export function viewRows(out: TrackOutput, id: ViewId): { rows: Grid; top: string } {
+export function viewRows(out: TrackOutput, id: ViewId, inp?: TrackInputs): { rows: Grid; top: string } {
   const t = (x: unknown) => (typeof x === "string" ? x : "");
   switch (id) {
     case "daily": return { rows: out.dr?.body ?? [], top: "" };
@@ -106,6 +131,7 @@ export function viewRows(out: TrackOutput, id: ViewId): { rows: Grid; top: strin
     case "mtr": return { rows: out.mtr?.rows ?? [], top: t(out.mtr?.top) };
     case "machines": return { rows: out.mc?.rows ?? [], top: t(out.mc?.top) };
     case "gaps": return { rows: out.gaps?.rows ?? [], top: t(out.gaps?.top) };
+    case "attendance": return inp ? attendanceRows(inp) : { rows: [], top: "" };
     default: return { rows: [], top: "" };
   }
 }

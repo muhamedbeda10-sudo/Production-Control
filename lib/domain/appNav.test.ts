@@ -29,7 +29,7 @@ describe("appNav: the approved map (spec #103)", () => {
     expect(views("Floor")).toEqual(["3D Floor", "Fabrication", "Welding", "Shot Blast", "Painting", "Delivered", "Punching", "Bending", "Painting"]);
     expect(views("Shifts")).toEqual(["Attendance", "Machine stops"]);
     expect(views("Plans")).toEqual([]);
-    expect(views("Production report")).toEqual(["Dashboard", "TX Plan", "MB Plan", "LV Plan", "Daily Report", "MO Items", "Sources", "Details", "Pieces", "Delayed MOs", "MTR / W49", "Machine Logs", "Paper gaps", "Search"]);
+    expect(views("Production report")).toEqual(["Dashboard", "TX Plan", "MB Plan", "LV Plan", "Daily Report", "MO Items", "Sources", "Details", "Pieces", "Delayed MOs", "MTR / W49", "Machine Logs", "Attendance", "Paper gaps", "Search"]);
   });
 
   it("names the Floor's departments under their line", () => {

@@ -7,7 +7,8 @@ import { planTable } from "./plans";
 import { VIEW, VIEWS, dayLabel, detailsIndex, isoOf, parseAt, parseCell, searchViews, serialOf, shiftOf, viewCards, viewRows } from "./views";
 
 // The report's screens read off the engine's result of Tue 08-12-2026 (the fixture the engine tests pin).
-const out = ENG.computeAll(JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs);
+const fixture = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
+const out = ENG.computeAll(fixture);
 
 describe("report cells", () => {
   it("a sheet link opens its block on its view (sheet rows less 4)", () => {
@@ -44,7 +45,15 @@ describe("report cells", () => {
 
 describe("report views", () => {
   it("every view but the Dashboard and Search has rows that day", () => {
-    for (const v of VIEWS.filter((x) => x.cols > 0)) expect(viewRows(out, v.id).rows.length, v.id).toBeGreaterThan(0);
+    for (const v of VIEWS.filter((x) => x.cols > 0)) expect(viewRows(out, v.id, fixture).rows.length, v.id).toBeGreaterThan(0);
+  });
+
+  it("Attendance: the day's rows per shift; present = the Dashboard's workers present", () => {
+    const { rows, top } = viewRows(out, "attendance", fixture);
+    expect(top).toBe("170 present");
+    expect(rows.filter((r) => r[0] === "S").map((r) => String(r[1]).split("  ·  ")[0])).toEqual(["DAY SHIFT", "NIGHT SHIFT"]);
+    const night = viewRows(out, "attendance", { ...fixture, shift: "Shift: Night" }).rows;
+    expect(night.filter((r) => r[0] === "S")).toHaveLength(1);
   });
 
   it("Daily Report: departments and attendance apart, each table under its own title", () => {
@@ -97,7 +106,7 @@ describe("report popups (the sheet's cell notes)", () => {
 });
 
 describe("plan tabs (the sheet's TX / MB / LV Plan)", () => {
-  const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
+  const inp = fixture;
   it("every order with the engine's numbers, totals as the Dashboard", () => {
     const tx = planTable(inp, out, "TX"), mb = planTable(inp, out, "MB"), lv = planTable(inp, out, "LV");
     expect([tx.rows.length, mb.rows.length, lv.rows.length]).toEqual([136, 6, 27]);

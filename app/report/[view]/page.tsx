@@ -44,7 +44,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const ctx: LinkCtx = { day, shift: rep.shift.id };
   const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayLabel(d) }));
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayLabel(rep.rd) });
-  const { top } = viewRows(rep.out, view);
+  const { top } = viewRows(rep.out, view, rep.inp);
   const taken = rep.importedAt.toISOString().slice(0, 16).replace("T", " ");
 
   return (
@@ -62,7 +62,7 @@ function ViewBody({ def, out, inp, ctx, sp }: { def: ViewDef; out: TrackOutput; 
   if (def.id === "dashboard") return <ReportDashboard dash={out.dash} />;
   if (def.id === "tx-plan" || def.id === "mb-plan" || def.id === "lv-plan") return <PlanView t={planTable(inp, out, def.id === "tx-plan" ? "TX" : def.id === "mb-plan" ? "MB" : "LV")} ctx={ctx} />;
   if (def.id === "search") return <SearchView out={out} ctx={ctx} q={sp.q ?? ""} />;
-  const { rows } = viewRows(out, def.id);
+  const { rows } = viewRows(out, def.id, inp);
   const hit = parseAt(sp.at);
 
   if (def.id === "details") {

@@ -18,7 +18,7 @@ import { VIEWS, type ViewId } from "../tracking/views";
 export const REPORT_PAGE = "/report";
 const REPORT_ICON: Record<ViewId, NavIcon> = {
   dashboard: "rpDash", "tx-plan": "tracker", "mb-plan": "tracker", "lv-plan": "tracker", daily: "dailyReport", "mo-items": "rpItems", sources: "rpSources", details: "rpDetails", pieces: "rpPieces",
-  delayed: "rpDelayed", mtr: "rpMtr", machines: "rpMachines", gaps: "rpGaps", search: "rpSearch",
+  delayed: "rpDelayed", mtr: "rpMtr", machines: "rpMachines", attendance: "attendance", gaps: "rpGaps", search: "rpSearch",
 };
 
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
