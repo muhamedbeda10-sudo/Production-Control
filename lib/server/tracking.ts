@@ -222,6 +222,26 @@ export async function engineTracker(): Promise<{ tr: MasterTrackerRow[]; lv: LvT
   return trackerRows.got;
 }
 
+/** Every order on the Plan Tracker (both lines) with its line, code, SOI and status, from the engine's plans: the
+ *  order links and Trace find an order here (the old registry is empty since 09-12). */
+export async function engineOrders(): Promise<{ line: "TR" | "LV"; mo: string; bom: string; soi: string | null; status: string }[]> {
+  const t = await engineTracker();
+  if (!t) return [];
+  return [
+    ...t.tr.map((r) => ({ line: "TR" as const, mo: r.mo, bom: r.bom, soi: r.soi, status: r.status })),
+    ...t.lv.map((r) => ({ line: "LV" as const, mo: r.mo, bom: r.bom, soi: r.soi, status: r.status })),
+  ];
+}
+
+/** The Log rows (the papers recorded) of an order or a code, oldest first: an MO's own rows, or a BOM's. */
+export async function engineLogOf(scope: { mo?: string; bom?: string }): Promise<Cell[][]> {
+  const held = await inputsInForce();
+  const mo = (scope.mo ?? "").trim().toUpperCase(), bom = (scope.bom ?? "").trim().toUpperCase();
+  if (!held || (!mo && !bom)) return [];
+  const up = (c: Cell | undefined) => String(c ?? "").trim().toUpperCase();
+  return held.inp.log.filter((r) => typeof r[0] === "number" && r[6] !== "" && r[6] !== null && (mo ? up(r[9]) === mo : up(r[10]) === bom));
+}
+
 // ---------- the old Shifts screen's attendance, from the engine (Beda 09-12 15:48) ----------
 
 /** The Shifts screen's attendance of a day (the engine's whole-day Daily Report) and the days each old roster department

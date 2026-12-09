@@ -8,6 +8,7 @@ import { MO_MATERIAL_ITEMS } from "@/lib/domain/moMaterial";
 import { getTrace } from "@/lib/server/trace";
 import { getActiveLine, withLine } from "@/lib/server/line";
 import { prisma } from "@/lib/db";
+import { engineOrders } from "@/lib/server/tracking";
 import { lineParam, type ProductLine } from "@/lib/domain/lines";
 import { getLvTrace } from "@/lib/server/lvTrace";
 import { LvTraceView } from "@/components/LvTraceView";
@@ -33,7 +34,7 @@ export default async function TracePage({
   // an order's own line — an MO belongs to one, so a trace of it opens on the
   // right side from any screen; else the line the link named (a code, or an MO
   // only in the log); else the line on screen
-  const line: ProductLine = (mo ? lineParam((await prisma.masterOrder.findUnique({ where: { mo }, select: { line: true } }))?.line) : null)
+  const line: ProductLine = (mo ? (await engineOrders()).find((o) => o.mo.toUpperCase() === mo.toUpperCase())?.line ?? lineParam((await prisma.masterOrder.findUnique({ where: { mo }, select: { line: true } }))?.line) : null)
     ?? lineParam(sp.line)
     ?? await getActiveLine();
   // which tracker view the visitor came from — `plan` alone can't say, and the
