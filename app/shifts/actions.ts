@@ -2,7 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requirePerm } from "@/lib/server/auth";
+import { getCurrentUser, requirePerm } from "@/lib/server/auth";
+import { canTypeAtt } from "@/lib/server/attTyping";
+import { saveTypedAttendance, trackingInputs } from "@/lib/server/tracking";
+import { intakeVocab, typedAttIssue, type TypedAtt } from "@/lib/tracking/intake";
 import { shiftPermKey } from "@/lib/domain/permissions";
 import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
 import { DEFAULT_SHIFT, ROSTER_DEPTS, isRosterDept, overtimeFits, overtimeHoursFor, overtimeTime, roundOvertime, isShiftCode, isWorkCentre, workerCentres, type RosterDept, type ShiftCode } from "@/lib/domain/shifts";
@@ -203,4 +206,30 @@ export async function saveDeptAttendance(fd: FormData): Promise<ShiftActionResul
   }
   revalidate();
   return { ok: true, saved: rows.map((r) => r.dept) };
+}
+
+// ---------- attendance typed into the tracking engine's count (Beda 09-12 18:01: manual and Read papers both) ----------
+
+export async function saveTypedAtt(input: { rows: TypedAtt[] }): Promise<{ ok: true; added: number; changed: number; cleared: number } | { ok: false; error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not logged in — refresh the page." };
+  const rows = Array.isArray(input?.rows) ? input.rows.slice(0, 60) : [];
+  if (!rows.length) return { ok: false, error: "Nothing to save." };
+  const inp = await trackingInputs();
+  if (!inp) return { ok: false, error: "The tracking data is not loaded yet — try again in a minute." };
+  const depts = intakeVocab(inp).depts, today = factoryDayISO(new Date());
+  const clean = rows.map((r): TypedAtt => ({ date: String(r.date), shift: r.shift, dept: String(r.dept), present: r.present === null ? null : Number(r.present), absent: r.absent === null ? null : Number(r.absent), overtime: r.overtime === null ? null : Number(r.overtime) }));
+  const keys = new Set(clean.map((r) => `${r.date}|${r.shift}|${r.dept.trim().toLowerCase()}`));
+  if (keys.size !== clean.length) return { ok: false, error: "A department is in the list twice — reload the page." };
+  const bad = clean.map((r) => typedAttIssue(r, depts, today)).filter(Boolean);
+  if (bad.length) return { ok: false, error: `Fix these first: ${bad.slice(0, 4).join("; ")}.` };
+  const denied = clean.filter((r) => !canTypeAtt(user, r.dept)).map((r) => r.dept);
+  if (denied.length) return { ok: false, error: `You do not record ${denied.join(", ")} — ask the admin.` };
+  try {
+    const res = await saveTypedAttendance(clean, { id: user.id, name: user.name ?? user.email ?? null });
+    revalidate();
+    return { ok: true, ...res };
+  } catch (e) {
+    return { ok: false, error: userMessage(e, "save the attendance") };
+  }
 }

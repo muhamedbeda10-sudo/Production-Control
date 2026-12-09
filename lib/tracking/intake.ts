@@ -318,9 +318,31 @@ export function attCells(r: AttDraft, from: string): Cell[] {
   return [serialOf(r.date) ?? "", r.shift, r.dept, ...ATT_NUMS.map((k) => r[k] ?? ""), tail(r.note, from, r.sure)];
 }
 
+/** A department's attendance typed on the Shifts tab (Beda 09-12 18:01: manual and Read papers both): its Attendance row,
+ *  keeping the figures the form does not show (vacation, rental, leadman) from the row it replaces. */
+/** present null = clear the department's row of that day + shift. */
+export interface TypedAtt { date: string; shift: ShiftName; dept: string; present: number | null; absent: number | null; overtime: number | null }
+export function typedAttCells(t: TypedAtt, was?: readonly Cell[]): Cell[] {
+  const keep = (i: number) => (was && was[i] !== undefined ? was[i] : "");
+  return [serialOf(t.date) ?? "", t.shift, t.dept, t.present ?? "", t.absent ?? "", keep(5), keep(6), t.overtime ?? "", keep(8), "typed in the app"];
+}
+
+/** What blocks a typed attendance row (the same rules as a read one, the present figure required). */
+export function typedAttIssue(t: TypedAtt, depts: readonly string[], todayISO: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date) || serialOf(t.date) === null) return "no date";
+  if (t.date > todayISO) return "that day has not come yet";
+  if (!SHIFT_NAMES.includes(t.shift)) return "no shift";
+  if (!depts.includes(t.dept)) return `${t.dept}: not in the attendance list`;
+  const nums = [t.present, t.absent, t.overtime];
+  if (nums.some((n) => n !== null && (!Number.isInteger(n) || n < 0 || n > 999))) return `${t.dept}: figures must be whole numbers, 0 or more`;
+  return null;
+}
+
 const keyOf = (cells: readonly Cell[], n: number) => cells.slice(0, n).map((c, i) => (i === 0 && typeof c === "number" ? String(Math.floor(c)) : String(c ?? "").trim().toLowerCase())).join("|");
 const LOG_KEY = 7; // date, shift, stage, machine, FG, part, qty
 const ATT_KEY = 3; // date, shift, department
+/** An attendance row's identity: its day, shift and department (one row each is counted). */
+export const attKeyOf = (cells: readonly Cell[]) => keyOf(cells, ATT_KEY);
 
 /** Which rows the inputs already hold, or an earlier row of the same batch: the same production line (day, shift,
  *  stage, machine, FG, part, qty), or the same department's attendance on that day + shift. A paper read twice (or sent

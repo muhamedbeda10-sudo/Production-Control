@@ -6,7 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { prisma } from "@/lib/db";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
-import { APP_ROW0, logCells, type LogDraft } from "@/lib/tracking/intake";
+import { APP_ROW0, attKeyOf, intakeVocab, logCells, typedAttCells, type LogDraft, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
@@ -73,6 +73,53 @@ function inputsChanged() {
   S.cache = null;
   const inNextServer = Boolean(process.env.NEXT_RUNTIME); // a script (tracking:sync) has nobody to read it
   if (inNextServer) void warmTracking();
+}
+
+/** Attendance typed on the Shifts tab (Beda 09-12 18:01: manual and Read papers both). A department's rows of that day +
+ *  shift (from the sheet, a paper or an earlier typing; two of them would be counted twice) give way to one row typed
+ *  here, an app row after the app's rows, so a sheet sync never takes it back; a blank Present clears them. One
+ *  transaction, a Change history row per row written or removed, and the report recomputed (TrackMeta.importedAt). */
+export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: number | null; name: string | null }): Promise<{ added: number; changed: number; cleared: number }> {
+  let added = 0, changed = 0, cleared = 0;
+  if (!rows.length) return { added, changed, cleared };
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(7381001)`; // the same lock as a paper's Confirm
+    const held = await tx.trackRow.findMany({ where: { tab: "att" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
+    const byKey = new Map<string, typeof held>();
+    for (const r of held) { const k = attKeyOf(r.cells as Cell[]); byKey.set(k, [...(byKey.get(k) ?? []), r]); }
+    let next = Math.max(APP_ROW0 - 1, ...held.map((r) => r.rowNo)) + 1, removed = 0;
+    for (const t of rows) {
+      const subject = `Attendance ${t.date} ${t.shift} ${t.dept}`;
+      const same = byKey.get(attKeyOf(typedAttCells(t))) ?? [];
+      const cells = t.present === null ? null : typedAttCells(t, same[0]?.cells as Cell[] | undefined);
+      if (cells && same.length === 1 && JSON.stringify(same[0].cells) === JSON.stringify(cells)) continue;
+      for (const r of same) {
+        await tx.trackRow.delete({ where: { id: r.id } });
+        await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(r.id), action: "delete", actorId: by.id, actorName: by.name, subject, before: r.cells as Cell[] } });
+        removed++;
+      }
+      if (!cells) { if (same.length) cleared++; continue; }
+      const row = await tx.trackRow.create({ data: { tab: "att", rowNo: next++, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: "typed on Shifts" } });
+      await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(row.id), action: "insert", actorId: by.id, actorName: by.name, subject, before: (same[0]?.cells as Cell[] | undefined) ?? undefined, after: cells } });
+      if (same.length) changed++; else added++;
+    }
+    if (added + changed + cleared) await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: added + changed - removed } } });
+  });
+  inputsChanged();
+  return { added, changed, cleared };
+}
+
+/** A day's attendance rows by "shift|department" (lower case): the figures the Shifts form starts from, and who gave
+ *  them; `at` = the inputs' load time (the form starts again when it moves). */
+export async function attOfDay(dayISO: string): Promise<{ at: number; depts: string[]; rows: Record<string, { present: number | null; absent: number | null; overtime: number | null; from: string }> }> {
+  const held = await inputsInForce(), rd = serialOf(dayISO);
+  if (!held || rd === null) return { at: 0, depts: [], rows: {} };
+  const n = (c: Cell | undefined) => (typeof c === "number" ? c : null);
+  return { at: held.at, depts: intakeVocab(held.inp).depts, rows: Object.fromEntries((held.inp.att ?? []).filter((r) => typeof r[0] === "number" && Math.floor(r[0]) === rd).map((r) => [
+    `${String(r[1]).trim().toLowerCase()}|${String(r[2]).trim().toLowerCase()}`,
+    { present: n(r[3]), absent: n(r[4]), overtime: n(r[7]), from: String(r[9] ?? "").includes("typed") ? "Typed" : "From the papers" },
+  ])) };
 }
 
 /** The inputs in force as a meta row reads them. */
@@ -302,8 +349,7 @@ export async function engineShifts(dayISO: string): Promise<{ groups: { line: "T
   if (!held || rd === null) return null;
   if (attDays?.at !== held.at) attDays = { at: held.at, days: attendanceDays(held.inp) };
   const days = attDays.days;
-  // a day with no attendance paper of its own keeps the old screen: no engine run for it
-  if (!(held.inp.att ?? []).some((r) => r[0] === rd)) return { groups: [], days };
+  // every day runs (Beda 09-12 18:01): its departments are the ones the form types into, a day with no paper included
   const run = runOf(held, { rd, shift: WHOLE_DAY });
   return { groups: engineAttendance(run.inp, await run.out, rd), days };
 }

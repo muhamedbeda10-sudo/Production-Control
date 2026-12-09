@@ -18,7 +18,10 @@ import { shiftCoverage } from "@/lib/domain/shiftCoverage";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { parseRosterFilter, rosterDepts } from "@/lib/domain/roster";
 import { ROSTER_DEPT_LINE } from "@/lib/domain/shifts";
-import { engineShifts } from "@/lib/server/tracking";
+import { attOfDay, engineShifts } from "@/lib/server/tracking";
+import { canTypeAtt } from "@/lib/server/attTyping";
+import { AttendanceTyping } from "@/components/AttendanceTyping";
+import Link from "next/link";
 import { ATT_ROSTER } from "@/lib/tracking/oldTracker";
 import { EngineAttendance } from "@/components/EngineAttendance";
 
@@ -31,7 +34,7 @@ export const dynamic = "force-dynamic";
 // recording a department needs its shifts.<dept> permission (shifts.lv for
 // the panels). The same figures come from the daily report uploaded on the
 // Plan Tracker.
-export default async function ShiftsPage({ searchParams }: { searchParams: Promise<{ day?: string; sec?: string; view?: string }> }) {
+export default async function ShiftsPage({ searchParams }: { searchParams: Promise<{ day?: string; sec?: string; view?: string; rec?: string }> }) {
   await guardTab("/shifts");
   const me = await getCurrentUser();
   if (!me) redirect("/login");
@@ -43,17 +46,20 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   const filter = parseRosterFilter(sp.sec);
 
   const depts = rosterDepts(filter);
-  const [data, history, downtime, eng] = await Promise.all([getDeptAttendanceDay(day), getShiftHistory(depts), getDowntimeDay(day), engineShifts(day).catch(() => null)]);
-  // attendance recorded through Read papers (the engine's count, Beda 09-12) shows in the old table, read only; a day
-  // with no paper of its own keeps the old screen
+  const rec = sp.rec === "day" ? "Day" : sp.rec === "night" ? "Night" : null; // typing one shift's attendance
+  const [data, history, downtime, eng, typed] = await Promise.all([
+    getDeptAttendanceDay(day), getShiftHistory(depts), getDowntimeDay(day), engineShifts(day).catch(() => null),
+    rec ? attOfDay(day).catch(() => ({ at: 0, depts: [] as string[], rows: {} })) : null,
+  ]);
+  // attendance is the tracking engine's count (Beda 09-12): from Read papers or typed here (18:01, both), in the old
+  // table; the old roster form only while the engine has no inputs
   const lines = new Set(depts.map((d) => ROSTER_DEPT_LINE[d]));
   const engGroups = (eng?.groups ?? [])
     .filter((g) => lines.has(g.line))
     .map((g) => ({ ...g, rows: g.rows.filter((r) => { const d = ATT_ROSTER[r.dept.toLowerCase()]; return !d || depts.includes(d); }) }))
     .filter((g) => g.rows.length);
-  // per line: a line with a paper of the day shows the engine's table; the other line keeps the old, typed one
-  const engShown = engGroups.filter((g) => g.rows.some((r) => r.recorded));
-  const typedDepts = depts.filter((d) => !engShown.some((g) => g.line === ROSTER_DEPT_LINE[d]));
+  // only departments the engine's list knows (the save refuses any other) and the user records
+  const typable = engGroups.flatMap((g) => g.rows.map((r) => r.dept)).filter((d) => typed?.depts.includes(d) && canTypeAtt(me, d));
   const scopedDowntime = { ...downtime, rows: downtime.rows.filter((r) => depts.some((d) => d === r.dept)), machines: downtime.machines.filter((m) => depts.some((d) => d === m.dept)) };
   const editableDepts = ROSTER_DEPTS.filter((d) => hasPerm(me, shiftPermKey(d)));
   // the last 30 days at a glance: the departments with people in the line or
@@ -87,8 +93,12 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         attendance={
           /* keyed on the day so the draft starts fresh on every navigation */
           <div className="space-y-4">
-            {engShown.length > 0 && <EngineAttendance groups={engShown} hrs={data.shiftHours} />}
-            {(typedDepts.length > 0 || engShown.length === 0) && <DeptAttendance key={day} data={data} editableDepts={editableDepts.filter((d) => typedDepts.includes(d))} depts={typedDepts} />}
+            {engGroups.length > 0 && typable.length > 0 && <AttendanceModes day={day} sec={sp.sec} rec={rec} />}
+            {engGroups.length === 0
+              ? <DeptAttendance key={day} data={data} editableDepts={editableDepts} depts={depts} />
+              : rec && typed && typable.length > 0
+                ? <AttendanceTyping key={`${day}|${rec}`} at={typed.at} groups={engGroups} dayISO={day} shift={rec} prefill={typed.rows} editable={typable} hrs={data.shiftHours} />
+                : <EngineAttendance groups={engGroups} hrs={data.shiftHours} />}
           </div>
         }
         downtime={<ShiftDowntime key={`${day}:${filter}`} data={scopedDowntime} editableDepts={editableDepts.filter((d) => depts.includes(d))} />}
@@ -96,6 +106,22 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         dayISO={day}
         filter={filter}
       />
+    </div>
+  );
+}
+
+/** View the day (both shifts, as the report counts them) or type one shift's attendance. */
+function AttendanceModes({ day, sec, rec }: { day: string; sec?: string; rec: "Day" | "Night" | null }) {
+  const href = (r?: string) => `/shifts?${new URLSearchParams({ day, ...(sec ? { sec } : {}), ...(r ? { rec: r } : {}) })}`;
+  const tab = (label: string, r: string | undefined, on: boolean) => (
+    <Link href={href(r)} className={`chip-toggle ${on ? "is-on" : ""}`} aria-pressed={on} scroll={false}>{label}</Link>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-2 no-print">
+      {tab("Day + Night", undefined, !rec)}
+      {tab("Type Day shift", "day", rec === "Day")}
+      {tab("Type Night shift", "night", rec === "Night")}
+      <span className="text-xs text-muted">Typed here or read with Read papers on the Plan Tracker — one count either way.</span>
     </div>
   );
 }
