@@ -15,6 +15,7 @@ import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
+import { applyTxPlanDiff, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
@@ -199,6 +200,94 @@ function warmRecentDays(held: Held) {
  *  start, so the first screen opened after a deploy does not wait for it). */
 export async function warmTracking(): Promise<void> {
   await engineTracker().catch(() => null);
+}
+
+// ---------- the TX monthly plan file into the plan list (Beda 09-12 18:01, D219) ----------
+
+/** What the review shows before Confirm. */
+export interface TxPlanReview {
+  at: number;
+  month: string;
+  added: { mo: string; bom: string; qty: number; remark: string; marked: string[]; unknownBom: boolean }[];
+  changed: { mo: string; set: { field: string; was: Cell; now: Cell }[]; kept: { field: string; was: Cell; now: Cell }[] }[];
+  notInFile: { mo: string; qty: Cell }[];
+  otherMonth: { mo: string; month: string }[];
+  moved: MovedOrder[];
+  /** The month's orders and units in the list, before and after. */
+  units: { mos: [number, number]; qty: [number, number] };
+}
+
+const planMonth = (plan: Cell[][], month: string) => {
+  const rows = plan.slice(3).filter((r) => String(r[0] ?? "").trim() === month);
+  return [rows.length, rows.reduce((s, r) => s + (Number(r[14]) || 0), 0)] as const;
+};
+
+/** The file against the list in force, and the engine run on both: what Confirm would change, and the orders whose
+ *  figures it moves. Nothing is written. */
+export async function reviewTxPlan(file: TxPlanFile): Promise<{ review: TxPlanReview; diff: TxPlanDiff } | null> {
+  const held = await inputsInForce();
+  if (!held) return null;
+  const { inp } = held;
+  const diff = txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap);
+  const after = applyTxPlanDiff(inp.plans.TX, inp.calc, diff);
+  const before = await runOf(held, { shift: WHOLE_DAY }).out;
+  const now = diff.added.length || diff.changed.some((c) => c.set.length) ? ENG.computeAll({ ...inp, plans: { ...inp.plans, TX: after.plan }, calc: after.calc, shift: WHOLE_DAY }) : before;
+  const [m0, q0] = planMonth(inp.plans.TX, diff.month), [m1, q1] = planMonth(after.plan, diff.month);
+  return {
+    diff,
+    review: {
+      at: held.at,
+      month: diff.month,
+      added: diff.added.map((a) => ({ mo: String(a.cells[7]).trim(), bom: String(a.cells[8]), qty: Number(a.cells[14]) || 0, remark: String(a.cells[54] ?? ""), marked: a.marked, unknownBom: a.unknownBom })),
+      changed: diff.changed.map((c) => ({ mo: c.mo, set: c.set.map(({ field, was, now }) => ({ field, was, now })), kept: c.kept })),
+      notInFile: diff.notInFile,
+      otherMonth: diff.otherMonth,
+      moved: movedOrders(inp.plans.TX, before.plans.TX, after.plan, now.plans.TX),
+      units: { mos: [m0, m1], qty: [q0, q1] },
+    },
+  };
+}
+
+/** Confirm: the reviewed file written into the list, refused when the list changed since the review (`at`). New orders
+ *  go in after their month's last order (the rows after them move down), changed quantities in place, the new orders'
+ *  stage rows after the last; a Change history row per order, the report recomputed. */
+export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number | null; name: string | null }, fromFile: string): Promise<{ added: number; changed: number } | { stale: true }> {
+  const got = await reviewTxPlan(file);
+  if (!got || got.review.at !== at) return { stale: true };
+  const { diff } = got;
+  const set = diff.changed.filter((c) => c.set.length);
+  if (!diff.added.length && !set.length) return { added: 0, changed: 0 };
+  const now = new Date(), subject = (mo: string) => `Plan ${diff.month} ${mo}`;
+  const stale = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(7381001)`;
+    const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
+    if (meta?.importedAt.getTime() !== at) return true;
+    const rows = await tx.trackRow.findMany({ where: { tab: "plan:TX" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
+    for (const c of set) {
+      const r = rows[c.at], cells = [...(r.cells as Cell[])];
+      for (const s of c.set) cells[s.col] = s.now;
+      await tx.trackRow.update({ where: { id: r.id }, data: { cells } });
+      await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: subject(c.mo), changed: c.set.map((x) => x.field), before: r.cells as Cell[], after: cells } });
+    }
+    if (diff.added.length) {
+      const n = diff.added.length, from = rows[diff.insertAt]?.rowNo ?? (rows.at(-1)?.rowNo ?? 0) + 1, PARK = 500_000;
+      // the rows after the new ones move down by n (through a free range: the row numbers are unique)
+      await tx.trackRow.updateMany({ where: { tab: "plan:TX", rowNo: { gte: from } }, data: { rowNo: { increment: PARK } } });
+      await tx.trackRow.updateMany({ where: { tab: "plan:TX", rowNo: { gte: from + PARK } }, data: { rowNo: { decrement: PARK - n } } });
+      for (const [i, a] of diff.added.entries()) {
+        const row = await tx.trackRow.create({ data: { tab: "plan:TX", rowNo: from + i, cells: a.cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile } });
+        await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(row.id), action: "insert", actorId: by.id, actorName: by.name, subject: subject(String(a.cells[7]).trim()), after: a.cells } });
+      }
+      const last = await tx.trackRow.aggregate({ where: { tab: "calc" }, _max: { rowNo: true } });
+      const c0 = (last._max.rowNo ?? 0) + 1;
+      await tx.trackRow.createMany({ data: diff.calc.map((cells, i) => ({ tab: "calc", rowNo: c0 + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })) });
+    }
+    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: diff.added.length + diff.calc.length } } });
+    return false;
+  }, { timeout: 60_000, maxWait: 30_000 });
+  if (stale) return { stale: true };
+  inputsChanged();
+  return { added: diff.added.length, changed: set.length };
 }
 
 /** The inputs in force (no engine run): what the AI intake checks its rows against. */

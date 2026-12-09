@@ -1,0 +1,67 @@
+"use server";
+
+import * as XLSX from "xlsx";
+import { revalidatePath } from "next/cache";
+import { getCurrentUser, hasPerm } from "@/lib/server/auth";
+import { linePermKey } from "@/lib/domain/permissions";
+import { reviewTxPlan, saveTxPlan, type TxPlanReview } from "@/lib/server/tracking";
+import { userMessage } from "@/lib/server/errors";
+import { monthOfName, readTxPlanSheet, type TxPlanFile } from "@/lib/tracking/planUpload";
+
+// "Upload plan" on the Plan Tracker (Beda 09-12 18:01, D219): the TX monthly plan file is read, compared with the
+// plan list and reviewed (new orders, changed quantities, orders whose figures move) before anything is written;
+// Confirm writes it. The same file is read again on Confirm and refused if the list changed in between.
+
+const MAX_BYTES = 4 * 1024 * 1024;
+export type PlanUploadResult = { ok: true; review: TxPlanReview } | { ok: false; error: string; issues?: string[] };
+
+async function readFile(fd: FormData): Promise<{ file: TxPlanFile; name: string } | { error: string; issues?: string[] }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "You are not logged in — refresh the page." };
+  if (!hasPerm(user, linePermKey("TR", "import"))) return { error: "Uploading the transformer plan is not among your rights — ask the admin." };
+  const f = fd.get("file");
+  if (!(f instanceof File) || f.size === 0) return { error: "Choose the plan's Excel file." };
+  if (f.size > MAX_BYTES) return { error: "The file is larger than 4 MB." };
+  let book: XLSX.WorkBook;
+  try {
+    book = XLSX.read(new Uint8Array(await f.arrayBuffer()), { cellDates: false });
+  } catch {
+    return { error: "Could not read the file — make sure it is an Excel file." };
+  }
+  // the sheet named after its month (MM-YYYY), else the first
+  const sheet = book.SheetNames.find((n) => monthOfName(n)) ?? book.SheetNames[0];
+  if (!sheet) return { error: "The file has no sheet." };
+  const grid = XLSX.utils.sheet_to_json<unknown[]>(book.Sheets[sheet], { header: 1, raw: true, defval: null, blankrows: true });
+  const file = readTxPlanSheet(grid, sheet, f.name);
+  if (file.issues.length) return { error: "The file cannot go in as it is:", issues: file.issues };
+  return { file, name: f.name };
+}
+
+/** Read the file and compare it with the list: nothing is written. */
+export async function reviewPlanUpload(fd: FormData): Promise<PlanUploadResult> {
+  try {
+    const got = await readFile(fd);
+    if ("error" in got) return { ok: false, error: got.error, issues: got.issues };
+    const r = await reviewTxPlan(got.file);
+    if (!r) return { ok: false, error: "The plan list is not loaded yet — try again in a minute." };
+    return { ok: true, review: r.review };
+  } catch (e) {
+    return { ok: false, error: userMessage(e, "read the plan") };
+  }
+}
+
+/** Confirm: the reviewed file into the plan list. */
+export async function confirmPlanUpload(fd: FormData): Promise<{ ok: true; added: number; changed: number } | { ok: false; error: string }> {
+  try {
+    const got = await readFile(fd);
+    if ("error" in got) return { ok: false, error: [got.error, ...(got.issues ?? [])].join(" ") };
+    const user = await getCurrentUser();
+    const at = Number(fd.get("at"));
+    const res = await saveTxPlan(got.file, at, { id: user?.id ?? null, name: user?.name ?? user?.email ?? null }, got.name.slice(0, 300));
+    if ("stale" in res) return { ok: false, error: "The plan list changed since this review (a paper or another upload) — review the file again." };
+    for (const p of ["/tracker", "/dashboard", "/"]) revalidatePath(p);
+    return { ok: true, ...res };
+  } catch (e) {
+    return { ok: false, error: userMessage(e, "save the plan") };
+  }
+}

@@ -1,0 +1,160 @@
+import { ENG, type Cell } from "./engine";
+import { markItems, markRules } from "./planMarks";
+
+// The TX monthly plan file put into the engine's plan list (Beda 09-12 18:01: plans are uploaded as a file, the
+// changes reviewed, then confirmed). The file is the planning department's own monthly plan ("12-2026 Rev_2.0"): its
+// sheet is named MM-YYYY, row 1 the headers, row 2 the totals, the orders from row 3, in fixed columns A..Q. Nothing
+// is changed in the list before Confirm; a new order gets "-" on the items its model does not have (D216) and its
+// stage rows (calc) like every other order.
+
+type Grid = Cell[][];
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** The engine's month order, newest first. */
+const monthsSort = ENG.monthsSort as (labels: string[]) => string[];
+const TX = ENG.PLAN.TX as unknown as { mo: number; bom: number; qty: number; key: number; month: number };
+const WIDTH = TX.key + 1; // a plan row's cells, up to the Key column
+const REMARKS = 54;
+const FIRST = 3; // plan rows before this are the sheet's header rows
+/** File column (0-based) → plan column. */
+const COLS = { soi: [1, 3], urgent: [2, 4], cust: [3, 5], fg: [4, 6], mo: [5, 7], bom: [6, 8], kva: [7, 9], kv: [8, 10], type: [9, 11], pt: [10, 12], sec: [11, 13], qty: [12, 14], fins: [13, 15], tank: [14, 16], core: [15, 17], rem: [16, REMARKS] } as const;
+const HEAD: [number, RegExp][] = [[5, /^mo$/i], [6, /^bom/i], [12, /^qty$/i], [13, /^osp$/i], [16, /^remarks$/i]];
+/** The plan cells an outsourced (OSP) component covers: Core -> Core Frame, Tank -> Tank. */
+const OSP_CELLS = { core: 21, tank: 31 } as const;
+
+export interface TxPlanLine { row: number; cells: Cell[] }
+export interface TxPlanFile { month: string; lines: TxPlanLine[]; issues: string[] }
+
+const clean = (v: unknown): Cell => (typeof v === "string" ? v.replace(/ /g, " ").trim() : typeof v === "number" ? v : v === null || v === undefined ? "" : String(v));
+const moOf = (r: readonly Cell[]) => String(r[TX.mo] ?? "").replace(/ /g, " ").trim().toUpperCase();
+const isOsp = (v: Cell) => v !== "" && v !== "-";
+
+/** "12-2026" (the sheet's name) or "12-2026 Rev_2.0.xlsx" (the file's) → "Dec-2026". */
+export function monthOfName(name: string): string | null {
+  const m = /(?:^|\D)(\d{1,2})-(20\d\d)(?:\D|$)/.exec(name);
+  const k = m ? Number(m[1]) : 0;
+  return m && k >= 1 && k <= 12 ? `${MON[k - 1]}-${m[2]}` : null;
+}
+
+/** The file's orders as plan rows (month, the file's columns in the plan's places, OSP cells), checked. */
+export function readTxPlanSheet(grid: readonly (readonly unknown[])[], sheetName: string, fileName = ""): TxPlanFile {
+  const issues: string[] = [];
+  const month = monthOfName(sheetName) ?? monthOfName(fileName) ?? "";
+  if (!month) issues.push(`the sheet "${sheetName}" names no month (MM-YYYY)`);
+  const head = (grid[0] ?? []).map((v) => String(clean(v)));
+  const off = HEAD.filter(([c, re]) => !re.test(head[c] ?? ""));
+  if (off.length) return { month, lines: [], issues: [...issues, `not the TX monthly plan layout: column ${off.map(([c]) => String.fromCharCode(65 + c)).join(", ")} should read ${off.map(([, re]) => re.source.replace(/[\^$]/g, "").replace(/\/i$/, "")).join(", ")}`] };
+  const lines: TxPlanLine[] = [];
+  const seen = new Map<string, number>();
+  for (let i = 2; i < grid.length; i++) {
+    const src = grid[i] ?? [];
+    const c: Cell[] = Array(WIDTH).fill("");
+    for (const [from, to] of Object.values(COLS)) c[to] = clean(src[from]);
+    const mo = moOf(c);
+    if (!mo) continue;
+    c[TX.month] = month;
+    c[TX.mo] = String(c[TX.mo]);
+    const qty = c[TX.qty];
+    if (typeof qty !== "number" || !Number.isInteger(qty) || qty < 0) issues.push(`row ${i + 1} (${mo}): the quantity "${qty}" is not a whole number`);
+    if (!String(c[TX.bom]).trim()) issues.push(`row ${i + 1} (${mo}): no BoM`);
+    if (seen.has(mo)) issues.push(`row ${i + 1}: ${mo} is also on row ${seen.get(mo)}`);
+    seen.set(mo, i + 1);
+    if (isOsp(c[COLS.core[1]])) for (let k = OSP_CELLS.core; k < OSP_CELLS.core + 5; k++) c[k] = "OSP";
+    if (isOsp(c[COLS.tank[1]])) for (let k = OSP_CELLS.tank; k < OSP_CELLS.tank + 5; k++) c[k] = "OSP";
+    lines.push({ row: i + 1, cells: c });
+  }
+  if (!lines.length) issues.push("no orders from row 3 on");
+  return { month, lines, issues };
+}
+
+/** What the file changes on an order already in the list: its quantity, and with it the remark that explains it. */
+const FIELDS: [string, number][] = [["Quantity", TX.qty], ["Remarks", REMARKS]];
+/** Differences shown but not applied: they change which model the order is. */
+const KEPT: [string, number][] = [["BoM", TX.bom], ["FG", 6]];
+
+export interface PlanChange { mo: string; at: number; set: { field: string; was: Cell; now: Cell; col: number }[]; kept: { field: string; was: Cell; now: Cell }[] }
+export interface TxPlanDiff {
+  month: string;
+  /** New orders, as plan rows ready to add (key, marks). */
+  added: { line: TxPlanLine; cells: Cell[]; marked: string[]; unknownBom: boolean }[];
+  /** Orders of the list whose figures the file changes (index in the plan grid). */
+  changed: PlanChange[];
+  /** Orders of the month in the list that the file does not have: left as they are. */
+  notInFile: { mo: string; qty: Cell }[];
+  /** Orders the file has under this month but the list keeps under another: left there. */
+  otherMonth: { mo: string; month: string }[];
+  /** The grid index the new orders go before (after the month's last order; the end when none is later). */
+  insertAt: number;
+  /** The stage rows (calc) of the new orders. */
+  calc: Cell[][];
+}
+
+const sameCell = (a: Cell, b: Cell) => String(a ?? "").trim() === String(b ?? "").trim();
+const keyNo = (k: Cell) => Number(/^TX-(\d+)$/.exec(String(k ?? ""))?.[1] ?? 0);
+
+/** The file against the list: new orders (marked, keyed, with their stage rows), changed figures, orders not in the
+ *  file. `plan` = the engine's plan:TX grid (header rows included), `calc` its calc grid, `pmap` the Parts Map. */
+export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid): TxPlanDiff {
+  const at = new Map<string, number>();
+  plan.forEach((r, i) => { if (i >= FIRST && moOf(r)) at.set(moOf(r), i); });
+  const rules = markRules(plan.slice(FIRST), pmap);
+  let next = Math.max(0, ...plan.slice(FIRST).map((r) => keyNo(r[TX.key]))) + 1;
+  // the stage rows a TX order gets: those of the last order that has them (every order has the same set)
+  const byKey = new Map<string, Cell[][]>();
+  for (const r of calc) if (/^TX-\d+$/.test(String(r[0]))) byKey.set(String(r[0]), [...(byKey.get(String(r[0])) ?? []), r]);
+  const tmpl = [...byKey.entries()].sort((a, b) => keyNo(b[0]) - keyNo(a[0]))[0]?.[1] ?? [];
+  const added: TxPlanDiff["added"] = [], changed: PlanChange[] = [], otherMonth: TxPlanDiff["otherMonth"] = [], calcAdd: Cell[][] = [];
+  const inFile = new Set<string>();
+  for (const line of file.lines) {
+    const mo = moOf(line.cells);
+    inFile.add(mo);
+    const i = at.get(mo);
+    if (i === undefined) {
+      const { row, marked, unknownBom } = markItems(line.cells, rules);
+      const key = `TX-${next++}`;
+      row[TX.key] = key;
+      for (const t of tmpl) if (row[Number(t[3])] !== "OSP") calcAdd.push([key, "TX", "TX", t[3], "", t[5], t[6], ""]);
+      added.push({ line, cells: row, marked, unknownBom });
+      continue;
+    }
+    const was = plan[i];
+    if (!sameCell(was[TX.month], file.month)) { otherMonth.push({ mo, month: String(was[TX.month]) }); continue; }
+    const set = sameCell(was[TX.qty], line.cells[TX.qty]) ? [] : FIELDS.filter(([, c]) => !sameCell(was[c], line.cells[c])).map(([field, col]) => ({ field, col, was: was[col], now: line.cells[col] }));
+    const kept = KEPT.filter(([, c]) => !sameCell(was[c], line.cells[c])).map(([field, c]) => ({ field, was: was[c], now: line.cells[c] }));
+    if (set.length || kept.length) changed.push({ mo, at: i, set, kept });
+  }
+  const notInFile = plan.flatMap((r, i) => (i >= FIRST && moOf(r) && sameCell(r[TX.month], file.month) && !inFile.has(moOf(r)) ? [{ mo: moOf(r), qty: r[TX.qty] }] : []));
+  // after the month's last order; else after the last order of the latest earlier month; else at the top
+  const newestFirst = monthsSort([...new Set([...plan.slice(FIRST).map((r) => String(r[TX.month] ?? "")).filter(Boolean), file.month])]);
+  const upTo = new Set(newestFirst.slice(newestFirst.indexOf(file.month)));
+  let insertAt = FIRST;
+  plan.forEach((r, i) => { if (i >= FIRST && upTo.has(String(r[TX.month] ?? ""))) insertAt = i + 1; });
+  return { month: file.month, added, changed, notInFile, otherMonth, insertAt, calc: calcAdd };
+}
+
+/** The plan and calc grids with the diff applied (the same order the database will hold). */
+export function applyTxPlanDiff(plan: Grid, calc: Grid, d: TxPlanDiff): { plan: Grid; calc: Grid } {
+  const out = plan.map((r, i) => {
+    const ch = d.changed.find((c) => c.at === i);
+    if (!ch?.set.length) return r;
+    const row = [...r];
+    for (const s of ch.set) row[s.col] = s.now;
+    return row;
+  });
+  return { plan: [...out.slice(0, d.insertAt), ...d.added.map((a) => a.cells), ...out.slice(d.insertAt)], calc: [...calc, ...d.calc] };
+}
+
+type PlanRun = { sum: Cell[][]; status: Cell[][] };
+export interface MovedOrder { mo: string; month: string; was: { done: number; status: string } | null; now: { done: number; status: string } }
+
+/** The orders whose figures the change moves (production goes to the oldest open order of a BoM: a new older order
+ *  can take units an order had): every order already in the list whose done units or status change, and every new
+ *  order that starts with units done. `before` / `after` = the plan grids, `*Run` the engine's plans.TX of each. */
+export function movedOrders(before: Grid, beforeRun: PlanRun, after: Grid, afterRun: PlanRun): MovedOrder[] {
+  const fig = (run: PlanRun, k: number) => ({ done: Number(run.sum[k]?.[1]) || 0, status: String(run.status[k]?.[0] ?? "") });
+  const was = new Map(before.slice(FIRST).map((r, k) => [String(r[TX.key]), fig(beforeRun, k)]));
+  return after.slice(FIRST).flatMap((r, k) => {
+    const now = fig(afterRun, k), old = was.get(String(r[TX.key])) ?? null;
+    const moved = old ? old.done !== now.done || old.status !== now.status : now.done > 0;
+    return moved ? [{ mo: moOf(r), month: String(r[TX.month] ?? ""), was: old, now }] : [];
+  });
+}
