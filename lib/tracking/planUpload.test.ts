@@ -134,7 +134,11 @@ describe("the new orders' stage rows", () => {
 describe("one order typed by hand", () => {
   const inp = JSON.parse(gunzipSync(readFileSync(new URL("data/tracking/sheet-final-2026-12-09.json.gz", root))).toString()) as TrackInputs;
   it("a new order: checked, marked like a file's, after its month's last order; the month's other orders untouched", () => {
-    expect(typedOrderFile({ month: "Dec", mo: "45280", bom: "", qty: 1.5 }).issues.length).toBe(4);
+    expect(typedOrderFile({ month: "Dec", mo: "x45280", bom: "", qty: 1.5 }).issues.length).toBe(4);
+    // only the months the form offers; the short MO the screens show gets its prefix back
+    const months = planMonthsOf(inp.plans.TX);
+    expect(typedOrderFile({ month: "Mar-2031", mo: "99999-001", bom: "B", qty: 1 }, null, months).issues).toEqual(["pick the plan month"]);
+    expect(typedOrderFile({ month: "Jan-2027", mo: "99999-001", bom: "B", qty: 1 }, null, months).lines[0][7]).toBe("PF01/MO/99999-001");
     const f = typedOrderFile({ month: "Dec-2026", mo: " pf01/mo/99999-001 ", bom: "10004E13M14", qty: 3, tankOsp: true });
     expect(f.issues).toEqual([]);
     const d = txPlanDiff(f, inp.plans.TX, inp.calc, inp.pmap);
@@ -149,6 +153,7 @@ describe("one order typed by hand", () => {
     expect(d.changed.map((c) => c.set.map((s) => [s.field, s.was, s.now]))).toEqual([[["Quantity", 25, 0], ["Remarks", "", "25 Units shifted to Jan"]]]);
     expect(d.added).toEqual([]);
     expect(orderOf(inp.plans.TX, "PF01/MO/0")).toBeNull();
+    expect(orderOf(inp.plans.TX, "49412")?.mo).toBe("PF01/MO/49412");
     // the remark alone, or cleared
     const r = txPlanDiff(typedOrderFile({ ...o, remark: "waiting for core" }, o), inp.plans.TX, inp.calc, inp.pmap);
     expect(r.changed.map((c) => c.set.map((s) => [s.field, s.now]))).toEqual([[["Remarks", "waiting for core"]]]);

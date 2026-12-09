@@ -19,14 +19,16 @@ const NOT_LOADED = "The plan list is not loaded yet — try again in a minute.";
 const refresh = () => { for (const p of ["/tracker", "/dashboard", "/"]) revalidatePath(p); };
 
 /** The signed-in user when they may change the TX plan (file or one order). */
-async function mayEdit(): Promise<{ id: number; name: string | null } | null> {
+type Editor = { id: number; name: string | null };
+async function mayEdit(): Promise<Editor | null> {
   const user = await getCurrentUser();
   return user && hasPerm(user, linePermKey("TR", "import")) ? { id: user.id, name: user.name ?? user.email ?? null } : null;
 }
 
 export type PlanUploadResult = { ok: true; review: TxPlanReview } | { ok: false; error: string; issues?: string[] };
 
-async function readFile(fd: FormData): Promise<{ file: TxPlanFile; name: string; by: { id: number; name: string | null } } | { error: string; issues?: string[] }> {
+async function readFile(fd: FormData): Promise<{ file: TxPlanFile; name: string; by: Editor } | { error: string; issues?: string[] }> {
+  if (!(await getCurrentUser())) return { error: "You are not logged in — refresh the page." };
   const by = await mayEdit();
   if (!by) return { error: NO_RIGHT };
   const f = fd.get("file");
@@ -89,7 +91,7 @@ export async function orderForm(mo: string | null): Promise<{ months: string[]; 
 /** The typed order as a file of one line; an order of the list is taken from the list, its quantity and remark typed. */
 async function orderFile(o: TypedOrder) {
   const inp = await trackingInputs();
-  return inp ? typedOrderFile(o, typeof o?.mo === "string" ? orderOf(inp.plans.TX, o.mo) : null) : null;
+  return inp ? typedOrderFile(o, typeof o?.mo === "string" ? orderOf(inp.plans.TX, o.mo) : null, planMonthsOf(inp.plans.TX)) : null;
 }
 
 /** Review one order: the same review as a file of one line. */

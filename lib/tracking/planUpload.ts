@@ -27,6 +27,8 @@ export interface TxPlanFile { month: string; lines: Cell[][]; issues: string[]; 
 const clean = (v: unknown): Cell => (typeof v === "string" ? v.replace(/ /g, " ").trim() : typeof v === "number" ? v : v === null || v === undefined ? "" : String(v));
 const normMo = (v: unknown) => String(v ?? "").replace(/ /g, " ").trim().toUpperCase();
 const moOf = (r: readonly Cell[]) => normMo(r[TX.mo]);
+/** A typed MO: the short form the screens show ("45280", "45406-001") gets the plan's "PF01/MO/" back. */
+const typedMo = (v: unknown) => { const m = normMo(v); return /^\d[\d-]*$/.test(m) ? `PF01/MO/${m}` : m; };
 const isOsp = (v: Cell) => v !== "" && v !== "-";
 
 /** "12-2026" (the sheet's name) or "12-2026 Rev_2.0.xlsx" (the file's) → "Dec-2026". */
@@ -182,14 +184,14 @@ export const addedView = (a: TxPlanDiff["added"][number]) => ({ mo: a.mo, bom: S
  *  one line: the same checks, review and Confirm as the monthly file. An order already in the list takes the
  *  quantity and remark typed; a new one is added to its month. */
 export interface TypedOrder { month: string; mo: string; bom: string; qty: number; fg?: string; soi?: string; kva?: number | null; kv?: string; type?: string; remark?: string; coreOsp?: boolean; tankOsp?: boolean }
-export function typedOrderFile(typed: TypedOrder, inList: TypedOrder | null = null): TxPlanFile {
+export function typedOrderFile(typed: TypedOrder, inList: TypedOrder | null = null, months: readonly string[] | null = null): TxPlanFile {
   // an order of the list keeps everything but its quantity and remark (the rest is its model)
   const o: TypedOrder = inList ? { ...inList, qty: typed.qty, remark: typed.remark } : typed;
   const issues: string[] = [];
-  const mo = normMo(o.mo);
+  const mo = typedMo(o.mo);
   if (!Number.isInteger(o.qty) || o.qty < 0 || o.qty > 9999) issues.push("the quantity must be a whole number from 0 to 9999");
   if (!inList) {
-    if (!/^[A-Z][a-z]{2}-20\d\d$/.test(o.month) || !MON.includes(o.month.slice(0, 3))) issues.push("pick the plan month");
+    if (!/^[A-Z][a-z]{2}-20\d\d$/.test(o.month) || !MON.includes(o.month.slice(0, 3)) || (months && !months.includes(o.month))) issues.push("pick the plan month");
     if (!/^[A-Z0-9]+\/MO\/[0-9A-Z-]+$/.test(mo)) issues.push(`"${o.mo}" is not an MO number (like PF01/MO/45280)`);
     if (!String(o.bom ?? "").trim()) issues.push("the BoM is needed");
     if (o.kva !== null && o.kva !== undefined && !(typeof o.kva === "number" && Number.isFinite(o.kva) && o.kva >= 0)) issues.push("the KVA must be a number");
@@ -216,7 +218,7 @@ export function typedOrderFile(typed: TypedOrder, inList: TypedOrder | null = nu
 
 /** An order of the list, for the edit form. */
 export function orderOf(plan: Grid, mo: string): TypedOrder | null {
-  const want = normMo(mo);
+  const want = typedMo(mo);
   const r = plan.slice(FIRST).find((x) => moOf(x) === want);
   if (!r) return null;
   const s = (c: number) => String(r[c] ?? "").trim();
