@@ -274,7 +274,6 @@ export function MasterTrackerTable({
   const [status, setStatus] = useSavedFilter("tracker.status");
   const closedLoading = useClosedRows(status, hasClosed);
   const [month, setMonth] = useSavedFilter("tracker.month"); // monthly plan (import source), "" = all months
-  useFiltersFromAddress({ q: setQ, month: setMonth, status: setStatus });
   // stage scope: only the picked depts' columns per item (one or SEVERAL), and
   // the summary cards report the furthest picked stage — the wide table
   // becomes readable per department. Stored as a comma-separated list.
@@ -362,6 +361,8 @@ export function MasterTrackerTable({
   );
   // the drawing & nesting filter: the orders whose BOM is at the picked mark
   const [prepSaved, setPrepFilter] = useSavedFilter("tracker.prep");
+  // a link that names filters (the Dashboard's) opens the sheet on exactly those
+  useFiltersFromAddress({ q: setQ, month: setMonth, status: setStatus, stage: setStage, week: setWeek, material: setMatFilter, hideDone: setHideDone, prep: setPrepFilter });
   const prepFilter: BomPrepFilter = isBomPrepFilter(prepSaved) ? prepSaved : "";
   const prepCounts = useMemo(() => {
     const n: Record<BomPrepState, number> = { none: 0, drawing: 0, nesting: 0 };

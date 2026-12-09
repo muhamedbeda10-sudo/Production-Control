@@ -49,12 +49,12 @@ export async function getLvTrace(scopeIn: { mo?: string; bom?: string }): Promis
 
   const [tracker, handover, paperRows] = await Promise.all([
     // the Plan Tracker's own rows: the sheet's MB + LV plans counted by the engine (09-12); the old registry only before it
-    engineTracker().then((t) => t?.lv ?? getLvTracker()),
+    engineTracker().catch(() => null).then((t) => t?.lv ?? getLvTracker()),
     prisma.handoverEntry.findMany({
       where: { ...(isMo ? { mo } : { bom }), ...ledgerItemWhere("LV") },
       orderBy: [{ date: "desc" }, { id: "desc" }],
     }),
-    engineLogOf(isMo ? { mo } : { bom }),
+    engineLogOf(isMo ? { mo } : { bom }).catch(() => []),
   ]);
   const members = tracker
     .filter((r) => (isMo ? r.mo.toUpperCase() === mo : r.bom.toUpperCase() === bom))

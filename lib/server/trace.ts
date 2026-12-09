@@ -141,9 +141,9 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     prisma.queueNote.findMany({ where: scope, orderBy: { createdAt: "asc" } }),
     prisma.returnEntry.findMany({ where: scope, orderBy: { date: "asc" } }),
     // the Plan Tracker's own rows: the sheet's plans counted by the engine (09-12); the old registry only before it
-    engineTracker().then((t) => t?.tr ?? null).then((tr) => tr ?? getMasterTracker()),
+    engineTracker().catch(() => null).then((t) => t?.tr ?? getMasterTracker()),
   ]);
-  const paperRows = await engineLogOf(scope);
+  const paperRows = await engineLogOf(scope).catch(() => []);
 
   // ---- plan labels ("July 2026", "Setup balances", disambiguated) ----
   const planMonth = new Map(plans.map((p) => [p.planNo, `${MONTHS[p.startDate.getUTCMonth()]} ${p.startDate.getUTCFullYear()}`]));
@@ -334,6 +334,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
       item: o.item, requiredQty: o.requiredQty, plannerBalance: o.plannerBalance ?? null, targetQty: o.targetQty,
       remark: remarksByMo.get(o.mo) || "",
     })),
+    // papers and the old Daily log together, by day (the screen shows the newest first)
     ledger: [
       ...paperRows.map((r, i) => ({
         id: -(i + 1), dateISO: isoOf(r[0] as number), planNo: 0, planLabel: "Papers", dept: String(r[2] ?? ""), item: String(r[5] ?? ""),
@@ -344,7 +345,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
         item: h.item, qty: h.qty, source: h.source, by: h.createdBy, corrected: h.bomRaw && h.bomRaw !== h.bom ? h.bomRaw : null,
         mo: h.mo ?? null,
       })),
-    ],
+    ].sort((a, b) => a.dateISO.localeCompare(b.dateISO)),
     ledgerCount: paperRows.length + handover.length,
     orderPlans: [...new Set(orders.map((o) => o.planNo))].sort((a, b) => a - b).map(planLabel),
     closeout,

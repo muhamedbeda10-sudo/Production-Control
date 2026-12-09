@@ -51,8 +51,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayLabel(d) }));
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayLabel(rep.rd) });
   const q = (extra: Record<string, string>) => `?${new URLSearchParams({ day, shift: rep.shift.id, ...extra })}`;
-  const tracker = (line: "TR" | "LV", extra: Record<string, string> = {}) =>
-    `/tracker?${new URLSearchParams({ line, ...(month ? { month: trackerMonth(month) } : {}), ...extra })}`;
+  // a line's Plan Tracker on exactly the figure's rows: its plan, the picked month, open orders or all of them
+  // (the address names every filter, so none saved from an earlier visit narrows it — useFiltersFromAddress)
+  const tracker = (key: DashLine, status: "" | "all" = "") => `/tracker?${new URLSearchParams({
+    line: key === "TX" ? "TR" : "LV", month: month ? trackerMonth(month) : "", status, ...(key === "TX" ? {} : { family: key === "MB" ? "MB" : "PNL" }),
+  })}`;
   const scope = month ? `MOs planned in ${month}` : "all plan MOs";
   const dayName = rep.rd !== null ? dayLabel(rep.rd) : "";
 
@@ -68,17 +71,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <Section title="Plan status" sub={`${scope} · units · to ${dayName}`}>
         <div className="space-y-2">
           {v.lines.map((l) => {
-            const t = tracker(l.tracker, l.key === "MB" ? { family: "MB" } : l.key === "LV" ? { family: "PNL" } : {});
+            const all = tracker(l.key, "all"), open = tracker(l.key);
             return (
               <div key={l.key} className="grid gap-2 grid-cols-2 md:grid-cols-[9rem_repeat(5,minmax(0,1fr))] items-stretch">
                 <div className="col-span-2 md:col-span-1 flex items-center gap-2 font-bold" style={{ color: LINE_COLOR[l.key] }}>
                   <span className="inline-block h-3 w-3 rounded-sm" style={{ background: LINE_COLOR[l.key] }} aria-hidden />{l.name}
                 </div>
-                <Tile href={t} label="Planned" value={l.none ? "—" : fmt(l.planned)} sub={`${l.mos} MOs · ${l.open} open`} />
-                <Tile href={t} label="Done" value={l.none ? "—" : fmt(l.done)} sub="all components finished" tone="ok" />
-                <Tile href={t} label="Remaining" value={l.none ? "—" : fmt(l.remaining)} sub="planned − done" />
-                <Tile href={t} label="Achievement" value={pct(l.achievement)} sub="average progress of all components" meter={l.achievement} color={LINE_COLOR[l.key]} />
-                <Tile href={`#delayed-${l.key}`} label="Delayed MOs" value={l.none ? "—" : fmt(l.delayed)} sub={`${l.inProgress} not late · ${l.finished} finished`} tone={l.delayed ? "bad" : undefined} />
+                <Tile href={all} label="Planned" value={l.none ? "—" : fmt(l.planned)} sub={`${l.mos} MOs · ${l.open} open`} />
+                <Tile href={all} label="Done" value={l.none ? "—" : fmt(l.done)} sub="all components finished" tone="ok" />
+                <Tile href={open} label="Remaining" value={l.none ? "—" : fmt(l.remaining)} sub="planned − done" />
+                <Tile href={all} label="Achievement" value={pct(l.achievement)} sub="average progress of all components" meter={l.achievement} color={LINE_COLOR[l.key]} />
+                <Tile href={l.delayed ? `#delayed-${l.key}` : undefined} label="Delayed MOs" value={l.none ? "—" : fmt(l.delayed)} sub={`${l.inProgress} not late · ${l.finished} finished`} tone={l.delayed ? "bad" : undefined} />
               </div>
             );
           })}
@@ -101,14 +104,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Section title="Done per stage" sub={`${scope} · complete units ÷ planned`}>
           <Table head={["Line", ...DASH_STAGES]}>
             {v.stages.map((s) => {
-              const tr = v.lines.find((l) => l.key === s.line)!.tracker;
               return (
                 <tr key={s.name} className="border-t">
                   <td className="p-2 font-semibold" style={{ color: LINE_COLOR[s.line] }}>{s.name}</td>
                   {s.cells.map((c, k) => (
                     <td key={k} className="p-2">
                       {c.share === null ? <span className="text-muted">—</span> : (
-                        <Link href={tracker(tr, s.line === "MB" ? { family: "MB" } : s.line === "LV" ? { family: "PNL" } : {})} className="dash-cell">
+                        <Link href={tracker(s.line, "all")} className="dash-cell">
                           <b className="tabnum">{pct(c.share)}</b>
                           <Meter value={c.share} color={LINE_COLOR[s.line]} size="sm" />
                           <small className="text-muted tabnum">{c.text}</small>
@@ -144,11 +146,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <div className="grid gap-5 lg:grid-cols-3">
         <Section title="MOs by status" sub={scope}>
-          <Bars rows={v.lines.filter((l) => !l.none).map((l) => ({ label: l.name, href: tracker(l.tracker, l.key === "MB" ? { family: "MB" } : l.key === "LV" ? { family: "PNL" } : {}), parts: [
+          <Bars rows={v.lines.filter((l) => !l.none).map((l) => ({ label: l.name, href: tracker(l.key, "all"), parts: [
             { n: l.finished, name: "Completed", color: "var(--ok-fg)" }, { n: l.inProgress, name: "In progress", color: "var(--viz-2)" }, { n: l.delayed, name: "Delayed", color: "var(--bad-fg)" }] }))} />
         </Section>
         <Section title="Units done vs remaining" sub={scope}>
-          <Bars rows={v.lines.filter((l) => !l.none).map((l) => ({ label: l.name, href: tracker(l.tracker, l.key === "MB" ? { family: "MB" } : l.key === "LV" ? { family: "PNL" } : {}), parts: [
+          <Bars rows={v.lines.filter((l) => !l.none).map((l) => ({ label: l.name, href: tracker(l.key, "all"), parts: [
             { n: l.done, name: "Done", color: LINE_COLOR[l.key] }, { n: l.remaining, name: "Remaining", color: "var(--border-strong)" }] }))} />
         </Section>
         <Section title="Pieces per stage" sub={`${dayName} · Day vs Night`}>
@@ -161,7 +163,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div className="grid gap-5 lg:grid-cols-3">
           {v.heat.map((h) => {
             const name = v.lines.find((l) => l.key === h.line)!;
-            const href = tracker(name.tracker, h.line === "MB" ? { family: "MB" } : h.line === "LV" ? { family: "PNL" } : {});
+            const href = tracker(h.line, "all");
             return (
               <Table key={h.line} caption={name.name} head={["Component", ...h.stages]}>
                 {h.rows.map((r) => (
@@ -184,9 +186,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         {v.delayed.length === 0 ? <div className="rounded-lg border p-4 text-center text-muted">No delayed MOs.</div> : (
           <Table head={["MO", "SOI", "Line", "Planned", "Done", "Left", "Due", "Days late", "Achieved", "Why late", "Still open"]}>
             {v.delayed.map((d, i) => {
-              const first = v.delayed.findIndex((x) => x.line === d.line) === i;
+              const first = v.delayed.findIndex((x) => x.key === d.key) === i;
               return (
-                <tr key={`${d.mo}|${i}`} id={first ? `delayed-${d.line}` : undefined} className="border-t scroll-mt-24">
+                <tr key={`${d.mo}|${i}`} id={first ? `delayed-${d.key}` : undefined} className="border-t scroll-mt-24">
                   <td className="p-2 whitespace-nowrap font-semibold"><Link className="text-brand hover:underline" href={`/trace?${new URLSearchParams({ mo: d.mo })}`}>{d.mo}</Link></td>
                   <td className="p-2 whitespace-nowrap">{d.soi}</td>
                   <td className="p-2">{d.line}</td>
@@ -217,15 +219,15 @@ function Section({ title, sub, children }: { title: string; sub?: string; childr
   );
 }
 
-function Tile({ href, label, value, sub, tone, meter, color }: { href: string; label: string; value: string; sub: string; tone?: "ok" | "bad"; meter?: number | null; color?: string }) {
-  return (
-    <Link href={href} className="kpi dash-tile block" title={`${label}: ${value} · ${sub}`}>
-      <div className="text-xs text-muted">{label}</div>
-      <div className={`kpi-value ${tone === "bad" ? "text-bad-fg" : tone === "ok" ? "text-ok-fg" : ""}`}>{value}</div>
-      {meter !== undefined && <Meter value={meter ?? 0} color={color} size="sm" className="mt-1" />}
-      <div className="mt-0.5 truncate text-[11px] text-muted">{sub}</div>
-    </Link>
-  );
+function Tile({ href, label, value, sub, tone, meter, color }: { href?: string; label: string; value: string; sub: string; tone?: "ok" | "bad"; meter?: number | null; color?: string }) {
+  const body = <>
+    <div className="text-xs text-muted">{label}</div>
+    <div className={`kpi-value ${tone === "bad" ? "text-bad-fg" : tone === "ok" ? "text-ok-fg" : ""}`}>{value}</div>
+    {meter !== undefined && <Meter value={meter ?? 0} color={color} size="sm" className="mt-1" />}
+    <div className="mt-0.5 truncate text-[11px] text-muted">{sub}</div>
+  </>;
+  const title = `${label}: ${value} · ${sub}`;
+  return href ? <Link href={href} className="kpi dash-tile block" title={title}>{body}</Link> : <div className="kpi" title={title}>{body}</div>;
 }
 
 function Table({ head, caption, children }: { head: string[]; caption?: string; children: ReactNode }) {

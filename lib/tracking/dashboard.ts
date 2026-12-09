@@ -32,7 +32,7 @@ export interface DashLineView {
 }
 export interface DashStage { share: number | null; text: string }
 export interface DashHeat { line: DashLine; rows: { name: string; cells: (number | null)[] }[]; stages: string[] }
-export interface DashDelayed { mo: string; soi: string; line: string; planned: number; done: number; left: number; due: string; daysLate: number | null; achieved: number | null; product: string; why: string; open: string }
+export interface DashDelayed { key: DashLine; mo: string; soi: string; line: string; planned: number; done: number; left: number; due: string; daysLate: number | null; achieved: number | null; product: string; why: string; open: string }
 export interface DashView {
   month: string | null;
   lines: DashLineView[];
@@ -84,8 +84,9 @@ export function dashView(raw: DashRaw, month: string | null): DashView {
   for (let k = 0; k + 1 < d.length; k += 2) {
     const a = d[k], b = d[k + 1];
     if (!str(a[0]) || str(a[0]) === "No delayed MOs") continue;
+    const line = str(a[3]);
     delayed.push({
-      mo: str(a[0]), soi: str(a[1]), line: str(a[3]), planned: num(a[4]), done: num(a[5]), left: num(a[6]), due: str(a[7]),
+      key: line === "TX" ? "TX" : line === "MB" || /MB$/.test(line) ? "MB" : "LV", mo: str(a[0]), soi: str(a[1]), line: str(a[3]), planned: num(a[4]), done: num(a[5]), left: num(a[6]), due: str(a[7]),
       daysLate: typeof a[8] === "number" ? a[8] : null, achieved: share(a[9]), product: str(a[10]), why: str(b[0]), open: str(b[1]),
     });
   }

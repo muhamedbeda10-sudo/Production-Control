@@ -32,7 +32,7 @@ export default async function TrackerFindPage({
   // an order's own line, whatever the link named — as its trace opens; a
   // code's is the link's, else the line on screen
   // the orders are the Plan Tracker's own: the sheet's plans as the engine counts them (09-12)
-  const planned = await engineOrders();
+  const planned = await engineOrders().catch(() => []);
   const order = mo ? planned.find((o) => o.mo.toUpperCase() === mo.toUpperCase()) ?? null : null;
   // an SOI's orders, as the tracker's search finds them (its letters anywhere in the order's SOI)
   const ofSoi = soi ? planned.filter((o) => (o.soi ?? "").toLowerCase().includes(soi.toLowerCase())) : [];

@@ -34,7 +34,7 @@ export default async function TracePage({
   // an order's own line — an MO belongs to one, so a trace of it opens on the
   // right side from any screen; else the line the link named (a code, or an MO
   // only in the log); else the line on screen
-  const line: ProductLine = (mo ? (await engineOrders()).find((o) => o.mo.toUpperCase() === mo.toUpperCase())?.line ?? lineParam((await prisma.masterOrder.findUnique({ where: { mo }, select: { line: true } }))?.line) : null)
+  const line: ProductLine = (mo ? (await engineOrders().catch(() => [])).find((o) => o.mo.toUpperCase() === mo.toUpperCase())?.line ?? lineParam((await prisma.masterOrder.findUnique({ where: { mo }, select: { line: true } }))?.line) : null)
     ?? lineParam(sp.line)
     ?? await getActiveLine();
   // which tracker view the visitor came from — `plan` alone can't say, and the

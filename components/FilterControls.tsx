@@ -21,23 +21,22 @@ const subscribeFilters = (cb: () => void) => {
   };
 };
 
-/** A link may name filters in its address (the Dashboard's: ?month=December 2026, ?q=…): they are put into the
- *  page's saved filters once, and taken off the address so a refresh keeps what the person changed since. */
+/** A link may name filters in its address (the Dashboard's: ?month=December 2026, ?q=…). When it names any of
+ *  them, the page shows exactly what it names: each named filter takes its value and every other one listed is
+ *  cleared, so the rows match the figure the link came from. Done once; the filters leave the address, so a
+ *  refresh keeps what the person changed since. */
 export function useFiltersFromAddress(setters: Record<string, (v: string) => void>) {
   const done = useRef(false);
   useEffect(() => {
     if (done.current) return;
     done.current = true;
     const url = new URL(window.location.href);
-    let any = false;
+    if (!Object.keys(setters).some((k) => url.searchParams.has(k))) return;
     for (const [k, set] of Object.entries(setters)) {
-      const v = url.searchParams.get(k);
-      if (v === null) continue;
-      set(v);
+      set(url.searchParams.get(k) ?? "");
       url.searchParams.delete(k);
-      any = true;
     }
-    if (any) window.history.replaceState(window.history.state, "", url.toString());
+    window.history.replaceState(window.history.state, "", url.toString());
   }, [setters]);
 }
 

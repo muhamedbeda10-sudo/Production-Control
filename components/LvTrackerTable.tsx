@@ -148,7 +148,6 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
   const [status, setStatus] = useSavedFilter("lvtracker.status");
   const closedLoading = useClosedRows(status, hasClosed);
   const [month, setMonth] = useSavedFilter("lvtracker.month");
-  useFiltersFromAddress({ q: setQ, month: setMonth, status: setStatus, family: setFamily });
   // the plan's week of the month (the sheet's WEEK column)
   const [week, setWeek] = useSavedFilter("lvtracker.week");
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
@@ -233,6 +232,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
   );
   // the drawing & nesting filter: the orders whose BOM is at the picked mark
   const [prepSaved, setPrepFilter] = useSavedFilter("lvtracker.prep");
+  // a link that names filters (the Dashboard's) opens the sheet on exactly those
+  useFiltersFromAddress({ q: setQ, month: setMonth, status: setStatus, family: setFamily, product: setProduct, week: setWeek, stage: setStagePick, hideDone: setHideDone, prep: setPrepFilter });
   const prepFilter: BomPrepFilter = isBomPrepFilter(prepSaved) ? prepSaved : "";
   const prepCounts = useMemo(() => {
     const n: Record<BomPrepState, number> = { none: 0, drawing: 0, nesting: 0 };
@@ -836,7 +837,11 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
                         stage,
                       )}
                       {stage === "Punching" && noPress(`g|${bom}|press`, "Pressed part by part — open an order into its parts")}
-                      {stage === "Bending" && showWeld && weldCell(`g|${bom}|weld`, members.some((m) => m.state.weld !== undefined) ? sum((r) => r.state.weld ?? 0) : undefined, gReq, allHeld)}
+                      {stage === "Bending" && showWeld && (() => {
+                        // against the orders that have a Weld cell only: one without it is no welding owed
+                        const welded = members.filter((m) => m.state.weld !== undefined);
+                        return weldCell(`g|${bom}|weld`, welded.length ? welded.reduce((t, m) => t + m.state.weld!, 0) : undefined, welded.reduce((t, m) => t + m.state.required, 0), allHeld);
+                      })()}
                       </Fragment>
                     ))}
                     {showCloseout && closeoutCell(members, bom)}

@@ -105,7 +105,8 @@ export default async function TrackerPage({
   if (sp.view === "weekly") {
     // an unknown ?plan= falls back to this week's plan inside the loader
     // read-only: production is recorded on the monthly sheet
-    // the sheet's Weekly Plan tab (W31..), the engine's progress (audit fix 2, 09-12); the old plans when there are no inputs
+    // the sheet's Weekly Plan tab (W31..; ?plan= is its week number), the engine's progress (audit fix 2, 09-12); the old
+    // plans only when there are no inputs or the tab has no week
     const data = (await engineWeekly(Number(sp.plan) || null)) ?? (await getWeeklyPlanTracker(Number(sp.plan) || null, { closeout: sees.closeout }));
     const prepMarks = await bomPrepMarks("TR", data.days.flatMap((d) => d.rows.map((r) => r.bom))).catch(() => ({}));
     return (
