@@ -4,9 +4,9 @@
 # real build uses) + the operator's own programs where the build would reuse them (D174: nesting._patterns_first, the
 # rest after the programs by rectangles); the true-shape hybrid runs only on "Generate nesting". The four nesting methods (nest_modes.NEST_METHODS,
 # D080) are applied the same way the build applies them:
-#   operator    = unit-repeat kits (kit size K searched per block, D163; the mixed layout instead when it needs fewer sheets
-#                 with not more programs, D183), edge NR02 3 mm (D166), no pull-ahead
-#   repeat_fill = unit-repeat kits (the mixed layout instead when it needs fewer sheets with not more programs, D180), then
+#   operator    = unit-repeat kits (kit size K searched per block, D163; the mixed layout instead when it dominates the repeat,
+#                 D183 + D209), edge NR02 3 mm (D166), no pull-ahead
+#   repeat_fill = unit-repeat kits (the mixed layout instead when it dominates the repeat, D180 + D209), then
 #                 the free space of each sheet takes same material + thk + size pieces of the later days of the week: a model
 #                 already on that sheet first, then fillers (D167 / NR31); pulled pieces leave their own day (that day's
 #                 nest is reduced)

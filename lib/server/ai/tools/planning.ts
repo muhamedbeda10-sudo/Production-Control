@@ -1,8 +1,7 @@
 import "server-only";
 import { orderHref, trackerHref } from "@/lib/domain/links";
 import { withLine } from "@/lib/server/line";
-import { getMasterTracker } from "@/lib/server/masterTracker";
-import { getLvTracker } from "@/lib/server/lvTracker";
+import { screenRows } from "./tracker";
 import { canSeePath } from "@/lib/domain/tabs";
 import { TRACKER_STAGE_ORDER, filterLvTracker, filterMasterTracker, lvStageStats, masterProgress, summaryStage, trackerItemStats, trackerTotals, type TrackerFilters } from "@/lib/domain/trackerSummary";
 import { lvBottleneck, rowBottleneck } from "@/lib/domain/trackerView";
@@ -20,7 +19,7 @@ export const TRACKER_FILTER_SCHEMA: ObjectSchema = {
 interface Input { line?: "TR" | "LV"; usePageFilters?: boolean; filters?: TrackerFilters; detailLimit?: number }
 const onTracker = (mo: string, line: "TR" | "LV") => orderHref({ mo, line });
 
-export function trackerSummaryTool(loaders = { tr: getMasterTracker, lv: getLvTracker }): ReadTool<Input> {
+export function trackerSummaryTool(loaders = screenRows): ReadTool<Input> {
   return {
     kind: "read", cacheable: true, name: "get_tracker_summary", title: "Checking the production plan and priorities",
     description: "The monthly Plan Tracker's exact calculated totals, stage cards and progress bottlenecks for TR or LV. Uses the SAME filters and calculations as the screen, including OSP, excluded components and the core frame's shot blast. Use for plan summaries, totals, filtered orders and production-control priorities instead of re-creating completion with SQL. usePageFilters=true means the monthly tracker currently beside this chat; explicit filters override it. Totals cover ALL matching orders; attention is a bounded list, not the total. Bottlenecks describe progress, not proven causes of delay. No due-date forecast is included; use the worklists to investigate timing.",

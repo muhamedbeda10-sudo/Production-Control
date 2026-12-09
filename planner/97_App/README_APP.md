@@ -13,6 +13,7 @@ Local only: nothing is pushed to GitHub / Production-Control until Beda says so 
   changed alone, e.g. a git pull; export after app edits in the exact CSV format; same rows = in sync, line endings are
   not a change; a table changed in both places with different rows = conflict for Beda). CLI
   `tools/db_sync.py status|sync|export`. Tests `tests/test_db.py`, `tests/test_nesting.py`.
+- `tools/nest_bench/`: nesting bench, re-nests every operator CypNest program and compares sheets (read-only; see its README).
 - **UI** `web/` (Next.js static export, design + components from Beda's repo, read-only reference clone in
   `_ref/Production-Control`). Build: `tools\build_web.cmd` -> `web/out`, served by app.py at `/` (the v1 page in `static/` is shown only when `web/out` was never built; no second UI).
   Portable Node in `tools/node` (`tools/get_node.ps1`). Checks in `web/`: `npm run typecheck`, `npm run lint`, `npm test`

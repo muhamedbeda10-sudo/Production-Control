@@ -1,0 +1,80 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+
+// The assistant's read of the production report (Beda 09-12 card: the chat reads the new report): the tracking engine's
+// own numbers for a recorded day — the sheet's Tue 08-12-2026 (the figures lib/tracking/tracking.test.ts pins and the
+// 09-12 answer to Beda: 16 machines, Day 11,650 / Night 10,288 pcs, 29 delayed MOs) — through the screens' cached run,
+// stubbed here.
+
+const h = vi.hoisted(() => ({ report: vi.fn() }));
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/server/tracking", () => ({ reportFor: h.report }));
+vi.mock("@/lib/server/errors", () => ({ userMessage: (e: Error, what: string) => `Could not ${what}: ${e.message}` }));
+
+import type { User } from "@prisma/client";
+import { ENG, type TrackInputs } from "@/lib/tracking/engine";
+import { serialOf } from "@/lib/tracking/views";
+import type { ToolCtx } from "@/lib/server/ai/tools/types";
+import { getProductionReport, shownRows } from "@/lib/server/ai/tools/productionReport";
+
+const inp = (): TrackInputs => JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8"));
+const OUT = ENG.computeAll(inp());
+const RD = serialOf("2026-12-08")!;
+const ctx: ToolCtx = { user: { id: 1, name: "Sara", isAdmin: false, isOwner: false } as User, hidden: new Set(), now: new Date("2026-12-09T08:00:00Z"), todayISO: "2026-12-09", conversationId: 1 };
+const run = async (i: Parameters<typeof getProductionReport.run>[0]) => JSON.parse((await getProductionReport.run(i, ctx)).text);
+// a list over the tools' cut (result.ts) comes as { rows, more }
+const rows = (x: unknown): string[][] => (Array.isArray(x) ? x : rows((x as { rows: unknown }).rows)) as string[][];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.report.mockResolvedValue({ out: OUT, rd: RD, shift: { id: "full" }, days: [RD, RD - 1], inp: null, importedAt: new Date() });
+});
+
+describe("get_production_report", () => {
+  it("gives the dashboard by default: each line's plan to date and the report day, as the engine computed them", async () => {
+    const r = await run({});
+    expect(h.report).toHaveBeenCalledWith(null, null);
+    expect(Object.keys(r).sort()).toEqual(["dashboard", "day", "recordedDays", "shift"]);
+    expect(r).toMatchObject({ day: "2026-12-08", shift: "full", recordedDays: ["2026-12-08", "2026-12-07"] });
+    expect(r.dashboard.lines.map((l: { line: string; plannedUnits: number }) => [l.line, l.plannedUnits])).toEqual([
+      ["Transformers", 1359], ["LV panels (USS / PSS)", 254], ["Meter boxes", 12000],
+    ]);
+    // the TX tile of the sheet: 796 done, 563 remaining, 67 %, 29 delayed MOs
+    expect(r.dashboard.lines[0]).toMatchObject({ doneUnits: 796, remainingUnits: 563, achievement: "67%", delayedMos: 29 });
+    expect(r.dashboard.reportDay).toMatchObject({ machinesWorked: 16, logEntries: 246, stages: { Cutting: { pieces: 7699, day: 5140, night: 2559 } } });
+  });
+
+  it("gives the delayed MOs, machines and departments as their screens' rows", async () => {
+    const r = await run({ parts: ["delayed", "machines", "departments"] });
+    expect(r.delayed.count).toBe(29);
+    expect(r.delayed.rows.more).toBeGreaterThan(0);                    // a long list says how many rows were cut
+    expect(rows(r.delayed)[1][1]).toBe("PF01/MO/48034-001");          // the MO cell's link is its text
+    expect(r.machines.title).toContain("Day 11650 pcs");
+    expect(rows(r.departments)[2]).toEqual(expect.arrayContaining(["Cutting", "21 units + 54 pcs"]));
+  });
+
+  it("reads the day and shift asked", async () => {
+    await run({ date: "2026-12-08", shift: "night" });
+    expect(h.report).toHaveBeenCalledWith("2026-12-08", "night");
+  });
+
+  it("says when the day asked is not recorded (the newest recorded day comes back)", async () => {
+    expect((await run({ date: "2026-12-01" })).note).toContain("2026-12-01 is not a recorded day");
+    expect((await run({ date: "2026-12-08" })).note).toBeUndefined();
+  });
+
+  it("says so when nothing is recorded yet, and a failure in words", async () => {
+    h.report.mockResolvedValue(null);
+    expect((await getProductionReport.run({}, ctx)).text).toBe("No production is recorded in the app yet.");
+    h.report.mockRejectedValue(new Error("engine down"));
+    expect(await getProductionReport.run({}, ctx)).toEqual({ ok: false, text: "Could not read the production report: engine down" });
+  });
+});
+
+describe("the report's cells", () => {
+  it("as the screen shows them: a link is its text, trailing blanks and blank rows go", () => {
+    expect(shownRows([["D", '=HYPERLINK("#gid=900119&range=B4:L76", "21 units + 54 pcs")', "", ""], ["", ""], ["S", 1500]])).toEqual([["D", "21 units + 54 pcs"], ["S", "1,500"]]);
+  });
+});

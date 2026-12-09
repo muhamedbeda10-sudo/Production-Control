@@ -22,7 +22,7 @@ export const AI_GUIDE_TOPICS: Readonly<Record<Exclude<AiDomain, "core">, string>
   planner:
     "the cutting planner: its plan methods and nesting methods, comparing them on the week's demand and picking the best, a week plan and one day of it, what-ifs (urgent order, machine down, material shortage), built plans, their capacity, nesting and actual cuts, the backlog",
   floor:
-    "the Floor's worklists and where each stage is recorded, machine stops, the data guard, shifts and workers",
+    "production (what was made per day, shift, machine and department, done against the plans, the delayed MOs), the Floor's worklists and where each stage is recorded, machine stops, the data guard, shifts and workers",
   material:
     "steel and the nesting (MATERIAL) sheet, its history, an MO's material, the Closing page (what waits to be closed on the ERP, kept by hand)",
 };
