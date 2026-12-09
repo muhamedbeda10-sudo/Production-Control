@@ -23,6 +23,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "lib/server/ai/schemaText.generated.ts",
+    // the planner (Python + its own Next.js screens) has its own tooling
+    "planner/**",
   ]),
 ]);
 

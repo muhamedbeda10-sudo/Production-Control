@@ -1,5 +1,5 @@
 // The Planning section: the cutting-plan app (the planning engine and its
-// screens, repo planning-) runs beside Production-Control on the same server
+// screens, this repo's planner/ folder) runs beside Production-Control on the same server
 // and is opened under this app's own address, /planning/. The server's router
 // sends /planning/* to it only after this app says the person may: it asks
 // GET /api/auth/forward with the person's cookie (forward auth), so the one

@@ -13,7 +13,7 @@ name: CI
 # GitHub makes when it merges one — "Title (#123)", committed by web-flow, the
 # code that PR already passed — is not checked again on master. Anything else
 # pushed to master still is. Drafts are not checked, nor a push to master that
-# changes Markdown alone.
+# changes Markdown alone or only planner/ (planner-image.yml checks that).
 #
 # Work goes to the `dev` branch until the one final merge (Beda, 03-12): CI
 # runs only on master and on PRs into master — nothing on dev, so the work in
@@ -21,7 +21,7 @@ name: CI
 on:
   push:
     branches: [master]
-    paths-ignore: ["**/*.md"]
+    paths-ignore: ["**/*.md", "planner/**"]
   pull_request:
     branches: [master]
     types: [opened, synchronize, reopened, ready_for_review]

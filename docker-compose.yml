@@ -1,12 +1,11 @@
 # The whole app on one computer (a local trial, Windows / Mac / Linux with
 # Docker Desktop): Production-Control, its PostgreSQL and the planning app
-# (Planning, repo planning-) — one address, http://localhost:3000, one sign-in.
+# (Planning, the planner/ folder) — one address, http://localhost:3000, one sign-in.
 #
 #   docker compose up -d --build
 #   (start-local.bat is the same without Docker, on Windows — DEPLOY.md)
 #
-# The planning app is built from the planning- repo cloned NEXT TO this one
-# (..\planning-). It has no port of its own: it is reached only through
+# The planning app is built from this repo's planner/ folder. It has no port of its own: it is reached only through
 # http://localhost:3000/planning/, after this app's sign-in (app/planning).
 # Everything kept lives in Docker volumes (atc_db, atc_uploads, atc_planner_*),
 # so a restart or a rebuild keeps the data. LOCAL ONLY: the secrets below are
@@ -31,7 +30,7 @@ services:
 
   planner:
     build:
-      context: ../planning-
+      context: ./planner
     restart: unless-stopped
     environment:
       # the planner reads the app's machines and week's plan with this key

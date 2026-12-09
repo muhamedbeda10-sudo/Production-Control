@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* the planner folder has its own screens and styles */
+@source not "../planner";
 
 /* Arabian Transformers Co. (ATC) brand palette
    green #1a8150 · gray #717171 · clean white surfaces */

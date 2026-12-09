@@ -1,0 +1,110 @@
+name: Planner image
+
+# Builds the planner (planner/Dockerfile: Python + LibreOffice Calc +
+# Nestbolt built from source) on GitHub and pushes it to GHCR, so the server only pulls it
+# (the app does the same in deploy.yml). The planner came into this repo's planner/
+# folder on 09-12 (D206, was the Planning- repo); it is built only when planner/
+# changes, and the app image only when the rest changes.
+# A pull request into master that touches planner/ builds and checks the image without pushing it;
+# nothing runs for dev (CLAUDE.md): to check the image of a dev branch, run this workflow by hand
+# on it (Actions -> Planner image -> Run workflow), which also builds without pushing.
+#   ghcr.io/muhamedbeda10-sudo/atc-planner:latest  newest build of master
+#   ghcr.io/muhamedbeda10-sudo/atc-planner:<sha>   one per commit (roll back)
+# Before the first push from this repo the package needs one GitHub setting: DEPLOY.md (Planning).
+# On the server it runs beside atc-app, port 8765 inside the network only,
+# with PLANNING_SHARED_KEY (same on both) and ATC_APP_URL=http://<atc-app>:3000;
+# volumes /app/97_App/data, /app/90_Plans, /app/98_Backup.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "planner/**"
+      - "!planner/**/*.md"
+      - .github/workflows/planner-image.yml
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "planner/**"
+      - "!planner/**/*.md"
+      - .github/workflows/planner-image.yml
+  workflow_dispatch:
+
+concurrency:
+  group: planner-image-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/muhamedbeda10-sudo/atc-planner
+
+jobs:
+  image:
+    name: Build and push the planner image
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # the Rust build of Nestbolt + LibreOffice fill the runner's disk ("No space left on device"):
+      # drop the preinstalled SDKs this job never uses
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # built into the runner's Docker first, pushed only after the checks below pass
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: ./planner
+          load: true
+          provenance: false
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+
+      - name: Check Nestbolt runs and the planner answers its health check
+        run: |
+          docker run --rm --entrypoint sh "$IMAGE:${{ github.sha }}" -c 'n=/app/97_App/engine/nestbolt/nestbolt; $n --version || $n --help > /dev/null'
+          docker run -d --name planner "$IMAGE:${{ github.sha }}"
+          for i in $(seq 1 60); do
+            if docker exec planner python /app/healthcheck.py; then echo "planner answers"; exit 0; fi
+            sleep 2
+          done
+          docker logs planner; exit 1
+
+      - name: Planner tests (app, plan build, scheduler) inside the image
+        run: |
+          docker run --rm --entrypoint sh "$IMAGE:${{ github.sha }}" -c '
+            pip install -q pytest && cd /app/97_App &&
+            python -m pytest -q tests && python -m pytest -q engine/plan_build/tests && python -m pytest -q engine/scheduler/tests'
+
+      - name: Push
+        if: github.ref == 'refs/heads/master'
+        run: |
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:latest"
+
+      - name: Remove old images
+        if: github.ref == 'refs/heads/master'
+        uses: actions/delete-package-versions@v5
+        continue-on-error: true
+        with:
+          package-name: atc-planner
+          package-type: container
+          min-versions-to-keep: 10
