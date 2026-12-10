@@ -17,7 +17,7 @@ const UI = [
   { selector: "JSXOpeningElement[name.name='select']", message: "Use FilterSelect (a filter) or Select (a form field, components/primitives.tsx), not a native <select> (docs/design-system.md)." },
   { selector: "CallExpression[callee.name='confirm'][arguments.0.type=/^(Literal|TemplateLiteral)$/], CallExpression[callee.object.name='window'][callee.property.name='confirm']", message: "Use useConfirm (components/dialogs.tsx), never the browser's confirm() (docs/design-system.md)." },
   { selector: "JSXAttribute[name.name='role']:matches([value.value='dialog'], [value.expression.value='dialog'])", message: "Use Modal (components/Modal.tsx) for a dialog (docs/design-system.md)." },
-  { selector: "JSXOpeningElement[name.name='input'] > JSXAttribute[name.name='type']:matches([value.value=/^(date|datetime-local|month|week)$/], [value.expression.value=/^(date|datetime-local|month|week)$/])", message: "Use DateSlicer for a day or period, not a native date input (docs/design-system.md)." },
+  { selector: "JSXOpeningElement[name.name='input'] > JSXAttribute[name.name='type']:matches([value.value=/^(date|datetime-local|month|week)$/], [value.expression.value=/^(date|datetime-local|month|week)$/])", message: "Use DateSlicer in a bar, DateInput (components/primitives.tsx) in a form, not a native date input (docs/design-system.md)." },
 ];
 const layers = (...patterns) => ["warn", { patterns }];
 const NO_PRISMA = { group: ["@prisma/client", "@/lib/db"], allowTypeImports: true, message: "Screens read data through lib/server and server actions, never Prisma." };

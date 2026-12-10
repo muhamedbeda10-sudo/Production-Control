@@ -16,7 +16,6 @@
     "components/CloseoutClient.tsx": 1,
     "components/DateSlicer.tsx": 1,
     "components/PlanImport.tsx": 1,
-    "components/RecordingLog.tsx": 1,
     "components/report/ReportIntake.tsx": 2,
     "components/ShiftDowntime.tsx": 1,
     "components/ShiftHistory.tsx": 3
@@ -82,7 +81,6 @@
     "components/ClosingWaits.tsx": 1,
     "components/EngineAttendance.tsx": 1,
     "components/NoProductionTicks.tsx": 1,
-    "components/RecordingLog.tsx": 4,
     "components/report/PlanUpload.tsx": 2,
     "components/report/ReportIntake.tsx": 2,
     "components/RowMaterialQty.tsx": 1

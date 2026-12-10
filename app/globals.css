@@ -1234,7 +1234,7 @@ html.dt-maxed, html.dt-maxed body { overflow: hidden; }
    row pinned — one scroll, not the table's own inside the popup's, and what
    is above it (tabs, counts, toggles) stays in view. On a very short screen
    the table would be left no room: the body scrolls as one there instead. */
-.modal-body > div.overflow-x-auto:has(> table) { max-height: none; }
+.modal-body div.overflow-x-auto:has(> table) { max-height: none; }
 @media (min-height: 32rem) {
   .modal-body:has(> div.overflow-x-auto > table) { display: flex; flex-direction: column; }
   .modal-body > div.overflow-x-auto:has(> table) { flex: 0 1 auto; min-height: 0; }
@@ -3435,7 +3435,6 @@ html.dark .logo-on-dark { display: block; }
 .log-table tr.log-voided td { color: var(--muted); }
 .log-table tr.log-voided td:not(:last-child) > :not(.log-void-note), .log-table tr.log-voided td:not(:last-child):not(:has(*)) { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--bad-fg) 60%, transparent); }
 .log-void-note { margin-top: 2px; font-size: 11px; color: var(--bad-fg); text-decoration: none; white-space: normal; }
-.log-empty { padding: 28px 12px !important; color: var(--muted); text-align: center; }
 .log-file { display: inline-flex; align-items: center; gap: 4px; max-width: 14rem; color: var(--brand-ink); font-weight: 600; font-size: var(--fs-sm); }
 .log-file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.log-file:hover > span { text-decoration: underline; }

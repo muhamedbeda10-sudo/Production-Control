@@ -25,7 +25,7 @@ describe("UI kit only (docs/design-system.md)", () => {
   check("unframed-table", TSX, (f) => (/\bTableFrame\b/.test(code(f)) ? 0 : (code(f).match(/<table\b/g) ?? []).length), "Wrap a table in TableFrame (components/DataTable.tsx).");
   check("native-confirm", APP, CONFIRM, "Use useConfirm (components/dialogs.tsx), never the browser's confirm().");
   check("role-dialog", APP, /role=\{?["']dialog["']/g, "Use Modal (components/Modal.tsx) for a dialog.");
-  check("native-date-input", APP, /type=\{?["'](?:date|datetime-local|month|week)["']/g, "Use DateSlicer for a day or period.");
+  check("native-date-input", APP, /type=\{?["'](?:date|datetime-local|month|week)["']/g, "Use DateSlicer in a bar, DateInput (components/primitives.tsx) in a form.");
   check("text-px", TSX, /\btext-\[\d+(?:\.\d+)?px\]/g, "Use the type scale, not text-[Npx].");
   check("palette-class", TSX, PALETTE, "Use a semantic colour token, not a Tailwind palette class.");
   check("hex-in-code", APP, HEX, "Use a colour token (app/globals.css), not a hex colour.");
