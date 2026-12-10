@@ -2,7 +2,8 @@
 // speed, with the new logic inside"). The screens are the old ones (components/MasterTrackerTable.tsx,
 // LvTrackerTable.tsx); their numbers are the engine's plan tabs (TX / MB / LV), so the Plan Tracker and every report
 // screen show one count. Pure: the engine's inputs and result in, the old rows out.
-import { ENG, type Cell, type TrackInputs, type TrackOutput } from "./engine";
+import type { Cell, TrackInputs, TrackOutput } from "./engine";
+import { planCols } from "./plans";
 import { isoOf } from "./views";
 import { TYPED_NOTE } from "./intake";
 import { ITEMS, type Item } from "@/lib/domain/constants";
@@ -32,7 +33,7 @@ export function monthName(c: Cell | undefined): string | null {
 
 /** Each order row of a plan tab with its engine values: [the typed row, its done cells, Planned / Done / Remaining / Achievement, status]. */
 function planOrders(inp: TrackInputs, out: TrackOutput, line: "TX" | "MB" | "LV") {
-  const P = ENG.PLAN[line] as unknown as PlanCols, src = inp.plans[line] ?? [], po = out.plans?.[line] ?? {};
+  const P = planCols<PlanCols>(inp, out, line), src = inp.plans[line] ?? [], po = out.plans?.[line] ?? {};
   const rows: { r: Cell[]; done: Cell[]; sum: Cell[]; status: string }[] = [];
   for (let i = 0; i < Math.max(0, P.lastData - 3); i++) {
     const r = src[3 + i] ?? [];

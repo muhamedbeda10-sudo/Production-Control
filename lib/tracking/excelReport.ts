@@ -9,11 +9,11 @@
 import JSZip from "jszip";
 import { ENG, type Cell, type Grid, type TrackInputs, type TrackOutput } from "./engine";
 import { SHIFTS, dayText } from "./views";
+import { planCols } from "./plans";
 import { XSheet, cellText, colName, colNum, sharedStrings, textXml, unesc, type XCell } from "./xlsxSheet";
 
 type Dash = { top: Cell; blocks: [number, number, Grid][]; raw?: unknown };
 const E = ENG as unknown as {
-  PLAN: Record<"TX" | "MB" | "LV", Record<string, number>>;
   PCS_GID: number; DET_GID: number; SRC_GID: number;
   monthLabel(d: number): string;
   monthDash(raws: { rd: number; raw: unknown }[], label: string): Dash | null;
@@ -325,7 +325,7 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
   for (const line of ["TX", "MB", "LV"] as const) {
     const tab = `${line} Plan`;
     if (!book.has(tab)) continue;
-    const s = await book.sheet(tab), P: Record<string, number> = newest.PLAN?.[line] ?? E.PLAN[line], po = newest.plans?.[line] ?? {}, pl = newest.planLinks?.[line] ?? {};
+    const s = await book.sheet(tab), P = planCols<Record<string, number>>(d.inp, newest, line), po =newest.plans?.[line] ?? {}, pl = newest.planLinks?.[line] ?? {};
     const src = d.inp.plans[line] ?? [], fresh = alignPlan(book, s, P);
     const typed = (r: number, row: Cell[] | undefined) => {
       if (fresh.has(r)) { s.row(r).attrs = s.rows.get(4)?.attrs ?? ""; for (const c of s.rows.get(4)?.cells.keys() ?? []) put(s, r, c, "", s.styleAt(4, c)); }
