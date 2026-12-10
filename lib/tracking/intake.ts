@@ -5,7 +5,7 @@
 // app/api/report/read/route.ts; the record is app/report/intakeActions.ts.
 import type { Cell, TrackInputs } from "./engine";
 import { cellNumber } from "./cells";
-import { isoOf, serialOf } from "./views";
+import { isoOf, serialOf } from "./days";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
 import { ATTENDANCE_TIME } from "@/lib/domain/shifts";
 

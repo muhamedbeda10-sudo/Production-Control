@@ -5,7 +5,7 @@ import { ENG, type TrackInputs } from "./engine";
 import { trTrackerRows } from "./oldTracker";
 import { cutLogRows, lineCuts, partNamesOf, partNumbers, placementsOf, type CutLine, type CutLogRow, type LineCutsCtx } from "./cutPlanFeed";
 import { completeUnits } from "@/lib/domain/cutPlan";
-import { serialOf } from "./views";
+import { serialOf } from "./days";
 
 // The Machine plan ticked by the cutting papers (owner 10-12): each plan line's pieces from the engine's Log.
 

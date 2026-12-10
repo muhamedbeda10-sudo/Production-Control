@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { getActiveLine, ledgerItemWhere } from "./line";
 import type { MasterTrackerRow } from "./masterTracker";
 import { engineTraceLines, engineTracker } from "./tracking";
-import { isoOf } from "@/lib/tracking/views";
+import { isoOf } from "@/lib/tracking/days";
 import type { TraceEntry } from "@/lib/tracking/placedLog";
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import { groupKey } from "@/lib/domain/bom";
@@ -154,7 +154,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     prisma.queueNote.findMany({ where: scope, orderBy: { createdAt: "asc" } }),
     prisma.returnEntry.findMany({ where: scope, orderBy: { date: "asc" } }),
     // the Plan Tracker's own rows: the sheet's plans counted by the engine (09-12); the old registry only before it
-    // a failed run is an error on the page, never the emptied old registry shown as zeros (D229)
+    // a failed run is an error on the page, never the emptied old registry shown as zeros (D230)
     engineTracker().then((t) => t?.tr ?? []),
   ]);
 

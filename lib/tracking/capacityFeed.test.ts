@@ -5,7 +5,7 @@ import { ENG, type Cell, type TrackInputs } from "./engine";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
 import { commonKvaOf, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "./capacityFeed";
 import { lvOrderDemand, trOrderDemands } from "@/lib/domain/capacity";
-import { serialOf } from "./views";
+import { serialOf } from "./days";
 
 // Capacity on the engine (owner 10-12): its demand is the Plan Tracker's orders and figures, its measured man-hours the
 // engine's attendance rows. Checked on the shipped inputs.

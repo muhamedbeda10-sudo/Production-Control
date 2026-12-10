@@ -1,6 +1,6 @@
 // The report as an Excel file: the same file the planning sheet made (Code.gs makeReportFile_ + Excel.gs, Beda 09-12
 // 13:07 'a report out of the app, the same form, as Excel'; the button sits on the Dashboard only, card 13:37).
-// The file is the sheet's own export (data/tracking/report-template.xlsx, scripts/tracking-report-template.mjs) with the
+// The file is the sheet's own export, cleaned once (data/tracking/report-template.xlsx; its maker script is gone, H5 S7) with the
 // app's numbers written in: the same tabs, look, charts and pickers. As on the sheet, the report tabs are INDEX formulas
 // over a hidden store ('Report Rows' + 'Report Index') holding every recorded day of the report month x every shift, plus
 // the month's Dashboard, so the day / shift / month pickers work in Excel with nothing running (rsFormula_, xlStore_).
@@ -8,7 +8,7 @@
 // The xlsx XML is edited in place (lib/tracking/xlsxSheet.ts): a library that rewrites the file would drop its charts.
 import JSZip from "jszip";
 import { ENG, type Cell, type Dash, type DashRaw, type DayRaw, type Grid, type PlanCols, type TrackInputs, type TrackOutput } from "./engine";
-import { SHIFTS, dayText } from "./views";
+import { SHIFTS, dayText } from "./days";
 import { XSheet, cellText, colName, colNum, sharedStrings, textXml, unesc, type XCell } from "./xlsxSheet";
 
 /** 'Dec-2026': the month a day belongs to (the engine's). */

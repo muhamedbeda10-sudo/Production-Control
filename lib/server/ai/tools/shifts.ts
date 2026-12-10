@@ -1,7 +1,7 @@
 import "server-only";
 import { engineShifts } from "@/lib/server/tracking";
 import { getShiftHours } from "@/lib/server/data";
-import { attendanceHours } from "@/lib/domain/shifts";
+import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import { type ReadTool } from "./types";
 
 // The day's ATTENDANCE for the assistant, read-only: each department's

@@ -10,7 +10,7 @@ import {
 import { canSeePath } from "@/lib/domain/tabs";
 import { planWeekNumbers } from "@/lib/domain/planWeek";
 import { commonKvaOf, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "@/lib/tracking/capacityFeed";
-import { serialOf } from "@/lib/tracking/views";
+import { serialOf } from "@/lib/tracking/days";
 import { getCurrentUser, hiddenTabsOf } from "./auth";
 import { getSettings, getShiftHours } from "./data";
 import { planningKeyOk } from "./planningKey";

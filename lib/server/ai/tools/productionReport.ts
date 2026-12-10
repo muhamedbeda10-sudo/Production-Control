@@ -1,6 +1,6 @@
 import "server-only";
 import { reportFor } from "@/lib/server/tracking";
-import { isoOf, serialOf, SHIFTS } from "@/lib/tracking/views";
+import { isoOf, serialOf, SHIFTS } from "@/lib/tracking/days";
 import type { TrackOutput } from "@/lib/tracking/engine";
 import { PARTS, reportParts, type Part } from "@/lib/tracking/aiReport";
 import { guarded, json } from "./result";

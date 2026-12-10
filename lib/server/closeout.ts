@@ -10,7 +10,7 @@ import { MIRROR_STATUS, mirrorFgCode, sameProduct } from "@/lib/domain/closeoutM
 import { hasMaterialPart } from "@/lib/domain/moMaterial";
 import { engineOrders, engineTracker, engineTrackerBefore } from "@/lib/server/tracking";
 import { CLOSING_FROM, closingKey, closingWaits, finishedOf, type ClosingWait, type Finished } from "@/lib/tracking/closingFeed";
-import { serialOf } from "@/lib/tracking/views";
+import { serialOf } from "@/lib/tracking/days";
 
 /** Every row not closed on the ERP yet — the Done words in any case (statusTone). */
 const NOT_DONE = { NOT: { OR: STATUS_TONE_WORDS.ok.map((w) => ({ status: { equals: w, mode: "insensitive" as const } })) } };

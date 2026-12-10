@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEPT_CENTRES, ROSTER_DEPTS, ROSTER_DEPT_LINE, isRosterDept, machineWorkCentre, SHIFTS, otherShift, shiftCodeOr, isShiftCode, attendanceHours } from "./shifts";
+import { DEPT_CENTRES, ROSTER_DEPTS, ROSTER_DEPT_LINE, isRosterDept, machineWorkCentre, SHIFTS, otherShift, shiftCodeOr, isShiftCode } from "./shifts";
 
 describe("the plant's shape", () => {
   it("runs 8 base hours on both shifts after each break", () => {
@@ -42,9 +42,3 @@ describe("work centres", () => {
   });
 });
 
-describe("attendanceHours", () => {
-  it("is the present × the day shift plus the overtime people × the overtime period", () => {
-    expect(attendanceHours({ present: 35, overtime: 20 }, 8, 3)).toEqual({ hours: 340, overtimeHours: 60 });
-    expect(attendanceHours({ present: 0, overtime: 0 }, 8, 3)).toEqual({ hours: 0, overtimeHours: 0 });
-  });
-});

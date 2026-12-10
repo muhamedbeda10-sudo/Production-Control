@@ -77,3 +77,15 @@ _Avoid_: layout (alone: a sheet's layout is a **Cutting program**), draft (the d
 **Order line**:
 One model + SO + MO of the demand, with its open units of CF / TC / TN / CB.
 _Avoid_: row, order (alone)
+
+**Number lock**:
+The fingerprint of every figure the tracking engine works out, for every recorded day x shift of an inputs set (`lib/tracking/numberLock.ts`). A refactor keeps it identical; a rule change takes it again, in its own PR with its decision row (D225).
+_Avoid_: snapshot, golden file
+
+**Screen lock**:
+The fingerprint of the rows every tracking screen gets from the engine on every recorded day (`lib/tracking/screenLock.ts`); the **Excel lock** is the same for every part of the report file (`lib/tracking/excelLock.ts`).
+_Avoid_: UI snapshot
+
+**Consistency check**:
+One of the engine's 12 checks that the same number is the same wherever it shows (the sheet's Rules tab): `out.result.checks`, a test on every fixture day x shift, logged as an error on the server's warm-up when one fails.
+_Avoid_: rule check (a rule is a decision), self check

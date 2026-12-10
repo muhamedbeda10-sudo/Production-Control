@@ -6,7 +6,7 @@ import { lvItemLabel } from "@/lib/domain/meterBox";
 import { ledgerItemWhere } from "./line";
 import type { LvTrackerRow } from "./lvTracker";
 import { engineTraceLines, engineTracker } from "./tracking";
-import { isoOf } from "@/lib/tracking/views";
+import { isoOf } from "@/lib/tracking/days";
 
 // The trace of one LV panel order (MO) or one panel code (BoM) — the
 // panels' side of /trace. A transformer's trace is a pipeline of six
@@ -49,7 +49,7 @@ export async function getLvTrace(scopeIn: { mo?: string; bom?: string }): Promis
 
   const [tracker, handover] = await Promise.all([
     // the Plan Tracker's own rows: the sheet's MB + LV plans counted by the engine (09-12); the old registry only before it
-    // a failed run is an error on the page, never the emptied old registry shown as zeros (D229)
+    // a failed run is an error on the page, never the emptied old registry shown as zeros (D230)
     engineTracker().then((t) => t?.lv ?? []),
     prisma.handoverEntry.findMany({
       where: { ...(isMo ? { mo } : { bom }), ...ledgerItemWhere("LV") },

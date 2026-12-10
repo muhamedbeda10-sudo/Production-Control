@@ -15,7 +15,7 @@ export type TrackOutput = ReturnType<typeof computeAll>;
 export type { Cell, Grid, Row } from "./values";
 export type { TrackInputs } from "./types";
 export type { PlanCols } from "./layout";
-export type { AreaAttendance, BoxOrderLine, DashboardResult, DashScope, DashToday, LogCheck, OrderFigures, PlanCell, PlanOrderLine, PlanPart, TrackingResult, TxOrderLine } from "./result";
+export type { AreaAttendance, BoxOrderLine, DashboardResult, DashScope, DashToday, LogCheck, OrderFigures, PlanCell, RuleCheck, PlanOrderLine, PlanPart, TrackingResult, TxOrderLine } from "./result";
 export type { DeptAttendance } from "./report/att";
 export { LOG_COLS, TX_PART, attendanceRecords, logLines, productionRecords, weeklyPlanLines, type LogLine, type PlanStage, type ProductionRecord, type WeeklyPlanLine } from "./inputs/tables";
 export type { ExpectedPaper, PaperGaps, PaperSlot, StageBelow } from "./types";

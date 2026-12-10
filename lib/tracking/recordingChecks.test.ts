@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
 import { voidedCells } from "./inputs";
 import { overPlanOf } from "./paperChecks";
-import { serialOf } from "./views";
+import { serialOf } from "./days";
 import {
   attCells, attDraftOf, attIssues, cleanRead, dayBefore, flagStops, intakeVocab, logCells, logDraftOf, logIssues, paperFlags, shiftDay, shiftStarted,
   typedAttIssue, PAPER_AGAIN, type AttDraft, type LogDraft,

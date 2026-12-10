@@ -22,7 +22,7 @@ import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tra
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { attEntries, fixedFields, fixedLogCells, logEntries, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDates, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
-import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
+import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/days";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
@@ -486,9 +486,15 @@ function warmRecentDays(held: Held) {
 }
 
 /** Loads the inputs and makes the newest day's run, which every screen opens on (app/api/tracking/warm: the server's
- *  start, so the first screen opened after a deploy does not wait for it). */
+ *  start, so the first screen opened after a deploy does not wait for it; and after every write). The engine's own
+ *  consistency checks of that run are logged as an error when one fails (H5 S5; no screen for it yet). */
 export async function warmTracking(): Promise<void> {
   await engineTracker().catch(() => null);
+  const held = await inputsInForce().catch(() => null), rd = held?.days[0];
+  if (!held || rd === undefined) return;
+  const out = await runOf(held, { rd, shift: WHOLE_DAY }).out.catch(() => null);
+  const failed = out?.result.checks.filter((c) => !c.ok) ?? [];
+  if (failed.length) console.error(`tracking ${isoOf(rd)}: ${failed.length} of the engine's consistency checks failed: ${failed.map((c) => `${c.name} (${c.what})`).join("; ")}`);
 }
 
 // ---------- the TX monthly plan file into the plan list (Beda 09-12 18:01, D219) ----------

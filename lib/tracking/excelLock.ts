@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import JSZip from "jszip";
 import { ENG, type TrackInputs, type TrackOutput } from "./engine";
 import { bookRun, monthLabel, reportBook, type BookRun } from "./excelReport";
-import { SHIFTS } from "./views";
+import { SHIFTS } from "./days";
 
 /** `parts["<day serial>|<part of the file>"]` = sha256 (hex) of its bytes. */
 export interface ExcelLock { days: number[]; parts: Record<string, string> }

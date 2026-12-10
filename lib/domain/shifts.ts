@@ -124,9 +124,3 @@ export const ATTENDANCE_TIME: Record<Exclude<Attendance, "absent">, string> = { 
  *  label, anything else (a machine's own) as it is. */
 export const rosterDeptName = (d: string): string => (isRosterDept(d) ? WORKER_DEPT_LABEL[d] : d);
 
-/** A department's man-hours of the day: the present on the day shift, and
- *  the overtime — the people who stayed, each the overtime period of Settings. */
-export function attendanceHours(a: { present: number; overtime: number }, shiftH: number, overtimeH: number): { hours: number; overtimeHours: number } {
-  const ot = a.overtime * overtimeH;
-  return { hours: Math.round((a.present * shiftH + ot) * 10) / 10, overtimeHours: Math.round(ot * 10) / 10 };
-}

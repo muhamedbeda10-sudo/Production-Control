@@ -3,7 +3,7 @@ import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import { SHEET_ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import type { WeeklyPlanCell, WeeklyPlanDay, WeeklyPlanMoRow, WeeklyPlanRow, WeeklyPlanTracker, WeeklyStage } from "@/lib/domain/weeklyPlanView";
 import { formatDate } from "@/lib/domain/format";
-import { isoOf } from "./views";
+import { isoOf } from "./days";
 
 // The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (audit fix 2, 09-12): the old screen
 // (components/WeeklyPlanTrackerTable.tsx) on the engine's inputs — the Weekly Plan lines (weeklyPlanLines(inp.weekly)):

@@ -12,7 +12,7 @@ import {
   type PlannerPlan,
 } from "@/lib/domain/cutPlan";
 import { cutLogRows, lineCuts, partNamesOf, type CutLine, type CutLogRow, type LineCutsCtx } from "@/lib/tracking/cutPlanFeed";
-import { serialOf } from "@/lib/tracking/views";
+import { serialOf } from "@/lib/tracking/days";
 
 // The machine plan (lib/domain/cutPlan.ts): the planner's accepted plans
 // brought in line by line onto the plant's machines (Machine.planCode), each

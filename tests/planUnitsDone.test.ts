@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { serialOf } from "@/lib/tracking/views";
+import { serialOf } from "@/lib/tracking/days";
 
 // What plans' own lines make complete (lib/server/cutPlan.ts planUnitsDone):
 // the planner's actual cuts for each plan, asked by its plan ids in one call —

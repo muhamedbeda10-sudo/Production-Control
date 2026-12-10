@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { ATT_ROSTER, attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, monthName, sheetOrderRows, trTrackerRows, txShotPlacement, TX_ITEM } from "./oldTracker";
-import { isoOf } from "./views";
-import { planTable } from "./plans";
+import { isoOf } from "./days";
 
 // The old Plan Tracker filled by the engine (Beda 09-12 15:29): every order of the plans, with the plan's own numbers.
 const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
@@ -13,15 +12,15 @@ const out = ENG.computeAll({ ...inp, rd, shift: "Shift: Day + Night" });
 
 describe("old Plan Tracker rows from the engine", () => {
   it("transformers: one row per TX plan order, its components' stages and Done as the plan counts them", () => {
-    const rows = trTrackerRows(out), plan = planTable(inp, out, "TX");
-    expect(rows).toHaveLength(plan.rows.length);
+    const rows = trTrackerRows(out), plan = out.result.plans.TX;
+    expect(rows).toHaveLength(plan.length);
     const r = rows.find((x) => x.mo === "PF01/MO/49333")!;
     expect(r).toMatchObject({ bom: "12015E13M15", soi: "S01328-25", required: 6, complete: 6, remaining: 0, status: "closed", months: ["November 2026"], urgent: true });
     expect(r.items.CF).toMatchObject({ osp: 6, cut: 0, eligible: true }); // the core is bought in (OSP)
     expect(r.items.TC).toMatchObject({ cut: 6, weld: 6, paint: 6, delivered: 6, eligible: true });
     expect(r.items.MB.eligible).toBe(false); // '-' on the plan: not on this order
     // Done on the tracker = Done on the plan, for every order
-    const doneOf = new Map(plan.rows.map((x) => [String(x[plan.mo]).match(/"([^"]+)"\)$/)?.[1] ?? String(x[plan.mo]), x[x.length - 3]]));
+    const doneOf = new Map(plan.map((x) => [String(x.mo), x.done]));
     for (const x of rows) expect(x.complete).toBe(doneOf.get(x.mo));
   });
 
