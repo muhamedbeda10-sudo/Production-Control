@@ -16,6 +16,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Excel files are read and written with ExcelJS alone: the `xlsx` library (SheetJS, installed from its own CDN) is gone, so `npm ci` needs only the npm registry. Uploads take `.xlsx` / `.xlsm` (and `.csv` on the report's papers); an old `.xls` gets a note on how to save it as `.xlsx` (#240).
 
 ### Fixed
+- Closing: the cutover's starting point is frozen once (from the rows recorded before 09-12), so a late paper or MTR line dated before the cutover waits to be closed instead of hiding in "before"; an order's component is keyed by its plan month too (the same MO in two months is two closings). New tables `ClosingCutover`, `ClosingCutoverRun` and column `CloseoutEntry.orderMonth` (additive) (#275).
 - Dashboard: the Delayed MOs heading shows every delayed MO (the tiles' figure), and says "the 60 oldest listed" when the list is cut (#274).
 - A meter box whose product names neither DMB nor SMB counts three hinge covers and two glass holders a box on the Plan Tracker, as the engine counts its papers (its box stages are no longer shown short); Capacity lists it as left out with the reason, and its parts pill says why it has no kind (#273).
 - Typed attendance on Shifts voids the rows it replaces (a paper's included) instead of deleting them: the Log shows them struck through and can put one back; a clear voids too (#259).

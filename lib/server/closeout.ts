@@ -8,8 +8,8 @@ import { pairMaterialStates } from "@/lib/server/moMaterial";
 import { isItem } from "@/lib/domain/constants";
 import { MIRROR_STATUS, mirrorFgCode, sameProduct } from "@/lib/domain/closeoutMirror";
 import { hasMaterialPart } from "@/lib/domain/moMaterial";
-import { engineOrders, engineTracker, engineTrackerBefore } from "@/lib/server/tracking";
-import { CLOSING_FROM, closingKey, closingWaits, finishedOf, type ClosingWait, type Finished } from "@/lib/tracking/closingFeed";
+import { engineOrders, engineTracker, engineTrackerRecordedBefore } from "@/lib/server/tracking";
+import { CLOSING_FROM, closingKey, closingWaits, finishedOf, loggedByKey, type ClosingWait, type Finished, type LoggedClosing } from "@/lib/tracking/closingFeed";
 import { serialOf } from "@/lib/tracking/days";
 
 /** Every row not closed on the ERP yet — the Done words in any case (statusTone). */
@@ -194,39 +194,57 @@ export async function getOpenCloseoutRows(kind: "needsMo" | "toClose"): Promise<
 /** The rows added here from the Plan Tracker. */
 export const PLAN_SOURCE = "plan";
 
-/** What the Plan Tracker showed finished the day before the app became the system (its whole-day run on the last
- *  recorded day before CLOSING_FROM); none when no day before it is recorded. */
+/** What the Plan Tracker showed finished when the app became the system, frozen (#275): the stored cutover, or —
+ *  the first time it is asked — the last recorded day before CLOSING_FROM from the rows recorded before it
+ *  (engineTrackerRecordedBefore), stored once under a lock, so a paper or an MTR line dated before the cutover and
+ *  recorded after it counts as finished since. None when no day before it is recorded (and nothing is stored). */
 async function finishedAtCutover(): Promise<Finished[]> {
-  const t = await engineTrackerBefore(serialOf(CLOSING_FROM) ?? 0);
-  return t ? finishedOf(t.tr, t.lv) : [];
+  const stored = async (db: Pick<typeof prisma, "closingCutover" | "closingCutoverRun"> = prisma) => {
+    if (!(await db.closingCutoverRun.findUnique({ where: { id: 1 }, select: { id: true } }))) return null;
+    return (await db.closingCutover.findMany({ select: { mo: true, item: true, month: true, qty: true } })).map(cutoverRow);
+  };
+  const got = await stored();
+  if (got) return got;
+  const t = await engineTrackerRecordedBefore(serialOf(CLOSING_FROM) ?? 0, parseISODate(CLOSING_FROM)!);
+  if (!t) return [];
+  const rows = finishedOf(t.tr, t.lv);
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('closing:cutover'))`;
+    const again = await stored(tx); // taken meanwhile: the one stored wins
+    if (again) return again;
+    await tx.closingCutover.createMany({ data: rows.map((f) => ({ mo: f.mo, item: f.item, month: f.month, qty: f.qty })), skipDuplicates: true });
+    await tx.closingCutoverRun.create({ data: { id: 1 } });
+    return rows;
+  });
 }
 
-/** What the Closing log holds since the cutover for each order's component (closingKey): every row that names its
- *  order (an added one, a row typed with its order), not cancelled, and of them the ones ticked Done. `db`: a
- *  transaction to read it under its lock (Add to Closing). */
-async function loggedSinceCutover(db: Pick<typeof prisma, "closeoutEntry"> = prisma): Promise<Map<string, { onLog: number; closed: number }>> {
+/** A stored cutover row as the feed reads it: only the key and the figure count (closingWaits). */
+const cutoverRow = (r: { mo: string; item: string; month: string; qty: number }): Finished =>
+  ({ line: "TR", mo: r.mo, bom: "", soi: null, item: r.item, product: "", fgCode: "", month: r.month, qty: r.qty });
+
+/** The rows the Closing log holds since the cutover that name their order (an added one, a row typed with its order),
+ *  not cancelled, with whether they are ticked Done. `db`: a transaction to read them under its lock (Add to Closing). */
+async function loggedSinceCutover(db: Pick<typeof prisma, "closeoutEntry"> = prisma): Promise<LoggedClosing[]> {
   const rows = await db.closeoutEntry.findMany({
     where: { createdAt: { gte: parseISODate(CLOSING_FROM)! }, orderMo: { not: null }, orderItem: { not: null } },
-    select: { orderMo: true, orderItem: true, qty: true, status: true },
+    select: { orderMo: true, orderItem: true, orderMonth: true, qty: true, status: true },
   });
-  const out = new Map<string, { onLog: number; closed: number }>();
-  for (const r of rows) {
-    if (isCancelledStatus(r.status) || !(r.qty > 0)) continue;
-    const k = closingKey(r.orderMo!, r.orderItem!);
-    const a = out.get(k) ?? { onLog: 0, closed: 0 };
-    a.onLog += r.qty;
-    if (isDoneStatus(r.status)) a.closed += r.qty;
-    out.set(k, a);
-  }
-  return out;
+  return rows.filter((r) => !isCancelledStatus(r.status))
+    .map((r) => ({ mo: r.orderMo!, item: r.orderItem!, month: r.orderMonth, qty: r.qty, done: isDoneStatus(r.status) }));
 }
 
 /** The orders' components the Plan Tracker shows finished since the app became the system, both lines, with what the
  *  Closing log holds for each; the ones with something not on the log first. Empty when there are no inputs. */
 export async function getClosingWaits(): Promise<ClosingWait[]> {
+  return (await closingNow()).waits;
+}
+
+/** The waits, and what the Plan Tracker shows finished now (the log's rows are keyed on its months: loggedByKey). */
+async function closingNow(): Promise<{ now: Finished[]; waits: ClosingWait[] }> {
   const [t, before, logged] = await Promise.all([engineTracker(), finishedAtCutover(), loggedSinceCutover()]);
-  if (!t) return [];
-  return closingWaits(finishedOf(t.tr, t.lv), before, logged);
+  if (!t) return { now: [], waits: [] };
+  const now = finishedOf(t.tr, t.lv);
+  return { now, waits: closingWaits(now, before, loggedByKey(logged, now)) };
 }
 
 /** Put on the Closing log what the Plan Tracker shows finished since the cutover and the log does not hold yet: one
@@ -236,13 +254,14 @@ export async function getClosingWaits(): Promise<ClosingWait[]> {
  *  rows added. */
 export async function addClosingRows(keys: readonly string[], lines: readonly string[], by: string | null): Promise<number> {
   const want = new Set(keys);
-  const waits = (await getClosingWaits()).filter((w) => want.has(closingKey(w.mo, w.item)) && lines.includes(w.line) && w.waiting > 0);
+  const { now, waits: all } = await closingNow();
+  const waits = all.filter((w) => want.has(closingKey(w.mo, w.item, w.month)) && lines.includes(w.line) && w.waiting > 0);
   if (!waits.length) return 0;
   const today = factoryToday();
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('closing:add-from-plan'))`;
     // the log read again under the lock, counted as the waits were (an MO in another case is the same order)
-    const logged = await loggedSinceCutover(tx);
+    const logged = loggedByKey(await loggedSinceCutover(tx), now);
     // the transformer rows of the waits' SOIs, newest first, read once: a new row's FG-CODE is the last one's
     const sois = [...new Set(waits.flatMap((w) => (w.line === "TR" && isItem(w.item) && w.soi?.trim() ? [w.soi.trim().toUpperCase()] : [])))];
     const priorOf = new Map<string, { fgCode: string; product: string; fgGuessed: boolean }[]>();
@@ -256,7 +275,7 @@ export async function addClosingRows(keys: readonly string[], lines: readonly st
     }
     let added = 0;
     for (const w of waits) {
-      const qty = Math.max(0, w.since - (logged.get(closingKey(w.mo, w.item))?.onLog ?? 0));
+      const qty = Math.max(0, w.since - (logged.get(closingKey(w.mo, w.item, w.month))?.onLog ?? 0));
       if (!(qty > 0)) continue;
       const soi = (w.soi ?? "").trim().toUpperCase() || null;
       let fg = { fgCode: w.fgCode, guessed: !w.fgCode };
@@ -268,7 +287,7 @@ export async function addClosingRows(keys: readonly string[], lines: readonly st
       await tx.closeoutEntry.create({
         data: {
           line: w.line, date: today, soi, fgCode: fg.fgCode, product: w.product, closeoutMo: "", qty, status: MIRROR_STATUS, doneAt: null,
-          recordedBy: by, source: PLAN_SOURCE, ledgerId: null, fgGuessed: fg.guessed, orderMo: w.mo, orderItem: w.item,
+          recordedBy: by, source: PLAN_SOURCE, ledgerId: null, fgGuessed: fg.guessed, orderMo: w.mo, orderItem: w.item, orderMonth: w.month,
         },
       });
       added++;

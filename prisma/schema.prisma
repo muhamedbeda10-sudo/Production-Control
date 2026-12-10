@@ -1316,6 +1316,9 @@ model CloseoutEntry {
   // counts what the ERP closed. Null on every other row.
   orderMo     String?
   orderItem   String?
+  // The plan month of that order (lib/tracking/closingFeed.ts closingKey, #275): a row added from the Plan Tracker
+  // keeps it, so the same MO planned in two months is two closings. Null on rows from before it was kept.
+  orderMonth  String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -1345,6 +1348,22 @@ model ClosedBaseline {
 /// When ClosedBaseline was taken — one row. A Close-out row Done from then on
 /// adds to the Closed column; one Done before is already in the baseline.
 model ClosedBaselineRun {
+  id      Int      @id @default(1)
+  takenAt DateTime @default(now())
+}
+
+// Closing's cutover (#275, lib/tracking/closingFeed.ts): what the Plan Tracker showed finished when the app became the
+// system (CLOSING_FROM), per order's component and plan month, frozen the first time Closing asks — from the papers
+// recorded before the cutover only — so a paper or an MTR line dated before it but recorded after waits to be closed.
+model ClosingCutover {
+  mo    String
+  item  String
+  month String @default("")
+  qty   Float
+
+  @@id([mo, item, month])
+}
+model ClosingCutoverRun {
   id      Int      @id @default(1)
   takenAt DateTime @default(now())
 }

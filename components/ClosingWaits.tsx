@@ -26,7 +26,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
   const addable = waiting.filter((w) => canAdd[w.line]);
   const add = (rows: ClosingWait[]) => start(async () => {
     const fd = new FormData();
-    fd.set("keys", rows.map((w) => closingKey(w.mo, w.item)).join(","));
+    fd.set("keys", rows.map((w) => closingKey(w.mo, w.item, w.month)).join(","));
     try {
       const r = await addFromPlanTracker(fd);
       setMsg(r.ok ? { ok: true, text: r.added ? `${r.added} row(s) added to Closing — type each one's ERP MO.` : "The log holds them already." } : { ok: false, text: r.error ?? "Failed." });
@@ -72,7 +72,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
               </thead>
               <tbody>
                 {waits.map((w) => (
-                  <tr key={closingKey(w.mo, w.item)} className="border-t">
+                  <tr key={closingKey(w.mo, w.item, w.month)} className="border-t">
                     <td className="p-2 text-center"><span className="pill pill-muted">{w.line}</span></td>
                     <td className="p-2 text-center font-bold text-xs whitespace-nowrap">
                       <Link href={orderHref({ mo: w.mo, line: w.line })} className="text-brand-ink hover:underline">{w.mo}</Link>
