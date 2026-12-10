@@ -7,7 +7,8 @@ import { api, type LibTable } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { columnLabel, thicknessOf } from "@/lib/libraryLabels";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
-import { Alert, EmptyState, Ltr, PageTitle, Seg, Tabs } from "@/components/primitives";
+import { Alert, EmptyState, Ltr, PageTitle, Segmented, Tabs } from "@/components/primitives";
+import { Badge } from "@/components/Badge";
 
 type Row = Record<string, string>;
 const isNum = (v: string) => v !== "" && Number.isFinite(Number(v));
@@ -51,7 +52,7 @@ function Library() {
     <div className="page page-fill">
       <PageTitle title="Planning library" sub="The library tables as they are: models, parts, sheets and machines. Read only.">
         {sections.length > 0 && (
-          <Seg label="Library section" value={section} options={sections.map((s) => ({ value: s, label: s }))}
+          <Segmented label="Library section" value={section} options={sections.map((s) => ({ value: s, label: s }))}
             onChange={(s) => { if (s === section) return; const first = list.find((x) => x.group === s); if (first) go({ id: first.id }); }} />
         )}
         {models.length > 0 && (
@@ -105,7 +106,7 @@ function TableView({ t, title, model, onOpenParts }: { t: LibTable; title: strin
       }
       if (c === "status") {
         col.render = (r) => !r.status ? null : (
-          <span className={`pill ${r.status.startsWith("COMPLETE") ? "pill-ok" : r.status.startsWith("PARTIAL") ? "pill-warn" : "pill-muted"}`} title={r.status}>{r.status.split(" - ")[0]}</span>
+          <Badge tone={r.status.startsWith("COMPLETE") ? "success" : r.status.startsWith("PARTIAL") ? "warning" : "neutral"} title={r.status}>{r.status.split(" - ")[0]}</Badge>
         );
       }
       return col;

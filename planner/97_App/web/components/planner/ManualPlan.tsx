@@ -6,10 +6,11 @@ import { api, type AutoPlanMethod, type ManualCheck, type ManualSession, type Ma
 import { useApi, usePoll } from "@/lib/useApi";
 import { ASSYS, lineKey, localCheck, moveUnits, place, reorder, rowUnits, unplace, unplaced, zero, type Layout, type LayoutRow, type ManualDay, type ManualLine, type Units } from "@/lib/manual";
 import { Alert, Ltr } from "@/components/primitives";
-import { Modal } from "@/components/Modal";
+import { Modal, ModalActions } from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { PLAN_METHODS } from "@/components/planner/Methods";
 import { num, signed } from "@/lib/format";
+import { Badge } from "@/components/Badge";
 
 // D190 manual plan (Beda 04-12, grill of 14 answers on spec #54): Beda places the units of each order line on the days
 // himself. The editor opens on the best automatic plan (or any method, or empty), checks the day limits, TN + TC and the
@@ -191,8 +192,8 @@ function Editor({ s, onBuild, building, toast }: { s: ManualSession; onBuild: (l
           <div className="text-xs font-semibold text-bad-fg inline-flex items-center gap-1.5"><PackageX size={14} aria-hidden />Not placed ({local.missing} units): tap one to put it on a day</div>
           <div className="flex flex-wrap gap-1.5">
             {left.map((l) => (
-              <button key={lineKey(l)} type="button" className="pill pill-bad pill-btn" onClick={() => setPick({ kind: "unplaced", key: lineKey(l) })}>
-                <Ltr>{l.model} · {l.mo}</Ltr>&nbsp;<UnitsText u={l.left} />
+              <button key={lineKey(l)} type="button" className="pill-btn" onClick={() => setPick({ kind: "unplaced", key: lineKey(l) })}>
+                <Badge tone="danger"><Ltr>{l.model} · {l.mo}</Ltr>&nbsp;<UnitsText u={l.left} /></Badge>
               </button>
             ))}
           </div>
@@ -214,17 +215,17 @@ function Editor({ s, onBuild, building, toast }: { s: ManualSession; onBuild: (l
       {pick && <MoveDialog pick={pick} layout={layout} days={days} left={left} onClose={() => setPick(null)}
         onApply={(l) => { set(l); setPick(null); }} />}
       {confirm && (
-        <Modal title="Build with warnings?" onClose={() => setConfirm(false)} width="max-w-lg"
-          footer={<>
-            <button type="button" className="btn btn-secondary" onClick={() => setConfirm(false)}>Back to the editor</button>
-            <button type="button" className="btn btn-primary" onClick={() => { setConfirm(false); onBuild(layout); toast("Building the preview of the manual plan"); }}>Build anyway</button>
-          </>}>
+        <Modal title="Build with warnings?" onClose={() => setConfirm(false)} width="max-w-lg">
           <p className="text-sm mb-2">The plan keeps every hard rule. These are warnings only:{" "}
             <b>{warnings.filter((w) => w.rule === "late").reduce((n, w) => n + (w.units ?? 0), 0)}</b> units after their cutting due day,{" "}
             <b>{warnings.filter((w) => w.rule === "backlog_not_first").reduce((n, w) => n + (w.units ?? 0), 0)}</b> backlog units cut after newer units.</p>
           <ul className="text-sm list-disc ps-5 space-y-0.5 max-h-64 overflow-y-auto">
             {warnings.map((w, i) => <li key={i}>{w.text}</li>)}
           </ul>
+          <ModalActions>
+            <button type="button" className="btn btn-secondary" onClick={() => setConfirm(false)}>Back to the editor</button>
+            <button type="button" className="btn btn-primary" onClick={() => { setConfirm(false); onBuild(layout); toast("Building the preview of the manual plan"); }}>Build anyway</button>
+          </ModalActions>
         </Modal>
       )}
     </div>
@@ -247,7 +248,7 @@ function DayColumn({ day, rows, load, late, tnTc, line, sets, onDragStart, onDro
       onDrop={(e) => { e.preventDefault(); setOver(false); onDrop(); }}>
       <header className="px-2 pt-2 pb-1.5 border-b space-y-1">
         <div className="flex items-center gap-1.5 text-sm font-semibold"><Ltr>{day.label}</Ltr>
-          {!day.in_week && <span className="pill pill-muted" title="Not built in this week's file; stays open demand">after the week</span>}
+          {!day.in_week && <Badge title="Not built in this week's file; stays open demand">after the week</Badge>}
           {sets !== null && <span className="ms-auto text-xs font-normal text-muted tabnum" title="Complete sets on this day (engine check)">{sets} sets</span>}
         </div>
         <div className="grid grid-cols-4 gap-1">
@@ -271,9 +272,9 @@ function DayColumn({ day, rows, load, late, tnTc, line, sets, onDragStart, onDro
               <button type="button" onClick={() => onPick(i)} className={`w-full text-start rounded-md border bg-surface px-2 py-1.5 hover:border-border-strong cursor-grab ${split ? "border-bad-fg" : ""}`}
                 title="Tap to move part of it, or drag it to another day">
                 <div className="flex items-center gap-1 text-sm font-semibold min-w-0"><Ltr className="truncate">{r.model}</Ltr>
-                  {l?.backlog && <span className="pill pill-info">backlog</span>}
-                  {isLate && <span className="pill pill-warn">late</span>}
-                  {split && <span className="pill pill-bad">TN/TC split</span>}
+                  {l?.backlog && <Badge tone="info">backlog</Badge>}
+                  {isLate && <Badge tone="warning">late</Badge>}
+                  {split && <Badge tone="danger">TN/TC split</Badge>}
                 </div>
                 <div className="text-xs text-muted truncate"><Ltr>{r.mo}</Ltr> · <Ltr>{r.so}</Ltr></div>
                 <div className="text-xs mt-0.5"><UnitsText u={r} /></div>
@@ -304,12 +305,7 @@ function MoveDialog({ pick, layout, days, left, onClose, onApply }: {
   const apply = () => onApply(pick.kind === "row" ? moveUnits(layout, pick.date, pick.index, to, units) : place(layout, who, to, units));
   return (
     <Modal title={<><Ltr>{who.model}</Ltr> · <Ltr>{who.mo}</Ltr></>} sub={pick.kind === "row" ? `On ${days.find((d) => d.date === pick.date)?.label ?? pick.date}` : "Not placed yet"}
-      icon={ArrowRightLeft} onClose={onClose} width="max-w-md"
-      footer={<>
-        {pick.kind === "row" && <button type="button" className="btn btn-ghost btn-danger me-auto" onClick={() => onApply(unplace(layout, pick.date, pick.index))}>Take off the day</button>}
-        <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-        <button type="button" className="btn btn-primary" disabled={!rowUnits(units)} onClick={apply}>{pick.kind === "row" ? "Move" : "Place"}</button>
-      </>}>
+      icon={ArrowRightLeft} onClose={onClose} width="max-w-md">
       <div className="space-y-3">
         <label className="text-xs font-semibold text-muted flex flex-col gap-1">To day
           <select className="ctl" value={to} onChange={(e) => setTo(e.target.value)}>
@@ -331,6 +327,11 @@ function MoveDialog({ pick, layout, days, left, onClose, onApply }: {
           </div>
         )}
       </div>
+      <ModalActions>
+        {pick.kind === "row" && <button type="button" className="btn btn-ghost btn-danger me-auto" onClick={() => onApply(unplace(layout, pick.date, pick.index))}>Take off the day</button>}
+        <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn btn-primary" disabled={!rowUnits(units)} onClick={apply}>{pick.kind === "row" ? "Move" : "Place"}</button>
+      </ModalActions>
     </Modal>
   );
 }

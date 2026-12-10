@@ -6,6 +6,7 @@ import { ASSY } from "@/lib/api";
 import { isFriday } from "@/lib/format";
 import { ASSY_NAME } from "@/lib/plan";
 import { TableFrame } from "@/components/DataTable";
+import { Badge } from "@/components/Badge";
 
 // The what-if: urgent orders added to the demand, days with less (or more)
 // cutting capacity (complete units of each assembly that day: holiday = 0), and sheets not in stock until a date.
@@ -58,7 +59,7 @@ function Block({ icon: I, title, hint, onAdd, addLabel, count, children }: {
       <div className="flex flex-wrap items-center gap-2 py-2">
         <I size={16} className="text-brand-ink" aria-hidden />
         <h4 className="font-bold text-sm">{title}</h4>
-        {count > 0 && <span className="pill pill-brand">{count}</span>}
+        {count > 0 && <Badge tone="info">{count}</Badge>}
         <span className="text-xs text-muted">{hint}</span>
         <button type="button" className="btn btn-secondary btn-sm ms-auto" onClick={onAdd}><Plus size={14} aria-hidden />{addLabel}</button>
       </div>

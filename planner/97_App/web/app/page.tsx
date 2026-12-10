@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowRight, CalendarDays, FolderKanban, Layers, Package, Percent, PlusCircle, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
+import { ArrowRight, FolderKanban, PlusCircle, RefreshCw, Sparkles } from "lucide-react";
 import { api, type PlanListItem } from "@/lib/api";
 import { useApi, usePoll } from "@/lib/useApi";
 import { bytes, fromEpoch, num, pct, planLabel, releaseTone } from "@/lib/format";
@@ -13,7 +13,7 @@ import { Badge, ReleaseBadge } from "@/components/Badge";
 import { DeleteButton } from "@/components/ConfirmDelete";
 import { ChartCard, Legend, rechartsTip } from "@/components/charts/kit";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
-import { EmptyState, Kpi, KpiStrip, Ltr, PageTitle, SectionCard } from "@/components/primitives";
+import { EmptyState, Kpi, KpiStrip, Ltr, PageTitle, PageSection } from "@/components/primitives";
 
 type Src = "all" | "app" | "other";
 type Rel = "all" | "ok" | "blocked" | "none";
@@ -83,7 +83,7 @@ export default function Plans() {
         </div>
       ),
     },
-    { key: "src", label: "Source", value: (r) => (r.app_run ? "app" : "library"), render: (r) => (r.app_run ? <Badge tone="brand" icon={<Sparkles size={11} />}>App</Badge> : <Badge>Library</Badge>) },
+    { key: "src", label: "Source", value: (r) => (r.app_run ? "app" : "library"), render: (r) => (r.app_run ? <Badge tone="info" icon={<Sparkles size={11} />}>App</Badge> : <Badge>Library</Badge>) },
     { key: "release", label: "Release check", value: (r) => r.check.verdict ?? "", render: (r) => <ReleaseBadge verdict={r.check.verdict} passed={r.check.passed} total={r.check.total} /> },
     { key: "mtime", label: "Last modified", value: (r) => r.mtime, render: (r) => <span className="tabnum">{fromEpoch(r.mtime)}</span> },
     { key: "size", label: "Size", num: true, value: (r) => r.size, render: (r) => <span className="tabnum text-muted">{bytes(r.size)}</span> },
@@ -119,7 +119,7 @@ export default function Plans() {
       {plans.error ? <ErrorState detail={plans.error} onRetry={plans.reload} /> : !plans.data ? <div className="skel h-28 w-full" /> : !latest ? (
         <div className="card"><EmptyState icon={FolderKanban} title="No plans yet" hint="Build the first plan from the week's plan." action={<Link href="/new/" className="btn btn-primary btn-sm">New plan</Link>} /></div>
       ) : (
-        <SectionCard flat padded={false}
+        <PageSection
           title={<span className="flex flex-wrap items-center gap-2">Latest plan <Ltr className="text-brand-ink">{planLabel(latest.name)}</Ltr> <ReleaseBadge verdict={latest.check.verdict} passed={latest.check.passed} total={latest.check.total} /></span>}
           description={<><Ltr>{latest.folder}</Ltr> · <Ltr>{fromEpoch(latest.mtime)}</Ltr></>}
           end={<Link href={planHref(latest.path)} className="btn btn-secondary btn-sm">Open plan<ArrowRight size={14} aria-hidden /></Link>}
@@ -127,11 +127,11 @@ export default function Plans() {
           {plan.error ? <ErrorState detail={plan.error} onRetry={plan.reload} /> : !k ? <div className="skel h-20 w-full" /> : (
             <div className="space-y-3 sm:space-y-4">
               <KpiStrip label="Latest plan figures">
-                <Kpi icon={CalendarDays} label="Days" value={k.days} sub={plan.data!.days.length ? <Ltr>{plan.data!.days[0]} → {plan.data!.days.at(-1)}</Ltr> : undefined} />
-                <Kpi icon={Package} label="Complete sets" value={k.sets} />
-                <Kpi icon={Layers} label="Sheets to issue" value={num(k.issue)} sub={`Net ${num(k.net, 1)}`} />
-                <Kpi icon={Percent} label="Sheet use" value={n?.total.util_issued_pct != null ? pct(n.total.util_issued_pct) : pct(k.use)} sub={n ? `nesting · drawn ${pct(n.total.util_drawn_pct)}` : "Net ÷ issued"} />
-                <Kpi icon={TriangleAlert} label="Late units" value={simK ? simK.late_units : "—"} tone={simK?.late_units ? "text-warn-fg" : ""}
+                <Kpi label="Days" value={k.days} sub={plan.data!.days.length ? `${plan.data!.days[0]} → ${plan.data!.days.at(-1)}` : undefined} />
+                <Kpi label="Complete sets" value={k.sets} />
+                <Kpi label="Sheets to issue" value={num(k.issue)} sub={`Net ${num(k.net, 1)}`} />
+                <Kpi label="Sheet use" value={n?.total.util_issued_pct != null ? pct(n.total.util_issued_pct) : pct(k.use)} sub={n ? `nesting · drawn ${pct(n.total.util_drawn_pct)}` : "Net ÷ issued"} />
+                <Kpi label="Late units" value={simK ? simK.late_units : "—"} tone={simK?.late_units ? "text-warn-fg" : ""}
                   sub={simK ? `From last what-if · max ${simK.max_late_days} days` : "Not recorded in the plan file"} />
               </KpiStrip>
               <ChartCard title="Sheets and sets per day" right={<Legend items={[{ label: "Sets", color: "var(--viz-1)" }, { label: "Sheets issued", color: "var(--viz-2)", line: true }]} />}>
@@ -151,10 +151,10 @@ export default function Plans() {
               </ChartCard>
             </div>
           )}
-        </SectionCard>
+        </PageSection>
       )}
 
-      <SectionCard flat padded={false} title="All plans">
+      <PageSection title="All plans">
         {/* a failed load is shown once, on top */}
         {plans.error ? null
           : !plans.data ? <TableSkeleton rows={8} cols={5} />
@@ -170,7 +170,7 @@ export default function Plans() {
               emptyTitle="No plans"
             />
           )}
-      </SectionCard>
+      </PageSection>
     </div>
   );
 }

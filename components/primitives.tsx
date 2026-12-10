@@ -1,6 +1,6 @@
 "use client";
 
-import { isValidElement, type ButtonHTMLAttributes, type ComponentType, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes } from "react";
+import { isValidElement, useEffect, useRef, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ComponentType, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes } from "react";
 import Link from "next/link";
 import { AlertCircle, Loader2, type LucideProps } from "lucide-react";
 import { Badge } from "@/components/Badge";
@@ -58,7 +58,9 @@ export interface TabItem {
 }
 
 /** A row of tabs under a line, the open one underlined in the brand green.
- *  `iconsOnly` names only the open tab (the docked panel is narrow). */
+ *  `iconsOnly` names only the open tab (the docked panel is narrow). The arrow
+ *  keys move between tabs and Tab reaches only the open one (WAI-ARIA tabs); a
+ *  strip wider than the screen keeps the open tab in view. */
 export function Tabs({ items, value, onChange, label, iconsOnly = false, fill = false, className = "", end }: {
   items: TabItem[];
   value: string;
@@ -71,13 +73,31 @@ export function Tabs({ items, value, onChange, label, iconsOnly = false, fill = 
   /** What sits at the end of the row (buttons). */
   end?: ReactNode;
 }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!step || !items.length) return;
+    e.preventDefault();
+    const next = items[(items.findIndex((t) => t.id === value) + step + items.length) % items.length];
+    onChange(next.id);
+    strip.current?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(next.id)}"]`)?.focus();
+  };
+  useEffect(() => {
+    const box = strip.current;
+    const on = box?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(value)}"]`);
+    if (!box || !on) return;
+    const b = box.getBoundingClientRect(), o = on.getBoundingClientRect(), edge = 8;   // a little of the next tab shows
+    if (o.left < b.left) box.scrollLeft -= b.left - o.left + edge;
+    else if (o.right > b.right) box.scrollLeft += o.right - b.right + edge;
+  }, [value, items.length]);
+  const reach = items.some((t) => t.id === value) ? value : items[0]?.id;   // no tab open: Tab still reaches the strip
   return (
     <div className={`tab-strip flex items-center gap-1 ${className}`}>
-      <div role="tablist" aria-label={label} className={`no-scrollbar flex items-center min-w-0 ${fill ? "flex-1" : ""}`}>
+      <div ref={strip} role="tablist" aria-label={label} onKeyDown={onKey} className={`no-scrollbar flex items-center min-w-0 ${fill ? "flex-1" : ""}`}>
         {items.map((t) => {
           const on = t.id === value;
           return (
-            <button key={t.id} type="button" role="tab" aria-selected={on} onClick={() => onChange(t.id)} title={t.label} className={`tab ${on ? "tab-active" : ""} ${iconsOnly && !on ? "tab-icon" : ""} ${fill ? "flex-1 justify-center" : ""}`}>
+            <button key={t.id} data-tab={t.id} type="button" role="tab" aria-selected={on} tabIndex={t.id === reach ? 0 : -1} onClick={() => onChange(t.id)} title={t.label} className={`tab ${on ? "tab-active" : ""} ${iconsOnly && !on ? "tab-icon" : ""} ${fill ? "flex-1 justify-center" : ""}`}>
               {t.icon && <t.icon size={15} aria-hidden />}
               <span className={iconsOnly && !on ? "sr-only" : ""}>{t.label}</span>
               {t.count !== undefined && t.count > 0 && <span className="tab-count">{t.count > 99 ? "99+" : t.count}</span>}
@@ -197,15 +217,19 @@ export function SectionCard({ icon, title, description, end, children, className
   );
 }
 
-/** A form field: its small label over the control. `hint` is the tooltip.
- *  `layout`: "inline" sits in a row of filters, "stack" takes its grid cell's
- *  width, "block" is a form's full-width field (the popups' forms). */
-export function Field({ label, hint, stack = false, layout = stack ? "stack" : "inline", className = "", children }: { label: string; hint?: string; /** @deprecated use layout="stack" */ stack?: boolean; layout?: "inline" | "stack" | "block"; className?: string; children: ReactNode }) {
+/** A form field: its small label over the control. `hint` is the tooltip;
+ *  `note` a line under the control, on screen (a rule the value breaks, what
+ *  the setting does). `layout`: "inline" sits in a row of filters, "stack"
+ *  takes its grid cell's width, "block" is a form's full-width field (the
+ *  popups' forms). */
+export function Field({ label, hint, note, stack = false, layout = stack ? "stack" : "inline", className = "", children }: { label: string; hint?: string; note?: ReactNode; /** @deprecated use layout="stack" */ stack?: boolean; layout?: "inline" | "stack" | "block"; className?: string; children: ReactNode }) {
+  const under = note && <span className="text-xs font-normal text-muted leading-snug">{note}</span>;
   if (layout === "block") {
     return (
       <label className={`block ${className}`}>
         <span className="field-label" title={hint}>{label}</span>
         {children}
+        {under}
       </label>
     );
   }
@@ -213,6 +237,7 @@ export function Field({ label, hint, stack = false, layout = stack ? "stack" : "
     <label className={`${layout === "stack" ? "flex gap-1 min-w-0" : "inline-flex gap-0.5"} flex-col ${className}`} title={hint}>
       <FieldLabel>{label}</FieldLabel>
       {children}
+      {under}
     </label>
   );
 }

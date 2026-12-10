@@ -7,10 +7,10 @@ import { api, ApiError, type BuildDays, type NestMethod, type PlanMethod, type R
 import { useApi, useNextWorkDay, usePoll } from "@/lib/useApi";
 import { isFriday, modeText, stamp } from "@/lib/format";
 import { planHref } from "@/lib/plan";
-import { ReleaseBadge, RunBadge } from "@/components/Badge";
+import { ReleaseBadge, RunBadge, Badge } from "@/components/Badge";
 import { DeleteButton } from "@/components/ConfirmDelete";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
-import { Alert, Ltr, PageTitle, SectionCard } from "@/components/primitives";
+import { Alert, Ltr, PageTitle, SectionCard, PageSection } from "@/components/primitives";
 import { NestOptions } from "@/components/NestSettingsCard";
 import type { NestValues } from "@/lib/api";
 import { DayLimit, dayUnitsBody, dayUnitsValid, defaultDayUnits, DemandPicker, DemandPreviewView, LeadDays, leadValid, PriorityPicker, StartDate, TrackerPicker, WeekSheetPicker, WeeklyPlanNote, weightsValid } from "@/components/planner/Inputs";
@@ -173,7 +173,7 @@ export default function NewPlan() {
         <Alert tone="warn">The machines&apos; records could not be read just now ({backlog.data.live_error}). The backlog shown is the last one read; a build reads them again and waits if they still cannot be read.</Alert>
       )}
 
-      <SectionCard icon={FileSpreadsheet} tone={1} title="1. Demand file" description="Excel with the models, SO and TN / CB / TC / CF quantities, or the weekly plan workbook (WEEK-nn sheet)">
+      <SectionCard icon={FileSpreadsheet} title="1. Demand file" description="Excel with the models, SO and TN / CB / TC / CF quantities, or the weekly plan workbook (WEEK-nn sheet)">
         <div className="space-y-4">
           <DemandPicker value={demandId} onChange={pickDemand} />
           <WeekSheetPicker demandId={demandId} preview={preview.data} value={sheet} onChange={setSheet} />
@@ -182,7 +182,7 @@ export default function NewPlan() {
       </SectionCard>
 
       <div className="grid gap-3 sm:gap-4 xl:grid-cols-2 items-start">
-        <SectionCard icon={Target} tone={2} title="2. Plan method, nesting method and days" description="Every method keeps the hard rules: 30 of each assembly per day, nothing after its due day, TN + TC of one MO on the same day, one week, backlog first">
+        <SectionCard icon={Target} title="2. Plan method, nesting method and days" description="Every method keeps the hard rules: 30 of each assembly per day, nothing after its due day, TN + TC of one MO on the same day, one week, backlog first">
           <div className="space-y-3">
             <PlanMethodPicker value={planMethod} onChange={setPlanMethod} />
             <NestMethodPicker value={nestMethod} onChange={setNestMethod} />
@@ -193,7 +193,7 @@ export default function NewPlan() {
           </div>
         </SectionCard>
         <div className="flex flex-col gap-3 sm:gap-4 min-w-0">
-          <SectionCard icon={CalendarClock} tone={3} title="3. Due dates, start and day limit">
+          <SectionCard icon={CalendarClock} title="3. Due dates, start and day limit">
             <div className="space-y-4">
               <WeeklyPlanNote preview={preview.data} />
               {preview.data?.kind !== "weekly_plan" && <TrackerPicker value={trackerId} onChange={setTrackerId} />}
@@ -204,7 +204,7 @@ export default function NewPlan() {
               <DayLimit value={dayUnits} onChange={setDayUnits} />
             </div>
           </SectionCard>
-          <SectionCard icon={Flag} tone={4} title="4. Models to cut first" description="In order. Click a model to remove or add it.">
+          <SectionCard icon={Flag} title="4. Models to cut first" description="In order. Click a model to remove or add it.">
             {!demandId ? <p className="text-sm text-muted">Select a demand file first.</p> : !preview.data ? <div className="skel h-16" /> : (
               <PriorityPicker all={models} value={first} onChange={setFirst} />
             )}
@@ -214,7 +214,7 @@ export default function NewPlan() {
       </div>
 
       {planMethod === "manual" && (
-        <SectionCard icon={Target} tone={2} title="Manual plan" description="You place the units on the days. Hard rules block the build (30 of each assembly per day, TN + TC on one day, every unit once); late and backlog-not-first are warnings">
+        <SectionCard icon={Target} title="Manual plan" description="You place the units on the days. Hard rules block the build (30 of each assembly per day, TN + TC on one day, every unit once); late and backlog-not-first are warnings">
           <ManualPlan base={pending.length ? null : manualBase} blocked={simBlocked ?? (pending.length ? waitFor : null)}
             building={running && !!manualDays} onBuild={(layout) => setManual({ key: manualFor, layout })} />
         </SectionCard>
@@ -229,7 +229,7 @@ export default function NewPlan() {
       {doneRun?.excel && <NestPreviewCard path={doneRun.excel} />}
       {doneRun?.excel && <CapacitySummary path={doneRun.excel} />}
 
-      <SectionCard icon={Boxes} tone={4} title="6. Nesting" description="The same plan again with sheet drawings (same inputs, same backlog, same days). Then open the plan for release, accept and actual cuts.">
+      <SectionCard icon={Boxes} title="6. Nesting" description="The same plan again with sheet drawings (same inputs, same backlog, same days). Then open the plan for release, accept and actual cuts.">
         <div className="space-y-3">
           <NestOptions value={nestVals} onChange={setNestVals} disabled={!doneRun?.excel} hide={NEST_HIDE} />
           <div className="run-bar pt-3 border-t flex flex-wrap items-center gap-3">
@@ -246,20 +246,20 @@ export default function NewPlan() {
         </div>
       </SectionCard>
 
-      <SectionCard icon={Terminal} tone={5} title="Build log"
+      <SectionCard icon={Terminal} title="Build log"
         description={running ? <>Running: <Ltr>{status?.run_id}</Ltr> since <Ltr>{stamp(status?.started)}</Ltr> — refreshes every 3 seconds</> : "Last build"}
-        end={running ? <span className="pill pill-info"><Loader2 size={12} className="animate-spin" aria-hidden />Running</span> : undefined}>
+        end={running ? <Badge tone="info" icon={<Loader2 size={12} className="animate-spin" />}>Running</Badge> : undefined}>
         {statusErr ? <ErrorState detail={statusErr} onRetry={loadStatus} /> : !status ? <div className="skel h-24" /> : status.log ? (
           <pre className="log max-h-80" aria-live="polite">{status.log}</pre>
         ) : <p className="text-sm text-muted">No log yet.</p>}
       </SectionCard>
 
-      <SectionCard flat padded={false} title="Builds" description="All plans built by the app">
+      <PageSection title="Builds" description="All plans built by the app">
         {statusErr && !status ? <ErrorState detail={statusErr} onRetry={loadStatus} /> : !status ? <TableSkeleton rows={4} cols={8} /> : (
           <DataGrid cards rows={status.runs} columns={runCols} rowKey={(r) => r.run_id} exportName="runs" maxHeight="420px" emptyTitle="No builds yet" label="Builds"
             toolbarStart={<span className="inline-flex items-center gap-1.5 text-sm text-muted"><Boxes size={14} aria-hidden />{status.runs.length} builds</span>} />
         )}
-      </SectionCard>
+      </PageSection>
     </div>
   );
 }
