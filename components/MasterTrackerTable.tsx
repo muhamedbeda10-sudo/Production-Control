@@ -26,6 +26,7 @@ import { agreedSpec, finsGroup } from "@/lib/domain/groupSpread";
 import { HOLD_LOCKED, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
+import { IconTag } from "@/components/Badge";
 import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { itemColor } from "@/lib/domain/productColors";
@@ -141,6 +142,7 @@ export function MasterTrackerTable({
   features = [],
   materialMarks = {},
   prepMarks = {},
+  noPartsMap = [],
   prefs = {},
   seeCloseout = true,
   closeoutLog = false,
@@ -183,6 +185,8 @@ export function MasterTrackerTable({
   materialMarks?: Record<string, EntryMaterialState>;
   /** Each BOM's drawing & nesting mark, by its key (lib/domain/bomPrep.ts) — a BOM with none is left out. */
   prepMarks?: Record<string, BomPrepMark>;
+  /** The BOMs (lower case) with no Parts Map lines: their Parts # papers make no units (#268). */
+  noPartsMap?: readonly string[];
 }) {
   const can = (k: string) => features.includes(k);
   // the row's right-click menu — every row action in one place, so the next
@@ -322,7 +326,11 @@ export function MasterTrackerTable({
   );
   // the BOM whose drawing & nesting popup is open (from a row's menu)
   const [prepOf, setPrepOf] = useState<string | null>(null);
-  const prepTag = (bom: string) => <BomPrepTag line="TR" bom={bom} mark={prepMarks[bomPrepKey(bom)]} canMark={can("tracker.prep")} />;
+  const noMap = useMemo(() => new Set(noPartsMap), [noPartsMap]);
+  const prepTag = (bom: string) => <>
+    <BomPrepTag line="TR" bom={bom} mark={prepMarks[bomPrepKey(bom)]} canMark={can("tracker.prep")} />
+    {noMap.has(bom.trim().toLowerCase()) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — seed it on Plan orders › Parts maps`} />}
+  </>;
 
   const hasActive = !!(q || month || week || scoped || hideDone || matPicked.size > 0 || prepFilter || (status && status !== "open"));
   const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setWeek(""); setStage(""); setCloseoutPick(""); setMatFilter(""); setHideDone(""); setPrepFilter(""); };

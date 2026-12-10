@@ -10,6 +10,7 @@ import type { TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
 import type { PlanReview } from "@/lib/server/tracking";
 import { usdText } from "@/lib/domain/ai";
 import { moShort } from "@/components/TrackerColumns";
+import { PartsMapGaps } from "@/components/report/PartsMapGaps";
 
 // "Plan orders" on the Plan Tracker (Beda 09-12 18:01, D219 + D220; LV / MB #243): a monthly plan file (MM-YYYY
 // sheet) — the transformers', the LV panels' (Sub-Station) or the meter boxes' — or one order added / changed by hand,
@@ -111,11 +112,13 @@ function ReviewView({ review }: { review: PlanReview }) {
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Month in the list</th></tr></thead>
         <tbody>{review.otherMonth.map((m) => <tr key={m.mo} className="border-t"><td className="p-2 font-semibold">{moShort(m.mo)}</td><td className="p-2">{m.month}</td></tr>)}</tbody>
       </Section>
+      {/* the transformers' parts maps (#268): the LV panels' and meter boxes' papers use their line's form legend */}
+      {tx && <PartsMapGaps compact extra={review.added.map((a) => a.bom)} />}
     </>
   );
 }
 
-type Mode = "file" | "order";
+type Mode = "file" | "order" | "maps";
 const BLANK: TypedOrder = { month: "", mo: "", bom: "", qty: 0, fg: "", soi: "", kva: null, kv: "", type: "", remark: "", coreOsp: false, tankOsp: false };
 const BOX_BLANK: TypedBoxOrder = { month: "", mo: "", product: "", fg: "", soi: "", design: "", sec: "", qty: 0, osp: false };
 
@@ -227,7 +230,8 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
     for (const [k, v] of Object.entries(extra)) fd.set(k, v);
     return fd;
   };
-  const toMode = (m: Mode, p: PlanKind = plan) => {
+  const toMode = (picked: Mode, p: PlanKind = plan) => {
+    const m = picked === "maps" && p !== "TX" ? "file" : picked; // parts maps are the transformers' (#268)
     reset();
     setMode(m);
     setPlan(p);
@@ -287,7 +291,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
         <CalendarPlus size={15} aria-hidden /> Plan orders
       </button>
       {open && (
-        <Modal title={`Plan orders — ${PLAN_LABEL[plan]}`} sub="Upload the monthly plan file, or add / change one order. Nothing changes before Confirm." icon={CalendarPlus} width="max-w-[min(1100px,96vw)]" busy={busy} focusField={false} onClose={close}>
+        <Modal title={`Plan orders — ${PLAN_LABEL[plan]}`} sub={plan === "TX" ? "Upload the monthly plan file, add / change one order, or seed a BOM's parts map. Nothing changes before Confirm." : "Upload the monthly plan file, or add / change one order. Nothing changes before Confirm."} icon={CalendarPlus} width="max-w-[min(1100px,96vw)]" busy={busy} focusField={false} onClose={close}>
           <div className="flex flex-col gap-3">
             {editing && plans.length > 1 && (
               <div className="seg self-start" role="group" aria-label="Which plan">
@@ -298,6 +302,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
               <div className="seg self-start" role="group" aria-label="What to change">
                 <button type="button" className={mode === "file" ? "on" : ""} aria-pressed={mode === "file"} onClick={() => toMode("file")} disabled={busy}>Monthly file</button>
                 <button type="button" className={mode === "order" ? "on" : ""} aria-pressed={mode === "order"} onClick={() => toMode("order")} disabled={busy}>One order</button>
+                {plan === "TX" && <button type="button" className={mode === "maps" ? "on" : ""} aria-pressed={mode === "maps"} onClick={() => toMode("maps")} disabled={busy}>Parts maps</button>}
               </div>
             )}
             {editing && mode === "file" && (
@@ -306,6 +311,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
                 <span className="text-xs text-muted">{FILE_HINT[plan]}</span>
               </div>
             )}
+            {editing && mode === "maps" && <PartsMapGaps />}
             {editing && mode === "order" && (plan === "TX"
               ? <OrderForm order={order} setOrder={(o) => { if (o.mo !== order.mo) { setFound(null); setSplit([]); } setOrder(o); setError(null); }} months={months} found={found} split={split} onMonth={find} onFind={() => find()} busy={busy} />
               : <BoxOrderForm plan={plan} order={box} setOrder={(o) => { if (o.mo !== box.mo) { setFound(null); setSplit([]); } setBox(o); setError(null); }} months={months} found={found} split={split} onMonth={find} onFind={() => find()} busy={busy} />)}
@@ -329,8 +335,8 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
           <ModalActions>
             <button type="button" className="btn btn-ghost" onClick={close} disabled={busy}>{review ? "Cancel" : "Close"}</button>
             {(review || done) && <button type="button" className="btn btn-ghost" onClick={() => toMode(mode)} disabled={busy}>{mode === "file" ? "Another file" : "Another order"}</button>}
-            {editing && aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy}>{busy ? "Checking…" : "Use these columns"}</button>}
-            {editing && !aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy || (mode === "file" ? !file : !mo.trim())}>{busy ? "Checking…" : "Review"}</button>}
+            {editing && mode !== "maps" && aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy}>{busy ? "Checking…" : "Use these columns"}</button>}
+            {editing && mode !== "maps" && !aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy || (mode === "file" ? !file : !mo.trim())}>{busy ? "Checking…" : "Review"}</button>}
             {review && changes > 0 && <button type="button" className="btn btn-primary" onClick={confirm} disabled={busy}>{busy ? "Saving…" : `Confirm ${changes} change${changes === 1 ? "" : "s"}`}</button>}
           </ModalActions>
         </Modal>
