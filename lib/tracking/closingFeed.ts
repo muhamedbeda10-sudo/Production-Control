@@ -50,6 +50,9 @@ export function finishedOf(tr: readonly MasterTrackerRow[], lv: readonly LvTrack
   return out;
 }
 
+/** What an order's component had finished at the cutover (`closingWaits`' `before`; stored as ClosingCutover). */
+export type CutoverFigure = Pick<Finished, "mo" | "item" | "month" | "qty">;
+
 /** An order's component waiting on the ERP. */
 export interface ClosingWait extends Finished {
   /** Finished since the cutover. */
@@ -98,7 +101,7 @@ export function loggedByKey(rows: readonly LoggedClosing[], now: readonly Finish
 
 /** The orders' components finished since the cutover (`before`: what was finished at it), with what the Closing log
  *  holds for each (`logged`, by closingKey); those with anything finished since, the ones waiting first. */
-export function closingWaits(now: readonly Finished[], before: readonly Finished[], logged: ReadonlyMap<string, { onLog: number; closed: number }>): ClosingWait[] {
+export function closingWaits(now: readonly Finished[], before: readonly CutoverFigure[], logged: ReadonlyMap<string, { onLog: number; closed: number }>): ClosingWait[] {
   const keyOf = nowKeyOf(now), was = new Map<string, number>();
   for (const f of before) { const k = keyOf(f.mo, f.item, f.month); was.set(k, (was.get(k) ?? 0) + f.qty); }
   const out: ClosingWait[] = [];

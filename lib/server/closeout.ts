@@ -10,7 +10,7 @@ import { isItem } from "@/lib/domain/constants";
 import { MIRROR_STATUS, mirrorFgCode, sameProduct } from "@/lib/domain/closeoutMirror";
 import { hasMaterialPart } from "@/lib/domain/moMaterial";
 import { engineOrders, engineTracker, engineTrackerRecordedBefore } from "@/lib/server/tracking";
-import { CLOSING_FROM, closingKey, closingWaits, finishedOf, loggedByKey, type ClosingWait, type Finished, type LoggedClosing } from "@/lib/tracking/closingFeed";
+import { CLOSING_FROM, closingKey, closingWaits, finishedOf, loggedByKey, type ClosingWait, type CutoverFigure, type Finished, type LoggedClosing } from "@/lib/tracking/closingFeed";
 import { serialOf } from "@/lib/tracking/days";
 
 /** Every row not closed on the ERP yet — the Done words in any case (statusTone). */
@@ -201,36 +201,36 @@ const CUTOVER_AT = factoryDayStart(CLOSING_FROM)!;
 /** What the Plan Tracker showed finished when the app became the system, frozen (#275): the stored cutover, or —
  *  the first time it is asked — the last recorded day before CLOSING_FROM from the rows recorded before it
  *  (engineTrackerRecordedBefore), stored once under a lock, so a paper or an MTR line dated before the cutover and
- *  recorded after it counts as finished since. None when no day before it is recorded (and nothing is stored). */
-async function finishedAtCutover(): Promise<Finished[]> {
+ *  recorded after it counts as finished since. None while there are no inputs (nothing stored, asked again); an empty
+ *  cutover, stored, when no day before it is recorded. */
+async function finishedAtCutover(): Promise<CutoverFigure[]> {
   const stored = async (db: Pick<typeof prisma, "closingCutover" | "closingCutoverRun"> = prisma) => {
-    if (!(await db.closingCutoverRun.findUnique({ where: { id: 1 }, select: { id: true } }))) return null;
-    return (await db.closingCutover.findMany({ select: { mo: true, item: true, month: true, qty: true } })).map(cutoverRow);
+    const [run, rows] = await Promise.all([
+      db.closingCutoverRun.findUnique({ where: { id: 1 }, select: { id: true } }),
+      db.closingCutover.findMany({ select: { mo: true, item: true, month: true, qty: true } }),
+    ]);
+    return run ? rows : null;
   };
   const got = await stored();
   if (got) return got;
   const t = await engineTrackerRecordedBefore(serialOf(CLOSING_FROM) ?? 0, CUTOVER_AT);
   if (!t) return []; // no inputs yet: nothing stored, asked again
-  // one figure per order's component and month (the table's key); none when no day before the cutover is recorded
-  const sum = new Map<string, Finished>();
+  // one figure per order's component and month: the table's key (two plan rows of one MO and month add up)
+  const sum = new Map<string, CutoverFigure>();
   for (const f of finishedOf(t.tr, t.lv)) {
     const k = closingKey(f.mo, f.item, f.month), had = sum.get(k);
-    sum.set(k, had ? { ...had, qty: had.qty + f.qty } : f);
+    sum.set(k, { mo: f.mo, item: f.item, month: f.month, qty: (had?.qty ?? 0) + f.qty });
   }
   const rows = [...sum.values()];
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('closing:cutover'))`;
     const again = await stored(tx); // taken meanwhile: the one stored wins
     if (again) return again;
-    await tx.closingCutover.createMany({ data: rows.map((f) => ({ mo: f.mo, item: f.item, month: f.month, qty: f.qty })) });
+    await tx.closingCutover.createMany({ data: rows });
     await tx.closingCutoverRun.create({ data: { id: 1 } });
     return rows;
   });
 }
-
-/** A stored cutover row as the feed reads it: only the key and the figure count (closingWaits). */
-const cutoverRow = (r: { mo: string; item: string; month: string; qty: number }): Finished =>
-  ({ line: "TR", mo: r.mo, bom: "", soi: null, item: r.item, product: "", fgCode: "", month: r.month, qty: r.qty });
 
 /** The rows the Closing log holds since the cutover that name their order (an added one, a row typed with its order),
  *  not cancelled, with whether they are ticked Done. `db`: a transaction to read them under its lock (Add to Closing). */

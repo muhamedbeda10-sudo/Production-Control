@@ -396,10 +396,11 @@ export async function attOfDay(dayISO: string): Promise<{ at: number; depts: str
 }
 
 /** The inputs in force as a meta row reads them: the MTR rows the sheet no longer has (MTR_GONE) left out. */
-async function loadInputs(meta: { rd: number | null; shift: string; mtrError: boolean }): Promise<TrackInputs> {
+type LoadedRow = { tab: string; rowNo: number; cells: unknown; origin: string; recordedAt: Date | null; voidedAt: Date | null };
+async function loadInputs(meta: { rd: number | null; shift: string; mtrError: boolean }, asOf: (r: LoadedRow) => LoadedRow = (r) => r): Promise<TrackInputs> {
   // the rows counted (COUNTED: an MTR row gone from the sheet is kept, not counted); fromRows blanks a voided row (H4)
-  const rows = await prisma.trackRow.findMany({ where: COUNTED, select: { tab: true, rowNo: true, cells: true, origin: true, voidedAt: true } });
-  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows as unknown as InputRow[]);
+  const rows = await prisma.trackRow.findMany({ where: COUNTED, select: { tab: true, rowNo: true, cells: true, origin: true, recordedAt: true, voidedAt: true } });
+  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows.map(asOf) as unknown as InputRow[]);
 }
 
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
@@ -723,21 +724,19 @@ export async function engineTracker(): Promise<TrackerRun | null> {
  *  before `before` (a serial), whole day, from the rows as they were at `recordedBefore` as far as the rows tell: an app
  *  row (a paper, a typed day) recorded since is blank in its place, whatever day it is dated; a row voided since counts
  *  as it was. A sheet row keeps no time and counts as it is now, and so does a row fixed since (its old cells are only
- *  in the audit log). `null` when there are no inputs; `rd: null` when no day before `before` is recorded. Not kept: it
- *  runs once. */
-export async function engineTrackerRecordedBefore(before: number, recordedBefore: Date): Promise<{ rd: number | null; tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
+ *  in the audit log). Null when there are no inputs; no rows when no day before `before` is recorded. Not kept: it runs
+ *  once. */
+export async function engineTrackerRecordedBefore(before: number, recordedBefore: Date): Promise<{ tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
   const meta = await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { rd: true, shift: true, mtrError: true } });
   if (!meta) return null;
-  const rows = await prisma.trackRow.findMany({ where: COUNTED, select: { tab: true, rowNo: true, cells: true, origin: true, recordedAt: true, voidedAt: true } });
-  const asThen = rows.map((r) => ({
+  const inp = await loadInputs(meta, (r) => ({
     ...r,
     voidedAt: r.origin === "app" && r.recordedAt && r.recordedAt >= recordedBefore ? recordedBefore : r.voidedAt && r.voidedAt >= recordedBefore ? null : r.voidedAt,
   }));
-  const inp = fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, asThen as unknown as InputRow[]);
   const rd = ENG.logDays(inp).find((d) => d < before);
-  if (rd === undefined) return { rd: null, tr: [], lv: [] };
+  if (rd === undefined) return { tr: [], lv: [] };
   const out = ENG.computeAll({ ...inp, rd, shift: WHOLE_DAY });
-  return { rd, tr: trTrackerRows(out), lv: lvTrackerRows(out) };
+  return { tr: trTrackerRows(out), lv: lvTrackerRows(out) };
 }
 
 /** The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (lib/tracking/engineWeekly.ts): one week, by delivery
