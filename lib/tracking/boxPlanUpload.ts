@@ -16,12 +16,12 @@ const P = ENG.PLAN;
 
 /** A file column, by its header (row 1). */
 type Field = "soi" | "product" | "fg" | "mo" | "bom" | "sec" | "qty" | "osp";
-const HEAD: Record<Field, RegExp> = {
+export const HEAD: Record<Field, RegExp> = {
   soi: /^soi$/i, product: /^product$/i, fg: /^fg\s*code$/i, mo: /^mo#?$/i, bom: /^bom\b/i, sec: /^sec\s*item$/i,
   qty: /^(planned\s*)?qty$/i, osp: /^osp\b/i,
 };
 /** The fields each file must have (the panels' BoM is their design number; a meter box's file has none). */
-const NEEDS: Record<BoxLine, Field[]> = { LV: ["soi", "product", "fg", "mo", "bom", "sec", "qty"], MB: ["soi", "product", "fg", "mo", "sec", "qty"] };
+export const NEEDS: Record<BoxLine, Field[]> = { LV: ["soi", "product", "fg", "mo", "bom", "sec", "qty"], MB: ["soi", "product", "fg", "mo", "sec", "qty"] };
 /** The LV plan holds panels only: its line is the product (USS / PSS). */
 const LV_PRODUCTS = ["USS", "PSS"];
 /** The meter boxes tracked (Beda 10-12): the DMB and SMB models; CT MB, Remote MB and the rest of the Meter Box file
@@ -76,7 +76,8 @@ export function readBoxPlanSheet(line: BoxLine, grid: readonly (readonly unknown
   const issues: string[] = [];
   const month = monthOfName(sheetName) ?? monthOfName(fileName) ?? "";
   if (!month) issues.push(`the sheet "${sheetName}" names no month (MM-YYYY)`);
-  const { cols, missing } = map ? { cols: map.cols as Partial<Record<Field, number>>, missing: [] } : boxColumns(grid[0] ?? [], line);
+  const cols: Partial<Record<Field, number>> = map ? map.cols : boxColumns(grid[0] ?? [], line).cols;
+  const missing = NEEDS[line].filter((f) => cols[f] === undefined);
   if (missing.length) return { line, month, lines: [], layout: true, issues: [...issues, `not the ${LABEL[line]} plan layout: no ${missing.map((m) => HEAD_NAME[m]).join(", ")} column in row 1`] };
   const at = (src: readonly unknown[], f: Field) => (cols[f] === undefined ? "" : clean(src[cols[f]!]));
   const lines: Cell[][] = [], skipped: NonNullable<BoxPlanFile["skipped"]> = [];

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
-  PLAN_FIELDS, checkColumnMap, colLetter, columnMapView, oddMos, planColumnsAnswer, planColumnsFormat, planColumnsPrompt, sheetTop, shownOf, type PlanColumnsKind,
+  PLAN_FIELDS, checkColumnMap, columnMapView, oddMos, planColumnsAnswer, planColumnsFormat, planColumnsPrompt, sheetTop, shownOf, type PlanColumnsKind,
 } from "./planColumns";
-import { readTxPlanSheet } from "../tracking/planUpload";
-import { readBoxPlanSheet } from "../tracking/boxPlanUpload";
+import { colLetters } from "../tracking/sheetInputs";
+import { COLS, readTxPlanSheet } from "../tracking/planUpload";
+import { HEAD, NEEDS, readBoxPlanSheet } from "../tracking/boxPlanUpload";
 
 // The AI's column map for a plan file whose layout changed (#248, ADR 0028): the AI only says which column is which;
 // the readers read every figure with the checked map. Fixtures: Beda's December plan files (sent 10-12).
@@ -24,7 +25,7 @@ const USUAL: Record<PlanColumnsKind, Record<string, string>> = {
   LV: { soi: "B", product: "E", fg: "F", mo: "H", bom: "I", sec: "J", qty: "K", osp: "L" },
   MB: { soi: "B", product: "E", fg: "F", mo: "G", sec: "H", qty: "I", osp: "J" },
 };
-const next = (c: string) => colLetter(c.charCodeAt(0) - 64);
+const next = (c: string) => colLetters(c.charCodeAt(0) - 64);
 const answerFor = (kind: PlanColumnsKind) => ({ columns: Object.fromEntries(Object.entries(USUAL[kind]).map(([k, c]) => [k, next(c)])), firstRow: 4, note: "" });
 
 describe("the column map is checked against the sheet", () => {
@@ -57,6 +58,17 @@ describe("the column map is checked against the sheet", () => {
   });
 });
 
+describe("the AI is asked for exactly the fields each reader takes", () => {
+  it("TX: the reader's columns; LV / MB: the reader's fields, the needed ones required", () => {
+    expect(PLAN_FIELDS.TX.map((f) => f.key)).toEqual(Object.keys(COLS));
+    for (const line of ["LV", "MB"] as const) {
+      const keys = PLAN_FIELDS[line].map((f) => f.key);
+      expect(keys.every((k) => k in HEAD)).toBe(true);
+      expect(PLAN_FIELDS[line].filter((f) => f.required).map((f) => f.key).sort()).toEqual([...NEEDS[line]].sort());
+    }
+  });
+});
+
 describe("what the AI is asked and how its answer is read", () => {
   it("shows the top rows by column letter and lists the plan's fields", () => {
     expect(sheetTop([["SN", null, "MO"], [], [1, "  a\n b ", 3]])).toBe("row 1: A: SN | C: MO\nrow 2: (blank)\nrow 3: A: 1 | B: a b | C: 3");
@@ -71,7 +83,7 @@ describe("what the AI is asked and how its answer is read", () => {
   });
   it("reads the JSON answer; a refusal, a cut-short answer or bad JSON is no answer", () => {
     const text = (t: string, stop = "end_turn") => ({ stop_reason: stop, content: [{ type: "text", text: t }] });
-    expect(planColumnsAnswer(text('{"columns":{"mo":" g ","qty":null,"fg":""},"firstRow":3,"note":"ok"}'))).toEqual({ columns: { mo: "G", qty: null, fg: null }, firstRow: 3, note: "ok" });
+    expect(planColumnsAnswer(text('{"columns":{"mo":" g ","qty":null,"fg":""},"firstRow":3,"note":"ok"}'))).toEqual({ columns: { mo: " g ", qty: null, fg: null }, firstRow: 3, note: "ok" });
     expect(planColumnsAnswer(text("{}", "refusal"))).toBeNull();
     expect(planColumnsAnswer(text('{"columns":', "max_tokens"))).toBeNull();
     expect(planColumnsAnswer(text("not json"))).toBeNull();

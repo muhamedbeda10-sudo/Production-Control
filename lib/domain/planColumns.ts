@@ -4,6 +4,8 @@
 // each field. The CODE then reads every figure with that map, the person sees the map before the review, and the
 // server checks it again — no number passes through the model. Pure: the prompt, the answer's format and the checks.
 
+import { colLetters } from "../tracking/sheetInputs";
+
 export type PlanColumnsKind = "TX" | "LV" | "MB";
 
 export const PLAN_COLUMNS_MODEL = "claude-sonnet-5-5";
@@ -57,16 +59,16 @@ export const PLAN_FIELDS: Record<PlanColumnsKind, readonly PlanField[]> = {
 
 const PLAN_NAME: Record<PlanColumnsKind, string> = { TX: "Transformers Production Plan", LV: "Sub-Station (LV panels) Production Plan", MB: "Meter Box Production Plan" };
 
-/** A 0-based column's letters (0 -> A). */
-export const colLetter = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : colLetter(Math.floor(i / 26) - 1) + String.fromCharCode(65 + (i % 26)));
+/** A column's letters (one or two) -> its 0-based index. */
 const colIndex = (s: string): number | null => (/^[A-Z]{1,2}$/.test(s) ? [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1 : null);
 
-const cellText = (v: unknown) => (v === null || v === undefined ? "" : String(v).replace(/\s+/g, " ").trim().slice(0, CELL_CHARS));
+/** A cell as the prompt shows it: one line, cut short. */
+const promptCell = (v: unknown) => (v === null || v === undefined ? "" : String(v).replace(/\s+/g, " ").trim().slice(0, CELL_CHARS));
 
 /** The top of the sheet as the AI sees it: one line per row, "A: … | B: …", blank cells left out. */
 export function sheetTop(grid: readonly (readonly unknown[])[]): string {
   return grid.slice(0, PLAN_COLUMNS_ROWS).map((r, i) => {
-    const cells = (r ?? []).slice(0, MAX_COLS).map((v, c) => [colLetter(c), cellText(v)] as const).filter(([, t]) => t);
+    const cells = (r ?? []).slice(0, MAX_COLS).map((v, c) => [colLetters(c), promptCell(v)] as const).filter(([, t]) => t);
     return `row ${i + 1}: ${cells.map(([c, t]) => `${c}: ${t}`).join(" | ") || "(blank)"}`;
   }).join("\n");
 }
@@ -123,7 +125,7 @@ export function checkColumnMap(kind: PlanColumnsKind, raw: unknown, shown: { wid
     const v = given[f.key];
     const i = typeof v === "string" ? colIndex(v.trim().toUpperCase()) : null;
     if (i === null || i < 0 || i >= Math.max(width, 1)) { if (f.required) problems.push(`no column for ${f.label}`); continue; }
-    if (used.has(i)) { problems.push(`${f.label} and ${used.get(i)} are both column ${colLetter(i)}`); continue; }
+    if (used.has(i)) { problems.push(`${f.label} and ${used.get(i)} are both column ${colLetters(i)}`); continue; }
     used.set(i, f.label);
     cols[f.key] = i;
   }
@@ -139,7 +141,7 @@ export function columnMapView(kind: PlanColumnsKind, map: ColumnMap, grid: reado
   const head = grid.slice(0, map.first).reduce<readonly unknown[]>((best, r) => (texts(r ?? []) > texts(best) ? r ?? [] : best), []);
   return PLAN_FIELDS[kind].map((f) => {
     const i = map.cols[f.key];
-    return { field: f.label, column: i === undefined ? null : colLetter(i), header: i === undefined ? "" : cellText(head[i]) };
+    return { field: f.label, column: i === undefined ? null : colLetters(i), header: i === undefined ? "" : promptCell(head[i]) };
   });
 }
 
@@ -151,7 +153,7 @@ export function planColumnsAnswer(res: { stop_reason: string | null; content: re
   try {
     const v = JSON.parse(text) as Record<string, unknown>;
     if (!v || typeof v !== "object" || !v.columns || typeof v.columns !== "object" || Array.isArray(v.columns)) return null;
-    const columns = Object.fromEntries(Object.entries(v.columns as Record<string, unknown>).map(([k, c]) => [k, typeof c === "string" && c.trim() ? c.trim().toUpperCase() : null]));
+    const columns = Object.fromEntries(Object.entries(v.columns as Record<string, unknown>).map(([k, c]) => [k, typeof c === "string" && c.trim() ? c : null]));
     return { columns, firstRow: Number(v.firstRow), note: typeof v.note === "string" ? v.note.slice(0, 300) : "" };
   } catch {
     return null;
@@ -159,10 +161,10 @@ export function planColumnsAnswer(res: { stop_reason: string | null; content: re
 }
 
 /** How each plan's MO reads: a map that puts another column (or another plan's file) under MO is caught here. */
-const MO_SHAPE: Record<PlanColumnsKind, RegExp> = { TX: /^PF\d+\/MO\//, LV: /^SF\d+\/MO\//, MB: /^SF\d+\/MO\// };
-const MO_EXAMPLE: Record<PlanColumnsKind, string> = { TX: "PF01/MO/…", LV: "SF01/MO/…", MB: "SF01/MO/…" };
+const PANEL_MO = { re: /^SF\d+\/MO\//, example: "SF01/MO/…" };
+const MO_SHAPE: Record<PlanColumnsKind, { re: RegExp; example: string }> = { TX: { re: /^PF\d+\/MO\//, example: "PF01/MO/…" }, LV: PANEL_MO, MB: PANEL_MO };
 /** The MOs read with a map that are not the plan's MOs. */
 export function oddMos(kind: PlanColumnsKind, mos: readonly string[]): string[] {
-  const odd = mos.filter((m) => !MO_SHAPE[kind].test(m));
-  return odd.length ? [`${odd.length} MO${odd.length === 1 ? "" : "s"} not like ${MO_EXAMPLE[kind]} (${odd.slice(0, 3).join(", ")}): is the MO column right, and is this the right plan?`] : [];
+  const { re, example } = MO_SHAPE[kind], odd = mos.filter((m) => !re.test(m));
+  return odd.length ? [`${odd.length} MO${odd.length === 1 ? "" : "s"} not like ${example} (${odd.slice(0, 3).join(", ")}): is the MO column right, and is this the right plan?`] : [];
 }
