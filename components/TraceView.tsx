@@ -323,7 +323,7 @@ function Progress({ t }: { t: TraceResult }) {
         <TableFrame enlarge={false}>
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-label uppercase tracking-wide text-muted border-b border-border/40">
+              <tr>
                 <th className="px-3 py-2 text-left">Item</th>
                 {TRACE_STAGES.map((s) => {
                   const Icon = STAGE_ICON[s];
@@ -422,7 +422,7 @@ function Ledger({ t }: { t: TraceResult }) {
         <TableFrame sheet={ledgerSheet} className="max-h-[34rem] overflow-y-auto">
           <table className="w-full text-sm border-collapse">
             <thead className="sticky top-0 z-10">
-              <tr className="text-left text-label uppercase tracking-wide text-muted bg-surface/95 backdrop-blur border-b border-border/60">
+              <tr className="text-left">
                 <th className="px-4 py-2 font-bold">Date<SheetButton col="date" name="Date" /></th>
                 {byOrder && <th className="px-3 py-2 font-bold">MO<SheetButton col="mo" name="MO" /></th>}
                 <th className="px-3 py-2 font-bold">Stage<SheetButton col="stage" name="Stage" /></th><th className="px-3 py-2 font-bold text-center">Item<SheetButton col="item" name="Item" /></th>
@@ -475,7 +475,7 @@ function PlanOrders({ t }: { t: TraceResult }) {
         <TableFrame sheet={orderSheet} className="max-h-[34rem] overflow-y-auto">
           <table className="w-full text-sm border-collapse">
             <thead className="sticky top-0 z-10">
-              <tr className="text-left text-label uppercase tracking-wide text-muted bg-surface/95 backdrop-blur border-b border-border/60">
+              <tr className="text-left">
                 <th className="px-4 py-2.5 font-bold">Plan<SheetButton col="plan" name="Plan" /></th><th className="px-3 py-2.5 font-bold">MO<SheetButton col="mo" name="MO" /></th>
                 <th className="px-3 py-2.5 font-bold" title="Sales order item">SOI</th>
                 <th className="px-3 py-2.5 font-bold">Description<SheetButton col="description" name="Description" /></th><th className="px-3 py-2.5 font-bold text-center">Item<SheetButton col="item" name="Item" /></th>
@@ -566,7 +566,7 @@ function OnCloseout({ rows }: { rows: TraceCloseoutRow[] }) {
         <TableFrame sheet={sheet}>
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-left text-label uppercase tracking-wide text-muted border-b border-border/40">
+              <tr className="text-left">
                 <th className="px-4 py-2">Date<SheetButton col="date" name="Date" /></th>
                 <th className="px-4 py-2">Item<SheetButton col="item" name="Item" /></th>
                 <th className="px-4 py-2">ERP MO<SheetButton col="closeoutMo" name="ERP MO" /></th>

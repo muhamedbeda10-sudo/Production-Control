@@ -56,7 +56,7 @@ export function TraceMoMaterial({ view, mos, label }: {
         <TableFrame>
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-left text-label uppercase tracking-wide text-muted border-b border-border/40">
+              <tr className="text-left">
                 <th className="px-4 py-2">Part</th>
                 <th className="px-4 py-2">Code</th>
                 <th className="px-4 py-2">Material</th>

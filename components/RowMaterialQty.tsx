@@ -85,7 +85,7 @@ export function RowMaterialQty({ rows, label, onClose, onEdit }: {
       ) : totals.lines.length === 0 ? (
         <p className="text-sm text-muted">No material is set for this order&apos;s part, and it has no BOM — set it from Edit material.</p>
       ) : (
-        <TableFrame density="own" enlarge={false}>
+        <TableFrame>
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="text-left text-xs text-muted">

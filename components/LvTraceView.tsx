@@ -77,7 +77,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
         <TableFrame enlarge={false}>
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-label uppercase tracking-wide text-muted border-b border-border/40">
+              <tr>
                 {t.pipeline.map((p) => {
                   const Icon = STAGE_ICON[p.stage];
                   return <th key={p.stage} className="px-3 py-2 text-right whitespace-nowrap" title={LV_STAGE_LABEL[p.stage]}><span className="inline-flex items-center gap-1.5">{Icon && <Icon size={13} aria-hidden />}{LV_STAGE_SHORT[p.stage]}</span></th>;
@@ -95,7 +95,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
       <TableFrame sheet={members} className="bg-surface border rounded-card">
         <table className="w-full text-sm border-collapse">
           <thead>
-            <tr className="bg-brand-fill text-white text-left">
+            <tr className="text-left">
               <th className="p-2">MO<SheetButton col="mo" name="MO" /></th>
               <th className="p-2">SOI</th>
               <th className="p-2">Customer<SheetButton col="customer" name="Customer" /></th>

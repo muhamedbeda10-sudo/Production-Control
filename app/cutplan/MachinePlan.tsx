@@ -207,7 +207,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
                 </section>
               ))}
             </div>
-            <TableFrame className="hidden sm:block bg-surface border rounded-card" density="own">
+            <TableFrame className="hidden sm:block bg-surface border rounded-card">
               <table className="w-full text-sm border-collapse">
                 <thead>
                   <tr className="text-left">
@@ -309,7 +309,7 @@ function OrdersPanel({ data }: { data: MachinePlanData }) {
       <summary className="p-2 text-sm font-extrabold cursor-pointer">
         Orders — complete units <span className="text-xs font-semibold text-muted">· from the pieces cut on every part of the item in this plan; the Plan Tracker&apos;s Fab counts every paper of the order</span>
       </summary>
-      <TableFrame density="own" enlarge={false}>
+      <TableFrame enlarge={false}>
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="text-left text-xs text-muted">

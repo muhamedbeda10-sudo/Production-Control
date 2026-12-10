@@ -157,7 +157,7 @@ export function BomPrepModal({ line, bom, readOnly = false, onClose }: { line: P
 
           <ModalSection title="History" hint={data.history.length ? `${data.history.length} mark${data.history.length === 1 ? "" : "s"}, the newest first` : undefined}>
             {data.history.length === 0 ? <p className="text-sm text-muted">Not marked yet.</p> : (
-              <TableFrame density="own" enlarge={false}>
+              <TableFrame>
                 <table className="w-full border-collapse text-sm">
                   <thead>
                     <tr className="text-left text-xs text-muted">
