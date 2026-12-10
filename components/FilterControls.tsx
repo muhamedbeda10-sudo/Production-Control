@@ -251,12 +251,15 @@ export function IconToggle({
   pressed,
   onClick,
   count,
+  short,
 }: {
   label: string;
   icon: FilterIcon;
   pressed: boolean;
   onClick: () => void;
   count?: number;
+  /** A word or two shown beside the icon on a touch screen, where the tooltip never shows ("Cut", "Weld"). */
+  short?: string;
 }) {
   return (
     <button
@@ -265,9 +268,11 @@ export function IconToggle({
       aria-pressed={pressed}
       onClick={onClick}
       title={label}
-      aria-label={count === undefined ? label : `${label} (${count})`}
+      // the count after a colon, not in brackets: a name must hold what the button shows (WCAG 2.5.3)
+      aria-label={count === undefined ? label : `${label}: ${count}`}
     >
       <Icon size={15} aria-hidden />
+      {short && <span className="chip-short" aria-hidden>{short}</span>}
       {count !== undefined && <span className="tabnum">{count}</span>}
     </button>
   );
@@ -276,7 +281,7 @@ export function IconToggle({
 /** the ERP's pick in the Plan Tracker's Dept filter, monthly and weekly: the
  *  Close-out log's icon, standing where the Close-out column does. */
 export function CloseoutPick({ pressed, onToggle }: { pressed: boolean; onToggle: () => void }) {
-  return <IconToggle icon={STAGE_ICON.Closeout} pressed={pressed} onClick={onToggle} label={CLOSEOUT_PICK_LABEL} />;
+  return <IconToggle icon={STAGE_ICON.Closeout} pressed={pressed} onClick={onToggle} label={CLOSEOUT_PICK_LABEL} short="Closed" />;
 }
 
 /** On a phone, filters fold behind one "Filters" chip so the search and the

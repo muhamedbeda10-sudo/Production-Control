@@ -156,7 +156,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
         {lineSwitch}
         <PlanViewToggle value="weekly" />
         <WeekPlanPicker plans={data.planNos} value={data.planNo} current={data.currentPlanNo} />
-        <SearchBox value={q} onChange={setQ} placeholder="Search project / MO / SOI…" />
+        <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI…" />
         <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
           <span className="filter-label max-sm:hidden">Dept</span>
           <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">

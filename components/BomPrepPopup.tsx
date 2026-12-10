@@ -36,7 +36,7 @@ export function BomPrepTag({ line, bom, mark, canMark = false, readOnly = false 
     <span className="inline-flex" onClick={stop} onContextMenu={stop}>
       <button
         type="button"
-        className={mark ? `pill ${PILL[mark.state]} cursor-pointer hover:ring-2 hover:ring-brand/60 transition-shadow print-as-text` : "no-print inline-flex items-center rounded px-0.5 py-0.5 text-muted hover:bg-brand-light/40"}
+        className={mark ? `pill ${PILL[mark.state]} cursor-pointer hover:ring-2 hover:ring-brand/60 transition-shadow print-as-text` : "no-print inline-flex min-h-6 min-w-6 items-center justify-center rounded px-0.5 py-0.5 text-muted hover:bg-brand-light/40"}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
         aria-label={prepTitle(bom, mark)}

@@ -164,6 +164,21 @@ export function lvStageStats(rows: readonly LvSummaryRow[]) {
   }));
 }
 
+/** The LV sheet's Weld card: welded against required on the orders whose plan carries a Weld cell (the meter boxes and
+ *  the panels the sheet's plans weld), the parts' average where an order has parts, as the Weld column reads. Null when
+ *  no order shown has welding: no card then (audit LIVE-9). */
+export function lvWeldStats(rows: readonly LvSummaryRow[]): { need: number; done: number } | null {
+  let need = 0, done = 0, any = false;
+  for (const r of rows) {
+    const w = (r.avg ?? r.state).weld;
+    if (w === undefined) continue;
+    any = true;
+    need += r.state.required;
+    done += Math.min(w, r.state.required || Infinity);
+  }
+  return any ? { need, done } : null;
+}
+
 export function trackerTotals<T extends CommonRow>(rows: readonly T[], requiredOf: (r: T) => number) {
   const required = rows.reduce((sum, row) => sum + requiredOf(row), 0);
   const complete = rows.reduce((sum, row) => sum + row.complete, 0);

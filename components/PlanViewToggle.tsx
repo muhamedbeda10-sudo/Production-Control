@@ -52,6 +52,8 @@ export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "month
             }
           >
             <Icon size={16} aria-hidden />
+            {/* the word too: on a touch screen no tooltip tells the two icons apart (audit UI-15) */}
+            <span className="seg-word">{v === "monthly" ? "Monthly" : "Weekly"}</span>
           </button>
         );
       })}

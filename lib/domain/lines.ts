@@ -64,6 +64,13 @@ export function hrefWithLine(href: string, line: ProductLine): string {
   return `${path}?${params}${frag}`;
 }
 
+/** Where the line switch goes for `line` from the page at `path`: that page on
+ *  the other line, fresh, but the Plan Tracker keeps its Weekly view (both
+ *  lines have one; audit UI-1). */
+export function lineSwitchHref(path: string, line: ProductLine, view: string | null): string {
+  return hrefWithLine(path === "/tracker" && view === "weekly" ? `${path}?view=weekly` : path, line);
+}
+
 /** The line the material sheet belongs to: the transformers'. The LV panels
  *  consume as their BOM says and keep no material sheet — the Material tab,
  *  its dashboard and the trace read this line only. */
