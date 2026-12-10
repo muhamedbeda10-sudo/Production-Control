@@ -22,6 +22,7 @@
   --fs-sm: 12px; /* secondary text, badges */
   --fs-body: 13px; /* table body and controls — the floor for data */
   --fs-md: 14px;
+  --fs-read: 15px; /* text to read, not scan: the assistant's answers, the sign-in form */
   --fs-title: 20px; /* page titles */
   --fs-kpi: 26px; /* KPI values */
 
@@ -130,6 +131,8 @@
   --viz-7: #e34948;
   --viz-8: #1baf7a;
   --viz-other: #8a938f;
+  /* text on a heat cell past half its scale: white in both themes (--viz-1-ink turns dark in the dark theme) */
+  --viz-on: #ffffff;
 
 
   /* worklist column tints — Cut = brand green tint, Welding = steel blue tint
@@ -402,6 +405,7 @@ html.dark {
   --text-fine: var(--fs-sm);
   --text-body: var(--fs-body);
   --text-md: var(--fs-md);
+  --text-read: var(--fs-read);
   --text-title: var(--fs-title);
   --text-kpi: var(--fs-kpi);
   --radius-ctl: var(--r-sm);
@@ -1427,6 +1431,8 @@ div.overflow-x-auto > table thead {
 @layer components { .input { width: 100%; padding: 0.375rem 0.625rem; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; } }
 main .ctl, .top-slot .ctl { height: 30px; padding: 0 var(--sp-2); font-size: var(--fs-body); font-weight: 550; }
 main select.ctl, .top-slot select.ctl { padding-right: 1.6rem; }
+/* a field that fails its check says so to the eye and to a screen reader at once: set aria-invalid, never a border class */
+.ctl[aria-invalid="true"], .input[aria-invalid="true"] { border-color: var(--bad-fg); }
 .chip-toggle {
   height: 26px; padding: 0 0.6rem; border-radius: 6px; font-size: 0.75rem; font-weight: 600;
   border: 1px solid var(--border-strong); background: var(--surface); color: var(--muted);
@@ -2321,7 +2327,7 @@ main .composer textarea:focus, .composer textarea:focus { outline: none; box-sha
 .composer-busy::before { content: ""; position: absolute; inset-inline: 14px; top: -2px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--brand), var(--viz-2), transparent); background-size: 200% 100%; animation: ai-run 1.4s linear infinite; }
 
 /* the user's question */
-.ai-bubble { max-width: 88%; border-radius: 18px; border-end-end-radius: 6px; background: var(--brand-light); padding: 9px 14px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-bubble { max-width: 88%; border-radius: 18px; border-end-end-radius: 6px; background: var(--brand-light); padding: 9px 14px; font-size: var(--fs-read); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (min-width: 640px) { .ai-bubble { max-width: 78%; } }
 /* what an "Ask AI" was picked on: a chip over its question, opening on what went with it */
 .ai-about { max-width: 88%; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); }
@@ -2333,7 +2339,7 @@ main .composer textarea:focus, .composer textarea:focus { outline: none; box-sha
 @media (min-width: 640px) { .ai-about { max-width: 78%; } }
 
 /* an answer as it reads: comfortable rhythm, tables in the app's own style */
-.ai-md { font-size: 15px; line-height: 1.6; }
+.ai-md { font-size: var(--fs-read); line-height: 1.6; }
 .ai-md > :first-child { margin-top: 0 !important; }
 .ai-md > :last-child { margin-bottom: 0 !important; }
 .ai-md strong { font-weight: 700; }

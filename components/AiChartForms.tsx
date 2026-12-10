@@ -174,7 +174,7 @@ export function FunnelFigure({ spec }: { spec: AiFunnelSpec }) {
         {spec.data.map((d, k) => (
           <li key={k}>
             {k > 0 && (
-              <div className="text-[11px] text-muted ps-1 -mt-0.5 mb-0.5 ltr">↓ {pct(spec.data[k - 1].value ? d.value / spec.data[k - 1].value : 0)} carried on</div>
+              <div className="text-label text-muted ps-1 -mt-0.5 mb-0.5 ltr">↓ {pct(spec.data[k - 1].value ? d.value / spec.data[k - 1].value : 0)} carried on</div>
             )}
             <div className="flex items-baseline justify-between gap-2 text-sm">
               <span className="font-semibold truncate" dir="auto">{d.name}</span>
@@ -295,7 +295,7 @@ export function GanttFigure({ spec }: { spec: AiGanttSpec }) {
           {/* the time axis, and its hairlines through the rows */}
           <div className="relative h-6">
             {ticks.map((t) => (
-              <span key={t.at} className={`absolute top-1 text-[11px] text-muted whitespace-nowrap ${at(t.at) > 94 ? "-translate-x-full" : at(t.at) < 6 ? "" : "-translate-x-1/2"}`} style={{ left: `${at(t.at)}%` }}>{t.label}</span>
+              <span key={t.at} className={`absolute top-1 text-label text-muted whitespace-nowrap ${at(t.at) > 94 ? "-translate-x-full" : at(t.at) < 6 ? "" : "-translate-x-1/2"}`} style={{ left: `${at(t.at)}%` }}>{t.label}</span>
             ))}
           </div>
           <div className="relative" style={{ height: spec.rows.length * ROW }}>
@@ -303,7 +303,7 @@ export function GanttFigure({ spec }: { spec: AiGanttSpec }) {
             {spec.rows.map((r, i) => <div key={r} className="absolute inset-x-0 border-b border-[var(--border)]" style={{ top: (i + 1) * ROW - 1 }} />)}
             {showNow && (
               <div className="absolute top-0 bottom-0 border-l-2 border-[var(--foreground)] z-10" style={{ left: `${at(now)}%` }} title="Now">
-                <span className="absolute -top-5 -translate-x-1/2 text-[11px] font-bold">now</span>
+                <span className="absolute -top-5 -translate-x-1/2 text-label font-bold">now</span>
               </div>
             )}
             {spec.tasks.map((t, k) => {
@@ -325,7 +325,7 @@ export function GanttFigure({ spec }: { spec: AiGanttSpec }) {
                   title={`${text}${t.group ? ` · ${t.group}` : ""}: ${t.startText} → ${t.endText}`}
                   aria-label={`${t.row}: ${text}, ${t.startText} to ${t.endText}`}
                 >
-                  {fits && <span className="absolute inset-0 px-1.5 text-[11px] font-semibold leading-[18px] whitespace-nowrap" style={{ color: ink }} dir="auto">{text}</span>}
+                  {fits && <span className="absolute inset-0 px-1.5 text-label font-semibold leading-[18px] whitespace-nowrap" style={{ color: ink }} dir="auto">{text}</span>}
                 </div>
               );
             })}
@@ -373,12 +373,12 @@ export function DumbbellFigure({ spec }: { spec: AiDumbbellSpec }) {
               <span className="absolute top-1/2 w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[var(--surface)]" style={{ left: `${at(d.b)}%`, background: B }} aria-label={`${b} ${fmt(d.b)}`} />
               {/* each value outside its own dot: the smaller to the left, the larger to the right */}
               {[Math.min(d.a, d.b), Math.max(d.a, d.b)].filter((v, k, two) => k === 0 || v !== two[0]).map((v, k) => (
-                <span key={k} className={`absolute top-1/2 -translate-y-1/2 text-[11px] font-semibold tabnum whitespace-nowrap ${k === 0 ? "-translate-x-full pe-2.5" : "ps-2.5"}`} style={{ left: `${at(v)}%` }} aria-hidden>{compact(v)}</span>
+                <span key={k} className={`absolute top-1/2 -translate-y-1/2 text-label font-semibold tabnum whitespace-nowrap ${k === 0 ? "-translate-x-full pe-2.5" : "ps-2.5"}`} style={{ left: `${at(v)}%` }} aria-hidden>{compact(v)}</span>
               ))}
             </div>
           ))}
           <div className="relative h-5">
-            {ticks.map((t) => <span key={t} className="absolute top-1 -translate-x-1/2 text-[11px] text-muted tabnum" style={{ left: `${at(t)}%` }}>{compact(t)}</span>)}
+            {ticks.map((t) => <span key={t} className="absolute top-1 -translate-x-1/2 text-label text-muted tabnum" style={{ left: `${at(t)}%` }}>{compact(t)}</span>)}
           </div>
         </div>
       </div>
@@ -531,11 +531,11 @@ export function BoxplotFigure({ spec }: { spec: AiBoxplotSpec }) {
               <div className="absolute top-1/2 h-4 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-[var(--foreground)]" style={{ left: `${at(d.median)}%` }} />
               {d.outliers.map((v, k) => <span key={k} className="absolute top-1/2 w-1.5 h-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--viz-other)]" style={{ left: `${at(v)}%` }} />)}
               {/* the median over its line */}
-              <span className="absolute top-0 -translate-x-1/2 text-[11px] font-semibold tabnum leading-none" style={{ left: `${at(d.median)}%` }}>{compact(d.median)}</span>
+              <span className="absolute top-0 -translate-x-1/2 text-label font-semibold tabnum leading-none" style={{ left: `${at(d.median)}%` }}>{compact(d.median)}</span>
             </div>
           ))}
           <div className="relative h-5">
-            {ticks.map((t) => <span key={t} className="absolute top-1 -translate-x-1/2 text-[11px] text-muted tabnum" style={{ left: `${at(t)}%` }}>{compact(t)}</span>)}
+            {ticks.map((t) => <span key={t} className="absolute top-1 -translate-x-1/2 text-label text-muted tabnum" style={{ left: `${at(t)}%` }}>{compact(t)}</span>)}
           </div>
         </div>
       </div>
@@ -614,7 +614,7 @@ export function CalendarFigure({ spec }: { spec: AiCalendarSpec }) {
           <table key={m.key} className="border-separate border-spacing-0.5">
             <caption className="text-xs font-bold text-start pb-1">{m.label}</caption>
             <thead>
-              <tr>{WEEK_HEAD.map((d) => <th key={d} className="text-[11px] font-semibold text-muted">{d}</th>)}</tr>
+              <tr>{WEEK_HEAD.map((d) => <th key={d} className="text-label font-semibold text-muted">{d}</th>)}</tr>
             </thead>
             <tbody>
               {m.weeks.map((w, i) => (
@@ -623,8 +623,8 @@ export function CalendarFigure({ spec }: { spec: AiCalendarSpec }) {
                     <td key={j} className={`w-11 h-10 rounded align-top p-0.5 tabnum hover:outline hover:outline-2 hover:outline-[var(--foreground)] ${d.value !== null && d.value > 0 ? "" : "bg-surface-2"}`}
                       style={d.value !== null && d.value > 0 ? heat(d.value, spec.max) : undefined}
                       title={`${formatDate(d.date)}: ${d.value === null ? "no figure" : valueText(d.value, spec.unit)}`}>
-                      <div className="text-[11px] leading-none opacity-70">{d.day}</div>
-                      <div className="text-[11px] font-bold text-center leading-tight mt-0.5">{d.value === null ? "" : compact(d.value)}</div>
+                      <div className="text-label leading-none opacity-70">{d.day}</div>
+                      <div className="text-label font-bold text-center leading-tight mt-0.5">{d.value === null ? "" : compact(d.value)}</div>
                     </td>
                   ))}
                 </tr>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDaysISO, daysBetweenISO, fitSlicerTicks, presetRange, slicerPresets, slicerTicks, weekStartISO } from "./dateSlicer";
+import { addDaysISO, daysBetweenISO, fitSlicerTicks, presetRange, slicerMin, slicerPresets, slicerTicks, weekStartISO } from "./dateSlicer";
 
 describe("date slicer arithmetic", () => {
   const today = "2026-09-28"; // a Monday
@@ -59,5 +59,14 @@ describe("the plant's week", () => {
     expect(weekStartISO("2026-10-26")).toBe("2026-10-24"); // a Monday
     expect(weekStartISO("2026-10-24")).toBe("2026-10-24"); // Saturday itself
     expect(weekStartISO("2026-10-23")).toBe("2026-10-17"); // a Friday
+  });
+});
+
+describe("slicerMin", () => {
+  it("reaches back to every quick pick and every day given", () => {
+    expect(slicerMin(["last7", "last90"], "2026-12-10")).toBe(addDaysISO("2026-12-10", -89));
+    expect(slicerMin(["today"], "2026-12-10", "2026-01-05", null, undefined, "")).toBe("2026-01-05");
+    expect(slicerMin([], "2026-12-10")).toBe("2026-12-10");
+    expect(slicerMin(["overdue"], "2026-12-10")).toBe("2026-12-10");
   });
 });

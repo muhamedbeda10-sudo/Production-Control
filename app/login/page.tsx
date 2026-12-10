@@ -38,7 +38,7 @@ export default async function LoginPage() {
           <h1 className="text-xl font-bold leading-tight">Sign in</h1>
           <p className="text-sm text-muted mt-1 mb-6">Steel Fabrication ERP · use your company account</p>
           <LoginForm />
-          <p className="mt-6 text-center text-[11px] text-muted">Arabian Transformers Co. · Steel Fabrication</p>
+          <p className="mt-6 text-center text-label text-muted">Arabian Transformers Co. · Steel Fabrication</p>
         </div>
       </div>
     </div>
