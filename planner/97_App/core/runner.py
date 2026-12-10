@@ -901,12 +901,11 @@ def _accept_plan(cfg, rel, conn, rid):
     from .db import _atomic_write
     xl = plan_file(cfg, rel)
     folder = os.path.dirname(xl)
-    pj = os.path.join(folder, 'app_run_params.json')
-    if not os.path.exists(pj):
+    p = _folder_json(folder, 'app_run_params.json')
+    if p is None:
         raise ValueError('Only a plan built by the app can be accepted')
-    p = json.load(open(pj, encoding='utf-8'))
     done = os.path.join(folder, ACCEPTED_JSON)
-    if rid and os.path.exists(done) and conn.execute('SELECT 1 FROM open_demand WHERE plan_id=? LIMIT 1', (p['run_id'],)).fetchone():
+    if rid and os.path.exists(done) and backlog.is_accepted(conn, p['run_id']):
         try:
             with open(done, encoding='utf-8') as f:
                 was = json.load(f)
@@ -914,13 +913,23 @@ def _accept_plan(cfg, rel, conn, rid):
             was = {}
         if was.get('request_id') == rid and was.get('plan_id') == p['run_id'] and isinstance(was.get('result'), dict):
             return dict(was['result'], already=True)
+    src, week = _accept_guards(xl, folder, p)
+    # PLN-1 (ADR 0029): another accepted plan of the same week (a second preview, or D082 another day range of the same
+    # preview), or a backlog that changed since the build, is refused in the accept's own transaction
+    res = backlog.after_release(conn, p['run_id'], folder, src, check=True, week=week)
+    try:            # the accept is recorded; this note only lets the same request be answered again
+        _atomic_write(done, json.dumps(dict(request_id=rid, plan_id=p['run_id'], result=res, at=dt.datetime.now().isoformat(timespec='seconds')),
+                                       ensure_ascii=False).encode('utf-8'))
+    except OSError as e:
+        print('accepted.json not written:', e)
+    return res
+
+
+def _accept_guards(xl, folder, p):
+    """the plan's own reasons it cannot be accepted (ValueError) -> (its source = demand file / week sheet, the same when
+    the week sheet is known else None)"""
     if not p.get('nesting'):
         raise ValueError('Generate nesting first: a plan without nesting is a preview and is never accepted')
-    if p.get('snapshot_from'):
-        # D082: several nested builds (day ranges) of one preview; their units are the same plan, so only one is accepted
-        for q in _siblings(cfg, p['snapshot_from'], p['run_id']):
-            if conn.execute('SELECT 1 FROM open_demand WHERE plan_id=? LIMIT 1', (q,)).fetchone():
-                raise ValueError(f'Plan {q} of the same preview is already accepted: its actual cuts cover these days too')
     if (p.get('mode') or 'auto') != 'auto':
         raise ValueError('Only a plan built by the scheduler (auto) can be accepted')
     m = re.fullmatch(r'Cutting_Plan_TX_(.+)\.xlsx', os.path.basename(xl))
@@ -935,28 +944,28 @@ def _accept_plan(cfg, rel, conn, rid):
         n = sum(int(float(r.get('qty') or 0)) for r in early); ds = ', '.join(sorted({r.get('cut_day') or '' for r in early}))
         raise ValueError(f'This plan is cut out of the week plan without its earlier days: {n} pieces of its units are cut on {ds} in the week plan '
                          '(pull-ahead) and are in no file. Generate nesting from the first day of the week up to these days, and accept that plan')
-    src = (p.get('demand') or '') + (f" / {p['sheet']}" if p.get('sheet') else '')
-    res = backlog.after_release(conn, p['run_id'], folder, src)
-    try:            # the accept is recorded; this note only lets the same request be answered again
-        _atomic_write(done, json.dumps(dict(request_id=rid, plan_id=p['run_id'], result=res, at=dt.datetime.now().isoformat(timespec='seconds')),
-                                       ensure_ascii=False).encode('utf-8'))
-    except OSError as e:
-        print('accepted.json not written:', e)
-    return res
+    # the week sheet the build read: the one picked, else the newest the scheduler took (sched_params.json, D069)
+    sheet = p.get('sheet') or (_folder_json(folder, 'sched_params.json') or {}).get('weekly_sheet')
+    src = (p.get('demand') or '') + (f' / {sheet}' if sheet else '')
+    return src, (src if sheet else None)
 
 
-def _siblings(cfg, snap_rel, run_id):
-    """run ids of the other nested builds made from the same preview folder"""
-    root = os.path.join(cfg['library_root'], '90_Plans'); out = []
-    for n in sorted(os.listdir(root)) if os.path.isdir(root) else []:
-        f = os.path.join(root, n, 'app_run_params.json')
-        if not os.path.exists(f): continue
-        try:
-            q = json.load(open(f, encoding='utf-8'))
-        except (OSError, ValueError):
-            continue
-        if q.get('snapshot_from') == snap_rel and q.get('run_id') != run_id: out.append(q.get('run_id'))
-    return out
+def accept_check(cfg, rel, conn):
+    """would an accept of this plan go through now? -> {ok, reason}: the accept's own checks, read only (the approval card
+    of Production Control asks before it offers the accept; the accept checks again)"""
+    from . import backlog
+    try:
+        xl = plan_file(cfg, rel); folder = os.path.dirname(xl)
+        p = _folder_json(folder, 'app_run_params.json')
+        if p is None:
+            raise ValueError('Only a plan built by the app can be accepted')
+        week = _accept_guards(xl, folder, p)[1]
+        if backlog.is_accepted(conn, p['run_id']):
+            raise ValueError('This plan is already accepted')
+        why = backlog.accept_refusal(conn, p['run_id'], folder, week)
+    except (ValueError, KeyError, OSError) as e:      # a plan folder it cannot read is a reason too, never a 500
+        why = str(e) if isinstance(e, ValueError) else f'The plan cannot be read ({e})'
+    return dict(ok=not why, reason=why or None)
 
 
 def _accepted(cfg, rel):

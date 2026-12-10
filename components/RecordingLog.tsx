@@ -12,9 +12,9 @@ import { useAddressFilter } from "@/components/useAddressFilter";
 import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { SHIFT_NAMES, TYPED_NOTE } from "@/lib/tracking/intake";
-import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix, type MovedMo } from "@/lib/tracking/recordingLog";
+import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
 import type { RecordedFile } from "@/lib/server/tracking";
-import { reviewLog, saveLog } from "@/app/log/actions";
+import { reviewLog, saveLog, type LogReview } from "@/app/log/actions";
 import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, shopOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the attendance — with
@@ -359,17 +359,21 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
   const router = useRouter();
   const [fix, setFix] = useState<LogFix | null>(change.kind === "fix" ? fixOf(change.row) : null);
   const [reason, setReason] = useState("");
-  const [review, setReview] = useState<{ at: number; rows: number; moved: MovedMo[] } | null>(null);
+  const [review, setReview] = useState<Extract<LogReview, { ok: true }> | null>(null);
+  const [anyway, setAnyway] = useState<ReadonlySet<number>>(new Set());
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
-  const input = change.kind === "fix" ? { kind: "fix", id: change.row.id, fix } : change.kind === "void" ? { kind: "void", ids: change.ids, reason } : { kind: "restore", ids: change.ids };
+  const input = change.kind === "fix" ? { kind: "fix", id: change.row.id, fix } : change.kind === "void" ? { kind: "void", ids: change.ids, reason } : { kind: "restore", ids: change.ids, anyway: [...anyway] };
+  // a flagged row (already recorded, a possible re-read, its paper recorded again) needs its own tick (REC-3)
+  const undecided = review?.flags.filter((f) => !anyway.has(f.id)).length ?? 0;
+  const tick = (id: number, on: boolean) => setAnyway((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
   const title = change.kind === "fix" ? "Fix a production row" : change.kind === "void" ? `Void ${change.what}` : `Put back ${change.what}`;
   const set = (k: keyof LogFix, v: string) => { setReview(null); setFix((f) => (f ? { ...f, [k]: k === "qty" ? Number(v) : v } : f)); };
 
   const doReview = () => start(async () => {
     setError("");
     const r = await reviewLog(input).catch(() => ({ ok: false as const, error: "The review could not be made: try again." }));
-    if (r.ok) setReview(r); else setError(r.error);
+    if (r.ok) { setReview(r); setAnyway(new Set()); } else setError(r.error);
   });
   const doSave = () => review && start(async () => {
     setError("");
@@ -401,6 +405,21 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
           <input className="ctl w-full" type="text" value={reason} onChange={(e) => { setReason(e.target.value); if (change.kind === "void") setReview(null); }} placeholder={change.kind === "void" ? "A paper read twice, a wrong day…" : "What was wrong"} maxLength={300} />
         </label>
       )}
+      {review && review.flags.length > 0 && (
+        <ModalSection title="Recorded again since" hint="Each of these meets a row recorded while it was voided. Tick a row only if it should count twice.">
+          <ul className="grid gap-2 text-sm">
+            {review.flags.map((f) => (
+              <li key={f.id} className="flex flex-wrap items-center justify-center gap-2">
+                <b>{f.what}</b>
+                <span className="font-semibold text-warn-fg">{f.why.join(" · ")}</span>
+                <label className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-semibold ${anyway.has(f.id) ? "border-warn-fg/40 bg-warn-bg text-warn-fg" : "border-border-strong"}`}>
+                  <input type="checkbox" checked={anyway.has(f.id)} onChange={(e) => tick(f.id, e.target.checked)} /> Put back anyway
+                </label>
+              </li>
+            ))}
+          </ul>
+        </ModalSection>
+      )}
       {review && (
         <ModalSection title="What it changes" hint="The engine run with and without it, every MO whose figures move.">
           {review.moved.length === 0 ? <p className="text-sm text-muted">No MO&apos;s figures move.</p> : (
@@ -427,7 +446,7 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
       <ModalActions start={review ? <span className="text-sm text-muted">{review.rows} row{review.rows === 1 ? "" : "s"}</span> : null}>
         <button type="button" className="btn btn-ghost" onClick={onClose} disabled={pending}>Cancel</button>
         {review
-          ? <button type="button" className={`btn ${change.kind === "void" ? "btn-danger" : "btn-primary"}`} onClick={doSave} disabled={pending}>{pending ? "Saving…" : "Confirm"}</button>
+          ? <button type="button" className={`btn ${change.kind === "void" ? "btn-danger" : "btn-primary"}`} onClick={doSave} disabled={pending || undecided > 0} title={undecided ? "Tick each flagged row, or Cancel" : undefined}>{pending ? "Saving…" : "Confirm"}</button>
           : <button type="button" className="btn btn-primary" onClick={doReview} disabled={pending || (change.kind === "void" && !reason.trim())}>{pending ? "Checking…" : "Review"}</button>}
       </ModalActions>
     </Modal>

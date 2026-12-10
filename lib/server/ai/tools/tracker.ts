@@ -5,7 +5,7 @@ import { engineTracker } from "@/lib/server/tracking";
 import { ITEMS, isPaintExempt } from "@/lib/domain/constants";
 import { lvStepOf, rowsOfLine } from "@/lib/domain/lv";
 import { LINE_LABEL, PRODUCT_LINES, isBoxLine, type ProductLine } from "@/lib/domain/lines";
-import { lvItemLabel, partPerBox } from "@/lib/domain/meterBox";
+import { lvItemLabel, madeOfLabel, partPerBox } from "@/lib/domain/meterBox";
 import { type ReadTool } from "./types";
 
 // The Plan Tracker for the assistant: the orders as the tracker computes
@@ -71,7 +71,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
           done: { punching: r.state.punch, bending: r.state.bend, painting: r.state.paint, delivered: r.state.delivered },
           // made part by part (a meter box, a USS panel): the whole stands where its slowest part does
           ...(r.parts ? {
-            madeOf: r.mbKind === "D" ? "double meter box" : r.mbKind === "S" ? "single meter box" : "USS panel (skid + case)",
+            madeOf: madeOfLabel(r.mbKind, r.family),
             // a part pressed after its punch carries both steps of punching: the punched and the pressed;
             // a part's figures are its own pieces — its required the order's times what one box takes of it
             parts: Object.fromEntries(r.parts.map((p) => [p.part, { name: lvItemLabel(p.item, r.mbKind), perBox: partPerBox(p.part), required: p.state.required, punching: lvStepOf(p.state, "Punching"), ...(p.state.punched === undefined ? {} : { pressing: p.state.punch }), bending: p.state.bend, painting: p.state.paint }])),

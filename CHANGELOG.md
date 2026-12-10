@@ -8,10 +8,22 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - LV panels' and meter boxes' monthly plans on the LV Plan Tracker (Plan orders): the planning department's Sub-Station file into the LV plan, the Meter Box file into the MB plan (DMB / SMB only; CT MB and Remote MB left out and listed), or one order by hand; reviewed before Confirm like the TX file. New rights `lv.plans` and `mb.plans`, held by nobody at first (#243).
 - Plan orders: when a plan file (Transformers, Sub-Station or Meter Box) is refused because its layout changed, "Let the AI find the columns" asks the AI which column holds each field; the map is shown, then the app reads the file with it into the usual review and Confirm. The AI reads no figure (ADR 0028, #248).
 
+### Fixed
+- Planner: a plan is refused at accept when another plan of the same week (same weekly file and sheet) is already accepted, or when the backlog changed since it was built (a plan was accepted or actual cuts came in after it): it says to build again, so no part is planned twice. The assistant's accept card asks the planner first and is not offered then (#254).
+
 ### Changed
+- Standards: eleven short rule files in `docs/` (architecture, design system, naming, formatting, permissions, audit log, errors, performance, database, testing, feature flags), each naming the check that enforces it; CLAUDE.md points to them and every glossary term has its Arabic word (#278).
+- Database: the three foreign keys left without an index (AI feedback's account, an inbox item's sender, a cutting plan's replacement) get one, and a test fails on any new one; a BOM prep mark may be on the meter boxes (MB) too (#292).
 - Three lines instead of two: TR, LV (USS + PSS) and MB (ADR 0026), on every screen (#252): the line switch is TR · LV · MB (Plan Tracker, Orders); meter boxes have their own Plan Tracker screen (it opens for whoever sees the LV one), Trace, Closing line, Log filter, Dashboard links, assistant answers and Capacity simulation pick; the family filter on the LV Plan Tracker is gone (old links open the MB line). New rights `mb.closeout` and `mb.prep`, held by nobody at first. Closings already made on meter box orders move from LV to MB. Attendance, Capacity items and machines stay per shop (transformers; LV panels & meter boxes); Material and Machine plan say they hold transformers only.
 - Decisions are ADRs (`docs/adr/`), plans and work are GitHub Issues, terms are in `GLOSSARY.md`; the decision log and handoff files are gone (ADR 0001).
+- A weekly plan imported on Orders now reaches the engine: the same import writes the week's rows the Delayed list, the Plan Tracker's Weekly view and Capacity read, so they move to the new week from its Saturday (until now they stayed on week 49). Re-importing a week replaces its rows (the old ones voided and kept). After this deploy, import week 50 again on Orders (ADR 0029, #253).
 - Excel files are read and written with ExcelJS alone: the `xlsx` library (SheetJS, installed from its own CDN) is gone, so `npm ci` needs only the npm registry. Uploads take `.xlsx` / `.xlsm` (and `.csv` on the report's papers); an old `.xls` gets a note on how to save it as `.xlsx` (#240).
+
+### Fixed
+- Dashboard: the Delayed MOs heading shows every delayed MO (the tiles' figure), and says "the 60 oldest listed" when the list is cut (#274).
+- A meter box whose product names neither DMB nor SMB counts three hinge covers and two glass holders a box on the Plan Tracker, as the engine counts its papers (its box stages are no longer shown short); Capacity lists it as left out with the reason, and its parts pill says why it has no kind (#273).
+- Typed attendance on Shifts voids the rows it replaces (a paper's included) instead of deleting them: the Log shows them struck through and can put one back; a clear voids too (#259).
+- Putting voided rows back on the Log checks them as a Confirm of Read papers does: a row whose line, or whose paper, was recorded again while it was voided is flagged, and is put back only with its own tick (#260).
 
 ### Removed
 - Repo clutter: the old VBA modules and workbook (`reference/`), the planner's Parts Map sheet CSVs (`planner/85_Production_Tracking_Sheet/`) and an unused logo.

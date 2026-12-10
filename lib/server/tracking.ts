@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
-import { ENG, type Cell, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
+import { ENG, WEEKLY_COLS, type Cell, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
 import { APP_ROW0, SHIFT_NAMES, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, shiftStarted, intakeVocab, logCells, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
@@ -20,7 +20,7 @@ import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows"
 import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
-import { attEntries, fixedFields, fixedLogCells, logEntries, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
+import { attEntries, fixedFields, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDates, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/days";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
@@ -210,15 +210,24 @@ async function stampOf(tx: Tx): Promise<Date> {
 /** The stamp after `prev`: now, or a millisecond past it when the clock is not past it yet. */
 const nextStamp = (prev: Date | undefined, now = Date.now()): Date => new Date(Math.max(now, (prev?.getTime() ?? 0) + 1));
 
+/** Voids recorded rows (ADR 0007: kept, struck through on the Log, read as blank by the engine), a Change history row
+ *  each. Inside a write that holds the tracking lock. */
+async function voidRows(tx: Tx, tab: RecordedTab, rows: readonly { id: number; cells: Cell[] }[], by: { id: number | null; name: string | null }, now: Date, why: string): Promise<void> {
+  await tx.trackRow.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: why } });
+  await tx.auditLog.createMany({ data: rows.map((r) => ({ table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: rowSubject(tab, r.cells), changed: ["voided"], before: { cells: r.cells }, after: { cells: r.cells, voided: true, reason: why } })) });
+}
+
 /** The papers (file hashes) of the production report recorded before whose rows still count: a paper whose recording
- *  was voided on the Log may be read again (ImportFile rows from before recordings were linked always count). */
-export async function recordedPapers(db: Db, hashes: readonly string[]): Promise<Set<string>> {
+ *  was voided on the Log may be read again (ImportFile rows from before recordings were linked always count). `except`:
+ *  recordings left out (a put-back is checked against the others). */
+export async function recordedPapers(db: Db, hashes: readonly string[], except: readonly number[] = []): Promise<Set<string>> {
   const want = [...new Set(hashes.filter(isSha256))];
   if (!want.length) return new Set();
   const rows = await db.$queryRaw<{ sha256: string }[]>`
     SELECT DISTINCT f.sha256 FROM "ImportFile" f
     WHERE f.kind = 'report' AND f.sha256 = ANY(${want}::text[])
-      AND (f."recordingId" IS NULL OR EXISTS (SELECT 1 FROM "TrackRowLive" r WHERE r."recordingId" = f."recordingId"))`;
+      AND (f."recordingId" IS NULL OR (NOT f."recordingId" = ANY(${[...except]}::int[])
+        AND EXISTS (SELECT 1 FROM "TrackRowLive" r WHERE r."recordingId" = f."recordingId")))`;
   return new Set(rows.map((r) => r.sha256));
 }
 
@@ -290,8 +299,7 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
     const replaced = live.filter((r) => r.tab === "att" && keys.has(attKeyOf(r.cells)));
     if (replaced.length) {
       const why = `replaced by the papers recorded ${factoryDayISO(now)} ${factoryClockHHMM(now)} (recording ${rec.id})`;
-      await tx.trackRow.updateMany({ where: { id: { in: replaced.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: why } });
-      await tx.auditLog.createMany({ data: replaced.map((r) => ({ table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: rowSubject("att", r.cells), changed: ["voided"], before: { cells: r.cells }, after: { cells: r.cells, voided: true, reason: why } })) });
+      await voidRows(tx, "att", replaced, by, now, why);
     }
     for (const tab of ["log", "att"] as const) {
       const cells = add[tab].map((r) => r.cells);
@@ -333,8 +341,9 @@ function inputsChanged() {
 
 /** Attendance typed on the Shifts tab (Beda 09-12 18:01: manual and Read papers both). A department's rows of that day +
  *  shift (from the sheet, a paper or an earlier typing; two of them would be counted twice) give way to one row typed
- *  here, an app row after the app's rows, so a sheet sync never takes it back; a blank Present clears them. One
- *  transaction, a Change history row per row written or removed, and the report recomputed (TrackMeta.importedAt).
+ *  here, an app row after the app's rows; a blank Present clears them. The rows given way are voided, never deleted
+ *  (REC-2, ADR 0007: kept, struck through on the Log, can be put back). One transaction, a Change history row per row
+ *  written or voided, and the report recomputed (TrackMeta.importedAt).
  *  A row that carries the figures its form started from (`was`) is refused when the department's recorded figures moved
  *  since (someone else saved it, or a paper was recorded): the last writer never wins without seeing it (DATA-12). */
 export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: number | null; name: string | null }): Promise<{ added: number; changed: number; cleared: number } | { stale: string[] }> {
@@ -354,23 +363,20 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
       return !sameFigures(last ? attFiguresOf(last.cells as Cell[]) : null, t.was);
     });
     if (moved.length) return moved.map((t) => t.dept);
-    let next = Math.max(APP_ROW0 - 1, ...held.map((r) => r.rowNo)) + 1, removed = 0;
+    let next = Math.max(APP_ROW0 - 1, ...held.map((r) => r.rowNo)) + 1;
     for (const t of rows) {
       const keyCells = typedAttCells(t), subject = rowSubject("att", keyCells);
       const same = byKey.get(attKeyOf(keyCells)) ?? [];
       const cells = t.present === null ? null : typedAttCells(t, same[0]?.cells as Cell[] | undefined);
       if (cells && same.length === 1 && JSON.stringify(same[0].cells) === JSON.stringify(cells)) continue;
-      for (const r of same) {
-        await tx.trackRow.delete({ where: { id: r.id } });
-        await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(r.id), action: "delete", actorId: by.id, actorName: by.name, subject, before: r.cells as Cell[] } });
-        removed++;
-      }
+      // the rows it replaces (a paper's too) are voided, not deleted (ADR 0007): the Log shows them and can put one back
+      if (same.length) await voidRows(tx, "att", same.map((r) => ({ id: r.id, cells: r.cells as Cell[] })), by, now, cells ? "replaced by typed on Shifts" : "cleared on Shifts");
       if (!cells) { if (same.length) cleared++; continue; }
       const row = await tx.trackRow.create({ data: { tab: "att", rowNo: next++, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: "typed on Shifts" } });
       await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(row.id), action: "insert", actorId: by.id, actorName: by.name, subject, before: same[0]?.cells as Cell[] | undefined, after: cells } });
       if (same.length) changed++; else added++;
     }
-    if (added + changed + cleared) await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: added + changed - removed } } });
+    if (added + changed + cleared) await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: added + changed } } });
     return null;
   }, { timeout: 60_000, maxWait: 30_000 })); // may wait behind a paper's Confirm on the lock
   if (stale) return { stale };
@@ -598,6 +604,38 @@ export async function savePlanFile(file: PlanFile, at: number, by: { id: number 
   if (stale) return { stale: true };
   inputsChanged();
   return { added: diff.added.length, changed: set.length };
+}
+
+/** A weekly plan imported on Orders (ADR 0029: one weekly-plan store): `planWrites` (its orders and oven days) and the
+ *  engine's Weekly Plan rows of that week in one transaction under the tracking lock. The week's rows in force (the
+ *  sheet's or an earlier import's) are voided, kept with why, and `rows` (lib/tracking/weeklyRows.ts) go in after the
+ *  last; a Change history row each, the inputs' stamp moved. No inputs yet: the plan only, null (the first start's seed
+ *  brings the weeks the sheet had; the week is imported again after it). */
+export async function saveWeeklyPlan(week: number, rows: Cell[][], by: { id: number | null; name: string | null }, fromFile: string, planWrites: (tx: Tx) => Promise<unknown>): Promise<{ replaced: number; added: number } | null> {
+  const file = fromFile.slice(0, 300), subject = (c: Cell[]) => rowSubject("weekly", c);
+  const out = await oneWriter(() => prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
+    await planWrites(tx);
+    const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
+    if (!meta) return null;
+    const now = nextStamp(meta.importedAt);
+    const live = await tx.trackRow.findMany({ where: { ...COUNTED, tab: "weekly", voidedAt: null }, select: { id: true, cells: true } });
+    const old = live.filter((r) => (r.cells as Cell[])[WEEKLY_COLS.week] === week);
+    const why = `replaced by weekly plan ${week} imported ${factoryDayISO(now)} ${factoryClockHHMM(now)}`;
+    if (old.length) {
+      await tx.trackRow.updateMany({ where: { id: { in: old.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: why } });
+      await tx.auditLog.createMany({ data: old.map((r) => ({ table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: subject(r.cells as Cell[]), changed: ["voided"], before: { cells: r.cells as Cell[] }, after: { cells: r.cells as Cell[], voided: true, reason: why } })) });
+    }
+    // every origin: a new row's rowNo comes after every stored one
+    const last = await tx.trackRow.aggregate({ where: { tab: "weekly", rowNo: { gte: APP_ROW0 } }, _max: { rowNo: true } });
+    const first = (last._max.rowNo ?? APP_ROW0 - 1) + 1;
+    const made = await tx.trackRow.createManyAndReturn({ data: rows.map((cells, i) => ({ tab: "weekly", rowNo: first + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: file })), select: { id: true, cells: true } });
+    await tx.auditLog.createMany({ data: made.map((r) => ({ table: "TrackRow", rowId: String(r.id), action: "insert", actorId: by.id, actorName: by.name, subject: subject(r.cells as Cell[]), after: { cells: r.cells as Cell[], file } })) });
+    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: rows.length } } });
+    return { replaced: old.length, added: rows.length };
+  }, WRITE_TX));
+  if (out) inputsChanged();
+  return out;
 }
 
 /** The inputs in force (no engine run): what the AI intake checks its rows against. */
@@ -871,19 +909,23 @@ export async function logView(day: string | null): Promise<{ at: number; day: st
   return { at: held.at, day: shown, days, entries, att, files, live };
 }
 
-/** A change to recorded production rows: fix one row, void rows (one or a whole recording), or put voided rows back. */
-export type LogChange = { kind: "fix"; id: number; fix: LogFix } | { kind: "void"; ids: number[]; reason: string } | { kind: "restore"; ids: number[] };
+/** A change to recorded production rows: fix one row, void rows (one or a whole recording), or put voided rows back.
+ *  `anyway`: the flagged rows the person ticked to count again (one tick per row, as Confirm of Read papers). */
+export type LogChange = { kind: "fix"; id: number; fix: LogFix } | { kind: "void"; ids: number[]; reason: string } | { kind: "restore"; ids: number[]; anyway?: number[] };
+/** A row of a change that meets what is recorded (already recorded, a possible re-read, its paper recorded again). */
+export type LogFlag = { id: number; what: string; why: string[] };
 
 /** The Log rows a change touches, with their place in the engine's Log (rowNo order) and the cells each would hold. */
 type PlannedRow = { id: number; tab: RecordedTab; at: number; before: Cell[]; after: Cell[] };
 type RecordedTab = "log" | "att";
-async function logChangePlan(change: LogChange): Promise<{ rows: PlannedRow[] } | { error: string }> {
+type LogPlan = { rows: PlannedRow[]; flags: LogFlag[] };
+async function logChangePlan(change: LogChange): Promise<LogPlan | { error: string }> {
   const ids = change.kind === "fix" ? [change.id] : change.ids;
   if (!ids.length || ids.length > 500) return { error: "Pick the rows to change." };
   // a fix is a production row's; a void or a put-back may also take attendance rows (the day's summary)
   const tabs: RecordedTab[] = change.kind === "fix" ? ["log"] : ["log", "att"];
   // the engine's rows (COUNTED), so a row's place here is its place in the engine's Log
-  const order = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: { in: tabs } }, select: { id: true, tab: true, cells: true, voidedAt: true }, orderBy: { rowNo: "asc" } });
+  const order = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: { in: tabs } }, select: { id: true, tab: true, cells: true, voidedAt: true, recordingId: true }, orderBy: { rowNo: "asc" } });
   const place = new Map<number, { tab: RecordedTab; at: number; r: (typeof order)[number] }>();
   const seen: Record<string, number> = {};
   for (const r of order) { const n = seen[r.tab] ?? 0; seen[r.tab] = n + 1; place.set(r.id, { tab: r.tab as RecordedTab, at: n, r }); }
@@ -914,25 +956,46 @@ async function logChangePlan(change: LogChange): Promise<{ rows: PlannedRow[] } 
       if (live.has(k) || keys.has(k)) return { error: `${rowSubject("att", r.after)} is recorded again since: void that row first, or keep this one voided.` };
       keys.add(k);
     }
+    return { rows, flags: await restoreFlags(rows.filter((r) => r.tab === "log"), order) };
   }
-  return { rows };
+  return { rows, flags: [] };
+}
+
+/** A put-back of production rows meets what was recorded while they were voided (REC-3): each row is checked as a
+ *  Confirm of Read papers checks it, against the live rows (the same line, a possible re-read) and, by its recording's
+ *  papers, against the papers recorded since by another recording. */
+async function restoreFlags(back: readonly PlannedRow[], order: readonly { id: number; tab: string; cells: unknown; voidedAt: Date | null; recordingId: number | null }[]): Promise<LogFlag[]> {
+  if (!back.length) return [];
+  const recOf = new Map(order.map((r) => [r.id, r.recordingId]));
+  const recs = [...new Set(back.map((r) => recOf.get(r.id)).filter((x): x is number => typeof x === "number"))];
+  const papers = recs.length ? await prisma.importFile.findMany({ where: { kind: "report", recordingId: { in: recs } }, select: { recordingId: true, sha256: true } }) : [];
+  const again = await recordedPapers(prisma, papers.map((f) => f.sha256), recs);
+  const recAgain = new Set(papers.filter((f) => again.has(f.sha256)).map((f) => f.recordingId));
+  // the live rows of the days put back (a line's identity holds its day)
+  const days = new Set(daysOf(back.map((r) => ({ cells: r.after }))));
+  const held = { log: order.filter((r) => r.tab === "log" && !r.voidedAt && days.has(Math.floor((r.cells as Cell[])[0] as number))).map((r) => r.cells as Cell[]), att: [] };
+  // row by row: rows put back together were recorded together (checked then), they are not flagged against each other
+  return back.flatMap((r) => {
+    const f = paperFlags(held, [r.after], [], { log: [recAgain.has(recOf.get(r.id) ?? null)], att: [] }).log[0];
+    return f ? [{ id: r.id, what: logRowWords(r.after), why: f.why }] : [];
+  });
 }
 
 /** What a change would do, before it is saved: the MOs whose figures move, from -> to (the engine run with and
  *  without it, on the newest day, whole day). Nothing is written. `at` = the inputs it was reviewed on. */
-export async function reviewLogChange(change: LogChange): Promise<{ at: number; rows: number; moved: MovedMo[] } | { error: string } | null> {
+export async function reviewLogChange(change: LogChange): Promise<{ at: number; rows: number; moved: MovedMo[]; flags: LogFlag[] } | { error: string } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const plan = await logChangePlan(change);
   if ("error" in plan) return plan;
-  if (!plan.rows.length) return { at: held.at, rows: 0, moved: [] };
+  if (!plan.rows.length) return { at: held.at, rows: 0, moved: [], flags: [] };
   const run = toDateRun(held), before = await run.out;
   const after = await whatIfRun(held, `log|${JSON.stringify(plan.rows.map((r) => [r.tab, r.at, r.after]))}`, () => {
     const log = [...held.inp.log], att = [...held.inp.att];
     for (const r of plan.rows) (r.tab === "log" ? log : att)[r.at] = r.after;
     return { ...run.inp, log, att };
   });
-  return { at: held.at, rows: plan.rows.length, moved: movedMos(before, after) };
+  return { at: held.at, rows: plan.rows.length, moved: movedMos(before, after), flags: plan.flags };
 }
 
 /** Saves a reviewed change: refused when the inputs moved since the review (`at`). Never deletes: a fix keeps the old
@@ -941,6 +1004,10 @@ export async function saveLogChange(change: LogChange, at: number, by: { id: num
   const plan = await logChangePlan(change);
   if ("error" in plan) return plan;
   if (!plan.rows.length) return { rows: 0 };
+  // a flagged row is saved only with its own tick (the inputs cannot have moved since: the stale check below)
+  const ticked = new Set(change.kind === "restore" ? change.anyway : []);
+  const untick = plan.flags.filter((f) => !ticked.has(f.id));
+  if (untick.length) return { error: `${untick.map((f) => `${f.what}: ${f.why.join(", ")}`).join("; ")}. Tick each row you mean to count again.` };
   const why = reason.trim().slice(0, 300) || null;
   const stale = await oneWriter(() => prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;

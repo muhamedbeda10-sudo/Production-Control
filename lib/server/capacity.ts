@@ -9,6 +9,7 @@ import {
 } from "@/lib/domain/capacity";
 import { canSeePath } from "@/lib/domain/tabs";
 import { planWeekNumbers } from "@/lib/domain/planWeek";
+import { madeOfLabel } from "@/lib/domain/meterBox";
 import { commonKvaOf, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "@/lib/tracking/capacityFeed";
 import { serialOf } from "@/lib/tracking/days";
 import { boxLineOf } from "@/lib/domain/lv";
@@ -114,7 +115,7 @@ async function openOrderDemands(input: SimInput): Promise<{ demands: CapDemand[]
     for (const r of inOrder((t?.lv ?? []).filter((r) => boxLines.has(boxLineOf(r.family)) && r.status === "open" && !r.hold.onHold && r.remaining > 0 && pass(r)))) {
       const d = lvOrderDemand(lvCapacityOrder(r));
       if (d) lv.demands.push(d);
-      else lv.skipped.push(`${r.mo} (${r.product ?? "no product"})`);
+      else lv.skipped.push(`${r.mo} (${[r.product ?? "no product", madeOfLabel(r.mbKind, r.family)].filter(Boolean).join(" · ")})`);
     }
   }
   const demands = [...tr, ...lv.demands];

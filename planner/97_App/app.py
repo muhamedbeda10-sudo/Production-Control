@@ -284,6 +284,8 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/plan/capacity':           # capacity of the plan: machines of the library vs the plan's load
                 from core import capacity
                 return self._send(200, capacity.plan_capacity(CFG, q['path']))
+            if u.path == '/api/plan/accept_check':       # PLN-1: would an accept go through now (Production Control's card asks first)
+                return self._send(200, runner.accept_check(CFG, q['path'], conn()))
             if u.path == '/api/plan/actuals':            # actual cut units of an accepted plan (Beda 03-12: backlog = actual)
                 # live=1 (the Actual cuts screen) reads the machines first; Production Control's own checks read only
                 return self._send(200, runner.plan_actuals(CFG, q['path'], conn(), live=q.get('live') == '1'))

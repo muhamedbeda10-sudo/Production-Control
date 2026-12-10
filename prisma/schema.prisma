@@ -675,7 +675,7 @@ model Worker {
 /// kept (data null). Never cleared.
 model MaterialImport {
   id        Int      @id @default(autoincrement())
-  line      String // TR | LV — the line on screen when it was uploaded
+  line      String // TR | LV | MB — the line on screen when it was uploaded
   fileName  String
   type      String   @default("")
   size      Int      @default(0)
@@ -1157,6 +1157,7 @@ model AiFeedback {
 
   @@unique([conversationId, turn])
   @@index([status, createdAt])
+  @@index([userId])
 }
 
 // What the assistant sends a person: a report, a message someone sent them
@@ -1189,6 +1190,7 @@ model AiInboxItem {
   @@index([userId, createdAt])
   @@index([userId, readAt])
   @@index([fileIds], type: Gin)
+  @@index([fromUserId])
 }
 
 // One device (a browser, an installed app) a person turned notifications on
@@ -1372,7 +1374,7 @@ model CloseoutNote {
 /// before it are its history.
 model BomPrepEvent {
   id        Int      @id @default(autoincrement())
-  line      String   @default("TR") // TR | LV
+  line      String   @default("TR") // TR | LV | MB
   bom       String // trimmed, upper-cased (bomPrepKey)
   state     String // none | drawing | nesting (nesting = drawing & nesting)
   date      DateTime // the day it was ready, as given (day only, UTC midnight)
@@ -1396,7 +1398,7 @@ model ImportFile {
   sha256    String // of the file's own bytes, lower-case hex
   fileName  String   @default("")
   size      Int      @default(0) // bytes
-  line      String? // TR | LV — the line it was saved on; null: both (the daily report)
+  line      String? // TR | LV | MB — the line it was saved on; null: both (the daily report)
   about     String? // what it was saved as: the report's day, the plan and its month or number
   lines     Int      @default(0) // the lines saved from it (a plan: its orders)
   // saved although the same file was already in: its lines added on top of
@@ -1448,6 +1450,7 @@ model CutPlan {
   dailyLogRows  HandoverEntry[]
 
   @@index([active, firstDay])
+  @@index([replacedById])
 }
 
 // One line of a machine's day: the pieces of one part of an order's item,
@@ -1495,7 +1498,7 @@ model CutPlanLine {
 // painting), an LV panel (USS) or meter box (SMB, DMB), a feeder pillar (FP).
 model CapItem {
   id           Int       @id @default(autoincrement())
-  line         String // TR | LV
+  line         String // TR | LV | MB
   code         String // CF | TC | TN | CB | SET | USS | SMB | DMB | FP
   name         String
   active       Boolean   @default(true)
@@ -1592,7 +1595,7 @@ model PartRecord {
   shift         String? // S9 day | S11 night, as the supervisor picked it (spec #130); null on older records
   at            DateTime           @default(now())
   stage         String // Cut | Press | Bend | Weld | ShotBlast | Paint (spec #124 decision 8; phase 1 writes Cut)
-  line          String             @default("TR") // TR | LV
+  line          String             @default("TR") // TR | LV | MB
   machineId     Int?
   machine       Machine?           @relation(fields: [machineId], references: [id], onDelete: SetNull)
   model         String // the BOM
