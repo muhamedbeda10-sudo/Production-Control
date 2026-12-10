@@ -273,3 +273,10 @@ export function rosterLineReading(l: ShiftLine & { recorded?: boolean; dept: str
     centre: l.dept === "Cut" && l.center ? WORK_CENTRE_LABEL[l.center] : null,
   };
 }
+
+/** A department's man-hours of the day: the present on the day shift, and
+ *  the overtime — the people who stayed, each the overtime period of Settings. */
+export function attendanceHours(a: { present: number; overtime: number }, shiftH: number, overtimeH: number): { hours: number; overtimeHours: number } {
+  const ot = a.overtime * overtimeH;
+  return { hours: Math.round((a.present * shiftH + ot) * 10) / 10, overtimeHours: Math.round(ot * 10) / 10 };
+}

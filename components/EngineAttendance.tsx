@@ -1,5 +1,5 @@
 import { CheckCircle2 } from "lucide-react";
-import { attendanceHours } from "@/lib/domain/dailySheet";
+import { attendanceHours } from "@/lib/domain/shifts";
 import type { EngineAttRow } from "@/lib/tracking/oldTracker";
 
 // The Shifts tab's attendance as the tracking engine counts it (the papers recorded through Read papers on the Plan

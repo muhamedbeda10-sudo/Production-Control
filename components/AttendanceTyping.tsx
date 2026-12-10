@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { saveTypedAtt } from "@/app/shifts/actions";
-import { attendanceHours } from "@/lib/domain/dailySheet";
+import { attendanceHours } from "@/lib/domain/shifts";
 import type { EngineAttRow } from "@/lib/tracking/oldTracker";
 import type { AttFigures } from "@/lib/tracking/intake";
 
