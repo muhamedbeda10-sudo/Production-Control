@@ -70,7 +70,7 @@ describe("a read row", () => {
     expect(logIssues(draft({ qty: 0, stage: "Sawing", date: "2026-12-10", shift: "" }), v, NOW).block).toEqual(["date in the future", "no shift", "stage not in the list", "quantity must be a whole number above 0"]);
     expect(logIssues(draft({ partsNo: "1, 3-5" }), v, NOW).block).toEqual([]);
     expect(logIssues(draft({ partsNo: "one" }), v, NOW).block).toEqual(["parts # not readable (e.g. 1, 3-5)"]);
-    expect(logIssues(draft({ mo: "PF01/MO/99999", machine: "Laser 9", sure: false }), v, NOW).warn).toEqual(["machine not in the list", "MO not in the plan", "hard to read: check it"]);
+    expect(logIssues(draft({ mo: "PF01/MO/99999", machine: "Laser 9", sure: false }), v, NOW).warn).toEqual(["machine not in the list", "MO not open in the plan", "hard to read: check it"]);
     expect(attIssues(attDraft(), v, NOW)).toEqual({ block: [], warn: [] });
     expect(attIssues(attDraft({ dept: "Kitchen", present: -1 }), v, NOW).block).toEqual(["department not in the list", "figures must be whole numbers from 0 to 999"]);
   });
