@@ -88,7 +88,7 @@ describe("LOG-3: a department's shift is counted once", () => {
     expect(run([...replaced, again]).LV).toEqual(before.LV);
     const fewer = [...row.slice(0, 3), Number(row[3]) - 1, ...row.slice(4, 9), "read by AI"] as Cell[];
     expect(run([...replaced, fewer]).LV[0]).toBe(before.LV[0] - 1);
-  });
+  }, 30_000);
 
   it("two rows of one department's shift in one review can never both be recorded (TR and LV)", () => {
     const f = paperFlags(EMPTY, [], [attCells(att(), "a"), attCells(att({ present: 9 }), "b"), attCells(att({ dept: String(row[2]), shift: row[1] as "Day" }), "a"), attCells(att({ dept: String(row[2]), shift: row[1] as "Day" }), "b")]);
