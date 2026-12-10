@@ -2352,3 +2352,23 @@ model TrackMeta {
   importedAt DateTime @default(now())
   importedBy String?
 }
+
+// One call of the hourly MTR sync (POST /api/tracking/mtr-sync, n8n), whatever came of it: kept so a refused or failed
+// run is seen (GET /api/tracking/mtr-sync: the last 20). Counts are null when the run stopped before they were known.
+model MtrSyncRun {
+  id        Int      @id @default(autoincrement())
+  at        DateTime @default(now())
+  source    String // "sheet" (the app read the MTR sheet) | "body" (the rows n8n sent)
+  result    String // ok | unchanged | rejected:<reason> | error
+  read      Int? // MTR rows the sheet gave
+  stored    Int? // MTR rows held from the sheet before the run
+  added     Int? // new keys inserted
+  changed   Int? // keys whose cells changed, updated in place
+  missing   Int? // stored keys the sheet no longer has (kept, never deleted)
+  textDates Int? // rows read whose date is text (the engine leaves them out)
+  tookMs    Int
+  message   String? // a refusal's or failure's reason
+  details   Json? // { added: [key], changed: [{ rowNo, key, cols }], missing: [{ rowNo, key }] }, 50 of each at most
+
+  @@index([at])
+}

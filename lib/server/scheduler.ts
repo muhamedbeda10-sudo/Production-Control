@@ -5,7 +5,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 // the server's own cron (scripts/server-clock.mjs) with a secret,
 // AUTOMATIONS_TICK_SECRET; without one, a page open in the app sends a tick
 // now and then instead (components/AppClockTicker). Other server-to-server
-// calls (n8n's daily MTR sync: MTR_SYNC_TOKEN) are checked the same way.
+// calls (n8n's hourly MTR sync: MTR_SYNC_TOKEN) are checked the same way.
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest();
 

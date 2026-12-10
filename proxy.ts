@@ -56,7 +56,7 @@ export const config = {
   // everything except static assets and Next internals — and the clock's
   // tick, which the server's cron calls with its own secret (no session); the
   // route itself checks the secret, or a session for a page's tick — n8n's
-  // daily MTR sync (its own secret, MTR_SYNC_TOKEN, checked by the route) — and
+  // hourly MTR sync (its own secret, MTR_SYNC_TOKEN, checked by the route) — and
   // Planning's own address (app/planning checks the session itself): a body
   // passing through here is cut at 10 MB, and the planner takes uploads
   // bigger than that

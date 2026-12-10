@@ -1,16 +1,24 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The daily MTR sync (POST /api/tracking/mtr-sync): n8n's secret, the two ways the rows come in (the app reads the MTR
-// sheet itself, or n8n sends them), and the write: only the 'mtr' rows taken from a sheet are replaced, in one
-// transaction, a second run changes nothing, and a refused run writes nothing.
+// The hourly MTR sync (POST /api/tracking/mtr-sync): n8n's token, the two ways the rows come in (the app reads the MTR
+// sheet itself, or n8n sends them), the write by key (only the 'mtr' rows taken from a sheet: inserted, updated in place,
+// never deleted), every run logged (GET: the last 20), and the report recomputed at once after a write.
 
 type Row = { id: number; tab: string; rowNo: number; cells: unknown; origin: string };
 type Meta = { id: number; rd: number | null; shift: string; mtrError: boolean; source: string; rows: number; importedAt: Date; importedBy: string | null };
+type Run = Record<string, unknown> & { id: number; at: Date };
 type Where = Record<string, unknown>;
 
-const h = vi.hoisted(() => ({ db: { rows: [] as Row[], meta: null as Meta | null, nextId: 1 }, sheet: { raw: [] as unknown[][], shown: [] as unknown[][], fail: 0 } }));
+const h = vi.hoisted(() => ({
+  db: { rows: [] as Row[], meta: null as Meta | null, runs: [] as Run[], nextId: 1, logFails: false, allRowsLoads: 0 },
+  sheet: { raw: [] as unknown[][], shown: [] as unknown[][], fail: 0 },
+  revalidated: [] as string[],
+}));
 
-/** Prisma's `where` as this test uses it: equal, { not }, { lt }. */
+/** Prisma's `where` as this code uses it: equal, { not }, { lt }. */
 const matches = (r: Row, where: Where = {}) => Object.entries(where).every(([k, v]) => {
   const x = (r as unknown as Record<string, unknown>)[k];
   if (v && typeof v === "object" && "not" in v) return x !== (v as { not: unknown }).not;
@@ -19,34 +27,52 @@ const matches = (r: Row, where: Where = {}) => Object.entries(where).every(([k, 
 });
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: (p: string, type?: string) => { h.revalidated.push(type ? `${p} (${type})` : p); } }));
 vi.mock("@/lib/db", () => {
   const { db } = h;
   const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
-  const tx = {
-    $executeRaw: async () => 0,
-    trackRow: {
-      findMany: async ({ where }: { where: Where }) => db.rows.filter((r) => matches(r, where)).sort((a, b) => a.rowNo - b.rowNo).map((r) => ({ rowNo: r.rowNo, cells: clone(r.cells) })),
-      count: async ({ where }: { where: Where }) => db.rows.filter((r) => matches(r, where)).length,
-      deleteMany: async ({ where }: { where: Where }) => { const n = db.rows.length; db.rows = db.rows.filter((r) => !matches(r, where)); return { count: n - db.rows.length }; },
-      createMany: async ({ data }: { data: (Omit<Row, "id" | "origin"> & { origin?: string })[] }) => {
-        for (const d of data) {
-          if (db.rows.some((r) => r.tab === d.tab && r.rowNo === d.rowNo)) throw new Error(`unique (tab, rowNo): ${d.tab} ${d.rowNo}`);
-          db.rows.push({ id: db.nextId++, ...clone(d), origin: d.origin ?? "sheet" });
-        }
-        return { count: data.length };
-      },
+  const pick = (r: Row, select?: Record<string, boolean>) => (select ? Object.fromEntries(Object.keys(select).map((k) => [k, clone((r as unknown as Record<string, unknown>)[k])])) : clone(r));
+  const trackRow = {
+    findMany: async ({ where, select }: { where?: Where; select?: Record<string, boolean> }) => {
+      if (!where) db.allRowsLoads++; // the inputs loaded whole (lib/server/tracking.ts loadInputs)
+      return db.rows.filter((r) => matches(r, where)).sort((a, b) => a.rowNo - b.rowNo).map((r) => pick(r, select));
     },
-    trackMeta: {
-      findUnique: async () => (db.meta ? { ...db.meta } : null),
-      update: async ({ data }: { data: Partial<Meta> & { rows?: { increment: number } } }) => {
-        const { rows, ...rest } = data;
-        db.meta = { ...db.meta!, ...rest, ...(rows ? { rows: db.meta!.rows + rows.increment } : {}) };
-        return db.meta;
-      },
+    update: async ({ where, data }: { where: { tab_rowNo: { tab: string; rowNo: number } }; data: { cells: unknown } }) => {
+      const r = db.rows.find((x) => x.tab === where.tab_rowNo.tab && x.rowNo === where.tab_rowNo.rowNo);
+      if (!r) throw new Error("no such row");
+      r.cells = clone(data.cells);
+      return r;
+    },
+    aggregate: async ({ where }: { where: Where }) => ({ _max: { rowNo: db.rows.filter((r) => matches(r, where)).reduce<number | null>((m, r) => (m === null || r.rowNo > m ? r.rowNo : m), null) } }),
+    createMany: async ({ data }: { data: (Omit<Row, "id" | "origin"> & { origin?: string })[] }) => {
+      for (const d of data) {
+        if (db.rows.some((r) => r.tab === d.tab && r.rowNo === d.rowNo)) throw new Error(`unique (tab, rowNo): ${d.tab} ${d.rowNo}`);
+        db.rows.push({ id: db.nextId++, ...clone(d), origin: d.origin ?? "sheet" });
+      }
+      return { count: data.length };
     },
   };
+  const trackMeta = {
+    findUnique: async () => (db.meta ? { ...db.meta } : null),
+    update: async ({ data }: { data: Partial<Meta> & { rows?: { increment: number } } }) => {
+      const { rows, ...rest } = data;
+      db.meta = { ...db.meta!, ...rest, ...(rows ? { rows: db.meta!.rows + rows.increment } : {}) };
+      return db.meta;
+    },
+  };
+  const mtrSyncRun = {
+    create: async ({ data }: { data: Record<string, unknown> & { at: Date } }) => {
+      if (db.logFails) throw new Error("the log table is not there");
+      const r: Run = { ...clone(data), id: db.runs.length + 1, at: data.at };
+      db.runs.push(r);
+      return r;
+    },
+    findMany: async ({ take }: { take: number }) => [...db.runs].sort((a, b) => b.at.getTime() - a.at.getTime() || b.id - a.id).slice(0, take),
+  };
+  const tx = { $executeRaw: async () => 0, trackRow, trackMeta };
   return {
     prisma: {
+      trackRow, trackMeta, mtrSyncRun,
       // all or nothing, as a database transaction
       $transaction: async (f: (t: typeof tx) => Promise<unknown>) => {
         const before = clone({ rows: db.rows, meta: db.meta });
@@ -72,25 +98,39 @@ vi.mock("@/lib/server/googleSheets", async (orig) => ({
   },
 }));
 
-import { saveMtrRows } from "@/lib/server/tracking";
+import { reportFor, saveMtrRows } from "@/lib/server/tracking";
 import { mtrFromBody } from "@/lib/tracking/mtrSync";
-import { POST } from "@/app/api/tracking/mtr-sync/route";
+import { toRows } from "@/lib/tracking/inputs";
+import { dashView, type DashRaw } from "@/lib/tracking/dashboard";
+import { isoOf } from "@/lib/tracking/views";
+import type { TrackInputs } from "@/lib/tracking/engine";
+import { GET, POST } from "@/app/api/tracking/mtr-sync/route";
 
 const TOKEN = "m".repeat(40);
 const HEAD = ["Date", "Month ", "SOI#", "MSN#", "Product Name", "Product CODE", "MTR#", "MTR QTY", "MTR Status", "MO Number", " MO Status", "PP File Status"];
-const mtr = (day: number, qty = 5, soi = "S01408-1") => [day, "December Plan 2026", soi, "12006E18M15", "Tank", "FB-022", "SF01/INT/01690", qty, "Ready", ""];
+/** An MTR line; `n` makes its MTR# (and so its key) its own. */
+const mtr = (day: number, qty = 5, n = day, soi = "S01408-1") => [day, "December Plan 2026", soi, "12006E18M15", "Tank", "FB-022", `SF01/INT/${n}`, qty, "Ready", ""];
 const T0 = new Date("2026-12-09T19:28:23Z");
-const stored = () => h.db.rows.filter((r) => r.tab === "mtr" && r.origin === "sheet").sort((a, b) => a.rowNo - b.rowNo).map((r) => r.cells);
+const mtrRows = () => h.db.rows.filter((r) => r.tab === "mtr" && r.origin === "sheet").sort((a, b) => a.rowNo - b.rowNo);
+const stored = () => mtrRows().map((r) => r.cells);
+const TEN = Array.from({ length: 10 }, (_, i) => mtr(46350 + i));
+/** The tracking cache shared by the server's bundles (lib/server/tracking.ts S). */
+const cache = () => (globalThis as { __tracking?: { cache: unknown; loading: unknown; trackerRows: unknown } }).__tracking!;
 
 beforeEach(() => {
   vi.stubEnv("MTR_SYNC_TOKEN", TOKEN);
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  h.sheet.fail = 0;
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  Object.assign(h.sheet, { fail: 0, raw: [], shown: [] });
+  h.revalidated = [];
   h.db.nextId = 1;
+  h.db.runs = [];
+  h.db.logFails = false;
+  h.db.allRowsLoads = 0;
   const add = (tab: string, rowNo: number, cells: unknown, origin = "sheet") => h.db.rows.push({ id: h.db.nextId++, tab, rowNo, cells, origin });
   h.db.rows = [];
-  for (let i = 0; i < 10; i++) add("mtr", i, mtr(46350 + i));
+  TEN.forEach((r, i) => add("mtr", i, r));
   add("log", 0, [46364, "Day", "Cutting"]);
   add("log", 1_000_000, [46365, "Day", "Cutting"], "app");
   add("plan:TX", 85, ["MO-NEW"], "app");
@@ -98,104 +138,197 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  Object.assign(cache(), { cache: null, loading: null, trackerRows: null }); // and the background runs stop (S.cache !== held)
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
-describe("saving the MTR rows", () => {
-  const today = [...Array.from({ length: 10 }, (_, i) => mtr(46350 + i)), mtr(46365, 14), mtr(46365, 8)];
+describe("saving the MTR rows by key", () => {
+  const today = [...TEN, mtr(46365, 14), mtr(46365, 8, 46366)];
   const at = new Date("2026-12-10T05:00:00Z");
 
-  it("replaces only the sheet's 'mtr' rows, moves TrackMeta and leaves the rest as it was", async () => {
+  it("inserts the new keys after the stored rows, moves TrackMeta and leaves the rest as it was", async () => {
     const others = h.db.rows.filter((r) => r.tab !== "mtr").map((r) => ({ ...r }));
     const r = await saveMtrRows(mtrFromBody({ rows: [HEAD, ...today] }), at);
-    expect(r).toEqual({ read: 12, stored: 10, added: 2, changed: 0, removed: 0, written: true });
+    expect(r).toMatchObject({ read: 12, stored: 10, added: 2, changed: 0, missing: 0, textDates: 0, written: true });
+    expect(mtrRows().map((x) => [x.rowNo, x.id])).toEqual([...TEN.map((_, i) => [i, i + 1]), [10, 14], [11, 15]]); // the stored rows untouched
     expect(stored()).toEqual(today);
     expect(h.db.rows.filter((x) => x.tab !== "mtr")).toEqual(others);
     expect(h.db.meta).toEqual({ id: 1, rd: 46364, shift: "Shift: Day + Night", mtrError: false, source: "file", rows: 15, importedAt: at, importedBy: "mtr sync 2026-12-10 07:00" });
   });
 
-  it("changes nothing the second time", async () => {
+  it("writes nothing at all when the sheet has not changed", async () => {
     await saveMtrRows(mtrFromBody({ rows: [HEAD, ...today] }), at);
     const db = JSON.stringify(h.db);
     const r = await saveMtrRows(mtrFromBody({ rows: [HEAD, ...today] }), new Date("2026-12-10T06:00:00Z"));
-    expect(r).toEqual({ read: 12, stored: 12, added: 0, changed: 0, removed: 0, written: false });
+    expect(r).toMatchObject({ read: 12, stored: 12, added: 0, changed: 0, missing: 0, written: false });
     expect(JSON.stringify(h.db)).toBe(db);
   });
 
-  it("counts a row changed in place and the rows gone from the end", async () => {
-    const next = [mtr(46350, 99), ...Array.from({ length: 8 }, (_, i) => mtr(46351 + i))];
-    expect(await saveMtrRows(mtrFromBody({ rows: [HEAD, ...next] }), at)).toMatchObject({ read: 9, stored: 10, added: 0, changed: 1, removed: 1, written: true });
-    expect(stored()).toEqual(next);
-    expect(h.db.meta!.rows).toBe(12);
+  it("updates a corrected row in place, and keeps a row gone from the sheet (missing, never deleted)", async () => {
+    const next = [mtr(46350, 99), ...TEN.slice(1, 9), mtr(46365, 3)]; // row 0's qty corrected, row 9 gone, one new
+    const r = await saveMtrRows(mtrFromBody({ rows: [HEAD, ...next] }), at);
+    expect(r).toMatchObject({ read: 10, stored: 10, added: 1, changed: 1, missing: 1, written: true });
+    expect(r.details).toEqual({
+      added: ["SF01/INT/46365 | S01408-1 | 12006E18M15 | Tank | FB-022 #1"],
+      changed: [{ rowNo: 0, key: "SF01/INT/46350 | S01408-1 | 12006E18M15 | Tank | FB-022 #1", cols: ["H"] }],
+      missing: [{ rowNo: 9, key: "SF01/INT/46359 | S01408-1 | 12006E18M15 | Tank | FB-022 #1" }],
+    });
+    expect(stored()).toEqual([mtr(46350, 99), ...TEN.slice(1), mtr(46365, 3)]);
+    expect(h.db.meta!.rows).toBe(14);
+  });
+
+  it("never doubles a row, run after run, nor folds true duplicates", async () => {
+    const dup = [...TEN, mtr(46365), mtr(46365)];
+    for (let i = 0; i < 3; i++) await saveMtrRows(mtrFromBody({ rows: [HEAD, ...dup] }), at);
+    expect(stored()).toEqual(dup);
   });
 
   it("takes both lines' rows: none is left out", async () => {
-    const both = [...today, mtr(46365, 3, "S01500-LV")];
+    const both = [...today, mtr(46365, 3, 46367, "S01500-LV")];
     expect((await saveMtrRows(mtrFromBody({ rows: [HEAD, ...both] }), at)).read).toBe(13);
     expect(stored()).toEqual(both);
   });
 
+  it("counts the rows whose date is text, kept as they are", async () => {
+    const r = await saveMtrRows(mtrFromBody({ rows: [HEAD, ...today, ["17-11-2025", ...mtr(1, 2, 77).slice(1)]] }), at);
+    expect(r).toMatchObject({ textDates: 1, added: 3 });
+    expect((stored().at(-1) as unknown[])[0]).toBe("17-11-2025");
+  });
+
   it("writes nothing when a guard refuses", async () => {
     const db = JSON.stringify(h.db);
-    await expect(saveMtrRows(mtrFromBody({ rows: [HEAD, ...today.slice(0, 7)] }), at)).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/fewer than 80%/) });
-    await expect(saveMtrRows(mtrFromBody({ rows: [HEAD.slice(1), ...today] }), at)).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/Unexpected header/) });
-    await expect(saveMtrRows(mtrFromBody({ rows: [HEAD] }), at)).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/no rows/) });
+    await expect(saveMtrRows(mtrFromBody({ rows: [HEAD, ...TEN.slice(0, 9)] }), at)).rejects.toMatchObject({ status: 422, reason: "below-98pct", counts: { read: 9, stored: 10, missing: 1 } });
+    await expect(saveMtrRows(mtrFromBody({ rows: [HEAD.slice(1), ...today] }), at)).rejects.toMatchObject({ status: 422, reason: "header" });
+    await expect(saveMtrRows(mtrFromBody({ rows: [HEAD] }), at)).rejects.toMatchObject({ status: 422, reason: "empty" });
     expect(JSON.stringify(h.db)).toBe(db);
   });
 
-  it("refuses when there are no inputs yet, or an app row sits among the sheet's MTR rows", async () => {
+  it("puts new rows after an app MTR row among the sheet's numbers, and refuses with no inputs yet", async () => {
     h.db.rows.push({ id: 99, tab: "mtr", rowNo: 10, cells: mtr(46365), origin: "app" });
-    await expect(saveMtrRows(mtrFromBody({ rows: [HEAD, ...today] }), at)).rejects.toMatchObject({ status: 409 });
+    await saveMtrRows(mtrFromBody({ rows: [HEAD, ...today] }), at);
+    expect(mtrRows().map((r) => r.rowNo)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12]);
     h.db.meta = null;
-    await expect(saveMtrRows(mtrFromBody({ rows: [HEAD, ...today] }), at)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/no tracking inputs/) });
+    await expect(saveMtrRows(mtrFromBody({ rows: [HEAD, ...today] }), at)).rejects.toMatchObject({ status: 409, reason: "no-inputs" });
   });
 });
 
 describe("the route", () => {
   const post = (opts: { auth?: string; body?: string } = {}) =>
     POST(new Request("https://x/api/tracking/mtr-sync", { method: "POST", headers: opts.auth ? { authorization: opts.auth } : {}, body: opts.body }));
+  const get = (auth?: string) => GET(new Request("https://x/api/tracking/mtr-sync", { headers: auth ? { authorization: auth } : {} }));
   const ok = `Bearer ${TOKEN}`;
 
-  it("is closed while MTR_SYNC_TOKEN is not set, and to a caller without it", async () => {
+  it("is closed while MTR_SYNC_TOKEN is not set, and to a caller without it (nothing logged)", async () => {
     vi.stubEnv("MTR_SYNC_TOKEN", "");
     expect((await post({ auth: ok })).status).toBe(503);
+    expect((await get(ok)).status).toBe(503);
     vi.stubEnv("MTR_SYNC_TOKEN", TOKEN);
     expect((await post()).status).toBe(401);
     expect((await post({ auth: `Bearer ${"x".repeat(40)}` })).status).toBe(401);
     expect((await post({ auth: TOKEN })).status).toBe(401);
+    expect((await get(`Bearer ${"x".repeat(40)}`)).status).toBe(401);
     expect(stored()).toHaveLength(10);
+    expect(h.db.runs).toEqual([]);
   });
 
-  it("takes the rows n8n sends", async () => {
-    const res = await post({ auth: ok, body: JSON.stringify({ rows: [HEAD, ...Array.from({ length: 11 }, (_, i) => mtr(46350 + i))] }) });
+  it("takes the rows n8n sends, refreshes the screens and logs the run", async () => {
+    const res = await post({ auth: ok, body: JSON.stringify({ rows: [HEAD, ...TEN, mtr(46365)] }) });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, source: "body", read: 11, stored: 10, added: 1, changed: 0, removed: 0, tookMs: expect.any(Number) });
+    expect(await res.json()).toMatchObject({ ok: true, source: "body", result: "ok", read: 11, stored: 10, added: 1, changed: 0, missing: 0, textDates: 0, written: true, tookMs: expect.any(Number) });
+    expect(h.revalidated).toEqual(["/report (layout)", "/dashboard", "/tracker", "/"]);
+    expect(h.db.runs).toEqual([expect.objectContaining({ source: "body", result: "ok", read: 11, stored: 10, added: 1, changed: 0, missing: 0, textDates: 0, message: null, details: { added: ["SF01/INT/46365 | S01408-1 | 12006E18M15 | Tank | FB-022 #1"], changed: [], missing: [] } })]);
   });
 
-  it("reads the MTR sheet itself with no body, dates as the sheet shows them", async () => {
-    h.sheet.raw = [HEAD, ...Array.from({ length: 10 }, (_, i) => mtr(46350 + i + 0.25))];
+  it("reads the MTR sheet itself with no body, dates as the sheet shows them; the same sheet again is 'unchanged'", async () => {
+    h.sheet.raw = [HEAD, ...TEN.map((r) => [(r[0] as number) + 0.25, ...r.slice(1)])];
     h.sheet.shown = h.sheet.raw.map((r, i) => (i ? [`${i}-12-2026 06:00`, ...r.slice(1).map(String)] : r));
-    const res = await post({ auth: ok });
-    expect(await res.json()).toMatchObject({ ok: true, source: "sheet", read: 10, added: 0, changed: 0, removed: 0, written: true }); // mtrError cleared
-    expect((await (await post({ auth: ok, body: "{}" })).json()).written).toBe(false);
+    expect(await (await post({ auth: ok })).json()).toMatchObject({ ok: true, source: "sheet", result: "ok", read: 10, added: 0, changed: 0, written: true }); // mtrError cleared
+    h.revalidated = [];
+    expect(await (await post({ auth: ok, body: "{}" })).json()).toMatchObject({ result: "unchanged", written: false });
+    expect(h.revalidated).toEqual([]);
+    expect(h.db.runs.map((r) => r.result)).toEqual(["ok", "unchanged"]);
   });
 
-  it("names the service account to share the sheet with when Google refuses it", async () => {
+  it("names the service account to share the sheet with when Google refuses it, and logs the error", async () => {
     h.sheet.fail = 403;
     const res = await post({ auth: ok });
     expect(res.status).toBe(502);
-    expect(await res.json()).toMatchObject({ ok: false, serviceAccount: "atc-app@atc.iam.gserviceaccount.com", error: expect.stringMatching(/share the sheet with atc-app@atc.iam.gserviceaccount.com/) });
+    expect(await res.json()).toMatchObject({ ok: false, result: "error", serviceAccount: "atc-app@atc.iam.gserviceaccount.com", error: expect.stringMatching(/share the sheet with atc-app@atc.iam.gserviceaccount.com/) });
+    expect(h.db.runs).toEqual([expect.objectContaining({ source: "sheet", result: "error", message: expect.stringMatching(/Google answered 403/) })]);
   });
 
-  it("answers a refusal or a bad body with its reason, writing nothing", async () => {
+  it("answers a refusal or a bad body with its reason, writing nothing, and logs each", async () => {
     let res = await post({ auth: ok, body: JSON.stringify({ rows: [HEAD, mtr(46365)] }) });
     expect(res.status).toBe(422);
-    expect((await res.json()).error).toMatch(/fewer than 80%/);
+    expect(await res.json()).toMatchObject({ ok: false, result: "rejected:below-98pct", read: 1, stored: 10, missing: 10, error: expect.stringMatching(/fewer than 98%/) });
+    res = await post({ auth: ok, body: JSON.stringify({ rows: [["Date", "Month"], ...TEN] }) });
+    expect(res.status).toBe(422);
     res = await post({ auth: ok, body: "not json" });
     expect(res.status).toBe(400);
     res = await post({ auth: ok, body: JSON.stringify({ row: [] }) });
     expect(res.status).toBe(400);
-    expect(stored()).toHaveLength(10);
+    expect(stored()).toEqual(TEN);
+    expect(h.db.runs.map((r) => r.result)).toEqual(["rejected:below-98pct", "rejected:header", "rejected:bad-body", "rejected:bad-body"]);
+    expect(h.db.runs[0]).toMatchObject({ read: 1, stored: 10, added: null, changed: null, missing: 10, textDates: 0, message: expect.stringMatching(/10 of the stored rows are missing/) });
   });
+
+  it("still syncs when the run cannot be logged", async () => {
+    h.db.logFails = true;
+    const res = await post({ auth: ok, body: JSON.stringify({ rows: [HEAD, ...TEN, mtr(46365)] }) });
+    expect(res.status).toBe(200);
+    expect(stored()).toHaveLength(11);
+    expect(console.error).toHaveBeenCalledWith("mtr sync: the run could not be logged", expect.any(Error));
+  });
+
+  it("gives the last 20 runs, newest first", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      for (let i = 0; i < 22; i++) {
+        vi.setSystemTime(new Date(Date.UTC(2026, 11, 10, i)));
+        await post({ auth: ok, body: JSON.stringify({ rows: [HEAD, ...TEN] }) });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    const res = await get(ok);
+    const { runs } = await res.json();
+    expect(runs).toHaveLength(20);
+    expect(runs[0]).toMatchObject({ result: "unchanged", read: 10, stored: 10, at: "2026-12-10T21:00:00.000Z" });
+    expect(runs[19].at).toBe("2026-12-10T02:00:00.000Z");
+  });
+});
+
+describe("after a write, the report is recomputed at once (the Dashboard's 'Supplied to Area 2')", () => {
+  it("drops the cache and loads the new rows straight away; the next screen's run counts them", async () => {
+    // the planning sheet's last state (the real inputs: 9,241 MTR rows) in the database
+    const inp = JSON.parse(gunzipSync(readFileSync(path.join(process.cwd(), "data/tracking/sheet-final-2026-12-09.json.gz"))).toString("utf8")) as TrackInputs;
+    const { meta, rows } = toRows(inp);
+    h.db.rows = rows.map((r, i) => ({ id: i + 1, tab: r.tab, rowNo: r.rowNo, cells: r.cells, origin: "sheet" }));
+    h.db.nextId = rows.length + 1;
+    h.db.meta = { id: 1, rd: meta.rd === "" ? null : meta.rd, shift: meta.shift, mtrError: meta.mtrError, source: "file", rows: rows.length, importedAt: T0, importedBy: "the sheet's last state (09-12)" };
+    vi.stubEnv("NEXT_RUNTIME", "nodejs"); // as in the server: a write warms the cache at once
+
+    const before = await reportFor();
+    expect(before).not.toBeNull();
+    const rd = before!.rd!;
+    const supplied = (rep: typeof before) => dashView(rep!.out.dash.raw as DashRaw, null).day;
+    const was = supplied(before);
+    expect(h.db.allRowsLoads).toBe(1);
+
+    // the MTR sheet: the same rows, and two new MTR lines supplied on the report day (7 + 4 pieces)
+    const sheet = inp.mtr.filter((r) => r.some((c) => c !== ""));
+    const res = await POST(new Request("https://x/api/tracking/mtr-sync", { method: "POST", headers: { authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ rows: [HEAD, ...sheet, mtr(rd, 7, 90001), mtr(rd, 4, 90002)] }) }));
+    expect(await res.json()).toMatchObject({ ok: true, added: 2, changed: 0, missing: 0, written: true });
+
+    // inputsChanged(): the cache dropped and the new rows loaded at once (warmTracking), before any screen asks
+    await vi.waitFor(() => expect(h.db.allRowsLoads).toBe(2), { timeout: 30_000 });
+    expect(h.revalidated).toContain("/dashboard");
+
+    const after = await reportFor(isoOf(rd));
+    expect(after!.importedAt.getTime()).toBe(h.db.meta!.importedAt.getTime());
+    expect(after!.inp.mtr).toHaveLength(inp.mtr.length + 2);
+    expect(supplied(after)).toMatchObject({ supplied: was.supplied + 11, mtrLines: was.mtrLines + 2 });
+    expect(h.db.allRowsLoads).toBe(2); // the screen took the inputs the write loaded
+  }, 120_000);
 });

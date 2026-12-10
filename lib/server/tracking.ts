@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -17,7 +18,7 @@ import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
-import { MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDiff, mtrFromSheet, mtrRefusal, type MtrRead } from "@/lib/tracking/mtrSync";
+import { MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 
@@ -51,43 +52,70 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
   return { rows: rows.length, appRows };
 }
 
-/** The daily MTR sync's result (POST /api/tracking/mtr-sync). `read` = MTR rows taken from the sheet, `stored` = the
- *  'mtr' rows from the sheet in the database before; added / changed / removed row by row (rowNo = place). */
-export interface MtrSyncResult { read: number; stored: number; added: number; changed: number; removed: number; written: boolean }
+/** The MTR sync's result (POST /api/tracking/mtr-sync): the counts (mtrSync.ts MtrCounts), the keys listed, and
+ *  whether anything was written. */
+export interface MtrSyncResult extends MtrCounts { written: boolean; details: MtrDetails }
 
-/** The MTR rows read replace the 'mtr' rows taken from a sheet (origin "sheet"), in one transaction; no other tab and
- *  no app row is touched. Refused (MtrSyncRefused, nothing written) by the guards (lib/tracking/mtrSync.ts). Rows equal
- *  to the stored ones write nothing (the report's data stay as they were); otherwise TrackMeta moves (importedAt, rows,
- *  importedBy, mtrError cleared; rd, shift and source as they were) and the report is recomputed. */
+/** The MTR rows read, taken into the 'mtr' rows from the sheet (origin "sheet") by key (mtrSync.ts mtrKeys), in one
+ *  transaction under the inputs' lock: a new key is inserted after the last MTR row, a key whose cells differ is updated
+ *  in place (its rowNo kept), a stored key the sheet no longer has is kept and counted as missing, never deleted. No
+ *  other tab and no app row is touched. Refused (MtrSyncRefused, nothing written) by the guards. Nothing new = nothing
+ *  written at all; otherwise TrackMeta moves (importedAt, rows, importedBy, mtrError cleared; rd, shift and source as
+ *  they were) and the cache is dropped and loaded again at once (inputsChanged, as every write of the inputs). */
 export async function saveMtrRows(read: MtrRead, now = new Date()): Promise<MtrSyncResult> {
   const res = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`; // the same lock as a paper's Confirm
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { mtrError: true } });
-    if (!meta) throw new MtrSyncRefused("The app has no tracking inputs yet: nothing to add the MTR rows to.", 409);
+    if (!meta) throw new MtrSyncRefused("The app has no tracking inputs yet: nothing to add the MTR rows to.", 409, "no-inputs");
     const held = await tx.trackRow.findMany({ where: { tab: "mtr", origin: "sheet" }, select: { rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
-    // the sheet's rows are numbered from 0 on, without gaps (saveInputs): a stored row out of place is not compared by place
-    if (held.some((r, i) => r.rowNo !== i)) throw new MtrSyncRefused("The stored MTR rows are not numbered 0, 1, 2…: not replaced (take the inputs again).", 409);
-    const refused = mtrRefusal(read, held.length);
-    if (refused) throw new MtrSyncRefused(refused, 422);
-    // an app row of this tab among the sheet's row numbers would take one of the new rows' numbers (MAX_ROWS < APP_ROW0)
-    if (await tx.trackRow.count({ where: { tab: "mtr", origin: { not: "sheet" }, rowNo: { lt: APP_ROW0 } } })) {
-      throw new MtrSyncRefused("An MTR row recorded in the app sits among the sheet's rows: not replaced.", 409);
+    const plan = mtrPlan(held as { rowNo: number; cells: Cell[] }[], read.rows);
+    const { read: n, stored, missing, textDates } = plan.counts, seen = { read: n, stored, missing, textDates }; // nothing added or changed
+    const refused = mtrRefusal(read, stored);
+    if (refused) {
+      const left = refused.reason === "below-98pct" && missing ? ` (${missing} of the stored rows are missing from the sheet)` : "";
+      throw new MtrSyncRefused(refused.message + left, 422, refused.reason, seen);
     }
-    const diff = mtrDiff(held.map((r) => r.cells as Cell[]), read.rows);
-    const result = { read: read.rows.length, stored: held.length, ...diff, written: false };
-    if (!diff.added && !diff.changed && !diff.removed && !meta.mtrError) return result;
-    if (diff.added || diff.changed || diff.removed) {
-      await tx.trackRow.deleteMany({ where: { tab: "mtr", origin: "sheet" } });
-      for (let i = 0; i < read.rows.length; i += CHUNK) {
-        await tx.trackRow.createMany({ data: read.rows.slice(i, i + CHUNK).map((cells, k) => ({ tab: "mtr", rowNo: i + k, cells, origin: "sheet" })) });
+    const result = { ...plan.counts, details: plan.details, written: false };
+    if (!plan.insert.length && !plan.update.length && !meta.mtrError) return result;
+    for (const u of plan.update) await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells } });
+    if (plan.insert.length) {
+      // after the last MTR row among the sheet's numbers (an app row there too: none today), before the app's own
+      const last = await tx.trackRow.aggregate({ where: { tab: "mtr", rowNo: { lt: APP_ROW0 } }, _max: { rowNo: true } });
+      const from = (last._max.rowNo ?? -1) + 1;
+      if (from + plan.insert.length > APP_ROW0) throw new MtrSyncRefused(`No row numbers left for ${plan.insert.length} new MTR rows.`, 409, "full", seen);
+      for (let i = 0; i < plan.insert.length; i += CHUNK) {
+        await tx.trackRow.createMany({ data: plan.insert.slice(i, i + CHUNK).map((cells, k) => ({ tab: "mtr", rowNo: from + i + k, cells, origin: "sheet" })) });
       }
     }
     const by = `mtr sync ${factoryDayISO(now)} ${factoryClockHHMM(now)}`;
-    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, importedBy: by, mtrError: false, rows: { increment: read.rows.length - held.length } } });
+    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, importedBy: by, mtrError: false, rows: { increment: plan.insert.length } } });
     return { ...result, written: true };
   }, { timeout: 120_000, maxWait: 30_000 }); // may wait behind a paper's Confirm on the lock
   if (res.written) inputsChanged();
   return res;
+}
+
+/** One MTR sync run as its log keeps it (MtrSyncRun). */
+export type MtrRunEntry = { source: "sheet" | "body"; result: string; tookMs: number; message?: string | null; details?: MtrDetails | null } & Partial<MtrCounts>;
+
+/** Keeps a run in the log. Never throws: a log that cannot be written must not turn a sync into a failure. */
+export async function logMtrRun(e: MtrRunEntry, at = new Date()): Promise<void> {
+  try {
+    await prisma.mtrSyncRun.create({
+      data: {
+        at, source: e.source, result: e.result.slice(0, 100), tookMs: e.tookMs, message: e.message?.slice(0, 1000) ?? null,
+        read: e.read ?? null, stored: e.stored ?? null, added: e.added ?? null, changed: e.changed ?? null, missing: e.missing ?? null, textDates: e.textDates ?? null,
+        ...(e.details ? { details: e.details as unknown as Prisma.InputJsonValue } : {}),
+      },
+    });
+  } catch (err) {
+    console.error("mtr sync: the run could not be logged", err);
+  }
+}
+
+/** The last runs of the MTR sync, newest first. */
+export async function mtrSyncRuns(take = 20) {
+  return prisma.mtrSyncRun.findMany({ orderBy: [{ at: "desc" }, { id: "desc" }], take });
 }
 
 /** The MTR sheet's rows now, read with the app's service account (it must be shared with it: SheetReadError). */
@@ -99,7 +127,7 @@ export async function readMtrSheet(): Promise<MtrRead> {
     batchValues(sheet, token, [MTR_RANGE], "FORMATTED_VALUE", what),
   ]);
   // two reads: a row added or removed between them would pair a row's values with another's formats
-  if ((raw ?? []).length !== (shown ?? []).length) throw new MtrSyncRefused("The MTR sheet changed while it was read: try again.", 503);
+  if ((raw ?? []).length !== (shown ?? []).length) throw new MtrSyncRefused("The MTR sheet changed while it was read: try again.", 503, "sheet-moved");
   return mtrFromSheet(raw ?? [], shown ?? []);
 }
 
