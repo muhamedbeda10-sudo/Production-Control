@@ -203,7 +203,14 @@ class FromOutputs(unittest.TestCase):
 
     def test_day_label_is_the_builds(self):
         self.assertEqual(X.day_label('03-Dec Thu'), 'Thu 03-Dec-2026')
-        self.assertEqual(X.day_label('Tue 01-Dec'), 'Tue 01-Dec')
+        self.assertEqual(X.day_label('Tue 01-Dec'), 'Tue 01-Dec-2026')         # build_xlsx3.py's own DL (W48 build)
+        self.assertEqual(X.day_label('D1'), 'D1')
+
+    def test_an_older_nesting_is_refused_plainly(self):
+        with tempfile.TemporaryDirectory() as d:
+            pd.DataFrame([dict(day='10-Dec Thu', block='b', machine='B1', material='MS', thk_mm=3, sheet='1220x2440')]).to_csv(os.path.join(d, 'nest_blocks.csv'), index=False)
+            pd.DataFrame([dict(block='b', layout=1, repeat=1, plan_row=1)]).to_csv(os.path.join(d, 'nest_placements.csv'), index=False)
+            with self.assertRaisesRegex(ValueError, 'too old for a DXF'): X.write_from_outputs(d, O, os.path.join(d, 'none.csv'))
 
 
 if __name__ == '__main__':

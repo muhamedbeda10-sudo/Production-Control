@@ -11,7 +11,8 @@ import csv, glob, os, re, subprocess, threading
 from .common import background, inside
 
 _CACHE, _CLOCK = {}, threading.Lock()
-_DXF, _DXF_LOCK = {}, threading.Lock()     # #376 Make DXF files: nesting output folder -> None while it runs, else the last error
+DXF_TIMEOUT_S = 1800                       # a week's DXF takes seconds to a minute
+_DXF, _DXF_LOCK = set(), threading.Lock()  # #376 Make DXF files: the nesting output folders whose DXF is being made
 _DAY_A = re.compile(r'^(\d\d-[A-Z][a-z]{2}) ([A-Z][a-z]{2})$')     # '03-Dec Thu' (demand-file runner)
 _DAY_B = re.compile(r'^([A-Z][a-z]{2}) (\d\d-[A-Z][a-z]{2})$')     # 'Tue 01-Dec' (W48 build)
 _AFTER_BLOCKS = ('Build info',)
@@ -126,8 +127,9 @@ def read_nesting(cfg, plan_rel):
     except FileNotFoundError:
         return dict(available=False, reason=f'plan not found: {plan_rel}')
     cands = _candidates(xlsx)
-    dx = [os.path.join(d, 'nest_dxf') for d, _, _ in cands]          # its DXF files change without a new nesting (#376)
-    key = (xlsx, os.path.getmtime(xlsx), tuple(cands), tuple(os.path.getmtime(d) if os.path.isdir(d) else 0 for d in dx))
+    # its DXF files change without a new nesting (#376): both ends of an export write their last file (ALL_DXF.zip / ERROR.txt)
+    ends = tuple(_mtime(os.path.join(d, 'nest_dxf', f)) for d, _, _ in cands for f in ('ALL_DXF.zip', 'ERROR.txt'))
+    key = (xlsx, os.path.getmtime(xlsx), tuple(cands), ends)
     with _CLOCK:
         res = _CACHE.get(key)
     if res is None:
@@ -137,29 +139,32 @@ def read_nesting(cfg, plan_rel):
                 _CACHE.clear()
             _CACHE[key] = res
     with _DXF_LOCK:
-        job = _DXF.get(os.path.join(root, res['source']), '') if res.get('available') else ''
-    # the cached result itself when no Make DXF files job is running or failed for it (a second read is the same object)
-    return res if job == '' else dict(res, dxf_job=dict(running=job is None, error=job or None))
+        running = res.get('available') and os.path.join(root, res['source']) in _DXF
+    return dict(res, dxf_running=True) if running else res        # the cached result itself otherwise
+
+
+def _mtime(p):
+    return os.path.getmtime(p) if os.path.exists(p) else 0
 
 
 def dxf_running():
     """a Make DXF files job runs now (the stop / update scripts wait for it)"""
     with _DXF_LOCK:
-        return any(v is None for v in _DXF.values())
+        return bool(_DXF)
 
 
 def make_dxf(cfg, plan_rel):
     """#376: the cut-ready DXF files of a plan nested before the DXF export (08-12), or whose export failed, made from its
     own nesting files (engine nest_dxf.py on the build's output folder, in the background): nothing is nested again and
-    no figure of the plan changes. The Nesting tab shows the files once it ends (dxf_job while it runs / after a failure)."""
+    no figure of the plan changes. The Nesting tab shows the files once it ends (dxf_running meanwhile), or nest_dxf/ERROR.txt."""
     res = read_nesting(cfg, plan_rel)
     if not res.get('available'):
         raise ValueError('This plan has no nesting: generate the nesting first')
     out_dir = os.path.join(cfg['library_root'], res['source'])
     with _DXF_LOCK:
-        if out_dir in _DXF and _DXF[out_dir] is None:
+        if out_dir in _DXF:
             raise ValueError('The DXF files of this plan are being made')
-        _DXF[out_dir] = None
+        _DXF.add(out_dir)
     threading.Thread(target=_dxf_job, args=(cfg, out_dir), daemon=True).start()
     return dict(started=True)
 
@@ -167,15 +172,22 @@ def make_dxf(cfg, plan_rel):
 def _dxf_job(cfg, out_dir):
     from .runner import engine_env
     script = os.path.join(cfg['engine_dir'], 'plan_build', 'plan', 'nest_dxf.py')
+    cmd, kw = background([cfg['python'], '-u', script, out_dir])
+    err = None                  # the engine writes nest_dxf/ERROR.txt itself when the export fails
     try:
-        r = subprocess.run([cfg['python'], '-u', script, out_dir], cwd=os.path.dirname(script), capture_output=True, text=True,
-                           encoding='utf-8', errors='replace', env=engine_env(CL_ROOT=cfg['library_root']), **background())
-        err = '' if r.returncode == 0 else ((r.stderr or r.stdout).strip().splitlines() or ['DXF export failed'])[-1][:300]
+        subprocess.run(cmd, cwd=os.path.dirname(script), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       env=engine_env(CL_ROOT=cfg['library_root']), timeout=DXF_TIMEOUT_S, **kw)
+    except subprocess.TimeoutExpired:      # never 'running' for ever (busy() would hold the app's stop / update)
+        err = f'DXF export failed: stopped after {DXF_TIMEOUT_S // 60} minutes'
     except Exception as e:      # the engine could not be started
-        err = f'DXF export failed: {type(e).__name__}: {e}'[:300]
+        err = f'DXF export failed: {type(e).__name__}: {e}'
+    if err:
+        try:
+            d = os.path.join(out_dir, 'nest_dxf'); os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, 'ERROR.txt'), 'w', encoding='utf-8') as fh: fh.write(err[:300] + '\n')
+        except OSError: pass
     with _DXF_LOCK:
-        if err: _DXF[out_dir] = err
-        else: _DXF.pop(out_dir, None)
+        _DXF.discard(out_dir)
 
 
 def _build(root, xlsx, cands):

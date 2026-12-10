@@ -56,42 +56,47 @@ class NestingDxf(unittest.TestCase):
 
 
 class MakeDxf(unittest.TestCase):
-    """#376: Make DXF files runs the engine's nest_dxf.py on the plan's nesting folder in the background; the view shows it
-    running, then the files (the cache is dropped), or the reason it failed."""
-    def run_job(self, root, rel, rc=0, err=''):
+    """#376: Make DXF files runs the engine's nest_dxf.py on the plan's nesting folder in the background, at a lower CPU
+    priority; the view says it runs, then shows the files, or the reason in nest_dxf/ERROR.txt."""
+    def run_job(self, root, rel, write=None, boom=None):
         cfg = dict(library_root=root, engine_dir='/eng', python='py')
         got = {}
 
         def fake(cmd, **kw):
-            got.update(cmd=cmd, cwd=kw['cwd'], env=kw['env'])
-            self.assertTrue(NZ.read_nesting(cfg, rel)['dxf_job']['running']); self.assertTrue(NZ.dxf_running())
-            if not rc:          # what nest_dxf.py writes
-                _csv(os.path.join(cmd[-1], 'nest_dxf', 'index.csv'), [dict(file='a_L01_x1.dxf', day='Thu 10-Dec-2026', nest_day='10-Dec Thu', block=TAB, layout=1,
-                                                                            check_pieces=0, check='', day_zip='')])
-                open(os.path.join(cmd[-1], 'nest_dxf', 'a_L01_x1.dxf'), 'w').close()
-            return mock.Mock(returncode=rc, stderr=err, stdout='')
+            got.update(cmd=cmd, env=kw['env'], timeout=kw['timeout'])
+            self.assertTrue(NZ.read_nesting(cfg, rel)['dxf_running']); self.assertTrue(NZ.dxf_running())
+            if boom: raise boom
+            if write: write(os.path.join(cmd[-1], 'nest_dxf'))
+            return mock.Mock(returncode=0)
         with mock.patch.object(NZ.subprocess, 'run', side_effect=fake):
             self.assertEqual(NZ.make_dxf(cfg, rel), dict(started=True))
+            with self.assertRaises(ValueError): NZ.make_dxf(cfg, rel)        # one at a time per plan
             for _ in range(100):
                 if not NZ.dxf_running(): break
                 time.sleep(0.02)
         return cfg, got
 
     def test_makes_the_files_of_an_old_plan(self):
+        def write(d):           # what nest_dxf.py writes (the ZIP last)
+            _csv(os.path.join(d, 'index.csv'), [dict(file='a_L01_x1.dxf', day='Thu 10-Dec-2026', nest_day='10-Dec Thu', block=TAB, layout=1,
+                                                       check_pieces=0, check='', day_zip='')])
+            for f in ('a_L01_x1.dxf', 'ALL_DXF.zip'): open(os.path.join(d, f), 'w').close()
         with tempfile.TemporaryDirectory() as root:
             rel = plan(root, dxf=False)
-            cfg, got = self.run_job(root, rel)
+            cfg, got = self.run_job(root, rel, write)
             self.assertEqual(got['cmd'][-2:], [os.path.join('/eng', 'plan_build', 'plan', 'nest_dxf.py'), os.path.join(root, '90_Plans', 'TX_APP_test')])
-            self.assertEqual(got['env']['CL_ROOT'], root)
+            if os.name != 'nt': self.assertEqual(got['cmd'][1:3], ['-n', '10'])        # lower priority (nice)
+            self.assertEqual((got['env']['CL_ROOT'], got['timeout']), (root, NZ.DXF_TIMEOUT_S))
             r = NZ.read_nesting(cfg, rel)
-            self.assertNotIn('dxf_job', r)
+            self.assertNotIn('dxf_running', r); self.assertIs(NZ.read_nesting(cfg, rel), r)      # the cache again
             self.assertEqual(os.path.basename(r['days'][0]['blocks'][0]['layout_list'][0]['dxf']), 'a_L01_x1.dxf')
+            self.assertIn('ALL_DXF.zip', r['files'])
 
-    def test_a_failure_is_shown(self):
+    def test_a_job_that_cannot_run_leaves_the_reason(self):
         with tempfile.TemporaryDirectory() as root:
             rel = plan(root, dxf=False)
-            cfg, _ = self.run_job(root, rel, rc=1, err='Traceback ...\nDXF export failed: ValueError: no piece\n')
-            self.assertEqual(NZ.read_nesting(cfg, rel)['dxf_job'], dict(running=False, error='DXF export failed: ValueError: no piece'))
+            cfg, _ = self.run_job(root, rel, boom=NZ.subprocess.TimeoutExpired('py', 1))
+            self.assertEqual(NZ.read_nesting(cfg, rel)['warnings'], [f'DXF export failed: stopped after {NZ.DXF_TIMEOUT_S // 60} minutes'])
 
     def test_a_plan_without_nesting_is_refused(self):
         with tempfile.TemporaryDirectory() as root:

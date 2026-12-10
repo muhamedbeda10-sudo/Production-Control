@@ -78,8 +78,8 @@ export type Nesting =
   | {
       available: true; plan: string; source: string; files: Record<string, string>; engine: string | null; mode: string | null;
       true_shapes: boolean; days: NestDay[]; total: NestSummary & { pull_pieces: number; pull_sheets: number }; warnings: string[];
-      /** #376 Make DXF files of this nesting: running now, or the reason the last one failed */
-      dxf_job?: { running: boolean; error: string | null };
+      /** #376 Make DXF files is making this nesting's DXF now (a failure is nest_dxf/ERROR.txt, in warnings) */
+      dxf_running?: boolean;
     };
 
 // ---------------------------------------------------------------- demand / trackers / runs
