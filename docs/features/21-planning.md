@@ -27,7 +27,7 @@ The planner's pages end in `/` (`/planning/plans/`). Next's own trailing-slash r
 ## One source for each thing (no duplicates)
 | What | The one source | The planner |
 |---|---|---|
-| Machines | **Plant setup** (`Machine.planCode` = the library's id: BOD1, PUN1…, HEG, FIN) | reads `GET /api/planning/machines`; keeps only capacity figures (hours, rates) by id |
+| Machines | **Plant setup** (`Machine.planCode` = the library's id: BOD1, PUN1…, HEG, FIN) | reads `GET /api/planning/machines`; keeps only capacity figures (hours, rates) by id; a build puts work only on the active machines (#256: an inactive Bodor gets no nest, release item 3 lists rows on a machine off or without a plan code) |
 | The week's plan (demand, oven days, balances) | **Import plans** on the Orders Registry (Plan, PlanOrder, PlanSchedule) | reads `GET /api/planning/weekly-plan` instead of its own upload |
 | What was cut | the **cutting papers** (Read papers → the engine's Log), ticking the **Machine plan**'s lines | gets each plan's complete units from `GET /api/planning/actuals`; its Actual cuts screen only reads |
 | Who | this app's account | `X-Atc-User` on every request |

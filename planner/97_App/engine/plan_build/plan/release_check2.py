@@ -8,6 +8,7 @@ if os.path.exists('release_check_times.json'): os.remove('release_check_times.js
 def _lap(name, last=[_T0]): _TIMES[name] = round(time.time() - last[0], 1); last[0] = time.time()
 import pandas as pd
 import nesting                     # NR18 pull horizon, engine
+import machines as MC             # #256: the machines active in Plant setup when the plan was made
 XL = sys.argv[1] if len(sys.argv) > 1 else _CLR.CL + '/90_Plans/Cutting_Plan_W48_TX_v2_BOM.xlsx'
 RAW = os.path.join(os.getcwd(), 'raw_plan.xlsx')
 EXPECTED_UNITS = 396   # official W48 schedule (Plan Tracker cut quantity); D025 moves stay inside the week
@@ -141,6 +142,7 @@ EARLY = [r for r in PLG if r[0] not in DAYS]                          # D184: pi
 LEDGER = pd.read_pickle('PULLS.pkl') if os.path.exists('PULLS.pkl') else None      # the build's ledger (units_src, item 6)
 if LEDGER is not None and 'units_src' not in LEDGER.columns: LEDGER = None             # a build made before D184: its rows carry units_src
 # ---- 1, 2, 3, 4 on plan rows (all BOMs)
+MS = MC.load(); OFF = collections.Counter()        # 3 (#256): rows on a machine inactive or not in Plant setup, per day + machine
 for d in DAYS:
     for r in V[d]['bodor']:
         part = str(r[9])
@@ -148,15 +150,19 @@ for d in DAYS:
         if RAWNAME.search(part): res[1].append((d, r[0], 'raw/typo name', part))
         if not isinstance(r[12], (int, float)) or r[12] <= 0: res[2].append((d, r[0], part, r[12]))
         if any(v in (None, '', '-') for v in (r[1], r[2], r[3], r[4])): res[3].append((d, r[0], 'missing thk/material/size/machine'))
+        if MC.off(r[1], MS): OFF[(d, r[1], MC.off(r[1], MS))] += 1
         if PULLTAG in part: continue                     # pull-ahead rows: reconciled piece by piece in item 9
         if not isinstance(r[11], int) or not isinstance(r[10], int) or (r[11] + PO.get((d, r[5], r[7], r[8], part), 0) + CAA.get((d, r[5], r[7], r[8], part), 0)) % r[10]: res[4].append((d, r[0], part, r[10], r[11]))
     for r in V[d]['prof'] + V[d]['fins']:
         if BAD.search(str(r[6])) or RAWNAME.search(str(r[6])): res[1].append((d, 'profile/fin', r[6]))
         if not isinstance(r[9], (int, float)) or r[9] <= 0: res[2].append((d, 'profile/fin', r[6], r[9]))
         if r[1] in (None, '', '-'): res[3].append((d, 'profile/fin machine missing', r[6]))
+        elif MC.off(r[1], MS): OFF[(d, r[1], MC.off(r[1], MS))] += 1
         if r[1] in ('Hegstar', 'Saw') and not _cutlen(r[7], r[6]) and not (len(r) > 11 and str(r[11] or '').strip()):
             res[3].append((d, 'profile without cut length and no note (D047)', r[2], r[6], r[7]))
         if r[1] != 'Fin machine' and (not isinstance(r[8], int) or r[9] % r[8]): res[4].append((d, 'profile', r[6], r[8], r[9]))
+for (d, m, why), n in OFF.items(): res[3].append((d, m, why, f'{n} rows'))
+if MC.unused(MS): info.append(('Active in Plant setup, not used by the plan build yet: ' + ', '.join(MC.unused(MS)), ''))
 # duplicates: same model/assy/thk part listed twice in the same machine block (D045: a pulled line may be split over the two Bodors' blocks)
 dup = L[L.duplicated(['day', 'machine', 'model', 'mo', 'assy', 'thk', 'part'], keep=False)]
 for _, x in dup.iterrows(): res[1].append(('duplicate row', x.day, x.model, x.assy, x.part))
@@ -571,7 +577,7 @@ else:
         from pypdf import PdfReader; npg = len(PdfReader(pdfs[0]).pages)
     except Exception as e_: npg = f'? ({e_})'
     info.append((f'Print preview: LibreOffice PDF export OK, {npg} pages ({os.path.basename(pdfs[0])})', ''))
-NAMES = {1: 'Every row = named BOM part (no Rest/Other/unlisted/"not shown"; no duplicate or raw names)', 2: 'Every row has sheets / qty > 0', 3: 'Every row has thk, material, size, machine; the sheet fits the part', 4: 'Qty = units x qty per unit per part per day after pulls (pull rows: units 0, qty = pulled pcs; source rows: qty - pulled pcs); same qty/unit every day', 5: 'Subtotal = sum of rows; issue = ceil(subtotal) per block (All view); totals = sum; rows and blocks >= net part area', 6: 'Unit cards = day tables = schedule; total = tracker; 30 sets/day; Bodor <= 22 h/machine; moves keep the earliest assembly need first; tank + top cover of a unit on the same day (D074)', 7: 'Every model complete in master, or flagged with its gap count', 8: 'Excel views = plan data for All and for every BOM in the drop-down', 9: 'Piece by piece: per part per day cut - pulled in + pulled out = demand (units x qty/unit), week total = demand, nested pieces = planned pieces; pulls only from later days of the week (NR18, D049) into drawn sheets of the same material + thk + size (D045), sheets to issue not raised by pulls', 10: 'Same inputs = same plan (re-run fingerprint identical)', 11: 'Nest drawing: every piece inside the sheet, no overlap (gap kept), placed size = part size; issued sheets >= drawn sheets per block; a raised block = its drawn sheets; remnants: whole sheets = issued - drawn, offcuts inside the sheet and clear of parts (D040)', 12: 'Plan = full BOM cut-part list of the library (every Bodor + profile part of every scheduled unit, qty/unit x units)', 13: 'Print-ready (D050): A4 + fit to width on every visible sheet; day sheets landscape, title rows on every page, a page per machine, nothing right of column K; technical sheets hidden; PDF export works'}
+NAMES = {1: 'Every row = named BOM part (no Rest/Other/unlisted/"not shown"; no duplicate or raw names)', 2: 'Every row has sheets / qty > 0', 3: 'Every row has thk, material, size, machine (active in Plant setup); the sheet fits the part', 4: 'Qty = units x qty per unit per part per day after pulls (pull rows: units 0, qty = pulled pcs; source rows: qty - pulled pcs); same qty/unit every day', 5: 'Subtotal = sum of rows; issue = ceil(subtotal) per block (All view); totals = sum; rows and blocks >= net part area', 6: 'Unit cards = day tables = schedule; total = tracker; 30 sets/day; Bodor <= 22 h/machine; moves keep the earliest assembly need first; tank + top cover of a unit on the same day (D074)', 7: 'Every model complete in master, or flagged with its gap count', 8: 'Excel views = plan data for All and for every BOM in the drop-down', 9: 'Piece by piece: per part per day cut - pulled in + pulled out = demand (units x qty/unit), week total = demand, nested pieces = planned pieces; pulls only from later days of the week (NR18, D049) into drawn sheets of the same material + thk + size (D045), sheets to issue not raised by pulls', 10: 'Same inputs = same plan (re-run fingerprint identical)', 11: 'Nest drawing: every piece inside the sheet, no overlap (gap kept), placed size = part size; issued sheets >= drawn sheets per block; a raised block = its drawn sheets; remnants: whole sheets = issued - drawn, offcuts inside the sheet and clear of parts (D040)', 12: 'Plan = full BOM cut-part list of the library (every Bodor + profile part of every scheduled unit, qty/unit x units)', 13: 'Print-ready (D050): A4 + fit to width on every visible sheet; day sheets landscape, title rows on every page, a page per machine, nothing right of column K; technical sheets hidden; PDF export works'}
 ok = True
 for k, v in res.items():
     print(f'{k}. {"PASS" if not v else "FAIL"}  {NAMES[k]}' + (f'  ({len(v)})' if v else ''))

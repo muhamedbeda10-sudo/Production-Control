@@ -26,7 +26,7 @@ def plan_file(cfg, rel):
     return xl
 
 
-ENGINE_SWITCHES = ('NEST_MODE', 'NEST_EDGE', 'REPEAT_EXTRA_MAX', 'SHEETS_PER_DAY')   # only a nesting method / build sets these
+ENGINE_SWITCHES = ('NEST_MODE', 'NEST_EDGE', 'REPEAT_EXTRA_MAX', 'SHEETS_PER_DAY', 'PLAN_MACHINES')   # only a nesting method / build sets these
 
 
 EXCEL_PIDS = os.path.join(DATA_DIR, 'excel_pids.txt')     # office.py: the Excel processes the engine started (PC 03-12)
@@ -83,6 +83,18 @@ def engine_env(**extra):
     env = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='utf-8', PYTHONHASHSEED='0', OFFICE_PIDFILE=EXCEL_PIDS, **extra)
     for k in ENGINE_SWITCHES: env.pop(k, None)
     return env
+
+
+def plan_machines():
+    """#256 (ADR 0014): Plant setup's machines for a build, as the engine's PLAN_MACHINES ({plan code: active} JSON;
+    engine/plan_build/plan/machines.py). '' when not connected or no machine has a plan code yet: the plan uses every
+    machine, as before. A failed read stops the build: work put on a machine that is off is worse than no plan."""
+    from . import main_app
+    try:
+        pc = main_app.machines(fresh=True)
+    except RuntimeError as e:
+        raise ValueError(f'{e}. The plan puts work only on the machines active in Plant setup: it waits for it')
+    return json.dumps({c: r['active'] == 'yes' for c, r in sorted(pc.items())}) if pc else ''
 
 
 # ---------------- demand file ----------------
@@ -774,6 +786,7 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
         for f in cfg['runner_files']:
             if not os.path.exists(os.path.join(src_dir, f)):
                 raise FileNotFoundError(f'Runner script not found: {f}')
+        machines = plan_machines()      # before the plan folder is made: a failed read leaves nothing behind
         # ADR 0032: the day the backlog is read (a nested build keeps its preview's)
         as_of = backlog_as_of(_folder_json(snapshot_from, 'app_run_params.json') or {}) if snapshot_from else dt.date.today()
         orig = os.path.basename(did).split('__', 1)[-1]
@@ -842,6 +855,8 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
         env.update(_batch_setup(folder, snapshot_from, batch_picks))    # D211 batch per model
         if mode == 'sheets':
             env['SHEETS_PER_DAY'] = str(per_day)
+        if machines:
+            env['PLAN_MACHINES'] = machines
         from . import nest_settings
         json.dump(dict(run_id=run_id, demand=orig, mode=mode, per_day=per_day, nest_settings=nest_settings.read(cfg)['values'] if nesting else None, weights=weights if mode == 'auto' else None,
                        tracker=tracker_id if mode == 'auto' else None, scenario=scenario if mode == 'auto' else None,
@@ -851,7 +866,7 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
                        plan_method=plan_method, nest_method=nest_method, nest_env=nenv if nesting else None, build_days=build_days,
                        manual_days=SP.get('manual_days') if mode == 'auto' else None, batch_picks=batch_picks or None,
                        snapshot_from=os.path.relpath(snapshot_from, cfg['library_root']) if snapshot_from else None,
-                       backlog_as_of=as_of and as_of.isoformat()),
+                       backlog_as_of=as_of and as_of.isoformat(), machines=json.loads(machines) if machines else None),
                   open(os.path.join(folder, 'app_run_params.json'), 'w', encoding='utf-8', newline='\n'), indent=1, ensure_ascii=False)
         # rolling carry-over (Beda 03-12): open units of older plans. A failure stops the build (a plan without its
         # backlog would lose units); Generate nesting reuses the preview's files and pinned scheduler (audit 03-12)
