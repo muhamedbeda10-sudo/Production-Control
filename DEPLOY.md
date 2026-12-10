@@ -113,6 +113,7 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 | `AI_SECRET` | تشفير الأسرار المحفوظة في الداتابيز (مفاتيح الـ push وغيرها) |
 | `ANTHROPIC_API_KEY` | المساعد الذكي وقراءة الصور |
 | `AUTOMATIONS_TICK_SECRET` | ساعة التطبيق (تحت) |
+| `MTR_SYNC_TOKEN` | مزامنة الـ MTR اليومية من n8n (32 حرف أو رقم أو `-` أو `_` على الأقل). n8n بيبعته في `Authorization: Bearer …` لـ `POST /api/tracking/mtr-sync`. من غيره العنوان بيرد 503. التفاصيل في `docs/features/23-mtr-sync.md` |
 | `TRUST_PROXY=1` | علشان حدّ محاولات الدخول يشوف عنوان الجهاز الحقيقي من ورا Traefik |
 | `PLANNER_INTERNAL_URL` | عنوان Planning جوه السيرفر (مثلًا `http://planner:8765`) — مش مفتوح على الإنترنت |
 | `PLANNING_SHARED_KEY` | نفس المفتاح على التطبيق وعلى Planning (40 حرف عشوائي): Planning بيقرا بيه المكن والخطة الأسبوعية واللي اتقطع فعلًا على المكن (لايف، `/api/planning/actuals`). ولما يكون متسجّل، Planning مابيردّش على أي طلب من غيره (ماعدا `/api/ping` و`/api/busy`)، فشاشاته بتتفتح من التطبيق بس |

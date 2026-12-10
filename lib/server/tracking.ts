@@ -1,10 +1,10 @@
 import "server-only";
-import { createSign } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { prisma } from "@/lib/db";
-import { factoryDayISO } from "@/lib/domain/dates";
+import { accessToken, batchValues, sheetGet } from "@/lib/server/googleSheets";
+import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
 import { APP_ROW0, TYPED_NOTE, attKeyOf, intakeVocab, logCells, typedAttCells, type AttFigures, type LogDraft, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
@@ -17,6 +17,7 @@ import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
+import { MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDiff, mtrFromSheet, mtrRefusal, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 
@@ -26,7 +27,6 @@ import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "
 
 /** The planning sheet (Google Sheets id). */
 const PLANNING_SHEET = process.env.PLANNING_SHEET_ID ?? "19lcGOLgDNhf7TnLhKJZJ-W0G_84zOhzo7qelKZ1jmTs";
-const API = "https://sheets.googleapis.com/v4/spreadsheets";
 const CHUNK = 1000;
 /** One write into the tracking inputs at a time (papers, typed attendance, plan uploads): they take row numbers. */
 const TRACK_LOCK = 7381001;
@@ -49,6 +49,58 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
   }, { timeout: 120_000 });
   inputsChanged();
   return { rows: rows.length, appRows };
+}
+
+/** The daily MTR sync's result (POST /api/tracking/mtr-sync). `read` = MTR rows taken from the sheet, `stored` = the
+ *  'mtr' rows from the sheet in the database before; added / changed / removed row by row (rowNo = place). */
+export interface MtrSyncResult { read: number; stored: number; added: number; changed: number; removed: number; written: boolean }
+
+/** The MTR rows read replace the 'mtr' rows taken from a sheet (origin "sheet"), in one transaction; no other tab and
+ *  no app row is touched. Refused (MtrSyncRefused, nothing written) by the guards (lib/tracking/mtrSync.ts). Rows equal
+ *  to the stored ones write nothing (the report's data stay as they were); otherwise TrackMeta moves (importedAt, rows,
+ *  importedBy, mtrError cleared; rd, shift and source as they were) and the report is recomputed. */
+export async function saveMtrRows(read: MtrRead, now = new Date()): Promise<MtrSyncResult> {
+  const res = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`; // the same lock as a paper's Confirm
+    const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { mtrError: true } });
+    if (!meta) throw new MtrSyncRefused("The app has no tracking inputs yet: nothing to add the MTR rows to.", 409);
+    const held = await tx.trackRow.findMany({ where: { tab: "mtr", origin: "sheet" }, select: { rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
+    // the sheet's rows are numbered from 0 on, without gaps (saveInputs): a stored row out of place is not compared by place
+    if (held.some((r, i) => r.rowNo !== i)) throw new MtrSyncRefused("The stored MTR rows are not numbered 0, 1, 2…: not replaced (take the inputs again).", 409);
+    const refused = mtrRefusal(read, held.length);
+    if (refused) throw new MtrSyncRefused(refused, 422);
+    // an app row of this tab among the sheet's row numbers would take one of the new rows' numbers (MAX_ROWS < APP_ROW0)
+    if (await tx.trackRow.count({ where: { tab: "mtr", origin: { not: "sheet" }, rowNo: { lt: APP_ROW0 } } })) {
+      throw new MtrSyncRefused("An MTR row recorded in the app sits among the sheet's rows: not replaced.", 409);
+    }
+    const diff = mtrDiff(held.map((r) => r.cells as Cell[]), read.rows);
+    const result = { read: read.rows.length, stored: held.length, ...diff, written: false };
+    if (!diff.added && !diff.changed && !diff.removed && !meta.mtrError) return result;
+    if (diff.added || diff.changed || diff.removed) {
+      await tx.trackRow.deleteMany({ where: { tab: "mtr", origin: "sheet" } });
+      for (let i = 0; i < read.rows.length; i += CHUNK) {
+        await tx.trackRow.createMany({ data: read.rows.slice(i, i + CHUNK).map((cells, k) => ({ tab: "mtr", rowNo: i + k, cells, origin: "sheet" })) });
+      }
+    }
+    const by = `mtr sync ${factoryDayISO(now)} ${factoryClockHHMM(now)}`;
+    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, importedBy: by, mtrError: false, rows: { increment: read.rows.length - held.length } } });
+    return { ...result, written: true };
+  }, { timeout: 120_000, maxWait: 30_000 }); // may wait behind a paper's Confirm on the lock
+  if (res.written) inputsChanged();
+  return res;
+}
+
+/** The MTR sheet's rows now, read with the app's service account (it must be shared with it: SheetReadError). */
+export async function readMtrSheet(): Promise<MtrRead> {
+  const token = await accessToken();
+  const sheet = process.env.MTR_SHEET_ID || MTR_SHEET.id, what = `the MTR sheet ('${MTR_SHEET.name}')`;
+  const [[raw], [shown]] = await Promise.all([
+    batchValues(sheet, token, [MTR_RANGE], "UNFORMATTED_VALUE", what),
+    batchValues(sheet, token, [MTR_RANGE], "FORMATTED_VALUE", what),
+  ]);
+  // two reads: a row added or removed between them would pair a row's values with another's formats
+  if ((raw ?? []).length !== (shown ?? []).length) throw new MtrSyncRefused("The MTR sheet changed while it was read: try again.", 503);
+  return mtrFromSheet(raw ?? [], shown ?? []);
 }
 
 /** Rows recorded in the app (a paper the AI read, checked and confirmed): added after the last row of their tab, in
@@ -306,54 +358,20 @@ function runOf(held: Held, opts: { rd?: number; shift?: string }): { out: Promis
 
 // ---------- reading the planning sheet (a Google service account, key in GOOGLE_SA_KEY) ----------
 
-interface SaKey { client_email: string; private_key: string }
-function saKey(): SaKey {
-  const raw = process.env.GOOGLE_SA_KEY;
-  if (!raw) throw new Error("GOOGLE_SA_KEY is not set: the app cannot read the planning sheet.");
-  const text = raw.trim().startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8");
-  const k = JSON.parse(text) as SaKey;
-  if (!k.client_email || !k.private_key) throw new Error("GOOGLE_SA_KEY is not a service-account key.");
-  return k;
-}
-
-async function accessToken(): Promise<string> {
-  const k = saKey();
-  const now = Math.floor(Date.now() / 1000);
-  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const head = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iss: k.client_email, scope: "https://www.googleapis.com/auth/spreadsheets.readonly", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;
-  const sig = createSign("RSA-SHA256").update(head).sign(k.private_key, "base64url");
-  const r = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${head}.${sig}` }),
-  });
-  if (!r.ok) throw new Error(`Google sign-in failed (${r.status}).`);
-  return ((await r.json()) as { access_token: string }).access_token;
-}
-
-async function get<T>(url: string, token: string): Promise<T> {
-  const r = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
-  if (!r.ok) throw new Error(`Reading the planning sheet failed (${r.status}): is it shared with the service account?`);
-  return (await r.json()) as T;
-}
-
-type ValueRanges = { valueRanges: { values?: unknown[][] }[] };
-const batch = (token: string, ranges: string[], render: "UNFORMATTED_VALUE" | "FORMATTED_VALUE") =>
-  get<ValueRanges>(`${API}/${PLANNING_SHEET}/values:batchGet?${new URLSearchParams([...ranges.map((r) => ["ranges", r]), ["valueRenderOption", render], ["dateTimeRenderOption", "SERIAL_NUMBER"]])}`, token)
-    .then((d) => d.valueRanges.map((v) => v.values ?? []));
+const PLANNING = "the planning sheet";
 
 /** The engine's inputs read from the planning sheet now (Code.gs readInputs_). */
 export async function readSheetInputs(): Promise<TrackInputs> {
   const token = await accessToken();
-  const info = await get<{ sheets: { properties: { title: string } }[] }>(`${API}/${PLANNING_SHEET}?fields=sheets.properties.title`, token);
+  const info = await sheetGet<{ sheets: { properties: { title: string } }[] }>(PLANNING_SHEET, "?fields=sheets.properties.title", token, PLANNING);
   const have = new Set(info.sheets.map((s) => s.properties.title));
   const ranges = INPUT_RANGES.filter((r) => have.has(r.tab));
   const a1 = ranges.map(a1Of);
   const [raw, shown, meta, metaShown] = await Promise.all([
-    batch(token, a1, "UNFORMATTED_VALUE"),
-    batch(token, a1, "FORMATTED_VALUE"),
-    batch(token, [META_CELLS.rd, META_CELLS.mtrA1], "UNFORMATTED_VALUE"),
-    batch(token, [META_CELLS.shift], "FORMATTED_VALUE"),
+    batchValues(PLANNING_SHEET, token, a1, "UNFORMATTED_VALUE", PLANNING),
+    batchValues(PLANNING_SHEET, token, a1, "FORMATTED_VALUE", PLANNING),
+    batchValues(PLANNING_SHEET, token, [META_CELLS.rd, META_CELLS.mtrA1], "UNFORMATTED_VALUE", PLANNING),
+    batchValues(PLANNING_SHEET, token, [META_CELLS.shift], "FORMATTED_VALUE", PLANNING),
   ]);
   const tabs = Object.fromEntries(ranges.map((r, i) => [r.key, { raw: raw[i], shown: shown[i] }]));
   return inputsFromSheet(tabs, { rd: meta[0]?.[0]?.[0], shift: metaShown[0]?.[0]?.[0], mtrA1: meta[1]?.[0]?.[0] });
