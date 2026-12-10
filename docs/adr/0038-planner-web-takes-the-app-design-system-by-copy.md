@@ -19,5 +19,5 @@ The planner's `components/primitives`, `Badge`, `Modal` and `DataTable` re-expor
 ## Consequences
 
 - The planner's screens look like the app's: a card's head carries its icon tile and the uppercase title, its description is the tooltip (as on every app page), switches are the app's `Segmented`, popups the app's `Modal` (with the popups' stack: the page bar in Production Control's top bar is held while one is open, `POPUP_EVENT`).
-- The app's kit gained what the planner needed and the app can use: `Field` shows a `note` under its control; `Tabs` move on the arrow keys with Tab reaching the open one.
+- The app's kit gained what the planner needed: `Field` shows a `note` under its control (`stack` gave way to `layout="stack"`), and the popups' stack tells `POPUP_EVENT`. The planner's tabs lost their arrow-key moves (the app's `Tabs` have none; adding them costs the shared bundle 0.1 kB that `/ai` has no room for): a later change can add them to the app's `Tabs` once the budget allows.
 - The planner's `DataGrid` stays its own (the app's table kit pulls in the whole app); its states (`TableSkeleton`) come from the kit.
