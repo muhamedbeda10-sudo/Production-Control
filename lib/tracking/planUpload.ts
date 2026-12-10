@@ -91,13 +91,20 @@ export interface TxPlanDiff {
 }
 
 const sameCell = (a: Cell, b: Cell) => String(a ?? "").trim() === String(b ?? "").trim();
+const rowKey = (mo: string, month: Cell) => `${mo}|${String(month ?? "").trim()}`;
 const keyNo = (k: Cell) => Number(/^TX-(\d+)$/.exec(String(k ?? ""))?.[1] ?? 0);
 
 /** The file against the list: new orders (marked, keyed, with their stage rows), changed figures, orders not in the
  *  file. `plan` = the engine's plan:TX grid (header rows included), `calc` its calc grid, `pmap` the Parts Map. */
 export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid): TxPlanDiff {
-  const at = new Map<string, number>();
-  plan.forEach((r, i) => { if (i >= FIRST && moOf(r)) at.set(moOf(r), i); });
+  // an order may sit in more than one plan month (D215): each month's row is its own, so a revision of one month
+  // changes that month's row (keyed by MO + month), never the other's (audit LOG-13)
+  const at = new Map<string, number>(), monthOfMo = new Map<string, string>();
+  plan.forEach((r, i) => {
+    if (i < FIRST || !moOf(r)) return;
+    at.set(rowKey(moOf(r), r[TX.month]), i);
+    monthOfMo.set(moOf(r), String(r[TX.month] ?? ""));
+  });
   const rules = markRules(plan.slice(FIRST), pmap);
   // a key no plan row and no stage row has yet
   let next = Math.max(0, ...plan.slice(FIRST).map((r) => keyNo(r[TX.key])), ...calc.map((r) => keyNo(r[0]))) + 1;
@@ -113,7 +120,8 @@ export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid)
   for (const line of file.lines) {
     const mo = moOf(line);
     inFile.add(mo);
-    const i = at.get(mo);
+    const i = at.get(rowKey(mo, file.month));
+    if (i === undefined && monthOfMo.has(mo)) { otherMonth.push({ mo, month: monthOfMo.get(mo)! }); continue; }
     if (i === undefined) {
       const { row, marked, unknownBom } = markItems(line, rules);
       const key = `TX-${next++}`;
@@ -123,7 +131,6 @@ export function txPlanDiff(file: TxPlanFile, plan: Grid, calc: Grid, pmap: Grid)
       continue;
     }
     const was = plan[i];
-    if (!sameCell(was[TX.month], file.month)) { otherMonth.push({ mo, month: String(was[TX.month]) }); continue; }
     // a file changes the remark with the quantity, and a blank remark in it never wipes the list's; one typed order
     // takes the quantity and the remark as typed
     const set = (!file.partial && sameCell(was[TX.qty], line[TX.qty]) ? []
