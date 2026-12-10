@@ -208,6 +208,13 @@ async function stampOf(tx: Tx): Promise<Date> {
 /** The stamp after `prev`: now, or a millisecond past it when the clock is not past it yet. */
 const nextStamp = (prev: Date | undefined, now = Date.now()): Date => new Date(Math.max(now, (prev?.getTime() ?? 0) + 1));
 
+/** Voids recorded rows (ADR 0007: kept, struck through on the Log, read as blank by the engine), a Change history row
+ *  each. Inside a write that holds the tracking lock. */
+async function voidRows(tx: Tx, tab: RecordedTab, rows: readonly { id: number; cells: Cell[] }[], by: { id: number | null; name: string | null }, now: Date, why: string): Promise<void> {
+  await tx.trackRow.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: why } });
+  await tx.auditLog.createMany({ data: rows.map((r) => ({ table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: rowSubject(tab, r.cells), changed: ["voided"], before: { cells: r.cells }, after: { cells: r.cells, voided: true, reason: why } })) });
+}
+
 /** The papers (file hashes) of the production report recorded before whose rows still count: a paper whose recording
  *  was voided on the Log may be read again (ImportFile rows from before recordings were linked always count). */
 export async function recordedPapers(db: Db, hashes: readonly string[]): Promise<Set<string>> {
@@ -288,8 +295,7 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
     const replaced = live.filter((r) => r.tab === "att" && keys.has(attKeyOf(r.cells)));
     if (replaced.length) {
       const why = `replaced by the papers recorded ${factoryDayISO(now)} ${factoryClockHHMM(now)} (recording ${rec.id})`;
-      await tx.trackRow.updateMany({ where: { id: { in: replaced.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: why } });
-      await tx.auditLog.createMany({ data: replaced.map((r) => ({ table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: rowSubject("att", r.cells), changed: ["voided"], before: { cells: r.cells }, after: { cells: r.cells, voided: true, reason: why } })) });
+      await voidRows(tx, "att", replaced, by, now, why);
     }
     for (const tab of ["log", "att"] as const) {
       const cells = add[tab].map((r) => r.cells);
@@ -360,11 +366,7 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
       const cells = t.present === null ? null : typedAttCells(t, same[0]?.cells as Cell[] | undefined);
       if (cells && same.length === 1 && JSON.stringify(same[0].cells) === JSON.stringify(cells)) continue;
       // the rows it replaces (a paper's too) are voided, not deleted (ADR 0007): the Log shows them and can put one back
-      if (same.length) {
-        const why = cells ? "replaced by typed on Shifts" : "cleared on Shifts";
-        await tx.trackRow.updateMany({ where: { id: { in: same.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: why } });
-        await tx.auditLog.createMany({ data: same.map((r) => ({ table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject, changed: ["voided"], before: { cells: r.cells as Cell[] }, after: { cells: r.cells as Cell[], voided: true, reason: why } })) });
-      }
+      if (same.length) await voidRows(tx, "att", same.map((r) => ({ id: r.id, cells: r.cells as Cell[] })), by, now, cells ? "replaced by typed on Shifts" : "cleared on Shifts");
       if (!cells) { if (same.length) cleared++; continue; }
       const row = await tx.trackRow.create({ data: { tab: "att", rowNo: next++, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: "typed on Shifts" } });
       await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(row.id), action: "insert", actorId: by.id, actorName: by.name, subject, before: same[0]?.cells as Cell[] | undefined, after: cells } });
