@@ -1,7 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { toISODate } from "@/lib/domain/dates";
-import { LV_CHAIN, LV_ITEM, lvStageOf, type LvChainStage } from "@/lib/domain/lv";
+import { LV_CHAIN, LV_ITEM, lvStageOf, rowsOfLine, type LvChainStage } from "@/lib/domain/lv";
+import type { BoxLine } from "@/lib/domain/lines";
 import { lvItemLabel } from "@/lib/domain/meterBox";
 import { ledgerItemWhere } from "./line";
 import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
@@ -29,6 +30,8 @@ export interface LvTraceEvent {
 }
 
 export interface LvTraceResult {
+  /** The box line traced: the LV panels or the meter boxes (ADR 0026). */
+  line: BoxLine;
   scope: "mo" | "bom";
   key: string;
   bom: string;
@@ -42,15 +45,15 @@ export interface LvTraceResult {
   ledgerCount: number;
 }
 
-export async function getLvTrace(scopeIn: { mo?: string; bom?: string }): Promise<LvTraceResult> {
+export async function getLvTrace(scopeIn: { mo?: string; bom?: string }, line: BoxLine = "LV"): Promise<LvTraceResult> {
   const mo = (scopeIn.mo ?? "").trim().toUpperCase();
   const bom = (scopeIn.bom ?? "").trim().toUpperCase();
   const isMo = !!mo;
 
   const [tracker, handover] = await Promise.all([
-    // the Plan Tracker's own rows: the sheet's MB + LV plans counted by the engine (09-12); the old registry only before it
+    // the Plan Tracker's own rows: the line's plan (LV or MB) counted by the engine (09-12); the old registry only before it
     // a failed run is an error on the page, never the emptied old registry shown as zeros (D230)
-    engineTracker().then((t) => t?.lv ?? []),
+    engineTracker().then((t) => rowsOfLine(t?.lv ?? [], line)),
     prisma.handoverEntry.findMany({
       where: { ...(isMo ? { mo } : { bom }), ...ledgerItemWhere("LV") },
       orderBy: [{ date: "desc" }, { id: "desc" }],
@@ -106,6 +109,7 @@ export async function getLvTrace(scopeIn: { mo?: string; bom?: string }): Promis
   }
 
   return {
+    line,
     scope: isMo ? "mo" : "bom",
     key: isMo ? mo : bom,
     bom: resolvedBom,

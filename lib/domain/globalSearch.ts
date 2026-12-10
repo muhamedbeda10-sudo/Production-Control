@@ -3,7 +3,7 @@
 // found by a few letters. Pure — the registry is read in lib/server/globalSearch.ts.
 
 import { traceHref, trackerHref } from "./links";
-import { MATERIAL_LINE, hrefWithLine, type ProductLine } from "./lines";
+import { LINE_LABEL, MATERIAL_LINE, hrefWithLine, isProductLine, lineParam, type ProductLine } from "./lines";
 
 /** The event that opens the search from somewhere else on the page (the AI
  *  ring's Search tile): dispatched on `window`, heard by the search itself. */
@@ -93,7 +93,7 @@ function fit(value: string | null | undefined, q: string): number {
   return !v || !q ? 3 : v === q ? 0 : v.startsWith(q) ? 1 : v.includes(q) ? 2 : 3;
 }
 
-const lineOf = (line: string): ProductLine => (line === "LV" ? "LV" : "TR");
+const lineOf = (line: string): ProductLine => lineParam(line) ?? "TR";
 
 /** The orders that answer the text, best first: the closest match on MO, SOI,
  *  BOM or customer, open orders before closed ones, then by MO. */
@@ -173,7 +173,7 @@ export function matchMaterials(materials: readonly SearchMaterial[], text: strin
     .map((x) => x.m);
 }
 
-const LINE_WORD: Record<ProductLine, string> = { TR: "Transformers", LV: "LV Panels" };
+const LINE_WORD: Record<ProductLine, string> = LINE_LABEL;
 
 /** The Material tab's entries, searched. */
 export const materialLogHref = (text: string) => hrefWithLine(`/material?q=${encodeURIComponent(text)}`, MATERIAL_LINE);
@@ -244,7 +244,7 @@ export function readRecent(raw: string | null): SearchHit[] {
   const inApp = (t: unknown): t is SearchTarget => {
     const x = t as SearchTarget | null;
     return !!x && typeof x.href === "string" && /^\/(?!\/)/.test(x.href) && typeof x.to === "string" && Object.hasOwn(DEST_LABEL, x.to)
-      && (x.find === undefined || (!!x.find && typeof x.find.text === "string" && (x.find.line === "TR" || x.find.line === "LV") && typeof x.find.closed === "boolean"));
+      && (x.find === undefined || (!!x.find && typeof x.find.text === "string" && isProductLine(x.find.line) && typeof x.find.closed === "boolean"));
   };
   const isHit = (v: unknown): v is SearchHit => {
     const h = v as SearchHit;

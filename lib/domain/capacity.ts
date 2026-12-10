@@ -698,10 +698,18 @@ export function parseMix(raw: unknown, kvaRaw: unknown): { mix: MixLine[] | null
   return { mix, kva };
 }
 
+/** The capacity setup's own lines: the transformers' shop and the box shop, whose items make the LV panels AND the
+ *  meter boxes (one punching, bending and painting floor). An item belongs to one of these. */
+export const CAPACITY_LINES = ["TR", "LV"] as const;
+export const CAPACITY_LINE_NAME: Record<(typeof CAPACITY_LINES)[number], string> = { TR: "Transformers", LV: "LV panels & meter boxes" };
+/** The order lines a simulation loads (ADR 0026: three lines); the meter boxes load the box shop's items. */
+export const SIM_LINES = ["TR", "LV", "MB"] as const;
+
 /** A simulation's input out of what a form or a caller sent — the refusal as a string. */
 export function parseSimInput(raw: unknown, todayISO: string): SimInput | string {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const lines = Array.isArray(o.lines) ? [...new Set(o.lines.filter((l): l is string => l === "TR" || l === "LV"))] : ["TR", "LV"];
+  // the order lines to load (TR, LV, MB: ADR 0026)
+  const lines = Array.isArray(o.lines) ? [...new Set(o.lines.filter((l): l is string => (SIM_LINES as readonly string[]).includes(String(l))))] : [...SIM_LINES];
   if (lines.length === 0 && !(Array.isArray(o.whatIf) && o.whatIf.length)) return "Pick a line, or add a what-if order.";
   const startISO = typeof o.startISO === "string" && o.startISO ? o.startISO : todayISO;
   if (!parseISODate(startISO)) return "The start day is a date (YYYY-MM-DD).";
@@ -713,7 +721,7 @@ export function parseSimInput(raw: unknown, todayISO: string): SimInput | string
     const qty = Number(w?.qty);
     const line = String(w?.line ?? "");
     const code = String(w?.code ?? "").trim().toUpperCase();
-    if ((line !== "TR" && line !== "LV") || !code) return "A what-if order needs its line and item.";
+    if (!(CAPACITY_LINES as readonly string[]).includes(line) || !code) return "A what-if order needs its line and item.";
     if (!Number.isFinite(qty) || qty <= 0 || qty > 100000) return `What-if ${code}: the quantity is a number above 0.`;
     const fg = typeof w?.fg === "string" && w.fg.trim() ? w.fg.trim() : null;
     whatIf.push({ line, code, qty, kva: parseKva(w?.kva as string | number | null), fg });

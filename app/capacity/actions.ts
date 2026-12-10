@@ -3,10 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requirePerm } from "@/lib/server/auth";
-import { isProductLine } from "@/lib/domain/lines";
 import { userMessage } from "@/lib/server/errors";
 import {
-  isCapPool, machineCapRefusal, parseMix, parseSimInput, readCapNumber, splitCodes, stepRefusal, type StepFields,
+  CAPACITY_LINES, isCapPool, machineCapRefusal, parseMix, parseSimInput, readCapNumber, splitCodes, stepRefusal, type StepFields,
 } from "@/lib/domain/capacity";
 import { canSeeCapacity, getDailyView, runSimulation, todayISO, type DailyView, type SimView } from "@/lib/server/capacity";
 
@@ -141,7 +140,7 @@ export async function saveItem(fd: FormData): Promise<CapActionResult> {
     else {
       const line = text(fd, "line");
       const code = text(fd, "code").toUpperCase().slice(0, 20);
-      if (!isProductLine(line)) return { ok: false, error: "Choose the item's line." };
+      if (!(CAPACITY_LINES as readonly string[]).includes(line)) return { ok: false, error: "Choose the item's line." };
       if (!/^[A-Z0-9][A-Z0-9-]*$/.test(code)) return { ok: false, error: "The code: letters, digits and dashes." };
       const last = await prisma.capItem.aggregate({ where: { line }, _max: { sortOrder: true } });
       await prisma.capItem.create({ data: { ...data, line, code, sortOrder: (last._max.sortOrder ?? 0) + 1 } });

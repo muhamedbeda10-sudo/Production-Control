@@ -7,7 +7,8 @@ import { isoOf } from "./days";
 import { TYPED_NOTE } from "./intake";
 import { ITEMS, type Item } from "@/lib/domain/constants";
 import type { HoldView } from "@/lib/domain/hold";
-import type { LvState } from "@/lib/domain/lv";
+import { rowsOfLine, type LvState } from "@/lib/domain/lv";
+import type { ProductLine } from "@/lib/domain/lines";
 import { mbBoxAverage, mbBoxState, mbKindOfProduct, partPerBox, MB_PART_ITEM, type MbKind, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import type { RosterDept } from "@/lib/domain/shifts";
@@ -157,13 +158,13 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
 
 /** The Orders Registry's monthly rows of a line: the Plan Tracker's orders as the registry lists them, read only.
  *  `source` carries the plan month (the registry's Source filter becomes a Month filter); no import date. */
-export function sheetOrderRows(tracker: { tr: MasterTrackerRow[]; lv: LvTrackerRow[] }, line: "TR" | "LV"): OrderRow[] {
+export function sheetOrderRows(tracker: { tr: MasterTrackerRow[]; lv: LvTrackerRow[] }, line: ProductLine): OrderRow[] {
   const base = { createdAt: "", updatedAt: "", planWeek: null, product: null, secItem: null, ospEncloser: 0, materialsRemarks: null, remarks: null };
   if (line === "TR") return tracker.tr.map((r, id) => ({
     ...base, id, mo: r.mo, soi: r.soi, urgent: r.urgent, customer: r.customer, fgCode: null, bom: r.bom, kva: r.kva, rating: r.rating,
     planQty: r.required, colorRal: r.colorRal, source: r.months[0] ?? null,
   }));
-  return tracker.lv.map((r, id) => ({
+  return rowsOfLine(tracker.lv, line).map((r, id) => ({
     ...base, id, mo: r.mo, soi: r.soi, urgent: r.urgent, customer: r.customer, fgCode: r.fgCode, bom: r.bom, kva: null, rating: null,
     planQty: r.state.required, colorRal: r.colorRal, source: r.months[0] ?? null, product: r.product, secItem: r.secItem,
   }));

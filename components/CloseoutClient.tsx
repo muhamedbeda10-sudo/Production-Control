@@ -13,7 +13,7 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, Fragment, type MouseEvent as ReactMouseEvent } from "react";
 import { CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, CLOSEOUT_OPEN_STATUS, CLOSEOUT_DONE_STATUS, CLOSEOUT_CANCELLED_STATUS, CANCEL_NEEDS_NOTE, cancelLocked, reasonNotes, isCancelledStatus, isDoneStatus, isOpenStatus, EMPTY_CLOSEOUT_FILTERS, parseStoredCloseoutFilters, filterCloseoutEntries, visibleCloseoutEntries, groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutItemTotals, closeoutScopeLabel, singleDayOf, type CloseoutEntryView, type CloseoutGroup, type CloseoutTone, type CloseoutFilters } from "@/lib/domain/closeout";
 import { LV_PRODUCTS } from "@/lib/domain/lv";
-import { resolveLine, type ProductLine } from "@/lib/domain/lines";
+import { PRODUCT_LINES, isProductLine, resolveLine, type ProductLine } from "@/lib/domain/lines";
 import { useActiveLine, useLineKey } from "@/components/LineContext";
 import { OrderLink, Soi } from "@/components/ui";
 import { Modal, ModalSection } from "@/components/Modal";
@@ -45,8 +45,10 @@ const F = "px-2 py-1.5 text-sm font-semibold";
 /** The Product column's vocabulary: the transformers' parts, or the panel
  *  types. Suggestions only — the field takes anything typed. */
 function productsOf(line: ProductLine): readonly string[] {
-  return line === "LV" ? LV_PRODUCTS : CLOSEOUT_PRODUCTS;
+  return line === "LV" ? LV_PRODUCTS : line === "MB" ? MB_PRODUCTS : CLOSEOUT_PRODUCTS;
 }
+/** The meter box models tracked (ADR 0027). */
+const MB_PRODUCTS = ["DMB", "SMB"] as const;
 
 function RowFields({
   e,
@@ -721,7 +723,7 @@ export function CloseoutClient({
   const itemTotals = useMemo(
     () => closeoutItemTotals(
       pick({ ...filters, product: "" }),
-      filters.line === "TR" || filters.line === "LV" ? productsOf(filters.line) : [...productsOf("TR"), ...productsOf("LV")],
+      isProductLine(filters.line) ? productsOf(filters.line) : PRODUCT_LINES.flatMap(productsOf),
       filters.product,
     ),
     [pick, filters]

@@ -4,6 +4,10 @@ import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/server/errors";
 import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
 import type { ProductLine } from "@/lib/domain/lines";
+
+/** The mark store a line keeps its BOMs in: the panels and the meter boxes share the one stamped LV (a BOM belongs to
+ *  one line, and the marks made before the boxes were a line of their own stay where they are; ADR 0026). */
+const storeOf = (line: ProductLine): ProductLine => (line === "MB" ? "LV" : line);
 import { BOM_MAX, bomPrepKey, bomPrepRefusal, isBomPrepState, type BomPrepEventView, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
 
 // A BOM's drawing and nesting marks (lib/domain/bomPrep.ts): read for a sheet
@@ -31,7 +35,7 @@ export async function bomPrepMarks(line: ProductLine, boms: readonly string[]): 
   if (keys.length === 0) return {};
   // the newest row of each BOM: one row a BOM, read in the database
   const rows = await prisma.bomPrepEvent.findMany({
-    where: { line, bom: { in: keys } },
+    where: { line: storeOf(line), bom: { in: keys } },
     orderBy: [{ bom: "asc" }, { id: "desc" }],
     distinct: ["bom"],
     select: { id: true, bom: true, state: true, date: true, note: true, by: true, createdAt: true },
@@ -49,7 +53,7 @@ export async function bomPrepHistory(line: ProductLine, bom: string): Promise<Bo
   const key = bomPrepKey(bom);
   if (!key || key.length > BOM_MAX) return [];
   const rows = await prisma.bomPrepEvent.findMany({
-    where: { line, bom: key },
+    where: { line: storeOf(line), bom: key },
     orderBy: { id: "desc" },
     take: HISTORY_MAX,
     select: { id: true, state: true, date: true, note: true, by: true, createdAt: true },
@@ -62,7 +66,7 @@ export async function bomOnLine(line: ProductLine, bom: string): Promise<boolean
   const key = bomPrepKey(bom);
   if (!key || key.length > BOM_MAX) return false;
   // matched as the marks key it: trimmed, upper-cased
-  const hit = await prisma.$queryRaw<{ n: number }[]>`SELECT 1 AS n FROM "MasterOrder" WHERE "line" = ${line} AND upper(btrim("bom")) = ${key} LIMIT 1`;
+  const hit = await prisma.$queryRaw<{ n: number }[]>`SELECT 1 AS n FROM "MasterOrder" WHERE "line" = ${storeOf(line)} AND upper(btrim("bom")) = ${key} LIMIT 1`;
   return hit.length > 0;
 }
 
@@ -80,9 +84,9 @@ export async function setBomPrep(
   if (!date) throw new UserError("Pick the day it was ready.");
   return prisma.$transaction(async (tx) => {
     // one mark of a BOM at a time: the next waits for this one, so each reads the one before it
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`bomPrep|${input.line}|${key}`}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`bomPrep|${storeOf(input.line)}|${key}`}))`;
     const last = await tx.bomPrepEvent.findFirst({
-      where: { line: input.line, bom: key },
+      where: { line: storeOf(input.line), bom: key },
       orderBy: { id: "desc" },
       select: { id: true, state: true, date: true, note: true, by: true, createdAt: true },
     });
@@ -90,7 +94,7 @@ export async function setBomPrep(
     const refusal = bomPrepRefusal({ state: input.state, dateISO: input.dateISO, note }, current, factoryDayISO(new Date()));
     if (refusal) throw new UserError(refusal);
     const row = await tx.bomPrepEvent.create({
-      data: { line: input.line, bom: key, state: input.state, date, note, byId: user.id, by: user.name },
+      data: { line: storeOf(input.line), bom: key, state: input.state, date, note, byId: user.id, by: user.name },
       select: { id: true, state: true, date: true, note: true, by: true, createdAt: true },
     });
     return { from: current?.state ?? "none", mark: view(row) };

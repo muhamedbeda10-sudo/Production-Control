@@ -24,6 +24,8 @@ import { attEntries, fixedFields, fixedLogCells, logEntries, movedMos, rowSubjec
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDates, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/days";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
+import { boxLineOf } from "@/lib/domain/lv";
+import type { ProductLine } from "@/lib/domain/lines";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
 // The sheet's last state (an inputs file, taken once at cutover) and the rows recorded in the app since (papers, typed
@@ -709,14 +711,14 @@ export async function engineWeekly(week: number | null): Promise<WeeklyPlanTrack
   return w.planNo === null ? null : w;
 }
 
-/** Every order on the Plan Tracker (both lines) with its line, code, SOI and status, from the engine's plans: the
+/** Every order on the Plan Tracker (the three lines) with its line, code, SOI and status, from the engine's plans: the
  *  order links and Trace find an order here (the old registry is empty since 09-12). */
-export async function engineOrders(): Promise<{ line: "TR" | "LV"; mo: string; bom: string; soi: string | null; status: string }[]> {
+export async function engineOrders(): Promise<{ line: ProductLine; mo: string; bom: string; soi: string | null; status: string }[]> {
   const t = await engineTracker();
   if (!t) return [];
   return [
     ...t.tr.map((r) => ({ line: "TR" as const, mo: r.mo, bom: r.bom, soi: r.soi, status: r.status })),
-    ...t.lv.map((r) => ({ line: "LV" as const, mo: r.mo, bom: r.bom, soi: r.soi, status: r.status })),
+    ...t.lv.map((r) => ({ line: boxLineOf(r.family) as ProductLine, mo: r.mo, bom: r.bom, soi: r.soi, status: r.status })),
   ];
 }
 

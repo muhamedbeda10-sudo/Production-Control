@@ -15,6 +15,7 @@ import { SHIFT_NAMES, TYPED_NOTE } from "@/lib/tracking/intake";
 import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix, type MovedMo } from "@/lib/tracking/recordingLog";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { reviewLog, saveLog } from "@/app/log/actions";
+import { LINE_LABEL, PRODUCT_LINES, attendanceLineOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the attendance — with
 // the paper each came from, who recorded it and when; a Day summary popup by department and machine; fix / void, never
@@ -27,7 +28,10 @@ type Change =
   | { kind: "restore"; ids: number[]; what: string };
 
 const SHIFT_OPTIONS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
-const LINE_NAME = { TR: "Transformers", LV: "LV panels and meter boxes" } as const;
+/** The day summary's lines: the attendance's two (the panels and the meter boxes share one paper, ADR 0026). */
+const ATT_LINE_NAME = { TR: "Transformers", LV: "LV panels and meter boxes" } as const;
+/** A line pick's name: the attendance of LV and MB is shared, so either shows it. */
+const lineTitle = (l: ProductLine) => (l === "TR" ? LINE_LABEL[l] : `${LINE_LABEL[l]} (attendance shared by LV and MB)`);
 const timeOf = (iso: string | null) => (iso ? formatDateTime(iso) : "");
 
 function FileIcon({ name }: { name: string }) {
@@ -73,7 +77,7 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
 }) {
   const { go, ready, restOn } = useAddressFilter();
   const [kind, setKind] = useState<Kind>(initialKind);
-  const [line, setLine] = useState<"" | "TR" | "LV">("");
+  const [line, setLine] = useState<"" | ProductLine>("");
   const [shift, setShift] = useState("");
   const [stage, setStage] = useState("");
   const [onlyChanged, setOnlyChanged] = useState(false);
@@ -93,7 +97,7 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
     && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.placed, e.source, e.note, e.by ?? ""));
   // 'Changed rows only' is a production toggle (attendance is fixed by typing on Shifts): it never empties this view
   const people = att.filter((a) => (rec === null || a.recording === rec) && (!shift || a.shift === shift) && (!onlyVoided || a.voided)
-    && (!line || lineOfDept(a.dept) === line) && hit(a.dept, a.source, a.by ?? ""));
+    && (!line || lineOfDept(a.dept) === attendanceLineOf(line)) && hit(a.dept, a.source, a.by ?? ""));
   const shown = kind === "prod" ? prod.length : people.length, total = kind === "prod" ? entries.length : att.length;
   const hasActive = !!(line || shift || stage || onlyChanged || onlyVoided || q || rec !== null);
   const reset = () => { setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setQ(""); setRec(null); };
@@ -131,9 +135,9 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
     <>
       <FilterBar head={head} count={shown} total={total} onReset={reset} hasActive={hasActive} exportHere={false}>
         <nav className="seg" aria-label="Line">
-          <button type="button" className={`seg-icon ${line === "" ? "on" : ""}`} aria-pressed={line === ""} onClick={() => setLine("")} title="Both lines"><span className="seg-label">All</span></button>
-          {(["TR", "LV"] as const).map((l) => { const Icon = LINE_ICON[l]; return (
-            <button key={l} type="button" className={`seg-icon ${line === l ? "on" : ""}`} aria-pressed={line === l} onClick={() => { setLine(l); setStage(""); }} title={LINE_NAME[l]} aria-label={LINE_NAME[l]}><Icon size={15} aria-hidden /></button>
+          <button type="button" className={`seg-icon ${line === "" ? "on" : ""}`} aria-pressed={line === ""} onClick={() => setLine("")} title="Every line"><span className="seg-label">All</span></button>
+          {PRODUCT_LINES.map((l) => { const Icon = LINE_ICON[l]; return (
+            <button key={l} type="button" className={`seg-icon ${line === l ? "on" : ""}`} aria-pressed={line === l} onClick={() => { setLine(l); setStage(""); }} title={lineTitle(l)} aria-label={lineTitle(l)}><Icon size={15} aria-hidden /></button>
           ); })}
         </nav>
         <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} />
@@ -289,7 +293,7 @@ function DaySummary({ day, entries, att, canFix, onClose, onChange }: { day: str
         if (!list.length) return null;
         const Icon = LINE_ICON[l];
         return (
-          <ModalSection key={l} title={<span className="inline-flex items-center gap-1.5"><Icon size={16} aria-hidden />{LINE_NAME[l]}</span>}>
+          <ModalSection key={l} title={<span className="inline-flex items-center gap-1.5"><Icon size={16} aria-hidden />{ATT_LINE_NAME[l]}</span>}>
             <div className="sum-grid">
               {list.map((d) => {
                 const made = d.machines.reduce((t, m) => t + m.qty, 0);

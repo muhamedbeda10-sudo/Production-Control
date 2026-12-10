@@ -9,6 +9,7 @@ import { BOM_PREP_STATES, BOM_PREP_TAG, BOM_PREP_WORDS, NOTE_MAX, prepStepWords,
 import { factoryDayISO } from "@/lib/domain/dates";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
 import { LINE_LABEL, type ProductLine } from "@/lib/domain/lines";
+import { linePermKey, permDef } from "@/lib/domain/permissions";
 
 // The drawing & nesting mark beside a BOM (lib/domain/bomPrep.ts): a tag in
 // the colour of what is ready — amber the drawing, green the drawing and the
@@ -149,7 +150,7 @@ export function BomPrepModal({ line, bom, readOnly = false, onClose }: { line: P
               </form>
             </ModalSection>
           )}
-          {!canMark && !readOnly && <p className="text-xs text-muted">Marking needs “{line === "LV" ? "LV drawing & nesting — mark" : "Drawing & nesting — mark"}”.</p>}
+          {!canMark && !readOnly && <p className="text-xs text-muted">Marking needs “{permDef(linePermKey(line, "prep"))?.label ?? "Drawing & nesting — mark"}”.</p>}
           {!canMark && msg && <p role="status" className={`text-sm font-bold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</p>}
 
           <ModalSection title="History" hint={data.history.length ? `${data.history.length} mark${data.history.length === 1 ? "" : "s"}, the newest first` : undefined}>

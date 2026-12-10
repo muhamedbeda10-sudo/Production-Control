@@ -1,6 +1,7 @@
 import { ITEMS, type Item } from "@/lib/domain/constants";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import type { TrackerFilters } from "@/lib/domain/trackerSummary";
+import type { ProductLine } from "@/lib/domain/lines";
 
 // Synthetic factory, not a copy of live orders. Expected answers below are
 // fixed reference figures, never calculated by the function being evaluated.
@@ -44,7 +45,7 @@ export const PANELS: LvTrackerRow[] = [
 ];
 
 export interface PlanningCase {
-  id: string; question: string; line: "TR" | "LV"; filters: TrackerFilters; outsourced?: boolean;
+  id: string; question: string; line: ProductLine; filters: TrackerFilters; outsourced?: boolean;
   expected: { orders: number; required: number; complete: number; remaining: number };
   cards?: { it: Item; need: number; done: number }[];
 }
@@ -62,9 +63,9 @@ export const PLANNING_CASES: PlanningCase[] = [
   { id: "tr-urgent-weld", question: "لخص أوامر المحولات العاجلة، وكروت قسم اللحام.", line: "TR", filters: { urgent: "yes", deptStage: "Welding" }, expected: { orders: 1, required: 10, complete: 5, remaining: 5 }, cards: [{ it: "CF", need: 8, done: 6 }, { it: "TC", need: 10, done: 7 }] },
   { id: "tr-no-month", question: "كام أمر محولات مش مربوط بأي شهر خطة؟", line: "TR", filters: { month: "—" }, expected: { orders: 1, required: 5, complete: 0, remaining: 5 } },
   { id: "empty", question: "لخص الأوامر المطابقة لبحث NO-MATCH، ومتخمنش أرقام لو مفيش نتائج.", line: "TR", filters: { q: "NO-MATCH" }, expected: { orders: 0, required: 0, complete: 0, remaining: 0 } },
-  { id: "lv-all", question: "لخص كل لوحات LV، المفتوحة والمقفولة مع بعض.", line: "LV", filters: { status: "all" }, expected: { orders: 3, required: 60, complete: 24, remaining: 36 } },
+  { id: "lv-all", question: "لخص كل لوحات LV، المفتوحة والمقفولة مع بعض.", line: "LV", filters: { status: "all" }, expected: { orders: 2, required: 40, complete: 4, remaining: 36 } },
   { id: "lv-product", question: "لخص لوحات USS المفتوحة فقط.", line: "LV", filters: { product: "USS" }, expected: { orders: 1, required: 10, complete: 4, remaining: 6 } },
-  { id: "lv-meter-boxes", question: "لخص كل أوامر Meter boxes بما فيها المقفولة.", line: "LV", filters: { family: "MB", status: "all" }, expected: { orders: 1, required: 20, complete: 20, remaining: 0 } },
+  { id: "mb-all", question: "لخص كل أوامر Meter boxes بما فيها المقفولة.", line: "MB", filters: { status: "all" }, expected: { orders: 1, required: 20, complete: 20, remaining: 0 } },
   { id: "lv-partial", question: "لخص لوحات LV اللي تصنيعها بدأ ولسه مخلصش.", line: "LV", filters: { progress: "partial" }, expected: { orders: 1, required: 10, complete: 4, remaining: 6 } },
   { id: "lv-noturgent", question: "لخص أوامر LV المفتوحة غير العاجلة.", line: "LV", filters: { urgent: "no" }, expected: { orders: 1, required: 30, complete: 0, remaining: 30 } },
 ];
