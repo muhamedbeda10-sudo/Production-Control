@@ -6,7 +6,7 @@ Parameters are set by exact text replacements in the folder's own copy (each mus
 the same way nonest.py patches W48 constants. When the writer thread adds the D062 switches to run_all.py,
 only this file changes."""
 import datetime as dt, functools, json, math, os, re, shutil, subprocess, threading, time
-from .common import DATA_DIR, append_row, update_row, read_csv, inside
+from .common import DATA_DIR, append_row, update_row, read_csv, inside, background
 from .library import model_ids
 
 RUNS_CSV = os.path.join(DATA_DIR, 'app_runs.csv')
@@ -604,9 +604,8 @@ def pull_actuals(cfg, only=None, conn=None):
 def _sim_proc(cfg, folder, script='simulate.py', args=(), log='sim.log'):
     """an engine script of the scheduler folder run in `folder` in the background, its output in `log`"""
     lf = open(os.path.join(folder, log), 'w', encoding='utf-8')
-    proc = subprocess.Popen([cfg['python'], '-u', os.path.join(cfg['scheduler_dir'], script), *args, folder], cwd=folder,
-                            env=engine_env(), stdout=lf, stderr=subprocess.STDOUT,
-                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    cmd, kw = background([cfg['python'], '-u', os.path.join(cfg['scheduler_dir'], script), *args, folder])
+    proc = subprocess.Popen(cmd, cwd=folder, env=engine_env(), stdout=lf, stderr=subprocess.STDOUT, **kw)
     threading.Thread(target=lambda: (proc.wait(), lf.close()), daemon=True).start()
     return proc
 
@@ -759,7 +758,15 @@ def status():
     log = ''
     if _STATE['log'] and os.path.exists(_STATE['log']):
         log = open(_STATE['log'], encoding='utf-8', errors='replace').read()[-15000:]
-    return dict(running=running, run_id=_STATE['run_id'], started=_STATE['started'], log=log, runs=[r for r in reversed(read_csv(RUNS_CSV)[1]) if r.get('status') != 'deleted'][:30])
+    return dict(running=running, run_id=_STATE['run_id'], started=_STATE['started'], log=log, progress=progress(log) if running else '',
+                elapsed_s=int((dt.datetime.now() - dt.datetime.fromisoformat(_STATE['started'])).total_seconds()) if running else None,
+                runs=[r for r in reversed(read_csv(RUNS_CSV)[1]) if r.get('status') != 'deleted'][:30])
+
+
+def progress(log):
+    """#377 where a running build is: its last step or nesting line (run_thu 'step: ', nesting.progress 'nesting: '), as said there."""
+    m = re.findall(r'^(?:step|nesting): (.+)$', log, re.M)
+    return m[-1].strip() if m else ''
 
 
 def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced', tracker_id=None, scenario=None,
@@ -909,8 +916,8 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
             raise
         log = os.path.join(folder, 'app_run.log')
         lf = open(log, 'w', encoding='utf-8')
-        proc = subprocess.Popen([cfg['python'], '-u', 'run_thu.py', 'v1'], cwd=folder, env=env, stdout=lf, stderr=subprocess.STDOUT,
-                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        cmd, kw = background([cfg['python'], '-u', 'run_thu.py', 'v1'])
+        proc = subprocess.Popen(cmd, cwd=folder, env=env, stdout=lf, stderr=subprocess.STDOUT, **kw)
         _STATE.update(run_id=run_id, proc=proc, log=log, started=now.isoformat(timespec='seconds'), folder=folder)
         row = dict(run_id=run_id, created_at=now.isoformat(timespec='seconds'), demand_file=orig,
                    mode=mode, per_day=per_day, start_date=start_date, priority_first=' '.join(first), nesting='yes' if nesting else 'no',
@@ -1275,10 +1282,9 @@ def redraw_nest_preview(cfg, rel):
     try:
         script = os.path.join(cfg['engine_dir'], 'plan_build', 'plan', 'nest_preview.py')
         try:
-            r = subprocess.run([cfg['python'], script, os.path.join(pl, 'L_rates.pkl'), os.path.join(pl, 'sched.json'), old['method'], tmp],
-                               cwd=pl, capture_output=True, text=True, timeout=900,
-                               env=engine_env(CL_ROOT=cfg['library_root'], **_batch_env(folder)),
-                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            cmd, kw = background([cfg['python'], script, os.path.join(pl, 'L_rates.pkl'), os.path.join(pl, 'sched.json'), old['method'], tmp])
+            r = subprocess.run(cmd, cwd=pl, capture_output=True, text=True, timeout=900,
+                               env=engine_env(CL_ROOT=cfg['library_root'], **_batch_env(folder)), **kw)
         except subprocess.TimeoutExpired:
             raise RuntimeError('Drawing the sheets took more than 15 minutes and was stopped')
         if r.returncode or not os.path.exists(tmp):

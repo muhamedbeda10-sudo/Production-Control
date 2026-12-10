@@ -558,6 +558,16 @@ def _ahead(lib, d, R, SW, SH, edge):
     if NM_KS and not IN_LOOP: _kit_search(lib, d, R, SW, SH, edge, len(bins), False, [], _cached_engine)
 
 
+PROGRESS = False      # #377 set by build_xlsx3 only: its stderr is the build log; the release check's output is its verdict file
+
+
+def progress(msg):
+    """#377 one progress line of the nesting on stderr: the build's stdout is not kept (run_thu), its stderr is the build log
+    that the app shows (New plan, the Nesting tab's badge reads its last 'nesting:' line). Says nothing about a result."""
+    import sys
+    if PROGRESS: print(f'nesting: {msg}', file=sys.stderr, flush=True)
+
+
 def _worker(q, w):
     """worker process number w on the job folder q (nest_worker.py)."""
     import subprocess, sys                       # stdin = a pipe held by this build: the worker stops when it closes
@@ -614,6 +624,7 @@ def _solve_ahead(lib, d, jobs, blocks, poll=0.2):
         if len(procs) < min(NEST_WORKERS, len(name)): procs.append(_worker(q, len(procs)))
 
     wait = dict.fromkeys(range(len(blocks)))     # block -> the job it waits for (None: not looked at yet)
+    told = -1
     try:
         for pth, j in jobs.items(): put(pth, *j)
         while any(p.poll() is None for p in procs):
@@ -636,6 +647,8 @@ def _solve_ahead(lib, d, jobs, blocks, poll=0.2):
                 except OSError: raise
                 except Exception:                                  # e.g. a cached layout that fails S4: left to the build
                     del wait[i]
+            if len(ended) != told:
+                told = len(ended); progress(f'{d}: {told} of {len(name)} nests solved')
             if not wait and not busy: break
             time.sleep(poll)
     except OSError as e:                         # the job folder cannot be read / written: the build solves what is left
@@ -835,7 +848,8 @@ def build(L, pull=False, days=None):
     W['pc_area'] = [float(r.sheets) * int(r.size.split('x')[0]) * int(r.size.split('x')[1]) * U_DEFAULT / max(int(r.qty), 1) for r in W.itertuples()]
     ledger, blocks = [], []
     load = W.groupby(['day', 'machine'])['min'].sum().to_dict() if 'min' in W.columns else {}
-    for di, d in walk_days(days, made, pull):
+    walk = walk_days(days, made, pull)
+    for k, (di, d) in enumerate(walk, 1):
         groups = list(W[(W.day == d) & (W.qty > 0)].groupby(['machine', 'o', 'mat', 'thk', 'size'], sort=True))
         if d not in made and BODOR_MIN == float('inf'):
             # a day that is not made is nested only for what it takes from the later days: its blocks of a material + thk + size
@@ -843,10 +857,14 @@ def build(L, pull=False, days=None):
             later = W[W.day.isin(_horizon(days, di)) & (W.pull_from == '') & (W.qty > 0)]
             keys = set(zip(later.mat, later.thk.astype(float).round(3), later['size']))
             groups = [g for g in groups if (g[0][2], round(float(g[0][3]), 3), g[0][4]) in keys]
+        progress(f'day {k} of {len(walk)}, {d}: {len(groups)} blocks')
         _prefetch(lib, d, groups)                # D058: parallel true-shape solves into the cache
-        dbl = [_nest(lib, d, mch, mt, t, sz, blk) for (mch, o_, mt, t, sz), blk in groups]
+        dbl = []
+        for i, ((mch, o_, mt, t, sz), blk) in enumerate(groups, 1):
+            dbl.append(_nest(lib, d, mch, mt, t, sz, blk)); progress(f'{d}: block {i} of {len(groups)} nested')
         for bk in dbl: bk['net_own'], bk['drawn_own'] = bk['net'], len(bk['bins'])     # before any pull (release item 11 / review)
         if pull:
+            progress(f'{d}: pull-ahead')
             nxt, W = _pull_wide(d, di, days, dbl, W, lib, STD, load, ledger, nxt)
         for bk in (dbl if d in made else []):   # D039: issued sheets >= drawn sheets (after the pulls); a day not made is not written
             if len(bk['bins']) > bk['issue'] and HARD_CAP:

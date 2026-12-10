@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { BadgeCheck, Check, GitCompareArrows, Hourglass, Info, Loader2, Shapes } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, BadgeCheck, Check, GitCompareArrows, Hourglass, Info, Loader2, Shapes } from "lucide-react";
 import { api, type BacklogConflict, type BalanceTrimmed, type NestMethod, type NestValues } from "@/lib/api";
 import { NEST_METHODS } from "@/components/planner/Methods";
-import { useApi } from "@/lib/useApi";
-import { Badge } from "@/components/Badge";
+import { useApi, usePoll } from "@/lib/useApi";
+import { duration } from "@/lib/format";
+import { planHref } from "@/lib/plan";
+import { Badge, RunBadge } from "@/components/Badge";
 import { Button, Ltr, SectionCard } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
 import { Modal, ModalActions } from "@/components/Modal";
@@ -32,7 +35,7 @@ export function GenerateNesting({ path, nestVals, nestMethod, label = "Generate 
   const [picked, setPicked] = useState<string[]>([]);          // [] = every day of the plan
   const [own, setOwn] = useState<NestMethod>(pv.data?.method ?? "repeat_fill");
   if (!nest.data || nest.data.available) return null;
-  if (started) return <span role="status"><Badge tone="info" icon={<Loader2 size={12} className="animate-spin" />}>Nesting {started}</Badge></span>;
+  if (started) return <NestingRun runId={started} />;
   const days = pv.data?.days ?? [];
   const method = nestMethod ?? own;
   const toggle = (d: string) => setPicked((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d].sort()));
@@ -42,7 +45,7 @@ export function GenerateNesting({ path, nestVals, nestMethod, label = "Generate 
       const sub = picked.length && picked.length < days.length ? picked : null;
       const r = await api.nestPlan(path, nestVals ?? null, method, sub);
       (onRun ?? setOwnRun)(r.run_id);
-      toast(`Nesting started (${r.run_id})${sub ? ` for ${sub.length} day${sub.length > 1 ? "s" : ""}` : ""}. Follow it in the build log on New plan.`);
+      toast(`Nesting started (${r.run_id})${sub ? ` for ${sub.length} day${sub.length > 1 ? "s" : ""}` : ""}. Its progress shows here.`);
     } catch (e) { toast((e as Error).message, true); }
     setBusy(false);
   };
@@ -66,6 +69,39 @@ export function GenerateNesting({ path, nestVals, nestMethod, label = "Generate 
       <button type="button" className={className} onClick={go} disabled={busy} title="Build this plan again from the same inputs and the same backlog, with nesting (sheet drawings)">
         {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Shapes size={15} aria-hidden />}{label}{picked.length && picked.length < days.length ? ` (${picked.length} day${picked.length > 1 ? "s" : ""})` : ""}
       </button>
+    </span>
+  );
+}
+
+/** #377 the nesting this page started: how long it has run and where it is (the build log's last step or nesting line), then
+ *  the nested plan (a new plan folder) or why it stopped. Polls the run status while it runs. */
+function NestingRun({ runId }: { runId: string }) {
+  const st = useApi(`nest-run:${runId}`, api.runStatus);
+  const s = st.data;
+  const row = s?.runs.find((r) => r.run_id === runId);
+  const live = !!s?.running && s.run_id === runId;
+  usePoll(st.reload, 3000, !s || live || row?.status === "running");
+  if (live || !row || row.status === "running") {
+    const where = live ? [duration(s?.elapsed_s), s?.progress].filter(Boolean).join(" · ") : "";
+    return (
+      <span role="status" className="inline-flex flex-wrap items-center gap-2 min-w-0">
+        <Badge tone="info" icon={<Loader2 size={12} className="animate-spin" />}>Nesting <Ltr>{runId}</Ltr></Badge>
+        {where && <span className="text-xs text-muted tabnum min-w-0 break-words">{where}</span>}
+      </span>
+    );
+  }
+  const took = row.seconds ? ` in ${duration(Number(row.seconds))}` : "";
+  return (
+    <span role="status" className="inline-flex flex-wrap items-center gap-2 min-w-0">
+      <RunBadge status={row.status} />
+      {row.excel ? (
+        <>
+          <span className="text-xs text-muted">Nesting made a new plan{took}.</span>
+          <Link href={planHref(row.excel)} className="btn btn-secondary btn-sm">Open the nested plan<ArrowRight size={13} aria-hidden /></Link>
+        </>
+      ) : (
+        <span className="text-xs text-muted min-w-0 break-words">Nesting stopped{took}{row.error ? `: ${row.error}` : ""}. The build log is on New plan.</span>
+      )}
     </span>
   );
 }

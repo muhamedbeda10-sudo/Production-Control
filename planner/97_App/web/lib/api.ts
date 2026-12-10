@@ -105,7 +105,11 @@ export interface RunRow {
   /** why the build is not done (stopped, or the release check failed / gave no verdict) */
   error?: string;
 }
-export interface RunStatus { running: boolean; run_id: string | null; started: string | null; log: string; runs: RunRow[] }
+export interface RunStatus {
+  running: boolean; run_id: string | null; started: string | null; log: string; runs: RunRow[];
+  /** #377 while running: the build's last step or nesting line ("day 1 of 2, Thu 03-Dec: 17 blocks") and its seconds so far */
+  progress?: string; elapsed_s?: number | null;
+}
 
 export type Preset = "balanced" | "delivery" | "sets" | "sheets";
 export type Weights = Preset | [number, number, number];

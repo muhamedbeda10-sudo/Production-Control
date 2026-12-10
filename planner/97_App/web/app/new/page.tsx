@@ -247,7 +247,7 @@ export default function NewPlan() {
       </SectionCard>
 
       <SectionCard icon={Terminal} title="Build log"
-        description={running ? <>Running: <Ltr>{status?.run_id}</Ltr> since <Ltr>{stamp(status?.started)}</Ltr> — refreshes every 3 seconds</> : "Last build"}
+        description={running ? <>Running: <Ltr>{status?.run_id}</Ltr> since <Ltr>{stamp(status?.started)}</Ltr>{status?.progress ? <> · <span className="tabnum">{status.progress}</span></> : null} — refreshes every 3 seconds</> : "Last build"}
         end={running ? <RunBadge status="running" /> : undefined}>
         {statusErr ? <ErrorState detail={statusErr} onRetry={loadStatus} /> : !status ? <div className="skel h-24" /> : status.log ? (
           <pre className="log max-h-80" aria-live="polite">{status.log}</pre>

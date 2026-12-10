@@ -44,6 +44,7 @@ if os.environ.get('NEST', '0') != '1':          # D081 preview build: fast rough
             print('rough nesting preview failed (plan is still built): see nest_preview.log')
     print(open(os.path.join(HERE, 'nest_preview.log'), encoding='utf-8', errors='replace').read().strip()[-400:])
 json.dump([], open(os.path.join(PLAN, 'moves.json'), 'w'))      # quantities only: balance.py (Bodor hours) is not run -> no moves
+print('step: the workbook' + (' and its nesting' if os.environ.get('NEST', '0') == '1' else ''), flush=True)   # #377 the badge's progress
 if run(['nonest.py', 'build_xlsx3.py']): sys.exit('build_xlsx3 failed')
 sys.path.insert(0, PLAN); os.environ.update(env)
 import office
@@ -62,7 +63,7 @@ rec = {os.path.relpath(p, CL): h(p) for p in sorted(glob.glob(os.path.join(SRC, 
 rec['fingerprint'] = json.load(open(os.path.join(PLAN, 'fingerprint.json')))
 json.dump(rec, open(os.path.join(HERE, f'{NAME}_{VER}_build_record.json'), 'w', newline='\n'), indent=1)
 with open(os.path.join(HERE, f'{NAME}_{VER}_release_check.txt'), 'w', encoding='utf-8', newline='\n') as f:
-    run(['nonest.py', 'release_check2.py', XL], out=f)
+    print('step: release check', flush=True); run(['nonest.py', 'release_check2.py', XL], out=f)
 try: print('  release check seconds:', open(os.path.join(PLAN, 'release_check_times.json'), encoding='utf-8').read().replace('\n', ''), flush=True)
 except OSError: pass          # where the check's time went; a check that stopped early wrote none
 for line in open(os.path.join(HERE, f'{NAME}_{VER}_release_check.txt'), encoding='utf-8', errors='replace'):
