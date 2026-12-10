@@ -68,7 +68,7 @@ export async function POST(request: Request) {
     // written: the tracking cache was dropped and is being loaded again (saveMtrRows → inputsChanged → warmTracking)
     const r = await saveMtrRows(read);
     entry = { source, result: r.written ? "ok" : "unchanged", tookMs: took(), ...r };
-    console.log(`mtr sync (${source}): ${entry.result}; ${r.read} rows read, ${r.stored} stored; ${r.added} added, ${r.changed} changed, ${r.missing} missing from the sheet, ${r.textDates} with a text date (${entry.tookMs} ms)`);
+    console.log(`mtr sync (${source}): ${entry.result}; ${r.read} rows read, ${r.stored} stored; ${r.added} added, ${r.changed} changed, ${r.missing} missing from the sheet; text dates ${r.textDates}: ${r.textDatesConverted} read, ${r.datesCorrected} corrected, ${r.datesSkipped} left out (${entry.tookMs} ms)`);
     res = answer({ ok: true, ...entry });
   } catch (e) {
     const f = failed(e);

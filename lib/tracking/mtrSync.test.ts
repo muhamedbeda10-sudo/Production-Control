@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Cell } from "./engine";
-import { LIST_MAX, MAX_ROWS, MTR_HEADER, MtrSyncRefused, mtrFromBody, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrRead } from "./mtrSync";
+import { serialOf } from "./views";
+import { LIST_MAX, MAX_ROWS, MTR_HEADER, MtrSyncRefused, mtrDates, mtrFromBody, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, textDay, type MtrRead } from "./mtrSync";
 
 // The hourly MTR sync's pure part: the MTR sheet's rows → the engine's 'mtr' rows (the planning sheet's reading), the
 // guards before anything is written, and the row key: what a run inserts, updates in place or finds missing.
@@ -11,7 +12,7 @@ const ROW = [45964, "Nov Plan 2025", "S00908-1", "14005E13M11", "Cable BOX", "FB
 const ROW_SHOWN = ["03-11-2025", "Nov Plan 2025", "S00908-1", "14005E13M11", "Cable BOX", "FB-024-09998S11", "SF01/INT/00248", "12", "Done", "", "Done"];
 const STORED = [45964, "Nov Plan 2025", "S00908-1", "14005E13M11", "Cable BOX", "FB-024-09998S11", "SF01/INT/00248", 12, "Done", ""];
 
-const read = (rows: Cell[][], header: string[] = [...MTR_HEADER]): MtrRead => ({ header, rows });
+const read = (rows: Cell[][], header: string[] = [...MTR_HEADER]): MtrRead => ({ header, rows, sheetRows: rows.map((_, i) => i + 3) });
 /** An MTR line: `mtr` its MTR#, the rest one project's tank. */
 const line = (day: number | string, qty: number | string = 5, mtr = "SF01/INT/01690", product = "Tank"): Cell[] =>
   [day, "Dec Plan 2026", "S01408-1", "12006E18M15", product, "FB-022", mtr, qty, "Ready", ""];
@@ -35,6 +36,7 @@ describe("the MTR sheet read by the app", () => {
   it("leaves the empty rows out, between MTRs and after the last", () => {
     const r = mtrFromSheet([HEAD, ROW, [], ROW, [], ["", ""]], [HEAD, ROW_SHOWN, [], ROW_SHOWN, [], ["", ""]]);
     expect(r.rows).toEqual([STORED, STORED]);
+    expect(r.sheetRows).toEqual([3, 5]); // each row's row in the MTR sheet, the gaps kept
   });
 });
 
@@ -58,6 +60,137 @@ describe("the rows n8n sends", () => {
 
   it("are refused past the row cap before they are read", () => {
     expect(() => mtrFromBody({ rows: Array(MAX_ROWS + 2).fill([]) })).toThrow(expect.objectContaining({ reason: "too-many" }));
+  });
+});
+
+const DEC_10 = serialOf("2026-12-10")!;
+const day = (iso: string) => serialOf(iso)!;
+
+describe("a date typed as text", () => {
+  it("reads dd-mm-yyyy and its kin as the day serial", () => {
+    const nov17 = day("2025-11-17");
+    for (const t of ["17-11-2025", " 17-11-2025 ", "17/11/2025", "17.11.2025", "17 11 2025", "17-11-25", "17-Nov-2025", "17 November 2025", "17-nov-25", "Mon 17-11-2025", "Monday, 17-Nov-2025", "Mon. 17/11/2025"]) {
+      expect(textDay(t), t).toBe(nov17);
+    }
+    expect(textDay("3-2-2026")).toBe(day("2026-02-03")); // day first, as the factory writes it
+    expect(textDay("31-05-2026")).toBe(day("2026-05-31"));
+  });
+
+  it("reads a long text at once (a cell of spaces never stalls the run)", () => {
+    const t = Date.now();
+    expect(textDay(`1${" ".repeat(50_000)}1${" ".repeat(50_000)}x`)).toBeNull();
+    expect(textDay("Wednesday, 17 September 2025")).toBe(day("2025-09-17"));
+    expect(Date.now() - t).toBeLessThan(100);
+  });
+
+  it("is no day when it is not one", () => {
+    for (const t of ["", "  ", "31-02-2026", "17-13-2025", "00-11-2025", "17-11", "17-Xyz-2025", "2025-11-17", "17-11-2025 x", "Done", "45964"]) {
+      expect(textDay(t), t).toBeNull();
+    }
+  });
+});
+
+describe("the text dates of a sync (Beda 10-12, option 2)", () => {
+  // MTR 00456 on 23-12-2025 with two drag-filled years, 00457 / 00458 alone among rows of different days: the sheet's own case
+  const sheet = (): MtrRead => read([
+    line(day("2025-12-22"), 1, "M-455"),
+    line("23-12-2025", 2, "M-456"),
+    line("23-12-2028", 3, "M-456"),
+    line(day("2025-12-23"), 4, "M-456"),
+    line("23-12-2030", 5, "M-457"),
+    line("24-12-2025", 6, "M-459"),
+  ]);
+
+  it("reads a plausible text date as it is, into column A only", () => {
+    const d = mtrDates(sheet(), DEC_10);
+    expect(d.read.rows[1]).toEqual(line(day("2025-12-23"), 2, "M-456"));
+    expect(d.read.rows[5][0]).toBe(day("2025-12-24"));
+    expect(d.read.sheetRows).toEqual(sheet().sheetRows);
+  });
+
+  it("sets a typo right from the other lines of its MTR#, all on one day", () => {
+    const d = mtrDates(sheet(), DEC_10);
+    expect(d.read.rows[2]).toEqual(line(day("2025-12-23"), 3, "M-456"));
+    expect(d.corrected).toEqual([{ row: 5, mtr: "M-456", text: "23-12-2028", used: "2025-12-23", why: "2028-12-23 is after 2026-12-17; the other lines of M-456 are dated 2025-12-23" }]);
+  });
+
+  it("leaves a typo out when nothing settles it: alone in its MTR#, the rows around it on different days", () => {
+    const d = mtrDates(sheet(), DEC_10);
+    expect(d.read.rows[4]).toEqual(line("23-12-2030", 5, "M-457")); // kept as text: the engine leaves it out, as before
+    expect(d.skipped).toEqual([{ row: 7, mtr: "M-457", text: "23-12-2030", used: null, why: "2030-12-23 is after 2026-12-17; no other line of its MTR# is dated, and the rows above and below it differ (2025-12-23 / 2025-12-24)" }]);
+    expect(d.counts).toEqual({ textDates: 4, textDatesConverted: 2, datesCorrected: 1, datesSkipped: 1 });
+  });
+
+  it("sets a typo right from the rows around it when they agree and its MTR# has no other dated line", () => {
+    const d = mtrDates(read([line(day("2026-02-24"), 1, "A"), line("2-24-2026", 1, "B"), line("24-02-2062", 1, "C"), line("24-02-2026", 1, "D")]), DEC_10);
+    expect(d.read.rows[2][0]).toBe(day("2026-02-24"));
+    expect(d.corrected[0]).toMatchObject({ row: 5, mtr: "C", used: "2026-02-24", why: expect.stringMatching(/rows above and below it are dated 2026-02-24/) });
+    expect(d.skipped).toEqual([{ row: 4, mtr: "B", text: "2-24-2026", used: null, why: "not a date" }]); // month 24
+  });
+
+  it("leaves a typo out when the other lines of its MTR# have different days", () => {
+    const d = mtrDates(read([line(day("2026-05-23"), 1, "M"), line("23-05-2029", 1, "M"), line(day("2026-05-24"), 1, "M")]), DEC_10);
+    expect(d.skipped[0]).toMatchObject({ row: 4, used: null, why: expect.stringMatching(/other lines of M have different dates \(2026-05-23, 2026-05-24\)/) });
+  });
+
+  it("calls a date before the sheet's earliest date serial a typo too", () => {
+    const d = mtrDates(read([line(day("2025-11-03"), 1, "M"), line("03-11-2015", 1, "M")]), DEC_10);
+    expect(d.corrected[0]).toMatchObject({ used: "2025-11-03", why: expect.stringMatching(/^2015-11-03 is before 2025-11-03, the sheet's first date/) });
+  });
+
+  it("never takes another corrected row as a reference: only plausible dates as the sheet has them", () => {
+    // both typos of one MTR#, no dated line: the rows around differ, so neither is set right by the other
+    const d = mtrDates(read([line(day("2025-12-22"), 1, "A"), line("23-12-2029", 1, "M"), line("23-12-2030", 1, "M"), line(day("2025-12-24"), 1, "B")]), DEC_10);
+    expect(d.counts).toMatchObject({ datesCorrected: 0, datesSkipped: 2 });
+  });
+
+  it("takes today + 7 days, no later", () => {
+    const d = mtrDates(read([line(day("2025-11-03"), 1, "A"), line("17-12-2026", 1, "B"), line("18-12-2026", 1, "C"), line(day("2025-11-03"), 1, "D")]), DEC_10);
+    expect(d.read.rows.map((r) => r[0])).toEqual([day("2025-11-03"), day("2026-12-17"), "18-12-2026", day("2025-11-03")]);
+    expect(d.skipped[0]).toMatchObject({ row: 5, why: expect.stringMatching(/^2026-12-18 is after 2026-12-17; .* differ \(2026-12-17 \/ 2025-11-03\)$/) });
+    expect(d.counts).toMatchObject({ textDatesConverted: 1, datesSkipped: 1 });
+    // tomorrow it is taken as it is
+    expect(mtrDates(read([line(day("2025-11-03"), 1, "A"), line("18-12-2026", 1, "C")]), DEC_10 + 1).counts.textDatesConverted).toBe(1);
+  });
+
+  it("has no earliest date when the sheet has no date serial at all: the text dates up to today + 7 are taken", () => {
+    const d = mtrDates(read([line("17-11-2025", 1, "A"), line("01-01-2001", 1, "B"), line("23-12-2030", 1, "C")]), DEC_10);
+    expect(d.counts).toEqual({ textDates: 3, textDatesConverted: 2, datesCorrected: 0, datesSkipped: 1 });
+  });
+
+  it("leaves a blank or unreadable date out, as before", () => {
+    const d = mtrDates(read([line(46364), line(""), line(" "), line("Done")]), DEC_10);
+    expect(d.read.rows.slice(1).map((r) => r[0])).toEqual(["", " ", "Done"]);
+    expect(d.skipped.map((x) => [x.row, x.why])).toEqual([[4, "no date"], [5, "no date"], [6, "not a date"]]);
+    expect(d.counts).toEqual({ textDates: 3, textDatesConverted: 0, datesCorrected: 0, datesSkipped: 3 });
+  });
+
+  it("never fails on a column A of numbers no day can be (the header guard refuses such a sheet)", () => {
+    const d = mtrDates(read([line(1e15, 1, "A"), line("17-11-2025", 1, "B")]), DEC_10);
+    expect(d.skipped[0].why).toMatch(/^2025-11-17 is before 1000000000000000, the sheet's first date/);
+  });
+
+  it("leaves the rows dated as serials as they are", () => {
+    const r = read([line(46364), line(46365)]);
+    expect(mtrDates(r, DEC_10).read.rows).toEqual(r.rows);
+  });
+
+  it("gives the same rows every hour: the same sheet twice is the same result, and a second run changes nothing", () => {
+    const one = mtrDates(sheet(), DEC_10), two = mtrDates(sheet(), DEC_10);
+    expect(two).toEqual(one);
+    const p = mtrPlan(held(one.read.rows), mtrDates(sheet(), DEC_10).read.rows);
+    expect(p.counts).toMatchObject({ added: 0, changed: 0, missing: 0 });
+    // in any row order of the sheet, each row gets the same day
+    const back = read([...sheet().rows].reverse());
+    expect(mtrDates(back, DEC_10).read.rows).toEqual([...one.read.rows].reverse());
+  });
+
+  it("keeps each row's key: a stored text date read as a day is that row changed in place, column A only", () => {
+    const stored = held(sheet().rows, 100);
+    const p = mtrPlan(stored, mtrDates(sheet(), DEC_10).read.rows);
+    expect(p.counts).toMatchObject({ read: 6, stored: 6, added: 0, changed: 3, missing: 0 });
+    expect(p.details.changed.map((c) => [c.rowNo, c.cols])).toEqual([[101, ["A"]], [102, ["A"]], [105, ["A"]]]);
+    expect(p.insert).toEqual([]);
   });
 });
 
@@ -95,11 +228,22 @@ describe("the guards before anything is written", () => {
     expect(why(read(rows, MTR_HEADER.map((h, j) => (j === 1 || j === 8 ? "x" : h))), 100)).toBeNull();
   });
 
-  it("refuse dates sent as text (formatted values): the engine counts a supply only on a date serial", () => {
-    const shown = rows.map((r, i) => [`${(i % 28) + 1}-11-2025`, ...r.slice(1)]);
-    expect(why(read(shown), 100)).toBe("dates-as-text");
-    // a few text dates among serials, as the MTR sheet has, are taken as they are
+  it("refuse formatted values (column H mostly text): the engine sums a quantity only as a number", () => {
+    const shown = rows.map((r) => [...r.slice(0, 7), String(r[7]), ...r.slice(8)]);
+    expect(why(read(shown), 100)).toBe("formatted-values");
+    // a few text quantities ('8+2', '20 Lit'), as the MTR sheet has, are taken as they are; blanks are not counted
     expect(why(read([...shown.slice(0, 10), ...rows.slice(10)]), 100)).toBeNull();
+    expect(why(read(rows.map((r, i) => (i < 60 ? [...r.slice(0, 7), "", ...r.slice(8)] : r))), 100)).toBeNull();
+  });
+
+  it("refuse more than 10% of the rows left with no date the engine can count (after the text dates are read)", () => {
+    const blank = (k: number) => rows.map((r, i) => (i < k ? ["", ...r.slice(1)] : r));
+    expect(why(read(blank(10)), 100)).toBeNull(); // exactly 10%
+    expect(mtrRefusal(read(blank(11)), 100)).toEqual({ reason: "dates-unreadable", message: expect.stringMatching(/11 of the 100 rows have no date/) });
+    // text dates are counted as unreadable only when the sync could not read them: the guard runs after mtrDates
+    const text = rows.map((r, i) => [`${(i % 28) + 1}-11-2025`, ...r.slice(1)]);
+    expect(why(read(text), 100)).toBe("dates-unreadable");
+    expect(why(mtrDates(read(text), DEC_10).read, 100)).toBeNull();
   });
 });
 
@@ -170,10 +314,10 @@ describe("what a run does to the stored rows", () => {
     expect(p.counts).toMatchObject({ added: 0, changed: 1 });
   });
 
-  it("counts the rows whose date is text (the engine leaves them out) and lists at most LIST_MAX keys of each kind", () => {
+  it("lists at most LIST_MAX keys of each kind, the counts whole", () => {
     const many = Array.from({ length: LIST_MAX + 5 }, (_, i) => line(46364, 1, `N-${i}`));
-    const p = mtrPlan([], [...many, line("17-11-2025", 1, "T-1"), line(" ", 1, "T-2")]);
-    expect(p.counts).toMatchObject({ added: LIST_MAX + 7, textDates: 2 });
+    const p = mtrPlan([], many);
+    expect(p.counts).toMatchObject({ added: LIST_MAX + 5 });
     expect(p.details.added).toHaveLength(LIST_MAX);
   });
 

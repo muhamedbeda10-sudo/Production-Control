@@ -4,6 +4,7 @@
 // the sheet and writes them); the guards, the row key and what a run would insert, update or find missing are here.
 import type { Cell } from "./engine";
 import { cellOf, colLetters as col } from "./sheetInputs";
+import { isoOf, serialOf } from "./views";
 
 /** The MTR sheet ("Daily MTR Report SF01 To PF01"): row 1 is a title, row 2 the header, the MTRs from row 3. */
 export const MTR_SHEET = { id: "1X1Cj4IuhlEVdzdHcT8M-Aw9D_8mkijqrhwxCYbaUs4c", name: "Daily MTR Report SF01 To PF01", tab: "Daily Report MTRs" } as const;
@@ -24,16 +25,20 @@ const MTR_USED_COLS = [0, 2, 3, 4, 5, 6, 7, 9] as const;
 const MTR_KEY_COLS = [6, 2, 3, 4, 5] as const;
 
 /** The guards (Beda 10-12): never fewer than this share of the MTR rows stored (a filter or a cut range on the sheet),
- *  never a date column that is mostly text (formatted values: the engine counts a supply only on a date serial), never
- *  more rows than this. */
+ *  never more than this share of rows left with no date the engine can count (after the text dates are read), never a
+ *  quantity column that is mostly text (formatted values sent: the engine sums a quantity only as a number), never more
+ *  rows than this. */
 const MIN_PERCENT = 98;
-const MIN_DATE_SHARE = 0.5;
+const MAX_UNDATED_PERCENT = 10;
+const MIN_QTY_SHARE = 0.5;
+/** A date read from text later than this many days after today is a typo (Beda 10-12: e.g. 23-12-2028). */
+const DAYS_AHEAD = 7;
 export const MAX_ROWS = 100_000;
 /** At most this many keys listed per kind in a run's log (the counts are whole). */
 export const LIST_MAX = 50;
 
 /** Why a run was refused, as its log says it: `rejected:<reason>`. */
-type MtrRefusalReason = "header" | "empty" | "too-many" | "below-98pct" | "dates-as-text" | "bad-body" | "too-big" | "no-inputs" | "sheet-moved" | "full";
+type MtrRefusalReason = "header" | "empty" | "too-many" | "below-98pct" | "dates-unreadable" | "formatted-values" | "bad-body" | "too-big" | "no-inputs" | "sheet-moved" | "full";
 
 /** A sync refused: nothing is written; `status` is the HTTP answer, `reason` the run log's, `counts` what was known. */
 export class MtrSyncRefused extends Error {
@@ -43,19 +48,25 @@ export class MtrSyncRefused extends Error {
   }
 }
 
-/** The rows read: the header row (row 2) and the MTR rows after it, each `MTR_COLS` cells wide, empty rows left out. */
-export interface MtrRead { header: string[]; rows: Cell[][] }
+/** The rows read: the header row (row 2) and the MTR rows after it, each `MTR_COLS` cells wide, empty rows left out;
+ *  `sheetRows` = each row's row number in the MTR sheet (what the run log names a row by, to fix it there). */
+export interface MtrRead { header: string[]; rows: Cell[][]; sheetRows: number[] }
 
 const isBlankRow = (r: readonly Cell[]) => r.every((c) => c === "");
-/** Column A not a date serial (a date typed as text, e.g. '17-11-2025', or a blank one): kept as it is, and the engine
- *  leaves the row out, as it always did (Beda's decision on these rows pending). */
-const isTextDate = (r: readonly Cell[]) => typeof r[0] !== "number";
+/** Column A not a date serial: the engine counts the row only on a serial. */
+const undated = (r: readonly Cell[]) => typeof r[0] !== "number";
 
 /** Rows after the header, empty rows left out (they hold no MTR; the planning sheet's reading kept them in place, but a
- *  row's key now places it). */
+ *  row's key now places it). The grid starts at row 2 (the header). */
 function split(grid: Cell[][]): MtrRead {
-  const [head = [], ...rows] = grid;
-  return { header: head.map((c) => String(c)), rows: rows.filter((r) => !isBlankRow(r)) };
+  const [head = [], ...body] = grid;
+  const read: MtrRead = { header: head.map((c) => String(c)), rows: [], sheetRows: [] };
+  body.forEach((r, i) => {
+    if (isBlankRow(r)) return;
+    read.rows.push(r);
+    read.sheetRows.push(i + 3);
+  });
+  return read;
 }
 
 /** The sheet read by the app: `raw` unformatted (dates as serial numbers), `shown` formatted, both from row 2 (the
@@ -101,11 +112,88 @@ export function mtrRefusal(read: MtrRead, stored: number): { reason: MtrRefusalR
   if (n * 100 < stored * MIN_PERCENT) { // whole numbers: exactly 98% is taken
     return { reason: "below-98pct", message: `The MTR sheet gave ${n} rows, fewer than ${MIN_PERCENT}% of the ${stored} stored: not taken (a filter or a cut range on the sheet?).` };
   }
-  const dated = read.rows.filter((r) => r[0] !== "");
-  if (dated.length && dated.filter((r) => typeof r[0] === "number").length < dated.length * MIN_DATE_SHARE) {
-    return { reason: "dates-as-text", message: "Column A (Date) is mostly text: send unformatted values with dates as serial numbers (valueRenderOption=UNFORMATTED_VALUE, dateTimeRenderOption=SERIAL_NUMBER)." };
+  const qty = read.rows.filter((r) => r[7] !== "");
+  if (qty.length && qty.filter((r) => typeof r[7] === "number").length < qty.length * MIN_QTY_SHARE) {
+    return { reason: "formatted-values", message: "Column H (MTR QTY) is mostly text: send unformatted values with dates as serial numbers (valueRenderOption=UNFORMATTED_VALUE, dateTimeRenderOption=SERIAL_NUMBER)." };
+  }
+  const left = read.rows.filter(undated).length;
+  if (left * 100 > n * MAX_UNDATED_PERCENT) {
+    return { reason: "dates-unreadable", message: `${left} of the ${n} rows have no date the engine can count (blank, not a date, or a typo), more than ${MAX_UNDATED_PERCENT}%: not taken (column A changed?).` };
   }
   return null;
+}
+
+// ---------- dates typed as text (Beda 10-12, option 2: they count) ----------
+
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+/** dd-mm-yyyy and its kin: d-m-yy, 17-Nov-2025, 17 November 2025, / . or space between, a weekday before ('Mon 17-11-2025'). */
+const TEXT_DAY = /^(?:[a-z]{3,9}\.?,?\s+)?(\d{1,2})\s*[-/. ]\s*(\d{1,2}|[a-z]{3,9})\.?\s*[-/. ]\s*(\d{4}|\d{2})$/i;
+
+/** A date typed as text as the day serial the engine counts on (day first, as the factory writes it); null when it is
+ *  not a real day (31-02-2026, 17-13-2025, words). */
+export function textDay(text: string): number | null {
+  const t = text.trim();
+  if (t.length > 40) return null; // no date is longer ('Wednesday, 17 September 2025' = 28); and the pattern stays fast
+  const m = TEXT_DAY.exec(t);
+  if (!m) return null;
+  const name = m[2].toLowerCase();
+  const mo = /\d/.test(name) ? +name : MONTHS.findIndex((x) => name.length >= 3 && x.startsWith(name)) + 1;
+  const iso = `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${String(mo).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  const s = serialOf(iso);
+  return s !== null && isoOf(s) === iso ? s : null; // a day past its month's end rolls over: not a day
+}
+
+/** A serial as its ISO day; a number no day can be (column A moved: the header guard refuses the run) as it is. */
+const dayName = (s: number) => (Number.isNaN(new Date(Date.UTC(1899, 11, 30) + s * 86_400_000).getTime()) ? String(s) : isoOf(s));
+
+/** A text date the run corrected or left out: its row in the MTR sheet, its MTR#, the text, the day used (ISO; null =
+ *  left out) and why. */
+export interface MtrDateNote { row: number; mtr: string; text: string; used: string | null; why: string }
+/** `textDates` = rows whose date the sheet holds as text (or blank); of them `textDatesConverted` read as they are,
+ *  `datesCorrected` a typo set right from their MTR# or the rows around them, `datesSkipped` left out (as before). */
+export interface MtrDateCounts { textDates: number; textDatesConverted: number; datesCorrected: number; datesSkipped: number }
+
+/** Column A's text dates made the day serials the engine counts (Beda 10-12, option 2). A day read from the text is
+ *  taken when it is plausible: not after today + DAYS_AHEAD, not before the earliest date serial of the sheet. Else it is
+ *  a typo, set right only when that is unambiguous: the other lines of its MTR# all carry one plausible date, or (no
+ *  other line of its MTR# has one) the nearest dated rows above and below it in the sheet agree; otherwise the row keeps
+ *  its text and the engine leaves it out, as before. A blank or unreadable date is left out too. Only the sheet and the
+ *  day decide (no stored state): the same sheet gives the same rows every hour. */
+export function mtrDates(read: MtrRead, today: number): { read: MtrRead; counts: MtrDateCounts; corrected: MtrDateNote[]; skipped: MtrDateNote[] } {
+  const { rows } = read, n = rows.length;
+  const day = rows.map((r) => (typeof r[0] === "number" ? r[0] : textDay(String(r[0]))));
+  // no date serial at all in the sheet: no earliest date, so no lower bound
+  const lo = rows.reduce((m, r) => (typeof r[0] === "number" ? Math.min(m, r[0]) : m), Infinity), hi = today + DAYS_AHEAD;
+  const fine = (i: number) => day[i] !== null && (lo === Infinity || day[i]! >= lo) && day[i]! <= hi;
+  const mtrOf = (i: number) => String(rows[i][6] ?? "").trim();
+  // the plausible days of each MTR#, and of the nearest rows above and below each row
+  const ofMtr = new Map<string, Set<number>>();
+  for (let i = 0; i < n; i++) if (fine(i) && mtrOf(i)) (ofMtr.get(mtrOf(i)) ?? ofMtr.set(mtrOf(i), new Set()).get(mtrOf(i))!).add(day[i]!);
+  const above: (number | null)[] = [], below: (number | null)[] = Array(n).fill(null);
+  for (let i = 0, last: number | null = null; i < n; i++) { above.push(last); if (fine(i)) last = day[i]; }
+  for (let i = n - 1, last: number | null = null; i >= 0; i--) { below[i] = last; if (fine(i)) last = day[i]; }
+
+  const counts: MtrDateCounts = { textDates: 0, textDatesConverted: 0, datesCorrected: 0, datesSkipped: 0 };
+  const corrected: MtrDateNote[] = [], skipped: MtrDateNote[] = [];
+  const out = rows.map((r, i) => {
+    if (typeof r[0] === "number") return r;
+    counts.textDates++;
+    const text = String(r[0]), note = { row: read.sheetRows[i], mtr: mtrOf(i), text };
+    const skip = (why: string) => { counts.datesSkipped++; skipped.push({ ...note, used: null, why }); return r; };
+    const take = (s: number) => [s, ...r.slice(1)];
+    if (!text.trim()) return skip("no date");
+    if (day[i] === null) return skip("not a date");
+    if (fine(i)) { counts.textDatesConverted++; return take(day[i]!); }
+    const when = day[i]! > hi ? `after ${isoOf(hi)}` : `before ${dayName(lo)}, the sheet's first date`;
+    const fix = (s: number, why: string) => { counts.datesCorrected++; corrected.push({ ...note, used: isoOf(s), why: `${isoOf(day[i]!)} is ${when}; ${why}` }); return take(s); };
+    const sib = [...(ofMtr.get(note.mtr) ?? [])];
+    if (sib.length === 1) return fix(sib[0], `the other lines of ${note.mtr} are dated ${isoOf(sib[0])}`);
+    if (sib.length > 1) return skip(`${isoOf(day[i]!)} is ${when}; the other lines of ${note.mtr} have different dates (${sib.sort((a, b) => a - b).map(isoOf).join(", ")})`);
+    const [a, b] = [above[i], below[i]];
+    if (a !== null && a === b) return fix(a, `no other line of its MTR# is dated, and the rows above and below it are dated ${isoOf(a)}`);
+    return skip(`${isoOf(day[i]!)} is ${when}; no other line of its MTR# is dated, and the rows above and below it differ (${a === null ? "none" : isoOf(a)} / ${b === null ? "none" : isoOf(b)})`);
+  });
+  return { read: { ...read, rows: out }, counts, corrected, skipped };
 }
 
 /** The five cells of a row's key, trimmed (a number and the same text are one key; the cells still tell them apart). */
@@ -113,23 +201,27 @@ export const mtrKeyOf = (cells: readonly Cell[]) => MTR_KEY_COLS.map((j) => Stri
 
 const same = (a: readonly Cell[], b: readonly Cell[]) => a.length === b.length && a.every((c, j) => c === b[j]);
 
-/** A run's counts, as its log keeps them. `read` = MTR rows the sheet gave, `stored` = the MTR rows held from it before,
- *  `missing` = held rows whose key the sheet no longer has (kept), `textDates` = rows read whose date is not a date serial
- *  (text: left out by the engine). */
-export interface MtrCounts { read: number; stored: number; added: number; changed: number; missing: number; textDates: number }
+/** What a run does to the rows: `read` = MTR rows the sheet gave, `stored` = the MTR rows held from it before,
+ *  `missing` = held rows whose key the sheet no longer has (kept). */
+interface MtrPlanCounts { read: number; stored: number; added: number; changed: number; missing: number }
+/** A run's counts, as its log keeps them. */
+export interface MtrCounts extends MtrPlanCounts, MtrDateCounts {}
 
-/** The listed keys (LIST_MAX of each at most): rows added, rows changed (and in which columns), rows missing. */
+/** The listed rows (LIST_MAX of each at most): added, changed (and in which columns), missing; and the text dates
+ *  corrected or left out. */
 export interface MtrDetails {
   added: string[];
   changed: { rowNo: number; key: string; cols: string[] }[];
   missing: { rowNo: number; key: string }[];
+  corrected: MtrDateNote[];
+  skipped: MtrDateNote[];
 }
 
 /** What a run does to the stored rows: `update` rows changed in place (rowNo kept), `insert` the new rows in sheet
  *  order (they go after the last stored row), `missing` the stored rows the sheet no longer has (never deleted). */
 interface MtrPlan {
-  counts: MtrCounts;
-  details: MtrDetails;
+  counts: MtrPlanCounts;
+  details: Pick<MtrDetails, "added" | "changed" | "missing">;
   update: { rowNo: number; cells: Cell[] }[];
   insert: Cell[][];
 }
@@ -150,7 +242,7 @@ export function mtrPlan(stored: readonly { rowNo: number; cells: Cell[] }[], rea
   }
   read.forEach((cells, at) => groupOf(mtrKeyOf(cells)).read.push({ at, cells }));
   const plan: MtrPlan = {
-    counts: { read: read.length, stored: 0, added: 0, changed: 0, missing: 0, textDates: read.filter(isTextDate).length },
+    counts: { read: read.length, stored: 0, added: 0, changed: 0, missing: 0 },
     details: { added: [], changed: [], missing: [] }, update: [], insert: [],
   };
   const added: { at: number; cells: Cell[]; key: string }[] = [];

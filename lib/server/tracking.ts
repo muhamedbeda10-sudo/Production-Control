@@ -18,7 +18,7 @@ import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
-import { MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
+import { LIST_MAX, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDates, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 
@@ -59,23 +59,26 @@ interface MtrSyncResult extends MtrCounts { written: boolean; details: MtrDetail
 /** The MTR rows read, taken into the 'mtr' rows from the sheet (origin "sheet") by key (mtrSync.ts mtrPlan), in one
  *  transaction under the inputs' lock: a new key is inserted after the last MTR row, a key whose cells differ is updated
  *  in place (its rowNo kept), a stored key the sheet no longer has is kept and counted as missing, never deleted. No
- *  other tab and no app row is touched. Refused (MtrSyncRefused, nothing written) by the guards. Nothing new = nothing
+ *  other tab and no app row is touched. Column A's text dates are made day serials first (mtrDates: a typo set right
+ *  only when unambiguous, else left out as before). Refused (MtrSyncRefused, nothing written) by the guards. Nothing new = nothing
  *  written at all; otherwise TrackMeta moves (importedAt, rows, importedBy, mtrError cleared; rd, shift and source as
  *  they were) and the cache is dropped and loaded again at once (inputsChanged, as every write of the inputs). */
-export async function saveMtrRows(read: MtrRead, now = new Date()): Promise<MtrSyncResult> {
+export async function saveMtrRows(sheet: MtrRead, now = new Date()): Promise<MtrSyncResult> {
+  const dated = mtrDates(sheet, serialOf(factoryDayISO(now))!), read = dated.read;
   const res = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`; // the same lock as a paper's Confirm
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { mtrError: true } });
     if (!meta) throw new MtrSyncRefused("The app has no tracking inputs yet: nothing to add the MTR rows to.", 409, "no-inputs");
     const held = await tx.trackRow.findMany({ where: { tab: "mtr", origin: "sheet" }, select: { rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
     const plan = mtrPlan(held as { rowNo: number; cells: Cell[] }[], read.rows);
-    const seen = { ...plan.counts, added: undefined, changed: undefined }; // a refused run: nothing added or changed
+    const seen = { ...plan.counts, ...dated.counts, added: undefined, changed: undefined }; // a refused run: nothing added or changed
     const refused = mtrRefusal(read, seen.stored);
     if (refused) {
       const left = refused.reason === "below-98pct" && seen.missing ? ` (${seen.missing} of the stored rows are missing from the sheet)` : "";
       throw new MtrSyncRefused(refused.message + left, 422, refused.reason, seen);
     }
-    const result = { ...plan.counts, details: plan.details, written: false };
+    const details = { ...plan.details, corrected: dated.corrected.slice(0, LIST_MAX), skipped: dated.skipped.slice(0, LIST_MAX) };
+    const result = { ...plan.counts, ...dated.counts, details, written: false };
     if (!plan.insert.length && !plan.update.length && !meta.mtrError) return result;
     for (const u of plan.update) await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells } });
     if (plan.insert.length) {
@@ -104,7 +107,8 @@ export async function logMtrRun(e: MtrRunEntry, at = new Date()): Promise<void> 
     await prisma.mtrSyncRun.create({
       data: {
         at, source: e.source, result: e.result.slice(0, 100), tookMs: e.tookMs, message: e.message?.slice(0, 1000) ?? null,
-        read: e.read ?? null, stored: e.stored ?? null, added: e.added ?? null, changed: e.changed ?? null, missing: e.missing ?? null, textDates: e.textDates ?? null,
+        read: e.read ?? null, stored: e.stored ?? null, added: e.added ?? null, changed: e.changed ?? null, missing: e.missing ?? null,
+        textDates: e.textDates ?? null, textDatesConverted: e.textDatesConverted ?? null, datesCorrected: e.datesCorrected ?? null, datesSkipped: e.datesSkipped ?? null,
         ...(e.details ? { details: e.details as unknown as Prisma.InputJsonValue } : {}),
       },
     });

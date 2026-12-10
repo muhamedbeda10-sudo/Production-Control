@@ -13,8 +13,23 @@ No sign-in: `proxy.ts` lets the address through, and the route checks the token 
   The app makes the same rows of them (column A a whole day serial, every other cell as sent, `null` = empty; checked 10-12: both ways gave the same 9,249 rows).
 
 Empty rows are left out. Answer (200):
-`{ ok: true, source: "sheet" | "body", result: "ok" | "unchanged", read, stored, added, changed, missing, textDates, details, written, tookMs }` (the run's log entry, below).
+`{ ok: true, source: "sheet" | "body", result: "ok" | "unchanged", read, stored, added, changed, missing, textDates, textDatesConverted, datesCorrected, datesSkipped, details, written, tookMs }` (the run's log entry, below).
 Not taken: `{ ok: false, result, source, error, tookMs, … }` — 401 no or wrong token, 503 `MTR_SYNC_TOKEN` or `GOOGLE_SA_KEY` not set, 400 a body that is not rows, 413 a body over 20 MB, 422 a guard refused (with the counts known), 409 no inputs yet, 502 the sheet could not be read, 500 anything else (details in the server's logs). Nothing is written then.
+
+## Dates typed as text (`mtrDates`, `lib/tracking/mtrSync.ts`; Beda 10-12, option 2)
+The engine counts an MTR line only when column A is a date serial. 424 rows of the sheet (10-12) hold their date as text (`17-11-2025`, typed or pasted), 2 of them a blank; before this they were left out.
+Each run now makes column A's text a day serial, stored in the row's cells, **before** the guards and the row key (`saveMtrRows`), so both ways in (the app's own read, n8n's rows) get it:
+- **read as it is** (`textDatesConverted`): day first, as the factory writes it: `dd-mm-yyyy`, `d-m-yy`, `17-Nov-2025`, `17 November 2025`, `-` `/` `.` or a space between, a weekday before (`Mon 17-11-2025`) (`textDay`); a day that does not exist (`31-02-2026`) is not a date;
+- a day read that way is **plausible** when it is not after today + 7 days (the factory day of the run) and not before the earliest date serial of the sheet (03-11-2025 on 10-12; no date serial at all = no lower bound);
+- an implausible one is a typo (e.g. `23-12-2028` dragged down from `23-12-2025`) and is **corrected** (`datesCorrected`) only when that is unambiguous: the other lines of its MTR# all carry one plausible date, or (no other line of its MTR# has one) the nearest dated rows above and below it agree. Only dates as the sheet has them are references, never another correction, so the result does not depend on the order;
+- otherwise it is **left out** (`datesSkipped`), exactly as before: the text stays in column A and the engine skips the row. A blank or unreadable date is left out too.
+
+Only the sheet and the day decide (no stored state): the same sheet gives the same rows every hour, so a second run is `unchanged`; the corrections and the rows left out are logged again each run until someone fixes them in the sheet.
+The date is not in the row key, so a stored row whose text becomes a day is that row **changed in place** (column `A`), never a new row beside a missing one: the first run after this change updates the 419 rows on 10-12 (416 + 3) and adds nothing for them.
+A typo that is plausible today stops being a typo on the day today + 7 reaches it: `23-12-2026` (sheet row 717, MTR SF01/INT/00456, really 23-12-2025) is corrected until 16-12-2026, then read as 23-12-2026 (that row changes in place). Fix such cells in the sheet.
+
+On the real data (MTR sheet 10-12, the 09-12 inputs, the engine run locally): the supply per month in the MTR rows rises by 3,067 pieces (418 lines; Nov-25 +97, Dec-25 +678, Feb-26 +1,508, May-26 +784), all dated before tracking started (03-12-2026).
+What the app shows does not move: the engine's whole output is the same for every report day since tracking started (03, 08, 09, 10-12; whole day, Day, Night) — Supplied to Area 2 and the MTR tab count the report day only, the weekly plan its own week, and the TX Delivery fill (before tracking: the opening) has no open MO these projects' lines fit (92 projects; the one in the plan, S01134-3, is fully supplied by other lines and these lines carry another model).
 
 ## What it writes (`saveMtrRows` in `lib/server/tracking.ts`, the plan in `mtrPlan`, `lib/tracking/mtrSync.ts`)
 Only the `mtr` rows taken from a sheet (origin `sheet`), in one transaction, under the tracking inputs' lock (a paper's Confirm waits for it, and the other way round); no other tab and no app row is touched.
@@ -44,26 +59,27 @@ So the Dashboard's **Supplied to Area 2**, the report's MTR tab and the Plan Tra
 - `header`: row 2's header of a column read is not exactly (trimmed) A `Date`, C `SOI#`, D `MSN#`, E `Product Name`, F `Product CODE`, G `MTR#`, H `MTR QTY`, J `MO Number` — the engine reads the columns by place (B `Month` and I `MTR Status` are kept, not read);
 - `empty`: no MTR rows at all;
 - `below-98pct`: fewer rows than 98% of the MTR rows stored (a filter, a cut range, rows deleted). The stored rows include the ones kept as missing, so once 2% of them are gone from the sheet the sync stops until someone looks (the message says how many are missing);
-- `dates-as-text`: column A mostly text (formatted values: the engine counts a supply only on a date serial);
+- `formatted-values`: column H (`MTR QTY`) mostly text (fewer than half of its filled cells numbers): formatted values sent, so no quantity would count (13 text quantities on 10-12, `8+2`, `20 Lit`, …, are taken as they are);
+- `dates-unreadable`: more than 10% of the rows still have no date the engine can count after the text dates are read (blank, not a date, an unsettled typo): column A changed (5 rows on 10-12);
 - `too-many`: more than 100,000 rows.
 Other refusals: `bad-body` (400), `too-big` (413), `no-inputs` (409), `sheet-moved` (503: the sheet changed between its two reads; the next hour tries again).
-
-A date typed as text in the MTR sheet (424 rows on 10-12, e.g. `17-11-2025`, 2 of them a blank) is kept as it is, and the engine leaves that row out, as it always did (Beda's decision on these rows is open); each run counts them in `textDates`.
 
 ## The run log (`MtrSyncRun`)
 Every run the token lets in is kept, ok, unchanged, refused or failed (a caller without the token is not logged): `logMtrRun` writes it after the sync, outside its transaction, and never throws (a log that cannot be written leaves a line in the server's logs, and the sync's answer as it was).
 `GET https://atc.bedaaps.tech/api/tracking/mtr-sync` with the same header gives the last 20, newest first:
 ```json
 { "ok": true, "runs": [
-  { "id": 2, "at": "2026-12-10T05:00:03.120Z", "source": "sheet", "result": "ok", "read": 9249, "stored": 9241, "added": 8, "changed": 0, "missing": 0, "textDates": 424, "tookMs": 2140, "message": null,
-    "details": { "added": ["SF01/INT/01690 | S01408-1 | 12006E18M15 | Tank | FB-022-12006E18M15 #1", "…"], "changed": [], "missing": [] } },
-  { "id": 1, "at": "2026-12-10T04:00:02.877Z", "source": "sheet", "result": "rejected:header", "read": 9241, "stored": 9241, "added": null, "changed": null, "missing": 0, "textDates": 424, "tookMs": 910,
+  { "id": 2, "at": "2026-12-10T05:00:03.120Z", "source": "sheet", "result": "ok", "read": 9249, "stored": 9241, "added": 8, "changed": 0, "missing": 0, "textDates": 424, "textDatesConverted": 416, "datesCorrected": 3, "datesSkipped": 5, "tookMs": 2140, "message": null,
+    "details": { "added": ["SF01/INT/01690 | S01408-1 | 12006E18M15 | Tank | FB-022-12006E18M15 #1", "…"], "changed": [{ "rowNo": 1234, "key": "SF01/INT/00248 | … #1", "cols": ["A"] }, "…"], "missing": [],
+      "corrected": [{ "row": 719, "mtr": "SF01/INT/00456", "text": "23-12-2028", "used": "2025-12-23", "why": "2028-12-23 is after 2026-12-17; the other lines of SF01/INT/00456 are dated 2025-12-23" }, "…"],
+      "skipped": [{ "row": 721, "mtr": "SF01/INT/00457", "text": "23-12-2030", "used": null, "why": "2030-12-23 is after 2026-12-17; no other line of its MTR# is dated, and the rows above and below it differ (2025-12-23 / 2025-12-24)" }, "…"] } },
+  { "id": 1, "at": "2026-12-10T04:00:02.877Z", "source": "sheet", "result": "rejected:header", "read": 9241, "stored": 9241, "added": null, "changed": null, "missing": 0, "textDates": 424, "textDatesConverted": 416, "datesCorrected": 3, "datesSkipped": 5, "tookMs": 910,
     "message": "The header changed in column G: 'MTR #', expected 'MTR#' (row 2 of the MTR sheet; the engine reads the columns by place).", "details": null }
 ] }
 ```
 `result`: `ok` (written), `unchanged` (nothing to write), `rejected:<reason>` (a guard or a bad call), `error` (the sheet could not be read, or anything else).
-A refused run has `read`, `stored`, `missing` and `textDates` when they were known (`added` / `changed` null: nothing was written); a run stopped before the rows were read has no counts.
-`details` lists 50 keys of each kind at most (`changed`: `{ rowNo, key, cols }`, `missing`: `{ rowNo, key }`); the counts are whole. Each run also leaves one line in the server's logs (Coolify).
+A refused run has `read`, `stored`, `missing` and the date counts when they were known (`added` / `changed` null: nothing was written); a run stopped before the rows were read has no counts.
+`details` lists 50 of each kind at most (`changed`: `{ rowNo, key, cols }`, `missing`: `{ rowNo, key }`; `corrected` / `skipped`: `{ row, mtr, text, used, why }`, `row` = the row in the MTR sheet, to fix it there, `used` = the day taken, null = left out); the counts are whole. Each run also leaves one line in the server's logs (Coolify).
 
 ## Setting it up
 1. Coolify → `atc-app` → Environment Variables: `MTR_SYNC_TOKEN` = 32+ random letters, digits, `-` or `_` (e.g. `openssl rand -hex 32`) → Redeploy (the deploy applies the `MtrSyncRun` migration).

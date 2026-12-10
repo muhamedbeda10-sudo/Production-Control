@@ -170,6 +170,8 @@ describe("saving the MTR rows by key", () => {
       added: ["SF01/INT/46365 | S01408-1 | 12006E18M15 | Tank | FB-022 #1"],
       changed: [{ rowNo: 0, key: "SF01/INT/46350 | S01408-1 | 12006E18M15 | Tank | FB-022 #1", cols: ["H"] }],
       missing: [{ rowNo: 9, key: "SF01/INT/46359 | S01408-1 | 12006E18M15 | Tank | FB-022 #1" }],
+      corrected: [],
+      skipped: [],
     });
     expect(stored()).toEqual([mtr(46350, 99), ...TEN.slice(1), mtr(46365, 3)]);
     expect(h.db.meta!.rows).toBe(14);
@@ -187,10 +189,24 @@ describe("saving the MTR rows by key", () => {
     expect(stored()).toEqual(both);
   });
 
-  it("counts the rows whose date is text, kept as they are", async () => {
-    const r = await saveMtrRows(mtrFromBody({ rows: [HEAD, ...today, ["17-11-2025", ...mtr(1, 2, 77).slice(1)]] }), at);
-    expect(r).toMatchObject({ textDates: 1, added: 3 });
-    expect((stored().at(-1) as unknown[])[0]).toBe("17-11-2025");
+  it("stores a text date as its day, sets a typo right from its MTR#, and keeps an unsettled one as text (left out)", async () => {
+    const text = (d: string, n: number, qty = 2) => [d, ...mtr(1, qty, n).slice(1)];
+    const sheet = [...today, text("10-12-2026", 77), text("10-12-2062", 46365, 1), text("10-12-2031", 78)];
+    const r = await saveMtrRows(mtrFromBody({ rows: [HEAD, ...sheet] }), at);
+    expect(r).toMatchObject({ added: 5, textDates: 3, textDatesConverted: 1, datesCorrected: 1, datesSkipped: 1 });
+    expect(stored().slice(-3).map((c) => (c as unknown[])[0])).toEqual([46366, 46365, "10-12-2031"]);
+    expect(r.details.corrected).toEqual([{ row: 16, mtr: "SF01/INT/46365", text: "10-12-2062", used: "2026-12-09", why: "2062-12-10 is after 2026-12-17; the other lines of SF01/INT/46365 are dated 2026-12-09" }]);
+    expect(r.details.skipped).toEqual([{ row: 17, mtr: "SF01/INT/78", text: "10-12-2031", used: null, why: expect.stringMatching(/^2031-12-10 is after 2026-12-17; no other line of its MTR# is dated/) }]);
+    // the same sheet an hour later: the same rows, nothing written
+    expect(await saveMtrRows(mtrFromBody({ rows: [HEAD, ...sheet] }), new Date("2026-12-10T06:00:00Z"))).toMatchObject({ written: false, changed: 0, added: 0, datesCorrected: 1, datesSkipped: 1 });
+  });
+
+  it("reads a stored text date as its day in place: the row's key kept, column A changed, nothing added", async () => {
+    h.db.rows.find((x) => x.tab === "mtr" && x.rowNo === 3)!.cells = ["01-12-2026", ...TEN[3].slice(1)];
+    const r = await saveMtrRows(mtrFromBody({ rows: [HEAD, ["01-12-2026", ...TEN[3].slice(1)], ...TEN.slice(0, 3), ...TEN.slice(4)] }), at);
+    expect(r).toMatchObject({ added: 0, changed: 1, missing: 0, textDatesConverted: 1 });
+    expect(r.details.changed).toEqual([{ rowNo: 3, key: "SF01/INT/46353 | S01408-1 | 12006E18M15 | Tank | FB-022 #1", cols: ["A"] }]);
+    expect(mtrRows()[3]).toMatchObject({ id: 4, cells: [46357, ...TEN[3].slice(1)] });
   });
 
   it("writes nothing when a guard refuses", async () => {
@@ -232,8 +248,18 @@ describe("the route", () => {
   it("takes the rows n8n sends and logs the run", async () => {
     const res = await post({ auth: ok, body: JSON.stringify({ rows: [HEAD, ...TEN, mtr(46365)] }) });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, source: "body", result: "ok", read: 11, stored: 10, added: 1, changed: 0, missing: 0, textDates: 0, written: true, tookMs: expect.any(Number) });
-    expect(h.db.runs).toEqual([expect.objectContaining({ source: "body", result: "ok", read: 11, stored: 10, added: 1, changed: 0, missing: 0, textDates: 0, message: null, details: { added: ["SF01/INT/46365 | S01408-1 | 12006E18M15 | Tank | FB-022 #1"], changed: [], missing: [] } })]);
+    expect(await res.json()).toMatchObject({ ok: true, source: "body", result: "ok", read: 11, stored: 10, added: 1, changed: 0, missing: 0, textDates: 0, textDatesConverted: 0, datesCorrected: 0, datesSkipped: 0, written: true, tookMs: expect.any(Number) });
+    expect(h.db.runs).toEqual([expect.objectContaining({ source: "body", result: "ok", read: 11, stored: 10, added: 1, changed: 0, missing: 0, textDates: 0, textDatesConverted: 0, datesCorrected: 0, datesSkipped: 0, message: null, details: { added: ["SF01/INT/46365 | S01408-1 | 12006E18M15 | Tank | FB-022 #1"], changed: [], missing: [], corrected: [], skipped: [] } })]);
+  });
+
+  it("logs the text dates read, corrected and left out, each with its sheet row", async () => {
+    const res = await post({ auth: ok, body: JSON.stringify({ rows: [HEAD, ...TEN, ["01-12-2026", ...mtr(1, 1, 46351).slice(1)], ["01-12-2039", ...mtr(1, 1, 7).slice(1)], ["", ...mtr(1, 1, 8).slice(1)], ...TEN.map((r) => mtr(r[0] as number, 1, 70 + (r[0] as number)))] }) }); // 2 undated of 23: under 10%
+    expect(res.status).toBe(200);
+    expect(h.db.runs[0]).toMatchObject({ textDates: 3, textDatesConverted: 1, datesCorrected: 0, datesSkipped: 2 });
+    expect((h.db.runs[0].details as { skipped: unknown[] }).skipped).toEqual([
+      { row: 14, mtr: "SF01/INT/7", text: "01-12-2039", used: null, why: expect.stringMatching(/^2039-12-01 is after/) },
+      { row: 15, mtr: "SF01/INT/8", text: "", used: null, why: "no date" },
+    ]);
   });
 
   it("reads the MTR sheet itself with no body, dates as the sheet shows them; the same sheet again is 'unchanged'", async () => {
@@ -314,16 +340,25 @@ describe("after a write, the report is recomputed at once (the Dashboard's 'Supp
 
     // the MTR sheet: the same rows, and two new MTR lines supplied on the report day (7 + 4 pieces)
     const sheet = inp.mtr.filter((r) => r.some((c) => c !== ""));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-10T05:00:00Z")); // 'today' for the text dates: row 717 (23-12-2026) is a typo until 16-12
     const res = await POST(new Request("https://x/api/tracking/mtr-sync", { method: "POST", headers: { authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ rows: [HEAD, ...sheet, mtr(rd, 7, 90001), mtr(rd, 4, 90002)] }) }));
-    expect(await res.json()).toMatchObject({ ok: true, added: 2, changed: 0, missing: 0, written: true });
+    // the sheet's 424 text dates (the inputs of 09-12 hold them as text) read on 10-12: 416 as they are, 3 typos set right,
+    // 5 left out (2 blank, 3 typos nothing settles), each changed in place (column A), none added
+    expect(await res.json()).toMatchObject({ ok: true, added: 2, changed: 419, missing: 0, textDates: 424, textDatesConverted: 416, datesCorrected: 3, datesSkipped: 5, written: true });
+    expect((h.db.runs[0].details as { corrected: { row: number }[]; skipped: { row: number }[] })).toMatchObject({
+      corrected: [{ row: 717, used: "2025-12-23" }, { row: 719, used: "2025-12-23" }, { row: 720, used: "2025-12-23" }],
+      skipped: [{ row: 529 }, { row: 545 }, { row: 721 }, { row: 722 }, { row: 723 }],
+    });
 
+    vi.useRealTimers();
     // inputsChanged(): the cache dropped and the new rows loaded at once (warmTracking), before any screen asks
     await vi.waitFor(() => expect(h.db.allRowsLoads).toBe(2), { timeout: 30_000 });
 
     const after = await reportFor(isoOf(rd));
     expect(after!.importedAt.getTime()).toBe(h.db.meta!.importedAt.getTime());
     expect(after!.inp.mtr).toHaveLength(inp.mtr.length + 2);
-    expect(supplied(after)).toMatchObject({ supplied: was.supplied + 11, mtrLines: was.mtrLines + 2 });
+    expect(supplied(after)).toMatchObject({ supplied: was.supplied + 11, mtrLines: was.mtrLines + 2 }); // the text dates are all before the report day
     expect(h.db.allRowsLoads).toBe(2); // the screen took the inputs the write loaded
   }, 120_000);
 });
