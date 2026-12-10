@@ -53,7 +53,6 @@ export function LoginForm() {
             className="icon-btn icon-btn-md absolute end-1.5 top-1/2 -translate-y-1/2"
             aria-label={show ? "Hide the password" : "Show the password"}
             title={show ? "Hide the password" : "Show the password"}
-            tabIndex={-1}
           >
             {show ? <EyeOff size={17} /> : <Eye size={17} />}
           </button>

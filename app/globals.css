@@ -34,6 +34,9 @@
   --muted: #566170; /* ≥ 4.5:1 on every light surface, surface-3 included */
   --border: #e2e5ea;
   --border-strong: #c8ced7;
+  /* a control's own edge (inputs, selects, the filter dropdowns): ≥ 3:1 on every light surface (WCAG 1.4.11);
+     --border-strong stays for table rules and quiet frames */
+  --ctl-border: #818b9a;
   /* Which green when — each one passes WCAG AA for its job in both themes:
      --brand       borders, focus rings, bars, dots (never text, never under white text)
      --brand-fill  solid green under white text: buttons, header rows, badges
@@ -235,6 +238,7 @@ html.dark {
   --muted: #a1abb8;
   --border: #2d343e;
   --border-strong: #434c58;
+  --ctl-border: #6b7584; /* ≥ 3:1 on every dark surface */
   --brand: #1f9660; /* ATC green, a step brighter for dark surfaces */
   --brand-dark: #146a42;
   --brand-light: #1d3628;
@@ -558,7 +562,7 @@ main textarea, .top-slot textarea,
 main .date-period-btn, .top-slot .date-period-btn,
 main .hs-trigger, .top-slot .hs-trigger {
   background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--ctl-border);
   border-radius: var(--r-sm);
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
@@ -567,7 +571,7 @@ main select:hover, .top-slot select:hover,
 main textarea:hover, .top-slot textarea:hover,
 main .date-period-btn:hover, .top-slot .date-period-btn:hover,
 main .hs-trigger:hover, .top-slot .hs-trigger:hover {
-  border-color: color-mix(in srgb, var(--brand) 55%, var(--border-strong));
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--ctl-border));
 }
 main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):focus, .top-slot input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):focus,
 main select:focus, .top-slot select:focus,
@@ -587,7 +591,7 @@ main input[type="file"], .top-slot input[type="file"] {
   font-size: var(--fs-body);
   color: var(--muted);
   background: var(--surface);
-  border: 1px dashed var(--border-strong);
+  border: 1px dashed var(--ctl-border);
   border-radius: var(--r-sm);
   cursor: pointer;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -984,6 +988,7 @@ html.dark .recharts-legend-item-text { color: #aab5ae !important; }
     --foreground: #1a2420;
     --border: #e4e8e6;
     --border-strong: #cdd5d1;
+    --ctl-border: #818b9a;
     --brand: #1a8150;
     --brand-dark: #136041;
     --brand-light: #e4f2ea;
@@ -1796,7 +1801,8 @@ main table > tbody > tr.part-row:nth-child(even), main table > tbody > tr.part-r
 tr.row-frame { --row-frame: var(--info-fg); }
 /* each cell holds its own piece of the frame; a frozen cell is already positioned (sticky) where it is frozen */
 tr.row-frame > td:not(.stick) { position: relative; }
-@media print, (max-width: 1023.98px) { tr.row-frame > td.stick { position: relative; } }
+@media print { tr.row-frame > td.stick { position: relative; } }
+@media screen and (max-width: 1023.98px) { tr.row-frame > td.stick:not(.stick-bom) { position: relative; } }
 tr.row-frame > td::before { content: ""; position: absolute; inset: 0; pointer-events: none; border: 0 solid var(--row-frame); }
 tr.row-frame-top > td::before { top: 2px; border-top-width: 2px; }
 tr.row-frame-end > td::before { bottom: 2px; border-bottom-width: 2px; }
@@ -1815,7 +1821,7 @@ tr.row-frame-end > td.stage-bottleneck::after { bottom: 5px; }
    its tooltip · nothing yet: an empty cell · not needed: hatched. The one cell
    holding the order back carries an outline. */
 @layer components {
-.stage-done { background-color: transparent; color: var(--ok-fg); opacity: 0.8; font-weight: 500; }
+.stage-done { background-color: transparent; color: var(--ok-fg); opacity: 0.9; font-weight: 500; } /* 0.9: still quiet, ≥ 4.5:1 on its wash in both themes */
 .stage-part { color: var(--warn-fg); font-weight: 650; }
 /* a close-out column in plum: the header in the plum itself, the cells in
    its wash with the plum as ink, the hairline too */
@@ -2123,7 +2129,7 @@ html.ai-modal { overflow: hidden; }
 .shift-day:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); }
 .shift-day:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .shift-day[aria-current="date"] { border-color: var(--foreground); box-shadow: 0 0 0 1px var(--foreground); }
-.shift-day-wd { font-size: 10px; font-weight: 600; opacity: 0.8; }
+.shift-day-wd { font-size: 10px; font-weight: 600; } /* full strength: faded, the 10px name fell under 4.5:1 */
 .shift-day-n { font-size: var(--fs-body); font-weight: 750; }
 .shift-day-complete { background: var(--ok-bg); color: var(--ok-fg); }
 .shift-day-partial { background: var(--warn-bg); color: var(--warn-fg); }
@@ -3439,3 +3445,60 @@ a.log-file:hover > span { text-decoration: underline; }
 .fix-reason { margin: var(--sp-3) 0; }
 .log-paper.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, var(--surface)); }
 .log-paper-what { color: var(--muted); font-size: 11px; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ==== accessibility pass (audit 10-12, D-ui / live-check) ==== */
+/* the avatar's initials: drawn here, so the account button is named by its label alone (WCAG 2.5.3) */
+.avatar-initials::before { content: attr(data-initials); }
+/* the collapsed sidebar: its links' names stay for a screen reader, only out of sight (LIVE-3) */
+.app-side:not([data-open]) .side-text { display: block; position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* "Skip to the page": the first stop of the keyboard, shown only while it has the focus (UI-24) */
+.skip-link { position: fixed; inset-inline-start: 8px; top: 8px; z-index: 200; padding: 8px 14px; border-radius: var(--r-md); background: var(--surface); color: var(--brand-ink); font-weight: 700; box-shadow: var(--shadow-lg); outline: 2px solid var(--brand-ink); translate: 0 -200%; }
+.skip-link:focus, .skip-link:focus-visible { translate: 0 0; }
+/* a link that is the current one of a few (the Shifts "View / Type" chips): lit like a pressed chip (LIVE-7) */
+.chip-toggle[aria-current="true"] { background: var(--brand-fill); border-color: var(--brand-fill); color: #fff; }
+/* a short word beside an icon-only switch (TR / LV, Month / Week): always on, so no one has to guess from the icon (UI-15) */
+.seg > .seg-icon .seg-word { font-size: var(--fs-sm); font-weight: 650; }
+/* the Dept toggles' short names: on a touch screen, where no tooltip shows (UI-15) */
+.chip-short { display: none; font-size: 11px; font-weight: 650; }
+@media (hover: none) {
+  .chip-icon:has(> .chip-short) { display: inline-flex; align-items: center; gap: 4px; width: auto; padding: 0 0.5rem; }
+  .chip-icon > .chip-short { display: inline; }
+}
+/* targets: at least 24px everywhere (WCAG 2.5.8) — the column heads' ▾, the sheet's enlarge, a filter's ✕ (UI-16) */
+.dt-sort { width: 24px; height: 24px; margin-block: -2px; }
+.dt-max > button { width: 24px; height: 24px; }
+.filter-chip-x { width: 24px; height: 24px; right: 20px; }
+.filter-chip-on > .hs > .hs-trigger, .filter-chip-on > select.ctl { padding-right: 2.9rem; }
+.icon-btn { min-width: 26px; min-height: 26px; }
+/* …and on a touch screen the controls supervisors use most grow to about 40px (gloves, tablets) */
+@media (pointer: coarse) {
+  main .hs-trigger, .top-slot .hs-trigger, main .date-period-btn, .top-slot .date-period-btn { min-height: 40px; }
+  .hs-option { padding-block: 10px; }
+  .chip-toggle { min-height: 40px; }
+  .chip-icon { width: 40px; height: 40px; }
+  .seg > .seg-icon, .seg > a, .seg > button { min-height: 36px; min-width: 40px; }
+  .icon-btn { min-width: 40px; min-height: 40px; }
+  .filter-chip-x { width: 32px; height: 32px; right: 18px; }
+  .filter-chip-on > .hs > .hs-trigger, .filter-chip-on > select.ctl { padding-right: 3.3rem; }
+  .dt-sort { width: 28px; height: 28px; }
+}
+/* the Plan Tracker below a laptop: the BOM column stays pinned, narrow and small, so a row is always known while the
+   stages scroll by; the other identifiers scroll with the rest (UI-25). From 1024px up every identifier is pinned. */
+@media screen and (max-width: 1023.98px) {
+  .erp-table .stick-bom {
+    position: sticky; left: 0; z-index: 3; background-color: inherit;
+    width: 6.75rem; min-width: 6.75rem; max-width: 6.75rem; font-size: 11px; overflow: hidden;
+    box-shadow: inset -1px 0 0 var(--border-strong), 8px 0 10px -8px rgb(0 0 0 / 0.3);
+  }
+  .erp-table .stick-bom a, .erp-table .stick-bom span { overflow-wrap: anywhere; }
+  .erp-table thead .stick-bom { z-index: 13; background-color: var(--th-bg); }
+}
+/* the Plan Tracker's keys under its cards (components/TrackerColumns.tsx TrackerLegend) */
+.tracker-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; margin: -4px 0 8px; font-size: 11px; color: var(--muted); }
+.tracker-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.legend-bn { display: inline-block; width: 14px; height: 10px; border: 2px solid var(--warn-fg); border-radius: 2px; }
+/* a Closing note just saved: "Saved" for a few seconds, then gone (components/CloseoutNotes.tsx, UI-11) */
+.note-saved { animation: note-saved 4s ease-in forwards; }
+@keyframes note-saved { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+/* the AI and inbox windows take the focus themselves when they open over the page (UI-20): no ring round the whole window */
+.ai-pop:focus { outline: none; }

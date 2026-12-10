@@ -74,9 +74,13 @@ export default async function RootLayout({
             choice made on the toggle and remembered, else the device's own
             light or dark. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-        {user && <script dangerouslySetInnerHTML={{ __html: SPLASH_INIT_SCRIPT }} />}
+        {/* in the head signed in or not: added by the client render that follows the sign-in, a script is never run
+            and React reports it in the console (audit LIVE-2). Without an account no splash is drawn at all. */}
+        <script dangerouslySetInnerHTML={{ __html: SPLASH_INIT_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col antialiased">
+        {/* the keyboard's first stop: past the menu, straight to the page (audit UI-24) */}
+        {user && <a href="#main" className="skip-link">Skip to the page</a>}
         <TouchLongPress />
         {user && <AiSplash />}
         <LineProvider line={line}>
@@ -93,7 +97,7 @@ export default async function RootLayout({
         {user && <AppClockTicker />}
         {user && <UpdateNotice />}
         {user && <AccessRefresh stamp={accessStamp(user)} />}
-        <main className="flex-1 w-full px-3 py-3 md:px-5 md:py-4">
+        <main id="main" className="flex-1 w-full px-3 py-3 md:px-5 md:py-4">
           {children}
           {user && <TableFill />}
           {user && <TableCards />}
