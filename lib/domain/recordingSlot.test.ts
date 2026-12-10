@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { datedSlot, recordingSlot, shiftNameOf } from "./recordingSlot";
+import { recordingSlot, shiftNameOf } from "./recordingSlot";
 
 // The factory clock is Africa/Cairo: UTC+2 in November, UTC+3 in the summer.
 const cairo = (iso: string, hhmm: string, offset = "+02:00") => new Date(`${iso}T${hhmm}:00${offset}`);
@@ -20,17 +20,6 @@ describe("recordingSlot — a record counts on the day it is typed", () => {
   it("does not step back over a Friday or a holiday", () => {
     // Saturday 21 Nov 2026, 08:00 — Saturday, not Thursday
     expect(recordingSlot(cairo("2026-11-21", "08:00"))).toEqual({ dayISO: "2026-11-21" });
-  });
-});
-
-describe("datedSlot — a record that names its own day", () => {
-  const now = cairo("2026-11-18", "08:15");
-  it("counts on the day it names", () => {
-    expect(datedSlot("2026-11-10", now)).toEqual({ dayISO: "2026-11-10" });
-  });
-  it("counts on today when it names none", () => {
-    expect(datedSlot("", now)).toEqual({ dayISO: "2026-11-18" });
-    expect(datedSlot(null, now)).toEqual({ dayISO: "2026-11-18" });
   });
 });
 

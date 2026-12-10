@@ -1,5 +1,4 @@
 import { FINISHING_LABEL, isPaintExempt, type Item } from "@/lib/domain/constants";
-import { monthsOf } from "@/lib/domain/sheetOrder";
 
 // How the weekly plan's screen reads a plan — the stages it can show, the
 // stage a day's achievement is measured at, and the filters — shared with
@@ -133,72 +132,6 @@ export function weeklyStagesFor(it: Item, stages: readonly WeeklyStage[]): Weekl
  *  production stage — delivery lags production and would read as a false zero. */
 export const weeklyMetricOf = (stages: readonly WeeklyStage[], filtered: boolean): WeeklyStage =>
   filtered ? stages[stages.length - 1] : "finish";
-
-/** The orders each monthly plan lists for each of the projects, keyed
- *  "<month label>|<bom>" — what a project's row reads its month from. */
-export function projectMonthMos(
-  orders: readonly { mo: string; bom: string; months?: string; source?: string | null }[],
-  boms: ReadonlySet<string>,
-  months: ReadonlySet<string>,
-): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const o of orders) {
-    if (!boms.has(o.bom)) continue;
-    for (const m of monthsOf({ months: o.months, source: o.source ?? null })) {
-      if (!months.has(m)) continue;
-      const k = `${m}|${o.bom}`;
-      if (!out.has(k)) out.set(k, []);
-      out.get(k)!.push(o.mo);
-    }
-  }
-  return out;
-}
-
-/** What the weekly plan still asks of each order for one component at one
- *  stage — its promises over every day of the plan less what fills them —
- *  MO → pieces. A total typed on a project's merged row fills these first. */
-export function weeklyNeedByMo(days: readonly WeeklyPlanDay[], item: Item, stage: WeeklyStage): Map<string, number> {
-  const need = new Map<string, number>();
-  const add = (c: WeeklyPlanCell | undefined) => {
-    if (!c || c.mos.length !== 1) return;
-    const n = Math.max(0, owedOf(c) - c[stage]);
-    need.set(c.mos[0], (need.get(c.mos[0]) ?? 0) + n);
-  };
-  for (const d of days) {
-    for (const r of d.rows) {
-      if (r.orders) for (const o of r.orders) add(o.items[item]);
-      else add(r.items[item]);
-    }
-  }
-  return need;
-}
-
-/** The weekly stage a tracker column (a ledger department) is measured at
- *  for one component — null for one the week has no column for. The core's
- *  shot blast IS its finishing. */
-export function weeklyStageOfDept(dept: string, it: Item): WeeklyStage | null {
-  if (dept === "Cut") return "cut";
-  if (dept === "Welding") return "weld";
-  if (dept === "Painting") return "finish";
-  if (dept === "ShotBlast") return isPaintExempt(it) ? "finish" : "shb";
-  if (dept === "Delivered") return "delivered";
-  return null;
-}
-
-/** What the week still asks of every order, per component and stage,
- *  "mo|item|stage" → pieces — the monthly Plan Tracker's merged BOM rows fill
- *  these first, one plan after another, the oldest first (spreadWeeksFirst).
- *  Only the orders that still owe something. */
-export function trackerWeekNeed(days: readonly WeeklyPlanDay[]): Record<string, number> {
-  const out: Record<string, number> = {};
-  const items = new Set(days.flatMap((d) => d.items));
-  for (const it of items) {
-    for (const { value: st } of WEEKLY_STAGES) {
-      for (const [mo, n] of weeklyNeedByMo(days, it, st)) if (n > 0) out[`${mo}|${it}|${st}`] = n;
-    }
-  }
-  return out;
-}
 
 /** Work a cell actually OWES: the scheduled qty minus what the order marked
  *  N/A, minus what the sheet had already promised earlier this week. Every

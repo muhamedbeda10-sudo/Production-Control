@@ -3,11 +3,6 @@
 import { factoryDayISO, factoryDaysBefore } from "./dates";
 import { formatDate } from "./format";
 
-/** An inbox item's title and body, at most (characters) — what the server
- *  cuts to, and what a sender is told before it tries. */
-export const INBOX_TITLE_MAX = 200;
-export const INBOX_BODY_MAX = 60_000;
-
 export const INBOX_KINDS = ["report", "message", "suggestion"] as const;
 export type InboxKind = (typeof INBOX_KINDS)[number];
 

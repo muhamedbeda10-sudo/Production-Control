@@ -27,8 +27,6 @@ export const INPUT_RANGES: readonly InputRange[] = [
   { key: "weekly", tab: "Weekly Plan", row: 2, cols: 8 },
   { key: "mtr", tab: "MTR Delivery", row: 2, cols: 10 },
 ];
-/** The single cells read beside the tabs: the report day, its shift filter, and the MTR import's first cell. */
-export const META_CELLS = { rd: "'Daily Report'!N1", shift: "'Daily Report'!I1", mtrA1: "'MTR Delivery'!A1" } as const;
 
 /** Column letters of a 0-based index (0 → A, 27 → AB). */
 export function colLetters(i: number): string {
@@ -36,7 +34,6 @@ export function colLetters(i: number): string {
   for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
   return s;
 }
-export const a1Of = (r: InputRange) => `'${r.tab}'!A${r.row}:${colLetters(r.cols - 1)}`;
 
 /** The Log tab's columns A:K (Date, Shift, Stage, Machine, MO, BOM, FG Code, Part, Parts #, Qty, Note) in the engine's
  *  order (Date, Shift, Stage, Machine, FG, Part, Qty, Note, Parts #, MO, BOM). */

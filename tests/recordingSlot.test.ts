@@ -7,7 +7,7 @@ import { describe, it, expect, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { getDatedSlot, getRecordingSlot } from "@/lib/server/recordingSlot";
+import { getRecordingSlot } from "@/lib/server/recordingSlot";
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 /** A moment on the factory's clock in November (UTC+2). */
@@ -19,12 +19,5 @@ describe("getRecordingSlot", () => {
     expect(await getRecordingSlot(cairo("2026-11-18", "21:00"))).toEqual({ dayISO: "2026-11-18", date: day("2026-11-18") });
     // a Saturday morning is Saturday's, not the Thursday before it
     expect(await getRecordingSlot(cairo("2026-11-21", "08:00"))).toEqual({ dayISO: "2026-11-21", date: day("2026-11-21") });
-  });
-});
-
-describe("getDatedSlot", () => {
-  it("keeps a day said outright, else today", async () => {
-    expect(await getDatedSlot("2026-11-10", cairo("2026-11-18", "14:00"))).toEqual({ dayISO: "2026-11-10", date: day("2026-11-10") });
-    expect(await getDatedSlot("", cairo("2026-11-18", "08:00"))).toEqual({ dayISO: "2026-11-18", date: day("2026-11-18") });
   });
 });

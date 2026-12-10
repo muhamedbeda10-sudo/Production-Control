@@ -18,6 +18,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ### Removed
 - Removed features' leftover code and texts; the daily report workbook reader and the old CLI scripts.
 - Repo clutter: the old VBA modules and workbook (`reference/`), the planner's Parts Map sheet CSVs (`planner/85_Production_Tracking_Sheet/`) and an unused logo.
+- The old typed-recording code nothing calls any more (the close-out bridge, the chain guards, the fill-order spread, the old tracker loaders; #239).
+- The local run (`start-local.bat`, `stop-local.bat`, `docker-compose.yml`) and the planner's PC launchers: the app and the planner run on the server only (#239).
+- The planner's legacy scheduler (`sched_mode = legacy`, #239).
 
 ## 2026-12-10 (`d3a7070`)
 

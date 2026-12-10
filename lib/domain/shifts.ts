@@ -108,7 +108,6 @@ export const round1 = (n: number) => Math.round(n * 10) / 10;
  *  says both whether he came and which shift — the day shift (S9) or the
  *  night shift (S11). "unset" is a worker the day has no record for yet. */
 export type Attendance = "day" | "night" | "absent";
-export const ATTENDANCE_SHIFT: Record<Exclude<Attendance, "absent">, ShiftCode> = { day: "S9", night: "S11" };
 export const ATTENDANCE_LABEL: Record<Attendance, string> = { day: "Day", night: "Night", absent: "Absent" };
 
 /** The attendance a worker's usual shift stands for. */

@@ -2,7 +2,7 @@
 
 import { LiftedBar } from "@/components/LiftedBar";
 import { CalendarDays } from "lucide-react";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useState, type ReactNode } from "react";
 import { ShiftHistory } from "@/components/ShiftHistory";
 import { Modal } from "@/components/Modal";
 import type { RosterDept } from "@/lib/domain/shifts";
@@ -16,15 +16,6 @@ export type WorkspaceTab = "attendance" | "downtime";
 /** The workspace's one bar, for a pane's own controls: the open tab and the
  *  bar's slot. Outside a workspace there is none (the pane keeps its own bar). */
 const BarSlot = createContext<{ tab: WorkspaceTab; el: HTMLElement | null } | null>(null);
-
-/** Where `pane` puts its controls: `undefined` outside a workspace (render
- *  them in place), `null` while the slot is not there or the pane is not the
- *  open tab (render nothing), else the bar's slot (portal into it). */
-export function useWorkspaceBar(pane: WorkspaceTab): HTMLElement | null | undefined {
-  const ctx = useContext(BarSlot);
-  if (!ctx) return undefined;
-  return ctx.tab === pane ? ctx.el : null;
-}
 
 export function ShiftsWorkspace({ top, bar, attendance, downtime, history, dayISO, filter, editableDepts, today, initialView = "attendance" }: {
   /** Above the bar: the last days at a glance (ShiftDaysStrip). */

@@ -19,12 +19,6 @@ export function TabAccessProvider({ hidden, admin = false, children }: { hidden:
   return <HiddenTabs.Provider value={set}><Admin.Provider value={admin}>{children}</Admin.Provider></HiddenTabs.Provider>;
 }
 
-/** Whether the signed-in account is an admin — for a link to an admin-only
- *  page to leave itself out; the page guards itself on the server. */
-export function useIsAdmin(): boolean {
-  return useContext(Admin);
-}
-
 /** Whether this account sees the screen at `href`. An address that names no
  *  line opens on the line the page carries or the person's own, so that is
  *  the line whose screen is asked about where the two lines have one each

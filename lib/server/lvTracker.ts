@@ -1,16 +1,9 @@
-import "server-only";
-import { cache } from "react";
-import { holdView, type HoldView } from "@/lib/domain/hold";
-import { prisma } from "@/lib/db";
-import { loadMasterOrdersOf } from "./loads";
-import { LV_ITEM, lvComplete, type LvState } from "@/lib/domain/lv";
-import { lvUnitFromSums, mbKindOf, type MbKind, type MbPartState } from "@/lib/domain/meterBox";
-import { shownStageTotal } from "@/lib/domain/trackerEdit";
-import { ledgerItemWhere } from "./line";
+import type { HoldView } from "@/lib/domain/hold";
+import { LV_ITEM, type LvState } from "@/lib/domain/lv";
+import type { MbKind, MbPartState } from "@/lib/domain/meterBox";
 
-// The LV panels' tracker: one row per panel order, its position on the
-// chain read off the ledger — the same ledger the transformers write, under
-// the panel's own stage names and item code. A meter box made part by part
+// The LV Plan Tracker's row: one per panel or meter-box order. The engine's
+// result fills it (lib/tracking/oldTracker.ts); a meter box made part by part
 // carries its parts too, and stands where its slowest part does.
 
 export interface LvTrackerRow {
@@ -55,36 +48,6 @@ export interface LvTrackerRow {
    *  undefined when not read (the Plan Tracker screen sets it, app/tracker/page.tsx). */
   closeoutClosed?: number;
 }
-
-/** Request-cached: the panels' dashboards and their stage table read it in one request. */
-export const getLvTracker = cache(async (): Promise<LvTrackerRow[]> => {
-  const [orders, sums] = await Promise.all([
-    loadMasterOrdersOf("LV"), // the panels, whatever line is on screen — the Floor draws both lines
-    prisma.handoverEntry.groupBy({
-      by: ["mo", "item", "dept"],
-      where: { mo: { not: null }, ...ledgerItemWhere("LV") },
-      _sum: { qty: true },
-    }),
-  ]);
-  const done = new Map<string, number>();
-  for (const s of sums) if (s.mo) done.set(`${s.mo}|${s.item}|${s.dept}`, s._sum.qty ?? 0);
-
-  return orders.map((o) => {
-    const mbKind = mbKindOf(o);
-    const { state, parts } = lvUnitFromSums(o.planQty, (item, dept) => done.get(`${o.mo}|${item}|${dept}`) ?? 0, mbKind, shownStageTotal);
-    const complete = lvComplete(state);
-    return {
-      mo: o.mo, bom: o.bom, soi: o.soi, urgent: o.urgent, customer: o.customer, product: o.product, family: o.family, fgCode: o.fgCode,
-      secItem: o.secItem, colorRal: o.colorRal, ospEncloser: o.ospEncloser, remarks: o.remarks, materialsRemarks: o.materialsRemarks,
-      state, mbKind, mbKindSet: o.mbKind, parts, complete,
-      remaining: Math.max(0, o.planQty - complete),
-      achievement: o.planQty > 0 ? complete / o.planQty : null,
-      status: o.status, hold: holdView(o), priority: o.priority,
-      months: (o.months || o.source || "").split(",").map((s) => s.trim()).filter(Boolean),
-      planWeek: o.planWeek,
-    };
-  });
-});
 
 /** The units of a panel order closed on the ERP: its whole rows, and — made part
  *  by part — its parts' paintings as well. */

@@ -94,10 +94,3 @@ export function markItems(row: readonly Cell[], rules: MarkRules): MarkResult {
   }
   return { row: out, marked, unknownBom: false };
 }
-
-/** Components the row counts as needed (not "-", not OSP) although the rules say the model does not have them, or
- *  every needed component when nothing knows the BoM. */
-export function unbackedComponents(row: readonly Cell[], rules: MarkRules): TxItem[] {
-  const without = itemsWithout(row, rules);
-  return COMPONENTS.filter(([name, col, n]) => (!without || without.has(name)) && hasBlank(row, col, n)).map(([name]) => name);
-}

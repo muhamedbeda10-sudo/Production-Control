@@ -25,7 +25,6 @@ vi.mock("web-push", () => ({ default: h.webpush }));
 
 import { encryptSecret } from "@/lib/server/ai/secret";
 import { pushEndpointOk, pushPublicKey, pushTo, readSubscription } from "@/lib/server/push";
-import { deliverToInbox } from "@/lib/server/inbox";
 import { inboxPreview } from "@/lib/domain/inbox";
 
 const device = (id: number, o: Record<string, unknown> = {}) => ({ id, userId: 1, endpoint: `https://fcm.googleapis.com/fcm/send/${id}`, p256dh: "p", auth: "a", failures: 0, ...o });
@@ -110,20 +109,6 @@ describe("a push", () => {
 });
 
 describe("the inbox", () => {
-  it("gets a row for every active person, pushed as a short line, marked when a push went", async () => {
-    h.prisma.user.findMany.mockResolvedValue([{ id: 1 }]);
-    h.prisma.aiInboxItem.create.mockResolvedValue({ id: 31 });
-    h.prisma.pushSubscription.findMany.mockResolvedValue([device(1)]);
-    h.webpush.sendNotification.mockResolvedValue({ statusCode: 201 });
-    const ids = await deliverToInbox([
-      { userId: 1, kind: "report", title: "Daily welding", body: "## Today\n| MO | Qty |\n|---|---|\n| 4471 | 3 |\n```chart\n{}\n```" },
-      { userId: 2, kind: "message", title: "Ignored", body: "inactive account" },
-    ]);
-    expect(ids).toEqual([31]);
-    expect(h.prisma.aiInboxItem.create).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(h.webpush.sendNotification.mock.calls[0][1])).toMatchObject({ title: "Daily welding", body: "Today MO Qty 4471 3", url: "/inbox?item=31", tag: "inbox-31" });
-    expect(h.prisma.aiInboxItem.update).toHaveBeenCalledWith({ where: { id: 31 }, data: { pushedAt: expect.any(Date) } });
-  });
 
   it("reads a Markdown body as one plain line", () => {
     expect(inboxPreview("**3 orders** are late — see [the tracker](/tracker).")).toBe("3 orders are late — see the tracker.");

@@ -33,13 +33,6 @@ export function rosterDepts(filter: RosterFilter): RosterDept[] {
   return [ROSTER_SECTIONS.find((s) => s.code === filter)!.dept];
 }
 
-/** Whether one roster line (a worker under a department, with his sections there) is in the filter. */
-export function rosterLineMatches(l: { dept: RosterDept; sections: readonly string[] }, filter: RosterFilter): boolean {
-  if (filter === "") return true;
-  if (filter === "line:TR" || filter === "line:LV") return ROSTER_DEPT_LINE[l.dept] === filter.slice(5);
-  return l.sections.includes(filter);
-}
-
 /** How the filter reads on screen. */
 export function rosterFilterLabel(filter: RosterFilter): string {
   if (filter === "") return "Everyone";

@@ -1,5 +1,5 @@
-"""ATC cutting planning - local app (v1). Start: double-click Start_App.bat (or: E:\\CL\\.venv\\Scripts\\python app.py).
-Local only (127.0.0.1), offline, stdlib web server. Reads the library; calls the existing build scripts; never edits
+"""ATC cutting planning app. Runs on the server in its container (Dockerfile); for development: python app.py.
+Stdlib web server (127.0.0.1 by default; ATC_HOST in the container). Reads the library; calls the existing build scripts; never edits
 library CSVs or scripts."""
 import atexit, json, mimetypes, os, sys, threading, traceback, urllib.parse, urllib.request, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler

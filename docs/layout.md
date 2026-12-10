@@ -9,7 +9,7 @@
   `app/loading.tsx` paints a skeleton the instant a tab is clicked while the page streams in.
 - `app/*` — pages + server actions.
   `components/*` — shared UI + client widgets.
-  A large screen keeps its own pieces in files beside it: what both lines' Plan Tracker sheets share (`TrackerColumns.tsx`); the chat's disc, order chip and attachment (`ChatParts.tsx`).
+  A large screen keeps its own pieces in files beside it: what both lines' Plan Tracker sheets share (`TrackerColumns.tsx`).
   A form field's label over its control is `Field` in `components/primitives.tsx`.
   Figures per item that are also the list's filter are `ItemCards` / `ItemCard` in `components/ItemCards.tsx` — the Closing page's quantity per product.
 - **Column order, every table** (`components/ColumnOrder.tsx`, `components/columnOrderEngine.ts`, `lib/domain/columnOrder.ts`): drag a column head sideways to move the column, or right-click (hold, on a phone) a head for Move left / right / to the start / to the end and Reset column order;

@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { User } from "@prisma/client";
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/server/masterTracker", () => ({ getMasterTracker: vi.fn() }));
-vi.mock("@/lib/server/lvTracker", () => ({ getLvTracker: vi.fn() }));
 vi.mock("@/lib/server/line", () => ({ withLine: (_line: string, run: () => unknown) => run() }));
 import { trackerSummaryTool } from "@/lib/server/ai/tools/planning";
 import { checkToolInput } from "@/lib/server/ai/input";

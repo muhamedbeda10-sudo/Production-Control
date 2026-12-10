@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterWeeklyDays, owedOf, weeklyCellDone, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, projectMonthMos, trackerWeekNeed, weeklyNeedByMo, weeklyStageOfDept, weeklyStagesOf, type WeeklyPlanCell, type WeeklyPlanDay, type WeeklyPlanRow } from "./weeklyPlanView";
+import { filterWeeklyDays, owedOf, weeklyCellDone, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, type WeeklyPlanCell, type WeeklyPlanDay, type WeeklyPlanRow } from "./weeklyPlanView";
 
 const cell = (o: Partial<WeeklyPlanCell> = {}): WeeklyPlanCell => ({ req: 10, na: 0, osp: 0, over: 0, cut: 10, weld: 6, shb: 5, finish: 4, delivered: 0, mos: ["A"], ...o });
 const row = (bom: string, items: WeeklyPlanRow["items"], o: Partial<WeeklyPlanRow> = {}): WeeklyPlanRow => ({ bom, soi: null, description: null, urgent: false, mos: [], req: 0, items, ...o });
@@ -108,58 +108,5 @@ describe("the core frame's columns", () => {
     expect(weeklyStagesFor("CF", ["finish"])).toEqual(["shb"]);
     expect(weeklyStagesFor("CF", ["cut", "finish", "delivered"])).toEqual(["cut", "shb", "delivered"]);
     expect(weeklyStagesFor("CF", ["cut", "weld"])).toEqual(["cut", "weld"]);
-  });
-});
-
-describe("weeklyNeedByMo", () => {
-  it("adds up what each order still owes over the plan's days, on its own row or its order rows", () => {
-    const days = [
-      day("2026-10-27", [
-        row("B1", { TN: cell({ req: 10, cut: 4, mos: ["A"] }) }),
-        row("B2", { TN: cell({ req: 20, cut: 6, mos: ["B", "C"] }) }, {
-          orders: [
-            { mo: "B", urgent: false, req: 12, items: { TN: cell({ req: 12, cut: 6, mos: ["B"] }) } },
-            { mo: "C", urgent: false, req: 8, items: { TN: cell({ req: 8, cut: 0, mos: ["C"] }) } },
-          ],
-        }),
-      ]),
-      day("2026-10-28", [row("B1", { TN: cell({ req: 5, na: 1, cut: 0, mos: ["A"] }), CF: cell({ mos: ["A"] }) })]),
-    ];
-    const need = weeklyNeedByMo(days, "TN", "cut");
-    expect(Object.fromEntries(need)).toEqual({ A: 6 + 4, B: 6, C: 8 });
-    // a finished promise owes nothing
-    expect(weeklyNeedByMo(days, "CF", "cut").get("A")).toBe(0);
-  });
-});
-
-describe("projectMonthMos", () => {
-  it("lists each project's orders under every monthly plan they appear in that the week touches", () => {
-    const orders = [
-      { mo: "A", bom: "B1", months: "October 2026,November 2026", source: "October 2026" },
-      { mo: "B", bom: "B1", months: "", source: "November 2026" },
-      { mo: "C", bom: "B1", months: "September 2026", source: null },
-      { mo: "D", bom: "B9", months: "November 2026", source: null },
-    ];
-    const got = projectMonthMos(orders, new Set(["B1"]), new Set(["November 2026"]));
-    expect(Object.fromEntries(got)).toEqual({ "November 2026|B1": ["A", "B"] });
-  });
-});
-
-describe("weeklyStageOfDept", () => {
-  it("reads each tracker column at its weekly stage — the core's shot blast is its finishing", () => {
-    expect(weeklyStageOfDept("Cut", "TN")).toBe("cut");
-    expect(weeklyStageOfDept("Welding", "TN")).toBe("weld");
-    expect(weeklyStageOfDept("ShotBlast", "TN")).toBe("shb");
-    expect(weeklyStageOfDept("ShotBlast", "CF")).toBe("finish");
-    expect(weeklyStageOfDept("Painting", "TC")).toBe("finish");
-    expect(weeklyStageOfDept("Other", "TC")).toBeNull();
-  });
-});
-
-describe("trackerWeekNeed", () => {
-  it("keys what the week still asks by order, component and stage, leaving out what is done", () => {
-    const days = [day("2026-10-27", [row("B1", { TN: cell({ req: 10, cut: 4, weld: 10, shb: 10, finish: 10, delivered: 10, mos: ["A"] }) })])];
-    days[0].items = ["TN"];
-    expect(trackerWeekNeed(days)).toEqual({ "A|TN|cut": 6 });
   });
 });

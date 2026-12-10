@@ -22,6 +22,7 @@
 - **Vercel and Supabase are no longer used.** Do not look for the app, its logs or its database there; an old Vercel deployment only redirects to atc.bedaaps.tech (`proxy.ts`).
 - Deploy: a merge to `master` builds the image on GitHub Actions (`.github/workflows/deploy.yml`), Coolify pulls it from the `deploy` branch, and the container applies the migrations when it starts. Details in `DEPLOY.md`.
 - On the server: uploads live in `/app/uploads` (a persistent volume), the automations' clock is `scripts/server-clock.mjs` (`AUTOMATIONS_TICK_SECRET`), and `TRUST_PROXY=1` sits behind Traefik.
+- No local run (Beda 10-12): the app and the planner run on the server only; a developer's own database is in `DEPLOY.md`.
 - The Hostinger connector reaches the VPS (`vps_*` operations); runtime logs are in Coolify.
 - Server work (database, containers, logs) is done in the **ATC Server** Remote Control session (systemd `claude-rc` on the VPS, folder `/srv/atc-ops`), which runs on the server itself. A cloud session cannot reach the database: the session proxy blocks raw Postgres, and there is no HTTPS gateway to it.
 - The Coolify panel and n8n sit behind **Authelia** (`auth.bedaaps.tech`, password + TOTP); the panel's `/api` and `/webhooks` stay open, so the Coolify API works from a cloud session. Details in `DEPLOY.md`.
@@ -30,7 +31,7 @@
 - **Issues:** every plan, task and bug is a GitHub Issue on the Projects board **Production Control** (Backlog -> In Progress -> Review -> Done); see `docs/agents/issue-tracker.md`, labels `docs/agents/triage-labels.md`.
 - **A branch per issue**, from `dev`; the PR goes into `dev` and says `Closes #<n>`. `dev` is the default branch; merged branches are deleted by GitHub.
 - **A big feature** starts with `grill-with-docs` until it is clear, then `to-spec` makes the spec issue, then the work.
-- **Before a merge:** `npx tsc --noEmit`, `npx eslint`, `npx vitest run` (a change under `planner/` also runs `python -m pytest tests` in `planner/97_App`), then `/code-review`, then `/simplify`; a UI change also gets `a11y-enforcer` (contrast light + dark, phone + desktop) and the eye check above. Nothing runs on GitHub for `dev` (CI and the deploy build run only for `master`), so these are yours to run.
+- **Before a merge:** `npx tsc --noEmit`, `npx eslint`, `npx vitest run` (a change under `planner/` also runs, in `planner/97_App`, `python -m pytest tests`, `engine/plan_build/tests` and `engine/scheduler/tests`, as `planner-image.yml` does), then `/code-review`, then `/simplify`; a UI change also gets `a11y-enforcer` (contrast light + dark, phone + desktop) and the eye check above. Nothing runs on GitHub for `dev` (CI and the deploy build run only for `master`), so these are yours to run.
 - **Merge into `dev` yourself** once the checks pass; do not wait for Beda's approval.
 - **`master` = production.** No `dev` -> `master` PR and no merge into `master` until Beda says **"انشر"** (an open release PR re-runs CI and the planner image on every merge into `dev`). That merge moves `CHANGELOG.md`'s Unreleased items into a dated section.
 

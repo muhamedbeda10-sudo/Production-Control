@@ -24,11 +24,6 @@ export function recordingSlot(now: Date): RecordingSlot {
   return { dayISO: factoryDayISO(now) };
 }
 
-/** The day of a record that names its own day — that day; one that names none, today's. */
-export function datedSlot(dayISO: string | null | undefined, now: Date): RecordingSlot {
-  return dayISO ? { dayISO } : recordingSlot(now);
-}
-
 /** "day" / "night" / null of a stored shift — a row with none says neither. */
 export type ShiftName = "day" | "night";
 export const shiftNameOf = (shift: string | null | undefined): ShiftName | null => (shift === "S11" ? "night" : shift === "S9" ? "day" : null);

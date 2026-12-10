@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { currentPlanNo, findPlanForDate, type PlanWindow } from "./findPlan";
-import { excelSerialToDate } from "./dates";
+import { serialToUtcMs } from "./dates";
+
+const excelSerialToDate = (serial: number) => new Date(serialToUtcMs(serial));
 
 const plans: PlanWindow[] = [
   { planNo: 26, startDate: excelSerialToDate(46200) },

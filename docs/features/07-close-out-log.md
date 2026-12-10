@@ -17,7 +17,7 @@ The old app's Daily log is gone, so nothing writes a closing any more. Since 10-
 
 ## Where the rows came from (before 10-12)
 
-A row was born from a closing on the floor (`lib/server/closeoutMirror.ts`):
+A row was born from a closing on the floor (the bridge was removed with the Daily log; its code is in git history):
 - **Transformers:** a delivery recorded on Floor → Delivered, every component the core included. Painting and shot blast write no row.
 - **LV:** a painting record (an LV panel, or a meter box part).
 

@@ -56,16 +56,6 @@ export type Dept = (typeof DEPTS)[number];
  *  worklists/queues. */
 export const DELIVERED_STAGE = "Delivered" as const;
 
-/** Extra ledger stage: SHOT BLAST (SHB), its own department between Welding
- *  and Painting for every transformer component. The core (CF) is never
- *  painted, so SHB is its real final stage; every other component is shot
- *  blasted, then painted. Recorded on the Plan Tracker's SHB cells, the Shot
- *  Blast worklist and the Daily log, stored in the same ledger; chain:
- *  delivered ≤ painted ≤ SHB ≤ welded (the core: delivered ≤ SHB ≤ welded).
- *  Painting recorded before the split (migration 20261102120000) was given
- *  its shot-blast row then, so the ledger reads one way throughout. */
-export const SHOTBLAST_STAGE = "ShotBlast" as const;
-
 /** DISPLAY names only — the stored dept value stays "Cut" so every existing
  *  handover row, permission key and plan keeps working untouched. */
 export const DEPT_LABELS: Record<Dept, string> = {
@@ -129,15 +119,6 @@ export function isPaintExempt(x: string): boolean {
   return (PAINT_EXEMPT as readonly string[]).includes(x);
 }
 
-/** A record whose take-back lowers the order's own records rather than
- *  writing a negative row (lib/server/takeBack.ts), so the Close-out log rows
- *  born of it follow: a transformer component's delivery (its closing since
- *  24 Nov 2026), and its finish — painting, the core's shot blast — whose
- *  older rows on the log were born of it; an LV row's painting. */
-export function isClosingStage(dept: string, item: string): boolean {
-  return dept === finishDeptOf(item) || (dept === DELIVERED_STAGE && isItem(item));
-}
-
 /** Why a stage cannot take a component at all — the core frame is shot
  *  blasted, never painted (every component goes through shot blast). One
  *  rule for every path that records output (the tracker cells, the
@@ -185,53 +166,6 @@ export function itemApplies(item: Item, o: ItemRuleFields): boolean {
   if (item === "AR") return qualifiesAR(o.kva);
   if (item === "MB") return qualifiesMB(o.rating);
   return true;
-}
-
-/** Parse an item-list CSV (includedItems / excludedItems) into an upper-cased Set. */
-export function parseItemList(csv: string | null | undefined): Set<string> {
-  return new Set((csv ?? "").split(",").map((s) => s.trim().toUpperCase()).filter(Boolean));
-}
-/** Parse the excludedItems CSV (manual N/A list) into an upper-cased Set. */
-export const parseExcludedItems = parseItemList;
-
-/** Whether a component is ELIGIBLE for an order: by rule, or forced on by the
- *  planner (includedItems). Manual N/A is not looked at here. */
-export function itemEligible(item: Item, o: ItemRuleFields): boolean {
-  return itemApplies(item, o) || parseItemList(o.includedItems).has(item);
-}
-
-/** The components an order actually needs: eligible minus manual N/A. The
- *  single source of truth for "which items does this order have". */
-export function applicableItems(o: ItemRuleFields): Item[] {
-  const excluded = parseItemList(o.excludedItems);
-  return ITEMS.filter((it) => itemEligible(it, o) && !excluded.has(it));
-}
-
-/** The planner ticked these components as needed; the rest are not. Turns the
- *  six ticks into the two override lists the order stores: forced on where the
- *  rule says no, N/A where the rule says yes. Nothing is stored for a tick
- *  that agrees with the rule, so a rule change later still shows through. */
-export function itemOverrides(o: ItemRuleFields, needed: readonly string[]): { includedItems: string | null; excludedItems: string | null } {
-  const want = new Set(needed.map((s) => s.trim().toUpperCase()));
-  const included = ITEMS.filter((it) => want.has(it) && !itemApplies(it, o));
-  const excluded = ITEMS.filter((it) => !want.has(it) && itemApplies(it, o));
-  return { includedItems: included.length ? included.join(",") : null, excludedItems: excluded.length ? excluded.join(",") : null };
-}
-
-/** Outsourced (OSP) quantity for a component. Only the four base components have
- *  OSP columns on MasterOrder; AR/MB are always made in-house → 0. */
-export function ospOf(
-  o: { ospCF?: number | null; ospTC?: number | null; ospTN?: number | null; ospCB?: number | null },
-  item: Item,
-): number {
-  // a count below zero is a typo in the sheet, never pieces made here
-  switch (item) {
-    case "CF": return Math.max(0, o.ospCF ?? 0);
-    case "TC": return Math.max(0, o.ospTC ?? 0);
-    case "TN": return Math.max(0, o.ospTN ?? 0);
-    case "CB": return Math.max(0, o.ospCB ?? 0);
-    default: return 0; // AR, MB — no OSP
-  }
 }
 
 /** Defaults matching Lists!J2:J5. */
