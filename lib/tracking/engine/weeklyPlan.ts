@@ -3,25 +3,20 @@
 // the plan month) (H5 S2).
 import { num0, blank, eq, isNum, lc, str, ceil, type Cell } from "./values";
 import { workdayIntl, ymd } from "./dates";
-
 import { balParse, moKey } from "./inputs/text";
-
-import type { OrderStage, Order, WeekMO, WeekMissing, SetField } from "./types";
-
+import type { OrderStage, Order, WeekMO, WeekMissing, UnitField, ReportDay } from "./types";
 import type { InputRecords, FgTransfer, MoFollowUp } from "./inputs/tables";
 
-export interface WeeklyPlanOfDeps {
+export interface WeeklyPlanOfDeps extends ReportDay {
   I: InputRecords;
-  RD: number;
   calcByKey: Record<string, OrderStage[]>;
   compAch: (o: Order) => number;
   fgt: FgTransfer[];
   fgtOut: [Cell, Cell, string][];
-  minifs: (key: Cell, stage: string, f: SetField) => number;
+  minifs: (key: Cell, stage: string, f: UnitField) => number;
   mof: MoFollowUp[];
   mofOut: [Cell, string][];
   orders: Order[];
-  rdNum: boolean;
   target: (line: Cell) => Cell | null;
   weekend: Cell;
 }
@@ -130,7 +125,7 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
     // Delayed only when the weekly plan says so (Beda 07-12 09:24 / 11:22): TX = the weekly sheet in force (above); an MO that is
     // not in it is never delayed; LV / MB = their plan's month (end of month).
     const late = o.tab === 'TX' ? !!(o.week && rdNum && isNum(o.week.due) && RD > o.week.due && o.week.short) : (isNum(o.dueDate) && rdNum && RD > o.dueDate && o.done < o.plannedQty);
-    const doneAll = o.tab === 'TX' ? minifs(o.key, 'Delivery', 'setsDayEnd') >= o.plannedQty : o.done >= o.plannedQty; // Beda 05-12 14:17: supplied (TX) / fully made (LV, MB) = finished
+    const doneAll = o.tab === 'TX' ? minifs(o.key, 'Delivery', 'unitsDayEnd') >= o.plannedQty : o.done >= o.plannedQty; // Beda 05-12 14:17: supplied (TX) / fully made (LV, MB) = finished
     o.status = o.plannedQty === 0 ? '' : ((o.fgToTransfer === 0 || doneAll) ? 'Completed' : ((late && !dupMO && o.planStatus !== 'Finished') ? 'Delayed' : 'In Progress'));
     if (o.status === 'Delayed' && mk0 !== '') moSeen[mk0] = 1;
     const bg = o.plannedQty === 0 ? '' : compAch(o);

@@ -1,34 +1,27 @@
 // Paper gaps of the report day: papers expected against papers recorded, units supplied with no painting record, stages
 // recorded below a later stage, what each inferring rule added (Rescue plan v1 S3; H5 S2).
+import type { LogView, Bucket, BucketState, OrderStage, Order, Sums, AttSlot, GapsRaw, CutBent, Shift, ReportDay } from "../types";
 import { N, blank, eq, isNum, lc, padRow, stableSort, str, trimS, fmtInt, type Cell, type Grid } from "../values";
 import { DWD, fmtDM, fmtDMY, isOff, ymd } from "../dates";
 import { TRACK_START } from "../layout";
-
 import { deptOf, stageDept, txFinish } from "../stages";
+import type { InputRecords, ListsRow } from "../inputs/tables";
 
-import type { Bucket, BucketState, OrderStage, Order, Sums, AttSlot, GapsRaw, CutBent } from "../types";
-
-import type { InputRecords, ProductionRecord, ListsRow } from "../inputs/tables";
-
-export interface GapsDeps {
+export interface GapsReportDeps extends ReportDay, Pick<LogView, 'log' | 'logIJ'> {
   I: InputRecords;
-  RD: number;
-  SHF: "" | "Night" | "Day";
+  SHF: Shift;
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
   calc: OrderStage[];
   calcByKey: Record<string, OrderStage[]>;
   cutAsBent: Record<string, CutBent>;
   fgBom: (o: Order) => string;
   lists: ListsRow[];
-  log: ProductionRecord[];
-  logIJ: [string, Cell, ...string[]][];
   orders: Order[];
-  rdNum: boolean;
   rollGrp: Record<string, OrderStage[]>;
   weekend: Cell;
 }
 
-export function gapsReport(ctx: GapsDeps) {
+export function gapsReport(ctx: GapsReportDeps) {
   const { I, RD, SHF, bucketState, calcByKey, cutAsBent, fgBom, lists, log, logIJ, orders, rdNum, rollGrp, weekend, calc } = ctx;
 
   // ---------- Paper gaps (Rescue plan v1, S3; Beda's cards 07-12 17:21, 17:23 and 17:31) ----------
@@ -140,8 +133,8 @@ export function gapsReport(ctx: GapsDeps) {
       const g = cutAsBent[z];
       addFill(cut, [S0, S1, S2].map(function (s) {
         function cum(l: [number, number][]) { return l.reduce(function (t, x) { return t + (x[0] <= s ? x[1] : 0); }, 0); }
-        function sets(l: Bucket[]) { return l.reduce(function (t: number, b: Bucket) { return t + bucketState(b, s).sets; }, 0); }
-        return pos(cum(g.c) + sets(g.cb) - cum(g.b) - sets(g.bb));
+        function unitsIn(l: Bucket[]) { return l.reduce(function (t: number, b: Bucket) { return t + bucketState(b, s).units; }, 0); }
+        return pos(cum(g.c) + unitsIn(g.cb) - cum(g.b) - unitsIn(g.bb));
       }));
     });
     calc.forEach(function (c) {

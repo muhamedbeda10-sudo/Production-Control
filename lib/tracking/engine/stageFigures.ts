@@ -2,21 +2,15 @@
 // (RULE 3), pieces done with the floors along the route (D136, D131, D148), whole units, the report day's figures (RULE 4)
 // (H5 S2).
 import { N, blank, col, eq, isNum, lc, str, floor, fmtInt, sumIf, type Cell } from "./values";
-
 import { PLAN, STAGES } from "./layout";
-
 import { mtrFill } from "./mtr";
-import { at3, bomKey, moNo, pinSum, setsOf, txFinish } from "./stages";
+import { at3, bomKey, moNo, pinSum, fillUnits, txFinish } from "./stages";
+import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, UnitField, SomeCuts, Cuts, LogView } from "./types";
+import { notPlacedOf } from "./placement";
+import { openWorkOf } from "./openWork";
+import { achievementOf } from "./achievement";
 
-import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, SetField, SomeCuts, Cuts, LogExtra } from "./types";
-
-import { notPlaced } from "./placement";
-import { openWork } from "./openWork";
-import { achievementRules } from "./achievement";
-
-import type { ProductionRecord } from "./inputs/tables";
-
-export interface StageFiguresOfDeps {
+export interface StageFiguresOfDeps extends LogView {
   PCS_ONLY: string;
   allocZ: (list: OrderStage[], total: number, cuts: CutKey[], spill?: Sums | null, pmM?: SomeCuts, pmB?: SomeCuts, pmZ?: SomeCuts, capOf?: (c: OrderStage) => number) => number[];
   bpB: Cuts;
@@ -26,9 +20,6 @@ export interface StageFiguresOfDeps {
   calc: OrderStage[];
   eff: Effect[];
   isOk: (i: number) => boolean;
-  log: ProductionRecord[];
-  logIJ: [string, Cell, ...string[]][];
-  logX: LogExtra[];
   mtrBefore: Sums;
   mtrPre: Sums;
   mtrPreM: Sums;
@@ -85,7 +76,7 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
   // Placed on MO (Beda 05-12 19:05): the MO(s) each Log row's qty landed on, in allocZ's order (MO pin, BoM pin,
   // then oldest MO first), rows by date, Day before Night. Column E stays the user's pin; this is output only.
   const placedRow: (Placed | null)[] = log.map(function () { return null; }); // per Log row: { o: MO labels, m: qty per MO, un: qty not placed, ko: [[order, qty]] }
-  const { notPlacedWhy } = notPlaced({ byZ, log, logX, placedRow });
+  const { notPlacedWhy } = notPlacedOf({ byZ, log, logX, placedRow });
   const pendO: (Order | null)[] = log.map(function () { return null; }); // per part Log row whose unit is not complete yet: the order the next unit goes to (Details)
   (function () {
     const got = placedRow, byZe: Record<string, Effect[]> = {};
@@ -161,11 +152,11 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
     // date; QE / RE = Q / R with part-level work as the day's own units; PM before the report month
     c.pcsOpening = Math.max(c.opening, N(c.mtrPreTracking));
     c.pcsDayStart = c.opening + c.placedBefore; c.pcsDayShift = c.opening + c.placedDayShift; c.pcsDayEnd = c.opening + c.placedDay; c.pcsToDate = c.opening + c.placedAll;
-    c.pcsDayShiftUnits = c.pcsDayShiftRec = c.opening + c.placedDayShiftUnits; c.pcsDayEndUnits = c.pcsDayEndRec = c.opening + c.placedDayUnits; c.pcsMonthStart = c.opening + (c.placedBeforeMonth || 0); // QF / RF: by record (RULE 4), see the roll-back
+    c.pcsDayShiftInclParts = c.pcsDayShiftRec = c.opening + c.placedDayShiftUnits; c.pcsDayEndInclParts = c.pcsDayEndRec = c.opening + c.placedDayUnits; c.pcsMonthStart = c.opening + (c.placedBeforeMonth || 0); // QF / RF: by record (RULE 4), see the roll-back
     c.todayDayShift = c.placedDayShiftUnits - c.placedBefore; c.todayNightShift = c.placedDayUnits - c.placedDayShiftUnits; c.todayPieces = c.placedDayUnits - c.placedBefore; // report day = the day's own units (Beda 06-12)
     if (c.bendPapers) { // a TX Bending row: never less than its bending papers show (D152); Cutting follows in the roll-back
       (['pcsDayStart', 'pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsMonthStart'] satisfies (keyof BendFloor)[]).forEach(function (f) { c[f] = Math.max(c[f], c.bendPapers![f]); });
-      c.pcsDayShiftUnits = Math.max(c.pcsDayShiftUnits, c.bendPapers.pcsDayShift); c.pcsDayEndUnits = Math.max(c.pcsDayEndUnits, c.bendPapers.pcsDayEnd);
+      c.pcsDayShiftInclParts = Math.max(c.pcsDayShiftInclParts, c.bendPapers.pcsDayShift); c.pcsDayEndInclParts = Math.max(c.pcsDayEndInclParts, c.bendPapers.pcsDayEnd);
       c.pcsDayShiftRec = Math.max(c.pcsDayShiftRec, c.bendPapers.pcsDayStart); c.pcsDayEndRec = Math.max(c.pcsDayEndRec, c.bendPapers.pcsDayStart); // by record (RULE 4): the bending papers of the day are no production of the day, as the MTR of the day is not
     }
     // Paper gaps only (no plan, tile or report reads these): P0 / R0 = P / R with the MTR as it stood before tracking
@@ -176,8 +167,8 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
     c.pcsDayStartPreMtr = c.pcsDayStart; c.pcsDayEndPreMtr = c.pcsDayEnd; c.mtrOnlyOpening = c.mtrOnlyDayEnd = 0; c.recordedTrio = [c.opening, c.pcsDayStart, c.pcsDayEnd];
   });
   calc.forEach(function (c) {
-    if (c.mtrKey === '') { c.setsSupplied = c.setsSuppliedBefore = ''; return; }
-    c.setsSupplied = blank(c.perUnit) ? '' : floor(N(c.mtrToDay) / N(c.perUnit)); c.setsSuppliedBefore = blank(c.perUnit) ? '' : floor(N(c.mtrBeforeDay) / N(c.perUnit));
+    if (c.mtrKey === '') { c.unitsSupplied = c.unitsSuppliedBefore = ''; return; }
+    c.unitsSupplied = blank(c.perUnit) ? '' : floor(N(c.mtrToDay) / N(c.perUnit)); c.unitsSuppliedBefore = blank(c.perUnit) ? '' : floor(N(c.mtrBeforeDay) / N(c.perUnit));
     // TODAY Delivery per MO = MTR supplied on the report day (Beda 05-12 18:34); MTR has no shift: whole day in every shift view
     const dl = Math.max(0, N(c.mtrToDay) - N(c.mtrBeforeDay)); if (dl > 0) { c.todayDayShift = Math.max(c.todayDayShift, dl); c.todayNightShift = Math.max(c.todayNightShift, dl); c.todayPieces = Math.max(c.todayPieces, dl); }
   });
@@ -187,26 +178,26 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
   // start of the report day, the end of its day shift, its end and to date are all rolled back the same way, so
   //   Done at the day's start + Finished on the day = Done at the day's end, and a day starts where the day before ended.
   // RULE 4 (Beda's card 07-12 13:56): the production of a day counts by RECORD only. QF / RF = the day's Log on top of
-  // what was known at its start (the MTR to the day BEFORE as floor): X1 / Y1 = the sets after the day shift / at the end
+  // what was known at its start (the MTR to the day BEFORE as floor): X1 / Y1 = the units after the day shift / at the end
   // of the day by record. A unit known complete only because the MTR of that day shows it supplied is not production of
   // the day: it is 'supplied, no painting record' (Y0 - Y1) and stays in Done. So, per MO, line and scope:
   //   Done at the day's start + Finished by record + Supplied without record = Done at the day's end.
   // Today's pieces (S, T, U) stay as recorded.
-  const DONE_F: DoneField[] = ['pcsOpening', 'pcsDayStart', 'pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsDayShiftUnits', 'pcsDayEndUnits', 'pcsDayShiftRec', 'pcsDayEndRec', 'pcsMonthStart', 'pcsDayStartPreMtr', 'pcsDayEndPreMtr', 'mtrOnlyOpening', 'mtrOnlyDayEnd'];
+  const DONE_F: DoneField[] = ['pcsOpening', 'pcsDayStart', 'pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsDayShiftInclParts', 'pcsDayEndInclParts', 'pcsDayShiftRec', 'pcsDayEndRec', 'pcsMonthStart', 'pcsDayStartPreMtr', 'pcsDayEndPreMtr', 'mtrOnlyOpening', 'mtrOnlyDayEnd'];
   function lift3(c: OrderStage, was: Trio): Trio { const now = at3(c); return [now[0] - was[0], now[1] - was[1], now[2] - was[2]]; } // what a rule added to them
   Object.keys(rollGrp).forEach(function (k) {
     const m = {} as Record<DoneField, number>; DONE_F.forEach(function (f) { m[f] = 0; });
     rollGrp[k].forEach(function (c) { // last stage first
-      if (c.mtrKey !== '' && isNum(c.mtrToDay)) { (['pcsDayStart', 'pcsDayShiftRec', 'pcsDayEndRec'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrBeforeDay)); }); (['pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsDayShiftUnits', 'pcsDayEndUnits'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrToDay)); }); c.pcsMonthStart = Math.max(c.pcsMonthStart, N(c.mtrBeforeMonth));
+      if (c.mtrKey !== '' && isNum(c.mtrToDay)) { (['pcsDayStart', 'pcsDayShiftRec', 'pcsDayEndRec'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrBeforeDay)); }); (['pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsDayShiftInclParts', 'pcsDayEndInclParts'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrToDay)); }); c.pcsMonthStart = Math.max(c.pcsMonthStart, N(c.mtrBeforeMonth));
         (['pcsDayStartPreMtr', 'pcsDayEndPreMtr', 'mtrOnlyOpening'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrPreTracking)); }); c.mtrOnlyDayEnd = Math.max(c.mtrOnlyDayEnd, N(c.mtrToDay)); }
       DONE_F.forEach(function (f) { c[f] = Math.max(c[f], Math.min(m[f], c.qty)); m[f] = Math.max(m[f], c[f]); });
-      setsOf(c);
+      fillUnits(c);
       c.flooredTrio = at3(c); c.flooredPreMtrTrio = [c.pcsOpening, c.pcsDayStartPreMtr, c.pcsDayEndPreMtr]; // after the floors: with the MTR to date / with the MTR before tracking only
     });
   });
   // TX fins (Beda 07-12 13:01, card 'tank painted = its fins are welded'): Fins welding of an MO = max(recorded, Tank
   // painted), also when the Fins cell of the plan was never filled. The same roll-back idea (a later stage done means the
-  // earlier one is done, 05-12 14:17) across Tank -> Fins. Nobody records fins, so the day's own sets (W0, X0, Y0) and the
+  // earlier one is done, 05-12 14:17) across Tank -> Fins. Nobody records fins, so the day's own units (W0, X0, Y0) and the
   // month's start follow the tank as well, else a unit with a blank Fins cell would never count as finished on a day.
   (function () {
     const tankP: Record<string, OrderStage> = {}; calc.forEach(function (c) { if (c.order.tab === 'TX' && eq(c.stage, 'Painting') && eq(c.part, 'Tank')) tankP[lc(c.moKey)] = c; });
@@ -214,23 +205,23 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
       const t = c.order.tab === 'TX' && eq(c.stage, 'Welding') && eq(c.part, 'Fins') ? tankP[lc(c.moKey)] : null; if (!t) return;
       const was = at3(c);
       DONE_F.forEach(function (f) { c[f] = Math.max(c[f], Math.min(t![f], c.qty)); });
-      setsOf(c);
+      fillUnits(c);
       c.finsLift = lift3(c, was); // what the tank added to the fins (Paper gaps)
     });
   })();
   txTwins(function (b, c) { // done to date: never less bent than cut (D105, D148)
     const was = at3(b);
     DONE_F.forEach(function (f) { b[f] = Math.max(b[f], c[f]); });
-    setsOf(b);
+    fillUnits(b);
     b.bendLift = lift3(b, was); // what cutting added to bending after the floors (Paper gaps)
   });
   const calcByKey: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (calcByKey[lc(c.moKey)] = calcByKey[lc(c.moKey)] || []).push(c); });
-  const { openOf } = openWork({ calcByKey });
+  const { openOf } = openWorkOf({ calcByKey });
   // A component counts at a stage only when its plan has that stage and the stage is not past its finishing stage
   // (Core Frame ends at Welding: nothing of it is recorded in Painting). Delivery always counts: the MTR supplies it.
   const combos: Record<string, 1> = {}; calc.forEach(function (c) { if (!blank(c.line)) combos[lc(c.line + '|' + c.stage + '|' + c.part)] = 1; });
   function stageOn(l: Cell, s: Cell, p: Cell) { return !!combos[lc(l + '|' + s + '|' + p)] && !(eq(l, 'TX') && eq(s, 'Painting') && txFinish(p) === 'Welding'); }
-  function txDone(key: Cell, f: SetField) { // MIN over the MO's components at their finishing stage; blanks ignored; none -> 0
+  function txDone(key: Cell, f: UnitField) { // MIN over the MO's components at their finishing stage; blanks ignored; none -> 0
     let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.stage, txFinish(c.part)) && isNum(v)) m = m === null ? v : Math.min(m, v); });
     return m === null ? 0 : m;
   }
@@ -240,8 +231,8 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
   // are one step, bending being the cutting figure; Core Frame and Fins end at Welding). Delivery is not a making stage;
   // a stage the part never passes or a part the model lacks has no Calc row (filtered above). Was: the finishing stage only.
   const ACH_STAGES = ['Cutting', 'Bending', 'Welding', 'Painting'];
-  const { compAch } = achievementRules({ ACH_STAGES, calcByKey });
-  function minifs(key: Cell, stage: string, f: SetField) { // MINIFS(Calc!f, A=key, F=stage); blanks ignored; none -> 0
+  const { compAch } = achievementOf({ ACH_STAGES, calcByKey });
+  function minifs(key: Cell, stage: string, f: UnitField) { // MINIFS(Calc!f, A=key, F=stage); blanks ignored; none -> 0
     let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.stage, stage) && isNum(v) && stageOn(c.line, stage, c.part)) m = m === null ? v : Math.min(m, v); });
     return m === null ? 0 : m;
   }

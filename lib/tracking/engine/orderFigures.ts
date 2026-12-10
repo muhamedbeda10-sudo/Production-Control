@@ -3,19 +3,16 @@
 import { N, blank, col, eq, isNum, lc, str, trimS, type Cell } from "./values";
 import { eomonth, monthValue } from "./dates";
 import { PLAN } from "./layout";
-
-
-import type { OrderStage, Order, SetField } from "./types";
-
+import type { OrderStage, Order, UnitField } from "./types";
 import type { InputRecords, ListsRow } from "./inputs/tables";
 
 export interface OrderFiguresOfDeps {
   I: InputRecords;
   calcByKey: Record<string, OrderStage[]>;
   lists: ListsRow[];
-  minifs: (key: Cell, stage: string, f: SetField) => number;
+  minifs: (key: Cell, stage: string, f: UnitField) => number;
   orders: Order[];
-  txDone: (key: Cell, f: SetField) => number;
+  txDone: (key: Cell, f: UnitField) => number;
   txStatus: Record<number, string>;
 }
 
@@ -54,10 +51,10 @@ export function orderFiguresOf(ctx: OrderFiguresOfDeps) {
     // AMo = whole units completed in the report month through the report day, as recorded like today's AX / AY (Sheet 2).
     // A unit is done when every component is finished (Beda 05-12 17:18): painted; Core Frame at Welding (its shot blast
     // is not recorded) and Fins at Welding (their last plan stage); Mono Frame / Drain Valve left out. Later stages roll back.
-    function mk(f: SetField) { return o.tab === 'TX' ? txDone(o.key, f) : minifs(o.key, 'Painting', f); }
-    o.doneAtOpening = mk('setsOpening'); o.doneAtDayStart = mk('setsDayStart'); o.done = mk('setsDayEnd'); o.doneThisMonth = mk('setsDayEndUnits') - mk('setsMonthStart'); o.finishedDayShift = mk('setsDayShiftRec') - mk('setsDayStartUnits'); o.finishedNightShift = mk('setsDayEndRec') - mk('setsDayShiftRec'); o.finishedOnDay = o.finishedDayShift + o.finishedNightShift; o.suppliedNoRecord = mk('setsDayEndUnits') - mk('setsDayEndRec'); o.doneBySupplyOnly = Math.max(0, o.done - mk('setsDayEndPreMtr')); o.openingOverSupply = [Math.max(0, o.doneAtOpening - mk('setsMtrOnlyOpening')), Math.max(0, o.doneAtOpening - mk('setsMtrOnlyDayEnd'))]; // AW0 opening, AWs start of the report day, AW its end; AX / AY = finished by record in its day / night shift; AZm = supplied that day with no record (RULE 4). Paper gaps only: AZc = units in Done at the day's end that the papers since tracking do not show (the MTR to date made them complete); AZo = opening units the MTR supply alone does not confirm [before tracking, through the report day]
+    function mk(f: UnitField) { return o.tab === 'TX' ? txDone(o.key, f) : minifs(o.key, 'Painting', f); }
+    o.doneAtOpening = mk('unitsOpening'); o.doneAtDayStart = mk('unitsDayStart'); o.done = mk('unitsDayEnd'); o.doneThisMonth = mk('unitsDayEndInclParts') - mk('unitsMonthStart'); o.finishedDayShift = mk('unitsDayShiftRec') - mk('unitsDayStartInclParts'); o.finishedNightShift = mk('unitsDayEndRec') - mk('unitsDayShiftRec'); o.finishedOnDay = o.finishedDayShift + o.finishedNightShift; o.suppliedNoRecord = mk('unitsDayEndInclParts') - mk('unitsDayEndRec'); o.doneBySupplyOnly = Math.max(0, o.done - mk('unitsDayEndPreMtr')); o.openingOverSupply = [Math.max(0, o.doneAtOpening - mk('unitsMtrOnlyOpening')), Math.max(0, o.doneAtOpening - mk('unitsMtrOnlyDayEnd'))]; // AW0 opening, AWs start of the report day, AW its end; AX / AY = finished by record in its day / night shift; AZm = supplied that day with no record (RULE 4). Paper gaps only: AZc = units in Done at the day's end that the papers since tracking do not show (the MTR to date made them complete); AZo = opening units the MTR supply alone does not confirm [before tracking, through the report day]
     o.area = P.area;
-    if (o.tab === 'TX') { o.deliveredOnDay = minifs(o.key, 'Delivery', 'setsSupplied') - minifs(o.key, 'Delivery', 'setsSuppliedBefore'); o.deliveredToDate = minifs(o.key, 'Delivery', 'setsSupplied'); }
+    if (o.tab === 'TX') { o.deliveredOnDay = minifs(o.key, 'Delivery', 'unitsSupplied') - minifs(o.key, 'Delivery', 'unitsSuppliedBefore'); o.deliveredToDate = minifs(o.key, 'Delivery', 'unitsSupplied'); }
     else { o.deliveredOnDay = '—'; o.deliveredToDate = '—'; } // no delivery stage for LV/MB (Beda 05-12 13:44)
     o.rank = o.seq;
     o.loosePieces = (calcByKey[lc(o.key)] || []).reduce(function (s, c) { return s + c.todayPieces; }, 0);

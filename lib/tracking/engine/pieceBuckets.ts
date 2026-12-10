@@ -1,20 +1,12 @@
 // Part-level buckets of the Log (a component recorded by Parts #): the whole units they make, slot by slot (date, Day
 // before Night), cumulative (Beda 05-12, D098, D148; H5 S2).
+import type { LogView, Bucket, BucketState } from "./types";
 import { isNum, floor } from "./values";
-
-
 import { numsOf, slotOf } from "./stages";
 
-import type { Bucket, BucketState, LogExtra } from "./types";
+export type PieceBucketsOfDeps = Pick<LogView, 'log' | 'logX'>;
 
-import type { ProductionRecord } from "./inputs/tables";
-
-export interface PieceBucketDeps {
-  log: ProductionRecord[];
-  logX: LogExtra[];
-}
-
-export function pieceBuckets(ctx: PieceBucketDeps) {
+export function pieceBucketsOf(ctx: PieceBucketsOfDeps) {
   const { log, logX } = ctx;
 
   function cumThrough(b: Bucket, maxSlot: number) { // pieces per part # through maxSlot
@@ -27,10 +19,10 @@ export function pieceBuckets(ctx: PieceBucketDeps) {
   function bucketState(b: Bucket, maxSlot: number): BucketState { // pieces per part # through maxSlot, whole units, parts still missing for the next unit
     const cum: Record<number, number> = {}, nums = numsOf(b).sort(function (a, c) { return a - c; }), all = cumThrough(b, maxSlot);
     Object.keys(all).forEach(function (k) { const n = +k; if (b.map[n]) cum[n] = all[n]; });
-    let sets = nums.reduce(function (m, n) { return Math.min(m, floor((cum[n] || 0) / b.map[n].pcs)); }, Infinity);
-    sets = nums.length ? sets : 0;
-    return { sets: sets, nums: nums, missing: nums.filter(function (n) { return floor((cum[n] || 0) / b.map[n].pcs) <= sets; }) };
+    let units = nums.reduce(function (m, n) { return Math.min(m, floor((cum[n] || 0) / b.map[n].pcs)); }, Infinity);
+    units = nums.length ? units : 0;
+    return { units, nums: nums, missing: nums.filter(function (n) { return floor((cum[n] || 0) / b.map[n].pcs) <= units; }) };
   }
-  function unitSteps(b: Bucket, f: (slot: number, units: number) => void) { let prev = 0; slotsOf(b).forEach(function (s) { const st = bucketState(b, s); b.last = st; if (st.sets !== prev) f(s, st.sets - prev); prev = st.sets; }); }
+  function unitSteps(b: Bucket, f: (slot: number, units: number) => void) { let prev = 0; slotsOf(b).forEach(function (s) { const st = bucketState(b, s); b.last = st; if (st.units !== prev) f(s, st.units - prev); prev = st.units; }); }
   return { unitSteps, bucketState, cumWin, cumThrough };
 }

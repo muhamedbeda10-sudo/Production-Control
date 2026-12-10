@@ -1,29 +1,19 @@
 // The Machine Logs tab: what each machine made on the report day, by shift, down to the part # (mgmt report 05-12; H5 S2).
 import { N, blank, col, eq, isNum, lc, str, type Cell, type Grid } from "../values";
-
 import { LINE_ORDER, MB_PRESS, PLAN, STAGE_ORDER } from "../layout";
-
 import { bandRows, byName, fgBomS } from "./format";
-import type { McRow } from "../types";
+import type { McRow, Shift, LogRow, ReportDay, LogView } from "../types";
 
-import type { LogExtra, LogRow } from "../types";
-import type { ProductionRecord } from "../inputs/tables";
-
-export interface MachineLogsOfDeps {
+export interface MachineLogsReportDeps extends ReportDay, LogView {
   PCS_ONLY: string;
-  RD: number;
-  SHF: "" | "Night" | "Day";
+  SHF: Shift;
   SHT: string;
   isOk: (i: number) => boolean;
-  log: ProductionRecord[];
-  logIJ: [string, Cell, ...string[]][];
-  logX: LogExtra[];
   partsLabel: (part: Cell, nos: number[]) => string;
   pieceWork: (r: LogRow, i: number) => boolean;
-  rdNum: boolean;
 }
 
-export function machineLogsOf(ctx: MachineLogsOfDeps) {
+export function machineLogsReport(ctx: MachineLogsReportDeps) {
   const { PCS_ONLY, RD, SHF, SHT, isOk, log, logIJ, logX, partsLabel, pieceWork, rdNum } = ctx;
   // ---------- Machine Logs (mgmt report 05-12; parts 05-12 15:01): what each machine made, by shift, down to the part # ----------
   function moOf(i: number) { const x = logX[i]; return x.order ? str(col(x.order.row, PLAN[x.order.tab].mo)) : ''; }

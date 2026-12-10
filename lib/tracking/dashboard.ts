@@ -1,7 +1,7 @@
 import type { Cell, Grid } from "./engine";
 
 // The Dashboard page (Beda 09-12 17:23: its own page, the sheet Dashboard's concept in the app's look, every figure a
-// link): the engine's dashboard numbers (the engine's buildDash raw, out.dash.raw) read into plain figures. A plan month
+// link): the engine's dashboard numbers (the engine's dashLayoutReport raw, out.dash.raw) read into plain figures. A plan month
 // picked = the plan blocks of the MOs planned in that month only (raw.byMon, D120); the report day's figures stay the day's.
 
 export type DashLine = "TX" | "LV" | "MB";

@@ -64,13 +64,13 @@ export function planCellsOf(ctx: PlanCellsOfDeps) {
   return { txStatus, planOut };
 }
 
-export interface PlanRowsOfDeps {
+export interface FillPlanRowsDeps {
   calcByKey: Record<string, OrderStage[]>;
   orders: Order[];
   planOut: Record<Line, PlanOut>;
 }
 
-export function planRowsOf(ctx: PlanRowsOfDeps) {
+export function fillPlanRows(ctx: FillPlanRowsDeps) {
   const { calcByKey, orders, planOut } = ctx;
   // Plan progress per MO row: Plan qty | Done | Remaining | Achievement, after the hidden Key column (TX: Beda 05-12 17:18;
   // MB + LV the same: Beda 07-12 12:46). sumTot = the TOT row of MB / LV: the totals, Achievement weighted by qty (= the

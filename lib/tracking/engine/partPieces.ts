@@ -2,12 +2,10 @@
 // parts, the loose pieces left over, the day's loose pieces (H5 S2).
 import { N, lc, str, type Cell, blank, col, eq, isNum, trimS } from "./values";
 import { bomKey, isNK, moNo, numsOf } from "./stages";
-import type { Bucket, OrderStage, PartsMap, Sums, Route, CalcNum, PcsGot, BucketState, LogExtra, Order, LogRow, PartsProgress } from "./types";
+import type { Bucket, OrderStage, PartsMap, Sums, Route, CalcNum, PcsGot, BucketState, Order, LogRow, PartsProgress, Shift, ReportDay, LogView } from "./types";
 import { PLAN } from "./layout";
-import type { ProductionRecord } from "./inputs/tables";
 
-export interface PiecesDoneDeps {
-  RD: number;
+export interface PiecesDoneOfDeps extends ReportDay {
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
   byZ: Record<string, OrderStage[]>;
   cumThrough: (b: Bucket, maxSlot: number) => Record<string, number>;
@@ -15,25 +13,24 @@ export interface PiecesDoneDeps {
   legKey: Record<string, boolean>;
   pBucketList: string[];
   pBuckets: Record<string, Bucket>;
-  rdNum: boolean;
   routeOf: (bk: string, part: Cell) => Route | null;
   wholeU: Record<string, [number, number][]>;
 }
 
-export function piecesDone(ctx: PiecesDoneDeps) {
+export function piecesDoneOf(ctx: PiecesDoneOfDeps) {
   const { RD, bucketState, byZ, cumThrough, cumWin, legKey, pBuckets, rdNum, routeOf, wholeU, pBucketList } = ctx;
   const nkMemo: Record<number, Sums> = {}; // not-key pieces used per END slot, once per run
 
   // Pieces beside the units (Beda 08-12 16:54, D198): counted the way the units are. Only the parts that make a unit
   // (numsOf: key parts; a part # the model's map lacks still counts unless it is a secondary part on every other model of the line, D200) count, and the units finished up to the end of the shift use the oldest pieces first (cumulative
-  // sets, D106); the pieces shown = per part, the shift's own pieces still loose at its end:
+  // units, D106); the pieces shown = per part, the shift's own pieces still loose at its end:
   // min(pieces recorded in the shift, pieces through the shift - whole units x pcs per unit). Supersedes D091 dayOwn.
   function dayLoose(b: Bucket, shift: string): [number, number][] {
     if (!rdNum) return [];
     const lo = shift === 'Night' ? RD * 2 : RD * 2 - 1, hi = shift === 'Day' ? RD * 2 : RD * 2 + 1;
-    const nums = numsOf(b), win = cumWin(b, lo, hi), all = cumThrough(b, hi), sets = bucketState(b, hi).sets;
+    const nums = numsOf(b), win = cumWin(b, lo, hi), all = cumThrough(b, hi), whole = bucketState(b, hi).units;
     return Object.keys(win).map(Number).sort(function (a, c) { return a - c; }).map(function (n): [number, number] {
-      if (nums.indexOf(n) >= 0) return [n, Math.max(0, Math.min(win[n], (all[n] || 0) - sets * b.map[n].pcs))];
+      if (nums.indexOf(n) >= 0) return [n, Math.max(0, Math.min(win[n], (all[n] || 0) - whole * b.map[n].pcs))];
       return [n, b.map[n] || legKey[lc(b.line + '|' + b.part + '|' + n)] === false ? 0 : win[n]]; // a secondary part of the map: not a unit's part, not counted; a part # the model's map lacks: all its pieces, unless that part # is secondary on every model of the line (D200)
     }).filter(function (x) { return x[1] > 0; });
   }
@@ -96,7 +93,7 @@ export function piecesDone(ctx: PiecesDoneDeps) {
       const b = pBuckets[bk]; if (b.mirror || bk.indexOf('NM|') === 0) return;
       const st = bucketState(b, END), cum = cumThrough(b, END), loose: Record<string, number> = {};
       let any = 0;
-      Object.keys(b.map).forEach(function (n) { const q = (cum[n] || 0) - st.sets * b.map[n].pcs; if (q > 0) { loose[n] = q; any += q; } });
+      Object.keys(b.map).forEach(function (n) { const q = (cum[n] || 0) - st.units * b.map[n].pcs; if (q > 0) { loose[n] = q; any += q; } });
       if (!any) return;
       const list = pcsList(b);
       Object.keys(loose).forEach(function (n) {
@@ -114,25 +111,20 @@ export function piecesDone(ctx: PiecesDoneDeps) {
   return { dayLoose, pcsDone, pcsGot };
 }
 
-export interface DayPiecesDeps {
-  RD: number;
-  SHF: "" | "Night" | "Day";
+export interface DayPiecesOfDeps extends ReportDay, LogView {
+  SHF: Shift;
   SHI: number[];
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
   calcByKey: Record<string, OrderStage[]>;
   dayLoose: (b: Bucket, shift: string) => [number, number][];
   doneIn: (b: Bucket, shift: string) => number;
   legName: Record<string, string>;
-  log: ProductionRecord[];
-  logIJ: [string, Cell, ...string[]][];
-  logX: LogExtra[];
   orders: Order[];
   pBucketList: string[];
   pBuckets: Record<string, Bucket>;
-  rdNum: boolean;
 }
 
-export function dayPieces(ctx: DayPiecesDeps) {
+export function dayPiecesOf(ctx: DayPiecesOfDeps) {
   const { RD, SHF, SHI, bucketState, calcByKey, dayLoose, doneIn, legName, log, logIJ, logX, orders, pBucketList, pBuckets, rdNum } = ctx;
   let ppMemo: PartsProgress[] | null = null, pieceMO: Record<string, true> | null = null, pieceLeft: Record<string, PartsProgress['left']> = {}; // one run's memos: the part-level buckets worked on the day, the MOs with loose pieces of the day and their pieces per MO | stage | part
 
@@ -149,7 +141,7 @@ export function dayPieces(ctx: DayPiecesDeps) {
       const st = bucketState(b, RD * 2 + 1);
       const own = { units: doneIn(b, SHF || ''), left: dayLoose(b, SHF || '') }; const lp = own.left.reduce(function (t, x) { return t + x[1]; }, 0);
       const raw = own.left.map(function (x) { return { q: x[1], nm: b.conv ? str(b.part) : 'Part ' + x[0] + (legName[lc(str(b.part) + '|' + x[0])] ? ' ' + legName[lc(str(b.part) + '|' + x[0])].replace(/\s*\([^)]*\)/g, '') : '') }; }); // short name: no '(HV / LV)' notes
-      out.push({ bk: bk, line: b.line, fg: b.fg, key: b.pinMO, model: b.model, ref: b.pinMO ? 'MO ' + b.ref.replace(/^.*MO\//i, '') : b.model, part: b.part, stage: b.stage, nos: nos, q: q, sets: st.sets, missing: st.missing, of: st.nums.length, units: own.units, leftPcs: lp, left: raw });
+      out.push({ bk: bk, line: b.line, fg: b.fg, key: b.pinMO, model: b.model, ref: b.pinMO ? 'MO ' + b.ref.replace(/^.*MO\//i, '') : b.model, part: b.part, stage: b.stage, nos: nos, q: q, unitsCum: st.units, missing: st.missing, of: st.nums.length, units: own.units, leftPcs: lp, left: raw });
     });
     return out;
   }

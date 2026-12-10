@@ -2,28 +2,21 @@
 // effects on the MO stages (TX bending = cutting, D148; tank painted = fins welded, D131), part-level buckets for records
 // of some parts only (D098), and the review text of each record (H5 S2).
 import { blank, col, eq, isNum, lc, stableSort, str, trimS, type Cell } from "./values";
-
 import { MB_PRESS, PLAN, SHOT, isWStep, type Line } from "./layout";
 import { productionRecords } from "./inputs/tables";
 import { moKey, partNos } from "./inputs/text";
-
 import { slotOf } from "./stages";
-
 import { keysOf } from "./report/format";
-import type { Bucket, Effect, LogExtra, Order, PartsMap, TrackInputs, LogRow, CutBent } from "./types";
-
-import { pieceBuckets } from "./pieceBuckets";
-
+import type { Bucket, Effect, LogExtra, Order, PartsMap, TrackInputs, LogRow, CutBent, ReportDay } from "./types";
+import { pieceBucketsOf } from "./pieceBuckets";
 import type { InputRecords } from "./inputs/tables";
 
-export interface LogRecordsOfDeps {
+export interface LogRecordsOfDeps extends ReportDay {
   I: InputRecords;
-  RD: number;
   fgTab: Record<Line, Record<string, Cell>>;
   inp: TrackInputs;
   lvParts: Record<string, 1>;
   orders: Order[];
-  rdNum: boolean;
   txParts: Record<string, 1>;
 }
 
@@ -67,7 +60,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   const wholeU: Record<string, [number, number][]> = {}; // whole units per part-level bucket, filled with the stage figures
 
   const log: LogRow[] = productionRecords(inp.log), logIJ: [string, Cell, ...string[]][] = [], logX: LogExtra[] = [];
-  const { unitSteps, bucketState, cumWin, cumThrough } = pieceBuckets({ log, logX });
+  const { unitSteps, bucketState, cumWin, cumThrough } = pieceBucketsOf({ log, logX });
   let eff: Effect[] = [];
   const pBuckets: Record<string, Bucket> = {};
   let pBucketList: string[] = [];
@@ -156,7 +149,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   function doneIn(b: Bucket, shift: string) {
     if (!rdNum) return 0;
     const lo = shift === 'Night' ? RD * 2 : RD * 2 - 1, hi = shift === 'Day' ? RD * 2 : RD * 2 + 1;
-    return Math.max(0, bucketState(b, hi).sets - bucketState(b, lo).sets);
+    return Math.max(0, bucketState(b, hi).units - bucketState(b, lo).units);
   } // the whole units a bucket completes, slot by slot
   pBucketList.forEach(function (bk) {
     const b = pBuckets[bk];

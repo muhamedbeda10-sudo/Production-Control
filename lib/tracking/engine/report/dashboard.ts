@@ -1,23 +1,19 @@
 // The Dashboard's figures of a day: per product line, the plan as it stands, the departments and their attendance, the
-// component progress, the fixed blocks (H5 S2; buildDash lays them out).
+// component progress, the fixed blocks (H5 S2; dashLayoutReport lays them out).
 import { N, blank, eq, isNum, lc, stableSort, str, trimS, fmtInt, type Cell, type Grid, type Row } from "../values";
 import { fmtDM } from "../dates";
 import { LVP, MBP, MB_PRESS, SHOT, STAGES, STAGES4, TXP } from "../layout";
-
-
 import { bandPQ, bandRows, onLine, pcsCell, pctTxt, DASH_DEL, DONE_W, dashPad } from "./format";
-import type { OrderStage, LogExtra, Order, Sums, Rows, SetField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress } from "../types";
+import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift, ReportDay, LogView } from "../types";
+import type { InputRecords } from "../inputs/tables";
 
-import type { InputRecords, ProductionRecord } from "../inputs/tables";
-
-export interface DashboardDeps {
+export interface DashboardReportDeps extends ReportDay, LogView {
   HEAD6: string[];
   I: InputRecords;
   LN3: [string, string[]][];
   MB_CUT_PCS: Record<string, number>;
   readonly MSCOPE: MonthScope | null;
-  RD: number;
-  SHF: "" | "Night" | "Day";
+  SHF: Shift;
   SHORT: Record<string, string>;
   SHT: string;
   TF: CalcNum;
@@ -33,10 +29,7 @@ export interface DashboardDeps {
   inScope: (o: Order) => boolean;
   isOk: (i: number) => boolean;
   lineShift: (l: string, s: string, p: string, shift: string) => number;
-  log: ProductionRecord[];
-  logIJ: [string, Cell, ...string[]][];
-  logX: LogExtra[];
-  minifs: (key: Cell, stage: string, f: SetField) => number;
+  minifs: (key: Cell, stage: string, f: UnitField) => number;
   mkF: keyof Order;
   moHead: (o: Order) => [number, number, Cell];
   mtrMap: Record<string, Cell>;
@@ -47,7 +40,6 @@ export interface DashboardDeps {
   pcsLink: (v: Cell, line: Cell, stage: Cell, part: Cell, moKey?: Cell) => Cell;
   piecesOn: { (o: Order): boolean; (o: Order, s: Cell, p: Cell): PartsProgress["left"] | undefined; };
   qSh: (q: number[]) => number;
-  rdNum: boolean;
   so: (f: keyof Order, ls: Cell[], pred?: (o: Order) => boolean) => number;
   srcDelivery: (part: Cell, label: string, v: Cell) => Cell;
   srcDept: (lines: string[], stage: string, part: Cell, label: string, v: Cell, shot?: boolean) => Cell;
@@ -55,7 +47,7 @@ export interface DashboardDeps {
   workedToday: (o: Order) => boolean;
 }
 
-export function dashboardFigures(ctx: DashboardDeps) {
+export function dashboardReport(ctx: DashboardReportDeps) {
   const { HEAD6, I, LN3, MB_CUT_PCS, RD, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, log, logIJ, logX, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, rdNum, so, srcDelivery, srcDept, tgtOrBlank, workedToday } = ctx;
 
   // One row per part the MO has; TODAY stages, then DONE TO DATE stages side by side (same look for TX, MB, LV; Beda 05-12 11:07).
@@ -159,7 +151,7 @@ export function dashboardFigures(ctx: DashboardDeps) {
     const ls = x[1], none = noOrd(ls), req = so('plannedQty', ls), row: Cell[] = [x[0]];
     STAGES.forEach(function (s, k) {
       const off = none || (s === 'Delivery' && ls[0] !== 'TX') || !ls.some(function (l) { return hasLS(l, s); });
-      const v = off ? 0 : orders.filter(function (o) { return onLine(o, ls) && inScope(o); }).reduce(function (a, o) { return a + minifs(o.key, s, 'setsDayEnd'); }, 0);
+      const v = off ? 0 : orders.filter(function (o) { return onLine(o, ls) && inScope(o); }).reduce(function (a, o) { return a + minifs(o.key, s, 'unitsDayEnd'); }, 0);
       const cell: Cell[] = [off ? '—' : (req ? Math.min(1, v / req) : ''), off ? '' : fmtInt(v) + ' / ' + fmtInt(req)];
       row.push(cell[0]); if (DONE_W[k] === 3) row.push(''); row.push(cell[1]);
     });

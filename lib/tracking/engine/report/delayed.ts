@@ -1,30 +1,22 @@
 // The Delayed MOs tab: MOs past their due day, records placed below a later stage, supplied with no painting record (H5 S2).
+import type { LogView, Order, Placed, ReportDay } from "../types";
 import { N, blank, eq, isNum, padRow, stableSort, str, trimS, fmtInt, type Cell, type Grid } from "../values";
 import { fmtDMY } from "../dates";
-
-
 import { pctTxt } from "./format";
-import type { LogExtra, Order, Placed } from "../types";
 
-import type { ProductionRecord } from "../inputs/tables";
-
-export interface DelayedDeps {
+export interface DelayedReportDeps extends ReportDay, Pick<LogView, 'log' | 'logX'> {
   DELAY_LINES: string[];
-  RD: number;
   SHOW_REVIEW: boolean;
   detLink: (o: Order | null | undefined, v: Cell, g?: Cell, f?: Cell) => Cell;
   fgBom: (o: Order) => string;
   isOk: (i: number) => boolean;
-  log: ProductionRecord[];
-  logX: LogExtra[];
   notPlacedWhy: (i: number) => [number, string] | null;
   openOf: (o: Order) => [string, string];
   orders: Order[];
   placedRow: (Placed | null)[];
-  rdNum: boolean;
 }
 
-export function delayedReport(ctx: DelayedDeps) {
+export function delayedReport(ctx: DelayedReportDeps) {
   const { DELAY_LINES, RD, SHOW_REVIEW, detLink, fgBom, isOk, log, logX, notPlacedWhy, openOf, orders, placedRow, rdNum } = ctx;
 
   // Two views (Beda 06-12 14:02): 'all' = the plan as it stands on the report day, every open MO (+ the ones done this month),

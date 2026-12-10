@@ -1,4 +1,4 @@
-// The Dashboard laid out from a day's or a month's numbers (buildDash), a month added up from its days, the day chain
+// The Dashboard laid out from a day's or a month's numbers (dashLayoutReport), a month added up from its days, the day chain
 // check, the plan months of a day (H5 S2).
 import { N, isNum, fmtInt, type Cell, type Grid } from "../values";
 import { DWD, fmtDM, fmtDMY, monthLabel, monthsSort, ymd } from "../dates";
@@ -12,7 +12,7 @@ import { checkRow } from "../checks";
 // its name and the number of days worked, Beda 07-12 07:47). dash.blocks = [row, col, values] written as they are.
 const LN3N = ['Transformers', 'LV panels', 'Meter boxes'];
 const ACH_NOTE = 'average progress of all components, every stage counted'; // the same words wherever Achievement shows (partly done parts count)
-export function buildDash(raw: DashRaw, M: DashMonth | null): Dash {
+export function dashLayoutReport(raw: DashRaw, M: DashMonth | null): Dash {
   const SHF = raw.shf, dB: DashBlock[] = [], n = M ? Math.max(1, M.n) : 1;
   function pc(x: unknown) { return isNum(x) ? Math.round(x * 100) + '%' : ''; }
   function fi(x: Cell) { return isNum(x) ? fmtInt(x) : x; }
@@ -103,7 +103,7 @@ export function monthDash(raws: DayRaw[], label: string): Dash | null {
   const rs = raws.slice().sort(function (a, b) { return a.rd - b.rd; }).map(function (x) { return x.raw; });
   if (!rs.length) return null;
   const lastRd = rs[rs.length - 1].rd, n = rs.filter(function (r) { return r.logN > 0; }).length, cal = isNum(lastRd) ? monthLabel(lastRd) : label;
-  return buildDash(monthRaw_(rs, label), { label: label, n: n, of: cal !== label ? cal : '', from: rs[0].rd, to: rs[rs.length - 1].rd }); // of: the plan month has no days of its own
+  return dashLayoutReport(monthRaw_(rs, label), { label: label, n: n, of: cal !== label ? cal : '', from: rs[0].rd, to: rs[rs.length - 1].rd }); // of: the plan month has no days of its own
 }
 // The day chain (same rows as selfCheck): over the recorded days given ([{ rd, raw }], one shift, any order), every day
 // starts where the day before ended, per line, for all MOs and for each plan month. Only days next to each other are

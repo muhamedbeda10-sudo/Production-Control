@@ -7,22 +7,15 @@
 import { N, blank, col, eq, isNum, lc, padRow, str, trimS, fmtInt, type Cell, type Grid } from "../values";
 import { fmtDMY, monthLabel } from "../dates";
 import { PLAN, STAGE_ORDER, type Line } from "../layout";
-
-
 import { keyMark } from "./format";
-import type { OrderStage, LogExtra, Order, PartsMap, Placed, PlanOut, CalcNum, PcsGot } from "../types";
-
-import type { ProductionRecord } from "../inputs/tables";
+import type { OrderStage, Order, PartsMap, Placed, PlanOut, CalcNum, PcsGot, LogView } from "../types";
 
 const DET_R0 = 4; // the first sheet row of the Details tab's blocks
 
-export interface DetailsDeps {
+export interface DetailsReportDeps extends LogView {
   calc: OrderStage[];
   fgBom: (o: Order) => string;
   legName: Record<string, string>;
-  log: ProductionRecord[];
-  logIJ: [string, Cell, ...string[]][];
-  logX: LogExtra[];
   orders: Order[];
   pcsDone: (c: OrderStage, map: PartsMap, n: number, units: number, loose: number, END: number) => number;
   pcsGot: (END: number, F: CalcNum) => Record<string, PcsGot>;
@@ -32,7 +25,7 @@ export interface DetailsDeps {
   pmap: Record<string, PartsMap>;
 }
 
-export function detailsReport(ctx: DetailsDeps) {
+export function detailsReport(ctx: DetailsReportDeps) {
   const { fgBom, legName, log, logIJ, logX, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, calc } = ctx;
 
   function detailsTab() {
