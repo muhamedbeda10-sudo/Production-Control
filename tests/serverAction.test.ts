@@ -67,6 +67,10 @@ describe("ADR 0035: one server action shape", () => {
     expect(await action(named, "owner", async () => 1, "x")({ name: "A", n: 1 })).toMatchObject({ ok: false, code: "forbidden" });
   });
 
+  it("tells whom lacks the right so, whatever they sent (the gate before the schema, unless it needs the input's line)", async () => {
+    expect(await action(named, "admin", async () => 1, "x")({ name: "", n: 1 })).toMatchObject({ ok: false, code: "forbidden" });
+  });
+
   it("a public action reads no session", async () => {
     h.me = null;
     expect(await action(named, "public", async (_, { user }) => user, "x")({ name: "A", n: 1 })).toEqual({ ok: true, data: null });

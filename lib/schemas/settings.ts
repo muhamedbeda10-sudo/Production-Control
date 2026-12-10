@@ -13,4 +13,6 @@ export const shiftHoursSchema = z.object({
   shiftLongH: hours("The night shift"),
   overtimeH: hours("Day overtime"),
   nightOvertimeH: hours("Night overtime").optional(),
-}).refine((h) => h.shiftShortH > 0 && h.shiftLongH > 0, { error: "A shift has to be longer than nothing.", path: ["shiftShortH"] });
+}).superRefine((h, ctx) => {
+  for (const k of ["shiftShortH", "shiftLongH"] as const) if (h[k] <= 0) ctx.addIssue({ code: "custom", message: "A shift has to be longer than nothing.", path: [k] });
+});

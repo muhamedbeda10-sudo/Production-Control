@@ -6,7 +6,7 @@ import { text } from "./common";
 // a whole quantity above 0, a machine on Cutting…) are the server's, as for Read papers (REC-4).
 
 const PICK = "Pick the rows to change.";
-const rows = z.array(z.number().int().positive(), { error: PICK }).max(500, { error: PICK });
+const rows = z.array(z.number().int().positive(), { error: PICK }).max(500, { error: "At most 500 rows at once." });
 const anyway = rows.optional().transform((l) => l ?? []);
 
 const fix = z.object({

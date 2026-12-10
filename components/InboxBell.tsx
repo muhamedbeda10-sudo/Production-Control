@@ -41,7 +41,8 @@ export function InboxBell({ initial, active, onOpen }: { initial: number; active
     const refresh = async () => {
       try {
         const r = await pollInbox();
-        tellInboxHead(r.ok ? r.data : NO_INBOX_HEAD);
+        // signed out: nothing to count; any other refusal is a moment's trouble, the next tick tries again
+        if (r.ok || r.code === "auth") tellInboxHead(r.ok ? r.data : NO_INBOX_HEAD);
       } catch {
         /* offline for a moment — the next tick tries again */
       }

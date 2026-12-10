@@ -81,10 +81,14 @@ export function action<S extends z.ZodType, A extends Access<z.output<S>>, T>(
     try {
       const user = access === "public" ? null : await getCurrentUser();
       if (!user && access !== "public") return failed(NOT_SIGNED_IN, "auth");
+      // the right first, so a person without it is told so whatever they sent; a gate that needs the input's line after it
+      const byInput = typeof access === "object" && "can" in access && !!access.line;
+      const before = byInput ? null : await gateOf(access, undefined as z.output<S>);
+      if (before) return before;
       const parsed = schema.safeParse(raw instanceof FormData ? formObject(raw) : raw);
       if (!parsed.success) return invalidOf(parsed.error);
-      const refused = await gateOf(access, parsed.data);
-      if (refused) return refused;
+      const after = byInput ? await gateOf(access, parsed.data) : null;
+      if (after) return after;
       return { ok: true, data: await fn(parsed.data, { user } as Ctx<A>) };
     } catch (e) {
       unstable_rethrow(e);
