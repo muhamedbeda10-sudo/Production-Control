@@ -10,7 +10,7 @@ import { canonical } from "./numberLock";
 import { attendanceDays, engineAttendance, logOf, lvTrackerRows, sheetOrderRows, trTrackerRows } from "./oldTracker";
 import { engineWeeklyTracker } from "./engineWeekly";
 import { delayedExtras, expectedPapers, stageWarnings } from "./paperChecks";
-import { dashMonths, dashView, type DashRaw } from "./dashboard";
+import { dashMonths, dashView } from "./dashboard";
 import { PARTS, reportParts } from "./aiReport";
 import { movedMos } from "./recordingLog";
 import { isoOf, SHIFTS } from "./views";
@@ -39,7 +39,8 @@ const cellsOf = (l: LogLine): Cell[] => LOG_ORDER.map((k) => l[k]);
 export function takeScreenLock(inp: TrackInputs): ScreenLock {
   const days = ENG.logDays(inp, undefined, 1e9), screens: Record<string, string> = {};
   const put = (day: number | string, name: string, v: unknown) => { screens[`${day}|${name}`] = sha(v); };
-  const weeks = [...new Set(weeklyPlanLines(inp.weekly).map((r) => r.week).filter((w): w is number => typeof w === "number"))].sort((a, b) => a - b);
+  const weekly = weeklyPlanLines(inp.weekly);
+  const weeks = [...new Set(weekly.map((r) => r.week).filter((w): w is number => typeof w === "number"))].sort((a, b) => a - b);
   const log = logLines(inp.log);
   put("all", "shifts.days", [...attendanceDays(inp)].sort(([a], [b]) => a.localeCompare(b)).map(([d, s]) => [d, [...s].sort()]));
   for (const d of days) {
@@ -48,12 +49,11 @@ export function takeScreenLock(inp: TrackInputs): ScreenLock {
     put(d, "tracker.tr", tr);
     put(d, "tracker.lv", lv);
     put(d, "orders", [sheetOrderRows({ tr, lv }, "TR"), sheetOrderRows({ tr, lv }, "LV")]);
-    for (const w of [null, ...weeks]) put(d, `weekly.${w ?? "now"}`, engineWeeklyTracker(inp.weekly, tr, w, d));
+    for (const w of [null, ...weeks]) put(d, `weekly.${w ?? "now"}`, engineWeeklyTracker(weekly, tr, w, d));
     put(d, "shifts", engineAttendance(run, out, d));
     put(d, "papers", expectedPapers(out));
     put(d, "delayed.extras", delayedExtras(out));
-    const raw = out.dash.raw as unknown as DashRaw;
-    for (const m of [null, ...dashMonths(raw, ENG.monthsSort)]) put(d, `dashboard.${m ?? "day"}`, dashView(raw, m));
+    for (const m of [null, ...dashMonths(out, ENG.monthsSort)]) put(d, `dashboard.${m ?? "day"}`, dashView(out, m));
     put(d, "ai", reportParts(out, new Set(PARTS)));
     // the day's own papers as a review would add them: stage warnings and the moved MOs of the Log
     const before = ENG.computeAll({ ...run, log: inp.log.filter((_, i) => log[i].date !== d) });

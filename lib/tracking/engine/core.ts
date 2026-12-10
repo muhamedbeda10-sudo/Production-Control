@@ -7,7 +7,7 @@ import { LVP, MBP, PLAN, STAGES, STAGES4, isWStep, type Line } from "./layout";
 import { LOG_COLS, inputRecords, listsRows } from "./inputs/tables";
 import { mtrSupplyOf } from "./mtr";
 import { ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
-import type { OrderStage, Order, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView } from "./types";
+import type { OrderStage, Order, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView, LineFigures, DashBlock, DashLine } from "./types";
 import { machineLogsReport } from "./report/machineLogs";
 import { dashLayoutReport } from "./report/dashLayout";
 import { weeklyPlanOf } from "./weeklyPlan";
@@ -21,12 +21,12 @@ import { settingsOf } from "./settings";
 import { dayPiecesOf, piecesDoneOf } from "./partPieces";
 import { cutTallyOf, cutSumsOf } from "./placement";
 import { piecesReport } from "./report/pieces";
-import { dashboardReport } from "./report/dashboard";
+import { dashboardReport, dashLineOf } from "./report/dashboard";
 import { checksReport } from "./checks";
 import { detailLinksOf } from "./report/detailLinks";
 import { detailsReport } from "./report/details";
 import { attReport, attendanceOf } from "./report/att";
-import { trackingResultOf } from "./result";
+import { trackingResultOf, type DashScope, type DashToday } from "./result";
 import { delayedReport } from "./report/delayed";
 import { gapsReport } from "./report/gaps";
 import { sourcesReport } from "./report/sources";
@@ -169,7 +169,7 @@ function computeAll(inp: TrackInputs) {
   const LN3: [string, string[]][] = [['Transformers', ['TX']], ['LV panels', ['USS', 'PSS']], ['Meter boxes', ['MB']]];
   const mkF: keyof Order = SHF === 'Day' ? 'finishedDayShift' : (SHF === 'Night' ? 'finishedNightShift' : 'finishedOnDay');
   const heatLog: Grid = []; // heat()'s all-MOs cells, for the consistency check
-  const { deptSection, lineDeptSection, partSection, planLines, planDone, planFixed } = dashboardReport({ ...logView, ...day, HEAD6, I, LN3, MB_CUT_PCS, get MSCOPE() { return MSCOPE; }, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, so, srcDelivery, srcDept, tgtOrBlank, workedToday });
+  const { deptSection, lineDeptSection, partSection, planLines, planShares, planDone, planHeat, planDelayed, planFixed } = dashboardReport({ ...logView, ...day, HEAD6, I, LN3, MB_CUT_PCS, get MSCOPE() { return MSCOPE; }, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, so, srcDelivery, srcDept, tgtOrBlank, workedToday });
   const drB = stack([side(deptSection(), attSection('ATTENDANCE  ·  TR', 'TR')), E,
     side(lineDeptSection('LV PANELS  ·  DEPARTMENTS', ['USS', 'PSS'], LVP, STAGES4, 'USS').concat(E,
       lineDeptSection('METER BOXES  ·  DEPARTMENTS', ['MB'], MBP, ['Cutting', 'Pressing'].concat(STAGES4.slice(1)), 'MB')), attSection('ATTENDANCE  ·  LV / MB', 'LV'))]);
@@ -224,23 +224,32 @@ function computeAll(inp: TrackInputs) {
   // month of the MO): complete units whose last component was finished that day (D106). The 'made per department' table
   // is off the Dashboard (Beda 07-12 12:42).
   raw.tgt = raw.lines.map(function (L) { return L.none ? '' : L.tg; });
-  raw.dDone = planDone();
-  raw.fixed = planFixed();
+  // the plan blocks of a scope (every MO, or a plan month's), by name for the screens and laid out for the Excel file
+  function dashScope(lines: LineFigures[]): { named: DashScope; dDone: Grid; fixed: DashBlock[] } {
+    const stages = planShares(), heat = planHeat(), delayed = planDelayed();
+    const byLine = <T>(xs: T[]) => Object.fromEntries(LN3.map(function (x, i) { return [dashLineOf(x[1]), xs[i]]; })) as Record<DashLine, T>;
+    return { named: { lines: byLine(lines), stages: byLine(stages), heat, delayed }, dDone: planDone(stages), fixed: planFixed(heat, delayed) };
+  }
+  const dayScope = dashScope(raw.lines), monthScopes: Record<string, DashScope> = {};
+  raw.dDone = dayScope.dDone;
+  raw.fixed = dayScope.fixed;
   // the same plan blocks for the MOs of each plan month (o.planMonth: 'Dec-2026' / a date), for the Dashboard month view
   raw.byMon = {};
   const monKeys: Record<string, Record<string, 1>> = {};
   orders.forEach(function (o) { const mv = isNum(o.planMonth) ? o.planMonth : monthValue(o.planMonth); if (mv === null || !(o.plannedQty > 0)) return; const lb = monthLabel(mv); (monKeys[lb] = monKeys[lb] || {})[lc(o.key)] = 1; });
   Object.keys(monKeys).forEach(function (lb) {
     MSCOPE = { label: lb, keys: monKeys[lb] };
-    try { raw.byMon[lb] = { lines: planLines(), dDone: planDone(), fixed: planFixed() }; } finally { MSCOPE = null; }
+    try { const ml = planLines(), m = dashScope(ml); raw.byMon[lb] = { lines: ml, dDone: m.dDone, fixed: m.fixed }; monthScopes[lb] = m.named; } finally { MSCOPE = null; }
   });
   const dash = dashLayoutReport(raw, null);
   fillPlanRows({ calcByKey, orders, planOut });
   const piecesOut = piecesTab();
-  const gapsOut = gapsTab();
+  const { view: gapsOut, named: paperGaps } = gapsTab();
   const { selfCheck } = checksReport({ LN3, calc, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins });
   const dlOut = delayedTab();
-  const result = trackingResultOf({ attendance, inp, logIJ, orders, planOut, txStatus });
+  const today: DashToday = { machines: raw.mach.length, entries: raw.logN, issues: raw.logIss, pcs: raw.pcs, pcsByShift: raw.pcsSh, weldSteps: raw.wSteps,
+    supplied: raw.mtrQ, mtrLines: raw.mtrN, att: raw.att, target: Object.fromEntries(LN3.map(function (x, i) { return [dashLineOf(x[1]), raw.tgt[i]]; })) as Record<DashLine, number | ''> };
+  const result = trackingResultOf({ attendance, paperGaps, dashboard: { day: dayScope.named, months: monthScopes, today }, inp, logIJ, orders, planOut, txStatus });
   return {
     gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,
     check: selfCheck(dlOut),

@@ -4,7 +4,7 @@ import { N, blank, eq, isNum, lc, stableSort, str, trimS, fmtInt, type Cell, typ
 import { fmtDM } from "../dates";
 import { LVP, MBP, MB_PRESS, SHOT, STAGES, STAGES4, TXP } from "../layout";
 import { bandPQ, bandRows, onLine, pcsCell, pctTxt, DASH_DEL, DONE_W, dashPad } from "./format";
-import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift, ReportDay, LogView } from "../types";
+import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift, ReportDay, LogView, DashLine, DashStageShares, DashHeat, DashHeatRow, DashDelayedList, DashDelayedMo } from "../types";
 import type { InputRecords } from "../inputs/tables";
 
 export interface DashboardReportDeps extends ReportDay, LogView {
@@ -46,6 +46,9 @@ export interface DashboardReportDeps extends ReportDay, LogView {
   tgtOrBlank: (l: Cell) => Cell;
   workedToday: (o: Order) => boolean;
 }
+
+/** The Dashboard's line of a plan line group (LN3: TX; USS + PSS; MB). */
+export const dashLineOf = (ls: readonly string[]): DashLine => (ls[0] === 'TX' ? 'TX' : ls[0] === 'MB' ? 'MB' : 'LV');
 
 export function dashboardReport(ctx: DashboardReportDeps) {
   const { HEAD6, I, LN3, MB_CUT_PCS, RD, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, log, logIJ, logX, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, rdNum, so, srcDelivery, srcDept, tgtOrBlank, workedToday } = ctx;
@@ -147,49 +150,65 @@ export function dashboardReport(ctx: DashboardReportDeps) {
   }); }
   // done to date per stage: complete units that reached the stage / planned. Row over B:P in the tile groups
   // (3, 3, 2, 3, 3 columns): % on the group's first cell, 'units / planned' on its last.
-  function planDone() { return LN3.map(function (x) {
-    const ls = x[1], none = noOrd(ls), req = so('plannedQty', ls), row: Cell[] = [x[0]];
-    STAGES.forEach(function (s, k) {
+  function planShares(): DashStageShares[] { return LN3.map(function (x) {
+    const ls = x[1], none = noOrd(ls), req = so('plannedQty', ls);
+    return { line: dashLineOf(ls), name: x[0], cells: STAGES.map(function (s) {
       const off = none || (s === 'Delivery' && ls[0] !== 'TX') || !ls.some(function (l) { return hasLS(l, s); });
       const v = off ? 0 : orders.filter(function (o) { return onLine(o, ls) && inScope(o); }).reduce(function (a, o) { return a + minifs(o.key, s, 'unitsDayEnd'); }, 0);
-      const cell: Cell[] = [off ? '—' : (req ? Math.min(1, v / req) : ''), off ? '' : fmtInt(v) + ' / ' + fmtInt(req)];
-      row.push(cell[0]); if (DONE_W[k] === 3) row.push(''); row.push(cell[1]);
-    });
+      return { stage: s, share: off ? '—' : (req ? Math.min(1, v / req) : ''), text: off ? '' : fmtInt(v) + ' / ' + fmtInt(req) };
+    }) };
+  }); }
+  function planDone(shares: DashStageShares[]): Grid { return shares.map(function (l) {
+    const row: Cell[] = [l.name];
+    l.cells.forEach(function (c, k) { row.push(c.share); if (DONE_W[k] === 3) row.push(''); row.push(c.text); });
     return row;
   }); }
   // 4. component progress (rows 63-76): pieces done up to the report day / pieces required, per component x stage. The same
   // MO cells as MO Items 'DONE TO DATE' (field R), so an earlier day shows where things stood on that day (audit 07-12 15:25;
   // it read AI = to the newest Log day whatever the day picked). heatLog: the all-MOs cells, for the consistency check.
-  function heat(items: [string, string, string][], stages: string[]): Grid {
+  function heat(items: [string, string, string][], stages: string[]): DashHeatRow[] {
     return items.map(function (it) {
-      return ([it[0]] as Cell[]).concat(stages.map(function (s): Cell {
+      return { name: it[0], cells: stages.map(function (s): Cell {
         if ((it[1] !== 'TX' && s === 'Delivery') || noOrd([it[1]])) return '—';
         const I = cp('qty', it[1], s, it[2]), v = I === 0 ? '—' : Math.min(1, cp('pcsDayEnd', it[1], s, it[2]) / I);
         if (!ctx.MSCOPE) heatLog.push([it[0], it[1], s, it[2], v]);
         return v;
-      }));
+      }) };
     });
   }
-  function planFixed() { const fx: DashBlock[] = []; // blocks that show where things stand (to date): the month view has its own (its MOs)
-  fx.push([63, 2, heat(TXP.filter(function (p) { return p !== 'Mono Frame' && p !== 'Drain Valve'; }).map(function (p): [string, string, string] { return [p === 'Core' ? 'Core Frame' : p, 'TX', p]; }), STAGES)]);
-  fx.push([63, 10, heat(MBP.map(function (p): [string, string, string] { return [p, 'MB', p]; }), STAGES4).map(function (r) { return ([r[0], ''] as Cell[]).concat(r.slice(1)); })]); // name over J:K
-  const lvItems: [string, string, string][] = []; ['USS', 'PSS'].forEach(function (l) { if (!noOrd([l])) LVP.forEach(function (p) { lvItems.push([l + '  ·  ' + p, l, p]); }); });
-  fx.push([73, 2, dashPad(heat(lvItems, STAGES4), 4, 5)]);
+  function planHeat(): DashHeat {
+    const TX = heat(TXP.filter(function (p) { return p !== 'Mono Frame' && p !== 'Drain Valve'; }).map(function (p): [string, string, string] { return [p === 'Core' ? 'Core Frame' : p, 'TX', p]; }), STAGES);
+    const MB = heat(MBP.map(function (p): [string, string, string] { return [p, 'MB', p]; }), STAGES4);
+    const lvItems: [string, string, string][] = []; ['USS', 'PSS'].forEach(function (l) { if (!noOrd([l])) LVP.forEach(function (p) { lvItems.push([l + '  ·  ' + p, l, p]); }); });
+    return { TX, MB, LV: heat(lvItems, STAGES4) };
+  }
   // 5. delayed MOs (rows 78-90), oldest due date first
-  let del = orders.filter(function (o) { return o.status === 'Delayed' && inScope(o); });
-  del = stableSort(del.map(function (o) { return [o, isNum(o.dueDate) ? o.dueDate : 9e9, -N(o.remaining)] as const; }), [[1, true], [2, true]]).map(function (x) { return x[0]; });
-  // every delayed MO is listed (Beda 07-12 11:28), DASH_DEL at most (the sheet is formatted that far); the rest: Delayed MOs tab
-  fx.push([78, 2, [['DELAYED MOs  ·  ' + del.length + (del.length > DASH_DEL ? '  ·  the ' + DASH_DEL + ' oldest here, all in the Delayed MOs tab' : (del.length ? '  ·  all listed, oldest due first' : ''))]]]);
+  function planDelayed(): DashDelayedList {
+    let del = orders.filter(function (o) { return o.status === 'Delayed' && inScope(o); });
+    del = stableSort(del.map(function (o) { return [o, isNum(o.dueDate) ? o.dueDate : 9e9, -N(o.remaining)] as const; }), [[1, true], [2, true]]).map(function (x) { return x[0]; });
+    // every delayed MO is listed (Beda 07-12 11:28), DASH_DEL at most (the sheet is formatted that far); the rest: Delayed MOs tab
+    return { count: del.length, mos: del.slice(0, DASH_DEL).map(function (o): DashDelayedMo {
+      const w = openOf(o);
+      return { mo: o.mo, soi: o.soi, line: o.lineLabel, planned: o.plannedQty, done: o.done, remaining: o.remaining, due: isNum(o.dueDate) ? fmtDM(o.dueDate) : '',
+        daysLate: isNum(o.dueDate) && rdNum ? RD - o.dueDate : '', achievement: isNum(o.achievement) ? o.achievement : '', product: str(o.product) + '  ·  ' + fgBom(o), why: w[0], open: w[1] };
+    }) };
+  }
+  function planFixed(h: DashHeat, d: DashDelayedList) { const fx: DashBlock[] = []; // blocks that show where things stand (to date): the month view has its own (its MOs)
+  const grid = function (rows: DashHeatRow[]): Grid { return rows.map(function (r) { return ([r.name] as Cell[]).concat(r.cells); }); };
+  fx.push([63, 2, grid(h.TX)]);
+  fx.push([63, 10, grid(h.MB).map(function (r) { return ([r[0], ''] as Cell[]).concat(r.slice(1)); })]); // name over J:K
+  fx.push([73, 2, dashPad(grid(h.LV), 4, 5)]);
+  fx.push([78, 2, [['DELAYED MOs  ·  ' + d.count + (d.count > DASH_DEL ? '  ·  the ' + DASH_DEL + ' oldest here, all in the Delayed MOs tab' : (d.count ? '  ·  all listed, oldest due first' : ''))]]]);
   const delRows: Grid = [];
-  del.slice(0, DASH_DEL).forEach(function (o) {
-    delRows.push([o.mo, o.soi, '', o.lineLabel, o.plannedQty, o.done, o.remaining, isNum(o.dueDate) ? fmtDM(o.dueDate) : '', isNum(o.dueDate) && rdNum ? RD - o.dueDate : '', isNum(o.achievement) ? o.achievement : '', str(o.product) + '  ·  ' + fgBom(o)]);
-    const w = openOf(o); delRows.push([w[0], w[1], '', '', '', '', '', '', '', '', '']);
+  d.mos.forEach(function (m) {
+    delRows.push([m.mo, m.soi, '', m.line, m.planned, m.done, m.remaining, m.due, m.daysLate, m.achievement, m.product]);
+    delRows.push([m.why, m.open, '', '', '', '', '', '', '', '', '']);
   });
-  if (!del.length) delRows.push(['No delayed MOs', '', '', '', '', '', '', '', '', '', '']);
+  if (!d.count) delRows.push(['No delayed MOs', '', '', '', '', '', '', '', '', '', '']);
   fx.push([80, 2, dashPad(delRows, Math.max(20, delRows.length), 12).map(function (r: Row) { return r.slice(0, 11); })]);
   // 7. chart data (hidden columns S:V): MOs by status, plan progress
   fx.push([31, 19, LN3.map(function (x) { return ([x[0]] as Cell[]).concat(['Completed', 'In Progress', 'Delayed'].map(function (st) { return co(x[1], function (o) { return o.status === st; }); })); })]);
   fx.push([36, 19, LN3.map(function (x) { return [x[0], so('done', x[1]), so('remaining', x[1])]; })]);
   return fx; }
-  return { deptSection, lineDeptSection, partSection, planLines, planDone, planFixed };
+  return { deptSection, lineDeptSection, partSection, planLines, planShares, planDone, planHeat, planDelayed, planFixed };
 }
