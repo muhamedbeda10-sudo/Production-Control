@@ -1,0 +1,95 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Cell } from "@/lib/tracking/engine";
+
+// Confirm of Read papers against a real PostgreSQL (audit LOG-8 / DATA-2 / DATA-11 / DATA-14 / LOG-3 / DATA-12): two
+// Confirms of one paper at the same moment record it once; a flagged row needs its own tick; a ticked attendance row
+// replaces the department's figures (the old row voided, kept); the paper is noted read with its recording in the same
+// transaction; the stamp only moves forward; a typed save over figures someone changed since is refused.
+// Runs only with TRACKING_TEST_DATABASE_URL set to an EMPTY, migrated database (it writes rows): skipped otherwise.
+const URL = process.env.TRACKING_TEST_DATABASE_URL;
+vi.mock("server-only", () => ({}));
+
+describe.skipIf(!URL)("recordPapers on a real database", () => {
+  let T: typeof import("@/lib/server/tracking");
+  let db: typeof import("@/lib/db").prisma;
+  const by = { id: null, name: "Test" };
+  const sha = (c: string) => c.repeat(64);
+  const files = [{ sha256: sha("a"), name: "laser.jpg", size: 10, url: null }, { sha256: sha("b"), name: "mb.pdf", size: 20, url: null }];
+  // a TR laser paper (parts # 1 and 2 of one Core = 8 each) and an LV/MB paper, with their attendance
+  const trLog: Cell[] = [46365, "Day", "Cutting", "Bodor 1 (B4-09)", "TX-12006", "Core", 8, "read by AI from laser.jpg", "1", "", ""];
+  const trLog2: Cell[] = [46365, "Day", "Cutting", "Bodor 1 (B4-09)", "TX-12006", "Core", 8, "read by AI from laser.jpg", "2", "", ""];
+  const lvLog: Cell[] = [46365, "Night", "Cutting", "Punch 2", "FG-SUSA-8567020", "ENCLOSURE", 2, "read by AI from mb.pdf", "", "SF01/MO/16503-001", ""];
+  const lvAtt: Cell[] = [46365, "Night", "Welding USS/LV", 25, 1, "", "", 3, "", "read by AI from mb.pdf"];
+  const paper = (anyway = false) => ({
+    log: [{ cells: trLog, file: 0, anyway }, { cells: trLog2, file: 0, anyway }, { cells: lvLog, file: 1, anyway }],
+    att: [{ cells: lvAtt, file: 1, anyway }],
+    files,
+  });
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = URL;
+    T = await import("@/lib/server/tracking");
+    db = (await import("@/lib/db")).prisma;
+    await db.$executeRawUnsafe(`TRUNCATE "TrackRow", "TrackRecording", "TrackMeta", "ImportFile", "AuditLog" RESTART IDENTITY CASCADE`);
+    await db.trackMeta.create({ data: { id: 1, rd: 46364, shift: "Shift: Day + Night", source: "file", rows: 1, engineVer: "test", importedAt: new Date(Date.now() + 60_000) } });
+    // the attendance the paper's LV row meets: typed earlier on Shifts
+    await db.trackRow.create({ data: { tab: "att", rowNo: 1, cells: [46365, "Night", "Welding USS/LV", 20, 0, "", "", 0, "", "typed on Shifts"] } });
+  });
+  afterAll(async () => { await db?.$disconnect(); });
+
+  it("two Confirms of one paper at once: one records it, the other finds every row already recorded", async () => {
+    const was = (await db.trackMeta.findUniqueOrThrow({ where: { id: 1 } })).importedAt.getTime();
+    const both = await Promise.all([T.recordPapers(paper(), by, "laser.jpg, mb.pdf"), T.recordPapers(paper(), by, "laser.jpg, mb.pdf")]);
+    // the LV attendance meets the typed row: the first Confirm too is refused until it is ticked (replace)
+    expect(both.every((r) => !r.ok)).toBe(true);
+    const flags = (both[0] as { flags: import("@/lib/tracking/intake").PaperFlags }).flags;
+    expect(flags.log).toEqual([null, null, null]);
+    expect(flags.att[0]).toMatchObject({ replaces: true, hard: false });
+    expect(await db.trackRow.count()).toBe(1);
+
+    const tick = { ...paper(), att: [{ cells: lvAtt, file: 1, anyway: true }] };
+    const [a, b] = await Promise.all([T.recordPapers(tick, by, "laser.jpg, mb.pdf"), T.recordPapers(tick, by, "laser.jpg, mb.pdf")]);
+    const okOne = [a, b].filter((r) => r.ok);
+    expect(okOne).toHaveLength(1);
+    expect(okOne[0]).toMatchObject({ log: 3, att: 1, replaced: 1 });
+    const lost = [a, b].find((r) => !r.ok) as { flags: import("@/lib/tracking/intake").PaperFlags };
+    expect(lost.flags.log.map((f) => f?.why)).toEqual([["already recorded", "this paper was recorded before"], ["already recorded", "this paper was recorded before"], ["already recorded", "this paper was recorded before"]]);
+    // the typed row the paper replaced is voided and kept; the paper's row is the department's one live row
+    const att = await db.trackRow.findMany({ where: { tab: "att" }, orderBy: { rowNo: "asc" } });
+    expect(att.map((r) => [r.voidedAt !== null, (r.cells as Cell[])[3]])).toEqual([[true, 20], [false, 25]]);
+    expect(att[0].voidReason).toMatch(/^replaced by the papers recorded at/);
+    expect(await db.trackRow.count({ where: { tab: "log", voidedAt: null } })).toBe(3);
+    // the papers are noted read in the same transaction, with the recording (DATA-14); the stamp moved forward (DATA-11)
+    const imports = await db.importFile.findMany({ orderBy: { id: "asc" } });
+    expect(imports.map((f) => [f.sha256[0], f.lines, f.recordingId])).toEqual([["a", 2, (okOne[0] as { recording: number }).recording], ["b", 2, (okOne[0] as { recording: number }).recording]]);
+    expect((await db.trackMeta.findUniqueOrThrow({ where: { id: 1 } })).importedAt.getTime()).toBeGreaterThan(was);
+    const rec = await db.trackRecording.findFirstOrThrow();
+    expect((rec.files as { sha256: string }[]).map((f) => f.sha256[0])).toEqual(["a", "b"]);
+    // putting the replaced row back on the Log would count the shift twice: refused while the paper's row is live
+    expect(await T.reviewLogChange({ kind: "restore", ids: [att[0].id] })).toEqual({ error: expect.stringMatching(/is recorded again since: void that row first/) });
+  });
+
+  it("a row ticked 'record anyway' is counted again, the others of the paper are not let through with it", async () => {
+    const one = { log: [{ cells: trLog, file: 0, anyway: true }, { cells: trLog2, file: 0, anyway: false }], att: [], files };
+    const r = await T.recordPapers(one, by, "laser.jpg");
+    expect(r.ok).toBe(false);
+    expect(await db.trackRow.count({ where: { tab: "log" } })).toBe(3);
+  });
+
+  it("a paper whose recording was voided on the Log may be read again", async () => {
+    expect([...(await T.recordedPapers(db, [sha("a"), sha("b"), sha("c")]))].sort()).toEqual([sha("a"), sha("b")]);
+    await db.trackRow.updateMany({ where: { recordingId: { not: null } }, data: { voidedAt: new Date() } });
+    expect(await T.recordedPapers(db, [sha("a"), sha("b")])).toEqual(new Set());
+    const again = await T.recordPapers({ log: [{ cells: trLog, file: 0, anyway: false }], att: [], files }, by, "laser.jpg");
+    expect(again).toMatchObject({ ok: true, log: 1 });
+  });
+
+  it("typed attendance over figures someone changed since the form opened is refused (DATA-12)", async () => {
+    // the live LV row is now voided (above); a typing that saw 25 present is stale, one that saw nothing is not
+    const t = { date: "2026-12-09", shift: "Night" as const, dept: "Welding USS/LV", present: 22, absent: null, overtime: null };
+    expect(await T.saveTypedAttendance([{ ...t, was: { present: 25, absent: 1, overtime: 3 } }], by)).toEqual({ stale: ["Welding USS/LV"] });
+    expect(await T.saveTypedAttendance([{ ...t, was: null }], by)).toEqual({ added: 1, changed: 0, cleared: 0 });
+    expect(await T.saveTypedAttendance([{ ...t, present: 23, was: null }], by)).toEqual({ stale: ["Welding USS/LV"] });
+    expect(await T.saveTypedAttendance([{ ...t, present: 23, was: { present: 22, absent: null, overtime: null } }], by)).toEqual({ added: 0, changed: 1, cleared: 0 });
+  });
+});

@@ -78,3 +78,12 @@ export function stageWarnings(before: TrackOutput, after: TrackOutput, rows: Log
   return rows.map((r) => (r.date !== date ? [] : grew.filter((b) => rowFits(r, b)).map((b) =>
     `${b.stage} not finished: ${b.stage} has ${n(b.done)} ${b.comp} on ${b.mo}, ${b.later} would have ${n(b.laterDone)}`)));
 }
+
+const OVER = /not placed: .*(need less|were already finished)|went to another MO: this MO needed less/;
+/** A production row's quantity the plan cannot take (its MO, or the open MOs of its BoM / FG, need less, or are
+ *  finished): the engine's own words from the row's Check cell (logIJ), as a warning for the review; null when it all
+ *  fits. A warning only: the row can still be recorded (the engine keeps the rest "not placed" for review). */
+export function overPlanOf(check: Cell | undefined): string | null {
+  const said = str(check).split(" · ").map((t) => t.trim()).filter((t) => OVER.test(t));
+  return said.length ? `more than the plan still needs: ${said.join("; ")}` : null;
+}

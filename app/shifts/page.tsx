@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser, hasPerm, guardTab } from "@/lib/server/auth";
 import { shiftPermKey } from "@/lib/domain/permissions";
 import { ROSTER_DEPTS } from "@/lib/domain/shifts";
-import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
+import { pastDayOr } from "@/lib/domain/dates";
 import { getShiftHistory } from "@/lib/server/shifts";
 import { getDeptAttendanceDay } from "@/lib/server/deptAttendance";
 import { getDowntimeDay } from "@/lib/server/downtime";
@@ -23,6 +23,7 @@ import { canTypeAtt } from "@/lib/server/attTyping";
 import { AttendanceTyping } from "@/components/AttendanceTyping";
 import Link from "next/link";
 import { ATT_ROSTER } from "@/lib/tracking/oldTracker";
+import { SHIFT_START, dayBefore, factoryNow, shiftDay, shiftStarted, type FactoryNow, type ShiftName } from "@/lib/tracking/intake";
 import { EngineAttendance } from "@/components/EngineAttendance";
 import { RecordedHistoryButton } from "@/components/RecordedHistoryButton";
 
@@ -41,7 +42,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   if (!me) redirect("/login");
 
   const sp = await searchParams;
-  const today = factoryDayISO(new Date());
+  const now = factoryNow(new Date()), today = now.today;
   const day = pastDayOr(sp.day, today);
   const view: WorkspaceTab = sp.view === "downtime" ? "downtime" : "attendance";
   const filter = parseRosterFilter(sp.sec);
@@ -96,11 +97,16 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
           /* the forms are keyed on the day (and shift) so a draft starts fresh on every navigation */
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              {canType ? <AttendanceModes day={day} sec={sp.sec} rec={rec} /> : <span />}
+              {canType ? <AttendanceModes day={day} sec={sp.sec} rec={rec} now={now} /> : <span />}
               <RecordedHistoryButton query={`att=${day}`} title={`Attendance recorded for ${day}`} label="Who recorded it" logHref={`/log?day=${day}&kind=att`} />
             </div>
             {engGroups.length === 0
               ? <DeptAttendance key={day} data={data} editableDepts={editableDepts.filter((d) => depts.includes(d))} depts={depts} />
+              : rec && typed && canType && !shiftStarted(day, rec, now)
+                ? <p role="status" className="rounded-lg border border-warn-fg/30 bg-warn-bg px-3 py-2 text-center text-sm font-semibold text-warn-fg">
+                    The {rec} shift of {day} starts at {SHIFT_START[rec]}: it has not begun, so it cannot be typed yet.{" "}
+                    <Link className="underline" href={`/shifts?${new URLSearchParams({ day: dayBefore(day), ...(sp.sec ? { sec: sp.sec } : {}), rec: rec.toLowerCase() })}`} scroll={false}>Type the {rec.toLowerCase()} of {dayBefore(day)}</Link>
+                  </p>
               : rec && typed && canType
                 ? <AttendanceTyping key={`${day}|${rec}`} at={typed.at} groups={engGroups} dayISO={day} shift={rec} hrs={data.shiftHours} editable={typable}
                     prefill={Object.fromEntries(engGroups.flatMap((g) => g.rows).flatMap((r) => { const f = typed.rows[`${rec.toLowerCase()}|${r.dept.trim().toLowerCase()}`]; return f ? [[r.dept, f]] : []; }))} />
@@ -116,17 +122,22 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   );
 }
 
-/** View the day (both shifts, as the report counts them) or type one shift's attendance. */
-function AttendanceModes({ day, sec, rec }: { day: string; sec?: string; rec: "Day" | "Night" | null }) {
-  const href = (r?: string) => `/shifts?${new URLSearchParams({ day, ...(sec ? { sec } : {}), ...(r ? { rec: r } : {}) })}`;
-  const tab = (label: string, r: string | undefined, on: boolean) => (
-    <Link href={href(r)} className={`chip-toggle ${on ? "is-on" : ""}`} aria-pressed={on} scroll={false}>{label}</Link>
+/** View the day (both shifts, as the report counts them) or type one shift's attendance. A shift of today that has not
+ *  begun yet (tonight's night before 19:00) is never typed: its button types the one before it, the day before (LOG-4). */
+function AttendanceModes({ day, sec, rec, now }: { day: string; sec?: string; rec: "Day" | "Night" | null; now: FactoryNow }) {
+  const href = (d: string, r?: string) => `/shifts?${new URLSearchParams({ day: d, ...(sec ? { sec } : {}), ...(r ? { rec: r } : {}) })}`;
+  const tab = (label: string, d: string, r: string | undefined, on: boolean) => (
+    <Link href={href(d, r)} className={`chip-toggle ${on ? "is-on" : ""}`} aria-pressed={on} scroll={false}>{label}</Link>
   );
+  const typeTab = (s: ShiftName) => {
+    const d = shiftDay(day, s, now);
+    return tab(d === day ? `Type ${s} shift` : `Type last ${s.toLowerCase()} (${d.slice(8, 10)}-${d.slice(5, 7)})`, d, s.toLowerCase(), rec === s && d === day);
+  };
   return (
     <div className="flex flex-wrap items-center gap-2 no-print">
-      {tab("Day + Night", undefined, !rec)}
-      {tab("Type Day shift", "day", rec === "Day")}
-      {tab("Type Night shift", "night", rec === "Night")}
+      {tab("Day + Night", day, undefined, !rec)}
+      {typeTab("Day")}
+      {typeTab("Night")}
       <span className="text-xs text-muted">Typed here or read with Read papers on the Plan Tracker — one count either way.</span>
     </div>
   );

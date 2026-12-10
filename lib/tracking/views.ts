@@ -175,11 +175,14 @@ export function parseAt(s: string | undefined | null): { from: number; to: numbe
 // ---------- the report day: an ISO date in the address, a serial for the engine ----------
 
 const EPOCH = Date.UTC(1899, 11, 30);
+/** The engine's day serial of an ISO day, or null when it is no day on the calendar: 2026-11-31 or 2026-13-45 are
+ *  refused, never rolled over to another day (Date.UTC would quietly make them 01-12 and a day of 2027). */
 export const serialOf = (iso: string): number | null => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const m = typeof iso === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso) : null;
   if (!m) return null;
-  const t = Date.UTC(+m[1], +m[2] - 1, +m[3]);
-  return Number.isNaN(t) ? null : Math.round((t - EPOCH) / 86_400_000);
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return null;
+  return Math.round((d.getTime() - EPOCH) / 86_400_000);
 };
 export const isoOf = (serial: number): string => new Date(EPOCH + serial * 86_400_000).toISOString().slice(0, 10);
 /** 'Tue 08-12-2026', the way the sheet names a day. */
