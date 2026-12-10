@@ -12,7 +12,7 @@ import { Note } from "@/components/primitives";
 import { orderHref } from "@/lib/domain/links";
 import { closingKey, type ClosingWait } from "@/lib/tracking/closingFeed";
 import { addFromPlanTracker } from "@/app/closeout/actions";
-import { formatQty } from "@/lib/domain/format";
+import { formatDate, formatQty } from "@/lib/domain/format";
 
 const FINISHED: Record<ClosingWait["line"], string> = { TR: "Delivered (MTR)", LV: "Done (painted)" };
 
@@ -21,6 +21,8 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const waiting = waits.filter((w) => w.waiting > 0);
+  /** The day the app became the system, as every screen writes a day ("Wed 9 Dec"). */
+  const fromDay = formatDate(from);
   const addable = waiting.filter((w) => canAdd[w.line]);
   const add = (rows: ClosingWait[]) => start(async () => {
     const fd = new FormData();
@@ -39,12 +41,12 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
       <summary className="p-2 text-sm font-extrabold cursor-pointer">
         Waiting to close — from the Plan Tracker{" "}
         <span className="text-xs font-semibold text-muted">
-          · {waiting.length ? `${waiting.length} order component(s) finished and not on the log` : "nothing finished waits"} · since {from} · transformers close when delivered (MTR), LV when done (painted)
+          · {waiting.length ? `${waiting.length} order component(s) finished and not on the log` : "nothing finished waits"} · since {fromDay} · transformers close when delivered (MTR), LV when done (painted)
         </span>
       </summary>
       <div className="px-2 pb-2 space-y-2">
         <p className="text-xs text-muted">
-          What the Plan Tracker shows finished since the app became the system ({from}), less what the Closing log holds for that order. The MTR is in the app up to 09-12: transformers delivered after it wait here once the daily MTR pull lands.
+          What the Plan Tracker shows finished since the app became the system ({fromDay}), less what the Closing log holds for that order. The MTR is in the app up to 09-12: transformers delivered after it wait here once the daily MTR pull lands.
         </p>
         <Note msg={msg} />
         {addable.length > 1 && (
@@ -61,7 +63,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
                   <th className="p-2 text-center">MO</th>
                   <th className="p-2 text-center">BOM</th>
                   <th className="p-2 text-center">Product</th>
-                  <th className="p-2 text-center">Finished since {from}</th>
+                  <th className="p-2 text-center">Finished since {fromDay}</th>
                   <th className="p-2 text-center">On Closing</th>
                   <th className="p-2 text-center">Closed</th>
                   <th className="p-2 text-center">Waiting</th>
@@ -77,7 +79,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
                     </td>
                     <td className="p-2 text-center text-xs">{w.bom}</td>
                     <td className="p-2 text-center text-xs">{w.product}</td>
-                    <td className="p-2 text-center tabnum" title={`${FINISHED[w.line]} on the Plan Tracker since ${from}`}>{formatQty(w.since)} <span className="text-xs text-muted">{FINISHED[w.line]}</span></td>
+                    <td className="p-2 text-center tabnum" title={`${FINISHED[w.line]} on the Plan Tracker since ${fromDay}`}>{formatQty(w.since)} <span className="text-xs text-muted">{FINISHED[w.line]}</span></td>
                     <td className="p-2 text-center tabnum">{formatQty(w.onLog)}</td>
                     <td className="p-2 text-center tabnum">{formatQty(w.closed)}</td>
                     <td className={`p-2 text-center tabnum font-bold ${w.waiting > 0 ? "text-warn-fg" : "text-ok-fg"}`}>{formatQty(w.waiting)}</td>
