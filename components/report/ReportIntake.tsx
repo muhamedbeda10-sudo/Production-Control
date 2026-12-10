@@ -186,13 +186,10 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
   // flags (already recorded, a possible re-read, twice, their paper recorded) and the stage warnings (a whole-day run),
   // one request, cancelled when a newer edit or Confirm comes (PERF-2: Confirm never waits behind it)
   const checkKey = useMemo(() => JSON.stringify([log.map(checkFields), att.map(checkFields)]), [log, att]);
-  const checkAbort = useRef<AbortController | null>(null);
   useEffect(() => {
     if (!answer || saving || (!log.length && !att.length)) return;
     const lk = log.map((r) => r.key), ak = att.map((r) => r.key), ctl = new AbortController();
     const t = setTimeout(() => {
-      checkAbort.current?.abort();
-      checkAbort.current = ctl;
       fetch("/api/report/checks", { method: "POST", signal: ctl.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({
         log: log.map(draftOf), att: att.map(draftOf), files: answer.files.map((f) => ({ sha256: f.sha256, seal: f.seal, name: f.name, size: f.size })),
       }) }).then((r) => (r.ok ? r.json() : null)).then((j: { flags: PaperFlags | null; stages: string[][] | null } | null) => {
