@@ -56,7 +56,7 @@ const papers = (cover: number, arm: number, day = "2026-12-03") => {
   const row = (qty: number, part: string) => [serialOf(day), "Day", "Cutting", "Bodor 1 (B4-09)", "FG-B-1", "Top Cover", qty, "", part, "MO-1", "B-1"];
   h.report.mockResolvedValue({
     inp: { log: [row(cover, "1"), row(arm, "2")], pmap: [["TX", "B-1", "Top Cover", 1, "Cover", 1, "cover"], ["TX", "B-1", "Top Cover", 2, "Arm", 2, "arm"]] },
-    out: { logIJ: [["✓", "TX", "MO-1 · unit not complete yet"], ["✓", "TX", "MO-1 · unit not complete yet"]] },
+    out: { result: { logChecks: [{ check: "✓", line: "TX", placed: "MO-1 · unit not complete yet", placements: [{ mo: "MO-1", units: null }], byUnits: false }, { check: "✓", line: "TX", placed: "MO-1 · unit not complete yet", placements: [{ mo: "MO-1", units: null }], byUnits: false }] } },
   });
 };
 
