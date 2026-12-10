@@ -2400,7 +2400,7 @@ model MtrSyncRun {
   datesSkipped       Int? // left out of the engine (blank, not a date, an ambiguous typo)
   tookMs             Int
   message            String? // a refusal's or failure's reason
-  details            Json? // { added: [key], changed: [{ rowNo, key, cols }], gone: [{ rowNo, key, cells }], revived: [{ rowNo, key, was, cols }], held: [{ row, key, why }], released: [{ row, key, date, why }] (taken now, dated after today: held while after today + 7), corrected / skipped: [{ row, mtr, text, used, why }] }, 50 of each at most
+  details            Json? // { added: [key], changed: [{ rowNo, key, cols }], gone: [{ rowNo, key, cells }], revived: [{ rowNo, key, was, cols }], held: [{ row, key, why }], ahead: [{ row, key, date, why }] (taken now, dated after today, within today + 7), corrected / skipped: [{ row, mtr, text, used, why }] }, 50 of each at most
 
   @@index([at])
 }

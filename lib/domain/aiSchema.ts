@@ -1,13 +1,16 @@
-import { AI_PRIVATE_TABLES, AI_USER_COLUMNS } from "./ai";
+import { AI_PRIVATE_TABLES, AI_TABLE_VIEWS, AI_USER_COLUMNS } from "./ai";
 
 // The database as the assistant is told about it: prisma/schema.prisma with
 // its comments — they say what every table and column MEANS on the floor —
 // less what it cannot read: the private tables go (with the comment above
-// each), the accounts keep only who they are, and the generator and
-// datasource blocks are not about the data at all.
+// each), a table read through a view is named as its view, the accounts keep
+// only who they are, and the generator and datasource blocks are not about the
+// data at all.
 
 const PRIVATE = new Set<string>(AI_PRIVATE_TABLES);
 const USER_COLS = new Set<string>(AI_USER_COLUMNS);
+/** A field typed as a table read through its view (a relation such as `rows TrackRow[]`): named as the view too. */
+const VIEWED_TYPE = new RegExp(`(?<=^\\s*\\w+\\s+)(${Object.keys(AI_TABLE_VIEWS).join("|")})(?=[[?\\s]|$)`);
 
 export function aiSchemaText(src: string): string {
   const lines = src.replace(/\r\n/g, "\n").split("\n");
@@ -17,7 +20,7 @@ export function aiSchemaText(src: string): string {
     if (block) {
       const end = /^\s*}\s*$/.test(line);
       if (!block.drop) {
-        if (end || !block.user) out.push(line);
+        if (end || !block.user) out.push(line.replace(VIEWED_TYPE, (_, t: string) => AI_TABLE_VIEWS[t].view));
         else {
           // the accounts: only their id, name and active — no relations, no
           // password, no permissions
@@ -33,7 +36,14 @@ export function aiSchemaText(src: string): string {
       const drop = open[1] === "generator" || open[1] === "datasource" || PRIVATE.has(open[2]);
       // the comment that introduces a dropped block goes with it
       if (drop) while (out.length > 0 && /^\s*\/\//.test(out[out.length - 1])) out.pop();
-      if (!drop) out.push(line);
+      const viewed = open[1] === "model" ? AI_TABLE_VIEWS[open[2]] : undefined;
+      if (viewed) {
+        // the note heads the comment above it, so the table's summary in the index says it is the view
+        let at = out.length;
+        while (at > 0 && /^\s*\/\//.test(out[at - 1])) at--;
+        out.splice(at, 0, `// ${viewed.note}`);
+        out.push(line.replace(open[2], viewed.view));
+      } else if (!drop) out.push(line);
       block = { name: open[2], drop, user: open[1] === "model" && open[2] === "User" };
       continue;
     }

@@ -227,7 +227,7 @@ describe("saving the MTR rows by key", () => {
       gone: [{ rowNo: 9, key: `${key(46359)} #1`, cells: TEN[9] }],
       revived: [],
       held: [],
-      released: [],
+      ahead: [],
       corrected: [],
       skipped: [],
     });
@@ -282,22 +282,22 @@ describe("saving the MTR rows by key", () => {
 
   // Codex's third review: a row held for a date after today + 7 is taken by a later day's run once the date is within
   // the window. Intended (a state change as days pass, not drift): the same sheet on the same day writes nothing.
-  it("takes a row held for a date after today + 7 on the day it comes within the window, logged 'released from hold'", async () => {
+  it("takes a row held for a date after today + 7 on the day it comes within the window, listed as dated ahead (no 'released' label: no run's holds are stored)", async () => {
     const sheet = [...today, mtr(46376, 4, 90)]; // dated 2026-12-20: after 2026-12-17 on 12-10, no other line to set it right
     const held = await sync(sheet, 0);
     expect(held).toMatchObject({ added: 2, datesSkipped: 1, written: true });
     expect(held.details.held).toEqual([{ row: expect.any(Number), key: key(90), why: "no date the engine can count ('46376')" }]);
-    expect(held.details.released).toEqual([]);
+    expect(held.details.ahead).toEqual([]);
     expect(await sync(sheet, 60)).toMatchObject({ written: false, added: 0 }); // the same sheet, the same day: no writes
     const day3 = 3 * 24 * 60; // 2026-12-13: today + 7 = 2026-12-20
     const r = await sync(sheet, day3);
     expect(r).toMatchObject({ added: 1, changed: 0, gone: 0, datesSkipped: 0, written: true });
     expect(r.details.held).toEqual([]);
-    expect(r.details.released).toEqual([{ row: held.details.held[0].row, key: `${key(90)} #1`, date: "2026-12-20", why: "released from hold: dated 2026-12-20, within today + 7 since 2026-12-13 (a run before that held it)" }]);
+    expect(r.details.ahead).toEqual([{ row: held.details.held[0].row, key: `${key(90)} #1`, date: "2026-12-20", why: "taken, dated 2026-12-20 (after today, within today + 7)" }]);
     expect(stored().at(-1)).toEqual(mtr(46376, 4, 90));
-    const again = await sync(sheet, day3 + 60); // the same sheet, the same day: nothing written, nothing released
+    const again = await sync(sheet, day3 + 60); // the same sheet, the same day: nothing written, nothing listed
     expect(again).toMatchObject({ written: false, added: 0, changed: 0 });
-    expect(again.details.released).toEqual([]);
+    expect(again.details.ahead).toEqual([]);
   });
 
   it("reads a stored text date as its day in place: the row's key kept, column A changed, nothing added", async () => {
@@ -471,7 +471,7 @@ describe("the route", () => {
     expect(res.status).toBe(200);
     const counts = { read: 11, stored: 10, added: 1, changed: 0, gone: 0, revived: 0, missing: 0, badQty: 0, textDates: 0, textDatesConverted: 0, datesCorrected: 0, datesSkipped: 0 };
     expect(await res.json()).toMatchObject({ ok: true, source: "body", result: "ok", ...counts, written: true, tookMs: expect.any(Number) });
-    expect(h.db.runs).toEqual([expect.objectContaining({ source: "body", result: "ok", ...counts, message: null, details: { added: [`${key(46365)} #1`], changed: [], gone: [], revived: [], held: [], released: [], corrected: [], skipped: [] } })]);
+    expect(h.db.runs).toEqual([expect.objectContaining({ source: "body", result: "ok", ...counts, message: null, details: { added: [`${key(46365)} #1`], changed: [], gone: [], revived: [], held: [], ahead: [], corrected: [], skipped: [] } })]);
   });
 
   it("logs the text dates read, corrected and left out, each with its sheet row, and the rows held", async () => {

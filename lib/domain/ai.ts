@@ -164,8 +164,24 @@ export const AI_PRIVATE_TABLES = [
   "AiPlaybookEntry", "AiPlaybookRevision", "AiInboxItem", "PushSubscription", "PushKeys", "Automation", "AutomationRun", "AutomationIdea", "AiFile",
   "Task", "TaskAssignee", "TaskUpdate", "TaskTemplate", "TaskRepeat", "AppEvent", "AiFeedback", "AiMemory", "AiCheck", "AiReport", "AiReportForm", "AiReportFormVersion", "AiReportVersion", "AiJob", "DashboardLayout",
   "MaterialImport", "MaterialRevision", "AiStoreRevision", "AuditLog",
+  "MtrSyncRun",
 ] as const;
 export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
+
+/** Tables the assistant reads through a view alone (ai_reader holds no grant on
+ *  the table; migration ai_reader_counted_rows): the schema it is given names
+ *  the view. TrackRowLive = the rows the engine counts (no 'sheet-gone', no
+ *  voided row), so a count in SQL is the engine's (D224). */
+export const AI_TABLE_VIEWS: Readonly<Record<string, { view: string; note: string }>> = {
+  TrackRow: {
+    view: "TrackRowLive",
+    note: 'A view of "TrackRow" (not readable itself): the rows the tracking engine counts only, none with origin \'sheet-gone\' and none voided.',
+  },
+};
+
+/** The table a query names that is read through its view instead (AI_TABLE_VIEWS), or null. */
+export const viewedTableIn = (sql: string): string | null =>
+  Object.keys(AI_TABLE_VIEWS).find((t) => sql.includes(`"${t}"`) || sql.includes(`'${t}'`)) ?? null;
 
 /** The tables behind a screen the owner can hide from someone. A person who
  *  does not see the screen is not read its data by the assistant either.

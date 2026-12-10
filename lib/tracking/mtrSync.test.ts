@@ -557,35 +557,37 @@ describe("readAt, strictly (Codex's third review)", () => {
     expect(isoTimeOf("2026-12-10T05:00:03Z")?.toISOString()).toBe("2026-12-10T05:00:03.000Z");
     expect(isoTimeOf("2026-12-10T08:00:03.120+03:00")?.toISOString()).toBe("2026-12-10T05:00:03.120Z"); // n8n's $now.toISO()
     expect(isoTimeOf("2026-12-09T23:30:00-05:30")?.toISOString()).toBe("2026-12-10T05:00:00.000Z");
+    expect(isoTimeOf("2026-12-10T05:00:03.5Z")?.toISOString()).toBe("2026-12-10T05:00:03.500Z");
     expect(isoTimeOf("2024-02-29T00:00:00Z")?.toISOString()).toBe("2024-02-29T00:00:00.000Z"); // a leap day is a day
     for (const v of [0, "0", 46366, "2026-12-10", "2026-12-10T05:00:03", "2026-12-10T05:00Z", "2026-12-10 05:00:03Z", "2026-02-30T05:00:03Z",
       "2025-02-29T05:00:03Z", "2026-13-01T05:00:03Z", "2026-12-10T24:00:00Z", "2026-12-10T05:60:00Z", "2026-12-10T05:00:60Z",
-      "2026-12-10T05:00:03+15:00", "2026-12-10T05:00:03+03:60", "0099-12-10T05:00:03Z", "Thu, 10 Dec 2026 05:00:03 GMT", " 2026-12-10T05:00:03Z", null, undefined, {}])
+      "2026-12-10T05:00:03+15:00", "2026-12-10T05:00:03+03:60", "0099-12-10T05:00:03Z", "Thu, 10 Dec 2026 05:00:03 GMT", " 2026-12-10T05:00:03Z", null, undefined, {},
+      "2026-12-10T05:00:03.1234Z", "2026-12-10T05:00:03.000001Z", "2026-12-10T05:00:03.Z"]) // more than milliseconds: the watermark keeps ms only
       expect([v, isoTimeOf(v)]).toEqual([v, null]);
   });
   it("is required, and never more than 5 minutes after the server's clock", () => {
     expect(mtrReadAtOf({ readAt: "2026-12-10T05:04:59Z" }, now).toISOString()).toBe("2026-12-10T05:04:59.000Z");
     expect(mtrReadAtOf({ readAt: "2026-12-10T08:05:00+03:00" }, now).toISOString()).toBe("2026-12-10T05:05:00.000Z"); // 5 minutes exactly
-    for (const readAt of [undefined, "0", "2026-12-10", "2026-02-30T05:00:03Z", "2026-12-10T05:05:01Z"])
+    for (const readAt of [undefined, "0", "2026-12-10", "2026-02-30T05:00:03Z", "2026-12-10T05:05:01Z", "2026-12-10T05:00:03.1234Z"])
       expect(() => mtrReadAtOf({ readAt }, now)).toThrow(expect.objectContaining({ status: 400, reason: "bad-body" }));
   });
 });
 
-// Codex's third review (#3): a row held for a date after today + 7 is taken by a later day's run, listed as released
-describe("rows released from hold", () => {
+// Codex's reviews 3 and 4: a row dated after today + 7 is taken by a later day's run, listed as dated ahead (no 'released' label)
+describe("rows taken dated ahead", () => {
   const TODAY = 46366, soon = line(46369, 5, "M-1"), K1 = "M-1 | S01408-1 | 12006E18M15 | Tank | FB-022";
-  const why = "released from hold: dated 2026-12-13, within today + 7 since 2026-12-06 (a run before that held it)";
+  const why = "taken, dated 2026-12-13 (after today, within today + 7)";
 
   it("lists a row taken now that is dated after today: added, revived, or its date changed", () => {
-    expect(mtrPlan([], [soon], [8], TODAY).details.released).toEqual([{ row: 8, key: `${K1} #1`, date: "2026-12-13", why }]);
-    expect(mtrPlan([{ rowNo: 0, cells: soon, gone: true }], [soon], [8], TODAY).details.released).toEqual([{ row: 8, key: `${K1} #1`, date: "2026-12-13", why }]);
-    expect(mtrPlan(held([line(46360, 5, "M-1")]), [soon], [8], TODAY).details.released).toEqual([{ row: 8, key: `${K1} #1`, date: "2026-12-13", why }]);
+    expect(mtrPlan([], [soon], [8], TODAY).details.ahead).toEqual([{ row: 8, key: `${K1} #1`, date: "2026-12-13", why }]);
+    expect(mtrPlan([{ rowNo: 0, cells: soon, gone: true }], [soon], [8], TODAY).details.ahead).toEqual([{ row: 8, key: `${K1} #1`, date: "2026-12-13", why }]);
+    expect(mtrPlan(held([line(46360, 5, "M-1")]), [soon], [8], TODAY).details.ahead).toEqual([{ row: 8, key: `${K1} #1`, date: "2026-12-13", why }]);
   });
 
   it("lists nothing for a row counted already, a row dated today or before, or with no day given", () => {
-    expect(mtrPlan(held([soon]), [soon], [8], TODAY).details.released).toEqual([]); // stored as it is
-    expect(mtrPlan(held([soon]), [line(46369, 6, "M-1")], [8], TODAY).details.released).toEqual([]); // its qty changed, not its date
-    expect(mtrPlan([], [line(TODAY, 5, "M-1")], [8], TODAY).details.released).toEqual([]);
-    expect(mtrPlan([], [soon], [8]).details.released).toEqual([]);
+    expect(mtrPlan(held([soon]), [soon], [8], TODAY).details.ahead).toEqual([]); // stored as it is
+    expect(mtrPlan(held([soon]), [line(46369, 6, "M-1")], [8], TODAY).details.ahead).toEqual([]); // its qty changed, not its date
+    expect(mtrPlan([], [line(TODAY, 5, "M-1")], [8], TODAY).details.ahead).toEqual([]);
+    expect(mtrPlan([], [soon], [8]).details.ahead).toEqual([]);
   });
 });
