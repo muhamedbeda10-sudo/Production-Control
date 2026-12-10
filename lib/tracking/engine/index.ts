@@ -1,0 +1,14 @@
+// The tracking engine, as the app uses it: plan rows, records, attendance and MTR in (TrackInputs), every number the
+// screens show out (TrackOutput). Rules change here, with their decision row; the number lock (numberLock.ts) proves a
+// refactor changes no number.
+import { DET_GID, PCS_GID, SRC_GID, VER, chainCheck, computeAll, logDays, monthDash, planMonths } from "./core";
+import { fmtDM, monthLabel, monthsSort } from "./dates";
+import { PLAN } from "./layout";
+
+export const ENG = { computeAll, PLAN, fmtDM, logDays, monthDash, monthLabel, planMonths, monthsSort, chainCheck, VER, PCS_GID, DET_GID, SRC_GID };
+/** Everything one run of the engine works out for a report day and shift. */
+export type TrackOutput = ReturnType<typeof computeAll>;
+export type { Cell, Grid, Row } from "./values";
+export type { TrackInputs } from "./types";
+export type { PlanCols } from "./layout";
+export type { Dash, DashBlock, DashMonth, DashRaw, DayRaw, GapsRaw, LineFigures, PiecesView, PlanLinks, PlanOut, PlanView } from "./core";

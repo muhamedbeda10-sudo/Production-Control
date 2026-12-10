@@ -80,9 +80,9 @@ So the Dashboard's **Supplied to Area 2**, the report's MTR tab and the Plan Tra
 - `too-many`: more than 100,000 rows.
 Other refusals: `bad-body` (400), `too-big` (413), `no-inputs` (409), `busy` (409), `stale` (409), `sheet-moved` (503: the sheet changed between its two reads; the next hour tries again).
 
-## The full inputs import (`saveInputs`, `npm run tracking:sync` = `scripts/tracking-sync.ts`)
-The MTR rows belong to the sync: a full import **keeps them** (live and gone), the watermark `mtrReadAt` and the MTR flag `mtrError`, and does not take the inputs' own `mtr` rows (so an older snapshot can never wipe the sync's rows). It prints `N MTR rows of the MTR sync kept`.
-`--replace-mtr` takes the inputs' `mtr` rows instead: every stored sheet MTR row (gone ones too) is replaced by them, and the watermark becomes the inputs' read time (`--sheet`: when the planning sheet's read started; `--file`: the file's modification time), so the next sync must have read the MTR sheet after that. The app's first-start seed (the 09-12 file) replaces them with no watermark.
+## The full inputs import (`saveInputs`)
+Since H5 S1 its only caller is the app's first-start seed (the 09-12 file; `npm run tracking:sync` and the planning sheet's read are gone). The MTR rows belong to the sync: by default `saveInputs` **keeps them** (live and gone), the watermark `mtrReadAt` and the MTR flag `mtrError`, and does not take the inputs' own `mtr` rows (so an older snapshot can never wipe the sync's rows; the answer's `mtrKept` counts them).
+`replaceMtr` takes the inputs' `mtr` rows instead: every stored sheet MTR row (gone ones too) is replaced by them, and the watermark becomes `mtrReadAt` (when those rows were read), so the next sync must have read the MTR sheet after that. The seed replaces them with no watermark (an empty database has no sync rows).
 
 ## The run log (`MtrSyncRun`)
 Every run the token lets in is kept, ok, unchanged, refused or failed (a caller without the token is not logged): `logMtrRun` writes it after the sync, outside its transaction, and never throws (a log that cannot be written leaves a line in the server's logs, and the sync's answer as it was).

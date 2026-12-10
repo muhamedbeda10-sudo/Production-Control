@@ -1,9 +1,9 @@
 import "server-only";
 import { createSign } from "node:crypto";
 
-// Reading Google Sheets with the app's service account (key in GOOGLE_SA_KEY, read-only scope): the planning sheet
-// (lib/server/tracking.ts readSheetInputs) and the MTR sheet (the hourly MTR sync). A sheet is read only once it is
-// shared with the account's e-mail address.
+// Reading Google Sheets with the app's service account (key in GOOGLE_SA_KEY, read-only scope): the MTR sheet (the
+// hourly MTR sync; the planning sheet is no longer read, H5 S1). A sheet is read only once it is shared with the
+// account's e-mail address.
 
 const API = "https://sheets.googleapis.com/v4/spreadsheets";
 

@@ -10,8 +10,8 @@ import { markItems, markRules } from "./planMarks";
 type Grid = Cell[][];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** The engine's month order, newest first. */
-const monthsSort = ENG.monthsSort as (labels: string[]) => string[];
-const TX = ENG.PLAN.TX as unknown as { mo: number; bom: number; qty: number; key: number; month: number };
+const monthsSort = ENG.monthsSort;
+const TX = ENG.PLAN.TX;
 const WIDTH = TX.key + 1; // a plan row's cells, up to the Key column
 const REMARKS = 54;
 const FIRST = 3; // plan rows before this are the sheet's header rows

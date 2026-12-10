@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { prisma } from "@/lib/db";
-import { accessToken, batchValues, sheetGet } from "@/lib/server/googleSheets";
+import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
 import { APP_ROW0, TYPED_NOTE, attKeyOf, intakeVocab, logCells, typedAttCells, type AttFigures, type LogDraft, type TypedAtt } from "@/lib/tracking/intake";
@@ -18,17 +18,14 @@ import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { attEntries, fixedFields, fixedLogCells, logEntries, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
-import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDates, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
-// The inputs are taken whole from the sheet (or an inputs file) and replace the sheet's rows before; rows recorded in
-// the app (the AI intake, origin "app") are kept beside them.
+// The sheet's last state (an inputs file, taken once at cutover) and the rows recorded in the app since (papers, typed
+// attendance, plan uploads: origin "app"). The sheet is a sandbox now: nothing is read from it.
 
-/** The planning sheet (Google Sheets id). */
-const PLANNING_SHEET = process.env.PLANNING_SHEET_ID ?? "19lcGOLgDNhf7TnLhKJZJ-W0G_84zOhzo7qelKZ1jmTs";
 const CHUNK = 1000;
 /** One write into the tracking inputs at a time (papers, typed attendance, plan uploads): they take row numbers. */
 const TRACK_LOCK = 7381001;
@@ -48,7 +45,7 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
   let appRows = 0, mtrKept = 0;
   await prisma.$transaction(async (tx) => {
     // the same lock as a paper's Confirm and the MTR sync (Codex's review 10-12): neither writes into rows being replaced.
-    // Its callers (the first start's seed, the tracking:sync script) hold no lock: none waits on another here.
+    // Its caller (the first start's seed) holds no lock: none waits on another here.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     // a sheet row voided or fixed on the Log (H4) would come back as it was: refused, never undone quietly
     const touched = await tx.trackRow.count({ where: { origin: "sheet", OR: [{ voidedAt: { not: null } }, { changedAt: { not: null } }] } });
@@ -210,7 +207,7 @@ export async function appendAppRows(add: { log: Cell[][]; att: Cell[][] }, by: {
  *  wrote is still answering, not when the next screen asks. */
 function inputsChanged() {
   S.cache = null;
-  const inNextServer = Boolean(process.env.NEXT_RUNTIME); // a script (tracking:sync) has nobody to read it
+  const inNextServer = Boolean(process.env.NEXT_RUNTIME); // a script has nobody to read it
   if (inNextServer) void warmTracking();
 }
 
@@ -444,27 +441,6 @@ function runOf(held: Held, opts: { rd?: number; shift?: string }): { out: Promis
     if (held.runs.size > KEEP) held.runs.delete(held.runs.keys().next().value as string);
   }
   return { out, inp };
-}
-
-// ---------- reading the planning sheet (a Google service account, key in GOOGLE_SA_KEY) ----------
-
-const PLANNING = "the planning sheet";
-
-/** The engine's inputs read from the planning sheet now (Code.gs readInputs_). */
-export async function readSheetInputs(): Promise<TrackInputs> {
-  const token = await accessToken();
-  const info = await sheetGet<{ sheets: { properties: { title: string } }[] }>(PLANNING_SHEET, "?fields=sheets.properties.title", token, PLANNING);
-  const have = new Set(info.sheets.map((s) => s.properties.title));
-  const ranges = INPUT_RANGES.filter((r) => have.has(r.tab));
-  const a1 = ranges.map(a1Of);
-  const [raw, shown, meta, metaShown] = await Promise.all([
-    batchValues(PLANNING_SHEET, token, a1, "UNFORMATTED_VALUE", PLANNING),
-    batchValues(PLANNING_SHEET, token, a1, "FORMATTED_VALUE", PLANNING),
-    batchValues(PLANNING_SHEET, token, [META_CELLS.rd, META_CELLS.mtrA1], "UNFORMATTED_VALUE", PLANNING),
-    batchValues(PLANNING_SHEET, token, [META_CELLS.shift], "FORMATTED_VALUE", PLANNING),
-  ]);
-  const tabs = Object.fromEntries(ranges.map((r, i) => [r.key, { raw: raw[i], shown: shown[i] }]));
-  return inputsFromSheet(tabs, { rd: meta[0]?.[0]?.[0], shift: metaShown[0]?.[0]?.[0], mtrA1: meta[1]?.[0]?.[0] });
 }
 
 /** The report a screen asks for by its address: ?day= (ISO; a recorded day, else the newest recorded, else the one

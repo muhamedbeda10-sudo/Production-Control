@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { canonical, diffLocks, readInputsFile, takeLock, type NumberLock } from "./numberLock";
@@ -5,7 +6,7 @@ import { canonical, diffLocks, readInputsFile, takeLock, type NumberLock } from 
 // The number lock (H5 S0): the engine's every figure, on every recorded day x shift of each inputs set, must stay
 // exactly as locked. A refactor keeps it identical; a rule change updates the lock in its own PR, with its decision row
 // (re-take: npx tsx scripts/tracking-number-lock.ts <inputs> --write <lock>).
-const path = (p: string) => new URL(`../../${p}`, import.meta.url).pathname;
+const path = (p: string) => fileURLToPath(new URL(`../../${p}`, import.meta.url));
 const lock = (name: string): NumberLock => JSON.parse(readFileSync(path(`tests/fixtures/tracking/number-lock/${name}.json`), "utf8"));
 
 // The seed file (what an empty database starts from) gives the very same figures as the repo fixture: one lock for both.

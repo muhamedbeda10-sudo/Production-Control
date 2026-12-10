@@ -2321,7 +2321,7 @@ model ProductionLogLine {
 }
 
 // The planning sheet's input tabs, row by row (app cutover from the sheet, 09-12, S1). The tracking engine
-// (lib/tracking/engine.js = the sheet's Engine.gs) reads them as the sheet hands them (lib/tracking/inputs.ts):
+// (lib/tracking/engine/, typed app code since H5) reads them as the sheet handed them (lib/tracking/inputs.ts):
 // `tab` = the input (log, att, plan:TX, mtr…), `rowNo` = the row's place in it (Log row n is the sheet's row n + 2,
 // the row every report figure cites), `cells` = the row's values exactly as the engine takes them.
 model TrackRow {
