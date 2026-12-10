@@ -6,6 +6,7 @@ import { RefreshCw } from "lucide-react";
 import { CornerCard } from "@/components/primitives";
 import { VERSION_CHECK_MS, newerVersion, updateStep } from "@/lib/domain/appVersion";
 import { RELOADED_KEY, isStaleDeployError } from "@/lib/domain/staleDeploy";
+import { hasUnsaved } from "@/components/useUnsaved";
 
 // A new version of the app reaching a page that is already open (see
 // lib/domain/appVersion.ts): the page asks the server now and then which
@@ -44,10 +45,11 @@ const shown = (el: Element) => el.getClientRects().length > 0;
 const typedIn = (el: Element) =>
   !(el as HTMLInputElement).readOnly && ((el as HTMLInputElement).value ?? (el as HTMLElement).textContent ?? "").trim() !== "";
 
-/** Something may be half done: a modal open, or text in the box in use, in a
+/** Something may be half done: work a screen holds unsaved, a modal open, or text in the box in use, in a
  *  text area (the assistant's, chat, notes) or in a form. A search box sitting
  *  empty, or a corner card, holds nothing. */
 function busy(): boolean {
+  if (hasUnsaved()) return true; // typed or reviewed and not saved, in a form or not (useUnsaved: Shifts' attendance)
   if ([...document.querySelectorAll('[aria-modal="true"], dialog[open]')].some(shown)) return true;
   return [...document.querySelectorAll(TYPED)].some(
     (el) => shown(el) && typedIn(el) && (el === document.activeElement || el.matches("textarea") || el.closest("form") !== null),

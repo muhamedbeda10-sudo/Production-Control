@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Expand, FileText, FileUp, Image as ImageIcon, Trash2, Plus, X } from "lucide-react";
 import { PhotoViewer } from "@/components/PhotoViewer";
 import { Modal, ModalActions } from "@/components/Modal";
+import { useLeaveGuard } from "@/components/useUnsaved";
 import { AiReadingCard } from "@/components/AiReadingCard";
 import { usdText } from "@/lib/domain/ai";
 import { priorWords, type PriorImport } from "@/lib/domain/importGuard";
@@ -208,6 +209,9 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
     log: log.map((r) => logIssues(r, vocab, now)),
     att: att.map((r) => attIssues(r, vocab, now)),
   } : { log: [], att: [] }), [log, att, vocab, now]);
+  // a reviewed read (a minute or two, and paid) is never dropped by a stray Escape, a click beside the popup, Cancel or
+  // "Read other files": they ask first; closing the tab asks too (audit UI2-2)
+  const { guard, dialog: leaveDialog } = useLeaveGuard(answer && log.length + att.length > 0 && `The ${log.length + att.length} reviewed row${log.length + att.length === 1 ? "" : "s"} of this read`);
   const blocked = checks.log.filter((c) => c.block.length).length + checks.att.filter((c) => c.block.length).length;
   const behind = log.filter((r) => stageWarn.get(r.key)?.length).length;
   const undecided = [...log, ...att].filter((r) => flagStops(flags.get(r.key), r.anyway)).length;
@@ -288,7 +292,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
       </button>
       {!enabled && whyOff && <span role="status" className="text-xs text-muted max-w-[22rem]">{offReason}</span>}
       {open && (
-        <Modal title="Read papers with AI" sub="Photos, Excel files or PDFs: production and attendance, checked by you before anything is recorded." icon={FileUp} tone="ai" width="max-w-[min(1500px,96vw)]" busy={reading || saving} focusField={false} onClose={close}>
+        <Modal title="Read papers with AI" sub="Photos, Excel files or PDFs: production and attendance, checked by you before anything is recorded." icon={FileUp} tone="ai" width="max-w-[min(1500px,96vw)]" busy={reading || saving} focusField={false} onClose={() => guard(close)}>
           <div className="flex flex-col gap-3">
             <PaperStrip papers={papers} />
             {!answer && (
@@ -444,8 +448,8 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
             )}
           </div>
           <ModalActions start={answer ? <span className="text-xs text-muted">{total} row{total === 1 ? "" : "s"}{blocked ? ` · ${blocked} to fix` : ""}{undecided ? ` · ${undecided} to decide` : ""}{behind ? ` · ${behind} ahead of the stage before` : ""} · read for {usdText(answer.costUsd)}</span> : undefined}>
-            <button type="button" className="btn btn-ghost" onClick={close} disabled={reading || saving}>{answer ? "Cancel" : "Close"}</button>
-            {answer && <button type="button" className="btn btn-ghost" onClick={reset} disabled={saving}>Read other files</button>}
+            <button type="button" className="btn btn-ghost" onClick={() => guard(close)} disabled={reading || saving}>{answer ? "Cancel" : "Close"}</button>
+            {answer && <button type="button" className="btn btn-ghost" onClick={() => guard(reset)} disabled={saving}>Read other files</button>}
             {answer && (
               <button type="button" className="btn btn-primary" onClick={save} disabled={saving || total === 0 || blocked > 0 || undecided > 0}>
                 {saving ? "Recording..." : `Confirm and record ${total} row${total === 1 ? "" : "s"}`}
@@ -454,6 +458,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
           </ModalActions>
         </Modal>
       )}
+      {leaveDialog}
       {viewing !== null && previews[viewing] && <PhotoViewer urls={[previews[viewing]]} onClose={() => setViewing(null)} />}
     </>
   );
