@@ -20,7 +20,7 @@ import { Modal, ModalSection } from "@/components/Modal";
 import { updateCloseoutEntry, deleteCloseoutEntry, setCloseoutStatus, setCloseoutMo, updateCloseoutGroup, deleteCloseoutEntries } from "@/app/closeout/actions";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { TableExport } from "@/components/TableExport";
-import { Field } from "@/components/primitives";
+import { DateInput, Field, Select } from "@/components/primitives";
 import { Msg, useAction } from "@/components/CloseoutAction";
 import { NotesCell } from "@/components/CloseoutNotes";
 import { MARK_WORDS, MoMaterialEditor } from "@/components/MoMaterialPopup";
@@ -71,7 +71,7 @@ function RowFields({
     <>
       {!shared && (
         <Field hint="Date of the close attempt" label="Date" className="w-[8.5rem]">
-          <input name="date" type="date" aria-label="Date" defaultValue={e?.dateISO ?? singleDayOf(day) ?? today} required disabled={disabled} className={`${F} ltr tabnum w-full`} />
+          <DateInput name="date" aria-label="Date" defaultValue={e?.dateISO ?? singleDayOf(day) ?? today} required disabled={disabled} className={`${F} ltr tabnum w-full`} />
         </Field>
       )}
       <Field hint="SOI#" label="SOI#" className="w-28">
@@ -96,13 +96,13 @@ function RowFields({
         </Field>
       )}
       <Field hint="Status" label="Status" className="w-40">
-        <select name="status" aria-label="Status" defaultValue={e?.status ?? "MO to be close"} disabled={disabled} className={`${F} w-full`}>
+        <Select name="status" aria-label="Status" defaultValue={e?.status ?? "MO to be close"} disabled={disabled} className={`${F} w-full`}>
           {statusOptions(e?.status).map((s) => {
             // cancelled only with a reason: a new row has none, an open one needs a note first
             const locked = isCancelledStatus(s) && cancelLocked(e?.status, reasonNotes(e?.notes ?? []).length);
             return <option key={s} value={s} disabled={locked}>{s}{locked ? " — add a note first" : ""}</option>;
           })}
-        </select>
+        </Select>
       </Field>
     </>
   );
@@ -144,7 +144,7 @@ function BomValue({ bom, line }: { bom: CloseoutEntryView["bom"]; line: string }
           <Link href={orderHref({ bom: b, line: resolveLine(line) })} onClick={(ev) => ev.stopPropagation()} className="text-brand-ink hover:underline" title="Open the code's orders on the Plan Tracker">{b}</Link>
         </Fragment>
       ))}
-      {bom.boms.length > 1 && <span className="pill pill-warn text-[11px]" title="The SOI has several BOMs — the row does not say which">{bom.boms.length} BOMs</span>}
+      {bom.boms.length > 1 && <span className="pill pill-warn text-label" title="The SOI has several BOMs — the row does not say which">{bom.boms.length} BOMs</span>}
     </span>
   );
 }
@@ -186,7 +186,7 @@ function InlineValue({ ids, name, value, placeholder, action, warn, hint, list }
         placeholder={placeholder} title={hint} ariaLabel="MO#"
         className="ltr font-bold !w-40"
       />
-      {a.msg?.ok === false && <span role="alert" className="text-[11px] text-bad-fg">{a.msg.text}</span>}
+      {a.msg?.ok === false && <span role="alert" className="text-label text-bad-fg">{a.msg.text}</span>}
     </span>
   );
 }
@@ -194,7 +194,7 @@ function InlineValue({ ids, name, value, placeholder, action, warn, hint, list }
 function DoneStamp({ e }: { e: CloseoutEntryView }) {
   if (!e.done || !e.doneAtISO) return null;
   return (
-    <span className="text-[11px] text-muted tabnum ltr" title="When the status was moved to Done — the day the dashboard counts the close on" suppressHydrationWarning>
+    <span className="text-label text-muted tabnum ltr" title="When the status was moved to Done — the day the dashboard counts the close on" suppressHydrationWarning>
       closed {formatDateTime(e.doneAtISO)}
     </span>
   );
@@ -277,8 +277,8 @@ function StatusCell({ e, canEdit, ids }: { e: CloseoutEntryView; canEdit: boolea
         </button>
       </span>
       <DoneStamp e={e} />
-      {needNote && locked && <span className="text-[11px] text-bad-fg whitespace-normal max-w-[12rem]" role="alert">{CANCEL_NEEDS_NOTE}</span>}
-      {a.msg?.ok === false && <span role="alert" className="text-[11px] text-bad-fg">{a.msg.text}</span>}
+      {needNote && locked && <span className="text-label text-bad-fg whitespace-normal max-w-[12rem]" role="alert">{CANCEL_NEEDS_NOTE}</span>}
+      {a.msg?.ok === false && <span role="alert" className="text-label text-bad-fg">{a.msg.text}</span>}
       {confirmDialog}
     </span>
   );

@@ -6,6 +6,9 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { TableEmpty, TableFrame, Th, useConfirm, useSheet } from "@/components/DataTable";
 import { FilterSelect } from "@/components/FilterControls";
+import { DateSlicer } from "@/components/DateSlicer";
+import { DateInput } from "@/components/primitives";
+import { slicerPresets } from "@/lib/domain/dateSlicer";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { formatDate } from "@/lib/domain/format";
 import { rosterDepts, rosterFilterLabel, type RosterFilter } from "@/lib/domain/roster";
@@ -50,6 +53,9 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
   const canDelete = depts.length > 0 && depts.every((d) => editableDepts.includes(d));
   const canEdit = depts.some((d) => editableDepts.includes(d));
   const available = useMemo(() => history.filter((h) => deleted.source !== history || !deleted.keys.has(`${filter}|${h.dateISO}`)), [history, deleted, filter]);
+  // the slicer's strip: from the oldest recorded day, each recorded day dotted
+  const recordedDays = useMemo(() => available.map((h) => h.dateISO), [available]);
+  const oldest = recordedDays.reduce((a, d) => (d < a ? d : a), today);
   const matching = useMemo(() => available.filter((h) => (!from || h.dateISO >= from) && (!to || h.dateISO <= to)), [available, from, to]);
   const sheet = useSheet(matching, COLS);
   const rows = sheet.rows;
@@ -92,7 +98,7 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
         <div><h2 className="!mb-1">Recorded days <span className="text-muted font-normal">· {available.length.toLocaleString("en")}</span></h2><p className="explain text-xs text-muted">{scope} · all recorded dates · select days to delete together, or edit attendance and machine stops.</p></div>
         <div className="flex flex-wrap items-end gap-2 no-print">
           <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); const day = String(new FormData(e.currentTarget).get("historyDate")); setFrom(day); setTo(day); setPage(0); setSelection(new Set()); onOpenDay("attendance"); router.push(href(day, "attendance")); }}>
-            <label className="text-xs font-semibold text-muted">Open another date<input key={dayISO} name="historyDate" aria-label="History date" className="block mt-1 ctl" type="date" required max={today} defaultValue={dayISO} disabled={pending} /></label>
+            <label className="text-xs font-semibold text-muted">Open another date<DateInput compact key={dayISO} name="historyDate" aria-label="History date" className="block mt-1" required max={today} defaultValue={dayISO} disabled={pending} /></label>
             <button type="submit" className="btn btn-secondary btn-sm" disabled={pending}>Open date</button>
           </form>
         </div>
@@ -103,9 +109,13 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
       {!canDelete && <p className="text-xs text-muted">Deleting a full day needs recording permission for every department in this scope. Choose a line you manage to delete its records.</p>}
       <div className="flex flex-wrap items-end justify-between gap-3 no-print">
         <div className="flex flex-wrap items-end gap-2">
-          <label className="text-xs font-semibold text-muted">From<input aria-label="Recorded days from" type="date" max={to || today} value={from} disabled={pending} className="ctl block mt-1" onChange={(e) => { setFrom(e.target.value); setPage(0); setSelection(new Set()); }} /></label>
-          <label className="text-xs font-semibold text-muted">To<input aria-label="Recorded days to" type="date" min={from || undefined} max={today} value={to} disabled={pending} className="ctl block mt-1" onChange={(e) => { setTo(e.target.value); setPage(0); setSelection(new Set()); }} /></label>
-          {(from || to) && <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => { setFrom(""); setTo(""); setPage(0); setSelection(new Set()); }}>Clear dates</button>}
+          {/* a period filter: the shared slicer, its quick picks, each recorded day dotted */}
+          <DateSlicer
+            inline mode="range" label="Recorded" allLabel="All dates" from={from || null} to={to || null}
+            min={[oldest, today].sort()[0]} max={today} marks={recordedDays}
+            presets={slicerPresets(["last7", "thisMonth", "lastMonth", "last30", "last90"], today, oldest)}
+            onChange={(f, t) => { setFrom(f ?? ""); setTo(t ?? ""); setPage(0); setSelection(new Set()); }}
+          />
         </div>
         <FilterSelect label="Rows per page" value={pageSize} required disabled={pending} options={[{ value: "25", label: "25" }, { value: "50", label: "50" }, { value: "100", label: "100" }, { value: "all", label: "All days" }]} onChange={(v) => { setPageSize(v); setPage(0); }} />
       </div>
@@ -124,11 +134,11 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
             {!matching.length ? <tr><td colSpan={8}><TableEmpty title="No shift data for these dates" hint="Clear the date filters, choose another scope, or record attendance for a day." /></td></tr> : pageRows.map((h) => (
               <tr key={h.dateISO} className={selection.has(h.dateISO) ? "bg-brand-light/60" : h.dateISO === dayISO ? "bg-brand-light/40" : ""}>
                 <td className="px-3 no-print"><input type="checkbox" aria-label={`Select shift day ${h.dateISO}`} checked={selection.has(h.dateISO)} disabled={pending || !canDelete} onChange={() => setSelection((old) => { const next = new Set(old); if (next.has(h.dateISO)) next.delete(h.dateISO); else next.add(h.dateISO); return next; })} /></td>
-                <td className="px-3 py-3 whitespace-nowrap"><Link href={href(h.dateISO, "attendance")} onNavigate={(e) => { if (pending) e.preventDefault(); else onOpenDay("attendance"); }} className="inline-flex items-center gap-2 font-semibold text-brand-ink"><CalendarDays size={14} aria-hidden /><time dateTime={h.dateISO}>{formatDate(h.dateISO)}</time></Link>{h.entries === 0 && <span className="block text-[11px] text-muted">{h.people > 0 ? "Hours summary only" : "No attendance recorded"}</span>}</td>
+                <td className="px-3 py-3 whitespace-nowrap"><Link href={href(h.dateISO, "attendance")} onNavigate={(e) => { if (pending) e.preventDefault(); else onOpenDay("attendance"); }} className="inline-flex items-center gap-2 font-semibold text-brand-ink"><CalendarDays size={14} aria-hidden /><time dateTime={h.dateISO}>{formatDate(h.dateISO)}</time></Link>{h.entries === 0 && <span className="block text-label text-muted">{h.people > 0 ? "Hours summary only" : "No attendance recorded"}</span>}</td>
                 <td className="px-3 py-3 text-right tabnum"><span className="shift-tag shift-tag-day"><Sun size={12} aria-hidden />{h.entries === 0 ? "—" : h.day}</span></td>
                 <td className="px-3 py-3 text-right tabnum"><span className="shift-tag shift-tag-night"><Moon size={12} aria-hidden />{h.entries === 0 ? "—" : h.night}</span></td>
                 <td className="px-3 py-3 text-right tabnum text-muted">{h.entries ? Math.max(0, h.entries - h.day - h.night) : "—"}</td>
-                <td className="px-3 py-3 text-right tabnum font-semibold">{h.hours.toLocaleString("en")}{!!h.legacyHours && <span className="block text-[11px] text-muted font-normal">incl. {h.legacyHours} legacy mh</span>}{!!h.sheetHours && <span className="block text-[11px] text-muted font-normal" title="Uploaded with the daily report on the Plan Tracker">incl. {h.sheetHours} mh from the daily report{h.sheetAbsent ? ` · ${h.sheetAbsent} absent` : ""}</span>}</td>
+                <td className="px-3 py-3 text-right tabnum font-semibold">{h.hours.toLocaleString("en")}{!!h.legacyHours && <span className="block text-label text-muted font-normal">incl. {h.legacyHours} legacy mh</span>}{!!h.sheetHours && <span className="block text-label text-muted font-normal" title="Uploaded with the daily report on the Plan Tracker">incl. {h.sheetHours} mh from the daily report{h.sheetAbsent ? ` · ${h.sheetAbsent} absent` : ""}</span>}</td>
                 <td className="px-3 py-3 text-right tabnum">{h.stops ?? 0}</td>
                 <td className="px-3 py-3 no-print"><div className="flex items-center gap-1.5 whitespace-nowrap">
                   <Link href={href(h.dateISO, "attendance")} onNavigate={(e) => { if (pending) e.preventDefault(); else onOpenDay("attendance"); }} className="btn btn-ghost btn-sm" aria-label={`${canEdit ? "Edit" : "View"} attendance ${h.dateISO}`}><Pencil size={13} aria-hidden />{canEdit ? "Edit" : "View"}</Link>
