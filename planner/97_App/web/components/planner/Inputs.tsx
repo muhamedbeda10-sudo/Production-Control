@@ -38,6 +38,7 @@ export function DemandPicker({ value, onChange }: { value: string; onChange: (id
   const connected = !!ping.data?.connected;
   const alone = !!ping.data && !connected;   // the upload shows once the ping says the planner works alone
   const [taking, setTaking] = useState(false);
+  const [week, setWeek] = useState("");      // #257: blank = the newest weekly plan
   const up = async (f: File) => {
     setBusy(true);
     try { const r = await api.uploadDemand(f); list.reload(); onChange(r.id); toast(`File ${f.name} uploaded`); }
@@ -48,16 +49,22 @@ export function DemandPicker({ value, onChange }: { value: string; onChange: (id
   // plan is imported once, on its Orders Registry); the file upload is the planner's own when it works alone.
   const take = async () => {
     setTaking(true);
-    try { const r = await api.demandFromMainApp(); list.reload(); onChange(r.id); toast(r.new ? `Weekly plan taken from Production Control (${r.rows ?? 0} rows)` : "Same weekly plan as before: using it"); }
+    try { const r = await api.demandFromMainApp(Number(week) || undefined); list.reload(); onChange(r.id); toast(r.new ? `Weekly plan taken from Production Control (${r.rows ?? 0} rows)` : "Same weekly plan as before: using it"); }
     catch (e) { toast((e as Error).message, true); }
     setTaking(false);
   };
   return (
     <div className="flex flex-wrap items-end gap-3">
       {connected && (
-        <button type="button" className="btn btn-primary" onClick={take} disabled={taking} title="The week's plan (oven loading days, quantities and balances) as entered in Production Control">
-          {taking ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <CloudDownload size={15} aria-hidden />}Take the weekly plan from Production Control
-        </button>
+        <>
+          <Field label="Week" htmlFor="demand-week" className="w-28">
+            <input id="demand-week" type="number" inputMode="numeric" min={1} max={53} className="ctl tabnum" placeholder="Newest"
+              value={week} onChange={(e) => setWeek(e.target.value)} />
+          </Field>
+          <button type="button" className="btn btn-primary" onClick={take} disabled={taking} title="The week's plan (oven loading days, quantities and balances) as entered in Production Control">
+            {taking ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <CloudDownload size={15} aria-hidden />}Take the weekly plan from Production Control
+          </button>
+        </>
       )}
       {alone && <UploadButton label="Upload Excel file" onFile={up} busy={busy} />}
       <Field label={connected ? "Or pick one taken before" : "Or pick a file uploaded before"} htmlFor="demand-sel" className="min-w-[18rem] flex-1 max-w-xl">

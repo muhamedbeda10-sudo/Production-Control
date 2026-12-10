@@ -147,8 +147,9 @@ def merge_machines(csv_rows):
 ASSY = ('CF', 'TC', 'TN', 'CB')
 
 
-def weekly_plan(fresh=True):
-    return _get('/api/planning/weekly-plan', fresh=fresh)
+def weekly_plan(fresh=True, week=None):
+    """the weekly plan imported in Production Control: week = its number, None = the newest (#257)"""
+    return _get('/api/planning/weekly-plan' + (f'?week={int(week)}' if week else ''), fresh=fresh)
 
 
 def _date(v):

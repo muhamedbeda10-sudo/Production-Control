@@ -340,7 +340,8 @@ export const api = {
   demand: () => call<DemandFile[]>("/api/demand"),
   demandPreview: (id: string, sheet?: string) => call<DemandPreview>(`/api/demand/preview?id=${q(id)}${sheet ? `&sheet=${q(sheet)}` : ""}`),
   uploadDemand: (f: File) => upload<{ id: string }>("/api/demand/upload", f),
-  demandFromMainApp: () => post<{ id: string; name: string; new: boolean; rows?: number }>("/api/demand/main-app", {}),
+  /** week = the weekly plan's number in Production Control, none = the newest (#257). */
+  demandFromMainApp: (week?: number) => post<{ id: string; name: string; new: boolean; rows?: number }>("/api/demand/main-app", week ? { week } : {}),
   trackers: () => call<TrackerFile[]>("/api/trackers"),
   uploadTracker: (f: File) => upload<{ id: string }>("/api/tracker/upload", f),
   runStart: (b: RunStartBody) => post<{ run_id: string; folder: string }>("/api/run/start", b),
