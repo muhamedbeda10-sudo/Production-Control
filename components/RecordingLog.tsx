@@ -179,9 +179,9 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
       )}
 
       {kind === "prod" ? (
-        <ProductionTable rows={prod} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? { title: "Nothing recorded on this day" } : { title: "No row matches the filters", filtered: true }} />
+        <ProductionTable rows={prod} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? { title: "Nothing recorded on this day" } : NO_MATCH} />
       ) : (
-        <AttendanceTable rows={people} zero={idle} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={attTotal === 0 ? { title: "No attendance recorded on this day" } : { title: "No row matches the filters", filtered: true }} />
+        <AttendanceTable rows={people} zero={idle} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={attTotal === 0 ? { title: "No attendance recorded on this day" } : NO_MATCH} />
       )}
 
       {summary && <DaySummary day={day} entries={entries} att={att} zero={zero} canFix={canFix} onClose={() => setSummary(false)} onChange={(c) => { setSummary(false); setChange(c); }} />}
@@ -191,6 +191,7 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
   );
 }
 
+const NO_MATCH = { title: "No row matches the filters", filtered: true };
 type RowProps<T> = { rows: T[]; files: Record<number, RecordedFile[]>; canFix: boolean; empty: { title: string; filtered?: boolean }; onHistory: (h: { id: number; title: string }) => void; onChange: (c: Change) => void };
 
 function VoidNote({ v }: { v: NonNullable<LogEntry["voided"]> }) {
@@ -211,7 +212,7 @@ function RowActions({ id, title, voided, canFix, fix, what, onHistory, onChange 
 
 function ProductionTable({ rows, files, canFix, empty, onHistory, onChange }: RowProps<LogEntry>) {
   return (
-    <TableFrame className="bg-surface border rounded-xl">
+    <TableFrame className="bg-surface border rounded-xl" density="own">
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
         <thead>
           <tr><th>Shift</th><th>Stage</th><th>Machine</th><th>FG · BOM</th><th>Part</th><th>Qty</th><th>Placed on</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
@@ -247,7 +248,7 @@ function ProductionTable({ rows, files, canFix, empty, onHistory, onChange }: Ro
 
 function AttendanceTable({ rows, zero, files, canFix, empty, onHistory, onChange }: RowProps<AttEntry> & { zero: ZeroEntry[] }) {
   return (
-    <TableFrame className="bg-surface border rounded-xl">
+    <TableFrame className="bg-surface border rounded-xl" density="own">
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
         <thead>
           <tr><th>Shift</th><th>Department</th><th>Present</th><th>Absent</th><th>Overtime</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
@@ -340,7 +341,7 @@ function DaySummary({ day, entries, att, zero, canFix, onClose, onChange }: { da
                                 <span>{m.machine === "—" ? <i className="text-muted">No machine named</i> : m.machine}</span><span className="tabnum">{formatQty(m.qty)}</span><small>{m.rows.length} row{m.rows.length === 1 ? "" : "s"}</small>
                               </button>
                               {on && (
-                                <TableFrame enlarge={false}><table className="sum-rows">
+                                <TableFrame density="own"><table className="sum-rows">
                                   <tbody>
                                     {m.rows.map((e) => (
                                       <tr key={e.id}>
@@ -463,7 +464,7 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
       {review && (
         <ModalSection title="What it changes" hint="The engine run with and without it, every MO whose figures move.">
           {review.moved.length === 0 ? <p className="text-sm text-muted">No MO&apos;s figures move.</p> : (
-            <TableFrame enlarge={false}>
+            <TableFrame density="own">
             <table className="erp-table grid-lines w-full border-collapse log-table">
               <thead><tr><th>MO</th><th>Line</th><th>Complete</th><th>Status</th></tr></thead>
               <tbody>

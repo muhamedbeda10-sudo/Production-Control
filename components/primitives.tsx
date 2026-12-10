@@ -159,7 +159,7 @@ export function Input({ compact = false, className = "", type = "text", ...rest 
 
 /** A day (or a day and time, a month) typed or picked in a form. A filter's day or period is DateSlicer. */
 export function DateInput({ kind = "date", compact = false, className = "", ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { kind?: "date" | "datetime-local" | "month"; compact?: boolean }) {
-  return <input type={kind} {...rest} className={`${compact ? "ctl" : "input"} ${className}`} />;
+  return <Input {...rest} type={kind} compact={compact} className={className} />;
 }
 
 /** A native list, sized like Input. Filters use FilterSelect instead. */
@@ -188,7 +188,7 @@ export function Button({ variant = "secondary", size = "md", icon, busy = false,
 }
 
 /** An icon-only button in a row (edit, delete, more): `label` is its name to
- *  a screen reader and its tooltip. */
+ *  a screen reader and its tooltip; a shorter `title` may stand as the tooltip. */
 export function IconButton({ icon, label, title, danger = false, size = "sm", busy = false, className = "", disabled, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "type"> & {
   icon: IconProp;
   label: string;
