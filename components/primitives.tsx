@@ -1,6 +1,7 @@
 "use client";
 
 import { isValidElement, type ButtonHTMLAttributes, type ComponentType, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes } from "react";
+import Link from "next/link";
 import { AlertCircle, Loader2, type LucideProps } from "lucide-react";
 import { Badge } from "@/components/Badge";
 import { floorWaitTone } from "@/lib/domain/waitTone";
@@ -89,6 +90,69 @@ export function Tabs({ items, value, onChange, label, iconsOnly = false, fill = 
   );
 }
 
+/** One choice of a Segmented: a button (the row's `onChange`) or, with `href`, a link to the page it opens. */
+export type SegOption<T extends string> = {
+  value: T;
+  /** Its name: the tooltip, and what a screen reader says for an icon alone. Shown as the words when there is no icon. */
+  label: string;
+  icon?: ReactNode;
+  /** The words beside the icon (left out: the icon alone, named by `label`); without an icon, shorter words than the label. */
+  word?: ReactNode;
+  /** A figure after the words (how many rows it holds). */
+  count?: number;
+  /** What follows (a badge). */
+  extra?: ReactNode;
+  /** A longer tooltip than the label. */
+  title?: string;
+  /** A class of its own (a line's colour: line-tr). */
+  className?: string;
+  href?: string;
+};
+
+/** The one switch between a few choices (docs/design-system.md 5): icon and word, the lit one pressed
+ *  (`aria-pressed`) or, for links, the page (`aria-current`). `wordsOnPhone={false}` leaves a phone the icons
+ *  alone; `onHover` tells a screen which choice the mouse rests on (it fetches that page ahead). */
+export function Segmented<T extends string>({ label, options, value, onChange, onHover, disabled, wordsOnPhone = true, scroll, className = "" }: {
+  label: string;
+  options: readonly SegOption<T>[];
+  value: T | null;
+  onChange?: (v: T) => void;
+  onHover?: (v: T | null) => void;
+  disabled?: boolean;
+  wordsOnPhone?: boolean;
+  /** A link's scroll to the top (next/link): off where the page stays put. */
+  scroll?: boolean;
+  className?: string;
+}) {
+  const links = options.some((o) => o.href);
+  const Row = links ? "nav" : "div";
+  return (
+    <Row className={`seg ${className}`} role={links ? undefined : "group"} aria-label={label}>
+      {options.map((o) => {
+        const on = o.value === value;
+        const face = (
+          <>
+            {o.icon}
+            {o.icon ? o.word !== undefined && <span className={wordsOnPhone ? "seg-word" : "seg-label"}>{o.word}</span> : (o.word ?? o.label)}
+            {o.count !== undefined && <b className="tabnum">{o.count}</b>}
+            {o.extra}
+          </>
+        );
+        const props = {
+          className: `${o.icon ? "seg-icon" : ""} ${o.className ?? ""} ${on ? "on" : ""}`,
+          title: o.title ?? (o.icon ? o.label : undefined),
+          "aria-label": o.icon && o.word === undefined ? o.label : undefined,
+          onPointerEnter: onHover ? () => onHover(o.value) : undefined,
+          onPointerLeave: onHover ? () => onHover(null) : undefined,
+        };
+        return o.href
+          ? <Link key={o.value} href={o.href} scroll={scroll} aria-current={on ? "page" : undefined} {...props}>{face}</Link>
+          : <button key={o.value} type="button" aria-pressed={on} disabled={disabled} onClick={() => onChange?.(o.value)} {...props}>{face}</button>;
+      })}
+    </Row>
+  );
+}
+
 /** One setting: what it is and what it does on the left, its control on
  *  the right (below it on a phone, or always with `stack`). */
 export function SettingRow({ title, hint, children, stack = false, align = "center" }: { title: ReactNode; hint?: ReactNode; children?: ReactNode; stack?: boolean; align?: "center" | "start" }) {
@@ -157,6 +221,20 @@ export function Field({ label, hint, stack = false, layout = stack ? "stack" : "
  *  in a fieldset): the one label look of a form or a filter row. */
 export function FieldLabel({ as: Tag = "span", className = "", children }: { as?: "span" | "legend"; className?: string; children: ReactNode }) {
   return <Tag className={`text-label font-bold text-muted uppercase tracking-wide ${className}`}>{children}</Tag>;
+}
+
+/** A tick with its words beside it (the box itself is the app's own, app/globals.css), and a `hint` under them.
+ *  `warn` is the tick that overrides a check ("Record anyway"): framed, amber while ticked, in the size around it.
+ *  A tick with no words beside it (a table row's) stays a bare input with an aria-label. */
+export function Checkbox({ label, hint, warn = false, title, className = "", ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { label: ReactNode; hint?: ReactNode; warn?: boolean }) {
+  // a plain tick is a row of its own in a list; the warn one sits in a line of words
+  const look = warn ? `inline-flex items-center rounded border px-1.5 py-0.5 font-semibold ${rest.checked ? "border-warn-fg/40 bg-warn-bg text-warn-fg" : "border-border-strong"}` : "flex items-start text-sm";
+  return (
+    <label className={`gap-1.5 cursor-pointer ${look} ${className}`} title={title}>
+      <input type="checkbox" className={warn ? undefined : "mt-0.5 shrink-0"} {...rest} />
+      {hint ? <span>{label}<span className="block text-xs text-muted">{hint}</span></span> : label}
+    </label>
+  );
 }
 
 /** A text field: a form's full-width control, or `compact` (.ctl) in a filter
@@ -274,13 +352,16 @@ export function KpiStrip({ children, label, tight = false, className = "" }: { c
 }
 
 /** One figure of a KpiStrip: its name, the figure, and the line under it
- *  (kept off the screen like every card's; a hover reads it). `tone` colours
- *  the figure (text-bad-fg, text-warn-fg, text-ok-fg). */
-export function Kpi({ label, value, sub, tone = "" }: { label: ReactNode; value: ReactNode; sub?: string; tone?: string }) {
+ *  (kept off the screen like every card's; a hover reads it, or `hint` when
+ *  the hover should say more). `tone` colours the figure (text-bad-fg,
+ *  text-warn-fg, text-ok-fg). `children` sit under the
+ *  figure (a meter). */
+export function Kpi({ label, value, sub, hint, tone = "", children }: { label: ReactNode; value: ReactNode; sub?: string; hint?: string; tone?: string; children?: ReactNode }) {
   return (
-    <div className="kpi" title={sub}>
+    <div className="kpi" title={hint ?? sub}>
       <div className="kpi-label">{label}</div>
       <div className={`kpi-value ${tone}`}>{typeof value === "number" ? formatFigure(value) : value}</div>
+      {children}
       {sub && <div className="kpi-sub">{sub}</div>}
     </div>
   );

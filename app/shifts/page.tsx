@@ -8,6 +8,7 @@ import { getShiftHours } from "@/lib/server/data";
 import { getDowntimeDay } from "@/lib/server/downtime";
 import { ShiftDowntime } from "@/components/ShiftDowntime";
 import { PageHead } from "@/components/ui";
+import { Segmented } from "@/components/primitives";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { ShiftsWorkspace, type WorkspaceTab } from "@/components/ShiftsWorkspace";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
@@ -150,18 +151,15 @@ async function engineAttendanceOf(day: string): Promise<{ eng: Awaited<ReturnTyp
  *  begun yet (tonight's night before 19:00) is never typed: its button types the one before it, the day before (LOG-4). */
 function AttendanceModes({ day, sec, rec, now }: { day: string; sec?: string; rec: "Day" | "Night" | null; now: FactoryNow }) {
   const href = (d: string, r?: string) => `/shifts?${new URLSearchParams({ day: d, ...(sec ? { sec } : {}), ...(r ? { rec: r } : {}) })}`;
-  const tab = (label: string, d: string, r: string | undefined, on: boolean) => (
-    <Link href={href(d, r)} className={`chip-toggle ${on ? "is-on" : ""}`} aria-current={on ? "true" : undefined} scroll={false}>{label}</Link>
-  );
-  const typeTab = (s: ShiftName) => {
+  const typeOption = (s: ShiftName) => {
     const d = shiftDay(day, s, now);
-    return tab(d === day ? `Type ${s} shift` : `Type last ${s.toLowerCase()} (${d.slice(8, 10)}-${d.slice(5, 7)})`, d, s.toLowerCase(), rec === s && d === day);
+    return { value: d === day ? s : `last-${s}`, label: d === day ? `Type ${s} shift` : `Type last ${s.toLowerCase()} (${d.slice(8, 10)}-${d.slice(5, 7)})`, href: href(d, s.toLowerCase()) };
   };
+  // a shift typed for the day before is never the lit one
+  const options = [{ value: "both", label: "Day + Night", href: href(day) }, typeOption("Day"), typeOption("Night")];
   return (
     <div className="flex flex-wrap items-center gap-2 no-print">
-      {tab("Day + Night", day, undefined, !rec)}
-      {typeTab("Day")}
-      {typeTab("Night")}
+      <Segmented label="Attendance" value={rec ?? "both"} scroll={false} options={options} />
       <span className="text-xs text-muted">Typed here or read with Read papers on the Plan Tracker — one count either way.</span>
     </div>
   );

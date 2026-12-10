@@ -7,12 +7,12 @@ import { AI_CALLS_RANGE, AI_CHAT_KEEP_MAX_DAYS, AI_EFFORTS, AI_EFFORT_LABEL, AI_
 import { durationText, formatDateTime, formatFigure } from "@/lib/domain/format";
 import { setAiChatKeep, setAiEnabled, setAiLimits, setAiModel, setAiUserAccess, testAi } from "@/app/admin/ai/actions";
 import type { Result } from "@/lib/domain/result";
-import { EmptyState, Note, SectionCard, SettingRow, Switch, Tabs } from "@/components/primitives";
+import { EmptyState, Note, SectionCard, SettingRow, Switch, Tabs, Kpi, KpiStrip } from "@/components/primitives";
 import { toneAt } from "@/lib/domain/tones";
 import { Meter } from "@/components/Meter";
 import { SheetButton, useSheet, TableFrame } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { IconTag } from "@/components/Badge";
+import { Badge, IconTag } from "@/components/Badge";
 import { LiftedBar } from "@/components/LiftedBar";
 
 // The owner's page for the AI assistant — a plain chat that reads the plant's
@@ -155,16 +155,14 @@ function SaveBar({ msg, pending, disabled = false, label = "Save" }: { msg: Msg;
 
 // ---- The figures ----
 
-function Kpi({ label, value, sub, share }: { label: string; value: string; sub?: string; share?: number | null }) {
+/** A cost figure with its share of the cap as a meter, when it has one. */
+function CostKpi({ label, value, sub, share }: { label: string; value: string; sub?: string; share?: number | null }) {
   return (
-    <div className="kpi">
-      <div className="kpi-label">{label}</div>
-      <div className="kpi-value ltr">{value}</div>
+    <Kpi label={label} value={<span className="ltr">{value}</span>} sub={sub}>
       {share !== null && share !== undefined && (
         <Meter value={share} color={share >= 1 ? "var(--bad-fg)" : "var(--brand)"} size="sm" label={label} className="mt-2" />
       )}
-      {sub && <div className="kpi-sub">{sub}</div>}
-    </div>
+    </Kpi>
   );
 }
 
@@ -199,17 +197,17 @@ export function AiAdmin({ data }: { data: AiAdminData }) {
       {/* no name on screen — the screen reader still hears it; the page's state sits in the top bar */}
       <h1 className="sr-only">AI settings</h1>
       <LiftedBar className="page-head">
-        <span className={`pill ${data.enabled ? "pill-ok" : "pill-muted"}`}>{data.enabled ? "Open to the team" : "Only you"}</span>
+        <Badge tone={data.enabled ? "success" : "neutral"}>{data.enabled ? "Open to the team" : "Only you"}</Badge>
         {data.updatedBy && <span className="text-xs text-muted ms-auto">Last change by {data.updatedBy}</span>}
       </LiftedBar>
 
-      <div className="kpi-strip kpi-strip-ai">
-        <Kpi label="This month" value={usdText(data.plantSpent)} sub={data.plantCap > 0 ? `of ${usdText(data.plantCap)}` : "no monthly cap"} share={data.plantCap > 0 ? data.plantSpent / data.plantCap : null} />
-        <Kpi label="Today" value={usdText(data.plantSpentToday)} sub={data.plantDayCap > 0 ? `of ${usdText(data.plantDayCap)} · ${data.plantQuestionsToday} question${data.plantQuestionsToday === 1 ? "" : "s"}` : `${data.plantQuestionsToday} question${data.plantQuestionsToday === 1 ? "" : "s"} · no daily cap`} share={data.plantDayCap > 0 ? data.plantSpentToday / data.plantDayCap : null} />
-        <Kpi label="Last month" value={usdText(data.lastMonthSpent)} />
-        <Kpi label="Questions" value={String(data.plantQuestions)} sub={data.plantQuestions > 0 ? `${usdText(data.plantSpent / data.plantQuestions)} each` : "none yet"} />
-        <Kpi label="People" value={String(people)} sub={data.enabled ? "with the assistant" : "closed — only you"} />
-      </div>
+      <KpiStrip className="kpi-strip-ai">
+        <CostKpi label="This month" value={usdText(data.plantSpent)} sub={data.plantCap > 0 ? `of ${usdText(data.plantCap)}` : "no monthly cap"} share={data.plantCap > 0 ? data.plantSpent / data.plantCap : null} />
+        <CostKpi label="Today" value={usdText(data.plantSpentToday)} sub={data.plantDayCap > 0 ? `of ${usdText(data.plantDayCap)} · ${data.plantQuestionsToday} question${data.plantQuestionsToday === 1 ? "" : "s"}` : `${data.plantQuestionsToday} question${data.plantQuestionsToday === 1 ? "" : "s"} · no daily cap`} share={data.plantDayCap > 0 ? data.plantSpentToday / data.plantDayCap : null} />
+        <CostKpi label="Last month" value={usdText(data.lastMonthSpent)} />
+        <CostKpi label="Questions" value={String(data.plantQuestions)} sub={data.plantQuestions > 0 ? `${usdText(data.plantSpent / data.plantQuestions)} each` : "none yet"} />
+        <CostKpi label="People" value={String(people)} sub={data.enabled ? "with the assistant" : "closed — only you"} />
+      </KpiStrip>
 
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="AI settings sections">
@@ -281,7 +279,7 @@ function ChatKeepCard({ days }: { days: number }) {
       icon={History}
       title="Chat history"
       description="Kept until each person deletes their own chats — unless you set a number of days here."
-      end={<span className={`pill ${days > 0 ? "pill-warn" : "pill-muted"}`}>{days > 0 ? `${days} day${days === 1 ? "" : "s"}` : "Kept"}</span>}
+      end={<Badge tone={days > 0 ? "warning" : "neutral"}>{days > 0 ? `${days} day${days === 1 ? "" : "s"}` : "Kept"}</Badge>}
     >
       <form
         onSubmit={(e) => {
@@ -317,7 +315,7 @@ function ChatKeepCard({ days }: { days: number }) {
 
 function KeyCard({ data }: { data: AiAdminData }) {
   const test = useRun();
-  const status = data.hasKey ? <span className="pill pill-ok">Set on the server</span> : <span className="pill pill-bad">Not set</span>;
+  const status = data.hasKey ? <Badge tone="success">Set on the server</Badge> : <Badge tone="danger">Not set</Badge>;
   return (
     <SectionCard
       icon={KeyRound}

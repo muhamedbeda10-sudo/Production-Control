@@ -15,6 +15,7 @@ import { addFromPlanTracker } from "@/app/closeout/actions";
 import { formatDate, formatQty } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
 import { TableFrame } from "@/components/DataTable";
+import { Badge } from "@/components/Badge";
 
 const FINISHED: Record<ClosingWait["line"], string> = { TR: "Delivered (MTR)", LV: "Done (painted)", MB: "Done (painted)" };
 
@@ -75,7 +76,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
               <tbody>
                 {waits.map((w) => (
                   <tr key={closingKey(w.mo, w.item, w.month)} className="border-t">
-                    <td className="p-2 text-center"><span className="pill pill-muted">{w.line}</span></td>
+                    <td className="p-2 text-center"><Badge>{w.line}</Badge></td>
                     <td className="p-2 text-center font-bold text-xs whitespace-nowrap">
                       <Link href={orderHref({ mo: w.mo, line: w.line })} className="text-brand-ink hover:underline">{w.mo}</Link>
                     </td>

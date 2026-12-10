@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Cog, Pencil, Plus, Route, Trash2, TriangleAlert, Users } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
-import { Button, Field, IconButton, Input, Note, SectionCard, Select } from "@/components/primitives";
+import { Button, Field, IconButton, Input, Note, SectionCard, Select, Checkbox } from "@/components/primitives";
 import { TableFrame, useConfirm } from "@/components/DataTable";
 import { SHOP_LINES } from "@/lib/domain/lines";
 import { CAP_POOLS, CONFIDENCES, MEASURED_DAYS, poolLabel, type CapItemIn, type CapStepIn } from "@/lib/domain/capacity";
@@ -11,6 +11,7 @@ import { deleteStep, saveItem, saveLabour, saveMachineCapacity, saveStep } from 
 import type { Result } from "@/lib/domain/result";
 import type { CapacityData } from "./CapacityScreen";
 import { BASIS_LABEL, fmt, lineName, useCapWrite, type Msg } from "./parts";
+import { Badge, type BadgeTone } from "@/components/Badge";
 
 // Setup: every figure Daily and Load orders stand on — each machine's shifts,
 // hours, overtime and availability; each labour pool's man-hours; each item's
@@ -18,7 +19,7 @@ import { BASIS_LABEL, fmt, lineName, useCapWrite, type Msg } from "./parts";
 // and the gaps (figures missing or of Low confidence). Editing needs
 // capacity.manage; everyone who sees the tab reads it.
 
-const CONF_PILL: Record<string, string> = { High: "pill-ok", Medium: "pill-info", Low: "pill-warn" };
+const CONF_TONE: Record<string, BadgeTone> = { High: "success", Medium: "info", Low: "warning" };
 
 export function SetupPanel({ data, canManage }: { data: CapacityData; canManage: boolean }) {
   const [msg, setMsg] = useState<Msg>(null);
@@ -143,7 +144,7 @@ function ItemBlock({ item, data, canManage, pending, onSubmit, onEdit, onDelete 
         </div>
         <Field label="Name"><Input compact name="name" className="w-48 max-w-full" defaultValue={item.name} disabled={!canManage} /></Field>
         <Field label="Target a day"><Input compact name="targetPerDay" className="w-16" inputMode="decimal" defaultValue={item.targetPerDay} disabled={!canManage} /></Field>
-        <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" name="active" value="true" defaultChecked={item.active} disabled={!canManage} /> In use</label>
+        <Checkbox label="In use" name="active" value="true" defaultChecked={item.active} disabled={!canManage} />
         <input type="hidden" name="active" value="false" />
         {canManage && <Button type="submit" variant="secondary" size="sm" disabled={pending}>Save</Button>}
         <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide route" : "Route"}</Button>
@@ -166,7 +167,7 @@ function ItemBlock({ item, data, canManage, pending, onSubmit, onEdit, onDelete 
                     <td className="p-1 text-right whitespace-nowrap">{stepTime(s)}</td>
                     <td className="p-1 text-right">{fmt(s.manMin, 2)}</td>
                     <td className="p-1">{s.operators}+{s.helpers}</td>
-                    <td className="p-1"><span className={`pill ${CONF_PILL[s.confidence] ?? "pill-muted"}`}>{s.confidence}</span></td>
+                    <td className="p-1"><Badge tone={CONF_TONE[s.confidence] ?? "neutral"}>{s.confidence}</Badge></td>
                     {canManage && (
                       <td className="p-1 whitespace-nowrap">
                         <IconButton icon={Pencil} label="Edit the step" onClick={() => onEdit(s)} />
@@ -226,7 +227,7 @@ function StepModal({ item, step, data, pending, onClose, onSave }: {
         <Field label="Source" stack className="col-span-2 sm:col-span-3"><Input compact name="source" defaultValue={s?.source ?? ""} placeholder="Where the figure comes from" /></Field>
         <Field label="Note" stack className="col-span-2 sm:col-span-3"><Input compact name="note" defaultValue={s?.note ?? ""} /></Field>
         {/* ticked, the form sends "true" first; unticked, only the hidden "false" (the action reads the first) */}
-        <label className="inline-flex items-center gap-1 text-sm col-span-2"><input type="checkbox" name="active" value="true" defaultChecked={s?.active ?? true} /> In use</label>
+        <Checkbox label="In use" name="active" value="true" defaultChecked={s?.active ?? true} className="col-span-2" />
         <input type="hidden" name="active" value="false" />
       </form>
       <ModalActions>

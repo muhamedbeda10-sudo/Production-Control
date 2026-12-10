@@ -12,7 +12,7 @@ import { PartPerBoxTag } from "@/components/PartPerBoxTag";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { Fragment } from "react";
 import type { LvTraceEvent, LvTraceResult } from "@/lib/server/lvTrace";
-import { IconTag } from "@/components/Badge";
+import { Badge, IconTag } from "@/components/Badge";
 import { formatDate } from "@/lib/domain/format";
 import { DayText } from "@/components/DateText";
 
@@ -56,9 +56,9 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
     <div className="space-y-3">
       <TraceToolbar scope={t.scope} name={t.key} line={t.line} back={trackerHref(0, undefined, t.line)}
         chips={<>
-          {t.members.length > 0 && <span className={`pill ${open.length > 0 ? "pill-ok" : "pill-muted"}`}>{open.length > 0 ? "Open" : "Closed"}</span>}
+          {t.members.length > 0 && <Badge tone={open.length > 0 ? "success" : "neutral"}>{open.length > 0 ? "Open" : "Closed"}</Badge>}
           {urgent > 0 && <IconTag kind="urgent" />}
-          {[...new Set(t.members.map((m) => m.product).filter(Boolean))].map((p) => <span key={p} className="pill pill-muted">{p}</span>)}
+          {[...new Set(t.members.map((m) => m.product).filter(Boolean))].map((p) => <Badge key={p}>{p}</Badge>)}
         </>}
       />
 
@@ -118,11 +118,11 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
                 </td>
                 <td className="p-2 whitespace-nowrap"><Soi soi={m.soi} /></td>
                 <td className="p-2 text-xs">{m.customer ?? "—"}</td>
-                <td className="p-2 text-center"><span className="pill pill-muted">{m.product ?? "—"}</span></td>
+                <td className="p-2 text-center"><Badge>{m.product ?? "—"}</Badge></td>
                 <td className="p-2 text-center font-bold tabnum">{m.state.required}</td>
                 {LV_CHAIN.map((s) => <td key={s} className="p-2 text-center tabnum">{lvStageOf(m.state, s)}</td>)}
                 <td className="p-2 text-xs text-muted whitespace-nowrap">{m.months.join(", ") || "—"}</td>
-                <td className="p-2"><span className={`pill ${m.status === "closed" ? "pill-muted" : "pill-ok"}`}>{m.status}</span></td>
+                <td className="p-2"><Badge tone={m.status === "closed" ? "neutral" : "success"}>{m.status}</Badge></td>
                 <td className="p-2 text-xs max-w-[16rem]">{[m.remarks, m.materialsRemarks].filter(Boolean).join(" · ") || <span className="text-muted">—</span>}</td>
               </tr>
               {/* a meter box's parts, each on its own chain — the box above stands where the slowest does */}

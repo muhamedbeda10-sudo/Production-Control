@@ -5,7 +5,7 @@ import { builtinRules } from "eslint/use-at-your-own-risk";
 
 // The standards' warnings (docs/design-system.md, docs/formatting.md, docs/architecture.md; #280). They warn, so the
 // old code still passes while it moves to the kit; the ratchets in tests/guards/ fail when a count rises. A family
-// turns to "error" once its ratchet count is 0 (it moves from UI to UI_DONE). ESLint lets a rule have one severity per file, so the warnings use
+// turns to "error" once its ratchet count is 0 (it moves to UI_DONE; every UI family has). ESLint lets a rule have one severity per file, so the warnings use
 // their own rule names: guard/ui-syntax (a copy of no-restricted-syntax) and @typescript-eslint/no-restricted-imports.
 const guard = { rules: { "ui-syntax": builtinRules.get("no-restricted-syntax"), "ui-done": builtinRules.get("no-restricted-syntax") } };
 const FORMAT = [
@@ -13,13 +13,13 @@ const FORMAT = [
   { selector: "CallExpression[callee.property.name='toFixed']", message: "Format through lib/domain/format.ts: formatNumber(v, dp) (docs/formatting.md)." },
   { selector: "MemberExpression[object.name='Intl']", message: "Add the format to lib/domain/format.ts (docs/formatting.md)." },
 ];
-const UI = [
-  { selector: "JSXAttribute[name.name='role']:matches([value.value='dialog'], [value.expression.value='dialog'])", message: "Use Modal (components/Modal.tsx) for a dialog (docs/design-system.md)." },
-];
 // families whose ratchet reached 0 (tests/guards/baseline/designLint.json): errors, as guard/ui-done
 const UI_DONE = [
   { selector: "JSXOpeningElement[name.name='select']", message: "Use FilterSelect (a filter) or Select (a form field, components/primitives.tsx), not a native <select> (docs/design-system.md)." },
   { selector: "JSXOpeningElement[name.name='input'] > JSXAttribute[name.name='type']:matches([value.value=/^(date|datetime-local|month|week)$/], [value.expression.value=/^(date|datetime-local|month|week)$/])", message: "Use DateSlicer in a bar, DateInput (components/primitives.tsx) in a form, not a native date input (docs/design-system.md)." },
+  { selector: "JSXAttribute[name.name='role']:matches([value.value='dialog'], [value.expression.value='dialog'])", message: "Use Modal, Drawer (components/Modal.tsx) or FloatingPanel (components/Popover.tsx) for a dialog (docs/design-system.md)." },
+  { selector: "JSXAttribute[name.name='className'][value.value=/(^|\\s)pill(\\s|$)/], JSXAttribute[name.name='className'] TemplateElement[value.raw=/(^|\\s)pill(\\s|$)/]", message: "Use Badge (components/Badge.tsx) for a status, badgeClass on a control drawn as one (docs/design-system.md)." },
+  { selector: "JSXAttribute[name.name='className'][value.value=/(^|\\s)seg(\\s|$)/], JSXAttribute[name.name='className'] TemplateElement[value.raw=/(^|\\s)seg(\\s|$)/]", message: "Use Segmented (components/primitives.tsx) for a switch between a few choices (docs/design-system.md)." },
   { selector: "CallExpression[callee.name='confirm'][arguments.0.type=/^(Literal|TemplateLiteral)$/], CallExpression[callee.object.name='window'][callee.property.name='confirm']", message: "Use useConfirm (components/dialogs.tsx), never the browser's confirm() (docs/design-system.md)." },
 ];
 // A "use client" file loads engine types only: a value import of the engine (its entry or an inner file) puts engine
@@ -68,9 +68,9 @@ const eslintConfig = defineConfig([
   {
     files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"],
     // the kit itself (as tests/guards/designLint.test.ts)
-    ignores: ["components/{Modal,Popover,dialogs,primitives,DataTable,FilterControls}.tsx", "components/themeInit.ts"],
+    ignores: ["components/{Modal,Popover,dialogs,primitives,DataTable,FilterControls,Badge}.tsx", "components/themeInit.ts"],
     plugins: { guard },
-    rules: { "guard/ui-syntax": ["warn", ...UI, ...FORMAT], "guard/ui-done": ["error", ...UI_DONE] },
+    rules: { "guard/ui-syntax": ["warn", ...FORMAT], "guard/ui-done": ["error", ...UI_DONE] },
   },
   {
     files: ["lib/**/*.{ts,tsx}"],

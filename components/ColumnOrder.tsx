@@ -1,11 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, Columns3, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
-import { trapTab } from "@/components/Modal";
+import { FloatingPanel } from "@/components/Popover";
 import { Reorderer, type Moves } from "@/components/columnOrderEngine";
 import { saveUserPref } from "@/app/prefs/actions";
 import { ordersFromPrefs } from "@/lib/domain/columnOrder";
@@ -132,26 +131,11 @@ function ColumnChooser({ at, onClose }: { at: ChooserAt; onClose: () => void }) 
     });
   }, [at.x, at.y]);
 
-  useEffect(() => {
-    box.current?.querySelector<HTMLElement>("input:not(:disabled)")?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } };
-    const onDown = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("mousedown", onDown);
-    return () => { window.removeEventListener("keydown", onKey, true); window.removeEventListener("mousedown", onDown); };
-  }, [onClose]);
+  useEffect(() => { box.current?.querySelector<HTMLElement>("input:not(:disabled)")?.focus({ preventScroll: true }); }, []);
 
   if (!at.table.isConnected || cols.length === 0) return null;
-  return createPortal(
-    <div
-      ref={box}
-      role="dialog"
-      aria-label="Show or hide columns"
-      className="col-chooser menu-panel dt-menu fixed z-[100] w-64 rounded-xl border bg-surface shadow-xl no-print"
-      style={{ left: pos.left, top: pos.top }}
-      onKeyDown={(e) => trapTab(e.nativeEvent, box.current)}
-      onContextMenu={(e) => e.preventDefault()}
-    >
+  return (
+    <FloatingPanel label="Show or hide columns" onClose={onClose} boxRef={box} className="col-chooser w-64" style={{ left: pos.left, top: pos.top }}>
       <div className="dt-menu-head">Columns · {shownCount} of {cols.length} shown</div>
       <div className="dt-menu-list">
         {cols.map((c) => (
@@ -171,7 +155,6 @@ function ColumnChooser({ at, onClose }: { at: ChooserAt; onClose: () => void }) 
         <button type="button" className="btn btn-sm btn-secondary" disabled={hiddenCount === 0} onClick={() => { engine.choose(at.table, cols.filter((c) => c.hidden).map((c) => c.col), false); redraw((n) => n + 1); }}>Show all</button>
         <button type="button" className="btn btn-sm btn-primary" onClick={onClose}>Done</button>
       </div>
-    </div>,
-    document.body,
+    </FloatingPanel>
   );
 }

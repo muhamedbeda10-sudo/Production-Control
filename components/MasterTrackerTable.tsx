@@ -27,7 +27,7 @@ import { agreedSpec, finsGroup } from "@/lib/domain/groupSpread";
 import { HOLD_LOCKED, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
-import { IconTag } from "@/components/Badge";
+import { Badge, IconTag } from "@/components/Badge";
 import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { itemColor } from "@/lib/domain/productColors";
@@ -639,7 +639,7 @@ export function MasterTrackerTable({
                       const pills = (
                         <>
                           <MonthPill months={gMonth ? [gMonth] : []} />
-                          <span className="pill pill-muted" title={`${members.length} MOs share this BOM${gMonth ? ` in ${gMonth}` : ""}`}>{members.length} MOs</span>
+                          <Badge title={`${members.length} MOs share this BOM${gMonth ? ` in ${gMonth}` : ""}`}>{members.length} MOs</Badge>
                           {urgentCount > 0 && <RowMark kind="urgent" title={`${urgentCount} urgent`} count={urgentCount} />}
                           {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this BOM is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
                         </>
@@ -891,16 +891,16 @@ export function MasterTrackerTable({
                   <MonthPill months={r.months} />
                   {r.priority && <Star size={12} className="shrink-0 fill-[var(--warn-fg)] text-[var(--warn-fg)]" aria-label="Priority order" />}
                   {r.months.length > 1 && (
-                    <span className="pill pill-warn" title={`Carried across ${r.months.length} monthly plans: ${r.months.join(" · ")}`}>
-                      <Repeat size={10} aria-hidden />×{r.months.length}
-                    </span>
+                    <Badge title={`Carried across ${r.months.length} monthly plans: ${r.months.join(" · ")}`} tone="warning" icon={<Repeat size={10} />}>
+                      ×{r.months.length}
+                    </Badge>
                   )}
                   {r.urgent && <RowMark kind="urgent" title="Urgent order" />}
                   {r.hold.onHold && <HoldMark hold={r.hold} />}
                   {ITEMS.filter((it) => r.items[it].osp > 0).map((it) => (
-                    <span key={it} className="pill pill-info" title={`${it}: ${r.items[it].osp} pcs outsourced (OSP) — not made by our departments`}>
+                    <Badge key={it} title={`${it}: ${r.items[it].osp} pcs outsourced (OSP) — not made by our departments`} tone="info">
                       OSP {it}×{r.items[it].osp}
-                    </span>
+                    </Badge>
                   ))}
                     </>
                   );

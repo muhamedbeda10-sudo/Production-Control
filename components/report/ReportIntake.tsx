@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Expand, FileText, FileUp, Image as ImageIcon, Trash2, Plus, X } from "lucide-react";
 import { PhotoViewer } from "@/components/PhotoViewer";
 import { Modal, ModalActions } from "@/components/Modal";
-import { DateInput, Select } from "@/components/primitives";
+import { DateInput, Select, Checkbox, Segmented } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { AiReadingCard } from "@/components/AiReadingCard";
@@ -16,6 +16,7 @@ import { shrinkPhoto } from "@/lib/photoShrink";
 import { expectedPapersOf, recordIntake } from "@/app/report/intakeActions";
 import type { PaperChip } from "@/lib/tracking/paperChecks";
 import { ATT_NUMS, SHIFT_START, attIssues, factoryNow, flagStops, logIssues, shiftDay, type AttDraft, type FactoryNow, type IntakeVocab, type LogDraft, type PaperFlags, type RowFlag, type ShiftName } from "@/lib/tracking/intake";
+import { Badge, badgeClass } from "@/components/Badge";
 
 // The production report's "Read papers" (Beda 09-12): photos, Excel files or PDFs go to the AI, which reads the
 // production and the attendance on them; every row comes back here for review: fix, remove or add rows, then
@@ -67,9 +68,7 @@ function Check({ id, block, warn, flag, anyway, setAnyway, note, from }: { id: s
         : !flag ? <span className="font-semibold text-ok-fg">OK</span> : null}
       {flag && <span className={`font-semibold ${flag.hard ? "text-bad-fg" : "text-warn-fg"}`}>{flag.why.join(" · ")}</span>}
       {flag && !flag.hard && (
-        <label className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-semibold ${anyway ? "border-warn-fg/40 bg-warn-bg text-warn-fg" : "border-border-strong"}`}>
-          <input type="checkbox" checked={anyway} onChange={(e) => setAnyway(e.target.checked)} /> {flag.replaces ? "Replace it" : "Record anyway"}
-        </label>
+        <Checkbox warn label={flag.replaces ? "Replace it" : "Record anyway"} checked={anyway} onChange={(e) => setAnyway(e.target.checked)} />
       )}
       {note && <span className="line-clamp-2 text-label text-muted" title={note}>{note}</span>}
       {from && <span className="text-label text-muted">{from}</span>}
@@ -117,7 +116,7 @@ function PaperStrip({ papers }: { papers: PaperChip[] | null }) {
       </summary>
       <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Papers of this day">
         {chips.map(({ p, s, ok }) => (
-          <li key={`${p.dept}|${p.line}|${s}`} className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${ok ? "border-ok-fg/30 bg-ok-bg text-ok-fg" : "border-bad-fg/30 bg-bad-bg text-bad-fg"}`}>
+          <li key={`${p.dept}|${p.line}|${s}`} className={badgeClass(ok ? "success" : "danger")}>
             <span aria-hidden>{ok ? "✓" : "✗"}</span> {p.dept}{(lines.get(p.dept) ?? 0) > 1 ? ` · ${p.line}` : ""} · {s === "day" ? "Day" : "Night"}
             <span className="sr-only">{ok ? " recorded" : " not recorded yet"}</span>
           </li>
@@ -384,7 +383,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                   {answer.files.length > 1 && (
                     <div className="flex flex-wrap gap-1.5" aria-label="Files">
                       {answer.files.map((f, i) => (
-                        <button key={f.sha256} type="button" aria-pressed={i === active} onClick={() => setActive(i)} className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${i === active ? "border-brand bg-brand-light/40" : ""}`} title={f.name}>{i + 1}</button>
+                        <button key={f.sha256} type="button" aria-pressed={i === active} onClick={() => setActive(i)} className="chip-toggle" title={f.name}>{i + 1}</button>
                       ))}
                     </div>
                   )}
@@ -399,10 +398,10 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                   <datalist id="ri-boms">{vocab.boms.map((x) => <option key={x} value={x} />)}</datalist>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <nav className="seg" aria-label="Rows">
-                      <button type="button" className={tab === "log" ? "on" : ""} aria-pressed={tab === "log"} onClick={() => setTab("log")}>Production ({log.length}){toFix.log > 0 && <span className="ms-1.5 rounded-full bg-bad-bg px-1.5 text-xs font-semibold text-bad-fg">{toFix.log} to fix</span>}</button>
-                      <button type="button" className={tab === "att" ? "on" : ""} aria-pressed={tab === "att"} onClick={() => setTab("att")}>Attendance ({att.length}){toFix.att > 0 && <span className="ms-1.5 rounded-full bg-bad-bg px-1.5 text-xs font-semibold text-bad-fg">{toFix.att} to fix</span>}</button>
-                    </nav>
+                    <Segmented label="Rows" value={tab} onChange={setTab} options={[
+                      { value: "log", label: `Production (${log.length})`, extra: toFix.log > 0 && <Badge tone="danger" className="ms-1.5">{toFix.log} to fix</Badge> },
+                      { value: "att", label: `Attendance (${att.length})`, extra: toFix.att > 0 && <Badge tone="danger" className="ms-1.5">{toFix.att} to fix</Badge> },
+                    ]} />
                     <button type="button" className="btn btn-ghost btn-sm ms-auto" disabled={saving} onClick={() => (tab === "log" ? setLog((xs) => [...xs, { ...blankLog(day, shift), key: ++seq }]) : setAtt((xs) => [...xs, { ...blankAtt(day, shift), key: ++seq }]))}>
                       <Plus size={14} aria-hidden /> Row
                     </button>

@@ -26,6 +26,7 @@ import { useActiveLine, useCarryLine } from "@/components/LineContext";
 import { readAiStream } from "@/lib/aiStream";
 import { AiActionCard } from "@/components/AiActionCard";
 import type { AiActionCard as ActionCard } from "@/lib/domain/aiActions";
+import { Badge, badgeClass } from "@/components/Badge";
 
 // The AI assistant's chat: the person asks, it answers. The open conversation
 // (whoever holds the chat draws the list of them — components/AiChatList —
@@ -507,7 +508,7 @@ export function AiChat({
             <div className={`composer ${!canAsk ? "opacity-60" : ""} ${busy ? "composer-busy" : ""}`}>
               {about && (
                 <div className="flex px-2 pt-2">
-                  <span className="pill pill-muted gap-1 max-w-full" dir="auto" title="What you clicked goes with your question, as the screen shows it">
+                  <span className={`${badgeClass("neutral")} max-w-full`} dir="auto" title="What you clicked goes with your question, as the screen shows it">
                     <MousePointerClick size={12} aria-hidden className="shrink-0" /> <span id="ai-about-chip" className="truncate"><span className="sr-only">Asking about: </span>{targetLabel(about.target)}</span>
                     <button type="button" onClick={() => { setAbout(null); box.current?.focus(); }} disabled={busy} className="-me-1 p-0.5 rounded hover:bg-surface-3" aria-label="Remove what you clicked" title="Remove">
                       <X size={11} />
@@ -586,7 +587,7 @@ function Asked({ text }: { text: string }) {
   return (
     <>
       <details className="ai-about">
-        <summary className="pill pill-muted gap-1" dir="auto" title="What was clicked — open to see what went with the question">
+        <summary className={badgeClass("neutral")} dir="auto" title="What was clicked — open to see what went with the question">
           <MousePointerClick size={12} aria-hidden className="shrink-0" /> <span className="truncate">{parts.subject}</span>
         </summary>
         <div dir="auto" className="ai-about-body">{parts.details}</div>
@@ -759,7 +760,7 @@ function Answer({
           <div className="ai-answer-bar">
             {(turn.model || turn.ms !== undefined || (isOwner && turn.cost !== undefined)) && (
               <span className="ai-answer-meta">
-                {turn.model && <span className="pill pill-muted" title={aiModel(turn.model).label}><Sparkles size={10} aria-hidden /> {modelShort(turn.model)}</span>}
+                {turn.model && <Badge title={aiModel(turn.model).label} icon={<Sparkles size={10} />}>{modelShort(turn.model)}</Badge>}
                 {turn.ms !== undefined && <span title="How long the answer took"><Clock size={11} className="inline -mt-0.5 me-1" aria-hidden />{durationText(turn.ms)}</span>}
                 {isOwner && turn.cost !== undefined && turn.cost > 0 && <span title="What this answer cost">{usdText(turn.cost)}</span>}
               </span>

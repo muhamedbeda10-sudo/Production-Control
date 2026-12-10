@@ -2,13 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { CalendarClock, ListOrdered, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
-import { Button, DateInput, EmptyState, Field, FieldLabel, IconButton, Input, Kpi, KpiStrip, Note, SectionCard, Select } from "@/components/primitives";
+import { Button, DateInput, EmptyState, Field, FieldLabel, IconButton, Input, Kpi, KpiStrip, Note, SectionCard, Select, Checkbox } from "@/components/primitives";
 import { TableFrame, useConfirm } from "@/components/DataTable";
 import type { CapItemIn, OrderState, SimInput, WhatIfOrder } from "@/lib/domain/capacity";
 import type { SimView } from "@/lib/server/capacity";
 import { deleteScenario, readScenario, readSimulation, saveScenario } from "./actions";
 import { ResourceRow, fmt, lineName, pct, useCapWrite, type Msg } from "./parts";
 import { LINE_LABEL } from "@/lib/domain/lines";
+import { Badge, type BadgeTone } from "@/components/Badge";
 
 // Load orders: the open orders (and what-if orders) on the plant from a day
 // for N working days, before they are promised — each one's finish day
@@ -25,8 +26,8 @@ export interface ScenarioRow {
   summary: { orders: number; late: number; overflow: number; bottleneck: string | null };
 }
 
-const STATE_PILL: Record<OrderState, [string, string]> = {
-  uncosted: ["pill-warn", "Not costed"], noCapacity: ["pill-bad", "No capacity"], late: ["pill-bad", "Late"], pastHorizon: ["pill-warn", "Past horizon"], onTime: ["pill-ok", "On time"],
+const STATE_BADGE: Record<OrderState, [BadgeTone, string]> = {
+  uncosted: ["warning", "Not costed"], noCapacity: ["danger", "No capacity"], late: ["danger", "Late"], pastHorizon: ["warning", "Past horizon"], onTime: ["success", "On time"],
 };
 
 
@@ -123,14 +124,14 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
         <div className="flex flex-wrap items-end gap-3">
           <fieldset className="flex items-center gap-3">
             <legend className="sr-only">Lines</legend>
-            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.tr} onChange={(e) => set({ tr: e.target.checked })} /> {LINE_LABEL.TR}</label>
-            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.lv} onChange={(e) => set({ lv: e.target.checked })} /> {LINE_LABEL.LV}</label>
-            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.mb} onChange={(e) => set({ mb: e.target.checked })} /> {LINE_LABEL.MB}</label>
+            <Checkbox label={LINE_LABEL.TR} checked={form.tr} onChange={(e) => set({ tr: e.target.checked })} />
+            <Checkbox label={LINE_LABEL.LV} checked={form.lv} onChange={(e) => set({ lv: e.target.checked })} />
+            <Checkbox label={LINE_LABEL.MB} checked={form.mb} onChange={(e) => set({ mb: e.target.checked })} />
           </fieldset>
           <Field label="Start"><DateInput compact value={form.startISO} onChange={(e) => set({ startISO: e.target.value })} /></Field>
           <Field label="Working days" hint="Fridays are off"><Input compact className="w-16" inputMode="numeric" value={form.days} onChange={(e) => set({ days: e.target.value })} /></Field>
           <Field label="Weekly plan" hint="Only the orders of this weekly plan (its week number, as on the Plan Tracker's Weekly view) — blank for all"><Input compact className="w-24" inputMode="numeric" value={form.planWeek} onChange={(e) => set({ planWeek: e.target.value })} placeholder="49" /></Field>
-          <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.urgentOnly} onChange={(e) => set({ urgentOnly: e.target.checked })} /> Urgent only</label>
+          <Checkbox label="Urgent only" checked={form.urgentOnly} onChange={(e) => set({ urgentOnly: e.target.checked })} />
           <Field label="Only these MOs" hint="Blank for every open order" className="min-w-0 flex-[1_1_14rem]">
             <Input compact className="w-full" value={form.mos} onChange={(e) => set({ mos: e.target.value })} placeholder="SF01/MO/16637 …" />
           </Field>
@@ -140,7 +141,7 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
           <div className="flex flex-wrap items-center gap-2">
             <FieldLabel>What-if orders</FieldLabel>
             <Button variant="ghost" size="sm" icon={Plus} onClick={() => set({ whatIf: [...form.whatIf, { line: "TR", code: "TX", qty: "10", kva: "", fg: "" }] })}>Add</Button>
-            {form.whatIf.length > 0 && <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.whatIfFirst} onChange={(e) => set({ whatIfFirst: e.target.checked })} /> Before the open orders (a rush)</label>}
+            {form.whatIf.length > 0 && <Checkbox label="Before the open orders (a rush)" checked={form.whatIfFirst} onChange={(e) => set({ whatIfFirst: e.target.checked })} />}
           </div>
           {form.whatIf.map((w, i) => {
             const put = (p: Partial<Form["whatIf"][number]>) => set({ whatIf: form.whatIf.map((x, j) => (j === i ? { ...x, ...p } : x)) });
@@ -240,7 +241,7 @@ function SimResultView({ sim }: { sim: SimView }) {
                   <td className="p-1.5 whitespace-nowrap">{o.dueISO ?? "—"}</td>
                   <td className="p-1.5 text-right">{fmt(o.bottleneckHours)}</td>
                   <td className="p-1.5">
-                    <span className={`pill ${STATE_PILL[o.state][0]}`}>{STATE_PILL[o.state][1]}</span>
+                    <Badge tone={STATE_BADGE[o.state][0]}>{STATE_BADGE[o.state][1]}</Badge>
                   </td>
                 </tr>
               ))}
