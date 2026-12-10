@@ -37,6 +37,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Putting voided rows back on the Log checks them as a Confirm of Read papers does: a row whose line, or whose paper, was recorded again while it was voided is flagged, and is put back only with its own tick (#260).
 - A fix on the Log meets the rules of Read papers: the stage and lists picked from Read papers' lists, a whole quantity above 0 (an empty one is no longer saved as 0), a part, a machine on Cutting; a fix that makes a duplicate of another live line is flagged and saved only with its own tick. The fix is a real form (Enter reviews, then confirms) (#261).
 - The Plan Tracker, Closing, Trace and the Log count the MTR's deliveries after the newest paper day (a Friday's deliveries were left out until the next paper): the to-date run goes to the MTR's last day, never after today. The MTR note says so when the figures shown stop before the MTR's last day (the Dashboard's picked day) (#262).
+- An MTR row the hourly sync changes in place keeps its old cells in Change history (who: MTR sync, the columns that changed) (#263).
+- The report's Excel file is built one at a time (a second day waits for the first), each day's file kept for the next ask (#263).
+- One plan order typed by hand: an MO that sits in two plan months is changed in the month picked (the form asks which), never in its first month; the same on the LV and MB plans (#263).
 - Read papers' key (`report.record`) can be ticked on Users & Permissions (every admin starts ticked, by migration); recording follows the Plan Tracker, not the Dashboard, and a production row is recorded only on a line whose Plan Tracker the person sees. The kept papers open only to whom sees the Log or records papers, a BOM's drawing & nesting history only to whom sees that line's Plan Tracker, and a test holds every gate's key to the catalogue (#271).
 
 ### Removed

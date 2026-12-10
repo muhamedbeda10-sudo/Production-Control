@@ -20,8 +20,8 @@ import { reviewPlanFile, savePlanFile, trackingInputs, type PlanFile, type PlanR
 import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
 import { PLAN_IMPORT_MAX_BYTES, planReadFailure } from "@/lib/domain/planImport";
 import { userMessage } from "@/lib/server/errors";
-import { monthOfName, orderOf, planMonthsOf, readTxPlanSheet, typedOrderFile, type TypedOrder } from "@/lib/tracking/planUpload";
-import { boxOrderOf, boxPlanMonthsOf, readBoxPlanSheet, typedBoxOrderFile, type BoxLine, type TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
+import { monthOfName, orderMonthsOf, orderOf, planMonthsOf, readTxPlanSheet, typedOrderFile, type TypedOrder } from "@/lib/tracking/planUpload";
+import { boxOrderMonthsOf, boxOrderOf, boxPlanMonthsOf, readBoxPlanSheet, typedBoxOrderFile, type BoxLine, type TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
 
 // "Plan orders" on the Plan Tracker (Beda 09-12 18:01, D219; LV / MB #243): a monthly plan file — the transformers'
 // (TX), the LV panels' (Sub-Station) or the meter boxes' — is read, compared with its plan list and reviewed (new
@@ -187,25 +187,28 @@ export async function confirmPlanUpload(fd: FormData): Promise<{ ok: true; added
 /** One typed order of a plan: the transformers' form, or the panels' / meter boxes'. */
 export type AnyTypedOrder = { plan: "TX"; order: TypedOrder } | { plan: BoxLine; order: TypedBoxOrder };
 
-/** The form's start: the months an order can go into, and an order of the list when its MO is typed. */
-export async function orderForm(plan: PlanKind, mo: string | null): Promise<{ months: string[]; order: TypedOrder | TypedBoxOrder | null } | null> {
+/** The form's start: the months an order can go into, and an order of the list when its MO is typed: its row of
+ *  `month` (else its first), with every month it sits in (`orderMonths`: two or more = the person picks which, REC-7). */
+export async function orderForm(plan: PlanKind, mo: string | null, month?: string | null): Promise<{ months: string[]; order: TypedOrder | TypedBoxOrder | null; orderMonths: string[] } | null> {
   const k = kindOf(plan);
   if (!k || !(await mayEdit(k))) return null;
   const inp = await trackingInputs();
   if (!inp) return null;
   const typed = typeof mo === "string" && mo.trim() ? mo : null;
-  if (k === "TX") return { months: planMonthsOf(inp.plans.TX), order: typed ? orderOf(inp.plans.TX, typed) : null };
-  return { months: boxPlanMonthsOf(k, inp.plans[k]), order: typed ? boxOrderOf(k, inp.plans[k], typed) : null };
+  const m = typeof month === "string" && month ? month : undefined;
+  if (k === "TX") return { months: planMonthsOf(inp.plans.TX), order: typed ? orderOf(inp.plans.TX, typed, m) : null, orderMonths: typed ? orderMonthsOf(inp.plans.TX, typed) : [] };
+  return { months: boxPlanMonthsOf(k, inp.plans[k]), order: typed ? boxOrderOf(k, inp.plans[k], typed, m) : null, orderMonths: typed ? boxOrderMonthsOf(k, inp.plans[k], typed) : [] };
 }
 
-/** The typed order as a file of one line; an order of the list is taken from the list, its quantity (and a TX one's
- *  remark) typed. */
+/** The typed order as a file of one line; an order of the list is taken from the list (its row of the month typed:
+ *  an MO in two months changes the month picked, REC-7), its quantity (and a TX one's remark) typed. */
 async function orderFile(t: AnyTypedOrder): Promise<PlanFile | null> {
   const inp = await trackingInputs();
   if (!inp) return null;
   const mo = typeof t.order?.mo === "string" ? t.order.mo : "";
-  if (t.plan === "TX") return typedOrderFile(t.order, mo ? orderOf(inp.plans.TX, mo) : null, planMonthsOf(inp.plans.TX));
-  return typedBoxOrderFile(t.plan, t.order, mo ? boxOrderOf(t.plan, inp.plans[t.plan], mo) : null, boxPlanMonthsOf(t.plan, inp.plans[t.plan]));
+  const month = typeof t.order?.month === "string" && t.order.month ? t.order.month : undefined;
+  if (t.plan === "TX") return typedOrderFile(t.order, mo ? orderOf(inp.plans.TX, mo, month) : null, planMonthsOf(inp.plans.TX));
+  return typedBoxOrderFile(t.plan, t.order, mo ? boxOrderOf(t.plan, inp.plans[t.plan], mo, month) : null, boxPlanMonthsOf(t.plan, inp.plans[t.plan]));
 }
 
 /** Review one order: the same review as a file of one line. */

@@ -13,7 +13,7 @@ type Run = Record<string, unknown> & { id: number; at: Date };
 type Where = Record<string, unknown>;
 
 const h = vi.hoisted(() => ({
-  db: { rows: [] as Row[], meta: null as Meta | null, runs: [] as Run[], nextId: 1, logFails: false, allRowsLoads: 0, sql: [] as string[], locks: new Set<unknown>() },
+  db: { rows: [] as Row[], audit: [] as Record<string, unknown>[], meta: null as Meta | null, runs: [] as Run[], nextId: 1, logFails: false, allRowsLoads: 0, sql: [] as string[], locks: new Set<unknown>() },
   sheet: { raw: [] as unknown[][], shown: [] as unknown[][], fail: 0, gate: null as Promise<void> | null, reads: 0, throws: null as Error | null, realToken: false },
 }));
 
@@ -37,11 +37,11 @@ vi.mock("@/lib/db", () => {
       if (!where || !("tab" in where)) db.allRowsLoads++; // the inputs loaded whole (lib/server/tracking.ts loadInputs)
       return db.rows.filter((r) => matches(r, where)).sort((a, b) => a.rowNo - b.rowNo).map((r) => pick(r, select));
     },
-    update: async ({ where, data }: { where: { tab_rowNo: { tab: string; rowNo: number } }; data: { cells: unknown; origin?: string } }) => {
+    update: async ({ where, data, select }: { where: { tab_rowNo: { tab: string; rowNo: number } }; data: { cells: unknown; origin?: string }; select?: Record<string, boolean> }) => {
       const r = db.rows.find((x) => x.tab === where.tab_rowNo.tab && x.rowNo === where.tab_rowNo.rowNo);
       if (!r) throw new Error("no such row");
       Object.assign(r, clone(data));
-      return r;
+      return pick(r, select);
     },
     updateMany: async ({ where, data }: { where: Where; data: { origin: string } }) => {
       const hit = db.rows.filter((r) => matches(r, where));
@@ -72,6 +72,7 @@ vi.mock("@/lib/db", () => {
     },
     upsert: async ({ create, update }: { create: Meta; update: Partial<Meta> }) => (db.meta = db.meta ? { ...db.meta, ...update } : { ...create }),
   };
+  const auditLog = { createMany: async ({ data }: { data: Record<string, unknown>[] }) => { db.audit.push(...clone(data)); return { count: data.length }; } };
   const mtrSyncRun = {
     create: async ({ data }: { data: Record<string, unknown> & { at: Date } }) => {
       if (db.logFails) throw new Error("the log table is not there");
@@ -96,7 +97,7 @@ vi.mock("@/lib/db", () => {
       held.add(v[0]);
       return [{ ok: true }];
     },
-    trackRow, trackMeta,
+    trackRow, trackMeta, auditLog,
   });
   const meta = (m: Meta | null) => m && { ...m, importedAt: new Date(m.importedAt), mtrReadAt: m.mtrReadAt ? new Date(m.mtrReadAt) : m.mtrReadAt };
   return {
@@ -104,11 +105,12 @@ vi.mock("@/lib/db", () => {
       trackRow, trackMeta, mtrSyncRun,
       // all or nothing, as a database transaction
       $transaction: async (f: (t: ReturnType<typeof txOf>) => Promise<unknown>) => {
-        const before = clone({ rows: db.rows, meta: db.meta }), held = new Set<unknown>();
+        const before = clone({ rows: db.rows, meta: db.meta, audit: db.audit }), held = new Set<unknown>();
         try {
           return await f(txOf(held));
         } catch (e) {
           db.rows = before.rows;
+          db.audit = before.audit;
           db.meta = meta(before.meta);
           throw e;
         } finally {
@@ -133,7 +135,7 @@ vi.mock("@/lib/server/googleSheets", async (orig) => ({
 }));
 
 import { reportFor, saveInputs, saveMtrRows, trackingInputs } from "@/lib/server/tracking";
-import { mtrFromBody } from "@/lib/tracking/mtrSync";
+import { mtrFromBody, mtrKeyOf } from "@/lib/tracking/mtrSync";
 import { toRows } from "@/lib/tracking/inputs";
 import { dashView } from "@/lib/tracking/dashboard";
 import { isoOf } from "@/lib/tracking/days";
@@ -167,6 +169,7 @@ beforeEach(() => {
   h.db.allRowsLoads = 0;
   const add = (tab: string, rowNo: number, cells: unknown, origin = "sheet") => h.db.rows.push({ id: h.db.nextId++, tab, rowNo, cells, origin });
   h.db.rows = [];
+  h.db.audit = [];
   TEN.forEach((r, i) => add("mtr", i, r));
   add("log", 0, [46364, "Day", "Cutting"]);
   add("log", 1_000_000, [46365, "Day", "Cutting"], "app");
@@ -234,6 +237,8 @@ describe("saving the MTR rows by key", () => {
     expect(stored()).toEqual(next); // the live rows: the sheet's
     expect(goneRows().map((x) => [x.rowNo, x.id, x.cells])).toEqual([[9, 10, TEN[9]]]); // never deleted
     expect(h.db.meta!.rows).toBe(14);
+    // the corrected row's old cells kept in Change history (REC-5)
+    expect(h.db.audit).toEqual([{ table: "TrackRow", rowId: "1", action: "update", actorId: null, actorName: "MTR sync", subject: `MTR ${mtrKeyOf(next[0])}`, changed: ["H"], before: { cells: TEN[0] }, after: { cells: next[0], reason: "changed in the MTR sheet" } }]);
   });
 
   it("revives a gone row in place when the sheet has it again, logged with the cells it had", async () => {
@@ -251,6 +256,8 @@ describe("saving the MTR rows by key", () => {
     await sync(less, 2);
     const seven = mtr(46009, 7, 509), q = await sync(hundred.map((c, i) => (i === 9 ? seven : c)), 3);
     expect(q.details.revived).toEqual([{ rowNo: 9, key: `${key(509)} #1`, was: hundred[9], cols: ["H"] }]);
+    // revived as it was: no history row; revived with a new quantity: its old cells kept
+    expect(h.db.audit.map((a) => [a.rowId, a.before, (a.after as { reason: string }).reason])).toEqual([[String(id), { cells: hundred[9] }, "back in the MTR sheet"]]);
     expect(stored()).toEqual(hundred.map((c, i) => (i === 9 ? seven : c)));
     expect(h.db.rows.filter((x) => x.tab === "mtr")).toHaveLength(100); // never a row deleted
   });
