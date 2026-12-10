@@ -1,9 +1,7 @@
 {
-  "hex-in-code": {
-    "app/manifest.ts": 2
-  },
+  "hex-in-code": {},
   "hex-in-css": {
-    "app/globals.css": 53
+    "app/globals.css": 55
   },
   "native-confirm": {},
   "native-date-input": {

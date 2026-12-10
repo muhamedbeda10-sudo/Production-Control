@@ -22,6 +22,7 @@
   --fs-sm: 12px; /* secondary text, badges */
   --fs-body: 13px; /* table body and controls — the floor for data */
   --fs-md: 14px;
+  --fs-read: 15px; /* text to read, not scan: the assistant's answers, the sign-in form */
   --fs-title: 20px; /* page titles */
   --fs-kpi: 26px; /* KPI values */
 
@@ -122,7 +123,6 @@
      Core Frame · Encloser · Cable Box · Conservator; 7 and 8 go to products
      logged beyond the sheet's six, in the order they appear; Other is grey */
   --viz-1: #1a8150;
-  --viz-on: #ffffff; /* text on a dark mix of the viz hues (heat cells) */
   --viz-2: #2a78d6;
   --viz-3: #eb6834;
   --viz-4: #4a3aa7;
@@ -131,6 +131,8 @@
   --viz-7: #e34948;
   --viz-8: #1baf7a;
   --viz-other: #8a938f;
+  /* text on a heat cell past half its scale: white in both themes (--viz-1-ink turns dark in the dark theme) */
+  --viz-on: #ffffff;
 
 
   /* worklist column tints — Cut = brand green tint, Welding = steel blue tint
@@ -403,6 +405,7 @@ html.dark {
   --text-fine: var(--fs-sm);
   --text-body: var(--fs-body);
   --text-md: var(--fs-md);
+  --text-read: var(--fs-read);
   --text-title: var(--fs-title);
   --text-kpi: var(--fs-kpi);
   --radius-ctl: var(--r-sm);
@@ -2322,7 +2325,7 @@ main .composer textarea:focus, .composer textarea:focus { outline: none; box-sha
 .composer-busy::before { content: ""; position: absolute; inset-inline: 14px; top: -2px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--brand), var(--viz-2), transparent); background-size: 200% 100%; animation: ai-run 1.4s linear infinite; }
 
 /* the user's question */
-.ai-bubble { max-width: 88%; border-radius: 18px; border-end-end-radius: 6px; background: var(--brand-light); padding: 9px 14px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-bubble { max-width: 88%; border-radius: 18px; border-end-end-radius: 6px; background: var(--brand-light); padding: 9px 14px; font-size: var(--fs-read); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (min-width: 640px) { .ai-bubble { max-width: 78%; } }
 /* what an "Ask AI" was picked on: a chip over its question, opening on what went with it */
 .ai-about { max-width: 88%; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); }
@@ -2334,7 +2337,7 @@ main .composer textarea:focus, .composer textarea:focus { outline: none; box-sha
 @media (min-width: 640px) { .ai-about { max-width: 78%; } }
 
 /* an answer as it reads: comfortable rhythm, tables in the app's own style */
-.ai-md { font-size: 15px; line-height: 1.6; }
+.ai-md { font-size: var(--fs-read); line-height: 1.6; }
 .ai-md > :first-child { margin-top: 0 !important; }
 .ai-md > :last-child { margin-bottom: 0 !important; }
 .ai-md strong { font-weight: 700; }
@@ -2826,35 +2829,11 @@ fieldset.ai-field > .ai-field-label { margin-bottom: var(--sp-1); }
 /* the transformer above the headline (app/login/Transformer.tsx): it rises in,
    then current flows on its lines, the flux turns and the three coils glow a
    third of a cycle apart. Opacity, transforms and dash offsets only. */
-/* the sign-in picture's own palette (app/login/Transformer.tsx): a fixed dark panel, the same in both themes */
-.xf {
-  --xf-tank-top: #263545;
-  --xf-tank-bottom: #18222d;
-  --xf-porcelain-edge: #7d8e9e;
-  --xf-porcelain-light: #c4d0da;
-  --xf-porcelain-dark: #6f7f8f;
-  --xf-copper-edge: #8f5524;
-  --xf-copper-light: #d98c45;
-  --xf-shadow: #000;
-  --xf-yoke: #2a3846;
-  --xf-core: #1d2934;
-  --xf-rim: #33445a;
-  --xf-base: #0f161d;
-  --xf-lid: #2d3b4a;
-  --xf-window: #0a1016;
-  --xf-window-rim: #2b3949;
-  --xf-fin: #46546a;
-  --xf-bushing: #3a4a5c;
-  --xf-terminal: #aeb9c4;
-  --xf-terminal-cap: #e4eaef;
-  --xf-lamp: #5fd09a;
-  --xf-coil-glow: #ffcf8a;
-}
 .xf { display: block; width: 100%; max-width: 380px; height: auto; max-height: 34vh; margin: 0 0 28px; overflow: visible; }
-.xf-line { fill: none; stroke: var(--xf-bushing); stroke-width: 2; stroke-linecap: round; }
+.xf-line { fill: none; stroke: #3a4a5c; stroke-width: 2; stroke-linecap: round; }
 .xf-flow { fill: none; stroke: var(--nav-active); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 5 15; opacity: 0.9; }
 .xf-flux { fill: none; stroke: var(--nav-active); stroke-width: 1.4; stroke-dasharray: 3 5; opacity: 0.75; }
-.xf-coil { fill: var(--xf-coil-glow); opacity: 0.15; }
+.xf-coil { fill: #ffcf8a; opacity: 0.15; }
 .xf-spark { fill: var(--nav-active); opacity: 0.45; transform-box: fill-box; transform-origin: center; }
 @keyframes xf-in { from { opacity: 0; transform: translateY(14px); } }
 @keyframes xf-run { to { stroke-dashoffset: -20; } }
