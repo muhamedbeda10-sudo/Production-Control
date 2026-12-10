@@ -62,12 +62,8 @@ describe("every reader of TrackRow counts as the engine does", () => {
     expect(ok, call).toBe(true);
   });
 
-  it("the app's raw SQL on TrackRow writes COUNTED's rule out (raw SQL would pass round COUNTED)", () => {
-    // a raw query is kept only where Prisma cannot say it (a JSON cell's day); it names the gone origin itself
-    const raw = SOURCE_DIRS.flatMap(sources).flatMap((f) =>
-      [...readFileSync(path.join(ROOT, f), "utf8").matchAll(/\$queryRaw(?:<[^`]*?>)?`([^`]*)`/g)]
-        .filter((m) => m[1].includes('"TrackRow"') && !m[1].includes(`"origin" IS DISTINCT FROM '${MTR_GONE}'`))
-        .map(() => f));
+  it("the app's code reads TrackRow with no raw SQL (raw SQL would pass round COUNTED)", () => {
+    const raw = SOURCE_DIRS.flatMap(sources).filter((f) => /\$queryRaw[\s\S]{0,400}"TrackRow"/.test(readFileSync(path.join(ROOT, f), "utf8")));
     expect(raw).toEqual([]);
   });
 

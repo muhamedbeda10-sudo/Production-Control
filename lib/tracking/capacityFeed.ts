@@ -2,15 +2,15 @@
 // not on the order and ledger tables deleted 09-12). Pure: the engine's inputs (TrackInputs) and the Plan Tracker's rows
 // (lib/tracking/oldTracker.ts) in, Capacity's demand and measured man-hours out. The maths stays lib/domain/capacity.ts.
 import type { Cell } from "./engine";
-import { cellNum as num } from "./cells";
+import { cellKey, cellNum as num } from "./cells";
 import { ATT_ROSTER } from "./oldTracker";
 import { isoOf } from "./views";
 import { SHEET_ITEMS, isPaintExempt } from "@/lib/domain/constants";
 import { CAP_POOLS, MEASURED_DAYS, parseKva, type CapPool, type TrItemDone } from "@/lib/domain/capacity";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
+import { moKey } from "./engine/inputs/text"; // the engine's MO key: the weekly rows are matched as it matches them
 
-const lc = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim().toLowerCase());
 
 /** How far back the attendance is read for the measured man-hours: 20 recorded days fit in it with Fridays and gaps. */
 export const MEASURED_WINDOW_DAYS = 45;
@@ -24,7 +24,7 @@ export function measuredManHours(att: readonly (readonly Cell[])[], hrs: { short
   const pools = new Set<string>(CAP_POOLS);
   const byDay = new Map<CapPool, Map<number, number>>();
   for (const r of att) {
-    const day = r[0], pool = ATT_ROSTER[lc(r[2])];
+    const day = r[0], pool = ATT_ROSTER[cellKey(r[2])];
     if (typeof day !== "number" || !pool || !pools.has(pool)) continue;
     const d = Math.floor(day);
     if (d > todaySerial || d <= todaySerial - windowDays) continue;
@@ -70,7 +70,6 @@ export function commonKvaOf(rows: readonly Pick<MasterTrackerRow, "kva" | "requi
   return best;
 }
 
-const moKey = (c: Cell | undefined) => lc(c).replace(/\s/g, "");
 
 /** Each MO's weekly plans in the engine's Weekly Plan tab (rows [week, MO, SOI, BoM, delivery day or '' for a balance,
  *  component, qty, remark]): the first delivery day it is promised (ISO, the earliest of its dated rows — what "late"

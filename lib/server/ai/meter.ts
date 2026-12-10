@@ -76,9 +76,15 @@ export function stoppedOnOurSide(e: unknown, signal?: AbortSignal): boolean {
  *  have been answered in full, so it is counted at its request's size and its whole max_tokens. */
 export function failedCall(e: unknown, o: { model: string; maxTokens: number; requestChars: number }): Unfinished {
   if (!stoppedOnOurSide(e)) return { tokens: NO_TOKENS, model: null, costUsd: 0 };
-  const tokens: AiTokens = { ...NO_TOKENS, inputTokens: Math.ceil(o.requestChars / 4), outputTokens: o.maxTokens };
+  const tokens = requestTokens(o.requestChars, o.maxTokens);
   return { tokens, model: null, costUsd: costUsd(o.model, tokens) };
 }
+
+/** A request's tokens at most: its size (about four characters a token) in, `outTokens` out. */
+const requestTokens = (requestChars: number, outTokens: number): AiTokens => ({ ...NO_TOKENS, inputTokens: Math.ceil(requestChars / 4), outputTokens: outTokens });
+
+/** What a request may cost at most: what a read reserves before it starts, and what a lost call is charged. */
+export const requestCostUsd = (model: string, requestChars: number, outTokens: number): number => costUsd(model, requestTokens(requestChars, outTokens));
 
 /** Tokens a file sent inline may hold: a photo about 5,000; a PDF about 1,500 a page, a page taken as 50 KB. */
 const fileTokens = (mediaType: string, base64Chars: number) =>

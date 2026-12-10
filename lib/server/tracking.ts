@@ -146,7 +146,7 @@ export async function saveMtrRows(sheet: MtrRead | (() => Promise<MtrRead>), now
       }
     }
     const by = `mtr sync ${factoryDayISO(now)} ${factoryClockHHMM(now)}`;
-    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: new Date(Math.max(now.getTime(), meta.importedAt.getTime() + 1)), importedBy: by, // a stamp that moves (stampOf): the reviews' stale checks see the change
+    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: nextStamp(meta.importedAt, now.getTime()), importedBy: by, // a stamp that moves: the reviews' stale checks see the change
       mtrError: false, mtrReadAt: at, rows: { increment: plan.insert.length } } });
     return { ...result, written: true };
   }, { timeout: 120_000, maxWait: 30_000 }); // the sheet read, and may wait behind a paper's Confirm on the lock
@@ -202,8 +202,11 @@ type Db = Tx | typeof prisma;
  *  force, never equal to it, so two writes always commit in the order of their stamps (audit DATA-11). */
 async function stampOf(tx: Tx): Promise<Date> {
   const m = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
-  return new Date(Math.max(Date.now(), (m?.importedAt.getTime() ?? 0) + 1));
+  return nextStamp(m?.importedAt);
 }
+
+/** The stamp after `prev`: now, or a millisecond past it when the clock is not past it yet. */
+const nextStamp = (prev: Date | undefined, now = Date.now()): Date => new Date(Math.max(now, (prev?.getTime() ?? 0) + 1));
 
 /** The papers (file hashes) of the production report recorded before whose rows still count: a paper whose recording
  *  was voided on the Log may be read again (ImportFile rows from before recordings were linked always count). */
@@ -213,17 +216,18 @@ export async function recordedPapers(db: Db, hashes: readonly string[]): Promise
   const rows = await db.$queryRaw<{ sha256: string }[]>`
     SELECT DISTINCT f.sha256 FROM "ImportFile" f
     WHERE f.kind = 'report' AND f.sha256 = ANY(${want}::text[])
-      AND (f."recordingId" IS NULL OR EXISTS (SELECT 1 FROM "TrackRow" r WHERE r."recordingId" = f."recordingId" AND r."voidedAt" IS NULL AND r."origin" IS DISTINCT FROM 'sheet-gone'))`;
+      AND (f."recordingId" IS NULL OR EXISTS (SELECT 1 FROM "TrackRowLive" r WHERE r."recordingId" = f."recordingId"))`;
   return new Set(rows.map((r) => r.sha256));
 }
 
 /** The live (not voided) Log and Attendance rows of some days, as they are in the database now: what a Confirm is
- *  checked against under the lock. Raw SQL (the day is a JSON cell), with COUNTED's rule written out. */
+ *  checked against under the lock. Raw SQL (the day is a JSON cell) on the view of the rows counted (TrackRowLive:
+ *  COUNTED's rule, voided rows out; migration 20261211090000). */
 async function liveRowsOf(tx: Tx, days: readonly number[]): Promise<{ id: number; tab: string; cells: Cell[] }[]> {
   if (!days.length) return [];
   return tx.$queryRaw<{ id: number; tab: string; cells: Cell[] }[]>`
-    SELECT id, tab, cells FROM "TrackRow"
-    WHERE tab IN ('log', 'att') AND "voidedAt" IS NULL AND "origin" IS DISTINCT FROM 'sheet-gone'
+    SELECT id, tab, cells FROM "TrackRowLive"
+    WHERE tab IN ('log', 'att')
       AND (CASE WHEN jsonb_typeof(cells->0) = 'number' THEN floor((cells->>0)::numeric)::int END) = ANY(${[...days]}::int[])
     ORDER BY "rowNo"`;
 }
@@ -246,12 +250,15 @@ const daysOf = (rows: readonly { cells: Cell[] }[]) => [...new Set(rows.map((r) 
 
 /** The flags of rows under review, before Confirm: against the inputs in force and the papers recorded before. */
 export async function reviewPaperFlags(rows: Omit<PaperRows, "files"> & { hashes: readonly string[] }): Promise<PaperFlags | null> {
-  const held = await inputsInForce();
+  const [held, recorded] = await Promise.all([inputsInForce(), recordedPapers(prisma, rows.hashes)]);
   if (!held) return null;
-  const recorded = await recordedPapers(prisma, rows.hashes);
-  const again = (r: { file: number }) => r.file >= 0 && recorded.has(rows.hashes[r.file] ?? "");
+  const again = againOf(recorded, (i) => rows.hashes[i]);
   return paperFlags(held.inp, rows.log.map((r) => r.cells), rows.att.map((r) => r.cells), { log: rows.log.map(again), att: rows.att.map(again) });
 }
+
+/** Whether a row's paper (its file index) was recorded before. */
+const againOf = (recorded: ReadonlySet<string>, hashOf: (file: number) => string | undefined) => (r: { file: number }): boolean =>
+  r.file >= 0 && recorded.has(hashOf(r.file) ?? "");
 
 /** Confirm of Read papers (H4 + audit LOG-1, LOG-3, LOG-8, DATA-2, DATA-4, DATA-11, DATA-14), in one transaction under
  *  the tracking lock: the rows are checked again against the database as it is now (two Confirms of one paper at once:
@@ -265,21 +272,22 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
     // one write into the inputs at a time: the check below sees every row committed before it
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     const now = await stampOf(tx);
-    const live = await liveRowsOf(tx, daysOf([...add.log, ...add.att]));
+    const all = [...add.log, ...add.att], days = daysOf(all), used = new Set(all.map((r) => r.file));
+    const live = await liveRowsOf(tx, days);
     const recorded = await recordedPapers(tx, add.files.map((f) => f.sha256));
-    const again = (r: { file: number }) => r.file >= 0 && recorded.has(add.files[r.file]?.sha256 ?? "");
+    const again = againOf(recorded, (i) => add.files[i]?.sha256);
     const flags = paperFlags(
       { log: live.filter((r) => r.tab === "log").map((r) => r.cells), att: live.filter((r) => r.tab === "att").map((r) => r.cells) },
       add.log.map((r) => r.cells), add.att.map((r) => r.cells), { log: add.log.map(again), att: add.att.map(again) },
     );
     if (add.log.some((r, i) => flagStops(flags.log[i], r.anyway)) || add.att.some((r, i) => flagStops(flags.att[i], r.anyway))) return { ok: false, flags };
 
-    const rec = await tx.trackRecording.create({ data: { kind: "papers", at: now, byId: by.id, byName: by.name, files: add.files.filter((f) => [...add.log, ...add.att].some((r) => add.files[r.file] === f)).map((f) => ({ name: f.name, url: f.url, size: f.size, sha256: f.sha256 })) } });
+    const rec = await tx.trackRecording.create({ data: { kind: "papers", at: now, byId: by.id, byName: by.name, files: add.files.filter((_, i) => used.has(i)).map((f) => ({ name: f.name, url: f.url, size: f.size, sha256: f.sha256 })) } });
     // a department's shift is counted once (D218): the recorded rows a ticked attendance row replaces are voided, not deleted
     const keys = new Set(add.att.flatMap((r, i) => (flags.att[i]?.replaces ? [attKeyOf(r.cells)] : [])));
     const replaced = live.filter((r) => r.tab === "att" && keys.has(attKeyOf(r.cells)));
     if (replaced.length) {
-      const why = `replaced by the papers recorded at ${now.toISOString().slice(0, 16).replace("T", " ")} UTC (recording ${rec.id})`;
+      const why = `replaced by the papers recorded ${factoryDayISO(now)} ${factoryClockHHMM(now)} (recording ${rec.id})`;
       await tx.trackRow.updateMany({ where: { id: { in: replaced.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: why } });
       await tx.auditLog.createMany({ data: replaced.map((r) => ({ table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: rowSubject("att", r.cells), changed: ["voided"], before: { cells: r.cells }, after: { cells: r.cells, voided: true, reason: why } })) });
     }
@@ -296,11 +304,11 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
       await tx.auditLog.createMany({ data: made.map((r) => ({ table: "TrackRow", rowId: String(r.id), action: "insert", actorId: by.id, actorName: by.name, subject: rowSubject(tab, r.cells as Cell[]), after: { cells: r.cells as Cell[], file: from300 } })) });
     }
     // each paper whose rows were recorded is noted as read, with its recording (a paper the AI could not read can be sent again)
-    const days = daysOf([...add.log, ...add.att]).sort((a, b) => a - b).map(isoOf);
+    const dayList = [...days].sort((a, b) => a - b).map(isoOf);
     const imports = add.files.flatMap((f, i) => {
-      const mine = [...add.log, ...add.att].filter((r) => r.file === i);
+      const mine = all.filter((r) => r.file === i);
       return isSha256(f.sha256) && mine.length ? [{
-        kind: "report", sha256: f.sha256, fileName: f.name.slice(0, 200), size: f.size, line: null, about: `Production report ${days.join(", ")}`.slice(0, 300),
+        kind: "report", sha256: f.sha256, fileName: f.name.slice(0, 200), size: f.size, line: null, about: `Production report ${dayList.join(", ")}`.slice(0, 300),
         lines: mine.length, again: recorded.has(f.sha256) || [...add.log.map((r, k) => r.file === i && !!flags.log[k]), ...add.att.map((r, k) => r.file === i && !!flags.att[k])].some(Boolean),
         byId: by.id, by: by.name, recordingId: rec.id,
       }] : [];
@@ -393,7 +401,7 @@ type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Pr
 /** The Plan Tracker's run, as engineTracker keeps it. */
 export type TrackerRun = { tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; ij: Cell[][]; mtrTo: string | null; papersTo: string | null };
 type TrackerRows = { at: number; got: Promise<TrackerRun> };
-type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean };
+type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean; before?: { key: string; rows: Promise<{ at: number; rd: number; tr: MasterTrackerRow[]; lv: LvTrackerRow[] }> } };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
 // with its own copy of this file, and they must share what is loaded (a new engine version starts it afresh).
 const G = globalThis as { __tracking?: TrackState };
@@ -594,7 +602,7 @@ function toDateRun(held: Held): { out: Promise<TrackOutput>; inp: TrackInputs } 
   return runOf(held, { ...(rd !== undefined ? { rd } : {}), shift: WHOLE_DAY });
 }
 
-const WHAT_IF_KEEP = 4; // a few: a review is opened, looked at, confirmed (or asked again from a second tab)
+const WHAT_IF_KEEP = 2; // a few: a review is opened, looked at, confirmed (or asked again from a second tab)
 /** A run on the inputs in force with a change (a plan file, papers under review, a Log fix), kept by what the change
  *  is: a review asked twice (a second click, two tabs, two people at once) makes one run, and a run under way is
  *  shared (audit DATA-9). It starts after the requests already waiting (a run holds the server about half a second). */
@@ -654,9 +662,18 @@ export async function engineTrackerBefore(before: number): Promise<{ at: number;
   const held = await inputsInForce();
   const rd = held?.days.find((d) => d < before);
   if (!held || rd === undefined) return null;
-  const run = runOf(held, { rd, shift: WHOLE_DAY });
-  const out = await run.out;
-  return { at: held.at, rd, tr: trTracker(run.inp, out).rows, lv: lvTrackerRows(run.inp, out) };
+  // kept per inputs and day (Closing asks on every visit; the run may have left the KEEP runs since)
+  const key = `${held.at}|${rd}`;
+  if (S.before?.key !== key) {
+    const rows = (async () => {
+      const run = runOf(held, { rd, shift: WHOLE_DAY });
+      const out = await run.out;
+      return { at: held.at, rd, tr: trTracker(run.inp, out).rows, lv: lvTrackerRows(run.inp, out) };
+    })();
+    S.before = { key, rows };
+    rows.catch(() => { if (S.before?.key === key) S.before = undefined; });
+  }
+  return S.before.rows;
 }
 
 /** The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (lib/tracking/engineWeekly.ts): one week, by delivery

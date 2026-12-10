@@ -13,9 +13,9 @@ import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { OrderRow } from "@/lib/domain/registryView";
+import { cellKey, cellText } from "./cells";
 
-const str = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
-const orNull = (c: Cell | undefined) => { const s = str(c); return s && s !== "-" ? s : null; };
+const orNull = (c: Cell | undefined) => { const s = cellText(c); return s && s !== "-" ? s : null; };
 const n = (c: Cell | undefined) => (typeof c === "number" ? c : 0);
 const NO_HOLD: HoldView = { onHold: false, holdNote: null, holdSinceISO: null, holdBy: null };
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -23,7 +23,7 @@ const SHORT = MONTHS.map((m) => m.slice(0, 3));
 
 /** 'Nov-2026' (the plan's month) as the old tracker names a month: 'November 2026'. */
 export function monthName(c: Cell | undefined): string | null {
-  const m = /^([A-Za-z]{3})-(\d{4})$/.exec(str(c));
+  const m = /^([A-Za-z]{3})-(\d{4})$/.exec(cellText(c));
   const i = m ? SHORT.indexOf(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) : -1;
   return i < 0 ? null : `${MONTHS[i]} ${m![2]}`;
 }
@@ -34,8 +34,8 @@ function planOrders(inp: TrackInputs, out: TrackOutput, line: "TX" | "MB" | "LV"
   const rows: { r: Cell[]; done: Cell[]; sum: Cell[]; status: string }[] = [];
   for (let i = 0; i < Math.max(0, P.lastData - 3); i++) {
     const r = src[3 + i] ?? [];
-    if (!str(r[P.mo])) continue; // a row with no MO is no order
-    rows.push({ r, done: (po.grid?.[i] ?? []) as Cell[], sum: (po.sum?.[i] ?? []) as Cell[], status: str(po.status?.[i]?.[0]) });
+    if (!cellText(r[P.mo])) continue; // a row with no MO is no order
+    rows.push({ r, done: (po.grid?.[i] ?? []) as Cell[], sum: (po.sum?.[i] ?? []) as Cell[], status: cellText(po.status?.[i]?.[0]) });
   }
   return { P, rows, groups: src[1] ?? [], heads: src[2] ?? [] };
 }
@@ -45,9 +45,9 @@ const TX_BAND: Item[] = ["CF", "TC", "TN", "CB", "MB", "AR"];
 const [CUT, , WELD, PAINT, DELIVERY] = [0, 1, 2, 3, 4];
 const FINS_WELD = TX_BAND.length * 5; // the done grid's cell after the six bands: Fins · Weld
 
-const lc = (c: Cell | undefined) => str(c).toLowerCase();
 // The Log's TX component names as the old tracker's items
-const TX_ITEM: Record<string, Item> = { core: "CF", "top cover": "TC", tank: "TN", "cable box": "CB", "mono box": "MB", "arrester bracket": "AR" };
+/** The Log's TX component names as the plan's items (Trace, shot blast, the Machine plan). */
+export const TX_ITEM: Record<string, Item> = { core: "CF", "top cover": "TC", tank: "TN", "cable box": "CB", "mono box": "MB", "arrester bracket": "AR" };
 
 /** Shot blasting to date as the app places it (the engine counts shot blasting per day only: no plan column, no MO). */
 export interface ShotBlast {
@@ -75,12 +75,12 @@ function shotBlastOf(inp: TrackInputs, out: TrackOutput, rows: { r: Cell[]; stat
     return q - put;
   };
   (inp.log ?? []).forEach((r, i) => {
-    const it = TX_ITEM[lc(r[5])], q = r[6], day = r[0];
-    if (!it || !/^shot blast/i.test(str(r[2])) || str(r[8]) || typeof q !== "number" || q <= 0 || typeof day !== "number" || day > rd) return;
-    if (!str(ij[i]?.[0]).startsWith("✓") || str(ij[i]?.[1]) !== "TX") return;
-    const mo = lc(r[9]), fg = lc(r[4]), bom = lc(r[10]);
-    const fits = rows.map((x, k) => ({ x, k })).filter(({ x }) => lc(x.r[P.fg]) === fg && (!bom || lc(x.r[P.bom ?? P.fg]) === bom));
-    const pinned = mo ? fits.filter(({ x }) => lc(x.r[P.mo]) === mo || lc(x.r[P.mo]).endsWith(`/${mo}`)) : [];
+    const it = TX_ITEM[cellKey(r[5])], q = r[6], day = r[0];
+    if (!it || !/^shot blast/i.test(cellText(r[2])) || cellText(r[8]) || typeof q !== "number" || q <= 0 || typeof day !== "number" || day > rd) return;
+    if (!cellText(ij[i]?.[0]).startsWith("✓") || cellText(ij[i]?.[1]) !== "TX") return;
+    const mo = cellKey(r[9]), fg = cellKey(r[4]), bom = cellKey(r[10]);
+    const fits = rows.map((x, k) => ({ x, k })).filter(({ x }) => cellKey(x.r[P.fg]) === fg && (!bom || cellKey(x.r[P.bom ?? P.fg]) === bom));
+    const pinned = mo ? fits.filter(({ x }) => cellKey(x.r[P.mo]) === mo || cellKey(x.r[P.mo]).endsWith(`/${mo}`)) : [];
     // an order the plan marks Finished takes only what names it
     const open = fits.filter(({ x }) => x.status !== "Finished");
     let left = q;
@@ -104,7 +104,7 @@ export function trTracker(inp: TrackInputs, out: TrackOutput): { rows: MasterTra
   const cellOf = (row: number, it: Item, s: number) => rows[row].done[TX_BAND.indexOf(it) * 5 + s];
   // an order takes the shot blasting of a component up to what it has welded of it (never past its quantity)
   const shot = shotBlastOf(inp, out, rows, P, (row, it) => {
-    const cells = [0, 1, 2, 3, 4].map((s) => str(cellOf(row, it, s)));
+    const cells = [0, 1, 2, 3, 4].map((s) => cellText(cellOf(row, it, s)));
     return TX_BAND.includes(it) && !cells.includes("OSP") && !cells.every((c) => c === "-") ? Math.min(n(rows[row].r[P.qty]), n(cellOf(row, it, WELD))) : 0;
   });
   return { shot, rows: rows.map(({ r, done, sum, status }, row) => {
@@ -112,8 +112,8 @@ export function trTracker(inp: TrackInputs, out: TrackOutput): { rows: MasterTra
     const items = {} as MasterTrackerRow["items"];
     for (const it of ITEMS) {
       const k = TX_BAND.indexOf(it), cell = (s: number) => done[k * 5 + s];
-      const cells = [0, 1, 2, 3, 4].map(cell), osp = cells.some((c) => str(c) === "OSP");
-      const eligible = k >= 0 && !cells.every((c) => str(c) === "-");
+      const cells = [0, 1, 2, 3, 4].map(cell), osp = cells.some((c) => cellText(c) === "OSP");
+      const eligible = k >= 0 && !cells.every((c) => cellText(c) === "-");
       const v = (s: number) => (osp ? 0 : n(cell(s)));
       const shp = shot.byRow.get(row)?.[it] ?? 0;
       items[it] = { cut: v(CUT), weld: v(WELD), paint: v(PAINT), shp: it === "CF" ? Math.max(shp, v(PAINT)) : shp, delivered: v(DELIVERY), osp: osp ? required : 0, excluded: false, eligible };
@@ -122,10 +122,10 @@ export function trTracker(inp: TrackInputs, out: TrackOutput): { rows: MasterTra
     const welded = need.length ? Math.min(required, ...need.map((it) => items[it].weld + items[it].osp)) : 0;
     const complete = n(sum[1]);
     return {
-      mo: str(r[P.mo]), bom: str(r[P.bom ?? P.fg]), soi: orNull(r[col.soi]), customer: orNull(r[col.customer]),
-      urgent: /^y/i.test(str(r[col.urgent])), kva: orNull(r[P.kva ?? -1]), rating: orNull(r[P.rating ?? -1]),
+      mo: cellText(r[P.mo]), bom: cellText(r[P.bom ?? P.fg]), soi: orNull(r[col.soi]), customer: orNull(r[col.customer]),
+      urgent: /^y/i.test(cellText(r[col.urgent])), kva: orNull(r[P.kva ?? -1]), rating: orNull(r[P.rating ?? -1]),
       // Fins = fins welded to date (the plan's Fins · Weld cell), OSP where the plan buys them (audit 09-12)
-      fins: str(r[col.fins]).toUpperCase() === "OSP" ? "OSP" : typeof done[FINS_WELD] === "number" ? String(done[FINS_WELD]) : orNull(done[FINS_WELD]), crcSize: orNull(r[col.crc]), colorRal: orNull(r[col.ral]), sfm: orNull(r[col.sfm]),
+      fins: cellText(r[col.fins]).toUpperCase() === "OSP" ? "OSP" : typeof done[FINS_WELD] === "number" ? String(done[FINS_WELD]) : orNull(done[FINS_WELD]), crcSize: orNull(r[col.crc]), colorRal: orNull(r[col.ral]), sfm: orNull(r[col.sfm]),
       required, items, welded, complete,
       remaining: typeof sum[2] === "number" ? sum[2] : Math.max(0, required - complete),
       achievement: typeof sum[3] === "number" ? sum[3] : required > 0 ? complete / required : null,
@@ -148,7 +148,7 @@ const PART_OF: Record<string, MbPart> = {
   BODY: "BOX", MD: "DOOR", INDT: "ITD", INDB: "IBD", BOTT: "BTM", HNGCOV: "HNG", GLASS: "GLS", ALUMINUM: "INS",
   ENCLOSURE: "CASE", SKIDBASE: "SKID",
 };
-const partKey = (c: Cell | undefined) => str(c).toUpperCase().replace(/[^A-Z]/g, "");
+const partKey = (c: Cell | undefined) => cellText(c).toUpperCase().replace(/[^A-Z]/g, "");
 
 /** The panels' and meter boxes' Plan Tracker (one row per MO) from the engine's MB and LV plans: each part's stages
  *  (Cut = punching; a pressed part's Press; Bend; Weld, shown only; Paint), a stage the plan marks '-' standing where the stage before it
@@ -158,13 +158,13 @@ export function lvTrackerRows(inp: TrackInputs, out: TrackOutput): LvTrackerRow[
     const { P, rows, groups, heads } = planOrders(inp, out, line);
     const bands: { part: MbPart; at: number }[] = [];
     for (let c = P.doneFrom; c <= P.doneTo; c += 5) { const part = PART_OF[partKey(groups[c])]; if (part) bands.push({ part, at: c - P.doneFrom }); }
-    const stageAt = (at: number, name: RegExp) => { for (let s = 0; s < 5; s++) if (name.test(str(heads[P.doneFrom + at + s]))) return s; return -1; };
+    const stageAt = (at: number, name: RegExp) => { for (let s = 0; s < 5; s++) if (name.test(cellText(heads[P.doneFrom + at + s]))) return s; return -1; };
     return rows.map(({ r, done, sum }): LvTrackerRow => {
       const required = n(r[P.qty]), product = orNull(r[P.product ?? -1]);
       const kind: MbKind | null = mbKindOfProduct(product);
       const partStates: MbPartState[] = bands.map(({ part, at }) => {
         let last = required; // a stage marked '-' stands where the one before it does (punching: the order)
-        const at5 = [0, 1, 2, 3, 4].map((s) => { const c = done[at + s]; last = str(c) === "-" ? last : n(c); return last; });
+        const at5 = [0, 1, 2, 3, 4].map((s) => { const c = done[at + s]; last = cellText(c) === "-" ? last : n(c); return last; });
         const per = kind ? partPerBox(part) : 1, pcs = (s: number) => (s < 0 ? 0 : at5[s] * per);
         const press = stageAt(at, /^Press/i), bend = stageAt(at, /^Bend/i);
         const weld = stageAt(at, /^Weld/i);
@@ -178,7 +178,7 @@ export function lvTrackerRows(inp: TrackInputs, out: TrackOutput): LvTrackerRow[
       const avg = partStates.length > 1 ? mbBoxAverage(required, partStates, 0) : undefined;
       const complete = n(sum[1]);
       return {
-        mo: str(r[P.mo]), bom: str(r[6]) || str(r[P.fg]), soi: orNull(r[P.soi]), urgent: false, customer: null, product,
+        mo: cellText(r[P.mo]), bom: cellText(r[6]) || cellText(r[P.fg]), soi: orNull(r[P.soi]), urgent: false, customer: null, product,
         family: line === "MB" ? "MB" : "", fgCode: orNull(r[P.fg]), secItem: orNull(r[7]), colorRal: null, ospEncloser: 0,
         remarks: null, materialsRemarks: null, state, ...(avg ? { avg } : {}), mbKind: kind, mbKindSet: null, parts: kind ? partStates : null, complete,
         remaining: typeof sum[2] === "number" ? sum[2] : Math.max(0, required - complete),
@@ -223,13 +223,13 @@ export const ATT_ROSTER: Record<string, RosterDept> = {
  *  has its own row for the department (else the engine carried the last one, or it is the fixed forklift count). */
 export function engineAttendance(inp: TrackInputs, out: TrackOutput, rd: number): { line: "TR" | "LV"; rows: EngineAttRow[] }[] {
   const day = (inp.att ?? []).filter((r) => r[0] === rd);
-  const own = new Set(day.map((r) => lc(r[2]))), typed = new Set(day.filter((r) => r[9] === TYPED_NOTE).map((r) => lc(r[2])));
+  const own = new Set(day.map((r) => cellKey(r[2]))), typed = new Set(day.filter((r) => r[9] === TYPED_NOTE).map((r) => cellKey(r[2])));
   const res: { line: "TR" | "LV"; rows: EngineAttRow[] }[] = [];
   for (const r of ((out.dr?.body ?? []) as Cell[][]).map((b) => b.slice(12))) {
-    const head = str(r[1]);
+    const head = cellText(r[1]);
     if (/^ATTENDANCE/.test(head)) { res.push({ line: /·\s*TR\b/.test(head) ? "TR" : "LV", rows: [] }); continue; }
     if (!res.length || head === "Department" || head === "Total" || typeof r[2] !== "number") continue;
-    res[res.length - 1].rows.push({ dept: head, total: n(r[2]), present: n(r[3]), absent: n(r[4]), overtime: n(r[7]), recorded: own.has(lc(head)), typed: typed.has(lc(head)) });
+    res[res.length - 1].rows.push({ dept: head, total: n(r[2]), present: n(r[3]), absent: n(r[4]), overtime: n(r[7]), recorded: own.has(cellKey(head)), typed: typed.has(cellKey(head)) });
   }
   return res.filter((g) => g.rows.length);
 }
@@ -245,13 +245,13 @@ export interface AttHistoryDay { dateISO: string; day: number; night: number; ab
 export function attendanceHistory(inp: TrackInputs, depts: ReadonlySet<RosterDept>, hrs: { short: number; overtime: number }): Map<string, AttHistoryDay> {
   const by = new Map<string, AttHistoryDay>();
   for (const r of inp.att ?? []) {
-    const d = ATT_ROSTER[lc(r[2])];
+    const d = ATT_ROSTER[cellKey(r[2])];
     if (typeof r[0] !== "number" || !d || !depts.has(d)) continue;
     const iso = isoOf(r[0]);
     let day = by.get(iso);
     if (!day) by.set(iso, (day = { dateISO: iso, day: 0, night: 0, absent: 0, overtime: 0, hours: 0, depts: new Set() }));
     const present = n(r[3]), overtime = n(r[7]);
-    if (lc(r[1]) === "night") day.night += present; else day.day += present;
+    if (cellKey(r[1]) === "night") day.night += present; else day.day += present;
     day.absent += n(r[4]);
     day.overtime += overtime;
     day.hours = Math.round((day.hours + present * hrs.short + overtime * hrs.overtime) * 10) / 10;
@@ -264,7 +264,7 @@ export function attendanceHistory(inp: TrackInputs, depts: ReadonlySet<RosterDep
 export function attendanceDays(inp: TrackInputs): Map<string, Set<RosterDept>> {
   const by = new Map<string, Set<RosterDept>>();
   for (const r of inp.att ?? []) {
-    const d = ATT_ROSTER[lc(r[2])];
+    const d = ATT_ROSTER[cellKey(r[2])];
     if (typeof r[0] !== "number" || !d) continue;
     const iso = isoOf(r[0]);
     by.set(iso, (by.get(iso) ?? new Set<RosterDept>()).add(d));

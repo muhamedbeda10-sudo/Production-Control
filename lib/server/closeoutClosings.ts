@@ -49,38 +49,10 @@ export async function closedOf(mos: readonly string[], line: ProductLine): Promi
  *  up to — below zero when a correction typed on the Plan Tracker outlasted
  *  the rows it corrected. What a newly typed total is planned against
  *  (lib/server/odooClosed.ts), so the figure it leaves is the one typed. */
-export async function closedRawOf(mos: readonly string[], line: ProductLine): Promise<(mo: string, item: string) => number> {
+async function closedRawOf(mos: readonly string[], line: ProductLine): Promise<(mo: string, item: string) => number> {
   if (!mos.length) return () => 0;
   const { since, baseline } = await closedBaselineOf(mos);
   const { entries, ledgers } = await closingsSince(since, line);
   const closed = closedTotals(entries, ledgers, since, baseline);
   return (mo, item) => closed.get(closeoutKey(mo))?.get(closeoutKey(item)) ?? 0;
-}
-
-/** The closing (ledgerId) each row counts against: its own, or — for a row
- *  split off another (an MO closed short; a row spread over
- *  several MOs, one row per MO) — the root row's, found up the splitFromId
- *  chain: among these rows first, then in the database, six levels at most.
- *  So a split row finds its material and is counted by the tracker exactly
- *  as the row it came from. */
-export async function withRootLedgers<T extends { id: number; ledgerId: number | null; splitFromId: number | null }>(rows: readonly T[]): Promise<T[]> {
-  type Link = { ledgerId: number | null; splitFromId: number | null };
-  const known = new Map<number, Link>(rows.map((r) => [r.id, { ledgerId: r.ledgerId, splitFromId: r.splitFromId }]));
-  const rootLedger = async (start: Link): Promise<number | null> => {
-    let cur: Link = start;
-    for (let depth = 0; depth < 6; depth++) {
-      if (cur.ledgerId !== null || cur.splitFromId === null) return cur.ledgerId;
-      let parent: Link | undefined = known.get(cur.splitFromId);
-      if (!parent) {
-        const found: Link | null = await prisma.closeoutEntry.findUnique({ where: { id: cur.splitFromId }, select: { ledgerId: true, splitFromId: true } });
-        parent = found ?? { ledgerId: null, splitFromId: null };
-        known.set(cur.splitFromId, parent);
-      }
-      cur = parent;
-    }
-    return null;
-  };
-  const out: T[] = [];
-  for (const r of rows) out.push(r.ledgerId === null && r.splitFromId !== null ? { ...r, ledgerId: await rootLedger(r) } : r);
-  return out;
 }

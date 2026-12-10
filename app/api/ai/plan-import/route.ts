@@ -6,9 +6,9 @@ import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { planImportContext, readPlanWorkbook, runPlanImport } from "@/lib/server/planImport";
 import { WorkbookRefused } from "@/lib/server/workbook";
 import { priorImports, sha256Hex } from "@/lib/server/importFiles";
-import { AI_DENY_TEXT, NO_TOKENS, callUsage, costUsd } from "@/lib/domain/ai";
+import { AI_DENY_TEXT, callUsage } from "@/lib/domain/ai";
 import { READ_BUSY_TEXT, reserveRead } from "@/lib/server/ai/chatReservation";
-import { failedCall, requestChars } from "@/lib/server/ai/meter";
+import { failedCall, requestChars, requestCostUsd } from "@/lib/server/ai/meter";
 import {
   PLAN_IMPORT_FORMAT, PLAN_IMPORT_MAX_BYTES, PLAN_IMPORT_MODEL, PLAN_IMPORT_PERM, PLAN_KIND_LABEL, checkPlanTurns, planImportPrompt,
   planReadFailure, planReadOutput, resolvePlanRead, workbookDigest,
@@ -92,7 +92,7 @@ export async function POST(request: Request) {
   const place = await reserveRead({
     userId: user.id, model: PLAN_IMPORT_MODEL,
     question: `📥 Plan import read: ${file.name.slice(0, 120)}${turns.length ? ` (answer ${turns.length / 2})` : ""}`,
-    reserveUsd: costUsd(PLAN_IMPORT_MODEL, { ...NO_TOKENS, inputTokens: Math.ceil(chars / 4), outputTokens: MAX_TOKENS }),
+    reserveUsd: requestCostUsd(PLAN_IMPORT_MODEL, chars, MAX_TOKENS),
     check: () => aiStatusFor(user),
   });
   if ("busy" in place) return fail(429, READ_BUSY_TEXT);

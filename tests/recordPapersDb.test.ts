@@ -57,7 +57,7 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     // the typed row the paper replaced is voided and kept; the paper's row is the department's one live row
     const att = await db.trackRow.findMany({ where: { tab: "att" }, orderBy: { rowNo: "asc" } });
     expect(att.map((r) => [r.voidedAt !== null, (r.cells as Cell[])[3]])).toEqual([[true, 20], [false, 25]]);
-    expect(att[0].voidReason).toMatch(/^replaced by the papers recorded at/);
+    expect(att[0].voidReason).toMatch(/^replaced by the papers recorded \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(recording \d+\)$/);
     expect(await db.trackRow.count({ where: { tab: "log", voidedAt: null } })).toBe(3);
     // the papers are noted read in the same transaction, with the recording (DATA-14); the stamp moved forward (DATA-11)
     const imports = await db.importFile.findMany({ orderBy: { id: "asc" } });

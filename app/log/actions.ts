@@ -1,11 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
+import { getCurrentUser } from "@/lib/server/auth";
 import { reviewLogChange, saveLogChange, type LogChange } from "@/lib/server/tracking";
-import { canSeePath } from "@/lib/domain/tabs";
-import { INTAKE_PERM } from "@/lib/tracking/intake";
 import type { LogFix, MovedMo } from "@/lib/tracking/recordingLog";
+import { mayRecordPapers } from "@/lib/server/paperRights";
 
 // Fix / void on the Log (H4): never deletes. Review first (the MOs whose figures move), then Confirm, refused when the
 // inputs moved since the review. The right: the one that records papers (report.record).
@@ -16,7 +15,7 @@ export type LogSaved = { ok: true; rows: number } | { ok: false; error: string; 
 async function who(): Promise<{ error: string } | { by: { id: number; name: string | null } }> {
   const user = await getCurrentUser();
   if (!user) return { error: "You are not logged in: refresh the page." };
-  if (!canSeePath(hiddenTabsOf(user), "/log") || !hasPerm(user, INTAKE_PERM)) return { error: "Fixing or voiding a record is not among your rights." };
+  if (!mayRecordPapers(user, "/log")) return { error: "Fixing or voiding a record is not among your rights." };
   return { by: { id: user.id, name: user.name ?? user.email ?? null } };
 }
 

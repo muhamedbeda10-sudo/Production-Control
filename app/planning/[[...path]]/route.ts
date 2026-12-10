@@ -4,6 +4,7 @@ import { canSeePath } from "@/lib/domain/tabs";
 import { movedUrl } from "@/proxy";
 import { forwardVerdict, framedRedirect, PLANNING_PATH, plannerRequestHeaders, plannerResponseHeaders, plannerTarget } from "@/lib/domain/planning";
 import { planningKey } from "@/lib/server/planningKey";
+import { plannerBase } from "@/lib/server/plannerApi";
 
 // Planning (lib/domain/planning.ts): every request under /planning/ reaches
 // the planner (the planning app beside this one, PLANNER_INTERNAL_URL) through
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
 // drawing download may take a while
 export const maxDuration = 300;
 
-const PLANNER = (process.env.PLANNER_INTERNAL_URL || "http://127.0.0.1:8765").replace(/\/+$/, "");
+const PLANNER = plannerBase();
 // the largest body passed on, the planner's own cap: the proxy's 10 MB cut is skipped here on purpose, and a
 // body is read whole before it goes on, so without a cap one upload could fill the app's memory (audit SEC-7)
 const MAX_BODY = 200 * 1024 * 1024;

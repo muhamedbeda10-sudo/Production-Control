@@ -5,7 +5,7 @@ import type { AiActionCard } from "@/lib/domain/aiActions";
 import { aiPageNote, type AiPageContext } from "@/lib/domain/aiScreen";
 import { safeHref, withoutFollowups } from "@/lib/domain/aiAnswer";
 import { readContent } from "@/lib/domain/aiHistory";
-import { canSeePath, seesAnyTracker, TABS } from "@/lib/domain/tabs";
+import { canSeePath, TABS } from "@/lib/domain/tabs";
 import { guideBlock, guidesIn, isGuideName, tableBlock, tablesIn, tablesInSql, type AiGuideName } from "@/lib/domain/aiGuides";
 import { CORE_RULES, GUIDES } from "./guides";
 import { AI_SCHEMA_INDEX, AI_TABLE_NAMES, schemaDefinitions } from "./schema";
@@ -177,7 +177,7 @@ export interface AskResult {
  *  tab — that this person may open, in-app paths only. */
 function readLinks(links: ReadResult["links"], tool: { title: string; tabs?: readonly string[] }, hidden: ReadonlySet<string>): { label: string; href: string }[] {
   const all = links ?? (tool.tabs ?? []).flatMap((id) => TABS.find((tab) => tab.id === id)?.paths.slice(0, 1).map((href) => ({ label: tool.title, href })) ?? []);
-  return all.filter((link) => safeHref(link.href) && canSeePath(hidden, link.href) && (!link.href.startsWith("/trace") || seesAnyTracker(hidden))).slice(0, 20);
+  return all.filter((link) => safeHref(link.href) && canSeePath(hidden, link.href)).slice(0, 20); // Trace too: its own screen key
 }
 
 export function rowsOf(result: unknown): number | null {

@@ -4,7 +4,8 @@
 // Tracker's figure: opening (typed before the papers) + the papers placed on it + what a later stage or the MTR carries
 // (a later stage done means this one is done; delivered per the MTR) = done. Pure: the engine's result in.
 import { ENG, traceFiguresOf, type Cell, type TrackOutput } from "./engine";
-import { cellNum as num } from "./cells";
+import { cellNum as num, cellText } from "./cells";
+import { formatQty } from "@/lib/domain/format";
 
 export type PlanTab = "TX" | "MB" | "LV";
 
@@ -50,7 +51,6 @@ export interface StageFigure {
 
 export interface EngineAllocation { rows: PlacedRow[]; figures: StageFigure[] }
 
-const str = (c: unknown) => (c === undefined || c === null ? "" : String(c).trim());
 const tabOf = (key: string): PlanTab | null => { const t = key.split("-")[0].toUpperCase(); return t === "TX" || t === "MB" || t === "LV" ? t : null; };
 
 /** The engine's Calc rows as it leaves them after a run (`_calc`): the figures each plan done cell is made of. */
@@ -66,13 +66,13 @@ export function engineAllocation(out: TrackOutput): EngineAllocation {
   let key = "", mo = "";
   for (const r of ((out.det?.rows ?? []) as Cell[][])) {
     // M: an order's page (col 1 its MO, col 12 its key); R: a Log row on it (col 9 = the Log's row number, header 1)
-    if (r[0] === "M") { key = str(r[12]); mo = str(r[1]); continue; }
+    if (r[0] === "M") { key = cellText(r[12]); mo = cellText(r[1]); continue; }
     const tab = tabOf(key);
     if (r[0] !== "R" || !tab || typeof r[9] !== "number") continue;
-    const i = r[9] - 2, paperStage = str(r[3]);
+    const i = r[9] - 2, paperStage = cellText(r[3]);
     // the engine's Placed-on-MO words: units made of several rows ("×3 units", "×2 units (3 pcs each)")
-    const shared = str(r[6]) !== "" || /×[\d,]+ units\b/.test(str(ij[i]?.[2]));
-    rows.push({ i, key, mo, tab, part: str(r[5]), stage: planStage(paperStage), paperStage, qty: typeof r[8] === "number" ? r[8] : 0, shared, note: typeof r[8] === "number" ? "" : str(r[8]) });
+    const shared = cellText(r[6]) !== "" || /×[\d,]+ units\b/.test(cellText(ij[i]?.[2]));
+    rows.push({ i, key, mo, tab, part: cellText(r[5]), stage: planStage(paperStage), paperStage, qty: typeof r[8] === "number" ? r[8] : 0, shared, note: typeof r[8] === "number" ? "" : cellText(r[8]) });
   }
   // the rows by themselves per order, part and stage (part rows give units together: their own figure is apart)
   const own = new Map<string, number>();
@@ -83,14 +83,14 @@ export function engineAllocation(out: TrackOutput): EngineAllocation {
     const tab = c.tab as PlanTab;
     if (!PLAN[tab] || typeof c.planCol !== "number" || typeof c.qty !== "number") continue;
     // TX bending is the cutting figure (D148): the Plan Tracker shows none, and its papers are the cutting rows'
-    if (tab === "TX" && str(c.stage) === "Bending") continue;
+    if (tab === "TX" && cellText(c.stage) === "Bending") continue;
     // the plan's own cell: a stage the order does not have ('-') or buys in (OSP) has no figure
     const cell = (out.plans?.[tab]?.grid?.[c.rowIdx - 3] as Cell[] | undefined)?.[c.planCol - PLAN[tab].doneFrom];
     if (cell === "-" || cell === "OSP" || typeof c.done !== "number") continue;
-    const k = str(c.key).toLowerCase(), papers = num(c.papers), done = c.done, opening = num(c.opening);
+    const k = cellText(c.key).toLowerCase(), papers = num(c.papers), done = c.done, opening = num(c.opening);
     figures.push({
-      key: k, mo: str(c.mo) || `SOI ${str(c.soi)}`, tab, part: str(c.part), stage: str(c.stage),
-      opening, papers, partUnits: Math.max(0, papers - (own.get(at(k, str(c.part), str(c.stage))) ?? 0)), carried: Math.max(0, done - opening - papers), done,
+      key: k, mo: cellText(c.mo) || `SOI ${cellText(c.soi)}`, tab, part: cellText(c.part), stage: cellText(c.stage),
+      opening, papers, partUnits: Math.max(0, papers - (own.get(at(k, cellText(c.part), cellText(c.stage))) ?? 0)), carried: Math.max(0, done - opening - papers), done,
     });
   }
   return { rows, figures };
@@ -113,7 +113,7 @@ export interface TraceEntry {
   i: number | null;
 }
 
-const fmt = (n: number) => n.toLocaleString("en-US");
+const fmt = formatQty;
 
 /** The Trace lines of some orders (`mos`, upper case) of one side (TX, or the panels and meter boxes): the papers the
  *  engine placed on them, the app's own placements (`extra`: the transformers' shot blasting), each figure's opening,
@@ -122,10 +122,10 @@ export function traceEntries(a: EngineAllocation, log: readonly Cell[][], ij: re
   const mine = (tab: PlanTab, mo: string) => (side === "TX" ? tab === "TX" : tab !== "TX") && mos.has(mo.toUpperCase());
   const res: TraceEntry[] = [];
   const paper = (i: number, mo: string, qty: number, kind: TraceEntry["kind"], words: string[]): TraceEntry => {
-    const r = log[i] ?? [], parts = str(r[8]), onPaper = num(r[6]);
+    const r = log[i] ?? [], parts = cellText(r[8]), onPaper = num(r[6]);
     return {
-      day: typeof r[0] === "number" ? r[0] : null, shift: str(r[1]), stage: str(r[2]), part: str(r[5]), mo, qty, kind, i,
-      source: [str(r[1]), str(r[3]), parts ? `parts ${parts}` : "", onPaper !== qty ? `${fmt(onPaper)} on the paper` : "", ...words].filter(Boolean).join(" · "),
+      day: typeof r[0] === "number" ? r[0] : null, shift: cellText(r[1]), stage: cellText(r[2]), part: cellText(r[5]), mo, qty, kind, i,
+      source: [cellText(r[1]), cellText(r[3]), parts ? `parts ${parts}` : "", onPaper !== qty ? `${fmt(onPaper)} on the paper` : "", ...words].filter(Boolean).join(" · "),
     };
   };
   const placedOn = new Set<string>();
@@ -145,9 +145,9 @@ export function traceEntries(a: EngineAllocation, log: readonly Cell[][], ij: re
   }
   // a paper that names one of the orders but went to another (or nowhere): shown, counted where it went
   log.forEach((r, i) => {
-    const mo = str(r[9]).toUpperCase();
+    const mo = cellText(r[9]).toUpperCase();
     if (!mo || !mos.has(mo) || placedOn.has(`${i}|${mo}`) || typeof r[0] !== "number" || typeof r[6] !== "number") return;
-    const where = /^shot blast/i.test(str(r[2])) ? "more than it has welded: on another order or not placed" : str(ij[i]?.[2]) || str(ij[i]?.[0]) || "not placed";
+    const where = /^shot blast/i.test(cellText(r[2])) ? "more than it has welded: on another order or not placed" : cellText(ij[i]?.[2]) || cellText(ij[i]?.[0]) || "not placed";
     res.push(paper(i, mo, 0, "named", [`names this MO, counted elsewhere: ${where}`]));
   });
   return res;

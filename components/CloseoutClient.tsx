@@ -159,7 +159,7 @@ function ByValue({ names }: { names: string[] }) {
 }
 
 function bomTitle(e: CloseoutEntryView): string {
-  const how = e.bom.via === "closing" ? "the closing recorded on the Plan Tracker" : e.bom.via === "soi" ? "the SOI's order" : "the row";
+  const how = e.bom.via === "soi" ? "the SOI's order" : "the row";
   return e.bom.boms.length ? `BOM from ${how}` : "No BOM known for this row";
 }
 

@@ -1,21 +1,21 @@
 import Anthropic from "@anthropic-ai/sdk";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/db";
-import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
+import { getCurrentUser } from "@/lib/server/auth";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { READ_BUSY_TEXT, reserveRead } from "@/lib/server/ai/chatReservation";
-import { meterStream, requestChars, stoppedOnOurSide } from "@/lib/server/ai/meter";
+import { meterStream, requestChars, requestCostUsd, stoppedOnOurSide } from "@/lib/server/ai/meter";
 import { fileSeal, priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { recordedPapers, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
 import { paperExt, storePaper } from "@/lib/server/uploads";
 import { WorkbookRefused, readWorkbook } from "@/lib/server/workbook";
-import { AI_DENY_TEXT, NO_TOKENS, addTokens, callUsage, costUsd, type AiTokens } from "@/lib/domain/ai";
+import { AI_DENY_TEXT, NO_TOKENS, addTokens, callUsage, type AiTokens } from "@/lib/domain/ai";
 import { READ_MAX_PDF_PAGES, READ_MAX_TOTAL_PAGES, READ_PARALLEL, mapPool, pdfPages } from "@/lib/domain/aiReads";
 import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
-import { canSeePath } from "@/lib/domain/tabs";
 import { PHOTO_READ_MODEL as MODEL, isPhotoMediaType, photoReadFailure, photoReadOutput, type PhotoMediaType } from "@/lib/domain/photoOutput";
-import { INTAKE_PERM, SHIFT_NAMES, attCells, cleanRead, factoryNow, intakeExamples, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
+import { SHIFT_NAMES, attCells, cleanRead, factoryNow, intakeExamples, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
+import { mayRecordPapers } from "@/lib/server/paperRights";
 
 // The production report's AI intake (Beda 09-12): the papers uploaded (photos, Excel files, PDFs) are read by the AI
 // into production (Log) and attendance rows, in the sheet's own columns and lists. This route only READS: the person
@@ -59,13 +59,13 @@ async function sheetText(name: string, bytes: Buffer): Promise<string> {
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\n[... cut: the file is longer]` : text;
 }
 
-type FileIn = { name: string; kind: Kind; mediaType: string; data: string; sha256: string; size: number };
+type FileIn = { name: string; kind: Kind; mediaType: string; data: string; bytes: Buffer; sha256: string; size: number };
 type Read = { ok: true; res: Anthropic.Beta.Messages.BetaMessage } | { ok: false; error: string };
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return fail(401, "You are not logged in: refresh the page.");
-  if (!canSeePath(hiddenTabsOf(user), "/report") || !hasPerm(user, INTAKE_PERM)) return fail(403, "Recording papers on the production report is not among your rights.");
+  if (!mayRecordPapers(user)) return fail(403, "Recording papers on the production report is not among your rights.");
   if (!aiImportsOn()) return fail(403, AI_IMPORTS_OFF);
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "The files are too large: send fewer at once.");
 
@@ -85,7 +85,8 @@ export async function POST(request: Request) {
       const kind = kindOf(name, type);
       if (!kind || typeof o.data !== "string" || !o.data || !/^[A-Za-z0-9+/=]+$/.test(o.data)) throw new Error(`${name}: not a photo, Excel file or PDF`);
       // the file's hash is the server's own, of the bytes it got: never the browser's word (audit SEC-10)
-      return { name, kind, mediaType: type, data: o.data, sha256: sha256Hex(Buffer.from(o.data, "base64")), size: Number(o.size) || 0 };
+      const bytes = Buffer.from(o.data, "base64"); // decoded once: the hash, the PDF's pages, the workbook, the paper kept
+      return { name, kind, mediaType: type, data: o.data, bytes, sha256: sha256Hex(bytes), size: Number(o.size) || 0 };
     });
   } catch (e) {
     return fail(400, e instanceof Error && e.message.includes(":") ? `${e.message}.` : "The files could not be read: send photos, Excel files or PDFs.");
@@ -93,7 +94,7 @@ export async function POST(request: Request) {
   // a PDF's pages are what it costs: a bound on each, and on the read
   let pages = 0;
   for (const f of files.filter((x) => x.kind === "pdf")) {
-    const n = pdfPages(Buffer.from(f.data, "base64")) ?? 0;
+    const n = pdfPages(f.bytes) ?? 0;
     if (n > READ_MAX_PDF_PAGES) return fail(400, `${f.name} has ${n} pages: at most ${READ_MAX_PDF_PAGES} pages a PDF. Split it.`);
     pages += n;
   }
@@ -103,7 +104,7 @@ export async function POST(request: Request) {
   // whole (lib/server/workbook.ts); one that is no workbook fails on its own, as before
   let texts: (string | Error | null)[];
   try {
-    texts = await Promise.all(files.map((f) => f.kind !== "sheet" ? null : sheetText(f.name, Buffer.from(f.data, "base64")).catch((e: unknown) => {
+    texts = await Promise.all(files.map((f) => f.kind !== "sheet" ? null : sheetText(f.name, f.bytes).catch((e: unknown) => {
       if (e instanceof WorkbookRefused) throw new WorkbookRefused(`${f.name}: ${e.message}`);
       return e instanceof Error ? e : new Error(String(e));
     })));
@@ -147,7 +148,7 @@ export async function POST(request: Request) {
       return null;
     }
   });
-  const reserveUsd = requests.reduce((s, p) => s + (p ? costUsd(MODEL, { ...NO_TOKENS, inputTokens: Math.ceil(requestChars(p) / 4), outputTokens: RESERVE_OUT_TOKENS }) : 0), 0);
+  const reserveUsd = requests.reduce((s, p) => s + (p ? requestCostUsd(MODEL, requestChars(p), RESERVE_OUT_TOKENS) : 0), 0);
   const question = `📄 Production report: paper read (${files.length} file${files.length === 1 ? "" : "s"})`;
   const place = await reserveRead({ userId: user.id, model: MODEL, question, reserveUsd, check: () => aiStatusFor(user) });
   if ("busy" in place) return fail(429, READ_BUSY_TEXT);
@@ -158,7 +159,7 @@ export async function POST(request: Request) {
   // (written while the AI reads them, awaited before the answer)
   const keeping = Promise.all(files.map(async (f) => {
     const ext = paperExt(f.kind, f.name);
-    return ext ? storePaper(f.sha256, ext, Buffer.from(f.data, "base64")).catch((e) => { console.error(`paper not kept (${f.name})`, e); return null; }) : null;
+    return ext ? storePaper(f.sha256, ext, f.bytes).catch((e) => { console.error(`paper not kept (${f.name})`, e); return null; }) : null;
   }));
 
   const startedAt = Date.now();

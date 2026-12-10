@@ -12,8 +12,9 @@ import { Note } from "@/components/primitives";
 import { orderHref } from "@/lib/domain/links";
 import { closingKey, type ClosingWait } from "@/lib/tracking/closingFeed";
 import { addFromPlanTracker } from "@/app/closeout/actions";
+import { formatQty } from "@/lib/domain/format";
 
-const num = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
+const num = formatQty;
 const FINISHED: Record<ClosingWait["line"], string> = { TR: "Delivered (MTR)", LV: "Done (painted)" };
 
 export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; from: string; canAdd: { TR: boolean; LV: boolean } }) {

@@ -18,3 +18,8 @@ export function cellNumber(c: unknown, text: NumberText = "none"): number | null
 
 /** A cell as a number, 0 when it is none. */
 export const cellNum = (c: unknown, text: NumberText = "none"): number => cellNumber(c, text) ?? 0;
+
+/** A cell as text, trimmed: "" for an empty cell. */
+export const cellText = (c: unknown): string => (c === undefined || c === null ? "" : String(c).trim());
+/** A cell as text to compare: trimmed, lower case. */
+export const cellKey = (c: unknown): string => cellText(c).toLowerCase();

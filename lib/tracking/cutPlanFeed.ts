@@ -13,38 +13,26 @@
 //   • among the lines that fit, the ones planned on the machine the row was cut on come first, then the earliest day; no
 //     line takes past its pieces (less those carried from a plan it replaced). What fits no line is counted, not guessed.
 import type { Cell, TrackInputs, TrackOutput } from "./engine";
+import { partNos } from "./engine/inputs/text";
 import type { Item } from "@/lib/domain/constants";
+import { cellKey, cellText } from "./cells";
+import { TX_ITEM } from "./oldTracker";
 
-const str = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
-const lc = (c: Cell | undefined) => str(c).toLowerCase();
 /** A part name compared: letters and digits only. */
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** The Log's TX component names as the plan's items. */
-const ITEM_OF: Record<string, Item> = { core: "CF", "top cover": "TC", tank: "TN", "cable box": "CB", "mono box": "MB", "arrester bracket": "AR" };
+const ITEM_OF = TX_ITEM;
 const NAME_OF = Object.fromEntries(Object.entries(ITEM_OF).map(([n, i]) => [i, n])) as Record<Item, string>;
 
-/** "1, 3-5" → [1, 3, 4, 5]; [] when empty; null when not readable. */
-export function partNumbers(v: Cell | undefined): number[] | null {
-  const s = str(v).replace(/\s/g, "");
-  if (!s) return [];
-  const out = new Set<number>();
-  for (const t of s.split(/[,;/+&]/)) {
-    if (!t) continue;
-    const m = /^(\d+)(?:-(\d+))?$/.exec(t);
-    if (!m) return null;
-    const a = +m[1], b = m[2] ? +m[2] : a;
-    if (b < a || b - a > 40) return null;
-    for (let k = a; k <= b; k++) out.add(k);
-  }
-  return out.size ? [...out].sort((x, y) => x - y) : null;
-}
+/** "1, 3-5" → [1, 3, 4, 5]; [] when empty; null when not readable: the engine's own reading, so a row the engine
+ *  counts nowhere is counted nowhere here either. */
+export const partNumbers = (v: Cell | undefined): number[] | null => partNos(v ?? "");
 
 /** The MOs the engine put a row on, with the units when it says them: "PF01/MO/1 ×6 · PF01/MO/2 ×4",
  *  "PF01/MO/1 · unit not complete yet", "PF01/MO/1 + PF01/MO/2 ×3" (lower case). */
 export function placementsOf(text: Cell | undefined): { mo: string; units: number | null }[] {
   const out: { mo: string; units: number | null }[] = [];
-  for (const seg of str(text).split(" · ")) {
+  for (const seg of cellText(text).split(" · ")) {
     const m = /^(\S+(?: \+ \S+)*)(?: ×([\d,]+))?/.exec(seg.trim());
     if (!m || !/mo/i.test(m[1])) continue;
     const mos = m[1].split(" + ").map((x) => x.toLowerCase());
@@ -76,12 +64,12 @@ export function cutLogRows(inp: Pick<TrackInputs, "log">, out: TrackOutput): Cut
   const ij = (out.logIJ ?? []) as Cell[][];
   const rows: CutLogRow[] = [];
   (inp.log ?? []).forEach((r, at) => {
-    const item = ITEM_OF[lc(r[5])], qty = r[6], day = r[0];
-    if (!item || !/^cutting$/i.test(str(r[2])) || typeof qty !== "number" || qty <= 0 || typeof day !== "number") return;
-    if (!str(ij[at]?.[0]).startsWith("✓") || str(ij[at]?.[1]) !== "TX") return;
+    const item = ITEM_OF[cellKey(r[5])], qty = r[6], day = r[0];
+    if (!item || !/^cutting$/i.test(cellText(r[2])) || typeof qty !== "number" || qty <= 0 || typeof day !== "number") return;
+    if (!cellText(ij[at]?.[0]).startsWith("✓") || cellText(ij[at]?.[1]) !== "TX") return;
     const parts = partNumbers(r[8]);
     if (parts === null) return; // unreadable Parts #: the engine counts it nowhere either
-    rows.push({ at, day, machine: str(r[3]), bom: str(r[10]), item, parts: parts.length ? parts : null, qty, mo: lc(r[9]), placed: placementsOf(ij[at]?.[2]) });
+    rows.push({ at, day, machine: cellText(r[3]), bom: cellText(r[10]), item, parts: parts.length ? parts : null, qty, mo: cellKey(r[9]), placed: placementsOf(ij[at]?.[2]) });
   });
   return rows;
 }
@@ -91,8 +79,8 @@ export function partNamesOf(pmap: readonly (readonly Cell[])[]): (bom: string, i
   const by = new Map<string, string[]>();
   for (const r of pmap) {
     if (typeof r[3] !== "number") continue;
-    const k = `${lc(r[1])}|${lc(r[2])}|${r[3]}`;
-    const names = [...str(r[4]).split("/"), ...str(r[6]).split("/")].map(norm).filter((x) => x.length >= 3);
+    const k = `${cellKey(r[1])}|${cellKey(r[2])}|${r[3]}`;
+    const names = [...cellText(r[4]).split("/"), ...cellText(r[6]).split("/")].map(norm).filter((x) => x.length >= 3);
     by.set(k, [...new Set([...(by.get(k) ?? []), ...names])]);
   }
   return (bom, item, no) => by.get(`${bom.toLowerCase()}|${NAME_OF[item]}|${no}`) ?? [];
@@ -129,14 +117,14 @@ export function lineCuts(lines: readonly CutLine[], rows: readonly CutLogRow[], 
   const cut = new Map<number, number>(lines.map((l) => [l.id, 0]));
   const room = (l: CutLine) => Math.max(0, l.qtyPcs - l.carriedPcs - (cut.get(l.id) ?? 0));
   // the pieces one unit takes of a part: the plan's own lines of that order's part
-  const partOf = (l: CutLine) => `${lc(l.mo)}|${lc(l.model)}|${l.item.toUpperCase()}|${norm(l.part)}`;
+  const partOf = (l: CutLine) => `${cellKey(l.mo)}|${cellKey(l.model)}|${l.item.toUpperCase()}|${norm(l.part)}`;
   const acc = new Map<string, { pcs: number; units: number }>();
   for (const l of lines) { const a = acc.get(partOf(l)) ?? { pcs: 0, units: 0 }; a.pcs += l.qtyPcs; a.units += l.units; acc.set(partOf(l), a); }
   const perUnit = (l: CutLine) => { const a = acc.get(partOf(l)); return a && a.units > 0 ? a.pcs / a.units : 1; };
 
   // lines in the order they take a row's pieces: its MOs first, then those planned on its machine, then the earliest day
   const order = (ls: readonly CutLine[], mos: readonly string[], code: string | null) => [...ls].sort((a, b) =>
-    Number(!mos.includes(lc(a.mo))) - Number(!mos.includes(lc(b.mo))) ||
+    Number(!mos.includes(cellKey(a.mo))) - Number(!mos.includes(cellKey(b.mo))) ||
     Number(a.planMachine !== code) - Number(b.planMachine !== code) ||
     a.day.localeCompare(b.day) || a.id - b.id);
   const give = (ls: readonly CutLine[], pcs: number) => {
@@ -154,11 +142,11 @@ export function lineCuts(lines: readonly CutLine[], rows: readonly CutLogRow[], 
   for (const r of inWindow) {
     const mos = [...new Set([...r.placed.map((p) => p.mo), ...(r.mo ? [r.mo] : [])])];
     const bom = (r.bom || mos.map(ctx.bomOfMo).find(Boolean) || "").toLowerCase();
-    const fits = bom ? lines.filter((l) => l.item.toUpperCase() === r.item && lc(l.model) === bom) : [];
+    const fits = bom ? lines.filter((l) => l.item.toUpperCase() === r.item && cellKey(l.model) === bom) : [];
     if (!fits.length) continue; // not a component of this plan's
     const code = ctx.planCodeOf(r.machine);
     // the lines of the MOs a row is for, when the plan has that order's component; else every line of the model
-    const linesOf = (of: readonly string[]) => { const own = fits.filter((l) => of.includes(lc(l.mo))); return own.length ? own : fits; };
+    const linesOf = (of: readonly string[]) => { const own = fits.filter((l) => of.includes(cellKey(l.mo))); return own.length ? own : fits; };
 
     if (r.parts) {
       const pool = linesOf(mos);
@@ -168,10 +156,10 @@ export function lineCuts(lines: readonly CutLine[], rows: readonly CutLogRow[], 
         if (!ls.length) { unmatched += r.qty; continue; }
         // a row the engine split over several orders: each takes the pieces of its units first
         let left = r.qty;
-        const split = r.placed.filter((p) => p.units !== null && ls.some((l) => lc(l.mo) === p.mo));
+        const split = r.placed.filter((p) => p.units !== null && ls.some((l) => cellKey(l.mo) === p.mo));
         if (split.length > 1) {
           for (const p of split) {
-            const mine = ls.filter((l) => lc(l.mo) === p.mo);
+            const mine = ls.filter((l) => cellKey(l.mo) === p.mo);
             const share = Math.min(left, Math.round(p.units! * perUnit(mine[0])));
             left -= share - give(order(mine, [p.mo], code), share);
           }

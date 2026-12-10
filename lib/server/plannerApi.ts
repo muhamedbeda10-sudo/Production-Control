@@ -11,7 +11,8 @@ import { plannerContract, type PlannerContract, type PlannerPing } from "@/lib/d
 
 const LOCAL = "http://127.0.0.1:8765";
 let unsetWarned = false;
-function base(): string {
+/** The planner's address (PLANNER_INTERNAL_URL), the one place it is read: the API calls and Planning's pages. */
+export function plannerBase(): string {
   const set = process.env.PLANNER_INTERNAL_URL;
   if (!set && process.env.NODE_ENV === "production" && !unsetWarned) {
     unsetWarned = true; // the PC (start-local.bat) writes it; on the server it is a Coolify variable (DEPLOY.md)
@@ -52,7 +53,7 @@ async function ask<T>(path: string, init: PlannerInit): Promise<T> {
   if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
   const change = !!rest.method && !["GET", "HEAD"].includes(rest.method.toUpperCase());
   try {
-    const res = await fetch(`${base()}/planning${path}`, {
+    const res = await fetch(`${plannerBase()}/planning${path}`, {
       ...rest,
       headers,
       signal: signal ? AbortSignal.any([timer.signal, signal]) : timer.signal,

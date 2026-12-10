@@ -1,15 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
+import { getCurrentUser } from "@/lib/server/auth";
 import { intakeStageWarnings, papersOfDay, recordPapers, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
 import { paperUrl } from "@/lib/server/uploads";
 import { userMessage } from "@/lib/server/errors";
 import type { PaperChip } from "@/lib/tracking/paperChecks";
 import { sealedFileRef } from "@/lib/server/importFiles";
-import { canSeePath } from "@/lib/domain/tabs";
-import { isSha256 } from "@/lib/domain/importGuard";
-import { INTAKE_PERM, attCells, attDraftOf, attIssues, factoryNow, intakeVocab, logCells, logDraftOf, logIssues, type AttDraft, type LogDraft, type PaperFlags } from "@/lib/tracking/intake";
+import { attCells, attDraftOf, attIssues, factoryNow, intakeVocab, logCells, logDraftOf, logIssues, type AttDraft, type LogDraft, type PaperFlags } from "@/lib/tracking/intake";
+import { mayRecordPapers } from "@/lib/server/paperRights";
 
 // Confirm on the production report's AI review (components/report/ReportIntake.tsx): the rows the person checked are
 // recorded as Log / Attendance rows of the engine's inputs (TrackRow, origin "app"), and every report screen is
@@ -31,7 +30,7 @@ async function mayRecord(): Promise<boolean> {
 /** The person when they may record papers, else null. */
 async function recorder() {
   const user = await getCurrentUser();
-  return user && canSeePath(hiddenTabsOf(user), "/report") && hasPerm(user, INTAKE_PERM) ? user : null;
+  return user && mayRecordPapers(user) ? user : null;
 }
 
 /** The strip at the top of Read papers (Beda 09-12 15:26, D208): every paper the day expects, recorded or not. */
@@ -52,7 +51,7 @@ type SentFiles = { sha256: string; seal?: string; name: string; size: number }[]
  *  seal, audit SEC-10); else the rows are recorded as typed, with no paper named. */
 const filesOf = (x: unknown, userId: number): Files => (Array.isArray(x) ? x.slice(0, MAX_FILES) : []).map((f) => {
   const o = (f && typeof f === "object" ? f : {}) as Record<string, unknown>;
-  return { sha256: isSha256(o.sha256) ? sealedFileRef(o, userId)?.sha256 ?? "" : "", name: typeof o.name === "string" ? o.name.slice(0, 200) : "", size: Number.isFinite(o.size) ? Math.max(0, Math.floor(o.size as number)) : 0 };
+  return { sha256: sealedFileRef(o, userId)?.sha256 ?? "", name: typeof o.name === "string" ? o.name.slice(0, 200) : "", size: Number.isFinite(o.size) ? Math.max(0, Math.floor(o.size as number)) : 0 };
 });
 /** The rows as the server takes them: typed field by field, a paper index only when it names one of the papers. */
 function rowsOf(input: { log?: unknown; att?: unknown }, files: Files) {
@@ -81,7 +80,7 @@ export async function recordIntake(input: { log: LogDraft[]; att: AttDraft[]; fi
   try {
     const user = await getCurrentUser();
     if (!user) return { ok: false, error: "You are not logged in: refresh the page." };
-    if (!canSeePath(hiddenTabsOf(user), "/report") || !hasPerm(user, INTAKE_PERM)) return { ok: false, error: "Recording papers on the production report is not among your rights." };
+    if (!mayRecordPapers(user)) return { ok: false, error: "Recording papers on the production report is not among your rights." };
     const files = filesOf(input?.files, user.id), { log, att } = rowsOf(input ?? {}, files);
     if (log.length + att.length === 0) return { ok: false, error: "Nothing to record." };
     if (log.length + att.length > MAX_ROWS) return { ok: false, error: `At most ${MAX_ROWS} rows at once.` };

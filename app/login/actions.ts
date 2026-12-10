@@ -64,8 +64,7 @@ export async function loginAction(formData: FormData): Promise<LoginResult> {
     await dropAttempt();
     return { ok: false, error: LOGIN_BUSY };
   }
-  const valid = checked;
-  if (!user || !valid) {
+  if (!user || !checked) {
     await prisma.loginFailure.deleteMany({ where: { at: { lt: new Date(Date.now() - LOGIN_FAILURE_KEEP_MS) } } });
     return { ok: false, error: "Wrong email or password." };
   }

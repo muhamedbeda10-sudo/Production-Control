@@ -93,11 +93,6 @@ export function pastDayOr(asked: string | null | undefined, todayISO: string): s
   return d && parseISODate(d) && d <= todayISO ? d : todayISO;
 }
 
-/** Today's month as a label, e.g. "September 2026". */
-export function currentMonthLabel(now: Date = new Date()): string {
-  return `${MONTH_NAMES[now.getUTCMonth()]} ${now.getUTCFullYear()}`;
-}
-
 /** Sort key so "August 2026" comes after "July 2026" — labels that are not
  *  months sort last, in their own order. */
 export function monthLabelSortKey(label: string): number {

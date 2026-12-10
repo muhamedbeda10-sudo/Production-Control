@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
+import { factoryDayISO, factoryToday, parseISODate, toISODate } from "@/lib/domain/dates";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { buildClosedDashboard, closedDayOf, previousPeriod, type ClosedBasis, type ClosedDashboardData, type ClosedPeriod } from "@/lib/domain/closeoutStats";
 import { STATUS_TONE_WORDS, blockedItem, bomOfFgCode, isCancelledStatus, isDoneStatus, closeoutRowBom, closeoutRowBomLabel, statusTone, waitsOnSomeone, type CloseoutEntryView, type CloseoutNoteView, type CloseoutRowBom, type CloseoutScope } from "@/lib/domain/closeout";
@@ -90,7 +90,7 @@ export async function getCloseoutData(scope: CloseoutScope, opts: { material?: b
     by: rowBy(r),
     source: r.source,
     fgGuessed: r.fgGuessed,
-    bom: closeoutRowBom(r.fgCode, null, soiBoms[(r.soi ?? "").trim().toUpperCase()] ?? []),
+    bom: closeoutRowBom(r.fgCode, soiBoms[(r.soi ?? "").trim().toUpperCase()] ?? []),
     item: keys.get(r.id)?.item ?? null,
     material: (() => { const k = keys.get(r.id); return k && marks ? (marks.get(`${k.mo}|${k.item}`) ?? null) : null; })(),
     notes: r.notes.map(noteView),
@@ -136,12 +136,12 @@ const noteView = (n: { id: number; text: string; at: Date; recordedBy: string | 
   ({ id: n.id, text: n.text, atISO: n.at.toISOString(), by: n.recordedBy, blockedItem: blockedItem(n.text), auto: n.auto });
 
 const rowBomOf = (r: { fgCode: string; soi: string | null }, ctx: Awaited<ReturnType<typeof rowContext>>) =>
-  closeoutRowBom(r.fgCode, null, ctx.soiBoms[(r.soi ?? "").trim().toUpperCase()] ?? []);
+  closeoutRowBom(r.fgCode, ctx.soiBoms[(r.soi ?? "").trim().toUpperCase()] ?? []);
 
 /** Each row's BOM, the way the log reads it: the SOI's order on the Plan
  *  Tracker, else the FG code's suffix (a top cover's suffix is its drawing
  *  code). */
-export async function resolveRowBoms(rows: readonly { fgCode: string; soi: string | null; ledgerId: number | null }[]): Promise<CloseoutRowBom[]> {
+export async function resolveRowBoms(rows: readonly { fgCode: string; soi: string | null }[]): Promise<CloseoutRowBom[]> {
   const ctx = await rowContext(rows);
   return rows.map((r) => rowBomOf(r, ctx));
 }
@@ -177,7 +177,7 @@ export async function getOpenCloseoutRows(kind: "needsMo" | "toClose"): Promise<
       ...(kind === "needsMo" ? { closeoutMo: "" } : { NOT: { closeoutMo: "" } }),
       AND: [...STATUS_TONE_WORDS.ok, ...STATUS_TONE_WORDS.bad].map((w) => ({ NOT: { status: { equals: w, mode: "insensitive" as const } } })),
     },
-    select: { id: true, line: true, date: true, soi: true, fgCode: true, product: true, closeoutMo: true, qty: true, status: true, source: true, ledgerId: true },
+    select: { id: true, line: true, date: true, soi: true, fgCode: true, product: true, closeoutMo: true, qty: true, status: true, source: true },
     orderBy: [{ date: "asc" }, { id: "asc" }],
     take: OPEN_READ,
   });
@@ -202,9 +202,10 @@ async function finishedAtCutover(): Promise<Finished[]> {
 }
 
 /** What the Closing log holds since the cutover for each order's component (closingKey): every row that names its
- *  order (an added one, a row typed with its order), not cancelled, and of them the ones ticked Done. */
-async function loggedSinceCutover(): Promise<Map<string, { onLog: number; closed: number }>> {
-  const rows = await prisma.closeoutEntry.findMany({
+ *  order (an added one, a row typed with its order), not cancelled, and of them the ones ticked Done. `db`: a
+ *  transaction to read it under its lock (Add to Closing). */
+async function loggedSinceCutover(db: Pick<typeof prisma, "closeoutEntry"> = prisma): Promise<Map<string, { onLog: number; closed: number }>> {
+  const rows = await db.closeoutEntry.findMany({
     where: { createdAt: { gte: parseISODate(CLOSING_FROM)! }, orderMo: { not: null }, orderItem: { not: null } },
     select: { orderMo: true, orderItem: true, qty: true, status: true },
   });
@@ -237,27 +238,30 @@ export async function addClosingRows(keys: readonly string[], lines: readonly st
   const want = new Set(keys);
   const waits = (await getClosingWaits()).filter((w) => want.has(closingKey(w.mo, w.item)) && lines.includes(w.line) && w.waiting > 0);
   if (!waits.length) return 0;
-  const today = parseISODate(factoryDayISO(new Date()))!;
+  const today = factoryToday();
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('closing:add-from-plan'))`;
-    // every row since the cutover, matched by closingKey as the waits were counted (loggedSinceCutover): an MO typed
-    // in another case or with spaces is the same order here too (audit review 10-12)
-    const held = await tx.closeoutEntry.findMany({
-      where: { createdAt: { gte: parseISODate(CLOSING_FROM)! }, orderMo: { not: null }, orderItem: { not: null } },
-      select: { orderMo: true, orderItem: true, qty: true, status: true },
-    });
+    // the log read again under the lock, counted as the waits were (an MO in another case is the same order)
+    const logged = await loggedSinceCutover(tx);
+    // the transformer rows of the waits' SOIs, newest first, read once: a new row's FG-CODE is the last one's
+    const sois = [...new Set(waits.flatMap((w) => (w.line === "TR" && isItem(w.item) && w.soi?.trim() ? [w.soi.trim().toUpperCase()] : [])))];
+    const priorOf = new Map<string, { fgCode: string; product: string; fgGuessed: boolean }[]>();
+    if (sois.length) {
+      const prior = await tx.closeoutEntry.findMany({ where: { soi: { in: sois }, line: "TR", fgCode: { not: "" } }, orderBy: [{ date: "desc" }, { id: "desc" }], select: { soi: true, fgCode: true, product: true, fgGuessed: true } });
+      for (const r of prior) {
+        const list = priorOf.get(r.soi!) ?? [];
+        if (list.length < 50) list.push(r);
+        priorOf.set(r.soi!, list);
+      }
+    }
     let added = 0;
     for (const w of waits) {
-      const onLog = held.filter((r) => closingKey(r.orderMo ?? "", r.orderItem ?? "") === closingKey(w.mo, w.item) && !isCancelledStatus(r.status) && r.qty > 0).reduce((n, r) => n + r.qty, 0);
-      const qty = Math.max(0, w.since - onLog);
+      const qty = Math.max(0, w.since - (logged.get(closingKey(w.mo, w.item))?.onLog ?? 0));
       if (!(qty > 0)) continue;
       const soi = (w.soi ?? "").trim().toUpperCase() || null;
       let fg = { fgCode: w.fgCode, guessed: !w.fgCode };
       if (w.line === "TR" && isItem(w.item)) {
-        const prior = soi
-          ? await tx.closeoutEntry.findMany({ where: { soi, line: "TR", fgCode: { not: "" } }, orderBy: [{ date: "desc" }, { id: "desc" }], select: { fgCode: true, product: true, fgGuessed: true }, take: 50 })
-          : [];
-        const same = prior.filter((r) => sameProduct(r.product, w.product));
+        const same = (soi ? priorOf.get(soi) ?? [] : []).filter((r) => sameProduct(r.product, w.product));
         const ofBom = (r: { fgCode: string }) => bomOfFgCode(r.fgCode) === w.bom.trim().toUpperCase();
         fg = mirrorFgCode(same.find((r) => !r.fgGuessed && ofBom(r))?.fgCode ?? same.find(ofBom)?.fgCode ?? same.find((r) => !r.fgGuessed)?.fgCode ?? null, w.item, w.bom);
       }

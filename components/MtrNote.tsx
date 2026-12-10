@@ -1,5 +1,6 @@
 import { formatDate } from "@/lib/domain/format";
 import type { Item } from "@/lib/domain/constants";
+import { formatQty } from "@/lib/domain/format";
 
 /** The transformers' Delivered, and with it Finished, Completed and "Hide finished", go by the MTR alone (audit LOG-6):
  *  the screens that show them say up to which day the MTR has deliveries, so a status that stands still after it is
@@ -21,7 +22,7 @@ export function UnplacedShotNote({ unplaced }: { unplaced: Partial<Record<Item, 
   if (!items.length) return null;
   return (
     <span className="text-muted" title="Shot blasting is placed on the orders of its FG up to what each has welded; the rest of the papers' pieces is counted here">
-      Shot blast on no order: {items.map(([it, q]) => `${it} ${(q ?? 0).toLocaleString("en-US")}`).join(" · ")} pcs (more than welded, or the order finished)
+      Shot blast on no order: {items.map(([it, q]) => `${it} ${formatQty(q ?? 0)}`).join(" · ")} pcs (more than welded, or the order finished)
     </span>
   );
 }
