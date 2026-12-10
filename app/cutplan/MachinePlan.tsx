@@ -136,6 +136,8 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
       <PageHead title="Machine plan" sub={plan ? `${plan.name} · ${plan.firstDay} → ${plan.lastDay}` : undefined} actions={plan ? undefined : actions || undefined}>
         {plan ? null : planPicker}
       </PageHead>
+      {/* the three lines (ADR 0026): Planning cuts the transformers only so far */}
+      <p className="text-xs text-muted">Transformers only — no LV panel or meter box data here yet: Planning does not cut them.</p>
       <Note msg={msg} />
 
       {!plan ? (

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { SearchBox, SelectFilter, FilterBar, useSavedFilter } from "@/components/FilterControls";
 import { SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { LINE_LABEL, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, isBoxLine, type ProductLine } from "@/lib/domain/lines";
 import { filterOrderRows, type OrderRow } from "@/lib/domain/registryView";
 import { IconTag } from "@/components/Badge";
 
@@ -42,7 +42,7 @@ export function OrdersTable({ rows, line = "TR", lineSwitch }: {
   /** The page's Transformers | LV Panels switch, first in the filter bar. */
   lineSwitch?: React.ReactNode;
 }) {
-  const lv = line === "LV";
+  const lv = isBoxLine(line);
   // filters survive navigating away and back (sessionStorage per tab)
   const [q, setQ] = useSavedFilter("orders.q");
   const [source, setSource] = useSavedFilter("orders.source");

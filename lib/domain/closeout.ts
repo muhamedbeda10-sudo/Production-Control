@@ -2,6 +2,7 @@
 
 import { formatDate } from "./format";
 import type { EntryMaterialState } from "./moMaterial";
+import { isProductLine } from "./lines";
 
 /** The product names as the ERP's FG codes call them — a dropdown, not a
  *  constraint: anything typed is kept. */
@@ -224,7 +225,7 @@ export function parseStoredCloseoutFilters(raw: string | null, fallback: Closeou
     notes: pick(o.notes, CLOSEOUT_NOTE_FILTERS, fallback.notes),
     mo: pick(o.mo, CLOSEOUT_MO_FILTERS, fallback.mo),
     closed: pick(o.closed, CLOSEOUT_CLOSED_FILTERS, fallback.closed),
-    line: o.line === "" || o.line === "TR" || o.line === "LV" ? o.line : fallback.line,
+    line: o.line === "" || isProductLine(o.line) ? o.line : fallback.line,
   };
 }
 

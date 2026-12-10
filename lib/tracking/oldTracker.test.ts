@@ -136,15 +136,18 @@ describe("old Shifts screen: attendance from the engine", () => {
 describe("old Orders Registry: the sheet's orders", () => {
   it("one registry row per Plan Tracker order of the line, its qty and plan month", () => {
     const tracker = { tr: trTrackerRows(out), lv: lvTrackerRows(out) };
-    const tr = sheetOrderRows(tracker, "TR"), lv = sheetOrderRows(tracker, "LV");
+    const tr = sheetOrderRows(tracker, "TR"), lv = sheetOrderRows(tracker, "LV"), mb = sheetOrderRows(tracker, "MB");
     expect(tr.map((r) => r.mo)).toEqual(tracker.tr.map((r) => r.mo));
-    expect(lv.map((r) => r.mo)).toEqual(tracker.lv.map((r) => r.mo));
+    // the box plans: each line its own plan's orders (ADR 0026), together every box order once
+    expect(lv.map((r) => r.mo)).toEqual(tracker.lv.filter((r) => r.family !== "MB").map((r) => r.mo));
+    expect(mb.map((r) => r.mo)).toEqual(tracker.lv.filter((r) => r.family === "MB").map((r) => r.mo));
+    expect(mb.length).toBeGreaterThan(0);
     const t = tr.find((r) => r.mo === "PF01/MO/49333")!, tt = tracker.tr.find((r) => r.mo === "PF01/MO/49333")!;
     expect([t.planQty, t.bom, t.source]).toEqual([tt.required, tt.bom, tt.months[0]]);
-    const m = lv.find((r) => r.mo === "SF01/MO/16637")!;
+    const m = [...lv, ...mb].find((r) => r.mo === "SF01/MO/16637")!;
     expect(m.planQty).toBeGreaterThan(0);
     expect(m.fgCode).toBe(tracker.lv.find((r) => r.mo === "SF01/MO/16637")!.fgCode);
-    expect(new Set([...tr, ...lv].map((r) => r.source)).has(null)).toBe(false);
+    expect(new Set([...tr, ...lv, ...mb].map((r) => r.source)).has(null)).toBe(false);
   });
 });
 

@@ -16,7 +16,7 @@ Rules and the three locks: ADR 0003.
 
 **Gone (H5 S7):** the daily report workbook's reader and popup (`DailySheetImport`, `DailyLines`, `SheetPreview`, `/api/daily-sheet`, `saveDailySheet`, `lib/domain/dailySheet.ts`; the Shifts tab's attendance checks live in `lib/domain/attendanceFigures.ts`), the old model's CLI scripts (`import-monthly-cli`, `import-plan-cli`, `setup-balances`, `validate-tracker`), `tracking-report-template.mjs`, `metrics_registry.csv`.
 
-Still live on purpose: the Orders page's weekly view keeps its plan import box (`PlanImport`, `lib/server/planImport.ts` with `import.ts` / `importMonthly.ts`), which writes the pre-cutover weekly plan.
+Still live on purpose: the Orders page's weekly view keeps its plan import box (`PlanImport`, `lib/server/planImport.ts` with `import.ts`), which writes the week's plan for the planner and, in the same transaction, the engine's Weekly Plan rows of that week (`lib/tracking/weeklyRows.ts`, `saveWeeklyPlan`; ADR 0029).
 
 Still in `core.ts` until S3 / S4: the Daily Report assembly, the Dashboard's day counts and month scope (`so` / `co` / `cp` / `hasLS` / `MSCOPE`) and the plan links; the plan tables' columns are still `PLAN` in `layout.ts`.
 

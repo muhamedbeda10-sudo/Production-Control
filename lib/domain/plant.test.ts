@@ -27,8 +27,8 @@ describe("lines", () => {
     expect(parsePlantLines("LV, TR, XX")).toEqual(["TR", "LV"]);
     expect(serializePlantLines(["LV", "TR", "LV", "nope"])).toBe("TR,LV");
     expect(serializePlantLines([])).toBe("");
-    expect(plantLinesLabel("TR,LV")).toBe("Both lines");
-    expect(plantLinesLabel("LV")).toBe("LV Panels");
+    expect(plantLinesLabel("TR,LV")).toBe("Both shops");
+    expect(plantLinesLabel("LV")).toBe("LV panels & meter boxes");
   });
 });
 

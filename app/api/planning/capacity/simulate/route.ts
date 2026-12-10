@@ -3,7 +3,7 @@ import { capacityReader, runSimulation, todayISO } from "@/lib/server/capacity";
 
 // Load open orders (and what-if orders) on the plant before promising them
 // (Planning → Capacity, spec #119), as JSON for the assistant and the
-// planner. Body: { lines?: ["TR","LV"], planWeek?, urgentOnly?, mos?: [],
+// planner. Body: { lines?: ["TR","LV","MB"], planWeek?, urgentOnly?, mos?: [],
 // whatIf?: [{ line, code (CF…SET, TX for a whole transformer, USS, SMB, DMB,
 // FP), qty, kva?, fg? }], whatIfFirst?, startISO?, days? }. Reads only: it
 // changes no order, no plan and saves nothing.

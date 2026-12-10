@@ -3,6 +3,7 @@
 // and what the assistant's SQL may be and how its rows go back to it.
 
 import type { AiActionCard } from "@/lib/domain/aiActions";
+import type { ProductLine } from "@/lib/domain/lines";
 
 /** What a model's tokens cost, in US dollars per million tokens. */
 export interface AiPrice {
@@ -582,16 +583,19 @@ const FACTORY_CLOCK = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Cairo", weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 
+/** Each line as the assistant is told it (ADR 0026: three lines). */
+const LINE_WORDS: Record<ProductLine, string> = { TR: "TR transformers", LV: "LV panels (USS / PSS)", MB: "MB meter boxes (DMB / SMB)" };
+
 /** The app's context for one question — the system message after it: who
  *  asks and when, and what they have open beside the chat. */
 export function questionContext(o: {
   askedBy: string;
   now: Date;
   /** The line the screen shows. */
-  line?: "TR" | "LV";
+  line?: ProductLine;
 }): string {
   const lines = [`Asked by ${o.askedBy} on ${FACTORY_CLOCK.format(o.now)}, Cairo time.`];
-  if (o.line) lines.push(`The app's selected production line is ${o.line === "LV" ? "LV panels (including meter boxes)" : "TR transformers"}. Use that line by default for this question unless the person explicitly asks for the other line or both. Filter SQL by the correct line; pass line explicitly to tools that accept it.`);
+  if (o.line) lines.push(`The app's selected production line is ${LINE_WORDS[o.line]}. Use that line by default for this question unless the person explicitly asks for the other line or both. Filter SQL by the correct line; pass line explicitly to tools that accept it.`);
   lines.push("You read and answer. You change nothing yourself: the only change is an approval card a propose_ tool shows, made only when this person taps Approve.");
   return lines.join("\n");
 }

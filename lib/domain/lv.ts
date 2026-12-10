@@ -24,6 +24,8 @@
 // The press is no stage of its own: a part is through punching once it is
 // pressed, so `punch` — what bending can take — is then the pressed.
 
+import type { BoxLine } from "./lines";
+
 /** The ledger's item code for a whole panel — the panel is its own component. */
 export const LV_ITEM = "PNL";
 
@@ -31,13 +33,11 @@ export const LV_ITEM = "PNL";
  *  nothing. Free text is still accepted, so a new type needs no code change. */
 export const LV_PRODUCTS = ["USS", "LSS"] as const;
 
-/** The plans the LV line imports, each from its own sheet: the panels' plan
- *  (the line's main one, "") and the meter boxes' plan ("MB"). They share the
- *  tracker, the stages and the ledger; a plan's import only revises — and
- *  takes off the month — the orders of its own plan. */
-export const LV_FAMILIES = ["", "MB"] as const;
-export type LvFamily = (typeof LV_FAMILIES)[number];
-export const LV_FAMILY_LABEL: Record<LvFamily, string> = { "": "LV panels", MB: "Meter boxes" };
+/** The engine's two box plans, each a line of its own since ADR 0026: a tracker row's `family` ("" the panels' plan,
+ *  "MB" the meter boxes') is its line. They share the tracker table, the stages and the trace. */
+export const boxLineOf = (family: string): BoxLine => (family === "MB" ? "MB" : "LV");
+/** A box line's rows. */
+export const rowsOfLine = <T extends { family: string }>(rows: readonly T[], line: BoxLine): T[] => rows.filter((r) => boxLineOf(r.family) === line);
 
 /** The three production stages, in the order a panel passes them. */
 export const LV_STAGES = ["Punching", "Bending", "Painting"] as const;
