@@ -6,3 +6,5 @@ Until 10 Dec 2026 every decision was a numbered row (D001-D233) in `planner/01_D
 
 - The CSV and `docs/handoffs/` are deleted. The rules still in force were rewritten as ADRs 0002-0025, each naming the D numbers it replaces; how to find an old D number is in `README.md`.
 - The code says *what* the app does; an ADR says *why*.
+
+_No rule test: a process or hosting decision, nothing in the code computes it._

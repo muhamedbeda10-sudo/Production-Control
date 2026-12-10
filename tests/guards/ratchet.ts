@@ -11,8 +11,8 @@ import { expect, it } from "vitest";
 export const ROOT = path.resolve(__dirname, "../..");
 const BASELINE_DIR = path.join(__dirname, "baseline");
 
-/** The app's own source files under `dirs` (repo-relative, `/`-separated): no tests, no generated or vendored code. */
-export function sourceFiles(dirs: readonly string[], ext = /\.(ts|tsx)$/): string[] {
+/** Files under `dirs` whose name matches `ext` (repo-relative, `/`-separated), outside node_modules, dot folders and dist. */
+export function filesIn(dirs: readonly string[], ext: RegExp): string[] {
   const walk = (rel: string): string[] => {
     const full = path.join(ROOT, rel);
     let entries;
@@ -24,11 +24,14 @@ export function sourceFiles(dirs: readonly string[], ext = /\.(ts|tsx)$/): strin
     return entries.flatMap((e) => {
       const child = `${rel}/${e.name}`;
       if (e.isDirectory()) return e.name === "node_modules" || e.name.startsWith(".") || e.name === "dist" ? [] : walk(child);
-      return ext.test(e.name) && !/\.test\.|\.generated\.|\.d\.ts$/.test(e.name) ? [child] : [];
+      return ext.test(e.name) ? [child] : [];
     });
   };
   return dirs.flatMap(walk).sort();
 }
+
+/** The app's own source files under `dirs`: no tests, no generated or vendored code. */
+export const sourceFiles = (dirs: readonly string[], ext = /\.(ts|tsx)$/) => filesIn(dirs, ext).filter((f) => !/\.test\.|\.generated\.|\.d\.ts$/.test(f));
 
 // a string (kept whole, so a `//` or `/*` inside it stays) or a comment (blanked; newlines kept, so line numbers hold)
 const STRING_OR_COMMENT = /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
@@ -41,7 +44,8 @@ const memo = <T>(fn: (key: string) => T) => {
     return cache.get(key)!;
   };
 };
-const raw = memo((file) => readFileSync(path.join(ROOT, file), "utf8"));
+/** A file's text (repo-relative path). */
+export const raw = memo((file) => readFileSync(path.join(ROOT, file), "utf8"));
 /** A file's text with its comments blanked. */
 export const code = memo((file) => blankComments(raw(file)));
 const ast = memo((file) => ts.createSourceFile(file, raw(file), ts.ScriptTarget.Latest, true, /\.tsx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS));

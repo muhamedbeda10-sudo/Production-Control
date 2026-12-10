@@ -6,6 +6,7 @@ import { aiPageNote, type AiPageContext } from "@/lib/domain/aiScreen";
 import { safeHref, withoutFollowups } from "@/lib/domain/aiAnswer";
 import { readContent } from "@/lib/domain/aiHistory";
 import { canSeePath, TABS } from "@/lib/domain/tabs";
+import { ACTIONS, type Action } from "@/lib/domain/access";
 import { guideBlock, guidesIn, isGuideName, tableBlock, tablesIn, tablesInSql, type AiGuideName } from "@/lib/domain/aiGuides";
 import { CORE_RULES, GUIDES } from "./guides";
 import { AI_SCHEMA_INDEX, AI_TABLE_NAMES, schemaDefinitions } from "./schema";
@@ -174,9 +175,10 @@ export interface AskResult {
  *  it ({columns, rowCount, rows} or a list) — the parsed result, or its
  *  text — null when it is not counted. */
 /** The app's links to the screens behind a read — its own, else its tool's
- *  tab — that this person may open, in-app paths only. */
-function readLinks(links: ReadResult["links"], tool: { title: string; tabs?: readonly string[] }, hidden: ReadonlySet<string>): { label: string; href: string }[] {
-  const all = links ?? (tool.tabs ?? []).flatMap((id) => TABS.find((tab) => tab.id === id)?.paths.slice(0, 1).map((href) => ({ label: tool.title, href })) ?? []);
+ *  tab or its access action's screen — that this person may open, in-app paths only. */
+function readLinks(links: ReadResult["links"], tool: { title: string; tabs?: readonly string[]; access?: Action }, hidden: ReadonlySet<string>): { label: string; href: string }[] {
+  const screens = [...(tool.tabs ?? []).flatMap((id) => TABS.find((tab) => tab.id === id)?.paths.slice(0, 1) ?? []), ...(tool.access ? [ACTIONS[tool.access].screen] : [])];
+  const all = links ?? screens.map((href) => ({ label: tool.title, href }));
   return all.filter((link) => safeHref(link.href) && canSeePath(hidden, link.href)).slice(0, 20); // Trace too: its own screen key
 }
 

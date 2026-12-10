@@ -23,6 +23,13 @@ class LiveCuts(unittest.TestCase):
         got = {r['assy']: r['cut'] for r in backlog.live_cuts(rows, units)}
         self.assertEqual(got, {'TC': 3, 'TN': 3, 'CF': 0})                            # never past what a row planned
 
+    def test_no_mo_is_keyed_by_the_model_never_shared(self):
+        # #258: '-' (the scheduler's no-MO mark) and blank key as BOM:<model>, as Production Control keys them
+        rows = [dict(ROW, model='M1', mo='-'), dict(ROW, model='M2', mo='-'), dict(ROW, model='M3', mo='')]
+        units = [dict(order='BOM:M1', assy='TC', complete=2), dict(order='BOM:M3', assy='TC', complete=1),
+                 dict(order='-', assy='TC', complete=9)]                                # an old key credits no model
+        self.assertEqual({r['model']: r['cut'] for r in backlog.live_cuts(rows, units)}, dict(M1=2, M2=0, M3=1))
+
     def test_a_row_no_cut_can_change_keeps_its_units_out_of_the_share(self):
         # ADR 0032: A's row was cut 15 then fully carried; the order's 15 units are A's, none go on to plan B's row
         left = backlog.units_left([dict(order='MO1', assy='CF', complete=15)])

@@ -9,7 +9,6 @@ const user = { id: 7, name: "Mona" };
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/server/auth", () => ({
   getCurrentUser: async () => user,
-  requirePerm: async () => ({ user }),
   hasPerm: () => true,
   hiddenTabsOf: () => h.hidden,
 }));
@@ -45,7 +44,7 @@ describe("the 🧱's actions", () => {
   });
   it("refuse whom sees neither, the keys notwithstanding", async () => {
     h.hidden = new Set(["material", "tracker.material"]);
-    for (const r of [await materialCodesAction(), await setMoMaterialAction(form), await removeMoMaterialEntryAction(3)]) expect(r).toMatchObject({ ok: false, error: expect.stringContaining("not opened") });
+    for (const r of [await materialCodesAction(), await setMoMaterialAction(form), await removeMoMaterialEntryAction(3)]) expect(r).toEqual({ ok: false, error: expect.stringMatching(/^Not among your rights: /) });
     expect(h.set).not.toHaveBeenCalled();
     expect(h.voidEntry).not.toHaveBeenCalled();
   });

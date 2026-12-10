@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { BrickWall, X } from "lucide-react";
+import { useLeaveGuard } from "@/components/useUnsaved";
 import { Modal } from "@/components/Modal";
 import { Meter } from "@/components/Meter";
 import { Tabs } from "@/components/primitives";
@@ -167,6 +168,8 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
       return [{ code: l.code, text: typed, onBom: l.onBom, name: l.name }];
     }),
   })).filter((c) => c.lines.length > 0);
+  // figures typed or materials added and not saved: Close, Escape and opening a part ask first (audit UI2-2)
+  const { guard, dialog: leaveDialog } = useLeaveGuard((changes.length > 0 || added.some((a) => a.items.length > 0)) && "The material figures typed here");
   const isAdded = (item: string, code: string) => added.some((a) => a.code === code && a.items.includes(item));
   // a material's rows: the parts that take it (only the part filtered on, when one is)
   const rowsOf = (code: string) => parts.flatMap((p) => { const l = p.lines.find((x) => x.code === code); return l && (!onlyPart || p.it.item === onlyPart) ? [{ ...p, l }] : []; });
@@ -232,10 +235,11 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
   };
 
   return (
+    <>
     <Modal icon={BrickWall} tone="material"
       title={<>Material of <span className="ltr">{label}</span></>}
       sub={view?.bom ? <>BOM <span className="ltr">{view.bom}</span>{view.soi ? <> · <span className="ltr">{view.soi}</span></> : null}</> : undefined}
-      onClose={onClose}
+      onClose={() => guard(onClose)}
       busy={pending}
       width={materials.length > 1 || data?.canEnter ? "max-w-6xl" : "max-w-xl"}
       focusField={false}
@@ -250,7 +254,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
                   const f = partFigures(it);
                   const set = lines.filter((l) => l.set).length;
                   return (
-                    <button key={it.item} type="button" className="mm-part" onClick={() => onOpen(it.item)} title={`Open ${it.product} — ${formatQty(f.closed)} of ${formatQty(f.plan)} closed; its MOs, figures and closings`}>
+                    <button key={it.item} type="button" className="mm-part" onClick={() => guard(() => onOpen(it.item))} title={`Open ${it.product} — ${formatQty(f.closed)} of ${formatQty(f.plan)} closed; its MOs, figures and closings`}>
                       <span className="font-bold truncate">{it.product}</span>
                       <Meter value={f.plan > 0 ? f.closed / f.plan : 0} size="sm" color={f.open > 0 ? undefined : "var(--ok-fg)"} />
                       <span className="flex items-baseline justify-between gap-2 text-xs tabnum whitespace-nowrap">
@@ -314,7 +318,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
                                 return (
                                   <tr key={it.item}>
                                     <td className="pe-2">
-                                      <button type="button" className="font-semibold text-brand-ink hover:underline text-left" onClick={() => onOpen(it.item)} title={`Open ${it.product}`}>{it.product}</button>
+                                      <button type="button" className="font-semibold text-brand-ink hover:underline text-left" onClick={() => guard(() => onOpen(it.item))} title={`Open ${it.product}`}>{it.product}</button>
                                       {!l.onBom && !fresh && <IconTag kind="offBom" className="ms-1" />}
                                     </td>
                                     <td className="text-right tabnum">{l.onBom ? formatQty(l.perUnit) : <span className="text-muted">—</span>}</td>
@@ -381,6 +385,8 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
         </div>
       )}
     </Modal>
+    {leaveDialog}
+    </>
   );
 }
 
@@ -401,23 +407,29 @@ function MaterialDialog({ mos, items, label, start = "", viewOnly = false, onClo
   const { data, error, reload } = useMaterial(mos, items);
   const [tab, setTab] = useState(start);
   const [busy, setBusy] = useState(false);
+  // the open part's figures typed and not saved (ItemPanel says so): Close, Back and another part's tab ask first (UI2-2)
+  const [dirty, setDirty] = useState(false);
+  const { guard, dialog: leaveDialog } = useLeaveGuard(dirty && "The material figures typed here");
   // opens on the first component with a BOM, else the first
   const current = data?.view.items.find((i) => i.item === tab) ?? data?.view.items.find((i) => (i.bom?.lines.length ?? 0) > 0) ?? data?.view.items[0];
   return (
-    <Modal icon={BrickWall} tone="material" title={<>Material for <span className="ltr">{label}</span></>} sub={data?.view.bom ? <>BOM <span className="ltr">{data.view.bom}</span>{data.view.soi ? <> · <span className="ltr">{data.view.soi}</span></> : null}</> : undefined} onClose={onClose} busy={busy} width="max-w-5xl" focusField={false}>
+    <>
+    <Modal icon={BrickWall} tone="material" title={<>Material for <span className="ltr">{label}</span></>} sub={data?.view.bom ? <>BOM <span className="ltr">{data.view.bom}</span>{data.view.soi ? <> · <span className="ltr">{data.view.soi}</span></> : null}</> : undefined} onClose={() => guard(onClose)} busy={busy} width="max-w-5xl" focusField={false}>
       {error ? <p className="text-bad-fg font-bold" role="alert">{error}</p> : !data ? <p className="text-muted" role="status">Reading the material…</p> : (
         <div className="space-y-3">
-          {onBack && <button type="button" className="btn btn-sm btn-ghost" onClick={onBack} disabled={busy}>← Back to the materials</button>}
+          {onBack && <button type="button" className="btn btn-sm btn-ghost" onClick={() => guard(onBack)} disabled={busy}>← Back to the materials</button>}
           {data.view.unknown.length > 0 && <p className="text-xs text-warn-fg font-bold">Not a transformer order on the Plan Tracker: <span className="ltr">{data.view.unknown.join(", ")}</span></p>}
-          {data.view.items.length > 1 && <Tabs label="Component" value={current?.item ?? ""} onChange={setTab} items={data.view.items.map((i) => ({ id: i.item, label: i.product }))} />}
-          {current ? <ItemPanel key={current.item} it={current} canEnter={data.canEnter && !viewOnly} viewOnly={viewOnly} onChanged={() => { reload(); onSaved?.(); }} setBusy={setBusy} /> : <p className="text-muted">No component of these MOs has a material part of its own.</p>}
+          {data.view.items.length > 1 && <Tabs label="Component" value={current?.item ?? ""} onChange={(t) => guard(() => setTab(t))} items={data.view.items.map((i) => ({ id: i.item, label: i.product }))} />}
+          {current ? <ItemPanel key={current.item} it={current} canEnter={data.canEnter && !viewOnly} viewOnly={viewOnly} onChanged={() => { reload(); onSaved?.(); }} setBusy={setBusy} setDirty={setDirty} /> : <p className="text-muted">No component of these MOs has a material part of its own.</p>}
         </div>
       )}
     </Modal>
+    {leaveDialog}
+    </>
   );
 }
 
-function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy }: { it: Part; canEnter: boolean; viewOnly: boolean; onChanged: () => void; setBusy: (b: boolean) => void }) {
+function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy, setDirty }: { it: Part; canEnter: boolean; viewOnly: boolean; onChanged: () => void; setBusy: (b: boolean) => void; setDirty: (d: boolean) => void }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const group = it.orders.length > 1;
@@ -452,6 +464,9 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy }: { it: Part; c
     return { ...l, text, edited, blank: bomCodes.includes(l.code) && !l.set };
   });
   const edits = rows.filter((l) => l.edited);
+  const dirty = edits.length > 0 || extras.length > 0;
+  useEffect(() => { setDirty(dirty); }, [dirty, setDirty]);
+  useEffect(() => () => setDirty(false), [setDirty]); // another part's tab: nothing of this one is held any more
   const blank = rows.filter((l) => l.blank).map((l) => l.code);
 
   const save = () => {
