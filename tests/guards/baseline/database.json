@@ -1,0 +1,59 @@
+{
+  "hard-delete-recorded": {
+    "app/closeout/actions.ts": 2,
+    "app/shifts/downtimeActions.ts": 1,
+    "app/shifts/historyActions.ts": 2,
+    "lib/server/moMaterial.ts": 1,
+    "lib/server/tracking.ts": 1
+  },
+  "model-without-createdAt": {
+    "AiAccess": 1,
+    "AiSettings": 1,
+    "AiUsage": 1,
+    "AppEvent": 1,
+    "AuditLog": 1,
+    "CapLabour": 1,
+    "ClosedBaseline": 1,
+    "ClosedBaselineRun": 1,
+    "CloseoutNote": 1,
+    "ClosingCutover": 1,
+    "ClosingCutoverRun": 1,
+    "CutPlan": 1,
+    "CutPlanLine": 1,
+    "DeptDayHours": 1,
+    "FeatureFlag": 1,
+    "LoginFailure": 1,
+    "MaterialImport": 1,
+    "MaterialRevision": 1,
+    "MoMaterialBom": 1,
+    "MoMaterialBomLine": 1,
+    "MoMaterialEntry": 1,
+    "MoMaterialEntryLine": 1,
+    "MoMaterialSpec": 1,
+    "MtrSyncRun": 1,
+    "PartRecord": 1,
+    "PlanOrder": 1,
+    "PlanSchedule": 1,
+    "Settings": 1,
+    "SheetCutLog": 1,
+    "ShiftEntry": 1,
+    "TrackMeta": 1,
+    "TrackRecording": 1,
+    "TrackRow": 1,
+    "UserPref": 1,
+    "WorklistMachine": 1
+  },
+  "relation-without-onDelete": {
+    "TrackRow": 1
+  },
+  "unapproved-destructive-migration": {
+    "20261121150000_drop_team_chat": 5,
+    "20261121160000_drop_physical_stock": 1,
+    "20261121170000_drop_tasks": 12,
+    "20261121180000_clear_ai_chats": 5,
+    "20261121190000_drop_holidays": 2,
+    "20261121200000_drop_std_times_machine_settings": 10,
+    "20261124130000_drop_consumables": 9,
+    "20261212090000_drop_unused_tables": 33
+  }
+}
