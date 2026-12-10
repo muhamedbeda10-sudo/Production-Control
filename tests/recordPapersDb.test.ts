@@ -179,4 +179,18 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     const again = await review({ part: "Coil", qty: 5 });
     expect(await T.saveLogChange({ kind: "fix", id, fix: { ...fix, part: "Coil", qty: 5 }, anyway: [id] }, (again as { at: number }).at, by, "two coils")).toEqual({ rows: 1 });
   });
+
+  it("the Log lists the No production ticks with the day's attendance, an untick struck through; a day with only a tick is a Log day (#335)", async () => {
+    const at = new Date("2026-12-10T05:00:00Z");
+    const [live, gone] = await Promise.all([
+      db.trackRow.create({ data: { tab: "zero", rowNo: 1_000_001, cells: [46365, "Night", "Painting", "", "No production · ticked on Shifts"], origin: "app", recordedBy: "Test", recordedAt: at, fromFile: "ticked on Shifts" } }),
+      db.trackRow.create({ data: { tab: "zero", rowNo: 1_000_002, cells: [46365, "Day", "Bending TX", "", "No production · ticked on Shifts"], origin: "app", recordedBy: "Test", recordedAt: at, fromFile: "ticked on Shifts", voidedAt: at, voidedBy: "Test", voidReason: "No production unticked on Shifts" } }),
+      db.trackRow.create({ data: { tab: "zero", rowNo: 1_000_003, cells: [46330, "Day", "Welding TX", "", "No production · ticked on Shifts"], origin: "app", recordedBy: "Test", recordedAt: at, fromFile: "ticked on Shifts" } }),
+      db.trackRow.create({ data: { tab: "zero", rowNo: 1_000_004, cells: [46365, "Day", "Fin Folding", "", ""], origin: "sheet-gone" } }),
+    ]);
+    const view = await T.logView("2026-12-09");
+    expect(view?.zero.map((z) => [z.id, z.shift, z.dept, z.voided?.reason ?? null])).toEqual([[live.id, "Night", "Painting", null], [gone.id, "Day", "Bending TX", "No production unticked on Shifts"]]);
+    expect(view?.days).toContain("2026-11-04");
+    expect((await T.logView("2026-11-04"))?.zero.map((z) => z.dept)).toEqual(["Welding TX"]);
+  });
 });

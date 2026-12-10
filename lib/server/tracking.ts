@@ -21,7 +21,7 @@ import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows"
 import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
-import { attEntries, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
+import { attEntries, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/days";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
@@ -909,29 +909,33 @@ async function makeBook(held: Held, rd: number): Promise<Book | typeof INPUTS_MO
 
 const LOG_ROW_SELECT = { id: true, rowNo: true, cells: true, origin: true, recordedBy: true, recordedAt: true, fromFile: true, recordingId: true, changedAt: true, voidedAt: true, voidedBy: true, voidReason: true } as const;
 
-/** The Log page: a day's production rows (with the MO the engine placed each on) and attendance rows, the papers of
- *  their recordings, and the days that hold a row (newest first). The newest recorded day when none is asked. */
-export async function logView(day: string | null): Promise<{ at: number; day: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; files: Record<number, RecordedFile[]>; live: Record<number, number[]> } | null> {
+/** The Log page: a day's production rows (with the MO the engine placed each on), attendance rows and "No production"
+ *  ticks (Zero Papers, #335), the papers of their recordings, and the days that hold a row (newest first). The newest
+ *  recorded day when none is asked. */
+export async function logView(day: string | null): Promise<{ at: number; day: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; files: Record<number, RecordedFile[]>; live: Record<number, number[]> } | null> {
   const held = await inputsInForce();
   if (!held) return null;
-  const [rows, attRows, out] = await Promise.all([
+  const [rows, attRows, zeroRows, out] = await Promise.all([
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: LOG_ROW_SELECT }),
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
+    prisma.trackRow.findMany({ where: { ...COUNTED, tab: "zero" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
     toDateRun(held).out,
   ]);
   const all = logEntries(rows as unknown as LogSourceRow[], out.result.logChecks);
   const allAtt = attEntries(attRows as unknown as LogSourceRow[]);
-  const days = [...new Set([...all, ...allAtt].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
+  const allZero = zeroEntries(zeroRows as unknown as LogSourceRow[]);
+  const days = [...new Set([...all, ...allAtt, ...allZero].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
   const shown = day && days.includes(day) ? day : days[0] ?? "";
   const entries = all.filter((e) => e.day === shown).reverse();
   const att = allAtt.filter((e) => e.day === shown);
+  const zero = allZero.filter((e) => e.day === shown);
   const recs = [...new Set([...entries, ...att].map((e) => e.recording).filter((x): x is number => x !== null))];
   const files = recs.length ? Object.fromEntries((await prisma.trackRecording.findMany({ where: { id: { in: recs } }, select: { id: true, files: true } })).map((r) => [r.id, r.files as unknown as RecordedFile[]])) : {};
   // each of the day's papers' rows still counted, on every day it holds (one paper may hold a night that began the day before)
   const live: Record<number, number[]> = {};
   const ofDay = new Set(recs);
   for (const e of [...all, ...allAtt]) if (e.recording !== null && ofDay.has(e.recording) && !e.voided) (live[e.recording] ??= []).push(e.id);
-  return { at: held.at, day: shown, days, entries, att, files, live };
+  return { at: held.at, day: shown, days, entries, att, zero, files, live };
 }
 
 /** A change to recorded production rows: fix one row, void rows (one or a whole recording), or put voided rows back.
