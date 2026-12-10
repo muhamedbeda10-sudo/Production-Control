@@ -254,7 +254,7 @@ for day,rows in S.items():
         for _,r in pr.iterrows():
             if r.set_group=='FF' and (hasrod or r.kind!='Rod/Pipe'): continue
             mach='Saw' if (r.machine=='Saw / manual' or r.kind in('Rod','Rod/Pipe','Pipe')) else 'Hegstar'
-            if r.machine!='Saw / manual': mach=MC.pick(mach,'Hegstar' if mach=='Saw' else 'Saw',MS)   # #256: the other one when it is off
+            if r.machine!='Saw / manual': mach=MC.pick(mach,MS)   # #256: the other one when it is off
             q=r.qty_per_unit; qi=int(math.ceil(q-1e-9)) if r.set_group=='FF' else int(round(q))
             sz_=str(r.size_text if r.size_text==r.size_text else r.part).strip()
             plines.append(dict(day=day,machine=mach,model=m,so=u['so'],mo=u['mo'],assy=g,part=str(r.part).strip(),size=sz_,units=n,qty=qi*n,conf=r.confidence,

@@ -150,21 +150,21 @@ for d in DAYS:
         if RAWNAME.search(part): res[1].append((d, r[0], 'raw/typo name', part))
         if not isinstance(r[12], (int, float)) or r[12] <= 0: res[2].append((d, r[0], part, r[12]))
         if any(v in (None, '', '-') for v in (r[1], r[2], r[3], r[4])): res[3].append((d, r[0], 'missing thk/material/size/machine'))
-        elif MC.off(r[1], MS): OFF[(d, r[1], MC.off(r[1], MS))] += 1
+        elif (why := MC.off(r[1], MS)): OFF[(d, r[1], why)] += 1
         if PULLTAG in part: continue                     # pull-ahead rows: reconciled piece by piece in item 9
         if not isinstance(r[11], int) or not isinstance(r[10], int) or (r[11] + PO.get((d, r[5], r[7], r[8], part), 0) + CAA.get((d, r[5], r[7], r[8], part), 0)) % r[10]: res[4].append((d, r[0], part, r[10], r[11]))
     for r in V[d]['prof'] + V[d]['fins']:
         if BAD.search(str(r[6])) or RAWNAME.search(str(r[6])): res[1].append((d, 'profile/fin', r[6]))
         if not isinstance(r[9], (int, float)) or r[9] <= 0: res[2].append((d, 'profile/fin', r[6], r[9]))
         if r[1] in (None, '', '-'): res[3].append((d, 'profile/fin machine missing', r[6]))
-        elif MC.off(r[1], MS): OFF[(d, r[1], MC.off(r[1], MS))] += 1
+        elif (why := MC.off(r[1], MS)): OFF[(d, r[1], why)] += 1
         if r[1] in ('Hegstar', 'Saw') and not _cutlen(r[7], r[6]) and not (len(r) > 11 and str(r[11] or '').strip()):
             res[3].append((d, 'profile without cut length and no note (D047)', r[2], r[6], r[7]))
         if r[1] != 'Fin machine' and (not isinstance(r[8], int) or r[9] % r[8]): res[4].append((d, 'profile', r[6], r[8], r[9]))
 for (d, m, why), n in OFF.items():
     if why == MC.INACTIVE: res[3].append((d, m, why, f'{n} rows'))
     else: info.append((f'{d}: {n} rows on {m}, {why} (no plan code there)', ''))
-if MC.unused(MS): info.append(('Active in Plant setup, not used by the plan build yet: ' + ', '.join(MC.unused(MS)), ''))
+if (unk := MC.unused(MS)): info.append(('Active in Plant setup, not used by the plan build yet: ' + ', '.join(unk), ''))
 # duplicates: same model/assy/thk part listed twice in the same machine block (D045: a pulled line may be split over the two Bodors' blocks)
 dup = L[L.duplicated(['day', 'machine', 'model', 'mo', 'assy', 'thk', 'part'], keep=False)]
 for _, x in dup.iterrows(): res[1].append(('duplicate row', x.day, x.model, x.assy, x.part))

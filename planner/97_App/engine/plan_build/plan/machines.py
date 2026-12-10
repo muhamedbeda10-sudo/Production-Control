@@ -48,8 +48,9 @@ def lasers(ms):
     return [m for m in BODORS if not inactive(m, ms)] or list(BODORS)
 
 
-def pick(machine, other, ms):
-    """a part either machine can make (Hegstar / saw) goes to the other one when its own is inactive and the other is not"""
+def pick(machine, ms):
+    """a part Hegstar or Saw can make goes to the other one when its own is inactive and the other is not"""
+    other = 'Saw' if machine == 'Hegstar' else 'Hegstar'
     return other if inactive(machine, ms) and not inactive(other, ms) else machine
 
 

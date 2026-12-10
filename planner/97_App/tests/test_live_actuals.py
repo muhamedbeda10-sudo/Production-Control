@@ -139,13 +139,13 @@ class PlanMachines(unittest.TestCase):
     def test_plant_setup_gives_each_plan_code_its_active_flag(self):
         pc = dict(BOD1=dict(active='yes'), BOD2=dict(active='no'))
         with mock.patch.object(main_app, 'machines', return_value=pc) as m:
-            self.assertEqual(runner.plan_machines(), '{"BOD1": true, "BOD2": false}')
+            self.assertEqual(runner.plan_machines(), dict(BOD1=True, BOD2=False))
         m.assert_called_once_with(fresh=True)                       # never a cached list
 
     def test_not_connected_or_no_plan_codes_uses_every_machine(self):
         for pc in (None, {}):
             with mock.patch.object(main_app, 'machines', return_value=pc):
-                self.assertEqual(runner.plan_machines(), '')
+                self.assertIsNone(runner.plan_machines())
 
     def test_a_failed_read_stops_the_build(self):
         with mock.patch.object(main_app, 'machines', side_effect=RuntimeError('Production Control not reachable')):
@@ -154,8 +154,8 @@ class PlanMachines(unittest.TestCase):
 
     def test_a_nested_build_keeps_its_previews_list(self):
         with mock.patch.object(main_app, 'machines') as m:
-            self.assertEqual(runner.plan_machines({'BOD2': False, 'BOD1': True}), '{"BOD1": true, "BOD2": false}')
-            self.assertEqual(runner.plan_machines({}), '')                 # a preview built without a list
+            self.assertEqual(runner.plan_machines(dict(machines=dict(BOD2=False))), dict(BOD2=False))
+            self.assertIsNone(runner.plan_machines({}))                    # a preview built without a list
         m.assert_not_called()
 
     def test_only_a_build_sets_the_list(self):

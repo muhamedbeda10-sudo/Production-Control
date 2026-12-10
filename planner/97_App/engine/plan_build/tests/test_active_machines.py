@@ -50,8 +50,8 @@ def test_no_list_uses_both_bodors_as_before(tmp_path, monkeypatch):
 def test_no_bodor_active_keeps_both_and_the_release_check_lists_them():
     ms = {'BOD1': False, 'BOD2': False}
     assert MC.lasers(ms) == ['Bodor 1', 'Bodor 2'] and MC.lasers({'BOD1': True}) == ['Bodor 1', 'Bodor 2']   # no code: still used
-    assert MC.pick('Hegstar', 'Saw', {'HEG': False}) == 'Saw' and MC.pick('Hegstar', 'Saw', {'HEG': False, 'SAW': False}) == 'Hegstar'
-    assert MC.pick('Saw', 'Hegstar', {'HEG': False}) == 'Saw'
+    assert MC.pick('Hegstar', {'HEG': False}) == 'Saw' and MC.pick('Hegstar', {'HEG': False, 'SAW': False}) == 'Hegstar'
+    assert MC.pick('Saw', {'HEG': False}) == 'Saw'
     assert MC.off('Bodor 1', ms) == 'inactive in Plant setup' and MC.off('Hegstar', ms) == 'not in Plant setup'
     assert MC.off('Bodor 1', None) == '' and MC.unused({'BOD1': True, 'BOD3': True, 'PUN1': False}) == ['BOD3']
 
@@ -65,6 +65,6 @@ def test_release_item_3_lists_rows_on_inactive_or_unknown_machines(tmp_path, mon
     g = dict(MC=MC, collections=collections, DAYS=['Sun'], V=V, res=collections.OrderedDict((k, []) for k in range(1, 14)), info=[],
              BAD=re.compile('scrap'), RAWNAME=re.compile('^$x'), PULLTAG=' - pull-ahead from ', PO={}, CAA=collections.Counter(),
              _cutlen=lambda *a: True)
-    exec(_block(os.path.join(PLAN, 'release_check2.py'), 'MS = MC.load()', 'if MC.unused(MS)'), g)
+    exec(_block(os.path.join(PLAN, 'release_check2.py'), 'MS = MC.load()', 'if (unk := MC.unused(MS))'), g)
     assert g['res'][3] == [('Sun', 'Bodor 2', 'inactive in Plant setup', '2 rows')]              # blocks the release
     assert g['info'] == [('Sun: 1 rows on Hegstar, not in Plant setup (no plan code there)', '')]   # only noted
