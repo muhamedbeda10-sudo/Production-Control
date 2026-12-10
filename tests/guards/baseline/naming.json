@@ -1,12 +1,10 @@
 {
   "close-out": {
-    "app/dashboards/closeout/page.tsx": 1,
     "components/CloseoutClient.tsx": 2,
-    "components/LvTrackerTable.tsx": 1,
     "components/MasterTrackerTable.tsx": 1,
     "components/TraceView.tsx": 3,
-    "components/TrackerColumns.tsx": 2,
-    "lib/domain/aiAnswer.ts": 2,
+    "components/TrackerColumns.tsx": 1,
+    "lib/domain/aiAnswer.ts": 1,
     "lib/server/ai/guides/core.ts": 2,
     "lib/server/ai/guides/material.ts": 2
   },
@@ -22,7 +20,7 @@
     "components/CloseoutClient.tsx": 1,
     "lib/domain/audit.ts": 2,
     "lib/domain/permissions.ts": 1,
-    "lib/server/ai/guides/core.ts": 2,
+    "lib/server/ai/guides/core.ts": 1,
     "lib/server/ai/guides/material.ts": 1,
     "lib/server/ai/tools/floorReads.ts": 1
   },
@@ -43,6 +41,7 @@
   "set part": {},
   "shot blast": {
     "components/MasterTrackerTable.tsx": 2,
+    "components/MtrNote.tsx": 1,
     "components/TraceView.tsx": 2,
     "components/WeeklyPlanTrackerTable.tsx": 1,
     "lib/domain/accessAreas.ts": 1,
@@ -53,7 +52,7 @@
     "lib/domain/shifts.ts": 1,
     "lib/domain/weeklyPlanView.ts": 1,
     "lib/domain/workerSections.ts": 1,
-    "lib/server/ai/guides/core.ts": 9,
+    "lib/server/ai/guides/core.ts": 6,
     "lib/server/ai/guides/floor.ts": 1,
     "lib/server/ai/tools/floorReads.ts": 2,
     "lib/server/ai/tools/machineStops.ts": 1,
@@ -64,16 +63,14 @@
   "tail nest": {},
   "TX": {
     "app/capacity/SimulationPanel.tsx": 1,
-    "app/dashboard/page.tsx": 2,
     "lib/domain/workerSections.ts": 3,
-    "lib/server/ai/guides/core.ts": 2,
+    "lib/server/ai/guides/core.ts": 1,
     "lib/server/ai/guides/floor.ts": 1,
     "lib/server/ai/guides/planning.ts": 2,
     "lib/server/ai/tools/capacity.ts": 3,
-    "lib/server/tracking.ts": 1,
     "lib/tracking/excelReport.ts": 1,
     "lib/tracking/intake.ts": 6,
-    "lib/tracking/planUpload.ts": 2,
+    "lib/tracking/planUpload.ts": 1,
     "lib/tracking/recordingLog.ts": 3,
     "lib/tracking/sheetInputs.ts": 1
   },

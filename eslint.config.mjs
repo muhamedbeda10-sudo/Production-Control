@@ -16,10 +16,12 @@ const FORMAT = [
 const UI = [
   { selector: "JSXOpeningElement[name.name='select']", message: "Use FilterSelect (components/FilterControls.tsx), not a native <select> (docs/design-system.md)." },
   { selector: "CallExpression[callee.name='confirm'][arguments.0.type=/^(Literal|TemplateLiteral)$/], CallExpression[callee.object.name='window'][callee.property.name='confirm']", message: "Use useConfirm (components/DataTable.tsx), never the browser's confirm() (docs/design-system.md)." },
-  { selector: "JSXAttribute[name.name='role'][value.value='dialog'], JSXAttribute[name.name='role'][value.expression.value='dialog']", message: "Use Modal (components/Modal.tsx) for a dialog (docs/design-system.md)." },
-  { selector: "JSXOpeningElement[name.name='input']:has(JSXAttribute[name.name='type'][value.value=/^(date|datetime-local|month|week)$/]), JSXOpeningElement[name.name='input']:has(JSXAttribute[name.name='type'][value.expression.value=/^(date|datetime-local|month|week)$/])", message: "Use DateSlicer for a day or period, not a native date input (docs/design-system.md)." },
+  { selector: "JSXAttribute[name.name='role']:matches([value.value='dialog'], [value.expression.value='dialog'])", message: "Use Modal (components/Modal.tsx) for a dialog (docs/design-system.md)." },
+  { selector: "JSXOpeningElement[name.name='input'] > JSXAttribute[name.name='type']:matches([value.value=/^(date|datetime-local|month|week)$/], [value.expression.value=/^(date|datetime-local|month|week)$/])", message: "Use DateSlicer for a day or period, not a native date input (docs/design-system.md)." },
 ];
-const layers = (patterns) => ["warn", { patterns }];
+const layers = (...patterns) => ["warn", { patterns }];
+const NO_PRISMA = { group: ["@prisma/client", "@/lib/db"], allowTypeImports: true, message: "Screens read data through lib/server and server actions, never Prisma." };
+const engineOnly = (up) => layers({ group: ["@/*", up], allowTypeImports: true, message: "The engine imports nothing from outside itself (docs/architecture.md)." });
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -62,38 +64,33 @@ const eslintConfig = defineConfig([
   {
     files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"],
     rules: {
-      "@typescript-eslint/no-restricted-imports": layers([
-        { group: ["@prisma/client", "@/lib/db"], allowTypeImports: true, message: "Screens read data through lib/server and server actions, never Prisma." },
-      ]),
+      "@typescript-eslint/no-restricted-imports": layers(NO_PRISMA),
     },
   },
   {
     files: ["components/**/*.{ts,tsx}"],
     rules: {
-      "@typescript-eslint/no-restricted-imports": layers([
-        { group: ["@prisma/client", "@/lib/db"], allowTypeImports: true, message: "Screens read data through lib/server and server actions, never Prisma." },
-        { group: ["@/lib/tracking/engine", "@/lib/tracking/engine/*"], allowTypeImports: true, message: "Client code imports engine types only; figures come from a feed or a server action." },
-      ]),
+      "@typescript-eslint/no-restricted-imports": layers(NO_PRISMA,
+        { group: ["@/lib/tracking/engine", "@/lib/tracking/engine/*"], allowTypeImports: true, message: "Components import engine types only; figures come from a feed or a server action." }),
     },
   },
   {
     files: ["lib/domain/**/*.{ts,tsx}"],
     ignores: ["**/*.test.ts"],
     rules: {
-      "@typescript-eslint/no-restricted-imports": layers([
-        { group: ["@/lib/server/*", "@/lib/db", "@/lib/tracking/*", "@/components/*", "@/app/*", "server-only", "@prisma/client", "../*"], allowTypeImports: true, message: "lib/domain is pure: it imports lib/domain only (docs/architecture.md)." },
-      ]),
+      "@typescript-eslint/no-restricted-imports": layers(
+        { group: ["@/lib/server/*", "@/lib/db", "@/lib/tracking/*", "@/components/*", "@/app/*", "server-only", "@prisma/client", "../*"], allowTypeImports: true, message: "lib/domain is pure: it imports lib/domain only (docs/architecture.md)." }),
     },
   },
   {
     files: ["lib/tracking/engine/*.ts"],
     ignores: ["**/*.test.ts"],
-    rules: { "@typescript-eslint/no-restricted-imports": layers([{ group: ["@/*", "../*"], allowTypeImports: true, message: "The engine imports nothing from outside itself (docs/architecture.md)." }]) },
+    rules: { "@typescript-eslint/no-restricted-imports": engineOnly("../*") },
   },
   {
     files: ["lib/tracking/engine/*/*.ts"],
     ignores: ["**/*.test.ts"],
-    rules: { "@typescript-eslint/no-restricted-imports": layers([{ group: ["@/*", "../../*"], allowTypeImports: true, message: "The engine imports nothing from outside itself (docs/architecture.md)." }]) },
+    rules: { "@typescript-eslint/no-restricted-imports": engineOnly("../../*") },
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([

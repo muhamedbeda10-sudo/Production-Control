@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect } from "vitest";
+import ts from "typescript";
+import { expect, it } from "vitest";
 
 // The guards' shared walker and ratchet (#280, #281; docs/testing.md). A ratchet stores today's count of an old pattern
 // per file in tests/guards/baseline/<suite>.json and fails when a count rises or a new file brings the pattern in, so
@@ -9,10 +10,9 @@ import { expect } from "vitest";
 
 export const ROOT = path.resolve(__dirname, "../..");
 const BASELINE_DIR = path.join(__dirname, "baseline");
-const SOURCE = /\.(ts|tsx|mts|mjs|js|css)$/;
 
 /** The app's own source files under `dirs` (repo-relative, `/`-separated): no tests, no generated or vendored code. */
-export function sourceFiles(dirs: readonly string[], ext: RegExp = SOURCE): string[] {
+export function sourceFiles(dirs: readonly string[], ext = /\.(ts|tsx)$/): string[] {
   const walk = (rel: string): string[] => {
     const full = path.join(ROOT, rel);
     let entries;
@@ -30,92 +30,88 @@ export function sourceFiles(dirs: readonly string[], ext: RegExp = SOURCE): stri
   return dirs.flatMap(walk).sort();
 }
 
-/** Text with its comments blanked (kept as spaces, so positions and line numbers hold). Strings are skipped whole, so a
- *  `//` or `/*` inside one stays; a quote string ends at its line's end, so a stray quote (in a regex) spoils one line only. */
-export function stripComments(text: string): string {
-  let out = "", i = 0;
-  const blank = (s: string) => s.replace(/[^\n]/g, " ");
-  while (i < text.length) {
-    const c = text[i], d = text[i + 1];
-    if (c === "/" && d === "/") {
-      const end = text.indexOf("\n", i);
-      out += blank(text.slice(i, end < 0 ? text.length : end));
-      i = end < 0 ? text.length : end;
-    } else if (c === "/" && d === "*") {
-      const end = text.indexOf("*/", i + 2), stop = end < 0 ? text.length : end + 2;
-      out += blank(text.slice(i, stop));
-      i = stop;
-    } else if (c === '"' || c === "'" || c === "`") {
-      let j = i + 1;
-      while (j < text.length && text[j] !== c && (c === "`" || text[j] !== "\n")) j += text[j] === "\\" ? 2 : 1;
-      out += text.slice(i, j + 1);
-      i = j + 1;
-    } else {
-      out += c;
-      i++;
-    }
-  }
-  return out;
-}
+// a string (kept whole, so a `//` or `/*` inside it stays) or a comment (blanked; newlines kept, so line numbers hold)
+const STRING_OR_COMMENT = /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+const blankComments = (text: string) => text.replace(STRING_OR_COMMENT, (m, str) => str ?? m.replace(/[^\n]/g, " "));
 
-const cache = new Map<string, string>();
+const memo = <T>(fn: (key: string) => T) => {
+  const cache = new Map<string, T>();
+  return (key: string): T => {
+    if (!cache.has(key)) cache.set(key, fn(key));
+    return cache.get(key)!;
+  };
+};
+const raw = memo((file) => readFileSync(path.join(ROOT, file), "utf8"));
 /** A file's text with its comments blanked. */
-export function code(file: string): string {
-  let text = cache.get(file);
-  if (text === undefined) cache.set(file, (text = stripComments(readFileSync(path.join(ROOT, file), "utf8"))));
-  return text;
-}
+export const code = memo((file) => blankComments(raw(file)));
+const ast = memo((file) => ts.createSourceFile(file, raw(file), ts.ScriptTarget.Latest, true, /\.tsx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
 
-/** Every module a file loads at run time: `import ... from`, `import "x"`, `export ... from` and `import("x")`; an
- *  import of types only (`import type`, or every name marked `type`) is left out, as ESLint's allowTypeImports does. */
-export function valueImports(text: string): string[] {
+export const isClient = (file: string) => /^\s*["']use client["']/.test(code(file));
+
+/** Every module a file loads at run time (`import`, `import "x"`, `export … from`, `import("x")`); an import of types
+ *  only (`import type`, or every name marked `type`) is left out, as ESLint's allowTypeImports does. */
+export const valueImports = memo((file): string[] => {
   const specs: string[] = [];
-  for (const m of text.matchAll(/^\s*(import|export)\s+([^;]*?)\s*from\s*["']([^"']+)["']|^\s*import\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)/gm)) {
-    if (m[4] || m[5]) { specs.push((m[4] ?? m[5])!); continue; }
-    const what = m[2].trim();
-    const typeOnly = /^type\b/.test(what) || (/^\{[^}]*\}$/.test(what) && what.slice(1, -1).split(",").map((x) => x.trim()).filter(Boolean).every((x) => /^type\s/.test(x)));
-    if (!typeOnly) specs.push(m[3]);
-  }
+  const typeOnly = (c: ts.ImportClause | undefined) =>
+    !!c && (c.isTypeOnly || (!c.name && !!c.namedBindings && ts.isNamedImports(c.namedBindings) && c.namedBindings.elements.length > 0 && c.namedBindings.elements.every((e) => e.isTypeOnly)));
+  const visit = (n: ts.Node) => {
+    if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier) && !typeOnly(n.importClause)) specs.push(n.moduleSpecifier.text);
+    else if (ts.isExportDeclaration(n) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier) && !n.isTypeOnly) specs.push(n.moduleSpecifier.text);
+    else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments[0] && ts.isStringLiteral(n.arguments[0])) specs.push(n.arguments[0].text);
+    ts.forEachChild(n, visit);
+  };
+  visit(ast(file));
   return specs;
-}
+});
+
+/** The text people read in a file: JSX text, and string literals that hold a space (labels and sentences, not keys or
+ *  class names). */
+export const visibleText = memo((file): string[] => {
+  const out: string[] = [];
+  const visit = (n: ts.Node) => {
+    if (ts.isJsxText(n) && /[A-Za-z]/.test(n.text)) out.push(n.text.trim());
+    else if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateLiteralToken(n))
+      && / /.test(n.text) && /[A-Za-z]{2}/.test(n.text) && !(ts.isJsxAttribute(n.parent) && n.parent.name.getText() === "className")) out.push(n.text);
+    ts.forEachChild(n, visit);
+  };
+  visit(ast(file));
+  return out;
+});
 
 /** Does an import in `file` reach outside the folder `dir` (an alias, or a relative path climbing out)? */
 export function leaves(dir: string, file: string, spec: string): boolean {
-  if (spec.startsWith("@/")) return !spec.slice(2).startsWith(dir + "/") && spec.slice(2) !== dir;
+  if (spec.startsWith("@/")) return !spec.slice(2).startsWith(dir + "/");
   if (!spec.startsWith(".")) return false;
   return !path.posix.join(path.posix.dirname(file), spec).startsWith(dir + "/");
 }
 
-export const isClient = (file: string) => /^\s*["']use client["']/.test(code(file));
+/** What a check counts in a file: matches of a global regex in its code, or a function of the file. */
+export type Matcher = RegExp | ((file: string) => number);
 
-/** Matches of `re` (global) in each file's code, files with none left out. */
-export function countIn(files: readonly string[], re: RegExp | ((text: string, file: string) => number)): Record<string, number> {
+/** Each file's count (files with none left out). */
+export function countIn(files: readonly string[], m: Matcher): Record<string, number> {
   const out: Record<string, number> = {};
   for (const f of files) {
-    const n = typeof re === "function" ? re(code(f), f) : (code(f).match(re) ?? []).length;
+    const n = typeof m === "function" ? m(f) : (code(f).match(m) ?? []).length;
     if (n > 0) out[f] = n;
   }
   return out;
 }
 
-type Baseline = Record<string, Record<string, number>>;
-const sorted = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+type Counts = Record<string, number>;
+const sorted = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
 const baselineFile = (suite: string) => path.join(BASELINE_DIR, `${suite}.json`);
-function readBaseline(suite: string): Baseline | null {
-  const f = baselineFile(suite);
-  return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null;
-}
-function writeBaseline(suite: string, check: string, counts: Record<string, number>) {
-  const all = readBaseline(suite) ?? {};
+const baselines = memo((suite): Record<string, Counts> => (existsSync(baselineFile(suite)) ? JSON.parse(readFileSync(baselineFile(suite), "utf8")) : {}));
+function writeBaseline(suite: string, check: string, counts: Counts) {
+  const all = baselines(suite);
   all[check] = sorted(counts);
   mkdirSync(BASELINE_DIR, { recursive: true });
-  writeFileSync(baselineFile(suite), JSON.stringify(Object.fromEntries(Object.entries(all).sort(([a], [b]) => a.localeCompare(b))), null, 2) + "\n");
+  writeFileSync(baselineFile(suite), JSON.stringify(sorted(all), null, 2) + "\n");
 }
 
 /** Fails when any file's count of `check` is above its baseline; lowers the baseline when counts fell (fails in CI). */
-export function ratchet(suite: string, check: string, counts: Record<string, number>, rule: string) {
-  const ci = !!process.env.CI;
-  const base = readBaseline(suite)?.[check];
+export function ratchet(suite: string, check: string, counts: Counts, rule: string) {
+  const ci = !!process.env.CI, base = baselines(suite)[check];
   if (!base || process.env.RATCHET_WRITE) {
     expect(ci && !base, `no baseline for ${suite} / ${check}: run the guard once and commit tests/guards/baseline/${suite}.json`).toBe(false);
     writeBaseline(suite, check, counts);
@@ -123,8 +119,12 @@ export function ratchet(suite: string, check: string, counts: Record<string, num
   }
   const rose = Object.entries(counts).filter(([f, n]) => n > (base[f] ?? 0)).map(([f, n]) => `${f}: ${base[f] ?? 0} -> ${n}`);
   expect(rose, `${rule}\nNew instances of an old pattern (${suite} / ${check}); use the standard instead:`).toEqual([]);
-  const fell = Object.entries(base).filter(([f, n]) => (counts[f] ?? 0) < n);
+  const fell = Object.keys(base).filter((f) => (counts[f] ?? 0) < base[f]);
   if (fell.length === 0) return;
-  expect(ci, `${suite} / ${check} went down (good): commit the lowered tests/guards/baseline/${suite}.json (\`npx vitest run tests/guards\` writes it). ${fell.map(([f]) => f).join(", ")}`).toBe(false);
-  writeBaseline(suite, check, Object.fromEntries(Object.entries(base).map(([f, n]) => [f, Math.min(n, counts[f] ?? 0)]).filter(([, n]) => (n as number) > 0)));
+  expect(ci, `${suite} / ${check} went down (good): commit the lowered tests/guards/baseline/${suite}.json (\`npx vitest run tests/guards\` writes it). ${fell.join(", ")}`).toBe(false);
+  writeBaseline(suite, check, counts); // nothing rose, so today's counts are the lower baseline
 }
+
+/** One test per check of a suite: `check(name, files, matcher, rule)`. */
+export const guard = (suite: string) => (check: string, files: readonly string[], m: Matcher, rule: string) =>
+  it(`${check}: ${rule}`, () => ratchet(suite, check, countIn(files, m), rule));
