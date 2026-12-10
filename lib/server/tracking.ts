@@ -598,6 +598,34 @@ export async function savePlanFile(file: PlanFile, at: number, by: { id: number 
   return { added: diff.added.length, changed: set.length };
 }
 
+/** A weekly plan imported on Orders (ADR 0029: one weekly-plan store): `planWrites` (its orders and oven days) and the
+ *  engine's Weekly Plan rows of that week in one transaction under the tracking lock. The week's rows in force (the
+ *  sheet's or an earlier import's) are voided, kept with why, and `rows` (lib/tracking/weeklyRows.ts) go in after the
+ *  last; one Change history row, the inputs' stamp moved. No inputs yet: the plan only (the first start's seed brings
+ *  the weeks the sheet had). */
+export async function saveWeeklyPlan(week: number, rows: Cell[][], by: { id: number | null; name: string | null }, fromFile: string, planWrites: (tx: Tx) => Promise<unknown>): Promise<{ replaced: number; added: number } | null> {
+  const file = fromFile.slice(0, 300);
+  const out = await oneWriter(() => prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
+    await planWrites(tx);
+    if (!(await tx.trackMeta.findUnique({ where: { id: 1 }, select: { id: true } }))) return null;
+    const now = await stampOf(tx);
+    const live = await tx.trackRow.findMany({ where: { ...COUNTED, tab: "weekly", voidedAt: null }, select: { id: true, cells: true } });
+    const old = live.filter((r) => (r.cells as Cell[])[0] === week).map((r) => r.id);
+    const why = `replaced by weekly plan ${week} imported ${factoryDayISO(now)} ${factoryClockHHMM(now)}`;
+    if (old.length) await tx.trackRow.updateMany({ where: { id: { in: old } }, data: { voidedAt: now, voidedBy: by.name, voidReason: why } });
+    // every origin: a new row's rowNo comes after every stored one
+    const last = await tx.trackRow.aggregate({ where: { tab: "weekly", rowNo: { gte: APP_ROW0 } }, _max: { rowNo: true } });
+    const first = (last._max.rowNo ?? APP_ROW0 - 1) + 1;
+    await tx.trackRow.createMany({ data: rows.map((cells, i) => ({ tab: "weekly", rowNo: first + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: file })) });
+    await tx.auditLog.create({ data: { table: "Plan", rowId: String(week), action: "update", actorId: by.id, actorName: by.name, subject: `Weekly plan ${week}`, changed: ["weekly"], before: { rows: old.length }, after: { rows: rows.length, file } } });
+    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: rows.length } } });
+    return { replaced: old.length, added: rows.length };
+  }, WRITE_TX));
+  if (out) inputsChanged();
+  return out;
+}
+
 /** The inputs in force (no engine run): what the AI intake checks its rows against. */
 export async function trackingInputs(): Promise<TrackInputs | null> {
   return (await inputsInForce())?.inp ?? null;

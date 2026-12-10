@@ -2,6 +2,10 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
 import { parseWeeklyPlan, type ImportWarning } from "@/lib/domain/importPlan";
+import { toISODate } from "@/lib/domain/dates";
+import { serialOf } from "@/lib/tracking/days";
+import { weeklyPlanRows } from "@/lib/tracking/weeklyRows";
+import { saveWeeklyPlan } from "@/lib/server/tracking";
 
 export interface ImportResult {
   ok: boolean;
@@ -15,6 +19,8 @@ export interface ImportResult {
   preview?: boolean;
   /** The plan's orders the import replaces (a dry run's count). */
   replacedOrders?: number;
+  /** The engine's Weekly Plan rows the import wrote (ADR 0029); null = the app has no tracking inputs yet. */
+  engineRows?: number | null;
 }
 
 /** Pick the sheet to import: explicit request > "week-<planNo>" > single sheet. */
@@ -33,12 +39,16 @@ function pickSheet(names: string[], planNo: number, requested?: string): string 
 
 const MS_PER_DAY = 86400000;
 
+/** Who imports, and the file's name: kept on the engine's rows and the Change history (a real import only). */
+export interface ImportBy { id: number | null; name: string | null; fileName: string }
+
 export async function importWeeklyPlan(
   buffer: ArrayBuffer,
   planNo: number,
   startDate: Date,
   sheetName?: string,
-  preview = false
+  preview = false,
+  by: ImportBy = { id: null, name: null, fileName: "" }
 ): Promise<ImportResult> {
   let wb: Book;
   try {
@@ -78,17 +88,20 @@ export async function importWeeklyPlan(
   }
 
   // Idempotent replace: wipe this plan's orders + schedules, keep the header +
-  // handover — all in one transaction, so a failure part-way leaves the week's
-  // plan as it was instead of empty.
-  await prisma.$transaction([
-    prisma.plan.upsert({
+  // handover, and replace the engine's rows of this week (ADR 0029: the engine
+  // and the planner read the same plan) — all in one transaction, so a failure
+  // part-way leaves the week's plan as it was instead of empty.
+  const firstDay = serialOf(toISODate(startDate));
+  if (firstDay === null) return { ok: false, error: "The plan's first day is not a real date." };
+  const saved = await saveWeeklyPlan(planNo, weeklyPlanRows(parsed.lines, planNo, firstDay), by, by.fileName, async (tx) => {
+    await tx.plan.upsert({
       where: { planNo },
       create: { planNo, startDate },
       update: { startDate },
-    }),
-    prisma.planOrder.deleteMany({ where: { planNo } }),
-    prisma.planSchedule.deleteMany({ where: { planNo } }),
-    prisma.planOrder.createMany({
+    });
+    await tx.planOrder.deleteMany({ where: { planNo } });
+    await tx.planSchedule.deleteMany({ where: { planNo } });
+    await tx.planOrder.createMany({
       data: parsed.orders.map((o) => ({
         planNo,
         bom: o.bom,
@@ -101,8 +114,8 @@ export async function importWeeklyPlan(
         targetQty: o.targetQty,
         remark: o.remark,
       })),
-    }),
-    prisma.planSchedule.createMany({
+    });
+    await tx.planSchedule.createMany({
       data: parsed.schedules.map((s) => ({
         planNo,
         bom: s.bom,
@@ -113,8 +126,8 @@ export async function importWeeklyPlan(
         ovenDate: new Date(startDate.getTime() + s.dayOffset * MS_PER_DAY),
         qty: s.qty,
       })),
-    }),
-  ]);
+    });
+  });
 
   return {
     ok: true,
@@ -123,5 +136,6 @@ export async function importWeeklyPlan(
     orderCount: parsed.orders.length,
     scheduleCount: parsed.schedules.length,
     warnings: parsed.warnings,
+    engineRows: saved?.added ?? null,
   };
 }
