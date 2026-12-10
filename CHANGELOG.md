@@ -30,6 +30,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Typed attendance on Shifts voids the rows it replaces (a paper's included) instead of deleting them: the Log shows them struck through and can put one back; a clear voids too (#259).
 - Putting voided rows back on the Log checks them as a Confirm of Read papers does: a row whose line, or whose paper, was recorded again while it was voided is flagged, and is put back only with its own tick (#260).
 - A fix on the Log meets the rules of Read papers: the stage and lists picked from Read papers' lists, a whole quantity above 0 (an empty one is no longer saved as 0), a part, a machine on Cutting; a fix that makes a duplicate of another live line is flagged and saved only with its own tick. The fix is a real form (Enter reviews, then confirms) (#261).
+- The Plan Tracker, Closing, Trace and the Log count the MTR's deliveries after the newest paper day (a Friday's deliveries were left out until the next paper): the to-date run goes to the MTR's last day, never after today. The MTR note says so when the figures shown stop before the MTR's last day (the Dashboard's picked day) (#262).
 
 ### Removed
 - Repo clutter: the old VBA modules and workbook (`reference/`), the planner's Parts Map sheet CSVs (`planner/85_Production_Tracking_Sheet/`) and an unused logo.
