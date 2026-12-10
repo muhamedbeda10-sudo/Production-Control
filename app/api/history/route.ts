@@ -39,7 +39,8 @@ export async function GET(request: Request) {
     ? sees("/tracker")
     : table === "CloseoutEntry" ? sees("/closeout")
       : table === "MasterOrder" ? sees("/tracker") || sees("/orders")
-        : sees("/handover") || sees("/tracker");
+        : table === "TrackRow" ? sees("/log")
+          : sees("/handover") || sees("/tracker");
   if (!allowed) return Response.json({ error: "This history belongs to a screen your account does not see." }, { status: 403, headers: NO_STORE });
   const [rows, since] = await Promise.all([
     mo ? orderHistory(mo, access) : rowHistory(table, q.get("id") ?? "", access),

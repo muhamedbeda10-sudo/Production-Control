@@ -37,12 +37,14 @@ function view(r: Stored, customers: boolean): AuditRow | null {
     delete rest.customer;
     return rest;
   };
+  // a recorded row (TrackRow) keeps its cells as a bare list
+  const stored = (v: unknown) => (r.table === "TrackRow" && Array.isArray(v) ? { cells: v } : record(v));
   const changed = customers || r.table !== "MasterOrder" ? r.changed : r.changed.filter((c) => c !== "customer");
   // an update whose only change the account may not read is not listed
   if (r.action === "update" && changed.length === 0) return null;
   return {
     id: r.id, atISO: r.at.toISOString(), table: r.table, rowId: r.rowId, action: r.action as AuditAction,
-    actorName: r.actorName, via: r.via, subject: r.subject, changed, before: strip(record(r.before)), after: strip(record(r.after)),
+    actorName: r.actorName, via: r.via, subject: r.subject, changed, before: strip(stored(r.before)), after: strip(stored(r.after)),
   };
 }
 

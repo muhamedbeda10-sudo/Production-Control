@@ -59,6 +59,12 @@ describe("the Log's rows", () => {
     expect(a).toMatchObject({ id: 1, day: "2026-12-08", placed: "SF01/MO/1 ×1", placedOk: true, origin: "sheet", line: "LV" });
     expect(b).toMatchObject({ id: 2, placed: "SF01/MO/16503-001 ×1", source: "cut.jpg", recording: 7 });
   });
+  it("links only an MO: the row's own, else the one the engine placed it on; '✓ · …' is accepted", () => {
+    const noMo = [...cells]; noMo[9] = "";
+    const [a, b] = logEntries([src(1, 1, noMo), src(2, 2, noMo)], [["✓ · pieces only: no FG (standard part)", "LV", "pieces only · not on the plan"], ["✓", "TX", "PF01/MO/44762 · unit not complete yet"]]);
+    expect(a).toMatchObject({ placedMo: "", placedOk: true });
+    expect(b.placedMo).toBe("PF01/MO/44762");
+  });
   it("a voided row shows no placement and who voided it", () => {
     const [e] = logEntries([src(1, 1, cells, { voidedAt: new Date("2026-12-10T06:00:00Z"), voidedBy: "Beda", voidReason: "read twice" })], [["✓", "USS", "x"]]);
     expect(e.placed).toBe("");
@@ -102,7 +108,19 @@ describe("Change history sentences of recorded rows", () => {
     expect(trackRowSentence({ action: "update", subject: "SF01/MO/1", changed: ["restored"], before: { cells: c, voided: true }, after: { cells: c } })).toMatch(/^Put back/);
     const fixed = [...c]; fixed[6] = 6;
     expect(trackRowSentence({ action: "update", subject: "SF01/MO/1", changed: ["qty"], before: { cells: c }, after: { cells: fixed } })).toMatch(/^Fixed the record of 4 × BODY/);
-    expect(trackRowChanges({ changed: ["qty"], before: { cells: c }, after: { cells: fixed } })).toEqual([{ label: "Qty", from: "4", to: "6" }]);
+    expect(trackRowChanges({ subject: "SF01/MO/1", changed: ["qty"], before: { cells: c }, after: { cells: fixed } })).toEqual([{ label: "Qty", from: "4", to: "6" }]);
     expect(trackRowSentence({ action: "insert", subject: "Attendance 2026-12-08 Day Welding TX", changed: [], before: null, after: [46364, "Day", "Welding TX", 7, 1] })).toBe("Recorded the attendance of 2026-12-08 Day Welding TX: present 7, absent 1");
+  });
+
+  it("a stored row as Change history hands it over ({ cells }, lib/server/audit.ts view) reads the same", () => {
+    expect(trackRowSentence({ action: "insert", subject: "SF01/MO/1", changed: [], before: null, after: { cells: c } })).toBe("Recorded 4 × BODY at Cutting (Punch 3), 2026-12-08 Day");
+    expect(trackRowSentence({ action: "insert", subject: "Attendance 2026-12-08 Day Welding TX", changed: [], before: null, after: { cells: [46364, "Day", "Welding TX", 7, 1] } })).toMatch(/present 7, absent 1$/);
+  });
+
+  it("a plan order's change shows its quantity and remark before and after; attendance has no field list", () => {
+    const was: Cell[] = Array(56).fill(""), now = [...was]; was[14] = 25; now[14] = 0; now[54] = "25 Units shifted to Jan";
+    expect(trackRowChanges({ subject: "Plan Dec-2026 PF01/MO/49412", changed: ["Quantity", "Remarks"], before: { cells: was }, after: { cells: now } }))
+      .toEqual([{ label: "Quantity", from: "25", to: "0" }, { label: "Remarks", from: "—", to: "25 Units shifted to Jan" }]);
+    expect(trackRowChanges({ subject: "Attendance 2026-12-08 Day Welding TX", changed: [], before: { cells: c }, after: { cells: c } })).toEqual([]);
   });
 });

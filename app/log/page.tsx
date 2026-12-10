@@ -19,7 +19,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     <div className="space-y-3">
       <PageHead title="Log" sub="Everything recorded, day by day: the papers, the production and the attendance" />
       {view ? (
-        <RecordingLog day={view.day} days={view.days} entries={view.entries} att={view.att} files={view.files} canFix={!!user && hasPerm(user, INTAKE_PERM)} />
+        <RecordingLog day={view.day} days={view.days} entries={view.entries} att={view.att} files={view.files} live={view.live} canFix={!!user && hasPerm(user, INTAKE_PERM)} />
       ) : (
         <p className="text-muted">Nothing is recorded yet.</p>
       )}

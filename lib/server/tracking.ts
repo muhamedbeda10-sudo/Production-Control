@@ -39,6 +39,9 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
   const { meta, rows } = toRows(inp);
   let appRows = 0;
   await prisma.$transaction(async (tx) => {
+    // a sheet row voided or fixed on the Log (H4) would come back as it was: refused, never undone quietly
+    const touched = await tx.trackRow.count({ where: { origin: "sheet", OR: [{ voidedAt: { not: null } }, { changedAt: { not: null } }] } });
+    if (touched) throw new Error(`${touched} sheet row(s) were voided or fixed on the Log; reloading the sheet would undo that. Refused.`);
     // the sheet's rows, and app rows placed among them (a plan upload's orders): the new rows take those numbers
     await tx.trackRow.deleteMany({ where: { OR: [{ origin: "sheet" }, { rowNo: { lt: APP_ROW0 } }] } });
     appRows = await tx.trackRow.count({ where: { origin: "app" } });
@@ -101,9 +104,10 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
   const now = new Date();
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`; // the same lock as a paper's Confirm
-    const held = await tx.trackRow.findMany({ where: { tab: "att" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
+    const held = await tx.trackRow.findMany({ where: { tab: "att" }, select: { id: true, rowNo: true, cells: true, voidedAt: true }, orderBy: { rowNo: "asc" } });
     const byKey = new Map<string, typeof held>();
-    for (const r of held) { const k = attKeyOf(r.cells as Cell[]), list = byKey.get(k); if (list) list.push(r); else byKey.set(k, [r]); }
+    // a row voided on the Log counts for nothing and is kept, struck through: typing gives way to the live rows only
+    for (const r of held) if (!r.voidedAt) { const k = attKeyOf(r.cells as Cell[]), list = byKey.get(k); if (list) list.push(r); else byKey.set(k, [r]); }
     let next = Math.max(APP_ROW0 - 1, ...held.map((r) => r.rowNo)) + 1, removed = 0;
     for (const t of rows) {
       const subject = `Attendance ${t.date} ${t.shift} ${t.dept}`;
@@ -538,7 +542,7 @@ const LOG_ROW_SELECT = { id: true, rowNo: true, cells: true, origin: true, recor
 
 /** The Log page: a day's production rows (with the MO the engine placed each on) and attendance rows, the papers of
  *  their recordings, and the days that hold a row (newest first). The newest recorded day when none is asked. */
-export async function logView(day: string | null): Promise<{ at: number; day: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; files: Record<number, RecordedFile[]> } | null> {
+export async function logView(day: string | null): Promise<{ at: number; day: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; files: Record<number, RecordedFile[]>; live: Record<number, number[]> } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const [rows, attRows, out] = await Promise.all([
@@ -554,7 +558,11 @@ export async function logView(day: string | null): Promise<{ at: number; day: st
   const att = allAtt.filter((e) => e.day === shown);
   const recs = [...new Set([...entries, ...att].map((e) => e.recording).filter((x): x is number => x !== null))];
   const files = recs.length ? Object.fromEntries((await prisma.trackRecording.findMany({ where: { id: { in: recs } }, select: { id: true, files: true } })).map((r) => [r.id, r.files as unknown as RecordedFile[]])) : {};
-  return { at: held.at, day: shown, days, entries, att, files };
+  // each of the day's papers' rows still counted, on every day it holds (one paper may hold a night that began the day before)
+  const live: Record<number, number[]> = {};
+  const ofDay = new Set(recs);
+  for (const e of [...all, ...allAtt]) if (e.recording !== null && ofDay.has(e.recording) && !e.voided) (live[e.recording] ??= []).push(e.id);
+  return { at: held.at, day: shown, days, entries, att, files, live };
 }
 
 /** A change to recorded production rows: fix one row, void rows (one or a whole recording), or put voided rows back. */

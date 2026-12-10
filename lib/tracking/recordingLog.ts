@@ -46,6 +46,8 @@ export interface LogEntry {
   /** Where the engine put it ("PF01/MO/49333 ×6"), and whether it took it (✓) or flagged it. */
   placed: string;
   placedOk: boolean;
+  /** the MO the row names, else the one the engine placed it on ("" when neither) */
+  placedMo: string;
   origin: "sheet" | "app";
   by: string | null;
   at: string | null;
@@ -71,6 +73,8 @@ export interface LogSourceRow {
   voidReason: string | null;
 }
 
+const PLACED_MO = /^[A-Z]{2}\d{2}\/MO\/\S+/;
+
 /** The Log tab's rows (in rowNo order, as the engine reads them: the n-th is logIJ[n]) as Log entries. */
 export function logEntries(rows: readonly LogSourceRow[], logIJ: readonly (readonly Cell[])[] | undefined): LogEntry[] {
   return [...rows].sort((a, b) => a.rowNo - b.rowNo).map((r, n) => {
@@ -90,7 +94,8 @@ export function logEntries(rows: readonly LogSourceRow[], logIJ: readonly (reado
       note: text(c[LOG.note]),
       line: lineOfLog(c, ij[1]),
       placed: r.voidedAt ? "" : text(ij[2]),
-      placedOk: !r.voidedAt && text(ij[0]) === "✓",
+      placedOk: !r.voidedAt && text(ij[0]).startsWith("✓"), // the engine's own isOk: '✓' or '✓ · …'
+      placedMo: text(c[LOG.mo]) || (r.voidedAt ? "" : (PLACED_MO.exec(text(ij[2]))?.[0] ?? "")),
       origin: r.origin === "app" ? "app" : "sheet",
       by: r.recordedBy,
       at: r.recordedAt?.toISOString() ?? null,
@@ -179,9 +184,16 @@ export function trackRowSentence(r: { action: string; subject: string | null; ch
 const FIX_LABEL: Partial<Record<keyof typeof LOG, string>> = { date: "Day", mo: "MO", bom: "BoM", fg: "FG", partsNo: "Parts no." };
 
 /** A fix's changed fields, each before and after. */
-export function trackRowChanges(r: { changed: readonly string[]; before: Stored; after: Stored }): { label: string; from: string; to: string }[] {
+export function trackRowChanges(r: { subject: string | null; changed: readonly string[]; before: Stored; after: Stored }): { label: string; from: string; to: string }[] {
   const was = cellsIn(r.before), now = cellsIn(r.after);
   if (!was || !now) return [];
+  const subject = r.subject ?? "";
+  if (subject.startsWith("Attendance ")) return [];
+  if (subject.startsWith("Plan ")) {
+    // a plan order's changed fields (lib/tracking/planUpload.ts FIELDS: Quantity, Remarks) are its changed cells, in column order
+    const cols = now.flatMap((c, i) => (text(c) !== text(was[i]) ? [i] : []));
+    return cols.length === r.changed.length ? cols.map((c, i) => ({ label: r.changed[i], from: text(was[c]) || "—", to: text(now[c]) || "—" })) : [];
+  }
   return r.changed.filter((k): k is keyof typeof LOG => k in LOG).map((k) => {
     const v = (c: readonly Cell[]) => (k === "date" ? dayOf(c[LOG.date]) : text(c[LOG[k]])) || "—";
     return { label: FIX_LABEL[k] ?? k[0].toUpperCase() + k.slice(1), from: v(was), to: v(now) };

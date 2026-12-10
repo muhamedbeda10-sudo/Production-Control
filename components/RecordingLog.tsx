@@ -50,12 +50,14 @@ function Source({ e, files }: { e: { origin: string; source: string; recording: 
   );
 }
 
-export function RecordingLog({ day, days, entries, att, files, canFix }: {
+export function RecordingLog({ day, days, entries, att, files, live, canFix }: {
   day: string;
   days: string[];
   entries: LogEntry[];
   att: AttEntry[];
   files: Record<number, RecordedFile[]>;
+  /** each paper's rows still counted, on every day it holds */
+  live: Record<number, number[]>;
   canFix: boolean;
 }) {
   const { go, ready } = useAddressFilter();
@@ -75,7 +77,8 @@ export function RecordingLog({ day, days, entries, att, files, canFix }: {
   const hit = (...xs: string[]) => !needle || xs.some((x) => x.toLowerCase().includes(needle));
   const prod = entries.filter((e) => (!line || e.line === line) && (!shift || e.shift === shift) && (!stage || e.stage === stage)
     && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.placed, e.source, e.by ?? ""));
-  const people = att.filter((a) => (!shift || a.shift === shift) && (!onlyVoided || a.voided) && !onlyChanged
+  // 'Changed rows only' is a production toggle (attendance is fixed by typing on Shifts): it never empties this view
+  const people = att.filter((a) => (!shift || a.shift === shift) && (!onlyVoided || a.voided)
     && (!line || (/(LV|MB|USS)/.test(a.dept) || a.dept === "Robot Press Machine" ? "LV" : "TR") === line) && hit(a.dept, a.source, a.by ?? ""));
   const shown = kind === "prod" ? prod.length : people.length, total = kind === "prod" ? entries.length : att.length;
   const hasActive = !!(line || shift || stage || onlyChanged || onlyVoided || q);
@@ -91,8 +94,8 @@ export function RecordingLog({ day, days, entries, att, files, canFix }: {
       r.rows++;
       if (!e.voided) r.live.push(e.id);
     }
-    return [...by.values()].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
-  }, [entries, att, files]);
+    return [...by.values()].map((r) => ({ ...r, all: live[r.id] ?? r.live })).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  }, [entries, att, files, live]);
 
   const dayHref = (d: string) => `/log?day=${d}`;
   const head = (
@@ -137,8 +140,8 @@ export function RecordingLog({ day, days, entries, att, files, canFix }: {
                 <span>{r.by ?? "—"}</span><span>·</span><span>{timeOf(r.at)}</span><span>·</span><span className="tabnum">{r.rows} row{r.rows === 1 ? "" : "s"}</span>
                 {r.live.length < r.rows && <span className="text-bad-fg">· {r.rows - r.live.length} voided</span>}
               </div>
-              {canFix && r.live.length > 0 && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChange({ kind: "void", ids: r.live, what: `all ${r.live.length} rows of this paper` })} title="Void every row of this paper (kept, struck through, left out of the figures)"><Ban size={13} aria-hidden /> Void all</button>
+              {canFix && r.all.length > 0 && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChange({ kind: "void", ids: r.all, what: `all ${r.all.length} rows of this paper${r.all.length > r.live.length ? " (on every day it holds)" : ""}` })} title="Void every row of this paper (kept, struck through, left out of the figures)"><Ban size={13} aria-hidden /> Void all</button>
               )}
             </div>
           ))}
@@ -196,7 +199,9 @@ function ProductionTable({ rows, files, canFix, empty, onHistory, onChange }: Ro
                 <td className="log-wrap">{e.part || "—"}</td>
                 <td className="tabnum font-bold">{fmtQty(e.qty)}{e.changed && <IconTag kind="edited" className="ml-1" title="Fixed in the app: its history shows before and after" />}</td>
                 <td className="log-code log-wrap">
-                  {e.placed ? <a href={traceHref({ mo: e.mo || e.placed.split(" ")[0], line: e.line })} className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? "The MO the engine counted it on" : "The engine flagged this row"}>{e.placed}</a> : <span className="text-muted">{e.voided ? "not counted" : "—"}</span>}
+                  {!e.placed ? <span className="text-muted">{e.voided ? "not counted" : "—"}</span>
+                    : e.placedMo ? <a href={traceHref({ mo: e.placedMo, line: e.line })} className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? "The MO the engine counted it on" : "The engine flagged this row"}>{e.placed}</a>
+                      : <span className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? undefined : "The engine flagged this row"}>{e.placed}</span>}
                   {e.voided && <VoidNote v={e.voided} />}
                 </td>
                 <td className="log-src"><Source e={e} files={files} />{e.by && <small>{e.by} · {timeOf(e.at)}</small>}</td>
