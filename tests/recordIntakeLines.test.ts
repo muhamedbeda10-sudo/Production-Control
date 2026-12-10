@@ -48,4 +48,10 @@ describe("recordIntake by line", () => {
     const r = await recordIntake({ log: [draft("48034-001")], att: [], files: [] });
     expect(r).toEqual({ ok: false, code: "conflict", error: expect.stringContaining("1 row is already recorded"), detail: flags });
   });
+  it("a Confirm that fails on the server, at any step, says the rows are kept", async () => {
+    h.me = { id: 1, name: "Sara", perms: ["report.record"], hidden: [] };
+    h.inputs.mockRejectedValue(new Error("The database did not answer."));
+    expect(await recordIntake({ log: [draft("48034-001")], att: [], files: [] }))
+      .toEqual({ ok: false, code: "error", error: "The database did not answer. Your rows are still here: press Confirm again." });
+  });
 });

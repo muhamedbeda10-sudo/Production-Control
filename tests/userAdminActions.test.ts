@@ -21,7 +21,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, requireOwner: h.requireOwner, hashPassword: (s: string) => `hashed:${s}` }));
 
-import { deleteUser } from "@/app/admin/users/actions";
+import { createUser, deleteUser } from "@/app/admin/users/actions";
 
 const form = (id: number) => { const fd = new FormData(); fd.set("id", String(id)); return fd; };
 
@@ -66,5 +66,15 @@ describe("deleteUser", () => {
     expect(await deleteUser(form(1))).toEqual({ ok: false, code: "forbidden", error: "The owner's account cannot be deleted." });
     expect(h.prisma.aiAction.count).not.toHaveBeenCalled();
     expect(h.prisma.user.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe("createUser", () => {
+  it("refuses text longer than its field rather than cutting it and saving another address", async () => {
+    const fd = new FormData();
+    fd.set("email", `${"a".repeat(320)}@x.co`);
+    fd.set("name", "Sara");
+    fd.set("password", "long enough");
+    expect(await createUser(fd)).toMatchObject({ ok: false, code: "invalid", error: "The email is longer than 320 characters." });
   });
 });

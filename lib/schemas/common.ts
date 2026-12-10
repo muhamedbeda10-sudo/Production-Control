@@ -20,6 +20,9 @@ export const text = (max: number, message?: string) =>
 /** A form's text field: absent reads as "" (a FormData sends no name for an empty file input or a missing field). */
 export const formText = (max: number, message?: string) => z.preprocess((v) => (v == null ? "" : v), text(max, message));
 
+/** A form's field the person types: longer than `max` is refused, naming `what` (never cut short and saved). */
+export const typed = (max: number, what: string) => formText(max, `The ${what} is longer than ${max} characters.`);
+
 /** Whatever was sent, as text (absent: ""), untrimmed: the reader that takes it judges it. */
 export const anyText = z.preprocess((v) => String(v ?? ""), z.string());
 

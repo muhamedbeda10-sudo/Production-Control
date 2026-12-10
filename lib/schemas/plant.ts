@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { normalizePlantCode, serializePlantLines } from "@/lib/domain/plant";
-import { formList, formText, formTick, id } from "./common";
+import { formList, formText, formTick, id, typed } from "./common";
 
 // Admin → Plant setup (app/admin/plant/actions.ts): places, work centres, machines and a machine's crew. A machine's
 // own fields and its crew are judged by the plant's readers (machineRefusal, parseCrew) in the action.
@@ -12,7 +12,7 @@ const optionalId = z.preprocess((v) => {
 }, z.number().nullable());
 /** A code typed: letters, digits, - and _, up to 20 — upper-cased; `message` when it is not one. */
 const code = (message: string) => formText(100).transform(normalizePlantCode).pipe(z.string().min(1, { error: message }));
-const required = (message: string) => formText(200).pipe(z.string().min(1, { error: message }));
+const required = (message: string) => typed(200, "name").pipe(z.string().min(1, { error: message }));
 const ORDER = "The order is a whole number from 0.";
 const sortOrder = z.preprocess((v) => (String(v ?? "").trim() === "" ? 0 : Number(String(v).trim())), z.number({ error: ORDER }).int({ error: ORDER }).min(0, { error: ORDER }).max(9999, { error: ORDER }));
 /** The lines ticked, kept as the plant keeps them ("TR,LV"). */
@@ -45,13 +45,13 @@ export const saveMachineSchema = z.object({
   id: optionalId,
   workCenterId: optionalId,
   code: formText(100),
-  name: formText(200),
-  planCode: formText(100),
+  name: typed(200, "name"),
+  planCode: typed(100, "plan code"),
   thkMinMm: formText(20),
   thkMaxMm: formText(20),
   lines,
   sortOrder,
-  note: formText(500),
+  note: typed(500, "note"),
 });
 export const setMachineActiveSchema = z.object({ id: id("Invalid machine."), active });
-export const saveMachineCrewSchema = z.object({ machineId: id("Invalid machine."), crew: formText(100_000) });
+export const saveMachineCrewSchema = z.object({ machineId: id("Invalid machine."), crew: typed(100_000, "crew list") });

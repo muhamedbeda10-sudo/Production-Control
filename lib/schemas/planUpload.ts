@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PLAN_IMPORT_MAX_BYTES } from "@/lib/domain/planImport";
-import { formText } from "./common";
+import { typed } from "./common";
 
 // "Plan orders" on the Plan Tracker (app/tracker/planUploadActions.ts): a monthly plan file (TX, LV, MB) or one order
 // typed by hand. The file's rows and the typed order are judged by the plan readers (readTxPlanSheet,
@@ -15,7 +15,7 @@ const file = z.instanceof(File, { error: "Choose the plan's Excel file." })
   .refine((f) => f.size <= PLAN_IMPORT_MAX_BYTES, { error: "The file is larger than 4 MB." });
 
 /** The plan file (and, for the AI's column map, `columns`: the map taken, as JSON). */
-export const planFileSchema = z.object({ plan: planOfForm, file, columns: formText(50_000) });
+export const planFileSchema = z.object({ plan: planOfForm, file, columns: typed(50_000, "column map") });
 /** Confirm: the file again, and the plan list's state it was reviewed against (`at`). */
 export const confirmPlanFileSchema = planFileSchema.extend({ at: z.coerce.number({ error: "Review the file again." }) });
 

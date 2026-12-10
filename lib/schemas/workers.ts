@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { normalizeEmpId } from "@/lib/domain/workerSections";
 import { isShiftCode, type ShiftCode } from "@/lib/domain/shifts";
-import { formList, formText, formTick, id } from "./common";
+import { formList, formText, formTick, id, typed } from "./common";
 
 // Admin → Production Workers (app/admin/workers/actions.ts): a worker's card, his vacation, and the crews' usual shift.
 
@@ -14,10 +14,10 @@ const usualShift = formText(10).pipe(z.custom<string>((s) => s === "" || isShift
   .transform((s) => (s === "" ? undefined : (s as ShiftCode)));
 
 const worker = {
-  empId: formText(40).transform(normalizeEmpId).pipe(z.string().min(1, { error: "Enter the worker's ID — it is what the shop floor types." })),
-  name: formText(200).pipe(z.string().min(1, { error: "Enter the worker's name." })),
-  jobTitle: formText(200),
-  stamp: formText(40).transform((s) => s.toUpperCase()),
+  empId: typed(40, "worker's ID").transform(normalizeEmpId).pipe(z.string().min(1, { error: "Enter the worker's ID — it is what the shop floor types." })),
+  name: typed(200, "name").pipe(z.string().min(1, { error: "Enter the worker's name." })),
+  jobTitle: typed(200, "job title"),
+  stamp: typed(40, "stamp").transform((s) => s.toUpperCase()),
   depts: formList.pipe(z.array(z.string()).min(1, { error: "Pick at least one section they work in." })),
   /** blank = at work; a day = away until then, inclusive */
   vacationUntil: formText(10),

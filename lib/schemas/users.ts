@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { formList, formText, formTick, id } from "./common";
+import { formList, formText, formTick, id, typed } from "./common";
 
 // Admin → Users & Permissions (app/admin/users/actions.ts): an account's details, its keys and screens, and the
 // assistant's tick and allowance. The keys and screens are judged by their own readers (serializePerms,
@@ -25,8 +25,8 @@ const access = {
 };
 
 export const createUserSchema = z.object({
-  email: formText(320).transform((s) => s.toLowerCase()).pipe(z.string().regex(EMAIL_RE, { error: "Enter a valid email." })),
-  name: formText(200).pipe(z.string().min(1, { error: "Enter the person's name." })),
+  email: typed(320, "email").transform((s) => s.toLowerCase()).pipe(z.string().regex(EMAIL_RE, { error: "Enter a valid email." })),
+  name: typed(200, "name").pipe(z.string().min(1, { error: "Enter the person's name." })),
   password,
   ...access,
 });

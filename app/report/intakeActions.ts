@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { z } from "zod";
+import type { User } from "@prisma/client";
 import { action, refuse } from "@/lib/server/action";
 import { intakeStageWarnings, papersOfDay, recordPapers, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
 import { paperUrl } from "@/lib/server/uploads";
@@ -54,7 +56,16 @@ export const duplicateChecks = action(reviewRowsSchema, { can: "papers.record" }
   });
 }, "check the rows");
 
-export const recordIntake = action(reviewRowsSchema, { can: "papers.record" }, async (input, { user }) => {
+/** A Confirm that failed on the server: the review stays on screen with its rows, and Confirm again records them once
+ *  (every check runs again). A refusal (UserError) is said as it is. */
+const rowsKept = (e: unknown): never => {
+  if (e instanceof UserError) throw e;
+  throw new UserError(`${userMessage(e, "record the papers")} Your rows are still here: press Confirm again.`, "error");
+};
+
+export const recordIntake = action(reviewRowsSchema, { can: "papers.record" }, (input, { user }) => recordReview(input, user).catch(rowsKept), "record the papers");
+
+async function recordReview(input: z.output<typeof reviewRowsSchema>, user: User) {
   const files = filesOf(input.files, user.id), { log, att } = rowsOf(input, files);
   if (log.length + att.length === 0) throw new UserError("Nothing to record.");
   const inp = await trackingInputs();
@@ -81,7 +92,7 @@ export const recordIntake = action(reviewRowsSchema, { can: "papers.record" }, a
       files: kept,
     }, { id: user.id, name: user.name ?? user.email ?? null }, files.map((f) => f.name).filter(Boolean).join(", ") || "typed in the review");
   })().catch((e: unknown) => {
-    // the review stays on screen with its rows: Confirm again records them once (the checks above run again)
+    // also a refusal from the recording itself: the rows stay on screen either way
     throw new UserError(`${userMessage(e, "record the papers")} Your rows are still here: press Confirm again.`, "error");
   });
   if (!saved.ok) {
@@ -91,4 +102,4 @@ export const recordIntake = action(reviewRowsSchema, { can: "papers.record" }, a
   revalidatePath("/tracker"); // the Plan Tracker reads the same count
   const { log: nLog, att: nAtt, recording, replaced } = saved;
   return { log: nLog, att: nAtt, recording, replaced };
-}, "record the papers");
+}
