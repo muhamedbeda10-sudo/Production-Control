@@ -1,15 +1,15 @@
 // The tracking engine: every production-tracking number of the app, computed from the inputs (plans, records, attendance,
 // MTR supply, weekly plans, settings) for one report day and shift. Typed app code (H5); it gives exactly the figures of
 // the sheet engine it replaced (the number lock, lib/tracking/numberLock.test.ts).
-import { N, num0, blank, col, eq, isNum, lc, padRow, str, trimS, floor, ceil, fmtInt, sumIf, addTo, type Cell, type Grid } from "./values";
+import { N, num0, blank, col, eq, isNum, lc, padRow, str, trimS, floor, ceil, fmtInt, sumIf, type Cell, type Grid } from "./values";
 import { DWD, eomonth, fmtDM, fmtDMY, monthLabel, monthValue, monthsSort, serialOf, workdayIntl, ymd } from "./dates";
-import { LINE_ORDER, LVP, MBP, MB_PRESS, PLAN, STAGES, STAGES4, STAGE_ORDER, TRACK_START, isWStep, type Line } from "./layout";
+import { LINE_ORDER, LVP, MBP, MB_PRESS, PLAN, STAGES, STAGES4, STAGE_ORDER, isWStep, type Line } from "./layout";
 import { LOG_COLS, inputRecords, listsRows } from "./inputs/tables";
 import { balParse, moKey } from "./inputs/text";
-import { msnBom, mtrFill } from "./mtr";
+import { mtrFill, mtrSupplyOf } from "./mtr";
 import { at3, bomKey, moNo, pinSum, setsOf, txFinish } from "./stages";
 import { bandRows, byName, ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
-import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, TrackInputs, Sums, CutKey, Trio, Route, MtrReview, SetField, PlanOut, CalcNum, PlanLinks, MonthScope, LineFigures, DashBlock, DashRaw, DashMonth, Dash, DayRaw, McRow, WeekMO, WeekMissing } from "./types";
+import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, TrackInputs, Sums, CutKey, Trio, Route, SetField, PlanOut, CalcNum, PlanLinks, MonthScope, LineFigures, DashBlock, DashRaw, DashMonth, Dash, DayRaw, McRow, WeekMO, WeekMissing } from "./types";
 import { logRecordsOf } from "./logRecords";
 import { orderStagesOf } from "./orderStages";
 import { ordersOfPlans } from "./orders";
@@ -47,33 +47,7 @@ function computeAll(inp: TrackInputs) {
   const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, stageIn });
   const { eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, nkMemo, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO } = logRecordsOf({ I, RD, fgTab, inp, lvParts, orders, rdNum, txParts });
   const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift } = cutSumsOf({ RD, doneIn, eff, effBP, pBucketList, pBuckets, rdNum, routeOf, tally });
-
-  // ---------- MTR keys ----------
-  // RULE 3 (Beda's card 07-12 13:52): an MTR supply line counts first on the MOs of its SOI whose BoM = the model written
-  // on the line (MSN#, col D), oldest first, and never on an MO of another BoM of that SOI. An MSN one character away
-  // from exactly one BoM of the SOI is read as that BoM. A line whose MSN matches no BoM of its SOI goes to the SOI's
-  // only BoM, or, when the SOI holds several, to its MOs in order as before. Those lines, and supply over what the MOs of
-  // a BoM need, are listed for review on the MTR tab (mtrRev). Sums are keyed SOI | component | BoM ('' = SOI order).
-  const soiBoms: Record<string, string[]> = {}, bomName: Record<string, string> = {}; // SOI -> the BoMs of its TX MOs (lower case); bomName: as written in the plan
-  orders.forEach(function (o) {
-    if (o.tab !== 'TX' || blank(o.bom)) return;
-    const k = lc(trimS(col(o.row, PLAN.TX.soi))), a = (soiBoms[k] = soiBoms[k] || []); if (a.indexOf(lc(o.bom)) < 0) a.push(lc(o.bom));
-    bomName[lc(o.bom)] = o.bom;
-  });
-  const mtrTo: Sums = {}, mtrBefore: Sums = {}, mtrPre: Sums = {}, mtrPreM: Sums = {}; let mtrMax: number | null = null; const mtrRev: MtrReview[] = []; // mtrPre: supplied before tracking started (part of the opening); mtrPreM: before the report month
-  let REV_FROM: number|null = null; // the review block looks back to the first day of the month before the report month
-  if (rdNum) { const pm = ymd(MS! - 1); REV_FROM = serialOf(pm[0], pm[1], 1); }
-  I.mtr.forEach(function (m) {
-    const A = m.date; if (isNum(A)) mtrMax = mtrMax === null ? A : Math.max(mtrMax, A);
-    if (!isNum(A) || !rdNum) return; // any line in the MTR sheet = delivered, Ready or Done (Beda 05-12 18:43)
-    const part = mtrMap[lc(trimS(m.item))]; if (part === undefined || blank(part)) return;
-    const soi = trimS(m.soi), boms = soiBoms[lc(soi)], mb = msnBom(m.msn, boms), key = soi + '|' + str(part) + '|' + mb.bom;
-    if (A <= RD) addTo(mtrTo, key, m.qty);
-    if (A < RD) addTo(mtrBefore, key, m.qty);
-    if (A < TRACK_START) addTo(mtrPre, key, m.qty);
-    if (A < MS!) addTo(mtrPreM, key, m.qty);
-    if (A <= RD && A >= REV_FROM! && boms && mb.flag && isNum(m.qty)) mtrRev.push({ d: A, soi: soi, msn: trimS(m.msn), part: str(part), q: m.qty, mtr: trimS(m.mtrNo), flag: mb.flag, bom: mb.bom, boms: boms });
-  });
+  const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev } = mtrSupplyOf({ I, MS, RD, mtrMap, orders, rdNum });
   // the supply of one cut (to the report day / before it / before tracking) on the TX Delivery rows: by BoM first, then
   // the lines with no BoM over the SOI's MOs in order; over (optional) collects what did not fit
   // ---------- Calc per row ----------
