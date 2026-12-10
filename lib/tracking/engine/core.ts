@@ -8,15 +8,14 @@ import { LOG_COLS, inputRecords, listsRows } from "./inputs/tables";
 import { balParse, moKey } from "./inputs/text";
 import { msnBom, mtrFill } from "./mtr";
 import { at3, bomKey, moNo, pinSum, setsOf, txFinish } from "./stages";
-import { DET_GID, PCS_GID, SRC_GID } from "./report/links";
 import { bandRows, byName, ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
-import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, TrackInputs, Sums, CutKey, Cuts, SomeCuts, Trio, Route, MtrReview, SetField, PlanOut, CalcNum, PlanLinks, MonthScope, LineFigures, DashBlock, DashRaw, DashMonth, Dash, DayRaw, McRow, WeekMO, WeekMissing } from "./types";
+import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, TrackInputs, Sums, CutKey, Trio, Route, MtrReview, SetField, PlanOut, CalcNum, PlanLinks, MonthScope, LineFigures, DashBlock, DashRaw, DashMonth, Dash, DayRaw, McRow, WeekMO, WeekMissing } from "./types";
 import { logRecordsOf } from "./logRecords";
 import { orderStagesOf } from "./orderStages";
 import { ordersOfPlans } from "./orders";
 import { settingsOf } from "./settings";
 import { piecesDone, dayPieces } from "./partPieces";
-import { recordCuts, moAllocation, dayEffects, notPlaced } from "./placement";
+import { recordCuts, notPlaced, cutSumsOf } from "./placement";
 import { openWork } from "./openWork";
 import { achievementRules } from "./achievement";
 import { piecesReport } from "./report/pieces";
@@ -47,41 +46,7 @@ function computeAll(inp: TrackInputs) {
   const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOfPlans({ inp });
   const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, stageIn });
   const { eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, nkMemo, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO } = logRecordsOf({ I, RD, fgTab, inp, lvParts, orders, rdNum, txParts });
-  // ---------- Sources (Beda 09-12 07:42 + card 'both', D202): every number of the department tables links to its own
-  // block on the Sources tab: a title row (what the number is, how it is counted), then the records behind it (Log rows of
-  // the report day + shift, or the MTR lines for Delivery). The sheet also shows a summary of the block as the cell's note
-  // (Report.gs rsNotes_). Blocks are made while the tables are built (srcLink), the view is read last (srcView).
-  const SRC_R0 = 4, srcRows: Grid = [], srcAt: Record<string, number> = {}, srcEnd: Record<number, number> = {};
-  const SRC_KHEAD = ['Missing: 1 unit', 'Missing: all', 'Units', 'MO', 'kVA', 'FG  ·  BoM', 'Part #', 'Part (KEY)  ·  pcs per unit', 'Loose', 'The next unit still needs', 'Pieces tab'];
-  const SRC_UHEAD = ['Units made', 'MO', 'kVA', 'FG  ·  BoM', 'Part #', 'Part (KEY)  ·  pcs per unit', 'Loose before', 'Cut this shift', 'Used in the units', 'of them older loose', 'Loose after'];
-  const SRC_HEAD = ['Date', 'Shift', 'Machine', 'MO', 'kVA', 'FG  ·  BoM', 'Parts #', 'Part  (KEY = makes the unit)', 'Qty', 'Counted', 'Log row'];
-  const SRC_HOW = 'Units = whole units whose last KEY part was done in this shift (cumulative sets, D106); pcs = KEY-part pieces of this shift not in a whole unit (D198, D200). Rows marked not key do not count.';
-  const SRC_DHEAD = ['Date', 'MTR', 'SOI', 'BoM / MSN', 'MO', 'kVA', 'Item', 'Part code', 'Qty', 'Plan month', ''];
-  const sBefore: Sums = {}, sBeforeM: Sums = {}, sOn: Sums = {}, sOnDay: Sums = {}, sAll: Sums = {}, sLineOn: Sums = {}, pinM: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }, pinB: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} };
-  const pinZ: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} };
-  const { allocZ } = moAllocation({ pinB, pinM, pinZ, routeOf });
-  eff.forEach(function (e) {
-    tally(e, { a: sAll, b: sBefore, m: sBeforeM, o: sOn, d: sOnDay }, pinM, pinB, pinZ);
-    if (isNum(e.date) && rdNum && e.date === RD) addTo(sLineOn, str(e.line) + '|' + str(e.stage) + '|' + str(e.part) + '|' + str(e.shift), e.qty);
-  });
-  // A component the TX bending papers show was certainly cut (Beda's card 08-12 06:29, D152): the bending papers, summed
-  // and placed on the MOs like any stage (cuts b / d / o / a / m), are a floor under Bending and so under Cutting on the
-  // plan (the D136 rule). They are not production of a day: that stays the cutting paper's (D148, RULE 4).
-  const bpS: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }, bpM: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }, bpB: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }, bpZ: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} };
-  effBP.forEach(function (e) { tally(e, bpS, bpM, bpB, bpZ); });
-  // the same report-day sums with part-level work counted as the day's own units (whole-component rows as they are)
-  const sOnE: Sums = {}, sOnDayE: Sums = {}, sLineE: Sums = {}, sLineAllE: Sums = {}, pinME: SomeCuts = { b: pinM.b, d: {}, o: {} }, pinBE: SomeCuts = { b: pinB.b, d: {}, o: {} }, pinZE: SomeCuts = { b: pinZ.b, d: {}, o: {} };
-  const { addE } = dayEffects({ pinBE, pinME, pinZE, sLineAllE, sLineE, sOnDayE, sOnE });
-  if (rdNum) {
-    eff.forEach(function (e) { if (e.row === undefined || e.date !== RD) return; const d = eq(e.shift, 'Day'); addE(e, e.qty, d ? e.qty : 0, d ? 0 : e.qty); });
-    pBucketList.forEach(function (bk) {
-      const b = pBuckets[bk], a = doneIn(b, ''); if (!a) return;
-      addE({ fg: b.fg, stage: b.stage, part: b.part, line: b.line, pinMO: b.pinMO, pinBOM: b.pinBOM }, a, doneIn(b, 'Day'), doneIn(b, 'Night'));
-    });
-  }
-  function lineShift(l: string, s: string, p: string, shift: string) { // report-day units per line/stage/part/shift ; shift '*' = whole day
-    return shift === '*' ? sumIf(sLineAllE, l + '|' + s + '|' + p) : sumIf(sLineE, l + '|' + s + '|' + p + '|' + shift);
-  }
+  const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift } = cutSumsOf({ RD, doneIn, eff, effBP, pBucketList, pBuckets, rdNum, routeOf, tally });
 
   // ---------- MTR keys ----------
   // RULE 3 (Beda's card 07-12 13:52): an MTR supply line counts first on the MOs of its SOI whose BoM = the model written
@@ -627,7 +592,7 @@ function computeAll(inp: TrackInputs) {
   const TF: CalcNum = SHF === 'Day' ? 'todayDayShift' : (SHF === 'Night' ? 'todayNightShift' : 'todayPieces'), SHI = SHF === 'Day' ? [0] : (SHF === 'Night' ? [1] : [0, 1]);
   const { partsProgress, ppMO, qSh, piecesOn, workedToday, pieceWork } = dayPieces({ RD, SHF, SHI, bucketState, calcByKey, dayLoose, doneIn, legName, log, logIJ, logX, orders, get pBucketList() { return pBucketList; }, pBuckets, rdNum });
   const { gapsTab } = gapsReport({ I, RD, SHF, bucketState, get calc() { return calc; }, calcByKey, cutAsBent, fgBom, lists, log, logIJ, orders, rdNum, rollGrp, weekend });
-  const { srcDept, srcDelivery, srcView } = sourcesReport({ I, RD, SHF, SRC_DHEAD, SRC_HEAD, SRC_HOW, SRC_KHEAD, SRC_R0, SRC_UHEAD, bucketState, cumThrough, fgBom, legKey, legName, log, logIJ, logX, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, get pcsGotR() { return piecesGot(); }, pendO, piecesTab, placedRow, ppMO, qSh, rdNum, soiBoms, srcAt, srcEnd, srcRows });
+  const { srcDept, srcDelivery, srcView } = sourcesReport({ I, RD, SHF, bucketState, cumThrough, fgBom, legKey, legName, log, logIJ, logX, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, get pcsGotR() { return piecesGot(); }, pendO, piecesTab, placedRow, ppMO, qSh, rdNum, soiBoms });
   const SHT = SHF ? '  ·  ' + SHF.toUpperCase() + ' SHIFT' : '';
   const { attSection } = attReport({ I, RD, SHF, SHT, lists, rdNum });
   function cell(o: Order, s: Cell, p: Cell, f: CalcNum) { // pieces of one MO / stage / part; '-' when the MO does not need it
@@ -965,4 +930,4 @@ function logDays(inp: { log?: Grid }, today?: number, max?: number) {
   return Object.keys(seen).map(Number).sort(function (a, b) { return b - a; }).slice(0, max || 1e9);
 }
 
-export { computeAll, logDays, monthDash, planMonths, chainCheck, VER, PCS_GID, DET_GID, SRC_GID };
+export { computeAll, logDays, monthDash, planMonths, chainCheck, VER };

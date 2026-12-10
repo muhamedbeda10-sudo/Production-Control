@@ -1,7 +1,7 @@
 // Placement of the Log's records on the MOs (D133, D149): the sums per cut window, the allocation of each FG | stage | part
 // over its MOs (MO pin, then BoM pin, then the FG oldest first), and why a record was not placed (H5 S2).
-import { eq, isNum, str, addTo, lc, type Cell, fmtInt } from "./values";
-import type { Effect, CutKey, Cuts, OrderStage, Sums, SomeCuts, Route, LogExtra, Placed } from "./types";
+import { eq, isNum, str, addTo, lc, type Cell, fmtInt, sumIf } from "./values";
+import type { Effect, CutKey, Cuts, OrderStage, Sums, SomeCuts, Route, LogExtra, Placed, Bucket } from "./types";
 import { bomKey, moNo, pinSum } from "./stages";
 import type { ProductionRecord } from "./inputs/tables";
 
@@ -113,4 +113,46 @@ export function notPlaced(ctx: NotPlacedDeps) {
       : who + (closed ? ' were already finished' : ' need less'))];
   }
   return { notPlacedWhy };
+}
+
+export interface CutSumsOfDeps {
+  RD: number;
+  doneIn: (b: Bucket, shift: string) => number;
+  eff: Effect[];
+  effBP: Effect[];
+  pBucketList: string[];
+  pBuckets: Record<string, Bucket>;
+  rdNum: boolean;
+  routeOf: (bk: string, part: Cell) => Route | null;
+  tally: (e: Effect, S: Cuts, pM: Cuts, pB: Cuts, pZ: Cuts) => void;
+}
+
+export function cutSumsOf(ctx: CutSumsOfDeps) {
+  const { RD, doneIn, eff, effBP, pBucketList, pBuckets, rdNum, routeOf, tally } = ctx;
+  const sBefore: Sums = {}, sBeforeM: Sums = {}, sOn: Sums = {}, sOnDay: Sums = {}, sAll: Sums = {}, sLineOn: Sums = {}, pinM: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }, pinB: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} };
+  const pinZ: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} };
+  const { allocZ } = moAllocation({ pinB, pinM, pinZ, routeOf });
+  eff.forEach(function (e) {
+    tally(e, { a: sAll, b: sBefore, m: sBeforeM, o: sOn, d: sOnDay }, pinM, pinB, pinZ);
+    if (isNum(e.date) && rdNum && e.date === RD) addTo(sLineOn, str(e.line) + '|' + str(e.stage) + '|' + str(e.part) + '|' + str(e.shift), e.qty);
+  });
+  // A component the TX bending papers show was certainly cut (Beda's card 08-12 06:29, D152): the bending papers, summed
+  // and placed on the MOs like any stage (cuts b / d / o / a / m), are a floor under Bending and so under Cutting on the
+  // plan (the D136 rule). They are not production of a day: that stays the cutting paper's (D148, RULE 4).
+  const bpS: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }, bpM: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }, bpB: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }, bpZ: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} };
+  effBP.forEach(function (e) { tally(e, bpS, bpM, bpB, bpZ); });
+  // the same report-day sums with part-level work counted as the day's own units (whole-component rows as they are)
+  const sOnE: Sums = {}, sOnDayE: Sums = {}, sLineE: Sums = {}, sLineAllE: Sums = {}, pinME: SomeCuts = { b: pinM.b, d: {}, o: {} }, pinBE: SomeCuts = { b: pinB.b, d: {}, o: {} }, pinZE: SomeCuts = { b: pinZ.b, d: {}, o: {} };
+  const { addE } = dayEffects({ pinBE, pinME, pinZE, sLineAllE, sLineE, sOnDayE, sOnE });
+  if (rdNum) {
+    eff.forEach(function (e) { if (e.row === undefined || e.date !== RD) return; const d = eq(e.shift, 'Day'); addE(e, e.qty, d ? e.qty : 0, d ? 0 : e.qty); });
+    pBucketList.forEach(function (bk) {
+      const b = pBuckets[bk], a = doneIn(b, ''); if (!a) return;
+      addE({ fg: b.fg, stage: b.stage, part: b.part, line: b.line, pinMO: b.pinMO, pinBOM: b.pinBOM }, a, doneIn(b, 'Day'), doneIn(b, 'Night'));
+    });
+  }
+  function lineShift(l: string, s: string, p: string, shift: string) { // report-day units per line/stage/part/shift ; shift '*' = whole day
+    return shift === '*' ? sumIf(sLineAllE, l + '|' + s + '|' + p) : sumIf(sLineE, l + '|' + s + '|' + p + '|' + shift);
+  }
+  return { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift };
 }

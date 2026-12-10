@@ -9,16 +9,18 @@ import { SRC_GID, linkAt } from "./links";
 import type { Bucket, BucketState, OrderStage, LogExtra, Order, PartsMap, Placed, PcsGot, PiecesView, PartsProgress } from "../types";
 import type { InputRecords, ProductionRecord } from "../inputs/tables";
 
+// The Sources tab's layout: the first row of its blocks, the headers of its record tables, how units are counted.
+export const SRC_R0 = 4; // the first sheet row of the Sources tab's blocks
+export const SRC_KHEAD = ['Missing: 1 unit', 'Missing: all', 'Units', 'MO', 'kVA', 'FG  ·  BoM', 'Part #', 'Part (KEY)  ·  pcs per unit', 'Loose', 'The next unit still needs', 'Pieces tab'];
+export const SRC_UHEAD = ['Units made', 'MO', 'kVA', 'FG  ·  BoM', 'Part #', 'Part (KEY)  ·  pcs per unit', 'Loose before', 'Cut this shift', 'Used in the units', 'of them older loose', 'Loose after'];
+export const SRC_HEAD = ['Date', 'Shift', 'Machine', 'MO', 'kVA', 'FG  ·  BoM', 'Parts #', 'Part  (KEY = makes the unit)', 'Qty', 'Counted', 'Log row'];
+export const SRC_HOW = 'Units = whole units whose last KEY part was done in this shift (cumulative sets, D106); pcs = KEY-part pieces of this shift not in a whole unit (D198, D200). Rows marked not key do not count.';
+export const SRC_DHEAD = ['Date', 'MTR', 'SOI', 'BoM / MSN', 'MO', 'kVA', 'Item', 'Part code', 'Qty', 'Plan month', ''];
+
 export interface SourcesDeps {
   I: InputRecords;
   RD: number;
   SHF: "" | "Night" | "Day";
-  SRC_DHEAD: string[];
-  SRC_HEAD: string[];
-  SRC_HOW: string;
-  SRC_KHEAD: string[];
-  SRC_R0: number;
-  SRC_UHEAD: string[];
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
   cumThrough: (b: Bucket, maxSlot: number) => Record<string, number>;
   fgBom: (o: Order) => string;
@@ -41,13 +43,15 @@ export interface SourcesDeps {
   qSh: (q: number[]) => number;
   rdNum: boolean;
   soiBoms: Record<string, string[]>;
-  srcAt: Record<string, number>;
-  srcEnd: Record<number, number>;
-  srcRows: Grid;
 }
 
 export function sourcesReport(ctx: SourcesDeps) {
-  const { I, RD, SHF, SRC_DHEAD, SRC_HEAD, SRC_HOW, SRC_KHEAD, SRC_R0, SRC_UHEAD, bucketState, cumThrough, fgBom, legKey, legName, log, logIJ, logX, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, pendO, piecesTab, placedRow, ppMO, qSh, rdNum, soiBoms, srcAt, srcEnd, srcRows } = ctx;
+  const { I, RD, SHF, bucketState, cumThrough, fgBom, legKey, legName, log, logIJ, logX, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, pendO, piecesTab, placedRow, ppMO, qSh, rdNum, soiBoms } = ctx;
+  // ---------- Sources (Beda 09-12 07:42 + card 'both', D202): every number of the department tables links to its own
+  // block on the Sources tab: a title row (what the number is, how it is counted), then the records behind it (Log rows of
+  // the report day + shift, or the MTR lines for Delivery). The sheet also shows a summary of the block as the cell's note
+  // (Report.gs rsNotes_). Blocks are made while the tables are built (srcLink), the view is read last (srcView).
+  const srcRows: Grid = [], srcAt: Record<string, number> = {}, srcEnd: Record<number, number> = {};
 
   function srcMOs(i: number) { // the MOs a Log row went to, with their kVA
     const g = placedRow[i], os: Order[] = [];
