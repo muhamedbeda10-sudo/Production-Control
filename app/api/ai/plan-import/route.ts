@@ -7,13 +7,13 @@ import { planImportContext, readPlanWorkbook, runPlanImport } from "@/lib/server
 import { priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { AI_DENY_TEXT, costUsd, type AiTokens } from "@/lib/domain/ai";
 import {
-  PLAN_IMPORT_FORMAT, PLAN_IMPORT_MAX_BYTES, PLAN_IMPORT_MODEL, PLAN_KINDS, PLAN_KIND_LABEL, checkPlanTurns, planImportPrompt, planKindPerm,
+  PLAN_IMPORT_FORMAT, PLAN_IMPORT_MAX_BYTES, PLAN_IMPORT_MODEL, PLAN_IMPORT_PERM, PLAN_KIND_LABEL, checkPlanTurns, planImportPrompt,
   planReadFailure, planReadOutput, resolvePlanRead, workbookDigest,
 } from "@/lib/domain/planImport";
 
-// The plan import's AI read (on the Orders Registry): the Excel file and the conversation so
-// far go to Claude, which says which plan the file is and asks what it cannot
-// tell. When nothing is open, the import is run as a DRY RUN through the
+// The weekly plan import's AI read (on the Orders Registry's Weekly view): the Excel file and the
+// conversation so far go to Claude, which says whether the file is the weekly plan and asks what it
+// cannot tell. When nothing is open, the import is run as a DRY RUN through the
 // app's own importer and its report comes back — nothing is written here; the
 // page's Import button does that (app/orders/importActions.ts). The assistant's
 // access and caps hold, and the read is counted on the person (AiUsage).
@@ -30,8 +30,8 @@ export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return fail(401, "You are not logged in — refresh the page.");
   if (!aiImportsOn()) return fail(403, AI_IMPORTS_OFF);
-  // the import page is the admins'; each kind of plan then needs its own import key
-  if (!user.isAdmin || !PLAN_KINDS.some((k) => hasPerm(user, planKindPerm(k)))) return fail(403, "You may not import plans — ask the owner for the import key.");
+  // the import is the admins', under the plans.import key
+  if (!user.isAdmin || !hasPerm(user, PLAN_IMPORT_PERM)) return fail(403, "You may not import plans — ask the owner for the import key.");
 
   let file: File, turnsRaw: unknown, again: boolean;
   try {
@@ -99,7 +99,7 @@ export async function POST(request: Request) {
     const reply = JSON.stringify(read);
     const { params, questions } = resolvePlanRead(read, book.sheetNames, ctx.todayISO);
     if (!params) return Response.json({ reply, understood: read.understood, questions, params: null, outcome: null, costUsd: cost });
-    if (!hasPerm(user, planKindPerm(params.kind))) {
+    if (!hasPerm(user, PLAN_IMPORT_PERM)) {
       return Response.json({ reply, understood: read.understood, questions: [], params, outcome: null, denied: `You may not import the ${PLAN_KIND_LABEL[params.kind]} — ask the owner for its import key.`, costUsd: cost });
     }
     // the dry run: what the import would do, through the importer itself

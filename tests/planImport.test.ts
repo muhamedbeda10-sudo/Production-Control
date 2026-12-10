@@ -13,13 +13,11 @@ const h = vi.hoisted(() => {
     prisma: {
       aiUsage: { create: fn(), update: fn() },
       plan: { findMany: fn() },
-      masterOrder: { groupBy: fn() },
       importFile: { findMany: fn(), create: fn(), update: fn() },
     },
     me: fn(),
     aiStatus: fn(),
     create: fn(),
-    importMonthlyPlan: fn(),
     importWeeklyPlan: fn(),
   };
 });
@@ -28,7 +26,6 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, hasPerm: (u: { isAdmin: boolean; perms: string[] }, k: string) => u.perms.includes(k) }));
 vi.mock("@/lib/server/ai/access", () => ({ aiStatusFor: h.aiStatus, apiKeyOf: () => "sk-test" }));
-vi.mock("@/lib/server/importMonthly", () => ({ importMonthlyPlan: h.importMonthlyPlan }));
 vi.mock("@/lib/server/import", () => ({ importWeeklyPlan: h.importWeeklyPlan }));
 vi.mock("@anthropic-ai/sdk", () => {
   class APIError extends Error { status?: number }
@@ -52,7 +49,7 @@ function workbook(): File {
 const reply = (o: Record<string, unknown>) => ({
   stop_reason: "end_turn",
   usage: { input_tokens: 100, output_tokens: 20 },
-  content: [{ type: "text", text: JSON.stringify({ kind: "weekly_tr", sheet: "week-29", month: "", planNo: 29, startDate: "2026-11-28", understood: "خطة أسبوعية رقم 29", questions: [], ...o }) }],
+  content: [{ type: "text", text: JSON.stringify({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28", understood: "خطة أسبوعية رقم 29", questions: [], ...o }) }],
 });
 const request = (turns: unknown[] = [], extra: Record<string, string> = {}) => {
   const fd = new FormData();
@@ -61,7 +58,7 @@ const request = (turns: unknown[] = [], extra: Record<string, string> = {}) => {
   for (const [k, v] of Object.entries(extra)) fd.set(k, v);
   return new Request("http://x/api/ai/plan-import", { method: "POST", body: fd });
 };
-const ADMIN = { id: 1, name: "Beda", isAdmin: true, perms: ["plans.import", "lv.import"] };
+const ADMIN = { id: 1, name: "Beda", isAdmin: true, perms: ["plans.import"] };
 /** An earlier import of this very file (whatever hash is asked for). */
 const importedBefore = () =>
   h.prisma.importFile.findMany.mockImplementation(async (q: { where: { sha256: { in: string[] } } }) => [
@@ -76,7 +73,6 @@ beforeEach(() => {
   h.prisma.aiUsage.create.mockResolvedValue({ id: 7 });
   h.prisma.aiUsage.update.mockResolvedValue({});
   h.prisma.plan.findMany.mockResolvedValue([{ planNo: 28, startDate: new Date("2026-11-21T00:00:00Z") }]);
-  h.prisma.masterOrder.groupBy.mockResolvedValue([{ line: "TR", sheetMonth: "November 2026" }]);
   h.importWeeklyPlan.mockResolvedValue({ ok: true, preview: true, planNo: 29, orderCount: 1, scheduleCount: 0 });
   h.prisma.importFile.findMany.mockResolvedValue([]);
   h.prisma.importFile.create.mockResolvedValue({ id: 9 });
@@ -118,11 +114,11 @@ describe("the AI read (route)", () => {
     expect(h.create.mock.calls[0][0].messages.slice(1)).toEqual([{ role: "assistant", content: "{}" }, { role: "user", content: "دي خطة 29 وبتبدأ 28/11" }]);
   });
 
-  it("runs no dry run of a plan the person may not import", async () => {
+  it("reads nothing for someone without the plans.import key (a line's monthly import key is not it)", async () => {
     h.me.mockResolvedValue({ ...ADMIN, perms: ["lv.import"] });
     h.create.mockResolvedValue(reply({}));
-    const body = await (await POST(request())).json();
-    expect(body.denied).toContain("may not import");
+    expect((await POST(request())).status).toBe(403);
+    expect(h.create).not.toHaveBeenCalled();
     expect(h.importWeeklyPlan).not.toHaveBeenCalled();
   });
 
@@ -200,19 +196,13 @@ describe("the import (action)", () => {
     expect(h.prisma.importFile.create).not.toHaveBeenCalled();
   });
 
-  it("refuses parameters the checks do not hold, and a kind without its key", async () => {
+  it("refuses parameters the checks do not hold, a monthly plan (it comes in on the Plan Tracker), and someone without the key", async () => {
     expect(await runPlanImportAction(form({ kind: "weekly_tr", sheet: "week-29", planNo: -3, startDate: "2026-11-28" }))).toMatchObject({ kind: "error" });
-    h.me.mockResolvedValue({ ...ADMIN, perms: ["plans.import"] });
-    expect(await runPlanImportAction(form({ kind: "monthly_lv_panels", sheet: "week-29", month: "2026-12" }))).toEqual({ kind: "error", error: expect.stringContaining("may not import") });
+    expect(await runPlanImportAction(form({ kind: "monthly_lv_panels", sheet: "week-29", month: "2026-12" }))).toEqual({ kind: "error", error: expect.stringContaining("Plan Tracker") });
+    h.me.mockResolvedValue({ ...ADMIN, perms: ["lv.import"] });
+    expect(await runPlanImportAction(form({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" }))).toEqual({ kind: "error", error: expect.stringContaining("may not import") });
     h.me.mockResolvedValue({ ...ADMIN, isAdmin: false });
     expect(await runPlanImportAction(form({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" }))).toMatchObject({ kind: "error" });
     expect(h.importWeeklyPlan).not.toHaveBeenCalled();
-    expect(h.importMonthlyPlan).not.toHaveBeenCalled();
-  });
-
-  it("passes a monthly plan's line, plan, month, sheet and the take-out choice to the importer", async () => {
-    h.importMonthlyPlan.mockResolvedValue({ ok: true, preview: true, added: 0 });
-    await runPlanImportAction(form({ kind: "monthly_lv_mb", sheet: "week-29", month: "2026-12" }, { preview: "on", missing: "takeOut" }));
-    expect(h.importMonthlyPlan).toHaveBeenCalledWith(expect.any(ArrayBuffer), "December 2026", true, "LV", "MB", { keepMissing: false, sheet: "week-29" });
   });
 });

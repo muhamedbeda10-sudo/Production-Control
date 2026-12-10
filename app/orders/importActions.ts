@@ -4,13 +4,13 @@ import { getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { readPlanWorkbook, runPlanImport, type PlanImportOutcome } from "@/lib/server/planImport";
 import { userMessage } from "@/lib/server/errors";
 import { factoryDayISO } from "@/lib/domain/dates";
-import { PLAN_IMPORT_MAX_BYTES, PLAN_KIND_LABEL, checkPlanParams, planKindLine, planKindPerm, planParamsWords } from "@/lib/domain/planImport";
+import { PLAN_IMPORT_MAX_BYTES, PLAN_IMPORT_PERM, PLAN_KIND_LABEL, checkPlanParams, planParamsWords } from "@/lib/domain/planImport";
 import { noteImport, priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { priorWords, type PriorImport } from "@/lib/domain/importGuard";
 
-/** The plan import itself (on the Orders Registry): the file and the parameters the AI read settled, run through the app's own
- *  importer — a dry run when `preview` is on (the page re-checks a choice with it), for real otherwise. The
- *  parameters are held to the same checks whoever sent them, and the kind of plan to its own import key.
+/** The weekly plan's import itself (on the Orders Registry): the file and the parameters the AI read settled, run through the
+ *  app's own importer — a dry run when `preview` is on (the page re-checks a choice with it), for real otherwise. The
+ *  parameters are held to the same checks whoever sent them, and to the plans.import key.
  *  A file already imported (the same bytes, by their SHA-256 — ImportFile) is imported for real again only
  *  when that was chosen (`again`): a plan re-imported replaces what was changed in the app since. Every real
  *  import is kept with the file's hash, so the file picked again says who imported it and when. */
@@ -34,21 +34,19 @@ export async function runPlanImportAction(formData: FormData): Promise<PlanImpor
     const checked = checkPlanParams((raw ?? {}) as Record<string, unknown>, book.sheetNames, factoryDayISO(new Date()));
     if ("problems" in checked) return { kind: "error", error: checked.problems.join(" ") };
     const params = checked.params;
-    if (!hasPerm(user, planKindPerm(params.kind))) return { kind: "error", error: `You may not import the ${PLAN_KIND_LABEL[params.kind]} — ask the owner for its import key.` };
-    // "add and update only" unless taking the month's other orders out is chosen on purpose
-    const keepMissing = String(formData.get("missing") ?? "keep") !== "takeOut";
+    if (!hasPerm(user, PLAN_IMPORT_PERM)) return { kind: "error", error: `You may not import the ${PLAN_KIND_LABEL[params.kind]} — ask the owner for its import key.` };
     const preview = formData.get("preview") === "on";
-    if (preview) return await runPlanImport(buffer, params, { preview, keepMissing });
+    if (preview) return await runPlanImport(buffer, params, { preview });
     const sha256 = sha256Hex(buffer);
     const prior = (await priorImports("plan", [sha256])).get(sha256) ?? [];
     if (prior.length > 0 && formData.get("again") !== "on") {
       return { kind: "error", error: `This file was already imported (${priorWords(prior[0])}) — press Start over, pick it again and choose to import it again if it really must go in once more.` };
     }
-    const outcome = await runPlanImport(buffer, params, { preview, keepMissing });
+    const outcome = await runPlanImport(buffer, params, { preview });
     if (outcome.result.ok) {
-      const lines = outcome.kind === "weekly" ? outcome.result.orderCount ?? 0 : (outcome.result.added ?? 0) + (outcome.result.existing ?? 0);
+      const lines = outcome.result.orderCount ?? 0;
       await noteImport({
-        kind: "plan", file: { sha256, name: file.name.slice(0, 200), size: file.size, importId: null }, own: [], line: planKindLine(params.kind).line,
+        kind: "plan", file: { sha256, name: file.name.slice(0, 200), size: file.size, importId: null }, own: [], line: "TR",
         about: planParamsWords(params), lines, again: prior.length > 0, user,
       });
     }

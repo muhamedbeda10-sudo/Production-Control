@@ -2,19 +2,16 @@ import "server-only";
 import * as XLSX from "xlsx";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { importMonthlyPlan, type MonthlyImportResult } from "@/lib/server/importMonthly";
 import { importWeeklyPlan, type ImportResult } from "@/lib/server/import";
-import { parseMonthlyPlan } from "@/lib/domain/importMonthly";
 import { parseWeeklyPlan } from "@/lib/domain/importPlan";
-import { factoryDayISO, monthLabelFromInput, monthLabelSortKey, parseISODate, toISODate } from "@/lib/domain/dates";
-import { planKindLine, type PlanImportContext, type PlanImportParams, type SheetDigestIn } from "@/lib/domain/planImport";
-import type { ProductLine } from "@/lib/domain/lines";
+import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
+import type { PlanImportContext, PlanImportParams, SheetDigestIn } from "@/lib/domain/planImport";
 
-// The plan import's server side (on the Orders Registry): the workbook read for the AI (its
-// sheets from A1 and what the app's own parsers make of each), what the AI is
-// told of the plans already in, and the import itself — the monthly or the
-// weekly importer as it always was, a dry run first, the event and the
-// screens' refresh once it is for real.
+// The plan import's server side (on the Orders Registry's Weekly view): the workbook read for the AI
+// (its sheets from A1 and what the weekly parser makes of each), what the AI is
+// told of the plans already in, and the import itself — the weekly importer, a
+// dry run first, the screens' refresh once it is for real. The monthly plans
+// come in on the Plan Tracker (app/tracker/planUploadActions.ts).
 
 /** A sheet's cells from A1 — the importers' own reading, so a row number is the sheet's. */
 export function gridOf(ws: XLSX.WorkSheet): unknown[][] {
@@ -52,61 +49,32 @@ export function readPlanWorkbook(buffer: ArrayBuffer): { sheetNames: string[]; s
     return {
       name,
       grid: gridOf(dated.Sheets[name]),
-      signals: {
-        monthlyTrRows: countSafe(() => parseMonthlyPlan(grid, "TR").rows.length),
-        monthlyLvRows: countSafe(() => parseMonthlyPlan(grid, "LV").rows.length),
-        weeklyRows: countSafe(() => parseWeeklyPlan(grid).orders.length),
-      },
+      signals: { weeklyRows: countSafe(() => parseWeeklyPlan(grid).orders.length) },
     };
   });
   return { sheetNames: raw.SheetNames, sheets };
 }
 
-/** What the AI is told of the plans already in: the weekly plans and each line's months, newest first. */
+/** What the AI is told of the plans already in: the weekly plans, newest first. */
 export async function planImportContext(now = new Date()): Promise<PlanImportContext> {
-  const [plans, months] = await Promise.all([
-    prisma.plan.findMany({ orderBy: { planNo: "desc" }, take: 8, select: { planNo: true, startDate: true } }),
-    prisma.masterOrder.groupBy({ by: ["line", "sheetMonth"] }),
-  ]);
-  const byLine: Record<ProductLine, string[]> = { TR: [], LV: [] };
-  for (const m of months) {
-    const line = m.line === "LV" ? "LV" : "TR";
-    if (m.sheetMonth && monthLabelSortKey(m.sheetMonth) > 0) byLine[line].push(m.sheetMonth);
-  }
-  for (const l of ["TR", "LV"] as const) byLine[l].sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a));
+  const plans = await prisma.plan.findMany({ orderBy: { planNo: "desc" }, take: 8, select: { planNo: true, startDate: true } });
   return {
     todayISO: factoryDayISO(now),
     weeklyPlans: plans.map((p) => ({ planNo: p.planNo, startISO: toISODate(p.startDate) })),
-    months: byLine,
   };
 }
 
-export type PlanImportOutcome =
-  | { kind: "monthly"; result: MonthlyImportResult }
-  | { kind: "weekly"; result: ImportResult };
+export type PlanImportOutcome = { kind: "weekly"; result: ImportResult };
 
-const SCREENS = ["/orders", "/tracker", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting", "/trace", "/"];
+const SCREENS = ["/orders", "/tracker", "/trace", "/"];
 
-/** Run the import the parameters say — a dry run when `preview` — through the app's own importers. A real one
- *  raises the usual events and refreshes the screens. `keepMissing` (monthly only): leave the month's orders the
- *  sheet does not list as they are — the default; false takes them out. */
-export async function runPlanImport(buffer: ArrayBuffer, p: PlanImportParams, o: { preview: boolean; keepMissing?: boolean }): Promise<PlanImportOutcome> {
-  if (p.kind === "weekly_tr") {
-    const start = parseISODate(p.startDate);
-    if (!start) return { kind: "weekly", result: { ok: false, error: "The plan's first day is not a real date." } };
-    const result = await importWeeklyPlan(buffer, p.planNo, start, p.sheet, o.preview);
-    if (result.ok && !o.preview) {
-      for (const s of SCREENS) revalidatePath(s);
-    }
-    return { kind: "weekly", result };
-  }
-
-  const label = monthLabelFromInput(p.month);
-  if (!label) return { kind: "monthly", result: { ok: false, error: "The plan's month is not a real month." } };
-  const { line, family } = planKindLine(p.kind);
-  const result = await importMonthlyPlan(buffer, label, o.preview, line, family, { keepMissing: o.keepMissing !== false, sheet: p.sheet });
+/** Run the weekly import — a dry run when `preview` — through the app's own importer. A real one refreshes the screens. */
+export async function runPlanImport(buffer: ArrayBuffer, p: PlanImportParams, o: { preview: boolean }): Promise<PlanImportOutcome> {
+  const start = parseISODate(p.startDate);
+  if (!start) return { kind: "weekly", result: { ok: false, error: "The plan's first day is not a real date." } };
+  const result = await importWeeklyPlan(buffer, p.planNo, start, p.sheet, o.preview);
   if (result.ok && !o.preview) {
     for (const s of SCREENS) revalidatePath(s);
   }
-  return { kind: "monthly", result };
+  return { kind: "weekly", result };
 }
