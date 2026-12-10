@@ -28,7 +28,6 @@ type Change =
   | { kind: "restore"; ids: number[]; what: string };
 
 const SHIFT_OPTIONS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
-/** The day summary's lines: the attendance's two (the panels and the meter boxes share one paper, ADR 0026). */
 /** A line pick's name: the attendance of LV and MB is shared, so either shows it. */
 const lineTitle = (l: ProductLine) => (l === "TR" ? LINE_LABEL[l] : `${LINE_LABEL[l]} (attendance shared by LV and MB)`);
 const timeOf = (iso: string | null) => (iso ? formatDateTime(iso) : "");
