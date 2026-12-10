@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const gate = await requireCan("papers.record");
   if (!gate.ok) return deniedResponse(gate);
   const body = (await req.json().catch(() => null)) as Parameters<typeof duplicateChecks>[0] | null;
-  if (!body || typeof body !== "object") return Response.json({ error: "Not a review." }, { status: 400 });
+  if (!body || !Array.isArray(body.log) || !Array.isArray(body.att) || !Array.isArray(body.files)) return Response.json({ error: "Not a review." }, { status: 400 });
   const [flags, stages] = await Promise.all([duplicateChecks(body), stageChecks(body.log)]);
   return Response.json({ flags, stages }, { headers: { "cache-control": "private, no-store" } });
 }
