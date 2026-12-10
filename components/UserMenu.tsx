@@ -10,6 +10,7 @@ import { InstallApp } from "@/components/InstallApp";
 import { AVATAR_PX, avatarColor, initials } from "@/lib/domain/avatar";
 import { signOut, signOutEverywhere } from "@/lib/signOut";
 import { removeAvatar, setAvatar } from "@/app/profile/actions";
+import type { Result } from "@/lib/domain/result";
 
 // The account's round button at the end of the bar: the person's photo, or
 // their initials until they add one. It opens the account menu — who is
@@ -68,13 +69,13 @@ export function UserMenu({ user }: {
   const fileRef = useRef<HTMLInputElement>(null);
   const [confirm, confirmDialog] = useConfirm();
 
-  const run = (work: () => Promise<{ ok: boolean; error?: string }>) => {
+  const run = (work: () => Promise<Result<void>>) => {
     setErr("");
     start(async () => {
       try {
         const res = await work();
         if (res.ok) router.refresh();
-        else setErr(res.error ?? "Failed.");
+        else setErr(res.error);
       } catch (e) {
         setErr(e instanceof Error ? e.message : "Failed.");
       }
@@ -123,7 +124,7 @@ export function UserMenu({ user }: {
             {pending ? "Saving…" : user.avatarUrl ? "Change photo" : "Add your photo"}
           </button>
           {user.avatarUrl && (
-            <button type="button" role="menuitem" className={`menu-row tone-8`} disabled={pending} onClick={() => run(removeAvatar)}>
+            <button type="button" role="menuitem" className={`menu-row tone-8`} disabled={pending} onClick={() => run(() => removeAvatar())}>
               <span className="tone-tile tone-tile-sm" aria-hidden><Trash2 size={15} /></span>
               Remove photo
             </button>

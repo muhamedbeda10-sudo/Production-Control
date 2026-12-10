@@ -7,6 +7,7 @@ import { useUnsaved } from "@/components/useUnsaved";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import type { EngineAttRow } from "@/lib/tracking/oldTracker";
 import type { AttFigures } from "@/lib/tracking/intake";
+import { TableFrame } from "@/components/DataTable";
 
 // One shift's attendance typed by hand (Beda 09-12 18:01: manual and Read papers both), in the old attendance table's
 // look: the sheet's departments, Present / Absent / Overtime per department, saved into the same count the papers go
@@ -65,15 +66,15 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg
         rows: toSave.map((r) => ({ date: dayISO, shift, dept: r.dept, present: num(drafts[r.dept].present), absent: num(drafts[r.dept].absent), overtime: num(drafts[r.dept].overtime), was: was(r.dept) })),
       }).catch(() => ({ ok: false as const, error: "The save did not reach the server: check the connection, then Save again (your figures are still here)." }));
       if (!res.ok) { setMsg({ ok: false, text: res.error }); return; }
-      const saved = res.added + res.changed;
-      setMsg({ ok: true, text: [saved ? `${saved} department${saved === 1 ? "" : "s"} saved` : "", res.cleared ? `${res.cleared} cleared` : ""].filter(Boolean).join(", ") + " — the report counts it now." });
+      const saved = res.data.added + res.data.changed;
+      setMsg({ ok: true, text: [saved ? `${saved} department${saved === 1 ? "" : "s"} saved` : "", res.data.cleared ? `${res.data.cleared} cleared` : ""].filter(Boolean).join(", ") + " — the report counts it now." });
     });
   }
 
   return (
     <div className="space-y-4">
       {groups.map(({ line, rows }) => (
-        <section key={line} className="overflow-x-auto rounded-lg border">
+        <TableFrame card key={line} density="own" enlarge={false}>
           <table className="w-full min-w-[640px] border-collapse text-sm">
             <caption className="bg-surface-2 px-3 py-2 text-left font-bold">{line === "TR" ? "Transformers" : "LV panels & meter boxes"} · {shift} shift</caption>
             <thead className="bg-brand-fill text-xs text-white">
@@ -117,7 +118,7 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg
               })}
             </tbody>
           </table>
-        </section>
+        </TableFrame>
       ))}
       <div className="flex flex-wrap items-center justify-end gap-3 no-print">
         <span role="status" className={`text-xs ${msg ? (msg.ok ? "font-semibold text-ok-fg" : "font-semibold text-bad-fg") : "text-muted"}`}>

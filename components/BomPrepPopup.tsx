@@ -69,9 +69,9 @@ export function BomPrepModal({ line, bom, readOnly = false, onClose }: { line: P
 
   useEffect(() => {
     let live = true;
-    bomPrepHistoryAction(line, bom).then((r) => {
+    bomPrepHistoryAction({ line, bom }).then((r) => {
       if (!live) return;
-      if (r.ok) { setData({ history: r.history, canMark: r.canMark }); setError(""); } else setError(r.error);
+      if (r.ok) { setData(r.data); setError(""); } else setError(r.error);
     }).catch(() => live && setError("Could not read the BOM's drawing & nesting — try again."));
     return () => { live = false; };
   }, [line, bom, tick]);
@@ -91,7 +91,7 @@ export function BomPrepModal({ line, bom, readOnly = false, onClose }: { line: P
       const r = await setBomPrepAction({ line, bom, state, dateISO, note: note.trim() || null }).catch(() => ({ ok: false as const, error: "Could not save — try again." }));
       if (!r.ok) { setMsg({ ok: false, text: r.error }); return; }
       changed.current = true;
-      setMsg({ ok: true, text: `Marked: ${prepStepWords(now, r.mark.state)}.` });
+      setMsg({ ok: true, text: `Marked: ${prepStepWords(now, r.data.state)}.` });
       setState("");
       setNote("");
       setDateISO(todayISO);

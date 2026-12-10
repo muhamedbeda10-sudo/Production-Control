@@ -7,7 +7,8 @@ One rule, one place; screens only show. Each layer imports only the layers below
 | `lib/tracking/engine` | every figure, status, due, delay, placement, attendance count | itself only, and the pure rules moved to `lib/domain/rules/` (which import nothing: `meterBoxPieces.ts`, #276; `calendar.ts`, the one epoch and month names, #287) |
 | `lib/domain` | pure rules and registries: `dates.ts`, `lines.ts`, `meterBox.ts`, `permissions.ts`, `access.ts`, `format.ts`, `fieldNames.ts`, `mo.ts`, `terms.ts` | `lib/domain` only; never `lib/server`, Prisma or the engine |
 | `lib/tracking` (feeds) | reshape `out.result` for one screen; sums and filters only | the engine (by name), `lib/domain` |
-| `lib/server` | database (`lib/db.ts`), files, guards, locks, transactions | everything above |
+| `lib/schemas` | the zod schemas of the server actions' inputs (ADR 0035) | `lib/domain`, `lib/tracking` (its pure checks and types), zod |
+| `lib/server` | database (`lib/db.ts`), files, guards, locks, transactions; `action()` builds every server action | everything above |
 | `app`, `components` | display and input | server actions, feeds, `lib/domain`; never Prisma, `lib/db` or engine values (engine types are fine) |
 
 ## Rules

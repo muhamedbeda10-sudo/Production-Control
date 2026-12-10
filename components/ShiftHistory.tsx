@@ -134,7 +134,7 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
           <button type="button" className="btn btn-danger btn-sm" disabled={pending || !canDelete || !selected.length} onClick={() => remove(selected)}><Trash2 size={14} aria-hidden />{pending ? "Deleting…" : `Delete selected (${selected.length})`}</button>
         </div>
       </div>
-      <TableFrame className="rounded-xl border" sheet={sheet}>
+      <TableFrame card sheet={sheet}>
         <table className="table-cards w-full text-sm border-collapse" aria-label="Recorded shift days table">
           <thead><tr><th scope="col" className="px-3 w-10 no-print"><input type="checkbox" aria-label="Select all days on this page" checked={!!pageRows.length && selectedOnPage === pageRows.length} ref={(el) => { if (el) el.indeterminate = selectedOnPage > 0 && selectedOnPage < pageRows.length; }} disabled={pending || !canDelete || !pageRows.length} onChange={togglePage} /></th><Th label="Date" col="date" /><Th label="Day" col="day" num hint="Present on the day shift." /><Th label="Night" col="night" num hint="Present on the night shift." /><Th label="Absent" col="absent" num /><Th label="Man-hours" col="hours" num /><Th label="Stops" col="stops" num hint="Machine stop records in this scope." /><Th label="Actions" className="no-print" /></tr></thead>
           <tbody>

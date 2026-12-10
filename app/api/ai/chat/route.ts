@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
+import { NOT_SIGNED_IN } from "@/lib/domain/result";
 import { aiStatusFor, apiKeyOf, getAiSettings } from "@/lib/server/ai/access";
 import { ask, questionMessages, type AiMessageParam } from "@/lib/server/ai/agent";
 import { unreportedActions } from "@/lib/server/ai/actions";
@@ -43,7 +44,7 @@ const fail = (status: number, error: string) => Response.json({ error }, { statu
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
-  if (!user) return fail(401, "You are not logged in — refresh the page.");
+  if (!user) return fail(401, NOT_SIGNED_IN);
 
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "The request is too large.");
   let body: { conversationId?: unknown; question?: unknown; page?: unknown };

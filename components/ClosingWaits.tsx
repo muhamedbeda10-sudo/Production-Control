@@ -14,6 +14,7 @@ import { closingKey, type ClosingWait } from "@/lib/tracking/closingFeed";
 import { addFromPlanTracker } from "@/app/closeout/actions";
 import { formatDate, formatQty } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
+import { TableFrame } from "@/components/DataTable";
 
 const FINISHED: Record<ClosingWait["line"], string> = { TR: "Delivered (MTR)", LV: "Done (painted)", MB: "Done (painted)" };
 
@@ -56,7 +57,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
           </button>
         )}
         {waits.length > 0 && (
-          <div className="overflow-x-auto">
+          <TableFrame enlarge={false}>
             <table className="w-full text-sm border-collapse whitespace-nowrap">
               <thead>
                 <tr className="text-xs text-muted">
@@ -95,7 +96,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableFrame>
         )}
       </div>
     </details>

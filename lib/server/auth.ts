@@ -9,6 +9,7 @@ import type { User } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { canSeePath, hiddenWithKeys, noAccessHref } from "@/lib/domain/tabs";
 import { PRODUCT_LINES, hrefWithLine, type ProductLine } from "@/lib/domain/lines";
+import { NOT_SIGNED_IN } from "@/lib/domain/result";
 
 const SESSION_COOKIE = "atc_session";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -137,7 +138,7 @@ export function hasPerm(user: User, perm: string): boolean {
 
 // ---- guards for server actions: return an error string or null when allowed ----
 
-const NOT_LOGGED_IN = "You are not logged in — refresh the page.";
+const NOT_LOGGED_IN = NOT_SIGNED_IN;
 const NO_PERMISSION = "You do not have permission for this action — ask the admin.";
 
 export async function requirePerm(perm: string): Promise<{ user?: User; error?: string }> {

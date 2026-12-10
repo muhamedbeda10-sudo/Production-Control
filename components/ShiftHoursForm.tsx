@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveShiftHours } from "@/app/admin/settings/actions";
 import { Clock } from "lucide-react";
+import { FormError } from "@/components/primitives";
+import { fieldError, type Failed } from "@/lib/domain/result";
 
 // The hours the plant's shifts are worth. Every man-hour the app counts is
 // measured with these — the shift log's day, a machine's crew — so they live
@@ -19,7 +21,8 @@ export function ShiftHoursForm({ short, long, overtime, nightOvertime = 3, compa
   const router = useRouter();
   const [v, setV] = useState({ shiftShortH: String(short), shiftLongH: String(long), overtimeH: String(overtime), nightOvertimeH: String(nightOvertime) });
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [refused, setRefused] = useState<Failed | null>(null);
   const dirty = v.shiftShortH !== String(short) || v.shiftLongH !== String(long) || v.overtimeH !== String(overtime) || v.nightOvertimeH !== String(nightOvertime);
 
   const field = (k: keyof typeof v, label: string, hint: string) => (
@@ -31,6 +34,7 @@ export function ShiftHoursForm({ short, long, overtime, nightOvertime = 3, compa
           value={v[k]}
           disabled={pending}
           onChange={(e) => setV((x) => ({ ...x, [k]: e.target.value }))}
+          aria-invalid={fieldError(refused, k) ? true : undefined}
           className="ctl font-bold tabnum w-24 ltr"
         />
         <span className="text-xs text-muted">hours</span>
@@ -55,17 +59,20 @@ export function ShiftHoursForm({ short, long, overtime, nightOvertime = 3, compa
           onClick={() => {
             const fd = new FormData();
             for (const [k, val] of Object.entries(v)) fd.set(k, val);
-            setMsg(null);
+            setSaved(false);
+            setRefused(null);
             start(async () => {
               const res = await saveShiftHours(fd);
-              setMsg(res.ok ? { ok: true, text: "Saved — the hours apply everywhere from now on." } : { ok: false, text: res.error ?? "Failed to save." });
+              setSaved(res.ok);
+              setRefused(res.ok ? null : res);
               if (res.ok) router.refresh();
             });
           }}
         >
           {pending ? "Saving…" : "Save hours"}
         </button>
-        {msg && <span role={msg.ok ? "status" : "alert"} className={`text-sm font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</span>}
+        {saved && <span role="status" className="text-sm font-semibold text-ok-fg">Saved — the hours apply everywhere from now on.</span>}
+        <FormError error={refused} />
       </div>
     </>
   );

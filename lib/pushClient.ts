@@ -40,20 +40,20 @@ export async function turnPushOn(): Promise<string | null> {
   const reg = await registration();
   if (!reg) return "The browser would not start the notifications helper — reload the page and try again.";
   const key = await inboxPushKey();
-  if (!key.ok || !key.key) return key.error ?? "Notifications cannot be turned on right now.";
+  if (!key.ok) return key.error;
   let sub = await reg.pushManager.getSubscription();
   // a subscription made under another key (the app's key changed) cannot be reached
   if (sub && sub.options.applicationServerKey) {
     const was = new Uint8Array(sub.options.applicationServerKey);
-    const now = keyBytes(key.key);
+    const now = keyBytes(key.data);
     if (was.length !== now.length || was.some((b, i) => b !== now[i])) {
       await sub.unsubscribe();
       sub = null;
     }
   }
-  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key.key) });
-  const saved = await saveInboxDevice(JSON.stringify(sub.toJSON()), navigator.userAgent);
-  return saved.ok ? null : saved.error ?? "The device could not be saved.";
+  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key.data) });
+  const saved = await saveInboxDevice({ subscription: JSON.stringify(sub.toJSON()), userAgent: navigator.userAgent });
+  return saved.ok ? null : saved.error;
 }
 
 /** Stop pushes to this device. */
@@ -61,6 +61,6 @@ export async function turnPushOff(): Promise<void> {
   const reg = await registration();
   const sub = await reg?.pushManager.getSubscription();
   if (!sub) return;
-  await removeInboxDevice(sub.endpoint);
+  await removeInboxDevice({ endpoint: sub.endpoint });
   await sub.unsubscribe();
 }

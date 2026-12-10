@@ -255,7 +255,7 @@ function Tile({ href, label, value, sub, tone, meter, color }: { href?: string; 
 
 function Table({ head, caption, children }: { head: string[]; caption?: string; children: ReactNode }) {
   return (
-    <TableFrame className="rounded-card border" density="own" enlarge={false}>
+    <TableFrame card density="own" enlarge={false}>
       <table className="w-full border-collapse text-sm text-center">
         {caption && <caption className="bg-surface-2 px-3 py-2 text-left font-bold">{caption}</caption>}
         <thead className="bg-brand-fill text-xs text-white">

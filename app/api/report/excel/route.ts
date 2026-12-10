@@ -1,4 +1,5 @@
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
+import { NOT_SIGNED_IN } from "@/lib/domain/result";
 import { canSeePath } from "@/lib/domain/tabs";
 import { reportWorkbook } from "@/lib/server/tracking";
 import { XLSX_TYPE } from "@/lib/excel/workbook";
@@ -12,7 +13,7 @@ export const maxDuration = 300;
 
 export const GET = withServerTiming(async (req: Request) => {
   const user = await getCurrentUser();
-  if (!user) return new Response("You are not logged in: refresh the page.", { status: 401 });
+  if (!user) return new Response(NOT_SIGNED_IN, { status: 401 });
   if (!canSeePath(hiddenTabsOf(user), "/report")) return new Response("The production report is not among your tabs.", { status: 403 });
   try {
     const file = await timed("report", () => reportWorkbook(new URL(req.url).searchParams.get("day")));

@@ -1,6 +1,7 @@
 "use client";
 
 import { Select } from "@/components/primitives";
+import { TableFrame } from "@/components/DataTable";
 import { useRef, useState, useTransition } from "react";
 import { CalendarPlus, Sparkles } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
@@ -36,9 +37,9 @@ const changesOf = (r: PlanReview) => r.added.length + r.changed.filter((c) => c.
 function Section({ title, count, note, children }: { title: string; count: number; note?: string; children: React.ReactNode }) {
   if (!count) return null;
   return (
-    <section className="overflow-x-auto rounded-lg border">
+    <section className="rounded-card border">
       <h3 className="bg-surface-2 px-3 py-2 text-sm font-bold">{title} ({count}){note && <span className="ms-2 text-xs font-normal text-muted">{note}</span>}</h3>
-      <table className="w-full min-w-[560px] border-collapse text-center text-sm">{children}</table>
+      <TableFrame density="own" enlarge={false}><table className="w-full min-w-[560px] border-collapse text-center text-sm">{children}</table></TableFrame>
     </section>
   );
 }
@@ -49,10 +50,11 @@ const None = () => <><span aria-hidden>—</span><span className="sr-only">none<
 /** The columns the AI found in a file whose layout changed (#248): checked by the server, shown before they are used. */
 function ColumnsView({ found }: { found: ColumnsFound }) {
   return (
-    <section className="overflow-x-auto rounded-lg border" aria-label="The columns the AI found">
+    <section className="rounded-card border" aria-label="The columns the AI found">
       <h3 className="bg-surface-2 px-3 py-2 text-sm font-bold">
         The columns the AI found<span className="ms-2 text-xs font-normal text-muted">orders from row {found.answer.firstRow} · {usdText(found.costUsd)} · the app reads every figure itself</span>
       </h3>
+      <TableFrame enlarge={false}>
       <table className="w-full min-w-[420px] border-collapse text-center text-sm">
         <thead><tr className="text-xs text-muted"><th scope="col" className="px-2 py-1">Field</th><th scope="col" className="px-2 py-1">Column</th><th scope="col" className="px-2 py-1">Its header in the file</th></tr></thead>
         <tbody>
@@ -61,6 +63,7 @@ function ColumnsView({ found }: { found: ColumnsFound }) {
           ))}
         </tbody>
       </table>
+      </TableFrame>
       {found.answer.note && <p className="border-t px-3 py-2 text-xs text-muted">{found.answer.note}</p>}
     </section>
   );

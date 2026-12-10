@@ -4,13 +4,13 @@ import { TableFrame } from "@/components/DataTable";
 import { useEffect, useState, useTransition } from "react";
 import { Unlink } from "lucide-react";
 import { Badge } from "@/components/Badge";
-import { listPartsMapGaps, reviewBomPartsMap, saveBomPartsMap, type PartsMapGapsResult } from "@/app/tracker/partsMapActions";
+import { listPartsMapGaps, reviewBomPartsMap, saveBomPartsMap } from "@/app/tracker/partsMapActions";
 import type { PartsMapReview } from "@/lib/server/partsMap";
 
 // Plan orders › Parts maps (#268): the transformer BoMs with no Parts Map lines — their "Parts #" papers never become
 // units (ADR 0015) — and, for one of them, the map seeded from the planner's cutting library: reviewed here, then saved.
 
-type Gaps = Extract<PartsMapGapsResult, { ok: true }>;
+type Gaps = Extract<Awaited<ReturnType<typeof listPartsMapGaps>>, { ok: true }>["data"];
 const yesNo = (v: boolean) => (v ? "Yes" : "No");
 
 /** `extra`: BoMs of new orders under review, checked with the plan's. `compact`: inside a review, the list only when
@@ -26,9 +26,9 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
   useEffect(() => {
     let live = true;
     start(async () => {
-      const r = await listPartsMapGaps(extraKey ? extraKey.split("|") : []);
+      const r = await listPartsMapGaps({ extra: extraKey ? extraKey.split("|") : [] });
       if (!live) return;
-      if (r.ok) setGaps(r);
+      if (r.ok) setGaps(r.data);
       else setError(r.error);
     });
     return () => { live = false; };
@@ -37,8 +37,8 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
   function seed(bom: string) {
     setError(null); setDone(null);
     start(async () => {
-      const r = await reviewBomPartsMap(bom);
-      if (r.ok) setReview(r.review);
+      const r = await reviewBomPartsMap({ bom });
+      if (r.ok) setReview(r.data);
       else setError(r.error);
     });
   }
@@ -46,14 +46,14 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
     if (!review) return;
     setError(null);
     start(async () => {
-      const r = await saveBomPartsMap(review.bom, review.at, review.sig);
+      const r = await saveBomPartsMap({ bom: review.bom, at: review.at, sig: review.sig });
       if (!r.ok) {
         setError(r.error);
-        if (r.stale) { const again = await reviewBomPartsMap(review.bom); setReview(again.ok ? again.review : null); }
+        if (r.code === "stale") { const again = await reviewBomPartsMap({ bom: review.bom }); setReview(again.ok ? again.data : null); }
         return;
       }
       setReview(null);
-      setDone(`${review.bom}: ${r.lines} parts map line${r.lines === 1 ? "" : "s"} saved — its Parts # papers count as units now.`);
+      setDone(`${review.bom}: ${r.data} parts map line${r.data === 1 ? "" : "s"} saved — its Parts # papers count as units now.`);
       setGaps((g) => (g ? { ...g, boms: g.boms.filter((b) => b.bom !== review.bom) } : g));
     });
   }

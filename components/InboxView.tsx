@@ -201,7 +201,7 @@ export function InboxView({
     if (ids.length === 0) return;
     const now = new Date().toISOString();
     setItems((xs) => xs.map((x) => (ids.includes(x.id) ? { ...x, readAt: x.readAt ?? now } : x)));
-    markInboxRead(ids).then((r) => (r.ok ? changed() : setErr(r.error ?? "Could not mark it read."))).catch(() => setErr("Could not mark it read."));
+    markInboxRead({ ids }).then((r) => (r.ok ? changed() : setErr(r.error))).catch(() => setErr("Could not mark it read."));
   };
 
   // the item a notification opened (the page marked it read): the bell told
@@ -227,7 +227,7 @@ export function InboxView({
   const remove = async (it: InboxItemView) => {
     if (!(await confirm({ title: "Remove it from your inbox?", items: [it.title], confirmLabel: "Remove", danger: true }))) return;
     setItems((xs) => xs.filter((x) => x.id !== it.id));
-    deleteInboxItems([it.id]).then((r) => (r.ok ? changed() : setErr(r.error ?? "Could not remove it."))).catch(() => setErr("Could not remove it."));
+    deleteInboxItems({ ids: [it.id] }).then((r) => (r.ok ? changed() : setErr(r.error))).catch(() => setErr("Could not remove it."));
   };
 
 
