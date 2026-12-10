@@ -71,3 +71,7 @@ export const col = (r: readonly Value[] | null | undefined, i: number): Cell => 
   const v = r && i < r.length ? r[i] : undefined;
   return blank(v) ? "" : v;
 };
+/** SUMIF over a map kept by lower-case key: 0 for a key never added. */
+export function sumIf(map: Record<string, number>, key: unknown): number { const v = map[lc(key)]; return v || 0; }
+/** Adds a number to a map's key (lower case); anything but a number adds nothing. */
+export function addTo(map: Record<string, number>, key: unknown, q: unknown): void { if (!isNum(q)) return; const k = lc(key); map[k] = (map[k] || 0) + q; }

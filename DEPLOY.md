@@ -113,6 +113,7 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 | `AI_SECRET` | تشفير الأسرار المحفوظة في الداتابيز (مفاتيح الـ push وغيرها) |
 | `ANTHROPIC_API_KEY` | المساعد الذكي وقراءة الصور |
 | `AUTOMATIONS_TICK_SECRET` | ساعة التطبيق (تحت) |
+| `MTR_SYNC_TOKEN` | مزامنة الـ MTR كل ساعة من n8n (32 حرف أو رقم أو `-` أو `_` على الأقل). n8n بيبعته في `Authorization: Bearer …` لـ `POST /api/tracking/mtr-sync`، ونفس التوكن لـ `GET` (آخر 20 تشغيلة). من غيره العنوان بيرد 503. التفاصيل في `docs/features/23-mtr-sync.md` |
 | `TRUST_PROXY=1` | علشان حدّ محاولات الدخول يشوف عنوان الجهاز الحقيقي من ورا Traefik |
 | `PLANNER_INTERNAL_URL` | عنوان Planning جوه السيرفر (مثلًا `http://planner:8765`) — مش مفتوح على الإنترنت |
 | `PLANNING_SHARED_KEY` | نفس المفتاح على التطبيق وعلى Planning (40 حرف عشوائي): Planning بيقرا بيه المكن والخطة الأسبوعية واللي اتقطع فعلًا على المكن (لايف، `/api/planning/actuals`). ولما يكون متسجّل، Planning مابيردّش على أي طلب من غيره (ماعدا `/api/ping` و`/api/busy`)، فشاشاته بتتفتح من التطبيق بس |
@@ -155,7 +156,8 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 - الـ CI على GitHub (lint وtypes وtests) بيراجع كل PR قبل الـ merge.
 - **قفل الأرقام (H5):** بعد أي ديبلوي بيلمس محرك الأرقام، من جلسة ATC Server: صدّر مدخلات التتبع (read-only) كـ
   `{meta, rows}`:
-  `psql -At -c "select json_build_object('meta',(select json_build_object('rd',rd,'shift',shift,'mtrError',\"mtrError\") from \"TrackMeta\" where id=1),'rows',(select json_agg(json_build_object('tab',tab,'rowNo',\"rowNo\",'cells',cells) order by tab,\"rowNo\") from \"TrackRow\"))" | gzip > in.json.gz`
+  `psql -At -c "select json_build_object('meta',(select json_build_object('rd',rd,'shift',shift,'mtrError',\"mtrError\") from \"TrackMeta\" where id=1),'rows',(select json_agg(json_build_object('tab',tab,'rowNo',\"rowNo\",'cells',cells,'origin',origin,'voidedAt',\"voidedAt\") order by tab,\"rowNo\") from \"TrackRow\"))" | gzip > in.json.gz`
+  (كل الصفوف مع `origin` و`voidedAt`: الأداة بتعدّ زي التطبيق بالظبط، `fromRows`: صفوف `sheet-gone` = صفوف MTR اتشالت من شيت الـ MTR، محفوظة بس مش بتتعدّ، D224؛ والصف الملغي بيتقري فاضي، D223)
   وبعدين `docker cp in.json.gz <atc-app>:/tmp/in.json.gz && docker exec <atc-app> node scripts/dist/tracking-number-lock.mjs /tmp/in.json.gz --reference`
   لازم يطلع `number lock: identical`. أي فرق = الديبلوي يرجع (Rollback). تصدير 10-12 قبل H5: `/srv/atc-ops/exports/track-inputs-live-20261210T0441Z.json.gz`.
 

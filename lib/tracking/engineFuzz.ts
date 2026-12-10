@@ -4,6 +4,7 @@
 // runs many, lib/tracking/engineFuzz.test.ts a few on every test run).
 import { ENG, type Cell, type TrackInputs } from "./engine";
 import { DROPPED_KEYS } from "./numberLock";
+import { CALC_COLS } from "./engine/inputs/tables";
 
 /** A small deterministic random source (mulberry32). */
 export function rng(seed: number): () => number {
@@ -76,6 +77,12 @@ export function shake(base: TrackInputs, seed: number): { inp: TrackInputs; runs
 
   const shifts = ["Shift: Day + Night", "Shift: Day", "Shift: Night"];
   const runs = [0, 1].map(() => ({ rd: pick(days), shift: pick(shifts) }));
+  // Calc: short rows (stage / part / opening missing, not blank) and blank stage cells
+  for (let i = 0; i < inp.calc.length; i++) {
+    const x = r();
+    if (x < 0.01) inp.calc[i] = inp.calc[i].slice(0, pick([CALC_COLS.planCol + 1, CALC_COLS.stage, CALC_COLS.part, CALC_COLS.opening]));
+    else if (x < 0.015) set(inp.calc[i], CALC_COLS.stage, "");
+  }
   return { inp, runs };
 }
 
