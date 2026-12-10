@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from ".";
 import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
-import { CALC_COLS, LOG_COLS, stageRows } from "./inputs/tables";
+import { CALC_COLS, LOG_COLS, stageRows, weeklyPlanLines } from "./inputs/tables";
+import { lineGrp } from "./report/format";
 import { msnBom, near1 } from "./mtr";
 import { txFinish } from "./stages";
 import { eomonth, monthValue } from "./dates";
@@ -20,32 +21,41 @@ const baseOut = run(base);
 // the orders grid's columns (core.ts ordersGrid), by name
 const OC = { key: 0, line: 1, soi: 3, mo: 4, fg: 7, planned: 8, planMonth: 9, due: 10, planStatus: 11, done: 12, status: 21, achievement: 22, remaining: 24 } as const;
 type OrderView = { [K in keyof typeof OC]: Cell };
-const ordersOf = (out: TrackOutput): OrderView[] =>
-  (out.orders as Cell[][]).map((r) => Object.fromEntries(Object.entries(OC).map(([k, i]) => [k, r[i]])) as OrderView);
+const viewsOf = new WeakMap<TrackOutput, OrderView[]>();
+const ordersOf = (out: TrackOutput): OrderView[] => {
+  let v = viewsOf.get(out);
+  if (!v) viewsOf.set(out, v = (out.orders as Cell[][]).map((r) => Object.fromEntries(Object.entries(OC).map(([k, i]) => [k, r[i]])) as OrderView));
+  return v;
+};
 const orderBy = (out: TrackOutput, key: Cell) => ordersOf(out).find((o) => o.key === key)!;
 
+// every test changes the Log or the weekly sheet only: the plans and the stage rows are the fixture's
+/** First index per key, like Array.find. */
+const firstBy = <T, K>(xs: T[], key: (x: T) => K, val: (x: T, i: number) => number) =>
+  xs.reduce((m, x, i) => (m.has(key(x)) ? m : m.set(key(x), val(x, i))), new Map<K, number>());
+const planCol = firstBy(stageRows(base.calc), (c) => `${String(c.moKey)}|${String(c.stage)}|${String(c.part)}`, (c) => Number(c.planCol));
+const planRow = Object.fromEntries((["TX", "MB", "LV"] as const).map((t) => [t, firstBy(base.plans[t], (r) => r[baseOut.PLAN[t].key], (_, i) => i)]));
+
 /** The plan cell of an MO x component x stage (the stage rows give its column). */
-function cellOf(inp: TrackInputs, out: TrackOutput, key: Cell, stage: string, part: string): Cell | undefined {
-  const line = String(orderBy(out, key).line) === "TX" ? "TX" : String(orderBy(out, key).line) === "MB" ? "MB" : "LV";
-  const P = out.PLAN[line];
-  const stageRow = stageRows(inp.calc).find((c) => c.moKey === key && c.stage === stage && c.part === part);
-  if (!stageRow) return undefined; // the model has no such part x stage
-  const ri = inp.plans[line].findIndex((r) => r[P.key] === key);
-  return out.plans[line].grid[ri - 3][Number(stageRow.planCol) - P.doneFrom];
+function cellOf(out: TrackOutput, key: Cell, stage: string, part: string): Cell | undefined {
+  const line = lineGrp(orderBy(out, key).line), P = out.PLAN[line];
+  const pc = planCol.get(`${String(key)}|${stage}|${part}`);
+  if (pc === undefined) return undefined; // the model has no such part x stage
+  return out.plans[line].grid[planRow[line].get(key)! - 3][pc - P.doneFrom];
 }
 
 /** A Log record (the Log tab's columns come from the parse layer, nowhere else). */
 function record(f: Partial<Record<keyof typeof LOG_COLS, Cell>>): Cell[] {
-  const row: Cell[] = Array(11).fill("");
+  const row: Cell[] = Array(Object.keys(LOG_COLS).length).fill("");
   for (const [k, v] of Object.entries(f)) row[LOG_COLS[k as keyof typeof LOG_COLS]] = v as Cell;
   return row;
 }
-const withLog = (...rows: Cell[][]): TrackInputs => ({ ...structuredClone(base), log: [...structuredClone(base.log), ...rows] });
+const withLog = (...rows: Cell[][]): TrackInputs => ({ ...base, log: [...base.log, ...rows] }); // run() clones
 
 /** A TX order in progress whose Painting of `part` still has room, oldest first. */
 function txOpen(part: string) {
   return ordersOf(baseOut).filter((o) => o.line === "TX" && o.status !== "Completed")
-    .find((o) => { const v = cellOf(base, baseOut, o.key, "Painting", part); return typeof v === "number" && v < Number(o.planned); })!;
+    .find((o) => { const v = cellOf(baseOut, o.key, "Painting", part); return typeof v === "number" && v < Number(o.planned); })!;
 }
 
 describe("the stored tables' layout (the parse layer is the only place that knows it)", () => {
@@ -62,7 +72,7 @@ describe("the stored tables' layout (the parse layer is the only place that know
 describe("placement of a record on the MOs", () => {
   /** Painting of `part` over every TX MO of one FG (whole components; Delivery is a floor under it, D136). */
   const fgTotal = (out: TrackOutput, fg: Cell, part: string) =>
-    ordersOf(out).filter((x) => x.line === "TX" && x.fg === fg).reduce((t, x) => t + Number(cellOf(base, out, x.key, "Painting", part) || 0), 0);
+    ordersOf(out).filter((x) => x.line === "TX" && x.fg === fg).reduce((t, x) => t + Number(cellOf(out, x.key, "Painting", part) || 0), 0);
 
   it("D133: a record that names an MO lands on that MO", () => {
     const o = txOpen("Tank");
@@ -93,7 +103,7 @@ describe("pieces done per stage", () => {
   it("D148: on a transformer, bending is the cutting figure", () => {
     for (const o of ordersOf(baseOut).filter((x) => x.line === "TX").slice(0, 30)) {
       for (const part of ["Top Cover", "Tank", "Cable Box"]) {
-        const cut = cellOf(base, baseOut, o.key, "Cutting", part), bent = cellOf(base, baseOut, o.key, "Bending", part);
+        const cut = cellOf(baseOut, o.key, "Cutting", part), bent = cellOf(baseOut, o.key, "Bending", part);
         if (typeof cut === "number" && typeof bent === "number") expect(bent).toBe(cut);
       }
     }
@@ -101,7 +111,7 @@ describe("pieces done per stage", () => {
 
   it("D131: a painted TX tank has its fins welded", () => {
     for (const o of ordersOf(baseOut).filter((x) => x.line === "TX")) {
-      const tank = cellOf(base, baseOut, o.key, "Painting", "Tank"), fins = cellOf(base, baseOut, o.key, "Welding", "Fins");
+      const tank = cellOf(baseOut, o.key, "Painting", "Tank"), fins = cellOf(baseOut, o.key, "Welding", "Fins");
       if (typeof tank === "number" && typeof fins === "number") expect(fins).toBeGreaterThanOrEqual(Math.min(tank, Number(o.planned)));
     }
   });
@@ -109,7 +119,7 @@ describe("pieces done per stage", () => {
   it("D136: a later stage done means the earlier stages of that part are done (pieces never fall back along the route)", () => {
     for (const o of ordersOf(baseOut).filter((x) => x.line === "TX")) {
       for (const part of ["Top Cover", "Tank", "Cable Box"]) {
-        const w = cellOf(base, baseOut, o.key, "Welding", part), p = cellOf(base, baseOut, o.key, "Painting", part);
+        const w = cellOf(baseOut, o.key, "Welding", part), p = cellOf(baseOut, o.key, "Painting", part);
         if (typeof w === "number" && typeof p === "number") expect(w).toBeGreaterThanOrEqual(p);
       }
     }
@@ -123,8 +133,10 @@ describe("pieces done per stage", () => {
 describe("done, remaining, achievement, status", () => {
   it("D115 + D221: an MO's achievement is between 0 and 1, 1 when completed, and Remaining = Planned - Done", () => {
     for (const o of ordersOf(baseOut)) {
-      if (o.achievement !== "") expect(Number(o.achievement)).toBeGreaterThanOrEqual(0);
-      if (o.achievement !== "") expect(Number(o.achievement)).toBeLessThanOrEqual(1);
+      if (o.achievement !== "") {
+        expect(Number(o.achievement)).toBeGreaterThanOrEqual(0);
+        expect(Number(o.achievement)).toBeLessThanOrEqual(1);
+      }
       expect(o.remaining).toBe(Math.max(0, Number(o.planned) - Number(o.done)));
       if (o.line === "TX" && o.status === "Completed" && Number(o.done) >= Number(o.planned)) expect(o.achievement).toBe(1);
     }
@@ -138,8 +150,8 @@ describe("done, remaining, achievement, status", () => {
 
   it("D122: a TX MO that is not in the weekly sheet in force is never delayed", () => {
     const late = ordersOf(baseOut).find((o) => o.line === "TX" && o.status === "Delayed")!;
-    const inp = structuredClone(base);
-    inp.weekly = inp.weekly.filter((r) => moKey(r[1]) !== moKey(late.mo));
+    const inp = structuredClone(base), weekly = weeklyPlanLines(inp.weekly);
+    inp.weekly = inp.weekly.filter((_, i) => moKey(weekly[i].mo) !== moKey(late.mo));
     expect(orderBy(run(inp), late.key).status).not.toBe("Delayed");
   });
 });

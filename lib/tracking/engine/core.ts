@@ -5,7 +5,7 @@ import { N, num0, blank, col, eq, isNum, lc, padRow, stableSort, str, trimS, flo
 import { DWD, eomonth, fmtDM, fmtDMY, isOff, pad2, monthLabel, monthValue, monthsSort, serialOf, workdayIntl, ymd } from "./dates";
 import { LINES, LINE_ORDER, LVP, MBP, MB_PRESS, PLAN, SHOT, STAGES, STAGES4, STAGE_ORDER, TRACK_START, TXP, isWStep, noStage, type Line } from "./layout";
 import { ATT_HEADS, LOG_COLS, attendanceRecords, listsRows, productionRecords, stageRows, fgTransfers, moFollowUps, mtrLines, partsMapLines, weeklyPlanLines, zeroPapers, type WeeklyPlanLine } from "./inputs/tables";
-import { balParse, moKey, normMO, numsOf, partNos } from "./inputs/text";
+import { balParse, moKey, numsOf, partNos } from "./inputs/text";
 import { msnBom } from "./mtr";
 import { at3, bomKey, deptOf, isNK, moNo, pinSum, setsOf, slotOf, stageDept, txFinish } from "./stages";
 import { bandPQ, bandRows, byName, ek, fgBomS, keyMark, keysOf, lineGrp, onLine, pcsCell, pctTxt, stack } from "./report/format";
@@ -100,7 +100,7 @@ function computeAll(inp: TrackInputs) {
   const MS = rdNum ? serialOf(ymd(RD)[0], ymd(RD)[1], 1) : null; // first day of the report month (Sheet 2 month-wise)
   const lists = listsRows(inp.lists); // the Lists tab's rows (settings), header left out
   // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)
-  const I = { mtr: mtrLines(inp.mtr), att: attendanceRecords(inp.att), zero: zeroPapers(inp.zero), weekly: weeklyPlanLines(inp.weekly), pmap: partsMapLines(inp.pmap) };
+  const I = { mtr: mtrLines(inp.mtr), att: attendanceRecords(inp.att), zero: zeroPapers(inp.zero), weekly: weeklyPlanLines(inp.weekly), pmap: partsMapLines(inp.pmap), fgt: fgTransfers(inp.fgt), mof: moFollowUps(inp.mof) };
   function listCol(c: 'txPart' | 'lvPart') { const out: Cell[] = []; lists.forEach(function (l) { if (!blank(l[c])) out.push(l[c]); }); return out; }
   // Lists: J set line, K set part, L per unit; R line, S target; N week, P end; W2 weekend; Z:AA MTR map; G TX parts; H LV/MB parts
   const perUnit: Record<string, Cell> = {};
@@ -185,14 +185,14 @@ function computeAll(inp: TrackInputs) {
 
   const moIdx: Record<string, Order | null> = {}, fgBoms: Record<string, Record<string, string>> = {}, bomFgs: Record<string, Record<string, Cell>> = {};
   orders.forEach(function (o) {
-    const P = PLAN[o.tab], m = normMO(col(o.row, P.mo));
+    const P = PLAN[o.tab], m = moKey(col(o.row, P.mo));
     o.bom = o.tab === 'TX' ? trimS(col(o.row, P.bom as number)) : '';
     if (o.bom) { (fgBoms[lc(str(o.fg))] = fgBoms[lc(str(o.fg))] || {})[lc(o.bom)] = o.bom; (bomFgs[lc(o.bom)] = bomFgs[lc(o.bom)] || {})[lc(str(o.fg))] = o.fg; }
     if (!m) return;
     [m, '#' + m.replace(/^.*mo\//, '')].forEach(function (k) { moIdx[k] = moIdx.hasOwnProperty(k) && moIdx[k] !== o ? null : o; });
   });
   function findMO(v: unknown): Order | null | undefined { // undefined = not in plan, null = matches several plan rows
-    const m = normMO(v), s = '#' + m.replace(/^.*mo\//, '');
+    const m = moKey(v), s = '#' + m.replace(/^.*mo\//, '');
     return moIdx.hasOwnProperty(m) ? moIdx[m] : moIdx[s];
   }
   const pmap: Record<string, PartsMap> = {}, legName: Record<string, string> = {}, legKey: Record<string, boolean> = {}; // legKey: line|component|part # -> key part on any model of the line (D200)
@@ -381,7 +381,7 @@ function computeAll(inp: TrackInputs) {
     const x = logX[i], m = x.map; if (!x.partNos || !x.partNos.length) return ['', 'whole component'];
     const F = str(log[i].part), L = logIJ[i][1];
     return [str(log[i].partsNo), x.partNos.map(function (n) {
-      if (m && m[n]) return n + ' ' + (m[n].name || '') + (keyMark(m, n) === '  ·  KEY' ? ' (KEY)' : ' (not key)');
+      if (m && m[n]) return n + ' ' + (m[n].name || '') + (isNK(m, n) ? ' (not key)' : ' (KEY)');
       const nm = legName[lc(F + '|' + n)] || '', k = legKey[lc(L + '|' + F + '|' + n)]; // not in this model's map: as on the other models of the line (D200)
       return n + ' ' + nm + (k === false ? ' (not key)' : k ? ' (KEY, not in this model\'s parts map)' : ' (not in the parts map)');
     }).join('; ')];
@@ -907,7 +907,7 @@ function computeAll(inp: TrackInputs) {
   });
 
   // ---------- orders block (Calc AK:BR) ----------
-  const fgt = fgTransfers(inp.fgt), mof = moFollowUps(inp.mof);
+  const { fgt, mof } = I;
   const prior: Cell[][] = [['MO', 'SOI', 'FG Code']]; // header row 2 is inside COUNTIFS($AO$2:AO2,...)
   orders.forEach(function (o) {
     const P = PLAN[o.tab], row = o.row;

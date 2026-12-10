@@ -3,14 +3,13 @@ import { eq, lc, str, type Cell } from "../values";
 import type { Bucket } from "../types";
 
 // ---------- Log: MO / BOM / Parts # (Beda 05-12 15:01-15:02) ----------
-// Log row as the engine sees it: 0 Date, 1 Shift, 2 Stage, 3 Machine, 4 FG, 5 Part, 6 Qty, 7 Note, 8 Parts #, 9 MO, 10 BOM.
+// A production record (LOG_COLS in tables.ts):
 // - MO given: the qty goes to that MO first (FG may be left blank). BOM given on a TX FG with several BoMs in the
 //   plan: to the MOs of that BoM first. Otherwise spread over the open MOs of the FG, oldest first.
 // - Parts # given: the row is only some parts of the component (Form TX legend numbers). The component counts as
 //   made only when every part the Parts Map lists for that model + component is done: whole units =
 //   min over those parts of (qty / pcs per unit), per MO / BoM / FG target, cumulative by date and shift.
 //   Plans, MO Status and the dashboard use those whole units; Machine Logs and the Daily Report show the parts.
-export function normMO(x: unknown) { return lc(str(x).replace(/[\s\u00a0]/g, '')); }
 export function partNos(v: Cell): number[] | null { // "1, 3-5" -> [1, 3, 4, 5]; null when not readable
   const s = str(v).replace(/\s/g, ''), out: number[] = []; let ok = true; if (!s) return [];
   s.split(/[,;\/+&]/).forEach(function (t) {
@@ -35,7 +34,7 @@ export function numsOf(b: Bucket): number[] {
   if (eq(b.stage, 'Bending') && !b.mirror) return only('bent', key) || only('bent', ns) || key;
   return key;
 }
-export function moKey(x: Cell) { return lc(str(x)).replace(/[\s ]/g, ''); }
+export function moKey(x: unknown) { return lc(str(x)).replace(/[\s ]/g, ''); }
 // a balance remark: '13 CF & 32 TN BLNCE FRM WEEK-47' -> { CF: 13, TN: 32 }; a number holds for the components after it;
 // no component named = all four; q = the row's quantity when the remark gives no number. Not a balance remark -> null.
 export function balParse(t: Cell, q: number): { comp: Record<string, number>; from: string } | null {

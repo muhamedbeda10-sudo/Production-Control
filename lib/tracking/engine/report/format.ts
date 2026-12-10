@@ -1,11 +1,11 @@
 // Formatting helpers of the report grids (H5 S2; the grids themselves move to the Excel writer in S4).
 import { blank, eq, fmtInt, lc, padRow, str, trimS, isNum, type Cell, type Grid } from "../values";
 import type { Order, PartsMap, Rows } from "../types";
+import { isNK } from "../stages";
 
 export function keysOf(o: object | null | undefined) { return o ? Object.keys(o) : []; }
 export function keyMark(map: PartsMap, n: number) { // Pieces + Details part lines: does this part make the unit? (Beda 09-12 07:42, D202; a map with no key part: every part counts, D098)
-  const any = Object.keys(map).some(function (k) { return map[+k].key; });
-  return (any ? map[n].key : true) ? '  ·  KEY' : '  ·  not key';
+  return isNK(map, n) ? '  ·  not key' : '  ·  KEY';
 }
 // Report-day cell (Beda 06-12 04:04 + 04:15): '10 units + 16 pcs (8 × Part 1 Top plate, 8 × Part 3 Side plate)', or 'N pcs (...)'
 // when no whole unit was made from the day's own parts; no fractions. lefts = [{q, nm}] of one or more buckets.

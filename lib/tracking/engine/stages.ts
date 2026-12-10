@@ -45,4 +45,4 @@ export function stageDept(c: OrderStage) { // the department that records an MO 
   if (eq(c.stage, 'Welding')) return tx ? (eq(c.part, 'Fins') ? 'Fin Folding' : 'Welding TX') : 'Welding USS/LV';
   return tx ? 'Transformer Painting' : 'USS/MB Painting';
 }
-export function isNK(map: PartsMap, n: number) { return !map[n].key && Object.keys(map).some(function (k) { return map[k].key; }); } // = keyMark's 'not key'
+export function isNK(map: PartsMap, n: number) { return !map[n].key && Object.keys(map).some(function (k) { return map[k].key; }); } // a part that does not make the unit: the map has key parts and this is not one (D098, D202)
