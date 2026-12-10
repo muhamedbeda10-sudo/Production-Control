@@ -70,6 +70,49 @@ describe("get_production_report", () => {
     expect(rows(r.departments).every((row) => row.length <= 13)).toBe(true);
   });
 
+  it("opens only to whom sees the Dashboard (audit SCR-3)", () => {
+    expect(getProductionReport.tabs).toEqual(["report.production"]);
+  });
+
+  it("keeps a line's figures, Delayed MOs and machine rows to whom sees that line's Plan Tracker (audit SCR-3)", async () => {
+    const as = async (hidden: string[]) => JSON.parse((await getProductionReport.run({ parts: ["dashboard", "delayed", "machines", "departments"] }, { ...ctx, hidden: new Set(hidden) })).text);
+    const lineCells = (x: unknown, col: number) => new Set(rows(x).filter((r) => /^[pqdb]$/i.test(r[0])).map((r) => r[col]));
+
+    const tr = await as(["tracker.lv"]);
+    expect(tr.dashboard.lines.map((l: { line: string }) => l.line)).toEqual(["Transformers"]);
+    expect(tr.delayed.count).toBe(29);                                  // every delayed MO of the fixture is a transformer's
+    expect(lineCells(tr.delayed, 3)).toEqual(new Set(["TX"]));
+    expect(lineCells(tr.machines, 2)).toEqual(new Set(["TX", ""]));     // a row with no line (no FG) stays for either line
+    expect(tr.machines.title).toBe("6 machines / stations worked   ·   Day 2735 pcs   ·   Night 846 pcs");
+    expect(tr.dashboard).not.toHaveProperty("reportDay");             // the day's pieces and machines are every line's
+    const trDepts = JSON.stringify(tr.departments);
+    expect(trDepts).toContain("TRANSFORMERS");
+    expect(trDepts).toContain("ATTENDANCE  ·  TR");
+    for (const other of ["LV PANELS", "METER BOXES", "LV / MB"]) expect(trDepts).not.toContain(other);
+
+    const lv = await as(["tracker"]);
+    expect(lv.dashboard.lines.map((l: { line: string }) => l.line)).toEqual(["LV panels (USS / PSS)", "Meter boxes"]);
+    expect(lv.delayed).toMatchObject({ count: 0, title: "0 delayed MOs" });
+    expect(rows(lv.delayed)).toContainEqual(["N", "No delayed MOs"]);
+    expect(JSON.stringify(lv.delayed)).not.toContain("TRANSFORMERS");   // the TX supplied with no painting record
+    const below = rows(lv.delayed).findIndex((r) => r[0] === "S" && r[1] === "RECORDED BELOW A LATER STAGE");
+    expect(below).toBeGreaterThan(0);                                   // its all-lines totals left the title
+    const lvDepts = JSON.stringify(lv.departments);
+    expect(lvDepts).toContain("METER BOXES");
+    expect(lvDepts).not.toContain("TRANSFORMERS");
+    expect(lineCells(lv.machines, 2)).toEqual(new Set(["MB", "USS", ""])); // the meter boxes show under LV until #252
+    // each stage's and machine's totals are what is left on the lines seen
+    for (const r of rows(lv.machines).filter((r) => r[0] === "Z" || r[0] === "M")) expect(Number(r.at(-1)!.replace(/,/g, ""))).toBe(Number((r.at(-3) || "0").replace(/,/g, "")) + Number((r.at(-2) || "0").replace(/,/g, "")));
+    const day = rows(lv.machines).filter((r) => r[0] === "Z").reduce((t, r) => t + Number(r[7].replace(/,/g, "") || 0), 0);
+    expect(lv.machines.title).toContain(`Day ${day} pcs`);
+
+    // both lines seen: the screens' own rows, as before
+    const all = await as([]);
+    expect(all.dashboard.lines).toHaveLength(3);
+    expect(all.machines.title).toContain("16 machines");
+    expect(all.dashboard.reportDay.machinesWorked).toBe(16);
+  });
+
   it("reads the day and shift asked", async () => {
     await run({ date: "2026-12-08", shift: "night" });
     expect(h.report).toHaveBeenCalledWith("2026-12-08", "night");

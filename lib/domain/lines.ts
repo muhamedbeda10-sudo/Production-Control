@@ -87,3 +87,10 @@ export const PINNED_LINE = {
 export function pinnedLine(path: string): ProductLine | null {
   return (PINNED_LINE as Record<string, ProductLine>)[path] ?? null;
 }
+
+/** The line whose screens show an engine row (its line cell: TX, USS, PSS, LV, MB): TX on the transformers', the rest on
+ *  the LV panels' (the meter boxes show under LV until the three-lines screens, #252); null for a blank cell. */
+export function screenLineOf(engineLine: unknown): ProductLine | null {
+  const l = typeof engineLine === "string" ? engineLine.trim().toUpperCase() : "";
+  return !l ? null : l === "TX" ? "TR" : "LV";
+}

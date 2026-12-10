@@ -18,6 +18,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Decisions are ADRs (`docs/adr/`), plans and work are GitHub Issues, terms are in `GLOSSARY.md`; the decision log and handoff files are gone (ADR 0001).
 - A weekly plan imported on Orders now reaches the engine: the same import writes the week's rows the Delayed list, the Plan Tracker's Weekly view and Capacity read, so they move to the new week from its Saturday (until now they stayed on week 49). Re-importing a week replaces its rows (the old ones voided and kept). After this deploy, import week 50 again on Orders (ADR 0029, #253).
 - Excel files are read and written with ExcelJS alone: the `xlsx` library (SheetJS, installed from its own CDN) is gone, so `npm ci` needs only the npm registry. Uploads take `.xlsx` / `.xlsm` (and `.csv` on the report's papers); an old `.xls` gets a note on how to save it as `.xlsx` (#240).
+- The assistant's production report needs the Dashboard, and a line's figures, Delayed MOs, machine logs and departments only reach whom sees that line's Plan Tracker; its material tools open by the Material tab or the 🧱 (not by the Plan Tracker alone), and the 🧱's own reads and writes follow the same check (#270).
 
 ### Fixed
 - Read papers: a date the AI reads that is not a day (2026-11-31, 08-12-2026) no longer lands the paper on the picked day; the row shows "date not readable" and waits for its day to be picked (#264).
