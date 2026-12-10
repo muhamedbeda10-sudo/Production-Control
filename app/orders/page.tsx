@@ -18,9 +18,10 @@ import { getActiveLine } from "@/lib/server/line";
 
 export const dynamic = "force-dynamic";
 
-// The Orders Registry: every plan imported (the box on top, read by the AI)
-// and what came in — the monthly plans' orders of the line on screen, or,
-// on the Weekly view, one weekly delivery schedule day by day.
+// The Orders Registry, read only: the monthly plans' orders of the line on
+// screen (the tracking engine's plans — they come in on the Plan Tracker), or,
+// on the Weekly view, one weekly delivery schedule day by day with the box that
+// imports it (the planner's demand and due dates; read by the AI).
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ view?: string; plan?: string }> }) {
   await guardTab("/orders");
   // admin-only page: invisible in the nav for others, and a direct URL bounces
@@ -54,8 +55,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   }
 
   // one product line at a time — the switch in the orders' bar decides which. The monthly orders are the sheet's
-  // plans (the Plan Tracker's rows, read only); the registry's own monthly import feeds nothing any more, so its box
-  // stays on the Weekly view only, where the weekly plan comes in for the planner.
+  // plans (the Plan Tracker's rows, read only); the monthly import is gone from here (D219: monthly file or one
+  // order on the Plan Tracker), so the box on the Weekly view takes the weekly plan alone.
   const [line, tracker] = await Promise.all([getActiveLine(), engineTracker().catch(() => null)]);
   const rows = tracker ? sheetOrderRows(tracker, line) : [];
   const totalQty = rows.reduce((s, o) => s + o.planQty, 0);

@@ -49,16 +49,11 @@ describe("product lines — transformers and LV panels, never mixed", () => {
 describe("screens pinned to one line", () => {
   it("names the transformers' and the panels' own screens", () => {
     expect(pinnedLine("/import")).toBeNull();
-    expect(pinnedLine("/worklist/cut")).toBe("TR");
     // the material sheet is the transformers' — the panels consume as their BOM says
     expect(pinnedLine("/material")).toBe("TR");
-    expect(pinnedLine("/worklist/punching")).toBe("LV");
-    expect(pinnedLine("/worklist/bending")).toBe("LV");
-    // welding and shot blast take no panels: the transformers' alone
-    expect(pinnedLine("/worklist/welding")).toBe("TR");
-    expect(pinnedLine("/worklist/shotblast")).toBe("TR");
-    // painting paints both lines
-    expect(pinnedLine("/worklist/painting")).toBeNull();
+    // the Floor pages left the app (D213): their addresses pin nothing (they open the Plan Tracker)
+    expect(pinnedLine("/worklist/cut")).toBeNull();
+    expect(pinnedLine("/worklist/punching")).toBeNull();
     expect(pinnedLine("/tracker")).toBeNull();
   });
 });

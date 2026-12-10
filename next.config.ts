@@ -10,12 +10,12 @@ const nextConfig: NextConfig = {
   // a build argument (the commit, .github/workflows/deploy.yml). Empty in a
   // local build — that one never asks.
   env: {
-    APP_VERSION: process.env.APP_VERSION || process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || "",
+    APP_VERSION: process.env.APP_VERSION || "",
   },
   // What each server function carries. Prisma ships a query engine for every
   // database and runtime (MySQL, SQL Server, SQLite, CockroachDB, edge, wasm)
   // and the file tracer copies all of them into every one of the ~35 page
-  // functions — ~60 MB each, a gigabyte per deployment on Vercel. The app runs
+  // functions — ~60 MB each. The app runs
   // the Node library engine against Postgres: runtime/library.js and the
   // native .so.node are all it loads. The project's docs and reference files
   // ride along only because the uploads routes read from process.cwd().

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEPT_CENTRES, ROSTER_DEPTS, ROSTER_DEPT_LINE, isRosterDept, centreOf, machineWorkCentre, SHIFTS, attendanceLine, attendanceOf, dayTotals, otherShift, overtimeFits, shiftCodeOr, roundOvertime, shiftSplit, hoursOfShift, isShiftCode, lineHours } from "./shifts";
+import { DEPT_CENTRES, ROSTER_DEPTS, ROSTER_DEPT_LINE, isRosterDept, centreOf, machineWorkCentre, SHIFTS, attendanceLine, attendanceOf, dayTotals, otherShift, overtimeFits, shiftCodeOr, roundOvertime, shiftSplit, hoursOfShift, isShiftCode, lineHours, attendanceHours } from "./shifts";
 
 describe("lineHours", () => {
   it("is the shift plus overtime, nothing when absent", () => {
@@ -182,5 +182,12 @@ describe("roundOvertime", () => {
     expect(roundOvertime(2.254)).toBe(2.25);
     expect(roundOvertime(2.25)).toBe(2.25);
     expect(roundOvertime(3)).toBe(3);
+  });
+});
+
+describe("attendanceHours", () => {
+  it("is the present × the day shift plus the overtime people × the overtime period", () => {
+    expect(attendanceHours({ present: 35, overtime: 20 }, 8, 3)).toEqual({ hours: 340, overtimeHours: 60 });
+    expect(attendanceHours({ present: 0, overtime: 0 }, 8, 3)).toEqual({ hours: 0, overtimeHours: 0 });
   });
 });

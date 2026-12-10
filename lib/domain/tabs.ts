@@ -38,25 +38,13 @@ export const TRACKER_LV_CLOSEOUT_TAB = "tracker.lv-closeout-col";
 /** Which of a line's Plan Tracker parts someone sees — each line by its own
  *  switches (the transformers' when no line is given). */
 export function trackerPartsSeen(hidden: ReadonlySet<string>, line: ProductLine = "TR"): { closeout: boolean; delivered: boolean; material: boolean } {
-  // the panels' sheet has no Delivered column: their delivered is no part to switch off (the 3D Floor still reads it)
+  // the panels' sheet has no Delivered column: their delivered is no part to switch off
   if (line === "LV") return { closeout: !hidden.has(TRACKER_LV_CLOSEOUT_TAB), delivered: true, material: false };
   return { closeout: !hidden.has(TRACKER_CLOSEOUT_TAB), delivered: !hidden.has(TRACKER_DELIVERED_TAB), material: !hidden.has(TRACKER_MATERIAL_TAB) };
 }
 
 
 export const TABS: TabDef[] = [
-  { id: "worklist.cut", label: "Fabrication worklist", paths: ["/worklist/cut"] },
-  { id: "worklist.welding", label: "Welding worklist", paths: ["/worklist/welding"] },
-  { id: "worklist.shotblast", label: "Shot Blast worklist", paths: ["/worklist/shotblast"] },
-  { id: "worklist.painting", label: "Painting worklist", paths: ["/worklist/painting"] },
-  { id: "worklist.delivered", label: "Delivered (transformers)", paths: ["/worklist/delivered"] },
-  // the panels' painting is the same route as the transformers', on ?line=LV
-  { id: "worklist.lv-painting", label: "LV Painting worklist", paths: ["/worklist/painting"], line: "LV" },
-  { id: "worklist.punching", label: "LV Punching worklist", paths: ["/worklist/punching"] },
-  { id: "worklist.bending", label: "LV Bending worklist", paths: ["/worklist/bending"] },
-  // the Floor's own view of both lines: the finished pieces standing in each bay, drawn in 3D
-  { id: "floor3d", label: "3D Floor", paths: ["/floor"] },
-
   { id: "material", label: "Material", paths: ["/material"] },
   { id: "closeout", label: "Closing (Plan Tracker) and its dashboard", paths: ["/closeout", "/dashboards/closeout"] },
   { id: "shifts", label: "Shifts", paths: ["/shifts"] },
@@ -75,9 +63,8 @@ export const TABS: TabDef[] = [
   // the Dashboard (the engine's figures; the id stays for the rights already given). "/report" and "/report/<view>"
   // are old addresses the app sends on (next.config.ts), kept here so an old bookmark checks the same right
   { id: "report.production", label: "Dashboard", paths: ["/dashboard", "/report"] },
-  { id: "handover", label: "Daily log", paths: ["/handover"] },
-  // the management's daily production report (spec #130), a view of the Daily log page
-  { id: "report.daily", label: "Daily production report", paths: ["/dashboards/daily"] },
+  // the Floor pages (worklists, 3D Floor), the Daily log and the daily production report left the app (D210, D213):
+  // their ids are gone from here, and one still stored for an account is dropped when read (parseHiddenTabs)
 
   { id: "orders", label: "Orders Registry", paths: ["/orders", "/import"] },
   { id: "history", label: "Change history", paths: ["/admin/history"] },
@@ -97,8 +84,6 @@ export const TABS: TabDef[] = [
 export const TAB_KEYS: Readonly<Record<string, string>> = {
   // the planner builds and accepts the cutting plans: shown only to whom is ticked for it
   planning: "planning.use",
-  // every order of both lines, downloadable: shown only to whom is ticked for it
-  "report.daily": "reports.daily",
 };
 
 /** The screens hidden from someone: those switched off for them, and the keyed
@@ -108,10 +93,6 @@ export function hiddenWithKeys(stored: string | null | undefined, holds: (key: s
   for (const [tab, key] of Object.entries(TAB_KEYS)) if (!holds(key)) hidden.add(tab);
   return hidden;
 }
-
-/** The Floor pages left out of the menus — none: every department's page,
- *  the panels' Punching with them, records its department. */
-export const UNLISTED_FLOOR_PAGES: ReadonlySet<string> = new Set();
 
 const TAB_IDS = new Set(TABS.map((t) => t.id));
 
@@ -197,7 +178,7 @@ export const noAccessHref = (pathname: string): string => `/no-access?from=${enc
  *  the order the menu reads; null when every one is off. */
 export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
   // the Plan Tracker first, as the app always opened (Beda 09-12 15:29: the old app's screens and way back)
-  const order = ["tracker", TRACKER_LV_TAB, "material", "closeout", "handover", "shifts"];
+  const order = ["tracker", TRACKER_LV_TAB, "material", "closeout", "shifts"];
   // a right with no screen of its own is never a place to land
   const pick = [...order.map((id) => TABS.find((t) => t.id === id)!), ...TABS].find((t) => !hidden.has(t.id) && t.paths.length > 0);
   if (!pick) return null;

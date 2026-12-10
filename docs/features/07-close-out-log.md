@@ -24,16 +24,6 @@ The planner ticks ✓ Done once the MO is closed on the ERP — the row then mov
 Marking a row Done stamps the moment (`doneAt`), the day it is listed on in the Daily log and counted on by the Closed dashboard.
 A row ticked Done by mistake is opened again from its line on the Daily log (the ↺ button, for whoever holds the line's Close-out key): it comes back here as "MO to be close".
 
-## Typed on the Plan Tracker's Edit order
-
-The Closed (Odoo) quantity of an order is also typed in **Edit order** (feature 3; `lib/domain/odooClosed.ts`, `lib/server/odooClosed.ts`): per component on a transformer, one figure on a panel order.
-The new total works these same rows, so there is one store and the Plan Tracker's Closed column never disagrees with it:
-- **more closed** — a correction typed earlier is taken back first; then the order's waiting rows are ticked Done, the oldest first (a row larger than what is left gives up only those pieces); what no row holds is written as a row of its own, Done, with `source` "tracker", filed under the order (`orderMo`, `orderItem`) with no ERP MO;
-- **fewer closed** — the rows typed there give the pieces up first, the newest first; the rest is written as a correction, a "tracker" row with a quantity below zero. The office's own Done rows are never changed.
-A total is refused when the figure moved since the form read it (someone closed meanwhile), when it is raised above what the order needs, or — on a panel order — when it is not a whole number.
-Rows that are the same closing read as one merged line carrying the total; the MO and the status typed there go to every row under it.
-Notes are a list with time and author: a click on a note rewrites it, the line under it adds one, each can be deleted.
-
 ## When the Daily log changes
 
 A closing lowered or deleted on the Daily log, the Plan Tracker or a Floor page takes its pieces off its Close-out rows, newest first.
@@ -58,7 +48,7 @@ It is seen by whoever sees the Closing page (the same tab).
 ## Who can do what
 
 Everyone who sees the tab reads it.
-`closeout.edit` records on the transformer rows and `lv.closeout` on the LV panel rows; the same key opens a closed row again from the Daily log and types an order's Closed (Odoo) quantities in Edit order.
+`closeout.edit` records on the transformer rows and `lv.closeout` on the LV panel rows; the same key opens a closed row again.
 
 ## On the Plan Tracker
 

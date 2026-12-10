@@ -16,7 +16,7 @@ import { readLvUnit } from "@/lib/server/lvUnit";
 // negative row would leave it behind, so the floor's correction lowers the
 // order's own records instead — newest first — and the Close-out row follows each
 // row, exactly as the admin's edit
-// in the Daily log does (app/handover/actions.ts: updateHandover).
+// in the old Daily log did.
 
 /** Take `qty` pieces back off `mo`'s own records at `dept`, newest first. A row
  *  brought to nothing leaves the log, and its Close-out rows not closed on the ERP

@@ -3,9 +3,8 @@
 import { Fragment, useMemo, useState } from "react";
 import { BomPrepTag } from "@/components/BomPrepPopup";
 import { bomPrepKey, type BomPrepMark } from "@/lib/domain/bomPrep";
-import { History, PencilLine, Search } from "lucide-react";
+import { History, Search } from "lucide-react";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
-import { OrderEditModal } from "@/components/OrderEditModal";
 import { HistoryModal } from "@/components/HistoryModal";
 import Link from "next/link";
 import { MoCode, pctClass, Soi } from "@/components/ui";
@@ -24,7 +23,7 @@ import { CloseoutCell } from "@/components/TrackerColumns";
 import { SheetButton, SheetEmpty, SheetProvider, useSheet, TableFrame } from "@/components/DataTable";
 import { IconTag } from "@/components/Badge";
 import type { SheetCols } from "@/lib/domain/sheet";
-import type { WeeklyPlanTracker, WeeklyPlanDay } from "@/lib/server/weeklyPlanTracker";
+import type { WeeklyPlanTracker, WeeklyPlanDay } from "@/lib/domain/weeklyPlanView";
 import type { WeeklyMonth, WeeklyPlanMoRow, WeeklyPlanRow } from "@/lib/domain/weeklyPlanView";
 
 /* One weekly plan by DELIVERY DAY. The date runs down the left edge as a rail
@@ -50,12 +49,10 @@ const doneWord = (metric: WeeklyStage, it: Item): string =>
   : metric === "delivered" ? "delivered"
   : isPaintExempt(it) ? "shot blasted" : "painted";
 
-export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, seeDelivered = true, canEdit = false, prepMarks }: {
+export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, seeDelivered = true, prepMarks }: {
   data: WeeklyPlanTracker;
   /** Each BOM's drawing & nesting mark, read only here — marked on the monthly sheet (lib/domain/bomPrep.ts). */
   prepMarks?: Record<string, BomPrepMark>;
-  /** The account may open "Edit order" from a row's right-click (components/OrderEditModal.tsx). */
-  canEdit?: boolean;
   /** The Close-out and the Delivered columns, each switched off per account on
    *  Users & Permissions (lib/domain/tabs.ts — TRACKER_PARTS). */
   seeCloseout?: boolean;
@@ -63,14 +60,12 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
   /** The Plan Tracker's Transformers | LV Panels switch, first in the filter bar. */
   lineSwitch?: React.ReactNode;
 }) {
-  // the weekly sheet records nothing: production is recorded on the monthly
-  // sheet. An order's row opens a menu — edit it, its trace, its history
+  // the weekly sheet records nothing (the papers are recorded through Read papers). An order's row opens a menu — its
+  // trace, its history
   const rowMenu = useContextMenu<string>();
-  const [editOf, setEditOf] = useState<string | null>(null);
   const [historyOf, setHistoryOf] = useState<string | null>(null);
   const menuEntries = (mo: string): MenuEntry[] => [
     { heading: mo },
-    ...(canEdit ? [{ key: "edit", icon: PencilLine, label: "Edit order…", hint: "The order's data, its Required and Closed (Odoo) quantities", onSelect: () => setEditOf(mo) }, { sep: true as const }] : []),
     { key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo, line: "TR" }) },
     { key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(mo) },
   ];
@@ -185,7 +180,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
 
       {data.planNo === null ? (
         <div className="bg-surface border rounded-xl p-8 text-center text-muted">
-          No weekly plans have been imported yet. Import one on the <Link href="/orders?view=weekly" className="text-brand-ink font-bold underline">Orders Registry</Link>.
+          No weekly plan to show: the tracking data holds no week of the Weekly Plan yet.
         </div>
       ) : days.length === 0 ? (
         <div className="bg-surface border rounded-xl p-8 text-center text-muted">Nothing matches these filters.</div>
@@ -197,7 +192,6 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
         </TableFrame>
       )}
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} target={rowMenu.menu.target} onClose={rowMenu.close} />}
-      {editOf && <OrderEditModal mo={editOf} onClose={() => setEditOf(null)} />}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
     </div>
   );

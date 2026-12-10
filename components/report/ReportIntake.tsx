@@ -338,7 +338,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
             {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</p>}
 
             {answer && vocab && (
-              // the old reader's way (components/PhotoOutputReader.tsx): the paper on the left, its rows on the right
+              // the old photo reader's way: the paper on the left, its rows on the right
               <div className="grid grid-cols-1 gap-4 lg:h-[62dvh] lg:grid-cols-[minmax(170px,17%)_minmax(0,1fr)]">
                 <aside className="flex min-h-0 min-w-0 flex-col gap-2">
                   {previews[active] ? (

@@ -74,12 +74,6 @@ export const MATERIAL_LINE = "TR" satisfies ProductLine;
  *  is the screen's own, not a choice to carry on to the next. */
 export const PINNED_LINE = {
   "/material": MATERIAL_LINE,
-  "/worklist/cut": "TR",
-  "/worklist/welding": "TR",
-  "/worklist/shotblast": "TR",
-  "/worklist/delivered": "TR",
-  "/worklist/punching": "LV",
-  "/worklist/bending": "LV",
 } as const satisfies Record<string, ProductLine>;
 
 /** The line a screen is pinned to, or null for one that shows either. */

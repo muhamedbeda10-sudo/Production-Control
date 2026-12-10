@@ -18,11 +18,9 @@ A write made outside the app (a script, a console) carries no name and reads "No
 
 **History, in the screens** (`components/HistoryModal.tsx`, `lib/domain/audit.ts`, tested).
 On the Plan Tracker of both lines, right-click an order → **History**: everything the log holds on that MO — the order's own changes, its records on the Daily log and its returns, each followed through its whole life (a record first written on the BOM and put on the order later is all there) — the newest first.
-On the Daily log every row has a History button for that one record.
-On a Floor page a line's History lists the department's records on it from the Daily log itself, and marks from this log the ones changed or deleted since ([Daily worklists](04-daily-worklists.md)).
 Each line says what happened in a sentence (Recorded 3 × TN at Welding · Closed the order · Put the order on hold), who and when, and for a change each field before and after.
 The history starts when the log did: what was changed before it is not there, and the popup says since when it is kept.
-It is read through `GET /api/history` (`lib/server/audit.ts`), which serves what the asking account's own screens show: an order's history with the Plan Tracker, a record's with the Daily log or the Plan Tracker, an order's customer with the Plan Tracker or the Orders Registry.
+It is read through `GET /api/history` (`lib/server/audit.ts`), which serves what the asking account's own screens show: an order's history with the Plan Tracker, a record's with the Plan Tracker, an order's customer with the Plan Tracker or the Orders Registry.
 The accounts' and settings' history is not served there: it is on the admins' Change history.
 
 **Change history, for the admins** (`/admin/history`, `components/AuditTrail.tsx`, `auditTrail` in `lib/server/audit.ts`).
@@ -31,9 +29,7 @@ It is narrowed in the address — by the kind of row, by added / changed / delet
 An admin reads the orders, the Daily log, the returns and the settings; the accounts' lines — and the past lines of the roles the app once had — are the owner's alone, like their page.
 
 **A deleted row is put back from its line** (`lib/server/auditRestore.ts`, `restoreFromHistory`).
-A line that deleted a Daily log record or an order carries **Restore** for an admin while the row is still gone — in a screen's History and on the Change history alike.
+A line that deleted a Closing row or one of its notes (`RESTORE_TABLES` in `lib/domain/audit.ts`) carries **Restore** for an admin while the row is still gone — in a screen's History and on the Change history alike.
 The row is written again under its own id, exactly as the log kept it (`restoreData` turns the logged row into the table's own columns).
-A Daily log record goes back under its order's lock and only while the chain still holds with it; an order only while its MO is not in the registry again.
-What an order's delete cleared beside it (worklist dates, pushes, machine placements, run order, queue notes) is not in the log and does not come back.
-A return's rows are not put back from here (`restoreRefusal`): a return is recorded again.
+**The old app's tables are never written again** (DATA-13): a deleted row of the Daily log, an order, a worklist or the other tables retired on 09 Dec 2026 (`RETIRED_RESTORE_TABLES`) is refused with a sentence (`restoreRefusal`) — it is recorded again through Read papers or Plan orders; a return is recorded again too.
 The log says the row was put back, and by whom (`via` "restore", `runAsRestore`), not recorded anew.

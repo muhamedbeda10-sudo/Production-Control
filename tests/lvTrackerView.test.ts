@@ -14,14 +14,6 @@ const { filters, cards } = vi.hoisted(() => ({
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/tracker" }));
-vi.mock("@/app/lv/actions", () => ({ recordLvGroupTotal: vi.fn(), recordLvTotal: vi.fn() }));
-vi.mock("@/app/orders/actions", () => ({
-  setOrderHold: vi.fn(), setOrderStatus: vi.fn(),
-  decidePlanQty: vi.fn(), setExcludedItems: vi.fn(), setOrderQty: vi.fn(), setOrderSpec: vi.fn(),
-  setGroupOrderSpec: vi.fn(), setGroupFins: vi.fn(), setOrderPriority: vi.fn(),
-  pushOrderToWorklist: vi.fn(), removeOrderMonth: vi.fn(),
-}));
-vi.mock("@/app/worklist/actions", () => ({ recordTrackerTotal: vi.fn(), recordGroupOutput: vi.fn() }));
 vi.mock("@/app/prefs/actions", () => ({ saveUserPref: vi.fn() }));
 vi.mock("@/components/FilterControls", async (original) => ({
   ...await original<typeof import("@/components/FilterControls")>(),
@@ -44,7 +36,7 @@ const rows = [
 ];
 
 function render() {
-  return renderToStaticMarkup(createElement(LvTrackerTable, { rows, hasClosed: true, closedTotal: 1, canStatus: false }));
+  return renderToStaticMarkup(createElement(LvTrackerTable, { rows, hasClosed: true, closedTotal: 1 }));
 }
 function paintCard() {
   return cards.mock.calls.map(([props]) => props).find((props) => props.label === "Paint");
@@ -58,7 +50,7 @@ beforeEach(() => {
 describe("LV tracker view", () => {
   it("ends the stages with a Closed column in plum, every order counted whatever its plan month", () => {
     const counted = [row("N", 10, 6, { closeoutClosed: 4 }), row("O", 10, 6, { months: ["September 2026"], closeoutClosed: 2 })];
-    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows: counted, hasClosed: false, closedTotal: 0, canStatus: false }));
+    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows: counted, hasClosed: false, closedTotal: 0 }));
     // the head carries the sheet's ▾ after its name (components/SheetHead.tsx)
     expect(html).toMatch(/<th class="p-2 closeout-col"[^>]*>Closed<button[^>]*aria-label="Sort or filter Closed"/);
     expect(html).toContain('title="Closed · N: 4 of 10 — 6 left"');
@@ -68,7 +60,7 @@ describe("LV tracker view", () => {
   });
 
   it("drops the Close-out column for whom it is switched off", () => {
-    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows, hasClosed: false, closedTotal: 0, canStatus: false, seeCloseout: false }));
+    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows, hasClosed: false, closedTotal: 0, seeCloseout: false }));
     expect(html).not.toContain("closeout-col");
     expect(html).not.toMatch(/Closed in the ERP/);
   });
@@ -108,20 +100,20 @@ describe("LV tracker view", () => {
     expect(paintCard()).toMatchObject({ done, need });
   });
 
-  it("opens no stage cell — every stage is recorded on its Floor page — and an order on hold says so", () => {
+  it("opens no stage cell — every stage is recorded through Read papers — and an order on hold says so", () => {
     const onHold = { onHold: true, holdNote: "no enclosure", holdSinceISO: "2026-11-10", holdBy: "Sara" };
     const punched = (mo: string, extra: Partial<LvTrackerRow> = {}) => row(mo, 10, 0, { state: { required: 10, punch: 4, bend: 0, paint: 0, delivered: 0 }, ...extra });
-    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows: [punched("H", { hold: onHold }), punched("F")], hasClosed: false, closedTotal: 0, canStatus: false }));
-    expect(html).toContain('title="Punching: 4 of 10 — 6 left · on hold: nothing is recorded on it until the hold is released · recorded on Floor → LV Punching"');
+    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows: [punched("H", { hold: onHold }), punched("F")], hasClosed: false, closedTotal: 0 }));
+    expect(html).toContain('title="Punching: 4 of 10 — 6 left · on hold: nothing is recorded on it until the hold is released · recorded through Read papers"');
     expect(html).not.toMatch(/type the new total/);
     expect(html).not.toMatch(/<input[^>]*type="number"/);
   });
 
   it("says on every stage where it is recorded", () => {
-    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows: [row("F", 10, 5)], hasClosed: false, closedTotal: 0, canStatus: false }));
-    expect(html).toContain("recorded on Floor → LV Punching");
-    expect(html).toContain("recorded on Floor → LV Bending");
-    expect(html).toContain('title="Painting: 5 of 10 — 5 left · the stage holding this order back · recorded on Floor → LV Painting"');
+    const html = renderToStaticMarkup(createElement(LvTrackerTable, { rows: [row("F", 10, 5)], hasClosed: false, closedTotal: 0 }));
+    expect(html).toContain("recorded through Read papers");
+    expect(html).toContain("recorded through Read papers");
+    expect(html).toContain('title="Painting: 5 of 10 — 5 left · the stage holding this order back · recorded through Read papers"');
   });
 
   it("combines filters instead of adding their scopes together", () => {

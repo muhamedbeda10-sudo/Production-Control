@@ -1,5 +1,5 @@
 // The phone's bottom bar (components/AppNav): the plant's questions a thumb
-// reaches in one tap — Planning, Tracking, Floor, Shifts — then More (the
+// reaches in one tap — Dashboard, Planning, Tracking, Shifts — then More (the
 // drawer, every other place). Pure: what a tap on a tab does.
 
 /** A place of a menu group; `main` marks the one its tab opens. */

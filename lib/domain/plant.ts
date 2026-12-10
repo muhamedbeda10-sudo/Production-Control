@@ -6,8 +6,8 @@
 // A work centre belongs to one of the departments the app counts machines in
 // (`PLANT_DEPTS`) and does one of that department's kinds of work
 // (`PLANT_CENTERS`) — the same `dept` and `center` a machine already carries,
-// which the shift log's machine stops (machineWorkCentre in shifts.ts) and the
-// 3D Floor (zoneOfDept in floor3d.ts) read. A machine placed in a centre takes
+// which the shift log's machine stops (machineWorkCentre in shifts.ts) read.
+// A machine placed in a centre takes
 // both from it, so a machine added on the screen is counted like the others.
 
 import { PRODUCT_LINES, LINE_LABEL, isProductLine, type ProductLine } from "./lines";

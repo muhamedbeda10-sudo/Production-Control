@@ -1,21 +1,14 @@
 "use client";
 
 import { groupAchievement } from "@/lib/domain/achievement";
-import { LooseOutputBanner } from "@/components/LooseOutputBanner";
-import type { LooseBom } from "@/lib/domain/looseOutput";
-import { useFillOrderGuard } from "@/components/useFillOrderGuard";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { MonthPill, planMonthOf } from "@/components/MonthPill";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { traceHref } from "@/lib/domain/links";
-import { Fragment, useMemo, useRef, useState, useTransition } from "react";
-import { CellInput, cellKeys } from "@/components/TrackerCellNav";
-import { PendingQty, PendingQtyBanner } from "@/components/TrackerPendingQty";
+import { Fragment, useMemo, useState } from "react";
 import { useClosedRows } from "@/components/useSetParam";
 import Link from "next/link";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
-import { setOrderStatus, setOrderPriority, setOrderHold, pushOrderToWorklist, removeOrderMonth } from "@/app/orders/actions";
-import { recordTrackerTotal, recordGroupOutput } from "@/app/worklist/actions";
 import { Num, PageHead, Soi } from "@/components/ui";
 import { MARK_WORDS, MaterialBrick, MoMaterialButton } from "@/components/MoMaterialPopup";
 import { ENTRY_MATERIAL_STATES, combineMaterialStates, type EntryMaterialState } from "@/lib/domain/moMaterial";
@@ -28,21 +21,16 @@ import { PrintScope } from "@/components/PrintHeader";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
-import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, floorRecordedWords, stageValue, trackerStagesFor, deptLabel, type Item, type Dept, type TrackerStage } from "@/lib/domain/constants";
-import { HELD_ROOM, agreedSpec, capsFor, finsGroup, spreadWeeksFirst, spreadWords, type GroupMember } from "@/lib/domain/groupSpread";
-import { weeklyStageOfDept } from "@/lib/domain/weeklyPlanView";
-import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
+import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, stageValue, trackerStagesFor, deptLabel, type Item, type TrackerStage } from "@/lib/domain/constants";
+import { agreedSpec, finsGroup } from "@/lib/domain/groupSpread";
+import { HOLD_LOCKED, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
-import { OrderEditModal } from "@/components/OrderEditModal";
 import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
 import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
-import { Modal, ModalSection } from "@/components/Modal";
 import { itemColor } from "@/lib/domain/productColors";
-import { CalendarDays, Check, ChevronRight, CornerDownRight, EyeOff, Pause, Pencil, PencilLine, Play, Repeat, RotateCcw, History, Search, Send, Star, X, PencilRuler } from "lucide-react";
-import { useConfirm, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
-import { PageLink } from "@/components/PageLink";
-import { PhotoOutputReader } from "@/components/PhotoOutputReader";
+import { ChevronRight, CornerDownRight, EyeOff, Repeat, History, Search, Star, PencilRuler } from "lucide-react";
+import { SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stickAt, useAccountSet, useColumns } from "@/components/TrackerColumns";
 import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
@@ -50,9 +38,6 @@ import type { SheetCols } from "@/lib/domain/sheet";
 
 import { NO_WEEK, planWeekOptions } from "@/lib/domain/planWeek";
 import { filterMasterTracker, masterDoneAt, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
-import { CellAlert } from "@/components/CellAlert";
-import { ShiftPicker, withShift } from "@/components/ShiftPicker";
-import { SHIFT_REQUIRED } from "@/lib/domain/recordingSlot";
 
 /** The order's spec columns. Every one of them is the planner's own — the
  *  monthly import writes none of them, so a re-import can never blank what he
@@ -131,12 +116,12 @@ const SPEC_TITLE: Record<SpecField, string> = {
   crcSize: "CRC size",
   sfm: "SFM",
 };
-/** The feature key of whoever may open "Edit order" (app/tracker/page.tsx). */
-const ORDER_EDIT = "order.edit";
 
 // the tracker's stage columns, in pipeline order — the Dept filter picks any
 // subset of these (the core frame has no Painting column: it is only shot blasted)
-/** A zero cell that cannot be typed into: blank, but shot blast comes off its own papers, so none recorded is "-". */
+/** A zero cell: blank, but shot blast comes off its own papers, so none recorded is "-". */
+/** Where every figure comes from: the papers recorded through Read papers, counted by the tracking engine. */
+const RECORDED_WORDS = "recorded through Read papers; it reads only here";
 const emptyText = (dept: string) => (dept === "ShotBlast" ? "-" : "");
 const STAGE_OPTS = TRACKER_STAGE_ORDER.map((value) => ({ value, label: deptLabel(value) }));
 
@@ -154,17 +139,13 @@ export function MasterTrackerTable({
   hasClosed,
   closedTotal,
   features = [],
-  editableDepts = [],
-  weekNeeds = [],
   materialMarks = {},
   prepMarks = {},
   prefs = {},
-  loose = null,
   seeCloseout = true,
   closeoutLog = false,
   seeDelivered = true,
   seeMaterial = true,
-  photoDepts = [],
   barTools = null,
   mtrTo = null,
   papersTo = null,
@@ -175,10 +156,7 @@ export function MasterTrackerTable({
   papersTo?: string | null;
   /** The shot blasting no order could take, per item (UnplacedShotNote). */
   shotUnplaced?: Partial<Record<Item, number>> | null;
-  /** The departments this person records, when they may use the AI: the
-   *  filter bar's "Read a photo" (components/PhotoOutputReader.tsx). Empty: no button. */
-  photoDepts?: string[];
-  /** More of the filter bar's tools — the daily report's upload (components/DailySheetImport.tsx). */
+  /** The filter bar's tools — Read papers and the plan orders (app/tracker/page.tsx). */
   barTools?: React.ReactNode;
   /** The sheet's parts switched off for this account on Users & Permissions
    *  (lib/domain/tabs.ts — TRACKER_PARTS): the Close-out column, the Delivered
@@ -190,31 +168,20 @@ export function MasterTrackerTable({
   seeMaterial?: boolean;
   /** This person's saved view settings (columns, folded / hidden components). */
   prefs?: UserPrefs;
-  /** BOMs with Daily log rows that carry no MO (LooseOutputBanner). */
-  loose?: LooseBom[] | null;
   rows: MasterTrackerRow[];
   /** Whether `rows` carries the closed orders too (asked for with ?closed=1). */
   hasClosed: boolean;
   /** How many closed orders there are, sent or not. */
   closedTotal: number;
-  /** The tracker feature-permission keys this user holds (admin = all):
-   *  tracker.status / tracker.components / tracker.qty / tracker.priority / tracker.push */
+  /** The tracker feature keys this user holds: tracker.prep marks a BOM's drawing & nesting. The orders and
+   *  their numbers are the plan's and the engine's — nothing on an order is changed here. */
   features?: string[];
-  /** Stage columns this user may type here: every one (Fab, Weld, SHB,
-   *  Paint, Delivered) for whom holds the Plan Tracker's own key
-   *  (tracker.editAll); none otherwise — each stage is recorded on its Floor page. */
-  editableDepts?: string[];
-  /** What each weekly plan still asks of each MO, "mo|item|stage" → pieces
-   *  (trackerWeekNeed), the oldest plan first — a merged BOM row fills these
-   *  first, the oldest week first (spreadWeeksFirst). */
-  weekNeeds?: Record<string, number>[];
   /** The 🧱 of each order, by MO: green every BOM material set, red none, yellow some. */
   materialMarks?: Record<string, EntryMaterialState>;
   /** Each BOM's drawing & nesting mark, by its key (lib/domain/bomPrep.ts) — a BOM with none is left out. */
   prepMarks?: Record<string, BomPrepMark>;
 }) {
   const can = (k: string) => features.includes(k);
-  const [pending, startTransition] = useTransition();
   // the row's right-click menu — every row action in one place, so the next
   // one is an entry here rather than another button in the Status cell
   const rowMenu = useContextMenu<MenuTarget>();
@@ -244,38 +211,6 @@ export function MasterTrackerTable({
     return { at, req: stickAt(left, REQ_W) };
   })();
   const REQ_STICK = idLayout.req;
-  // every action that changes more than one record names them first
-  const [confirmIt, confirmDialog] = useConfirm();
-  const [recordInOrder, fillOrderDialog] = useFillOrderGuard();
-  // inline stage-cell editor: one cell at a time (mo|item|dept)
-  const [editKey, setEditKey] = useState<string | null>(null);
-  const [editVal, setEditVal] = useState("");
-  // a refusal stays on ITS cell after the entry closed — the planner has
-  // usually moved on to the next cell by the time the server answers
-  const [cellErr, setCellErrState] = useState<{ key: string; msg: string } | null>(null);
-  const setCellErr = (msg: string, key = editKey ?? "") => setCellErrState(msg ? { key, msg } : null);
-  const errFor = (k: string) => (cellErr?.key === k ? cellErr.msg : "");
-  // the cell whose entry is open: a commit fired for any other key is stale
-  // (the entry was already recorded or dropped) and does nothing
-  const openRef = useRef<string | null>(null);
-  const selectRef = useRef(true); // opened by a click (select the figure) or by a digit
-  function openCell(k: string, initial: string, selectAll: boolean) {
-    openRef.current = k;
-    selectRef.current = selectAll;
-    setEditKey(k);
-    setEditVal(initial);
-    setCellErrState(null);
-  }
-  function closeCell(k: string) {
-    if (openRef.current !== k) return false;
-    openRef.current = null;
-    setEditKey(null);
-    return true;
-  }
-  // An order's own data — its Required quantity, its specs (Fins, Colour,
-  // CRC, SFM), the components it needs — is changed in ONE place: "Edit
-  // order" (components/OrderEditModal.tsx). The cells here read; for whom the
-  // form is open, a click on one opens it.
   // filters survive navigating away and back (sessionStorage per tab)
   const [q, setQ] = useSavedFilter("tracker.q");
   // lifecycle: open orders unless the planner asks for more ("" = open, as on
@@ -318,8 +253,6 @@ export function MasterTrackerTable({
   // (Close-out picked alone leaves them at the final stage)
   const cardStage = stages.at(-1) ?? "";
   const holdCount = useMemo(() => rows.filter((r) => r.hold.onHold).length, [rows]);
-  // what a close or a reopen from the row menu could not do
-  const [closeMsg, setCloseMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
   // the monthly plans present in the registry, newest first ("July 2026" labels)
   const months = useMemo(() => {
@@ -438,201 +371,22 @@ export function MasterTrackerTable({
   // each group's MOs in the fill order, even under a head's sort
   const groups = useMemo(() => groupByBomInFillOrder(sheetRows, rows, planMonthOf), [sheetRows, rows]); // a group row never sums two plan months
 
-  // 🔁 months editor: fix a wrongly-tagged plan month (admin)
-  const [openMonths, setOpenMonths] = useState<string | null>(null);
-
-  async function dropMonth(r: MasterTrackerRow, m: string) {
-    const ok = await confirmIt({
-      title: `Remove "${m}" from ${r.mo}?`,
-      body: <>It stops showing under that month&apos;s filter. It keeps {r.months.filter((x) => x !== m).join(", ")}.</>,
-      confirmLabel: "Remove month",
-      danger: true,
-    });
-    if (!ok) return;
-    const fd = new FormData();
-    fd.set("mo", r.mo);
-    fd.set("month", m);
-    startTransition(async () => {
-      const res = await removeOrderMonth(fd);
-      if (res.ok) {
-        setOpenMonths(null);
-      } else {
-        alert(res.error ?? "Failed");
-      }
-    });
-  }
-
-  // ⭐ priority toggle — the order shows in the priority table on every worklist
-  function togglePriority(r: MasterTrackerRow) {
-    setPriority([r.mo], !r.priority);
-  }
-  function setPriority(mos: string[], priority: boolean) {
-    const fd = new FormData();
-    fd.set("mos", mos.join(","));
-    fd.set("priority", String(priority));
-    startTransition(async () => {
-      const res = await setOrderPriority(fd);
-      if (!res.ok) alert(res.error ?? "Failed");
-    });
-  }
-
-  // 📤 send-to-worklist panel: one MO at a time, dept + qty per item
-  const [openPush, setOpenPush] = useState<string | null>(null);
-  const [pushDept, setPushDept] = useState<Dept>("Cut");
-  const [pushQty, setPushQty] = useState<Record<string, string>>({}); // item -> qty
-  const [pushErr, setPushErr] = useState("");
-
-  // what each dept still owes on an item — the push panel's ceiling
-  function remainingFor(r: MasterTrackerRow, it: Item, dept: Dept): number {
-    const c = r.items[it];
-    if (!c.eligible || c.excluded) return 0; // AR/MB the order doesn't need, or N/A
-    if (dept === "Painting" && isPaintExempt(it)) return 0; // the core is never painted
-    const need = Math.max(0, r.required - c.osp);
-    const done = stageValue(c, dept);
-    return Math.max(0, need - done);
-  }
-
-  function openPushPanel(r: MasterTrackerRow) {
-    setOpenPush(openPush === r.mo ? null : r.mo);
-    setPushDept("Cut");
-    setPushQty(Object.fromEntries(ITEMS.map((it) => [it, String(remainingFor(r, it, "Cut"))])));
-    setPushErr("");
-  }
-
-  function submitPush(r: MasterTrackerRow) {
-    const fd = new FormData();
-    fd.set("mo", r.mo);
-    fd.set("dept", pushDept);
-    for (const it of ITEMS) fd.set(`qty${it}`, pushQty[it] ?? "");
-    setPushErr("");
-    startTransition(async () => {
-      const res = await pushOrderToWorklist(fd);
-      if (res.ok) {
-        setOpenPush(null);
-      } else {
-        setPushErr(res.error ?? "Failed");
-      }
-    });
-  }
-
-  // ⏸️ hold / release — from the row's menu. A held order stays here, tinted,
-  // and leaves every worklist queue until released.
-  function setHold(mos: string[], hold: boolean, note = "") {
-    const fd = new FormData();
-    fd.set("mos", mos.join(","));
-    fd.set("hold", String(hold));
-    fd.set("note", note);
-    startTransition(async () => {
-      const res = await setOrderHold(fd);
-      if (!res.ok) alert(res.error ?? "Failed");
-    });
-  }
-
-  /** What the right-click menu offers for a row: the MO's actions, or the
-   *  whole merged BOM's. Permissions decide which entries appear. */
   // the order whose history is open (right-click → History)
   const [historyOf, setHistoryOf] = useState<string | null>(null);
-  // the order open in "Edit order" (right-click, or a click on one of its data cells)
-  const [editOf, setEditOf] = useState<string | null>(null);
+  /** What the right-click menu offers for a row: the MO's, or the whole merged BOM's. */
   function menuEntries(t: MenuTarget): MenuEntry[] {
     if (t.kind === "group") {
-      const open = t.members.filter((m) => m.status === "open");
-      // a release also lifts the hold of an MO closed since
-      const held = t.members.filter((m) => m.hold.onHold);
-      const free = open.filter((m) => !m.hold.onHold);
       const e: MenuEntry[] = [{ heading: `${t.bom} — ${t.members.length} MOs` }];
-      if (can("tracker.status")) {
-        e.push(
-          { key: "hold", icon: Pause, label: `Put ${free.length} open MO${free.length === 1 ? "" : "s"} on hold`, disabled: free.length === 0, hint: "Pauses every open MO of this BOM: they stay here, tinted, leave every worklist queue, and nothing is recorded on them until released", prompt: { placeholder: "Reason (optional) — e.g. waiting for CRC", submit: "Hold", onSubmit: (note) => setHold(free.map((m) => m.mo), true, note) } },
-          { key: "release", icon: Play, label: `Release ${held.length} from hold`, disabled: held.length === 0, onSelect: () => setHold(held.map((m) => m.mo), false) },
-          { sep: true }
-        );
-      }
-      // the head row does what an MO row does — for every MO under it
-      const live = t.members.filter((m) => m.status !== "closed");
-      if (can("tracker.priority") && live.length > 0) {
-        const allPrio = live.every((m) => m.priority);
-        e.push({ key: "prio", icon: Star, label: allPrio ? `Remove priority from ${live.length} MOs` : `Flag ${live.length} MOs as priority`, onSelect: () => setPriority(live.map((m) => m.mo), !allPrio) });
-      }
-      if (can("tracker.status")) {
-        const done = groupDone(t.members);
-        const closed = t.members.filter((m) => m.status === "closed");
-        e.push(
-          { key: "close", icon: Check, label: `Close ${done.length} finished MO${done.length === 1 ? "" : "s"}`, disabled: done.length === 0, hint: "Only a finished order — every component through its last stage — can close by hand", onSelect: () => void changeGroupStatus(t.bom, done, "closed") },
-          { key: "reopen", icon: RotateCcw, label: `Reopen ${closed.length} closed MO${closed.length === 1 ? "" : "s"}`, disabled: closed.length === 0, hint: "They come back on the daily screens; close them again any time", onSelect: () => void changeGroupStatus(t.bom, closed, "open") },
-          { sep: true }
-        );
-      }
       e.push({ key: "prep", icon: PencilRuler, label: "Drawing & nesting…", hint: `${BOM_PREP_WORDS[prepStateOf(prepMarks, t.bom)]} — mark it, or read its history`, onSelect: () => setPrepOf(t.bom) });
       e.push({ key: "trace", icon: Search, label: "Open trace for this BOM", href: traceHref({ bom: t.bom, line: "TR" }) });
       return e;
     }
     const r = t.row;
-    const closed = r.status === "closed";
-    const done = r.required > 0 && r.complete >= r.required;
     const e: MenuEntry[] = [{ heading: r.mo }];
-    if (can(ORDER_EDIT)) e.push({ key: "edit", icon: PencilLine, label: "Edit order…", hint: "The order's data in one place: Required quantity, specs, components and the quantities closed on Odoo", onSelect: () => setEditOf(r.mo) }, { sep: true });
-    if (can("tracker.status")) {
-      if (r.hold.onHold) e.push({ key: "release", icon: Play, label: "Release hold", hint: holdLabel(r.hold), onSelect: () => setHold([r.mo], false) });
-      else e.push({ key: "hold", icon: Pause, label: "Put on hold", disabled: closed, hint: closed ? "A closed order cannot be held — reopen it first" : "Pauses the order: it stays here, tinted, leaves every worklist queue, and nothing is recorded on it until released", prompt: { placeholder: "Reason (optional) — e.g. waiting for CRC", submit: "Hold", onSubmit: (note) => setHold([r.mo], true, note) } });
-    }
-    if (can("tracker.priority") && !closed) e.push({ key: "prio", icon: Star, label: r.priority ? "Remove priority flag" : "Flag as priority", hint: "A priority order shows in the dedicated table on top of every dept worklist", onSelect: () => togglePriority(r) });
-    if (can("tracker.push") && !closed) e.push({ key: "push", icon: Send, label: "Send to a worklist", hint: "Pick the dept, items and quantities", onSelect: () => openPushPanel(r) });
-    if (can("tracker.status")) {
-      e.push({ sep: true });
-      if (closed) e.push({ key: "reopen", icon: RotateCcw, label: "Reopen order", hint: "It comes back on the daily screens; close it again any time", onSelect: () => changeStatus(r.mo, "open") });
-      else e.push({ key: "close", icon: Check, label: "Close order", disabled: !done, hint: done ? "It leaves the daily screens; reopen any time" : "Only a finished order — every component through its last stage — can close", onSelect: () => changeStatus(r.mo, "closed") });
-    }
-    e.push({ sep: true }, { key: "prep", icon: PencilRuler, label: "Drawing & nesting…", hint: `BOM ${r.bom}: ${BOM_PREP_WORDS[prepStateOf(prepMarks, r.bom)]} — mark it, or read its history`, onSelect: () => setPrepOf(r.bom) });
+    e.push({ key: "prep", icon: PencilRuler, label: "Drawing & nesting…", hint: `BOM ${r.bom}: ${BOM_PREP_WORDS[prepStateOf(prepMarks, r.bom)]} — mark it, or read its history`, onSelect: () => setPrepOf(r.bom) });
     e.push({ key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo: r.mo, line: "TR" }) });
     e.push({ key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(r.mo) });
     return e;
-  }
-
-  /** The open MOs of a merged BOM the customer has received in full. */
-  function groupDone(members: MasterTrackerRow[]) {
-    return members.filter((m) => m.status === "open" && m.required > 0 && m.complete >= m.required);
-  }
-
-  async function changeGroupStatus(bom: string, members: MasterTrackerRow[], next: "open" | "closed") {
-    if (members.length === 0) return;
-    if (next === "closed") {
-      const ok = await confirmIt({
-        title: `Close ${members.length} order${members.length === 1 ? "" : "s"} of ${bom}?`,
-        body: <>They drop out of the daily screens; you can reopen any of them any time.</>,
-        items: members.map((r) => `${r.mo} · ${r.bom}${r.customer ? ` · ${r.customer}` : ""} — ${r.required} pcs`),
-        confirmLabel: `Close ${members.length}`,
-      });
-      if (!ok) return;
-    }
-    const fd = new FormData();
-    fd.set("mos", members.map((m) => m.mo).join(","));
-    fd.set("status", next);
-    startTransition(async () => {
-      const res = await setOrderStatus(fd);
-      if (!res.ok) alert(res.error ?? "Failed");
-    });
-  }
-
-  async function changeStatus(mo: string, next: "open" | "closed") {
-    if (next === "closed") {
-      const r = rows.find((x) => x.mo === mo);
-      const ok = await confirmIt({
-        title: `Close order ${mo}?`,
-        body: <>It drops out of the daily screens; you can reopen it any time.</>,
-        items: r ? [`${r.mo} · ${r.bom}${r.customer ? ` · ${r.customer}` : ""} — ${r.required} pcs`] : undefined,
-        confirmLabel: "Close order",
-      });
-      if (!ok) return;
-    }
-    const fd = new FormData();
-    fd.set("mo", mo);
-    fd.set("status", next);
-    setCloseMsg(null);
-    startTransition(async () => {
-      const res = await setOrderStatus(fd);
-      if (!res.ok) setCloseMsg({ text: res.error ?? "Failed", ok: false });
-    });
   }
 
   // Per-component progress for exactly the orders shown in the table:
@@ -652,9 +406,6 @@ export function MasterTrackerTable({
     // `print-flow` hands the height back to the paper: a fixed-height scroller
     // would print one page and clip everything under it.
     <div className="tracker-view view-pinned print-flow md:flex md:flex-col md:h-[var(--page-fill)]">
-      {/* a plan import brought a different qty for these orders — waiting on the planner */}
-      <PendingQtyBanner rows={rows} />
-      {loose && <LooseOutputBanner boms={loose} />}
       {/* what the sheet is showing — filters don't survive onto paper otherwise */}
       <PrintScope
         parts={[
@@ -682,7 +433,6 @@ export function MasterTrackerTable({
             <LineSwitch />
             <PlanViewToggle value="monthly" />
             <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / KVA…" settle />
-            {photoDepts.length > 0 && <PhotoOutputReader depts={photoDepts} iconOnly />}
             {barTools}
           </>
         }
@@ -758,7 +508,6 @@ export function MasterTrackerTable({
             { value: "all", label: "All" },
           ]}
         />
-        {closeMsg && <span role="status" className={`text-xs font-semibold ${closeMsg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{closeMsg.text}</span>}
       </FilterBar>
 
 
@@ -789,9 +538,9 @@ export function MasterTrackerTable({
                 <SheetButton col="bom" name="BOM" />
               </th>
               {show("kva") && <th rowSpan={2} className="p-2">KVA<SheetButton col="kva" name="KVA" /></th>}
-              {show("color") && <th rowSpan={2} className="p-2" title="Colour RAL — typed here; the import never writes it">Color<SheetButton col="color" name="Color" /></th>}
-              {show("crc") && <th rowSpan={2} className="p-2" title="CRC size — typed here; the import never writes it">CRC<SheetButton col="crc" name="CRC" /></th>}
-              {show("sfm") && <th rowSpan={2} className="p-2" title="SFM — typed here; the import never writes it">SFM<SheetButton col="sfm" name="SFM" /></th>}
+              {show("color") && <th rowSpan={2} className="p-2" title="Colour RAL — the plan's; read only">Color<SheetButton col="color" name="Color" /></th>}
+              {show("crc") && <th rowSpan={2} className="p-2" title="CRC size — the plan's; read only">CRC<SheetButton col="crc" name="CRC" /></th>}
+              {show("sfm") && <th rowSpan={2} className="p-2" title="SFM — the plan's; read only">SFM<SheetButton col="sfm" name="SFM" /></th>}
               {show("required") && (
                 <th rowSpan={2} className={`p-1 ${REQ_CLS}`} style={REQ_STICK}>
                   <FoldButton open={anyOn(SPEC_GROUP)} onClick={() => toggleCols(SPEC_GROUP)} label="Required" title={anyOn(SPEC_GROUP) ? "Fold KVA, Color, CRC and SFM away" : "Show KVA, Color, CRC and SFM"} back />
@@ -800,8 +549,8 @@ export function MasterTrackerTable({
               )}
               {/* Fins belongs with the components, not with the specs: it is
                   welded onto the tank like the rest, so it reads immediately
-                  before the Core Frame. Typed here, never imported. */}
-              {show("fins") && <th rowSpan={2} className="p-2" title="Fins — typed here; the import never writes it">Fins<SheetButton col="fins" name="Fins" /></th>}
+                  before the Core Frame. */}
+              {show("fins") && <th rowSpan={2} className="p-2" title="Fins — welded to date, or OSP where the plan buys them; read only">Fins<SheetButton col="fins" name="Fins" /></th>}
               {ITEMS.map((it) => (
                 <th key={it} colSpan={itemColsOf(it)} className="p-1 border-r border-border-strong on-tint" style={{ boxShadow: `inset 0 3px 0 ${ITEM_TINT[it]}` }}>
                   <button
@@ -838,7 +587,7 @@ export function MasterTrackerTable({
               <EmptyRow span={tableCols}>
                 {closedLoading ? <div className="dt-note p-4 text-center text-muted">Loading closed orders…</div>
                   : rows.length === 0 && closedTotal === 0
-                    ? <TableEmpty title="No orders yet" hint="The tracker fills from the month's plan, imported on the Orders Registry." action={<PageLink admin href="/orders">Import a monthly plan</PageLink>} />
+                    ? <TableEmpty title="No orders yet" hint="The tracker fills from the month's plan: Plan orders on this bar brings the transformer plan in." />
                     : hasActive
                       ? <TableEmpty filtered title="No row matches the filters" action={<button type="button" className="btn btn-sm btn-secondary" onClick={resetFilters}>Clear the filters</button>} />
                       : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}
@@ -937,45 +686,28 @@ export function MasterTrackerTable({
         </table>
       </TableFrame>
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} target={rowMenu.menu.target} onClose={rowMenu.close} />}
-      {confirmDialog}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
-      {editOf && <OrderEditModal mo={editOf} onClose={() => setEditOf(null)} />}
       {prepOf && <BomPrepModal line="TR" bom={prepOf} onClose={() => setPrepOf(null)} />}
-      {fillOrderDialog}
     </div>
   );
 
-  /** One spec cell on an MO row. It reads; for whom "Edit order" is open, a
-   *  click opens the order there — the one place its data is changed. */
+  /** One spec cell on an MO row — read only: the plan's. */
   function specCell(r: MasterTrackerRow, field: SpecField) {
     const val = r[field];
     return (
-      <td key={field} className="p-2 text-xs whitespace-nowrap text-center">
-        {can(ORDER_EDIT) ? (
-          <button
-            type="button"
-            className={`print-as-text w-full rounded hover:ring-2 hover:ring-brand/60 transition-shadow ${val ? "font-semibold" : "text-muted"}`}
-            title={`${SPEC_TITLE[field]} — click to edit the order`}
-            aria-label={`${SPEC_TITLE[field]} of ${r.mo}: ${val || "none"} — edit the order`}
-            onClick={() => setEditOf(r.mo)}
-          >
-            {val || "—"}
-          </button>
-        ) : (
-          <span className={val ? "font-semibold" : "text-muted"}>{val || "—"}</span>
-        )}
+      <td key={field} className="p-2 text-xs whitespace-nowrap text-center" title={SPEC_TITLE[field]}>
+        <span className={val ? "font-semibold" : "text-muted"}>{val || "—"}</span>
       </td>
     );
   }
 
   /** The same spec cell on a MERGED BOM row: the value its MOs agree on, "…"
-   *  where they differ. It only reads — a spec is set from an MO's "Edit
-   *  order", which can put it on every MO of the BOM at once. */
+   *  where they differ. It only reads. */
   function groupSpecCell(gBom: string, members: MasterTrackerRow[], field: SpecField) {
     const val = agreedSpec(members.map((m) => m[field]));
     const shown = val === null ? "…" : val || "—";
     return (
-      <td key={field} className="p-2 text-xs whitespace-nowrap text-center" title={`${SPEC_TITLE[field]} of the ${members.length} MOs of ${gBom}${val === null ? " — they differ" : ""}. Set it from an MO's Edit order (right-click the MO), which can put it on every MO of the BOM.`}>
+      <td key={field} className="p-2 text-xs whitespace-nowrap text-center" title={`${SPEC_TITLE[field]} of the ${members.length} MOs of ${gBom}${val === null ? " — they differ" : ""}`}>
         <span className={val ? "font-semibold" : "text-muted"}>{shown}</span>
       </td>
     );
@@ -985,12 +717,11 @@ export function MasterTrackerTable({
    *  of the MOs under it, the way every other number on this row is. It only
    *  adds up while each MO's Fins reads as a number — the column is free text,
    *  and a group holding "2 rows" beside "3" would sum to nonsense, so that
-   *  one falls back to the agreed-value reading instead. It only reads: each
-   *  MO's Fins is typed in its own "Edit order". */
+   *  one falls back to the agreed-value reading instead. It only reads. */
   function groupFinsCell(gBom: string, members: MasterTrackerRow[]) {
     const group = finsGroup(members.map((m) => ({ mo: m.mo, required: m.required, fins: m.fins })));
     return (
-      <td className="p-2 text-xs whitespace-nowrap text-center font-semibold tabnum" title={`Fins on the whole BOM ${gBom} — the sum of its MOs. Each MO's Fins is typed in its own Edit order.`}>
+      <td className="p-2 text-xs whitespace-nowrap text-center font-semibold tabnum" title={`Fins on the whole BOM ${gBom} — the sum of its MOs`}>
         {group ? (
           group.current > 0 ? group.current.toLocaleString("en-US") : <span className="opacity-60">—</span>
         ) : (
@@ -1002,159 +733,38 @@ export function MasterTrackerTable({
     );
   }
 
-  /** One stage cell on a single-MO row. For depts the user can edit, clicking
-   *  the number opens an inline editor: type the NEW cumulative total, the
-   *  difference is recorded in the Daily Log dated today (and flows to the
-   *  dept's worklist). A LOWER total records a NEGATIVE correction entry —
-   *  the chain guard (painted ≤ welded ≤ cut ≤ order) blocks contradictions. */
+  /** One stage cell on a single-MO row: the engine's figure, read only (recorded through Read papers). */
   function stageCell(r: MasterTrackerRow, it: Item, dept: string, value: number, bottleneck = false) {
-    const k = `${r.mo}|${it}|${dept}`;
     const target = Math.max(0, r.required - r.items[it].osp);
     const state = stageState(value, target, r.hold.onHold);
     const left = Math.max(0, target - value);
     const status = value <= 0 ? `nothing yet of ${target}` : left > 0 ? `${value} of ${target} — ${left} left` : `all ${target} done`;
-    const col = `${it}|${dept}`;
-    const editing = editKey === k;
-    // on hold: its cells take no total until the hold is released
-    const editable = editableDepts.includes(dept) && !r.hold.onHold;
-    const added = editing && editVal !== "" ? Number(editVal) - value : 0;
-    const err = errFor(k);
-
-    // leaving the cell records it: an unchanged or emptied figure just closes
-    function commit() {
-      const typed = editVal;
-      if (!closeCell(k)) return;
-      if (typed === "" || Number(typed) === value) return;
-      const fd = new FormData();
-      if (!withShift(fd, dept)) { setCellErr(SHIFT_REQUIRED, k); return; }
-      // typed on the Plan Tracker, behind its own key (tracker.editAll)
-      fd.set("source", "tracker");
-      fd.set("dept", dept);
-      fd.set("bom", r.bom);
-      fd.set("mo", r.mo);
-      fd.set("item", it);
-      fd.set("total", typed);
-      // the figure the total was typed from — the server refuses it if the
-      // ledger has moved on since the page loaded
-      fd.set("base", String(value));
-      startTransition(async () => {
-        // more on this MO while one ahead of it in the BOM's fill order still
-        // has room is asked about first (the server judges it)
-        const res = await recordInOrder(recordTrackerTotal, fd);
-        if (!res.ok) setCellErr(res.error ?? "Failed", k);
-      });
-    }
-
     return (
       <td
-        className={`stage-cell ${editable ? "stage-editable" : ""} ${state} ${!editing && meterStyle(value, target) ? "stage-meter" : ""} ${bottleneck ? "stage-bottleneck" : ""} p-1 text-center tabnum ${stageEnd(it, dept)}`}
-        style={editing ? undefined : meterStyle(value, target)}
-        title={editable ? undefined : `${deptLabel(dept)} · ${it}: ${status}${bottleneck ? " · the stage holding this order back" : ""}${r.hold.onHold ? ` · ${HOLD_LOCKED}` : ""} · ${floorRecordedWords(dept)}`}
+        className={`stage-cell ${state} ${meterStyle(value, target) ? "stage-meter" : ""} ${bottleneck ? "stage-bottleneck" : ""} p-1 text-center tabnum ${stageEnd(it, dept)}`}
+        style={meterStyle(value, target)}
+        title={`${deptLabel(dept)} · ${it}: ${status}${bottleneck ? " · the stage holding this order back" : ""}${r.hold.onHold ? ` · ${HOLD_LOCKED}` : ""} · ${RECORDED_WORDS}`}
       >
-        {editing ? (
-          <span className="inline-flex flex-col items-center gap-0.5">
-            <CellInput
-              col={col}
-              value={editVal}
-              selectAll={selectRef.current}
-              label={`${deptLabel(dept)} ${it} total for ${r.mo}`}
-              onChange={(v) => { setEditVal(v); setCellErrState(null); }}
-              onCommit={commit}
-              onCancel={() => closeCell(k)}
-            />
-            {added > 0 && <span className="text-[11px] font-bold text-ok-fg whitespace-nowrap">+{added} today</span>}
-            {added < 0 && (
-              <span className="text-[11px] font-bold text-bad-fg whitespace-nowrap" title="Recorded as a negative correction entry in today's Daily Log">
-                −{-added} correction
-              </span>
-            )}
-            {/* the editor itself never prints — the sheet still shows the
-                figure on record, not a blank cell mid-edit */}
-            <span className="print-only tabnum">{value}</span>
-          </span>
-        ) : editable ? (
-          <span className="relative inline-flex flex-col items-center gap-0.5 w-full">
-            <button
-              type="button"
-              data-nav={col}
-              onClick={() => openCell(k, String(value), true)}
-              onKeyDown={(e) => cellKeys(e, (d) => openCell(k, d, false))}
-              // print-as-text: the figure IS the cell — print CSS blanks buttons
-              // inside tables, which would empty every editable stage cell
-              className={`print-as-text w-full min-w-8 rounded px-1 py-1 tabnum hover:ring-2 hover:ring-brand/60 focus:ring-2 focus:ring-brand focus:outline-none transition-shadow cursor-text ${err ? "ring-2 ring-bad-fg" : ""}`}
-              title={`${deptLabel(dept)} · ${r.mo} · ${it}: ${status}${bottleneck ? " · the stage holding this order back" : ""} — type the NEW total (a lower one records a correction in today's Daily Log); arrows move, Escape drops it`}
-              aria-label={`${deptLabel(dept)} ${it} for ${r.mo}: ${value}`}
-            >
-              {value > 0 ? value : <span className="print-only">0</span>}
-            </button>
-            {err && <CellAlert>{err}{err === SHIFT_REQUIRED && <ShiftPicker className="mt-1 flex" />}</CellAlert>}
-          </span>
-        ) : (
-          value > 0 ? value : emptyText(dept)
-        )}
+        {value > 0 ? value : emptyText(dept)}
       </td>
     );
   }
 
-/** The spread a group-row edit will make, in words — the same rule the server
- *  records with, read off the rows already on screen. Empty when nothing of
- *  the quantity fits, which is the server's refusal shown early. */
-function spreadPreview(members: MasterTrackerRow[], it: Item, dept: string, delta: number, weekNeeds: readonly Record<string, number>[]): string {
-  const stage = weeklyStageOfDept(dept, it);
-  const needs = weekNeeds.map((w) => new Map(members.map((m) => [m.mo, stage ? (w[`${m.mo}|${it}|${stage}`] ?? 0) : 0])));
-  return spreadWords(spreadWeeksFirst(groupCaps(members, it, dept), needs, delta));
-}
-
-/** The members that take this component, each with the room it has at the
- *  stage — what a group spread (and the out-of-order check) reads. */
-function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string): GroupMember[] {
-  return members
-    .filter((m) => m.items[it].eligible && !m.items[it].excluded)
-    .map((m) => {
-      // on hold: no part in a spread until released — the server's own rule (memberRoom)
-      if (m.hold.onHold) return { mo: m.mo, ...HELD_ROOM };
-      const c = m.items[it];
-      const caps = capsFor(
-        { required: m.required, cut: c.cut, weld: c.weld, paint: c.paint, shp: c.shp, delivered: c.delivered, osp: c.osp, eligible: true, paintExempt: isPaintExempt(it) },
-        dept
-      );
-      return { mo: m.mo, capAdd: caps.add, capSub: caps.sub };
-    });
-}
-
-  /** One stage cell on a BOM GROUP row: shows the members' sum, and (with the
-   *  stage's tracker permission) records directly on the whole BOM — type the
-   *  NEW group total and the difference is DISTRIBUTED over the member MOs in
-   *  the order shown: each absorbs up to its chain headroom, the rest flows
-   *  to the next; corrections come back off the last MOs first. */
+  /** One stage cell on a BOM GROUP row: the members' sum, read only. */
   function groupCell(gBom: string, members: MasterTrackerRow[], it: Item, dept: string) {
     const at = (r: MasterTrackerRow) => stageValue(r.items[it], dept);
     const eligible = members.filter((m) => m.items[it].eligible && !m.items[it].excluded);
-    const eligibleMos = eligible.map((m) => m.mo);
-    // the figure shown, the base the server checks and the MOs the difference
-    // lands on are ONE set: the members that need the component. Output once
-    // recorded on a member whose component is N/A now is hidden on its own row
-    // too, and must not inflate the total the planner types over.
+    // the figure shown is the members that need the component: output once recorded on a member whose component is
+    // N/A now is hidden on its own row too
     const value = eligible.reduce((s, r) => s + at(r), 0);
     // what the BOM's MOs need of this component, less what is bought out
     const target = eligible.reduce((s, m) => s + Math.max(0, m.required - m.items[it].osp), 0);
     const state = stageState(value, target, members.every((m) => m.hold.onHold));
-    const k = `g|${gBom}|${it}|${dept}`;
-    const col = `${it}|${dept}`;
-    const editing = editKey === k;
-    // the MOs on hold take no part in a typed total (groupCaps): the row
-    // opens while one of its MOs is free to take the difference
-    const heldCount = eligible.filter((m) => m.hold.onHold).length;
-    const freeCount = eligible.length - heldCount;
-    const holdWords = groupHoldWords(heldCount, eligible.length);
-    const editable = editableDepts.includes(dept) && freeCount > 0;
-    const added = editing && editVal !== "" ? Number(editVal) - value : 0;
-    const err = errFor(k);
 
     // no MO of this BOM needs the component, or every piece it needs is
     // bought out (OSP): hatched, like the MO rows
-    const allOsp = eligibleMos.length > 0 && target === 0 && members.some((m) => m.items[it].osp > 0);
-    if (eligibleMos.length === 0 || allOsp) {
+    const allOsp = eligible.length > 0 && target === 0 && members.some((m) => m.items[it].osp > 0);
+    if (eligible.length === 0 || allOsp) {
       return (
         <td
           className={`na-cell ${stageEnd(it, dept)}`}
@@ -1164,75 +774,14 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
         />
       );
     }
-
-    function commit() {
-      const typed = editVal;
-      if (!closeCell(k)) return;
-      if (typed === "" || Number(typed) === value) return;
-      const fd = new FormData();
-      if (!withShift(fd, dept)) { setCellErr(SHIFT_REQUIRED, k); return; }
-      fd.set("source", "tracker");
-      fd.set("dept", dept);
-      fd.set("bom", gBom);
-      fd.set("item", it);
-      fd.set("total", typed);
-      fd.set("mos", eligibleMos.join(","));
-      // what the MOs it lands on showed — the server refuses a stale page
-      fd.set("base", String(eligible.reduce((s, r) => s + at(r), 0)));
-      startTransition(async () => {
-        const res = await recordGroupOutput(fd);
-        if (!res.ok) setCellErr(res.error ?? "Failed", k);
-      });
-    }
-
     return (
       <td
-        className={`stage-cell ${editable ? "stage-editable" : ""} ${state} ${!editing && meterStyle(value, target) ? "stage-meter" : ""} p-1 text-center tabnum ${stageEnd(it, dept)}`}
-        style={editing ? undefined : meterStyle(value, target)}
-        title={!editable && holdWords && editableDepts.includes(dept) ? `${deptLabel(dept)} · ${gBom} · ${it}: ${holdWords}` : `${deptLabel(dept)} · ${gBom} · ${it}: ${floorRecordedWords(dept)}`}
+        className={`stage-cell ${state} ${meterStyle(value, target) ? "stage-meter" : ""} p-1 text-center tabnum ${stageEnd(it, dept)}`}
+        style={meterStyle(value, target)}
+        title={`${deptLabel(dept)} · ${gBom} · ${it}: ${RECORDED_WORDS}`}
         onClick={(e) => e.stopPropagation()}
       >
-        {editing ? (
-          <span className="inline-flex flex-col items-center gap-0.5">
-            <CellInput
-              col={col}
-              value={editVal}
-              selectAll={selectRef.current}
-              label={`${deptLabel(dept)} ${it} total for every MO of ${gBom}`}
-              onChange={(v) => { setEditVal(v); setCellErrState(null); }}
-              onCommit={commit}
-              onCancel={() => closeCell(k)}
-            />
-            {/* What the number will actually do, before it is saved. The
-                planner's question about a merged row is always "which MO does
-                this land on" — so it says so, in fill order. The rule is the
-                same function the server records with; the server still decides
-                and refuses anything that does not fit. */}
-            {added !== 0 && (
-              <span className={`text-[11px] font-bold whitespace-nowrap ${added > 0 ? "text-ok-fg" : "text-bad-fg"}`} title={added > 0 ? "Each MO is filled to its own limit before the next is touched" : "Taken back off the LAST MOs first — recorded as negative corrections in today's Daily Log"}>
-                {spreadPreview(members, it, dept, added, weekNeeds) || (added > 0 ? `+${added}` : `−${-added} correction`)}
-              </span>
-            )}
-            <span className="print-only tabnum">{value}</span>
-          </span>
-        ) : editable ? (
-          <span className="relative inline-flex flex-col items-center gap-0.5 w-full">
-            <button
-              type="button"
-              data-nav={col}
-              onClick={() => openCell(k, String(value), true)}
-              onKeyDown={(e) => cellKeys(e, (d) => openCell(k, d, false))}
-              className={`print-as-text w-full min-w-8 rounded px-1 py-1 tabnum hover:ring-2 hover:ring-brand/60 focus:ring-2 focus:ring-brand focus:outline-none transition-shadow cursor-text ${err ? "ring-2 ring-bad-fg" : ""}`}
-              title={`${deptLabel(dept)} · ${gBom} · ${it}: ${value} of ${target}${target > value ? ` — ${target - value} left` : ""} — record on the WHOLE BOM: type the new group total, the difference is distributed over its ${freeCount} MO${freeCount === 1 ? "" : "s"} in order${holdWords ? ` (${holdWords})` : ""}; arrows move, Escape drops it`}
-              aria-label={`${deptLabel(dept)} ${it} for every MO of ${gBom}: ${value}`}
-            >
-              {value > 0 ? value : <span className="print-only">0</span>}
-            </button>
-            {err && <CellAlert>{err}{err === SHIFT_REQUIRED && <ShiftPicker className="mt-1 flex" />}</CellAlert>}
-          </span>
-        ) : (
-          value > 0 ? value : emptyText(dept)
-        )}
+        {value > 0 ? value : emptyText(dept)}
       </td>
     );
   }
@@ -1317,30 +866,12 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
                   const badges = (
                     <>
                   <MonthPill months={r.months} />
-                  {r.priority && <Star size={12} className="shrink-0 fill-[var(--warn-fg)] text-[var(--warn-fg)]" aria-label="Priority order — shown on top of every dept worklist" />}
+                  {r.priority && <Star size={12} className="shrink-0 fill-[var(--warn-fg)] text-[var(--warn-fg)]" aria-label="Priority order" />}
                   {r.months.length > 1 && (
-                    can("admin") ? (
-                      <button
-                        type="button"
-                        onClick={() => setOpenMonths(openMonths === r.mo ? null : r.mo)}
-                        disabled={pending}
-                        // prints like the read-only span a non-admin sees, so
-                        // the same MO reads the same on paper for everyone
-                        className="print-as-text pill pill-warn cursor-pointer hover:ring-2 hover:ring-brand/60 transition-shadow"
-                        title={`Carried across ${r.months.length} monthly plans: ${r.months.join(" · ")} — click to fix a wrong tag`}
-                      >
-                        <Repeat size={10} aria-hidden />×{r.months.length}
-                      </button>
-                    ) : (
-                      <span
-                        className="pill pill-warn"
-                        title={`Carried across ${r.months.length} monthly plans: ${r.months.join(" · ")}`}
-                      >
-                        <Repeat size={10} aria-hidden />×{r.months.length}
-                      </span>
-                    )
+                    <span className="pill pill-warn" title={`Carried across ${r.months.length} monthly plans: ${r.months.join(" · ")}`}>
+                      <Repeat size={10} aria-hidden />×{r.months.length}
+                    </span>
                   )}
-                  {r.pendingQty && <PendingQty r={r} canDecide={can("tracker.qty")} />}
                   {r.urgent && <RowMark kind="urgent" title="Urgent order" />}
                   {r.hold.onHold && <HoldMark hold={r.hold} />}
                   {ITEMS.filter((it) => r.items[it].osp > 0).map((it) => (
@@ -1398,20 +929,7 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
                 {show("crc") && specCell(r, "crcSize")}
                 {show("sfm") && specCell(r, "sfm")}
                 {show("required") && <td className={`p-2 text-center font-bold ${REQ_CLS}`} style={REQ_STICK}>
-                  {can(ORDER_EDIT) ? (
-                    <button
-                      type="button"
-                      onClick={() => setEditOf(r.mo)}
-                      disabled={pending}
-                      className="print-as-text w-full min-w-10 rounded px-1 py-1 tabnum font-bold hover:ring-2 hover:ring-brand/60 transition-shadow"
-                      title={`${r.mo} — click to edit the order (its Required quantity is changed there)`}
-                      aria-label={`Required ${r.required} — edit order ${r.mo}`}
-                    >
-                      <Num v={r.required} />
-                    </button>
-                  ) : (
-                    <Num v={r.required} />
-                  )}
+                  <Num v={r.required} />
                 </td>}
                 {show("fins") && specCell(r, "fins")}
                 {ITEMS.map((it) => {
@@ -1420,7 +938,7 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
                   // N/A: hatched cells — not needed, not gating completion
                   if (!c.eligible || c.excluded) {
                     const why = c.excluded
-                      ? `${it} is marked not required for this project — it doesn't gate completion and never appears in the worklists`
+                      ? `${it} is marked not required for this project — it doesn't gate completion`
                       : `${it} is not part of this order (the KVA / rating rule leaves it out)`;
                     const n = itemColsOf(it);
                     return (
@@ -1465,89 +983,6 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
                 {!deptScoped && show("achv") && <AchCell ach={r.achievement} />}
                 {show("status") && <StatusCell closed={r.status === "closed"} />}
               </tr>
-              {/* the inline editor panels are controls, not data — off the paper */}
-              {openMonths === r.mo && (
-                <tr className={`no-print ${inGroup ? "casc-row" : ""}`}>
-                  <td colSpan={tableCols} className="cell-panel p-3 bg-brand-light/30 border-y">
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="font-bold text-xs"><Repeat size={12} className="inline -mt-0.5 me-1" aria-hidden />{r.mo} appears under:</span>
-                      {r.months.map((m) => (
-                        <span key={m} className="pill pill-muted inline-flex items-center gap-1">
-                          {m}
-                          <button
-                            type="button"
-                            onClick={() => dropMonth(r, m)}
-                            disabled={pending || r.months.length <= 1}
-                            className="text-bad-fg font-extrabold px-0.5 disabled:opacity-30"
-                            title={r.months.length <= 1 ? "An order must keep at least one plan month" : `Remove "${m}" — wrong tag`}
-                            aria-label={`Remove "${m}"`}
-                          >
-                            <X size={11} strokeWidth={3} aria-hidden />
-                          </button>
-                        </span>
-                      ))}
-                      <button type="button" onClick={() => setOpenMonths(null)} className="text-muted text-xs hover:underline">Close</button>
-                      <span className="explain text-[11px] text-muted w-full">
-                        A month is tagged automatically when the MO appears as a row in that month&apos;s imported sheet. Remove a wrong tag here — re-importing that month&apos;s file would tag it again only if the MO is still in the file.
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-              )}
-              {openPush === r.mo && (
-                <Modal icon={Send} tone="brand" title={`Send ${r.mo} to a worklist`} onClose={() => setOpenPush(null)} busy={pending}>
-                    <form
-                      onSubmit={(e) => { e.preventDefault(); submitPush(r); }}
-                      className="text-sm"
-                    >
-                      <ModalSection title="Send to">
-                      <select
-                        value={pushDept}
-                        onChange={(e) => {
-                          const d = e.target.value as Dept;
-                          setPushDept(d);
-                          setPushQty(Object.fromEntries(ITEMS.map((it) => [it, String(remainingFor(r, it, d))])));
-                          setPushErr("");
-                        }}
-                        className="ctl font-semibold"
-                        disabled={pending}
-                      >
-                        {DEPTS.map((d) => (
-                          <option key={d} value={d}>{deptLabel(d)} worklist</option>
-                        ))}
-                      </select>
-                      </ModalSection>
-                      <ModalSection title="Quantities" hint={<>Quantities are capped at what the department still owes on this order. The line lands date-less on the chosen worklist — schedule it there (<CalendarDays size={11} className="inline -mt-0.5" aria-hidden /><Pencil size={11} className="inline -mt-0.5" aria-hidden />). Sending again replaces the previous push; all-zero clears it.</>}>
-                      <div className="flex flex-wrap items-center gap-3">
-                      {ITEMS.filter((it) => r.items[it].eligible).map((it) => {
-                        const max = remainingFor(r, it, pushDept);
-                        return (
-                          <label key={it} className={`inline-flex items-center gap-1 font-semibold ${max === 0 ? "opacity-40" : ""}`}>
-                            {it}
-                            <input
-                              type="number"
-                              min={0}
-                              max={max}
-                              value={pushQty[it] ?? ""}
-                              onChange={(e) => { setPushQty((s) => ({ ...s, [it]: e.target.value })); setPushErr(""); }}
-                              className="w-16 border rounded-md px-1 py-0.5 text-center tabnum bg-surface"
-                              disabled={pending || max === 0}
-                              title={max === 0 ? `${it}: nothing left for ${deptLabel(pushDept)}` : `${it}: up to ${max} pcs still open`}
-                            />
-                            <span className="text-[11px] text-muted tabnum">/{max}</span>
-                          </label>
-                        );
-                      })}
-                      </div>
-                      </ModalSection>
-                      {pushErr && <p className="text-xs text-bad-fg font-semibold mt-2">{pushErr}</p>}
-                      <div className="modal-actions">
-                        <button type="button" onClick={() => setOpenPush(null)} disabled={pending} className="btn btn-sm btn-ghost">Cancel</button>
-                        <button type="submit" disabled={pending} className="btn btn-sm btn-primary">Send</button>
-                      </div>
-                    </form>
-                </Modal>
-              )}
       </Fragment>
     );
   }
@@ -1556,11 +991,11 @@ function groupCaps(members: readonly MasterTrackerRow[], it: Item, dept: string)
 // stage sub-headers sit on the same tints as their data columns — readable
 // in both themes (the old dark-green fill swallowed the muted header text)
 const STAGE_TITLE: Partial<Record<string, string>> = {
-  Cut: "Fabrication — recorded on Floor → Fabrication (due today, the backlog, and the rest of the orders cut ahead); it reads only here",
-  Welding: "Welding — recorded on Floor → Welding, on what Fabrication handed over; it reads only here",
-  ShotBlast: "Shot Blast — after welding; the core frame's last stage, the other parts' before painting. Recorded on Floor → Shot Blast; it reads only here",
-  Painting: "Painting — recorded on Floor → Painting, on what Shot Blast handed over; it reads only here",
-  Delivered: "Delivered — what was handed over to PF01, recorded on Floor → Delivered (Delivered — record); it cannot pass what was finished, and it reads only here",
+  Cut: `Fabrication — ${RECORDED_WORDS}`,
+  Welding: `Welding — ${RECORDED_WORDS}`,
+  ShotBlast: `Shot Blast — after welding; the core frame's last stage, the other parts' before painting. ${RECORDED_WORDS}`,
+  Painting: `Painting — ${RECORDED_WORDS}`,
+  Delivered: `Delivered — what was handed over to PF01. ${RECORDED_WORDS}`,
 };
 function StageHead({ stage, item, end = false }: { stage: string; item: Item; /** The component's last column: its border after it. */ end?: boolean }) {
   // The sub-header wears its ITEM's wash like the numbers under it, so the

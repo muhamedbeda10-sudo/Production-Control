@@ -99,7 +99,8 @@ describe("navHere: the section, page and view of an address", () => {
   });
 
   it("lights the page of an address under it, and nothing outside the menu", () => {
-    expect(here(at("/import"))).toEqual(["planning", "Orders", null]);
+    expect(here(at("/orders", { search: "view=weekly" }))?.[0]).toBe("planning");
+    expect(here(at("/import"))).toBeNull(); // an old address, sent on to /orders
     expect(here(at("/tracker/find"))).toEqual(["tracking", "Plan Tracker", null]);
     expect(here(at("/shifts"))).toEqual(["shifts", "Shifts", "Attendance"]);
     expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["shifts", "Shifts", "Machine stops"]);
