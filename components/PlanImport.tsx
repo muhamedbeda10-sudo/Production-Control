@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Bot, ChevronDown, FileSpreadsheet, FileUp, Loader2, MessageCircle, MessageCircleQuestion, RotateCcw, Send, Sparkles, TriangleAlert, User } from "lucide-react";
 import { Modal } from "@/components/Modal";
+import { DateInput, Select } from "@/components/primitives";
 import { AiReadingCard } from "@/components/AiReadingCard";
 import { planFileSheets, runPlanImportAction } from "@/app/orders/importActions";
 import type { PlanImportOutcome } from "@/lib/server/planImport";
@@ -256,9 +257,9 @@ export function PlanImport({ ai = true }: { ai?: boolean }) {
         >
           <label className="block">
             <span className="field-label">Sheet</span>
-            <select className="ctl w-full" value={sheet} onChange={(e) => changed(setSheet)(e.target.value)} disabled={busy}>
+            <Select compact className="w-full" value={sheet} onChange={(e) => changed(setSheet)(e.target.value)} disabled={busy}>
               {sheets.map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
+            </Select>
           </label>
           <label className="block">
             <span className="field-label">Weekly plan number</span>
@@ -266,7 +267,7 @@ export function PlanImport({ ai = true }: { ai?: boolean }) {
           </label>
           <label className="block">
             <span className="field-label">First oven day</span>
-            <input className="ctl w-full" type="date" value={startDate} onChange={(e) => changed(setStartDate)(e.target.value)} disabled={busy} required />
+            <DateInput compact className="w-full" value={startDate} onChange={(e) => changed(setStartDate)(e.target.value)} disabled={busy} required />
           </label>
           <div className="sm:col-span-2 lg:col-span-3">
             <button type="submit" className="btn btn-secondary" disabled={busy || !sheet}>

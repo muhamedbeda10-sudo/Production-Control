@@ -8,6 +8,8 @@ const TSX = sourceFiles(["app", "components"]);
 // the kit itself is where a native control, a dialog role or the theme's hex colour may live
 const KIT = new Set(["components/Modal.tsx", "components/Popover.tsx", "components/dialogs.tsx", "components/primitives.tsx", "components/DataTable.tsx", "components/FilterControls.tsx", "components/themeInit.ts"]);
 const APP = TSX.filter((f) => !KIT.has(f));
+// a picture or the web manifest carries its colours literally: an asset, not a screen
+const ASSETS = new Set(["app/login/Transformer.tsx", "app/manifest.ts"]);
 const CSS = sourceFiles(["app", "components"], /\.css$/);
 // a short all-digit one (#243) is an issue number, not a colour
 const HEX = /(?<![\w&#])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|(?=\d*[a-fA-F])[0-9a-fA-F]{3,4})(?![\w-])/g;
@@ -28,7 +30,7 @@ describe("UI kit only (docs/design-system.md)", () => {
   check("native-date-input", APP, /type=\{?["'](?:date|datetime-local|month|week)["']/g, "Use DateSlicer in a bar, DateInput (components/primitives.tsx) in a form.");
   check("text-px", TSX, /\btext-\[\d+(?:\.\d+)?px\]/g, "Use the type scale, not text-[Npx].");
   check("palette-class", TSX, PALETTE, "Use a semantic colour token, not a Tailwind palette class.");
-  check("hex-in-code", APP, HEX, "Use a colour token (app/globals.css), not a hex colour.");
+  check("hex-in-code", APP.filter((f) => !ASSETS.has(f)), HEX, "Use a colour token (app/globals.css), not a hex colour.");
   check("hex-in-css", CSS, (f) => cssHex(code(f)), "A hex colour is defined once as a token (--name: #hex) and used through it.");
 
   it("the patterns match what they should (sanity)", () => {

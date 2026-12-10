@@ -8,7 +8,7 @@ import { EmptyRow, TableEmpty, TableFrame, Th, useConfirm, useSheet } from "@/co
 import { FilterSelect } from "@/components/FilterControls";
 import { DateSlicer } from "@/components/DateSlicer";
 import { DateInput } from "@/components/primitives";
-import { addDaysISO, slicerPresets } from "@/lib/domain/dateSlicer";
+import { slicerMin, slicerPresets, type PresetKey } from "@/lib/domain/dateSlicer";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { formatDate } from "@/lib/domain/format";
 import { rosterDepts, rosterFilterLabel, type RosterFilter } from "@/lib/domain/roster";
@@ -28,6 +28,7 @@ const COLS: SheetCols<ShiftHistoryDay> = {
   hours: (h) => h.hours,
   stops: (h) => h.stops ?? 0,
 };
+const HISTORY_PRESETS: readonly PresetKey[] = ["last7", "thisMonth", "lastMonth", "last30", "last90"];
 export function ShiftHistory({ history, dayISO, filter, today, editableDepts, onOpenDay, onDeleted }: {
   history: readonly ShiftHistoryDay[];
   dayISO: string;
@@ -54,12 +55,12 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
   const canEdit = depts.some((d) => editableDepts.includes(d));
   const available = useMemo(() => history.filter((h) => deleted.source !== history || !deleted.keys.has(`${filter}|${h.dateISO}`)), [history, deleted, filter]);
   // the period slicer: each recorded day dotted; its strip reaches back to the oldest recorded day (history
-  // comes newest first), the quick picks' 90 days and the day picked, so it shows the period the table filters by
+  // comes newest first), the quick picks and the day picked, so it shows the period the table filters by
   const recordedDays = useMemo(() => available.map((h) => h.dateISO), [available]);
   const oldest = recordedDays.at(-1);
   const { stripMin, presets } = useMemo(() => {
-    const min = [addDaysISO(today, -90), from, oldest].filter((d): d is string => !!d).sort()[0];
-    return { stripMin: min, presets: slicerPresets(["last7", "thisMonth", "lastMonth", "last30", "last90"], today, min) };
+    const min = slicerMin(HISTORY_PRESETS, today, from, oldest);
+    return { stripMin: min, presets: slicerPresets(HISTORY_PRESETS, today, min) };
   }, [today, from, oldest]);
   const dated = !!(from || to);
   const setPeriod = (f: string | null, t: string | null) => { setFrom(f); setTo(t); setPage(0); setSelection(new Set()); };

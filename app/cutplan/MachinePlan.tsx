@@ -8,7 +8,7 @@ import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
 import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
 import { FilterBar, FilterSelect, SearchBox } from "@/components/FilterControls";
-import { useConfirm } from "@/components/DataTable";
+import { TableFrame, useConfirm } from "@/components/DataTable";
 import { useAddressFilter } from "@/components/useAddressFilter";
 import { orderHref } from "@/lib/domain/links";
 import { donePcs, lineStateOf, sheetLabel, type LineState } from "@/lib/domain/cutPlan";
@@ -197,7 +197,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
             <>
             <div className="sm:hidden space-y-3">
               {groups.map(([code, ls]) => (
-                <section key={code} className="bg-surface border rounded-xl" aria-label={machineName(ls[0])}>
+                <section key={code} className="bg-surface border rounded-card" aria-label={machineName(ls[0])}>
                   <h2 className="p-2 text-sm font-extrabold border-b">
                     {machineName(ls[0])} <span className="text-xs font-semibold text-muted">· {ls.filter((l) => lineStateOf(l) === "done").length}/{ls.length} done</span>
                   </h2>
@@ -207,10 +207,10 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
                 </section>
               ))}
             </div>
-            <div className="hidden sm:block bg-surface border rounded-xl overflow-x-auto">
+            <TableFrame className="hidden sm:block bg-surface border rounded-card">
               <table className="w-full text-sm border-collapse">
                 <thead>
-                  <tr className="bg-brand-fill text-white text-left">
+                  <tr className="text-left">
                     {!day && <th className="p-2">Day</th>}
                     <th className="p-2">MO</th>
                     <th className="p-2">Model</th>
@@ -229,7 +229,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableFrame>
             </>
           )}
 
@@ -305,11 +305,11 @@ function LineRow({ l, showDay }: RowProps) {
 function OrdersPanel({ data }: { data: MachinePlanData }) {
   if (data.orders.length === 0) return null;
   return (
-    <details className="bg-surface border rounded-xl" open>
+    <details className="bg-surface border rounded-card" open>
       <summary className="p-2 text-sm font-extrabold cursor-pointer">
         Orders — complete units <span className="text-xs font-semibold text-muted">· from the pieces cut on every part of the item in this plan; the Plan Tracker&apos;s Fab counts every paper of the order</span>
       </summary>
-      <div className="overflow-x-auto">
+      <TableFrame enlarge={false}>
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="text-left text-xs text-muted">
@@ -336,7 +336,7 @@ function OrdersPanel({ data }: { data: MachinePlanData }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableFrame>
     </details>
   );
 }

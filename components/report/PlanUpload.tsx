@@ -150,7 +150,7 @@ function BoxOrderForm({ plan, order, setOrder, months, found, split, onMonth, on
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {field("Plan month", <MonthPick month={order.month} months={months} found={found} split={split} busy={busy} set={(m) => set("month", m)} onMonth={onMonth} />)}
         {field("Product", plan === "LV"
-          ? <select className="ctl" value={order.product} disabled={locked} onChange={(e) => set("product", e.target.value)}><option value="">Pick…</option><option>USS</option><option>PSS</option></select>
+          ? <Select compact value={order.product} disabled={locked} onChange={(e) => set("product", e.target.value)}><option value="">Pick…</option><option>USS</option><option>PSS</option></Select>
           : <input type="text" className="ctl" value={order.product} disabled={locked} placeholder="DMB GI V2.3" onChange={(e) => set("product", e.target.value)} />)}
         {field("Quantity", <input className="ctl text-center tabnum" type="number" min={0} step={1} inputMode="numeric" value={String(order.qty)} disabled={busy} onChange={(e) => set("qty", Number(e.target.value))} />)}
         {field("FG", <input type="text" className="ctl" value={order.fg} disabled={locked} onChange={(e) => set("fg", e.target.value)} />)}
