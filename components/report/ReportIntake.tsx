@@ -81,8 +81,8 @@ function Check({ id, block, warn, flag, anyway, setAnyway, note, from }: { id: s
 function When({ date, shift, max, set, checkId }: { date: string; shift: ShiftName | ""; max: string; set: (p: { date?: string; shift?: ShiftName | "" }) => void; checkId: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <DateInput compact className={`w-[8.5rem] ${date ? "" : "border-bad-fg"}`} value={date} max={max} onChange={(e) => set({ date: e.target.value })} aria-label="Date" aria-invalid={!date || undefined} aria-describedby={date ? undefined : checkId} />
-      <Select compact className={`w-[8.5rem] ${shift ? "" : "border-bad-fg"}`} value={shift} onChange={(e) => set({ shift: e.target.value as ShiftName | "" })} aria-label="Shift" aria-invalid={!shift || undefined} aria-describedby={shift ? undefined : checkId}><option value="">Shift?</option><option>Day</option><option>Night</option></Select>
+      <DateInput compact className="w-[8.5rem]" value={date} max={max} onChange={(e) => set({ date: e.target.value })} aria-label="Date" aria-invalid={!date || undefined} aria-describedby={date ? undefined : checkId} />
+      <Select compact className="w-[8.5rem]" value={shift} onChange={(e) => set({ shift: e.target.value as ShiftName | "" })} aria-label="Shift" aria-invalid={!shift || undefined} aria-describedby={shift ? undefined : checkId}><option value="">Shift?</option><option>Day</option><option>Night</option></Select>
     </div>
   );
 }
@@ -338,7 +338,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
               </div>
               <div className="flex flex-wrap items-end justify-center gap-3">
                 <label className="flex flex-col gap-1 text-xs text-muted">Day (when the paper shows none)
-                  <DateInput compact className={`${dayNote ? "border-warn-fg bg-warn-bg" : ""}`} value={day} max={todayISO} onChange={(e) => pick(e.target.value, shift)} disabled={reading} />
+                  <DateInput compact className={dayNote ? "border-warn-fg bg-warn-bg" : undefined} value={day} max={todayISO} onChange={(e) => pick(e.target.value, shift)} disabled={reading} />
                 </label>
                 <label className="flex flex-col gap-1 text-xs text-muted">Shift
                   <Select compact value={shift} onChange={(e) => pick(day, e.target.value as ShiftName | "")} disabled={reading}>

@@ -1431,6 +1431,8 @@ div.overflow-x-auto > table thead {
 @layer components { .input { width: 100%; padding: 0.375rem 0.625rem; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; } }
 main .ctl, .top-slot .ctl { height: 30px; padding: 0 var(--sp-2); font-size: var(--fs-body); font-weight: 550; }
 main select.ctl, .top-slot select.ctl { padding-right: 1.6rem; }
+/* a field that fails its check says so to the eye and to a screen reader at once: set aria-invalid, never a border class */
+.ctl[aria-invalid="true"], .input[aria-invalid="true"] { border-color: var(--bad-fg); }
 .chip-toggle {
   height: 26px; padding: 0 0.6rem; border-radius: 6px; font-size: 0.75rem; font-weight: 600;
   border: 1px solid var(--border-strong); background: var(--surface); color: var(--muted);

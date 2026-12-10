@@ -14,7 +14,7 @@ import { HISTORY_TONE, RestoreButton } from "@/components/HistoryModal";
 import { auditLine, type AuditRow } from "@/lib/domain/audit";
 import { formatDateTime } from "@/lib/domain/format";
 import { factoryDayISO } from "@/lib/domain/dates";
-import { addDaysISO, slicerPresets } from "@/lib/domain/dateSlicer";
+import { slicerMin, slicerPresets, type PresetKey } from "@/lib/domain/dateSlicer";
 
 // The admins' Change history (/admin/history): the audit log, the newest
 // first, a page at a time. The filters live in the address, so the server
@@ -35,6 +35,8 @@ const ACTIONS = [
   { value: "delete", label: "Deleted" },
 ];
 
+const PRESETS: readonly PresetKey[] = ["today", "last7", "thisMonth", "last30", "last90"];
+
 export function AuditTrail({ rows, more, since, today, filter, paged, tables }: {
   rows: AuditRow[];
   /** The factory day today: the period strip ends here. */
@@ -52,9 +54,9 @@ export function AuditTrail({ rows, more, since, today, filter, paged, tables }: 
   const [pending, start] = useTransition();
   // the box answers at once; the address (and the server's read) follows
   const [q, setQ] = useState(filter.q);
-  // the period strip reaches back to the log's first day (or a month) and the day picked
-  const stripMin = [addDaysISO(today, -30), since ? factoryDayISO(new Date(since)) : "", filter.from].filter(Boolean).sort()[0];
-  const presets = slicerPresets(["today", "last7", "thisMonth", "last30", "last90"], today, stripMin);
+  // the period strip reaches back to the log's first day, the quick picks and the day picked
+  const stripMin = slicerMin(PRESETS, today, since ? factoryDayISO(new Date(since)) : null, filter.from);
+  const presets = slicerPresets(PRESETS, today, stripMin);
 
   const href = (next: Partial<AuditTrailFilter> & { before?: number }) => {
     const all = { ...filter, ...next };
