@@ -237,8 +237,8 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
             )}
             {editing && (
               <div className="seg self-start" role="group" aria-label="What to change">
-                <button type="button" className={mode === "file" ? "on" : ""} onClick={() => toMode("file")} disabled={busy}>Monthly file</button>
-                <button type="button" className={mode === "order" ? "on" : ""} onClick={() => toMode("order")} disabled={busy}>One order</button>
+                <button type="button" className={mode === "file" ? "on" : ""} aria-pressed={mode === "file"} onClick={() => toMode("file")} disabled={busy}>Monthly file</button>
+                <button type="button" className={mode === "order" ? "on" : ""} aria-pressed={mode === "order"} onClick={() => toMode("order")} disabled={busy}>One order</button>
               </div>
             )}
             {editing && mode === "file" && (
