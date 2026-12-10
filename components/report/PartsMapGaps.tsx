@@ -59,7 +59,7 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
 
   if (compact && !review && !done && !error && !gaps?.boms.length) return null;
   return (
-    <section className="overflow-x-auto rounded-lg border" aria-label="BOMs with no parts map">
+    <section className="overflow-hidden rounded-lg border" aria-label="BOMs with no parts map">
       <h3 className="bg-surface-2 px-3 py-2 text-sm font-bold">
         BOMs with no parts map{gaps && ` (${gaps.boms.length})`}
         <span className="ms-2 text-xs font-normal text-muted">their Parts # papers are counted as pieces, never as units, until the BOM has a map</span>
@@ -68,7 +68,7 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
       {done && <p role="status" className="border-t bg-ok-bg px-3 py-2 text-sm font-semibold text-ok-fg">{done}</p>}
       {gaps && !gaps.library && <p className="border-t px-3 py-2 text-xs text-warn-fg">Planning is not reachable: the cutting library cannot be read now.</p>}
       {!review && gaps && (gaps.boms.length ? (
-        <table className="w-full min-w-[480px] border-collapse text-center text-sm">
+        <div className="overflow-x-auto"><table className="w-full min-w-[480px] border-collapse text-center text-sm">
           <thead className="bg-brand-fill text-xs text-white"><tr><th scope="col" className="p-2">BOM</th><th scope="col" className="p-2">Orders</th><th scope="col" className="p-2">Cut parts in the library</th><th scope="col" className="p-2">Parts map</th></tr></thead>
           <tbody>{gaps.boms.map((b) => (
             <tr key={b.bom} className="border-t">
@@ -79,7 +79,7 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
                 ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => seed(b.bom)} disabled={busy}>Seed from the library</button>
                 : <Badge tone="warning" icon={<Unlink size={10} />} title="Add the BOM to the cutting library (Planning) first">{b.libraryParts === 0 ? "not in the library" : "library not read"}</Badge>}</td>
             </tr>))}</tbody>
-        </table>
+        </table></div>
       ) : <p className="border-t px-3 py-2 text-sm text-ok-fg">Every BOM of the plan has a parts map.</p>)}
       {!gaps && !error && <p className="border-t px-3 py-2 text-sm text-muted" role="status">Checking the parts maps…</p>}
       {review && (
@@ -87,7 +87,7 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
           <p className="px-3 py-2 text-sm">
             <b>{review.bom}</b>: {review.lines.length} map line{review.lines.length === 1 ? "" : "s"} from {review.libraryParts} cut parts of the library, each on the Form TX line its name has on the other BOMs. Nothing is saved before Save.
           </p>
-          <table className="w-full min-w-[720px] border-collapse text-center text-sm">
+          <div className="overflow-x-auto"><table className="w-full min-w-[720px] border-collapse text-center text-sm">
             <thead className="bg-brand-fill text-xs text-white"><tr>
               <th scope="col" className="p-2">Component</th><th scope="col" className="p-2">Part #</th><th scope="col" className="p-2">Name</th><th scope="col" className="p-2">Pcs per unit</th>
               <th scope="col" className="p-2">Key part</th><th scope="col" className="p-2">Bent</th><th scope="col" className="p-2">Confidence</th><th scope="col" className="p-2">Library parts</th>
@@ -99,7 +99,7 @@ export function PartsMapGaps({ extra = [], compact = false }: { extra?: readonly
                 <td className="p-2"><Badge tone={l.confidence === "High" ? "success" : l.confidence === "Low" ? "warning" : "neutral"}>{l.confidence}</Badge></td>
                 <td className="p-2 text-xs">{l.libNames.join(" / ")}</td>
               </tr>))}</tbody>
-          </table>
+          </table></div>
           {review.unplaced.length > 0 && (
             <p className="border-t px-3 py-2 text-xs text-muted">
               Not placed ({review.unplaced.length}: no other BOM&apos;s map names them; counted nowhere): {review.unplaced.map((u) => `${u.name} ×${u.qty}`).join(" · ")}
