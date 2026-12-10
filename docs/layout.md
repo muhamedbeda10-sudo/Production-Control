@@ -5,7 +5,7 @@
 - `lib/server/*` — Prisma-backed data access feeding the pure functions (`server-only`).
   `lib/db.ts` is the one database client: it names who makes each write to an audited table, for the audit log the database keeps (see [Audit log](features/15-audit-log.md)).
   `data.ts` holds the request-cached loads of the weekly plans and the settings: the first caller in a request pays for the query, every later one shares the rows.
-- Heavy browser code loads on demand: the charts (`components/LazyCharts.tsx`) and SheetJS (only when an Export is pressed — the assistant's answer tables) stay out of every page's first load;
+- Heavy browser code loads on demand: the charts (`components/LazyCharts.tsx`) and the Excel writer, ExcelJS (only when an Export is pressed — the assistant's answer tables) stay out of every page's first load;
   `app/loading.tsx` paints a skeleton the instant a tab is clicked while the page streams in.
 - `app/*` — pages + server actions.
   `components/*` — shared UI + client widgets.

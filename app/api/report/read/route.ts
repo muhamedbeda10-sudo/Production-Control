@@ -1,5 +1,4 @@
 import Anthropic from "@anthropic-ai/sdk";
-import * as XLSX from "xlsx";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/server/auth";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
@@ -9,7 +8,7 @@ import { meterStream, requestChars, requestCostUsd, stoppedOnOurSide } from "@/l
 import { fileSeal, priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { recordedPapers, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
 import { paperExt, storePaper } from "@/lib/server/uploads";
-import { WorkbookRefused, readWorkbook } from "@/lib/server/workbook";
+import { WorkbookRefused, WorkbookTooBig, readWorkbook, textGridOf } from "@/lib/server/workbook";
 import { AI_DENY_TEXT, NO_TOKENS, addTokens, callUsage, type AiTokens } from "@/lib/domain/ai";
 import { READ_MAX_PDF_PAGES, READ_MAX_TOTAL_PAGES, READ_PARALLEL, mapPool, pdfPages } from "@/lib/domain/aiReads";
 import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
@@ -48,14 +47,35 @@ function kindOf(name: string, type: string): Kind | null {
   return null;
 }
 
-/** An Excel / CSV file as text the AI reads: every sheet as CSV, under its name. */
+/** A cell as CSV text: quoted when it holds a comma, a quote or a line break. */
+const csvCell = (t: string) => (/[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t);
+
+/** A CSV file's text: UTF-8, else the Arabic Windows code page Excel saves "CSV" in on an Arabic PC; blank lines left out. */
+function csvText(bytes: Buffer): string {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "");
+  } catch {
+    text = new TextDecoder("windows-1256").decode(bytes);
+  }
+  return text.split(/\r?\n/).filter((l) => /[^,;\s]/.test(l)).join("\n");
+}
+
+/** An Excel / CSV file as text the AI reads: every sheet as CSV (blank rows left out), under its name; at most
+ *  MAX_TEXT, the sheets past it not turned into text at all. */
 async function sheetText(name: string, bytes: Buffer): Promise<string> {
-  const wb = await readWorkbook(bytes, { cellDates: true });
-  const parts = wb.SheetNames.map((s) => {
-    const csv = XLSX.utils.sheet_to_csv(wb.Sheets[s], { blankrows: false, dateNF: "yyyy-mm-dd" });
-    return csv.trim() ? `### Sheet "${s}"\n${csv}` : "";
-  }).filter(Boolean);
-  const text = `File "${name}"\n\n${parts.join("\n\n")}`;
+  let text = `File "${name}"\n\n`;
+  if (/\.csv$/i.test(name)) {
+    text += csvText(bytes);
+  } else {
+    const wb = await readWorkbook(bytes);
+    for (const s of wb.names) {
+      if (text.length > MAX_TEXT) break;
+      const csv = textGridOf(wb, s).filter((r) => r.some(Boolean)).map((r) => r.map(csvCell).join(",")).join("\n");
+      if (csv) text += `### Sheet "${s}"\n${csv}\n\n`;
+    }
+    text = text.trimEnd();
+  }
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\n[... cut: the file is longer]` : text;
 }
 
@@ -101,11 +121,11 @@ export async function POST(request: Request) {
   if (pages > READ_MAX_TOTAL_PAGES) return fail(400, `These PDFs have ${pages} pages: at most ${READ_MAX_TOTAL_PAGES} pages in one read. Send fewer at once.`);
 
   // every Excel file is opened before the AI is asked anything: one that opens to far more than a report is refused
-  // whole (lib/server/workbook.ts); one that is no workbook fails on its own, as before
+  // whole (lib/server/workbook.ts); one that is no workbook (an old .xls included) fails on its own
   let texts: (string | Error | null)[];
   try {
     texts = await Promise.all(files.map((f) => f.kind !== "sheet" ? null : sheetText(f.name, f.bytes).catch((e: unknown) => {
-      if (e instanceof WorkbookRefused) throw new WorkbookRefused(`${f.name}: ${e.message}`);
+      if (e instanceof WorkbookTooBig) throw new WorkbookRefused(`${f.name}: ${e.message}`);
       return e instanceof Error ? e : new Error(String(e));
     })));
   } catch (e) {

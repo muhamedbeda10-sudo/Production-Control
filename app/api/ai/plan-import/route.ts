@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     return fail(400, "The request could not be read — try again.");
   }
   if (file.size > PLAN_IMPORT_MAX_BYTES) return fail(413, "The file is larger than 4 MB.");
-  if (!/\.(xlsx|xlsm|xls)$/i.test(file.name)) return fail(400, "Send an Excel file (.xlsx, .xlsm or .xls).");
+  if (!/\.(xlsx|xlsm|xls)$/i.test(file.name)) return fail(400, "Send an Excel file (.xlsx or .xlsm).");
   const turns = checkPlanTurns(turnsRaw);
   if (!turns) return fail(400, "The conversation is too long or out of order — start again with the file.");
 

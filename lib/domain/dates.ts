@@ -3,7 +3,7 @@
 // We mirror that with an integer "day number" (days since the Unix epoch, UTC),
 // which preserves all the <=, ==, < comparisons the worklist logic relies on.
 
-const MS_PER_DAY = 86_400_000;
+export const MS_PER_DAY = 86_400_000;
 /** Excel's day 0, 1899-12-30 (it counts the 1900 leap-year bug), as UTC ms: the day serials of the sheet, the
  *  engine and an imported workbook all count from it. The one place it is written (the engine has its own copy). */
 const EXCEL_EPOCH_MS = Date.UTC(1899, 11, 30);

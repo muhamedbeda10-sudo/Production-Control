@@ -36,8 +36,7 @@
     "recharts": "^3.9.2",
     "remark-gfm": "^4.0.1",
     "server-only": "^0.0.1",
-    "web-push": "^3.6.7",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

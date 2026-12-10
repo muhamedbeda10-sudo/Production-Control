@@ -1,12 +1,10 @@
 "use server";
 
-import type * as XLSX from "xlsx";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { linePermKey } from "@/lib/domain/permissions";
 import { reviewTxPlan, saveTxPlan, trackingInputs, type TxPlanReview } from "@/lib/server/tracking";
-import { gridOf } from "@/lib/server/planImport";
-import { WorkbookRefused, readWorkbook } from "@/lib/server/workbook";
+import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
 import { PLAN_IMPORT_MAX_BYTES } from "@/lib/domain/planImport";
 import { userMessage } from "@/lib/server/errors";
 import { monthOfName, orderOf, planMonthsOf, readTxPlanSheet, typedOrderFile, type TxPlanFile, type TypedOrder } from "@/lib/tracking/planUpload";
@@ -35,18 +33,18 @@ async function readFile(fd: FormData): Promise<{ file: TxPlanFile; name: string;
   const f = fd.get("file");
   if (!(f instanceof File) || f.size === 0) return { error: "Choose the plan's Excel file." };
   if (f.size > PLAN_IMPORT_MAX_BYTES) return { error: "The file is larger than 4 MB." };
-  let book: XLSX.WorkBook;
+  let book: Book;
   try {
-    book = await readWorkbook(await f.arrayBuffer(), { cellDates: false });
+    book = await readWorkbook(await f.arrayBuffer());
   } catch (e) {
     return { error: e instanceof WorkbookRefused ? e.message : "Could not read the file — make sure it is an Excel file." };
   }
   // the sheet of the file name's month, else the one sheet named after a month (MM-YYYY), else the only sheet
-  const named = book.SheetNames.filter((n) => monthOfName(n)), want = monthOfName(f.name);
-  if (!book.SheetNames.length) return { error: "The file has no sheet." };
-  const sheet = named.find((n) => monthOfName(n) === want) ?? (named.length === 1 ? named[0] : book.SheetNames.length === 1 ? book.SheetNames[0] : null);
-  if (!sheet) return { error: `The file has ${named.length > 1 ? "several month sheets" : "several sheets"} (${book.SheetNames.join(", ")}): name the file after its month (MM-YYYY) or keep one sheet.` };
-  const grid = gridOf(book.Sheets[sheet]); // from A1, so row 3 is the sheet's row 3
+  const named = book.names.filter((n) => monthOfName(n)), want = monthOfName(f.name);
+  if (!book.names.length) return { error: "The file has no sheet." };
+  const sheet = named.find((n) => monthOfName(n) === want) ?? (named.length === 1 ? named[0] : book.names.length === 1 ? book.names[0] : null);
+  if (!sheet) return { error: `The file has ${named.length > 1 ? "several month sheets" : "several sheets"} (${book.names.join(", ")}): name the file after its month (MM-YYYY) or keep one sheet.` };
+  const grid = gridOf(book, sheet); // from A1, so row 3 is the sheet's row 3
   const file = readTxPlanSheet(grid, sheet, f.name);
   if (file.issues.length) return { error: "The file cannot go in as it is:", issues: file.issues };
   return { file, name: f.name, by };

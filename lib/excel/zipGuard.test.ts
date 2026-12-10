@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import JSZip from "jszip";
-import * as XLSX from "xlsx";
+import { xlsxOf } from "@/tests/xlsxOf";
 import { WORKBOOK_LIMITS, zipBombCheck, type ZipLimits } from "./zipGuard";
 
 const zipOf = async (entries: Record<string, string | Uint8Array>) => {
@@ -13,17 +13,14 @@ const small: ZipLimits = { maxUncompressed: 1_000_000, maxEntries: 20, maxRatio:
 
 describe("zipBombCheck (SEC-1)", () => {
   it("lets a real workbook through", async () => {
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["MO", "Qty"], ["MO-1", 5]]), "12-2026");
-    const bytes = new Uint8Array(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
-    expect(await zipBombCheck(bytes)).toBeNull();
+    expect(await zipBombCheck(await xlsxOf({ "12-2026": [["MO", "Qty"], ["MO-1", 5]] }))).toBeNull();
   });
 
   it("lets the app's own report template through (34 MB inflated, 70:1 at its densest)", async () => {
     expect(await zipBombCheck(new Uint8Array(readFileSync("data/tracking/report-template.xlsx")))).toBeNull();
   });
 
-  it("passes what is not a zip (a legacy .xls, a CSV): it is no bigger than it is on the wire", async () => {
+  it("passes what is not a zip (the reader refuses it as no .xlsx)", async () => {
     expect(await zipBombCheck(new TextEncoder().encode("MO,Qty\nMO-1,5\n"))).toBeNull();
   });
 
@@ -42,6 +39,15 @@ describe("zipBombCheck (SEC-1)", () => {
       if (v.getUint32(i, true) === 0x04034b50) v.setUint32(i + 22, 10, true);
     }
     expect(await zipBombCheck(bomb, { ...small, maxRatio: 1e9 })).toMatch(/opens to more/);
+  });
+
+  it("refuses an entry whose two headers name different methods (one reader would inflate what the other counts as stored)", async () => {
+    const bomb = await zipOf({ "xl/worksheets/sheet1.xml": "x".repeat(3_000_000) });
+    const v = new DataView(bomb.buffer, bomb.byteOffset, bomb.byteLength);
+    for (let i = 0; i + 4 <= bomb.length; i++) {
+      if (v.getUint32(i, true) === 0x04034b50) { v.setUint16(i + 8, 0, true); v.setUint32(i + 18, 10, true); }
+    }
+    expect(await zipBombCheck(bomb, small)).toMatch(/damaged or not an Excel file/);
   });
 
   it("refuses one entry far denser than any real sheet", async () => {
