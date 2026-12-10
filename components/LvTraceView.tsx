@@ -128,7 +128,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
               {/* a meter box's parts, each on its own chain — the box above stands where the slowest does */}
               {m.parts?.map((p) => (
                 <tr key={p.item} className={`border-t text-xs ${m.status === "closed" ? "opacity-60" : ""}`}>
-                  <td className="p-2 ps-6 text-muted whitespace-nowrap" colSpan={4}><span aria-hidden>↳ </span>{mbPartName(p.part, m.mbKind)}<PartPerBoxTag part={p.part} kind={m.mbKind} /></td>
+                  <td className="p-2 ps-6 text-muted whitespace-nowrap" colSpan={4}><span aria-hidden>↳ </span>{mbPartName(p.part, m.mbKind)}<PartPerBoxTag part={p.part} /></td>
                   <td className="p-2 text-center tabnum text-muted">{p.state.required}</td>
                   {LV_CHAIN.map((s) =>
                     // pressed after its punch: the cell is its two steps, as the tracker draws it

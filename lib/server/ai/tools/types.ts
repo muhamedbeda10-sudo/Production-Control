@@ -56,6 +56,8 @@ interface ToolBase<I> {
   schema: ObjectSchema;
   /** The screens whose data it reads or changes — hidden ones close it. */
   tabs?: readonly string[];
+  /** Whether the person sees its data where `tabs` cannot say it (one of several screens): false closes it. */
+  sees?(hidden: ReadonlySet<string>): boolean;
   /** In the model's context from the first request — the tools nearly every
    *  question needs. Every other tool waits until the model finds it with the
    *  tool search (lib/server/ai/agent.ts), so its definition costs nothing
@@ -111,3 +113,9 @@ export interface ActionDef<I = Record<string, unknown>> extends Omit<ToolBase<I>
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyActionDef = ActionDef<any>;
+
+/** Whether a tool (or a proposal's change) is open to someone with these screens hidden: none of its `tabs` hidden,
+ *  and its `sees` (when it has one) true. */
+export function toolOpen(t: Pick<ToolBase<unknown>, "tabs" | "sees">, hidden: ReadonlySet<string>): boolean {
+  return !t.tabs?.some((x) => hidden.has(x)) && (t.sees?.(hidden) ?? true);
+}
