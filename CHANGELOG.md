@@ -4,6 +4,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+_Nothing yet._
+
+## 2026-12-10 (the third deploy of the day: the planner's nesting work, dev into master)
+
+### Deploy notes
+- No migration. After the merge: Redeploy `atc-planner` in Coolify once `planner-image.yml` has pushed its image, and Redeploy `atc-app` once `deploy.yml` has (the app's search finds Free nesting); check `/api/version`.
+- After: on the week 49 plan's Nesting tab, press **Make DXF files** (its nesting was made before the DXF export).
+
 ### Added
 - Planner: **Free nesting** (Planning › Free nesting; also a button on Plans): nest any Bodor parts and pieces without a weekly plan. Add whole units of a model or single parts, pick the nesting method, and get the drawings, a DXF per layout and an ALL DXF ZIP. The parts and the nest are the plan's own (ERP material, thickness and sheet size; the same engine); nothing is written to a plan or to the machines. One runs at a time, in the background; the last 20 are kept. Transformers only (#378, ADR 0039).
 
