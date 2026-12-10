@@ -55,7 +55,7 @@ export function WeeklyPlanRegistry({ rows, planNo, startISO, plans, current }: {
           <span className="text-xs text-muted">Transformers · from <b className="text-foreground">{dayLabel(startISO, 0)}</b> · <Link href={trackerHref(planNo, undefined, "TR")} className="text-brand-ink font-semibold">progress on the tracker →</Link></span>
         )}
       </FilterBar>
-      <TableFrame sheet={sheet} className="bg-surface border rounded-xl">
+      <TableFrame card sheet={sheet}>
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="bg-brand-fill text-white text-left">

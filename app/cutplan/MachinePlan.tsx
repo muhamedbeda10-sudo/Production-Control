@@ -207,7 +207,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
                 </section>
               ))}
             </div>
-            <TableFrame className="hidden sm:block bg-surface border rounded-card">
+            <TableFrame card className="hidden sm:block">
               <table className="w-full text-sm border-collapse">
                 <thead>
                   <tr className="text-left">

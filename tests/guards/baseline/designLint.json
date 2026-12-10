@@ -15,14 +15,5 @@
     "components/SheetHead.tsx": 1
   },
   "text-px": {},
-  "unframed-table": {
-    "components/AiChartForms.tsx": 1,
-    "components/AiMarkdown.tsx": 1,
-    "components/AttendanceTyping.tsx": 1,
-    "components/ClosingWaits.tsx": 1,
-    "components/EngineAttendance.tsx": 1,
-    "components/NoProductionTicks.tsx": 1,
-    "components/report/PlanUpload.tsx": 2,
-    "components/report/ReportIntake.tsx": 2
-  }
+  "unframed-table": {}
 }

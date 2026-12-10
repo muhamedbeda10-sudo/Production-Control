@@ -302,6 +302,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
                           {onlyAdded && <button type="button" className="btn btn-sm btn-ghost -me-1" onClick={() => dropMaterial(m.code)} disabled={pending} aria-label={`Take ${m.code} out`} title="Take this material out — nothing is saved for it yet"><X size={14} aria-hidden /></button>}
                         </header>
                         {rows.length > 0 ? (
+                          <TableFrame density="own" enlarge={false}>
                           <table className="mm-table">
                             <thead>
                               <tr>
@@ -343,6 +344,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
                               })}
                             </tbody>
                           </table>
+                          </TableFrame>
                         ) : <p className="text-sm text-muted">Add the parts made from it, with what one unit takes.</p>}
                         {data.canEnter && addable.length > 0 && (
                           <Select
