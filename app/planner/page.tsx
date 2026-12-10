@@ -1,4 +1,5 @@
-import { guardTab } from "@/lib/server/auth";
+import { getCurrentUser, guardTab } from "@/lib/server/auth";
+import { plannerContractNow } from "@/lib/server/plannerApi";
 import { PLANNER_PAGE, plannerFrameSrc } from "@/lib/domain/planning";
 import { PlannerFrame } from "./PlannerFrame";
 
@@ -13,9 +14,13 @@ export const dynamic = "force-dynamic";
 export default async function PlannerPage({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
   await guardTab(PLANNER_PAGE);
   const { p } = await searchParams;
+  // the planner deployed out of step with this app (audit DEBT-23): said to the admins, who can redeploy
+  const me = await getCurrentUser();
+  const contract = me?.isAdmin || me?.isOwner ? await plannerContractNow() : null;
   return (
     <>
       <h1 className="sr-only">Planning</h1>
+      {contract?.state === "mismatch" && <p className="alert alert-bad mb-2" role="alert">{contract.message}</p>}
       <PlannerFrame src={plannerFrameSrc(p)} />
     </>
   );
