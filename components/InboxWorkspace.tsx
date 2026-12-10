@@ -12,7 +12,7 @@ import { INBOX_TAB_LABEL, TAB_KINDS, type InboxTab } from "@/lib/domain/inbox";
 
 // The inbox's window: its head — what it is, how much is not read, this
 // device's notifications, expand, close — over two tabs: Alerts (the
-// Floor's reminders and other messages) and Reports (the reports written
+// messages) and Reports (the reports written
 // for the person before the assistant became a chat alone). The lists
 // read again each time the window opens, and the counts whenever something
 // is read anywhere.

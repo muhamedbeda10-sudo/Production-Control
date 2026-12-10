@@ -1036,9 +1036,6 @@ model AiFile {
   // the chat it was sent in — null until it goes with a question
   conversationId Int?
   conversation   AiConversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  // made by a background job (no chat): carried by the inbox report it went
-  // with, never attached to a question
-  jobId          Int?
   name           String
   kind           String // excel | csv | image | pdf
   type           String // the media type it is kept as
@@ -1181,7 +1178,6 @@ model AiInboxItem {
   // take it back; null for an automation's
   fromUserId   Int?
   fromUser     User?          @relation("inboxSent", fields: [fromUserId], references: [id], onDelete: SetNull)
-  runId        Int?
   actionIds    Int[]          @default([])
   // the files the report carries (AiFile rows an automation's run made — an
   // Excel the assistant built): the person may download them while they last

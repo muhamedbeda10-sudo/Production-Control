@@ -295,7 +295,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
     act.run(setUserActive, fd, user.active ? "Deactivated." : "Reactivated.");
   };
   const remove = () => {
-    if (!confirm(`Delete ${user.name} (${user.email}) permanently? They are signed out immediately; their settings, automations and assistant conversations go with the account, and it cannot be recovered. An account with assistant changes or automation runs behind it is refused — deactivate it instead.`)) return;
+    if (!confirm(`Delete ${user.name} (${user.email}) permanently? They are signed out immediately; their settings and assistant conversations go with the account, and it cannot be recovered. An account with assistant changes behind it is refused — deactivate it instead.`)) return;
     const fd = new FormData();
     fd.set("id", String(user.id));
     del.run(deleteUser, fd, "Account deleted.");

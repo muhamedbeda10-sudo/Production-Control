@@ -2,11 +2,11 @@
 -- The old assistant's reports, stores, playbook, memory, checks and jobs; the automations and their runs; the
 -- dashboard and Floor layouts and the Floor reminders; the production desk's log lines, the old cut-plan records,
 -- the manual jobs' parts, the material usage, the nest runs, the run order and the worklists' overrides, hides and
--- pushes. The columns that pointed at them go too. Their grants to ai_reader go with the tables.
+-- pushes. The columns that pointed at them go too (the inbox's and the assistant files' automation, run and job ids). Their grants to ai_reader go with the tables.
 -- CANNOT BE UNDONE: take a database backup by hand before the deploy that carries this (DEPLOY.md, #205).
 
--- a Floor reminder's inbox message was shown only in the reminders' popup: with the reminders gone it goes too
-DELETE FROM "AiInboxItem" WHERE "reminderId" IS NOT NULL;
+-- a Floor reminder's inbox message stays in the inbox; marked read, so it does not pop up now that its own popup is gone
+UPDATE "AiInboxItem" SET "readAt" = now() WHERE "reminderId" IS NOT NULL AND "readAt" IS NULL;
 
 -- DropForeignKey
 ALTER TABLE "HandoverEntry" DROP CONSTRAINT "HandoverEntry_deskLineId_fkey";
@@ -87,14 +87,16 @@ DROP INDEX "PartRecord_logLineId_idx";
 ALTER TABLE "HandoverEntry" DROP COLUMN "deskLineId";
 
 -- AlterTable
-ALTER TABLE "AiFile" DROP COLUMN "automationId";
+ALTER TABLE "AiFile" DROP COLUMN "automationId",
+DROP COLUMN "jobId";
 
 -- AlterTable
 ALTER TABLE "AiAction" DROP COLUMN "automationId";
 
 -- AlterTable
 ALTER TABLE "AiInboxItem" DROP COLUMN "automationId",
-DROP COLUMN "reminderId";
+DROP COLUMN "reminderId",
+DROP COLUMN "runId";
 
 -- AlterTable
 ALTER TABLE "PartRecord" DROP COLUMN "logLineId";
