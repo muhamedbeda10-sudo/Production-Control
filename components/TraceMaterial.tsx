@@ -27,7 +27,7 @@ export function TraceMoMaterial({ view, mos, label }: {
   const closed = (it: MoMaterialView["items"][number]) => it.orders.reduce((n, o) => n + o.closedQty, 0);
   const planned = (it: MoMaterialView["items"][number]) => it.orders.reduce((n, o) => n + o.planned, 0);
   return (
-    <section id="material" className="rounded-xl bg-surface border overflow-hidden scroll-mt-28">
+    <section id="material" className="rounded-card bg-surface border overflow-hidden scroll-mt-28">
       <div className="px-3 py-2 border-b border-border/40 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h2 className="text-sm font-extrabold uppercase tracking-wide">Material</h2>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -56,7 +56,7 @@ export function TraceMoMaterial({ view, mos, label }: {
         <TableFrame>
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wide text-muted border-b border-border/40">
+              <tr className="text-left text-label uppercase tracking-wide text-muted border-b border-border/40">
                 <th className="px-4 py-2">Part</th>
                 <th className="px-4 py-2">Code</th>
                 <th className="px-4 py-2">Material</th>

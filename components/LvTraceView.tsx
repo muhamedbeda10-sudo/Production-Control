@@ -69,7 +69,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
       </div>
 
       {/* the chain, over every order in scope: one row, a cell a stage */}
-      <section className="rounded-xl bg-surface border overflow-hidden">
+      <section className="rounded-card bg-surface border overflow-hidden">
         <div className="px-3 py-2 border-b border-border/40 flex flex-wrap items-center gap-x-3 gap-y-1">
           <h2 className="text-sm font-extrabold uppercase tracking-wide">Progress</h2>
           <span className="text-xs text-muted">panels through each stage</span>
@@ -77,7 +77,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
         <TableFrame enlarge={false}>
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-[11px] uppercase tracking-wide text-muted border-b border-border/40">
+              <tr className="text-label uppercase tracking-wide text-muted border-b border-border/40">
                 {t.pipeline.map((p) => {
                   const Icon = STAGE_ICON[p.stage];
                   return <th key={p.stage} className="px-3 py-2 text-right whitespace-nowrap" title={LV_STAGE_LABEL[p.stage]}><span className="inline-flex items-center gap-1.5">{Icon && <Icon size={13} aria-hidden />}{LV_STAGE_SHORT[p.stage]}</span></th>;
@@ -92,7 +92,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
       </section>
 
       {/* the orders */}
-      <TableFrame sheet={members} className="bg-surface border rounded-xl">
+      <TableFrame sheet={members} className="bg-surface border rounded-card">
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="bg-brand-fill text-white text-left">
@@ -157,7 +157,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
       </TableFrame>
 
       {/* every ledger row, newest first */}
-      <section className="bg-surface border rounded-xl overflow-hidden">
+      <section className="bg-surface border rounded-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b bg-surface-2/60">
           <h2 className="text-sm font-extrabold uppercase tracking-wide">Ledger</h2>
           <span className="text-xs text-muted tabnum">{t.ledgerCount} row{t.ledgerCount === 1 ? "" : "s"}</span>
