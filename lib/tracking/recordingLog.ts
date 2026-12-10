@@ -102,7 +102,7 @@ export function logEntries(rows: readonly LogSourceRow[], checks: readonly LogCh
       line: lineOfLog(c, ck?.line),
       placed: r.voidedAt ? "" : ck?.placed ?? "",
       placedOk: !r.voidedAt && !!ck?.check.startsWith("✓"), // the engine's own isOk: '✓' or '✓ · …'
-      placedMo: text(c[LOG.mo]) || (r.voidedAt ? "" : (MO_AT_START.exec(ck?.placements[0]?.mo ?? "")?.[0] ?? "")),
+      placedMo: text(c[LOG.mo]) || (r.voidedAt ? "" : (ck?.placements[0]?.mos[0] ?? "")),
       origin: r.origin === "app" ? "app" : "sheet",
       by: r.recordedBy,
       at: r.recordedAt?.toISOString() ?? null,

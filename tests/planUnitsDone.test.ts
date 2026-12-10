@@ -25,7 +25,7 @@ beforeEach(() => {
       log: [paper("Top Cover", 3, "1", "MO-9", "B"), paper("Top Cover", 8, "2", "MO-9", "B"), paper("Cable Box", 1, "", "", "B")],
       pmap: [["TX", "B", "Top Cover", 1, "Cover", 1, "Cover"], ["TX", "B", "Top Cover", 2, "Arm", 2, "Arm"]],
     },
-    out: { result: { logChecks: [{ check: "✓", line: "TX", placed: "MO-9 · unit not complete yet", placements: [{ mo: "MO-9", units: null }], byUnits: false }, { check: "✓", line: "TX", placed: "MO-9 ×3 units", placements: [{ mo: "MO-9", units: 3 }], byUnits: true }, { check: "✓", line: "TX", placed: "pieces only · not on the plan", placements: [], byUnits: false }] } },
+    out: { result: { logChecks: [{ check: "✓", line: "TX", placed: "MO-9 · unit not complete yet", placements: [{ mo: "MO-9", mos: ["MO-9"], units: null }], byUnits: false }, { check: "✓", line: "TX", placed: "MO-9 ×3 units", placements: [{ mo: "MO-9", mos: ["MO-9"], units: 3 }], byUnits: true }, { check: "✓", line: "TX", placed: "pieces only · not on the plan", placements: [], byUnits: false }] } },
   });
 });
 

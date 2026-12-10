@@ -78,12 +78,17 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
   // then oldest MO first), rows by date, Day before Night. Column E stays the user's pin; this is output only.
   const placedRow: (Placed | null)[] = log.map(function () { return null; }); // per Log row: { o: MO labels, m: qty per MO, un: qty not placed, ko: [[order, qty]] }
   const { notPlacedWhy } = notPlacedOf({ byZ, log, logX, placedRow });
-  const logPlaced: LogPlaced[] = []; // per Log row: the orders its Placed text names (#277)
+  const logPlaced: LogPlaced[] = log.map(function () { return { placements: [], byUnits: false }; }); // per Log row: the orders its Placed text names (#277)
   const pendO: (Order | null)[] = log.map(function () { return null; }); // per part Log row whose unit is not complete yet: the order the next unit goes to (Details)
   (function () {
     const got = placedRow, byZe: Record<string, Effect[]> = {};
-    function orderLbl(o: Order) { const t = o.tab, m = str(col(o.row, PLAN[t].mo)); return m || ('SOI ' + str(col(o.row, PLAN[t].soi))); }
-    function moLbl(c: OrderStage) { return orderLbl(c.order); }
+    const mosOf: Record<string, string[]> = {}; // per label: the MOs its plan row's MO cell holds ('A + B'), none for 'SOI x'
+    function moLbl(c: OrderStage) {
+      const t = c.order.tab, m = str(col(c.order.row, PLAN[t].mo)), l = m || ('SOI ' + str(col(c.order.row, PLAN[t].soi)));
+      if (!mosOf[l]) mosOf[l] = m ? m.split(/\s*\+\s*/).filter(Boolean) : [];
+      return l;
+    }
+    function placementOf(l: string, units: number | null) { return { mo: l, mos: mosOf[l] || [], units: units }; }
     function slotE(e: Effect) { return isNum(e.date) ? e.date * 2 + (eq(e.shift, 'Night') ? 1 : 0) : 1e12; }
     function credit(e: Effect, lbl: string, u: number, rt: Route | null | undefined, ord: Order) { // rt: placed by a paper BoM correction; ord: the plan row (Details)
       if (e.mirrored) return;
@@ -119,8 +124,11 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
     function nextMO(i: number) { // part rows whose unit is not complete yet: the MO the next unit goes to
       const x = logX[i], z = lc(str(log[i].fg) + '|' + str(x.stage) + '|' + str(log[i].part)), list = (byZ[z] || []).slice().sort(function (a, b) { return a.seq - b.seq; });
       const c = list.filter(function (c) { return x.pinMO ? lc(c.moKey) === x.pinMO : (!x.pinBOM || bomKey(c) === x.pinBOM); }).filter(function (c) { return c.needed > (c.placedAll || 0); })[0];
-      if (c) pendO[i] = c.order;
-      return c ? moLbl(c) + ' · unit not complete yet' : 'unit not complete yet';
+      if (!c) return 'unit not complete yet';
+      pendO[i] = c.order;
+      const l = moLbl(c);
+      logPlaced[i] = { placements: [placementOf(l, null)], byUnits: false };
+      return l + ' · unit not complete yet';
     }
     log.forEach(function (r, i) {
       const x = logX[i], g = got[i]; let t = '';
@@ -128,16 +136,16 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
         if (x.step) t = x.shot ? 'shot blasting · not on the plan' : 'weld step · not on the plan';
         else if (logIJ[i][0].indexOf(PCS_ONLY) === 0) t = 'pieces only · not on the plan';
         else if (!g && x.countedByCut) t = 'TX bending = cutting: production counts by the cutting paper; on the plan it counts only where it shows more than the cutting papers';
-        else if (g) t = g.labels.map(function (l) { return l + ' ×' + fmtInt(g!.qtyBy[l]) + (x.partNos.length ? ' units' : (x.pcsPerUnit ? ' units (' + x.pcsPerUnit + ' pcs each)' : '')); }).join(' · ') + (g.notPlaced > 0 ? (g.labels.length ? ' · ' : '') + fmtInt(g.notPlaced) + (g.rows ? ' units' : '') + ' not placed' : '') + (x.countedByCut ? ' · ' + fmtInt(x.countedByCut) + ' counted by the cutting paper (TX bending = cutting)' : '');
-        else if (x.partNos.length && !x.map) t = 'not counted: no parts map';
+        else if (g) {
+          const per = x.partNos.length ? ' units' : (x.pcsPerUnit ? ' units (' + x.pcsPerUnit + ' pcs each)' : '');
+          // the orders the text names, by name (#277): the MOs it was put on, with their units
+          logPlaced[i] = { placements: g.labels.map(function (l) { return placementOf(l, g.qtyBy[l]); }), byUnits: g.labels.length > 0 && per !== '' };
+          t = g.labels.map(function (l) { return l + ' ×' + fmtInt(g.qtyBy[l]) + per; }).join(' · ') + (g.notPlaced > 0 ? (g.labels.length ? ' · ' : '') + fmtInt(g.notPlaced) + (g.rows ? ' units' : '') + ' not placed' : '') + (x.countedByCut ? ' · ' + fmtInt(x.countedByCut) + ' counted by the cutting paper (TX bending = cutting)' : '');
+        } else if (x.partNos.length && !x.map) t = 'not counted: no parts map';
         else if (x.partNos.length || x.pcsPerUnit) t = nextMO(i);
         else t = 'not placed';
       }
       logIJ[i].push(t);
-      // the orders that text names, by name (#277): the MOs it was put on with their units, or the MO a part row's next unit goes to
-      const on = isOk(i) && isNum(r.qty) && !x.step && logIJ[i][0].indexOf(PCS_ONLY) !== 0 ? g : null, pend = pendO[i];
-      logPlaced[i] = on ? { placements: on.labels.map(function (l) { return { mo: l, units: on.qtyBy[l] }; }), byUnits: on.labels.length > 0 && !!(x.partNos.length || x.pcsPerUnit) }
-        : { placements: pend ? [{ mo: orderLbl(pend), units: null }] : [], byUnits: false };
     });
   })();
   // Check column (audit 05-12): a ✓ row stays counted, but says when its qty could not all go where it was meant to.

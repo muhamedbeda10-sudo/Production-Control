@@ -113,7 +113,8 @@ describe("Log placements by name (#277)", () => {
     const o = day === rd ? out : ENG.computeAll({ ...inp, rd: day, shift: "Shift: Day + Night" });
     let named = 0, units = 0;
     o.result.logChecks.forEach((ck) => {
-      expect(ck.placements.filter((p) => /mo/i.test(p.mo))).toEqual(placedTextParse(ck.placed));
+      expect(ck.placements.filter((p) => /mo/i.test(p.mo)).map(({ mo, units }) => ({ mo, units }))).toEqual(placedTextParse(ck.placed));
+      for (const p of ck.placements) expect(p.mos.join(" + ")).toBe(p.mo.startsWith("SOI ") ? "" : p.mo);
       expect(ck.byUnits).toBe(/×[\d,]+ units\b/.test(ck.placed));
       if (ck.placements.length) named++;
       if (ck.byUnits) units++;

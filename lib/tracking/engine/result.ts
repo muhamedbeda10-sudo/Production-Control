@@ -70,13 +70,19 @@ export interface AreaAttendance { area: AttArea; depts: DeptAttendance[] }
  *  why not), its line (TX / LV / MB, '' when unknown) and where it was placed (the MOs and units, or why not). */
 export interface LogCheck {
   check: string; line: string; placed: string;
-  /** The orders `placed` names, by name (#277): each MO (or "SOI x" for a plan row with no MO) with the units put on it,
-   *  null for the MO a part row's next unit goes to (its unit not complete yet). Empty when it is on no order. */
+  /** The orders `placed` names, by name (#277), with the units put on each (null for the order a part row's next unit
+   *  goes to: its unit not complete yet). Empty when it is on no order. */
   placements: LogPlacement[];
   /** Its pieces count as whole units: units made with other rows (Parts #) or of several pieces a box (`placed` says "units"). */
   byUnits: boolean;
 }
-export interface LogPlacement { mo: string; units: number | null }
+export interface LogPlacement {
+  /** The plan row as `placed` names it: its MO cell, or "SOI x" when it has no MO. */
+  mo: string;
+  /** The MOs that cell holds (a meter box row can hold several: "A + B"); none for a row with no MO. */
+  mos: string[];
+  units: number | null;
+}
 /** A Log row's placements as the run works them out (stageFiguresOf), beside its Placed text. */
 export type LogPlaced = Pick<LogCheck, "placements" | "byUnits">;
 
@@ -187,7 +193,7 @@ export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
   shotBlastToDate(inp, logIJ, TX);
   return {
     plans: { TX, MB: box("MB"), LV: box("LV") },
-    logChecks: logIJ.map(([check, line, placed], i) => ({ check, line: txt(line), placed: placed ?? "", ...(logPlaced[i] ?? { placements: [], byUnits: false }) })),
+    logChecks: logIJ.map(([check, line, placed], i) => ({ check, line: txt(line), placed: placed ?? "", ...logPlaced[i] })),
     orders: orders.map((o) => Object.fromEntries(ORDER_FIELDS.map((f) => [f, o[f]])) as OrderFigures),
     attendance: (["TR", "LV"] as const).map((area) => ({ area, depts: attendance[area] })),
     dashboard,

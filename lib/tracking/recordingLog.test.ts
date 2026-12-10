@@ -52,7 +52,7 @@ describe("the review of a change: the MOs whose figures move", () => {
 });
 
 /** The engine's LogCheck per row, written as [check, line, placed]. */
-const cks = (t: [string, string, string, string?][]): LogCheck[] => t.map(([check, line, placed, mo]) => ({ check, line, placed, placements: mo ? [{ mo, units: null }] : [], byUnits: false }));
+const cks = (t: [string, string, string, string?][]): LogCheck[] => t.map(([check, line, placed, mo]) => ({ check, line, placed, placements: mo ? [{ mo, mos: [mo], units: null }] : [], byUnits: false }));
 const src = (id: number, rowNo: number, cells: Cell[], extra: Partial<LogSourceRow> = {}): LogSourceRow => ({ id, rowNo, cells, origin: "app", recordedBy: "Beda", recordedAt: new Date("2026-12-10T05:00:00Z"), fromFile: "cut.jpg", recordingId: 7, changedAt: null, voidedAt: null, voidedBy: null, voidReason: null, ...extra });
 
 describe("the Log's rows", () => {
