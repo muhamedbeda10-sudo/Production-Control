@@ -118,6 +118,8 @@ describe("navSearchPages: every page and view by a name of its own", () => {
     expect(hrefOf("New plan")).toBe("/planner?p=%2Fplanning%2Fnew%2F");
     // D124 (Planning-) the manual plan method: New plan opened on Manual
     expect(hrefOf("Manual plan")).toBe("/planner?p=%2Fplanning%2Fnew%2F%3Fmethod%3Dmanual");
+    // #378 free nesting: a free list of parts nested without a plan
+    expect(hrefOf("Free nesting")).toBe("/planner?p=%2Fplanning%2Ffree-nest%2F");
     expect(hrefOf("Machine stops")).toBe("/shifts?view=downtime");
     expect(hrefOf("Closed dashboard")).toBe("/dashboards/closeout");
     expect(hrefOf("Planning database")).toBe("/planner?p=%2Fplanning%2Fdatabase%2F");

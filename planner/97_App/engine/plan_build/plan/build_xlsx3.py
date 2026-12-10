@@ -65,7 +65,9 @@ PR = PR.sort_values(['day', 'machine', 'model', 'mo', 'assy'], key=lambda c: c.m
 SORTK = ['day', 'machine', 'o', 'thk', 'size', 'model', 'mo', 'assy', 'part']
 DKEY = lambda c: c.map({d: i for i, d in enumerate(WEEK_DAYS)}) if c.name == 'day' else c
 L_base = L.copy(); L_base.to_pickle('L_base.pkl')
+nesting.PROGRESS = True                 # #377 where the nesting is, in the build log
 BL, L, PULLS = nesting.build(L, pull=PULL, days=DAYS)
+nesting.progress('drawings, DXF files and the workbook')
 # the pull ledger of a build of some days (D184): CUTS = the pieces cut on a day made (the pull rows of the day sheets); EARLY = the
 # pieces of a day made that an EARLIER day of the week plan cuts and this build does not make: not on the day sheet, flagged
 CUTS, EARLY = PULLS[PULLS.to_day.isin(DAYS)], PULLS[~PULLS.to_day.isin(DAYS)]
@@ -296,8 +298,7 @@ try:        # Beda 08-12: one cut-ready DXF per layout beside the drawings (nest
     nest_dxf.write_all(BL, _dd, nesting.outlines(), DL)
 except Exception as _e:
     import traceback; traceback.print_exc()
-    nest_dxf.clear(_dd)                 # no program of the last build stays linked next to the error
-    with open(os.path.join(_dd, 'ERROR.txt'), 'w', encoding='utf-8') as _fh: _fh.write(f'DXF export failed: {type(_e).__name__}: {_e}\n')
+    nest_dxf.write_error(_dd, nest_dxf.failed(_e))
 for d in DAYS:
     w = dsheets[d]; head(w, f'{DL[d]}')
     w['A2'].font = Font(name=F, bold=True, size=13, color='1F3864')

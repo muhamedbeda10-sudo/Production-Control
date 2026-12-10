@@ -78,6 +78,8 @@ export type Nesting =
   | {
       available: true; plan: string; source: string; files: Record<string, string>; engine: string | null; mode: string | null;
       true_shapes: boolean; days: NestDay[]; total: NestSummary & { pull_pieces: number; pull_sheets: number }; warnings: string[];
+      /** #376 Make DXF files is making this nesting's DXF now (a failure is nest_dxf/ERROR.txt, in warnings) */
+      dxf_running?: boolean;
     };
 
 // ---------------------------------------------------------------- demand / trackers / runs
@@ -103,7 +105,11 @@ export interface RunRow {
   /** why the build is not done (stopped, or the release check failed / gave no verdict) */
   error?: string;
 }
-export interface RunStatus { running: boolean; run_id: string | null; started: string | null; log: string; runs: RunRow[] }
+export interface RunStatus {
+  running: boolean; run_id: string | null; started: string | null; log: string; runs: RunRow[];
+  /** #377 while running: the build's last step or nesting line ("day 1 of 2, Thu 03-Dec: 17 blocks") and its seconds so far */
+  progress?: string; elapsed_s?: number | null;
+}
 
 export type Preset = "balanced" | "delivery" | "sets" | "sheets";
 export type Weights = Preset | [number, number, number];
@@ -120,6 +126,28 @@ export type AutoPlanMethod = "as_file" | "by_model" | "complete_sets" | "least_s
 /** D190: manual = Beda's own layout (manual_days), checked by the engine like a method's plan */
 export type PlanMethod = AutoPlanMethod | "manual";
 export type NestMethod = "operator" | "repeat_fill" | "hybrid" | "auto";
+
+// #378 Free nesting: a free list of Bodor parts nested with the plan's own engine, no plan (ADR 0039)
+/** A model's Bodor part of one unit, as a plan makes it (material, thickness and sheet size per ERP). */
+export interface FreePart { model: string; assy: string; part: string; thk: number; mat: string; size: string; per_unit: number; L: number | null; W: number | null }
+/** A line to nest: a part (its key) and its pieces; units = the whole units it is part of (a quick add), 0 = loose pieces. */
+export interface FreeLine { model: string; assy: string; part: string; thk: number; mat: string; size: string; qty: number; units: number }
+export interface FreeJob {
+  id: string; created: string; method: NestMethod; lines: number; pieces: number; models: string[]; state: "running" | "done" | "failed";
+  progress?: string; elapsed_s?: number; totals?: FreeTotals; seconds?: number; missing?: number; error?: string;
+}
+export interface FreeTotals { sheets: number; pieces: number; placed: number; layouts: number }
+export interface FreeBlock {
+  block: string; i: number; material: string; thk: number; size: string; sheets: number; util_pct: number;
+  pieces: number; placed: number; note: string;
+  /** as a plan's Nesting tab has them: sheets = times the layout is cut, image and dxf paths from the library root */
+  layouts: NestLayout[];
+  parts: { no: number; model: string; assy: string; part: string; L: number | null; W: number | null; qty: number; placed: number; shape: string }[];
+}
+export interface FreeResult {
+  id: string; method: NestMethod; seconds: number; base: string; all_dxf: string; dxf_error: string; totals: FreeTotals;
+  blocks: FreeBlock[]; lines: FreeLine[]; missing: (FreeLine & { reason: string })[];
+}
 /** the days a build makes: the plan week (default), the first N days, chosen dates, or the whole quantity */
 export type BuildDays = { mode: "week" } | { mode: "all" } | { mode: "first"; n: number } | { mode: "dates"; dates: string[] };
 export interface NestTotals {
@@ -336,6 +364,11 @@ export const api = {
   plans: () => call<PlanListItem[]>("/api/plans"),
   plan: (path: string) => call<Plan>(`/api/plan?path=${q(path)}`),
   nesting: (path: string) => call<Nesting>(`/api/nesting?path=${q(path)}`),
+  freeModels: () => call<string[]>("/api/free_nest/models"),
+  freeParts: (model: string) => call<{ model: string; parts: FreePart[] }>(`/api/free_nest/parts?model=${q(model)}`),
+  freeJobs: () => call<{ running: boolean; jobs: FreeJob[] }>("/api/free_nest/jobs"),
+  freeResult: (id: string) => call<FreeResult>(`/api/free_nest/result?id=${q(id)}`),
+  freeStart: (lines: FreeLine[], method: NestMethod) => post<{ id: string }>("/api/free_nest/start", { lines, method }),
   openFolder: (path: string) => post<{ ok: boolean }>("/api/open_folder", { path }),
   demand: () => call<DemandFile[]>("/api/demand"),
   demandPreview: (id: string, sheet?: string) => call<DemandPreview>(`/api/demand/preview?id=${q(id)}${sheet ? `&sheet=${q(sheet)}` : ""}`),
@@ -356,6 +389,8 @@ export const api = {
   /** Beda 03-12 two-step flow: the plan first (scheduler only), then nesting on it. 400 + message when not possible. */
   nestPlan: (path: string, nest_settings?: NestValues | null, nest_method?: NestMethod, days?: string[] | null) =>
     post<{ run_id: string; folder: string }>("/api/plan/nest", { path, nest_settings: nest_settings ?? null, nest_method, days: days ?? null }),
+  /** #376 the DXF files of a plan nested before the DXF export (or whose export failed), from its own nesting files */
+  makeDxf: (path: string) => post<{ started: boolean }>("/api/plan/dxf", { path }),
   planNestPreview: (path: string) => call<NestPreview>(`/api/plan/nest_preview?path=${q(path)}`),
   drawNestPreview: (path: string) => post<{ redrawn: boolean; sheets?: number }>("/api/plan/nest_preview/draw", { path }),
   planBatch: (path: string) => call<PlanBatch>(`/api/plan/batch?path=${q(path)}`),
