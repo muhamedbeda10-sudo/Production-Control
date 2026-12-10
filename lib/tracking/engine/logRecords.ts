@@ -2,7 +2,8 @@
 // effects on the MO stages (TX bending = cutting, D148; tank painted = fins welded, D131), part-level buckets for records
 // of some parts only (D098), and the review text of each record (H5 S2).
 import { blank, col, eq, isNum, lc, stableSort, str, trimS, type Cell } from "./values";
-import { MB_PRESS, PLAN, SHOT, isWStep, type Line } from "./layout";
+import { MB_PRESS, PLAN, SHOT, isWStep, planStageOf, type Line } from "./layout";
+import { MB_PIECES } from "../../domain/rules/meterBoxPieces";
 import { productionRecords } from "./inputs/tables";
 import { moKey, partNos } from "./inputs/text";
 import { slotOf } from "./stages";
@@ -53,9 +54,8 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   });
   function partsLabel(part: Cell, nos: number[]) { return nos.map(function (n) { const nm = legName[lc(str(part) + '|' + n)]; return nm ? n + ' ' + nm : String(n); }).join(' · '); }
   function isOk(i: number) { return logIJ[i][0].charAt(0) === '✓'; }
-  // Meter-box parts cut as several pieces per box (Beda's 16637 / 16639 cutting sheets 05-12: Hinge Cover qty 3 x, Glass holder 2 x):
-  // Log cutting qty is pieces, plans count boxes.
-  const MB_CUT_PCS: Record<string, number> = { 'hng cov': 3, 'glass': 2 };
+  // Meter-box parts made as several pieces per box (lib/domain/rules/meterBoxPieces.ts): Log qty is pieces, plans count boxes.
+  const MB_CUT_PCS: Record<string, number> = Object.fromEntries(MB_PIECES.map((p) => [lc(p.planPart), p.perBox]));
   const PCS_R0 = 4; // the first row of the Pieces tab's view (format-scripts/pieces_setup.py, RS_VIEWS_ 'PC')
   const wholeU: Record<string, [number, number][]> = {}; // whole units per part-level bucket, filled with the stage figures
 
@@ -88,7 +88,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
       if (I === '✓' && !blank(x.partsNo)) { const pn = partNos(x.partsNo); if (pn === null) { x.partNos = []; I = '⚠ Parts # not readable (e.g. 1, 3-5)'; } else x.partNos = pn; }
     }
     if (!blank(E)) Jl = isTX ? 'TX' : (fgTab.MB[lc(str(E))] !== undefined ? 'MB' : (fgTab.LV[lc(str(E))] !== undefined ? fgTab.LV[lc(str(E))] : ''));
-    x.stage = ws === 'Grinding' ? 'Welding' : C; x.shot = eq(C, SHOT); x.step = (ws && ws !== 'Grinding') || x.shot; // plan stage this row moves (none for an earlier weld step or shot blasting)
+    x.stage = planStageOf(C); x.shot = eq(C, SHOT); x.step = (ws && ws !== 'Grinding') || x.shot; // plan stage this row moves (none for an earlier weld step or shot blasting)
     if (I === '✓' && !x.step) {
       const bl = keysOf(boms);
       x.model = x.bom || (x.order && x.order.bom) || (bl.length === 1 ? (boms as Record<string, string>)[bl[0]] : '') || str(E);

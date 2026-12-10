@@ -5,7 +5,7 @@ import { PrintHeader } from "@/components/PrintHeader";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
 import { linePermKey, planPermKey } from "@/lib/domain/permissions";
-import { LineSwitch } from "@/components/LineSwitch";
+import { LinePicker } from "@/components/LinePicker";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { PageHead } from "@/components/ui";
 import { LvTrackerTable } from "@/components/LvTrackerTable";
@@ -94,7 +94,7 @@ export default async function TrackerPage({
         <PrintHeader title={`Plan Tracker — ${LINE_LABEL[line]}, Weekly`} />
         {/* the switches in the top bar, where the other Plan Tracker views have them */}
         <PageHead title="Plan Tracker" sub="Weekly plan, day by day">
-          <LineSwitch />
+          <LinePicker mode="route" />
           <PlanViewToggle value="weekly" />
         </PageHead>
         <div className="bg-surface border rounded-xl p-8 text-center text-muted" role="status">
@@ -150,7 +150,7 @@ export default async function TrackerPage({
         <PageHead title="Plan Tracker" sub={`Weekly plan${data.planNo === null ? "" : ` ${data.planNo}`}, day by day`} />
         <WeeklyPlanTrackerTable
           data={data}
-          lineSwitch={<LineSwitch />}
+          lineSwitch={<LinePicker mode="route" />}
           seeCloseout={sees.closeout}
           seeDelivered={sees.delivered}
           prepMarks={prepMarks}

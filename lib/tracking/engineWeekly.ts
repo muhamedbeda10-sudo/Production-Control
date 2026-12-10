@@ -1,4 +1,4 @@
-import type { Cell, WeeklyPlanLine } from "./engine";
+import { moKey, weeksInForce, type Cell, type WeeklyPlanLine } from "./engine";
 import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { SHEET_ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import type { WeeklyPlanCell, WeeklyPlanDay, WeeklyPlanMoRow, WeeklyPlanRow, WeeklyPlanTracker, WeeklyStage } from "@/lib/domain/weeklyPlanView";
@@ -17,11 +17,12 @@ import { isoOf } from "./days";
 
 type Stage = Exclude<WeeklyStage, "delivered">;
 const str = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
-const moKey = (c: Cell | undefined) => str(c).toLowerCase().replace(/\s/g, "");
 const BALANCE = -1; // the balance block's day
 
 /** A balance row's components: the Comp column when it names one, else the remark's ('13 CF & 32 TN BLNCE FRM WEEK-47':
- *  a number holds for the components after it; none named = all four at the row's qty) — engine balParse. */
+ *  a number holds for the components after it; none named = all four at the row's qty) — engine balParse. NOT the engine's rule yet (its weeklyBalance: a
+ *  remark must say it is a balance, and it wins over the Comp column when it names components): one rule moves this
+ *  screen, so it waits for a RULE PR after #206 (#276). */
 function balanceOf(comp: string, remark: string, qty: number): Partial<Record<Item, number>> {
   if ((SHEET_ITEMS as readonly string[]).includes(comp)) return { [comp]: qty };
   const s = remark.toUpperCase().replace(/(WEEK|WK)\s*-?\s*[\d-]+/g, " ");
@@ -43,21 +44,10 @@ function progressOf(it: Item, c: ItemProgress | undefined): Record<WeeklyStage, 
 
 interface Owed { day: number; mo: string; soi: string; bom: string; item: Item; qty: number }
 
+/** The weekly plan's weeks, newest first, and the week in force today: the engine's (weeksInForce). */
 export function weeklyWeeks(weekly: readonly WeeklyPlanLine[], todaySerial: number): { weeks: number[]; current: number | null } {
-  const first = new Map<number, number>();
-  for (const r of weekly) {
-    const w = r.week, d = r.day;
-    if (typeof w !== "number") continue;
-    if (!first.has(w)) first.set(w, Number.POSITIVE_INFINITY);
-    if (typeof d === "number" && d < first.get(w)!) first.set(w, d);
-  }
-  let current: number | null = null, start = -Infinity;
-  for (const [w, d] of first) {
-    if (!Number.isFinite(d)) continue;
-    const sat = d - ((new Date(isoOf(d)).getUTCDay() + 1) % 7); // a week starts on Saturday
-    if (sat <= todaySerial && (sat > start || (sat === start && w > (current ?? -1)))) { current = w; start = sat; }
-  }
-  return { weeks: [...first.keys()].sort((a, b) => b - a), current };
+  const w = weeksInForce(weekly, todaySerial);
+  return { weeks: [...w.weeks].sort((a, b) => b - a), current: w.cur };
 }
 
 export function engineWeeklyTracker(weekly: readonly WeeklyPlanLine[], tr: readonly MasterTrackerRow[], week: number | null, todaySerial: number): WeeklyPlanTracker {

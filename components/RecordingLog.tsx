@@ -9,6 +9,7 @@ import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { Select } from "@/components/primitives";
 import { IconTag } from "@/components/Badge";
 import { LINE_ICON } from "@/components/icons";
+import { LinePicker } from "@/components/LinePicker";
 import { useAddressFilter } from "@/components/useAddressFilter";
 import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
@@ -30,7 +31,7 @@ type Change =
 
 const SHIFT_OPTIONS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
 /** A line pick's name: the attendance of LV and MB is shared, so either shows it. */
-const lineTitle = (l: ProductLine) => (l === "TR" ? LINE_LABEL[l] : `${LINE_LABEL[l]} (attendance shared by LV and MB)`);
+const LINE_TITLE = Object.fromEntries(PRODUCT_LINES.map((l) => [l, l === "TR" ? LINE_LABEL[l] : `${LINE_LABEL[l]} (attendance shared by LV and MB)`])) as Record<ProductLine, string>;
 const timeOf = (iso: string | null) => (iso ? formatDateTime(iso) : "");
 
 function FileIcon({ name }: { name: string }) {
@@ -134,12 +135,7 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
   return (
     <>
       <FilterBar head={head} count={shown} total={total} onReset={reset} hasActive={hasActive} exportHere={false}>
-        <nav className="seg" aria-label="Line">
-          <button type="button" className={`seg-icon ${line === "" ? "on" : ""}`} aria-pressed={line === ""} onClick={() => setLine("")} title="Every line"><span className="seg-label">All</span></button>
-          {PRODUCT_LINES.map((l) => { const Icon = LINE_ICON[l]; return (
-            <button key={l} type="button" className={`seg-icon ${line === l ? "on" : ""}`} aria-pressed={line === l} onClick={() => { setLine(l); setStage(""); }} title={lineTitle(l)} aria-label={lineTitle(l)}><Icon size={15} aria-hidden /></button>
-          ); })}
-        </nav>
+        <LinePicker mode="filter" label="Line" value={line} word={false} labels={LINE_TITLE} onChange={(l) => { setLine(l); if (l) setStage(""); }} />
         <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} />
         {kind === "prod" && <FilterSelect label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />}
         {kind === "prod" && <IconToggle label="Changed rows only" icon={Pencil} pressed={onlyChanged} onClick={() => setOnlyChanged((v) => !v)} count={entries.filter((e) => e.changed).length} />}

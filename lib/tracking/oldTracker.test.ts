@@ -4,6 +4,8 @@ import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { ATT_ROSTER, attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, monthName, sheetOrderRows, trTrackerRows, txShotPlacement, TX_ITEM } from "./oldTracker";
 import { isoOf } from "./days";
+import { MBP } from "./engine/layout";
+import { MB_PIECES, mbPiecesOfPlanPart } from "@/lib/domain/rules/meterBoxPieces";
 
 // The old Plan Tracker filled by the engine (Beda 09-12 15:29): every order of the plans, with the plan's own numbers.
 const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
@@ -177,5 +179,13 @@ describe("the to-date run counts the MTR's deliveries after the newest paper day
     const toPapers = delivered(out), toMtr = delivered(ENG.computeAll({ ...inp, rd: day, shift: "Shift: Day + Night" }));
     // what the MTR holds on 09-12 for the TX items is now counted, nothing else moves the sum down
     expect(toMtr).toBeGreaterThan(toPapers);
+  });
+});
+
+describe("one rule for a meter box's pieces a box (#276)", () => {
+  it("every part of the table is a part the meter-box plan names", () => {
+    for (const p of MB_PIECES) expect(MBP).toContain(p.planPart);
+    expect(mbPiecesOfPlanPart("HNG COV")).toBe(3);
+    expect(mbPiecesOfPlanPart("BODY")).toBe(1);
   });
 });

@@ -54,7 +54,7 @@ export function dashView(out: TrackOutput, month: string | null): DashView {
     return {
       key, name, none: L.none || planned === 0,
       planned, mos: L.nMO, open: L.open, done: L.dn, remaining: L.left,
-      achievement: planned > 0 ? (L.ach ?? L.dn) / planned : null,
+      achievement: planned > 0 ? (L.ach ?? L.dn) / planned : null, // the scope's achieved units (or done) over planned
       delayed: L.del, inProgress: L.prog, finished: L.done,
       madeToday: made.mk, madeDay: made.mkD, madeNight: made.mkN,
       target: num(today.target[key]),
