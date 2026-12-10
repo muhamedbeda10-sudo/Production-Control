@@ -50,12 +50,13 @@ describe("the model and effort of a question", () => {
 
 describe("the suggestions on an empty chat", () => {
   it("puts the screen's own questions first, then the defaults, six in all", () => {
-    const s = suggestionsFor("worklist.painting");
-    expect(s[0]).toContain("الدهان");
+    const s = suggestionsFor("closeout");
+    expect(s[0]).toContain("MOs");
     expect(s).toHaveLength(6);
     expect(new Set(s).size).toBe(6);
     expect(suggestionsFor(null)).toEqual(AI_DEFAULT_SUGGESTIONS);
-    expect(hasPageSuggestions("worklist.painting")).toBe(true);
+    expect(hasPageSuggestions("closeout")).toBe(true);
+    expect(hasPageSuggestions("worklist.painting")).toBe(false); // the Floor pages left the app
     expect(hasPageSuggestions("analytics")).toBe(false);
     expect(hasPageSuggestions(null)).toBe(false);
     expect(suggestionsFor("nowhere", 4)).toEqual(AI_DEFAULT_SUGGESTIONS.slice(0, 4));

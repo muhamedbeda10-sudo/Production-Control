@@ -106,8 +106,8 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
 
   // ---- Planning: the plan's way — the week's plan imported, a plan built, the accepted one on the machines
   const planningPages = [
-    page({ id: "orders", href: "/orders", label: "Orders", icon: "orders", title: "Master MO list and the plan import — monthly & weekly",
-      open: a.isAdmin && a.canSee("/orders"), on: under("/orders") || under("/import"), search: [{ href: "/orders", label: "Orders Registry" }] }),
+    page({ id: "orders", href: "/orders", label: "Orders", icon: "orders", title: "The plan orders (read only) and the weekly plan's import",
+      open: a.isAdmin && a.canSee("/orders"), on: under("/orders"), search: [{ href: "/orders", label: "Orders Registry" }] }),
     page({ id: "plans", href: plannerHref("/planning/"), label: "Plans", icon: "plans", main: true, title: "Every cutting plan, and a new one",
       open: planning, on: framed !== null && framed !== PLANNER_LIBRARY && framed !== PLANNER_DATABASE,
       search: [{ href: plannerHref("/planning/"), label: "Plans" }, { href: plannerHref(NEW_PLAN), label: "New plan" },

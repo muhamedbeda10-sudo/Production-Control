@@ -29,31 +29,30 @@ describe("the access areas of Users & Permissions", () => {
     const without = ACCESS_AREAS.filter((a) => a.id !== "tracker-lv");
     const other = unplacedArea(without)!;
     expect(other.see.map((i) => i.id)).toEqual([TRACKER_LV_TAB, "tracker.lv-closeout-col"]);
-    expect(other.edit.map((i) => i.id).sort()).toEqual(["lv.prep", "lv.priority", "lv.qty", "lv.status"]);
+    expect(other.edit.map((i) => i.id).sort()).toEqual(["lv.prep"]);
   });
 
   it("keeps each line's Plan Tracker in a card of its own", () => {
     expect(area("tracker-tr").see.map((i) => i.id)).toContain("tracker");
-    // the Plan Tracker records nothing: its card holds the order's own keys; the stages' keys are the Floor's
-    expect(area("tracker-tr").edit.map((i) => i.id)).toEqual(expect.arrayContaining(["tracker.status", "tracker.qty", "tracker.priority"]));
+    // the transformers' plan orders come in on the Plan Tracker: their import key sits on its card
+    expect(area("tracker-tr").edit.map((i) => i.id)).toEqual(expect.arrayContaining(["plans.import", "tracker.prep"]));
     expect(area("tracker-tr").edit.map((i) => i.id)).not.toContain("cut.edit");
-    expect(area("floor").edit.map((i) => i.id)).toEqual(expect.arrayContaining(["cut.edit", "welding.edit", "tracker.shp", "painting.edit", "tracker.delivered"]));
-    expect(area("floor").see.map((i) => i.id)).toContain("worklist.delivered");
     expect(area("tracker-lv").see.map((i) => i.id)).toEqual([TRACKER_LV_TAB, "tracker.lv-closeout-col"]);
-    // the LV Plan Tracker records nothing: its card holds the order's own keys; the stages' keys are the Floor's
-    expect(area("tracker-lv").edit.map((i) => i.id)).toEqual(["lv.status", "lv.qty", "lv.priority", "lv.prep"]);
-    expect(area("floor").edit.map((i) => i.id)).toEqual(expect.arrayContaining(["lv.punching", "lv.bending", "lv.painting"]));
+    expect(area("tracker-lv").edit.map((i) => i.id)).toEqual(["lv.prep"]);
+    // the Floor's card is gone with the Floor pages (D213); Fabrication's key ticks the Machine plan
+    expect(ACCESS_AREAS.some((a) => a.id === "floor")).toBe(false);
+    expect(area("planning").edit.map((i) => i.id)).toContain("cut.edit");
   });
 
   it("counts an area's ticks and an account's rights", () => {
     const lv = area("tracker-lv");
-    expect(areaCount(lv, new Set(["lv.qty", "cut.edit"]), new Set(["tracker.lv-closeout-col"]))).toEqual({ see: 1, edit: 1 });
-    // keys the app no longer knows (the assistant's old ones) are not rights of the page
-    expect(rightsHeld(new Set(["lv.qty", "cut.edit", "ai.suggestions", "ai.act.tracker"]))).toBe(2);
+    expect(areaCount(lv, new Set(["lv.prep", "cut.edit"]), new Set(["tracker.lv-closeout-col"]))).toEqual({ see: 1, edit: 1 });
+    // keys the app no longer knows (the assistant's old ones, a removed screen's) are not rights of the page
+    expect(rightsHeld(new Set(["lv.prep", "cut.edit", "ai.suggestions", "ai.act.tracker", "lv.qty"]))).toBe(2);
   });
 
   it("explains a box: the key's description, the screen's full name", () => {
-    expect(accessItemHint(area("tracker-lv").edit[1], "edit")).toBe(permDef("lv.qty")!.desc);
+    expect(accessItemHint(area("tracker-lv").edit[0], "edit")).toBe(permDef("lv.prep")!.desc);
     expect(accessItemHint(area("tracker-lv").see[0], "see")).toBe("Plan Tracker — LV Panels");
   });
 });

@@ -55,14 +55,7 @@ describe("permission checks", () => {
     const admin = mkUser({ isAdmin: true, perms: "cut.edit" });
     expect(hasPerm(admin, "cut.edit")).toBe(true);
     // unticked: not allowed, admin or not
-    expect(hasPerm(admin, "tracker.delivered")).toBe(false);
-    expect(canEditDept(admin, "Welding")).toBe(false);
-  });
-
-  it("the transformers' Delivered is a key like any other", () => {
-    expect(hasPerm(mkUser({ isAdmin: true, perms: "" }), "tracker.delivered")).toBe(false);
-    expect(hasPerm(mkUser({ isAdmin: true, perms: "tracker.delivered" }), "tracker.delivered")).toBe(true);
-    expect(hasPerm(mkUser({ perms: "tracker.delivered" }), "tracker.delivered")).toBe(true);
+    expect(hasPerm(admin, "closeout.edit")).toBe(false);
   });
 
   it("a key outside the catalog (nothing to tick) stays admin-only", () => {
@@ -71,22 +64,17 @@ describe("permission checks", () => {
   });
 
   it("a non-admin is gated strictly by their perms CSV", () => {
-    const u = mkUser({ perms: "cut.edit,tracker.status" });
+    const u = mkUser({ perms: "cut.edit,tracker.prep" });
     expect(hasPerm(u, "cut.edit")).toBe(true);
-    expect(hasPerm(u, "tracker.status")).toBe(true);
-    expect(hasPerm(u, "painting.edit")).toBe(false);
+    expect(hasPerm(u, "tracker.prep")).toBe(true);
+    expect(hasPerm(u, "closeout.edit")).toBe(false);
   });
 
-  it("an old tracker-column key holds its department's merged key", () => {
-    const u = mkUser({ perms: "tracker.weld" });
-    expect(hasPerm(u, "welding.edit")).toBe(true);
+  it("an old tracker-column key holds Fabrication's merged key; a removed screen's key holds nothing", () => {
+    expect(hasPerm(mkUser({ perms: "tracker.cut" }), "cut.edit")).toBe(true);
+    const u = mkUser({ perms: "tracker.weld,welding.edit,tracker.status" });
     expect(hasPerm(u, "cut.edit")).toBe(false);
-  });
-
-  it("canEditDept maps a dept to its <dept>.edit key", () => {
-    const u = mkUser({ perms: "welding.edit" });
-    expect(canEditDept(u, "Welding")).toBe(true); // welding.edit
-    expect(canEditDept(u, "Cut")).toBe(false); // needs cut.edit
+    expect(canEditDept(u, "Welding")).toBe(false); // the Floor pages' record key is gone with them
   });
 
   it("userPerms drops unknown keys", () => {
@@ -95,10 +83,7 @@ describe("permission checks", () => {
     expect(set.has("bogus.key")).toBe(false);
   });
 
-  it("userPerms expands the retired tracker.edit key to its successors", () => {
-    const set = userPerms(mkUser({ perms: "tracker.edit" }));
-    expect(set.has("tracker.status")).toBe(true);
-    expect(set.has("tracker.components")).toBe(true);
-    expect(set.has("tracker.qty")).toBe(true);
+  it("userPerms drops the retired tracker.edit key (its successors left with the trackers' editing)", () => {
+    expect([...userPerms(mkUser({ perms: "tracker.edit" }))]).toEqual([]);
   });
 });
