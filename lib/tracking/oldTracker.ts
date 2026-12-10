@@ -237,6 +237,32 @@ export function engineAttendance(inp: TrackInputs, out: TrackOutput, rd: number)
   return res.filter((g) => g.rows.length);
 }
 
+/** One day of the engine's attendance rows (papers read and typed on Shifts), summed over the departments asked for:
+ *  present on the day and on the night shift, absent, overtime people, man-hours (present × the day shift + overtime
+ *  people × the overtime hours, as the Shifts table counts them) and the departments with a row. */
+export interface AttHistoryDay { dateISO: string; day: number; night: number; absent: number; overtime: number; hours: number; depts: Set<RosterDept> }
+
+/** The engine's attendance rows by day, for the Shifts history and its 30-day strip: only the departments of the old
+ *  roster asked for (a department without one — forklift, material handler, LV welding — has none). Rows of the same
+ *  department and shift add up, as the engine adds them. */
+export function attendanceHistory(inp: TrackInputs, depts: ReadonlySet<RosterDept>, hrs: { short: number; overtime: number }): Map<string, AttHistoryDay> {
+  const by = new Map<string, AttHistoryDay>();
+  for (const r of inp.att ?? []) {
+    const d = ATT_ROSTER[lc(r[2])];
+    if (typeof r[0] !== "number" || !d || !depts.has(d)) continue;
+    const iso = isoOf(r[0]);
+    let day = by.get(iso);
+    if (!day) by.set(iso, (day = { dateISO: iso, day: 0, night: 0, absent: 0, overtime: 0, hours: 0, depts: new Set() }));
+    const present = n(r[3]), overtime = n(r[7]);
+    if (lc(r[1]) === "night") day.night += present; else day.day += present;
+    day.absent += n(r[4]);
+    day.overtime += overtime;
+    day.hours = Math.round((day.hours + present * hrs.short + overtime * hrs.overtime) * 10) / 10;
+    day.depts.add(d);
+  }
+  return by;
+}
+
 /** The days each old roster department has attendance on (the sheet's own rows), for the Shifts 30-day strip. */
 export function attendanceDays(inp: TrackInputs): Map<string, Set<RosterDept>> {
   const by = new Map<string, Set<RosterDept>>();
