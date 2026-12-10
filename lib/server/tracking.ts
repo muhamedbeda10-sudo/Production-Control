@@ -686,19 +686,22 @@ export async function engineTracker(): Promise<TrackerRun | null> {
 }
 
 /** The Plan Tracker's rows as recorded before a moment (Closing's cutover, #275, taken once): the last recorded day
- *  before `before` (a serial), whole day, from the rows recorded before `recordedBefore` only — an app row (a paper, a
- *  typed day) recorded since is left out, whatever day it is dated; a sheet row keeps no time and stays. Null when
- *  there are no inputs or no such day. Not kept: it runs once. */
-export async function engineTrackerRecordedBefore(before: number, recordedBefore: Date): Promise<{ rd: number; tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
+ *  before `before` (a serial), whole day, from the rows as they were at `recordedBefore` as far as the rows tell: an app
+ *  row (a paper, a typed day) recorded since is blank in its place, whatever day it is dated; a row voided since counts
+ *  as it was. A sheet row keeps no time and counts as it is now, and so does a row fixed since (its old cells are only
+ *  in the audit log). `null` when there are no inputs; `rd: null` when no day before `before` is recorded. Not kept: it
+ *  runs once. */
+export async function engineTrackerRecordedBefore(before: number, recordedBefore: Date): Promise<{ rd: number | null; tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
   const meta = await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { rd: true, shift: true, mtrError: true } });
   if (!meta) return null;
-  const rows = await prisma.trackRow.findMany({
-    where: { ...COUNTED, NOT: { origin: "app", recordedAt: { gte: recordedBefore } } },
-    select: { tab: true, rowNo: true, cells: true, origin: true, voidedAt: true },
-  });
-  const inp = fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows as unknown as InputRow[]);
+  const rows = await prisma.trackRow.findMany({ where: COUNTED, select: { tab: true, rowNo: true, cells: true, origin: true, recordedAt: true, voidedAt: true } });
+  const asThen = rows.map((r) => ({
+    ...r,
+    voidedAt: r.origin === "app" && r.recordedAt && r.recordedAt >= recordedBefore ? recordedBefore : r.voidedAt && r.voidedAt >= recordedBefore ? null : r.voidedAt,
+  }));
+  const inp = fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, asThen as unknown as InputRow[]);
   const rd = ENG.logDays(inp).find((d) => d < before);
-  if (rd === undefined) return null;
+  if (rd === undefined) return { rd: null, tr: [], lv: [] };
   const out = ENG.computeAll({ ...inp, rd, shift: WHOLE_DAY });
   return { rd, tr: trTrackerRows(out), lv: lvTrackerRows(out) };
 }

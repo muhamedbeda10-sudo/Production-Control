@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { factoryDayISO, factoryToday, parseISODate, toISODate } from "@/lib/domain/dates";
+import { factoryDayISO, factoryDayStart, factoryToday, parseISODate, toISODate } from "@/lib/domain/dates";
+import { UserError } from "@/lib/server/errors";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { buildClosedDashboard, closedDayOf, previousPeriod, type ClosedBasis, type ClosedDashboardData, type ClosedPeriod } from "@/lib/domain/closeoutStats";
 import { STATUS_TONE_WORDS, blockedItem, bomOfFgCode, isCancelledStatus, isDoneStatus, closeoutRowBom, closeoutRowBomLabel, statusTone, waitsOnSomeone, type CloseoutEntryView, type CloseoutNoteView, type CloseoutRowBom, type CloseoutScope } from "@/lib/domain/closeout";
@@ -194,6 +195,9 @@ export async function getOpenCloseoutRows(kind: "needsMo" | "toClose"): Promise<
 /** The rows added here from the Plan Tracker. */
 export const PLAN_SOURCE = "plan";
 
+/** The moment the app became the system: the factory's day CLOSING_FROM starts (Cairo), not UTC's. */
+const CUTOVER_AT = factoryDayStart(CLOSING_FROM)!;
+
 /** What the Plan Tracker showed finished when the app became the system, frozen (#275): the stored cutover, or —
  *  the first time it is asked — the last recorded day before CLOSING_FROM from the rows recorded before it
  *  (engineTrackerRecordedBefore), stored once under a lock, so a paper or an MTR line dated before the cutover and
@@ -205,14 +209,20 @@ async function finishedAtCutover(): Promise<Finished[]> {
   };
   const got = await stored();
   if (got) return got;
-  const t = await engineTrackerRecordedBefore(serialOf(CLOSING_FROM) ?? 0, parseISODate(CLOSING_FROM)!);
-  if (!t) return [];
-  const rows = finishedOf(t.tr, t.lv);
+  const t = await engineTrackerRecordedBefore(serialOf(CLOSING_FROM) ?? 0, CUTOVER_AT);
+  if (!t) return []; // no inputs yet: nothing stored, asked again
+  // one figure per order's component and month (the table's key); none when no day before the cutover is recorded
+  const sum = new Map<string, Finished>();
+  for (const f of finishedOf(t.tr, t.lv)) {
+    const k = closingKey(f.mo, f.item, f.month), had = sum.get(k);
+    sum.set(k, had ? { ...had, qty: had.qty + f.qty } : f);
+  }
+  const rows = [...sum.values()];
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('closing:cutover'))`;
     const again = await stored(tx); // taken meanwhile: the one stored wins
     if (again) return again;
-    await tx.closingCutover.createMany({ data: rows.map((f) => ({ mo: f.mo, item: f.item, month: f.month, qty: f.qty })), skipDuplicates: true });
+    await tx.closingCutover.createMany({ data: rows.map((f) => ({ mo: f.mo, item: f.item, month: f.month, qty: f.qty })) });
     await tx.closingCutoverRun.create({ data: { id: 1 } });
     return rows;
   });
@@ -226,7 +236,7 @@ const cutoverRow = (r: { mo: string; item: string; month: string; qty: number })
  *  not cancelled, with whether they are ticked Done. `db`: a transaction to read them under its lock (Add to Closing). */
 async function loggedSinceCutover(db: Pick<typeof prisma, "closeoutEntry"> = prisma): Promise<LoggedClosing[]> {
   const rows = await db.closeoutEntry.findMany({
-    where: { createdAt: { gte: parseISODate(CLOSING_FROM)! }, orderMo: { not: null }, orderItem: { not: null } },
+    where: { createdAt: { gte: CUTOVER_AT }, orderMo: { not: null }, orderItem: { not: null } },
     select: { orderMo: true, orderItem: true, orderMonth: true, qty: true, status: true },
   });
   return rows.filter((r) => !isCancelledStatus(r.status))
@@ -253,6 +263,8 @@ async function closingNow(): Promise<{ now: Finished[]; waits: ClosingWait[] }> 
  *  LV row's the plan's. Adds run one at a time and read the log again, so a double click adds nothing twice. Gives the
  *  rows added. */
 export async function addClosingRows(keys: readonly string[], lines: readonly string[], by: string | null): Promise<number> {
+  // keys are MO|item|month since #275: a page opened before it posts MO|item, which matches nothing
+  if (keys.length && keys.every((k) => k.split("|").length < 3)) throw new UserError("This page is from before an update: reload it and add the rows again.");
   const want = new Set(keys);
   const { now, waits: all } = await closingNow();
   const waits = all.filter((w) => want.has(closingKey(w.mo, w.item, w.month)) && lines.includes(w.line) && w.waiting > 0);
