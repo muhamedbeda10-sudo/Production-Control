@@ -8,6 +8,7 @@ import { IconButton } from "@/components/primitives";
 import { saveUserPref } from "@/app/prefs/actions";
 import type { UserPrefKey } from "@/lib/domain/userPrefs";
 import { holdLabel, type HoldView } from "@/lib/domain/hold";
+import { formatPercent } from "@/lib/domain/format";
 
 // The pieces both Plan Trackers (transformers and LV panels) read a sheet
 // with: the columns each person keeps on their account, the header arrows
@@ -155,7 +156,7 @@ export function AchCell({ ach }: { ach: number | null }) {
   const color = ach === null ? "var(--muted)" : ach >= 1 ? "var(--ok-fg)" : ach >= 0.5 ? "var(--foreground)" : "var(--warn-fg)";
   return (
     <td className="p-2 text-center font-semibold tabnum" style={{ color }}>
-      {ach === null ? "—" : `${(ach * 100).toFixed(0)}%`}
+      {formatPercent(ach)}
     </td>
   );
 }
@@ -199,8 +200,6 @@ export function TrackerLegend() {
   );
 }
 
-/** An MO's own number, short, for the pinned BOM column below a laptop: "PF01/MO/35280" → "35280". */
-export const moShort = (mo: string): string => mo.slice(mo.lastIndexOf("/") + 1) || mo;
 
 /** Urgent or on hold, beside an order's code: the mark as an icon, its words
  *  in the tooltip; a merged row adds how many of its MOs carry it. */

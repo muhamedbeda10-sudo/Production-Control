@@ -63,7 +63,7 @@ vi.mock("@/lib/db", () => {
 });
 
 import { saveNoProduction } from "@/lib/server/zeroPapers";
-import { serialOf } from "@/lib/tracking/days";
+import { serialOf } from "@/lib/domain/dates";
 
 const DAY = "2026-12-08", by = { id: 7, name: "Sara" };
 const slot = (state: ExpectedPaper["day"]["state"], rows = 0) => ({ state, rows });

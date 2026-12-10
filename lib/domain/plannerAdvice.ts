@@ -6,7 +6,7 @@
 // app's, never the model's, so the same results always rank the same way.
 
 import { SHEET_ITEMS } from "@/lib/domain/constants";
-import { dateFromDayNumber, dayNumber, factoryToday, isFridayISO, parseISODate, toISODate } from "@/lib/domain/dates";
+import { dateFromDayNumber, dayNumber, factoryToday, isFridayISO, parseISODate, toISODate, MONTH_SHORT, WEEKDAY_SHORT } from "@/lib/domain/dates";
 
 /** The engine's methods (97_App/core/runner.py PLAN_METHODS / NEST_METHODS), in its order. */
 export const PLAN_METHODS = ["as_file", "by_model", "complete_sets", "least_scrap"] as const;
@@ -164,9 +164,7 @@ export function releasePasses(check: { passed?: number; total?: number; verdict?
 export function engineDayLabel(iso: string): string | null {
   const d = parseISODate(iso);
   if (!d) return null;
-  const mon = d.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
-  const wd = d.toLocaleString("en-US", { weekday: "short", timeZone: "UTC" });
-  return `${String(d.getUTCDate()).padStart(2, "0")}-${mon} ${wd}`;
+  return `${String(d.getUTCDate()).padStart(2, "0")}-${MONTH_SHORT[d.getUTCMonth()]} ${WEEKDAY_SHORT[d.getUTCDay()]}`;
 }
 
 /** One day of a plan, asked by its ISO date ("2026-12-06") or the engine's label ("06-Dec Sun", any case). */

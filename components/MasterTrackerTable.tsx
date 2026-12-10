@@ -21,7 +21,8 @@ import { PrintScope } from "@/components/PrintHeader";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
-import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, stageValue, trackerStagesFor, deptLabel, type Item, type TrackerStage } from "@/lib/domain/constants";
+import { STAGE_SHORT, deptLabel } from "@/lib/domain/terms";
+import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, stageValue, trackerStagesFor, type Item, type TrackerStage } from "@/lib/domain/constants";
 import { agreedSpec, finsGroup } from "@/lib/domain/groupSpread";
 import { HOLD_LOCKED, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
@@ -33,12 +34,14 @@ import { itemColor } from "@/lib/domain/productColors";
 import { ChevronRight, CornerDownRight, EyeOff, Repeat, History, Search, Star, PencilRuler } from "lucide-react";
 import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, moShort, stageState, stickAt, TrackerLegend, useAccountSet, useColumns } from "@/components/TrackerColumns";
+import { moShort } from "@/lib/domain/mo";
+import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stickAt, TrackerLegend, useAccountSet, useColumns } from "@/components/TrackerColumns";
 import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
 import type { SheetCols } from "@/lib/domain/sheet";
 
 import { NO_WEEK, planWeekOptions } from "@/lib/domain/planWeek";
 import { filterMasterTracker, masterDoneAt, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
+import { formatFigure, formatPercent } from "@/lib/domain/format";
 
 /** The order's spec columns. Every one of them is the planner's own — the
  *  monthly import writes none of them, so a re-import can never blank what he
@@ -90,12 +93,12 @@ const SHEET_COLS: SheetCols<MasterTrackerRow> = {
   sfm: (r) => r.sfm,
   required: (r) => r.required,
   fins: (r) => r.fins,
-  achv: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "") },
+  achv: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? formatPercent(v) : "") },
   status: (r) => (r.status === "closed" ? "Closed" : r.hold.onHold ? "On hold" : "Open"),
   ...Object.fromEntries(ITEMS.flatMap((it) => {
     const needed = (r: MasterTrackerRow) => r.items[it].eligible && !r.items[it].excluded && !(r.items[it].osp > 0 && r.items[it].osp >= r.required);
     return [
-      [`${it}:made`, { get: (r: MasterTrackerRow) => (needed(r) ? itemFinishShare(r.required, it, r.items[it]) : null), text: (v) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "") }],
+      [`${it}:made`, { get: (r: MasterTrackerRow) => (needed(r) ? itemFinishShare(r.required, it, r.items[it]) : null), text: (v) => (typeof v === "number" ? formatPercent(v) : "") }],
       ...DEPTS.map((st) => [`${it}:${st}`, (r: MasterTrackerRow) => (needed(r) && !(st === "Painting" && isPaintExempt(it)) ? stageValue(r.items[it], st) : null)]),
       [`${it}:closeout`, (r: MasterTrackerRow) => (needed(r) ? r.items[it].closeoutClosed ?? 0 : null)],
       [`${it}:${DELIVERED_STAGE}`, (r: MasterTrackerRow) => (needed(r) ? stageValue(r.items[it], DELIVERED_STAGE) : null)],
@@ -741,7 +744,7 @@ export function MasterTrackerTable({
     return (
       <td className="p-2 text-xs whitespace-nowrap text-center font-semibold tabnum" title={`Fins on the whole BOM ${gBom} — the sum of its MOs`}>
         {group ? (
-          group.current > 0 ? group.current.toLocaleString("en-US") : <span className="opacity-60">—</span>
+          group.current > 0 ? formatFigure(group.current) : <span className="opacity-60">—</span>
         ) : (
           <span title="One of these MOs has Fins written as text — expand the group to read them one at a time">
             {agreedSpec(members.map((m) => m.fins)) || "…"}

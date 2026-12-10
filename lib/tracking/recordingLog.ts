@@ -4,7 +4,7 @@
 // the engine's inner file, not its entry: the Log screen loads this file in the browser (#291)
 import type { Cell, LogCheck, OrderFigures, TrackOutput } from "./engine";
 import { ATT_COLS as ATT_COL, LOG_COLS as LOG, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO } from "./engine/inputs/tables";
-import { isoOf } from "./days";
+import { isoOf } from "@/lib/domain/dates";
 import { fgLine } from "./paperLine";
 import { SHIFT_NAMES, type LogDraft } from "./intake";
 import { shopOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";

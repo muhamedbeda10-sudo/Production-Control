@@ -6,6 +6,7 @@
 //
 // Pure: reading the planner's plan, the plan's days, the progress of each
 // line and of each order's item, and what a replaced plan carries over.
+import { MONTH_SHORT } from "./dates";
 
 /** What the planner's GET /api/plan answers (core/plans.py read_plan), the parts read here. */
 export interface PlannerPlan {
@@ -39,15 +40,13 @@ export interface PlanLineIn {
   note: string | null;
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 /** A plan day ("07-Dec Mon") as a date: the year that puts it nearest to
  *  `near` (the plan is about the weeks around its import). Null when the
  *  label is not a day. */
 export function planDayISO(label: string, near: Date): string | null {
   const m = /^\s*(\d{1,2})-([A-Za-z]{3})\b/.exec(label ?? "");
   if (!m) return null;
-  const month = MONTHS.findIndex((x) => x.toLowerCase() === m[2].toLowerCase());
+  const month = MONTH_SHORT.findIndex((x) => x.toLowerCase() === m[2].toLowerCase());
   const day = Number(m[1]);
   if (month < 0 || day < 1 || day > 31) return null;
   const y = near.getUTCFullYear();

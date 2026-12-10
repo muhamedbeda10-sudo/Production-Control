@@ -8,8 +8,8 @@ import { prisma } from "@/lib/db";
 import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
-import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
-import { ENG, WEEKLY_COLS, type Cell, type LogCheck, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
+import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
+import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, type Cell, type LogCheck, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
 import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
@@ -23,7 +23,7 @@ import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type 
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
 import { attEntries, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
-import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/days";
+import { SHIFTS, shiftOf } from "@/lib/tracking/days";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 import { boxLineOf } from "@/lib/domain/lv";
 import type { ProductLine } from "@/lib/domain/lines";
@@ -411,9 +411,9 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
 export async function attOfDay(dayISO: string): Promise<{ at: number; depts: string[]; rows: Record<string, AttFigures> }> {
   const held = await inputsInForce(), rd = serialOf(dayISO);
   if (!held || rd === null) return { at: 0, depts: [], rows: {} };
-  return { at: held.at, depts: intakeVocab(held.inp).depts, rows: Object.fromEntries((held.inp.att ?? []).filter((r) => typeof r[0] === "number" && Math.floor(r[0]) === rd).map((r) => [
-    `${String(r[1]).trim().toLowerCase()}|${String(r[2]).trim().toLowerCase()}`,
-    { ...attFiguresOf(r), from: String(r[9] ?? "") === TYPED_NOTE ? "Typed" : "From the papers" },
+  return { at: held.at, depts: intakeVocab(held.inp).depts, rows: Object.fromEntries((held.inp.att ?? []).filter((r) => { const d = r[ATT_COLS.date]; return typeof d === "number" && Math.floor(d) === rd; }).map((r) => [
+    `${String(r[ATT_COLS.shift]).trim().toLowerCase()}|${String(r[ATT_COLS.dept]).trim().toLowerCase()}`,
+    { ...attFiguresOf(r), from: String(r[ATT_COLS.note] ?? "") === TYPED_NOTE ? "Typed" : "From the papers" },
   ])) };
 }
 
@@ -789,7 +789,7 @@ export async function engineOrders(): Promise<{ line: ProductLine; mo: string; b
 export async function engineTraceLines(mos: ReadonlySet<string>, side: "TX" | "LV"): Promise<TraceEntry[]> {
   const t = await engineTracker();
   if (!t || !mos.size) return [];
-  const shot = side === "TX" ? t.shot.placed.map((p) => ({ i: p.i, mo: p.mo, part: String(t.log[p.i]?.[5] ?? ""), qty: p.qty })) : [];
+  const shot = side === "TX" ? t.shot.placed.map((p) => ({ i: p.i, mo: p.mo, part: String(t.log[p.i]?.[LOG_COLS.part] ?? ""), qty: p.qty })) : [];
   return traceEntries(t.placed, t.log, t.checks, mos, side, shot);
 }
 
@@ -1008,7 +1008,7 @@ async function restoreFlags(back: readonly PlannedRow[], order: readonly { id: n
   const recAgain = new Set(papers.filter((f) => again.has(f.sha256)).map((f) => f.recordingId));
   // the live rows of the days put back (a line's identity holds its day)
   const days = new Set(daysOf(back.map((r) => ({ cells: r.after }))));
-  const held = { log: order.filter((r) => r.tab === "log" && !r.voidedAt && days.has(Math.floor((r.cells as Cell[])[0] as number))).map((r) => r.cells as Cell[]), att: [] };
+  const held = { log: order.filter((r) => r.tab === "log" && !r.voidedAt && days.has(Math.floor((r.cells as Cell[])[LOG_COLS.date] as number))).map((r) => r.cells as Cell[]), att: [] };
   // row by row: rows put back together were recorded together (checked then), they are not flagged against each other
   return back.flatMap((r) => {
     const f = paperFlags(held, [r.after], [], { log: [recAgain.has(recOf.get(r.id) ?? null)], att: [] }).log[0];

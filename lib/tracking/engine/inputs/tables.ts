@@ -44,7 +44,7 @@ export type WeeklyPlanLine = RecordOf<typeof WEEKLY_COLS>;
 export const weeklyPlanLines = tableOf(WEEKLY_COLS);
 
 /** Parts Map: one part # of a model's component (D098, D200). */
-export const PMAP_COLS = { line: 0, model: 1, component: 2, partNo: 3, name: 4, pcs: 5, bent: 9, key: 11 } as const;
+export const PMAP_COLS = { line: 0, model: 1, component: 2, partNo: 3, name: 4, pcs: 5, libNames: 6, confidence: 7, source: 8, bent: 9, bentWhy: 10, key: 11 } as const;
 export type PartsMapLine = RecordOf<typeof PMAP_COLS>;
 export const partsMapLines = tableOf(PMAP_COLS);
 
@@ -60,6 +60,7 @@ export const moFollowUps = tableOf(MOF_COLS);
 
 /** Lists (settings), one row of each list kept side by side on the sheet's Lists tab. Row 0 is the header. */
 export const LIST_COLS = {
+  machine: 2, fg: 4,
   txPart: 6, lvPart: 7,
   unitLine: 9, unitPart: 10, perUnit: 11,
   week: 13, weekEnd: 15,
@@ -67,6 +68,7 @@ export const LIST_COLS = {
   weekend: 22,
   mtrCode: 25, mtrPart: 26,
   dept: 28, deptArea: 29,
+  mo: 31, bom: 32, logPart: 33,
   routeBom: 35, routeFg: 36, routeMo: 37, routeWhy: 38,
   paperDept: 40, paperLine: 41, paperDay: 42, paperNight: 43,
 } as const;

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 import { Modal } from "@/components/Modal";
+import { formatPercent } from "@/lib/domain/format";
 
 // A photo opened inside the app, over whatever popup showed it: turned a
 // quarter at a time, zoomed with the wheel (towards the pointer), the + / −
@@ -117,7 +118,7 @@ export function PhotoViewer({ urls, start = 0, onClose }: { urls: string[]; star
           <button type="button" className={tool} onClick={() => turn(-90)} title="Turn left (Shift+R)" aria-label="Turn left"><RotateCcw size={18} aria-hidden /></button>
           <button type="button" className={tool} onClick={() => turn(90)} title="Turn right (R)" aria-label="Turn right"><RotateCw size={18} aria-hidden /></button>
           <button type="button" className={tool} onClick={() => zoomBy(0.8)} title="Zoom out (−)" aria-label="Zoom out"><ZoomOut size={18} aria-hidden /></button>
-          <span className="w-12 text-center text-xs tabnum text-muted" aria-live="polite">{Math.round(zoom * 100)}%</span>
+          <span className="w-12 text-center text-xs tabnum text-muted" aria-live="polite">{formatPercent(zoom)}</span>
           <button type="button" className={tool} onClick={() => zoomBy(1.25)} title="Zoom in (+)" aria-label="Zoom in"><ZoomIn size={18} aria-hidden /></button>
           <button type="button" className={tool} onClick={() => { reset(); setRot(0); }} title="Fit (0)" aria-label="Fit the photo"><Maximize2 size={18} aria-hidden /></button>
           <span className="ms-auto text-xs text-muted max-sm:hidden">Scroll to zoom · drag to move</span>

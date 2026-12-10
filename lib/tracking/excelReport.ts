@@ -9,7 +9,7 @@
 import JSZip from "jszip";
 import { ENG, type Cell, type Dash, type DashRaw, type DayRaw, type Grid, type PlanCols, type TrackInputs, type TrackOutput } from "./engine";
 import { SHIFTS, dayText } from "./days";
-import { XSheet, cellText, colName, colNum, sharedStrings, textXml, unesc, type XCell } from "./xlsxSheet";
+import { XSheet, xmlCellText, colName, colNum, sharedStrings, textXml, unesc, type XCell } from "./xlsxSheet";
 
 /** 'Dec-2026': the month a day belongs to (the engine's). */
 export const monthLabel = (d: number): string => ENG.monthLabel(d);
@@ -154,7 +154,7 @@ class Book {
     if (!s) { s = new XSheet(await this.zip.file(this.part[tab])!.async("string")); this.open.set(tab, s); }
     return s;
   }
-  text(s: XSheet, r: number, c: number) { return cellText(s.cell(r, c), this.sst); }
+  text(s: XSheet, r: number, c: number) { return xmlCellText(s.cell(r, c), this.sst); }
   save() { for (const [tab, s] of this.open) this.zip.file(this.part[tab], s.toXml()); }
 }
 

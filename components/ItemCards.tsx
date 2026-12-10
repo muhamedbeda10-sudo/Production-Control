@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { ProductSwatch } from "@/components/Badge";
 import { productColor } from "@/lib/domain/productColors";
+import { formatFigure } from "@/lib/domain/format";
 
 // Figures per item that are also the list's filter: a row of cards between a
 // list's bar and its table — a Floor page's pieces waiting per component. A card IS its filter: click one to
@@ -58,7 +59,7 @@ export function ItemCard({ label, product, on, onClick, title, value, children }
         <span className="truncate">{label}</span>
       </span>
       <span className="flex items-baseline gap-2 min-w-0">
-        <span className="text-lg font-extrabold tabnum leading-tight">{value.toLocaleString("en")}</span>
+        <span className="text-lg font-extrabold tabnum leading-tight">{formatFigure(value)}</span>
         {children && <span className="text-[length:var(--fs-sm)] text-muted tabnum truncate">{children}</span>}
       </span>
     </button>

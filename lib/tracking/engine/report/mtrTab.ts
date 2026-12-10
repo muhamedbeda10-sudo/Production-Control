@@ -1,7 +1,8 @@
 // The MTR tab of the report: what was supplied to Industrial Area 2 on the day, the weekly plan against the supply, and the
 // MTR lines to review (H5 S2; the grids go to the Excel writer in S4).
 import { N, num0, blank, eq, isNum, lc, stableSort, str, trimS, fmtInt, type Cell, type Grid } from "../values";
-import { DWD, fmtDM, fmtDMY, pad2, ymd } from "../dates";
+import { WEEKDAY_SHORT as DWD } from "../../../domain/rules/calendar";
+import { fmtDM, fmtDMY, pad2, ymd } from "../dates";
 import { TRACK_START } from "../layout";
 import { type InputRecords, type WeeklyPlanLine } from "../inputs/tables";
 import { balParse } from "../inputs/text";

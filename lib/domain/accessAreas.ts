@@ -11,6 +11,7 @@
 
 import { ACCESS_PERM_KEYS, permDef } from "./permissions";
 import { TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MATERIAL_TAB, TRACKER_MB_CLOSEOUT_TAB, TRACKER_MB_TAB, TRACKER_CLOSEOUT_TAB } from "./tabs";
+import { SHOT_BLAST } from "./terms";
 
 /** One box of a card: a screen's id or a key, under the short name the
  *  card's own title lets it carry. */
@@ -60,7 +61,7 @@ export const ACCESS_AREAS: AccessArea[] = [
     see: [s("log", "Log — recorded papers & rows"), s("report.production", "Dashboard"), s("trace", "Trace — an order stage by stage"), s("shifts", "Shifts"), s("workers", "Production workers")],
     edit: [
       s("report.record", "Read papers — record, fix & void"),
-      s("shifts.cut", "Shift log — Fabrication"), s("shifts.welding", "Shift log — Welding"), s("shifts.shotblast", "Shift log — Shot Blast"), s("shifts.painting", "Shift log — Painting"),
+      s("shifts.cut", "Shift log — Fabrication"), s("shifts.welding", "Shift log — Welding"), s("shifts.shotblast", `Shift log — ${SHOT_BLAST}`), s("shifts.painting", "Shift log — Painting"),
       s("shifts.lv", "Shift log — LV panels & meter boxes"), s("workers.manage", "Workers list"),
     ],
   },

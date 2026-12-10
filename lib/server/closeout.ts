@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { factoryDayISO, factoryDayStart, factoryToday, parseISODate, toISODate } from "@/lib/domain/dates";
+import { factoryDayISO, factoryDayStart, factoryToday, parseISODate, toISODate, serialOf } from "@/lib/domain/dates";
 import { UserError } from "@/lib/server/errors";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { buildClosedDashboard, closedDayOf, previousPeriod, type ClosedBasis, type ClosedDashboardData, type ClosedPeriod } from "@/lib/domain/closeoutStats";
@@ -11,7 +11,7 @@ import { MIRROR_STATUS, mirrorFgCode, sameProduct } from "@/lib/domain/closeoutM
 import { hasMaterialPart } from "@/lib/domain/moMaterial";
 import { engineOrders, engineTracker, engineTrackerRecordedBefore } from "@/lib/server/tracking";
 import { CLOSING_FROM, closingKey, closingWaits, finishedOf, loggedByKey, type ClosingWait, type CutoverFigure, type Finished, type LoggedClosing } from "@/lib/tracking/closingFeed";
-import { serialOf } from "@/lib/tracking/days";
+import { normMo } from "@/lib/domain/mo";
 
 /** Every row not closed on the ERP yet — the Done words in any case (statusTone). */
 const NOT_DONE = { NOT: { OR: STATUS_TONE_WORDS.ok.map((w) => ({ status: { equals: w, mode: "insensitive" as const } })) } };
@@ -61,7 +61,7 @@ export async function getCloseoutData(scope: CloseoutScope, opts: { material?: b
   // the order and component a row's 🧱 sits under: the ones kept on the row (a row added from the Plan Tracker; the old
   // Daily log closings a row was born from are not read since 10-12, LOG-2)
   const materialKey = (r: (typeof rows)[number]): { mo: string; item: string } | null => {
-    const mo = (r.orderMo ?? "").trim().toUpperCase();
+    const mo = normMo(r.orderMo);
     const item = (r.orderItem ?? "").trim().toUpperCase();
     return mo && hasMaterialPart(item) ? { mo, item } : null;
   };
@@ -72,7 +72,7 @@ export async function getCloseoutData(scope: CloseoutScope, opts: { material?: b
 
   const entries: CloseoutEntryView[] = rows.map((r) => ({
     // the order kept on the row
-    mo: (r.orderMo ?? "").trim().toUpperCase() || null,
+    mo: normMo(r.orderMo) || null,
     line: r.line,
     splitFromId: r.splitFromId,
     id: r.id,
