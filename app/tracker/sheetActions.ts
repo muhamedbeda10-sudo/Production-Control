@@ -18,8 +18,8 @@ import {
   type DailyLvStep, type DailyTrDept,
 } from "@/lib/domain/dailySheet";
 import { writeDeptDay } from "@/lib/server/deptAttendance";
-import { dayRecordedRows, noteImport, ownImportIds, priorImports } from "@/lib/server/importFiles";
-import { addOnTopRefusal, createTopUp, importFileRef, onDayOf, recordedOn, topUpNote, type DayScope, type TopUpLine } from "@/lib/domain/importGuard";
+import { dayRecordedRows, noteImport, ownImportIds, priorImports, sealedFileRef } from "@/lib/server/importFiles";
+import { addOnTopRefusal, createTopUp, onDayOf, recordedOn, topUpNote, type DayScope, type TopUpLine } from "@/lib/domain/importGuard";
 import { userMessage } from "@/lib/server/errors";
 import type { Item } from "@/lib/domain/constants";
 
@@ -87,7 +87,7 @@ export async function saveDailySheet(input: {
 
   // the file, and whether it was saved from before (this popup's own earlier save aside)
   const onDay = onDayOf(input.onDay);
-  const file = importFileRef(input.file);
+  const file = sealedFileRef(input.file, user.id);
   const own = file ? await ownImportIds("daily-sheet", [file], user.id) : [];
   const prior = file ? (await priorImports("daily-sheet", [file.sha256], own)).get(file.sha256) ?? [] : [];
   const onTop = addOnTopRefusal(prior, { isAdmin: user.isAdmin, onDay }, "report");

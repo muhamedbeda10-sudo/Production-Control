@@ -2,6 +2,7 @@ import "server-only";
 import * as XLSX from "xlsx";
 import type { User } from "@prisma/client";
 import { hasPerm } from "@/lib/server/auth";
+import { WorkbookRefused, readWorkbook } from "@/lib/server/workbook";
 import { loadMasterOrdersOf } from "@/lib/server/loads";
 import { photoDeptsOf, photoOrders } from "@/lib/server/photoOutput";
 import { isOnHold } from "@/lib/domain/hold";
@@ -18,12 +19,14 @@ import type { PhotoOrder } from "@/lib/domain/photoOutput";
 // records — each department, stage and shift log behind its own key.
 
 /** The workbook's sheets as grids, every merged range filled with its value
- *  (a component's heading spans its stage columns). Null when it is no workbook. */
-export function readDailyWorkbook(buffer: ArrayBuffer): SheetGrid[] | null {
+ *  (a component's heading spans its stage columns). Null when it is no workbook; a file that opens
+ *  to far more than a report throws WorkbookRefused (lib/server/workbook.ts). */
+export async function readDailyWorkbook(buffer: ArrayBuffer): Promise<SheetGrid[] | null> {
   let wb: XLSX.WorkBook;
   try {
-    wb = XLSX.read(new Uint8Array(buffer), { cellDates: true });
-  } catch {
+    wb = await readWorkbook(buffer, { cellDates: true });
+  } catch (e) {
+    if (e instanceof WorkbookRefused) throw e;
     return null;
   }
   if (wb.SheetNames.length === 0) return null;

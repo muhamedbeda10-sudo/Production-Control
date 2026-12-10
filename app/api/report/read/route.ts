@@ -4,12 +4,12 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
-import { priorImports, sha256Hex } from "@/lib/server/importFiles";
+import { fileSeal, priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { trackingInputs } from "@/lib/server/tracking";
 import { paperExt, storePaper } from "@/lib/server/uploads";
+import { WorkbookRefused, readWorkbook } from "@/lib/server/workbook";
 import { AI_DENY_TEXT, NO_TOKENS, addTokens, costUsd, type AiTokens } from "@/lib/domain/ai";
 import { usageTokens } from "@/lib/server/ai/agent";
-import { isSha256 } from "@/lib/domain/importGuard";
 import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
 import { canSeePath } from "@/lib/domain/tabs";
 import { PHOTO_READ_MODEL as MODEL, isPhotoMediaType, photoReadFailure, photoReadOutput, type PhotoMediaType } from "@/lib/domain/photoOutput";
@@ -38,8 +38,8 @@ function kindOf(name: string, type: string): Kind | null {
 }
 
 /** An Excel / CSV file as text the AI reads: every sheet as CSV, under its name. */
-function sheetText(name: string, bytes: Buffer): string {
-  const wb = XLSX.read(bytes, { type: "buffer", cellDates: true });
+async function sheetText(name: string, bytes: Buffer): Promise<string> {
+  const wb = await readWorkbook(bytes, { cellDates: true });
   const parts = wb.SheetNames.map((s) => {
     const csv = XLSX.utils.sheet_to_csv(wb.Sheets[s], { blankrows: false, dateNF: "yyyy-mm-dd" });
     return csv.trim() ? `### Sheet "${s}"\n${csv}` : "";
@@ -66,15 +66,27 @@ export async function POST(request: Request) {
     dayISO = pastDayOr(typeof body.day === "string" ? body.day : null, factoryDayISO(new Date()));
     shift = SHIFT_NAMES.find((s) => s === body.shift) ?? "";
     files = body.files.map((x) => {
-      const o = (x ?? {}) as { name?: unknown; type?: unknown; data?: unknown; sha256?: unknown; size?: unknown };
+      const o = (x ?? {}) as { name?: unknown; type?: unknown; data?: unknown; size?: unknown };
       const name = String(o.name ?? "file").slice(0, 200), type = String(o.type ?? "");
       const kind = kindOf(name, type);
       if (!kind || typeof o.data !== "string" || !o.data || !/^[A-Za-z0-9+/=]+$/.test(o.data)) throw new Error(`${name}: not a photo, Excel file or PDF`);
-      const sha = isSha256(o.sha256) ? o.sha256 : sha256Hex(Buffer.from(o.data, "base64"));
-      return { name, kind, mediaType: type, data: o.data, sha256: sha, size: Number(o.size) || 0 };
+      // the file's hash is the server's own, of the bytes it got: never the browser's word (audit SEC-10)
+      return { name, kind, mediaType: type, data: o.data, sha256: sha256Hex(Buffer.from(o.data, "base64")), size: Number(o.size) || 0 };
     });
   } catch (e) {
     return fail(400, e instanceof Error && e.message.includes(":") ? `${e.message}.` : "The files could not be read: send photos, Excel files or PDFs.");
+  }
+
+  // every Excel file is opened before the AI is asked anything: one that opens to far more than a report is refused
+  // whole (lib/server/workbook.ts); one that is no workbook fails on its own, as before
+  let texts: (string | Error | null)[];
+  try {
+    texts = await Promise.all(files.map((f) => f.kind !== "sheet" ? null : sheetText(f.name, Buffer.from(f.data, "base64")).catch((e: unknown) => {
+      if (e instanceof WorkbookRefused) throw new WorkbookRefused(`${f.name}: ${e.message}`);
+      return e instanceof Error ? e : new Error(String(e));
+    })));
+  } catch (e) {
+    return fail(400, e instanceof Error ? e.message : String(e));
   }
 
   const apiKey = apiKeyOf();
@@ -96,11 +108,13 @@ export async function POST(request: Request) {
   const startedAt = Date.now();
   const client = new Anthropic({ apiKey, maxRetries: 2, timeout: (maxDuration - 20) * 1000 });
 
-  const reads = await Promise.allSettled(files.map(async (f) => {
+  const reads = await Promise.allSettled(files.map(async (f, i) => {
+    const text = texts[i];
+    if (text instanceof Error) throw text;
     const doc =
       f.kind === "image" ? { type: "image" as const, source: { type: "base64" as const, media_type: f.mediaType as PhotoMediaType, data: f.data } }
       : f.kind === "pdf" ? { type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: f.data } }
-      : { type: "text" as const, text: sheetText(f.name, Buffer.from(f.data, "base64")) };
+      : { type: "text" as const, text: text ?? "" };
     return client.beta.messages.stream({
       model: MODEL,
       max_tokens: 32_000,
@@ -154,7 +168,7 @@ export async function POST(request: Request) {
   const kept = await keeping;
   return Response.json({
     dupLog: dup.log, dupAtt: dup.att,
-    files: results.map((x, i) => ({ ...x, sha256: files[i].sha256, size: files[i].size, prior: prior.get(files[i].sha256) ?? [], kept: kept[i] !== null })),
+    files: results.map((x, i) => ({ ...x, sha256: files[i].sha256, seal: fileSeal(files[i].sha256, user.id), size: files[i].size, prior: prior.get(files[i].sha256) ?? [], kept: kept[i] !== null })),
     log: sorted.log, att: sorted.att, vocab, todayISO: factoryDayISO(new Date()), costUsd: cost,
   });
 }

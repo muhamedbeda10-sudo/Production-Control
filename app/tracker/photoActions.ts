@@ -9,8 +9,8 @@ import { findPlanForDate } from "@/lib/domain/findPlan";
 import { parseISODate, factoryDayISO } from "@/lib/domain/dates";
 import { SHIFT_REQUIRED, recordShift } from "@/lib/domain/recordingSlot";
 import { PHOTO_MAX_IMAGES, PHOTO_MAX_ROWS, photoDept, photoDeptLabel, photoItem, photoRowIssue, photoScope, resolvePhotoTarget, type PhotoLine } from "@/lib/domain/photoOutput";
-import { dayRecordedRows, noteImport, ownImportIds, priorImports } from "@/lib/server/importFiles";
-import { addOnTopRefusal, createTopUp, importFileRef, onDayOf, recordedOn, topUpNote, type ImportFileRef, type TopUpLine } from "@/lib/domain/importGuard";
+import { dayRecordedRows, noteImport, ownImportIds, priorImports, sealedFileRef } from "@/lib/server/importFiles";
+import { addOnTopRefusal, createTopUp, onDayOf, recordedOn, topUpNote, type ImportFileRef, type TopUpLine } from "@/lib/domain/importGuard";
 import type { Ahead } from "@/lib/domain/groupSpread";
 
 // The photo's rows as the person checked them in the Plan Tracker's popup
@@ -85,7 +85,7 @@ export async function savePhotoOutput(rows: PhotoSaveRow[], lineIn: PhotoLine = 
 
   // the photos, and whether each was saved from before (this popup's own earlier save aside)
   const onDay = onDayOf(opts?.onDay);
-  const files: (ImportFileRef | null)[] = (Array.isArray(opts?.files) ? opts.files : []).slice(0, PHOTO_MAX_IMAGES).map(importFileRef);
+  const files: (ImportFileRef | null)[] = (Array.isArray(opts?.files) ? opts.files : []).slice(0, PHOTO_MAX_IMAGES).map((x) => sealedFileRef(x, user.id));
   const named = files.filter((f): f is ImportFileRef => f !== null);
   const own = await ownImportIds("photo", named, user.id);
   const prior = await priorImports("photo", named.map((f) => f.sha256), own);

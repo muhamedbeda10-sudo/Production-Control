@@ -19,7 +19,7 @@ import { ATT_NUMS, attIssues, logIssues, type AttDraft, type IntakeVocab, type L
 // Confirm records them (app/report/intakeActions.ts) and the report is recomputed. Nothing is recorded before Confirm.
 // The day and shift are picked inside this popup (Beda 09-12: the shift picker lives only in the popup).
 
-interface FileRead { name: string; kind: string; rows: number; note: string; error: string | null; sha256: string; size: number; prior: PriorImport[] }
+interface FileRead { name: string; kind: string; rows: number; note: string; error: string | null; sha256: string; seal: string; size: number; prior: PriorImport[] }
 interface Answer { files: FileRead[]; log: LogDraft[]; att: AttDraft[]; dupLog: boolean[]; dupAtt: boolean[]; vocab: IntakeVocab; todayISO: string; costUsd: number }
 type Row<T> = T & { key: number; dup: boolean };
 
@@ -212,7 +212,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
     start(async () => {
       const res = await recordIntake({
         log: log.map(draftOf), att: att.map(draftOf),
-        files: answer.files.map((f) => ({ sha256: f.sha256, name: f.name, size: f.size })),
+        files: answer.files.map((f) => ({ sha256: f.sha256, seal: f.seal, name: f.name, size: f.size })),
         recordDuplicates: recordDup,
       });
       if (!res.ok) {

@@ -1,11 +1,12 @@
 "use server";
 
-import * as XLSX from "xlsx";
+import type * as XLSX from "xlsx";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { linePermKey } from "@/lib/domain/permissions";
 import { reviewTxPlan, saveTxPlan, trackingInputs, type TxPlanReview } from "@/lib/server/tracking";
 import { gridOf } from "@/lib/server/planImport";
+import { WorkbookRefused, readWorkbook } from "@/lib/server/workbook";
 import { PLAN_IMPORT_MAX_BYTES } from "@/lib/domain/planImport";
 import { userMessage } from "@/lib/server/errors";
 import { monthOfName, orderOf, planMonthsOf, readTxPlanSheet, typedOrderFile, type TxPlanFile, type TypedOrder } from "@/lib/tracking/planUpload";
@@ -36,9 +37,9 @@ async function readFile(fd: FormData): Promise<{ file: TxPlanFile; name: string;
   if (f.size > PLAN_IMPORT_MAX_BYTES) return { error: "The file is larger than 4 MB." };
   let book: XLSX.WorkBook;
   try {
-    book = XLSX.read(new Uint8Array(await f.arrayBuffer()), { cellDates: false });
-  } catch {
-    return { error: "Could not read the file — make sure it is an Excel file." };
+    book = await readWorkbook(await f.arrayBuffer(), { cellDates: false });
+  } catch (e) {
+    return { error: e instanceof WorkbookRefused ? e.message : "Could not read the file — make sure it is an Excel file." };
   }
   // the sheet of the file name's month, else the one sheet named after a month (MM-YYYY), else the only sheet
   const named = book.SheetNames.filter((n) => monthOfName(n)), want = monthOfName(f.name);

@@ -1,6 +1,7 @@
 import "server-only";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/db";
+import { WorkbookRefused, readWorkbook } from "@/lib/server/workbook";
 import { parseMonthlyPlan, diffRevisionRow, type RevisionChange } from "@/lib/domain/importMonthly";
 import { LINE_LABEL, type ProductLine } from "@/lib/domain/lines";
 import { sheetPlacement } from "@/lib/domain/sheetOrder";
@@ -75,9 +76,9 @@ export async function importMonthlyPlan(
 ): Promise<MonthlyImportResult> {
   let wb: XLSX.WorkBook;
   try {
-    wb = XLSX.read(new Uint8Array(buffer), { cellDates: false });
-  } catch {
-    return { ok: false, error: "Could not read the file — make sure it is a valid Excel file." };
+    wb = await readWorkbook(buffer, { cellDates: false });
+  } catch (e) {
+    return { ok: false, error: e instanceof WorkbookRefused ? e.message : "Could not read the file — make sure it is a valid Excel file." };
   }
   const sheetName = sheet === undefined ? wb.SheetNames[0] : wb.SheetNames.find((n) => n.trim().toLowerCase() === sheet.trim().toLowerCase());
   if (sheet !== undefined && !sheetName) return { ok: false, error: `The workbook has no sheet named "${sheet}". Available: ${wb.SheetNames.join(", ")}` };

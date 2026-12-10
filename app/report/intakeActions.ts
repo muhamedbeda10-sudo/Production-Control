@@ -5,7 +5,7 @@ import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
 import { appendAppRows, intakeStageWarnings, papersOfDay, trackingInputs, type RecordedFile } from "@/lib/server/tracking";
 import { paperUrl } from "@/lib/server/uploads";
 import type { PaperChip } from "@/lib/tracking/paperChecks";
-import { noteImport } from "@/lib/server/importFiles";
+import { noteImport, sealedFileRef } from "@/lib/server/importFiles";
 import { canSeePath } from "@/lib/domain/tabs";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { isSha256 } from "@/lib/domain/importGuard";
@@ -43,7 +43,7 @@ export async function stageChecks(log: LogDraft[]): Promise<string[][] | null> {
 export async function recordIntake(input: {
   log: LogDraft[];
   att: AttDraft[];
-  files: { sha256: string; name: string; size: number }[];
+  files: { sha256: string; seal?: string; name: string; size: number }[];
   recordDuplicates: boolean;
 }): Promise<IntakeResult> {
   const user = await getCurrentUser();
@@ -62,7 +62,8 @@ export async function recordIntake(input: {
   ];
   if (bad.length) return { ok: false, error: `Fix these first: ${bad.slice(0, 5).join("; ")}${bad.length > 5 ? ` (+${bad.length - 5} more)` : ""}.` };
 
-  const files = Array.isArray(input.files) ? input.files : [];
+  // a file is named by its hash only when the read route hashed it for this person (its seal, audit SEC-10)
+  const files = (Array.isArray(input.files) ? input.files : []).map((f) => f && { ...f, sha256: sealedFileRef(f, user.id)?.sha256 ?? "" });
   const nameOf = (i: number) => (i < 0 ? "" : String(files[i]?.name ?? "") || "an uploaded file");
   const logRows = log.map((r) => logCells(r, nameOf(r.file)));
   const attRows = att.map((r) => attCells(r, nameOf(r.file)));
