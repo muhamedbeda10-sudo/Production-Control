@@ -4,6 +4,7 @@
 import { N, num0, blank, col, eq, isNum, lc, padRow, stableSort, str, trimS, floor, ceil, fmtInt, type Cell, type Grid, type Row } from "./values";
 import { DWD, eomonth, fmtDM, fmtDMY, isOff, pad2, monthLabel, monthValue, monthsSort, serialOf, workdayIntl, ymd } from "./dates";
 import { LINES, LINE_ORDER, LVP, MBP, MB_PRESS, PLAN, SHOT, STAGES, STAGES4, STAGE_ORDER, TRACK_START, TXP, isWStep, noStage, type Line } from "./layout";
+import { ATT_HEADS, LOG_COLS, attendanceRecords, listsRows, productionRecords, stageRows, type ProductionRecord, fgTransfers, moFollowUps, mtrLines, partsMapLines, weeklyPlanLines, zeroPapers, type WeeklyPlanLine } from "./inputs/tables";
 import type { BendFloor, Bucket, BucketState, CalcRow, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs } from "./types";
 
 const DET_GID = 900118; // the Details tab's sheet id (format-scripts/details_setup.py): every MO, its numbers and its Log rows (D160)
@@ -27,7 +28,7 @@ function addTo(map: Record<string, number>, key: unknown, q: unknown): void { if
 function weekNo(b: Cell): number { if (blank(b)) return 99; const v = Number(str(b).replace(/WEEK /g, '')); return str(b).replace(/WEEK /g, '').trim() !== '' && isFinite(v) ? v : 99; }
 
 // ---------- main ----------
-type LogRow = Row & { press?: boolean };
+type LogRow = ProductionRecord;
 /** Sums per key (lower case) of one cut of the timeline. */
 type Sums = Record<string, number>;
 /** The cuts: a = all, b = before the report day, m = before its month, o = on it, d = on its day shift. */
@@ -105,25 +106,26 @@ interface PartsProgress {
 function computeAll(inp: TrackInputs) {
   const RD = inp.rd as number, rdNum = isNum(RD); // RD is '' when there is no report day: every use below is guarded by rdNum
   const MS = rdNum ? serialOf(ymd(RD)[0], ymd(RD)[1], 1) : null; // first day of the report month (Sheet 2 month-wise)
-  const lists = inp.lists;
-  function listCol(c: number) { const out: Cell[] = []; for (let i = 1; i < lists.length; i++) { const v = col(lists[i], c); if (!blank(v)) out.push(v); } return out; }
+  const lists = listsRows(inp.lists); // the Lists tab's rows (settings), header left out
+  // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)
+  const I = { mtr: mtrLines(inp.mtr), att: attendanceRecords(inp.att), zero: zeroPapers(inp.zero), weekly: weeklyPlanLines(inp.weekly), pmap: partsMapLines(inp.pmap) };
+  function listCol(c: 'txPart' | 'lvPart') { const out: Cell[] = []; lists.forEach(function (l) { if (!blank(l[c])) out.push(l[c]); }); return out; }
   // Lists: J set line, K set part, L per unit; R line, S target; N week, P end; W2 weekend; Z:AA MTR map; G TX parts; H LV/MB parts
   const perUnit: Record<string, Cell> = {};
-  for (let i = 1; i < lists.length; i++) {
-    const J = col(lists[i], 9), K = col(lists[i], 10), L = col(lists[i], 11);
+  for (const l of lists) {
+    const J = l.unitLine, K = l.unitPart, L = l.perUnit;
     if (blank(J) && blank(K)) continue;
     const key = lc(str(J) + '|' + str(K));
     if (!(key in perUnit)) perUnit[key] = L;
   }
-  function vlookup(c1: number, c2: number, v: unknown) { for (let i = 1; i < lists.length; i++) if (eq(col(lists[i], c1), v)) return { v: col(lists[i], c2) }; return null; }
-  function target(line: Cell) { const r = vlookup(17, 18, line); return r ? r.v : null; } // null = not found, '' = blank
-  const weekend = col(lists[1], 22);
-  const mtrMap: Record<string, Cell> = {}; for (let i = 1; i < lists.length; i++) { const z = col(lists[i], 25); if (!blank(z) && !(lc(z) in mtrMap)) mtrMap[lc(z)] = col(lists[i], 26); }
-  const txParts: Record<string, 1> = {}, lvParts: Record<string, 1> = {}; listCol(6).forEach(function (p) { txParts[lc(p)] = 1; }); listCol(7).forEach(function (p) { lvParts[lc(p)] = 1; });
+    function target(line: Cell) { const r = lists.find(function (l) { return eq(l.targetLine, line); }); return r ? r.target : null; } // null = not found, '' = blank
+  const weekend = lists.length ? lists[0].weekend : '';
+  const mtrMap: Record<string, Cell> = {}; lists.forEach(function (l) { const z = l.mtrCode; if (!blank(z) && !(lc(z) in mtrMap)) mtrMap[lc(z)] = l.mtrPart; });
+  const txParts: Record<string, 1> = {}, lvParts: Record<string, 1> = {}; listCol('txPart').forEach(function (p) { txParts[lc(p)] = 1; }); listCol('lvPart').forEach(function (p) { lvParts[lc(p)] = 1; });
 
   // ---------- plan rows -> orders ----------
   const orders: Order[] = [], orderByKey: Record<string, Order> = {}, newKeys: Record<Line, [number, Cell][]> = { TX: [], MB: [], LV: [] }, fgTab: Record<Line, Record<string, Cell>> = { TX: {}, MB: {}, LV: {} };
-  const usedKeys: Record<string, 1> = {}; inp.calc.forEach(function (c) { usedKeys[lc(c[0])] = 1; });
+  const stageIn = stageRows(inp.calc), usedKeys: Record<string, 1> = {}; stageIn.forEach(function (c) { usedKeys[lc(c.moKey)] = 1; });
   LINES.forEach(function (tab) {
     const P = PLAN[tab], rows = inp.plans[tab]; let last = rows.length;
     let r: number;
@@ -146,7 +148,7 @@ function computeAll(inp: TrackInputs) {
 
   // ---------- Calc rows (static map + generated rows for new orders) ----------
   let calc: CalcRow[] = [];
-  inp.calc.forEach(function (c) { calc.push({ A: c[0], tabHint: c[2], pcol: c[3], F: c[5], G: c[6], H: c[7] } as CalcRow); });
+  stageIn.forEach(function (c) { calc.push({ A: c.moKey, tabHint: c.tab, pcol: c.planCol, F: c.stage, G: c.part, H: c.opening } as CalcRow); });
   // template: plan column -> [stage, part] per tab, from existing map
   const tmpl: Record<Line, Record<number, [Cell, Cell]>> = { TX: {}, MB: {}, LV: {} };
   calc.forEach(function (c) { const o = orderByKey[lc(c.A)]; if (o && isNum(c.pcol)) tmpl[o.tab][c.pcol] = [c.F, c.G]; });
@@ -212,11 +214,11 @@ function computeAll(inp: TrackInputs) {
   }
   function keysOf(o: object | null | undefined) { return o ? Object.keys(o) : []; }
   const pmap: Record<string, PartsMap> = {}, legName: Record<string, string> = {}, legKey: Record<string, boolean> = {}; // legKey: line|component|part # -> key part on any model of the line (D200)
-  (inp.pmap || []).forEach(function (r) {
-    const m = trimS(col(r, 1)), c = trimS(col(r, 2)), n = col(r, 3), pcs = col(r, 5); if (!m || !c || !isNum(n)) return;
-    (pmap[lc(m + '|' + c)] = pmap[lc(m + '|' + c)] || {})[n as number] = { name: str(col(r, 4)), pcs: isNum(pcs) && pcs > 0 ? pcs : 1, bent: eq(col(r, 9), 'Yes'), key: eq(col(r, 11), 'Yes') };
-    legName[lc(c + '|' + n)] = str(col(r, 4));
-    const lk = lc(trimS(col(r, 0)) + '|' + c + '|' + n); legKey[lk] = !!legKey[lk] || eq(col(r, 11), 'Yes');
+  I.pmap.forEach(function (r) {
+    const m = trimS(r.model), c = trimS(r.component), n = r.partNo, pcs = r.pcs; if (!m || !c || !isNum(n)) return;
+    (pmap[lc(m + '|' + c)] = pmap[lc(m + '|' + c)] || {})[n as number] = { name: str(r.name), pcs: isNum(pcs) && pcs > 0 ? pcs : 1, bent: eq(r.bent, 'Yes'), key: eq(r.key, 'Yes') };
+    legName[lc(c + '|' + n)] = str(r.name);
+    const lk = lc(trimS(r.line) + '|' + c + '|' + n); legKey[lk] = !!legKey[lk] || eq(r.key, 'Yes');
   });
   function keyMark(map: PartsMap, n: number) { // Pieces + Details part lines: does this part make the unit? (Beda 09-12 07:42, D202; a map with no key part: every part counts, D098)
     const any = Object.keys(map).some(function (k) { return map[+k].key; });
@@ -238,16 +240,16 @@ function computeAll(inp: TrackInputs) {
   const MB_CUT_PCS: Record<string, number> = { 'hng cov': 3, 'glass': 2 };
   const PCS_R0 = 4; let pcsMemo: PiecesView | null = null, pcsGotR: Record<string, PcsGot> | null = null; const nkMemo: Record<number, Sums> = {}, wholeU: Record<string, [number, number][]> = {}; // the Pieces tab (format-scripts/pieces_setup.py) and the first row of its view (RS_VIEWS_ 'PC')
 
-  const log: LogRow[] = inp.log.map(function (r) { const x: LogRow = padRow(r, 11); if (eq(x[2], 'Pressing')) { x[2] = 'Bending'; x.press = true; } return x; }), logIJ: [string, Cell, ...string[]][] = [], logX: LogExtra[] = [];
+  const log: LogRow[] = productionRecords(inp.log).map(function (x) { if (eq(x.stage, 'Pressing')) { x.stage = 'Bending'; x.press = true; } return x; }), logIJ: [string, Cell, ...string[]][] = [], logX: LogExtra[] = [];
   let eff: Effect[] = [];
   const pBuckets: Record<string, Bucket> = {};
   let pBucketList: string[] = [];
   const PCS_ONLY = '✓ · pieces only: '; // counted as pieces in the reports, never placed on a plan (Beda 06-12: 'record them too')
   log.forEach(function (lr, i) {
-    const x: LogExtra = { mo: col(lr, 9), bom: trimS(col(lr, 10)), pn: col(lr, 8), o: undefined, nos: [], map: null, model: '', pinMO: '', pinBOM: '' };
-    if (!blank(x.mo)) { x.o = findMO(x.mo); if (x.o && blank(lr[4])) lr[4] = x.o.fg; }
-    if (blank(lr[4]) && x.bom) { const fs = keysOf(bomFgs[lc(x.bom)]); if (fs.length === 1) lr[4] = bomFgs[lc(x.bom)][fs[0]]; }
-    const A = col(lr, 0), B = col(lr, 1), C = col(lr, 2), E = col(lr, 4), F = col(lr, 5), G = col(lr, 6); let I = '', Jl: Cell = '';
+    const x: LogExtra = { mo: lr.mo, bom: trimS(lr.bom), pn: lr.partsNo, o: undefined, nos: [], map: null, model: '', pinMO: '', pinBOM: '' };
+    if (!blank(x.mo)) { x.o = findMO(x.mo); if (x.o && blank(lr.fg)) lr.fg = x.o.fg; }
+    if (blank(lr.fg) && x.bom) { const fs = keysOf(bomFgs[lc(x.bom)]); if (fs.length === 1) lr.fg = bomFgs[lc(x.bom)][fs[0]]; }
+    const A = lr.date, B = lr.shift, C = lr.stage, E = lr.fg, F = lr.part, G = lr.qty; let I = '', Jl: Cell = '';
     const isTX = !blank(E) && fgTab.TX[lc(str(E))] !== undefined, boms = isTX ? fgBoms[lc(str(E))] : null;
     const ws = isWStep(C), isMB = !blank(E) && fgTab.MB[lc(str(E))] !== undefined;
     if (!blank(G)) {
@@ -311,7 +313,7 @@ function computeAll(inp: TrackInputs) {
     eff = keep.concat(twin);
     pBucketList = pBucketList.filter(function (bk) { // the bending papers by part #: kept aside for Paper gaps only
       const b = pBuckets[bk]; if (b.line !== 'TX' || !eq(b.C, 'Bending')) return true;
-      b.rows.forEach(function (i) { const q = col(log[i], 6); if (isNum(q)) logX[i].byCut = (logX[i].byCut || 0) + q; });
+      b.rows.forEach(function (i) { const q = log[i].qty; if (isNum(q)) logX[i].byCut = (logX[i].byCut || 0) + q; });
       unitSteps(b, function (sl: number, q: number) { effBP.push({ A: Math.floor(sl / 2), B: sl % 2 ? 'Night' : 'Day', C: 'Bending', fg: b.fg, part: b.F, q: q, pinMO: b.pinMO, pinBOM: b.pinBOM }); });
       gapOf(b.fg, b.F).bb.push(b); delete pBuckets[bk]; return false;
     });
@@ -323,10 +325,10 @@ function computeAll(inp: TrackInputs) {
     });
   })();
   // part rows -> whole-unit increments, slot by slot (date, Day before Night)
-  function slotOf(r: Row): number | null { const d = col(r, 0); return isNum(d) ? d * 2 + (eq(col(r, 1), 'Night') ? 1 : 0) : null; }
+  function slotOf(r: LogRow): number | null { const d = r.date; return isNum(d) ? d * 2 + (eq(r.shift, 'Night') ? 1 : 0) : null; }
   function cumThrough(b: Bucket, maxSlot: number) { // pieces per part # through maxSlot
     const o: Record<string, number> = {};
-    b.rows.forEach(function (i) { const s = slotOf(log[i]), q = col(log[i], 6); if (s === null || s > maxSlot || !isNum(q)) return; (b.conv ? [1] : logX[i].nos).forEach(function (n) { o[n] = (o[n] || 0) + q; }); });
+    b.rows.forEach(function (i) { const s = slotOf(log[i]), q = log[i].qty; if (s === null || s > maxSlot || !isNum(q)) return; (b.conv ? [1] : logX[i].nos).forEach(function (n) { o[n] = (o[n] || 0) + q; }); });
     return o;
   }
   function cumWin(b: Bucket, lo: number, hi: number) { const a = cumThrough(b, hi), z = cumThrough(b, lo), o: Record<number, number> = {}; Object.keys(a).forEach(function (k) { const n = +k, d = a[n] - (z[n] || 0); if (d > 0) o[n] = d; }); return o; } // pieces in slots (lo, hi]
@@ -388,10 +390,10 @@ function computeAll(inp: TrackInputs) {
     const out: PartsProgress[] = ppMemo = [];
     if (!rdNum) return out;
     pBucketList.forEach(function (bk) {
-      const b = pBuckets[bk], isD = function (i: number) { return col(log[i], 0) === RD; }, today = b.rows.filter(isD);
+      const b = pBuckets[bk], isD = function (i: number) { return log[i].date === RD; }, today = b.rows.filter(isD);
       if (!today.length) return;
       const q = [0, 0], nos: number[] = [];
-      today.forEach(function (i) { q[eq(col(log[i], 1), 'Night') ? 1 : 0] += col(log[i], 6) as number; logX[i].nos.forEach(function (n) { if (nos.indexOf(n) < 0) nos.push(n); }); });
+      today.forEach(function (i) { q[eq(log[i].shift, 'Night') ? 1 : 0] += log[i].qty as number; logX[i].nos.forEach(function (n) { if (nos.indexOf(n) < 0) nos.push(n); }); });
       nos.sort(function (a, c) { return a - c; });
       const st = bucketState(b, RD * 2 + 1);
       const own = { units: doneIn(b, SHF || ''), left: dayLoose(b, SHF || '') }; const lp = own.left.reduce(function (t, x) { return t + x[1]; }, 0);
@@ -433,13 +435,13 @@ function computeAll(inp: TrackInputs) {
     else if (pendO[i]) os.push(pendO[i]); else if (logX[i].o) os.push(logX[i].o);
     const mo: string[] = [], kv: string[] = [];
     os.forEach(function (o) { const m = str(o.AO) || ('SOI ' + str(o.AN)); if (mo.indexOf(m) < 0) mo.push(m); const k = str(o.AQ).split(' · ')[0]; if (k && kv.indexOf(k) < 0) kv.push(k); });
-    if (!mo.length && !blank(col(log[i], 9))) mo.push(str(col(log[i], 9))); // not placed (a shot blasting step): the MO as typed
+    if (!mo.length && !blank(log[i].mo)) mo.push(str(log[i].mo)); // not placed (a shot blasting step): the MO as typed
     return [mo.join(' / '), kv.join(' / ')];
   }
   function srcPart(i: number) { // 'Parts #' of a Log row with KEY / not key per number (blank: whole component)
     const x = logX[i], m = x.map; if (!x.nos || !x.nos.length) return ['', 'whole component'];
-    const F = str(col(log[i], 5)), L = logIJ[i][1];
-    return [str(col(log[i], 8)), x.nos.map(function (n) {
+    const F = str(log[i].part), L = logIJ[i][1];
+    return [str(log[i].partsNo), x.nos.map(function (n) {
       if (m && m[n]) return n + ' ' + (m[n].name || '') + (keyMark(m, n) === '  ·  KEY' ? ' (KEY)' : ' (not key)');
       const nm = legName[lc(F + '|' + n)] || '', k = legKey[lc(L + '|' + F + '|' + n)]; // not in this model's map: as on the other models of the line (D200)
       return n + ' ' + nm + (k === false ? ' (not key)' : k ? ' (KEY, not in this model\'s parts map)' : ' (not in the parts map)');
@@ -450,12 +452,12 @@ function computeAll(inp: TrackInputs) {
     const out: number[] = []; if (!rdNum) return out;
     const st = lines.indexOf('TX') >= 0 && eq(stage, 'Bending') ? 'Cutting' : str(stage);
     log.forEach(function (r, i) {
-      if (col(r, 0) !== RD || !isNum(col(r, 6)) || (SHF && !eq(col(r, 1), SHF)) || !eq(col(r, 5), part)) return;
+      if (r.date !== RD || !isNum(r.qty) || (SHF && !eq(r.shift, SHF)) || !eq(r.part, part)) return;
       if (!lines.some(function (l) { return eq(logIJ[i][1], l); })) return;
       if (shot ? !logX[i].shot : (logX[i].shot || !eq(logX[i].C, st) || (logX[i].step && !eq(logX[i].C, 'Welding')))) return;
       out.push(i);
     });
-    return out.sort(function (a, b) { return ((eq(log[a][1], 'Night') ? 1 : 0) - (eq(log[b][1], 'Night') ? 1 : 0)) || a - b; });
+    return out.sort(function (a, b) { return ((eq(log[a].shift, 'Night') ? 1 : 0) - (eq(log[b].shift, 'Night') ? 1 : 0)) || a - b; });
   }
   function srcPush(r: Row) { srcRows.push(padRow(r, 12)); }
   // one block; returns the Sources row it starts on (the same cell asked again: the same block)
@@ -525,7 +527,7 @@ function computeAll(inp: TrackInputs) {
       const b = pBuckets[x.bk]; if (!b || b.conv) return;
       const nums = numsOf(b).slice().sort(function (a, c) { return a - c; }), z = cumThrough(b, lo), all = cumThrough(b, hi), s0 = bucketState(b, lo).sets, u = x.units, mos: string[] = [];
       tot += u;
-      b.rows.forEach(function (i) { const g = placedRow[i]; if (col(log[i], 0) === RD && g) g.o.forEach(function (m: string) { if (mos.indexOf(m) < 0) mos.push(m); }); });
+      b.rows.forEach(function (i) { const g = placedRow[i]; if (log[i].date === RD && g) g.o.forEach(function (m: string) { if (mos.indexOf(m) < 0) mos.push(m); }); });
       const o = ppMO(x), kv = o ? str(o.AQ).split(' · ')[0] : '', fb = o ? fgBom(o) : str(x.model || x.fg), mo = mos.length ? mos.join(' / ') : (o ? str(o.AO) : x.ref);
       nums.forEach(function (n, j) {
         const p = b.map[n].pcs, lb = Math.max(0, (z[n] || 0) - s0 * p), cut = (all[n] || 0) - (z[n] || 0), used = u * p;
@@ -540,7 +542,7 @@ function computeAll(inp: TrackInputs) {
   function srcLogRecs(rows: number[]): Grid {
     return rows.map(function (i) {
       const r = log[i], mo = srcMOs(i), pt = srcPart(i), ok = logIJ[i][0];
-      return [isNum(r[0]) ? fmtDMY(r[0]) : str(r[0]), str(r[1]), str(r[3]), mo[0], mo[1], str(r[4]) + (blank(col(r, 10)) ? '' : '  ·  ' + str(col(r, 10))), pt[0], pt[1], col(r, 6), ok.charAt(0) === '✓' ? (ok === '✓' ? 'yes' : 'yes ' + ok.slice(1).trim()) : 'no: ' + ok.replace(/^⚠\s*/, ''), i + 2];
+      return [isNum(r.date) ? fmtDMY(r.date) : str(r.date), str(r.shift), str(r.machine), mo[0], mo[1], str(r.fg) + (blank(r.bom) ? '' : '  ·  ' + str(r.bom)), pt[0], pt[1], r.qty, ok.charAt(0) === '✓' ? (ok === '✓' ? 'yes' : 'yes ' + ok.slice(1).trim()) : 'no: ' + ok.replace(/^⚠\s*/, ''), i + 2];
     });
   }
   function srcShTxt() { return SHF ? SHF : 'Day + Night'; }
@@ -561,14 +563,14 @@ function computeAll(inp: TrackInputs) {
   const SRC_DHEAD = ['Date', 'MTR', 'SOI', 'BoM / MSN', 'MO', 'kVA', 'Item', 'Part code', 'Qty', 'Plan month', ''];
   function srcDelivery(part: Cell, label: string, v: Cell) { // the MTR lines supplied to Area 2 on the report day for one component
     const recs: Grid = [], day = rdNum ? DWD[ymd(RD)[3]] + ' ' + fmtDMY(RD) : '';
-    if (rdNum) inp.mtr.forEach(function (m) {
-      const pt = mtrMap[lc(trimS(col(m, 4)))]; if (!eq(col(m, 0), RD) || blank(pt) || pt === undefined || !eq(pt, part) || !isNum(col(m, 7))) return;
-      const soi = trimS(col(m, 2)), sois = soi.split(/\s*[&,\/]\s*/).map(lc), mb = msnBom(col(m, 3), soiBoms[lc(soi)]), mo: string[] = [], kv: string[] = [];
+    if (rdNum) I.mtr.forEach(function (m) {
+      const pt = mtrMap[lc(trimS(m.item))]; if (!eq(m.date, RD) || blank(pt) || pt === undefined || !eq(pt, part) || !isNum(m.qty)) return;
+      const soi = trimS(m.soi), sois = soi.split(/\s*[&,\/]\s*/).map(lc), mb = msnBom(m.msn, soiBoms[lc(soi)]), mo: string[] = [], kv: string[] = [];
       orders.forEach(function (o) {
         if (o.tab !== 'TX' || (sois.indexOf(lc(trimS(str(o.AN)))) < 0 && !eq(o.AN, soi)) || (mb.bom && o.bom && !eq(o.bom, mb.bom))) return;
         if (mo.indexOf(str(o.AO)) < 0) mo.push(str(o.AO)); const k = str(o.AQ).split(' · ')[0]; if (k && kv.indexOf(k) < 0) kv.push(k);
       });
-      recs.push([fmtDMY(col(m, 0) as number), str(col(m, 6)), soi, str(col(m, 3)), mo.join(' / '), kv.join(' / '), str(col(m, 4)), str(col(m, 5)), col(m, 7), str(col(m, 1)), '']);
+      recs.push([fmtDMY(m.date as number), str(m.mtrNo), soi, str(m.msn), mo.join(' / '), kv.join(' / '), str(m.item), str(m.partCode), m.qty, str(m.planMonth), '']);
     });
     if (!recs.length && (v === 0 || v === '0')) return v;
     return srcLink(v, srcBlock('TX|Delivery|' + part, label.toUpperCase() + '  ·  TX  ·  Delivery  ·  ' + day + '  ·  whole day', v,
@@ -638,16 +640,16 @@ function computeAll(inp: TrackInputs) {
   const mtrTo: Sums = {}, mtrBefore: Sums = {}, mtrPre: Sums = {}, mtrPreM: Sums = {}; let mtrMax: number | null = null; const mtrRev: MtrReview[] = []; // mtrPre: supplied before tracking started (part of the opening); mtrPreM: before the report month
   let REV_FROM: number|null = null; // the review block looks back to the first day of the month before the report month
   if (rdNum) { const pm = ymd(MS! - 1); REV_FROM = serialOf(pm[0], pm[1], 1); }
-  inp.mtr.forEach(function (m) {
-    const A = col(m, 0); if (isNum(A)) mtrMax = mtrMax === null ? A : Math.max(mtrMax, A);
+  I.mtr.forEach(function (m) {
+    const A = m.date; if (isNum(A)) mtrMax = mtrMax === null ? A : Math.max(mtrMax, A);
     if (!isNum(A) || !rdNum) return; // any line in the MTR sheet = delivered, Ready or Done (Beda 05-12 18:43)
-    const part = mtrMap[lc(trimS(col(m, 4)))]; if (part === undefined || blank(part)) return;
-    const soi = trimS(col(m, 2)), boms = soiBoms[lc(soi)], mb = msnBom(col(m, 3), boms), key = soi + '|' + str(part) + '|' + mb.bom;
-    if (A <= RD) addTo(mtrTo, key, col(m, 7));
-    if (A < RD) addTo(mtrBefore, key, col(m, 7));
-    if (A < TRACK_START) addTo(mtrPre, key, col(m, 7));
-    if (A < MS!) addTo(mtrPreM, key, col(m, 7));
-    if (A <= RD && A >= REV_FROM! && boms && mb.flag && isNum(col(m, 7))) mtrRev.push({ d: A, soi: soi, msn: trimS(col(m, 3)), part: str(part), q: col(m, 7), mtr: trimS(col(m, 6)), flag: mb.flag, bom: mb.bom, boms: boms });
+    const part = mtrMap[lc(trimS(m.item))]; if (part === undefined || blank(part)) return;
+    const soi = trimS(m.soi), boms = soiBoms[lc(soi)], mb = msnBom(m.msn, boms), key = soi + '|' + str(part) + '|' + mb.bom;
+    if (A <= RD) addTo(mtrTo, key, m.qty);
+    if (A < RD) addTo(mtrBefore, key, m.qty);
+    if (A < TRACK_START) addTo(mtrPre, key, m.qty);
+    if (A < MS!) addTo(mtrPreM, key, m.qty);
+    if (A <= RD && A >= REV_FROM! && boms && mb.flag && isNum(m.qty)) mtrRev.push({ d: A, soi: soi, msn: trimS(m.msn), part: str(part), q: m.qty, mtr: trimS(m.mtrNo), flag: mb.flag, bom: mb.bom, boms: boms });
   });
   // the supply of one cut (to the report day / before it / before tracking) on the TX Delivery rows: by BoM first, then
   // the lines with no BoM over the SOI's MOs in order; over (optional) collects what did not fit
@@ -694,10 +696,10 @@ function computeAll(inp: TrackInputs) {
   // papers recorded under a BoM beyond what the MOs of that BoM need belongs to the MO(s) listed there (the paper wrote
   // the wrong BoM). Only the listed pairs: 'no crossing to another BoM' stays the rule for everything else.
   const ROUTE: Record<string, Route> = {};
-  for (let ri = 1; ri < lists.length; ri++) {
-    const rb = col(lists[ri], 35), rm = col(lists[ri], 37); if (blank(rb) || blank(rm)) continue;
-    const rk = lc(trimS(str(rb))) + '|' + lc(trimS(str(col(lists[ri], 36))));
-    (ROUTE[rk] = ROUTE[rk] || { mo: {}, why: str(col(lists[ri], 38)) }).mo[lc(trimS(str(rm)))] = 1;
+  for (const l of lists) {
+    const rb = l.routeBom, rm = l.routeMo; if (blank(rb) || blank(rm)) continue;
+    const rk = lc(trimS(str(rb))) + '|' + lc(trimS(str(l.routeFg)));
+    (ROUTE[rk] = ROUTE[rk] || { mo: {}, why: str(l.routeWhy) }).mo[lc(trimS(str(rm)))] = 1;
   }
   function routeOf(bk: string, part: Cell): Route | null { return bk ? ROUTE[bk.slice(bk.indexOf('|') + 1) + '|' + lc(str(part))] : null; } // bk: a bomKey
   function moNo(c: CalcRow) { return lc(trimS(str(col(c.o.row, PLAN[c.o.tab].mo)))); }
@@ -783,14 +785,14 @@ function computeAll(inp: TrackInputs) {
       });
     });
     function nextMO(i: number) { // part rows whose unit is not complete yet: the MO the next unit goes to
-      const x = logX[i], z = lc(str(col(log[i], 4)) + '|' + str(x.C) + '|' + str(col(log[i], 5))), list = (byZ[z] || []).slice().sort(function (a, b) { return a.K - b.K; });
+      const x = logX[i], z = lc(str(log[i].fg) + '|' + str(x.C) + '|' + str(log[i].part)), list = (byZ[z] || []).slice().sort(function (a, b) { return a.K - b.K; });
       const c = list.filter(function (c) { return x.pinMO ? lc(c.A) === x.pinMO : (!x.pinBOM || bomKey(c) === x.pinBOM); }).filter(function (c) { return c.J > (c.ga || 0); })[0];
       if (c) pendO[i] = c.o;
       return c ? moLbl(c) + ' · unit not complete yet' : 'unit not complete yet';
     }
     log.forEach(function (r, i) {
       const x = logX[i], g = got[i]; let t = '';
-      if (isOk(i) && isNum(col(r, 6))) {
+      if (isOk(i) && isNum(r.qty)) {
         if (x.step) t = x.shot ? 'shot blasting · not on the plan' : 'weld step · not on the plan';
         else if (logIJ[i][0].indexOf(PCS_ONLY) === 0) t = 'pieces only · not on the plan';
         else if (!g && x.byCut) t = 'TX bending = cutting: production counts by the cutting paper; on the plan it counts only where it shows more than the cutting papers';
@@ -806,24 +808,24 @@ function computeAll(inp: TrackInputs) {
   // column and the review list (Delayed MOs tab). Rows on finished orders stay flagged the same way (Beda 07-12 13:06).
   function notPlacedWhy(i: number): [number, string] | null {
     const r = log[i], x = logX[i], g = placedRow[i], un = g ? g.un : 0; if (!(un > 0)) return null;
-    const list = byZ[lc(str(col(r, 4)) + '|' + str(x.C) + '|' + str(col(r, 5)))] || [];
-    if (!list.length) return [un, 'not placed: no MO of this FG has ' + str(col(r, 5)) + ' ' + lc(str(x.C))];
+    const list = byZ[lc(str(r.fg) + '|' + str(x.C) + '|' + str(r.part))] || [];
+    if (!list.length) return [un, 'not placed: no MO of this FG has ' + str(r.part) + ' ' + lc(str(x.C))];
     const own = x.pinMO ? list.filter(function (c) { return lc(c.A) === x.pinMO; }) : (x.pinBOM ? list.filter(function (c) { return bomKey(c) === x.pinBOM; }) : list);
     const bk = x.pinBOM || (own.length ? bomKey(own[0]) : ''), mine = x.pinMO && bk ? list.filter(function (c) { return bomKey(c) === bk; }) : own;
     const closed = mine.length && mine.every(function (c) { return c.J <= 0; });
     const who = x.pinMO ? 'its MO' + (bk ? ' and the MOs of its BoM' : '') : (x.bom ? 'the MOs of ' + x.bom : 'the open MOs of this FG');
-    return [un, fmtInt(un) + (g!.rows ? ' units' : ' of ' + fmtInt(col(r, 6))) + ' not placed: ' + (!mine.length ? 'no MO of ' + (x.bom || 'this BoM') + ' has this part'
+    return [un, fmtInt(un) + (g!.rows ? ' units' : ' of ' + fmtInt(r.qty)) + ' not placed: ' + (!mine.length ? 'no MO of ' + (x.bom || 'this BoM') + ' has this part'
       : who + (closed ? ' were already finished' : ' need less'))];
   }
   // Check column (audit 05-12): a ✓ row stays counted, but says when its qty could not all go where it was meant to.
   (function () {
     function note(i: number, t: string) { if (logIJ[i][0].charAt(0) === '✓' && logIJ[i][0].indexOf(t) < 0) logIJ[i][0] = (logIJ[i][0] === '✓' ? '✓' : logIJ[i][0]) + ' · ' + t; }
     log.forEach(function (r, i) {
-      const x = logX[i]; if (!isOk(i) || x.step || !isNum(col(r, 6))) return;
+      const x = logX[i]; if (!isOk(i) || x.step || !isNum(r.qty)) return;
       const why = notPlacedWhy(i), g = placedRow[i];
       if (why) note(i, why[1]);
       if (g && g.rt) note(i, fmtInt(g.rt) + (g.rows ? (g.rt === 1 ? ' unit' : ' units') : '') + ' counted on ' + g.rtMO!.join(' + ') + ': the paper wrote the wrong BoM (' + g.rtWhy + ')');
-      let sp = x.pinMO ? spillA['MO:' + x.pinMO + '|' + lc(str(x.C) + '|' + str(col(r, 5)))] : 0;
+      let sp = x.pinMO ? spillA['MO:' + x.pinMO + '|' + lc(str(x.C) + '|' + str(r.part))] : 0;
       sp = Math.max((sp || 0) - (g ? g.un : 0), 0); // only what really landed on another MO of its BoM
       if (sp > 0) note(i, fmtInt(sp) + ' went to another MO: this MO needed less');
     });
@@ -992,7 +994,7 @@ function computeAll(inp: TrackInputs) {
   });
 
   // ---------- orders block (Calc AK:BR) ----------
-  const fgt = inp.fgt, mof = inp.mof;
+  const fgt = fgTransfers(inp.fgt), mof = moFollowUps(inp.mof);
   const prior: Cell[][] = [['MO', 'SOI', 'FG Code']]; // header row 2 is inside COUNTIFS($AO$2:AO2,...)
   orders.forEach(function (o) {
     const P = PLAN[o.tab], row = o.row;
@@ -1017,7 +1019,7 @@ function computeAll(inp: TrackInputs) {
       o.AT = blank(col(row, PB.week)) ? 'Not scheduled' : col(row, PB.week);
       // the plan month (Beda 07-12 11:04: 'Dec-2026' instead of a WEEK, D118): due = its month end; an old 'WEEK n' = the Lists week end
       const mvW = isNum(o.AT) ? o.AT : monthValue(o.AT); let wk: Cell | null = null;
-      if (mvW === null) { for (let i = 1; i < lists.length; i++) if (eq(col(lists[i], 13), o.AT)) { wk = col(lists[i], 15); break; } }
+      if (mvW === null) { for (const l of lists) if (eq(l.week, o.AT)) { wk = l.weekEnd; break; } }
       o.AU = mvW !== null ? eomonth(mvW) : (wk === null ? '' : wk as number);
       o.AV = '';
     }
@@ -1037,7 +1039,7 @@ function computeAll(inp: TrackInputs) {
   const orderByAP: Record<string, Order> = {}; orders.forEach(function (o) { if (o.AP !== '' && !(lc(o.AP) in orderByAP)) orderByAP[lc(o.AP)] = o; });
   orders.forEach(function (o) { o.AL = o.line; });
   const fgtOut = fgt.map(function (r): [Cell, Cell, string] {
-    const A = col(r, 0), B = col(r, 1), C = col(r, 2), o = blank(B) ? null : orderByAP[lc(str(B))];
+    const A = r.date, B = r.moKey, C = r.qty, o = blank(B) ? null : orderByAP[lc(str(B))];
     const F = blank(B) ? '' : (o ? o.AL : ''), G = blank(B) ? '' : (o ? o.AR : ''); let H: string;
     if (blank(A) && blank(B) && blank(C)) H = '';
     else if (blank(A) || blank(B) || blank(C)) H = '⚠ Missing data';
@@ -1047,12 +1049,12 @@ function computeAll(inp: TrackInputs) {
     return [F, G, H];
   });
   const mofOut = mof.map(function (r): [Cell, string] {
-    const A = col(r, 0), B = col(r, 1), o = blank(B) ? null : orderByAP[lc(str(B))];
+    const A = r.date, B = r.moKey, o = blank(B) ? null : orderByAP[lc(str(B))];
     const G = blank(B) ? '' : (o ? o.AL : ''); let H: string;
     if (blank(A) && blank(B)) H = '';
     else if (blank(A) || blank(B)) H = '⚠ Missing data';
     else if (blank(G)) H = '⚠ MO not in plan';
-    else if (blank(col(r, 2)) && blank(col(r, 3)) && blank(col(r, 4))) H = '⚠ Nothing to record';
+    else if (blank(r.delayReason) && blank(r.action) && blank(r.expectedDelivery)) H = '⚠ Nothing to record';
     else H = '✓';
     return [G, H];
   });
@@ -1077,8 +1079,8 @@ function computeAll(inp: TrackInputs) {
   }
   const wkFirst: Record<number, number> = {};
   let wkMax: number | null = null, wkCur: number | null = null, wkCurStart: number | null = null;
-  (inp.weekly || []).forEach(function (r) {
-    const w = col(r, 0), d = col(r, 4); if (!isNum(w)) return;
+  I.weekly.forEach(function (r) {
+    const w = r.week, d = r.day; if (!isNum(w)) return;
     if (wkMax === null || w > wkMax) wkMax = w;
     if (isNum(d) && (wkFirst[w] === undefined || d < wkFirst[w])) wkFirst[w] = d;
   });
@@ -1087,26 +1089,26 @@ function computeAll(inp: TrackInputs) {
     if ((!rdNum || st <= RD) && (wkCur === null || st > wkCurStart! || (st === wkCurStart && w > wkCur))) { wkCur = w; wkCurStart = st; }
   });
   const wkBy: Record<string, WeekMO> = {}, wkIn: Record<string, Cell[]> = {}, wkPrev: Record<string, number> = {};
-  (inp.weekly || []).forEach(function (r) {
-    const w = col(r, 0), mo = moKey(col(r, 1)), d = col(r, 4), c = str(col(r, 5)).toUpperCase(); if (!isNum(w) || mo === '' || wkCur === null) return;
+  I.weekly.forEach(function (r) {
+    const w = r.week, mo = moKey(r.mo), d = r.day, c = str(r.component).toUpperCase(); if (!isNum(w) || mo === '' || wkCur === null) return;
     if (w !== wkCur && wkFirst[w] !== undefined && wkFirst[w] < wkCurStart!) { // the earlier sheets only date a balance
       if (isNum(d) && WCOMP[c]) { [mo + '|' + c, mo].forEach(function (k) { if (wkPrev[k] === undefined || d > wkPrev[k]) wkPrev[k] = d; }); }
       return;
     }
     if (w !== wkCur) return;
-    wkIn[mo] = [col(r, 1), col(r, 2), col(r, 3), col(r, 6)];
-    const m: WeekMO = (wkBy[mo] = wkBy[mo] || { comp: {}, lastDay: null, mo: col(r, 1), soi: col(r, 2), bom: col(r, 3), lastQty: 0 });
+    wkIn[mo] = [r.mo, r.soi, r.bom, r.qty];
+    const m: WeekMO = (wkBy[mo] = wkBy[mo] || { comp: {}, lastDay: null, mo: r.mo, soi: r.soi, bom: r.bom, lastQty: 0 });
     function wc(cc: string) { return (m.comp[cc] = m.comp[cc] || { due: null, bal: false, balDue: null, days: [] }); }
     if (isNum(d) && WCOMP[c]) {
       const x = wc(c);
       if (x.due === null || d > x.due) x.due = d;
-      x.days.push([d, num0(col(r, 6))]);
+      x.days.push([d, num0(r.qty)]);
       if (m.lastDay === null || d > m.lastDay) m.lastDay = d;
-      m.lastQty += num0(col(r, 6));
+      m.lastQty += num0(r.qty);
     } else if (!isNum(d)) {
-      const bp = balParse(col(r, 7), num0(col(r, 6)));
+      const bp = balParse(r.remark, num0(r.qty));
       // a balance row that names its component in the Comp column: that component only, also with no remark
-      if (WCOMP[c] && (!bp || !/CF|TN|TC|CB|\bF\b/.test(str(col(r, 7)).toUpperCase().replace(/(WEEK|WK)\s*-?\s*[\d\-]+/g, ' ')))) { wc(c).bal = true; return; }
+      if (WCOMP[c] && (!bp || !/CF|TN|TC|CB|\bF\b/.test(str(r.remark).toUpperCase().replace(/(WEEK|WK)\s*-?\s*[\d\-]+/g, ' ')))) { wc(c).bal = true; return; }
       if (bp) Object.keys(bp.comp).forEach(function (cc) { wc(cc).bal = true; });
     }
   });
@@ -1151,23 +1153,23 @@ function computeAll(inp: TrackInputs) {
     let bd = 0, fgtToday = false, mofToday = false;
     const mk0 = blank(o.AO) ? '' : o.tab + '|' + moKey(o.AO), dupMO = mk0 !== '' && moSeen[mk0] === 1; // set below, only when this row is Delayed
     fgt.forEach(function (r, i) {
-      if (!eq(col(r, 1), o.AP) || o.AP === '') return;
-      const A = col(r, 0);
-      if (rdNum && isNum(A) && A <= RD && fgtOut[i][2] === '✓') bd += num0(col(r, 2));
+      if (!eq(r.moKey, o.AP) || o.AP === '') return;
+      const A = r.date;
+      if (rdNum && isNum(A) && A <= RD && fgtOut[i][2] === '✓') bd += num0(r.qty);
       if (rdNum && isNum(A) && A === RD) fgtToday = true;
     });
     o.BD = bd; o.BE = Math.max(0, o.AS - bd);
-    function latest(ci: number) {
+    function latest(ci: 'delayReason' | 'action' | 'expectedDelivery') {
       let best: [number, Cell] | null = null;
       mof.forEach(function (r, i) {
-        const A = col(r, 0);
-        if (o.AP === '' || !eq(col(r, 1), o.AP) || !(rdNum && isNum(A) && A <= RD) || blank(col(r, ci)) || mofOut[i][1] !== '✓') return;
-        if (best === null || A >= best[0]) best = [A, col(r, ci)]; // same date: the later row wins
+        const A = r.date;
+        if (o.AP === '' || !eq(r.moKey, o.AP) || !(rdNum && isNum(A) && A <= RD) || blank(r[ci]) || mofOut[i][1] !== '✓') return;
+        if (best === null || A >= best[0]) best = [A, r[ci]]; // same date: the later row wins
       });
       return best === null ? '' : best[1];
     }
-    o.BK = o.AP === '' ? '' : latest(2); o.BL = o.AP === '' ? '' : latest(3); o.BM = o.AP === '' ? '' : latest(4);
-    mof.forEach(function (r) { const A = col(r, 0); if (o.AP !== '' && eq(col(r, 1), o.AP) && rdNum && isNum(A) && A === RD) mofToday = true; });
+    o.BK = o.AP === '' ? '' : latest('delayReason'); o.BL = o.AP === '' ? '' : latest('action'); o.BM = o.AP === '' ? '' : latest('expectedDelivery');
+    mof.forEach(function (r) { const A = r.date; if (o.AP !== '' && eq(r.moKey, o.AP) && rdNum && isNum(A) && A === RD) mofToday = true; });
     // Delayed only when the weekly plan says so (Beda 07-12 09:24 / 11:22): TX = the weekly sheet in force (above); an MO that is
     // not in it is never delayed; LV / MB = their plan's month (end of month).
     const late = o.tab === 'TX' ? !!(o.wk && rdNum && isNum(o.wk.due) && RD > o.wk.due && o.wk.short) : (isNum(o.AU) && rdNum && RD > o.AU && o.AW < o.AS);
@@ -1204,8 +1206,8 @@ function computeAll(inp: TrackInputs) {
     function canC(v: Cell) { const s = lc(trimS(str(v))); return s === 'core frame' ? 'core' : s; }
     function addL(o: Order, i: number, q: string | number) { const k = o.key, a = (ix[k] = ix[k] || []); if (!a.some(function (x) { return x.i === i; })) a.push({ i: i, q: q }); }
     log.forEach(function (r, i) {
-      if (!isNum(col(r, 6))) return;
-      if (isNum(r[0]) && (last === null || r[0] > last)) last = r[0];
+      if (!isNum(r.qty)) return;
+      if (isNum(r.date) && (last === null || r.date > last)) last = r.date;
       const g = placedRow[i], on = g && g.ko && g.ko.length;
       if (on) g!.ko!.forEach(function (x) { addL(x[0], i, x[1]); });
       if (pendO[i]) addL(pendO[i], i, 'unit not complete yet');
@@ -1246,14 +1248,14 @@ function computeAll(inp: TrackInputs) {
           });
         });
         const ls = (ix[o.key] || []).slice().sort(function (a, b) {
-          const x = log[a.i], y = log[b.i]; return (N(x[0]) - N(y[0])) || ((eq(x[1], 'Night') ? 1 : 0) - (eq(y[1], 'Night') ? 1 : 0)) || a.i - b.i;
+          const x = log[a.i], y = log[b.i]; return (N(x.date) - N(y.date)) || ((eq(x.shift, 'Night') ? 1 : 0) - (eq(y.shift, 'Night') ? 1 : 0)) || a.i - b.i;
         });
         if (ls.length) {
           push(['L', 'Date', 'Shift', 'Stage', 'Machine', 'Component', 'Parts #', 'Qty on paper', 'On this MO', 'Log row']); // no paper notes on the report (Beda 09-12 05:04)
           ls.forEach(function (x) {
             const r = log[x.i];
-            push(['R', isNum(r[0]) ? fmtDMY(r[0]) : str(r[0]), str(r[1]), r.press ? 'Pressing' : str(r[2]), str(r[3]), str(r[5]), str(r[8]), col(r, 6),
-              x.q === '' ? str(logIJ[x.i][2] || '') : x.q, x.i + 2], canC(r[5]));
+            push(['R', isNum(r.date) ? fmtDMY(r.date) : str(r.date), str(r.shift), r.press ? 'Pressing' : str(r.stage), str(r.machine), str(r.part), str(r.partsNo), r.qty,
+              x.q === '' ? str(logIJ[x.i][2] || '') : x.q, x.i + 2], canC(r.part));
           });
         } else push(['N', 'No Log row on this MO yet']);
       });
@@ -1323,9 +1325,9 @@ function computeAll(inp: TrackInputs) {
   // ---------- Daily Report ----------
   const drTop = { F2: 0, J2: '' };
   if (rdNum) {
-    log.forEach(function (r, i) { if (eq(col(r, 0), RD) && logIJ[i][0].charAt(0) === '⚠') drTop.F2++; });
-    fgt.forEach(function (r, i) { if (eq(col(r, 0), RD) && fgtOut[i][2].charAt(0) === '⚠') drTop.F2++; });
-    mof.forEach(function (r, i) { if (eq(col(r, 0), RD) && mofOut[i][1].charAt(0) === '⚠') drTop.F2++; });
+    log.forEach(function (r, i) { if (eq(r.date, RD) && logIJ[i][0].charAt(0) === '⚠') drTop.F2++; });
+    fgt.forEach(function (r, i) { if (eq(r.date, RD) && fgtOut[i][2].charAt(0) === '⚠') drTop.F2++; });
+    mof.forEach(function (r, i) { if (eq(r.date, RD) && mofOut[i][1].charAt(0) === '⚠') drTop.F2++; });
   }
   drTop.J2 = inp.mtrError ? 'Not linked yet' : 'Linked · last MTR ' + fmtDMY(mtrMax === null ? 0 : mtrMax);
   const summary: Cell[][] = [];
@@ -1427,14 +1429,14 @@ function computeAll(inp: TrackInputs) {
     return out;
   }
   function attSection(title: string, area: string) {
-    const depts: Cell[] = []; for (let i = 1; i < lists.length; i++) { const d = col(lists[i], 28); if (!blank(d) && eq(col(lists[i], 29), area)) depts.push(d); }
+    const depts: Cell[] = []; lists.forEach(function (l) { if (!blank(l.dept) && eq(l.deptArea, area)) depts.push(l.dept); });
     const out: Grid = [['S', title + SHT], ['H', 'Department', 'Total', 'Present', 'Absent', 'Vacation', 'Rental', 'Overtime', 'Leadman']];
     const tot = [0, 0, 0, 0, 0, 0, 0];
     depts.forEach(function (d) {
       const v = [0, 0, 0, 0, 0, 0]; // present, absent, vacation, rental, overtime, leadman
-      inp.att.forEach(function (r) {
-        if (!rdNum || !eq(col(r, 0), RD) || !eq(col(r, 2), d) || (SHF && !eq(col(r, 1), SHF))) return;
-        for (let j = 0; j < 6; j++) v[j] += num0(col(r, 3 + j));
+      I.att.forEach(function (r) {
+        if (!rdNum || !eq(r.date, RD) || !eq(r.dept, d) || (SHF && !eq(r.shift, SHF))) return;
+        ATT_HEADS.forEach(function (h, j) { v[j] += num0(r[h]); });
       });
       const row = [v[0] + v[1] + v[2]].concat(v);
       row.forEach(function (x, j) { tot[j] += x; });
@@ -1449,11 +1451,11 @@ function computeAll(inp: TrackInputs) {
     // summary cards on top (Beda 05-12 18:46): total pieces, MTRs, then pieces per product; 2 rows x 9 cards over B:J (K1 label, K2 value; Beda 07-12 13:34: one card per column, all the same width)
     const byP: Sums = {}, nameP: Record<string, string> = {}, ms: Record<string, 1> = {};
     let tq = 0;
-    if (rdNum) inp.mtr.forEach(function (m) {
-      const q7 = col(m, 7); if (!eq(col(m, 0), RD) || !isNum(q7)) return;
-      const nm = trimS(col(m, 4)), k = lc(nm); if (!k) return;
+    if (rdNum) I.mtr.forEach(function (m) {
+      const q7 = m.qty; if (!eq(m.date, RD) || !isNum(q7)) return;
+      const nm = trimS(m.item), k = lc(nm); if (!k) return;
       if (!nameP[k]) nameP[k] = nm.toLowerCase().replace(/(^|[\s&\/-])([a-z])/g, function (x: string, a: string, b: string) { return a + b.toUpperCase(); });
-      byP[k] = (byP[k] || 0) + q7; tq += q7; ms[str(col(m, 6))] = 1;
+      byP[k] = (byP[k] || 0) + q7; tq += q7; ms[str(m.mtrNo)] = 1;
     });
     let cards: Cell[][] = ([['Pieces supplied', tq], ['MTRs', Object.keys(ms).length]] as Cell[][]).concat(stableSort(Object.keys(byP).map(function (k) { const j = ['core frame', 'top cover', 'tank', 'cable box', 'mono box', 'arrester bracket', 'fins'].indexOf(k); return [nameP[k], byP[k], j < 0 ? 99 : j] as Cell[]; }), [[2, true], [1, false], [0, true]]).map(function (x) { return x.slice(0, 2); }));
     if (cards.length > 18) { const oth = cards.slice(17).reduce(function (a, c) { return a + N(c[1]); }, 0); cards = cards.slice(0, 17).concat([['Other', oth]]); }
@@ -1475,45 +1477,45 @@ function computeAll(inp: TrackInputs) {
     if (wkCur === null) return [['S', 'WEEKLY PLAN vs SUPPLIED   ·   no weekly sheet for this day'], ['E']];
     // RULE 3: one row per project + BoM + component, and a supply line counts on the row of its model (MSN)
     const plan: Record<string, WeekSlot> = {}, keys: string[] = [], bySG: Record<string, WeekSlot[]> = {}, wkBoms: Record<string, string[]> = {};
-    function slot(r: Row, g: string): WeekSlot {
-      const soi = trimS(col(r, 2)), po = findMO(col(r, 1)), bom = po && po.bom ? po.bom : trimS(col(r, 3)); // the monthly plan's BoM wins over the weekly sheet's (source priority, Beda 05-12), as in mtrFill
+    function slot(r: WeeklyPlanLine, g: string): WeekSlot {
+      const soi = trimS(r.soi), po = findMO(r.mo), bom = po && po.bom ? po.bom : trimS(r.bom); // the monthly plan's BoM wins over the weekly sheet's (source priority, Beda 05-12), as in mtrFill
       const k = lc(soi + '|' + g + '|' + bom); let x = plan[k];
       if (!x) {
         x = plan[k] = { soi: soi, g: g, mo: [], bom: [bom], q: 0, later: 0, got: 0, days: [], bal: [] }; keys.push(k);
         (bySG[lc(soi + '|' + g)] = bySG[lc(soi + '|' + g)] || []).push(x);
         const wb = (wkBoms[lc(soi)] = wkBoms[lc(soi)] || []); if (wb.indexOf(lc(bom)) < 0) wb.push(lc(bom));
       }
-      if (x.mo.indexOf(str(col(r, 1))) < 0) x.mo.push(str(col(r, 1)));
+      if (x.mo.indexOf(str(r.mo)) < 0) x.mo.push(str(r.mo));
       return x;
     }
     function slotsOf(soi: string, g: Cell, msn: Cell): WeekSlot[] { // the rows a supply line of this project may fill: its model's row, else the project's rows in order
       const all = bySG[lc(soi + '|' + g)] || [], mb = msnBom(msn, soiBoms[lc(soi)] || wkBoms[lc(soi)]); // the same BoM the plan cells count the line on
       return mb.bom ? all.filter(function (x) { return lc(x.bom[0]) === mb.bom; }) : all;
     }
-    (inp.weekly || []).forEach(function (r) {
-      if (col(r, 0) !== wkCur || !trimS(col(r, 2))) return;
-      const c = str(col(r, 5)).toUpperCase(), d = col(r, 4), q = num0(col(r, 6));
+    I.weekly.forEach(function (r) {
+      if (r.week !== wkCur || !trimS(r.soi)) return;
+      const c = str(r.component).toUpperCase(), d = r.day, q = num0(r.qty);
       if (isNum(d) && WC[c]) {
         const x = slot(r, WC[c]);
         if (d <= RD) x.q += q; else x.later += q;
         if (x.days.indexOf(d) < 0) x.days.push(d);
       } else if (!isNum(d)) {
-        const bp = balParse(col(r, 7), q); if (!bp) return;
+        const bp = balParse(r.remark, q); if (!bp) return;
         Object.keys(bp.comp).forEach(function (cc) { const y = slot(r, WC[cc]); y.q += bp.comp[cc]; if (bp.from && y.bal.indexOf(bp.from) < 0) y.bal.push(bp.from); });
       }
     });
     const extra: Record<string, { soi: string; g: string; bom: string; q: number }> = {}, ekeys: string[] = [];
-    inp.mtr.forEach(function (m) {
-      const md = col(m, 0), q7 = col(m, 7); if (!isNum(md) || md < wkCurStart! || md > RD || !isNum(q7)) return;
-      const g = mtrMap[lc(trimS(col(m, 4)))]; if (g === undefined || blank(g) || !WG[lc(str(g))]) return; // the weekly plan has CF / TC / TN / CB only
+    I.mtr.forEach(function (m) {
+      const md = m.date, q7 = m.qty; if (!isNum(md) || md < wkCurStart! || md > RD || !isNum(q7)) return;
+      const g = mtrMap[lc(trimS(m.item))]; if (g === undefined || blank(g) || !WG[lc(str(g))]) return; // the weekly plan has CF / TC / TN / CB only
       let left = q7;
-      const soi0 = trimS(col(m, 2));
-      let xs: WeekSlot[] = []; (bySG[lc(soi0 + '|' + g)] ? [soi0] : soi0.split(/\s*[&,\/]\s*/)).forEach(function (z) { xs = xs.concat(slotsOf(trimS(z), g, col(m, 3))); });
+      const soi0 = trimS(m.soi);
+      let xs: WeekSlot[] = []; (bySG[lc(soi0 + '|' + g)] ? [soi0] : soi0.split(/\s*[&,\/]\s*/)).forEach(function (z) { xs = xs.concat(slotsOf(trimS(z), g, m.msn)); });
       xs.forEach(function (x) { if (left <= 0) return; const t = Math.min(left, Math.max(0, x.q - x.got)); x.got += t; left -= t; });
       if (left > 0) { // over what is due by the day, or not in the sheet: on the first project that has it, else as written
         const x0 = xs[0];
         if (x0) { x0.got += left; return; }
-        const k = lc(soi0 + '|' + g); if (!extra[k]) { extra[k] = { soi: soi0, g: str(g), bom: trimS(col(m, 3)), q: 0 }; ekeys.push(k); } extra[k].q += left;
+        const k = lc(soi0 + '|' + g); if (!extra[k]) { extra[k] = { soi: soi0, g: str(g), bom: trimS(m.msn), q: 0 }; ekeys.push(k); } extra[k].q += left;
       }
     });
     // One row per MO (Beda 09-12 05:06, card: 'a row per MO, the products as columns'): SOI | MO | BOM | supplied / due per
@@ -1583,9 +1585,9 @@ function computeAll(inp: TrackInputs) {
     // Beda 05-12 20:52: say when the same project + product was already supplied on an earlier day (date x qty, newest first);
     // 'in full' when those earlier lines already reach the project's planned qty
     const before: Record<string, { t: number; d: Record<number, number> }> = {};
-    if (rdNum) inp.mtr.forEach(function (m) {
-      const d0 = col(m, 0), q7 = col(m, 7); if (!isNum(d0) || d0 >= RD || !isNum(q7)) return;
-      const k = lc(trimS(col(m, 2)) + '|' + trimS(col(m, 4))), b = (before[k] = before[k] || { t: 0, d: {} });
+    if (rdNum) I.mtr.forEach(function (m) {
+      const d0 = m.date, q7 = m.qty; if (!isNum(d0) || d0 >= RD || !isNum(q7)) return;
+      const k = lc(trimS(m.soi) + '|' + trimS(m.item)), b = (before[k] = before[k] || { t: 0, d: {} });
       b.t += q7; b.d[d0] = (b.d[d0] || 0) + q7;
     });
     function beforeTxt(soi: Cell, prod: Cell) {
@@ -1594,10 +1596,10 @@ function computeAll(inp: TrackInputs) {
       const t = ds.slice(0, 3).map(function (d) { return fmtDM(d) + ' ×' + fmtInt(b.d[d]); }).join(', ') + (ds.length > 3 ? ' …' : '');
       return (qn && mtrMap[lc(prod)] && b.t >= qn ? 'In full before: ' : '') + t; // only products that are one per unit (plan components)
     }
-    if (rdNum) inp.mtr.forEach(function (m) {
-      if (!eq(col(m, 0), RD)) return;
-      rows.push([trimS(col(m, 2)), trimS(col(m, 6)), trimS(col(m, 4)), col(m, 7), /^ready$/i.test(trimS(col(m, 8))) ? 'Closed' : trimS(col(m, 8)), trimS(col(m, 3)), blank(col(m, 9)) ? (soiMO[lc(trimS(col(m, 2)))] || '') : trimS(col(m, 9)), trimS(col(m, 5)), beforeTxt(trimS(col(m, 2)), trimS(col(m, 4)))]);
-      q += num0(col(m, 7)); mtrs[str(col(m, 6))] = 1;
+    if (rdNum) I.mtr.forEach(function (m) {
+      if (!eq(m.date, RD)) return;
+      rows.push([trimS(m.soi), trimS(m.mtrNo), trimS(m.item), m.qty, /^ready$/i.test(trimS(m.status)) ? 'Closed' : trimS(m.status), trimS(m.msn), blank(m.mo) ? (soiMO[lc(trimS(m.soi))] || '') : trimS(m.mo), trimS(m.partCode), beforeTxt(trimS(m.soi), trimS(m.item))]);
+      q += num0(m.qty); mtrs[str(m.mtrNo)] = 1;
     });
     rows = stableSort(rows, [[0, true], [1, true]]);
     let prev: Cell | null = null;
@@ -1614,11 +1616,11 @@ function computeAll(inp: TrackInputs) {
     const out: Grid = [['S', 'TRANSFORMERS  ·  DEPARTMENTS' + SHT],
       (['H', 'Department'] as Cell[]).concat(items.map(function (p) { return p === 'Core' ? 'Core Frame' : p; }), ['Target / day', 'Achieved'])];
     const mtrDay: Sums = {}; // Delivery = what the MTR sheet shows supplied to Area 2 on the report date (Beda 05-12)
-    if (rdNum) inp.mtr.forEach(function (m) { const pt = mtrMap[lc(trimS(col(m, 4)))], q7 = col(m, 7); if (eq(col(m, 0), RD) && !blank(pt) && pt !== undefined && isNum(q7)) mtrDay[lc(pt)] = (mtrDay[lc(pt)] || 0) + q7; });
+    if (rdNum) I.mtr.forEach(function (m) { const pt = mtrMap[lc(trimS(m.item))], q7 = m.qty; if (eq(m.date, RD) && !blank(pt) && pt !== undefined && isNum(q7)) mtrDay[lc(pt)] = (mtrDay[lc(pt)] || 0) + q7; });
     const shotQ: Sums = {}; // shot blasting: whole components (pieces when Parts # given) on the report day; no plan column
     log.forEach(function (r, i) {
-      if (!logX[i].shot || !isOk(i) || !rdNum || col(r, 0) !== RD || !isNum(col(r, 6)) || !eq(logIJ[i][1], 'TX') || (SHF && !eq(col(r, 1), SHF))) return;
-      const k = lc(str(col(r, 5))) + (logX[i].nos.length ? '|p' : '|u'); shotQ[k] = (shotQ[k] || 0) + N(col(r, 6)) * Math.max(logX[i].nos.length, 1);
+      if (!logX[i].shot || !isOk(i) || !rdNum || r.date !== RD || !isNum(r.qty) || !eq(logIJ[i][1], 'TX') || (SHF && !eq(r.shift, SHF))) return;
+      const k = lc(str(r.part)) + (logX[i].nos.length ? '|p' : '|u'); shotQ[k] = (shotQ[k] || 0) + N(r.qty) * Math.max(logX[i].nos.length, 1);
     });
     STAGES.slice(0, 3).concat([SHOT], STAGES.slice(3)).forEach(function (s) {
       let done = 0, need = 0;
@@ -1655,7 +1657,7 @@ function computeAll(inp: TrackInputs) {
         done += Math.min(q, N(tg) || q); need += N(tg);
         const cv = tl === 'MB' && MB_CUT_PCS[lc(p)]; // hinge covers / glass holders: the pieces as on the shift papers (Beda 07-12 11:04, D119); target counts boxes
         if (cv) { let pc = 0; log.forEach(function (r, i) {
-          if (isOk(i) && rdNum && col(r, 0) === RD && isNum(col(r, 6)) && !logX[i].step && eq(logX[i].C, rs) && eq(col(r, 5), p) && eq(logIJ[i][1], 'MB') && (!SHF || eq(col(r, 1), SHF))) pc += N(col(r, 6));
+          if (isOk(i) && rdNum && r.date === RD && isNum(r.qty) && !logX[i].step && eq(logX[i].C, rs) && eq(r.part, p) && eq(logIJ[i][1], 'MB') && (!SHF || eq(r.shift, SHF))) pc += N(r.qty);
         }); return srcDept(ls, rs, p, p, pc ? fmtInt(pc) + ' pcs' : 0); }
         return srcDept(ls, rs, p, p, pcsCell(q, lefts));
       });
@@ -1699,28 +1701,28 @@ function computeAll(inp: TrackInputs) {
 
   // ---------- Machine Logs (mgmt report 05-12; parts 05-12 15:01): what each machine made, by shift, down to the part # ----------
   function moOf(i: number) { const x = logX[i]; return x.o ? str(col(x.o.row, PLAN[x.o.tab].mo)) : ''; }
-  function fgbOf(i: number) { const x = logX[i], E = col(log[i], 4), b = x.bom || (x.o && x.o.bom) || (x.model && !eq(x.model, E) ? x.model : ''); return fgBomS(E, b); }
+  function fgbOf(i: number) { const x = logX[i], E = log[i].fg, b = x.bom || (x.o && x.o.bom) || (x.model && !eq(x.model, E) ? x.model : ''); return fgBomS(E, b); }
   // Machine Logs keeps cutting, bending, punching / press, fin machine and the meter-box welding stations; it leaves out
   // painting, delivery and TX / LV welding, which are recorded as whole components (Beda 05-12 16:53).
-  function pieceWork(r: Row, i: number) {
-    const st = str(col(r, 2));
+  function pieceWork(r: LogRow, i: number) {
+    const st = str(r.stage);
     if (eq(st, 'Painting') || eq(st, 'Delivery')) return false;
-    if (eq(st, 'Welding')) return eq(logIJ[i][1], 'MB') || !blank(col(r, 3));
+    if (eq(st, 'Welding')) return eq(logIJ[i][1], 'MB') || !blank(r.machine);
     return true;
   }
   const mcG: Record<string, Record<string, Record<string, McRow>>> = {}, mcStages = ['Cutting', 'Pressing'].concat(STAGE_ORDER.slice(1)), mcMach: Record<string, 1> = {}, mcTot = [0, 0];
   log.forEach(function (r, i) {
-    if (!isOk(i) || !rdNum || col(r, 0) !== RD || !isNum(col(r, 6))) return;
-    let st = str(col(r, 2)); const m = blank(col(r, 3)) ? '(no machine)' : str(col(r, 3)), night = eq(col(r, 1), 'Night') ? 1 : 0;
+    if (!isOk(i) || !rdNum || r.date !== RD || !isNum(r.qty)) return;
+    let st = str(r.stage); const m = blank(r.machine) ? '(no machine)' : str(r.machine), night = eq(r.shift, 'Night') ? 1 : 0;
     if (SHF && (night ? 'Night' : 'Day') !== SHF) return; // report shift filter (Beda 16:23: every report tab)
-    if (eq(st, 'Bending') && eq(logIJ[i][1], 'MB') && MB_PRESS[lc(str(col(r, 5)))]) st = 'Pressing';
+    if (eq(st, 'Bending') && eq(logIJ[i][1], 'MB') && MB_PRESS[lc(str(r.part))]) st = 'Pressing';
     if (!pieceWork(r, i)) return; // Machine Logs = only work done by the piece on a machine / station (Beda 05-12 16:53)
-    const pl = logX[i].nos.length ? partsLabel(col(r, 5), logX[i].nos) : (logIJ[i][0].indexOf(PCS_ONLY) === 0 ? 'pieces' : 'whole');
+    const pl = logX[i].nos.length ? partsLabel(r.part, logX[i].nos) : (logIJ[i][0].indexOf(PCS_ONLY) === 0 ? 'pieces' : 'whole');
     if (mcStages.indexOf(st) < 0) mcStages.push(st);
-    const g = (mcG[st] = mcG[st] || {}), mm = (g[m] = g[m] || {}), k = [logIJ[i][1], fgbOf(i), moOf(i), str(col(r, 5)), pl].join('|');
-    const x: McRow = (mm[k] = mm[k] || { line: logIJ[i][1], fg: fgbOf(i), ref: moOf(i), part: col(r, 5), pl: pl, q: [0, 0], note: [] });
-    const pc = N(col(r, 6)) * Math.max(logX[i].nos.length, 1); x.q[night] += pc; mcTot[night] += pc; mcMach[m] = 1; // pieces: 10 x parts 1-5 = 50
-    let nt = str(col(r, 7)); if (logIJ[i][0] !== '✓') nt = (nt ? nt + ' · ' : '') + logIJ[i][0].slice(4);
+    const g = (mcG[st] = mcG[st] || {}), mm = (g[m] = g[m] || {}), k = [logIJ[i][1], fgbOf(i), moOf(i), str(r.part), pl].join('|');
+    const x: McRow = (mm[k] = mm[k] || { line: logIJ[i][1], fg: fgbOf(i), ref: moOf(i), part: r.part, pl: pl, q: [0, 0], note: [] });
+    const pc = N(r.qty) * Math.max(logX[i].nos.length, 1); x.q[night] += pc; mcTot[night] += pc; mcMach[m] = 1; // pieces: 10 x parts 1-5 = 50
+    let nt = str(r.note); if (logIJ[i][0] !== '✓') nt = (nt ? nt + ' · ' : '') + logIJ[i][0].slice(4);
     if (nt && x.note.indexOf(nt) < 0) x.note.push(nt);
   });
   let mc: Grid = [];
@@ -1773,12 +1775,12 @@ function computeAll(inp: TrackInputs) {
     // in the department output of its day; here it waits for a correction of the row or of the plan.
     const rev: Grid = [];
     log.forEach(function (r, i) {
-      const d0 = col(r, 0), q6 = col(r, 6);
+      const d0 = r.date, q6 = r.qty;
       if (!isOk(i) || logX[i].step || !isNum(q6) || !isNum(d0) || (rdNum && d0 > RD)) return;
       const w = notPlacedWhy(i), pr = placedRow[i], sh = pr && pr.rows; if (!w || (sh && sh[0] !== i)) return; // units of part rows: one line
-      rev.push(['V', fmtDMY(d0), str(col(r, 1)), '', sh ? '' : q6, sh ? '' : q6 - w[0], sh ? fmtInt(w[0]) + (w[0] === 1 ? ' unit' : ' units') : w[0], str(logX[i].C), '', '',
-        [str(col(r, 4)), logX[i].bom, str(col(r, 5))].filter(String).join('  ·  '),
-        (sh ? (sh.length > 1 ? 'Log rows ' : 'Log row ') + sh.map(function (j: number) { return j + 2; }).join(', ') : 'Log row ' + (i + 2)) + (blank(col(r, 3)) ? '' : '  ·  ' + str(col(r, 3))) + (blank(col(r, 9)) ? '' : '  ·  MO ' + str(col(r, 9))),
+      rev.push(['V', fmtDMY(d0), str(r.shift), '', sh ? '' : q6, sh ? '' : q6 - w[0], sh ? fmtInt(w[0]) + (w[0] === 1 ? ' unit' : ' units') : w[0], str(logX[i].C), '', '',
+        [str(r.fg), logX[i].bom, str(r.part)].filter(String).join('  ·  '),
+        (sh ? (sh.length > 1 ? 'Log rows ' : 'Log row ') + sh.map(function (j: number) { return j + 2; }).join(', ') : 'Log row ' + (i + 2)) + (blank(r.machine) ? '' : '  ·  ' + str(r.machine)) + (blank(r.mo) ? '' : '  ·  MO ' + str(r.mo)),
         w[1].replace(/^.* not placed: /, '') + (sh ? '  ·  units made from part rows' : '')]); // the long text sits in the wide column (M)
     });
     if (SHOW_REVIEW && rev.length) {
@@ -1812,26 +1814,26 @@ function computeAll(inp: TrackInputs) {
   let logToday = 0, logIssues = 0, wSteps = 0, mtrQ = 0, mtrN = 0;
   ['Cutting', 'Bending', 'Welding', 'Painting'].forEach(function (s) { pcs[s] = 0; pcsSh[s] = [0, 0]; });
   log.forEach(function (r, i) {
-    if (!rdNum || !eq(col(r, 0), RD) || !isOk(i) || !isNum(col(r, 6))) return;
-    const st = str(col(r, 2)), ws = isWStep(st), s = ws ? 'Welding' : st, q = N(col(r, 6)) * Math.max(logX[i].nos.length, 1);
+    if (!rdNum || !eq(r.date, RD) || !isOk(i) || !isNum(r.qty)) return;
+    const st = str(r.stage), ws = isWStep(st), s = ws ? 'Welding' : st, q = N(r.qty) * Math.max(logX[i].nos.length, 1);
     if (!pcs.hasOwnProperty(s)) return;
     const tx = logIJ[i][1] === 'TX'; if (tx && s === 'Bending') return; // TX bending = cutting (D148): its pieces come from the cutting rows
     const early = ws && ws !== 'Grinding'; // earlier meter-box weld steps: not finished welds (tile and chart alike)
     (tx && s === 'Cutting' ? ['Cutting', 'Bending'] : [s]).forEach(function (s2) {
-      if (!early) pcsSh[s2][eq(col(r, 1), 'Night') ? 1 : 0] += q; // both shifts, for the Day vs Night chart
-      if (SHF && !eq(col(r, 1), SHF)) return;
+      if (!early) pcsSh[s2][eq(r.shift, 'Night') ? 1 : 0] += q; // both shifts, for the Day vs Night chart
+      if (SHF && !eq(r.shift, SHF)) return;
       if (early) wSteps += q; else pcs[s2] += q;
     });
   });
   log.forEach(function (r, i) {
-    if (!rdNum || !eq(col(r, 0), RD) || (SHF && !eq(col(r, 1), SHF))) return;
+    if (!rdNum || !eq(r.date, RD) || (SHF && !eq(r.shift, SHF))) return;
     if (isOk(i)) logToday++; if (logIJ[i][0].charAt(0) === '⚠') logIssues++;
   });
-  inp.mtr.forEach(function (m) { const q7 = col(m, 7); if (rdNum && eq(col(m, 0), RD) && isNum(q7)) { mtrQ += q7; mtrN++; } });
-  for (let li = 1; li < lists.length; li++) if (!blank(col(lists[li], 28))) deptArea[lc(str(col(lists[li], 28)))] = str(col(lists[li], 29));
-  inp.att.forEach(function (r) {
-    if (!rdNum || !eq(col(r, 0), RD) || (SHF && !eq(col(r, 1), SHF))) return;
-    const a = att[deptArea[lc(str(col(r, 2)))]]; if (!a) return; a[0] += N(col(r, 3)); a[1] += N(col(r, 4));
+  I.mtr.forEach(function (m) { const q7 = m.qty; if (rdNum && eq(m.date, RD) && isNum(q7)) { mtrQ += q7; mtrN++; } });
+  lists.forEach(function (l) { if (!blank(l.dept)) deptArea[lc(str(l.dept))] = str(l.deptArea); });
+  I.att.forEach(function (r) {
+    if (!rdNum || !eq(r.date, RD) || (SHF && !eq(r.shift, SHF))) return;
+    const a = att[deptArea[lc(str(r.dept))]]; if (!a) return; a[0] += N(r.present); a[1] += N(r.absent);
   });
   raw.mach = Object.keys(mcMach); raw.logN = logToday; raw.logIss = logIssues; raw.pcs = pcs; raw.pcsSh = pcsSh; raw.wSteps = wSteps;
   raw.mtrQ = mtrQ; raw.mtrN = mtrN; raw.att = att as DashRaw['att'];
@@ -2024,7 +2026,7 @@ function computeAll(inp: TrackInputs) {
     const gSup = gapsOut.raw.sup, gOpen = gapsOut.raw.supOpen, gOp = gapsOut.raw.opUnits, gOp0 = gapsOut.raw.opUnits0; // gapsOut.off: a day before tracking has no gap list
     chk('Paper gaps = Dashboard', gapsOut.off || (gSup === raw.lines[0].supA && gOpen <= raw.lines[0].dn && gOp <= gOp0) ? [] : ['tab ' + gSup + ' / open ' + gOpen + ' <> line ' + raw.lines[0].supA + ' / done ' + raw.lines[0].dn + ' · opening not confirmed ' + gOp + ' > ' + gOp0],
       'TX units supplied with no painting record listed on Paper gaps = the Dashboard line; still open and opening not confirmed stay inside Done and the opening');
-    chk('Log rows checked', log.map(function (r, i) { return isNum(col(r, 0)) && isNum(col(r, 6)) && blank(logIJ[i][0]) ? 'Log row ' + (i + 2) : ''; }).filter(String), 'every dated Log row with a qty has its Check text');
+    chk('Log rows checked', log.map(function (r, i) { return isNum(r.date) && isNum(r.qty) && blank(logIJ[i][0]) ? 'Log row ' + (i + 2) : ''; }).filter(String), 'every dated Log row with a qty has its Check text');
     return out;
   }
   // ---------- Paper gaps (Rescue plan v1, S3; Beda's cards 07-12 17:21, 17:23 and 17:31) ----------
@@ -2037,11 +2039,11 @@ function computeAll(inp: TrackInputs) {
   //   5. TX opening units the MTR supply alone does not confirm yet (o.AZo; passive tracking).
   // Output only, whole day (no shift filter): nothing here feeds a plan, a tile or another tab.
   function deptOf(r: LogRow, line: Cell) { // the Attendance department a Log row belongs to (the same reading as tools/inbox/att_carry.py, D127)
-    const st = lc(trimS(col(r, 2))), m = lc(trimS(col(r, 3))), tx = line === 'TX';
+    const st = lc(trimS(r.stage)), m = lc(trimS(r.machine)), tx = line === 'TX';
     if (st === 'cutting') return m.indexOf('bodor') >= 0 ? 'Laser Cutting TX' : (m.indexOf('gf') === 0 ? 'Laser Cutting LV/MB' : (m || !tx ? 'Punching LV/MB' : 'Laser Cutting TX'));
     if (st === 'bending') return r.press || m.indexOf('press') >= 0 ? 'Robot Press Machine' : (tx ? 'Bending TX' : 'Bending LV/MB');
-    if (st === 'welding') return m.indexOf('fin') >= 0 || lc(trimS(col(r, 5))).indexOf('fin') === 0 ? 'Fin Folding' : (tx ? 'Welding TX' : 'Welding USS/LV');
-    if (isWStep(col(r, 2))) return 'Welding USS/LV';
+    if (st === 'welding') return m.indexOf('fin') >= 0 || lc(trimS(r.part)).indexOf('fin') === 0 ? 'Fin Folding' : (tx ? 'Welding TX' : 'Welding USS/LV');
+    if (isWStep(r.stage)) return 'Welding USS/LV';
     if (st === lc(SHOT)) return SHOT;
     if (st === 'painting') return tx ? 'Transformer Painting' : 'USS/MB Painting';
     return '';
@@ -2067,27 +2069,27 @@ function computeAll(inp: TrackInputs) {
     function fill2(f: number[]) { const open = pos(f[2] - f[0]); return [Math.min(open, pos(f[2] - f[1])), open]; } // f = at the opening, the day's start, its end -> [new on the day, open since tracking]
     // 1. papers and attendance
     const exp: { d: string; l: string; on: boolean[] }[] = [], nLine: Sums = {}, got: Record<string, [number, number, string, string]> = {}, gotD: Record<string, number[]> = {}, att: Record<string, (AttSlot | null)[]> = {}, attAll: Record<string, AttSlot> = {}, zero: Record<string, 1> = {}, carried = [0, 0, 0]; // carried: slots on the day, their workers, slots since tracking
-    for (let i = 1; i < lists.length; i++) {
-      const d = trimS(col(lists[i], 40)); if (!d) continue;
-      exp.push({ d: d, l: trimS(col(lists[i], 41)), on: [eq(col(lists[i], 42), 'Yes'), eq(col(lists[i], 43), 'Yes')] }); nLine[lc(d)] = (nLine[lc(d)] || 0) + 1;
+    for (const ls of lists) {
+      const d = trimS(ls.paperDept); if (!d) continue;
+      exp.push({ d: d, l: trimS(ls.paperLine), on: [eq(ls.paperDay, 'Yes'), eq(ls.paperNight, 'Yes')] }); nLine[lc(d)] = (nLine[lc(d)] || 0) + 1;
     }
     log.forEach(function (r, i) {
-      if (col(r, 0) !== RD || !isNum(col(r, 6))) return;
-      const s = shIdx(col(r, 1)); if (s < 0) return;
+      if (r.date !== RD || !isNum(r.qty)) return;
+      const s = shIdx(r.shift); if (s < 0) return;
       const dp = deptOf(r, logIJ[i][1]); if (!dp) return;
       const k = lc(dp + '|' + logIJ[i][1]); (got[k] = got[k] || [0, 0, dp, str(logIJ[i][1])])[s as 0 | 1]++; (gotD[lc(dp)] = gotD[lc(dp)] || [0, 0])[s]++;
     });
-    inp.att.forEach(function (r) {
-      const s = shIdx(col(r, 1)), m = /carried from (\d\d-\d\d-\d{4})/.exec(str(col(r, 9))), dt = col(r, 0); if (!isNum(dt) || s < 0 || blank(col(r, 2)) || dt < TRACK_START || dt > RD) return;
-      const k = dt + '|' + s + '|' + lc(trimS(col(r, 2))), a = (attAll[k] = attAll[k] || { p: 0, cp: 0, real: 0, from: '' });
-      if (m) { a.cp += N(col(r, 3)); a.from = m[1]; } else { a.p += N(col(r, 3)); a.real++; }
+    I.att.forEach(function (r) {
+      const s = shIdx(r.shift), m = /carried from (\d\d-\d\d-\d{4})/.exec(str(r.note)), dt = r.date; if (!isNum(dt) || s < 0 || blank(r.dept) || dt < TRACK_START || dt > RD) return;
+      const k = dt + '|' + s + '|' + lc(trimS(r.dept)), a = (attAll[k] = attAll[k] || { p: 0, cp: 0, real: 0, from: '' });
+      if (m) { a.cp += N(r.present); a.from = m[1]; } else { a.p += N(r.present); a.real++; }
     });
     Object.keys(attAll).forEach(function (k) { // a slot is carried only while it has no real row (att_carry.py drops its row once the sheet arrives)
       const a = attAll[k], q = k.split('|'); if (a.real) a.from = ''; else { a.p = a.cp; carried[2]++; }
       if (+q[0] !== RD) return;
       (att[q[2]] = att[q[2]] || [null, null])[+q[1]] = a; if (!a.real) { carried[0]++; carried[1] += a.p; }
     });
-    (inp.zero || []).forEach(function (r) { const s = shIdx(col(r, 1)); if (eq(col(r, 0), RD) && s >= 0) zero[lc(trimS(col(r, 2)) + '|' + trimS(col(r, 3))) + '|' + s] = 1; });
+    I.zero.forEach(function (r) { const s = shIdx(r.shift); if (eq(r.date, RD) && s >= 0) zero[lc(trimS(r.dept) + '|' + trimS(r.line)) + '|' + s] = 1; });
     function isZero(dp: string, l: string, s: number) { return !!(zero[lc(dp + '|' + l) + '|' + s] || zero[lc(dp) + '||' + s]); } // a zero paper with no line covers the department
     const offDay = isOff(RD, weekend), seen: Record<string, Record<string, 1>> = {}, onSeen: Record<string, 1> = {}, pRows: Grid = [];
     let both = 0;
@@ -2460,7 +2462,7 @@ function planMonths(raw: Pick<DashRaw, 'byMon'> | null | undefined) { return mon
 
 function logDays(inp: { log?: Grid }, today?: number, max?: number) {
   const seen: Record<number, 1> = {};
-  (inp.log || []).forEach(function (r) { const d = r[0]; if (typeof d === 'number' && d > 0 && (!today || d <= today)) seen[Math.floor(d)] = 1; });
+  (inp.log || []).forEach(function (r) { const d = r[LOG_COLS.date]; if (typeof d === 'number' && d > 0 && (!today || d <= today)) seen[Math.floor(d)] = 1; });
   return Object.keys(seen).map(Number).sort(function (a, b) { return b - a; }).slice(0, max || 1e9);
 }
 
