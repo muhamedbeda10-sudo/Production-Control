@@ -33,6 +33,10 @@ const nextConfig: NextConfig = {
       "package-lock.json",
     ],
   },
+  // exceljs is loaded by Node as it is, not bundled (the browser keeps its own build): its unzipper, lifted past
+  // its Zip Slip advisory by package.json "overrides" (audit DEBT-17), names @aws-sdk/client-s3 inside a function
+  // the app never calls, and the bundler fails the build on a module it cannot find. The image ships node_modules.
+  serverExternalPackages: ["exceljs"],
   experimental: {
     serverActions: {
       // note photos go through server actions as multipart FormData — the
