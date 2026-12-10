@@ -13,7 +13,7 @@ import type { ProductionRecord } from "./inputs/tables";
 import type { GapsView } from "./report/gaps";
 export interface SelfCheckDeps {
   LN3: [string, string[]][];
-  readonly calc: OrderStage[];
+  calc: OrderStage[];
   calcByKey: Record<string, OrderStage[]>;
   gapsOut: GapsView;
   heatLog: Grid;

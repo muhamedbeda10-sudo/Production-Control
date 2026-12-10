@@ -8,9 +8,8 @@ import { PLAN, STAGES } from "./layout";
 import { mtrFill } from "./mtr";
 import { at3, bomKey, moNo, pinSum, setsOf, txFinish } from "./stages";
 
-import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, SetField, SomeCuts, Cuts, Bucket, BucketState, LogExtra } from "./types";
+import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, SetField, SomeCuts, Cuts, LogExtra } from "./types";
 
-import { piecesDone } from "./partPieces";
 import { notPlaced } from "./placement";
 import { openWork } from "./openWork";
 import { achievementRules } from "./achievement";
@@ -19,19 +18,14 @@ import type { ProductionRecord } from "./inputs/tables";
 
 export interface StageFiguresOfDeps {
   PCS_ONLY: string;
-  RD: number;
   allocZ: (list: OrderStage[], total: number, cuts: CutKey[], spill?: Sums | null, pmM?: SomeCuts, pmB?: SomeCuts, pmZ?: SomeCuts, capOf?: (c: OrderStage) => number) => number[];
   bpB: Cuts;
   bpM: Cuts;
   bpS: Cuts;
   bpZ: Cuts;
-  bucketState: (b: Bucket, maxSlot: number) => BucketState;
   calc: OrderStage[];
-  cumThrough: (b: Bucket, maxSlot: number) => Record<string, number>;
-  cumWin: (b: Bucket, lo: number, hi: number) => Record<number, number>;
   eff: Effect[];
   isOk: (i: number) => boolean;
-  legKey: Record<string, boolean>;
   log: ProductionRecord[];
   logIJ: [string, Cell, ...string[]][];
   logX: LogExtra[];
@@ -39,12 +33,9 @@ export interface StageFiguresOfDeps {
   mtrPre: Sums;
   mtrPreM: Sums;
   mtrTo: Sums;
-  pBucketList: string[];
-  pBuckets: Record<string, Bucket>;
   pinBE: SomeCuts;
   pinME: SomeCuts;
   pinZE: SomeCuts;
-  rdNum: boolean;
   routeOf: (bk: string, part: Cell) => Route | null;
   sAll: Sums;
   sBefore: Sums;
@@ -58,12 +49,9 @@ export interface StageFiguresOfDeps {
 }
 
 export function stageFiguresOf(ctx: StageFiguresOfDeps) {
-  const { PCS_ONLY, RD, allocZ, bpB, bpM, bpS, bpZ, bucketState, calc, cumThrough, cumWin, eff, isOk, legKey, log, logIJ, logX, mtrBefore, mtrPre, mtrPreM, mtrTo, pBucketList, pBuckets, pinBE, pinME, pinZE, rdNum, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU } = ctx;
-  // the supply of one cut (to the report day / before it / before tracking) on the TX Delivery rows: by BoM first, then
-  // the lines with no BoM over the SOI's MOs in order; over (optional) collects what did not fit
+  const { PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, log, logIJ, logX, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU } = ctx;
   // ---------- Calc per row ----------
   const byZ: Record<string, OrderStage[]> = {}, byAA: Record<string, OrderStage[]> = {};
-  const { dayLoose, pcsDone, pcsGot } = piecesDone({ RD, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, rdNum, routeOf, wholeU });
   calc.forEach(function (c) { (byZ[lc(c.groupKey)] = byZ[lc(c.groupKey)] || []).push(c); });
   // TX Delivery rows: AA = the MTR key (SOI | component); the supply fills the MOs of its BoM oldest first (mtrFill):
   // AE0 = supplied before tracking started (part of the opening), AF before the report day, AE through it
@@ -257,5 +245,5 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
     let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.stage, stage) && isNum(v) && stageOn(c.line, stage, c.part)) m = m === null ? v : Math.min(m, v); });
     return m === null ? 0 : m;
   }
-  return { txDone, minifs, calcByKey, compAch, pcsDone, pcsGot, pendO, placedRow, byZ, dayLoose, rollGrp, combos, openOf, notPlacedWhy, mtrOver };
+  return { txDone, minifs, calcByKey, compAch, pendO, placedRow, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver };
 }

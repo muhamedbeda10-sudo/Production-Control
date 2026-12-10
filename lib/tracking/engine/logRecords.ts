@@ -63,7 +63,8 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   // Meter-box parts cut as several pieces per box (Beda's 16637 / 16639 cutting sheets 05-12: Hinge Cover qty 3 x, Glass holder 2 x):
   // Log cutting qty is pieces, plans count boxes.
   const MB_CUT_PCS: Record<string, number> = { 'hng cov': 3, 'glass': 2 };
-  const PCS_R0 = 4; const wholeU: Record<string, [number, number][]> = {}; // the Pieces tab (format-scripts/pieces_setup.py) and the first row of its view (RS_VIEWS_ 'PC')
+  const PCS_R0 = 4; // the first row of the Pieces tab's view (format-scripts/pieces_setup.py, RS_VIEWS_ 'PC')
+  const wholeU: Record<string, [number, number][]> = {}; // whole units per part-level bucket, filled with the stage figures
 
   const log: LogRow[] = productionRecords(inp.log), logIJ: [string, Cell, ...string[]][] = [], logX: LogExtra[] = [];
   const { unitSteps, bucketState, cumWin, cumThrough } = pieceBuckets({ log, logX });

@@ -15,7 +15,7 @@ export interface GapsDeps {
   RD: number;
   SHF: "" | "Night" | "Day";
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
-  readonly calc: OrderStage[];
+  calc: OrderStage[];
   calcByKey: Record<string, OrderStage[]>;
   cutAsBent: Record<string, CutBent>;
   fgBom: (o: Order) => string;

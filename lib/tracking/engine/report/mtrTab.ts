@@ -10,6 +10,9 @@ import { msnBom } from "../mtr";
 import { bandPQ, bandRows } from "../report/format";
 import type { Order, TrackInputs, Sums, MtrReview, WeekSlot, WeekMORow } from "../types";
 
+// RULE 3 review block (same idea as FOR REVIEW on the Delayed MOs tab): the supply lines to the report day whose model
+// (MSN) is not a BoM of their project, newest first, and the supply over what the MOs of a model need
+
 export interface MtrReportDeps {
   I: InputRecords;
   MTR_NAME: Record<string, string>;
@@ -28,8 +31,8 @@ export interface MtrReportDeps {
   orders: Order[];
   rdNum: boolean;
   soiBoms: Record<string, string[]>;
-  readonly wkCur: number | null;
-  readonly wkCurStart: number | null;
+  wkCur: number | null;
+  wkCurStart: number | null;
 }
 
 export function mtrReport(ctx: MtrReportDeps) {

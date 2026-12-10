@@ -1,4 +1,9 @@
-// The Details tab: every MO, its numbers and the Log rows behind them (D160; H5 S2, the grid goes to the Excel writer in S4).
+// The Details tab (Beda 08-12 13:08 + card 13:39, D160; H5 S2, the grid goes to the Excel writer in S4).
+// One block per plan row (TX, MB, LV), to date (pieces to date, as the plan tabs): the MO, its FG as one code, each component +
+// stage of the plan (plan, done, left), the parts of a stage recorded by Parts # (pieces per unit, needed, done, left; the
+// loose pieces given as on the Pieces tab, pcsGot) and every Log row on it: placed on it, a part row whose unit is not
+// complete yet and goes to it, or a row that names the MO and counts nowhere. The plan tabs' MO and done cells and the
+// MO cells of the report tabs link to these rows (detLink); TX Bending = Cutting: its parts are listed under Cutting.
 import { N, blank, col, eq, isNum, lc, padRow, str, trimS, fmtInt, type Cell, type Grid } from "../values";
 import { fmtDMY, monthLabel } from "../dates";
 import { PLAN, STAGE_ORDER, type Line } from "../layout";
@@ -9,9 +14,10 @@ import type { OrderStage, LogExtra, Order, PartsMap, Placed, PlanOut, CalcNum, P
 
 import type { ProductionRecord } from "../inputs/tables";
 
+const DET_R0 = 4; // the first sheet row of the Details tab's blocks
+
 export interface DetailsDeps {
-  DET_R0: number;
-  readonly calc: OrderStage[];
+  calc: OrderStage[];
   fgBom: (o: Order) => string;
   legName: Record<string, string>;
   log: ProductionRecord[];
@@ -27,7 +33,7 @@ export interface DetailsDeps {
 }
 
 export function detailsReport(ctx: DetailsDeps) {
-  const { DET_R0, fgBom, legName, log, logIJ, logX, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, calc } = ctx;
+  const { fgBom, legName, log, logIJ, logX, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, calc } = ctx;
 
   function detailsTab() {
     const W = 12, out: Grid = [], at: Record<string, number> = {}, ix: Record<string, { i: number; q: string | number }[]> = {};

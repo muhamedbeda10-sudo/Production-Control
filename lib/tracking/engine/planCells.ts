@@ -1,9 +1,7 @@
 // The plans' done cells as the plan shows them, the TX status column (D139: Finished = every applicable cell full) and the
 // MB / LV total rows (H5 S2).
-import { blank, col, eq, isNum, padRow, type Grid } from "./values";
-
-import { PLAN, type Line } from "./layout";
-
+import { blank, col, eq, isNum, padRow, type Grid, lc, str, fmtInt, type Cell } from "./values";
+import { PLAN, type Line, LVP, MBP, STAGES4 } from "./layout";
 import type { OrderStage, Order, TrackInputs, PlanOut } from "./types";
 
 export interface PlanCellsOfDeps {
@@ -64,4 +62,58 @@ export function planCellsOf(ctx: PlanCellsOfDeps) {
     planOut[tab].tot = tot;
   });
   return { txStatus, planOut };
+}
+
+export interface PlanRowsOfDeps {
+  calcByKey: Record<string, OrderStage[]>;
+  orders: Order[];
+  planOut: Record<Line, PlanOut>;
+}
+
+export function planRowsOf(ctx: PlanRowsOfDeps) {
+  const { calcByKey, orders, planOut } = ctx;
+  // Plan progress per MO row: Plan qty | Done | Remaining | Achievement, after the hidden Key column (TX: Beda 05-12 17:18;
+  // MB + LV the same: Beda 07-12 12:46). sumTot = the TOT row of MB / LV: the totals, Achievement weighted by qty (= the
+  // Dashboard tile of the line).
+  (['TX', 'MB', 'LV'] satisfies Line[]).forEach(function (tab) {
+    const P = PLAN[tab], byR: Record<number, Order> = {}, sum: Grid = (planOut[tab].sum = []), t = [0, 0, 0, 0];
+    orders.forEach(function (o) { if (o.tab === tab) byR[o.rowIdx] = o; });
+    for (let r = 3; r < P.lastData; r++) {
+      const o = byR[r], on = o && o.plannedQty > 0; sum.push(on ? [o.plannedQty, o.done, o.remaining, o.achievement] : ['', '', '', '']);
+      if (on) { t[0] += o.plannedQty; t[1] += o.done; t[2] += o.remaining; t[3] += o.achievementWeight; }
+    }
+    planOut[tab].sumTot = [t[0], t[1], t[2], t[0] ? Math.min(1, t[3] / t[0]) : ''];
+  });
+  // MB / LV Plan sub-items (Beda 05-12 21:37): under the plan, one block per MO with every sub-item (part) and where it stands:
+  // done per stage, left per stage, and the first stage still open. Values = the plan cells (done to date, units).
+  (['MB', 'LV'] satisfies Line[]).forEach(function (tab) {
+    const P = PLAN[tab], out: Grid = [], parts = tab === 'MB' ? MBP : LVP, VERB: Record<string, string> = { Cutting: 'cut', Bending: 'bend', Welding: 'weld', Painting: 'paint' };
+    if (P.totRow < 0) { planOut[tab].sub = { start: 0, rows: [] }; return; }
+    out.push(['T', 'SUB-ITEMS PER MO']);
+    orders.filter(function (o) { return o.tab === tab && o.plannedQty > 0; }).sort(function (a, b) { return a.rowIdx - b.rowIdx; }).forEach(function (o) {
+      const rows = calcByKey[lc(o.key)] || [], by: Record<string, OrderStage> = {};
+      rows.forEach(function (c) { if (STAGES4.indexOf(str(c.stage)) >= 0) by[lc(str(c.part)) + '|' + str(c.stage)] = c; });
+      out.push(['M', str(o.mo) + '   ·   ' + str(o.soi), '', str(col(o.row, P.fg)) + '   ·   Qty ' + fmtInt(o.plannedQty) + '   ·   ' + (o.remaining > 0 ? fmtInt(o.done) + ' done  ·  ' + fmtInt(o.remaining) + ' left' : 'Finished')]);
+      const bp = tab === 'MB' ? 'Bend / Press' : 'Bend';
+      out.push(['H', 'Sub-item', 'Required', 'Now at', 'Cut', bp, 'Weld', 'Paint', 'Left: Cut', bp, 'Weld', 'Paint']);
+      parts.forEach(function (p) {
+        const cs = STAGES4.map(function (st) { return by[lc(p) + '|' + st]; }); if (!cs.some(function (c) { return c && isNum(c.qty) && c.qty > 0; })) return;
+        const req = Math.max.apply(null, cs.map(function (c) { return c && isNum(c.qty) ? c.qty : 0; }));
+        const done = cs.map(function (c) { return c && isNum(c.pcsToDate) ? c.pcsToDate : 0; }), left = cs.map(function (c, j) { return c && isNum(c.qty) ? Math.max(0, c.qty - done[j]) : 0; });
+        let j0 = -1; left.forEach(function (l, j) { if (j0 < 0 && l > 0) j0 = j; });
+        const now = j0 < 0 ? 'Finished' : (done.every(function (d) { return d === 0; }) ? 'Not started  ·  ' + fmtInt(left[0]) + ' to cut' : STAGES4[j0] + '  ·  ' + fmtInt(left[j0]) + ' to ' + VERB[STAGES4[j0]]);
+        out.push((['R', p, req, now] as Cell[]).concat(done, left));
+      });
+      out.push(['E']);
+    });
+    planOut[tab].sub = { start: P.totRow + 3, rows: out }; // 0-based TOT row + 3 = two rows under TOT (1-based)
+  });
+  // MB / LV Plan Done | Remaining (cols J:K) computed from the stage cells (were static values from the old sheet; Beda 05-12 19:56)
+  (['MB', 'LV'] satisfies Line[]).forEach(function (tab) {
+    const P = PLAN[tab], byR: Record<number, Order> = {}, dk: Grid = (planOut[tab].dk = []); if (P.totRow < 0) return;
+    orders.forEach(function (o) { if (o.tab === tab) byR[o.rowIdx] = o; });
+    for (let r = 3; r < P.lastData; r++) { const o = byR[r]; dk.push(o && o.plannedQty > 0 ? [o.done, o.remaining] : ['', '']); }
+    const t = planOut[tab].tot; if (t && t.length > 2) { t[1] = 0; t[2] = 0; dk.forEach(function (d) { const a = d[0], b = d[1]; if (isNum(a)) t[1] += a; if (isNum(b)) t[2] += b; }); }
+  });
+
 }
