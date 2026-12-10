@@ -18,7 +18,6 @@ const h = vi.hoisted(() => {
       $transaction: vi.fn(async (f: (t: typeof tx) => Promise<unknown>) => f(tx)),
     },
     perms: new Set<string>(),
-    checkOutputChain: fn(),
     getSettings: fn(),
   };
 });
@@ -34,13 +33,11 @@ vi.mock("@/lib/server/line", () => ({ withLine: (_l: string, f: () => unknown) =
 vi.mock("@/lib/server/masterTracker", () => ({ getMasterTracker: vi.fn() }));
 vi.mock("@/lib/server/lvTracker", () => ({ getLvTracker: vi.fn() }));
 vi.mock("@/lib/server/data", () => ({ getSettings: h.getSettings }));
-vi.mock("@/lib/server/outputGuard", () => ({ checkOutputChain: h.checkOutputChain, recheckChainLocked: async () => {}, ChainRefused: class extends Error {}, lockOrder: async () => {}, lockOrders: async () => {}, orderLockKey: (r: { mo?: string | null; bom: string }) => (r.mo ?? "").trim() || `bom:${r.bom}`, sameTotal: (a: number, b: number) => Math.abs(a - b) < 1e-6 }));
 import { AI_TOOLS } from "@/lib/server/ai/tools";
 
 beforeEach(() => {
   vi.clearAllMocks();
   h.perms.clear();
-  h.checkOutputChain.mockResolvedValue(null);
   h.getSettings.mockResolvedValue({});
 });
 

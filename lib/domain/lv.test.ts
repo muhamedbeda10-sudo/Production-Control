@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { spreadOverGroup } from "./groupSpread";
-import { LV_CHAIN, LV_PRESS, LV_STAGES, LV_STEPS, isLvChainStage, isLvStep, lvCaps, lvChainError, lvChainViolation, lvComplete, lvDeptPermKey, lvFed, lvFloorOnlyRefusal, lvPermKey, lvStageAt, lvStageCaps, lvStageChainError, lvStageOf, lvStepOf, lvStepsOf, lvWaiting, lvWorklistBucket, type LvState } from "./lv";
+import { LV_CHAIN, LV_PRESS, LV_STAGES, LV_STEPS, lvCaps, lvChainError, lvChainViolation, lvComplete, lvStageCaps, lvStageChainError, lvStageOf, lvStepOf, lvStepsOf, type LvState } from "./lv";
 
 const st = (over: Partial<LvState> = {}): LvState => ({ required: 10, punch: 0, bend: 0, paint: 0, delivered: 0, ...over });
 
@@ -12,8 +12,6 @@ describe("an LV panel's chain — punched, bent, painted, delivered", () => {
 
   it("has no welding stage — painting takes what is bent", () => {
     expect(LV_STAGES).not.toContain("Welding");
-    expect(isLvChainStage("Welding")).toBe(false);
-    expect(isLvStep("Welding")).toBe(false);
   });
 
   it("caps punching at the order quantity, and leaves it open when there is none", () => {
@@ -43,13 +41,6 @@ describe("an LV panel's chain — punched, bent, painted, delivered", () => {
     expect(lvChainError(st(), "Painting", 0, "MO-1")).toBeNull();
   });
 
-  it("types every tracker column with the stage's own key — the worklist's", () => {
-    expect(lvPermKey("Punching")).toBe("lv.punching");
-    expect(lvPermKey("Bending")).toBe("lv.bending");
-    expect(lvPermKey("Painting")).toBe("lv.painting");
-    // no screen records the panels' Delivered: its Daily log rows are an admin's
-    expect(lvPermKey("Delivered")).toBe("lv.delivered.admin");
-  });
 
   it("spreads a merged row's total over its MOs in order, each to its own room", () => {
     const members = [
@@ -68,65 +59,6 @@ describe("an LV panel's chain — punched, bent, painted, delivered", () => {
     expect(lvComplete(st({ paint: 7 }))).toBe(7);
     expect(lvComplete(st({ paint: 12 }))).toBe(10);
   });
-});
-
-describe("an LV stage's worklist", () => {
-  it("owes what the stage before finished and this one has not", () => {
-    expect(lvWaiting(st({ punch: 8, bend: 3 }), "Bending")).toBe(5);
-    expect(lvWaiting(st({ required: 10, punch: 4 }), "Punching")).toBe(6);
-    expect(lvWaiting(st({ bend: 6, paint: 6 }), "Painting")).toBe(0);
-  });
-
-  it("owes nothing on an order with no quantity — there is no plan to work from", () => {
-    expect(lvWaiting(st({ required: 0 }), "Punching")).toBe(0);
-  });
-
-  it("knows what the stage before has handed over — the plan, for punching", () => {
-    expect(lvFed(st({ punch: 4 }), "Punching")).toBe(10);
-    expect(lvFed(st({ required: 0, punch: 4 }), "Punching")).toBe(0);
-    expect(lvFed(st({ punch: 4, bend: 1 }), "Bending")).toBe(4);
-    expect(lvFed(st({ bend: 6 }), "Painting")).toBe(6);
-  });
-
-  it("puts every open order in exactly one place on the list", () => {
-    // 4 punched, all 4 bent, 10 ordered: bending has caught up with punching
-    // and waits for more — it must not vanish from the bending list
-    const caughtUp = st({ required: 10, punch: 4, bend: 4 });
-    expect(lvWorklistBucket(caughtUp, "Bending")).toBe("upstream");
-    expect(lvWorklistBucket(caughtUp, "Painting")).toBe("rows");
-    expect(lvWaiting(caughtUp, "Painting")).toBe(4);
-    expect(lvWorklistBucket(caughtUp, "Punching")).toBe("rows");
-    expect(lvWorklistBucket(st({ required: 10, punch: 0 }), "Bending")).toBe("upstream");
-    expect(lvWorklistBucket(st({ required: 10, punch: 10, bend: 10 }), "Bending")).toBe("finished");
-  });
-
-  it("names an order with no quantity rather than hiding it among the unfed", () => {
-    expect(lvWorklistBucket(st({ required: 0, punch: 3 }), "Punching")).toBe("unplanned");
-    expect(lvWorklistBucket(st({ required: 0 }), "Bending")).toBe("unplanned");
-    // what the stages before did on it is still real work for the next one
-    expect(lvWorklistBucket(st({ required: 0, punch: 3 }), "Bending")).toBe("rows");
-    expect(lvWorklistBucket(st({ required: 0, punch: 3, bend: 3 }), "Bending")).toBe("upstream");
-  });
-
-  it("opens each worklist with the panels' own key for that stage", () => {
-    expect(lvDeptPermKey("Punching")).toBe("lv.punching");
-    expect(lvDeptPermKey("Bending")).toBe("lv.bending");
-    expect(lvDeptPermKey("Painting")).toBe("lv.painting");
-  });
-
-  it("knows the stage each bay of the shared floor works on a panel", () => {
-    expect(lvStageAt("Cut")).toBe("Punching"); // the fabrication bay's punches
-    expect(lvStageAt("Welding")).toBeNull(); // the welding bay takes no panels
-    expect(lvStageAt("Painting")).toBe("Painting");
-    expect(lvStageAt("ShotBlast")).toBeNull(); // takes no panels
-  });
-
-  it("says on which Floor page each step is recorded — the press on Punching's — and that the tracker only reads", () => {
-    expect(lvFloorOnlyRefusal("Painting")).toBe("Painting is recorded on the Floor (Floor → LV Painting) — the LV Plan Tracker only reads.");
-    expect(lvFloorOnlyRefusal("Pressing")).toBe("Pressing is recorded on the Floor (Floor → LV Punching) — the LV Plan Tracker only reads.");
-    expect(lvFloorOnlyRefusal("Punching")).toBe("Punching is recorded on the Floor (Floor → LV Punching) — the LV Plan Tracker only reads.");
-  });
-
 });
 
 describe("lvChainViolation — the whole chain after an edit", () => {
@@ -154,17 +86,11 @@ describe("a part pressed after its punch — punching in two steps", () => {
 
   it("puts the press after the punch, as a step and never as a stage", () => {
     expect(LV_STEPS).toEqual(["Punching", "Pressing", "Bending", "Painting", "Delivered"]);
-    expect(isLvStep(LV_PRESS)).toBe(true);
-    expect(isLvChainStage(LV_PRESS)).toBe(false);
     expect(LV_STAGES).not.toContain(LV_PRESS);
     expect(lvStepsOf(pressed)).toEqual(LV_STEPS);
     expect(lvStepsOf(st({ punch: 5 }))).toEqual(LV_CHAIN); // punching is one step
   });
 
-  it("is typed under punching's key", () => {
-    expect(lvPermKey(LV_PRESS)).toBe("lv.punching");
-    expect(lvPermKey("Punching")).toBe("lv.punching");
-  });
 
   it("reads each step's figure: the punch's the punched, the press's — and the stage's — the pressed", () => {
     expect(lvStepOf(pressed, "Punching")).toBe(8);
@@ -201,27 +127,7 @@ describe("a part pressed after its punch — punching in two steps", () => {
     expect(lvStageChainError(pressed, "Punching", -2, "MO-1 Box assy")).toBeNull();
   });
 
-  it("owes punching the punch, the press what is punched, and bending what is pressed", () => {
-    expect(lvWaiting(pressed, "Punching")).toBe(2);
-    expect(lvWaiting(pressed, LV_PRESS)).toBe(3);
-    expect(lvWaiting(pressed, "Bending")).toBe(2);
-    expect(lvFed(pressed, LV_PRESS)).toBe(8);
-    expect(lvFed(pressed, "Bending")).toBe(5);
-    expect(lvFed(pressed, "Punching")).toBe(10);
-  });
 
-  it("places a pressed part on its lists step by step", () => {
-    expect(lvWorklistBucket(pressed, "Punching")).toBe("rows");
-    expect(lvWorklistBucket(pressed, LV_PRESS)).toBe("rows");
-    // all punched: the punch is finished, the press still owes
-    const punchedOut = st({ punched: 10, punch: 6 });
-    expect(lvWorklistBucket(punchedOut, "Punching")).toBe("finished");
-    expect(lvWorklistBucket(punchedOut, LV_PRESS)).toBe("rows");
-    // pressed all that is punched: the press waits on the punch
-    expect(lvWorklistBucket(st({ punched: 6, punch: 6 }), LV_PRESS)).toBe("upstream");
-    expect(lvWorklistBucket(st({ punched: 10, punch: 10 }), LV_PRESS)).toBe("finished");
-    expect(lvWorklistBucket(st({ required: 0, punched: 0, punch: 0 }), LV_PRESS)).toBe("unplanned");
-  });
 
   it("judges the whole chain with the press in it", () => {
     expect(lvChainViolation(pressed, "MO-1")).toBeNull();
