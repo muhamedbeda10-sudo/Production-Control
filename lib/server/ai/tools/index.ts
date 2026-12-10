@@ -22,7 +22,7 @@ import type { AiTool, AnyActionDef } from "./types";
 // order the API sees them in (a stable order keeps the prompt cache warm).
 // The tools READ, but for the proposals (kind "propose"): each prepares an
 // approval card the person taps (lib/server/ai/actions.ts). Who gets which
-// is decided per person by toolsFor: a tool on a screen hidden from them is closed.
+// is decided per person by toolsFor: a tool on a screen hidden from them is closed (its tabs, or its sees).
 
 export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool[] }[] = [
   { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS] },
@@ -50,7 +50,7 @@ export const READ_TOOL_TITLES: Readonly<Record<string, string>> = Object.fromEnt
 
 /** The tools this person's assistant gets, in the fixed order. */
 export function toolsFor(o: { hidden: ReadonlySet<string>; actionsPaused?: boolean }): AiTool[] {
-  return AI_TOOLS.filter((t) => !t.tabs?.some((x) => o.hidden.has(x)) && !(o.actionsPaused && t.kind === "propose"));
+  return AI_TOOLS.filter((t) => !t.tabs?.some((x) => o.hidden.has(x)) && (t.sees?.(o.hidden) ?? true) && !(o.actionsPaused && t.kind === "propose"));
 }
 
 /** The changes the assistant may propose, by tool name — what an approved card runs. */

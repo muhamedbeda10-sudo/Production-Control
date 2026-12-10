@@ -2,10 +2,12 @@
 // (screenLock.ts) pins it like the screens.
 import { shownText } from "./days";
 import { delayedExtras } from "./paperChecks";
-import type { Grid, TrackOutput } from "./engine";
+import type { Cell, Grid, TrackOutput } from "./engine";
+import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 
 /** Each plan's name, as the assistant names it. */
 const PLAN_NAME = { TX: "Transformers", LV: "LV panels (USS / PSS)", MB: "Meter boxes" } as const;
+const PLANS = ["TX", "LV", "MB"] as const;
 
 export const PARTS = ["dashboard", "delayed", "machines", "departments"] as const;
 export type Part = (typeof PARTS)[number];
@@ -23,7 +25,7 @@ export function shownRows(rows: Grid): string[][] {
  *  complete units against the target, then the report day itself (pieces per stage, machines, log, supply, workers). */
 export function dashboardOf(out: TrackOutput) {
   const { day, today } = out.result.dashboard;
-  const lines = (["TX", "LV", "MB"] as const).map((key) => {
+  const lines = PLANS.map((key) => {
     const l = day.lines[key], line = PLAN_NAME[key];
     return l.none ? { line, orders: 0 } : {
       line, plannedUnits: l.req, doneUnits: l.dn, remainingUnits: l.left,
@@ -45,21 +47,89 @@ export function withoutAttendance(rows: Grid): Grid {
   return rows.map((r) => r.slice(0, 13)).filter((r) => r.slice(1).some((c) => c !== "" && c !== null && c !== undefined));
 }
 
+/** Whether the reader sees a line's Plan Tracker (all lines when not given). */
+export type SeesLine = (line: ProductLine) => boolean;
+
+/** A row that lays a list out (section, header, blank, none, totals) rather than one record of it. */
+const LAYOUT = new Set(["S", "H", "E", "N", "T", "Z", "M"]);
+const isRecord = (r: readonly Cell[]) => !LAYOUT.has(String(r[0] ?? "").toUpperCase());
+/** A record whose line cell (at `col`) names a line the reader does not see goes; layout rows and lineless records stay. */
+const onLines = (rows: Grid, col: number, sees: SeesLine): Grid =>
+  rows.filter((r) => { const l = isRecord(r) ? screenLineOf(r[col]) : null; return !l || sees(l); });
+
+const num = (c: Cell | undefined) => (typeof c === "number" ? c : 0);
+const blankZero = (n: number): Cell => n || "";
+
+/** The Delayed MOs on the reader's lines: the list (line cell 3), the TX supplied with no painting record (the
+ *  transformers' alone) and the stages recorded below a later one (line cell 3). */
+function delayedOn(out: TrackOutput, sees: SeesLine) {
+  const p = out.result.papers;
+  const list = onLines(out.dl.rows, 3, sees), n = list.filter(isRecord).length;
+  if (!n && out.dl.n) list.push(["N", "No delayed MOs"]);
+  const extras = [sees("TR") ? p.supplied : [], onLines(p.belowRows, 3, sees)].flatMap((x) => (x.length ? [["E"], ...x] : []));
+  return { count: n, title: `${n} delayed MOs`, rows: [...list, ...extras] };
+}
+
+/** The machine logs on the reader's lines (line cell 2): each stage's machines with their rows on those lines, the
+ *  machine's and the stage's totals and the counts in the titles taken again from what is left. */
+function machinesOn(out: TrackOutput, sees: SeesLine) {
+  const rows: Grid = [], tot = [0, 0], worked = new Set<string>();
+  let sec: { title: string; head: Cell[]; recs: Cell[][] } | null = null;
+  const close = () => {
+    if (!sec?.recs.length) return;
+    const byMachine = new Map<string, Cell[][]>(), sd = [0, 0];
+    for (const r of sec.recs) byMachine.set(String(r[1]), [...(byMachine.get(String(r[1])) ?? []), r]);
+    const body: Grid = [];
+    for (const [m, rs] of byMachine) {
+      const md = [0, 0];
+      rs.forEach((r, j) => { md[0] += num(r[7]); md[1] += num(r[8]); body.push([j === 0 ? "P" : "Q", j === 0 ? m : "", ...r.slice(2)]); });
+      if (rs.length > 1) body.push(["M", "", "", "", "", "", m + "  total", md[0], md[1], md[0] + md[1], ""]);
+      sd[0] += md[0]; sd[1] += md[1]; worked.add(m);
+    }
+    tot[0] += sd[0]; tot[1] += sd[1];
+    const title = sec.title.replace(/^(.*?   ·   )\d+ machines?(   ·   )\d+ pcs/, (_, a: string, b: string) => `${a}${byMachine.size} machine${byMachine.size === 1 ? "" : "s"}${b}${sd[0] + sd[1]} pcs`);
+    const stage = title.split("   ·   ")[0].toLowerCase();
+    rows.push(["S", title], sec.head, ...body, ["Z", "Total " + stage, "", "", "", "", "", sd[0], sd[1], sd[0] + sd[1], ""], ["E"]);
+  };
+  let machine = "";
+  for (const r of out.mc.rows) {
+    const tag = String(r[0] ?? "").toUpperCase();
+    if (tag === "S") { close(); sec = { title: String(r[1]), head: [], recs: [] }; }
+    else if (tag === "H" && sec) sec.head = r;
+    else if ((tag === "P" || tag === "Q") && sec) {
+      if (tag === "P") machine = String(r[1]);
+      const l = screenLineOf(r[2]);
+      if (!l || sees(l)) sec.recs.push([tag, machine, ...r.slice(2, 7), blankZero(num(r[7])), blankZero(num(r[8])), num(r[9]), ""]);
+    }
+  }
+  close();
+  if (!rows.length) rows.push(["N", "No machine output recorded on this date on the lines this account sees"], ["E"]);
+  const title = String(out.mc.top).replace(/^\d+/, String(worked.size)).replace(/Day \d+ pcs/, `Day ${tot[0]} pcs`).replace(/Night \d+ pcs/, `Night ${tot[1]} pcs`);
+  return { title, rows };
+}
+
 /** The parts asked for, in PARTS order. `attendance: false` (Shifts hidden from the reader) leaves the workers out of
- *  the dashboard and the attendance out of the departments' table. */
-export function reportParts(out: TrackOutput, want: ReadonlySet<Part>, { attendance = true }: { attendance?: boolean } = {}): Partial<Record<Part, unknown>> {
+ *  the dashboard and the attendance out of the departments' table; `seesLine` (the reader's Plan Trackers, audit SCR-3)
+ *  keeps the dashboard's lines, the Delayed MOs and the machine logs to the lines the reader sees. */
+export function reportParts(out: TrackOutput, want: ReadonlySet<Part>, { attendance = true, seesLine }: { attendance?: boolean; seesLine?: SeesLine } = {}): Partial<Record<Part, unknown>> {
   const view = (rows: Grid, top: unknown) => ({ title: (typeof top === "string" && top) || undefined, rows: shownRows(rows) });
+  // every line seen: the screens' own rows, as the screen lock pins them
+  const sees = seesLine && !PRODUCT_LINES.every(seesLine) ? seesLine : null;
   const read: Record<Part, () => unknown> = {
     dashboard: () => {
       const d = dashboardOf(out);
-      if (attendance) return d;
+      const lines = sees ? d.lines.filter((_, i) => sees(screenLineOf(PLANS[i])!)) : d.lines;
       const reportDay: Partial<typeof d.reportDay> = { ...d.reportDay };
-      delete reportDay.workersPresent;
-      return { ...d, reportDay };
+      if (!attendance) delete reportDay.workersPresent;
+      return { ...d, lines, reportDay };
     },
     // the Delayed MOs tab + what Paper gaps lists (D208)
-    delayed: () => ({ count: out.dl.n, ...view([...out.dl.rows, ...delayedExtras(out)], out.dl.top) }),
-    machines: () => view(out.mc.rows, out.mc.top),
+    delayed: () => {
+      if (!sees) return { count: out.dl.n, ...view([...out.dl.rows, ...delayedExtras(out)], out.dl.top) };
+      const d = delayedOn(out, sees);
+      return { count: d.count, ...view(d.rows, d.title) };
+    },
+    machines: () => (sees ? ((m) => view(m.rows, m.title))(machinesOn(out, sees)) : view(out.mc.rows, out.mc.top)),
     departments: () => shownRows(attendance ? out.dr.body : withoutAttendance(out.dr.body)),
   };
   return Object.fromEntries(PARTS.filter((p) => want.has(p)).map((p) => [p, read[p]()]));

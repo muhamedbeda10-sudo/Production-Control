@@ -1,8 +1,7 @@
 "use server";
 
-import type { User } from "@prisma/client";
 import { getCurrentUser, hasPerm, hiddenTabsOf, requirePerm } from "@/lib/server/auth";
-import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
+import { seesMaterial } from "@/lib/domain/tabs";
 import { MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM } from "@/lib/domain/permissions";
 import { userMessage } from "@/lib/server/errors";
 import { getMoMaterial, knownMaterialList, setMoMaterial, voidMoMaterialEntry, type MoMaterialFigureBefore, type MoMaterialView } from "@/lib/server/moMaterial";
@@ -15,12 +14,8 @@ import { getMoMaterial, knownMaterialList, setMoMaterial, voidMoMaterialEntry, t
 type Fail = { ok: false; error: string };
 
 /** The material reads follow the screens: an account that sees neither the Material tab nor the Plan
- *  Tracker's 🧱 reads no material here either, as with the search (audit SEC-11). */
+ *  Tracker's 🧱 reads no material here either, as with the search (audit SEC-11; lib/domain/tabs.ts seesMaterial). */
 const NO_MATERIAL = "The material is not opened for this account — ask the owner.";
-function seesMaterial(user: User): boolean {
-  const hidden = hiddenTabsOf(user);
-  return canSeePath(hidden, "/material") || trackerPartsSeen(hidden).material;
-}
 
 const MAX_MOS = 200;
 
@@ -40,7 +35,7 @@ function cleanNames(names: unknown): Record<string, string> {
 export async function materialCodesAction(): Promise<{ ok: true; codes: { code: string; name: string }[] } | Fail> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "Sign in again." };
-  if (!seesMaterial(user)) return { ok: false, error: NO_MATERIAL };
+  if (!seesMaterial(hiddenTabsOf(user))) return { ok: false, error: NO_MATERIAL };
   try {
     return { ok: true, codes: await knownMaterialList() };
   } catch (e) {
@@ -51,7 +46,7 @@ export async function materialCodesAction(): Promise<{ ok: true; codes: { code: 
 export async function moMaterialAction(mos: string[], items: string[]): Promise<{ ok: true; view: MoMaterialView; canEnter: boolean; canRemove: boolean } | Fail> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "Sign in again." };
-  if (!seesMaterial(user)) return { ok: false, error: NO_MATERIAL };
+  if (!seesMaterial(hiddenTabsOf(user))) return { ok: false, error: NO_MATERIAL };
   const list = cleanMos(mos);
   if (!list || !Array.isArray(items) || items.length > 10) return { ok: false, error: "Pick an MO." };
   try {

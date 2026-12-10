@@ -56,6 +56,8 @@ interface ToolBase<I> {
   schema: ObjectSchema;
   /** The screens whose data it reads or changes — hidden ones close it. */
   tabs?: readonly string[];
+  /** Whether the person sees its data where `tabs` cannot say it (one of several screens): false closes it. */
+  sees?(hidden: ReadonlySet<string>): boolean;
   /** In the model's context from the first request — the tools nearly every
    *  question needs. Every other tool waits until the model finds it with the
    *  tool search (lib/server/ai/agent.ts), so its definition costs nothing
