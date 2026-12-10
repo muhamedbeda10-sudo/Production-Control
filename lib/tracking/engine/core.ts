@@ -11,6 +11,7 @@ import { at3, bomKey, moNo, pinSum, setsOf, slotOf, txFinish } from "./stages";
 import { DET_GID, PCS_GID, SRC_GID } from "./report/links";
 import { bandRows, byName, ek, fgBomS, keysOf, onLine, pctTxt, stack } from "./report/format";
 import type { BendFloor, Bucket, OrderStage, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs, LogRow, Sums, CutKey, Cuts, SomeCuts, Trio, Route, MtrReview, SetField, PlanOut, CalcNum, PlanLinks, MonthScope, LineFigures, DashBlock, DashRaw, DashMonth, Dash, DayRaw, McRow, WeekMO, WeekMissing, CutBent } from "./types";
+import { settingsOf } from "./settings";
 import { piecesDone, dayPieces } from "./partPieces";
 import { recordCuts, moAllocation, dayEffects, notPlaced } from "./placement";
 import { openWork } from "./openWork";
@@ -41,20 +42,7 @@ function computeAll(inp: TrackInputs) {
   const lists = listsRows(inp.lists); // the Lists tab's rows (settings), header left out
   // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)
   const I = inputRecords(inp);
-  function listCol(c: 'txPart' | 'lvPart') { const out: Cell[] = []; lists.forEach(function (l) { if (!blank(l[c])) out.push(l[c]); }); return out; }
-  // Lists (LIST_COLS): pieces per unit of a line + part, targets per line, week ends, the weekend day, the MTR part map, the TX and LV/MB parts
-  const perUnit: Record<string, Cell> = {};
-  for (const l of lists) {
-    const J = l.unitLine, K = l.unitPart, L = l.perUnit;
-    if (blank(J) && blank(K)) continue;
-    const key = lc(str(J) + '|' + str(K));
-    if (!(key in perUnit)) perUnit[key] = L;
-  }
-    function target(line: Cell) { const r = lists.find(function (l) { return eq(l.targetLine, line); }); return r ? r.target : null; } // null = not found, '' = blank
-  const weekend = lists.length ? lists[0].weekend : '';
-  const mtrMap: Record<string, Cell> = {}; lists.forEach(function (l) { const z = l.mtrCode; if (!blank(z) && !(lc(z) in mtrMap)) mtrMap[lc(z)] = l.mtrPart; });
-  const txParts: Record<string, 1> = {}, lvParts: Record<string, 1> = {}; listCol('txPart').forEach(function (p) { txParts[lc(p)] = 1; }); listCol('lvPart').forEach(function (p) { lvParts[lc(p)] = 1; });
-
+  const { perUnit, txParts, lvParts, mtrMap, routeOf, target, weekend } = settingsOf({ lists });
   // ---------- plan rows -> orders ----------
   const orders: Order[] = [], orderByKey: Record<string, Order> = {}, newKeys: Record<Line, [number, Cell][]> = { TX: [], MB: [], LV: [] }, fgTab: Record<Line, Record<string, Cell>> = { TX: {}, MB: {}, LV: {} };
   const stageIn = stageRows(inp.calc), usedKeys: Record<string, 1> = {}; stageIn.forEach(function (c) { usedKeys[lc(c.moKey)] = 1; });
@@ -330,16 +318,6 @@ function computeAll(inp: TrackInputs) {
   mtrFill(byAA, mtrPre, 'mtrPreTracking', overPre); mtrFill(byAA, mtrPreM, 'mtrBeforeMonth'); mtrFill(byAA, mtrBefore, 'mtrBeforeDay'); mtrFill(byAA, mtrTo, 'mtrToDay', overTo);
   // supplied since tracking started and needed by no MO of the plan (older over-supply is history, it stays out)
   const mtrOver = Object.keys(overTo).map(function (k) { const p = k.split('|'); return { aa: p[0] + '|' + p[1], bom: p[2], q: overTo[k] - (overPre[k] || 0) }; }).filter(function (x) { return x.q > 0; });
-  // Paper BoM corrections (Lists AJ:AM: Paper BoM, Component, Counted on MO, Decided; Beda's cards 07-12 13:26): what the
-  // papers recorded under a BoM beyond what the MOs of that BoM need belongs to the MO(s) listed there (the paper wrote
-  // the wrong BoM). Only the listed pairs: 'no crossing to another BoM' stays the rule for everything else.
-  const ROUTE: Record<string, Route> = {};
-  for (const l of lists) {
-    const rb = l.routeBom, rm = l.routeMo; if (blank(rb) || blank(rm)) continue;
-    const rk = lc(trimS(str(rb))) + '|' + lc(trimS(str(l.routeFg)));
-    (ROUTE[rk] = ROUTE[rk] || { mo: {}, why: str(l.routeWhy) }).mo[lc(trimS(str(rm)))] = 1;
-  }
-  function routeOf(bk: string, part: Cell): Route | null { return bk ? ROUTE[bk.slice(bk.indexOf('|') + 1) + '|' + lc(str(part))] : null; }
   const spillA: Sums = {};
   Object.keys(byZ).forEach(function (z) {
     const list = byZ[z].slice().sort(function (a, b) { return a.seq - b.seq; });
