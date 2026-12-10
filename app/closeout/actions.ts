@@ -10,6 +10,7 @@ import { CANCEL_NEEDS_NOTE, isCancelledStatus, isDoneStatus } from "@/lib/domain
 import { REASON_NOTES, cancelRefused, noteMoTyped } from "@/lib/server/closeoutNotes";
 import { UserError, userMessage } from "@/lib/server/errors";
 import { addClosingRows } from "@/lib/server/closeout";
+import { PRODUCT_LINES } from "@/lib/domain/lines";
 
 // The Close-out log's writes — a daily log of close attempts. Rows are plain
 // entries: no identity key, because the same ERP MO retried tomorrow is a
@@ -345,7 +346,7 @@ export async function addFromPlanTracker(formData: FormData): Promise<CloseoutAc
   if (!keys.length) return { ok: false, error: "Nothing to add." };
   const lines: string[] = [];
   let by: string | null = null, refused: string | null = null;
-  for (const l of ["TR", "LV"]) {
+  for (const l of PRODUCT_LINES) {
     const g = await requirePerm(linePermKey(l, "closeout"));
     if (g.error) refused = g.error;
     else { lines.push(l); by = g.user?.name ?? by; }

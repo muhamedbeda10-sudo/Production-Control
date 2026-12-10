@@ -5,7 +5,7 @@ import { planWeekMatches } from "./planWeek";
 
 export interface TrackerFilters {
   q?: string; month?: string; status?: string; progress?: string; urgent?: string;
-  product?: string; family?: string; deptStage?: string;
+  product?: string; deptStage?: string;
   /** The plan's week (lib/domain/planWeek.ts): "WEEK 2" takes the orders of week 2 and of a range covering it. */
   week?: string;
 }
@@ -82,7 +82,6 @@ export function filterLvTracker<T extends LvSummaryRow>(rows: readonly T[], f: T
   const status = f.status || "open";
   return rows.filter((r) => {
     if (f.month && !r.months.includes(f.month)) return false;
-    if (f.family && r.family !== (f.family === "PNL" ? "" : f.family)) return false;
     if (needle && !`${r.mo} ${r.bom} ${r.soi ?? ""} ${r.fgCode ?? ""} ${r.secItem ?? ""} ${r.customer ?? ""}`.toUpperCase().includes(needle)) return false;
     if (f.product && r.product !== f.product) return false;
     if (f.week && !planWeekMatches(r.planWeek, f.week)) return false;

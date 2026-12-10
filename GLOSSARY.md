@@ -11,6 +11,11 @@ One of the three product lines: transformers (**TR**), the LV panels USS and PSS
 _Avoid_: TX in prose (the code's name for TR), product family
 _Arabic_: الخط
 
+**Shop**:
+One of the plant's two floors: the transformers' shop and the box shop, which makes the **LV** panels and the **MB** meter boxes on one punching, bending and painting floor. Attendance, capacity and machines are kept per shop; the box shop is written LV.
+_Avoid_: line (for the shop), department
+_Arabic_: الورشة
+
 **Meter box (MB)**:
 The **MB** line's product, tracked part by part (Body, Bottom, doors, Glass, Aluminum).
 _Avoid_: SMB / DMB in prose (they are its models)

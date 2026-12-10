@@ -2,7 +2,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
-import { importWeeklyPlan, type ImportResult } from "@/lib/server/import";
+import { importWeeklyPlan, type ImportBy, type ImportResult } from "@/lib/server/import";
 import { parseWeeklyPlan } from "@/lib/domain/importPlan";
 import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
 import type { PlanImportContext, PlanImportParams, SheetDigestIn } from "@/lib/domain/planImport";
@@ -55,13 +55,14 @@ export async function planImportContext(now = new Date()): Promise<PlanImportCon
 
 export type PlanImportOutcome = { kind: "weekly"; result: ImportResult };
 
-const SCREENS = ["/orders", "/tracker", "/trace", "/"];
+const SCREENS = ["/orders", "/tracker", "/trace", "/capacity", "/dashboard", "/"];
 
-/** Run the weekly import — a dry run when `preview` — through the app's own importer. A real one refreshes the screens. */
-export async function runPlanImport(buffer: ArrayBuffer, p: PlanImportParams, o: { preview: boolean }): Promise<PlanImportOutcome> {
+/** Run the weekly import — a dry run when `preview` — through the app's own importer. A real one (who, and the file's
+ *  name, in `o.by`) also writes the engine's rows of that week (ADR 0029) and refreshes the screens. */
+export async function runPlanImport(buffer: ArrayBuffer, p: PlanImportParams, o: { preview: boolean; by?: ImportBy }): Promise<PlanImportOutcome> {
   const start = parseISODate(p.startDate);
   if (!start) return { kind: "weekly", result: { ok: false, error: "The plan's first day is not a real date." } };
-  const result = await importWeeklyPlan(buffer, p.planNo, start, p.sheet, o.preview);
+  const result = await importWeeklyPlan(buffer, p.planNo, start, p.sheet, o.preview, o.by);
   if (result.ok && !o.preview) {
     for (const s of SCREENS) revalidatePath(s);
   }

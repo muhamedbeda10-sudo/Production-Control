@@ -8,6 +8,7 @@ import type { CapItemIn, OrderState, SimInput, WhatIfOrder } from "@/lib/domain/
 import type { SimView } from "@/lib/server/capacity";
 import { deleteScenario, readScenario, readSimulation, saveScenario } from "./actions";
 import { ResourceRow, fmt, lineName, pct, useCapWrite, type Msg } from "./parts";
+import { LINE_LABEL } from "@/lib/domain/lines";
 
 // Load orders: the open orders (and what-if orders) on the plant from a day
 // for N working days, before they are promised — each one's finish day
@@ -32,6 +33,7 @@ const STATE_PILL: Record<OrderState, [string, string]> = {
 interface Form {
   tr: boolean;
   lv: boolean;
+  mb: boolean;
   planWeek: string;
   urgentOnly: boolean;
   mos: string;
@@ -43,7 +45,7 @@ interface Form {
 
 function toInput(f: Form) {
   return {
-    lines: [...(f.tr ? ["TR"] : []), ...(f.lv ? ["LV"] : [])],
+    lines: [...(f.tr ? ["TR"] : []), ...(f.lv ? ["LV"] : []), ...(f.mb ? ["MB"] : [])],
     planWeek: f.planWeek,
     urgentOnly: f.urgentOnly,
     mos: f.mos.split(/[\s,;]+/).filter(Boolean),
@@ -61,6 +63,7 @@ function fromInput(i: Partial<SimInput>, today: string): Form {
   return {
     tr: i.lines?.includes("TR") ?? true,
     lv: i.lines?.includes("LV") ?? true,
+    mb: i.lines?.includes("MB") ?? true,
     planWeek: (i.planWeek ?? "").replace(/^WEEK /, ""),
     urgentOnly: !!i.urgentOnly,
     mos: (i.mos ?? []).join(" "),
@@ -116,12 +119,13 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
 
   return (
     <div className="space-y-3">
-      <SectionCard icon={ListOrdered} title="What to load" description="The Plan Tracker's open orders, both lines, the urgent first, then the plan's order — each stage loads what the Plan Tracker shows still to do — and what-if orders to test a promise. Nothing is changed.">
+      <SectionCard icon={ListOrdered} title="What to load" description="The Plan Tracker's open orders of the lines picked, the urgent first, then the plan's order — each stage loads what the Plan Tracker shows still to do — and what-if orders to test a promise. Nothing is changed.">
         <div className="flex flex-wrap items-end gap-3">
           <fieldset className="flex items-center gap-3">
             <legend className="sr-only">Lines</legend>
-            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.tr} onChange={(e) => set({ tr: e.target.checked })} /> {lineName("TR")}</label>
-            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.lv} onChange={(e) => set({ lv: e.target.checked })} /> {lineName("LV")}</label>
+            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.tr} onChange={(e) => set({ tr: e.target.checked })} /> {LINE_LABEL.TR}</label>
+            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.lv} onChange={(e) => set({ lv: e.target.checked })} /> {LINE_LABEL.LV}</label>
+            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.mb} onChange={(e) => set({ mb: e.target.checked })} /> {LINE_LABEL.MB}</label>
           </fieldset>
           <Field label="Start"><input type="date" className="px-2 py-1 text-sm" value={form.startISO} onChange={(e) => set({ startISO: e.target.value })} /></Field>
           <Field label="Working days" hint="Fridays are off"><input type="text" className="w-16 px-2 py-1 text-sm" inputMode="numeric" value={form.days} onChange={(e) => set({ days: e.target.value })} /></Field>
