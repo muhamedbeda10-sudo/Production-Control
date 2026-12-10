@@ -71,7 +71,7 @@ function RowFields({
     <>
       {!shared && (
         <Field hint="Date of the close attempt" label="Date" className="w-[8.5rem]">
-          <DateInput name="date" aria-label="Date" defaultValue={e?.dateISO ?? singleDayOf(day) ?? today} required disabled={disabled} className={`${F} ltr tabnum w-full`} />
+          <DateInput name="date" aria-label="Date" defaultValue={e?.dateISO ?? singleDayOf(day) ?? today} required disabled={disabled} className="px-2 ltr tabnum" />
         </Field>
       )}
       <Field hint="SOI#" label="SOI#" className="w-28">
@@ -96,7 +96,7 @@ function RowFields({
         </Field>
       )}
       <Field hint="Status" label="Status" className="w-40">
-        <Select name="status" aria-label="Status" defaultValue={e?.status ?? "MO to be close"} disabled={disabled} className={`${F} w-full`}>
+        <Select name="status" aria-label="Status" defaultValue={e?.status ?? "MO to be close"} disabled={disabled} className="px-2">
           {statusOptions(e?.status).map((s) => {
             // cancelled only with a reason: a new row has none, an open one needs a note first
             const locked = isCancelledStatus(s) && cancelLocked(e?.status, reasonNotes(e?.notes ?? []).length);

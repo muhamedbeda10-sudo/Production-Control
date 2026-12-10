@@ -57,7 +57,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     return (
       <>
         <PageHead title="Dashboard" />
-        <TableEmpty framed title="No production data yet" hint="The sheet's last state could not be loaded." />
+        <TableEmpty framed title="No production data yet" hint="The recorded production and the plans could not be loaded." />
       </>
     );
   }
