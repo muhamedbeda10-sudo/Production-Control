@@ -153,9 +153,31 @@ describe("the text dates of a sync (Beda 10-12, option 2)", () => {
     expect(mtrDates(read([line(day("2025-11-03"), 1, "A"), line("18-12-2026", 1, "C")]), DEC_10 + 1).counts.textDatesConverted).toBe(1);
   });
 
-  it("has no earliest date when the sheet has no date serial at all: the text dates up to today + 7 are taken", () => {
+  it("takes 2020-01-01 as the earliest date when the sheet has no date serial in range", () => {
     const d = mtrDates(read([line("17-11-2025", 1, "A"), line("01-01-2001", 1, "B"), line("23-12-2030", 1, "C")]), DEC_10);
-    expect(d.counts).toEqual({ textDates: 3, textDatesConverted: 2, datesCorrected: 0, datesSkipped: 1 });
+    expect(d.counts).toEqual({ textDates: 3, textDatesConverted: 1, datesCorrected: 0, datesSkipped: 2 });
+    expect(d.skipped[0].why).toMatch(/^2001-01-01 is before 2020-01-01;/);
+  });
+
+  // Codex's review 10-12: a number in column A was taken as a day, whatever it was
+  it("calls a number date out of range a typo too, set right by the same rule (20261210 typed for 10-12-2026)", () => {
+    const d = mtrDates(read([line(day("2026-12-09"), 1, "M"), line(20261210, 1, "M")]), DEC_10);
+    expect(d.read.rows[1]).toEqual(line(day("2026-12-09"), 1, "M"));
+    expect(d.corrected).toEqual([{ row: 4, mtr: "M", text: "20261210", used: "2026-12-09", why: "20261210 is after 2026-12-17; the other lines of M are dated 2026-12-09" }]);
+    expect(d.counts).toEqual({ textDates: 0, textDatesConverted: 0, datesCorrected: 1, datesSkipped: 0 });
+  });
+
+  it("leaves a number date out of range out when nothing settles it (as text: no day, counted by the guard)", () => {
+    const d = mtrDates(read([line(day("2025-12-22"), 1, "A"), line(20261210, 1, "M"), line(3, 1, "N"), line(day("2025-12-24"), 1, "B")]), DEC_10);
+    expect(d.read.rows.map((r) => r[0])).toEqual([day("2025-12-22"), "20261210", "3", day("2025-12-24")]);
+    expect(d.skipped.map((x) => [x.row, x.text, x.why.split(";")[0]])).toEqual([[4, "20261210", "20261210 is after 2026-12-17"], [5, "3", "3 is before 2025-12-22, the sheet's first date"]]);
+    expect(d.counts).toEqual({ textDates: 0, textDatesConverted: 0, datesCorrected: 0, datesSkipped: 2 });
+    expect(mtrRefusal(d.read, 0)?.reason).toBe("dates-unreadable"); // 2 of 4 left with no date
+  });
+
+  it("never takes a number out of range as the sheet's earliest date (a text date is judged against the real ones)", () => {
+    const d = mtrDates(read([line(5, 1, "A"), line(day("2025-11-03"), 1, "B"), line("03-11-2019", 1, "C")]), DEC_10);
+    expect(d.skipped.find((x) => x.mtr === "C")?.why).toMatch(/^2019-11-03 is before 2025-11-03, the sheet's first date/);
   });
 
   it("leaves a blank or unreadable date out, as before", () => {
@@ -167,7 +189,8 @@ describe("the text dates of a sync (Beda 10-12, option 2)", () => {
 
   it("never fails on a column A of numbers no day can be (the header guard refuses such a sheet)", () => {
     const d = mtrDates(read([line(1e15, 1, "A"), line("17-11-2025", 1, "B")]), DEC_10);
-    expect(d.skipped[0].why).toMatch(/^2025-11-17 is before 1000000000000000, the sheet's first date/);
+    expect(d.skipped).toEqual([{ row: 3, mtr: "A", text: "1000000000000000", used: null, why: expect.stringMatching(/^1000000000000000 is after 2026-12-17;/) }]);
+    expect(d.counts.textDatesConverted).toBe(1);
   });
 
   it("leaves the rows dated as serials as they are", () => {
@@ -346,5 +369,40 @@ describe("what a run does to the stored rows", () => {
     const p = mtrPlan(held([d1, d2, d3], 10), [d1, d2b, d3]);
     expect(p.update).toEqual([{ rowNo: 11, cells: d2b }]);
     expect(p.counts).toMatchObject({ added: 0, changed: 1, missing: 0 });
+  });
+
+  // Codex's review 10-12 (HIGH): by place, the sheet's one row of a key overwrote the first stored row of it, not its own
+  it("a row dropped beside a corrected one of its key: the corrected row updated, the dropped one kept (35, not 45)", () => {
+    const others = Array.from({ length: 98 }, (_, i) => line(46300 + i, 1, `O-${i}`));
+    const ten = line(46364, 10, "M-1"), twenty = line(46365, 20, "M-1"), corrected = line(46365, 25, "M-1");
+    const stored = held([...others.slice(0, 50), ten, twenty, ...others.slice(50)]);
+    const p = mtrPlan(stored, [...others.slice(0, 50), corrected, ...others.slice(50)]); // 99 of 100: the guard lets it through
+    expect(p.update).toEqual([{ rowNo: 51, cells: corrected }]);
+    expect(p.insert).toEqual([]);
+    expect(p.details.missing).toEqual([{ rowNo: 50, key: "M-1 | S01408-1 | 12006E18M15 | Tank | FB-022 #1" }]);
+    const after = stored.map((r) => p.update.find((u) => u.rowNo === r.rowNo)?.cells ?? r.cells).filter((c) => c[6] === "M-1");
+    expect(after.reduce((s, c) => s + (c[7] as number), 0)).toBe(35); // 25 + the 10 kept
+  });
+
+  it("overwrites no stored row on a guess: one row read for two stored ones that it matches alike is new, both kept", () => {
+    const p = mtrPlan(held([line(46364, 10, "M-1"), line(46364, 20, "M-1")]), [line(46364, 25, "M-1")]);
+    expect(p.update).toEqual([]);
+    expect(p.insert).toEqual([line(46364, 25, "M-1")]);
+    expect(p.counts).toMatchObject({ added: 1, changed: 0, missing: 2 });
+  });
+
+  it("compares no huge key cell by cell: in order when as many rows are read, else none overwritten", () => {
+    const many = (n: number, qty: number) => Array.from({ length: n }, (_, i) => line(46000 + i, qty, ""));
+    const t0 = Date.now();
+    expect(mtrPlan(held(many(3000, 1)), many(3000, 2)).counts).toMatchObject({ changed: 3000, added: 0, missing: 0 });
+    expect(mtrPlan(held(many(3000, 1)), many(2999, 2)).counts).toMatchObject({ changed: 0, added: 2999, missing: 3000 });
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+
+  it("pairs a row with the stored row it is closest to, not by place, when its key gained a row", () => {
+    const d1 = line(46364, 7, "M-1"), late = line(46370, 2, "M-1"), d1b = line(46364, 8, "M-1");
+    const p = mtrPlan(held([d1], 10), [late, d1b]);
+    expect(p.update).toEqual([{ rowNo: 10, cells: d1b }]);
+    expect(p.insert).toEqual([late]);
   });
 });

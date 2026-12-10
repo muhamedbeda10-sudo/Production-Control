@@ -31,6 +31,8 @@ const PLANNING_SHEET = process.env.PLANNING_SHEET_ID ?? "19lcGOLgDNhf7TnLhKJZJ-W
 const CHUNK = 1000;
 /** One write into the tracking inputs at a time (papers, typed attendance, plan uploads): they take row numbers. */
 const TRACK_LOCK = 7381001;
+/** One MTR sync at a time, from before the sheet is read to the write (a second one meanwhile: 409 busy). */
+const MTR_SYNC_LOCK = 7381002;
 
 /** Replaces the inputs in force with these, in one transaction. The rows recorded in the app after the sheet's rows
  *  (APP_ROW0 on: papers, typed attendance) stay, so the sheet's row numbers are its own; app rows among the sheet's
@@ -39,6 +41,9 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
   const { meta, rows } = toRows(inp);
   let appRows = 0;
   await prisma.$transaction(async (tx) => {
+    // the same lock as a paper's Confirm and the MTR sync (Codex's review 10-12): neither writes into rows being replaced.
+    // Its callers (the first start's seed, the tracking:sync script) hold no lock: none waits on another here.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     // the sheet's rows, and app rows placed among them (a plan upload's orders): the new rows take those numbers
     await tx.trackRow.deleteMany({ where: { OR: [{ origin: "sheet" }, { rowNo: { lt: APP_ROW0 } }] } });
     appRows = await tx.trackRow.count({ where: { origin: "app" } });
@@ -47,7 +52,7 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
     }
     const m = { rd: meta.rd === "" ? null : meta.rd, shift: meta.shift, mtrError: meta.mtrError, source, rows: rows.length + appRows, engineVer: ENG.VER, importedAt: new Date(), importedBy: by };
     await tx.trackMeta.upsert({ where: { id: 1 }, create: { id: 1, ...m }, update: m });
-  }, { timeout: 120_000 });
+  }, { timeout: 120_000, maxWait: 30_000 }); // may wait behind a paper's Confirm on the lock
   inputsChanged();
   return { rows: rows.length, appRows };
 }
@@ -56,19 +61,29 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
  *  whether anything was written. */
 interface MtrSyncResult extends MtrCounts { written: boolean; details: MtrDetails }
 
-/** The MTR rows read, taken into the 'mtr' rows from the sheet (origin "sheet") by key (mtrSync.ts mtrPlan), in one
- *  transaction under the inputs' lock: a new key is inserted after the last MTR row, a key whose cells differ is updated
- *  in place (its rowNo kept), a stored key the sheet no longer has is kept and counted as missing, never deleted. No
- *  other tab and no app row is touched. Column A's text dates are made day serials first (mtrDates: a typo set right
- *  only when unambiguous, else left out as before). Refused (MtrSyncRefused, nothing written) by the guards. Nothing new = nothing
- *  written at all; otherwise TrackMeta moves (importedAt, rows, importedBy, mtrError cleared; rd, shift and source as
- *  they were) and the cache is dropped and loaded again at once (inputsChanged, as every write of the inputs). */
-export async function saveMtrRows(sheet: MtrRead, now = new Date()): Promise<MtrSyncResult> {
-  const dated = mtrDates(sheet, serialOf(factoryDayISO(now))!), read = dated.read;
+/** The MTR rows read (`sheet`, or read here: the read function), taken into the 'mtr' rows from the sheet (origin
+ *  "sheet") by key (mtrSync.ts mtrPlan), in one transaction. It takes the sync's lock before the rows are read (another
+ *  sync meanwhile: refused, 409 busy), then the inputs' lock to write; rows read (`readAt`) before those of the last
+ *  run that wrote (TrackMeta.mtrReadAt) are refused (409 stale), so an older read never overwrites a newer one (Codex's
+ *  review 10-12). A new key is inserted after the last MTR row, a key whose cells differ is updated in place (its rowNo
+ *  kept), a stored key the sheet no longer has is kept and counted as missing, never deleted. No other tab and no app
+ *  row is touched. Column A is made day serials first (mtrDates: text dates read, a typo, text or number, set right
+ *  only when unambiguous, else left out as before). Refused (MtrSyncRefused, nothing written) by the guards. Nothing
+ *  new = nothing written at all; otherwise TrackMeta moves (importedAt, rows, importedBy, mtrReadAt = readAt, mtrError
+ *  cleared; rd, shift and source as they were) and the cache is dropped and loaded again at once (inputsChanged, as
+ *  every write of the inputs). */
+export async function saveMtrRows(sheet: MtrRead | (() => Promise<MtrRead>), now = new Date(), readAt = now): Promise<MtrSyncResult> {
   const res = await prisma.$transaction(async (tx) => {
+    const [lock] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT pg_try_advisory_xact_lock(${MTR_SYNC_LOCK}) AS ok`;
+    if (!lock?.ok) throw new MtrSyncRefused("An MTR sync is already running: this one stopped (the next one takes the sheet).", 409, "busy");
+    // the sheet read under the sync's lock, not the inputs' (a paper's Confirm is not kept waiting on Google)
+    const dated = mtrDates(typeof sheet === "function" ? await sheet() : sheet, serialOf(factoryDayISO(now))!), read = dated.read;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`; // the same lock as a paper's Confirm
-    const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { mtrError: true } });
+    const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { mtrError: true, mtrReadAt: true } });
     if (!meta) throw new MtrSyncRefused("The app has no tracking inputs yet: nothing to add the MTR rows to.", 409, "no-inputs");
+    if (meta.mtrReadAt && readAt < meta.mtrReadAt) {
+      throw new MtrSyncRefused(`These rows were read at ${readAt.toISOString()}, before the last run that wrote (its rows read at ${meta.mtrReadAt.toISOString()}): not taken.`, 409, "stale");
+    }
     const held = await tx.trackRow.findMany({ where: { tab: "mtr", origin: "sheet" }, select: { rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
     const plan = mtrPlan(held as { rowNo: number; cells: Cell[] }[], read.rows);
     const seen = { ...plan.counts, ...dated.counts, added: undefined, changed: undefined }; // a refused run: nothing added or changed
@@ -91,9 +106,9 @@ export async function saveMtrRows(sheet: MtrRead, now = new Date()): Promise<Mtr
       }
     }
     const by = `mtr sync ${factoryDayISO(now)} ${factoryClockHHMM(now)}`;
-    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, importedBy: by, mtrError: false, rows: { increment: plan.insert.length } } });
+    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, importedBy: by, mtrError: false, mtrReadAt: readAt, rows: { increment: plan.insert.length } } });
     return { ...result, written: true };
-  }, { timeout: 120_000, maxWait: 30_000 }); // may wait behind a paper's Confirm on the lock
+  }, { timeout: 120_000, maxWait: 30_000 }); // the sheet read, and may wait behind a paper's Confirm on the lock
   if (res.written) inputsChanged();
   return res;
 }

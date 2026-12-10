@@ -2351,6 +2351,7 @@ model TrackMeta {
   engineVer  String // the engine VER the inputs were taken under
   importedAt DateTime @default(now())
   importedBy String?
+  mtrReadAt  DateTime? // when the rows of the last MTR sync that wrote were read: an older read is refused (409 stale)
 }
 
 // One call of the hourly MTR sync (POST /api/tracking/mtr-sync, n8n), whatever came of it: kept so a refused or failed

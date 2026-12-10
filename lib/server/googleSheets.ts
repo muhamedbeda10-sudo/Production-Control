@@ -20,9 +20,15 @@ function saKey(): SaKey {
   const raw = process.env.GOOGLE_SA_KEY;
   if (!raw) throw new SheetReadError("GOOGLE_SA_KEY is not set: the app cannot read Google Sheets.", 0);
   const text = raw.trim().startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8");
-  const k = JSON.parse(text) as SaKey;
-  if (!k.client_email || !k.private_key) throw new SheetReadError("GOOGLE_SA_KEY is not a service-account key.", 0);
-  return k;
+  let k: Partial<SaKey> | null;
+  try {
+    k = JSON.parse(text) as Partial<SaKey> | null;
+  } catch {
+    // never the parser's own message: it quotes the text, the key (Codex's review 10-12)
+    throw new SheetReadError("GOOGLE_SA_KEY is not valid JSON: the app cannot read Google Sheets.", 0);
+  }
+  if (!k?.client_email || !k.private_key) throw new SheetReadError("GOOGLE_SA_KEY is not a service-account key.", 0);
+  return k as SaKey;
 }
 
 /** The service account's e-mail address (not a secret: a sheet is shared with it), null when there is no usable key. */
@@ -39,7 +45,12 @@ export async function accessToken(): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
   const head = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iss: k.client_email, scope: "https://www.googleapis.com/auth/spreadsheets.readonly", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;
-  const sig = createSign("RSA-SHA256").update(head).sign(k.private_key, "base64url");
+  let sig: string;
+  try {
+    sig = createSign("RSA-SHA256").update(head).sign(k.private_key, "base64url");
+  } catch {
+    throw new SheetReadError("GOOGLE_SA_KEY's private key cannot sign: the app cannot read Google Sheets.", 0);
+  }
   const r = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },

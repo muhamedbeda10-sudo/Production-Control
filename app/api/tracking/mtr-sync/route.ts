@@ -1,7 +1,7 @@
 import { SheetReadError, serviceAccountEmail } from "@/lib/server/googleSheets";
 import { bearerOk, envSecret } from "@/lib/server/scheduler";
 import { logMtrRun, mtrSyncRuns, readMtrSheet, saveMtrRows, type MtrRunEntry } from "@/lib/server/tracking";
-import { MTR_SHEET, MtrSyncRefused, mtrFromBody, type MtrRead } from "@/lib/tracking/mtrSync";
+import { MTR_SHEET, MtrSyncRefused, mtrFromBody, mtrReadAtOf } from "@/lib/tracking/mtrSync";
 
 // The hourly MTR sync (Beda 10-12): n8n calls this every hour with MTR_SYNC_TOKEN ("Authorization: Bearer …"); no
 // sign-in (proxy.ts lets it through). POST with no body: the app reads the MTR sheet itself (its Google service
@@ -25,7 +25,15 @@ function denied(request: Request): Response | null {
   return null;
 }
 
-/** A run that did not write: its HTTP status, its log's result and message, and what else the answer says. */
+/** An unexpected error's kind (its class and code), never its text: that may hold what it was given, a key or a token
+ *  (Codex's review 10-12). */
+const kindOf = (e: unknown) => {
+  const code = (e as { code?: unknown } | null)?.code;
+  return `${e instanceof Error ? e.name : typeof e}${typeof code === "string" || typeof code === "number" ? ` ${code}` : ""}`;
+};
+
+/** A run that did not write: its HTTP status, its log's result and message, and what else the answer says. Only the
+ *  app's own messages are kept and logged (a refusal's, a SheetReadError's: Google's status and a fixed reason). */
 function failed(e: unknown): { status: number; result: string; message: string; extra?: Record<string, unknown> } {
   if (e instanceof MtrSyncRefused) {
     console.warn(`mtr sync refused (${e.reason}): ${e.message}`);
@@ -39,8 +47,9 @@ function failed(e: unknown): { status: number; result: string; message: string; 
     const message = `The app's Google service account cannot read the MTR sheet '${MTR_SHEET.name}' (Google answered ${e.status}): share the sheet with ${email} (Viewer), or send the rows in the body.`;
     return { status, result: "error", message, extra: { serviceAccount: email } };
   }
-  console.error("mtr sync failed", e);
-  return { status: 500, result: "error", message: e instanceof Error ? e.message : String(e) };
+  // the stack's frames only: its first lines are the error's text, over several lines at times (Prisma's)
+  console.error(`mtr sync failed: ${kindOf(e)}`, e instanceof Error ? (e.stack ?? "").split("\n").filter((l) => /^\s+at /.test(l)).join("\n") : "");
+  return { status: 500, result: "error", message: `${kindOf(e)} (see the server's logs)` };
 }
 
 export async function POST(request: Request) {
@@ -64,9 +73,10 @@ export async function POST(request: Request) {
     }
     // no body (or {}): the app reads the sheet itself
     if (body === null || (typeof body === "object" && !Array.isArray(body) && Object.keys(body).length === 0)) source = "sheet";
-    const read: MtrRead = source === "sheet" ? await readMtrSheet() : mtrFromBody(body);
+    // the sheet is read under the sync's lock (saveMtrRows), from now on; n8n's rows when it says it read them (readAt)
+    const now = new Date(), readAt = source === "sheet" ? now : mtrReadAtOf(body, now);
     // written: the tracking cache was dropped and is being loaded again (saveMtrRows → inputsChanged → warmTracking)
-    const r = await saveMtrRows(read);
+    const r = await saveMtrRows(source === "sheet" ? readMtrSheet : mtrFromBody(body), now, readAt);
     entry = { source, result: r.written ? "ok" : "unchanged", tookMs: took(), ...r };
     console.log(`mtr sync (${source}): ${entry.result}; ${r.read} rows read, ${r.stored} stored; ${r.added} added, ${r.changed} changed, ${r.missing} missing from the sheet; text dates ${r.textDates}: ${r.textDatesConverted} read, ${r.datesCorrected} corrected, ${r.datesSkipped} left out (${entry.tookMs} ms)`);
     res = answer({ ok: true, ...entry });
