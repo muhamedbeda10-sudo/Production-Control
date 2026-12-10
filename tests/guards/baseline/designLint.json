@@ -12,7 +12,6 @@
     "app/admin/workers/WorkersManager.tsx": 2,
     "app/capacity/SimulationPanel.tsx": 1,
     "components/AuditTrail.tsx": 2,
-    "components/BomPrepPopup.tsx": 1,
     "components/DateSlicer.tsx": 1,
     "components/PlanImport.tsx": 1,
     "components/report/ReportIntake.tsx": 2
@@ -20,7 +19,6 @@
   "native-select": {
     "app/capacity/SetupPanel.tsx": 4,
     "app/capacity/SimulationPanel.tsx": 2,
-    "components/MoMaterialPopup.tsx": 1,
     "components/PlanImport.tsx": 1,
     "components/report/PlanUpload.tsx": 1,
     "components/report/ReportIntake.tsx": 4
@@ -48,27 +46,21 @@
     "components/ContextMenu.tsx": 1,
     "components/DateSlicer.tsx": 2,
     "components/InboxView.tsx": 1,
-    "components/LvTraceView.tsx": 1,
     "components/primitives.tsx": 1,
     "components/ProgressRing.tsx": 4,
-    "components/report/ReportIntake.tsx": 2,
-    "components/TraceMaterial.tsx": 1,
-    "components/TraceView.tsx": 11
+    "components/report/ReportIntake.tsx": 2
   },
   "unframed-table": {
     "app/capacity/CapacityScreen.tsx": 1,
     "app/capacity/SetupPanel.tsx": 1,
     "app/capacity/SimulationPanel.tsx": 1,
-    "app/cutplan/MachinePlan.tsx": 2,
     "components/AiChartForms.tsx": 1,
     "components/AiMarkdown.tsx": 1,
     "components/AttendanceTyping.tsx": 1,
-    "components/BomPrepPopup.tsx": 1,
     "components/ClosingWaits.tsx": 1,
     "components/EngineAttendance.tsx": 1,
     "components/NoProductionTicks.tsx": 1,
     "components/report/PlanUpload.tsx": 2,
-    "components/report/ReportIntake.tsx": 2,
-    "components/RowMaterialQty.tsx": 1
+    "components/report/ReportIntake.tsx": 2
   }
 }

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PencilRuler } from "lucide-react";
 import { Modal, ModalSection } from "@/components/Modal";
+import { DateInput, Input } from "@/components/primitives";
+import { TableFrame } from "@/components/DataTable";
 import { bomPrepHistoryAction, setBomPrepAction } from "@/app/tracker/prepActions";
 import { BOM_PREP_STATES, BOM_PREP_TAG, BOM_PREP_WORDS, NOTE_MAX, prepStepWords, type BomPrepEventView, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
 import { factoryDayISO } from "@/lib/domain/dates";
@@ -135,11 +137,11 @@ export function BomPrepModal({ line, bom, readOnly = false, onClose }: { line: P
                 <div className="flex flex-wrap items-end gap-3">
                   <label className="flex flex-col gap-1 text-xs font-semibold">
                     Ready on
-                    <input type="date" className="ctl" value={dateISO} max={todayISO} onChange={(e) => setDateISO(e.target.value)} disabled={pending || state === "none"} required />
+                    <DateInput compact value={dateISO} max={todayISO} onChange={(e) => setDateISO(e.target.value)} disabled={pending || state === "none"} required />
                   </label>
                   <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold">
                     Note (optional)
-                    <input type="text" className="ctl w-full" value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} disabled={pending} placeholder="e.g. revision B, nesting for 3 mm only" />
+                    <Input compact className="w-full" value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} disabled={pending} placeholder="e.g. revision B, nesting for 3 mm only" />
                   </label>
                 </div>
                 {state !== "" && same && now !== "none" && <p className="text-xs text-muted">Already “{BOM_PREP_WORDS[now]}” — saving it again corrects the day it was ready.</p>}
@@ -155,7 +157,7 @@ export function BomPrepModal({ line, bom, readOnly = false, onClose }: { line: P
 
           <ModalSection title="History" hint={data.history.length ? `${data.history.length} mark${data.history.length === 1 ? "" : "s"}, the newest first` : undefined}>
             {data.history.length === 0 ? <p className="text-sm text-muted">Not marked yet.</p> : (
-              <div className="overflow-x-auto">
+              <TableFrame>
                 <table className="w-full border-collapse text-sm">
                   <thead>
                     <tr className="text-left text-xs text-muted">
@@ -181,7 +183,7 @@ export function BomPrepModal({ line, bom, readOnly = false, onClose }: { line: P
                     })}
                   </tbody>
                 </table>
-              </div>
+              </TableFrame>
             )}
           </ModalSection>
         </div>
