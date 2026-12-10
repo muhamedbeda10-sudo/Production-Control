@@ -8,8 +8,9 @@ import { ACCESS_AREAS, AREA_PERM_KEYS, accessItemHint, areaCount, rightsHeld, un
 import { createUser, updateUserPerms, setUserActive, resetUserPassword, deleteUser } from "./actions";
 import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
-import { Note } from "@/components/primitives";
+import { IconButton, Input, Note, Select } from "@/components/primitives";
 import { SheetButton, TableFrame, useSheet } from "@/components/DataTable";
+import { useConfirm } from "@/components/dialogs";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { Avatar } from "@/components/UserMenu";
 import { usdText } from "@/lib/domain/ai";
@@ -37,7 +38,6 @@ interface Row {
   ai: { enabled: boolean; monthlyUsd: number; spent: number };
 }
 
-const inputCls = "px-2.5 py-1.5 text-sm font-semibold w-full";
 
 /** One account's ticks while the form is open. */
 interface Access {
@@ -195,15 +195,15 @@ function AccessFields({ initial, others, owner, ai, admin: adminDefault = false 
             {others.length > 0 && (
               <label className="block text-sm flex-1 min-w-52 max-w-xs">
                 <span className="field-label">Copy from</span>
-                <select
+                <Select
                   value=""
-                  className={inputCls}
+
                   title="Start from another account's rights and screens — then tick what differs. Nothing is linked: a later change to that account does not follow here."
                   onChange={(e) => { if (e.currentTarget.value) copyFrom(Number(e.currentTarget.value)); }}
                 >
                   <option value="">Another account&apos;s rights and screens…</option>
                   {others.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                </select>
+                </Select>
               </label>
             )}
           </>
@@ -284,6 +284,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
   const pw = useAction();
   const act = useAction();
   const del = useAction();
+  const [confirm, confirmDialog] = useConfirm();
   const hidden = hiddenOf(user);
   const me = user.id === myId;
   const rights = rightsOf(user);
@@ -294,8 +295,14 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
     fd.set("active", user.active ? "false" : "true");
     act.run(setUserActive, fd, user.active ? "Deactivated." : "Reactivated.");
   };
-  const remove = () => {
-    if (!confirm(`Delete ${user.name} (${user.email}) permanently? They are signed out immediately; their settings and assistant conversations go with the account, and it cannot be recovered. An account with assistant changes behind it is refused — deactivate it instead.`)) return;
+  const remove = async () => {
+    if (!(await confirm({
+      title: `Delete ${user.name} permanently?`,
+      body: "They are signed out at once; their settings and assistant conversations go with the account, and it cannot be recovered. An account with assistant changes behind it is refused: deactivate it instead.",
+      items: [user.email],
+      confirmLabel: "Delete account",
+      danger: true,
+    }))) return;
     const fd = new FormData();
     fd.set("id", String(user.id));
     del.run(deleteUser, fd, "Account deleted.");
@@ -359,10 +366,9 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
               </button>
             )}
             {!me && (
-              <button type="button" className="icon-btn icon-btn-md icon-btn-danger" disabled={del.pending} onClick={remove} title="Delete the account" aria-label={`Delete ${user.name}`}>
-                <Trash2 size={16} />
-              </button>
+              <IconButton icon={Trash2} label={`Delete ${user.name}`} size="md" danger disabled={del.pending} onClick={remove} />
             )}
+            {confirmDialog}
           </div>
         </td>
       </tr>
@@ -378,7 +384,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
           >
             <input type="hidden" name="id" value={user.id} />
             <ModalSection title="New password">
-            <input name="password" type="text" required minLength={8} placeholder="New password (min 8 chars)" className={`${inputCls} max-w-xs ltr`} />
+            <Input name="password" type="text" autoComplete="new-password" autoCapitalize="none" spellCheck={false} required minLength={8} placeholder="New password (min 8 chars)" className="max-w-xs ltr" />
             </ModalSection>
             <button type="submit" disabled={pw.pending} className="btn btn-primary btn-sm">Save password</button>
             <Note msg={pw.msg} />
@@ -444,15 +450,15 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="block text-sm">
                 <span className="field-label">Name</span>
-                <input type="text" name="name" required className={inputCls} placeholder="e.g. Ahmed — Welding" />
+                <Input name="name" required placeholder="e.g. Ahmed — Welding" />
               </label>
               <label className="block text-sm">
                 <span className="field-label">Email (Gmail)</span>
-                <input name="email" type="email" required className={`${inputCls} ltr`} placeholder="person@gmail.com" />
+                <Input name="email" type="email" required className="ltr" placeholder="person@gmail.com" />
               </label>
               <label className="block text-sm">
                 <span className="field-label">Password (min 8)</span>
-                <input name="password" type="text" required minLength={8} className={`${inputCls} ltr`} placeholder="give them this password" />
+                <Input name="password" type="text" autoComplete="new-password" autoCapitalize="none" spellCheck={false} required minLength={8} className="ltr" placeholder="give them this password" />
               </label>
             </div>
             </ModalSection>

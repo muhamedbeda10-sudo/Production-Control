@@ -8,8 +8,9 @@ import type { WorkerDTO } from "@/lib/server/workers";
 import { createWorker, updateWorker, setWorkerActive, deleteWorker, setWorkerVacation } from "./actions";
 import { parseISODate } from "@/lib/domain/dates";
 import { Modal, ModalSection } from "@/components/Modal";
+import { useConfirm } from "@/components/dialogs";
 import { PageHead } from "@/components/ui";
-import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
+import { Button, EmptyState, Field, Input, Kpi, KpiStrip, Note, Select } from "@/components/primitives";
 import { IconTag } from "@/components/Badge";
 import { UsualShifts, type UsualShiftWorker } from "@/components/UsualShifts";
 import { ATTENDANCE_LABEL, ATTENDANCE_TIME, SHIFT_CODES, usualAttendance, type ShiftCode } from "@/lib/domain/shifts";
@@ -18,7 +19,6 @@ import { ATTENDANCE_LABEL, ATTENDANCE_TIME, SHIFT_CODES, usualAttendance, type S
 // the plant, then each section's people as a column. A person opens in a
 // popup to be edited, sent on vacation, deactivated or deleted.
 
-const inputCls = "px-2.5 py-1.5 text-sm font-semibold w-full";
 
 function useAction() {
   const [pending, startTransition] = useTransition();
@@ -66,22 +66,14 @@ function DeptChecks({ defaults, disabled }: { defaults: Set<string>; disabled?: 
 /** The shift he usually works — what the shift log's "Usual" sets a day to. */
 function UsualShiftField({ value, disabled }: { value: ShiftCode; disabled?: boolean }) {
   return (
-    <Field label="Usual shift" title="The shift he is on unless a day says otherwise — the shift log sets a not-set day to it in one click">
-      <select name="usualShift" defaultValue={value} disabled={disabled} className={inputCls}>
+    <Field layout="block" label="Usual shift" hint="The shift he is on unless a day says otherwise — the shift log sets a not-set day to it in one click">
+      <Select name="usualShift" defaultValue={value} disabled={disabled}>
         {SHIFT_CODES.map((s) => { const a = usualAttendance(s); return <option key={s} value={s}>{ATTENDANCE_LABEL[a]} · {ATTENDANCE_TIME[a]}</option>; })}
-      </select>
+      </Select>
     </Field>
   );
 }
 
-function Field({ label, title, children }: { label: string; title?: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="field-label" title={title}>{label}</span>
-      {children}
-    </label>
-  );
-}
 
 /** One person, open in the popup: what they are, then the form. */
 /** A machine a worker is on as a rule (Admin → Plant setup). */
@@ -92,6 +84,7 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
   const act = useAction();
   const del = useAction();
   const vac = useAction();
+  const [confirm, confirmDialog] = useConfirm();
   const depts = new Set(worker.sections);
 
   return (
@@ -143,19 +136,20 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
           >
             {worker.active ? "Deactivate" : "Activate"}
           </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm text-bad-fg"
+          <Button
+            variant="danger"
+            size="sm"
             disabled={del.pending}
-            onClick={() => {
-              if (!confirm(`Delete ${worker.name} permanently?`)) return;
+            onClick={async () => {
+              if (!(await confirm({ title: `Delete ${worker.name} permanently?`, body: "A worker already on the shift log is refused: deactivate them instead.", confirmLabel: "Delete", danger: true }))) return;
               const fd = new FormData();
               fd.set("id", String(worker.id));
               del.run(deleteWorker, fd, "Deleted.", onClose);
             }}
           >
             Delete
-          </button>
+          </Button>
+          {confirmDialog}
         </span>
       </div>
       <Note msg={act.msg} />
@@ -173,13 +167,13 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
       >
         <ModalSection title="The worker">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="ID"><input type="text" name="empId" defaultValue={worker.empId} required inputMode="numeric" className={`${inputCls} ltr tabnum`} /></Field>
-          <Field label="Name"><input type="text" name="name" defaultValue={worker.name} required className={inputCls} /></Field>
-          <Field label="Job title (optional)"><input type="text" name="jobTitle" defaultValue={worker.jobTitle ?? ""} className={inputCls} /></Field>
-          <Field label="Welder stamp (optional)" title="The letter this welder punches into every tank he welds">
-            <input type="text" name="stamp" defaultValue={worker.stamp ?? ""} maxLength={4} className={`${inputCls} ltr`} />
+          <Field layout="block" label="ID"><Input name="empId" defaultValue={worker.empId} required inputMode="numeric" className="ltr tabnum" /></Field>
+          <Field layout="block" label="Name"><Input name="name" defaultValue={worker.name} required /></Field>
+          <Field layout="block" label="Job title (optional)"><Input name="jobTitle" defaultValue={worker.jobTitle ?? ""} /></Field>
+          <Field layout="block" label="Welder stamp (optional)" hint="The letter this welder punches into every tank he welds">
+            <Input name="stamp" defaultValue={worker.stamp ?? ""} maxLength={4} className="ltr" />
           </Field>
-          <Field label="On vacation until (optional)"><input name="vacationUntil" type="date" defaultValue={worker.vacationUntil ?? ""} className={`${inputCls} ltr tabnum`} /></Field>
+          <Field layout="block" label="On vacation until (optional)"><Input name="vacationUntil" type="date" defaultValue={worker.vacationUntil ?? ""} className="ltr tabnum" /></Field>
           <UsualShiftField value={worker.usualShift} disabled={edit.pending} />
         </div>
         </ModalSection>
@@ -300,11 +294,11 @@ export function WorkersManager({ workers, machinesOf = {}, shiftHours }: {
           >
             <ModalSection title="The worker">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="ID"><input type="text" name="empId" required inputMode="numeric" placeholder="Badge number, e.g. 100058" className={`${inputCls} ltr tabnum`} /></Field>
-              <Field label="Name"><input type="text" name="name" required placeholder="Worker's name" className={inputCls} /></Field>
-              <Field label="Job title (optional)"><input type="text" name="jobTitle" placeholder="Tank Full Welder" className={inputCls} /></Field>
-              <Field label="Welder stamp (optional)" title="The letter this welder punches into every tank he welds">
-                <input type="text" name="stamp" maxLength={4} placeholder="X" className={`${inputCls} ltr`} />
+              <Field layout="block" label="ID"><Input name="empId" required inputMode="numeric" placeholder="Badge number, e.g. 100058" className="ltr tabnum" /></Field>
+              <Field layout="block" label="Name"><Input name="name" required placeholder="Worker's name" /></Field>
+              <Field layout="block" label="Job title (optional)"><Input name="jobTitle" placeholder="Tank Full Welder" /></Field>
+              <Field layout="block" label="Welder stamp (optional)" hint="The letter this welder punches into every tank he welds">
+                <Input name="stamp" maxLength={4} placeholder="X" className="ltr" />
               </Field>
               <UsualShiftField value="S9" disabled={add.pending} />
             </div>

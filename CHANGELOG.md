@@ -9,12 +9,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Plan orders: when a plan file (Transformers, Sub-Station or Meter Box) is refused because its layout changed, "Let the AI find the columns" asks the AI which column holds each field; the map is shown, then the app reads the file with it into the usual review and Confirm. The AI reads no figure (ADR 0028, #248).
 
 ### Changed
+- UI kit: one `Button` / `IconButton` (variant, size, busy), `Input` / `Select` / `Field` for forms, and a `Popover` (`usePopover`, `useDismiss`: a press outside or Escape closes it, Escape gives the focus back) in place of the hand-made ones in the account menu, "More filters" and the period picker; `useConfirm` / `useAsk` live in `components/dialogs.tsx`; a row's Delete has one quiet-red style (#284).
 - Database: the three foreign keys left without an index (AI feedback's account, an inbox item's sender, a cutting plan's replacement) get one, and a test fails on any new one; a BOM prep mark may be on the meter boxes (MB) too (#292).
 - Three lines instead of two: TR, LV (USS + PSS) and MB (ADR 0026); the rule and the glossary say so, the screens follow in their own issue.
 - Decisions are ADRs (`docs/adr/`), plans and work are GitHub Issues, terms are in `GLOSSARY.md`; the decision log and handoff files are gone (ADR 0001).
 - Excel files are read and written with ExcelJS alone: the `xlsx` library (SheetJS, installed from its own CDN) is gone, so `npm ci` needs only the npm registry. Uploads take `.xlsx` / `.xlsm` (and `.csv` on the report's papers); an old `.xls` gets a note on how to save it as `.xlsx` (#240).
 
 ### Fixed
+- Every text field looks like one: inputs with no type and time fields (Plant, Workers, Users, Capacity, Closing edit and notes, Downtime, Plan orders by hand) get the border, focus ring and phone height; ESLint refuses an input without a type; an iPhone no longer zooms into the 13 px filter fields (#282).
+- The app's own dialog asks before a delete in Admin (accounts, workers, places, work centres), before removing an inbox item and before "Sign out everywhere", in place of the browser's grey box; the commit button of a dangerous dialog is a filled red. The new-account and reset password fields are marked `new-password`, so a browser offers a fresh one instead of filling the admin's own. Enter while an Arabic or other input method is still composing no longer submits (search, notes, filters, tables). The phone's bar follows the app's light or dark choice, and the page runs under an iPhone's notch with its edges kept clear (#284).
 - Typed attendance on Shifts voids the rows it replaces (a paper's included) instead of deleting them: the Log shows them struck through and can put one back; a clear voids too (#259).
 
 ### Removed

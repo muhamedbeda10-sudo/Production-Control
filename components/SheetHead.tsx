@@ -188,7 +188,7 @@ function SheetMenu({ col, name, ctx, anchor, onClose }: { col: string; name: str
   const tick = (text: string, on: boolean) => setKept((prev) => { const next = new Set(prev); if (on) next.add(text); else next.delete(text); return next; });
   const tickShown = (on: boolean) => setKept((prev) => { const next = new Set(prev); for (const o of shown) { if (on) next.add(o.text); else next.delete(o.text); } return next; });
   const onKeyDown = (e: ReactKeyboardEvent) => {
-    if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); apply(); }
+    if (e.key === "Enter" && !e.nativeEvent.isComposing && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); apply(); }
     trapTab(e.nativeEvent, box.current);
   };
 
