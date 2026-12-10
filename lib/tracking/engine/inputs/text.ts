@@ -31,3 +31,11 @@ export function balParse(t: Cell, q: number): { comp: Record<string, number>; fr
   if (!any) out = { CF: q, TC: q, TN: q, CB: q };
   return { comp: out, from: wk ? 'W' + wk[1].replace(/-+$/, '') : '' };
 }
+/** What a dateless weekly row carries as a balance (the one rule, #276; D122): its Comp column's component (CF / TC / TN /
+ *  CB) at the row's qty when the remark names no component; else the remark's (balParse); null when it is no balance. */
+export function weeklyBalance(comp: Cell, remark: Cell, q: number): Record<string, number> | null {
+  const c = str(comp).toUpperCase(), bp = balParse(remark, q);
+  const named = /CF|TN|TC|CB|\bF\b/.test(str(remark).toUpperCase().replace(/(WEEK|WK)\s*-?\s*[\d\-]+/g, ' '));
+  if (['CF', 'TC', 'TN', 'CB'].includes(c) && (!bp || !named)) return { [c]: q };
+  return bp ? bp.comp : null;
+}

@@ -2,6 +2,7 @@
 // ONLY place in the engine that knows which column holds what. A field keeps the cell exactly as stored (Cell): the
 // rules read blanks, text and numbers as the planning sheet did, and the number lock proves nothing moved.
 import { col, eq, type Cell, type Grid, type Row } from "../values";
+import { planStageOf } from "../layout";
 
 /** A column map: field name -> 0-based column. */
 type Cols = Readonly<Record<string, number>>;
@@ -86,7 +87,7 @@ export const LOG_COLS = { date: 0, shift: 1, stage: 2, machine: 3, fg: 4, part: 
 export type ProductionRecord = { -readonly [K in keyof typeof LOG_COLS]: Cell } & { press?: boolean };
 export const productionRecords = (rows: Grid | undefined): ProductionRecord[] => (rows ?? []).map((r) => {
   const x = recordOf(LOG_COLS, r) as ProductionRecord;
-  if (eq(x.stage, 'Pressing')) { x.stage = 'Bending'; x.press = true; }
+  if (eq(x.stage, 'Pressing')) { x.stage = planStageOf(x.stage); x.press = true; }
   return x;
 });
 

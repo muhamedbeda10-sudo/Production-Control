@@ -58,9 +58,9 @@ The Material tab does not keep a search its address named (`?q=`) as the place i
 The arrows walk the list and Enter opens the line.
 An order's customer is matched and shown only for an account that sees the Plan Tracker or the Orders Registry.
 
-**Product lines (Transformers / LV Panels).** There is no line switch in the top bar.
-A screen whose rows depend on the line (Planning, the Plan Tracker, the Orders Registry) carries a **Transformers | LV Panels** switch first in its filter bar (`components/LineSwitch.tsx`).
-The switch shows each line as an icon (a transformer tank with its three bushings, an LV cabinet with a bolt on its door; the dashboard's All is a factory), its name in the tooltip (`LINE_ICON` in `components/icons.tsx`).
+**Product lines (TR / LV / MB, ADR 0026).** There is no line switch in the top bar.
+A screen whose rows depend on the line (Planning, the Plan Tracker, the Orders Registry) carries a **TR · LV · MB** switch first in its filter bar (`LinePicker mode="route"`, `components/LinePicker.tsx`); a screen that only narrows its rows by line (Shifts per shop, the Log) uses the same picker in `mode="filter"`.
+The switch shows each line as an icon in the line's own colour (`--line-*-ink`) with its short name (a transformer tank with its three bushings, an LV cabinet with a bolt on its door, a meter box), its full name in the tooltip (`LINE_ICON` in `components/icons.tsx`).
 The two icons of one switch never share an outline, so they read apart without the tooltip: the Plan Tracker's Monthly | Weekly switch is a calendar page beside a one-week strip (`PLAN_VIEW_ICON`), and the weekly plan keeps that strip in the menu and the assistant's ring.
 And the line is part of the address (`?line=LV`): the proxy copies it into a request header that `getActiveLine` (`lib/server/line.ts`) reads, so the page's loaders and every server action posted from the page agree on it.
 With no line in the address a screen opens on the person's own line (`defaultLineOf`, `lib/domain/permissions.ts`):

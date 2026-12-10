@@ -1,4 +1,4 @@
-// Who may do what: one matrix (#272, ADR 0033, docs/permissions.md). An ACTION is the screen it lives on, the key it
+// Who may do what: one matrix (#272, ADR 0034, docs/permissions.md). An ACTION is the screen it lives on, the key it
 // needs (if any) and the lines it applies to; `can(who, action, line)` is the one check every server action, route and
 // assistant tool asks. Sight comes from the hidden screens (lib/domain/tabs.ts), keys from the catalogue
 // (lib/domain/permissions.ts); the server builds `who` for a signed-in account (lib/server/access.ts).

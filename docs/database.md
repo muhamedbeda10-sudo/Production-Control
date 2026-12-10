@@ -9,7 +9,6 @@
 
 ## Enforced by
 
-- `tests/guards/migrationLint.test.ts`: destructive statements need the marker; today's are in the baseline.
-- `tests/guards/schemaConventions.test.ts`: `createdAt`, indexed foreign keys, `onDelete` (ratchet).
-- `tests/guards/noHardDelete.test.ts`: no `delete` / `deleteMany` on recorded models (ratchet).
+- `tests/guards/database.test.ts`: destructive statements need the marker (today's are the baseline); `createdAt` and `onDelete` (ratchet); PascalCase / camelCase; no `delete` / `deleteMany` / `DELETE FROM` on recorded models (ratchet).
+- `tests/foreignKeyIndexes.test.ts`: every foreign key indexed (#292).
 - `tests/aiReader.test.ts` (grants).

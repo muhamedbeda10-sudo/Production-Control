@@ -15,7 +15,7 @@ const SETS = [
   ["inputs-2026-12-09", "data/tracking/sheet-final-2026-12-09.json.gz"],
 ] as const;
 
-describe("number lock", () => {
+describe("number lock (ADR 0003)", () => {
   it.each(SETS)("%s (%s): every figure of every recorded day x shift is as locked", (name, file) => {
     const before = lock(name);
     const now = takeLock(readInputsFile(path(file)));

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { code, guard, sourceFiles } from "./ratchet";
 import { ACTION_IDS } from "@/lib/domain/access";
 
-// One access matrix (docs/permissions.md, #272, ADR 0033): every server action, route and assistant tool asks
+// One access matrix (docs/permissions.md, #272, ADR 0034): every server action, route and assistant tool asks
 // `requireCan` / `userCan` / `can` (or declares its `access` action) of lib/domain/access.ts. The old gates —
 // requirePerm, hasPerm, canSeePath, a tool's `tabs` … — are counted per file and may only go down; a new entry point
 // starts on the matrix.

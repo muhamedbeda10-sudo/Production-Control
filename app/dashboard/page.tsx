@@ -27,9 +27,10 @@ export const metadata = { title: "Dashboard — ATC" };
 type Search = { day?: string; shift?: string; month?: string };
 const fmt = (n: number) => formatFigure(n);
 const pct = (f: number | null) => (f === null ? "—" : `${Math.round(f * 100)}%`);
-const LINE_COLOR: Record<DashLine, string> = { TX: "var(--viz-1)", LV: "var(--viz-2)", MB: "var(--viz-4)" }; // the report's line colours: swatches, bars, meters
+// the lines' shared colours (--line-*, app/globals.css): swatches, bars, meters
+const LINE_COLOR: Record<DashLine, string> = { TX: "var(--line-tr)", LV: "var(--line-lv)", MB: "var(--line-mb)" };
 /** The line's name as text: an ink of its colour that reads ≥ 4.5:1 on the page in both themes (audit UI-18). */
-const LINE_INK: Record<DashLine, string> = { TX: "var(--brand-ink)", LV: "var(--info-fg)", MB: "var(--viz-4)" };
+const LINE_INK: Record<DashLine, string> = { TX: "var(--line-tr-ink)", LV: "var(--line-lv-ink)", MB: "var(--line-mb-ink)" };
 /** The engine's line in the app's words: the transformers are TR. */
 const LINE_OF_DASH: Record<DashLine, ProductLine> = { TX: "TR", LV: "LV", MB: "MB" };
 /** A serial day in the app's one date format ("Thu 10 Dec"), not the sheet's 10-12-2026 (audit UI-27). */
@@ -106,7 +107,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             );
           })}
           {/* TX Done / open / finished go by the MTR: up to when it has deliveries (audit LOG-6) */}
-          {mtrTo && <p className="text-xs text-center" role="note"><MtrNote mtrTo={mtrTo} papersTo={rep.days[0] !== undefined ? isoOf(rep.days[0]) : null} /></p>}
+          {mtrTo && <p className="text-xs text-center" role="note"><MtrNote mtrTo={mtrTo} papersTo={rep.days[0] !== undefined ? isoOf(rep.days[0]) : null} countedTo={day || null} /></p>}
         </div>
       </Section>
 

@@ -1,6 +1,6 @@
 # Permissions
 
-1. One matrix decides who may do what: `can(who, action, line)` in `lib/domain/access.ts` (ADR 0033). An **action** = the screen it lives on + the key it needs (if any) + the lines it applies to (TR, LV, MB). Sight is the account's hidden screens (`lib/domain/tabs.ts`); keys are the catalogue (`lib/domain/permissions.ts`).
+1. One matrix decides who may do what: `can(who, action, line)` in `lib/domain/access.ts` (ADR 0034). An **action** = the screen it lives on + the key it needs (if any) + the lines it applies to (TR, LV, MB). Sight is the account's hidden screens (`lib/domain/tabs.ts`); keys are the catalogue (`lib/domain/permissions.ts`).
 2. Every server action and API route starts with `requireCan(action, line)` (`lib/server/access.ts`); a screen part that only shows or hides a button asks `userCan`. An assistant tool declares its `access` action; a person who does not see where it lives does not get the tool, and an approved card is checked again.
 3. Every write needs the screen it lives on and its key; every key is tickable in Admin (`lib/domain/accessAreas.ts`), and a test holds every gate's key to the catalogue (`tests/permGates.test.ts`).
 4. Not signed in -> 401 (`code: "auth"`); not allowed -> 403 (`code: "forbidden"`); a route answers `{ error, code }` (`deniedResponse`), a server action `{ ok: false, error }`.

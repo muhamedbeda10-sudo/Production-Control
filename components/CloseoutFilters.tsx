@@ -20,7 +20,7 @@ export const filtersChanged = (f: CloseoutFilters) => JSON.stringify(f) !== DEFA
 
 /** Back to the tab's first filters — in the bar, and under "No row matches". */
 export function ResetFilters({ onChange }: { onChange: (f: CloseoutFilters) => void }) {
-  return <button type="button" className="btn btn-sm btn-ghost text-bad-fg" onClick={() => onChange(DEFAULT_CLOSEOUT_FILTERS)} title="Back to every row still waiting to be closed"><FilterX size={13} aria-hidden />Reset</button>;
+  return <button type="button" className="btn btn-sm btn-danger" onClick={() => onChange(DEFAULT_CLOSEOUT_FILTERS)} title="Back to every row still waiting to be closed"><FilterX size={13} aria-hidden />Reset</button>;
 }
 
 /** A string kept on this browser under `key`, read after hydration (the

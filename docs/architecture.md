@@ -4,7 +4,7 @@ One rule, one place; screens only show. Each layer imports only the layers below
 
 | Layer | Holds | May import |
 | --- | --- | --- |
-| `lib/tracking/engine` | every figure, status, due, delay, placement, attendance count | itself only (pure rules from `lib/domain` when one is moved there) |
+| `lib/tracking/engine` | every figure, status, due, delay, placement, attendance count | itself only, and the pure rules moved to `lib/domain/rules/` (which import nothing; first: `meterBoxPieces.ts`, #276) |
 | `lib/domain` | pure rules and registries: `dates.ts`, `lines.ts`, `meterBox.ts`, `permissions.ts`, `access.ts`, `format.ts`, `fieldNames.ts` | `lib/domain` only; never `lib/server`, Prisma or the engine |
 | `lib/tracking` (feeds) | reshape `out.result` for one screen; sums and filters only | the engine (by name), `lib/domain` |
 | `lib/server` | database (`lib/db.ts`), files, guards, locks, transactions | everything above |
@@ -22,7 +22,7 @@ One rule, one place; screens only show. Each layer imports only the layers below
 
 ## Today and next
 
-- Registries still to come: `lib/domain/mo.ts`, `terms.ts` (#287). The access matrix `access.ts` (#272, ADR 0033) is in; the entry points move onto it in batches.
+- Registries still to come: `lib/domain/mo.ts`, `terms.ts` (#287). The access matrix `access.ts` (#272, ADR 0034) is in; the entry points move onto it in batches.
 - About 15 rules are still worked out outside the engine (#276, #277, #295).
 
 ## Enforced by

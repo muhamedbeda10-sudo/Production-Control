@@ -9,7 +9,10 @@ import { ITEMS, type Item } from "@/lib/domain/constants";
 import type { HoldView } from "@/lib/domain/hold";
 import { rowsOfLine, type LvState } from "@/lib/domain/lv";
 import type { ProductLine } from "@/lib/domain/lines";
-import { mbBoxAverage, mbBoxState, mbKindOfProduct, partPerBox, MB_PART_ITEM, type MbKind, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
+import { achievementOr, remainingOr } from "@/lib/domain/achievement";
+import { manHours } from "@/lib/domain/attendanceFigures";
+import { mbPiecesOfPlanPart } from "@/lib/domain/rules/meterBoxPieces";
+import { mbBoxAverage, mbBoxState, mbKindOfProduct, MB_PART_ITEM, type MbKind, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { OrderRow } from "@/lib/domain/registryView";
@@ -81,6 +84,13 @@ export function lastMtrDay(inp: TrackInputs): number | null {
   return last;
 }
 
+/** The day the to-date run counts to (SCR-2): the newest paper day, or the MTR's last delivery day when it is later (a
+ *  Friday's deliveries, papers not read yet), never after today. Undefined when there is neither. */
+export function toDateDay(paperDay: number | undefined, mtrDay: number | null, today: number): number | undefined {
+  if (mtrDay === null || Math.floor(mtrDay) <= (paperDay ?? -Infinity)) return paperDay;
+  return Math.max(paperDay ?? -Infinity, Math.min(Math.floor(mtrDay), today));
+}
+
 /** The transformers' Plan Tracker (one row per MO) from the engine's TX plan. Fab = the plan's Cut (TX bending = cutting,
  *  D148); SHB = the Log's shot blasting to date (the engine's shotBlast; the core, never painted on the old tracker, also
  *  counts its plan Paint, the core's last plan stage); an order the plan marks Finished is closed (out of the open list). */
@@ -104,8 +114,7 @@ export function trTrackerRows(out: TrackOutput): MasterTrackerRow[] {
       // Fins = fins welded to date (the plan's Fins · Weld cell), OSP where the plan buys them (audit 09-12)
       fins: str(line.fins).toUpperCase() === "OSP" ? "OSP" : typeof fins === "number" ? String(fins) : orNull(fins), crcSize: orNull(line.crc), colorRal: orNull(line.ral), sfm: orNull(line.sfm),
       required, items, welded, complete,
-      remaining: typeof line.remaining === "number" ? line.remaining : Math.max(0, required - complete),
-      achievement: typeof line.achievement === "number" ? line.achievement : required > 0 ? complete / required : null,
+      remaining: remainingOr(line.remaining, complete, required), achievement: achievementOr(line.achievement, complete, required),
       status: line.status === "Finished" ? "closed" : "open", hold: NO_HOLD, priority: false,
       months: [monthName(line.month)].filter((m): m is string => !!m), planWeek: null, pendingQty: null,
     };
@@ -131,8 +140,8 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
       if (!part) return [];
       let last = required; // a stage marked '-' stands where the one before it does (punching: the order)
       const done = stages.map((c) => (last = c.mark === "none" ? last : c.done));
-      // pieces a box by the plan it is on and the part, as the engine counts the papers (MB_CUT_PCS), not by the product's name (#273)
-      const per = family === "MB" ? partPerBox(part) : 1, has = (st: PlanStage) => stages.some((c) => c.stage === st);
+      // pieces a box by the plan it is on and the plan's part name, the engine's own table (MB_PIECES), not the product's name (#273)
+      const per = family === "MB" ? mbPiecesOfPlanPart(name) : 1, has = (st: PlanStage) => stages.some((c) => c.stage === st);
       const pcs = (st: PlanStage) => { const k = stages.findIndex((c) => c.stage === st); return k < 0 ? 0 : done[k] * per; };
       const rest = { bend: pcs(has("Bending") ? "Bending" : "Pressing"), ...(has("Welding") ? { weld: pcs("Welding") } : {}), paint: pcs("Painting"), delivered: pcs("Delivery") };
       const state: LvState = has("Pressing")
@@ -147,8 +156,7 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
       mo: str(line.mo), bom: str(line.design) || str(line.fg), soi: orNull(line.soi), urgent: false, customer: null, product,
       family: family === "MB" ? "MB" : "", fgCode: orNull(line.fg), secItem: orNull(line.secItem), colorRal: null, ospEncloser: 0,
       remarks: null, materialsRemarks: null, state, ...(avg ? { avg } : {}), mbKind: kind, mbKindSet: null, parts: kind || (family === "MB" && partStates.length) ? partStates : null, complete,
-      remaining: typeof line.remaining === "number" ? line.remaining : Math.max(0, required - complete),
-      achievement: typeof line.achievement === "number" ? line.achievement : required > 0 ? complete / required : null,
+      remaining: remainingOr(line.remaining, complete, required), achievement: achievementOr(line.achievement, complete, required),
       status: required > 0 && complete >= required ? "closed" : "open", hold: NO_HOLD, priority: false,
       months: [monthName(line.month)].filter((m): m is string => !!m), planWeek: null,
     };
@@ -218,7 +226,7 @@ export function attendanceHistory(inp: TrackInputs, depts: ReadonlySet<RosterDep
     if (low(r.shift) === "night") day.night += present; else day.day += present;
     day.absent += n(r.absent);
     day.overtime += overtime;
-    day.hours = Math.round((day.hours + present * hrs.short + overtime * hrs.overtime) * 10) / 10;
+    day.hours = Math.round((day.hours + manHours({ present, overtime }, hrs.short, hrs.overtime)) * 10) / 10;
     day.depts.add(d);
   }
   return by;

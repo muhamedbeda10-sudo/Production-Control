@@ -134,5 +134,34 @@ class BuildWaits(unittest.TestCase):
                 self.start()
 
 
+class PlanMachines(unittest.TestCase):
+    """#256: a build plans only on the machines active in Plant setup (engine/plan_build/plan/machines.py)"""
+    def test_plant_setup_gives_each_plan_code_its_active_flag(self):
+        pc = dict(BOD1=dict(active='yes'), BOD2=dict(active='no'))
+        with mock.patch.object(main_app, 'machines', return_value=pc) as m:
+            self.assertEqual(runner.plan_machines(), dict(BOD1=True, BOD2=False))
+        m.assert_called_once_with(fresh=True)                       # never a cached list
+
+    def test_not_connected_or_no_plan_codes_uses_every_machine(self):
+        for pc in (None, {}):
+            with mock.patch.object(main_app, 'machines', return_value=pc):
+                self.assertIsNone(runner.plan_machines())
+
+    def test_a_failed_read_stops_the_build(self):
+        with mock.patch.object(main_app, 'machines', side_effect=RuntimeError('Production Control not reachable')):
+            with self.assertRaisesRegex(ValueError, 'not reachable.*active in Plant setup'):
+                runner.plan_machines()
+
+    def test_a_nested_build_keeps_its_previews_list(self):
+        with mock.patch.object(main_app, 'machines') as m:
+            self.assertEqual(runner.plan_machines(dict(machines=dict(BOD2=False))), dict(BOD2=False))
+            self.assertIsNone(runner.plan_machines({}))                    # a preview built without a list
+        m.assert_not_called()
+
+    def test_only_a_build_sets_the_list(self):
+        with mock.patch.dict(os.environ, PLAN_MACHINES='{"BOD1": false}'):
+            self.assertNotIn('PLAN_MACHINES', runner.engine_env())
+
+
 if __name__ == '__main__':
     unittest.main()

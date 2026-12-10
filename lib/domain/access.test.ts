@@ -5,11 +5,11 @@ import { PERM_KEYS } from "./permissions";
 import { PRODUCT_LINES } from "./lines";
 import { tabForPath } from "./tabs";
 
-// The access matrix (#272, ADR 0033): screen + key + lines, one `can` for every gate.
+// The access matrix (#272, ADR 0034): screen + key + lines, one `can` for every gate.
 
 const who = (keys: string[] = [], hidden: string[] = []): Who => ({ hidden: new Set(hidden), holds: (k) => keys.includes(k) });
 
-describe("the matrix", () => {
+describe("ADR 0034: the matrix", () => {
   it("names screens of the catalogue and keys the owner can tick", () => {
     for (const id of ACTION_IDS) {
       const d: ActionDef = ACTIONS[id];
