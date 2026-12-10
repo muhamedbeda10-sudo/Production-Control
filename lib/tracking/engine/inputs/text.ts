@@ -24,11 +24,10 @@ export function partNos(v: Cell): number[] | null { // "1, 3-5" -> [1, 3, 4, 5];
 // parts of that day's pieces / pcs per unit); the pieces left over are shown as pieces with their part names.
 // Plans keep counting complete sets cumulatively (eff above): the unit is done once all its parts exist.
 // The parts that make a whole unit (Beda 06-12 13:59, D098): the KEY parts of the Parts Map (col L = Yes) when the
-// (Beda 09-12 06:03 + 06:09, D200: TX Core part 3 'Pressing beam stiffeners' and Tank parts 6 + 7 'Frame angles' are NOT key
-// parts, col L = No on every model.)
-// model + component has any; secondary parts never hold a unit back (they still show as pieces). At Bending only the
-// bent ones count (Beda 05-12): key parts that are bent, else every bent part. A TX Bending bucket is the copy of its
-// Cutting bucket (D148) and counts as that one does.
+// model + component has any; secondary parts never hold a unit back (they still show as pieces). (Beda 09-12 06:03 +
+// 06:09, D200: TX Core part 3 'Pressing beam stiffeners' and Tank parts 6 + 7 'Frame angles' are NOT key parts, col L =
+// No on every model.) At Bending only the bent ones count (Beda 05-12): key parts that are bent, else every bent part.
+// A TX Bending bucket is the copy of its Cutting bucket (D148) and counts as that one does.
 export function numsOf(b: Bucket): number[] {
   const ns = Object.keys(b.map).map(Number), m = b.map;
   function only(f: 'key' | 'bent', l: number[]) { const x = l.filter(function (n) { return m[n][f]; }); return x.length ? x : null; }

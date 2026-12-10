@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from ".";
 import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
-import { LOG_COLS } from "./inputs/tables";
+import { CALC_COLS, LOG_COLS, stageRows } from "./inputs/tables";
 import { msnBom, near1 } from "./mtr";
 import { txFinish } from "./stages";
 import { eomonth, monthValue } from "./dates";
@@ -28,10 +28,10 @@ const orderBy = (out: TrackOutput, key: Cell) => ordersOf(out).find((o) => o.key
 function cellOf(inp: TrackInputs, out: TrackOutput, key: Cell, stage: string, part: string): Cell | undefined {
   const line = String(orderBy(out, key).line) === "TX" ? "TX" : String(orderBy(out, key).line) === "MB" ? "MB" : "LV";
   const P = out.PLAN[line];
-  const stageRow = inp.calc.find((c) => c[0] === key && c[5] === stage && c[6] === part);
+  const stageRow = stageRows(inp.calc).find((c) => c.moKey === key && c.stage === stage && c.part === part);
   if (!stageRow) return undefined; // the model has no such part x stage
   const ri = inp.plans[line].findIndex((r) => r[P.key] === key);
-  return out.plans[line].grid[ri - 3][Number(stageRow[3]) - P.doneFrom];
+  return out.plans[line].grid[ri - 3][Number(stageRow.planCol) - P.doneFrom];
 }
 
 /** A Log record (the Log tab's columns come from the parse layer, nowhere else). */
@@ -47,6 +47,17 @@ function txOpen(part: string) {
   return ordersOf(baseOut).filter((o) => o.line === "TX" && o.status !== "Completed")
     .find((o) => { const v = cellOf(base, baseOut, o.key, "Painting", part); return typeof v === "number" && v < Number(o.planned); })!;
 }
+
+describe("the stored tables' layout (the parse layer is the only place that knows it)", () => {
+  // Pinned with literal positions: a slip in LOG_COLS / CALC_COLS would otherwise move the engine and these tests together.
+  it("Log and Calc columns", () => {
+    expect(LOG_COLS).toEqual({ date: 0, shift: 1, stage: 2, machine: 3, fg: 4, part: 5, qty: 6, note: 7, partsNo: 8, mo: 9, bom: 10 });
+    expect(CALC_COLS).toEqual({ moKey: 0, tab: 2, planCol: 3, stage: 5, part: 6, opening: 7 });
+  });
+  it("a short Calc row keeps its missing cells missing (not blank)", () => {
+    expect(stageRows([["k", "", "TX", 30, "Cutting"]])[0]).toEqual({ moKey: "k", tab: "TX", planCol: 30, stage: undefined, part: undefined, opening: undefined });
+  });
+});
 
 describe("placement of a record on the MOs", () => {
   /** Painting of `part` over every TX MO of one FG (whole components; Delivery is a floor under it, D136). */
@@ -66,7 +77,7 @@ describe("placement of a record on the MOs", () => {
     expect(fgTotal(out, o.fg, "Tank")).toBe(fgTotal(baseOut, o.fg, "Tank"));
   });
 
-  it("D133: records with the FG only fill the open MOs of that FG oldest first", () => {
+  it("D133: records with the FG only land on the MOs of that FG in plan order, never back to an older one", () => {
     const o = txOpen("Tank");
     const n = 12, recs = Array.from({ length: n }, () => record({ date: RD, shift: "Day", stage: "Painting", fg: o.fg, part: "Tank", qty: 1 }));
     const out = run(withLog(...recs));

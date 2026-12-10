@@ -76,6 +76,12 @@ export function shake(base: TrackInputs, seed: number): { inp: TrackInputs; runs
 
   const shifts = ["Shift: Day + Night", "Shift: Day", "Shift: Night"];
   const runs = [0, 1].map(() => ({ rd: pick(days), shift: pick(shifts) }));
+  // Calc: short rows (stage / part / opening missing, not blank) and blank stage cells
+  for (let i = 0; i < inp.calc.length; i++) {
+    const x = r();
+    if (x < 0.01) inp.calc[i] = inp.calc[i].slice(0, pick([4, 5, 6, 7]));
+    else if (x < 0.015) set(inp.calc[i], 5, "");
+  }
   return { inp, runs };
 }
 

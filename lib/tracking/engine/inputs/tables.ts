@@ -6,11 +6,18 @@ import { col, type Cell, type Grid, type Row } from "../values";
 /** A column map: field name -> 0-based column. */
 type Cols = Readonly<Record<string, number>>;
 type RecordOf<C extends Cols> = { readonly [K in keyof C]: Cell };
+/** A record whose fields stay undefined where the stored row is shorter (the rules tell 'missing' from 'blank'). */
+type RawRecordOf<C extends Cols> = { readonly [K in keyof C]: Cell | undefined };
 
 function recordOf<C extends Cols>(cols: C, row: Row): RecordOf<C> {
   const out: Record<string, Cell> = {};
   for (const k in cols) out[k] = col(row, cols[k]);
   return out as RecordOf<C>;
+}
+function rawRecordOf<C extends Cols>(cols: C, row: Row): RawRecordOf<C> {
+  const out: Record<string, Cell | undefined> = {};
+  for (const k in cols) out[k] = row[cols[k]];
+  return out as RawRecordOf<C>;
 }
 const tableOf = <C extends Cols>(cols: C) => (rows: Grid | undefined): RecordOf<C>[] => (rows ?? []).map((r) => recordOf(cols, r));
 
@@ -69,8 +76,9 @@ export const listsRows = (rows: Grid | undefined): ListsRow[] => (rows ?? []).sl
 
 /** Calc: one MO x component x stage of the plans, with the opening balance typed for it (the sheet's helper rows). */
 export const CALC_COLS = { moKey: 0, tab: 2, planCol: 3, stage: 5, part: 6, opening: 7 } as const;
-export type StageRow = RecordOf<typeof CALC_COLS>;
-export const stageRows = tableOf(CALC_COLS);
+/** Raw cells: a short row leaves stage / part undefined, and the plan-cell links (detRow) key on that, as Engine.gs did. */
+export type StageRow = RawRecordOf<typeof CALC_COLS>;
+export const stageRows = (rows: Grid | undefined): StageRow[] => (rows ?? []).map((r) => rawRecordOf(CALC_COLS, r));
 
 /** Log: one production record (a line of a department's paper). */
 export const LOG_COLS = { date: 0, shift: 1, stage: 2, machine: 3, fg: 4, part: 5, qty: 6, note: 7, partsNo: 8, mo: 9, bom: 10 } as const;
