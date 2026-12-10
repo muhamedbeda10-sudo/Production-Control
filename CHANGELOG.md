@@ -23,6 +23,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - The assistant's production report needs the Dashboard, and a line's figures, Delayed MOs, machine logs and departments only reach whom sees that line's Plan Tracker; its material tools open by the Material tab or the 🧱 (not by the Plan Tracker alone), and the 🧱's own reads and writes follow the same check (#270).
 
 ### Fixed
+- Closing: the cutover's starting point is frozen once (from the rows recorded before 09-12), so a late paper or MTR line dated before the cutover waits to be closed instead of hiding in "before"; an order's component is keyed by its plan month too (the same MO in two months is two closings). New tables `ClosingCutover`, `ClosingCutoverRun` and column `CloseoutEntry.orderMonth` (additive) (#275).
 - Read papers: a date the AI reads that is not a day (2026-11-31, 08-12-2026) no longer lands the paper on the picked day; the row shows "date not readable" and waits for its day to be picked (#264).
 - Dashboard: the Delayed MOs heading shows every delayed MO (the tiles' figure), and says "the 60 oldest listed" when the list is cut (#274).
 - A meter box whose product names neither DMB nor SMB counts three hinge covers and two glass holders a box on the Plan Tracker, as the engine counts its papers (its box stages are no longer shown short); Capacity lists it as left out with the reason, and its parts pill says why it has no kind (#273).

@@ -396,10 +396,11 @@ export async function attOfDay(dayISO: string): Promise<{ at: number; depts: str
 }
 
 /** The inputs in force as a meta row reads them: the MTR rows the sheet no longer has (MTR_GONE) left out. */
-async function loadInputs(meta: { rd: number | null; shift: string; mtrError: boolean }): Promise<TrackInputs> {
+type LoadedRow = { tab: string; rowNo: number; cells: unknown; origin: string; recordedAt: Date | null; voidedAt: Date | null };
+async function loadInputs(meta: { rd: number | null; shift: string; mtrError: boolean }, asOf: (r: LoadedRow) => LoadedRow = (r) => r): Promise<TrackInputs> {
   // the rows counted (COUNTED: an MTR row gone from the sheet is kept, not counted); fromRows blanks a voided row (H4)
-  const rows = await prisma.trackRow.findMany({ where: COUNTED, select: { tab: true, rowNo: true, cells: true, origin: true, voidedAt: true } });
-  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows as unknown as InputRow[]);
+  const rows = await prisma.trackRow.findMany({ where: COUNTED, select: { tab: true, rowNo: true, cells: true, origin: true, recordedAt: true, voidedAt: true } });
+  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows.map(asOf) as unknown as InputRow[]);
 }
 
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
@@ -409,7 +410,7 @@ type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Pr
 /** The Plan Tracker's run, as engineTracker keeps it. */
 export type TrackerRun = { tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; ij: Cell[][]; mtrTo: string | null; papersTo: string | null };
 type TrackerRows = { at: number; got: Promise<TrackerRun> };
-type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean; before?: { key: string; rows: Promise<{ at: number; rd: number; tr: MasterTrackerRow[]; lv: LvTrackerRow[] }> } };
+type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
 // with its own copy of this file, and they must share what is loaded (a new engine version starts it afresh).
 const G = globalThis as { __tracking?: TrackState };
@@ -719,24 +720,23 @@ export async function engineTracker(): Promise<TrackerRun | null> {
   return S.trackerRows.got;
 }
 
-/** The Plan Tracker's rows as they stood on a day: the last recorded day before `before` (a serial), whole day, with
- *  the inputs' moment (TrackMeta.importedAt) to keep them by. Null when there are no inputs or no such day. */
-export async function engineTrackerBefore(before: number): Promise<{ at: number; rd: number; tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
-  const held = await inputsInForce();
-  const rd = held?.days.find((d) => d < before);
-  if (!held || rd === undefined) return null;
-  // kept per inputs and day (Closing asks on every visit; the run may have left the KEEP runs since)
-  const key = `${held.at}|${rd}`;
-  if (S.before?.key !== key) {
-    const rows = (async () => {
-      const run = runOf(held, { rd, shift: WHOLE_DAY });
-      const out = await run.out;
-      return { at: held.at, rd, tr: trTrackerRows(out), lv: lvTrackerRows(out) };
-    })();
-    S.before = { key, rows };
-    rows.catch(() => { if (S.before?.key === key) S.before = undefined; });
-  }
-  return S.before.rows;
+/** The Plan Tracker's rows as recorded before a moment (Closing's cutover, #275, taken once): the last recorded day
+ *  before `before` (a serial), whole day, from the rows as they were at `recordedBefore` as far as the rows tell: an app
+ *  row (a paper, a typed day) recorded since is blank in its place, whatever day it is dated; a row voided since counts
+ *  as it was. A sheet row keeps no time and counts as it is now, and so does a row fixed since (its old cells are only
+ *  in the audit log). Null when there are no inputs; no rows when no day before `before` is recorded. Not kept: it runs
+ *  once. */
+export async function engineTrackerRecordedBefore(before: number, recordedBefore: Date): Promise<{ tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
+  const meta = await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { rd: true, shift: true, mtrError: true } });
+  if (!meta) return null;
+  const inp = await loadInputs(meta, (r) => ({
+    ...r,
+    voidedAt: r.origin === "app" && r.recordedAt && r.recordedAt >= recordedBefore ? recordedBefore : r.voidedAt && r.voidedAt >= recordedBefore ? null : r.voidedAt,
+  }));
+  const rd = ENG.logDays(inp).find((d) => d < before);
+  if (rd === undefined) return { tr: [], lv: [] };
+  const out = ENG.computeAll({ ...inp, rd, shift: WHOLE_DAY });
+  return { tr: trTrackerRows(out), lv: lvTrackerRows(out) };
 }
 
 /** The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (lib/tracking/engineWeekly.ts): one week, by delivery
