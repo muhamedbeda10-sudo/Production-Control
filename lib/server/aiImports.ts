@@ -1,13 +1,13 @@
 import "server-only";
 
-// Whether the AI reads files into the app — a plan's Excel on the Orders
-// Registry (app/api/ai/plan-import), a photo or a daily report into the
-// records (app/api/ai/read-output). Off unless AI_IMPORTS=1: the owner keeps
-// every import manual for now (03-12) — the person picks the plan's kind,
-// sheet and month or week, checks the dry run and presses Import. The
-// assistant's chat only reads, either way; nothing imports on its own.
+// Whether the AI reads files into the app — the papers on the Plan Tracker's
+// Read papers (app/api/report/read: the ONLY way production is recorded since
+// D210, so production needs AI_IMPORTS=1) and the weekly plan's Excel on the
+// Orders Registry (app/api/ai/plan-import; by hand when off). Off unless
+// AI_IMPORTS=1. The assistant's chat only reads, either way; nothing is saved
+// before the person confirms.
 export function aiImportsOn(): boolean {
   return process.env.AI_IMPORTS === "1";
 }
 
-export const AI_IMPORTS_OFF = "Reading files with the AI is turned off — import by hand (AI_IMPORTS on the server turns it on).";
+export const AI_IMPORTS_OFF = "Reading files with the AI is turned off on the server, so papers cannot be read and recorded here — ask the admin to set AI_IMPORTS=1.";
