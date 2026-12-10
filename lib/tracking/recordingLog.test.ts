@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type LogCheck, type TrackInputs, type TrackOutput } from "./engine";
 import { voidedCells } from "./inputs";
-import { attDeptOf, daySummary, fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, rowSubject, trackRowChanges, trackRowSentence, type LogSourceRow } from "./recordingLog";
+import { attDeptOf, daySummary, fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, rowSubject, trackRowChanges, trackRowSentence, zeroEntries, type LogSourceRow } from "./recordingLog";
+import { zeroCells } from "./zeroPapers";
 
 // H4: the Log, fix / void. A void is a blank row in the row's place: every figure equals a run in which the row was never
 // recorded, and putting it back gives the run before the void (compared on the engine's outputs, not screens).
@@ -81,6 +82,17 @@ describe("the Log's rows", () => {
   it("a Change history subject: the MO, else the stage and day; attendance by day, shift and department", () => {
     expect(rowSubject("log", cells)).toBe("SF01/MO/16503-001");
     expect(rowSubject("att", [46364, "Day", "Welding TX", 7])).toBe("Attendance 2026-12-08 Day Welding TX");
+  });
+});
+
+describe("the Log's No production rows (#335)", () => {
+  it("reads a tick from Shifts with who ticked it, and an untick as voided", () => {
+    const [a, b] = zeroEntries([
+      src(4, 1_000_001, zeroCells("2026-12-09", "Night", "Painting"), { fromFile: "ticked on Shifts", recordingId: null }),
+      src(5, 3, [46365, "Day", "Welding TX", "TX"], { origin: "sheet", recordingId: null, voidedAt: new Date("2026-12-10T06:00:00Z"), voidedBy: "Beda", voidReason: "No production unticked on Shifts" }),
+    ]);
+    expect(a).toMatchObject({ id: 4, day: "2026-12-09", shift: "Night", dept: "Painting", line: "", origin: "app", source: "ticked on Shifts", recording: null, voided: null });
+    expect(b).toMatchObject({ day: "2026-12-09", line: "TX", origin: "sheet", source: "the planning sheet", voided: { by: "Beda", reason: "No production unticked on Shifts" } });
   });
 });
 

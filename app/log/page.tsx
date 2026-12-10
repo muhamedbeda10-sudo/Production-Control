@@ -19,7 +19,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     <div className="space-y-3">
       <PageHead title="Log" sub="Everything recorded, day by day: the papers, the production and the attendance" />
       {view ? (
-        <RecordingLog day={view.day} days={view.days} entries={view.entries} att={view.att} files={view.files} live={view.live} initialKind={sp.kind === "att" ? "att" : "prod"} canFix={!!user && userCan(user, "papers.fix")} />
+        <RecordingLog day={view.day} days={view.days} entries={view.entries} att={view.att} zero={view.zero} files={view.files} live={view.live} initialKind={sp.kind === "att" ? "att" : "prod"} canFix={!!user && userCan(user, "papers.fix")} />
       ) : (
         <p className="text-muted">Nothing is recorded yet.</p>
       )}

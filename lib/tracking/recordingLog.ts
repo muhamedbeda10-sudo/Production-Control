@@ -1,7 +1,7 @@
 // The recording log (H4, Beda 10-12 04:16 + 04:18): every production row that entered the app, with where it came from,
 // who recorded it, the MO the engine placed it on, and its fixes and voids. Pure: the rows in, the view out
 // (lib/server/tracking.ts reads the database; app/log shows it).
-import { ATT_COLS as ATT_COL, LOG_COLS as LOG, WEEKLY_COLS as WEEK, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
+import { ATT_COLS as ATT_COL, LOG_COLS as LOG, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
 import { isoOf } from "./days";
 import { fgLine } from "./paperLine";
 import { SHIFT_NAMES, type LogDraft } from "./intake";
@@ -233,6 +233,15 @@ export interface AttEntry {
   voided: { at: string; by: string | null; reason: string | null } | null;
 }
 
+/** Who recorded a row, when, from what, and its void: the same on every tab the Log lists. */
+function recordedOf(r: LogSourceRow) {
+  return {
+    origin: r.origin === "app" ? "app" as const : "sheet" as const, by: r.recordedBy, at: r.recordedAt?.toISOString() ?? null,
+    source: r.origin === "app" ? r.fromFile ?? "" : "the planning sheet", recording: r.recordingId,
+    voided: r.voidedAt ? { at: r.voidedAt.toISOString(), by: r.voidedBy, reason: r.voidReason } : null,
+  };
+}
+
 export function attEntries(rows: readonly LogSourceRow[]): AttEntry[] {
   const n = (c: Cell | undefined) => (typeof c === "number" ? c : null);
   return rows.map((r) => {
@@ -240,10 +249,29 @@ export function attEntries(rows: readonly LogSourceRow[]): AttEntry[] {
     return {
       id: r.id, day: dayOf(c[ATT_COL.date]), shift: text(c[ATT_COL.shift]), dept: text(c[ATT_COL.dept]),
       present: n(c[ATT_COL.present]), absent: n(c[ATT_COL.absent]), overtime: n(c[ATT_COL.overtime]), note: text(c[ATT_COL.note]),
-      origin: r.origin === "app" ? "app" : "sheet", by: r.recordedBy, at: r.recordedAt?.toISOString() ?? null,
-      source: r.origin === "app" ? r.fromFile ?? "" : "the planning sheet", recording: r.recordingId,
-      voided: r.voidedAt ? { at: r.voidedAt.toISOString(), by: r.voidedBy, reason: r.voidReason } : null,
+      ...recordedOf(r),
     };
+  });
+}
+
+/** A department shift ticked "No production" on Shifts (its Zero Papers row, lib/tracking/zeroPapers.ts), as the Log
+ *  lists it beside the attendance. `line` blank: every line of the department. Ticked and unticked on Shifts only. */
+export interface ZeroEntry extends ReturnType<typeof recordedOf> {
+  id: number;
+  day: string;
+  shift: string;
+  dept: string;
+  line: string;
+  note: string;
+}
+
+/** The note a Zero Papers row carries: the sheet's fifth column, after ZERO_COLS (zeroCells writes it). */
+const ZERO_NOTE_COL = 4;
+
+export function zeroEntries(rows: readonly LogSourceRow[]): ZeroEntry[] {
+  return rows.map((r) => {
+    const c = r.cells;
+    return { id: r.id, day: dayOf(c[ZERO.date]), shift: text(c[ZERO.shift]), dept: text(c[ZERO.dept]), line: text(c[ZERO.line]), note: text(c[ZERO_NOTE_COL]), ...recordedOf(r) };
   });
 }
 

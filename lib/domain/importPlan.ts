@@ -246,7 +246,9 @@ export function parseWeeklyPlan(grid: unknown[][]): ParsedPlan {
         // the order's requirement is a property of the ORDER, never a sum of
         // its rows — keep the largest figure the sheet states for it
         seen.requiredQty = Math.max(seen.requiredQty, requiredQty);
-        seen.remark ??= remark;
+        // every row's remark is kept (#257: a balance written on the second row
+        // reached nobody); the planner reads each balance in them
+        if (remark && !(seen.remark ?? "").split(" · ").includes(remark)) seen.remark = seen.remark ? `${seen.remark} · ${remark}` : remark;
         seen.soi ??= soi;
         seen.description ??= description;
         if (item === SHEET_ITEMS[0]) {
