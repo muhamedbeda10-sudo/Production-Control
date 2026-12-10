@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Loader2, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
+import { Button } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
 
 /** Delete with a confirm (Beda 03-12). Nothing is erased: the server moves it to 98_Backup/<date>_deleted and writes
@@ -27,17 +28,15 @@ export function DeleteButton({ what, detail, onDelete, onDone, label = "Delete",
         <Trash2 size={14} aria-hidden />{!iconOnly && label}
       </button>
       {open && (
-        <Modal title="Delete?" icon={Trash2} width="max-w-md" onClose={() => !busy && setOpen(false)}>
+        <Modal title="Delete?" icon={Trash2} tone="danger" width="max-w-md" busy={busy} onClose={() => setOpen(false)}>
           <div className="space-y-2 text-sm" onClick={(e) => e.stopPropagation()}>
             <p className="font-semibold break-all">{what}</p>
             {detail && <div className="text-muted">{detail}</div>}
             <p className="text-muted">It is moved to <b>98_Backup/&lt;date&gt;_deleted</b> and recorded in the change history, so it can be put back by hand.</p>
           </div>
           <ModalActions>
-            <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
-            <button type="button" className="btn btn-primary !bg-[var(--bad-fg)]" onClick={go} disabled={busy}>
-              {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Trash2 size={15} aria-hidden />}Delete
-            </button>
+            <Button onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
+            <Button variant="danger-solid" icon={<Trash2 size={15} aria-hidden />} busy={busy} onClick={go}>Delete</Button>
           </ModalActions>
         </Modal>
       )}

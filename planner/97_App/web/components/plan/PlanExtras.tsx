@@ -6,7 +6,7 @@ import { api, type BacklogConflict, type BalanceTrimmed, type NestMethod, type N
 import { NEST_METHODS } from "@/components/planner/Methods";
 import { useApi } from "@/lib/useApi";
 import { Badge } from "@/components/Badge";
-import { Ltr, SectionCard } from "@/components/primitives";
+import { Button, Ltr, SectionCard } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
 import { Modal, ModalActions } from "@/components/Modal";
 
@@ -105,7 +105,7 @@ export function AcceptPlan({ path, releaseOk, cutsHere = true, onAccepted }: {
         <BadgeCheck size={15} className="text-ok-fg" aria-hidden />Accept plan
       </button>
       {open && (
-        <Modal title="Accept this plan?" icon={BadgeCheck} width="max-w-md" onClose={() => !busy && setOpen(false)}>
+        <Modal title="Accept this plan?" icon={BadgeCheck} width="max-w-md" busy={busy} onClose={() => setOpen(false)}>
           <div className="space-y-2 text-sm">
             <p>This plan becomes the one being cut. Its units are recorded as open.</p>
             {cutsHere
@@ -114,10 +114,8 @@ export function AcceptPlan({ path, releaseOk, cutsHere = true, onAccepted }: {
             <p className="text-muted">Recorded in the change history. A plan is accepted once.</p>
           </div>
           <ModalActions>
-            <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
-            <button type="button" className="btn btn-primary" onClick={go} disabled={busy}>
-              {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <BadgeCheck size={15} aria-hidden />}Accept
-            </button>
+            <Button onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
+            <Button variant="primary" icon={<BadgeCheck size={15} aria-hidden />} busy={busy} onClick={go}>Accept</Button>
           </ModalActions>
         </Modal>
       )}

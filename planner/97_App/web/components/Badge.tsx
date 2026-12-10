@@ -2,7 +2,7 @@ import { CircleCheck, CircleX, Loader2, ShieldAlert, ShieldCheck } from "lucide-
 import { Badge } from "@kit/components/Badge";
 
 // The badge is the app's (kit/components/Badge, copied: ADR 0038); a plan's and a run's badges are the planner's.
-export { Badge, type BadgeTone } from "@kit/components/Badge";
+export * from "@kit/components/Badge";
 
 /** A plan's release check: RELEASE OK / BLOCKED, with the pass count. */
 export function ReleaseBadge({ verdict, passed, total }: { verdict: string | null | undefined; passed?: number; total?: number }) {

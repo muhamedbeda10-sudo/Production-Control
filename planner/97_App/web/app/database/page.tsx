@@ -8,7 +8,7 @@ import { stamp } from "@/lib/format";
 import { Badge, type BadgeTone } from "@/components/Badge";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
 import { Modal, ModalActions } from "@/components/Modal";
-import { Alert, Field, Kpi, KpiStrip, Ltr, PageTitle, SectionCard } from "@/components/primitives";
+import { Alert, Button, Field, Kpi, KpiStrip, Ltr, PageTitle, SectionCard } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
 
 // D171: the database and its CSV files meet by themselves (a pulled CSV is taken in, a database edit is written to its
@@ -152,7 +152,7 @@ export default function DatabasePage() {
       <SectionCard icon={ScrollText} title="Change history" description="The last 200 changes. Click a row to see before and after." padded={false}
         end={
           <Field label="Table" className="flex-row! items-center gap-2!">
-            <select id="aud-t" className="ctl ltr" value={auditTable} onChange={(e) => setAuditTable(e.target.value)}>
+            <select className="ctl ltr" value={auditTable} onChange={(e) => setAuditTable(e.target.value)}>
               <option value="">All</option>
               {rows.map((r) => <option key={r.table} value={r.table}>{r.table}</option>)}
             </select>
@@ -167,15 +167,15 @@ export default function DatabasePage() {
       </SectionCard>
 
       {ask && (
-        <Modal title={ask.keep === "csv" ? "Take the file into the database?" : "Keep database (write the file again)?"} sub={<Ltr>{ask.table.table} · {ask.table.csv_path}</Ltr>} icon={FileWarning} onClose={() => !resolving && setAsk(null)} width="max-w-lg">
+        <Modal title={ask.keep === "csv" ? "Take the file into the database?" : "Keep database (write the file again)?"} sub={<Ltr>{ask.table.table} · {ask.table.csv_path}</Ltr>} icon={FileWarning} busy={resolving} onClose={() => setAsk(null)} width="max-w-lg">
           {ask.keep === "csv" ? (
             <p className="text-sm leading-relaxed">The file <Ltr>{ask.table.csv_path}</Ltr> replaces this table in the database, and every row change is recorded in the change log.{ask.table.db_changes > 0 && <> The <b className="tabnum">{ask.table.db_changes}</b> database edit(s) not yet in the file are replaced, but stay recorded in the change history.</>}</p>
           ) : (
             <p className="text-sm leading-relaxed">The file <Ltr>{ask.table.csv_path}</Ltr> is first copied to <Ltr>98_Backup</Ltr>, then written again from the database. The file&apos;s own changes are removed from it (they stay in the backup copy); the database does not change.</p>
           )}
           <ModalActions>
-            <button type="button" className="btn btn-secondary" onClick={() => setAsk(null)} disabled={resolving}>Cancel</button>
-            <button type="button" className="btn btn-danger" onClick={doResolve} disabled={resolving}>{resolving && <Loader2 size={15} className="animate-spin" aria-hidden />}{ask.keep === "csv" ? "Yes, take the file in" : "Yes, write the file again"}</button>
+            <Button onClick={() => setAsk(null)} disabled={resolving}>Cancel</Button>
+            <Button variant="danger" busy={resolving} onClick={doResolve}>{ask.keep === "csv" ? "Yes, take the file in" : "Yes, write the file again"}</Button>
           </ModalActions>
         </Modal>
       )}

@@ -127,19 +127,13 @@ html.embedded [data-bar]:not([data-alone]) { display: none !important; }
 @media (min-width: 1024px) { .app-top:has(.top-slot > *) .top-crumb { display: none; } }
 
 /* the phone / small-laptop drawer */
-.drawer { position: fixed; inset: 0; z-index: 50; }
-
-.drawer-panel { position: absolute; inset-block: 0; inset-inline-start: 0; width: min(280px, 85vw); background: var(--nav-bg); color: var(--nav-fg); display: flex; flex-direction: column; padding: 8px 10px; animation: aipop-in 0.2s ease-out; }
+/* the app's Drawer (kit) places it; here its width and the sidebar's colours */
+.drawer-panel { inset-inline-start: 0; width: min(280px, 85vw); background: var(--nav-bg); color: var(--nav-fg); padding: 8px 10px; animation: aipop-in 0.2s ease-out; }
 
 /* ---------------------------------------------------------------- page */
 .page { max-width: 1680px; margin-inline: auto; }
 /* a page that takes the window (the library): its bars, then a sheet that fills what they leave (DataGrid fill) */
 .page-fill { display: flex; flex-direction: column; height: var(--page-fill); min-height: 26rem; }
-
-main h2.sec {
-  font-size: 12px; letter-spacing: 0.03em; font-weight: 750; color: var(--page-ink);
-  margin-bottom: 0.5rem; padding-inline-start: var(--sp-2); border-inline-start: 3px solid var(--page-accent);
-}
 
 /* ---------------------------------------------------------------- tables */
 main table { font-size: var(--fs-body); font-variant-numeric: tabular-nums; border-collapse: separate; border-spacing: 0; }
@@ -238,12 +232,6 @@ input[type="range"] { accent-color: var(--brand-fill); width: 100%; }
 .meter-fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--meter-color); transition: width 0.4s ease; }
 .meter-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--foreground); }
 
-/* ---------------------------------------------------------------- tooltip */
-
-/* ---------------------------------------------------------------- tabs, switches, segments */
-
-/* a segmented control: one of a few */
-
 /* the day picker: one chip a day */
 .day-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .day-chip { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 84px; padding: 6px 10px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface); line-height: 1.2; transition: border-color 0.12s, background-color 0.12s, transform 0.12s; }
@@ -271,9 +259,9 @@ input[type="range"] { accent-color: var(--brand-fill); width: 100%; }
 
 /* ---------------------------------------------------------------- empty / alerts */
 .alert > svg { flex: none; margin-top: 2px; }
-.alert-ok { background: var(--ok-bg); color: var(--ok-fg); border-color: color-mix(in srgb, var(--ok-fg) 25%, transparent); }
-.alert-warn { background: var(--warn-bg); color: var(--warn-fg); border-color: color-mix(in srgb, var(--warn-fg) 28%, transparent); }
-.alert-info { background: var(--info-bg); color: var(--info-fg); border-color: color-mix(in srgb, var(--info-fg) 25%, transparent); }
+.alert-ok { background: var(--ok-bg); color: var(--ok-fg); }
+.alert-warn { background: var(--warn-bg); color: var(--warn-fg); }
+.alert-info { background: var(--info-bg); color: var(--info-fg); }
 
 /* ---------------------------------------------------------------- modal / lightbox */
 

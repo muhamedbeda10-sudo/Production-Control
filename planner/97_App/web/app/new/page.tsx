@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Boxes, CalendarClock, FileSpreadsheet, Flag, Loader2, Target, Terminal } from "lucide-react";
+import { ArrowRight, Boxes, CalendarClock, FileSpreadsheet, Flag, Target, Terminal } from "lucide-react";
 import { api, ApiError, type BuildDays, type NestMethod, type PlanMethod, type RunRow, type RunStatus, type Scenario, type Weights } from "@/lib/api";
 import { useApi, useNextWorkDay, usePoll } from "@/lib/useApi";
 import { isFriday, modeText, stamp } from "@/lib/format";
 import { planHref } from "@/lib/plan";
-import { ReleaseBadge, RunBadge, Badge } from "@/components/Badge";
+import { ReleaseBadge, RunBadge } from "@/components/Badge";
 import { DeleteButton } from "@/components/ConfirmDelete";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
 import { Alert, Ltr, PageTitle, SectionCard, PageSection } from "@/components/primitives";
@@ -248,7 +248,7 @@ export default function NewPlan() {
 
       <SectionCard icon={Terminal} title="Build log"
         description={running ? <>Running: <Ltr>{status?.run_id}</Ltr> since <Ltr>{stamp(status?.started)}</Ltr> — refreshes every 3 seconds</> : "Last build"}
-        end={running ? <Badge tone="info" icon={<Loader2 size={12} className="animate-spin" />}>Running</Badge> : undefined}>
+        end={running ? <RunBadge status="running" /> : undefined}>
         {statusErr ? <ErrorState detail={statusErr} onRetry={loadStatus} /> : !status ? <div className="skel h-24" /> : status.log ? (
           <pre className="log max-h-80" aria-live="polite">{status.log}</pre>
         ) : <p className="text-sm text-muted">No log yet.</p>}

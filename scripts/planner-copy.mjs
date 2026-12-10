@@ -65,12 +65,14 @@ export function plannerKit() {
     const file = queue.shift();
     if (files.has(file)) continue;
     const text = read(file);
+    if (/^\s*["']use server["']/m.test(text)) throw new Error(`${file} is server code: it stays out of the kit`);
     for (const [, spec] of text.matchAll(/(?:from|import)\s+"([^"]+)"/g)) {
       if (spec.startsWith("@/") || spec.startsWith(".")) {
         const rel = spec.startsWith("@/") ? spec.slice(2) : path.posix.join(path.posix.dirname(file), spec);
         const found = resolve(rel);
         if (!found) throw new Error(`${file}: cannot find ${spec}`);
         queue.push(found);
+        if (/^(lib\/server|app)\//.test(rel)) throw new Error(`${file} imports ${spec}: server or page code stays out of the kit`);
       } else if (!PACKAGES.test(spec)) {
         throw new Error(`${file} imports "${spec}", which the planner's web app does not have: keep it out of the kit`);
       }
@@ -104,9 +106,9 @@ const PAGE_RULES = new Set(["main h2"]);
 const classesOf = (selector) => [...selector.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((m) => m[1]);
 
 /** The classes the kit draws with: every word of its files that app/globals.css styles as a class. */
-export function kitClasses(files = plannerKit(), css = appCss()) {
+export function kitClasses(files = plannerKit(), root = postcss.parse(appCss())) {
   const styled = new Set();
-  postcss.parse(css).walkRules((r) => classesOf(r.selector).forEach((c) => styled.add(c)));
+  root.walkRules((r) => classesOf(r.selector).forEach((c) => styled.add(c)));
   const used = new Set();
   const prefixes = new Set();   // a class built in a template, `btn-${variant}`: every class the app styles under it
   for (const text of files.values()) {
@@ -119,8 +121,9 @@ export function kitClasses(files = plannerKit(), css = appCss()) {
 
 /** app/kit.css: the app's rules whose selectors name only kit classes (in the app's order, inside their @media /
  *  @layer), and the @keyframes they run. A rule that also names one of the app's own classes stays the app's. */
-export function plannerKitCss(css = appCss(), files = plannerKit(), used = kitClasses(files, css)) {
+export function plannerKitCss(css = appCss(), files = plannerKit()) {
   const root = postcss.parse(css);
+  const used = kitClasses(files, root);
   const kit = (sel) => PAGE_RULES.has(sel) || (classesOf(sel).some((c) => used.has(c)) && classesOf(sel).every((c) => used.has(c) || ROOT_CLASSES.has(c)));
   // the @keyframes a kept rule runs, or a kit component names in a class (animate-[drawerfade_0.2s_ease-out])
   const animations = new Set([...files.values()].flatMap((text) => [...text.matchAll(/animate-\[([\w-]+)/g)].map((m) => m[1])));
@@ -156,15 +159,16 @@ export function plannerKitCss(css = appCss(), files = plannerKit(), used = kitCl
 // ---------------------------------------------------------------- write
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  writeFileSync(TOKENS, plannerTokens());
+  const css = appCss();
   const kit = plannerKit();
+  writeFileSync(TOKENS, plannerTokens(css));
   const keep = new Set(kit.keys());
   for (const stale of kitOnDisk()) if (!keep.has(stale)) rmSync(path.join(KIT_DIR, stale));
   for (const [file, text] of kit) {
     mkdirSync(path.dirname(path.join(KIT_DIR, file)), { recursive: true });
     writeFileSync(path.join(KIT_DIR, file), text);
   }
-  writeFileSync(KIT_CSS, plannerKitCss());
+  writeFileSync(KIT_CSS, plannerKitCss(css, kit));
   console.log(`planner/97_App/web: app/tokens.css, app/kit.css and ${kit.size} files under kit/ written.`);
 }
 

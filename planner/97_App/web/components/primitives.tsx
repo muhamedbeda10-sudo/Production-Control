@@ -7,10 +7,7 @@ import { LiftedBar } from "@/components/LiftedBar";
 // The small shared pieces every screen is built from are the app's (kit/components/primitives, copied: ADR 0038).
 // The planner's own: a message in a coloured box (Alert), the page's head (PageTitle, its bar lifted into
 // Production-Control's top bar) and a code kept left-to-right (Ltr).
-export {
-  Button, Checkbox, EmptyState, Field, FieldLabel, IconButton, Input, Kpi, KpiStrip, SectionCard, Segmented, Select, SettingRow,
-  Switch, Tabs, type SegOption, type TabItem,
-} from "@kit/components/primitives";
+export * from "@kit/components/primitives";
 
 const ALERT_ICON = { ok: CircleCheck, warn: AlertTriangle, bad: OctagonAlert, info: Info } as const;
 export function Alert({ tone, children, className = "" }: { tone: keyof typeof ALERT_ICON; children: ReactNode; className?: string }) {
