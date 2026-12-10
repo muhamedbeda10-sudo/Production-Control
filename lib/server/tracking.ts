@@ -872,8 +872,12 @@ export async function reportWorkbook(dayISO?: string | null): Promise<{ name: st
   const rd = want !== null && held.days.includes(want) ? want : held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : null);
   if (rd === null) throw new Error("No recorded day to put in the report file.");
   books.forget((k) => !k.startsWith(`${held.at}|`)); // the files of older inputs
-  const got = await books.get(`${held.at}|${rd}`, () => makeBook(held, rd));
-  return got === INPUTS_MOVED ? reportWorkbook(dayISO) : got;
+  const key = `${held.at}|${rd}`, got = await books.get(key, () => makeBook(held, rd));
+  if (got !== INPUTS_MOVED) return got;
+  // the inputs changed under the build: the file of the new inputs (asked again only when they truly moved on)
+  books.forget((k) => k === key);
+  if ((await inputsInForce())?.at === held.at) throw new Error("The data changed while the report file was made: try again.");
+  return reportWorkbook(dayISO);
 }
 
 async function makeBook(held: Held, rd: number): Promise<Book | typeof INPUTS_MOVED> {
