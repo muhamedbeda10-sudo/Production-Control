@@ -149,11 +149,14 @@ export function MasterTrackerTable({
   barTools = null,
   mtrTo = null,
   papersTo = null,
+  countedTo = null,
   shotUnplaced = null,
 }: {
-  /** The last day the MTR has a delivery on, and the newest paper day (ISO): the note under the cards (MtrNote). */
+  /** The last day the MTR has a delivery on, the newest paper day and the day the figures count to (ISO): the note under
+   *  the cards (MtrNote). */
   mtrTo?: string | null;
   papersTo?: string | null;
+  countedTo?: string | null;
   /** The shot blasting no order could take, per item (UnplacedShotNote). */
   shotUnplaced?: Partial<Record<Item, number>> | null;
   /** The filter bar's tools — Read papers and the plan orders (app/tracker/page.tsx). */
@@ -529,7 +532,7 @@ export function MasterTrackerTable({
       <TrackerLegend />
       {(mtrTo || shotUnplaced) && (
         <p className="print-keep -mt-1 mb-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-xs" role="note">
-          <MtrNote mtrTo={mtrTo} papersTo={papersTo} />
+          <MtrNote mtrTo={mtrTo} papersTo={papersTo} countedTo={countedTo} />
           <UnplacedShotNote unplaced={shotUnplaced} />
         </p>
       )}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
-import { ATT_ROSTER, attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, monthName, sheetOrderRows, trTrackerRows, txShotPlacement, TX_ITEM } from "./oldTracker";
+import { ATT_ROSTER, attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, monthName, sheetOrderRows, trTrackerRows, txShotPlacement, TX_ITEM } from "./oldTracker";
 import { isoOf } from "./days";
 
 // The old Plan Tracker filled by the engine (Beda 09-12 15:29): every order of the plans, with the plan's own numbers.
@@ -155,5 +155,27 @@ describe("audit 09-12: Fins and the group Achv.", () => {
   it("Fins = fins welded on the plan (36609 = 60), not the OSP spec cell", () => {
     const r = trTrackerRows(out).find((x) => x.mo.includes("36609"));
     expect(r?.fins).toBe("60");
+  });
+});
+
+describe("the to-date run counts the MTR's deliveries after the newest paper day (SCR-2)", () => {
+  it("runs to the later of the newest paper day and the MTR's last day, never after today", () => {
+    expect(toDateDay(100, 102, 105)).toBe(102); // a Friday's deliveries, papers not read yet
+    expect(toDateDay(100, 98, 105)).toBe(100); // the MTR behind the papers
+    expect(toDateDay(100, 110, 105)).toBe(105); // a delivery dated after today: up to today
+    expect(toDateDay(100, null, 105)).toBe(100);
+    expect(toDateDay(undefined, 102.5, 105)).toBe(102);
+    expect(toDateDay(undefined, null, 105)).toBeUndefined();
+  });
+
+  it("the fixture (papers to 08-12, MTR to 09-12): the deliveries of 09-12 are counted", () => {
+    const mtr = lastMtrDay(inp)!;
+    expect([isoOf(rd), isoOf(mtr)]).toEqual(["2026-12-08", "2026-12-09"]);
+    const day = toDateDay(rd, mtr, rd + 30)!;
+    expect(day).toBe(mtr);
+    const delivered = (o: typeof out) => trTrackerRows(o).reduce((s, r) => s + Object.values(r.items).reduce((t, i) => t + i.delivered, 0), 0);
+    const toPapers = delivered(out), toMtr = delivered(ENG.computeAll({ ...inp, rd: day, shift: "Shift: Day + Night" }));
+    // what the MTR holds on 09-12 for the TX items is now counted, nothing else moves the sum down
+    expect(toMtr).toBeGreaterThan(toPapers);
   });
 });
