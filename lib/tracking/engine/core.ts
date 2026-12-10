@@ -10,7 +10,9 @@ import { msnBom, mtrFill } from "./mtr";
 import { at3, bomKey, isNK, moNo, numsOf, pinSum, setsOf, slotOf, txFinish } from "./stages";
 import { DET_GID, PCS_GID, SRC_GID } from "./report/links";
 import { bandRows, byName, ek, fgBomS, keysOf, onLine, pctTxt, stack } from "./report/format";
-import type { BendFloor, Bucket, BucketState, OrderStage, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs, LogRow, Sums, CutKey, Cuts, SomeCuts, Trio, Route, MtrReview, SetField, PlanOut, CalcNum, PcsGot, PlanLinks, MonthScope, LineFigures, DashBlock, DashRaw, DashMonth, Dash, DayRaw, McRow, WeekMO, WeekMissing, CutBent, PartsProgress } from "./types";
+import type { BendFloor, Bucket, OrderStage, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs, LogRow, Sums, CutKey, Cuts, SomeCuts, Trio, Route, MtrReview, SetField, PlanOut, CalcNum, PcsGot, PlanLinks, MonthScope, LineFigures, DashBlock, DashRaw, DashMonth, Dash, DayRaw, McRow, WeekMO, WeekMissing, CutBent, PartsProgress } from "./types";
+import { achievementRules } from "./achievement";
+import { pieceBuckets } from "./pieceBuckets";
 import { piecesReport } from "./report/pieces";
 import { dashboardFigures } from "./report/dashboard";
 import { checkRow, selfChecks } from "./checks";
@@ -144,6 +146,7 @@ function computeAll(inp: TrackInputs) {
   const PCS_R0 = 4; const nkMemo: Record<number, Sums> = {}, wholeU: Record<string, [number, number][]> = {}; // the Pieces tab (format-scripts/pieces_setup.py) and the first row of its view (RS_VIEWS_ 'PC')
 
   const log: LogRow[] = productionRecords(inp.log), logIJ: [string, Cell, ...string[]][] = [], logX: LogExtra[] = [];
+  const { unitSteps, bucketState, cumWin, cumThrough } = pieceBuckets({ log, logX });
   let eff: Effect[] = [];
   const pBuckets: Record<string, Bucket> = {};
   let pBucketList: string[] = [];
@@ -227,20 +230,6 @@ function computeAll(inp: TrackInputs) {
       gapOf(b.fg, b.part).cb.push(b);
     });
   })();
-  function cumThrough(b: Bucket, maxSlot: number) { // pieces per part # through maxSlot
-    const o: Record<string, number> = {};
-    b.rows.forEach(function (i) { const s = slotOf(log[i]), q = log[i].qty; if (s === null || s > maxSlot || !isNum(q)) return; (b.conv ? [1] : logX[i].partNos).forEach(function (n) { o[n] = (o[n] || 0) + q; }); });
-    return o;
-  }
-  function cumWin(b: Bucket, lo: number, hi: number) { const a = cumThrough(b, hi), z = cumThrough(b, lo), o: Record<number, number> = {}; Object.keys(a).forEach(function (k) { const n = +k, d = a[n] - (z[n] || 0); if (d > 0) o[n] = d; }); return o; } // pieces in slots (lo, hi]
-  function slotsOf(b: Bucket) { const sl: number[] = []; b.rows.forEach(function (i) { const s = slotOf(log[i]); if (s !== null && sl.indexOf(s) < 0) sl.push(s); }); return sl.sort(function (a, c) { return a - c; }); }
-  function bucketState(b: Bucket, maxSlot: number): BucketState { // pieces per part # through maxSlot, whole units, parts still missing for the next unit
-    const cum: Record<number, number> = {}, nums = numsOf(b).sort(function (a, c) { return a - c; }), all = cumThrough(b, maxSlot);
-    Object.keys(all).forEach(function (k) { const n = +k; if (b.map[n]) cum[n] = all[n]; });
-    let sets = nums.reduce(function (m, n) { return Math.min(m, floor((cum[n] || 0) / b.map[n].pcs)); }, Infinity);
-    sets = nums.length ? sets : 0;
-    return { sets: sets, nums: nums, missing: nums.filter(function (n) { return floor((cum[n] || 0) / b.map[n].pcs) <= sets; }) };
-  }
   // Units FINISHED on the report day (Beda 07-12 06:33, D106): a unit counts in the shift its last needed part was done,
   // even when its other parts were done on earlier days (supersedes the day's-own-parts count of D091 for units).
   function doneIn(b: Bucket, shift: string) {
@@ -260,8 +249,7 @@ function computeAll(inp: TrackInputs) {
       if (nums.indexOf(n) >= 0) return [n, Math.max(0, Math.min(win[n], (all[n] || 0) - sets * b.map[n].pcs))];
       return [n, b.map[n] || legKey[lc(b.line + '|' + b.part + '|' + n)] === false ? 0 : win[n]]; // a secondary part of the map: not a unit's part, not counted; a part # the model's map lacks: all its pieces, unless that part # is secondary on every model of the line (D200)
     }).filter(function (x) { return x[1] > 0; });
-  }
-  function unitSteps(b: Bucket, f: (slot: number, units: number) => void) { let prev = 0; slotsOf(b).forEach(function (s) { const st = bucketState(b, s); b.last = st; if (st.sets !== prev) f(s, st.sets - prev); prev = st.sets; }); } // the whole units a bucket completes, slot by slot
+  } // the whole units a bucket completes, slot by slot
   pBucketList.forEach(function (bk) {
     const b = pBuckets[bk];
     unitSteps(b, function (s: number, q: number) {
@@ -603,23 +591,7 @@ function computeAll(inp: TrackInputs) {
   // are one step, bending being the cutting figure; Core Frame and Fins end at Welding). Delivery is not a making stage;
   // a stage the part never passes or a part the model lacks has no Calc row (filtered above). Was: the finishing stage only.
   const ACH_STAGES = ['Cutting', 'Bending', 'Welding', 'Painting'];
-  function compAch(o: Order) {
-    const parts: Record<string, { t: number; n: number }> = {};
-    (calcByKey[lc(o.key)] || []).forEach(function (c) {
-      if (!isNum(c.setsDayEnd)) return;
-      let at = -1; for (let i = 0; i < ACH_STAGES.length; i++) if (eq(c.stage, ACH_STAGES[i])) at = i;
-      if (at < 0) return;
-      if (o.tab === 'TX') {
-        const fin = txFinish(c.part);
-        if (!fin || at === 1 || at > ACH_STAGES.indexOf(fin)) return; // no making stage / bending = cutting / past its end
-      }
-      const k = lc(str(c.part)), p = parts[k] || (parts[k] = { t: 0, n: 0 });
-      p.t += Math.min(1, c.setsDayEnd / o.plannedQty); p.n++;
-    });
-    let t = 0, n = 0;
-    for (const k in parts) { t += parts[k].t / parts[k].n; n++; }
-    return n ? t / n : Math.min(1, o.done / o.plannedQty);
-  }
+  const { compAch } = achievementRules({ ACH_STAGES, calcByKey });
   function minifs(key: Cell, stage: string, f: SetField) { // MINIFS(Calc!f, A=key, F=stage); blanks ignored; none -> 0
     let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.stage, stage) && isNum(v) && stageOn(c.line, stage, c.part)) m = m === null ? v : Math.min(m, v); });
     return m === null ? 0 : m;
