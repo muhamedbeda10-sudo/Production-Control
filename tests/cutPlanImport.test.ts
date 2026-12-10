@@ -12,6 +12,7 @@ const h = vi.hoisted(() => {
     cutPlan: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     cutPlanLine: { findMany: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn() },
     partRecord: { count: vi.fn() },
+    auditLog: { createMany: vi.fn() },
     $queryRaw: vi.fn(),
   };
   return {
@@ -26,7 +27,7 @@ const h = vi.hoisted(() => {
   };
 });
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
+vi.mock("@/lib/db", () => ({ prisma: h.prisma, auditActorNow: async () => null, auditReasonNow: () => null, withAuditReason: (_r: string, fn: () => unknown) => fn() }));
 vi.mock("@/lib/server/plannerApi", () => ({
   planner: h.planner,
   plannerAccepted: vi.fn(),
@@ -92,6 +93,8 @@ describe("importPlannerPlan", () => {
     expect(h.tx.cutPlan.updateMany).toHaveBeenCalledWith({ where: { id: { in: [2] } }, data: expect.objectContaining({ active: false, replacedById: 9 }) });
     const made = h.tx.cutPlanLine.createMany.mock.calls[0][0].data;
     expect(made.map((l: { part: string; carriedPcs: number; machineId: number }) => [l.part, l.carriedPcs, l.machineId])).toEqual([["cover", 2, 5], ["arm", 0, 5]]);
+    // the lines brought in, in the audit log (#289)
+    expect(h.tx.auditLog.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ table: "CutPlanLine", rowId: "9", after: { lines: 2 }, line: "TR", reason: "Brought in from Planning" })] });
   });
 
   it("units the old plan finished after Planning counted it carry over whole", async () => {

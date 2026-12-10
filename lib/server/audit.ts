@@ -45,6 +45,7 @@ function view(r: Stored, customers: boolean): AuditRow | null {
   return {
     id: r.id, atISO: r.at.toISOString(), table: r.table, rowId: r.rowId, action: r.action as AuditAction,
     actorName: r.actorName, via: r.via, subject: r.subject, changed, before: strip(stored(r.before)), after: strip(stored(r.after)),
+    reason: r.reason, line: r.line,
   };
 }
 
@@ -135,9 +136,9 @@ export interface AuditFilter {
 /** A page of the Change history. */
 export const AUDIT_PAGE = 200;
 /** The tables only the owner reads the history of — their pages are the
- *  owner's alone. Roles were removed from the app; the lines the log kept on
- *  them stay readable, and stay the owner's. */
-export const OWNER_AUDIT_TABLES: readonly string[] = ["User", "Role"];
+ *  owner's alone (accounts, the assistant's settings and allowances). Roles were
+ *  removed from the app; the lines the log kept on them stay readable, and stay the owner's. */
+export const OWNER_AUDIT_TABLES: readonly string[] = ["User", "Role", "AiSettings", "AiAccess"];
 
 /** The Close-out log's tables: their lines only for an account that sees the Close-out log. */
 export const CLOSEOUT_AUDIT_TABLES: readonly string[] = ["CloseoutEntry", "CloseoutNote"];
@@ -161,7 +162,7 @@ export async function auditTrail(filter: AuditFilter, owner: boolean, access: Hi
     ...(filter.table ? { table: filter.table } : {}),
     NOT: { table: { in: auditTablesClosedTo(owner, access) } },
     ...(filter.action === "insert" || filter.action === "update" || filter.action === "delete" ? { action: filter.action } : {}),
-    ...(q ? { OR: [{ subject: { contains: q, mode: "insensitive" } }, { actorName: { contains: q, mode: "insensitive" } }] } : {}),
+    ...(q ? { OR: (["subject", "actorName", "reason"] as const).map((col) => ({ [col]: { contains: q, mode: "insensitive" as const } })) } : {}),
     ...(from || to ? { at: { ...(from ? { gte: from } : {}), ...(to ? { lt: new Date(to.getTime() + 86_400_000) } : {}) } } : {}),
     ...(filter.before ? { id: { lt: filter.before } } : {}),
   };

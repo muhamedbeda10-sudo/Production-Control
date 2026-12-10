@@ -59,7 +59,7 @@ vi.mock("@/lib/db", () => {
       createMany: async ({ data }: { data: Record<string, unknown>[] }) => { db.audit.push(...data); return { count: data.length }; },
     },
   };
-  return { prisma: { trackRow, $transaction: async (f: (t: typeof tx) => Promise<unknown>) => f(tx) } };
+  return { prisma: { trackRow, $transaction: async (f: (t: typeof tx) => Promise<unknown>) => f(tx) }, auditActorNow: async () => null, auditReasonNow: () => null };
 });
 
 import { saveNoProduction } from "@/lib/server/zeroPapers";
@@ -112,7 +112,7 @@ describe("saveNoProduction", () => {
     expect(h.db.rows).toEqual([expect.objectContaining({ tab: "zero", cells: zeroCells(DAY, "Day", "Shot Blasting"), voidedAt: expect.any(Date), voidedBy: "Omar", voidReason: "No production unticked on Shifts" })]);
     expect(h.db.audit[1]).toEqual(expect.objectContaining({
       action: "update", actorId: 8, changed: ["voided"],
-      before: { cells: zeroCells(DAY, "Day", "Shot Blasting") }, after: { cells: zeroCells(DAY, "Day", "Shot Blasting"), voided: true, reason: "No production unticked on Shifts" },
+      before: { cells: zeroCells(DAY, "Day", "Shot Blasting") }, after: { cells: zeroCells(DAY, "Day", "Shot Blasting"), voided: true }, reason: "No production unticked on Shifts",
     }));
     // unticked again: nothing to void
     expect(await saveNoProduction({ date: DAY, shift: "Day", dept: "Shot Blasting", on: false }, by)).toEqual({ changed: false });
