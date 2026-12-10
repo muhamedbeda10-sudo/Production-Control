@@ -3,8 +3,9 @@ import { orderHref } from "@/lib/domain/links";
 import { canSeePath } from "@/lib/domain/tabs";
 import { engineTracker } from "@/lib/server/tracking";
 import { ITEMS, isPaintExempt } from "@/lib/domain/constants";
-import { lvStepOf } from "@/lib/domain/lv";
-import { lvItemLabel, partPerBox } from "@/lib/domain/meterBox";
+import { lvStepOf, rowsOfLine } from "@/lib/domain/lv";
+import { LINE_LABEL, PRODUCT_LINES, isBoxLine, type ProductLine } from "@/lib/domain/lines";
+import { lvItemLabel, madeOfLabel, partPerBox } from "@/lib/domain/meterBox";
 import { type ReadTool } from "./types";
 
 // The Plan Tracker for the assistant: the orders as the tracker computes
@@ -28,7 +29,7 @@ const uniq = (xs: readonly string[]) => [...new Set(xs.map((x) => x.trim()).filt
 interface GetOrdersInput {
   mos?: string[];
   bom?: string;
-  line?: "TR" | "LV";
+  line?: ProductLine;
 }
 
 export const getOrders: ReadTool<GetOrdersInput> = {
@@ -43,7 +44,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
     properties: {
       mos: { ...MOS(60) },
       bom: { type: "string", minLength: 1, maxLength: 60, description: "A BOM — every order on it." },
-      line: { type: "string", enum: ["TR", "LV"], description: "TR transformers or LV panels; defaults to the line selected beside this chat." },
+      line: { type: "string", enum: [...PRODUCT_LINES], description: "TR transformers, LV panels (USS / PSS) or MB meter boxes; defaults to the line selected beside this chat." },
     },
     additionalProperties: false,
   },
@@ -56,13 +57,13 @@ export const getOrders: ReadTool<GetOrdersInput> = {
     const want = (mo: string, bom: string) => (i.mos ? i.mos.includes(mo) : true) && (i.bom ? bom.toUpperCase() === i.bom : true);
     const line = i.line ?? ctx.line ?? "TR";
     // each line's Plan Tracker is a screen of its own (as get_tracker_summary)
-    if (!canSeePath(ctx.hidden, "/tracker", line)) return { ok: false, text: `The ${line === "LV" ? "LV panels'" : "transformers'"} Plan Tracker is not opened for this person.` };
-    if (line === "LV") {
-      const rows = (await screenRows.lv()).filter((r) => want(r.mo, r.bom));
-      if (rows.length === 0) return { ok: true, text: "No LV order matches." };
+    if (!canSeePath(ctx.hidden, "/tracker", line)) return { ok: false, text: `The ${LINE_LABEL[line]} Plan Tracker is not opened for this person.` };
+    if (isBoxLine(line)) {
+      const rows = rowsOfLine(await screenRows.lv(), line).filter((r) => want(r.mo, r.bom));
+      if (rows.length === 0) return { ok: true, text: `No ${line} order matches (the other lines are asked with their own line).` };
       return {
         ok: true,
-        links: rows.slice(0, 20).map((r) => ({ label: `${r.mo} · ${r.bom}`, href: orderHref({ mo: r.mo, line: "LV" }) })),
+        links: rows.slice(0, 20).map((r) => ({ label: `${r.mo} · ${r.bom}`, href: orderHref({ mo: r.mo, line }) })),
         text: JSON.stringify(rows.slice(0, 60).map((r) => ({
           mo: r.mo, bom: r.bom, soi: r.soi, product: r.product, status: r.status,
           onHold: r.hold.onHold ? { note: r.hold.holdNote, by: r.hold.holdBy, since: r.hold.holdSinceISO } : null,
@@ -70,7 +71,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
           done: { punching: r.state.punch, bending: r.state.bend, painting: r.state.paint, delivered: r.state.delivered },
           // made part by part (a meter box, a USS panel): the whole stands where its slowest part does
           ...(r.parts ? {
-            madeOf: r.mbKind === "D" ? "double meter box" : r.mbKind === "S" ? "single meter box" : "USS panel (skid + case)",
+            madeOf: madeOfLabel(r.mbKind, r.family),
             // a part pressed after its punch carries both steps of punching: the punched and the pressed;
             // a part's figures are its own pieces — its required the order's times what one box takes of it
             parts: Object.fromEntries(r.parts.map((p) => [p.part, { name: lvItemLabel(p.item, r.mbKind), perBox: partPerBox(p.part), required: p.state.required, punching: lvStepOf(p.state, "Punching"), ...(p.state.punched === undefined ? {} : { pressing: p.state.punch }), bending: p.state.bend, painting: p.state.paint }])),
@@ -80,7 +81,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
       };
     }
     const rows = (await screenRows.tr()).filter((r) => want(r.mo, r.bom));
-    if (rows.length === 0) return { ok: true, text: "No transformer order matches (for panels, ask with line LV)." };
+    if (rows.length === 0) return { ok: true, text: "No transformer order matches (for panels ask with line LV, for meter boxes line MB)." };
     return {
       ok: true,
       links: rows.slice(0, 20).map((r) => ({ label: `${r.mo} · ${r.bom}`, href: orderHref({ mo: r.mo, line: "TR" }) })),

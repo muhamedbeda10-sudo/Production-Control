@@ -13,10 +13,11 @@ import { orderHref } from "@/lib/domain/links";
 import { closingKey, type ClosingWait } from "@/lib/tracking/closingFeed";
 import { addFromPlanTracker } from "@/app/closeout/actions";
 import { formatDate, formatQty } from "@/lib/domain/format";
+import type { ProductLine } from "@/lib/domain/lines";
 
-const FINISHED: Record<ClosingWait["line"], string> = { TR: "Delivered (MTR)", LV: "Done (painted)" };
+const FINISHED: Record<ClosingWait["line"], string> = { TR: "Delivered (MTR)", LV: "Done (painted)", MB: "Done (painted)" };
 
-export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; from: string; canAdd: { TR: boolean; LV: boolean } }) {
+export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; from: string; canAdd: Record<ProductLine, boolean> }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);

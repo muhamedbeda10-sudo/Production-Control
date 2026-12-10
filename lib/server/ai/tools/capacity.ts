@@ -1,6 +1,7 @@
 import "server-only";
 import { getDailyView, runSimulation } from "@/lib/server/capacity";
 import { MAX_SIM_DAYS, parseMix, parseSimInput } from "@/lib/domain/capacity";
+import { PRODUCT_LINES, SHOP_LINES } from "@/lib/domain/lines";
 import type { ReadTool } from "./types";
 import { guarded, json } from "./result";
 
@@ -11,7 +12,10 @@ import { guarded, json } from "./result";
 
 const TABS = ["capacity"] as const;
 const LINK = [{ label: "Capacity", href: "/capacity" }];
-const LINE = { type: "string", enum: ["TR", "LV"] } as const;
+/** An item's line: the setup's two shops (the box shop "LV" makes the panels and the meter boxes). */
+const LINE = { type: "string", enum: [...SHOP_LINES], description: "TR the transformers' shop; LV the box shop (LV panels and meter boxes)" } as const;
+/** The order lines a simulation loads (ADR 0026). */
+const ORDER_LINE = { type: "string", enum: [...PRODUCT_LINES] } as const;
 const ITEM = {
   type: "object", additionalProperties: false, required: ["line", "code", "qty"],
   properties: {
@@ -44,11 +48,11 @@ export const getCapacityDay: ReadTool<{ mix?: MixIn[]; kva?: number }> = {
 export const simulateOrderLoad: ReadTool<Record<string, unknown>> = {
   kind: "read", cacheable: true, name: "simulate_order_load", title: "Loading the orders on the plant",
   tabs: TABS,
-  description: `Load the open orders (not on hold; the important first, then the urgent, then the plan sheet's order) and any what-if orders on the plant from a day for N working days (Fridays off): each order's finish day, which are late (after their first due day) or past the horizon, each resource's load and days needed, and the bottleneck. Both lines. Use for 'when will these orders finish', 'can we take a new order of 50 TX by the 20th', 'what if this rush goes first'. Nothing is saved.`,
+  description: `Load the open orders (not on hold; the important first, then the urgent, then the plan sheet's order) and any what-if orders on the plant from a day for N working days (Fridays off): each order's finish day, which are late (after their first due day) or past the horizon, each resource's load and days needed, and the bottleneck. All three lines. Use for 'when will these orders finish', 'can we take a new order of 50 TX by the 20th', 'what if this rush goes first'. Nothing is saved.`,
   schema: {
     type: "object", additionalProperties: false,
     properties: {
-      lines: { type: "array", maxItems: 2, items: LINE, description: "Which lines' open orders. Default both." },
+      lines: { type: "array", maxItems: 3, items: ORDER_LINE, description: "Which lines' open orders: TR transformers, LV panels, MB meter boxes. Default all three." },
       planWeek: { type: "string", maxLength: 20, description: "Only orders the plan puts in this week of their month, e.g. WEEK 2." },
       urgentOnly: { type: "boolean" },
       mos: { type: "array", maxItems: 500, items: { type: "string", maxLength: 40 }, description: "Only these MOs." },

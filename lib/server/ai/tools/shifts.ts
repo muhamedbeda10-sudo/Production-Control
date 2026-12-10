@@ -2,6 +2,7 @@ import "server-only";
 import { engineShifts } from "@/lib/server/tracking";
 import { getShiftHours } from "@/lib/server/data";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
+import { PRODUCT_LINES, shopOf, type ProductLine } from "@/lib/domain/lines";
 import { type ReadTool } from "./types";
 
 // The day's ATTENDANCE for the assistant, read-only: each department's
@@ -15,7 +16,7 @@ const DAY = { type: "string", format: "date" } as const;
 
 interface DayInput {
   date: string;
-  line?: "TR" | "LV";
+  line?: ProductLine;
 }
 
 export const getShiftDayTool: ReadTool<DayInput> = {
@@ -23,10 +24,10 @@ export const getShiftDayTool: ReadTool<DayInput> = {
   name: "get_shift_day",
   title: "Reading the day's attendance",
   description:
-    "One day's attendance by department, exactly as the Shifts tab shows it — the tracking engine's count of the papers read with Read papers on the Plan Tracker and the attendance typed on Shifts: per line (TR transformers, LV panels and meter boxes) and department its total man-power, present, absent, the people on overtime and the man-hours they make (present × the day shift + overtime people × the overtime period, Settings), and how the day stands — recorded (from the papers, or typed) or not (the engine carries the last recorded figure, or the fixed forklift count). Read-only: attendance is recorded with Read papers or typed on Shifts.",
+    "One day's attendance by department, exactly as the Shifts tab shows it — the tracking engine's count of the papers read with Read papers on the Plan Tracker and the attendance typed on Shifts: per line (TR transformers; LV, the panels and the meter boxes together: they share one paper and one roster) and department its total man-power, present, absent, the people on overtime and the man-hours they make (present × the day shift + overtime people × the overtime period, Settings), and how the day stands — recorded (from the papers, or typed) or not (the engine carries the last recorded figure, or the fixed forklift count). Read-only: attendance is recorded with Read papers or typed on Shifts.",
   schema: {
     type: "object",
-    properties: { date: DAY, line: { type: "string", enum: ["TR", "LV"], description: "One line only — both when left out." } },
+    properties: { date: DAY, line: { type: "string", enum: [...PRODUCT_LINES], description: "One line only — every line when left out. LV and MB give the same shared attendance." } },
     required: ["date"],
     additionalProperties: false,
   },
@@ -41,7 +42,7 @@ export const getShiftDayTool: ReadTool<DayInput> = {
       text: JSON.stringify({
         date: i.date,
         shiftHours: { dayShift: hrs.short, overtimePerPerson: hrs.overtime },
-        lines: eng.groups.filter((g) => !i.line || g.line === i.line).map((g) => ({
+        lines: eng.groups.filter((g) => !i.line || g.line === shopOf(i.line)).map((g) => ({
           line: g.line,
           departments: g.rows.map((r) => ({
             dept: r.dept, roster: r.total, present: r.present, absent: r.absent, overtimePeople: r.overtime, manHours: manHours(r.present, r.overtime),

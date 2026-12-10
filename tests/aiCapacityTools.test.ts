@@ -30,7 +30,7 @@ describe("capacity tools", () => {
   it("load the orders from today by default, and refuse what the screen refuses", async () => {
     const r = await simulateOrderLoad.run({ whatIf: [{ line: "TR", code: "TX", qty: 50, kva: 250 }], whatIfFirst: true }, ctx);
     expect(JSON.parse(r.text)).toEqual({ orders: [], late: ["MO-1"] }); // its own input is not echoed back
-    expect(h.sim.mock.calls[0][0]).toMatchObject({ lines: ["TR", "LV"], startISO: "2026-12-05", days: 6, whatIfFirst: true });
+    expect(h.sim.mock.calls[0][0]).toMatchObject({ lines: ["TR", "LV", "MB"], startISO: "2026-12-05", days: 6, whatIfFirst: true });
     expect(await simulateOrderLoad.run({ lines: [] }, ctx)).toEqual({ ok: false, text: "Pick a line, or add a what-if order." });
   });
 });

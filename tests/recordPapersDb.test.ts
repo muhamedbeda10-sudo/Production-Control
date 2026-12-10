@@ -119,4 +119,30 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     expect(await db.trackRow.count()).toBe(n);
     expect((await db.trackRow.findUniqueOrThrow({ where: { id: rows[0].id } })).voidReason).toBe("cleared on Shifts");
   });
+
+  it("putting back a voided recording after its paper was read again flags each row, saved only with its own tick (REC-3)", async () => {
+    const line: Cell[] = [46365, "Day", "Cutting", "Bodor 2", "TX-12007", "Yoke", 4, "read by AI from yoke.jpg", "", "", ""];
+    const yoke = { log: [{ cells: line, file: 0, anyway: false }], att: [], files: [{ sha256: sha("e"), name: "yoke.jpg", size: 7, url: null }] };
+    const a = await T.recordPapers(yoke, by, "yoke.jpg");
+    expect(a).toMatchObject({ ok: true, log: 1 });
+    const aIds = (await db.trackRow.findMany({ where: { recordingId: (a as { recording: number }).recording } })).map((r) => r.id);
+    const v = await T.reviewLogChange({ kind: "void", ids: aIds, reason: "bad read" });
+    expect(await T.saveLogChange({ kind: "void", ids: aIds, reason: "bad read" }, (v as { at: number }).at, by, "bad read")).toEqual({ rows: 1 });
+    // the same paper read again as B: A's rows are voided, so it is not flagged
+    expect(await T.recordPapers(yoke, by, "yoke.jpg")).toMatchObject({ ok: true, log: 1 });
+    // A put back would count the line twice: each row is flagged, as Confirm flags it
+    const r = await T.reviewLogChange({ kind: "restore", ids: aIds });
+    expect(r).toMatchObject({ rows: 1, flags: [{ id: aIds[0], what: "4 × Yoke at Cutting, 2026-12-09 Day", why: ["already recorded", "this paper was recorded before"] }] });
+    const at = (r as { at: number }).at;
+    expect(await T.saveLogChange({ kind: "restore", ids: aIds }, at, by, "")).toEqual({ error: expect.stringMatching(/Tick each row you mean to count again/) });
+    expect((await db.trackRow.findUniqueOrThrow({ where: { id: aIds[0] } })).voidedAt).not.toBeNull();
+    expect(await T.saveLogChange({ kind: "restore", ids: aIds, anyway: aIds }, at, by, "")).toEqual({ rows: 1 });
+    // a put-back that meets nothing recorded since is not flagged
+    const b = await db.trackRow.findFirstOrThrow({ where: { tab: "log", recordingId: { not: null }, voidedAt: null }, orderBy: { id: "desc" } });
+    const vb = await T.reviewLogChange({ kind: "void", ids: [b.id], reason: "twice" });
+    await T.saveLogChange({ kind: "void", ids: [b.id], reason: "twice" }, (vb as { at: number }).at, by, "twice");
+    const va = await T.reviewLogChange({ kind: "void", ids: aIds, reason: "again" });
+    await T.saveLogChange({ kind: "void", ids: aIds, reason: "again" }, (va as { at: number }).at, by, "again");
+    expect(await T.reviewLogChange({ kind: "restore", ids: aIds })).toMatchObject({ rows: 1, flags: [] });
+  });
 });
