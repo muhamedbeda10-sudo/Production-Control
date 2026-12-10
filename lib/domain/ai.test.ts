@@ -1,9 +1,17 @@
 import { describe, it, expect } from "vitest";
 import { PERM_KEYS } from "./permissions";
-import { AI_PERM_TABLES, blockedTablesForPerms, aiDecision, aiEffort, aiVisible, blockedTableIn, blockedTablesFor, conversationTitle, costUsd, displayTurns, withModelsByTime, formatRows, jsonSafe, monthStart, prepareSql, questionContext, readerUrl, usdText, type AiGate } from "./ai";
+import { AI_PERM_TABLES, blockedTablesForPerms, chatKeepDaysOf, aiDecision, aiEffort, aiRow, aiVisible, AI_ESTIMATE_OUT_PER_SEC, blockedTableIn, callUsage, unfinishedTokens, blockedTablesFor, conversationTitle, costUsd, displayTurns, withModelsByTime, formatRows, jsonSafe, monthStart, prepareSql, questionContext, readerUrl, usdText, type AiGate } from "./ai";
 
 const gate = (o: Partial<AiGate>): AiGate => ({
   isOwner: false, hasKey: true, enabled: true, access: { enabled: true, monthlyUsd: 0 }, userSpent: 0, plantSpent: 0, plantCap: 0, ...o,
+});
+
+describe("chatKeepDaysOf", () => {
+  it("keeps every chat when empty or 0, takes whole days up to ten years, refuses the rest", () => {
+    expect(["", "  ", null, "0"].map(chatKeepDaysOf)).toEqual([0, 0, 0, 0]);
+    expect(["30", " 365 ", "3650"].map(chatKeepDaysOf)).toEqual([30, 365, 3650]);
+    expect(["-1", "1.5", "3651", "abc"].map(chatKeepDaysOf)).toEqual([null, null, null, null]);
+  });
 });
 
 describe("aiEffort", () => {
@@ -17,9 +25,40 @@ describe("costUsd / usdText", () => {
   it("prices every kind of token on the model's rates", () => {
     // Opus 5.5: $4 in, $20 out, $0.20 cache read, $5 cache write per million
     expect(costUsd("claude-opus-5-5", { inputTokens: 1_000_000, outputTokens: 100_000, cacheReadTokens: 2_000_000, cacheWriteTokens: 200_000 })).toBeCloseTo(4 + 2 + 0.4 + 1, 6);
-    expect(costUsd("claude-haiku-5-5", { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBeCloseTo(0.6, 6);
-    // an unknown model is priced as the default one, never as free
-    expect(costUsd("nope", { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBe(4);
+    // Haiku 5.5: $0.10 / $0.50 up to a 100K-token prompt, $0.50 / $2.50 past it (the prompt counts cached tokens too)
+    expect(costUsd("claude-haiku-5-5", { inputTokens: 100_000, outputTokens: 1_000_000, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBeCloseTo(0.01 + 0.5, 6);
+    expect(costUsd("claude-haiku-5-5", { inputTokens: 1_000, outputTokens: 1_000_000, cacheReadTokens: 100_000, cacheWriteTokens: 0 })).toBeCloseTo(0.0005 + 2.5 + 0.005, 6);
+    // Sonnet 5.5 reads its cache at $0.10
+    expect(costUsd("claude-sonnet-5-5", { inputTokens: 0, outputTokens: 0, cacheReadTokens: 1_000_000, cacheWriteTokens: 0 })).toBeCloseTo(0.1, 6);
+    // a model an answer came back from after a fallback is priced at its own rates; a dated id is its model's
+    expect(costUsd("claude-opus-4-8", { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBe(5);
+    expect(costUsd("claude-opus-5-5-20261101", { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBe(4);
+    // an unknown model is priced at the dearest rates known, never as free and never under
+    expect(costUsd("nope", { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBe(10);
+  });
+  it("prices a call at the model that served it, each attempt of a fallback at its own model", () => {
+    const u = { input_tokens: 1_000_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+    expect(callUsage(u, "claude-opus-4-8", "claude-opus-5-5").costUsd).toBe(5);
+    expect(callUsage(u, null, "claude-opus-5-5").costUsd).toBe(4);
+    const fallback = { ...u, iterations: [
+      { type: "message", model: "claude-opus-5-5", input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+      { type: "fallback_message", model: "claude-opus-4-8", input_tokens: 1_000_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+    ] };
+    expect(callUsage(fallback, "claude-opus-4-8", "claude-opus-5-5")).toEqual({
+      tokens: { inputTokens: 2_000_000, outputTokens: 100_000, cacheReadTokens: 0, cacheWriteTokens: 0 }, costUsd: 4 + 2 + 5,
+    });
+  });
+  it("counts a call that did not finish: the input it reported and its output by what it wrote or the time it ran", () => {
+    const started = { input_tokens: 50_000, output_tokens: 1, cache_read_input_tokens: 10_000, cache_creation_input_tokens: 0 };
+    // a minute of thinking streams no text: counted by the time it ran
+    expect(unfinishedTokens({ usage: started, outChars: 0, streamMs: 60_000, maxTokens: 64_000, requestChars: 0 }))
+      .toEqual({ inputTokens: 50_000, outputTokens: 60 * AI_ESTIMATE_OUT_PER_SEC, cacheReadTokens: 10_000, cacheWriteTokens: 0 });
+    // the text written, when it is more; never past max_tokens
+    expect(unfinishedTokens({ usage: started, outChars: 30_000, streamMs: 1_000, maxTokens: 64_000, requestChars: 0 }).outputTokens).toBe(10_000);
+    expect(unfinishedTokens({ usage: started, outChars: 0, streamMs: 3_600_000, maxTokens: 16_000, requestChars: 0 }).outputTokens).toBe(16_000);
+    // stopped before anything came back: the request's size; refused (no request counted): nothing
+    expect(unfinishedTokens({ usage: null, outChars: 0, streamMs: 0, maxTokens: 16_000, requestChars: 4_000 })).toEqual({ inputTokens: 1_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
+    expect(unfinishedTokens({ usage: null, outChars: 0, streamMs: 0, maxTokens: 16_000, requestChars: 0 })).toEqual({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
   });
   it("keeps the cents that matter", () => {
     expect([usdText(0), usdText(0.0042), usdText(0.42), usdText(12.5)]).toEqual(["$0", "$0.0042", "$0.420", "$12.50"]);
@@ -63,9 +102,13 @@ describe("aiDecision / aiVisible", () => {
 });
 
 describe("prepareSql", () => {
-  it("wraps one query so it stays a query and stops at the limit", () => {
+  it("wraps one query so it stays a query, stops at the limit and each row is cut by the database", () => {
     const r = prepareSql(`SELECT "mo" FROM "MasterOrder";`, 200);
-    expect(r).toEqual({ sql: `SELECT * FROM (\nSELECT "mo" FROM "MasterOrder"\n) AS ai_q LIMIT 201` });
+    expect(r).toEqual({ sql: `SELECT left(row_to_json(ai_q)::text, 4001) AS ai_row FROM (\nSELECT "mo" FROM "MasterOrder"\n) AS ai_q LIMIT 201` });
+    // a row back as the app wrote rows before: a timestamp without a zone is UTC, written as ISO
+    expect(aiRow(`{"mo":"MO1","at":"2026-10-01T08:30:00.5","day":"2026-10-01","n":3}`)).toEqual({ mo: "MO1", at: "2026-10-01T08:30:00.500Z", day: "2026-10-01", n: 3 });
+    expect(aiRow(`{"at":"2026-10-01T10:30:00+02:00"}`)).toEqual({ at: "2026-10-01T08:30:00.000Z" });
+    expect(aiRow(`{"note":"${"x".repeat(5_000)}`)).toEqual({ _row_cut: `{"note":"${"x".repeat(3_991)}…` });
     expect("sql" in prepareSql("  -- late ones\n with x as (select 1) select * from x")).toBe(true);
     expect("sql" in prepareSql("/* c */ SELECT 1")).toBe(true);
   });
@@ -133,7 +176,7 @@ describe("readerUrl", () => {
     const u = new URL(readerUrl("postgresql://postgres.abc123:secret@aws-0-eu.pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=5", "pw0123"));
     expect([u.username, u.password, u.host, u.pathname]).toEqual(["ai_reader.abc123", "pw0123", "aws-0-eu.pooler.supabase.com:6543", "/postgres"]);
     expect(u.searchParams.get("pgbouncer")).toBe("true");
-    expect(u.searchParams.get("connection_limit")).toBe("1");
+    expect(u.searchParams.get("connection_limit")).toBe("4");
   });
   it("a direct connection's plain user becomes ai_reader", () => {
     expect(new URL(readerUrl("postgresql://postgres:x@localhost:5432/atc", "p")).username).toBe("ai_reader");
@@ -230,6 +273,21 @@ describe("hidden screens close their tables to the assistant", () => {
     expect(blockedTableIn(`SELECT date, data FROM "KpiSnapshot"`, blocked)).toBe("KpiSnapshot");
     expect(blockedTableIn(`SELECT sum(hours) FROM "MachineDowntime"`, blocked)).toBe("MachineDowntime");
     expect(blockedTableIn(`SELECT * FROM "Machine"`, blocked)).toBeNull();
+    // the attendance lives in TrackRow (tab att) since 09-12
+    expect(blockedTableIn(`SELECT cells FROM "TrackRow" WHERE tab = 'att'`, blocked)).toBe("TrackRow");
+  });
+  it("closes TrackRow whole when any screen whose data is in it is hidden, once in the list", () => {
+    for (const tab of ["shifts", "log", "tracker", "tracker.lv", "report.production"]) {
+      expect(blockedTablesFor(new Set([tab])), tab).toContain("TrackRow");
+    }
+    expect(blockedTablesFor(new Set(["log", "tracker"])).filter((t) => t === "TrackRow")).toHaveLength(1);
+    // the assistant reads TrackRow through its view (D224): the view is closed with it, or the screen's data stays open
+    const hidden = blockedTablesFor(new Set(["shifts"]));
+    expect(hidden).toContain("TrackRowLive");
+    expect(blockedTableIn(`SELECT cells FROM "TrackRowLive" WHERE tab = 'att'`, hidden)).toBe("TrackRowLive");
+    expect(blockedTablesFor(new Set(["material"]))).not.toContain("TrackRowLive");
+    expect(blockedTablesFor(new Set(["material", "closeout"]))).not.toContain("TrackRow");
+    expect(blockedTablesFor(new Set(["cutplan", "capacity"]))).toEqual(["CutPlan", "CutPlanLine", "CutPlanRecord", "CapItem", "CapStep", "CapLabour", "CapScenario"]);
   });
   it("closes the Closing page's rows and notes with its screen", () => {
     const blocked = blockedTablesFor(new Set(["closeout"]));
@@ -288,8 +346,9 @@ describe("withModelsByTime", () => {
 });
 
 describe("the tables behind a right of its own", () => {
-  it("closes no table by a right", () => {
-    expect(blockedTablesForPerms(() => false)).toEqual([]);
+  it("closes the planning runs without planning.use and the material history without material.history", () => {
+    expect(blockedTablesForPerms(() => false)).toEqual(["NestRun", "NestRunPart", "MaterialImport", "MaterialRevision"]);
+    expect(blockedTablesForPerms((k) => k === "planning.use")).toEqual(["MaterialImport", "MaterialRevision"]);
     expect(blockedTablesForPerms(() => true)).toEqual([]);
   });
 

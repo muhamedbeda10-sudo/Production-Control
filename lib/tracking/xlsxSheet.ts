@@ -17,13 +17,13 @@ export function colNum(name: string): number { // A -> 1
   return n;
 }
 
-/** One cell as XML: a number, a text, a formula (text starting '=') or only a style (blank). */
+/** One cell as XML: a number, a text or only a style (blank). A text is always a text, even one starting '=':
+ *  a formula is only ever written on purpose (formulaXml / setFormula), never made of a value (audit SEC-12). */
 function cellXml(ref: string, v: XCell, s?: string): string {
   const st = s ? ` s="${s}"` : "";
   if (v === null || v === undefined || v === "") return `<c r="${ref}"${st}/>`;
   if (typeof v === "number") return Number.isFinite(v) ? `<c r="${ref}"${st}><v>${v}</v></c>` : `<c r="${ref}"${st}/>`;
   if (typeof v === "boolean") return `<c r="${ref}"${st} t="b"><v>${v ? 1 : 0}</v></c>`;
-  if (v.startsWith("=") && v.length > 1) return `<c r="${ref}"${st} t="str"><f>${esc(v.slice(1))}</f></c>`;
   return `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
 }
 

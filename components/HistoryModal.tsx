@@ -27,7 +27,7 @@ export function RestoreButton({ line, onDone }: { line: AuditLine; onDone: () =>
   const restore = async () => {
     const ok = await confirm({
       title: "Put this row back?",
-      body: "It comes back exactly as it was when it was deleted, with what was deleted along with it. A Daily log record is counted on its order again.",
+      body: "It comes back exactly as it was when it was deleted, with what was deleted along with it. A recorded row is counted on its order again.",
       items: [`${line.kind}${line.subject ? ` — ${line.subject}` : ""}`, line.what],
       confirmLabel: "Put it back",
     });

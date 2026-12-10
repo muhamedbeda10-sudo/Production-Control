@@ -1,0 +1,214 @@
+// The Dashboard's figures of a day: per product line, the plan as it stands, the departments and their attendance, the
+// component progress, the fixed blocks (H5 S2; dashLayoutReport lays them out).
+import { N, blank, eq, isNum, lc, stableSort, str, trimS, fmtInt, type Cell, type Grid, type Row } from "../values";
+import { fmtDM } from "../dates";
+import { LVP, MBP, MB_PRESS, SHOT, STAGES, STAGES4, TXP } from "../layout";
+import { bandPQ, bandRows, onLine, pcsCell, pctTxt, DASH_DEL, DONE_W, dashPad } from "./format";
+import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift, ReportDay, LogView, DashLine, DashStageShares, DashHeat, DashHeatRow, DashDelayedList, DashDelayedMo } from "../types";
+import type { InputRecords } from "../inputs/tables";
+
+export interface DashboardReportDeps extends ReportDay, LogView {
+  HEAD6: string[];
+  I: InputRecords;
+  LN3: [string, string[]][];
+  MB_CUT_PCS: Record<string, number>;
+  readonly MSCOPE: MonthScope | null;
+  SHF: Shift;
+  SHORT: Record<string, string>;
+  SHT: string;
+  TF: CalcNum;
+  calcByKey: Record<string, OrderStage[]>;
+  cell: (o: Order, s: Cell, p: Cell, f: CalcNum) => number | "" | "-";
+  co: (ls: Cell[], pred: (o: Order) => boolean) => number;
+  combos: Record<string, 1>;
+  cp: (f: keyof OrderStage, l: Cell, s: Cell, p?: Cell) => number;
+  detLink: (o: Order | null | undefined, v: Cell, g?: Cell, f?: Cell) => Cell;
+  fgBom: (o: Order) => string;
+  hasLS: (l: Cell, s: string) => boolean;
+  heatLog: Grid;
+  inScope: (o: Order) => boolean;
+  isOk: (i: number) => boolean;
+  lineShift: (l: string, s: string, p: string, shift: string) => number;
+  minifs: (key: Cell, stage: string, f: UnitField) => number;
+  mkF: keyof Order;
+  moHead: (o: Order) => [number, number, Cell];
+  mtrMap: Record<string, Cell>;
+  noOrd: (ls: Cell[]) => boolean;
+  openOf: (o: Order) => [string, string];
+  orders: Order[];
+  partsProgress: () => PartsProgress[];
+  pcsLink: (v: Cell, line: Cell, stage: Cell, part: Cell, moKey?: Cell) => Cell;
+  piecesOn: { (o: Order): boolean; (o: Order, s: Cell, p: Cell): PartsProgress["left"] | undefined; };
+  qSh: (q: number[]) => number;
+  so: (f: keyof Order, ls: Cell[], pred?: (o: Order) => boolean) => number;
+  srcDelivery: (part: Cell, label: string, v: Cell) => Cell;
+  srcDept: (lines: string[], stage: string, part: Cell, label: string, v: Cell, shot?: boolean) => Cell;
+  tgtOrBlank: (l: Cell) => Cell;
+  workedToday: (o: Order) => boolean;
+}
+
+/** The Dashboard's line of a plan line group (LN3: TX; USS + PSS; MB). */
+export const dashLineOf = (ls: readonly string[]): DashLine => (ls[0] === 'TX' ? 'TX' : ls[0] === 'MB' ? 'MB' : 'LV');
+
+export function dashboardReport(ctx: DashboardReportDeps) {
+  const { HEAD6, I, LN3, MB_CUT_PCS, RD, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, log, logIJ, logX, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, rdNum, so, srcDelivery, srcDept, tgtOrBlank, workedToday } = ctx;
+
+  // One row per part the MO has; TODAY stages, then DONE TO DATE stages side by side (same look for TX, MB, LV; Beda 05-12 11:07).
+  function partSection(title: string, ls: string[], parts: string[], stages: string[], label?: Record<string, string>) {
+    const n = stages.length, out: Rows = [], sh = stages.map(function (s) { return s === 'Bending' && ls[0] === 'MB' ? 'BEND / PRESS' : SHORT[s]; });
+    const g: Cell[] = ['G', '', '', '', '', '', '', '', 'TODAY']; for (let i = 1; i < n; i++) g.push(''); g.push('DONE TO DATE');
+    out.push(['S', title]); out.push(g);
+    out.push(['H', ls[0] === 'TX' ? 'SOI' : 'SO', 'MO', ls[0] === 'TX' ? 'FG / BOM' : 'BOM'].concat(HEAD6, ['Part'], sh, sh));
+    const mos = orders.filter(function (o) {
+      if (!onLine(o, ls) || !workedToday(o)) return false;
+      return TF === 'todayPieces' || (calcByKey[lc(o.key)] || []).some(function (c) { return isNum(c[TF]) && c[TF] > 0; }) || piecesOn(o);
+    });
+    const th = [0, 0], tot = stages.map(function () { return 0; });
+    mos.forEach(function (o) {
+      const mh = moHead(o); th[0] += mh[0]; th[1] += mh[1];
+      const mine = parts.filter(function (p) { return (calcByKey[lc(o.key)] || []).some(function (c) { return eq(c.part, p); }); });
+      mine.forEach(function (p, k: number) {
+        const t = stages.map(function (s, i): Cell {
+          const v = cell(o, s, p, TF); if (isNum(v)) tot[i] += v;
+          const lp = piecesOn(o, s, p);
+          return lp ? pcsLink(pcsCell(v, lp), ls[0], s, p, o.key) : v;
+        });
+        const d = stages.map(function (s) { return cell(o, s, p, 'pcsDayEnd'); });
+        const fgb = fgBom(o);
+        const lead: Cell[] = k === 0 ? ([o.soi, detLink(o, o.mo), fgb + (ls.length > 1 ? '  ·  ' + str(o.lineLabel) : '')] as Cell[]).concat(mh) : ['', '', '', '', '', ''];
+        out.push(([k === 0 ? 'P' : 'Q'] as Cell[]).concat(lead, [(label && label[p]) || p], t, d));
+      });
+    });
+    bandRows(out, bandPQ);
+    out.seps = [4, 7, 8, 8 + n, 8 + 2 * n];
+    if (!mos.length) out.push(['N', 'No production recorded on this date']);
+    else out.push((['Z', 'Total', '', mos.length + ' MOs'] as Cell[]).concat(th, [th[0] === 0 ? '' : pctTxt(Math.min(1, th[1] / th[0])), 'Today'], tot));
+    return out;
+  }
+  function deptSection() { // TX: what each department finished on the report day, whole components, vs the daily target per item
+    const items = ['Core', 'Top Cover', 'Tank', 'Cable Box', 'Mono Box', 'Arrester Bracket', 'Fins'], tg = tgtOrBlank('TX');
+    const out: Grid = [['S', 'TRANSFORMERS  ·  DEPARTMENTS' + SHT],
+      (['H', 'Department'] as Cell[]).concat(items.map(function (p) { return p === 'Core' ? 'Core Frame' : p; }), ['Target / day', 'Achieved'])];
+    const mtrDay: Sums = {}; // Delivery = what the MTR sheet shows supplied to Area 2 on the report date (Beda 05-12)
+    if (rdNum) I.mtr.forEach(function (m) { const pt = mtrMap[lc(trimS(m.item))], q7 = m.qty; if (eq(m.date, RD) && !blank(pt) && pt !== undefined && isNum(q7)) mtrDay[lc(pt)] = (mtrDay[lc(pt)] || 0) + q7; });
+    const shotQ: Sums = {}; // shot blasting: whole components (pieces when Parts # given) on the report day; no plan column
+    log.forEach(function (r, i) {
+      if (!logX[i].shot || !isOk(i) || !rdNum || r.date !== RD || !isNum(r.qty) || !eq(logIJ[i][1], 'TX') || (SHF && !eq(r.shift, SHF))) return;
+      const k = lc(str(r.part)) + (logX[i].partNos.length ? '|p' : '|u'); shotQ[k] = (shotQ[k] || 0) + N(r.qty) * Math.max(logX[i].partNos.length, 1);
+    });
+    STAGES.slice(0, 3).concat([SHOT], STAGES.slice(3)).forEach(function (s) {
+      let done = 0, need = 0;
+      const v = items.map(function (p): Cell {
+        if (s === SHOT) {
+          if (!combos[lc('TX|Welding|' + p)] || p === 'Fins') return '-';
+          const u = shotQ[lc(p) + '|u'] || 0, pc = shotQ[lc(p) + '|p'] || 0; done += Math.min(u, N(tg) || u); need += N(tg);
+          return srcDept(['TX'], s, p, p === 'Core' ? 'Core Frame' : p, pc ? pcsCell(u, [{ q: pc, nm: '' }]) : u, true);
+        }
+        if (!combos[lc('TX|' + s + '|' + p)]) return '-';
+        const q = s === 'Delivery' ? (mtrDay[lc(p)] || 0) : lineShift('TX', s, p, SHF || '*'); done += Math.min(q, N(tg) || q); need += N(tg);
+        if (s === 'Delivery') { return srcDelivery(p, p === 'Core' ? 'Core Frame' : p, q); }
+        let lefts: PartsProgress['left'] = []; partsProgress().forEach(function (x) { if (x.line === 'TX' && qSh(x.q) > 0 && eq(x.stage, s) && eq(x.part, p)) lefts = lefts.concat(x.left); });
+        return srcDept(['TX'], s, p, p === 'Core' ? 'Core Frame' : p, pcsCell(q, lefts)); // units + pieces that made no whole unit; the cell links to its records (D202)
+      });
+      out.push((['K', s] as Cell[]).concat(v, [tg, need ? pctTxt(done / need) : '']));
+    });
+    return out;
+  }
+  // Meter box / LV (USS, PSS): the same department table (Beda 07-12 07:41), stages Cutting..Painting, vs the line's daily target
+  function lineDeptSection(title: string, ls: string[], items: string[], stages: string[], tl: string) {
+    // tag 'L': items in C..J (blank slots padded), Target in K, Achieved in L (the colours read $K)
+    const tg = tgtOrBlank(tl), pad: string[] = []; for (let k = items.length; k < 8; k++) pad.push('');
+    const out: Grid = [['S', title + SHT], (['H', 'Department'] as Cell[]).concat(items, pad, ['Target / day', 'Achieved'])];
+    stages.forEach(function (s) {
+      let done = 0, need = 0;
+      const rs = s === 'Pressing' ? 'Bending' : s; // MB press = the Bending slot of BODY / BOTT
+      const v = items.map(function (p): Cell {
+        if (tl === 'MB' && (s === 'Pressing' ? !MB_PRESS[lc(p)] : (s === 'Bending' && MB_PRESS[lc(p)]))) return '-';
+        const on = ls.filter(function (l) { return combos[lc(l + '|' + rs + '|' + p)]; }); if (!on.length) return '-';
+        let q = 0, lefts: PartsProgress['left'] = [];
+        on.forEach(function (l) { q += lineShift(l, rs, p, SHF || '*'); });
+        partsProgress().forEach(function (x) { if (ls.some(function (l) { return eq(x.line, l); }) && qSh(x.q) > 0 && eq(x.stage, rs) && eq(x.part, p)) lefts = lefts.concat(x.left); });
+        done += Math.min(q, N(tg) || q); need += N(tg);
+        const cv = tl === 'MB' && MB_CUT_PCS[lc(p)]; // hinge covers / glass holders: the pieces as on the shift papers (Beda 07-12 11:04, D119); target counts boxes
+        if (cv) { let pc = 0; log.forEach(function (r, i) {
+          if (isOk(i) && rdNum && r.date === RD && isNum(r.qty) && !logX[i].step && eq(logX[i].stage, rs) && eq(r.part, p) && eq(logIJ[i][1], 'MB') && (!SHF || eq(r.shift, SHF))) pc += N(r.qty);
+        }); return srcDept(ls, rs, p, p, pc ? fmtInt(pc) + ' pcs' : 0); }
+        return srcDept(ls, rs, p, p, pcsCell(q, lefts));
+      });
+      out.push((['L', s] as Cell[]).concat(v, pad, [tg, need ? pctTxt(done / need) : '']));
+    });
+    return out;
+  }
+  function tgtL(ls: Cell[]) { let t = 0, any = false; ls.forEach(function (l) { if (!noOrd([l])) { const v = tgtOrBlank(l); if (N(v)) { t += N(v); any = true; } } }); return any ? t : ''; }
+  // 1. each plan where it stands now; made on the report day
+  function planLines() { return LN3.map(function (x): LineFigures {
+    const ls = x[1];
+    return { none: noOrd(ls), req: so('plannedQty', ls), dn: so('done', ls), st: so('doneAtDayStart', ls), op: so('doneAtOpening', ls), sup: SHF === 'Night' ? 0 : so('suppliedNoRecord', ls), supA: so('suppliedNoRecord', ls), // sup: the MTR has no shift, shown with the day shift; supA: whole day (tie-out)
+      ach: so('achievementWeight', ls), left: so('remaining', ls), mk: so(mkF, ls), mkD: so('finishedDayShift', ls), mkN: so('finishedNightShift', ls), tg: tgtL(ls),
+      nMO: co(ls, function (o) { return o.plannedQty > 0; }), open: co(ls, function (o) { return o.plannedQty > 0 && o.status !== 'Completed'; }),
+      del: co(ls, function (o) { return o.status === 'Delayed'; }), done: co(ls, function (o) { return o.status === 'Completed'; }), prog: co(ls, function (o) { return o.status === 'In Progress'; }) };
+  }); }
+  // done to date per stage: complete units that reached the stage / planned. Row over B:P in the tile groups
+  // (3, 3, 2, 3, 3 columns): % on the group's first cell, 'units / planned' on its last.
+  function planShares(): DashStageShares[] { return LN3.map(function (x) {
+    const ls = x[1], none = noOrd(ls), req = so('plannedQty', ls);
+    return { line: dashLineOf(ls), name: x[0], cells: STAGES.map(function (s) {
+      const off = none || (s === 'Delivery' && ls[0] !== 'TX') || !ls.some(function (l) { return hasLS(l, s); });
+      const v = off ? 0 : orders.filter(function (o) { return onLine(o, ls) && inScope(o); }).reduce(function (a, o) { return a + minifs(o.key, s, 'unitsDayEnd'); }, 0);
+      return { stage: s, share: off ? '—' : (req ? Math.min(1, v / req) : ''), text: off ? '' : fmtInt(v) + ' / ' + fmtInt(req) };
+    }) };
+  }); }
+  function planDone(shares: DashStageShares[]): Grid { return shares.map(function (l) {
+    const row: Cell[] = [l.name];
+    l.cells.forEach(function (c, k) { row.push(c.share); if (DONE_W[k] === 3) row.push(''); row.push(c.text); });
+    return row;
+  }); }
+  // 4. component progress (rows 63-76): pieces done up to the report day / pieces required, per component x stage. The same
+  // MO cells as MO Items 'DONE TO DATE' (field R), so an earlier day shows where things stood on that day (audit 07-12 15:25;
+  // it read AI = to the newest Log day whatever the day picked). heatLog: the all-MOs cells, for the consistency check.
+  function heat(items: [string, string, string][], stages: string[]): DashHeatRow[] {
+    return items.map(function (it) {
+      return { name: it[0], cells: stages.map(function (s): Cell {
+        if ((it[1] !== 'TX' && s === 'Delivery') || noOrd([it[1]])) return '—';
+        const I = cp('qty', it[1], s, it[2]), v = I === 0 ? '—' : Math.min(1, cp('pcsDayEnd', it[1], s, it[2]) / I);
+        if (!ctx.MSCOPE) heatLog.push([it[0], it[1], s, it[2], v]);
+        return v;
+      }) };
+    });
+  }
+  function planHeat(): DashHeat {
+    const TX = heat(TXP.filter(function (p) { return p !== 'Mono Frame' && p !== 'Drain Valve'; }).map(function (p): [string, string, string] { return [p === 'Core' ? 'Core Frame' : p, 'TX', p]; }), STAGES);
+    const MB = heat(MBP.map(function (p): [string, string, string] { return [p, 'MB', p]; }), STAGES4);
+    const lvItems: [string, string, string][] = []; ['USS', 'PSS'].forEach(function (l) { if (!noOrd([l])) LVP.forEach(function (p) { lvItems.push([l + '  ·  ' + p, l, p]); }); });
+    return { TX, MB, LV: heat(lvItems, STAGES4) };
+  }
+  // 5. delayed MOs (rows 78-90), oldest due date first
+  function planDelayed(): DashDelayedList {
+    let del = orders.filter(function (o) { return o.status === 'Delayed' && inScope(o); });
+    del = stableSort(del.map(function (o) { return [o, isNum(o.dueDate) ? o.dueDate : 9e9, -N(o.remaining)] as const; }), [[1, true], [2, true]]).map(function (x) { return x[0]; });
+    // every delayed MO is listed (Beda 07-12 11:28), DASH_DEL at most (the sheet is formatted that far); the rest: Delayed MOs tab
+    return { count: del.length, mos: del.slice(0, DASH_DEL).map(function (o): DashDelayedMo {
+      const w = openOf(o);
+      return { key: o.tab, mo: o.mo, soi: o.soi, line: o.lineLabel, planned: o.plannedQty, done: o.done, remaining: o.remaining, due: isNum(o.dueDate) ? fmtDM(o.dueDate) : '',
+        daysLate: isNum(o.dueDate) && rdNum ? RD - o.dueDate : '', achievement: isNum(o.achievement) ? o.achievement : '', product: str(o.product) + '  ·  ' + fgBom(o), why: w[0], open: w[1] };
+    }) };
+  }
+  function planFixed(h: DashHeat, d: DashDelayedList) { const fx: DashBlock[] = []; // blocks that show where things stand (to date): the month view has its own (its MOs)
+  const grid = function (rows: DashHeatRow[]): Grid { return rows.map(function (r) { return ([r.name] as Cell[]).concat(r.cells); }); };
+  fx.push([63, 2, grid(h.TX)]);
+  fx.push([63, 10, grid(h.MB).map(function (r) { return ([r[0], ''] as Cell[]).concat(r.slice(1)); })]); // name over J:K
+  fx.push([73, 2, dashPad(grid(h.LV), 4, 5)]);
+  fx.push([78, 2, [['DELAYED MOs  ·  ' + d.count + (d.count > DASH_DEL ? '  ·  the ' + DASH_DEL + ' oldest here, all in the Delayed MOs tab' : (d.count ? '  ·  all listed, oldest due first' : ''))]]]);
+  const delRows: Grid = [];
+  d.mos.forEach(function (m) {
+    delRows.push([m.mo, m.soi, '', m.line, m.planned, m.done, m.remaining, m.due, m.daysLate, m.achievement, m.product]);
+    delRows.push([m.why, m.open, '', '', '', '', '', '', '', '', '']);
+  });
+  if (!d.count) delRows.push(['No delayed MOs', '', '', '', '', '', '', '', '', '', '']);
+  fx.push([80, 2, dashPad(delRows, Math.max(20, delRows.length), 12).map(function (r: Row) { return r.slice(0, 11); })]);
+  // 7. chart data (hidden columns S:V): MOs by status, plan progress
+  fx.push([31, 19, LN3.map(function (x) { return ([x[0]] as Cell[]).concat(['Completed', 'In Progress', 'Delayed'].map(function (st) { return co(x[1], function (o) { return o.status === st; }); })); })]);
+  fx.push([36, 19, LN3.map(function (x) { return [x[0], so('done', x[1]), so('remaining', x[1])]; })]);
+  return fx; }
+  return { deptSection, lineDeptSection, partSection, planLines, planShares, planDone, planHeat, planDelayed, planFixed };
+}

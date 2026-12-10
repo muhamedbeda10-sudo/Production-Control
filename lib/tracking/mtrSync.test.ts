@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Cell } from "./engine";
-import { serialOf } from "./views";
+import { serialOf } from "./days";
 import { LIST_MAX, MAX_ROWS, MTR_HEADER, MtrSyncRefused, isoTimeOf, mtrDates, mtrFromBody, mtrFromSheet, mtrKeyOf, mtrPlan, mtrReadAtOf, mtrRefusal, textDay, type MtrRead, type MtrStored } from "./mtrSync";
 
 // The hourly MTR sync's pure part: the MTR sheet's rows → the engine's 'mtr' rows (the planning sheet's reading), the

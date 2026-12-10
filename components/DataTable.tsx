@@ -232,11 +232,11 @@ type MenuAnchor = { preventDefault: () => void; clientX: number; clientY: number
 /** The ⋯ of a row: opens the row's menu under itself — the keyboard's way in,
  *  and a phone's. For a table that keeps one menu for all its rows; a row
  *  that is a component of its own takes `useRowMenu`. */
-export function RowMenuButton({ label, expanded, onOpen }: { label: string; expanded: boolean; onOpen: (at: MenuAnchor) => void }) {
+export function RowMenuButton({ label, expanded, onOpen, className = "" }: { label: string; expanded: boolean; onOpen: (at: MenuAnchor) => void; className?: string }) {
   return (
     <button
       type="button"
-      className="icon-btn"
+      className={`icon-btn ${className}`}
       aria-label={label}
       aria-haspopup="menu"
       aria-expanded={expanded}

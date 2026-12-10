@@ -1,31 +1,43 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { serialOf } from "@/lib/tracking/days";
 
 // What plans' own lines make complete (lib/server/cutPlan.ts planUnitsDone):
 // the planner's actual cuts for each plan, asked by its plan ids in one call —
-// only that plan's records (audit H4), an MO missing from the Orders Registry
-// included (audit H3).
+// the cutting papers in that plan's window on its own lines (audit H4), an MO
+// not on the Plan Tracker included (audit H3).
 
-const h = vi.hoisted(() => ({ prisma: { cutPlan: { findMany: vi.fn() } } }));
+const day = serialOf("2026-12-03")!;
+const paper = (item: string, qty: number, parts: string, mo: string, bom: string) => [day, "Day", "Cutting", "Bodor 1 (B4-09)", `FG-${bom}`, item, qty, "", parts, mo, bom];
+const h = vi.hoisted(() => ({ prisma: { cutPlan: { findMany: vi.fn() }, machine: { findMany: vi.fn() } }, report: vi.fn(), tracker: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
-vi.mock("@/lib/server/outputGuard", () => ({ checkOutputChain: vi.fn(), lockOrders: vi.fn() }));
 vi.mock("@/lib/server/recordingSlot", () => ({ getRecordingSlot: vi.fn() }));
-vi.mock("@/lib/server/data", () => ({ getPlanWindows: vi.fn(), getSettings: vi.fn() }));
+vi.mock("@/lib/server/tracking", () => ({ reportFor: h.report, engineTracker: h.tracker }));
 
 import { planUnitsDone } from "@/lib/server/cutPlan";
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.prisma.machine.findMany.mockResolvedValue([{ code: "B4-09", name: "Bodor 6K watt", planCode: "BOD1" }]);
+  h.tracker.mockResolvedValue({ tr: [], lv: [] });
+  h.report.mockResolvedValue({
+    inp: {
+      log: [paper("Top Cover", 3, "1", "MO-9", "B"), paper("Top Cover", 8, "2", "MO-9", "B"), paper("Cable Box", 1, "", "", "B")],
+      pmap: [["TX", "B", "Top Cover", 1, "Cover", 1, "Cover"], ["TX", "B", "Top Cover", 2, "Arm", 2, "Arm"]],
+    },
+    out: { logIJ: [["✓", "TX", "MO-9 · unit not complete yet"], ["✓", "TX", "MO-9 ×3 units"], ["✓", "TX", "pieces only · not on the plan"]] },
+  });
+});
+
+const line = (id: number, mo: string, item: string, part: string, units: number, qtyPcs: number, carriedPcs = 0) =>
+  ({ id, day: new Date("2026-12-03T00:00:00Z"), planMachine: "BOD1", model: "B", mo, item, part, units, qtyPcs, carriedPcs });
 
 describe("planUnitsDone", () => {
-  it("counts each plan's complete units from its own lines; a plan not on the machines made nothing", async () => {
+  it("counts each plan's complete units from the papers on its own lines; a plan not on the machines made nothing", async () => {
     h.prisma.cutPlan.findMany.mockResolvedValue([
       {
-        plannerPlanId: "R1",
-        lines: [
-          { model: "B", mo: "MO-9", item: "TC", part: "cover", units: 4, qtyPcs: 4, cutPcs: 3, carriedPcs: 0 },
-          { model: "B", mo: "MO-9", item: "TC", part: "arm", units: 4, qtyPcs: 8, cutPcs: 8, carriedPcs: 0 },
-          { model: "B", mo: "", item: "CB", part: "box", units: 2, qtyPcs: 2, cutPcs: 1, carriedPcs: 1 },
-        ],
+        plannerPlanId: "R1", firstDay: new Date("2026-12-01T00:00:00Z"), importedAt: new Date("2026-12-01T08:00:00Z"), replacedBy: null,
+        lines: [line(1, "MO-9", "TC", "cover", 4, 4), line(2, "MO-9", "TC", "arm", 4, 8), line(3, "", "CB", "box", 2, 2, 1)],
       },
     ]);
     const r = await planUnitsDone(["R1", "R2"]);
@@ -40,5 +52,14 @@ describe("planUnitsDone", () => {
       },
       R2: { onMachines: false, units: [] },
     });
+  });
+
+  it("papers before the plan's window do not count; no inputs, nothing cut", async () => {
+    const plan = { plannerPlanId: "R1", firstDay: new Date("2026-12-05T00:00:00Z"), importedAt: new Date("2026-12-05T08:00:00Z"), replacedBy: null, lines: [line(1, "MO-9", "TC", "cover", 4, 4)] };
+    h.prisma.cutPlan.findMany.mockResolvedValue([plan]);
+    expect((await planUnitsDone(["R1"])).R1.units[0].complete).toBe(0);
+    h.report.mockResolvedValue(null);
+    h.prisma.cutPlan.findMany.mockResolvedValue([{ ...plan, firstDay: new Date("2026-12-01T00:00:00Z"), importedAt: new Date("2026-12-01T00:00:00Z") }]);
+    expect((await planUnitsDone(["R1"])).R1.units[0].complete).toBe(0);
   });
 });

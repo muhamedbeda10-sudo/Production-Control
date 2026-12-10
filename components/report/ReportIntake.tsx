@@ -10,18 +10,18 @@ import { usdText } from "@/lib/domain/ai";
 import { priorWords, type PriorImport } from "@/lib/domain/importGuard";
 import { fileSha256 } from "@/lib/fileHash";
 import { shrinkPhoto } from "@/lib/photoShrink";
-import { expectedPapersOf, recordIntake, stageChecks } from "@/app/report/intakeActions";
+import { duplicateChecks, expectedPapersOf, recordIntake, stageChecks } from "@/app/report/intakeActions";
 import type { PaperChip } from "@/lib/tracking/paperChecks";
-import { ATT_NUMS, attIssues, logIssues, type AttDraft, type IntakeVocab, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
+import { ATT_NUMS, SHIFT_START, attIssues, factoryNow, flagStops, logIssues, shiftDay, type AttDraft, type FactoryNow, type IntakeVocab, type LogDraft, type PaperFlags, type RowFlag, type ShiftName } from "@/lib/tracking/intake";
 
 // The production report's "Read papers" (Beda 09-12): photos, Excel files or PDFs go to the AI, which reads the
 // production and the attendance on them; every row comes back here for review: fix, remove or add rows, then
 // Confirm records them (app/report/intakeActions.ts) and the report is recomputed. Nothing is recorded before Confirm.
 // The day and shift are picked inside this popup (Beda 09-12: the shift picker lives only in the popup).
 
-interface FileRead { name: string; kind: string; rows: number; note: string; error: string | null; sha256: string; size: number; prior: PriorImport[] }
-interface Answer { files: FileRead[]; log: LogDraft[]; att: AttDraft[]; dupLog: boolean[]; dupAtt: boolean[]; vocab: IntakeVocab; todayISO: string; costUsd: number }
-type Row<T> = T & { key: number; dup: boolean };
+interface FileRead { name: string; kind: string; rows: number; note: string; error: string | null; sha256: string; seal: string; size: number; prior: PriorImport[] }
+interface Answer { files: FileRead[]; log: LogDraft[]; att: AttDraft[]; flags: PaperFlags; vocab: IntakeVocab; todayISO: string; costUsd: number }
+type Row<T> = T & { key: number };
 
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf,.pdf,.xlsx,.xlsm,.xls,.csv";
 const MAX_SIDE = 2400;
@@ -44,29 +44,38 @@ async function payloadOf(f: File) {
 
 const blankLog = (date: string, shift: ShiftName | ""): LogDraft => ({ date, shift, stage: "", machine: "", fg: "", part: "", qty: null, partsNo: "", mo: "", bom: "", note: "", sure: true, file: -1 });
 const blankAtt = (date: string, shift: ShiftName | ""): AttDraft => ({ date, shift, dept: "", present: null, absent: null, vacation: null, rental: null, overtime: null, leadman: null, note: "", sure: true, file: -1 });
-/** A reviewed row as the server takes it (without the popup's own key and duplicate mark). */
-const draftOf = <T extends object>(r: Row<T>): T => { const rest: Partial<Row<T>> = { ...r }; delete rest.key; delete rest.dup; return rest as T; };
+/** A reviewed row as the server takes it (without the popup's own key). */
+const draftOf = <T extends object>(r: Row<T>): T => { const rest: Partial<Row<T>> = { ...r }; delete rest.key; return rest as T; };
+/** The flags the server answered, by the rows' keys (the answer's rows are in the order they were sent). */
+const flagsByKey = (keys: number[], flags: (RowFlag | null)[] | undefined) => new Map(keys.map((k, i) => [k, flags?.[i] ?? null]));
 const numIn = (v: string): number | null => (v.trim() === "" ? null : Number(v));
 
-function Check({ block, warn, dup, note, from }: { block: string[]; warn: string[]; dup: boolean; note: string; from: string }) {
-  const w = dup ? ["already recorded", ...warn] : warn;
+/** A row's checks: what blocks it, what needs a look, and, for a row flagged as already recorded (or read again), its own
+ *  "record anyway" tick (audit LOG-1: one row at a time, never the whole batch; attendance: "replace"). */
+function Check({ id, block, warn, flag, anyway, setAnyway, note, from }: { id: string; block: string[]; warn: string[]; flag: RowFlag | null; anyway: boolean; setAnyway: (v: boolean) => void; note: string; from: string }) {
   return (
-    <div className="flex flex-col gap-0.5 text-xs">
+    <div id={id} className="flex flex-col gap-0.5 text-xs">
       {block.length ? <span className="font-semibold text-bad-fg">{block.join(" · ")}</span>
-        : w.length ? <span className="font-semibold text-warn-fg">{w.join(" · ")}</span>
-        : <span className="font-semibold text-ok-fg">OK</span>}
+        : warn.length ? <span className="font-semibold text-warn-fg">{warn.join(" · ")}</span>
+        : !flag ? <span className="font-semibold text-ok-fg">OK</span> : null}
+      {flag && <span className={`font-semibold ${flag.hard ? "text-bad-fg" : "text-warn-fg"}`}>{flag.why.join(" · ")}</span>}
+      {flag && !flag.hard && (
+        <label className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-semibold ${anyway ? "border-warn-fg/40 bg-warn-bg text-warn-fg" : "border-border-strong"}`}>
+          <input type="checkbox" checked={anyway} onChange={(e) => setAnyway(e.target.checked)} /> {flag.replaces ? "Replace it" : "Record anyway"}
+        </label>
+      )}
       {note && <span className="line-clamp-2 text-[11px] text-muted" title={note}>{note}</span>}
       {from && <span className="text-[11px] text-muted">{from}</span>}
     </div>
   );
 }
 
-/** A row's day and shift, one above the other. */
-function When({ date, shift, max, set }: { date: string; shift: ShiftName | ""; max: string; set: (p: { date?: string; shift?: ShiftName | "" }) => void }) {
+/** A row's day and shift, one above the other. A missing shift is marked and tied to the row's check, which says why (UI-9). */
+function When({ date, shift, max, set, checkId }: { date: string; shift: ShiftName | ""; max: string; set: (p: { date?: string; shift?: ShiftName | "" }) => void; checkId: string }) {
   return (
     <div className="flex flex-col gap-1">
       <input type="date" className="ctl w-[8.5rem]" value={date} max={max} onChange={(e) => set({ date: e.target.value })} aria-label="Date" />
-      <select className={`ctl w-[8.5rem] ${shift ? "" : "border-bad-fg"}`} value={shift} onChange={(e) => set({ shift: e.target.value as ShiftName | "" })} aria-label="Shift"><option value="">Shift?</option><option>Day</option><option>Night</option></select>
+      <select className={`ctl w-[8.5rem] ${shift ? "" : "border-bad-fg"}`} value={shift} onChange={(e) => set({ shift: e.target.value as ShiftName | "" })} aria-label="Shift" aria-invalid={!shift || undefined} aria-describedby={shift ? undefined : checkId}><option value="">Shift?</option><option>Day</option><option>Night</option></select>
     </div>
   );
 }
@@ -110,6 +119,7 @@ function PaperStrip({ papers }: { papers: PaperChip[] | null }) {
 export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolean; offReason: string; todayISO: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [whyOff, setWhyOff] = useState(false); // the reason it is off, shown on a tap
   const [day, setDay] = useState(todayISO);
   const [shift, setShift] = useState<ShiftName | "">("");
   const [picked, setPicked] = useState<File[]>([]);
@@ -119,7 +129,10 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
   const [log, setLog] = useState<Row<LogDraft>[]>([]);
   const [att, setAtt] = useState<Row<AttDraft>[]>([]);
   const [tab, setTab] = useState<"log" | "att">("log");
-  const [recordDup, setRecordDup] = useState(false);
+  const [flags, setFlags] = useState<Map<number, RowFlag | null>>(new Map());
+  const [dayNote, setDayNote] = useState<string | null>(null);
+  // the factory's clock (Cairo), for the shifts that have not begun yet; moved on every minute while the popup is open
+  const [now, setNow] = useState<FactoryNow>(() => ({ today: todayISO, hhmm: "00:00" }));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, start] = useTransition();
   const [papers, setPapers] = useState<PaperChip[] | null>(null);
@@ -168,18 +181,47 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
     return () => { live = false; clearTimeout(t); };
   }, [answer, log]);
 
+  useEffect(() => {
+    if (!open) return;
+    const tick = () => setNow(factoryNow(new Date()));
+    tick();
+    const t = setInterval(tick, 60_000);
+    return () => clearInterval(t);
+  }, [open]);
+
+  // the rows flagged again a moment after each edit: already recorded, a possible re-read, twice, their paper recorded
+  useEffect(() => {
+    if (!answer || (!log.length && !att.length)) return;
+    let live = true;
+    const lk = log.map((r) => r.key), ak = att.map((r) => r.key);
+    const t = setTimeout(() => {
+      duplicateChecks({ log: log.map(draftOf), att: att.map(draftOf), files: answer.files.map((f) => ({ sha256: f.sha256, seal: f.seal, name: f.name, size: f.size })) }).then((f) => {
+        if (live && f) setFlags(new Map([...flagsByKey(lk, f.log), ...flagsByKey(ak, f.att)]));
+      }).catch(() => undefined);
+    }, 700);
+    return () => { live = false; clearTimeout(t); };
+  }, [answer, log, att]);
+
   const vocab = answer?.vocab;
   const checks = useMemo(() => (vocab ? {
-    log: log.map((r) => logIssues(r, vocab, answer!.todayISO)),
-    att: att.map((r) => attIssues(r, vocab, answer!.todayISO)),
-  } : { log: [], att: [] }), [log, att, vocab, answer]);
+    log: log.map((r) => logIssues(r, vocab, now)),
+    att: att.map((r) => attIssues(r, vocab, now)),
+  } : { log: [], att: [] }), [log, att, vocab, now]);
   const blocked = checks.log.filter((c) => c.block.length).length + checks.att.filter((c) => c.block.length).length;
   const behind = log.filter((r) => stageWarn.get(r.key)?.length).length;
-  const dups = log.filter((r) => r.dup).length + att.filter((r) => r.dup).length;
+  const undecided = [...log, ...att].filter((r) => flagStops(flags.get(r.key), r.anyway)).length;
+  const ticked = [...log, ...att].filter((r) => r.anyway && flags.get(r.key)).length;
   const total = log.length + att.length;
 
+  /** The day a paper without one is taken on: a shift that has not begun yet today is the one before (LOG-4). */
+  function pick(d: string, s: ShiftName | "") {
+    const at = s ? shiftDay(d, s, now) : d;
+    setDay(at); setShift(s);
+    setDayNote(at !== d && s ? `The ${s} shift of ${d} starts at ${SHIFT_START[s]}: it has not begun, so the papers are taken as ${at}'s.` : null);
+  }
+
   function reset() {
-    setPicked([]); setAnswer(null); setLog([]); setAtt([]); setError(null); setMsg(null); setRecordDup(false); setTab("log"); setActive(0); setViewing(null);
+    setPicked([]); setAnswer(null); setLog([]); setAtt([]); setFlags(new Map()); setError(null); setMsg(null); setTab("log"); setActive(0); setViewing(null);
   }
   function close() {
     if (reading || saving) return;
@@ -196,8 +238,9 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
       const j = (await r.json().catch(() => ({ error: "The answer could not be read." }))) as Answer & { error?: string };
       if (!r.ok || j.error) throw new Error(j.error ?? `The read failed (${r.status}).`);
       setAnswer(j);
-      setLog(j.log.map((x, i) => ({ ...x, key: ++seq, dup: !!j.dupLog[i] })));
-      setAtt(j.att.map((x, i) => ({ ...x, key: ++seq, dup: !!j.dupAtt[i] })));
+      const l = j.log.map((x) => ({ ...x, key: ++seq })), a = j.att.map((x) => ({ ...x, key: ++seq }));
+      setLog(l); setAtt(a);
+      setFlags(new Map([...flagsByKey(l.map((r) => r.key), j.flags?.log), ...flagsByKey(a.map((r) => r.key), j.flags?.att)]));
       setTab(j.log.length || !j.att.length ? "log" : "att");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -209,33 +252,39 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
   function save() {
     if (!answer) return;
     setMsg(null);
+    const lk = log.map((r) => r.key), ak = att.map((r) => r.key);
     start(async () => {
+      // a Confirm that fails keeps every reviewed row here (DATA-4): pressing it again records them once
       const res = await recordIntake({
         log: log.map(draftOf), att: att.map(draftOf),
-        files: answer.files.map((f) => ({ sha256: f.sha256, name: f.name, size: f.size })),
-        recordDuplicates: recordDup,
-      });
+        files: answer.files.map((f) => ({ sha256: f.sha256, seal: f.seal, name: f.name, size: f.size })),
+      }).catch(() => ({ ok: false as const, error: "The Confirm did not reach the server (connection or time-out). Nothing you reviewed is lost: press Confirm again.", flags: undefined }));
       if (!res.ok) {
-        if (res.dupLog) setLog((xs) => xs.map((r, i) => ({ ...r, dup: res.dupLog!.includes(i) })));
-        if (res.dupAtt) setAtt((xs) => xs.map((r, i) => ({ ...r, dup: res.dupAtt!.includes(i) })));
+        if (res.flags) setFlags(new Map([...flagsByKey(lk, res.flags.log), ...flagsByKey(ak, res.flags.att)]));
         setMsg({ ok: false, text: res.error });
         return;
       }
-      setMsg({ ok: true, text: `Recorded ${res.log} production and ${res.att} attendance row${res.att === 1 ? "" : "s"}. The report is updated.` });
+      setMsg({ ok: true, text: `Recorded ${res.log} production and ${res.att} attendance row${res.att === 1 ? "" : "s"}${res.replaced ? ` (${res.replaced} earlier attendance row${res.replaced === 1 ? "" : "s"} replaced, kept voided on the Log)` : ""}. The report is updated.` });
       setAnswer(null); setLog([]); setAtt([]); setPicked([]); setPapersTick((n) => n + 1);
       router.refresh();
     });
   }
 
-  const setL = (k: number, p: Partial<LogDraft>) => setLog((xs) => xs.map((r) => (r.key === k ? { ...r, ...p, sure: true, dup: false } : r)));
-  const setA = (k: number, p: Partial<AttDraft>) => setAtt((xs) => xs.map((r) => (r.key === k ? { ...r, ...p, sure: true, dup: false } : r)));
+  // an edited row is checked again, and its "record anyway" taken off (the tick was for the row as it was)
+  const setL = (k: number, p: Partial<LogDraft>) => setLog((xs) => xs.map((r) => (r.key === k ? { ...r, ...p, sure: true, anyway: false } : r)));
+  const setA = (k: number, p: Partial<AttDraft>) => setAtt((xs) => xs.map((r) => (r.key === k ? { ...r, ...p, sure: true, anyway: false } : r)));
+  const tickL = (k: number, v: boolean) => setLog((xs) => xs.map((r) => (r.key === k ? { ...r, anyway: v } : r)));
+  const tickA = (k: number, v: boolean) => setAtt((xs) => xs.map((r) => (r.key === k ? { ...r, anyway: v } : r)));
+  const when = (p: { date?: string; shift?: ShiftName | "" }) => ({ ...p, moved: false });
   const fileName = (i: number) => (i < 0 ? "added by hand" : answer && answer.files.length > 1 ? answer.files[i]?.name ?? "" : "");
 
   return (
     <>
-      <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(true)} disabled={!enabled} title={enabled ? "Read production and attendance from photos, Excel files or PDFs" : offReason}>
+      {/* switched off, the button still takes a tap: it says why, where a tooltip never shows (UI-22) */}
+      <button type="button" className={`btn btn-primary btn-sm ${enabled ? "" : "opacity-50 cursor-not-allowed"}`} onClick={() => (enabled ? setOpen(true) : setWhyOff((v) => !v))} aria-disabled={!enabled || undefined} aria-expanded={enabled ? undefined : whyOff} title={enabled ? "Read production and attendance from photos, Excel files or PDFs" : offReason}>
         <FileUp size={15} aria-hidden /> Read papers
       </button>
+      {!enabled && whyOff && <span role="status" className="text-xs text-muted max-w-[22rem]">{offReason}</span>}
       {open && (
         <Modal title="Read papers with AI" sub="Photos, Excel files or PDFs: production and attendance, checked by you before anything is recorded." icon={FileUp} tone="ai" width="max-w-[min(1500px,96vw)]" busy={reading || saving} focusField={false} onClose={close}>
           <div className="flex flex-col gap-3">
@@ -266,10 +315,10 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
               </div>
               <div className="flex flex-wrap items-end justify-center gap-3">
                 <label className="flex flex-col gap-1 text-xs text-muted">Day (when the paper shows none)
-                  <input type="date" className="ctl" value={day} max={todayISO} onChange={(e) => setDay(e.target.value)} disabled={reading} />
+                  <input type="date" className={`ctl ${dayNote ? "border-warn-fg bg-warn-bg" : ""}`} value={day} max={todayISO} onChange={(e) => pick(e.target.value, shift)} disabled={reading} />
                 </label>
                 <label className="flex flex-col gap-1 text-xs text-muted">Shift
-                  <select className="ctl" value={shift} onChange={(e) => setShift(e.target.value as ShiftName | "")} disabled={reading}>
+                  <select className="ctl" value={shift} onChange={(e) => pick(day, e.target.value as ShiftName | "")} disabled={reading}>
                     <option value="">As on the paper</option>
                     <option value="Day">Day</option>
                     <option value="Night">Night</option>
@@ -277,6 +326,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                 </label>
                 <button type="button" className="btn btn-primary" onClick={read} disabled={!picked.length || reading}>Read {picked.length > 1 ? `${picked.length} files` : "the file"}</button>
               </div>
+              {dayNote && <p role="status" className="text-center text-xs font-semibold text-warn-fg">{dayNote}</p>}
               </div>
             )}
             {reading && (
@@ -291,7 +341,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
             {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</p>}
 
             {answer && vocab && (
-              // the old reader's way (components/PhotoOutputReader.tsx): the paper on the left, its rows on the right
+              // the old photo reader's way: the paper on the left, its rows on the right
               <div className="grid grid-cols-1 gap-4 lg:h-[62dvh] lg:grid-cols-[minmax(170px,17%)_minmax(0,1fr)]">
                 <aside className="flex min-h-0 min-w-0 flex-col gap-2">
                   {previews[active] ? (
@@ -322,10 +372,10 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
 
                   <div className="flex flex-wrap items-center gap-2">
                     <nav className="seg" aria-label="Rows">
-                      <button type="button" className={tab === "log" ? "on" : ""} onClick={() => setTab("log")}>Production ({log.length})</button>
-                      <button type="button" className={tab === "att" ? "on" : ""} onClick={() => setTab("att")}>Attendance ({att.length})</button>
+                      <button type="button" className={tab === "log" ? "on" : ""} aria-pressed={tab === "log"} onClick={() => setTab("log")}>Production ({log.length})</button>
+                      <button type="button" className={tab === "att" ? "on" : ""} aria-pressed={tab === "att"} onClick={() => setTab("att")}>Attendance ({att.length})</button>
                     </nav>
-                    <button type="button" className="btn btn-ghost btn-sm ms-auto" disabled={saving} onClick={() => (tab === "log" ? setLog((xs) => [...xs, { ...blankLog(day, shift), key: ++seq, dup: false }]) : setAtt((xs) => [...xs, { ...blankAtt(day, shift), key: ++seq, dup: false }]))}>
+                    <button type="button" className="btn btn-ghost btn-sm ms-auto" disabled={saving} onClick={() => (tab === "log" ? setLog((xs) => [...xs, { ...blankLog(day, shift), key: ++seq }]) : setAtt((xs) => [...xs, { ...blankAtt(day, shift), key: ++seq }]))}>
                       <Plus size={14} aria-hidden /> Row
                     </button>
                   </div>
@@ -338,13 +388,13 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                         </thead>
                         <tbody>
                           {log.map((r, i) => {
-                            const c = checks.log[i], sw = stageWarn.get(r.key) ?? [];
+                            const c = checks.log[i], sw = stageWarn.get(r.key) ?? [], f = flags.get(r.key) ?? null;
                             return (
-                              <tr key={r.key} className={`border-t ${c?.block.length ? "bg-bad-bg/40" : r.dup || !r.sure || sw.length ? "bg-warn-bg/40" : ""}`}>
-                                <td className="min-w-[7.5rem] max-w-[10rem]">{c && <Check block={c.block} warn={[...sw, ...c.warn]} dup={r.dup} note={r.note} from={fileName(r.file)} />}</td>
-                                <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setL(r.key, p)} /></td>
+                              <tr key={r.key} className={`border-t ${c?.block.length || flagStops(f, r.anyway) ? "bg-bad-bg/40" : f || !r.sure || sw.length || r.moved ? "bg-warn-bg/40" : ""}`}>
+                                <td className="min-w-[8.5rem] max-w-[12rem]">{c && <Check id={`ri-chk-l${r.key}`} block={c.block} warn={[...sw, ...c.warn]} flag={f} anyway={!!r.anyway} setAnyway={(v) => tickL(r.key, v)} note={r.note} from={fileName(r.file)} />}</td>
+                                <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setL(r.key, when(p))} checkId={`ri-chk-l${r.key}`} /></td>
                                 <td><select className="ctl w-28" value={r.stage} onChange={(e) => setL(r.key, { stage: e.target.value })} aria-label="Stage"><option value="">-</option>{vocab.stages.map((x) => <option key={x}>{x}</option>)}{r.stage && !vocab.stages.includes(r.stage) && <option>{r.stage}</option>}</select></td>
-                                <td><input type="text" className={`ctl w-32 ${r.stage === "Cutting" && !r.machine ? "border-bad-fg" : ""}`} list="ri-machines" value={r.machine} onChange={(e) => setL(r.key, { machine: e.target.value })} aria-label="Machine" /></td>
+                                <td><input type="text" className={`ctl w-32 ${r.stage === "Cutting" && !r.machine ? "border-bad-fg" : ""}`} list="ri-machines" value={r.machine} onChange={(e) => setL(r.key, { machine: e.target.value })} aria-label="Machine" aria-invalid={(r.stage === "Cutting" && !r.machine) || undefined} aria-describedby={r.stage === "Cutting" && !r.machine ? `ri-chk-l${r.key}` : undefined} /></td>
                                 <td><div className="flex flex-col gap-1"><input type="text" className="ctl w-28" list="ri-fgs" value={r.fg} placeholder="FG" onChange={(e) => setL(r.key, { fg: e.target.value })} aria-label="FG" /><input type="text" className="ctl w-28" list="ri-boms" value={r.bom} placeholder="BOM" onChange={(e) => setL(r.key, { bom: e.target.value })} aria-label="BOM" /></div></td>
                                 <td><input type="text" className="ctl w-32" list="ri-parts" value={r.part} onChange={(e) => setL(r.key, { part: e.target.value })} aria-label="Part" /></td>
                                 <td><div className="flex flex-col gap-1"><input type="number" min={1} step={1} className="ctl w-20 tabnum" value={r.qty ?? ""} placeholder="Qty" onChange={(e) => setL(r.key, { qty: numIn(e.target.value) })} aria-label="Quantity" /><input type="text" className="ctl w-20" value={r.partsNo} placeholder="Parts #" onChange={(e) => setL(r.key, { partsNo: e.target.value })} aria-label="Parts #" /></div></td>
@@ -363,11 +413,11 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                         </thead>
                         <tbody>
                           {att.map((r, i) => {
-                            const c = checks.att[i];
+                            const c = checks.att[i], f = flags.get(r.key) ?? null;
                             return (
-                              <tr key={r.key} className={`border-t ${c?.block.length ? "bg-bad-bg/40" : r.dup || !r.sure ? "bg-warn-bg/40" : ""}`}>
-                                <td className="min-w-[8rem] max-w-[12rem]">{c && <Check block={c.block} warn={c.warn} dup={r.dup} note={r.note} from={fileName(r.file)} />}</td>
-                                <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setA(r.key, p)} /></td>
+                              <tr key={r.key} className={`border-t ${c?.block.length || flagStops(f, r.anyway) ? "bg-bad-bg/40" : f || !r.sure || r.moved ? "bg-warn-bg/40" : ""}`}>
+                                <td className="min-w-[9rem] max-w-[13rem]">{c && <Check id={`ri-chk-a${r.key}`} block={c.block} warn={c.warn} flag={f} anyway={!!r.anyway} setAnyway={(v) => tickA(r.key, v)} note={r.note} from={fileName(r.file)} />}</td>
+                                <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setA(r.key, when(p))} checkId={`ri-chk-a${r.key}`} /></td>
                                 <td><select className="ctl w-44" value={r.dept} onChange={(e) => setA(r.key, { dept: e.target.value })} aria-label="Department"><option value="">-</option>{vocab.depts.map((x) => <option key={x}>{x}</option>)}{r.dept && !vocab.depts.includes(r.dept) && <option>{r.dept}</option>}</select></td>
                                 {ATT_NUMS.map((k) => (
                                   <td key={k}><input type="number" min={0} step={1} className="ctl w-16 tabnum" value={r[k] ?? ""} onChange={(e) => setA(r.key, { [k]: numIn(e.target.value) } as Partial<AttDraft>)} aria-label={k} /></td>
@@ -381,20 +431,21 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                       </table>
                     )}
                   </div>
-                  {dups > 0 && (
-                    <label className="flex items-center gap-2 text-xs font-semibold text-warn-fg">
-                      <input type="checkbox" checked={recordDup} onChange={(e) => setRecordDup(e.target.checked)} /> {dups} row{dups === 1 ? " is" : "s are"} already recorded: record them anyway (counted twice)
-                    </label>
+                  {(undecided > 0 || ticked > 0) && (
+                    <p role="status" className="text-center text-xs font-semibold text-warn-fg">
+                      {undecided > 0 && <>{undecided} row{undecided === 1 ? " is" : "s are"} already recorded or look read again: remove {undecided === 1 ? "it" : "them"}, or tick &ldquo;Record anyway&rdquo; on each row you mean to count again. </>}
+                      {ticked > 0 && <>{ticked} ticked: counted again (attendance: replaces the figures recorded).</>}
+                    </p>
                   )}
                 </section>
               </div>
             )}
           </div>
-          <ModalActions start={answer ? <span className="text-xs text-muted">{total} row{total === 1 ? "" : "s"}{blocked ? ` · ${blocked} to fix` : ""}{behind ? ` · ${behind} ahead of the stage before` : ""} · read for {usdText(answer.costUsd)}</span> : undefined}>
+          <ModalActions start={answer ? <span className="text-xs text-muted">{total} row{total === 1 ? "" : "s"}{blocked ? ` · ${blocked} to fix` : ""}{undecided ? ` · ${undecided} to decide` : ""}{behind ? ` · ${behind} ahead of the stage before` : ""} · read for {usdText(answer.costUsd)}</span> : undefined}>
             <button type="button" className="btn btn-ghost" onClick={close} disabled={reading || saving}>{answer ? "Cancel" : "Close"}</button>
             {answer && <button type="button" className="btn btn-ghost" onClick={reset} disabled={saving}>Read other files</button>}
             {answer && (
-              <button type="button" className="btn btn-primary" onClick={save} disabled={saving || total === 0 || blocked > 0}>
+              <button type="button" className="btn btn-primary" onClick={save} disabled={saving || total === 0 || blocked > 0 || undecided > 0}>
                 {saving ? "Recording..." : `Confirm and record ${total} row${total === 1 ? "" : "s"}`}
               </button>
             )}

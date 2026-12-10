@@ -1,13 +1,13 @@
-import type { Cell } from "./engine";
+import type { Cell, WeeklyPlanLine } from "./engine";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import { SHEET_ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import type { WeeklyPlanCell, WeeklyPlanDay, WeeklyPlanMoRow, WeeklyPlanRow, WeeklyPlanTracker, WeeklyStage } from "@/lib/domain/weeklyPlanView";
 import { formatDate } from "@/lib/domain/format";
-import { isoOf } from "./views";
+import { isoOf } from "./days";
 
 // The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (audit fix 2, 09-12): the old screen
-// (components/WeeklyPlanTrackerTable.tsx) on the engine's inputs — inp.weekly rows
-//   [week, MO, SOI, BoM, delivery day (serial) or '' for a balance, component (CF / TC / TN / CB, or BAL), qty, remark]
+// (components/WeeklyPlanTrackerTable.tsx) on the engine's inputs — the Weekly Plan lines (weeklyPlanLines(inp.weekly)):
+//   week, MO, SOI, BoM, delivery day (serial) or '' for a balance, component (CF / TC / TN / CB, or BAL), qty, remark
 // and the Plan Tracker's TX rows (each MO's progress per component, the engine's numbers).
 //   • A week = one plan; it opens on the week in force today (the newest whose Saturday start is on or before today),
 //     as the engine reads delay (lib/tracking/engine, D122).
@@ -43,10 +43,10 @@ function progressOf(it: Item, c: ItemProgress | undefined): Record<WeeklyStage, 
 
 interface Owed { day: number; mo: string; soi: string; bom: string; item: Item; qty: number }
 
-export function weeklyWeeks(weekly: readonly Cell[][], todaySerial: number): { weeks: number[]; current: number | null } {
+export function weeklyWeeks(weekly: readonly WeeklyPlanLine[], todaySerial: number): { weeks: number[]; current: number | null } {
   const first = new Map<number, number>();
   for (const r of weekly) {
-    const w = r[0], d = r[4];
+    const w = r.week, d = r.day;
     if (typeof w !== "number") continue;
     if (!first.has(w)) first.set(w, Number.POSITIVE_INFINITY);
     if (typeof d === "number" && d < first.get(w)!) first.set(w, d);
@@ -60,7 +60,7 @@ export function weeklyWeeks(weekly: readonly Cell[][], todaySerial: number): { w
   return { weeks: [...first.keys()].sort((a, b) => b - a), current };
 }
 
-export function engineWeeklyTracker(weekly: readonly Cell[][], tr: readonly MasterTrackerRow[], week: number | null, todaySerial: number): WeeklyPlanTracker {
+export function engineWeeklyTracker(weekly: readonly WeeklyPlanLine[], tr: readonly MasterTrackerRow[], week: number | null, todaySerial: number): WeeklyPlanTracker {
   const { weeks, current } = weeklyWeeks(weekly, todaySerial);
   const planNo = week !== null && weeks.includes(week) ? week : current ?? weeks[0] ?? null;
   const empty: WeeklyPlanTracker = { planNo, planNos: weeks, currentPlanNo: current, days: [], req: 0, covered: 0 };
@@ -68,13 +68,13 @@ export function engineWeeklyTracker(weekly: readonly Cell[][], tr: readonly Mast
 
   const promises: Owed[] = [];
   for (const r of weekly) {
-    if (r[0] !== planNo || !moKey(r[1])) continue;
-    const qty = typeof r[6] === "number" ? r[6] : 0, comp = str(r[5]).toUpperCase();
-    const base = { mo: str(r[1]), soi: str(r[2]), bom: str(r[3]) };
-    if (typeof r[4] === "number") {
-      if ((SHEET_ITEMS as readonly string[]).includes(comp) && qty > 0) promises.push({ ...base, day: r[4], item: comp as Item, qty });
+    if (r.week !== planNo || !moKey(r.mo)) continue;
+    const qty = typeof r.qty === "number" ? r.qty : 0, comp = str(r.component).toUpperCase();
+    const base = { mo: str(r.mo), soi: str(r.soi), bom: str(r.bom) };
+    if (typeof r.day === "number") {
+      if ((SHEET_ITEMS as readonly string[]).includes(comp) && qty > 0) promises.push({ ...base, day: r.day, item: comp as Item, qty });
     } else {
-      for (const [it, q] of Object.entries(balanceOf(comp, str(r[7]), qty))) if (q! > 0) promises.push({ ...base, day: BALANCE, item: it as Item, qty: q! });
+      for (const [it, q] of Object.entries(balanceOf(comp, str(r.remark), qty))) if (q! > 0) promises.push({ ...base, day: BALANCE, item: it as Item, qty: q! });
     }
   }
   if (!promises.length) return empty;

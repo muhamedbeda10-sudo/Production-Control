@@ -58,12 +58,14 @@ export function ShiftDaysStrip({ days, dayISO }: { days: readonly ShiftCoverageD
           return (
             <li key={d.dateISO}>
               <Link
-                href={href(d.dateISO)} scroll={false} title={label} aria-label={label}
+                href={href(d.dateISO)} scroll={false} title={label}
                 aria-current={d.dateISO === dayISO ? "date" : undefined}
                 className={`shift-day shift-day-${d.state}`}
               >
                 <span className="shift-day-wd">{WEEKDAY[date.getUTCDay()]}</span>
                 <span className="shift-day-n tabnum">{date.getUTCDate()}</span>
+                {/* the whole state in words, after the day shown: the link is named by what it shows (WCAG 2.5.3, LIVE-7) */}
+                <span className="sr-only">, {label}</span>
               </Link>
             </li>
           );

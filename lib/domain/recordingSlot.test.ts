@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { datedSlot, recordShift, recordingSlot, recordsShift, shiftNameOf } from "./recordingSlot";
+import { datedSlot, recordingSlot, shiftNameOf } from "./recordingSlot";
 
 // The factory clock is Africa/Cairo: UTC+2 in November, UTC+3 in the summer.
 const cairo = (iso: string, hhmm: string, offset = "+02:00") => new Date(`${iso}T${hhmm}:00${offset}`);
@@ -40,23 +40,5 @@ describe("shiftNameOf — a row's shift, as recorded", () => {
     expect(shiftNameOf("S11")).toBe("night");
     expect(shiftNameOf(null)).toBeNull();
     expect(shiftNameOf("x")).toBeNull();
-  });
-});
-
-describe("the shift a record carries", () => {
-  it("is the one the person picked, stored as S9 / S11; none picked is none", () => {
-    expect(recordShift("day")).toBe("S9");
-    expect(recordShift("Night")).toBe("S11");
-    expect(recordShift("S11")).toBe("S11");
-    expect(recordShift("")).toBeNull();
-    expect(recordShift(null)).toBeNull();
-    expect(recordShift("evening")).toBeNull();
-    expect(recordShift(" s9 ")).toBe("S9");
-    expect(recordShift("S10")).toBeNull();
-  });
-
-  it("is asked of every production stage, never of a delivery", () => {
-    expect(["Cut", "Welding", "ShotBlast", "Painting", "Punching", "Pressing", "Bending"].every(recordsShift)).toBe(true);
-    expect(recordsShift("Delivered")).toBe(false);
   });
 });

@@ -11,13 +11,6 @@ const { filters } = vi.hoisted(() => ({
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/tracker" }));
-vi.mock("@/app/orders/actions", () => ({
-  setOrderHold: vi.fn(), setOrderStatus: vi.fn(),
-  decidePlanQty: vi.fn(), setExcludedItems: vi.fn(), setOrderQty: vi.fn(), setOrderSpec: vi.fn(),
-  setGroupOrderSpec: vi.fn(), setGroupFins: vi.fn(), setOrderPriority: vi.fn(),
-  pushOrderToWorklist: vi.fn(), removeOrderMonth: vi.fn(),
-}));
-vi.mock("@/app/worklist/actions", () => ({ recordTrackerTotal: vi.fn(), recordGroupOutput: vi.fn() }));
 vi.mock("@/app/prefs/actions", () => ({ saveUserPref: vi.fn() }));
 vi.mock("@/components/FilterControls", async (original) => ({
   ...await original<typeof import("@/components/FilterControls")>(),

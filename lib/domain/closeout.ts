@@ -169,7 +169,7 @@ export interface CloseoutEntryView {
  *  them all. */
 export interface CloseoutRowBom {
   boms: string[];
-  via: "closing" | "soi" | "fg" | null;
+  via: "soi" | "fg" | null;
 }
 
 // ---- filters: narrowing the day's rows on the page ----
@@ -354,10 +354,8 @@ export function groupCloseoutEntries(entries: readonly CloseoutEntryView[]): Clo
   return out;
 }
 
-export function closeoutRowBom(fgCode: string, closingBom: string | null | undefined, soiBoms: readonly string[]): CloseoutRowBom {
+export function closeoutRowBom(fgCode: string, soiBoms: readonly string[]): CloseoutRowBom {
   const norm = (b: string | null | undefined) => (b ?? "").trim().toUpperCase();
-  const closing = norm(closingBom);
-  if (closing) return { boms: [closing], via: "closing" };
   const fromSoi = [...new Set(soiBoms.map(norm).filter(Boolean))];
   const suffix = bomOfFgCode(fgCode);
   if (fromSoi.length === 1) return { boms: fromSoi, via: "soi" };

@@ -135,8 +135,8 @@ vi.mock("@/lib/server/googleSheets", async (orig) => ({
 import { reportFor, saveInputs, saveMtrRows, trackingInputs } from "@/lib/server/tracking";
 import { mtrFromBody } from "@/lib/tracking/mtrSync";
 import { toRows } from "@/lib/tracking/inputs";
-import { dashView, type DashRaw } from "@/lib/tracking/dashboard";
-import { isoOf } from "@/lib/tracking/views";
+import { dashView } from "@/lib/tracking/dashboard";
+import { isoOf } from "@/lib/tracking/days";
 import type { TrackInputs } from "@/lib/tracking/engine";
 import { GET, POST } from "@/app/api/tracking/mtr-sync/route";
 
@@ -413,6 +413,15 @@ describe("replacing the inputs whole (saveInputs)", () => {
   beforeEach(() => {
     h.db.meta!.mtrReadAt = T;
     h.db.rows.push({ id: 90, tab: "mtr", rowNo: 10, cells: mtr(46360), origin: "sheet-gone" });
+    // a plan order added in the app refuses a reload (audit DATA-7, its own test below): these take the inputs without one
+    h.db.rows = h.db.rows.filter((r) => !(r.origin === "app" && r.tab === "plan:TX"));
+  });
+
+  it("is refused, nothing written, while the app has added a plan order among the sheet's rows (audit DATA-7)", async () => {
+    h.db.rows.push({ id: 91, tab: "plan:TX", rowNo: 85, cells: ["MO-NEW"], origin: "app" });
+    const before = JSON.stringify(h.db.rows);
+    await expect(saveInputs(inp(TEN), "file", "a test")).rejects.toThrow(/added to the plans in the app/);
+    expect(JSON.stringify(h.db.rows)).toBe(before);
   });
 
   it("takes the inputs' lock first, as every other write of them", async () => {
@@ -630,7 +639,7 @@ describe("after a write, the report is recomputed at once (the Dashboard's 'Supp
     const before = await reportFor();
     expect(before).not.toBeNull();
     const rd = before!.rd!;
-    const supplied = (rep: typeof before) => dashView(rep!.out.dash.raw as DashRaw, null).day;
+    const supplied = (rep: typeof before) => dashView(rep!.out, null).day;
     const was = supplied(before);
     expect(h.db.allRowsLoads).toBe(1);
 

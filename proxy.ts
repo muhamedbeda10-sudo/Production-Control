@@ -16,9 +16,16 @@ import { stripTrailingSlash } from "@/lib/domain/planning";
 // or written on the old database any more.
 export const MOVED_TO = "https://atc.bedaaps.tech";
 
+/** The same address on the server. Leading slashes and backslashes are dropped first: "//evil.example/x"
+ *  read against the base is a different host (audit SEC-6), so the result always stays on MOVED_TO. */
+export function movedUrl(pathname: string, search: string): URL {
+  const to = new URL(`/${pathname.replace(/^[/\\]+/, "")}${search}`, MOVED_TO);
+  return to.origin === MOVED_TO ? to : new URL("/", MOVED_TO);
+}
+
 export function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
-  if (process.env.VERCEL) return NextResponse.redirect(new URL(pathname + request.nextUrl.search, MOVED_TO), 308);
+  if (process.env.VERCEL) return NextResponse.redirect(movedUrl(pathname, request.nextUrl.search), 308);
   // this app's pages have no trailing slash (Next's own redirect is off for
   // the planner's sake, next.config.ts); the planner's keep theirs
   // (served as the bare path: a redirect's Location gets the slash put back

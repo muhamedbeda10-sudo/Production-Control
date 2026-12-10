@@ -10,10 +10,10 @@ export function pinSum(pm: SomeCuts, cuts: CutKey[], k: string) { return cuts.re
 export function bomKey(c: OrderStage) { return c.order.bom ? lc(str(c.fg) + '|' + c.order.bom) : ''; }
 export function moNo(c: OrderStage) { return lc(trimS(str(col(c.order.row, PLAN[c.order.tab].mo)))); }
 export function at3(c: OrderStage): Trio { return [c.pcsOpening, c.pcsDayStart, c.pcsDayEnd]; } // pieces done at the opening, the day's start, its end
-export function setsOf(c: OrderStage) { // whole units of each 'pieces done' field
+export function fillUnits(c: OrderStage) { // whole units of each 'pieces done' field
   const vu = blank(c.perUnit) ? null : N(c.perUnit); function st(v: number) { return vu === null ? '' : floor(v / vu); }
-  c.setsOpening = st(Math.min(c.pcsOpening, c.pcsDayStart)); c.setsDayStart = st(c.pcsDayStart); c.setsDayShift = st(c.pcsDayShift); c.setsDayEnd = st(c.pcsDayEnd); c.setsDayStartUnits = c.setsDayStart; c.setsDayShiftUnits = st(c.pcsDayShiftUnits); c.setsDayEndUnits = st(c.pcsDayEndUnits); c.setsDayShiftRec = st(c.pcsDayShiftRec); c.setsDayEndRec = st(c.pcsDayEndRec); c.setsMonthStart = st(c.pcsMonthStart);
-  c.setsDayEndPreMtr = st(c.pcsDayEndPreMtr); c.setsMtrOnlyOpening = st(c.mtrOnlyOpening); c.setsMtrOnlyDayEnd = st(c.mtrOnlyDayEnd);
+  c.unitsOpening = st(Math.min(c.pcsOpening, c.pcsDayStart)); c.unitsDayStart = st(c.pcsDayStart); c.unitsDayShift = st(c.pcsDayShift); c.unitsDayEnd = st(c.pcsDayEnd); c.unitsDayStartInclParts = c.unitsDayStart; c.unitsDayShiftInclParts = st(c.pcsDayShiftInclParts); c.unitsDayEndInclParts = st(c.pcsDayEndInclParts); c.unitsDayShiftRec = st(c.pcsDayShiftRec); c.unitsDayEndRec = st(c.pcsDayEndRec); c.unitsMonthStart = st(c.pcsMonthStart);
+  c.unitsDayEndPreMtr = st(c.pcsDayEndPreMtr); c.unitsMtrOnlyOpening = st(c.mtrOnlyOpening); c.unitsMtrOnlyDayEnd = st(c.mtrOnlyDayEnd);
 }
 export function txFinish(p: Cell) { return eq(p, 'Core') || eq(p, 'Fins') ? 'Welding' : (eq(p, 'Mono Frame') || eq(p, 'Drain Valve') ? '' : 'Painting'); }
 export function deptOf(r: LogRow, line: Cell) { // the Attendance department a Log row belongs to (the same reading as tools/inbox/att_carry.py, D127)
@@ -36,7 +36,7 @@ export function stageDept(c: OrderStage) { // the department that records an MO 
 export function isNK(map: PartsMap, n: number) { return !map[n].key && Object.keys(map).some(function (k) { return map[k].key; }); } // a part that does not make the unit: the map has key parts and this is not one (D098, D202)
 // Report-day output (Beda 06-12 04:04): a day counts the whole units made from ITS OWN parts (min over the component's
 // parts of that day's pieces / pcs per unit); the pieces left over are shown as pieces with their part names.
-// Plans keep counting complete sets cumulatively (eff above): the unit is done once all its parts exist.
+// Plans keep counting whole units cumulatively (eff above): the unit is done once all its parts exist.
 // The parts that make a whole unit (Beda 06-12 13:59, D098): the KEY parts of the Parts Map (col L = Yes) when the
 // model + component has any; secondary parts never hold a unit back (they still show as pieces). (Beda 09-12 06:03 +
 // 06:09, D200: TX Core part 3 'Pressing beam stiffeners' and Tank parts 6 + 7 'Frame angles' are NOT key parts, col L =
@@ -49,3 +49,5 @@ export function numsOf(b: Bucket): number[] {
   if (eq(b.stage, 'Bending') && !b.mirror) return only('bent', key) || only('bent', ns) || key;
   return key;
 }
+/** The verb of a stage in the open-work text of an MO ('Cut 3 of 5'). */
+export const SVERB: Record<string, string> = { Cutting: 'Cut', Bending: 'Bend', Welding: 'Weld', Painting: 'Paint', Delivery: 'Deliver' };

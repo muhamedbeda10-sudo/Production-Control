@@ -1,12 +1,8 @@
 // The recording log (H4, Beda 10-12 04:16 + 04:18): every production row that entered the app, with where it came from,
 // who recorded it, the MO the engine placed it on, and its fixes and voids. Pure: the rows in, the view out
 // (lib/server/tracking.ts reads the database; app/log shows it).
-import type { Cell, TrackOutput } from "./engine";
-import { isoOf } from "./views";
-
-/** The Log's columns (LogDraft order: lib/tracking/intake.ts logCells). */
-export const LOG = { date: 0, shift: 1, stage: 2, machine: 3, fg: 4, part: 5, qty: 6, note: 7, partsNo: 8, mo: 9, bom: 10 } as const;
-/** The Attendance tab's columns that name a row. */
+import { ATT_COLS as ATT_COL, LOG_COLS as LOG, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
+import { isoOf } from "./days";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor(c)) : text(c));
@@ -19,7 +15,7 @@ export function rowSubject(tab: string, cells: readonly Cell[]): string {
   return tab;
 }
 
-/** The line a production row is on: the engine's own word for it (logIJ: TX / LV / MB), else its FG code. */
+/** The line a production row is on: the engine's own word for it (its LogCheck: TX / LV / MB), else its FG code. */
 export function lineOfLog(cells: readonly Cell[], engineLine: Cell | undefined): "TR" | "LV" {
   const l = text(engineLine).toUpperCase();
   if (l === "TX") return "TR";
@@ -75,10 +71,10 @@ export interface LogSourceRow {
 /** An MO number at the start of a text (SF01/MO/16503-001, PF01/MO/44762): the Log's placements, Change history subjects. */
 export const MO_AT_START = /^[A-Z]{2}\d{2}\/MO\/\S+/;
 
-/** The Log tab's rows (in rowNo order, as the engine reads them: the n-th is logIJ[n]) as Log entries. */
-export function logEntries(rows: readonly LogSourceRow[], logIJ: readonly (readonly Cell[])[] | undefined): LogEntry[] {
+/** The Log tab's rows (in rowNo order, as the engine reads them: the n-th is checks[n]) as Log entries. */
+export function logEntries(rows: readonly LogSourceRow[], checks: readonly LogCheck[]): LogEntry[] {
   return [...rows].sort((a, b) => a.rowNo - b.rowNo).map((r, n) => {
-    const c = r.cells, ij = logIJ?.[n] ?? [];
+    const c = r.cells, ck = checks?.[n];
     const qty = c[LOG.qty];
     return {
       id: r.id,
@@ -92,10 +88,10 @@ export function logEntries(rows: readonly LogSourceRow[], logIJ: readonly (reado
       mo: text(c[LOG.mo]),
       bom: text(c[LOG.bom]),
       note: text(c[LOG.note]),
-      line: lineOfLog(c, ij[1]),
-      placed: r.voidedAt ? "" : text(ij[2]),
-      placedOk: !r.voidedAt && text(ij[0]).startsWith("✓"), // the engine's own isOk: '✓' or '✓ · …'
-      placedMo: text(c[LOG.mo]) || (r.voidedAt ? "" : (MO_AT_START.exec(text(ij[2]))?.[0] ?? "")),
+      line: lineOfLog(c, ck?.line),
+      placed: r.voidedAt ? "" : ck?.placed ?? "",
+      placedOk: !r.voidedAt && !!ck?.check.startsWith("✓"), // the engine's own isOk: '✓' or '✓ · …'
+      placedMo: text(c[LOG.mo]) || (r.voidedAt ? "" : (MO_AT_START.exec(ck?.placed ?? "")?.[0] ?? "")),
       origin: r.origin === "app" ? "app" : "sheet",
       by: r.recordedBy,
       at: r.recordedAt?.toISOString() ?? null,
@@ -135,17 +131,15 @@ export function fixedFields(before: readonly Cell[], after: readonly Cell[]): st
 /** An MO whose figures a fix or a void would move, from -> to. */
 export interface MovedMo { mo: string; line: string; was: { done: number; status: string }; now: { done: number; status: string } }
 
-// the engine's orders grid (lib/tracking/engine ordersGrid): 0 key, 1 line, 4 MO, 11 status, 12 complete units
-const O = { key: 0, line: 1, mo: 4, status: 11, done: 12 } as const;
-
-/** Every MO whose row in the engine's orders differs between two runs (its complete units, status or stage figures). */
+/** Every MO whose figures differ between two runs (its complete units, status or stage figures). `status` = the plan's
+ *  delivery status column, as the engine's orders have always shown here. */
 export function movedMos(before: TrackOutput, after: TrackOutput): MovedMo[] {
-  const fig = (r: readonly Cell[]) => ({ done: Number(r[O.done]) || 0, status: text(r[O.status]) });
-  const was = new Map((before.orders as Cell[][]).map((r) => [text(r[O.key]), r]));
-  return (after.orders as Cell[][]).flatMap((r) => {
-    const old = was.get(text(r[O.key]));
-    if (old && JSON.stringify(old) === JSON.stringify(r)) return [];
-    return [{ mo: text(r[O.mo]) || text(r[O.key]), line: text(r[O.line]), was: old ? fig(old) : { done: 0, status: "" }, now: fig(r) }];
+  const fig = (o: OrderFigures) => ({ done: Number(o.done) || 0, status: text(o.planStatus) });
+  const was = new Map(before.result.orders.map((o) => [text(o.key), o]));
+  return after.result.orders.flatMap((o) => {
+    const old = was.get(text(o.key));
+    if (old && JSON.stringify(old) === JSON.stringify(o)) return [];
+    return [{ mo: text(o.mo) || text(o.key), line: text(o.lineLabel), was: old ? fig(old) : { done: 0, status: "" }, now: fig(o) }];
   });
 }
 
@@ -205,8 +199,6 @@ export function trackRowChanges(r: { subject: string | null; changed: readonly s
 
 // ---- attendance rows, as the Log's day summary shows them beside the production ----
 
-/** The Attendance tab's figures (lib/tracking/intake.ts attCells). */
-export const ATT_COL = { date: 0, shift: 1, dept: 2, present: 3, absent: 4, vacation: 5, rental: 6, overtime: 7, leadman: 8, note: 9 } as const;
 
 export interface AttEntry {
   id: number;

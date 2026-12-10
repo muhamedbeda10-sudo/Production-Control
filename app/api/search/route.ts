@@ -6,7 +6,7 @@ import type { SearchAccess } from "@/lib/domain/globalSearch";
 
 // The search that opens from anywhere (components/GlobalSearch.tsx) asks here
 // for the orders and codes that hold what was typed. A read for any signed-in
-// account — every one may trace an order — so it is a plain GET the browser
+// account — a result opens only on the screens the account sees — so it is a plain GET the browser
 // can drop when the next letter is typed, not a server action waiting its
 // turn behind a save. An order's customer goes out only to an account that
 // sees the Plan Tracker or the Orders Registry, where it is shown; a material
@@ -23,6 +23,7 @@ export async function GET(request: Request) {
   const can: SearchAccess = {
     tracker: PRODUCT_LINES.filter((line) => canSeePath(hidden, "/tracker", line)),
     material: canSeePath(hidden, "/material"),
+    trace: canSeePath(hidden, "/trace"),
   };
   const found = await searchRegistry(new URL(request.url).searchParams.get("q") ?? "", { customers, material: can.material });
   return Response.json({ ...found, can }, { headers: { "Cache-Control": "no-store" } });

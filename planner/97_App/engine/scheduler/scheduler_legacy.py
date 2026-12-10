@@ -219,7 +219,7 @@ def optimise(P, log=print, workers=None):
         res = [_search(P, n, sd[n], ref) for n in names]
     else:
         from concurrent.futures import ProcessPoolExecutor
-        with ProcessPoolExecutor(max_workers=workers or len(names)) as ex:
+        with ProcessPoolExecutor(max_workers=workers or len(names), mp_context=pool_context()) as ex:
             res = list(ex.map(_search, [P] * len(names), names, [sd[n] for n in names], [ref] * len(names)))
     best = None
     for r in res:
@@ -325,3 +325,11 @@ def scenario_args(P):
 def weights_of(P):
     w = P.get('weights') or 'balanced'
     return tuple(PRESETS[w]) if isinstance(w, str) else tuple(float(x) for x in w)
+
+
+def pool_context():
+    """the start method of a process pool (audit DEBT-25): forkserver where there is one (Linux, the server), else the
+    platform's own (spawn on Windows, as before). A fork of a process that runs threads can deadlock the child; the
+    workers already run under spawn on the PC, so they need nothing the parent set up at run time."""
+    import multiprocessing as mp
+    return mp.get_context('forkserver') if 'forkserver' in mp.get_all_start_methods() else None

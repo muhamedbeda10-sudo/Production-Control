@@ -89,3 +89,43 @@ export const productionRecords = (rows: Grid | undefined): ProductionRecord[] =>
   if (eq(x.stage, 'Pressing')) { x.stage = 'Bending'; x.press = true; }
   return x;
 });
+
+/** The plans' order rows (from the 4th row on), by line: the order fields the screens show. The done cells after them
+ *  are read by planBands. (layout.ts PLAN keeps the columns the rules count by; a test pins that both agree.) */
+export const TX_PLAN_COLS = { month: 0, planStatus: 1, soi: 3, urgent: 4, customer: 5, fg: 6, mo: 7, bom: 8, kva: 9, rating: 10, qty: 14, fins: 15, sfm: 18, ral: 19, crc: 20 } as const;
+export const BOX_PLAN_COLS = { month: 1, soi: 2, product: 3, fg: 4, mo: 5, design: 6, secItem: 7, qty: 8 } as const;
+export type TxPlanRow = RawRecordOf<typeof TX_PLAN_COLS>;
+export type BoxPlanRow = RawRecordOf<typeof BOX_PLAN_COLS>;
+export const txPlanRow = (row: Row): TxPlanRow => recordOf(TX_PLAN_COLS, row, rawCell);
+export const boxPlanRow = (row: Row): BoxPlanRow => recordOf(BOX_PLAN_COLS, row, rawCell);
+
+/** A stage as a plan's done columns name it (a meter box's pressed part has Press where the others have Bend). */
+export type PlanStage = "Cutting" | "Pressing" | "Bending" | "Welding" | "Painting" | "Delivery";
+const PLAN_STAGE: readonly [RegExp, PlanStage][] = [[/^cut/i, "Cutting"], [/^press/i, "Pressing"], [/^bend/i, "Bending"], [/^weld/i, "Welding"], [/^paint/i, "Painting"], [/^deliver/i, "Delivery"]];
+/** The TX plan's component codes (its titles read 'CF · Core Frame') as the engine's part names. */
+export const TX_PART = { CF: "Core", TC: "Top Cover", TN: "Tank", CB: "Cable Box", MB: "Mono Box", AB: "Arrester Bracket" } as const;
+const TX_CODE: Readonly<Record<string, string>> = TX_PART;
+/** One done column of a plan: its part (engine name), its stage and its 0-based column. */
+export interface PlanBand { part: string; stage: PlanStage; col: number }
+/** The done columns from..to of a plan, named by its title rows: row 2 = the part over its first column, row 3 = the
+ *  stage. A TX part title is its code ('CF · Core Frame' = Core); MB and LV titles are the part names themselves. */
+export function planBands(line: "TX" | "MB" | "LV", rows: Grid, from: number, to: number): PlanBand[] {
+  const out: PlanBand[] = [], groups = rows[1] ?? [], heads = rows[2] ?? [];
+  let part = "";
+  for (let c = from; c <= to; c++) {
+    const g = String(groups[c] ?? "").trim(), h = String(heads[c] ?? "").trim(), stage = PLAN_STAGE.find(([re]) => re.test(h))?.[1];
+    if (g) part = (line === "TX" && TX_CODE[g.split("·")[0].trim()]) || g;
+    if (stage && part) out.push({ part, stage, col: c });
+  }
+  return out;
+}
+
+/** The Log as recorded (Trace shows it so: a Pressing record stays Pressing). */
+export type LogLine = RecordOf<typeof LOG_COLS>;
+export const logLines = (rows: Grid | undefined): LogLine[] => (rows ?? []).map((r) => recordOf(LOG_COLS, r));
+
+/** The stored tables the engine reads as records (Log, Lists and Calc are read on their own: productionRecords, listsRows, stageRows). */
+export interface InputRecords { mtr: MtrLine[]; att: AttendanceRecord[]; zero: ZeroPaper[]; weekly: WeeklyPlanLine[]; pmap: PartsMapLine[]; fgt: FgTransfer[]; mof: MoFollowUp[] }
+export function inputRecords(inp: { mtr: Grid; att: Grid; zero: Grid; weekly: Grid; pmap: Grid; fgt: Grid; mof: Grid }): InputRecords {
+  return { mtr: mtrLines(inp.mtr), att: attendanceRecords(inp.att), zero: zeroPapers(inp.zero), weekly: weeklyPlanLines(inp.weekly), pmap: partsMapLines(inp.pmap), fgt: fgTransfers(inp.fgt), mof: moFollowUps(inp.mof) };
+}

@@ -1,24 +1,26 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { serialOf } from "@/lib/tracking/days";
 
 // Bringing a plan onto the machines (lib/server/cutPlan.ts importPlannerPlan):
 // it replaces the older open plans that start by its last day (spec #124,
 // decision 4) and counts the pieces they cut beyond their complete units on
-// its own lines (decision 13); taking it off opens them again.
+// its own lines (decision 13) — what they cut is what the cutting papers cut
+// in their window (owner 10-12); taking it off opens them again.
 
 const h = vi.hoisted(() => {
   const tx = {
     cutPlan: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     cutPlanLine: { findMany: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn() },
     partRecord: { count: vi.fn() },
-    handoverEntry: { groupBy: vi.fn() },
     $queryRaw: vi.fn(),
   };
   return {
     tx,
     planner: vi.fn(),
+    report: vi.fn(),
     prisma: {
       machine: { findMany: vi.fn() },
-      cutPlan: { findMany: vi.fn() },
+      cutPlan: { findMany: vi.fn(), findUnique: vi.fn() },
       $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
     },
   };
@@ -30,9 +32,8 @@ vi.mock("@/lib/server/plannerApi", () => ({
   plannerAccepted: vi.fn(),
   plannerActuals: (path: string) => h.planner(`/api/plan/actuals?path=${encodeURIComponent(path)}`).catch(() => null),
 }));
-vi.mock("@/lib/server/outputGuard", () => ({ checkOutputChain: vi.fn(), lockOrders: vi.fn() }));
 vi.mock("@/lib/server/recordingSlot", () => ({ getRecordingSlot: vi.fn() }));
-vi.mock("@/lib/server/data", () => ({ getPlanWindows: vi.fn(), getSettings: vi.fn() }));
+vi.mock("@/lib/server/tracking", () => ({ reportFor: h.report, engineTracker: async () => ({ tr: [], lv: [] }) }));
 
 import { importPlannerPlan, removeMachinePlan } from "@/lib/server/cutPlan";
 
@@ -48,29 +49,41 @@ const answers = (oldRows: object[] | null = null) =>
     return url.startsWith("/api/plan/actuals") ? { accepted: true, plan_id: "R9", rows: [] } : PLAN;
   });
 const OLD = { id: 2, name: "Old", plannerPath: "90_Plans/old.xlsx", firstDay: new Date("2026-12-01T00:00:00Z"), active: true };
+const OLD_LOCKED = { id: 2, name: "Old", firstDay: OLD.firstDay, importedAt: new Date("2026-12-01T06:00:00Z") };
+
+/** The cutting papers: covers (part 1) and arms (part 2) of B-1's top cover for MO-1, on a day. */
+const papers = (cover: number, arm: number, day = "2026-12-03") => {
+  const row = (qty: number, part: string) => [serialOf(day), "Day", "Cutting", "Bodor 1 (B4-09)", "FG-B-1", "Top Cover", qty, "", part, "MO-1", "B-1"];
+  h.report.mockResolvedValue({
+    inp: { log: [row(cover, "1"), row(arm, "2")], pmap: [["TX", "B-1", "Top Cover", 1, "Cover", 1, "cover"], ["TX", "B-1", "Top Cover", 2, "Arm", 2, "arm"]] },
+    out: { logIJ: [["✓", "TX", "MO-1 · unit not complete yet"], ["✓", "TX", "MO-1 · unit not complete yet"]] },
+  });
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
   answers();
   h.prisma.cutPlan.findMany.mockResolvedValue([]);
   h.tx.$queryRaw.mockResolvedValue([]);
-  h.tx.handoverEntry.groupBy.mockResolvedValue([]);
-  h.prisma.machine.findMany.mockResolvedValue([{ id: 5, planCode: "BOD1", active: true }]);
+  papers(0, 0);
+  h.prisma.machine.findMany.mockResolvedValue([{ id: 5, code: "B4-09", name: "Bodor 6K watt", planCode: "BOD1", active: true }]);
   h.tx.cutPlan.findUnique.mockResolvedValue(null);
   h.tx.cutPlan.create.mockResolvedValue({ id: 9 });
 });
 
 describe("importPlannerPlan", () => {
-  const oldLines = (cover: number, arm: number) => [
-    // the old plan: 6 TC planned, cover 1 a unit, arm 2 a unit
-    { cutPlanId: 2, model: "B-1", mo: "MO-1", item: "TC", part: "cover", units: 6, qtyPcs: 6, cutPcs: cover, carriedPcs: 0 },
-    { cutPlanId: 2, model: "B-1", mo: "MO-1", item: "TC", part: "arm", units: 6, qtyPcs: 12, cutPcs: arm, carriedPcs: 0 },
+  // the old plan: 6 TC planned, cover 1 a unit, arm 2 a unit
+  const D = new Date("2026-12-02T00:00:00Z");
+  const OLD_LINES = [
+    { id: 21, cutPlanId: 2, day: D, planMachine: "BOD1", model: "B-1", mo: "MO-1", item: "TC", part: "cover", units: 6, qtyPcs: 6, carriedPcs: 0 },
+    { id: 22, cutPlanId: 2, day: D, planMachine: "BOD1", model: "B-1", mo: "MO-1", item: "TC", part: "arm", units: 6, qtyPcs: 12, carriedPcs: 0 },
   ];
 
   it("replaces the older open plans (locked) and carries the pieces they cut beyond complete units", async () => {
     h.prisma.cutPlan.findMany.mockResolvedValue([OLD]);
-    h.tx.$queryRaw.mockResolvedValue([{ id: 2, name: "Old", carriedLogged: {} }]);
-    h.tx.cutPlanLine.findMany.mockResolvedValue(oldLines(5, 6)); // 3 complete; 2 covers left over
+    h.tx.$queryRaw.mockResolvedValue([OLD_LOCKED]);
+    h.tx.cutPlanLine.findMany.mockResolvedValue(OLD_LINES);
+    papers(5, 6); // 3 complete; 2 covers left over
     const r = await importPlannerPlan(PLAN.path, "Beda");
     expect(r).toMatchObject({ id: 9, lines: 2, replaced: ["Old"], carriedPcs: 2, aheadPcs: 0 });
     expect(h.prisma.cutPlan.findMany).toHaveBeenCalledWith(expect.objectContaining({
@@ -81,17 +94,25 @@ describe("importPlannerPlan", () => {
     expect(made.map((l: { part: string; carriedPcs: number; machineId: number }) => [l.part, l.carriedPcs, l.machineId])).toEqual([["cover", 2, 5], ["arm", 0, 5]]);
   });
 
-  it("units the old plan finished after Planning counted it carry over whole, with their Daily log", async () => {
-    // Planning counted 1 unit when it built the new plan; the floor has 3 complete since, all 3 on the Daily log
+  it("units the old plan finished after Planning counted it carry over whole", async () => {
+    // Planning counted 1 unit when it built the new plan; the papers have 3 complete since
     answers([{ model: "B-1", mo: "MO-1", assy: "TC", cut_units: 1 }]);
     h.prisma.cutPlan.findMany.mockResolvedValue([OLD]);
-    h.tx.$queryRaw.mockResolvedValue([{ id: 2, name: "Old", carriedLogged: {} }]);
-    h.tx.cutPlanLine.findMany.mockResolvedValue(oldLines(5, 6));
-    h.tx.handoverEntry.groupBy.mockResolvedValue([{ cutPlanId: 2, mo: "MO-1", item: "TC", _sum: { qty: 3 } }]);
+    h.tx.$queryRaw.mockResolvedValue([OLD_LOCKED]);
+    h.tx.cutPlanLine.findMany.mockResolvedValue(OLD_LINES);
+    papers(5, 6);
     const r = await importPlannerPlan(PLAN.path, null);
     // covers: 5 - 1 = 4 carried (the new plan asks 4); arms: 6 - 2 = 4 of 8
     expect(r).toMatchObject({ carriedPcs: 8, aheadPcs: 0 });
-    expect(h.tx.cutPlan.create).toHaveBeenCalledWith({ data: expect.objectContaining({ plannerPlanId: "R9", carriedLogged: { "MO-1|TC": 2 } }) });
+    expect(h.tx.cutPlan.create).toHaveBeenCalledWith({ data: expect.objectContaining({ plannerPlanId: "R9" }) });
+  });
+
+  it("papers cut on or after the new plan's first day are not the old plan's", async () => {
+    h.prisma.cutPlan.findMany.mockResolvedValue([OLD]);
+    h.tx.$queryRaw.mockResolvedValue([OLD_LOCKED]);
+    h.tx.cutPlanLine.findMany.mockResolvedValue(OLD_LINES);
+    papers(5, 6, "2026-12-08");
+    expect(await importPlannerPlan(PLAN.path, null)).toMatchObject({ carriedPcs: 0 });
   });
 
   it("a plan older than one on the machines for its days is refused", async () => {
@@ -114,7 +135,14 @@ describe("importPlannerPlan", () => {
 });
 
 describe("removeMachinePlan", () => {
+  const plan = (firstDay: string) => ({
+    firstDay: new Date(`${firstDay}T00:00:00Z`), importedAt: new Date(`${firstDay}T06:00:00Z`), replacedBy: null,
+    lines: [{ id: 31, day: new Date("2026-12-03T00:00:00Z"), planMachine: "BOD1", model: "B-1", mo: "MO-1", item: "TC", part: "cover", units: 4, qtyPcs: 4, carriedPcs: 0 }],
+  });
+  beforeEach(() => papers(2, 0));
+
   it("opens the plans it replaced again", async () => {
+    h.prisma.cutPlan.findUnique.mockResolvedValue(plan("2026-12-05")); // the papers are from before its window
     h.tx.partRecord.count.mockResolvedValue(0);
     h.tx.cutPlan.findMany.mockResolvedValue([{ name: "Old" }]);
     expect(await removeMachinePlan(9)).toEqual(["Old"]);
@@ -122,7 +150,14 @@ describe("removeMachinePlan", () => {
     expect(h.tx.cutPlan.deleteMany).toHaveBeenCalledWith({ where: { id: 9 } });
   });
 
-  it("stays while cuts are recorded on it", async () => {
+  it("stays once the papers cut on its lines", async () => {
+    h.prisma.cutPlan.findUnique.mockResolvedValue(plan("2026-12-01"));
+    await expect(removeMachinePlan(9)).rejects.toThrow(/cutting papers cut 2 piece\(s\) on its lines/);
+    expect(h.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("stays while cuts recorded before the papers are on it", async () => {
+    h.prisma.cutPlan.findUnique.mockResolvedValue(plan("2026-12-05"));
     h.tx.partRecord.count.mockResolvedValue(3);
     await expect(removeMachinePlan(9)).rejects.toThrow(/3 cut\(s\) are recorded/);
     expect(h.tx.cutPlan.deleteMany).not.toHaveBeenCalled();

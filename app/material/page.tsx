@@ -50,6 +50,9 @@ export default async function MaterialPage({
       {/* a search the address names (?q=) is that visit's, not what the tab reopens on */}
       <RememberLastVisit storageKey="material:last" forget={["q"]} />
       <PageHead title="Material" sub={view === "codes" ? "The material recorded, by code" : "Every quantity recorded, with its material"} />
+      {/* both lines (UI-7): the LV panels and meter boxes have no material entries — nothing in the plans or the papers
+          records what they take; they consume as their BOM says */}
+      <p className="mb-2 text-xs text-muted">Transformers only — the LV panels and meter boxes have no material entries: they consume as their BOM says.</p>
       <PrintHeader title={view === "codes" ? "Material — by code" : "Material — entries"} />
       <MaterialLogClient entries={entries} truncated={truncated} view={view} views={views} canRemove={hasPerm(me, MATERIAL_REMOVE_PERM)} initialQuery={(sp.q ?? "").slice(0, 120)} />
     </div>

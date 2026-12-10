@@ -1,9 +1,10 @@
 import type { NextRequest } from "next/server";
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
-import { MOVED_TO } from "@/proxy";
+import { movedUrl } from "@/proxy";
 import { forwardVerdict, framedRedirect, PLANNING_PATH, plannerRequestHeaders, plannerResponseHeaders, plannerTarget } from "@/lib/domain/planning";
 import { planningKey } from "@/lib/server/planningKey";
+import { plannerBase } from "@/lib/server/plannerApi";
 
 // Planning (lib/domain/planning.ts): every request under /planning/ reaches
 // the planner (the planning app beside this one, PLANNER_INTERNAL_URL) through
@@ -18,11 +19,41 @@ export const dynamic = "force-dynamic";
 // drawing download may take a while
 export const maxDuration = 300;
 
-const PLANNER = (process.env.PLANNER_INTERNAL_URL || "http://127.0.0.1:8765").replace(/\/+$/, "");
+const PLANNER = plannerBase();
+// the largest body passed on, the planner's own cap: the proxy's 10 MB cut is skipped here on purpose, and a
+// body is read whole before it goes on, so without a cap one upload could fill the app's memory (audit SEC-7)
+const MAX_BODY = 200 * 1024 * 1024;
+const TOO_LARGE = () => new Response("The upload is larger than Planning takes (200 MB).", { status: 413, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+
+/** The request's body, read whole up to MAX_BODY; null past it (a chunked body is counted as it comes). */
+async function cappedBody(request: NextRequest): Promise<ArrayBuffer | null> {
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return null;
+  if (!request.body) return new ArrayBuffer(0);
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  const reader = request.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.byteLength;
+  }
+  return out.buffer;
+}
 
 async function pass(request: NextRequest): Promise<Response> {
   // an old deployment still on Vercel sends every request to the server (as proxy.ts does — /planning skips it)
-  if (process.env.VERCEL) return Response.redirect(new URL(request.nextUrl.pathname + request.nextUrl.search, MOVED_TO), 308);
+  if (process.env.VERCEL) return Response.redirect(movedUrl(request.nextUrl.pathname, request.nextUrl.search), 308);
   const user = await getCurrentUser();
   const verdict = forwardVerdict({
     signedIn: !!user,
@@ -52,7 +83,8 @@ async function pass(request: NextRequest): Promise<Response> {
     // the body is read whole and sent with its length: the planner reads a
     // body by its Content-Length alone, so a streamed (chunked) one reached
     // it empty — an upload saved as 0 bytes, every POST's JSON missing
-    const body = hasBody ? await request.arrayBuffer() : undefined;
+    const body = hasBody ? await cappedBody(request) : undefined;
+    if (body === null) return TOO_LARGE();
     res = await fetch(url, {
       method: request.method,
       headers: plannerRequestHeaders(request.headers, { id: user.id, name: user.name }, planningKey() ?? undefined),

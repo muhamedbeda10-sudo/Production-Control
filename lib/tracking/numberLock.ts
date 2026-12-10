@@ -7,10 +7,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { ENG, type TrackInputs } from "./engine";
+import { ENG, type TrackInputs, type TrackOutput } from "./engine";
+import { ORDER_FIELDS } from "./engine/result";
 import { fromRows, type InputRow, type InputsMeta } from "./inputs";
+import { SHIFTS } from "./days";
 
-const LOCK_SHIFTS = ["Shift: Day + Night", "Shift: Day", "Shift: Night"] as const;
+const LOCK_SHIFTS = SHIFTS.map((s) => s.engine);
 
 /** The fingerprint of one inputs set: `runs["<day serial>|<shift>"][resultKey]` and `entry[name]` are sha256 (hex). */
 export interface NumberLock {
@@ -47,11 +49,29 @@ export function canonical(v: unknown): string {
   return `~${typeof v}`;
 }
 
-const sha = (v: unknown): string => createHash("sha256").update(canonical(v)).digest("hex");
+/** sha256 (hex) of a value's canonical text: the fingerprint every lock keeps. */
+export const sha = (v: unknown): string => createHash("sha256").update(canonical(v)).digest("hex");
 
-function hashResult(out: Record<string, unknown>): Record<string, string> {
+/** The differences between two fingerprint maps of the same inputs: changed keys, and '<key>: missing' / '<key>: new'. */
+export function diffHashes(before: Record<string, string>, after: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const k of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort())
+    if (before[k] !== after[k]) out.push(!(k in after) ? `${k}: missing` : !(k in before) ? `${k}: new` : k);
+  return out;
+}
+
+/** A run's figures as the lock compares them: the app's result keys, and the MO figures also as the frozen engine's
+ *  Orders grid (`orders`: result.orders in its field order), so `--reference` keeps comparing them with the oracle. */
+export function comparedOutput(out: TrackOutput | Record<string, unknown>): Record<string, unknown> {
+  const all: Record<string, unknown> = { ...out }, result = (out as Partial<TrackOutput>).result;
+  if (result && !("orders" in all)) all.orders = result.orders.map((o) => ORDER_FIELDS.map((f) => o[f]));
+  return all;
+}
+
+function hashResult(out: TrackOutput): Record<string, string> {
+  const all = comparedOutput(out);
   const h: Record<string, string> = {};
-  for (const k of Object.keys(out).sort()) h[k] = sha(out[k]);
+  for (const k of Object.keys(all).sort()) h[k] = sha(all[k]);
   return h;
 }
 
@@ -69,7 +89,7 @@ export function takeLock(inp: TrackInputs, eng: typeof ENG = ENG): NumberLock {
   const runs: NumberLock["runs"] = { [`as-given|${inp.rd}|${inp.shift}`]: hashResult(given) };
   for (const d of days)
     for (const shift of LOCK_SHIFTS) runs[`${d}|${shift}`] = hashResult(eng.computeAll({ ...inp, rd: d, shift }));
-  const labels = Object.keys((given as { dash?: { raw?: { byMon?: object } } }).dash?.raw?.byMon ?? {});
+  const labels = Object.keys(given.dash.raw.byMon);
   const entry = {
     logDays: sha(days),
     logDaysToday: sha(eng.logDays(inp, typeof inp.rd === "number" ? inp.rd : undefined, 30)),
@@ -89,8 +109,15 @@ export const DROPPED_KEYS: readonly string[] = [
 ];
 
 /**
+ * Result keys added since the frozen B17 engine (H5 S3: what the screens read by name, built from the same figures): a
+ * key a lock lacks and the engine now gives must be named here; once the stored lock is re-taken it is pinned like the rest.
+ */
+export const ADDED_KEYS: readonly string[] = ["result"];
+
+/**
  * The differences between two locks, one line each ("<run> <key>"): a changed figure, a run or entry point one of them
- * lacks, and a result key `before` gave on a run and `after` does not (unless it is in DROPPED_KEYS).
+ * lacks, a result key `before` gave on a run and `after` does not (unless it is in DROPPED_KEYS), and a key `after` gives
+ * that `before` did not (unless it is in ADDED_KEYS).
  */
 export function diffLocks(before: NumberLock, after: NumberLock): string[] {
   const out: string[] = [];
@@ -102,7 +129,7 @@ export function diffLocks(before: NumberLock, after: NumberLock): string[] {
     for (const k of Object.keys(a))
       if (!(k in b)) { if (!DROPPED_KEYS.includes(k)) out.push(`${r} ${k}: no longer given`); }
       else if (a[k] !== b[k]) out.push(`${r} ${k}`);
-    for (const k of Object.keys(b)) if (!(k in a)) out.push(`${r} ${k}: new`);
+    for (const k of Object.keys(b)) if (!(k in a) && !ADDED_KEYS.includes(k)) out.push(`${r} ${k}: new`);
   }
   return out;
 }

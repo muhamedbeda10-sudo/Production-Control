@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { materialTotals, entryMaterialState, extraCodeError, plannedUnits, versusBom, combineMaterialStates, specError, specLinesOf, sharedFigure, orderMaterialCheck, partMaterialRows } from "./moMaterial";
+import { materialTotals, entryMaterialState, extraCodeError, engineOrderUnits, versusBom, combineMaterialStates, specError, specLinesOf, sharedFigure, orderMaterialCheck, partMaterialRows } from "./moMaterial";
 
-describe("plannedUnits", () => {
-  it("is the order's quantity less what is outsourced, none when N/A", () => {
-    expect(plannedUnits({ planQty: 20, ospTN: 5 }, "TN")).toBe(15);
-    expect(plannedUnits({ planQty: 20, excludedItems: "TC" }, "TC")).toBe(0);
-    expect(plannedUnits({ planQty: 20, ospTN: 30 }, "TN")).toBe(0);
-    expect(plannedUnits({ planQty: 4, kva: "1000" }, "AR")).toBe(0);
-    expect(plannedUnits({ planQty: 4, kva: "200" }, "AR")).toBe(4);
+describe("engineOrderUnits", () => {
+  const cell = (o: Partial<{ eligible: boolean; osp: number; cut: number }>) => ({ eligible: true, osp: 0, cut: 0, ...o });
+  it("is the Plan Tracker's Required less what is bought in, and its Fab figure; none when the order has no such component", () => {
+    expect(engineOrderUnits({ required: 20, items: { TN: cell({ cut: 12 }) } }, "TN")).toEqual({ planned: 20, cut: 12 });
+    expect(engineOrderUnits({ required: 20, items: { CF: cell({ osp: 20 }) } }, "CF")).toEqual({ planned: 0, cut: 0 });
+    expect(engineOrderUnits({ required: 4, items: { AR: cell({ eligible: false, cut: 3 }) } }, "AR")).toEqual({ planned: 0, cut: 0 });
+    expect(engineOrderUnits({ required: 4, items: {} }, "TC")).toEqual({ planned: 0, cut: 0 });
   });
 });
 

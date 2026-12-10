@@ -1,28 +1,26 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { UserError, userMessage } from "@/lib/server/errors";
+import { UserError } from "@/lib/server/errors";
 import { planner, plannerAccepted, plannerActuals } from "@/lib/server/plannerApi";
-import { checkOutputChain, lockOrders } from "@/lib/server/outputGuard";
-import { takeBackRecorded } from "@/lib/server/takeBack";
 import { getRecordingSlot } from "@/lib/server/recordingSlot";
-import { getPlanWindows, getSettings } from "@/lib/server/data";
-import { findPlanForDate } from "@/lib/domain/findPlan";
-import { isItem, stageItemError } from "@/lib/domain/constants";
-import { isOnHold } from "@/lib/domain/hold";
+import { engineTracker, reportFor } from "@/lib/server/tracking";
+import { isItem } from "@/lib/domain/constants";
 import { parseISODate, toISODate } from "@/lib/domain/dates";
 import {
-  carryFromReplaced, carryPieces, completeUnits, creditedUnits, dailyLogDelta, donePcs, itemKey, orderKey, planLines, planMachineCode, readCarriedLogged, unitKey,
+  carryFromReplaced, carryPieces, completeUnits, creditedUnits, orderKey, planLines, planMachineCode,
   type PlannerPlan,
 } from "@/lib/domain/cutPlan";
+import { cutLogRows, lineCuts, partNamesOf, type CutLine, type CutLogRow, type LineCutsCtx } from "@/lib/tracking/cutPlanFeed";
+import { serialOf } from "@/lib/tracking/days";
 
 // The machine plan (lib/domain/cutPlan.ts): the planner's accepted plans
-// brought in line by line onto the plant's machines (Machine.planCode), the
-// pieces each machine cuts recorded against its lines, the complete units
-// they make written once to the Daily log (Fabrication), and each plan's
-// complete units read by Planning live for its backlog (planUnitsDone). One
-// record of what was cut — the Daily log — read by the Plan Tracker, the
-// Floor, Planning and the productivity alike.
+// brought in line by line onto the plant's machines (Machine.planCode), each
+// line ticked by the cutting papers (Read papers → the engine's Log; owner
+// 10-12: nothing is typed on the plan and nothing is written from it), and
+// each plan's complete units read by Planning live for its backlog
+// (planUnitsDone). One record of what was cut — the papers — read by the
+// Plan Tracker, Planning and this plan alike.
 
 // ---------------------------------------------------------------- planner side
 
@@ -98,8 +96,10 @@ export async function importPlannerPlan(path: string, by: string | null): Promis
   if (newer.length) {
     throw new UserError(`${newer.map((p) => p.name).join(", ")} is on the machines for these days and is newer — this plan is older; bring in a newer one instead.`);
   }
-  const counted = await Promise.all(open.map((p) => plannerActuals(p.plannerPath)));
+  const [counted, feed] = await Promise.all([Promise.all(open.map((p) => plannerActuals(p.plannerPath))), open.length ? paperFeed() : null]);
   const credited = new Map(open.map((p, i) => [p.id, counted[i]?.accepted ? creditedUnits(counted[i]!.rows ?? []) : undefined]));
+  // the older plans' windows end the day before this one's starts
+  const replacedBy = { firstDay, importedAt: new Date() };
 
   return prisma.$transaction(async (tx) => {
     const before = await tx.cutPlan.findUnique({ where: { plannerPath: path }, select: { id: true } });
@@ -108,33 +108,27 @@ export async function importPlannerPlan(path: string, by: string | null): Promis
       if (recorded > 0) throw new UserError(`${recorded} cut(s) are already recorded on this plan — it is not brought in again.`);
       await tx.cutPlanLine.deleteMany({ where: { cutPlanId: before.id } });
     }
-    // the plans it replaces, locked: a cut recorded on one meanwhile waits for this and then finds it closed (recordPlanCut)
-    let older: { id: number; name: string; carriedLogged: unknown }[] = [];
-    let carry: ReturnType<typeof carryFromReplaced> = { leftover: new Map(), carriedLogged: {} };
+    // the plans it replaces, locked: two bringing-ins at once wait for each other
+    let older: { id: number; name: string; firstDay: Date; importedAt: Date }[] = [];
+    let leftover = new Map<string, number>();
     if (open.length) {
-      older = await tx.$queryRaw`SELECT id, name, "carriedLogged" FROM "CutPlan" WHERE id IN (${Prisma.join(open.map((p) => p.id))}) ORDER BY id FOR UPDATE`;
-      const ids = older.map((o) => o.id);
-      const [olderLines, logged] = await Promise.all([
-        tx.cutPlanLine.findMany({
-          where: { cutPlanId: { in: ids } },
-          select: { cutPlanId: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, cutPcs: true, carriedPcs: true },
-        }),
-        // the complete units each wrote to the Daily log
-        tx.handoverEntry.groupBy({ by: ["cutPlanId", "mo", "item"], where: { dept: "Cut", cutPlanId: { in: ids } }, _sum: { qty: true } }),
-      ]);
-      carry = carryFromReplaced(older.map((o) => ({
-        lines: olderLines.filter((l) => l.cutPlanId === o.id),
+      older = await tx.$queryRaw`SELECT id, name, "firstDay", "importedAt" FROM "CutPlan" WHERE id IN (${Prisma.join(open.map((p) => p.id))}) ORDER BY id FOR UPDATE`;
+      const olderLines = await tx.cutPlanLine.findMany({
+        where: { cutPlanId: { in: older.map((o) => o.id) } },
+        select: { id: true, cutPlanId: true, day: true, planMachine: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, carriedPcs: true },
+      });
+      // what the papers cut on each in its window
+      leftover = carryFromReplaced(older.map((o) => ({
+        lines: withPapers(feed, { ...o, replacedBy }, olderLines.filter((l) => l.cutPlanId === o.id)),
         credited: credited.get(o.id),
-        logged: new Map(logged.filter((r) => r.cutPlanId === o.id).map((r) => [itemKey(r.mo ?? "", r.item), r._sum.qty ?? 0])),
-        carriedLogged: readCarriedLogged(o.carriedLogged),
       })));
     }
-    const { carried, ahead } = carryPieces(lines, carry.leftover);
+    const { carried, ahead } = carryPieces(lines, leftover);
 
     // brought in again: open again
     const data = {
       name: plan.name, title: plan.title ?? null, verdict: plan.check?.verdict ?? null, firstDay, lastDay, active: true, importedBy: by, importedAt: new Date(),
-      plannerPlanId: acc.plan_id ?? null, replacedById: null, replacedAt: null, carriedLogged: carry.carriedLogged,
+      plannerPlanId: acc.plan_id ?? null, replacedById: null, replacedAt: null,
     };
     const cp = before
       ? await tx.cutPlan.update({ where: { id: before.id }, data })
@@ -157,10 +151,18 @@ export async function importPlannerPlan(path: string, by: string | null): Promis
   }, { timeout: 60_000 });
 }
 
-/** Take a plan off the machines while nothing is recorded on it: the plans
- *  it replaced open again (their carried pieces were never cut here). Gives
- *  the names of those plans. */
+/** Take a plan off the machines while nothing is cut on it (no paper ticked
+ *  a line, no record from before the papers): the plans it replaced open
+ *  again (their carried pieces were never cut here). Gives the names of
+ *  those plans. */
 export async function removeMachinePlan(id: number): Promise<string[]> {
+  const cp = await prisma.cutPlan.findUnique({
+    where: { id },
+    select: { firstDay: true, importedAt: true, replacedBy: { select: { firstDay: true, importedAt: true } }, lines: { select: { id: true, day: true, planMachine: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, carriedPcs: true } } },
+  });
+  if (!cp) return [];
+  const papers = withPapers(await paperFeed(), cp, cp.lines).reduce((n, l) => n + l.cutPcs, 0);
+  if (papers > 0) throw new UserError(`The cutting papers cut ${papers} piece(s) on its lines — it stays; the next plan brought in replaces it.`);
   return prisma.$transaction(async (tx) => {
     const cuts = await tx.partRecord.count({ where: { cutPlanLine: { cutPlanId: id } } });
     if (cuts > 0) throw new UserError(`${cuts} cut(s) are recorded on it — it stays; the next plan brought in replaces it.`);
@@ -183,74 +185,72 @@ export async function rematchMachines(cutPlanId: number): Promise<number> {
   return n;
 }
 
-// ---------------------------------------------------------------- reading
+// ---------------------------------------------------------------- the papers' cuts
 
-/** The day from which the Daily log's Fabrication rows count toward a plan:
- *  its first day, or the day it came in when cutting started before that. */
+/** The day from which the cutting papers count toward a plan: its first day,
+ *  or the day it came in when cutting started before that. */
 export function planWindowStart(p: { firstDay: Date; importedAt: Date }): Date {
   const imported = parseISODate(toISODate(p.importedAt))!;
   return imported < p.firstDay ? imported : p.firstDay;
 }
 
-/** The earliest window of these plans (see planWindowStart). */
-const earliestWindow = (plans: { firstDay: Date; importedAt: Date }[]): Date => plans.map(planWindowStart).reduce((a, b) => (b < a ? b : a));
+/** A plan as its window reads it: from its window start; a plan a newer one replaced, until the day before that one's. */
+type PlanWindow = { firstDay: Date; importedAt: Date; replacedBy: { firstDay: Date; importedAt: Date } | null };
+const daySerial = (d: Date): number => serialOf(toISODate(d)) ?? 0;
+const windowOf = (p: PlanWindow) => ({ from: daySerial(planWindowStart(p)), to: p.replacedBy ? daySerial(planWindowStart(p.replacedBy)) - 1 : null });
 
-/** An item the Daily log's Fabrication counts (CF, TC, TN, CB…). */
-const cutLogsItem = (item: string): boolean => isItem(item.toUpperCase()) && !stageItemError("Cut", item.toUpperCase());
-
-type Db = Prisma.TransactionClient | typeof prisma;
-
-/** The Daily log's Fabrication total for each MO × item since a day. */
-async function recordedSince(mos: string[], since: Date): Promise<Map<string, number>> {
-  if (mos.length === 0) return new Map();
-  const rows = await prisma.handoverEntry.groupBy({ by: ["mo", "item"], where: { dept: "Cut", mo: { in: mos }, date: { gte: since } }, _sum: { qty: true } });
-  return new Map(rows.map((r) => [itemKey(r.mo ?? "", r.item), r._sum.qty ?? 0]));
+/** What the engine gives the ticks: its valid transformer Cutting rows, its parts map, each MO's BOM on the Plan
+ *  Tracker and the plan code of a machine a paper names. Null when the app has no inputs yet. */
+interface PaperFeed {
+  rows: CutLogRow[];
+  ctx: Omit<LineCutsCtx, "from" | "to">;
+  /** The Plan Tracker's Fab of an MO's item to date; null when it is not a TR order there. */
+  trackerCut: (mo: string, item: string) => number | null;
+}
+async function paperFeed(): Promise<PaperFeed | null> {
+  const [rep, t, machines] = await Promise.all([
+    reportFor(),
+    engineTracker(),
+    prisma.machine.findMany({ where: { planCode: { not: null } }, select: { code: true, name: true, planCode: true } }),
+  ]);
+  if (!rep || !t) return null;
+  const orders = new Map(t.tr.map((r) => [r.mo.toLowerCase(), r]));
+  // a paper names the machine "Bodor 1 (B4-09)": its code (Plant setup) gives the plan code, else its name read as the planner's
+  const planCodeOf = (m: string): string | null => {
+    const s = m.trim().toLowerCase();
+    if (!s) return null;
+    const hit = machines.find((x) => s.includes(`(${x.code.toLowerCase()})`) || s === x.code.toLowerCase() || s === x.name.toLowerCase());
+    return hit ? planMachineCode(hit.planCode!) : planMachineCode(m.replace(/\(.*?\)/g, ""));
+  };
+  return {
+    rows: cutLogRows(rep.inp, rep.out),
+    ctx: { planCodeOf, partNames: partNamesOf(rep.inp.pmap ?? []), bomOfMo: (mo) => orders.get(mo)?.bom ?? null },
+    trackerCut: (mo, item) => {
+      const it = item.toUpperCase();
+      const o = orders.get(mo.toLowerCase());
+      return o && isItem(it) ? o.items[it].cut : null;
+    },
+  };
 }
 
-/** Where each order's item stands for the Daily log, as its write counts it:
- *  the units complete over every active plan carrying it, and the Daily
- *  log's Fabrication (all sources) since the earliest window of those plans
- *  — less the rows a replaced plan wrote (the units Planning counted for it
- *  are its own), plus those of its units the newer plan carries
- *  (CutPlan.carriedLogged; decision 13).
- *  One reading for the page and for the write, so the two never disagree. */
-async function dailyLogStanding(db: Db, mos: string[]): Promise<Map<string, { complete: number; recorded: number }>> {
-  const out = new Map<string, { complete: number; recorded: number }>();
-  if (mos.length === 0) return out;
-  const lines = await db.cutPlanLine.findMany({
-    where: { mo: { in: mos }, cutPlan: { active: true } },
-    select: { model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, cutPcs: true, carriedPcs: true, cutPlanId: true, cutPlan: { select: { firstDay: true, importedAt: true, carriedLogged: true } } },
-  });
-  if (lines.length === 0) return out;
-  const complete = completeUnits(lines);
-  const since = new Map<string, Date>();
-  const plans = new Map<number, (typeof lines)[number]["cutPlan"]>();
-  for (const l of lines) {
-    const k = unitKey(l);
-    const w = planWindowStart(l.cutPlan);
-    if (!since.has(k) || w < since.get(k)!) since.set(k, w);
-    plans.set(l.cutPlanId, l.cutPlan);
-  }
-  const rows = await db.handoverEntry.groupBy({
-    by: ["mo", "item", "date", "cutPlanId"],
-    where: { dept: "Cut", mo: { in: mos }, date: { gte: earliestWindow([...plans.values()]) } },
-    _sum: { qty: true },
-  });
-  // what the open plans count as written: every row but a replaced plan's, and what they carry from those
-  const recorded = new Map<string, { date: Date; qty: number }[]>();
-  for (const r of rows) {
-    if (r.cutPlanId !== null && !plans.has(r.cutPlanId)) continue;
-    const k = itemKey(r.mo ?? "", r.item);
-    recorded.set(k, [...(recorded.get(k) ?? []), { date: r.date, qty: r._sum.qty ?? 0 }]);
-  }
-  const inherited = new Map<string, number>();
-  for (const p of plans.values()) for (const [k, n] of Object.entries(readCarriedLogged(p.carriedLogged))) inherited.set(k, (inherited.get(k) ?? 0) + n);
-  for (const [k, from] of since) {
-    const own = (recorded.get(k) ?? []).filter((d) => d.date >= from).reduce((n, d) => n + d.qty, 0);
-    out.set(k, { complete: complete.get(k)?.complete ?? 0, recorded: own + (inherited.get(k) ?? 0) });
-  }
-  return out;
+/** Each line's pieces cut on a plan from the cutting papers (lib/tracking/cutPlanFeed.ts), by line id, and the pieces
+ *  of the plan's components no line took. Nothing cut when the app has no inputs. */
+function papersOn(feed: PaperFeed | null, plan: PlanWindow, lines: readonly CutLine[]): { cut: Map<number, number>; unmatched: number } {
+  if (!feed) return { cut: new Map(), unmatched: 0 };
+  return lineCuts(lines, feed.rows, { ...feed.ctx, ...windowOf(plan) });
 }
+
+type StoredLine = { id: number; day: Date; planMachine: string; model: string; mo: string; item: string; part: string; units: number; qtyPcs: number; carriedPcs: number };
+const cutLineOf = (l: StoredLine): CutLine => ({
+  id: l.id, day: toISODate(l.day), planMachine: l.planMachine, model: l.model, mo: l.mo, item: l.item, part: l.part, units: l.units, qtyPcs: l.qtyPcs, carriedPcs: l.carriedPcs,
+});
+/** A plan's stored lines with their pieces cut from the papers (ProgressLine for completeUnits). */
+const withPapers = <L extends StoredLine>(feed: PaperFeed | null, plan: PlanWindow, lines: readonly L[]): (L & { cutPcs: number })[] => {
+  const { cut } = papersOn(feed, plan, lines.map(cutLineOf));
+  return lines.map((l) => ({ ...l, cutPcs: cut.get(l.id) ?? 0 }));
+};
+
+// ---------------------------------------------------------------- reading
 
 export interface MachinePlanLine {
   id: number;
@@ -271,6 +271,7 @@ export interface MachinePlanLine {
   qtyPcs: number;
   sheets: number | null;
   note: string | null;
+  /** Pieces cut, from the cutting papers in the plan's window. */
   cutPcs: number;
   /** Pieces carried from a plan this one replaced (they count as cut). */
   carriedPcs: number;
@@ -283,10 +284,8 @@ export interface MachinePlanOrder {
   item: string;
   planned: number;
   complete: number;
-  /** The Daily log's Fabrication since the plan's window, all sources. */
-  recorded: number;
-  /** Complete units the Daily log is to take and does not hold yet. */
-  waiting: number;
+  /** The Plan Tracker's Fab of the order's item to date (every day, not only this plan's); null when not a TR order there. */
+  tracker: number | null;
 }
 
 export interface MachinePlanData {
@@ -302,12 +301,17 @@ export interface MachinePlanData {
   orders: MachinePlanOrder[];
   days: { day: string; label: string }[];
   today: string;
+  /** The papers: read = the app has inputs; unmatched = pieces of the plan's components cut in its window that no line
+   *  took (another MO, more than a line asks, a part the parts map does not name). */
+  papers: { read: boolean; unmatched: number };
 }
-
 
 export async function getMachinePlan(planId?: number | null): Promise<MachinePlanData> {
   const today = toISODate((await getRecordingSlot()).date);
-  const all = await prisma.cutPlan.findMany({ orderBy: [{ active: "desc" }, { firstDay: "desc" }], take: 30, include: { replacedBy: { select: { name: true } } } });
+  const all = await prisma.cutPlan.findMany({
+    orderBy: [{ active: "desc" }, { firstDay: "desc" }], take: 30,
+    include: { replacedBy: { select: { name: true, firstDay: true, importedAt: true } } },
+  });
   const plans = all.map((p) => ({
     id: p.id, name: p.name, title: p.title, firstDay: toISODate(p.firstDay), lastDay: toISODate(p.lastDay), active: p.active,
     importedAt: p.importedAt.toISOString(), importedBy: p.importedBy, actualsSentAt: p.actualsSentAt?.toISOString() ?? null, actualsSentBy: p.actualsSentBy,
@@ -325,207 +329,24 @@ export async function getMachinePlan(planId?: number | null): Promise<MachinePla
     orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
     select: { id: true, code: true, name: true, planCode: true },
   });
-  if (!pick) return { plans, plan: null, machines, lines: [], orders: [], days: [], today };
+  if (!pick) return { plans, plan: null, machines, lines: [], orders: [], days: [], today, papers: { read: false, unmatched: 0 } };
 
-  const rows = await prisma.cutPlanLine.findMany({ where: { cutPlanId: pick.id }, orderBy: [{ day: "asc" }, { planMachine: "asc" }, { mo: "asc" }, { item: "asc" }, { part: "asc" }, { id: "asc" }] });
+  const [rows, feed] = await Promise.all([
+    prisma.cutPlanLine.findMany({ where: { cutPlanId: pick.id }, orderBy: [{ day: "asc" }, { planMachine: "asc" }, { mo: "asc" }, { item: "asc" }, { part: "asc" }, { id: "asc" }] }),
+    paperFeed(),
+  ]);
+  const ticks = papersOn(feed, all.find((p) => p.id === pick.id)!, rows.map(cutLineOf));
   const lines: MachinePlanLine[] = rows.map((l) => ({
     id: l.id, day: toISODate(l.day), dayLabel: l.dayLabel, kind: l.kind, planMachine: l.planMachine, machineId: l.machineId, model: l.model, mo: l.mo,
     item: l.item, part: l.part, partSize: l.partSize, material: l.material, thkMm: l.thkMm, sheetSize: l.sheetSize, units: l.units, qtyPcs: l.qtyPcs,
-    sheets: l.sheets, note: l.note, cutPcs: l.cutPcs, carriedPcs: l.carriedPcs,
+    sheets: l.sheets, note: l.note, cutPcs: ticks.cut.get(l.id) ?? 0, carriedPcs: l.carriedPcs,
   }));
   const days: { day: string; label: string }[] = [];
   for (const l of lines) if (!days.some((d) => d.day === l.day)) days.push({ day: l.day, label: l.dayLabel });
 
-  const cp = all.find((p) => p.id === pick.id)!;
-  const mos = [...new Set(lines.map((l) => l.mo).filter(Boolean))];
-  // an active plan reads as the Daily log write counts it; a closed one, its own window
-  const [standing, closedRecorded, registry] = await Promise.all([
-    cp.active ? dailyLogStanding(prisma, mos) : Promise.resolve(new Map<string, { complete: number; recorded: number }>()),
-    cp.active ? Promise.resolve(new Map<string, number>()) : recordedSince(mos, planWindowStart(cp)),
-    prisma.masterOrder.findMany({ where: { mo: { in: mos } }, select: { mo: true, line: true, holdAt: true } }),
-  ]);
-  const reg = new Map(registry.map((r) => [r.mo, r]));
-  const orders = [...completeUnits(lines)].map(([key, o]) => {
-    const st = standing.get(key);
-    const rec = !o.mo ? 0 : cp.active ? st?.recorded ?? 0 : closedRecorded.get(key) ?? 0;
-    const r = reg.get(o.mo);
-    // the units the Daily log is to take and does not hold yet (an order on hold waits; LV is not written from here)
-    const loggable = cp.active && !!r && r.line !== "LV" && !isOnHold(r) && cutLogsItem(o.item);
-    return { key, ...o, recorded: rec, waiting: loggable && st ? dailyLogDelta(st.complete, st.recorded, o.item.toUpperCase(), o.mo) : 0 };
-  });
+  const orders = [...completeUnits(lines)].map(([key, o]) => ({ key, ...o, tracker: o.mo && feed ? feed.trackerCut(o.mo, o.item) : null }));
   orders.sort((a, b) => a.model.localeCompare(b.model) || a.mo.localeCompare(b.mo) || a.item.localeCompare(b.item));
-  return { plans, plan: pick, machines, lines, orders, days, today };
-}
-
-// ---------------------------------------------------------------- recording
-
-export interface PlanCutResult {
-  cutPcs: number;
-  /** Units written to the Daily log by this record (0 when none; below 0
-   *  when a minus took units back off it). */
-  logged: number;
-  /** Why the Daily log was not written (or not all taken back), when so. */
-  logNote?: string;
-}
-
-/** The plan number a Daily log row of `date` counts on (as the Floor's). */
-export async function planNoFor(date: Date): Promise<number> {
-  const [windows, settings] = await Promise.all([getPlanWindows(), getSettings()]);
-  const planNo = findPlanForDate(windows, date, settings.leadCut) ?? (windows.length ? Math.max(...windows.map((w) => w.planNo)) : 0);
-  await prisma.plan.upsert({ where: { planNo }, create: { planNo, startDate: date }, update: {} });
-  return planNo;
-}
-
-
-/** The note on a Daily log row the machine plan wrote — it names the plan,
- *  so a correction takes back only that plan's own rows. */
-const planRowNote = (p: { id: number; name: string }) => `complete units from the machine plan ${p.name} (#${p.id})`;
-/** A closed plan takes no records: a newer plan took over its days. */
-const CLOSED = "This plan is closed — a newer plan took over its days; record on that one.";
-
-/** One order's item on the Daily log (Fabrication) after a change on the
- *  active machine plans: units complete and not on the Daily log yet are
- *  written (one row, source "cutplan", on the machine given). After a minus
- *  (`corrected`: the line moved back), the complete units it undid are taken
- *  back off the rows this plan wrote, newest first — never a row recorded by
- *  hand or by another plan; a later stage that took them stops the minus. */
-type DailyLogOrder = { bom: string; line: string; holdAt: Date | null };
-const readOrder = (db: Db, mo: string): Promise<DailyLogOrder | null> =>
-  db.masterOrder.findUnique({ where: { mo }, select: { bom: true, line: true, holdAt: true } });
-
-async function syncDailyLog(
-  tx: Prisma.TransactionClient,
-  o: {
-    mo: string; item: string; machineId: number | null; plan: { id: number; name: string }; by: string | null;
-    slot: { date: Date }; shift: string | null; planNo: number; corrected?: { lineId: number; cutPcsBefore: number };
-    /** The order as the caller read it in this transaction (read here when not given). */
-    order?: DailyLogOrder | null;
-  },
-): Promise<{ logged: number; logNote?: string }> {
-  const item = o.item.toUpperCase();
-  if (!o.mo || !cutLogsItem(item)) return { logged: 0 };
-  const order = o.order !== undefined ? o.order : await readOrder(tx, o.mo);
-  if (!order) return { logged: 0, logNote: `${o.mo} is not in the Orders Registry — the Daily log is not written for it.` };
-  // LV is not written from the machine plan: its panels are recorded stage by stage on the LV sheet
-  if (order.line === "LV") return { logged: 0, logNote: `${o.mo} is an LV order — the Daily log is not written from the machine plan.` };
-  const st = (await dailyLogStanding(tx, [o.mo])).get(itemKey(o.mo, o.item));
-  if (!st) return { logged: 0 };
-
-  if (o.corrected) {
-    // the units this minus undid: complete with the line as it was, less as it is now
-    const fix = o.corrected;
-    const sib = await tx.cutPlanLine.findMany({
-      where: { mo: o.mo, item: o.item, cutPlan: { active: true } },
-      select: { id: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, cutPcs: true, carriedPcs: true },
-    });
-    const before = completeUnits(sib.map((s) => (s.id === fix.lineId ? { ...s, cutPcs: fix.cutPcsBefore } : s))).get(itemKey(o.mo, o.item))?.complete ?? 0;
-    const undone = Math.floor(before) - Math.floor(st.complete);
-    // never more than the Daily log holds beyond what is still complete, nor than this plan's own rows hold
-    const mine = { source: "cutplan", cutPlanId: o.plan.id };
-    const ours = (await tx.handoverEntry.aggregate({ where: { dept: "Cut", mo: o.mo, item, qty: { gt: 0 }, ...mine }, _sum: { qty: true } }))._sum.qty ?? 0;
-    const take = Math.min(undone, Math.floor(ours), Math.max(0, Math.floor(st.recorded) - Math.floor(st.complete)));
-    if (take <= 0) return { logged: 0 };
-    const chain = await checkOutputChain({ dept: "Cut", bom: order.bom, mo: o.mo, item, qty: -take }, tx);
-    if (chain) throw new UserError(`The Daily log cannot take these units back: ${chain} Correct the later stage first.`);
-    await takeBackRecorded(tx, { dept: "Cut", mo: o.mo, item, qty: take, by: o.by, on: `the machine plan ${o.plan.name}`, only: mine });
-    return { logged: -take };
-  }
-
-  const delta = dailyLogDelta(st.complete, st.recorded, item, o.mo);
-  if (delta <= 0) return { logged: 0 };
-  if (isOnHold(order)) return { logged: 0, logNote: `${o.mo} is on hold — its ${delta} complete unit(s) wait; once it is released, bring them to the Daily log from the Orders panel.` };
-  const chain = await checkOutputChain({ dept: "Cut", bom: order.bom, mo: o.mo, item, qty: delta }, tx);
-  if (chain) return { logged: 0, logNote: `Not written to the Daily log: ${chain}` };
-  await tx.handoverEntry.create({
-    data: {
-      date: o.slot.date, shift: o.shift, dept: "Cut", bom: order.bom, mo: o.mo, item, qty: delta, planNo: o.planNo, machineId: o.machineId,
-      source: "cutplan", cutPlanId: o.plan.id, note: planRowNote(o.plan), createdBy: o.by,
-    },
-  });
-  return { logged: delta };
-}
-
-/** Record pieces cut on a plan line (a minus corrects): the line's figure
- *  moves, the record is kept with its machine and day, and the Daily log
- *  follows the units the order's item now has complete (syncDailyLog), on
- *  the same machine. */
-export async function recordPlanCut(opts: { lineId: number; qty: number; sheets?: number | null; base: number; by: string | null; shift: string | null }): Promise<PlanCutResult> {
-  const { lineId, qty, by } = opts;
-  if (!Number.isInteger(qty) || qty === 0) throw new UserError("Enter the pieces cut — a whole number (a minus corrects).");
-  const line = await prisma.cutPlanLine.findUnique({ where: { id: lineId }, include: { cutPlan: true } });
-  if (!line) throw new UserError("That line is no longer in the plan — reload the page.");
-  if (!line.cutPlan.active) throw new UserError(CLOSED);
-  if (line.cutPcs !== opts.base) throw new UserError(`Someone recorded on this line meanwhile — it now stands at ${line.cutPcs}. Reload and try again.`);
-  const after = line.cutPcs + qty;
-  if (after < 0) throw new UserError(`Only ${line.cutPcs} recorded on this line — it cannot go below 0.`);
-  const has = donePcs(line);
-  if (has + qty > line.qtyPcs) {
-    const from = line.carriedPcs ? ` (${line.carriedPcs} carried from the plan it replaced)` : "";
-    throw new UserError(`The line asks ${line.qtyPcs} pieces; ${has} already cut${from} — at most ${Math.max(0, line.qtyPcs - has)} more.`);
-  }
-  const slot = await getRecordingSlot();
-  const item = line.item.toUpperCase();
-  const planNo = qty > 0 && line.mo && cutLogsItem(item) ? await planNoFor(slot.date) : 0;
-
-  return prisma.$transaction(async (tx) => {
-    // a newer plan being brought in holds its older plans locked: this waits, then finds the plan closed (importPlannerPlan)
-    const [plan] = await tx.$queryRaw<{ active: boolean }[]>`SELECT active FROM "CutPlan" WHERE id = ${line.cutPlanId} FOR SHARE`;
-    if (!plan?.active) throw new UserError(CLOSED);
-    if (line.mo) await lockOrders(tx, [line.mo]);
-    const moved = await tx.cutPlanLine.updateMany({ where: { id: lineId, cutPcs: line.cutPcs }, data: { cutPcs: after } });
-    if (moved.count !== 1) throw new UserError("Someone recorded on this line meanwhile — reload and try again.");
-    const order = line.mo ? await readOrder(tx, line.mo) : null;
-    await tx.partRecord.create({
-      data: {
-        date: slot.date, shift: opts.shift, stage: "Cut", line: order?.line ?? "TR", machineId: line.machineId, model: line.model, mo: line.mo, item: line.item, part: line.part,
-        qty, kind: "good", source: "planLine", cutPlanLineId: lineId, note: opts.sheets ? `${opts.sheets} sheet(s)` : null, createdBy: by,
-      },
-    });
-    const log = await syncDailyLog(tx, {
-      mo: line.mo, item: line.item, machineId: line.machineId, plan: line.cutPlan, by, slot, shift: opts.shift, planNo,
-      corrected: qty < 0 ? { lineId, cutPcsBefore: line.cutPcs } : undefined, order,
-    });
-    return { cutPcs: after, ...log };
-  }, { timeout: 30_000 });
-}
-
-/** Write the plan's complete units the Daily log does not hold yet — units
- *  that waited (an order on hold since released, a chain check since
- *  passed). Only adds; each order's item on its own, so one that still
- *  cannot go is said and the rest go. */
-export async function syncPlanDailyLog(cutPlanId: number, by: string | null): Promise<{ logged: number; notes: string[] }> {
-  const data = await getMachinePlan(cutPlanId);
-  const plan = data.plan?.id === cutPlanId ? data.plan : null;
-  if (!plan) throw new UserError("That plan is no longer here — reload the page.");
-  if (!plan.active) throw new UserError(CLOSED);
-  const waiting = data.orders.filter((o) => o.waiting > 0);
-  if (waiting.length === 0) return { logged: 0, notes: [] };
-  // the machine each order's item was finished on: its last record in this plan
-  const recs = await prisma.partRecord.findMany({
-    where: { cutPlanLine: { cutPlanId }, mo: { in: waiting.map((o) => o.mo) }, stage: "Cut", qty: { gt: 0 } },
-    orderBy: { id: "desc" },
-    select: { machineId: true, mo: true, item: true },
-  });
-  const lastMachine = new Map<string, number | null>();
-  for (const r of recs) if (!lastMachine.has(itemKey(r.mo, r.item))) lastMachine.set(itemKey(r.mo, r.item), r.machineId);
-  // units that waited were made over earlier shifts: the catch-up carries none
-  const slot = await getRecordingSlot();
-  const planNo = await planNoFor(slot.date);
-  let logged = 0;
-  const notes: string[] = [];
-  for (const o of waiting) {
-    try {
-      const r = await prisma.$transaction(async (tx) => {
-        await lockOrders(tx, [o.mo]);
-        return syncDailyLog(tx, { mo: o.mo, item: o.item, machineId: lastMachine.get(itemKey(o.mo, o.item)) ?? null, plan, by, slot, shift: null, planNo });
-      }, { timeout: 30_000 });
-      logged += r.logged;
-      if (r.logNote) notes.push(r.logNote);
-    } catch (e) {
-      notes.push(`${o.mo} ${o.item}: ${userMessage(e, "bring its units to the Daily log")}`);
-    }
-  }
-  return { logged, notes };
+  return { plans, plan: pick, machines, lines, orders, days, today, papers: { read: !!feed, unmatched: ticks.unmatched } };
 }
 
 // ---------------------------------------------------------------- back to Planning
@@ -539,19 +360,23 @@ export interface PlanUnits {
 /** What each plan's own lines make complete, per order's item, by the
  *  planner's plan ids (one call for every plan it asks about): the planner takes
  *  it as the plan's actual cuts whenever it builds (its backlog = planned less
- *  this) — no Send (spec #124, decision 18). Only this plan's records count,
- *  never another plan's on the same order (audit H4), and an order missing
- *  from the Orders Registry counts as well (audit H3). */
+ *  this) — no Send (spec #124, decision 18). Only the papers in this plan's
+ *  window count, on its own lines (audit H4), and an order not on the Plan
+ *  Tracker counts as well (audit H3). */
 export async function planUnitsDone(plannerPlanIds: readonly string[]): Promise<Record<string, PlanUnits>> {
   const plans = await prisma.cutPlan.findMany({
     where: { plannerPlanId: { in: [...plannerPlanIds] } },
-    select: { plannerPlanId: true, lines: { select: { model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, cutPcs: true, carriedPcs: true } } },
+    select: {
+      plannerPlanId: true, firstDay: true, importedAt: true, replacedBy: { select: { firstDay: true, importedAt: true } },
+      lines: { select: { id: true, day: true, planMachine: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, carriedPcs: true } },
+    },
   });
   const out: Record<string, PlanUnits> = Object.fromEntries(plannerPlanIds.map((id) => [id, { onMachines: false, units: [] }]));
+  const feed = plans.length ? await paperFeed() : null;
   for (const p of plans) {
     out[p.plannerPlanId!] = {
       onMachines: true,
-      units: [...completeUnits(p.lines).values()].map((u) => ({ order: orderKey(u), model: u.model, mo: u.mo, assy: u.item.toUpperCase(), planned: u.planned, complete: u.complete })),
+      units: [...completeUnits(withPapers(feed, p, p.lines)).values()].map((u) => ({ order: orderKey(u), model: u.model, mo: u.mo, assy: u.item.toUpperCase(), planned: u.planned, complete: u.complete })),
     };
   }
   return out;

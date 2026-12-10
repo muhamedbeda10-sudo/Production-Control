@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import { ENG, type Cell, type TrackInputs, type TrackOutput } from ".";
 import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
-import { CALC_COLS, LOG_COLS, stageRows, weeklyPlanLines } from "./inputs/tables";
+import { ATT_COLS, CALC_COLS, LOG_COLS, MTR_COLS, stageRows, weeklyPlanLines } from "./inputs/tables";
 import { lineGrp } from "./report/format";
+import { isNum } from "./values";
 import { msnBom, near1 } from "./mtr";
 import { txFinish } from "./stages";
 import { eomonth, monthValue } from "./dates";
@@ -18,15 +19,11 @@ const RD = base.rd as number;
 const run = (inp: TrackInputs) => ENG.computeAll(structuredClone(inp));
 const baseOut = run(base);
 
-// the orders grid's columns (core.ts ordersGrid), by name
-const OC = { key: 0, line: 1, soi: 3, mo: 4, fg: 7, planned: 8, planMonth: 9, due: 10, planStatus: 11, done: 12, status: 21, achievement: 22, remaining: 24 } as const;
-type OrderView = { [K in keyof typeof OC]: Cell };
-const viewsOf = new WeakMap<TrackOutput, OrderView[]>();
-const ordersOf = (out: TrackOutput): OrderView[] => {
-  let v = viewsOf.get(out);
-  if (!v) viewsOf.set(out, v = (out.orders as Cell[][]).map((r) => Object.fromEntries(Object.entries(OC).map(([k, i]) => [k, r[i]])) as OrderView));
-  return v;
-};
+type OrderView = { key: Cell; line: Cell; soi: Cell; mo: Cell; fg: Cell; planned: Cell; planMonth: Cell; due: Cell; planStatus: Cell; done: Cell; status: Cell; achievement: Cell; remaining: Cell };
+const ordersOf = (out: TrackOutput): OrderView[] => out.result.orders.map((o) => ({
+  key: o.key, line: o.lineLabel, soi: o.soi, mo: o.mo, fg: o.fgCode, planned: o.plannedQty, planMonth: o.planMonth, due: o.dueDate,
+  planStatus: o.planStatus, done: o.done, status: o.status, achievement: o.achievement, remaining: o.remaining,
+}));
 const orderBy = (out: TrackOutput, key: Cell) => ordersOf(out).find((o) => o.key === key)!;
 
 // every test changes the Log or the weekly sheet only: the plans and the stage rows are the fixture's
@@ -44,12 +41,13 @@ function cellOf(out: TrackOutput, key: Cell, stage: string, part: string): Cell 
   return out.plans[line].grid[planRow[line].get(key)! - 3][pc - P.doneFrom];
 }
 
-/** A Log record (the Log tab's columns come from the parse layer, nowhere else). */
-function record(f: Partial<Record<keyof typeof LOG_COLS, Cell>>): Cell[] {
-  const row: Cell[] = Array(Object.keys(LOG_COLS).length).fill("");
-  for (const [k, v] of Object.entries(f)) row[LOG_COLS[k as keyof typeof LOG_COLS]] = v as Cell;
+/** A stored row from named fields (a table's columns come from the parse layer, nowhere else). */
+function rowOf<C extends Record<string, number>>(cols: C, f: Partial<Record<keyof C, Cell>>): Cell[] {
+  const row: Cell[] = Array(Object.keys(cols).length).fill("");
+  for (const [k, v] of Object.entries(f)) row[cols[k as keyof C]] = v as Cell;
   return row;
 }
+const record = (f: Partial<Record<keyof typeof LOG_COLS, Cell>>) => rowOf(LOG_COLS, f); // a Log record
 const withLog = (...rows: Cell[][]): TrackInputs => ({ ...base, log: [...base.log, ...rows] }); // run() clones
 
 /** A TX order in progress whose Painting of `part` still has room, oldest first. */
@@ -118,6 +116,15 @@ describe("placement of a record on the MOs", () => {
   });
 });
 
+describe("what the report tabs show", () => {
+  it("D149: no 'FOR REVIEW' table on the MTR or Delayed MOs tab (the engine still marks the rows 'not placed')", () => {
+    const titles = [...baseOut.mtr.rows, ...baseOut.dl.rows].filter((r) => r[0] === "S").map((r) => String(r[1]));
+    expect(titles.length).toBeGreaterThan(0);
+    expect(titles.filter((t) => /FOR REVIEW/i.test(t))).toEqual([]);
+    expect(baseOut.result.logChecks.some((c) => /not placed/.test(c.placed))).toBe(true);
+  });
+});
+
 describe("pieces done per stage", () => {
   it("D148: on a transformer, bending is the cutting figure", () => {
     for (const o of ordersOf(baseOut).filter((x) => x.line === "TX").slice(0, 30)) {
@@ -172,6 +179,40 @@ describe("done, remaining, achievement, status", () => {
     const inp = structuredClone(base), weekly = weeklyPlanLines(inp.weekly);
     inp.weekly = inp.weekly.filter((_, i) => moKey(weekly[i].mo) !== moKey(late.mo));
     expect(orderBy(run(inp), late.key).status).not.toBe("Delayed");
+  });
+});
+
+describe("status, the day's output and attendance", () => {
+  it("D139: a TX MO is Finished when every applicable status cell is full, Not Started when no stage has anything, else In Progress", () => {
+    const P = baseOut.PLAN.TX, rows = base.plans.TX, seen = new Set<Cell>();
+    baseOut.plans.TX.status.forEach((st, i) => {
+      const qty = rows[i + 3][P.qty], g = baseOut.plans.TX.grid[i];
+      if (!isNum(qty)) return;
+      const status = P.statusCells!.map((ci) => g[ci - P.doneFrom]).filter((v) => v !== "-" && v !== "OSP"); // '-' / OSP: not applicable
+      const full = status.every((v) => typeof v === "number" && v >= qty), started = g.some((v) => typeof v === "number" && v > 0);
+      seen.add(st[0]);
+      expect(st[0]).toBe(full ? "Finished" : started ? "In Progress" : "Not Started");
+    });
+    expect(seen).toEqual(new Set(["Finished", "In Progress", "Not Started"]));
+  });
+
+  it("D141 (RULE 4): units made on a day come from that day's records only; MTR supply raises units Done, not Made", () => {
+    const before = base.mtr.filter((r) => typeof r[MTR_COLS.date] === "number" && (r[MTR_COLS.date] as number) < RD)
+      .sort((a, b) => (b[MTR_COLS.date] as number) - (a[MTR_COLS.date] as number)).slice(0, 30);
+    const moved = before.map((r) => { const x = [...r]; x[MTR_COLS.date] = RD; return x; });
+    const tx = (out: TrackOutput) => out.dash.raw.lines[0];
+    const out = run({ ...base, mtr: [...base.mtr, ...moved] }); // run() clones
+    expect(tx(out).sup).toBeGreaterThan(tx(baseOut).sup);
+    expect(tx(out).dn).toBeGreaterThan(tx(baseOut).dn); // dn = units done, done = Completed MOs
+    expect(tx(out).mk).toBe(tx(baseOut).mk);
+  });
+
+  it("D127: an attendance row carried from an earlier day counts as carried only while its slot has no real row", () => {
+    const carried = (out: TrackOutput) => (out.gaps.raw as { rules: Record<string, number[]> }).rules.D127[0];
+    const row = (dept: string, shift: string) => rowOf(ATT_COLS, { date: RD, shift, dept, present: 4, note: "carried from 01-12-2026" });
+    const real = base.att.find((r) => r[ATT_COLS.date] === RD && !/carried/.test(String(r[ATT_COLS.note])))!;
+    expect(carried(run({ ...base, att: [...base.att, row("Carried Dept", "Day")] }))).toBe(carried(baseOut) + 1);
+    expect(carried(run({ ...base, att: [...base.att, row(String(real[ATT_COLS.dept]), String(real[ATT_COLS.shift]))] }))).toBe(carried(baseOut));
   });
 });
 

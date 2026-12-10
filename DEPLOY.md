@@ -29,46 +29,16 @@ Then double-click **`Production-Control\start-local.bat`**. Each run it: pulls t
 
 A local-config.bat from before 09-12 may still name the old separate planner clone in `PLANNER_DIR`: start-local now always runs `planner\`, and on the first run copies the old clone's local data (`97_App\data`, `90_Plans`, `98_Backup`, only files the folder lacks) into it. The old clone can be deleted after that. **Once, on the first update past D206, run `git pull` by hand before `start-local.bat`**: cmd keeps reading a .bat by position while it runs, so a pull that changes start-local.bat under it can skip or cut lines on that run.
 
-## المتطلب الوحيد: Node.js
-ثبّت **Node.js LTS** على الجهاز الجديد من <https://nodejs.org> (نسخة 20 أو أحدث).
-تأكّد بكتابة `node -v` في موجّه الأوامر.
-
-## الخطوات
-
-### 1) انقل مجلّد المشروع
-انسخ مجلّد `prod-planner` كامل للجهاز الجديد (فلاشة / شبكة / مضغوط ZIP).
-**لا تنسخ** هذين المجلّدين (يُعاد إنشاؤهما، وحجمهما كبير):
-- `node_modules`
-- `.next`
-
-انسخ باقي كل شيء، ومهم جدًا تنسخ:
-- `prisma/migrations/`  · `.env`  · `package.json`  · `package-lock.json`
-
-### 2) الإعداد (مرة واحدة)
-دبل-كليك على **`setup.bat`**
-(يعمل: تثبيت الحزم ← توليد Prisma ← تجهيز القاعدة ← بناء نسخة الإنتاج).
-
-بدل الملف، يمكنك يدويًا في موجّه الأوامر داخل المجلّد:
-```
-npm install
-npx prisma generate
-npx prisma migrate deploy
-npm run build
-```
-
-### 3) التشغيل
-دبل-كليك على **`run.bat`** — سيفتح المتصفح على <http://localhost:3000> ويترك الخادم يعمل.
-(بديل يدوي: `npm run start`). اترك النافذة مفتوحة أثناء العمل.
-
----
-
 ## بيانات جديدة بدل بيانات الجهاز الحالي؟
 البيانات ليست داخل المجلّد: هي في قاعدة PostgreSQL التي يشير إليها `.env`، فنسخ المجلّد لا ينقلها.
-لو عايز تبدأ نظيف على قاعدة جديدة فاضية (**ليس** على قاعدة المصنع — الـ seed يمسح الجداول ويعيد تحميلها):
+لو عايز تبدأ نظيف على قاعدة جديدة فاضية (**ليس** قاعدة المصنع):
 ```
 npx prisma migrate deploy
-npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
+node scripts/create-owner.mjs <email> <name>
 ```
+مفيش seed: أول ما التطبيق يشتغل على قاعدة فاضية بياخد بيانات التتبع لوحده — آخر حالة لشيت التخطيط
+(`data/tracking/sheet-final-2026-12-09.json.gz`: الخطط واللوج والحضور والـ MTR لحد 09-12) — مرة واحدة.
+(`npm run db:reset` بيرفض يشتغل لو الداتابيز مش على نفس الجهاز (localhost) أو `NODE_ENV=production`؛ `I_KNOW_THIS_WIPES_THE_DATABASE=1` بس اللي يعدّي ده.)
 
 ## تشغيل أثناء التطوير (اختياري)
 `npm run dev` بدل build/start — أبطأ لكن يعيد التحميل تلقائيًا عند تعديل الكود.
@@ -76,24 +46,17 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 ## أسئلة شائعة
 - **المنفذ 3000 مشغول؟** شغّل: `npm run start -- -p 4000` ثم افتح `http://localhost:4000`.
 - **رسالة عن install scripts؟** نفّذ: `npx prisma generate` (يكفي لعمل Prisma).
-- **أجهزة أخرى على نفس الشبكة تفتحه؟** `next start` يستمع افتراضيًا على كل واجهات
-  الشبكة، فأي جهاز على نفس الشبكة يفتحه من `http://<IP-الجهاز>:3000` (وقد تحتاج
-  السماح في جدار الحماية). لو المطلوب أن يفتح من هذا الجهاز **فقط**، شغّل:
-  `npm run start -- -H 127.0.0.1`.
+- **أجهزة أخرى على نفس الشبكة تفتحه؟** `next start` (وكمان `start-local.bat`) بيسمع افتراضيًا على كل واجهات
+  الشبكة، فأي جهاز على نفس الشبكة يفتحه من `http://<IP-الجهاز>:3000` (وقد تحتاج السماح في جدار الحماية). لو المطلوب
+  أن يفتح من هذا الجهاز **فقط**، شغّل: `npm run start -- -H 127.0.0.1`.
 - **التطبيق خلف reverse proxy (مثل nginx أو IIS)؟** ضع `TRUST_PROXY=1` في `.env` حتى
   يعتمد حدّ محاولات الدخول الخاطئة على عنوان الجهاز الحقيقي الذي يمرّره الـ proxy في
   `X-Forwarded-For`. بدون proxy موثوق اترك المتغيّر كما هو: هذه الترويسة يكتبها
   المتصفح نفسه ولا يُعتمد عليها، وتُحسب كل المحاولات على عنوان واحد مشترك (8 محاولات
   خاطئة لنفس البريد، أو 40 لكل البُرد، خلال 15 دقيقة توقف الدخول ربع ساعة).
-  (على السيرفر `TRUST_PROXY=1` متظبط، لأن Traefik بتاع Coolify هو اللي قدّام التطبيق.)
-- **كيف أفتح التطبيق؟** دبل-كليك على أيقونة "ATC Production Planner" على سطح المكتب.
-  الأيقونة تشغّل `open-app.cmd` الذي: يشغّل PostgreSQL إن لم يكن يعمل، يتحقق إن كان
-  السيرفر يعمل بالفعل (فيفتح المتصفح فورًا)، يعيد البناء **فقط** إذا تغيّر الكود منذ
-  آخر بناء (حتى تكون دائمًا على آخر التحديثات)، يشغّل السيرفر مصغّرًا، ثم يفتح المتصفح.
-  لإنشاء الأيقونة على جهاز آخر: اعمل Shortcut على سطح المكتب يشير إلى
-  `D:\SYS\prod-planner\open-app.cmd`. (لا يوجد تشغيل تلقائي مع بداية الويندوز —
-  التطبيق يفتح فقط عند الضغط على الأيقونة.)
-- **إيقاف السيرفر:** دبل-كليك على `stop.bat` (أو أغلق نافذة "ATC Planner Server").
+  (على السيرفر `TRUST_PROXY=1` متظبط، لأن Traefik بتاع Coolify هو اللي قدّام التطبيق.) العنوان اللي بيتاخد هو **آخر** عنوان في
+  `X-Forwarded-For` (اللي الـ proxy ضافه)، مش الأول اللي المتصفح ممكن يكتبه؛ لو فيه أكتر من proxy (CDN قدّام Traefik) حط عددهم: `TRUST_PROXY=2`.
+  والـ 40 غلطة من عنوان واحد بيوقفوا بس الحسابات اللي غلطت منه: اللي ماغلطش من نفس عنوان المصنع بيدخل عادي.
 
 ---
 
@@ -109,6 +72,7 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 | المتغير | لازمته |
 |---|---|
 | `DATABASE_URL`, `DIRECT_URL` | الاتصال بـ `atc-db` |
+| `DB_POOL_SIZE` (اختياري) | عدد اتصالات التطبيق بالداتابيز (الافتراضي 10؛ لو `DATABASE_URL` فيه `connection_limit` هو اللي بيمشي) |
 | `APP_URL` | عنوان الموقع (`https://atc.bedaaps.tech`) |
 | `AI_SECRET` | تشفير الأسرار المحفوظة في الداتابيز (مفاتيح الـ push وغيرها) |
 | `ANTHROPIC_API_KEY` | المساعد الذكي وقراءة الصور |
@@ -117,7 +81,7 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 | `TRUST_PROXY=1` | علشان حدّ محاولات الدخول يشوف عنوان الجهاز الحقيقي من ورا Traefik |
 | `PLANNER_INTERNAL_URL` | عنوان Planning جوه السيرفر (مثلًا `http://planner:8765`) — مش مفتوح على الإنترنت |
 | `PLANNING_SHARED_KEY` | نفس المفتاح على التطبيق وعلى Planning (40 حرف عشوائي): Planning بيقرا بيه المكن والخطة الأسبوعية واللي اتقطع فعلًا على المكن (لايف، `/api/planning/actuals`). ولما يكون متسجّل، Planning مابيردّش على أي طلب من غيره (ماعدا `/api/ping` و`/api/busy`)، فشاشاته بتتفتح من التطبيق بس |
-| `AI_IMPORTS` | سيبه فاضي: استيراد الخطط وقراية الصور بالـ AI مقفولين، وكله مانوال. `1` بيشغّلهم |
+| `AI_IMPORTS=1` | **لازم.** قراية الورق بالـ AI (Read papers على الـ Plan Tracker) هي الطريقة الوحيدة لتسجيل الإنتاج (D210)، ومن غير `1` الزرار بيتقفل. كمان بيشغّل قراية ملف الخطة الأسبوعية بالـ AI (من غيره بتتستورد باليد) |
 
 ### إزاي النسخة الجديدة بتوصل: GitHub بيبني، والسيرفر بيسحب بس
 لما السيرفر كان بيبني التطبيق بنفسه (`npm ci` و`next build`، حوالي 3 دقايق)، الأبلكيشن كان بيتقل جدًا وقت كل ديبلوي. دلوقتي:
@@ -144,7 +108,9 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 
 من الـ merge لحد ما النسخة تبقى شغالة: حوالي 5-8 دقايق. تتابعه من GitHub → Actions → Deploy، وبعده Coolify → `atc-app` → Deployments.
 
-**الصورة Public** (زي الريبو)، فالسيرفر بيسحبها من غير تسجيل دخول. لو الريبو أو الـ package رجعوا Private، الديبلوي
+**الصورة Public** (زي الريبو)، فالسيرفر بيسحبها من غير تسجيل دخول. علشان كده `.dockerignore` بيشيل منها كل اللي مش لازم للتشغيل:
+بيانات المصنع (`data/tracking/sheet-final-*.json.gz`، ملفات الخطط)، `tests/` وfixtures بتاعتها، `docs/`، `evals/`، ملفات `.md`، و`planner/`
+(ليه صورة لوحده). الأحسن برضه تخلي الـ package Private (تحت). لو الريبو أو الـ package رجعوا Private، الديبلوي
 هيفشل في سحب الصورة والنسخة الحالية هتفضل شغالة. وقتها لازم `docker login ghcr.io` على السيرفر بتوكن صلاحيته
 `read:packages`، من Coolify → Servers → localhost → Terminal.
 
@@ -153,7 +119,7 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 - تغييرات ملفات `.md` لوحدها مش بتعمل ديبلوي.
 - **الـ logs:** Coolify → `atc-app` → Logs. أخطاء المساعد الذكي وقراءة الصور بتتكتب هناك بالتفاصيل (الشاشة بتقول رسالة
   عامة بس)، وكمان في جدول `AiUsage` (عمود `error`).
-- الـ CI على GitHub (lint وtypes وtests) بيراجع كل PR قبل الـ merge.
+- الـ CI على GitHub (lint وtypes وtests) بيراجع الـ PRs اللي على `master` واللي بيتدفع على `master` بس (`.github/workflows/ci.yml`). مفيش حاجة بتشتغل لـ `dev`: قبل أي merge على `dev` شغّل `npx tsc --noEmit` و`npx eslint` و`npx vitest run` بنفسك.
 - **قفل الأرقام (H5):** بعد أي ديبلوي بيلمس محرك الأرقام، من جلسة ATC Server: صدّر مدخلات التتبع (read-only) كـ
   `{meta, rows}`:
   `psql -At -c "select json_build_object('meta',(select json_build_object('rd',rd,'shift',shift,'mtrError',\"mtrError\") from \"TrackMeta\" where id=1),'rows',(select json_agg(json_build_object('tab',tab,'rowNo',\"rowNo\",'cells',cells,'origin',origin,'voidedAt',\"voidedAt\") order by tab,\"rowNo\") from \"TrackRow\"))" | gzip > in.json.gz`
@@ -164,6 +130,12 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 ### النسخ الاحتياطي للداتابيز
 Coolify بياخد نسخة من قاعدة `atc` كل يوم الساعة 2 الفجر بتوقيت السيرفر (UTC، يعني 4 أو 5 الفجر بتوقيت القاهرة)، وبيحتفظ بآخر 14 نسخة **على
 نفس السيرفر**. تشوفها وترجّع منها من Coolify → `atc-db` → Backups.
+- **قبل أي ديبلوي فيه migration جديدة** (فولدر جديد تحت `prisma/migrations/`): خد نسخة بإيدك الأول من Coolify → `atc-db` →
+  Backups → Backup now. الكونتينر بيطبّق الـ migration لوحده وهو بيبدأ، ومفيش رجوع للـ schema: الـ Rollback في Coolify
+  بيرجّع الصورة بس، مش الداتابيز. علشان كده أي migration بتشيل أو بتغيّر اسم عمود أو جدول بتتعمل على مرحلتين
+  (expand/contract): الأول تضيف وتنقل، وبعد ما النسخة الجديدة تثبت تشيل في ديبلوي تاني (audit DATA-8).
+- **السيرفر مش بيعمل seed لنفسه:** ملف حالة الشيت الأخيرة (`data/tracking/sheet-final-*.json.gz`) مش في الصورة (`.dockerignore`،
+  بيانات المصنع). سيرفر جديد بداتابيز فاضية بيبدأ من غير مدخلات تتبع: رجّع نسخة من الداتابيز (Backups) قبل ما حد يسجّل ورق.
 - النسخ دي مش هتنفع لو السيرفر نفسه وقع أو اتمسح. لنسخة برّه السيرفر: Coolify → S3 Storages ضيف مخزن (أي خدمة متوافقة
   مع S3)، وبعدين فعّل **Save to S3** في إعداد الـ backup.
 

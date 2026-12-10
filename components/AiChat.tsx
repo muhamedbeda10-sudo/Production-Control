@@ -536,6 +536,7 @@ export function AiChat({
                 maxLength={about ? AI_ASK_MAX : AI_MAX_QUESTION}
                 aria-describedby={about ? "ai-about-chip" : undefined}
                 dir="auto"
+                aria-label="Ask the AI assistant"
                 enterKeyHint="send"
                 disabled={!canAsk}
                 placeholder={!canAsk ? "" : about ? "Ask about it — or send to have it explained" : "Ask about the plant…"}

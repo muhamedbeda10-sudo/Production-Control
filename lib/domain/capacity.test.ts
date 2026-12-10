@@ -217,7 +217,7 @@ describe("setupGaps", () => {
       "1 step(s) of Low confidence: guess",
       "no time given",
       "no running machine in Laser & punch cutting — NOPE",
-      "no man-hours: set them, or record the shift log, or list its workers",
+      "no man-hours: set them, or record its attendance, or list its workers",
     ]);
   });
 });

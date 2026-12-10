@@ -47,3 +47,7 @@ export function stack(secs: Rows[]) { // seps: column separators per section {r0
   return { body: b.map(function (r) { return padRow(r, w); }), seps: sp };
 }
 export function byName(a: string, b: string) { return a < b ? -1 : a > b ? 1 : 0; }
+// ---------- the Dashboard sheet's layout ----------
+export const DONE_W = [3, 3, 2, 3, 3]; // Dashboard columns per stage group over C:P (the tiles use the same groups)
+export const DASH_DEL = 60; // delayed MOs the Dashboard lists (2 rows each, rows 80..199)
+export function dashPad(rows: Grid, n: number, w: number): Grid { rows = rows.slice(0, n); while (rows.length < n) rows.push(new Array(w).join('.').split('.').map(function () { return ''; })); return rows; }

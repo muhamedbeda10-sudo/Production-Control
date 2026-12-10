@@ -18,14 +18,15 @@ beforeEach(() => {
   h.settings.mockResolvedValue({ dbPassword: "reader-pw" });
   h.transaction.mockImplementation(async (fn: (tx: typeof h.tx) => Promise<unknown>) => fn(h.tx));
   h.tx.$executeRawUnsafe.mockResolvedValue(0);
-  h.tx.$queryRawUnsafe.mockResolvedValue([{ mo: "A", qty: 2 }]);
+  h.tx.$queryRawUnsafe.mockResolvedValue([{ ai_row: JSON.stringify({ mo: "A", qty: 2 }) }]);
 });
 
 describe("runAiQuery", () => {
   it("sets the statement timeout LOCAL to the transaction before the query, and bounds the transaction itself", async () => {
     const r = await runAiQuery(`SELECT "mo", "qty" FROM "MasterOrder"`);
     expect(r.ok).toBe(true);
-    expect(h.transaction.mock.calls[0][1]).toEqual({ timeout: 20_000, maxWait: 5_000 });
+    expect(h.transaction.mock.calls[0][1]).toEqual({ timeout: 20_000, maxWait: 10_000 });
+    expect(JSON.parse(r.text)).toMatchObject({ columns: ["mo", "qty"], rows: [["A", 2]] });
     expect(h.tx.$executeRawUnsafe).toHaveBeenCalledWith("SET LOCAL statement_timeout = '15s'");
     expect(h.tx.$executeRawUnsafe.mock.invocationCallOrder[0]).toBeLessThan(h.tx.$queryRawUnsafe.mock.invocationCallOrder[0]);
     expect(h.tx.$queryRawUnsafe.mock.calls[0][0]).toContain("LIMIT 201");
@@ -35,5 +36,16 @@ describe("runAiQuery", () => {
     expect(await runAiQuery(`SELECT * FROM "Nope"`)).toMatchObject({ ok: false, rows: 0 });
     expect(await runAiQuery("SELECT set_config('statement_timeout', '0', false)")).toMatchObject({ ok: false });
     expect(h.transaction).toHaveBeenCalledTimes(1);
+  });
+  it("cuts each row in the database and says so; tells a query that found no free connection the reader is busy", async () => {
+    h.tx.$queryRawUnsafe.mockResolvedValue([{ ai_row: JSON.stringify({ mo: "A" }) }, { ai_row: `{"mo":"B","note":"${"x".repeat(4_000)}` }]);
+    const r = await runAiQuery(`SELECT "mo", "note" FROM "MasterOrder"`);
+    expect(h.tx.$queryRawUnsafe.mock.calls[0][0]).toContain("left(row_to_json(ai_q)::text, 4001)");
+    const t = JSON.parse(r.text);
+    expect(t.columns).toEqual(["mo", "_row_cut"]);
+    expect(t.rows[1][1]).toHaveLength(4_001);
+    expect(t.note).toMatch(/longer than 4000 characters/);
+    h.transaction.mockRejectedValue(Object.assign(new Error("Transaction API error: Unable to start a transaction in the given time."), { code: "P2028" }));
+    expect(await runAiQuery(`SELECT 1`)).toEqual({ ok: false, rows: 0, text: expect.stringMatching(/reader is busy/) });
   });
 });

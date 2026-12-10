@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Check, Trash2, X } from "lucide-react";
 import { useConfirm } from "@/components/DataTable";
 import { useAction } from "@/components/CloseoutAction";
 import { formatDateTime } from "@/lib/domain/format";
@@ -14,28 +14,47 @@ import { addCloseoutNote, deleteCloseoutNote, updateCloseoutNote } from "@/app/c
 // a moment on the factory clock, in the app's one date format
 const stamp = (iso: string): string => formatDateTime(iso);
 
-/** The one field a note is typed in — a new one or a rewrite. Enter keeps
- *  it, Escape drops it; leaving the field keeps it too. */
+/** The one field a note is typed in — a new one or a rewrite. Enter or Save
+ *  keeps it, Escape or Cancel drops it. Leaving the field keeps the draft
+ *  open, unsaved: a note is saved only when asked (audit UI-11). */
 function NoteField({ value, onChange, onSubmit, onCancel, disabled, placeholder, title }: {
   value: string; onChange: (v: string) => void; onSubmit: () => void; onCancel: () => void; disabled: boolean; placeholder: string; title: string;
 }) {
   return (
-    <input
-      autoFocus
-      value={value}
-      disabled={disabled}
-      onChange={(ev) => onChange(ev.target.value)}
-      onKeyDown={(ev) => {
-        if (ev.key === "Enter") { ev.preventDefault(); onSubmit(); }
-        else if (ev.key === "Escape") { ev.preventDefault(); onCancel(); }
-      }}
-      onBlur={() => { if (!disabled) onSubmit(); }} // Enter disabled the field already — its blur is not a second submit
-      placeholder={placeholder}
-      title={title}
-      aria-label={title}
-      className="px-2 py-1 text-xs w-full no-print"
-    />
+    <div className="flex items-center gap-1 no-print">
+      <input
+        autoFocus
+        value={value}
+        disabled={disabled}
+        onChange={(ev) => onChange(ev.target.value)}
+        onKeyDown={(ev) => {
+          if (ev.key === "Enter") { ev.preventDefault(); onSubmit(); }
+          else if (ev.key === "Escape") { ev.preventDefault(); onCancel(); }
+        }}
+        placeholder={placeholder}
+        title={title}
+        aria-label={title}
+        dir="auto"
+        className="px-2 py-1 text-xs w-full min-w-0"
+      />
+      <button type="button" className="icon-btn shrink-0 text-ok-fg" onClick={onSubmit} disabled={disabled} title="Save the note (Enter)" aria-label="Save the note">
+        <Check size={14} aria-hidden />
+      </button>
+      <button type="button" className="icon-btn shrink-0" onClick={onCancel} disabled={disabled} title="Cancel (Escape)" aria-label="Cancel the note">
+        <X size={14} aria-hidden />
+      </button>
+    </div>
   );
+}
+
+/** What became of the last save of a note: "Saving…", a short "Saved" that
+ *  fades, or the error, which stays — read out either way (UI-10, UI-11). */
+function NoteStatus({ pending, msg }: { pending: boolean; msg: { ok: boolean; text: string } | null }) {
+  if (pending) return <span role="status" className="text-[11px] text-muted no-print">Saving…</span>;
+  if (!msg) return null;
+  return msg.ok
+    ? <span role="status" className="note-saved inline-flex items-center gap-0.5 text-[11px] font-semibold text-ok-fg no-print"><Check size={11} aria-hidden />{msg.text}</span>
+    : <span role="alert" className="text-[11px] text-bad-fg">{msg.text}</span>;
 }
 
 /** Rewriting one note in place: the pencil opens the field with the text as
@@ -59,10 +78,11 @@ function useNoteEdit(n: CloseoutNoteView | undefined) {
   }, [target, draft, edit, cancel]);
   const editing = target !== null;
   const field = editing ? (
-    <NoteField value={draft} onChange={setDraft} onSubmit={submit} onCancel={cancel} disabled={edit.pending} placeholder="Rewrite the note, Enter to keep it" title="Rewrite the note and press Enter — it keeps its time and author" />
+    <NoteField value={draft} onChange={setDraft} onSubmit={submit} onCancel={cancel} disabled={edit.pending} placeholder="Rewrite the note, Enter to save" title="Rewrite the note and press Enter — it keeps its time and author" />
   ) : null;
-  const error = edit.msg?.ok === false ? <span className="text-[11px] text-bad-fg">{edit.msg.text}</span> : null;
-  return { editing, start, cancel, field, error, pending: edit.pending };
+  // the last save's outcome, not while a new rewrite is being typed (an error stays)
+  const status = edit.pending || !editing || edit.msg?.ok === false ? <NoteStatus pending={edit.pending} msg={edit.msg} /> : null;
+  return { editing, start, cancel, field, status, pending: edit.pending };
 }
 
 const EDIT_NOTE_TITLE = "Click to rewrite this note — it keeps its time and author";
@@ -75,7 +95,7 @@ function NoteText({ children, title, canEdit, onClick, className = "" }: {
 }) {
   if (!canEdit) return <div className={className} title={title}>{children}</div>;
   return (
-    <button type="button" className="block w-full text-start cursor-text rounded hover:bg-surface-2" title={`${title}\n${EDIT_NOTE_TITLE}`} onClick={onClick}>
+    <button type="button" className="block min-h-6 w-full text-start cursor-text rounded hover:bg-surface-2" title={`${title}\n${EDIT_NOTE_TITLE}`} onClick={onClick}>
       <span className={`block ${className}`}>{children}</span>
     </button>
   );
@@ -84,7 +104,7 @@ function NoteText({ children, title, canEdit, onClick, className = "" }: {
 /** The line under a row's notes that adds one — click it and type. */
 function AddNoteLine({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" className="block w-full text-start cursor-text text-muted italic hover:text-foreground no-print" title={ADD_NOTE_TITLE} onClick={onClick}>
+    <button type="button" className="block min-h-6 w-full text-start cursor-text text-muted italic hover:text-foreground no-print" title={ADD_NOTE_TITLE} onClick={onClick}>
       Add a note…
     </button>
   );
@@ -105,15 +125,15 @@ function Note({ n, canEdit }: { n: CloseoutNoteView; canEdit: boolean }) {
         {edit.editing ? edit.field : (
           <NoteText title={n.text} canEdit={canEdit} onClick={edit.start}>
             <NotePills n={n} />
-            <span className="whitespace-pre-wrap break-words">{n.text}</span>
+            <span className="whitespace-pre-wrap break-words" dir="auto">{n.text}</span>
           </NoteText>
         )}
         <div className="text-[11px] text-muted">
           <span className="tabnum ltr" suppressHydrationWarning>{stamp(n.atISO)}</span>
           {n.by && <span> · {n.by}</span>}
         </div>
-        {edit.error}
-        {del.msg?.ok === false && <span className="text-[11px] text-bad-fg">{del.msg.text}</span>}
+        {edit.status}
+        {del.msg?.ok === false && <span role="alert" className="text-[11px] text-bad-fg">{del.msg.text}</span>}
       </div>
       {canEdit && !edit.editing && (
         <button
@@ -163,7 +183,7 @@ export function NotesCell({ e, canEdit }: { e: CloseoutEntryView; canEdit: boole
     const fd = new FormData();
     fd.set("id", String(e.id));
     fd.set("text", body);
-    add.run(addCloseoutNote, fd, "Added.", () => { setDraft(""); setAdding(false); });
+    add.run(addCloseoutNote, fd, "Saved.", () => { setDraft(""); setAdding(false); });
   }
   function cancelAdd() { setDraft(""); setAdding(false); }
   const earlier = e.notes.length - 1;
@@ -178,24 +198,24 @@ export function NotesCell({ e, canEdit }: { e: CloseoutEntryView; canEdit: boole
       ) : latest ? (
         <NoteText className="line-clamp-2 break-words" title={`${latest.text}\n— ${stamp(latest.atISO)}${latest.by ? ` · ${latest.by}` : ""}`} canEdit={canEdit} onClick={edit.start}>
           <NotePills n={latest} />
-          {latest.text}
+          <span dir="auto">{latest.text}</span>
           <span className="text-[11px] text-muted"> · <span className="tabnum ltr" suppressHydrationWarning>{stamp(latest.atISO)}</span>{latest.by && ` · ${latest.by}`}</span>
         </NoteText>
       ) : (
         !canEdit && <span className="text-muted">—</span>
       )}
-      {!expanded && edit.error}
+      {!expanded && edit.status}
       {e.notes.length > 0 && (earlier > 0 || expanded) && (
         <button type="button" className="self-start text-[11px] font-semibold text-brand-ink hover:underline no-print" onClick={() => { edit.cancel(); setExpanded((v) => !v); }} aria-expanded={expanded}>
           {expanded ? "Show the newest only" : `+${earlier} earlier`}
         </button>
       )}
       {canEdit && (adding ? (
-        <NoteField value={draft} onChange={setDraft} onSubmit={submit} onCancel={cancelAdd} disabled={add.pending} placeholder="Type the note, Enter to keep it" title="Type a note and press Enter — it is kept with the time and your name" />
+        <NoteField value={draft} onChange={setDraft} onSubmit={submit} onCancel={cancelAdd} disabled={add.pending} placeholder="Type the note, Enter to save" title="Type a note and press Enter — it is kept with the time and your name" />
       ) : (
         <AddNoteLine onClick={() => setAdding(true)} />
       ))}
-      {add.msg?.ok === false && <span className="text-[11px] text-bad-fg">{add.msg.text}</span>}
+      {(!adding || add.pending || add.msg?.ok === false) && <NoteStatus pending={add.pending} msg={add.msg} />}
     </div>
   );
 }

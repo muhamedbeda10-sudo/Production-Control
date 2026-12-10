@@ -12,7 +12,7 @@ vi.mock("@/lib/server/line", () => ({ withLine: (_line: string, run: () => unkno
 
 import { ask, questionMessages } from "@/lib/server/ai/agent";
 import { trackerSummaryTool } from "@/lib/server/ai/tools/planning";
-import { AI_MODELS, DEFAULT_AI_MODEL, costUsd, questionContext } from "@/lib/domain/ai";
+import { AI_MODELS, DEFAULT_AI_MODEL, questionContext } from "@/lib/domain/ai";
 import { aiPageNote } from "@/lib/domain/aiScreen";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 import { OUTSOURCED, PANELS, PLANNING_CASES, TRANSFORMERS, type PlanningCase } from "./fixtures";
@@ -61,7 +61,7 @@ it.runIf(process.env.AI_EVAL_LIVE === "1")("measures model accuracy, latency and
     });
     let parsed: Record<string, unknown> = {};
     try { parsed = JSON.parse([...result.text.matchAll(/```json\s*([\s\S]*?)```/g)].at(-1)?.[1] ?? "{}"); } catch { /* invalid structured answer fails the score */ }
-    const estimatedCostUsd = costUsd(model, result.tokens);
+    const estimatedCostUsd = result.costUsd;
     spent += estimatedCostUsd;
     live.push({ id: test.id,
       numericCorrect: !result.error && Object.entries(test.expected).every(([key, value]) => parsed[key] === value),

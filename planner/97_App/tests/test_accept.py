@@ -50,6 +50,27 @@ class Accept(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             runner.accept_plan(self.cfg, rel, self.c)
 
+    def test_same_request_again_gets_the_first_answer(self):
+        # DEBT-22: Production Control timed out waiting and sent the same accept again (same Idempotency-Key)
+        rel = self.plan('IDEM', True, 'RELEASE OK (8/8)')
+        first = runner.accept_plan(self.cfg, rel, self.c, request_id='req-1')
+        again = runner.accept_plan(self.cfg, rel, self.c, request_id='req-1')
+        self.assertTrue(again.pop('already')); self.assertEqual(again, first)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM open_demand').fetchone()[0], 1)   # recorded once
+        with self.assertRaises(RuntimeError):                                            # another request: refused
+            runner.accept_plan(self.cfg, rel, self.c, request_id='req-2')
+        with self.assertRaises(RuntimeError):                                            # no key: refused as before
+            runner.accept_plan(self.cfg, rel, self.c)
+
+    def test_failed_accept_keeps_no_answer(self):
+        # a refused accept stores nothing: the same key after the fix accepts for real
+        rel = self.plan('FIX', True, 'RELEASE BLOCKED (7/8)')
+        with self.assertRaises(ValueError):
+            runner.accept_plan(self.cfg, rel, self.c, request_id='req-1')
+        _w(os.path.join(self.root, '90_Plans', 'FIX', 'FIX_v1_release_check.txt'), 'RELEASE OK (8/8)\n')
+        r = runner.accept_plan(self.cfg, rel, self.c, request_id='req-1')
+        self.assertNotIn('already', r); self.assertEqual(r['recorded'], 1)
+
     def test_later_days_without_the_earlier_ones_refused(self):
         # D184: pieces of its units are cut on an earlier day of the week plan that this build does not make
         rel = self.plan('LATE', True, 'RELEASE OK (8/8)'); f = os.path.join(self.root, '90_Plans', 'LATE', 'cut_on_earlier_day.csv')

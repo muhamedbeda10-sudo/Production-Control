@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({ lock: vi.fn(), count: vi.fn(), conversation: vi.fn(), update: vi.fn(), usage: vi.fn(), transaction: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: { $transaction: h.transaction } }));
-import { reserveChatTurn } from "@/lib/server/ai/chatReservation";
+import { reserveChatTurn, reserveRead } from "@/lib/server/ai/chatReservation";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -37,5 +37,27 @@ describe("reserving an AI question", () => {
     expect(await reserveChatTurn({ ...input, existing: { id: 4, title: "Old chat", model: "old-model" } })).toMatchObject({ conversation: { model: "model" } });
     expect(h.update).toHaveBeenCalledWith({ where: { id: 4 }, data: { model: "model" } });
     expect(h.usage).toHaveBeenCalledWith({ data: expect.objectContaining({ conversationId: 4, model: "model" }) });
+  });
+});
+
+describe("reserving a file read", () => {
+  const read = { userId: 5, model: "model", question: "Read 2 papers", reserveUsd: 0.1234567, now: new Date("2026-10-24T10:00:00Z") };
+  it("checks the caps after the lock and writes the read's expected cost on its row at once", async () => {
+    const check = vi.fn().mockResolvedValue({ ok: true, reason: null });
+    expect(await reserveRead({ ...read, check })).toEqual({ usage: { id: 20 } });
+    expect(h.lock.mock.invocationCallOrder[0]).toBeLessThan(check.mock.invocationCallOrder[0]);
+    expect(h.count).toHaveBeenCalledWith({ where: expect.objectContaining({ userId: 5, finishedAt: null, conversationId: null }) });
+    expect(h.usage).toHaveBeenCalledWith({ data: { userId: 5, model: "model", question: "Read 2 papers", costUsd: 0.123457 } });
+  });
+  it("lets one read run at a time per person", async () => {
+    h.count.mockResolvedValue(1);
+    const check = vi.fn();
+    expect(await reserveRead({ ...read, check })).toEqual({ busy: true });
+    expect(check).not.toHaveBeenCalled();
+    expect(h.usage).not.toHaveBeenCalled();
+  });
+  it("starts nothing once a cap is reached", async () => {
+    expect(await reserveRead({ ...read, check: async () => ({ ok: false, reason: "plantCap" as const }) })).toEqual({ deny: "plantCap" });
+    expect(h.usage).not.toHaveBeenCalled();
   });
 });

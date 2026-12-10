@@ -1,16 +1,15 @@
 import { trackerMaterialMarks } from "@/lib/server/moMaterial";
-import { getWeeklyPlanTracker } from "@/lib/server/weeklyPlanTracker";
 import { MasterTrackerTable } from "@/components/MasterTrackerTable";
 import { WeeklyPlanTrackerTable } from "@/components/WeeklyPlanTrackerTable";
 import { PrintHeader } from "@/components/PrintHeader";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
 import { linePermKey } from "@/lib/domain/permissions";
-import { mayEditOrders } from "@/lib/server/orderEditRights";
 import { LineSwitch } from "@/components/LineSwitch";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { PageHead } from "@/components/ui";
 import { LvTrackerTable } from "@/components/LvTrackerTable";
+import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { getActiveLine } from "@/lib/server/line";
 import { lvClosedUnits } from "@/lib/server/lvTracker";
 import { closedOf } from "@/lib/server/closeoutClosings";
@@ -26,6 +25,7 @@ import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS } from "@/lib/domain/userPrefs"
 import { openFirst } from "@/lib/domain/trackerSummary";
 import { bomPrepMarks } from "@/lib/server/bomPrep";
 import type { User } from "@prisma/client";
+import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +49,8 @@ function barToolsFor(user: User | null, line: "TR" | "LV") {
 // (components/RememberLastVisit.tsx). What only a link names is not kept: the
 // monthly sheet is the default view, and a plan number means nothing on it.
 const SHEET_FORGETS = ["status", "view", "plan"];
+/** The Weekly view when the tracking data holds no week. */
+const NO_WEEK: WeeklyPlanTracker = { planNo: null, planNos: [], currentPlanNo: null, days: [], req: 0, covered: 0 };
 
 // No page header — how the plan is doing lives on the home page (the
 // planner's cockpit), and the title lives in the nav tab. The filter bar's Plan toggle
@@ -73,7 +75,28 @@ export default async function TrackerPage({
 
   // The LV panels' side: one panel per row and its three stages (with the
   // press, on the parts pressed after their punch) — no Delivered column. It
-  // only reads: every stage is recorded on its own Floor page.
+  // only reads: every stage is recorded through Read papers.
+  if (line === "LV" && sp.view === "weekly") {
+    // the Weekly Plan holds transformer weeks only: the engine's MB and LV
+    // plans carry no week (D219 — their plans come later). The view is still
+    // here, so the switch and a link never land on the monthly sheet unasked
+    // (audit UI-1), and it says plainly why it is empty.
+    return (
+      <>
+        <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />
+        <PrintHeader title="Plan Tracker — LV Panels, Weekly" />
+        {/* the switches in the top bar, where the other Plan Tracker views have them */}
+        <PageHead title="Plan Tracker" sub="Weekly plan, day by day">
+          <LineSwitch />
+          <PlanViewToggle value="weekly" />
+        </PageHead>
+        <div className="bg-surface border rounded-xl p-8 text-center text-muted" role="status">
+          No weekly plan for LV panels and meter boxes yet: the Weekly Plan holds transformer weeks only. Their orders are on the Monthly view.
+        </div>
+      </>
+    );
+  }
+
   if (line === "LV") {
     const user = await getCurrentUser(); // already read by guardTab — cached
     // the rows are the tracking engine's MB and LV plans (lib/tracking/oldTracker.ts); the Closed column the ERP's closings
@@ -94,14 +117,10 @@ export default async function TrackerPage({
           {...lvView}
           prepMarks={lvPrep}
           canPrep={!!user && hasPerm(user, linePermKey("LV", "prep"))}
-          canStatus={false}
-          canPriority={false}
           seeCloseout={sees.closeout}
-          canEdit={false}
           prefs={lvPrefs}
-          barTools={barToolsFor(user, "LV")}
           // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here
-          editableStages={[]}
+          barTools={barToolsFor(user, "LV")}
           head={<>
             <PageHead title="Plan Tracker" sub="One row per panel or meter box order, every stage" />
           </>}
@@ -111,11 +130,9 @@ export default async function TrackerPage({
   }
 
   if (sp.view === "weekly") {
-    // an unknown ?plan= falls back to this week's plan inside the loader
-    // read-only: production is recorded on the monthly sheet
-    // the sheet's Weekly Plan tab (W31..; ?plan= is its week number), the engine's progress (audit fix 2, 09-12); the old
-    // plans only when there are no inputs or the tab has no week
-    const data = (await engineWeekly(Number(sp.plan) || null)) ?? (await getWeeklyPlanTracker(Number(sp.plan) || null, { closeout: sees.closeout }));
+    // the sheet's Weekly Plan tab (W31..; ?plan= is its week number), the engine's progress (audit fix 2, 09-12), read
+    // only. No inputs or no week: the sheet says so — the old registry's plans are never shown as current (DATA-5)
+    const data = (await engineWeekly(Number(sp.plan) || null)) ?? NO_WEEK;
     const prepMarks = await bomPrepMarks("TR", data.days.flatMap((d) => d.rows.map((r) => r.bom))).catch(() => ({}));
     return (
       <>
@@ -128,7 +145,6 @@ export default async function TrackerPage({
           lineSwitch={<LineSwitch />}
           seeCloseout={sees.closeout}
           seeDelivered={sees.delivered}
-          canEdit={mayEditOrders(await getCurrentUser(), "TR")}
           prepMarks={prepMarks}
         />
       </>
@@ -162,14 +178,15 @@ export default async function TrackerPage({
         prefs={prefs}
         // the orders and their numbers are the plan's and the engine's: nothing on an order is changed here
         features={user && hasPerm(user, "tracker.prep") ? ["tracker.prep"] : []}
-        // every column reads; whoever holds the Plan Tracker's own key types every stage
-        // here too (Delivered when they see it) — each stage is otherwise recorded on its Floor page
-        editableDepts={[]}
         seeCloseout={sees.closeout}
         closeoutLog={canSeePath(hidden, "/closeout")}
         seeDelivered={sees.delivered}
         seeMaterial={sees.material}
         barTools={barToolsFor(user, "TR")}
+        // Delivered / Finished go by the MTR (audit LOG-6); the shot blasting no order could take (LOG-7)
+        mtrTo={eng?.mtrTo ?? null}
+        papersTo={eng?.papersTo ?? null}
+        shotUnplaced={eng?.shot.unplaced ?? null}
       />
     </>
   );

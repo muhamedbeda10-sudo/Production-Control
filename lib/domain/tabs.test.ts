@@ -1,15 +1,16 @@
 import { describe, it, expect } from "vitest";
-import { canSeePath, firstVisiblePath, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MATERIAL_TAB, TRACKER_CLOSEOUT_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
+import { canSeePath, firstVisiblePath, NEW_ACCOUNT_HIDDEN_TABS, noAccessHref, screenLabel, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MATERIAL_TAB, TRACKER_CLOSEOUT_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
 import { PERM_KEYS } from "./permissions";
 
 describe("tabs — which screens an account sees", () => {
   it("finds a path's screen — the home page is none (it opens the first screen the person sees)", () => {
     expect(tabForPath("/")).toBeNull();
     expect(tabForPath("/tracker")?.id).toBe("tracker");
-    expect(tabForPath("/worklist/cut")?.id).toBe("worklist.cut");
+    // the removed screens (Floor pages, 3D Floor, Daily log, daily report) are no screen of the catalogue any more
+    for (const path of ["/worklist/cut", "/floor", "/handover", "/dashboards/daily"]) expect(tabForPath(path), path).toBeNull();
     expect(tabForPath("/import")?.id).toBe("orders");
     expect(tabForPath("/closeout?day=all")?.id).toBe("closeout");
-    expect(tabForPath("/trace")).toBeNull();
+    expect(tabForPath("/trace?mo=SF01%2FMO%2F1")?.id).toBe("trace");
     expect(tabForPath("/admin/users")).toBeNull();
   });
   it("has no dashboard any more — their addresses are no screen", () => {
@@ -77,38 +78,26 @@ describe("tabs — which screens an account sees", () => {
     // no screen of their own
     for (const id of [TRACKER_LV_CLOSEOUT_TAB]) expect(TABS.find((t) => t.id === id)).toMatchObject({ paths: [] });
   });
-  it("keeps the panels' painting screen apart from the transformers' on the same route", () => {
-    expect(tabForPath("/worklist/painting")?.id).toBe("worklist.painting");
-    expect(tabForPath("/worklist/painting?day=1&line=lv")?.id).toBe("worklist.lv-painting");
-    expect(tabForPath("/worklist/painting?line=TR")?.id).toBe("worklist.painting");
+  it("keeps the panels' Plan Tracker apart from the transformers' on the same route", () => {
+    expect(tabForPath("/tracker?line=lv")?.id).toBe(TRACKER_LV_TAB);
+    expect(tabForPath("/tracker?line=TR")?.id).toBe("tracker");
     // the line on screen, for an address that names none
-    expect(tabForPath("/worklist/painting", "LV")?.id).toBe("worklist.lv-painting");
-    expect(tabForPath("/worklist/painting?line=TR", "LV")?.id).toBe("worklist.painting");
-    // punching has one screen whatever the line
-    expect(tabForPath("/worklist/punching?line=LV")?.id).toBe("worklist.punching");
-    const trOff = parseHiddenTabs("worklist.painting");
-    expect(canSeePath(trOff, "/worklist/painting")).toBe(false);
-    expect(canSeePath(trOff, "/worklist/painting?line=LV")).toBe(true);
-    expect(canSeePath(parseHiddenTabs("worklist.lv-painting"), "/worklist/painting")).toBe(true);
-    expect(canSeePath(parseHiddenTabs("worklist.lv-painting"), "/worklist/painting", "LV")).toBe(false);
+    expect(tabForPath("/tracker", "LV")?.id).toBe(TRACKER_LV_TAB);
+    expect(tabForPath("/tracker?line=TR", "LV")?.id).toBe("tracker");
+    const trOff = parseHiddenTabs("tracker");
+    expect(canSeePath(trOff, "/tracker")).toBe(false);
+    expect(canSeePath(trOff, "/tracker?line=LV")).toBe(true);
     // the landing page keeps its line
-    const onlyLvPainting = new Set(TABS.filter((t) => t.id !== "worklist.lv-painting").map((t) => t.id));
-    expect(firstVisiblePath(onlyLvPainting)).toBe("/worklist/painting?line=LV");
+    const onlyLv = new Set(TABS.filter((t) => t.id !== TRACKER_LV_TAB).map((t) => t.id));
+    expect(firstVisiblePath(onlyLv)).toBe("/tracker?line=LV");
   });
-  it("has no welding screen for the panels: /worklist/welding is the transformers' whatever the line", () => {
-    expect(TABS.some((t) => t.id === "worklist.lv-welding")).toBe(false);
-    expect(tabForPath("/worklist/welding")?.id).toBe("worklist.welding");
-    expect(tabForPath("/worklist/welding?line=LV")?.id).toBe("worklist.welding");
-    expect(tabForPath("/worklist/welding", "LV")?.id).toBe("worklist.welding");
-    expect(tabForPath("/worklist/welding?line=TR", "LV")?.id).toBe("worklist.welding");
-    // an account the old screen was switched off for no longer stores it
-    expect([...parseHiddenTabs("worklist.lv-welding,worklist.welding")]).toEqual(["worklist.welding"]);
-    const trOff = parseHiddenTabs("worklist.welding");
-    expect(canSeePath(trOff, "/worklist/welding")).toBe(false);
-    expect(canSeePath(trOff, "/worklist/welding?line=LV")).toBe(false);
+  it("drops a removed screen's id an account still stores (the Floor pages, the 3D Floor, the Daily log, the daily report)", () => {
+    const old = "worklist.cut,worklist.welding,worklist.lv-painting,worklist.punching,floor3d,handover,report.daily,shifts";
+    expect([...parseHiddenTabs(old)]).toEqual(["shifts"]);
+    expect(serializeHiddenTabs(old.split(","))).toBe("shifts");
   });
   it("stores the ids sorted, unknown ones dropped", () => {
-    expect(serializeHiddenTabs(["closeout", "handover", "closeout", "chat", "x"])).toBe("closeout,handover");
+    expect(serializeHiddenTabs(["closeout", "shifts", "closeout", "chat", "x"])).toBe("closeout,shifts");
   });
 });
 
@@ -123,5 +112,31 @@ describe("keyed tabs — a tab that opens only with its own key", () => {
       expect(TABS.some((t) => t.id === tab)).toBe(true);
       expect(PERM_KEYS.has(key)).toBe(true);
     }
+  });
+});
+
+describe("tabs — a new account and the No access page", () => {
+  it("starts a new account closed: every screen off, nothing to land on", () => {
+    const hidden = parseHiddenTabs(NEW_ACCOUNT_HIDDEN_TABS());
+    expect(hidden.size).toBe(TABS.length);
+    expect(firstVisiblePath(hidden)).toBeNull();
+    for (const path of ["/tracker", "/tracker?line=lv", "/shifts", "/closeout", "/trace"]) expect(canSeePath(hidden, path)).toBe(false);
+  });
+  it("keeps Trace for an account made before it was a screen: their stored hidden list does not name it", () => {
+    const before = parseHiddenTabs("material,shifts,closeout");
+    expect(canSeePath(before, "/trace")).toBe(true);
+    expect(canSeePath(parseHiddenTabs(`${serializeHiddenTabs(before)},trace`), "/trace?bom=X")).toBe(false);
+  });
+  it("names the screen asked for, and nothing for an address off this app", () => {
+    expect(screenLabel("/shifts")).toBe(TABS.find((t) => t.id === "shifts")!.label);
+    expect(screenLabel("/admin/users")).toBe("Users & Permissions");
+    expect(screenLabel("/admin/plant")).toBe("Plant setup");
+    expect(screenLabel("/admin/history")).toBe("Change history");
+    expect(screenLabel("/admin")).toBe("Admin");
+    for (const bad of ["//evil.example", "/\\evil.example", "https://evil.example", "", "/" + "x".repeat(300)]) expect(screenLabel(bad)).toBeNull();
+  });
+  it("links the No access page with the path only, encoded", () => {
+    expect(noAccessHref("/shifts?view=history")).toBe("/no-access?from=%2Fshifts");
+    expect(noAccessHref("/admin/users#x")).toBe("/no-access?from=%2Fadmin%2Fusers");
   });
 });

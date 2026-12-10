@@ -2,11 +2,12 @@
   "name": "prod-planner",
   "version": "0.1.0",
   "private": true,
+  "engines": { "node": ">=22" },
   "scripts": {
     "postinstall": "npm run generate",
     "predev": "npm run generate",
     "dev": "next dev",
-    "build": "npm run generate && prisma generate && tsx scripts/migrate-on-build.ts && next build",
+    "build": "npm run generate && prisma generate && next build",
     "start": "next start",
     "prelint": "npm run generate",
     "lint": "eslint --cache --cache-strategy content",
@@ -16,12 +17,11 @@
     "test": "vitest",
     "pretest:run": "npm run generate",
     "test:run": "vitest run",
-    "seed": "tsx scripts/seed.ts",
     "ai:schema": "tsx scripts/gen-ai-schema.ts",
     "generate": "tsx scripts/gen-ai-schema.ts",
     "preai:eval": "npm run generate",
-    "ai:eval": "vitest run --config vitest.ai-eval.config.ts",
-    "db:reset": "prisma migrate reset --force"
+    "ai:eval": "vitest run --config vitest.ai-eval.config.mts",
+    "db:reset": "node scripts/local-db-only.mjs && prisma migrate reset --force"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.133.0",
@@ -36,7 +36,6 @@
     "recharts": "^3.9.2",
     "remark-gfm": "^4.0.1",
     "server-only": "^0.0.1",
-    "three": "^0.187.0",
     "web-push": "^3.6.7",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
@@ -45,7 +44,6 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/three": "^0.187.0",
     "@types/web-push": "^3.6.4",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
@@ -56,11 +54,20 @@
     "vitest": "^4.1.12"
   },
   "allowScripts": {
-    "prisma@7.8.0": true,
+    "prisma@6.19.3": true,
     "esbuild@0.28.1": true,
     "sharp@0.35.5": true,
     "unrs-resolver@1.12.2": true,
     "@prisma/client@6.19.3": true,
     "@prisma/engines@6.19.3": true
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
+    },
+    "archiver-utils": {
+      "glob": "^15.0.3"
+    }
   }
 }

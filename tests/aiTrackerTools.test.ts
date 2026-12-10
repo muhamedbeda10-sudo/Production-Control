@@ -18,14 +18,6 @@ const h = vi.hoisted(() => {
       $transaction: vi.fn(async (f: (t: typeof tx) => Promise<unknown>) => f(tx)),
     },
     perms: new Set<string>(),
-    actions: {
-      setOrderStatus: fn(), setOrderQty: fn(), decidePlanQty: fn(), setOrderSpec: fn(), setGroupOrderSpec: fn(),
-      setOrderPriority: fn(), setOrderHold: fn(), pushOrderToWorklist: fn(), setExcludedItems: fn(),
-      updateOrder: fn(), deleteOrders: fn(), removeOrderMonth: fn(), setGroupFins: fn(),
-      recordTrackerTotal: fn(), recordGroupOutput: fn(), recordLvTotal: fn(), recordLvGroupTotal: fn(),
-      updateHandover: fn(), bulkSetHandoverDate: fn(), bulkSetHandoverShift: fn(), bulkDeleteHandover: fn(),
-    },
-    checkOutputChain: fn(),
     getSettings: fn(),
   };
 });
@@ -41,22 +33,12 @@ vi.mock("@/lib/server/line", () => ({ withLine: (_l: string, f: () => unknown) =
 vi.mock("@/lib/server/masterTracker", () => ({ getMasterTracker: vi.fn() }));
 vi.mock("@/lib/server/lvTracker", () => ({ getLvTracker: vi.fn() }));
 vi.mock("@/lib/server/data", () => ({ getSettings: h.getSettings }));
-// no weekly plan: a merged row fills its MOs in the fill order alone
-vi.mock("@/lib/server/weeklyPlanTracker", () => ({ getWeekPlansAsking: async () => [] }));
-vi.mock("@/lib/server/outputGuard", () => ({ checkOutputChain: h.checkOutputChain, recheckChainLocked: async () => {}, ChainRefused: class extends Error {}, lockOrder: async () => {}, lockOrders: async () => {}, orderLockKey: (r: { mo?: string | null; bom: string }) => (r.mo ?? "").trim() || `bom:${r.bom}`, sameTotal: (a: number, b: number) => Math.abs(a - b) < 1e-6 }));
-vi.mock("@/lib/server/orderDelete", () => ({ orderDeletePreview: vi.fn() }));
-vi.mock("@/app/orders/actions", () => h.actions);
-vi.mock("@/app/worklist/actions", () => h.actions);
-vi.mock("@/app/lv/actions", () => h.actions);
-vi.mock("@/app/handover/actions", () => h.actions);
 import { AI_TOOLS } from "@/lib/server/ai/tools";
 
 beforeEach(() => {
   vi.clearAllMocks();
   h.perms.clear();
-  h.checkOutputChain.mockResolvedValue(null);
   h.getSettings.mockResolvedValue({});
-  for (const f of Object.values(h.actions)) f.mockResolvedValue({ ok: true });
 });
 
 describe("the registry", () => {

@@ -306,7 +306,7 @@ export function AppNav({
 
       <div className="top-end">
         {/* the search that opens from anywhere — Ctrl+K too; the narrowest phones have no room for it here, so it is the drawer's first row there */}
-        <button type="button" onClick={search.show} className="top-search max-[379px]:!hidden" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)" aria-keyshortcuts="Control+K Meta+K">
+        <button type="button" onClick={search.show} className="top-search max-[379px]:!hidden" aria-label="Search… Ctrl K" title="Search (Ctrl+K)" aria-keyshortcuts="Control+K Meta+K">
           <Search size={16} aria-hidden />
           <span className="top-search-text">Search…</span>
           <kbd className="top-kbd">Ctrl K</kbd>

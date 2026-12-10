@@ -62,7 +62,7 @@ describe("the system prompt", () => {
     const system = (h.stream.mock.calls[0][0] as { system: { text: string }[] }).system[0].text;
     expect(system.startsWith(CORE_RULES)).toBe(true);
     expect(system).toContain("<database_index>");
-    expect(system).toContain("MasterOrder — Master order registry");
+    expect(system).toContain("MasterOrder — RETIRED (09 Dec 2026)");
     expect(system).not.toContain("model MasterOrder {");
     expect(system).not.toContain(GUIDES.planning.slice(0, 200));
   });

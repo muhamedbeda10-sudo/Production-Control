@@ -1,23 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { ACCESS_PERM_KEYS, MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM, accessStamp, PERMISSIONS, defaultLineOf, PERM_ALERTS, PERM_KEYS, SEALED_PERM_KEYS, deptPermKey, ledgerPermKey, linePermKey, parsePerms, serializePerms, shiftPermKey, trackerPermKey } from "./permissions";
-import { DELIVERED_STAGE, DEPTS, ITEMS } from "./constants";
-import { LV_CHAIN, LV_PRODUCTS } from "./lv";
+import { ACCESS_PERM_KEYS, MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM, accessStamp, PERMISSIONS, defaultLineOf, PERM_ALERTS, PERM_KEYS, SEALED_PERM_KEYS, linePermKey, parsePerms, serializePerms, shiftPermKey } from "./permissions";
+
+// the keys of the screens and the editing that left the app (D210, D213: Floor pages, Daily log, worklists, the
+// trackers' own editing, the daily production report) — still stored on some accounts
+const RETIRED = [
+  "welding.edit", "tracker.shp", "painting.edit", "tracker.delivered", "tracker.status", "tracker.components", "tracker.qty", "tracker.priority",
+  "tracker.editAll", "tracker.push", "lv.punching", "lv.bending", "lv.painting", "lv.status", "lv.qty", "lv.priority", "lv.import", "reports.daily",
+];
+
+describe("the keys of removed screens", () => {
+  it("are gone from the catalogue, so the Users page offers none of them", () => {
+    for (const k of RETIRED) expect(PERM_KEYS.has(k), k).toBe(false);
+  });
+  it("are dropped harmlessly from an account that still stores them", () => {
+    expect([...parsePerms(RETIRED.join(","))]).toEqual([]);
+    expect([...parsePerms("lv.punching,tracker.status,cut.edit,lv.prep")]).toEqual(["cut.edit", "lv.prep"]);
+    expect(serializePerms(parsePerms("tracker.qty,closeout.edit"))).toBe("closeout.edit");
+    // an old merged key whose successor is gone with its screen adds nothing
+    expect([...parsePerms("tracker.weld,tracker.paint,lv.tracker.punch,tracker.edit")]).toEqual([]);
+  });
+});
 
 describe("the panels' own keys", () => {
-  it("are all registered, so the Users page offers them and parsePerms keeps them", () => {
-    // the panels' Delivered key is gone: no screen records it — its Daily log rows are an admin's
-    expect(PERM_KEYS.has("lv.tracker.delivered")).toBe(false);
-    for (const k of ["lv.punching", "lv.bending", "lv.painting", "lv.status", "lv.import", "shifts.lv"]) {
-      expect(PERM_KEYS.has(k), k).toBe(true);
-    }
-    expect([...parsePerms("lv.punching, lv.status,nonsense")]).toEqual(["lv.punching", "lv.status"]);
+  it("are registered, so the Users page offers them and parsePerms keeps them", () => {
+    for (const k of ["lv.closeout", "lv.prep", "shifts.lv"]) expect(PERM_KEYS.has(k), k).toBe(true);
+    expect([...parsePerms("lv.prep, shifts.lv,nonsense")]).toEqual(["lv.prep", "shifts.lv"]);
   });
-  it("have no welding key — the panels are no longer welded — and drop one an account still stores", () => {
+  it("have no welding key, and drop one an account still stores", () => {
     expect(PERM_KEYS.has("lv.welding")).toBe(false);
-    expect(PERMISSIONS.some((p) => p.key === "lv.welding")).toBe(false);
     expect([...parsePerms("lv.welding,lv.tracker.weld")]).toEqual([]);
-    expect([...parsePerms("lv.bending,lv.welding,lv.tracker.weld,lv.painting")]).toEqual(["lv.bending", "lv.painting"]);
-    expect(serializePerms(parsePerms("lv.welding,welding.edit"))).toBe("welding.edit");
   });
   it("leave out the material sheet's import — the sheet is no longer uploaded, on either line", () => {
     expect(PERM_KEYS.has("lv.material")).toBe(false);
@@ -25,64 +36,18 @@ describe("the panels' own keys", () => {
     expect([...parsePerms("lv.material,material.edit,material.history")]).toEqual(["material.history"]);
   });
 
-  it("open punching and bending — the panels' stages — and nothing on the transformers", () => {
-    expect(deptPermKey("Punching")).toBe("lv.punching");
-    expect(deptPermKey("Bending")).toBe("lv.bending");
-    expect(deptPermKey("Cut")).toBe("cut.edit");
-    expect(deptPermKey("Welding")).toBe("welding.edit");
-  });
-
-  it("govern a panel's ledger row (item PNL) at every stage, whatever its department", () => {
-    // "PNL" written out, not LV_ITEM: it is what the panels' rows already in
-    // the ledger carry, so this fails if the constant ever drifts from them
-    expect(ledgerPermKey("Punching", "PNL")).toBe("lv.punching");
-    expect(ledgerPermKey("Bending", "PNL")).toBe("lv.bending");
-    expect(ledgerPermKey("Painting", "PNL")).toBe("lv.painting");
-    // the panels' Delivered row is an admin's alone: a key outside the catalog (lib/server/auth.ts — hasPerm)
-    expect(ledgerPermKey("Delivered", "PNL")).toBe("lv.delivered.admin");
-    expect(PERM_KEYS.has(ledgerPermKey("Delivered", "PNL"))).toBe(false);
-    // every making stage a key the Users page can tick
-    for (const d of LV_CHAIN.filter((x) => x !== "Delivered")) expect(PERM_KEYS.has(ledgerPermKey(d, "PNL")), d).toBe(true);
-  });
-
-  it("govern a meter box part's row with the same LV keys as the panel's", () => {
-    expect(ledgerPermKey("Punching", "MB-BOX")).toBe("lv.punching");
-    // the press is punching's second step — under punching's key, never one of its own
-    expect(ledgerPermKey("Pressing", "MB-BOX")).toBe("lv.punching");
-    expect(ledgerPermKey("Pressing", "MB-BTM")).toBe("lv.punching");
-    expect(ledgerPermKey("Bending", "MB-DOOR")).toBe("lv.bending");
-    expect(ledgerPermKey("Painting", "MB-INS")).toBe("lv.painting");
-    // the transformers' monobloc box keeps its department's key
-    expect(ledgerPermKey("Welding", "MB")).toBe("welding.edit");
-  });
-
-  it("leave a transformer's row on its department's key — neither line opens the other's", () => {
-    expect(ledgerPermKey("Cut", "CF")).toBe("cut.edit");
-    expect(ledgerPermKey("Welding", "TN")).toBe("welding.edit");
-    expect(ledgerPermKey("Painting", "TC")).toBe("painting.edit");
-    expect(ledgerPermKey("ShotBlast", "CF")).toBe("tracker.shp");
-    expect(ledgerPermKey("Delivered", "TN")).toBe("tracker.delivered");
-    for (const d of [...DEPTS, DELIVERED_STAGE]) {
-      for (const item of ITEMS) expect(ledgerPermKey(d, item), `${d} ${item}`).not.toMatch(/^lv\./);
-    }
-  });
-
-  it("go by the ledger's panel item, not the panel type the plan names", () => {
-    // USS / LSS is the order's type (MasterOrder.product) — no ledger row
-    // carries it, so it opens nothing on the panels' keys
-    for (const type of LV_PRODUCTS) expect(ledgerPermKey("Welding", type)).toBe("welding.edit");
-  });
-
-  it("follow the line for closing and importing", () => {
-    expect(linePermKey("LV", "status")).toBe("lv.status");
-    expect(linePermKey("LV", "import")).toBe("lv.import");
-    expect(linePermKey("TR", "status")).toBe("tracker.status");
+  it("follow the line for importing, closing and the drawing mark", () => {
     expect(linePermKey("TR", "import")).toBe("plans.import");
+    // the panels' plan files are not in yet (D219): their key is out of the catalogue, an admin's alone
+    expect(linePermKey("LV", "import")).toBe("lv.import");
+    expect(PERM_KEYS.has(linePermKey("LV", "import"))).toBe(false);
+    expect(linePermKey("TR", "prep")).toBe("tracker.prep");
+    expect(linePermKey("LV", "prep")).toBe("lv.prep");
   });
 
-  it("leave the transformer keys as they were", () => {
-    expect(trackerPermKey("ShotBlast")).toBe("tracker.shp");
+  it("leave the shift keys as they were", () => {
     expect(shiftPermKey("ShotBlast")).toBe("shifts.shotblast");
+    expect(shiftPermKey("Bending")).toBe("shifts.lv");
   });
 });
 
@@ -92,8 +57,8 @@ describe("admins follow their ticks", () => {
     const optIn = PERMISSIONS.filter((p) => p.optIn).map((p) => p.key);
     expect(notify).toEqual([]);
     expect(optIn).toEqual([]);
-    for (const k of [...notify, ...optIn]) expect(ACCESS_PERM_KEYS).not.toContain(k);
-    expect(ACCESS_PERM_KEYS.length + notify.length + optIn.length).toBe(PERM_KEYS.size);
+    expect(ACCESS_PERM_KEYS.length).toBe(PERM_KEYS.size);
+    expect(SEALED_PERM_KEYS.size).toBe(0);
   });
 });
 
@@ -104,36 +69,16 @@ describe("the assistant has no keys of its own", () => {
   });
 });
 
-describe("one key per department", () => {
-  it("records the worklist and types the tracker column alike", () => {
-    for (const d of ["Cut", "Welding", "Painting", "ShotBlast", "Delivered"]) expect(trackerPermKey(d), d).toBe(ledgerPermKey(d, "CF"));
-    for (const d of LV_CHAIN.filter((x) => x !== "Delivered")) expect(PERM_KEYS.has(ledgerPermKey(d, "PNL")), d).toBe(true);
-  });
-
-  it("gives whoever held either of the old two keys the merged one", () => {
+describe("Fabrication's key", () => {
+  it("is what an account that held the old tracker column key holds", () => {
     expect([...parsePerms("tracker.cut")]).toEqual(["cut.edit"]);
-    expect([...parsePerms("tracker.weld,tracker.paint")]).toEqual(["welding.edit", "painting.edit"]);
-    expect([...parsePerms("lv.tracker.punch,lv.tracker.bend,lv.tracker.weld,lv.tracker.paint")]).toEqual(["lv.punching", "lv.bending", "lv.painting"]);
-    // saved again, only the merged keys remain
-    expect(serializePerms(parsePerms("tracker.cut,cut.edit,lv.status"))).toBe("cut.edit,lv.status");
-    // the panels' old Delivered key is dropped from an account that still stores it
-    expect(serializePerms(parsePerms("cut.edit,lv.tracker.delivered"))).toBe("cut.edit");
-    for (const old of ["tracker.cut", "tracker.weld", "tracker.paint", "lv.tracker.punch", "lv.tracker.bend", "lv.tracker.weld", "lv.tracker.paint"]) expect(PERM_KEYS.has(old), old).toBe(false);
+    expect(serializePerms(parsePerms("tracker.cut,cut.edit,lv.prep"))).toBe("cut.edit,lv.prep");
+    expect(PERM_KEYS.has("tracker.cut")).toBe(false);
   });
 });
 
-describe("the transformers' Delivered key", () => {
-  it("is a real access right — what records Delivered on the Plan Tracker and edits its Daily log rows", () => {
-    const key = trackerPermKey(DELIVERED_STAGE);
-    expect(key).toBe("tracker.delivered");
-    expect(deptPermKey(DELIVERED_STAGE)).toBe(key);
-    expect(PERM_KEYS.has(key)).toBe(true);
-    expect(ACCESS_PERM_KEYS).toContain(key);
-    expect(SEALED_PERM_KEYS.size).toBe(0);
-    expect([...parsePerms(key)]).toEqual([key]);
-  });
-
-  it("keeps the Closing page's keys and drops unknown keys", () => {
+describe("the Closing page's keys", () => {
+  it("are kept, and unknown keys dropped", () => {
     expect([...parsePerms("closeout.edit,lv.closeout,nope")].sort()).toEqual(["closeout.edit", "lv.closeout"]);
     expect(linePermKey("TR", "closeout")).toBe("closeout.edit");
     expect(linePermKey("LV", "closeout")).toBe("lv.closeout");
@@ -151,7 +96,6 @@ describe("removing a material entry", () => {
 });
 
 describe("the Users page's layout", () => {
-
   it("has every key once in the catalogue", () => {
     const keys = PERMISSIONS.map((p) => p.key);
     expect(new Set(keys).size).toBe(keys.length);
@@ -160,34 +104,35 @@ describe("the Users page's layout", () => {
 
 describe("the line a screen opens on for a person", () => {
   it("is the transformers' for admins, whatever they hold", () => {
-    expect(defaultLineOf(["lv.punching"], true)).toBe("TR");
+    expect(defaultLineOf(["lv.prep"], true)).toBe("TR");
   });
 
-  it("is the panels' for someone who records only on the panels", () => {
-    expect(defaultLineOf(["lv.punching", "lv.bending"], false)).toBe("LV");
+  it("is the panels' for someone who works only on the panels", () => {
+    expect(defaultLineOf(["lv.prep", "lv.closeout"], false)).toBe("LV");
     expect(defaultLineOf(["shifts.lv", "workers.manage"], false)).toBe("LV");
-    expect(defaultLineOf(["lv.import", "lv.status"], false)).toBe("LV");
   });
 
   it("is the transformers' as soon as a transformer key is held too", () => {
-    expect(defaultLineOf(["lv.painting", "painting.edit"], false)).toBe("TR");
-    expect(defaultLineOf(["lv.status", "tracker.status"], false)).toBe("TR");
-    expect(defaultLineOf(["lv.import", "tracker.delivered"], false)).toBe("TR");
-    expect(defaultLineOf(["lv.import", "plans.import"], false)).toBe("TR");
+    expect(defaultLineOf(["lv.prep", "tracker.prep"], false)).toBe("TR");
+    expect(defaultLineOf(["lv.closeout", "closeout.edit"], false)).toBe("TR");
+    expect(defaultLineOf(["lv.prep", "plans.import"], false)).toBe("TR");
   });
 
   it("is the transformers' for someone tied to neither line", () => {
     expect(defaultLineOf([], false)).toBe("TR");
     expect(defaultLineOf(["workers.manage"], false)).toBe("TR");
+    // a stored key of a removed screen ties nobody to a line
+    expect(defaultLineOf(["lv.punching"], false)).toBe("TR");
   });
 });
 
 describe("accessStamp — when an open page redraws its bar", () => {
-  const base = { isAdmin: false, isOwner: false, perms: "cut.edit,lv.punching", hiddenTabs: "orders,handover" };
+  const base = { isAdmin: false, isOwner: false, perms: "cut.edit,lv.prep", hiddenTabs: "orders,shifts" };
   it("reads the same for the same access, whatever the order it is stored in", () => {
-    expect(accessStamp(base)).toBe(accessStamp({ ...base, perms: "lv.punching,cut.edit", hiddenTabs: "handover,orders" }));
-    // an old key reads as the one it became
-    expect(accessStamp({ ...base, perms: "tracker.cut,lv.punching" })).toBe(accessStamp(base));
+    expect(accessStamp(base)).toBe(accessStamp({ ...base, perms: "lv.prep,cut.edit", hiddenTabs: "shifts,orders" }));
+    // an old key reads as the one it became; a removed screen's key or screen changes nothing
+    expect(accessStamp({ ...base, perms: "tracker.cut,lv.prep" })).toBe(accessStamp(base));
+    expect(accessStamp({ ...base, perms: "cut.edit,lv.prep,tracker.push", hiddenTabs: "orders,shifts,handover,worklist.cut" })).toBe(accessStamp(base));
   });
   it("changes with a key, a screen or the standing", () => {
     const s = accessStamp(base);

@@ -15,9 +15,10 @@ vi.mock("@/lib/server/errors", () => ({ userMessage: (e: Error, what: string) =>
 
 import type { User } from "@prisma/client";
 import { ENG, type TrackInputs } from "@/lib/tracking/engine";
-import { serialOf } from "@/lib/tracking/views";
+import { serialOf } from "@/lib/tracking/days";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
-import { getProductionReport, shownRows } from "@/lib/server/ai/tools/productionReport";
+import { getProductionReport } from "@/lib/server/ai/tools/productionReport";
+import { shownRows } from "@/lib/tracking/aiReport";
 
 const inp = (): TrackInputs => JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8"));
 const OUT = ENG.computeAll(inp());
@@ -53,6 +54,20 @@ describe("get_production_report", () => {
     expect(rows(r.delayed)[1][1]).toBe("PF01/MO/48034-001");          // the MO cell's link is its text
     expect(r.machines.title).toContain("Day 11650 pcs");
     expect(rows(r.departments)[2]).toEqual(expect.arrayContaining(["Cutting", "21 units + 54 pcs"]));
+  });
+
+  it("leaves the attendance out for someone whose Shifts screen is hidden: the departments' output stays", async () => {
+    const seen = await run({ parts: ["dashboard", "departments"] });
+    expect(seen.dashboard.reportDay.workersPresent).toBeDefined();
+    expect(JSON.stringify(seen.departments)).toContain("Laser Cutting");
+    const hiddenCtx = { ...ctx, hidden: new Set(["shifts"]) };
+    const r = JSON.parse((await getProductionReport.run({ parts: ["dashboard", "departments"] }, hiddenCtx)).text);
+    expect(r.dashboard.reportDay).not.toHaveProperty("workersPresent");
+    expect(r.dashboard.reportDay.machinesWorked).toBe(16);
+    const text = JSON.stringify(r.departments);
+    for (const att of ["ATTENDANCE", "Laser Cutting", "Present", "Forklift"]) expect(text).not.toContain(att);
+    expect(rows(r.departments)[2]).toEqual(expect.arrayContaining(["Cutting", "21 units + 54 pcs"]));
+    expect(rows(r.departments).every((row) => row.length <= 13)).toBe(true);
   });
 
   it("reads the day and shift asked", async () => {

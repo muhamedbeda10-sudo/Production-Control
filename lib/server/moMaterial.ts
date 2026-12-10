@@ -2,24 +2,25 @@ import "server-only";
 import type { Prisma, User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { ITEM_PART } from "@/lib/domain/constants";
-import { SHEET_ORDER_SELECT, firstDueByMo, inFillOrder } from "@/lib/domain/sheetOrder";
 import {
   round4, specError,
-  MO_MATERIAL_ITEMS, combineMaterialStates, entryMaterialState, extraCodeError, hasMaterialPart, normCode, plannedUnits,
+  MO_MATERIAL_ITEMS, combineMaterialStates, engineOrderUnits, entryMaterialState, extraCodeError, hasMaterialPart, normCode,
   type ActualMode, type BomLine, type EntryMaterialState, type EntryLineIn,
 } from "@/lib/domain/moMaterial";
 import type { Item } from "@/lib/domain/constants";
 import { round3 } from "@/lib/domain/material";
 import { UserError } from "@/lib/server/errors";
+import { engineTracker } from "@/lib/server/tracking";
+import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 
 // MATERIAL per order (lib/domain/moMaterial.ts has the rules): an order's
 // BOM for a component as it was entered, the figures per unit
 // typed for it, and the entries of what was made and what it took — read and
 // written here for the monthly Plan Tracker's 🧱, the Material tab and the
-// assistant.
+// assistant. The orders are the Plan Tracker's transformer orders (the tracking engine's TX plan, since the order
+// registry was emptied 09-12): their BOM, SOI, what the plan asks of each component and the units cut of it.
 
-const ORDER_SELECT = { ...SHEET_ORDER_SELECT, bom: true, soi: true, line: true, planQty: true, kva: true, rating: true, includedItems: true, excludedItems: true, ospCF: true, ospTC: true, ospTN: true, ospCB: true } as const;
-type OrderRow = Prisma.MasterOrderGetPayload<{ select: typeof ORDER_SELECT }>;
+type OrderRow = MasterTrackerRow;
 
 export interface MoMaterialBomView {
   /** The order whose BOM this is — the order itself, or a sibling of the same BOM. */
@@ -61,6 +62,8 @@ export interface MoMaterialOrderView {
   mo: string;
   /** What the monthly plan asks the order to make of the component. */
   planned: number;
+  /** The units cut of the component to date: the Plan Tracker's Fab figure (the tracking engine's). */
+  cut: number;
   /** The order's own BOM, when it has one (a sibling's otherwise stands in). */
   ownBom: boolean;
   /** The figures it takes now, per unit. */
@@ -82,24 +85,28 @@ export interface MoMaterialItemView {
 export interface MoMaterialView {
   bom: string;
   soi: string | null;
-  /** MOs asked for that are not transformer orders in the registry. */
+  /** MOs asked for that are not transformer orders on the Plan Tracker. */
   unknown: string[];
   items: MoMaterialItemView[];
 }
 
 const key = (mo: string) => normCode(mo);
 
-async function ordersOf(mos: readonly string[]): Promise<OrderRow[]> {
-  const keys = [...new Set(mos.map(key).filter(Boolean))];
-  if (keys.length === 0) return [];
-  return prisma.masterOrder.findMany({ where: { mo: { in: keys, mode: "insensitive" }, line: "TR" }, select: ORDER_SELECT });
+/** The Plan Tracker's transformer orders, in the plan's own order (the order a quantity typed on a BOM fills them). */
+async function trOrders(): Promise<OrderRow[]> {
+  return (await engineTracker())?.tr ?? [];
 }
 
-/** The orders in the order a quantity typed on their BOM fills them. */
-async function fillOrder(orders: readonly OrderRow[]): Promise<OrderRow[]> {
-  const schedules = await prisma.planSchedule.findMany({ where: { mo: { in: orders.map((o) => o.mo) } }, select: { mo: true, ovenDate: true } });
-  const byMo = new Map(orders.map((o) => [o.mo, o]));
-  return inFillOrder(orders.map((o) => o.mo), orders, firstDueByMo(schedules)).map((mo) => byMo.get(mo)!);
+/** These MOs' transformer orders, in the plan's order. */
+async function ordersOf(mos: readonly string[]): Promise<OrderRow[]> {
+  const keys = new Set(mos.map(key).filter(Boolean));
+  if (keys.size === 0) return [];
+  return (await trOrders()).filter((o) => keys.has(key(o.mo)));
+}
+
+/** Each MO's transformer order (by its key), for the rows the tab lists. */
+async function orderIndex(): Promise<Map<string, OrderRow>> {
+  return new Map((await trOrders()).map((o) => [key(o.mo), o]));
 }
 
 type BomRow = Prisma.MoMaterialBomGetPayload<{ include: { lines: true } }>;
@@ -157,9 +164,8 @@ const specView = (l: { code: string; name: string; perUnit: number; bomPerUnit: 
  *  entered against and each order's plan, figures per unit and closings. */
 export async function getMoMaterial(mos: readonly string[], items: readonly string[]): Promise<MoMaterialView> {
   const wanted = [...new Set(items)].filter(hasMaterialPart);
-  const found = await ordersOf(mos);
-  const orders = await fillOrder(found);
-  const known = new Set(found.map((o) => key(o.mo)));
+  const orders = await ordersOf(mos);
+  const known = new Set(orders.map((o) => key(o.mo)));
   const unknown = [...new Set(mos.map(key))].filter((m) => m && !known.has(m));
   const bomCode = orders[0]?.bom ?? "";
   const keys = orders.map((o) => key(o.mo));
@@ -177,7 +183,7 @@ export async function getMoMaterial(mos: readonly string[], items: readonly stri
       bom: ref ? bomView(ref) : null,
       orders: orders.map((o) => ({
         mo: o.mo,
-        planned: plannedUnits(o, item),
+        ...engineOrderUnits(o, item),
         ownBom: own.has(key(o.mo)),
         spec: specs.filter((x) => x.mo === key(o.mo) && x.item === item).map(specView),
         ...closingsOf(closings.filter((e) => e.mo === key(o.mo) && e.item === item)),
@@ -224,7 +230,7 @@ export async function setMoMaterial(input: MoMaterialSetInput, user: Pick<User, 
   const err = specError(input.lines);
   if (err) throw new UserError(err);
   const found = await ordersOf(asked);
-  if (found.length !== asked.length) throw new UserError(`Not a transformer order in the registry: ${asked.filter((m) => !found.some((o) => key(o.mo) === m)).join(", ")}.`);
+  if (found.length !== asked.length) throw new UserError(`Not a transformer order on the Plan Tracker: ${asked.filter((m) => !found.some((o) => key(o.mo) === m)).join(", ")}.`);
   if (new Set(found.map((o) => o.bom)).size > 1) throw new UserError("The MOs are of different BOMs — set each BOM on its own.");
   const { ref } = await referenceBom(found, item, found[0].bom);
   // the BOM's codes carry their rate; a material not on it (a substitute, a
@@ -300,11 +306,10 @@ export async function getMaterialLog(): Promise<{ entries: MaterialLogEntry[]; t
   const kept = truncated ? rows.slice(0, MATERIAL_LOG_TAKE) : rows;
   const mos = [...new Set(kept.map((e) => e.mo))];
   const batches = [...new Set(kept.map((e) => e.batchId).filter(Boolean))];
-  const [orders, sizes] = await Promise.all([
-    mos.length ? prisma.masterOrder.findMany({ where: { mo: { in: mos, mode: "insensitive" } }, select: { mo: true, soi: true, customer: true, bom: true } }) : [],
+  const [order, sizes] = await Promise.all([
+    mos.length ? orderIndex() : new Map<string, OrderRow>(),
     batches.length ? prisma.moMaterialEntry.groupBy({ by: ["batchId"], where: { batchId: { in: batches } }, _count: { _all: true } }) : [],
   ]);
-  const order = new Map(orders.map((o) => [key(o.mo), o]));
   const size = new Map(sizes.map((g) => [g.batchId, g._count._all]));
   return {
     truncated,
@@ -352,9 +357,9 @@ export async function pairMaterialStates(pairsIn: readonly { mo: string; item: s
     ? await Promise.all([
         prisma.moMaterialSpec.findMany({ where: { mo: { in: mos } }, select: { mo: true, item: true, code: true } }),
         prisma.moMaterialBom.findMany({ where: { mo: { in: mos } }, select: { mo: true, item: true, bom: true, lines: { select: { code: true } } } }),
-        prisma.masterOrder.findMany({ where: { mo: { in: mos, mode: "insensitive" } }, select: { mo: true, bom: true } }),
+        orderIndex(),
       ])
-    : [[], [], []];
+    : [[], [], new Map<string, OrderRow>()];
   const pk = (mo: string, item: string) => `${mo}|${item}`;
   const entered = new Map<string, Set<string>>();
   for (const e of entries) {
@@ -365,7 +370,7 @@ export async function pairMaterialStates(pairsIn: readonly { mo: string; item: s
   type Read = { lines: { code: string }[] };
   const bomOf = new Map<string, Read>(ownBoms.filter((b) => b.lines.length).map((b) => [pk(b.mo, b.item), b]));
   // a sibling's BOM stands in for an order with none of its own, as on the popup
-  const codeOf = new Map(orders.map((o) => [key(o.mo), o.bom]));
+  const codeOf = new Map([...orders].map(([mo, o]) => [mo, o.bom]));
   const wantSibling = [...new Set(pairs.filter((p) => !bomOf.has(pk(p.mo, p.item)) && codeOf.get(p.mo)).map((p) => `${codeOf.get(p.mo)}|${p.item}`))];
   const siblings = new Map<string, Read>();
   if (wantSibling.length) {

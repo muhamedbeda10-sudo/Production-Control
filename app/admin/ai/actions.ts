@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/server/auth";
-import { AI_CALLS_RANGE, AI_EFFORT_LABEL, AI_MODELS, aiModel, isAiEffort } from "@/lib/domain/ai";
+import { AI_CALLS_RANGE, AI_CHAT_KEEP_MAX_DAYS, AI_EFFORT_LABEL, AI_MODELS, aiModel, chatKeepDaysOf, isAiEffort } from "@/lib/domain/ai";
 import { apiKeyOf, getAiSettings } from "@/lib/server/ai/access";
 import { testReader } from "@/lib/server/ai/reader";
 import { apiErrorText } from "@/lib/server/ai/agent";
@@ -102,6 +102,18 @@ export async function setAiLimits(fd: FormData): Promise<AiActionResult> {
   await getAiSettings();
   await prisma.aiSettings.update({ where: { id: 1 }, data: { monthlyUsd: monthly, dailyUsd: daily, maxCalls: calls, updatedBy: g.user!.name } });
   return done("Limits saved.");
+}
+
+/** How long a chat is kept after it was last used: empty or 0 keeps every chat (the default); a number of days
+ *  lets the app's clock delete the chats untouched that long, pinned ones kept (lib/server/clock.ts). */
+export async function setAiChatKeep(fd: FormData): Promise<AiActionResult> {
+  const g = await requireOwner();
+  if (g.error) return { ok: false, error: g.error };
+  const days = chatKeepDaysOf(fd.get("days"));
+  if (days === null) return { ok: false, error: `Days: a whole number from 1 to ${AI_CHAT_KEEP_MAX_DAYS} (empty = keep every chat).` };
+  await getAiSettings();
+  await prisma.aiSettings.update({ where: { id: 1 }, data: { chatKeepDays: days, updatedBy: g.user!.name } });
+  return done(days === 0 ? "Every chat is kept until its owner deletes it." : `A chat unused for ${days} day${days === 1 ? "" : "s"} is deleted (pinned chats are kept).`);
 }
 
 /** One person's access and allowances — a month's and a day's. */

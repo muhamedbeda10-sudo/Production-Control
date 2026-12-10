@@ -1,6 +1,7 @@
 import "server-only";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/db";
+import { WorkbookRefused, readWorkbook } from "@/lib/server/workbook";
 import { parseWeeklyPlan, type ImportWarning } from "@/lib/domain/importPlan";
 
 export interface ImportResult {
@@ -42,9 +43,9 @@ export async function importWeeklyPlan(
 ): Promise<ImportResult> {
   let wb: XLSX.WorkBook;
   try {
-    wb = XLSX.read(new Uint8Array(buffer), { cellDates: false });
-  } catch {
-    return { ok: false, error: "Could not read the file — make sure it is a valid Excel file." };
+    wb = await readWorkbook(buffer, { cellDates: false });
+  } catch (e) {
+    return { ok: false, error: e instanceof WorkbookRefused ? e.message : "Could not read the file — make sure it is a valid Excel file." };
   }
   const name = pickSheet(wb, planNo, sheetName);
   if (!name) {

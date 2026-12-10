@@ -3,11 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { requirePerm } from "@/lib/server/auth";
 import { userMessage } from "@/lib/server/errors";
-import { pickedShift } from "@/lib/server/stageSlot";
-import { importPlannerPlan, plannerPlans, removeMachinePlan, recordPlanCut, rematchMachines, syncPlanDailyLog, type PlannerPlanRow } from "@/lib/server/cutPlan";
+import { importPlannerPlan, plannerPlans, removeMachinePlan, rematchMachines, type PlannerPlanRow } from "@/lib/server/cutPlan";
 
-// The Machine plan's writes. Bringing a plan in (or taking it off) needs
-// cutplan.import; the pieces cut are Fabrication's record (cut.edit).
+// The Machine plan's writes: bringing a plan in, putting its lines on their
+// machines, taking it off (cutplan.import). The pieces cut are not typed here:
+// the cutting papers tick the lines (Read papers, owner 10-12).
 
 export interface CutPlanActionResult {
   ok: boolean;
@@ -16,10 +16,7 @@ export interface CutPlanActionResult {
 }
 
 const IMPORT = "cutplan.import";
-const RECORD = "cut.edit";
-// the record goes to the Daily log, which these read
-const PATHS = ["/cutplan", "/handover", "/tracker", "/worklist/cut", "/"];
-const refresh = () => PATHS.forEach((p) => revalidatePath(p));
+const refresh = () => revalidatePath("/cutplan");
 
 const idOf = (fd: FormData, k: string) => {
   const n = Number(fd.get(k));
@@ -65,48 +62,6 @@ export async function matchMachines(fd: FormData): Promise<CutPlanActionResult> 
   const n = await rematchMachines(id);
   refresh();
   return { ok: true, message: n ? `${n} line(s) put on their machine.` : "No machine set up yet for the lines without one." };
-}
-
-export async function recordCut(fd: FormData): Promise<CutPlanActionResult & { cutPcs?: number }> {
-  const guard = await requirePerm(RECORD);
-  if (guard.error) return { ok: false, error: guard.error };
-  const lineId = idOf(fd, "lineId");
-  const qty = Number(String(fd.get("qty") ?? "").trim());
-  const base = Number(fd.get("base"));
-  const picked = pickedShift(fd, "Cut");
-  if (!lineId) return { ok: false, error: "Invalid line." };
-  if (!picked.ok) return picked;
-  if (!Number.isInteger(base) || base < 0) return { ok: false, error: "Reload the page and try again." };
-  try {
-    const r = await recordPlanCut({ lineId, qty, base, by: guard.user?.name ?? null, shift: picked.shift });
-    refresh();
-    const msg = [`${qty > 0 ? "+" : ""}${qty} recorded`];
-    if (r.logged) msg.push(loggedText(r.logged));
-    if (r.logNote) msg.push(r.logNote);
-    return { ok: true, cutPcs: r.cutPcs, message: msg.join(" · ") };
-  } catch (e) {
-    return { ok: false, error: userMessage(e, "record the cut") };
-  }
-}
-
-/** What a record or a sync did to the Daily log, as the person reads it. */
-const loggedText = (n: number): string => (n > 0 ? `${n} complete unit(s) to the Daily log` : `${-n} unit(s) taken back off the Daily log`);
-
-/** Bring the plan's complete units to the Daily log where they waited (an
- *  order on hold since released, a chain check since passed). */
-export async function bringUnitsToDailyLog(fd: FormData): Promise<CutPlanActionResult> {
-  const guard = await requirePerm(RECORD);
-  if (guard.error) return { ok: false, error: guard.error };
-  const id = idOf(fd, "planId");
-  if (!id) return { ok: false, error: "Invalid plan." };
-  try {
-    const r = await syncPlanDailyLog(id, guard.user?.name ?? null);
-    refresh();
-    const head = r.logged ? `${loggedText(r.logged)}.` : "The Daily log already holds every complete unit.";
-    return { ok: true, message: [head, ...r.notes].join(" · ") };
-  } catch (e) {
-    return { ok: false, error: userMessage(e, "bring the units to the Daily log") };
-  }
 }
 
 /** Take a plan off the machines while nothing is cut on it (brought in by mistake). */
