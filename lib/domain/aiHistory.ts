@@ -6,9 +6,13 @@
 // read kept from when answers cited their sources goes back without its
 // source wrapper. What is kept in the database is never touched.
 //
-// The folded prefix is the same from one question to the next, so the
-// prompt cache keeps hitting on it; only the last few questions, which are
-// re-read in full, move in and out of the fold.
+// Folding a result rewrites the conversation from that message on: the
+// prompt cache misses from there, and the model's thinking after it is
+// dropped (the API keeps thinking only on a history it sent unchanged). So
+// the fold moves in steps of a few questions (foldStep), never one by one: a
+// result once folded stays folded, and between two steps the history goes
+// back exactly as before, the new question appended — one cache miss every
+// few questions, not every question.
 //
 // A chat never has to be left for being long. Past a size, the turns before
 // the last few are squeezed to the question and the final answer alone —
@@ -29,8 +33,11 @@ export interface HistoryMessage {
 }
 
 export const AI_HISTORY_FOLD = {
-  /** The latest questions sent in full. */
+  /** The latest questions sent in full, at least. */
   keepQuestions: 2,
+  /** The fold moves this many questions at a time: up to keepQuestions +
+   *  foldStep - 1 latest questions go in full. */
+  foldStep: 4,
   /** A tool result longer than this (characters) is folded. */
   minChars: 1_500,
   /** The most a chat sends the model, in characters of its messages (about
@@ -68,21 +75,20 @@ export function readContent(text: string, links: readonly ReadLink[]): { content
   return { content: links.length ? withLinks(data, links) : text, data };
 }
 
+/** A question: a user message that carries no tool results. */
+const isQuestion = (m: HistoryMessage) => m.role === "user" && (typeof m.content === "string" || !m.content.some((b) => b.type === "tool_result"));
+
 /** The kept messages with the old look-ups folded. A question's turn starts
- *  at its user message that carries no tool results. */
-export function compactHistory<T extends HistoryMessage>(messages: readonly T[], o: { keepQuestions?: number; minChars?: number } = {}): T[] {
+ *  at its user message that carries no tool results. The questions folded
+ *  are a multiple of `step`, so the fold stays put for `step` questions. */
+export function compactHistory<T extends HistoryMessage>(messages: readonly T[], o: { keepQuestions?: number; minChars?: number; step?: number } = {}): T[] {
   const keep = o.keepQuestions ?? AI_HISTORY_FOLD.keepQuestions;
   const min = o.minChars ?? AI_HISTORY_FOLD.minChars;
-  const isQuestion = (m: HistoryMessage) => m.role === "user" && (typeof m.content === "string" || !m.content.some((b) => b.type === "tool_result"));
-  // where the last `keep` questions begin — nothing from there on is folded
-  let from = messages.length;
-  let seen = 0;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    if (!isQuestion(messages[i])) continue;
-    seen++;
-    from = i;
-    if (seen >= keep) break;
-  }
+  const step = Math.max(1, o.step ?? AI_HISTORY_FOLD.foldStep);
+  const questions = messages.flatMap((m, i) => (isQuestion(m) ? [i] : []));
+  // the questions folded: all but the last `keep`, rounded down to a whole step — nothing from `from` on is folded
+  const folded = Math.floor(Math.max(0, questions.length - keep) / step) * step;
+  const from = folded > 0 ? (questions[folded] ?? messages.length) : 0;
   return messages.map((m, i) => {
     if (m.role !== "user" || typeof m.content === "string") return m;
     let changed = false;
@@ -102,7 +108,6 @@ export function compactHistory<T extends HistoryMessage>(messages: readonly T[],
 /** The size of the messages as sent, in characters. */
 const sizeOf = (messages: readonly HistoryMessage[]): number => messages.reduce((n, m) => n + (typeof m.content === "string" ? m.content.length : JSON.stringify(m.content).length), 0);
 
-const isQuestion = (m: HistoryMessage) => m.role === "user" && (typeof m.content === "string" || !m.content.some((b) => b.type === "tool_result"));
 
 /** Where each turn starts — at a question — and ends (exclusive). */
 function turnsOf(messages: readonly HistoryMessage[]): { from: number; to: number }[] {
@@ -132,10 +137,10 @@ function squeezed<T extends HistoryMessage>(messages: readonly T[], t: { from: n
  *  turns before the last keepQuestions squeezed from the oldest on to their
  *  question and final answer; then, if it still is, the oldest turns dropped
  *  behind a note. The last keepQuestions turns always go in full. */
-export function trimHistory<T extends HistoryMessage>(messages: readonly T[], o: { keepQuestions?: number; maxChars?: number; minChars?: number } = {}): T[] {
+export function trimHistory<T extends HistoryMessage>(messages: readonly T[], o: { keepQuestions?: number; maxChars?: number; minChars?: number; step?: number } = {}): T[] {
   const keep = o.keepQuestions ?? AI_HISTORY_FOLD.keepQuestions;
   const max = o.maxChars ?? AI_HISTORY_FOLD.maxChars;
-  const folded = compactHistory(messages, { keepQuestions: keep, minChars: o.minChars });
+  const folded = compactHistory(messages, { keepQuestions: keep, minChars: o.minChars, step: o.step });
   if (sizeOf(folded) <= max) return folded;
   const turns = turnsOf(folded);
   const old = Math.max(0, turns.length - keep);

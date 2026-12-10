@@ -2,10 +2,10 @@
 
 import { useMemo, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Activity, Bot, Cpu, Gauge, KeyRound, MessageSquare, PlugZap, Save, Settings2, Users } from "lucide-react";
-import { AI_CALLS_RANGE, AI_EFFORTS, AI_EFFORT_LABEL, AI_MODELS, aiModel, usdText, type AiEffort, type AiModelDef } from "@/lib/domain/ai";
+import { Activity, Bot, Cpu, Gauge, History, KeyRound, MessageSquare, PlugZap, Save, Settings2, Users } from "lucide-react";
+import { AI_CALLS_RANGE, AI_CHAT_KEEP_MAX_DAYS, AI_EFFORTS, AI_EFFORT_LABEL, AI_MODELS, aiModel, usdText, type AiEffort, type AiModelDef } from "@/lib/domain/ai";
 import { durationText, formatDateTime } from "@/lib/domain/format";
-import { setAiEnabled, setAiLimits, setAiModel, setAiUserAccess, testAi, type AiActionResult } from "@/app/admin/ai/actions";
+import { setAiChatKeep, setAiEnabled, setAiLimits, setAiModel, setAiUserAccess, testAi, type AiActionResult } from "@/app/admin/ai/actions";
 import { EmptyState, Note, SectionCard, SettingRow, Switch, Tabs } from "@/components/primitives";
 import { toneAt } from "@/lib/domain/tones";
 import { Meter } from "@/components/Meter";
@@ -17,8 +17,8 @@ import { LiftedBar } from "@/components/LiftedBar";
 // The owner's page for the AI assistant — a plain chat that reads the plant's
 // data and answers, with tables and charts, and changes nothing. The figures
 // for the day and the month across the top, then its settings in sections —
-// down the side on a wide screen, as tabs on a small one. General (the key
-// and the switch that opens it to the team), Models (the chat's model and
+// down the side on a wide screen, as tabs on a small one. General (the key,
+// the switch that opens it to the team, how long chats are kept), Models (the chat's model and
 // effort, for everyone), Limits (the plant's caps per day and month, steps
 // per question), People (who may use it, each one's caps and spend) and
 // Activity (what it was asked).
@@ -47,6 +47,8 @@ export interface AiAdminData {
   plantCap: number;
   plantDayCap: number;
   maxCalls: number;
+  /** How long a chat is kept after it was last used, in days; 0 = every chat until its owner deletes it. */
+  chatKeepDays: number;
   plantSpent: number;
   plantQuestions: number;
   plantSpentToday: number;
@@ -167,7 +169,7 @@ function Kpi({ label, value, sub, share }: { label: string; value: string; sub?:
 // ---- The sections ----
 
 const SECTIONS = [
-  { id: "general", label: "General", desc: "The key, open to the team", icon: Settings2 },
+  { id: "general", label: "General", desc: "The key, open to the team, chat history", icon: Settings2 },
   { id: "models", label: "Models", desc: "Which Claude, how hard it thinks", icon: Cpu },
   { id: "limits", label: "Limits", desc: "Spend caps, steps per question", icon: Gauge },
   { id: "people", label: "People", desc: "Access, caps and spend", icon: Users },
@@ -262,7 +264,52 @@ function GeneralSection({ data }: { data: AiAdminData }) {
           onChange={(v) => team.run(() => setAiEnabled(fd({ on: String(v) })))}
         />
       </SectionCard>
+      <ChatKeepCard days={data.chatKeepDays} />
     </>
+  );
+}
+
+/** How long chats are kept — every chat until its owner deletes it, unless the owner sets a number of days. */
+function ChatKeepCard({ days }: { days: number }) {
+  const r = useRun();
+  const [value, setValue] = useState(days > 0 ? String(days) : "");
+  const dirty = value.trim() !== (days > 0 ? String(days) : "");
+  return (
+    <SectionCard
+      icon={History}
+      title="Chat history"
+      description="Kept until each person deletes their own chats — unless you set a number of days here."
+      end={<span className={`pill ${days > 0 ? "pill-warn" : "pill-muted"}`}>{days > 0 ? `${days} day${days === 1 ? "" : "s"}` : "Kept"}</span>}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          r.run(() => setAiChatKeep(fd({ days: value })));
+        }}
+      >
+        <SettingRow
+          title="Keep chats for"
+          hint="Empty: every chat is kept. A number: a chat nobody used for that many days is deleted once an hour — pinned chats are kept, and what every chat cost stays under Activity."
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={AI_CHAT_KEEP_MAX_DAYS}
+              step={1}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder="forever"
+              aria-label="Keep chats for this many days"
+              className={`w-28 tabnum ${INPUT}`}
+            />
+            <span className="text-sm text-muted">days</span>
+          </span>
+        </SettingRow>
+        <SaveBar msg={r.msg} pending={r.pending} disabled={!dirty} />
+      </form>
+    </SectionCard>
   );
 }
 

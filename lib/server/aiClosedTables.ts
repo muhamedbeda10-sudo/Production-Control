@@ -7,9 +7,12 @@ import { hasPerm } from "@/lib/server/auth";
  *  screens hidden from them, and those behind a right they do not hold
  *  (AI_PERM_TABLES). */
 export function aiClosedTables(user: User | null, hidden: ReadonlySet<string>): string[] {
-  return [...blockedTablesFor(hidden), ...blockedTablesForPerms((k) => !!user && hasPerm(user, k))];
+  return [...new Set([...blockedTablesFor(hidden), ...blockedTablesForPerms((k) => !!user && hasPerm(user, k))])];
 }
 
 /** Why a query was refused for naming a closed table. */
 export const closedTableText = (table: string) =>
-  `"${table}" belongs to a screen not opened for this person, or to a right they do not hold, so it cannot be read for them.`;
+  `"${table}" belongs to a screen not opened for this person, or to a right they do not hold, so it cannot be read for them.` +
+  (table === "TrackRow" || table === "TrackRecording"
+    ? " The recorded production is still read with get_production_report and get_orders, as far as this person's screens show it."
+    : "");

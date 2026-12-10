@@ -6,7 +6,9 @@ import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { dailyOrders, dailyRightsOf, readDailyWorkbook, recordsAnything } from "@/lib/server/dailySheet";
 import { getShiftHours } from "@/lib/server/data";
 import { dayRecordedRows, priorImports, sha256Hex } from "@/lib/server/importFiles";
-import { AI_DENY_TEXT, costUsd, type AiTokens } from "@/lib/domain/ai";
+import { AI_DENY_TEXT, NO_TOKENS, callUsage, costUsd } from "@/lib/domain/ai";
+import { READ_BUSY_TEXT, reserveRead } from "@/lib/server/ai/chatReservation";
+import { failedCall, requestChars } from "@/lib/server/ai/meter";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { photoReadFailure, photoReadOutput } from "@/lib/domain/photoOutput";
 import {
@@ -29,6 +31,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
+/** Room for the read's JSON answer. */
+const MAX_TOKENS = 16_000;
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -72,39 +76,47 @@ export async function POST(request: Request) {
   const apiKey = apiKeyOf();
   if (!apiKey) return fail(503, "The server has no Claude API key — set ANTHROPIC_API_KEY on the server and restart the app.");
 
-  const usage = await prisma.aiUsage.create({ data: { userId: user.id, model: DAILY_SHEET_MODEL, question: `📊 Daily sheet read: ${file.name.slice(0, 100)}${question ? ` — ${question.slice(0, 150)}` : ""}` } });
+  const call = {
+    model: DAILY_SHEET_MODEL,
+    max_tokens: MAX_TOKENS,
+    system: dailySheetPrompt({ todayISO, trOrders: orders.tr, lvOrders: orders.lv, direct, question }),
+    // JSON back through the format — the model may not be forced to call a tool
+    output_config: { format: DAILY_SHEET_FORMAT },
+    messages: [{ role: "user" as const, content: `${dailySheetDigest(file.name, sheets)}\n\nRead this day's production and attendance.` }],
+  };
+  const chars = requestChars(call);
+  // one read at a time per person, its cost reserved against the caps before it starts (lib/server/ai/chatReservation.ts)
+  const place = await reserveRead({
+    userId: user.id, model: DAILY_SHEET_MODEL,
+    question: `📊 Daily sheet read: ${file.name.slice(0, 100)}${question ? ` — ${question.slice(0, 150)}` : ""}`,
+    reserveUsd: costUsd(DAILY_SHEET_MODEL, { ...NO_TOKENS, inputTokens: Math.ceil(chars / 4), outputTokens: MAX_TOKENS / 2 }),
+    check: () => aiStatusFor(user),
+  });
+  if ("busy" in place) return fail(429, READ_BUSY_TEXT);
+  if ("deny" in place) return fail(403, AI_DENY_TEXT[place.deny]);
+  const usage = place.usage;
   const startedAt = Date.now();
+  let res: Anthropic.Message;
   try {
     const client = new Anthropic({ apiKey, maxRetries: 2, timeout: (maxDuration - 30) * 1000 });
-    const res = await client.messages.create({
-      model: DAILY_SHEET_MODEL,
-      max_tokens: 16_000,
-      system: dailySheetPrompt({ todayISO, trOrders: orders.tr, lvOrders: orders.lv, direct, question }),
-      // JSON back through the format — the model may not be forced to call a tool
-      output_config: { format: DAILY_SHEET_FORMAT },
-      messages: [{ role: "user", content: `${dailySheetDigest(file.name, sheets)}\n\nRead this day's production and attendance.` }],
-    });
-    const tokens: AiTokens = {
-      inputTokens: res.usage.input_tokens ?? 0,
-      outputTokens: res.usage.output_tokens ?? 0,
-      cacheReadTokens: res.usage.cache_read_input_tokens ?? 0,
-      cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
-    };
-    const cost = costUsd(DAILY_SHEET_MODEL, tokens);
-    const out = photoReadOutput(res);
-    await prisma.aiUsage.update({
-      where: { id: usage.id },
-      data: { calls: 1, ...tokens, costUsd: cost, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(out ? {} : { error: res.stop_reason === "refusal" ? "declined" : "no read returned" }) },
-    });
-    if (!out) return fail(502, res.stop_reason === "refusal" ? "The AI declined to read this file." : res.stop_reason === "max_tokens" ? "The sheet is too long for one read — the app's own read stands." : "The AI's read could not be used — try again.");
-    const read: DailyRead = dailyReadOfAi(out, todayISO);
-    read.sheetDate ??= direct.sheetDate;
-    return Response.json({ read, by: "ai", costUsd: cost, ...base, recorded: await recordedOf(read.sheetDate ?? todayISO) });
+    res = await client.messages.create(call);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("AI daily sheet read failed", e);
-    await prisma.aiUsage.update({ where: { id: usage.id }, data: { error: msg.slice(0, 300), totalMs: Date.now() - startedAt, finishedAt: new Date() } }).catch(() => {});
+    // a call that timed out may have been answered (and billed): counted; one the API refused was not
+    const spent = failedCall(e, { model: DAILY_SHEET_MODEL, maxTokens: MAX_TOKENS, requestChars: chars });
+    await prisma.aiUsage.update({ where: { id: usage.id }, data: { calls: 1, ...spent.tokens, costUsd: spent.costUsd, error: msg.slice(0, 300), totalMs: Date.now() - startedAt, finishedAt: new Date() } }).catch(() => {});
     const status = e instanceof Anthropic.APIError ? e.status : undefined;
     return fail(502, photoReadFailure(status, msg).replace("read the photo", "read the sheet"));
   }
+  const { tokens, costUsd: cost } = callUsage(res.usage, res.model, DAILY_SHEET_MODEL);
+  const out = photoReadOutput(res);
+  await prisma.aiUsage.update({
+    where: { id: usage.id },
+    data: { calls: 1, ...tokens, costUsd: cost, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(out ? {} : { error: res.stop_reason === "refusal" ? "declined" : "no read returned" }) },
+  }).catch((e) => console.error("AI daily sheet: the usage could not be saved", e));
+  if (!out) return fail(502, res.stop_reason === "refusal" ? "The AI declined to read this file." : res.stop_reason === "max_tokens" ? "The sheet is too long for one read — the app's own read stands." : "The AI's read could not be used — try again.");
+  const read: DailyRead = dailyReadOfAi(out, todayISO);
+  read.sheetDate ??= direct.sheetDate;
+  return Response.json({ read, by: "ai", costUsd: cost, ...base, recorded: await recordedOf(read.sheetDate ?? todayISO) });
 }

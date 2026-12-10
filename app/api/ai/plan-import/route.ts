@@ -5,7 +5,9 @@ import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { planImportContext, readPlanWorkbook, runPlanImport } from "@/lib/server/planImport";
 import { priorImports, sha256Hex } from "@/lib/server/importFiles";
-import { AI_DENY_TEXT, costUsd, type AiTokens } from "@/lib/domain/ai";
+import { AI_DENY_TEXT, NO_TOKENS, callUsage, costUsd } from "@/lib/domain/ai";
+import { READ_BUSY_TEXT, reserveRead } from "@/lib/server/ai/chatReservation";
+import { failedCall, requestChars } from "@/lib/server/ai/meter";
 import {
   PLAN_IMPORT_FORMAT, PLAN_IMPORT_MAX_BYTES, PLAN_IMPORT_MODEL, PLAN_KINDS, PLAN_KIND_LABEL, checkPlanTurns, planImportPrompt, planKindPerm,
   planReadFailure, planReadOutput, resolvePlanRead, workbookDigest,
@@ -25,6 +27,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
+/** Room for the read's JSON answer. */
+const MAX_TOKENS = 2_000;
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -65,36 +69,52 @@ export async function POST(request: Request) {
   if (!apiKey) return fail(503, "The server has no Claude API key — set ANTHROPIC_API_KEY on the server and restart the app.");
 
   const ctx = await planImportContext();
+  const call = {
+    model: PLAN_IMPORT_MODEL,
+    max_tokens: MAX_TOKENS,
+    system: planImportPrompt(ctx),
+    // JSON back through the format — the model may not be forced to call a tool
+    output_config: { format: PLAN_IMPORT_FORMAT },
+    messages: [
+      { role: "user" as const, content: `${workbookDigest(file.name, book.sheets)}\n\nWhich plan is this file, and what is still open?` },
+      ...turns.map((t) => ({ role: t.role, content: t.text })),
+    ],
+  };
+  const chars = requestChars(call);
 
-  const usage = await prisma.aiUsage.create({ data: { userId: user.id, model: PLAN_IMPORT_MODEL, question: `📥 Plan import read: ${file.name.slice(0, 120)}${turns.length ? ` (answer ${turns.length / 2})` : ""}` } });
+  // one read at a time per person, its cost reserved against the caps before it starts (lib/server/ai/chatReservation.ts)
+  const place = await reserveRead({
+    userId: user.id, model: PLAN_IMPORT_MODEL,
+    question: `📥 Plan import read: ${file.name.slice(0, 120)}${turns.length ? ` (answer ${turns.length / 2})` : ""}`,
+    reserveUsd: costUsd(PLAN_IMPORT_MODEL, { ...NO_TOKENS, inputTokens: Math.ceil(chars / 4), outputTokens: MAX_TOKENS }),
+    check: () => aiStatusFor(user),
+  });
+  if ("busy" in place) return fail(429, READ_BUSY_TEXT);
+  if ("deny" in place) return fail(403, AI_DENY_TEXT[place.deny]);
+  const usage = place.usage;
   const startedAt = Date.now();
+  let res: Anthropic.Message;
   try {
     const client = new Anthropic({ apiKey, maxRetries: 2, timeout: (maxDuration - 60) * 1000 });
-    const res = await client.messages.create({
-      model: PLAN_IMPORT_MODEL,
-      max_tokens: 2_000,
-      system: planImportPrompt(ctx),
-      // JSON back through the format — the model may not be forced to call a tool
-      output_config: { format: PLAN_IMPORT_FORMAT },
-      messages: [
-        { role: "user", content: `${workbookDigest(file.name, book.sheets)}\n\nWhich plan is this file, and what is still open?` },
-        ...turns.map((t) => ({ role: t.role, content: t.text })),
-      ],
-    });
-    const tokens: AiTokens = {
-      inputTokens: res.usage.input_tokens ?? 0,
-      outputTokens: res.usage.output_tokens ?? 0,
-      cacheReadTokens: res.usage.cache_read_input_tokens ?? 0,
-      cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
-    };
-    const cost = costUsd(PLAN_IMPORT_MODEL, tokens);
-    const read = planReadOutput(res);
-    await prisma.aiUsage.update({
-      where: { id: usage.id },
-      data: { calls: 1, ...tokens, costUsd: cost, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(read ? {} : { error: res.stop_reason === "refusal" ? "declined" : "no read returned" }) },
-    });
-    if (!read) return fail(502, res.stop_reason === "refusal" ? "The AI declined to read this file." : "The AI's read could not be used — try again.");
+    res = await client.messages.create(call);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("AI plan import read failed", e);
+    // a call that timed out may have been answered (and billed): counted; one the API refused was not
+    const spent = failedCall(e, { model: PLAN_IMPORT_MODEL, maxTokens: MAX_TOKENS, requestChars: chars });
+    await prisma.aiUsage.update({ where: { id: usage.id }, data: { calls: 1, ...spent.tokens, costUsd: spent.costUsd, error: msg.slice(0, 300), totalMs: Date.now() - startedAt, finishedAt: new Date() } }).catch(() => {});
+    const status = e instanceof Anthropic.APIError ? e.status : undefined;
+    return fail(502, planReadFailure(status, msg));
+  }
+  const { tokens, costUsd: cost } = callUsage(res.usage, res.model, PLAN_IMPORT_MODEL);
+  const read = planReadOutput(res);
+  await prisma.aiUsage.update({
+    where: { id: usage.id },
+    data: { calls: 1, ...tokens, costUsd: cost, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(read ? {} : { error: res.stop_reason === "refusal" ? "declined" : "no read returned" }) },
+  }).catch((e) => console.error("AI plan import: the usage could not be saved", e));
+  if (!read) return fail(502, res.stop_reason === "refusal" ? "The AI declined to read this file." : "The AI's read could not be used — try again.");
 
+  try {
     // the model's own JSON, kept by the page as its turn in the conversation
     const reply = JSON.stringify(read);
     const { params, questions } = resolvePlanRead(read, book.sheetNames, ctx.todayISO);
@@ -107,9 +127,8 @@ export async function POST(request: Request) {
     return Response.json({ reply, understood: read.understood, questions: [], params, outcome, costUsd: cost });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    console.error("AI plan import read failed", e);
-    await prisma.aiUsage.update({ where: { id: usage.id }, data: { error: msg.slice(0, 300), totalMs: Date.now() - startedAt, finishedAt: new Date() } }).catch(() => {});
-    const status = e instanceof Anthropic.APIError ? e.status : undefined;
-    return fail(502, planReadFailure(status, msg));
+    console.error("AI plan import: the dry run failed", e);
+    await prisma.aiUsage.update({ where: { id: usage.id }, data: { error: msg.slice(0, 300) } }).catch(() => {});
+    return fail(502, planReadFailure(undefined, msg));
   }
 }

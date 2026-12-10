@@ -98,4 +98,19 @@ describe("the read-only login", () => {
       revokes.includes(`"${p}"`) || (sql.includes(`CREATE TABLE public."${p}"`) && !sql.includes(`GRANT SELECT ON TABLE public."${p}" TO ai_reader`));
     for (const p of [...AI_PRIVATE_TABLES, "User"]) expect(privateHere(p), p).toBe(true);
   });
+  it("reads a table only when a migration grants it by name: no default privilege, and every table granted or private", () => {
+    const migrations = readdirSync("prisma/migrations", { withFileTypes: true })
+      .filter((d) => d.isDirectory()).map((d) => d.name).sort()
+      .map((name) => ({ name, sql: readFileSync(`prisma/migrations/${name}/migration.sql`, "utf8") }));
+    // the default privilege 0_init set is taken back after the last migration that set one
+    const lastGrant = migrations.findLastIndex((m) => /ALTER DEFAULT PRIVILEGES[^;]*GRANT[^;]*TO ai_reader/i.test(m.sql));
+    const lastRevoke = migrations.findLastIndex((m) => /ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE SELECT ON TABLES FROM ai_reader/i.test(m.sql));
+    expect(lastRevoke, "a migration revokes ai_reader's default privilege").toBeGreaterThan(lastGrant);
+    // every table of the schema is either private or granted to ai_reader by name
+    const all = migrations.map((m) => m.sql).join("\n");
+    const priv = new Set<string>([...AI_PRIVATE_TABLES, "User"]);
+    const models = [...schema.matchAll(/^model (\w+) \{/gm)].map((m) => m[1]);
+    const neither = models.filter((t) => !priv.has(t) && !all.includes(`GRANT SELECT ON TABLE public."${t}" TO ai_reader`));
+    expect(neither, "grant it to ai_reader in its migration, or list it in AI_PRIVATE_TABLES").toEqual([]);
+  });
 });

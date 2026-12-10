@@ -11,7 +11,8 @@ const h = vi.hoisted(() => {
   const fn = () => vi.fn();
   return {
     prisma: {
-      aiUsage: { create: fn(), update: fn() },
+      aiUsage: { create: fn(), update: fn(), count: fn() },
+      $transaction: fn(),
       plan: { findMany: fn() },
       masterOrder: { groupBy: fn() },
       importFile: { findMany: fn(), create: fn(), update: fn() },
@@ -74,6 +75,9 @@ beforeEach(() => {
   h.me.mockResolvedValue(ADMIN);
   h.aiStatus.mockResolvedValue({ ok: true });
   h.prisma.aiUsage.create.mockResolvedValue({ id: 7 });
+  h.prisma.aiUsage.count.mockResolvedValue(0);
+  // the per-person lock and the reserved read (lib/server/ai/chatReservation.ts reserveRead)
+  h.prisma.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => [], aiUsage: h.prisma.aiUsage }));
   h.prisma.aiUsage.update.mockResolvedValue({});
   h.prisma.plan.findMany.mockResolvedValue([{ planNo: 28, startDate: new Date("2026-11-21T00:00:00Z") }]);
   h.prisma.masterOrder.groupBy.mockResolvedValue([{ line: "TR", sheetMonth: "November 2026" }]);
@@ -105,6 +109,18 @@ describe("the AI read (route)", () => {
     expect(sent.system).toContain("plan 28 from 2026-11-21");
     expect(sent.output_config.format.type).toBe("json_schema");
     expect(h.prisma.aiUsage.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 7 } }));
+  });
+
+  it("reads one file at a time per person, and charges a read that failed for what it may have used", async () => {
+    h.prisma.aiUsage.count.mockResolvedValueOnce(1);
+    const busy = await POST(request());
+    expect(busy.status).toBe(429);
+    expect(h.create).not.toHaveBeenCalled();
+    h.create.mockRejectedValue(new Error("Request timed out."));
+    await POST(request());
+    const charged = h.prisma.aiUsage.update.mock.calls.at(-1)![0].data;
+    expect(charged.costUsd).toBeGreaterThan(0);
+    expect(charged.error).toContain("timed out");
   });
 
   it("once nothing is open, shows the importer's dry run — never a real import", async () => {

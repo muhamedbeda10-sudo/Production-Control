@@ -5,7 +5,7 @@ import { aiStatusFor, apiKeyOf, getAiSettings } from "@/lib/server/ai/access";
 import { ask, questionMessages, type AiMessageParam } from "@/lib/server/ai/agent";
 import { unreportedActions } from "@/lib/server/ai/actions";
 import { toolsFor } from "@/lib/server/ai/tools";
-import { AI_DENY_TEXT, AI_MAX_QUESTION, costUsd, questionContext } from "@/lib/domain/ai";
+import { AI_DENY_TEXT, AI_MAX_QUESTION, questionContext } from "@/lib/domain/ai";
 import { aiPageContext } from "@/lib/domain/aiScreen";
 import { getActiveLine } from "@/lib/server/line";
 import { reserveChatTurn } from "@/lib/server/ai/chatReservation";
@@ -137,7 +137,8 @@ export async function POST(request: Request) {
           return null;
         });
         if (!result) return;
-        const cost = costUsd(model, result.tokens);
+        // each call priced on its own, at the model that served it; a stopped call counted all the same
+        const cost = result.costUsd;
         const keep = result.added;
 
         let finalError = result.error;
