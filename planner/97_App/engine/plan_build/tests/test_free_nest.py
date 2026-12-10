@@ -53,7 +53,7 @@ class FreeNest(unittest.TestCase):
         self.assertEqual([m['part'] for m in R['missing']], ['Not a part'])
         for b in R['blocks']:
             for l in b['layouts']:
-                self.assertTrue(os.path.exists(os.path.join(job, 'out', l['png'])), l)
+                self.assertTrue(os.path.exists(os.path.join(job, 'out', l['image'])), l)
                 self.assertTrue(l['dxf'].endswith('.dxf') and os.path.exists(os.path.join(job, 'out', l['dxf'])), l)
         self.assertTrue(os.path.exists(os.path.join(job, 'out', 'nest_dxf', 'ALL_DXF.zip')))
         self.assertEqual(R['dxf_error'], '')

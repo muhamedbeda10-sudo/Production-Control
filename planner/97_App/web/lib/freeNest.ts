@@ -22,8 +22,7 @@ export function addLines(lines: FreeLine[], more: FreeLine[]): FreeLine[] {
 }
 
 /** n whole units of a model: every Bodor part of one unit, times n. */
-export const unitLines = (parts: FreePart[], n: number): FreeLine[] =>
-  parts.map((p) => ({ model: p.model, assy: p.assy, part: p.part, thk: p.thk, mat: p.mat, size: p.size, qty: p.per_unit * n, units: n }));
+export const unitLines = (parts: FreePart[], n: number): FreeLine[] => parts.map((p) => ({ ...partLine(p, p.per_unit * n), units: n }));
 
 /** loose pieces of one part */
 export const partLine = (p: FreePart, qty: number): FreeLine => ({ model: p.model, assy: p.assy, part: p.part, thk: p.thk, mat: p.mat, size: p.size, qty, units: 0 });

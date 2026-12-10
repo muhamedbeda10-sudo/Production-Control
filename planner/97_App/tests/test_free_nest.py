@@ -26,7 +26,7 @@ class Jobs(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.p = [mock.patch.object(F, 'ROOT', self.d), mock.patch.dict(F._JOB, id=None, proc=None, started=None),
-                  mock.patch.object(runner, 'NEST_CACHE_DIR', os.path.join(self.d, 'cache'))]
+                  mock.patch.object(runner, 'NEST_CACHE_DIR', os.path.join(self.d, 'cache')), mock.patch.dict(F._DONE, clear=True)]
         for x in self.p: x.start()
         self.cfg = dict(python=sys.executable, engine_dir=self.d, library_root=self.d)
 
@@ -62,7 +62,8 @@ class Jobs(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'what-if runs'): F.start(self.cfg, [LINE], 'operator')
 
     def test_done_and_failed_jobs(self):
-        for jid, res, log in (('F20261210-100000', dict(totals=dict(sheets=3, pieces=9, placed=9, layouts=2), seconds=12.5, missing=[]), ''),
+        for jid, res, log in (('F20261210-100000', dict(totals=dict(sheets=3, pieces=9, placed=9, layouts=2), seconds=12.5, missing=[],
+                                                     blocks=[dict(layouts=[dict(image='nest_img/N01_L01.png', dxf=None), dict(image='nest_img/N01_L02.png', dxf='nest_dxf/a.dxf')])]), ''),
                               ('F20261210-110000', None, 'Traceback (most recent call last):\nValueError: bad part\n')):
             os.makedirs(os.path.join(self.d, jid, 'out'))
             json.dump(dict(method='operator', lines=[LINE], created='2026-12-10T10:00:00'), open(os.path.join(self.d, jid, 'job.json'), 'w'))
@@ -70,10 +71,13 @@ class Jobs(unittest.TestCase):
             if res: json.dump(res, open(os.path.join(self.d, jid, 'out', 'result.json'), 'w'))
         J = F.jobs()['jobs']
         self.assertEqual([j['state'] for j in J], ['failed', 'done'])
+        self.assertIs(F.jobs()['jobs'][1], J[1])                    # a finished job is read once
         self.assertIn('ValueError: bad part', J[0]['error'])
         self.assertEqual((J[1]['totals']['sheets'], J[1]['seconds']), (3, 12.5))
         R = F.result(self.cfg, 'F20261210-100000')
         self.assertEqual((R['base'], R['all_dxf'], R['lines'][0]['part']), ('F20261210-100000/out', '', 'Front cover'))
+        self.assertEqual([(l['image'], l['dxf']) for l in R['blocks'][0]['layouts']],
+                         [('F20261210-100000/out/nest_img/N01_L01.png', None), ('F20261210-100000/out/nest_img/N01_L02.png', 'F20261210-100000/out/nest_dxf/a.dxf')])
         with self.assertRaisesRegex(RuntimeError, 'no result'): F.result(self.cfg, 'F20261210-110000')
         with self.assertRaises(FileNotFoundError): F.result(self.cfg, '../etc')
 

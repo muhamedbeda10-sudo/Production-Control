@@ -138,9 +138,10 @@ export interface FreeJob {
 }
 export interface FreeTotals { sheets: number; pieces: number; placed: number; layouts: number }
 export interface FreeBlock {
-  block: string; i: number; machine: string; material: string; thk: number; size: string; sheets: number; util_pct: number;
-  pieces: number; placed: number; note: string; unplaced: number;
-  layouts: { layout: number; repeat: number; pieces: number; png: string; dxf: string; check: string; check_pieces: number }[];
+  block: string; i: number; material: string; thk: number; size: string; sheets: number; util_pct: number;
+  pieces: number; placed: number; note: string;
+  /** as a plan's Nesting tab has them: sheets = times the layout is cut, image and dxf paths from the library root */
+  layouts: NestLayout[];
   parts: { no: number; model: string; assy: string; part: string; L: number | null; W: number | null; qty: number; placed: number; shape: string }[];
 }
 export interface FreeResult {

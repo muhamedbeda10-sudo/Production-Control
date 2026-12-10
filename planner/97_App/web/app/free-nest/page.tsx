@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { FileDown, History, Image as ImageIcon, Layers, ListPlus, Loader2, PackagePlus, Plus, Shapes, Trash2, X } from "lucide-react";
+import { memo, useMemo, useState } from "react";
+import { FileDown, History, Image as ImageIcon, Layers, ListPlus, PackagePlus, Plus, Shapes, Trash2, X } from "lucide-react";
 import { api, urls, type FreeBlock, type FreeJob, type FreeLine, type FreeResult, type NestMethod } from "@/lib/api";
 import { useApi, usePoll, useStored } from "@/lib/useApi";
 import { num, pct, stamp } from "@/lib/format";
-import { addLines, countValue, lineKey, MAX_UNITS, partLine, unitLines } from "@/lib/freeNest";
+import { addLines, countValue, lineKey, MAX_QTY, MAX_UNITS, partLine, unitLines } from "@/lib/freeNest";
 import { durationText } from "@kit/lib/domain/format";
-import { Badge, RunBadge } from "@/components/Badge";
+import { RunBadge } from "@/components/Badge";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
 import { Meter, utilColor } from "@/components/Meter";
 import { Alert, Button, EmptyState, Field, FormError, IconButton, Input, Kpi, KpiStrip, Ltr, PageSection, PageTitle, SectionCard, Select } from "@/components/primitives";
@@ -94,7 +94,7 @@ function AddParts({ onAdd }: { onAdd: (lines: FreeLine[]) => void }) {
           {list.map((p) => <option key={lineKey(p)} value={lineKey(p)}>{p.assy} · {p.part} · {p.mat} {p.thk} mm · {p.size} · {p.per_unit}/unit</option>)}
         </Select>
       </Field>
-      <Field label="Pieces" layout="stack" note={q === null ? "1 to 10,000" : undefined}>
+      <Field label="Pieces" layout="stack" note={q === null ? `1 to ${num(MAX_QTY)}` : undefined}>
         <Input type="number" min={1} value={pcs} onChange={(e) => setPcs(e.target.value)} className="w-20 tabnum" />
       </Field>
       <Button icon={Plus} disabled={!part || q === null} onClick={() => onAdd([partLine(part!, q!)])}>Add part</Button>
@@ -103,7 +103,7 @@ function AddParts({ onAdd }: { onAdd: (lines: FreeLine[]) => void }) {
 }
 
 function LinesGrid({ lines, onChange }: { lines: FreeLine[]; onChange: (l: FreeLine[]) => void }) {
-  // pieces typed by hand: the line becomes loose pieces (no longer whole units); a value that is not 1 to 10,000 goes back
+  // pieces typed by hand: the line becomes loose pieces (no longer whole units); a value that is not 1 to MAX_QTY goes back
   const set = (l: FreeLine, box: HTMLInputElement) => {
     const q = countValue(box.value);
     if (q === null) { box.value = String(l.qty); return; }
@@ -140,7 +140,7 @@ function JobsGrid({ jobs, shown, onOpen }: { jobs: FreeJob[]; shown: string | nu
     {
       key: "state", label: "State", start: true, value: (j) => j.state,
       render: (j) => j.state === "running"
-        ? <span className="inline-flex flex-wrap items-center gap-2"><Badge tone="info" icon={<Loader2 size={12} className="animate-spin" />}>Running</Badge><span className="text-xs text-muted tabnum">{[j.elapsed_s != null && durationText(j.elapsed_s * 1000), j.progress].filter(Boolean).join(" · ")}</span></span>
+        ? <span className="inline-flex flex-wrap items-center gap-2"><RunBadge status={j.state} /><span className="text-xs text-muted tabnum">{[j.elapsed_s != null && durationText(j.elapsed_s * 1000), j.progress].filter(Boolean).join(" · ")}</span></span>
         : <span className="inline-flex flex-wrap items-center gap-2"><RunBadge status={j.state} />{j.error && <span className="text-xs text-muted break-words">{j.error}</span>}{!!j.missing && <span className="text-xs text-warn-fg">{j.missing} line{j.missing > 1 ? "s" : ""} not nested</span>}</span>,
     },
     { key: "sheets", label: "Sheets", num: true, value: (j) => j.totals?.sheets ?? null },
@@ -152,18 +152,17 @@ function JobsGrid({ jobs, shown, onOpen }: { jobs: FreeJob[]; shown: string | nu
     emptyTitle="No free nesting yet" emptyHint="Add parts above and nest them." />;
 }
 
-const blockName = (b: FreeBlock) => `N${String(b.i).padStart(2, "0")} · ${b.material} ${b.thk} mm · ${b.size}`;
-const layoutOf = (base: string, l: FreeBlock["layouts"][number]) => ({
-  layout: l.layout, sheets: l.repeat, pieces: l.pieces, image: `${base}/${l.png}`, dxf: l.dxf ? `${base}/${l.dxf}` : null, dxf_check: l.check_pieces, dxf_check_text: l.check,
-});
+const blockNo = (b: FreeBlock) => `N${String(b.i).padStart(2, "0")}`;
+const blockName = (b: FreeBlock) => `${blockNo(b)} · ${b.material} ${b.thk} mm · ${b.size}`;
 
-function Result({ id }: { id: string }) {
+// memo: the jobs list is polled every 3 s while a nesting runs; the shown result does not change meanwhile
+const Result = memo(function Result({ id }: { id: string }) {
   const r = useApi(`free-result:${id}`, () => api.freeResult(id));
   const [shot, setShot] = useState<number | null>(null);
   const R = r.data;
   const shots: Shot[] = useMemo(() => (R ? R.blocks.flatMap((b) => b.layouts.map((l) => ({
-    src: `${R.base}/${l.png}`, title: blockName(b), layout: layoutOf(R.base, l), review: b.note || undefined,
-    label: `${b.material} ${b.thk} · ${b.size} · L${l.layout}`, caption: `${blockName(b)} — L${l.layout} ×${l.repeat} · ${l.pieces} pcs`,
+    src: l.image ?? "", title: blockName(b), layout: l, review: b.note || undefined,
+    label: `${b.material} ${b.thk} · ${b.size} · L${l.layout}`, caption: `${blockName(b)} — L${l.layout} ×${l.sheets} · ${l.pieces} pcs`,
   }))) : []), [R]);
   if (r.error) return <ErrorState title="Could not read this free nesting" detail={r.error} onRetry={r.reload} />;
   if (!R) return <TableSkeleton rows={4} cols={6} />;
@@ -194,11 +193,11 @@ function Result({ id }: { id: string }) {
       <ShotLightbox shots={shots} at={shot} onAt={setShot} />
     </PageSection>
   );
-}
+});
 
 function BlocksGrid({ R, onShot }: { R: FreeResult; onShot: (b: FreeBlock) => void }) {
   const cols: Col<FreeBlock>[] = [
-    { key: "i", label: "Block", value: (b) => b.i, render: (b) => <span className="font-semibold tabnum">N{String(b.i).padStart(2, "0")}</span>, pin: true },
+    { key: "i", label: "Block", value: (b) => b.i, render: (b) => <span className="font-semibold tabnum">{blockNo(b)}</span>, pin: true },
     { key: "material", label: "Material" },
     { key: "thk", label: "Thk mm", num: true },
     { key: "size", label: "Sheet", className: "code" },
@@ -211,7 +210,7 @@ function BlocksGrid({ R, onShot }: { R: FreeResult; onShot: (b: FreeBlock) => vo
     { key: "img", label: "Drawings", noFilter: true, value: (b) => b.layouts.length, render: (b) => <button type="button" className="btn btn-ghost btn-sm" onClick={() => onShot(b)}><ImageIcon size={13} aria-hidden />{b.layouts.length}</button> },
     {
       key: "dxf", label: "DXF", noFilter: true, value: (b) => b.layouts.filter((l) => l.dxf).length,
-      render: (b) => <span className="flex flex-wrap gap-1">{b.layouts.filter((l) => l.dxf).map((l) => <DxfLink key={l.layout} l={layoutOf(R.base, l)} label={`L${l.layout} ×${l.repeat}`} />)}</span>,
+      render: (b) => <span className="flex flex-wrap gap-1">{b.layouts.filter((l) => l.dxf).map((l) => <DxfLink key={l.layout} l={l} label={`L${l.layout} ×${l.sheets}`} />)}</span>,
     },
     { key: "note", label: "Note", start: true, render: (b) => (b.note ? <span className="text-xs text-warn-fg">{b.note}</span> : <span className="cell-dim">—</span>) },
   ];
@@ -220,7 +219,7 @@ function BlocksGrid({ R, onShot }: { R: FreeResult; onShot: (b: FreeBlock) => vo
 
 type PartRow = FreeBlock["parts"][number] & { blk: string };
 function PartsGrid({ R }: { R: FreeResult }) {
-  const rows: PartRow[] = R.blocks.flatMap((b) => b.parts.map((p) => ({ ...p, blk: `N${String(b.i).padStart(2, "0")}` })));
+  const rows: PartRow[] = useMemo(() => R.blocks.flatMap((b) => b.parts.map((p) => ({ ...p, blk: blockNo(b) }))), [R]);
   const cols: Col<PartRow>[] = [
     { key: "blk", label: "Block", className: "tabnum", pin: true },
     { key: "model", label: "Model", className: "code" },

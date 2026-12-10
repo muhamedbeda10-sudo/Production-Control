@@ -49,25 +49,35 @@ def _mm(v):
     return None if v != v else round(float(v), 1)
 
 
-def _same(r, line):
-    return all((abs(float(r[k]) - float(line[k])) < 1e-6) if k == 'thk' else str(r[k]) == str(line[k]) for k in KEY)
+def _key(r):
+    return tuple(round(float(r[k]), 3) if k == 'thk' else str(r[k]) for k in KEY)
 
 
 def rows_of(lines, U):
     """the nesting rows of the lines (each from its part's unit row, the pieces and sheets scaled) and the lines that are not
     a Bodor part of their model in today's library"""
     import pandas as pd
-    rows, missing = [], []
+    rows, missing, unit = [], [], {}
+    for r in U.to_dict('records'): unit.setdefault(_key(r), r)
     for ln in lines:
-        m = [r for r in U.to_dict('records') if _same(r, ln)]
-        if not m:
+        r = unit.get(_key(ln))
+        if r is None:
             missing.append(dict(ln, reason='not a Bodor part of this model in the library today')); continue
-        r = m[0]; q = int(ln['qty']); per = float(r['sheets']) / max(int(r['qty']), 1)
-        rows.append(dict(r, day=DAY, so='FREE', mo='FREE', machine=MACHINE, o=0, qty=q, units=int(ln.get('units') or 0),
+        q = int(ln['qty']); per = float(r['sheets']) / max(int(r['qty']), 1)
+        rows.append(dict(r, day=DAY, so='FREE', mo='FREE', machine=MACHINE, o=nesting_order(r['mat']), qty=q, units=int(ln.get('units') or 0),
                          sheets=max(0.01, round(per * q, 2)), pull_from=''))
     W = pd.DataFrame(rows)
     if len(W): W['rid'] = range(len(W))
     return W, missing
+
+
+def nesting_order(mat):
+    import nesting
+    return nesting.ORDER_M.get(mat, 9)                             # the build's material order (build_xlsx3, nest_preview)
+
+
+def _png(bk, k):
+    return f'nest_img/N{bk["i"]:02d}_L{k:02d}.png'
 
 
 def nest(job):
@@ -94,13 +104,13 @@ def nest(job):
         nesting.progress('drawings and DXF files')
         nesting.placements(blocks).to_csv(os.path.join(out, 'nest_placements.csv'), index=False, lineterminator='\n')
         nesting.summary(blocks).to_csv(os.path.join(out, 'nest_blocks.csv'), index=False, lineterminator='\n')
-        O = nesting.outlines()
-        for bk in blocks:
-            for k, (b, n) in enumerate(bk['lay'], 1):
-                nesting.draw(bk, k, b, n, os.path.join(img, f'N{bk["i"]:02d}_L{k:02d}.png'), O, DAY)
+    O = nesting.library().O if blocks else {}
+    for bk in blocks:
+        for k, (b, n) in enumerate(bk['lay'], 1):
+            nesting.draw(bk, k, b, n, os.path.join(out, _png(bk, k)), O, DAY)
     dxf = {}
     try:
-        for r in nest_dxf.write_all(blocks, os.path.join(out, 'nest_dxf'), nesting.outlines(), {DAY: DAY}) if blocks else []:
+        for r in nest_dxf.write_all(blocks, os.path.join(out, 'nest_dxf'), O, {DAY: DAY}) if blocks else []:
             dxf[(r['block'], int(r['layout']))] = r
     except Exception as e:                                         # the drawings and figures stand without the DXF files
         nest_dxf.write_error(os.path.join(out, 'nest_dxf'), nest_dxf.failed(e))
@@ -119,18 +129,19 @@ def _read(p):
 
 
 def result_block(bk, dxf):
-    """one block as the Free nesting screen shows it: figures, its parts and each layout's drawing and DXF file"""
+    """one block as the Free nesting screen shows it: figures, its parts and each layout as a plan's Nesting tab has it
+    (NestLayout: sheets = times the layout is cut; image and dxf relative to out/, core.free_nest.result adds the base)"""
     import collections
     got = collections.Counter(p.key for b in bk['bins'] for p in b.placed)
     R = bk['rows']
     lay = []
     for k, (b, n) in enumerate(bk['lay'], 1):
         x = dxf.get((bk['tab'], k)) or {}
-        lay.append(dict(layout=k, repeat=n, pieces=len(b.placed), png=f'nest_img/N{bk["i"]:02d}_L{k:02d}.png',
-                        dxf=f"nest_dxf/{x['file']}" if x else '', check=x.get('check', ''), check_pieces=int(x.get('check_pieces') or 0)))
-    return dict(block=bk['tab'], i=bk['i'], machine=bk['machine'], material=bk['mat'], thk=bk['thk'], size=bk['size'], sheets=len(bk['bins']),
+        lay.append(dict(layout=k, sheets=n, pieces=len(b.placed), image=_png(bk, k), dxf=f"nest_dxf/{x['file']}" if x else None,
+                        dxf_check=int(x.get('check_pieces') or 0), dxf_check_text=x.get('check', '')))
+    return dict(block=bk['tab'], i=bk['i'], material=bk['mat'], thk=bk['thk'], size=bk['size'], sheets=len(bk['bins']),
                 util_pct=round(bk['util'] * 100, 1), pieces=int(R.qty.sum()), placed=sum(got.values()), note=bk.get('engine_note') or '',
-                unplaced=len(bk['bad']), layouts=lay,
+                layouts=lay,
                 parts=[dict(no=int(r.no), model=r.model, assy=r.assy, part=r.part, L=_mm(r.L), W=_mm(r.W), qty=int(r.qty), placed=got[int(r.no)],
                             shape=r.src) for r in R.itertuples()])
 

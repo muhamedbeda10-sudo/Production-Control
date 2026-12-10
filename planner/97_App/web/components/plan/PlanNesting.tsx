@@ -28,7 +28,7 @@ export function PlanNesting({ path, run, onRun }: { path: string; /** The nestin
   const cur: NestDay | undefined = days.find((d) => d.day === day) ?? days[0];
   const shots: Shot[] = useMemo(() => (cur ? cur.blocks.flatMap((b) => b.layout_list.filter((l) => l.image).map((l) => ({
     src: l.image!, title: b.tab, layout: l, review: b.review ? b.review_text : undefined,
-    label: `${b.machine} · ${b.material} ${b.thk_mm} · L${l.image!.match(/_L(\d+)\./)?.[1] ?? ""}`,
+    label: `${b.machine} · ${b.material} ${b.thk_mm} · L${l.layout}`,
     caption: `${b.machine} · ${b.material} ${b.thk_mm} mm · ${b.sheet} — L${l.layout}${l.sheets ? ` ×${l.sheets}` : ""}${l.pieces ? ` · ${l.pieces} pcs` : ""}`,
   }))) : []), [cur]);
 

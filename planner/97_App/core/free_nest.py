@@ -12,9 +12,9 @@ PARTS_DIR = os.path.join(ROOT, '_parts')
 KEEP = 20                       # jobs kept on disk, newest first
 MAX_LINES, MAX_QTY, MAX_UNITS = 400, 10000, 1000
 PARTS_TIMEOUT_S, JOB_TIMEOUT_S = 120, 3 * 3600
-ASSYS = ('TN', 'TC', 'CF', 'CB')
+ASSYS = tuple(runner.ASSY)
 _JOB = dict(id=None, proc=None, started=None)
-_LOCK = threading.Lock()
+_DONE = {}                      # (id, mtime of its result / log) -> the list's row of a finished job (it never changes)
 _PARTS = {}                     # (model, library stamp) -> parts: the plan's rows of one unit do not change between two library edits
 _PARTS_LOCK = threading.Lock()  # one reading at a time (requests come on the server's threads)
 BUSY = dict(run='a plan is being built', sim='a what-if runs', compare='a method comparison runs', redraw='sheets are being redrawn',
@@ -50,8 +50,10 @@ def parts(cfg, model):
     model = str(model or '').strip()
     if model not in model_ids(cfg): raise ValueError(f'{model or "(no model)"} is not a model of the library')
     key = (model, _stamp(cfg))
+    if key in _PARTS: return dict(model=model, parts=_PARTS[key])
     with _PARTS_LOCK:
         if key not in _PARTS:
+            for k in [k for k in _PARTS if k[1] != key[1]]: del _PARTS[k]       # read before the last library edit
             os.makedirs(PARTS_DIR, exist_ok=True)
             tmp = tempfile.mkdtemp(dir=PARTS_DIR); work = os.path.join(tmp, 'work')
             try:
@@ -105,13 +107,13 @@ def start(cfg, lines, method=None):
     anything else (a plan build, a what-if, ...): the server has 2 cores."""
     method = runner.nest_method_value(method)
     lines = lines_value(lines)
-    with runner._LOCK, _LOCK:                    # runner.start checks a running free nesting under the same lock
+    with runner._LOCK:                           # runner.start checks a running free nesting under the same lock
         if running(): raise RuntimeError('A free nesting is running; wait until it finishes')
         now = runner.busy()
         held = [why for k, why in BUSY.items() if now.get(k)]
         if held: raise RuntimeError(f'The planner is busy ({held[0]}); free nesting waits until it finishes')
-        jid = 'F' + dt.datetime.now().strftime('%Y%m%d-%H%M%S')
-        while os.path.exists(os.path.join(ROOT, jid)): jid = jid[:16] + f'-{int(jid[17:] or 1) + 1}'
+        jid = base = 'F' + dt.datetime.now().strftime('%Y%m%d-%H%M%S'); n = 2
+        while os.path.exists(os.path.join(ROOT, jid)): jid = f'{base}-{n}'; n += 1
         folder = os.path.join(ROOT, jid)
         os.makedirs(folder)
         with open(os.path.join(folder, 'job.json'), 'w', encoding='utf-8', newline='\n') as f:
@@ -158,13 +160,26 @@ def _folder(jid):
     return jid, f
 
 
+def _tail(p, n=15000):
+    """the last n bytes of a log (it grows through a run of hours)"""
+    if not os.path.exists(p): return ''
+    with open(p, 'rb') as f:
+        f.seek(max(0, os.path.getsize(p) - n))
+        return f.read().decode('utf-8', errors='replace')
+
+
+def _mtime(p):
+    return os.path.getmtime(p) if os.path.exists(p) else 0
+
+
 def _job(jid, f):
-    """one job as the list shows it: state running / done / failed, its lines, what it gave"""
-    J = json.load(open(os.path.join(f, 'job.json'), encoding='utf-8'))
-    res = os.path.join(f, 'out', 'result.json')
+    """one job as the list shows it: state running / done / failed, its lines, what it gave. A finished job is read once."""
+    res, lg = os.path.join(f, 'out', 'result.json'), os.path.join(f, 'job.log')
     live = jid == _JOB['id'] and running()
-    lg = os.path.join(f, 'job.log')
-    log = open(lg, encoding='utf-8', errors='replace').read()[-15000:] if os.path.exists(lg) else ''
+    key = (jid, _mtime(res), _mtime(lg))
+    if not live and key in _DONE: return _DONE[key]
+    J = json.load(open(os.path.join(f, 'job.json'), encoding='utf-8'))
+    log = _tail(lg)
     out = dict(id=jid, created=J.get('created'), method=J['method'], lines=len(J['lines']), pieces=sum(int(x['qty']) for x in J['lines']),
                models=sorted({x['model'] for x in J['lines']}), state='running' if live else 'done' if os.path.exists(res) else 'failed')
     if live:
@@ -174,6 +189,9 @@ def _job(jid, f):
         out.update(totals=R.get('totals'), seconds=R.get('seconds'), missing=len(R.get('missing') or []))
     else:
         out['error'] = ' | '.join(x.strip() for x in log.splitlines()[-4:] if x.strip())[-400:] or 'it stopped before it began'
+    if not live:
+        for k in [k for k in _DONE if k[0] == jid]: del _DONE[k]
+        _DONE[key] = out
     return out
 
 
@@ -195,6 +213,10 @@ def result(cfg, jid):
     R = json.load(open(p, encoding='utf-8'))
     base = os.path.relpath(os.path.join(f, 'out'), cfg['library_root']).replace(os.sep, '/')
     zp = os.path.join(f, 'out', 'nest_dxf', 'ALL_DXF.zip')
+    for b in R['blocks']:
+        for l in b['layouts']:
+            l['image'] = f"{base}/{l['image']}"
+            if l['dxf']: l['dxf'] = f"{base}/{l['dxf']}"
     R.update(id=jid, base=base, all_dxf=f'{base}/nest_dxf/ALL_DXF.zip' if os.path.exists(zp) else '',
              lines=json.load(open(os.path.join(f, 'job.json'), encoding='utf-8'))['lines'])
     return R
