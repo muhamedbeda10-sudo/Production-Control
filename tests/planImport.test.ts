@@ -15,6 +15,7 @@ const h = vi.hoisted(() => {
       $transaction: fn(),
       plan: { findMany: fn() },
       importFile: { findMany: fn(), create: fn(), update: fn() },
+      featureFlag: { findMany: fn() },
     },
     me: fn(),
     aiStatus: fn(),
@@ -76,13 +77,13 @@ beforeEach(() => {
   h.importWeeklyPlan.mockResolvedValue({ ok: true, preview: true, planNo: 29, orderCount: 1, scheduleCount: 0 });
   h.prisma.importFile.findMany.mockResolvedValue([]);
   h.prisma.importFile.create.mockResolvedValue({ id: 9 });
-  // the AI's read is off unless the server turns it on (lib/server/aiImports.ts)
-  vi.stubEnv("AI_IMPORTS", "1");
+  // the AI's read is off unless its flag is on (lib/server/aiImports.ts, ADR 0029)
+  h.prisma.featureFlag.findMany.mockResolvedValue([{ key: "aiImports", state: "all", userIds: [] }]);
 });
 
 describe("the AI read (route)", () => {
   it("reads nothing while the AI's imports are off — the import is by hand", async () => {
-    vi.stubEnv("AI_IMPORTS", "");
+    h.prisma.featureFlag.findMany.mockResolvedValue([{ key: "aiImports", state: "off", userIds: [] }]);
     const res = await POST(request());
     expect(res.status).toBe(403);
     expect((await res.json()).error).toMatch(/turned off/);

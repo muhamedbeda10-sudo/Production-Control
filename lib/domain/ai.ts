@@ -286,7 +286,7 @@ export const AI_PRIVATE_TABLES = [
   "AiInboxItem", "PushSubscription", "PushKeys", "AiFile",
   "AppEvent", "AiFeedback",
   "MaterialImport", "MaterialRevision", "AuditLog",
-  "MtrSyncRun",
+  "MtrSyncRun", "FeatureFlag",
 ] as const;
 export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
 

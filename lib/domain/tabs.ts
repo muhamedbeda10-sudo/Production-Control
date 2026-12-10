@@ -160,6 +160,7 @@ export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?:
 const OTHER_SCREENS: readonly [string, string][] = [
   ["/admin/users", "Users & Permissions"],
   ["/admin/ai", "AI assistant settings"],
+  ["/admin/flags", "Feature flags"],
   ["/admin", "Admin"],
   ["/ai", "AI assistant"],
   ["/inbox", "Inbox"],

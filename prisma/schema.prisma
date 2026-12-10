@@ -347,12 +347,6 @@ model Settings {
   capacityPerItem Int @default(27)
   dailyTarget     Int @default(27)
 
-  // Master switch for planning work onto MACHINES: the machine board and the
-  // Machine column on the worklists, the machine sheets, and the Floor view.
-  // OFF until the plant plans by machine — the assignments already made stay
-  // saved and come back when it is turned on.
-  machinePlanning Boolean @default(false)
-
   // The plant's two shifts and the overtime the "+OT" button adds, in hours.
   // Editable: a roster changes (Ramadan, a second shift starting), and every
   // man-hour the app counts — the shift log, a machine's crew, the day's
@@ -1704,4 +1698,18 @@ model MtrSyncRun {
   details            Json? // { added: [key], changed: [{ rowNo, key, cols }], gone: [{ rowNo, key, cells }], revived: [{ rowNo, key, was, cols }], held: [{ row, key, why }], ahead: [{ row, key, date, why }] (taken now, dated after today, within today + 7), corrected / skipped: [{ row, mtr, text, used, why }] }, 50 of each at most
 
   @@index([at])
+}
+
+// A feature flag (ADR 0029, lib/domain/flags.ts): a part of the app turned on for the owner, for chosen accounts
+// or for everyone without a deploy, and the lasting switches the server's environment used to hold (aiImports).
+// Only registered keys are shown and read; no row = off. Audited (Change history). Private to the assistant.
+model FeatureFlag {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  state     String   @default("off") // off | owner | users | all
+  // the accounts it is on for when state = users (the owner always is)
+  userIds   Int[]    @default([])
+  note      String   @default("")
+  updatedBy String?
+  updatedAt DateTime @updatedAt
 }

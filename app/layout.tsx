@@ -14,6 +14,9 @@ import { UpdateNotice } from "@/components/UpdateNotice";
 import { AccessRefresh } from "@/components/AccessRefresh";
 import { TabAccessProvider } from "@/components/TabAccess";
 import { LineProvider } from "@/components/LineContext";
+import { FlagsProvider } from "@/components/FlagsContext";
+import { flagsFor } from "@/lib/server/flags";
+import { resolveFlags } from "@/lib/domain/flags";
 import { getCurrentUser, hiddenTabsOf, userPerms } from "@/lib/server/auth";
 import { accessStamp } from "@/lib/domain/permissions";
 import { getUserPrefsByPrefix } from "@/lib/server/userPrefs";
@@ -60,12 +63,13 @@ export default async function RootLayout({
   // the keyed tabs hidden from whom lacks their key too
   const hiddenTabs = hiddenTabsOf(user);
   // every read the bar needs, at once
-  const [ai, inbox, tableOrders] = user
+  const [ai, inbox, tableOrders, flags] = user
     ? await Promise.all([
         aiVisibleFor(user), inboxState(user.id),
         getUserPrefsByPrefix(user.id, TABLE_ORDER_PREFIX, MAX_TABLE_ORDERS),
+        flagsFor(user),
       ])
-    : [false, { ...NO_INBOX_HEAD, any: false }, []];
+    : [false, { ...NO_INBOX_HEAD, any: false }, [], resolveFlags([], null)];
 
   return (
     <html lang="en" dir="ltr" className={`${inter.variable} h-full ${user ? "has-side has-bottom" : ""}`} suppressHydrationWarning>
@@ -85,6 +89,7 @@ export default async function RootLayout({
         {user && <AiSplash />}
         <LineProvider line={line}>
         <TabAccessProvider hidden={[...hiddenTabs]}>
+        <FlagsProvider flags={flags}>
         <AiPanelProvider config={{ ai, isOwner: !!user?.isOwner }}>
         <InboxPanelProvider>
         {user && (
@@ -109,6 +114,7 @@ export default async function RootLayout({
         </main>
         </InboxPanelProvider>
         </AiPanelProvider>
+        </FlagsProvider>
         </TabAccessProvider>
         </LineProvider>
       </body>

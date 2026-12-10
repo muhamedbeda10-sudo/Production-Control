@@ -33,15 +33,15 @@ export const dynamic = "force-dynamic";
  *  and attendance read by the AI, checked, then recorded into the tracking engine's inputs, the one count every number
  *  here comes from — for whom records papers; "Plan orders" (D219, D220, #243) — a monthly plan file (TX; LV panels; meter boxes) or one
  *  order by hand, reviewed then confirmed into the plan list — for whom imports that plan. The report's Excel file is on the Dashboard only (Beda 09-12 17:23). */
-function barToolsFor(user: User | null, line: "TR" | "LV") {
+async function barToolsFor(user: User | null, line: "TR" | "LV") {
   if (!user) return null;
-  const record = hasPerm(user, INTAKE_PERM), ai = aiImportsOn() && !!apiKeyOf();
+  const record = hasPerm(user, INTAKE_PERM), filesOn = record && (await aiImportsOn(user)), ai = filesOn && !!apiKeyOf();
   // the plans this line's tracker brings in: the transformers'; the LV panels' and the meter boxes' (#243)
   const plans = (line === "TR" ? (["TX"] as const) : (["LV", "MB"] as const)).filter((k) => hasPerm(user, planPermKey(k)));
   if (!record && !plans.length) return null;
   return (
     <>
-      {record && <ReportIntake enabled={ai} offReason={!aiImportsOn() ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} />}
+      {record && <ReportIntake enabled={ai} offReason={!filesOn ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} />}
       {plans.length > 0 && <PlanUpload plans={plans} />}
     </>
   );
@@ -122,7 +122,7 @@ export default async function TrackerPage({
           seeCloseout={sees.closeout}
           prefs={lvPrefs}
           // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here
-          barTools={barToolsFor(user, "LV")}
+          barTools={await barToolsFor(user, "LV")}
           head={<>
             <PageHead title="Plan Tracker" sub="One row per panel or meter box order, every stage" />
           </>}
@@ -184,7 +184,7 @@ export default async function TrackerPage({
         closeoutLog={canSeePath(hidden, "/closeout")}
         seeDelivered={sees.delivered}
         seeMaterial={sees.material}
-        barTools={barToolsFor(user, "TR")}
+        barTools={await barToolsFor(user, "TR")}
         // Delivered / Finished go by the MTR (audit LOG-6); the shot blasting no order could take (LOG-7)
         mtrTo={eng?.mtrTo ?? null}
         papersTo={eng?.papersTo ?? null}
