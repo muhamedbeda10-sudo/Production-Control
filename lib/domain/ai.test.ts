@@ -290,7 +290,7 @@ describe("hidden screens close their tables to the assistant", () => {
   });
   it("closes the Closing page's rows and notes with its screen", () => {
     const blocked = blockedTablesFor(new Set(["closeout"]));
-    expect(blocked).toEqual(["CloseoutEntry", "CloseoutNote"]);
+    expect(blocked).toEqual(["CloseoutEntry", "CloseoutNote", "ClosingCutover", "ClosingCutoverRun"]);
     expect(blockedTableIn(`SELECT count(*) FROM "CloseoutEntry"`, blocked)).toBe("CloseoutEntry");
     expect(blockedTableIn(`SELECT * FROM "CloseoutNote" n`, blocked)).toBe("CloseoutNote");
     expect(blockedTableIn(`SELECT * FROM "CapItem"`, blocked)).toBeNull();
