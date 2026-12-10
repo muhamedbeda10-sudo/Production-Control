@@ -8,7 +8,8 @@ import { ACCESS_AREAS, AREA_PERM_KEYS, accessItemHint, areaCount, rightsHeld, un
 import { createUser, updateUserPerms, setUserActive, resetUserPassword, deleteUser } from "./actions";
 import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
-import { ActionNote, useAction } from "@/components/FormAction";
+import { useAction } from "@/components/FormAction";
+import { ActionNote } from "@/components/ActionNote";
 import { IconButton, Input, Select } from "@/components/primitives";
 import { SheetButton, TableFrame, useSheet } from "@/components/DataTable";
 import { useConfirm } from "@/components/dialogs";

@@ -5,7 +5,7 @@
 3. Never return `null` for "refused"; never throw to the client.
 4. One sentence for the person, the full error to the server log; fixed texts for auth (`NOT_SIGNED_IN`), forbidden, stale, conflict (`SAVE_UNCONFIRMED` in `components/ui.tsx`); the codes: `auth`, `forbidden`, `invalid`, `stale`, `conflict`, `error`.
 5. The driver's or Prisma's own words and the database host never reach a screen.
-6. The UI shows an action's refusal with `<FormError>` (`components/primitives.tsx`, `role="alert"`); a field the refusal names gets `aria-invalid` (`fieldError`, `lib/domain/result.ts`). A form's save runs through `useAction` and shows what it left with `ActionNote` (`components/FormAction.tsx`): a success as a note, a refusal as the `FormError`.
+6. The UI shows an action's refusal with `<FormError>` (`components/primitives.tsx`, `role="alert"`); a field the refusal names gets `aria-invalid` (`fieldError`, `lib/domain/result.ts`). A form's save runs through `useAction` (`components/FormAction.tsx`) and shows what it left with `ActionNote` (`components/ActionNote.tsx`): a success as a note, a refusal as the `FormError`.
 7. A field a form may leave out (an unticked box, a section the form has not) is read with `z.preprocess` (`formText`, `formList`, `formTick` in `lib/schemas/common.ts`), never `z.unknown().transform`: zod refuses a missing key before a transform runs.
 
 ## Enforced by
