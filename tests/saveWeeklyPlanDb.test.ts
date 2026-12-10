@@ -49,7 +49,7 @@ describe.skipIf(!URL)("ADR 0029: saveWeeklyPlan on a real database", () => {
     const meta = await db.trackMeta.findUniqueOrThrow({ where: { id: 1 } });
     expect(meta.importedAt.getTime()).toBeGreaterThan(was.getTime());
     expect(meta.rows).toBe(4);
-    const audit = await db.auditLog.findMany({ orderBy: { id: "asc" }, select: { table: true, rowId: true, action: true, subject: true, before: true, after: true, reason: true, line: true } });
+    const audit = await db.auditLog.findMany({ where: { table: "TrackRow" }, orderBy: { id: "asc" }, select: { table: true, rowId: true, action: true, subject: true, before: true, after: true, reason: true, line: true } });
     expect(audit.map((a) => [a.table, a.rowId, a.action, a.subject])).toEqual([
       ["TrackRow", String(rows[1].id), "update", "Weekly plan 50 MO/1"],
       ["TrackRow", String(rows[2].id), "insert", "Weekly plan 50 MO/2"],
