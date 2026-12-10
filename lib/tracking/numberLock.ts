@@ -53,7 +53,8 @@ export function hashResult(out: Record<string, unknown>): Record<string, string>
 }
 
 /** Take the lock of an inputs set: every recorded day x the three shifts, plus the stored day and shift as given. */
-export function takeLock(inp: TrackInputs): NumberLock {
+export function takeLock(inp: TrackInputs, eng: typeof ENG = ENG): NumberLock {
+  const ENG = eng;
   const days = ENG.logDays(inp, undefined, 1e9);
   const runs: NumberLock["runs"] = {};
   runs[`as-given|${inp.rd}|${inp.shift}`] = hashResult(ENG.computeAll(inp));

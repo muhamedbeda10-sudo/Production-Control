@@ -16,7 +16,9 @@ COPY . .
 ARG APP_VERSION=""
 ENV APP_VERSION=$APP_VERSION
 # the build does not touch the database: migrations run when the container starts
-RUN npm ci && npx prisma generate && npx next build && npm prune --omit=dev --ignore-scripts
+RUN npm ci && npx prisma generate && npx next build \
+  && npx esbuild scripts/tracking-number-lock.ts --bundle --platform=node --format=esm --target=node22 --outfile=scripts/dist/tracking-number-lock.mjs \
+  && npm prune --omit=dev --ignore-scripts
 
 FROM node:22-bookworm-slim
 WORKDIR /app
