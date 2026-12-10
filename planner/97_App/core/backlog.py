@@ -99,10 +99,15 @@ def workshop_units(folder):
     return scheduled_before(folder, dt.date.max - dt.timedelta(days=400), dt.date.today())
 
 
+def is_accepted(conn, plan_id):
+    """the plan's units are recorded as open demand (it was accepted)"""
+    return conn.execute('SELECT 1 FROM open_demand WHERE plan_id=? LIMIT 1', (plan_id,)).fetchone() is not None
+
+
 def record_plan(conn, plan_id, folder, source_plan='', note=''):
     """the plan's units as open demand, waiting for the actual cuts (call once the build passed release). Re-recording
     the same plan is refused."""
-    if conn.execute('SELECT 1 FROM open_demand WHERE plan_id=? LIMIT 1', (plan_id,)).fetchone():
+    if is_accepted(conn, plan_id):
         raise RuntimeError(f'Plan {plan_id} is already accepted')
     rows = plan_rows(folder); ts = _now()
     with Tx(conn):
@@ -294,39 +299,82 @@ def summary(conn):
                 pending=pending_actuals(conn))
 
 
-def write_csv(rows, path):
-    """the merged demand in demand_all.csv layout (what the engine reads)"""
-    cols = ['model', 'so', 'mo', 'assy', 'open_units', 'source', 'due', 'kind']
+DEMAND_COLS = ['model', 'so', 'mo', 'assy', 'open_units', 'source', 'due', 'kind']
+PIECE_COLS = ['model', 'so', 'mo', 'assy', 'part_id', 'qty_cut_ahead', 'source_plan']
+
+
+def write_csv(rows, path, cols=DEMAND_COLS):
+    """rows as a CSV (default: the merged demand in demand_all.csv layout, what the engine reads)"""
     with open(path, 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction='ignore'); w.writeheader(); w.writerows(rows)
 
 
-def write_input(conn, folder, exclude_plan=None):
-    """before a build: the open backlog as backlog_in.csv in the plan folder (demand_all layout, kind 'backlog <plan>').
-    The engine adds the rows whose SO/MO/assembly the workbook does not list (TN+TC as a pair). Refused while an
+def input_rows(conn, exclude_plan=None):
+    """the backlog a build reads now -> (rows of backlog_in.csv, rows of backlog_pieces_in.csv). Refused while an
     accepted plan waits for its actual cuts (its open units are not known yet)."""
     wait = pending_actuals(conn, exclude_plan)
     if wait:
-        raise PendingActuals('Enter the actual cuts of the accepted plan' + ('s ' if len(wait) > 1 else ' ') +
+        raise PendingActuals([w['plan_id'] for w in wait], 'Enter the actual cuts of the accepted plan' + ('s ' if len(wait) > 1 else ' ') +
                              ', '.join(w['plan_id'] for w in wait) + ' first (Plans -> the plan -> Actual cuts): its open units are the '
                              "next plan's backlog")
     ob = open_rows(conn, exclude_plan)
     rows = [dict(model=b['model'], so=b['so'], mo=b['mo'], assy=b['assy'], open_units=b['open_units'], source='backlog',
                  due=b['due'] or '', kind=f'backlog {b["plan_id"]}') for b in ob + done_rows(conn, exclude_plan)]
-    write_csv(rows, os.path.join(folder, 'backlog_in.csv'))
     # pieces already cut ahead for those units: the engine subtracts them (engine thread 03-12)
     keys = {(b['plan_id'], b['model'], b['so'], b['mo'], b['assy']) for b in ob}
     pcs = [dict(model=r['model'], so=r['so'], mo=r['mo'], assy=r['assy'], part_id=r['part_id'], qty_cut_ahead=r['qty_cut_ahead'],
                 source_plan=r['plan_id'])
            for r in conn.execute('SELECT * FROM open_demand_pieces WHERE qty_cut_ahead>0 ORDER BY plan_id, model, so, mo, assy, part_id')
            if (r['plan_id'], r['model'], r['so'], r['mo'], r['assy']) in keys]
-    with open(os.path.join(folder, 'backlog_pieces_in.csv'), 'w', newline='', encoding='utf-8') as f:
-        w = csv.DictWriter(f, fieldnames=['model', 'so', 'mo', 'assy', 'part_id', 'qty_cut_ahead', 'source_plan']); w.writeheader(); w.writerows(pcs)
+    return rows, pcs
+
+
+def write_input(conn, folder, exclude_plan=None):
+    """before a build: the open backlog as backlog_in.csv in the plan folder (demand_all layout, kind 'backlog <plan>')
+    and the pieces cut ahead for it as backlog_pieces_in.csv. The engine adds the rows whose SO/MO/assembly the workbook
+    does not list (TN+TC as a pair)."""
+    rows, pcs = input_rows(conn, exclude_plan)
+    write_csv(rows, os.path.join(folder, 'backlog_in.csv'))
+    write_csv(pcs, os.path.join(folder, 'backlog_pieces_in.csv'), PIECE_COLS)
     return len(rows)
 
 
+def _same_rows(have, now, cols, nums):
+    """the rows of a backlog file and the backlog now, compared as text (numbers as whole numbers), order ignored"""
+    def norm(r):
+        return tuple(str(int(float(r.get(c) or 0))) if c in nums else str(r.get(c) if r.get(c) is not None else '').strip() for c in cols)
+    return sorted(map(norm, have)) == sorted(map(norm, now))
+
+
+def accept_refusal(conn, plan_id, folder, week=None):
+    """PLN-1 (review 10-12): why accepting this plan would plan parts twice or leave some out, else None.
+    - another accepted plan of the same week = the same source_plan (demand file / week sheet; given only when the week
+      sheet is known: a demand file without one may keep its name every week): its units are open demand already;
+    - the backlog changed since the build (backlog_in.csv / backlog_pieces_in.csv differ from the backlog now): another plan
+      was accepted, or actual cuts came in, after this plan read it."""
+    if week:
+        other = conn.execute('SELECT DISTINCT plan_id FROM open_demand WHERE source_plan=? AND plan_id!=? ORDER BY plan_id',
+                             (week, plan_id)).fetchall()
+        if other:
+            return (f'Plan {", ".join(r[0] for r in other)} of the same week plan ({week}) is already accepted: '
+                    'accepting this one too would plan the same parts twice')
+    rebuild = ('build the plan again from New plan, so it plans from the backlog as it is now (no part planned twice or left out); '
+               'Generate nesting on the old preview reuses its old backlog')
+    if not os.path.exists(os.path.join(folder, 'backlog_in.csv')):
+        return 'This plan has no record of the backlog it was built from: ' + rebuild
+    try:
+        rows, pcs = input_rows(conn, plan_id)
+    except PendingActuals as e:
+        return f'Plan {", ".join(e.plans)} was accepted after this plan read the backlog, so the backlog changed: ' + rebuild
+    same = (_same_rows(read_csv(os.path.join(folder, 'backlog_in.csv'))[1], rows, DEMAND_COLS, ('open_units',)) and
+            _same_rows(read_csv(os.path.join(folder, 'backlog_pieces_in.csv'))[1], pcs, PIECE_COLS, ('qty_cut_ahead',)))
+    return None if same else 'The backlog changed since this plan was built (a plan was accepted or actual cuts came in): ' + rebuild
+
+
 class PendingActuals(ValueError):
-    pass
+    """plans = the accepted plans still waiting for their actual cuts"""
+    def __init__(self, plans, msg):
+        super().__init__(msg); self.plans = plans
 
 
 def conflicts(folder):
@@ -372,28 +420,32 @@ def record_pieces(conn, plan_id, folder):
     return n
 
 
-def after_release(conn, plan_id, folder, source_plan=''):
+def after_release(conn, plan_id, folder, source_plan='', check=False, week=None):
     """a build passed release: record its units, then settle the backlog it saw. A backlog row the plan lists as
-    kind 'backlog <plan>' -> carried; one its workbook lists itself -> closed ('workbook')."""
+    kind 'backlog <plan>' -> carried; one its workbook lists itself -> closed ('workbook'). check (the app's accept) =
+    refuse what accept_refusal(week) names (ValueError), read in the same write transaction as the record.
+    ONE transaction (audit 03-12: a data error after record_plan left the plan recorded and the old backlog changed, and
+    the retry was refused as "already recorded"): everything or nothing, so a retry after a fix works."""
     used = {}
-    _, rows = read_csv(os.path.join(folder, 'demand_all.csv'))
-    for r in rows:
+    for r in read_csv(os.path.join(folder, 'demand_all.csv'))[1]:
         used.setdefault(_key(r), set()).add(r.get('kind') or '')
     pairs = {k[:3] for k in used if k[3] in ('TN', 'TC')}
     conf = _conflict_keys(folder)
-    carried, listed, held = [], [], []
-    for b in open_rows(conn, exclude_plan=plan_id):
-        k = (b['model'], b['so'], b['mo'], b['assy']); pk = (b['plan_id'],) + k
-        if f'backlog {b["plan_id"]}' in used.get(k, ()):
-            carried.append(pk)
-        elif pk in conf or k in conf:
-            held.append(pk)               # workbook and backlog disagree: stays open until Beda chooses (resolve())
-        elif k in used or (k[3] in ('TN', 'TC') and k[:3] in pairs):
-            listed.append(pk)
-    # ONE transaction (audit 03-12: a data error after record_plan left the plan recorded and the old backlog changed,
-    # and the retry was refused as "already recorded"): everything or nothing, so a retry after a fix works
     with Tx(conn):
-        n = record_plan(conn, plan_id, folder, source_plan)
+        if check and not is_accepted(conn, plan_id):
+            why = accept_refusal(conn, plan_id, folder, week)
+            if why:
+                raise ValueError(why)
+        carried, listed, held = [], [], []
+        for b in open_rows(conn, exclude_plan=plan_id):
+            k = (b['model'], b['so'], b['mo'], b['assy']); pk = (b['plan_id'],) + k
+            if f'backlog {b["plan_id"]}' in used.get(k, ()):
+                carried.append(pk)
+            elif pk in conf or k in conf:
+                held.append(pk)               # workbook and backlog disagree: stays open until Beda chooses (resolve())
+            elif k in used or (k[3] in ('TN', 'TC') and k[:3] in pairs):
+                listed.append(pk)
+        n = record_plan(conn, plan_id, folder, source_plan)     # an accepted plan again: RuntimeError
         carry(conn, plan_id, carried, listed)
         if held:
             ts = _now()

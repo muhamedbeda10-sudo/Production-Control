@@ -87,14 +87,14 @@ function DailyPanel({ data }: { data: CapacityData }) {
       <SectionCard icon={ListOrdered} title="The day's mix" description="Each item's daily target (set on Setup). Change a figure and press Work it out.">
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Transformers' kVA" hint="The kVA the transformers' times are taken at — by default the kVA most open orders are">
-            <input className="w-24 px-2 py-1 text-sm" inputMode="decimal" value={kva} onChange={(e) => setKva(e.target.value)} aria-label="Transformers' kVA" />
+            <input type="text" className="w-24 px-2 py-1 text-sm" inputMode="decimal" value={kva} onChange={(e) => setKva(e.target.value)} aria-label="Transformers' kVA" />
           </Field>
           {lines.map((l) => (
             <fieldset key={l} className="flex flex-wrap items-end gap-2 min-w-0">
               <legend className="text-[11px] font-bold text-muted uppercase tracking-wide">{lineName(l)}</legend>
               {mix.map((m, i) => m.line !== l ? null : (
                 <Field key={`${m.line}-${m.code}`} label={m.code}>
-                  <input className="w-16 px-2 py-1 text-sm" inputMode="decimal" value={typed[i]} aria-label={`${m.code} a day`}
+                  <input type="text" className="w-16 px-2 py-1 text-sm" inputMode="decimal" value={typed[i]} aria-label={`${m.code} a day`}
                     onChange={(e) => setTyped(typed.map((x, j) => (j === i ? e.target.value : x)))} />
                 </Field>
               ))}

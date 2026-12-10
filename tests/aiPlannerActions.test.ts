@@ -86,14 +86,17 @@ describe("propose_accept_plan", () => {
   let plan: Record<string, unknown>;
   let accepted = false;
   let nesting = "yes";
+  let refusal: string | null = null;
   beforeEach(() => {
     accepted = false;
     nesting = "yes";
+    refusal = null;
     plan = { name: "Cutting_Plan_TX_W49.xlsx", path, mtime: 1_700_000_000, app_run: true, check: { passed: 12, total: 12, verdict: "RELEASE OK" } };
     answer = (c) => {
       if (c.url === "/api/plans") return [plan];
       if (c.url === "/api/run/status") return { running: false, runs: [{ run_id: "R1", excel: path, nesting }] };
       if (c.url.startsWith("/api/plan/actuals")) return { accepted, rows: accepted ? [{}] : [] };
+      if (c.url.startsWith("/api/plan/accept_check")) return { ok: !refusal, reason: refusal };
       if (c.url === "/api/plan/accept") return { recorded: 48, carried: 3, workbook: 0, conflicts: 1, pieces: 900 };
       throw new Error(c.url);
     };
@@ -116,6 +119,12 @@ describe("propose_accept_plan", () => {
     accepted = true;
     expect(await accept.prepare({ path }, ctx)).toBe("This plan is already accepted.");
     expect(await accept.prepare({ path: "90_Plans/none.xlsx" }, ctx)).toMatch(/no built plan/);
+  });
+  it("is not offered, and goes out of date, when the planner would refuse it (PLN-1: same week accepted, backlog changed)", async () => {
+    const p = (await accept.prepare({ path }, ctx)) as Proposal;
+    refusal = "Plan R0 of the same week plan (W49.xlsx / WEEK-49) is already accepted: accepting this one too would plan the same parts twice";
+    expect(await accept.prepare({ path }, ctx)).toBe(`It cannot be accepted now: ${refusal}`);
+    expect(await accept.recheck({ path }, p.snapshot)).toBe(refusal);
   });
   it("is out of date once the plan was built again, and approved accepts it", async () => {
     const p = (await accept.prepare({ path }, ctx)) as Proposal;

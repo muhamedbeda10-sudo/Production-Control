@@ -5,7 +5,7 @@ import { guardTab } from "@/lib/server/auth";
 import { reportFor } from "@/lib/server/tracking";
 import { ENG } from "@/lib/tracking/engine";
 import { SHIFTS, isoOf } from "@/lib/tracking/days";
-import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, type DashLine } from "@/lib/tracking/dashboard";
+import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, delayedCount, type DashLine } from "@/lib/tracking/dashboard";
 import { lastMtrDay, monthName } from "@/lib/tracking/oldTracker";
 import { MtrNote } from "@/components/MtrNote";
 import { traceHref } from "@/lib/domain/links";
@@ -61,6 +61,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const months = dashMonths(rep.out, ENG.monthsSort as (l: string[]) => string[]);
   const month = sp.month && months.includes(sp.month) ? sp.month : null;
   const v = dashView(rep.out, month);
+  const delayed = delayedCount(v); // the tiles' figure: the list below shows the oldest DASH_DEL of them (#274)
   const day = rep.rd !== null ? isoOf(rep.rd) : "";
   const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayText(d) }));
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayText(rep.rd) });
@@ -201,7 +202,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
       </Section>
 
-      <Section title={`Delayed MOs · ${v.delayed.length}`} sub={`${scope} · oldest due first · tap an MO for its trace`}>
+      <Section title={`Delayed MOs · ${fmt(delayed)}`} sub={`${scope} · ${delayed > v.delayed.length ? `the ${v.delayed.length} oldest listed` : "oldest due first"} · tap an MO for its trace`}>
         {v.delayed.length === 0 ? <div className="rounded-lg border p-4 text-center text-muted">No delayed MOs.</div> : (
           <Table head={["MO", "SOI", "Line", "Planned", "Done", "Left", "Due", "Days late", "Achieved", "Why late", "Still open"]}>
             {v.delayed.map((d, i) => {
