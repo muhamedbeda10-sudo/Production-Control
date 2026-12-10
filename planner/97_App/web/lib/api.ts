@@ -78,6 +78,8 @@ export type Nesting =
   | {
       available: true; plan: string; source: string; files: Record<string, string>; engine: string | null; mode: string | null;
       true_shapes: boolean; days: NestDay[]; total: NestSummary & { pull_pieces: number; pull_sheets: number }; warnings: string[];
+      /** #376 Make DXF files is making this nesting's DXF now (a failure is nest_dxf/ERROR.txt, in warnings) */
+      dxf_running?: boolean;
     };
 
 // ---------------------------------------------------------------- demand / trackers / runs
@@ -356,6 +358,8 @@ export const api = {
   /** Beda 03-12 two-step flow: the plan first (scheduler only), then nesting on it. 400 + message when not possible. */
   nestPlan: (path: string, nest_settings?: NestValues | null, nest_method?: NestMethod, days?: string[] | null) =>
     post<{ run_id: string; folder: string }>("/api/plan/nest", { path, nest_settings: nest_settings ?? null, nest_method, days: days ?? null }),
+  /** #376 the DXF files of a plan nested before the DXF export (or whose export failed), from its own nesting files */
+  makeDxf: (path: string) => post<{ started: boolean }>("/api/plan/dxf", { path }),
   planNestPreview: (path: string) => call<NestPreview>(`/api/plan/nest_preview?path=${q(path)}`),
   drawNestPreview: (path: string) => post<{ redrawn: boolean; sheets?: number }>("/api/plan/nest_preview/draw", { path }),
   planBatch: (path: string) => call<PlanBatch>(`/api/plan/batch?path=${q(path)}`),

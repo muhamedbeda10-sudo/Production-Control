@@ -4,7 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-_Nothing yet._
+### Fixed
+- Planner: a plan nested before the DXF export (08-12), or whose export failed, gets its DXF files with **Make DXF files** on its Nesting tab, from its own nesting (nothing is nested again; the same files a build writes). On the server this is the W49 plan of 04-12 (#376).
 
 ## 2026-12-10 (`69fbb3c`, the second deploy of the day: dev into master, #373)
 

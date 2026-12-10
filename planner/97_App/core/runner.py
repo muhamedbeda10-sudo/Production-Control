@@ -738,9 +738,14 @@ def busy():
     """what runs now (the stop / update scripts check this before they end the app): build, simulation, compare, redraw,
     one-day sheet"""
     out = dict(run=_alive(_STATE['proc']), sim=_alive(_SIM['proc']), compare=any(_alive(p) for p in list(_CMP['procs'].values())),
-               redraw=_REDRAW.locked(), day_sheet=_DAY_RUNS > 0, manual=_manual_running())
+               redraw=_REDRAW.locked(), day_sheet=_DAY_RUNS > 0, manual=_manual_running(), dxf=_dxf_running())
     out['busy'] = any(out.values())
     return out
+
+
+def _dxf_running():
+    from . import nesting
+    return nesting.dxf_running()
 
 
 def _manual_running():

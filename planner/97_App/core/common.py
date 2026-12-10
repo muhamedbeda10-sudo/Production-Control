@@ -29,6 +29,18 @@ def nestbolt_path(engine_dir):
     return os.path.join(engine_dir, 'nestbolt', 'nestbolt.exe' if os.name == 'nt' else 'nestbolt')
 
 
+def background(cmd):
+    """(command, Popen arguments) of an engine process that works in the background (a build, a simulation, the DXF of a
+    nesting): no window on Windows, and a lower CPU priority, so the screens and Production Control on the same 2-core
+    server stay quick while it runs (#377). The nesting's budget is work, not time (Nestbolt --repeatable): no result
+    changes. `nice` in front of the command, not preexec_fn (not safe in the server's threads)."""
+    import shutil, subprocess
+    if os.name == 'nt':
+        return list(cmd), dict(creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0))
+    nice = shutil.which('nice')
+    return ([nice, '-n', '10'] if nice else []) + list(cmd), {}
+
+
 def read_csv(path):
     """(columns, rows as dicts). UTF-8, BOM tolerated."""
     if not os.path.exists(path):

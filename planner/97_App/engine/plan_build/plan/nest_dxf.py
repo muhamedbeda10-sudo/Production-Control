@@ -211,3 +211,102 @@ def write_all(blocks, out_dir, O, day_labels=None):
     for dz in dict.fromkeys(r['day_zip'] for r in rows): zipf(dz, [r for r in rows if r['day_zip'] == dz])
     if rows: zipf('ALL_DXF.zip', rows)
     return rows
+
+
+# ---- DXF of a nesting already made (#376): plans nested before the export (08-12) or whose export failed get their DXF
+# from the build's own files, without nesting again: nest_blocks.csv (blocks) + nest_placements.csv (every piece: where,
+# its true shape, its outline key) + the library outlines. The pieces are the build's to 1e-6 mm (the csv rounding), so the
+# files are the ones the build writes with today's drawings: a drawing changed since the nesting is checked against the
+# placed shape as at the build (true shapes), and a rectangle-engine nest takes today's drawing where its size still fits.
+GEO_INDEX = 'tx_part_geometry_index.csv'
+
+
+def day_label(d):
+    """the build's day label of a nest day, as it names the files: nonest.py's DL ('03-Dec Thu' -> 'Thu 03-Dec-2026') and
+    build_xlsx3.py's own ('Tue 01-Dec' -> 'Tue 01-Dec-2026', the W48 build); other forms as they are."""
+    p = str(d).split()
+    if len(p) == 2 and re.fullmatch(r'\d\d-[A-Z][a-z]{2}', p[0]): return f'{p[1]} {p[0]}-2026'
+    if len(p) == 2 and re.fullmatch(r'\d\d-[A-Z][a-z]{2}', p[1]): return f'{d}-2026'
+    return str(d)
+
+
+def geo_confidence(path):
+    """{(model, geom_id): confidence, geom_id: confidence} of the drawing geometry index (nesting.Library: D196 Medium -> CHECK)."""
+    out = {}
+    if not os.path.exists(path): return out
+    with open(path, encoding='utf-8-sig', newline='') as f:
+        for r in csv.DictReader(f):
+            g, c = r.get('geom_id') or '', str(r.get('geometry_confidence') or '').split(' ')[0]
+            if g and c:
+                out.setdefault((r.get('model_id') or '', g), c); out.setdefault(g, c)
+    return out
+
+
+PLACED_COLS = ('block', 'layout', 'repeat', 'plan_row', 'model_id', 'assy', 'part', 'L_mm', 'W_mm', 'x_mm', 'y_mm', 'w_mm', 'h_mm')
+
+
+def from_outputs(out_dir, conf):
+    """the blocks of a finished nesting (out_dir = the build's PLAN_OUT), in the shape write_all takes. conf = geo_confidence()."""
+    import pandas as pd
+    import nest_engine as ne
+    NB = pd.read_csv(os.path.join(out_dir, 'nest_blocks.csv'), dtype=str, keep_default_na=False)
+    PL = pd.read_csv(os.path.join(out_dir, 'nest_placements.csv'), dtype=str, keep_default_na=False)
+    for c in ('geom_wkt', 'outline_key'):
+        if c not in PL.columns: PL[c] = ''          # a rectangle nest / a nesting older than the drawing outlines
+    miss = [c for c in PLACED_COLS if c not in PL.columns] + [c for c in ('day', 'block', 'machine', 'material', 'thk_mm', 'sheet') if c not in NB.columns]
+    if miss: raise ValueError(f'this nesting is too old for a DXF (its files have no {", ".join(miss)}): generate the nesting again')
+    by = dict(tuple(PL.groupby('block', sort=False)))
+    out = []
+    for b in NB.itertuples():
+        P = by.get(b.block)
+        if P is None or not len(P): continue
+        m = re.search(r' N(\d+) ', b.block)
+        W, H = (int(v) for v in b.sheet.split('x'))
+        rows, lay = {}, {}
+        for p in P.itertuples():
+            no = int(p.plan_row)
+            if no not in rows:
+                ok = p.outline_key or None
+                gc = conf.get((p.model_id, ok[4:]), conf.get(ok[4:])) if ok and ok.startswith('geo:') else None
+                rows[no] = dict(no=no, model=p.model_id, assy=p.assy, part=p.part, outline=ok, L=float(p.L_mm), W=float(p.W_mm), geo_conf=gc)
+            sheet = lay.setdefault(int(p.layout), (ne.Bin(W, H), int(p.repeat)))[0]
+            pc = ne.Placed(no, float(p.x_mm), float(p.y_mm), float(p.w_mm), float(p.h_mm), False)
+            if p.geom_wkt: pc.geom = shapely.from_wkt(p.geom_wkt)
+            sheet.placed.append(pc)
+        out.append(dict(day=b.day, machine=b.machine, mat=b.material, thk=float(b.thk_mm), size=b.sheet, W=W, H=H,
+                        i=int(m.group(1)) if m else len(out) + 1, tab=b.block, rows=pd.DataFrame(list(rows.values())),
+                        lay=[lay[k] for k in sorted(lay)]))
+    return out
+
+
+def write_error(out_dir, text):
+    """a failed export: no program of the last build stays linked, ERROR.txt says why (the app shows it as a warning)."""
+    clear(out_dir)
+    with open(os.path.join(out_dir, 'ERROR.txt'), 'w', encoding='utf-8') as fh: fh.write(text + '\n')
+
+
+def failed(e):
+    return f'DXF export failed: {type(e).__name__}: {e}'
+
+
+def write_from_outputs(out_dir, O, geo_index):
+    """nest_dxf/ of a finished nesting from its files (from_outputs) -> index rows. A failure leaves ERROR.txt, as the build."""
+    dd = os.path.join(out_dir, 'nest_dxf')
+    try:
+        bl = from_outputs(out_dir, geo_confidence(geo_index))
+        if not bl: raise ValueError('the nesting files hold no placed piece')
+        return write_all(bl, dd, O, {b['day']: day_label(b['day']) for b in bl})
+    except Exception as e:
+        write_error(dd, failed(e))
+        raise
+
+
+if __name__ == '__main__':          # python nest_dxf.py <PLAN_OUT of a nested build>   (the app's "Make DXF files", #376)
+    import sys, traceback
+    import nesting
+    try:
+        rs = write_from_outputs(os.path.abspath(sys.argv[1]), nesting.outlines(), os.path.join(nesting.GEO, GEO_INDEX))
+    except Exception as e:
+        traceback.print_exc()
+        sys.exit(failed(e))
+    print(f'{len(rs)} DXF files, {sum(int(r["check_pieces"]) for r in rs)} pieces on CHECK')

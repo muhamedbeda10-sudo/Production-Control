@@ -4,14 +4,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { NestPreviewCard } from "@/components/plan/NestPreviewCard";
 import { ArrowDownToLine, ChevronLeft, ChevronRight, Cpu, FileDown, Flag, Image as ImageIcon, Layers, TriangleAlert } from "lucide-react";
 import { api, urls, type NestBlock, type NestDay, type NestLayout, type NestPull } from "@/lib/api";
-import { useApi } from "@/lib/useApi";
+import { useApi, usePoll } from "@/lib/useApi";
 import { num, pct } from "@/lib/format";
 import { Badge } from "@/components/Badge";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
 import { Meter, utilColor } from "@/components/Meter";
 import { Modal, ModalActions } from "@/components/Modal";
-import { Alert, EmptyState, Kpi, KpiStrip, Ltr, SectionCard } from "@/components/primitives";
+import { Alert, Button, EmptyState, Kpi, KpiStrip, Ltr, SectionCard } from "@/components/primitives";
 import { Tooltip } from "@/components/Tooltip";
+import { useToast } from "@/components/Toast";
 import { DayChips } from "@/components/plan/DayChips";
 import { GenerateNesting } from "@/components/plan/PlanExtras";
 import { PlanBatch } from "@/components/plan/PlanBatch";
@@ -20,6 +21,7 @@ interface Shot { src: string; caption: string; block: NestBlock; layout: NestLay
 
 export function PlanNesting({ path, run, onRun }: { path: string; /** The nesting run started from here, kept by the plan page across its tabs. */ run?: string | null; onRun?: (runId: string) => void }) {
   const nest = useApi(`nest:${path}`, () => api.nesting(path));
+  usePoll(nest.reload, 3000, !!(nest.data?.available && nest.data.dxf_running));     // #376 until the DXF files are made
   const [day, setDay] = useState<string>();
   const [shot, setShot] = useState<number | null>(null);
 
@@ -67,6 +69,9 @@ export function PlanNesting({ path, run, onRun }: { path: string; /** The nestin
         </span>
       </div>
       {n.warnings.map((w) => <Alert key={w} tone="warn"><Ltr>{w}</Ltr></Alert>)}
+      {!days.some((d) => d.blocks.some((b) => b.layout_list.some((l) => l.dxf))) && (
+        <MakeDxf path={path} running={!!n.dxf_running} failed={n.warnings.some((w) => w.startsWith("DXF export failed"))} onStarted={nest.reload} />
+      )}
 
       <KpiStrip tight label="Nesting totals">
         <Kpi label="Blocks" value={t.blocks} />
@@ -104,6 +109,27 @@ export function PlanNesting({ path, run, onRun }: { path: string; /** The nestin
         </Modal>
       )}
     </div>
+  );
+}
+
+/** #376 a nesting with no DXF files (made before the DXF export of 08-12, or the export failed): make them from this nesting.
+ *  Nothing is nested again; the files appear in the DXF column, the day ZIPs and ALL_DXF.zip when it ends. */
+function MakeDxf({ path, running, failed, onStarted }: { path: string; running: boolean; failed: boolean; onStarted: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try { await api.makeDxf(path); onStarted(); } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
+  };
+  return (
+    <Alert tone={failed ? "bad" : "info"}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-[1_1_16rem]">
+          <b>No DXF files for this nesting.</b> It was made before the DXF export, or the export failed. Make them from this nesting with today&apos;s drawings: nothing is nested again and no figure changes.
+        </div>
+        <Button variant="primary" size="sm" icon={FileDown} busy={busy || running} busyLabel="Making DXF files…" onClick={go}>{failed ? "Try again" : "Make DXF files"}</Button>
+      </div>
+    </Alert>
   );
 }
 

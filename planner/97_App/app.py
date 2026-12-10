@@ -379,6 +379,8 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/plan/nest':          # Beda 03-12: plan first, then 'Generate nesting' on it
                 b = self._json()
                 return self._send(200, runner.nest_existing(CFG, b['path'], conn(), b.get('nest_settings'), b.get('nest_method'), b.get('days')))
+            if u.path == '/api/plan/dxf':           # #376 the DXF files of a plan nested before the export, from its nesting files
+                return self._send(200, nesting.make_dxf(CFG, self._json()['path']))
             if u.path == '/api/backlog/resolve':    # Beda chooses on a workbook-vs-backlog conflict
                 from core import backlog
                 b = self._json()
