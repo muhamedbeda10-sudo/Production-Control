@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowRight, FolderKanban, PlusCircle, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowRight, FolderKanban, PlusCircle, RefreshCw, Shapes, Sparkles } from "lucide-react";
 import { api, type PlanListItem } from "@/lib/api";
 import { useApi, usePoll } from "@/lib/useApi";
 import { bytes, fromEpoch, num, pct, planLabel, releaseTone } from "@/lib/format";
@@ -100,6 +100,7 @@ export default function Plans() {
         sub="Every Cutting_Plan file in 90_Plans, the latest one in figures — click a plan to open it"
         actions={<>
           <button type="button" className="btn btn-ghost btn-sm" onClick={plans.reload} disabled={plans.loading}><RefreshCw size={14} className={plans.loading ? "animate-spin" : ""} aria-hidden />Refresh</button>
+          <Link href="/free-nest/" className="btn btn-secondary" title="Nest any parts and quantities, get the DXF files, no plan"><Shapes size={15} aria-hidden />Free nesting</Link>
           <Link href="/new/" className="btn btn-primary"><PlusCircle size={15} aria-hidden />New plan</Link>
         </>}
       >

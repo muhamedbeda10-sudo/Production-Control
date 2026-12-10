@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from core.common import APP_DIR, load_config, inside
-from core import library, plans, runner, nesting, db, nest_settings, trash, main_app, manual_plan
+from core import library, plans, runner, nesting, db, nest_settings, trash, main_app, manual_plan, free_nest
 
 CFG = load_config()
 _TL = threading.local()
@@ -258,6 +258,14 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, nest_settings.read(CFG))
             if u.path == '/api/nesting':
                 return self._send(200, nesting.read_nesting(CFG, q['path']))
+            if u.path == '/api/free_nest/models':   # #378 free nesting: the models to pick from
+                return self._send(200, free_nest.models(CFG))
+            if u.path == '/api/free_nest/parts':    # #378 a model's Bodor parts of one unit, as a plan makes them
+                return self._send(200, free_nest.parts(CFG, q.get('model')))
+            if u.path == '/api/free_nest/jobs':
+                return self._send(200, free_nest.jobs())
+            if u.path == '/api/free_nest/result':
+                return self._send(200, free_nest.result(CFG, q.get('id')))
             if u.path == '/api/image':          # nest drawings shown inline (no download header)
                 return self._file(self._lib_file(q['path']))
             if u.path == '/api/trackers':
@@ -379,6 +387,9 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/plan/nest':          # Beda 03-12: plan first, then 'Generate nesting' on it
                 b = self._json()
                 return self._send(200, runner.nest_existing(CFG, b['path'], conn(), b.get('nest_settings'), b.get('nest_method'), b.get('days')))
+            if u.path == '/api/free_nest/start':    # #378 nest a free list of parts (one at a time, in the background)
+                b = self._json()
+                return self._send(200, free_nest.start(CFG, b.get('lines'), b.get('method')))
             if u.path == '/api/plan/dxf':           # #376 the DXF files of a plan nested before the export, from its nesting files
                 return self._send(200, nesting.make_dxf(CFG, self._json()['path']))
             if u.path == '/api/backlog/resolve':    # Beda chooses on a workbook-vs-backlog conflict
