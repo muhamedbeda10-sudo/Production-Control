@@ -325,7 +325,7 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
   for (const line of ["TX", "MB", "LV"] as const) {
     const tab = `${line} Plan`;
     if (!book.has(tab)) continue;
-    const s = await book.sheet(tab), P: Record<string, number> = newest.PLAN?.[line] ?? E.PLAN[line], po = newest.plans?.[line] ?? {}, pl = newest.planLinks?.[line] ?? {};
+    const s = await book.sheet(tab), P = (newest.PLAN?.[line] ?? E.PLAN[line]) as unknown as Record<string, number>, po = newest.plans?.[line] ?? {}, pl = newest.planLinks?.[line] ?? {};
     const src = d.inp.plans[line] ?? [], fresh = alignPlan(book, s, P);
     const typed = (r: number, row: Cell[] | undefined) => {
       if (fresh.has(r)) { s.row(r).attrs = s.rows.get(4)?.attrs ?? ""; for (const c of s.rows.get(4)?.cells.keys() ?? []) put(s, r, c, "", s.styleAt(4, c)); }

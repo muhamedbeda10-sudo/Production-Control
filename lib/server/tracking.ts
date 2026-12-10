@@ -1,5 +1,4 @@
 import "server-only";
-import { createSign } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -16,7 +15,6 @@ import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import { fromRows, toRows, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
-import { INPUT_RANGES, META_CELLS, a1Of, inputsFromSheet } from "@/lib/tracking/sheetInputs";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 
@@ -24,9 +22,6 @@ import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "
 // The inputs are taken whole from the sheet (or an inputs file) and replace the sheet's rows before; rows recorded in
 // the app (the AI intake, origin "app") are kept beside them.
 
-/** The planning sheet (Google Sheets id). */
-const PLANNING_SHEET = process.env.PLANNING_SHEET_ID ?? "19lcGOLgDNhf7TnLhKJZJ-W0G_84zOhzo7qelKZ1jmTs";
-const API = "https://sheets.googleapis.com/v4/spreadsheets";
 const CHUNK = 1000;
 /** One write into the tracking inputs at a time (papers, typed attendance, plan uploads): they take row numbers. */
 const TRACK_LOCK = 7381001;
@@ -76,7 +71,7 @@ export async function appendAppRows(add: { log: Cell[][]; att: Cell[][] }, by: s
  *  wrote is still answering, not when the next screen asks. */
 function inputsChanged() {
   S.cache = null;
-  const inNextServer = Boolean(process.env.NEXT_RUNTIME); // a script (tracking:sync) has nobody to read it
+  const inNextServer = Boolean(process.env.NEXT_RUNTIME); // a script has nobody to read it
   if (inNextServer) void warmTracking();
 }
 
@@ -306,61 +301,6 @@ function runOf(held: Held, opts: { rd?: number; shift?: string }): { out: Promis
     if (held.runs.size > KEEP) held.runs.delete(held.runs.keys().next().value as string);
   }
   return { out, inp };
-}
-
-// ---------- reading the planning sheet (a Google service account, key in GOOGLE_SA_KEY) ----------
-
-interface SaKey { client_email: string; private_key: string }
-function saKey(): SaKey {
-  const raw = process.env.GOOGLE_SA_KEY;
-  if (!raw) throw new Error("GOOGLE_SA_KEY is not set: the app cannot read the planning sheet.");
-  const text = raw.trim().startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8");
-  const k = JSON.parse(text) as SaKey;
-  if (!k.client_email || !k.private_key) throw new Error("GOOGLE_SA_KEY is not a service-account key.");
-  return k;
-}
-
-async function accessToken(): Promise<string> {
-  const k = saKey();
-  const now = Math.floor(Date.now() / 1000);
-  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const head = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iss: k.client_email, scope: "https://www.googleapis.com/auth/spreadsheets.readonly", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;
-  const sig = createSign("RSA-SHA256").update(head).sign(k.private_key, "base64url");
-  const r = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${head}.${sig}` }),
-  });
-  if (!r.ok) throw new Error(`Google sign-in failed (${r.status}).`);
-  return ((await r.json()) as { access_token: string }).access_token;
-}
-
-async function get<T>(url: string, token: string): Promise<T> {
-  const r = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
-  if (!r.ok) throw new Error(`Reading the planning sheet failed (${r.status}): is it shared with the service account?`);
-  return (await r.json()) as T;
-}
-
-type ValueRanges = { valueRanges: { values?: unknown[][] }[] };
-const batch = (token: string, ranges: string[], render: "UNFORMATTED_VALUE" | "FORMATTED_VALUE") =>
-  get<ValueRanges>(`${API}/${PLANNING_SHEET}/values:batchGet?${new URLSearchParams([...ranges.map((r) => ["ranges", r]), ["valueRenderOption", render], ["dateTimeRenderOption", "SERIAL_NUMBER"]])}`, token)
-    .then((d) => d.valueRanges.map((v) => v.values ?? []));
-
-/** The engine's inputs read from the planning sheet now (Code.gs readInputs_). */
-export async function readSheetInputs(): Promise<TrackInputs> {
-  const token = await accessToken();
-  const info = await get<{ sheets: { properties: { title: string } }[] }>(`${API}/${PLANNING_SHEET}?fields=sheets.properties.title`, token);
-  const have = new Set(info.sheets.map((s) => s.properties.title));
-  const ranges = INPUT_RANGES.filter((r) => have.has(r.tab));
-  const a1 = ranges.map(a1Of);
-  const [raw, shown, meta, metaShown] = await Promise.all([
-    batch(token, a1, "UNFORMATTED_VALUE"),
-    batch(token, a1, "FORMATTED_VALUE"),
-    batch(token, [META_CELLS.rd, META_CELLS.mtrA1], "UNFORMATTED_VALUE"),
-    batch(token, [META_CELLS.shift], "FORMATTED_VALUE"),
-  ]);
-  const tabs = Object.fromEntries(ranges.map((r, i) => [r.key, { raw: raw[i], shown: shown[i] }]));
-  return inputsFromSheet(tabs, { rd: meta[0]?.[0]?.[0], shift: metaShown[0]?.[0]?.[0], mtrA1: meta[1]?.[0]?.[0] });
 }
 
 /** The report a screen asks for by its address: ?day= (ISO; a recorded day, else the newest recorded, else the one

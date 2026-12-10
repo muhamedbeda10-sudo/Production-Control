@@ -4,7 +4,7 @@
 // text; lib/server/tracking.ts fetches them.
 import type { Cell, Grid, TrackInputs } from "./engine";
 
-/** The key column of each plan tab (Engine.gs PLAN[*].key): a plan is read up to it. */
+/** The key column of each plan tab (engine PLAN[*].key): a plan is read up to it. */
 const PLAN_KEY = { TX: 55, MB: 51, LV: 21 } as const;
 
 /** One input range: the engine's name for it, the tab, its first row (1-based) and its width from column A. */

@@ -83,7 +83,10 @@ export function takeLock(inp: TrackInputs, eng: typeof ENG = ENG): NumberLock {
  * Result keys deliberately dropped from the engine (no app reader): a key the lock had and the engine no longer gives
  * must be named here, so a missing figure never passes unnoticed.
  */
-export const DROPPED_KEYS: readonly string[] = [];
+export const DROPPED_KEYS: readonly string[] = [
+  // H5 S1: outputs of the sheet's own tabs (helper columns, lists, pick lists, report books) that no app code reads.
+  "_calc", "fgt", "listsE", "lsx", "mof", "ms", "newCalc", "newKeys", "orders", "pick", "pr", "soi",
+];
 
 /**
  * The differences between two locks, one line each ("<run> <key>"): a changed figure, a run or entry point one of them

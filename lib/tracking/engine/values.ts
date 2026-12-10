@@ -9,6 +9,8 @@ export type Value = Cell | null | undefined;
 export const isNum = (x: unknown): x is number => typeof x === "number" && isFinite(x);
 /** A value as a number: a number itself, true = 1, anything else 0. */
 export const N = (x: unknown): number => (isNum(x) ? x : x === true ? 1 : 0);
+/** The number, else 0 (unlike N, true is 0 too). */
+export const num0 = (x: unknown): number => (isNum(x) ? x : 0);
 export const blank = (x: unknown): x is "" | null | undefined => x === "" || x === null || x === undefined;
 export const lc = (x: unknown): string => String(x).toLowerCase();
 /** A value as text: blank = '', a number without float noise, TRUE / FALSE. */
