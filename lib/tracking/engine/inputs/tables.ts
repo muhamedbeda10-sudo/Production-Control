@@ -1,7 +1,7 @@
 // The parse layer (H5 S2): the stored input tables (rows of cells, lib/tracking/inputs.ts) as typed records. This is the
 // ONLY place in the engine that knows which column holds what. A field keeps the cell exactly as stored (Cell): the
 // rules read blanks, text and numbers as the planning sheet did, and the number lock proves nothing moved.
-import { col, type Cell, type Grid, type Row } from "../values";
+import { col, eq, type Cell, type Grid, type Row } from "../values";
 
 /** A column map: field name -> 0-based column. */
 type Cols = Readonly<Record<string, number>>;
@@ -84,4 +84,8 @@ export const LOG_COLS = { date: 0, shift: 1, stage: 2, machine: 3, fg: 4, part: 
 /** A production record as the engine counts it: the FG may be filled in from its MO or BoM, and a meter-box Pressing
  *  record counts as Bending (press = it was typed as Pressing). */
 export type ProductionRecord = { -readonly [K in keyof typeof LOG_COLS]: Cell } & { press?: boolean };
-export const productionRecords = (rows: Grid | undefined): ProductionRecord[] => (rows ?? []).map((r) => recordOf(LOG_COLS, r) as ProductionRecord);
+export const productionRecords = (rows: Grid | undefined): ProductionRecord[] => (rows ?? []).map((r) => {
+  const x = recordOf(LOG_COLS, r) as ProductionRecord;
+  if (eq(x.stage, 'Pressing')) { x.stage = 'Bending'; x.press = true; }
+  return x;
+});

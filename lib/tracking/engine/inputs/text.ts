@@ -1,6 +1,5 @@
 // Reading what people typed: MO numbers, Parts # lists, the weekly sheet's balance remarks (H5 S2).
-import { eq, lc, str, type Cell } from "../values";
-import type { Bucket } from "../types";
+import { lc, str, type Cell } from "../values";
 
 // ---------- Log: MO / BOM / Parts # (Beda 05-12 15:01-15:02) ----------
 // A production record (LOG_COLS in tables.ts):
@@ -18,21 +17,6 @@ export function partNos(v: Cell): number[] | null { // "1, 3-5" -> [1, 3, 4, 5];
     for (let k = a; k <= b; k++) if (out.indexOf(k) < 0) out.push(k);
   });
   return ok && out.length ? out.sort(function (a, b) { return a - b; }) : null;
-}
-// Report-day output (Beda 06-12 04:04): a day counts the whole units made from ITS OWN parts (min over the component's
-// parts of that day's pieces / pcs per unit); the pieces left over are shown as pieces with their part names.
-// Plans keep counting complete sets cumulatively (eff above): the unit is done once all its parts exist.
-// The parts that make a whole unit (Beda 06-12 13:59, D098): the KEY parts of the Parts Map (col L = Yes) when the
-// model + component has any; secondary parts never hold a unit back (they still show as pieces). (Beda 09-12 06:03 +
-// 06:09, D200: TX Core part 3 'Pressing beam stiffeners' and Tank parts 6 + 7 'Frame angles' are NOT key parts, col L =
-// No on every model.) At Bending only the bent ones count (Beda 05-12): key parts that are bent, else every bent part.
-// A TX Bending bucket is the copy of its Cutting bucket (D148) and counts as that one does.
-export function numsOf(b: Bucket): number[] {
-  const ns = Object.keys(b.map).map(Number), m = b.map;
-  function only(f: 'key' | 'bent', l: number[]) { const x = l.filter(function (n) { return m[n][f]; }); return x.length ? x : null; }
-  const key = only('key', ns) || ns;
-  if (eq(b.stage, 'Bending') && !b.mirror) return only('bent', key) || only('bent', ns) || key;
-  return key;
 }
 export function moKey(x: unknown) { return lc(str(x)).replace(/[\s ]/g, ''); }
 // a balance remark: '13 CF & 32 TN BLNCE FRM WEEK-47' -> { CF: 13, TN: 32 }; a number holds for the components after it;

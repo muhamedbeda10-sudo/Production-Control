@@ -87,6 +87,25 @@ describe("placement of a record on the MOs", () => {
     expect(fgTotal(out, o.fg, "Tank")).toBe(fgTotal(baseOut, o.fg, "Tank"));
   });
 
+  it("D133: a record that names a BoM lands only on MOs of that BoM, never on another BoM of the FG", () => {
+    const P = baseOut.PLAN.TX, bomOf = new Map(base.plans.TX.slice(3).map((r) => [String(r[P.mo]), String(r[P.bom])]));
+    const byFg = new Map<string, Set<string>>();
+    for (const r of base.plans.TX.slice(3)) if (r[P.fg] !== "" && r[P.bom] !== "") (byFg.get(String(r[P.fg])) ?? byFg.set(String(r[P.fg]), new Set()).get(String(r[P.fg]))!).add(String(r[P.bom]));
+    const open = new Set(ordersOf(baseOut).filter((o) => o.line === "TX" && o.status !== "Completed").map((o) => String(o.mo)));
+    const hasOpen = (b: string) => [...bomOf].some(([m, x]) => x === b && open.has(m));
+    // an FG with one BoM whose MOs still take work and one whose MOs are all finished
+    const [fg, boms] = [...byFg].find(([, b]) => [...b].some(hasOpen) && [...b].some((x) => !hasOpen(x)))!;
+    const placedOn = (bom: string) => {
+      const out = run(withLog(record({ date: RD, shift: "Day", stage: "Painting", fg, part: "Tank", qty: 40, bom })));
+      return String(out.logIJ[base.log.length][2]).match(/[A-Z]{2}\d{2}\/MO\/[^\s·]+/g) ?? [];
+    };
+    const openBom = [...boms].find(hasOpen)!, doneBom = [...boms].find((x) => !hasOpen(x))!;
+    const mos = placedOn(openBom);
+    expect(mos.length).toBeGreaterThan(0);
+    for (const m of mos) expect(bomOf.get(m)).toBe(openBom);
+    expect(placedOn(doneBom)).toEqual([]); // its MOs are full: not placed, even though the other BoM has room (Beda 07-12 13:01)
+  });
+
   it("D133: records with the FG only land on the MOs of that FG in plan order, never back to an older one", () => {
     const o = txOpen("Tank");
     const n = 12, recs = Array.from({ length: n }, () => record({ date: RD, shift: "Day", stage: "Painting", fg: o.fg, part: "Tank", qty: 1 }));
@@ -125,7 +144,7 @@ describe("pieces done per stage", () => {
     }
   });
 
-  it("a component ends at its finishing stage: Core Frame and Fins at Welding, the rest at Painting", () => {
+  it("D131 + D136: a component ends at its finishing stage: Core Frame and Fins at Welding, the rest at Painting", () => {
     expect([txFinish("Core"), txFinish("Fins"), txFinish("Tank"), txFinish("Mono Frame")]).toEqual(["Welding", "Welding", "Painting", ""]);
   });
 });
@@ -157,7 +176,7 @@ describe("done, remaining, achievement, status", () => {
 });
 
 describe("MTR supply (RULE 3, card 07-12 13:52)", () => {
-  it("an MSN one character away from exactly one BoM of the project is read as that BoM", () => {
+  it("RULE 3: an MSN one character away from exactly one BoM of the project is read as that BoM", () => {
     expect(near1("12007e13m13", "12007e13m18")).toBe(true);
     expect(msnBom("12007E13M18", ["12007e13m13", "14002e11m11"])).toEqual({ bom: "12007e13m13", flag: "typo" });
     expect(msnBom("12007E13M13", ["12007e13m13", "14002e11m11"])).toEqual({ bom: "12007e13m13", flag: "" });
@@ -173,7 +192,7 @@ describe("what people type", () => {
     expect(partNos("")).toEqual([]);
   });
 
-  it("D122: a weekly balance remark names its components and week ('13 CF & 32 TN BLNCE FRM WEEK-47')", () => {
+  it("weekly sheet: a balance remark names its components and week ('13 CF & 32 TN BLNCE FRM WEEK-47')", () => {
     expect(balParse("13 CF & 32 TN BLNCE FRM WEEK-47", 5)).toEqual({ comp: { CF: 13, TN: 32 }, from: "W47" });
     expect(balParse("BALANCE", 4)).toEqual({ comp: { CF: 4, TC: 4, TN: 4, CB: 4 }, from: "" });
     expect(balParse("urgent", 4)).toBeNull();

@@ -5,9 +5,9 @@ import { N, num0, blank, col, eq, isNum, lc, padRow, stableSort, str, trimS, flo
 import { DWD, eomonth, fmtDM, fmtDMY, isOff, pad2, monthLabel, monthValue, monthsSort, serialOf, workdayIntl, ymd } from "./dates";
 import { LINES, LINE_ORDER, LVP, MBP, MB_PRESS, PLAN, SHOT, STAGES, STAGES4, STAGE_ORDER, TRACK_START, TXP, isWStep, noStage, type Line } from "./layout";
 import { ATT_HEADS, LOG_COLS, attendanceRecords, listsRows, productionRecords, stageRows, fgTransfers, moFollowUps, mtrLines, partsMapLines, weeklyPlanLines, zeroPapers, type WeeklyPlanLine } from "./inputs/tables";
-import { balParse, moKey, numsOf, partNos } from "./inputs/text";
+import { balParse, moKey, partNos } from "./inputs/text";
 import { msnBom } from "./mtr";
-import { at3, bomKey, deptOf, isNK, moNo, pinSum, setsOf, slotOf, stageDept, txFinish } from "./stages";
+import { at3, bomKey, deptOf, isNK, moNo, numsOf, pinSum, setsOf, slotOf, stageDept, txFinish } from "./stages";
 import { bandPQ, bandRows, byName, ek, fgBomS, keyMark, keysOf, lineGrp, onLine, pcsCell, pctTxt, stack } from "./report/format";
 import type { BendFloor, Bucket, BucketState, OrderStage, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs, LogRow, Sums, CutKey, Cuts, SomeCuts, Trio, Rows } from "./types";
 
@@ -102,7 +102,7 @@ function computeAll(inp: TrackInputs) {
   // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)
   const I = { mtr: mtrLines(inp.mtr), att: attendanceRecords(inp.att), zero: zeroPapers(inp.zero), weekly: weeklyPlanLines(inp.weekly), pmap: partsMapLines(inp.pmap), fgt: fgTransfers(inp.fgt), mof: moFollowUps(inp.mof) };
   function listCol(c: 'txPart' | 'lvPart') { const out: Cell[] = []; lists.forEach(function (l) { if (!blank(l[c])) out.push(l[c]); }); return out; }
-  // Lists: J set line, K set part, L per unit; R line, S target; N week, P end; W2 weekend; Z:AA MTR map; G TX parts; H LV/MB parts
+  // Lists (LIST_COLS): pieces per unit of a line + part, targets per line, week ends, the weekend day, the MTR part map, the TX and LV/MB parts
   const perUnit: Record<string, Cell> = {};
   for (const l of lists) {
     const J = l.unitLine, K = l.unitPart, L = l.perUnit;
@@ -209,7 +209,7 @@ function computeAll(inp: TrackInputs) {
   const MB_CUT_PCS: Record<string, number> = { 'hng cov': 3, 'glass': 2 };
   const PCS_R0 = 4; let pcsMemo: PiecesView | null = null, pcsGotR: Record<string, PcsGot> | null = null; const nkMemo: Record<number, Sums> = {}, wholeU: Record<string, [number, number][]> = {}; // the Pieces tab (format-scripts/pieces_setup.py) and the first row of its view (RS_VIEWS_ 'PC')
 
-  const log: LogRow[] = productionRecords(inp.log).map(function (x) { if (eq(x.stage, 'Pressing')) { x.stage = 'Bending'; x.press = true; } return x; }), logIJ: [string, Cell, ...string[]][] = [], logX: LogExtra[] = [];
+  const log: LogRow[] = productionRecords(inp.log), logIJ: [string, Cell, ...string[]][] = [], logX: LogExtra[] = [];
   let eff: Effect[] = [];
   const pBuckets: Record<string, Bucket> = {};
   let pBucketList: string[] = [];
@@ -623,6 +623,10 @@ function computeAll(inp: TrackInputs) {
     (ROUTE[rk] = ROUTE[rk] || { mo: {}, why: str(l.routeWhy) }).mo[lc(trimS(str(rm)))] = 1;
   }
   function routeOf(bk: string, part: Cell): Route | null { return bk ? ROUTE[bk.slice(bk.indexOf('|') + 1) + '|' + lc(str(part))] : null; } // bk: a bomKey
+  // Allocation per FG|stage|part, orders oldest first. A Log row that names an MO goes to that MO; what the MO does not need
+  // goes to the other MOs of its BoM. A row that names a BoM goes to the MOs of that BoM. Neither ever lands on another
+  // BoM (Beda 07-12 13:01): what is left stays 'not placed' for review. Only rows with the FG alone are spread over all
+  // open orders of the FG, oldest first. Each MO is capped at what it still needs (J).
   function allocZ(list: OrderStage[], total: number, cuts: CutKey[], spill?: Sums | null, pmM?: SomeCuts, pmB?: SomeCuts, pmZ?: SomeCuts, capOf?: (c: OrderStage) => number) { // spill (optional): records the pinned qty that did not fit its own MO / BoM; capOf (optional): what an MO can still take
     const pinM_ = pmM || pinM, pinB_ = pmB || pinB, rem = list.map(capOf || function (c) { return c.needed; }), got = list.map(function () { return 0; });
     if (!list.length) return got;
@@ -1193,6 +1197,7 @@ function computeAll(inp: TrackInputs) {
   function inScope(o: Order) { return !MSCOPE || MSCOPE.keys[lc(o.key)] === 1; }
   function so(f: keyof Order, ls: Cell[], pred?: (o: Order) => boolean) { let s = 0; orders.forEach(function (o) { const v = o[f]; if (onLine(o, ls) && inScope(o) && (!pred || pred(o)) && isNum(v)) s += v; }); return s; }
   function co(ls: Cell[], pred: (o: Order) => boolean) { let n = 0; orders.forEach(function (o) { if (onLine(o, ls) && inScope(o) && pred(o)) n++; }); return n; }
+  // cp / hasLS run thousands of times per report: sums are indexed once per field (calc is final by here; same "=" rules as eq)
   const cpIdx: Record<string, Sums> = {};
   let lsIdx: Record<string, 1> | null = null;
   function cp(f: keyof OrderStage, l: Cell, s: Cell, p?: Cell) {
@@ -1349,7 +1354,7 @@ function computeAll(inp: TrackInputs) {
   // Weekly plan vs supplied (Beda 06-12 13:36, rebuilt 07-12 11:23, D123): the weekly sheet in force on the report day (W49),
   // from its Saturday to the report day, per project + component: due by the day = the balance it carries from earlier
   // weeks + its oven days up to the report day (oven day = the day the component is supplied), against the MTR lines of
-  // the same days. Only plan components count (MTR products mapped in Lists Z:AA); accessories stay in the supplied list
+  // the same days. Only plan components count (MTR products mapped in the Lists MTR part map); accessories stay in the supplied list
   // below. A line on several projects ('S1 & S2') fills them in order. Supplied but not in the sheet = 'Not in W49'.
   function mtrPlanVsSupplied() {
     const WC = WCOMP, CN = SOI_NAME, WG: Record<string, 1> = { core: 1, 'top cover': 1, tank: 1, 'cable box': 1 };
@@ -1901,6 +1906,15 @@ function computeAll(inp: TrackInputs) {
     chk('Log rows checked', log.map(function (r, i) { return isNum(r.date) && isNum(r.qty) && blank(logIJ[i][0]) ? 'Log row ' + (i + 2) : ''; }).filter(String), 'every dated Log row with a qty has its Check text');
     return out;
   }
+  // ---------- Paper gaps (Rescue plan v1, S3; Beda's cards 07-12 17:21, 17:23 and 17:31) ----------
+  // What the report day's numbers rest on beyond the papers, per department, so each supervisor corrects his own paper:
+  //   1. papers expected (the Lists paper columns: department x line, day / night) against the Log rows of the day, with the attendance
+  //      of the department beside them (present with nothing recorded, production with no attendance sheet);
+  //   2. TX units supplied to Area 2 (MTR) whose painting record is missing (suppliedNoRecord on the day, doneBySupplyOnly still open);
+  //   3. an MO component recorded at a stage below what a later stage records;
+  //   4. how much each rule that infers (D148, D131, D136, D127, D141) added, on the day and since tracking started;
+  //   5. TX opening units the MTR supply alone does not confirm yet (openingOverSupply; passive tracking).
+  // Output only, whole day (no shift filter): nothing here feeds a plan, a tile or another tab.
   function gapsTab() {
     const W = 12, out: Grid = [], gx: GapsRaw = { expected: 0, toClose: 0, noPaper: [], attNoProd: [], prodNoAtt: [], sup: 0, supOpen: 0, below: [0, 0, 0], rules: {}, opUnits0: 0, opMOs0: 0, opUnits: 0, opMOs: 0 };
     if (!rdNum || RD < TRACK_START || SHF) { // a whole-day view: kept only for the whole-day run (rsPartsFor_ drops it under a shift filter)

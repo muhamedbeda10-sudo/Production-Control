@@ -1,14 +1,11 @@
 // Stages and units: where a component finishes, whole units of its pieces, the slot of a record, its department (H5 S2).
 import { blank, col, eq, floor, lc, N, str, sumIf, trimS, isNum, type Cell } from "./values";
 import { MB_PRESS, PLAN, SHOT, isWStep } from "./layout";
-import type { CutKey, LogRow, OrderStage, PartsMap, SomeCuts, Trio } from "./types";
+import type { Bucket, CutKey, LogRow, OrderStage, PartsMap, SomeCuts, Trio } from "./types";
 
 // part rows -> whole-unit increments, slot by slot (date, Day before Night)
 export function slotOf(r: LogRow): number | null { const d = r.date; return isNum(d) ? d * 2 + (eq(r.shift, 'Night') ? 1 : 0) : null; }
-// Allocation per FG|stage|part, orders oldest first. A Log row that names an MO goes to that MO; what the MO does not need
-// goes to the other MOs of its BoM. A row that names a BoM goes to the MOs of that BoM. Neither ever lands on another
-// BoM (Beda 07-12 13:01): what is left stays 'not placed' for review. Only rows with the FG alone are spread over all
-// open orders of the FG, oldest first. Each MO is capped at what it still needs (J).
+// the pinned qty of some cut windows (b before, d day shift, o day, m before month, a all) of one key
 export function pinSum(pm: SomeCuts, cuts: CutKey[], k: string) { return cuts.reduce(function (t, c) { return t + sumIf(pm[c]!, k); }, 0); }
 export function bomKey(c: OrderStage) { return c.order.bom ? lc(str(c.fg) + '|' + c.order.bom) : ''; }
 export function moNo(c: OrderStage) { return lc(trimS(str(col(c.order.row, PLAN[c.order.tab].mo)))); }
@@ -19,15 +16,6 @@ export function setsOf(c: OrderStage) { // whole units of each 'pieces done' fie
   c.setsDayEndPreMtr = st(c.pcsDayEndPreMtr); c.setsMtrOnlyOpening = st(c.mtrOnlyOpening); c.setsMtrOnlyDayEnd = st(c.mtrOnlyDayEnd);
 }
 export function txFinish(p: Cell) { return eq(p, 'Core') || eq(p, 'Fins') ? 'Welding' : (eq(p, 'Mono Frame') || eq(p, 'Drain Valve') ? '' : 'Painting'); }
-// ---------- Paper gaps (Rescue plan v1, S3; Beda's cards 07-12 17:21, 17:23 and 17:31) ----------
-// What the report day's numbers rest on beyond the papers, per department, so each supervisor corrects his own paper:
-//   1. papers expected (Lists AO:AR: department x line, day / night) against the Log rows of the day, with the attendance
-//      of the department beside them (present with nothing recorded, production with no attendance sheet);
-//   2. TX units supplied to Area 2 (MTR) whose painting record is missing (o.AZm on the day, o.AZc still open);
-//   3. an MO component recorded at a stage below what a later stage records;
-//   4. how much each rule that infers (D148, D131, D136, D127, D141) added, on the day and since tracking started;
-//   5. TX opening units the MTR supply alone does not confirm yet (o.AZo; passive tracking).
-// Output only, whole day (no shift filter): nothing here feeds a plan, a tile or another tab.
 export function deptOf(r: LogRow, line: Cell) { // the Attendance department a Log row belongs to (the same reading as tools/inbox/att_carry.py, D127)
   const st = lc(trimS(r.stage)), m = lc(trimS(r.machine)), tx = line === 'TX';
   if (st === 'cutting') return m.indexOf('bodor') >= 0 ? 'Laser Cutting TX' : (m.indexOf('gf') === 0 ? 'Laser Cutting LV/MB' : (m || !tx ? 'Punching LV/MB' : 'Laser Cutting TX'));
@@ -46,3 +34,18 @@ export function stageDept(c: OrderStage) { // the department that records an MO 
   return tx ? 'Transformer Painting' : 'USS/MB Painting';
 }
 export function isNK(map: PartsMap, n: number) { return !map[n].key && Object.keys(map).some(function (k) { return map[k].key; }); } // a part that does not make the unit: the map has key parts and this is not one (D098, D202)
+// Report-day output (Beda 06-12 04:04): a day counts the whole units made from ITS OWN parts (min over the component's
+// parts of that day's pieces / pcs per unit); the pieces left over are shown as pieces with their part names.
+// Plans keep counting complete sets cumulatively (eff above): the unit is done once all its parts exist.
+// The parts that make a whole unit (Beda 06-12 13:59, D098): the KEY parts of the Parts Map (col L = Yes) when the
+// model + component has any; secondary parts never hold a unit back (they still show as pieces). (Beda 09-12 06:03 +
+// 06:09, D200: TX Core part 3 'Pressing beam stiffeners' and Tank parts 6 + 7 'Frame angles' are NOT key parts, col L =
+// No on every model.) At Bending only the bent ones count (Beda 05-12): key parts that are bent, else every bent part.
+// A TX Bending bucket is the copy of its Cutting bucket (D148) and counts as that one does.
+export function numsOf(b: Bucket): number[] {
+  const ns = Object.keys(b.map).map(Number), m = b.map;
+  function only(f: 'key' | 'bent', l: number[]) { const x = l.filter(function (n) { return m[n][f]; }); return x.length ? x : null; }
+  const key = only('key', ns) || ns;
+  if (eq(b.stage, 'Bending') && !b.mirror) return only('bent', key) || only('bent', ns) || key;
+  return key;
+}

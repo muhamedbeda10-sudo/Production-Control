@@ -21,7 +21,7 @@ export function pcsCell(units: Cell, lefts: { q: number; nm: string }[]) {
 export function lineGrp(l: Cell) { return l === 'TX' || l === 'MB' ? l : 'LV'; } // a line's section on the Pieces tab
 // ---------- aggregates used by reports ----------
 export function onLine(o: Order, ls: Cell[]) { return ls.some(function (l) { return eq(o.lineLabel, l); }); }
-// cp / hasLS run thousands of times per report: sums are indexed once per field (calc is final by here; same "=" rules as eq)
+// a key that keeps numbers and text apart, text case-blind (the sums behind cp / hasLS in core.ts)
 export function ek(x: Cell) { return isNum(x) ? 'n' + x : 't' + lc(str(x)); }
 // One shade per group, alternating (Beda 07-12 12:30: the rows of one project / MO read as one block): every second group
 // carries its row tags in lower case. Tag tests are case-blind in the sheet and in the file ('P' = 'p'); only the band
