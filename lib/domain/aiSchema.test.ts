@@ -31,10 +31,18 @@ describe("aiSchemaText", () => {
     expect(live?.columns).toContain("origin String");
     expect(t).not.toMatch(/model MtrSyncRun \{/);
   });
-  it("viewedTableIn: the table's quoted name, not its view's", () => {
+  it("viewedTableIn: the table's quoted name in the query's code, not its view's, not in a comment or a literal", () => {
     expect(viewedTableIn('SELECT count(*) FROM "TrackRow"')).toBe("TrackRow");
-    expect(viewedTableIn("SELECT * FROM pg_stats WHERE tablename = 'TrackRow'")).toBe("TrackRow");
+    expect(viewedTableIn('SELECT count(*) FROM public."TrackRow" t JOIN "TrackRowLive" l USING (id)')).toBe("TrackRow");
+    expect(viewedTableIn("SELECT 'it''s' AS a, count(*) FROM \"TrackRow\"")).toBe("TrackRow"); // '' inside a literal
+    expect(viewedTableIn("SELECT E'\\'' AS a FROM \"TrackRow\"")).toBe("TrackRow"); // E'\'' is one literal
+    // the view, or the name only in a comment or a literal: no redirect
     expect(viewedTableIn('SELECT count(*) FROM "TrackRowLive"')).toBeNull();
+    expect(viewedTableIn('SELECT count(*) FROM "TrackRowLive" -- not "TrackRow"')).toBeNull();
+    expect(viewedTableIn('/* rows of "TrackRow", counted */ SELECT count(*) FROM "TrackRowLive"')).toBeNull();
+    expect(viewedTableIn('SELECT \'"TrackRow"\' AS src, count(*) FROM "TrackRowLive"')).toBeNull();
+    expect(viewedTableIn("SELECT 'it''s \"TrackRow\"' FROM \"TrackRowLive\"")).toBeNull();
+    expect(viewedTableIn("SELECT * FROM pg_stats WHERE tablename = 'TrackRow'")).toBeNull();
   });
   it("the generated copy is up to date — run `npm run ai:schema` after changing the schema", () => {
     expect(AI_SCHEMA_TEXT).toBe(aiSchemaText(schema));
@@ -121,6 +129,9 @@ describe("the read-only login", () => {
       expect(sql).toMatch(new RegExp(`CREATE VIEW "${view}" WITH \\(security_barrier\\) AS\\s+SELECT \\* FROM "${table}" WHERE`));
       expect(sql).toContain(`GRANT SELECT ON TABLE "${view}" TO ai_reader;`);
     }
+    // the rights sit in a block that runs only where the role exists, so no deploy fails without it
+    expect(sql).toMatch(/DO \$\$\s*BEGIN\s*IF EXISTS \(SELECT 1 FROM pg_roles WHERE rolname = 'ai_reader'\) THEN[\s\S]*REVOKE[\s\S]*GRANT[\s\S]*END IF;\s*END \$\$;/);
+    expect(sql.replace(/DO \$\$[\s\S]*?END \$\$;/g, "")).not.toMatch(/ai_reader;/);
     // the view's rule is the engine's (lib/tracking/inputs.ts COUNTED + voided rows out)
     expect(sql).toContain(`"origin" IS DISTINCT FROM 'sheet-gone' AND "voidedAt" IS NULL`);
   });

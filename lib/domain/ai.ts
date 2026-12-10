@@ -179,9 +179,17 @@ export const AI_TABLE_VIEWS: Readonly<Record<string, { view: string; note: strin
   },
 };
 
-/** The table a query names that is read through its view instead (AI_TABLE_VIEWS), or null. */
-export const viewedTableIn = (sql: string): string | null =>
-  Object.keys(AI_TABLE_VIEWS).find((t) => sql.includes(`"${t}"`) || sql.includes(`'${t}'`)) ?? null;
+/** The query with its comments and string literals blanked: what is left names tables. A literal may be an E'…'
+ *  (backslash escapes) or carry '' inside; a block comment runs to its first close. */
+const SQL_NOISE = /\/\*[\s\S]*?(?:\*\/|$)|--[^\n]*|[eE]'(?:[^'\\]|\\[\s\S]|'')*'?|'(?:[^']|'')*'?/g;
+export const sqlCode = (sql: string): string => sql.replace(SQL_NOISE, " ");
+
+/** The table a query reads (its quoted name, outside comments and string literals) that is read through its view
+ *  instead (AI_TABLE_VIEWS), or null. "TrackRowLive" is not "TrackRow": the name must close its quotes. */
+export function viewedTableIn(sql: string): string | null {
+  const code = sqlCode(sql);
+  return Object.keys(AI_TABLE_VIEWS).find((t) => code.includes(`"${t}"`)) ?? null;
+}
 
 /** The tables behind a screen the owner can hide from someone. A person who
  *  does not see the screen is not read its data by the assistant either.

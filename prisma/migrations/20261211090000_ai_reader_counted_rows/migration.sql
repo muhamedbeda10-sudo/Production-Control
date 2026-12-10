@@ -9,6 +9,12 @@
 CREATE VIEW "TrackRowLive" WITH (security_barrier) AS
   SELECT * FROM "TrackRow" WHERE "origin" IS DISTINCT FROM 'sheet-gone' AND "voidedAt" IS NULL;
 
-REVOKE ALL ON TABLE "TrackRow" FROM ai_reader;
-REVOKE ALL ON TABLE "MtrSyncRun" FROM ai_reader;
-GRANT SELECT ON TABLE "TrackRowLive" TO ai_reader;
+-- the rights only where the role exists (0_init makes it; a database without it still takes this migration)
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ai_reader') THEN
+    REVOKE ALL ON TABLE "TrackRow" FROM ai_reader;
+    REVOKE ALL ON TABLE "MtrSyncRun" FROM ai_reader;
+    GRANT SELECT ON TABLE "TrackRowLive" TO ai_reader;
+  END IF;
+END $$;
