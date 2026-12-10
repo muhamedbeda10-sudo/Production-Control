@@ -1,0 +1,36 @@
+import "server-only";
+import type { User } from "@prisma/client";
+import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
+import { can, type Action, type Who } from "@/lib/domain/access";
+import type { ProductLine } from "@/lib/domain/lines";
+
+// The access matrix on the server (lib/domain/access.ts, #272): `who` for an account, and `requireCan` — the one gate a
+// server action or a route starts with. Not signed in is 401, not allowed 403, each with a fixed sentence and a code
+// (docs/permissions.md, docs/errors.md).
+
+/** What the matrix needs to know about an account. */
+export function whoOf(user: User): Who {
+  return { hidden: hiddenTabsOf(user), holds: (key) => hasPerm(user, key) };
+}
+
+/** Whether this account may do `action` (on `line`, or on any of its lines). */
+export const userCan = (user: User, action: Action, line: ProductLine | null = null): boolean => can(whoOf(user), action, line);
+
+export const ACCESS_TEXT = {
+  auth: "You are not logged in: refresh the page.",
+  forbidden: "This is not among your rights: ask the owner.",
+} as const;
+
+export type Denied = { ok: false; status: 401 | 403; code: keyof typeof ACCESS_TEXT; error: string };
+export type Allowed = { ok: true; user: User };
+
+/** The signed-in account when it may do `action` (on `line`), else why not. */
+export async function requireCan(action: Action, line: ProductLine | null = null): Promise<Allowed | Denied> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, status: 401, code: "auth", error: ACCESS_TEXT.auth };
+  if (!userCan(user, action, line)) return { ok: false, status: 403, code: "forbidden", error: ACCESS_TEXT.forbidden };
+  return { ok: true, user };
+}
+
+/** A route's answer to a refusal: `{ error, code }` with its status. */
+export const deniedResponse = (d: Denied): Response => Response.json({ error: d.error, code: d.code }, { status: d.status, headers: { "Cache-Control": "no-store" } });

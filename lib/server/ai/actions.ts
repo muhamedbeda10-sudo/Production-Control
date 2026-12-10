@@ -22,7 +22,7 @@ import { toolOpen, type ActionDef, type AnyActionDef, type Proposal, type ReadRe
 export function proposeTool<I>(def: ActionDef<I>): ReadTool<I> & { action: ActionDef<I> } {
   return {
     kind: "propose", serial: true, name: def.name, title: def.title, description: def.description, schema: def.schema,
-    ...(def.tabs ? { tabs: def.tabs } : {}), ...(def.parse ? { parse: def.parse } : {}),
+    ...(def.tabs ? { tabs: def.tabs } : {}), ...(def.access ? { access: def.access } : {}), ...(def.parse ? { parse: def.parse } : {}),
     action: def,
     status: () => `Preparing a card: ${def.title}`,
     async run(input: I, ctx: ToolCtx): Promise<ReadResult> {

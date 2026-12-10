@@ -5,6 +5,7 @@ import type { ObjectSchema } from "@/lib/domain/aiInput";
 import type { AiPageContext } from "@/lib/domain/aiScreen";
 import type { ProductLine } from "@/lib/domain/lines";
 import type { AiActionCard, AiActionChange } from "@/lib/domain/aiActions";
+import { canSee, type Action } from "@/lib/domain/access";
 
 // The assistant's tools, as the app defines them. Each has the JSON Schema the
 // model reads, and the app checks every call against that same schema before
@@ -56,8 +57,9 @@ interface ToolBase<I> {
   schema: ObjectSchema;
   /** The screens whose data it reads or changes — hidden ones close it. */
   tabs?: readonly string[];
-  /** Whether the person sees its data where `tabs` cannot say it (one of several screens): false closes it. */
-  sees?(hidden: ReadonlySet<string>): boolean;
+  /** What it does in the access matrix (lib/domain/access.ts): a person who does not see where that lives has it
+   *  closed. Tools move here from `tabs` in batches (#272). */
+  access?: Action;
   /** In the model's context from the first request — the tools nearly every
    *  question needs. Every other tool waits until the model finds it with the
    *  tool search (lib/server/ai/agent.ts), so its definition costs nothing
@@ -115,7 +117,7 @@ export interface ActionDef<I = Record<string, unknown>> extends Omit<ToolBase<I>
 export type AnyActionDef = ActionDef<any>;
 
 /** Whether a tool (or a proposal's change) is open to someone with these screens hidden: none of its `tabs` hidden,
- *  and its `sees` (when it has one) true. */
-export function toolOpen(t: Pick<ToolBase<unknown>, "tabs" | "sees">, hidden: ReadonlySet<string>): boolean {
-  return !t.tabs?.some((x) => hidden.has(x)) && (t.sees?.(hidden) ?? true);
+ *  and where its `access` action lives seen. */
+export function toolOpen(t: Pick<ToolBase<unknown>, "tabs" | "access">, hidden: ReadonlySet<string>): boolean {
+  return !t.tabs?.some((x) => hidden.has(x)) && (!t.access || canSee(hidden, t.access));
 }

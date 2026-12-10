@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { code, guard, sourceFiles } from "./ratchet";
+
+// One access matrix (docs/permissions.md, #272, ADR 0033): every server action, route and assistant tool asks
+// `requireCan` / `userCan` / `can` (or declares its `access` action) of lib/domain/access.ts. The old gates —
+// requirePerm, hasPerm, canSeePath, a tool's `tabs` … — are counted per file and may only go down; a new entry point
+// starts on the matrix.
+
+const USE_SERVER = /^\s*["']use server["']/;
+const ENTRY = [
+  ...sourceFiles(["app", "lib"]).filter((f) => USE_SERVER.test(code(f))),
+  ...sourceFiles(["app"]).filter((f) => /\/route\.ts$/.test(f)),
+  ...sourceFiles(["lib/server/ai/tools"]).filter((f) => !/\/(?:index|types|result)\.ts$/.test(f)),
+].sort();
+
+const OLD_GATES = /\b(?:requirePerm|requireAdmin|hasPerm|canSeePath|seesOnAnyLine|seesAnyTracker|seesMaterial|hiddenTabsOf|canTypeAtt|mayRecordPapers)\s*\(|\btabs:\s*\[/g;
+const ON_MATRIX = /\b(?:requireCan|userCan|canSee|can|linesFor)\s*\(|\baccess:\s*["']/;
+
+const check = guard("access");
+
+describe("one access matrix (docs/permissions.md)", () => {
+  check("old-gates", ENTRY, OLD_GATES, "Gate an action, a route or a tool with requireCan / userCan (lib/server/access.ts) or a tool's `access`, not requirePerm, hasPerm, canSeePath or `tabs`.");
+  check("entry-off-matrix", ENTRY, (f) => (ON_MATRIX.test(code(f)) ? 0 : 1), "A new server action, route or assistant tool starts on the access matrix (lib/domain/access.ts).");
+
+  it("the scan sees the entry points (sanity)", () => {
+    expect(ENTRY).toContain("app/tracker/materialActions.ts");
+    expect(ENTRY).toContain("app/api/report/read/route.ts");
+    expect(ENTRY).toContain("lib/server/ai/tools/moMaterial.ts");
+    expect(ENTRY.length).toBeGreaterThan(40);
+    expect(ON_MATRIX.test(code("app/tracker/materialActions.ts"))).toBe(true);
+    expect((code("app/tracker/materialActions.ts").match(OLD_GATES) ?? []).length).toBe(0);
+  });
+});
