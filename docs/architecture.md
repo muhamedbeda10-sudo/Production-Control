@@ -4,7 +4,7 @@ One rule, one place; screens only show. Each layer imports only the layers below
 
 | Layer | Holds | May import |
 | --- | --- | --- |
-| `lib/tracking/engine` | every figure, status, due, delay, placement, attendance count | itself only (pure rules from `lib/domain` when one is moved there) |
+| `lib/tracking/engine` | every figure, status, due, delay, placement, attendance count | itself only, and the pure rules moved to `lib/domain/rules/` (which import nothing; first: `meterBoxPieces.ts`, #276) |
 | `lib/domain` | pure rules and registries: `dates.ts`, `lines.ts`, `meterBox.ts`, `permissions.ts`, `format.ts`, `fieldNames.ts` | `lib/domain` only; never `lib/server`, Prisma or the engine |
 | `lib/tracking` (feeds) | reshape `out.result` for one screen; sums and filters only | the engine (by name), `lib/domain` |
 | `lib/server` | database (`lib/db.ts`), files, guards, locks, transactions | everything above |
