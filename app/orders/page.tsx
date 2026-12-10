@@ -44,7 +44,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     const rows = startISO ? weeklyRegistryRows(orders, schedules.map((s) => ({ mo: s.mo, item: s.item, ovenDateISO: toISODate(s.ovenDate), qty: s.qty })), startISO) : [];
     return (
       <div className="space-y-6">
-        <RememberLastVisit storageKey="orders:last" />
+        {/* a memory of its own, so the monthly orders' filters never land here (and back) */}
+        <RememberLastVisit storageKey="orders:weekly" view="weekly" />
         <PageHead title="Orders Registry" sub={planNo === null ? "Weekly plan · none imported yet" : `Weekly plan ${planNo} · ${rows.length} lines`} />
         <PlanImportBox weeklyPlans={plans} ai={await aiImportsOn(me)} />
         <div>

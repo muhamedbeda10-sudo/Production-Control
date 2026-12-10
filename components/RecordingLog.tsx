@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, CircleSlash, ClipboardList, FileImage, FileSpreadsheet, FileText, History, Pencil, Undo2, Users, Factory, LayoutList } from "lucide-react";
-import { FilterBar, FilterSelect, IconToggle, SearchBox } from "@/components/FilterControls";
+import { FilterBar, FilterSelect, IconToggle, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { Select } from "@/components/primitives";
@@ -12,13 +12,14 @@ import { IconTag } from "@/components/Badge";
 import { LINE_ICON } from "@/components/icons";
 import { LinePicker } from "@/components/LinePicker";
 import { useAddressFilter } from "@/components/useAddressFilter";
+import { useHrefWith } from "@/components/useSetParam";
 import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { SHIFT_NAMES, TYPED_NOTE, type IntakeVocab } from "@/lib/tracking/intake";
 import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { fixVocab, reviewLog, saveLog, type LogReview } from "@/app/log/actions";
-import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, shopOf, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, lineParam, shopOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the attendance — with
 // the paper each came from, who recorded it and when; a Day summary popup by department and machine; fix / void, never
@@ -79,13 +80,16 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
   canFix: boolean;
 }) {
   const { go, ready, restOn } = useAddressFilter();
+  const hrefWith = useHrefWith();
   const [kind, setKind] = useState<Kind>(initialKind);
-  const [line, setLine] = useState<"" | ProductLine>("");
-  const [shift, setShift] = useState("");
-  const [stage, setStage] = useState("");
-  const [onlyChanged, setOnlyChanged] = useState(false);
-  const [onlyVoided, setOnlyVoided] = useState(false);
-  const [q, setQ] = useState("");
+  // the filters are in the address (lib/domain/filterAddress.ts): a link opens the Log on a stage, Back undoes a pick
+  const [lineRaw, setLine] = useSavedFilter("log.line");
+  const line = lineParam(lineRaw) ?? "";
+  const [shift, setShift] = useSavedFilter("log.shift");
+  const [stage, setStage] = useSavedFilter("log.stage");
+  const [onlyChanged, setOnlyChanged] = useSavedToggle("log.changed");
+  const [onlyVoided, setOnlyVoided] = useSavedToggle("log.voided");
+  const [q, setQ] = useSavedFilter("log.q");
   const [pickedRec, setRec] = useState<number | null>(null); // one paper's rows only
   // a paper picked on another day holds nothing here
   const rec = pickedRec !== null && [...entries, ...att].some((e) => e.recording === pickedRec) ? pickedRec : null;
@@ -124,7 +128,8 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
     return [...by.values()].map((r) => ({ ...r, all: live[r.id] ?? r.live })).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
   }, [entries, att, files, live]);
 
-  const dayHref = (d: string) => `/log?day=${d}`;
+  // another day keeps the filters picked (they are in the address)
+  const dayHref = (d: string) => hrefWith({ day: d });
   const head = (
     <>
       <FilterSelect label="Day" value={day} required options={days.map((d) => ({ value: d, label: formatDate(d) }))}
@@ -143,8 +148,8 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
         <LinePicker mode="filter" label="Line" value={line} word={false} labels={LINE_TITLE} onChange={(l) => { setLine(l); if (l) setStage(""); }} />
         <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} />
         {kind === "prod" && <FilterSelect label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />}
-        {kind === "prod" && <IconToggle label="Changed rows only" icon={Pencil} pressed={onlyChanged} onClick={() => setOnlyChanged((v) => !v)} count={entries.filter((e) => e.changed).length} />}
-        <IconToggle label="Voided rows only" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided((v) => !v)} count={(kind === "prod" ? entries : [...att, ...zero]).filter((e) => e.voided).length} />
+        {kind === "prod" && <IconToggle label="Changed rows only" icon={Pencil} pressed={onlyChanged} onClick={() => setOnlyChanged(!onlyChanged)} count={entries.filter((e) => e.changed).length} />}
+        <IconToggle label="Voided rows only" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided(!onlyVoided)} count={(kind === "prod" ? entries : [...att, ...zero]).filter((e) => e.voided).length} />
         <SearchBox value={q} onChange={setQ} placeholder={kind === "prod" ? "Search MO, FG, BOM, machine, paper…" : "Search department, paper…"} settle />
       </FilterBar>
 
