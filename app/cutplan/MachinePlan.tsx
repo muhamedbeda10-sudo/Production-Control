@@ -6,7 +6,8 @@ import { Check, CloudDownload, Trash2, Wrench } from "lucide-react";
 import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
 import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
-import { FilterBar, SearchBox } from "@/components/FilterControls";
+import { FilterBar, FilterSelect, SearchBox } from "@/components/FilterControls";
+import { useAddressFilter } from "@/components/useAddressFilter";
 import { ShiftPicker, withShift } from "@/components/ShiftPicker";
 import { SHIFT_REQUIRED } from "@/lib/domain/recordingSlot";
 import { donePcs, lineStateOf, sheetLabel, type LineState } from "@/lib/domain/cutPlan";
@@ -33,6 +34,7 @@ function fd(o: Record<string, string | number>): FormData {
 
 export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanData; canRecord: boolean; canImport: boolean }) {
   const router = useRouter();
+  const { go: planGo, ready: planReady } = useAddressFilter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Msg>(null);
   const plan = data.plan;
@@ -92,22 +94,12 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
     });
   }
 
+  const planOptions = data.plans.map((p) => ({ value: String(p.id), label: `${p.name} · ${p.firstDay} → ${p.lastDay}${p.active ? "" : p.replacedBy ? " · replaced" : " · closed"}` }));
+  const planHref = (id: string) => `/cutplan?plan=${id}`;
+  // a plan is always picked: no "All", no ✕
   const planPicker = data.plans.length > 0 && (
-    <label className="flex items-center gap-2 text-sm min-w-0 max-w-full">
-      <span className="text-muted font-semibold">Plan</span>
-      <select
-        className="px-2 py-1 text-sm font-semibold min-w-0 w-full max-w-[30rem]"
-        value={plan?.id ?? ""}
-        onChange={(e) => router.push(`/cutplan?plan=${e.target.value}`)}
-        aria-label="Plan"
-      >
-        {data.plans.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name} · {p.firstDay} → {p.lastDay}{p.active ? "" : p.replacedBy ? " · replaced" : " · closed"}
-          </option>
-        ))}
-      </select>
-    </label>
+    <FilterSelect label="Plan" value={String(plan?.id ?? planOptions[0].value)} required
+      options={planOptions} onChange={(v) => planGo(planHref(v))} onOpen={() => planReady(planOptions.slice(0, 4).map((o) => planHref(o.value)))} />
   );
 
   const actions = canImport && (
@@ -174,10 +166,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
           </div>
 
           <FilterBar head={planPicker} actions={actions || undefined} count={shown.length} total={dayLines.length} hasActive={!!(machine || state || q)} onReset={() => { setMachine(""); setState(""); setQ(""); }}>
-            <select className="px-2 py-1 text-sm font-semibold" value={machine} onChange={(e) => setMachine(e.target.value)} aria-label="Machine">
-              <option value="">Every machine</option>
-              {machinesOfDay.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
+            <FilterSelect label="Machine" value={machine} onChange={setMachine} allLabel="Every machine" options={machinesOfDay.map((m) => ({ value: m, label: m }))} />
             <div className="seg" role="group" aria-label="State">
               {(["", "open", "part", "done"] as const).map((s) => (
                 <button key={s || "all"} type="button" className={state === s ? "on" : ""} onClick={() => setState(s)}>{s ? STATE_LABEL[s] : "All"}</button>

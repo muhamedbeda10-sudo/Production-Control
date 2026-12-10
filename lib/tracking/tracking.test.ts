@@ -60,7 +60,8 @@ describe("tracking engine: the sheet's numbers of Tue 08-12-2026", () => {
 
   it("Dashboard headline per line = Planned, Done, Remaining, Achievement, Delayed", () => {
     const tiles = (out.dash.blocks as [number, number, unknown[][]][]).slice(0, 3).map((b) => b[2][1].filter((v) => v !== ""));
-    expect(tiles).toEqual([[1359, 796, 563, "67%", 29], [254, 51, 203, "20%", 0], [12000, 647, 11353, "12%", 0]]);
+    // Achievement: D221 counts every stage (the sheet read 67 % / 20 % / 12 %); Done, Remaining and Delayed unchanged
+    expect(tiles).toEqual([[1359, 796, 563, "69%", 29], [254, 51, 203, "23%", 0], [12000, 647, 11353, "29%", 0]]);
   });
 
   it("the engine's own consistency checks pass", () => {

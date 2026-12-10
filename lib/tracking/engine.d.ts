@@ -38,5 +38,6 @@ export declare const ENG: {
   PLAN: Record<"TX" | "MB" | "LV", Record<string, number | string>>;
   computeAll(inp: TrackInputs): TrackOutput;
   logDays(inp: TrackInputs, today?: number, max?: number): number[];
+  monthsSort(labels: string[]): string[];
   [k: string]: unknown;
 };

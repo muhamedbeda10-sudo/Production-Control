@@ -68,9 +68,11 @@ const nextConfig: NextConfig = {
       // the Floor (3D floor + the department worklists) left the app (Beda 09-12 17:29); their records stay in the database
       { source: "/floor/:path*", destination: "/tracker", permanent: false },
       { source: "/worklist/:path*", destination: "/tracker", permanent: false },
-      // the Dashboard is a page of its own (Beda 09-12 17:23); the report's other views stay behind its figures
+      // the Dashboard is a page of its own (Beda 09-12 17:23)
       { source: "/report/dashboard", destination: "/dashboard", permanent: false },
       { source: "/report", destination: "/dashboard", permanent: false },
+      // the sheet-style report views are gone (Beda 10-12: every figure opens an old-app screen); a bookmark opens the Dashboard
+      { source: "/report/:view", destination: "/dashboard", permanent: false },
       { source: "/dashboards/daily/:path*", destination: "/tracker", permanent: false },
     ];
   },

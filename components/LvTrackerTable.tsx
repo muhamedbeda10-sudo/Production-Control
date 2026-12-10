@@ -325,14 +325,14 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
 
   /** One stage cell — a single MO's, a part's or a merged BOM row's. It only
    *  reads: every panel stage is recorded on its Floor page. */
-  function cell(key: string, value: number, target: number, look: { held: boolean; urgent: boolean; bottleneck?: boolean; whole?: boolean; groupHold?: string }, stage: LvStep, save?: (total: string) => void) {
+  function cell(key: string, value: number, target: number, look: { held: boolean; urgent: boolean; bottleneck?: boolean; whole?: boolean; slowest?: number; groupHold?: string }, stage: LvStep, save?: (total: string) => void) {
     const editing = editKey === key;
     // on hold: its cells take no total until the hold is released
     const editable = !!save && editableStages.includes(stage) && !look.held;
     const state = stageState(value, target, look.held);
     const meter = editing ? undefined : meterStyle(value, target);
     const page = stage === LV_DELIVERED ? null : lvFloorRecordedWords(stage as LvMakeStep);
-    const words = `${LV_STAGE_LABEL[stage]}: ${stageWords(value, target)}${look.bottleneck ? " · the stage holding this order back" : ""}${look.whole ? " · the whole box: where its slowest part stands — a new total moves every part at once" : ""}${look.groupHold ? ` · ${look.groupHold}` : look.held ? ` · ${HOLD_LOCKED}` : ""}${page ? ` · ${page}` : ""}`;
+    const words = `${LV_STAGE_LABEL[stage]}: ${stageWords(value, target)}${look.bottleneck ? " · the stage holding this order back" : ""}${look.slowest !== undefined ? ` · the average of its parts; the slowest part at ${look.slowest}` : look.whole ? " · the whole box: where its slowest part stands — a new total moves every part at once" : ""}${look.groupHold ? ` · ${look.groupHold}` : look.held ? ` · ${HOLD_LOCKED}` : ""}${page ? ` · ${page}` : ""}`;
     const added = editing && editVal !== "" ? Number(editVal) - value : 0;
     return (
       <td
@@ -600,9 +600,9 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
         )}
         {stages.map((stage) => (
           <Fragment key={stage}>
-            {cell(`${r.mo}|${stage}`, lvStageOf(r.state, stage), r.state.required, { held, urgent: r.urgent, bottleneck: bn === stage, whole: !!r.parts }, stage, (t) => saveTotal(r.mo, LV_ITEM, stage, lvStageOf(r.state, stage), t))}
+            {cell(`${r.mo}|${stage}`, lvStageOf(r.avg ?? r.state, stage), r.state.required, { held, urgent: r.urgent, bottleneck: bn === stage, whole: !!r.parts, ...(r.avg ? { slowest: lvStageOf(r.state, stage) } : {}) }, stage, (t) => saveTotal(r.mo, LV_ITEM, stage, lvStageOf(r.state, stage), t))}
             {stage === "Punching" && noPress(`${r.mo}|press`, r.parts ? "Pressed part by part — the Box assy and the Bottom cover assy carry it on their own rows" : "A panel is not pressed")}
-            {stage === "Bending" && showWeld && weldCell(`${r.mo}|weld`, r.state.weld, r.state.required, held)}
+            {stage === "Bending" && showWeld && weldCell(`${r.mo}|weld`, (r.avg ?? r.state).weld, r.state.required, held)}
           </Fragment>
         ))}
         {showCloseout && closeoutCell([r], r.mo)}
@@ -838,7 +838,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
                       <Fragment key={stage}>
                       {cell(
                         `g|${bom}|${stage}`,
-                        sum((r) => lvStageOf(r.state, stage)),
+                        sum((r) => lvStageOf(r.avg ?? r.state, stage)),
                         gReq,
                         { held: allHeld, urgent: urgentN > 0, groupHold: groupHoldWords(heldCount, members.length) },
                         stage,
@@ -847,7 +847,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, canStatus, canPri
                       {stage === "Bending" && showWeld && (() => {
                         // against the orders that have a Weld cell only: one without it is no welding owed
                         let weld: number | undefined, owed = 0;
-                        for (const m of members) if (m.state.weld !== undefined) { weld = (weld ?? 0) + m.state.weld; owed += m.state.required; }
+                        for (const m of members) { const w = (m.avg ?? m.state).weld; if (w !== undefined) { weld = (weld ?? 0) + w; owed += m.state.required; } }
                         return weldCell(`g|${bom}|weld`, weld, owed, allHeld);
                       })()}
                       </Fragment>

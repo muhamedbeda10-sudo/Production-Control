@@ -154,6 +154,11 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 - **الـ logs:** Coolify → `atc-app` → Logs. أخطاء المساعد الذكي وقراءة الصور بتتكتب هناك بالتفاصيل (الشاشة بتقول رسالة
   عامة بس)، وكمان في جدول `AiUsage` (عمود `error`).
 - الـ CI على GitHub (lint وtypes وtests) بيراجع كل PR قبل الـ merge.
+- **قفل الأرقام (H5):** بعد أي ديبلوي بيلمس محرك الأرقام، من جلسة ATC Server: صدّر مدخلات التتبع (read-only) كـ
+  `{meta, rows}`:
+  `psql -At -c "select json_build_object('meta',(select json_build_object('rd',rd,'shift',shift,'mtrError',\"mtrError\") from \"TrackMeta\" where id=1),'rows',(select json_agg(json_build_object('tab',tab,'rowNo',\"rowNo\",'cells',cells) order by tab,\"rowNo\") from \"TrackRow\"))" | gzip > in.json.gz`
+  وبعدين `docker cp in.json.gz <atc-app>:/tmp/in.json.gz && docker exec <atc-app> node scripts/dist/tracking-number-lock.mjs /tmp/in.json.gz --reference`
+  لازم يطلع `number lock: identical`. أي فرق = الديبلوي يرجع (Rollback). تصدير 10-12 قبل H5: `/srv/atc-ops/exports/track-inputs-live-20261210T0441Z.json.gz`.
 
 ### النسخ الاحتياطي للداتابيز
 Coolify بياخد نسخة من قاعدة `atc` كل يوم الساعة 2 الفجر بتوقيت السيرفر (UTC، يعني 4 أو 5 الفجر بتوقيت القاهرة)، وبيحتفظ بآخر 14 نسخة **على
