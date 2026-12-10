@@ -937,7 +937,9 @@ async function restoreFlags(back: readonly PlannedRow[], order: readonly { id: n
   const papers = recs.length ? await prisma.importFile.findMany({ where: { kind: "report", recordingId: { in: recs } }, select: { recordingId: true, sha256: true } }) : [];
   const again = await recordedPapers(prisma, papers.map((f) => f.sha256), recs);
   const recAgain = new Set(papers.filter((f) => again.has(f.sha256)).map((f) => f.recordingId));
-  const held = { log: order.filter((r) => r.tab === "log" && !r.voidedAt).map((r) => r.cells as Cell[]), att: [] };
+  // the live rows of the days put back (a line's identity holds its day)
+  const days = new Set(daysOf(back.map((r) => ({ cells: r.after }))));
+  const held = { log: order.filter((r) => r.tab === "log" && !r.voidedAt && days.has(Math.floor((r.cells as Cell[])[0] as number))).map((r) => r.cells as Cell[]), att: [] };
   // row by row: rows put back together were recorded together (checked then), they are not flagged against each other
   return back.flatMap((r) => {
     const f = paperFlags(held, [r.after], [], { log: [recAgain.has(recOf.get(r.id) ?? null)], att: [] }).log[0];
