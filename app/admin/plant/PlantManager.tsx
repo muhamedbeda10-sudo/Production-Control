@@ -3,10 +3,11 @@
 import { useMemo, useState, useTransition } from "react";
 import { Cog, Factory, MapPin, Pencil, Plus, Users, X } from "lucide-react";
 import { Modal, ModalSection } from "@/components/Modal";
+import { useConfirm } from "@/components/dialogs";
 import { PageHead } from "@/components/ui";
-import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
-import { IconTag } from "@/components/Badge";
-import { LINE_LABEL, PRODUCT_LINES } from "@/lib/domain/lines";
+import { Button, EmptyState, Field, Input, Kpi, KpiStrip, Note, Select, Checkbox } from "@/components/primitives";
+import { Badge, IconTag } from "@/components/Badge";
+import { SHOP_LABEL, SHOP_LINES } from "@/lib/domain/lines";
 import {
   PLANT_CENTERS, PLANT_CENTER_LABEL, PLANT_DEPTS, PLANT_DEPT_LABEL, isPlantDept, parsePlantLines, placeLabel, plantLinesLabel, type PlantDept,
 } from "@/lib/domain/plant";
@@ -18,8 +19,6 @@ import {
 // Plant setup: each place with its work centres as columns, each centre's
 // machines in it. A place, a centre or a machine opens in a popup to be
 // edited or deactivated; a machine's popup also keeps its standing crew.
-
-const inputCls = "px-2.5 py-1.5 text-sm font-semibold w-full";
 
 type Result = { ok: boolean; error?: string };
 
@@ -36,35 +35,26 @@ function useAction() {
   return { pending, msg, run };
 }
 
-function Field({ label, title, children }: { label: string; title?: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="field-label" title={title}>{label}</span>
-      {children}
-    </label>
-  );
-}
-
 function LineChecks({ value, disabled }: { value: string; disabled?: boolean }) {
   const on = new Set(parsePlantLines(value));
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-      {PRODUCT_LINES.map((l) => (
-        <label key={l} className="flex items-center gap-1.5 text-sm cursor-pointer">
-          <input type="checkbox" name="lines" value={l} defaultChecked={on.has(l)} disabled={disabled} />
-          <span className="font-semibold">{LINE_LABEL[l]}</span>
-        </label>
+      {SHOP_LINES.map((l) => (
+        <Checkbox key={l} label={<span className="font-semibold">{SHOP_LABEL[l]}</span>} name="lines" value={l} defaultChecked={on.has(l)} disabled={disabled} />
       ))}
     </div>
   );
 }
 
 /** Deactivate / activate, and delete where offered — the row of buttons over a form. */
-function StateButtons({ active, onToggle, onDelete, pending }: { active: boolean; onToggle: () => void; onDelete?: () => void; pending: boolean }) {
+function StateButtons({ active, onToggle, onDelete, deleteTitle, deleteBody, pending }: { active: boolean; onToggle: () => void; onDelete?: () => void; deleteTitle?: string; deleteBody?: string; pending: boolean }) {
+  const [confirm, confirmDialog] = useConfirm();
+  const remove = async () => { if (onDelete && (await confirm({ title: deleteTitle ?? "Delete it?", body: deleteBody, confirmLabel: "Delete", danger: true }))) onDelete(); };
   return (
     <span className="ms-auto inline-flex items-center gap-2">
-      <button type="button" className="btn btn-secondary btn-sm" disabled={pending} onClick={onToggle}>{active ? "Deactivate" : "Activate"}</button>
-      {onDelete && <button type="button" className="btn btn-ghost btn-sm text-bad-fg" disabled={pending} onClick={onDelete}>Delete</button>}
+      <Button size="sm" disabled={pending} onClick={onToggle}>{active ? "Deactivate" : "Activate"}</Button>
+      {onDelete && <Button variant="danger" size="sm" disabled={pending} onClick={remove}>Delete</Button>}
+      {confirmDialog}
     </span>
   );
 }
@@ -83,7 +73,8 @@ function SiteForm({ site, onClose }: { site: SiteDTO | null; onClose: () => void
           <StateButtons
             active={site.active} pending={state.pending}
             onToggle={() => { const fd = new FormData(); fd.set("id", String(site.id)); fd.set("active", String(!site.active)); state.run(setSiteActive, fd, site.active ? "Deactivated." : "Active again."); }}
-            onDelete={() => { if (!confirm(`Delete the place ${site.name}?`)) return; const fd = new FormData(); fd.set("id", String(site.id)); state.run(deleteSite, fd, "Deleted.", onClose); }}
+            deleteTitle={`Delete the place ${site.name}?`} deleteBody="A place that still holds work centres is refused: deactivate it instead."
+            onDelete={() => { const fd = new FormData(); fd.set("id", String(site.id)); state.run(deleteSite, fd, "Deleted.", onClose); }}
           />
         </div>
       )}
@@ -93,9 +84,9 @@ function SiteForm({ site, onClose }: { site: SiteDTO | null; onClose: () => void
         onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); if (site) fd.set("id", String(site.id)); save.run(saveSite, fd, "Saved.", onClose); }}
       >
         <div className="grid grid-cols-1 sm:grid-cols-[1fr_2fr_6rem] gap-3">
-          <Field label="Code"><input name="code" required defaultValue={site?.code ?? ""} placeholder="HALL-2" className={`${inputCls} ltr`} /></Field>
-          <Field label="Name"><input name="name" required defaultValue={site?.name ?? ""} placeholder="Hall 2" className={inputCls} /></Field>
-          <Field label="Order"><input name="sortOrder" inputMode="numeric" defaultValue={site?.sortOrder ?? 0} className={`${inputCls} ltr tabnum`} /></Field>
+          <Field layout="block" label="Code"><Input name="code" required defaultValue={site?.code ?? ""} placeholder="HALL-2" className="ltr" /></Field>
+          <Field layout="block" label="Name"><Input name="name" required defaultValue={site?.name ?? ""} placeholder="Hall 2" /></Field>
+          <Field layout="block" label="Order"><Input name="sortOrder" inputMode="numeric" defaultValue={site?.sortOrder ?? 0} className="ltr tabnum" /></Field>
         </div>
         <div className="modal-actions">
           <Note msg={save.msg} />
@@ -123,7 +114,8 @@ function CenterForm({ center, sites, defaultSiteId, onClose }: { center: WorkCen
           <StateButtons
             active={center.active} pending={state.pending}
             onToggle={() => { const fd = new FormData(); fd.set("id", String(center.id)); fd.set("active", String(!center.active)); state.run(setWorkCenterActive, fd, center.active ? "Deactivated." : "Active again."); }}
-            onDelete={() => { if (!confirm(`Delete the work centre ${center.name}?`)) return; const fd = new FormData(); fd.set("id", String(center.id)); state.run(deleteWorkCenter, fd, "Deleted.", onClose); }}
+            deleteTitle={`Delete the work centre ${center.name}?`} deleteBody="A work centre that still holds machines is refused: deactivate it instead."
+            onDelete={() => { const fd = new FormData(); fd.set("id", String(center.id)); state.run(deleteWorkCenter, fd, "Deleted.", onClose); }}
           />
         </div>
       )}
@@ -134,28 +126,28 @@ function CenterForm({ center, sites, defaultSiteId, onClose }: { center: WorkCen
       >
         <ModalSection title="The work centre">
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_2fr_6rem] gap-3">
-            <Field label="Code"><input name="code" required defaultValue={center?.code ?? ""} placeholder="CUT-LASER" className={`${inputCls} ltr`} /></Field>
-            <Field label="Name"><input name="name" required defaultValue={center?.name ?? ""} placeholder="Laser cutting" className={inputCls} /></Field>
-            <Field label="Order"><input name="sortOrder" inputMode="numeric" defaultValue={center?.sortOrder ?? 0} className={`${inputCls} ltr tabnum`} /></Field>
+            <Field layout="block" label="Code"><Input name="code" required defaultValue={center?.code ?? ""} placeholder="CUT-LASER" className="ltr" /></Field>
+            <Field layout="block" label="Name"><Input name="name" required defaultValue={center?.name ?? ""} placeholder="Laser cutting" /></Field>
+            <Field layout="block" label="Order"><Input name="sortOrder" inputMode="numeric" defaultValue={center?.sortOrder ?? 0} className="ltr tabnum" /></Field>
           </div>
         </ModalSection>
         <ModalSection title="Where and what" hint="Its machines take the department and the kind of work — the Shifts machine stops and Capacity count them by it.">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Field label="Place">
-              <select name="siteId" required defaultValue={center?.siteId ?? defaultSiteId ?? ""} className={inputCls}>
+            <Field layout="block" label="Place">
+              <Select name="siteId" required defaultValue={center?.siteId ?? defaultSiteId ?? ""}>
                 <option value="" disabled>Pick…</option>
                 {sites.map((s) => <option key={s.id} value={s.id} disabled={!s.active && s.id !== center?.siteId}>{s.name} ({s.code})</option>)}
-              </select>
+              </Select>
             </Field>
-            <Field label="Department">
-              <select name="dept" value={dept} onChange={(e) => setDept(e.target.value as PlantDept)} className={inputCls}>
+            <Field layout="block" label="Department">
+              <Select name="dept" value={dept} onChange={(e) => setDept(e.target.value as PlantDept)}>
                 {PLANT_DEPTS.map((d) => <option key={d} value={d}>{PLANT_DEPT_LABEL[d]}</option>)}
-              </select>
+              </Select>
             </Field>
-            <Field label="Kind of work">
-              <select key={dept} name="center" defaultValue={center && center.dept === dept ? center.center : kinds[0]} className={inputCls}>
+            <Field layout="block" label="Kind of work">
+              <Select key={dept} name="center" defaultValue={center && center.dept === dept ? center.center : kinds[0]}>
                 {kinds.map((k) => <option key={k} value={k}>{PLANT_CENTER_LABEL[k] ?? k}</option>)}
-              </select>
+              </Select>
             </Field>
           </div>
         </ModalSection>
@@ -190,7 +182,7 @@ function CrewEditor({ machine, workers }: { machine: MachineDTO; workers: CrewCa
         <ul className="divide-y rounded-lg border">
           {crew.map((c) => (
             <li key={c.workerId} className="flex items-center gap-2 px-3 py-1.5">
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{c.name} <span className="text-xs font-normal text-muted ltr tabnum">{c.empId}</span>{!c.active && <span className="pill pill-muted ms-1" title="Deactivated on Production Workers — take them off the machine">deactivated</span>}</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{c.name} <span className="text-xs font-normal text-muted ltr tabnum">{c.empId}</span>{!c.active && <Badge className="ms-1" title="Deactivated on Production Workers — take them off the machine">deactivated</Badge>}</span>
               <label className="inline-flex items-center gap-1 text-xs font-semibold text-muted cursor-pointer">
                 <input type="checkbox" checked={c.main} disabled={save.pending} onChange={(e) => setCrew((list) => list.map((x) => (x.workerId === c.workerId ? { ...x, main: e.target.checked } : x)))} />
                 Main
@@ -203,14 +195,14 @@ function CrewEditor({ machine, workers }: { machine: MachineDTO; workers: CrewCa
         </ul>
       )}
       <div className="mt-2 grid grid-cols-1 sm:grid-cols-[1fr_2fr] gap-2">
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a name, ID or section" aria-label="Search the workers" className={inputCls} />
-        <select
-          value="" aria-label="Add a worker" className={inputCls} disabled={save.pending || offer.length === 0}
+        <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a name, ID or section" aria-label="Search the workers" />
+        <Select
+          value="" aria-label="Add a worker" disabled={save.pending || offer.length === 0}
           onChange={(e) => { const w = workers.find((x) => x.id === Number(e.target.value)); if (w) setCrew((list) => [...list, { workerId: w.id, empId: w.empId, name: w.name, main: false, active: true }]); }}
         >
           <option value="">{offer.length === 0 ? "No worker matches" : `Add a worker… (${offer.length})`}</option>
           {offer.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.empId}{w.sections ? ` · ${w.sections}` : ""}</option>)}
-        </select>
+        </Select>
       </div>
       <div className="modal-actions mt-2">
         <Note msg={save.msg} />
@@ -236,7 +228,7 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
       {machine && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="code-chip">{machine.code}</span>
-          {machine.planCode && <span className="pill pill-info ltr" title="The cutting-plan library's code for it">plan {machine.planCode}</span>}
+          {machine.planCode && <Badge tone="info" className="ltr" title="The cutting-plan library's code for it">plan {machine.planCode}</Badge>}
           {!machine.active && <IconTag kind="inactive" label="Deactivated" />}
           <StateButtons
             active={machine.active} pending={state.pending}
@@ -251,31 +243,31 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
       >
         <ModalSection title="The machine">
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_2fr_6rem] gap-3">
-            <Field label="Code" title="The plant's asset code"><input name="code" required defaultValue={machine?.code ?? ""} placeholder="B4-10" className={`${inputCls} ltr`} /></Field>
-            <Field label="Name"><input name="name" required defaultValue={machine?.name ?? ""} placeholder="Bodor 3K watt" className={inputCls} /></Field>
-            <Field label="Order"><input name="sortOrder" inputMode="numeric" defaultValue={machine?.sortOrder ?? 0} className={`${inputCls} ltr tabnum`} /></Field>
+            <Field layout="block" label="Code" hint="The plant's asset code"><Input name="code" required defaultValue={machine?.code ?? ""} placeholder="B4-10" className="ltr" /></Field>
+            <Field layout="block" label="Name"><Input name="name" required defaultValue={machine?.name ?? ""} placeholder="Bodor 3K watt" /></Field>
+            <Field layout="block" label="Order"><Input name="sortOrder" inputMode="numeric" defaultValue={machine?.sortOrder ?? 0} className="ltr tabnum" /></Field>
           </div>
           <div className="mt-3">
-            <Field label="Work centre">
-              <select name="workCenterId" required defaultValue={machine?.workCenterId ?? defaultCenterId ?? ""} className={inputCls}>
+            <Field layout="block" label="Work centre">
+              <Select name="workCenterId" required defaultValue={machine?.workCenterId ?? defaultCenterId ?? ""}>
                 <option value="" disabled>Pick…</option>
                 {centers.map((c) => (
                   <option key={c.id} value={c.id} disabled={!c.active && c.id !== machine?.workCenterId}>
                     {placeLabel(siteName.get(c.siteId), c.name)} — {PLANT_DEPT_LABEL[c.dept as PlantDept] ?? c.dept}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
           </div>
         </ModalSection>
         <ModalSection title="What a plan puts on it" hint="The plan code is the cutting-plan library's id for the machine (BOD1, PUN4, HEG). Thickness blank = not limited.">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Field label="Plan code"><input name="planCode" defaultValue={machine?.planCode ?? ""} placeholder="BOD1" className={`${inputCls} ltr`} /></Field>
-            <Field label="Thinnest (mm)"><input name="thkMinMm" inputMode="decimal" defaultValue={machine?.thkMinMm ?? ""} placeholder="1" className={`${inputCls} ltr tabnum`} /></Field>
-            <Field label="Thickest (mm)"><input name="thkMaxMm" inputMode="decimal" defaultValue={machine?.thkMaxMm ?? ""} placeholder="16" className={`${inputCls} ltr tabnum`} /></Field>
+            <Field layout="block" label="Plan code"><Input name="planCode" defaultValue={machine?.planCode ?? ""} placeholder="BOD1" className="ltr" /></Field>
+            <Field layout="block" label="Thinnest (mm)"><Input name="thkMinMm" inputMode="decimal" defaultValue={machine?.thkMinMm ?? ""} placeholder="1" className="ltr tabnum" /></Field>
+            <Field layout="block" label="Thickest (mm)"><Input name="thkMaxMm" inputMode="decimal" defaultValue={machine?.thkMaxMm ?? ""} placeholder="16" className="ltr tabnum" /></Field>
           </div>
           <div className="mt-3"><LineChecks value={machine?.productLines ?? "TR,LV"} disabled={save.pending} /></div>
-          <div className="mt-3"><Field label="Note (optional)"><input name="note" defaultValue={machine?.note ?? ""} className={inputCls} /></Field></div>
+          <div className="mt-3"><Field layout="block" label="Note (optional)"><Input name="note" defaultValue={machine?.note ?? ""} /></Field></div>
         </ModalSection>
         <div className="modal-actions">
           <Note msg={save.msg} />
@@ -299,10 +291,10 @@ function MachineRow({ m, onOpen }: { m: MachineDTO; onOpen: () => void }) {
       <button type="button" onClick={onOpen} className={`col-row ${m.active ? "" : "opacity-50"}`} title={m.active ? "Open" : "Deactivated — open to edit or reactivate"}>
         <span className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate font-semibold text-sm leading-tight">{m.name}</span>
-          {m.planCode && <span className="pill pill-info ltr">{m.planCode}</span>}
+          {m.planCode && <Badge tone="info" className="ltr">{m.planCode}</Badge>}
         </span>
         <span className="block text-xs text-muted ltr tabnum">
-          {[m.code, thkText(m), parsePlantLines(m.productLines).length === 1 ? LINE_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
+          {[m.code, thkText(m), parsePlantLines(m.productLines).length === 1 ? SHOP_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
         </span>
         <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted">
           <Users size={12} aria-hidden /> {m.crew.length === 0 ? "No crew" : `${m.crew.length} worker${m.crew.length === 1 ? "" : "s"}${main ? ` · ${main} main` : ""}`}
@@ -409,7 +401,7 @@ export function PlantManager({ data }: { data: PlantData }) {
                               {PLANT_DEPT_LABEL[c.dept as PlantDept] ?? c.dept} · {PLANT_CENTER_LABEL[c.center] ?? c.center} · {plantLinesLabel(c.productLines)}
                             </span>
                           </span>
-                          <span className="pill pill-muted tabnum" title="Active machines">{list.filter((m) => m.active).length}</span>
+                          <Badge className="tabnum" title="Active machines">{list.filter((m) => m.active).length}</Badge>
                           <button type="button" className="icon-btn icon-btn-sm" aria-label={`Edit the work centre ${c.name}`} title="Edit the work centre" onClick={() => setOpen({ kind: "center", center: c, siteId: c.siteId })}><Pencil size={13} aria-hidden /></button>
                         </div>
                         {list.length === 0 ? <p className="text-xs text-muted p-3">No machine yet</p> : (
@@ -435,7 +427,7 @@ export function PlantManager({ data }: { data: PlantData }) {
           <h2 className="flex items-center gap-2"><Cog size={14} aria-hidden /> Not placed <span className="text-xs font-normal normal-case tracking-normal text-muted">open one to put it in a work centre</span></h2>
           <div className="grid gap-3 items-start grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))]">
             <div className="col-card min-w-0">
-              <div className="col-head col-head-warn"><span className="truncate">No work centre</span><span className="ms-auto pill pill-muted tabnum">{unplaced.length}</span></div>
+              <div className="col-head col-head-warn"><span className="truncate">No work centre</span><Badge className="ms-auto tabnum">{unplaced.length}</Badge></div>
               <ul className="divide-y">{unplaced.map((m) => <MachineRow key={m.id} m={m} onOpen={() => setOpen({ kind: "machine", machineId: m.id, centerId: null })} />)}</ul>
             </div>
           </div>

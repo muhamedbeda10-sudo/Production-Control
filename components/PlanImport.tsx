@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Bot, ChevronDown, FileSpreadsheet, FileUp, Loader2, MessageCircle, MessageCircleQuestion, RotateCcw, Send, Sparkles, TriangleAlert, User } from "lucide-react";
 import { Modal } from "@/components/Modal";
+import { DateInput, Select } from "@/components/primitives";
 import { AiReadingCard } from "@/components/AiReadingCard";
 import { planFileSheets, runPlanImportAction } from "@/app/orders/importActions";
 import type { PlanImportOutcome } from "@/lib/server/planImport";
@@ -151,9 +152,9 @@ export function PlanImport({ ai = true }: { ai?: boolean }) {
     start(async () => {
       const r = await planFileSheets(fd);
       if (!r.ok) { setError(r.error); return; }
-      setSheets(r.sheets);
-      setSheet(r.sheets[0] ?? "");
-      if (r.prior.length > 0) setDup(r.prior);
+      setSheets(r.data.sheets);
+      setSheet(r.data.sheets[0] ?? "");
+      if (r.data.prior.length > 0) setDup(r.data.prior);
     });
   }
 
@@ -192,11 +193,9 @@ export function PlanImport({ ai = true }: { ai?: boolean }) {
     setError("");
     start(async () => {
       const r = await runPlanImportAction(fd);
-      if (r.kind === "error") { setError(r.error); return; }
+      if (!r.ok) { setError(r.error); return; }
       if (given !== params) setParams(given);
-      if (real) {
-        if (r.result.ok) { setDone(r); router.refresh(); } else setError(r.result.error ?? "The import failed.");
-      } else setPreview(r);
+      if (real) { setDone(r.data); router.refresh(); } else setPreview(r.data);
     });
   }
 
@@ -256,9 +255,9 @@ export function PlanImport({ ai = true }: { ai?: boolean }) {
         >
           <label className="block">
             <span className="field-label">Sheet</span>
-            <select className="ctl w-full" value={sheet} onChange={(e) => changed(setSheet)(e.target.value)} disabled={busy}>
+            <Select compact className="w-full" value={sheet} onChange={(e) => changed(setSheet)(e.target.value)} disabled={busy}>
               {sheets.map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
+            </Select>
           </label>
           <label className="block">
             <span className="field-label">Weekly plan number</span>
@@ -266,7 +265,7 @@ export function PlanImport({ ai = true }: { ai?: boolean }) {
           </label>
           <label className="block">
             <span className="field-label">First oven day</span>
-            <input className="ctl w-full" type="date" value={startDate} onChange={(e) => changed(setStartDate)(e.target.value)} disabled={busy} required />
+            <DateInput compact className="w-full" value={startDate} onChange={(e) => changed(setStartDate)(e.target.value)} disabled={busy} required />
           </label>
           <div className="sm:col-span-2 lg:col-span-3">
             <button type="submit" className="btn btn-secondary" disabled={busy || !sheet}>

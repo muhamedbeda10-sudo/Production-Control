@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carryPieces, completeUnits, creditedUnits, donePcs, leftoverPieces, lineState, planDayISO, planLines, planMachineCode, sheetLabel } from "./cutPlan";
+import { carryPieces, completeUnits, creditedUnits, donePcs, leftoverPieces, lineState, orderKey, planDayISO, planLines, planMachineCode, sheetLabel, unitKey } from "./cutPlan";
 
 describe("plan days", () => {
   const near = new Date(Date.UTC(2026, 11, 3));
@@ -127,5 +127,22 @@ describe("carry from a replaced plan", () => {
     expect(carried).toEqual([4, 10, 0, 0]);
     expect(ahead).toBe(3);
     expect(carryPieces(lines, new Map([["MO/1|TN|a", 20]])).ahead).toBe(4);
+  });
+});
+
+// #258: the planner writes "-" for a line with no MO. Keyed as an MO, every
+// model's "-" lines shared one order, so one model's cuts were credited to
+// another's. Blank and "-" both fall back to the line's BOM (the planner keys
+// the same way, core/backlog.py _order_key).
+describe("orderKey", () => {
+  it("is the MO when the line has one", () => {
+    expect(orderKey({ model: "M1", mo: " PF01/MO/12 " })).toBe("PF01/MO/12");
+  });
+
+  it("is the BOM for a blank or '-' MO, so two models never share an order", () => {
+    expect(orderKey({ model: "M1", mo: "" })).toBe("BOM:M1");
+    expect(orderKey({ model: "M1", mo: "-" })).toBe("BOM:M1");
+    expect(orderKey({ model: "M2", mo: " - " })).toBe("BOM:M2");
+    expect(unitKey({ model: "M1", mo: "-", item: "TC" })).not.toBe(unitKey({ model: "M2", mo: "-", item: "TC" }));
   });
 });

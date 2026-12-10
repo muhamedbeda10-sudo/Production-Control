@@ -25,8 +25,14 @@ export interface AuditActor {
   via?: string | null;
 }
 
-/** The audited tables (the triggers of the audit_log migration, and of closeout_log_back for the Close-out log). */
-const AUDITED: ReadonlySet<string> = new Set(["HandoverEntry", "MasterOrder", "CloseoutEntry", "CloseoutNote", "ReturnEntry", "User", "Settings", "AiAction", "Machine", "CapItem", "CapStep", "CapLabour", "CapScenario"]);
+/** The trigger tables: every table a migration gives the audit_rows trigger (`audit_table(...)`) and that still exists.
+ *  The one list of them: tests/auditCoverage.test.ts fails when it and the migrations differ (docs/audit-log.md). */
+export const AUDITED_TABLES = [
+  "AiAction", "AiSettings", "CapItem", "CapLabour", "CapScenario", "CapStep", "CloseoutEntry", "CloseoutNote", "CutPlan", "DeptDayHours",
+  "FeatureFlag", "HandoverEntry", "Machine", "MachineDowntime", "MasterOrder", "MoMaterialSpec", "PartRecord", "ReturnEntry", "Settings",
+  "ShiftEntry", "Site", "User", "WorkCenter", "Worker", "WorkerMachine",
+] as const;
+const AUDITED: ReadonlySet<string> = new Set(AUDITED_TABLES);
 const WRITES: ReadonlySet<string> = new Set(["create", "createMany", "createManyAndReturn", "update", "updateMany", "updateManyAndReturn", "upsert", "delete", "deleteMany"]);
 
 type Resolver = () => Promise<AuditActor | null>;
@@ -46,14 +52,32 @@ export function setAuditActorResolver(fn: Resolver): void {
   resolver = Promise.resolve(fn);
 }
 
-/** The actor as the trigger reads it, "" when there is nobody to name. */
-async function actorSetting(): Promise<string> {
+/** Who makes a write now, as the audit log names them: null when there is nobody to name (never throws). */
+export async function auditActorNow(): Promise<AuditActor | null> {
   try {
-    const a = await resolveActor();
-    return a ? JSON.stringify({ id: a.id, name: a.name, via: a.via ?? null }) : "";
+    return await resolveActor();
   } catch {
-    return "";
+    return null;
   }
+}
+
+const reasons = new AsyncLocalStorage<string>();
+
+/** Run writes with the reason the audit log keeps beside them (AuditLog.reason): the trigger reads it off the
+ *  transaction's actor, audited() off this. Wrap the whole `$transaction` call: the name is set as it begins. */
+export function withAuditReason<T>(reason: string, fn: () => Promise<T>): Promise<T> {
+  return reasons.run(reason, fn);
+}
+
+/** The reason the writes made now run under (withAuditReason), null when none. */
+export const auditReasonNow = (): string | null => reasons.getStore()?.trim() || null;
+
+/** The actor as the trigger reads it, "" when there is nobody to name and no reason. */
+async function actorSetting(): Promise<string> {
+  const a = await auditActorNow();
+  const reason = auditReasonNow();
+  if (!a && !reason) return "";
+  return JSON.stringify({ id: a?.id ?? null, name: a?.name ?? null, via: a?.via ?? null, ...(reason ? { reason } : {}) });
 }
 
 /** Inside a transaction that already carries the name. */

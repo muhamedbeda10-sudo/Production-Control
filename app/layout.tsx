@@ -14,6 +14,8 @@ import { UpdateNotice } from "@/components/UpdateNotice";
 import { AccessRefresh } from "@/components/AccessRefresh";
 import { TabAccessProvider } from "@/components/TabAccess";
 import { LineProvider } from "@/components/LineContext";
+import { FlagsProvider } from "@/components/FlagsContext";
+import { flagsFor } from "@/lib/server/flags";
 import { getCurrentUser, hiddenTabsOf, userPerms } from "@/lib/server/auth";
 import { accessStamp } from "@/lib/domain/permissions";
 import { getUserPrefsByPrefix } from "@/lib/server/userPrefs";
@@ -44,11 +46,11 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: [
-    // = the top bar's surface (--surface), one per theme
-    { media: "(prefers-color-scheme: dark)", color: "#1a1f26" },
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-  ],
+  // an iPhone's notch and home bar: the page runs under them, and the bars
+  // keep clear with env(safe-area-inset-*)
+  viewportFit: "cover",
+  // no themeColor: the theme script (components/themeInit.ts) owns that meta,
+  // so the bar follows the app's light / dark choice and not only the device's
 };
 
 export default async function RootLayout({
@@ -60,12 +62,13 @@ export default async function RootLayout({
   // the keyed tabs hidden from whom lacks their key too
   const hiddenTabs = hiddenTabsOf(user);
   // every read the bar needs, at once
-  const [ai, inbox, tableOrders] = user
+  const [ai, inbox, tableOrders, flags] = user
     ? await Promise.all([
         aiVisibleFor(user), inboxState(user.id),
         getUserPrefsByPrefix(user.id, TABLE_ORDER_PREFIX, MAX_TABLE_ORDERS),
+        flagsFor(user),
       ])
-    : [false, { ...NO_INBOX_HEAD, any: false }, []];
+    : [false, { ...NO_INBOX_HEAD, any: false }, [], await flagsFor(null)];
 
   return (
     <html lang="en" dir="ltr" className={`${inter.variable} h-full ${user ? "has-side has-bottom" : ""}`} suppressHydrationWarning>
@@ -84,7 +87,8 @@ export default async function RootLayout({
         <TouchLongPress />
         {user && <AiSplash />}
         <LineProvider line={line}>
-        <TabAccessProvider hidden={[...hiddenTabs]} admin={!!user?.isAdmin}>
+        <TabAccessProvider hidden={[...hiddenTabs]}>
+        <FlagsProvider flags={flags}>
         <AiPanelProvider config={{ ai, isOwner: !!user?.isOwner }}>
         <InboxPanelProvider>
         {user && (
@@ -109,6 +113,7 @@ export default async function RootLayout({
         </main>
         </InboxPanelProvider>
         </AiPanelProvider>
+        </FlagsProvider>
         </TabAccessProvider>
         </LineProvider>
       </body>

@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { canonical, diffLocks, readInputsFile, takeLock, type NumberLock } from "./numberLock";
 
 // The number lock (H5 S0): the engine's every figure, on every recorded day x shift of each inputs set, must stay
-// exactly as locked. A refactor keeps it identical; a rule change updates the lock in its own PR, with its decision row
+// exactly as locked. A refactor keeps it identical; a rule change updates the lock in its own PR, with its ADR
 // (re-take: npx tsx scripts/tracking-number-lock.ts <inputs> --write <lock>).
 const path = (p: string) => fileURLToPath(new URL(`../../${p}`, import.meta.url));
 const lock = (name: string): NumberLock => JSON.parse(readFileSync(path(`tests/fixtures/tracking/number-lock/${name}.json`), "utf8"));
@@ -15,7 +15,7 @@ const SETS = [
   ["inputs-2026-12-09", "data/tracking/sheet-final-2026-12-09.json.gz"],
 ] as const;
 
-describe("number lock", () => {
+describe("number lock (ADR 0003)", () => {
   it.each(SETS)("%s (%s): every figure of every recorded day x shift is as locked", (name, file) => {
     const before = lock(name);
     const now = takeLock(readInputsFile(path(file)));

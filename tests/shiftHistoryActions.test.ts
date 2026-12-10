@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   prisma: { shiftEntry: { deleteMany: vi.fn() }, machineDowntime: { deleteMany: vi.fn() }, deptDayHours: { deleteMany: vi.fn() }, $transaction: vi.fn() },
-  guard: vi.fn(), revalidate: vi.fn(),
+  guard: vi.fn(), revalidate: vi.fn(), me: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
-vi.mock("@/lib/server/auth", () => ({ requirePerm: h.guard }));
+vi.mock("@/lib/db", () => ({ prisma: h.prisma, auditActorNow: async () => null, auditReasonNow: () => null, withAuditReason: (_r: string, fn: () => unknown) => fn() }));
+vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, requirePerm: h.guard }));
 vi.mock("next/cache", () => ({ revalidatePath: h.revalidate }));
 import { deleteRecordedShiftDay, deleteRecordedShiftDays } from "@/app/shifts/historyActions";
 import { Prisma } from "@prisma/client";
 const form = (date = "2026-10-05", depts = "Punching,Bending,PaintingLV") => { const fd = new FormData(); fd.set("date", date); fd.set("depts", depts); return fd; };
 beforeEach(() => {
-  vi.resetAllMocks(); h.guard.mockResolvedValue({ user: { name: "Planner" } });
+  vi.resetAllMocks(); h.guard.mockResolvedValue({ user: { name: "Planner" } }); h.me.mockResolvedValue({ id: 3, name: "Planner" });
   h.prisma.shiftEntry.deleteMany.mockResolvedValue({ count: 8 });
   h.prisma.machineDowntime.deleteMany.mockResolvedValue({ count: 2 });
   h.prisma.deptDayHours.deleteMany.mockResolvedValue({ count: 4 });
@@ -23,7 +23,7 @@ const bulk = (dates: unknown = ["2026-10-05", "2020-01-02"], depts = "Punching")
 };
 describe("delete multiple recorded shift days", () => {
   it("uses only exact selected dates, deduplicated, in one transaction and one department scope", async () => {
-    expect(await deleteRecordedShiftDays(bulk(["2026-10-05", " 2020-01-02 ", "2026-10-05"], "Punching,Punching"))).toEqual({ ok: true, attendance: 8, stops: 2, totals: 4 });
+    expect(await deleteRecordedShiftDays(bulk(["2026-10-05", " 2020-01-02 ", "2026-10-05"], "Punching,Punching"))).toEqual({ ok: true, data: { attendance: 8, stops: 2, totals: 4 } });
     const date = { in: [new Date("2026-10-05T00:00:00Z"), new Date("2020-01-02T00:00:00Z")] }, dept = { in: ["Punching"] };
     expect(h.prisma.shiftEntry.deleteMany).toHaveBeenCalledWith({ where: { date, dept } });
     expect(h.prisma.machineDowntime.deleteMany).toHaveBeenCalledWith({ where: { date, OR: [{ machine: { dept } }, { machineId: null, customDept: dept }] } });
@@ -40,25 +40,25 @@ describe("delete multiple recorded shift days", () => {
   });
   it("refuses partial department permissions and invalid scopes before deleting any day", async () => {
     h.guard.mockImplementation(async (key) => key === "shifts.lv" ? { error: "No LV access" } : { user: {} });
-    expect(await deleteRecordedShiftDays(bulk(undefined, "Cut,Punching"))).toEqual({ ok: false, error: "No LV access" });
+    expect(await deleteRecordedShiftDays(bulk(undefined, "Cut,Punching"))).toEqual({ ok: false, code: "forbidden", error: "No LV access" });
     for (const scope of ["", "Punching,Unknown"]) expect((await deleteRecordedShiftDays(bulk(undefined, scope))).ok).toBe(false);
     expect(h.prisma.$transaction).not.toHaveBeenCalled(); expect(h.revalidate).not.toHaveBeenCalled();
   });
   it("does not claim success or revalidate on database failure", async () => {
     h.prisma.machineDowntime.deleteMany.mockRejectedValue(Error("Database failure"));
-    await expect(deleteRecordedShiftDays(bulk())).rejects.toThrow("Database failure");
+    expect(await deleteRecordedShiftDays(bulk())).toMatchObject({ ok: false, code: "error" });
     expect(h.revalidate).not.toHaveBeenCalled();
   });
   it("reports concurrent changes as a failed batch", async () => {
     h.prisma.$transaction.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("Conflict", { code: "P2034", clientVersion: "test" }));
-    expect(await deleteRecordedShiftDays(bulk())).toMatchObject({ ok: false, error: expect.stringContaining("changed at the same time") });
+    expect(await deleteRecordedShiftDays(bulk())).toMatchObject({ ok: false, code: "stale", error: expect.stringContaining("changed at the same time") });
     expect(h.revalidate).not.toHaveBeenCalled();
   });
 });
 describe("delete a recorded shift day", () => {
   it("deletes attendance, stops and totals in one scoped transaction, including older dates", async () => {
     const result = await deleteRecordedShiftDay(form("2020-01-02"));
-    expect(result).toEqual({ ok: true, attendance: 8, stops: 2, totals: 4 });
+    expect(result).toEqual({ ok: true, data: { attendance: 8, stops: 2, totals: 4 } });
     const date = new Date("2020-01-02T00:00:00Z"), dept = { in: ["Punching", "Bending", "PaintingLV"] };
     expect(h.prisma.shiftEntry.deleteMany).toHaveBeenCalledWith({ where: { date, dept } });
     expect(h.prisma.machineDowntime.deleteMany).toHaveBeenCalledWith({ where: { date, OR: [{ machine: { dept } }, { machineId: null, customDept: dept }] } });
@@ -69,7 +69,7 @@ describe("delete a recorded shift day", () => {
   });
   it("checks every department before writing and refuses partial permission", async () => {
     h.guard.mockImplementation(async (key) => key === "shifts.lv" ? { error: "No LV access" } : { user: {} });
-    expect(await deleteRecordedShiftDay(form("2026-10-05", "Cut,Punching"))).toEqual({ ok: false, error: "No LV access" });
+    expect(await deleteRecordedShiftDay(form("2026-10-05", "Cut,Punching"))).toEqual({ ok: false, code: "forbidden", error: "No LV access" });
     expect(h.prisma.$transaction).not.toHaveBeenCalled(); expect(h.revalidate).not.toHaveBeenCalled();
   });
   it("refuses future/invalid dates and unknown or empty scopes", async () => {
@@ -78,11 +78,11 @@ describe("delete a recorded shift day", () => {
   });
   it("does not report success or invalidate pages when the transaction fails", async () => {
     h.prisma.machineDowntime.deleteMany.mockRejectedValue(Error("Database failure"));
-    await expect(deleteRecordedShiftDay(form())).rejects.toThrow("Database failure");
+    expect(await deleteRecordedShiftDay(form())).toMatchObject({ ok: false, code: "error" });
     expect(h.prisma.deptDayHours.deleteMany).not.toHaveBeenCalled(); expect(h.revalidate).not.toHaveBeenCalled();
   });
   it("treats an already removed day as an idempotent empty deletion", async () => {
     for (const table of [h.prisma.shiftEntry, h.prisma.machineDowntime, h.prisma.deptDayHours]) table.deleteMany.mockResolvedValue({ count: 0 });
-    expect(await deleteRecordedShiftDay(form())).toEqual({ ok: true, attendance: 0, stops: 0, totals: 0 });
+    expect(await deleteRecordedShiftDay(form())).toEqual({ ok: true, data: { attendance: 0, stops: 0, totals: 0 } });
   });
 });

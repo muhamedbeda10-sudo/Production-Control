@@ -3,13 +3,13 @@
 import { memo, useCallback, useDeferredValue, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { BrickWall, Layers, Trash2 } from "lucide-react";
-import { FIELD_DP, formatDateTime, formatNumber, formatQty, formatShare } from "@/lib/domain/format";
+import { FIELD_DP, formatDateTime, formatNumber, formatQty, formatShare, formatFigure } from "@/lib/domain/format";
 import { MO_MATERIAL_ITEMS, materialTotals, type MaterialCodeTotal } from "@/lib/domain/moMaterial";
 import { ITEM_PART } from "@/lib/domain/constants";
 import type { SheetCols } from "@/lib/domain/sheet";
 import type { MaterialLogEntry } from "@/lib/server/moMaterial";
 import { removeMoMaterialEntryAction } from "@/app/tracker/materialActions";
-import { FilterBar, FilterSelect, SearchBox } from "@/components/FilterControls";
+import { FilterBar, FilterSelect, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { MoreRows, TableEmpty, TableFrame, Th, useConfirm, useRowLimit, useSheet } from "@/components/DataTable";
 import { EmptyState, Kpi, KpiStrip, Switch } from "@/components/primitives";
 import { MoMaterialWindow } from "@/components/MoMaterialPopup";
@@ -75,7 +75,7 @@ const CODE_COLS: SheetCols<MaterialCodeTotal> = {
 /** What the search reads in an entry, built once a load rather than at every key. */
 const haystack = (e: MaterialLogEntry) => [e.mo, e.closedMo ?? "", e.bom, e.soi ?? "", e.customer ?? "", e.by, e.note ?? "", partLabel(e.item), e.item, ...e.lines.flatMap((l) => [l.code, l.name])].join(" ").toLowerCase();
 
-export function MaterialLogClient({ entries, truncated, view, views, canRemove, initialQuery = "" }: {
+export function MaterialLogClient({ entries, truncated, view, views, canRemove }: {
   entries: MaterialLogEntry[];
   /** More entries than the tab loads: the oldest are left out. */
   truncated: boolean;
@@ -84,16 +84,15 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove, 
   views: React.ReactNode;
   /** Material — remove an entry: the row's bin. */
   canRemove: boolean;
-  /** The search the list opens with (?q=). */
-  initialQuery?: string;
 }) {
   const router = useRouter();
-  const [q, setQ] = useState(initialQuery);
-  const [part, setPart] = useState("");
-  const [by, setBy] = useState("");
-  const [period, setPeriod] = useState("");
-  const [removed, setRemoved] = useState(false);
-  const [source, setSource] = useState<string>(DEFAULT_SOURCE);
+  // the filters are in the address (lib/domain/filterAddress.ts): a link opens the list searched, Back undoes a pick
+  const [q, setQ] = useSavedFilter("material.q");
+  const [part, setPart] = useSavedFilter("material.part");
+  const [by, setBy] = useSavedFilter("material.by");
+  const [period, setPeriod] = useSavedFilter("material.period");
+  const [removed, setRemoved] = useSavedToggle("material.removed");
+  const [source, setSource] = useSavedFilter("material.source", DEFAULT_SOURCE);
   const [open, setOpen] = useState<{ mo: string; item: string } | null>(null);
   const [confirm, confirmDialog] = useConfirm();
   const [pending, startTransition] = useTransition();
@@ -159,7 +158,7 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove, 
     if (!ok) return;
     setError("");
     startTransition(async () => {
-      const r = await removeMoMaterialEntryAction(e.id);
+      const r = await removeMoMaterialEntryAction({ id: e.id });
       if (!r.ok) setError(r.error);
       router.refresh();
     });
@@ -167,7 +166,7 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove, 
 
   const bar = (
     <FilterBar
-      head={<SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / code / name…" wide />}
+      head={<SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / code / name…" wide settle />}
       actions={views}
       exportRows={{ rows: exportRows, sheetName: view === "codes" ? "By material" : "Entries" }}
       count={view === "codes" ? codeSheet.rows.length : entrySheet.rows.length}
@@ -187,7 +186,7 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove, 
     <div className="space-y-3">
       {bar}
       {error && <p role="alert" className="text-sm text-bad-fg">{error}</p>}
-      {truncated && <p className="text-xs text-muted">The newest {entries.length.toLocaleString("en-US")} entries are shown — the older ones are kept but not listed here.</p>}
+      {truncated && <p className="text-xs text-muted">The newest {formatFigure(entries.length)} entries are shown — the older ones are kept but not listed here.</p>}
 
       {entries.length > 0 && (
         <KpiStrip label="What the entries shown add up to">
@@ -198,7 +197,7 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove, 
         </KpiStrip>
       )}
 
-      <section className="bg-surface border rounded-xl overflow-hidden print-flow">
+      <section className="bg-surface border rounded-card overflow-hidden print-flow">
         {entries.length === 0 ? (
           <EmptyState
             icon={Layers}
@@ -239,7 +238,7 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove, 
             </TableFrame>
           )
         ) : filtered.length === 0 ? (
-          <TableEmpty title="No entry matches these filters" hint={`${entries.length.toLocaleString("en-US")} entries are hidden by the filters above.`} filtered action={<button type="button" className="btn btn-sm btn-secondary" onClick={reset}>Reset filters</button>} />
+          <TableEmpty title="No entry matches these filters" hint={`${formatFigure(entries.length)} entries are hidden by the filters above.`} filtered action={<button type="button" className="btn btn-sm btn-secondary" onClick={reset}>Reset filters</button>} />
         ) : (
           <>
           <TableFrame sheet={entrySheet}>

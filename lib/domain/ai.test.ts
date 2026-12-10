@@ -260,17 +260,16 @@ describe("questionContext", () => {
 
 describe("hidden screens close their tables to the assistant", () => {
   it("finds a closed table a query names, quoted as it must be", () => {
-    const blocked = blockedTablesFor(new Set(["material", "calendar"]));
-    expect(blocked).toEqual(["MaterialUsage"]);
-    expect(blockedTableIn(`SELECT count(*) FROM "MaterialUsage"`, blocked)).toBe("MaterialUsage");
+    const blocked = blockedTablesFor(new Set(["capacity", "calendar"]));
+    expect(blocked).toEqual(["CapItem", "CapStep", "CapLabour", "CapScenario"]);
+    expect(blockedTableIn(`SELECT count(*) FROM "CapItem"`, blocked)).toBe("CapItem");
     expect(blockedTableIn(`SELECT count(*) FROM "MasterOrder"`, blocked)).toBeNull();
     // a query given as text, its name built with chr(34), is refused outright
-    expect(blockedTableIn(`SELECT word AS key FROM ts_stat('SELECT to_tsvector(t::text) FROM ' || chr(34) || 'Material' || 'Usage' || chr(34) || ' t')`, blocked)).toBe(blocked[0]);
+    expect(blockedTableIn(`SELECT word AS key FROM ts_stat('SELECT to_tsvector(t::text) FROM ' || chr(34) || 'Cap' || 'Item' || chr(34) || ' t')`, blocked)).toBe(blocked[0]);
     expect(blockedTableIn(`SELECT TS_REWRITE (q, 'SELECT 1')`, blocked)).toBe(blocked[0]);
   });
-  it("closes the shift log's tables with Shifts — the machine stops and the cockpit's stored trend among them", () => {
+  it("closes the shift log's tables with Shifts — the machine stops among them", () => {
     const blocked = blockedTablesFor(new Set(["shifts"]));
-    expect(blockedTableIn(`SELECT date, data FROM "KpiSnapshot"`, blocked)).toBe("KpiSnapshot");
     expect(blockedTableIn(`SELECT sum(hours) FROM "MachineDowntime"`, blocked)).toBe("MachineDowntime");
     expect(blockedTableIn(`SELECT * FROM "Machine"`, blocked)).toBeNull();
     // the attendance lives in TrackRow (tab att) since 09-12
@@ -285,37 +284,37 @@ describe("hidden screens close their tables to the assistant", () => {
     const hidden = blockedTablesFor(new Set(["shifts"]));
     expect(hidden).toContain("TrackRowLive");
     expect(blockedTableIn(`SELECT cells FROM "TrackRowLive" WHERE tab = 'att'`, hidden)).toBe("TrackRowLive");
-    expect(blockedTablesFor(new Set(["material"]))).not.toContain("TrackRowLive");
-    expect(blockedTablesFor(new Set(["material", "closeout"]))).not.toContain("TrackRow");
-    expect(blockedTablesFor(new Set(["cutplan", "capacity"]))).toEqual(["CutPlan", "CutPlanLine", "CutPlanRecord", "CapItem", "CapStep", "CapLabour", "CapScenario"]);
+    expect(blockedTablesFor(new Set(["capacity"]))).not.toContain("TrackRowLive");
+    expect(blockedTablesFor(new Set(["capacity", "closeout"]))).not.toContain("TrackRow");
+    expect(blockedTablesFor(new Set(["cutplan", "capacity"]))).toEqual(["CutPlan", "CutPlanLine", "CapItem", "CapStep", "CapLabour", "CapScenario"]);
   });
   it("closes the Closing page's rows and notes with its screen", () => {
     const blocked = blockedTablesFor(new Set(["closeout"]));
-    expect(blocked).toEqual(["CloseoutEntry", "CloseoutNote"]);
+    expect(blocked).toEqual(["CloseoutEntry", "CloseoutNote", "ClosingCutover", "ClosingCutoverRun"]);
     expect(blockedTableIn(`SELECT count(*) FROM "CloseoutEntry"`, blocked)).toBe("CloseoutEntry");
     expect(blockedTableIn(`SELECT * FROM "CloseoutNote" n`, blocked)).toBe("CloseoutNote");
-    expect(blockedTableIn(`SELECT * FROM "MaterialUsage"`, blocked)).toBeNull();
+    expect(blockedTableIn(`SELECT * FROM "CapItem"`, blocked)).toBeNull();
   });
   it("refuses the functions that run a query given as text while anything is closed", () => {
-    const blocked = blockedTablesFor(new Set(["material"]));
-    expect(blockedTableIn(`SELECT query_to_xml('select * from "Material' || 'Usage"', true, false, '')`, blocked)).not.toBeNull();
+    const blocked = blockedTablesFor(new Set(["capacity"]));
+    expect(blockedTableIn(`SELECT query_to_xml('select * from "Cap' || 'Item"', true, false, '')`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT query_to_xml('select 1', true, false, '')`, [])).toBeNull();
-    expect(blockedTableIn(`SELECT * FROM U&"\\004DaterialUsage"`, blocked)).not.toBeNull();
-    expect(blockedTableIn(`SELECT * FROM u&"\\004DaterialUsage"`, blocked)).not.toBeNull();
-    expect(blockedTableIn(`SELECT * FROM U&"\\004DaterialUsage"`, [])).toBeNull();
+    expect(blockedTableIn(`SELECT * FROM U&"\\0043apItem"`, blocked)).not.toBeNull();
+    expect(blockedTableIn(`SELECT * FROM u&"\\0043apItem"`, blocked)).not.toBeNull();
+    expect(blockedTableIn(`SELECT * FROM U&"\\0043apItem"`, [])).toBeNull();
   });
   it("refuses the planner's statistics and the table's name as text while anything is closed", () => {
-    const blocked = blockedTablesFor(new Set(["material"]));
+    const blocked = blockedTablesFor(new Set(["capacity"]));
     // pg_stats carries sampled values of every column, keyed by the table's name as text
-    expect(blockedTableIn(`SELECT most_common_vals FROM pg_stats WHERE tablename = 'Material' || 'Usage'`, blocked)).not.toBeNull();
+    expect(blockedTableIn(`SELECT most_common_vals FROM pg_stats WHERE tablename = 'Cap' || 'Item'`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT * FROM pg_catalog.pg_statistic`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT * FROM pg_stats_ext`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT histogram_bounds FROM pg_stats WHERE tablename = 'MasterOrder'`, [])).toBeNull();
     // the closed table's name spelt as a literal reaches the same views
-    expect(blockedTableIn(`SELECT * FROM information_schema.columns WHERE table_name = 'MaterialUsage'`, blocked)).toBe("MaterialUsage");
+    expect(blockedTableIn(`SELECT * FROM information_schema.columns WHERE table_name = 'CapItem'`, blocked)).toBe("CapItem");
     expect(blockedTableIn(`SELECT * FROM "MasterOrder" WHERE "soi" = 'MasterOrder'`, blocked)).toBeNull();
     // the catalog names a closed table's columns and row counts — closed too while anything is
-    expect(blockedTableIn(`SELECT column_name FROM information_schema.columns WHERE table_name = 'Material' || 'Usage'`, blocked)).not.toBeNull();
+    expect(blockedTableIn(`SELECT column_name FROM information_schema.columns WHERE table_name = 'Cap' || 'Item'`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT relname, reltuples FROM pg_class`, blocked)).not.toBeNull();
     expect(blockedTableIn(`SELECT relname FROM pg_catalog.pg_class`, [])).toBeNull();
     // the stop-tracking statistics the app keeps itself are not the planner's
@@ -346,9 +345,9 @@ describe("withModelsByTime", () => {
 });
 
 describe("the tables behind a right of its own", () => {
-  it("closes the planning runs without planning.use and the material history without material.history", () => {
-    expect(blockedTablesForPerms(() => false)).toEqual(["NestRun", "NestRunPart", "MaterialImport", "MaterialRevision"]);
-    expect(blockedTablesForPerms((k) => k === "planning.use")).toEqual(["MaterialImport", "MaterialRevision"]);
+  it("closes the material history without material.history", () => {
+    expect(blockedTablesForPerms(() => false)).toEqual(["MaterialImport", "MaterialRevision"]);
+    expect(blockedTablesForPerms((k) => k === "material.history")).toEqual([]);
     expect(blockedTablesForPerms(() => true)).toEqual([]);
   });
 

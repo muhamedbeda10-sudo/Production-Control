@@ -39,6 +39,12 @@ export function dashMonths(out: TrackOutput, sort: (labels: string[]) => string[
   return sort(Object.keys(out.result.dashboard.months));
 }
 
+/** All delayed MOs of the view, the lines' Delayed tiles added up (= the engine's delayed count); the list below
+ *  them holds the oldest DASH_DEL only (#274). */
+export function delayedCount(v: Pick<DashView, "lines">): number {
+  return v.lines.reduce((s, l) => s + l.delayed, 0);
+}
+
 export function dashView(out: TrackOutput, month: string | null): DashView {
   const { day: dayScope, months, today } = out.result.dashboard;
   const scope = (month && months[month]) || dayScope;
@@ -48,7 +54,7 @@ export function dashView(out: TrackOutput, month: string | null): DashView {
     return {
       key, name, none: L.none || planned === 0,
       planned, mos: L.nMO, open: L.open, done: L.dn, remaining: L.left,
-      achievement: planned > 0 ? (L.ach ?? L.dn) / planned : null,
+      achievement: planned > 0 ? (L.ach ?? L.dn) / planned : null, // the scope's achieved units (or done) over planned
       delayed: L.del, inProgress: L.prog, finished: L.done,
       madeToday: made.mk, madeDay: made.mkD, madeNight: made.mkN,
       target: num(today.target[key]),

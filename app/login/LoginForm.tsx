@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { AlertCircle, Eye, EyeOff, Loader2, LogIn } from "lucide-react";
+import { Eye, EyeOff, Loader2, LogIn } from "lucide-react";
+import { FormError } from "@/components/primitives";
 import { loginAction } from "./actions";
 
 // The sign-in form: an email, a password that can be shown while it is typed,
@@ -18,7 +19,7 @@ export function LoginForm() {
     setError(null);
     startTransition(async () => {
       const res = await loginAction(fd);
-      if (res && !res.ok) setError(res.error ?? "Sign-in failed.");
+      if (res && !res.ok) setError(res.error);
     });
   }
 
@@ -32,7 +33,7 @@ export function LoginForm() {
           autoComplete="username"
           required
           autoFocus
-          className="w-full px-3 py-2.5 text-[15px] font-semibold ltr"
+          className="w-full px-3 py-2.5 text-read font-semibold ltr"
           placeholder="you@gmail.com"
         />
       </label>
@@ -44,7 +45,7 @@ export function LoginForm() {
             type={show ? "text" : "password"}
             autoComplete="current-password"
             required
-            className="w-full px-3 py-2.5 pe-11 text-[15px] font-semibold ltr"
+            className="w-full px-3 py-2.5 pe-11 text-read font-semibold ltr"
             placeholder="••••••••"
           />
           <button
@@ -58,13 +59,8 @@ export function LoginForm() {
           </button>
         </span>
       </label>
-      {error && (
-        <p className="alert alert-bad" role="alert">
-          <AlertCircle size={16} className="shrink-0 mt-px" aria-hidden />
-          <span>{error}</span>
-        </p>
-      )}
-      <button type="submit" disabled={pending} className="btn btn-primary w-full py-2.5 text-[15px]">
+      <FormError error={error} />
+      <button type="submit" disabled={pending} className="btn btn-primary w-full py-2.5 text-read">
         {pending ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <LogIn size={16} aria-hidden />}
         {pending ? "Signing in…" : "Sign in"}
       </button>

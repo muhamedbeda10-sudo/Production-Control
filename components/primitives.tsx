@@ -1,10 +1,13 @@
 "use client";
 
-import { isValidElement, type ComponentType, type ReactElement, type ReactNode } from "react";
-import type { LucideProps } from "lucide-react";
+import { isValidElement, type ButtonHTMLAttributes, type ComponentType, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes } from "react";
+import Link from "next/link";
+import { AlertCircle, Loader2, type LucideProps } from "lucide-react";
 import { Badge } from "@/components/Badge";
 import { floorWaitTone } from "@/lib/domain/waitTone";
 import { toneFor } from "@/lib/domain/tones";
+import { formatFigure } from "@/lib/domain/format";
+import type { Failed } from "@/lib/domain/result";
 
 // The small shared pieces every screen is built from: an empty state, a
 // switch, a row of tabs, a settings row and a section card. One look for
@@ -87,6 +90,69 @@ export function Tabs({ items, value, onChange, label, iconsOnly = false, fill = 
   );
 }
 
+/** One choice of a Segmented: a button (the row's `onChange`) or, with `href`, a link to the page it opens. */
+export type SegOption<T extends string> = {
+  value: T;
+  /** Its name: the tooltip, and what a screen reader says for an icon alone. Shown as the words when there is no icon. */
+  label: string;
+  icon?: ReactNode;
+  /** The words beside the icon (left out: the icon alone, named by `label`); without an icon, shorter words than the label. */
+  word?: ReactNode;
+  /** A figure after the words (how many rows it holds). */
+  count?: number;
+  /** What follows (a badge). */
+  extra?: ReactNode;
+  /** A longer tooltip than the label. */
+  title?: string;
+  /** A class of its own (a line's colour: line-tr). */
+  className?: string;
+  href?: string;
+};
+
+/** The one switch between a few choices (docs/design-system.md 5): icon and word, the lit one pressed
+ *  (`aria-pressed`) or, for links, the page (`aria-current`). `wordsOnPhone={false}` leaves a phone the icons
+ *  alone; `onHover` tells a screen which choice the mouse rests on (it fetches that page ahead). */
+export function Segmented<T extends string>({ label, options, value, onChange, onHover, disabled, wordsOnPhone = true, scroll, className = "" }: {
+  label: string;
+  options: readonly SegOption<T>[];
+  value: T | null;
+  onChange?: (v: T) => void;
+  onHover?: (v: T | null) => void;
+  disabled?: boolean;
+  wordsOnPhone?: boolean;
+  /** A link's scroll to the top (next/link): off where the page stays put. */
+  scroll?: boolean;
+  className?: string;
+}) {
+  const links = options.some((o) => o.href);
+  const Row = links ? "nav" : "div";
+  return (
+    <Row className={`seg ${className}`} role={links ? undefined : "group"} aria-label={label}>
+      {options.map((o) => {
+        const on = o.value === value;
+        const face = (
+          <>
+            {o.icon}
+            {o.icon ? o.word !== undefined && <span className={wordsOnPhone ? "seg-word" : "seg-label"}>{o.word}</span> : (o.word ?? o.label)}
+            {o.count !== undefined && <b className="tabnum">{o.count}</b>}
+            {o.extra}
+          </>
+        );
+        const props = {
+          className: `${o.icon ? "seg-icon" : ""} ${o.className ?? ""} ${on ? "on" : ""}`,
+          title: o.title ?? (o.icon ? o.label : undefined),
+          "aria-label": o.icon && o.word === undefined ? o.label : undefined,
+          onPointerEnter: onHover ? () => onHover(o.value) : undefined,
+          onPointerLeave: onHover ? () => onHover(null) : undefined,
+        };
+        return o.href
+          ? <Link key={o.value} href={o.href} scroll={scroll} aria-current={on ? "page" : undefined} {...props}>{face}</Link>
+          : <button key={o.value} type="button" aria-pressed={on} disabled={disabled} onClick={() => onChange?.(o.value)} {...props}>{face}</button>;
+      })}
+    </Row>
+  );
+}
+
 /** One setting: what it is and what it does on the left, its control on
  *  the right (below it on a phone, or always with `stack`). */
 export function SettingRow({ title, hint, children, stack = false, align = "center" }: { title: ReactNode; hint?: ReactNode; children?: ReactNode; stack?: boolean; align?: "center" | "start" }) {
@@ -132,13 +198,99 @@ export function SectionCard({ icon, title, description, end, children, className
 }
 
 /** A form field: its small label over the control. `hint` is the tooltip;
- *  `stack` gives the field its cell's whole width (a grid of fields). */
-export function Field({ label, hint, stack = false, className = "", children }: { label: string; hint?: string; stack?: boolean; className?: string; children: ReactNode }) {
+ *  `note` a line under the control, on screen (a rule the value breaks, what
+ *  the setting does). `layout`: "inline" sits in a row of filters, "stack"
+ *  takes its grid cell's width, "block" is a form's full-width field (the
+ *  popups' forms). */
+export function Field({ label, hint, note, layout = "inline", className = "", children }: { label: string; hint?: string; note?: ReactNode; layout?: "inline" | "stack" | "block"; className?: string; children: ReactNode }) {
+  const under = note && <span className="text-xs font-normal text-muted">{note}</span>;
+  if (layout === "block") {
+    return (
+      <label className={`block ${className}`}>
+        <span className="field-label" title={hint}>{label}</span>
+        {children}
+        {under}
+      </label>
+    );
+  }
   return (
-    <label className={`${stack ? "flex gap-1 min-w-0" : "inline-flex gap-0.5"} flex-col ${className}`} title={hint}>
-      <span className="text-[11px] font-bold text-muted uppercase tracking-wide">{label}</span>
+    <label className={`${layout === "stack" ? "flex gap-1 min-w-0" : "inline-flex gap-0.5"} flex-col ${className}`} title={hint}>
+      <FieldLabel>{label}</FieldLabel>
       {children}
+      {under}
     </label>
+  );
+}
+
+/** The small-caps label over a field, or over a group of them (`as="legend"`
+ *  in a fieldset): the one label look of a form or a filter row. */
+export function FieldLabel({ as: Tag = "span", className = "", children }: { as?: "span" | "legend"; className?: string; children: ReactNode }) {
+  return <Tag className={`text-label font-bold text-muted uppercase tracking-wide ${className}`}>{children}</Tag>;
+}
+
+/** A tick with its words beside it (the box itself is the app's own, app/globals.css), and a `hint` under them.
+ *  `warn` is the tick that overrides a check ("Record anyway"): framed, amber while ticked, in the size around it.
+ *  A tick with no words beside it (a table row's) stays a bare input with an aria-label. */
+export function Checkbox({ label, hint, warn = false, title, className = "", ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { label: ReactNode; hint?: ReactNode; warn?: boolean }) {
+  // a plain tick is a row of its own in a list; the warn one sits in a line of words
+  const look = warn ? `inline-flex items-center rounded border px-1.5 py-0.5 font-semibold ${rest.checked ? "border-warn-fg/40 bg-warn-bg text-warn-fg" : "border-border-strong"}` : "flex items-start text-sm";
+  return (
+    <label className={`gap-1.5 cursor-pointer ${look} ${className}`} title={title}>
+      <input type="checkbox" className={warn ? undefined : "mt-0.5 shrink-0"} {...rest} />
+      {hint ? <span>{label}<span className="block text-xs text-muted">{hint}</span></span> : label}
+    </label>
+  );
+}
+
+/** A text field: a form's full-width control, or `compact` (.ctl) in a filter
+ *  row. A plain field by default; pass `type` for any other kind. */
+export function Input({ compact = false, className = "", type = "text", ...rest }: InputHTMLAttributes<HTMLInputElement> & { compact?: boolean }) {
+  return <input type={type} {...rest} className={`${compact ? "ctl" : "input"} ${className}`} />;
+}
+
+/** A day (or a day and time, a month) typed or picked in a form. A filter's day or period is DateSlicer. */
+export function DateInput({ kind = "date", compact = false, className = "", ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { kind?: "date" | "datetime-local" | "month"; compact?: boolean }) {
+  return <Input {...rest} type={kind} compact={compact} className={className} />;
+}
+
+/** A native list, sized like Input. Filters use FilterSelect instead. */
+export function Select({ compact = false, className = "", ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { compact?: boolean }) {
+  return <select {...rest} className={`${compact ? "ctl" : "input"} ${className}`} />;
+}
+
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-solid";
+
+/** The app's one button. `danger` is the quiet red of a row's Delete;
+ *  `danger-solid` the filled red that commits it (a confirm dialog). `busy`
+ *  disables it, spins its icon and, with `busyLabel`, says what it is doing. */
+export function Button({ variant = "secondary", size = "md", icon, busy = false, busyLabel, type = "button", className = "", disabled, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+  size?: "sm" | "md";
+  icon?: IconProp;
+  busy?: boolean;
+  busyLabel?: ReactNode;
+}) {
+  return (
+    <button type={type} {...rest} disabled={disabled || busy} aria-busy={busy || undefined} className={`btn btn-${variant} ${size === "sm" ? "btn-sm" : ""} ${className}`}>
+      {busy ? <Loader2 size={size === "sm" ? 13 : 15} className="animate-spin" aria-hidden /> : icon ? drawIcon(icon, size === "sm" ? 13 : 15) : null}
+      {busy && busyLabel ? busyLabel : children}
+    </button>
+  );
+}
+
+/** An icon-only button in a row (edit, delete, more): `label` is its name to
+ *  a screen reader and its tooltip; a shorter `title` may stand as the tooltip. */
+export function IconButton({ icon, label, title, danger = false, size = "sm", busy = false, className = "", disabled, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "type"> & {
+  icon: IconProp;
+  label: string;
+  danger?: boolean;
+  size?: "sm" | "md";
+  busy?: boolean;
+}) {
+  return (
+    <button type="button" {...rest} disabled={disabled || busy} aria-busy={busy || undefined} aria-label={label} title={title ?? label} className={`icon-btn ${size === "md" ? "icon-btn-md" : ""} ${danger ? "icon-btn-danger" : ""} ${className}`}>
+      {busy ? <Loader2 size={size === "md" ? 16 : 14} className="animate-spin" aria-hidden /> : drawIcon(icon, size === "md" ? 16 : 14)}
+    </button>
   );
 }
 
@@ -146,6 +298,20 @@ export function Field({ label, hint, stack = false, className = "", children }: 
 export function Note({ msg, className = "" }: { msg: { ok: boolean; text: string } | null; className?: string }) {
   if (!msg) return null;
   return <p className={`text-xs font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"} ${className}`} role="status">{msg.text}</p>;
+}
+
+/** A server action's refusal (docs/errors.md, ADR 0035): its one sentence in the bad tone, read out as it appears. Takes
+ *  the action's answer (shown only when it failed) or the text itself; nothing to show draws nothing. A field the
+ *  refusal names carries `aria-invalid` beside it (`fieldError`, lib/domain/result.ts). */
+export function FormError({ error, className = "" }: { error: string | Failed | { ok: true } | null | undefined; className?: string }) {
+  const text = typeof error === "string" ? error : error && !error.ok ? error.error : "";
+  if (!text) return null;
+  return (
+    <p className={`alert alert-bad ${className}`} role="alert" dir="auto">
+      <AlertCircle size={16} className="shrink-0 mt-px" aria-hidden />
+      <span>{text}</span>
+    </p>
+  );
 }
 
 /** A card in the bottom-left corner that offers one thing — desktop alerts, a
@@ -191,13 +357,16 @@ export function KpiStrip({ children, label, tight = false, className = "" }: { c
 }
 
 /** One figure of a KpiStrip: its name, the figure, and the line under it
- *  (kept off the screen like every card's; a hover reads it). `tone` colours
- *  the figure (text-bad-fg, text-warn-fg, text-ok-fg). */
-export function Kpi({ label, value, sub, tone = "" }: { label: ReactNode; value: ReactNode; sub?: string; tone?: string }) {
+ *  (kept off the screen like every card's; a hover reads it, or `hint` when
+ *  the hover should say more). `tone` colours the figure (text-bad-fg,
+ *  text-warn-fg, text-ok-fg). `children` sit under the
+ *  figure (a meter). */
+export function Kpi({ label, value, sub, hint, tone = "", children }: { label: ReactNode; value: ReactNode; sub?: string; hint?: string; tone?: string; children?: ReactNode }) {
   return (
-    <div className="kpi" title={sub}>
+    <div className="kpi" title={hint ?? sub}>
       <div className="kpi-label">{label}</div>
-      <div className={`kpi-value ${tone}`}>{typeof value === "number" ? value.toLocaleString("en-US") : value}</div>
+      <div className={`kpi-value ${tone}`}>{typeof value === "number" ? formatFigure(value) : value}</div>
+      {children}
       {sub && <div className="kpi-sub">{sub}</div>}
     </div>
   );

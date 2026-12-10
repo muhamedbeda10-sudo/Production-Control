@@ -9,6 +9,7 @@ import type { MoMaterialView } from "@/lib/server/moMaterial";
 import { TableEmpty, TableFrame } from "@/components/DataTable";
 import { MoMaterialWindow } from "@/components/MoMaterialPopup";
 import { varianceText, varianceTone } from "@/components/MaterialLogClient";
+import { Badge } from "@/components/Badge";
 
 // A transformer order's (or code's) MATERIAL on its trace: the figures per
 // order (lib/domain/moMaterial.ts) — each part's materials with the BOM's
@@ -27,16 +28,16 @@ export function TraceMoMaterial({ view, mos, label }: {
   const closed = (it: MoMaterialView["items"][number]) => it.orders.reduce((n, o) => n + o.closedQty, 0);
   const planned = (it: MoMaterialView["items"][number]) => it.orders.reduce((n, o) => n + o.planned, 0);
   return (
-    <section id="material" className="rounded-xl bg-surface border overflow-hidden scroll-mt-28">
+    <section id="material" className="rounded-card bg-surface border overflow-hidden scroll-mt-28">
       <div className="px-3 py-2 border-b border-border/40 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h2 className="text-sm font-extrabold uppercase tracking-wide">Material</h2>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {parts.map(({ it, rows }) => {
             const blank = rows.filter((r) => r.bomPerUnit !== null && r.perUnit === null).length;
             return (
-              <span key={it.item} className={`pill tabnum ${blank === 0 ? "pill-ok" : blank === rows.length ? "pill-bad" : "pill-warn"}`} title={`${it.product}: ${blank === 0 ? "every material of the BOM has a figure set" : `${blank} of ${rows.length} materials with no one figure set`} · ${formatNumber(closed(it), 0)} of ${formatNumber(planned(it), 0)} closed`}>
+              <Badge key={it.item} className="tabnum" tone={blank === 0 ? "success" : blank === rows.length ? "danger" : "warning"} title={`${it.product}: ${blank === 0 ? "every material of the BOM has a figure set" : `${blank} of ${rows.length} materials with no one figure set`} · ${formatNumber(closed(it), 0)} of ${formatNumber(planned(it), 0)} closed`}>
                 {it.item} {formatNumber(closed(it), 0)}/{formatNumber(planned(it), 0)}
-              </span>
+              </Badge>
             );
           })}
         </div>
@@ -56,7 +57,7 @@ export function TraceMoMaterial({ view, mos, label }: {
         <TableFrame>
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wide text-muted border-b border-border/40">
+              <tr className="text-left">
                 <th className="px-4 py-2">Part</th>
                 <th className="px-4 py-2">Code</th>
                 <th className="px-4 py-2">Material</th>

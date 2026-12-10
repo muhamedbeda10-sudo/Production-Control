@@ -164,7 +164,7 @@ export function ContextMenu({ x, y, entries: own, target, onClose }: { x: number
       {asking?.prompt ? (
         <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="p-1.5 space-y-2">
           <div className="text-xs font-bold flex items-center gap-1.5">{asking.icon && <asking.icon size={14} aria-hidden />}{asking.label}</div>
-          <input
+          <input type="text"
             autoFocus
             aria-label={asking.label}
             value={text}
@@ -181,7 +181,7 @@ export function ContextMenu({ x, y, entries: own, target, onClose }: { x: number
       ) : (
         entries.map((e, i) => {
           if (isSep(e)) return <div key={`sep${i}`} className="my-1 border-t" />;
-          if (isHeading(e)) return <div key={`h${i}`} className="px-3 pt-1 pb-1.5 text-[11px] font-bold text-muted uppercase tracking-wide truncate">{e.heading}</div>;
+          if (isHeading(e)) return <div key={`h${i}`} className="px-3 pt-1 pb-1.5 text-label font-bold text-muted uppercase tracking-wide truncate">{e.heading}</div>;
           // each entry a soft tile in a colour of its own, its icon on it
           const cls = `menu-row menu-row-sm ${e.danger ? "menu-row-danger" : toneAt(i)}`;
           const glyph = <span className="tone-tile tone-tile-sm tone-tile-soft" aria-hidden>{e.icon && <e.icon size={14} />}</span>;

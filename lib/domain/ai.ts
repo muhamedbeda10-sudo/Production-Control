@@ -3,6 +3,8 @@
 // and what the assistant's SQL may be and how its rows go back to it.
 
 import type { AiActionCard } from "@/lib/domain/aiActions";
+import type { ProductLine } from "@/lib/domain/lines";
+import { formatFactoryMomentLong } from "@/lib/domain/format";
 
 /** What a model's tokens cost, in US dollars per million tokens. */
 export interface AiPrice {
@@ -283,10 +285,10 @@ export function conversationTitle(question: string): string {
 export const AI_PRIVATE_TABLES = [
   "Session", "LoginFailure", "UserPref",
   "AiSettings", "AiAccess", "AiConversation", "AiMessage", "AiUsage", "AiAction",
-  "AiPlaybookEntry", "AiPlaybookRevision", "AiInboxItem", "PushSubscription", "PushKeys", "Automation", "AutomationRun", "AutomationIdea", "AiFile",
-  "Task", "TaskAssignee", "TaskUpdate", "TaskTemplate", "TaskRepeat", "AppEvent", "AiFeedback", "AiMemory", "AiCheck", "AiReport", "AiReportForm", "AiReportFormVersion", "AiReportVersion", "AiJob", "DashboardLayout",
-  "MaterialImport", "MaterialRevision", "AiStoreRevision", "AuditLog",
-  "MtrSyncRun",
+  "AiInboxItem", "PushSubscription", "PushKeys", "AiFile",
+  "AppEvent", "AiFeedback",
+  "MaterialImport", "MaterialRevision", "AuditLog",
+  "MtrSyncRun", "FeatureFlag",
 ] as const;
 export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
 
@@ -318,11 +320,9 @@ export function viewedTableIn(sql: string): string | null {
  *  Only data that lives on ONE screen is listed: the orders, the daily log,
  *  the plans and the machines are every screen's, and stay readable. */
 export const AI_TAB_TABLES: Record<string, readonly string[]> = {
-  closeout: ["CloseoutEntry", "CloseoutNote"],
-  material: ["MaterialUsage"],
-  // the machine stops are recorded there, and the cockpit's stored trend is read off them and the shift log; the
-  // attendance (TrackRow, tab att) since 09-12
-  shifts: ["ShiftEntry", "DeptDayHours", "MachineDowntime", "KpiSnapshot", "TrackRow"],
+  closeout: ["CloseoutEntry", "CloseoutNote", "ClosingCutover", "ClosingCutoverRun"],
+  // the machine stops are recorded there; the attendance (TrackRow, tab att) since 09-12
+  shifts: ["ShiftEntry", "DeptDayHours", "MachineDowntime", "TrackRow"],
   // TrackRow holds every recorded input in one table (the Log, the attendance, the TX plans, the MTR): it is closed
   // to SQL whole as soon as one screen whose data is in it is hidden — get_production_report and get_orders read
   // what the person's screens show instead
@@ -330,7 +330,7 @@ export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   tracker: ["TrackRow"],
   "tracker.lv": ["TrackRow"],
   "report.production": ["TrackRow"],
-  cutplan: ["CutPlan", "CutPlanLine", "CutPlanRecord"],
+  cutplan: ["CutPlan", "CutPlanLine"],
   capacity: ["CapItem", "CapStep", "CapLabour", "CapScenario"],
 };
 
@@ -338,8 +338,6 @@ export const AI_TAB_TABLES: Record<string, readonly string[]> = {
  *  without the key is not read them by the assistant either, whatever screens
  *  they see. */
 export const AI_PERM_TABLES: Readonly<Record<string, readonly string[]>> = {
-  // the nesting runs the planning work made (Planning is shown only with this key)
-  "planning.use": ["NestRun", "NestRunPart"],
   // the old nesting sheet's uploads and what each changed (private to the login as well: AI_PRIVATE_TABLES)
   "material.history": ["MaterialImport", "MaterialRevision"],
 };
@@ -582,9 +580,8 @@ export function withModelsByTime<T extends { createdAt: Date }>(rows: readonly T
   });
 }
 
-const FACTORY_CLOCK = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Africa/Cairo", weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-});
+/** Each line as the assistant is told it (ADR 0026: three lines). */
+const LINE_WORDS: Record<ProductLine, string> = { TR: "TR transformers", LV: "LV panels (USS / PSS)", MB: "MB meter boxes (DMB / SMB)" };
 
 /** The app's context for one question — the system message after it: who
  *  asks and when, and what they have open beside the chat. */
@@ -592,10 +589,10 @@ export function questionContext(o: {
   askedBy: string;
   now: Date;
   /** The line the screen shows. */
-  line?: "TR" | "LV";
+  line?: ProductLine;
 }): string {
-  const lines = [`Asked by ${o.askedBy} on ${FACTORY_CLOCK.format(o.now)}, Cairo time.`];
-  if (o.line) lines.push(`The app's selected production line is ${o.line === "LV" ? "LV panels (including meter boxes)" : "TR transformers"}. Use that line by default for this question unless the person explicitly asks for the other line or both. Filter SQL by the correct line; pass line explicitly to tools that accept it.`);
+  const lines = [`Asked by ${o.askedBy} on ${formatFactoryMomentLong(o.now)}, Cairo time.`];
+  if (o.line) lines.push(`The app's selected production line is ${LINE_WORDS[o.line]}. Use that line by default for this question unless the person explicitly asks for the other line or both. Filter SQL by the correct line; pass line explicitly to tools that accept it.`);
   lines.push("You read and answer. You change nothing yourself: the only change is an approval card a propose_ tool shows, made only when this person taps Approve.");
   return lines.join("\n");
 }

@@ -3,15 +3,21 @@
 // the shape it answers in, and how a read row is checked and turned into a Log / Attendance row of the engine's inputs
 // (the sheet's own columns, so the engine counts it exactly like a row typed in the sheet). The call is
 // app/api/report/read/route.ts; the record is app/report/intakeActions.ts.
+// the engine's inner files, not its entry: the Log and Read-papers screens load this file, and the entry would bring
+// the whole engine into their bundles (#291, docs/performance.md)
 import type { Cell, TrackInputs } from "./engine";
+import { PLAN, RECORD_STAGES } from "./engine/layout";
+import { attendanceDepts } from "./engine/report/att";
+import { ATT_COLS as ATT, LOG_COLS as LOG, listsRows } from "./engine/inputs/tables";
 import { cellNumber } from "./cells";
-import { isoOf, serialOf } from "./days";
-import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
+import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
 import { ATTENDANCE_TIME } from "@/lib/domain/shifts";
+import { RECORD_PERM } from "@/lib/domain/permissions";
+import { normMo } from "@/lib/domain/mo";
+import { formatFigure } from "@/lib/domain/format";
 
-/** Who may read papers into the report and record them: a key outside the rights catalog, so an admin's right only
- *  (lib/server/auth.ts hasPerm) until supervisors are given it. */
-export const INTAKE_PERM = "report.record";
+/** Who may read papers into the report and record them (`report.record`, tickable since #271). */
+export const INTAKE_PERM = RECORD_PERM;
 
 /** App-recorded rows are numbered from here, after every row the sheet can have (TrackRow.rowNo). */
 export const APP_ROW0 = 1_000_000;
@@ -36,7 +42,9 @@ export function shiftDay(dayISO: string, shift: ShiftName | "", now: FactoryNow)
   return dayISO === now.today && !shiftStarted(dayISO, shift, now) ? dayBefore(dayISO) : dayISO;
 }
 
-/** The lists a read row is checked against: the sheet's Lists tab (the same drop-downs the Log and Attendance use). */
+/** The lists a read row is checked against. Stages, departments and parts: the engine's Lists (what it counts by);
+ *  MOs, BOMs and FGs: the orders open in the plans in force when they are given (FLOW-3: the Lists tab has no writer,
+ *  its MO list froze at 09-12), else the Lists'; machines: the Lists' and Plant setup's. */
 export interface IntakeVocab {
   stages: string[];
   machines: string[];
@@ -47,22 +55,46 @@ export interface IntakeVocab {
   boms: string[];
 }
 
-const LIST_COL = { stage: 1, machine: 2, fg: 4, txParts: 6, lvParts: 7, dept: 28, mo: 31, bom: 32, logParts: 33 } as const;
-
 const uniq = (xs: Iterable<string>) => [...new Set([...xs].map((x) => x.trim()).filter(Boolean))];
 
-export function intakeVocab(inp: TrackInputs): IntakeVocab {
-  const col = (c: number) => uniq(inp.lists.slice(1).map((r) => (r[c] === undefined || r[c] === null ? "" : String(r[c]))));
+/** An order open in the plans in force (TR, LV or MB): its MO, its BOM (a box order's design, else its FG) and FG. */
+export interface OpenOrder { mo: string; bom: string; fg: string }
+/** A machine of Plant setup: its asset code (B4-10) and name. */
+export interface PlantMachine { code: string; name: string }
+
+export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[]; machines?: readonly PlantMachine[] } = {}): IntakeVocab {
+  const lists = listsRows(inp.lists); // the Lists tab's rows (LIST_COLS), header left out
+  const col = (k: keyof (typeof lists)[number]) => uniq(lists.map((r) => String(r[k])));
+  const { open } = from, listMachines = col("machine");
+  // a Plant setup machine the Lists do not name yet, written the Lists' way: "Name (Code)" (lib/server/cutPlan.ts reads it so)
+  const named = (m: PlantMachine) => listMachines.some((l) => { const x = l.toLowerCase(), c = m.code.trim().toLowerCase(); return x === c || x.includes(`(${c})`); });
+  const plant = (from.machines ?? []).filter((m) => m.code.trim() && !named(m)).map((m) => `${m.name.trim()} (${m.code.trim()})`);
   return {
-    stages: col(LIST_COL.stage),
-    machines: col(LIST_COL.machine),
-    depts: col(LIST_COL.dept),
-    fgs: col(LIST_COL.fg),
-    parts: uniq([...col(LIST_COL.txParts), ...col(LIST_COL.lvParts), ...col(LIST_COL.logParts)]),
-    mos: col(LIST_COL.mo),
-    boms: col(LIST_COL.bom),
+    stages: [...RECORD_STAGES], // the engine's one list (#347)
+    machines: uniq([...listMachines, ...plant]),
+    depts: uniq(attendanceDepts(lists).map((d) => String(d.dept))), // the departments the engine counts (#347)
+    fgs: open ? uniq(open.map((o) => o.fg)) : col("fg"),
+    parts: uniq([...col("txPart"), ...col("lvPart"), ...col("logPart")]),
+    mos: open ? uniq(open.map((o) => o.mo)) : col("mo"),
+    boms: open ? uniq(open.map((o) => o.bom)) : col("bom"),
   };
 }
+
+/** The orders still open in the plans in force, all three lines (FLOW-3): an MO the Plan Tracker shows open (its rows:
+ *  `status`, and the BOM as it reads it), with the FG of its plan row. */
+export function openOrdersOf(inp: TrackInputs, tracker: { tr: readonly TrackerRef[]; lv: readonly TrackerRef[] }): OpenOrder[] {
+  const fgOf = new Map<string, string>();
+  for (const tab of ["TX", "LV", "MB"] as const) {
+    const P = PLAN[tab];
+    for (const r of inp.plans[tab] ?? []) {
+      const mo = normMo(r[P.mo]), fg = String(r[P.fg] ?? "").trim();
+      if (mo && fg && !fgOf.has(mo)) fgOf.set(mo, fg);
+    }
+  }
+  return [...tracker.tr, ...tracker.lv].filter((r) => r.status === "open" && r.mo.trim())
+    .map((r) => ({ mo: r.mo.trim(), bom: r.bom.trim(), fg: fgOf.get(normMo(r.mo)) ?? "" }));
+}
+type TrackerRef = { mo: string; bom: string; status: string };
 
 /** A production row as read and as the review edits it (a Log row of the sheet). */
 export interface LogDraft {
@@ -81,6 +113,8 @@ export interface LogDraft {
   file: number; // which uploaded file it came from (-1: added by hand in the review)
   /** the day was moved back one: the read day's shift had not begun yet (shiftDay) */
   moved?: boolean;
+  /** the date as written when it is not a day (2026-11-31, 08-12-2026): the row has no date until the person picks one */
+  unreadDate?: string;
   /** the person ticked "record anyway" on this row (a flagged row: paperFlags) */
   anyway?: boolean;
 }
@@ -100,6 +134,7 @@ export interface AttDraft {
   sure: boolean;
   file: number;
   moved?: boolean;
+  unreadDate?: string;
   /** the person ticked "replace" / "record anyway" on this row (a flagged row: paperFlags) */
   anyway?: boolean;
 }
@@ -170,10 +205,10 @@ export function intakeFormat(v: IntakeVocab) {
 
 /** Up to `max` recorded Log rows, the newest days first and every stage represented: examples of the target form. */
 export function logExamples(inp: TrackInputs, max = 30): string[] {
-  const rows = inp.log.filter((r) => typeof r[0] === "number" && r[6] !== "" && r[6] !== null);
+  const rows = inp.log.filter((r) => typeof r[LOG.date] === "number" && r[LOG.qty] !== "" && r[LOG.qty] !== null);
   const byStage = new Map<string, Cell[][]>();
   for (let i = rows.length - 1; i >= 0; i--) {
-    const k = String(rows[i][2]);
+    const k = String(rows[i][LOG.stage]);
     const list = byStage.get(k) ?? [];
     if (list.length < 4) list.push(rows[i]);
     byStage.set(k, list);
@@ -183,7 +218,7 @@ export function logExamples(inp: TrackInputs, max = 30): string[] {
     for (const list of byStage.values()) {
       const r = list[round];
       if (!r || out.length >= max) continue;
-      out.push([isoOf(r[0] as number), ...r.slice(1, 7), r[8], r[9], r[10]].map((c) => String(c ?? "")).join(" | "));
+      out.push([isoOf(r[LOG.date] as number), ...r.slice(LOG.shift, LOG.qty + 1), r[LOG.partsNo], r[LOG.mo], r[LOG.bom]].map((c) => String(c ?? "")).join(" | "));
     }
   }
   return out;
@@ -195,13 +230,13 @@ export function logExamples(inp: TrackInputs, max = 30): string[] {
 export function machineExamples(inp: TrackInputs, per = 3): string[] {
   const by = new Map<string, Cell[][]>();
   for (let i = inp.log.length - 1; i >= 0; i--) {
-    const r = inp.log[i], m = String(r[3] ?? "").trim();
-    if (!m || typeof r[0] !== "number" || !String(r[7] ?? "").trim()) continue;
+    const r = inp.log[i], m = String(r[LOG.machine] ?? "").trim();
+    if (!m || typeof r[LOG.date] !== "number" || !String(r[LOG.note] ?? "").trim()) continue;
     const list = by.get(m) ?? [];
     if (list.length < per) list.push(r);
     by.set(m, list);
   }
-  return [...by.values()].flat().map((r) => [r[3], r[2], r[4], r[5], r[6], r[8], r[10], exampleNote(r[7])].map((c) => String(c ?? "")).join(" | "));
+  return [...by.values()].flat().map((r) => [r[LOG.machine], r[LOG.stage], r[LOG.fg], r[LOG.part], r[LOG.qty], r[LOG.partsNo], r[LOG.bom], exampleNote(r[LOG.note])].map((c) => String(c ?? "")).join(" | "));
 }
 
 /** A reading note as an example carries it: text a reviewer may have let through from a paper, so one line, short,
@@ -262,10 +297,15 @@ export function intakePrompt(v: IntakeVocab, ctx: { dayISO: string; shift: Shift
 const str = (x: unknown, max = 200) => (typeof x === "string" ? x.trim().slice(0, max) : typeof x === "number" ? String(x) : "");
 const num = (x: unknown): number | null => cellNumber(x, "plain");
 const shiftOfText = (x: unknown): ShiftName | "" => (/^n/i.test(str(x)) ? "Night" : /^d/i.test(str(x)) ? "Day" : "");
-/** A read day: a real calendar day as written (2026-11-31 is no day: the fallback), else the fallback. */
-const dateOf = (x: unknown, fallback: string): string => {
-  const s = str(x);
-  return serialOf(s) !== null ? s : fallback;
+/** A read day (REC-1): none written = the fallback (the day the person picked); a real calendar day as written, its
+ *  month and day padded (2026-12-8 = 2026-12-08); anything else (2026-11-31, 08-12-2026) is no day: no date, the text
+ *  kept so the review blocks the row until the person picks its day, never the picked day in its place. */
+const dateOf = (x: unknown, fallback: string): { date: string; unreadDate?: string } => {
+  const s = str(x, 40);
+  if (!s) return { date: fallback };
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  const iso = m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : "";
+  return serialOf(iso) !== null ? { date: iso } : { date: "", unreadDate: s };
 };
 /** A value written the way the list writes it (case and spaces aside), else as read. */
 const inList = (x: string, list: readonly string[]) => {
@@ -279,7 +319,8 @@ const inList = (x: string, list: readonly string[]) => {
 export function cleanRead(read: { production?: unknown; attendance?: unknown }, v: IntakeVocab, file: number, dflt: { dayISO: string; shift: ShiftName | ""; now?: FactoryNow }): { log: LogDraft[]; att: AttDraft[] } {
   const arr = (x: unknown) => (Array.isArray(x) ? (x as Record<string, unknown>[]).filter((r) => r && typeof r === "object") : []);
   const when = (r: Record<string, unknown>) => {
-    const shift = shiftOfText(r.shift) || dflt.shift, date = dateOf(r.date, dflt.dayISO);
+    const shift = shiftOfText(r.shift) || dflt.shift, { date, unreadDate } = dateOf(r.date, dflt.dayISO);
+    if (unreadDate !== undefined) return { date, shift, unreadDate };
     const day = dflt.now ? shiftDay(date, shift, dflt.now) : date;
     return { date: day, shift, ...(day !== date ? { moved: true } : {}) };
   };
@@ -333,8 +374,10 @@ export const MAX_QTY = 99_999;
 export const MAX_PEOPLE = 999;
 
 /** A row's day and shift: a real calendar day, not after today, a shift that has begun (Day 07:00, Night 19:00). */
-function whenIssues(date: string, shift: string, now: FactoryNow, block: string[], warn: string[], moved?: boolean) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) block.push("no date");
+function whenIssues(r: { date: string; shift: string; moved?: boolean; unreadDate?: string }, now: FactoryNow, block: string[], warn: string[]) {
+  const { date, shift, moved } = r;
+  if (r.unreadDate !== undefined) block.push(`date not readable: "${r.unreadDate}", pick the day`);
+  else if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) block.push("no date");
   else if (serialOf(date) === null) block.push("not a day on the calendar");
   else if (date > now.today) block.push("date in the future");
   else if ((shift === "Day" || shift === "Night") && !shiftStarted(date, shift, now)) block.push(`the ${shift} shift of ${date} has not started yet (${SHIFT_START[shift]})`);
@@ -345,18 +388,18 @@ function whenIssues(date: string, shift: string, now: FactoryNow, block: string[
 /** What stops a production row being recorded (`block`) and what only needs a look (`warn`). */
 export function logIssues(r: LogDraft, v: IntakeVocab, now: FactoryNow): { block: string[]; warn: string[] } {
   const block: string[] = [], warn: string[] = [];
-  whenIssues(r.date, r.shift, now, block, warn, r.moved);
+  whenIssues(r, now, block, warn);
   if (!r.stage) block.push("no stage");
   else if (!v.stages.includes(r.stage)) block.push("stage not in the list");
   if (r.stage === "Cutting" && !r.machine) block.push("no machine");
   if (!r.part) block.push("no part");
   if (r.qty === null) block.push("no quantity");
   else if (!Number.isInteger(r.qty) || r.qty <= 0) block.push("quantity must be a whole number above 0");
-  else if (r.qty > MAX_QTY) block.push(`quantity above ${MAX_QTY.toLocaleString("en-US")}`);
+  else if (r.qty > MAX_QTY) block.push(`quantity above ${formatFigure(MAX_QTY)}`);
   if (r.partsNo && !/^\s*\d+(\s*-\s*\d+)?(\s*,\s*\d+(\s*-\s*\d+)?)*\s*$/.test(r.partsNo)) block.push("parts # not readable (e.g. 1, 3-5)");
   if (r.machine && !v.machines.includes(r.machine)) warn.push("machine not in the list");
-  if (r.mo && !v.mos.includes(r.mo)) warn.push("MO not in the plan");
-  if (r.fg && !v.fgs.includes(r.fg)) warn.push("FG not in the plan");
+  if (r.mo && !v.mos.includes(r.mo)) warn.push("MO not open in the plan");
+  if (r.fg && !v.fgs.includes(r.fg)) warn.push("FG not on an open order");
   if (r.part && !v.parts.includes(r.part)) warn.push("part not in the list (counted as pieces only)");
   if (!r.mo && !r.fg && !r.bom) warn.push("no MO, FG or BOM: counted as pieces only");
   if (!r.sure) warn.push("hard to read: check it");
@@ -365,7 +408,7 @@ export function logIssues(r: LogDraft, v: IntakeVocab, now: FactoryNow): { block
 
 export function attIssues(r: AttDraft, v: IntakeVocab, now: FactoryNow): { block: string[]; warn: string[] } {
   const block: string[] = [], warn: string[] = [];
-  whenIssues(r.date, r.shift, now, block, warn, r.moved);
+  whenIssues(r, now, block, warn);
   if (!r.dept) block.push("no department");
   else if (!v.depts.includes(r.dept)) block.push("department not in the list");
   if (ATT_NUMS.every((k) => r[k] === null)) block.push("no figures");
@@ -387,6 +430,7 @@ const commonOf = (o: Record<string, unknown>) => ({
   sure: o.sure !== false,
   file: Number.isInteger(o.file) && (o.file as number) >= 0 ? (o.file as number) : -1,
   ...(o.moved === true ? { moved: true } : {}),
+  ...(typeof o.unreadDate === "string" ? { unreadDate: textIn(o.unreadDate, 40) } : {}),
   ...(o.anyway === true ? { anyway: true } : {}),
 });
 
@@ -447,16 +491,17 @@ export function typedAttIssue(t: TypedAtt, depts: readonly string[], now: Factor
   return null;
 }
 
-const keyOf = (cells: readonly Cell[], idx: readonly number[]) => idx.map((i) => { const c = cells[i]; return i === 0 && typeof c === "number" ? String(Math.floor(c)) : String(c ?? "").trim().toLowerCase(); }).join("|");
+// the day column (`day`) by its whole day, the rest as text
+const keyOf = (cells: readonly Cell[], idx: readonly number[], day: number) => idx.map((i) => { const c = cells[i]; return i === day && typeof c === "number" ? String(Math.floor(c)) : String(c ?? "").trim().toLowerCase(); }).join("|");
 /** A production line's identity on its paper: day, shift, stage, machine, FG, part, parts #, MO and BOM (two lines of
  *  one paper differ in one of them, e.g. part # 1 = 8 and part # 2 = 8 of one Core); its quantity aside. */
-const LOG_LINE = [0, 1, 2, 3, 4, 5, 8, 9, 10] as const;
-const LOG_QTY = 6;
-const ATT_KEY = [0, 1, 2] as const; // date, shift, department
+const LOG_LINE = [LOG.date, LOG.shift, LOG.stage, LOG.machine, LOG.fg, LOG.part, LOG.partsNo, LOG.mo, LOG.bom] as const;
+const LOG_QTY = LOG.qty;
+const ATT_KEY = [ATT.date, ATT.shift, ATT.dept] as const;
 /** An attendance row's identity: its day, shift and department (one row each is counted). */
-export const attKeyOf = (cells: readonly Cell[]) => keyOf(cells, ATT_KEY);
-const lineOf = (cells: readonly Cell[]) => keyOf(cells, LOG_LINE);
-const fullOf = (cells: readonly Cell[]) => `${lineOf(cells)}#${keyOf(cells, [LOG_QTY])}`;
+export const attKeyOf = (cells: readonly Cell[]) => keyOf(cells, ATT_KEY, ATT.date);
+const lineOf = (cells: readonly Cell[]) => keyOf(cells, LOG_LINE, LOG.date);
+const fullOf = (cells: readonly Cell[]) => `${lineOf(cells)}#${keyOf(cells, [LOG_QTY], LOG.date)}`;
 const blankCell = (c: Cell | undefined) => c === "" || c === null || c === undefined;
 
 /** Why a reviewed row is not simply recorded: the reasons, whether the person may still record it (`hard`: never; else
@@ -478,7 +523,7 @@ export const PAPER_AGAIN = "this paper was recorded before";
 export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], att: readonly (readonly Cell[])[], samePaper: { log: readonly boolean[]; att: readonly boolean[] } = { log: [], att: [] }): PaperFlags {
   const qtys = new Map<string, Cell[]>(), full = new Set<string>();
   for (const r of held.log) {
-    if (typeof r[0] !== "number" || blankCell(r[LOG_QTY])) continue;
+    if (typeof r[LOG.date] !== "number" || blankCell(r[LOG_QTY])) continue;
     full.add(fullOf(r));
     const k = lineOf(r), list = qtys.get(k);
     if (list) list.push(r[LOG_QTY]); else qtys.set(k, [r[LOG_QTY]]);
@@ -495,7 +540,7 @@ export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], at
     return flag(why);
   });
   const attHeld = new Map<string, readonly Cell[]>();
-  for (const r of held.att) if (typeof r[0] === "number") attHeld.set(attKeyOf(r), r);
+  for (const r of held.att) if (typeof r[ATT.date] === "number") attHeld.set(attKeyOf(r), r);
   const inAtt = new Set<string>();
   const attFlags = att.map((c, i) => {
     const why: string[] = [], k = attKeyOf(c), was = attHeld.get(k), twice = inAtt.has(k);

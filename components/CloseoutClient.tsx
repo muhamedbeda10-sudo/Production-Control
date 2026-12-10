@@ -8,20 +8,21 @@ import { BrickWall, Check, ChevronDown, ChevronUp, CornerDownRight, Copy, Pencil
 import { CellEditor, TableEmpty, TableFrame, Th, useConfirm, useRowMenu, useSheet } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
-import { IconTag } from "@/components/Badge";
+import { Badge, IconTag, STATUS_TONE } from "@/components/Badge";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, Fragment, type MouseEvent as ReactMouseEvent } from "react";
-import { CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, CLOSEOUT_OPEN_STATUS, CLOSEOUT_DONE_STATUS, CLOSEOUT_CANCELLED_STATUS, CANCEL_NEEDS_NOTE, cancelLocked, reasonNotes, isCancelledStatus, isDoneStatus, isOpenStatus, EMPTY_CLOSEOUT_FILTERS, parseStoredCloseoutFilters, filterCloseoutEntries, visibleCloseoutEntries, groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutItemTotals, closeoutScopeLabel, singleDayOf, type CloseoutEntryView, type CloseoutGroup, type CloseoutTone, type CloseoutFilters } from "@/lib/domain/closeout";
+import { CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, CLOSEOUT_OPEN_STATUS, CLOSEOUT_DONE_STATUS, CLOSEOUT_CANCELLED_STATUS, CANCEL_NEEDS_NOTE, cancelLocked, reasonNotes, isCancelledStatus, isDoneStatus, isOpenStatus, EMPTY_CLOSEOUT_FILTERS, parseStoredCloseoutFilters, filterCloseoutEntries, visibleCloseoutEntries, groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutItemTotals, closeoutScopeLabel, singleDayOf, type CloseoutEntryView, type CloseoutGroup, type CloseoutFilters } from "@/lib/domain/closeout";
 import { LV_PRODUCTS } from "@/lib/domain/lv";
-import { resolveLine, type ProductLine } from "@/lib/domain/lines";
+import { PRODUCT_LINES, isProductLine, resolveLine, type ProductLine } from "@/lib/domain/lines";
 import { useActiveLine, useLineKey } from "@/components/LineContext";
 import { OrderLink, Soi } from "@/components/ui";
 import { Modal, ModalSection } from "@/components/Modal";
 import { updateCloseoutEntry, deleteCloseoutEntry, setCloseoutStatus, setCloseoutMo, updateCloseoutGroup, deleteCloseoutEntries } from "@/app/closeout/actions";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { TableExport } from "@/components/TableExport";
-import { Field } from "@/components/primitives";
+import { DateInput, Field, Select } from "@/components/primitives";
 import { Msg, useAction } from "@/components/CloseoutAction";
+import type { Result } from "@/lib/domain/result";
 import { NotesCell } from "@/components/CloseoutNotes";
 import { MARK_WORDS, MoMaterialEditor } from "@/components/MoMaterialPopup";
 import { RowMaterialQty } from "@/components/RowMaterialQty";
@@ -44,9 +45,11 @@ const F = "px-2 py-1.5 text-sm font-semibold";
 
 /** The Product column's vocabulary: the transformers' parts, or the panel
  *  types. Suggestions only — the field takes anything typed. */
-function productsOf(line: ProductLine): readonly string[] {
-  return line === "LV" ? LV_PRODUCTS : CLOSEOUT_PRODUCTS;
-}
+const PRODUCTS_OF: Record<ProductLine, readonly string[]> = {
+  TR: CLOSEOUT_PRODUCTS,
+  LV: LV_PRODUCTS,
+  MB: ["DMB", "SMB"], // the meter box models tracked (ADR 0027)
+};
 
 function RowFields({
   e,
@@ -69,24 +72,24 @@ function RowFields({
     <>
       {!shared && (
         <Field hint="Date of the close attempt" label="Date" className="w-[8.5rem]">
-          <input name="date" type="date" aria-label="Date" defaultValue={e?.dateISO ?? singleDayOf(day) ?? today} required disabled={disabled} className={`${F} ltr tabnum w-full`} />
+          <DateInput name="date" aria-label="Date" defaultValue={e?.dateISO ?? singleDayOf(day) ?? today} required disabled={disabled} className="px-2 ltr tabnum" />
         </Field>
       )}
       <Field hint="SOI#" label="SOI#" className="w-28">
-        <input name="soi" list="closeout-sois" aria-label="SOI" defaultValue={e?.soi ?? ""} disabled={disabled} placeholder="SOI#" className={`${F} ltr w-full`} />
+        <input type="text" name="soi" list="closeout-sois" aria-label="SOI" defaultValue={e?.soi ?? ""} disabled={disabled} placeholder="SOI#" className={`${F} ltr w-full`} />
         <datalist id="closeout-sois">{knownSois.map((s) => <option key={s} value={s} />)}</datalist>
       </Field>
       <Field hint="Product" label="Product" className="w-32">
-        <input name="product" list="closeout-products" aria-label="Product" defaultValue={e?.product ?? ""} required disabled={disabled} placeholder="Product" className={`${F} w-full`} />
-        <datalist id="closeout-products">{productsOf(line).map((p) => <option key={p} value={p} />)}</datalist>
+        <input type="text" name="product" list="closeout-products" aria-label="Product" defaultValue={e?.product ?? ""} required disabled={disabled} placeholder="Product" className={`${F} w-full`} />
+        <datalist id="closeout-products">{PRODUCTS_OF[line].map((p) => <option key={p} value={p} />)}</datalist>
       </Field>
       {!shared && (
         <Field hint={e?.fgGuessed ? "Composed from the part and its BOM — check it; saving the row confirms it" : "The item's code from the sheet or the closing"} label="FG-CODE" className="w-48">
-          <input name="fgCode" aria-label="FG-CODE" defaultValue={e?.fgCode ?? ""} disabled={disabled} placeholder="FB-…" className={`${F} ltr w-full`} />
+          <input type="text" name="fgCode" aria-label="FG-CODE" defaultValue={e?.fgCode ?? ""} disabled={disabled} placeholder="FB-…" className={`${F} ltr w-full`} />
         </Field>
       )}
       <Field hint="ERP MO number (SF01/MO/…)" label="MO#" className="w-44">
-        <input name="closeoutMo" aria-label="MO#" defaultValue={e?.closeoutMo ?? ""} required={!born} disabled={disabled} placeholder="SF01/MO/…" className={`${F} ltr w-full`} />
+        <input type="text" name="closeoutMo" aria-label="MO#" defaultValue={e?.closeoutMo ?? ""} required={!born} disabled={disabled} placeholder="SF01/MO/…" className={`${F} ltr w-full`} />
       </Field>
       {!shared && (
         <Field hint="Quantity" label="QTY" className="w-20">
@@ -94,13 +97,13 @@ function RowFields({
         </Field>
       )}
       <Field hint="Status" label="Status" className="w-40">
-        <select name="status" aria-label="Status" defaultValue={e?.status ?? "MO to be close"} disabled={disabled} className={`${F} w-full`}>
+        <Select name="status" aria-label="Status" defaultValue={e?.status ?? "MO to be close"} disabled={disabled} className="px-2">
           {statusOptions(e?.status).map((s) => {
             // cancelled only with a reason: a new row has none, an open one needs a note first
             const locked = isCancelledStatus(s) && cancelLocked(e?.status, reasonNotes(e?.notes ?? []).length);
             return <option key={s} value={s} disabled={locked}>{s}{locked ? " — add a note first" : ""}</option>;
           })}
-        </select>
+        </Select>
       </Field>
     </>
   );
@@ -113,8 +116,6 @@ function statusOptions(current?: string | null): string[] {
   const cur = (current ?? "").trim();
   return cur && !(CLOSEOUT_STATUSES as readonly string[]).includes(cur) ? [...CLOSEOUT_STATUSES, cur] : [...CLOSEOUT_STATUSES];
 }
-
-const TONE_PILL: Record<CloseoutTone, string> = { ok: "pill-ok", warn: "pill-warn", bad: "pill-bad", muted: "pill-muted" };
 
 /** A row born from a closing in the ledger (old rows from before were typed or imported). */
 function isBorn(e?: CloseoutEntryView | null): boolean {
@@ -142,7 +143,7 @@ function BomValue({ bom, line }: { bom: CloseoutEntryView["bom"]; line: string }
           <Link href={orderHref({ bom: b, line: resolveLine(line) })} onClick={(ev) => ev.stopPropagation()} className="text-brand-ink hover:underline" title="Open the code's orders on the Plan Tracker">{b}</Link>
         </Fragment>
       ))}
-      {bom.boms.length > 1 && <span className="pill pill-warn text-[11px]" title="The SOI has several BOMs — the row does not say which">{bom.boms.length} BOMs</span>}
+      {bom.boms.length > 1 && <Badge tone="warning" className="text-label" title="The SOI has several BOMs — the row does not say which">{bom.boms.length} BOMs</Badge>}
     </span>
   );
 }
@@ -168,7 +169,7 @@ function bomTitle(e: CloseoutEntryView): string {
 function InlineValue({ ids, name, value, placeholder, action, warn, hint, list }: {
   /** The rows the value is written to — one, or every row of a merged line. */
   ids: number[]; name: "closeoutMo"; value: string; placeholder: string; warn: boolean; hint: string; list?: string;
-  action: (fd: FormData) => Promise<{ ok: boolean; error?: string }>;
+  action: (fd: FormData) => Promise<Result<unknown>>;
 }) {
   const a = useAction();
   function submit(v: string) {
@@ -184,7 +185,7 @@ function InlineValue({ ids, name, value, placeholder, action, warn, hint, list }
         placeholder={placeholder} title={hint} ariaLabel="MO#"
         className="ltr font-bold !w-40"
       />
-      {a.msg?.ok === false && <span role="alert" className="text-[11px] text-bad-fg">{a.msg.text}</span>}
+      {a.msg?.ok === false && <span role="alert" className="text-label text-bad-fg">{a.msg.text}</span>}
     </span>
   );
 }
@@ -192,7 +193,7 @@ function InlineValue({ ids, name, value, placeholder, action, warn, hint, list }
 function DoneStamp({ e }: { e: CloseoutEntryView }) {
   if (!e.done || !e.doneAtISO) return null;
   return (
-    <span className="text-[11px] text-muted tabnum ltr" title="When the status was moved to Done — the day the dashboard counts the close on" suppressHydrationWarning>
+    <span className="text-label text-muted tabnum ltr" title="When the status was moved to Done — the day the dashboard counts the close on" suppressHydrationWarning>
       closed {formatDateTime(e.doneAtISO)}
     </span>
   );
@@ -216,7 +217,7 @@ function StatusCell({ e, canEdit, ids }: { e: CloseoutEntryView; canEdit: boolea
   if (!canEdit) {
     return (
       <span className="inline-flex flex-col">
-        <span className={`pill ${TONE_PILL[e.tone]}`}>{e.status}</span>
+        <Badge tone={STATUS_TONE[e.tone]}>{e.status}</Badge>
         <DoneStamp e={e} />
       </span>
     );
@@ -245,9 +246,9 @@ function StatusCell({ e, canEdit, ids }: { e: CloseoutEntryView; canEdit: boolea
   }
   return (
     <span className="inline-flex flex-col gap-0.5">
-      <span className={`pill ${TONE_PILL[e.tone]} print-only`}>{e.status}</span>
+      <Badge tone={STATUS_TONE[e.tone]} className="print-only">{e.status}</Badge>
       <span className="inline-flex items-center gap-1 no-print" role="group" aria-label="Status">
-        {other && <span className={`pill ${TONE_PILL[e.tone]}`} title="The row's earlier status — Done or Cancelled replaces it">{e.status}</span>}
+        {other && <Badge tone={STATUS_TONE[e.tone]} title="The row's earlier status — Done or Cancelled replaces it">{e.status}</Badge>}
         <button
           type="button"
           className="icon-btn tick tick-ok"
@@ -275,8 +276,8 @@ function StatusCell({ e, canEdit, ids }: { e: CloseoutEntryView; canEdit: boolea
         </button>
       </span>
       <DoneStamp e={e} />
-      {needNote && locked && <span className="text-[11px] text-bad-fg whitespace-normal max-w-[12rem]" role="alert">{CANCEL_NEEDS_NOTE}</span>}
-      {a.msg?.ok === false && <span role="alert" className="text-[11px] text-bad-fg">{a.msg.text}</span>}
+      {needNote && locked && <span className="text-label text-bad-fg whitespace-normal max-w-[12rem]" role="alert">{CANCEL_NEEDS_NOTE}</span>}
+      {a.msg?.ok === false && <span role="alert" className="text-label text-bad-fg">{a.msg.text}</span>}
       {confirmDialog}
     </span>
   );
@@ -330,7 +331,7 @@ function FlagLegend({ seeMaterial }: { seeMaterial: boolean }) {
       <span className="filter-label">Marks</span>
       <span className="inline-flex items-center gap-1.5"><IconTag kind="needsMo" />needs an MO — waiting for the ERP&apos;s MO number</span>
       <span className="inline-flex items-center gap-1.5"><IconTag kind="split" />split from another row — one MO per row</span>
-      <span className="inline-flex items-center gap-1.5"><span className="pill pill-muted">3 closings</span>rows of one closing, added up — ▶ opens them</span>
+      <span className="inline-flex items-center gap-1.5"><Badge>3 closings</Badge>rows of one closing, added up — ▶ opens them</span>
       {seeMaterial && ENTRY_MATERIAL_STATES.map((m) => (
         <span key={m} className="inline-flex items-center gap-1.5" title={ENTRY_MATERIAL_FLAG[m].text}>
           <span className={`inline-block w-3.5 h-3.5 rounded-sm border-s-4 ${ENTRY_MATERIAL_FLAG[m].swatch}`} aria-hidden />🧱 {MARK_WORDS[m]}
@@ -553,7 +554,7 @@ function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
             <span className={`inline-block transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden>▶</span>
           </button>
           {dayRange(g.rows)}
-          <span className="pill pill-muted ms-1.5" title={born ? "Added from what the floor finished (the Plan Tracker; before 10-12 the Daily log)" : "Rows that read the same"}>{g.rows.length} closings{born ? " · floor" : ""}</span>
+          <Badge className="ms-1.5" title={born ? "Added from what the floor finished (the Plan Tracker; before 10-12 the Daily log)" : "Rows that read the same"}>{g.rows.length} closings{born ? " · floor" : ""}</Badge>
         </td>
         <td className={cell}><Soi soi={head.soi} link line={resolveLine(head.line)} /></td>
         <td className={`${cell} ltr text-xs font-semibold`}>
@@ -721,7 +722,7 @@ export function CloseoutClient({
   const itemTotals = useMemo(
     () => closeoutItemTotals(
       pick({ ...filters, product: "" }),
-      filters.line === "TR" || filters.line === "LV" ? productsOf(filters.line) : [...productsOf("TR"), ...productsOf("LV")],
+      isProductLine(filters.line) ? PRODUCTS_OF[filters.line] : PRODUCT_LINES.flatMap((l) => PRODUCTS_OF[l]),
       filters.product,
     ),
     [pick, filters]

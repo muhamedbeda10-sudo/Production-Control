@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, hasPerm } from "@/lib/server/auth";
+import { NOT_SIGNED_IN } from "@/lib/domain/result";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { planImportContext, readPlanWorkbook, runPlanImport } from "@/lib/server/planImport";
@@ -33,8 +34,8 @@ const MAX_TOKENS = 2_000;
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
-  if (!user) return fail(401, "You are not logged in — refresh the page.");
-  if (!aiImportsOn()) return fail(403, AI_IMPORTS_OFF);
+  if (!user) return fail(401, NOT_SIGNED_IN);
+  if (!(await aiImportsOn(user))) return fail(403, AI_IMPORTS_OFF);
   // the import is the admins', under the plans.import key
   if (!user.isAdmin || !hasPerm(user, PLAN_IMPORT_PERM)) return fail(403, "You may not import plans — ask the owner for the import key.");
 
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
     return fail(400, "The request could not be read — try again.");
   }
   if (file.size > PLAN_IMPORT_MAX_BYTES) return fail(413, "The file is larger than 4 MB.");
-  if (!/\.(xlsx|xlsm|xls)$/i.test(file.name)) return fail(400, "Send an Excel file (.xlsx, .xlsm or .xls).");
+  if (!/\.(xlsx|xlsm|xls)$/i.test(file.name)) return fail(400, "Send an Excel file (.xlsx or .xlsm).");
   const turns = checkPlanTurns(turnsRaw);
   if (!turns) return fail(400, "The conversation is too long or out of order — start again with the file.");
 

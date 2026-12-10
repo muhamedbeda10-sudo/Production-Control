@@ -4,11 +4,11 @@
 import type { Cell } from "./engine";
 import { cellKey, cellNum as num } from "./cells";
 import { ATT_ROSTER } from "./oldTracker";
-import { isoOf } from "./days";
+import { isoOf } from "@/lib/domain/dates";
+import { manHours } from "@/lib/domain/attendanceFigures";
 import { SHEET_ITEMS, isPaintExempt } from "@/lib/domain/constants";
 import { CAP_POOLS, MEASURED_DAYS, parseKva, type CapPool, type TrItemDone } from "@/lib/domain/capacity";
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
-import type { LvTrackerRow } from "@/lib/server/lvTracker";
+import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import { attendanceRecords, moKey, weeklyPlanLines } from "./engine"; // moKey: the weekly rows are matched as the engine matches them
 
 
@@ -28,7 +28,7 @@ export function measuredManHours(att: readonly (readonly Cell[])[], hrs: { short
     if (typeof day !== "number" || !pool || !pools.has(pool)) continue;
     const d = Math.floor(day);
     if (d > todaySerial || d <= todaySerial - windowDays) continue;
-    const h = num(r.present) * hrs.short + num(r.overtime) * hrs.overtime;
+    const h = manHours({ present: num(r.present), overtime: num(r.overtime) }, hrs.short, hrs.overtime);
     const days = byDay.get(pool as CapPool) ?? new Map<number, number>();
     days.set(d, (days.get(d) ?? 0) + h);
     byDay.set(pool as CapPool, days);

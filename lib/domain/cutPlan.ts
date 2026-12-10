@@ -6,6 +6,7 @@
 //
 // Pure: reading the planner's plan, the plan's days, the progress of each
 // line and of each order's item, and what a replaced plan carries over.
+import { MONTH_SHORT } from "./dates";
 
 /** What the planner's GET /api/plan answers (core/plans.py read_plan), the parts read here. */
 export interface PlannerPlan {
@@ -39,15 +40,13 @@ export interface PlanLineIn {
   note: string | null;
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 /** A plan day ("07-Dec Mon") as a date: the year that puts it nearest to
  *  `near` (the plan is about the weeks around its import). Null when the
  *  label is not a day. */
 export function planDayISO(label: string, near: Date): string | null {
   const m = /^\s*(\d{1,2})-([A-Za-z]{3})\b/.exec(label ?? "");
   if (!m) return null;
-  const month = MONTHS.findIndex((x) => x.toLowerCase() === m[2].toLowerCase());
+  const month = MONTH_SHORT.findIndex((x) => x.toLowerCase() === m[2].toLowerCase());
   const day = Number(m[1]);
   if (month < 0 || day < 1 || day > 31) return null;
   const y = near.getUTCFullYear();
@@ -152,8 +151,13 @@ export const donePcs = (l: { cutPcs: number; carriedPcs?: number }): number => l
 /** A plan line's state, counting the pieces carried onto it. */
 export const lineStateOf = (l: { qtyPcs: number; cutPcs: number; carriedPcs?: number }): LineState => lineState(l.qtyPcs, donePcs(l));
 
-/** The order key of a line: its MO, or its BOM when it has none. */
-export const orderKey = (l: { model: string; mo: string }): string => l.mo || `BOM:${l.model}`;
+/** The order key of a line: its MO, or its BOM when it has none — blank or "-",
+ *  the planner's mark for no MO (else every model's "-" lines would share one
+ *  key, #258); the planner keys the same way (core/backlog.py `_order_key`). */
+export const orderKey = (l: { model: string; mo: string }): string => {
+  const mo = l.mo.trim();
+  return mo && mo !== "-" ? mo : `BOM:${l.model}`;
+};
 
 /** The key of an order's item (the item upper-cased) — what completeUnits,
  *  Planning's credited units, the Daily log's standing and a plan's carried

@@ -1,7 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import * as XLSX from "xlsx";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/server/auth";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { READ_BUSY_TEXT, reserveRead } from "@/lib/server/ai/chatReservation";
@@ -9,13 +7,14 @@ import { meterStream, requestChars, requestCostUsd, stoppedOnOurSide } from "@/l
 import { fileSeal, priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { recordedPapers, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
 import { paperExt, storePaper } from "@/lib/server/uploads";
-import { WorkbookRefused, readWorkbook } from "@/lib/server/workbook";
+import { WorkbookRefused, WorkbookTooBig, readWorkbook, textGridOf } from "@/lib/server/workbook";
 import { AI_DENY_TEXT, NO_TOKENS, addTokens, callUsage, type AiTokens } from "@/lib/domain/ai";
 import { READ_MAX_PDF_PAGES, READ_MAX_TOTAL_PAGES, READ_PARALLEL, mapPool, pdfPages } from "@/lib/domain/aiReads";
 import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
 import { PHOTO_READ_MODEL as MODEL, isPhotoMediaType, photoReadFailure, photoReadOutput, type PhotoMediaType } from "@/lib/domain/photoOutput";
-import { SHIFT_NAMES, attCells, cleanRead, factoryNow, intakeExamples, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
-import { mayRecordPapers } from "@/lib/server/paperRights";
+import { intakeVocabInForce } from "@/lib/server/intakeVocab";
+import { SHIFT_NAMES, attCells, cleanRead, factoryNow, intakeExamples, intakeFormat, logCells, intakePrompt, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
+import { deniedResponse, requireCan } from "@/lib/server/access";
 
 // The production report's AI intake (Beda 09-12): the papers uploaded (photos, Excel files, PDFs) are read by the AI
 // into production (Log) and attendance rows, in the sheet's own columns and lists. This route only READS: the person
@@ -48,14 +47,35 @@ function kindOf(name: string, type: string): Kind | null {
   return null;
 }
 
-/** An Excel / CSV file as text the AI reads: every sheet as CSV, under its name. */
+/** A cell as CSV text: quoted when it holds a comma, a quote or a line break. */
+const csvCell = (t: string) => (/[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t);
+
+/** A CSV file's text: UTF-8, else the Arabic Windows code page Excel saves "CSV" in on an Arabic PC; blank lines left out. */
+function csvText(bytes: Buffer): string {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "");
+  } catch {
+    text = new TextDecoder("windows-1256").decode(bytes);
+  }
+  return text.split(/\r?\n/).filter((l) => /[^,;\s]/.test(l)).join("\n");
+}
+
+/** An Excel / CSV file as text the AI reads: every sheet as CSV (blank rows left out), under its name; at most
+ *  MAX_TEXT, the sheets past it not turned into text at all. */
 async function sheetText(name: string, bytes: Buffer): Promise<string> {
-  const wb = await readWorkbook(bytes, { cellDates: true });
-  const parts = wb.SheetNames.map((s) => {
-    const csv = XLSX.utils.sheet_to_csv(wb.Sheets[s], { blankrows: false, dateNF: "yyyy-mm-dd" });
-    return csv.trim() ? `### Sheet "${s}"\n${csv}` : "";
-  }).filter(Boolean);
-  const text = `File "${name}"\n\n${parts.join("\n\n")}`;
+  let text = `File "${name}"\n\n`;
+  if (/\.csv$/i.test(name)) {
+    text += csvText(bytes);
+  } else {
+    const wb = await readWorkbook(bytes);
+    for (const s of wb.names) {
+      if (text.length > MAX_TEXT) break;
+      const csv = textGridOf(wb, s).filter((r) => r.some(Boolean)).map((r) => r.map(csvCell).join(",")).join("\n");
+      if (csv) text += `### Sheet "${s}"\n${csv}\n\n`;
+    }
+    text = text.trimEnd();
+  }
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\n[... cut: the file is longer]` : text;
 }
 
@@ -63,10 +83,10 @@ type FileIn = { name: string; kind: Kind; mediaType: string; data: string; bytes
 type Read = { ok: true; res: Anthropic.Beta.Messages.BetaMessage } | { ok: false; error: string };
 
 export async function POST(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) return fail(401, "You are not logged in: refresh the page.");
-  if (!mayRecordPapers(user)) return fail(403, "Recording papers on the production report is not among your rights.");
-  if (!aiImportsOn()) return fail(403, AI_IMPORTS_OFF);
+  const gate = await requireCan("papers.record");
+  if (!gate.ok) return deniedResponse(gate);
+  const user = gate.user;
+  if (!(await aiImportsOn(user))) return fail(403, AI_IMPORTS_OFF);
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "The files are too large: send fewer at once.");
 
   let files: FileIn[];
@@ -101,11 +121,11 @@ export async function POST(request: Request) {
   if (pages > READ_MAX_TOTAL_PAGES) return fail(400, `These PDFs have ${pages} pages: at most ${READ_MAX_TOTAL_PAGES} pages in one read. Send fewer at once.`);
 
   // every Excel file is opened before the AI is asked anything: one that opens to far more than a report is refused
-  // whole (lib/server/workbook.ts); one that is no workbook fails on its own, as before
+  // whole (lib/server/workbook.ts); one that is no workbook (an old .xls included) fails on its own
   let texts: (string | Error | null)[];
   try {
     texts = await Promise.all(files.map((f) => f.kind !== "sheet" ? null : sheetText(f.name, f.bytes).catch((e: unknown) => {
-      if (e instanceof WorkbookRefused) throw new WorkbookRefused(`${f.name}: ${e.message}`);
+      if (e instanceof WorkbookTooBig) throw new WorkbookRefused(`${f.name}: ${e.message}`);
       return e instanceof Error ? e : new Error(String(e));
     })));
   } catch (e) {
@@ -119,7 +139,7 @@ export async function POST(request: Request) {
   if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
   if (!inp) return fail(409, "The report has no inputs yet.");
 
-  const vocab = intakeVocab(inp);
+  const vocab = await intakeVocabInForce(inp);
   const system = intakePrompt(vocab, { dayISO, shift });
   // the earlier rows are data beside each file, never the system prompt's (AI-4)
   const examples = intakeExamples({ examples: logExamples(inp), machines: machineExamples(inp) });

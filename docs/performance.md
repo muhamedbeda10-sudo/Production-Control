@@ -1,0 +1,14 @@
+# Performance
+
+1. Every screen usable in <= 2 s on a mid phone over 4G (Lighthouse mobile LCP <= 2.5 s).
+2. The engine's `computeAll` on the fixture stays within 1.3x its stored baseline (about 0.3-0.5 s today); server time <= 800 ms warm, <= 2.5 s cold.
+3. First-load JS <= 250 KB gzipped per route (Plan Tracker and the assistant <= 300 KB); client code imports engine types only.
+4. Big libraries load on demand (`components/LazyCharts.tsx`, ExcelJS on Export); slow data streams in `Suspense`; tables over 200 rows are windowed (`useRowLimit`).
+5. Raising a budget needs an ADR.
+
+## Enforced by
+
+- `lib/tracking/engineBudget.test.ts`: the engine's CPU time on the fixture (best of 3), measured against a fixed workload so a slower or busier machine does not fail it (baseline `tests/guards/baseline/engineBudget.json`; re-take with `ENGINE_BUDGET_WRITE=1`).
+- `scripts/bundle-budget.mjs` (after `next build`; both run in `npm run check:premerge`): each route's first-load JS (the root chunks + every chunk its page tree loads, gzipped) within its budget; a route over it when the baseline was taken (`tests/guards/baseline/bundleBudget.json`, 11 routes on 10-12, the shared layout alone is about 218 kB) may only shrink; `--write` re-takes the baseline and refuses to raise one. It also fails when a client chunk carries the engine's core.
+- Client code and the engine: ESLint errors on a value import of the engine in a `"use client"` file (`no-restricted-syntax`, `eslint.config.mjs`); `tests/guards/architecture.test.ts` (`engine-run-in-client-bundle`) follows each client file's imports through `lib/` and fails when one reaches the engine's entry or core (feeds the browser loads import the engine's inner files, e.g. `engine/layout`, `engine/inputs/tables`).
+- Server time: `timed(name, load)` (`lib/server/timing.ts`) on the main loaders; a route handler wrapped in `withServerTiming` answers with a `Server-Timing` header; a loader over 800 ms is logged (`[slow] name;dur=…`). Pages cannot set a header in the App Router, so their loaders are logged only.

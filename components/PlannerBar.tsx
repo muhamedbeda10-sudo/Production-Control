@@ -6,9 +6,10 @@ import {
 } from "lucide-react";
 import { LiftedBar } from "@/components/LiftedBar";
 import type { IconType } from "@/components/NavBits";
-import { Badge, type BadgeTone } from "@/components/Badge";
+import { Badge, type BadgeTone, STATUS_TONE } from "@/components/Badge";
 import { HoverSelect } from "@/components/HoverSelect";
 import type { PlannerBarItem, PlannerBarOption, PlannerPillTone } from "@/lib/domain/plannerBar";
+import { Segmented } from "@/components/primitives";
 
 // The planner's page bar, drawn here (lib/domain/plannerBar): the frame names
 // what its page's bar holds, this draws it up in the top bar like every page's
@@ -23,7 +24,7 @@ const ICON: Record<string, IconType> = {
   "trash-2": Trash2, upload: Upload, x: X,
 };
 // the brand green is not a status here (components/Badge): the planner's brand pill reads as information
-const TONE: Record<PlannerPillTone, BadgeTone> = { ok: "success", warn: "warning", bad: "danger", info: "info", muted: "neutral", brand: "info" };
+const TONE: Record<PlannerPillTone, BadgeTone> = { ...STATUS_TONE, brand: "info" };
 
 function Glyph({ name, busy, size = 14 }: { name?: string; busy?: boolean; size?: number }) {
   if (busy) return <LoaderCircle size={size} className="animate-spin" aria-hidden />;
@@ -59,14 +60,8 @@ function Item({ item, locked, onPress }: { item: PlannerBarItem; locked: boolean
     return <HoverSelect className="min-w-0 max-w-[16rem]" value={item.value} label={item.label} options={item.options} disabled={locked} onChange={(v) => onPress(item.id, v)} />;
   }
   return (
-    <div className="seg" role="group" aria-label={item.label}>
-      {item.options.map((o) => (
-        <button key={o.value} type="button" className={`seg-icon ${o.value === item.value ? "on" : ""}`} aria-pressed={o.value === item.value} title={o.label} disabled={locked} onClick={() => onPress(item.id, o.value)}>
-          <Glyph name={o.icon} />
-          {optionText(o)}
-        </button>
-      ))}
-    </div>
+    <Segmented label={item.label} value={item.value} disabled={locked} onChange={(v) => onPress(item.id, v)}
+      options={item.options.map((o) => ({ value: o.value, label: o.label, icon: <Glyph name={o.icon} />, word: optionText(o) }))} />
   );
 }
 

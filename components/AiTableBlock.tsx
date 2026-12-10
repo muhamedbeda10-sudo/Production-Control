@@ -7,6 +7,7 @@ import { downloadXlsx } from "@/components/ExportButton";
 import { PRINT_PORTRAIT_WIDTH, printZoom } from "@/lib/domain/aiPrintFit";
 import { TABLE_FOLD_AT } from "@/lib/domain/aiTable";
 import { bandsOf, parseAiTable, tableSheet, type AiTableCell } from "@/lib/domain/aiTableBlock";
+import { Badge, STATUS_TONE } from "@/components/Badge";
 
 // A sheet the assistant put in its answer (a ```table block,
 // lib/domain/aiTableBlock.ts) — drawn as the app's own screens draw theirs:
@@ -68,7 +69,7 @@ export function AiTableBlock({ source, streaming }: { source: string; streaming:
   return (
     <figure className={`my-3 ai-tbl-wrap ${folded ? "ai-tbl-folded" : ""} ${spec.rows.length <= PRINT_KEEP_ROWS ? "print-keep" : ""}`} dir={spec.dir}>
       {spec.title && <figcaption className="ai-tbl-title">{spec.title}</figcaption>}
-      <TableFrame className="rounded-lg border ai-tbl-frame">
+      <TableFrame card className="ai-tbl-frame">
         <table ref={table} className={`ai-tbl w-full ${spec.frozen ? "ai-tbl-frozen" : ""}`}>
           <thead>
             {grouped && (
@@ -161,7 +162,7 @@ function Cell({ cell, className }: { cell: AiTableCell; className: string }) {
   return (
     <td className={`${className}${tone}`} title={cell.note ?? undefined} dir={cell.text && /[؀-ۿ]/.test(cell.text) ? "rtl" : undefined}>
       {cell.text}
-      {cell.pill && <span className={`pill ${cell.tone ? `pill-${cell.tone}` : "pill-muted"} ai-tbl-pill`}>{cell.pill}</span>}
+      {cell.pill && <Badge tone={STATUS_TONE[cell.tone ?? "muted"]} className="ai-tbl-pill">{cell.pill}</Badge>}
     </td>
   );
 }

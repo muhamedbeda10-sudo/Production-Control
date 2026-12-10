@@ -6,15 +6,18 @@ import { useRouter } from "next/navigation";
 import { Check, CloudDownload, Trash2, Wrench } from "lucide-react";
 import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
-import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
+import { EmptyState, Kpi, KpiStrip, Note, Segmented } from "@/components/primitives";
 import { FilterBar, FilterSelect, SearchBox } from "@/components/FilterControls";
-import { useConfirm } from "@/components/DataTable";
+import { TableFrame, useConfirm } from "@/components/DataTable";
 import { useAddressFilter } from "@/components/useAddressFilter";
 import { orderHref } from "@/lib/domain/links";
 import { donePcs, lineStateOf, sheetLabel, type LineState } from "@/lib/domain/cutPlan";
 import type { MachinePlanData, MachinePlanLine } from "@/lib/server/cutPlan";
 import type { PlannerPlanRow } from "@/lib/server/cutPlan";
 import { bringInPlan, listPlannerPlans, matchMachines, removePlan } from "./actions";
+import { formatFigure } from "@/lib/domain/format";
+import type { Result } from "@/lib/domain/result";
+import { Badge, type BadgeTone } from "@/components/Badge";
 
 // The Machine plan: a day's lines machine by machine — order, part, sheet,
 // the pieces asked and cut — each ticked by the cutting papers (Read papers on
@@ -24,8 +27,7 @@ import { bringInPlan, listPlannerPlans, matchMachines, removePlan } from "./acti
 
 type Msg = { ok: boolean; text: string } | null;
 const STATE_LABEL: Record<LineState, string> = { open: "Not cut", part: "Part cut", done: "Done" };
-const STATE_PILL: Record<LineState, string> = { open: "pill-muted", part: "pill-warn", done: "pill-ok" };
-const num = (n: number) => n.toLocaleString("en-US");
+const STATE_TONE: Record<LineState, BadgeTone> = { open: "neutral", part: "warning", done: "success" };
 
 function fd(o: Record<string, string | number>): FormData {
   const f = new FormData();
@@ -85,14 +87,11 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
   const anyCut = data.lines.some((l) => l.cutPcs > 0);
   const editable = !!plan?.active;
 
-  function run<T extends { ok: boolean; error?: string; message?: string }>(fn: () => Promise<T>, after?: (r: T) => void) {
+  function run(fn: () => Promise<Result<string>>) {
     start(async () => {
       const r = await fn();
-      setMsg(r.ok ? { ok: true, text: r.message ?? "Done." } : { ok: false, text: r.error ?? "Failed." });
-      if (r.ok) {
-        after?.(r);
-        router.refresh();
-      }
+      setMsg(r.ok ? { ok: true, text: r.data } : { ok: false, text: r.error });
+      if (r.ok) router.refresh();
     });
   }
 
@@ -136,6 +135,8 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
       <PageHead title="Machine plan" sub={plan ? `${plan.name} · ${plan.firstDay} → ${plan.lastDay}` : undefined} actions={plan ? undefined : actions || undefined}>
         {plan ? null : planPicker}
       </PageHead>
+      {/* the three lines (ADR 0026): Planning cuts the transformers only so far */}
+      <p className="text-xs text-muted">Transformers only — no LV panel or meter box data here yet: Planning does not cut them.</p>
       <Note msg={msg} />
 
       {!plan ? (
@@ -159,12 +160,12 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
             <Kpi label="Done" value={kpi.done} tone={kpi.done ? "text-ok-fg" : ""} />
             <Kpi label="Part cut" value={kpi.part} tone={kpi.part ? "text-warn-fg" : ""} />
             <Kpi label="Not cut" value={kpi.open} />
-            <Kpi label="Pieces cut" value={`${num(kpi.cut)} / ${num(kpi.planned)}`} sub="pieces cut of the pieces the day's lines ask" />
+            <Kpi label="Pieces cut" value={`${formatFigure(kpi.cut)} / ${formatFigure(kpi.planned)}`} sub="pieces cut of the pieces the day's lines ask" />
             {unmatched > 0 && <Kpi label="No machine" value={unmatched} tone="text-bad-fg" sub="lines whose plan code no machine has on Plant setup" />}
           </KpiStrip>
           <p className="text-xs text-muted">
             {data.papers.read
-              ? <>Cut = the cutting papers (Read papers on the Plan Tracker) from the plan&apos;s first day, by the machine, MO and part they name.{data.papers.unmatched > 0 && <> {num(data.papers.unmatched)} piece(s) of these models cut in that time fit no line (another MO, more than a line asks, or a part the parts map does not name).</>}</>
+              ? <>Cut = the cutting papers (Read papers on the Plan Tracker) from the plan&apos;s first day, by the machine, MO and part they name.{data.papers.unmatched > 0 && <> {formatFigure(data.papers.unmatched)} piece(s) of these models cut in that time fit no line (another MO, more than a line asks, or a part the parts map does not name).</>}</>
               : <>No papers read yet — the lines tick once the cutting papers are recorded.</>}
           </p>
 
@@ -181,11 +182,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
 
           <FilterBar head={planPicker} actions={actions || undefined} count={shown.length} total={dayLines.length} hasActive={!!(machine || state || q)} onReset={() => { setMachine(""); setState(""); setQ(""); }}>
             <FilterSelect label="Machine" value={machine} onChange={setMachine} allLabel="Every machine" options={machinesOfDay.map((m) => ({ value: m, label: m }))} />
-            <div className="seg" role="group" aria-label="State">
-              {(["", "open", "part", "done"] as const).map((s) => (
-                <button key={s || "all"} type="button" className={state === s ? "on" : ""} onClick={() => setState(s)}>{s ? STATE_LABEL[s] : "All"}</button>
-              ))}
-            </div>
+            <Segmented label="State" value={state} onChange={setState} options={(["", "open", "part", "done"] as const).map((s) => ({ value: s, label: s ? STATE_LABEL[s] : "All" }))} />
             <SearchBox value={q} onChange={setQ} placeholder="Search MO / model / part…" />
           </FilterBar>
 
@@ -195,7 +192,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
             <>
             <div className="sm:hidden space-y-3">
               {groups.map(([code, ls]) => (
-                <section key={code} className="bg-surface border rounded-xl" aria-label={machineName(ls[0])}>
+                <section key={code} className="bg-surface border rounded-card" aria-label={machineName(ls[0])}>
                   <h2 className="p-2 text-sm font-extrabold border-b">
                     {machineName(ls[0])} <span className="text-xs font-semibold text-muted">· {ls.filter((l) => lineStateOf(l) === "done").length}/{ls.length} done</span>
                   </h2>
@@ -205,10 +202,10 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
                 </section>
               ))}
             </div>
-            <div className="hidden sm:block bg-surface border rounded-xl overflow-x-auto">
+            <TableFrame card className="hidden sm:block">
               <table className="w-full text-sm border-collapse">
                 <thead>
-                  <tr className="bg-brand-fill text-white text-left">
+                  <tr className="text-left">
                     {!day && <th className="p-2">Day</th>}
                     <th className="p-2">MO</th>
                     <th className="p-2">Model</th>
@@ -227,7 +224,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableFrame>
             </>
           )}
 
@@ -266,11 +263,11 @@ function LineCard({ l, showDay }: RowProps) {
     <li className="p-2 space-y-1">
       <div className="flex items-start gap-2">
         <p className="text-sm min-w-0 flex-1"><span className="font-bold">{l.part}</span>{l.partSize && <span className="text-muted"> · {l.partSize}</span>}</p>
-        <span className={`pill ${STATE_PILL[st]}`}>{STATE_LABEL[st]}</span>
+        <Badge tone={STATE_TONE[st]}>{STATE_LABEL[st]}</Badge>
       </div>
       <p className="text-xs text-muted">{showDay ? `${l.dayLabel} · ` : ""}<b className="text-foreground">{l.mo || "—"}</b> · {l.model} · {l.item} · {sheetText(l)}</p>
       {l.note && <p className="text-xs text-muted">{l.note}</p>}
-      <p className="text-sm tabnum">Cut <b>{num(donePcs(l))}</b> / {num(l.qtyPcs)}{l.carriedPcs > 0 && <span className="text-xs text-muted"> · {num(l.carriedPcs)} from the plan it replaced</span>}</p>
+      <p className="text-sm tabnum">Cut <b>{formatFigure(donePcs(l))}</b> / {formatFigure(l.qtyPcs)}{l.carriedPcs > 0 && <span className="text-xs text-muted"> · {formatFigure(l.carriedPcs)} from the plan it replaced</span>}</p>
     </li>
   );
 }
@@ -282,20 +279,20 @@ function LineRow({ l, showDay }: RowProps) {
       {showDay && <td className="p-2 text-xs whitespace-nowrap">{l.dayLabel}</td>}
       <td className="p-2 font-bold whitespace-nowrap text-xs">{l.mo || "—"}</td>
       <td className="p-2 text-xs whitespace-nowrap">{l.model}</td>
-      <td className="p-2 text-center"><span className="pill pill-muted">{l.item}</span></td>
+      <td className="p-2 text-center"><Badge>{l.item}</Badge></td>
       <td className="p-2 text-xs">
         <span className="font-semibold">{l.part}</span>
         {l.partSize && <span className="text-muted"> · {l.partSize}</span>}
         {l.note && <span className="block text-muted">{l.note}</span>}
       </td>
       <td className="p-2 text-xs whitespace-nowrap">{sheetText(l)}</td>
-      <td className="p-2 text-center tabnum">{num(l.units)}</td>
-      <td className="p-2 text-center tabnum font-bold">{num(l.qtyPcs)}</td>
+      <td className="p-2 text-center tabnum">{formatFigure(l.units)}</td>
+      <td className="p-2 text-center tabnum font-bold">{formatFigure(l.qtyPcs)}</td>
       <td className="p-2 text-center tabnum font-bold" title={l.carriedPcs > 0 ? `${l.carriedPcs} cut on the plan it replaced` : undefined}>
-        {num(donePcs(l))}
-        {l.carriedPcs > 0 && <span className="block text-xs font-normal text-muted">{num(l.carriedPcs)} carried</span>}
+        {formatFigure(donePcs(l))}
+        {l.carriedPcs > 0 && <span className="block text-xs font-normal text-muted">{formatFigure(l.carriedPcs)} carried</span>}
       </td>
-      <td className="p-2 text-center"><span className={`pill ${STATE_PILL[st]}`}>{STATE_LABEL[st]}</span></td>
+      <td className="p-2 text-center"><Badge tone={STATE_TONE[st]}>{STATE_LABEL[st]}</Badge></td>
     </tr>
   );
 }
@@ -303,11 +300,11 @@ function LineRow({ l, showDay }: RowProps) {
 function OrdersPanel({ data }: { data: MachinePlanData }) {
   if (data.orders.length === 0) return null;
   return (
-    <details className="bg-surface border rounded-xl" open>
+    <details className="bg-surface border rounded-card" open>
       <summary className="p-2 text-sm font-extrabold cursor-pointer">
         Orders — complete units <span className="text-xs font-semibold text-muted">· from the pieces cut on every part of the item in this plan; the Plan Tracker&apos;s Fab counts every paper of the order</span>
       </summary>
-      <div className="overflow-x-auto">
+      <TableFrame enlarge={false}>
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="text-left text-xs text-muted">
@@ -324,17 +321,17 @@ function OrdersPanel({ data }: { data: MachinePlanData }) {
               <tr key={o.key} className="border-t">
                 <td className="p-2 font-bold text-xs whitespace-nowrap">{o.mo || "—"}</td>
                 <td className="p-2 text-xs">{o.model}</td>
-                <td className="p-2 text-center"><span className="pill pill-muted">{o.item}</span></td>
-                <td className="p-2 text-center tabnum">{num(o.planned)}</td>
-                <td className={`p-2 text-center tabnum font-bold ${o.complete >= o.planned && o.planned > 0 ? "text-ok-fg" : ""}`}>{num(o.complete)}</td>
+                <td className="p-2 text-center"><Badge>{o.item}</Badge></td>
+                <td className="p-2 text-center tabnum">{formatFigure(o.planned)}</td>
+                <td className={`p-2 text-center tabnum font-bold ${o.complete >= o.planned && o.planned > 0 ? "text-ok-fg" : ""}`}>{formatFigure(o.complete)}</td>
                 <td className="p-2 text-center tabnum" title="The Plan Tracker's Fab of this item to date: every cutting paper of the order, not only this plan's days">
-                  {o.tracker === null ? "—" : <Link href={orderHref({ mo: o.mo, line: "TR" })} className="text-brand-ink font-semibold hover:underline">{num(o.tracker)}</Link>}
+                  {o.tracker === null ? "—" : <Link href={orderHref({ mo: o.mo, line: "TR" })} className="text-brand-ink font-semibold hover:underline">{formatFigure(o.tracker)}</Link>}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </TableFrame>
     </details>
   );
 }
@@ -346,14 +343,14 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: (text: 
   useEffect(() => {
     start(async () => {
       const r = await listPlannerPlans();
-      if (r.ok) setRows(r.plans ?? []);
-      else setErr(r.error ?? "Failed.");
+      if (r.ok) setRows(r.data);
+      else setErr(r.error);
     });
   }, []);
   const bring = (path: string) => start(async () => {
     const r = await bringInPlan(fd({ path }));
-    if (r.ok) onDone(r.message ?? "Brought in.");
-    else setErr(r.error ?? "Failed.");
+    if (r.ok) onDone(r.data);
+    else setErr(r.error);
   });
   return (
     <Modal title="From Planning" sub="A plan accepted in Planning comes onto the machines" icon={CloudDownload} onClose={onClose} busy={pending}>
@@ -385,7 +382,7 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: (text: 
                     {p.imported ? "Bring in again" : "Bring in"}
                   </button>
                 ) : (
-                  <span className="pill pill-muted">Not accepted</span>
+                  <Badge>Not accepted</Badge>
                 )}
               </li>
             ))}

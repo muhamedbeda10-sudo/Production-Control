@@ -318,20 +318,6 @@ CREATE TABLE lib_assy_codes (
 );
 CREATE UNIQUE INDEX ux_lib_assy_codes_ord ON lib_assy_codes(_ord);
 
--- 01_Decisions_Log.csv
-CREATE TABLE lib_decisions (
-    "decision_id" TEXT NOT NULL DEFAULT '',
-    "date" TEXT NOT NULL DEFAULT '',
-    "area" TEXT NOT NULL DEFAULT '',
-    "decision" TEXT NOT NULL DEFAULT '',
-    "decided_by" TEXT NOT NULL DEFAULT '',
-    "status" TEXT NOT NULL DEFAULT '',
-    _ord INTEGER NOT NULL,   -- row position in the CSV file
-    _fmt TEXT,               -- NULL, or JSON {q, eol} when the row is quoted / ended unlike the file
-    PRIMARY KEY ("decision_id")
-);
-CREATE UNIQUE INDEX ux_lib_decisions_ord ON lib_decisions(_ord);
-
 -- 80_Data_Log/data_sources_log.csv
 CREATE TABLE lib_sources (
     "source_id" TEXT NOT NULL DEFAULT '',
@@ -382,7 +368,6 @@ INSERT INTO lib_tables (table_id, sql_table, csv_path, key_cols, key_unique, kin
     ('fin_capacity', 'lib_fin_capacity', '02_Machines/fin_capacity.csv', '["band_id"]', 1, 'library'),
     ('products', 'lib_products', '03_Products/products.csv', '["product_id"]', 1, 'library'),
     ('assy_codes', 'lib_assy_codes', '04_Codes/tx_assembly_codes.csv', '["assy_code"]', 1, 'library'),
-    ('decisions', 'lib_decisions', '01_Decisions_Log.csv', '["decision_id"]', 1, 'library'),
     ('sources', 'lib_sources', '80_Data_Log/data_sources_log.csv', '["source_id"]', 1, 'library'),
     ('app_runs', 'app_runs', '97_App/data/app_runs.csv', '["run_id"]', 1, 'app');
 
@@ -404,6 +389,7 @@ CREATE TABLE open_demand (
     updated_at      TEXT NOT NULL,                  -- UTC ISO
     note            TEXT,
     actual_at       TEXT,                           -- 0003: UTC ISO time the actual cuts were entered (NULL = not yet)
+    carried_units   INTEGER NOT NULL DEFAULT 0 CHECK (carried_units >= 0),  -- 0007: units later plans took while the row stays open (ADR 0031)
     PRIMARY KEY (plan_id, model, so, mo, assy)
 );
 CREATE INDEX ix_open_demand_status_due ON open_demand(status, due);

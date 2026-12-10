@@ -20,11 +20,9 @@ const WORKLISTS = "The worklists left the app with the Floor pages (D213).";
 const ATTENDANCE = "Attendance is the engine's count (Read papers, or typed on Shifts): read it with get_shift_day.";
 export const AI_RETIRED_TABLES: Readonly<Record<string, string>> = {
   MasterOrder: "The orders are the tracking engine's plans (get_orders, get_tracker_summary).",
-  HandoverEntry: PRODUCTION, PartRecord: PRODUCTION, ProductionLogLine: PRODUCTION,
+  HandoverEntry: PRODUCTION, PartRecord: PRODUCTION,
   ReturnEntry: "The Floor's returns left the app with the Floor pages (D213).",
-  QueueNote: WORKLISTS, WorklistPush: WORKLISTS, WorklistLineHide: WORKLISTS, WorklistDateOverride: WORKLISTS, WorklistMachine: WORKLISTS, RunOrderEntry: WORKLISTS,
-  FloorReminder: "The Floor's reminders left the app with the Floor pages (D213).",
-  FloorLayout: "The 3D Floor left the app (D213).",
+  QueueNote: WORKLISTS, WorklistMachine: WORKLISTS,
   DeptDayHours: ATTENDANCE, ShiftEntry: ATTENDANCE,
 };
 

@@ -15,7 +15,7 @@ let unsetWarned = false;
 export function plannerBase(): string {
   const set = process.env.PLANNER_INTERNAL_URL;
   if (!set && process.env.NODE_ENV === "production" && !unsetWarned) {
-    unsetWarned = true; // the PC (start-local.bat) writes it; on the server it is a Coolify variable (DEPLOY.md)
+    unsetWarned = true; // a Coolify variable on the server (DEPLOY.md)
     console.error(`[planner] PLANNER_INTERNAL_URL is not set: calling the planner at ${LOCAL}. Set it to the planner's address.`);
   }
   return (set || LOCAL).replace(/\/+$/, "");
@@ -143,6 +143,14 @@ export interface PlannerActuals {
 }
 export function plannerActuals(path: string): Promise<PlannerActuals | null> {
   return planner<PlannerActuals>(`/api/plan/actuals?path=${encodeURIComponent(path)}`, { timeoutMs: 15_000 }).catch(() => null);
+}
+
+/** Why the planner would refuse accepting a plan now (ADR 0030: another plan of the same week accepted, the backlog
+ *  changed since the build, or the plan's own checks), or null. An older planner without the check answers nothing:
+ *  its accept still checks. */
+export function plannerAcceptRefusal(path: string): Promise<string | null> {
+  return planner<{ ok: boolean; reason: string | null }>(`/api/plan/accept_check?path=${encodeURIComponent(path)}`, { timeoutMs: 15_000 })
+    .then((r) => (r.ok ? null : r.reason ?? "the planner refuses it"), () => null);
 }
 
 /** Whether a plan is accepted in the planner (its units are the open demand

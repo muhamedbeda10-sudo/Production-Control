@@ -56,7 +56,7 @@ const CELL_CHARS = 40;
 const MAX_SHEETS = 12;
 const DIGEST_CHARS = 60_000;
 
-const cellText = (v: unknown): string => {
+const digestCell = (v: unknown): string => {
   if (v === null || v === undefined) return "";
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? "" : v.toISOString().slice(0, 10);
   const s = String(v).replace(/[\t\r\n]+/g, " ").trim();
@@ -74,14 +74,14 @@ function colLetters(i: number): string {
  *  their cells addressed (row number, then "C:value" for each non-empty cell). Capped in sheets, rows, columns,
  *  cell length and total length; what is left out is said. */
 export function workbookDigest(fileName: string, sheets: readonly SheetDigestIn[]): string {
-  const out: string[] = [`File name: ${cellText(fileName) || "(none)"}`, `Sheets (${sheets.length}): ${sheets.map((s) => JSON.stringify(s.name)).join(", ")}`];
+  const out: string[] = [`File name: ${digestCell(fileName) || "(none)"}`, `Sheets (${sheets.length}): ${sheets.map((s) => JSON.stringify(s.name)).join(", ")}`];
   for (const s of sheets.slice(0, MAX_SHEETS)) {
     const rows = s.grid.length;
     out.push("", `=== Sheet ${JSON.stringify(s.name)} — ${rows} rows`);
     out.push(`Parser: weekly schedule ${s.signals.weeklyRows} order rows`);
     for (let r = 0; r < Math.min(ROWS_PER_SHEET, rows); r++) {
       const cells = (s.grid[r] ?? []).slice(0, COLS_PER_ROW).flatMap((v, c) => {
-        const t = cellText(v);
+        const t = digestCell(v);
         return t ? [`${colLetters(c)}:${t}`] : [];
       });
       if (cells.length) out.push(`${r + 1}\t${cells.join(" | ")}`);

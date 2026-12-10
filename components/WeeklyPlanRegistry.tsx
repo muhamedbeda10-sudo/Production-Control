@@ -8,6 +8,7 @@ import { PlanViewToggle, WeekPlanPicker } from "@/components/PlanViewToggle";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { WEEK_DAYS, type WeeklyRegistryRow } from "@/lib/domain/registryView";
 import { orderHref, trackerHref } from "@/lib/domain/links";
+import { Badge } from "@/components/Badge";
 
 // The Orders Registry's Weekly view: one weekly plan as it was imported — each
 // order's component with the pieces promised on each of the week's six oven
@@ -50,12 +51,12 @@ export function WeeklyPlanRegistry({ rows, planNo, startISO, plans, current }: {
     <>
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={() => setQ("")} hasActive={!!q} head={<PlanViewToggle value="weekly" basePath="/orders" />}>
         <WeekPlanPicker plans={plans} value={planNo} current={current} basePath="/orders" />
-        <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI…" />
+        <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI…" settle />
         {planNo !== null && startISO && (
           <span className="text-xs text-muted">Transformers · from <b className="text-foreground">{dayLabel(startISO, 0)}</b> · <Link href={trackerHref(planNo, undefined, "TR")} className="text-brand-ink font-semibold">progress on the tracker →</Link></span>
         )}
       </FilterBar>
-      <TableFrame sheet={sheet} className="bg-surface border rounded-xl">
+      <TableFrame card sheet={sheet}>
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="bg-brand-fill text-white text-left">
@@ -86,7 +87,7 @@ export function WeeklyPlanRegistry({ rows, planNo, startISO, plans, current }: {
                 <td className="p-2 font-bold whitespace-nowrap"><Link href={orderHref({ bom: r.bom, line: "TR" })} className="text-brand-ink hover:underline">{r.bom}</Link></td>
                 <td className="p-2 text-xs whitespace-nowrap">{r.soi ?? "—"}</td>
                 <td className="p-2 text-xs">{r.description ?? <span className="text-muted">—</span>}</td>
-                <td className="p-2 text-center"><span className="pill pill-muted">{r.item}</span></td>
+                <td className="p-2 text-center"><Badge>{r.item}</Badge></td>
                 <td className="p-2 text-center tabnum">{num(r.required) || "—"}</td>
                 {r.days.map((d, i) => <td key={i} className={`p-2 text-center tabnum ${d > 0 ? "font-extrabold" : ""}`}>{num(d)}</td>)}
                 <td className="p-2 text-center tabnum font-bold">{num(r.target) || "—"}</td>

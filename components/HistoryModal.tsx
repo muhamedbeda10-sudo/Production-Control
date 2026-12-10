@@ -9,6 +9,7 @@ import { ErrorState, useConfirm } from "@/components/DataTable";
 import { restoreFromHistory } from "@/app/admin/history/actions";
 import { IconTag } from "@/components/Badge";
 import { auditLine, type AuditLine, type AuditRow } from "@/lib/domain/audit";
+import { LINE_LABEL, type ProductLine } from "@/lib/domain/lines";
 import { formatDateTime } from "@/lib/domain/format";
 
 // The history of an order or of one row: every change the audit log holds on
@@ -34,7 +35,7 @@ export function RestoreButton({ line, onDone }: { line: AuditLine; onDone: () =>
     if (!ok) return;
     setError(null);
     start(async () => {
-      const res = await restoreFromHistory(line.id);
+      const res = await restoreFromHistory({ auditId: line.id });
       if (res.ok) onDone();
       else setError(res.error);
     });
@@ -48,6 +49,16 @@ export function RestoreButton({ line, onDone }: { line: AuditLine; onDone: () =>
       {dialog}
     </>
   );
+}
+
+/** Why a change was made, when the log was told (the Change history and a screen's History). */
+export function HistoryReason({ reason }: { reason: string }) {
+  return reason ? <p className="hist-reason"><span className="hist-reason-label">Reason:</span> {reason}</p> : null;
+}
+
+/** The product line a change is on, by its code with its name on hover. */
+export function HistoryLine({ line }: { line: ProductLine | null }) {
+  return line ? <abbr className="hist-line" title={LINE_LABEL[line]}>{line}</abbr> : null;
 }
 
 export const HISTORY_TONE: Record<AuditLine["tone"], { icon: LucideIcon; cls: string }> = {
@@ -99,7 +110,9 @@ export function HistoryModal({ title, query, onClose }: { title: string; query: 
                       <span className="font-semibold text-foreground">{l.who}</span>
                       {l.byAssistant && <IconTag kind="auto" label="By the assistant" />}
                       <span className="tabnum">{formatDateTime(l.atISO)}</span>
+                      <HistoryLine line={l.line} />
                     </p>
+                    <HistoryReason reason={l.reason} />
                     {l.changes.length > 0 && (
                       <dl className="hist-changes">
                         {l.changes.map((c) => (

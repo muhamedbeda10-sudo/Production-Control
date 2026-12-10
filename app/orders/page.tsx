@@ -12,7 +12,7 @@ import { getCurrentPlanNo, getPlanNos } from "@/lib/server/data";
 import { OrdersTable } from "@/components/OrdersTable";
 import { WeeklyPlanRegistry } from "@/components/WeeklyPlanRegistry";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
-import { LineSwitch } from "@/components/LineSwitch";
+import { LinePicker } from "@/components/LinePicker";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { getActiveLine } from "@/lib/server/line";
 
@@ -30,9 +30,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
 
   if (sp.view === "weekly") {
-    const plans = await getPlanNos();
-    // the weekly delivery schedule is the transformers' — whatever line the page was on
-    const current = await getCurrentPlanNo();
+    // the weekly delivery schedule is the transformers' — whatever line the page was on (read side by side, #291)
+    const [plans, current, ai] = await Promise.all([getPlanNos(), getCurrentPlanNo(), aiImportsOn(me)]);
     const asked = Number(sp.plan);
     const planNo = plans.includes(asked) ? asked : current !== null && plans.includes(current) ? current : plans[0] ?? null;
     const [plan, orders, schedules] = planNo === null ? [null, [], []] : await Promise.all([
@@ -44,9 +43,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     const rows = startISO ? weeklyRegistryRows(orders, schedules.map((s) => ({ mo: s.mo, item: s.item, ovenDateISO: toISODate(s.ovenDate), qty: s.qty })), startISO) : [];
     return (
       <div className="space-y-6">
-        <RememberLastVisit storageKey="orders:last" />
+        {/* a memory of its own, so the monthly orders' filters never land here (and back) */}
+        <RememberLastVisit storageKey="orders:weekly" view="weekly" />
         <PageHead title="Orders Registry" sub={planNo === null ? "Weekly plan · none imported yet" : `Weekly plan ${planNo} · ${rows.length} lines`} />
-        <PlanImportBox weeklyPlans={plans} ai={aiImportsOn()} />
+        <PlanImportBox weeklyPlans={plans} ai={ai} />
         <div>
           <WeeklyPlanRegistry rows={rows} planNo={planNo} startISO={startISO} plans={plans} current={current} />
         </div>
@@ -69,7 +69,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <div>
         <OrdersTable
           line={line}
-          lineSwitch={<><PlanViewToggle value="monthly" basePath="/orders" /><LineSwitch /></>}
+          lineSwitch={<><PlanViewToggle value="monthly" basePath="/orders" /><LinePicker mode="route" /></>}
           rows={rows}
         />
       </div>

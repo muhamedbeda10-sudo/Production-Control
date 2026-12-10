@@ -1,9 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { ArrowDown01, ArrowDownAZ, ArrowUp10, ArrowUpZA, CalendarArrowDown, CalendarArrowUp, ChevronDown, Filter, FilterX, Search } from "lucide-react";
-import { trapTab } from "@/components/Modal";
+import { FloatingPanel } from "@/components/Popover";
 import {
   applySheet, columnKind, EMPTY_SHEET, isSheetActive, isSheetFiltered, optionLabel, optionMatches, sheetOptions, SORT_WORDS, withFilter, withSort,
   type ColKind, type SheetCols, type SheetState, type SortDir,
@@ -156,28 +155,6 @@ function SheetMenu({ col, name, ctx, anchor, onClose }: { col: string; name: str
 
   useEffect(() => { search.current?.focus({ preventScroll: true }); }, []);
 
-  useEffect(() => {
-    const openedAt = Date.now();
-    // the Escape is the menu's alone: a Modal under it listens on the same
-    // window, so every later listener is stopped, not only the lower ones
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); onClose(); } };
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (box.current && !box.current.contains(t) && !anchor.current?.contains(t)) onClose();
-    };
-    const onScroll = (e: Event) => { if (Date.now() - openedAt > 300 && !(e.target instanceof Node && box.current?.contains(e.target))) onClose(); };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onClose);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onClose);
-    };
-  }, [onClose, anchor]);
-
   const sort = (dir: SortDir) => { ctx.setSort(col, sorted === dir ? null : dir); onClose(); };
   const apply = () => {
     if (!kept.size) return;
@@ -188,23 +165,23 @@ function SheetMenu({ col, name, ctx, anchor, onClose }: { col: string; name: str
   const tick = (text: string, on: boolean) => setKept((prev) => { const next = new Set(prev); if (on) next.add(text); else next.delete(text); return next; });
   const tickShown = (on: boolean) => setKept((prev) => { const next = new Set(prev); for (const o of shown) { if (on) next.add(o.text); else next.delete(o.text); } return next; });
   const onKeyDown = (e: ReactKeyboardEvent) => {
-    if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); apply(); }
-    trapTab(e.nativeEvent, box.current);
+    if (e.key === "Enter" && !e.nativeEvent.isComposing && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); apply(); }
   };
 
   const sortWords = SORT_WORDS[kind];
   const Asc = kind === "number" ? ArrowUp10 : kind === "date" ? CalendarArrowUp : ArrowDownAZ;
   const Desc = kind === "number" ? ArrowDown01 : kind === "date" ? CalendarArrowDown : ArrowUpZA;
 
-  return createPortal(
-    <div
-      ref={box}
-      role="dialog"
-      aria-label={`Sort or filter ${name}`}
-      className="dt-menu menu-panel animate-[drawerfade_0.14s_ease-out] fixed z-[100] rounded-xl border bg-surface shadow-xl no-print"
+  return (
+    <FloatingPanel
+      label={`Sort or filter ${name}`}
+      onClose={onClose}
+      boxRef={box}
+      anchor={anchor}
+      closeOnScroll
+      className="animate-[drawerfade_0.14s_ease-out]"
       style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width: MENU_W }}
       onKeyDown={onKeyDown}
-      onContextMenu={(e) => e.preventDefault()}
     >
       <div className="dt-menu-head" title={name}>{name}</div>
       <button type="button" className="dt-menu-row" aria-pressed={sorted === "asc"} onClick={() => sort("asc")}>
@@ -245,7 +222,6 @@ function SheetMenu({ col, name, ctx, anchor, onClose }: { col: string; name: str
         <button type="button" className="btn btn-primary btn-sm" disabled={!kept.size} onClick={apply}>OK</button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>Cancel</button>
       </div>
-    </div>,
-    document.body
+    </FloatingPanel>
   );
 }

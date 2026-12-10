@@ -1,11 +1,8 @@
 "use client";
-
-import Link from "next/link";
 import { Badge } from "@/components/Badge";
 import { ChartAbout } from "@/components/ChartAbout";
 import { TableFrame, Th } from "@/components/DataTable";
 import { aiTargetRef } from "@/lib/aiTarget";
-import { Meter } from "@/components/Meter";
 import { ChartZoom } from "@/components/charts/zoom";
 import { formatFigure, formatShare } from "@/lib/domain/format";
 
@@ -96,7 +93,7 @@ export function ChartTable({ title, rows }: { title: string; rows: TableRow[] })
   return (
     <details className="mt-3 group">
       <summary className="text-xs font-semibold text-muted cursor-pointer select-none hover:text-foreground w-fit">Table · {rows.length} row{rows.length === 1 ? "" : "s"}</summary>
-      <TableFrame className="mt-2 max-h-80 border rounded-lg">
+      <TableFrame card className="mt-2 max-h-80">
         <table className="w-full text-sm" aria-label={`${title} — table`}>
           <thead>
             <tr>{cols.map((c) => <Th key={c} label={c} num={num.has(c)} />)}</tr>
@@ -130,72 +127,6 @@ export function Sparkline({ values, width = 96, height = 28 }: { values: number[
       <circle cx={lastX} cy={y(values.at(-1)!)} r={3} fill="var(--viz-1)" stroke="var(--surface)" strokeWidth={1.5} />
     </svg>
   );
-}
-
-/** A tile: its name with the change beside it, the figure, then at most one
- *  short line. What it means and how it is counted (`about`) is the
- *  assistant's to say — right-click, "Ask AI". */
-export function StatTile({
-  label,
-  value,
-  unit,
-  sub,
-  delta,
-  note,
-  spark,
-  meter,
-  hero,
-  compact,
-  about,
-  href,
-  onClick,
-}: {
-  label: string;
-  value: string;
-  /** The figure's unit, smaller beside it and never broken from it ("h", "std-h"). */
-  unit?: string;
-  /** One short line — cut to the tile's width, the whole of it on hover. */
-  sub?: React.ReactNode;
-  /** A <DeltaChip>, beside the name — left out where there is nothing to compare with. */
-  delta?: React.ReactNode;
-  /** One short line that STAYS on the screen under the figure: why a tile
-   *  reads "—" and what fills it ("Not measured — record a shift day"). */
-  note?: string;
-  spark?: number[];
-  meter?: number;
-  /** The one number the dashboard leads with. */
-  hero?: boolean;
-  /** A small figure inside a card, not a tile of the page's own row. */
-  compact?: boolean;
-  /** What the figure means and how it is counted, for "Ask AI". */
-  about?: string;
-  /** Where the rows behind the figure open — the tile becomes a link to them. */
-  href?: string;
-  /** With `href`: run instead of navigating when it calls preventDefault (a popup opened in place). */
-  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
-}) {
-  const ref = aiTargetRef({ kind: "figure", title: label, about });
-  const cls = `bg-surface border ${compact ? "rounded-lg px-3 py-2 min-w-[min(8rem,100%)] gap-1" : "rounded-xl px-4 py-3 min-w-[min(10.5rem,100%)] gap-2"} flex-1 flex flex-col ${hero ? "sm:min-w-[min(15rem,100%)]" : ""}`;
-  const body = (
-    <>
-      <div className="flex min-w-0 items-start justify-between gap-2">
-        <div className="text-xs font-bold text-muted leading-tight">{label}</div>
-        {delta && <div className="shrink-0 -mt-0.5">{delta}</div>}
-      </div>
-      <div className="flex min-w-0 items-end justify-between gap-3">
-        <div className={`${compact ? "text-xl leading-tight" : hero ? "text-[length:calc(var(--fs-kpi)*1.45)] leading-none" : "text-[length:var(--fs-kpi)] leading-none"} min-w-0 [overflow-wrap:anywhere] font-semibold tabnum ltr`}>{value}{unit && <span className="text-sm font-semibold text-muted whitespace-nowrap ms-1">{unit}</span>}</div>
-        {spark && <Sparkline values={spark} />}
-      </div>
-      {meter !== undefined && <Meter value={meter} />}
-      {note && <div className="text-xs text-muted leading-snug">{note}</div>}
-      {sub && <div className="tile-sub text-xs text-muted truncate">{sub}</div>}
-    </>
-  );
-  // the line under the figure stays off the screen; a hover still reads it
-  const hover = typeof sub === "string" ? sub : undefined;
-  return href
-    ? <Link ref={ref} href={href} onClick={onClick} scroll={false} title={hover} className={`${cls} text-foreground hover:border-brand transition-colors`}>{body}</Link>
-    : <div ref={ref} title={hover} className={cls}>{body}</div>;
 }
 
 /** A change as a badge — "▲ 3 pts", "▼ 12%", "• 0" — green where it is
@@ -249,7 +180,7 @@ export function heat(v: number, max: number): { background?: string; color?: str
   if (v <= 0 || max <= 0) return {};
   const f = v / max;
   const mix = Math.round(10 + f * 80);
-  return { background: `color-mix(in srgb, var(--viz-1) ${mix}%, var(--surface))`, color: mix > 55 ? "#ffffff" : undefined };
+  return { background: `color-mix(in srgb, var(--viz-1) ${mix}%, var(--surface))`, color: mix > 55 ? "var(--viz-on)" : undefined };
 }
 
 /**
@@ -287,9 +218,9 @@ export function Heatmap({
   const rowMax = values.map((r) => Math.max(0, ...r));
   const rowSum = values.map((r) => r.reduce((a, b) => a + b, 0));
   const colSum = cols.map((_, j) => values.reduce((a, r) => a + (r[j] ?? 0), 0));
-  const cellCls = compactCells ? "h-8 min-w-[1.6rem] text-[11px]" : "px-2 py-1.5 text-sm";
+  const cellCls = compactCells ? "h-8 min-w-[1.6rem] text-label" : "px-2 py-1.5 text-sm";
   return (
-    <div className="overflow-x-auto">
+    <TableFrame density="own" enlarge={false}>
       <ChartZoom>
       <table className={`border-separate ${compactCells ? "w-full" : ""}`} style={{ borderSpacing: 2 }}>
         <thead>
@@ -326,7 +257,7 @@ export function Heatmap({
         </tbody>
       </table>
       </ChartZoom>
-    </div>
+    </TableFrame>
   );
 }
 
@@ -334,7 +265,7 @@ export function Heatmap({
 export function HeatScale({ max, format = (v: number) => fmt(v) }: { max: number; format?: (v: number) => string }) {
   const steps = [0.2, 0.4, 0.6, 0.8, 1];
   return (
-    <div className="flex items-center gap-1 text-[11px] text-muted">
+    <div className="flex items-center gap-1 text-label text-muted">
       <span>less</span>
       {steps.map((s) => <span key={s} className="inline-block w-5 h-2.5 rounded-sm" style={heat(s * max, max)} />)}
       <span>more{max > 0 ? ` (max ${format(max)})` : ""}</span>

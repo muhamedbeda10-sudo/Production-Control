@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { X, type LucideIcon } from "lucide-react";
 
@@ -20,6 +20,12 @@ import { X, type LucideIcon } from "lucide-react";
 
 /** The open popups, the last one on top — the only one the keys reach. */
 const stack: object[] = [];
+/** Whether a popup is open: it takes Escape, so a panel under it (Popover) leaves the key alone. */
+export const popupOpen = () => stack.length > 0;
+/** Told on the window when a popup opens or closes (the planner's page bar, drawn in the framing page's top bar, is
+ *  held while one is open: planner/97_App/web/components/LiftedBar). */
+export const POPUP_EVENT = "popup:stack";
+const told = () => window.dispatchEvent(new Event(POPUP_EVENT));
 
 export const FOCUSABLE = "a[href], button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
@@ -39,6 +45,68 @@ export function trapTab(ev: KeyboardEvent, box: HTMLElement | null) {
   if (ev.shiftKey) {
     if (!inside || active === first) { ev.preventDefault(); last.focus(); }
   } else if (!inside || active === last) { ev.preventDefault(); first.focus(); }
+}
+
+/** Puts `box` on the popups' stack while it is mounted: on top, Escape calls
+ *  `close` and Tab stays inside `box`; under another, it leaves both keys to
+ *  that one. The Escape is claimed (marked handled) before anything under it
+ *  reads it, so a window under it stays; with `stopEscape` nothing else hears
+ *  it at all (a small panel over a popup, whose controls have no Escape of
+ *  their own). Modal, Drawer and FloatingPanel stack through it. */
+export function useLayer(box: RefObject<HTMLElement | null>, close: () => void, stopEscape = false) {
+  const closeRef = useRef(close);
+  useEffect(() => { closeRef.current = close; });
+  useEffect(() => {
+    const me = {};
+    stack.push(me);
+    told();
+    const top = () => stack[stack.length - 1] === me;
+    const claim = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape" || !top()) return;
+      ev.preventDefault();
+      if (stopEscape) { ev.stopImmediatePropagation(); closeRef.current(); }
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (!top()) return;
+      if (ev.key === "Escape") closeRef.current();
+      trapTab(ev, box.current);
+    };
+    window.addEventListener("keydown", claim, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", claim, true);
+      window.removeEventListener("keydown", onKey);
+      stack.splice(stack.indexOf(me), 1);
+      told();
+    };
+  }, [box, stopEscape]);
+}
+
+/** A side drawer over a dimmed page (the phone's menu): a dialog on the
+ *  popups' stack whose focus starts on `initialFocus` (else the panel), stays
+ *  inside on Tab, and goes back where it was when it closes; Escape or the
+ *  dim closes it. */
+export function Drawer({ label, onClose, initialFocus, className = "", panelClassName = "", children }: {
+  label: string;
+  onClose: () => void;
+  initialFocus?: RefObject<HTMLElement | null>;
+  className?: string;
+  panelClassName?: string;
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayer(box, onClose);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    (initialFocus?.current ?? box.current)?.focus();
+    return () => before?.focus?.();
+  }, [initialFocus]);
+  return (
+    <div className={`fixed inset-0 z-50 ${className}`} role="dialog" aria-modal="true" aria-label={label}>
+      <button type="button" aria-label={`Close ${label.toLowerCase()}`} onClick={onClose} className="absolute inset-0 bg-black/45 backdrop-blur-[2px] animate-[drawerfade_0.2s_ease-out]" />
+      <div ref={box} tabIndex={-1} className={`absolute top-0 h-full bg-surface text-foreground shadow-2xl flex flex-col outline-none ${panelClassName}`}>{children}</div>
+    </div>
+  );
 }
 
 /** What a popup is about — its colour: the icon's tile and the line over the
@@ -111,14 +179,9 @@ export function Modal({
   // the popup is named by its title on screen, whatever the title holds (a name with a badge, a link): audit UI-23
   const titleId = useId();
   const body = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(onClose);
-  const busyRef = useRef(busy);
   const focusFieldRef = useRef(focusField);
   const quietRef = useRef(quiet);
-  useEffect(() => {
-    closeRef.current = onClose;
-    busyRef.current = busy;
-  });
+  useLayer(box, () => { if (!busy) onClose(); });
 
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
@@ -128,26 +191,7 @@ export function Modal({
     // scrolls, so the keys (arrows, Page Down) scroll it from the start
     const first = focusFieldRef.current ? box.current?.querySelector<HTMLElement>("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])") : null;
     if (!quietRef.current) (first ?? body.current ?? box.current)?.focus();
-    const me = {};
-    stack.push(me);
-    const onKey = (ev: KeyboardEvent) => {
-      // a popup opened over this one: Escape and Tab are that one's, so this
-      // one neither closes with it nor pulls the focus back
-      if (stack[stack.length - 1] !== me) return;
-      if (ev.key === "Escape" && !busyRef.current) closeRef.current();
-      trapTab(ev, box.current);
-    };
-    // the Escape is the box's: marked handled before anything under it (the
-    // assistant's or the inbox's window) reads it, so only the box closes
-    const claim = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") ev.preventDefault();
-    };
-    window.addEventListener("keydown", claim, true);
-    window.addEventListener("keydown", onKey);
     return () => {
-      window.removeEventListener("keydown", claim, true);
-      window.removeEventListener("keydown", onKey);
-      stack.splice(stack.indexOf(me), 1);
       document.body.style.overflow = overflow;
       before?.focus?.();
     };

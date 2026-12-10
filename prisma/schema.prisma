@@ -98,12 +98,6 @@ model HandoverEntry {
   cutPlanId Int?
   cutPlan   CutPlan? @relation(fields: [cutPlanId], references: [id], onDelete: SetNull)
 
-  // The production desk's line that wrote it (source "desk"): its whole
-  // units on one order, at the ledger's own stage (lib/domain/productionDesk.ts
-  // deskLedgerRows). Taken back with the line.
-  deskLineId Int?
-  deskLine   ProductionLogLine? @relation(fields: [deskLineId], references: [id], onDelete: SetNull)
-
   // audit
   source    String   @default("manual") // manual | import | seed | reallocation | desk | opening
   note      String?
@@ -120,7 +114,6 @@ model HandoverEntry {
   @@index([mo, item, dept])
   @@index([machineId])
   @@index([cutPlanId])
-  @@index([deskLineId])
 }
 
 // Master order registry — fed by the MONTHLY plan. Import upserts by MO:
@@ -230,66 +223,6 @@ model MasterOrder {
   @@index([line])
 }
 
-// Admin date override on a fabrication-worklist line (BOM × MO × item).
-// origISO is the line's ORIGINAL promised delivery date ("" = the line had no
-// date — a date-less row scheduled by the admin). A date-less line may carry
-// SEVERAL rows (one per chosen date), each with a QTY taken from the open
-// pool; qty null = the whole line (legacy / dated-row moves). baseDone
-// snapshots the dept output at scheduling time so LATER output consumes the
-// admin's tranches earliest-first without double-counting what was already
-// done. Reverting = deleting the row: the plan's own date (or the pool)
-// resurfaces. If a weekly re-import changes the line's dates, the override no
-// longer matches its origISO and silently stops applying.
-model WorklistDateOverride {
-  id        Int      @id @default(autoincrement())
-  bom       String
-  mo        String
-  item      String // CF | TC | TN | CB
-  origISO   String   @default("") // original delivery ISO date; "" = was date-less
-  newDate   DateTime // admin-chosen delivery (oven) date
-  qty       Float? // pieces scheduled on that date (null = the whole line)
-  baseDone  Float    @default(0) // dept output when scheduled — consumption baseline
-  createdBy String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  // one row per (line, original date, chosen date); dated-row moves keep a
-  // single row per original tranche via delete-then-create in the action
-  @@unique([bom, mo, item, origISO, newDate])
-}
-
-// A worklist line the ADMIN removed from view (any dept's worklist). The line
-// itself (plans, logs, registry) is untouched — restoring = deleting this row.
-model WorklistLineHide {
-  id        Int      @id @default(autoincrement())
-  dept      String // Cut | Welding | Painting
-  bom       String
-  mo        String // "" for BOM-level queue lines
-  item      String // CF | TC | TN | CB
-  createdBy String?
-  createdAt DateTime @default(now())
-
-  @@unique([dept, bom, mo, item])
-}
-
-// An order sent DOWN from the Plan Tracker to a dept's worklist with a chosen
-// quantity per item (≤ the order's unfinished remainder), to be scheduled and
-// worked there. Admin-managed; removing the row takes the line off the list.
-model WorklistPush {
-  id        Int      @id @default(autoincrement())
-  dept      String // Cut | Welding | Painting
-  bom       String
-  mo        String
-  item      String // CF | TC | TN | CB
-  qty       Float
-  baseDone  Float    @default(0) // dept output when pushed — output recorded after consumes the push
-  createdBy String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([dept, mo, item])
-}
-
 // A piece sent back UPSTREAM: e.g. Welding discovers a "finished" cut piece is
 // incomplete and returns it to Cut. The quantity is deducted from the upstream
 // department's ledger via a linked negative HandoverEntry (source "return"),
@@ -361,13 +294,8 @@ model User {
   aiInbox         AiInboxItem[]
   aiInboxSent     AiInboxItem[]      @relation("inboxSent")
   pushDevices     PushSubscription[]
-  automations     Automation[]
   aiFiles         AiFile[]
   aiFeedback      AiFeedback[]
-  aiMemories      AiMemory[]
-  aiReports       AiReport[]
-  aiJobs          AiJob[]
-  floorReminders  FloorReminder[]    @relation("floorRemindersSent")
 }
 
 // A person's own view settings — the Plan Tracker's columns, folded and
@@ -419,10 +347,9 @@ model Settings {
   capacityPerItem Int @default(27)
   dailyTarget     Int @default(27)
 
-  // Master switch for planning work onto MACHINES: the machine board and the
-  // Machine column on the worklists, the machine sheets, and the Floor view.
-  // OFF until the plant plans by machine — the assignments already made stay
-  // saved and come back when it is turned on.
+  // Read by nothing (the machine board, the worklists and the Floor view are gone). Kept until the deploy that
+  // stops reading it is live, then dropped in its own migration (expand/contract, #312): a running or rolled-back
+  // image still selects it.
   machinePlanning Boolean @default(false)
 
   // The plant's two shifts and the overtime the "+OT" button adds, in hours.
@@ -571,9 +498,7 @@ model Machine {
   sheetCuts   SheetCutLog[]
   crew        WorkerMachine[]
   planLines   CutPlanLine[]
-  planCuts    CutPlanRecord[]
   partRecords PartRecord[]
-  deskLines   ProductionLogLine[]
 
   @@index([dept])
   @@index([workCenterId])
@@ -700,34 +625,6 @@ model WorklistMachine {
   @@index([machineId])
 }
 
-// One department's floor as the planner drew it on the old Floor canvas —
-// positions and sizes of machine blocks, areas and labels, as one JSON blob.
-// The Floor screen is gone from the app; nothing reads or writes this table
-// any more, and it stays only until it is dropped.
-model FloorLayout {
-  id        Int      @id @default(autoincrement())
-  dept      String   @unique // Cut | Welding | ShotBlast | Painting
-  data      Json
-  updatedBy String?
-  updatedAt DateTime @default(now()) @updatedAt
-}
-
-// The APPROVED run order — the simulator scenario the admin committed to.
-// Every dept worklist shows its slice of this sequence until it is replaced
-// or cleared. batchQty marks a rushed split ("first 10 of the TC").
-model RunOrderEntry {
-  id        Int      @id @default(autoincrement())
-  rank      Int
-  mo        String
-  item      String
-  batchQty  Float?
-  batchNo   Int?
-  appliedAt DateTime @default(now())
-  appliedBy String?
-
-  @@index([mo])
-}
-
 // A shop-floor worker: counted on the shift log of his departments.
 // NOT an app account — the people on the floor rarely have logins. The admin
 // keeps this list in Admin → Workers.
@@ -768,79 +665,6 @@ model Worker {
 
 // ---- MATERIAL — the planner's "Nesting Tracker" sheet, month by month ----
 
-// One line per month × BOM × material × thickness × sheet size — the sheet's
-// own row, carrying its typed columns: Quantity of Units, sheets ONE unit
-// needs, and the sheets actually nested for the job. The sheet's two formula
-// columns (sheets for the job, difference) are derived at read time, never
-// stored, so they cannot go stale or come back as #VALUE!.
-//
-// producedQty is the tab's own addition: how many units were actually made
-// so far. Against the sheet's actual-nesting rate it yields the sheets those
-// units really consumed — the number the planner asked for.
-//
-// month is the plan month the sheet was imported for ("July 2026", the same
-// label the monthly plan uses). It is part of the identity, so importing a
-// month's sheet again updates that month's lines instead of doubling them.
-model MaterialUsage {
-  id                  Int       @id @default(autoincrement())
-  // Which product line's nesting this is — TR or LV, stamped from the line on
-  // screen when the line is typed or its sheet imported. The tab shows one at a time.
-  line                String    @default("TR")
-  month               String    @default("") // "" = entered before months existed
-  bom                 String
-  mo                  String    @default("") // "" = the line covers the BOM (how the sheet writes it)
-  units               Float     @default(0) // Quantity of Units
-  partCode            String    @default("") // FB-022 — the part this line's sheets go into
-  // The sheet's Batch: an order's part nested in batches on different
-  // material (5 on 5 mm, 5 on 6 mm) — one batch per piece run, used in turn
-  // "" = the line covers every
-  // piece of its MO × part.
-  batch               String    @default("")
-  partName            String    @default("") // TANK, TOP COVER …
-  materialCode        String    @default("") // the sheet's "Codes": T-SSS-5MM
-  material            String // Steel | Stainless steel | … (lib/domain/material.ts)
-  thicknessMm         Float
-  sheetSize           String // "1220*2440"
-  sheetsPerUnit       Float // No. of Sheets in BOM for one Unit
-  // "No. of Sheets in Actual Nesting for one Unit", STORED AS THE SHEET WRITES
-  // IT. It used to be derived back out of sheetsUsed ÷ units, which is a
-  // round trip through a rounded product: the figure shown was never quite the
-  // figure imported, and with no units on the line it vanished. Everything the
-  // tab multiplies — the job, a produced quantity — multiplies THIS.
-  actualPerUnit       Float?
-  // The rate was TYPED in the tab rather than read off the sheet. A re-import
-  // then leaves it alone: the planner types it for the lines the sheet does
-  // not carry, and a fresh sheet must never blank what he worked out.
-  actualPerUnitManual Boolean   @default(false)
-  sheetsUsed          Float? // No. of Sheets in Actual Nesting for Job — blank until nested
-  producedQty         Float? // units actually produced so far — the daily entry
-  // The order (the transformer's PF01/MO/…) the line's MO was made under,
-  // as it was last looked up — "" when none is known. parentMoAt: when it
-  // was last looked up. Kept as it was; nothing looks it up any more.
-  parentMo            String    @default("")
-  parentMoAt          DateTime?
-  // The line's row in the sheet it came from, so the tab reads in the sheet's
-  // own order rather than alphabetically. Lines typed in the tab sort last.
-  sortOrder           Int       @default(0)
-  // The newer sheet's own columns: the SOI it files the MO under, the weight
-  // of one sheet (kg — the actual weight is that × the pieces nested for the
-  // job), and the planner's average utilization of the nesting.
-  soi                 String    @default("")
-  // the newest sheet's first column: the MTR request the sheets were drawn on
-  mtr                 String    @default("")
-  weightKg            Float?
-  utilization         Float?
-  note                String?
-  recordedBy          String?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
-
-  @@unique([month, bom, mo, partCode, material, thicknessMm, sheetSize, batch])
-  @@index([bom])
-  @@index([month])
-  @@index([line])
-}
-
 // ---- MATERIAL's history: every sheet uploaded, every line it changed ----
 
 /// One upload of the material sheet, the file itself kept as it came — so
@@ -850,7 +674,7 @@ model MaterialUsage {
 /// kept (data null). Never cleared.
 model MaterialImport {
   id        Int      @id @default(autoincrement())
-  line      String // TR | LV — the line on screen when it was uploaded
+  line      String // TR | LV | MB — the line on screen when it was uploaded
   fileName  String
   type      String   @default("")
   size      Int      @default(0)
@@ -1009,8 +833,8 @@ model MoMaterialEntryLine {
 // no order's work.
 //
 // On the fabrication board a job is a SHEET JOB (bySheet): sheets of one
-// thickness, material and size, carrying the parts of several projects
-// (ManualJobPart). Its qty and doneQty then count SHEETS — the machines
+// thickness, material and size, carrying the parts of several projects.
+// Its qty and doneQty then count SHEETS — the machines
 // close it sheet by sheet — and the parts are what the technician cuts from
 // them, never recorded in the plan's ledger by it.
 model ManualJob {
@@ -1024,7 +848,6 @@ model ManualJob {
   qty         Float
   doneQty     Float           @default(0)
   bySheet     Boolean         @default(false)
-  parts       ManualJobPart[]
   // the sheet it is cut from, typed with it — the same facts the nesting
   // gives a plan line: thickness, material, sheet size, sheets for the job
   material    String          @default("")
@@ -1042,23 +865,6 @@ model ManualJob {
 
   @@index([dept])
   @@index([machineId])
-}
-
-// One project's part on a sheet job's sheets: the project (BOM), its
-// component (TN, TC, CF …), the part in the planner's words (Bottom, Side
-// wall, Skirt base …) and how many pieces the job's sheets carry of it —
-// null when the planner did not give the count.
-model ManualJobPart {
-  id    Int       @id @default(autoincrement())
-  jobId Int
-  job   ManualJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  bom   String    @default("")
-  item  String    @default("")
-  part  String
-  pcs   Int?
-
-  @@index([jobId])
-  @@index([bom])
 }
 
 // Every ✓ on a sheet's line on a machine card: which sheet (thickness,
@@ -1086,60 +892,6 @@ model SheetCutLog {
   @@index([machineId])
   @@index([item])
   @@index([date])
-}
-
-// A NEST RUN — sheets of one material, thickness and size put on a cutting
-// machine, the nesting on them carrying parts of SEVERAL jobs at once (the
-// tank of one order beside the top cover of another, all 3 mm). On the
-// board it queues like any line (BOM "RUN", MO "RUN-<id>", item "SHEET" —
-// the key its machine-queue row carries); the technician records it by the
-// sheets finished, and each part's pieces follow pro rata.
-// No longer made: the fabrication board's sheet jobs (ManualJob, bySheet)
-// took their place. The rows stay as the record of what was cut.
-model NestRun {
-  id           Int           @id @default(autoincrement())
-  dept         String        @default("Cut")
-  material     String
-  thicknessMm  Float
-  sheetSize    String        @default("")
-  sheets       Int
-  sheetsDone   Int           @default(0)
-  // The cutting time, in minutes: identical sheets carry ONE figure (a sheet's
-  // time, the run's being that × sheets); different sheets carry one per
-  // sheet, in the order they are cut. Empty = not given (the parts' standard
-  // times stand in).
-  identical    Boolean       @default(true)
-  sheetMinutes Float[]       @default([])
-  note         String?
-  createdBy    String?
-  createdAt    DateTime      @default(now())
-  doneAt       DateTime?
-  updatedAt    DateTime      @updatedAt
-  parts        NestRunPart[]
-
-  @@index([dept])
-}
-
-// One job's part inside a nest run: how many pieces of it the run's sheets
-// carry, how many are cut so far (from the sheets finished), and how many of
-// those the item's Cut record has already counted.
-model NestRunPart {
-  id          Int     @id @default(autoincrement())
-  runId       Int
-  run         NestRun @relation(fields: [runId], references: [id], onDelete: Cascade)
-  bom         String
-  mo          String
-  item        String
-  pcs         Int
-  donePcs     Int     @default(0)
-  consumedPcs Int     @default(0)
-  // A part cut from a sheet its nesting does not use — a 4 mm instead of its
-  // 3 mm: the item's sheet this one stands in for ("<thk>|<material>|<size>"),
-  // so the item counts as cut on it. "" = the run's own sheet is the item's.
-  replaces    String  @default("")
-
-  @@index([runId])
-  @@index([bom, mo, item])
 }
 
 // ---- The AI assistant (the AI tab): Claude answering from this database ----
@@ -1283,10 +1035,6 @@ model AiFile {
   // the chat it was sent in — null until it goes with a question
   conversationId Int?
   conversation   AiConversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  // made by an automation's run or a background job (no chat): carried by
-  // the inbox report it went with, never attached to a question
-  automationId   Int?
-  jobId          Int?
   name           String
   kind           String // excel | csv | image | pdf
   type           String // the media type it is kept as
@@ -1353,9 +1101,6 @@ model AiAction {
   conversation   AiConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
   // the model's tool call that proposed it — places the card in the chat
   toolUseId      String?
-  // or the automation that proposed it
-  automationId   Int?
-  automation     Automation?     @relation(fields: [automationId], references: [id], onDelete: SetNull)
   tool           String
   input          Json
   title          String
@@ -1385,42 +1130,6 @@ model AiAction {
   @@index([userId, createdAt])
   @@index([conversationId])
   @@index([status, expiresAt])
-  @@index([automationId])
-}
-
-// The plant's playbook for the assistant: the rules its people explained to
-// it — how lines are shared out over the machines, what a morning report must
-// carry, which customer goes first — kept by the admins (through the
-// assistant or on the playbook page) and given to the assistant with every
-// question. A rule taken off stays in the table, inactive, with its history.
-model AiPlaybookEntry {
-  id        Int                  @id @default(autoincrement())
-  // machines | planning | reports | general — a heading, not a switch
-  topic     String
-  title     String
-  body      String
-  active    Boolean              @default(true)
-  createdBy String?
-  updatedBy String?
-  createdAt DateTime             @default(now())
-  updatedAt DateTime             @updatedAt
-  revisions AiPlaybookRevision[]
-
-  @@index([active])
-}
-
-// Every change to a playbook rule: who, when, the rule before and after.
-model AiPlaybookRevision {
-  id      Int             @id @default(autoincrement())
-  entryId Int
-  entry   AiPlaybookEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
-  action  String // create | update | retire | restore
-  before  Json?
-  after   Json?
-  by      String
-  at      DateTime        @default(now())
-
-  @@index([entryId])
 }
 
 // What a person thought of one of the assistant's answers: a thumbs up or
@@ -1447,230 +1156,11 @@ model AiFeedback {
 
   @@unique([conversationId, turn])
   @@index([status, createdAt])
-}
-
-// What the assistant keeps about one person between chats: their work, how
-// they like their answers, what they follow — a short line each, written when
-// they told it something lasting, and theirs to read and delete. Given to the
-// assistant with each of their questions; never plant data, never a secret.
-model AiMemory {
-  id        Int      @id @default(autoincrement())
-  userId    Int
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  text      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
   @@index([userId])
 }
 
-// A saved report: how one person wants a report made, kept under a name so
-// the assistant makes it the same way every time — the sheets of one Excel
-// file (each a screen's own sheet or a query, with its filters and layout),
-// the file's style, a relative period ("last month") and what the assistant
-// writes with it (lib/domain/aiReports.ts). Theirs; shared, anyone with the
-// assistant may run it — with their own permissions, never the owner's.
-model AiReport {
-  id           Int                   @id @default(autoincrement())
-  userId       Int
-  user         User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name         String
-  about        String                @default("")
-  spec         Json
-  shared       Boolean               @default(false)
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
-  form         AiReportForm?
-  formVersions AiReportFormVersion[]
-  versions     AiReportVersion[]
-
-  @@index([userId])
-  @@index([shared])
-}
-
-// The form kept with a saved report (lib/domain/aiReports.ts, ReportSpec.form):
-// the person's own Excel workbook, filled in again on every run — in any chat
-// or by an automation — without being attached again. Its bytes sit apart
-// from the report's row, so listing the reports never reads them.
-model AiReportForm {
-  reportId  Int      @id
-  report    AiReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
-  name      String
-  size      Int
-  data      Bytes
-  // Counts the workbook's changes: an edit writes only over the count it read
-  // (lib/server/ai/reports.ts editReportFormFor), so two never overwrite each other.
-  rev       Int      @default(0)
-  createdAt DateTime @default(now())
-}
-
-// A form as it was before a change to its workbook (edit_form, or a new
-// workbook given for the report): the last few are kept so a change can be
-// undone — the newest is what Undo puts back. `note` says what the change
-// that replaced it did, `layout` how the report filled the form then (its
-// filling map) — put back with the workbook, so the two never disagree.
-// Pruned to FORM_EDIT_LIMITS.versions per form.
-model AiReportFormVersion {
-  id        Int      @id @default(autoincrement())
-  reportId  Int
-  report    AiReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
-  name      String
-  size      Int
-  data      Bytes
-  note      String   @default("")
-  layout    String   @default("")
-  createdAt DateTime @default(now())
-
-  @@index([reportId, id])
-}
-
-// A saved report as it was before a change (save_report with its id, or its
-// name, description or period changed on the Reports pane): the last few
-// are kept so a change can be undone — the newest is what Undo puts back.
-// `note` says what the change that replaced it did. A report that keeps a
-// form is put back through its form's own history (AiReportFormVersion).
-// Pruned to FORM_EDIT_LIMITS.versions per report.
-model AiReportVersion {
-  id        Int      @id @default(autoincrement())
-  reportId  Int
-  report    AiReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
-  name      String
-  about     String   @default("")
-  spec      Json
-  note      String   @default("")
-  createdAt DateTime @default(now())
-
-  @@index([reportId, id])
-}
-
-// A dashboard as the assistant arranged it for the plant
-// (lib/domain/dashboardLayout.ts): one row per page, the layout on top of
-// what the page draws by itself — widgets hidden or moved, custom charts from
-// a query, sections, filters. Changed through the assistant's edit_dashboard
-// only, each change approved and undoable.
-model DashboardLayout {
-  page      String   @id
-  spec      Json
-  updatedBy String   @default("")
-  updatedAt DateTime @updatedAt
-}
-
-// The assistant's own tables (lib/domain/aiStores.ts): a store someone asked
-// it to keep — "the extra units fabrication made" — with the columns they
-// named and its rules ("when one is taken for an order, take it off"). Made,
-// filled and kept by the assistant on people's word (AI — its own tables),
-// read back to answer at once. Retired, never dropped: its rows stay.
-model AiStore {
-  id        Int          @id @default(autoincrement())
-  name      String       @unique
-  about     String       @default("")
-  /// StoreColumn[]: { key, label, type: text|number|date|bool, required? }
-  columns   Json
-  rules     String       @default("")
-  active    Boolean      @default(true)
-  createdBy String       @default("")
-  updatedBy String       @default("")
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
-  rows      AiStoreRow[]
-}
-
-/// One row of a store — its values under the columns' keys.
-model AiStoreRow {
-  id        Int      @id @default(autoincrement())
-  storeId   Int
-  store     AiStore  @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  data      Json
-  createdBy String   @default("")
-  updatedBy String   @default("")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([storeId])
-}
-
-// Every change to a store or its rows: who, when, before → after.
-model AiStoreRevision {
-  id      Int      @id @default(autoincrement())
-  storeId Int
-  rowId   Int?
-  action  String
-  before  Json?
-  after   Json?
-  by      String
-  at      DateTime @default(now())
-
-  @@index([storeId, at])
-}
-
-// A background job: a heavy piece of work the person handed the assistant to
-// do by itself (lib/domain/aiJobs.ts). It runs on the automations' clock in
-// legs, each a few minutes, carrying its own conversation (history — the
-// messages as the chat keeps them) from leg to leg; the report lands in the
-// person's inbox when it is done. Private, like the rest of the assistant's
-// records.
-model AiJob {
-  id             Int       @id @default(autoincrement())
-  userId         Int
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title          String
-  instruction    String
-  // the line the job reads as its own (TR / LV), as the chat that started it
-  line           String?
-  // the chat it was queued from — the sheets attached there stay the job's to
-  // read (read_attached_file); no relation: a deleted chat takes its files along
-  conversationId Int?
-  status         String    @default("queued") // queued | running | done | failed | cancelled
-  legs           Int       @default(0)
-  // ticks that claimed it — a leg that never came back is tried again, within reason
-  attempts       Int       @default(0)
-  // legs that failed in a row — past the limit the job stops
-  failures       Int       @default(0)
-  history        Json      @default("[]")
-  // the files the legs made (AiFile rows) — the report carries them
-  fileIds        Int[]     @default([])
-  // the changes the legs prepared (AiAction rows) — the report carries them
-  actionIds      Int[]     @default([])
-  costUsd        Float     @default(0)
-  error          String?
-  lockedUntil    DateTime?
-  inboxId        Int?
-  createdAt      DateTime  @default(now())
-  startedAt      DateTime?
-  finishedAt     DateTime?
-
-  @@index([userId, createdAt])
-  @@index([status, createdAt])
-}
-
-// A quality check of the assistant: a real question, what a right answer must
-// say, and optionally the SQL that gives the right figures from the live
-// data. The owner runs them after a change of model, effort or playbook; a
-// cheap model judges each answer against the reference. The last run is kept.
-model AiCheck {
-  id           Int       @id @default(autoincrement())
-  question     String
-  // what a right answer must say or contain
-  expect       String
-  // read-only SQL giving the figures it must agree with (run as ai_reader)
-  referenceSql String?
-  active       Boolean   @default(true)
-  createdBy    String
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  lastRunAt    DateTime?
-  lastPass     Boolean?
-  lastAnswer   String?
-  lastWhy      String?
-  lastModel    String?
-  lastCostUsd  Float?
-
-  @@index([active])
-}
-
-// What the assistant sends a person: a report an automation wrote, a message
-// someone's automation sends them, a suggestion with its changes ready to
-// approve (actionIds — the AiAction rows, the person's own to decide). The
+// What the assistant sends a person: a report, a message someone sent them
+// through the assistant, a suggestion with its changes ready to approve (actionIds — the AiAction rows, the person's own to decide). The
 // app's inbox (the bell) shows them; a push reaches the person's devices.
 // Private, like the rest of the assistant's records.
 model AiInboxItem {
@@ -1680,24 +1170,17 @@ model AiInboxItem {
   kind         String // report | message | suggestion
   title        String
   body         String // Markdown, charts included
-  // Whose automation it came from, as the person reads it ("Sara's automation
-  // “Late welding”"); kept as text, so it reads the same after a rename.
+  // Who it came from, as the person reads it; kept as text, so it reads the
+  // same after a rename.
   fromName     String?
   // who sent it by hand through the assistant (a message) — what lets them
-  // take it back; null for an automation's
+  // take it back
   fromUserId   Int?
   fromUser     User?          @relation("inboxSent", fields: [fromUserId], references: [id], onDelete: SetNull)
-  automationId Int?
-  automation   Automation?    @relation(fields: [automationId], references: [id], onDelete: SetNull)
-  runId        Int?
   actionIds    Int[]          @default([])
-  // the files the report carries (AiFile rows an automation's run made — an
-  // Excel the assistant built): the person may download them while they last
+  // the files the report carries (AiFile rows — an Excel the assistant
+  // built): the person may download them while they last
   fileIds      Int[]          @default([])
-  // a Floor reminder's message: the reminder it carries — shown in the
-  // reminders' own popup instead of the inbox's cards, and read once it is settled
-  reminderId   Int?
-  reminder     FloorReminder? @relation(fields: [reminderId], references: [id], onDelete: Cascade)
   createdAt    DateTime       @default(now())
   readAt       DateTime?
   // when a push reached at least one of the person's devices
@@ -1705,47 +1188,8 @@ model AiInboxItem {
 
   @@index([userId, createdAt])
   @@index([userId, readAt])
-  @@index([reminderId])
   @@index([fileIds], type: Gin)
-}
-
-// A reminder one department sends, from its Floor page, to a department
-// before it: pieces stand on its floor that the department named (toDept) has
-// not recorded — so they are on none of the sender's lines and it cannot
-// record them either. Everyone who records at toDept is shown it in a popup
-// until it is settled: `recorded` once toDept has recorded `qty` more on the
-// BOM's item than it had when the reminder was sent (baseDone — read off the
-// Daily log's ledger, nobody ticks it), `dismissed` when someone there says
-// it is not theirs to record (closeNote says why), `cancelled` when the
-// sender's department takes it back. It records nothing in the Daily log
-// itself. (lib/domain/floorReminder.ts)
-model FloorReminder {
-  id            Int           @id @default(autoincrement())
-  line          String // TR | LV
-  // the department that holds the pieces and asks, and the one asked to
-  // record — the ledger's names (Cut, Welding, ShotBlast; the panels' Punching, Bending, Painting)
-  fromDept      String
-  toDept        String
-  bom           String
-  // one order, when the sender names it — a panel's reminder always does
-  mo            String?
-  item          String // CF | TC | TN | CB | AR | MB; the panels: PNL or a part's item
-  qty           Int
-  note          String        @default("")
-  // what toDept had recorded on it when the reminder was sent
-  baseDone      Float         @default(0)
-  status        String        @default("open") // open | recorded | dismissed | cancelled
-  createdById   Int?
-  createdBy     User?         @relation("floorRemindersSent", fields: [createdById], references: [id], onDelete: SetNull)
-  createdByName String
-  createdAt     DateTime      @default(now())
-  closedAt      DateTime?
-  closedByName  String?
-  closeNote     String        @default("")
-  inbox         AiInboxItem[]
-
-  @@index([status, line, toDept])
-  @@index([line, fromDept, createdAt])
+  @@index([fromUserId])
 }
 
 // One device (a browser, an installed app) a person turned notifications on
@@ -1778,81 +1222,6 @@ model PushKeys {
   createdAt     DateTime @default(now())
 }
 
-// What a person asked the assistant to do by itself (lib/domain/automations.ts):
-// WHEN — on a schedule (times of day on the factory clock, on working days,
-// every day or chosen weekdays) or when a read-only query finds rows it did
-// not at its last check; WHAT — send a message, have the assistant write a
-// report, or have it prepare changes that wait for the owner's approval. It
-// runs as its owner, with the owner's permissions as they stand at each run,
-// and stops itself after failing five times in a row. Deleting keeps it (and
-// its runs) on record, off. Private: the assistant's own records.
-model Automation {
-  id               Int             @id @default(autoincrement())
-  ownerId          Int
-  owner            User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  name             String
-  enabled          Boolean         @default(true)
-  trigger          String // schedule | condition | event
-  times            String[]        @default([]) // "HH:MM", Cairo
-  days             String          @default("working") // working | every | weekdays
-  weekdays         Int[]           @default([]) // 0 = Sunday
-  conditionSql     String?
-  checkEveryMin    Int             @default(30)
-  activeFrom       String? // "HH:MM" — a condition checked only inside these hours, on working days
-  activeTo         String?
-  // event: the kinds of event that fire it (lib/domain/appEvents.ts), by whom
-  // (none = anyone), and words the event must carry (an MO, a department)
-  eventTypes       String[]        @default([])
-  eventActorIds    Int[]           @default([])
-  eventMatch       String?
-  action           String // notify | report | act
-  message          String? // notify
-  prompt           String? // report | act
-  recipientIds     Int[]           @default([]) // none = the owner
-  // condition: a row still matching this many minutes after it first did
-  // goes up to the plant's owner (null = never); when each key matching now
-  // was first seen ({key: ISO}), and the keys already sent up
-  escalateAfterMin Int?
-  keySeenAt        Json            @default("{}")
-  escalatedKeys    String[]        @default([])
-  // the keys the condition matched at its last check: what fires is what was not there
-  lastKeys         String[]        @default([])
-  nextRunAt        DateTime?
-  lastRunAt        DateTime?
-  lastCheckAt      DateTime?
-  lastStatus       String? // ok | failed | skipped
-  lastNote         String?
-  failures         Int             @default(0) // in a row
-  lockedUntil      DateTime?
-  deletedAt        DateTime?
-  createdBy        String?
-  updatedBy        String?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
-  runs             AutomationRun[]
-  inbox            AiInboxItem[]
-  actions          AiAction[]
-
-  @@index([enabled, nextRunAt])
-  @@index([ownerId])
-}
-
-// An automation the assistant suggested from what happens in the plant — a
-// few each week, shown above the ready-made ones. It goes to nobody until a
-// person turns it on; dismissedBy: the people who set it aside.
-model AutomationIdea {
-  id          Int      @id @default(autoincrement())
-  title       String
-  desc        String
-  why         String
-  group       String // Quality | Production | Orders | Reports
-  config      Json // the automation, checked (lib/domain/automations.ts)
-  dismissedBy Int[]    @default([])
-  createdAt   DateTime @default(now())
-
-  @@index([createdAt])
-}
-
 // What happened in the app, as its own actions record it once done — who did
 // it, what it was about, a sentence that says it. "On event" automations fire
 // from it the moment it is made; kept a few months, then cleared.
@@ -1872,13 +1241,14 @@ model AppEvent {
 }
 
 // The audit log: one row per insert, update and delete on the audited tables
-// (the floor's records, the orders, the returns, the accounts,
-// the roles and the settings), written by a database trigger (audit_rows, the
-// audit_log migration) — so nothing changes them without a line here. `before`
-// and `after` are the row as it was and as it is (a password's hash left out);
-// a deleted row stays whole in `before`. Who did it is what the app said for
-// the statement's transaction (lib/db.ts); null for a write made outside it.
-// Never trimmed, never written by the app.
+// (the trigger tables, AUDITED in lib/db.ts), written by a database trigger
+// (audit_rows, the audit_log migration) — so nothing changes them without a
+// line here — and, for the writes a trigger cannot see, by the app through one
+// helper (audited(), lib/server/audited.ts; docs/audit-log.md). `before` and
+// `after` are the row as it was and as it is, always an object (a password's
+// hash left out); a deleted row stays whole in `before`. Who did it is what
+// the app said for the statement's transaction (lib/db.ts); null for a write
+// made outside it. Never trimmed, never changed once written.
 model AuditLog {
   id        Int      @id @default(autoincrement())
   at        DateTime @default(now())
@@ -1892,29 +1262,12 @@ model AuditLog {
   changed   String[] @default([]) // an update's changed columns
   before    Json?
   after     Json?
+  reason    String? // why, when the app was told (a void's reason, an import's file); null: none given
+  line      String? // TR | LV | MB — the product line the row is on (ADR 0026); null: none or all
 
   @@index([table, rowId, at])
   @@index([subject, at])
   @@index([at])
-}
-
-// One time an automation fired (or failed): what caused it, what it sent and
-// prepared, and what it cost. A condition checked with nothing new is not a run.
-model AutomationRun {
-  id           Int        @id @default(autoincrement())
-  automationId Int
-  automation   Automation @relation(fields: [automationId], references: [id], onDelete: Cascade)
-  cause        String // schedule | condition | event | manual
-  startedAt    DateTime   @default(now())
-  finishedAt   DateTime?
-  status       String     @default("running") // running | ok | failed | skipped
-  summary      String?
-  error        String?
-  costUsd      Float      @default(0)
-  inboxIds     Int[]      @default([])
-  actionIds    Int[]      @default([])
-
-  @@index([automationId, startedAt])
 }
 
 // One row per Close-out manufacturing order the office tried to close on a day,
@@ -1965,6 +1318,9 @@ model CloseoutEntry {
   // counts what the ERP closed. Null on every other row.
   orderMo     String?
   orderItem   String?
+  // The plan month of that order (lib/tracking/closingFeed.ts closingKey, #275): a row added from the Plan Tracker
+  // keeps it, so the same MO planned in two months is two closings. Null on rows from before it was kept.
+  orderMonth  String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -1998,6 +1354,22 @@ model ClosedBaselineRun {
   takenAt DateTime @default(now())
 }
 
+// Closing's cutover (#275, lib/tracking/closingFeed.ts): what the Plan Tracker showed finished when the app became the
+// system (CLOSING_FROM), per order's component and plan month, frozen the first time Closing asks — from the papers
+// recorded before the cutover only — so a paper or an MTR line dated before it but recorded after waits to be closed.
+model ClosingCutover {
+  mo    String
+  item  String
+  month String @default("")
+  qty   Float
+
+  @@id([mo, item, month])
+}
+model ClosingCutoverRun {
+  id      Int      @id @default(1)
+  takenAt DateTime @default(now())
+}
+
 /// The notes on one close-out row, oldest first — what Close-out answered, what
 /// was done about it. The clerk enters the row; the planner adds the notes
 /// and moves the status, and can delete a note that no longer applies.
@@ -2023,7 +1395,7 @@ model CloseoutNote {
 /// before it are its history.
 model BomPrepEvent {
   id        Int      @id @default(autoincrement())
-  line      String   @default("TR") // TR | LV
+  line      String   @default("TR") // TR | LV | MB
   bom       String // trimmed, upper-cased (bomPrepKey)
   state     String // none | drawing | nesting (nesting = drawing & nesting)
   date      DateTime // the day it was ready, as given (day only, UTC midnight)
@@ -2047,7 +1419,7 @@ model ImportFile {
   sha256    String // of the file's own bytes, lower-case hex
   fileName  String   @default("")
   size      Int      @default(0) // bytes
-  line      String? // TR | LV — the line it was saved on; null: both (the daily report)
+  line      String? // TR | LV | MB — the line it was saved on; null: both (the daily report)
   about     String? // what it was saved as: the report's day, the plan and its month or number
   lines     Int      @default(0) // the lines saved from it (a plan: its orders)
   // saved although the same file was already in: its lines added on top of
@@ -2099,6 +1471,7 @@ model CutPlan {
   dailyLogRows  HandoverEntry[]
 
   @@index([active, firstDay])
+  @@index([replacedById])
 }
 
 // One line of a machine's day: the pieces of one part of an order's item,
@@ -2127,32 +1500,11 @@ model CutPlanLine {
   note        String?
   cutPcs      Int             @default(0) // pieces cut so far — the sum of its records
   carriedPcs  Int             @default(0) // pieces cut on a plan it replaced, counted here (decision 13)
-  records     CutPlanRecord[]
   partRecords PartRecord[]
 
   @@index([cutPlanId, day])
   @@index([machineId, day])
   @@index([mo, item])
-}
-
-// Every tick of cut pieces on a plan line, as recorded before PartRecord
-// (migration 20261204170000 copied each into it). Read-only history: nothing
-// writes here any more.
-model CutPlanRecord {
-  id        Int         @id @default(autoincrement())
-  lineId    Int
-  line      CutPlanLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
-  date      DateTime // the factory day it was cut on (UTC midnight)
-  qtyPcs    Int // pieces (negative = a correction)
-  sheets    Float?
-  machineId Int?
-  machine   Machine?    @relation(fields: [machineId], references: [id], onDelete: SetNull)
-  createdBy String?
-  at        DateTime    @default(now())
-
-  @@index([lineId])
-  @@index([machineId, date])
-  @@index([date])
 }
 
 // ---- Capacity planner (Planning → Capacity, spec #119) ----
@@ -2167,7 +1519,7 @@ model CutPlanRecord {
 // painting), an LV panel (USS) or meter box (SMB, DMB), a feeder pillar (FP).
 model CapItem {
   id           Int       @id @default(autoincrement())
-  line         String // TR | LV
+  line         String // TR | LV | MB
   code         String // CF | TC | TN | CB | SET | USS | SMB | DMB | FP
   name         String
   active       Boolean   @default(true)
@@ -2264,7 +1616,7 @@ model PartRecord {
   shift         String? // S9 day | S11 night, as the supervisor picked it (spec #130); null on older records
   at            DateTime           @default(now())
   stage         String // Cut | Press | Bend | Weld | ShotBlast | Paint (spec #124 decision 8; phase 1 writes Cut)
-  line          String             @default("TR") // TR | LV
+  line          String             @default("TR") // TR | LV | MB
   machineId     Int?
   machine       Machine?           @relation(fields: [machineId], references: [id], onDelete: SetNull)
   model         String // the BOM
@@ -2280,52 +1632,14 @@ model PartRecord {
   cutPlanLineId Int?
   cutPlanLine   CutPlanLine?       @relation(fields: [cutPlanLineId], references: [id], onDelete: SetNull)
   ref           String? // the plan sheet or the operator's nest Result it came from
-  // The production desk's line it was spread from (source "desk"): its share
-  // on one open order, or on none ("ahead", mo ""). Deleted with its line.
-  logLineId     Int?
-  logLine       ProductionLogLine? @relation(fields: [logLineId], references: [id], onDelete: Cascade)
   note          String?
   createdBy     String?
 
   @@index([mo, item, stage])
-  @@index([logLineId])
   @@index([machineId, date])
   @@index([date])
   @@index([cutPlanLineId])
   @@index([model, item, part])
-}
-
-// One line typed on the production desk (Daily log → Record, go-live
-// 5 Dec 2026): what a machine made on a shift of a day, as the floor reports
-// it — a BOM and a part (or whole units), with no MO. The desk spreads it
-// over the BOM's open orders (lib/domain/productionDesk.ts) into PartRecord
-// rows that point back here; what found no open order is `ahead`.
-model ProductionLogLine {
-  id          Int          @id @default(autoincrement())
-  date        DateTime // the factory day (UTC midnight)
-  shift       String // S9 day | S11 night
-  stage       String // Cut | Bend | Weld | ShotBlast | Paint
-  product     String // TX | SMB | DMB | USS | LSS — the product as the floor names it
-  machineId   Int?
-  machine     Machine?     @relation(fields: [machineId], references: [id], onDelete: SetNull)
-  machineName String? // as typed, when it is not a machine of Plant setup
-  bom         String
-  part        String? // null = whole units of the product
-  qty         Int
-  unit        String // unit | pcs | sheet
-  mo          String? // the MO the person named; null = spread by the app
-  runH        Float?
-  downH       Float?
-  downReason  String?
-  note        String?
-  ahead       Int          @default(0) // what found no open order's room
-  createdBy   String?
-  createdAt   DateTime     @default(now())
-  records     PartRecord[]
-  ledger      HandoverEntry[]
-
-  @@index([date, shift])
-  @@index([bom])
 }
 
 // The planning sheet's input tabs, row by row (app cutover from the sheet, 09-12, S1). The tracking engine
@@ -2411,4 +1725,18 @@ model MtrSyncRun {
   details            Json? // { added: [key], changed: [{ rowNo, key, cols }], gone: [{ rowNo, key, cells }], revived: [{ rowNo, key, was, cols }], held: [{ row, key, why }], ahead: [{ row, key, date, why }] (taken now, dated after today, within today + 7), corrected / skipped: [{ row, mtr, text, used, why }] }, 50 of each at most
 
   @@index([at])
+}
+
+// A feature flag (ADR 0031, lib/domain/flags.ts): a part of the app turned on for the owner, for chosen accounts
+// or for everyone without a deploy, and the lasting switches the server's environment used to hold (aiImports).
+// Only registered keys are shown and read; no row = off. Audited (Change history). Private to the assistant.
+model FeatureFlag {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  state     String   @default("off") // off | owner | users | all
+  // the accounts it is on for when state = users (the owner always is)
+  userIds   Int[]    @default([])
+  note      String   @default("")
+  updatedBy String?
+  updatedAt DateTime @updatedAt
 }

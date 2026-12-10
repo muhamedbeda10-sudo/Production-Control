@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2, Wrench } from "lucide-react";
-import { EmptyState, Note } from "@/components/primitives";
+import { DateInput, EmptyState, Note, Select } from "@/components/primitives";
 import { Badge } from "@/components/Badge";
 import { SAVE_UNCONFIRMED } from "@/components/ui";
 import { TableFrame, Th, useConfirm, useSheet } from "@/components/DataTable";
@@ -104,11 +104,11 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
         if (res.ok) {
           const m = machines.find((x) => String(x.id) === form.machineId);
           const label = editing?.machineCode ?? (custom ? form.customName : m?.code) ?? "the equipment";
-          setMsg({ ok: true, text: res.isOpen ? `${editing ? "Updated" : "Recorded"} — ${label}: open stop. Add its end when repaired.` : `${editing?.isOpen ? "Resolved" : editing ? "Updated" : "Recorded"} — ${label} stopped for ${stopDurationLabel(res.hours ?? 0)}.` });
+          setMsg({ ok: true, text: res.data.isOpen ? `${editing ? "Updated" : "Recorded"} — ${label}: open stop. Add its end when repaired.` : `${editing?.isOpen ? "Resolved" : editing ? "Updated" : "Recorded"} — ${label} stopped for ${stopDurationLabel(res.data.hours)}.` });
           setEditing(null); setClosing(false);
           setForm(blankForm());
           router.refresh();
-        } else setMsg({ ok: false, text: res.error ?? "Could not record the stop." });
+        } else setMsg({ ok: false, text: res.error });
       } catch { setMsg({ ok: false, text: SAVE_UNCONFIRMED }); }
     });
   };
@@ -119,7 +119,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
     fd.set("id", String(id));
     start(async () => {
       const res = await deleteDowntime(fd);
-      setMsg(res.ok ? { ok: true, text: "Stop deleted." } : { ok: false, text: res.error ?? "Could not delete." });
+      setMsg(res.ok ? { ok: true, text: "Stop deleted." } : { ok: false, text: res.error });
       if (res.ok) { if (editing?.id === id) { setEditing(null); setClosing(false); setForm(blankForm()); } router.refresh(); }
     });
   };
@@ -146,7 +146,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
         <div ref={editor} className="toolbar !mb-0">
           {editing && <p className="text-xs font-semibold px-3 pt-2">{closing ? "Resolve" : "Editing"} {editing.machineCode} · Started {formatDate(startDate)}</p>}
           <div className="toolbar-row">
-            <select value={form.machineId} onChange={(e) => setForm((f) => ({ ...f, machineId: e.target.value, customName: "", customCentre: "" }))} aria-label="Machine" className="ctl" disabled={pending || !!editing}>
+            <Select compact value={form.machineId} onChange={(e) => setForm((f) => ({ ...f, machineId: e.target.value, customName: "", customCentre: "" }))} aria-label="Machine" disabled={pending || !!editing}>
               <option value="">Machine…</option>
               <option value="custom">Other equipment — type a name…</option>
               {editing?.machineId && !machines.some((m) => m.id === editing.machineId) && <option value={editing.machineId}>{editing.machineCode} — {editing.machineName}</option>}
@@ -155,22 +155,22 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                   {ms.map((m) => <option key={m.id} value={m.id}>{m.code} — {m.name}</option>)}
                 </optgroup>
               ))}
-            </select>
+            </Select>
             {custom && <>
-              <input value={form.customName} onChange={(e) => setForm((f) => ({ ...f, customName: e.target.value }))} maxLength={120} aria-label="Unlisted equipment name" placeholder="Equipment name…" className="ctl min-w-40" disabled={pending || !!editing} />
-              <select aria-label="Equipment department" value={form.customDept} onChange={(e) => setForm((f) => ({ ...f, customDept: e.target.value, customCentre: "" }))} className="ctl" disabled={pending || !!editing}><option value="">Department…</option>{editableDepts.map((d) => <option key={d} value={d}>{rosterDeptName(d)}</option>)}</select>
-              {centres && <select aria-label="Equipment work centre" value={form.customCentre} onChange={(e) => setForm((f) => ({ ...f, customCentre: e.target.value }))} className="ctl" disabled={pending || !!editing}><option value="">Work centre…</option>{centres.map((c) => <option key={c} value={c}>{WORK_CENTRE_LABEL[c]}</option>)}</select>}
+              <input type="text" value={form.customName} onChange={(e) => setForm((f) => ({ ...f, customName: e.target.value }))} maxLength={120} aria-label="Unlisted equipment name" placeholder="Equipment name…" className="ctl min-w-40" disabled={pending || !!editing} />
+              <Select compact aria-label="Equipment department" value={form.customDept} onChange={(e) => setForm((f) => ({ ...f, customDept: e.target.value, customCentre: "" }))} disabled={pending || !!editing}><option value="">Department…</option>{editableDepts.map((d) => <option key={d} value={d}>{rosterDeptName(d)}</option>)}</Select>
+              {centres && <Select compact aria-label="Equipment work centre" value={form.customCentre} onChange={(e) => setForm((f) => ({ ...f, customCentre: e.target.value }))} disabled={pending || !!editing}><option value="">Work centre…</option>{centres.map((c) => <option key={c} value={c}>{WORK_CENTRE_LABEL[c]}</option>)}</Select>}
             </>}
             <label className="text-xs font-semibold text-muted">From<input type="time" step={60} value={form.startTime} onChange={(e) => changeTime("startTime", e.target.value)} aria-label="Stop start time" className="ctl block tabnum ltr" disabled={pending} /></label>
             <label className="text-xs font-semibold text-muted">To (when resolved)<input type="time" step={60} value={form.endTime} onChange={(e) => changeTime("endTime", e.target.value)} aria-label="Stop end time" className="ctl block tabnum ltr" disabled={pending} /></label>
             {form.endTime && <button type="button" aria-label="Leave end time unknown" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => { setClosing(false); changeTime("endTime", ""); }}>Still open</button>}
-            {form.endTime && <label className="text-xs font-semibold text-muted">End date<input type="date" aria-label="Stop end date" min={startDate} max={factoryDayISO(now)} value={form.endDate} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value, endsNextDay: e.target.value > startDate }))} className="ctl block" disabled={pending} /></label>}
+            {form.endTime && <label className="text-xs font-semibold text-muted">End date<DateInput compact aria-label="Stop end date" min={startDate} max={factoryDayISO(now)} value={form.endDate} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value, endsNextDay: e.target.value > startDate }))} className="block" disabled={pending} /></label>}
             <output aria-label="Calculated stop duration" className="text-sm font-semibold tabnum whitespace-nowrap">{open && validStart ? `Open · ${bounds && bounds.end > bounds.start ? `${stopDurationLabel((bounds.end - bounds.start) / 3600000)} elapsed` : "just started"}` : timing ? stopDurationLabel(timing.hours) : legacy ? stopDurationLabel(editing.hours) : "—"}</output>
-            <select value={form.reasonCode} onChange={(e) => setForm((f) => ({ ...f, reasonCode: e.target.value }))} aria-label="Why it stopped" className="ctl" disabled={pending}>
+            <Select compact value={form.reasonCode} onChange={(e) => setForm((f) => ({ ...f, reasonCode: e.target.value }))} aria-label="Why it stopped" disabled={pending}>
               <option value="">Why…</option>
               {DOWNTIME_REASONS.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
-            </select>
-            <input value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} aria-label="Note" placeholder="Note (optional)" maxLength={200} dir="auto" className="ctl min-w-[12rem] flex-1" disabled={pending} />
+            </Select>
+            <input type="text" value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} aria-label="Note" placeholder="Note (optional)" maxLength={200} dir="auto" className="ctl min-w-[12rem] flex-1" disabled={pending} />
             <button type="button" className="btn btn-primary btn-sm" disabled={pending || !ready} onClick={add}>
               {editing ? <Pencil size={14} aria-hidden /> : <Plus size={14} aria-hidden />}{editing?.isOpen && form.endTime ? "Save resolution" : editing ? "Save stop changes" : open ? "Save open stop" : "Add stop"}
             </button>

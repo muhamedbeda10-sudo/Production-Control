@@ -7,6 +7,8 @@ import { formatDate } from "@/lib/domain/format";
 import { TableExport } from "@/components/TableExport";
 import { PhoneFold } from "@/components/FilterControls";
 import { LiftedBar } from "@/components/LiftedBar";
+import { useDismiss } from "@/components/Popover";
+import { DateInput } from "@/components/primitives";
 
 // The one date filter of the app, small enough to sit in any filter bar:
 // the period as one pick list — Today, Yesterday, Last 7 days… — that opens
@@ -61,18 +63,6 @@ function panelLeft(anchor: HTMLElement, width: number): number {
   const w = Math.min(width, vw - 2 * GUTTER);
   const want = r.left + w <= vw - GUTTER ? r.left : r.right - w;
   return Math.max(GUTTER, Math.min(want, vw - GUTTER - w)) - r.left;
-}
-
-/** Closes on a click outside `ref`, or on Escape. */
-function useDismiss(open: boolean, ref: React.RefObject<HTMLElement | null>, close: () => void) {
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) close(); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    document.addEventListener("pointerdown", down);
-    document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", key); };
-  }, [open, ref, close]);
 }
 
 export function DateSlicer(props: DateSlicerProps) {
@@ -183,8 +173,8 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
         <button type="button" className="icon-btn shrink-0" onClick={() => step(-1)} disabled={a <= min} aria-label="Previous day" title="Previous day">
           <ChevronLeft size={15} />
         </button>
-        <input
-          type="date" className="ctl date-day max-sm:flex-1" min={min} max={max} value={a} required
+        <DateInput
+          compact className="date-day max-sm:flex-1" min={min} max={max} value={a} required
           aria-label={label ?? "Day"} title={formatDate(a)}
           onChange={(e) => { const d = e.target.value; if (d && d >= min && d <= max) onChange(d, d); }}
         />
@@ -247,7 +237,7 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
           className="nav-drop nav-drop-left menu-panel absolute top-[calc(100%+6px)] z-40 bg-surface border rounded-xl px-3 pt-2 pb-2.5"
           style={{ left, width: `min(${PANEL_W}px, calc(100vw - ${2 * GUTTER}px))` }}
         >
-          <div className="text-[13px] font-semibold tabnum mb-1" aria-live="polite">{rangeText}</div>
+          <div className="text-body font-semibold tabnum mb-1" aria-live="polite">{rangeText}</div>
           <div className="relative h-7 slicer" ref={track} onClick={(e) => { if ((e.target as HTMLElement).tagName !== "INPUT") clickTrack(e.clientX); }}>
             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-border" />
             {markSet.map((m) => (
@@ -265,7 +255,7 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
               onChange={(e) => { const d = at(Number(e.target.value)); move([a, d < a ? a : d]); }}
             />
           </div>
-          <div className="relative h-3 text-[11px] leading-3 text-muted" aria-hidden>
+          <div className="relative h-3 text-label leading-3 text-muted" aria-hidden>
             {ticks.map((t) => (
               <span key={t.iso} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${t.pos * 100}%` }}>{t.label}</span>
             ))}

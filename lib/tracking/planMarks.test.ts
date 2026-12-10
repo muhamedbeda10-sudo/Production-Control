@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { markItems, markRules, unbackedComponents } from "./planMarks";
+import { markItems, markRules } from "./planMarks";
 
 const row = (bom: string, over: Record<number, Cell> = {}): Cell[] => {
   const r: Cell[] = Array(56).fill("");
@@ -39,13 +39,11 @@ describe("markItems: '-' on the items a model does not have (D216)", () => {
     const m = markItems(row("A1", { 11: "Dry", 36: "OSP" }), markRules([], pmap));
     expect(m.marked).toEqual(["Cable Box", "Mono Box", "Arrester Bracket", "Fins"]);
     expect(m.row.slice(36, 41)).toEqual(["OSP", "-", "-", "-", "-"]);
-    expect(unbackedComponents(row("A1", { 36: "OSP" }), markRules([], pmap))).toEqual(["Cable Box", "Mono Box", "Arrester Bracket"]);
   });
 
   it("leaves a BoM nothing knows as it is and says so", () => {
     const m = markItems(row("ZZ"), markRules([], pmap));
     expect(m).toMatchObject({ unknownBom: true, marked: [] });
-    expect(unbackedComponents(row("ZZ"), markRules([], pmap))).toHaveLength(6);
   });
 });
 
@@ -64,13 +62,6 @@ describe("the TX plan after D214 + D216", () => {
     rows = inp.plans.TX.map((r, i) => [i >= 85 ? i + 4 : i, r] as const).concat(ins).sort((a, b) => a[0] - b[0]).map(([, r]) => [...r]);
     rows.find((r) => String(r[7]).trim() === "PF01/MO/49412")![14] = 0;
     live = rows.map((r) => d216.get(String(r[55])) ?? r);
-  });
-  const keyNo = (r: Cell[]) => Number(String(r[55]).slice(3)) || 0;
-
-  it("no new order counts a component that nothing says its model has", () => {
-    const rules = markRules(live.slice(3).filter((r) => keyNo(r) < 145), inp.pmap);
-    const bad = live.slice(3).filter((r) => keyNo(r) >= 145).map((r) => ({ mo: r[7], missing: unbackedComponents(r, rules) })).filter((x) => x.missing.length);
-    expect(bad).toEqual([]);
   });
 
   it("71 finished, 866 done (the 70 / 861 of the H2 plan + 32694-017 marked as its same-BoM orders), the list and the older orders unchanged", () => {

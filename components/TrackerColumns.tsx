@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { IconTag } from "@/components/Badge";
+import { Badge, IconTag } from "@/components/Badge";
+import { IconButton } from "@/components/primitives";
 import { saveUserPref } from "@/app/prefs/actions";
 import type { UserPrefKey } from "@/lib/domain/userPrefs";
 import { holdLabel, type HoldView } from "@/lib/domain/hold";
+import { formatPercent } from "@/lib/domain/format";
 
 // The pieces both Plan Trackers (transformers and LV panels) read a sheet
 // with: the columns each person keeps on their account, the header arrows
@@ -28,7 +30,7 @@ export function useAccountPref(key: UserPrefKey, initial: string | null | undefi
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const save = (v: string) => {
     setValue(v);
-    queue.current = queue.current.then(() => saveUserPref(key, v)).catch(() => undefined);
+    queue.current = queue.current.then(() => saveUserPref({ key, value: v })).catch(() => undefined);
   };
   useEffect(() => {
     if (initial !== null && initial !== undefined) return;
@@ -36,7 +38,7 @@ export function useAccountPref(key: UserPrefKey, initial: string | null | undefi
     try { local = localStorage.getItem(key); } catch { /* storage blocked */ }
     if (!local) return;
     const carried = local;
-    void saveUserPref(key, carried).then((r) => {
+    void saveUserPref({ key, value: carried }).then((r) => {
       if (!r.ok) return;
       setValue(carried);
       try { localStorage.removeItem(key); } catch { /* storage blocked */ }
@@ -113,6 +115,20 @@ export function FoldButton({ open, onClick, label, title, back = false }: { open
   );
 }
 
+/** The chevron that opens a BOM's group of MOs: the row opens on a click,
+ *  this is its keyboard way in (UI2-9). It prints as the arrow it shows. */
+export function GroupChevron({ open, count, bom, onToggle }: { open: boolean; count: number; bom: string; onToggle: () => void }) {
+  return (
+    <IconButton
+      icon={<ChevronRight size={14} className={open ? "rotate-90" : ""} aria-hidden />}
+      aria-expanded={open}
+      label={`${open ? "Fold" : "Show"} the ${count} MOs of ${bom}`}
+      className="print-as-text shrink-0 -my-1"
+      onClick={(e) => { e.stopPropagation(); onToggle(); }}
+    />
+  );
+}
+
 /** Where a stage cell stands against what the order needs of it — the class
  *  that gives it its quiet wash. */
 export function stageState(value: number, target: number, held: boolean): string {
@@ -140,7 +156,7 @@ export function AchCell({ ach }: { ach: number | null }) {
   const color = ach === null ? "var(--muted)" : ach >= 1 ? "var(--ok-fg)" : ach >= 0.5 ? "var(--foreground)" : "var(--warn-fg)";
   return (
     <td className="p-2 text-center font-semibold tabnum" style={{ color }}>
-      {ach === null ? "—" : `${(ach * 100).toFixed(0)}%`}
+      {formatPercent(ach)}
     </td>
   );
 }
@@ -184,8 +200,6 @@ export function TrackerLegend() {
   );
 }
 
-/** An MO's own number, short, for the pinned BOM column below a laptop: "PF01/MO/35280" → "35280". */
-export const moShort = (mo: string): string => mo.slice(mo.lastIndexOf("/") + 1) || mo;
 
 /** Urgent or on hold, beside an order's code: the mark as an icon, its words
  *  in the tooltip; a merged row adds how many of its MOs carry it. */
@@ -215,8 +229,8 @@ export function StatusCell({ closed, openLabel = "Open", openTitle = CLOSES_BY_H
   return (
     <td className="p-2 text-center no-print whitespace-nowrap">
       {closed
-        ? <span className="pill pill-muted opacity-70" title="Right-click the row to reopen">Closed</span>
-        : <span className="pill pill-muted" title={openTitle}>{openLabel}</span>}
+        ? <Badge className="opacity-70" title="Right-click the row to reopen">Closed</Badge>
+        : <Badge title={openTitle}>{openLabel}</Badge>}
     </td>
   );
 }

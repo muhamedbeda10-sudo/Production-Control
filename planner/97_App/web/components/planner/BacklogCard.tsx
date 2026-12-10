@@ -33,7 +33,7 @@ export function BacklogCard() {
   ];
 
   return (
-    <SectionCard icon={Undo2} tone={5} title="Backlog" description="Open units of accepted plans (planned − actually cut). The next plan takes them first."
+    <SectionCard icon={Undo2} title="Backlog" description="Open units of accepted plans (planned − actually cut). The next plan takes them first."
       end={d && sum > 0 ? <span className="text-xs text-muted tabnum">{sum} units</span> : undefined}>
       {b.error ? <ErrorState detail={b.error} onRetry={b.reload} />
         : !d ? <TableSkeleton rows={2} cols={6} />

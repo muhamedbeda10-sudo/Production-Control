@@ -30,7 +30,7 @@ export function UrlDateSlicer({
   max: string;
   /** The factory's today, from the server — the quick filters count from it. */
   today: string;
-  presets: PresetKey[];
+  presets: readonly PresetKey[];
   allLabel?: string;
   marks?: readonly string[];
   label?: string;

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { serialOf } from "@/lib/tracking/days";
+import { serialOf } from "@/lib/domain/dates";
 
 // Bringing a plan onto the machines (lib/server/cutPlan.ts importPlannerPlan):
 // it replaces the older open plans that start by its last day (spec #124,
@@ -12,6 +12,7 @@ const h = vi.hoisted(() => {
     cutPlan: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), findMany: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     cutPlanLine: { findMany: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn() },
     partRecord: { count: vi.fn() },
+    auditLog: { createMany: vi.fn() },
     $queryRaw: vi.fn(),
   };
   return {
@@ -26,7 +27,7 @@ const h = vi.hoisted(() => {
   };
 });
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
+vi.mock("@/lib/db", () => ({ prisma: h.prisma, auditActorNow: async () => null, auditReasonNow: () => null, withAuditReason: (_r: string, fn: () => unknown) => fn() }));
 vi.mock("@/lib/server/plannerApi", () => ({
   planner: h.planner,
   plannerAccepted: vi.fn(),
@@ -56,7 +57,7 @@ const papers = (cover: number, arm: number, day = "2026-12-03") => {
   const row = (qty: number, part: string) => [serialOf(day), "Day", "Cutting", "Bodor 1 (B4-09)", "FG-B-1", "Top Cover", qty, "", part, "MO-1", "B-1"];
   h.report.mockResolvedValue({
     inp: { log: [row(cover, "1"), row(arm, "2")], pmap: [["TX", "B-1", "Top Cover", 1, "Cover", 1, "cover"], ["TX", "B-1", "Top Cover", 2, "Arm", 2, "arm"]] },
-    out: { logIJ: [["✓", "TX", "MO-1 · unit not complete yet"], ["✓", "TX", "MO-1 · unit not complete yet"]] },
+    out: { result: { logChecks: [{ check: "✓", line: "TX", placed: "MO-1 · unit not complete yet", placements: [{ mo: "MO-1", mos: ["MO-1"], units: null }], byUnits: false }, { check: "✓", line: "TX", placed: "MO-1 · unit not complete yet", placements: [{ mo: "MO-1", mos: ["MO-1"], units: null }], byUnits: false }] } },
   });
 };
 
@@ -92,6 +93,8 @@ describe("importPlannerPlan", () => {
     expect(h.tx.cutPlan.updateMany).toHaveBeenCalledWith({ where: { id: { in: [2] } }, data: expect.objectContaining({ active: false, replacedById: 9 }) });
     const made = h.tx.cutPlanLine.createMany.mock.calls[0][0].data;
     expect(made.map((l: { part: string; carriedPcs: number; machineId: number }) => [l.part, l.carriedPcs, l.machineId])).toEqual([["cover", 2, 5], ["arm", 0, 5]]);
+    // the lines brought in, in the audit log (#289)
+    expect(h.tx.auditLog.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ table: "CutPlanLine", rowId: "9", after: { lines: 2 }, line: "TR", reason: "Brought in from Planning" })] });
   });
 
   it("units the old plan finished after Planning counted it carry over whole", async () => {

@@ -4,7 +4,7 @@
 // runs many, lib/tracking/engineFuzz.test.ts a few on every test run).
 import { ENG, type Cell, type TrackInputs } from "./engine";
 import { ADDED_KEYS, DROPPED_KEYS, comparedOutput } from "./numberLock";
-import { CALC_COLS, LOG_COLS as L } from "./engine/inputs/tables";
+import { CALC_COLS, LOG_COLS as L, MTR_COLS, WEEKLY_COLS } from "./engine/inputs/tables";
 import { SHIFTS } from "./days";
 
 /** A small deterministic random source (mulberry32). */
@@ -69,12 +69,12 @@ export function shake(base: TrackInputs, seed: number): { inp: TrackInputs; runs
   // MTR: moved dates, MSN typos
   for (const row of inp.mtr) {
     const x = r();
-    if (x < 0.01) set(row, 0, pick(days));
-    else if (x < 0.015) set(row, 3, String(row[3] ?? "") + "X");
-    else if (x < 0.02) set(row, 3, "");
+    if (x < 0.01) set(row, MTR_COLS.date, pick(days));
+    else if (x < 0.015) set(row, MTR_COLS.msn, String(row[MTR_COLS.msn] ?? "") + "X");
+    else if (x < 0.02) set(row, MTR_COLS.msn, "");
   }
   // weekly sheets: moved oven days
-  for (const row of inp.weekly) if (r() < 0.03 && typeof row[4] === "number") set(row, 4, row[4] + Math.round((r() - 0.5) * 10));
+  for (const row of inp.weekly) { const day = row[WEEKLY_COLS.day]; if (r() < 0.03 && typeof day === "number") set(row, WEEKLY_COLS.day, day + Math.round((r() - 0.5) * 10)); }
 
   const shifts = SHIFTS.map((s) => s.engine);
   const runs = [0, 1].map(() => ({ rd: pick(days), shift: pick(shifts) }));

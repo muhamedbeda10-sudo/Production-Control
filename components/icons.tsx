@@ -1,5 +1,6 @@
 import type { ComponentType, SVGProps } from "react";
 import { Boxes, CalendarDays, FoldVertical, Moon, Sparkles, Sun, Truck, UserX, type LucideIcon } from "lucide-react";
+import type { ProductLine } from "@/lib/domain/lines";
 
 /** Custom process icons in the lucide stroke style (24×24, stroke 2,
  *  currentColor) so they drop in anywhere a lucide icon fits. */
@@ -87,6 +88,18 @@ export function LvPanelIcon({ size, className, ...rest }: IconProps) {
   );
 }
 
+/** A meter box: the box with its meter's round dial behind the window and the
+ *  reading slot under it. */
+export function MeterBoxIcon({ size, className, ...rest }: IconProps) {
+  return (
+    <svg {...base(size, className)} {...rest} aria-hidden>
+      <rect x="4.5" y="3" width="15" height="18" rx="1.5" />
+      <circle cx="12" cy="10" r="3.5" />
+      <path d="M12 10l1.8-1.8M9 16.5h6" />
+    </svg>
+  );
+}
+
 /** The weekly plan — one week torn off the calendar: a single row of days
  *  under the rings. Short and wide where the month's calendar is a full page. */
 export function WeekPlanIcon({ size, className, ...rest }: IconProps) {
@@ -104,9 +117,10 @@ export function WeekPlanIcon({ size, className, ...rest }: IconProps) {
 export const ATTENDANCE_ICON = { day: Sun, night: Moon, absent: UserX } as const satisfies Record<string, LucideIcon>;
 
 /** Each product line's icon — the line switch shows these, not the names. */
-export const LINE_ICON: Record<"TR" | "LV", ComponentType<{ size?: number; className?: string }>> = {
+export const LINE_ICON: Record<ProductLine, ComponentType<{ size?: number; className?: string }>> = {
   TR: TransformerIcon,
   LV: LvPanelIcon,
+  MB: MeterBoxIcon,
 };
 
 /** The Plan Tracker's two plans — the Monthly | Weekly switch shows these. */

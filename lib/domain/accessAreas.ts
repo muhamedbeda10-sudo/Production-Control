@@ -10,7 +10,8 @@
 // want of a box. The notifications are in their own card (PERM_ALERTS).
 
 import { ACCESS_PERM_KEYS, permDef } from "./permissions";
-import { TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MATERIAL_TAB, TRACKER_CLOSEOUT_TAB } from "./tabs";
+import { TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MATERIAL_TAB, TRACKER_MB_CLOSEOUT_TAB, TRACKER_MB_TAB, TRACKER_CLOSEOUT_TAB } from "./tabs";
+import { SHOT_BLAST } from "./terms";
 
 /** One box of a card: a screen's id or a key, under the short name the
  *  card's own title lets it carry. */
@@ -45,7 +46,13 @@ export const ACCESS_AREAS: AccessArea[] = [
     id: "tracker-lv",
     title: "Plan Tracker — LV Panels",
     see: [s(TRACKER_LV_TAB, "Sheet"), s(TRACKER_LV_CLOSEOUT_TAB, "Closed column")],
-    edit: [s("lv.prep", "Drawing & nesting — mark")],
+    edit: [s("lv.prep", "Drawing & nesting — mark"), s("lv.plans", "Plan orders — bring in")],
+  },
+  {
+    id: "tracker-mb",
+    title: "Plan Tracker — Meter Boxes",
+    see: [s(TRACKER_MB_TAB, "Sheet"), s(TRACKER_MB_CLOSEOUT_TAB, "Closed column")],
+    edit: [s("mb.prep", "Drawing & nesting — mark"), s("mb.plans", "Plan orders — bring in")],
   },
   {
     id: "logs",
@@ -53,8 +60,9 @@ export const ACCESS_AREAS: AccessArea[] = [
     hint: "Production is recorded with Read papers on the Plan Tracker; attendance there or typed on Shifts.",
     see: [s("log", "Log — recorded papers & rows"), s("report.production", "Dashboard"), s("trace", "Trace — an order stage by stage"), s("shifts", "Shifts"), s("workers", "Production workers")],
     edit: [
-      s("shifts.cut", "Shift log — Fabrication"), s("shifts.welding", "Shift log — Welding"), s("shifts.shotblast", "Shift log — Shot Blast"), s("shifts.painting", "Shift log — Painting"),
-      s("shifts.lv", "Shift log — LV panels"), s("workers.manage", "Workers list"),
+      s("report.record", "Read papers — record, fix & void"),
+      s("shifts.cut", "Shift log — Fabrication"), s("shifts.welding", "Shift log — Welding"), s("shifts.shotblast", `Shift log — ${SHOT_BLAST}`), s("shifts.painting", "Shift log — Painting"),
+      s("shifts.lv", "Shift log — LV panels & meter boxes"), s("workers.manage", "Workers list"),
     ],
   },
   {
@@ -67,7 +75,7 @@ export const ACCESS_AREAS: AccessArea[] = [
     id: "closeout",
     title: "Close-out",
     see: [s("closeout", "Closing")],
-    edit: [s("closeout.edit", "Closing — Transformers"), s("lv.closeout", "Closing — LV panels")],
+    edit: [s("closeout.edit", "Closing — Transformers"), s("lv.closeout", "Closing — LV panels"), s("mb.closeout", "Closing — meter boxes")],
   },
   {
     id: "planning",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  applySheet, cellText, columnKind, compareCells, EMPTY_SHEET, filterRows, isSheetActive, isSheetFiltered, optionLabel, optionMatches,
+  applySheet, sheetValueText, columnKind, compareCells, EMPTY_SHEET, filterRows, isSheetActive, isSheetFiltered, optionLabel, optionMatches,
   sheetOptions, sortRows, withFilter, withSort, type SheetCols,
 } from "./sheet";
 
@@ -19,16 +19,16 @@ const cols: SheetCols<Row> = {
   status: { get: (r) => r.status, text: (v) => (v === "open" ? "Open" : v === "done" ? "Done" : "") },
 };
 
-describe("cellText", () => {
+describe("sheetValueText", () => {
   it("writes a blank for nothing, a day for a date, Yes/No for a flag", () => {
-    expect(cellText(null)).toBe("");
-    expect(cellText(undefined)).toBe("");
-    expect(cellText("  x ")).toBe("x");
-    expect(cellText(new Date("2026-10-03T10:00:00Z"))).toBe("2026-10-03");
-    expect(cellText(new Date("nope"))).toBe("");
-    expect(cellText(true)).toBe("Yes");
-    expect(cellText(NaN)).toBe("");
-    expect(cellText(3.5)).toBe("3.5");
+    expect(sheetValueText(null)).toBe("");
+    expect(sheetValueText(undefined)).toBe("");
+    expect(sheetValueText("  x ")).toBe("x");
+    expect(sheetValueText(new Date("2026-10-03T10:00:00Z"))).toBe("2026-10-03");
+    expect(sheetValueText(new Date("nope"))).toBe("");
+    expect(sheetValueText(true)).toBe("Yes");
+    expect(sheetValueText(NaN)).toBe("");
+    expect(sheetValueText(3.5)).toBe("3.5");
   });
 });
 

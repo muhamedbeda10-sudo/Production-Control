@@ -22,6 +22,7 @@
   --fs-sm: 12px; /* secondary text, badges */
   --fs-body: 13px; /* table body and controls — the floor for data */
   --fs-md: 14px;
+  --fs-read: 15px; /* text to read, not scan: the assistant's answers, the sign-in form */
   --fs-title: 20px; /* page titles */
   --fs-kpi: 26px; /* KPI values */
 
@@ -115,6 +116,7 @@
   --warn-fg: #7f6000;
   --bad-bg: #fbd9d3;
   --bad-fg: #9c2006;
+  --bad-fill: var(--bad-fg); /* solid red under white text (a Delete that commits) */
 
   /* chart series — fixed categorical order for the dashboards (validated
      for colour-vision separation on both surfaces): Tank · Top Cover ·
@@ -129,6 +131,8 @@
   --viz-7: #e34948;
   --viz-8: #1baf7a;
   --viz-other: #8a938f;
+  /* text on a heat cell past half its scale: white in both themes (--viz-1-ink turns dark in the dark theme) */
+  --viz-on: #ffffff;
 
 
   /* worklist column tints — Cut = brand green tint, Welding = steel blue tint
@@ -200,6 +204,13 @@
   --viz-1-ink: #ffffff; --viz-2-ink: #ffffff; --viz-3-ink: #14201a;
   --viz-4-ink: #ffffff; --viz-5-ink: #14201a; --viz-6-ink: #14201a;
   --viz-other-ink: #14201a;
+
+  /* the three product lines' colours, the same on every screen (LinePicker,
+     the Dashboard): --line-* fills swatches, bars and meters; --line-*-ink is
+     the line's name as text, >= 4.5:1 on the page. Both follow the theme
+     through the tokens they point at. */
+  --line-tr: var(--viz-1); --line-lv: var(--viz-2); --line-mb: var(--viz-4);
+  --line-tr-ink: var(--brand-ink); --line-lv-ink: var(--info-fg); --line-mb-ink: var(--viz-4);
 
   /* the one tooltip (.tooltip): dark on light, so it always reads as a layer above */
   --tip-bg: #18212d;
@@ -293,6 +304,7 @@ html.dark {
   --warn-fg: #e3c25d;
   --bad-bg: #42231e;
   --bad-fg: #f08c78;
+  --bad-fill: #b3321b; /* --bad-fg is a text colour here: white on it fails */
 
   --cut-tint: #1f3228;
   --weld-tint: #1e2d40;
@@ -379,7 +391,26 @@ html.dark {
   --color-shift-night-bg: var(--shift-night-bg);
   --color-shift-night-fg: var(--shift-night-fg);
   --color-zebra: var(--zebra);
+  --color-line-tr: var(--line-tr);
+  --color-line-lv: var(--line-lv);
+  --color-line-mb: var(--line-mb);
+  --color-line-tr-ink: var(--line-tr-ink);
+  --color-line-lv-ink: var(--line-lv-ink);
+  --color-line-mb-ink: var(--line-mb-ink);
   --font-sans: var(--font-sans-latin);
+  /* the type scale and radii as utilities: text-label (11px) … text-kpi,
+     rounded-ctl / rounded-card / rounded-panel, in place of text-[Npx] and
+     Tailwind's own radii (shadow-sm / -md / -lg already read --shadow-*) */
+  --text-label: var(--fs-label);
+  --text-fine: var(--fs-sm);
+  --text-body: var(--fs-body);
+  --text-md: var(--fs-md);
+  --text-read: var(--fs-read);
+  --text-title: var(--fs-title);
+  --text-kpi: var(--fs-kpi);
+  --radius-ctl: var(--r-sm);
+  --radius-card: var(--r-md);
+  --radius-panel: var(--r-lg);
 }
 
 /* every table's rows read on their middle line: a figure, a name and a
@@ -555,8 +586,11 @@ main .bg-surface.rounded-xl {
 }
 
 /* ---- controls: one premium look for every input / select / textarea,
-   regardless of the utility classes each component happens to carry ---- */
-main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]), .top-slot input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]),
+   regardless of the utility classes each component happens to carry. A text
+   field is any input that is not a box, a slider, a file or a button — an
+   input with no type and a time field included (Tailwind's preflight leaves
+   those bare otherwise). ---- */
+main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])), .top-slot input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])),
 main select, .top-slot select,
 main textarea, .top-slot textarea,
 main .date-period-btn, .top-slot .date-period-btn,
@@ -566,14 +600,14 @@ main .hs-trigger, .top-slot .hs-trigger {
   border-radius: var(--r-sm);
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
-main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):hover, .top-slot input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):hover,
+main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):hover, .top-slot input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):hover,
 main select:hover, .top-slot select:hover,
 main textarea:hover, .top-slot textarea:hover,
 main .date-period-btn:hover, .top-slot .date-period-btn:hover,
 main .hs-trigger:hover, .top-slot .hs-trigger:hover {
   border-color: color-mix(in srgb, var(--brand) 55%, var(--ctl-border));
 }
-main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):focus, .top-slot input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):focus,
+main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):focus, .top-slot input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):focus,
 main select:focus, .top-slot select:focus,
 main textarea:focus, .top-slot textarea:focus,
 main .date-period-btn:focus-visible, .top-slot .date-period-btn:focus-visible,
@@ -698,7 +732,9 @@ main input[type="file"]:hover::file-selector-button, .top-slot input[type="file"
 .btn-ghost { color: var(--muted); }
 .btn-ghost:hover { background: var(--surface-2); color: var(--foreground); }
 .btn-danger { color: var(--bad-fg); }
-.btn-danger:hover { background: var(--bad-bg); }
+.btn-danger:hover:not(:disabled) { background: var(--bad-bg); }
+.btn-danger-solid { background-color: var(--bad-fill); color: #fff; box-shadow: var(--shadow-sm); }
+.btn-danger-solid:hover:not(:disabled) { background-color: color-mix(in srgb, var(--bad-fill) 85%, #000); box-shadow: var(--shadow-md); }
 .btn-sm { padding: 0.28rem 0.6rem; font-size: var(--fs-sm); border-radius: var(--r-sm); }
 
 /* compact icon-only actions inside rows (edit / delete / more) — the label
@@ -785,20 +821,6 @@ main input[type="file"]:hover::file-selector-button, .top-slot input[type="file"
   .icon-tag-text { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: var(--fs-label); font-weight: 650; }
 }
 .icon-tag:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-/* the room a mark takes in a row that has none, so the values stay in line */
-.icon-tag-slot { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; vertical-align: middle; }
-/* an empty slot has no text to sit on: its line would hang from its bottom edge and lift the value beside it */
-.icon-tag-slot:empty::before { content: "\200b"; }
-/* on paper the mark is its word: the slot grows to it, so the word never runs
-   over the value beside it. An empty slot keeps the icon's width, and its
-   line takes the word's size, so a value sits at the same height in a row
-   with a mark and in a row without. The word stands clear of a value that
-   follows it with no gap of its own (the dashboard's figures) */
-@media print {
-  .icon-tag-slot { width: auto; min-width: 20px; height: auto; }
-  .icon-tag-slot:empty::before { font-size: var(--fs-label); }
-  .icon-tag-slot:not(:empty) { margin-inline-end: var(--sp-1); }
-}
 .pill-ok { background: var(--ok-bg); color: var(--ok-fg); border-color: color-mix(in srgb, var(--ok-fg) 22%, transparent); }
 .pill-warn { background: var(--warn-bg); color: var(--warn-fg); border-color: color-mix(in srgb, var(--warn-fg) 25%, transparent); }
 .pill-bad { background: var(--bad-bg); color: var(--bad-fg); border-color: color-mix(in srgb, var(--bad-fg) 22%, transparent); }
@@ -819,7 +841,7 @@ main input[type="file"]:hover::file-selector-button, .top-slot input[type="file"
 
 /* ---- touch comfort on phones: controls grow to tappable sizes ---- */
 @media (pointer: coarse) {
-  main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]), .top-slot input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]),
+  main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])), .top-slot input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])),
   main select, .top-slot select {
     min-height: 42px;
   }
@@ -1216,7 +1238,7 @@ html.dt-maxed, html.dt-maxed body { overflow: hidden; }
    row pinned — one scroll, not the table's own inside the popup's, and what
    is above it (tabs, counts, toggles) stays in view. On a very short screen
    the table would be left no room: the body scrolls as one there instead. */
-.modal-body > div.overflow-x-auto:has(> table) { max-height: none; }
+.modal-body div.overflow-x-auto:has(> table) { max-height: none; }
 @media (min-height: 32rem) {
   .modal-body:has(> div.overflow-x-auto > table) { display: flex; flex-direction: column; }
   .modal-body > div.overflow-x-auto:has(> table) { flex: 0 1 auto; min-height: 0; }
@@ -1292,6 +1314,10 @@ div.overflow-x-auto > table thead {
 .seg > a, .seg > button { padding: 0.25rem 0.7rem; border-radius: 6px; font-size: 0.78rem; font-weight: 600; color: var(--muted); transition: color 0.12s ease, background-color 0.12s ease; }
 .seg > a:hover, .seg > button:hover { color: var(--foreground); }
 .seg > .on, .seg > .on:hover { background: var(--brand-fill); color: #fff; }
+.line-tr { --line: var(--line-tr); --line-ink: var(--line-tr-ink); }
+.line-lv { --line: var(--line-lv); --line-ink: var(--line-lv-ink); }
+.line-mb { --line: var(--line-mb); --line-ink: var(--line-mb-ink); }
+.seg > :is(.line-tr, .line-lv, .line-mb):not(.on) > svg { color: var(--line-ink); }
 /* a switch shown as icons (the product line): square, the name in its tooltip */
 .seg > .seg-icon { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); padding: 0.2rem 0.45rem; }
 .segmented > .seg-icon { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); }
@@ -1400,8 +1426,13 @@ div.overflow-x-auto > table thead {
 
 /* ---- filter controls: a label and a compact field, the same everywhere ---- */
 .filter-label { font-size: var(--fs-label); font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); white-space: nowrap; }
+/* a form's text field (Input / Select): in the components layer, so a
+   caller's utility (w-24, max-w-xs) still wins */
+@layer components { .input { width: 100%; padding: 0.375rem 0.625rem; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; } }
 main .ctl, .top-slot .ctl { height: 30px; padding: 0 var(--sp-2); font-size: var(--fs-body); font-weight: 550; }
 main select.ctl, .top-slot select.ctl { padding-right: 1.6rem; }
+/* a field that fails its check says so to the eye and to a screen reader at once: set aria-invalid, never a border class */
+.ctl[aria-invalid="true"], .input[aria-invalid="true"] { border-color: var(--bad-fg); }
 .chip-toggle {
   height: 26px; padding: 0 0.6rem; border-radius: 6px; font-size: 0.75rem; font-weight: 600;
   border: 1px solid var(--border-strong); background: var(--surface); color: var(--muted);
@@ -1906,7 +1937,8 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 /* iPhone / iPad: Safari zooms the page into any field under 16px when it is
    tapped and leaves it zoomed. Only Safari on iOS supports touch-callout. */
 @supports (-webkit-touch-callout: none) {
-  input, select, textarea { font-size: max(16px, 1em); }
+  /* !important: this guard must win over every sized control (.ctl is 13px). */
+  input, select, textarea { font-size: max(16px, 1em) !important; }
 }
 
 /* ---- the AI assistant (components/AiPanel) and the inbox (InboxPanel):
@@ -2295,7 +2327,7 @@ main .composer textarea:focus, .composer textarea:focus { outline: none; box-sha
 .composer-busy::before { content: ""; position: absolute; inset-inline: 14px; top: -2px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--brand), var(--viz-2), transparent); background-size: 200% 100%; animation: ai-run 1.4s linear infinite; }
 
 /* the user's question */
-.ai-bubble { max-width: 88%; border-radius: 18px; border-end-end-radius: 6px; background: var(--brand-light); padding: 9px 14px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-bubble { max-width: 88%; border-radius: 18px; border-end-end-radius: 6px; background: var(--brand-light); padding: 9px 14px; font-size: var(--fs-read); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (min-width: 640px) { .ai-bubble { max-width: 78%; } }
 /* what an "Ask AI" was picked on: a chip over its question, opening on what went with it */
 .ai-about { max-width: 88%; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); }
@@ -2307,7 +2339,7 @@ main .composer textarea:focus, .composer textarea:focus { outline: none; box-sha
 @media (min-width: 640px) { .ai-about { max-width: 78%; } }
 
 /* an answer as it reads: comfortable rhythm, tables in the app's own style */
-.ai-md { font-size: 15px; line-height: 1.6; }
+.ai-md { font-size: var(--fs-read); line-height: 1.6; }
 .ai-md > :first-child { margin-top: 0 !important; }
 .ai-md > :last-child { margin-bottom: 0 !important; }
 .ai-md strong { font-weight: 700; }
@@ -3025,6 +3057,9 @@ main table.row-groups > tbody.row-group-off > tr > td { background-color: var(--
 .hist-change > dd { overflow-wrap: anywhere; }
 .hist-from { color: var(--muted); text-decoration: line-through; }
 .hist-to { font-weight: 650; }
+.hist-reason { margin-top: 2px; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
+.hist-reason-label { font-weight: 650; color: var(--foreground); }
+.hist-line { padding: 0 var(--sp-1); border: 1px solid var(--border); border-radius: var(--r-sm); font-size: var(--fs-sm); font-weight: 650; text-decoration: none; color: var(--foreground); }
 /* the Change history's table: a change sits centred in its cell like every table's values, its own lines
    read from the start; on a phone it takes the card's whole width */
 td.hist-cell > .hist-item { display: inline-grid; text-align: start; }
@@ -3364,9 +3399,11 @@ html.dark .logo-on-dark { display: block; }
 @media (max-width: 1023.98px) {
   html.has-bottom { --bottom-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
   html.has-bottom body { padding-bottom: var(--bottom-h); }
+  /* viewport-fit=cover (app/layout.tsx): a phone on its side keeps the page clear of the notch */
+  body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
   .app-bottom {
     position: fixed; inset-inline: 0; bottom: 0; z-index: 29; display: flex; align-items: stretch;
-    height: var(--bottom-h); padding: 0 4px env(safe-area-inset-bottom, 0px);
+    height: var(--bottom-h); padding: 0 max(4px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(4px, env(safe-area-inset-left, 0px));
     background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgb(0 0 0 / 0.06);
   }
 }
@@ -3386,7 +3423,7 @@ html.dark .logo-on-dark { display: block; }
 @media (min-width: 1024px) { .bottom-sheet-wrap { display: none; } }
 .bottom-sheet-scrim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.45); animation: drawerfade 0.18s ease-out; }
 .bottom-sheet {
-  position: absolute; inset-inline: 0; bottom: 0; max-height: 70dvh; overflow-y: auto; padding: 10px 0 8px;
+  position: absolute; inset-inline: 0; bottom: 0; max-height: 70dvh; overflow-y: auto; padding: 10px env(safe-area-inset-right, 0px) 8px env(safe-area-inset-left, 0px);
   background: var(--surface); color: var(--foreground); border-radius: 14px 14px 0 0; border-top: 1px solid var(--border);
   box-shadow: 0 -8px 28px rgb(0 0 0 / 0.18); animation: ai-rise 0.2s ease-out;
 }
@@ -3407,7 +3444,6 @@ html.dark .logo-on-dark { display: block; }
 .log-table tr.log-voided td { color: var(--muted); }
 .log-table tr.log-voided td:not(:last-child) > :not(.log-void-note), .log-table tr.log-voided td:not(:last-child):not(:has(*)) { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--bad-fg) 60%, transparent); }
 .log-void-note { margin-top: 2px; font-size: 11px; color: var(--bad-fg); text-decoration: none; white-space: normal; }
-.log-empty { padding: 28px 12px !important; color: var(--muted); text-align: center; }
 .log-file { display: inline-flex; align-items: center; gap: 4px; max-width: 14rem; color: var(--brand-ink); font-weight: 600; font-size: var(--fs-sm); }
 .log-file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.log-file:hover > span { text-decoration: underline; }

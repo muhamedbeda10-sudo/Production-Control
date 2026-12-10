@@ -6,8 +6,6 @@ import type { User } from "@prisma/client";
 vi.mock("server-only", () => ({}));
 // Only the data loaders are replaced. Live mode runs the actual app agent,
 // prompt, model protocol, input validation and summary tool.
-vi.mock("@/lib/server/masterTracker", () => ({ getMasterTracker: () => { throw Error("Live database reads are forbidden in this benchmark"); } }));
-vi.mock("@/lib/server/lvTracker", () => ({ getLvTracker: () => { throw Error("Live database reads are forbidden in this benchmark"); } }));
 vi.mock("@/lib/server/line", () => ({ withLine: (_line: string, run: () => unknown) => run() }));
 
 import { ask, questionMessages } from "@/lib/server/ai/agent";

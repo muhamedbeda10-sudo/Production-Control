@@ -2,31 +2,33 @@
 // speed, with the new logic inside"). The screens are the old ones (components/MasterTrackerTable.tsx,
 // LvTrackerTable.tsx); their numbers are the engine's plan tabs (TX / MB / LV), so the Plan Tracker and every report
 // screen show one count. Pure: the engine's inputs and result in, the old rows out.
-import { LOG_COLS, TX_PART, attendanceRecords, logLines, productionRecords, type Cell, type LogLine, type PlanCell, type PlanOrderLine, type PlanStage, type TrackInputs, type TrackOutput } from "./engine";
-import { isoOf } from "./days";
+import { LOG_COLS, MTR_COLS, TX_PART, attendanceRecords, logLines, productionRecords, type Cell, type LogLine, type PlanCell, type PlanOrderLine, type PlanStage, type TrackInputs, type TrackOutput } from "./engine";
+import { isoOf, MONTH_NAMES, MONTH_SHORT } from "@/lib/domain/dates";
 import { TYPED_NOTE } from "./intake";
 import { ITEMS, type Item } from "@/lib/domain/constants";
 import type { HoldView } from "@/lib/domain/hold";
-import type { LvState } from "@/lib/domain/lv";
-import { mbBoxAverage, mbBoxState, mbKindOfProduct, partPerBox, MB_PART_ITEM, type MbKind, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
-import type { LvTrackerRow } from "@/lib/server/lvTracker";
+import { rowsOfLine, type LvState } from "@/lib/domain/lv";
+import type { ProductLine } from "@/lib/domain/lines";
+import { achievementOr, remainingOr } from "@/lib/domain/achievement";
+import { manHours } from "@/lib/domain/attendanceFigures";
+import { mbPiecesOfPlanPart } from "@/lib/domain/rules/meterBoxPieces";
+import { mbBoxAverage, mbBoxState, mbKindOfProduct, MB_PART_ITEM, type MbKind, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
+import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { OrderRow } from "@/lib/domain/registryView";
+import { cellText } from "./cells";
+import { isShotBlastStage } from "@/lib/domain/terms";
 
-const str = (c: Cell | null | undefined) => (c === undefined || c === null ? "" : String(c).trim());
-const orNull = (c: Cell | null | undefined) => { const s = str(c); return s && s !== "-" ? s : null; };
-const low = (c: Cell | null | undefined) => str(c).toLowerCase();
+const orNull = (c: Cell | null | undefined) => { const s = cellText(c); return s && s !== "-" ? s : null; };
+const low = (c: Cell | null | undefined) => cellText(c).toLowerCase();
 const n = (c: Cell | null | undefined) => (typeof c === "number" ? c : 0);
 const NO_HOLD: HoldView = { onHold: false, holdNote: null, holdSinceISO: null, holdBy: null };
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const SHORT = MONTHS.map((m) => m.slice(0, 3));
 
 /** 'Nov-2026' (the plan's month) as the old tracker names a month: 'November 2026'. */
 export function monthName(c: Cell | null | undefined): string | null {
-  const m = /^([A-Za-z]{3})-(\d{4})$/.exec(str(c));
-  const i = m ? SHORT.indexOf(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) : -1;
-  return i < 0 ? null : `${MONTHS[i]} ${m![2]}`;
+  const m = /^([A-Za-z]{3})-(\d{4})$/.exec(cellText(c));
+  const i = m ? MONTH_SHORT.indexOf(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) : -1;
+  return i < 0 ? null : `${MONTH_NAMES[i]} ${m![2]}`;
 }
 
 // The TX plan's components as the old tracker's items (the plan's codes, but the arrester bracket is AR here, AB on the plan)
@@ -48,7 +50,7 @@ export interface ShotBlast {
   unplaced: Partial<Record<Item, number>>;
 }
 export function txShotPlacement(inp: TrackInputs, out: TrackOutput): ShotBlast {
-  const rd = typeof inp.rd === "number" ? inp.rd : Infinity, ij = out.logIJ ?? [], lines = out.result.plans.TX;
+  const rd = typeof inp.rd === "number" ? inp.rd : Infinity, checks = out.result.logChecks, lines = out.result.plans.TX;
   const got = new Map<string, number>(), placed: ShotBlast["placed"] = [], unplaced: ShotBlast["unplaced"] = {};
   const open = (x: PlanOrderLine, part: string) => {
     const st = stagesOf(x, part);
@@ -56,8 +58,8 @@ export function txShotPlacement(inp: TrackInputs, out: TrackOutput): ShotBlast {
   };
   productionRecords(inp.log).forEach((r, i) => {
     const item = TX_ITEM[low(r.part)], part = item && TX_ITEM_PART[item], q = r.qty, day = r.date;
-    if (!item || !part || !/^shot blast/i.test(str(r.stage)) || str(r.partsNo) || typeof q !== "number" || q <= 0 || typeof day !== "number" || day > rd) return;
-    if (!str(ij[i]?.[0]).startsWith("✓") || str(ij[i]?.[1]) !== "TX") return;
+    if (!item || !part || !isShotBlastStage(cellText(r.stage)) || cellText(r.partsNo) || typeof q !== "number" || q <= 0 || typeof day !== "number" || day > rd) return;
+    if (!checks[i]?.check.startsWith("✓") || checks[i].line !== "TX") return;
     const mo = low(r.mo), fg = low(r.fg), bom = low(r.bom);
     const fits = lines.filter((x) => low(x.fg) === fg && (!bom || low(x.bom) === bom));
     const pinned = mo ? fits.filter((x) => low(x.mo) === mo || low(x.mo).endsWith(`/${mo}`)) : [];
@@ -66,7 +68,7 @@ export function txShotPlacement(inp: TrackInputs, out: TrackOutput): ShotBlast {
     for (const x of [...pinned, ...fits.filter((y) => y.status !== "Finished")]) {
       if (left <= 0) break;
       const key = `${lines.indexOf(x)}|${part}`, have = got.get(key) ?? 0, put = Math.min(left, Math.max(0, open(x, part) - have));
-      if (put > 0) { got.set(key, have + put); placed.push({ i, mo: str(x.mo), item, qty: put }); left -= put; }
+      if (put > 0) { got.set(key, have + put); placed.push({ i, mo: cellText(x.mo), item, qty: put }); left -= put; }
     }
     if (left > 0) unplaced[item] = (unplaced[item] ?? 0) + left;
   });
@@ -77,8 +79,15 @@ export function txShotPlacement(inp: TrackInputs, out: TrackOutput): ShotBlast {
  *  Completed, stand still after it until the MTR comes in again (audit LOG-6), so the screens say up to when. */
 export function lastMtrDay(inp: TrackInputs): number | null {
   let last: number | null = null;
-  for (const r of inp.mtr ?? []) if (typeof r[0] === "number" && typeof r[7] === "number" && (last === null || r[0] > last)) last = r[0];
+  for (const r of inp.mtr ?? []) { const day = r[MTR_COLS.date]; if (typeof day === "number" && typeof r[MTR_COLS.qty] === "number" && (last === null || day > last)) last = day; }
   return last;
+}
+
+/** The day the to-date run counts to (SCR-2): the newest paper day, or the MTR's last delivery day when it is later (a
+ *  Friday's deliveries, papers not read yet), never after today. Undefined when there is neither. */
+export function toDateDay(paperDay: number | undefined, mtrDay: number | null, today: number): number | undefined {
+  if (mtrDay === null || Math.floor(mtrDay) <= (paperDay ?? -Infinity)) return paperDay;
+  return Math.max(paperDay ?? -Infinity, Math.min(Math.floor(mtrDay), today));
 }
 
 /** The transformers' Plan Tracker (one row per MO) from the engine's TX plan. Fab = the plan's Cut (TX bending = cutting,
@@ -99,13 +108,12 @@ export function trTrackerRows(out: TrackOutput): MasterTrackerRow[] {
     const welded = need.length ? Math.min(required, ...need.map((it) => items[it].weld + items[it].osp)) : 0;
     const complete = n(line.done), fins = stagesOf(line, "Fins").find((c) => c.stage === "Welding")?.value;
     return {
-      mo: str(line.mo), bom: str(line.bom), soi: orNull(line.soi), customer: orNull(line.customer),
-      urgent: /^y/i.test(str(line.urgent)), kva: orNull(line.kva), rating: orNull(line.rating),
+      mo: cellText(line.mo), bom: cellText(line.bom), soi: orNull(line.soi), customer: orNull(line.customer),
+      urgent: /^y/i.test(cellText(line.urgent)), kva: orNull(line.kva), rating: orNull(line.rating),
       // Fins = fins welded to date (the plan's Fins · Weld cell), OSP where the plan buys them (audit 09-12)
-      fins: str(line.fins).toUpperCase() === "OSP" ? "OSP" : typeof fins === "number" ? String(fins) : orNull(fins), crcSize: orNull(line.crc), colorRal: orNull(line.ral), sfm: orNull(line.sfm),
+      fins: cellText(line.fins).toUpperCase() === "OSP" ? "OSP" : typeof fins === "number" ? String(fins) : orNull(fins), crcSize: orNull(line.crc), colorRal: orNull(line.ral), sfm: orNull(line.sfm),
       required, items, welded, complete,
-      remaining: typeof line.remaining === "number" ? line.remaining : Math.max(0, required - complete),
-      achievement: typeof line.achievement === "number" ? line.achievement : required > 0 ? complete / required : null,
+      remaining: remainingOr(line.remaining, complete, required), achievement: achievementOr(line.achievement, complete, required),
       status: line.status === "Finished" ? "closed" : "open", hold: NO_HOLD, priority: false,
       months: [monthName(line.month)].filter((m): m is string => !!m), planWeek: null, pendingQty: null,
     };
@@ -131,7 +139,8 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
       if (!part) return [];
       let last = required; // a stage marked '-' stands where the one before it does (punching: the order)
       const done = stages.map((c) => (last = c.mark === "none" ? last : c.done));
-      const per = kind ? partPerBox(part) : 1, has = (st: PlanStage) => stages.some((c) => c.stage === st);
+      // pieces a box by the plan it is on and the plan's part name, the engine's own table (MB_PIECES), not the product's name (#273)
+      const per = family === "MB" ? mbPiecesOfPlanPart(name) : 1, has = (st: PlanStage) => stages.some((c) => c.stage === st);
       const pcs = (st: PlanStage) => { const k = stages.findIndex((c) => c.stage === st); return k < 0 ? 0 : done[k] * per; };
       const rest = { bend: pcs(has("Bending") ? "Bending" : "Pressing"), ...(has("Welding") ? { weld: pcs("Welding") } : {}), paint: pcs("Painting"), delivered: pcs("Delivery") };
       const state: LvState = has("Pressing")
@@ -143,11 +152,10 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
     const avg = partStates.length > 1 ? mbBoxAverage(required, partStates, 0) : undefined;
     const complete = n(line.done);
     return {
-      mo: str(line.mo), bom: str(line.design) || str(line.fg), soi: orNull(line.soi), urgent: false, customer: null, product,
+      mo: cellText(line.mo), bom: cellText(line.design) || cellText(line.fg), soi: orNull(line.soi), urgent: false, customer: null, product,
       family: family === "MB" ? "MB" : "", fgCode: orNull(line.fg), secItem: orNull(line.secItem), colorRal: null, ospEncloser: 0,
-      remarks: null, materialsRemarks: null, state, ...(avg ? { avg } : {}), mbKind: kind, mbKindSet: null, parts: kind ? partStates : null, complete,
-      remaining: typeof line.remaining === "number" ? line.remaining : Math.max(0, required - complete),
-      achievement: typeof line.achievement === "number" ? line.achievement : required > 0 ? complete / required : null,
+      remarks: null, materialsRemarks: null, state, ...(avg ? { avg } : {}), mbKind: kind, mbKindSet: null, parts: kind || (family === "MB" && partStates.length) ? partStates : null, complete,
+      remaining: remainingOr(line.remaining, complete, required), achievement: achievementOr(line.achievement, complete, required),
       status: required > 0 && complete >= required ? "closed" : "open", hold: NO_HOLD, priority: false,
       months: [monthName(line.month)].filter((m): m is string => !!m), planWeek: null,
     };
@@ -158,13 +166,13 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
 
 /** The Orders Registry's monthly rows of a line: the Plan Tracker's orders as the registry lists them, read only.
  *  `source` carries the plan month (the registry's Source filter becomes a Month filter); no import date. */
-export function sheetOrderRows(tracker: { tr: MasterTrackerRow[]; lv: LvTrackerRow[] }, line: "TR" | "LV"): OrderRow[] {
+export function sheetOrderRows(tracker: { tr: MasterTrackerRow[]; lv: LvTrackerRow[] }, line: ProductLine): OrderRow[] {
   const base = { createdAt: "", updatedAt: "", planWeek: null, product: null, secItem: null, ospEncloser: 0, materialsRemarks: null, remarks: null };
   if (line === "TR") return tracker.tr.map((r, id) => ({
     ...base, id, mo: r.mo, soi: r.soi, urgent: r.urgent, customer: r.customer, fgCode: null, bom: r.bom, kva: r.kva, rating: r.rating,
     planQty: r.required, colorRal: r.colorRal, source: r.months[0] ?? null,
   }));
-  return tracker.lv.map((r, id) => ({
+  return rowsOfLine(tracker.lv, line).map((r, id) => ({
     ...base, id, mo: r.mo, soi: r.soi, urgent: r.urgent, customer: r.customer, fgCode: r.fgCode, bom: r.bom, kva: null, rating: null,
     planQty: r.state.required, colorRal: r.colorRal, source: r.months[0] ?? null, product: r.product, secItem: r.secItem,
   }));
@@ -191,7 +199,7 @@ export function engineAttendance(inp: TrackInputs, out: TrackOutput, rd: number)
   const own = new Set(day.map((r) => low(r.dept))), typed = new Set(day.filter((r) => r.note === TYPED_NOTE).map((r) => low(r.dept)));
   return out.result.attendance
     .map(({ area, depts }) => ({ line: area, rows: depts.map((d): EngineAttRow => {
-      const dept = str(d.dept);
+      const dept = cellText(d.dept);
       return { dept, total: d.total, present: d.present, absent: d.absent, overtime: d.overtime, recorded: own.has(low(dept)), typed: typed.has(low(dept)) };
     }) }))
     .filter((g) => g.rows.length);
@@ -217,7 +225,7 @@ export function attendanceHistory(inp: TrackInputs, depts: ReadonlySet<RosterDep
     if (low(r.shift) === "night") day.night += present; else day.day += present;
     day.absent += n(r.absent);
     day.overtime += overtime;
-    day.hours = Math.round((day.hours + present * hrs.short + overtime * hrs.overtime) * 10) / 10;
+    day.hours = Math.round((day.hours + manHours({ present, overtime }, hrs.short, hrs.overtime)) * 10) / 10;
     day.depts.add(d);
   }
   return by;
@@ -241,6 +249,6 @@ export function attendanceDays(inp: TrackInputs): Map<string, Set<RosterDept>> {
 export function logOf(inp: TrackInputs, scope: { mo?: string; bom?: string }): LogLine[] {
   const mo = (scope.mo ?? "").trim().toUpperCase(), bom = (scope.bom ?? "").trim().toUpperCase();
   if (!mo && !bom) return [];
-  const up = (c: Cell | undefined) => str(c).toUpperCase();
+  const up = (c: Cell | undefined) => cellText(c).toUpperCase();
   return logLines(inp.log.filter((r) => typeof r[LOG_COLS.date] === "number" && r[LOG_COLS.qty] !== "" && r[LOG_COLS.qty] !== null && (mo ? up(r[LOG_COLS.mo]) === mo : up(r[LOG_COLS.bom]) === bom)));
 }

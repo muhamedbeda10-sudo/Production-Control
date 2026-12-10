@@ -1,5 +1,5 @@
-"""ATC cutting planning - local app (v1). Start: double-click Start_App.bat (or: E:\\CL\\.venv\\Scripts\\python app.py).
-Local only (127.0.0.1), offline, stdlib web server. Reads the library; calls the existing build scripts; never edits
+"""ATC cutting planning app. Runs on the server in its container (Dockerfile); for development: python app.py.
+Stdlib web server (127.0.0.1 by default; ATC_HOST in the container). Reads the library; calls the existing build scripts; never edits
 library CSVs or scripts."""
 import atexit, json, mimetypes, os, sys, threading, traceback, urllib.parse, urllib.request, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -284,13 +284,19 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/plan/capacity':           # capacity of the plan: machines of the library vs the plan's load
                 from core import capacity
                 return self._send(200, capacity.plan_capacity(CFG, q['path']))
+            if u.path == '/api/plan/accept_check':       # PLN-1: would an accept go through now (Production Control's card asks first)
+                return self._send(200, runner.accept_check(CFG, q['path'], conn()))
             if u.path == '/api/plan/actuals':            # actual cut units of an accepted plan (Beda 03-12: backlog = actual)
                 # live=1 (the Actual cuts screen) reads the machines first; Production Control's own checks read only
                 return self._send(200, runner.plan_actuals(CFG, q['path'], conn(), live=q.get('live') == '1'))
             if u.path == '/api/backlog':                # rolling carry-over: open units of released plans (Beda 03-12)
                 from core import backlog
                 live_error = runner.pull_actuals_quietly(CFG, conn=conn())     # spec #124: the machines' records, read now
-                s_ = backlog.summary(conn()); s_['live_error'] = live_error
+                try:        # ADR 0032: a plan still running keeps its days to come
+                    fut = runner.futures(CFG, conn())
+                except (OSError, ValueError) as e_:
+                    fut, live_error = None, live_error or f'The plans still running could not be read ({e_}); their days to come show as open'
+                s_ = backlog.summary(conn(), fut); s_['live_error'] = live_error
                 for w_ in s_['pending']: w_['excel'] = runner.excel_of_run(CFG, w_['plan_id'])      # link to the plan's Actual cuts
                 return self._send(200, s_)
             if u.path == '/api/plan/nest_preview':       # D081 rough nesting preview of a plan (no drawing)
@@ -388,7 +394,7 @@ class H(BaseHTTPRequestHandler):
                 b = self._json()
                 return self._send(200, runner.redraw_nest_preview(CFG, b['path']))
             if u.path == '/api/demand/main-app':    # D087 the week's plan from Production Control as a demand file
-                return self._send(200, runner.demand_from_main_app(CFG))
+                return self._send(200, runner.demand_from_main_app(CFG, self._json().get('week')))   # #257 a chosen week
             if u.path == '/api/plan/accept':        # Beda accepts a nested, released plan: its open units become backlog
                 # Idempotency-Key (Production Control, DEBT-22): the same call sent again after its answer was lost gets the
                 # first answer back (already=True) instead of 'already accepted'

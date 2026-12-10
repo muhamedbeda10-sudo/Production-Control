@@ -92,4 +92,105 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     expect(await T.saveTypedAttendance([{ ...t, present: 23, was: null }], by)).toEqual({ stale: ["Welding USS/LV"] });
     expect(await T.saveTypedAttendance([{ ...t, present: 23, was: { present: 22, absent: null, overtime: null } }], by)).toEqual({ added: 0, changed: 1, cleared: 0 });
   });
+
+  it("typed attendance voids the paper's row it replaces: the Log shows it, and it can be put back (REC-2)", async () => {
+    const paperAtt: Cell[] = [46365, "Day", "Painting", 12, 0, "", "", 2, "", "read by AI from paint.jpg"];
+    const got = await T.recordPapers({ log: [], att: [{ cells: paperAtt, file: 0, anyway: false }], files: [{ sha256: sha("d"), name: "paint.jpg", size: 5, url: null }] }, by, "paint.jpg");
+    expect(got).toMatchObject({ ok: true, att: 1 });
+    const t = { date: "2026-12-09", shift: "Day" as const, dept: "Painting", present: 14, absent: 0, overtime: 2 };
+    expect(await T.saveTypedAttendance([{ ...t, was: { present: 12, absent: 0, overtime: 2 } }], by)).toEqual({ added: 0, changed: 1, cleared: 0 });
+    const rows = await db.trackRow.findMany({ where: { tab: "att", cells: { array_contains: ["Painting"] } }, orderBy: { rowNo: "asc" } });
+    expect(rows.map((r) => [(r.cells as Cell[])[3], r.voidedAt !== null, r.voidReason])).toEqual([[12, true, "replaced by typed on Shifts"], [14, false, null]]);
+    const audit = await db.auditLog.findFirstOrThrow({ where: { table: "TrackRow", rowId: String(rows[0].id), action: "update" } });
+    expect(audit.changed).toEqual(["voided"]);
+    // the Log lists the paper's row, struck through
+    const view = await T.logView("2026-12-09");
+    expect(view?.att.find((a) => a.id === rows[0].id)?.voided?.reason).toBe("replaced by typed on Shifts");
+    // put back: refused while the typed row is live, done once it is voided
+    expect(await T.reviewLogChange({ kind: "restore", ids: [rows[0].id] })).toEqual({ error: expect.stringMatching(/is recorded again since/) });
+    const v = await T.reviewLogChange({ kind: "void", ids: [rows[1].id], reason: "typed by mistake" });
+    expect(await T.saveLogChange({ kind: "void", ids: [rows[1].id], reason: "typed by mistake" }, (v as { at: number }).at, by, "typed by mistake")).toEqual({ rows: 1 });
+    const r = await T.reviewLogChange({ kind: "restore", ids: [rows[0].id] });
+    expect(await T.saveLogChange({ kind: "restore", ids: [rows[0].id] }, (r as { at: number }).at, by, "")).toEqual({ rows: 1 });
+    expect((await db.trackRow.findUniqueOrThrow({ where: { id: rows[0].id } })).voidedAt).toBeNull();
+    // a blank Present clears: the row is voided, not deleted
+    const n = await db.trackRow.count();
+    expect(await T.saveTypedAttendance([{ ...t, present: null, absent: null, overtime: null }], by)).toEqual({ added: 0, changed: 0, cleared: 1 });
+    expect(await db.trackRow.count()).toBe(n);
+    expect((await db.trackRow.findUniqueOrThrow({ where: { id: rows[0].id } })).voidReason).toBe("cleared on Shifts");
+  });
+
+  it("putting back a voided recording after its paper was read again flags each row, saved only with its own tick (REC-3)", async () => {
+    const line: Cell[] = [46365, "Day", "Cutting", "Bodor 2", "TX-12007", "Yoke", 4, "read by AI from yoke.jpg", "", "", ""];
+    const yoke = { log: [{ cells: line, file: 0, anyway: false }], att: [], files: [{ sha256: sha("e"), name: "yoke.jpg", size: 7, url: null }] };
+    const a = await T.recordPapers(yoke, by, "yoke.jpg");
+    expect(a).toMatchObject({ ok: true, log: 1 });
+    const aIds = (await db.trackRow.findMany({ where: { recordingId: (a as { recording: number }).recording } })).map((r) => r.id);
+    const v = await T.reviewLogChange({ kind: "void", ids: aIds, reason: "bad read" });
+    expect(await T.saveLogChange({ kind: "void", ids: aIds, reason: "bad read" }, (v as { at: number }).at, by, "bad read")).toEqual({ rows: 1 });
+    // the same paper read again as B: A's rows are voided, so it is not flagged
+    expect(await T.recordPapers(yoke, by, "yoke.jpg")).toMatchObject({ ok: true, log: 1 });
+    // A put back would count the line twice: each row is flagged, as Confirm flags it
+    const r = await T.reviewLogChange({ kind: "restore", ids: aIds });
+    expect(r).toMatchObject({ rows: 1, flags: [{ id: aIds[0], what: "4 × Yoke at Cutting, 2026-12-09 Day", why: ["already recorded", "this paper was recorded before"] }] });
+    const at = (r as { at: number }).at;
+    expect(await T.saveLogChange({ kind: "restore", ids: aIds }, at, by, "")).toEqual({ error: expect.stringMatching(/Tick each row you mean to count again/) });
+    expect((await db.trackRow.findUniqueOrThrow({ where: { id: aIds[0] } })).voidedAt).not.toBeNull();
+    expect(await T.saveLogChange({ kind: "restore", ids: aIds, anyway: aIds }, at, by, "")).toEqual({ rows: 1 });
+    // a put-back that meets nothing recorded since is not flagged
+    const b = await db.trackRow.findFirstOrThrow({ where: { tab: "log", recordingId: { not: null }, voidedAt: null }, orderBy: { id: "desc" } });
+    const vb = await T.reviewLogChange({ kind: "void", ids: [b.id], reason: "twice" });
+    await T.saveLogChange({ kind: "void", ids: [b.id], reason: "twice" }, (vb as { at: number }).at, by, "twice");
+    const va = await T.reviewLogChange({ kind: "void", ids: aIds, reason: "again" });
+    await T.saveLogChange({ kind: "void", ids: aIds, reason: "again" }, (va as { at: number }).at, by, "again");
+    expect(await T.reviewLogChange({ kind: "restore", ids: aIds })).toMatchObject({ rows: 1, flags: [] });
+  });
+
+  it("a fix on the Log meets the rules of Read papers, and a duplicate of a live line needs its own tick (REC-4)", async () => {
+    // the lists the rules read (the Lists tab: stages, machines, FGs, parts)
+    await db.trackRow.createMany({ data: [
+      { tab: "lists", rowNo: 1, cells: ["", "Stage", "Machine", "", "FG", "", "Part"] },
+      { tab: "lists", rowNo: 2, cells: ["", "Cutting", "Bodor 1 (B4-09)", "", "TX-12006", "", "Coil"] },
+      { tab: "lists", rowNo: 3, cells: ["", "Bending", "", "", "", "", "Tank"] },
+    ] });
+    await db.trackMeta.update({ where: { id: 1 }, data: { importedAt: new Date(Date.now() + 120_000) } });
+    const l1: Cell[] = [46365, "Day", "Cutting", "Bodor 1 (B4-09)", "TX-12006", "Coil", 5, "read by AI from coil.jpg", "", "", ""];
+    const l2: Cell[] = [46365, "Day", "Cutting", "Bodor 1 (B4-09)", "TX-12006", "Tank", 6, "read by AI from coil.jpg", "", "", ""];
+    const got = await T.recordPapers({ log: [{ cells: l1, file: 0, anyway: false }, { cells: l2, file: 0, anyway: false }], att: [], files: [{ sha256: sha("f"), name: "coil.jpg", size: 3, url: null }] }, by, "coil.jpg");
+    const id = (await db.trackRow.findMany({ where: { recordingId: (got as { recording: number }).recording }, orderBy: { rowNo: "asc" } }))[1].id;
+    const fix = { day: "2026-12-09", shift: "Day", stage: "Cutting", machine: "Bodor 1 (B4-09)", fg: "TX-12006", part: "Tank", qty: 6 as number | null, mo: "", bom: "" };
+    const review = (f: Partial<typeof fix>, anyway?: number[]) => T.reviewLogChange({ kind: "fix", id, fix: { ...fix, ...f }, anyway });
+    expect(await review({ stage: "Cuting" })).toEqual({ error: "The row: stage not in the list." });
+    expect(await review({ qty: 0 })).toEqual({ error: "The row: quantity must be a whole number above 0." });
+    expect(await review({ qty: 2.5 })).toEqual({ error: "The row: quantity must be a whole number above 0." });
+    expect(await review({ qty: 1_000_000 })).toEqual({ error: "The row: quantity above 99,999." });
+    expect(await review({ qty: null })).toEqual({ error: "The row: no quantity." });
+    expect(await review({ part: "" })).toEqual({ error: "The row: no part." });
+    expect(await review({ machine: "" })).toEqual({ error: "The row: no machine." });
+    expect(await review({ day: "2026-13-01" })).toEqual({ error: "The row: not a day on the calendar." });
+    expect(await review({ shift: "Evening" })).toEqual({ error: "The row: no shift." });
+    // the same line and quantity as another live row: flagged, saved only with its tick
+    const dup = await review({ part: "Coil", qty: 5 });
+    expect(dup).toMatchObject({ rows: 1, flags: [{ id, what: "5 × Coil at Cutting, 2026-12-09 Day", why: ["already recorded"] }] });
+    const at = (dup as { at: number }).at;
+    expect(await T.saveLogChange({ kind: "fix", id, fix: { ...fix, part: "Coil", qty: 5 } }, at, by, "")).toEqual({ error: expect.stringMatching(/Tick each row/) });
+    expect(await T.saveLogChange({ kind: "fix", id, fix: { ...fix, qty: 7 } }, at, by, "")).toEqual({ rows: 1 });
+    expect(((await db.trackRow.findUniqueOrThrow({ where: { id } })).cells as Cell[]).slice(0, 7)).toEqual([46365, "Day", "Cutting", "Bodor 1 (B4-09)", "TX-12006", "Tank", 7]);
+    const again = await review({ part: "Coil", qty: 5 });
+    expect(await T.saveLogChange({ kind: "fix", id, fix: { ...fix, part: "Coil", qty: 5 }, anyway: [id] }, (again as { at: number }).at, by, "two coils")).toEqual({ rows: 1 });
+  });
+
+  it("the Log lists the No production ticks with the day's attendance, an untick struck through; a day with only a tick is a Log day (#335)", async () => {
+    const at = new Date("2026-12-10T05:00:00Z");
+    const [live, gone] = await Promise.all([
+      db.trackRow.create({ data: { tab: "zero", rowNo: 1_000_001, cells: [46365, "Night", "Painting", "", "No production · ticked on Shifts"], origin: "app", recordedBy: "Test", recordedAt: at, fromFile: "ticked on Shifts" } }),
+      db.trackRow.create({ data: { tab: "zero", rowNo: 1_000_002, cells: [46365, "Day", "Bending TX", "", "No production · ticked on Shifts"], origin: "app", recordedBy: "Test", recordedAt: at, fromFile: "ticked on Shifts", voidedAt: at, voidedBy: "Test", voidReason: "No production unticked on Shifts" } }),
+      db.trackRow.create({ data: { tab: "zero", rowNo: 1_000_003, cells: [46330, "Day", "Welding TX", "", "No production · ticked on Shifts"], origin: "app", recordedBy: "Test", recordedAt: at, fromFile: "ticked on Shifts" } }),
+      db.trackRow.create({ data: { tab: "zero", rowNo: 1_000_004, cells: [46365, "Day", "Fin Folding", "", ""], origin: "sheet-gone" } }),
+    ]);
+    const view = await T.logView("2026-12-09");
+    expect(view?.zero.map((z) => [z.id, z.shift, z.dept, z.voided?.reason ?? null])).toEqual([[live.id, "Night", "Painting", null], [gone.id, "Day", "Bending TX", "No production unticked on Shifts"]]);
+    expect(view?.days).toContain("2026-11-04");
+    expect((await T.logView("2026-11-04"))?.zero.map((z) => z.dept)).toEqual(["Welding TX"]);
+  });
 });

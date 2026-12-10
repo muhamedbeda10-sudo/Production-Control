@@ -26,8 +26,8 @@ export function AiActionCard({ card: initial }: { card: Card }) {
 
   const decide = (approve: boolean) => start(async () => {
     setError(null);
-    const r = await decideAiActionCard(card.id, approve).catch(() => null);
-    if (r?.ok && r.card) setCard(r.card);
+    const r = await decideAiActionCard({ id: card.id, approve }).catch(() => null);
+    if (r?.ok) setCard(r.data);
     else setError(r?.error ?? "Could not reach the app — try again.");
   });
 

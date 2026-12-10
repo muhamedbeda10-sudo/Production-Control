@@ -19,7 +19,7 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 | SEC-8 | Low | Sessions minimal; no second factor | Partly | Sessions end after 14 days idle or 30 days at most, a new sign-in ends the old session, and "Sign out everywhere" exists. **Left: TOTP for the owner and admins** (larger work). |
 | SEC-9 | Low | No script-blocking CSP | Partly | `object-src 'none'; base-uri 'self'; form-action 'self'` are set (`next.config.ts`), and planner SVG/XML files are sandboxed. **Left: `script-src`**, which needs a nonce on every page. |
 | SEC-10 | Low | Duplicate-file guard trusts client hash | Fixed | The server hashes the file and seals it for the person (`fileSeal` / `sealedFileRef`, `lib/server/importFiles.ts`, `app/report/intakeActions.ts`). |
-| SEC-11 | Low | Material reads ignore hidden screens | Fixed | `app/tracker/materialActions.ts` checks `canSeePath(/material)` or the tracker's 🧱. |
+| SEC-11 | Low | Material reads ignore hidden screens | Fixed | One check, `seesMaterial` (`lib/domain/tabs.ts`): the Material tab, or the 🧱 on a transformers' Plan Tracker the person sees; the 🧱's reads and writes and the assistant's material tools use it (#270). |
 | SEC-12 | Low | Export turns link-prefixed text into formula | Fixed | `lib/tracking/excelReport.ts`: only text that matches `LINK_RE` exactly becomes a formula. Any other text stays text. |
 
 ## B. Logic (`B-logic.md`)
@@ -56,7 +56,7 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 | DATA-10 | Low | Pool unconfigured; several clients | Fixed | `lib/db.ts`: `connection_limit` 10, one client per process on `globalThis`, and lock waiters queue in memory (`oneWriter`). |
 | DATA-11 | Low | `importedAt` stamp non-monotonic | Fixed | `stampOf` / `nextStamp` take the stamp under the lock, and it always moves forward. |
 | DATA-12 | Low | Attendance doubled / overwritten silently | Fixed | A paper's attendance replaces by key. A typed save is refused as stale when the figures it saw changed (`saveTypedAttendance`). |
-| DATA-13 | Low | Orphan tables and callable dead writers | Partly | The writers are gone and restore puts back only tables still in use. **Left:** the tables are not dropped (expand/contract later), and some dead modules still read them: `lib/server/closeoutMirror.ts`, `lvUnit.ts`, `getMasterTracker` / `getLvTracker`, `loads.ts`. |
+| DATA-13 | Low | Orphan tables and callable dead writers | Fixed (#239, #241) | The writers are gone and restore puts back only tables still in use. The dead modules that read them were removed in #239; 28 tables nothing uses are dropped by migration `20261212090000_drop_unused_tables` (#241). The old app's history tables the assistant still reads as RETIRED stay. |
 | DATA-14 | Low | Post-commit side writes | Fixed | The `ImportFile` rows are written in the Confirm transaction. |
 | DATA-15 | Low | `migrate-on-build` still migrates | Fixed | `npm run build` no longer migrates (the script is deleted). The container migrates when it starts. |
 
@@ -108,7 +108,7 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 | DEBT-5 | Medium | Permission model lists removed screens | Fixed | The keys are gone. Old stored keys are read as nothing. |
 | DEBT-6 | Medium | Sheet sync path kept | Fixed | `tracking-sync` and the sheet reader are deleted. |
 | DEBT-7 | Medium | Orphan scripts and stale seed | Fixed | The scripts, `seed.ts` and `computeTracker` are deleted. |
-| DEBT-8 | Low | 13 Prisma models unused | Not done | The models are still in `schema.prisma` (`AiCheck`, `FloorLayout`, `NestRun`, …). Dropping them needs server row counts and a migration. D231 lists "DEBT-1 to DEBT-21", but this one is not done. |
+| DEBT-8 | Low | 13 Prisma models unused | Fixed (#241) | The unused models (28 with the ones the audit missed, `AiCheck`, `FloorLayout`, `NestRun`, `AutomationRun`…) are out of `schema.prisma` and dropped by `20261212090000_drop_unused_tables`, with the columns that pointed at them. |
 | DEBT-9 | High | DEPLOY.md: AI_IMPORTS off | Fixed | DEPLOY.md: `AI_IMPORTS=1` is required. |
 | DEBT-10 | Medium | CLAUDE.md contradictions | Fixed | CLAUDE.md rewritten (`ce0ab96`). |
 | DEBT-11 | Medium | README / docs describe old app | Fixed | `docs/navigation.md` and the README are rewritten. The `02` / `04` / `18` feature docs are deleted. |
@@ -118,7 +118,7 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 | DEBT-14 | Medium | Two attendance stores | Fixed | The engine is the only path. `DeptAttendance` / `saveDeptAttendance` are gone. |
 | DEBT-15 | Low | Repeated helpers | Fixed | One cell-to-number helper and one Excel epoch (`01f165d`). |
 | DEBT-16 | Medium | Oversized components | Partly | The trackers shrank (TR 1560 → 1027, LV 877 → 696 lines). There is no shared `TrackerSheet` split, and CloseoutClient, AiChat and aiChart are unchanged. |
-| DEBT-17 | Medium | Three spreadsheet libs; exceljs advisories | Partly | exceljs's unzipper and uuid are moved by overrides, archiver's glob is 15, and zod is 4. exceljs is kept (3 libraries remain), and 4 advisories wait for Prisma 7. |
+| DEBT-17 | Medium | Three spreadsheet libs; exceljs advisories | Fixed | `xlsx` (SheetJS from its CDN) is removed (#240): ExcelJS reads the uploads (`lib/server/workbook.ts`, from a buffer through JSZip, never unzipper) and writes the exports; jszip stays for the report template. `npm ci` needs no CDN. exceljs's unzipper and uuid are moved by overrides, archiver's glob is 15, and zod is 4; 4 advisories wait for Prisma 7. |
 | DEBT-18 | Low | Stale `allowScripts` | Fixed | `prisma@6.19.3`. |
 | DEBT-19 | Low | Vercel-era build leftovers | Fixed | migrate-on-build is deleted. |
 | DEBT-20 | Low | Duplicated Windows launchers | Fixed | Only `start-local.bat` / `stop-local.bat` remain. |
@@ -126,7 +126,7 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 | DEBT-22 | Medium | plannerApi hides timeouts, double POSTs | Fixed | A timeout has its own message, and accept carries an Idempotency-Key with one retry (`lib/server/plannerApi.ts`). |
 | DEBT-23 | Medium | No app–planner version contract | Fixed | Ping names the contract and the build. The app checks it and warns admins on Planning. |
 | DEBT-24 | Medium | Committed planner web build unchecked | Fixed | Owner's choice: `web/out` stays committed, and CI checks it against its source with a hash stamp. The v1 static page is gone. |
-| DEBT-25 | Low | Planner smaller issues | Partly | A missing field is a 400, open-folder is refused on the server, Nestbolt is pinned to a commit, and the pools use forkserver. **Left:** `planner/deploy/seed_atc.db`, `planner/Setup.bat` and `Start_App.*` are still committed. |
+| DEBT-25 | Low | Planner smaller issues | Partly (#239) | A missing field is a 400, open-folder is refused on the server, Nestbolt is pinned to a commit, and the pools use forkserver. **Left:** `planner/deploy/seed_atc.db`, `planner/Setup.bat` and `Start_App.*` are still committed. `Setup.*` and `Start_App.*` removed in #239 (server only); the seed database stays: the server builds its first database from it. |
 
 ## F. AI (`F-ai.md`)
 
@@ -179,7 +179,6 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 - SEC-8 TOTP and SEC-9 `script-src` with a nonce.
 - DATA-9 engine in a worker thread.
 - DATA-8 automatic pre-migration dump.
-- DATA-13 / DEBT-8 dropping the old tables and models (expand/contract).
 - UI-22 the remaining `title` tooltips.
 - UI-28 building blocks.
 - UI-32 row windowing.

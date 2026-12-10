@@ -56,7 +56,7 @@ describe("password hashing (scrypt, stored as salt:hash hex)", () => {
   });
 });
 
-describe("session lifetime (SEC-8): 14 days unused, 30 days at most", () => {
+describe("ADR 0009: session lifetime (SEC-8): 14 days unused, 30 days at most", () => {
   const DAY = 86_400_000;
   const signIn = new Date("2026-12-01T08:00:00Z");
   it("ends 14 days after the last use, never past 30 days from the sign-in", () => {

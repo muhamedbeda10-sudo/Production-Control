@@ -3,17 +3,18 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { BrickWall, X } from "lucide-react";
+import { useLeaveGuard } from "@/components/useUnsaved";
 import { Modal } from "@/components/Modal";
 import { Meter } from "@/components/Meter";
-import { Tabs } from "@/components/primitives";
+import { Select, Tabs, Kpi, KpiStrip } from "@/components/primitives";
 import { FilterSelect } from "@/components/FilterControls";
 import { TableFrame, Th } from "@/components/DataTable";
 import { materialCodesAction, moMaterialAction, setMoMaterialAction } from "@/app/tracker/materialActions";
 import { ENTRY_MATERIAL_FLAG, extraCodeError, specError, specLinesOf, versusBom, type EntryLineIn, type EntryMaterialState } from "@/lib/domain/moMaterial";
-import { formatDateTime, formatQty } from "@/lib/domain/format";
+import { formatDateTime, formatQty, formatPercent } from "@/lib/domain/format";
 import { round3 } from "@/lib/domain/material";
 import type { MoMaterialEntryView, MoMaterialItemView, MoMaterialView } from "@/lib/server/moMaterial";
-import { IconTag } from "@/components/Badge";
+import { IconTag, Badge, type BadgeTone } from "@/components/Badge";
 
 // The monthly Plan Tracker's 🧱: the material an MO's part takes, per unit —
 // set for one MO, or for every MO of a BOM at once from the BOM's row, and
@@ -35,9 +36,9 @@ export function useMaterial(mos: readonly string[], items: readonly string[]) {
   const keyItems = items.join(",");
   useEffect(() => {
     let live = true;
-    moMaterialAction(keyMos.split(","), keyItems.split(",").filter(Boolean)).then((r) => {
+    moMaterialAction({ mos: keyMos.split(","), items: keyItems.split(",").filter(Boolean) }).then((r) => {
       if (!live) return;
-      if (r.ok) { setData({ view: r.view, canEnter: r.canEnter }); setError(""); } else setError(r.error);
+      if (r.ok) { setData({ view: r.data.view, canEnter: r.data.canEnter }); setError(""); } else setError(r.error);
     }).catch(() => live && setError("Could not read the material — try again."));
     return () => { live = false; };
   }, [keyMos, keyItems, tick]);
@@ -57,8 +58,8 @@ export const MARK_WORDS: Record<EntryMaterialState, string> = {
   missing: "no material set yet",
 };
 
-export const pct = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`);
-export const pctPill = (v: number | null) => (v === null ? "" : v > 0.05 ? "pill-bad" : v < -0.05 ? "pill-warn" : "pill-ok");
+export const pct = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : ""}${formatPercent(v)}`);
+const pctTone = (v: number): BadgeTone => (v > 0.05 ? "danger" : v < -0.05 ? "warning" : "success");
 const NO_ANSWER = "No answer from the server — check the connection and try again.";
 const KEEP_NOTE = "A change applies to what is still open — a quantity closed keeps the material it was closed with.";
 const shownText = (value: number | null) => (value === null ? "" : String(value));
@@ -143,7 +144,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
   const [added, setAdded] = useState<{ code: string; name: string; items: string[] }[]>([]);
   const [newCode, setNewCode] = useState("");
   const [codes, setCodes] = useState<{ code: string; name: string }[] | null>(null);
-  const loadCodes = () => { if (codes === null) { setCodes([]); materialCodesAction().then((r) => r.ok && setCodes(r.codes)).catch(() => undefined); } };
+  const loadCodes = () => { if (codes === null) { setCodes([]); materialCodesAction().then((r) => r.ok && setCodes(r.data)).catch(() => undefined); } };
   const view = data?.view;
   const parts = (view?.items ?? []).map((it) => {
     const extras = added.filter((a) => a.items.includes(it.item)).map(({ code, name }) => ({ code, name }));
@@ -167,6 +168,8 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
       return [{ code: l.code, text: typed, onBom: l.onBom, name: l.name }];
     }),
   })).filter((c) => c.lines.length > 0);
+  // figures typed or materials added and not saved: Close, Escape and opening a part ask first (audit UI2-2)
+  const { guard, dialog: leaveDialog } = useLeaveGuard((changes.length > 0 || added.some((a) => a.items.length > 0)) && "The material figures typed here");
   const isAdded = (item: string, code: string) => added.some((a) => a.code === code && a.items.includes(item));
   // a material's rows: the parts that take it (only the part filtered on, when one is)
   const rowsOf = (code: string) => parts.flatMap((p) => { const l = p.lines.find((x) => x.code === code); return l && (!onlyPart || p.it.item === onlyPart) ? [{ ...p, l }] : []; });
@@ -232,10 +235,11 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
   };
 
   return (
+    <>
     <Modal icon={BrickWall} tone="material"
       title={<>Material of <span className="ltr">{label}</span></>}
       sub={view?.bom ? <>BOM <span className="ltr">{view.bom}</span>{view.soi ? <> · <span className="ltr">{view.soi}</span></> : null}</> : undefined}
-      onClose={onClose}
+      onClose={() => guard(onClose)}
       busy={pending}
       width={materials.length > 1 || data?.canEnter ? "max-w-6xl" : "max-w-xl"}
       focusField={false}
@@ -250,7 +254,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
                   const f = partFigures(it);
                   const set = lines.filter((l) => l.set).length;
                   return (
-                    <button key={it.item} type="button" className="mm-part" onClick={() => onOpen(it.item)} title={`Open ${it.product} — ${formatQty(f.closed)} of ${formatQty(f.plan)} closed; its MOs, figures and closings`}>
+                    <button key={it.item} type="button" className="mm-part" onClick={() => guard(() => onOpen(it.item))} title={`Open ${it.product} — ${formatQty(f.closed)} of ${formatQty(f.plan)} closed; its MOs, figures and closings`}>
                       <span className="font-bold truncate">{it.product}</span>
                       <Meter value={f.plan > 0 ? f.closed / f.plan : 0} size="sm" color={f.open > 0 ? undefined : "var(--ok-fg)"} />
                       <span className="flex items-baseline justify-between gap-2 text-xs tabnum whitespace-nowrap">
@@ -298,6 +302,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
                           {onlyAdded && <button type="button" className="btn btn-sm btn-ghost -me-1" onClick={() => dropMaterial(m.code)} disabled={pending} aria-label={`Take ${m.code} out`} title="Take this material out — nothing is saved for it yet"><X size={14} aria-hidden /></button>}
                         </header>
                         {rows.length > 0 ? (
+                          <TableFrame density="own" enlarge={false}>
                           <table className="mm-table">
                             <thead>
                               <tr>
@@ -314,7 +319,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
                                 return (
                                   <tr key={it.item}>
                                     <td className="pe-2">
-                                      <button type="button" className="font-semibold text-brand-ink hover:underline text-left" onClick={() => onOpen(it.item)} title={`Open ${it.product}`}>{it.product}</button>
+                                      <button type="button" className="font-semibold text-brand-ink hover:underline text-left" onClick={() => guard(() => onOpen(it.item))} title={`Open ${it.product}`}>{it.product}</button>
                                       {!l.onBom && !fresh && <IconTag kind="offBom" className="ms-1" />}
                                     </td>
                                     <td className="text-right tabnum">{l.onBom ? formatQty(l.perUnit) : <span className="text-muted">—</span>}</td>
@@ -339,10 +344,12 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
                               })}
                             </tbody>
                           </table>
+                          </TableFrame>
                         ) : <p className="text-sm text-muted">Add the parts made from it, with what one unit takes.</p>}
                         {data.canEnter && addable.length > 0 && (
-                          <select
-                            className="ctl w-full mt-auto"
+                          <Select
+                            compact
+                            className="w-full mt-auto"
                             value=""
                             onChange={(e) => addPart(m.code, m.name, e.target.value)}
                             disabled={pending}
@@ -350,7 +357,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
                           >
                             <option value="">+ Add a part made from it…</option>
                             {addable.map((p) => <option key={p.it.item} value={p.it.item}>{p.it.product}</option>)}
-                          </select>
+                          </Select>
                         )}
                       </section>
                     );
@@ -381,6 +388,8 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
         </div>
       )}
     </Modal>
+    {leaveDialog}
+    </>
   );
 }
 
@@ -401,23 +410,29 @@ function MaterialDialog({ mos, items, label, start = "", viewOnly = false, onClo
   const { data, error, reload } = useMaterial(mos, items);
   const [tab, setTab] = useState(start);
   const [busy, setBusy] = useState(false);
+  // the open part's figures typed and not saved (ItemPanel says so): Close, Back and another part's tab ask first (UI2-2)
+  const [dirty, setDirty] = useState(false);
+  const { guard, dialog: leaveDialog } = useLeaveGuard(dirty && "The material figures typed here");
   // opens on the first component with a BOM, else the first
   const current = data?.view.items.find((i) => i.item === tab) ?? data?.view.items.find((i) => (i.bom?.lines.length ?? 0) > 0) ?? data?.view.items[0];
   return (
-    <Modal icon={BrickWall} tone="material" title={<>Material for <span className="ltr">{label}</span></>} sub={data?.view.bom ? <>BOM <span className="ltr">{data.view.bom}</span>{data.view.soi ? <> · <span className="ltr">{data.view.soi}</span></> : null}</> : undefined} onClose={onClose} busy={busy} width="max-w-5xl" focusField={false}>
+    <>
+    <Modal icon={BrickWall} tone="material" title={<>Material for <span className="ltr">{label}</span></>} sub={data?.view.bom ? <>BOM <span className="ltr">{data.view.bom}</span>{data.view.soi ? <> · <span className="ltr">{data.view.soi}</span></> : null}</> : undefined} onClose={() => guard(onClose)} busy={busy} width="max-w-5xl" focusField={false}>
       {error ? <p className="text-bad-fg font-bold" role="alert">{error}</p> : !data ? <p className="text-muted" role="status">Reading the material…</p> : (
         <div className="space-y-3">
-          {onBack && <button type="button" className="btn btn-sm btn-ghost" onClick={onBack} disabled={busy}>← Back to the materials</button>}
+          {onBack && <button type="button" className="btn btn-sm btn-ghost" onClick={() => guard(onBack)} disabled={busy}>← Back to the materials</button>}
           {data.view.unknown.length > 0 && <p className="text-xs text-warn-fg font-bold">Not a transformer order on the Plan Tracker: <span className="ltr">{data.view.unknown.join(", ")}</span></p>}
-          {data.view.items.length > 1 && <Tabs label="Component" value={current?.item ?? ""} onChange={setTab} items={data.view.items.map((i) => ({ id: i.item, label: i.product }))} />}
-          {current ? <ItemPanel key={current.item} it={current} canEnter={data.canEnter && !viewOnly} viewOnly={viewOnly} onChanged={() => { reload(); onSaved?.(); }} setBusy={setBusy} /> : <p className="text-muted">No component of these MOs has a material part of its own.</p>}
+          {data.view.items.length > 1 && <Tabs label="Component" value={current?.item ?? ""} onChange={(t) => guard(() => setTab(t))} items={data.view.items.map((i) => ({ id: i.item, label: i.product }))} />}
+          {current ? <ItemPanel key={current.item} it={current} canEnter={data.canEnter && !viewOnly} viewOnly={viewOnly} onChanged={() => { reload(); onSaved?.(); }} setBusy={setBusy} setDirty={setDirty} /> : <p className="text-muted">No component of these MOs has a material part of its own.</p>}
         </div>
       )}
     </Modal>
+    {leaveDialog}
+    </>
   );
 }
 
-function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy }: { it: Part; canEnter: boolean; viewOnly: boolean; onChanged: () => void; setBusy: (b: boolean) => void }) {
+function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy, setDirty }: { it: Part; canEnter: boolean; viewOnly: boolean; onChanged: () => void; setBusy: (b: boolean) => void; setDirty: (d: boolean) => void }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const group = it.orders.length > 1;
@@ -432,7 +447,7 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy }: { it: Part; c
   const lines = specLinesOf({ bomLines, orders: chosen }, extras);
   const [codes, setCodes] = useState<{ code: string; name: string }[] | null>(null);
   const [newCode, setNewCode] = useState("");
-  const loadCodes = () => { if (codes === null) { setCodes([]); materialCodesAction().then((r) => r.ok && setCodes(r.codes)).catch(() => undefined); } };
+  const loadCodes = () => { if (codes === null) { setCodes([]); materialCodesAction().then((r) => r.ok && setCodes(r.data)).catch(() => undefined); } };
   const addCode = () => {
     const code = newCode.trim().toUpperCase();
     const bad = extraCodeError(code);
@@ -452,6 +467,9 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy }: { it: Part; c
     return { ...l, text, edited, blank: bomCodes.includes(l.code) && !l.set };
   });
   const edits = rows.filter((l) => l.edited);
+  const dirty = edits.length > 0 || extras.length > 0;
+  useEffect(() => { setDirty(dirty); }, [dirty, setDirty]);
+  useEffect(() => () => setDirty(false), [setDirty]); // another part's tab: nothing of this one is held any more
   const blank = rows.filter((l) => l.blank).map((l) => l.code);
 
   const save = () => {
@@ -473,7 +491,7 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy }: { it: Part; c
       if (r.ok) {
         setValues({});
         setExtras([]);
-        setMsg({ ok: true, text: r.changed === 0 ? "Nothing changed." : group ? `Saved on ${r.mos.length} MO${r.mos.length === 1 ? "" : "s"}.` : "Saved." });
+        setMsg({ ok: true, text: r.data.changed === 0 ? "Nothing changed." : group ? `Saved on ${r.data.mos.length} MO${r.data.mos.length === 1 ? "" : "s"}.` : "Saved." });
         onChanged();
       } else setMsg({ ok: false, text: r.error });
     });
@@ -483,21 +501,12 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy }: { it: Part; c
 
   return (
     <div className="space-y-3">
-      <div className="kpi-strip kpi-strip-tight">
-        <div className="kpi"><div className="kpi-label">Monthly plan</div><div className="kpi-value">{formatQty(f.plan)}</div></div>
-        <div className="kpi" title="The units cut of the part to date — the Plan Tracker's Fab column (the papers read)">
-          <div className="kpi-label">Cut</div>
-          <div className="kpi-value">{formatQty(f.cut)}</div>
-        </div>
-        <div className="kpi" title="The quantity closed, each kept with the material it was closed with">
-          <div className="kpi-label">Closed</div>
-          <div className={`kpi-value ${f.closed > f.plan + 1e-9 ? "text-warn-fg" : ""}`}>{formatQty(f.closed)}</div>
-        </div>
-        <div className="kpi" title="What the plan still has to close — it takes the figures below">
-          <div className="kpi-label">Open</div>
-          <div className={`kpi-value ${f.open > 0 ? "" : "text-ok-fg"}`}>{formatQty(f.open)}</div>
-        </div>
-      </div>
+      <KpiStrip tight>
+        <Kpi label="Monthly plan" value={formatQty(f.plan)} />
+        <Kpi label="Cut" value={formatQty(f.cut)} hint="The units cut of the part to date — the Plan Tracker's Fab column (the papers read)" />
+        <Kpi label="Closed" value={formatQty(f.closed)} tone={f.closed > f.plan + 1e-9 ? "text-warn-fg" : ""} hint="The quantity closed, each kept with the material it was closed with" />
+        <Kpi label="Open" value={formatQty(f.open)} tone={f.open > 0 ? "" : "text-ok-fg"} hint="What the plan still has to close — it takes the figures below" />
+      </KpiStrip>
       {!it.bom && <p className="text-sm text-muted">No BOM kept for this part.</p>}
 
       {group && (
@@ -571,7 +580,7 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy }: { it: Part; c
                           <input type="text" className={`ctl w-24 text-right tabnum ${l.edited ? "font-bold" : ""}`} inputMode="decimal" value={l.text} placeholder={l.mixed ? "mixed" : "—"} onChange={(e) => { setMsg(null); setValues((v) => ({ ...v, [l.code]: e.target.value })); }} disabled={pending} aria-label={`${l.code} actual per unit`} title={mixedTitle} />
                         ) : <span className="tabnum" title={mixedTitle}>{l.mixed ? "mixed" : l.value === null ? <span className="text-muted">—</span> : formatQty(l.value)}</span>}
                       </td>
-                      <td className="px-2 py-1.5 text-right tabnum">{vs === null ? <span className="text-muted">—</span> : <span className={`pill ${pctPill(vs)}`}>{pct(vs)}</span>}</td>
+                      <td className="px-2 py-1.5 text-right tabnum">{vs === null ? <span className="text-muted">—</span> : <Badge tone={pctTone(vs)}>{pct(vs)}</Badge>}</td>
                     </tr>
                   );
                 })}
@@ -583,7 +592,7 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy }: { it: Part; c
           </TableFrame>
           {canEnter && (
             <div className="flex flex-wrap items-center gap-2">
-              <input type="text" className="ctl w-52" list={`mm-codes-${it.item}`} placeholder="Add a material — its code" title="A substitute or a material not on the BOM" value={newCode} onFocus={loadCodes} onChange={(e) => setNewCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCode(); } }} disabled={pending} aria-label="Code of a material not on the BOM" />
+              <input type="text" className="ctl w-52" list={`mm-codes-${it.item}`} placeholder="Add a material — its code" title="A substitute or a material not on the BOM" value={newCode} onFocus={loadCodes} onChange={(e) => setNewCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); addCode(); } }} disabled={pending} aria-label="Code of a material not on the BOM" />
               <datalist id={`mm-codes-${it.item}`}>{(codes ?? []).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</datalist>
               <button type="button" className="btn btn-sm btn-secondary" onClick={addCode} disabled={pending || !newCode.trim()}>+ Add</button>
               <span className="text-xs text-muted me-auto">Empty a figure to clear it; 0 means none is used.</span>
@@ -630,7 +639,7 @@ function ClosingsList({ closings, group }: { closings: MoMaterialEntryView[]; gr
                 {group && <td className="px-2 py-1 ltr whitespace-nowrap">{e.mo}</td>}
                 <td className="px-2 py-1 text-right tabnum">{formatQty(e.units)}</td>
                 <td className="px-2 py-1 text-xs min-w-[18rem]" title={e.note || undefined}>
-                  <span className="flex flex-wrap gap-1">{e.lines.map((l) => <span key={l.code} className="pill pill-muted whitespace-nowrap"><span className="ltr font-semibold text-foreground">{l.code}</span> <span className="tabnum">{formatQty(l.actual)}</span></span>)}</span>
+                  <span className="flex flex-wrap gap-1">{e.lines.map((l) => <Badge key={l.code}><span className="ltr font-semibold text-foreground">{l.code}</span> <span className="tabnum">{formatQty(l.actual)}</span></Badge>)}</span>
                 </td>
               </tr>
             ))}

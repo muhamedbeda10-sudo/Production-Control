@@ -127,6 +127,7 @@ export function FloatWindow({
       {layout === "large" && shown && <div className="ai-overlay" onClick={onClose} aria-hidden />}
       <section
         ref={pop}
+        // eslint-disable-next-line guard/ui-done -- the floating window itself, docked or modal: window chrome, not a popup (tests/guards/designLint.test.ts WINDOWS)
         role="dialog"
         aria-modal={layout !== "compact"}
         aria-label={label}

@@ -48,7 +48,7 @@ class RunnerAudit(unittest.TestCase):
     def test_snapshot_copies_backlog(self):
         a, b = tempfile.mkdtemp(), tempfile.mkdtemp()
         _w(os.path.join(a, 'backlog_in.csv'), 'model,so\nM,S\n'); _w(os.path.join(a, 'backlog_pieces_in.csv'), 'model\nM\n')
-        runner._write_backlog(b, snapshot_from=a)
+        runner._write_backlog({}, b, snapshot_from=a)
         self.assertEqual(open(os.path.join(b, 'backlog_in.csv')).read(), 'model,so\nM,S\n')
 
     def test_release_patches_match_once(self):

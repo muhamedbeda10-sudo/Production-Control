@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { Boxes, ClipboardList, History, Layers, PanelsTopLeft, Route, Search, Table2, type LucideIcon } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { EmptyState } from "@/components/primitives";
-import { findOnTracker } from "@/components/FilterControls";
 import {
   DEST_LABEL, OPEN_SEARCH_EVENT, SEARCH_MIN, readRecent, searchHits, withRecent,
   type SearchAccess, type SearchCode, type SearchDest, type SearchHit, type SearchMaterial, type SearchOrder, type SearchPage, type SearchTarget,
@@ -84,8 +83,6 @@ function SearchBox({ pages, userId, onClose }: { pages: SearchPage[]; userId: nu
    *  screens (Ctrl+Enter), its own when it has no other. */
   const open = (h: SearchHit, other: boolean) => go(h, other ? h.also[0] : undefined);
   const go = (h: SearchHit, t: SearchTarget = h) => {
-    // the tracker's filters live in the browser: its sheet opens searched for the line
-    if (t.find) findOnTracker(t.find.line, t.find.text, t.find.closed);
     try { localStorage.setItem(recentKey(userId), JSON.stringify(withRecent(recent, h))); } catch { /* storage unavailable — nothing is remembered */ }
     onClose();
     router.push(t.href);
@@ -136,7 +133,7 @@ function SearchBox({ pages, userId, onClose }: { pages: SearchPage[]; userId: nu
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setAt(Math.max(0, Math.min(on + 1, hits.length - 1))); }
           else if (e.key === "ArrowUp") { e.preventDefault(); setAt(Math.max(on - 1, 0)); }
-          else if (e.key === "Enter") {
+          else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
             e.preventDefault();
             // Ctrl+Enter (⌘ on a Mac): the line's other screen
             const other = e.ctrlKey || e.metaKey;

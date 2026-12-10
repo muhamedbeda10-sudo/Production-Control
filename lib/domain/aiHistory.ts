@@ -19,6 +19,7 @@
 // what the person said and what they were told, which carry the chat's
 // standing instructions — with every look-up in between dropped; and past
 // that, the oldest turns go, behind a note that says so.
+import { formatFigure } from "./format";
 
 /** A content block as this reads it — any block the API takes, by its type
  *  and (a tool result's) content. */
@@ -51,7 +52,7 @@ export const DROPPED_TURNS_NOTE = "(the earliest turns of this chat were left ou
 
 /** The note a folded result leaves. */
 export function foldedResult(content: string): string {
-  return `(omitted: ${content.length.toLocaleString("en")} characters read earlier in this chat — read it again if this answer needs it)`;
+  return `(omitted: ${formatFigure(content.length)} characters read earlier in this chat — read it again if this answer needs it)`;
 }
 
 type ReadLink = { label: string; href: string };

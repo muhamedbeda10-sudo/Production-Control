@@ -3,7 +3,9 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { PLAN_VIEW_ICON } from "@/components/icons";
 import { FilterSelect } from "@/components/FilterControls";
+import { Segmented } from "@/components/primitives";
 import { useAddressFilter } from "@/components/useAddressFilter";
+import { LINE_PARAM, hrefWithLine, lineParam } from "@/lib/domain/lines";
 
 /** Monthly ↔ Weekly switch, living in the filter bar — of the Plan Tracker by default:
  *  Monthly = the order registry (one row per MO, capped at the order qty);
@@ -15,49 +17,30 @@ export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "month
   const sp = useSearchParams();
   const { rest } = useAddressFilter();
 
+  // only the line rides along: each view has filters of its own, and its RememberLastVisit
+  // reopens them as they were left (lib/domain/filterAddress.ts)
   const hrefOf = (v: "monthly" | "weekly") => {
-    const next = new URLSearchParams(sp.toString());
-    if (v === "weekly") next.set("view", "weekly");
-    else {
-      next.delete("view");
-      next.delete("plan"); // the plan picker is meaningless on the monthly view
-    }
-    const qs = next.toString();
-    return qs ? `${basePath}?${qs}` : basePath;
+    const base = v === "weekly" ? `${basePath}?view=weekly` : basePath;
+    const line = lineParam(sp.get(LINE_PARAM));
+    return line ? hrefWithLine(base, line) : base;
   };
   const go = (v: "monthly" | "weekly") => { if (v !== value) router.push(hrefOf(v)); };
 
+  const title = (v: "monthly" | "weekly") =>
+    basePath === "/tracker"
+      ? v === "monthly"
+        ? "Monthly plan — every order, progress capped at the order quantity"
+        : "Weekly plan — one week's promises day by day, cumulative progress"
+      : v === "monthly"
+        ? "Monthly plans — every order of the registry"
+        : "Weekly plan — one week's delivery schedule as imported, day by day";
+  // the word too: on a touch screen no tooltip tells the two icons apart (audit UI-15)
   return (
-    <div className="seg" role="group" aria-label="Plan">
-      {(["monthly", "weekly"] as const).map((v) => {
+    <Segmented label="Plan" value={value} onChange={go} onHover={(v) => rest(v && v !== value ? hrefOf(v) : null)}
+      options={(["monthly", "weekly"] as const).map((v) => {
         const Icon = PLAN_VIEW_ICON[v];
-        return (
-          <button
-            key={v}
-            type="button"
-            onClick={() => go(v)}
-            onPointerEnter={() => { if (v !== value) rest(hrefOf(v)); }}
-            onPointerLeave={() => rest(null)}
-            aria-pressed={v === value}
-            className={`seg-icon ${v === value ? "on" : ""}`}
-            aria-label={v === "monthly" ? "Monthly plan" : "Weekly plan"}
-            title={
-              basePath === "/tracker"
-                ? v === "monthly"
-                  ? "Monthly plan — every order, progress capped at the order quantity"
-                  : "Weekly plan — one week's promises day by day, cumulative progress"
-                : v === "monthly"
-                  ? "Monthly plans — every order of the registry"
-                  : "Weekly plan — one week's delivery schedule as imported, day by day"
-            }
-          >
-            <Icon size={16} aria-hidden />
-            {/* the word too: on a touch screen no tooltip tells the two icons apart (audit UI-15) */}
-            <span className="seg-word">{v === "monthly" ? "Monthly" : "Weekly"}</span>
-          </button>
-        );
-      })}
-    </div>
+        return { value: v, label: v === "monthly" ? "Monthly plan" : "Weekly plan", title: title(v), icon: <Icon size={16} aria-hidden />, word: v === "monthly" ? "Monthly" : "Weekly" };
+      })} />
   );
 }
 

@@ -7,11 +7,14 @@ import { History } from "lucide-react";
 import { FilterBar, FilterSelect, SearchBox } from "@/components/FilterControls";
 import { TableEmpty, TableFrame, Th } from "@/components/DataTable";
 import { EmptyState } from "@/components/primitives";
+import { DateSlicer } from "@/components/DateSlicer";
 import { IconTag } from "@/components/Badge";
 import { OrderLink } from "@/components/ui";
-import { HISTORY_TONE, RestoreButton } from "@/components/HistoryModal";
+import { HISTORY_TONE, HistoryLine, HistoryReason, RestoreButton } from "@/components/HistoryModal";
 import { auditLine, type AuditRow } from "@/lib/domain/audit";
 import { formatDateTime } from "@/lib/domain/format";
+import { factoryDayISO } from "@/lib/domain/dates";
+import { slicerMin, slicerPresets, type PresetKey } from "@/lib/domain/dateSlicer";
 
 // The admins' Change history (/admin/history): the audit log, the newest
 // first, a page at a time. The filters live in the address, so the server
@@ -32,8 +35,12 @@ const ACTIONS = [
   { value: "delete", label: "Deleted" },
 ];
 
-export function AuditTrail({ rows, more, since, filter, paged, tables }: {
+const PRESETS: readonly PresetKey[] = ["today", "last7", "thisMonth", "last30", "last90"];
+
+export function AuditTrail({ rows, more, since, today, filter, paged, tables }: {
   rows: AuditRow[];
+  /** The factory day today: the period strip ends here. */
+  today: string;
   more: boolean;
   /** When the log began. */
   since: string | null;
@@ -47,6 +54,9 @@ export function AuditTrail({ rows, more, since, filter, paged, tables }: {
   const [pending, start] = useTransition();
   // the box answers at once; the address (and the server's read) follows
   const [q, setQ] = useState(filter.q);
+  // the period strip reaches back to the log's first day, the quick picks and the day picked
+  const stripMin = slicerMin(PRESETS, today, since ? factoryDayISO(new Date(since)) : null, filter.from);
+  const presets = slicerPresets(PRESETS, today, stripMin);
 
   const href = (next: Partial<AuditTrailFilter> & { before?: number }) => {
     const all = { ...filter, ...next };
@@ -73,14 +83,11 @@ export function AuditTrail({ rows, more, since, filter, paged, tables }: {
       >
         <FilterSelect label="Record" value={filter.table} onChange={(v) => go({ table: v })} options={tables} />
         <FilterSelect label="Change" value={filter.action} onChange={(v) => go({ action: v })} options={ACTIONS} />
-        <label className="inline-flex items-center gap-1.5 text-xs text-muted">
-          From
-          <input type="date" className="ctl" value={filter.from} max={filter.to || undefined} onChange={(e) => go({ from: e.target.value })} />
-        </label>
-        <label className="inline-flex items-center gap-1.5 text-xs text-muted">
-          To
-          <input type="date" className="ctl" value={filter.to} min={filter.from || undefined} onChange={(e) => go({ to: e.target.value })} />
-        </label>
+        <DateSlicer
+          inline mode="range" label="Changed" allLabel="All dates" from={filter.from || null} to={filter.to || null}
+          min={stripMin} max={today} presets={presets}
+          onChange={(from, to) => go({ from: from ?? "", to: to ?? "" })}
+        />
       </FilterBar>
 
       {lines.length === 0 ? (
@@ -109,7 +116,7 @@ export function AuditTrail({ rows, more, since, filter, paged, tables }: {
                     <td className="px-2 py-1.5 whitespace-nowrap" data-label="Who">
                       <span className="inline-flex items-center gap-1.5">{l.who}{l.byAssistant && <IconTag kind="auto" label="By the assistant" />}</span>
                     </td>
-                    <td className="px-2 py-1.5 whitespace-nowrap" data-label="Record">{l.kind}</td>
+                    <td className="px-2 py-1.5 whitespace-nowrap" data-label="Record"><span className="inline-flex items-center gap-1.5">{l.kind}<HistoryLine line={l.line} /></span></td>
                     {/* an order's, a code's or a sales order's row opens it on the Plan Tracker */}
                     <td className="px-2 py-1.5 ltr" data-label="About">{l.order ? <>{l.subject && l.subject !== (l.order.mo ?? l.order.bom ?? l.order.soi) && <>{l.subject} · </>}<OrderLink {...l.order} /></> : l.subject || "—"}</td>
                     <td className="hist-cell px-2 py-1.5" data-label="What changed">
@@ -117,6 +124,7 @@ export function AuditTrail({ rows, more, since, filter, paged, tables }: {
                         <span className={`hist-mark ${HISTORY_TONE[l.tone].cls}`} aria-hidden><Icon size={13} /></span>
                         <div className="min-w-0">
                           <p className="hist-what">{l.what}</p>
+                          <HistoryReason reason={l.reason} />
                           {l.changes.length > 0 && (
                             <dl className="hist-changes">
                               {l.changes.map((c) => (

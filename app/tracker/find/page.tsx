@@ -2,19 +2,16 @@ import { redirect } from "next/navigation";
 import { engineOrders } from "@/lib/server/tracking";
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { getActiveLine } from "@/lib/server/line";
-import { TrackerFind } from "@/components/TrackerFind";
 import { lineParam, type ProductLine } from "@/lib/domain/lines";
-import { orderLanding, trackerHref } from "@/lib/domain/links";
+import { orderLanding, trackerFindHref, trackerHref } from "@/lib/domain/links";
 import { canSeePath } from "@/lib/domain/tabs";
 
 export const dynamic = "force-dynamic";
 
 // Where an order's (MO), a code's (BOM) or a sales order's (SOI) link lands
-// from any screen but the Plan Tracker (orderHref): its line's Plan Tracker, every saved filter off
-// and the sheet searched for it. The tracker keeps its filters in the browser,
-// so this page only works out the line and whether the closed orders are
-// needed, and hands the search to the browser (TrackerFind), which opens the
-// tracker in its place. What the tracker has no row of — and an account that
+// from any screen but the Plan Tracker (orderHref): its line's Plan Tracker, every other filter off
+// and the sheet searched for it (the filters are in the tracker's address). This page works out
+// the line and whether the closed orders are needed. What the tracker has no row of — and an account that
 // does not see the tracker — gets the trace, as these links always did.
 export default async function TrackerFindPage({
   searchParams,
@@ -52,5 +49,5 @@ export default async function TrackerFindPage({
 
   const landing = orderLanding({ mo, bom, soi, soiMo: onLine[0]?.mo, line }, found, canSeePath(hiddenTabsOf(user), "/tracker", line));
   if (landing.to === "trace") redirect(landing.href);
-  return <TrackerFind line={landing.line} text={landing.text} closed={landing.closed} />;
+  redirect(trackerFindHref(landing.line, landing.text, landing.closed));
 }

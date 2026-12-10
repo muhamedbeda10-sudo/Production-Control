@@ -6,7 +6,8 @@ one integrated app, no duplicated data). The planner reads; it never writes ther
   GET {ATC_APP_URL}/api/planning/weekly-plan  the week's plan: per MO/model the CF/TC/TN/CB units per oven loading day,
                                               plus the balances carried from earlier weeks (shape in weekly_workbook)
   GET {ATC_APP_URL}/api/planning/actuals?plan=<id>&plan=<id>   the complete units each plan's own machine records make:
-                                              {plans: {<id>: {onMachines, units: [{order, assy, complete, ...}]}}} (spec #124)
+                                              {plans: {<id>: {onMachines, units: [{order, assy, complete, ...}]}},
+                                              orders: [{order, assy, complete}] across those plans (ADR 0032)} (spec #124)
 
 Both with the header X-Planning-Key = env PLANNING_SHARED_KEY. ATC_APP_URL defaults to http://127.0.0.1:3000 (both
 apps on one machine / one server). Without the key the main app is 'not connected' and the planner works alone on its
@@ -74,9 +75,12 @@ def _get(path, fresh=False):
 
 def plan_units(plan_ids):
     """the complete units of these accepted plans on the machines in Production Control, in one call (always fresh:
-    the floor records move) -> {plan_id: {onMachines, units: [{order, assy, complete, ...}]}}; None when not connected"""
+    the floor records move) -> {plans: {plan_id: {onMachines, units: [{order, assy, complete, ...}]}}, orders: [{order,
+    assy, complete}] or None}; None when not connected. orders (ADR 0032) = every complete unit the papers made for each
+    order's assembly since the earliest of these plans began, on any of their lines, each paper once; None from an older
+    Production Control that does not send it."""
     got = _get('/api/planning/actuals?' + urllib.parse.urlencode([('plan', p) for p in plan_ids]), fresh=True)
-    return None if got is None else got.get('plans') or {}
+    return None if got is None else dict(plans=got.get('plans') or {}, orders=got.get('orders'))
 
 
 def _note(ok, err):
@@ -93,9 +97,10 @@ def _thk(lo, hi):
     return f'{lo}-{hi}' if lo and hi else (f'>={lo}' if lo else (f'<={hi}' if hi else ''))
 
 
-def machines():
-    """{planCode: identity row} from Plant setup, or None when not connected. Raises RuntimeError when it fails."""
-    data = _get('/api/planning/machines')
+def machines(fresh=False):
+    """{planCode: identity row} from Plant setup, or None when not connected. Raises RuntimeError when it fails.
+    fresh = past the cache (a plan build: a machine switched off a minute ago gets no work)"""
+    data = _get('/api/planning/machines', fresh)
     if data is None:
         return None
     rows = data.get('machines', data) if isinstance(data, dict) else data
@@ -142,8 +147,9 @@ def merge_machines(csv_rows):
 ASSY = ('CF', 'TC', 'TN', 'CB')
 
 
-def weekly_plan(fresh=True):
-    return _get('/api/planning/weekly-plan', fresh=fresh)
+def weekly_plan(fresh=True, week=None):
+    """the weekly plan imported in Production Control: week = its number, None = the newest (#257)"""
+    return _get('/api/planning/weekly-plan' + (f'?week={int(week)}' if week else ''), fresh=fresh)
 
 
 def _date(v):

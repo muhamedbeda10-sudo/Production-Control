@@ -8,18 +8,21 @@ import { getShiftHours } from "@/lib/server/data";
 import { getDowntimeDay } from "@/lib/server/downtime";
 import { ShiftDowntime } from "@/components/ShiftDowntime";
 import { PageHead } from "@/components/ui";
+import { Segmented } from "@/components/primitives";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { ShiftsWorkspace, type WorkspaceTab } from "@/components/ShiftsWorkspace";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { ShiftsLineFilter } from "@/components/ShiftsLineFilter";
 import { ShiftDaysStrip } from "@/components/ShiftDaysStrip";
 import { shiftCoverage } from "@/lib/domain/shiftCoverage";
-import { addDaysISO } from "@/lib/domain/dateSlicer";
+import { addDaysISO, slicerMin } from "@/lib/domain/dateSlicer";
 import { parseRosterFilter, rosterDepts } from "@/lib/domain/roster";
 import { ROSTER_DEPT_LINE } from "@/lib/domain/shifts";
 import { attOfDay, engineShifts } from "@/lib/server/tracking";
 import { canTypeAtt } from "@/lib/server/attTyping";
 import { AttendanceTyping } from "@/components/AttendanceTyping";
+import { NoProductionTicks } from "@/components/NoProductionTicks";
+import { noProductionOf } from "@/lib/server/zeroPapers";
 import Link from "next/link";
 import { ATT_ROSTER } from "@/lib/tracking/oldTracker";
 import { SHIFT_START, dayBefore, factoryNow, shiftDay, shiftStarted, type FactoryNow, type ShiftName } from "@/lib/tracking/intake";
@@ -63,6 +66,11 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   // only departments the engine's list knows (the save refuses any other) and the user records
   const typable = engGroups.flatMap((g) => g.rows.map((r) => r.dept)).filter((d) => typed?.depts.includes(d) && canTypeAtt(me, d));
   const canType = typable.length > 0;
+  // "No production" per department of the shift typed (#269): the departments on screen that hand in a paper
+  const shown = new Set(engGroups.flatMap((g) => g.rows.map((r) => r.dept.trim().toLowerCase())));
+  const noProd = rec && canType && shiftStarted(day, rec, now)
+    ? await noProductionOf(day, rec).then((v) => v?.rows.filter((r) => shown.has(r.dept.toLowerCase())) ?? null).catch(() => null)
+    : null;
   const scopedDowntime = { ...downtime, rows: downtime.rows.filter((r) => depts.some((d) => d === r.dept)), machines: downtime.machines.filter((m) => depts.some((d) => d === m.dept)) };
   const editableDepts = ROSTER_DEPTS.filter((d) => hasPerm(me, shiftPermKey(d)));
   // the last 30 days at a glance: the departments of the engine's attendance list with people, in the line or
@@ -85,7 +93,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
             filter={filter}
             period={
               <UrlDateSlicer
-                inline encoding="day" mode="day" from={day} to={day} min={[addDaysISO(today, -60), day].sort()[0]} max={today} today={today}
+                inline encoding="day" mode="day" from={day} to={day} min={slicerMin([], today, addDaysISO(today, -60), day)} max={today} today={today}
                 presets={["today", "yesterday"]} marks={[...recordedByDay.keys()]}
               />
             }
@@ -114,6 +122,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
                   ? <AttendanceTyping key={`${day}|${rec}`} at={typed.at} groups={engGroups} dayISO={day} shift={rec} hrs={shiftHours} editable={typable}
                       prefill={Object.fromEntries(engGroups.flatMap((g) => g.rows).flatMap((r) => { const f = typed.rows[`${rec.toLowerCase()}|${r.dept.trim().toLowerCase()}`]; return f ? [[r.dept, f]] : []; }))} />
                   : <EngineAttendance groups={engGroups} hrs={shiftHours} />}
+            {!engError && rec && noProd && <NoProductionTicks key={`${day}|${rec}`} dayISO={day} shift={rec} rows={noProd} editable={noProd.filter((r) => canTypeAtt(me, r.dept)).map((r) => r.dept)} />}
           </div>
         }
         downtime={<ShiftDowntime key={`${day}:${filter}`} data={scopedDowntime} editableDepts={editableDepts.filter((d) => depts.includes(d))} />}
@@ -142,18 +151,15 @@ async function engineAttendanceOf(day: string): Promise<{ eng: Awaited<ReturnTyp
  *  begun yet (tonight's night before 19:00) is never typed: its button types the one before it, the day before (LOG-4). */
 function AttendanceModes({ day, sec, rec, now }: { day: string; sec?: string; rec: "Day" | "Night" | null; now: FactoryNow }) {
   const href = (d: string, r?: string) => `/shifts?${new URLSearchParams({ day: d, ...(sec ? { sec } : {}), ...(r ? { rec: r } : {}) })}`;
-  const tab = (label: string, d: string, r: string | undefined, on: boolean) => (
-    <Link href={href(d, r)} className={`chip-toggle ${on ? "is-on" : ""}`} aria-current={on ? "true" : undefined} scroll={false}>{label}</Link>
-  );
-  const typeTab = (s: ShiftName) => {
+  const typeOption = (s: ShiftName) => {
     const d = shiftDay(day, s, now);
-    return tab(d === day ? `Type ${s} shift` : `Type last ${s.toLowerCase()} (${d.slice(8, 10)}-${d.slice(5, 7)})`, d, s.toLowerCase(), rec === s && d === day);
+    return { value: d === day ? s : `last-${s}`, label: d === day ? `Type ${s} shift` : `Type last ${s.toLowerCase()} (${d.slice(8, 10)}-${d.slice(5, 7)})`, href: href(d, s.toLowerCase()) };
   };
+  // a shift typed for the day before is never the lit one
+  const options = [{ value: "both", label: "Day + Night", href: href(day) }, typeOption("Day"), typeOption("Night")];
   return (
     <div className="flex flex-wrap items-center gap-2 no-print">
-      {tab("Day + Night", day, undefined, !rec)}
-      {typeTab("Day")}
-      {typeTab("Night")}
+      <Segmented label="Attendance" value={rec ?? "both"} scroll={false} options={options} />
       <span className="text-xs text-muted">Typed here or read with Read papers on the Plan Tracker — one count either way.</span>
     </div>
   );

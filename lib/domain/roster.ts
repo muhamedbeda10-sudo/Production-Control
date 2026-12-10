@@ -4,6 +4,7 @@
 
 import { ROSTER_DEPT_LINE, isRosterDept, type RosterDept } from "./shifts";
 import { WORKER_SECTIONS, sectionLabel } from "./workerSections";
+import { SHOP_LABEL } from "./lines";
 
 type RosterSectionRow = Extract<(typeof WORKER_SECTIONS)[number], { dept: RosterDept }>;
 
@@ -33,17 +34,10 @@ export function rosterDepts(filter: RosterFilter): RosterDept[] {
   return [ROSTER_SECTIONS.find((s) => s.code === filter)!.dept];
 }
 
-/** Whether one roster line (a worker under a department, with his sections there) is in the filter. */
-export function rosterLineMatches(l: { dept: RosterDept; sections: readonly string[] }, filter: RosterFilter): boolean {
-  if (filter === "") return true;
-  if (filter === "line:TR" || filter === "line:LV") return ROSTER_DEPT_LINE[l.dept] === filter.slice(5);
-  return l.sections.includes(filter);
-}
-
 /** How the filter reads on screen. */
 export function rosterFilterLabel(filter: RosterFilter): string {
   if (filter === "") return "Everyone";
-  if (filter === "line:TR") return "Transformers";
-  if (filter === "line:LV") return "LV panels";
+  if (filter === "line:TR") return SHOP_LABEL.TR;
+  if (filter === "line:LV") return SHOP_LABEL.LV;
   return sectionLabel(filter);
 }

@@ -8,13 +8,14 @@ import { ACCESS_AREAS, AREA_PERM_KEYS, accessItemHint, areaCount, rightsHeld, un
 import { createUser, updateUserPerms, setUserActive, resetUserPassword, deleteUser } from "./actions";
 import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
-import { Note } from "@/components/primitives";
+import { IconButton, Input, Note, Select, Checkbox } from "@/components/primitives";
 import { SheetButton, TableFrame, useSheet } from "@/components/DataTable";
+import { useConfirm } from "@/components/dialogs";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { Avatar } from "@/components/UserMenu";
 import { usdText } from "@/lib/domain/ai";
 import { formatDate } from "@/lib/domain/format";
-import { IconTag } from "@/components/Badge";
+import { Badge, IconTag } from "@/components/Badge";
 
 // The accounts as one table: who, their standing, the rights and screens
 // they have, the assistant, and what to do with each — the permissions (a
@@ -36,8 +37,6 @@ interface Row {
   /** The AI assistant: may they use it, their monthly allowance, this month's spend. */
   ai: { enabled: boolean; monthlyUsd: number; spent: number };
 }
-
-const inputCls = "px-2.5 py-1.5 text-sm font-semibold w-full";
 
 /** One account's ticks while the form is open. */
 interface Access {
@@ -78,10 +77,7 @@ function Boxes({ items, name, kind, isOn, onToggle }: { items: AccessItem[]; nam
   return (
     <div className="space-y-1.5">
       {items.map((i) => (
-        <label key={i.id} className="flex items-start gap-2 text-sm cursor-pointer" title={accessItemHint(i, kind)}>
-          <input type="checkbox" name={name} value={i.id} checked={isOn(i.id)} onChange={() => onToggle(i.id)} className="mt-0.5" />
-          <span className="font-semibold">{i.label}</span>
-        </label>
+        <Checkbox key={i.id} title={accessItemHint(i, kind)} label={<span className="font-semibold">{i.label}</span>} name={name} value={i.id} checked={isOn(i.id)} onChange={() => onToggle(i.id)} />
       ))}
     </div>
   );
@@ -129,13 +125,7 @@ function AlertsCard({ perms, onToggle }: { perms: Set<string>; onToggle: (k: str
       <legend className="px-1.5 filter-label">Notifications</legend>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
         {PERM_ALERTS.map((k) => (
-          <label key={k} className="flex items-start gap-2 text-sm cursor-pointer">
-            <input type="checkbox" name="perms" value={k} checked={perms.has(k)} onChange={() => onToggle(k)} className="mt-0.5" />
-            <span>
-              <span className="font-semibold block">{permDef(k)?.label ?? k}</span>
-              <span className="text-xs text-muted">{permDef(k)?.desc}</span>
-            </span>
-          </label>
+          <Checkbox key={k} label={<span className="font-semibold">{permDef(k)?.label ?? k}</span>} hint={permDef(k)?.desc} name="perms" value={k} checked={perms.has(k)} onChange={() => onToggle(k)} />
         ))}
       </div>
     </fieldset>
@@ -195,15 +185,14 @@ function AccessFields({ initial, others, owner, ai, admin: adminDefault = false 
             {others.length > 0 && (
               <label className="block text-sm flex-1 min-w-52 max-w-xs">
                 <span className="field-label">Copy from</span>
-                <select
+                <Select
                   value=""
-                  className={inputCls}
                   title="Start from another account's rights and screens — then tick what differs. Nothing is linked: a later change to that account does not follow here."
                   onChange={(e) => { if (e.currentTarget.value) copyFrom(Number(e.currentTarget.value)); }}
                 >
                   <option value="">Another account&apos;s rights and screens…</option>
                   {others.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                </select>
+                </Select>
               </label>
             )}
           </>
@@ -284,6 +273,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
   const pw = useAction();
   const act = useAction();
   const del = useAction();
+  const [confirm, confirmDialog] = useConfirm();
   const hidden = hiddenOf(user);
   const me = user.id === myId;
   const rights = rightsOf(user);
@@ -294,8 +284,14 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
     fd.set("active", user.active ? "false" : "true");
     act.run(setUserActive, fd, user.active ? "Deactivated." : "Reactivated.");
   };
-  const remove = () => {
-    if (!confirm(`Delete ${user.name} (${user.email}) permanently? They are signed out immediately; their settings, automations and assistant conversations go with the account, and it cannot be recovered. An account with assistant changes or automation runs behind it is refused — deactivate it instead.`)) return;
+  const remove = async () => {
+    if (!(await confirm({
+      title: `Delete ${user.name} permanently?`,
+      body: "They are signed out at once; their settings and assistant conversations go with the account, and it cannot be recovered. An account with assistant changes behind it is refused: deactivate it instead.",
+      items: [user.email],
+      confirmLabel: "Delete account",
+      danger: true,
+    }))) return;
     const fd = new FormData();
     fd.set("id", String(user.id));
     del.run(deleteUser, fd, "Account deleted.");
@@ -336,7 +332,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
             <span className="text-muted">Off</span>
           )}
         </td>
-        <td data-label="Status">{user.active ? <span className="pill pill-ok">Active</span> : <span className="pill pill-bad">Deactivated</span>}</td>
+        <td data-label="Status">{user.active ? <Badge tone="success">Active</Badge> : <Badge tone="danger">Deactivated</Badge>}</td>
         <td data-label="Added" className="text-sm text-muted tabnum whitespace-nowrap">{formatDate(user.createdAt)}</td>
         <td className="text-end pe-4">
           <div className="inline-flex items-center gap-1">
@@ -359,10 +355,9 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
               </button>
             )}
             {!me && (
-              <button type="button" className="icon-btn icon-btn-md icon-btn-danger" disabled={del.pending} onClick={remove} title="Delete the account" aria-label={`Delete ${user.name}`}>
-                <Trash2 size={16} />
-              </button>
+              <IconButton icon={Trash2} label={`Delete ${user.name}`} size="md" danger disabled={del.pending} onClick={remove} />
             )}
+            {confirmDialog}
           </div>
         </td>
       </tr>
@@ -378,7 +373,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
           >
             <input type="hidden" name="id" value={user.id} />
             <ModalSection title="New password">
-            <input name="password" type="text" required minLength={8} placeholder="New password (min 8 chars)" className={`${inputCls} max-w-xs ltr`} />
+            <Input name="password" type="text" autoComplete="new-password" autoCapitalize="none" spellCheck={false} required minLength={8} placeholder="New password (min 8 chars)" className="max-w-xs ltr" />
             </ModalSection>
             <button type="submit" disabled={pw.pending} className="btn btn-primary btn-sm">Save password</button>
             <Note msg={pw.msg} />
@@ -444,15 +439,15 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="block text-sm">
                 <span className="field-label">Name</span>
-                <input name="name" required className={inputCls} placeholder="e.g. Ahmed — Welding" />
+                <Input name="name" required placeholder="e.g. Ahmed — Welding" />
               </label>
               <label className="block text-sm">
                 <span className="field-label">Email (Gmail)</span>
-                <input name="email" type="email" required className={`${inputCls} ltr`} placeholder="person@gmail.com" />
+                <Input name="email" type="email" required className="ltr" placeholder="person@gmail.com" />
               </label>
               <label className="block text-sm">
                 <span className="field-label">Password (min 8)</span>
-                <input name="password" type="text" required minLength={8} className={`${inputCls} ltr`} placeholder="give them this password" />
+                <Input name="password" type="text" autoComplete="new-password" autoCapitalize="none" spellCheck={false} required minLength={8} className="ltr" placeholder="give them this password" />
               </label>
             </div>
             </ModalSection>

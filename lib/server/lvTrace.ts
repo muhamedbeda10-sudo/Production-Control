@@ -1,12 +1,13 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { toISODate } from "@/lib/domain/dates";
-import { LV_CHAIN, LV_ITEM, lvStageOf, type LvChainStage } from "@/lib/domain/lv";
+import { toISODate, isoOf } from "@/lib/domain/dates";
+import { LV_CHAIN, LV_ITEM, boxLineOf, lvStageOf, rowsOfLine, type LvChainStage } from "@/lib/domain/lv";
+import type { BoxLine } from "@/lib/domain/lines";
 import { lvItemLabel } from "@/lib/domain/meterBox";
 import { ledgerItemWhere } from "./line";
-import type { LvTrackerRow } from "./lvTracker";
+import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
 import { engineTraceLines, engineTracker } from "./tracking";
-import { isoOf } from "@/lib/tracking/days";
+import { normMo } from "@/lib/domain/mo";
 
 // The trace of one LV panel order (MO) or one panel code (BoM) — the
 // panels' side of /trace. A transformer's trace is a pipeline of six
@@ -29,6 +30,8 @@ export interface LvTraceEvent {
 }
 
 export interface LvTraceResult {
+  /** The box line traced: the LV panels or the meter boxes (ADR 0026). */
+  line: BoxLine;
   scope: "mo" | "bom";
   key: string;
   bom: string;
@@ -42,27 +45,32 @@ export interface LvTraceResult {
   ledgerCount: number;
 }
 
-export async function getLvTrace(scopeIn: { mo?: string; bom?: string }): Promise<LvTraceResult> {
-  const mo = (scopeIn.mo ?? "").trim().toUpperCase();
+export async function getLvTrace(scopeIn: { mo?: string; bom?: string }, line: BoxLine): Promise<LvTraceResult> {
+  const mo = normMo(scopeIn.mo);
   const bom = (scopeIn.bom ?? "").trim().toUpperCase();
   const isMo = !!mo;
 
-  const [tracker, handover] = await Promise.all([
-    // the Plan Tracker's own rows: the sheet's MB + LV plans counted by the engine (09-12); the old registry only before it
+  const [boxRows, ledger] = await Promise.all([
+    // the Plan Tracker's own rows: the line's plan (LV or MB) counted by the engine (09-12); the old registry only before it
     // a failed run is an error on the page, never the emptied old registry shown as zeros (D230)
     engineTracker().then((t) => t?.lv ?? []),
     prisma.handoverEntry.findMany({
-      where: { ...(isMo ? { mo } : { bom }), ...ledgerItemWhere("LV") },
+      where: { ...(isMo ? { mo } : { bom }), ...ledgerItemWhere(line) },
       orderBy: [{ date: "desc" }, { id: "desc" }],
     }),
   ]);
+  const tracker = rowsOfLine(boxRows, line);
+  // the two box lines share the ledger's item codes: a row of the other line's order is that line's trace (ADR 0026)
+  const otherMos = new Set(boxRows.filter((r) => boxLineOf(r.family) !== line).map((r) => r.mo.toUpperCase()));
+  const ofLine = (m: string | null | undefined) => !m || !otherMos.has(m.toUpperCase());
+  const handover = ledger.filter((h) => ofLine(h.mo));
   const members = tracker
     .filter((r) => (isMo ? r.mo.toUpperCase() === mo : r.bom.toUpperCase() === bom))
     .sort((a, b) => (a.mo < b.mo ? -1 : 1));
   const resolvedBom = members[0]?.bom ?? handover[0]?.bom ?? bom;
   // the papers as the engine placed them on these orders, and where the rest of each part's figure comes from (audit
   // LOG-5): the ledger adds up to the plan's figures, part by part and stage by stage
-  const paperRows = await engineTraceLines(new Set([...members.map((r) => r.mo.toUpperCase()), ...(isMo ? [mo] : [])]), "LV").catch(() => []);
+  const paperRows = await engineTraceLines(new Set([...members.map((r) => r.mo.toUpperCase()), ...(isMo && ofLine(mo) ? [mo] : [])]), "LV").catch(() => []);
 
   const pipeline = LV_CHAIN.map((stage) => ({
     stage,
@@ -106,6 +114,7 @@ export async function getLvTrace(scopeIn: { mo?: string; bom?: string }): Promis
   }
 
   return {
+    line,
     scope: isMo ? "mo" : "bom",
     key: isMo ? mo : bom,
     bom: resolvedBom,

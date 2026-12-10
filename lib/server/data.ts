@@ -4,7 +4,11 @@ import { currentPlanNo, type PlanWindow } from "@/lib/domain/findPlan";
 import { factoryToday } from "@/lib/domain/dates";
 import { DEFAULTS } from "@/lib/domain/constants";
 import { DEFAULT_SHIFT_HOURS, type ShiftHours } from "@/lib/domain/shifts";
-import { loadPlans, loadSettingsRow } from "./loads";
+import { cache } from "react";
+
+// request-cached: the first caller in a request pays for the query, every later one shares the rows
+const loadPlans = cache(async () => prisma.plan.findMany({ orderBy: { planNo: "asc" } }));
+const loadSettingsRow = cache(async () => prisma.settings.findUnique({ where: { id: 1 } }));
 
 export async function getSettings() {
   const s = await loadSettingsRow();

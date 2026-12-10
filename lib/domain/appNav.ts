@@ -17,7 +17,7 @@ export type NavIcon =
   | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log"
   | "material" | "shifts" | "attendance" | "stops"
-  | "admin" | "plant" | "workers" | "library" | "database" | "users" | "ai" | "history";
+  | "admin" | "plant" | "workers" | "library" | "database" | "users" | "ai" | "flags" | "history";
 
 export type SectionId = "dashboard" | "planning" | "tracking" | "material" | "shifts" | "admin";
 
@@ -162,6 +162,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     page({ id: "users", label: "Users", icon: "users", views: [
       { href: "/admin/users", label: "Accounts", full: "Users & Permissions", icon: "users", title: "Accounts, passwords & what each can edit", open: a.isOwner, on: under("/admin/users") },
       { href: "/admin/ai", label: "AI assistant", full: "AI assistant settings", icon: "ai", title: "The Claude key, who may use it & monthly limits", open: a.isOwner, on: under("/admin/ai") },
+      { href: "/admin/flags", label: "Feature flags", full: "Feature flags", icon: "flags", title: "Parts of the app turned on for you, for some accounts or for everyone", open: a.isOwner, on: under("/admin/flags") },
     ] }),
     page({ id: "history", href: "/admin/history", label: "Change history", icon: "history", title: "Who changed what, and when — and deleted rows put back", open: adminOpen("/admin/history"), on: under("/admin/history") }),
   ];

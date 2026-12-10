@@ -4,32 +4,10 @@
 > نفس السيرفر، على `https://atc.bedaaps.tech`. أي merge على `master` بيتنشر لوحده، والـ migrations الجديدة بتتطبّق مع
 > تشغيل النسخة الجديدة (قسم «النشر على السيرفر»). **Vercel وSupabase مبقوش مستخدمين**: فيه نسخة قديمة لسه على Vercel
 > بتحوّل أي طلب لـ `atc.bedaaps.tech` وبس (`proxy.ts`).
-> أول جزء تحت هو تشغيل نسخة على جهاز (localhost)، بقاعدة PostgreSQL يشير إليها `DATABASE_URL` و`DIRECT_URL` في `.env`.
+> مفيش تشغيل محلي للمصنع (Beda 10-12): التطبيق والمخطط على السيرفر بس. أول جزء تحت للمطوّر بس: نسخة على جهازه بقاعدة PostgreSQL خاصة بيه
+> (`DATABASE_URL` و`DIRECT_URL` في `.env`)، مش قاعدة المصنع.
 
-## Local run — the whole app on one Windows computer (no Docker, no admin)
-Production-Control + its PostgreSQL + Planning (this repo's `planner/` folder, D206): one address, http://localhost:3000, one sign-in. Planning opens at http://localhost:3000/planning/ (the first entry of the menu) — the planner itself listens on 127.0.0.1:8765 only.
-
-What the computer needs (no admin rights):
-- **Node.js** LTS (22 or newer) and **Git for Windows**.
-- **PostgreSQL 16 binaries** unzipped (the EDB "zip archive" build) into `<root>\tools\pgsql` — no service, no installer.
-- **Python 3.13** (python.org, "install for me only").
-
-Folders (the defaults; change them in `local-config.bat`, made on the first run):
-```
-D:\BEDA\Production-Control     this repo (the planner is its planner\ folder)
-D:\BEDA\tools\pgsql\bin        pg_ctl.exe, initdb.exe, psql.exe ...
-D:\BEDA\tools\LibreOffice      optional: LibreOffice unzipped here (program\soffice.exe) builds the plans' Excel files instead of Excel
-D:\BEDA\data\pg                the database files (made on the first run)
-```
-Then double-click **`Production-Control\start-local.bat`**. Each run it: pulls the latest code, starts PostgreSQL (port 5432, 127.0.0.1 only), writes `.env` once (random secrets), installs packages when `package-lock.json` changed, applies the migrations, builds when the code changed, makes the owner account once (sign-in written to `owner-login.txt`), sets Planning up once (`.venv`, packages, Nestbolt, its seed library), starts both apps in two minimized windows and opens the browser. The first run takes 10–20 minutes.
-
-**`stop-local.bat`** stops both apps and the database; the data stays. It finds each app by the port it listens on (3000, and the planner's 8765), so a server whose window was closed is stopped too, and `start-local.bat` stops a run left from before the same way. While Planning is building a plan, a what-if or a compare, stop-local asks before it stops anything: a no leaves the app and Planning running so the build can be watched, a yes stops both; after it stops, Excel and LibreOffice copies its automation left behind are closed, and an Excel you opened yourself is not touched (`scripts/stop-local.ps1`). The AI assistant needs `ANTHROPIC_API_KEY=...` in `.env`.
-
-(`docker-compose.yml` runs the same three on any computer with Docker: `docker compose up -d --build`, the planner built from `planner/`.)
-
-A local-config.bat from before 09-12 may still name the old separate planner clone in `PLANNER_DIR`: start-local now always runs `planner\`, and on the first run copies the old clone's local data (`97_App\data`, `90_Plans`, `98_Backup`, only files the folder lacks) into it. The old clone can be deleted after that. **Once, on the first update past D206, run `git pull` by hand before `start-local.bat`**: cmd keeps reading a .bat by position while it runs, so a pull that changes start-local.bat under it can skip or cut lines on that run.
-
-## بيانات جديدة بدل بيانات الجهاز الحالي؟
+## قاعدة بيانات للتطوير
 البيانات ليست داخل المجلّد: هي في قاعدة PostgreSQL التي يشير إليها `.env`، فنسخ المجلّد لا ينقلها.
 لو عايز تبدأ نظيف على قاعدة جديدة فاضية (**ليس** قاعدة المصنع):
 ```
@@ -46,7 +24,7 @@ node scripts/create-owner.mjs <email> <name>
 ## أسئلة شائعة
 - **المنفذ 3000 مشغول؟** شغّل: `npm run start -- -p 4000` ثم افتح `http://localhost:4000`.
 - **رسالة عن install scripts؟** نفّذ: `npx prisma generate` (يكفي لعمل Prisma).
-- **أجهزة أخرى على نفس الشبكة تفتحه؟** `next start` (وكمان `start-local.bat`) بيسمع افتراضيًا على كل واجهات
+- **أجهزة أخرى على نفس الشبكة تفتحه؟** `next start` بيسمع افتراضيًا على كل واجهات
   الشبكة، فأي جهاز على نفس الشبكة يفتحه من `http://<IP-الجهاز>:3000` (وقد تحتاج السماح في جدار الحماية). لو المطلوب
   أن يفتح من هذا الجهاز **فقط**، شغّل: `npm run start -- -H 127.0.0.1`.
 - **التطبيق خلف reverse proxy (مثل nginx أو IIS)؟** ضع `TRUST_PROXY=1` في `.env` حتى
@@ -81,7 +59,8 @@ node scripts/create-owner.mjs <email> <name>
 | `TRUST_PROXY=1` | علشان حدّ محاولات الدخول يشوف عنوان الجهاز الحقيقي من ورا Traefik |
 | `PLANNER_INTERNAL_URL` | عنوان Planning جوه السيرفر (مثلًا `http://planner:8765`) — مش مفتوح على الإنترنت |
 | `PLANNING_SHARED_KEY` | نفس المفتاح على التطبيق وعلى Planning (40 حرف عشوائي): Planning بيقرا بيه المكن والخطة الأسبوعية واللي اتقطع فعلًا على المكن (لايف، `/api/planning/actuals`). ولما يكون متسجّل، Planning مابيردّش على أي طلب من غيره (ماعدا `/api/ping` و`/api/busy`)، فشاشاته بتتفتح من التطبيق بس |
-| `AI_IMPORTS=1` | **لازم.** قراية الورق بالـ AI (Read papers على الـ Plan Tracker) هي الطريقة الوحيدة لتسجيل الإنتاج (D210)، ومن غير `1` الزرار بيتقفل. كمان بيشغّل قراية ملف الخطة الأسبوعية بالـ AI (من غيره بتتستورد باليد) |
+
+قراية الملفات بالـ AI (Read papers، ملف الخطة الأسبوعية، أعمدة ملف الخطة) مابقتش متغيّر: بقت الـ feature flag **AI reads files** في Admin → Feature flags (ADR 0031)، والـ migration بتبدأها شغّالة للكل. `AI_IMPORTS` ممكن يتشال من Coolify.
 
 ### إزاي النسخة الجديدة بتوصل: GitHub بيبني، والسيرفر بيسحب بس
 لما السيرفر كان بيبني التطبيق بنفسه (`npm ci` و`next build`، حوالي 3 دقايق)، الأبلكيشن كان بيتقل جدًا وقت كل ديبلوي. دلوقتي:

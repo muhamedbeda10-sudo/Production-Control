@@ -667,7 +667,7 @@ def _edit(conn, table, key, values, actor, note, export, delete):
 
 
 def insert_row(conn, table, values, actor, note='', export=True):
-    """Append a new row (tables whose key columns are not unique, e.g. gaps, decisions appended in order).
+    """Append a new row (tables whose key columns are not unique, e.g. gaps, sources appended in order).
     Audit row 'insert', then CSV export."""
     if not actor:
         raise ValueError('actor is required')

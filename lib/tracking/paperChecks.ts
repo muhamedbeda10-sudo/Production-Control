@@ -5,16 +5,18 @@
 import type { Cell, Grid, PaperSlot, StageBelow, TrackOutput } from "./engine";
 import type { LogDraft } from "./intake";
 import { cellText } from "./cells";
+import { formatFigure } from "@/lib/domain/format";
 
 const lc = (s: string) => s.trim().toLowerCase();
 
 /** Paper gaps by name (empty lists on a one-shift run). */
 const papersOf = (out: TrackOutput) => out.result.papers;
 
-/** Delayed MOs' two extra lists (whole-day runs only: a one-shift run has no Paper gaps result). */
-export function delayedExtras(out: TrackOutput): Grid {
+/** Delayed MOs' two extra lists (whole-day runs only: a one-shift run has no Paper gaps result); `lists` gives either
+ *  in place of the engine's (the assistant's, cut to the reader's lines). */
+export function delayedExtras(out: TrackOutput, lists: { supplied?: Grid; belowRows?: Grid } = {}): Grid {
   const p = papersOf(out);
-  return [p.supplied, p.belowRows].flatMap((s) => (s.length ? [["E"], ...s] : []));
+  return [lists.supplied ?? p.supplied, lists.belowRows ?? p.belowRows].flatMap((s) => (s.length ? [["E"], ...s] : []));
 }
 
 export type PaperState = "ok" | "missing" | "none";
@@ -35,7 +37,8 @@ export function expectedPapers(out: TrackOutput): PaperChip[] {
 /** The engine's 'recorded below a later stage' list: per MO + component, an earlier stage with fewer pieces than a later one. */
 const belowList = (out: TrackOutput): StageBelow[] => papersOf(out).below;
 
-const moNo = (s: string) => /\d{4,}(-\d+)?/.exec(s)?.[0] ?? "";
+/** An MO's number (48034-001), however the MO is typed (PF01/MO/48034-001, 48034-001); "" for none. */
+export const moNo = (s: string) => /\d{4,}(-\d+)?/.exec(s)?.[0] ?? "";
 
 /** Whether a production row is about this MO + component at the later stage that went past the short one. */
 function rowFits(r: LogDraft, b: StageBelow): boolean {
@@ -52,9 +55,8 @@ export function stageWarnings(before: TrackOutput, after: TrackOutput, rows: Log
   const key = (b: StageBelow) => `${b.mo}|${lc(b.part)}|${lc(b.stage)}`;
   const was = new Map(belowList(before).map((b) => [key(b), b.open]));
   const grew = belowList(after).filter((b) => b.open > (was.get(key(b)) ?? 0));
-  const n = (v: number) => v.toLocaleString("en-US");
   return rows.map((r) => (r.date !== date ? [] : grew.filter((b) => rowFits(r, b)).map((b) =>
-    `${b.stage} not finished: ${b.stage} has ${n(b.recorded)} ${b.part} on ${b.mo}, ${b.laterStage} would have ${n(Number(b.laterRecorded) || 0)}`)));
+    `${b.stage} not finished: ${b.stage} has ${formatFigure(b.recorded)} ${b.part} on ${b.mo}, ${b.laterStage} would have ${formatFigure(Number(b.laterRecorded) || 0)}`)));
 }
 
 const OVER = /not placed: .*(need less|were already finished)|went to another MO: this MO needed less/;

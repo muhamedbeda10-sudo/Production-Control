@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import type { ShiftCoverageDay, ShiftDayState } from "@/lib/domain/shiftCoverage";
 import { formatDate } from "@/lib/domain/format";
 import { WORKER_DEPT_LABEL } from "@/lib/domain/workerSections";
+import { WEEKDAY_SHORT } from "@/lib/domain/dates";
 
 const STATE_LABEL: Record<ShiftDayState, string> = {
   complete: "All recorded",
@@ -15,7 +16,6 @@ const STATE_LABEL: Record<ShiftDayState, string> = {
 };
 /** The legend's words on a phone, where the four must share a line. */
 const STATE_SHORT: Record<ShiftDayState, string> = { complete: "All", partial: "Part", none: "None", off: "Off" };
-const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** The shift log's last days at a glance, at the top of the Shifts page: one
  *  cell a day — green when every department recorded, amber when some did,
@@ -62,7 +62,7 @@ export function ShiftDaysStrip({ days, dayISO }: { days: readonly ShiftCoverageD
                 aria-current={d.dateISO === dayISO ? "date" : undefined}
                 className={`shift-day shift-day-${d.state}`}
               >
-                <span className="shift-day-wd">{WEEKDAY[date.getUTCDay()]}</span>
+                <span className="shift-day-wd">{WEEKDAY_SHORT[date.getUTCDay()]}</span>
                 <span className="shift-day-n tabnum">{date.getUTCDate()}</span>
                 {/* the whole state in words, after the day shown: the link is named by what it shows (WCAG 2.5.3, LIVE-7) */}
                 <span className="sr-only">, {label}</span>

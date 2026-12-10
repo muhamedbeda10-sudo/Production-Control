@@ -96,7 +96,7 @@ class DbTest(unittest.TestCase):
 
     def test_migrations(self):
         self.assertEqual(db.migrate(self.conn), [])          # nothing pending on the second run
-        self.assertEqual([r[0] for r in self.conn.execute('SELECT name FROM schema_migrations')], ['0001_init.sql', '0002_open_demand.sql', '0003_actual_cuts.sql', '0004_app_runs_error.sql', '0005_csv_superseded.sql'])
+        self.assertEqual([r[0] for r in self.conn.execute('SELECT name FROM schema_migrations')], ['0001_init.sql', '0002_open_demand.sql', '0003_actual_cuts.sql', '0004_app_runs_error.sql', '0005_csv_superseded.sql', '0006_drop_decisions.sql', '0007_carried_units.sql'])
         # schema.sql = all migrations applied
         def norm(sql):      # same statement, ignoring comments and layout
             sql = re.sub(r'\s+', ' ', re.sub(r'--[^\n]*', '', sql or '')).strip()
@@ -128,6 +128,8 @@ class DbTest(unittest.TestCase):
         return a, b, [i for i in range(max(len(a), len(b))) if i >= len(a) or i >= len(b) or a[i] != b[i]]
 
     def test_update_audits_and_changes_one_row(self):
+        """ADR 0010: a library write goes to the database with its actor and note in audit_log; the CSV is the export of it
+        (only that row's line changes, and the file is in sync after the write)."""
         # parts: plain LF file; sources: one CRLF line among LF; app_runs: BOM + CRLF + all quoted;
         # assemblies: key not unique -> addressed by _ord
         cases = [('parts', None, 'confidence'), ('sources', None, 'used_for'),
@@ -166,7 +168,9 @@ class DbTest(unittest.TestCase):
             db.upsert_row(self.conn, 'assemblies', {'model_id': '14005E18M15', 'erp_fb_code': 'FB-068-00003D11'},
                           {'erp_desc': 'x'}, 'test')
 
-    def test_csv_changed_by_a_pull_is_taken_in(self):          # D171: the CSV in git is how the library reaches a machine
+    def test_csv_changed_by_a_pull_is_taken_in(self):
+        """ADR 0010 (D171): the CSV in git is how a library change reaches another machine: a pulled CSV is taken into the
+        database once, audited as a csv-import, and the file stays a read-only export."""
         e = eol(self.orig['products'])
         raw = self.orig['products'].replace(e, b' (pulled)' + e, 2).replace(b' (pulled)' + e, e, 1)     # edit line 2
         wr(self.path('products'), raw)
@@ -249,6 +253,7 @@ class DbTest(unittest.TestCase):
         self.assertEqual([x['run_id'] for x in db.get_rows(self.conn, 'app_runs')[1]], ['R1'])
 
     def test_export_is_read_only_and_insert_appends(self):
+        """ADR 0010 (D070): the library CSV is a generated, read-only export of the database."""
         db.insert_row(self.conn, 'products', {'product_id': 'NEW1', 'notes': 'appended'}, 'test', 'D070 test')
         p = self.path('products')
         self.assertTrue(read_only(p))
@@ -276,6 +281,8 @@ class DbTest(unittest.TestCase):
         self.assertIn(b'db edit', rd(self.path('products')))
 
     def test_conflict_detected_and_nothing_chosen(self):
+        """ADR 0010: the sync never picks a side silently: a change on both sides is a conflict, neither side is touched
+        and every write is refused until a person chooses (the losing CSV backed up first)."""
         cols, rows = db.get_rows(self.conn, 'products')
         pid = rows[0]['product_id']
         db.upsert_row(self.conn, 'products', {'product_id': pid}, {'notes': 'db side'}, 'test', export=False)

@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { AlertTriangle, CircleHelp, Inbox, Maximize2, Minimize2, MoreHorizontal, PenLine, RotateCw, SearchX, TriangleAlert, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Inbox, Maximize2, Minimize2, MoreHorizontal, RotateCw, SearchX } from "lucide-react";
 import { EmptyState } from "@/components/primitives";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
-import { Modal, type ModalTone } from "@/components/Modal";
 import { Tooltip } from "@/components/Tooltip";
 import { SheetButton, SheetProvider, type SheetHandle } from "@/components/SheetHead";
+import { formatFigure } from "@/lib/domain/format";
 export { SheetProvider, SheetButton, useSheet, type SheetHandle } from "@/components/SheetHead";
 
 // The pieces every data sheet is built from, so a table reads and behaves
@@ -39,8 +39,10 @@ export { SheetProvider, SheetButton, useSheet, type SheetHandle } from "@/compon
  *  scroll, a wide sheet scrolls sideways, rows sit at the compact height.
  *  Handed the table's `sheet` (useSheet), its heads sort and filter the
  *  rows, and it says so when the filters keep no row at all. */
-export function TableFrame({ children, className = "", style, sheet, density = "compact", enlarge = true }: {
+export function TableFrame({ children, className = "", style, sheet, density = "compact", enlarge = true, card = false }: {
   children: ReactNode; className?: string; style?: CSSProperties; sheet?: SheetHandle | null;
+  /** The frame is the table's card: the surface, its border and corner (rather than each screen typing them). */
+  card?: boolean;
   /** False on a table of a few fixed rows, which has nothing to enlarge. */
   enlarge?: boolean;
   /** `own`: the table keeps its own row height — the trackers', whose dense rows and printed pages are set by hand. */
@@ -63,7 +65,7 @@ export function TableFrame({ children, className = "", style, sheet, density = "
   const label = max ? "Back to the page (Esc)" : "Enlarge the table to fill the window";
   return (
     <SheetProvider sheet={sheet}>
-      <div className={`overflow-x-auto erp-scroll dt ${max ? "dt-max-on" : ""} ${className}`} data-density={density} style={style}>
+      <div className={`overflow-x-auto erp-scroll dt ${card ? "bg-surface border rounded-card" : ""} ${max ? "dt-max-on" : ""} ${className}`} data-density={density} style={style}>
         {enlarge && <div className="dt-max no-print">
           <button type="button" onClick={() => setMax((v) => !v)} title={label} aria-label={label} aria-pressed={max}>
             {max ? <Minimize2 size={13} aria-hidden /> : <Maximize2 size={13} aria-hidden />}
@@ -83,7 +85,7 @@ export function SheetEmpty({ sheet }: { sheet: SheetHandle }) {
       filtered
       title="No rows match the column filters"
       hint="Every row is hidden by a filter on a column head."
-      action={<button type="button" className="btn btn-sm btn-secondary" onClick={sheet.clear}>Clear filters</button>}
+      onClear={sheet.clear}
     />
   );
 }
@@ -213,7 +215,7 @@ export function CellEditor({
       onKeyDown={(e) => {
         const el = e.currentTarget;
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelled.current = true; setDraft(value); el.blur(); }
-        else if (e.key === "Enter") { e.preventDefault(); move(el, e.shiftKey ? -1 : 1); }
+        else if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); move(el, e.shiftKey ? -1 : 1); }
         else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); move(el, e.key === "ArrowUp" ? -1 : 1); }
       }}
       placeholder={placeholder}
@@ -269,135 +271,23 @@ export function useRowMenu(entries: () => MenuEntry[], label: string) {
   return { button, onContextMenu, menu };
 }
 
-// ---- confirmation that names what changes ----
-
-export interface ConfirmRequest {
-  title: string;
-  /** What is about to happen, in a sentence. */
-  body?: ReactNode;
-  /** Exactly which records change — one line each. */
-  items?: string[];
-  confirmLabel: string;
-  danger?: boolean;
-}
-
-/** `const [confirm, dialog] = useConfirm()` — render `dialog`, then
- *  `if (!(await confirm({...}))) return;` where window.confirm was. */
-export function useConfirm(): [(req: ConfirmRequest) => Promise<boolean>, ReactNode] {
-  const [pending, setPending] = useState<{ req: ConfirmRequest; resolve: (ok: boolean) => void } | null>(null);
-  const ask = (req: ConfirmRequest) => new Promise<boolean>((resolve) => setPending({ req, resolve }));
-  const answer = (ok: boolean) => { pending?.resolve(ok); setPending(null); };
-  return [ask, pending ? <ConfirmDialog {...pending.req} onAnswer={answer} /> : null];
-}
-
-const LIST_MAX = 12;
-
-export function ConfirmDialog({ title, body, items, confirmLabel, danger = false, onAnswer }: ConfirmRequest & { onAnswer: (ok: boolean) => void }) {
-  const cancel = useRef<HTMLButtonElement>(null);
-  // the safe answer holds the focus: Enter on a destructive dialog cancels
-  useEffect(() => { cancel.current?.focus(); }, []);
-  const shown = items?.slice(0, LIST_MAX) ?? [];
-  const more = (items?.length ?? 0) - shown.length;
-  return (
-    <Modal title={title} icon={danger ? TriangleAlert : CircleHelp} tone={danger ? "danger" : "brand"} onClose={() => onAnswer(false)} width="max-w-lg">
-      {body && <div className="text-sm">{body}</div>}
-      {shown.length > 0 && (
-        <ul className="mt-2 max-h-56 overflow-y-auto rounded-md border bg-surface-2 px-3 py-2 text-sm ltr tabnum space-y-0.5">
-          {shown.map((s, i) => <li key={i} className="break-words">{s}</li>)}
-          {more > 0 && <li className="text-muted">and {more} more</li>}
-        </ul>
-      )}
-      <div className="modal-actions">
-        <button ref={cancel} type="button" className="btn btn-sm btn-ghost" onClick={() => onAnswer(false)}>Cancel</button>
-        <button type="button" className={`btn btn-sm ${danger ? "btn-danger" : "btn-primary"}`} onClick={() => onAnswer(true)}>{confirmLabel}</button>
-      </div>
-    </Modal>
-  );
-}
-
-// ---- a short form in a dialog, where window.prompt was ----
-
-export interface AskField {
-  name: string;
-  label: string;
-  type: "text" | "number" | "date" | "select";
-  defaultValue?: string;
-  placeholder?: string;
-  hint?: string;
-  required?: boolean;
-  min?: string;
-  max?: string;
-  step?: string;
-  options?: { value: string; label: string }[];
-}
-export interface AskRequest {
-  title: string;
-  body?: ReactNode;
-  fields: AskField[];
-  confirmLabel: string;
-  danger?: boolean;
-  /** The popup's icon and colour, where the form is of one area of the app (ModalTone) — a pen in the brand's otherwise. */
-  icon?: LucideIcon;
-  tone?: ModalTone;
-}
-
-/** `const [ask, dialog] = useAsk()` — render `dialog`, then
- *  `const v = await ask({...}); if (!v) return;` — v holds each field's text
- *  by name. The browser checks the fields (required, min, max) before it
- *  answers; a date field is a date picker, not typed YYYY-MM-DD. */
-export function useAsk(): [(req: AskRequest) => Promise<Record<string, string> | null>, ReactNode] {
-  const [pending, setPending] = useState<{ req: AskRequest; resolve: (v: Record<string, string> | null) => void } | null>(null);
-  const ask = (req: AskRequest) => new Promise<Record<string, string> | null>((resolve) => setPending({ req, resolve }));
-  const answer = (v: Record<string, string> | null) => { pending?.resolve(v); setPending(null); };
-  return [ask, pending ? <AskDialog {...pending.req} onAnswer={answer} /> : null];
-}
-
-function AskDialog({ title, body, fields, confirmLabel, danger = false, icon = PenLine, tone = "brand", onAnswer }: AskRequest & { onAnswer: (v: Record<string, string> | null) => void }) {
-  return (
-    <Modal title={title} icon={danger ? TriangleAlert : icon} tone={danger ? "danger" : tone} onClose={() => onAnswer(null)} width="max-w-md">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const fd = new FormData(e.currentTarget);
-          onAnswer(Object.fromEntries(fields.map((f) => [f.name, String(fd.get(f.name) ?? "").trim()])));
-        }}
-      >
-        {body && <div className="text-sm mb-3">{body}</div>}
-        <div className="space-y-3">
-          {fields.map((f) => (
-            <label key={f.name} className="block">
-              <span className="filter-label block mb-1">{f.label}</span>
-              {f.type === "select" ? (
-                <select name={f.name} defaultValue={f.defaultValue ?? ""} required={f.required} className="ctl w-full">
-                  {(f.options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              ) : (
-                <input
-                  name={f.name} type={f.type} defaultValue={f.defaultValue} placeholder={f.placeholder} required={f.required}
-                  min={f.min} max={f.max} step={f.step}
-                  className={`ctl w-full ${f.type === "number" || f.type === "date" ? "tabnum ltr" : ""}`}
-                />
-              )}
-              {f.hint && <span className="block text-xs text-muted mt-1">{f.hint}</span>}
-            </label>
-          ))}
-        </div>
-        <div className="modal-actions">
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onAnswer(null)}>Cancel</button>
-          <button type="submit" className={`btn btn-sm ${danger ? "btn-danger" : "btn-primary"}`}>{confirmLabel}</button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
+// The confirm and ask dialogs moved to components/dialogs.tsx; kept here for older imports.
+export { ConfirmDialog, useAsk, useConfirm, type AskField, type AskRequest, type ConfirmRequest } from "@/components/dialogs";
 
 // ---- the states besides rows ----
 
 /** Nothing to show: say why, and what to do about it. */
-export function TableEmpty({ title, hint, action, filtered = false }: { title: ReactNode; hint?: ReactNode; action?: ReactNode; filtered?: boolean }) {
+export function TableEmpty({ title, hint, action, filtered = false, onClear, framed = false }: {
+  title: ReactNode; hint?: ReactNode; action?: ReactNode; filtered?: boolean;
+  /** The filters' way out: the one "Clear the filters" button. */
+  onClear?: () => void;
+  /** Alone on the page, not in a table: in a card of its own. */
+  framed?: boolean;
+}) {
   return (
-    <div role="status" className="dt-note">
-      <EmptyState icon={filtered ? SearchX : Inbox} title={title} hint={hint} action={action} />
+    <div role="status" className={`dt-note ${framed ? "bg-surface border rounded-card" : ""}`}>
+      <EmptyState icon={filtered ? SearchX : Inbox} title={title} hint={hint}
+        action={action ?? (onClear && <button type="button" className="btn btn-sm btn-secondary" onClick={onClear}>Clear the filters</button>)} />
       {filtered && <span className="sr-only">Filters are hiding rows.</span>}
     </div>
   );
@@ -462,8 +352,8 @@ export function MoreRows({ limit, noun = "rows" }: { limit: RowLimit<unknown>; n
   if (left <= 0) return null;
   return (
     <div className="more-rows no-print">
-      <span className="text-muted tabnum">{limit.shown.length.toLocaleString("en-US")} of {limit.total.toLocaleString("en-US")} {noun} shown</span>
-      <button type="button" className="btn btn-sm btn-secondary" onClick={limit.more}>Show {Math.min(left, limit.step).toLocaleString("en-US")} more</button>
+      <span className="text-muted tabnum">{formatFigure(limit.shown.length)} of {formatFigure(limit.total)} {noun} shown</span>
+      <button type="button" className="btn btn-sm btn-secondary" onClick={limit.more}>Show {formatFigure(Math.min(left, limit.step))} more</button>
       <button type="button" className="btn btn-sm btn-ghost" onClick={limit.all}>Show all</button>
     </div>
   );

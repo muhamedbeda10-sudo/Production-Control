@@ -1,5 +1,6 @@
 // The factory's fixed facts the engine counts by: stages, lines, parts, the day tracking started, and where each field
 // sits in a plan row (the plan files keep their columns; this is the one place that knows them).
+import { eq, type Cell } from "./values";
 
 export type Line = "TX" | "MB" | "LV";
 export const LINES: readonly Line[] = ["TX", "MB", "LV"];
@@ -16,8 +17,14 @@ export const MB_PRESS: Readonly<Record<string, 1>> = { body: 1, bott: 1 };
 /** Its own recorded stage (Beda 06-12): reported, never moves a plan column. */
 export const SHOT = "Shot Blasting";
 export const STAGE_ORDER = ["Cutting", "Bending", "Welding", ...MB_WSTEPS, SHOT, "Painting", "Delivery"];
+/** Every stage a paper records, in the order the work goes (the one list; Read papers offers these, #347): the plan
+ *  stages, a meter box's Pressing and welding steps, and Shot Blasting. */
+export const RECORD_STAGES = ["Cutting", "Bending", "Pressing", "Welding", ...MB_WSTEPS, SHOT, "Painting", "Delivery"];
 /** The meter-box welding step a stage names ('' when it is none). */
 export const isWStep = (s: unknown): string => MB_WSTEPS.find((w) => String(s).toLowerCase() === w.toLowerCase()) ?? "";
+/** The plan stage a recorded stage moves (the one map, #276): a meter box's Pressing its Bending slot (MB_PRESS), its
+ *  Grinding its Welding (MB_WSTEPS); any other stage itself. */
+export const planStageOf = (s: Cell): Cell => (eq(s, "Pressing") ? "Bending" : isWStep(s) === "Grinding" ? "Welding" : s);
 export const LINE_ORDER = ["TX", "MB", "USS", "PSS"];
 /** Tracking starts Thu 03-12-2026 (Beda 05-12 16:59): the plans carry the opening balance, the records everything since. */
 export const TRACK_START = 46359;

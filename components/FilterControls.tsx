@@ -1,95 +1,47 @@
 "use client";
 
 import { HoverSelect } from "@/components/HoverSelect";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useLineKey } from "@/components/LineContext";
-import { lineKey, type ProductLine } from "@/lib/domain/lines";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Search, X, FilterX, SlidersHorizontal } from "lucide-react";
 import { TableExport, type ExportRows } from "@/components/TableExport";
 import { STAGE_ICON } from "@/components/icons";
 import { CLOSEOUT_PICK_LABEL } from "@/lib/domain/trackerSummary";
 import { LiftedBar } from "@/components/LiftedBar";
+import { usePopover } from "@/components/Popover";
+import { useSearchParams } from "next/navigation";
+import { filterParam, queryWith, type FilterKey } from "@/lib/domain/filterAddress";
+import { formatFigure } from "@/lib/domain/format";
 
 /** Small consistent filter controls used by the filterable tables. */
 
-// tiny store over sessionStorage so filter state survives navigation
-const filterListeners = new Set<() => void>();
-const subscribeFilters = (cb: () => void) => {
-  filterListeners.add(cb);
-  return () => {
-    filterListeners.delete(cb);
-  };
-};
+let pushedThisTask = false;
 
-/** A link may name filters in its address (the Dashboard's: ?month=December 2026, ?q=…). When it names any of
- *  them, the page shows exactly what it names: each named filter takes its value and every other one listed is
- *  cleared, so the rows match the figure the link came from. Done once; the filters leave the address, so a
- *  refresh keeps what the person changed since. */
-export function useFiltersFromAddress(setters: Record<string, (v: string) => void>) {
-  const done = useRef(false);
-  useEffect(() => {
-    if (done.current) return;
-    done.current = true;
-    const url = new URL(window.location.href);
-    if (!Object.keys(setters).some((k) => url.searchParams.has(k))) return;
-    for (const [k, set] of Object.entries(setters)) {
-      set(url.searchParams.get(k) ?? "");
-      url.searchParams.delete(k);
-    }
-    window.history.replaceState(window.history.state, "", url.toString());
-  }, [setters]);
-}
-
-/** useState that survives navigation: the value is mirrored to
- *  sessionStorage, so leaving a page and coming back restores the search /
- *  filters exactly as they were (per browser tab; a new tab starts clean).
- *  useSyncExternalStore keeps hydration safe — the server snapshot is the
- *  default, and the stored value applies right after hydration. */
-export function useSavedFilter(rawKey: string, initial = "") {
-  // each product line keeps its own filters: "CF" or "Cut" means nothing on
-  // the panels, and a value carried to the other line empties the screen with
-  // no control on it to explain why
-  const key = useLineKey(rawKey);
-  const value = useSyncExternalStore(
-    subscribeFilters,
-    () => {
-      try {
-        return sessionStorage.getItem(`flt:${key}`) ?? initial;
-      } catch {
-        return initial;
-      }
-    },
-    () => initial
-  );
+/** A screen's filter, in its address (lib/domain/filterAddress.ts): a link, a bookmark and Back all
+ *  land on what it names, and the screen's RememberLastVisit reopens the tab on it, per line. Search
+ *  typed letter by letter replaces the history entry; any other pick adds one, so Back undoes it. */
+export function useSavedFilter(key: FilterKey, initial = "") {
+  const param = filterParam(key);
+  const value = useSearchParams().get(param) ?? initial;
   const set = useCallback(
     (next: string) => {
-      try {
-        sessionStorage.setItem(`flt:${key}`, next);
-      } catch {}
-      filterListeners.forEach((l) => l());
+      // the address as it is now, not as this render saw it: Reset sets several filters in one go
+      const url = `${window.location.pathname}${queryWith(window.location.search, param, next, initial)}`;
+      // one pick that sets several filters at once (Reset, a line that clears the stage) is one step back
+      if (param !== "q" && !pushedThisTask) {
+        pushedThisTask = true;
+        queueMicrotask(() => { pushedThisTask = false; });
+        window.history.pushState(null, "", url);
+      } else window.history.replaceState(null, "", url);
     },
-    [key]
+    [param, initial]
   );
   return [value, set] as const;
 }
 
-/** The Plan Tracker's saved filters, per line — the search first. */
-const TRACKER_FILTERS: Record<ProductLine, readonly string[]> = {
-  TR: ["tracker.q", "tracker.status", "tracker.month", "tracker.deptStage", "tracker.closeoutCol", "tracker.material"],
-  LV: ["lvtracker.q", "lvtracker.status", "lvtracker.month", "lvtracker.product", "lvtracker.family"],
-};
-
-/** Set the Plan Tracker of `line` to show one order when it is opened next:
- *  every saved filter off and the search on its MO — the closed ones too when
- *  the order is closed. For a link to the tracker from another screen. */
-export function findOnTracker(line: ProductLine, mo: string, closed: boolean) {
-  const [q, status, ...rest] = TRACKER_FILTERS[line];
-  try {
-    sessionStorage.setItem(`flt:${lineKey(line, q)}`, mo);
-    sessionStorage.setItem(`flt:${lineKey(line, status)}`, closed ? "all" : "");
-    for (const k of rest) sessionStorage.setItem(`flt:${lineKey(line, k)}`, "");
-  } catch { /* storage unavailable — the tracker opens unfiltered */ }
-  filterListeners.forEach((l) => l());
+/** An on/off filter in the address ("1" when on). */
+export function useSavedToggle(key: FilterKey) {
+  const [raw, set] = useSavedFilter(key);
+  return [raw === "1", useCallback((on: boolean) => set(on ? "1" : ""), [set])] as const;
 }
 
 /** How long typing has to pause before a `settle` search filters the table. */
@@ -153,7 +105,7 @@ export function SearchBox({
         value={text}
         onChange={(e) => change(e.target.value)}
         onBlur={flush}
-        onKeyDown={(e) => { if (e.key === "Enter") flush(); }}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) flush(); }}
         placeholder={placeholder}
         aria-label={placeholder}
         className={`ctl pl-8 pr-7 w-full ${wide ? "sm:w-80" : "sm:w-60"} [&::-webkit-search-cancel-button]:hidden`}
@@ -309,20 +261,11 @@ export function PhoneFold({ active, children }: { active: boolean; children: Rea
  *  ones in use, and with `withExport` the table's export (the page's FilterBar then has exportHere={false}).
  *  Closes on a click outside it or on Escape. */
 export function MoreFilters({ active, withExport = false, children }: { active: number; withExport?: boolean; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
-  }, [open]);
+  const { open, rootProps, triggerProps } = usePopover();
   return (
     // a phone shows them in its folded "Filters" with the rest (no popover off the screen's edge)
-    <div ref={ref} className="relative max-sm:contents">
-      <button type="button" className="chip-toggle inline-flex items-center gap-1.5 whitespace-nowrap max-sm:hidden" aria-expanded={open} aria-pressed={active > 0} onClick={() => setOpen((v) => !v)}>
+    <div {...rootProps} className="relative max-sm:contents">
+      <button {...triggerProps} className="chip-toggle inline-flex items-center gap-1.5 whitespace-nowrap max-sm:hidden" aria-pressed={active > 0}>
         <SlidersHorizontal size={13} aria-hidden />More filters{active ? ` · ${active}` : ""}
       </button>
       <div role="group" aria-label="More filters" className={`menu-panel max-sm:contents sm:absolute sm:left-0 sm:top-[calc(100%+8px)] sm:z-40 sm:w-[24rem] sm:flex-col sm:items-start sm:gap-3 sm:rounded-xl sm:border sm:bg-surface sm:p-3 sm:text-foreground sm:shadow-xl ${open ? "sm:flex" : "sm:hidden"}`}>
@@ -367,11 +310,11 @@ export function FilterBar({
 }) {
   const countText = (
     <span className="text-xs text-muted tabnum whitespace-nowrap" aria-live="polite">
-      {count === total ? `${total.toLocaleString("en-US")} rows` : <><b className="text-foreground font-semibold">{count.toLocaleString("en-US")}</b> of {total.toLocaleString("en-US")} rows</>}
+      {count === total ? `${formatFigure(total)} rows` : <><b className="text-foreground font-semibold">{formatFigure(count)}</b> of {formatFigure(total)} rows</>}
     </span>
   );
   const reset = showReset && hasActive && (
-    <button type="button" onClick={onReset} className="btn btn-ghost btn-sm text-bad-fg justify-self-start">
+    <button type="button" onClick={onReset} className="btn btn-danger btn-sm justify-self-start">
       <FilterX size={13} />
       Reset filters
     </button>

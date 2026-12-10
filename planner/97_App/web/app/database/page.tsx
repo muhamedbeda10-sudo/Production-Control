@@ -1,14 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CircleCheck, Database, FileClock, FileInput, FileSpreadsheet, FileWarning, HardDrive, Loader2, RefreshCw, ScrollText, Table2, Upload } from "lucide-react";
+import { CircleCheck, Database, FileClock, FileInput, FileWarning, Loader2, RefreshCw, ScrollText, Table2, TriangleAlert } from "lucide-react";
 import { api, type AuditRow, type DbState, type DbSyncResult, type DbTableState } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { stamp } from "@/lib/format";
 import { Badge, type BadgeTone } from "@/components/Badge";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
-import { Modal } from "@/components/Modal";
-import { Alert, Field, Kpi, KpiStrip, Ltr, PageTitle, SectionCard } from "@/components/primitives";
+import { Modal, ModalActions } from "@/components/Modal";
+import { Alert, Button, Field, Kpi, KpiStrip, Ltr, PageTitle, SectionCard } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
 
 // D171: the database and its CSV files meet by themselves (a pulled CSV is taken in, a database edit is written to its
@@ -93,21 +93,17 @@ export default function DatabasePage() {
 
       {st.error ? <ErrorState detail={st.error} onRetry={st.reload} /> : !st.data ? <div className="skel h-24" /> : (
         <KpiStrip label="Database status">
-          <Kpi icon={Table2} label="Tables" value={rows.length} />
-          <Kpi icon={FileSpreadsheet} label="Rows" value={rows.reduce((s, r) => s + (r.rows || 0), 0)} />
-          <Kpi icon={FileWarning} label="Changed on both sides" value={conflicts.length} tone={conflicts.length ? "text-warn-fg" : "text-ok-fg"} sub={conflicts.length ? "Needs your decision" : "None"} />
-          <Kpi icon={Upload} label="Export pending" value={pending.length} />
-          <Kpi icon={HardDrive} label="File" value={<span className="text-sm font-semibold"><Ltr>{st.data.path.split(/[\\/]/).slice(-2).join("\\")}</Ltr></span>} sub={<Ltr>{st.data.path}</Ltr>} />
+          <Kpi label="Tables" value={rows.length} />
+          <Kpi label="Rows" value={rows.reduce((s, r) => s + (r.rows || 0), 0)} />
+          <Kpi label="Changed on both sides" value={conflicts.length} tone={conflicts.length ? "text-warn-fg" : "text-ok-fg"} sub={conflicts.length ? "Needs your decision" : "None"} />
+          <Kpi label="Export pending" value={pending.length} />
+          <Kpi label="File" value={<span className="text-sm font-semibold"><Ltr>{st.data.path.split(/[\\/]/).slice(-2).join("\\")}</Ltr></span>} sub={st.data.path} />
         </KpiStrip>
       )}
 
       {conflicts.length > 0 && (
-        <section className="section-card border-2! border-[color-mix(in_srgb,var(--warn-fg)_45%,transparent)]!" aria-labelledby="conf-h">
-          <header className="sc-head">
-            <h3 id="conf-h" className="sc-title text-warn-fg!">{conflicts.length} table{conflicts.length === 1 ? "" : "s"} changed on both sides</h3>
-            <p className="sc-desc">The CSV file and the database both changed, with different rows. Nothing is done until you pick what to keep for each table.</p>
-          </header>
-          <ul className="sc-body space-y-2">
+        <SectionCard icon={TriangleAlert} title={`${conflicts.length} table${conflicts.length === 1 ? "" : "s"} changed on both sides`} description="The CSV file and the database both changed, with different rows. Nothing is done until you pick what to keep for each table." className="border-2! border-[color-mix(in_srgb,var(--warn-fg)_45%,transparent)]!">
+          <ul className="space-y-2">
             {conflicts.map((c) => (
               <li key={c.table} className="rounded-md border bg-surface px-3 py-2 flex flex-wrap items-center gap-2">
                 <div className="min-w-0 grow basis-[18rem]">
@@ -119,12 +115,12 @@ export default function DatabasePage() {
               </li>
             ))}
           </ul>
-        </section>
+        </SectionCard>
       )}
       {st.data && conflicts.length === 0 && <Alert tone="ok">Nothing needs your decision: the database and its CSV files are kept in step by themselves. {missing.length ? `${missing.length} table(s) have no CSV file.` : ""}</Alert>}
 
       {sync && (
-        <SectionCard icon={CircleCheck} tone={1} title={lastSync ? "Result of this sync" : "Last sync (at app start)"}>
+        <SectionCard icon={CircleCheck} title={lastSync ? "Result of this sync" : "Last sync (at app start)"}>
           <div className="flex flex-wrap gap-2 text-sm">
             <Badge tone="success">In sync <b className="tabnum">{sync.unchanged.length}</b></Badge>
             <Badge tone={sync.imported.length ? "info" : "neutral"}>CSV taken in <b className="tabnum">{sync.imported.length}</b></Badge>
@@ -134,7 +130,7 @@ export default function DatabasePage() {
             <Badge tone={sync.errors.length ? "danger" : "neutral"}>Errors <b className="tabnum">{sync.errors.length}</b></Badge>
           </div>
           {sync.imported.length + sync.exported.length > 0 && (
-            <ul className="mt-3 text-xs grid gap-x-6 gap-y-1 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] max-h-48 overflow-auto" dir="ltr">
+            <ul className="mt-3 text-xs grid gap-x-6 gap-y-1 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] max-h-48 overflow-auto" dir="ltr" tabIndex={0} aria-label="Tables synced">
               {sync.imported.map((i) => <li key={"i" + i.table}><b className="code">{i.table}</b> CSV taken in · +{i.inserted ?? 0} ~{i.updated ?? 0} −{i.deleted ?? 0}</li>)}
               {sync.exported.map((i) => <li key={"e" + i.table}><b className="code">{i.table}</b> CSV written</li>)}
             </ul>
@@ -143,7 +139,7 @@ export default function DatabasePage() {
         </SectionCard>
       )}
 
-      <SectionCard icon={Table2} tone={2} title="Tables" description="Each table: row count and the state of its CSV file" padded={false}>
+      <SectionCard icon={Table2} title="Tables" description="Each table: row count and the state of its CSV file" padded={false}>
         <div className="px-4 pb-4 md:px-5 md:pb-5">
           {st.error ? null : !st.data ? <TableSkeleton rows={8} cols={7} /> : (
             <DataGrid cards rows={rows} columns={cols} rowKey={(r) => r.table} exportName="db_tables" maxHeight="480px" label="Database tables"
@@ -153,10 +149,10 @@ export default function DatabasePage() {
         </div>
       </SectionCard>
 
-      <SectionCard icon={ScrollText} tone={5} title="Change history" description="The last 200 changes. Click a row to see before and after." padded={false}
+      <SectionCard icon={ScrollText} title="Change history" description="The last 200 changes. Click a row to see before and after." padded={false}
         end={
-          <Field label="Table" htmlFor="aud-t" className="flex-row! items-center gap-2!">
-            <select id="aud-t" className="ctl ltr" value={auditTable} onChange={(e) => setAuditTable(e.target.value)}>
+          <Field label="Table" className="flex-row! items-center gap-2!">
+            <select className="ctl ltr" value={auditTable} onChange={(e) => setAuditTable(e.target.value)}>
               <option value="">All</option>
               {rows.map((r) => <option key={r.table} value={r.table}>{r.table}</option>)}
             </select>
@@ -171,16 +167,16 @@ export default function DatabasePage() {
       </SectionCard>
 
       {ask && (
-        <Modal title={ask.keep === "csv" ? "Take the file into the database?" : "Keep database (write the file again)?"} sub={<Ltr>{ask.table.table} · {ask.table.csv_path}</Ltr>} icon={FileWarning} onClose={() => !resolving && setAsk(null)} width="max-w-lg"
-          footer={<>
-            <button type="button" className="btn btn-secondary" onClick={() => setAsk(null)} disabled={resolving}>Cancel</button>
-            <button type="button" className="btn btn-danger" onClick={doResolve} disabled={resolving}>{resolving && <Loader2 size={15} className="animate-spin" aria-hidden />}{ask.keep === "csv" ? "Yes, take the file in" : "Yes, write the file again"}</button>
-          </>}>
+        <Modal title={ask.keep === "csv" ? "Take the file into the database?" : "Keep database (write the file again)?"} sub={<Ltr>{ask.table.table} · {ask.table.csv_path}</Ltr>} icon={FileWarning} busy={resolving} onClose={() => setAsk(null)} width="max-w-lg">
           {ask.keep === "csv" ? (
             <p className="text-sm leading-relaxed">The file <Ltr>{ask.table.csv_path}</Ltr> replaces this table in the database, and every row change is recorded in the change log.{ask.table.db_changes > 0 && <> The <b className="tabnum">{ask.table.db_changes}</b> database edit(s) not yet in the file are replaced, but stay recorded in the change history.</>}</p>
           ) : (
             <p className="text-sm leading-relaxed">The file <Ltr>{ask.table.csv_path}</Ltr> is first copied to <Ltr>98_Backup</Ltr>, then written again from the database. The file&apos;s own changes are removed from it (they stay in the backup copy); the database does not change.</p>
           )}
+          <ModalActions>
+            <Button onClick={() => setAsk(null)} disabled={resolving}>Cancel</Button>
+            <Button variant="danger" busy={resolving} onClick={doResolve}>{ask.keep === "csv" ? "Yes, take the file in" : "Yes, write the file again"}</Button>
+          </ModalActions>
         </Modal>
       )}
       {detail && (

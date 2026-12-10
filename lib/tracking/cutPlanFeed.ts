@@ -12,7 +12,7 @@
 //     split over several MOs: each its units' pieces);
 //   • among the lines that fit, the ones planned on the machine the row was cut on come first, then the earliest day; no
 //     line takes past its pieces (less those carried from a plan it replaced). What fits no line is counted, not guessed.
-import { logLines, partNos, type Cell, type TrackInputs, type TrackOutput } from "./engine";
+import { PMAP_COLS as PM, logLines, partNos, type Cell, type LogPlacement, type TrackInputs, type TrackOutput } from "./engine";
 import type { Item } from "@/lib/domain/constants";
 import { cellKey, cellText } from "./cells";
 import { TX_ITEM } from "./oldTracker";
@@ -25,20 +25,6 @@ const NAME_OF = Object.fromEntries(Object.entries(TX_ITEM).map(([n, i]) => [i, n
 /** "1, 3-5" → [1, 3, 4, 5]; [] when empty; null when not readable: the engine's own reading, so a row the engine
  *  counts nowhere is counted nowhere here either. */
 export const partNumbers = (v: Cell | undefined): number[] | null => partNos(v ?? "");
-
-/** The MOs the engine put a row on, with the units when it says them: "PF01/MO/1 ×6 · PF01/MO/2 ×4",
- *  "PF01/MO/1 · unit not complete yet", "PF01/MO/1 + PF01/MO/2 ×3" (lower case). */
-export function placementsOf(text: Cell | undefined): { mo: string; units: number | null }[] {
-  const out: { mo: string; units: number | null }[] = [];
-  for (const seg of cellText(text).split(" · ")) {
-    const m = /^(\S+(?: \+ \S+)*)(?: ×([\d,]+))?/.exec(seg.trim());
-    if (!m || !/mo/i.test(m[1])) continue;
-    const mos = m[1].split(" + ").map((x) => x.toLowerCase());
-    const units = m[2] ? Number(m[2].replace(/,/g, "")) : null;
-    mos.forEach((mo, i) => out.push({ mo, units: i === mos.length - 1 ? units : null }));
-  }
-  return out;
-}
 
 /** One cutting paper's row as the Machine plan reads it. */
 export interface CutLogRow {
@@ -57,17 +43,21 @@ export interface CutLogRow {
   placed: { mo: string; units: number | null }[];
 }
 
+/** One placement per MO, lower case (a plan row with no MO has none): a cell of several MOs gives its units to the last. */
+const onEachMo = (p: LogPlacement) => p.mos.map((mo, i) => ({ mo: mo.toLowerCase(), units: i === p.mos.length - 1 ? p.units : null }));
+
 /** The Log's valid transformer Cutting rows (the engine marks a valid row ✓ and its line TX). */
 export function cutLogRows(inp: Pick<TrackInputs, "log">, out: TrackOutput): CutLogRow[] {
-  const ij = (out.logIJ ?? []) as Cell[][];
+  const checks = out.result.logChecks;
   const rows: CutLogRow[] = [];
   logLines(inp.log).forEach((r, at) => {
     const item = TX_ITEM[cellKey(r.part)], qty = r.qty, day = r.date;
     if (!item || !/^cutting$/i.test(cellText(r.stage)) || typeof qty !== "number" || qty <= 0 || typeof day !== "number") return;
-    if (!cellText(ij[at]?.[0]).startsWith("✓") || cellText(ij[at]?.[1]) !== "TX") return;
+    const ck = checks[at];
+    if (!ck?.check.startsWith("✓") || ck.line !== "TX") return;
     const parts = partNumbers(r.partsNo);
     if (parts === null) return; // unreadable Parts #: the engine counts it nowhere either
-    rows.push({ at, day, machine: cellText(r.machine), bom: cellText(r.bom), item, parts: parts.length ? parts : null, qty, mo: cellKey(r.mo), placed: placementsOf(ij[at]?.[2]) });
+    rows.push({ at, day, machine: cellText(r.machine), bom: cellText(r.bom), item, parts: parts.length ? parts : null, qty, mo: cellKey(r.mo), placed: ck.placements.flatMap(onEachMo) });
   });
   return rows;
 }
@@ -76,9 +66,9 @@ export function cutLogRows(inp: Pick<TrackInputs, "log">, out: TrackOutput): Cut
 export function partNamesOf(pmap: readonly (readonly Cell[])[]): (bom: string, item: Item, no: number) => string[] {
   const by = new Map<string, string[]>();
   for (const r of pmap) {
-    if (typeof r[3] !== "number") continue;
-    const k = `${cellKey(r[1])}|${cellKey(r[2])}|${r[3]}`;
-    const names = [...cellText(r[4]).split("/"), ...cellText(r[6]).split("/")].map(norm).filter((x) => x.length >= 3);
+    if (typeof r[PM.partNo] !== "number") continue;
+    const k = `${cellKey(r[PM.model])}|${cellKey(r[PM.component])}|${r[PM.partNo]}`;
+    const names = [...cellText(r[PM.name]).split("/"), ...cellText(r[PM.libNames]).split("/")].map(norm).filter((x) => x.length >= 3);
     by.set(k, [...new Set([...(by.get(k) ?? []), ...names])]);
   }
   return (bom, item, no) => by.get(`${bom.toLowerCase()}|${NAME_OF[item]}|${no}`) ?? [];
@@ -96,6 +86,9 @@ export interface CutLine {
   units: number;
   qtyPcs: number;
   carriedPcs: number;
+  /** Day serial before which the line takes no paper (its plan's window start, when lines of several plans are read
+   *  together, ADR 0032); none = the ctx window alone. */
+  from?: number;
 }
 
 export interface LineCutsCtx {
@@ -107,6 +100,8 @@ export interface LineCutsCtx {
   /** The plan's window (day serials, both ends counted); to null = no end. */
   from: number;
   to: number | null;
+  /** A paper that names MOs, none of them on the lines, is left out instead of going to any line of its model. */
+  ownMoOnly?: boolean;
 }
 
 /** Each plan line's pieces cut (by line id) from the papers, and the pieces of the plan's components (its models'
@@ -140,8 +135,9 @@ export function lineCuts(lines: readonly CutLine[], rows: readonly CutLogRow[], 
   for (const r of inWindow) {
     const mos = [...new Set([...r.placed.map((p) => p.mo), ...(r.mo ? [r.mo] : [])])];
     const bom = (r.bom || mos.map(ctx.bomOfMo).find(Boolean) || "").toLowerCase();
-    const fits = bom ? lines.filter((l) => l.item.toUpperCase() === r.item && cellKey(l.model) === bom) : [];
+    const fits = bom ? lines.filter((l) => l.item.toUpperCase() === r.item && cellKey(l.model) === bom && (l.from ?? r.day) <= r.day) : [];
     if (!fits.length) continue; // not a component of this plan's
+    if (ctx.ownMoOnly && mos.length && !fits.some((l) => mos.includes(cellKey(l.mo)))) { unmatched += r.qty; continue; }
     const code = ctx.planCodeOf(r.machine);
     // the lines of the MOs a row is for, when the plan has that order's component; else every line of the model
     const linesOf = (of: readonly string[]) => { const own = fits.filter((l) => of.includes(cellKey(l.mo))); return own.length ? own : fits; };

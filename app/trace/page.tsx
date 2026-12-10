@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { Search, SearchX } from "lucide-react";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
@@ -6,16 +7,19 @@ import { TraceMoMaterial } from "@/components/TraceMaterial";
 import { getMoMaterial } from "@/lib/server/moMaterial";
 import { MO_MATERIAL_ITEMS } from "@/lib/domain/moMaterial";
 import { getTrace } from "@/lib/server/trace";
+import { bomHasPartsMap } from "@/lib/server/partsMap";
 import { getActiveLine, withLine } from "@/lib/server/line";
 import { prisma } from "@/lib/db";
 import { engineOrders } from "@/lib/server/tracking";
-import { lineParam, type ProductLine } from "@/lib/domain/lines";
+import { LINE_UNIT, LINE_WORD, PRODUCT_LINES, isBoxLine, lineParam, type ProductLine } from "@/lib/domain/lines";
 import { getLvTrace } from "@/lib/server/lvTrace";
 import { LvTraceView } from "@/components/LvTraceView";
 import { PageHeader } from "@/components/ui";
 import { TraceSearch } from "@/components/TraceSearch";
 import { TraceView } from "@/components/TraceView";
 import { traceHref, trackerHref } from "@/lib/domain/links";
+import { TableSkeleton } from "@/components/TableSkeleton";
+import { timed } from "@/lib/server/timing";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +38,11 @@ export default async function TracePage({
   // an order's own line — an MO belongs to one, so a trace of it opens on the
   // right side from any screen; else the line the link named (a code, or an MO
   // only in the log); else the line on screen
-  const line: ProductLine = (mo ? (await engineOrders().catch(() => [])).find((o) => o.mo.toUpperCase() === mo.toUpperCase())?.line ?? lineParam((await prisma.masterOrder.findUnique({ where: { mo }, select: { line: true } }))?.line) : null)
+  // (the plans and the registry read side by side, #291)
+  const [orders, master] = mo
+    ? await Promise.all([engineOrders().catch(() => []), prisma.masterOrder.findUnique({ where: { mo }, select: { line: true } }).catch(() => null)])
+    : [[], null];
+  const line: ProductLine = (mo ? orders.find((o) => o.mo.toUpperCase() === mo.toUpperCase())?.line ?? lineParam(master?.line) : null)
     ?? lineParam(sp.line)
     ?? await getActiveLine();
   // which tracker view the visitor came from — `plan` alone can't say, and the
@@ -60,31 +68,35 @@ export default async function TracePage({
   // open the MATERIAL tab; the panels consume as their BOM says and keep none
   const me = await getCurrentUser();
   const seesMaterial = canSeePath(hiddenTabsOf(me), "/material");
-  const materialOf = async (members: readonly { mo: string }[], code: string, scope: "mo" | "bom", key: string) => {
+  // streamed (#291): the trace shows while the material loads, a skeleton in its tab until then
+  const materialOf = (members: readonly { mo: string }[], code: string, scope: "mo" | "bom", key: string) => {
     if (!seesMaterial) return null;
     const orderMos = scope === "mo" ? [key] : members.map((o) => o.mo);
-    // the figures per order: each part's BOM, what is set and what was closed
-    const view = await getMoMaterial(orderMos, MO_MATERIAL_ITEMS);
-    return <TraceMoMaterial view={view} mos={orderMos} label={scope === "mo" ? key : code} />;
+    return (
+      <Suspense fallback={<TableSkeleton rows={4} />}>
+        <OrderMaterial mos={orderMos} label={scope === "mo" ? key : code} />
+      </Suspense>
+    );
   };
 
   // a panel's trace is its own shape: orders on the chain and the rows that
   // moved them, not six components in a pipeline
-  if (line === "LV") {
-    const lt = await withLine("LV", () => getLvTrace({ mo, bom }));
+  if (isBoxLine(line)) {
+    const lt = await timed("trace", () => withLine(line, () => getLvTrace({ mo, bom }, line)));
+    const what = LINE_UNIT[line];
     if (!lt.exists) {
       return (
         <div className="space-y-6">
-          <PageHeader title={`Trace — ${lt.key}`} sub="No LV panel order or log row carries this code.">
-            <Link href={trackerHref(0, undefined, "LV")} className="text-brand-ink text-sm font-semibold">→ Back to tracker</Link>
+          <PageHeader title={`Trace — ${lt.key}`} sub={`No ${what} order or log row carries this code.`}>
+            <Link href={trackerHref(0, undefined, line)} className="text-brand-ink text-sm font-semibold">→ Back to tracker</Link>
           </PageHeader>
           <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
             <SearchX size={36} className="text-muted" aria-hidden />
             <p className="text-sm text-muted">
-              Nothing found for <b>{lt.key}</b> on the panels — try another code or order, or{" "}
-              <Link href={traceHref({ [lt.scope]: lt.key, line: "TR" })} className="text-brand-ink font-semibold hover:underline">look for it on the transformers</Link>.
+              Nothing found for <b>{lt.key}</b> on the {LINE_WORD[line]} — try another code or order, or look for it on{" "}
+              <OtherLines scope={lt.scope} name={lt.key} line={line} />.
             </p>
-            <TraceSearch initial={lt.key} initialMode={lt.scope} line="LV" />
+            <TraceSearch initial={lt.key} initialMode={lt.scope} line={line} />
           </div>
         </div>
       );
@@ -94,7 +106,7 @@ export default async function TracePage({
 
   // the order's rows on the Close-out log, for whoever sees the Close-out log
   const seesCloseout = canSeePath(hiddenTabsOf(me), "/closeout");
-  const t = await withLine("TR", () => getTrace({ mo, bom }, { closeout: seesCloseout }));
+  const t = await timed("trace", () => withLine("TR", () => getTrace({ mo, bom }, { closeout: seesCloseout })));
 
   if (!t.exists) {
     return (
@@ -105,8 +117,8 @@ export default async function TracePage({
         <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
           <SearchX size={36} className="text-muted" aria-hidden />
           <p className="text-sm text-muted">
-            Nothing found for <b>{t.key}</b> — try another code or order, or{" "}
-            <Link href={traceHref({ [t.scope]: t.key, line: "LV" })} className="text-brand-ink font-semibold hover:underline">look for it on the panels</Link>.
+            Nothing found for <b>{t.key}</b> — try another code or order, or look for it on{" "}
+            <OtherLines scope={t.scope} name={t.key} line="TR" />.
           </p>
           <TraceSearch initial={t.key} initialMode={t.scope} line="TR" />
         </div>
@@ -114,5 +126,29 @@ export default async function TracePage({
     );
   }
 
-  return <TraceView t={t} planNo={planNo} view={view} closeout={seesCloseout} material={await materialOf(t.members, t.bom, t.scope, t.key)} />;
+  // a transformer BOM with no parts map (#268): its Parts # papers make no units; the panels' and boxes' papers use
+  // their line's form legend
+  const noPartsMap = !!t.bom && (await bomHasPartsMap(t.bom).catch(() => null)) === false;
+  return <TraceView t={t} planNo={planNo} view={view} closeout={seesCloseout} noPartsMap={noPartsMap} material={materialOf(t.members, t.bom, t.scope, t.key)} />;
+}
+
+/** A transformer order's material: the figures per order (each part's BOM, what is set and what was closed). */
+async function OrderMaterial({ mos, label }: { mos: string[]; label: string }) {
+  const view = await timed("material", () => getMoMaterial(mos, MO_MATERIAL_ITEMS));
+  return <TraceMoMaterial view={view} mos={mos} label={label} />;
+}
+
+/** "the panels or the meter boxes": links to the same search on the other two lines. */
+function OtherLines({ scope, name, line }: { scope: "mo" | "bom"; name: string; line: ProductLine }) {
+  const others = PRODUCT_LINES.filter((l) => l !== line);
+  return (
+    <>
+      {others.map((l, i) => (
+        <span key={l}>
+          {i > 0 && " or "}
+          <Link href={traceHref({ [scope]: name, line: l })} className="text-brand-ink font-semibold hover:underline">the {LINE_WORD[l]}</Link>
+        </span>
+      ))}
+    </>
+  );
 }

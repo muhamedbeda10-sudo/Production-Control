@@ -125,3 +125,24 @@ describe("auditLine — the order a row is about", () => {
     expect(auditLine(row({ table: "CloseoutNote", subject: "12", after: { entryId: 12, text: "late" } })).order).toBeNull();
   });
 });
+
+describe("auditLine — #289: reason, line and the tables logged since", () => {
+  const base: AuditRow = { id: 1, atISO: "2026-12-14T08:00:00.000Z", table: "Worker", rowId: "4", action: "update", actorName: "Mona", via: null, subject: "Ali", changed: ["usualShift"], before: { usualShift: "S9" }, after: { usualShift: "S11" } };
+  it("reads the reason and the line off the row, and names the change in words", () => {
+    expect(auditLine({ ...base, reason: "Moved to nights", line: "LV" })).toMatchObject({
+      who: "Mona", kind: "Worker", what: "Changed the worker Ali", reason: "Moved to nights", line: "LV",
+      changes: [{ label: "Usual shift", from: "Day", to: "Night" }],
+    });
+    expect(auditLine(base)).toMatchObject({ reason: "", line: null });
+    expect(auditLine({ ...base, line: "XX" }).line).toBeNull();
+  });
+  it("keeps an acronym in a sentence", () => {
+    expect(auditLine({ ...base, table: "AiSettings", subject: null, changed: ["maxCalls"], before: { maxCalls: 14 }, after: { maxCalls: 9 } }).what).toBe("Changed the AI settings");
+    expect(auditLine({ ...base, table: "AiAccess", action: "insert", subject: "sam@x.test", changed: [], before: null, after: { enabled: true } }).what).toBe("Added the AI allowance sam@x.test");
+  });
+  it("an older recorded row kept its reason inside after; a newer one in the column", () => {
+    const tr = { ...base, table: "TrackRow", subject: "SF01/MO/1", changed: ["voided"], before: { cells: [] }, after: { cells: [], voided: true, reason: "twice" } };
+    expect(auditLine(tr).reason).toBe("twice");
+    expect(auditLine({ ...tr, after: { cells: [], voided: true }, reason: "dup" }).reason).toBe("dup");
+  });
+});

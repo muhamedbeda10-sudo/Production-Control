@@ -1,0 +1,25 @@
+{
+  "hand-made-pill": {},
+  "hand-made-seg": {},
+  "hand-made-tick": {
+    "app/admin/plant/PlantManager.tsx": 1,
+    "app/admin/users/UsersManager.tsx": 1,
+    "components/AiAdmin.tsx": 1,
+    "components/AiChatList.tsx": 1,
+    "components/ColumnOrder.tsx": 1,
+    "components/FlagsAdmin.tsx": 1,
+    "components/NoProductionTicks.tsx": 1,
+    "components/SheetHead.tsx": 2
+  },
+  "hex-in-code": {},
+  "hex-in-css": {
+    "app/globals.css": 55
+  },
+  "native-confirm": {},
+  "native-date-input": {},
+  "native-select": {},
+  "palette-class": {},
+  "role-dialog": {},
+  "text-px": {},
+  "unframed-table": {}
+}

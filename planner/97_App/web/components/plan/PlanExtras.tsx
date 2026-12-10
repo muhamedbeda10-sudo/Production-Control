@@ -6,9 +6,9 @@ import { api, type BacklogConflict, type BalanceTrimmed, type NestMethod, type N
 import { NEST_METHODS } from "@/components/planner/Methods";
 import { useApi } from "@/lib/useApi";
 import { Badge } from "@/components/Badge";
-import { Ltr } from "@/components/primitives";
+import { Button, Ltr, SectionCard } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
-import { Modal } from "@/components/Modal";
+import { Modal, ModalActions } from "@/components/Modal";
 
 // Two pieces of the Beda 03-12 two-step flow on the plan page: "Generate nesting" for a plan built without it, and
 // the backlog conflicts the engine found (the workbook and the backlog give different units) for Beda to choose.
@@ -32,7 +32,7 @@ export function GenerateNesting({ path, nestVals, nestMethod, label = "Generate 
   const [picked, setPicked] = useState<string[]>([]);          // [] = every day of the plan
   const [own, setOwn] = useState<NestMethod>(pv.data?.method ?? "repeat_fill");
   if (!nest.data || nest.data.available) return null;
-  if (started) return <span className="pill pill-info" role="status"><Loader2 size={12} className="animate-spin" aria-hidden />Nesting {started}</span>;
+  if (started) return <span role="status"><Badge tone="info" icon={<Loader2 size={12} className="animate-spin" />}>Nesting {started}</Badge></span>;
   const days = pv.data?.days ?? [];
   const method = nestMethod ?? own;
   const toggle = (d: string) => setPicked((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d].sort()));
@@ -84,9 +84,9 @@ export function AcceptPlan({ path, releaseOk, cutsHere = true, onAccepted }: {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   if (act.data?.accepted) {
-    const pill = act.data.entered ? { tone: "pill-ok", Icon: BadgeCheck, short: "cuts in", cuts: "actual cuts entered" }
-      : { tone: "pill-warn", Icon: Hourglass, short: "cuts due", cuts: cutsHere ? "actual cuts to enter" : "actual cuts not recorded yet" };
-    return <span className={`pill ${pill.tone}`} role="status" title={`Accepted · ${pill.cuts}`}><pill.Icon size={12} aria-hidden />Accepted · {pill.short}</span>;
+    const state = act.data.entered ? { tone: "success" as const, Icon: BadgeCheck, short: "cuts in", cuts: "actual cuts entered" }
+      : { tone: "warning" as const, Icon: Hourglass, short: "cuts due", cuts: cutsHere ? "actual cuts to enter" : "actual cuts not recorded yet" };
+    return <span role="status"><Badge tone={state.tone} icon={<state.Icon size={12} />} title={`Accepted · ${state.cuts}`}>Accepted · {state.short}</Badge></span>;
   }
   if (!releaseOk || !nest.data?.available) return null;
   const go = async () => {
@@ -105,13 +105,7 @@ export function AcceptPlan({ path, releaseOk, cutsHere = true, onAccepted }: {
         <BadgeCheck size={15} className="text-ok-fg" aria-hidden />Accept plan
       </button>
       {open && (
-        <Modal title="Accept this plan?" icon={BadgeCheck} width="max-w-md" onClose={() => !busy && setOpen(false)}
-          footer={<>
-            <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
-            <button type="button" className="btn btn-primary" onClick={go} disabled={busy}>
-              {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <BadgeCheck size={15} aria-hidden />}Accept
-            </button>
-          </>}>
+        <Modal title="Accept this plan?" icon={BadgeCheck} width="max-w-md" busy={busy} onClose={() => setOpen(false)}>
           <div className="space-y-2 text-sm">
             <p>This plan becomes the one being cut. Its units are recorded as open.</p>
             {cutsHere
@@ -119,6 +113,10 @@ export function AcceptPlan({ path, releaseOk, cutsHere = true, onAccepted }: {
               : <p>The <b>actual cuts</b> are recorded on the machines in Production Control and arrive here by themselves: what was not cut becomes <b>backlog</b>, and the next plan cuts it first.</p>}
             <p className="text-muted">Recorded in the change history. A plan is accepted once.</p>
           </div>
+          <ModalActions>
+            <Button onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
+            <Button variant="primary" icon={<BadgeCheck size={15} aria-hidden />} busy={busy} onClick={go}>Accept</Button>
+          </ModalActions>
         </Modal>
       )}
     </>
@@ -131,12 +129,7 @@ export function BalanceTrimmedTable({ path }: { path: string }) {
   const t = useApi(`blt:${path}`, () => api.balanceTrimmed(path));
   if (t.error || !t.data || t.data.length === 0) return null;
   return (
-    <section className="section-card" aria-labelledby="blt-h">
-      <header className="sc-head">
-        <h2 id="blt-h" className="sc-title"><Info size={13} className="inline -mt-0.5 me-1" aria-hidden />Balances cut down · {t.data.length}</h2>
-        <p className="sc-desc">The weekly workbook&apos;s balance was larger than the units still open (cut after the workbook was issued). The build planned the smaller.</p>
-      </header>
-      <div className="sc-body">
+    <SectionCard icon={Info} title={`Balances cut down · ${t.data.length}`} description="The weekly workbook's balance was larger than the units still open (cut after the workbook was issued). The build planned the smaller.">
         <div className="dt" dir="ltr" data-dense style={{ maxHeight: "300px" }}>
           <table aria-label="Balances cut down">
             <thead>
@@ -161,8 +154,7 @@ export function BalanceTrimmedTable({ path }: { path: string }) {
             </tbody>
           </table>
         </div>
-      </div>
-    </section>
+    </SectionCard>
   );
 }
 
@@ -188,12 +180,7 @@ export function BacklogConflicts({ path }: { path: string }) {
   };
 
   return (
-    <section className="section-card border-2! border-[color-mix(in_srgb,var(--warn-fg)_45%,transparent)]!" aria-labelledby="blc-h">
-      <header className="sc-head">
-        <h2 id="blc-h" className="sc-title text-warn-fg!"><GitCompareArrows size={13} className="inline -mt-0.5 me-1" aria-hidden />Backlog conflicts · {open} to decide</h2>
-        <p className="sc-desc">The weekly workbook and the backlog give different units. The build used the workbook value; choose which one is right.</p>
-      </header>
-      <div className="sc-body">
+    <SectionCard icon={GitCompareArrows} title={`Backlog conflicts · ${open} to decide`} description="The weekly workbook and the backlog give different units. The build used the workbook value; choose which one is right." className="border-2! border-[color-mix(in_srgb,var(--warn-fg)_45%,transparent)]!">
         <div className="dt" dir="ltr" data-dense style={{ maxHeight: "360px" }}>
           <table aria-label="Backlog conflicts">
             <thead>
@@ -232,7 +219,6 @@ export function BacklogConflicts({ path }: { path: string }) {
             </tbody>
           </table>
         </div>
-      </div>
-    </section>
+    </SectionCard>
   );
 }

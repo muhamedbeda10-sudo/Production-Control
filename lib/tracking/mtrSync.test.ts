@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Cell } from "./engine";
-import { serialOf } from "./days";
+import { serialOf } from "@/lib/domain/dates";
 import { LIST_MAX, MAX_ROWS, MTR_HEADER, MtrSyncRefused, isoTimeOf, mtrDates, mtrFromBody, mtrFromSheet, mtrKeyOf, mtrPlan, mtrReadAtOf, mtrRefusal, textDay, type MtrRead, type MtrStored } from "./mtrSync";
 
 // The hourly MTR sync's pure part: the MTR sheet's rows → the engine's 'mtr' rows (the planning sheet's reading), the
@@ -305,7 +305,7 @@ const bag = (rows: readonly Cell[][]) => rows.map((r) => JSON.stringify(r)).sort
 const nothing = (p: ReturnType<typeof mtrPlan>) => ({ update: p.update, revive: p.revive, gone: p.gone, insert: p.insert });
 const NONE = { update: [], revive: [], gone: [], insert: [] };
 
-describe("what a run does to the stored rows", () => {
+describe("ADR 0008: what a run does to the stored rows", () => {
   const a = line(46364, 5, "M-1"), b = line(46364, 5, "M-2"), c = line(46365, 3, "M-3");
   const K1 = "M-1 | S01408-1 | 12006E18M15 | Tank | FB-022";
 
@@ -455,7 +455,7 @@ describe("what a run does to the stored rows", () => {
 });
 
 // Codex's re-review 10-12 (#1, #4): rows kept but still counted made the engine's total drift from the sheet's
-describe("the rows counted are always the sheet's", () => {
+describe("ADR 0008: the rows counted are always the sheet's", () => {
   const others = Array.from({ length: 98 }, (_, i) => line(46300 + i, 1, `O-${i}`));
   const run = (key: Cell[][], sheet: Cell[][]) => {
     const stored = held([...others.slice(0, 50), ...key, ...others.slice(50)]);

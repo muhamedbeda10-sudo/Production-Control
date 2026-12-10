@@ -1,4 +1,6 @@
 import pandas as pd, json, math, os, re, collections
+import machines as MC
+MS=MC.from_env()          # #256: the machines active in Plant setup (machines.json for the release check)
 P=pd.read_pickle('../P.pkl'); A=pd.read_pickle('../A.pkl'); B=pd.read_pickle('../B.pkl')
 MADE=list(json.load(open('sched.json')))      # the days this build makes
 # D184 (Beda 04-12: a day of a build is that day of the week plan): when the build makes only some days, make_demand also writes
@@ -252,6 +254,7 @@ for day,rows in S.items():
         for _,r in pr.iterrows():
             if r.set_group=='FF' and (hasrod or r.kind!='Rod/Pipe'): continue
             mach='Saw' if (r.machine=='Saw / manual' or r.kind in('Rod','Rod/Pipe','Pipe')) else 'Hegstar'
+            if r.machine!='Saw / manual': mach=MC.pick(mach,MS)   # #256: the other one when it is off
             q=r.qty_per_unit; qi=int(math.ceil(q-1e-9)) if r.set_group=='FF' else int(round(q))
             sz_=str(r.size_text if r.size_text==r.size_text else r.part).strip()
             plines.append(dict(day=day,machine=mach,model=m,so=u['so'],mo=u['mo'],assy=g,part=str(r.part).strip(),size=sz_,units=n,qty=qi*n,conf=r.confidence,
@@ -292,23 +295,25 @@ for x in CA_IN:
     if left>0: flags.append(('cut ahead','',x['model'],x['assy'],x['part'],f'{left} pcs cut ahead not in this plan (D076)'))
 if CA: L=L[L.qty>0].reset_index(drop=True)
 json.dump(CA,open('cut_ahead_applied.json','w',newline='\n'),indent=1,default=str)
-# ---- Bodor assignment: nest group = (model, thk) per day, not split; LPT by minutes, prefer machine already on that thk
+# ---- Bodor assignment: nest group = (model, thk) per day, not split; LPT by minutes, prefer machine already on that thk.
+# Only the Bodors active in Plant setup (#256, machines.py); one active Bodor takes every group
+BOD=MC.lasers(MS)
 L['std']=L.apply(lambda r: r.sheets*(SH[r['size']][0]*SH[r['size']][1])/(1220*2440),axis=1)
 L['min']=L.apply(lambda r: r['std']*mins(r.thk),axis=1)
 L['machine']=''
 load={}
 for day,dl in L.groupby('day',sort=False):
     grp=dl.groupby(['model','thk'])['min'].sum().sort_values(ascending=False)
-    ld={'Bodor 1':0.0,'Bodor 2':0.0}; th={'Bodor 1':set(),'Bodor 2':set()}
+    ld={k:0.0 for k in BOD}; th={k:set() for k in BOD}
     for (m,t),mn in grp.items():
-        a,b=sorted(ld,key=lambda k:ld[k])
+        o=sorted(ld,key=lambda k:ld[k]); a,b=o[0],o[-1]
         pick=a
         if t in th[b] and t not in th[a] and ld[b]+mn-ld[a] < 120: pick=b
         ld[pick]+=mn; th[pick].add(t)
         L.loc[(L.day==day)&(L.model==m)&(L.thk==t),'machine']=pick
     # improve balance: move or swap whole (model, thk) nest groups between the 2 Bodors while the max load drops
     asg={k:L.loc[(L.day==day)&(L.model==k[0])&(L.thk==k[1]),'machine'].iloc[0] for k in grp.index}
-    for _ in range(200):
+    for _ in range(200 if len(BOD)>1 else 0):
         a_,b_=sorted(ld,key=lambda k:-ld[k]); best=None; cur=ld[a_]
         for k1,v1 in grp.items():
             if asg[k1]!=a_: continue

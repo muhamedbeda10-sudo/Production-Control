@@ -7,6 +7,7 @@ import { useAction } from "@/components/CloseoutAction";
 import { formatDateTime } from "@/lib/domain/format";
 import type { CloseoutEntryView, CloseoutNoteView } from "@/lib/domain/closeout";
 import { addCloseoutNote, deleteCloseoutNote, updateCloseoutNote } from "@/app/closeout/actions";
+import { Badge } from "@/components/Badge";
 
 // ---- Notes: a list per row, newest first — click one to rewrite it, click
 // the line under them to add one; each deletable ----
@@ -22,13 +23,13 @@ function NoteField({ value, onChange, onSubmit, onCancel, disabled, placeholder,
 }) {
   return (
     <div className="flex items-center gap-1 no-print">
-      <input
+      <input type="text"
         autoFocus
         value={value}
         disabled={disabled}
         onChange={(ev) => onChange(ev.target.value)}
         onKeyDown={(ev) => {
-          if (ev.key === "Enter") { ev.preventDefault(); onSubmit(); }
+          if (ev.key === "Enter" && !ev.nativeEvent.isComposing) { ev.preventDefault(); onSubmit(); }
           else if (ev.key === "Escape") { ev.preventDefault(); onCancel(); }
         }}
         placeholder={placeholder}
@@ -50,11 +51,11 @@ function NoteField({ value, onChange, onSubmit, onCancel, disabled, placeholder,
 /** What became of the last save of a note: "Saving…", a short "Saved" that
  *  fades, or the error, which stays — read out either way (UI-10, UI-11). */
 function NoteStatus({ pending, msg }: { pending: boolean; msg: { ok: boolean; text: string } | null }) {
-  if (pending) return <span role="status" className="text-[11px] text-muted no-print">Saving…</span>;
+  if (pending) return <span role="status" className="text-label text-muted no-print">Saving…</span>;
   if (!msg) return null;
   return msg.ok
-    ? <span role="status" className="note-saved inline-flex items-center gap-0.5 text-[11px] font-semibold text-ok-fg no-print"><Check size={11} aria-hidden />{msg.text}</span>
-    : <span role="alert" className="text-[11px] text-bad-fg">{msg.text}</span>;
+    ? <span role="status" className="note-saved inline-flex items-center gap-0.5 text-label font-semibold text-ok-fg no-print"><Check size={11} aria-hidden />{msg.text}</span>
+    : <span role="alert" className="text-label text-bad-fg">{msg.text}</span>;
 }
 
 /** Rewriting one note in place: the pencil opens the field with the text as
@@ -112,7 +113,7 @@ function AddNoteLine({ onClick }: { onClick: () => void }) {
 
 /** A note's material pill: the code the ERP's message names short. */
 function NotePills({ n }: { n: CloseoutNoteView }) {
-  return n.blockedItem ? <span className="pill pill-bad ltr me-1" title="Noted short on the ERP">{n.blockedItem}</span> : null;
+  return n.blockedItem ? <Badge tone="danger" className="ltr me-1" title="Noted short on the ERP">{n.blockedItem}</Badge> : null;
 }
 
 function Note({ n, canEdit }: { n: CloseoutNoteView; canEdit: boolean }) {
@@ -128,17 +129,17 @@ function Note({ n, canEdit }: { n: CloseoutNoteView; canEdit: boolean }) {
             <span className="whitespace-pre-wrap break-words" dir="auto">{n.text}</span>
           </NoteText>
         )}
-        <div className="text-[11px] text-muted">
+        <div className="text-label text-muted">
           <span className="tabnum ltr" suppressHydrationWarning>{stamp(n.atISO)}</span>
           {n.by && <span> · {n.by}</span>}
         </div>
         {edit.status}
-        {del.msg?.ok === false && <span role="alert" className="text-[11px] text-bad-fg">{del.msg.text}</span>}
+        {del.msg?.ok === false && <span role="alert" className="text-label text-bad-fg">{del.msg.text}</span>}
       </div>
       {canEdit && !edit.editing && (
         <button
           type="button"
-          className="btn btn-sm btn-ghost text-bad-fg shrink-0 opacity-40 group-hover:opacity-100 no-print"
+          className="btn btn-sm btn-danger shrink-0 opacity-40 group-hover:opacity-100 no-print"
           title="Delete this note"
           aria-label="Delete this note"
           disabled={del.pending}
@@ -199,14 +200,14 @@ export function NotesCell({ e, canEdit }: { e: CloseoutEntryView; canEdit: boole
         <NoteText className="line-clamp-2 break-words" title={`${latest.text}\n— ${stamp(latest.atISO)}${latest.by ? ` · ${latest.by}` : ""}`} canEdit={canEdit} onClick={edit.start}>
           <NotePills n={latest} />
           <span dir="auto">{latest.text}</span>
-          <span className="text-[11px] text-muted"> · <span className="tabnum ltr" suppressHydrationWarning>{stamp(latest.atISO)}</span>{latest.by && ` · ${latest.by}`}</span>
+          <span className="text-label text-muted"> · <span className="tabnum ltr" suppressHydrationWarning>{stamp(latest.atISO)}</span>{latest.by && ` · ${latest.by}`}</span>
         </NoteText>
       ) : (
         !canEdit && <span className="text-muted">—</span>
       )}
       {!expanded && edit.status}
       {e.notes.length > 0 && (earlier > 0 || expanded) && (
-        <button type="button" className="self-start text-[11px] font-semibold text-brand-ink hover:underline no-print" onClick={() => { edit.cancel(); setExpanded((v) => !v); }} aria-expanded={expanded}>
+        <button type="button" className="self-start text-label font-semibold text-brand-ink hover:underline no-print" onClick={() => { edit.cancel(); setExpanded((v) => !v); }} aria-expanded={expanded}>
           {expanded ? "Show the newest only" : `+${earlier} earlier`}
         </button>
       )}

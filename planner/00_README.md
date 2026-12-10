@@ -1,10 +1,10 @@
 # ATC Steel Fabrication: Planning Library
 
-This is Claude's permanent library for production planning in the Steel Fabrication department at ATC. It holds the concept, the rules and the reference data. Plans are built from it, and later the software/app will be built on top of it.
+This is Claude's permanent library for production planning in the Steel Fabrication department at ATC. It holds the concept, the rules and the reference data. Plans are built from it by the planning app (`97_App`, on the server inside Production-Control).
 
 - Owner: Beda (production planning).
 - Current phase: CUTTING, transformers first. LV, meter box and the other sections come later and follow the same pattern.
-- Last update: 2026-12-01.
+- Last update: 2026-12-10 (folder map and paths after the move into Production-Control).
 
 ---
 
@@ -17,7 +17,7 @@ LIBRARY  ->  TRIAL PLAN  ->  WORKSHOP TEST  ->  BEDA'S CORRECTIONS  ->  UPDATE L
 1. Every plan is built from this library and these rules only. Nothing is typed into a plan by hand. (D190: in the Manual plan method Beda chooses the days of the units; the engine still checks every rule and builds the plan from the library.)
 2. Beda tests the plan in the workshop and comes back with corrections.
 3. Each correction becomes a change in the library: the data, a rule, or both.
-4. Every change is logged in `01_Decisions_Log.csv`.
+4. A change that sets a lasting rule gets an ADR in the repo's `docs/adr/`; the work itself is a GitHub issue.
 5. Every new file Beda sends (daily reports, plans, drawings, trackers) is examined and used to add to or correct the library. Each one is logged in `80_Data_Log/data_sources_log.csv`.
 
 ---
@@ -54,7 +54,7 @@ In a plan, every sheet goes to a NAMED BOM part (D020). There is no "Rest of nes
 
 ## 2b. Release checklist (Beda 2026-12-01, v2 after independent review)
 
-No plan is sent until `99_Scripts/tx/release_check2.py` passes (run everything with `run_all.sh`) all 12 items AND the coordinator's independent review passes. The result is written in the reply that delivers the plan. A "marked" or estimated row does NOT pass.
+No plan is sent until `97_App/engine/plan_build/plan/release_check2.py` passes (every build runs it) all 12 items AND the coordinator's independent review passes. The result is written in the reply that delivers the plan. A "marked" or estimated row does NOT pass.
 
 1. Every row is a part named from the BOM. No "Rest", "Other", "unlisted", "not shown on drawing", duplicate rows or raw/typo names.
 2. Every row has sheets > 0 (profiles/fins: qty > 0). No "-" and no blank.
@@ -116,7 +116,6 @@ Nesting and pull-ahead (Beda 2026-12-01/02, D032-D048):
 | Folder / file | What it holds | Key |
 |---|---|---|
 | `00_README.md` | This file: concept, rules, cycle, conventions | - |
-| `01_Decisions_Log.csv` | Every decision Beda made, with its date | decision_id |
 | `02_Machines/machines.csv` | Machines, type, products, hours, rates and their source | machine_id |
 | `02_Machines/sheet_cut_times.csv` | Bodor speed and minutes per sheet by thickness | thk_mm |
 | `02_Machines/fin_capacity.csv` | Fin machine units/day by kVA band (D030) | band_id |
@@ -130,7 +129,7 @@ Nesting and pull-ahead (Beda 2026-12-01/02, D032-D048):
 | `10_TX_Library/tx_shared_components.csv` | Designs used by 2+ BOMs and their part-list status | design_code |
 | `10_TX_Library/tx_sheet_standards.csv` | Standard sheets/unit per model x group x material x thickness x size | std_id |
 | `10_TX_Library/tx_fin_coils.csv` | Fin coil thickness + width per model, check vs drawing fin size, fin capacity band | model_id |
-| `10_TX_Library/nesting/index/` | Permanent index of the operators' Bodor nests (D057): tx_nest_files / tx_nests / tx_nest_parts + alias overrides; built by `99_Scripts/tx/nest_index/nest_index.py`, incremental | README_nest_index.md |
+| `10_TX_Library/nesting/index/` | Permanent index of the operators' Bodor nests (D057): tx_nest_files / tx_nests / tx_nest_parts + alias overrides; built once from the operators' nests (the builder script is no longer in the repo) | README_nest_index.md |
 | `10_TX_Library/nesting/` | Co-nest groups, utilization, true part areas + outlines (786 parts), real layouts, expected-sheets rule (`tx_nest_rules.csv`), operator pattern library (`patterns/`, D169) | see tx_nest_rules.csv |
 | `10_TX_Library/tx_gaps.csv` | What is missing per model, and what is needed to close it | model + fb |
 | `10_TX_Library/TX_Component_Master_v1.xlsx` | Human-readable view of the TX library | - |
@@ -138,9 +137,9 @@ Nesting and pull-ahead (Beda 2026-12-01/02, D032-D048):
 | `80_Data_Log/report_gaps.csv` | Open data the management daily report needs: what is missing and its stand-in | gap_id |
 | `90_Plans/<PRODUCT>_<period>/` | Plans built from the library (outputs and examples) | - |
 | `98_Backup/<date>_<reason>/` | Copy of the library + scripts before a big change | - |
-| `99_Scripts/tx/` | Code that rebuilds the TX library and plans (`run_all.sh` = the one build; `nesting.py` + `nest_engine.py` = expected nesting + pull-ahead; `conest/` = how the nests were learned) | - |
-| `99_Scripts/tx/scheduler/` | Automatic day planning (D065): `scheduler.py` (objectives, search), `tracker_due.py` (due dates from the Plan Tracker), `make_demand.py` (adapter for the demand-file runner), `simulate.py` (what-if, no Excel), `weekly_plan.py` (weekly plan workbook -> orders + due dates, D069) | - |
-| `97_App/` | Local planning app (start `Start_App.bat`, http://127.0.0.1:8765): plans viewer, new plan, what-if, nesting view, library. Reads the library and calls the fixed scripts; its own data in `97_App/data/` (SQLite `atc.db`, D066) | - |
+| `97_App/engine/plan_build/` | Code that rebuilds the TX library and plans (`run_all.py` = the one build; `plan/nesting.py` + `plan/nest_engine.py` = expected nesting + pull-ahead; `plan/release_check2.py` = the release check) | - |
+| `97_App/engine/scheduler/` | Automatic day planning (D065): `scheduler.py` (objectives, search), `tracker_due.py` (due dates from the Plan Tracker), `make_demand.py` (adapter for the demand-file runner), `simulate.py` (what-if, no Excel), `weekly_plan.py` (weekly plan workbook -> orders + due dates, D069) | - |
+| `97_App/` | The planning app (on the server, inside Production-Control at /planning/): plans viewer, new plan, what-if, nesting view, library. Reads the library and calls the fixed scripts; its own data in `97_App/data/` (SQLite `atc.db`, D066) | - |
 
 Future sections follow the same pattern: `20_LV_Library/`, `30_MeterBox_Library/`, then bending, welding and so on.
 
@@ -149,7 +148,7 @@ Future sections follow the same pattern: `20_LV_Library/`, `30_MeterBox_Library/
 ## 4. Conventions (database-ready)
 
 - CSV, UTF-8, fixed columns, one header row, no merged cells. Excel files are only a view of the CSVs.
-- **Database only (D070, updates D066, Beda 02-12 14:01):** `97_App/data/atc.db` is the ONLY store of the library tables (tx_models, tx_cut_parts, tx_assemblies, tx_sheet_standards, tx_materials_erp, tx_shared_components, tx_fin_coils, tx_gaps, machines, sheet_cut_times, fin_capacity, products, tx_assembly_codes, 01_Decisions_Log, data_sources_log). Write only through the database: the app, or `97_App/tools/db_write.py` (upsert / insert / delete / batch / replace, each with `--actor` and `--note` incl. the decision id; audit_log keeps before/after). Those CSVs are generated, **read-only** exports the build keeps reading; never edit them. A whole-table generator (lib.py) writes its output to a work file and runs `db_write.py replace`. Backup before a batch of writes: `db_write.py backup --topic <topic>`. Decision and data-source rows: `db_write.py insert decisions|sources`.
+- **Database only (ADR 0010):** `97_App/data/atc.db` is the ONLY store of the library tables (tx_models, tx_cut_parts, tx_assemblies, tx_sheet_standards, tx_materials_erp, tx_shared_components, tx_fin_coils, tx_gaps, machines, sheet_cut_times, fin_capacity, products, tx_assembly_codes, data_sources_log). Write only through the database: the app, or `97_App/tools/db_write.py` (upsert / insert / delete / batch / replace, each with `--actor` and `--note` incl. the issue or ADR; audit_log keeps before/after). Those CSVs are generated, **read-only** exports the build keeps reading; never edit them. A whole-table generator (lib.py) writes its output to a work file and runs `db_write.py replace`. Backup before a batch of writes: `db_write.py backup --topic <topic>`. Data-source rows: `db_write.py insert sources`.
 - **IDs**
   - model_id = BOM ref (`12006E18M15`).
   - design_code = drawing code (`024-00003D11`).

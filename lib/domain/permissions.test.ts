@@ -38,9 +38,15 @@ describe("the panels' own keys", () => {
 
   it("follow the line for importing, closing and the drawing mark", () => {
     expect(linePermKey("TR", "import")).toBe("plans.import");
-    // the panels' plan files are not in yet (D219): their key is out of the catalogue, an admin's alone
-    expect(linePermKey("LV", "import")).toBe("lv.import");
-    expect(PERM_KEYS.has(linePermKey("LV", "import"))).toBe(false);
+    // the panels' and the meter boxes' plan files come in (#243) under new keys: the old lv.import stays retired
+    expect(linePermKey("LV", "import")).toBe("lv.plans");
+    expect(PERM_KEYS.has(linePermKey("LV", "import"))).toBe(true);
+    expect(linePermKey("MB", "import")).toBe("mb.plans");
+    expect(PERM_KEYS.has(linePermKey("MB", "import"))).toBe(true);
+    expect(linePermKey("MB", "closeout")).toBe("mb.closeout");
+    expect(PERM_KEYS.has(linePermKey("MB", "closeout"))).toBe(true);
+    expect(linePermKey("MB", "prep")).toBe("mb.prep");
+    expect(PERM_KEYS.has(linePermKey("MB", "prep"))).toBe(true);
     expect(linePermKey("TR", "prep")).toBe("tracker.prep");
     expect(linePermKey("LV", "prep")).toBe("lv.prep");
   });
@@ -110,6 +116,12 @@ describe("the line a screen opens on for a person", () => {
   it("is the panels' for someone who works only on the panels", () => {
     expect(defaultLineOf(["lv.prep", "lv.closeout"], false)).toBe("LV");
     expect(defaultLineOf(["shifts.lv", "workers.manage"], false)).toBe("LV");
+  });
+
+  it("is the meter boxes' for someone who works only on the boxes, the panels' when both (ADR 0026)", () => {
+    expect(defaultLineOf(["mb.plans", "mb.closeout"], false)).toBe("MB");
+    expect(defaultLineOf(["mb.prep", "lv.closeout"], false)).toBe("LV");
+    expect(defaultLineOf(["mb.plans", "closeout.edit"], false)).toBe("TR");
   });
 
   it("is the transformers' as soon as a transformer key is held too", () => {

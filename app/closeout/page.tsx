@@ -11,10 +11,14 @@ import { closeoutScopeKey, parseCloseoutScope } from "@/lib/domain/closeout";
 import { PageHead } from "@/components/ui";
 import { CloseoutClient } from "@/components/CloseoutClient";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
-import { addDaysISO } from "@/lib/domain/dateSlicer";
+import { slicerMin, type PresetKey } from "@/lib/domain/dateSlicer";
+import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
+import { timed } from "@/lib/server/timing";
 
 export const metadata = { title: "Closing — ATC" };
 export const dynamic = "force-dynamic";
+
+const CLOSING_PRESETS: readonly PresetKey[] = ["today", "yesterday", "last3", "last7", "thisMonth", "lastMonth", "last30"];
 
 export default async function CloseoutPage({
   searchParams,
@@ -39,24 +43,23 @@ export default async function CloseoutPage({
   // the 🧱's colours on each row, as on the Plan Tracker — read only for whom
   // the Plan Tracker's 🧱 is on
   const seeMaterial = trackerPartsSeen(hiddenTabsOf(me), "TR").material;
-  const [{ entries, days, knownSois, totalRows, openRows }, waits] = await Promise.all([getCloseoutData(scope, { material: seeMaterial }), getClosingWaits()]);
-  const canEditLine = { TR: hasPerm(me, linePermKey("TR", "closeout")), LV: hasPerm(me, linePermKey("LV", "closeout")) };
+  const [{ entries, days, knownSois, totalRows, openRows }, waits] = await Promise.all([timed("closing", () => getCloseoutData(scope, { material: seeMaterial })), getClosingWaits()]);
+  const canEditLine = Object.fromEntries(PRODUCT_LINES.map((l) => [l, hasPerm(me, linePermKey(l, "closeout"))])) as Record<ProductLine, boolean>;
 
-  // the strip runs from the first logged day (a month back at least) to today
-  const oldest = days.length ? days[days.length - 1] : today;
-  const min = [oldest, addDaysISO(today, -30)].sort()[0];
+  // the strip runs from the first logged day (and every quick pick) to today
+  const min = slicerMin(CLOSING_PRESETS, today, days.at(-1));
   const sel = scope.kind === "all" ? { from: null, to: null } : scope.kind === "day" ? { from: scope.iso, to: scope.iso } : { from: scope.from, to: scope.to };
 
   return (
     <div className="space-y-3">
       <RememberLastVisit storageKey="closeout:log" />
-      <PageHead title="Closing" sub="What still waits to be closed on the ERP (Odoo) · both lines — a closed row moves to the Closed dashboard" />
+      <PageHead title="Closing" sub="What still waits to be closed on the ERP (Odoo) · every line — a closed row moves to the Closed dashboard" />
       <ClosingWaits waits={waits} from={CLOSING_FROM} canAdd={canEditLine} />
       <CloseoutClient
         period={
           <UrlDateSlicer
             inline encoding="closeoutDay" from={sel.from} to={sel.to} min={min} max={[today, days[0] ?? today].sort().reverse()[0]} today={today}
-            presets={["today", "yesterday", "last3", "last7", "thisMonth", "lastMonth", "last30"]} allLabel="All days" marks={days}
+            presets={CLOSING_PRESETS} allLabel="All days" marks={days}
           />
         }
         entries={entries}

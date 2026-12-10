@@ -2,37 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requireAdmin } from "@/lib/server/auth";
+import { action } from "@/lib/server/action";
 import { DEFAULTS } from "@/lib/domain/constants";
+import { shiftHoursSchema } from "@/lib/schemas/settings";
 
 // Plant-wide settings: the switches on the Settings row (id 1), which also
 // carries the lead times and capacity defaults.
 
-export interface SettingsActionResult {
-  ok: boolean;
-  error?: string;
-}
-
 /** The hours the plant's two shifts and the "+OT" button are worth. Every
  *  man-hour the app counts — the shift log, a machine's crew, the day's
  *  capacity — is measured with these, so they are the planner's to set. */
-export async function saveShiftHours(formData: FormData): Promise<SettingsActionResult> {
-  const guard = await requireAdmin();
-  if (guard.error) return { ok: false, error: guard.error };
-
-  const read = (k: string, what: string): number | { error: string } => {
-    const n = Number(String(formData.get(k) ?? "").trim());
-    if (!Number.isFinite(n) || n < 0 || n > 24) return { error: `${what} must be between 0 and 24 hours.` };
-    return Math.round(n * 100) / 100;
-  };
-  const short = read("shiftShortH", "The day shift");
-  const long = read("shiftLongH", "The night shift");
-  const overtime = read("overtimeH", "Day overtime");
-  const nightOvertime = formData.has("nightOvertimeH") ? read("nightOvertimeH", "Night overtime") : undefined;
-  for (const v of [short, long, overtime, nightOvertime]) if (typeof v === "object") return { ok: false, error: v.error };
-  const hours = { shiftShortH: short as number, shiftLongH: long as number, overtimeH: overtime as number, ...(typeof nightOvertime === "number" ? { nightOvertimeH: nightOvertime } : {}) };
-  if (hours.shiftShortH <= 0 || hours.shiftLongH <= 0) return { ok: false, error: "A shift has to be longer than nothing." };
-
+export const saveShiftHours = action(shiftHoursSchema, "admin", async ({ nightOvertimeH, ...rest }) => {
+  const hours = { ...rest, ...(nightOvertimeH === undefined ? {} : { nightOvertimeH }) };
   await prisma.settings.upsert({
     where: { id: 1 },
     create: {
@@ -48,5 +29,4 @@ export async function saveShiftHours(formData: FormData): Promise<SettingsAction
   // the day's man-hours are recomputed as they are read, so every screen that
   // shows them wants refreshing
   for (const p of ["/admin/workers", "/shifts"]) revalidatePath(p);
-  return { ok: true };
-}
+}, "save the shift hours");

@@ -1,4 +1,4 @@
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
+import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { TRANSFORMERS } from "../planning/fixtures";
 
 // The assistant evaluation's synthetic plant: the planning cases' transformer

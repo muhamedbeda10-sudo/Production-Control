@@ -8,36 +8,40 @@ import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
 import { useClosedRows } from "@/components/useSetParam";
 import Link from "next/link";
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
+import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { Num, PageHead, Soi } from "@/components/ui";
 import { MARK_WORDS, MaterialBrick, MoMaterialButton } from "@/components/MoMaterialPopup";
 import { ENTRY_MATERIAL_STATES, combineMaterialStates, type EntryMaterialState } from "@/lib/domain/moMaterial";
 import { hasMaterialPart } from "@/lib/domain/moMaterial";
-import { LineSwitch } from "@/components/LineSwitch";
+import { LinePicker } from "@/components/LinePicker";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { MtrNote, UnplacedShotNote } from "@/components/MtrNote";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { PrintScope } from "@/components/PrintHeader";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
-import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, stageValue, trackerStagesFor, deptLabel, type Item, type TrackerStage } from "@/lib/domain/constants";
+import { STAGE_SHORT, deptLabel } from "@/lib/domain/terms";
+import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, stageValue, trackerStagesFor, type Item, type TrackerStage } from "@/lib/domain/constants";
 import { agreedSpec, finsGroup } from "@/lib/domain/groupSpread";
 import { HOLD_LOCKED, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
+import { Badge, IconTag } from "@/components/Badge";
 import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { itemColor } from "@/lib/domain/productColors";
 import { ChevronRight, CornerDownRight, EyeOff, Repeat, History, Search, Star, PencilRuler } from "lucide-react";
 import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, moShort, stageState, stickAt, TrackerLegend, useAccountSet, useColumns } from "@/components/TrackerColumns";
+import { moShort } from "@/lib/domain/mo";
+import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stickAt, TrackerLegend, useAccountSet, useColumns } from "@/components/TrackerColumns";
 import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
 import type { SheetCols } from "@/lib/domain/sheet";
 
 import { NO_WEEK, planWeekOptions } from "@/lib/domain/planWeek";
 import { filterMasterTracker, masterDoneAt, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "@/lib/domain/trackerSummary";
+import { formatFigure, formatPercent } from "@/lib/domain/format";
 
 /** The order's spec columns. Every one of them is the planner's own — the
  *  monthly import writes none of them, so a re-import can never blank what he
@@ -89,12 +93,12 @@ const SHEET_COLS: SheetCols<MasterTrackerRow> = {
   sfm: (r) => r.sfm,
   required: (r) => r.required,
   fins: (r) => r.fins,
-  achv: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "") },
+  achv: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? formatPercent(v) : "") },
   status: (r) => (r.status === "closed" ? "Closed" : r.hold.onHold ? "On hold" : "Open"),
   ...Object.fromEntries(ITEMS.flatMap((it) => {
     const needed = (r: MasterTrackerRow) => r.items[it].eligible && !r.items[it].excluded && !(r.items[it].osp > 0 && r.items[it].osp >= r.required);
     return [
-      [`${it}:made`, { get: (r: MasterTrackerRow) => (needed(r) ? itemFinishShare(r.required, it, r.items[it]) : null), text: (v) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "") }],
+      [`${it}:made`, { get: (r: MasterTrackerRow) => (needed(r) ? itemFinishShare(r.required, it, r.items[it]) : null), text: (v) => (typeof v === "number" ? formatPercent(v) : "") }],
       ...DEPTS.map((st) => [`${it}:${st}`, (r: MasterTrackerRow) => (needed(r) && !(st === "Painting" && isPaintExempt(it)) ? stageValue(r.items[it], st) : null)]),
       [`${it}:closeout`, (r: MasterTrackerRow) => (needed(r) ? r.items[it].closeoutClosed ?? 0 : null)],
       [`${it}:${DELIVERED_STAGE}`, (r: MasterTrackerRow) => (needed(r) ? stageValue(r.items[it], DELIVERED_STAGE) : null)],
@@ -141,6 +145,7 @@ export function MasterTrackerTable({
   features = [],
   materialMarks = {},
   prepMarks = {},
+  noPartsMap = [],
   prefs = {},
   seeCloseout = true,
   closeoutLog = false,
@@ -149,11 +154,14 @@ export function MasterTrackerTable({
   barTools = null,
   mtrTo = null,
   papersTo = null,
+  countedTo = null,
   shotUnplaced = null,
 }: {
-  /** The last day the MTR has a delivery on, and the newest paper day (ISO): the note under the cards (MtrNote). */
+  /** The last day the MTR has a delivery on, the newest paper day and the day the figures count to (ISO): the note under
+   *  the cards (MtrNote). */
   mtrTo?: string | null;
   papersTo?: string | null;
+  countedTo?: string | null;
   /** The shot blasting no order could take, per item (UnplacedShotNote). */
   shotUnplaced?: Partial<Record<Item, number>> | null;
   /** The filter bar's tools — Read papers and the plan orders (app/tracker/page.tsx). */
@@ -180,6 +188,8 @@ export function MasterTrackerTable({
   materialMarks?: Record<string, EntryMaterialState>;
   /** Each BOM's drawing & nesting mark, by its key (lib/domain/bomPrep.ts) — a BOM with none is left out. */
   prepMarks?: Record<string, BomPrepMark>;
+  /** The BOMs (lower case) with no Parts Map lines: their Parts # papers make no units (#268). */
+  noPartsMap?: readonly string[];
 }) {
   const can = (k: string) => features.includes(k);
   // the row's right-click menu — every row action in one place, so the next
@@ -305,8 +315,6 @@ export function MasterTrackerTable({
   );
   // the drawing & nesting filter: the orders whose BOM is at the picked mark
   const [prepSaved, setPrepFilter] = useSavedFilter("tracker.prep");
-  // a link that names filters (the Dashboard's) opens the sheet on exactly those
-  useFiltersFromAddress({ q: setQ, month: setMonth, status: setStatus, stage: setStage, week: setWeek, material: setMatFilter, hideDone: setHideDone, prep: setPrepFilter });
   const prepFilter: BomPrepFilter = isBomPrepFilter(prepSaved) ? prepSaved : "";
   const prepCounts = useMemo(() => {
     const n: Record<BomPrepState, number> = { none: 0, drawing: 0, nesting: 0 };
@@ -319,7 +327,11 @@ export function MasterTrackerTable({
   );
   // the BOM whose drawing & nesting popup is open (from a row's menu)
   const [prepOf, setPrepOf] = useState<string | null>(null);
-  const prepTag = (bom: string) => <BomPrepTag line="TR" bom={bom} mark={prepMarks[bomPrepKey(bom)]} canMark={can("tracker.prep")} />;
+  const noMap = useMemo(() => new Set(noPartsMap), [noPartsMap]);
+  const prepTag = (bom: string) => <>
+    <BomPrepTag line="TR" bom={bom} mark={prepMarks[bomPrepKey(bom)]} canMark={can("tracker.prep")} />
+    {noMap.has(bom.trim().toLowerCase()) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — seed it on Plan orders › Parts maps`} />}
+  </>;
 
   const hasActive = !!(q || month || week || scoped || hideDone || matPicked.size > 0 || prepFilter || (status && status !== "open"));
   const resetFilters = () => { setQ(""); setStatus(""); setMonth(""); setWeek(""); setStage(""); setCloseoutPick(""); setMatFilter(""); setHideDone(""); setPrepFilter(""); };
@@ -437,7 +449,7 @@ export function MasterTrackerTable({
         exportHere={false}
         head={
           <>
-            <LineSwitch />
+            <LinePicker mode="route" />
             <PlanViewToggle value="monthly" />
             <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / KVA…" settle />
             {barTools}
@@ -529,13 +541,13 @@ export function MasterTrackerTable({
       <TrackerLegend />
       {(mtrTo || shotUnplaced) && (
         <p className="print-keep -mt-1 mb-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-xs" role="note">
-          <MtrNote mtrTo={mtrTo} papersTo={papersTo} />
+          <MtrNote mtrTo={mtrTo} papersTo={papersTo} countedTo={countedTo} />
           <UnplacedShotNote unplaced={shotUnplaced} />
         </p>
       )}
 
 
-      <TableFrame sheet={sheet} className={`print-flow print-fit print-tracker ${stageCols > 12 ? "print-tight" : ""} erp-scroll bg-surface border rounded-[10px] overflow-auto md:shrink md:min-h-0`} density="own">
+      <TableFrame card sheet={sheet} className={`print-flow print-fit print-tracker ${stageCols > 12 ? "print-tight" : ""} erp-scroll overflow-auto md:shrink md:min-h-0`} density="own">
         <table className="erp-table grid-lines w-full border-collapse" data-cols-named>
           <thead className="sticky top-0 z-10">
             <tr>
@@ -598,7 +610,7 @@ export function MasterTrackerTable({
                   : rows.length === 0 && closedTotal === 0
                     ? <TableEmpty title="No orders yet" hint="The tracker fills from the month's plan: Plan orders on this bar brings the transformer plan in." />
                     : hasActive
-                      ? <TableEmpty filtered title="No row matches the filters" action={<button type="button" className="btn btn-sm btn-secondary" onClick={resetFilters}>Clear the filters</button>} />
+                      ? <TableEmpty filtered title="No row matches the filters" onClear={resetFilters} />
                       : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}
               </EmptyRow>
             )}
@@ -627,12 +639,12 @@ export function MasterTrackerTable({
                       const pills = (
                         <>
                           <MonthPill months={gMonth ? [gMonth] : []} />
-                          <span className="pill pill-muted" title={`${members.length} MOs share this BOM${gMonth ? ` in ${gMonth}` : ""}`}>{members.length} MOs</span>
+                          <Badge title={`${members.length} MOs share this BOM${gMonth ? ` in ${gMonth}` : ""}`}>{members.length} MOs</Badge>
                           {urgentCount > 0 && <RowMark kind="urgent" title={`${urgentCount} urgent`} count={urgentCount} />}
                           {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this BOM is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
                         </>
                       );
-                      const chevron = <ChevronRight size={14} className={`shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden />;
+                      const chevron = <GroupChevron open={open} count={members.length} bom={gBom} onToggle={() => toggleGroup(gKey)} />;
                       const bomLink = <Link href={traceHref({ bom: gBom, line: "TR" })} onClick={(e) => e.stopPropagation()} className="text-brand-ink hover:underline whitespace-nowrap">{gBom}</Link>;
                       return (
                         <>
@@ -732,7 +744,7 @@ export function MasterTrackerTable({
     return (
       <td className="p-2 text-xs whitespace-nowrap text-center font-semibold tabnum" title={`Fins on the whole BOM ${gBom} — the sum of its MOs`}>
         {group ? (
-          group.current > 0 ? group.current.toLocaleString("en-US") : <span className="opacity-60">—</span>
+          group.current > 0 ? formatFigure(group.current) : <span className="opacity-60">—</span>
         ) : (
           <span title="One of these MOs has Fins written as text — expand the group to read them one at a time">
             {agreedSpec(members.map((m) => m.fins)) || "…"}
@@ -879,16 +891,16 @@ export function MasterTrackerTable({
                   <MonthPill months={r.months} />
                   {r.priority && <Star size={12} className="shrink-0 fill-[var(--warn-fg)] text-[var(--warn-fg)]" aria-label="Priority order" />}
                   {r.months.length > 1 && (
-                    <span className="pill pill-warn" title={`Carried across ${r.months.length} monthly plans: ${r.months.join(" · ")}`}>
-                      <Repeat size={10} aria-hidden />×{r.months.length}
-                    </span>
+                    <Badge title={`Carried across ${r.months.length} monthly plans: ${r.months.join(" · ")}`} tone="warning" icon={<Repeat size={10} />}>
+                      ×{r.months.length}
+                    </Badge>
                   )}
                   {r.urgent && <RowMark kind="urgent" title="Urgent order" />}
                   {r.hold.onHold && <HoldMark hold={r.hold} />}
                   {ITEMS.filter((it) => r.items[it].osp > 0).map((it) => (
-                    <span key={it} className="pill pill-info" title={`${it}: ${r.items[it].osp} pcs outsourced (OSP) — not made by our departments`}>
+                    <Badge key={it} title={`${it}: ${r.items[it].osp} pcs outsourced (OSP) — not made by our departments`} tone="info">
                       OSP {it}×{r.items[it].osp}
-                    </span>
+                    </Badge>
                   ))}
                     </>
                   );
@@ -924,7 +936,7 @@ export function MasterTrackerTable({
                         <td className={`p-2 font-bold whitespace-nowrap stick stick-bom`} style={idLayout.at.bom}>
                           {bomLink}
                           {/* below a laptop only BOM stays pinned: an order inside an opened BOM shows its MO's number there too */}
-                          {inGroup && <span className="lg:hidden block text-[10px] font-semibold text-muted">{moShort(r.mo)}</span>}
+                          {inGroup && <span className="lg:hidden block text-label font-semibold text-muted">{moShort(r.mo)}</span>}
                         </td>
                       ) : (
                         // without the MO column BOM carries the order's marks — and,

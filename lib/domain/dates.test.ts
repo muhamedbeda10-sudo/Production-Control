@@ -1,25 +1,21 @@
 import { describe, it, expect } from "vitest";
-import { serialToUtcMs, utcMsToSerial, calendarDate, parseISODate, excelSerialToDate, dayNumber, factoryClockHHMM, factoryDayISO, factoryDaysBefore, factoryWallClockMs, factoryToday, monthEndISO, pastDayOr } from "./dates";
+import { serialToUtcMs, utcMsToSerial, calendarDate, parseISODate, dayNumber, factoryClockHHMM, factoryDayISO, factoryDaysBefore, factoryWallClockMs, factoryToday, pastDayOr, MONTH_SHORT, WEEKDAY_SHORT, factoryClock, isoOf, serialOf } from "./dates";
+import { serialOfYmd } from "./rules/calendar";
 
 describe("excel serial dates", () => {
-  it("a cell carrying a time of day (a datetime pasted from the ERP) is still that day", () => {
-    expect(excelSerialToDate(46211.479).getTime()).toBe(excelSerialToDate(46211).getTime());
-    expect(excelSerialToDate(46211.9999).toISOString()).toBe("2026-07-08T00:00:00.000Z");
-  });
   it("count from the one Excel epoch, 1899-12-30, as the three copies it replaced did (DEBT-15)", () => {
     const OLD = Date.UTC(1899, 11, 30); // views.ts and sheetInputs.ts; dates.ts wrote it as 25569 days before 1970
     expect(OLD).toBe(-25569 * 86_400_000);
     for (const s of [0, 1, 25569, 46211, 46366, 46211.5]) {
       expect(serialToUtcMs(s)).toBe(OLD + s * 86_400_000);
       expect(utcMsToSerial(OLD + s * 86_400_000)).toBe(Math.round(s));
-      expect(excelSerialToDate(s).getTime()).toBe(Math.round((Math.floor(s) - 25569) * 86_400_000));
     }
     expect(new Date(serialToUtcMs(46366)).toISOString()).toBe("2026-12-10T00:00:00.000Z");
     expect(utcMsToSerial(Date.UTC(2026, 11, 10, 11))).toBe(46366);
   });
   it("consecutive serials are consecutive day numbers", () => {
-    const a = dayNumber(excelSerialToDate(46207));
-    const b = dayNumber(excelSerialToDate(46208));
+    const a = dayNumber(new Date(serialToUtcMs(46207)));
+    const b = dayNumber(new Date(serialToUtcMs(46208)));
     expect(b - a).toBe(1);
   });
 });
@@ -71,15 +67,22 @@ describe("the factory's today", () => {
 });
 
 describe("a monthly plan's last day and a screen's day", () => {
-  it("reads a month label's last day", () => {
-    expect(monthEndISO("November 2026")).toBe("2026-11-30");
-    expect(monthEndISO("February 2028")).toBe("2028-02-29");
-    expect(monthEndISO("W49")).toBeNull();
-  });
   it("opens the day asked when it is a real day not after today", () => {
     expect(pastDayOr("2026-12-01", "2026-12-04")).toBe("2026-12-01");
     expect(pastDayOr("2026-12-05", "2026-12-04")).toBe("2026-12-04");
     expect(pastDayOr("x", "2026-12-04")).toBe("2026-12-04");
     expect(pastDayOr(null, "2026-12-04")).toBe("2026-12-04");
+  });
+});
+
+describe("the one calendar (#287)", () => {
+  it("counts the engine's serial and the app's from the one epoch", () => {
+    expect(serialOfYmd(2026, 11, 8)).toBe(serialOf("2026-12-08"));
+    expect(serialOfYmd(2026, 12, 0)).toBe(serialOf("2026-12-31")); // Date.UTC's roll-over kept
+    expect(isoOf(46364)).toBe("2026-12-08");
+    expect(serialOf("2026-02-30")).toBeNull();
+    expect(MONTH_SHORT[8]).toBe("Sep");
+    expect(WEEKDAY_SHORT[5]).toBe("Fri");
+    expect(factoryClock(new Date("2026-09-06T22:30:00Z"))).toMatchObject({ year: "2026", month: "09", day: "07", weekday: "Mon", hour: "01", minute: "30" });
   });
 });

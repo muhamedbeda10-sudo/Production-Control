@@ -118,6 +118,16 @@ export interface ImportScheduleRow {
   dayOffset: number; // 0..5 ; ovenDate = startDate + dayOffset
   qty: number;
 }
+/** One order row of the sheet as written (before the MO x item merge): what the engine's Weekly Plan rows are made of
+ *  (lib/tracking/weeklyRows.ts). `cells` = its day cells with a quantity, day by day, CF / TC / TN / CB in each. */
+export interface ImportLine {
+  bom: string;
+  soi: string | null;
+  mo: string;
+  requiredQty: number;
+  remark: string | null;
+  cells: { item: Item; dayOffset: number; qty: number }[];
+}
 export interface ImportWarning {
   kind: "oversize-grid" | "remark-column" | "double-count" | "layout" | "repeated-mo";
   row: number; // 1-based sheet row
@@ -129,6 +139,7 @@ export interface ImportWarning {
 export interface ParsedPlan {
   orders: ImportOrderRow[];
   schedules: ImportScheduleRow[];
+  lines: ImportLine[];
   warnings: ImportWarning[];
   orderRowCount: number;
   layout: PlanLayout;
@@ -147,6 +158,7 @@ const N = (v: unknown): number => sheetNumberOr(v);
 export function parseWeeklyPlan(grid: unknown[][]): ParsedPlan {
   const orders: ImportOrderRow[] = [];
   const schedules: ImportScheduleRow[] = [];
+  const lines: ImportLine[] = [];
   const warnings: ImportWarning[] = [];
   let carryBom = "";
   // "<mo>|<item>" -> the order row already emitted for it; the plan keys orders
@@ -206,14 +218,21 @@ export function parseWeeklyPlan(grid: unknown[][]): ParsedPlan {
 
     // The weekly grid has exactly 4 component columns per day (F..AC); AR/MB are
     // derived per order from KVA/rating and never appear as grid columns.
-    SHEET_ITEMS.forEach((item, k) => {
+    const cells: ImportLine["cells"] = [];
+    for (let g = 0; g < DAYS; g++) {
+      SHEET_ITEMS.forEach((item, k) => {
+        const qty = N(row[COL.GRID_FIRST + 4 * g + k]);
+        if (qty > 0) cells.push({ item, dayOffset: g, qty });
+      });
+    }
+    lines.push({ bom, soi, mo, requiredQty, remark, cells });
+
+    SHEET_ITEMS.forEach((item) => {
       let gridSum = 0;
-      for (let g = 0; g < DAYS; g++) {
-        const cell = N(row[COL.GRID_FIRST + 4 * g + k]);
-        if (cell > 0) {
-          gridSum += cell;
-          schedules.push({ bom, soi, mo, description, item, dayOffset: g, qty: cell });
-        }
+      for (const c of cells) {
+        if (c.item !== item) continue;
+        gridSum += c.qty;
+        schedules.push({ bom, soi, mo, description, item, dayOffset: c.dayOffset, qty: c.qty });
       }
       // An order may be written on SEVERAL rows — the planners split one MO
       // across two lines when its pieces are promised in separate batches.
@@ -227,7 +246,9 @@ export function parseWeeklyPlan(grid: unknown[][]): ParsedPlan {
         // the order's requirement is a property of the ORDER, never a sum of
         // its rows — keep the largest figure the sheet states for it
         seen.requiredQty = Math.max(seen.requiredQty, requiredQty);
-        seen.remark ??= remark;
+        // every row's remark is kept (#257: a balance written on the second row
+        // reached nobody); the planner reads each balance in them
+        if (remark && !(seen.remark ?? "").split(" · ").includes(remark)) seen.remark = seen.remark ? `${seen.remark} · ${remark}` : remark;
         seen.soi ??= soi;
         seen.description ??= description;
         if (item === SHEET_ITEMS[0]) {
@@ -248,7 +269,7 @@ export function parseWeeklyPlan(grid: unknown[][]): ParsedPlan {
     });
   }
 
-  return { orders, schedules, warnings, orderRowCount, layout };
+  return { orders, schedules, lines, warnings, orderRowCount, layout };
 }
 
 export { GRID_LAST_COL };

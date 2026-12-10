@@ -3,21 +3,17 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { trTrackerRows } from "./oldTracker";
-import { cutLogRows, lineCuts, partNamesOf, partNumbers, placementsOf, type CutLine, type CutLogRow, type LineCutsCtx } from "./cutPlanFeed";
+import { cutLogRows, lineCuts, partNamesOf, partNumbers, type CutLine, type CutLogRow, type LineCutsCtx } from "./cutPlanFeed";
 import { completeUnits } from "@/lib/domain/cutPlan";
-import { serialOf } from "./days";
+import { serialOf } from "@/lib/domain/dates";
 
 // The Machine plan ticked by the cutting papers (owner 10-12): each plan line's pieces from the engine's Log.
 
 describe("reading the papers", () => {
-  it("reads Parts # and the engine's placements", () => {
+  it("reads Parts #", () => {
     expect(partNumbers("1, 3-5")).toEqual([1, 3, 4, 5]);
     expect(partNumbers("")).toEqual([]);
     expect(partNumbers("front")).toBeNull();
-    expect(placementsOf("PF01/MO/1 ×6 · PF01/MO/2 ×1,204 units")).toEqual([{ mo: "pf01/mo/1", units: 6 }, { mo: "pf01/mo/2", units: 1204 }]);
-    expect(placementsOf("PF01/MO/1 · unit not complete yet")).toEqual([{ mo: "pf01/mo/1", units: null }]);
-    expect(placementsOf("PF01/MO/1 + PF01/MO/2 ×3")).toEqual([{ mo: "pf01/mo/1", units: null }, { mo: "pf01/mo/2", units: 3 }]);
-    expect(placementsOf("pieces only · not on the plan")).toEqual([]);
   });
 });
 

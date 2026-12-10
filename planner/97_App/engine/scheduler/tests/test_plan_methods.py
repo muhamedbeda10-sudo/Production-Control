@@ -14,7 +14,7 @@ def run(method, params=None):
     return S.solve(O, {}, rate, D0, S.weights_of(P), (), cap, short, lambda m, s: '-', lambda *a: None, 4, workers=1, **S.capacity_of(P))
 
 
-def backlog_first():
+def test_backlog_first():
     """laptop test 03-12 (W49, by_model): week CF was cut while older balances still waited. Backlog sets in order, each on
     its earliest day with room (first fit), so a newer week set never takes the room an older balance could use."""
     O = []
@@ -37,7 +37,7 @@ def backlog_first():
     print('backlog first (first fit): PASS')
 
 
-def late_sets_follow_the_method():
+def test_late_sets_follow_the_method():
     """laptop 03-12: sets that cannot be on time went in due order for every method, so as_file and by_model made almost
     the same plan on W49. They go in the method's own order: as_file by due, by_model model by model."""
     O = []
@@ -54,7 +54,7 @@ def late_sets_follow_the_method():
     print('late sets in the method order: PASS')
 
 
-def past_due_week_rows_after_backlog():
+def test_past_due_week_rows_after_backlog():
     """Beda 03-12 (D170): a week row already past due at the plan start is NOT backlog; it stays a late set, cut after the
     balances in the method's order. verify_plan's backlog check holds on every method and catches a late week set put
     in a balance's room."""
@@ -125,7 +125,7 @@ def plain_fill(P, order, pack):
     return days
 
 
-def fast_fill_is_the_plain_fill():
+def test_fast_fill_is_the_plain_fill():
     """D179: the fill the search calls thousands of times gives the same days as the plain one, and a plan depends only
     on the order inside the groups the search moves (_segments)"""
     import random
@@ -145,7 +145,7 @@ def fast_fill_is_the_plain_fill():
     print(f'fast fill = plain fill ({n} orders): PASS')
 
 
-def short_replan_is_the_full_plan():
+def test_short_replan_is_the_full_plan():
     """the search works out a moved chunk's plan only from the first day it can change to the day the plans meet again
     (laptop 04-12: 76 and 87 s on W49): same days as the full fill and the same score as objectives(), move after move"""
     import random
@@ -174,7 +174,7 @@ def short_replan_is_the_full_plan():
     print(f'short re-plan of a move = the full plan ({n} moves, {short} with days left alone): PASS')
 
 
-def best_on_its_own_measure():
+def test_best_on_its_own_measure():
     """Beda 03-12 (D179): complete_sets has the best 'sets' score and least_scrap the best 'sheets' score of the four
     methods, on every week and priority (laptop: least_scrap was 101.19 against 99.69) - whatever the search budget,
     because both pick from one pool that holds the other methods' plans; and the plan does not depend on the number of
@@ -196,13 +196,7 @@ def best_on_its_own_measure():
     print('complete_sets / least_scrap best on their own measure, same plan with 1 or 2 workers: PASS')
 
 
-def main():
-    backlog_first()
-    fast_fill_is_the_plain_fill()
-    short_replan_is_the_full_plan()
-    best_on_its_own_measure()
-    late_sets_follow_the_method()
-    past_due_week_rows_after_backlog()
+def test_every_method_keeps_the_rules():
     for m in S.PLAN_METHODS:
         r = run(m); k = r['kpis']
         U = per_day_units(r['sched'])
@@ -227,6 +221,16 @@ def main():
     O, rate = case(); r0 = S.solve(O, {}, rate, D0, (1, 1, 1), (), {}, [], lambda m, s: '-', lambda *a: None, 4, workers=1)
     assert r0['kpis']['plan_method'] == 'legacy (D075)'
     print('plan methods: PASS')
+
+
+def main():
+    test_backlog_first()
+    test_fast_fill_is_the_plain_fill()
+    test_short_replan_is_the_full_plan()
+    test_best_on_its_own_measure()
+    test_late_sets_follow_the_method()
+    test_past_due_week_rows_after_backlog()
+    test_every_method_keeps_the_rules()
 
 
 if __name__ == '__main__':

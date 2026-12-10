@@ -1,11 +1,13 @@
-import { ITEMS, STAGE_DONE_WORD, TRACKER_STAGE_ORDER, finishDeptOf, isPaintExempt, stageValue, type Item, type TrackerStage } from "./constants";
+import { STAGE_DONE_WORD } from "./terms";
+import { ITEMS, TRACKER_STAGE_ORDER, finishDeptOf, isPaintExempt, stageValue, type Item, type TrackerStage } from "./constants";
 import { LV_STAGES, lvStageOf, type LvStage, type LvState } from "./lv";
 import type { ItemProgress } from "./trackerView";
 import { planWeekMatches } from "./planWeek";
+import { achievementOr } from "./achievement";
 
 export interface TrackerFilters {
   q?: string; month?: string; status?: string; progress?: string; urgent?: string;
-  product?: string; family?: string; deptStage?: string;
+  product?: string; deptStage?: string;
   /** The plan's week (lib/domain/planWeek.ts): "WEEK 2" takes the orders of week 2 and of a range covering it. */
   week?: string;
 }
@@ -82,7 +84,6 @@ export function filterLvTracker<T extends LvSummaryRow>(rows: readonly T[], f: T
   const status = f.status || "open";
   return rows.filter((r) => {
     if (f.month && !r.months.includes(f.month)) return false;
-    if (f.family && r.family !== (f.family === "PNL" ? "" : f.family)) return false;
     if (needle && !`${r.mo} ${r.bom} ${r.soi ?? ""} ${r.fgCode ?? ""} ${r.secItem ?? ""} ${r.customer ?? ""}`.toUpperCase().includes(needle)) return false;
     if (f.product && r.product !== f.product) return false;
     if (f.week && !planWeekMatches(r.planWeek, f.week)) return false;
@@ -185,7 +186,7 @@ export function trackerTotals<T extends CommonRow>(rows: readonly T[], requiredO
   return {
     orders: rows.length, required, complete, remaining: rows.reduce((sum, row) => sum + row.remaining, 0),
     // the MOs' Achievement weighted by their quantity, as the Plan Tracker and the Dashboard count it (D221)
-    achievement: required > 0 ? rows.reduce((sum, row) => sum + requiredOf(row) * (row.achievement ?? (requiredOf(row) > 0 ? row.complete / requiredOf(row) : 0)), 0) / required : null,
+    achievement: required > 0 ? rows.reduce((sum, row) => sum + requiredOf(row) * (achievementOr(row.achievement, row.complete, requiredOf(row)) ?? 0), 0) / required : null,
     onHold: rows.filter((r) => r.hold.onHold).length,
     urgent: rows.filter((r) => r.urgent).length,
     open: rows.filter((r) => r.status === "open").length,

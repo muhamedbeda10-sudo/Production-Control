@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { durationText, formatDate, formatDateTime, formatDayShort, formatNumber, formatQty, formatWhenShort } from "./format";
+import { durationText, formatDate, formatDateTime, formatDayShort, formatFigure, formatNumber, formatPercent, formatQty, formatWhenShort } from "./format";
 
 const now = new Date("2026-10-06T09:00:00Z");
 
@@ -82,5 +82,19 @@ describe("formatWhenShort", () => {
   it("reads a dash for nothing or nonsense", () => {
     expect(formatWhenShort(null, now)).toBe("—");
     expect(formatWhenShort("not a date", now)).toBe("—");
+  });
+});
+
+describe("formatPercent and formatFigure (#287: the screens' one percent and number)", () => {
+  it("writes a share as a whole percent, rounded half up, empty as a dash or the caller's word", () => {
+    expect(formatPercent(0.584)).toBe("58%");
+    expect(formatPercent(0.125)).toBe("13%");
+    expect(formatPercent(1.3)).toBe("130%");
+    expect(formatPercent(null)).toBe("—");
+    expect(formatPercent(undefined, "no capacity")).toBe("no capacity");
+  });
+  it("writes a figure as toLocaleString(\"en-US\") did: whole numbers with thousands, up to three decimals", () => {
+    for (const n of [0, 7, 1284, 1234567, 12.5, 0.12345, -3.25]) expect(formatFigure(n)).toBe(n.toLocaleString("en-US"));
+    expect(formatFigure(12.345, 1)).toBe("12.3");
   });
 });

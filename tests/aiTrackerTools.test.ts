@@ -6,15 +6,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
   const fn = () => vi.fn();
-  // the undo of a push runs the real restoreWorklistPush (lib/server/rowSnapshots.ts) inside this transaction
-  const tx = { worklistPush: { deleteMany: fn(), createMany: fn() } };
+  const tx = {};
   return {
-    tx,
     prisma: {
       masterOrder: { findMany: fn(), findUnique: fn() },
       planSchedule: { groupBy: vi.fn(async () => []) },
       handoverEntry: { groupBy: fn(), findUnique: fn(), findMany: fn() },
-      worklistPush: { findMany: fn(), count: fn() },
       $transaction: vi.fn(async (f: (t: typeof tx) => Promise<unknown>) => f(tx)),
     },
     perms: new Set<string>(),
@@ -30,8 +27,6 @@ vi.mock("@/lib/server/auth", () => ({
   requirePerm: async (k: string) => (h.perms.has(k) ? { user: { id: 1, name: "Sara" } } : { error: "You do not have permission to do this." }),
 }));
 vi.mock("@/lib/server/line", () => ({ withLine: (_l: string, f: () => unknown) => f() }));
-vi.mock("@/lib/server/masterTracker", () => ({ getMasterTracker: vi.fn() }));
-vi.mock("@/lib/server/lvTracker", () => ({ getLvTracker: vi.fn() }));
 vi.mock("@/lib/server/data", () => ({ getSettings: h.getSettings }));
 import { AI_TOOLS } from "@/lib/server/ai/tools";
 

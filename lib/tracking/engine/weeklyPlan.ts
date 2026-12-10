@@ -3,9 +3,9 @@
 // the plan month) (H5 S2).
 import { num0, blank, eq, isNum, lc, str, ceil, type Cell } from "./values";
 import { workdayIntl, ymd } from "./dates";
-import { balParse, moKey } from "./inputs/text";
+import { moKey, weeklyBalance } from "./inputs/text";
 import type { OrderStage, Order, WeekMO, WeekMissing, UnitField, ReportDay } from "./types";
-import type { InputRecords, FgTransfer, MoFollowUp } from "./inputs/tables";
+import type { InputRecords, FgTransfer, MoFollowUp, WeeklyPlanLine } from "./inputs/tables";
 
 export interface WeeklyPlanOfDeps extends ReportDay {
   I: InputRecords;
@@ -21,6 +21,24 @@ export interface WeeklyPlanOfDeps extends ReportDay {
   weekend: Cell;
 }
 
+/** The weekly plan's weeks (D122; the one rule, #276): every week number, each week's first oven day, and the week in
+ *  force on the report day `rd` — the newest whose Saturday start is on or before it (the newest of all, rd null) —
+ *  with its start. */
+export function weeksInForce(weekly: readonly Pick<WeeklyPlanLine, "week" | "day">[], rd: number | null): { weeks: number[]; first: Record<number, number>; cur: number | null; curStart: number | null } {
+  const first: Record<number, number> = {}, weeks = new Set<number>();
+  let cur: number | null = null, curStart: number | null = null;
+  weekly.forEach(function (r) {
+    const w = r.week, d = r.day; if (!isNum(w)) return;
+    weeks.add(w);
+    if (isNum(d) && (first[w] === undefined || d < first[w])) first[w] = d;
+  });
+  Object.keys(first).forEach(function (k) { // a week starts on Saturday
+    const w = +k, st = first[w] - (ymd(first[w])[3] + 1) % 7;
+    if ((rd === null || st <= rd) && (cur === null || st > curStart! || (st === curStart && w > cur))) { cur = w; curStart = st; }
+  });
+  return { weeks: [...weeks], first, cur, curStart };
+}
+
 export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
   const { I, RD, calcByKey, compAch, fgt, fgtOut, minifs, mof, mofOut, orders, rdNum, target, weekend } = ctx;
   // ---------- Weekly plan (Beda 07-12 11:22, D122): delay is read from the weekly sheet IN FORCE on the report day only (the
@@ -29,17 +47,7 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
   // passed with the component not delivered (paint done = delivery day). An MO that is not in that sheet is never delayed.
   // Expected = its last oven day in that sheet. Monthly plan wins.
   const WCOMP: Record<string, string> = { CF: 'Core', TC: 'Top Cover', TN: 'Tank', CB: 'Cable Box' };
-  const wkFirst: Record<number, number> = {};
-  let wkMax: number | null = null, wkCur: number | null = null, wkCurStart: number | null = null;
-  I.weekly.forEach(function (r) {
-    const w = r.week, d = r.day; if (!isNum(w)) return;
-    if (wkMax === null || w > wkMax) wkMax = w;
-    if (isNum(d) && (wkFirst[w] === undefined || d < wkFirst[w])) wkFirst[w] = d;
-  });
-  Object.keys(wkFirst).forEach(function (k) { // a week starts on Saturday
-    const w = +k, st = wkFirst[w] - (ymd(wkFirst[w])[3] + 1) % 7;
-    if ((!rdNum || st <= RD) && (wkCur === null || st > wkCurStart! || (st === wkCurStart && w > wkCur))) { wkCur = w; wkCurStart = st; }
-  });
+  const { first: wkFirst, cur: wkCur, curStart: wkCurStart } = weeksInForce(I.weekly, rdNum ? RD : null);
   const wkBy: Record<string, WeekMO> = {}, wkIn: Record<string, Cell[]> = {}, wkPrev: Record<string, number> = {};
   I.weekly.forEach(function (r) {
     const w = r.week, mo = moKey(r.mo), d = r.day, c = str(r.component).toUpperCase(); if (!isNum(w) || mo === '' || wkCur === null) return;
@@ -58,10 +66,7 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
       if (m.lastDay === null || d > m.lastDay) m.lastDay = d;
       m.lastQty += num0(r.qty);
     } else if (!isNum(d)) {
-      const bp = balParse(r.remark, num0(r.qty));
-      // a balance row that names its component in the Comp column: that component only, also with no remark
-      if (WCOMP[c] && (!bp || !/CF|TN|TC|CB|\bF\b/.test(str(r.remark).toUpperCase().replace(/(WEEK|WK)\s*-?\s*[\d\-]+/g, ' ')))) { wc(c).bal = true; return; }
-      if (bp) Object.keys(bp.comp).forEach(function (cc) { wc(cc).bal = true; });
+      Object.keys(weeklyBalance(c, r.remark, num0(r.qty)) ?? {}).forEach(function (cc) { wc(cc).bal = true; });
     }
   });
   Object.keys(wkBy).forEach(function (mo) { // a balance was due in the earlier week it comes from

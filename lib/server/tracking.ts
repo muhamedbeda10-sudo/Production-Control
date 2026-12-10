@@ -5,25 +5,30 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { audited, type AuditEntry } from "@/lib/server/audited";
+import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
-import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
-import { ENG, type Cell, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
-import { APP_ROW0, SHIFT_NAMES, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, shiftStarted, intakeVocab, logCells, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
+import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
+import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, type Cell, type LogCheck, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
+import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
-import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, trTrackerRows, txShotPlacement, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
+import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, toDateDay, trTrackerRows, txShotPlacement, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
 import { engineAllocation, traceEntries, type EngineAllocation, type TraceEntry } from "@/lib/tracking/placedLog";
 import type { RosterDept } from "@/lib/domain/shifts";
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
-import type { LvTrackerRow } from "@/lib/server/lvTracker";
+import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
-import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
-import { attEntries, fixedFields, fixedLogCells, logEntries, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
-import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDates, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
-import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/days";
+import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
+import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
+import { attEntries, auditLineOf, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
+import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
+import { SHIFTS, shiftOf } from "@/lib/tracking/days";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
+import { boxLineOf } from "@/lib/domain/lv";
+import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
+import { timed } from "@/lib/server/timing";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
 // The sheet's last state (an inputs file, taken once at cutover) and the rows recorded in the app since (papers, typed
@@ -44,6 +49,17 @@ function oneWriter<T>(write: () => Promise<T>): Promise<T> {
   const run = (S.writing ?? Promise.resolve()).then(write, write); // ?? : a state kept from before this field (dev reload)
   S.writing = run.catch(() => undefined);
   return run;
+}
+
+/** A write into the tracking inputs from outside this file (parts maps, "No production" ticks): one at a time in this
+ *  process, in one transaction holding TRACK_LOCK, given the stamp in force (`prev`, ms; null: nothing loaded) and the
+ *  new one (`now`, stampOf). The caller calls inputsChanged() once it wrote. */
+export function trackingWrite<T>(write: (tx: Tx, stamp: { prev: number | null; now: Date }) => Promise<T>): Promise<T> {
+  return oneWriter(() => prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
+    const m = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
+    return write(tx, { prev: m?.importedAt.getTime() ?? null, now: nextStamp(m?.importedAt) });
+  }, WRITE_TX));
 }
 
 /** Replaces the inputs in force with these, in one transaction. The rows recorded in the app after the sheet's rows
@@ -71,6 +87,7 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
     if (added) throw new Error(`${added} row(s) were added to the plans in the app; reloading the sheet would delete them. Refused.`);
     // the sheet's rows, and app rows placed among them (a plan upload's orders): the new rows take those numbers
     const old = { OR: [{ origin: { in: ["sheet", MTR_GONE] } }, { rowNo: { lt: APP_ROW0 } }] };
+    // approved-delete: #341 the first start's seed replaces the sheet's own rows; refused above once any was voided, fixed or added in the app
     await tx.trackRow.deleteMany({ where: keepMtr ? { ...old, tab: { not: "mtr" } } : old });
     appRows = await tx.trackRow.count({ where: { origin: "app" } });
     if (keepMtr) mtrKept = await tx.trackRow.count({ where: { tab: "mtr", origin: { in: ["sheet", MTR_GONE] } } });
@@ -132,8 +149,16 @@ export async function saveMtrRows(sheet: MtrRead | (() => Promise<MtrRead>), now
       await tx.trackMeta.update({ where: { id: 1 }, data: { mtrReadAt: at } }); // taken: the watermark moves, the cache stays
       return result;
     }
-    for (const u of plan.update) await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells } });
-    for (const u of plan.revive) await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells, origin: "sheet" } });
+    // a row updated in place keeps its old cells in Change history (REC-5): what the MTR said before the sheet changed
+    const was = new Map(held.map((r) => [r.rowNo, r.cells as Cell[]])), audits: AuditEntry[] = [];
+    const keep = (id: number, u: { rowNo: number; cells: Cell[] }, reason: string) => {
+      const before = was.get(u.rowNo) ?? [];
+      if (JSON.stringify(before) === JSON.stringify(u.cells)) return; // revived as it was: nothing changed
+      audits.push({ entity: "TrackRow", id, action: "update", subject: `MTR ${mtrKeyOf(u.cells)}`, changed: mtrColsOf(u.cells, before), before: { cells: before }, after: { cells: u.cells }, reason, line: "TR" });
+    };
+    for (const u of plan.update) keep((await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells }, select: { id: true } })).id, u, "changed in the MTR sheet");
+    for (const u of plan.revive) keep((await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells, origin: "sheet" }, select: { id: true } })).id, u, "back in the MTR sheet");
+    await audited(tx, audits, { id: null, name: "MTR sync" });
     if (plan.gone.length) await tx.trackRow.updateMany({ where: { tab: "mtr", rowNo: { in: plan.gone } }, data: { origin: MTR_GONE } });
     if (plan.insert.length) {
       // after the last MTR row among the sheet's numbers (an app row there too: none today), before the app's own
@@ -208,15 +233,24 @@ async function stampOf(tx: Tx): Promise<Date> {
 /** The stamp after `prev`: now, or a millisecond past it when the clock is not past it yet. */
 const nextStamp = (prev: Date | undefined, now = Date.now()): Date => new Date(Math.max(now, (prev?.getTime() ?? 0) + 1));
 
+/** Voids recorded rows (ADR 0007: kept, struck through on the Log, read as blank by the engine), a Change history row
+ *  each. Inside a write that holds the tracking lock. */
+async function voidRows(tx: Tx, tab: RecordedTab, rows: readonly { id: number; cells: Cell[] }[], by: { id: number | null; name: string | null }, now: Date, why: string): Promise<void> {
+  await tx.trackRow.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: why } });
+  await audited(tx, rows.map((r) => ({ entity: "TrackRow", id: r.id, action: "update", subject: rowSubject(tab, r.cells), changed: ["voided"], before: { cells: r.cells }, after: { cells: r.cells, voided: true }, reason: why, line: auditLineOf(tab, r.cells) })), by);
+}
+
 /** The papers (file hashes) of the production report recorded before whose rows still count: a paper whose recording
- *  was voided on the Log may be read again (ImportFile rows from before recordings were linked always count). */
-export async function recordedPapers(db: Db, hashes: readonly string[]): Promise<Set<string>> {
+ *  was voided on the Log may be read again (ImportFile rows from before recordings were linked always count). `except`:
+ *  recordings left out (a put-back is checked against the others). */
+export async function recordedPapers(db: Db, hashes: readonly string[], except: readonly number[] = []): Promise<Set<string>> {
   const want = [...new Set(hashes.filter(isSha256))];
   if (!want.length) return new Set();
   const rows = await db.$queryRaw<{ sha256: string }[]>`
     SELECT DISTINCT f.sha256 FROM "ImportFile" f
     WHERE f.kind = 'report' AND f.sha256 = ANY(${want}::text[])
-      AND (f."recordingId" IS NULL OR EXISTS (SELECT 1 FROM "TrackRowLive" r WHERE r."recordingId" = f."recordingId"))`;
+      AND (f."recordingId" IS NULL OR (NOT f."recordingId" = ANY(${[...except]}::int[])
+        AND EXISTS (SELECT 1 FROM "TrackRowLive" r WHERE r."recordingId" = f."recordingId")))`;
   return new Set(rows.map((r) => r.sha256));
 }
 
@@ -288,8 +322,7 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
     const replaced = live.filter((r) => r.tab === "att" && keys.has(attKeyOf(r.cells)));
     if (replaced.length) {
       const why = `replaced by the papers recorded ${factoryDayISO(now)} ${factoryClockHHMM(now)} (recording ${rec.id})`;
-      await tx.trackRow.updateMany({ where: { id: { in: replaced.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: why } });
-      await tx.auditLog.createMany({ data: replaced.map((r) => ({ table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: rowSubject("att", r.cells), changed: ["voided"], before: { cells: r.cells }, after: { cells: r.cells, voided: true, reason: why } })) });
+      await voidRows(tx, "att", replaced, by, now, why);
     }
     for (const tab of ["log", "att"] as const) {
       const cells = add[tab].map((r) => r.cells);
@@ -301,7 +334,7 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
         data: cells.map((c, i) => ({ tab, rowNo: first + i, cells: c, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: from300, recordingId: rec.id })),
         select: { id: true, cells: true },
       });
-      await tx.auditLog.createMany({ data: made.map((r) => ({ table: "TrackRow", rowId: String(r.id), action: "insert", actorId: by.id, actorName: by.name, subject: rowSubject(tab, r.cells as Cell[]), after: { cells: r.cells as Cell[], file: from300 } })) });
+      await audited(tx, made.map((r) => ({ entity: "TrackRow", id: r.id, action: "insert", subject: rowSubject(tab, r.cells as Cell[]), after: { cells: r.cells as Cell[], file: from300 }, line: auditLineOf(tab, r.cells as Cell[]) })), by);
     }
     // each paper whose rows were recorded is noted as read, with its recording (a paper the AI could not read can be sent again)
     const dayList = [...days].sort((a, b) => a - b).map(isoOf);
@@ -323,7 +356,7 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
 
 /** After a write: the cache goes, and the new inputs are loaded (and their runs made) at once, while the screen that
  *  wrote is still answering, not when the next screen asks. */
-function inputsChanged() {
+export function inputsChanged() {
   S.cache = null;
   const inNextServer = Boolean(process.env.NEXT_RUNTIME); // a script has nobody to read it
   if (inNextServer) void warmTracking();
@@ -331,8 +364,9 @@ function inputsChanged() {
 
 /** Attendance typed on the Shifts tab (Beda 09-12 18:01: manual and Read papers both). A department's rows of that day +
  *  shift (from the sheet, a paper or an earlier typing; two of them would be counted twice) give way to one row typed
- *  here, an app row after the app's rows, so a sheet sync never takes it back; a blank Present clears them. One
- *  transaction, a Change history row per row written or removed, and the report recomputed (TrackMeta.importedAt).
+ *  here, an app row after the app's rows; a blank Present clears them. The rows given way are voided, never deleted
+ *  (REC-2, ADR 0007: kept, struck through on the Log, can be put back). One transaction, a Change history row per row
+ *  written or voided, and the report recomputed (TrackMeta.importedAt).
  *  A row that carries the figures its form started from (`was`) is refused when the department's recorded figures moved
  *  since (someone else saved it, or a paper was recorded): the last writer never wins without seeing it (DATA-12). */
 export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: number | null; name: string | null }): Promise<{ added: number; changed: number; cleared: number } | { stale: string[] }> {
@@ -352,23 +386,20 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
       return !sameFigures(last ? attFiguresOf(last.cells as Cell[]) : null, t.was);
     });
     if (moved.length) return moved.map((t) => t.dept);
-    let next = Math.max(APP_ROW0 - 1, ...held.map((r) => r.rowNo)) + 1, removed = 0;
+    let next = Math.max(APP_ROW0 - 1, ...held.map((r) => r.rowNo)) + 1;
     for (const t of rows) {
       const keyCells = typedAttCells(t), subject = rowSubject("att", keyCells);
       const same = byKey.get(attKeyOf(keyCells)) ?? [];
       const cells = t.present === null ? null : typedAttCells(t, same[0]?.cells as Cell[] | undefined);
       if (cells && same.length === 1 && JSON.stringify(same[0].cells) === JSON.stringify(cells)) continue;
-      for (const r of same) {
-        await tx.trackRow.delete({ where: { id: r.id } });
-        await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(r.id), action: "delete", actorId: by.id, actorName: by.name, subject, before: r.cells as Cell[] } });
-        removed++;
-      }
+      // the rows it replaces (a paper's too) are voided, not deleted (ADR 0007): the Log shows them and can put one back
+      if (same.length) await voidRows(tx, "att", same.map((r) => ({ id: r.id, cells: r.cells as Cell[] })), by, now, cells ? "replaced by typed on Shifts" : "cleared on Shifts");
       if (!cells) { if (same.length) cleared++; continue; }
       const row = await tx.trackRow.create({ data: { tab: "att", rowNo: next++, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: "typed on Shifts" } });
-      await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(row.id), action: "insert", actorId: by.id, actorName: by.name, subject, before: same[0]?.cells as Cell[] | undefined, after: cells } });
+      await audited(tx, { entity: "TrackRow", id: row.id, action: "insert", subject, before: same.length ? { cells: same[0].cells as Cell[] } : null, after: { cells }, line: auditLineOf("att", cells) }, by);
       if (same.length) changed++; else added++;
     }
-    if (added + changed + cleared) await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: added + changed - removed } } });
+    if (added + changed + cleared) await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: added + changed } } });
     return null;
   }, { timeout: 60_000, maxWait: 30_000 })); // may wait behind a paper's Confirm on the lock
   if (stale) return { stale };
@@ -381,17 +412,18 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
 export async function attOfDay(dayISO: string): Promise<{ at: number; depts: string[]; rows: Record<string, AttFigures> }> {
   const held = await inputsInForce(), rd = serialOf(dayISO);
   if (!held || rd === null) return { at: 0, depts: [], rows: {} };
-  return { at: held.at, depts: intakeVocab(held.inp).depts, rows: Object.fromEntries((held.inp.att ?? []).filter((r) => typeof r[0] === "number" && Math.floor(r[0]) === rd).map((r) => [
-    `${String(r[1]).trim().toLowerCase()}|${String(r[2]).trim().toLowerCase()}`,
-    { ...attFiguresOf(r), from: String(r[9] ?? "") === TYPED_NOTE ? "Typed" : "From the papers" },
+  return { at: held.at, depts: intakeVocab(held.inp).depts, rows: Object.fromEntries((held.inp.att ?? []).filter((r) => { const d = r[ATT_COLS.date]; return typeof d === "number" && Math.floor(d) === rd; }).map((r) => [
+    `${String(r[ATT_COLS.shift]).trim().toLowerCase()}|${String(r[ATT_COLS.dept]).trim().toLowerCase()}`,
+    { ...attFiguresOf(r), from: String(r[ATT_COLS.note] ?? "") === TYPED_NOTE ? "Typed" : "From the papers" },
   ])) };
 }
 
 /** The inputs in force as a meta row reads them: the MTR rows the sheet no longer has (MTR_GONE) left out. */
-async function loadInputs(meta: { rd: number | null; shift: string; mtrError: boolean }): Promise<TrackInputs> {
+type LoadedRow = { tab: string; rowNo: number; cells: unknown; origin: string; recordedAt: Date | null; voidedAt: Date | null };
+async function loadInputs(meta: { rd: number | null; shift: string; mtrError: boolean }, asOf: (r: LoadedRow) => LoadedRow = (r) => r): Promise<TrackInputs> {
   // the rows counted (COUNTED: an MTR row gone from the sheet is kept, not counted); fromRows blanks a voided row (H4)
-  const rows = await prisma.trackRow.findMany({ where: COUNTED, select: { tab: true, rowNo: true, cells: true, origin: true, voidedAt: true } });
-  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows as unknown as InputRow[]);
+  const rows = await prisma.trackRow.findMany({ where: COUNTED, select: { tab: true, rowNo: true, cells: true, origin: true, recordedAt: true, voidedAt: true } });
+  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows.map(asOf) as unknown as InputRow[]);
 }
 
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
@@ -399,9 +431,9 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 // A load or a run already under way is shared by the requests that arrive meanwhile.
 type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean };
 /** The Plan Tracker's run, as engineTracker keeps it. */
-export type TrackerRun = { tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; ij: Cell[][]; mtrTo: string | null; papersTo: string | null };
+export type TrackerRun = { tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
 type TrackerRows = { at: number; got: Promise<TrackerRun> };
-type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean; before?: { key: string; rows: Promise<{ at: number; rd: number; tr: MasterTrackerRow[]; lv: LvTrackerRow[] }> } };
+type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
 // with its own copy of this file, and they must share what is loaded (a new engine version starts it afresh).
 const G = globalThis as { __tracking?: TrackState };
@@ -456,7 +488,7 @@ async function inputsInForce(): Promise<Held | null> {
   const at = m.importedAt.getTime();
   if (S.cache?.at === at) return S.cache;
   if (S.loading?.at !== at) {
-    const got = loadInputs(m).then((inp): Held => ({ at, inp, days: ENG.logDays(inp), runs: new Map(), whatIf: new Map() }));
+    const got = timed("inputs", () => loadInputs(m)).then((inp): Held => ({ at, inp, days: ENG.logDays(inp), runs: new Map(), whatIf: new Map() }));
     S.loading = { at, got };
     // a load overtaken by a newer write is dropped, not cached
     got.then((h) => { if (S.loading?.got === got && (S.cache === null || S.cache.at <= h.at)) S.cache = h; }, () => {}).finally(() => { if (S.loading?.got === got) S.loading = null; });
@@ -497,11 +529,16 @@ export async function warmTracking(): Promise<void> {
   if (failed.length) console.error(`tracking ${isoOf(rd)}: ${failed.length} of the engine's consistency checks failed: ${failed.map((c) => `${c.name} (${c.what})`).join("; ")}`);
 }
 
-// ---------- the TX monthly plan file into the plan list (Beda 09-12 18:01, D219) ----------
+// ---------- a monthly plan file into the plan list (TX: Beda 09-12 18:01, D219; LV / MB: #243) ----------
+
+/** A plan file of any line: the TX file, or an LV / MB one. */
+export type PlanFile = TxPlanFile | BoxPlanFile;
 
 /** What the review shows before Confirm. */
-export interface TxPlanReview {
+export interface PlanReview {
   at: number;
+  /** The plan the file goes into. */
+  line: PlanFile["line"];
   month: string;
   added: { mo: string; bom: string; qty: number; remark: string; marked: string[]; unknownBom: boolean }[];
   changed: { mo: string; set: { field: string; was: Cell; now: Cell }[]; kept: { field: string; was: Cell; now: Cell }[] }[];
@@ -510,40 +547,52 @@ export interface TxPlanReview {
   moved: MovedOrder[];
   /** The month's orders and units in the list, before and after. */
   units: { mos: [number, number]; qty: [number, number] };
+  /** The file's orders of products the line does not track (meter boxes: CT MB, Remote MB …): left out. */
+  skipped: { mo: string; product: string; qty: Cell }[];
+}
+
+/** The file against its line's plan in the inputs. */
+function planDiffOf(file: PlanFile, inp: TrackInputs): PlanDiff {
+  return file.line === "TX" ? txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap) : boxPlanDiff(file, inp.plans[file.line], inp.calc);
 }
 
 /** The file against the list in force, and the engine run on both: what Confirm would change, and the orders whose
  *  figures it moves. Nothing is written. */
-export async function reviewTxPlan(file: TxPlanFile): Promise<TxPlanReview | null> {
+export async function reviewPlanFile(file: PlanFile): Promise<PlanReview | null> {
   const held = await inputsInForce();
   if (!held) return null;
-  const { inp } = held;
-  const diff = txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap);
-  const after = applyTxPlanDiff(inp.plans.TX, inp.calc, diff);
+  const { inp } = held, { line } = file, plan = inp.plans[line];
+  const diff = planDiffOf(file, inp);
+  const after = applyTxPlanDiff(plan, inp.calc, diff);
   const run = toDateRun(held), before = await run.out;
   const now = diff.added.length || diff.changed.some((c) => c.set.length)
-    ? await whatIfRun(held, `plan|${JSON.stringify(file)}`, () => ({ ...run.inp, plans: { ...inp.plans, TX: after.plan }, calc: after.calc }))
+    ? await whatIfRun(held, `plan|${JSON.stringify(file)}`, () => ({ ...run.inp, plans: { ...inp.plans, [line]: after.plan }, calc: after.calc }))
     : before;
-  const [m0, q0] = monthTotals(inp.plans.TX, diff.month), [m1, q1] = monthTotals(after.plan, diff.month);
+  const box = file.line === "TX" ? null : file.line;
+  const [m0, q0] = box ? boxMonthTotals(box, plan, diff.month) : monthTotals(plan, diff.month);
+  const [m1, q1] = box ? boxMonthTotals(box, after.plan, diff.month) : monthTotals(after.plan, diff.month);
   return {
     at: held.at,
+    line,
     month: diff.month,
-    added: diff.added.map(addedView),
+    added: diff.added.map((a) => (box ? boxAddedView(box, a) : addedView(a))),
     changed: diff.changed.map((c) => ({ mo: c.mo, set: c.set.map(({ field, was, now }) => ({ field, was, now })), kept: c.kept })),
     notInFile: diff.notInFile,
     otherMonth: diff.otherMonth,
-    moved: movedOrders(inp.plans.TX, before.plans.TX, after.plan, now.plans.TX),
+    moved: box ? boxMovedOrders(box, plan, before.plans[box], after.plan, now.plans[box]) : movedOrders(plan, before.plans.TX, after.plan, now.plans.TX),
     units: { mos: [m0, m1], qty: [q0, q1] },
+    skipped: file.line === "TX" ? [] : file.skipped ?? [],
   };
 }
 
-/** Confirm: the reviewed file written into the list, refused when the list changed since the review (`at`). New orders
- *  go in after their month's last order (the rows after them move down), changed quantities in place, the new orders'
- *  stage rows after the last; a Change history row per order, the report recomputed. */
-export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number | null; name: string | null }, fromFile: string): Promise<{ added: number; changed: number } | { stale: true }> {
+/** Confirm: the reviewed file written into its line's list, refused when the list changed since the review (`at`). New
+ *  orders go in after their month's last order (the rows after them move down), changed quantities in place, the new
+ *  orders' stage rows after the last; a Change history row per order, the report recomputed. */
+export async function savePlanFile(file: PlanFile, at: number, by: { id: number | null; name: string | null }, fromFile: string): Promise<{ added: number; changed: number } | { stale: true }> {
   const held = await inputsInForce();
   if (!held || held.at !== at) return { stale: true };
-  const diff: TxPlanDiff = txPlanDiff(file, held.inp.plans.TX, held.inp.calc, held.inp.pmap);
+  const tab = `plan:${file.line}`, line = screenLineOf(file.line);
+  const diff = planDiffOf(file, held.inp);
   const set = diff.changed.filter((c) => c.set.length);
   if (!diff.added.length && !set.length) return { added: 0, changed: 0 };
   const subject = (mo: string) => `Plan ${diff.month} ${mo}`;
@@ -552,22 +601,22 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
     if (meta?.importedAt.getTime() !== at) return true;
     const now = await stampOf(tx);
-    const rows = await tx.trackRow.findMany({ where: { ...COUNTED, tab: "plan:TX" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
+    const rows = await tx.trackRow.findMany({ where: { ...COUNTED, tab }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
     for (const c of set) {
       const r = rows[c.at], cells = [...(r.cells as Cell[])];
       for (const s of c.set) cells[s.col] = s.now;
       // changedAt: a sheet reload would take this back (saveInputs refuses while it is set)
       await tx.trackRow.update({ where: { id: r.id }, data: { cells, changedAt: now } });
-      await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: subject(c.mo), changed: c.set.map((x) => x.field), before: r.cells as Cell[], after: { cells, file: fromFile } } });
+      await audited(tx, { entity: "TrackRow", id: r.id, action: "update", subject: subject(c.mo), changed: c.set.map((x) => x.field), before: { cells: r.cells as Cell[] }, after: { cells, file: fromFile }, line }, by);
     }
     if (diff.added.length) {
       const n = diff.added.length, from = rows[diff.insertAt]?.rowNo ?? (rows.at(-1)?.rowNo ?? 0) + 1, PARK = 500_000;
       // the rows after the new ones move down by n (through a free range: the row numbers are unique)
-      await tx.trackRow.updateMany({ where: { tab: "plan:TX", rowNo: { gte: from } }, data: { rowNo: { increment: PARK } } });
-      await tx.trackRow.updateMany({ where: { tab: "plan:TX", rowNo: { gte: from + PARK } }, data: { rowNo: { decrement: PARK - n } } });
-      const made = await tx.trackRow.createManyAndReturn({ data: diff.added.map((a, i) => ({ tab: "plan:TX", rowNo: from + i, cells: a.cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })), select: { id: true, rowNo: true } });
+      await tx.trackRow.updateMany({ where: { tab, rowNo: { gte: from } }, data: { rowNo: { increment: PARK } } });
+      await tx.trackRow.updateMany({ where: { tab, rowNo: { gte: from + PARK } }, data: { rowNo: { decrement: PARK - n } } });
+      const made = await tx.trackRow.createManyAndReturn({ data: diff.added.map((a, i) => ({ tab, rowNo: from + i, cells: a.cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })), select: { id: true, rowNo: true } });
       const idAt = new Map(made.map((m) => [m.rowNo, m.id]));
-      await tx.auditLog.createMany({ data: diff.added.map((a, i) => ({ table: "TrackRow", rowId: String(idAt.get(from + i)), action: "insert", actorId: by.id, actorName: by.name, subject: subject(a.mo), after: { cells: a.cells, file: fromFile } })) });
+      await audited(tx, diff.added.map((a, i) => ({ entity: "TrackRow", id: idAt.get(from + i)!, action: "insert", subject: subject(a.mo), after: { cells: a.cells, file: fromFile }, line })), by);
       // every origin: a new row's rowNo comes after every stored one
       const last = await tx.trackRow.aggregate({ where: { tab: "calc" }, _max: { rowNo: true } });
       const c0 = (last._max.rowNo ?? 0) + 1;
@@ -581,6 +630,38 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
   return { added: diff.added.length, changed: set.length };
 }
 
+/** A weekly plan imported on Orders (ADR 0029: one weekly-plan store): `planWrites` (its orders and oven days) and the
+ *  engine's Weekly Plan rows of that week in one transaction under the tracking lock. The week's rows in force (the
+ *  sheet's or an earlier import's) are voided, kept with why, and `rows` (lib/tracking/weeklyRows.ts) go in after the
+ *  last; a Change history row each, the inputs' stamp moved. No inputs yet: the plan only, null (the first start's seed
+ *  brings the weeks the sheet had; the week is imported again after it). */
+export async function saveWeeklyPlan(week: number, rows: Cell[][], by: { id: number | null; name: string | null }, fromFile: string, planWrites: (tx: Tx) => Promise<unknown>): Promise<{ replaced: number; added: number } | null> {
+  const file = fromFile.slice(0, 300), subject = (c: Cell[]) => rowSubject("weekly", c);
+  const out = await oneWriter(() => prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
+    await planWrites(tx);
+    const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
+    if (!meta) return null;
+    const now = nextStamp(meta.importedAt);
+    const live = await tx.trackRow.findMany({ where: { ...COUNTED, tab: "weekly", voidedAt: null }, select: { id: true, cells: true } });
+    const old = live.filter((r) => (r.cells as Cell[])[WEEKLY_COLS.week] === week);
+    const why = `replaced by weekly plan ${week} imported ${factoryDayISO(now)} ${factoryClockHHMM(now)}`;
+    if (old.length) {
+      await tx.trackRow.updateMany({ where: { id: { in: old.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: why } });
+      await audited(tx, old.map((r) => ({ entity: "TrackRow", id: r.id, action: "update", subject: subject(r.cells as Cell[]), changed: ["voided"], before: { cells: r.cells as Cell[] }, after: { cells: r.cells as Cell[], voided: true }, reason: why, line: "TR" })), by);
+    }
+    // every origin: a new row's rowNo comes after every stored one
+    const last = await tx.trackRow.aggregate({ where: { tab: "weekly", rowNo: { gte: APP_ROW0 } }, _max: { rowNo: true } });
+    const first = (last._max.rowNo ?? APP_ROW0 - 1) + 1;
+    const made = await tx.trackRow.createManyAndReturn({ data: rows.map((cells, i) => ({ tab: "weekly", rowNo: first + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: file })), select: { id: true, cells: true } });
+    await audited(tx, made.map((r) => ({ entity: "TrackRow", id: r.id, action: "insert", subject: subject(r.cells as Cell[]), after: { cells: r.cells as Cell[], file }, line: "TR" })), by);
+    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: rows.length } } });
+    return { replaced: old.length, added: rows.length };
+  }, WRITE_TX));
+  if (out) inputsChanged();
+  return out;
+}
+
 /** The inputs in force (no engine run): what the AI intake checks its rows against. */
 export async function trackingInputs(): Promise<TrackInputs | null> {
   return (await inputsInForce())?.inp ?? null;
@@ -592,7 +673,7 @@ function runOf(held: Held, opts: { rd?: number; shift?: string }): { out: Promis
   let out = held.runs.get(key);
   if (out) { held.runs.delete(key); held.runs.set(key, out); } // the oldest unused goes first
   else {
-    out = Promise.resolve().then(() => ENG.computeAll(inp));
+    out = timed("engine", () => Promise.resolve().then(() => ENG.computeAll(inp)));
     held.runs.set(key, out);
     out.catch(() => held.runs.delete(key));
     if (held.runs.size > KEEP) held.runs.delete(held.runs.keys().next().value as string);
@@ -604,7 +685,8 @@ function runOf(held: Held, opts: { rd?: number; shift?: string }): { out: Promis
  *  The reviews (a plan file, a Log fix) and the Log page compare against it, so they show the Plan Tracker's figures
  *  and share its run instead of making one of their own (audit DATA-9). */
 function toDateRun(held: Held): { out: Promise<TrackOutput>; inp: TrackInputs } {
-  const rd = held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : undefined);
+  // to the newest paper day, or past it to the MTR's last delivery (never after today): Delivered counts every delivery
+  const rd = toDateDay(held.days[0], lastMtrDay(held.inp), serialOf(factoryDayISO(new Date()))!) ?? (typeof held.inp.rd === "number" ? held.inp.rd : undefined);
   return runOf(held, { ...(rd !== undefined ? { rd } : {}), shift: WHOLE_DAY });
 }
 
@@ -616,7 +698,7 @@ function whatIfRun(held: Held, change: string, inp: () => TrackInputs): Promise<
   const key = createHash("sha1").update(change).digest("base64");
   let out = held.whatIf.get(key);
   if (out) { held.whatIf.delete(key); held.whatIf.set(key, out); return out; }
-  out = new Promise<void>((r) => setImmediate(r)).then(() => ENG.computeAll(inp()));
+  out = new Promise<void>((r) => setImmediate(r)).then(() => timed("engine-review", async () => ENG.computeAll(inp())));
   held.whatIf.set(key, out);
   out.catch(() => held.whatIf.delete(key));
   if (held.whatIf.size > WHAT_IF_KEEP) held.whatIf.delete(held.whatIf.keys().next().value as string);
@@ -654,7 +736,7 @@ export async function engineTracker(): Promise<TrackerRun | null> {
     const run = toDateRun(held);
     const got = run.out.then((out): TrackerRun => {
       const mtr = lastMtrDay(run.inp);
-      return { tr: trTrackerRows(out), lv: lvTrackerRows(out), shot: txShotPlacement(run.inp, out), placed: engineAllocation(out), log: run.inp.log, ij: (out.logIJ ?? []) as Cell[][], mtrTo: mtr === null ? null : isoOf(mtr), papersTo: typeof run.inp.rd === "number" ? isoOf(run.inp.rd) : null };
+      return { tr: trTrackerRows(out), lv: lvTrackerRows(out), shot: txShotPlacement(run.inp, out), placed: engineAllocation(out), log: run.inp.log, checks: out.result.logChecks, mtrTo: mtr === null ? null : isoOf(mtr), papersTo: held.days[0] !== undefined ? isoOf(held.days[0]) : null, countedTo: typeof run.inp.rd === "number" ? isoOf(run.inp.rd) : null };
     });
     S.trackerRows = { at: held.at, got };
     got.catch(() => { if (S.trackerRows?.got === got) S.trackerRows = null; });
@@ -662,24 +744,23 @@ export async function engineTracker(): Promise<TrackerRun | null> {
   return S.trackerRows.got;
 }
 
-/** The Plan Tracker's rows as they stood on a day: the last recorded day before `before` (a serial), whole day, with
- *  the inputs' moment (TrackMeta.importedAt) to keep them by. Null when there are no inputs or no such day. */
-export async function engineTrackerBefore(before: number): Promise<{ at: number; rd: number; tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
-  const held = await inputsInForce();
-  const rd = held?.days.find((d) => d < before);
-  if (!held || rd === undefined) return null;
-  // kept per inputs and day (Closing asks on every visit; the run may have left the KEEP runs since)
-  const key = `${held.at}|${rd}`;
-  if (S.before?.key !== key) {
-    const rows = (async () => {
-      const run = runOf(held, { rd, shift: WHOLE_DAY });
-      const out = await run.out;
-      return { at: held.at, rd, tr: trTrackerRows(out), lv: lvTrackerRows(out) };
-    })();
-    S.before = { key, rows };
-    rows.catch(() => { if (S.before?.key === key) S.before = undefined; });
-  }
-  return S.before.rows;
+/** The Plan Tracker's rows as recorded before a moment (Closing's cutover, #275, taken once): the last recorded day
+ *  before `before` (a serial), whole day, from the rows as they were at `recordedBefore` as far as the rows tell: an app
+ *  row (a paper, a typed day) recorded since is blank in its place, whatever day it is dated; a row voided since counts
+ *  as it was. A sheet row keeps no time and counts as it is now, and so does a row fixed since (its old cells are only
+ *  in the audit log). Null when there are no inputs; no rows when no day before `before` is recorded. Not kept: it runs
+ *  once. */
+export async function engineTrackerRecordedBefore(before: number, recordedBefore: Date): Promise<{ tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
+  const meta = await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { rd: true, shift: true, mtrError: true } });
+  if (!meta) return null;
+  const inp = await loadInputs(meta, (r) => ({
+    ...r,
+    voidedAt: r.origin === "app" && r.recordedAt && r.recordedAt >= recordedBefore ? recordedBefore : r.voidedAt && r.voidedAt >= recordedBefore ? null : r.voidedAt,
+  }));
+  const rd = ENG.logDays(inp).find((d) => d < before);
+  if (rd === undefined) return { tr: [], lv: [] };
+  const out = ENG.computeAll({ ...inp, rd, shift: WHOLE_DAY });
+  return { tr: trTrackerRows(out), lv: lvTrackerRows(out) };
 }
 
 /** The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (lib/tracking/engineWeekly.ts): one week, by delivery
@@ -692,14 +773,14 @@ export async function engineWeekly(week: number | null): Promise<WeeklyPlanTrack
   return w.planNo === null ? null : w;
 }
 
-/** Every order on the Plan Tracker (both lines) with its line, code, SOI and status, from the engine's plans: the
+/** Every order on the Plan Tracker (the three lines) with its line, code, SOI and status, from the engine's plans: the
  *  order links and Trace find an order here (the old registry is empty since 09-12). */
-export async function engineOrders(): Promise<{ line: "TR" | "LV"; mo: string; bom: string; soi: string | null; status: string }[]> {
+export async function engineOrders(): Promise<{ line: ProductLine; mo: string; bom: string; soi: string | null; status: string }[]> {
   const t = await engineTracker();
   if (!t) return [];
   return [
     ...t.tr.map((r) => ({ line: "TR" as const, mo: r.mo, bom: r.bom, soi: r.soi, status: r.status })),
-    ...t.lv.map((r) => ({ line: "LV" as const, mo: r.mo, bom: r.bom, soi: r.soi, status: r.status })),
+    ...t.lv.map((r) => ({ line: boxLineOf(r.family), mo: r.mo, bom: r.bom, soi: r.soi, status: r.status })),
   ];
 }
 
@@ -709,8 +790,8 @@ export async function engineOrders(): Promise<{ line: "TR" | "LV"; mo: string; b
 export async function engineTraceLines(mos: ReadonlySet<string>, side: "TX" | "LV"): Promise<TraceEntry[]> {
   const t = await engineTracker();
   if (!t || !mos.size) return [];
-  const shot = side === "TX" ? t.shot.placed.map((p) => ({ i: p.i, mo: p.mo, part: String(t.log[p.i]?.[5] ?? ""), qty: p.qty })) : [];
-  return traceEntries(t.placed, t.log, t.ij, mos, side, shot);
+  const shot = side === "TX" ? t.shot.placed.map((p) => ({ i: p.i, mo: p.mo, part: String(t.log[p.i]?.[LOG_COLS.part] ?? ""), qty: p.qty })) : [];
+  return traceEntries(t.placed, t.log, t.checks, mos, side, shot);
 }
 
 // ---------- the old Shifts screen's attendance, from the engine (Beda 09-12 15:48) ----------
@@ -762,10 +843,10 @@ export async function intakeStageWarnings(log: LogDraft[]): Promise<string[][]> 
     const after = await whatIfRun(held, `papers|${rd}|${added}`, () => ({ ...held.inp, log: [...held.inp.log, ...cells], rd, shift: WHOLE_DAY }));
     stageWarnings(before, after, log, date).forEach((w, i) => res[i].push(...w));
     // more than the order still needs (audit AI-5, a warning only): the engine's own word on the row, as the Log shows it
-    const n0 = held.inp.log.length, ij = (after.logIJ ?? []) as Cell[][];
+    const n0 = held.inp.log.length, checks = after.result.logChecks;
     ok.forEach((r, k) => {
       if (r.date !== date) return;
-      const over = overPlanOf(ij[n0 + k]?.[0]);
+      const over = overPlanOf(checks[n0 + k]?.check);
       if (over) res[log.indexOf(r)].push(over);
     });
   }
@@ -778,27 +859,31 @@ const TEMPLATE = path.join(process.cwd(), "data/tracking/report-template.xlsx");
 /** A safety stop: a month of days takes about a minute (three runs of half a second a day). Days cut by it are left out
  *  of the file (its name then says 'part'), never summed short silently. */
 const BOOK_BUDGET_MS = 240_000;
-let book: { key: string; got: Promise<{ name: string; bytes: Uint8Array }> } | null = null;
+type Book = { name: string; bytes: Uint8Array };
+/** The files built, one at a time (SCR-7: each is up to BOOK_BUDGET_MS of engine runs), kept by inputs + day. */
+const books = oneAtATime<Book | typeof INPUTS_MOVED>(3);
+/** A build stopped because the inputs changed under it: the file is asked again on the new inputs. */
+const INPUTS_MOVED = Symbol("inputs moved");
 
 /** The report file of a day (the one on screen; the newest recorded day when none or not a recorded day): every
  *  recorded day of its month x every shift, as the sheet's file was made for the day on screen (Code.gs makeReportFile_).
- *  Made once per day and change of the inputs, then served from memory. Null when there are no inputs. */
+ *  Made once per day and change of the inputs, one build at a time (SCR-7), then served from memory. Null when there are no inputs. */
 export async function reportWorkbook(dayISO?: string | null): Promise<{ name: string; bytes: Uint8Array } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const want = dayISO ? serialOf(dayISO) : null;
   const rd = want !== null && held.days.includes(want) ? want : held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : null);
   if (rd === null) throw new Error("No recorded day to put in the report file.");
-  const key = `${held.at}|${rd}`;
-  if (book?.key !== key) {
-    const got = makeBook(held, rd);
-    book = { key, got };
-    got.catch(() => { if (book?.got === got) book = null; });
-  }
-  return book.got;
+  books.forget((k) => !k.startsWith(`${held.at}|`)); // the files of older inputs
+  const key = `${held.at}|${rd}`, got = await books.get(key, () => makeBook(held, rd));
+  if (got !== INPUTS_MOVED) return got;
+  // the inputs changed under the build: the file of the new inputs (asked again only when they truly moved on)
+  books.forget((k) => k === key);
+  if ((await inputsInForce())?.at === held.at) throw new Error("The data changed while the report file was made: try again.");
+  return reportWorkbook(dayISO);
 }
 
-async function makeBook(held: Held, rd: number): Promise<{ name: string; bytes: Uint8Array }> {
+async function makeBook(held: Held, rd: number): Promise<Book | typeof INPUTS_MOVED> {
   const days = held.days.filter((d) => monthLabel(d) === monthLabel(rd));
   if (!days.includes(rd)) days.unshift(rd);
   const newest = await runOf(held, { rd, shift: WHOLE_DAY }).out; // the run the screens share
@@ -808,7 +893,7 @@ async function makeBook(held: Held, rd: number): Promise<{ name: string; bytes: 
     if (day !== rd && Date.now() - t0 > BOOK_BUDGET_MS) { partial = true; break; }
     for (const s of SHIFTS) {
       await new Promise((r) => setImmediate(r)); // each run blocks for its half second: let other requests in between
-      if (book && !book.key.startsWith(`${held.at}|`)) { const now = await reportWorkbook(isoOf(rd)); if (now) return now; } // the data changed: the new file instead
+      if (S.cache?.at !== held.at) return INPUTS_MOVED; // the data changed: the new file instead
       // a run the screens already made (the newest day's shifts, the previous days warmed for the day picker) is taken
       // as it is; the others are not cached: the screens keep theirs
       const made = held.runs.get(`${day}|${s.engine}`);
@@ -827,61 +912,73 @@ async function makeBook(held: Held, rd: number): Promise<{ name: string; bytes: 
 
 const LOG_ROW_SELECT = { id: true, rowNo: true, cells: true, origin: true, recordedBy: true, recordedAt: true, fromFile: true, recordingId: true, changedAt: true, voidedAt: true, voidedBy: true, voidReason: true } as const;
 
-/** The Log page: a day's production rows (with the MO the engine placed each on) and attendance rows, the papers of
- *  their recordings, and the days that hold a row (newest first). The newest recorded day when none is asked. */
-export async function logView(day: string | null): Promise<{ at: number; day: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; files: Record<number, RecordedFile[]>; live: Record<number, number[]> } | null> {
+/** The Log page: a day's production rows (with the MO the engine placed each on), attendance rows and "No production"
+ *  ticks (Zero Papers, #335), the papers of their recordings, and the days that hold a row (newest first). The newest
+ *  recorded day when none is asked. */
+export async function logView(day: string | null): Promise<{ at: number; day: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; files: Record<number, RecordedFile[]>; live: Record<number, number[]> } | null> {
   const held = await inputsInForce();
   if (!held) return null;
-  const [rows, attRows, out] = await Promise.all([
+  const [rows, attRows, zeroRows, out] = await Promise.all([
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: LOG_ROW_SELECT }),
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
+    prisma.trackRow.findMany({ where: { ...COUNTED, tab: "zero" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
     toDateRun(held).out,
   ]);
   const all = logEntries(rows as unknown as LogSourceRow[], out.result.logChecks);
   const allAtt = attEntries(attRows as unknown as LogSourceRow[]);
-  const days = [...new Set([...all, ...allAtt].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
+  const allZero = zeroEntries(zeroRows as unknown as LogSourceRow[]);
+  const days = [...new Set([...all, ...allAtt, ...allZero].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
   const shown = day && days.includes(day) ? day : days[0] ?? "";
   const entries = all.filter((e) => e.day === shown).reverse();
   const att = allAtt.filter((e) => e.day === shown);
+  const zero = allZero.filter((e) => e.day === shown);
   const recs = [...new Set([...entries, ...att].map((e) => e.recording).filter((x): x is number => x !== null))];
   const files = recs.length ? Object.fromEntries((await prisma.trackRecording.findMany({ where: { id: { in: recs } }, select: { id: true, files: true } })).map((r) => [r.id, r.files as unknown as RecordedFile[]])) : {};
   // each of the day's papers' rows still counted, on every day it holds (one paper may hold a night that began the day before)
   const live: Record<number, number[]> = {};
   const ofDay = new Set(recs);
   for (const e of [...all, ...allAtt]) if (e.recording !== null && ofDay.has(e.recording) && !e.voided) (live[e.recording] ??= []).push(e.id);
-  return { at: held.at, day: shown, days, entries, att, files, live };
+  return { at: held.at, day: shown, days, entries, att, zero, files, live };
 }
 
-/** A change to recorded production rows: fix one row, void rows (one or a whole recording), or put voided rows back. */
-export type LogChange = { kind: "fix"; id: number; fix: LogFix } | { kind: "void"; ids: number[]; reason: string } | { kind: "restore"; ids: number[] };
+/** A change to recorded production rows: fix one row, void rows (one or a whole recording), or put voided rows back.
+ *  `anyway`: the flagged rows the person ticked to count again (one tick per row, as Confirm of Read papers). */
+export type LogChange = { kind: "fix"; id: number; fix: LogFix; anyway?: number[] } | { kind: "void"; ids: number[]; reason: string } | { kind: "restore"; ids: number[]; anyway?: number[] };
+/** A row of a change that meets what is recorded (already recorded, a possible re-read, its paper recorded again). */
+export type LogFlag = { id: number; what: string; why: string[] };
 
 /** The Log rows a change touches, with their place in the engine's Log (rowNo order) and the cells each would hold. */
 type PlannedRow = { id: number; tab: RecordedTab; at: number; before: Cell[]; after: Cell[] };
 type RecordedTab = "log" | "att";
-async function logChangePlan(change: LogChange): Promise<{ rows: PlannedRow[] } | { error: string }> {
+type LogPlan = { rows: PlannedRow[]; flags: LogFlag[] };
+async function logChangePlan(change: LogChange): Promise<LogPlan | { error: string }> {
   const ids = change.kind === "fix" ? [change.id] : change.ids;
   if (!ids.length || ids.length > 500) return { error: "Pick the rows to change." };
   // a fix is a production row's; a void or a put-back may also take attendance rows (the day's summary)
   const tabs: RecordedTab[] = change.kind === "fix" ? ["log"] : ["log", "att"];
   // the engine's rows (COUNTED), so a row's place here is its place in the engine's Log
-  const order = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: { in: tabs } }, select: { id: true, tab: true, cells: true, voidedAt: true }, orderBy: { rowNo: "asc" } });
+  const order = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: { in: tabs } }, select: { id: true, tab: true, cells: true, voidedAt: true, recordingId: true }, orderBy: { rowNo: "asc" } });
   const place = new Map<number, { tab: RecordedTab; at: number; r: (typeof order)[number] }>();
   const seen: Record<string, number> = {};
   for (const r of order) { const n = seen[r.tab] ?? 0; seen[r.tab] = n + 1; place.set(r.id, { tab: r.tab as RecordedTab, at: n, r }); }
-  const rows: PlannedRow[] = [];
+  const rows: PlannedRow[] = [], flags: LogFlag[] = [];
   for (const id of ids) {
     const p = place.get(id);
     if (!p) return { error: "A row is no longer in the Log: refresh the page." };
     const { r, tab, at } = p, cells = r.cells as Cell[], voided = r.voidedAt !== null;
     if (change.kind === "fix") {
       if (voided) return { error: "Put the row back before fixing it." };
-      const serial = serialOf(change.fix.day);
-      if (serial === null) return { error: "Pick the row's day." };
-      const shift = SHIFT_NAMES.find((s) => s === change.fix.shift);
-      if (!shift) return { error: "Pick the row's shift: Day or Night." };
-      const now = factoryNow(new Date());
-      if (!shiftStarted(change.fix.day, shift, now)) return { error: `The ${shift} shift of ${change.fix.day} has not started yet: pick the day the shift started.` };
-      rows.push({ id, tab, at, before: cells, after: fixedLogCells(cells, change.fix, serial) });
+      // the rules a row of Read papers meets (REC-4): the lists, a machine on Cutting, a whole quantity above 0…
+      const held = await inputsInForce();
+      if (!held) return { error: "The report has no inputs yet." };
+      const { block } = logIssues(fixDraft(cells, change.fix), intakeVocab(held.inp), factoryNow(new Date()));
+      if (block.length) return { error: `The row: ${block.join(", ")}.` };
+      const after = fixedLogCells(cells, change.fix, serialOf(change.fix.day)!);
+      rows.push({ id, tab, at, before: cells, after });
+      // and the same line on another live row: flagged as Confirm flags it, saved with its own tick
+      const others = order.filter((o) => o.tab === "log" && !o.voidedAt && o.id !== id).map((o) => o.cells as Cell[]);
+      const f = paperFlags({ log: others, att: [] }, [after], []).log[0];
+      if (f) flags.push({ id, what: logRowWords(after), why: f.why });
     } else if (change.kind === "void") {
       if (!voided) rows.push({ id, tab, at, before: cells, after: voidedCells(cells) });
     } else if (voided) rows.push({ id, tab, at, before: voidedCells(cells), after: cells });
@@ -895,25 +992,46 @@ async function logChangePlan(change: LogChange): Promise<{ rows: PlannedRow[] } 
       if (live.has(k) || keys.has(k)) return { error: `${rowSubject("att", r.after)} is recorded again since: void that row first, or keep this one voided.` };
       keys.add(k);
     }
+    flags.push(...(await restoreFlags(rows.filter((r) => r.tab === "log"), order)));
   }
-  return { rows };
+  return { rows, flags };
+}
+
+/** A put-back of production rows meets what was recorded while they were voided (REC-3): each row is checked as a
+ *  Confirm of Read papers checks it, against the live rows (the same line, a possible re-read) and, by its recording's
+ *  papers, against the papers recorded since by another recording. */
+async function restoreFlags(back: readonly PlannedRow[], order: readonly { id: number; tab: string; cells: unknown; voidedAt: Date | null; recordingId: number | null }[]): Promise<LogFlag[]> {
+  if (!back.length) return [];
+  const recOf = new Map(order.map((r) => [r.id, r.recordingId]));
+  const recs = [...new Set(back.map((r) => recOf.get(r.id)).filter((x): x is number => typeof x === "number"))];
+  const papers = recs.length ? await prisma.importFile.findMany({ where: { kind: "report", recordingId: { in: recs } }, select: { recordingId: true, sha256: true } }) : [];
+  const again = await recordedPapers(prisma, papers.map((f) => f.sha256), recs);
+  const recAgain = new Set(papers.filter((f) => again.has(f.sha256)).map((f) => f.recordingId));
+  // the live rows of the days put back (a line's identity holds its day)
+  const days = new Set(daysOf(back.map((r) => ({ cells: r.after }))));
+  const held = { log: order.filter((r) => r.tab === "log" && !r.voidedAt && days.has(Math.floor((r.cells as Cell[])[LOG_COLS.date] as number))).map((r) => r.cells as Cell[]), att: [] };
+  // row by row: rows put back together were recorded together (checked then), they are not flagged against each other
+  return back.flatMap((r) => {
+    const f = paperFlags(held, [r.after], [], { log: [recAgain.has(recOf.get(r.id) ?? null)], att: [] }).log[0];
+    return f ? [{ id: r.id, what: logRowWords(r.after), why: f.why }] : [];
+  });
 }
 
 /** What a change would do, before it is saved: the MOs whose figures move, from -> to (the engine run with and
  *  without it, on the newest day, whole day). Nothing is written. `at` = the inputs it was reviewed on. */
-export async function reviewLogChange(change: LogChange): Promise<{ at: number; rows: number; moved: MovedMo[] } | { error: string } | null> {
+export async function reviewLogChange(change: LogChange): Promise<{ at: number; rows: number; moved: MovedMo[]; flags: LogFlag[] } | { error: string } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const plan = await logChangePlan(change);
   if ("error" in plan) return plan;
-  if (!plan.rows.length) return { at: held.at, rows: 0, moved: [] };
+  if (!plan.rows.length) return { at: held.at, rows: 0, moved: [], flags: [] };
   const run = toDateRun(held), before = await run.out;
   const after = await whatIfRun(held, `log|${JSON.stringify(plan.rows.map((r) => [r.tab, r.at, r.after]))}`, () => {
     const log = [...held.inp.log], att = [...held.inp.att];
     for (const r of plan.rows) (r.tab === "log" ? log : att)[r.at] = r.after;
     return { ...run.inp, log, att };
   });
-  return { at: held.at, rows: plan.rows.length, moved: movedMos(before, after) };
+  return { at: held.at, rows: plan.rows.length, moved: movedMos(before, after), flags: plan.flags };
 }
 
 /** Saves a reviewed change: refused when the inputs moved since the review (`at`). Never deletes: a fix keeps the old
@@ -922,26 +1040,30 @@ export async function saveLogChange(change: LogChange, at: number, by: { id: num
   const plan = await logChangePlan(change);
   if ("error" in plan) return plan;
   if (!plan.rows.length) return { rows: 0 };
+  // a flagged row is saved only with its own tick (the inputs cannot have moved since: the stale check below)
+  const ticked = new Set(change.kind === "void" ? [] : change.anyway);
+  const untick = plan.flags.filter((f) => !ticked.has(f.id));
+  if (untick.length) return { error: `${untick.map((f) => `${f.what}: ${f.why.join(", ")}`).join("; ")}. Tick each row you mean to count again.` };
   const why = reason.trim().slice(0, 300) || null;
   const stale = await oneWriter(() => prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
     if (meta?.importedAt.getTime() !== at) return true;
     const now = await stampOf(tx);
-    const audit = { table: "TrackRow", action: "update", actorId: by.id, actorName: by.name };
     if (change.kind === "fix") {
       const [r] = plan.rows;
       await tx.trackRow.update({ where: { id: r.id }, data: { cells: r.after, changedAt: now } });
-      await tx.auditLog.create({ data: { ...audit, rowId: String(r.id), subject: rowSubject(r.tab, r.after), changed: fixedFields(r.before, r.after), before: { cells: r.before }, after: { cells: r.after, reason: why } } });
+      await audited(tx, { entity: "TrackRow", id: r.id, action: "update", subject: rowSubject(r.tab, r.after), changed: fixedFields(r.before, r.after), before: { cells: r.before }, after: { cells: r.after }, reason: why, line: auditLineOf(r.tab, r.after) }, by);
     } else {
       // a void keeps the row's own cells (struck through, left out of the figures); a put-back clears the mark
       const voiding = change.kind === "void", own = (r: PlannedRow) => (voiding ? r.before : r.after);
       await tx.trackRow.updateMany({ where: { id: { in: plan.rows.map((r) => r.id) } }, data: voiding ? { voidedAt: now, voidedBy: by.name, voidReason: why } : { voidedAt: null, voidedBy: null, voidReason: null } });
-      await tx.auditLog.createMany({ data: plan.rows.map((r) => ({
-        ...audit, rowId: String(r.id), subject: rowSubject(r.tab, own(r)), changed: [voiding ? "voided" : "restored"],
+      await audited(tx, plan.rows.map((r) => ({
+        entity: "TrackRow", id: r.id, action: "update", subject: rowSubject(r.tab, own(r)), changed: [voiding ? "voided" : "restored"],
         before: voiding ? { cells: own(r) } : { cells: own(r), voided: true },
-        after: voiding ? { cells: own(r), voided: true, reason: why } : { cells: own(r) },
-      })) });
+        after: voiding ? { cells: own(r), voided: true } : { cells: own(r) },
+        reason: why, line: auditLineOf(r.tab, own(r)),
+      })), by);
     }
     await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now } });
     return false;

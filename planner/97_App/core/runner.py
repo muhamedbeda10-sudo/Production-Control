@@ -26,7 +26,7 @@ def plan_file(cfg, rel):
     return xl
 
 
-ENGINE_SWITCHES = ('NEST_MODE', 'NEST_EDGE', 'REPEAT_EXTRA_MAX', 'SHEETS_PER_DAY')   # only a nesting method / build sets these
+ENGINE_SWITCHES = ('NEST_MODE', 'NEST_EDGE', 'REPEAT_EXTRA_MAX', 'SHEETS_PER_DAY', 'PLAN_MACHINES')   # only a nesting method / build sets these
 
 
 EXCEL_PIDS = os.path.join(DATA_DIR, 'excel_pids.txt')     # office.py: the Excel processes the engine started (PC 03-12)
@@ -83,6 +83,21 @@ def engine_env(**extra):
     env = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='utf-8', PYTHONHASHSEED='0', OFFICE_PIDFILE=EXCEL_PIDS, **extra)
     for k in ENGINE_SWITCHES: env.pop(k, None)
     return env
+
+
+def plan_machines(preview=None):
+    """#256 (ADR 0033): Plant setup's machines for a build, {plan code: active} (the engine's PLAN_MACHINES,
+    engine/plan_build/plan/machines.py). None when not connected or no machine has a plan code yet: the plan uses every
+    machine, as before. A failed read stops the build: work put on a machine that is off is worse than no plan.
+    preview = the app_run_params.json of the preview a nested build comes from: its list, the same plan as the preview."""
+    if preview is not None:
+        return preview.get('machines') or None
+    from . import main_app
+    try:
+        pc = main_app.machines(fresh=True)
+    except RuntimeError as e:
+        raise ValueError(f'{e}. The plan puts work only on the machines active in Plant setup: it waits for it')
+    return {c: r['active'] == 'yes' for c, r in pc.items()} if pc else None
 
 
 # ---------------- demand file ----------------
@@ -299,16 +314,37 @@ def list_demand(cfg):
                  size=os.path.getsize(os.path.join(inbox(), x['id'])), copies=x['copies']) for x in _dedupe(inbox(), names)]
 
 
-def demand_from_main_app(cfg):
+def week_value(v):
+    """a weekly plan's number as asked (1..53), None = the newest"""
+    if v in (None, ''):
+        return None
+    try:
+        n = int(str(v).strip())
+    except ValueError:
+        n = 0
+    if not 1 <= n <= 53:
+        raise ValueError(f'Week must be a number from 1 to 53 (got {v!r})')
+    return n
+
+
+def demand_from_main_app(cfg, week=None):
     """D087: the week's plan (demand + oven loading days + balances) from Production Control, written as the WEEK-nn
     workbook the engine reads (one demand reader; the file stays the plan's input in its snapshot). The same plan again
-    = the same file (no second copy). -> {id, name, rows}"""
+    = the same file (no second copy). week = the plan's number (#257), None = the newest. -> {id, name, rows}"""
     from . import main_app
     if not main_app.configured():
         raise ValueError('Production Control is not connected (PLANNING_SHARED_KEY is not set); upload the weekly plan file')
-    wp = main_app.weekly_plan()
+    week = week_value(week)
+    try:
+        wp = main_app.weekly_plan(week=week)
+    except RuntimeError as e:
+        if week and 'answered 404' in str(e):
+            raise RuntimeError(f'Week {week} is not imported in Production Control (Orders -> Import plans)') from e
+        raise
     if not isinstance(wp, dict) or not wp.get('week'):
         raise RuntimeError('Production Control has no weekly plan to send yet')
+    if week and int(wp['week']) != week:
+        raise RuntimeError(f"Production Control sent week {wp['week']}, not week {week}")
     sha = main_app.canonical_sha(wp)
     name = f"Production_Control_WEEK-{int(wp['week']):02d}_{sha}.xlsx"
     for n in sorted(os.listdir(inbox()), reverse=True):
@@ -465,15 +501,16 @@ def _sim_folder(cfg, did, pv, folder, start_date, first, weights, tracker_id, sc
     if wpf: P['weekly_sheet'] = pv['weekly']['sheet']
     P.update(demand_id=did, tracker_id=tracker_id, nest_method=nest_method_value(nest_method))
     if nest_preview: P['nest_preview'] = nest_preview          # D081 rough nesting preview: 'all' (compare) or the method
-    _write_backlog(folder)                     # audit 03-12: the what-if takes the same open backlog as a build
+    _write_backlog(cfg, folder)                # audit 03-12: the what-if takes the same open backlog as a build
     json.dump(P, open(os.path.join(folder, 'sched_params.json'), 'w', encoding='utf-8', newline='\n'), indent=1, ensure_ascii=False)
     return P
 
 
-def _write_backlog(folder, snapshot_from=None):
+def _write_backlog(cfg, folder, snapshot_from=None, as_of=None):
     """backlog_in.csv + backlog_pieces_in.csv of a build / what-if folder. snapshot_from = an earlier folder of the same
     plan (Generate nesting): its files are copied, so the nested plan is scheduled from the same backlog as its preview
-    (audit 03-12). Refused while an accepted plan waits for its actual cuts (backlog.PendingActuals)."""
+    (audit 03-12). Refused while an accepted plan waits for its actual cuts (backlog.PendingActuals). as_of = the build
+    day (default today): an accepted plan keeps the units of its days from then on (ADR 0032)."""
     if snapshot_from:
         for f in ('backlog_in.csv', 'backlog_pieces_in.csv'):
             if os.path.exists(os.path.join(snapshot_from, f)):
@@ -483,9 +520,36 @@ def _write_backlog(folder, snapshot_from=None):
     c = db.connect()
     try:
         db.migrate(c)
-        backlog.write_input(c, folder)
+        backlog.write_input(c, folder, future=futures(cfg, c, as_of))
     finally:
         c.close()
+
+
+def futures(cfg, conn, as_of=None):
+    """ADR 0032: {plan_id: {key: units}} each open accepted plan's workshop file schedules on as_of or later -- the units
+    of its days still to come, which stay its own (a plan built meanwhile takes only its past days' shortfall). A plan
+    whose folder is gone keeps nothing. as_of: default today."""
+    from . import backlog
+    as_of = as_of or dt.date.today(); out = {}
+    for (pid,) in conn.execute("SELECT DISTINCT plan_id FROM open_demand WHERE status='open'"):
+        rel = excel_of_run(cfg, pid)
+        if rel:
+            f = backlog.future_units(os.path.dirname(os.path.join(cfg['library_root'], rel)), as_of)
+            if f:
+                out[pid] = f
+    return out
+
+
+def backlog_as_of(p):
+    """the day a build read the backlog (its app_run_params.json), None for a build made before ADR 0032 (it read every
+    plan's units as owed: its accept reads them the same way)"""
+    return dt.date.fromisoformat(p['backlog_as_of'][:10]) if p.get('backlog_as_of') else None
+
+
+def _futures_of(cfg, conn, p):
+    """futures() as the build p read the backlog, None for a build made before ADR 0032"""
+    d = backlog_as_of(p)
+    return futures(cfg, conn, d) if d else None
 
 
 def pending_actuals():
@@ -503,7 +567,10 @@ def pull_actuals(cfg, only=None, conn=None):
     are read live from its machine records (no Send; one call for all, by plan id) and saved (set_actuals). A plan not
     on the machines there keeps its rows as they are (still waiting, the build says so). None when not connected;
     RuntimeError when Production Control does not answer. conn = the caller's connection. -> [{plan_id, on_machines,
-    updated}]"""
+    updated}] (only = save that plan alone; every open plan is read, since they share the papers).
+    ADR 0032 (Beda 10-12): everything the papers cut for an order counts, inside or outside a plan's window: the
+    order's complete units across the plans (orders) go to the plans' rows oldest plan first, so what one plan's rows
+    cannot hold (the units a later plan carried) is credited to the later plan."""
     from . import backlog, db, main_app
     if not main_app.configured():
         return None
@@ -511,19 +578,24 @@ def pull_actuals(cfg, only=None, conn=None):
     try:
         if conn is None:
             db.migrate(c)
-        ids = [r[0] for r in c.execute("SELECT DISTINCT plan_id FROM open_demand WHERE status='open'" +
-                                       (' AND plan_id=?' if only else '') + ' ORDER BY plan_id', (only,) if only else ())]
-        got = main_app.plan_units(ids) if ids else {}
+        ids = [r[0] for r in c.execute("SELECT DISTINCT plan_id FROM open_demand WHERE status='open' ORDER BY plan_id")]
+        got = main_app.plan_units(ids) if ids else dict(plans={}, orders=None)
+        shared = backlog.units_left(got['orders']) if got.get('orders') is not None else None
         out = []
         for pid in ids:
-            a = got.get(pid) or {}
+            a = got['plans'].get(pid) or {}
             if not a.get('onMachines'):
                 out.append(dict(plan_id=pid, on_machines=False, updated=0))
                 continue
             rows = [dict(r) for r in c.execute('SELECT * FROM open_demand WHERE plan_id=?', (pid,))]
-            r = backlog.set_actuals(c, pid, backlog.live_cuts(rows, a.get('units')), by='Production Control (machine records)')
+            cuts = backlog.live_cuts(rows, a.get('units'), shared)      # an earlier plan takes its share before `only`
+            if only and pid != only:
+                continue
+            r = backlog.set_actuals(c, pid, cuts, by='Production Control (machine records)')
             out.append(dict(plan_id=pid, on_machines=True, updated=r['updated']))
-        return out
+            if only:
+                break
+        return [o for o in out if not only or o['plan_id'] == only]
     finally:
         if conn is None:
             c.close()
@@ -731,6 +803,8 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
             raise ValueError('Invalid mode or per-day number')
         models = {r['model'] for r in pv['rows'] if r['sets'] > 0}
         first = [m for m in first if m in models]
+        prev = (_folder_json(snapshot_from, 'app_run_params.json') or {}) if snapshot_from else None
+        machines = plan_machines(prev)      # #256: read before anything is saved; a nested build keeps its preview's
         if nesting and nest_vals:      # Beda 02-12 13:16: nesting choices of this plan -> nest_settings.json, read by the build
             from . import nest_settings
             nest_settings.save(cfg, nest_vals, busy=False, conn=db_conn)
@@ -738,6 +812,8 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
         for f in cfg['runner_files']:
             if not os.path.exists(os.path.join(src_dir, f)):
                 raise FileNotFoundError(f'Runner script not found: {f}')
+        # ADR 0032: the day the backlog is read (a nested build keeps its preview's)
+        as_of = backlog_as_of(prev) if snapshot_from else dt.date.today()
         orig = os.path.basename(did).split('__', 1)[-1]
         stem = re.sub(r'[^\w-]', '', os.path.splitext(orig)[0].replace(' ', ''))[:20] or 'demand'
         now = dt.datetime.now()
@@ -804,6 +880,8 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
         env.update(_batch_setup(folder, snapshot_from, batch_picks))    # D211 batch per model
         if mode == 'sheets':
             env['SHEETS_PER_DAY'] = str(per_day)
+        if machines:
+            env['PLAN_MACHINES'] = json.dumps(machines, sort_keys=True)
         from . import nest_settings
         json.dump(dict(run_id=run_id, demand=orig, mode=mode, per_day=per_day, nest_settings=nest_settings.read(cfg)['values'] if nesting else None, weights=weights if mode == 'auto' else None,
                        tracker=tracker_id if mode == 'auto' else None, scenario=scenario if mode == 'auto' else None,
@@ -812,12 +890,13 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
                        demand_id=did, lead_days=lead_days, sheet=sheet, per_day_units=per_day_units, nest_vals=nest_vals,
                        plan_method=plan_method, nest_method=nest_method, nest_env=nenv if nesting else None, build_days=build_days,
                        manual_days=SP.get('manual_days') if mode == 'auto' else None, batch_picks=batch_picks or None,
-                       snapshot_from=os.path.relpath(snapshot_from, cfg['library_root']) if snapshot_from else None),
+                       snapshot_from=os.path.relpath(snapshot_from, cfg['library_root']) if snapshot_from else None,
+                       backlog_as_of=as_of and as_of.isoformat(), machines=machines),
                   open(os.path.join(folder, 'app_run_params.json'), 'w', encoding='utf-8', newline='\n'), indent=1, ensure_ascii=False)
         # rolling carry-over (Beda 03-12): open units of older plans. A failure stops the build (a plan without its
         # backlog would lose units); Generate nesting reuses the preview's files and pinned scheduler (audit 03-12)
         try:
-            _write_backlog(folder, snapshot_from)
+            _write_backlog(cfg, folder, snapshot_from, as_of)
             if snapshot_from and os.path.isdir(os.path.join(snapshot_from, '_scheduler')):
                 shutil.copytree(os.path.join(snapshot_from, '_scheduler'), os.path.join(folder, '_scheduler'))
         except Exception:
@@ -901,12 +980,11 @@ def _accept_plan(cfg, rel, conn, rid):
     from .db import _atomic_write
     xl = plan_file(cfg, rel)
     folder = os.path.dirname(xl)
-    pj = os.path.join(folder, 'app_run_params.json')
-    if not os.path.exists(pj):
+    p = _folder_json(folder, 'app_run_params.json')
+    if p is None:
         raise ValueError('Only a plan built by the app can be accepted')
-    p = json.load(open(pj, encoding='utf-8'))
     done = os.path.join(folder, ACCEPTED_JSON)
-    if rid and os.path.exists(done) and conn.execute('SELECT 1 FROM open_demand WHERE plan_id=? LIMIT 1', (p['run_id'],)).fetchone():
+    if rid and os.path.exists(done) and backlog.is_accepted(conn, p['run_id']):
         try:
             with open(done, encoding='utf-8') as f:
                 was = json.load(f)
@@ -914,13 +992,23 @@ def _accept_plan(cfg, rel, conn, rid):
             was = {}
         if was.get('request_id') == rid and was.get('plan_id') == p['run_id'] and isinstance(was.get('result'), dict):
             return dict(was['result'], already=True)
+    src, week = _accept_guards(xl, folder, p)
+    # PLN-1 (ADR 0030): another accepted plan of the same week (a second preview, or D082 another day range of the same
+    # preview), or a backlog that changed since the build, is refused in the accept's own transaction
+    res = backlog.after_release(conn, p['run_id'], folder, src, check=True, week=week, future=_futures_of(cfg, conn, p))
+    try:            # the accept is recorded; this note only lets the same request be answered again
+        _atomic_write(done, json.dumps(dict(request_id=rid, plan_id=p['run_id'], result=res, at=dt.datetime.now().isoformat(timespec='seconds')),
+                                       ensure_ascii=False).encode('utf-8'))
+    except OSError as e:
+        print('accepted.json not written:', e)
+    return res
+
+
+def _accept_guards(xl, folder, p):
+    """the plan's own reasons it cannot be accepted (ValueError) -> (its source = demand file / week sheet, the same when
+    the week sheet is known else None)"""
     if not p.get('nesting'):
         raise ValueError('Generate nesting first: a plan without nesting is a preview and is never accepted')
-    if p.get('snapshot_from'):
-        # D082: several nested builds (day ranges) of one preview; their units are the same plan, so only one is accepted
-        for q in _siblings(cfg, p['snapshot_from'], p['run_id']):
-            if conn.execute('SELECT 1 FROM open_demand WHERE plan_id=? LIMIT 1', (q,)).fetchone():
-                raise ValueError(f'Plan {q} of the same preview is already accepted: its actual cuts cover these days too')
     if (p.get('mode') or 'auto') != 'auto':
         raise ValueError('Only a plan built by the scheduler (auto) can be accepted')
     m = re.fullmatch(r'Cutting_Plan_TX_(.+)\.xlsx', os.path.basename(xl))
@@ -935,28 +1023,28 @@ def _accept_plan(cfg, rel, conn, rid):
         n = sum(int(float(r.get('qty') or 0)) for r in early); ds = ', '.join(sorted({r.get('cut_day') or '' for r in early}))
         raise ValueError(f'This plan is cut out of the week plan without its earlier days: {n} pieces of its units are cut on {ds} in the week plan '
                          '(pull-ahead) and are in no file. Generate nesting from the first day of the week up to these days, and accept that plan')
-    src = (p.get('demand') or '') + (f" / {p['sheet']}" if p.get('sheet') else '')
-    res = backlog.after_release(conn, p['run_id'], folder, src)
-    try:            # the accept is recorded; this note only lets the same request be answered again
-        _atomic_write(done, json.dumps(dict(request_id=rid, plan_id=p['run_id'], result=res, at=dt.datetime.now().isoformat(timespec='seconds')),
-                                       ensure_ascii=False).encode('utf-8'))
-    except OSError as e:
-        print('accepted.json not written:', e)
-    return res
+    # the week sheet the build read: the one picked, else the newest the scheduler took (sched_params.json, D069)
+    sheet = p.get('sheet') or (_folder_json(folder, 'sched_params.json') or {}).get('weekly_sheet')
+    src = (p.get('demand') or '') + (f' / {sheet}' if sheet else '')
+    return src, (src if sheet else None)
 
 
-def _siblings(cfg, snap_rel, run_id):
-    """run ids of the other nested builds made from the same preview folder"""
-    root = os.path.join(cfg['library_root'], '90_Plans'); out = []
-    for n in sorted(os.listdir(root)) if os.path.isdir(root) else []:
-        f = os.path.join(root, n, 'app_run_params.json')
-        if not os.path.exists(f): continue
-        try:
-            q = json.load(open(f, encoding='utf-8'))
-        except (OSError, ValueError):
-            continue
-        if q.get('snapshot_from') == snap_rel and q.get('run_id') != run_id: out.append(q.get('run_id'))
-    return out
+def accept_check(cfg, rel, conn):
+    """would an accept of this plan go through now? -> {ok, reason}: the accept's own checks, read only (the approval card
+    of Production Control asks before it offers the accept; the accept checks again)"""
+    from . import backlog
+    try:
+        xl = plan_file(cfg, rel); folder = os.path.dirname(xl)
+        p = _folder_json(folder, 'app_run_params.json')
+        if p is None:
+            raise ValueError('Only a plan built by the app can be accepted')
+        week = _accept_guards(xl, folder, p)[1]
+        if backlog.is_accepted(conn, p['run_id']):
+            raise ValueError('This plan is already accepted')
+        why = backlog.accept_refusal(conn, p['run_id'], folder, week, _futures_of(cfg, conn, p))
+    except (ValueError, KeyError, OSError) as e:      # a plan folder it cannot read is a reason too, never a 500
+        why = str(e) if isinstance(e, ValueError) else f'The plan cannot be read ({e})'
+    return dict(ok=not why, reason=why or None)
 
 
 def _accepted(cfg, rel):

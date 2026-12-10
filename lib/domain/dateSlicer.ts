@@ -1,9 +1,9 @@
 // The date slicer's arithmetic — pure, shared by every page that filters by
 // date, so "Last 7 days" means the same seven days everywhere.
+import { MONTH_SHORT } from "./dates";
 
 const DAY_MS = 86_400_000;
-// fixed names, not the locale's — the server and the browser must print the same text
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// fixed names (MONTH_SHORT), not the locale's — the server and the browser must print the same text
 const ms = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 
 export function addDaysISO(iso: string, n: number): string {
@@ -72,6 +72,14 @@ export function slicerPresets(keys: readonly PresetKey[], todayISO: string, min?
   return keys.map((key) => ({ key, label: PRESET_LABEL[key], ...presetRange(key, todayISO, min) }));
 }
 
+/** Where a slicer's strip starts: far enough back for every quick pick in
+ *  `keys` and for each day given (the oldest with data, the day picked, a
+ *  floor the screen wants), so neither a pick nor the selection is clamped. */
+export function slicerMin(keys: readonly PresetKey[], todayISO: string, ...days: (string | null | undefined)[]): string {
+  const picks = slicerPresets(keys.filter((k) => k !== "overdue"), todayISO).map((p) => p.from);
+  return [todayISO, ...picks, ...days].filter((d): d is string => !!d).sort()[0];
+}
+
 /** The labels along the strip: the first of every month, or — on a strip of
  *  six weeks or less — every Saturday, the start of the work week. */
 export function slicerTicks(min: string, max: string): { iso: string; label: string; pos: number }[] {
@@ -84,8 +92,8 @@ export function slicerTicks(min: string, max: string): { iso: string; label: str
     const hit = short ? date.getUTCDay() === 6 : date.getUTCDate() === 1;
     if (!hit) continue;
     const label = short
-      ? `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`
-      : MONTHS[date.getUTCMonth()] + (date.getUTCMonth() === 0 ? ` ${date.getUTCFullYear()}` : "");
+      ? `${date.getUTCDate()} ${MONTH_SHORT[date.getUTCMonth()]}`
+      : MONTH_SHORT[date.getUTCMonth()] + (date.getUTCMonth() === 0 ? ` ${date.getUTCFullYear()}` : "");
     out.push({ iso: d, label, pos: daysBetweenISO(min, d) / span });
   }
   return out;

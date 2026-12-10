@@ -1,14 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CalendarClock, CloudDownload, FileSpreadsheet, Loader2, Scale, Truck, Package, Layers, SlidersHorizontal, Upload, X, Plus, CircleAlert } from "lucide-react";
+import { CloudDownload, FileSpreadsheet, Loader2, Scale, Truck, Package, Layers, SlidersHorizontal, Upload, X, Plus, CircleAlert } from "lucide-react";
 import { api, ASSY, type Assy, type DayUnits, type DemandPreview, type Preset, type Weights } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { bytes, isFriday } from "@/lib/format";
 import { ASSY_NAME } from "@/lib/plan";
 import { Badge } from "@/components/Badge";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
-import { Alert, Field, Kpi, KpiStrip, Ltr } from "@/components/primitives";
+import { Alert, Field, Kpi, KpiStrip, Ltr, Segmented } from "@/components/primitives";
 import { useToast } from "@/components/Toast";
 import { DeleteButton } from "@/components/ConfirmDelete";
 import type { DemandRow } from "@/lib/api";
@@ -38,6 +38,7 @@ export function DemandPicker({ value, onChange }: { value: string; onChange: (id
   const connected = !!ping.data?.connected;
   const alone = !!ping.data && !connected;   // the upload shows once the ping says the planner works alone
   const [taking, setTaking] = useState(false);
+  const [week, setWeek] = useState("");      // #257: blank = the newest weekly plan
   const up = async (f: File) => {
     setBusy(true);
     try { const r = await api.uploadDemand(f); list.reload(); onChange(r.id); toast(`File ${f.name} uploaded`); }
@@ -48,19 +49,25 @@ export function DemandPicker({ value, onChange }: { value: string; onChange: (id
   // plan is imported once, on its Orders Registry); the file upload is the planner's own when it works alone.
   const take = async () => {
     setTaking(true);
-    try { const r = await api.demandFromMainApp(); list.reload(); onChange(r.id); toast(r.new ? `Weekly plan taken from Production Control (${r.rows ?? 0} rows)` : "Same weekly plan as before: using it"); }
+    try { const r = await api.demandFromMainApp(Number(week) || undefined); list.reload(); onChange(r.id); toast(r.new ? `Weekly plan taken from Production Control (${r.rows ?? 0} rows)` : "Same weekly plan as before: using it"); }
     catch (e) { toast((e as Error).message, true); }
     setTaking(false);
   };
   return (
     <div className="flex flex-wrap items-end gap-3">
       {connected && (
-        <button type="button" className="btn btn-primary" onClick={take} disabled={taking} title="The week's plan (oven loading days, quantities and balances) as entered in Production Control">
-          {taking ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <CloudDownload size={15} aria-hidden />}Take the weekly plan from Production Control
-        </button>
+        <>
+          <Field label="Week" className="w-28">
+            <input id="demand-week" type="number" inputMode="numeric" min={1} max={53} className="ctl tabnum" placeholder="Newest"
+              value={week} onChange={(e) => setWeek(e.target.value)} />
+          </Field>
+          <button type="button" className="btn btn-primary" onClick={take} disabled={taking} title="The week's plan (oven loading days, quantities and balances) as entered in Production Control">
+            {taking ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <CloudDownload size={15} aria-hidden />}Take the weekly plan from Production Control
+          </button>
+        </>
       )}
       {alone && <UploadButton label="Upload Excel file" onFile={up} busy={busy} />}
-      <Field label={connected ? "Or pick one taken before" : "Or pick a file uploaded before"} htmlFor="demand-sel" className="min-w-[18rem] flex-1 max-w-xl">
+      <Field label={connected ? "Or pick one taken before" : "Or pick a file uploaded before"} className="min-w-[18rem] flex-1 max-w-xl">
         <select id="demand-sel" className="ctl" value={value} onChange={(e) => onChange(e.target.value)} disabled={!list.data}>
           <option value="">{list.data ? (list.data.length ? "— Select —" : "No files yet") : "Loading…"}</option>
           {(list.data ?? []).map((d) => <option key={d.id} value={d.id}>{d.name} · {d.received.replace("_", " ")} · {bytes(d.size)}{(d.copies ?? 1) > 1 ? ` · uploaded ${d.copies}×` : ""}</option>)}
@@ -128,7 +135,7 @@ export function TrackerPicker({ value, onChange }: { value: string; onChange: (i
   };
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <Field label="Plan Tracker (due dates)" htmlFor="tracker-sel" className="min-w-[16rem] flex-1 max-w-xl">
+      <Field label="Plan Tracker (due dates)" className="min-w-[16rem] flex-1 max-w-xl">
         <select id="tracker-sel" className="ctl" value={value} onChange={(e) => onChange(e.target.value)}>
           <option value="">No due dates</option>
           {(list.data ?? []).map((t) => <option key={t.id} value={t.id}>{t.name} · {t.received.replace("_", " ")}{(t.copies ?? 1) > 1 ? ` · uploaded ${t.copies}×` : ""}</option>)}
@@ -167,35 +174,18 @@ export function ObjectivePicker({ value, onChange }: { value: Weights; onChange:
   const mix: [number, number, number] = custom ? value : PRESETS.find((p) => p.id === value)!.mix;
   const sum = mix[0] + mix[1] + mix[2] || 1;
   const on = PRESETS.find((p) => p.id === value);
-  // radio group keys (WAI-ARIA): the arrows move the choice and the focus, Tab leaves the group
-  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const ids: (Preset | "custom")[] = [...PRESETS.map((p) => p.id), "custom"];
-    const i = ids.indexOf(custom ? "custom" : (value as Preset));
-    const next = ids[(i + step + ids.length) % ids.length];
-    onChange(next === "custom" ? [...mix] as [number, number, number] : next);
-    const btns = e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]");
-    btns[(i + step + ids.length) % ids.length]?.focus();
-  };
-  // One segmented switch (Production-Control .seg): on a phone only the chosen
-  // option keeps its name, the others show their icon (name in the tooltip).
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <div className="seg seg-adapt" role="radiogroup" aria-label="Planning objective" onKeyDown={onKey}>
-          {PRESETS.map((p) => (
-            <button key={p.id} type="button" role="radio" aria-checked={value === p.id} tabIndex={value === p.id ? 0 : -1} title={`${p.title}: ${p.hint}`} onClick={() => onChange(p.id)}>
-              <p.icon size={14} aria-hidden /><span className="seg-label">{p.title}</span>
-            </button>
-          ))}
-          <button type="button" role="radio" aria-checked={custom} tabIndex={custom ? 0 : -1} title="Custom mix: a weight for each objective"
-            onClick={() => onChange(custom ? value : [...mix] as [number, number, number])}>
-            <SlidersHorizontal size={14} aria-hidden /><span className="seg-label">Custom</span>
-          </button>
-        </div>
+        <Segmented<Preset | "custom"> label="Planning objective" value={custom ? "custom" : (value as Preset)} wordsOnPhone={false}
+          onChange={(id) => onChange(id === "custom" ? (custom ? value : [...mix] as [number, number, number]) : id)}
+          options={[
+            ...PRESETS.map((p) => ({ value: p.id, label: p.title, title: `${p.title}: ${p.hint}`, icon: <p.icon size={14} aria-hidden />, word: p.title })),
+            { value: "custom" as const, label: "Custom", title: "Custom mix: a weight for each objective", icon: <SlidersHorizontal size={14} aria-hidden />, word: "Custom" },
+          ]} />
         <span className="text-xs text-muted min-w-0">
+          {/* a phone shows the icons alone: the picked one is named here */}
+          <b className="sm:hidden font-semibold text-foreground">{on ? on.title : "Custom"} · </b>
           {on ? <>{on.hint}{on.id === "balanced" && <> · <span className="font-semibold text-brand-ink">default</span></>}</> : "A weight for each objective"}
         </span>
       </div>
@@ -253,8 +243,8 @@ export function PriorityPicker({ all, value, onChange }: { all: string[]; value:
 export function LeadDays({ value, onChange, id = "lead" }: { value: number; onChange: (v: number) => void; id?: string }) {
   const bad = !(value >= 0 && value <= 30 && Number.isInteger(value));
   return (
-    <Field label="Cutting lead (days)" htmlFor={id}
-      hint={bad ? <span className="text-bad-fg font-semibold">Whole number 0–30</span> : "Cutting due = weekly plan date minus these days (Friday → Thursday)"}>
+    <Field label="Cutting lead (days)"
+      note={bad ? <span className="text-bad-fg font-semibold">Whole number 0–30</span> : "Cutting due = weekly plan date minus these days (Friday → Thursday)"}>
       <input id={id} type="number" min={0} max={30} step={1} className="ctl ltr tabnum w-24" value={value} aria-invalid={bad}
         onChange={(e) => onChange(Number(e.target.value))} />
     </Field>
@@ -287,7 +277,7 @@ export function WeekSheetPicker({ demandId, preview, value, onChange, id = "week
   const shown = w && sheets ? { sheets, sheet: w.sheet } : !preview && kept?.demandId === demandId ? kept : null;
   if (!demandId || !shown) return null;
   return (
-    <Field label="Week sheet" htmlFor={id} className="w-44" hint={w ? `Week ${w.week} · newest first` : "Loading…"}>
+    <Field label="Week sheet" className="w-44" note={w ? `Week ${w.week} · newest first` : "Loading…"}>
       <select id={id} className="ctl ltr" value={value || shown.sheet} onChange={(e) => onChange(e.target.value)}>
         {shown.sheets.map((s) => <option key={s} value={s}>{s}</option>)}
       </select>
@@ -300,8 +290,8 @@ export function WeekSheetPicker({ demandId, preview, value, onChange, id = "week
 export function StartDate({ value, onChange, id = "start" }: { value: string; onChange: (v: string) => void; id?: string }) {
   const fri = !!value && isFriday(value);
   return (
-    <Field label={<span className="inline-flex items-center gap-1"><CalendarClock size={12} aria-hidden />First cutting day</span>} htmlFor={id}
-      hint={fri ? <span className="text-bad-fg font-semibold inline-flex items-center gap-1"><CircleAlert size={12} aria-hidden />Friday is a day off — pick another day</span> : "Friday is a day off"}>
+    <Field label="First cutting day"
+      note={fri ? <span className="text-bad-fg font-semibold inline-flex items-center gap-1"><CircleAlert size={12} aria-hidden />Friday is a day off — pick another day</span> : "Friday is a day off"}>
       <input id={id} type="date" className="ctl ltr w-44" value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={fri} />
     </Field>
   );

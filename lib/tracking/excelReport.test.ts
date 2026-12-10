@@ -5,7 +5,7 @@ import JSZip from "jszip";
 import { ENG, type TrackInputs } from "./engine";
 import { SHIFTS, dayText } from "./days";
 import { bookCheckFailed, bookRun, isLink, linkShown, reportBook, reportParts, viewFormula } from "./excelReport";
-import { XSheet, cellText, esc, sharedStrings } from "./xlsxSheet";
+import { XSheet, xmlCellText, esc, sharedStrings } from "./xlsxSheet";
 
 // The report Excel file (Beda 09-12 13:07: the sheet's file, made by the app). The numbers of every view were checked
 // once against the engine in LibreOffice for every day x shift and month pick (0 differences, 0 errors); these tests pin
@@ -36,16 +36,16 @@ describe("report Excel file", async () => {
   it("opens on the newest recorded day, whole day; the pickers list the month's days", async () => {
     expect(dayText(all[0])).toBe("Tue 08-Dec-2026");
     const dr = await sheet(3), lists = await sheet(16);
-    expect(cellText(dr.cell(1, 14), sst)).toBe("Tue 08-Dec-2026");
-    expect(cellText(dr.cell(1, 9), sst)).toBe("Shift: Day + Night");
-    expect([1, 2].map((r) => cellText(lists.cell(r, 2), sst))).toEqual(["Tue 08-Dec-2026", "Mon 07-Dec-2026"]);
-    expect(cellText(lists.cell(1, 3), sst)).toBe("Month: —");
+    expect(xmlCellText(dr.cell(1, 14), sst)).toBe("Tue 08-Dec-2026");
+    expect(xmlCellText(dr.cell(1, 9), sst)).toBe("Shift: Day + Night");
+    expect([1, 2].map((r) => xmlCellText(lists.cell(r, 2), sst))).toEqual(["Tue 08-Dec-2026", "Mon 07-Dec-2026"]);
+    expect(xmlCellText(lists.cell(1, 3), sst)).toBe("Month: —");
     expect(await part("xl/workbook.xml")).toContain('fullCalcOnLoad="1"');
   });
 
   it("stores every day x shift block, and the views show the newest day's numbers", async () => {
     const ix = await sheet(15), parts = reportParts(newest);
-    const keys = [...ix.rows.keys()].filter((r) => r >= 2).map((r) => cellText(ix.cell(r, 1), sst)).filter(Boolean);
+    const keys = [...ix.rows.keys()].filter((r) => r >= 2).map((r) => xmlCellText(ix.cell(r, 1), sst)).filter(Boolean);
     expect(keys).toContain("Tue 08-Dec-2026|Shift: Day + Night|DR");
     expect(keys).toContain("Mon 07-Dec-2026|Shift: Night|SR");
     expect(keys).toContain("Dec-2026|Shift: Day|DASH");
@@ -61,9 +61,9 @@ describe("report Excel file", async () => {
   it("Details and the plans hold the newest day's values, links to the tabs by name", async () => {
     const det = await sheet(10), tx = await sheet(11), out = newest;
     expect(det.maxRow).toBe(3 + out.det.rows.length);
-    expect(cellText(det.cell(5, 2), sst)).toBe("PF01/MO/49333");
+    expect(xmlCellText(det.cell(5, 2), sst)).toBe("PF01/MO/49333");
     expect(tx.cell(4, 8)).toContain("HYPERLINK(&quot;#Details!B5:L13&quot;,&quot;PF01/MO/49333&quot;)");
-    expect(cellText(tx.cell(1, 5), sst)).toBe("Transformers   ·   done up to Tue 08-Dec-2026");
+    expect(xmlCellText(tx.cell(1, 5), sst)).toBe("Transformers   ·   done up to Tue 08-Dec-2026");
   });
 
   it("carries no stale notes", async () => {

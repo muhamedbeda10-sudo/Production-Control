@@ -6,7 +6,6 @@ node_modules
 uploads
 coverage
 *.tsbuildinfo
-reference
 owner-login.txt
 local-config.bat
 # Planning is its own image (planner/Dockerfile); the app never reads planner/ at run time
@@ -32,7 +31,6 @@ docs
 **/*.md
 .claude
 .github
-docker-compose.yml
 *.bat
 *.cmd
 scripts/*.ps1

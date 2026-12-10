@@ -1,8 +1,10 @@
 {
-  "name": "prod-planner",
+  "name": "production-control",
   "version": "0.1.0",
   "private": true,
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "postinstall": "npm run generate",
     "predev": "npm run generate",
@@ -18,9 +20,12 @@
     "pretest:run": "npm run generate",
     "test:run": "vitest run",
     "ai:schema": "tsx scripts/gen-ai-schema.ts",
+    "access:doc": "tsx scripts/gen-access-doc.ts",
+    "planner:copy": "node scripts/planner-copy.mjs",
     "generate": "tsx scripts/gen-ai-schema.ts",
     "preai:eval": "npm run generate",
     "ai:eval": "vitest run --config vitest.ai-eval.config.mts",
+    "check:premerge": "node scripts/premerge.mjs",
     "db:reset": "node scripts/local-db-only.mjs && prisma migrate reset --force"
   },
   "dependencies": {
@@ -37,7 +42,7 @@
     "remark-gfm": "^4.0.1",
     "server-only": "^0.0.1",
     "web-push": "^3.6.7",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -47,6 +52,7 @@
     "@types/web-push": "^3.6.4",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "postcss": "^8.5.23",
     "prisma": "^6.19.3",
     "tailwindcss": "^4",
     "tsx": "^4.23.0",

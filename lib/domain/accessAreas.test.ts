@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ACCESS_AREAS, AREA_PERM_KEYS, RETIRED_PERM_KEYS, accessItemHint, areaCount, rightsHeld, unplacedArea } from "./accessAreas";
 import { ACCESS_PERM_KEYS, PERM_ALERTS, permDef } from "./permissions";
-import { TABS, TRACKER_LV_TAB, hiddenFromTicked } from "./tabs";
+import { TABS, TRACKER_LV_TAB, TRACKER_MB_TAB, hiddenFromTicked } from "./tabs";
 
 const area = (id: string) => ACCESS_AREAS.find((a) => a.id === id)!;
 
@@ -29,7 +29,7 @@ describe("the access areas of Users & Permissions", () => {
     const without = ACCESS_AREAS.filter((a) => a.id !== "tracker-lv");
     const other = unplacedArea(without)!;
     expect(other.see.map((i) => i.id)).toEqual([TRACKER_LV_TAB, "tracker.lv-closeout-col"]);
-    expect(other.edit.map((i) => i.id).sort()).toEqual(["lv.prep"]);
+    expect(other.edit.map((i) => i.id).sort()).toEqual(["lv.plans", "lv.prep"].sort());
   });
 
   it("keeps each line's Plan Tracker in a card of its own", () => {
@@ -38,7 +38,11 @@ describe("the access areas of Users & Permissions", () => {
     expect(area("tracker-tr").edit.map((i) => i.id)).toEqual(expect.arrayContaining(["plans.import", "tracker.prep"]));
     expect(area("tracker-tr").edit.map((i) => i.id)).not.toContain("cut.edit");
     expect(area("tracker-lv").see.map((i) => i.id)).toEqual([TRACKER_LV_TAB, "tracker.lv-closeout-col"]);
-    expect(area("tracker-lv").edit.map((i) => i.id)).toEqual(["lv.prep"]);
+    expect(area("tracker-lv").edit.map((i) => i.id)).toEqual(["lv.prep", "lv.plans"]);
+    // the meter boxes' own card (ADR 0026): their screen, their Closed column, their keys
+    expect(area("tracker-mb").see.map((i) => i.id)).toEqual([TRACKER_MB_TAB, "tracker.mb-closeout-col"]);
+    expect(area("tracker-mb").edit.map((i) => i.id)).toEqual(["mb.prep", "mb.plans"]);
+    expect(area("closeout").edit.map((i) => i.id)).toContain("mb.closeout");
     // the Floor's card is gone with the Floor pages (D213); Fabrication's key ticks the Machine plan
     expect(ACCESS_AREAS.some((a) => a.id === "floor")).toBe(false);
     expect(area("planning").edit.map((i) => i.id)).toContain("cut.edit");

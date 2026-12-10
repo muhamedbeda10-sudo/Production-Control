@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canSeePath, firstVisiblePath, NEW_ACCOUNT_HIDDEN_TABS, noAccessHref, screenLabel, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MATERIAL_TAB, TRACKER_CLOSEOUT_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
+import { canSeePath, firstVisiblePath, NEW_ACCOUNT_HIDDEN_TABS, noAccessHref, screenLabel, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MB_CLOSEOUT_TAB, TRACKER_MB_TAB, TRACKER_MATERIAL_TAB, TRACKER_CLOSEOUT_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
 import { PERM_KEYS } from "./permissions";
 
 describe("tabs — which screens an account sees", () => {
@@ -33,7 +33,9 @@ describe("tabs — which screens an account sees", () => {
     expect(firstVisiblePath(new Set())).toBe("/tracker");
     // the transformers' Plan Tracker off: the panels' is the next, on its own line
     expect(firstVisiblePath(new Set(["tracker", "dashboard"]))).toBe("/tracker?line=LV");
-    expect(firstVisiblePath(new Set(["tracker", TRACKER_LV_TAB, "dashboard"]))).toBe("/material");
+    // and the meter boxes' after it (ADR 0026)
+    expect(firstVisiblePath(new Set(["tracker", TRACKER_LV_TAB, "dashboard"]))).toBe("/tracker?line=MB");
+    expect(firstVisiblePath(new Set(["tracker", TRACKER_LV_TAB, TRACKER_MB_TAB, "dashboard"]))).toBe("/material");
     expect(firstVisiblePath(new Set(TABS.map((t) => t.id)))).toBeNull();
     // the screens taken off are nobody's: no tab covers them
     expect(tabForPath("/simulate")).toBeNull();
@@ -64,7 +66,14 @@ describe("tabs — which screens an account sees", () => {
     expect(canSeePath(trOff, "/tracker", "LV")).toBe(true);
     expect(seesAnyTracker(lvOff)).toBe(true);
     expect(seesAnyTracker(trOff)).toBe(true);
-    expect(seesAnyTracker(parseHiddenTabs(`tracker,${TRACKER_LV_TAB}`))).toBe(false);
+    expect(seesAnyTracker(parseHiddenTabs(`tracker,${TRACKER_LV_TAB}`))).toBe(true);
+    expect(seesAnyTracker(parseHiddenTabs(`tracker,${TRACKER_LV_TAB},${TRACKER_MB_TAB}`))).toBe(false);
+    // the meter boxes' Plan Tracker is a screen of its own on the one route
+    const mbOff = parseHiddenTabs(TRACKER_MB_TAB);
+    expect(canSeePath(mbOff, "/tracker", "MB")).toBe(false);
+    expect(canSeePath(mbOff, "/tracker", "LV")).toBe(true);
+    expect(trackerPartsSeen(parseHiddenTabs(TRACKER_MB_CLOSEOUT_TAB), "MB").closeout).toBe(false);
+    expect(trackerPartsSeen(new Set(), "MB").closeout).toBe(true);
     // the landing address names the line, so it cannot open on the one switched off
     expect(firstVisiblePath(lvOff)).toBe("/tracker?line=TR");
     expect(firstVisiblePath(trOff)).toBe("/tracker?line=LV");
@@ -115,7 +124,7 @@ describe("keyed tabs — a tab that opens only with its own key", () => {
   });
 });
 
-describe("tabs — a new account and the No access page", () => {
+describe("ADR 0009: tabs — a new account and the No access page", () => {
   it("starts a new account closed: every screen off, nothing to land on", () => {
     const hidden = parseHiddenTabs(NEW_ACCOUNT_HIDDEN_TABS());
     expect(hidden.size).toBe(TABS.length);

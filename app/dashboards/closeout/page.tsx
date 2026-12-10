@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { getClosedDashboard } from "@/lib/server/closeout";
@@ -14,6 +13,8 @@ import { ChartCard, DeltaChip } from "@/components/charts/kit";
 import { Badge } from "@/components/Badge";
 import { CalendarCheck, CalendarPlus } from "lucide-react";
 import { ClosedPerDayChart, ClosedVsPreviousChart } from "@/components/LazyCharts";
+import { timed } from "@/lib/server/timing";
+import { Segmented } from "@/components/primitives";
 
 export const metadata = { title: "Closed dashboard — ATC" };
 export const dynamic = "force-dynamic";
@@ -50,7 +51,7 @@ export default async function ClosedDashboardPage({
   const today = factoryDayISO(new Date());
   const period = resolveClosedPeriod(sp, today);
   const basis = resolveClosedBasis(sp);
-  const data = await getClosedDashboard(period, basis);
+  const data = await timed("closed-dashboard", () => getClosedDashboard(period, basis));
   // the switch keeps the period: each side is a link, so a bookmark opens the same count
   const basisHref = (b: ClosedBasis) => {
     const p = new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "basis" && typeof v === "string") as [string, string][]);
@@ -75,16 +76,10 @@ export default async function ClosedDashboardPage({
         encoding="closeoutDash" from={period.fromISO} to={period.fromISO ? period.toISO : null} min={addDaysISO(today, -365)} max={today} today={today}
         presets={["today", "yesterday", "last7", "thisMonth", "lastMonth", "last30", "last90"]} allLabel="All time"
         end={
-          <nav className="seg" aria-label="Count by">
-            {CLOSED_BASES.map((b) => {
-              const Icon = BASIS_ICON[b];
-              return (
-                <Link key={b} href={basisHref(b)} scroll={false} aria-current={b === basis ? "page" : undefined} className={`seg-icon ${b === basis ? "on" : ""}`} title={BASIS_TITLE[b]}>
-                  <Icon size={15} aria-hidden />{CLOSED_BASIS_LABEL[b]}
-                </Link>
-              );
-            })}
-          </nav>
+          <Segmented label="Count by" value={basis} scroll={false} options={CLOSED_BASES.map((b) => {
+            const Icon = BASIS_ICON[b];
+            return { value: b, label: CLOSED_BASIS_LABEL[b], title: BASIS_TITLE[b], icon: <Icon size={15} aria-hidden />, word: CLOSED_BASIS_LABEL[b], href: basisHref(b) };
+          })} />
         }
       />
 

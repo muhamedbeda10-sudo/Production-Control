@@ -1,15 +1,16 @@
 # نظام متابعة الإنتاج — Production Control
 
-Production planning and tracking for the plant's two lines: the **transformers (TR)** and the **LV panels and meter boxes (LV)**, at https://atc.bedaaps.tech.
+Production planning and tracking for the plant's three lines: the **transformers (TR)**, the **LV panels (LV)** and the **meter boxes (MB)**, at https://atc.bedaaps.tech.
 English UI and data values (`lang="en"`, left to right); Arabic appears only where the assistant answers in it.
 
 Agents: the current state of the system and the rules that hold are in `CLAUDE.md` ("The system now"); where this README disagrees with it, `CLAUDE.md` is right.
 
 ## Stack
-Next.js 16 (App Router) · TypeScript · Tailwind v4 · Prisma + PostgreSQL (on the Hostinger VPS in production) · SheetJS · Recharts · Vitest.
-The numbers come from one engine, `lib/tracking/engine.js` (a verbatim copy of the planning sheet's `Engine.gs`; never edited by hand).
+Next.js 16 (App Router) · TypeScript · Tailwind v4 · Prisma + PostgreSQL (on the Hostinger VPS in production) · ExcelJS · Recharts · Vitest; the planner (`planner/`) is Python.
+The numbers come from one engine, `lib/tracking/engine/` (typed app code under the number lock, ADR 0003; how it is built: `docs/engine.md`).
 
 ## Setup
+Development only (the factory runs on the server, there is no local run):
 ```bash
 npm install
 # .env: DATABASE_URL and DIRECT_URL of a PostgreSQL database of your own (never the factory's)
@@ -25,7 +26,7 @@ Everything recorded after that (Read papers, typed attendance, plan orders) is t
 Production runs on a **Hostinger VPS** (KVM 2, Ubuntu 24.04) under **Coolify**, app and PostgreSQL together, at https://atc.bedaaps.tech; a merge to `master` builds the image on GitHub, Coolify pulls it and the container applies the new migrations when it starts (see [DEPLOY.md](DEPLOY.md)). Vercel and Supabase are no longer used.
 
 ## Domain
-Every feature applies to both lines, on every screen it touches, unless the line has nothing it applies to.
+Every feature applies to all three lines, on every screen it touches, unless the line has nothing it applies to.
 
 ### Transformers (TR)
 - Each transformer has up to **6 components**: CF (Core Frame), TC (Top Cover), TN (Tank), CB (Cable Box) on every order, and AR (Arrester Bracket) and MB (Mono Box) only where the order's KVA / rating call for them (`ITEMS`, `itemApplies` in `lib/domain/constants.ts`).
@@ -57,7 +58,7 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 22. [Capacity — what each stage can make, the bottleneck, orders loaded before promising](docs/features/22-capacity.md)
 23. [MTR sync — the MTR sheet into the app every hour, called by n8n](docs/features/23-mtr-sync.md)
 
-Removed: the Daily log (D210), the daily worklists and the 3D Floor (D213), the material dashboard, the what-ifs, consumables, the Planning & Production dashboard and the weekly plan by e-mail (Nov 2026).
+Removed: the Daily log, the daily worklists and the 3D Floor (Dec 2026), the material dashboard, the what-ifs, consumables, the Planning & Production dashboard and the weekly plan by e-mail (Nov 2026).
 
 ## Layout
 See [docs/layout.md](docs/layout.md).

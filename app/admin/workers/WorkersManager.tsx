@@ -8,17 +8,16 @@ import type { WorkerDTO } from "@/lib/server/workers";
 import { createWorker, updateWorker, setWorkerActive, deleteWorker, setWorkerVacation } from "./actions";
 import { parseISODate } from "@/lib/domain/dates";
 import { Modal, ModalSection } from "@/components/Modal";
+import { useConfirm } from "@/components/dialogs";
 import { PageHead } from "@/components/ui";
-import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
-import { IconTag } from "@/components/Badge";
+import { Button, DateInput, EmptyState, Field, Input, Kpi, KpiStrip, Note, Select, Checkbox } from "@/components/primitives";
+import { Badge, IconTag } from "@/components/Badge";
 import { UsualShifts, type UsualShiftWorker } from "@/components/UsualShifts";
 import { ATTENDANCE_LABEL, ATTENDANCE_TIME, SHIFT_CODES, usualAttendance, type ShiftCode } from "@/lib/domain/shifts";
 
 // The list behind every "who did this?" dropdown: the head-count per part of
 // the plant, then each section's people as a column. A person opens in a
 // popup to be edited, sent on vacation, deactivated or deleted.
-
-const inputCls = "px-2.5 py-1.5 text-sm font-semibold w-full";
 
 function useAction() {
   const [pending, startTransition] = useTransition();
@@ -46,16 +45,7 @@ function DeptChecks({ defaults, disabled }: { defaults: Set<string>; disabled?: 
           <span className="filter-label w-24">{g.label}</span>
           {/* a section the plant no longer has is offered only to whom is still in it */}
           {WORKER_SECTIONS.filter((sec) => sec.group === g.key && (!isRetiredSection(sec.code) || defaults.has(sec.code))).map((sec) => (
-            <label key={sec.code} className="flex items-center gap-1.5 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                name="depts"
-                value={sec.code}
-                defaultChecked={defaults.has(sec.code)}
-                disabled={disabled}
-              />
-              <span className="font-semibold">{sec.label}</span>
-            </label>
+            <Checkbox key={sec.code} label={<span className="font-semibold">{sec.label}</span>} name="depts" value={sec.code} defaultChecked={defaults.has(sec.code)} disabled={disabled} />
           ))}
         </div>
       ))}
@@ -66,20 +56,11 @@ function DeptChecks({ defaults, disabled }: { defaults: Set<string>; disabled?: 
 /** The shift he usually works — what the shift log's "Usual" sets a day to. */
 function UsualShiftField({ value, disabled }: { value: ShiftCode; disabled?: boolean }) {
   return (
-    <Field label="Usual shift" title="The shift he is on unless a day says otherwise — the shift log sets a not-set day to it in one click">
-      <select name="usualShift" defaultValue={value} disabled={disabled} className={inputCls}>
+    <Field layout="block" label="Usual shift" hint="The shift he is on unless a day says otherwise — the shift log sets a not-set day to it in one click">
+      <Select name="usualShift" defaultValue={value} disabled={disabled}>
         {SHIFT_CODES.map((s) => { const a = usualAttendance(s); return <option key={s} value={s}>{ATTENDANCE_LABEL[a]} · {ATTENDANCE_TIME[a]}</option>; })}
-      </select>
+      </Select>
     </Field>
-  );
-}
-
-function Field({ label, title, children }: { label: string; title?: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="field-label" title={title}>{label}</span>
-      {children}
-    </label>
   );
 }
 
@@ -92,6 +73,7 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
   const act = useAction();
   const del = useAction();
   const vac = useAction();
+  const [confirm, confirmDialog] = useConfirm();
   const depts = new Set(worker.sections);
 
   return (
@@ -99,9 +81,9 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
       <div className="flex flex-wrap items-center gap-2">
         <span className="code-chip">{worker.empId}</span>
         {worker.jobTitle && <span className="text-sm text-muted">{worker.jobTitle}</span>}
-        {worker.stamp && <span className="pill pill-muted ltr">stamp {worker.stamp}</span>}
+        {worker.stamp && <Badge className="ltr">stamp {worker.stamp}</Badge>}
         {!worker.active && <IconTag kind="inactive" label="Deactivated" />}
-        {worker.onVacation && <span className="pill pill-warn">On vacation until {formatDate(parseISODate(worker.vacationUntil!)!)}</span>}
+        {worker.onVacation && <Badge tone="warning">On vacation until {formatDate(parseISODate(worker.vacationUntil!)!)}</Badge>}
         {worker.usualShift === "S11" && <IconTag kind="nightShift" />}
         <span className="text-xs text-muted">{worker.sections.length > 0 ? worker.sections.map(sectionLabel).join(" · ") : "No section assigned"}</span>
       </div>
@@ -122,9 +104,9 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
         ) : (
           <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted">
             Vacation until
-            <input
-              type="date" aria-label="On vacation until" disabled={vac.pending}
-              className="px-2 py-1 text-sm ltr tabnum"
+            <DateInput
+              compact aria-label="On vacation until" disabled={vac.pending}
+              className="ltr tabnum"
               onChange={(e) => { if (!e.target.value) return; const fd = new FormData(); fd.set("id", String(worker.id)); fd.set("until", e.target.value); vac.run(setWorkerVacation, fd, "On vacation."); }}
             />
           </label>
@@ -143,19 +125,20 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
           >
             {worker.active ? "Deactivate" : "Activate"}
           </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm text-bad-fg"
+          <Button
+            variant="danger"
+            size="sm"
             disabled={del.pending}
-            onClick={() => {
-              if (!confirm(`Delete ${worker.name} permanently?`)) return;
+            onClick={async () => {
+              if (!(await confirm({ title: `Delete ${worker.name} permanently?`, body: "A worker already on the shift log is refused: deactivate them instead.", confirmLabel: "Delete", danger: true }))) return;
               const fd = new FormData();
               fd.set("id", String(worker.id));
               del.run(deleteWorker, fd, "Deleted.", onClose);
             }}
           >
             Delete
-          </button>
+          </Button>
+          {confirmDialog}
         </span>
       </div>
       <Note msg={act.msg} />
@@ -173,13 +156,13 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
       >
         <ModalSection title="The worker">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="ID"><input name="empId" defaultValue={worker.empId} required inputMode="numeric" className={`${inputCls} ltr tabnum`} /></Field>
-          <Field label="Name"><input name="name" defaultValue={worker.name} required className={inputCls} /></Field>
-          <Field label="Job title (optional)"><input name="jobTitle" defaultValue={worker.jobTitle ?? ""} className={inputCls} /></Field>
-          <Field label="Welder stamp (optional)" title="The letter this welder punches into every tank he welds">
-            <input name="stamp" defaultValue={worker.stamp ?? ""} maxLength={4} className={`${inputCls} ltr`} />
+          <Field layout="block" label="ID"><Input name="empId" defaultValue={worker.empId} required inputMode="numeric" className="ltr tabnum" /></Field>
+          <Field layout="block" label="Name"><Input name="name" defaultValue={worker.name} required /></Field>
+          <Field layout="block" label="Job title (optional)"><Input name="jobTitle" defaultValue={worker.jobTitle ?? ""} /></Field>
+          <Field layout="block" label="Welder stamp (optional)" hint="The letter this welder punches into every tank he welds">
+            <Input name="stamp" defaultValue={worker.stamp ?? ""} maxLength={4} className="ltr" />
           </Field>
-          <Field label="On vacation until (optional)"><input name="vacationUntil" type="date" defaultValue={worker.vacationUntil ?? ""} className={`${inputCls} ltr tabnum`} /></Field>
+          <Field layout="block" label="On vacation until (optional)"><DateInput name="vacationUntil" defaultValue={worker.vacationUntil ?? ""} className="ltr tabnum" /></Field>
           <UsualShiftField value={worker.usualShift} disabled={edit.pending} />
         </div>
         </ModalSection>
@@ -202,7 +185,7 @@ function DeptColumn({ title, count, workers, selectedId, onPick, tone }: { title
     <div className="col-card min-w-0">
       <div className={`col-head ${tone === "warn" ? "col-head-warn" : ""}`}>
         <span className="truncate">{title}</span>
-        <span className="ms-auto pill pill-muted tabnum">{count}</span>
+        <Badge className="ms-auto tabnum">{count}</Badge>
       </div>
       {workers.length === 0 ? (
         <p className="text-xs text-muted p-3">{tone === "warn" ? "Nobody away" : "Nobody yet"}</p>
@@ -218,7 +201,7 @@ function DeptColumn({ title, count, workers, selectedId, onPick, tone }: { title
               >
                 <span className={`block font-semibold text-sm leading-tight ${w.usualShift === "S11" ? "pe-7" : ""}`}>{w.name}</span>
                 <span className="block text-xs text-muted ltr tabnum">{w.empId}{w.jobTitle ? ` · ${w.jobTitle}` : ""}{w.stamp ? ` · ${w.stamp}` : ""}</span>
-                {w.onVacation && <span className="pill pill-warn mt-0.5">until {formatDate(parseISODate(w.vacationUntil!)!)}</span>}
+                {w.onVacation && <Badge tone="warning" className="mt-0.5">until {formatDate(parseISODate(w.vacationUntil!)!)}</Badge>}
               </button>
               {/* beside the row's button, not in it: the mark takes the keys' focus for its tooltip */}
               {w.usualShift === "S11" && <span className={`absolute end-3 top-1.5 ${w.active ? "" : "opacity-50"}`}><IconTag kind="nightShift" /></span>}
@@ -300,11 +283,11 @@ export function WorkersManager({ workers, machinesOf = {}, shiftHours }: {
           >
             <ModalSection title="The worker">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="ID"><input name="empId" required inputMode="numeric" placeholder="Badge number, e.g. 100058" className={`${inputCls} ltr tabnum`} /></Field>
-              <Field label="Name"><input name="name" required placeholder="Worker's name" className={inputCls} /></Field>
-              <Field label="Job title (optional)"><input name="jobTitle" placeholder="Tank Full Welder" className={inputCls} /></Field>
-              <Field label="Welder stamp (optional)" title="The letter this welder punches into every tank he welds">
-                <input name="stamp" maxLength={4} placeholder="X" className={`${inputCls} ltr`} />
+              <Field layout="block" label="ID"><Input name="empId" required inputMode="numeric" placeholder="Badge number, e.g. 100058" className="ltr tabnum" /></Field>
+              <Field layout="block" label="Name"><Input name="name" required placeholder="Worker's name" /></Field>
+              <Field layout="block" label="Job title (optional)"><Input name="jobTitle" placeholder="Tank Full Welder" /></Field>
+              <Field layout="block" label="Welder stamp (optional)" hint="The letter this welder punches into every tank he welds">
+                <Input name="stamp" maxLength={4} placeholder="X" className="ltr" />
               </Field>
               <UsualShiftField value="S9" disabled={add.pending} />
             </div>

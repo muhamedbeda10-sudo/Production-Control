@@ -7,6 +7,7 @@ import { PrintHeader } from "@/components/PrintHeader";
 import { ViewTabs } from "@/components/ViewTabs";
 import { MaterialLogClient, type MaterialLogView } from "@/components/MaterialLogClient";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
+import { timed } from "@/lib/server/timing";
 
 export const metadata = { title: "Material — ATC" };
 export const dynamic = "force-dynamic";
@@ -44,7 +45,7 @@ export default async function MaterialPage({
     />
   );
 
-  const { entries, truncated } = await getMaterialLog();
+  const { entries, truncated } = await timed("material", getMaterialLog);
   return (
     <div>
       {/* a search the address names (?q=) is that visit's, not what the tab reopens on */}
@@ -54,7 +55,7 @@ export default async function MaterialPage({
           records what they take; they consume as their BOM says */}
       <p className="mb-2 text-xs text-muted">Transformers only — the LV panels and meter boxes have no material entries: they consume as their BOM says.</p>
       <PrintHeader title={view === "codes" ? "Material — by code" : "Material — entries"} />
-      <MaterialLogClient entries={entries} truncated={truncated} view={view} views={views} canRemove={hasPerm(me, MATERIAL_REMOVE_PERM)} initialQuery={(sp.q ?? "").slice(0, 120)} />
+      <MaterialLogClient entries={entries} truncated={truncated} view={view} views={views} canRemove={hasPerm(me, MATERIAL_REMOVE_PERM)} />
     </div>
   );
 }

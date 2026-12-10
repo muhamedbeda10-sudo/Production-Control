@@ -8,6 +8,7 @@ import { ResponsiveContainer } from "@/components/charts/zoom";
 import { INK_ON_OTHER, OTHER, Sparkline, catColor, catInk, compact, fmt, pct } from "@/components/charts/kit";
 import { HALO } from "@/components/charts/labels";
 import { Meter } from "@/components/Meter";
+import { formatPercent } from "@/lib/domain/format";
 import {
   ChartFrame, PlotText, TICK, Tip, ToneIcon, fits, insideLabel, perSlot, pointLabel, textWidth, tipLabel, unitOf, useWidth, valueText, type TipProps,
 } from "@/components/AiChartFrame";
@@ -98,7 +99,7 @@ function KpiRow({ spec }: { spec: AiKpiSpec }) {
             {it.progress !== null && (
               <div className="flex items-center gap-2" title={`${Math.round(it.progress)}% of its target`}>
                 <Meter value={it.progress / 100} />
-                <span className="text-[11px] text-muted tabnum shrink-0">{Math.round(it.progress)}%</span>
+                <span className="text-label text-muted tabnum shrink-0">{Math.round(it.progress)}%</span>
               </div>
             )}
             {it.note && <div className="text-xs text-muted" dir="auto">{it.note}</div>}
@@ -167,7 +168,7 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
     tickLine: false,
     // room past the lowest bar for its value, clear of the category names
     ...(below0 && !percent ? { domain: [(m: number) => (m < 0 ? m * 1.15 : m), "auto"] as [(m: number) => number, "auto"] } : {}),
-    tickFormatter: percent ? (v: number) => `${Math.round(v * 100)}%` : (v: number) => compact(v),
+    tickFormatter: percent ? (v: number) => formatPercent(v) : (v: number) => compact(v),
   };
 
   return (
@@ -263,7 +264,7 @@ function PieFigure({ spec }: { spec: AiPieSpec }) {
   const sliceColor = (d: { name: string }, i: number) => (isOther(d, i) ? OTHER : catColor(i));
   const sliceInk = (d: { name: string } | undefined, i: number) => (isOther(d, i) ? INK_ON_OTHER : catInk(i));
   return (
-    <ChartFrame title={spec.title} sub={spec.unit ? `In ${spec.unit}` : undefined} rows={spec.data.map((d) => ({ Name: d.name, [s]: d.values[s], Share: `${total > 0 ? Math.round((d.values[s] / total) * 100) : 0}%` }))}>
+    <ChartFrame title={spec.title} sub={spec.unit ? `In ${spec.unit}` : undefined} rows={spec.data.map((d) => ({ Name: d.name, [s]: d.values[s], Share: formatPercent(total > 0 ? d.values[s] / total : 0) }))}>
       <div className="flex flex-wrap items-center gap-4">
         <div style={{ width: 200, height: 200 }} className="shrink-0 relative" dir="ltr">
           <ResponsiveContainer width="100%" height="100%">
@@ -272,7 +273,7 @@ function PieFigure({ spec }: { spec: AiPieSpec }) {
                 const r = active ? payload?.[0]?.payload : undefined;
                 if (!r) return null;
                 const v = Number(r[s] ?? 0);
-                return <Tip title={String(r.name ?? "")} rows={[{ label: s, value: valueText(v, spec.unit) }, { label: "Share", value: total > 0 ? `${Math.round((v / total) * 100)}%` : "—" }]} />;
+                return <Tip title={String(r.name ?? "")} rows={[{ label: s, value: valueText(v, spec.unit) }, { label: "Share", value: total > 0 ? formatPercent(v / total) : "—" }]} />;
               }} />
               <Pie data={rows} dataKey={s} nameKey="name" innerRadius="58%" outerRadius="100%" stroke="var(--surface)" strokeWidth={2} isAnimationActive={false}
                 labelLine={false} label={(p: PieLabelRenderProps) => <SliceShare {...p} ink={sliceInk(spec.data[p.index ?? 0], p.index ?? 0)} />}>
@@ -284,7 +285,7 @@ function PieFigure({ spec }: { spec: AiPieSpec }) {
           <div className="absolute inset-0 grid place-items-center pointer-events-none text-center">
             <div>
               <div className="text-lg font-semibold leading-none">{compact(total)}</div>
-              <div className="text-[11px] text-muted mt-0.5">{spec.unit || "total"}</div>
+              <div className="text-label text-muted mt-0.5">{spec.unit || "total"}</div>
             </div>
           </div>
         </div>
@@ -294,7 +295,7 @@ function PieFigure({ spec }: { spec: AiPieSpec }) {
               <span className="inline-block w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: sliceColor(d, i) }} aria-hidden />
               <span className="truncate" dir="auto">{d.name}</span>
               <span className="font-bold tabnum ltr">{fmt(d.values[s])}{unitOf(spec.unit)}</span>
-              <span className="text-xs text-muted tabnum">{total > 0 ? `${Math.round((d.values[s] / total) * 100)}%` : ""}</span>
+              <span className="text-xs text-muted tabnum">{total > 0 ? formatPercent(d.values[s] / total) : ""}</span>
             </li>
           ))}
         </ul>

@@ -14,13 +14,18 @@ async function pushOff(): Promise<void> {
   }
 }
 
+/** A sign-out the server could not finish fails here, as it did before it answered a Result: the session is still live. */
+function stillSignedIn(r: { ok: boolean; error?: string } | undefined): void {
+  if (r && !r.ok) throw new Error(r.error);
+}
+
 export async function signOut(): Promise<void> {
   await pushOff();
-  await logoutAction();
+  stillSignedIn(await logoutAction());
 }
 
 /** Every device this account is signed in on is signed out, this one too. */
 export async function signOutEverywhere(): Promise<void> {
   await pushOff();
-  await logoutEverywhereAction();
+  stillSignedIn(await logoutEverywhereAction());
 }

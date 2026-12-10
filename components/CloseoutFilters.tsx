@@ -5,6 +5,8 @@ import { FilterX } from "lucide-react";
 import { FilterSelect, SearchBox } from "@/components/FilterControls";
 import { ItemCard, ItemCards } from "@/components/ItemCards";
 import { EMPTY_CLOSEOUT_FILTERS, CLOSEOUT_STATUSES, isDoneStatus, type CloseoutEntryView, type CloseoutFilters, type CloseoutItemTotal } from "@/lib/domain/closeout";
+import { LINE_LABEL, PRODUCT_LINES } from "@/lib/domain/lines";
+import { formatFigure } from "@/lib/domain/format";
 
 // ---- filters: one row above the table ----
 // The page lists what still waits to be closed on the ERP, so it opens on
@@ -19,7 +21,7 @@ export const filtersChanged = (f: CloseoutFilters) => JSON.stringify(f) !== DEFA
 
 /** Back to the tab's first filters — in the bar, and under "No row matches". */
 export function ResetFilters({ onChange }: { onChange: (f: CloseoutFilters) => void }) {
-  return <button type="button" className="btn btn-sm btn-ghost text-bad-fg" onClick={() => onChange(DEFAULT_CLOSEOUT_FILTERS)} title="Back to every row still waiting to be closed"><FilterX size={13} aria-hidden />Reset</button>;
+  return <button type="button" className="btn btn-sm btn-danger" onClick={() => onChange(DEFAULT_CLOSEOUT_FILTERS)} title="Back to every row still waiting to be closed"><FilterX size={13} aria-hidden />Reset</button>;
 }
 
 /** A string kept on this browser under `key`, read after hydration (the
@@ -55,7 +57,7 @@ export function FilterFields({ entries, filters, onChange }: {
   return (
     <>
       <SearchBox value={filters.q} onChange={(v) => set({ q: v })} placeholder="Search SOI, BOM, MO, product, notes…" wide settle />
-      <FilterSelect label="Line" title="Product line" value={filters.line} allLabel="both" onChange={(v) => set({ line: v })} options={[{ value: "TR", label: "Transformers" }, { value: "LV", label: "LV Panels" }]} />
+      <FilterSelect label="Line" title="Product line" value={filters.line} allLabel="all" onChange={(v) => set({ line: v })} options={PRODUCT_LINES.map((l) => ({ value: l, label: LINE_LABEL[l] }))} />
       <FilterSelect label="Status" value={filters.status} onChange={(v) => set({ status: v })} options={statuses.map((st) => ({ value: st, label: st }))} />
       {filtersChanged(filters) && <ResetFilters onChange={onChange} />}
     </>
@@ -74,8 +76,8 @@ export function CloseoutItemCards({ totals, selected, onPick, periodLabel }: { t
   const card = (key: string, label: string, t: { qty: number; rows: number; doneQty: number; openQty: number }, on: boolean, onClick: () => void, title: string) => (
     <ItemCard key={key} label={label} product={key !== "all" ? key : undefined} on={on} onClick={onClick} title={title} value={t.qty}>
       <span title={`${t.rows} row${t.rows === 1 ? "" : "s"} · ${t.openQty} still to close on the ERP`}>
-        {t.doneQty > 0 && <><span className="text-ok-fg font-semibold">{t.doneQty.toLocaleString("en")} closed</span> · </>}
-        <span className={t.openQty > 0 ? "text-bad-fg font-semibold" : "text-muted"}>{t.openQty.toLocaleString("en")} to close</span>
+        {t.doneQty > 0 && <><span className="text-ok-fg font-semibold">{formatFigure(t.doneQty)} closed</span> · </>}
+        <span className={t.openQty > 0 ? "text-bad-fg font-semibold" : "text-muted"}>{formatFigure(t.openQty)} to close</span>
       </span>
     </ItemCard>
   );

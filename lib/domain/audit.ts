@@ -4,8 +4,9 @@
 // its rows into sentences. Pure.
 
 import { AI_ACTION_DONE_WORDS } from "@/lib/domain/aiActions";
-import { deptLabel } from "./constants";
-import { MO_AT_START, trackRowChanges, trackRowSentence } from "@/lib/tracking/recordingLog";
+import { deptLabel } from "./terms";
+import { MO_AT_START, trackRowChanges, trackRowReason, trackRowSentence } from "@/lib/tracking/recordingLog";
+import { isProductLine, type ProductLine } from "./lines";
 import { formatDate, formatDateTime, formatQty } from "./format";
 
 export type AuditAction = "insert" | "update" | "delete";
@@ -23,6 +24,10 @@ export interface AuditRow {
   changed: string[];
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
+  /** Why, when the app was told (AuditLog.reason); null: none given. */
+  reason?: string | null;
+  /** The product line the row is on (AuditLog.line); null: none or all. */
+  line?: string | null;
   /** A deleted row the asking account may put back, and that is still gone. */
   restorable?: boolean;
 }
@@ -50,6 +55,10 @@ export interface AuditLine {
   kind: string;
   /** What it is about: an order's MO, an account's email — "" when the log names none. */
   subject: string;
+  /** Why it was done, "" when no reason was given. */
+  reason: string;
+  /** The product line it is on, null when none (or all). */
+  line: ProductLine | null;
   /** A deleted row that may be put back (see AuditRow). */
   restorable: boolean;
   /** The order, the code or the sales order the row is about, when it is
@@ -76,6 +85,22 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   WorkerMachine: "Machine crew",
   AiAction: "AI action",
   TrackRow: "Recorded row",
+  FeatureFlag: "Feature flag",
+  MachineDowntime: "Machine stop",
+  ShiftEntry: "Attendance row",
+  DeptDayHours: "Department day hours",
+  MoMaterialSpec: "Material per unit",
+  Worker: "Worker",
+  AiSettings: "AI settings",
+  AiAccess: "AI allowance",
+  CapItem: "Capacity item",
+  CapStep: "Capacity step",
+  CapLabour: "Capacity labour",
+  CapScenario: "Capacity scenario",
+  CutPlan: "Cutting plan",
+  CutPlanLine: "Cutting plan lines",
+  PartRecord: "Part cut",
+  Plan: "Weekly plan",
 };
 
 /** A column's name on screen, where the column's own name is not it. */
@@ -92,7 +117,13 @@ const FIELD_LABEL: Record<string, string> = {
   isAdmin: "Admin", isOwner: "Owner", active: "Active", roleId: "Role", passwordHash: "Password", avatarUrl: "Photo", mbKind: "Made as",
   workCenterId: "Work centre", siteId: "Place", center: "Kind of work", planCode: "Plan code", thkMinMm: "Thinnest (mm)", thkMaxMm: "Thickest (mm)",
   productLines: "Lines", workerId: "Worker", main: "Main machine", setBy: "Set by", sortOrder: "Order", code: "Code",
+  state: "State", userIds: "Accounts", key: "Flag",
   shift: "Shift", nightRecordUntil: "Night shift recorded until", recordWindows: "Recording windows",
+  empId: "Worker ID", jobTitle: "Job title", stamp: "Stamp", depts: "Sections", vacationUntil: "On vacation until", usualShift: "Usual shift",
+  enabled: "On", chatModel: "Chat model", chatEffort: "Chat effort", fileModel: "File model", autoModel: "Automations model",
+  autoEffort: "Automations effort", monthlyUsd: "Monthly cap (USD)", dailyUsd: "Daily cap (USD)", maxCalls: "Steps per question",
+  chatKeepDays: "Chats kept (days)", updatedBy: "Changed by", apiKeyEnc: "API key", dbPassword: "Database password", tickSecretHash: "Clock secret",
+  lines: "Lines", onMachines: "Lines put on a machine", orders: "Orders", ovenDays: "Oven days", startDate: "Start",
 };
 
 const words = (col: string) => col.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
@@ -108,7 +139,7 @@ function show(col: string, v: unknown): string {
   if (typeof v === "number") return formatQty(v);
   if (typeof v === "string") {
     if (col === "dept" || col === "fromDept" || col === "toDept") return deptLabel(v);
-    if (col === "shift") return v === "S11" ? "Night" : v === "S9" ? "Day" : v;
+    if (col === "shift" || col === "usualShift") return v === "S11" ? "Night" : v === "S9" ? "Day" : v;
     // a day (stored at midnight) reads as a day; a moment, with its time
     if (/^\d{4}-\d{2}-\d{2}T00:00:00(\.0+)?(Z|\+00:00)?$/.test(v)) return formatDate(v.slice(0, 10));
     if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return formatDateTime(auditMoment(v));
@@ -167,6 +198,9 @@ export function restoreData(fields: readonly RestoreField[], before: Record<stri
   return data;
 }
 
+/** A label inside a sentence: its words in lower case, an acronym kept ("AI settings" → "AI settings"). */
+const inSentence = (label: string) => label.replace(/\b[A-Z][a-z]+\b|^[A-Z]\b/g, (w) => w.toLowerCase());
+
 /** What happened, in one sentence without who or when. */
 function sentence(r: AuditRow): string {
   const row = r.after ?? r.before;
@@ -216,7 +250,7 @@ function sentence(r: AuditRow): string {
     }
   }
   const named = r.subject ? ` ${r.subject}` : "";
-  return `${r.action === "insert" ? "Added" : r.action === "delete" ? "Deleted" : "Changed"} the ${thing.toLowerCase()}${named}`;
+  return `${r.action === "insert" ? "Added" : r.action === "delete" ? "Deleted" : "Changed"} the ${inSentence(thing)}${named}`;
 }
 
 /** An update's changed fields, each before and after; a secret one (a
@@ -266,6 +300,9 @@ export function auditLine(r: AuditRow): AuditLine {
     changes: changesOf(r),
     kind: AUDIT_TABLE_LABEL[r.table] ?? words(r.table),
     subject: r.subject ?? "",
+    // an older recorded row kept its reason inside `after`
+    reason: r.reason ?? (r.table === "TrackRow" ? trackRowReason(r.after) : ""),
+    line: isProductLine(r.line) ? r.line : null,
     restorable: r.restorable === true,
     order: orderOf(r),
   };

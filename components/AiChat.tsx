@@ -26,6 +26,7 @@ import { useActiveLine, useCarryLine } from "@/components/LineContext";
 import { readAiStream } from "@/lib/aiStream";
 import { AiActionCard } from "@/components/AiActionCard";
 import type { AiActionCard as ActionCard } from "@/lib/domain/aiActions";
+import { Badge, badgeClass } from "@/components/Badge";
 
 // The AI assistant's chat: the person asks, it answers. The open conversation
 // (whoever holds the chat draws the list of them — components/AiChatList —
@@ -232,15 +233,15 @@ export function AiChat({
     async (id: number) => {
       if (busy) return;
       setLoadErr(null);
-      const r = await loadAiConversation(id);
+      const r = await loadAiConversation({ id });
       if (!r.ok) {
-        setLoadErr(r.error ?? "Could not open it.");
+        setLoadErr(r.error);
         return;
       }
       setActiveId(id);
       following.current = true;
       setShowLatest(false);
-      setTurns(r.turns ?? []);
+      setTurns(r.data);
       setUrl(id);
     },
     [busy, setUrl],
@@ -268,9 +269,9 @@ export function AiChat({
         danger: true,
       });
       if (!ok) return { ok: false };
-      const r = await deleteAiConversations(list.map((c) => c.id)).catch(() => null);
+      const r = await deleteAiConversations({ ids: list.map((c) => c.id) }).catch(() => null);
       if (!r?.ok) return { ok: false, error: r?.error ?? "Could not delete them — try again." };
-      const gone = new Set(r.deleted ?? []);
+      const gone = new Set(r.data);
       setConvs((all) => all.filter((x) => !gone.has(x.id)));
       if (activeId !== null && gone.has(activeId)) newChat();
       return { ok: true };
@@ -288,7 +289,7 @@ export function AiChat({
       });
       const title = v?.title.replace(/\s+/g, " ").trim().slice(0, AI_CONVERSATION_TITLE_MAX);
       if (!title || title === c.title) return { ok: false };
-      const r = await renameAiConversation(c.id, title).catch(() => null);
+      const r = await renameAiConversation({ id: c.id, title }).catch(() => null);
       if (!r?.ok) return { ok: false, error: r?.error ?? "Could not rename it — try again." };
       setConvs((all) => all.map((x) => (x.id === c.id ? { ...x, title } : x)));
       return { ok: true };
@@ -298,9 +299,9 @@ export function AiChat({
 
   const pinMany = useCallback(async (list: Conv[], pinned: boolean) => {
     if (list.length === 0) return { ok: false };
-    const r = await pinAiConversations(list.map((c) => c.id), pinned).catch(() => null);
+    const r = await pinAiConversations({ ids: list.map((c) => c.id), pinned }).catch(() => null);
     if (!r?.ok) return { ok: false, error: r?.error ?? "Could not pin them — try again." };
-    const changed = new Set(r.changed ?? []);
+    const changed = new Set(r.data);
     setConvs((all) => all.map((x) => (changed.has(x.id) ? { ...x, pinned } : x)));
     return { ok: true };
   }, []);
@@ -360,9 +361,9 @@ export function AiChat({
    *  reached the screen, the new chat is on the server and not in the list. */
   async function refreshList() {
     const r = await loadAiChat();
-    if (!r.ok || r.conversations.length === 0) return;
-    setConvs(r.conversations);
-    const newest = r.conversations.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a));
+    if (!r.ok || r.data.conversations.length === 0) return;
+    setConvs(r.data.conversations);
+    const newest = r.data.conversations.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a));
     setActiveId(newest.id);
     setUrl(newest.id);
   }
@@ -403,7 +404,7 @@ export function AiChat({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({ conversationId: activeId, question, page: captureAiPage(pathname, line, window.location.search, (key) => sessionStorage.getItem(key)) }),
+        body: JSON.stringify({ conversationId: activeId, question, page: captureAiPage(pathname, line, window.location.search) }),
       });
       if (!res.ok || !res.body) {
         // refused before it began: the question waits in the box for the next try
@@ -507,7 +508,7 @@ export function AiChat({
             <div className={`composer ${!canAsk ? "opacity-60" : ""} ${busy ? "composer-busy" : ""}`}>
               {about && (
                 <div className="flex px-2 pt-2">
-                  <span className="pill pill-muted gap-1 max-w-full" dir="auto" title="What you clicked goes with your question, as the screen shows it">
+                  <span className={`${badgeClass("neutral")} max-w-full`} dir="auto" title="What you clicked goes with your question, as the screen shows it">
                     <MousePointerClick size={12} aria-hidden className="shrink-0" /> <span id="ai-about-chip" className="truncate"><span className="sr-only">Asking about: </span>{targetLabel(about.target)}</span>
                     <button type="button" onClick={() => { setAbout(null); box.current?.focus(); }} disabled={busy} className="-me-1 p-0.5 rounded hover:bg-surface-3" aria-label="Remove what you clicked" title="Remove">
                       <X size={11} />
@@ -586,7 +587,7 @@ function Asked({ text }: { text: string }) {
   return (
     <>
       <details className="ai-about">
-        <summary className="pill pill-muted gap-1" dir="auto" title="What was clicked — open to see what went with the question">
+        <summary className={badgeClass("neutral")} dir="auto" title="What was clicked — open to see what went with the question">
           <MousePointerClick size={12} aria-hidden className="shrink-0" /> <span className="truncate">{parts.subject}</span>
         </summary>
         <div dir="auto" className="ai-about-body">{parts.details}</div>
@@ -759,7 +760,7 @@ function Answer({
           <div className="ai-answer-bar">
             {(turn.model || turn.ms !== undefined || (isOwner && turn.cost !== undefined)) && (
               <span className="ai-answer-meta">
-                {turn.model && <span className="pill pill-muted" title={aiModel(turn.model).label}><Sparkles size={10} aria-hidden /> {modelShort(turn.model)}</span>}
+                {turn.model && <Badge title={aiModel(turn.model).label} icon={<Sparkles size={10} />}>{modelShort(turn.model)}</Badge>}
                 {turn.ms !== undefined && <span title="How long the answer took"><Clock size={11} className="inline -mt-0.5 me-1" aria-hidden />{durationText(turn.ms)}</span>}
                 {isOwner && turn.cost !== undefined && turn.cost > 0 && <span title="What this answer cost">{usdText(turn.cost)}</span>}
               </span>

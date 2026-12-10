@@ -2,6 +2,7 @@
 
 import { CalendarDays, CalendarRange, FileSpreadsheet, Grid2x2, Hand, Infinity as InfinityIcon, Layers, Package, Repeat, Shapes, Sparkles, Boxes } from "lucide-react";
 import type { AutoPlanMethod, BuildDays, NestMethod, PlanMethod } from "@/lib/api";
+import { FieldLabel, Segmented } from "@/components/primitives";
 
 // D079 plan methods, D080 nesting methods, D082 build days (Beda 03-12). One fixed choice each; the engine holds the
 // logic (scheduler.PLAN_METHODS, nest_modes.NEST_METHODS). Hard rules for every plan method: 30 of each assembly per
@@ -29,39 +30,28 @@ export const NEST_METHODS: { id: NestMethod; title: string; hint: string; icon: 
   { id: "auto", title: "Auto", hint: "Repeat when it costs at most max(1 sheet, 3%) more, else mixed", icon: Sparkles },
 ];
 
-function Seg<T extends string>({ label, items, value, onChange }: { label: string; items: { id: T; title: string; hint: string; icon: typeof Package }[]; value: T; onChange: (v: T) => void }) {
+/** One of a few methods: the app's switch, the picked one's line beside it. */
+function MethodSwitch<T extends string>({ label, items, value, onChange }: { label: string; items: { id: T; title: string; hint: string; icon: typeof Package }[]; value: T; onChange: (v: T) => void }) {
   const on = items.find((x) => x.id === value);
-  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const i = items.findIndex((x) => x.id === value), n = (i + step + items.length) % items.length;
-    onChange(items[n].id);
-    e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")[n]?.focus();
-  };
   return (
     <div className="space-y-1">
-      <div className="text-xs font-semibold text-muted">{label}</div>
+      <FieldLabel>{label}</FieldLabel>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <div className="seg seg-adapt" role="radiogroup" aria-label={label} onKeyDown={onKey}>
-          {items.map((p) => (
-            <button key={p.id} type="button" role="radio" aria-checked={value === p.id} tabIndex={value === p.id ? 0 : -1} title={`${p.title}: ${p.hint}`} onClick={() => onChange(p.id)}>
-              <p.icon size={14} aria-hidden /><span className="seg-label">{p.title}</span>
-            </button>
-          ))}
-        </div>
-        {on && <span className="text-xs text-muted min-w-0">{on.hint}</span>}
+        <Segmented label={label} value={value} onChange={onChange} wordsOnPhone={false}
+          options={items.map((p) => ({ value: p.id, label: p.title, title: `${p.title}: ${p.hint}`, icon: <p.icon size={14} aria-hidden />, word: p.title }))} />
+        {/* a phone shows the icons alone: the picked one is named here */}
+        {on && <span className="text-xs text-muted min-w-0"><b className="sm:hidden font-semibold text-foreground">{on.title} · </b>{on.hint}</span>}
       </div>
     </div>
   );
 }
 
 export function PlanMethodPicker({ value, onChange }: { value: PlanMethod; onChange: (v: PlanMethod) => void }) {
-  return <Seg label="Plan method" items={PICK_METHODS} value={value} onChange={onChange} />;
+  return <MethodSwitch label="Plan method" items={PICK_METHODS} value={value} onChange={onChange} />;
 }
 
 export function NestMethodPicker({ value, onChange }: { value: NestMethod; onChange: (v: NestMethod) => void }) {
-  return <Seg label="Nesting method" items={NEST_METHODS} value={value} onChange={onChange} />;
+  return <MethodSwitch label="Nesting method" items={NEST_METHODS} value={value} onChange={onChange} />;
 }
 
 type DayMode = "week" | "first" | "all";
@@ -83,7 +73,7 @@ export function BuildDaysPicker({ value, onChange }: { value: BuildDays; onChang
   const bad = !buildDaysValid(value);
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <Seg label="Days to build" items={DAY_MODES} value={mode}
+      <MethodSwitch label="Days to build" items={DAY_MODES} value={mode}
         onChange={(m) => onChange(m === "first" ? { mode: "first", n } : { mode: m })} />
       {mode === "first" && (
         <label className="text-xs font-semibold text-muted flex items-center gap-1.5">

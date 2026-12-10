@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MasterTrackerTable } from "@/components/MasterTrackerTable";
-import type { MasterTrackerRow } from "@/lib/server/masterTracker";
+import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { ITEMS } from "@/lib/domain/constants";
 
 const { filters } = vi.hoisted(() => ({

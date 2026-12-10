@@ -1,6 +1,6 @@
 import "server-only";
 import { UserError } from "@/lib/server/errors";
-import { planner, plannerAccepted, plannerPost } from "@/lib/server/plannerApi";
+import { planner, plannerAcceptRefusal, plannerAccepted, plannerPost } from "@/lib/server/plannerApi";
 import { NEST_METHODS, NEST_METHOD_LABEL, PLAN_METHODS, PLAN_METHOD_LABEL, releasePasses } from "@/lib/domain/plannerAdvice";
 import { proposeTool } from "../actions";
 import type { ActionDef } from "./types";
@@ -88,10 +88,13 @@ const acceptPlan: ActionDef<{ path: string }> = {
     if (!p.app_run) return "Only a plan built by the planner app can be accepted.";
     if (!releasePasses(p.check)) return `Its release check does not pass in full (${p.check?.passed ?? 0}/${p.check?.total ?? 0}, ${p.check?.verdict ?? "no check"}) — it cannot be accepted. Read the failed items with get_planner_plan.`;
     // a plan without nesting is a preview and is never accepted (the planner's rule) — known from its build's row
-    const [status, accepted] = await Promise.all([planner<{ runs?: { excel?: string; nesting?: string }[] }>("/api/run/status"), plannerAccepted(input.path)]);
+    const [status, accepted, refused] = await Promise.all([
+      planner<{ runs?: { excel?: string; nesting?: string }[] }>("/api/run/status"), plannerAccepted(input.path), plannerAcceptRefusal(input.path),
+    ]);
     const run = status.runs?.find((r) => r.excel === input.path);
     if (run && run.nesting !== "yes") return "This plan has no nesting yet — it is a preview and cannot be accepted. Propose building it with its nesting (propose_build_plan), or Generate nesting on it in Planning → Plans.";
     if (accepted === true) return "This plan is already accepted.";
+    if (refused) return `It cannot be accepted now: ${refused}`;
     return {
       title: `Accept ${p.name}`,
       summary: "The plan becomes the plan being cut: its units are the open demand the machines record against, and the backlog it took is settled.",
@@ -105,11 +108,11 @@ const acceptPlan: ActionDef<{ path: string }> = {
     };
   },
   async recheck(input, snapshot) {
-    const p = await listed(input.path);
+    const [p, refused] = await Promise.all([listed(input.path), plannerAcceptRefusal(input.path)]);
     if (!p) return "The plan is not there any more.";
     if (p.mtime !== snapshot.mtime) return "The plan was built again since the card was made.";
     if (!releasePasses(p.check)) return "Its release check no longer passes in full.";
-    return null;
+    return refused;
   },
   async execute(input, by) {
     const r = await plannerPost<{ recorded?: number; carried?: number; conflicts?: number }>("/api/plan/accept", { path: input.path }, { timeoutMs: 120_000 });

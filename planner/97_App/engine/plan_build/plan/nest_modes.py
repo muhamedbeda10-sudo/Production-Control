@@ -28,7 +28,7 @@
 # --sheet-limit=. gap / edge / edge_min / nestbolt_seconds / seed (the keys the app writes into nest_settings.json) are the
 # library rules NR01 / NR02 / NR23 / NR22 / NR24 of tx_nest_rules.csv (the release check reads them there): settings() reports
 # them; a value in the settings file that differs from the rule stops the build (a per-run override of these is not built yet,
-# change the rule with a decision row instead) - never a plan that silently ignores a setting.
+# change the rule with an ADR instead) - never a plan that silently ignores a setting.
 import functools, os, sys, re, json, copy, math
 import clroot as _CLR
 
@@ -77,7 +77,7 @@ def settings(argv=None):
             try: same = abs(float(J[k]) - float(v)) < 1e-9
             except ValueError: same = str(J[k]).strip() == v
             if not same: raise ValueError(f'{os.path.basename(f)}: {k} = {J[k]} but the library rule {RULE_KEYS[k]} = {v}; '
-                                          f'{k} is a library rule (tx_nest_rules.csv, changed with a decision row), not a per-run setting yet')
+                                          f'{k} is a library rule (tx_nest_rules.csv, changed with an ADR), not a per-run setting yet')
     return s, src, rules
 
 

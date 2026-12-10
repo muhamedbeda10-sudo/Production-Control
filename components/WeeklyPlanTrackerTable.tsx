@@ -20,11 +20,12 @@ import { ITEMS, ITEM_NAME, isPaintExempt, type Item } from "@/lib/domain/constan
 import { orderHref, traceHref } from "@/lib/domain/links";
 import { showsCloseoutColumns } from "@/lib/domain/trackerSummary";
 import { CloseoutCell } from "@/components/TrackerColumns";
-import { SheetButton, SheetEmpty, SheetProvider, useSheet, TableFrame } from "@/components/DataTable";
+import { SheetButton, SheetEmpty, SheetProvider, useSheet, TableEmpty, TableFrame } from "@/components/DataTable";
 import { IconTag } from "@/components/Badge";
 import type { SheetCols } from "@/lib/domain/sheet";
 import type { WeeklyPlanTracker, WeeklyPlanDay } from "@/lib/domain/weeklyPlanView";
 import type { WeeklyMonth, WeeklyPlanMoRow, WeeklyPlanRow } from "@/lib/domain/weeklyPlanView";
+import { formatPercent } from "@/lib/domain/format";
 
 /* One weekly plan by DELIVERY DAY. The date runs down the left edge as a rail
    so it never breaks the grid, and every day repeats its own column headers —
@@ -118,6 +119,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
   const shown = days.reduce((s, d) => s + d.rows.length, 0);
   const total = data.days.reduce((s, d) => s + d.rows.length, 0);
   const hasActive = !!q || !!stage || closeoutPicked || hideDone === "1";
+  const resetFilters = () => { setQ(""); setStage(""); setCloseoutPick(""); setHideDone(""); };
 
   const metricLabel = WEEKLY_STAGES.find((o) => o.value === metric)!.label;
   const deptToggle = (o: (typeof WEEKLY_STAGES)[number]) => (
@@ -151,12 +153,12 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
         count={shown}
         total={total}
         hasActive={hasActive}
-        onReset={() => { setQ(""); setStage(""); setCloseoutPick(""); setHideDone(""); }}
+        onReset={resetFilters}
       >
         {lineSwitch}
         <PlanViewToggle value="weekly" />
         <WeekPlanPicker plans={data.planNos} value={data.planNo} current={data.currentPlanNo} />
-        <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI…" />
+        <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI…" settle />
         <div className="col-span-full flex min-w-0 flex-col gap-1 text-sm sm:col-span-1 sm:flex-row sm:items-center sm:gap-1.5">
           <span className="filter-label max-sm:hidden">Dept</span>
           <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
@@ -179,13 +181,11 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
       )}
 
       {data.planNo === null ? (
-        <div className="bg-surface border rounded-xl p-8 text-center text-muted">
-          No weekly plan to show: the tracking data holds no week of the Weekly Plan yet.
-        </div>
+        <TableEmpty framed title="No weekly plan to show" hint="The tracking data holds no week of the Weekly Plan yet." />
       ) : days.length === 0 ? (
-        <div className="bg-surface border rounded-xl p-8 text-center text-muted">Nothing matches these filters.</div>
+        <TableEmpty framed filtered title="Nothing matches these filters" onClear={resetFilters} />
       ) : (
-        <TableFrame className="print-flow print-fit print-tracker bg-surface border rounded-xl overflow-auto md:shrink md:min-h-0" density="own">
+        <TableFrame card className="print-flow print-fit print-tracker overflow-auto md:shrink md:min-h-0" density="own">
           <table className="w-full text-sm border-collapse" data-cols-named>
             {days.map((d) => <DayBlock prepMarks={prepMarks} key={d.iso} day={d} stages={colStages} metric={metric} q={q} seeCloseout={showCloseout} onMoMenu={rowMenu.open} />)}
           </table>
@@ -203,7 +203,7 @@ function AheadTag({ n, stage }: { n: number; stage: string }) {
   if (!(n > 0)) return null;
   return (
     <span
-      className="block text-[11px] font-bold text-brand-ink whitespace-nowrap"
+      className="block text-label font-bold text-brand-ink whitespace-nowrap"
       title={`${n} more pcs at ${stage} past this plan's promise for the order — done on the Plan Tracker, and they fill its next weekly plan`}
     >
       +{n} ahead
@@ -227,7 +227,7 @@ function MonthCells({ month, items, stage }: { month: WeeklyPlanRow["month"]; it
     if (vals.length === 0) return <span className="text-muted opacity-40">—</span>;
     if (vals.every((v) => v.n === vals[0].n)) return <span className={tone(vals[0].n)}>{vals[0].n}</span>;
     return vals.map((v) => (
-      <span key={v.it} className="block whitespace-nowrap"><span className="text-muted text-[11px] font-semibold">{v.it}</span> <span className={tone(v.n)}>{v.n}</span></span>
+      <span key={v.it} className="block whitespace-nowrap"><span className="text-muted text-label font-semibold">{v.it}</span> <span className={tone(v.n)}>{v.n}</span></span>
     ));
   };
   return (
@@ -261,7 +261,7 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, p
     soi: (r) => r.soi,
     monthReq: (r) => monthTotal(r.month, day.items, (m) => m.req),
     monthLeft: (r) => monthTotal(r.month, day.items, (m) => m.left[metric]),
-    done: { get: (r) => weeklyCoverage(r, metric), text: (v) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "") },
+    done: { get: (r) => weeklyCoverage(r, metric), text: (v) => (typeof v === "number" ? formatPercent(v) : "") },
     ...Object.fromEntries(day.items.flatMap((it) => [
       [`${it}:req`, (r: WeeklyPlanRow) => r.items[it]?.req ?? null],
       ...[...madeOf[it]!, ...(showsDelivered ? ["delivered" as const] : [])].map((st) => [`${it}:${st}`, (r: WeeklyPlanRow) => (r.items[it] && owedOf(r.items[it]) > 0 ? r.items[it][st] : null)]),
@@ -320,7 +320,7 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, p
             <td className="px-1 py-1 tabnum text-xs border-l text-muted line-through opacity-50" title={why}>
               {c.req}
             </td>
-            <td colSpan={span - 1} className="px-1 py-1 text-[11px] font-bold text-muted opacity-60" title={why}>
+            <td colSpan={span - 1} className="px-1 py-1 text-label font-bold text-muted opacity-60" title={why}>
               {repeat ? "Already promised earlier this week" : "N/A — not manufactured"}
             </td>
           </Fragment>
@@ -332,19 +332,19 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, p
             {c.req}
             {c.na > 0 && (
               // part of the promise is N/A — the numbers run against the rest
-              <span className="block text-[11px] font-normal text-muted" title={`${c.na} of ${c.req} pcs are marked N/A on the order — only ${owed} will be manufactured`}>
+              <span className="block text-label font-normal text-muted" title={`${c.na} of ${c.req} pcs are marked N/A on the order — only ${owed} will be manufactured`}>
                 N/A {c.na}
               </span>
             )}
             {c.over > 0 && (
               // the sheet asked for more than the order needs — the
               // surplus repeats an earlier day and is not work
-              <span className="block text-[11px] font-normal text-muted" title={`${c.over} of ${c.req} pcs were already promised earlier this week — the order does not need them twice, so only ${owed} count here`}>
+              <span className="block text-label font-normal text-muted" title={`${c.over} of ${c.req} pcs were already promised earlier this week — the order does not need them twice, so only ${owed} count here`}>
                 REPEAT {c.over}
               </span>
             )}
             {c.osp > 0 && (
-              <span className="block text-[11px] font-bold text-brand-ink" title={`${c.osp} pcs of this day's promise are outsourced (OSP) — made outside, not by our departments`}>
+              <span className="block text-label font-bold text-brand-ink" title={`${c.osp} pcs of this day's promise are outsourced (OSP) — made outside, not by our departments`}>
                 OSP {c.osp}
               </span>
             )}
@@ -402,11 +402,11 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, p
         </th>
         <th rowSpan={2} className="px-2 py-1 bg-brand-fill text-white align-middle text-right" title={`What is still left of the monthly plan at ${metricLabel.label}, over the whole order — whatever week it was done in`}>
           Left<SheetButton col="monthLeft" name={`Left of the monthly plan (${metricLabel.label})`} />
-          <span className="block text-[11px] font-normal">{metricLabel.short}</span>
+          <span className="block text-label font-normal">{metricLabel.short}</span>
         </th>
         <th rowSpan={2} className="px-2 py-1 bg-brand-fill text-white align-middle" title={`How much of this day's promise ${metricLabel.label} has covered`}>
           Done<SheetButton col="done" name={`Done (${metricLabel.label})`} />
-          <span className="block text-[11px] font-normal">{metricLabel.short}</span>
+          <span className="block text-label font-normal">{metricLabel.short}</span>
         </th>
         {day.items.map((it) => (
           <th key={it} colSpan={spanOf(it)} className="px-2 py-1 bg-brand-fill text-white border-l border-border-strong">{it}</th>
@@ -414,7 +414,7 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, p
       </tr>
       {/* each sub-header sits over the column it labels — one <th> each, never a
           joined-up string that only looks aligned */}
-      <tr className="bg-brand-dark text-white text-[11px]">
+      <tr className="bg-brand-dark text-white text-label">
         {day.items.map((it) => (
           <Fragment key={it}>
             <th data-col={`${it}:req`} className="px-1 py-0.5 font-medium border-l border-border-strong">Req<SheetButton col={`${it}:req`} name={`${ITEM_NAME[it]} required`} /></th>
@@ -487,7 +487,7 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, p
             </td>
             <MonthCells month={r.month} items={day.items} stage={metric} />
             <td className={`px-2 py-1 tabnum font-bold ${pctClass(cov)}`}>
-              {cov === null ? <span className="text-muted opacity-40">—</span> : `${Math.round(cov * 100)}%`}
+              {cov === null ? <span className="text-muted opacity-40">—</span> : formatPercent(cov)}
             </td>
             {cellsOf(r, r)}
           </tr>
@@ -506,7 +506,7 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, p
                 <td className="px-2 py-1" />
                 <MonthCells month={o.month} items={day.items} stage={metric} />
                 <td className={`px-2 py-1 tabnum font-bold ${pctClass(oCov)}`}>
-                  {oCov === null ? <span className="text-muted opacity-40">—</span> : `${Math.round(oCov * 100)}%`}
+                  {oCov === null ? <span className="text-muted opacity-40">—</span> : formatPercent(oCov)}
                 </td>
                 {cellsOf(r, o)}
               </tr>

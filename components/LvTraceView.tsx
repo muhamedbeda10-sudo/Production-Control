@@ -12,7 +12,7 @@ import { PartPerBoxTag } from "@/components/PartPerBoxTag";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { Fragment } from "react";
 import type { LvTraceEvent, LvTraceResult } from "@/lib/server/lvTrace";
-import { IconTag } from "@/components/Badge";
+import { Badge, IconTag } from "@/components/Badge";
 import { formatDate } from "@/lib/domain/format";
 import { DayText } from "@/components/DateText";
 
@@ -54,11 +54,11 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
 
   return (
     <div className="space-y-3">
-      <TraceToolbar scope={t.scope} name={t.key} line="LV" back={trackerHref(0, undefined, "LV")}
+      <TraceToolbar scope={t.scope} name={t.key} line={t.line} back={trackerHref(0, undefined, t.line)}
         chips={<>
-          {t.members.length > 0 && <span className={`pill ${open.length > 0 ? "pill-ok" : "pill-muted"}`}>{open.length > 0 ? "Open" : "Closed"}</span>}
+          {t.members.length > 0 && <Badge tone={open.length > 0 ? "success" : "neutral"}>{open.length > 0 ? "Open" : "Closed"}</Badge>}
           {urgent > 0 && <IconTag kind="urgent" />}
-          {[...new Set(t.members.map((m) => m.product).filter(Boolean))].map((p) => <span key={p} className="pill pill-muted">{p}</span>)}
+          {[...new Set(t.members.map((m) => m.product).filter(Boolean))].map((p) => <Badge key={p}>{p}</Badge>)}
         </>}
       />
 
@@ -69,7 +69,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
       </div>
 
       {/* the chain, over every order in scope: one row, a cell a stage */}
-      <section className="rounded-xl bg-surface border overflow-hidden">
+      <section className="rounded-card bg-surface border overflow-hidden">
         <div className="px-3 py-2 border-b border-border/40 flex flex-wrap items-center gap-x-3 gap-y-1">
           <h2 className="text-sm font-extrabold uppercase tracking-wide">Progress</h2>
           <span className="text-xs text-muted">panels through each stage</span>
@@ -77,7 +77,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
         <TableFrame enlarge={false}>
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-[11px] uppercase tracking-wide text-muted border-b border-border/40">
+              <tr>
                 {t.pipeline.map((p) => {
                   const Icon = STAGE_ICON[p.stage];
                   return <th key={p.stage} className="px-3 py-2 text-right whitespace-nowrap" title={LV_STAGE_LABEL[p.stage]}><span className="inline-flex items-center gap-1.5">{Icon && <Icon size={13} aria-hidden />}{LV_STAGE_SHORT[p.stage]}</span></th>;
@@ -92,10 +92,10 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
       </section>
 
       {/* the orders */}
-      <TableFrame sheet={members} className="bg-surface border rounded-xl">
+      <TableFrame card sheet={members}>
         <table className="w-full text-sm border-collapse">
           <thead>
-            <tr className="bg-brand-fill text-white text-left">
+            <tr className="text-left">
               <th className="p-2">MO<SheetButton col="mo" name="MO" /></th>
               <th className="p-2">SOI</th>
               <th className="p-2">Customer<SheetButton col="customer" name="Customer" /></th>
@@ -113,22 +113,22 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
               <Fragment key={m.mo}>
               <tr className={`border-t ${m.status === "closed" ? "opacity-60" : ""}`}>
                 <td className="p-2 font-bold whitespace-nowrap text-xs">
-                  <Link href={traceHref({ mo: m.mo, line: "LV" })} className="text-brand-ink hover:underline">{m.mo}</Link>
+                  <Link href={traceHref({ mo: m.mo, line: t.line })} className="text-brand-ink hover:underline">{m.mo}</Link>
                   {m.urgent && <IconTag kind="urgent" className="ms-1" />}
                 </td>
                 <td className="p-2 whitespace-nowrap"><Soi soi={m.soi} /></td>
                 <td className="p-2 text-xs">{m.customer ?? "—"}</td>
-                <td className="p-2 text-center"><span className="pill pill-muted">{m.product ?? "—"}</span></td>
+                <td className="p-2 text-center"><Badge>{m.product ?? "—"}</Badge></td>
                 <td className="p-2 text-center font-bold tabnum">{m.state.required}</td>
                 {LV_CHAIN.map((s) => <td key={s} className="p-2 text-center tabnum">{lvStageOf(m.state, s)}</td>)}
                 <td className="p-2 text-xs text-muted whitespace-nowrap">{m.months.join(", ") || "—"}</td>
-                <td className="p-2"><span className={`pill ${m.status === "closed" ? "pill-muted" : "pill-ok"}`}>{m.status}</span></td>
+                <td className="p-2"><Badge tone={m.status === "closed" ? "neutral" : "success"}>{m.status}</Badge></td>
                 <td className="p-2 text-xs max-w-[16rem]">{[m.remarks, m.materialsRemarks].filter(Boolean).join(" · ") || <span className="text-muted">—</span>}</td>
               </tr>
               {/* a meter box's parts, each on its own chain — the box above stands where the slowest does */}
               {m.parts?.map((p) => (
                 <tr key={p.item} className={`border-t text-xs ${m.status === "closed" ? "opacity-60" : ""}`}>
-                  <td className="p-2 ps-6 text-muted whitespace-nowrap" colSpan={4}><span aria-hidden>↳ </span>{mbPartName(p.part, m.mbKind)}<PartPerBoxTag part={p.part} kind={m.mbKind} /></td>
+                  <td className="p-2 ps-6 text-muted whitespace-nowrap" colSpan={4}><span aria-hidden>↳ </span>{mbPartName(p.part, m.mbKind)}<PartPerBoxTag part={p.part} /></td>
                   <td className="p-2 text-center tabnum text-muted">{p.state.required}</td>
                   {LV_CHAIN.map((s) =>
                     // pressed after its punch: the cell is its two steps, as the tracker draws it
@@ -157,7 +157,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
       </TableFrame>
 
       {/* every ledger row, newest first */}
-      <section className="bg-surface border rounded-xl overflow-hidden">
+      <section className="bg-surface border rounded-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b bg-surface-2/60">
           <h2 className="text-sm font-extrabold uppercase tracking-wide">Ledger</h2>
           <span className="text-xs text-muted tabnum">{t.ledgerCount} row{t.ledgerCount === 1 ? "" : "s"}</span>

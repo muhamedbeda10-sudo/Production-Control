@@ -13,10 +13,13 @@ import { orderHref } from "@/lib/domain/links";
 import { closingKey, type ClosingWait } from "@/lib/tracking/closingFeed";
 import { addFromPlanTracker } from "@/app/closeout/actions";
 import { formatDate, formatQty } from "@/lib/domain/format";
+import type { ProductLine } from "@/lib/domain/lines";
+import { TableFrame } from "@/components/DataTable";
+import { Badge } from "@/components/Badge";
 
-const FINISHED: Record<ClosingWait["line"], string> = { TR: "Delivered (MTR)", LV: "Done (painted)" };
+const FINISHED: Record<ClosingWait["line"], string> = { TR: "Delivered (MTR)", LV: "Done (painted)", MB: "Done (painted)" };
 
-export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; from: string; canAdd: { TR: boolean; LV: boolean } }) {
+export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; from: string; canAdd: Record<ProductLine, boolean> }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -26,10 +29,10 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
   const addable = waiting.filter((w) => canAdd[w.line]);
   const add = (rows: ClosingWait[]) => start(async () => {
     const fd = new FormData();
-    fd.set("keys", rows.map((w) => closingKey(w.mo, w.item)).join(","));
+    fd.set("keys", rows.map((w) => closingKey(w.mo, w.item, w.month)).join(","));
     try {
       const r = await addFromPlanTracker(fd);
-      setMsg(r.ok ? { ok: true, text: r.added ? `${r.added} row(s) added to Closing — type each one's ERP MO.` : "The log holds them already." } : { ok: false, text: r.error ?? "Failed." });
+      setMsg(r.ok ? { ok: true, text: r.data.added ? `${r.data.added} row(s) added to Closing — type each one's ERP MO.` : "The log holds them already." } : { ok: false, text: r.error });
       if (r.ok) router.refresh();
     } catch {
       setMsg({ ok: false, text: "Not saved — check the connection and try again." });
@@ -55,7 +58,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
           </button>
         )}
         {waits.length > 0 && (
-          <div className="overflow-x-auto">
+          <TableFrame enlarge={false}>
             <table className="w-full text-sm border-collapse whitespace-nowrap">
               <thead>
                 <tr className="text-xs text-muted">
@@ -72,8 +75,8 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
               </thead>
               <tbody>
                 {waits.map((w) => (
-                  <tr key={closingKey(w.mo, w.item)} className="border-t">
-                    <td className="p-2 text-center"><span className="pill pill-muted">{w.line}</span></td>
+                  <tr key={closingKey(w.mo, w.item, w.month)} className="border-t">
+                    <td className="p-2 text-center"><Badge>{w.line}</Badge></td>
                     <td className="p-2 text-center font-bold text-xs whitespace-nowrap">
                       <Link href={orderHref({ mo: w.mo, line: w.line })} className="text-brand-ink hover:underline">{w.mo}</Link>
                     </td>
@@ -94,7 +97,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableFrame>
         )}
       </div>
     </details>

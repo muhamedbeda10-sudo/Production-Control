@@ -12,7 +12,8 @@ import { delayedExtras, expectedPapers, stageWarnings } from "./paperChecks";
 import { dashMonths, dashView } from "./dashboard";
 import { PARTS, reportParts } from "./aiReport";
 import { movedMos } from "./recordingLog";
-import { isoOf, SHIFTS } from "./days";
+import { isoOf } from "@/lib/domain/dates";
+import { SHIFTS } from "./days";
 import type { LogDraft } from "./intake";
 
 const WHOLE_DAY = SHIFTS[0].engine;
@@ -46,7 +47,7 @@ export function takeScreenLock(inp: TrackInputs): ScreenLock {
     const tr = trTrackerRows(out), lv = lvTrackerRows(out);
     put(d, "tracker.tr", tr);
     put(d, "tracker.lv", lv);
-    put(d, "orders", [sheetOrderRows({ tr, lv }, "TR"), sheetOrderRows({ tr, lv }, "LV")]);
+    put(d, "orders", [sheetOrderRows({ tr, lv }, "TR"), sheetOrderRows({ tr, lv }, "LV"), sheetOrderRows({ tr, lv }, "MB")]);
     for (const w of [null, ...weeks]) put(d, `weekly.${w ?? "now"}`, engineWeeklyTracker(weekly, tr, w, d));
     put(d, "shifts", engineAttendance(run, out, d));
     put(d, "papers", expectedPapers(out));

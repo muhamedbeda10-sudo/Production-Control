@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { cache } from "react";
-import { factoryDayISO, factoryToday } from "@/lib/domain/dates";
+import { factoryDayISO, factoryToday, serialOf } from "@/lib/domain/dates";
 import { parseWorkerSections, workerDepts } from "@/lib/domain/workers";
 import {
   CAP_POOLS, DEFAULT_KVA, dailyCapacity, lvOrderDemand, setupGaps, simulateLoad, trOrderDemands, whatIfDemands,
@@ -9,8 +9,9 @@ import {
 } from "@/lib/domain/capacity";
 import { canSeePath } from "@/lib/domain/tabs";
 import { planWeekNumbers } from "@/lib/domain/planWeek";
+import { madeOfLabel } from "@/lib/domain/meterBox";
 import { commonKvaOf, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "@/lib/tracking/capacityFeed";
-import { serialOf } from "@/lib/tracking/days";
+import { boxLineOf } from "@/lib/domain/lv";
 import { getCurrentUser, hiddenTabsOf } from "./auth";
 import { getSettings, getShiftHours } from "./data";
 import { planningKeyOk } from "./planningKey";
@@ -107,11 +108,13 @@ async function openOrderDemands(input: SimInput): Promise<{ demands: CapDemand[]
   const tr = !input.lines.includes("TR") ? [] : inOrder((t?.tr ?? []).filter((o) => o.status === "open" && !o.hold.onHold && pass(o)))
     .flatMap((o) => trOrderDemands(trCapacityOrder(o)));
   const lv = { demands: [] as CapDemand[], skipped: [] as string[] };
-  if (input.lines.includes("LV")) {
-    for (const r of inOrder((t?.lv ?? []).filter((r) => r.status === "open" && !r.hold.onHold && r.remaining > 0 && pass(r)))) {
+  // the panels (LV) and the meter boxes (MB) load the same box shop, each line's orders when it is picked
+  const boxLines = new Set(input.lines);
+  if (boxLines.has("LV") || boxLines.has("MB")) {
+    for (const r of inOrder((t?.lv ?? []).filter((r) => boxLines.has(boxLineOf(r.family)) && r.status === "open" && !r.hold.onHold && r.remaining > 0 && pass(r)))) {
       const d = lvOrderDemand(lvCapacityOrder(r));
       if (d) lv.demands.push(d);
-      else lv.skipped.push(`${r.mo} (${r.product ?? "no product"})`);
+      else lv.skipped.push(`${r.mo} (${[r.product ?? "no product", madeOfLabel(r.mbKind, r.family)].filter(Boolean).join(" · ")})`);
     }
   }
   const demands = [...tr, ...lv.demands];

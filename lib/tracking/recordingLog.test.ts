@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type LogCheck, type TrackInputs, type TrackOutput } from "./engine";
 import { voidedCells } from "./inputs";
-import { attDeptOf, daySummary, fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, rowSubject, trackRowChanges, trackRowSentence, type LogSourceRow } from "./recordingLog";
+import { attDeptOf, daySummary, fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, rowSubject, trackRowChanges, trackRowSentence, zeroEntries, type LogSourceRow } from "./recordingLog";
+import { zeroCells } from "./zeroPapers";
 
 // H4: the Log, fix / void. A void is a blank row in the row's place: every figure equals a run in which the row was never
 // recorded, and putting it back gives the run before the void (compared on the engine's outputs, not screens).
@@ -52,7 +53,7 @@ describe("the review of a change: the MOs whose figures move", () => {
 });
 
 /** The engine's LogCheck per row, written as [check, line, placed]. */
-const cks = (t: [string, string, string][]): LogCheck[] => t.map(([check, line, placed]) => ({ check, line, placed }));
+const cks = (t: [string, string, string, string?][]): LogCheck[] => t.map(([check, line, placed, mo]) => ({ check, line, placed, placements: mo ? [{ mo, mos: [mo], units: null }] : [], byUnits: false }));
 const src = (id: number, rowNo: number, cells: Cell[], extra: Partial<LogSourceRow> = {}): LogSourceRow => ({ id, rowNo, cells, origin: "app", recordedBy: "Beda", recordedAt: new Date("2026-12-10T05:00:00Z"), fromFile: "cut.jpg", recordingId: 7, changedAt: null, voidedAt: null, voidedBy: null, voidReason: null, ...extra });
 
 describe("the Log's rows", () => {
@@ -64,7 +65,7 @@ describe("the Log's rows", () => {
   });
   it("links only an MO: the row's own, else the one the engine placed it on; '✓ · …' is accepted", () => {
     const noMo = [...cells]; noMo[9] = "";
-    const [a, b] = logEntries([src(1, 1, noMo), src(2, 2, noMo)], cks([["✓ · pieces only: no FG (standard part)", "LV", "pieces only · not on the plan"], ["✓", "TX", "PF01/MO/44762 · unit not complete yet"]]));
+    const [a, b] = logEntries([src(1, 1, noMo), src(2, 2, noMo)], cks([["✓ · pieces only: no FG (standard part)", "LV", "pieces only · not on the plan"], ["✓", "TX", "PF01/MO/44762 · unit not complete yet", "PF01/MO/44762"]]));
     expect(a).toMatchObject({ placedMo: "", placedOk: true });
     expect(b.placedMo).toBe("PF01/MO/44762");
   });
@@ -81,6 +82,17 @@ describe("the Log's rows", () => {
   it("a Change history subject: the MO, else the stage and day; attendance by day, shift and department", () => {
     expect(rowSubject("log", cells)).toBe("SF01/MO/16503-001");
     expect(rowSubject("att", [46364, "Day", "Welding TX", 7])).toBe("Attendance 2026-12-08 Day Welding TX");
+  });
+});
+
+describe("the Log's No production rows (#335)", () => {
+  it("reads a tick from Shifts with who ticked it, and an untick as voided", () => {
+    const [a, b] = zeroEntries([
+      src(4, 1_000_001, zeroCells("2026-12-09", "Night", "Painting"), { fromFile: "ticked on Shifts", recordingId: null }),
+      src(5, 3, [46365, "Day", "Welding TX", "TX"], { origin: "sheet", recordingId: null, voidedAt: new Date("2026-12-10T06:00:00Z"), voidedBy: "Beda", voidReason: "No production unticked on Shifts" }),
+    ]);
+    expect(a).toMatchObject({ id: 4, day: "2026-12-09", shift: "Night", dept: "Painting", line: "", origin: "app", source: "ticked on Shifts", recording: null, voided: null });
+    expect(b).toMatchObject({ day: "2026-12-09", line: "TX", origin: "sheet", source: "the planning sheet", voided: { by: "Beda", reason: "No production unticked on Shifts" } });
   });
 });
 
@@ -106,13 +118,24 @@ describe("the Day summary: by department and machine, with who was there", () =>
     const att = [{ id: 9, day: "2026-12-08", shift: "Day", dept: "Shot Blasting", present: 2, absent: 0, overtime: 0, note: "", origin: "app" as const, by: null, at: null, source: "", recording: null, voided: null }];
     expect(daySummary(rows, att).map((d) => `${d.line}|${d.dept}|${d.machines.length}|${d.att.length}`)).toEqual(["TR|Shot Blasting|1|1"]);
   });
+  it("a department shift ticked No production shows on its card, by the Shift pick; an untick does not (#338)", () => {
+    const zero = zeroEntries([
+      src(1, 1, zeroCells("2026-12-08", "Night", "USS/MB Painting"), { recordingId: null }),
+      src(2, 2, zeroCells("2026-12-08", "Day", "Bending TX"), { recordingId: null, voidedAt: new Date() }),
+      src(3, 3, zeroCells("2026-12-08", "Day", "Shot Blasting"), { recordingId: null }),
+    ]);
+    const att = [{ id: 9, day: "2026-12-08", shift: "Day", dept: "Shot Blasting", present: 2, absent: 0, overtime: 0, note: "", origin: "app" as const, by: null, at: null, source: "", recording: null, voided: null }];
+    const card = (s: ReturnType<typeof daySummary>) => s.map((d) => `${d.line}|${d.dept}|${d.att.length}|${d.idle.join("+")}`);
+    expect(card(daySummary([], att, "", zero))).toEqual(["TR|Shot Blasting|1|Day", "LV|USS/MB Painting|0|Night"]);
+    expect(card(daySummary([], att, "Night", zero))).toEqual(["LV|USS/MB Painting|0|Night"]);
+  });
 });
 
 describe("Change history sentences of recorded rows", () => {
   const c: Cell[] = [46364, "Day", "Cutting", "Punch 3", "FG-X", "BODY", 4, "", "", "SF01/MO/1", ""];
   it("papers, voids, put-backs, fixes, attendance", () => {
     expect(trackRowSentence({ action: "insert", subject: "SF01/MO/1", changed: [], before: null, after: c })).toBe("Recorded 4 × BODY at Cutting (Punch 3), 2026-12-08 Day");
-    expect(trackRowSentence({ action: "update", subject: "SF01/MO/1", changed: ["voided"], before: { cells: c }, after: { cells: c, voided: true, reason: "twice" } })).toBe("Voided the record of 4 × BODY at Cutting (Punch 3), 2026-12-08 Day — twice");
+    expect(trackRowSentence({ action: "update", subject: "SF01/MO/1", changed: ["voided"], before: { cells: c }, after: { cells: c, voided: true, reason: "twice" } })).toBe("Voided the record of 4 × BODY at Cutting (Punch 3), 2026-12-08 Day");
     expect(trackRowSentence({ action: "update", subject: "SF01/MO/1", changed: ["restored"], before: { cells: c, voided: true }, after: { cells: c } })).toMatch(/^Put back/);
     const fixed = [...c]; fixed[6] = 6;
     expect(trackRowSentence({ action: "update", subject: "SF01/MO/1", changed: ["qty"], before: { cells: c }, after: { cells: fixed } })).toMatch(/^Fixed the record of 4 × BODY/);

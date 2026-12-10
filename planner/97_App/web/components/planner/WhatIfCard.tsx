@@ -50,7 +50,7 @@ export function WhatIfCard({ base, blocked, models, start, dayUnits, applied, on
   const isApplied = applied !== null && JSON.stringify(applied) === draftKey;
 
   return (
-    <SectionCard icon={FlaskConical} tone={3} title="5. What-if (optional)" description="Try an urgent order, a day with less cutting, or a material shortage on this plan before you build with it">
+    <SectionCard icon={FlaskConical} title="5. What-if (optional)" description="Try an urgent order, a day with less cutting, or a material shortage on this plan before you build with it">
       <div className="space-y-4">
         {applied && (
           <Alert tone="info">

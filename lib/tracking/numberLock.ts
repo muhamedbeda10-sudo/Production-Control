@@ -3,7 +3,7 @@
 // shifts, every key of the engine's result gets a sha256 of its canonical JSON; the app's other entry points
 // (logDays, monthsSort, PLAN) get one too. The Excel file's month and tie-out helpers (monthDash, chainCheck) are
 // pinned by the Excel tests and, from H5 S4, cell by cell. Two locks of the same inputs must be identical on every key both keep.
-// A RULE change shows here as a difference: it goes in its own PR with the figures before / after and its decision row.
+// A RULE change shows here as a difference: it goes in its own PR with the figures before / after and its ADR.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -65,6 +65,9 @@ export function diffHashes(before: Record<string, string>, after: Record<string,
 export function comparedOutput(out: TrackOutput | Record<string, unknown>): Record<string, unknown> {
   const all: Record<string, unknown> = { ...out }, result = (out as Partial<TrackOutput>).result;
   if (result && !("orders" in all)) all.orders = result.orders.map((o) => ORDER_FIELDS.map((f) => o[f]));
+  // the fields added since the lock was taken (#277): the same placement as the `placed` text it pins, by name; left out
+  // until the lock is next re-taken (then pinned like the rest); placedLog.test.ts holds them equal to that text
+  if (result) all.result = { ...result, logChecks: result.logChecks.map(({ check, line, placed }) => ({ check, line, placed })) };
   return all;
 }
 
