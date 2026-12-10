@@ -361,6 +361,29 @@ describe("what a run does to the stored rows", () => {
     expect(p.counts).toMatchObject({ stored: 1, missing: 1 }); // the gone one stays so
   });
 
+  it("a row gone long ago never stops its key's live row being corrected in place (pairs with the live rows first)", () => {
+    const ten = line(46364, 10, "M-1"), five = line(46363, 5, "M-1"), twelve = line(46364, 12, "M-1");
+    const stored = [...held([ten]), { rowNo: 1, cells: five, gone: true }];
+    const p = mtrPlan(stored, [twelve]);
+    expect(nothing(p)).toEqual({ update: [{ rowNo: 0, cells: twelve }], revive: [], gone: [], insert: [] });
+    expect(p.counts).toMatchObject({ stored: 1, changed: 1, missing: 1 }); // the gone 5 stays gone
+    expect(total(live(apply(stored, p)))).toBe(12);
+    // no live row left: the gone one is the key's one row, revived with the new cells
+    expect(nothing(mtrPlan([{ rowNo: 1, cells: five, gone: true }], [twelve]))).toEqual({ update: [], revive: [{ rowNo: 1, cells: twelve }], gone: [], insert: [] });
+  });
+
+  it("lists every row revived with other cells (their old cells are nowhere else), twins LIST_MAX at most", () => {
+    const n = LIST_MAX + 20, olds = Array.from({ length: n }, (_, i) => line(46364, 10, `M-${i}`));
+    const gone = olds.map((cells, rowNo) => ({ rowNo, cells, gone: true }));
+    const back = mtrPlan(gone, olds.map((c) => line(46364, 11, c[6] as string)));
+    expect(back.counts.revived).toBe(n);
+    expect(back.details.revived).toHaveLength(n);
+    expect(back.details.revived.every((x, i) => x.was === olds[i] && x.cols.join() === "H")).toBe(true);
+    const twins = mtrPlan(gone, olds);
+    expect(twins.counts.revived).toBe(n);
+    expect(twins.details.revived).toHaveLength(LIST_MAX);
+  });
+
   it("never folds true duplicates into one, nor doubles them", () => {
     expect(mtrPlan(held([a]), [a, a, a]).insert).toEqual([a, a]); // two more of the same line
     expect(nothing(mtrPlan(held([a, a, a]), [a, a, a]))).toEqual(NONE);

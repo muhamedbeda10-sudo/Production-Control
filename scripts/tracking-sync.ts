@@ -25,7 +25,7 @@ async function main() {
     readAt = new Date();
     inp = await readSheetInputs();
   } else {
-    console.error("usage: tsx scripts/tracking-sync.ts --sheet | --file <inputs.json[.gz]>");
+    console.error("usage: tsx scripts/tracking-sync.ts --sheet | --file <inputs.json[.gz]> [--replace-mtr] [--force]");
     process.exit(1);
   }
   const appRows = await prisma.trackRow.count({ where: { origin: "app" } });

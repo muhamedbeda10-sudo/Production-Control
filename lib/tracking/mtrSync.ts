@@ -235,7 +235,7 @@ interface MtrPlanCounts { read: number; stored: number; added: number; changed: 
 export interface MtrCounts extends MtrPlanCounts, MtrDateCounts {}
 
 /** The listed rows (LIST_MAX of each at most): added, changed (and in which columns), gone (with their cells), revived
- *  (with the cells they had), held (rows read that the engine cannot count: their key's stored rows kept as they were);
+ *  (with the cells they had; every one revived with other cells, whatever the number), held (rows read that the engine cannot count: their key's stored rows kept as they were);
  *  and the text dates corrected or left out. */
 export interface MtrDetails {
   added: string[];
@@ -298,7 +298,8 @@ function pairUp(a: readonly Cell[][], b: readonly Cell[][]): [number, number][] 
 /** The rows read against the stored ones (the MTR rows from the sheet, live and gone, in rowNo order), by key. Within the
  *  rows of one key (true duplicates, a split quantity, the same MTR line on two days): a row the sheet still has
  *  exactly is matched to its stored twin first (a live one before a gone one, which is revived); the rest pair up by
- *  their cells only when as many are left on each side and the pairing is unambiguous (pairUp: updated, or revived);
+ *  their cells with the live rows left (none: the gone ones) only when as many are left on each side and the pairing
+ *  is unambiguous (pairUp: updated, or revived);
  *  a row read left over is inserted, a live row left over is gone. So the live rows are always the sheet's rows (Codex's review 10-12). A key with a row the
  *  engine cannot count (no date, a quantity that is not a number) is held: its stored rows stay as they are, live or
  *  gone, nothing inserted, and the row is listed (`held`) until the sheet is set right. `sheetRows` = the rows' rows in
@@ -343,9 +344,11 @@ export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], s
       }
       return false;
     });
-    const free = order.filter((x) => !x.taken);
-    // as many rows left on each side, or no pair at all (Codex's review 10-12: a key that gained or lost a row is not
-    // guessed at; its rows read are new, its stored ones gone, and the rows counted are still the sheet's)
+    // the live rows left, or (none) the gone ones: a row gone long ago never stops its key's live rows being corrected
+    // in place. As many rows left on each side, or no pair at all (Codex's review 10-12: a key that gained or lost a
+    // row is not guessed at; its rows read are new, its stored ones gone, and the rows counted are still the sheet's)
+    const liveLeft = order.filter((x) => !x.taken && !x.gone);
+    const free = liveLeft.length ? liveLeft : order.filter((x) => !x.taken);
     const pairs = left.length === free.length ? pairUp(left.map((r) => r.cells), free.map((x) => x.cells)) : [];
     for (const [i, j] of pairs) {
       const was = free[j], { cells } = left[i];
@@ -379,7 +382,8 @@ export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], s
     added: added.slice(0, LIST_MAX).map((x) => x.key),
     changed: byRow(plan.details.changed).slice(0, LIST_MAX),
     gone: byRow(plan.details.gone).slice(0, LIST_MAX),
-    revived: byRow(plan.details.revived).slice(0, LIST_MAX),
+    // a row revived with other cells is listed whatever the number (its old cells are nowhere else); a twin, LIST_MAX
+    revived: byRow(plan.details.revived).filter((x, i) => i < LIST_MAX || x.cols.length),
     held: plan.details.held.sort((a, b) => a.row - b.row).slice(0, LIST_MAX),
   };
   return plan;

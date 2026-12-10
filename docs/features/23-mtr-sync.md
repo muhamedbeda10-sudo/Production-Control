@@ -50,7 +50,7 @@ A correction of MTR#, SOI, MSN, product or code is one row gone and one added: t
 
 **Within the rows of one key** (`mtrPlan`, `pairUp`), never a guess:
 1. a row the sheet still has exactly is matched to its stored twin (a live one before a gone one): untouched, or revived;
-2. the rows left are paired by their cells **only when as many are left on each side**, and only a sheet row and a stored row that are each other's one closest (most equal cells; no other row ties) — updated in place, or revived with the new cells;
+2. the rows left are paired by their cells with the live stored rows left (none: the gone ones, so a row gone long ago never stops its key's live rows being corrected in place) **only when as many are left on each side**, and only a sheet row and a stored row that are each other's one closest (most equal cells; no other row ties) — updated in place, or revived with the new cells;
 3. everything else is not paired: the sheet rows left are **inserted**, the live stored rows left are **gone**.
 
 So the rows counted are always the sheet's: stored 10 and 20 under one key, the sheet dropping the 10 and correcting the 20 to 25 (same date or not), gives 25 inserted and both old rows gone: 25 counted (before: 55, then 45, then 35). The log lists the old rows with their cells. A key with more than 10,000 pairs to weigh (rows × rows) is not weighed: twins only, the rest inserted and gone.
@@ -80,7 +80,7 @@ So the Dashboard's **Supplied to Area 2**, the report's MTR tab and the Plan Tra
 Other refusals: `bad-body` (400), `too-big` (413), `no-inputs` (409), `busy` (409), `stale` (409), `sheet-moved` (503: the sheet changed between its two reads; the next hour tries again).
 
 ## The full inputs import (`saveInputs`, `npm run tracking:sync` = `scripts/tracking-sync.ts`)
-The MTR rows belong to the sync: a full import **keeps them** (live and gone) and the watermark `mtrReadAt`, and does not take the inputs' own `mtr` rows (so an older snapshot can never wipe the sync's rows). It prints `N MTR rows of the MTR sync kept`.
+The MTR rows belong to the sync: a full import **keeps them** (live and gone), the watermark `mtrReadAt` and the MTR flag `mtrError`, and does not take the inputs' own `mtr` rows (so an older snapshot can never wipe the sync's rows). It prints `N MTR rows of the MTR sync kept`.
 `--replace-mtr` takes the inputs' `mtr` rows instead: every stored sheet MTR row (gone ones too) is replaced by them, and the watermark becomes the inputs' read time (`--sheet`: when the planning sheet's read started; `--file`: the file's modification time), so the next sync must have read the MTR sheet after that. The app's first-start seed (the 09-12 file) replaces them with no watermark.
 
 ## The run log (`MtrSyncRun`)
@@ -101,7 +101,7 @@ Every run the token lets in is kept, ok, unchanged, refused or failed (a caller 
 `result`: `ok` (written), `unchanged` (no row to write; the watermark moved), `rejected:<reason>` (a guard or a bad call), `error` (the sheet could not be read, or anything else).
 Counts: `stored` the live rows before the run; `gone` live rows made `sheet-gone` by this run, `revived` gone rows live again; `missing` the gone rows after the run (kept, not counted); `badQty` rows read whose quantity is not a number.
 A refused run has `read`, `stored`, `missing`, `badQty` and the date counts when they were known (`added` / `changed` / `gone` / `revived` null: nothing was written); a run stopped before the rows were read has no counts.
-`details` lists 50 of each kind at most (`changed`: `{ rowNo, key, cols }`, `gone`: `{ rowNo, key, cells }`, `revived`: `{ rowNo, key, was, cols }` (`was` = the cells it had), `held`: `{ row, key, why }`; `corrected` / `skipped`: `{ row, mtr, text, used, why }`, `row` = the row in the MTR sheet, to fix it there, `used` = the day taken, null = left out); the counts are whole. Each run also leaves one line in the server's logs (Coolify).
+`details` lists 50 of each kind at most, except the rows revived with other cells, all listed (their old cells are nowhere else) (`changed`: `{ rowNo, key, cols }`, `gone`: `{ rowNo, key, cells }`, `revived`: `{ rowNo, key, was, cols }` (`was` = the cells it had), `held`: `{ row, key, why }`; `corrected` / `skipped`: `{ row, mtr, text, used, why }`, `row` = the row in the MTR sheet, to fix it there, `used` = the day taken, null = left out); the counts are whole. Each run also leaves one line in the server's logs (Coolify).
 
 ## Setting it up
 1. Coolify → `atc-app` → Environment Variables: `MTR_SYNC_TOKEN` = 32+ random letters, digits, `-` or `_` (e.g. `openssl rand -hex 32`) → Redeploy (the deploy applies the `MtrSyncRun` and `20261210140000_mtr_sync_gone` migrations).

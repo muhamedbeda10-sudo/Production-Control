@@ -396,6 +396,12 @@ describe("replacing the inputs whole (saveInputs)", () => {
     expect(await saveInputs(inp([mtr(46001, 1)]), "file", "a test")).toEqual({ rows: 1, appRows: 1, mtrKept: 11 });
     expect(h.db.rows.filter((r) => r.tab === "mtr")).toEqual(before);
     expect(h.db.meta).toMatchObject({ mtrReadAt: T, rows: 13, source: "file", importedBy: "a test" });
+    // the MTR rows' error flag is the sync's too: an import saying "MTR not linked" does not flag the sync's rows
+    h.db.meta!.mtrError = false; // the sync's rows are in
+    await saveInputs({ ...inp([]), mtrError: true }, "file", "a test");
+    expect(h.db.meta).toMatchObject({ mtrError: false, mtrReadAt: T });
+    await saveInputs({ ...inp([]), mtrError: true }, "file", "a test", { replaceMtr: true, mtrReadAt: null });
+    expect(h.db.meta).toMatchObject({ mtrError: true, mtrReadAt: null });
   });
 
   it("replaces them only when told to, the read time then the inputs' own", async () => {

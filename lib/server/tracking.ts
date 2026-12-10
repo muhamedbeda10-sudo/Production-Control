@@ -61,8 +61,9 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
     for (let i = 0; i < rows.length; i += CHUNK) {
       await tx.trackRow.createMany({ data: rows.slice(i, i + CHUNK).map((r) => ({ tab: r.tab, rowNo: r.rowNo, cells: r.cells })) });
     }
-    const m = { rd: meta.rd === "" ? null : meta.rd, shift: meta.shift, mtrError: meta.mtrError, source, rows: rows.length + appRows + mtrKept, engineVer: ENG.VER, importedAt: new Date(), importedBy: by };
-    const mtr = keepMtr ? {} : { mtrReadAt: opt.mtrReadAt ?? null };
+    const m = { rd: meta.rd === "" ? null : meta.rd, shift: meta.shift, source, rows: rows.length + appRows + mtrKept, engineVer: ENG.VER, importedAt: new Date(), importedBy: by };
+    // the MTR state (its rows' error flag, the watermark) is the sync's, unless its rows are replaced here
+    const mtr = keepMtr ? {} : { mtrError: meta.mtrError, mtrReadAt: opt.mtrReadAt ?? null };
     await tx.trackMeta.upsert({ where: { id: 1 }, create: { id: 1, ...m, ...mtr }, update: { ...m, ...mtr } });
   }, { timeout: 120_000, maxWait: 30_000 }); // may wait behind a paper's Confirm on the lock
   inputsChanged();
