@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
-import { popupOpen } from "@/components/Modal";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { popupOpen, useLayer } from "@/components/Modal";
 
 // The one way a small panel opens off a button (a menu, "More filters", a
 // period picker): it closes on a press outside it or on Escape, and Escape
@@ -84,5 +85,60 @@ export function Popover({ trigger, children, hover, className = "relative", pane
       {trigger({ ...pop.triggerProps, "aria-haspopup": role === "group" ? undefined : role }, pop.open)}
       {pop.open && <div role={role} aria-label={label} className={panelClassName}>{children(pop.close)}</div>}
     </div>
+  );
+}
+
+/** A small dialog placed at a point over everything (a column's sort and
+ *  filter menu, the column chooser): drawn into the page's end and on the
+ *  popups' stack (`useLayer`), it keeps Tab inside, takes Escape before
+ *  anything under it (a popup it sits over included), and closes on a press
+ *  outside it and its `anchor`, and with `closeOnScroll` when the page
+ *  scrolls or the window resizes under it (its place would be wrong). The
+ *  caller places it (`style`) and measures it through `boxRef`. */
+export function FloatingPanel({ label, onClose, boxRef, anchor, closeOnScroll = false, className = "", style, onKeyDown, children }: {
+  label: string;
+  onClose: () => void;
+  boxRef: RefObject<HTMLDivElement | null>;
+  anchor?: RefObject<HTMLElement | null>;
+  closeOnScroll?: boolean;
+  className?: string;
+  style?: CSSProperties;
+  onKeyDown?: (e: ReactKeyboardEvent) => void;
+  children: ReactNode;
+}) {
+  useLayer(boxRef, onClose, true);
+  // the latest onClose, so a caller's inline one does not re-subscribe the listeners (and restart the scroll grace)
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; });
+  useEffect(() => {
+    const openedAt = Date.now();
+    const close = () => closeRef.current();
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (boxRef.current && !boxRef.current.contains(t) && !anchor?.current?.contains(t)) close();
+    };
+    // a scroll right after opening is the page settling, not the person
+    const onScroll = (e: Event) => { if (Date.now() - openedAt > 300 && !(e.target instanceof Node && boxRef.current?.contains(e.target))) close(); };
+    window.addEventListener("mousedown", onDown);
+    if (closeOnScroll) { window.addEventListener("scroll", onScroll, true); window.addEventListener("resize", close); }
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [anchor, boxRef, closeOnScroll]);
+  return createPortal(
+    <div
+      ref={boxRef}
+      role="dialog"
+      aria-label={label}
+      className={`dt-menu menu-panel fixed z-[100] rounded-xl border bg-surface shadow-xl no-print ${className}`}
+      style={style}
+      onKeyDown={onKeyDown}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {children}
+    </div>,
+    document.body,
   );
 }

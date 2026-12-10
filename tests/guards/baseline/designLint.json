@@ -7,13 +7,7 @@
   "native-date-input": {},
   "native-select": {},
   "palette-class": {},
-  "role-dialog": {
-    "components/AppNav.tsx": 1,
-    "components/ColumnOrder.tsx": 1,
-    "components/FloatDock.tsx": 1,
-    "components/InstallApp.tsx": 1,
-    "components/SheetHead.tsx": 1
-  },
+  "role-dialog": {},
   "text-px": {},
   "unframed-table": {}
 }

@@ -21,7 +21,7 @@ import type { SearchPage } from "@/lib/domain/globalSearch";
 import { useActiveLine, useCarryLine } from "@/components/LineContext";
 import { Avatar, UserMenu } from "@/components/UserMenu";
 import { signOut } from "@/lib/signOut";
-import { trapTab } from "@/components/Modal";
+import { Drawer } from "@/components/Modal";
 import { toneAt } from "@/lib/domain/tones";
 
 /** The phone's bottom bar, in its order; the rest of the menu is behind More. */
@@ -98,7 +98,6 @@ export function AppNav({
 
   const [drawer, setDrawer] = useState(false); // mobile navigation drawer
   const [sheet, setSheet] = useState<string | null>(null); // the phone bar's lit tab, its pages open
-  const drawerRef = useRef<HTMLDivElement>(null); // the drawer panel
   const drawerCloseRef = useRef<HTMLButtonElement>(null); // its ✕, focused on open
   const sheetRef = useRef<HTMLDivElement>(null); // the bottom bar's sheet, its lit place focused on open
   // The sidebar rests as a strip of icons and opens over the page while the
@@ -154,21 +153,6 @@ export function AppNav({
       document.removeEventListener("keydown", onKey);
     };
   }, []);
-
-  // The drawer is a dialog: focus moves onto its close button when it opens,
-  // Tab and Shift+Tab stay inside it (the page behind is dimmed, not inert),
-  // and focus goes back to where it came from — the ☰ button — when it closes.
-  useEffect(() => {
-    if (!drawer) return;
-    const before = document.activeElement as HTMLElement | null;
-    drawerCloseRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => trapTab(e, drawerRef.current);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      before?.focus?.();
-    };
-  }, [drawer]);
 
   // the sheet opens with focus on its lit place (else its first), so a keyboard or a screen reader starts there
   // and focus goes back to the tab when it closes
@@ -332,79 +316,71 @@ export function AppNav({
       </div>
       {/* ===== mobile navigation drawer ===== */}
       {drawer && (
-        <div className="lg:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Navigation">
-          <button
-            type="button"
-            aria-label="Close menu"
-            onClick={() => setDrawer(false)}
-            className="absolute inset-0 bg-black/45 backdrop-blur-[2px] animate-[drawerfade_0.2s_ease-out]"
-          />
-          <div ref={drawerRef} className="absolute left-0 top-0 h-full w-[300px] max-w-[85vw] ps-[env(safe-area-inset-left,0px)] bg-surface text-foreground shadow-2xl flex flex-col animate-[drawerslide_0.22s_ease-out]">
-            {/* drawer head */}
-            <div className="drawer-head">
-              <BrandLogo white alt="ATC" className="h-6 w-auto" />
-              <button
-                ref={drawerCloseRef}
-                type="button"
-                onClick={() => setDrawer(false)}
-                aria-label="Close menu"
-                className="drawer-close"
-              >
-                <X size={16} />
-              </button>
-            </div>
+        <Drawer label="Menu" onClose={() => setDrawer(false)} initialFocus={drawerCloseRef} className="lg:hidden" panelClassName="left-0 w-[300px] max-w-[85vw] ps-[env(safe-area-inset-left,0px)] animate-[drawerslide_0.22s_ease-out]">
+          {/* drawer head */}
+          <div className="drawer-head">
+            <BrandLogo white alt="ATC" className="h-6 w-auto" />
+            <button
+              ref={drawerCloseRef}
+              type="button"
+              onClick={() => setDrawer(false)}
+              aria-label="Close menu"
+              className="drawer-close"
+            >
+              <X size={16} />
+            </button>
+          </div>
 
-            {/* signed-in user */}
-            <div className="px-4 py-3 border-b flex items-center gap-3">
-              <Avatar id={user.id} name={user.name} url={user.avatarUrl} size={36} />
-              <div className="min-w-0">
-                <div className="text-sm font-bold truncate">{user.name}</div>
-                <div className="text-xs text-muted">{user.isOwner ? "Owner" : user.isAdmin ? "Administrator" : "Signed in"}</div>
-              </div>
-            </div>
-
-            {/* links: the sidebar's sections in its order, each one's pages under its name; a section of one page is a row of its own */}
-            <nav className="flex-1 overflow-y-auto py-1">
-              <button type="button" className={`menu-row drawer-link ${toneAt(0)} min-[380px]:!hidden`} onClick={() => { setDrawer(false); search.show(); }}>
-                <span className="tone-tile" aria-hidden><Search size={16} /></span>
-                Search
-              </button>
-              {sections.map((s) => (
-                <div key={s.id} role="group" aria-label={s.label} className={s.pages.length === 1 ? "drawer-solo" : undefined}>
-                  {s.pages.length > 1 && <p className="drawer-label">{s.label}</p>}
-                  <PageRows pages={s.pages} go={go(s)} views />
-                </div>
-              ))}
-              {ai && (
-                <div className="drawer-solo">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDrawer(false);
-                      if (panel) panel.openTab("chat");
-                    }}
-                    className={`menu-row drawer-link ${toneAt(1)} ${aiOn ? "menu-row-on" : ""}`}
-                  >
-                    <span className="tone-tile" aria-hidden><Bot size={16} /></span>
-                    AI assistant
-                  </button>
-                </div>
-              )}
-            </nav>
-
-            {/* drawer foot */}
-            <div className="border-t p-3 space-y-2">
-              <span className="sm:hidden block"><ThemeToggle wide /></span>
-              <InstallApp wide />
-              <form action={signOut}>
-                <button type="submit" className="btn btn-secondary w-full text-bad-fg">
-                  <LogOut size={16} />
-                  Sign out
-                </button>
-              </form>
+          {/* signed-in user */}
+          <div className="px-4 py-3 border-b flex items-center gap-3">
+            <Avatar id={user.id} name={user.name} url={user.avatarUrl} size={36} />
+            <div className="min-w-0">
+              <div className="text-sm font-bold truncate">{user.name}</div>
+              <div className="text-xs text-muted">{user.isOwner ? "Owner" : user.isAdmin ? "Administrator" : "Signed in"}</div>
             </div>
           </div>
-        </div>
+
+          {/* links: the sidebar's sections in its order, each one's pages under its name; a section of one page is a row of its own */}
+          <nav className="flex-1 overflow-y-auto py-1">
+            <button type="button" className={`menu-row drawer-link ${toneAt(0)} min-[380px]:!hidden`} onClick={() => { setDrawer(false); search.show(); }}>
+              <span className="tone-tile" aria-hidden><Search size={16} /></span>
+              Search
+            </button>
+            {sections.map((s) => (
+              <div key={s.id} role="group" aria-label={s.label} className={s.pages.length === 1 ? "drawer-solo" : undefined}>
+                {s.pages.length > 1 && <p className="drawer-label">{s.label}</p>}
+                <PageRows pages={s.pages} go={go(s)} views />
+              </div>
+            ))}
+            {ai && (
+              <div className="drawer-solo">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawer(false);
+                    if (panel) panel.openTab("chat");
+                  }}
+                  className={`menu-row drawer-link ${toneAt(1)} ${aiOn ? "menu-row-on" : ""}`}
+                >
+                  <span className="tone-tile" aria-hidden><Bot size={16} /></span>
+                  AI assistant
+                </button>
+              </div>
+            )}
+          </nav>
+
+          {/* drawer foot */}
+          <div className="border-t p-3 space-y-2">
+            <span className="sm:hidden block"><ThemeToggle wide /></span>
+            <InstallApp wide />
+            <form action={signOut}>
+              <button type="submit" className="btn btn-secondary w-full text-bad-fg">
+                <LogOut size={16} />
+                Sign out
+              </button>
+            </form>
+          </div>
+        </Drawer>
       )}
       {search.modal}
     </header>
