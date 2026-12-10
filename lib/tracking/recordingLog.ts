@@ -102,7 +102,7 @@ export function logEntries(rows: readonly LogSourceRow[], checks: readonly LogCh
       line: lineOfLog(c, ck?.line),
       placed: r.voidedAt ? "" : ck?.placed ?? "",
       placedOk: !r.voidedAt && !!ck?.check.startsWith("✓"), // the engine's own isOk: '✓' or '✓ · …'
-      placedMo: text(c[LOG.mo]) || (r.voidedAt ? "" : (MO_AT_START.exec(ck?.placed ?? "")?.[0] ?? "")),
+      placedMo: text(c[LOG.mo]) || (r.voidedAt ? "" : (ck?.placements[0]?.mos[0] ?? "")),
       origin: r.origin === "app" ? "app" : "sheet",
       by: r.recordedBy,
       at: r.recordedAt?.toISOString() ?? null,
@@ -303,21 +303,24 @@ export interface SummaryDept {
   line: ShopLine;
   dept: string;
   att: AttEntry[];
+  /** the shifts it was ticked "No production" on Shifts (#338) */
+  idle: string[];
   machines: { machine: string; rows: LogEntry[]; qty: number }[];
 }
 
 /** The day summary (Beda 10-12 04:50-04:52): everything recorded on a day (one shift or both), by line and department:
- *  who was there (the attendance rows) and what each machine made (the production rows); voided rows left out. */
-export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[], shift = ""): SummaryDept[] {
+ *  who was there (the attendance rows), the shifts ticked "No production" and what each machine made (the production rows); voided rows left out. */
+export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[], shift = "", zero: readonly ZeroEntry[] = []): SummaryDept[] {
   const on = (x: { shift: string; voided: unknown }) => !x.voided && (!shift || x.shift.toLowerCase() === shift.toLowerCase());
   const depts = new Map<string, SummaryDept>();
   const get = (line: ShopLine, dept: string) => {
     const k = `${line}|${dept}`;
     let d = depts.get(k);
-    if (!d) depts.set(k, (d = { line, dept, att: [], machines: [] }));
+    if (!d) depts.set(k, (d = { line, dept, att: [], idle: [], machines: [] }));
     return d;
   };
   for (const a of att.filter(on)) get(lineOfDept(a.dept), a.dept).att.push(a);
+  for (const z of zero.filter(on)) { const d = get(lineOfDept(z.dept), z.dept); if (!d.idle.includes(z.shift)) d.idle.push(z.shift); }
   for (const e of entries.filter(on)) {
     // a department is one card on the line its attendance belongs to (Shot Blasting serves both lines)
     const dept = attDeptOf(e), d = dept ? get(lineOfDept(dept), dept) : get(shopOf(e.line), e.stage || "Other");

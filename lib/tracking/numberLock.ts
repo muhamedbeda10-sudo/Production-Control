@@ -65,6 +65,9 @@ export function diffHashes(before: Record<string, string>, after: Record<string,
 export function comparedOutput(out: TrackOutput | Record<string, unknown>): Record<string, unknown> {
   const all: Record<string, unknown> = { ...out }, result = (out as Partial<TrackOutput>).result;
   if (result && !("orders" in all)) all.orders = result.orders.map((o) => ORDER_FIELDS.map((f) => o[f]));
+  // the fields added since the lock was taken (#277): the same placement as the `placed` text it pins, by name; left out
+  // until the lock is next re-taken (then pinned like the rest); placedLog.test.ts holds them equal to that text
+  if (result) all.result = { ...result, logChecks: result.logChecks.map(({ check, line, placed }) => ({ check, line, placed })) };
   return all;
 }
 
