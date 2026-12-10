@@ -6,12 +6,12 @@ import { gunzipSync } from "node:zlib";
 import { prisma } from "@/lib/db";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
-import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
+import { ENG, type Cell, type LogLine, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
 import { APP_ROW0, TYPED_NOTE, attKeyOf, intakeVocab, logCells, typedAttCells, type AttFigures, type LogDraft, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
-import { attendanceDays, engineAttendance, type EngineAttRow, lvTrackerRows, trTrackerRows } from "@/lib/tracking/oldTracker";
+import { attendanceDays, engineAttendance, logOf, type EngineAttRow, lvTrackerRows, trTrackerRows } from "@/lib/tracking/oldTracker";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
@@ -470,7 +470,7 @@ export async function engineTracker(): Promise<{ tr: MasterTrackerRow[]; lv: LvT
   if (S.trackerRows?.at !== held.at) {
     const rd = held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : undefined);
     const run = runOf(held, { ...(rd !== undefined ? { rd } : {}), shift: WHOLE_DAY });
-    const got = run.out.then((out) => ({ tr: trTrackerRows(run.inp, out), lv: lvTrackerRows(run.inp, out) }));
+    const got = run.out.then((out) => ({ tr: trTrackerRows(out), lv: lvTrackerRows(out) }));
     S.trackerRows = { at: held.at, got };
     got.catch(() => { if (S.trackerRows?.got === got) S.trackerRows = null; });
   }
@@ -499,12 +499,9 @@ export async function engineOrders(): Promise<{ line: "TR" | "LV"; mo: string; b
 }
 
 /** The Log rows (the papers recorded) of an order or a code, oldest first: an MO's own rows, or a BOM's. */
-export async function engineLogOf(scope: { mo?: string; bom?: string }): Promise<Cell[][]> {
+export async function engineLogOf(scope: { mo?: string; bom?: string }): Promise<LogLine[]> {
   const held = await inputsInForce();
-  const mo = (scope.mo ?? "").trim().toUpperCase(), bom = (scope.bom ?? "").trim().toUpperCase();
-  if (!held || (!mo && !bom)) return [];
-  const up = (c: Cell | undefined) => String(c ?? "").trim().toUpperCase();
-  return held.inp.log.filter((r) => typeof r[0] === "number" && r[6] !== "" && r[6] !== null && (mo ? up(r[9]) === mo : up(r[10]) === bom));
+  return held ? logOf(held.inp, scope) : [];
 }
 
 // ---------- the old Shifts screen's attendance, from the engine (Beda 09-12 15:48) ----------

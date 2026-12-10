@@ -2,6 +2,7 @@
 //   npx tsx scripts/tracking-number-lock.ts <inputs.json[.gz]> --write <lock.json>   take it
 //   npx tsx scripts/tracking-number-lock.ts <inputs.json[.gz]> --check <lock.json>   compare (exit 1 on any difference)
 //   npx tsx scripts/tracking-number-lock.ts <inputs.json[.gz]> --reference           compare with the frozen B17 engine
+//   add --screens to --write / --check: the screen lock (H5 S3, lib/tracking/screenLock.ts), the rows every screen gets
 // <inputs> is the engine's inputs (TrackInputs) or a TrackRow export `{ meta, rows }` (lib/tracking/inputs.ts).
 // The app image carries a bundled build (scripts/dist/tracking-number-lock.mjs, made in the Dockerfile), so on the server:
 //   docker cp <export> <atc-app>:/tmp/in.json.gz && docker exec <atc-app> node scripts/dist/tracking-number-lock.mjs /tmp/in.json.gz --reference
@@ -9,15 +10,34 @@
 // esbuild comes with tsx (a dev dependency), present in the image's build stage.
 import { readFileSync, writeFileSync } from "node:fs";
 import { DROPPED_KEYS, diffLocks, readInputsFile, takeLock, type NumberLock } from "../lib/tracking/numberLock";
+import { diffScreenLocks, takeScreenLock, type ScreenLock } from "../lib/tracking/screenLock";
 import { ENG as REFERENCE } from "../tests/fixtures/tracking/engine-reference-b17.js";
 
-const [file, mode, lockFile] = process.argv.slice(2);
+const args = process.argv.slice(2), screens = args.includes("--screens");
+const [file, mode, lockFile] = args.filter((a) => a !== "--screens");
 const usage = () => {
-  console.error("usage: tsx scripts/tracking-number-lock.ts <inputs.json[.gz]> --write|--check <lock.json> | --reference");
+  console.error("usage: tsx scripts/tracking-number-lock.ts <inputs.json[.gz]> --write|--check <lock.json> [--screens] | --reference");
   process.exit(2);
 };
-if (!file || !(mode === "--reference" || ((mode === "--write" || mode === "--check") && lockFile))) usage();
+if (!file || !(mode === "--reference" || ((mode === "--write" || mode === "--check") && lockFile)) || (screens && mode === "--reference")) usage();
 const inp = readInputsFile(file);
+
+if (screens) {
+  const t0 = Date.now(), now = takeScreenLock(inp);
+  console.log(`${now.days.length} recorded days, ${Object.keys(now.screens).length} screens in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  if (mode === "--write") {
+    writeFileSync(lockFile, JSON.stringify(now, null, 1) + "\n");
+    console.log(`screen lock written: ${lockFile}`);
+  } else {
+    const diff = diffScreenLocks(JSON.parse(readFileSync(lockFile, "utf8")) as ScreenLock, now);
+    if (diff.length) {
+      console.error(`${diff.length} screens differ:\n${diff.slice(0, 50).join("\n")}`);
+      process.exit(1);
+    }
+    console.log("screen lock: identical");
+  }
+  process.exit(0);
+}
 
 const t = Date.now();
 const lock = takeLock(inp);

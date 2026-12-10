@@ -12,7 +12,7 @@ const out = ENG.computeAll({ ...inp, rd, shift: "Shift: Day + Night" });
 
 describe("old Plan Tracker rows from the engine", () => {
   it("transformers: one row per TX plan order, its components' stages and Done as the plan counts them", () => {
-    const rows = trTrackerRows(inp, out), plan = planTable(inp, out, "TX");
+    const rows = trTrackerRows(out), plan = planTable(inp, out, "TX");
     expect(rows).toHaveLength(plan.rows.length);
     const r = rows.find((x) => x.mo === "PF01/MO/49333")!;
     expect(r).toMatchObject({ bom: "12015E13M15", soi: "S01328-25", required: 6, complete: 6, remaining: 0, status: "closed", months: ["November 2026"], urgent: true });
@@ -25,7 +25,7 @@ describe("old Plan Tracker rows from the engine", () => {
   });
 
   it("meter boxes and panels: parts as the old tracker's, the box where its slowest part stands", () => {
-    const rows = lvTrackerRows(inp, out);
+    const rows = lvTrackerRows(out);
     const mb = rows.find((x) => x.mo === "SF01/MO/16637")!;
     expect(mb).toMatchObject({ family: "MB", mbKind: "D", complete: 647, remaining: 1353 });
     const hng = mb.parts!.find((p) => p.part === "HNG")!;
@@ -43,7 +43,7 @@ describe("old Plan Tracker rows from the engine", () => {
 
 describe("old Plan Tracker: shot blast from the papers", () => {
   it("SHB is the Log's shot blasting (never a copy of Paint); the core keeps its plan Paint", () => {
-    const rows = trTrackerRows(inp, out);
+    const rows = trTrackerRows(out);
     const sum = (it: "TN" | "TC" | "CB") => rows.reduce((t, r) => t + r.items[it].shp, 0);
     const shot = (part: string) => inp.log.filter((r) => /^shot blast/i.test(String(r[2])) && r[5] === part && !String(r[8] ?? "").trim() && typeof r[0] === "number" && r[0] <= rd)
       .reduce((t, r) => t + (r[6] as number), 0);
@@ -74,7 +74,7 @@ describe("old Shifts screen: attendance from the engine", () => {
 
 describe("old Orders Registry: the sheet's orders", () => {
   it("one registry row per Plan Tracker order of the line, its qty and plan month", () => {
-    const tracker = { tr: trTrackerRows(inp, out), lv: lvTrackerRows(inp, out) };
+    const tracker = { tr: trTrackerRows(out), lv: lvTrackerRows(out) };
     const tr = sheetOrderRows(tracker, "TR"), lv = sheetOrderRows(tracker, "LV");
     expect(tr.map((r) => r.mo)).toEqual(tracker.tr.map((r) => r.mo));
     expect(lv.map((r) => r.mo)).toEqual(tracker.lv.map((r) => r.mo));
@@ -89,7 +89,7 @@ describe("old Orders Registry: the sheet's orders", () => {
 
 describe("audit 09-12: Fins and the group Achv.", () => {
   it("Fins = fins welded on the plan (36609 = 60), not the OSP spec cell", () => {
-    const r = trTrackerRows(inp, out).find((x) => x.mo.includes("36609"));
+    const r = trTrackerRows(out).find((x) => x.mo.includes("36609"));
     expect(r?.fins).toBe("60");
   });
 });
