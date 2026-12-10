@@ -97,9 +97,10 @@ def _thk(lo, hi):
     return f'{lo}-{hi}' if lo and hi else (f'>={lo}' if lo else (f'<={hi}' if hi else ''))
 
 
-def machines():
-    """{planCode: identity row} from Plant setup, or None when not connected. Raises RuntimeError when it fails."""
-    data = _get('/api/planning/machines')
+def machines(fresh=False):
+    """{planCode: identity row} from Plant setup, or None when not connected. Raises RuntimeError when it fails.
+    fresh = past the cache (a plan build: a machine switched off a minute ago gets no work)"""
+    data = _get('/api/planning/machines', fresh)
     if data is None:
         return None
     rows = data.get('machines', data) if isinstance(data, dict) else data
@@ -146,8 +147,9 @@ def merge_machines(csv_rows):
 ASSY = ('CF', 'TC', 'TN', 'CB')
 
 
-def weekly_plan(fresh=True):
-    return _get('/api/planning/weekly-plan', fresh=fresh)
+def weekly_plan(fresh=True, week=None):
+    """the weekly plan imported in Production Control: week = its number, None = the newest (#257)"""
+    return _get('/api/planning/weekly-plan' + (f'?week={int(week)}' if week else ''), fresh=fresh)
 
 
 def _date(v):

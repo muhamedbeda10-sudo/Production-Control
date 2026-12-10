@@ -3,15 +3,15 @@
 // the shape it answers in, and how a read row is checked and turned into a Log / Attendance row of the engine's inputs
 // (the sheet's own columns, so the engine counts it exactly like a row typed in the sheet). The call is
 // app/api/report/read/route.ts; the record is app/report/intakeActions.ts.
-import type { Cell, TrackInputs } from "./engine";
+import { ENG, type Cell, type TrackInputs } from "./engine";
 import { cellNumber } from "./cells";
 import { isoOf, serialOf } from "./days";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
 import { ATTENDANCE_TIME } from "@/lib/domain/shifts";
+import { RECORD_PERM } from "@/lib/domain/permissions";
 
-/** Who may read papers into the report and record them: a key outside the rights catalog, so an admin's right only
- *  (lib/server/auth.ts hasPerm) until supervisors are given it. */
-export const INTAKE_PERM = "report.record";
+/** Who may read papers into the report and record them (`report.record`, tickable since #271). */
+export const INTAKE_PERM = RECORD_PERM;
 
 /** App-recorded rows are numbered from here, after every row the sheet can have (TrackRow.rowNo). */
 export const APP_ROW0 = 1_000_000;
@@ -36,7 +36,9 @@ export function shiftDay(dayISO: string, shift: ShiftName | "", now: FactoryNow)
   return dayISO === now.today && !shiftStarted(dayISO, shift, now) ? dayBefore(dayISO) : dayISO;
 }
 
-/** The lists a read row is checked against: the sheet's Lists tab (the same drop-downs the Log and Attendance use). */
+/** The lists a read row is checked against. Stages, departments and parts: the engine's Lists (what it counts by);
+ *  MOs, BOMs and FGs: the orders open in the plans in force when they are given (FLOW-3: the Lists tab has no writer,
+ *  its MO list froze at 09-12), else the Lists'; machines: the Lists' and Plant setup's. */
 export interface IntakeVocab {
   stages: string[];
   machines: string[];
@@ -51,18 +53,43 @@ const LIST_COL = { stage: 1, machine: 2, fg: 4, txParts: 6, lvParts: 7, dept: 28
 
 const uniq = (xs: Iterable<string>) => [...new Set([...xs].map((x) => x.trim()).filter(Boolean))];
 
-export function intakeVocab(inp: TrackInputs): IntakeVocab {
+/** An order open in the plans in force (TR, LV or MB): its MO, its BOM (a box order's design, else its FG) and FG. */
+export interface OpenOrder { mo: string; bom: string; fg: string }
+/** A machine of Plant setup: its asset code (B4-10) and name. */
+export interface PlantMachine { code: string; name: string }
+
+export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[]; machines?: readonly PlantMachine[] } = {}): IntakeVocab {
   const col = (c: number) => uniq(inp.lists.slice(1).map((r) => (r[c] === undefined || r[c] === null ? "" : String(r[c]))));
+  const { open } = from, listMachines = col(LIST_COL.machine);
+  // a Plant setup machine the Lists do not name yet, written the Lists' way: "Name (Code)" (lib/server/cutPlan.ts reads it so)
+  const named = (m: PlantMachine) => listMachines.some((l) => { const x = l.toLowerCase(), c = m.code.trim().toLowerCase(); return x === c || x.includes(`(${c})`); });
+  const plant = (from.machines ?? []).filter((m) => m.code.trim() && !named(m)).map((m) => `${m.name.trim()} (${m.code.trim()})`);
   return {
     stages: col(LIST_COL.stage),
-    machines: col(LIST_COL.machine),
+    machines: uniq([...listMachines, ...plant]),
     depts: col(LIST_COL.dept),
-    fgs: col(LIST_COL.fg),
+    fgs: open ? uniq(open.map((o) => o.fg)) : col(LIST_COL.fg),
     parts: uniq([...col(LIST_COL.txParts), ...col(LIST_COL.lvParts), ...col(LIST_COL.logParts)]),
-    mos: col(LIST_COL.mo),
-    boms: col(LIST_COL.bom),
+    mos: open ? uniq(open.map((o) => o.mo)) : col(LIST_COL.mo),
+    boms: open ? uniq(open.map((o) => o.bom)) : col(LIST_COL.bom),
   };
 }
+
+/** The orders still open in the plans in force, all three lines (FLOW-3): an MO the Plan Tracker shows open (its rows:
+ *  `status`, and the BOM as it reads it), with the FG of its plan row. */
+export function openOrdersOf(inp: TrackInputs, tracker: { tr: readonly TrackerRef[]; lv: readonly TrackerRef[] }): OpenOrder[] {
+  const fgOf = new Map<string, string>();
+  for (const tab of ["TX", "LV", "MB"] as const) {
+    const P = ENG.PLAN[tab];
+    for (const r of inp.plans[tab] ?? []) {
+      const mo = String(r[P.mo] ?? "").trim().toLowerCase(), fg = String(r[P.fg] ?? "").trim();
+      if (mo && fg && !fgOf.has(mo)) fgOf.set(mo, fg);
+    }
+  }
+  return [...tracker.tr, ...tracker.lv].filter((r) => r.status === "open" && r.mo.trim())
+    .map((r) => ({ mo: r.mo.trim(), bom: r.bom.trim(), fg: fgOf.get(r.mo.trim().toLowerCase()) ?? "" }));
+}
+type TrackerRef = { mo: string; bom: string; status: string };
 
 /** A production row as read and as the review edits it (a Log row of the sheet). */
 export interface LogDraft {
@@ -366,8 +393,8 @@ export function logIssues(r: LogDraft, v: IntakeVocab, now: FactoryNow): { block
   else if (r.qty > MAX_QTY) block.push(`quantity above ${MAX_QTY.toLocaleString("en-US")}`);
   if (r.partsNo && !/^\s*\d+(\s*-\s*\d+)?(\s*,\s*\d+(\s*-\s*\d+)?)*\s*$/.test(r.partsNo)) block.push("parts # not readable (e.g. 1, 3-5)");
   if (r.machine && !v.machines.includes(r.machine)) warn.push("machine not in the list");
-  if (r.mo && !v.mos.includes(r.mo)) warn.push("MO not in the plan");
-  if (r.fg && !v.fgs.includes(r.fg)) warn.push("FG not in the plan");
+  if (r.mo && !v.mos.includes(r.mo)) warn.push("MO not open in the plan");
+  if (r.fg && !v.fgs.includes(r.fg)) warn.push("FG not on an open order");
   if (r.part && !v.parts.includes(r.part)) warn.push("part not in the list (counted as pieces only)");
   if (!r.mo && !r.fg && !r.bom) warn.push("no MO, FG or BOM: counted as pieces only");
   if (!r.sure) warn.push("hard to read: check it");

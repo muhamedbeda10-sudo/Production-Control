@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { saveTypedAtt } from "@/app/shifts/actions";
+import { useUnsaved } from "@/components/useUnsaved";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import type { EngineAttRow } from "@/lib/tracking/oldTracker";
 import type { AttFigures } from "@/lib/tracking/intake";
@@ -51,6 +52,8 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg
   };
   // a department with Present filled is saved; one already recorded whose Present was emptied is cleared
   const toSave = allRows.filter((r) => editable.includes(r.dept) && changed(r.dept) && (drafts[r.dept].present.trim() !== "" || prefill[r.dept] !== undefined));
+  // figures typed and not saved: closing the tab asks, and a new version's reload waits (audit UI2-2)
+  useUnsaved(toSave.length > 0 && "The attendance typed here");
   const set = (dept: string, k: keyof Draft, v: string) => { setMsg(null); setDrafts((ds) => ({ ...ds, [dept]: { ...ds[dept], [k]: v } })); };
 
   function save() {

@@ -4,7 +4,7 @@ import { WeeklyPlanTrackerTable } from "@/components/WeeklyPlanTrackerTable";
 import { PrintHeader } from "@/components/PrintHeader";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
-import { linePermKey, planPermKey } from "@/lib/domain/permissions";
+import { planPermKey } from "@/lib/domain/permissions";
 import { LinePicker } from "@/components/LinePicker";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { PageHead } from "@/components/ui";
@@ -17,7 +17,7 @@ import { rowsOfLine } from "@/lib/domain/lv";
 import { lvClosedUnits } from "@/lib/tracking/trackerRows";
 import { closedOf } from "@/lib/server/closeoutClosings";
 import { engineTracker, engineWeekly } from "@/lib/server/tracking";
-import { INTAKE_PERM } from "@/lib/tracking/intake";
+import { userCan } from "@/lib/server/access";
 import { ReportIntake } from "@/components/report/ReportIntake";
 import { PlanUpload } from "@/components/report/PlanUpload";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
@@ -27,6 +27,7 @@ import { getUserPrefs } from "@/lib/server/userPrefs";
 import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS } from "@/lib/domain/userPrefs";
 import { openFirst } from "@/lib/domain/trackerSummary";
 import { bomPrepMarks } from "@/lib/server/bomPrep";
+import { bomsWithNoPartsMap } from "@/lib/server/partsMap";
 import type { User } from "@prisma/client";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 
@@ -38,7 +39,7 @@ export const dynamic = "force-dynamic";
  *  order by hand, reviewed then confirmed into the plan list — for whom imports that plan. The report's Excel file is on the Dashboard only (Beda 09-12 17:23). */
 async function barToolsFor(user: User | null, line: ProductLine) {
   if (!user) return null;
-  const record = hasPerm(user, INTAKE_PERM), filesOn = record && (await aiImportsOn(user)), ai = filesOn && !!apiKeyOf();
+  const record = userCan(user, "papers.record", line), filesOn = record && (await aiImportsOn(user)), ai = filesOn && !!apiKeyOf();
   // the plan this line's tracker brings in: the transformers' (TX), the LV panels' or the meter boxes' (#243)
   const plans = ([line === "TR" ? "TX" : line] as const).filter((k) => hasPerm(user, planPermKey(k)));
   if (!record && !plans.length) return null;
@@ -127,7 +128,7 @@ export default async function TrackerPage({
           line={line}
           {...lvView}
           prepMarks={lvPrep}
-          canPrep={!!user && hasPerm(user, linePermKey(line, "prep"))}
+          canPrep={!!user && userCan(user, "prep.mark", line)}
           seeCloseout={sees.closeout}
           prefs={lvPrefs}
           // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here
@@ -174,9 +175,11 @@ export default async function TrackerPage({
   const view = openFirst(trRows, sp.closed === "1");
   // the 🧱 beside each order: green every BOM material entered, red none, yellow some
   // and each BOM's drawing & nesting mark (lib/domain/bomPrep.ts) — a failed read leaves the sheet without them
-  const [materialMarks, prepMarks] = await Promise.all([
+  // and the BOMs with no parts map (#268): their Parts # papers make no units
+  const [materialMarks, prepMarks, noPartsMap] = await Promise.all([
     sees.material ? trackerMaterialMarks(view.rows).catch(() => ({})) : {},
     bomPrepMarks("TR", view.rows.map((r) => r.bom)).catch(() => ({})),
+    bomsWithNoPartsMap(view.rows.map((r) => r.bom)).catch(() => []),
   ]);
   return (
     <>
@@ -186,6 +189,7 @@ export default async function TrackerPage({
         {...view}
         materialMarks={materialMarks}
         prepMarks={prepMarks}
+        noPartsMap={noPartsMap}
         prefs={prefs}
         // the orders and their numbers are the plan's and the engine's: nothing on an order is changed here
         features={user && hasPerm(user, "tracker.prep") ? ["tracker.prep"] : []}

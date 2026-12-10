@@ -1,6 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/server/auth";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { READ_BUSY_TEXT, reserveRead } from "@/lib/server/ai/chatReservation";
@@ -13,8 +12,9 @@ import { AI_DENY_TEXT, NO_TOKENS, addTokens, callUsage, type AiTokens } from "@/
 import { READ_MAX_PDF_PAGES, READ_MAX_TOTAL_PAGES, READ_PARALLEL, mapPool, pdfPages } from "@/lib/domain/aiReads";
 import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
 import { PHOTO_READ_MODEL as MODEL, isPhotoMediaType, photoReadFailure, photoReadOutput, type PhotoMediaType } from "@/lib/domain/photoOutput";
-import { SHIFT_NAMES, attCells, cleanRead, factoryNow, intakeExamples, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
-import { mayRecordPapers, NO_RECORDING } from "@/lib/server/paperRights";
+import { intakeVocabInForce } from "@/lib/server/intakeVocab";
+import { SHIFT_NAMES, attCells, cleanRead, factoryNow, intakeExamples, intakeFormat, logCells, intakePrompt, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
+import { deniedResponse, requireCan } from "@/lib/server/access";
 
 // The production report's AI intake (Beda 09-12): the papers uploaded (photos, Excel files, PDFs) are read by the AI
 // into production (Log) and attendance rows, in the sheet's own columns and lists. This route only READS: the person
@@ -83,9 +83,9 @@ type FileIn = { name: string; kind: Kind; mediaType: string; data: string; bytes
 type Read = { ok: true; res: Anthropic.Beta.Messages.BetaMessage } | { ok: false; error: string };
 
 export async function POST(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) return fail(401, "You are not logged in: refresh the page.");
-  if (!mayRecordPapers(user)) return fail(403, NO_RECORDING);
+  const gate = await requireCan("papers.record");
+  if (!gate.ok) return deniedResponse(gate);
+  const user = gate.user;
   if (!(await aiImportsOn(user))) return fail(403, AI_IMPORTS_OFF);
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "The files are too large: send fewer at once.");
 
@@ -139,7 +139,7 @@ export async function POST(request: Request) {
   if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
   if (!inp) return fail(409, "The report has no inputs yet.");
 
-  const vocab = intakeVocab(inp);
+  const vocab = await intakeVocabInForce(inp);
   const system = intakePrompt(vocab, { dayISO, shift });
   // the earlier rows are data beside each file, never the system prompt's (AI-4)
   const examples = intakeExamples({ examples: logExamples(inp), machines: machineExamples(inp) });

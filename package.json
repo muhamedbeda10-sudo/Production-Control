@@ -18,9 +18,11 @@
     "pretest:run": "npm run generate",
     "test:run": "vitest run",
     "ai:schema": "tsx scripts/gen-ai-schema.ts",
+    "access:doc": "tsx scripts/gen-access-doc.ts",
     "generate": "tsx scripts/gen-ai-schema.ts",
     "preai:eval": "npm run generate",
     "ai:eval": "vitest run --config vitest.ai-eval.config.mts",
+    "check:premerge": "node scripts/premerge.mjs",
     "db:reset": "node scripts/local-db-only.mjs && prisma migrate reset --force"
   },
   "dependencies": {

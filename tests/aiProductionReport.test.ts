@@ -71,7 +71,7 @@ describe("get_production_report", () => {
   });
 
   it("opens only to whom sees the Dashboard (audit SCR-3)", () => {
-    expect(getProductionReport.tabs).toEqual(["report.production"]);
+    expect(getProductionReport.access).toBe("report.read");
   });
 
   it("keeps a line's figures, Delayed MOs and machine rows to whom sees that line's Plan Tracker (audit SCR-3)", async () => {

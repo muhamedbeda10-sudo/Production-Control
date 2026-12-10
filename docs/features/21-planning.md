@@ -27,8 +27,8 @@ The planner's pages end in `/` (`/planning/plans/`). Next's own trailing-slash r
 ## One source for each thing (no duplicates)
 | What | The one source | The planner |
 |---|---|---|
-| Machines | **Plant setup** (`Machine.planCode` = the library's id: BOD1, PUN1…, HEG, FIN) | reads `GET /api/planning/machines`; keeps only capacity figures (hours, rates) by id |
-| The week's plan (demand, oven days, balances) | **Import plans** on the Orders Registry (Plan, PlanOrder, PlanSchedule) | reads `GET /api/planning/weekly-plan` instead of its own upload |
+| Machines | **Plant setup** (`Machine.planCode` = the library's id: BOD1, PUN1…, HEG, FIN) | reads `GET /api/planning/machines`; keeps only capacity figures (hours, rates) by id; a build puts work only on the active machines (ADR 0033: an inactive Bodor gets no nest, release item 3 fails on rows on an inactive machine) |
+| The week's plan (demand, oven days, balances) | **Import plans** on the Orders Registry (Plan, PlanOrder, PlanSchedule) | reads `GET /api/planning/weekly-plan` instead of its own upload (New plan → Week: a chosen week, blank = the newest, #257); a row whose BOM is no model id is listed as not in the library, every balance in a remark is planned |
 | What was cut | the **cutting papers** (Read papers → the engine's Log), ticking the **Machine plan**'s lines | gets each plan's complete units from `GET /api/planning/actuals`; its Actual cuts screen only reads |
 | Who | this app's account | `X-Atc-User` on every request |
 

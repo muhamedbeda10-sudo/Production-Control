@@ -23,6 +23,13 @@ class LiveCuts(unittest.TestCase):
         got = {r['assy']: r['cut'] for r in backlog.live_cuts(rows, units)}
         self.assertEqual(got, {'TC': 3, 'TN': 3, 'CF': 0})                            # never past what a row planned
 
+    def test_no_mo_is_keyed_by_the_model_never_shared(self):
+        # #258: '-' (the scheduler's no-MO mark) and blank key as BOM:<model>, as Production Control keys them
+        rows = [dict(ROW, model='M1', mo='-'), dict(ROW, model='M2', mo='-'), dict(ROW, model='M3', mo='')]
+        units = [dict(order='BOM:M1', assy='TC', complete=2), dict(order='BOM:M3', assy='TC', complete=1),
+                 dict(order='-', assy='TC', complete=9)]                                # an old key credits no model
+        self.assertEqual({r['model']: r['cut'] for r in backlog.live_cuts(rows, units)}, dict(M1=2, M2=0, M3=1))
+
     def test_a_row_no_cut_can_change_keeps_its_units_out_of_the_share(self):
         # ADR 0032: A's row was cut 15 then fully carried; the order's 15 units are A's, none go on to plan B's row
         left = backlog.units_left([dict(order='MO1', assy='CF', complete=15)])
@@ -132,6 +139,35 @@ class BuildWaits(unittest.TestCase):
                 mock.patch.object(runner, 'pending_actuals', return_value=[dict(plan_id='P1')]):
             with self.assertRaisesRegex(ValueError, 'Enter the actual cuts'):
                 self.start()
+
+
+class PlanMachines(unittest.TestCase):
+    """#256: a build plans only on the machines active in Plant setup (engine/plan_build/plan/machines.py)"""
+    def test_plant_setup_gives_each_plan_code_its_active_flag(self):
+        pc = dict(BOD1=dict(active='yes'), BOD2=dict(active='no'))
+        with mock.patch.object(main_app, 'machines', return_value=pc) as m:
+            self.assertEqual(runner.plan_machines(), dict(BOD1=True, BOD2=False))
+        m.assert_called_once_with(fresh=True)                       # never a cached list
+
+    def test_not_connected_or_no_plan_codes_uses_every_machine(self):
+        for pc in (None, {}):
+            with mock.patch.object(main_app, 'machines', return_value=pc):
+                self.assertIsNone(runner.plan_machines())
+
+    def test_a_failed_read_stops_the_build(self):
+        with mock.patch.object(main_app, 'machines', side_effect=RuntimeError('Production Control not reachable')):
+            with self.assertRaisesRegex(ValueError, 'not reachable.*active in Plant setup'):
+                runner.plan_machines()
+
+    def test_a_nested_build_keeps_its_previews_list(self):
+        with mock.patch.object(main_app, 'machines') as m:
+            self.assertEqual(runner.plan_machines(dict(machines=dict(BOD2=False))), dict(BOD2=False))
+            self.assertIsNone(runner.plan_machines({}))                    # a preview built without a list
+        m.assert_not_called()
+
+    def test_only_a_build_sets_the_list(self):
+        with mock.patch.dict(os.environ, PLAN_MACHINES='{"BOD1": false}'):
+            self.assertNotIn('PLAN_MACHINES', runner.engine_env())
 
 
 if __name__ == '__main__':

@@ -152,6 +152,7 @@ describe("parseWeeklyPlan — grid located from the header, not assumed", () => 
     const second = [...g[5]] as unknown[];
     for (let i = 6; i < second.length; i++) second[i] = null; // clear the first row's grid
     second[6 + 4 * 3] = 5; // day3 CF
+    second[6 + 24] = "5 TN BLNC FRM WEEK-48"; // #257: the second row's remark reaches the planner too
     g[6] = second; // same BOM, same MO, second batch
     const p = parseWeeklyPlan(g);
 
@@ -162,6 +163,7 @@ describe("parseWeeklyPlan — grid located from the header, not assumed", () => 
     // both day cells survive as separate promises
     expect(p.schedules.filter((s) => s.item === "CF").map((s) => s.dayOffset)).toEqual([0, 3]);
     expect(p.warnings.filter((w) => w.kind === "repeated-mo")).toHaveLength(1);
+    expect(cf[0].remark).toBe("some remark · 5 TN BLNC FRM WEEK-48");
   });
 
   it("ignores a stray CF label that is not a real grid", () => {

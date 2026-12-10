@@ -1,23 +1,17 @@
 "use server";
 
-import type { User } from "@prisma/client";
-import { getCurrentUser, hasPerm, hiddenTabsOf, requirePerm } from "@/lib/server/auth";
-import { seesMaterial } from "@/lib/domain/tabs";
-import { MATERIAL_ACTUAL_PERM, MATERIAL_REMOVE_PERM } from "@/lib/domain/permissions";
+import { requireCan, userCan } from "@/lib/server/access";
 import { userMessage } from "@/lib/server/errors";
 import { getMoMaterial, knownMaterialList, setMoMaterial, voidMoMaterialEntry, type MoMaterialFigureBefore, type MoMaterialView } from "@/lib/server/moMaterial";
 
 // The monthly Plan Tracker's 🧱: an order's BOM as last read and the material
-// it actually took. Anyone signed in reads it; entering needs "Material —
-// actual". Nothing here writes to the Daily log — the figures are the
-// material's, not production.
+// it actually took. Read by whom sees the Material tab or the 🧱; entering and
+// removing need their keys as well (the access matrix: material.read / .enter /
+// .remove, lib/domain/access.ts). Nothing here writes to the Daily log — the
+// figures are the material's, not production.
 
 type Fail = { ok: false; error: string };
 
-/** The material reads follow the screens: an account that sees neither the Material tab nor the Plan
- *  Tracker's 🧱 reads no material here either, as with the search (audit SEC-11; lib/domain/tabs.ts seesMaterial). */
-const NO_MATERIAL = "The material is not opened for this account — ask the owner.";
-const seesMaterialOf = (user: User): boolean => seesMaterial(hiddenTabsOf(user));
 
 const MAX_MOS = 200;
 
@@ -35,9 +29,8 @@ function cleanNames(names: unknown): Record<string, string> {
 /** The material codes to suggest when one not on the BOM is typed in: every
  *  code a BOM read or an entry has carried, with its name. */
 export async function materialCodesAction(): Promise<{ ok: true; codes: { code: string; name: string }[] } | Fail> {
-  const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "Sign in again." };
-  if (!seesMaterialOf(user)) return { ok: false, error: NO_MATERIAL };
+  const gate = await requireCan("material.read");
+  if (!gate.ok) return { ok: false, error: gate.error };
   try {
     return { ok: true, codes: await knownMaterialList() };
   } catch (e) {
@@ -46,14 +39,14 @@ export async function materialCodesAction(): Promise<{ ok: true; codes: { code: 
 }
 
 export async function moMaterialAction(mos: string[], items: string[]): Promise<{ ok: true; view: MoMaterialView; canEnter: boolean; canRemove: boolean } | Fail> {
-  const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "Sign in again." };
-  if (!seesMaterialOf(user)) return { ok: false, error: NO_MATERIAL };
+  const gate = await requireCan("material.read");
+  if (!gate.ok) return { ok: false, error: gate.error };
+  const user = gate.user;
   const list = cleanMos(mos);
   if (!list || !Array.isArray(items) || items.length > 10) return { ok: false, error: "Pick an MO." };
   try {
     const view = await getMoMaterial(list, items.filter((i): i is string => typeof i === "string"));
-    return { ok: true, view, canEnter: hasPerm(user, MATERIAL_ACTUAL_PERM), canRemove: hasPerm(user, MATERIAL_REMOVE_PERM) };
+    return { ok: true, view, canEnter: userCan(user, "material.enter"), canRemove: userCan(user, "material.remove") };
   } catch (e) {
     return { ok: false, error: userMessage(e, "read the MO's material") };
   }
@@ -72,9 +65,8 @@ export interface MoMaterialForm {
 /** Set the material per unit of a component on one MO or every MO of a BOM.
  *  What is closed already keeps the material it closed with. */
 export async function setMoMaterialAction(form: MoMaterialForm): Promise<{ ok: true; mos: string[]; changed: number; before: MoMaterialFigureBefore[] } | Fail> {
-  const guard = await requirePerm(MATERIAL_ACTUAL_PERM);
-  if (guard.error || !guard.user) return { ok: false, error: guard.error ?? "Sign in again." };
-  if (!seesMaterialOf(guard.user)) return { ok: false, error: NO_MATERIAL };
+  const guard = await requireCan("material.enter");
+  if (!guard.ok) return { ok: false, error: guard.error };
   const mos = cleanMos(form?.mos);
   const lines = Array.isArray(form?.lines) && form.lines.length <= 100
     ? form.lines.map((l) => ({ code: typeof l?.code === "string" ? l.code.slice(0, 64) : "", value: typeof l?.value === "number" ? l.value : null }))
@@ -89,9 +81,8 @@ export async function setMoMaterialAction(form: MoMaterialForm): Promise<{ ok: t
 }
 
 export async function removeMoMaterialEntryAction(id: number): Promise<{ ok: true } | Fail> {
-  const guard = await requirePerm(MATERIAL_REMOVE_PERM);
-  if (guard.error || !guard.user) return { ok: false, error: guard.error ?? "Sign in again." };
-  if (!seesMaterialOf(guard.user)) return { ok: false, error: NO_MATERIAL };
+  const guard = await requireCan("material.remove");
+  if (!guard.ok) return { ok: false, error: guard.error };
   if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Pick an entry." };
   try {
     await voidMoMaterialEntry(id, guard.user);

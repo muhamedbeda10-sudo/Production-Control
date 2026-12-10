@@ -8,3 +8,5 @@ The tracking rules were worked out in the Google Sheet "planning" (Apps Script e
 
 - Keep the sheet as the engine and the app as a viewer (D093 "hybrid", then D142 "all code" in the sheet): rejected, two places to change a rule and no typed tests.
 - Sheet-style `/report/<view>` screens in the app: built, then removed (old addresses redirect to `/dashboard`), because users work faster in the old app's screens.
+
+_No rule test: a process or hosting decision, nothing in the code computes it._

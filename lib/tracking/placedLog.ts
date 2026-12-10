@@ -3,7 +3,7 @@
 // and each order's done figure per part and stage split into where it comes from, so a Trace adds up to the Plan
 // Tracker's figure: opening (typed before the papers) + the papers placed on it + what a later stage or the MTR carries
 // (a later stage done means this one is done; delivered per the MTR) = done. Pure: the engine's result in.
-import { ENG, logLines, traceFiguresOf, type Cell, type TrackOutput } from "./engine";
+import { ENG, logLines, planStageOf, traceFiguresOf, type Cell, type TrackOutput } from "./engine";
 import { cellNum as num, cellText } from "./cells";
 import { formatQty } from "@/lib/domain/format";
 
@@ -56,9 +56,8 @@ const tabOf = (key: string): PlanTab | null => { const t = key.split("-")[0].toU
 /** The engine's Calc rows as it leaves them after a run (`_calc`): the figures each plan done cell is made of. */
 const PLAN = ENG.PLAN as unknown as Record<PlanTab, { doneFrom: number }>;
 
-/** The plan stage a paper's stage moves (the engine's: Grinding is a meter box's welding, Pressing its bending). */
-const PLAN_STAGE: Record<string, string> = { grinding: "Welding", pressing: "Bending" };
-export const planStage = (paperStage: string): string => PLAN_STAGE[paperStage.trim().toLowerCase()] ?? paperStage.trim();
+/** The plan stage a paper's stage moves: the engine's map (planStageOf). */
+export const planStage = (paperStage: string): string => cellText(planStageOf(paperStage.trim()));
 
 /** Where each order's papers come from, off one engine run (the Plan Tracker's: to date, whole day). */
 export function engineAllocation(out: TrackOutput): EngineAllocation {

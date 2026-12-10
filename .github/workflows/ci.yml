@@ -99,23 +99,8 @@ jobs:
           key: checks-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
           restore-keys: checks-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
 
-      # the four checks are independent, so they run side by side; each one's
-      # output is printed in its own group, and the step fails if any of them does
-      - name: Lint, type-check, unit tests and AI reference evaluations
-        run: |
-          checks=(lint typecheck test:run ai:eval)
-          pids=()
-          for c in "${checks[@]}"; do
-            npm run -s --ignore-scripts "$c" > "$RUNNER_TEMP/${c/:/-}.log" 2>&1 &
-            pids+=($!)
-          done
-          failed=0
-          for i in "${!checks[@]}"; do
-            c=${checks[$i]}
-            if wait "${pids[$i]}"; then result=passed; else result=FAILED; failed=1; fi
-            echo "::group::$c — $result"
-            cat "$RUNNER_TEMP/${c/:/-}.log"
-            echo "::endgroup::"
-            if [ "$result" = FAILED ]; then echo "::error::npm run $c failed (open its group above)"; fi
-          done
-          exit $failed
+      # the same checks every branch runs before its merge into dev (npm run check:premerge, scripts/premerge.mjs):
+      # types, lint, the unit suite (locks, guards, engine budget) and the AI reference evaluations, side by side,
+      # each one's output in its own group; the planner is checked by planner-image.yml
+      - name: Definition of done (npm run check:premerge)
+        run: node scripts/premerge.mjs --ci

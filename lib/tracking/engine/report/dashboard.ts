@@ -2,7 +2,7 @@
 // component progress, the fixed blocks (H5 S2; dashLayoutReport lays them out).
 import { N, blank, eq, isNum, lc, stableSort, str, trimS, fmtInt, type Cell, type Grid, type Row } from "../values";
 import { fmtDM } from "../dates";
-import { LVP, MBP, MB_PRESS, SHOT, STAGES, STAGES4, TXP } from "../layout";
+import { LVP, MBP, MB_PRESS, SHOT, STAGES, STAGES4, TXP, planStageOf } from "../layout";
 import { bandPQ, bandRows, onLine, pcsCell, pctTxt, DASH_DEL, DONE_W, dashPad } from "./format";
 import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift, ReportDay, LogView, DashLine, DashStageShares, DashHeat, DashHeatRow, DashDelayedList, DashDelayedMo } from "../types";
 import type { InputRecords } from "../inputs/tables";
@@ -121,7 +121,7 @@ export function dashboardReport(ctx: DashboardReportDeps) {
     const out: Grid = [['S', title + SHT], (['H', 'Department'] as Cell[]).concat(items, pad, ['Target / day', 'Achieved'])];
     stages.forEach(function (s) {
       let done = 0, need = 0;
-      const rs = s === 'Pressing' ? 'Bending' : s; // MB press = the Bending slot of BODY / BOTT
+      const rs = str(planStageOf(s)); // MB press = the Bending slot of BODY / BOTT (planStageOf)
       const v = items.map(function (p): Cell {
         if (tl === 'MB' && (s === 'Pressing' ? !MB_PRESS[lc(p)] : (s === 'Bending' && MB_PRESS[lc(p)]))) return '-';
         const on = ls.filter(function (l) { return combos[lc(l + '|' + rs + '|' + p)]; }); if (!on.length) return '-';
