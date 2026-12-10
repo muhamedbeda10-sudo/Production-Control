@@ -60,14 +60,30 @@ const onLines = (rows: Grid, col: number, sees: SeesLine): Grid =>
 const num = (c: Cell | undefined) => (typeof c === "number" ? c : 0);
 const blankZero = (n: number): Cell => n || "";
 
-/** The Delayed MOs on the reader's lines: the list (line cell 3), the TX supplied with no painting record (the
- *  transformers' alone) and the stages recorded below a later one (line cell 3). */
+/** The Delayed MOs on the reader's lines: the list (line cell 3; up to its first blank row — the FOR REVIEW log rows
+ *  under it carry no line), the TX supplied with no painting record (the transformers' alone) and the stages recorded
+ *  below a later one (line cell 3), each list saying "none" when nothing of it is left. */
 function delayedOn(out: TrackOutput, sees: SeesLine) {
-  const p = out.result.papers;
-  const list = onLines(out.dl.rows, 3, sees), n = list.filter(isRecord).length;
-  if (!n && out.dl.n) list.push(["N", "No delayed MOs"]);
-  const extras = [sees("TR") ? p.supplied : [], onLines(p.belowRows, 3, sees)].flatMap((x) => (x.length ? [["E"], ...x] : []));
+  const p = out.result.papers, end = out.dl.rows.findIndex((r) => r[0] === "E");
+  const list = onLines(end < 0 ? out.dl.rows : out.dl.rows.slice(0, end), 3, sees), n = list.filter(isRecord).length;
+  if (!n && !list.some((r) => r[0] === "N")) list.push(["N", "No delayed MOs"]);
+  const below = onLines(p.belowRows, 3, sees);
+  const belowLeft = below.length && !below.some(isRecord) ? [["S", "RECORDED BELOW A LATER STAGE"], ["N", "No stage is recorded below a later one"]] : below.length ? [["S", "RECORDED BELOW A LATER STAGE"], ...below.slice(1)] : [];
+  const extras = [sees("TR") ? p.supplied : [], belowLeft].flatMap((x) => (x.length ? [["E"], ...x] : []));
   return { count: n, title: `${n} delayed MOs`, rows: [...list, ...extras] };
+}
+
+/** The Daily report's departments on the reader's lines: each line's block (its section title names the line — the
+ *  departments and that line's attendance beside them) is left out whole for a line the reader does not see. */
+function departmentsOn(body: Grid, sees: SeesLine): Grid {
+  let line: ProductLine | null = null;
+  return body.filter((r) => {
+    if (/^S/i.test(String(r[0] ?? ""))) {
+      const t = String(r[1] ?? "").toUpperCase();
+      line = t.startsWith("TRANSFORMERS") ? "TR" : /^(LV PANELS|METER BOXES)/.test(t) ? "LV" : null;
+    }
+    return !line || sees(line);
+  });
 }
 
 /** The machine logs on the reader's lines (line cell 2): each stage's machines with their rows on those lines, the
@@ -89,7 +105,7 @@ function machinesOn(out: TrackOutput, sees: SeesLine) {
     tot[0] += sd[0]; tot[1] += sd[1];
     const title = sec.title.replace(/^(.*?   ·   )\d+ machines?(   ·   )\d+ pcs/, (_, a: string, b: string) => `${a}${byMachine.size} machine${byMachine.size === 1 ? "" : "s"}${b}${sd[0] + sd[1]} pcs`);
     const stage = title.split("   ·   ")[0].toLowerCase();
-    rows.push(["S", title], sec.head, ...body, ["Z", "Total " + stage, "", "", "", "", "", sd[0], sd[1], sd[0] + sd[1], ""], ["E"]);
+    rows.push(["S", title], ...(sec.head.length ? [sec.head] : []), ...body, ["Z", "Total " + stage, "", "", "", "", "", sd[0], sd[1], sd[0] + sd[1], ""], ["E"]);
   };
   let machine = "";
   for (const r of out.mc.rows) {
@@ -110,7 +126,7 @@ function machinesOn(out: TrackOutput, sees: SeesLine) {
 
 /** The parts asked for, in PARTS order. `attendance: false` (Shifts hidden from the reader) leaves the workers out of
  *  the dashboard and the attendance out of the departments' table; `seesLine` (the reader's Plan Trackers, audit SCR-3)
- *  keeps the dashboard's lines, the Delayed MOs and the machine logs to the lines the reader sees. */
+ *  keeps the dashboard's lines, the Delayed MOs, the machine logs and the departments to the lines the reader sees. */
 export function reportParts(out: TrackOutput, want: ReadonlySet<Part>, { attendance = true, seesLine }: { attendance?: boolean; seesLine?: SeesLine } = {}): Partial<Record<Part, unknown>> {
   const view = (rows: Grid, top: unknown) => ({ title: (typeof top === "string" && top) || undefined, rows: shownRows(rows) });
   // every line seen: the screens' own rows, as the screen lock pins them
@@ -118,10 +134,11 @@ export function reportParts(out: TrackOutput, want: ReadonlySet<Part>, { attenda
   const read: Record<Part, () => unknown> = {
     dashboard: () => {
       const d = dashboardOf(out);
-      const lines = sees ? d.lines.filter((_, i) => sees(screenLineOf(PLANS[i])!)) : d.lines;
+      // the report day's pieces, machines, log and supply are every line's at once: only for whom sees every line
+      if (sees) return { title: d.title, lines: d.lines.filter((_, i) => sees(screenLineOf(PLANS[i])!)) };
       const reportDay: Partial<typeof d.reportDay> = { ...d.reportDay };
       if (!attendance) delete reportDay.workersPresent;
-      return { ...d, lines, reportDay };
+      return { ...d, reportDay };
     },
     // the Delayed MOs tab + what Paper gaps lists (D208)
     delayed: () => {
@@ -130,7 +147,10 @@ export function reportParts(out: TrackOutput, want: ReadonlySet<Part>, { attenda
       return { count: d.count, ...view(d.rows, d.title) };
     },
     machines: () => (sees ? ((m) => view(m.rows, m.title))(machinesOn(out, sees)) : view(out.mc.rows, out.mc.top)),
-    departments: () => shownRows(attendance ? out.dr.body : withoutAttendance(out.dr.body)),
+    departments: () => {
+      const body = sees ? departmentsOn(out.dr.body, sees) : out.dr.body;
+      return shownRows(attendance ? body : withoutAttendance(body));
+    },
   };
   return Object.fromEntries(PARTS.filter((p) => want.has(p)).map((p) => [p, read[p]()]));
 }

@@ -12,6 +12,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Three lines instead of two: TR, LV (USS + PSS) and MB (ADR 0026); the rule and the glossary say so, the screens follow in their own issue.
 - Decisions are ADRs (`docs/adr/`), plans and work are GitHub Issues, terms are in `GLOSSARY.md`; the decision log and handoff files are gone (ADR 0001).
 - Excel files are read and written with ExcelJS alone: the `xlsx` library (SheetJS, installed from its own CDN) is gone, so `npm ci` needs only the npm registry. Uploads take `.xlsx` / `.xlsm` (and `.csv` on the report's papers); an old `.xls` gets a note on how to save it as `.xlsx` (#240).
+- The assistant's production report needs the Dashboard, and a line's figures, Delayed MOs, machine logs and departments only reach whom sees that line's Plan Tracker; its material tools open by the Material tab or the 🧱 (not by the Plan Tracker alone), and the 🧱's own reads and writes follow the same check (#270).
 
 ### Removed
 - Repo clutter: the old VBA modules and workbook (`reference/`), the planner's Parts Map sheet CSVs (`planner/85_Production_Tracking_Sheet/`) and an unused logo.

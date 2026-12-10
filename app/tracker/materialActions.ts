@@ -72,6 +72,7 @@ export interface MoMaterialForm {
 export async function setMoMaterialAction(form: MoMaterialForm): Promise<{ ok: true; mos: string[]; changed: number; before: MoMaterialFigureBefore[] } | Fail> {
   const guard = await requirePerm(MATERIAL_ACTUAL_PERM);
   if (guard.error || !guard.user) return { ok: false, error: guard.error ?? "Sign in again." };
+  if (!seesMaterial(hiddenTabsOf(guard.user))) return { ok: false, error: NO_MATERIAL };
   const mos = cleanMos(form?.mos);
   const lines = Array.isArray(form?.lines) && form.lines.length <= 100
     ? form.lines.map((l) => ({ code: typeof l?.code === "string" ? l.code.slice(0, 64) : "", value: typeof l?.value === "number" ? l.value : null }))
@@ -88,6 +89,7 @@ export async function setMoMaterialAction(form: MoMaterialForm): Promise<{ ok: t
 export async function removeMoMaterialEntryAction(id: number): Promise<{ ok: true } | Fail> {
   const guard = await requirePerm(MATERIAL_REMOVE_PERM);
   if (guard.error || !guard.user) return { ok: false, error: guard.error ?? "Sign in again." };
+  if (!seesMaterial(hiddenTabsOf(guard.user))) return { ok: false, error: NO_MATERIAL };
   if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Pick an entry." };
   try {
     await voidMoMaterialEntry(id, guard.user);

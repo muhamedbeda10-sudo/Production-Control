@@ -11,6 +11,12 @@ import type { ReadTool } from "./types";
 // the figures per unit it takes now, and the quantities closed with the
 // material they were closed with — the same loader as the popup.
 
+/** Where the person sees the material: the 🧱 on the Plan Tracker and the Material tab (the chat shows those they see). */
+const MATERIAL_LINKS = [
+  { label: "Plan Tracker", href: trackerHref(0, undefined, MATERIAL_LINE) },
+  { label: "Material", href: "/material" },
+];
+
 interface Input {
   mos: string[];
   items?: string[];
@@ -66,10 +72,7 @@ export const getMoMaterialTool: ReadTool<Input> = {
         })),
         note: "Times are UTC ISO.",
       }),
-      links: [
-        { label: "Plan Tracker", href: trackerHref(0, undefined, MATERIAL_LINE) },
-        { label: "Material", href: "/material" },
-      ],
+      links: MATERIAL_LINKS,
     };
   },
 };
@@ -96,7 +99,7 @@ export const findMaterialCodesTool: ReadTool<{ query: string }> = {
     const hits = all
       .filter((c) => { const hay = `${c.code} ${c.name}`.toLowerCase(); return words.every((w) => hay.includes(w)); })
       .sort((a, b) => Number(!a.code.toLowerCase().startsWith(q)) - Number(!b.code.toLowerCase().startsWith(q)) || a.code.localeCompare(b.code));
-    return { ok: true, text: JSON.stringify({ query: i.query, found: hits.length, codes: hits.slice(0, CODES_MAX) }) };
+    return { ok: true, text: JSON.stringify({ query: i.query, found: hits.length, codes: hits.slice(0, CODES_MAX) }), links: MATERIAL_LINKS };
   },
 };
 
