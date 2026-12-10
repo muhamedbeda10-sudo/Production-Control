@@ -152,8 +152,13 @@ export const donePcs = (l: { cutPcs: number; carriedPcs?: number }): number => l
 /** A plan line's state, counting the pieces carried onto it. */
 export const lineStateOf = (l: { qtyPcs: number; cutPcs: number; carriedPcs?: number }): LineState => lineState(l.qtyPcs, donePcs(l));
 
-/** The order key of a line: its MO, or its BOM when it has none. */
-export const orderKey = (l: { model: string; mo: string }): string => l.mo || `BOM:${l.model}`;
+/** The order key of a line: its MO, or its BOM when it has none — blank or "-",
+ *  the planner's mark for no MO (else every model's "-" lines would share one
+ *  key, #258); the planner keys the same way (core/backlog.py `_order_key`). */
+export const orderKey = (l: { model: string; mo: string }): string => {
+  const mo = l.mo.trim();
+  return mo && mo !== "-" ? mo : `BOM:${l.model}`;
+};
 
 /** The key of an order's item (the item upper-cased) — what completeUnits,
  *  Planning's credited units, the Daily log's standing and a plan's carried
