@@ -157,7 +157,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
               ))}
             </select>
             {custom && <>
-              <input value={form.customName} onChange={(e) => setForm((f) => ({ ...f, customName: e.target.value }))} maxLength={120} aria-label="Unlisted equipment name" placeholder="Equipment name…" className="ctl min-w-40" disabled={pending || !!editing} />
+              <input type="text" value={form.customName} onChange={(e) => setForm((f) => ({ ...f, customName: e.target.value }))} maxLength={120} aria-label="Unlisted equipment name" placeholder="Equipment name…" className="ctl min-w-40" disabled={pending || !!editing} />
               <select aria-label="Equipment department" value={form.customDept} onChange={(e) => setForm((f) => ({ ...f, customDept: e.target.value, customCentre: "" }))} className="ctl" disabled={pending || !!editing}><option value="">Department…</option>{editableDepts.map((d) => <option key={d} value={d}>{rosterDeptName(d)}</option>)}</select>
               {centres && <select aria-label="Equipment work centre" value={form.customCentre} onChange={(e) => setForm((f) => ({ ...f, customCentre: e.target.value }))} className="ctl" disabled={pending || !!editing}><option value="">Work centre…</option>{centres.map((c) => <option key={c} value={c}>{WORK_CENTRE_LABEL[c]}</option>)}</select>}
             </>}
@@ -170,7 +170,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
               <option value="">Why…</option>
               {DOWNTIME_REASONS.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
             </select>
-            <input value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} aria-label="Note" placeholder="Note (optional)" maxLength={200} dir="auto" className="ctl min-w-[12rem] flex-1" disabled={pending} />
+            <input type="text" value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} aria-label="Note" placeholder="Note (optional)" maxLength={200} dir="auto" className="ctl min-w-[12rem] flex-1" disabled={pending} />
             <button type="button" className="btn btn-primary btn-sm" disabled={pending || !ready} onClick={add}>
               {editing ? <Pencil size={14} aria-hidden /> : <Plus size={14} aria-hidden />}{editing?.isOpen && form.endTime ? "Save resolution" : editing ? "Save stop changes" : open ? "Save open stop" : "Add stop"}
             </button>

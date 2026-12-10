@@ -14,6 +14,11 @@ export type MbKind = "D" | "S" | "U";
 export const MB_KIND_LABEL: Record<MbKind, string> = { D: "Double meter box", S: "Single meter box", U: "USS panel" };
 /** The tag the tracker's order row wears. */
 export const MB_KIND_TAG: Record<MbKind, string> = { D: "DM", S: "SM", U: "USS" };
+/** What an order made part by part is, in words: its kind, or — a meter box whose product names neither DMB nor SMB
+ *  (its parts still counted, three hinge covers a box, #273) — why it has none. Null: a one-piece panel. */
+export function madeOfLabel(kind: MbKind | null, family: string): string | null {
+  return kind ? MB_KIND_LABEL[kind] : family === "MB" ? "Meter box of no kind: its product names neither DMB nor SMB" : null;
+}
 
 /** How many of a part ONE box takes, where it is more than one: a meter box
  *  — Double and Single alike — has three hinge covers and two door glass
@@ -32,10 +37,11 @@ export function partPerBoxTag(part: MbPart): string | null {
   const n = partPerBox(part);
   return n > 1 ? `×${n}` : null;
 }
-/** The same, in words — the tag's tooltip. */
-export function partPerBoxWords(part: MbPart, kind: MbKind | null = null): string | null {
+/** The same, in words — the tag's tooltip. Only a meter box takes several of a part, so it is "per box" whatever the
+ *  product names (#273). */
+export function partPerBoxWords(part: MbPart): string | null {
   const n = partPerBox(part);
-  return n > 1 ? `${n} per ${wholeWord(kind)} — counted in pieces` : null;
+  return n > 1 ? `${n} per box — counted in pieces` : null;
 }
 
 /** The ledger's item code of a part — apart from the transformers' codes
@@ -68,7 +74,7 @@ export function mbPartName(part: MbPart, kind: MbKind | null): string {
 }
 
 /** What one order made part by part is called whole: a box or a panel. */
-export function wholeWord(kind: MbKind | null): string {
+function wholeWord(kind: MbKind | null): string {
   return kind === "D" || kind === "S" ? "box" : "panel";
 }
 
@@ -81,8 +87,9 @@ export function lvItemLabel(item: string, kind: MbKind | null = null): string {
 }
 
 /** The kind an order's product names: "DMB GI V2.3" a double, "SMB …" a
- *  single meter box, "USS" a USS panel. Anything else (a CT meter box, an
- *  LSS panel) stays one piece. */
+ *  single meter box, "USS" a USS panel; anything else (an LSS panel, a meter
+ *  box whose product names neither) has no kind. A meter box's parts are
+ *  counted by its plan, not by this (#273). */
 export function mbKindOfProduct(product: string | null | undefined): MbKind | null {
   const p = (product ?? "").toUpperCase();
   if (/(^|[^A-Z])DMB/.test(p)) return "D";

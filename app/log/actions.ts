@@ -2,14 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/server/auth";
-import { reviewLogChange, saveLogChange, type LogChange } from "@/lib/server/tracking";
+import { reviewLogChange, saveLogChange, type LogChange, type LogFlag } from "@/lib/server/tracking";
 import type { LogFix, MovedMo } from "@/lib/tracking/recordingLog";
 import { mayRecordPapers } from "@/lib/server/paperRights";
 
 // Fix / void on the Log (H4): never deletes. Review first (the MOs whose figures move), then Confirm, refused when the
 // inputs moved since the review. The right: the one that records papers (report.record).
 
-export type LogReview = { ok: true; at: number; rows: number; moved: MovedMo[] } | { ok: false; error: string };
+export type LogReview = { ok: true; at: number; rows: number; moved: MovedMo[]; flags: LogFlag[] } | { ok: false; error: string };
 export type LogSaved = { ok: true; rows: number } | { ok: false; error: string; stale?: boolean };
 
 async function who(): Promise<{ error: string } | { by: { id: number; name: string | null } }> {
@@ -27,7 +27,7 @@ function changeOf(input: unknown): LogChange | null {
   const o = (input ?? {}) as Record<string, unknown>;
   if (o.kind === "void" || o.kind === "restore") {
     const list = ids(o.ids);
-    return list.length ? (o.kind === "void" ? { kind: "void", ids: list, reason: str(o.reason, 300) } : { kind: "restore", ids: list }) : null;
+    return list.length ? (o.kind === "void" ? { kind: "void", ids: list, reason: str(o.reason, 300) } : { kind: "restore", ids: list, anyway: ids(o.anyway) }) : null;
   }
   if (o.kind !== "fix" || !Number.isInteger(o.id)) return null;
   const f = (o.fix ?? {}) as Record<string, unknown>;
