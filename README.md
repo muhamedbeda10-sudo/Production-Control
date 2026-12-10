@@ -1,9 +1,10 @@
 # نظام متابعة الإنتاج — Production Control
 
 Production planning and tracking for the plant's two lines: the **transformers (TR)** and the **LV panels and meter boxes (LV)**, at https://atc.bedaaps.tech.
-A Next.js replacement for the `Production_Master_Excel.xlsm` VBA system.
 English UI and data values (`lang="en"`, left to right); Arabic appears only where the assistant answers in it.
-The attached VBA modules (`modShared`/`modUtil`, `modBoms`, `modCut`, `modWeld`, `modTracker`, `modReport`, `ImportWeek`) are the source of truth; their logic is ported into pure, unit-tested TypeScript in `lib/domain/` and validated against the workbook.
+
+Agents: the current state of the system and the rules that hold are in `CLAUDE.md` ("The system now"); where this README disagrees with it, `CLAUDE.md` is right.
+The sections below describe the first app (which replaced the `Production_Master_Excel.xlsm` VBA workbook) and explain older code.
 
 ## Stack
 Next.js 16 (App Router) · TypeScript · Tailwind v4 · Prisma + PostgreSQL (on the Hostinger VPS in production) · SheetJS · Recharts · Vitest.
@@ -30,14 +31,14 @@ Every feature applies to both lines, on every screen it touches, unless the line
   The core frame is never painted: Shot Blast is its finish, and it is delivered from there.
 - Chain: delivered ≤ painted ≤ shot blasted ≤ welded ≤ cut ≤ order (the core: delivered ≤ shot blasted ≤ welded).
 - A complete transformer (a set) = the least of the components the order needs through a stage.
-- Every stage is recorded on its own Floor page (Floor → Fabrication, Welding, Shot Blast, Painting, Delivered); the Plan Tracker only reads.
+- Recorded from the papers (Read papers on the Plan Tracker); the Plan Tracker only reads. (The Floor pages that recorded each stage are gone.)
 
 ### LV panels and meter boxes (LV)
 - A panel (USS, LSS) is one piece (`PNL`) that passes **Punching → Bending → Painting**, then is delivered (`lib/domain/lv.ts`).
 - A meter box (the MB plan) is made of parts; its Box assy and Bottom cover assy are **pressed** after the punch, before bending (`lib/domain/meterBox.ts`).
 - Chain: delivered ≤ painted ≤ bent ≤ (pressed ≤) punched ≤ order.
 - The panels are no longer welded: that stage left the app (migration `20261118120000_drop_lv_welding`); only the names of old records (a retired worker section, old access keys read as nothing) remain.
-- Every stage is recorded on its own Floor page (Floor → LV Punching, LV Bending, LV Painting); the LV Plan Tracker only reads and has no Delivered column (an admin corrects the panels' Delivered rows on the Daily log).
+- Recorded from the papers (Read papers); the LV Plan Tracker only reads.
 
 ## Navigation
 See [docs/navigation.md](docs/navigation.md).
@@ -46,9 +47,9 @@ See [docs/navigation.md](docs/navigation.md).
 One file per feature in `docs/features/` — edit the feature's own file, one sentence per line.
 
 1. [Plan import — read by the AI](docs/features/01-plan-import.md)
-2. [Daily log](docs/features/02-daily-log.md)
+2. ~~Daily log~~ — removed (09-12, D210): recording is Read papers
 3. [Plan Tracker](docs/features/03-plan-tracker.md)
-4. [Daily worklists](docs/features/04-daily-worklists.md)
+4. ~~Daily worklists~~ — removed with the Floor (09-12, D213)
 5. ~~Material dashboard~~ — removed (21 Nov 2026)
 6. [Material](docs/features/06-material.md)
 7. [Closing](docs/features/07-close-out-log.md)
@@ -58,7 +59,7 @@ One file per feature in `docs/features/` — edit the feature's own file, one se
 12. [AI assistant](docs/features/12-ai-assistant.md)
 13. ~~The Planning & Production dashboard~~ — removed with the standard times (21 Nov 2026)
 15. [Audit log](docs/features/15-audit-log.md)
-18. [3D Floor](docs/features/18-3d-floor.md)
+18. ~~3D Floor~~ — removed (09-12, D213)
 19. ~~Weekly plan by e-mail~~ — removed with the assistant's write tools (21 Nov 2026)
 20. [Plant setup — places, work centres, machines and their crews](docs/features/20-plant-setup.md)
 21. [Planning — the cutting-plan app inside this one, one sign-in; the Machine plan; what the planner reads here](docs/features/21-planning.md)
