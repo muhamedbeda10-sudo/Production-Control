@@ -1,19 +1,14 @@
 import "server-only";
-import { prisma } from "@/lib/db";
 import type { Cell } from "@/lib/tracking/engine";
 import { COUNTED } from "@/lib/tracking/inputs";
 import { APP_ROW0, type ShiftName } from "@/lib/tracking/intake";
 import { serialOf } from "@/lib/tracking/days";
 import { chipsAsExpected, noProductionRows, tickRefusal, zeroCells, zeroKeyOf, zeroSubject, type NoProductionRow, type NoProductionTick } from "@/lib/tracking/zeroPapers";
-import { papersOfDay, reportFor, trackingInputs, warmTracking } from "@/lib/server/tracking";
+import { inputsChanged, papersOfDay, reportFor, trackingInputs, trackingWrite } from "@/lib/server/tracking";
 
 // "No production" on Shifts (#269, FLOW-6): the engine's Zero Papers rows written and voided (lib/tracking/zeroPapers.ts
 // holds the rules). Under the tracking lock, one Change history row per row written or voided; a row is never deleted.
 
-/** The tracking inputs' write lock: the same key as lib/server/tracking.ts TRACK_LOCK (a paper's Confirm, typed
- *  attendance, a Log fix), so a tick waits behind them and they behind it (tests/zeroPapers.test.ts pins the two equal). */
-export const TRACK_LOCK = 7381001;
-const WRITE_TX = { timeout: 60_000, maxWait: 30_000 };
 const VOID_REASON = "No production unticked on Shifts";
 
 /** The day's departments for one shift with their paper and "no production" tick, from the engine's Paper gaps result
@@ -49,13 +44,9 @@ export async function saveNoProduction(t: NoProductionTick, by: { id: number | n
       dept = row!.dept; // the list's own spelling
       at = view.at;
     }
-    const res = await prisma.$transaction(async (tx): Promise<NoProductionSave | "moved"> => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
-      const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
-      if (!meta) return { error: "The tracking data is not loaded yet — try again in a minute." };
-      if (at !== null && meta.importedAt.getTime() !== at) return "moved";
-      // the inputs' new stamp: past the one in force, so the screens reload them (as lib/server/tracking.ts stampOf)
-      const now = new Date(Math.max(Date.now(), meta.importedAt.getTime() + 1));
+    const res = await trackingWrite(async (tx, { prev, now }): Promise<NoProductionSave | "moved"> => {
+      if (prev === null) return { error: "The tracking data is not loaded yet — try again in a minute." };
+      if (at !== null && prev !== at) return "moved";
       const live = (await tx.trackRow.findMany({ where: { ...COUNTED, tab: "zero", voidedAt: null }, select: { id: true, cells: true } }))
         .filter((r) => zeroKeyOf(r.cells as Cell[]) === key);
       const audit = { table: "TrackRow", actorId: by.id, actorName: by.name };
@@ -77,9 +68,9 @@ export async function saveNoProduction(t: NoProductionTick, by: { id: number | n
         await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now } });
       }
       return { changed: true };
-    }, WRITE_TX);
+    });
     if (res === "moved") continue;
-    if ("changed" in res && res.changed && process.env.NEXT_RUNTIME) void warmTracking(); // the new inputs loaded at once
+    if ("changed" in res && res.changed) inputsChanged();
     return res;
   }
   return { error: "Papers were being recorded while you ticked: tick again." };

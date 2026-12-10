@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExpectedPaper } from "@/lib/tracking/engine";
 import { zeroCells } from "@/lib/tracking/zeroPapers";
@@ -24,8 +22,18 @@ vi.mock("@/lib/server/tracking", () => ({
   },
   papersOfDay: async () => [],
   trackingInputs: async () => ({ zero: h.db.rows.filter((r) => r.tab === "zero").map((r) => (r.voidedAt ? r.cells.map(() => "") : r.cells)) }),
-  warmTracking: async () => {},
+  // as lib/server/tracking.ts: one transaction holding the tracking lock, given the stamp in force and the next one
+  trackingWrite: async (w: (tx: unknown, s: { prev: number | null; now: Date }) => Promise<unknown>) => {
+    const { prisma } = (await import("@/lib/db")) as unknown as { prisma: { $transaction: (f: (tx: Tx) => Promise<unknown>) => Promise<unknown> } };
+    return prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${"TRACK_LOCK"})`;
+      const m = await tx.trackMeta.findUnique();
+      return w(tx, { prev: m ? m.importedAt.getTime() : null, now: new Date(Math.max(Date.now(), (m?.importedAt.getTime() ?? 0) + 1)) });
+    });
+  },
+  inputsChanged: () => {},
 }));
+type Tx = { $executeRaw: (s: TemplateStringsArray, ...v: unknown[]) => Promise<number>; trackMeta: { findUnique: () => Promise<{ importedAt: Date } | null> } };
 vi.mock("@/lib/db", () => {
   const db = h.db;
   const match = (r: Row, w: Record<string, unknown>) =>
@@ -54,7 +62,7 @@ vi.mock("@/lib/db", () => {
   return { prisma: { trackRow, $transaction: async (f: (t: typeof tx) => Promise<unknown>) => f(tx) } };
 });
 
-import { saveNoProduction, TRACK_LOCK } from "@/lib/server/zeroPapers";
+import { saveNoProduction } from "@/lib/server/zeroPapers";
 import { serialOf } from "@/lib/tracking/days";
 
 const DAY = "2026-12-08", by = { id: 7, name: "Sara" };
@@ -75,7 +83,7 @@ beforeEach(() => {
 describe("saveNoProduction", () => {
   it("a tick writes one Zero Papers app row under the tracking lock, audited, and moves the inputs' stamp", async () => {
     expect(await saveNoProduction({ date: DAY, shift: "Day", dept: "shot blasting", on: true }, by)).toEqual({ changed: true });
-    expect(h.db.sql).toEqual([`SELECT pg_advisory_xact_lock(?) [${TRACK_LOCK}]`]);
+    expect(h.db.sql).toEqual(["SELECT pg_advisory_xact_lock(?) [TRACK_LOCK]"]);
     expect(h.db.rows).toEqual([expect.objectContaining({ tab: "zero", rowNo: 1_000_000, cells: zeroCells(DAY, "Day", "Shot Blasting"), origin: "app", recordedBy: "Sara", fromFile: "ticked on Shifts", voidedAt: null })]);
     expect(h.db.audit).toEqual([expect.objectContaining({ table: "TrackRow", action: "insert", actorId: 7, subject: `No production ${DAY} Day Shot Blasting`, after: { cells: zeroCells(DAY, "Day", "Shot Blasting") } })]);
     expect(h.db.meta).toEqual({ importedAt: expect.any(Date), rows: 1 });
@@ -118,12 +126,5 @@ describe("saveNoProduction", () => {
     expect(await saveNoProduction({ date: DAY, shift: "Day", dept: "Shot Blasting", on: true }, by)).toEqual({ changed: true });
     expect(h.db.sql).toHaveLength(2);
     expect(h.db.rows).toHaveLength(1);
-  });
-});
-
-describe("the tracking lock", () => {
-  it("is the same key as lib/server/tracking.ts takes for every other write into the inputs", () => {
-    const src = readFileSync(path.resolve(__dirname, "../lib/server/tracking.ts"), "utf8");
-    expect(/const TRACK_LOCK = (\d+);/.exec(src)?.[1]).toBe(String(TRACK_LOCK));
   });
 });
