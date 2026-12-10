@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { IconTag } from "@/components/Badge";
+import { Badge, IconTag } from "@/components/Badge";
 import { IconButton } from "@/components/primitives";
 import { saveUserPref } from "@/app/prefs/actions";
 import type { UserPrefKey } from "@/lib/domain/userPrefs";
@@ -229,8 +229,8 @@ export function StatusCell({ closed, openLabel = "Open", openTitle = CLOSES_BY_H
   return (
     <td className="p-2 text-center no-print whitespace-nowrap">
       {closed
-        ? <span className="pill pill-muted opacity-70" title="Right-click the row to reopen">Closed</span>
-        : <span className="pill pill-muted" title={openTitle}>{openLabel}</span>}
+        ? <Badge className="opacity-70" title="Right-click the row to reopen">Closed</Badge>
+        : <Badge title={openTitle}>{openLabel}</Badge>}
     </td>
   );
 }

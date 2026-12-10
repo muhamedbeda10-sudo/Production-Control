@@ -9,6 +9,7 @@ import type { MoMaterialView } from "@/lib/server/moMaterial";
 import { TableEmpty, TableFrame } from "@/components/DataTable";
 import { MoMaterialWindow } from "@/components/MoMaterialPopup";
 import { varianceText, varianceTone } from "@/components/MaterialLogClient";
+import { Badge } from "@/components/Badge";
 
 // A transformer order's (or code's) MATERIAL on its trace: the figures per
 // order (lib/domain/moMaterial.ts) — each part's materials with the BOM's
@@ -34,9 +35,9 @@ export function TraceMoMaterial({ view, mos, label }: {
           {parts.map(({ it, rows }) => {
             const blank = rows.filter((r) => r.bomPerUnit !== null && r.perUnit === null).length;
             return (
-              <span key={it.item} className={`pill tabnum ${blank === 0 ? "pill-ok" : blank === rows.length ? "pill-bad" : "pill-warn"}`} title={`${it.product}: ${blank === 0 ? "every material of the BOM has a figure set" : `${blank} of ${rows.length} materials with no one figure set`} · ${formatNumber(closed(it), 0)} of ${formatNumber(planned(it), 0)} closed`}>
+              <Badge key={it.item} className="tabnum" tone={blank === 0 ? "success" : blank === rows.length ? "danger" : "warning"} title={`${it.product}: ${blank === 0 ? "every material of the BOM has a figure set" : `${blank} of ${rows.length} materials with no one figure set`} · ${formatNumber(closed(it), 0)} of ${formatNumber(planned(it), 0)} closed`}>
                 {it.item} {formatNumber(closed(it), 0)}/{formatNumber(planned(it), 0)}
-              </span>
+              </Badge>
             );
           })}
         </div>

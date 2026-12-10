@@ -8,14 +8,14 @@ import { ACCESS_AREAS, AREA_PERM_KEYS, accessItemHint, areaCount, rightsHeld, un
 import { createUser, updateUserPerms, setUserActive, resetUserPassword, deleteUser } from "./actions";
 import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
-import { IconButton, Input, Note, Select } from "@/components/primitives";
+import { IconButton, Input, Note, Select, Checkbox } from "@/components/primitives";
 import { SheetButton, TableFrame, useSheet } from "@/components/DataTable";
 import { useConfirm } from "@/components/dialogs";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { Avatar } from "@/components/UserMenu";
 import { usdText } from "@/lib/domain/ai";
 import { formatDate } from "@/lib/domain/format";
-import { IconTag } from "@/components/Badge";
+import { Badge, IconTag } from "@/components/Badge";
 
 // The accounts as one table: who, their standing, the rights and screens
 // they have, the assistant, and what to do with each — the permissions (a
@@ -77,10 +77,7 @@ function Boxes({ items, name, kind, isOn, onToggle }: { items: AccessItem[]; nam
   return (
     <div className="space-y-1.5">
       {items.map((i) => (
-        <label key={i.id} className="flex items-start gap-2 text-sm cursor-pointer" title={accessItemHint(i, kind)}>
-          <input type="checkbox" name={name} value={i.id} checked={isOn(i.id)} onChange={() => onToggle(i.id)} className="mt-0.5" />
-          <span className="font-semibold">{i.label}</span>
-        </label>
+        <Checkbox key={i.id} title={accessItemHint(i, kind)} label={<span className="font-semibold">{i.label}</span>} name={name} value={i.id} checked={isOn(i.id)} onChange={() => onToggle(i.id)} />
       ))}
     </div>
   );
@@ -128,13 +125,7 @@ function AlertsCard({ perms, onToggle }: { perms: Set<string>; onToggle: (k: str
       <legend className="px-1.5 filter-label">Notifications</legend>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
         {PERM_ALERTS.map((k) => (
-          <label key={k} className="flex items-start gap-2 text-sm cursor-pointer">
-            <input type="checkbox" name="perms" value={k} checked={perms.has(k)} onChange={() => onToggle(k)} className="mt-0.5" />
-            <span>
-              <span className="font-semibold block">{permDef(k)?.label ?? k}</span>
-              <span className="text-xs text-muted">{permDef(k)?.desc}</span>
-            </span>
-          </label>
+          <Checkbox key={k} label={<span className="font-semibold">{permDef(k)?.label ?? k}</span>} hint={permDef(k)?.desc} name="perms" value={k} checked={perms.has(k)} onChange={() => onToggle(k)} />
         ))}
       </div>
     </fieldset>
@@ -341,7 +332,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
             <span className="text-muted">Off</span>
           )}
         </td>
-        <td data-label="Status">{user.active ? <span className="pill pill-ok">Active</span> : <span className="pill pill-bad">Deactivated</span>}</td>
+        <td data-label="Status">{user.active ? <Badge tone="success">Active</Badge> : <Badge tone="danger">Deactivated</Badge>}</td>
         <td data-label="Added" className="text-sm text-muted tabnum whitespace-nowrap">{formatDate(user.createdAt)}</td>
         <td className="text-end pe-4">
           <div className="inline-flex items-center gap-1">

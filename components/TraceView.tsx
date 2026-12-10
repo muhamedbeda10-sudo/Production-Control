@@ -9,7 +9,7 @@ import {
   RotateCw, PanelRightClose, PanelRightOpen, StickyNote, Undo2, Star, FileText,
   ScrollText, Boxes, BrickWall, CalendarRange, ArrowLeft, Layers,
 } from "lucide-react";
-import { IconTag } from "@/components/Badge";
+import { IconTag, Badge, STATUS_TONE } from "@/components/Badge";
 import { isCancelledStatus } from "@/lib/domain/closeout";
 import type { TraceResult, TracePipelineRow, TraceCloseoutRow } from "@/lib/server/trace";
 import { trackerHref, traceHref } from "@/lib/domain/links";
@@ -86,7 +86,7 @@ export function TraceView({ t, planNo, view = "", material, closeout = true, noP
           {t.members.length > 0 && (openOrders > 0 ? <Chip tone="ok">Open</Chip> : <Chip tone="muted">Closed</Chip>)}
           {t.anyUrgent && <IconTag kind="urgent" />}
           {noPartsMap && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${t.bom}: its Parts # papers are counted as pieces, never as units — seed it on the Plan Tracker's Plan orders › Parts maps`} />}
-          {t.members.some((m) => m.priority) && <Chip tone="warn"><Star size={11} aria-hidden /> Priority</Chip>}
+          {t.members.some((m) => m.priority) && <Badge tone="warning" icon={<Star size={11} />}>Priority</Badge>}
         </>}
         end={
           <span className="hidden lg:inline-flex"><button
@@ -256,15 +256,15 @@ const stageValue = (p: TracePipelineRow, s: TraceStage): number | null =>
 
 const STAGE_SHORT: Record<TraceStage, string> = { Cut: "Fab", Welding: "Weld", ShotBlast: "Shot blast", Painting: "Paint", Delivered: "Delivered" };
 
-function componentStatus(p: TracePipelineRow): { label: string; tone: "ok" | "brand" | "warn" | "muted" } {
+function componentStatus(p: TracePipelineRow): { label: string; tone: "ok" | "info" | "warn" | "muted" } {
   if (p.required > 0 && p.delivered >= p.required) return { label: "Delivered", tone: "ok" };
-  if (p.required > 0 && p.finished >= p.required) return { label: "Awaiting delivery", tone: "brand" };
+  if (p.required > 0 && p.finished >= p.required) return { label: "Awaiting delivery", tone: "info" };
   if (p.finished > 0 || p.blasted > 0 || p.weld > 0) {
     // the core's last stage is its shot blast; the others are painted after it
     const after = p.finishLabel === "SHB" || p.blasted < p.required ? SHOT_BLAST : "Painting";
-    return { label: p.weld >= p.required ? `In ${after}` : "In Welding", tone: "brand" };
+    return { label: p.weld >= p.required ? `In ${after}` : "In Welding", tone: "info" };
   }
-  if (p.cut > 0) return { label: p.cut >= p.required ? "In Welding" : "In Fabrication", tone: "brand" };
+  if (p.cut > 0) return { label: p.cut >= p.required ? "In Welding" : "In Fabrication", tone: "info" };
   return { label: "Not started", tone: "muted" };
 }
 
@@ -345,7 +345,7 @@ function Progress({ t }: { t: TraceResult }) {
                 {TRACE_STAGES.map((s) => <StageCell key={s} done={t.stageSets[s]} of={t.requiredSets} strong />)}
                 <td className="px-3 py-1.5 text-right">
                   {t.requiredSets > 0 && t.deliveredSets >= t.requiredSets ? <Chip tone="ok">Delivered</Chip>
-                    : t.requiredSets > 0 && t.completeSets >= t.requiredSets ? <Chip tone="brand">Awaiting delivery</Chip>
+                    : t.requiredSets > 0 && t.completeSets >= t.requiredSets ? <Chip tone="info">Awaiting delivery</Chip>
                     : <span className="text-xs text-muted tabnum">{Math.max(0, t.requiredSets - t.completeSets)} to complete</span>}
                 </td>
               </tr>
@@ -610,11 +610,9 @@ function SideCard({ title, children }: { title: string; children: React.ReactNod
   );
 }
 
-function Chip({ tone, className = "", children }: { tone: "ok" | "bad" | "warn" | "muted" | "brand"; className?: string; children: React.ReactNode }) {
-  if (tone === "brand") {
-    return <span className={`pill bg-brand-light text-brand-ink ${className}`}>{children}</span>;
-  }
-  return <span className={`pill pill-${tone} ${className}`}>{children}</span>;
+/** A status in the domain's words (ok / warn / bad / info / muted) as the kit's badge. */
+function Chip({ tone, className = "", children }: { tone: keyof typeof STATUS_TONE; className?: string; children: React.ReactNode }) {
+  return <Badge tone={STATUS_TONE[tone]} className={className}>{children}</Badge>;
 }
 
 function Prop({ k, children }: { k: string; children: React.ReactNode }) {

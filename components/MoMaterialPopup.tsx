@@ -6,7 +6,7 @@ import { BrickWall, X } from "lucide-react";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { Modal } from "@/components/Modal";
 import { Meter } from "@/components/Meter";
-import { Select, Tabs } from "@/components/primitives";
+import { Select, Tabs, Kpi, KpiStrip } from "@/components/primitives";
 import { FilterSelect } from "@/components/FilterControls";
 import { TableFrame, Th } from "@/components/DataTable";
 import { materialCodesAction, moMaterialAction, setMoMaterialAction } from "@/app/tracker/materialActions";
@@ -14,7 +14,7 @@ import { ENTRY_MATERIAL_FLAG, extraCodeError, specError, specLinesOf, versusBom,
 import { formatDateTime, formatQty, formatPercent } from "@/lib/domain/format";
 import { round3 } from "@/lib/domain/material";
 import type { MoMaterialEntryView, MoMaterialItemView, MoMaterialView } from "@/lib/server/moMaterial";
-import { IconTag } from "@/components/Badge";
+import { IconTag, Badge, type BadgeTone } from "@/components/Badge";
 
 // The monthly Plan Tracker's 🧱: the material an MO's part takes, per unit —
 // set for one MO, or for every MO of a BOM at once from the BOM's row, and
@@ -59,7 +59,7 @@ export const MARK_WORDS: Record<EntryMaterialState, string> = {
 };
 
 export const pct = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : ""}${formatPercent(v)}`);
-export const pctPill = (v: number | null) => (v === null ? "" : v > 0.05 ? "pill-bad" : v < -0.05 ? "pill-warn" : "pill-ok");
+const pctTone = (v: number): BadgeTone => (v > 0.05 ? "danger" : v < -0.05 ? "warning" : "success");
 const NO_ANSWER = "No answer from the server — check the connection and try again.";
 const KEEP_NOTE = "A change applies to what is still open — a quantity closed keeps the material it was closed with.";
 const shownText = (value: number | null) => (value === null ? "" : String(value));
@@ -501,21 +501,12 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy, setDirty }: { i
 
   return (
     <div className="space-y-3">
-      <div className="kpi-strip kpi-strip-tight">
-        <div className="kpi"><div className="kpi-label">Monthly plan</div><div className="kpi-value">{formatQty(f.plan)}</div></div>
-        <div className="kpi" title="The units cut of the part to date — the Plan Tracker's Fab column (the papers read)">
-          <div className="kpi-label">Cut</div>
-          <div className="kpi-value">{formatQty(f.cut)}</div>
-        </div>
-        <div className="kpi" title="The quantity closed, each kept with the material it was closed with">
-          <div className="kpi-label">Closed</div>
-          <div className={`kpi-value ${f.closed > f.plan + 1e-9 ? "text-warn-fg" : ""}`}>{formatQty(f.closed)}</div>
-        </div>
-        <div className="kpi" title="What the plan still has to close — it takes the figures below">
-          <div className="kpi-label">Open</div>
-          <div className={`kpi-value ${f.open > 0 ? "" : "text-ok-fg"}`}>{formatQty(f.open)}</div>
-        </div>
-      </div>
+      <KpiStrip tight>
+        <Kpi label="Monthly plan" value={formatQty(f.plan)} />
+        <Kpi label="Cut" value={formatQty(f.cut)} hint="The units cut of the part to date — the Plan Tracker's Fab column (the papers read)" />
+        <Kpi label="Closed" value={formatQty(f.closed)} tone={f.closed > f.plan + 1e-9 ? "text-warn-fg" : ""} hint="The quantity closed, each kept with the material it was closed with" />
+        <Kpi label="Open" value={formatQty(f.open)} tone={f.open > 0 ? "" : "text-ok-fg"} hint="What the plan still has to close — it takes the figures below" />
+      </KpiStrip>
       {!it.bom && <p className="text-sm text-muted">No BOM kept for this part.</p>}
 
       {group && (
@@ -589,7 +580,7 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy, setDirty }: { i
                           <input type="text" className={`ctl w-24 text-right tabnum ${l.edited ? "font-bold" : ""}`} inputMode="decimal" value={l.text} placeholder={l.mixed ? "mixed" : "—"} onChange={(e) => { setMsg(null); setValues((v) => ({ ...v, [l.code]: e.target.value })); }} disabled={pending} aria-label={`${l.code} actual per unit`} title={mixedTitle} />
                         ) : <span className="tabnum" title={mixedTitle}>{l.mixed ? "mixed" : l.value === null ? <span className="text-muted">—</span> : formatQty(l.value)}</span>}
                       </td>
-                      <td className="px-2 py-1.5 text-right tabnum">{vs === null ? <span className="text-muted">—</span> : <span className={`pill ${pctPill(vs)}`}>{pct(vs)}</span>}</td>
+                      <td className="px-2 py-1.5 text-right tabnum">{vs === null ? <span className="text-muted">—</span> : <Badge tone={pctTone(vs)}>{pct(vs)}</Badge>}</td>
                     </tr>
                   );
                 })}
@@ -648,7 +639,7 @@ function ClosingsList({ closings, group }: { closings: MoMaterialEntryView[]; gr
                 {group && <td className="px-2 py-1 ltr whitespace-nowrap">{e.mo}</td>}
                 <td className="px-2 py-1 text-right tabnum">{formatQty(e.units)}</td>
                 <td className="px-2 py-1 text-xs min-w-[18rem]" title={e.note || undefined}>
-                  <span className="flex flex-wrap gap-1">{e.lines.map((l) => <span key={l.code} className="pill pill-muted whitespace-nowrap"><span className="ltr font-semibold text-foreground">{l.code}</span> <span className="tabnum">{formatQty(l.actual)}</span></span>)}</span>
+                  <span className="flex flex-wrap gap-1">{e.lines.map((l) => <Badge key={l.code}><span className="ltr font-semibold text-foreground">{l.code}</span> <span className="tabnum">{formatQty(l.actual)}</span></Badge>)}</span>
                 </td>
               </tr>
             ))}

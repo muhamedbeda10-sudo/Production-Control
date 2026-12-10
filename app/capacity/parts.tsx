@@ -6,6 +6,7 @@ import { SAVE_UNCONFIRMED } from "@/components/ui";
 import { LINE_LABEL, SHOP_LABEL, isProductLine } from "@/lib/domain/lines";
 import { loadTone, type LabourBasis, type ResourceLoad } from "@/lib/domain/capacity";
 import { formatFigure, formatPercent } from "@/lib/domain/format";
+import { Badge } from "@/components/Badge";
 
 // What Capacity's three views share: number formats, a load's tone, one
 // resource's row (its hours, its load, a bar in its tone), and a write's
@@ -34,7 +35,7 @@ export function useCapWrite(setMsg: (m: Msg) => void) {
 /** Where a labour pool's man-hours come from, as the rows say it. */
 export const BASIS_LABEL: Record<LabourBasis, string> = { set: "man-hours as set", measured: "man-hours from the attendance", headcount: "head count × shift", none: "no man-hours" };
 
-const TONE_PILL = { over: "pill-bad", tight: "pill-warn", ok: "pill-ok", none: "pill-muted" } as const;
+const TONE_BADGE = { over: "danger", tight: "warning", ok: "success", none: "neutral" } as const;
 const TONE_COLOR = { over: "var(--bad-fg)", tight: "var(--warn-fg)", ok: "var(--ok-fg)", none: undefined } as const;
 export const TONE_TEXT = { over: "text-bad-fg", tight: "text-warn-fg", ok: "text-ok-fg", none: "" } as const;
 export const fmt = (n: number | null | undefined, d = 1) => (n === null || n === undefined ? "—" : formatFigure(n, d));
@@ -50,8 +51,8 @@ export function ResourceRow({ r, capHours, extra, bottleneck }: { r: ResourceLoa
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="font-semibold text-sm min-w-0 break-words">{r.label}</span>
         <span className="text-label text-muted">{r.kind === "machine" ? `machines ${r.machines.join(", ") || "none running"}` : BASIS_LABEL[r.basis ?? "none"]}</span>
-        {bottleneck && <span className="pill pill-bad">Bottleneck</span>}
-        <span className={`pill ${TONE_PILL[tone]} ms-auto`}>{pct(r.util)}</span>
+        {bottleneck && <Badge tone="danger">Bottleneck</Badge>}
+        <Badge tone={TONE_BADGE[tone]} className="ms-auto">{pct(r.util)}</Badge>
       </div>
       <Meter value={r.util ?? 0} color={TONE_COLOR[tone]} size="sm" className="mt-1 block" label={`${r.label} load`} valueText={pct(r.util)} />
       <div className="mt-0.5 text-xs text-muted flex flex-wrap gap-x-3">

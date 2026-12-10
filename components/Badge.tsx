@@ -15,6 +15,12 @@ const TONE_CLASS: Record<BadgeTone, string> = {
   neutral: "pill-muted",
 };
 
+/** The short status words the domain uses (ok / warn / bad / info / muted) as a badge's tone. */
+export const STATUS_TONE = { ok: "success", warn: "warning", bad: "danger", info: "info", muted: "neutral" } as const satisfies Record<"ok" | "warn" | "bad" | "info" | "muted", BadgeTone>;
+
+/** A badge's classes, for a control drawn as one (a button that opens its detail). */
+export const badgeClass = (tone: BadgeTone) => `pill ${TONE_CLASS[tone]}`;
+
 /**
  * The one badge: a single line, 20px tall, never wrapping or stacking. A long
  * label is cut with an ellipsis and its full text goes in the title. An icon,

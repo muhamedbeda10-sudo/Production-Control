@@ -3,6 +3,7 @@ import Link from "next/link";
 import { orderHref } from "@/lib/domain/links";
 import type { ProductLine } from "@/lib/domain/lines";
 import { LiftedBar } from "@/components/LiftedBar";
+import { Badge } from "@/components/Badge";
 
 /**
  * The older page header, kept as an adapter so every page wears the ONE head:
@@ -151,7 +152,7 @@ export function Soi({
     <details className={`soi-cascade ltr text-xs font-semibold ${className}`} title={link ? undefined : `${parts.length} orders on this line — click to open`}>
       <summary className="cursor-pointer whitespace-nowrap select-none" title={link ? `${parts.length} orders on this line — click +${parts.length - 1} to open` : undefined}>
         {part(parts[0])}
-        <span className="pill pill-muted ml-1">+{parts.length - 1}</span>
+        <Badge className="ml-1">+{parts.length - 1}</Badge>
       </summary>
       <div className="mt-1 flex flex-col gap-0.5">
         {parts.map((p) => (

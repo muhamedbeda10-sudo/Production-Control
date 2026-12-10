@@ -7,6 +7,7 @@ import { downloadXlsx } from "@/components/ExportButton";
 import { PRINT_PORTRAIT_WIDTH, printZoom } from "@/lib/domain/aiPrintFit";
 import { TABLE_FOLD_AT } from "@/lib/domain/aiTable";
 import { bandsOf, parseAiTable, tableSheet, type AiTableCell } from "@/lib/domain/aiTableBlock";
+import { Badge, STATUS_TONE } from "@/components/Badge";
 
 // A sheet the assistant put in its answer (a ```table block,
 // lib/domain/aiTableBlock.ts) — drawn as the app's own screens draw theirs:
@@ -161,7 +162,7 @@ function Cell({ cell, className }: { cell: AiTableCell; className: string }) {
   return (
     <td className={`${className}${tone}`} title={cell.note ?? undefined} dir={cell.text && /[؀-ۿ]/.test(cell.text) ? "rtl" : undefined}>
       {cell.text}
-      {cell.pill && <span className={`pill ${cell.tone ? `pill-${cell.tone}` : "pill-muted"} ai-tbl-pill`}>{cell.pill}</span>}
+      {cell.pill && <Badge tone={STATUS_TONE[cell.tone ?? "muted"]} className="ai-tbl-pill">{cell.pill}</Badge>}
     </td>
   );
 }
