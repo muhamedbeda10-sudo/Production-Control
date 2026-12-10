@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, LogOut, Trash2 } from "lucide-react";
+import { Camera, LogOut, MonitorSmartphone, Trash2 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { InstallApp } from "@/components/InstallApp";
 import { AVATAR_PX, avatarColor, initials } from "@/lib/domain/avatar";
-import { signOut } from "@/lib/signOut";
+import { signOut, signOutEverywhere } from "@/lib/signOut";
 import { removeAvatar, setAvatar } from "@/app/profile/actions";
 
 // The account's round button at the end of the bar: the person's photo, or
@@ -141,6 +141,17 @@ export function UserMenu({ user }: {
             <button type="submit" role="menuitem" className={`menu-row menu-row-danger`}>
               <span className="tone-tile tone-tile-sm" aria-hidden><LogOut size={15} /></span>
               Sign out
+            </button>
+          </form>
+          <form
+            action={signOutEverywhere}
+            onSubmit={(e) => {
+              if (!window.confirm("Sign out on every phone and computer this account is signed in on, this one too?")) e.preventDefault();
+            }}
+          >
+            <button type="submit" role="menuitem" className={`menu-row menu-row-danger`}>
+              <span className="tone-tile tone-tile-sm" aria-hidden><MonitorSmartphone size={15} /></span>
+              Sign out everywhere
             </button>
           </form>
         </div>

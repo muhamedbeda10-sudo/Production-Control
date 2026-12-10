@@ -58,7 +58,7 @@ export async function createUser(formData: FormData): Promise<UserActionResult> 
   if (ai === "bad") return { ok: false, error: "Enter the AI monthly limit in dollars (empty = none)." };
 
   const created = await prisma.user.create({
-    data: { email, name, passwordHash: hashPassword(password), isAdmin, perms: permsFromForm(formData), hiddenTabs: hiddenTabsFromForm(formData) ?? "" },
+    data: { email, name, passwordHash: await hashPassword(password), isAdmin, perms: permsFromForm(formData), hiddenTabs: hiddenTabsFromForm(formData) ?? "" },
   });
   await saveAi(created.id, ai);
   revalidatePath("/admin/users");
@@ -144,7 +144,7 @@ export async function resetUserPassword(formData: FormData): Promise<UserActionR
   const target = await prisma.user.findUnique({ where: { id } });
   if (!target) return { ok: false, error: "User not found." };
 
-  await prisma.user.update({ where: { id }, data: { passwordHash: hashPassword(password) } });
+  await prisma.user.update({ where: { id }, data: { passwordHash: await hashPassword(password) } });
   await prisma.session.deleteMany({ where: { userId: id } }); // old sessions die with the old password
   revalidatePath("/admin/users");
   return { ok: true };

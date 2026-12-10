@@ -3,14 +3,24 @@
 // in on a shared tablet would see the previous account's inbox on its screen.
 // So the device is unsubscribed first, then the session ends. Client-only.
 
-import { logoutAction } from "@/app/login/actions";
+import { logoutAction, logoutEverywhereAction } from "@/app/login/actions";
 import { turnPushOff } from "@/lib/pushClient";
 
-export async function signOut(): Promise<void> {
+async function pushOff(): Promise<void> {
   try {
     await turnPushOff();
   } catch {
     // no notifications on this device, or the browser refused — the sign-out still stands
   }
+}
+
+export async function signOut(): Promise<void> {
+  await pushOff();
   await logoutAction();
+}
+
+/** Every device this account is signed in on is signed out, this one too. */
+export async function signOutEverywhere(): Promise<void> {
+  await pushOff();
+  await logoutEverywhereAction();
 }

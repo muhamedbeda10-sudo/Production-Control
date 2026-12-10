@@ -10,7 +10,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
-import { hashPassword, verifyPassword, hasPerm, canEditDept, userPerms } from "@/lib/server/auth";
+import { hashPassword, verifyPassword, hasPerm, canEditDept, userPerms, sessionEnd, sessionEndDue } from "@/lib/server/auth";
 
 function mkUser(over: Partial<User> = {}): User {
   return {
@@ -28,25 +28,49 @@ function mkUser(over: Partial<User> = {}): User {
 }
 
 describe("password hashing (scrypt, stored as salt:hash hex)", () => {
-  it("round-trips the correct password", () => {
-    const stored = hashPassword("s3cret-pw");
+  it("round-trips the correct password", async () => {
+    const stored = await hashPassword("s3cret-pw");
     expect(stored).toMatch(/^[0-9a-f]{32}:[0-9a-f]{128}$/); // 16-byte salt : 64-byte hash
-    expect(verifyPassword("s3cret-pw", stored)).toBe(true);
+    expect(await verifyPassword("s3cret-pw", stored)).toBe(true);
   });
 
-  it("rejects a wrong password", () => {
-    const stored = hashPassword("right-password");
-    expect(verifyPassword("wrong-password", stored)).toBe(false);
+  it("rejects a wrong password", async () => {
+    const stored = await hashPassword("right-password");
+    expect(await verifyPassword("wrong-password", stored)).toBe(false);
   });
 
-  it("is salted — the same password hashes to a different value each time", () => {
-    expect(hashPassword("same")).not.toBe(hashPassword("same"));
+  it("is salted — the same password hashes to a different value each time", async () => {
+    expect(await hashPassword("same")).not.toBe(await hashPassword("same"));
   });
 
-  it("rejects malformed stored values instead of throwing", () => {
-    expect(verifyPassword("x", "")).toBe(false); // no separator
-    expect(verifyPassword("x", "onlysalt")).toBe(false); // missing hash
-    expect(verifyPassword("x", "salt:")).toBe(false); // empty hash
+  it("still checks a password stored by the old synchronous hash (same format, same parameters)", async () => {
+    const { scryptSync } = await import("node:crypto");
+    const stored = `00112233445566778899aabbccddeeff:${scryptSync("old-pw", "00112233445566778899aabbccddeeff", 64).toString("hex")}`;
+    expect(await verifyPassword("old-pw", stored)).toBe(true);
+  });
+
+  it("rejects malformed stored values instead of throwing", async () => {
+    expect(await verifyPassword("x", "")).toBe(false); // no separator
+    expect(await verifyPassword("x", "onlysalt")).toBe(false); // missing hash
+    expect(await verifyPassword("x", "salt:")).toBe(false); // empty hash
+  });
+});
+
+describe("session lifetime (SEC-8): 14 days unused, 30 days at most", () => {
+  const DAY = 86_400_000;
+  const signIn = new Date("2026-12-01T08:00:00Z");
+  it("ends 14 days after the last use, never past 30 days from the sign-in", () => {
+    expect(sessionEnd(signIn, signIn).getTime()).toBe(signIn.getTime() + 14 * DAY);
+    const day20 = new Date(signIn.getTime() + 20 * DAY);
+    expect(sessionEnd(signIn, day20).getTime()).toBe(signIn.getTime() + 30 * DAY);
+  });
+
+  it("moves the end once a day at most, and brings an older 30-day session under the idle rule", () => {
+    const now = new Date("2026-12-10T08:00:00Z");
+    expect(sessionEndDue(new Date(now.getTime() + 14 * DAY), now)).toBe(false); // just moved
+    expect(sessionEndDue(new Date(now.getTime() + 13.5 * DAY), now)).toBe(false); // moved today
+    expect(sessionEndDue(new Date(now.getTime() + 12 * DAY), now)).toBe(true); // used again days later
+    expect(sessionEndDue(new Date(now.getTime() + 29 * DAY), now)).toBe(true); // from before the rule
   });
 });
 
