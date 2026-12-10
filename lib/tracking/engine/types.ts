@@ -70,8 +70,8 @@ export interface LogExtra {
 
 /** Whole components a record (or the parts of records) adds at a stage. */
 export interface Effect {
-  A: Cell; B: Cell; C: Cell; fg: Cell; part: Cell; q: Cell; line?: Cell; pinMO: string; pinBOM: string;
-  i?: number; syn?: boolean; rows?: number[];
+  date: Cell; shift: Cell; stage: Cell; fg: Cell; part: Cell; qty: Cell; line?: Cell; pinMO: string; pinBOM: string;
+  row?: number; mirrored?: boolean; rows?: number[];
 }
 
 /** Records by Parts # of one model + component + stage (+ MO / BoM pin): their pieces make whole units. */

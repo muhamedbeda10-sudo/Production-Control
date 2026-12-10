@@ -290,7 +290,7 @@ function computeAll(inp: TrackInputs) {
         const ck = ['CV', x.pinMO ? 'MO:' + x.pinMO : (x.pinBOM ? 'BOM:' + x.pinBOM : 'FG:' + lc(str(E))), lc(str(x.C)), lc(str(F))].join('|');
         if (!pBuckets[ck]) { pBuckets[ck] = { rows: [], map: { 1: { pcs: x.conv } }, conv: x.conv, fg: E, C: x.C, F: F, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, model: x.model, ref: '' }; pBucketList.push(ck); }
         pBuckets[ck].rows.push(i);
-      } else eff.push({ A: A, B: B, C: x.C, fg: E, part: F, q: G, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, i: i });
+      } else eff.push({ date: A, shift: B, stage: x.C, fg: E, part: F, qty: G, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, row: i });
     }
     logIJ.push([I, Jl]); logX.push(x);
   });
@@ -304,17 +304,17 @@ function computeAll(inp: TrackInputs) {
     function gapOf(fg: Cell, part: Cell) { const z = lc(str(fg) + '|' + str(part)); return (cutAsBent[z] = cutAsBent[z] || { c: [], b: [], cb: [], bb: [] }); }
     const keep: Effect[] = [], twin: Effect[] = [];
     eff.forEach(function (e) {
-      const bent = eq(e.C, 'Bending');
-      if (e.line !== 'TX' || e.i === undefined || !isNum(e.q) || !(bent || eq(e.C, 'Cutting'))) { keep.push(e); return; }
-      if (isNum(e.A)) gapOf(e.fg, e.part)[bent ? 'b' : 'c'].push([e.A * 2 + (eq(e.B, 'Night') ? 1 : 0), e.q as number]);
-      if (bent) { logX[e.i].byCut = (logX[e.i].byCut || 0) + (e.q as number); effBP.push(e); return; }
-      keep.push(e); twin.push(Object.assign({}, e, { C: 'Bending', syn: true }));
+      const bent = eq(e.stage, 'Bending');
+      if (e.line !== 'TX' || e.row === undefined || !isNum(e.qty) || !(bent || eq(e.stage, 'Cutting'))) { keep.push(e); return; }
+      if (isNum(e.date)) gapOf(e.fg, e.part)[bent ? 'b' : 'c'].push([e.date * 2 + (eq(e.shift, 'Night') ? 1 : 0), e.qty as number]);
+      if (bent) { logX[e.row].byCut = (logX[e.row].byCut || 0) + (e.qty as number); effBP.push(e); return; }
+      keep.push(e); twin.push({ ...e, stage: 'Bending', mirrored: true });
     });
     eff = keep.concat(twin);
     pBucketList = pBucketList.filter(function (bk) { // the bending papers by part #: kept aside for Paper gaps only
       const b = pBuckets[bk]; if (b.line !== 'TX' || !eq(b.C, 'Bending')) return true;
       b.rows.forEach(function (i) { const q = log[i].qty; if (isNum(q)) logX[i].byCut = (logX[i].byCut || 0) + q; });
-      unitSteps(b, function (sl: number, q: number) { effBP.push({ A: Math.floor(sl / 2), B: sl % 2 ? 'Night' : 'Day', C: 'Bending', fg: b.fg, part: b.F, q: q, pinMO: b.pinMO, pinBOM: b.pinBOM }); });
+      unitSteps(b, function (sl: number, q: number) { effBP.push({ date: Math.floor(sl / 2), shift: sl % 2 ? 'Night' : 'Day', stage: 'Bending', fg: b.fg, part: b.F, qty: q, pinMO: b.pinMO, pinBOM: b.pinBOM }); });
       gapOf(b.fg, b.F).bb.push(b); delete pBuckets[bk]; return false;
     });
     pBucketList.slice().forEach(function (bk) {
@@ -380,8 +380,8 @@ function computeAll(inp: TrackInputs) {
   pBucketList.forEach(function (bk) {
     const b = pBuckets[bk];
     unitSteps(b, function (s: number, q: number) {
-      eff.push({ A: Math.floor(s / 2), B: s % 2 ? 'Night' : 'Day', C: b.C, fg: b.fg, part: b.F, q: q, line: b.line, pinMO: b.pinMO, pinBOM: b.pinBOM,
-        syn: !!b.mirror, rows: b.rows.filter(function (i) { return slotOf(log[i]) === s; }) }); // syn: the Log rows are placed once, by the Cutting bucket
+      eff.push({ date: Math.floor(s / 2), shift: s % 2 ? 'Night' : 'Day', stage: b.C, fg: b.fg, part: b.F, qty: q, line: b.line, pinMO: b.pinMO, pinBOM: b.pinBOM,
+        mirrored: !!b.mirror, rows: b.rows.filter(function (i) { return slotOf(log[i]) === s; }) }); // syn: the Log rows are placed once, by the Cutting bucket
     });
   });
   let ppMemo: PartsProgress[] | null = null;
@@ -580,14 +580,14 @@ function computeAll(inp: TrackInputs) {
   const sBefore: Sums = {}, sBeforeM: Sums = {}, sOn: Sums = {}, sOnDay: Sums = {}, sAll: Sums = {}, sLineOn: Sums = {}, pinM: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }, pinB: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} };
   const pinZ: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }; // all pinned qty (MO or BoM) per FG|stage|part: it never joins the free spread
   function tally(e: Effect, S: Cuts, pM: Cuts, pB: Cuts, pZ: Cuts) { // one row into the sums of every cut: a = all, b = before the report day, m = before its month, o = on it, d = on its day shift
-    const key = str(e.fg) + '|' + str(e.C) + '|' + str(e.part), pin = e.pinMO ? pM : (e.pinBOM ? pB : null), pk = (e.pinMO || e.pinBOM) + '|' + str(e.C) + '|' + str(e.part);
-    function add(f: CutKey) { addTo(S[f], key, e.q); if (pin) { addTo(pin[f], pk, e.q); addTo(pZ[f], key, e.q); } }
+    const key = str(e.fg) + '|' + str(e.stage) + '|' + str(e.part), pin = e.pinMO ? pM : (e.pinBOM ? pB : null), pk = (e.pinMO || e.pinBOM) + '|' + str(e.stage) + '|' + str(e.part);
+    function add(f: CutKey) { addTo(S[f], key, e.qty); if (pin) { addTo(pin[f], pk, e.qty); addTo(pZ[f], key, e.qty); } }
     add('a');
-    if (isNum(e.A) && rdNum) { if (e.A < RD) add('b'); if (e.A < MS!) add('m'); if (e.A === RD) { add('o'); if (eq(e.B, 'Day')) add('d'); } }
+    if (isNum(e.date) && rdNum) { if (e.date < RD) add('b'); if (e.date < MS!) add('m'); if (e.date === RD) { add('o'); if (eq(e.shift, 'Day')) add('d'); } }
   }
   eff.forEach(function (e) {
     tally(e, { a: sAll, b: sBefore, m: sBeforeM, o: sOn, d: sOnDay }, pinM, pinB, pinZ);
-    if (isNum(e.A) && rdNum && e.A === RD) addTo(sLineOn, str(e.line) + '|' + str(e.C) + '|' + str(e.part) + '|' + str(e.B), e.q);
+    if (isNum(e.date) && rdNum && e.date === RD) addTo(sLineOn, str(e.line) + '|' + str(e.stage) + '|' + str(e.part) + '|' + str(e.shift), e.qty);
   });
   // A component the TX bending papers show was certainly cut (Beda's card 08-12 06:29, D152): the bending papers, summed
   // and placed on the MOs like any stage (cuts b / d / o / a / m), are a floor under Bending and so under Cutting on the
@@ -596,17 +596,17 @@ function computeAll(inp: TrackInputs) {
   effBP.forEach(function (e) { tally(e, bpS, bpM, bpB, bpZ); });
   // the same report-day sums with part-level work counted as the day's own units (whole-component rows as they are)
   const sOnE: Sums = {}, sOnDayE: Sums = {}, sLineE: Sums = {}, sLineAllE: Sums = {}, pinME: SomeCuts = { b: pinM.b, d: {}, o: {} }, pinBE: SomeCuts = { b: pinB.b, d: {}, o: {} }, pinZE: SomeCuts = { b: pinZ.b, d: {}, o: {} };
-  function addE(e: Pick<Effect, 'fg' | 'C' | 'part' | 'line' | 'pinMO' | 'pinBOM'>, uAll: Cell, uDay: Cell, uNight: Cell) {
-    const key = str(e.fg) + '|' + str(e.C) + '|' + str(e.part), pin = e.pinMO ? pinME : (e.pinBOM ? pinBE : null), pk = (e.pinMO || e.pinBOM) + '|' + str(e.C) + '|' + str(e.part);
-    const lk = str(e.line) + '|' + str(e.C) + '|' + str(e.part);
+  function addE(e: Pick<Effect, 'fg' | 'stage' | 'part' | 'line' | 'pinMO' | 'pinBOM'>, uAll: Cell, uDay: Cell, uNight: Cell) {
+    const key = str(e.fg) + '|' + str(e.stage) + '|' + str(e.part), pin = e.pinMO ? pinME : (e.pinBOM ? pinBE : null), pk = (e.pinMO || e.pinBOM) + '|' + str(e.stage) + '|' + str(e.part);
+    const lk = str(e.line) + '|' + str(e.stage) + '|' + str(e.part);
     addTo(sOnE, key, uAll); addTo(sOnDayE, key, uDay); if (pin) { addTo(pin.o!, pk, uAll); addTo(pin.d!, pk, uDay); addTo(pinZE.o!, key, uAll); addTo(pinZE.d!, key, uDay); }
     addTo(sLineAllE, lk, uAll); addTo(sLineE, lk + '|Day', uDay); addTo(sLineE, lk + '|Night', uNight);
   }
   if (rdNum) {
-    eff.forEach(function (e) { if (e.i === undefined || e.A !== RD) return; const d = eq(e.B, 'Day'); addE(e, e.q, d ? e.q : 0, d ? 0 : e.q); });
+    eff.forEach(function (e) { if (e.row === undefined || e.date !== RD) return; const d = eq(e.shift, 'Day'); addE(e, e.qty, d ? e.qty : 0, d ? 0 : e.qty); });
     pBucketList.forEach(function (bk) {
       const b = pBuckets[bk], a = doneIn(b, ''); if (!a) return;
-      addE({ fg: b.fg, C: b.C, part: b.F, line: b.line, pinMO: b.pinMO, pinBOM: b.pinBOM }, a, doneIn(b, 'Day'), doneIn(b, 'Night'));
+      addE({ fg: b.fg, stage: b.C, part: b.F, line: b.line, pinMO: b.pinMO, pinBOM: b.pinBOM }, a, doneIn(b, 'Day'), doneIn(b, 'Night'));
     });
   }
   function lineShift(l: string, s: string, p: string, shift: string) { // report-day units per line/stage/part/shift ; shift '*' = whole day
@@ -752,21 +752,21 @@ function computeAll(inp: TrackInputs) {
   (function () {
     const got = placedRow, byZe: Record<string, Effect[]> = {};
     function moLbl(c: OrderStage) { const t = c.order.tab, m = str(col(c.order.row, PLAN[t].mo)); return m || ('SOI ' + str(col(c.order.row, PLAN[t].soi))); }
-    function slotE(e: Effect) { return isNum(e.A) ? e.A * 2 + (eq(e.B, 'Night') ? 1 : 0) : 1e12; }
+    function slotE(e: Effect) { return isNum(e.date) ? e.date * 2 + (eq(e.shift, 'Night') ? 1 : 0) : 1e12; }
     function credit(e: Effect, lbl: string, u: number, rt: Route | null | undefined, ord: Order) { // rt: placed by a paper BoM correction; ord: the plan row (Details)
-      if (e.syn) return;
-      (e.i !== undefined ? [e.i] : e.rows || []).forEach(function (i) {
+      if (e.mirrored) return;
+      (e.row !== undefined ? [e.row] : e.rows || []).forEach(function (i) {
         const g: Placed = (got[i] = got[i] || { o: [], m: {}, un: 0 }); if (!g.m[lbl]) { g.m[lbl] = 0; g.o.push(lbl); } g.m[lbl] += u;
         g.ko = g.ko || []; const kk = g.ko.filter(function (x) { return x[0] === ord; })[0]; if (kk) kk[1] += u; else g.ko.push([ord, u]);
-        if (rt) { g.rt = (g.rt || 0) + u; g.rtWhy = rt.why; g.rtMO = g.rtMO || []; if (g.rtMO.indexOf(lbl) < 0) g.rtMO.push(lbl); if (e.i === undefined) g.rows = e.rows; }
+        if (rt) { g.rt = (g.rt || 0) + u; g.rtWhy = rt.why; g.rtMO = g.rtMO || []; if (g.rtMO.indexOf(lbl) < 0) g.rtMO.push(lbl); if (e.row === undefined) g.rows = e.rows; }
       });
     }
-    eff.forEach(function (e) { if (!isNum(e.q) || e.q <= 0) return; const z = lc(str(e.fg) + '|' + str(e.C) + '|' + str(e.part)); (byZe[z] = byZe[z] || []).push(e); });
+    eff.forEach(function (e) { if (!isNum(e.qty) || e.qty <= 0) return; const z = lc(str(e.fg) + '|' + str(e.stage) + '|' + str(e.part)); (byZe[z] = byZe[z] || []).push(e); });
     Object.keys(byZe).forEach(function (z) {
       const list = (byZ[z] || []).slice().sort(function (a, b) { return a.seq - b.seq; }), cap = list.map(function (c) { return c.placedAll || 0; });
-      const es = byZe[z].slice().sort(function (a, b) { return slotE(a) - slotE(b); }), left = es.map(function (e) { return e.q as number; });
+      const es = byZe[z].slice().sort(function (a, b) { return slotE(a) - slotE(b); }), left = es.map(function (e) { return e.qty as number; });
       function take(k: number, ok: (c: OrderStage) => boolean, rt?: Route) { const e = es[k]; list.forEach(function (c, j) { if (left[k] <= 0 || cap[j] <= 0 || !ok(c)) return; const u = Math.min(left[k], cap[j]); cap[j] -= u; left[k] -= u; credit(e, moLbl(c), u, rt, c.order);
-        if (e.i !== undefined && !e.syn) { const wk = lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part); (wholeU[wk] = wholeU[wk] || []).push([slotE(e), u]); } }); } // whole-component rows: units made with all their parts (nkCut)
+        if (e.row !== undefined && !e.mirrored) { const wk = lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part); (wholeU[wk] = wholeU[wk] || []).push([slotE(e), u]); } }); } // whole-component rows: units made with all their parts (nkCut)
       es.forEach(function (e, k) { if (e.pinMO) take(k, function (c) { return lc(c.moKey) === e.pinMO; }); });
       es.forEach(function (e, k) { // what its MO did not need: the other MOs of the same BoM (any MO on a line without BoMs)
         if (!e.pinMO) return; const own = list.filter(function (c) { return lc(c.moKey) === e.pinMO; })[0]; if (!own) return;
@@ -779,8 +779,8 @@ function computeAll(inp: TrackInputs) {
       });
       es.forEach(function (e, k) {
         if (!e.pinMO && !e.pinBOM) take(k, function () { return true; }); // FG only: any open MO of the FG
-        if (left[k] > 0 && !e.syn) (e.i !== undefined ? [e.i] : e.rows || []).forEach(function (i) { // units made of part rows: shared by those rows
-          const g: Placed = (got[i] = got[i] || { o: [], m: {}, un: 0 }); g.un += left[k]; if (e.i === undefined) g.rows = e.rows;
+        if (left[k] > 0 && !e.mirrored) (e.row !== undefined ? [e.row] : e.rows || []).forEach(function (i) { // units made of part rows: shared by those rows
+          const g: Placed = (got[i] = got[i] || { o: [], m: {}, un: 0 }); g.un += left[k]; if (e.row === undefined) g.rows = e.rows;
         });
       });
     });
