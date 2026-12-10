@@ -46,27 +46,26 @@ function entryChunks(file) {
   return Object.values(ctx.__RSC_MANIFEST).flatMap((m) => Object.values(m.entryJSFiles ?? {}).flat());
 }
 
-const gz = new Map();
-const gzSize = (chunk) => {
-  if (!gz.has(chunk)) gz.set(chunk, gzipSync(readFileSync(path.join(NEXT, chunk)), { level: 9 }).length);
-  return gz.get(chunk);
-};
 const engineVer = /const VER = ['"]([^'"]+)['"]/.exec(readFileSync(path.join(ROOT, "lib/tracking/engine/core.ts"), "utf8"))?.[1];
 if (!engineVer) {
   console.error("bundle-budget: cannot read the engine's VER in lib/tracking/engine/core.ts (the core's marker in a chunk).");
   process.exit(1);
 }
-const carriesEngine = new Map();
-const hasEngine = (chunk) => {
-  if (!carriesEngine.has(chunk)) carriesEngine.set(chunk, readFileSync(path.join(NEXT, chunk), "utf8").includes(engineVer));
-  return carriesEngine.get(chunk);
+/** A chunk's gzipped size and whether it carries the engine's core; each chunk read once, as routes share most. */
+const chunks = new Map();
+const chunk = (name) => {
+  if (!chunks.has(name)) {
+    const bytes = readFileSync(path.join(NEXT, name));
+    chunks.set(name, { gz: gzipSync(bytes, { level: 9 }).length, engine: bytes.includes(engineVer) });
+  }
+  return chunks.get(name);
 };
 
 const root = JSON.parse(readFileSync(path.join(NEXT, "build-manifest.json"), "utf8")).rootMainFiles ?? [];
 const sizes = Object.fromEntries(pages().sort(([a], [b]) => a.localeCompare(b)).map(([route, file]) => {
-  const chunks = [...new Set([...root, ...entryChunks(file)])];
-  const engineChunks = chunks.filter(hasEngine);
-  return [route, { kb: Math.round(chunks.reduce((s, c) => s + gzSize(c), 0) / KB * 10) / 10, engineChunks }];
+  const loaded = [...new Set([...root, ...entryChunks(file)])];
+  const engineChunks = loaded.filter((c) => chunk(c).engine);
+  return [route, { kb: Math.round(loaded.reduce((s, c) => s + chunk(c).gz, 0) / KB * 10) / 10, engineChunks }];
 }));
 
 const first = !existsSync(BASELINE); // the first baseline takes the routes as they are

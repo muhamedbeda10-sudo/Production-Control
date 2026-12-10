@@ -1,7 +1,5 @@
-import { existsSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ROOT, code, guard, isClient, leaves, sourceFiles, valueImports } from "./ratchet";
+import { code, guard, isClient, isServerActions, leaves, resolveImport, sourceFiles, valueImports } from "./ratchet";
 
 // Where logic lives (docs/architecture.md, #280): each layer imports only the layers below it. A ratchet per rule:
 // today's count per file may only go down. ESLint warns on the same imports (eslint.config.mjs).
@@ -20,13 +18,6 @@ const engineOut = (file: string) => valueImports(file).filter((s) => !/^(?:\.|@\
 /** lib/domain/rules/ imports nothing at all: the engine reads it. */
 const rulesOut = (file: string) => valueImports(file).length;
 
-/** The repo file an import names (`@/…` or relative; a package: null). */
-function resolved(from: string, spec: string): string | null {
-  const base = spec.startsWith("@/") ? spec.slice(2) : spec.startsWith(".") ? path.posix.join(path.posix.dirname(from), spec) : null;
-  if (base === null) return null;
-  return [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find((f) => /\.tsx?$/.test(f) && existsSync(path.join(ROOT, f))) ?? null;
-}
-const USE_SERVER = /^\s*["']use server["']/;
 /** The engine's files the browser may load: its stage lists, column maps and the attendance departments (constants and
  *  small helpers). Any other engine file (its entry, core, a step) is the server's (docs/performance.md 3, #291). */
 const ENGINE_IN_BROWSER = new Set(["layout.ts", "values.ts", "inputs/tables.ts", "report/att.ts"].map((f) => `lib/tracking/engine/${f}`));
@@ -40,9 +31,9 @@ function reachesEngineRun(file: string): number {
     if (seen.has(f)) continue;
     seen.add(f);
     if (f.startsWith("lib/tracking/engine/") && !ENGINE_IN_BROWSER.has(f)) return 1;
-    if (f !== file && USE_SERVER.test(code(f))) continue;
+    if (f !== file && isServerActions(f)) continue;
     for (const s of valueImports(f)) {
-      const r = resolved(f, s);
+      const r = resolveImport(f, s);
       if (r) todo.push(r);
     }
   }
@@ -75,6 +66,6 @@ describe("layer boundaries (docs/architecture.md)", () => {
     expect(importing(/^@\/lib\/db$/)("app/ai/page.tsx")).toBe(1);
     expect(CLIENT).toContain("components/RecordingLog.tsx");
     expect(reachesEngineRun("lib/tracking/numberLock.ts")).toBe(1); // a server module does reach it
-    expect(resolved("components/RecordingLog.tsx", "@/lib/tracking/recordingLog")).toBe("lib/tracking/recordingLog.ts");
+    expect(resolveImport("components/RecordingLog.tsx", "@/lib/tracking/recordingLog")).toBe("lib/tracking/recordingLog.ts");
   });
 });
