@@ -3,43 +3,39 @@
 import { revalidatePath } from "next/cache";
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db";
-import { requireOwner } from "@/lib/server/auth";
-import { AI_CALLS_RANGE, AI_CHAT_KEEP_MAX_DAYS, AI_EFFORT_LABEL, AI_MODELS, aiModel, chatKeepDaysOf, isAiEffort } from "@/lib/domain/ai";
+import { action } from "@/lib/server/action";
+import { UserError } from "@/lib/server/errors";
+import { AI_EFFORT_LABEL, aiModel } from "@/lib/domain/ai";
 import { apiKeyOf, getAiSettings, saveAiAccess } from "@/lib/server/ai/access";
 import { testReader } from "@/lib/server/ai/reader";
 import { apiErrorText } from "@/lib/server/ai/agent";
+import { noInput } from "@/lib/schemas/common";
+import { setAiChatKeepSchema, setAiEnabledSchema, setAiLimitsSchema, setAiModelSchema, setAiUserAccessSchema } from "@/lib/schemas/aiAdmin";
 
 // The AI assistant's settings — the owner's alone, like Users & Permissions:
 // who may use the assistant, its model and how much of the month's spend.
 // The Claude API key is not kept here: it is the server's ANTHROPIC_API_KEY setting.
+// Each action answers the sentence to show (empty: none).
 
-export interface AiActionResult {
-  ok: boolean;
-  error?: string;
-  message?: string;
-}
-
-function done(message?: string): AiActionResult {
+function done(message = ""): string {
   revalidatePath("/admin/ai");
   // the AI button in everyone's bar follows the switch
   revalidatePath("/", "layout");
-  return { ok: true, message };
+  return message;
 }
 
 /** Asks Claude to list its models — free, and proves the key works. */
-async function checkKey(apiKey: string): Promise<{ ok: boolean; refused: boolean; text: string }> {
+async function checkKey(apiKey: string): Promise<{ ok: boolean; text: string }> {
   try {
     await new Anthropic({ apiKey, maxRetries: 1, timeout: 20_000 }).models.list({ limit: 1 });
-    return { ok: true, refused: false, text: "Claude accepted the key." };
+    return { ok: true, text: "Claude accepted the key." };
   } catch (e) {
-    return { ok: false, refused: e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError, text: apiErrorText(e) };
+    return { ok: false, text: apiErrorText(e) };
   }
 }
 
 /** The whole chain: the key with Claude, and the read-only database login. */
-export async function testAi(): Promise<AiActionResult> {
-  const g = await requireOwner();
-  if (g.error) return { ok: false, error: g.error };
+export const testAi = action(noInput, "owner", async () => {
   const key = apiKeyOf();
   const lines: string[] = [];
   let ok = true;
@@ -54,82 +50,46 @@ export async function testAi(): Promise<AiActionResult> {
   const db = await testReader();
   ok &&= db.ok;
   lines.push(db.text);
-  return ok ? { ok: true, message: lines.join(" ") } : { ok: false, error: lines.join(" ") };
-}
+  if (!ok) throw new UserError(lines.join(" "), "error");
+  return lines.join(" ");
+}, "test the assistant");
 
-export async function setAiEnabled(fd: FormData): Promise<AiActionResult> {
-  const g = await requireOwner();
-  if (g.error) return { ok: false, error: g.error };
-  const on = fd.get("on") === "true";
+export const setAiEnabled = action(setAiEnabledSchema, "owner", async ({ on }, { user }) => {
   await getAiSettings();
-  await prisma.aiSettings.update({ where: { id: 1 }, data: { enabled: on, updatedBy: g.user!.name } });
+  await prisma.aiSettings.update({ where: { id: 1 }, data: { enabled: on, updatedBy: user.name } });
   return done(on ? "The assistant is open to the people ticked below." : "The assistant is closed to everyone but you.");
-}
+}, "switch the assistant");
 
 /** The model and effort of the chat, for everyone. */
-export async function setAiModel(fd: FormData): Promise<AiActionResult> {
-  const g = await requireOwner();
-  if (g.error) return { ok: false, error: g.error };
-  const id = String(fd.get("model") ?? "");
-  const effort = fd.get("effort");
-  if (!AI_MODELS.some((m) => m.id === id)) return { ok: false, error: "Unknown model." };
-  if (!isAiEffort(effort)) return { ok: false, error: "Unknown effort." };
+export const setAiModel = action(setAiModelSchema, "owner", async ({ model, effort }, { user }) => {
   await getAiSettings();
-  await prisma.aiSettings.update({ where: { id: 1 }, data: { chatModel: id, chatEffort: effort, updatedBy: g.user!.name } });
-  return done(`Chat, for everyone: ${aiModel(id).label}, ${AI_EFFORT_LABEL[effort]} effort.`);
-}
-
-function usdOf(v: FormDataEntryValue | null): number | null {
-  const s = String(v ?? "").trim();
-  if (s === "") return 0;
-  const n = Number(s);
-  return Number.isFinite(n) && n >= 0 && n <= 100_000 ? Math.round(n * 100) / 100 : null;
-}
+  await prisma.aiSettings.update({ where: { id: 1 }, data: { chatModel: model, chatEffort: effort, updatedBy: user.name } });
+  return done(`Chat, for everyone: ${aiModel(model).label}, ${AI_EFFORT_LABEL[effort]} effort.`);
+}, "save the model");
 
 /** The plant's caps — a day and a month, in dollars (0 = none) — and the
  *  model calls one question may take. */
-export async function setAiLimits(fd: FormData): Promise<AiActionResult> {
-  const g = await requireOwner();
-  if (g.error) return { ok: false, error: g.error };
-  const monthly = usdOf(fd.get("monthlyUsd"));
-  const daily = usdOf(fd.get("dailyUsd"));
-  const calls = Number(fd.get("maxCalls"));
-  if (monthly === null || daily === null) return { ok: false, error: "Enter amounts in dollars (empty = no cap)." };
-  if (monthly > 0 && daily > monthly) return { ok: false, error: "The daily cap cannot be more than the monthly one." };
-  if (!Number.isInteger(calls) || calls < AI_CALLS_RANGE.min || calls > AI_CALLS_RANGE.max) {
-    return { ok: false, error: `Steps per question: a whole number from ${AI_CALLS_RANGE.min} to ${AI_CALLS_RANGE.max}.` };
-  }
+export const setAiLimits = action(setAiLimitsSchema, "owner", async ({ monthlyUsd, dailyUsd, maxCalls }, { user }) => {
+  if (monthlyUsd > 0 && dailyUsd > monthlyUsd) throw new UserError("The daily cap cannot be more than the monthly one.", "invalid", { dailyUsd: "More than the monthly cap." });
   await getAiSettings();
-  await prisma.aiSettings.update({ where: { id: 1 }, data: { monthlyUsd: monthly, dailyUsd: daily, maxCalls: calls, updatedBy: g.user!.name } });
+  await prisma.aiSettings.update({ where: { id: 1 }, data: { monthlyUsd, dailyUsd, maxCalls, updatedBy: user.name } });
   return done("Limits saved.");
-}
+}, "save the limits");
 
 /** How long a chat is kept after it was last used: empty or 0 keeps every chat (the default); a number of days
  *  lets the app's clock delete the chats untouched that long, pinned ones kept (lib/server/clock.ts). */
-export async function setAiChatKeep(fd: FormData): Promise<AiActionResult> {
-  const g = await requireOwner();
-  if (g.error) return { ok: false, error: g.error };
-  const days = chatKeepDaysOf(fd.get("days"));
-  if (days === null) return { ok: false, error: `Days: a whole number from 1 to ${AI_CHAT_KEEP_MAX_DAYS} (empty = keep every chat).` };
+export const setAiChatKeep = action(setAiChatKeepSchema, "owner", async ({ days }, { user }) => {
   await getAiSettings();
-  await prisma.aiSettings.update({ where: { id: 1 }, data: { chatKeepDays: days, updatedBy: g.user!.name } });
+  await prisma.aiSettings.update({ where: { id: 1 }, data: { chatKeepDays: days, updatedBy: user.name } });
   return done(days === 0 ? "Every chat is kept until its owner deletes it." : `A chat unused for ${days} day${days === 1 ? "" : "s"} is deleted (pinned chats are kept).`);
-}
+}, "save how long chats are kept");
 
 /** One person's access and allowances — a month's and a day's. */
-export async function setAiUserAccess(fd: FormData): Promise<AiActionResult> {
-  const g = await requireOwner();
-  if (g.error) return { ok: false, error: g.error };
-  const userId = Number(fd.get("userId"));
-  if (!Number.isInteger(userId)) return { ok: false, error: "Invalid user." };
+export const setAiUserAccess = action(setAiUserAccessSchema, "owner", async ({ userId, enabled, usd, dayUsd }) => {
   const target = await prisma.user.findUnique({ where: { id: userId }, select: { isOwner: true } });
-  if (!target) return { ok: false, error: "User not found." };
-  if (target.isOwner) return { ok: false, error: "The owner always has the assistant." };
-  const enabled = fd.get("enabled") === "true";
-  const usd = usdOf(fd.get("usd"));
-  const dayUsd = usdOf(fd.get("dayUsd"));
-  if (usd === null || dayUsd === null) return { ok: false, error: "Enter amounts in dollars (empty = no cap of their own)." };
-  if (usd > 0 && dayUsd > usd) return { ok: false, error: "The daily cap cannot be more than the monthly one." };
+  if (!target) throw new UserError("User not found.");
+  if (target.isOwner) throw new UserError("The owner always has the assistant.");
+  if (usd > 0 && dayUsd > usd) throw new UserError("The daily cap cannot be more than the monthly one.", "invalid", { dayUsd: "More than the monthly cap." });
   await saveAiAccess(userId, { enabled, monthlyUsd: usd, dailyUsd: dayUsd });
   return done();
-}
+}, "save their access");

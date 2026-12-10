@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { Cog, Factory, MapPin, Pencil, Plus, Users, X } from "lucide-react";
 import { Modal, ModalSection } from "@/components/Modal";
 import { useConfirm } from "@/components/dialogs";
 import { PageHead } from "@/components/ui";
-import { Button, EmptyState, Field, Input, Kpi, KpiStrip, Note, Select } from "@/components/primitives";
+import { ActionNote, useAction } from "@/components/FormAction";
+import { Button, EmptyState, Field, Input, Kpi, KpiStrip, Select } from "@/components/primitives";
 import { IconTag } from "@/components/Badge";
 import { SHOP_LABEL, SHOP_LINES } from "@/lib/domain/lines";
 import {
@@ -20,20 +21,6 @@ import {
 // machines in it. A place, a centre or a machine opens in a popup to be
 // edited or deactivated; a machine's popup also keeps its standing crew.
 
-type Result = { ok: boolean; error?: string };
-
-function useAction() {
-  const [pending, startTransition] = useTransition();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  function run(fn: (fd: FormData) => Promise<Result>, fd: FormData, okText: string, after?: () => void) {
-    startTransition(async () => {
-      const res = await fn(fd);
-      setMsg(res.ok ? { ok: true, text: okText } : { ok: false, text: res.error ?? "Failed." });
-      if (res.ok) after?.();
-    });
-  }
-  return { pending, msg, run };
-}
 
 function LineChecks({ value, disabled }: { value: string; disabled?: boolean }) {
   const on = new Set(parsePlantLines(value));
@@ -81,7 +68,7 @@ function SiteForm({ site, onClose }: { site: SiteDTO | null; onClose: () => void
           />
         </div>
       )}
-      <Note msg={state.msg} />
+      <ActionNote msg={state.msg} />
       <form
         className="space-y-3"
         onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); if (site) fd.set("id", String(site.id)); save.run(saveSite, fd, "Saved.", onClose); }}
@@ -92,7 +79,7 @@ function SiteForm({ site, onClose }: { site: SiteDTO | null; onClose: () => void
           <Field layout="block" label="Order"><Input name="sortOrder" inputMode="numeric" defaultValue={site?.sortOrder ?? 0} className="ltr tabnum" /></Field>
         </div>
         <div className="modal-actions">
-          <Note msg={save.msg} />
+          <ActionNote msg={save.msg} />
           <button type="button" className="btn btn-sm btn-ghost" onClick={onClose} disabled={save.pending}>Close</button>
           <button type="submit" className="btn btn-primary btn-sm" disabled={save.pending}>{save.pending ? "Saving…" : site ? "Save" : "Add"}</button>
         </div>
@@ -122,7 +109,7 @@ function CenterForm({ center, sites, defaultSiteId, onClose }: { center: WorkCen
           />
         </div>
       )}
-      <Note msg={state.msg} />
+      <ActionNote msg={state.msg} />
       <form
         className="space-y-3"
         onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); if (center) fd.set("id", String(center.id)); save.run(saveWorkCenter, fd, "Saved.", onClose); }}
@@ -158,7 +145,7 @@ function CenterForm({ center, sites, defaultSiteId, onClose }: { center: WorkCen
           <LineChecks value={center?.productLines ?? "TR,LV"} disabled={save.pending} />
         </ModalSection>
         <div className="modal-actions">
-          <Note msg={save.msg} />
+          <ActionNote msg={save.msg} />
           <button type="button" className="btn btn-sm btn-ghost" onClick={onClose} disabled={save.pending}>Close</button>
           <button type="submit" className="btn btn-primary btn-sm" disabled={save.pending}>{save.pending ? "Saving…" : center ? "Save" : "Add"}</button>
         </div>
@@ -208,7 +195,7 @@ function CrewEditor({ machine, workers }: { machine: MachineDTO; workers: CrewCa
         </Select>
       </div>
       <div className="modal-actions mt-2">
-        <Note msg={save.msg} />
+        <ActionNote msg={save.msg} />
         <button
           type="button" className="btn btn-primary btn-sm" disabled={save.pending || !changed}
           onClick={() => { const fd = new FormData(); fd.set("machineId", String(machine.id)); fd.set("crew", JSON.stringify(crew.map((c) => ({ workerId: c.workerId, main: c.main })))); save.run(saveMachineCrew, fd, "Crew saved."); }}
@@ -239,7 +226,7 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
           />
         </div>
       )}
-      <Note msg={state.msg} />
+      <ActionNote msg={state.msg} />
       <form
         className="space-y-3"
         onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); if (machine) fd.set("id", String(machine.id)); save.run(saveMachine, fd, "Saved.", machine ? undefined : onClose); }}
@@ -273,7 +260,7 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
           <div className="mt-3"><Field layout="block" label="Note (optional)"><Input name="note" defaultValue={machine?.note ?? ""} /></Field></div>
         </ModalSection>
         <div className="modal-actions">
-          <Note msg={save.msg} />
+          <ActionNote msg={save.msg} />
           <button type="button" className="btn btn-sm btn-ghost" onClick={onClose} disabled={save.pending}>Close</button>
           <button type="submit" className="btn btn-primary btn-sm" disabled={save.pending}>{save.pending ? "Saving…" : machine ? "Save" : "Add"}</button>
         </div>

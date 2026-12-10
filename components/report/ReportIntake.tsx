@@ -284,13 +284,14 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
       const res = await recordIntake({
         log: log.map(draftOf), att: att.map(draftOf),
         files: answer.files.map((f) => ({ sha256: f.sha256, seal: f.seal, name: f.name, size: f.size })),
-      }).catch(() => ({ ok: false as const, error: "The Confirm did not reach the server (connection or time-out). Nothing you reviewed is lost: press Confirm again.", flags: undefined }));
+      }).catch(() => ({ ok: false as const, error: "The Confirm did not reach the server (connection or time-out). Nothing you reviewed is lost: press Confirm again." }));
       if (!res.ok) {
-        if (res.flags) setFlags(new Map([...flagsByKey(lk, res.flags.log), ...flagsByKey(ak, res.flags.att)]));
+        // a Confirm refused for its flagged rows says which (ADR 0035's detail): the review marks them
+        if ("detail" in res) setFlags(new Map([...flagsByKey(lk, res.detail.log), ...flagsByKey(ak, res.detail.att)]));
         setMsg({ ok: false, text: res.error });
         return;
       }
-      setMsg({ ok: true, text: `Recorded ${res.log} production and ${res.att} attendance row${res.att === 1 ? "" : "s"}${res.replaced ? ` (${res.replaced} earlier attendance row${res.replaced === 1 ? "" : "s"} replaced, kept voided on the Log)` : ""}. The report is updated.` });
+      setMsg({ ok: true, text: `Recorded ${res.data.log} production and ${res.data.att} attendance row${res.data.att === 1 ? "" : "s"}${res.data.replaced ? ` (${res.data.replaced} earlier attendance row${res.data.replaced === 1 ? "" : "s"} replaced, kept voided on the Log)` : ""}. The report is updated.` });
       setAnswer(null); setLog([]); setAtt([]); setPicked([]); setPapersTick((n) => n + 1);
       router.refresh();
     });

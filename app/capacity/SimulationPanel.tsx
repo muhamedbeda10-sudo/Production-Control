@@ -91,8 +91,8 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
   function run() {
     start(async () => {
       try {
-        const r = await readSimulation(toInput(form));
-        if (r.ok) { setSim(r.sim); setSaved(null); setMsg(null); } else setMsg({ ok: false, text: r.error });
+        const r = await readSimulation({ sim: toInput(form) });
+        if (r.ok) { setSim(r.data); setSaved(null); setMsg(null); } else setMsg({ ok: false, text: r.error });
       } catch {
         setMsg({ ok: false, text: "Could not reach the server — try again." });
       }
@@ -101,8 +101,8 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
   function open(s: ScenarioRow) {
     start(async () => {
       try {
-        const r = await readScenario(s.id);
-        if (r.ok) { setSim(r.sim); setSaved(s); setMsg(null); } else setMsg({ ok: false, text: r.error });
+        const r = await readScenario({ id: s.id });
+        if (r.ok) { setSim(r.data); setSaved(s); setMsg(null); } else setMsg({ ok: false, text: r.error });
       } catch {
         setMsg({ ok: false, text: "Could not reach the server — try again." });
       }
@@ -110,11 +110,11 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
   }
   function save() {
     // the inputs of the result on screen, not the form as it may have been edited since
-    if (sim) write.run(() => saveScenario(name, sim.input), `Saved "${name.trim()}".`, () => setName(""));
+    if (sim) write.run(() => saveScenario({ name, sim: sim.input }), `Saved "${name.trim()}".`, () => setName(""));
   }
   async function remove(s: ScenarioRow) {
     if (await confirm({ title: "Delete this simulation?", body: `"${s.name}" goes for good. No order or plan changes.`, confirmLabel: "Delete", danger: true }))
-      write.run(() => deleteScenario(s.id), null);
+      write.run(() => deleteScenario({ id: s.id }), null);
   }
 
   return (

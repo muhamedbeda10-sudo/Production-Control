@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { Meter } from "@/components/Meter";
 import { SAVE_UNCONFIRMED } from "@/components/ui";
+import type { Result } from "@/lib/domain/result";
 import { LINE_LABEL, SHOP_LABEL, isProductLine } from "@/lib/domain/lines";
 import { loadTone, type LabourBasis, type ResourceLoad } from "@/lib/domain/capacity";
 import { formatFigure, formatPercent } from "@/lib/domain/format";
@@ -18,11 +19,11 @@ export type Msg = { ok: boolean; text: string } | null;
  *  The action's revalidatePath brings the page's new figures. */
 export function useCapWrite(setMsg: (m: Msg) => void) {
   const [pending, start] = useTransition();
-  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okText: string | null = "Saved.", done?: () => void) =>
+  const run = (fn: () => Promise<Result<unknown>>, okText: string | null = "Saved.", done?: () => void) =>
     start(async () => {
       try {
         const r = await fn();
-        if (!r.ok) setMsg({ ok: false, text: r.error ?? "Failed." });
+        if (!r.ok) setMsg({ ok: false, text: r.error });
         else { setMsg(okText ? { ok: true, text: okText } : null); done?.(); }
       } catch {
         setMsg({ ok: false, text: SAVE_UNCONFIRMED });

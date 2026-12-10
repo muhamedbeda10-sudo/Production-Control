@@ -5,7 +5,7 @@ import { TableFrame } from "@/components/DataTable";
 import { useRef, useState, useTransition } from "react";
 import { CalendarPlus, Sparkles } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
-import { confirmOrder, confirmPlanUpload, findPlanColumns, orderForm, reviewOrder, reviewPlanUpload, type AnyTypedOrder, type PlanColumnsResult, type PlanKind } from "@/app/tracker/planUploadActions";
+import { confirmOrder, confirmPlanUpload, findPlanColumns, orderForm, reviewOrder, reviewPlanUpload, type AnyTypedOrder, type PlanIssues, type PlanKind } from "@/app/tracker/planUploadActions";
 import type { TypedOrder } from "@/lib/tracking/planUpload";
 import type { TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
 import type { PlanReview } from "@/lib/server/tracking";
@@ -44,7 +44,9 @@ function Section({ title, count, note, children }: { title: string; count: numbe
   );
 }
 
-type ColumnsFound = Extract<PlanColumnsResult, { ok: true }>;
+type ColumnsFound = Extract<Awaited<ReturnType<typeof findPlanColumns>>, { ok: true }>["data"];
+/** A refusal's issues (and its layout flag) when it carries them. */
+const issuesOf = (r: { ok: false } & ({ detail: PlanIssues } | object)): Partial<PlanIssues> => ("detail" in r ? r.detail : {});
 /** A blank cell: a dash on screen, "none" to a screen reader. */
 const None = () => <><span aria-hidden>—</span><span className="sr-only">none</span></>;
 /** The columns the AI found in a file whose layout changed (#248): checked by the server, shown before they are used. */
@@ -238,14 +240,15 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
     reset();
     setMode(m);
     setPlan(p);
-    if (m === "order" && !monthsOf[p]) start(async () => { const f = await orderForm(p, null); if (f) setMonths(f.months, p); });
+    if (m === "order" && !monthsOf[p]) start(async () => { const f = await orderForm({ plan: p, mo: null }); if (f.ok) setMonths(f.data.months, p); });
   };
 
   function find(month?: string) {
     setError(null);
     start(async () => {
-      const f = await orderForm(plan, mo, month);
-      if (!f) { setError({ text: "The plan list is not loaded yet, or changing it is not among your rights." }); return; }
+      const r = await orderForm({ plan, mo, month });
+      if (!r.ok) { setError({ text: r.error }); return; }
+      const f = r.data;
       setMonths(f.months);
       setFound(!!f.order);
       setSplit(f.orderMonths);
@@ -257,32 +260,32 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
     setError(null);
     start(async () => {
       const r = await check();
-      if (r.ok) setReview(r.review);
-      else setError({ text: r.error, issues: r.issues, layout: r.layout });
+      if (r.ok) setReview(r.data);
+      else setError({ text: r.error, ...issuesOf(r) });
     });
   }
   /** The file was refused for its layout: the AI is asked which column holds each field. */
   function askAi() {
     start(async () => {
       const r = await findPlanColumns(form());
-      if (r.ok) { setAiCols(r); setError(null); }
-      else setError({ text: r.error, issues: r.issues, layout: true }); // the file is still refused: the AI may be asked again
+      if (r.ok) { setAiCols(r.data); setError(null); }
+      else setError({ text: r.error, issues: issuesOf(r).issues, layout: true }); // the file is still refused: the AI may be asked again
     });
   }
   function confirm() {
     if (!review) return;
     setError(null);
     start(async () => {
-      const r = mode === "file" ? await confirmPlanUpload(form({ at: String(review.at) })) : await confirmOrder(typed(), review.at);
+      const r = mode === "file" ? await confirmPlanUpload(form({ at: String(review.at) })) : await confirmOrder({ typed: typed(), at: review.at });
       if (!r.ok) {
-        setError({ text: r.error });
+        setError({ text: r.error, ...issuesOf(r) });
         // the list moved under the review: show it against the list as it is now
-        if (r.stale) { const again = await check(); setReview(again.ok ? again.review : null); }
+        if (r.code === "stale") { const again = await check(); setReview(again.ok ? again.data : null); }
         return;
       }
       setReview(null);
       setMonthsOf((was) => ({ ...was, [plan]: undefined })); // a new month may be in the list now
-      setDone(`${review.month}: ${r.added} new order${r.added === 1 ? "" : "s"}, ${r.changed} order${r.changed === 1 ? "" : "s"} changed — the Plan Tracker and the Dashboard count them now.`);
+      setDone(`${review.month}: ${r.data.added} new order${r.data.added === 1 ? "" : "s"}, ${r.data.changed} order${r.data.changed === 1 ? "" : "s"} changed — the Plan Tracker and the Dashboard count them now.`);
     });
   }
 

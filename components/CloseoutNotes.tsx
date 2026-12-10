@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { Check, Trash2, X } from "lucide-react";
 import { useConfirm } from "@/components/DataTable";
-import { useAction } from "@/components/CloseoutAction";
+import { useAction } from "@/components/FormAction";
 import { formatDateTime } from "@/lib/domain/format";
 import type { CloseoutEntryView, CloseoutNoteView } from "@/lib/domain/closeout";
 import { addCloseoutNote, deleteCloseoutNote, updateCloseoutNote } from "@/app/closeout/actions";

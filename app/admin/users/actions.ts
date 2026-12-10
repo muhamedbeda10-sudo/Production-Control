@@ -2,144 +2,84 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { hashPassword, requireOwner } from "@/lib/server/auth";
+import { hashPassword } from "@/lib/server/auth";
+import { action } from "@/lib/server/action";
+import { UserError } from "@/lib/server/errors";
 import { saveAiAccess } from "@/lib/server/ai/access";
 import { serializePerms } from "@/lib/domain/permissions";
 import { NEW_ACCOUNT_HIDDEN_TABS, hiddenFromTicked } from "@/lib/domain/tabs";
+import {
+  createUserSchema, deleteUserSchema, resetUserPasswordSchema, setUserActiveSchema, updateUserPermsSchema, type UserAccessInput,
+} from "@/lib/schemas/users";
 
-export interface UserActionResult {
-  ok: boolean;
-  error?: string;
-}
+// Admin → Users & Permissions: the owner's alone (ADR 0035: every action built by action(), the owner's gate).
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_PASSWORD = 8;
-
-/** The AI assistant's tick and monthly allowance from the form — undefined
- *  for a form without that section. */
-function aiFromForm(formData: FormData): { enabled: boolean; monthlyUsd: number } | undefined | "bad" {
-  if (formData.get("aiForm") !== "1") return undefined;
-  const raw = String(formData.get("aiUsd") ?? "").trim();
-  const usd = raw === "" ? 0 : Number(raw);
-  if (!Number.isFinite(usd) || usd < 0 || usd > 100_000) return "bad";
-  return { enabled: formData.get("aiEnabled") === "on", monthlyUsd: Math.round(usd * 100) / 100 };
+/** The AI assistant's tick and monthly allowance from the form — undefined for a form without that section. */
+function aiOf(input: UserAccessInput): { enabled: boolean; monthlyUsd: number } | undefined {
+  if (input.aiForm !== "1") return undefined;
+  const usd = input.aiUsd === "" ? 0 : Number(input.aiUsd);
+  if (!Number.isFinite(usd) || usd < 0 || usd > 100_000) throw new UserError("Enter the AI monthly limit in dollars (empty = none).", "invalid", { aiUsd: "Dollars, from 0 (empty = none)." });
+  return { enabled: input.aiEnabled, monthlyUsd: Math.round(usd * 100) / 100 };
 }
 
 async function saveAi(userId: number, ai: { enabled: boolean; monthlyUsd: number } | undefined): Promise<void> {
-  if (!ai) return;
-  await saveAiAccess(userId, ai);
+  if (ai) await saveAiAccess(userId, ai);
 }
 
-/** The keys ticked on the form. */
-function permsFromForm(formData: FormData): string {
-  return serializePerms(formData.getAll("perms").map(String));
+/** The screens left UNticked are the hidden ones. A form without the screens section leaves them as they were (undefined). */
+const hiddenScreensOf = (input: UserAccessInput) => (input.tabsForm === "1" ? hiddenFromTicked(input.tabs) : undefined);
+
+async function userOf(id: number) {
+  const target = await prisma.user.findUnique({ where: { id } });
+  if (!target) throw new UserError("User not found.");
+  return target;
 }
 
-/** The screens left UNticked are the hidden ones. A form without the
- *  screens section leaves them as they were (undefined). */
-function hiddenTabsFromForm(formData: FormData): string | undefined {
-  if (formData.get("tabsForm") !== "1") return undefined;
-  return hiddenFromTicked(formData.getAll("tabs").map(String));
-}
-
-export async function createUser(formData: FormData): Promise<UserActionResult> {
-  const guard = await requireOwner();
-  if (guard.error) return { ok: false, error: guard.error };
-
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const name = String(formData.get("name") ?? "").trim();
-  const password = String(formData.get("password") ?? "");
-  const isAdmin = formData.get("isAdmin") === "on";
-
-  if (!EMAIL_RE.test(email)) return { ok: false, error: "Enter a valid email." };
-  if (!name) return { ok: false, error: "Enter the person's name." };
-  if (password.length < MIN_PASSWORD) return { ok: false, error: `Password must be at least ${MIN_PASSWORD} characters.` };
-  if (await prisma.user.findUnique({ where: { email } })) return { ok: false, error: "An account with this email already exists." };
-  const ai = aiFromForm(formData);
-  if (ai === "bad") return { ok: false, error: "Enter the AI monthly limit in dollars (empty = none)." };
-
+export const createUser = action(createUserSchema, "owner", async (input) => {
+  const { email, name, password, isAdmin } = input;
+  if (await prisma.user.findUnique({ where: { email } })) throw new UserError("An account with this email already exists.", "conflict", { email: "Already taken." });
+  const ai = aiOf(input);
   const created = await prisma.user.create({
-    data: { email, name, passwordHash: await hashPassword(password), isAdmin, perms: permsFromForm(formData), hiddenTabs: hiddenTabsFromForm(formData) ?? NEW_ACCOUNT_HIDDEN_TABS() },
+    data: { email, name, passwordHash: await hashPassword(password), isAdmin, perms: serializePerms(input.perms), hiddenTabs: hiddenScreensOf(input) ?? NEW_ACCOUNT_HIDDEN_TABS() },
   });
   await saveAi(created.id, ai);
   revalidatePath("/admin/users");
-  return { ok: true };
-}
+}, "create the account");
 
-export async function updateUserPerms(formData: FormData): Promise<UserActionResult> {
-  const guard = await requireOwner();
-  if (guard.error) return { ok: false, error: guard.error };
-
-  const id = Number(formData.get("id"));
-  if (!Number.isInteger(id)) return { ok: false, error: "Invalid user." };
-  const target = await prisma.user.findUnique({ where: { id } });
-  if (!target) return { ok: false, error: "User not found." };
-
+export const updateUserPerms = action(updateUserPermsSchema, "owner", async (input) => {
+  const target = await userOf(input.id);
   // the owner's own account keeps its standing; only its subscriptions change
-  const isAdmin = target.isOwner ? target.isAdmin : formData.get("isAdmin") === "on";
+  const isAdmin = target.isOwner ? target.isAdmin : input.isAdmin;
   // the owner always has the assistant — nothing of theirs to save there
-  const ai = target.isOwner ? undefined : aiFromForm(formData);
-  if (ai === "bad") return { ok: false, error: "Enter the AI monthly limit in dollars (empty = none)." };
-
-  await prisma.user.update({ where: { id }, data: { isAdmin, perms: permsFromForm(formData), hiddenTabs: hiddenTabsFromForm(formData) } });
-  await saveAi(id, ai);
+  const ai = target.isOwner ? undefined : aiOf(input);
+  await prisma.user.update({ where: { id: target.id }, data: { isAdmin, perms: serializePerms(input.perms), hiddenTabs: hiddenScreensOf(input) } });
+  await saveAi(target.id, ai);
   revalidatePath("/admin/users");
   revalidatePath("/admin/ai");
-  return { ok: true };
-}
+}, "save the permissions");
 
-export async function setUserActive(formData: FormData): Promise<UserActionResult> {
-  const guard = await requireOwner();
-  if (guard.error) return { ok: false, error: guard.error };
-
-  const id = Number(formData.get("id"));
-  const active = String(formData.get("active")) === "true";
-  if (!Number.isInteger(id)) return { ok: false, error: "Invalid user." };
-  const target = await prisma.user.findUnique({ where: { id } });
-  if (!target) return { ok: false, error: "User not found." };
-  if (target.id === guard.user!.id || target.isOwner) return { ok: false, error: "The owner's account cannot be deactivated." };
-
+export const setUserActive = action(setUserActiveSchema, "owner", async ({ id, active }, { user }) => {
+  const target = await userOf(id);
+  if (target.id === user.id || target.isOwner) throw new UserError("The owner's account cannot be deactivated.", "forbidden");
   await prisma.user.update({ where: { id }, data: { active } });
   if (!active) await prisma.session.deleteMany({ where: { userId: id } }); // kick them out now
   revalidatePath("/admin/users");
-  return { ok: true };
-}
+}, "change the account");
 
-export async function deleteUser(formData: FormData): Promise<UserActionResult> {
-  const guard = await requireOwner();
-  if (guard.error) return { ok: false, error: guard.error };
-
-  const id = Number(formData.get("id"));
-  if (!Number.isInteger(id)) return { ok: false, error: "Invalid user." };
-  const target = await prisma.user.findUnique({ where: { id } });
-  if (!target) return { ok: false, error: "User not found." };
-  if (target.id === guard.user!.id || target.isOwner) return { ok: false, error: "The owner's account cannot be deleted." };
-
+export const deleteUser = action(deleteUserSchema, "owner", async ({ id }, { user }) => {
+  const target = await userOf(id);
+  if (target.id === user.id || target.isOwner) throw new UserError("The owner's account cannot be deleted.", "forbidden");
   // The assistant's log of what it did for them would go with the account (cascade) — that history keeps its
   // person, so the account is deactivated instead. Mirrors deleteWorker / deleteMachine.
   const onAi = await prisma.aiAction.count({ where: { userId: id } });
-  if (onAi > 0) {
-    return { ok: false, error: `They are on ${onAi} assistant change(s) — deactivate the account instead of deleting it, so that history keeps its person.` };
-  }
-
+  if (onAi > 0) throw new UserError(`They are on ${onAi} assistant change(s) — deactivate the account instead of deleting it, so that history keeps its person.`);
   await prisma.user.delete({ where: { id } }); // sessions and settings go with it (cascade)
   revalidatePath("/admin/users");
-  return { ok: true };
-}
+}, "delete the account");
 
-export async function resetUserPassword(formData: FormData): Promise<UserActionResult> {
-  const guard = await requireOwner();
-  if (guard.error) return { ok: false, error: guard.error };
-
-  const id = Number(formData.get("id"));
-  const password = String(formData.get("password") ?? "");
-  if (!Number.isInteger(id)) return { ok: false, error: "Invalid user." };
-  if (password.length < MIN_PASSWORD) return { ok: false, error: `Password must be at least ${MIN_PASSWORD} characters.` };
-  const target = await prisma.user.findUnique({ where: { id } });
-  if (!target) return { ok: false, error: "User not found." };
-
+export const resetUserPassword = action(resetUserPasswordSchema, "owner", async ({ id, password }) => {
+  await userOf(id);
   await prisma.user.update({ where: { id }, data: { passwordHash: await hashPassword(password) } });
   await prisma.session.deleteMany({ where: { userId: id } }); // old sessions die with the old password
   revalidatePath("/admin/users");
-  return { ok: true };
-}
+}, "change the password");

@@ -1,15 +1,3 @@
 {
-  "hand-written": {
-    "app/admin/ai/actions.ts": 6,
-    "app/admin/plant/actions.ts": 9,
-    "app/admin/users/actions.ts": 5,
-    "app/admin/workers/actions.ts": 6,
-    "app/capacity/actions.ts": 10,
-    "app/closeout/actions.ts": 10,
-    "app/orders/importActions.ts": 2,
-    "app/report/intakeActions.ts": 1,
-    "app/shifts/downtimeActions.ts": 3,
-    "app/shifts/historyActions.ts": 2,
-    "app/tracker/planUploadActions.ts": 6
-  }
+  "hand-written": {}
 }

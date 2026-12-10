@@ -9,6 +9,6 @@ import { restoreSchema } from "@/lib/schemas/history";
  *  (lib/server/auditRestore.ts checks it, and that the row may come back). Answers what came back. */
 export const restoreFromHistory = action(restoreSchema, "signedIn", async ({ auditId }) => {
   const r = await restoreDeleted(auditId);
-  if (!r.ok) throw new UserError(r.error);
+  if (!r.ok) throw new UserError(r.error, r.forbidden ? "forbidden" : "invalid");
   return r.what;
 }, "put the row back");

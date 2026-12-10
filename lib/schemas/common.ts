@@ -21,7 +21,16 @@ export const text = (max: number, message?: string) =>
 export const formText = (max: number, message?: string) => z.preprocess((v) => (v == null ? "" : v), text(max, message));
 
 /** Whatever was sent, as text (absent: ""), untrimmed: the reader that takes it judges it. */
-export const anyText = z.unknown().transform((v) => String(v ?? ""));
+export const anyText = z.preprocess((v) => String(v ?? ""), z.string());
 
 /** A file picked in a form. */
 export const file = (message: string) => z.instanceof(File, { error: message });
+
+/** A form's field sent more than once (ticked boxes, `getAll`): every value as text (none: an empty list). */
+export const formList = z.preprocess((v) => (v == null ? [] : (Array.isArray(v) ? v : [v]).map(String)), z.array(z.string()));
+
+/** A form's tick or switch: on when its (first) value is one of `yes` ("on" by default). */
+export const formTick = (...yes: string[]) => z.preprocess((v) => (yes.length ? yes : ["on"]).includes(String((Array.isArray(v) ? v[0] : v) ?? "")), z.boolean());
+
+/** A form's field read as its first value when it is sent twice (a ticked box before its hidden default). */
+export const formFirst = <T extends z.ZodType>(inner: T) => z.preprocess((v) => (Array.isArray(v) ? v[0] : v), inner);
