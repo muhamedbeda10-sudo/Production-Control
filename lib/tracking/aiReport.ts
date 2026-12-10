@@ -51,8 +51,8 @@ export function withoutAttendance(rows: Grid): Grid {
 /** Whether the reader sees a line's Plan Tracker (all lines when not given). */
 export type SeesLine = (line: ProductLine) => boolean;
 
-/** The line whose Plan Tracker shows each plan of the Dashboard (the meter boxes under LV until #252). */
-const PLAN_LINE = { TX: "TR", LV: "LV", MB: "LV" } as const satisfies Record<(typeof PLANS)[number], ProductLine>;
+/** The line whose Plan Tracker shows each plan of the Dashboard (ADR 0026: three lines). */
+const PLAN_LINE = { TX: "TR", LV: "LV", MB: "MB" } as const satisfies Record<(typeof PLANS)[number], ProductLine>;
 
 /** A row's kind (its first cell), banded rows (lower case) read as their kind. */
 const kind = (r: readonly Cell[]) => String(r[0] ?? "").toUpperCase();

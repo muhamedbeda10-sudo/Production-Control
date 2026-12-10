@@ -11,6 +11,11 @@ One of the three product lines: transformers (**TR**), the LV panels USS and PSS
 _Avoid_: TX in prose (the code's name for TR), product family
 _Arabic_: الخط
 
+**Shop**:
+One of the plant's two floors: the transformers' shop and the box shop, which makes the **LV** panels and the **MB** meter boxes on one punching, bending and painting floor. Attendance, capacity and machines are kept per shop; the box shop is written LV.
+_Avoid_: line (for the shop), department
+_Arabic_: الورشة
+
 **Meter box (MB)**:
 The **MB** line's product, tracked part by part (Body, Bottom, doors, Glass, Aluminum).
 _Avoid_: SMB / DMB in prose (they are its models)
@@ -191,6 +196,10 @@ _Arabic_: نسبة الاستغلال
 **Split piece**:
 One drawn part cut as two smaller pieces to be welded back, as the operator sometimes does to fit a sheet. Only cut when the drawing or library has the two pieces.
 _Arabic_: قطعة مقسومة
+
+**Feature flag**:
+A part of the app the owner turns on for himself, for chosen accounts or for everyone, on Admin → Feature flags, with no deploy (ADR 0031). A **rollout** flag has a day it must be gone by; a **switch** stays (AI reads files).
+_Avoid_: toggle, setting (a Settings value is a figure the plant keeps), env switch
 
 ## Planning
 

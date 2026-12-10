@@ -25,7 +25,7 @@ describe("appNav: the approved map (spec #103)", () => {
     expect(views("Closing")).toEqual(["Waiting", "Closed"]);
     expect(views("Plant")).toEqual(["Machines", "Workers"]);
     expect(views("Planning library")).toEqual(["Library", "Database"]);
-    expect(views("Users")).toEqual(["Accounts", "AI assistant"]);
+    expect(views("Users")).toEqual(["Accounts", "AI assistant", "Feature flags"]);
     expect(views("Shifts")).toEqual(["Attendance", "Machine stops"]);
     expect(views("Plans")).toEqual([]);
   });

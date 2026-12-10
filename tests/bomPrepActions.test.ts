@@ -16,10 +16,12 @@ const h = vi.hoisted(() => {
     },
     guard: fn(),
     me: fn(),
+    engine: fn(),
   };
 });
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
+vi.mock("@/lib/server/tracking", () => ({ engineTracker: h.engine }));
 vi.mock("@/lib/server/auth", () => ({ requirePerm: h.guard, getCurrentUser: h.me, hasPerm: (u: { perms: string[] }, key: string) => u.perms.includes(key) }));
 
 import { bomPrepHistoryAction, setBomPrepAction } from "@/app/tracker/prepActions";
@@ -33,6 +35,8 @@ beforeEach(() => {
   h.guard.mockResolvedValue({ user: { id: 1, name: "Sara" } });
   h.me.mockResolvedValue({ id: 1, name: "Sara", perms: ["tracker.prep"] });
   h.prisma.$queryRaw.mockResolvedValue([{ n: 1 }]);
+  // the box lines' orders: a panel order and a meter box order on B-1, a meter box order on B-2
+  h.engine.mockResolvedValue({ tr: [], lv: [{ bom: "B-1", family: "" }, { bom: "b-1 ", family: "MB" }, { bom: "B-2", family: "MB" }] });
   h.tx.bomPrepEvent.findFirst.mockResolvedValue(null);
   h.tx.bomPrepEvent.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => row({ ...data, id: 8 }));
 });
@@ -59,9 +63,22 @@ describe("setBomPrepAction", () => {
 
   it("refuses a BOM the line has no order on", async () => {
     h.prisma.$queryRaw.mockResolvedValue([]);
-    const r = await setBomPrepAction({ line: "LV", bom: "B-1", state: "drawing", dateISO: TODAY });
+    const r = await setBomPrepAction({ line: "TR", bom: "B-1", state: "drawing", dateISO: TODAY });
     expect(r.ok).toBe(false);
     expect(h.tx.bomPrepEvent.create).not.toHaveBeenCalled();
+  });
+
+  it("keeps the box lines apart though they share a store: each marks its own plan's BOMs only (ADR 0026)", async () => {
+    // B-2 is on a meter box order only: the panels' key cannot mark it, the meter boxes' can
+    expect((await setBomPrepAction({ line: "LV", bom: "B-2", state: "drawing", dateISO: TODAY })).ok).toBe(false);
+    expect(h.tx.bomPrepEvent.create).not.toHaveBeenCalled();
+    expect((await setBomPrepAction({ line: "MB", bom: "b-2", state: "drawing", dateISO: TODAY })).ok).toBe(true);
+    expect(h.guard).toHaveBeenLastCalledWith("mb.prep");
+    // stored under the box lines' shared store
+    expect(h.tx.bomPrepEvent.create.mock.calls[0][0].data).toMatchObject({ line: "LV", bom: "B-2" });
+    // no engine run: no box order to mark
+    h.engine.mockResolvedValue(null);
+    expect((await setBomPrepAction({ line: "LV", bom: "B-1", state: "drawing", dateISO: TODAY })).ok).toBe(false);
   });
 
   it("refuses the same mark again, a day after today and a bad state", async () => {

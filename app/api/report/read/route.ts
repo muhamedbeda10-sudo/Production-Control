@@ -86,7 +86,7 @@ export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return fail(401, "You are not logged in: refresh the page.");
   if (!mayRecordPapers(user)) return fail(403, "Recording papers on the production report is not among your rights.");
-  if (!aiImportsOn()) return fail(403, AI_IMPORTS_OFF);
+  if (!(await aiImportsOn(user))) return fail(403, AI_IMPORTS_OFF);
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "The files are too large: send fewer at once.");
 
   let files: FileIn[];

@@ -3,6 +3,8 @@
 // records on. Pure: the workers list, the shift log and the KPIs all read
 // these.
 
+import { SHOP_LABEL } from "./lines";
+
 /** The departments a worker can be credited in — the dropdowns' source. The
  *  shift log counts a worker on the days of each of his departments that keeps
  *  a shift record (lib/domain/shifts.ts isRosterDept); LeakTest and Quality
@@ -11,10 +13,11 @@
 export const WORKER_DEPTS = ["Cut", "Welding", "ShotBlast", "LeakTest", "Painting", "Punching", "Bending", "WeldingLV", "PaintingLV"] as const; // WeldingLV keeps no shift record: the panels' welding left the app
 export type WorkerDept = (typeof WORKER_DEPTS)[number];
 
-/** The two parts of the workers list: the transformer line and the LV panels line. */
+/** The two parts of the workers list: the plant's two shops — the transformers' and the box shop, whose people make
+ *  the LV panels and the meter boxes alike (ADR 0026). */
 export const WORKER_GROUPS = [
-  { key: "TR", label: "Transformers" },
-  { key: "LV", label: "LV panels" },
+  { key: "TR", label: SHOP_LABEL.TR },
+  { key: "LV", label: SHOP_LABEL.LV },
 ] as const;
 export type WorkerGroup = (typeof WORKER_GROUPS)[number]["key"];
 
