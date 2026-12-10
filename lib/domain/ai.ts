@@ -284,14 +284,29 @@ export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
 export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   closeout: ["CloseoutEntry", "CloseoutNote"],
   material: ["MaterialUsage"],
-  // the machine stops are recorded there, and the cockpit's stored trend is read off them and the shift log
-  shifts: ["ShiftEntry", "DeptDayHours", "MachineDowntime", "KpiSnapshot"],
+  // the machine stops are recorded there, and the cockpit's stored trend is read off them and the shift log; the
+  // attendance (TrackRow, tab att) since 09-12
+  shifts: ["ShiftEntry", "DeptDayHours", "MachineDowntime", "KpiSnapshot", "TrackRow"],
+  // TrackRow holds every recorded input in one table (the Log, the attendance, the TX plans, the MTR): it is closed
+  // to SQL whole as soon as one screen whose data is in it is hidden — get_production_report and get_orders read
+  // what the person's screens show instead
+  log: ["TrackRow", "TrackRecording"],
+  tracker: ["TrackRow"],
+  "tracker.lv": ["TrackRow"],
+  "report.production": ["TrackRow"],
+  cutplan: ["CutPlan", "CutPlanLine", "CutPlanRecord"],
+  capacity: ["CapItem", "CapStep", "CapLabour", "CapScenario"],
 };
 
 /** The tables behind a right of its own that is more than a write: someone
  *  without the key is not read them by the assistant either, whatever screens
- *  they see. None today. */
-export const AI_PERM_TABLES: Readonly<Record<string, readonly string[]>> = {};
+ *  they see. */
+export const AI_PERM_TABLES: Readonly<Record<string, readonly string[]>> = {
+  // the nesting runs the planning work made (Planning is shown only with this key)
+  "planning.use": ["NestRun", "NestRunPart"],
+  // the old nesting sheet's uploads and what each changed (private to the login as well: AI_PRIVATE_TABLES)
+  "material.history": ["MaterialImport", "MaterialRevision"],
+};
 
 /** The tables closed to someone by the rights they do not hold. */
 export function blockedTablesForPerms(has: (key: string) => boolean): string[] {
@@ -300,7 +315,7 @@ export function blockedTablesForPerms(has: (key: string) => boolean): string[] {
 
 /** The tables closed to someone by the screens hidden from them. */
 export function blockedTablesFor(hidden: ReadonlySet<string>): string[] {
-  return [...hidden].flatMap((t) => AI_TAB_TABLES[t] ?? []);
+  return [...new Set([...hidden].flatMap((t) => AI_TAB_TABLES[t] ?? []))];
 }
 
 /** The first closed table a query names, or null. Table names are case

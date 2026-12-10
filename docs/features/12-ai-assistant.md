@@ -52,13 +52,13 @@ The question, the answer, the tokens, the cost (`costUsd`), how long it took and
 
 ## Reading the database
 
-**`ai_reader`** is made by the `0_init` migration: a login with a random 64-character password kept on the settings row (`AiSettings.dbPassword`), read-only by default, 15 s per statement, granted SELECT table by table.
+**`ai_reader`** is made by the `0_init` migration: a login with a random 64-character password kept on the settings row (`AiSettings.dbPassword`), read-only by default, 15 s per statement, granted SELECT table by table: a table a later migration adds is closed to it until that migration grants it by name (no default privilege since `20261210120000_ai_reader_explicit_grants`; `lib/domain/aiSchema.test.ts` fails on a table neither granted nor private).
 The private tables are never granted to it (`AI_PRIVATE_TABLES` in `lib/domain/ai.ts`): the sessions, login failures, preferences, the assistant's own records, the inbox and push devices, the audit log and the material sheet's uploads; of `User` it reads `id`, `name` and `active` alone.
-`lib/server/ai/reader.ts` keeps a second Prisma client logged in as `ai_reader` (one connection) and runs each query in its own transaction with `SET LOCAL statement_timeout`, so a query cannot lift the limit for the next one.
-`prepareSql` takes one SELECT (or WITH … SELECT) only, refuses semicolons, Unicode-escaped names and the functions that hold or change the session (`pg_sleep`, `set_config`, advisory locks, `dblink` …), and wraps it to at most 200 rows (`AI_ROW_LIMIT`).
+`lib/server/ai/reader.ts` keeps a second Prisma client logged in as `ai_reader` (four connections; a query that waits ten seconds for one is told the reader is busy) and runs each query in its own transaction with `SET LOCAL statement_timeout`, so a query cannot lift the limit for the next one.
+`prepareSql` takes one SELECT (or WITH … SELECT) only, refuses semicolons, Unicode-escaped names and the functions that hold or change the session (`pg_sleep`, `set_config`, advisory locks, `dblink` …), and wraps it to at most 200 rows (`AI_ROW_LIMIT`), each row its JSON cut by the database at 4,000 characters (`AI_ROW_CHARS`).
 The rows go back as `{columns, rowCount, rows}`, cut to 30,000 characters (`formatRows`), with a note when cut.
 
-**A screen hidden from the person closes its tables too** (`AI_TAB_TABLES`, `aiClosedTables` in `lib/server/aiClosedTables.ts`): Close-out, Material's usage and Shifts (with the machine stops).
+**A screen hidden from the person closes its tables too** (`AI_TAB_TABLES`, `aiClosedTables` in `lib/server/aiClosedTables.ts`): Close-out, Material's usage, Shifts (with the machine stops and, since attendance lives there, `TrackRow`), the Machine plan and Capacity. `TrackRow` holds every recorded input, so it is closed whole when any screen whose data is in it is hidden (Shifts, Log, either Plan Tracker, the Dashboard); `get_production_report` then leaves the attendance out for someone without Shifts, and `get_orders` reads only the Plan Tracker lines the person sees. A right closes its tables too (`AI_PERM_TABLES`): the nesting runs without `planning.use`, the material history without `material.history`.
 A query naming a closed table is refused before it runs (`blockedTableIn`), as is any query reaching the catalog, the planner's statistics or the XML and text-search functions that run a query given as text, while anything is closed.
 A dedicated tool on a hidden screen is not given to the person at all (`toolsFor`).
 

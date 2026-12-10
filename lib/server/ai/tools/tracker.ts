@@ -1,5 +1,6 @@
 import "server-only";
 import { orderHref } from "@/lib/domain/links";
+import { canSeePath } from "@/lib/domain/tabs";
 import { engineTracker } from "@/lib/server/tracking";
 import { ITEMS, isPaintExempt } from "@/lib/domain/constants";
 import { lvStepOf } from "@/lib/domain/lv";
@@ -55,7 +56,10 @@ export const getOrders: ReadTool<GetOrdersInput> = {
   },
   async run(i, ctx) {
     const want = (mo: string, bom: string) => (i.mos ? i.mos.includes(mo) : true) && (i.bom ? bom.toUpperCase() === i.bom : true);
-    if ((i.line ?? ctx.line ?? "TR") === "LV") {
+    const line = i.line ?? ctx.line ?? "TR";
+    // each line's Plan Tracker is a screen of its own (as get_tracker_summary)
+    if (!canSeePath(ctx.hidden, "/tracker", line)) return { ok: false, text: `The ${line === "LV" ? "LV panels'" : "transformers'"} Plan Tracker is not opened for this person.` };
+    if (line === "LV") {
       const rows = (await screenRows.lv()).filter((r) => want(r.mo, r.bom));
       if (rows.length === 0) return { ok: true, text: "No LV order matches." };
       return {

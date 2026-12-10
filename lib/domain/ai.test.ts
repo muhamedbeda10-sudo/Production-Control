@@ -265,6 +265,16 @@ describe("hidden screens close their tables to the assistant", () => {
     expect(blockedTableIn(`SELECT date, data FROM "KpiSnapshot"`, blocked)).toBe("KpiSnapshot");
     expect(blockedTableIn(`SELECT sum(hours) FROM "MachineDowntime"`, blocked)).toBe("MachineDowntime");
     expect(blockedTableIn(`SELECT * FROM "Machine"`, blocked)).toBeNull();
+    // the attendance lives in TrackRow (tab att) since 09-12
+    expect(blockedTableIn(`SELECT cells FROM "TrackRow" WHERE tab = 'att'`, blocked)).toBe("TrackRow");
+  });
+  it("closes TrackRow whole when any screen whose data is in it is hidden, once in the list", () => {
+    for (const tab of ["shifts", "log", "tracker", "tracker.lv", "report.production"]) {
+      expect(blockedTablesFor(new Set([tab])), tab).toContain("TrackRow");
+    }
+    expect(blockedTablesFor(new Set(["log", "tracker"])).filter((t) => t === "TrackRow")).toHaveLength(1);
+    expect(blockedTablesFor(new Set(["material", "closeout"]))).not.toContain("TrackRow");
+    expect(blockedTablesFor(new Set(["cutplan", "capacity"]))).toEqual(["CutPlan", "CutPlanLine", "CutPlanRecord", "CapItem", "CapStep", "CapLabour", "CapScenario"]);
   });
   it("closes the Closing page's rows and notes with its screen", () => {
     const blocked = blockedTablesFor(new Set(["closeout"]));
@@ -323,8 +333,9 @@ describe("withModelsByTime", () => {
 });
 
 describe("the tables behind a right of its own", () => {
-  it("closes no table by a right", () => {
-    expect(blockedTablesForPerms(() => false)).toEqual([]);
+  it("closes the planning runs without planning.use and the material history without material.history", () => {
+    expect(blockedTablesForPerms(() => false)).toEqual(["NestRun", "NestRunPart", "MaterialImport", "MaterialRevision"]);
+    expect(blockedTablesForPerms((k) => k === "planning.use")).toEqual(["MaterialImport", "MaterialRevision"]);
     expect(blockedTablesForPerms(() => true)).toEqual([]);
   });
 
