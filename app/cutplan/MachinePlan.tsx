@@ -26,7 +26,6 @@ import { formatFigure } from "@/lib/domain/format";
 type Msg = { ok: boolean; text: string } | null;
 const STATE_LABEL: Record<LineState, string> = { open: "Not cut", part: "Part cut", done: "Done" };
 const STATE_PILL: Record<LineState, string> = { open: "pill-muted", part: "pill-warn", done: "pill-ok" };
-const num = (n: number) => formatFigure(n);
 
 function fd(o: Record<string, string | number>): FormData {
   const f = new FormData();
@@ -162,12 +161,12 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
             <Kpi label="Done" value={kpi.done} tone={kpi.done ? "text-ok-fg" : ""} />
             <Kpi label="Part cut" value={kpi.part} tone={kpi.part ? "text-warn-fg" : ""} />
             <Kpi label="Not cut" value={kpi.open} />
-            <Kpi label="Pieces cut" value={`${num(kpi.cut)} / ${num(kpi.planned)}`} sub="pieces cut of the pieces the day's lines ask" />
+            <Kpi label="Pieces cut" value={`${formatFigure(kpi.cut)} / ${formatFigure(kpi.planned)}`} sub="pieces cut of the pieces the day's lines ask" />
             {unmatched > 0 && <Kpi label="No machine" value={unmatched} tone="text-bad-fg" sub="lines whose plan code no machine has on Plant setup" />}
           </KpiStrip>
           <p className="text-xs text-muted">
             {data.papers.read
-              ? <>Cut = the cutting papers (Read papers on the Plan Tracker) from the plan&apos;s first day, by the machine, MO and part they name.{data.papers.unmatched > 0 && <> {num(data.papers.unmatched)} piece(s) of these models cut in that time fit no line (another MO, more than a line asks, or a part the parts map does not name).</>}</>
+              ? <>Cut = the cutting papers (Read papers on the Plan Tracker) from the plan&apos;s first day, by the machine, MO and part they name.{data.papers.unmatched > 0 && <> {formatFigure(data.papers.unmatched)} piece(s) of these models cut in that time fit no line (another MO, more than a line asks, or a part the parts map does not name).</>}</>
               : <>No papers read yet — the lines tick once the cutting papers are recorded.</>}
           </p>
 
@@ -273,7 +272,7 @@ function LineCard({ l, showDay }: RowProps) {
       </div>
       <p className="text-xs text-muted">{showDay ? `${l.dayLabel} · ` : ""}<b className="text-foreground">{l.mo || "—"}</b> · {l.model} · {l.item} · {sheetText(l)}</p>
       {l.note && <p className="text-xs text-muted">{l.note}</p>}
-      <p className="text-sm tabnum">Cut <b>{num(donePcs(l))}</b> / {num(l.qtyPcs)}{l.carriedPcs > 0 && <span className="text-xs text-muted"> · {num(l.carriedPcs)} from the plan it replaced</span>}</p>
+      <p className="text-sm tabnum">Cut <b>{formatFigure(donePcs(l))}</b> / {formatFigure(l.qtyPcs)}{l.carriedPcs > 0 && <span className="text-xs text-muted"> · {formatFigure(l.carriedPcs)} from the plan it replaced</span>}</p>
     </li>
   );
 }
@@ -292,11 +291,11 @@ function LineRow({ l, showDay }: RowProps) {
         {l.note && <span className="block text-muted">{l.note}</span>}
       </td>
       <td className="p-2 text-xs whitespace-nowrap">{sheetText(l)}</td>
-      <td className="p-2 text-center tabnum">{num(l.units)}</td>
-      <td className="p-2 text-center tabnum font-bold">{num(l.qtyPcs)}</td>
+      <td className="p-2 text-center tabnum">{formatFigure(l.units)}</td>
+      <td className="p-2 text-center tabnum font-bold">{formatFigure(l.qtyPcs)}</td>
       <td className="p-2 text-center tabnum font-bold" title={l.carriedPcs > 0 ? `${l.carriedPcs} cut on the plan it replaced` : undefined}>
-        {num(donePcs(l))}
-        {l.carriedPcs > 0 && <span className="block text-xs font-normal text-muted">{num(l.carriedPcs)} carried</span>}
+        {formatFigure(donePcs(l))}
+        {l.carriedPcs > 0 && <span className="block text-xs font-normal text-muted">{formatFigure(l.carriedPcs)} carried</span>}
       </td>
       <td className="p-2 text-center"><span className={`pill ${STATE_PILL[st]}`}>{STATE_LABEL[st]}</span></td>
     </tr>
@@ -328,10 +327,10 @@ function OrdersPanel({ data }: { data: MachinePlanData }) {
                 <td className="p-2 font-bold text-xs whitespace-nowrap">{o.mo || "—"}</td>
                 <td className="p-2 text-xs">{o.model}</td>
                 <td className="p-2 text-center"><span className="pill pill-muted">{o.item}</span></td>
-                <td className="p-2 text-center tabnum">{num(o.planned)}</td>
-                <td className={`p-2 text-center tabnum font-bold ${o.complete >= o.planned && o.planned > 0 ? "text-ok-fg" : ""}`}>{num(o.complete)}</td>
+                <td className="p-2 text-center tabnum">{formatFigure(o.planned)}</td>
+                <td className={`p-2 text-center tabnum font-bold ${o.complete >= o.planned && o.planned > 0 ? "text-ok-fg" : ""}`}>{formatFigure(o.complete)}</td>
                 <td className="p-2 text-center tabnum" title="The Plan Tracker's Fab of this item to date: every cutting paper of the order, not only this plan's days">
-                  {o.tracker === null ? "—" : <Link href={orderHref({ mo: o.mo, line: "TR" })} className="text-brand-ink font-semibold hover:underline">{num(o.tracker)}</Link>}
+                  {o.tracker === null ? "—" : <Link href={orderHref({ mo: o.mo, line: "TR" })} className="text-brand-ink font-semibold hover:underline">{formatFigure(o.tracker)}</Link>}
                 </td>
               </tr>
             ))}
