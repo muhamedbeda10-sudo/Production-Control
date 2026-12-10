@@ -10,7 +10,7 @@ import { moKey, partNos } from "./inputs/text";
 import { slotOf } from "./stages";
 
 import { keysOf } from "./report/format";
-import type { Bucket, Effect, LogExtra, Order, PartsMap, TrackInputs, LogRow, Sums, CutBent } from "./types";
+import type { Bucket, Effect, LogExtra, Order, PartsMap, TrackInputs, LogRow, CutBent } from "./types";
 
 import { pieceBuckets } from "./pieceBuckets";
 
@@ -29,7 +29,6 @@ export interface LogRecordsOfDeps {
 
 export function logRecordsOf(ctx: LogRecordsOfDeps) {
   const { I, RD, fgTab, inp, lvParts, orders, rdNum, txParts } = ctx;
- // opening balance: Bending = Cutting, the larger of the two typed (D105, D148)
 
   // ---------- Lists E: FG list ----------
   const fgSeen: Record<string, 1> = {}; let fgList: Cell[] = [];
@@ -64,7 +63,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   // Meter-box parts cut as several pieces per box (Beda's 16637 / 16639 cutting sheets 05-12: Hinge Cover qty 3 x, Glass holder 2 x):
   // Log cutting qty is pieces, plans count boxes.
   const MB_CUT_PCS: Record<string, number> = { 'hng cov': 3, 'glass': 2 };
-  const PCS_R0 = 4; const nkMemo: Record<number, Sums> = {}, wholeU: Record<string, [number, number][]> = {}; // the Pieces tab (format-scripts/pieces_setup.py) and the first row of its view (RS_VIEWS_ 'PC')
+  const PCS_R0 = 4; const wholeU: Record<string, [number, number][]> = {}; // the Pieces tab (format-scripts/pieces_setup.py) and the first row of its view (RS_VIEWS_ 'PC')
 
   const log: LogRow[] = productionRecords(inp.log), logIJ: [string, Cell, ...string[]][] = [], logX: LogExtra[] = [];
   const { unitSteps, bucketState, cumWin, cumThrough } = pieceBuckets({ log, logX });
@@ -165,5 +164,5 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
         mirrored: !!b.mirror, rows: b.rows.filter(function (i) { return slotOf(log[i]) === s; }) }); // syn: the Log rows are placed once, by the Cutting bucket
     });
   });
-  return { eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, nkMemo, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO };
+  return { eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO };
 }

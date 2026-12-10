@@ -46,10 +46,10 @@ function computeAll(inp: TrackInputs) {
   const { perUnit, txParts, lvParts, mtrMap, routeOf, target, weekend } = settingsOf({ lists });
   const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOfPlans({ inp });
   const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, stageIn });
-  const { eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, nkMemo, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO } = logRecordsOf({ I, RD, fgTab, inp, lvParts, orders, rdNum, txParts });
+  const { eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO } = logRecordsOf({ I, RD, fgTab, inp, lvParts, orders, rdNum, txParts });
   const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift } = cutSumsOf({ RD, doneIn, eff, effBP, pBucketList, pBuckets, rdNum, routeOf, tally });
   const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev } = mtrSupplyOf({ I, MS, RD, mtrMap, orders, rdNum });
-  const { txDone, minifs, calcByKey, compAch, pcsDone, pcsGot, pendO, placedRow, byZ, dayLoose, rollGrp, combos, openOf, notPlacedWhy, mtrOver } = stageFiguresOf({ PCS_ONLY, RD, allocZ, bpB, bpM, bpS, bpZ, bucketState, calc, cumThrough, cumWin, eff, isOk, legKey, log, logIJ, logX, mtrBefore, mtrPre, mtrPreM, mtrTo, nkMemo, pBucketList, pBuckets, pinBE, pinME, pinZE, rdNum, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
+  const { txDone, minifs, calcByKey, compAch, pcsDone, pcsGot, pendO, placedRow, byZ, dayLoose, rollGrp, combos, openOf, notPlacedWhy, mtrOver } = stageFiguresOf({ PCS_ONLY, RD, allocZ, bpB, bpM, bpS, bpZ, bucketState, calc, cumThrough, cumWin, eff, isOk, legKey, log, logIJ, logX, mtrBefore, mtrPre, mtrPreM, mtrTo, pBucketList, pBuckets, pinBE, pinME, pinZE, rdNum, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
   const { txStatus, planOut } = planCellsOf({ calc, inp, naCells });
   const { fgt, fgtOut, mof, mofOut } = orderFiguresOf({ I, calcByKey, lists, minifs, orders, txDone, txStatus });
   const { wkCur, wkCurStart, WCOMP } = weeklyPlanOf({ I, RD, calcByKey, compAch, fgt, fgtOut, minifs, mof, mofOut, orders, rdNum, target, weekend });
@@ -235,7 +235,7 @@ function computeAll(inp: TrackInputs) {
   // Pillar dropped, Beda 06-12 13:33). SOI_NAME: the product names of the weekly plan vs supplied table.
   const DELAY_LINES = ['TX', 'USS', 'PSS', 'MB'], SOI_NAME: Record<string, string> = { Core: 'Core Frame', 'Arrester Bracket': 'Arrester' };
   const { delayedTab } = delayedReport({ DELAY_LINES, RD, SHOW_REVIEW, detLink, fgBom, isOk, log, logX, notPlacedWhy, openOf, orders, placedRow, rdNum });
-  const { mtrTab } = mtrReport({ I, MTR_NAME, MTR_REV_MAX, RD, get REV_FROM() { return REV_FROM; }, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtrMap, mtrOver, mtrRev, orders, rdNum, soiBoms, wkCur, wkCurStart });
+  const { mtrTab } = mtrReport({ I, MTR_NAME, MTR_REV_MAX, RD, REV_FROM, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtrMap, mtrOver, mtrRev, orders, rdNum, soiBoms, wkCur, wkCurStart });
 
   // ---------- Dashboard (visual, Beda 05-12 17:06 + 17:08): cards, by-department, charts, component heatmaps ----------
   // Fixed layout (rows / columns below match vdash/build_dash.py, which draws the formats and the charts).

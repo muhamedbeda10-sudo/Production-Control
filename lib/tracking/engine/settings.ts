@@ -35,6 +35,7 @@ export function settingsOf(ctx: SettingsOfDeps) {
     const rk = lc(trimS(str(rb))) + '|' + lc(trimS(str(l.routeFg)));
     (ROUTE[rk] = ROUTE[rk] || { mo: {}, why: str(l.routeWhy) }).mo[lc(trimS(str(rm)))] = 1;
   }
+  // bk: a bomKey
   function routeOf(bk: string, part: Cell): Route | null { return bk ? ROUTE[bk.slice(bk.indexOf('|') + 1) + '|' + lc(str(part))] : null; }
   return { perUnit, txParts, lvParts, mtrMap, routeOf, target, weekend };
 }

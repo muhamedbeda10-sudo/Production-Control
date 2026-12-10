@@ -51,6 +51,7 @@ export function orderStagesOf(ctx: OrderStagesOfDeps) {
     const cut: Record<string, OrderStage> = {}; calc.forEach(function (c) { if (c.order.tab === 'TX' && eq(c.stage, 'Cutting')) cut[lc(c.moKey) + '|' + lc(str(c.part))] = c; });
     calc.forEach(function (c) { const k = cut[lc(c.moKey) + '|' + lc(str(c.part))]; if (k && c.order.tab === 'TX' && eq(c.stage, 'Bending')) f(c, k); });
   }
+  // opening balance: Bending = Cutting, the larger of the two typed (D105, D148)
   txTwins(function (b, c) { const h = Math.max(b.opening, c.opening); [b, c].forEach(function (x) { if (x.opening < h) { x.opening = h; x.needed = Math.max(x.qty - h, 0); } }); });
   return { calc, txTwins, naCells };
 }

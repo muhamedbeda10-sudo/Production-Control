@@ -13,7 +13,6 @@ export interface RecordCutsDeps {
 
 export function recordCuts(ctx: RecordCutsDeps) {
   const { MS, RD, rdNum } = ctx;
- // all pinned qty (MO or BoM) per FG|stage|part: it never joins the free spread
   function tally(e: Effect, S: Cuts, pM: Cuts, pB: Cuts, pZ: Cuts) { // one row into the sums of every cut: a = all, b = before the report day, m = before its month, o = on it, d = on its day shift
     const key = str(e.fg) + '|' + str(e.stage) + '|' + str(e.part), pin = e.pinMO ? pM : (e.pinBOM ? pB : null), pk = (e.pinMO || e.pinBOM) + '|' + str(e.stage) + '|' + str(e.part);
     function add(f: CutKey) { addTo(S[f], key, e.qty); if (pin) { addTo(pin[f], pk, e.qty); addTo(pZ[f], key, e.qty); } }
@@ -32,7 +31,6 @@ export interface MoAllocationDeps {
 
 export function moAllocation(ctx: MoAllocationDeps) {
   const { pinB, pinM, pinZ, routeOf } = ctx;
- // bk: a bomKey
   // Allocation per FG|stage|part, orders oldest first. A Log row that names an MO goes to that MO; what the MO does not need
   // goes to the other MOs of its BoM. A row that names a BoM goes to the MOs of that BoM. Neither ever lands on another
   // BoM (Beda 07-12 13:01): what is left stays 'not placed' for review. Only rows with the FG alone are spread over all
@@ -129,12 +127,11 @@ export interface CutSumsOfDeps {
 
 export function cutSumsOf(ctx: CutSumsOfDeps) {
   const { RD, doneIn, eff, effBP, pBucketList, pBuckets, rdNum, routeOf, tally } = ctx;
-  const sBefore: Sums = {}, sBeforeM: Sums = {}, sOn: Sums = {}, sOnDay: Sums = {}, sAll: Sums = {}, sLineOn: Sums = {}, pinM: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }, pinB: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} };
-  const pinZ: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} };
+  const sBefore: Sums = {}, sBeforeM: Sums = {}, sOn: Sums = {}, sOnDay: Sums = {}, sAll: Sums = {}, pinM: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }, pinB: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} };
+  const pinZ: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }; // all pinned qty (MO or BoM) per FG|stage|part: it never joins the free spread
   const { allocZ } = moAllocation({ pinB, pinM, pinZ, routeOf });
   eff.forEach(function (e) {
     tally(e, { a: sAll, b: sBefore, m: sBeforeM, o: sOn, d: sOnDay }, pinM, pinB, pinZ);
-    if (isNum(e.date) && rdNum && e.date === RD) addTo(sLineOn, str(e.line) + '|' + str(e.stage) + '|' + str(e.part) + '|' + str(e.shift), e.qty);
   });
   // A component the TX bending papers show was certainly cut (Beda's card 08-12 06:29, D152): the bending papers, summed
   // and placed on the MOs like any stage (cuts b / d / o / a / m), are a floor under Bending and so under Cutting on the

@@ -15,7 +15,7 @@ export interface MtrReportDeps {
   MTR_NAME: Record<string, string>;
   MTR_REV_MAX: number;
   RD: number;
-  readonly REV_FROM: number | null;
+  REV_FROM: number | null;
   SHOW_REVIEW: boolean;
   SOI_NAME: Record<string, string>;
   WCOMP: Record<string, string>;
@@ -33,7 +33,7 @@ export interface MtrReportDeps {
 }
 
 export function mtrReport(ctx: MtrReportDeps) {
-  const { I, MTR_NAME, MTR_REV_MAX, RD, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtrMap, mtrOver, mtrRev, orders, rdNum, soiBoms, wkCur, wkCurStart } = ctx;
+  const { I, MTR_NAME, MTR_REV_MAX, RD, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtrMap, mtrOver, mtrRev, orders, rdNum, soiBoms, wkCur, wkCurStart, REV_FROM } = ctx;
 
   function mtrTab() { // own report tab (Beda 05-12 16:56): first row of a project P, other rows Q, total Z
     const sec = mtrSection();
@@ -152,7 +152,7 @@ export function mtrReport(ctx: MtrReportDeps) {
     if (!lines.length && !over.length) return [] as Grid;
     // short texts: in the Excel file a title cannot spill over its neighbours (xlFit_), so the counts come first
     const out: Grid = [['E'], ['S', 'FOR REVIEW  ·  MODEL ON MTR'],
-      ['N', lines.length + ' line' + (lines.length === 1 ? '' : 's') + '  ·  ' + over.length + ' over need   ·   MTR lines ' + fmtDM(ctx.REV_FROM!) + ' to ' + fmtDM(RD) + ' whose model (MSN) is not a BoM of their project, and supply since ' + fmtDM(TRACK_START) + ' that no MO in the plan needs'],
+      ['N', lines.length + ' line' + (lines.length === 1 ? '' : 's') + '  ·  ' + over.length + ' over need   ·   MTR lines ' + fmtDM(REV_FROM!) + ' to ' + fmtDM(RD) + ' whose model (MSN) is not a BoM of their project, and supply since ' + fmtDM(TRACK_START) + ' that no MO in the plan needs'],
       ['H', 'SOI (project)', 'MTR #', 'Product', 'Qty', 'Date', 'MSN on the line', 'Counted on', '', 'Why']];
     lines.slice(0, MTR_REV_MAX).forEach(function (x) {
       out.push(['R', x.soi, x.mtr, MTR_NAME[x.part] || x.part, x.q, fmtDMY(x.d), x.msn, x.bom ? bomName[x.bom] || x.bom : 'project MOs in order', '',

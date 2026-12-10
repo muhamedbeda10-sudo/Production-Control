@@ -13,8 +13,7 @@ export interface PiecesDoneDeps {
   cumThrough: (b: Bucket, maxSlot: number) => Record<string, number>;
   cumWin: (b: Bucket, lo: number, hi: number) => Record<number, number>;
   legKey: Record<string, boolean>;
-  nkMemo: Record<number, Sums>;
-  readonly pBucketList: string[];
+  pBucketList: string[];
   pBuckets: Record<string, Bucket>;
   rdNum: boolean;
   routeOf: (bk: string, part: Cell) => Route | null;
@@ -22,7 +21,8 @@ export interface PiecesDoneDeps {
 }
 
 export function piecesDone(ctx: PiecesDoneDeps) {
-  const { RD, bucketState, byZ, cumThrough, cumWin, legKey, nkMemo, pBuckets, rdNum, routeOf, wholeU, pBucketList } = ctx;
+  const { RD, bucketState, byZ, cumThrough, cumWin, legKey, pBuckets, rdNum, routeOf, wholeU, pBucketList } = ctx;
+  const nkMemo: Record<number, Sums> = {}; // not-key pieces used per END slot, once per run
 
   // Pieces beside the units (Beda 08-12 16:54, D198): counted the way the units are. Only the parts that make a unit
   // (numsOf: key parts; a part # the model's map lacks still counts unless it is a secondary part on every other model of the line, D200) count, and the units finished up to the end of the shift use the oldest pieces first (cumulative
@@ -127,7 +127,7 @@ export interface DayPiecesDeps {
   logIJ: [string, Cell, ...string[]][];
   logX: LogExtra[];
   orders: Order[];
-  readonly pBucketList: string[];
+  pBucketList: string[];
   pBuckets: Record<string, Bucket>;
   rdNum: boolean;
 }

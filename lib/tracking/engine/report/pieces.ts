@@ -75,5 +75,5 @@ export function piecesReport(ctx: PiecesDeps) {
     const day = DWD[ymd(RD)[3]] + ' ' + fmtDMY(RD);
     pcsGotR = got; return pcsMemo = { rows: out, raw: px, at: at, top: 'End of ' + day + '   ·   ' + fmtInt(px.mos) + ' MO' + (px.mos === 1 ? '' : 's') + ' with loose pieces   ·   ' + fmtInt(px.loose) + ' pcs loose   ·   ' + fmtInt(px.left) + ' pcs still to make on these MOs' };
   }
-  return { pcsAt, piecesTab, pcsLink, piecesGot: function () { return pcsGotR; } };
+  return { pcsAt, piecesTab, pcsLink, piecesGot: function () { piecesTab(); return pcsGotR; } };
 }

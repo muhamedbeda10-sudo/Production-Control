@@ -6,15 +6,16 @@ import { type Line } from "./layout";
 
 
 import { ek } from "./report/format";
-import type { OrderStage, Order, Sums, PlanOut, CalcNum, LineFigures, DashRaw, PartsProgress, GapsRaw } from "./types";
+import type { OrderStage, Order, Sums, PlanOut, CalcNum, LineFigures, DashRaw, PartsProgress } from "./types";
 
 import type { ProductionRecord } from "./inputs/tables";
 
+import type { GapsView } from "./report/gaps";
 export interface SelfCheckDeps {
   LN3: [string, string[]][];
   readonly calc: OrderStage[];
   calcByKey: Record<string, OrderStage[]>;
-  gapsOut: { top: string; rows: string[][]; raw: GapsRaw; off: boolean; } | { rows: Grid; raw: GapsRaw; top: string; off?: undefined; };
+  gapsOut: GapsView;
   heatLog: Grid;
   lineShift: (l: string, s: string, p: string, shift: string) => number;
   log: ProductionRecord[];

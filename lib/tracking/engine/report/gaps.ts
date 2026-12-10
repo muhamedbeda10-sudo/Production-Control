@@ -192,3 +192,5 @@ export function gapsReport(ctx: GapsDeps) {
   }
   return { gapsTab };
 }
+/** What the Paper gaps tab gives: its rows, the numbers behind them and its title. */
+export type GapsView = ReturnType<ReturnType<typeof gapsReport>["gapsTab"]>;

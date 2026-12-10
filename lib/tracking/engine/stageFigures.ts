@@ -39,7 +39,6 @@ export interface StageFiguresOfDeps {
   mtrPre: Sums;
   mtrPreM: Sums;
   mtrTo: Sums;
-  nkMemo: Record<number, Sums>;
   pBucketList: string[];
   pBuckets: Record<string, Bucket>;
   pinBE: SomeCuts;
@@ -59,12 +58,12 @@ export interface StageFiguresOfDeps {
 }
 
 export function stageFiguresOf(ctx: StageFiguresOfDeps) {
-  const { PCS_ONLY, RD, allocZ, bpB, bpM, bpS, bpZ, bucketState, calc, cumThrough, cumWin, eff, isOk, legKey, log, logIJ, logX, mtrBefore, mtrPre, mtrPreM, mtrTo, nkMemo, pBucketList, pBuckets, pinBE, pinME, pinZE, rdNum, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU } = ctx;
+  const { PCS_ONLY, RD, allocZ, bpB, bpM, bpS, bpZ, bucketState, calc, cumThrough, cumWin, eff, isOk, legKey, log, logIJ, logX, mtrBefore, mtrPre, mtrPreM, mtrTo, pBucketList, pBuckets, pinBE, pinME, pinZE, rdNum, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU } = ctx;
   // the supply of one cut (to the report day / before it / before tracking) on the TX Delivery rows: by BoM first, then
   // the lines with no BoM over the SOI's MOs in order; over (optional) collects what did not fit
   // ---------- Calc per row ----------
   const byZ: Record<string, OrderStage[]> = {}, byAA: Record<string, OrderStage[]> = {};
-  const { dayLoose, pcsDone, pcsGot } = piecesDone({ RD, bucketState, byZ, cumThrough, cumWin, legKey, nkMemo, get pBucketList() { return pBucketList; }, pBuckets, rdNum, routeOf, wholeU });
+  const { dayLoose, pcsDone, pcsGot } = piecesDone({ RD, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, rdNum, routeOf, wholeU });
   calc.forEach(function (c) { (byZ[lc(c.groupKey)] = byZ[lc(c.groupKey)] || []).push(c); });
   // TX Delivery rows: AA = the MTR key (SOI | component); the supply fills the MOs of its BoM oldest first (mtrFill):
   // AE0 = supplied before tracking started (part of the opening), AF before the report day, AE through it
