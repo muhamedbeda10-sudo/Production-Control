@@ -56,7 +56,7 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 | DATA-10 | Low | Pool unconfigured; several clients | Fixed | `lib/db.ts`: `connection_limit` 10, one client per process on `globalThis`, and lock waiters queue in memory (`oneWriter`). |
 | DATA-11 | Low | `importedAt` stamp non-monotonic | Fixed | `stampOf` / `nextStamp` take the stamp under the lock, and it always moves forward. |
 | DATA-12 | Low | Attendance doubled / overwritten silently | Fixed | A paper's attendance replaces by key. A typed save is refused as stale when the figures it saw changed (`saveTypedAttendance`). |
-| DATA-13 | Low | Orphan tables and callable dead writers | Partly (#239, #241) | The writers are gone and restore puts back only tables still in use. **Left:** the tables are not dropped (expand/contract later), and some dead modules still read them: `lib/server/closeoutMirror.ts`, `lvUnit.ts`, `getMasterTracker` / `getLvTracker`, `loads.ts`. The dead modules were removed in #239; the tables are dropped by #241. |
+| DATA-13 | Low | Orphan tables and callable dead writers | Fixed (#239, #241) | The writers are gone and restore puts back only tables still in use. The dead modules that read them were removed in #239; 28 tables nothing uses are dropped by migration `20261212090000_drop_unused_tables` (#241). The old app's history tables the assistant still reads as RETIRED stay. |
 | DATA-14 | Low | Post-commit side writes | Fixed | The `ImportFile` rows are written in the Confirm transaction. |
 | DATA-15 | Low | `migrate-on-build` still migrates | Fixed | `npm run build` no longer migrates (the script is deleted). The container migrates when it starts. |
 
@@ -108,7 +108,7 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 | DEBT-5 | Medium | Permission model lists removed screens | Fixed | The keys are gone. Old stored keys are read as nothing. |
 | DEBT-6 | Medium | Sheet sync path kept | Fixed | `tracking-sync` and the sheet reader are deleted. |
 | DEBT-7 | Medium | Orphan scripts and stale seed | Fixed | The scripts, `seed.ts` and `computeTracker` are deleted. |
-| DEBT-8 | Low | 13 Prisma models unused | Not done | The models are still in `schema.prisma` (`AiCheck`, `FloorLayout`, `NestRun`, …). Dropping them needs server row counts and a migration. D231 lists "DEBT-1 to DEBT-21", but this one is not done. |
+| DEBT-8 | Low | 13 Prisma models unused | Fixed (#241) | The unused models (28 with the ones the audit missed, `AiCheck`, `FloorLayout`, `NestRun`, `AutomationRun`…) are out of `schema.prisma` and dropped by `20261212090000_drop_unused_tables`, with the columns that pointed at them. |
 | DEBT-9 | High | DEPLOY.md: AI_IMPORTS off | Fixed | DEPLOY.md: `AI_IMPORTS=1` is required. |
 | DEBT-10 | Medium | CLAUDE.md contradictions | Fixed | CLAUDE.md rewritten (`ce0ab96`). |
 | DEBT-11 | Medium | README / docs describe old app | Fixed | `docs/navigation.md` and the README are rewritten. The `02` / `04` / `18` feature docs are deleted. |
@@ -179,7 +179,6 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 - SEC-8 TOTP and SEC-9 `script-src` with a nonce.
 - DATA-9 engine in a worker thread.
 - DATA-8 automatic pre-migration dump.
-- DATA-13 / DEBT-8 dropping the old tables and models (expand/contract).
 - UI-22 the remaining `title` tooltips.
 - UI-28 building blocks.
 - UI-32 row windowing.

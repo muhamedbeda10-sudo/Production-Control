@@ -283,9 +283,9 @@ export function conversationTitle(question: string): string {
 export const AI_PRIVATE_TABLES = [
   "Session", "LoginFailure", "UserPref",
   "AiSettings", "AiAccess", "AiConversation", "AiMessage", "AiUsage", "AiAction",
-  "AiPlaybookEntry", "AiPlaybookRevision", "AiInboxItem", "PushSubscription", "PushKeys", "Automation", "AutomationRun", "AutomationIdea", "AiFile",
-  "Task", "TaskAssignee", "TaskUpdate", "TaskTemplate", "TaskRepeat", "AppEvent", "AiFeedback", "AiMemory", "AiCheck", "AiReport", "AiReportForm", "AiReportFormVersion", "AiReportVersion", "AiJob", "DashboardLayout",
-  "MaterialImport", "MaterialRevision", "AiStoreRevision", "AuditLog",
+  "AiInboxItem", "PushSubscription", "PushKeys", "AiFile",
+  "Task", "TaskAssignee", "TaskUpdate", "TaskTemplate", "TaskRepeat", "AppEvent", "AiFeedback",
+  "MaterialImport", "MaterialRevision", "AuditLog",
   "MtrSyncRun",
 ] as const;
 export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
@@ -319,7 +319,6 @@ export function viewedTableIn(sql: string): string | null {
  *  the plans and the machines are every screen's, and stay readable. */
 export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   closeout: ["CloseoutEntry", "CloseoutNote"],
-  material: ["MaterialUsage"],
   // the machine stops are recorded there, and the cockpit's stored trend is read off them and the shift log; the
   // attendance (TrackRow, tab att) since 09-12
   shifts: ["ShiftEntry", "DeptDayHours", "MachineDowntime", "KpiSnapshot", "TrackRow"],
@@ -330,7 +329,7 @@ export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   tracker: ["TrackRow"],
   "tracker.lv": ["TrackRow"],
   "report.production": ["TrackRow"],
-  cutplan: ["CutPlan", "CutPlanLine", "CutPlanRecord"],
+  cutplan: ["CutPlan", "CutPlanLine"],
   capacity: ["CapItem", "CapStep", "CapLabour", "CapScenario"],
 };
 
@@ -338,8 +337,6 @@ export const AI_TAB_TABLES: Record<string, readonly string[]> = {
  *  without the key is not read them by the assistant either, whatever screens
  *  they see. */
 export const AI_PERM_TABLES: Readonly<Record<string, readonly string[]>> = {
-  // the nesting runs the planning work made (Planning is shown only with this key)
-  "planning.use": ["NestRun", "NestRunPart"],
   // the old nesting sheet's uploads and what each changed (private to the login as well: AI_PRIVATE_TABLES)
   "material.history": ["MaterialImport", "MaterialRevision"],
 };

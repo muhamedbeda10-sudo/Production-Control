@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Deleting an account from Users & Permissions (app/admin/users/actions.ts):
-// refused while the assistant's changes or automation runs name the
-// person — the cascade would take the assistant's log with it — so the
-// account is deactivated instead.
+// refused while the assistant's changes name the person — the cascade
+// would take the assistant's log with it — so the account is deactivated
+// instead.
 
 const h = vi.hoisted(() => {
   const fn = () => vi.fn();
@@ -11,7 +11,6 @@ const h = vi.hoisted(() => {
     prisma: {
       user: { findUnique: fn(), delete: fn() },
       aiAction: { count: fn() },
-      automationRun: { count: fn() },
     },
     requireOwner: fn(),
   };
@@ -29,23 +28,17 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.requireOwner.mockResolvedValue({ user: { id: 1, name: "Mohamed", isOwner: true } });
   h.prisma.user.findUnique.mockResolvedValue({ id: 7, name: "Sara", isOwner: false });
-  for (const t of [h.prisma.aiAction, h.prisma.automationRun]) t.count.mockResolvedValue(0);
+  h.prisma.aiAction.count.mockResolvedValue(0);
 });
 
 describe("deleteUser", () => {
-  it("refuses while assistant changes or automation runs name the person, with the counts", async () => {
+  it("refuses while assistant changes name the person, with the count", async () => {
     h.prisma.aiAction.count.mockResolvedValue(2);
     expect(await deleteUser(form(7))).toEqual({
       ok: false,
-      error: "They are on 2 assistant change(s) and 0 automation run(s) — deactivate the account instead of deleting it, so that history keeps its person.",
+      error: "They are on 2 assistant change(s) — deactivate the account instead of deleting it, so that history keeps its person.",
     });
     expect(h.prisma.aiAction.count).toHaveBeenCalledWith({ where: { userId: 7 } });
-    expect(h.prisma.automationRun.count).toHaveBeenCalledWith({ where: { automation: { ownerId: 7 } } });
-
-    h.prisma.aiAction.count.mockResolvedValue(0);
-    h.prisma.automationRun.count.mockResolvedValue(1);
-    expect(await deleteUser(form(7))).toMatchObject({ ok: false, error: expect.stringContaining("1 automation run(s)") });
-
     expect(h.prisma.user.delete).not.toHaveBeenCalled();
   });
 
