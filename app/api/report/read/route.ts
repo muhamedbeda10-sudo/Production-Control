@@ -6,6 +6,7 @@ import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { trackingInputs } from "@/lib/server/tracking";
+import { paperExt, storePaper } from "@/lib/server/uploads";
 import { AI_DENY_TEXT, NO_TOKENS, addTokens, costUsd, type AiTokens } from "@/lib/domain/ai";
 import { usageTokens } from "@/lib/server/ai/agent";
 import { isSha256 } from "@/lib/domain/importGuard";
@@ -81,6 +82,11 @@ export async function POST(request: Request) {
   const [status, inp, prior] = await Promise.all([aiStatusFor(user), trackingInputs(), priorImports("report", files.map((f) => f.sha256))]);
   if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
   if (!inp) return fail(409, "The report has no inputs yet.");
+  // every paper is kept as it was read (H4): its recording links to it once confirmed; a paper not kept is still read
+  const kept = await Promise.all(files.map(async (f) => {
+    const ext = paperExt(f.kind, f.name);
+    return ext ? storePaper(f.sha256, ext, Buffer.from(f.data, "base64")).catch((e) => { console.error(`paper not kept (${f.name})`, e); return null; }) : null;
+  }));
 
   const vocab = intakeVocab(inp);
   const system = intakePrompt(vocab, { dayISO, shift, examples: logExamples(inp), machines: machineExamples(inp) });
@@ -146,7 +152,7 @@ export async function POST(request: Request) {
   const dup = alreadyIn(inp, sorted.log.map((r) => logCells(r, "")), sorted.att.map((r) => attCells(r, "")));
   return Response.json({
     dupLog: dup.log, dupAtt: dup.att,
-    files: results.map((x, i) => ({ ...x, sha256: files[i].sha256, size: files[i].size, prior: prior.get(files[i].sha256) ?? [] })),
+    files: results.map((x, i) => ({ ...x, sha256: files[i].sha256, size: files[i].size, prior: prior.get(files[i].sha256) ?? [], kept: kept[i] !== null })),
     log: sorted.log, att: sorted.att, vocab, todayISO: factoryDayISO(new Date()), costUsd: cost,
   });
 }

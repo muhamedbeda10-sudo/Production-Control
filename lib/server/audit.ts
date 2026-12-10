@@ -11,7 +11,7 @@ import { stillGone } from "@/lib/server/auditRestore";
 /** The rows of a history, the newest first: no more than this. */
 const READ = 300;
 /** The tables whose single rows a screen may ask the history of. */
-export const ROW_HISTORY_TABLES: readonly string[] = ["HandoverEntry", "MasterOrder", "CloseoutEntry", "ReturnEntry"];
+export const ROW_HISTORY_TABLES: readonly string[] = ["HandoverEntry", "MasterOrder", "CloseoutEntry", "ReturnEntry", "TrackRow"];
 
 /** What the asking account may read. */
 export interface HistoryAccess {
@@ -67,6 +67,13 @@ const ids = (rows: Stored[], table: string) => [...new Set(rows.filter((r) => r.
  *  through its whole life, so a record first written on the BOM and put on
  *  the order later, or moved to another order, is all there — and, for an
  *  account that sees the Close-out log, the rows that log holds for the order now. */
+/** The recorded rows' history of a kind (H4): a day's attendance ("Attendance 2026-12-08"), or the plan orders ("Plan "):
+ *  every paper, typing, upload, fix and void, newest first. */
+export async function recordedHistory(prefix: string, access: HistoryAccess): Promise<AuditRow[]> {
+  const rows = await prisma.auditLog.findMany({ where: { table: "TrackRow", subject: { startsWith: prefix } }, orderBy: NEWEST_AUDIT, take: READ });
+  return presentAuditRows(rows, access);
+}
+
 export async function orderHistory(mo: string, access: HistoryAccess): Promise<AuditRow[]> {
   const key = mo.trim();
   if (!key) return [];

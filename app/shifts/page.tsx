@@ -24,6 +24,7 @@ import { AttendanceTyping } from "@/components/AttendanceTyping";
 import Link from "next/link";
 import { ATT_ROSTER } from "@/lib/tracking/oldTracker";
 import { EngineAttendance } from "@/components/EngineAttendance";
+import { RecordedHistoryButton } from "@/components/RecordedHistoryButton";
 
 export const metadata = { title: "Shifts — ATC" };
 export const dynamic = "force-dynamic";
@@ -94,7 +95,10 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         attendance={
           /* the forms are keyed on the day (and shift) so a draft starts fresh on every navigation */
           <div className="space-y-4">
-            {canType && <AttendanceModes day={day} sec={sp.sec} rec={rec} />}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {canType ? <AttendanceModes day={day} sec={sp.sec} rec={rec} /> : <span />}
+              <RecordedHistoryButton query={`att=${day}`} title={`Attendance recorded for ${day}`} label="Who recorded it" logHref={`/log?day=${day}`} />
+            </div>
             {engGroups.length === 0
               ? <DeptAttendance key={day} data={data} editableDepts={editableDepts.filter((d) => depts.includes(d))} depts={depts} />
               : rec && typed && canType

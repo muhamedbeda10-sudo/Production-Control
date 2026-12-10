@@ -6,6 +6,7 @@
 import { DESK_ROW_REFUSAL, isDeskRow } from "./productionDesk";
 import { AI_ACTION_DONE_WORDS } from "@/lib/domain/aiActions";
 import { deptLabel } from "./constants";
+import { trackRowChanges, trackRowSentence } from "@/lib/tracking/recordingLog";
 import { formatDate, formatDateTime, formatQty } from "./format";
 
 export type AuditAction = "insert" | "update" | "delete";
@@ -75,6 +76,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   Machine: "Machine",
   WorkerMachine: "Machine crew",
   AiAction: "AI action",
+  TrackRow: "Recorded row",
 };
 
 /** A column's name on screen, where the column's own name is not it. */
@@ -168,6 +170,7 @@ export function restoreData(fields: readonly RestoreField[], before: Record<stri
 function sentence(r: AuditRow): string {
   const row = r.after ?? r.before;
   const thing = AUDIT_TABLE_LABEL[r.table] ?? words(r.table);
+  if (r.table === "TrackRow") return trackRowSentence(r);
   if (r.action === "insert" && r.via === VIA_RESTORE) {
     if (r.table === "HandoverEntry") return `Put back the record of ${pieces(row)} (${show("date", row?.date)})`;
     if (r.table === "MasterOrder") return "Put the order back";
@@ -219,6 +222,7 @@ function sentence(r: AuditRow): string {
  *  password) only by its name — the log never holds its value. */
 function changesOf(r: AuditRow): AuditChange[] {
   if (r.action !== "update") return [];
+  if (r.table === "TrackRow") return trackRowChanges(r);
   return r.changed.map((col) => {
     const kept = (r.before && col in r.before) || (r.after && col in r.after);
     return kept
@@ -235,9 +239,12 @@ const ORDER_COLS: Record<string, readonly (readonly ["mo" | "bom" | "soi", strin
   // a close-out log row is its closing's order's; an old one names its sales order only
   CloseoutEntry: [["mo", "orderMo"], ["soi", "soi"]],
 };
+/** A recorded row's order is its Change history subject when that is an MO. */
+const MO_SUBJECT = /^[A-Z]{2}\d{2}\/MO\//;
 
 /** The order a row is about, off the row itself (as it is now, else as it was). */
 function orderOf(r: AuditRow): AuditLine["order"] {
+  if (r.table === "TrackRow") return r.subject && MO_SUBJECT.test(r.subject) ? { mo: r.subject } : null;
   const row = r.after ?? r.before;
   for (const [kind, col] of ORDER_COLS[r.table] ?? []) {
     const v = row?.[col];

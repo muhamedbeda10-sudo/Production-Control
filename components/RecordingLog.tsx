@@ -1,0 +1,408 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Ban, ClipboardList, FileImage, FileSpreadsheet, FileText, History, Pencil, Undo2, Users, Factory, LayoutList } from "lucide-react";
+import { FilterBar, FilterSelect, IconToggle, SearchBox } from "@/components/FilterControls";
+import { HistoryModal } from "@/components/HistoryModal";
+import { Modal, ModalActions, ModalSection } from "@/components/Modal";
+import { IconTag } from "@/components/Badge";
+import { LINE_ICON } from "@/components/icons";
+import { useAddressFilter } from "@/components/useAddressFilter";
+import { formatDate, formatDateTime } from "@/lib/domain/format";
+import { traceHref } from "@/lib/domain/links";
+import { daySummary, type AttEntry, type LogEntry, type LogFix, type MovedMo } from "@/lib/tracking/recordingLog";
+import type { RecordedFile } from "@/lib/server/tracking";
+import { reviewLog, saveLog } from "@/app/log/actions";
+
+// The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the attendance — with
+// the paper each came from, who recorded it and when; a Day summary popup by department and machine; fix / void, never
+// delete, each reviewed first (the MOs whose figures move) and kept in Change history.
+
+type Kind = "prod" | "att";
+type Change =
+  | { kind: "fix"; row: LogEntry }
+  | { kind: "void"; ids: number[]; what: string }
+  | { kind: "restore"; ids: number[]; what: string };
+
+const SHIFT_OPTIONS = [{ value: "Day", label: "Day" }, { value: "Night", label: "Night" }];
+const LINE_NAME = { TR: "Transformers", LV: "LV panels and meter boxes" } as const;
+const fmtQty = (n: number | null) => (n === null ? "—" : n.toLocaleString("en-US"));
+const timeOf = (iso: string | null) => (iso ? formatDateTime(iso) : "");
+
+function FileIcon({ name }: { name: string }) {
+  if (/\.(xlsx?|csv)$/i.test(name)) return <FileSpreadsheet size={14} aria-hidden />;
+  if (/\.pdf$/i.test(name)) return <FileText size={14} aria-hidden />;
+  return <FileImage size={14} aria-hidden />;
+}
+
+/** The paper(s) a row came from: a link to each kept file, else its name. */
+function Source({ e, files }: { e: { origin: string; source: string; recording: number | null }; files: Record<number, RecordedFile[]> }) {
+  if (e.origin !== "app") return <span className="text-muted" title="Taken from the planning sheet at the cutover (09-12); its paper is named in its note">Sheet</span>;
+  const kept = e.recording !== null ? files[e.recording] ?? [] : [];
+  if (!kept.length) return <span className="text-muted" title="Recorded before the papers were kept: only the name">{e.source || "—"}</span>;
+  return (
+    <span className="inline-flex flex-wrap justify-center gap-x-2 gap-y-0.5">
+      {kept.map((f) => f.url
+        ? <a key={f.name} href={f.url} target="_blank" rel="noreferrer" className="log-file"><FileIcon name={f.name} /><span>{f.name}</span></a>
+        : <span key={f.name} className="log-file log-file-off" title="Not kept"><FileIcon name={f.name} /><span>{f.name}</span></span>)}
+    </span>
+  );
+}
+
+export function RecordingLog({ day, days, entries, att, files, canFix }: {
+  day: string;
+  days: string[];
+  entries: LogEntry[];
+  att: AttEntry[];
+  files: Record<number, RecordedFile[]>;
+  canFix: boolean;
+}) {
+  const { go, ready } = useAddressFilter();
+  const [kind, setKind] = useState<Kind>("prod");
+  const [line, setLine] = useState<"" | "TR" | "LV">("");
+  const [shift, setShift] = useState("");
+  const [stage, setStage] = useState("");
+  const [onlyChanged, setOnlyChanged] = useState(false);
+  const [onlyVoided, setOnlyVoided] = useState(false);
+  const [q, setQ] = useState("");
+  const [summary, setSummary] = useState(false);
+  const [historyOf, setHistoryOf] = useState<{ id: number; title: string } | null>(null);
+  const [change, setChange] = useState<Change | null>(null);
+
+  const stages = useMemo(() => [...new Set(entries.filter((e) => !line || e.line === line).map((e) => e.stage).filter(Boolean))].sort(), [entries, line]);
+  const needle = q.trim().toLowerCase();
+  const hit = (...xs: string[]) => !needle || xs.some((x) => x.toLowerCase().includes(needle));
+  const prod = entries.filter((e) => (!line || e.line === line) && (!shift || e.shift === shift) && (!stage || e.stage === stage)
+    && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.placed, e.source, e.by ?? ""));
+  const people = att.filter((a) => (!shift || a.shift === shift) && (!onlyVoided || a.voided) && !onlyChanged
+    && (!line || (/(LV|MB|USS)/.test(a.dept) || a.dept === "Robot Press Machine" ? "LV" : "TR") === line) && hit(a.dept, a.source, a.by ?? ""));
+  const shown = kind === "prod" ? prod.length : people.length, total = kind === "prod" ? entries.length : att.length;
+  const hasActive = !!(line || shift || stage || onlyChanged || onlyVoided || q);
+  const reset = () => { setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setQ(""); };
+
+  // the papers of the day: one chip a recording (one Confirm), newest first
+  const recordings = useMemo(() => {
+    const by = new Map<number, { id: number; by: string | null; at: string | null; rows: number; live: number[]; files: RecordedFile[] }>();
+    for (const e of [...entries, ...att]) {
+      if (e.recording === null) continue;
+      let r = by.get(e.recording);
+      if (!r) by.set(e.recording, (r = { id: e.recording, by: e.by, at: e.at, rows: 0, live: [], files: files[e.recording] ?? [] }));
+      r.rows++;
+      if (!e.voided) r.live.push(e.id);
+    }
+    return [...by.values()].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  }, [entries, att, files]);
+
+  const dayHref = (d: string) => `/log?day=${d}`;
+  const head = (
+    <>
+      <FilterSelect label="Day" value={day} required options={days.map((d) => ({ value: d, label: formatDate(d) }))}
+        onChange={(v) => go(dayHref(v))} onOpen={() => ready(days.slice(0, 4).map(dayHref))} />
+      <nav className="seg" aria-label="What was recorded">
+        <button type="button" className={`seg-icon ${kind === "prod" ? "on" : ""}`} aria-pressed={kind === "prod"} onClick={() => setKind("prod")} title="Production rows"><Factory size={15} aria-hidden /><span className="seg-label">Production</span><b className="tabnum">{entries.length}</b></button>
+        <button type="button" className={`seg-icon ${kind === "att" ? "on" : ""}`} aria-pressed={kind === "att"} onClick={() => setKind("att")} title="Attendance rows"><Users size={15} aria-hidden /><span className="seg-label">Attendance</span><b className="tabnum">{att.length}</b></button>
+      </nav>
+      <button type="button" className="btn btn-primary btn-sm" onClick={() => setSummary(true)}><LayoutList size={15} aria-hidden /> Day summary</button>
+    </>
+  );
+
+  return (
+    <>
+      <FilterBar head={head} count={shown} total={total} onReset={reset} hasActive={hasActive} exportHere={false}>
+        <nav className="seg" aria-label="Line">
+          <button type="button" className={`seg-icon ${line === "" ? "on" : ""}`} aria-pressed={line === ""} onClick={() => setLine("")} title="Both lines"><span className="seg-label">All</span></button>
+          {(["TR", "LV"] as const).map((l) => { const Icon = LINE_ICON[l]; return (
+            <button key={l} type="button" className={`seg-icon ${line === l ? "on" : ""}`} aria-pressed={line === l} onClick={() => { setLine(l); setStage(""); }} title={LINE_NAME[l]} aria-label={LINE_NAME[l]}><Icon size={15} aria-hidden /></button>
+          ); })}
+        </nav>
+        <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} />
+        {kind === "prod" && <FilterSelect label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />}
+        {kind === "prod" && <IconToggle label="Changed rows only" icon={Pencil} pressed={onlyChanged} onClick={() => setOnlyChanged((v) => !v)} count={entries.filter((e) => e.changed).length} />}
+        <IconToggle label="Voided rows only" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided((v) => !v)} count={(kind === "prod" ? entries : att).filter((e) => e.voided).length} />
+        <SearchBox value={q} onChange={setQ} placeholder={kind === "prod" ? "Search MO, FG, BoM, machine, paper…" : "Search department, paper…"} settle />
+      </FilterBar>
+
+      {recordings.length > 0 && (
+        <section className="log-papers" aria-label="The day's papers">
+          {recordings.map((r) => (
+            <div key={r.id} className="log-paper">
+              <div className="log-paper-files">
+                {r.files.length ? r.files.map((f) => f.url
+                  ? <a key={f.name} href={f.url} target="_blank" rel="noreferrer" className="log-file"><FileIcon name={f.name} /><span>{f.name}</span></a>
+                  : <span key={f.name} className="log-file log-file-off"><FileIcon name={f.name} /><span>{f.name}</span></span>)
+                  : <span className="log-file log-file-off"><ClipboardList size={14} aria-hidden /><span>Typed in the review</span></span>}
+              </div>
+              <div className="log-paper-meta">
+                <span>{r.by ?? "—"}</span><span>·</span><span>{timeOf(r.at)}</span><span>·</span><span className="tabnum">{r.rows} row{r.rows === 1 ? "" : "s"}</span>
+                {r.live.length < r.rows && <span className="text-bad-fg">· {r.rows - r.live.length} voided</span>}
+              </div>
+              {canFix && r.live.length > 0 && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChange({ kind: "void", ids: r.live, what: `all ${r.live.length} rows of this paper` })} title="Void every row of this paper (kept, struck through, left out of the figures)"><Ban size={13} aria-hidden /> Void all</button>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {kind === "prod" ? (
+        <ProductionTable rows={prod} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? "Nothing recorded on this day." : "No row matches the filters."} />
+      ) : (
+        <AttendanceTable rows={people} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={att.length === 0 ? "No attendance recorded on this day." : "No row matches the filters."} />
+      )}
+
+      {summary && <DaySummary day={day} entries={entries} att={att} canFix={canFix} onClose={() => setSummary(false)} onChange={(c) => { setSummary(false); setChange(c); }} />}
+      {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
+      {change && <ChangeModal change={change} onClose={() => setChange(null)} />}
+    </>
+  );
+}
+
+type RowProps<T> = { rows: T[]; files: Record<number, RecordedFile[]>; canFix: boolean; empty: string; onHistory: (h: { id: number; title: string }) => void; onChange: (c: Change) => void };
+
+function VoidNote({ v }: { v: NonNullable<LogEntry["voided"]> }) {
+  return <div className="log-void-note">Voided by {v.by ?? "—"} · {timeOf(v.at)}{v.reason ? ` — ${v.reason}` : ""}</div>;
+}
+
+function RowActions({ id, title, voided, canFix, fix, what, onHistory, onChange }: { id: number; title: string; voided: boolean; canFix: boolean; fix?: () => void; what: string; onHistory: RowProps<unknown>["onHistory"]; onChange: RowProps<unknown>["onChange"] }) {
+  return (
+    <span className="inline-flex items-center gap-0.5">
+      <button type="button" className="icon-btn" title="History" aria-label={`History of ${what}`} onClick={() => onHistory({ id, title })}><History size={14} /></button>
+      {canFix && !voided && fix && <button type="button" className="icon-btn" title="Fix" aria-label={`Fix ${what}`} onClick={fix}><Pencil size={14} /></button>}
+      {canFix && (voided
+        ? <button type="button" className="icon-btn" title="Put back" aria-label={`Put back ${what}`} onClick={() => onChange({ kind: "restore", ids: [id], what })}><Undo2 size={14} /></button>
+        : <button type="button" className="icon-btn icon-btn-danger" title="Void (kept, struck through, left out of the figures)" aria-label={`Void ${what}`} onClick={() => onChange({ kind: "void", ids: [id], what })}><Ban size={14} /></button>)}
+    </span>
+  );
+}
+
+function ProductionTable({ rows, files, canFix, empty, onHistory, onChange }: RowProps<LogEntry>) {
+  return (
+    <div className="bg-surface border rounded-xl overflow-x-auto">
+      <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
+        <thead>
+          <tr><th>Shift</th><th>Stage</th><th>Machine</th><th>FG · BoM</th><th>Part</th><th>Qty</th><th>Placed on</th><th>Recorded from</th><th aria-label="Actions" /></tr>
+        </thead>
+        <tbody>
+          {rows.length === 0 && <tr><td colSpan={9} className="log-empty">{empty}</td></tr>}
+          {rows.map((e) => {
+            const what = `${fmtQty(e.qty)} × ${e.part || "units"} at ${e.stage}`;
+            return (
+              <tr key={e.id} className={e.voided ? "log-voided" : ""}>
+                <td>{e.shift || "—"}</td>
+                <td>{e.stage}</td>
+                <td>{e.machine || "—"}</td>
+                <td className="log-code"><span>{e.fg || "—"}</span>{e.bom && e.bom !== e.fg && <small>{e.bom}</small>}</td>
+                <td className="log-wrap">{e.part || "—"}</td>
+                <td className="tabnum font-bold">{fmtQty(e.qty)}{e.changed && <IconTag kind="edited" className="ml-1" title="Fixed in the app: its history shows before and after" />}</td>
+                <td className="log-code log-wrap">
+                  {e.placed ? <a href={traceHref({ mo: e.mo || e.placed.split(" ")[0], line: e.line })} className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? "The MO the engine counted it on" : "The engine flagged this row"}>{e.placed}</a> : <span className="text-muted">{e.voided ? "not counted" : "—"}</span>}
+                  {e.voided && <VoidNote v={e.voided} />}
+                </td>
+                <td className="log-src"><Source e={e} files={files} />{e.by && <small>{e.by} · {timeOf(e.at)}</small>}</td>
+                <td><RowActions id={e.id} title={`${e.day} ${e.shift} · ${e.stage} · ${e.fg}`} voided={!!e.voided} canFix={canFix} what={what} fix={() => onChange({ kind: "fix", row: e })} onHistory={onHistory} onChange={onChange} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function AttendanceTable({ rows, files, canFix, empty, onHistory, onChange }: RowProps<AttEntry>) {
+  return (
+    <div className="bg-surface border rounded-xl overflow-x-auto">
+      <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
+        <thead>
+          <tr><th>Shift</th><th>Department</th><th>Present</th><th>Absent</th><th>Overtime</th><th>Recorded from</th><th aria-label="Actions" /></tr>
+        </thead>
+        <tbody>
+          {rows.length === 0 && <tr><td colSpan={7} className="log-empty">{empty}</td></tr>}
+          {rows.map((a) => (
+            <tr key={a.id} className={a.voided ? "log-voided" : ""}>
+              <td>{a.shift || "—"}</td>
+              <td>{a.dept}{a.voided && <VoidNote v={a.voided} />}</td>
+              <td className="tabnum font-bold">{fmtQty(a.present)}</td>
+              <td className="tabnum">{fmtQty(a.absent)}</td>
+              <td className="tabnum">{fmtQty(a.overtime)}</td>
+              <td className="log-src">{a.note === "typed on Shifts" ? <span>Typed on Shifts</span> : <Source e={a} files={files} />}{a.by && <small>{a.by} · {timeOf(a.at)}</small>}</td>
+              <td><RowActions id={a.id} title={`${a.day} ${a.shift} · ${a.dept}`} voided={!!a.voided} canFix={canFix} what={`the attendance of ${a.dept}`} onHistory={onHistory} onChange={onChange} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** A department's attendance rows of a shift added up (a paper per section gives one row each). */
+function byShift(att: readonly AttEntry[]) {
+  const out = new Map<string, { shift: string; present: number; absent: number; overtime: number; sources: string }>();
+  for (const a of att) {
+    const s = out.get(a.shift) ?? { shift: a.shift, present: 0, absent: 0, overtime: 0, sources: "" };
+    s.present += a.present ?? 0; s.absent += a.absent ?? 0; s.overtime += a.overtime ?? 0;
+    const src = a.note === "typed on Shifts" ? "typed on Shifts" : a.origin === "app" ? a.source : "sheet";
+    if (!s.sources.includes(src)) s.sources = s.sources ? `${s.sources}, ${src}` : src;
+    out.set(a.shift, s);
+  }
+  return [...out.values()].sort((a, b) => a.shift.localeCompare(b.shift));
+}
+
+/** Everything recorded on the day, by line and department: who was there, and what each machine made. */
+function DaySummary({ day, entries, att, canFix, onClose, onChange }: { day: string; entries: LogEntry[]; att: AttEntry[]; canFix: boolean; onClose: () => void; onChange: (c: Change) => void }) {
+  const [shift, setShift] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const depts = daySummary(entries, att, shift);
+  const papers = new Set([...entries, ...att].filter((e) => e.recording !== null).map((e) => e.recording)).size;
+  return (
+    <Modal title={`Day summary · ${formatDate(day)}`} sub={`${entries.filter((e) => !e.voided).length} production rows · ${att.filter((a) => !a.voided).length} attendance rows · ${papers} paper${papers === 1 ? "" : "s"}`} icon={LayoutList} width="max-w-4xl" focusField={false} onClose={onClose}>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} allLabel="Day + Night" />
+      </div>
+      {(["TR", "LV"] as const).map((l) => {
+        const list = depts.filter((d) => d.line === l);
+        if (!list.length) return null;
+        const Icon = LINE_ICON[l];
+        return (
+          <ModalSection key={l} title={<span className="inline-flex items-center gap-1.5"><Icon size={16} aria-hidden />{LINE_NAME[l]}</span>}>
+            <div className="sum-grid">
+              {list.map((d) => {
+                const made = d.machines.reduce((t, m) => t + m.qty, 0);
+                return (
+                  <article key={d.dept} className="sum-dept">
+                    <header className="sum-head">
+                      <h4>{d.dept}</h4>
+                      {d.machines.length > 0 && <span className="sum-made tabnum">{made.toLocaleString("en-US")} made</span>}
+                    </header>
+                    <div className="sum-att">
+                      {d.att.length ? byShift(d.att).map((a) => (
+                        <span key={a.shift} className="sum-att-chip" title={`${a.shift}: ${a.present} present, ${a.absent} absent, overtime ${a.overtime} h · ${a.sources}`}>
+                          <Users size={12} aria-hidden /><b>{a.shift}</b> {a.present} present{a.absent ? ` · ${a.absent} absent` : ""}{a.overtime ? ` · OT ${a.overtime}` : ""}
+                        </span>
+                      )) : <span className="sum-att-none">No attendance recorded</span>}
+                    </div>
+                    {d.machines.length > 0 && (
+                      <ul className="sum-machines">
+                        {d.machines.map((m) => {
+                          const key = `${d.dept}|${m.machine}`, on = open === key;
+                          return (
+                            <li key={m.machine}>
+                              <button type="button" className="sum-machine" aria-expanded={on} onClick={() => setOpen(on ? null : key)}>
+                                <span>{m.machine === "—" ? <i className="text-muted">No machine named</i> : m.machine}</span><span className="tabnum">{m.qty.toLocaleString("en-US")}</span><small>{m.rows.length} row{m.rows.length === 1 ? "" : "s"}</small>
+                              </button>
+                              {on && (
+                                <div className="overflow-x-auto"><table className="sum-rows">
+                                  <tbody>
+                                    {m.rows.map((e) => (
+                                      <tr key={e.id}>
+                                        <td>{e.shift}</td><td className="log-code">{e.fg}</td><td>{e.part || "—"}</td><td className="tabnum font-bold">{fmtQty(e.qty)}</td>
+                                        <td className="log-code">{e.placed || "—"}</td>
+                                        {canFix && <td className="whitespace-nowrap">
+                                          <button type="button" className="icon-btn" title="Fix" aria-label="Fix this row" onClick={() => onChange({ kind: "fix", row: e })}><Pencil size={13} /></button>
+                                          <button type="button" className="icon-btn icon-btn-danger" title="Void" aria-label="Void this row" onClick={() => onChange({ kind: "void", ids: [e.id], what: `${fmtQty(e.qty)} × ${e.part || "units"} at ${e.stage}` })}><Ban size={13} /></button>
+                                        </td>}
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table></div>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </ModalSection>
+        );
+      })}
+      {depts.length === 0 && <p className="log-empty">Nothing recorded {shift ? `on the ${shift.toLowerCase()} shift` : "on this day"}.</p>}
+    </Modal>
+  );
+}
+
+const fixOf = (e: LogEntry): LogFix => ({ day: e.day, shift: e.shift, stage: e.stage, machine: e.machine, fg: e.fg, part: e.part, qty: e.qty ?? 0, mo: e.mo, bom: e.bom });
+
+/** Fix / void / put back: the form (a fix's fields, a void's reason), then the review (the MOs whose figures move), then
+ *  Confirm. Nothing is written before Confirm; a review taken before someone else recorded is asked again. */
+function ChangeModal({ change, onClose }: { change: Change; onClose: () => void }) {
+  const router = useRouter();
+  const [fix, setFix] = useState<LogFix | null>(change.kind === "fix" ? fixOf(change.row) : null);
+  const [reason, setReason] = useState("");
+  const [review, setReview] = useState<{ at: number; rows: number; moved: MovedMo[] } | null>(null);
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  const input = change.kind === "fix" ? { kind: "fix", id: change.row.id, fix } : change.kind === "void" ? { kind: "void", ids: change.ids, reason } : { kind: "restore", ids: change.ids };
+  const title = change.kind === "fix" ? "Fix a production row" : change.kind === "void" ? `Void ${change.what}` : `Put back ${change.what}`;
+  const set = (k: keyof LogFix, v: string) => { setReview(null); setFix((f) => (f ? { ...f, [k]: k === "qty" ? Number(v) : v } : f)); };
+
+  const doReview = () => start(async () => {
+    setError("");
+    const r = await reviewLog(input).catch(() => ({ ok: false as const, error: "The review could not be made: try again." }));
+    if (r.ok) setReview(r); else setError(r.error);
+  });
+  const doSave = () => review && start(async () => {
+    setError("");
+    const r = await saveLog(input, review.at, reason).catch(() => ({ ok: false as const, error: "Not saved: check your connection and try again." }));
+    if (r.ok) { onClose(); router.refresh(); return; }
+    setError(r.error);
+    if ("stale" in r && r.stale) setReview(null);
+  });
+
+  return (
+    <Modal title={title} icon={change.kind === "void" ? Ban : change.kind === "fix" ? Pencil : Undo2} tone={change.kind === "void" ? "danger" : "brand"} busy={pending} onClose={onClose} width="max-w-2xl">
+      {fix && (
+        <ModalSection title="The row">
+          <div className="fix-grid">
+            <label>Day<input className="ctl" type="date" value={fix.day} onChange={(e) => set("day", e.target.value)} /></label>
+            <label>Shift<select className="ctl" value={fix.shift} onChange={(e) => set("shift", e.target.value)}><option value="Day">Day</option><option value="Night">Night</option></select></label>
+            <label>Stage<input className="ctl" type="text" value={fix.stage} onChange={(e) => set("stage", e.target.value)} /></label>
+            <label>Machine<input className="ctl" type="text" value={fix.machine} onChange={(e) => set("machine", e.target.value)} /></label>
+            <label>FG<input className="ctl" type="text" value={fix.fg} onChange={(e) => set("fg", e.target.value)} /></label>
+            <label>Part<input className="ctl" type="text" value={fix.part} onChange={(e) => set("part", e.target.value)} /></label>
+            <label>Qty<input className="ctl tabnum" type="number" min={0} value={fix.qty} onChange={(e) => set("qty", e.target.value)} /></label>
+            <label>MO<input className="ctl" type="text" value={fix.mo} onChange={(e) => set("mo", e.target.value)} placeholder="the engine picks" /></label>
+            <label>BoM<input className="ctl" type="text" value={fix.bom} onChange={(e) => set("bom", e.target.value)} /></label>
+          </div>
+        </ModalSection>
+      )}
+      {change.kind !== "restore" && (
+        <label className="fix-reason">{change.kind === "void" ? "Why is it voided?" : "Why (optional)"}
+          <input className="ctl w-full" type="text" value={reason} onChange={(e) => { setReason(e.target.value); if (change.kind === "void") setReview(null); }} placeholder={change.kind === "void" ? "A paper read twice, a wrong day…" : "What was wrong"} maxLength={300} />
+        </label>
+      )}
+      {review && (
+        <ModalSection title="What it changes" hint="The engine run with and without it, every MO whose figures move.">
+          {review.moved.length === 0 ? <p className="text-sm text-muted">No MO&apos;s figures move.</p> : (
+            <table className="erp-table grid-lines w-full border-collapse log-table">
+              <thead><tr><th>MO</th><th>Line</th><th>Complete</th><th>Status</th></tr></thead>
+              <tbody>
+                {review.moved.map((m) => (
+                  <tr key={m.mo + m.line}>
+                    <td className="log-code">{m.mo}</td><td>{m.line}</td>
+                    {m.was.done === m.now.done && m.was.status === m.now.status
+                      ? <td colSpan={2} className="text-muted">its stage figures move (complete {m.now.done}{m.now.status ? `, ${m.now.status}` : ""})</td>
+                      : <>
+                        <td className="tabnum">{m.was.done} → <b>{m.now.done}</b></td>
+                        <td>{m.was.status === m.now.status ? m.now.status : <>{m.was.status || "—"} → <b>{m.now.status}</b></>}</td>
+                      </>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </ModalSection>
+      )}
+      {error && <p className="text-sm font-semibold text-bad-fg" role="alert">{error}</p>}
+      <ModalActions start={review ? <span className="text-sm text-muted">{review.rows} row{review.rows === 1 ? "" : "s"}</span> : null}>
+        <button type="button" className="btn btn-ghost" onClick={onClose} disabled={pending}>Cancel</button>
+        {review
+          ? <button type="button" className={`btn ${change.kind === "void" ? "btn-danger" : "btn-primary"}`} onClick={doSave} disabled={pending}>{pending ? "Saving…" : "Confirm"}</button>
+          : <button type="button" className="btn btn-primary" onClick={doReview} disabled={pending || (change.kind === "void" && !reason.trim())}>{pending ? "Checking…" : "Review"}</button>}
+      </ModalActions>
+    </Modal>
+  );
+}

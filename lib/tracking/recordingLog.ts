@@ -1,0 +1,278 @@
+// The recording log (H4, Beda 10-12 04:16 + 04:18): every production row that entered the app, with where it came from,
+// who recorded it, the MO the engine placed it on, and its fixes and voids. Pure: the rows in, the view out
+// (lib/server/recordingLog.ts reads the database; app/log shows it).
+import type { Cell, TrackOutput } from "./engine";
+import { isoOf } from "./views";
+
+/** The Log's columns (LogDraft order: lib/tracking/intake.ts logCells). */
+export const LOG = { date: 0, shift: 1, stage: 2, machine: 3, fg: 4, part: 5, qty: 6, note: 7, partsNo: 8, mo: 9, bom: 10 } as const;
+/** The Attendance tab's columns that name a row. */
+const ATT = { date: 0, shift: 1, dept: 2 } as const;
+
+const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
+const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor(c)) : text(c));
+
+/** What a Change history row is about: a production row's MO (else its department and day), an attendance row's day,
+ *  shift and department (as typed attendance writes it). */
+export function rowSubject(tab: string, cells: readonly Cell[]): string {
+  if (tab === "att") return `Attendance ${dayOf(cells[ATT.date])} ${text(cells[ATT.shift])} ${text(cells[ATT.dept])}`.trim();
+  if (tab === "log") return text(cells[LOG.mo]) || `Production ${dayOf(cells[LOG.date])} ${text(cells[LOG.stage])}`.trim();
+  return tab;
+}
+
+/** The line a production row is on: the engine's own word for it (logIJ: TX / LV / MB), else its FG code. */
+export function lineOfLog(cells: readonly Cell[], engineLine: Cell | undefined): "TR" | "LV" {
+  const l = text(engineLine).toUpperCase();
+  if (l === "TX") return "TR";
+  if (l === "LV" || l === "MB") return "LV";
+  // no line from the engine (a standard part with no FG): the FG, else the machine (GR / GF / punches / blanking are LV's)
+  return /^FG-(LV|SUSA|SBSA|MB)/i.test(text(cells[LOG.fg])) || /^(gf|gr|punch|blanking)\b/i.test(text(cells[LOG.machine])) ? "LV" : "TR";
+}
+
+/** One production row as the Log shows it. */
+export interface LogEntry {
+  id: number;
+  day: string;
+  shift: string;
+  stage: string;
+  machine: string;
+  fg: string;
+  part: string;
+  qty: number | null;
+  mo: string;
+  bom: string;
+  note: string;
+  line: "TR" | "LV";
+  /** Where the engine put it ("PF01/MO/49333 ×6"), and whether it took it (✓) or flagged it. */
+  placed: string;
+  placedOk: boolean;
+  origin: "sheet" | "app";
+  by: string | null;
+  at: string | null;
+  source: string;
+  recording: number | null;
+  changed: boolean;
+  voided: { at: string; by: string | null; reason: string | null } | null;
+}
+
+/** The database row the Log is built from. */
+export interface LogSourceRow {
+  id: number;
+  rowNo: number;
+  cells: Cell[];
+  origin: string;
+  recordedBy: string | null;
+  recordedAt: Date | null;
+  fromFile: string | null;
+  recordingId: number | null;
+  changedAt: Date | null;
+  voidedAt: Date | null;
+  voidedBy: string | null;
+  voidReason: string | null;
+}
+
+/** The Log tab's rows (in rowNo order, as the engine reads them: the n-th is logIJ[n]) as Log entries. */
+export function logEntries(rows: readonly LogSourceRow[], logIJ: readonly (readonly Cell[])[] | undefined): LogEntry[] {
+  return [...rows].sort((a, b) => a.rowNo - b.rowNo).map((r, n) => {
+    const c = r.cells, ij = logIJ?.[n] ?? [];
+    const qty = c[LOG.qty];
+    return {
+      id: r.id,
+      day: dayOf(c[LOG.date]),
+      shift: text(c[LOG.shift]),
+      stage: text(c[LOG.stage]),
+      machine: text(c[LOG.machine]),
+      fg: text(c[LOG.fg]),
+      part: text(c[LOG.part]),
+      qty: typeof qty === "number" ? qty : null,
+      mo: text(c[LOG.mo]),
+      bom: text(c[LOG.bom]),
+      note: text(c[LOG.note]),
+      line: lineOfLog(c, ij[1]),
+      placed: r.voidedAt ? "" : text(ij[2]),
+      placedOk: !r.voidedAt && text(ij[0]) === "✓",
+      origin: r.origin === "app" ? "app" : "sheet",
+      by: r.recordedBy,
+      at: r.recordedAt?.toISOString() ?? null,
+      // a sheet-era row names its paper inside its note; an app row has the file it was read from
+      source: r.origin === "app" ? r.fromFile ?? "" : "the planning sheet",
+      recording: r.recordingId,
+      changed: r.changedAt !== null,
+      voided: r.voidedAt ? { at: r.voidedAt.toISOString(), by: r.voidedBy, reason: r.voidReason } : null,
+    };
+  });
+}
+
+/** A fix of a production row: the fields the Log lets change. */
+export interface LogFix { day: string; shift: string; stage: string; machine: string; fg: string; part: string; qty: number; mo: string; bom: string }
+
+/** The row's cells with a fix applied (the note, parts number and any later cell kept). */
+export function fixedLogCells(cells: readonly Cell[], fix: LogFix, serial: number): Cell[] {
+  const out = [...cells];
+  while (out.length < 11) out.push("");
+  out[LOG.date] = serial;
+  out[LOG.shift] = fix.shift;
+  out[LOG.stage] = fix.stage;
+  out[LOG.machine] = fix.machine;
+  out[LOG.fg] = fix.fg;
+  out[LOG.part] = fix.part;
+  out[LOG.qty] = fix.qty;
+  out[LOG.mo] = fix.mo;
+  out[LOG.bom] = fix.bom;
+  return out;
+}
+
+/** The fields a fix changed, by name (Change history's "changed"). */
+export function fixedFields(before: readonly Cell[], after: readonly Cell[]): string[] {
+  return (Object.keys(LOG) as (keyof typeof LOG)[]).filter((k) => text(before[LOG[k]]) !== text(after[LOG[k]]));
+}
+
+/** An MO whose figures a fix or a void would move, from -> to. */
+export interface MovedMo { mo: string; line: string; was: { done: number; status: string }; now: { done: number; status: string } }
+
+// the engine's orders grid (engine.js ordersGrid): 0 key, 1 line, 4 MO, 11 status, 12 complete units
+const O = { key: 0, line: 1, mo: 4, status: 11, done: 12 } as const;
+
+/** Every MO whose row in the engine's orders differs between two runs (its complete units, status or stage figures). */
+export function movedMos(before: TrackOutput, after: TrackOutput): MovedMo[] {
+  const fig = (r: readonly Cell[]) => ({ done: Number(r[O.done]) || 0, status: text(r[O.status]) });
+  const was = new Map((before.orders as Cell[][]).map((r) => [text(r[O.key]), r]));
+  return (after.orders as Cell[][]).flatMap((r) => {
+    const old = was.get(text(r[O.key]));
+    if (old && JSON.stringify(old) === JSON.stringify(r)) return [];
+    return [{ mo: text(r[O.mo]) || text(r[O.key]), line: text(r[O.line]), was: old ? fig(old) : { done: 0, status: "" }, now: fig(r) }];
+  });
+}
+
+// ---- a TrackRow's line in Change history (lib/domain/audit.ts): papers, attendance, plan rows, fixes and voids ----
+
+type Stored = unknown;
+/** The cells a Change history row kept: the cells themselves (typed attendance, plan rows) or { cells, … } (H4). */
+const cellsIn = (v: Stored): Cell[] | null => (Array.isArray(v) ? (v as Cell[]) : v && typeof v === "object" && Array.isArray((v as { cells?: unknown }).cells) ? (v as { cells: Cell[] }).cells : null);
+const reasonIn = (v: Stored) => (v && typeof v === "object" && !Array.isArray(v) && typeof (v as { reason?: unknown }).reason === "string" ? (v as { reason: string }).reason : "");
+
+/** A production row in words: "6 × BODY at Cutting (Punch 3), 08-12 Day". */
+function production(c: readonly Cell[]): string {
+  const qty = c[LOG.qty], part = text(c[LOG.part]) || "units";
+  const where = [text(c[LOG.stage]), text(c[LOG.machine]) ? `(${text(c[LOG.machine])})` : ""].filter(Boolean).join(" ");
+  return `${typeof qty === "number" ? qty : "?"} × ${part}${where ? ` at ${where}` : ""}, ${dayOf(c[LOG.date])} ${text(c[LOG.shift])}`.trim();
+}
+
+/** What a TrackRow's Change history row did, in one sentence. */
+export function trackRowSentence(r: { action: string; subject: string | null; changed: readonly string[]; before: Stored; after: Stored }): string {
+  const subject = r.subject ?? "";
+  const now = cellsIn(r.after), was = cellsIn(r.before), row = now ?? was ?? [];
+  if (subject.startsWith("Attendance ")) {
+    const fig = (c: readonly Cell[] | null) => (c ? `present ${text(c[3]) || "—"}, absent ${text(c[4]) || "—"}` : "");
+    if (r.action === "delete") return `Removed the attendance of ${subject.slice(11)} (${fig(was)})`;
+    return was && now ? `Changed the attendance of ${subject.slice(11)}: ${fig(was)} → ${fig(now)}` : `Recorded the attendance of ${subject.slice(11)}: ${fig(now)}`;
+  }
+  if (subject.startsWith("Plan ")) return `${r.action === "insert" ? "Added" : r.action === "delete" ? "Removed" : "Changed"} the plan order ${subject.slice(5)}`;
+  const why = reasonIn(r.after) ? ` — ${reasonIn(r.after)}` : "";
+  if (r.changed.includes("voided")) return `Voided the record of ${production(row)}${why}`;
+  if (r.changed.includes("restored")) return `Put back the record of ${production(row)}`;
+  if (r.action === "insert") return `Recorded ${production(row)}`;
+  if (r.action === "delete") return `Removed the record of ${production(row)}`;
+  return `Fixed the record of ${production(was ?? row)}${why}`;
+}
+
+const FIX_LABEL: Partial<Record<keyof typeof LOG, string>> = { date: "Day", mo: "MO", bom: "BoM", fg: "FG", partsNo: "Parts no." };
+
+/** A fix's changed fields, each before and after. */
+export function trackRowChanges(r: { changed: readonly string[]; before: Stored; after: Stored }): { label: string; from: string; to: string }[] {
+  const was = cellsIn(r.before), now = cellsIn(r.after);
+  if (!was || !now) return [];
+  return r.changed.filter((k): k is keyof typeof LOG => k in LOG).map((k) => {
+    const v = (c: readonly Cell[]) => (k === "date" ? dayOf(c[LOG.date]) : text(c[LOG[k]])) || "—";
+    return { label: FIX_LABEL[k] ?? k[0].toUpperCase() + k.slice(1), from: v(was), to: v(now) };
+  });
+}
+
+// ---- attendance rows, as the Log's day summary shows them beside the production ----
+
+/** The Attendance tab's figures (lib/tracking/intake.ts attCells). */
+export const ATT_COL = { date: 0, shift: 1, dept: 2, present: 3, absent: 4, vacation: 5, rental: 6, overtime: 7, leadman: 8, note: 9 } as const;
+
+export interface AttEntry {
+  id: number;
+  day: string;
+  shift: string;
+  dept: string;
+  present: number | null;
+  absent: number | null;
+  overtime: number | null;
+  note: string;
+  origin: "sheet" | "app";
+  by: string | null;
+  at: string | null;
+  source: string;
+  recording: number | null;
+  voided: { at: string; by: string | null; reason: string | null } | null;
+}
+
+export function attEntries(rows: readonly LogSourceRow[]): AttEntry[] {
+  const n = (c: Cell | undefined) => (typeof c === "number" ? c : null);
+  return rows.map((r) => {
+    const c = r.cells;
+    return {
+      id: r.id, day: dayOf(c[ATT_COL.date]), shift: text(c[ATT_COL.shift]), dept: text(c[ATT_COL.dept]),
+      present: n(c[ATT_COL.present]), absent: n(c[ATT_COL.absent]), overtime: n(c[ATT_COL.overtime]), note: text(c[ATT_COL.note]),
+      origin: r.origin === "app" ? "app" : "sheet", by: r.recordedBy, at: r.recordedAt?.toISOString() ?? null,
+      source: r.origin === "app" ? r.fromFile ?? "" : "the planning sheet", recording: r.recordingId,
+      voided: r.voidedAt ? { at: r.voidedAt.toISOString(), by: r.voidedBy, reason: r.voidReason } : null,
+    };
+  });
+}
+
+/** The attendance department a production row's work belongs to (the Attendance tab's names), by its stage, line and
+ *  machine; "" when none fits (the row still shows, under its stage). */
+export function attDeptOf(e: Pick<LogEntry, "stage" | "machine" | "line" | "part">): string {
+  const s = e.stage.toLowerCase(), m = e.machine.toLowerCase();
+  if (e.line === "TR") {
+    if (s.includes("cut")) return "Laser Cutting TX";
+    if (s.includes("bend")) return "Bending TX";
+    if (s.includes("shot")) return "Shot Blasting";
+    if (s.includes("paint")) return "Transformer Painting";
+    if (s.includes("weld")) return e.part.toLowerCase().includes("fin") ? "Fin Folding" : "Welding TX";
+    return "";
+  }
+  if (s.includes("cut")) return m.includes("punch") || m.includes("blank") ? "Punching LV/MB" : "Laser Cutting LV/MB";
+  if (s.includes("bend")) return m.includes("robot") ? "Robot Press Machine" : "Bending LV/MB";
+  if (s.includes("paint")) return "USS/MB Painting";
+  if (s.includes("shot")) return "Shot Blasting";
+  if (s.includes("weld") || s.includes("grind") || s.includes("assembl")) return "Welding USS/LV";
+  return "";
+}
+
+/** One department of the day summary: its attendance, and its machines with what each made. */
+export interface SummaryDept {
+  line: "TR" | "LV";
+  dept: string;
+  att: AttEntry[];
+  machines: { machine: string; rows: LogEntry[]; qty: number }[];
+}
+
+/** The day summary (Beda 10-12 04:50-04:52): everything recorded on a day (one shift or both), by line and department:
+ *  who was there (the attendance rows) and what each machine made (the production rows); voided rows left out. */
+export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[], shift = ""): SummaryDept[] {
+  const on = (x: { shift: string; voided: unknown }) => !x.voided && (!shift || x.shift.toLowerCase() === shift.toLowerCase());
+  const depts = new Map<string, SummaryDept>();
+  const lineOfDept = (d: string): "TR" | "LV" => (/(LV|MB|USS)/.test(d) || d === "Robot Press Machine" ? "LV" : "TR");
+  const get = (line: "TR" | "LV", dept: string) => {
+    const k = `${line}|${dept}`;
+    let d = depts.get(k);
+    if (!d) depts.set(k, (d = { line, dept, att: [], machines: [] }));
+    return d;
+  };
+  for (const a of att.filter(on)) get(lineOfDept(a.dept), a.dept).att.push(a);
+  for (const e of entries.filter(on)) {
+    const d = get(e.line, attDeptOf(e) || e.stage || "Other");
+    const name = e.machine || "—";
+    let m = d.machines.find((x) => x.machine === name);
+    if (!m) d.machines.push((m = { machine: name, rows: [], qty: 0 }));
+    m.rows.push(e);
+    m.qty += e.qty ?? 0;
+  }
+  const order = (d: SummaryDept) => (d.machines.length ? 0 : 1);
+  return [...depts.values()].sort((a, b) => a.line.localeCompare(b.line) * -1 || order(a) - order(b) || a.dept.localeCompare(b.dept));
+}
