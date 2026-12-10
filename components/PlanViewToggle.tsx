@@ -1,7 +1,10 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import type { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { PLAN_VIEW_ICON } from "@/components/icons";
+import { FilterSelect } from "@/components/FilterControls";
+import { useAddressFilter } from "@/components/useAddressFilter";
 
 /** Monthly ↔ Weekly switch, living in the filter bar — of the Plan Tracker by default:
  *  Monthly = the order registry (one row per MO, capped at the order qty);
@@ -12,8 +15,7 @@ export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "month
   const router = useRouter();
   const sp = useSearchParams();
 
-  const go = (v: "monthly" | "weekly") => {
-    if (v === value) return;
+  const hrefOf = (v: "monthly" | "weekly") => {
     const next = new URLSearchParams(sp.toString());
     if (v === "weekly") next.set("view", "weekly");
     else {
@@ -21,8 +23,9 @@ export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "month
       next.delete("plan"); // the plan picker is meaningless on the monthly view
     }
     const qs = next.toString();
-    router.push(qs ? `${basePath}?${qs}` : basePath);
+    return qs ? `${basePath}?${qs}` : basePath;
   };
+  const go = (v: "monthly" | "weekly") => { if (v !== value) router.push(hrefOf(v)); };
 
   return (
     <div className="seg" role="group" aria-label="Plan">
@@ -33,6 +36,7 @@ export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "month
             key={v}
             type="button"
             onClick={() => go(v)}
+            onPointerEnter={() => { if (v !== value) router.prefetch(hrefOf(v), { kind: "full" as PrefetchKind }); }}
             aria-pressed={v === value}
             className={`seg-icon ${v === value ? "on" : ""}`}
             aria-label={v === "monthly" ? "Monthly plan" : "Weekly plan"}
@@ -59,32 +63,20 @@ export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "month
  *  `basePath` keeps another page (the fabrication worklist) on itself with
  *  only ?plan= changed. */
 export function WeekPlanPicker({ plans, value, current, basePath }: { plans: number[]; value: number | null; current: number | null; basePath?: string }) {
-  const router = useRouter();
   const sp = useSearchParams();
-
+  const { go, ready } = useAddressFilter();
+  const hrefOf = (plan: string) => {
+    const next = new URLSearchParams(sp.toString());
+    next.set("plan", plan);
+    if (basePath) return `${basePath}?${next.toString()}`;
+    next.set("view", "weekly");
+    return `/tracker?${next.toString()}`;
+  };
+  const options = plans.map((p, i) => ({ value: String(p), label: `Plan ${p}${p === current ? " (this week)" : i === 0 ? " (latest)" : ""}` }));
+  const shown = value === null ? "" : String(value);
+  // no "All": a week is always picked; the first plan stands in for "no filter" so the chip carries no ✕
   return (
-    <span className="filter-chip">
-      <select
-        aria-label="Week"
-        className="ctl"
-        value={value ?? ""}
-        onChange={(e) => {
-          const next = new URLSearchParams(sp.toString());
-          next.set("plan", e.target.value);
-          if (basePath) {
-            router.push(`${basePath}?${next.toString()}`);
-            return;
-          }
-          next.set("view", "weekly");
-          router.push(`/tracker?${next.toString()}`);
-        }}
-      >
-        {plans.length === 0 && <option value="">Week: No weekly plans</option>}
-        {plans.map((p, i) => (
-          <option key={p} value={p}>Week: Plan {p}{p === current ? " (this week)" : i === 0 ? " (latest)" : ""}
-          </option>
-        ))}
-      </select>
-    </span>
+    <FilterSelect label="Week" value={shown} emptyValue={options[0]?.value ?? ""} allLabel={plans.length ? options[0].label : "No weekly plans"}
+      options={options} onChange={(v) => { if (v) go(hrefOf(v)); }} onOpen={() => ready(options.slice(0, 6).map((o) => hrefOf(o.value)))} />
   );
 }

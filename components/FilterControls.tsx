@@ -188,11 +188,14 @@ export function FilterSelect({
   emptyValue = "",
   allLabel = "All",
   title,
+  onOpen,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
+  /** Called as its choices open (HoverSelect): a filter that moves the page gets their pages ready. */
+  onOpen?: () => void;
   /** The value that means "no filter" ("" by default; some filters use "all"). */
   emptyValue?: string;
   allLabel?: string;
@@ -204,7 +207,7 @@ export function FilterSelect({
   const current = all.find((o) => o.value === value)?.label ?? allLabel;
   return (
     <span className={`filter-chip ${active ? "filter-chip-on" : ""}`} title={title}>
-      <HoverSelect value={value} onChange={onChange} options={all} label={label} display={`${label}: ${current}`} />
+      <HoverSelect value={value} onChange={onChange} options={all} label={label} display={`${label}: ${current}`} onOpen={onOpen} />
       {active && (
         <button type="button" className="filter-chip-x" onClick={() => onChange(emptyValue)} aria-label={`Clear ${label}`} title={`Clear ${label}`}>
           <X size={13} />

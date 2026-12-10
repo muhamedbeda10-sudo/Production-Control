@@ -25,6 +25,7 @@ export function HoverSelect({
   className = "",
   title,
   disabled = false,
+  onOpen,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -36,6 +37,8 @@ export function HoverSelect({
   className?: string;
   title?: string;
   disabled?: boolean;
+  /** Called as the choices open: a filter that moves the page gets its choices' pages ready (useAddressFilter). */
+  onOpen?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -43,6 +46,7 @@ export function HoverSelect({
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const leave = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const byHover = useRef(0); // when the mouse opened it: the click that follows keeps it open instead of closing it
   const id = useId();
   const chosen = options.findIndex((o) => o.value === value);
 
@@ -50,6 +54,7 @@ export function HoverSelect({
     if (disabled) return;
     if (leave.current) { clearTimeout(leave.current); leave.current = null; }
     setActive(chosen >= 0 ? chosen : 0);
+    if (!open) onOpen?.();
     setOpen(true);
   };
   const hide = () => { if (leave.current) clearTimeout(leave.current); leave.current = null; setOpen(false); };
@@ -95,7 +100,7 @@ export function HoverSelect({
       ref={root}
       className={`hs ${className}`}
       // only a mouse opens it by resting on it — a tap would open and close it at once
-      onPointerEnter={(e) => { if (e.pointerType === "mouse") show(); }}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse" && !open) { byHover.current = Date.now(); show(); } }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse" && open) leave.current = setTimeout(hide, 180); }}
     >
       <button
@@ -109,7 +114,7 @@ export function HoverSelect({
         aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
         title={title}
         disabled={disabled}
-        onClick={() => (open ? hide() : show())}
+        onClick={() => (open && Date.now() - byHover.current > 600 ? hide() : show())}
         onKeyDown={onKey}
       >
         <span className="hs-text">{text}</span>

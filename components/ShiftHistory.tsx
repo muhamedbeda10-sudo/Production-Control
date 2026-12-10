@@ -5,6 +5,7 @@ import { CalendarDays, Moon, Pencil, Sun, Trash2, Wrench } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { TableEmpty, TableFrame, Th, useConfirm, useSheet } from "@/components/DataTable";
+import { FilterSelect } from "@/components/FilterControls";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { formatDate } from "@/lib/domain/format";
 import { rosterDepts, rosterFilterLabel, type RosterFilter } from "@/lib/domain/roster";
@@ -104,7 +105,7 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
           <label className="text-xs font-semibold text-muted">To<input aria-label="Recorded days to" type="date" min={from || undefined} max={today} value={to} disabled={pending} className="ctl block mt-1" onChange={(e) => { setTo(e.target.value); setPage(0); setSelection(new Set()); }} /></label>
           {(from || to) && <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => { setFrom(""); setTo(""); setPage(0); setSelection(new Set()); }}>Clear dates</button>}
         </div>
-        <label className="text-xs font-semibold text-muted">Rows per page<select aria-label="History rows per page" value={pageSize} disabled={pending} className="ctl ml-2" onChange={(e) => { setPageSize(e.target.value); setPage(0); }}><option value="25">25</option><option value="50">50</option><option value="100">100</option><option value="all">All days</option></select></label>
+        <FilterSelect label="Rows per page" value={pageSize} emptyValue="50" allLabel="50" options={[{ value: "25", label: "25" }, { value: "50", label: "50" }, { value: "100", label: "100" }, { value: "all", label: "All days" }]} onChange={(v) => { setPageSize(v); setPage(0); }} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-brand-light/30 p-2 no-print">
         <p className="text-xs text-muted" role="status">{selected.length ? `${selected.length} selected · ${rows.length} matching days` : `${rows.length} recorded days${from || to ? ` match the date filters · ${available.length} total` : " · all dates available"}`}</p>
