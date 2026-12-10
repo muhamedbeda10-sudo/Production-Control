@@ -3,7 +3,7 @@
 // the shape it answers in, and how a read row is checked and turned into a Log / Attendance row of the engine's inputs
 // (the sheet's own columns, so the engine counts it exactly like a row typed in the sheet). The call is
 // app/api/report/read/route.ts; the record is app/report/intakeActions.ts.
-import { ENG, type Cell, type TrackInputs } from "./engine";
+import { ENG, RECORD_STAGES, attendanceDepts, listsRows, type Cell, type TrackInputs } from "./engine";
 import { cellNumber } from "./cells";
 import { isoOf, serialOf } from "./days";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
@@ -49,7 +49,7 @@ export interface IntakeVocab {
   boms: string[];
 }
 
-const LIST_COL = { stage: 1, machine: 2, fg: 4, txParts: 6, lvParts: 7, dept: 28, mo: 31, bom: 32, logParts: 33 } as const;
+const LIST_COL = { machine: 2, fg: 4, txParts: 6, lvParts: 7, mo: 31, bom: 32, logParts: 33 } as const;
 
 const uniq = (xs: Iterable<string>) => [...new Set([...xs].map((x) => x.trim()).filter(Boolean))];
 
@@ -65,9 +65,9 @@ export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[
   const named = (m: PlantMachine) => listMachines.some((l) => { const x = l.toLowerCase(), c = m.code.trim().toLowerCase(); return x === c || x.includes(`(${c})`); });
   const plant = (from.machines ?? []).filter((m) => m.code.trim() && !named(m)).map((m) => `${m.name.trim()} (${m.code.trim()})`);
   return {
-    stages: col(LIST_COL.stage),
+    stages: [...RECORD_STAGES], // the engine's one list (#347)
     machines: uniq([...listMachines, ...plant]),
-    depts: col(LIST_COL.dept),
+    depts: uniq(attendanceDepts(listsRows(inp.lists)).map((d) => String(d.dept))), // the departments the engine counts (#347)
     fgs: open ? uniq(open.map((o) => o.fg)) : col(LIST_COL.fg),
     parts: uniq([...col(LIST_COL.txParts), ...col(LIST_COL.lvParts), ...col(LIST_COL.logParts)]),
     mos: open ? uniq(open.map((o) => o.mo)) : col(LIST_COL.mo),

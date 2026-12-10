@@ -67,12 +67,15 @@ class MainAppTest(unittest.TestCase):
         M._CACHE.clear()
 
     def test_not_connected_keeps_library(self):
+        """ADR 0014: not connected to the app, the planner's own machine list is the offline fallback, labelled 'library'."""
         os.environ.pop('PLANNING_SHARED_KEY')
         t = library.get_table(app.CFG, 'machines')
         self.assertEqual(t['source'], 'library'); self.assertEqual(t['readonly_columns'], [])
         self.assertIn('BOD1', [r['machine_id'] for r in t['rows']])
 
     def test_machines_from_plant_setup(self):
+        """ADR 0014: the machine list is the app's (Plant setup, read over HTTP with PLANNING_SHARED_KEY): its names,
+        thickness range and active flag are read-only here; only the capacity (hours a day) stays the library's."""
         t = library.get_table(app.CFG, 'machines')
         self.assertEqual(t['source'], 'Production Control')
         by = {r['machine_id']: r for r in t['rows']}
@@ -94,11 +97,13 @@ class MainAppTest(unittest.TestCase):
         self.assertTrue(any('Not active' in n for n in out['notes']))
 
     def test_wrong_key_falls_back_with_reason(self):
+        """ADR 0014: the app refuses a wrong shared key; the planner falls back to its own copy and says why."""
         os.environ['PLANNING_SHARED_KEY'] = 'wrong'
         rows, src, notes = M.merge_machines([{'machine_id': 'BOD1'}])
         self.assertEqual(src, 'library'); self.assertIn('403', notes[0])
 
     def test_weekly_plan_as_demand_file(self):
+        """ADR 0014: the week's orders are the app's weekly plan, read over HTTP with the shared key into a demand file."""
         d = tempfile.mkdtemp(); inbox = R.inbox; R.inbox = lambda: d
         try:
             a = R.demand_from_main_app(app.CFG)
