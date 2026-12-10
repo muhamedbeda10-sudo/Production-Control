@@ -249,7 +249,7 @@ def compare(L, sched, selected=None, workers=None):
     if workers == 1:
         res = dict(map(_one, jobs))
     else:
-        with ProcessPoolExecutor(max_workers=workers or len(jobs)) as ex:
+        with ProcessPoolExecutor(max_workers=workers or len(jobs), mp_context=pool_context()) as ex:
             res = dict(ex.map(_one, jobs))
     return {m: res[m]['totals'] for m in METHODS}, (res[selected] if selected else None)
 
@@ -264,3 +264,11 @@ if __name__ == '__main__':          # run_thu.py (preview build): python nest_pr
         json.dump(out, f_, ensure_ascii=False, separators=(',', ':'), default=str)
     t = out['totals']; print(f"rough nesting preview ({sys.argv[3]}): {t['sheets']} sheets (true-area bound {t['lower_bound']}), "
                             f"scrap {t['scrap_pct']}%, {t['programs']} programs, {out['seconds']} s")
+
+
+def pool_context():
+    """the start method of a process pool (audit DEBT-25): forkserver where there is one (Linux, the server), else the
+    platform's own (spawn on Windows, as before). A fork of a process that runs threads can deadlock the child; the
+    workers already run under spawn on the PC, so they need nothing the parent set up at run time."""
+    import multiprocessing as mp
+    return mp.get_context('forkserver') if 'forkserver' in mp.get_all_start_methods() else None
