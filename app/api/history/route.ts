@@ -1,6 +1,7 @@
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
 import { auditSince, orderHistory, recordedHistory, rowHistory } from "@/lib/server/audit";
+import { timed, withServerTiming } from "@/lib/server/timing";
 
 // A screen's History asks here for what the audit log holds on one order
 // (?mo=) or one row (?table=&id=): who changed what, and when. It serves what
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
 const MAX_MO = 80;
 const NO_STORE = { "Cache-Control": "no-store" };
 
-export async function GET(request: Request) {
+export const GET = withServerTiming(async (request: Request) => {
   const user = await getCurrentUser();
   if (!user) return Response.json({ error: "Sign in to read the history." }, { status: 401, headers: NO_STORE });
   const hidden = hiddenTabsOf(user);
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
   const plans = q.get("plans") === "1";
   if (attDay || plans) {
     if (!(attDay ? sees("/shifts") || sees("/log") : sees("/orders") || sees("/tracker"))) return Response.json({ error: "This history belongs to a screen your account does not see." }, { status: 403, headers: NO_STORE });
-    const [rows, since] = await Promise.all([recordedHistory(attDay ? `Attendance ${attDay}` : "Plan ", access), auditSince()]);
+    const [rows, since] = await timed("history", () => Promise.all([recordedHistory(attDay ? `Attendance ${attDay}` : "Plan ", access), auditSince()]));
     return Response.json({ rows, since }, { headers: NO_STORE });
   }
   const allowed = mo
@@ -42,9 +43,9 @@ export async function GET(request: Request) {
         : table === "TrackRow" ? sees("/log")
           : sees("/tracker"); // the old ledger tables (the Daily log is gone) are the Plan Tracker's history
   if (!allowed) return Response.json({ error: "This history belongs to a screen your account does not see." }, { status: 403, headers: NO_STORE });
-  const [rows, since] = await Promise.all([
+  const [rows, since] = await timed("history", () => Promise.all([
     mo ? orderHistory(mo, access) : rowHistory(table, q.get("id") ?? "", access),
     auditSince(),
-  ]);
+  ]));
   return Response.json({ rows, since }, { headers: NO_STORE });
-}
+});

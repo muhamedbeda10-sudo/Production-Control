@@ -5,6 +5,7 @@
   },
   "engine-imports-out": {},
   "engine-in-client": {},
+  "engine-run-in-client-bundle": {},
   "line-unions": {
     "components/AttendanceTyping.tsx": 1,
     "components/EngineAttendance.tsx": 1,

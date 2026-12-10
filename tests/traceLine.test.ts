@@ -1,4 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
+vi.mock("server-only", () => ({}));
 const h = vi.hoisted(() => ({ guard: vi.fn(), line: vi.fn(), withLine: vi.fn(), tr: vi.fn(), lv: vi.fn(), order: vi.fn(), me: vi.fn(), material: vi.fn() }));
 vi.mock("@/lib/server/auth", () => ({ guardTab: h.guard, getCurrentUser: h.me, hiddenTabsOf: (u: { hiddenTabs?: string } | null) => new Set((u?.hiddenTabs ?? "").split(",").filter(Boolean)) }));
 vi.mock("@/components/TraceMaterial", () => ({ TraceMoMaterial: () => null }));
@@ -59,8 +61,14 @@ it("checks access before loading either line", async () => {
   expect(h.lv).not.toHaveBeenCalled();
   expect(h.tr).not.toHaveBeenCalled();
 });
-it("reads a transformer code's material by its orders' MOs", async () => {
-  await TracePage({ searchParams: Promise.resolve({ bom: "B-1", line: "TR" }) });
+/** The material the page hands TraceView: streamed in its own Suspense (#291), so it is read when it renders. */
+type Section = ReactElement<{ mos: string[]; label: string }>;
+const materialOf = (page: unknown) => (page as ReactElement<{ material: ReactElement<{ children: Section }> | null }>).props.material;
+it("reads a transformer code's material by its orders' MOs, streamed beside the trace", async () => {
+  const page = await TracePage({ searchParams: Promise.resolve({ bom: "B-1", line: "TR" }) });
+  expect(h.material).not.toHaveBeenCalled(); // the trace does not wait for it
+  const section = materialOf(page)!.props.children;
+  await (section.type as (p: Section["props"]) => Promise<unknown>)(section.props);
   expect(h.material).toHaveBeenCalledWith(["MO-1"], expect.anything());
 });
 it("reads no material on a panel's trace — the panels consume as their BOM says", async () => {
@@ -70,6 +78,7 @@ it("reads no material on a panel's trace — the panels consume as their BOM say
 });
 it("leaves the material out for whoever cannot open the MATERIAL tab", async () => {
   h.me.mockResolvedValue({ id: 1, hiddenTabs: "material" });
-  await TracePage({ searchParams: Promise.resolve({ bom: "B-1", line: "TR" }) });
+  const page = await TracePage({ searchParams: Promise.resolve({ bom: "B-1", line: "TR" }) });
+  expect(materialOf(page)).toBeNull();
   expect(h.material).not.toHaveBeenCalled();
 });

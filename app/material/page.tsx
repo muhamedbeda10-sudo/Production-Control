@@ -7,6 +7,7 @@ import { PrintHeader } from "@/components/PrintHeader";
 import { ViewTabs } from "@/components/ViewTabs";
 import { MaterialLogClient, type MaterialLogView } from "@/components/MaterialLogClient";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
+import { timed } from "@/lib/server/timing";
 
 export const metadata = { title: "Material — ATC" };
 export const dynamic = "force-dynamic";
@@ -44,7 +45,7 @@ export default async function MaterialPage({
     />
   );
 
-  const { entries, truncated } = await getMaterialLog();
+  const { entries, truncated } = await timed("material", getMaterialLog);
   return (
     <div>
       {/* a search the address names (?q=) is that visit's, not what the tab reopens on */}
