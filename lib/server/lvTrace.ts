@@ -45,7 +45,7 @@ export interface LvTraceResult {
   ledgerCount: number;
 }
 
-export async function getLvTrace(scopeIn: { mo?: string; bom?: string }, line: BoxLine = "LV"): Promise<LvTraceResult> {
+export async function getLvTrace(scopeIn: { mo?: string; bom?: string }, line: BoxLine): Promise<LvTraceResult> {
   const mo = (scopeIn.mo ?? "").trim().toUpperCase();
   const bom = (scopeIn.bom ?? "").trim().toUpperCase();
   const isMo = !!mo;

@@ -3,14 +3,14 @@ import type { User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/server/errors";
 import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
-import { isBoxLine, type ProductLine } from "@/lib/domain/lines";
-import { rowsOfLine } from "@/lib/domain/lv";
+import { isBoxLine, shopOf, type ProductLine } from "@/lib/domain/lines";
+import { boxLineOf } from "@/lib/domain/lv";
 import { engineTracker } from "@/lib/server/tracking";
-
-/** The mark store a line keeps its BOMs in: the panels and the meter boxes share the one stamped LV (a BOM belongs to
- *  one line, and the marks made before the boxes were a line of their own stay where they are; ADR 0026). */
-const storeOf = (line: ProductLine): ProductLine => (line === "MB" ? "LV" : line);
 import { BOM_MAX, bomPrepKey, bomPrepRefusal, isBomPrepState, type BomPrepEventView, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
+
+/** The mark store a line keeps its BOMs in: its shop's — the panels and the meter boxes share the one stamped LV (a
+ *  BOM belongs to one line, and the marks made before the boxes were a line of their own stay where they are; ADR 0026). */
+const storeOf = shopOf;
 
 // A BOM's drawing and nesting marks (lib/domain/bomPrep.ts): read for a sheet
 // of BOMs, read as one BOM's history, and made — a new row each time, never a
@@ -69,7 +69,7 @@ export async function bomPrepHistory(line: ProductLine, bom: string): Promise<Bo
 export async function bomOnLine(line: ProductLine, bom: string): Promise<boolean> {
   const key = bomPrepKey(bom);
   if (!key || key.length > BOM_MAX) return false;
-  if (isBoxLine(line)) return rowsOfLine((await engineTracker())?.lv ?? [], line).some((r) => bomPrepKey(r.bom) === key);
+  if (isBoxLine(line)) return ((await engineTracker())?.lv ?? []).some((r) => boxLineOf(r.family) === line && bomPrepKey(r.bom) === key);
   // matched as the marks key it: trimmed, upper-cased
   const hit = await prisma.$queryRaw<{ n: number }[]>`SELECT 1 AS n FROM "MasterOrder" WHERE "line" = ${storeOf(line)} AND upper(btrim("bom")) = ${key} LIMIT 1`;
   return hit.length > 0;

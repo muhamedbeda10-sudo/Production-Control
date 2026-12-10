@@ -44,11 +44,11 @@ const F = "px-2 py-1.5 text-sm font-semibold";
 
 /** The Product column's vocabulary: the transformers' parts, or the panel
  *  types. Suggestions only — the field takes anything typed. */
-function productsOf(line: ProductLine): readonly string[] {
-  return line === "LV" ? LV_PRODUCTS : line === "MB" ? MB_PRODUCTS : CLOSEOUT_PRODUCTS;
-}
-/** The meter box models tracked (ADR 0027). */
-const MB_PRODUCTS = ["DMB", "SMB"] as const;
+const PRODUCTS_OF: Record<ProductLine, readonly string[]> = {
+  TR: CLOSEOUT_PRODUCTS,
+  LV: LV_PRODUCTS,
+  MB: ["DMB", "SMB"], // the meter box models tracked (ADR 0027)
+};
 
 function RowFields({
   e,
@@ -80,7 +80,7 @@ function RowFields({
       </Field>
       <Field hint="Product" label="Product" className="w-32">
         <input name="product" list="closeout-products" aria-label="Product" defaultValue={e?.product ?? ""} required disabled={disabled} placeholder="Product" className={`${F} w-full`} />
-        <datalist id="closeout-products">{productsOf(line).map((p) => <option key={p} value={p} />)}</datalist>
+        <datalist id="closeout-products">{PRODUCTS_OF[line].map((p) => <option key={p} value={p} />)}</datalist>
       </Field>
       {!shared && (
         <Field hint={e?.fgGuessed ? "Composed from the part and its BOM — check it; saving the row confirms it" : "The item's code from the sheet or the closing"} label="FG-CODE" className="w-48">
@@ -723,7 +723,7 @@ export function CloseoutClient({
   const itemTotals = useMemo(
     () => closeoutItemTotals(
       pick({ ...filters, product: "" }),
-      isProductLine(filters.line) ? productsOf(filters.line) : PRODUCT_LINES.flatMap(productsOf),
+      isProductLine(filters.line) ? PRODUCTS_OF[filters.line] : PRODUCT_LINES.flatMap((l) => PRODUCTS_OF[l]),
       filters.product,
     ),
     [pick, filters]

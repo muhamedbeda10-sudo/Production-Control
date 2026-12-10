@@ -718,7 +718,7 @@ export async function engineOrders(): Promise<{ line: ProductLine; mo: string; b
   if (!t) return [];
   return [
     ...t.tr.map((r) => ({ line: "TR" as const, mo: r.mo, bom: r.bom, soi: r.soi, status: r.status })),
-    ...t.lv.map((r) => ({ line: boxLineOf(r.family) as ProductLine, mo: r.mo, bom: r.bom, soi: r.soi, status: r.status })),
+    ...t.lv.map((r) => ({ line: boxLineOf(r.family), mo: r.mo, bom: r.bom, soi: r.soi, status: r.status })),
   ];
 }
 

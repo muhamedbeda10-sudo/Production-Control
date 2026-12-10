@@ -12,7 +12,7 @@ import { LvTrackerTable } from "@/components/LvTrackerTable";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { getActiveLine } from "@/lib/server/line";
 import { redirect } from "next/navigation";
-import { LINE_LABEL, LINE_WORD, isBoxLine, trackerFamilyHref, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, LINE_UNIT, LINE_WORD, isBoxLine, trackerFamilyHref, type ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
 import { lvClosedUnits } from "@/lib/tracking/trackerRows";
 import { closedOf } from "@/lib/server/closeoutClosings";
@@ -130,7 +130,7 @@ export default async function TrackerPage({
           // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here
           barTools={barToolsFor(user, line)}
           head={<>
-            <PageHead title="Plan Tracker" sub={line === "MB" ? "One row per meter box order, every stage" : "One row per panel order, every stage"} />
+            <PageHead title="Plan Tracker" sub={`One row per ${LINE_UNIT[line]} order, every stage`} />
           </>}
         />
       </>

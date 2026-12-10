@@ -7,7 +7,8 @@ import { useConfirm } from "@/components/DataTable";
 import type { CapItemIn, OrderState, SimInput, WhatIfOrder } from "@/lib/domain/capacity";
 import type { SimView } from "@/lib/server/capacity";
 import { deleteScenario, readScenario, readSimulation, saveScenario } from "./actions";
-import { ResourceRow, fmt, lineName, orderLineName, pct, useCapWrite, type Msg } from "./parts";
+import { ResourceRow, fmt, lineName, pct, useCapWrite, type Msg } from "./parts";
+import { LINE_LABEL } from "@/lib/domain/lines";
 
 // Load orders: the open orders (and what-if orders) on the plant from a day
 // for N working days, before they are promised — each one's finish day
@@ -122,9 +123,9 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
         <div className="flex flex-wrap items-end gap-3">
           <fieldset className="flex items-center gap-3">
             <legend className="sr-only">Lines</legend>
-            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.tr} onChange={(e) => set({ tr: e.target.checked })} /> {orderLineName("TR")}</label>
-            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.lv} onChange={(e) => set({ lv: e.target.checked })} /> {orderLineName("LV")}</label>
-            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.mb} onChange={(e) => set({ mb: e.target.checked })} /> {orderLineName("MB")}</label>
+            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.tr} onChange={(e) => set({ tr: e.target.checked })} /> {LINE_LABEL.TR}</label>
+            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.lv} onChange={(e) => set({ lv: e.target.checked })} /> {LINE_LABEL.LV}</label>
+            <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.mb} onChange={(e) => set({ mb: e.target.checked })} /> {LINE_LABEL.MB}</label>
           </fieldset>
           <Field label="Start"><input type="date" className="px-2 py-1 text-sm" value={form.startISO} onChange={(e) => set({ startISO: e.target.value })} /></Field>
           <Field label="Working days" hint="Fridays are off"><input className="w-16 px-2 py-1 text-sm" inputMode="numeric" value={form.days} onChange={(e) => set({ days: e.target.value })} /></Field>

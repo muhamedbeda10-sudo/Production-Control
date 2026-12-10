@@ -9,7 +9,7 @@ import { getTrace } from "@/lib/server/trace";
 import { getActiveLine, withLine } from "@/lib/server/line";
 import { prisma } from "@/lib/db";
 import { engineOrders } from "@/lib/server/tracking";
-import { LINE_WORD, PRODUCT_LINES, isBoxLine, lineParam, type ProductLine } from "@/lib/domain/lines";
+import { LINE_UNIT, LINE_WORD, PRODUCT_LINES, isBoxLine, lineParam, type ProductLine } from "@/lib/domain/lines";
 import { getLvTrace } from "@/lib/server/lvTrace";
 import { LvTraceView } from "@/components/LvTraceView";
 import { PageHeader } from "@/components/ui";
@@ -72,7 +72,7 @@ export default async function TracePage({
   // moved them, not six components in a pipeline
   if (isBoxLine(line)) {
     const lt = await withLine(line, () => getLvTrace({ mo, bom }, line));
-    const what = line === "MB" ? "meter box" : "LV panel";
+    const what = LINE_UNIT[line];
     if (!lt.exists) {
       return (
         <div className="space-y-6">
@@ -82,7 +82,7 @@ export default async function TracePage({
           <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
             <SearchX size={36} className="text-muted" aria-hidden />
             <p className="text-sm text-muted">
-              Nothing found for <b>{lt.key}</b> on the {line === "MB" ? "meter boxes" : "panels"} — try another code or order, or look for it on{" "}
+              Nothing found for <b>{lt.key}</b> on the {LINE_WORD[line]} — try another code or order, or look for it on{" "}
               <OtherLines scope={lt.scope} name={lt.key} line={line} />.
             </p>
             <TraceSearch initial={lt.key} initialMode={lt.scope} line={line} />

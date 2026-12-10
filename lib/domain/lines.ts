@@ -31,6 +31,8 @@ export const LINE_LABEL: Record<ProductLine, string> = {
 };
 /** A line's name inside a sentence: "the LV panels". */
 export const LINE_WORD: Record<ProductLine, string> = { TR: "transformers", LV: "LV panels", MB: "meter boxes" };
+/** One unit of a line, in a sentence: "an LV panel order". */
+export const LINE_UNIT: Record<ProductLine, string> = { TR: "transformer", LV: "LV panel", MB: "meter box" };
 
 export function isProductLine(x: unknown): x is ProductLine {
   return typeof x === "string" && (PRODUCT_LINES as readonly string[]).includes(x);
@@ -117,3 +119,4 @@ export const SHOP_LINES = ["TR", "LV"] as const;
 export type ShopLine = (typeof SHOP_LINES)[number];
 export const SHOP_LABEL: Record<ShopLine, string> = { TR: "Transformers", LV: "LV panels & meter boxes" };
 export const shopOf = (line: ProductLine): ShopLine => (line === "TR" ? "TR" : "LV");
+export const isShopLine = (x: unknown): x is ShopLine => typeof x === "string" && (SHOP_LINES as readonly string[]).includes(x);

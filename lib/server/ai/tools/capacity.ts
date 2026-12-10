@@ -1,6 +1,7 @@
 import "server-only";
 import { getDailyView, runSimulation } from "@/lib/server/capacity";
 import { MAX_SIM_DAYS, parseMix, parseSimInput } from "@/lib/domain/capacity";
+import { PRODUCT_LINES, SHOP_LINES } from "@/lib/domain/lines";
 import type { ReadTool } from "./types";
 import { guarded, json } from "./result";
 
@@ -12,9 +13,9 @@ import { guarded, json } from "./result";
 const TABS = ["capacity"] as const;
 const LINK = [{ label: "Capacity", href: "/capacity" }];
 /** An item's line: the setup's two shops (the box shop "LV" makes the panels and the meter boxes). */
-const LINE = { type: "string", enum: ["TR", "LV"], description: "TR the transformers' shop; LV the box shop (LV panels and meter boxes)" } as const;
+const LINE = { type: "string", enum: [...SHOP_LINES], description: "TR the transformers' shop; LV the box shop (LV panels and meter boxes)" } as const;
 /** The order lines a simulation loads (ADR 0026). */
-const ORDER_LINE = { type: "string", enum: ["TR", "LV", "MB"] } as const;
+const ORDER_LINE = { type: "string", enum: [...PRODUCT_LINES] } as const;
 const ITEM = {
   type: "object", additionalProperties: false, required: ["line", "code", "qty"],
   properties: {

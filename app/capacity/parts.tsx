@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import { Meter } from "@/components/Meter";
 import { SAVE_UNCONFIRMED } from "@/components/ui";
-import { LINE_LABEL, SHOP_LABEL, isProductLine, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, SHOP_LABEL, isProductLine } from "@/lib/domain/lines";
 import { loadTone, type LabourBasis, type ResourceLoad } from "@/lib/domain/capacity";
 
 // What Capacity's three views share: number formats, a load's tone, one
@@ -40,8 +40,6 @@ export const fmt = (n: number | null | undefined, d = 1) => (n === null || n ===
 export const pct = (u: number | null) => (u === null ? "no capacity" : `${Math.round(u * 100)}%`);
 /** A line's name on Capacity: the setup's two shops (an item's line), or an order line (TR, LV, MB). */
 export const lineName = (l: string) => (l in SHOP_LABEL ? SHOP_LABEL[l as keyof typeof SHOP_LABEL] : isProductLine(l) ? LINE_LABEL[l] : l);
-/** An order line's name on the simulation's line picks. */
-export const orderLineName = (l: ProductLine) => LINE_LABEL[l];
 
 /** One resource's day (or horizon): its hours, its load, a bar in its tone. */
 export function ResourceRow({ r, capHours, extra, bottleneck }: { r: ResourceLoad; capHours: number; extra?: React.ReactNode; bottleneck: boolean }) {

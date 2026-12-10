@@ -6,7 +6,7 @@ import { canSeePath } from "@/lib/domain/tabs";
 import { TRACKER_STAGE_ORDER, filterLvTracker, filterMasterTracker, lvStageStats, masterProgress, summaryStage, trackerItemStats, trackerTotals, type TrackerFilters } from "@/lib/domain/trackerSummary";
 import { lvBottleneck, rowBottleneck } from "@/lib/domain/trackerView";
 import type { ObjectSchema } from "@/lib/domain/aiInput";
-import { LINE_LABEL, PRODUCT_LINES, isBoxLine, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, LINE_WORD, PRODUCT_LINES, isBoxLine, type ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
 import type { ReadTool } from "./types";
 
@@ -52,7 +52,7 @@ export function trackerSummaryTool(loaders = screenRows): ReadTool<Input> {
           mo: r.mo, bom: r.bom, required: r.state.required, complete: r.complete, remaining: r.remaining,
           onHold: r.hold.onHold, urgent: r.urgent, bottleneck: lvBottleneck(r.state), href: onTracker(r.mo, line),
         }));
-        return { ok: true, text: JSON.stringify({ scope, asOf, totals: trackerTotals(rows, (r) => r.state.required), stages: lvStageStats(rows), attention, attentionTruncated: rows.filter((r) => r.remaining > 0 || r.hold.onHold).length > limit, note: `${emptyScope(rows.length)}Units are ${line === "MB" ? "meter boxes" : "panels"}; completion is painting, not delivery. Attention is ordered by hold, urgency, then remaining quantity. No schedule lateness or root cause is inferred.` }), links: [{ label: `${line} Plan Tracker`, href: trackerHref(0, undefined, line) }, ...attention.map((r) => ({ label: `${r.mo} · ${r.bom}`, href: r.href }))] };
+        return { ok: true, text: JSON.stringify({ scope, asOf, totals: trackerTotals(rows, (r) => r.state.required), stages: lvStageStats(rows), attention, attentionTruncated: rows.filter((r) => r.remaining > 0 || r.hold.onHold).length > limit, note: `${emptyScope(rows.length)}Units are ${LINE_WORD[line]}; completion is painting, not delivery. Attention is ordered by hold, urgency, then remaining quantity. No schedule lateness or root cause is inferred.` }), links: [{ label: `${line} Plan Tracker`, href: trackerHref(0, undefined, line) }, ...attention.map((r) => ({ label: `${r.mo} · ${r.bom}`, href: r.href }))] };
       }
       const all = await withLine("TR", () => loaders.tr());
       const rows = filterMasterTracker(all, filters);

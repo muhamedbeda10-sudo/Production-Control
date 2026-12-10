@@ -7,7 +7,6 @@ import type { User } from "@prisma/client";
 import { LV_ITEMS } from "@/lib/domain/meterBox";
 import { getCurrentUser } from "./auth";
 // Which product line the screens are showing — transformers, LV panels or meter boxes.
-// Which product line the screens are showing — transformers or LV panels.
 //
 // It is part of the page's ADDRESS (`?line=LV`). The proxy copies it into a
 // request header, so a loader deep inside a page reads it without the page

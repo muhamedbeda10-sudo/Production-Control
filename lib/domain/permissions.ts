@@ -153,9 +153,7 @@ export const MATERIAL_REMOVE_PERM = "material.remove";
  *  nobody at first; the old app's lv.import stays retired, as some accounts still
  *  store it). Every meter box key starts with nobody (ADR 0026). */
 export function linePermKey(line: string, job: "import" | "closeout" | "prep"): string {
-  if ((line === "LV" || line === "MB") && job === "import") return `${line.toLowerCase()}.plans`;
-  if (line === "LV") return `lv.${job}`;
-  if (line === "MB") return `mb.${job}`;
+  if (line === "LV" || line === "MB") return `${line.toLowerCase()}.${job === "import" ? "plans" : job}`;
   return { import: "plans.import", closeout: "closeout.edit", prep: "tracker.prep" }[job];
 }
 

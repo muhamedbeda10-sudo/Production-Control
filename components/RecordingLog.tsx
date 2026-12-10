@@ -15,7 +15,7 @@ import { SHIFT_NAMES, TYPED_NOTE } from "@/lib/tracking/intake";
 import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix, type MovedMo } from "@/lib/tracking/recordingLog";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { reviewLog, saveLog } from "@/app/log/actions";
-import { LINE_LABEL, PRODUCT_LINES, shopOf, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, shopOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the attendance — with
 // the paper each came from, who recorded it and when; a Day summary popup by department and machine; fix / void, never
@@ -29,7 +29,6 @@ type Change =
 
 const SHIFT_OPTIONS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
 /** The day summary's lines: the attendance's two (the panels and the meter boxes share one paper, ADR 0026). */
-const ATT_LINE_NAME = { TR: "Transformers", LV: "LV panels and meter boxes" } as const;
 /** A line pick's name: the attendance of LV and MB is shared, so either shows it. */
 const lineTitle = (l: ProductLine) => (l === "TR" ? LINE_LABEL[l] : `${LINE_LABEL[l]} (attendance shared by LV and MB)`);
 const timeOf = (iso: string | null) => (iso ? formatDateTime(iso) : "");
@@ -96,8 +95,9 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
   const prod = entries.filter((e) => (rec === null || e.recording === rec) && (!line || e.line === line) && (!shift || e.shift === shift) && (!stage || e.stage === stage)
     && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.placed, e.source, e.note, e.by ?? ""));
   // 'Changed rows only' is a production toggle (attendance is fixed by typing on Shifts): it never empties this view
+  const shop = line ? shopOf(line) : null;
   const people = att.filter((a) => (rec === null || a.recording === rec) && (!shift || a.shift === shift) && (!onlyVoided || a.voided)
-    && (!line || lineOfDept(a.dept) === shopOf(line)) && hit(a.dept, a.source, a.by ?? ""));
+    && (!shop || lineOfDept(a.dept) === shop) && hit(a.dept, a.source, a.by ?? ""));
   const shown = kind === "prod" ? prod.length : people.length, total = kind === "prod" ? entries.length : att.length;
   const hasActive = !!(line || shift || stage || onlyChanged || onlyVoided || q || rec !== null);
   const reset = () => { setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setQ(""); setRec(null); };
@@ -293,7 +293,7 @@ function DaySummary({ day, entries, att, canFix, onClose, onChange }: { day: str
         if (!list.length) return null;
         const Icon = LINE_ICON[l];
         return (
-          <ModalSection key={l} title={<span className="inline-flex items-center gap-1.5"><Icon size={16} aria-hidden />{ATT_LINE_NAME[l]}</span>}>
+          <ModalSection key={l} title={<span className="inline-flex items-center gap-1.5"><Icon size={16} aria-hidden />{SHOP_LABEL[l]}</span>}>
             <div className="sum-grid">
               {list.map((d) => {
                 const made = d.machines.reduce((t, m) => t + m.qty, 0);
