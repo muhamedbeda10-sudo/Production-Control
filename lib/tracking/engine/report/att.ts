@@ -6,13 +6,12 @@ import { ATT_HEADS } from "../inputs/tables";
 
 import type { InputRecords, ListsRow } from "../inputs/tables";
 
-export interface AttDeps {
+import type { ReportDay, Shift } from "../types";
+export interface AttDeps extends ReportDay {
   I: InputRecords;
-  RD: number;
-  SHF: "" | "Night" | "Day";
+  SHF: Shift;
   SHT: string;
   lists: ListsRow[];
-  rdNum: boolean;
 }
 
 export function attReport(ctx: AttDeps) {

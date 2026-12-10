@@ -6,14 +6,14 @@ import { TRACK_START } from "../layout";
 
 import { deptOf, stageDept, txFinish } from "../stages";
 
-import type { Bucket, BucketState, OrderStage, Order, Sums, AttSlot, GapsRaw, CutBent } from "../types";
+import type { Bucket, BucketState, OrderStage, Order, Sums, AttSlot, GapsRaw, CutBent, Shift } from "../types";
 
 import type { InputRecords, ProductionRecord, ListsRow } from "../inputs/tables";
 
-export interface GapsDeps {
+import type { ReportDay } from "../types";
+export interface GapsDeps extends ReportDay {
   I: InputRecords;
-  RD: number;
-  SHF: "" | "Night" | "Day";
+  SHF: Shift;
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
   calc: OrderStage[];
   calcByKey: Record<string, OrderStage[]>;
@@ -23,7 +23,6 @@ export interface GapsDeps {
   log: ProductionRecord[];
   logIJ: [string, Cell, ...string[]][];
   orders: Order[];
-  rdNum: boolean;
   rollGrp: Record<string, OrderStage[]>;
   weekend: Cell;
 }

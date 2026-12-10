@@ -168,3 +168,10 @@ export interface PartsProgress {
   bk: string; line: Cell; fg: Cell; key: string; model: string; ref: string; part: Cell; stage: Cell; nos: number[]; q: number[];
   sets: number; missing: number[]; of: number; units: number; leftPcs: number; left: { q: number; nm: string }[];
 }
+
+/** The report day of a run: RD its serial ('' cast away when there is none: every use is guarded by rdNum). */
+export interface ReportDay { RD: number; rdNum: boolean }
+/** The Log as the plans read it: the records, each one's review text and what it was placed on. */
+export interface LogView { log: ProductionRecord[]; logIJ: [string, Cell, ...string[]][]; logX: LogExtra[] }
+/** The shift a run reports: '' = Day + Night. */
+export type Shift = '' | 'Day' | 'Night';

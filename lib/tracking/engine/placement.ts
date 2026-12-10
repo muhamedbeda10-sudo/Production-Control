@@ -5,10 +5,9 @@ import type { Effect, CutKey, Cuts, OrderStage, Sums, SomeCuts, Route, LogExtra,
 import { bomKey, moNo, pinSum } from "./stages";
 import type { ProductionRecord } from "./inputs/tables";
 
-export interface RecordCutsDeps {
+import type { ReportDay } from "./types";
+export interface RecordCutsDeps extends ReportDay {
   MS: number | null;
-  RD: number;
-  rdNum: boolean;
 }
 
 export function recordCuts(ctx: RecordCutsDeps) {
@@ -113,14 +112,12 @@ export function notPlaced(ctx: NotPlacedDeps) {
   return { notPlacedWhy };
 }
 
-export interface CutSumsOfDeps {
-  RD: number;
+export interface CutSumsOfDeps extends ReportDay {
   doneIn: (b: Bucket, shift: string) => number;
   eff: Effect[];
   effBP: Effect[];
   pBucketList: string[];
   pBuckets: Record<string, Bucket>;
-  rdNum: boolean;
   routeOf: (bk: string, part: Cell) => Route | null;
   tally: (e: Effect, S: Cuts, pM: Cuts, pB: Cuts, pZ: Cuts) => void;
 }

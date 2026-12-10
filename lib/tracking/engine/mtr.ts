@@ -36,13 +36,12 @@ export function mtrFill(byAA: Record<string, OrderStage[]>, map: Sums, f: MtrFie
   });
 }
 
-export interface MtrSupplyOfDeps {
+import type { ReportDay } from "./types";
+export interface MtrSupplyOfDeps extends ReportDay {
   I: InputRecords;
   MS: number | null;
-  RD: number;
   mtrMap: Record<string, Cell>;
   orders: Order[];
-  rdNum: boolean;
 }
 
 export function mtrSupplyOf(ctx: MtrSupplyOfDeps) {

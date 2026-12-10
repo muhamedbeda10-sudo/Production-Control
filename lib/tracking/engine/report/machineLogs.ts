@@ -4,23 +4,19 @@ import { N, blank, col, eq, isNum, lc, str, type Cell, type Grid } from "../valu
 import { LINE_ORDER, MB_PRESS, PLAN, STAGE_ORDER } from "../layout";
 
 import { bandRows, byName, fgBomS } from "./format";
-import type { McRow } from "../types";
+import type { McRow, Shift } from "../types";
 
-import type { LogExtra, LogRow } from "../types";
-import type { ProductionRecord } from "../inputs/tables";
+import type { LogRow } from "../types";
 
-export interface MachineLogsOfDeps {
+import type { ReportDay } from "../types";
+import type { LogView } from "../types";
+export interface MachineLogsOfDeps extends ReportDay, LogView {
   PCS_ONLY: string;
-  RD: number;
-  SHF: "" | "Night" | "Day";
+  SHF: Shift;
   SHT: string;
   isOk: (i: number) => boolean;
-  log: ProductionRecord[];
-  logIJ: [string, Cell, ...string[]][];
-  logX: LogExtra[];
   partsLabel: (part: Cell, nos: number[]) => string;
   pieceWork: (r: LogRow, i: number) => boolean;
-  rdNum: boolean;
 }
 
 export function machineLogsOf(ctx: MachineLogsOfDeps) {

@@ -6,8 +6,8 @@ import { msnBom } from "../mtr";
 import { isNK, numsOf } from "../stages";
 import { SRC_GID, linkAt } from "./links";
 
-import type { Bucket, BucketState, OrderStage, LogExtra, Order, PartsMap, Placed, PcsGot, PiecesView, PartsProgress } from "../types";
-import type { InputRecords, ProductionRecord } from "../inputs/tables";
+import type { Bucket, BucketState, OrderStage, Order, PartsMap, Placed, PcsGot, PiecesView, PartsProgress, Shift } from "../types";
+import type { InputRecords } from "../inputs/tables";
 
 // The Sources tab's layout: the first row of its blocks, the headers of its record tables, how units are counted.
 export const SRC_R0 = 4; // the first sheet row of the Sources tab's blocks
@@ -17,18 +17,16 @@ export const SRC_HEAD = ['Date', 'Shift', 'Machine', 'MO', 'kVA', 'FG  ·  BoM',
 export const SRC_HOW = 'Units = whole units whose last KEY part was done in this shift (cumulative sets, D106); pcs = KEY-part pieces of this shift not in a whole unit (D198, D200). Rows marked not key do not count.';
 export const SRC_DHEAD = ['Date', 'MTR', 'SOI', 'BoM / MSN', 'MO', 'kVA', 'Item', 'Part code', 'Qty', 'Plan month', ''];
 
-export interface SourcesDeps {
+import type { ReportDay } from "../types";
+import type { LogView } from "../types";
+export interface SourcesDeps extends ReportDay, LogView {
   I: InputRecords;
-  RD: number;
-  SHF: "" | "Night" | "Day";
+  SHF: Shift;
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
   cumThrough: (b: Bucket, maxSlot: number) => Record<string, number>;
   fgBom: (o: Order) => string;
   legKey: Record<string, boolean>;
   legName: Record<string, string>;
-  log: ProductionRecord[];
-  logIJ: [string, Cell, ...string[]][];
-  logX: LogExtra[];
   mtrMap: Record<string, Cell>;
   orders: Order[];
   pBuckets: Record<string, Bucket>;
@@ -41,7 +39,6 @@ export interface SourcesDeps {
   placedRow: (Placed | null)[];
   ppMO: (x: PartsProgress) => Order | undefined;
   qSh: (q: number[]) => number;
-  rdNum: boolean;
   soiBoms: Record<string, string[]>;
 }
 

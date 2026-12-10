@@ -10,9 +10,9 @@ import type { OrderStage, Order, WeekMO, WeekMissing, UnitField } from "./types"
 
 import type { InputRecords, FgTransfer, MoFollowUp } from "./inputs/tables";
 
-export interface WeeklyPlanOfDeps {
+import type { ReportDay } from "./types";
+export interface WeeklyPlanOfDeps extends ReportDay {
   I: InputRecords;
-  RD: number;
   calcByKey: Record<string, OrderStage[]>;
   compAch: (o: Order) => number;
   fgt: FgTransfer[];
@@ -21,7 +21,6 @@ export interface WeeklyPlanOfDeps {
   mof: MoFollowUp[];
   mofOut: [Cell, string][];
   orders: Order[];
-  rdNum: boolean;
   target: (line: Cell) => Cell | null;
   weekend: Cell;
 }

@@ -6,18 +6,19 @@ import { LVP, MBP, MB_PRESS, SHOT, STAGES, STAGES4, TXP } from "../layout";
 
 
 import { bandPQ, bandRows, onLine, pcsCell, pctTxt, DASH_DEL, DONE_W, dashPad } from "./format";
-import type { OrderStage, LogExtra, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress } from "../types";
+import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift } from "../types";
 
-import type { InputRecords, ProductionRecord } from "../inputs/tables";
+import type { InputRecords } from "../inputs/tables";
 
-export interface DashboardDeps {
+import type { ReportDay } from "../types";
+import type { LogView } from "../types";
+export interface DashboardDeps extends ReportDay, LogView {
   HEAD6: string[];
   I: InputRecords;
   LN3: [string, string[]][];
   MB_CUT_PCS: Record<string, number>;
   readonly MSCOPE: MonthScope | null;
-  RD: number;
-  SHF: "" | "Night" | "Day";
+  SHF: Shift;
   SHORT: Record<string, string>;
   SHT: string;
   TF: CalcNum;
@@ -33,9 +34,6 @@ export interface DashboardDeps {
   inScope: (o: Order) => boolean;
   isOk: (i: number) => boolean;
   lineShift: (l: string, s: string, p: string, shift: string) => number;
-  log: ProductionRecord[];
-  logIJ: [string, Cell, ...string[]][];
-  logX: LogExtra[];
   minifs: (key: Cell, stage: string, f: UnitField) => number;
   mkF: keyof Order;
   moHead: (o: Order) => [number, number, Cell];
@@ -47,7 +45,6 @@ export interface DashboardDeps {
   pcsLink: (v: Cell, line: Cell, stage: Cell, part: Cell, moKey?: Cell) => Cell;
   piecesOn: { (o: Order): boolean; (o: Order, s: Cell, p: Cell): PartsProgress["left"] | undefined; };
   qSh: (q: number[]) => number;
-  rdNum: boolean;
   so: (f: keyof Order, ls: Cell[], pred?: (o: Order) => boolean) => number;
   srcDelivery: (part: Cell, label: string, v: Cell) => Cell;
   srcDept: (lines: string[], stage: string, part: Cell, label: string, v: Cell, shot?: boolean) => Cell;

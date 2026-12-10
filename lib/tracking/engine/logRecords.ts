@@ -16,14 +16,13 @@ import { pieceBuckets } from "./pieceBuckets";
 
 import type { InputRecords } from "./inputs/tables";
 
-export interface LogRecordsOfDeps {
+import type { ReportDay } from "./types";
+export interface LogRecordsOfDeps extends ReportDay {
   I: InputRecords;
-  RD: number;
   fgTab: Record<Line, Record<string, Cell>>;
   inp: TrackInputs;
   lvParts: Record<string, 1>;
   orders: Order[];
-  rdNum: boolean;
   txParts: Record<string, 1>;
 }
 

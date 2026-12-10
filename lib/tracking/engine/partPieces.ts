@@ -2,12 +2,12 @@
 // parts, the loose pieces left over, the day's loose pieces (H5 S2).
 import { N, lc, str, type Cell, blank, col, eq, isNum, trimS } from "./values";
 import { bomKey, isNK, moNo, numsOf } from "./stages";
-import type { Bucket, OrderStage, PartsMap, Sums, Route, CalcNum, PcsGot, BucketState, LogExtra, Order, LogRow, PartsProgress } from "./types";
+import type { Bucket, OrderStage, PartsMap, Sums, Route, CalcNum, PcsGot, BucketState, Order, LogRow, PartsProgress, Shift } from "./types";
 import { PLAN } from "./layout";
-import type { ProductionRecord } from "./inputs/tables";
 
-export interface PiecesDoneDeps {
-  RD: number;
+import type { ReportDay } from "./types";
+import type { LogView } from "./types";
+export interface PiecesDoneDeps extends ReportDay {
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
   byZ: Record<string, OrderStage[]>;
   cumThrough: (b: Bucket, maxSlot: number) => Record<string, number>;
@@ -15,7 +15,6 @@ export interface PiecesDoneDeps {
   legKey: Record<string, boolean>;
   pBucketList: string[];
   pBuckets: Record<string, Bucket>;
-  rdNum: boolean;
   routeOf: (bk: string, part: Cell) => Route | null;
   wholeU: Record<string, [number, number][]>;
 }
@@ -114,22 +113,17 @@ export function piecesDone(ctx: PiecesDoneDeps) {
   return { dayLoose, pcsDone, pcsGot };
 }
 
-export interface DayPiecesDeps {
-  RD: number;
-  SHF: "" | "Night" | "Day";
+export interface DayPiecesDeps extends ReportDay, LogView {
+  SHF: Shift;
   SHI: number[];
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
   calcByKey: Record<string, OrderStage[]>;
   dayLoose: (b: Bucket, shift: string) => [number, number][];
   doneIn: (b: Bucket, shift: string) => number;
   legName: Record<string, string>;
-  log: ProductionRecord[];
-  logIJ: [string, Cell, ...string[]][];
-  logX: LogExtra[];
   orders: Order[];
   pBucketList: string[];
   pBuckets: Record<string, Bucket>;
-  rdNum: boolean;
 }
 
 export function dayPieces(ctx: DayPiecesDeps) {

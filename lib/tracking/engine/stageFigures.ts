@@ -8,15 +8,15 @@ import { PLAN, STAGES } from "./layout";
 import { mtrFill } from "./mtr";
 import { at3, bomKey, moNo, pinSum, unitsOf, txFinish } from "./stages";
 
-import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, UnitField, SomeCuts, Cuts, LogExtra } from "./types";
+import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, UnitField, SomeCuts, Cuts } from "./types";
 
 import { notPlaced } from "./placement";
 import { openWork } from "./openWork";
 import { achievementRules } from "./achievement";
 
-import type { ProductionRecord } from "./inputs/tables";
 
-export interface StageFiguresOfDeps {
+import type { LogView } from "./types";
+export interface StageFiguresOfDeps extends LogView {
   PCS_ONLY: string;
   allocZ: (list: OrderStage[], total: number, cuts: CutKey[], spill?: Sums | null, pmM?: SomeCuts, pmB?: SomeCuts, pmZ?: SomeCuts, capOf?: (c: OrderStage) => number) => number[];
   bpB: Cuts;
@@ -26,9 +26,6 @@ export interface StageFiguresOfDeps {
   calc: OrderStage[];
   eff: Effect[];
   isOk: (i: number) => boolean;
-  log: ProductionRecord[];
-  logIJ: [string, Cell, ...string[]][];
-  logX: LogExtra[];
   mtrBefore: Sums;
   mtrPre: Sums;
   mtrPreM: Sums;

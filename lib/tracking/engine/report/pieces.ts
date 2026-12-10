@@ -10,15 +10,14 @@ import { PCS_GID, blockEnd, linkAt } from "./links";
 import { keyMark, lineGrp } from "./format";
 import type { OrderStage, Order, PartsMap, CalcNum, PcsGot, PiecesView } from "../types";
 
-export interface PiecesDeps {
+import type { ReportDay } from "../types";
+export interface PiecesDeps extends ReportDay {
   PCS_R0: number;
-  RD: number;
   byZ: Record<string, OrderStage[]>;
   detLink: (o: Order | null | undefined, v: Cell, g?: Cell, f?: Cell) => Cell;
   legName: Record<string, string>;
   pcsDone: (c: OrderStage, map: PartsMap, n: number, units: number, loose: number, END: number) => number;
   pcsGot: (END: number, F: CalcNum) => Record<string, PcsGot>;
-  rdNum: boolean;
 }
 
 export function piecesReport(ctx: PiecesDeps) {
