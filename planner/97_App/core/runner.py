@@ -26,7 +26,7 @@ def plan_file(cfg, rel):
     return xl
 
 
-ENGINE_SWITCHES = ('NEST_MODE', 'NEST_EDGE', 'REPEAT_EXTRA_MAX', 'SHEETS_PER_DAY')   # only a nesting method / build sets these
+ENGINE_SWITCHES = ('NEST_MODE', 'NEST_EDGE', 'REPEAT_EXTRA_MAX', 'SHEETS_PER_DAY', 'PLAN_MACHINES')   # only a nesting method / build sets these
 
 
 EXCEL_PIDS = os.path.join(DATA_DIR, 'excel_pids.txt')     # office.py: the Excel processes the engine started (PC 03-12)
@@ -83,6 +83,21 @@ def engine_env(**extra):
     env = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='utf-8', PYTHONHASHSEED='0', OFFICE_PIDFILE=EXCEL_PIDS, **extra)
     for k in ENGINE_SWITCHES: env.pop(k, None)
     return env
+
+
+def plan_machines(preview=None):
+    """#256 (ADR 0033): Plant setup's machines for a build, {plan code: active} (the engine's PLAN_MACHINES,
+    engine/plan_build/plan/machines.py). None when not connected or no machine has a plan code yet: the plan uses every
+    machine, as before. A failed read stops the build: work put on a machine that is off is worse than no plan.
+    preview = the app_run_params.json of the preview a nested build comes from: its list, the same plan as the preview."""
+    if preview is not None:
+        return preview.get('machines') or None
+    from . import main_app
+    try:
+        pc = main_app.machines(fresh=True)
+    except RuntimeError as e:
+        raise ValueError(f'{e}. The plan puts work only on the machines active in Plant setup: it waits for it')
+    return {c: r['active'] == 'yes' for c, r in pc.items()} if pc else None
 
 
 # ---------------- demand file ----------------
@@ -474,7 +489,7 @@ def _write_backlog(cfg, folder, snapshot_from=None, as_of=None):
     """backlog_in.csv + backlog_pieces_in.csv of a build / what-if folder. snapshot_from = an earlier folder of the same
     plan (Generate nesting): its files are copied, so the nested plan is scheduled from the same backlog as its preview
     (audit 03-12). Refused while an accepted plan waits for its actual cuts (backlog.PendingActuals). as_of = the build
-    day (default today): an accepted plan keeps the units of its days from then on (ADR 0031)."""
+    day (default today): an accepted plan keeps the units of its days from then on (ADR 0032)."""
     if snapshot_from:
         for f in ('backlog_in.csv', 'backlog_pieces_in.csv'):
             if os.path.exists(os.path.join(snapshot_from, f)):
@@ -490,7 +505,7 @@ def _write_backlog(cfg, folder, snapshot_from=None, as_of=None):
 
 
 def futures(cfg, conn, as_of=None):
-    """ADR 0031: {plan_id: {key: units}} each open accepted plan's workshop file schedules on as_of or later -- the units
+    """ADR 0032: {plan_id: {key: units}} each open accepted plan's workshop file schedules on as_of or later -- the units
     of its days still to come, which stay its own (a plan built meanwhile takes only its past days' shortfall). A plan
     whose folder is gone keeps nothing. as_of: default today."""
     from . import backlog
@@ -505,13 +520,13 @@ def futures(cfg, conn, as_of=None):
 
 
 def backlog_as_of(p):
-    """the day a build read the backlog (its app_run_params.json), None for a build made before ADR 0031 (it read every
+    """the day a build read the backlog (its app_run_params.json), None for a build made before ADR 0032 (it read every
     plan's units as owed: its accept reads them the same way)"""
     return dt.date.fromisoformat(p['backlog_as_of'][:10]) if p.get('backlog_as_of') else None
 
 
 def _futures_of(cfg, conn, p):
-    """futures() as the build p read the backlog, None for a build made before ADR 0031"""
+    """futures() as the build p read the backlog, None for a build made before ADR 0032"""
     d = backlog_as_of(p)
     return futures(cfg, conn, d) if d else None
 
@@ -532,7 +547,7 @@ def pull_actuals(cfg, only=None, conn=None):
     on the machines there keeps its rows as they are (still waiting, the build says so). None when not connected;
     RuntimeError when Production Control does not answer. conn = the caller's connection. -> [{plan_id, on_machines,
     updated}] (only = save that plan alone; every open plan is read, since they share the papers).
-    ADR 0031 (Beda 10-12): everything the papers cut for an order counts, inside or outside a plan's window: the
+    ADR 0032 (Beda 10-12): everything the papers cut for an order counts, inside or outside a plan's window: the
     order's complete units across the plans (orders) go to the plans' rows oldest plan first, so what one plan's rows
     cannot hold (the units a later plan carried) is credited to the later plan."""
     from . import backlog, db, main_app
@@ -767,6 +782,8 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
             raise ValueError('Invalid mode or per-day number')
         models = {r['model'] for r in pv['rows'] if r['sets'] > 0}
         first = [m for m in first if m in models]
+        prev = (_folder_json(snapshot_from, 'app_run_params.json') or {}) if snapshot_from else None
+        machines = plan_machines(prev)      # #256: read before anything is saved; a nested build keeps its preview's
         if nesting and nest_vals:      # Beda 02-12 13:16: nesting choices of this plan -> nest_settings.json, read by the build
             from . import nest_settings
             nest_settings.save(cfg, nest_vals, busy=False, conn=db_conn)
@@ -774,8 +791,8 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
         for f in cfg['runner_files']:
             if not os.path.exists(os.path.join(src_dir, f)):
                 raise FileNotFoundError(f'Runner script not found: {f}')
-        # ADR 0031: the day the backlog is read (a nested build keeps its preview's)
-        as_of = backlog_as_of(_folder_json(snapshot_from, 'app_run_params.json') or {}) if snapshot_from else dt.date.today()
+        # ADR 0032: the day the backlog is read (a nested build keeps its preview's)
+        as_of = backlog_as_of(prev) if snapshot_from else dt.date.today()
         orig = os.path.basename(did).split('__', 1)[-1]
         stem = re.sub(r'[^\w-]', '', os.path.splitext(orig)[0].replace(' ', ''))[:20] or 'demand'
         now = dt.datetime.now()
@@ -842,6 +859,8 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
         env.update(_batch_setup(folder, snapshot_from, batch_picks))    # D211 batch per model
         if mode == 'sheets':
             env['SHEETS_PER_DAY'] = str(per_day)
+        if machines:
+            env['PLAN_MACHINES'] = json.dumps(machines, sort_keys=True)
         from . import nest_settings
         json.dump(dict(run_id=run_id, demand=orig, mode=mode, per_day=per_day, nest_settings=nest_settings.read(cfg)['values'] if nesting else None, weights=weights if mode == 'auto' else None,
                        tracker=tracker_id if mode == 'auto' else None, scenario=scenario if mode == 'auto' else None,
@@ -851,7 +870,7 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
                        plan_method=plan_method, nest_method=nest_method, nest_env=nenv if nesting else None, build_days=build_days,
                        manual_days=SP.get('manual_days') if mode == 'auto' else None, batch_picks=batch_picks or None,
                        snapshot_from=os.path.relpath(snapshot_from, cfg['library_root']) if snapshot_from else None,
-                       backlog_as_of=as_of and as_of.isoformat()),
+                       backlog_as_of=as_of and as_of.isoformat(), machines=machines),
                   open(os.path.join(folder, 'app_run_params.json'), 'w', encoding='utf-8', newline='\n'), indent=1, ensure_ascii=False)
         # rolling carry-over (Beda 03-12): open units of older plans. A failure stops the build (a plan without its
         # backlog would lose units); Generate nesting reuses the preview's files and pinned scheduler (audit 03-12)

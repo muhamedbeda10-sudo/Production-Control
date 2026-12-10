@@ -5,7 +5,7 @@ import { PrintHeader } from "@/components/PrintHeader";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
 import { linePermKey, planPermKey } from "@/lib/domain/permissions";
-import { LineSwitch } from "@/components/LineSwitch";
+import { LinePicker } from "@/components/LinePicker";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { PageHead } from "@/components/ui";
 import { LvTrackerTable } from "@/components/LvTrackerTable";
@@ -27,6 +27,7 @@ import { getUserPrefs } from "@/lib/server/userPrefs";
 import { LV_TRACKER_PREF_KEYS, TRACKER_PREF_KEYS } from "@/lib/domain/userPrefs";
 import { openFirst } from "@/lib/domain/trackerSummary";
 import { bomPrepMarks } from "@/lib/server/bomPrep";
+import { bomsWithNoPartsMap } from "@/lib/server/partsMap";
 import type { User } from "@prisma/client";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 
@@ -94,7 +95,7 @@ export default async function TrackerPage({
         <PrintHeader title={`Plan Tracker — ${LINE_LABEL[line]}, Weekly`} />
         {/* the switches in the top bar, where the other Plan Tracker views have them */}
         <PageHead title="Plan Tracker" sub="Weekly plan, day by day">
-          <LineSwitch />
+          <LinePicker mode="route" />
           <PlanViewToggle value="weekly" />
         </PageHead>
         <div className="bg-surface border rounded-xl p-8 text-center text-muted" role="status">
@@ -150,7 +151,7 @@ export default async function TrackerPage({
         <PageHead title="Plan Tracker" sub={`Weekly plan${data.planNo === null ? "" : ` ${data.planNo}`}, day by day`} />
         <WeeklyPlanTrackerTable
           data={data}
-          lineSwitch={<LineSwitch />}
+          lineSwitch={<LinePicker mode="route" />}
           seeCloseout={sees.closeout}
           seeDelivered={sees.delivered}
           prepMarks={prepMarks}
@@ -171,9 +172,11 @@ export default async function TrackerPage({
   const view = openFirst(trRows, sp.closed === "1");
   // the 🧱 beside each order: green every BOM material entered, red none, yellow some
   // and each BOM's drawing & nesting mark (lib/domain/bomPrep.ts) — a failed read leaves the sheet without them
-  const [materialMarks, prepMarks] = await Promise.all([
+  // and the BOMs with no parts map (#268): their Parts # papers make no units
+  const [materialMarks, prepMarks, noPartsMap] = await Promise.all([
     sees.material ? trackerMaterialMarks(view.rows).catch(() => ({})) : {},
     bomPrepMarks("TR", view.rows.map((r) => r.bom)).catch(() => ({})),
+    bomsWithNoPartsMap(view.rows.map((r) => r.bom)).catch(() => []),
   ]);
   return (
     <>
@@ -183,6 +186,7 @@ export default async function TrackerPage({
         {...view}
         materialMarks={materialMarks}
         prepMarks={prepMarks}
+        noPartsMap={noPartsMap}
         prefs={prefs}
         // the orders and their numbers are the plan's and the engine's: nothing on an order is changed here
         features={user && hasPerm(user, "tracker.prep") ? ["tracker.prep"] : []}
@@ -194,6 +198,7 @@ export default async function TrackerPage({
         // Delivered / Finished go by the MTR (audit LOG-6); the shot blasting no order could take (LOG-7)
         mtrTo={eng?.mtrTo ?? null}
         papersTo={eng?.papersTo ?? null}
+        countedTo={eng?.countedTo ?? null}
         shotUnplaced={eng?.shot.unplaced ?? null}
       />
     </>

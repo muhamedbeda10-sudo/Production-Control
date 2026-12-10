@@ -97,7 +97,7 @@ export interface CutLine {
   qtyPcs: number;
   carriedPcs: number;
   /** Day serial before which the line takes no paper (its plan's window start, when lines of several plans are read
-   *  together, ADR 0031); none = the ctx window alone. */
+   *  together, ADR 0032); none = the ctx window alone. */
   from?: number;
 }
 
