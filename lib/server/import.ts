@@ -1,7 +1,6 @@
 import "server-only";
-import * as XLSX from "xlsx";
 import { prisma } from "@/lib/db";
-import { WorkbookRefused, readWorkbook } from "@/lib/server/workbook";
+import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
 import { parseWeeklyPlan, type ImportWarning } from "@/lib/domain/importPlan";
 
 export interface ImportResult {
@@ -19,16 +18,16 @@ export interface ImportResult {
 }
 
 /** Pick the sheet to import: explicit request > "week-<planNo>" > single sheet. */
-function pickSheet(wb: XLSX.WorkBook, planNo: number, requested?: string): string | null {
+function pickSheet(names: string[], planNo: number, requested?: string): string | null {
   if (requested) {
-    const hit = wb.SheetNames.find((n) => n.trim().toLowerCase() === requested.trim().toLowerCase());
+    const hit = names.find((n) => n.trim().toLowerCase() === requested.trim().toLowerCase());
     return hit ?? null;
   }
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
   const want = `week${planNo}`;
-  const byName = wb.SheetNames.find((n) => norm(n) === want);
+  const byName = names.find((n) => norm(n) === want);
   if (byName) return byName;
-  if (wb.SheetNames.length === 1) return wb.SheetNames[0];
+  if (names.length === 1) return names[0];
   return null;
 }
 
@@ -41,33 +40,23 @@ export async function importWeeklyPlan(
   sheetName?: string,
   preview = false
 ): Promise<ImportResult> {
-  let wb: XLSX.WorkBook;
+  let wb: Book;
   try {
-    wb = await readWorkbook(buffer, { cellDates: false });
+    wb = await readWorkbook(buffer);
   } catch (e) {
     return { ok: false, error: e instanceof WorkbookRefused ? e.message : "Could not read the file — make sure it is a valid Excel file." };
   }
-  const name = pickSheet(wb, planNo, sheetName);
+  const name = pickSheet(wb.names, planNo, sheetName);
   if (!name) {
     return {
       ok: false,
       error:
-        `The workbook has ${wb.SheetNames.length} sheets and none is named "week-${planNo}". ` +
-        `Type the sheet name to import. Available: ${wb.SheetNames.join(", ")}`,
+        `The workbook has ${wb.names.length} sheets and none is named "week-${planNo}". ` +
+        `Type the sheet name to import. Available: ${wb.names.join(", ")}`,
     };
   }
-  const ws = wb.Sheets[name];
-  if (!ws) return { ok: false, error: "The file has no sheets." };
-  // Force the read range to start at A1 so absolute row 6 is always grid index 5,
-  // even when the sheet's leading rows are blank (which would otherwise be trimmed).
-  const opts: XLSX.Sheet2JSONOpts = { header: 1, raw: true, defval: null, blankrows: true };
-  if (ws["!ref"]) {
-    const range = XLSX.utils.decode_range(ws["!ref"]);
-    range.s.r = 0;
-    range.s.c = 0;
-    opts.range = XLSX.utils.encode_range(range);
-  }
-  const grid = XLSX.utils.sheet_to_json<unknown[]>(ws, opts);
+  // from A1, so absolute row 6 is always grid index 5, even when the sheet's leading rows are blank
+  const grid = gridOf(wb, name);
 
   const parsed = parseWeeklyPlan(grid);
   if (parsed.orders.length === 0) {

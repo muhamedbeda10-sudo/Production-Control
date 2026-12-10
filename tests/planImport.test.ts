@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import * as XLSX from "xlsx";
+import { xlsxOf } from "./xlsxOf";
 
 // The plan import (/import): the AI read's route (app/api/ai/plan-import) asks
 // until nothing is open and then shows the importer's DRY RUN only; the action
@@ -41,12 +41,8 @@ import { POST } from "@/app/api/ai/plan-import/route";
 import { runPlanImportAction } from "@/app/orders/importActions";
 
 /** A small workbook: one sheet named "week-29". */
-function workbook(): File {
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Weekly plan"], [], [], [], ["BOM", "SOI", "MO"], ["B1", "S1", "MO/1"]]), "week-29");
-  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
-  return new File([buf], "Plan 29.xlsx");
-}
+const PLAN_BYTES = await xlsxOf({ "week-29": [["Weekly plan"], [], [], [], ["BOM", "SOI", "MO"], ["B1", "S1", "MO/1"]] });
+const workbook = () => new File([PLAN_BYTES], "Plan 29.xlsx");
 const reply = (o: Record<string, unknown>) => ({
   stop_reason: "end_turn",
   usage: { input_tokens: 100, output_tokens: 20 },

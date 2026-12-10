@@ -26,7 +26,7 @@ export const valueText = (v: number, unit: string) => `${fmt(v)}${unitOf(unit)}`
  *  chart draws without a frame of its own. */
 export const FramelessChart = createContext(false);
 
-const fileOf = (title: string) => title.replace(/[^\w؀-ۿ -]+/g, "").slice(0, 60) || "ai-chart";
+const fileOf = (title: string) => `${title.replace(/[^\w؀-ۿ -]+/g, "").slice(0, 60) || "ai-chart"}.xlsx`;
 
 export function ChartFrame({
   title,

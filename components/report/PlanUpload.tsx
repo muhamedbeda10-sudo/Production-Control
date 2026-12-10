@@ -183,7 +183,7 @@ export function PlanUpload() {
             )}
             {editing && mode === "file" && (
               <div className="flex flex-wrap items-center gap-3">
-                <input ref={pick} type="file" accept=".xlsx,.xlsm,.xls" className="text-sm" disabled={busy} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(null); }} aria-label="The plan file" />
+                <input ref={pick} type="file" accept=".xlsx,.xlsm" className="text-sm" disabled={busy} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(null); }} aria-label="The plan file" />
                 <span className="text-xs text-muted">sheet MM-YYYY, orders from row 3</span>
               </div>
             )}

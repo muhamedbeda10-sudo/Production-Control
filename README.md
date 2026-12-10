@@ -6,7 +6,7 @@ English UI and data values (`lang="en"`, left to right); Arabic appears only whe
 Agents: the current state of the system and the rules that hold are in `CLAUDE.md` ("The system now"); where this README disagrees with it, `CLAUDE.md` is right.
 
 ## Stack
-Next.js 16 (App Router) · TypeScript · Tailwind v4 · Prisma + PostgreSQL (on the Hostinger VPS in production) · SheetJS · Recharts · Vitest; the planner (`planner/`) is Python.
+Next.js 16 (App Router) · TypeScript · Tailwind v4 · Prisma + PostgreSQL (on the Hostinger VPS in production) · ExcelJS · Recharts · Vitest; the planner (`planner/`) is Python.
 The numbers come from one engine, `lib/tracking/engine/` (typed app code under the number lock, ADR 0003; how it is built: `docs/engine.md`).
 
 ## Setup

@@ -210,7 +210,7 @@ export function PlanImport({ ai = true }: { ai?: boolean }) {
           <input
             ref={fileRef}
             type="file"
-            accept=".xlsx,.xlsm,.xls"
+            accept=".xlsx,.xlsm"
             disabled={busy}
             onChange={(e) => pick(e.target.files?.[0] ?? null)}
             className="w-full sm:w-auto"

@@ -7,17 +7,9 @@ import type { WorkbookSheet } from "@/lib/excel/workbook";
 /** What a sheet carries past its name and rows: its own style, and its dress as a table of the app (bands, tones). */
 export type SheetExtras = Omit<WorkbookSheet, "name" | "rows">;
 
-/** Writes the rows to an .xlsx in the house style (lib/excel/workbook.ts) —
- *  or, for a .csv, plain — and hands it to the browser. The writer is loaded
- *  on this first call (see below). */
+/** Writes the rows to an .xlsx in the house style (lib/excel/workbook.ts) and
+ *  hands it to the browser. The writer is loaded on this first call (see below). */
 export async function downloadXlsx(rows: Record<string, unknown>[], filename: string, sheetName = "Sheet1", extras: SheetExtras = {}) {
-  if (/\.csv$/i.test(filename)) {
-    const XLSX = await import("xlsx");
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), sheetName);
-    XLSX.writeFile(wb, filename);
-    return;
-  }
   await downloadWorkbook([{ ...extras, name: sheetName, rows }], filename);
 }
 
