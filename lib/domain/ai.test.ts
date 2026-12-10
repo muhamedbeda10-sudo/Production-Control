@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { PERM_KEYS } from "./permissions";
-import { AI_PERM_TABLES, blockedTablesForPerms, aiDecision, aiEffort, aiVisible, AI_ESTIMATE_OUT_PER_SEC, blockedTableIn, callUsage, unfinishedTokens, blockedTablesFor, conversationTitle, costUsd, displayTurns, withModelsByTime, formatRows, jsonSafe, monthStart, prepareSql, questionContext, readerUrl, usdText, type AiGate } from "./ai";
+import { AI_PERM_TABLES, blockedTablesForPerms, aiDecision, aiEffort, aiRow, aiVisible, AI_ESTIMATE_OUT_PER_SEC, blockedTableIn, callUsage, unfinishedTokens, blockedTablesFor, conversationTitle, costUsd, displayTurns, withModelsByTime, formatRows, jsonSafe, monthStart, prepareSql, questionContext, readerUrl, usdText, type AiGate } from "./ai";
 
 const gate = (o: Partial<AiGate>): AiGate => ({
   isOwner: false, hasKey: true, enabled: true, access: { enabled: true, monthlyUsd: 0 }, userSpent: 0, plantSpent: 0, plantCap: 0, ...o,
@@ -94,9 +94,13 @@ describe("aiDecision / aiVisible", () => {
 });
 
 describe("prepareSql", () => {
-  it("wraps one query so it stays a query and stops at the limit", () => {
+  it("wraps one query so it stays a query, stops at the limit and each row is cut by the database", () => {
     const r = prepareSql(`SELECT "mo" FROM "MasterOrder";`, 200);
-    expect(r).toEqual({ sql: `SELECT * FROM (\nSELECT "mo" FROM "MasterOrder"\n) AS ai_q LIMIT 201` });
+    expect(r).toEqual({ sql: `SELECT left(row_to_json(ai_q)::text, 4001) AS ai_row FROM (\nSELECT "mo" FROM "MasterOrder"\n) AS ai_q LIMIT 201` });
+    // a row back as the app wrote rows before: a timestamp without a zone is UTC, written as ISO
+    expect(aiRow(`{"mo":"MO1","at":"2026-10-01T08:30:00.5","day":"2026-10-01","n":3}`)).toEqual({ mo: "MO1", at: "2026-10-01T08:30:00.500Z", day: "2026-10-01", n: 3 });
+    expect(aiRow(`{"at":"2026-10-01T10:30:00+02:00"}`)).toEqual({ at: "2026-10-01T08:30:00.000Z" });
+    expect(aiRow(`{"note":"${"x".repeat(5_000)}`)).toEqual({ _row_cut: `{"note":"${"x".repeat(3_991)}…` });
     expect("sql" in prepareSql("  -- late ones\n with x as (select 1) select * from x")).toBe(true);
     expect("sql" in prepareSql("/* c */ SELECT 1")).toBe(true);
   });
@@ -164,7 +168,7 @@ describe("readerUrl", () => {
     const u = new URL(readerUrl("postgresql://postgres.abc123:secret@aws-0-eu.pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=5", "pw0123"));
     expect([u.username, u.password, u.host, u.pathname]).toEqual(["ai_reader.abc123", "pw0123", "aws-0-eu.pooler.supabase.com:6543", "/postgres"]);
     expect(u.searchParams.get("pgbouncer")).toBe("true");
-    expect(u.searchParams.get("connection_limit")).toBe("1");
+    expect(u.searchParams.get("connection_limit")).toBe("4");
   });
   it("a direct connection's plain user becomes ai_reader", () => {
     expect(new URL(readerUrl("postgresql://postgres:x@localhost:5432/atc", "p")).username).toBe("ai_reader");

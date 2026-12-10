@@ -329,6 +329,12 @@ export function blockedTableIn(sql: string, blocked: readonly string[]): string 
 export const AI_ROW_LIMIT = 200;
 /** How much of a result goes back to the model, in characters. */
 export const AI_RESULT_CHARS = 30_000;
+/** One row as the database hands it over, in characters of its JSON: cut there by the database itself, so no row
+ *  (a long note, a file's bytes) is ever carried whole into the app — a result is at most AI_ROW_LIMIT + 1 rows of
+ *  this, about 800 KB, before formatRows cuts it to AI_RESULT_CHARS. */
+export const AI_ROW_CHARS = 4_000;
+/** The column a row cut at AI_ROW_CHARS comes back in, as the text that was kept. */
+export const AI_ROW_CUT = "_row_cut";
 
 /** Leading whitespace and comments off, so the first keyword can be read. */
 function stripLead(sql: string): string {
@@ -341,8 +347,9 @@ function stripLead(sql: string): string {
   }
 }
 
-/** One read-only statement, wrapped so it can only ever be a query and never
- *  return more than the limit (+1, to tell a full result from a cut one).
+/** One read-only statement, wrapped so it can only ever be a query, never
+ *  return more than the limit (+1, to tell a full result from a cut one), and
+ *  each row comes back as its JSON cut by the database past AI_ROW_CHARS (aiRow).
  *  The database login is what really keeps it read-only; this keeps the
  *  statement to one SELECT. */
 export function prepareSql(raw: string, limit = AI_ROW_LIMIT): { sql: string } | { error: string } {
@@ -360,7 +367,28 @@ export function prepareSql(raw: string, limit = AI_ROW_LIMIT): { sql: string } |
   // before the parenthesis, so the name alone is what is looked for
   const held = /\b(set_config|pg_sleep\w*|pg_cancel_backend|pg_terminate_backend|pg_advisory_\w+|pg_try_advisory_\w+|pg_reload_conf|lo_\w+|pg_read_\w+|pg_ls_\w+|dblink\w*)\b/i.exec(body);
   if (held) return { error: `${held[1]}() is not for reading the data — leave it out.` };
-  return { sql: `SELECT * FROM (\n${body}\n) AS ai_q LIMIT ${limit + 1}` };
+  return { sql: `SELECT left(row_to_json(ai_q)::text, ${AI_ROW_CHARS + 1}) AS ai_row FROM (\n${body}\n) AS ai_q LIMIT ${limit + 1}` };
+}
+
+/** A timestamp as JSON text from the database (the app's timestamps are UTC, kept without a zone). */
+const PG_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?([+-]\d{2}(:\d{2})?)?$/;
+
+/** One row of prepareSql's result (its JSON, cut by the database past AI_ROW_CHARS) back as columns, timestamps
+ *  written as the app writes them; a row that was cut keeps its first characters in the one column AI_ROW_CUT. */
+export function aiRow(text: unknown): Record<string, unknown> {
+  const s = typeof text === "string" ? text : String(text ?? "");
+  if (s.length <= AI_ROW_CHARS) {
+    try {
+      const row = JSON.parse(s) as Record<string, unknown>;
+      for (const [k, v] of Object.entries(row)) {
+        if (typeof v !== "string" || !PG_TIMESTAMP.test(v)) continue;
+        const d = new Date(/[+-]\d{2}(:\d{2})?$/.test(v) ? v : `${v}Z`);
+        if (!Number.isNaN(d.getTime())) row[k] = d.toISOString();
+      }
+      return row;
+    } catch { /* not whole JSON: kept as text below */ }
+  }
+  return { [AI_ROW_CUT]: `${s.slice(0, AI_ROW_CHARS)}…` };
 }
 
 /** A value as JSON can carry it: whole-number bigints as numbers, dates as
@@ -384,10 +412,16 @@ export function jsonSafe(v: unknown): unknown {
  *  list — about half the tokens of a list of objects. Cut to the limit and
  *  to a size the conversation can carry, and say so when cut. */
 export function formatRows(rows: readonly Record<string, unknown>[], limit = AI_ROW_LIMIT, maxChars = AI_RESULT_CHARS): string {
-  const columns = rows.length > 0 ? Object.keys(rows[0]) : [];
-  const all = rows.slice(0, limit).map((r) => columns.map((c) => jsonSafe(r[c])));
-  const render = (n: number, note?: string) =>
-    JSON.stringify({ columns, rowCount: n, ...(n < rows.length ? { truncated: true } : {}), ...(note ? { note } : {}), rows: all.slice(0, n) });
+  // every column of the rows kept (a row the database cut has only its own)
+  const kept = rows.slice(0, limit);
+  const columns = [...new Set(kept.flatMap((r) => Object.keys(r)))];
+  const all = kept.map((r) => columns.map((c) => jsonSafe(r[c])));
+  const cut = kept.some((r) => AI_ROW_CUT in r)
+    ? `A row longer than ${AI_ROW_CHARS} characters is cut to its first ones, in ${AI_ROW_CUT}: select fewer or shorter columns (left(col, n)).` : "";
+  const render = (n: number, note?: string) => {
+    const said = [note, cut].filter(Boolean).join(" ");
+    return JSON.stringify({ columns, rowCount: n, ...(n < rows.length ? { truncated: true } : {}), ...(said ? { note: said } : {}), rows: all.slice(0, n) });
+  };
   let n = all.length;
   let text = render(n, rows.length > limit ? `More than ${limit} rows — only the first ${limit} are here; aggregate or filter in SQL for the rest.` : undefined);
   // too big for the conversation: halve until it fits, and say so
@@ -401,14 +435,17 @@ export function formatRows(rows: readonly Record<string, unknown>[], limit = AI_
 
 /** The read-only login's connection string, made from the app's own: the
  *  same host, port, database and options, the user swapped for ai_reader
- *  (kept with the pooler's ".<project>" suffix) and one connection. */
+ *  (kept with the pooler's ".<project>" suffix) and a small pool: a few people's
+ *  questions read at once, and one waiting longer than a moment is told the
+ *  reader is busy (lib/server/ai/reader.ts) instead of hanging. */
+export const AI_READER_CONNECTIONS = 4;
 export function readerUrl(base: string, password: string): string {
   const u = new URL(base);
   const user = decodeURIComponent(u.username);
   const dot = user.indexOf(".");
   u.username = dot >= 0 ? `ai_reader${user.slice(dot)}` : "ai_reader";
   u.password = password;
-  u.searchParams.set("connection_limit", "1");
+  u.searchParams.set("connection_limit", String(AI_READER_CONNECTIONS));
   return u.toString();
 }
 
