@@ -5,7 +5,7 @@ import { num0, type Cell, type Grid, type Value } from "./values";
 import { PLAN, type Line } from "./layout";
 import { TX_PART, boxPlanRow, planBands, productionRecords, txPlanRow, type PlanStage } from "./inputs/tables";
 import type { AttArea, DeptAttendance } from "./report/att";
-import type { Order, PlanOut, TrackInputs } from "./types";
+import type { DashDelayedList, DashHeat, DashLine, DashStageShares, LineFigures, Order, PaperGaps, PlanOut, TrackInputs } from "./types";
 
 /** One done cell of a plan order line: `done` = pieces done to date (0 when the cell holds no number); `mark` = the plan
  *  says the model has no such part x stage ('-') or buys it outside ('OSP'); `value` = the cell itself (a typed text
@@ -47,17 +47,42 @@ export const ORDER_FIELDS = [
 /** Every MO's figures, one record each (Change history's moved MOs compare them). */
 export type OrderFigures = Pick<Order, (typeof ORDER_FIELDS)[number]>;
 
+/** The Dashboard's plan blocks of a scope (every MO, or the MOs of one plan month, D120), per line. */
+export interface DashScope {
+  lines: Record<DashLine, LineFigures>;
+  stages: Record<DashLine, DashStageShares>;
+  heat: DashHeat;
+  delayed: DashDelayedList;
+}
+/** The report day itself on the Dashboard: machines worked, Log entries (and with an issue), pieces per stage (and per
+ *  shift, Day / Night), meter-box weld steps, units supplied (MTR) and its lines, workers present / absent per area,
+ *  each line's target per day ('' = no MO). */
+export interface DashToday {
+  machines: number; entries: number; issues: number; pcs: Record<string, number>; pcsByShift: Record<string, [number, number]>; weldSteps: number;
+  supplied: number; mtrLines: number; att: { TR: [number, number]; LV: [number, number] }; target: Record<DashLine, number | "">;
+}
+export interface DashboardResult { day: DashScope; months: Record<string, DashScope>; today: DashToday }
+
 /** The report day's attendance of one area, its departments in the Lists' order. */
 export interface AreaAttendance { area: AttArea; depts: DeptAttendance[] }
 
+/** What the engine made of one Log row (the n-th Log row of the inputs): its check text ('✓' or '✓ · …' = valid, else
+ *  why not), its line (TX / LV / MB, '' when unknown) and where it was placed (the MOs and units, or why not). */
+export interface LogCheck { check: string; line: string; placed: string }
+
 export interface TrackingResult {
   plans: { TX: TxOrderLine[]; MB: BoxOrderLine[]; LV: BoxOrderLine[] };
+  logChecks: LogCheck[];
   orders: OrderFigures[];
   attendance: AreaAttendance[];
+  dashboard: DashboardResult;
+  papers: PaperGaps;
 }
 
 export interface TrackingResultOfDeps {
+  paperGaps: PaperGaps;
   attendance: Record<AttArea, DeptAttendance[]>;
+  dashboard: DashboardResult;
   inp: TrackInputs;
   logIJ: [string, Cell, ...string[]][];
   orders: Order[];
@@ -131,7 +156,7 @@ function orderLines<T extends PlanOrderLine>(ctx: TrackingResultOfDeps, line: Li
 
 /** The run's result by name. */
 export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
-  const { attendance, inp, logIJ, orders, txStatus } = ctx;
+  const { attendance, dashboard, inp, logIJ, orders, paperGaps, txStatus } = ctx;
   const TX = orderLines<TxOrderLine>(ctx, "TX", (row, r) => {
     const h = txPlanRow(row);
     return { line: "TX", mo: h.mo, bom: h.bom, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, urgent: h.urgent, customer: h.customer,
@@ -144,7 +169,10 @@ export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
   shotBlastToDate(inp, logIJ, TX);
   return {
     plans: { TX, MB: box("MB"), LV: box("LV") },
+    logChecks: logIJ.map(([check, line, placed]) => ({ check, line: txt(line), placed: placed ?? "" })),
     orders: orders.map((o) => Object.fromEntries(ORDER_FIELDS.map((f) => [f, o[f]])) as OrderFigures),
     attendance: (["TR", "LV"] as const).map((area) => ({ area, depts: attendance[area] })),
+    dashboard,
+    papers: paperGaps,
   };
 }

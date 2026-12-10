@@ -16,25 +16,23 @@ export function shownRows(rows: Grid): string[][] {
   });
 }
 
-// the engine's plan lines (raw.lines), in its order (engine LN3): transformers, LV panels, meter boxes
-const DASH_LINES = [LINE_LOOK.TX.plan, LINE_LOOK.LV.plan, LINE_LOOK.MB.plan];
-type RawLine = { none?: boolean; req?: number; dn?: number; left?: number; ach?: number; del?: number; nMO?: number; open?: number; prog?: number; done?: number; mk?: number; tg?: number | "" };
-type RawDash = { lines?: RawLine[]; mach?: string[]; logN?: number; logIss?: number; pcs?: Record<string, number>; pcsSh?: Record<string, [number, number]>; mtrQ?: number; att?: Record<string, [number, number]> };
-
 /** The Dashboard from the engine's own numbers (not its laid-out tiles): per line the plan to date and the report day's
  *  complete units against the target, then the report day itself (pieces per stage, machines, log, supply, workers). */
 export function dashboardOf(out: TrackOutput) {
-  const raw = (out.dash?.raw ?? {}) as RawDash;
-  const lines = (raw.lines ?? []).map((l, i) => l.none ? { line: DASH_LINES[i], orders: 0 } : {
-    line: DASH_LINES[i], plannedUnits: l.req, doneUnits: l.dn, remainingUnits: l.left,
-    achievement: l.req ? `${Math.round(((l.ach ?? l.dn ?? 0) / l.req) * 100)}%` : "0%",
-    mos: l.nMO, openMos: l.open, delayedMos: l.del, notLateMos: l.prog, finishedMos: l.done,
-    reportDay: { completeUnits: l.mk, targetPerDay: l.tg },
+  const { day, today } = out.result.dashboard;
+  const lines = (["TX", "LV", "MB"] as const).map((key) => {
+    const l = day.lines[key], line = LINE_LOOK[key].plan;
+    return l.none ? { line, orders: 0 } : {
+      line, plannedUnits: l.req, doneUnits: l.dn, remainingUnits: l.left,
+      achievement: l.req ? `${Math.round(((l.ach ?? l.dn ?? 0) / l.req) * 100)}%` : "0%",
+      mos: l.nMO, openMos: l.open, delayedMos: l.del, notLateMos: l.prog, finishedMos: l.done,
+      reportDay: { completeUnits: l.mk, targetPerDay: l.tg },
+    };
   });
-  const stages = Object.fromEntries(Object.entries(raw.pcs ?? {}).map(([st, n]) => [st, { pieces: n, day: raw.pcsSh?.[st]?.[0], night: raw.pcsSh?.[st]?.[1] }]));
+  const stages = Object.fromEntries(Object.entries(today.pcs).map(([st, n]) => [st, { pieces: n, day: today.pcsByShift[st]?.[0], night: today.pcsByShift[st]?.[1] }]));
   return {
     title: out.dash?.top, lines,
-    reportDay: { stages, machinesWorked: raw.mach?.length, logEntries: raw.logN, logEntriesWithIssues: raw.logIss, suppliedToArea2: raw.mtrQ, workersPresent: raw.att },
+    reportDay: { stages, machinesWorked: today.machines, logEntries: today.entries, logEntriesWithIssues: today.issues, suppliedToArea2: today.supplied, workersPresent: today.att },
   };
 }
 

@@ -126,6 +126,17 @@ export interface LineFigures {
 }
 /** A block the Dashboard writes as it is: [row, column, values]. */
 export type DashBlock = [number, number, Grid];
+/** The Dashboard's product lines. */
+export type DashLine = "TX" | "LV" | "MB";
+/** Done to date per stage of a line: share = units at the stage / planned ('—' = the line has no such stage or no MO, '' = nothing planned), text = 'units / planned'. */
+export interface DashStageShares { line: DashLine; name: string; cells: { stage: string; share: Cell; text: string }[] }
+/** Component progress: one component (TX, MB) or line x component (LV), its share per stage ('—' = none). */
+export interface DashHeatRow { name: string; cells: Cell[] }
+export interface DashHeat { TX: DashHeatRow[]; MB: DashHeatRow[]; LV: DashHeatRow[] }
+/** A delayed MO as the Dashboard lists it (oldest due first): due as 'DD-MM', daysLate / achievement '' when unknown. */
+export interface DashDelayedMo { mo: string; soi: Cell; line: Cell; planned: number; done: number; remaining: number; due: string; daysLate: Cell; achievement: Cell; product: string; why: string; open: string }
+/** The delayed MOs of the scope: how many, and the oldest DASH_DEL of them. */
+export interface DashDelayedList { count: number; mos: DashDelayedMo[] }
 /** The plan figures of the Dashboard: for every MO, or for the MOs of one plan month. */
 export interface PlanView { lines: LineFigures[]; dDone: Grid; fixed: DashBlock[] }
 /** The Dashboard's numbers (plain JSON: the month view adds days up), laid out by dashLayoutReport. */
@@ -141,6 +152,16 @@ export interface GapsRaw {
   attNoProd: { dept: string; shift: string; present: number; noPaper?: boolean }[]; prodNoAtt: { dept: string; shift: string; from: string }[];
   sup: number; supOpen: number; below: number[]; rules: Record<string, number[]>; opUnits0: number; opMOs0: number; opUnits: number; opMOs: number;
 }
+/** A department + line's paper of one shift on the report day: received (its Log rows), a zero paper, not expected
+ *  that shift, a day off, or missing (expected, not received). */
+export interface PaperSlot { state: "received" | "zero" | "notExpected" | "dayOff" | "missing"; rows: number }
+/** A paper the day expects (listed: on the Lists' expected-papers list), or Log rows of a line the list does not expect (listed: false). */
+export interface ExpectedPaper { dept: string; line: string; listed: boolean; day: PaperSlot; night: PaperSlot }
+/** An MO component whose earlier stage has fewer pieces recorded than a later stage (Paper gaps). */
+export interface StageBelow { dept: string; mo: string; line: Cell; part: string; stage: string; recorded: number; laterStage: string; laterRecorded: number | ""; newOnDay: number; open: number; fgBom: string }
+/** Paper gaps by name (whole-day runs only; empty under a shift): the expected papers, the stages recorded below a later
+ *  one, and the two report sections the Delayed MOs view adds (supplied with no painting record, recorded below). */
+export interface PaperGaps { expected: ExpectedPaper[]; below: StageBelow[]; supplied: Grid; belowRows: Grid }
 /** The Pieces tab: MOs with pieces that do not make a whole unit yet, and where each block starts (links). */
 export interface PiecesView { top: string; rows: Grid; raw: { mos: number; loose: number; left: number }; at: Record<string, number> }
 /** A month on the Dashboard: its name, the days worked, the calendar month of its days when that differs (a plan month). */

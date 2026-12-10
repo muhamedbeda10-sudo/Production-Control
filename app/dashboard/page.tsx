@@ -5,7 +5,7 @@ import { guardTab } from "@/lib/server/auth";
 import { reportFor } from "@/lib/server/tracking";
 import { ENG } from "@/lib/tracking/engine";
 import { SHIFTS, dayLabel, isoOf } from "@/lib/tracking/views";
-import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, type DashLine, type DashRaw } from "@/lib/tracking/dashboard";
+import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, type DashLine } from "@/lib/tracking/dashboard";
 import { monthName } from "@/lib/tracking/oldTracker";
 import { traceHref } from "@/lib/domain/links";
 import { PageHead, pctClass } from "@/components/ui";
@@ -31,7 +31,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   await guardTab("/dashboard");
   const sp = await searchParams;
   const rep = await reportFor(sp.day, sp.shift);
-  if (!rep?.out.dash?.raw) {
+  if (!rep?.out.result) {
     return (
       <>
         <PageHead title="Dashboard" />
@@ -39,10 +39,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </>
     );
   }
-  const raw = rep.out.dash.raw as DashRaw;
-  const months = dashMonths(raw, ENG.monthsSort as (l: string[]) => string[]);
+  const months = dashMonths(rep.out, ENG.monthsSort as (l: string[]) => string[]);
   const month = sp.month && months.includes(sp.month) ? sp.month : null;
-  const v = dashView(raw, month);
+  const v = dashView(rep.out, month);
   const day = rep.rd !== null ? isoOf(rep.rd) : "";
   const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayLabel(d) }));
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayLabel(rep.rd) });

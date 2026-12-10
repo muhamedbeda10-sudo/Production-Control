@@ -6,7 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { prisma } from "@/lib/db";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
-import { ENG, type Cell, type LogLine, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
+import { ENG, type Cell, type LogLine, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
 import { APP_ROW0, TYPED_NOTE, attKeyOf, intakeVocab, logCells, typedAttCells, type AttFigures, type LogDraft, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
@@ -483,7 +483,7 @@ export async function engineTracker(): Promise<{ tr: MasterTrackerRow[]; lv: LvT
 export async function engineWeekly(week: number | null): Promise<WeeklyPlanTracker | null> {
   const [held, t] = await Promise.all([inputsInForce(), engineTracker()]);
   if (!held || !t) return null;
-  const w = engineWeeklyTracker(held.inp.weekly, t.tr, week, serialOf(factoryDayISO(new Date())) ?? 0);
+  const w = engineWeeklyTracker(weeklyPlanLines(held.inp.weekly), t.tr, week, serialOf(factoryDayISO(new Date())) ?? 0);
   return w.planNo === null ? null : w;
 }
 
@@ -610,7 +610,7 @@ export async function logView(day: string | null): Promise<{ at: number; day: st
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
     runOf(held, { shift: WHOLE_DAY }).out,
   ]);
-  const all = logEntries(rows as unknown as LogSourceRow[], out.logIJ as Cell[][] | undefined);
+  const all = logEntries(rows as unknown as LogSourceRow[], out.result?.logChecks);
   const allAtt = attEntries(attRows as unknown as LogSourceRow[]);
   const days = [...new Set([...all, ...allAtt].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
   const shown = day && days.includes(day) ? day : days[0] ?? "";
