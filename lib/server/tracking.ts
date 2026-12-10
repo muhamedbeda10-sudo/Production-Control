@@ -9,7 +9,7 @@ import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
-import { ENG, WEEKLY_COLS, type Cell, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
+import { ENG, WEEKLY_COLS, type Cell, type LogCheck, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
 import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
@@ -428,7 +428,7 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 // A load or a run already under way is shared by the requests that arrive meanwhile.
 type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean };
 /** The Plan Tracker's run, as engineTracker keeps it. */
-export type TrackerRun = { tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; ij: Cell[][]; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
+export type TrackerRun = { tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
 type TrackerRows = { at: number; got: Promise<TrackerRun> };
 type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
@@ -733,7 +733,7 @@ export async function engineTracker(): Promise<TrackerRun | null> {
     const run = toDateRun(held);
     const got = run.out.then((out): TrackerRun => {
       const mtr = lastMtrDay(run.inp);
-      return { tr: trTrackerRows(out), lv: lvTrackerRows(out), shot: txShotPlacement(run.inp, out), placed: engineAllocation(out), log: run.inp.log, ij: (out.logIJ ?? []) as Cell[][], mtrTo: mtr === null ? null : isoOf(mtr), papersTo: held.days[0] !== undefined ? isoOf(held.days[0]) : null, countedTo: typeof run.inp.rd === "number" ? isoOf(run.inp.rd) : null };
+      return { tr: trTrackerRows(out), lv: lvTrackerRows(out), shot: txShotPlacement(run.inp, out), placed: engineAllocation(out), log: run.inp.log, checks: out.result.logChecks, mtrTo: mtr === null ? null : isoOf(mtr), papersTo: held.days[0] !== undefined ? isoOf(held.days[0]) : null, countedTo: typeof run.inp.rd === "number" ? isoOf(run.inp.rd) : null };
     });
     S.trackerRows = { at: held.at, got };
     got.catch(() => { if (S.trackerRows?.got === got) S.trackerRows = null; });
@@ -788,7 +788,7 @@ export async function engineTraceLines(mos: ReadonlySet<string>, side: "TX" | "L
   const t = await engineTracker();
   if (!t || !mos.size) return [];
   const shot = side === "TX" ? t.shot.placed.map((p) => ({ i: p.i, mo: p.mo, part: String(t.log[p.i]?.[5] ?? ""), qty: p.qty })) : [];
-  return traceEntries(t.placed, t.log, t.ij, mos, side, shot);
+  return traceEntries(t.placed, t.log, t.checks, mos, side, shot);
 }
 
 // ---------- the old Shifts screen's attendance, from the engine (Beda 09-12 15:48) ----------
@@ -840,10 +840,10 @@ export async function intakeStageWarnings(log: LogDraft[]): Promise<string[][]> 
     const after = await whatIfRun(held, `papers|${rd}|${added}`, () => ({ ...held.inp, log: [...held.inp.log, ...cells], rd, shift: WHOLE_DAY }));
     stageWarnings(before, after, log, date).forEach((w, i) => res[i].push(...w));
     // more than the order still needs (audit AI-5, a warning only): the engine's own word on the row, as the Log shows it
-    const n0 = held.inp.log.length, ij = (after.logIJ ?? []) as Cell[][];
+    const n0 = held.inp.log.length, checks = after.result.logChecks;
     ok.forEach((r, k) => {
       if (r.date !== date) return;
-      const over = overPlanOf(ij[n0 + k]?.[0]);
+      const over = overPlanOf(checks[n0 + k]?.check);
       if (over) res[log.indexOf(r)].push(over);
     });
   }

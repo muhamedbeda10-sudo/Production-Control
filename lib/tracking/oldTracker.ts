@@ -51,7 +51,7 @@ export interface ShotBlast {
   unplaced: Partial<Record<Item, number>>;
 }
 export function txShotPlacement(inp: TrackInputs, out: TrackOutput): ShotBlast {
-  const rd = typeof inp.rd === "number" ? inp.rd : Infinity, ij = out.logIJ ?? [], lines = out.result.plans.TX;
+  const rd = typeof inp.rd === "number" ? inp.rd : Infinity, checks = out.result.logChecks, lines = out.result.plans.TX;
   const got = new Map<string, number>(), placed: ShotBlast["placed"] = [], unplaced: ShotBlast["unplaced"] = {};
   const open = (x: PlanOrderLine, part: string) => {
     const st = stagesOf(x, part);
@@ -60,7 +60,7 @@ export function txShotPlacement(inp: TrackInputs, out: TrackOutput): ShotBlast {
   productionRecords(inp.log).forEach((r, i) => {
     const item = TX_ITEM[low(r.part)], part = item && TX_ITEM_PART[item], q = r.qty, day = r.date;
     if (!item || !part || !/^shot blast/i.test(str(r.stage)) || str(r.partsNo) || typeof q !== "number" || q <= 0 || typeof day !== "number" || day > rd) return;
-    if (!str(ij[i]?.[0]).startsWith("✓") || str(ij[i]?.[1]) !== "TX") return;
+    if (!checks[i]?.check.startsWith("✓") || checks[i].line !== "TX") return;
     const mo = low(r.mo), fg = low(r.fg), bom = low(r.bom);
     const fits = lines.filter((x) => low(x.fg) === fg && (!bom || low(x.bom) === bom));
     const pinned = mo ? fits.filter((x) => low(x.mo) === mo || low(x.mo).endsWith(`/${mo}`)) : [];

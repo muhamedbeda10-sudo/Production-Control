@@ -3,7 +3,7 @@
 // and each order's done figure per part and stage split into where it comes from, so a Trace adds up to the Plan
 // Tracker's figure: opening (typed before the papers) + the papers placed on it + what a later stage or the MTR carries
 // (a later stage done means this one is done; delivered per the MTR) = done. Pure: the engine's result in.
-import { ENG, logLines, planStageOf, traceFiguresOf, type Cell, type TrackOutput } from "./engine";
+import { ENG, logLines, planStageOf, traceFiguresOf, type Cell, type LogCheck, type TrackOutput } from "./engine";
 import { cellNum as num, cellText } from "./cells";
 import { formatQty } from "@/lib/domain/format";
 
@@ -61,7 +61,7 @@ export const planStage = (paperStage: string): string => cellText(planStageOf(pa
 
 /** Where each order's papers come from, off one engine run (the Plan Tracker's: to date, whole day). */
 export function engineAllocation(out: TrackOutput): EngineAllocation {
-  const rows: PlacedRow[] = [], ij = (out.logIJ ?? []) as Cell[][];
+  const rows: PlacedRow[] = [], checks = out.result.logChecks;
   let key = "", mo = "";
   for (const r of ((out.det?.rows ?? []) as Cell[][])) {
     // M: an order's page (col 1 its MO, col 12 its key); R: a Log row on it (col 9 = the Log's row number, header 1)
@@ -69,8 +69,8 @@ export function engineAllocation(out: TrackOutput): EngineAllocation {
     const tab = tabOf(key);
     if (r[0] !== "R" || !tab || typeof r[9] !== "number") continue;
     const i = r[9] - 2, paperStage = cellText(r[3]);
-    // the engine's Placed-on-MO words: units made of several rows ("×3 units", "×2 units (3 pcs each)")
-    const shared = cellText(r[6]) !== "" || /×[\d,]+ units\b/.test(cellText(ij[i]?.[2]));
+    // units made of several rows or of several pieces each: the engine says so by name (byUnits)
+    const shared = cellText(r[6]) !== "" || !!checks[i]?.byUnits;
     rows.push({ i, key, mo, tab, part: cellText(r[5]), stage: planStage(paperStage), paperStage, qty: typeof r[8] === "number" ? r[8] : 0, shared, note: typeof r[8] === "number" ? "" : cellText(r[8]) });
   }
   // the rows by themselves per order, part and stage (part rows give units together: their own figure is apart)
@@ -116,7 +116,7 @@ export interface TraceEntry {
 /** The Trace lines of some orders (`mos`, upper case) of one side (TX, or the panels and meter boxes): the papers the
  *  engine placed on them, the app's own placements (`extra`: the transformers' shot blasting), each figure's opening,
  *  part-row units and carried rest, and the papers that name one of them but went elsewhere (qty 0, where they went). */
-export function traceEntries(a: EngineAllocation, log: readonly Cell[][], ij: readonly Cell[][], mos: ReadonlySet<string>, side: "TX" | "LV", extra: readonly { i: number; mo: string; part: string; qty: number }[] = []): TraceEntry[] {
+export function traceEntries(a: EngineAllocation, log: readonly Cell[][], checks: readonly LogCheck[], mos: ReadonlySet<string>, side: "TX" | "LV", extra: readonly { i: number; mo: string; part: string; qty: number }[] = []): TraceEntry[] {
   const mine = (tab: PlanTab, mo: string) => (side === "TX" ? tab === "TX" : tab !== "TX") && mos.has(mo.toUpperCase());
   const res: TraceEntry[] = [], lines = logLines(log as Cell[][]);
   const paper = (i: number, mo: string, qty: number, kind: TraceEntry["kind"], words: string[]): TraceEntry => {
@@ -145,7 +145,7 @@ export function traceEntries(a: EngineAllocation, log: readonly Cell[][], ij: re
   lines.forEach((r, i) => {
     const mo = cellText(r.mo).toUpperCase();
     if (!mo || !mos.has(mo) || placedOn.has(`${i}|${mo}`) || typeof r.date !== "number" || typeof r.qty !== "number") return;
-    const where = /^shot blast/i.test(cellText(r.stage)) ? "more than this order takes: on another order or not placed" : cellText(ij[i]?.[2]) || cellText(ij[i]?.[0]) || "not placed";
+    const where = /^shot blast/i.test(cellText(r.stage)) ? "more than this order takes: on another order or not placed" : checks[i]?.placed || checks[i]?.check || "not placed";
     res.push(paper(i, mo, 0, "named", [`names this MO, counted elsewhere: ${where}`]));
   });
   return res;
