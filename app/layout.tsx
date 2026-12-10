@@ -16,7 +16,6 @@ import { TabAccessProvider } from "@/components/TabAccess";
 import { LineProvider } from "@/components/LineContext";
 import { FlagsProvider } from "@/components/FlagsContext";
 import { flagsFor } from "@/lib/server/flags";
-import { resolveFlags } from "@/lib/domain/flags";
 import { getCurrentUser, hiddenTabsOf, userPerms } from "@/lib/server/auth";
 import { accessStamp } from "@/lib/domain/permissions";
 import { getUserPrefsByPrefix } from "@/lib/server/userPrefs";
@@ -69,7 +68,7 @@ export default async function RootLayout({
         getUserPrefsByPrefix(user.id, TABLE_ORDER_PREFIX, MAX_TABLE_ORDERS),
         flagsFor(user),
       ])
-    : [false, { ...NO_INBOX_HEAD, any: false }, [], resolveFlags([], null)];
+    : [false, { ...NO_INBOX_HEAD, any: false }, [], await flagsFor(null)];
 
   return (
     <html lang="en" dir="ltr" className={`${inter.variable} h-full ${user ? "has-side has-bottom" : ""}`} suppressHydrationWarning>

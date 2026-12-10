@@ -20,7 +20,7 @@ const NOTE_MAX = 300;
 /** Sets one flag: its state, the accounts it is on for (state "users") and a note. */
 export async function setFeatureFlag(fd: FormData): Promise<FlagActionResult> {
   const guard = await requireOwner();
-  if (!guard.user) return { ok: false, error: guard.error };
+  if (!guard.user) return { ok: false, error: guard.error?.startsWith("Only the owner") ? "Only the owner sets feature flags." : guard.error };
   const key = fd.get("key"), state = fd.get("state");
   if (!isFlagKey(key)) return { ok: false, error: "There is no such flag — refresh the page." };
   if (!isFlagState(state)) return { ok: false, error: "Pick who the flag is on for." };
@@ -29,9 +29,10 @@ export async function setFeatureFlag(fd: FormData): Promise<FlagActionResult> {
   const note = String(fd.get("note") ?? "").trim();
   if (note.length > NOTE_MAX) return { ok: false, error: `The note is longer than ${NOTE_MAX} characters.` };
   try {
-    // only accounts that exist are kept; the list is kept when the state is not "users", for the next time
+    // only active accounts are kept (a closed one is not silently back on when it is opened again); the list is
+    // kept when the state is not "users", for the next time
     const userIds = asked.length
-      ? (await prisma.user.findMany({ where: { id: { in: asked } }, select: { id: true }, orderBy: { id: "asc" } })).map((u) => u.id)
+      ? (await prisma.user.findMany({ where: { id: { in: asked }, active: true }, select: { id: true }, orderBy: { id: "asc" } })).map((u) => u.id)
       : [];
     if (state === "users" && !userIds.length) return { ok: false, error: "Tick at least one account, or pick Owner only." };
     const data = { state, userIds, note, updatedBy: guard.user.name };

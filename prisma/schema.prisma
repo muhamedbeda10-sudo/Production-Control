@@ -347,6 +347,11 @@ model Settings {
   capacityPerItem Int @default(27)
   dailyTarget     Int @default(27)
 
+  // Read by nothing (the machine board, the worklists and the Floor view are gone). Kept until the deploy that
+  // stops reading it is live, then dropped in its own migration (expand/contract, #312): a running or rolled-back
+  // image still selects it.
+  machinePlanning Boolean @default(false)
+
   // The plant's two shifts and the overtime the "+OT" button adds, in hours.
   // Editable: a roster changes (Ramadan, a second shift starting), and every
   // man-hour the app counts — the shift log, a machine's crew, the day's

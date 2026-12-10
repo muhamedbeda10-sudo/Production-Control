@@ -28,7 +28,3 @@ REVOKE ALL ON TABLE "FeatureFlag" FROM ai_reader;
 -- is the only way production is recorded), so it starts on for everyone; the owner can turn it off in Admin.
 INSERT INTO "FeatureFlag" ("key", "state", "note", "updatedBy", "updatedAt")
 VALUES ('aiImports', 'all', 'Was AI_IMPORTS=1 on the server', 'migration', CURRENT_TIMESTAMP);
-
--- Settings.machinePlanning: read by nothing since the machine board, the worklists and the Floor view went (#239,
--- #241). Its one value (false) is in 0_init and the audit log. Destructive: the column cannot come back with its value.
-ALTER TABLE "Settings" DROP COLUMN "machinePlanning";
