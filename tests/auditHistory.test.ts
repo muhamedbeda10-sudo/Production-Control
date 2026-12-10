@@ -27,6 +27,9 @@ beforeEach(() => {
 const ALL = { customers: true, closeout: true };
 const FLOOR = { customers: false, closeout: false };
 
+// the recorded rows (H4) of the order: its papers' rows and its plan order's uploads and edits
+const RECORDED = [{ table: "TrackRow", subject: "MO-1" }, { table: "TrackRow", subject: { startsWith: "Plan ", endsWith: " MO-1" } }];
+
 describe("orderHistory", () => {
   it("reads the order's own row, its records and its returns by the MO, the newest first", async () => {
     await orderHistory(" MO-1 ", ALL);
@@ -41,7 +44,7 @@ describe("orderHistory", () => {
     const renamed = stored({ id: 3, subject: "MO-OLD", changed: ["mo"], before: { mo: "MO-OLD" }, after: { mo: "MO-1" } });
     h.prisma.auditLog.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([renamed]);
     const rows = await orderHistory("MO-1", ALL);
-    expect(h.prisma.auditLog.findMany.mock.calls[1][0].where).toEqual({ OR: [{ table: "MasterOrder", rowId: "14" }] });
+    expect(h.prisma.auditLog.findMany.mock.calls[1][0].where).toEqual({ OR: [{ table: "MasterOrder", rowId: "14" }, ...RECORDED] });
     expect(rows.map((r) => r.id)).toEqual([3]);
   });
 
@@ -63,7 +66,7 @@ describe("orderHistory", () => {
     h.prisma.auditLog.findMany.mockResolvedValueOnce([put]).mockResolvedValueOnce([put, born]);
     const rows = await orderHistory("MO-1", FLOOR);
     expect(rows.map((r) => r.id)).toEqual([5, 2]);
-    expect(h.prisma.auditLog.findMany.mock.calls[1][0].where).toEqual({ OR: [{ table: "HandoverEntry", rowId: { in: ["9"] } }] });
+    expect(h.prisma.auditLog.findMany.mock.calls[1][0].where).toEqual({ OR: [{ table: "HandoverEntry", rowId: { in: ["9"] } }, ...RECORDED] });
   });
 
   it("adds the Closing page's rows of the order's records only for an account that sees the Closing page", async () => {

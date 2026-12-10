@@ -11,7 +11,7 @@ import { stillGone } from "@/lib/server/auditRestore";
 /** The rows of a history, the newest first: no more than this. */
 const READ = 300;
 /** The tables whose single rows a screen may ask the history of. */
-export const ROW_HISTORY_TABLES: readonly string[] = ["HandoverEntry", "MasterOrder", "CloseoutEntry", "ReturnEntry"];
+export const ROW_HISTORY_TABLES: readonly string[] = ["HandoverEntry", "MasterOrder", "CloseoutEntry", "ReturnEntry", "TrackRow"];
 
 /** What the asking account may read. */
 export interface HistoryAccess {
@@ -37,12 +37,14 @@ function view(r: Stored, customers: boolean): AuditRow | null {
     delete rest.customer;
     return rest;
   };
+  // a recorded row (TrackRow) keeps its cells as a bare list
+  const stored = (v: unknown) => (r.table === "TrackRow" && Array.isArray(v) ? { cells: v } : record(v));
   const changed = customers || r.table !== "MasterOrder" ? r.changed : r.changed.filter((c) => c !== "customer");
   // an update whose only change the account may not read is not listed
   if (r.action === "update" && changed.length === 0) return null;
   return {
     id: r.id, atISO: r.at.toISOString(), table: r.table, rowId: r.rowId, action: r.action as AuditAction,
-    actorName: r.actorName, via: r.via, subject: r.subject, changed, before: strip(record(r.before)), after: strip(record(r.after)),
+    actorName: r.actorName, via: r.via, subject: r.subject, changed, before: strip(stored(r.before)), after: strip(stored(r.after)),
   };
 }
 
@@ -61,6 +63,13 @@ export async function presentAuditRows(rows: Stored[], access: HistoryAccess): P
 /** The log, the newest first. */
 export const NEWEST_AUDIT = [{ at: "desc" as const }, { id: "desc" as const }];
 const ids = (rows: Stored[], table: string) => [...new Set(rows.filter((r) => r.table === table).map((r) => r.rowId))];
+
+/** The recorded rows' history of a kind (H4): a day's attendance ("Attendance 2026-12-08"), or the plan orders ("Plan "):
+ *  every paper, typing, upload, fix and void, newest first. */
+export async function recordedHistory(prefix: string, access: HistoryAccess): Promise<AuditRow[]> {
+  const rows = await prisma.auditLog.findMany({ where: { table: "TrackRow", subject: { startsWith: prefix } }, orderBy: NEWEST_AUDIT, take: READ });
+  return presentAuditRows(rows, access);
+}
 
 /** Everything the log holds on an order, the newest first: the order's own
  *  changes, its records on the Daily log and its returns — each followed
@@ -92,6 +101,9 @@ export async function orderHistory(mo: string, access: HistoryAccess): Promise<A
     ...(ledgerIds.length ? [{ table: "HandoverEntry", rowId: { in: ledgerIds } }] : []),
     ...(returnIds.length ? [{ table: "ReturnEntry", rowId: { in: returnIds } }] : []),
     ...(closeoutIds.length ? [{ table: "CloseoutEntry", rowId: { in: closeoutIds } }] : []),
+    // the recorded rows (H4): the papers' rows naming the MO, and its plan order's uploads and edits
+    { table: "TrackRow", subject: key },
+    { table: "TrackRow", subject: { startsWith: "Plan ", endsWith: ` ${key}` } },
   ];
   const more = linked.length ? await prisma.auditLog.findMany({ where: { OR: linked }, orderBy: NEWEST_AUDIT, take: READ }) : [];
   const all = new Map([...own, ...more].map((r) => [r.id, r]));
