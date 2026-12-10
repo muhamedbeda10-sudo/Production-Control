@@ -3,8 +3,8 @@
 import type * as XLSX from "xlsx";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser, hasPerm } from "@/lib/server/auth";
-import { linePermKey } from "@/lib/domain/permissions";
-import { reviewTxPlan, saveTxPlan, trackingInputs, type PlanFile, type TxPlanReview } from "@/lib/server/tracking";
+import { planPermKey } from "@/lib/domain/permissions";
+import { reviewPlanFile, savePlanFile, trackingInputs, type PlanFile, type PlanReview } from "@/lib/server/tracking";
 import { gridOf } from "@/lib/server/planImport";
 import { WorkbookRefused, readWorkbook } from "@/lib/server/workbook";
 import { PLAN_IMPORT_MAX_BYTES } from "@/lib/domain/planImport";
@@ -20,8 +20,6 @@ import { boxOrderOf, boxPlanMonthsOf, readBoxPlanSheet, typedBoxOrderFile, type 
 export type PlanKind = "TX" | BoxLine;
 const KINDS: readonly PlanKind[] = ["TX", "LV", "MB"];
 const kindOf = (v: unknown): PlanKind | null => (KINDS as readonly unknown[]).includes(v) ? (v as PlanKind) : null;
-/** The right to change a plan: the transformers' plans.import, the panels' lv.plans, the meter boxes' mb.plans. */
-const permOf = (k: PlanKind) => linePermKey(k === "TX" ? "TR" : k, "import");
 const NAME: Record<PlanKind, string> = { TX: "transformer", LV: "LV panel", MB: "meter box" };
 
 const noRight = (k: PlanKind) => `Changing the ${NAME[k]} plan is not among your rights — ask the admin.`;
@@ -32,10 +30,10 @@ const refresh = () => { for (const p of ["/tracker", "/dashboard", "/"]) revalid
 type Editor = { id: number; name: string | null };
 async function mayEdit(k: PlanKind): Promise<Editor | null> {
   const user = await getCurrentUser();
-  return user && hasPerm(user, permOf(k)) ? { id: user.id, name: user.name ?? user.email ?? null } : null;
+  return user && hasPerm(user, planPermKey(k)) ? { id: user.id, name: user.name ?? user.email ?? null } : null;
 }
 
-export type PlanUploadResult = { ok: true; review: TxPlanReview } | { ok: false; error: string; issues?: string[] };
+export type PlanUploadResult = { ok: true; review: PlanReview } | { ok: false; error: string; issues?: string[] };
 
 async function readFile(fd: FormData): Promise<{ file: PlanFile; name: string; by: Editor } | { error: string; issues?: string[] }> {
   if (!(await getCurrentUser())) return { error: "You are not logged in — refresh the page." };
@@ -68,7 +66,7 @@ export async function reviewPlanUpload(fd: FormData): Promise<PlanUploadResult> 
   try {
     const got = await readFile(fd);
     if ("error" in got) return { ok: false, error: got.error, issues: got.issues };
-    const review = await reviewTxPlan(got.file);
+    const review = await reviewPlanFile(got.file);
     if (!review) return { ok: false, error: NOT_LOADED };
     return { ok: true, review };
   } catch (e) {
@@ -81,7 +79,7 @@ export async function confirmPlanUpload(fd: FormData): Promise<{ ok: true; added
   try {
     const got = await readFile(fd);
     if ("error" in got) return { ok: false, error: [got.error, ...(got.issues ?? [])].join(" ") };
-    const res = await saveTxPlan(got.file, Number(fd.get("at")), got.by, got.name.slice(0, 300));
+    const res = await savePlanFile(got.file, Number(fd.get("at")), got.by, got.name.slice(0, 300));
     if ("stale" in res) return { ok: false, stale: true, error: "The plan list changed since this review (a paper or another upload): here is the file reviewed again." };
     refresh();
     return { ok: true, ...res };
@@ -125,7 +123,7 @@ export async function reviewOrder(t: AnyTypedOrder): Promise<PlanUploadResult> {
     const file = await orderFile(t);
     if (!file) return { ok: false, error: NOT_LOADED };
     if (file.issues.length) return { ok: false, error: "Fix these first:", issues: file.issues };
-    const review = await reviewTxPlan(file);
+    const review = await reviewPlanFile(file);
     return review ? { ok: true, review } : { ok: false, error: NOT_LOADED };
   } catch (e) {
     return { ok: false, error: userMessage(e, "check the order") };
@@ -142,7 +140,7 @@ export async function confirmOrder(t: AnyTypedOrder, at: number): Promise<{ ok: 
     const file = await orderFile(t);
     if (!file) return { ok: false, error: NOT_LOADED };
     if (file.issues.length) return { ok: false, error: file.issues.join("; ") };
-    const res = await saveTxPlan(file, Number(at), by, "typed on the Plan Tracker");
+    const res = await savePlanFile(file, Number(at), by, "typed on the Plan Tracker");
     if ("stale" in res) return { ok: false, stale: true, error: "The plan list changed since this review: here is the order checked again." };
     refresh();
     return { ok: true, ...res };

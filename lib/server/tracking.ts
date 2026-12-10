@@ -18,7 +18,7 @@ import { engineAllocation, traceEntries, type EngineAllocation, type TraceEntry 
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
-import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
+import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
 import { attEntries, fixedFields, fixedLogCells, logEntries, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDates, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
@@ -499,16 +499,14 @@ export async function warmTracking(): Promise<void> {
 
 // ---------- a monthly plan file into the plan list (TX: Beda 09-12 18:01, D219; LV / MB: #243) ----------
 
-/** A plan file of any line: the TX file (no line), or an LV / MB one. */
+/** A plan file of any line: the TX file, or an LV / MB one. */
 export type PlanFile = TxPlanFile | BoxPlanFile;
-type PlanLine = "TX" | "LV" | "MB";
-const lineOfFile = (f: PlanFile): PlanLine => ("line" in f ? f.line : "TX");
 
 /** What the review shows before Confirm. */
-export interface TxPlanReview {
+export interface PlanReview {
   at: number;
   /** The plan the file goes into. */
-  line: PlanLine;
+  line: PlanFile["line"];
   month: string;
   added: { mo: string; bom: string; qty: number; remark: string; marked: string[]; unknownBom: boolean }[];
   changed: { mo: string; set: { field: string; was: Cell; now: Cell }[]; kept: { field: string; was: Cell; now: Cell }[] }[];
@@ -522,23 +520,23 @@ export interface TxPlanReview {
 }
 
 /** The file against its line's plan in the inputs. */
-function planDiffOf(file: PlanFile, inp: TrackInputs): TxPlanDiff {
-  return "line" in file ? boxPlanDiff(file, inp.plans[file.line], inp.calc) : txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap);
+function planDiffOf(file: PlanFile, inp: TrackInputs): PlanDiff {
+  return file.line === "TX" ? txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap) : boxPlanDiff(file, inp.plans[file.line], inp.calc);
 }
 
 /** The file against the list in force, and the engine run on both: what Confirm would change, and the orders whose
  *  figures it moves. Nothing is written. */
-export async function reviewTxPlan(file: PlanFile): Promise<TxPlanReview | null> {
+export async function reviewPlanFile(file: PlanFile): Promise<PlanReview | null> {
   const held = await inputsInForce();
   if (!held) return null;
-  const { inp } = held, line = lineOfFile(file), plan = inp.plans[line];
+  const { inp } = held, { line } = file, plan = inp.plans[line];
   const diff = planDiffOf(file, inp);
   const after = applyTxPlanDiff(plan, inp.calc, diff);
   const run = toDateRun(held), before = await run.out;
   const now = diff.added.length || diff.changed.some((c) => c.set.length)
     ? await whatIfRun(held, `plan|${JSON.stringify(file)}`, () => ({ ...run.inp, plans: { ...inp.plans, [line]: after.plan }, calc: after.calc }))
     : before;
-  const box = "line" in file ? file.line : null;
+  const box = file.line === "TX" ? null : file.line;
   const [m0, q0] = box ? boxMonthTotals(box, plan, diff.month) : monthTotals(plan, diff.month);
   const [m1, q1] = box ? boxMonthTotals(box, after.plan, diff.month) : monthTotals(after.plan, diff.month);
   return {
@@ -551,18 +549,18 @@ export async function reviewTxPlan(file: PlanFile): Promise<TxPlanReview | null>
     otherMonth: diff.otherMonth,
     moved: box ? boxMovedOrders(box, plan, before.plans[box], after.plan, now.plans[box]) : movedOrders(plan, before.plans.TX, after.plan, now.plans.TX),
     units: { mos: [m0, m1], qty: [q0, q1] },
-    skipped: "line" in file ? file.skipped ?? [] : [],
+    skipped: file.line === "TX" ? [] : file.skipped ?? [],
   };
 }
 
 /** Confirm: the reviewed file written into its line's list, refused when the list changed since the review (`at`). New
  *  orders go in after their month's last order (the rows after them move down), changed quantities in place, the new
  *  orders' stage rows after the last; a Change history row per order, the report recomputed. */
-export async function saveTxPlan(file: PlanFile, at: number, by: { id: number | null; name: string | null }, fromFile: string): Promise<{ added: number; changed: number } | { stale: true }> {
+export async function savePlanFile(file: PlanFile, at: number, by: { id: number | null; name: string | null }, fromFile: string): Promise<{ added: number; changed: number } | { stale: true }> {
   const held = await inputsInForce();
   if (!held || held.at !== at) return { stale: true };
-  const tab = `plan:${lineOfFile(file)}`;
-  const diff: TxPlanDiff = planDiffOf(file, held.inp);
+  const tab = `plan:${file.line}`;
+  const diff = planDiffOf(file, held.inp);
   const set = diff.changed.filter((c) => c.set.length);
   if (!diff.added.length && !set.length) return { added: 0, changed: 0 };
   const subject = (mo: string) => `Plan ${diff.month} ${mo}`;

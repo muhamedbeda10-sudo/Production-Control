@@ -6,7 +6,8 @@ import { Modal, ModalActions } from "@/components/Modal";
 import { confirmOrder, confirmPlanUpload, orderForm, reviewOrder, reviewPlanUpload, type AnyTypedOrder, type PlanKind } from "@/app/tracker/planUploadActions";
 import type { TypedOrder } from "@/lib/tracking/planUpload";
 import type { TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
-import type { TxPlanReview } from "@/lib/server/tracking";
+import type { PlanReview } from "@/lib/server/tracking";
+import { moShort } from "@/components/TrackerColumns";
 
 // "Plan orders" on the Plan Tracker (Beda 09-12 18:01, D219 + D220; LV / MB #243): a monthly plan file (MM-YYYY
 // sheet) — the transformers', the LV panels' (Sub-Station) or the meter boxes' — or one order added / changed by hand,
@@ -25,10 +26,9 @@ const FILE_HINT: Record<PlanKind, string> = {
 
 type Cell = string | number | boolean | null;
 const txt = (v: Cell) => (v === null || v === "" ? "—" : String(v));
-const short = (mo: string) => mo.replace(/^[A-Z]F01\/MO\//, "");
 const diffText = (list: { field: string; was: Cell; now: Cell }[]) => list.map((s) => `${s.field}: ${txt(s.was)} → ${txt(s.now)}`).join(" · ");
 /** New orders plus orders whose quantity / remark Confirm changes. */
-const changesOf = (r: TxPlanReview) => r.added.length + r.changed.filter((c) => c.set.length).length;
+const changesOf = (r: PlanReview) => r.added.length + r.changed.filter((c) => c.set.length).length;
 
 function Section({ title, count, note, children }: { title: string; count: number; note?: string; children: React.ReactNode }) {
   if (!count) return null;
@@ -41,7 +41,7 @@ function Section({ title, count, note, children }: { title: string; count: numbe
 }
 
 /** The review of a file or of one order: what Confirm would change. */
-function ReviewView({ review }: { review: TxPlanReview }) {
+function ReviewView({ review }: { review: PlanReview }) {
   const changes = changesOf(review), tx = review.line === "TX";
   const set = review.changed.filter((c) => c.set.length), kept = review.changed.filter((c) => c.kept.length);
   return (
@@ -54,7 +54,7 @@ function ReviewView({ review }: { review: TxPlanReview }) {
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">{tx ? "BOM" : "Design / FG"}</th><th className="p-2">Qty</th><th className="p-2">Not needed</th><th className="p-2">{tx ? "Remarks" : "Product"}</th></tr></thead>
         <tbody>{review.added.map((a) => (
           <tr key={a.mo} className="border-t">
-            <td className="p-2 font-semibold">{short(a.mo)}</td><td className="p-2">{a.bom}</td><td className="p-2 tabnum">{a.qty}</td>
+            <td className="p-2 font-semibold">{moShort(a.mo)}</td><td className="p-2">{a.bom}</td><td className="p-2 tabnum">{a.qty}</td>
             <td className="p-2 text-xs">{a.unknownBom ? <span className="font-semibold text-warn-fg">BOM not known: every component counted</span> : a.marked.join(", ") || "—"}</td>
             <td className="p-2 text-xs">{a.remark || "—"}</td>
           </tr>))}</tbody>
@@ -62,29 +62,29 @@ function ReviewView({ review }: { review: TxPlanReview }) {
       <Section title="Changed orders" count={set.length}>
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Change</th></tr></thead>
         <tbody>{set.map((c) => (
-          <tr key={c.mo} className="border-t"><td className="p-2 font-semibold">{short(c.mo)}</td><td className="p-2">{diffText(c.set)}</td></tr>))}</tbody>
+          <tr key={c.mo} className="border-t"><td className="p-2 font-semibold">{moShort(c.mo)}</td><td className="p-2">{diffText(c.set)}</td></tr>))}</tbody>
       </Section>
       <Section title="Orders whose figures move" count={review.moved.length} note="production goes to the oldest open order of the BOM">
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Month</th><th className="p-2">Done now</th><th className="p-2">Done after</th><th className="p-2">Status after</th></tr></thead>
         <tbody>{review.moved.map((m) => (
-          <tr key={m.mo} className="border-t"><td className="p-2 font-semibold">{short(m.mo)}</td><td className="p-2">{m.month}</td><td className="p-2 tabnum">{m.was ? `${m.was.done} (${m.was.status})` : "new"}</td><td className="p-2 tabnum font-semibold">{m.now.done}</td><td className="p-2">{m.now.status}</td></tr>))}</tbody>
+          <tr key={m.mo} className="border-t"><td className="p-2 font-semibold">{moShort(m.mo)}</td><td className="p-2">{m.month}</td><td className="p-2 tabnum">{m.was ? `${m.was.done} (${m.was.status})` : "new"}</td><td className="p-2 tabnum font-semibold">{m.now.done}</td><td className="p-2">{m.now.status}</td></tr>))}</tbody>
       </Section>
       <Section title="Differences not applied" count={kept.length} note="they change the order's model: change them by hand if right">
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">List → file</th></tr></thead>
         <tbody>{kept.map((c) => (
-          <tr key={c.mo} className="border-t"><td className="p-2 font-semibold">{short(c.mo)}</td><td className="p-2">{diffText(c.kept)}</td></tr>))}</tbody>
+          <tr key={c.mo} className="border-t"><td className="p-2 font-semibold">{moShort(c.mo)}</td><td className="p-2">{diffText(c.kept)}</td></tr>))}</tbody>
       </Section>
       <Section title="In the list, not in the file" count={review.notInFile.length} note="left as they are">
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Qty</th></tr></thead>
-        <tbody>{review.notInFile.map((m) => <tr key={m.mo} className="border-t"><td className="p-2 font-semibold">{short(m.mo)}</td><td className="p-2 tabnum">{txt(m.qty)}</td></tr>)}</tbody>
+        <tbody>{review.notInFile.map((m) => <tr key={m.mo} className="border-t"><td className="p-2 font-semibold">{moShort(m.mo)}</td><td className="p-2 tabnum">{txt(m.qty)}</td></tr>)}</tbody>
       </Section>
       <Section title="Not tracked: left out" count={review.skipped.length} note="products this line does not follow in the app">
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Product</th><th className="p-2">Qty</th></tr></thead>
-        <tbody>{review.skipped.map((m) => <tr key={m.mo} className="border-t"><td className="p-2 font-semibold">{short(m.mo)}</td><td className="p-2">{m.product}</td><td className="p-2 tabnum">{txt(m.qty)}</td></tr>)}</tbody>
+        <tbody>{review.skipped.map((m) => <tr key={m.mo} className="border-t"><td className="p-2 font-semibold">{moShort(m.mo)}</td><td className="p-2">{m.product}</td><td className="p-2 tabnum">{txt(m.qty)}</td></tr>)}</tbody>
       </Section>
       <Section title="Kept under another month" count={review.otherMonth.length} note="the list has them once, under their month">
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Month in the list</th></tr></thead>
-        <tbody>{review.otherMonth.map((m) => <tr key={m.mo} className="border-t"><td className="p-2 font-semibold">{short(m.mo)}</td><td className="p-2">{m.month}</td></tr>)}</tbody>
+        <tbody>{review.otherMonth.map((m) => <tr key={m.mo} className="border-t"><td className="p-2 font-semibold">{moShort(m.mo)}</td><td className="p-2">{m.month}</td></tr>)}</tbody>
       </Section>
     </>
   );
@@ -162,9 +162,11 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
   const [file, setFile] = useState<File | null>(null);
   const [order, setOrder] = useState<TypedOrder>(BLANK);
   const [box, setBox] = useState<TypedBoxOrder>(BOX_BLANK);
-  const [months, setMonths] = useState<string[]>([]);
+  const [monthsOf, setMonthsOf] = useState<Partial<Record<PlanKind, string[]>>>({});
+  const months = monthsOf[plan] ?? [];
+  const setMonths = (m: string[], p: PlanKind = plan) => setMonthsOf((was) => ({ ...was, [p]: m }));
   const [found, setFound] = useState<boolean | null>(null);
-  const [review, setReview] = useState<TxPlanReview | null>(null);
+  const [review, setReview] = useState<PlanReview | null>(null);
   const [error, setError] = useState<{ text: string; issues?: string[] } | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -179,7 +181,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
     reset();
     setMode(m);
     setPlan(p);
-    if (m === "order") start(async () => { const f = await orderForm(p, null); setMonths(f?.months ?? []); });
+    if (m === "order" && !monthsOf[p]) start(async () => { const f = await orderForm(p, null); if (f) setMonths(f.months, p); });
   };
 
   function find() {
@@ -213,6 +215,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
         return;
       }
       setReview(null);
+      setMonthsOf((was) => ({ ...was, [plan]: undefined })); // a new month may be in the list now
       setDone(`${review.month}: ${r.added} new order${r.added === 1 ? "" : "s"}, ${r.changed} order${r.changed === 1 ? "" : "s"} changed — the Plan Tracker and the Dashboard count them now.`);
     });
   }

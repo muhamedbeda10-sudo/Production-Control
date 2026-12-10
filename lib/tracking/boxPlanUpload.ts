@@ -1,5 +1,5 @@
 import { ENG, type Cell } from "./engine";
-import { monthOfName, type MovedOrder, type TxPlanDiff } from "./planUpload";
+import { MON, clean, monthOfName, normMo, rowKey, sameCell, typedMo as typedMoOf, type MovedOrder, type PlanDiff } from "./planUpload";
 
 // The LV panels' and meter boxes' monthly plan files into the engine's LV and MB plans (#243, Beda 10-12): the planning
 // department's "Sub-Station Production Plan MM-YYYY" (USS / PSS panels -> the LV plan) and "Meter Box Production Plan
@@ -27,11 +27,14 @@ const LV_PRODUCTS = ["USS", "PSS"];
  *  stay out of the app. */
 const MB_TRACKED = /^(DMB|SMB)\b/i;
 const LABEL: Record<BoxLine, string> = { LV: "LV panels (Sub-Station)", MB: "Meter Box" };
+/** A field's header, for a file that lacks it. */
+const HEAD_NAME: Record<Field, string> = { soi: "SOI", product: "Product", fg: "FG Code", mo: "MO", bom: "BoM", sec: "SEC Item", qty: "Planned Qty", osp: "OSP" };
 
 /** The plan cells of the stages, per part: [first, last] (the Key column after them). */
 const stageCells = (line: BoxLine): [number, number] => [P[line].doneFrom, P[line].doneTo];
-/** The panel's enclosure cells: "OSP Encloser" in the file. */
-const LV_ENCLOSURE: [number, number] = [11, 15];
+/** The cells an outsourced order takes out (OSP): a panel's enclosure ("OSP Encloser" in the file), a meter box's
+ *  every part (bought outside whole). */
+const ospCells = (line: BoxLine): [number, number] => (line === "LV" ? [11, 15] : stageCells(line));
 
 export interface BoxPlanFile {
   line: BoxLine; month: string; lines: Cell[][]; issues: string[]; partial?: true;
@@ -39,10 +42,8 @@ export interface BoxPlanFile {
   skipped?: { mo: string; product: string; qty: Cell }[];
 }
 
-const clean = (v: unknown): Cell => (typeof v === "string" ? v.replace(/ /g, " ").trim() : typeof v === "number" ? v : v === null || v === undefined ? "" : String(v));
-const normMo = (v: unknown) => String(v ?? "").replace(/ /g, " ").trim().toUpperCase();
 /** A typed MO: the short form the screens show ("16637", "11956-003") gets the plan's "SF01/MO/" back. */
-const typedMo = (v: unknown) => { const m = normMo(v); return /^\d[\d-]*$/.test(m) ? `SF01/MO/${m}` : m; };
+const typedMo = (v: unknown) => typedMoOf(v, "SF01");
 const moOf = (line: BoxLine, r: readonly Cell[]) => normMo(r[P[line].mo]);
 const blankOsp = (v: Cell) => v === "" || v === "-" || v === 0 || /^(no|n\/a)$/i.test(String(v).trim());
 /** A whole order bought outside: its OSP cell is its quantity, or says OSP / Yes. */
@@ -73,7 +74,7 @@ export function readBoxPlanSheet(line: BoxLine, grid: readonly (readonly unknown
   const month = monthOfName(sheetName) ?? monthOfName(fileName) ?? "";
   if (!month) issues.push(`the sheet "${sheetName}" names no month (MM-YYYY)`);
   const { cols, missing } = boxColumns(grid[0] ?? [], line);
-  if (missing.length) return { line, month, lines: [], issues: [...issues, `not the ${LABEL[line]} plan layout: no ${missing.map((m) => HEAD[m].source.replace(/[\^$\\]|\(.*?\)\??|s\*|#\?|b$/g, "").trim() || m).join(", ")} column in row 1`] };
+  if (missing.length) return { line, month, lines: [], issues: [...issues, `not the ${LABEL[line]} plan layout: no ${missing.map((m) => HEAD_NAME[m]).join(", ")} column in row 1`] };
   const at = (src: readonly unknown[], f: Field) => (cols[f] === undefined ? "" : clean(src[cols[f]!]));
   const lines: Cell[][] = [], skipped: NonNullable<BoxPlanFile["skipped"]> = [];
   const seen = new Map<string, number>();
@@ -91,7 +92,7 @@ export function readBoxPlanSheet(line: BoxLine, grid: readonly (readonly unknown
     // outsourced: the panel's enclosure, or a meter box order bought outside whole (its OSP = its quantity)
     const osp = at(src, "osp");
     if (!blankOsp(osp)) {
-      const [a, b] = line === "LV" ? LV_ENCLOSURE : stageCells(line);
+      const [a, b] = ospCells(line);
       if (wholeOsp(osp, qty)) c.fill("OSP", a, b + 1);
       else issues.push(`row ${i + 1} (${mo}): OSP "${osp}" of ${qty}: only ${line === "LV" ? "the whole enclosure" : "a whole order"} can be bought outside (its quantity, OSP or Yes)`);
     }
@@ -106,8 +107,6 @@ const FIELDS = (line: BoxLine): [string, number][] => [["Quantity", P[line].qty]
 /** Differences shown but not applied: they change which product the order is. */
 const KEPT = (line: BoxLine): [string, number][] => [["FG", P[line].fg], ["Product", P[line].product!], ["Design", 6]];
 
-const sameCell = (a: Cell, b: Cell) => String(a ?? "").trim() === String(b ?? "").trim();
-const rowKey = (mo: string, month: Cell) => `${mo}|${String(month ?? "").trim()}`;
 const lc = (v: Cell) => String(v ?? "").trim().toLowerCase();
 
 /** The end of the plan's order rows: its TOT row, else its length (the engine's own reading, orders.ts). */
@@ -115,26 +114,29 @@ const lastData = (plan: Grid) => { for (let r = FIRST; r < plan.length; r++) if 
 
 /** The file against the list: new orders (keyed, with their stage rows), changed quantities, orders not in the file.
  *  `plan` = the engine's plan grid of the line (header rows included), `calc` its calc grid. */
-export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid): TxPlanDiff {
+export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid): PlanDiff {
   const { line } = file, B = P[line], end = lastData(plan);
-  const at = new Map<string, number>(), monthOfMo = new Map<string, string>();
+  // one pass over the list's orders: where each MO + month is, the keys taken, the highest serial number (SN)
+  const at = new Map<string, number>(), monthOfMo = new Map<string, string>(), keys = new Set<string>();
+  let sn = 0;
   for (let i = FIRST; i < end; i++) {
-    const mo = moOf(line, plan[i]);
+    const r = plan[i], mo = moOf(line, r);
+    if (typeof r[0] === "number") sn = Math.max(sn, r[0]);
+    if (r[B.key] !== "") keys.add(lc(r[B.key]));
     if (!mo) continue;
-    at.set(rowKey(mo, plan[i][B.week!]), i);
-    monthOfMo.set(mo, String(plan[i][B.week!] ?? ""));
+    at.set(rowKey(mo, r[B.week!]), i);
+    monthOfMo.set(mo, String(r[B.week!] ?? ""));
   }
   // a new key the way the engine gives a row typed into the plan one (orders.ts): <tab>-N<n>, the first n no key has
-  const used = new Set<string>([...calc.map((r) => lc(r[0])), ...plan.slice(FIRST, end).map((r) => lc(r[B.key]))]);
-  const nextKey = () => { let n = 1; while (used.has(lc(`${line}-N${n}`))) n++; const k = `${line}-N${n}`; used.add(lc(k)); return k; };
-  // the stage rows a new order gets: the line's plan column -> its stage row, from the orders' rows (orderStages.ts)
-  const keys = new Set(plan.slice(FIRST, end).map((r) => lc(r[B.key])).filter(Boolean));
+  const used = new Set<string>([...calc.map((r) => lc(r[0])), ...keys]);
+  let n = 0;
+  const nextKey = () => { do n++; while (used.has(lc(`${line}-N${n}`))); return `${line}-N${n}`; };
+  // the stage rows a new order gets: the line's plan column -> its stage row, from the orders' rows; the last one of
+  // each column wins, as in the engine's template (orderStages.ts)
   const tmpl = new Map<number, Cell[]>();
-  for (const r of calc) if (keys.has(lc(r[0])) && typeof r[3] === "number" && !tmpl.has(r[3])) tmpl.set(r[3], r);
+  for (const r of calc) if (keys.has(lc(r[0])) && typeof r[3] === "number") tmpl.set(r[3], r);
   const cols = [...tmpl.keys()].sort((a, b) => a - b);
-  // the serial number (SN) goes on after the list's highest
-  let sn = Math.max(0, ...plan.slice(FIRST, end).map((r) => (typeof r[0] === "number" ? r[0] : 0)));
-  const added: TxPlanDiff["added"] = [], changed: TxPlanDiff["changed"] = [], otherMonth: TxPlanDiff["otherMonth"] = [], calcAdd: Cell[][] = [];
+  const added: PlanDiff["added"] = [], changed: PlanDiff["changed"] = [], otherMonth: PlanDiff["otherMonth"] = [], calcAdd: Cell[][] = [];
   const inFile = new Set<string>();
   for (const line0 of file.lines) {
     const mo = moOf(line, line0);
@@ -159,18 +161,14 @@ export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid): TxPlanDi
     const kept = file.partial ? [] : KEPT(line).filter(([, c]) => String(line0[c] ?? "").trim() !== "" && !sameCell(was[c], line0[c])).map(([field, c]) => ({ field, was: was[c], now: line0[c] }));
     if (set.length || kept.length) changed.push({ mo, at: i, set, kept });
   }
-  const notInFile = file.partial ? [] : plan.slice(0, end).flatMap((r, i) => (i >= FIRST && moOf(line, r) && sameCell(r[B.week!], file.month) && !inFile.has(moOf(line, r)) ? [{ mo: moOf(line, r), qty: r[B.qty] }] : []));
+  const notInFile = file.partial ? [] : [...at].flatMap(([k, i]) => { const mo = k.slice(0, k.indexOf("|")); return sameCell(plan[i][B.week!], file.month) && !inFile.has(mo) ? [{ mo, qty: plan[i][B.qty] }] : []; });
   // after the month's last order; else after the last order of an earlier month; else at the top; never past TOT
-  const newestFirst = ENG.monthsSort([...new Set([...plan.slice(FIRST, end).map((r) => String(r[B.week!] ?? "")).filter((m) => monthNum(m) !== ""), file.month])]);
+  const newestFirst = ENG.monthsSort([...new Set([...monthOfMo.values(), file.month])]);
   const upTo = new Set(newestFirst.slice(newestFirst.indexOf(file.month)));
   let insertAt = FIRST;
   for (let i = FIRST; i < end; i++) if (upTo.has(String(plan[i][B.week!] ?? ""))) insertAt = i + 1;
   return { month: file.month, added, changed, notInFile, otherMonth, insertAt, calc: calcAdd };
 }
-
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "Dec-2026" -> "12-2026" (so a plan month is told from a blank or a part's row). */
-const monthNum = (m: string) => { const k = MON.indexOf(m.slice(0, 3)); return k < 0 || !/^[A-Z][a-z]{2}-20\d\d$/.test(m) ? "" : `${k + 1}-${m.slice(4)}`; };
 
 /** A month's orders and units in the line's plan grid. */
 export function boxMonthTotals(line: BoxLine, plan: Grid, month: string): [number, number] {
@@ -194,7 +192,7 @@ export function boxMovedOrders(line: BoxLine, before: Grid, beforeRun: PlanRun, 
 }
 
 /** What the review shows of a new order. */
-export const boxAddedView = (line: BoxLine, a: TxPlanDiff["added"][number]) => ({
+export const boxAddedView = (line: BoxLine, a: PlanDiff["added"][number]) => ({
   mo: a.mo, bom: String(a.cells[6] || a.cells[P[line].fg] || ""), qty: Number(a.cells[P[line].qty]) || 0,
   remark: String(a.cells[P[line].product!] ?? ""), marked: a.cells.includes("OSP") ? ["OSP"] : [], unknownBom: false,
 });
@@ -221,7 +219,7 @@ export function typedBoxOrderFile(line: BoxLine, typed: TypedBoxOrder, inList: T
     month: o.month, soi: String(o.soi ?? "").trim(), product: line === "LV" ? String(o.product ?? "").trim().toUpperCase() : String(o.product ?? "").trim(),
     fg: String(o.fg ?? "").trim(), mo, design: String(o.design ?? "").trim(), sec: String(o.sec ?? "").trim(), qty: o.qty,
   });
-  if (o.osp && !inList) { if (line === "LV") c.fill("OSP", LV_ENCLOSURE[0], LV_ENCLOSURE[1] + 1); else c.fill("OSP", stageCells(line)[0], stageCells(line)[1] + 1); }
+  if (o.osp && !inList) c.fill("OSP", ospCells(line)[0], ospCells(line)[1] + 1);
   return { line, month: o.month, lines: issues.length ? [] : [c], issues, partial: true };
 }
 
@@ -231,13 +229,13 @@ export function boxOrderOf(line: BoxLine, plan: Grid, mo: string): TypedBoxOrder
   const r = plan.slice(FIRST, lastData(plan)).find((x) => moOf(line, x) === want);
   if (!r) return null;
   const s = (c: number) => String(r[c] ?? "").trim();
-  const [a, b] = line === "LV" ? LV_ENCLOSURE : stageCells(line);
+  const [a, b] = ospCells(line);
   return { month: s(B.week!), mo: want, product: s(B.product!), fg: s(B.fg), soi: s(B.soi), design: s(6), sec: s(7), qty: Number(r[B.qty]) || 0, osp: r.slice(a, b + 1).every((v) => v === "OSP") };
 }
 
 /** The months an order can be typed into: the list's, and the month after the newest. */
 export function boxPlanMonthsOf(line: BoxLine, plan: Grid): string[] {
-  const have = ENG.monthsSort([...new Set(plan.slice(FIRST, lastData(plan)).map((r) => String(r[P[line].week!] ?? "").trim()).filter((m) => monthNum(m)))]);
+  const have = ENG.monthsSort([...new Set(plan.slice(FIRST, lastData(plan)).map((r) => String(r[P[line].week!] ?? "").trim()))]);
   const newest = have[0];
   if (!newest) return [];
   const k = MON.indexOf(newest.slice(0, 3)), y = Number(newest.slice(4));

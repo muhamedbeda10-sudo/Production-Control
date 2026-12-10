@@ -158,6 +158,9 @@ export function linePermKey(line: string, job: "import" | "closeout" | "prep"): 
   return { import: "plans.import", closeout: "closeout.edit", prep: "tracker.prep" }[job];
 }
 
+/** The right to bring in a plan (Plan orders): the transformers' (TX), the LV panels' or the meter boxes'. */
+export const planPermKey = (plan: "TX" | "LV" | "MB"): string => linePermKey(plan === "TX" ? "TR" : plan, "import");
+
 /** Shift-log department -> its permission key (Cut → shifts.cut, ShotBlast →
  *  shifts.shotblast …). */
 export function shiftPermKey(dept: string): string {

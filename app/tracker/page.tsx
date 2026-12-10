@@ -4,7 +4,7 @@ import { WeeklyPlanTrackerTable } from "@/components/WeeklyPlanTrackerTable";
 import { PrintHeader } from "@/components/PrintHeader";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
-import { linePermKey } from "@/lib/domain/permissions";
+import { linePermKey, planPermKey } from "@/lib/domain/permissions";
 import { LineSwitch } from "@/components/LineSwitch";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { PageHead } from "@/components/ui";
@@ -37,7 +37,7 @@ function barToolsFor(user: User | null, line: "TR" | "LV") {
   if (!user) return null;
   const record = hasPerm(user, INTAKE_PERM), ai = aiImportsOn() && !!apiKeyOf();
   // the plans this line's tracker brings in: the transformers'; the LV panels' and the meter boxes' (#243)
-  const plans = (line === "TR" ? (["TX"] as const) : (["LV", "MB"] as const)).filter((k) => hasPerm(user, linePermKey(k === "TX" ? "TR" : k, "import")));
+  const plans = (line === "TR" ? (["TX"] as const) : (["LV", "MB"] as const)).filter((k) => hasPerm(user, planPermKey(k)));
   if (!record && !plans.length) return null;
   return (
     <>
