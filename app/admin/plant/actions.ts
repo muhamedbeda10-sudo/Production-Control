@@ -24,7 +24,7 @@ const KEY = "plant.manage";
 
 /** The pages that read the plant's machines. */
 function revalidatePlant() {
-  for (const p of ["/admin/plant", "/admin/workers", "/shifts", "/floor"]) revalidatePath(p);
+  for (const p of ["/admin/plant", "/admin/workers", "/shifts"]) revalidatePath(p);
 }
 
 const text = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
