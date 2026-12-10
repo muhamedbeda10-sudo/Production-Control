@@ -21,7 +21,9 @@ const UI = [
 ];
 const layers = (...patterns) => ["warn", { patterns }];
 const NO_PRISMA = { group: ["@prisma/client", "@/lib/db"], allowTypeImports: true, message: "Screens read data through lib/server and server actions, never Prisma." };
-const engineOnly = (up) => layers({ group: ["@/*", up], allowTypeImports: true, message: "The engine imports nothing from outside itself (docs/architecture.md)." });
+// `up`: the relative climb that leaves the engine; the pure rules moved to lib/domain/rules/ are the one way out
+// (docs/architecture.md, tests/guards/architecture.test.ts)
+const engineOnly = (up) => layers({ regex: `^(?:@/|${up}(?!\\.\\./domain/rules/))`, allowTypeImports: true, message: "The engine imports nothing from outside itself but lib/domain/rules/ (docs/architecture.md)." });
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -86,12 +88,12 @@ const eslintConfig = defineConfig([
   {
     files: ["lib/tracking/engine/*.ts"],
     ignores: ["**/*.test.ts"],
-    rules: { "@typescript-eslint/no-restricted-imports": engineOnly("../*") },
+    rules: { "@typescript-eslint/no-restricted-imports": engineOnly("\\.\\./") },
   },
   {
     files: ["lib/tracking/engine/*/*.ts"],
     ignores: ["**/*.test.ts"],
-    rules: { "@typescript-eslint/no-restricted-imports": engineOnly("../../*") },
+    rules: { "@typescript-eslint/no-restricted-imports": engineOnly("\\.\\./\\.\\./") },
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([

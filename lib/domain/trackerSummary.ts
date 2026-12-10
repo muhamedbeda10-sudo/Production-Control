@@ -1,4 +1,5 @@
-import { ITEMS, STAGE_DONE_WORD, TRACKER_STAGE_ORDER, finishDeptOf, isPaintExempt, stageValue, type Item, type TrackerStage } from "./constants";
+import { STAGE_DONE_WORD } from "./terms";
+import { ITEMS, TRACKER_STAGE_ORDER, finishDeptOf, isPaintExempt, stageValue, type Item, type TrackerStage } from "./constants";
 import { LV_STAGES, lvStageOf, type LvStage, type LvState } from "./lv";
 import type { ItemProgress } from "./trackerView";
 import { planWeekMatches } from "./planWeek";

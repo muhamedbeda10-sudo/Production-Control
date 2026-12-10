@@ -4,7 +4,8 @@ import { AlertTriangle } from "lucide-react";
 import { guardTab } from "@/lib/server/auth";
 import { reportFor } from "@/lib/server/tracking";
 import { ENG } from "@/lib/tracking/engine";
-import { SHIFTS, isoOf } from "@/lib/tracking/days";
+import { isoOf } from "@/lib/domain/dates";
+import { SHIFTS } from "@/lib/tracking/days";
 import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, delayedCount, type DashLine } from "@/lib/tracking/dashboard";
 import { lastMtrDay, monthName } from "@/lib/tracking/oldTracker";
 import { MtrNote } from "@/components/MtrNote";
@@ -15,7 +16,7 @@ import { TableEmpty, TableFrame } from "@/components/DataTable";
 import { DashboardBar } from "@/components/dashboard/DashboardBar";
 import { DashFrame } from "@/components/dashboard/DashFrame";
 import { ReportExcelButton } from "@/components/report/ReportExcelButton";
-import { formatDate, formatDateTime, formatFigure } from "@/lib/domain/format";
+import { formatDate, formatDateTime, formatFigure, formatPercent } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
 
 // The Dashboard (Beda 09-12 17:23): a page of its own. The sheet Dashboard's concept — plan status per line, the report
@@ -27,7 +28,6 @@ export const metadata = { title: "Dashboard — ATC" };
 
 type Search = { day?: string; shift?: string; month?: string };
 const fmt = (n: number) => formatFigure(n);
-const pct = (f: number | null) => (f === null ? "—" : `${Math.round(f * 100)}%`);
 // the lines' shared colours (--line-*, app/globals.css): swatches, bars, meters
 const LINE_COLOR: Record<DashLine, string> = { TX: "var(--line-tr)", LV: "var(--line-lv)", MB: "var(--line-mb)" };
 /** The line's name as text: an ink of its colour that reads ≥ 4.5:1 on the page in both themes (audit UI-18). */
@@ -102,7 +102,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 <Tile href={all} label="Planned" value={l.none ? "—" : fmt(l.planned)} sub={`${l.mos} MOs · ${l.open} open`} />
                 <Tile href={tracker(l.key, "closed")} label="Done" value={l.none ? "—" : fmt(l.done)} sub="all components finished" tone="ok" />
                 <Tile href={open} label="Remaining" value={l.none ? "—" : fmt(l.remaining)} sub="planned − done" />
-                <Tile href={all} label="Achievement" value={pct(l.achievement)} sub="average progress of all components, every stage counted" meter={l.achievement} color={LINE_COLOR[l.key]} />
+                <Tile href={all} label="Achievement" value={formatPercent(l.achievement)} sub="average progress of all components, every stage counted" meter={l.achievement} color={LINE_COLOR[l.key]} />
                 <Tile href={l.delayed ? `#delayed-${l.key}` : undefined} label="Delayed MOs" value={l.none ? "—" : fmt(l.delayed)} sub={`${l.inProgress} not late · ${l.finished} finished`} tone={l.delayed ? "bad" : undefined} />
               </div>
             );
@@ -135,7 +135,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     <td key={k} className="p-2">
                       {c.share === null ? <span className="text-muted">—</span> : (
                         <Link prefetch={false} href={tracker(s.line, "all", DASH_STAGES[k])} className="dash-cell">
-                          <b className="tabnum">{pct(c.share)}</b>
+                          <b className="tabnum">{formatPercent(c.share)}</b>
                           <Meter value={c.share} color={LINE_COLOR[s.line]} size="sm" />
                           <small className="text-muted tabnum">{c.text}</small>
                         </Link>
@@ -157,7 +157,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   <div className="flex items-baseline gap-2 text-sm">
                     <span className="font-semibold" style={{ color: LINE_INK[l.key] }}>{l.name}</span>
                     <span className="ms-auto tabnum"><b>{fmt(l.madeToday)}</b> <span className="text-muted">of {fmt(l.target)} a day</span></span>
-                    <span className={`tabnum font-bold ${f !== null && f >= 1 ? "text-ok-fg" : f !== null && f < 0.5 ? "text-bad-fg" : ""}`}>{pct(f)}</span>
+                    <span className={`tabnum font-bold ${f !== null && f >= 1 ? "text-ok-fg" : f !== null && f < 0.5 ? "text-bad-fg" : ""}`}>{formatPercent(f)}</span>
                   </div>
                   <Meter value={f ?? 0} mark={1 / Math.max(1, f ?? 1) } color={LINE_COLOR[l.key]} className="mt-1" />
                   <div className="text-label text-muted tabnum mt-0.5">Day {fmt(l.madeDay)} · Night {fmt(l.madeNight)}</div>
@@ -194,7 +194,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     <td className="p-1.5 text-xs font-semibold whitespace-nowrap">{r.name}</td>
                     {r.cells.map((c, k) => (
                       <td key={k} className={`p-0 text-xs tabnum ${pctClass(c)}`}>
-                        {c === null ? <span className="text-muted">—</span> : <Link prefetch={false} href={tracker(h.line, "all", h.stages[k])} className="block p-1.5">{pct(c)}</Link>}
+                        {c === null ? <span className="text-muted">—</span> : <Link prefetch={false} href={tracker(h.line, "all", h.stages[k])} className="block p-1.5">{formatPercent(c)}</Link>}
                       </td>
                     ))}
                   </tr>
@@ -220,7 +220,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   <td className="p-2 tabnum font-semibold">{fmt(d.left)}</td>
                   <td className="p-2 whitespace-nowrap">{dueText(d.due)}</td>
                   <td className="p-2 tabnum font-bold text-bad-fg">{d.daysLate ?? "—"}</td>
-                  <td className={`p-2 tabnum ${pctClass(d.achieved)}`}>{pct(d.achieved)}</td>
+                  <td className={`p-2 tabnum ${pctClass(d.achieved)}`}>{formatPercent(d.achieved)}</td>
                   <td className="p-2 text-xs whitespace-nowrap"><span className="inline-flex items-center gap-1"><AlertTriangle size={12} className="text-bad-fg" aria-hidden />{d.why}</span></td>
                   <td className="p-2 text-xs text-muted min-w-64">{d.open}</td>
                 </tr>

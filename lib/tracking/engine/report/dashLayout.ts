@@ -1,7 +1,8 @@
 // The Dashboard laid out from a day's or a month's numbers (dashLayoutReport), a month added up from its days, the day chain
 // check, the plan months of a day (H5 S2).
 import { N, isNum, fmtInt, type Cell, type Grid } from "../values";
-import { DWD, fmtDM, fmtDMY, monthLabel, monthsSort, ymd } from "../dates";
+import { WEEKDAY_SHORT as DWD } from "../../../domain/rules/calendar";
+import { fmtDM, fmtDMY, monthLabel, monthsSort, ymd } from "../dates";
 import type { LineFigures, DashBlock, DashRaw, DashMonth, Dash, DayRaw } from "../types";
 import { checkRow } from "../checks";
 

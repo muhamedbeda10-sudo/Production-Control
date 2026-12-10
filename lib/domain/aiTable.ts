@@ -9,6 +9,7 @@
 //   section of a kind (Summary, Causes, Suggestions …) that gets its icon.
 
 import { readableDate } from "./fieldNames";
+import { formatFigure } from "./format";
 
 /** How many rows a table shows before it folds. */
 export const TABLE_FOLD_AT = 15;
@@ -70,7 +71,7 @@ export function groupedFigure(text: string, kind: ColumnKind = "unknown"): strin
   const bare = !decimals && !unit.trim();
   if (kind !== "amount" && bare && /^(19|20)\d\d$/.test(digits)) return null;
   if (kind === "unknown" && bare && digits.length === 4) return null;
-  return `${sign}${Number(digits).toLocaleString("en-US")}${decimals}${unit}`;
+  return `${sign}${formatFigure(Number(digits))}${decimals}${unit}`;
 }
 
 export type CalloutTone = "warn" | "ok" | "bad" | "info";

@@ -3,6 +3,7 @@
    exactly 100, so the dash array IS the percentage and no maths leaks into the
    markup. Rotated -90° so it fills clockwise from twelve o'clock. */
 import { Meter } from "@/components/Meter";
+import { formatFigure, formatPercent } from "@/lib/domain/format";
 
 const R = 15.9155; // circumference = 2πR = 100
 
@@ -45,7 +46,7 @@ export function Ring({ pct, size = 40 }: { pct: number | null; size?: number }) 
         // widest value "100%" still clears the stroke at any rendered size
         style={{ fontSize: f >= 0.995 ? 8.5 : 9.5, fill: pct === null ? "var(--muted)" : color }}
       >
-        {pct === null ? "—" : `${Math.round(f * 100)}%`}
+        {pct === null ? "—" : formatPercent(f)}
       </text>
     </svg>
   );
@@ -82,24 +83,24 @@ export function RingCard({
 }) {
   const pct = need > 0 ? done / need : null;
   const left = Math.max(0, need - done);
-  const leftText = need === 0 ? "none required" : left > 0 ? `${left.toLocaleString("en-US")} left` : "complete";
+  const leftText = need === 0 ? "none required" : left > 0 ? `${formatFigure(left)} left` : "complete";
   const leftColor = need === 0 ? "var(--muted)" : left > 0 ? "var(--warn-fg)" : "var(--ok-fg)";
   if (wide) {
     const f = pct === null ? 0 : Math.max(0, Math.min(1, pct));
     const complete = pct !== null && pct >= 1;
-    const title = `${label}${name ? ` · ${name}` : ""} — ${done.toLocaleString("en-US")} of ${need.toLocaleString("en-US")} ${note}`;
+    const title = `${label}${name ? ` · ${name}` : ""} — ${formatFigure(done)} of ${formatFigure(need)} ${note}`;
     const small = (
         <div className="kpi w-full !py-2 !px-3" style={color ? { boxShadow: `inset 0 3px 0 ${color}` } : undefined} title={title}>
           <div className="flex items-baseline gap-1.5 min-w-0">
             <span className="kpi-code">{label}</span>
             {name && <span className="kpi-name">{name}</span>}
             <span className="kpi-percent ms-auto text-lg font-bold leading-none tabnum" style={{ color: complete ? "var(--ok-fg)" : pct === null ? "var(--muted)" : "var(--foreground)" }}>
-              {pct === null ? "—" : `${Math.round(f * 100)}%`}
+              {pct === null ? "—" : formatPercent(f)}
             </span>
           </div>
           <Meter value={f} color={complete ? "var(--ok-fg)" : `var(--kpi-progress, ${ringColor(pct)})`} size="sm" className="mt-1.5" />
           <div className="kpi-detail mt-1 flex items-baseline gap-2 text-[11px] tabnum whitespace-nowrap min-w-0">
-            <span className="text-muted truncate min-w-0"><b className="text-foreground font-semibold">{done.toLocaleString("en-US")}</b> / {need.toLocaleString("en-US")} {note}</span>
+            <span className="text-muted truncate min-w-0"><b className="text-foreground font-semibold">{formatFigure(done)}</b> / {formatFigure(need)} {note}</span>
             <span className="ms-auto shrink-0 font-semibold" style={{ color: leftColor }}>{leftText}</span>
           </div>
         </div>
@@ -110,7 +111,7 @@ export function RingCard({
     return (
       <>
       <div className="contents xl:hidden">{small}</div>
-      <div className="kpi w-full max-xl:!hidden" style={color ? { boxShadow: `inset 0 3px 0 ${color}` } : undefined} title={`${label}${name ? ` · ${name}` : ""} — ${done.toLocaleString("en-US")} of ${need.toLocaleString("en-US")} ${note}`}>
+      <div className="kpi w-full max-xl:!hidden" style={color ? { boxShadow: `inset 0 3px 0 ${color}` } : undefined} title={`${label}${name ? ` · ${name}` : ""} — ${formatFigure(done)} of ${formatFigure(need)} ${note}`}>
         <div className="kpi-head">
           <span className="kpi-code">{label}</span>
           {name && <span className="kpi-name">{name}</span>}
@@ -118,10 +119,10 @@ export function RingCard({
         </div>
         <div className="mt-1 flex items-baseline justify-between gap-2">
           <span className="kpi-value" style={{ color: complete ? "var(--ok-fg)" : pct === null ? "var(--muted)" : "var(--foreground)" }}>
-            {pct === null ? "—" : `${Math.round(f * 100)}%`}
+            {pct === null ? "—" : formatPercent(f)}
           </span>
           <span className="text-xs tabnum text-muted whitespace-nowrap">
-            <b className="text-foreground font-semibold">{done.toLocaleString("en-US")}</b> / {need.toLocaleString("en-US")}
+            <b className="text-foreground font-semibold">{formatFigure(done)}</b> / {formatFigure(need)}
           </span>
         </div>
         <Meter value={f} color={ringColor(pct)} size="sm" className="mt-1.5" />

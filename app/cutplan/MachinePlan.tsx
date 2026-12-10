@@ -15,6 +15,7 @@ import { donePcs, lineStateOf, sheetLabel, type LineState } from "@/lib/domain/c
 import type { MachinePlanData, MachinePlanLine } from "@/lib/server/cutPlan";
 import type { PlannerPlanRow } from "@/lib/server/cutPlan";
 import { bringInPlan, listPlannerPlans, matchMachines, removePlan } from "./actions";
+import { formatFigure } from "@/lib/domain/format";
 
 // The Machine plan: a day's lines machine by machine — order, part, sheet,
 // the pieces asked and cut — each ticked by the cutting papers (Read papers on
@@ -25,7 +26,7 @@ import { bringInPlan, listPlannerPlans, matchMachines, removePlan } from "./acti
 type Msg = { ok: boolean; text: string } | null;
 const STATE_LABEL: Record<LineState, string> = { open: "Not cut", part: "Part cut", done: "Done" };
 const STATE_PILL: Record<LineState, string> = { open: "pill-muted", part: "pill-warn", done: "pill-ok" };
-const num = (n: number) => n.toLocaleString("en-US");
+const num = (n: number) => formatFigure(n);
 
 function fd(o: Record<string, string | number>): FormData {
   const f = new FormData();

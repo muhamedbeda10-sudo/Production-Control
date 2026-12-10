@@ -6,6 +6,7 @@ import { FilterSelect, SearchBox } from "@/components/FilterControls";
 import { ItemCard, ItemCards } from "@/components/ItemCards";
 import { EMPTY_CLOSEOUT_FILTERS, CLOSEOUT_STATUSES, isDoneStatus, type CloseoutEntryView, type CloseoutFilters, type CloseoutItemTotal } from "@/lib/domain/closeout";
 import { LINE_LABEL, PRODUCT_LINES } from "@/lib/domain/lines";
+import { formatFigure } from "@/lib/domain/format";
 
 // ---- filters: one row above the table ----
 // The page lists what still waits to be closed on the ERP, so it opens on
@@ -75,8 +76,8 @@ export function CloseoutItemCards({ totals, selected, onPick, periodLabel }: { t
   const card = (key: string, label: string, t: { qty: number; rows: number; doneQty: number; openQty: number }, on: boolean, onClick: () => void, title: string) => (
     <ItemCard key={key} label={label} product={key !== "all" ? key : undefined} on={on} onClick={onClick} title={title} value={t.qty}>
       <span title={`${t.rows} row${t.rows === 1 ? "" : "s"} · ${t.openQty} still to close on the ERP`}>
-        {t.doneQty > 0 && <><span className="text-ok-fg font-semibold">{t.doneQty.toLocaleString("en")} closed</span> · </>}
-        <span className={t.openQty > 0 ? "text-bad-fg font-semibold" : "text-muted"}>{t.openQty.toLocaleString("en")} to close</span>
+        {t.doneQty > 0 && <><span className="text-ok-fg font-semibold">{formatFigure(t.doneQty)} closed</span> · </>}
+        <span className={t.openQty > 0 ? "text-bad-fg font-semibold" : "text-muted"}>{formatFigure(t.openQty)} to close</span>
       </span>
     </ItemCard>
   );

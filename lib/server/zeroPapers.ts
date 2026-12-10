@@ -2,7 +2,7 @@ import "server-only";
 import type { Cell } from "@/lib/tracking/engine";
 import { COUNTED } from "@/lib/tracking/inputs";
 import { APP_ROW0, type ShiftName } from "@/lib/tracking/intake";
-import { serialOf } from "@/lib/tracking/days";
+import { serialOf } from "@/lib/domain/dates";
 import { chipsAsExpected, noProductionRows, tickRefusal, zeroCells, zeroKeyOf, zeroSubject, type NoProductionRow, type NoProductionTick } from "@/lib/tracking/zeroPapers";
 import { inputsChanged, papersOfDay, reportFor, trackingInputs, trackingWrite } from "@/lib/server/tracking";
 

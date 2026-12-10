@@ -1,7 +1,7 @@
 "use client";
 
 import { LiftedBar } from "@/components/LiftedBar";
-import { formatDate, formatDateTime } from "@/lib/domain/format";
+import { formatDate, formatDateTime, formatFigure } from "@/lib/domain/format";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,7 +13,8 @@ import { IconTag } from "@/components/Badge";
 import { isCancelledStatus } from "@/lib/domain/closeout";
 import type { TraceResult, TracePipelineRow, TraceCloseoutRow } from "@/lib/server/trace";
 import { trackerHref, traceHref } from "@/lib/domain/links";
-import { deptLabel, ITEM_NAME } from "@/lib/domain/constants";
+import { deptLabel, SHOT_BLAST } from "@/lib/domain/terms";
+import { ITEM_NAME } from "@/lib/domain/constants";
 import { TRACE_STAGES, type TraceStage } from "@/lib/domain/traceSets";
 import { TraceSearch } from "@/components/TraceSearch";
 import { STAGE_ICON } from "@/components/icons";
@@ -260,7 +261,7 @@ function componentStatus(p: TracePipelineRow): { label: string; tone: "ok" | "br
   if (p.required > 0 && p.finished >= p.required) return { label: "Awaiting delivery", tone: "brand" };
   if (p.finished > 0 || p.blasted > 0 || p.weld > 0) {
     // the core's last stage is its shot blast; the others are painted after it
-    const after = p.finishLabel === "SHB" || p.blasted < p.required ? "Shot Blast" : "Painting";
+    const after = p.finishLabel === "SHB" || p.blasted < p.required ? SHOT_BLAST : "Painting";
     return { label: p.weld >= p.required ? `In ${after}` : "In Welding", tone: "brand" };
   }
   if (p.cut > 0) return { label: p.cut >= p.required ? "In Welding" : "In Fabrication", tone: "brand" };
@@ -297,8 +298,8 @@ export function TraceStat({ label, value, of, sub, tone = "" }: { label: string;
       </div>
       <div className="kpi-line">
         <span className={`kpi-value ${done ? "text-ok-fg" : tone}`}>
-          {value.toLocaleString("en-US")}
-          {of !== undefined && <span className="text-muted text-sm font-semibold"> / {of.toLocaleString("en-US")}</span>}
+          {formatFigure(value)}
+          {of !== undefined && <span className="text-muted text-sm font-semibold"> / {formatFigure(of)}</span>}
         </span>
         <span className="kpi-sub">{sub}</span>
       </div>

@@ -3,21 +3,12 @@
 // person reads goes through here, so a date or a quantity looks the same on
 // every page.
 
-import { factoryDaysBefore } from "./dates";
-
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** The factory's clock — the same zone factoryDayISO reads days in. */
-const FACTORY_TZ = "Africa/Cairo";
-const FACTORY_PARTS = new Intl.DateTimeFormat("en-US", {
-  timeZone: FACTORY_TZ, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", weekday: "short",
-});
+import { MONTH_SHORT as MONTHS, WEEKDAY_SHORT as DAYS, factoryClock, factoryDaysBefore } from "./dates";
 
 interface Parts { y: number; m: number; d: number; wd: number; hh: string; mm: string }
 
 function factoryParts(at: Date): Parts {
-  const p = Object.fromEntries(FACTORY_PARTS.formatToParts(at).map((x) => [x.type, x.value]));
+  const p = factoryClock(at);
   return { y: Number(p.year), m: Number(p.month) - 1, d: Number(p.day), wd: DAYS.indexOf(p.weekday), hh: p.hour, mm: p.minute };
 }
 
@@ -43,6 +34,13 @@ export function formatDate(day: string | Date | null | undefined, now: Date = ne
   const base = `${DAYS[p.wd]} ${p.d} ${MONTHS[p.m]}`;
   return p.y === thisYear(now) ? base : `${base} ${p.y}`;
 }
+
+// The moment a question is asked, as the assistant is told it: "Sunday 4 October 2026 at 08:58" (Intl's en-GB wording).
+const FACTORY_MOMENT_LONG = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Cairo", weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+/** A moment on the factory clock in words, for the assistant's context: "Sunday 4 October 2026 at 08:58". */
+export const formatFactoryMomentLong = (at: Date): string => FACTORY_MOMENT_LONG.format(at);
 
 /** A moment on the factory clock: "4 Oct 08:58" in the current year,
  *  "4 Oct 2025 08:58" otherwise. */
@@ -85,6 +83,9 @@ export function formatWhenShort(at: string | Date | null | undefined, now: Date 
 export const formatFigure = (n: number, digits = 3) => (Number.isInteger(n) ? n.toLocaleString("en") : n.toLocaleString("en", { maximumFractionDigits: digits }));
 /** A share 0..1 as a percentage: "58%". */
 export const formatShare = (f: number, digits = 0) => `${(f * 100).toFixed(digits)}%`;
+/** A share 0..1 as a whole percentage, rounded half up: "58%", over 100 as it is ("130%"); an empty one reads `empty`
+ *  ("—"). The screens' percent (docs/formatting.md); formatShare's toFixed rounds a negative half the other way. */
+export const formatPercent = (f: number | null | undefined, empty = "—") => (f === null || f === undefined ? empty : `${Math.round(f * 100)}%`);
 
 /** How many decimals each kind of figure is written with — fixed per field,
  *  so a column's figures line up on the decimal point. */

@@ -138,7 +138,7 @@ import { reportFor, saveInputs, saveMtrRows, trackingInputs } from "@/lib/server
 import { mtrFromBody, mtrKeyOf } from "@/lib/tracking/mtrSync";
 import { toRows } from "@/lib/tracking/inputs";
 import { dashView } from "@/lib/tracking/dashboard";
-import { isoOf } from "@/lib/tracking/days";
+import { isoOf } from "@/lib/domain/dates";
 import type { TrackInputs } from "@/lib/tracking/engine";
 import { GET, POST } from "@/app/api/tracking/mtr-sync/route";
 

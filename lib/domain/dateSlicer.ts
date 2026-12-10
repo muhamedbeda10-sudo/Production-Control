@@ -1,9 +1,9 @@
 // The date slicer's arithmetic — pure, shared by every page that filters by
 // date, so "Last 7 days" means the same seven days everywhere.
+import { MONTH_SHORT } from "./dates";
 
 const DAY_MS = 86_400_000;
-// fixed names, not the locale's — the server and the browser must print the same text
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// fixed names (MONTH_SHORT), not the locale's — the server and the browser must print the same text
 const ms = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 
 export function addDaysISO(iso: string, n: number): string {
@@ -84,8 +84,8 @@ export function slicerTicks(min: string, max: string): { iso: string; label: str
     const hit = short ? date.getUTCDay() === 6 : date.getUTCDate() === 1;
     if (!hit) continue;
     const label = short
-      ? `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`
-      : MONTHS[date.getUTCMonth()] + (date.getUTCMonth() === 0 ? ` ${date.getUTCFullYear()}` : "");
+      ? `${date.getUTCDate()} ${MONTH_SHORT[date.getUTCMonth()]}`
+      : MONTH_SHORT[date.getUTCMonth()] + (date.getUTCMonth() === 0 ? ` ${date.getUTCFullYear()}` : "");
     out.push({ iso: d, label, pos: daysBetweenISO(min, d) / span });
   }
   return out;

@@ -1,9 +1,10 @@
-import { moKey, weeksInForce, type Cell, type WeeklyPlanLine } from "./engine";
+import { moKey, weeksInForce, type WeeklyPlanLine } from "./engine";
 import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { SHEET_ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import type { WeeklyPlanCell, WeeklyPlanDay, WeeklyPlanMoRow, WeeklyPlanRow, WeeklyPlanTracker, WeeklyStage } from "@/lib/domain/weeklyPlanView";
 import { formatDate } from "@/lib/domain/format";
-import { isoOf } from "./days";
+import { isoOf } from "@/lib/domain/dates";
+import { cellText } from "./cells";
 
 // The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (audit fix 2, 09-12): the old screen
 // (components/WeeklyPlanTrackerTable.tsx) on the engine's inputs — the Weekly Plan lines (weeklyPlanLines(inp.weekly)):
@@ -16,7 +17,6 @@ import { isoOf } from "./days";
 //     fills them, the balance first, then the days in order, each capped at what it asks.
 
 type Stage = Exclude<WeeklyStage, "delivered">;
-const str = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const BALANCE = -1; // the balance block's day
 
 /** A balance row's components: the Comp column when it names one, else the remark's ('13 CF & 32 TN BLNCE FRM WEEK-47':
@@ -59,12 +59,12 @@ export function engineWeeklyTracker(weekly: readonly WeeklyPlanLine[], tr: reado
   const promises: Owed[] = [];
   for (const r of weekly) {
     if (r.week !== planNo || !moKey(r.mo)) continue;
-    const qty = typeof r.qty === "number" ? r.qty : 0, comp = str(r.component).toUpperCase();
-    const base = { mo: str(r.mo), soi: str(r.soi), bom: str(r.bom) };
+    const qty = typeof r.qty === "number" ? r.qty : 0, comp = cellText(r.component).toUpperCase();
+    const base = { mo: cellText(r.mo), soi: cellText(r.soi), bom: cellText(r.bom) };
     if (typeof r.day === "number") {
       if ((SHEET_ITEMS as readonly string[]).includes(comp) && qty > 0) promises.push({ ...base, day: r.day, item: comp as Item, qty });
     } else {
-      for (const [it, q] of Object.entries(balanceOf(comp, str(r.remark), qty))) if (q! > 0) promises.push({ ...base, day: BALANCE, item: it as Item, qty: q! });
+      for (const [it, q] of Object.entries(balanceOf(comp, cellText(r.remark), qty))) if (q! > 0) promises.push({ ...base, day: BALANCE, item: it as Item, qty: q! });
     }
   }
   if (!promises.length) return empty;

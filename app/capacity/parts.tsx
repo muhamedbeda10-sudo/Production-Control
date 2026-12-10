@@ -5,6 +5,7 @@ import { Meter } from "@/components/Meter";
 import { SAVE_UNCONFIRMED } from "@/components/ui";
 import { LINE_LABEL, SHOP_LABEL, isProductLine } from "@/lib/domain/lines";
 import { loadTone, type LabourBasis, type ResourceLoad } from "@/lib/domain/capacity";
+import { formatFigure, formatPercent } from "@/lib/domain/format";
 
 // What Capacity's three views share: number formats, a load's tone, one
 // resource's row (its hours, its load, a bar in its tone), and a write's
@@ -36,8 +37,8 @@ export const BASIS_LABEL: Record<LabourBasis, string> = { set: "man-hours as set
 const TONE_PILL = { over: "pill-bad", tight: "pill-warn", ok: "pill-ok", none: "pill-muted" } as const;
 const TONE_COLOR = { over: "var(--bad-fg)", tight: "var(--warn-fg)", ok: "var(--ok-fg)", none: undefined } as const;
 export const TONE_TEXT = { over: "text-bad-fg", tight: "text-warn-fg", ok: "text-ok-fg", none: "" } as const;
-export const fmt = (n: number | null | undefined, d = 1) => (n === null || n === undefined ? "—" : n.toLocaleString("en-US", { maximumFractionDigits: d }));
-export const pct = (u: number | null) => (u === null ? "no capacity" : `${Math.round(u * 100)}%`);
+export const fmt = (n: number | null | undefined, d = 1) => (n === null || n === undefined ? "—" : formatFigure(n, d));
+export const pct = (u: number | null) => formatPercent(u, "no capacity");
 /** A line's name on Capacity: the setup's two shops (an item's line), or an order line (TR, LV, MB). */
 export const lineName = (l: string) => (l in SHOP_LABEL ? SHOP_LABEL[l as keyof typeof SHOP_LABEL] : isProductLine(l) ? LINE_LABEL[l] : l);
 

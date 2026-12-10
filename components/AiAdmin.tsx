@@ -4,7 +4,7 @@ import { useMemo, useState, useSyncExternalStore, useTransition, type ReactNode 
 import { useRouter } from "next/navigation";
 import { Activity, Bot, Cpu, Gauge, History, KeyRound, MessageSquare, PlugZap, Save, Settings2, Users } from "lucide-react";
 import { AI_CALLS_RANGE, AI_CHAT_KEEP_MAX_DAYS, AI_EFFORTS, AI_EFFORT_LABEL, AI_MODELS, aiModel, usdText, type AiEffort, type AiModelDef } from "@/lib/domain/ai";
-import { durationText, formatDateTime } from "@/lib/domain/format";
+import { durationText, formatDateTime, formatFigure } from "@/lib/domain/format";
 import { setAiChatKeep, setAiEnabled, setAiLimits, setAiModel, setAiUserAccess, testAi, type AiActionResult } from "@/app/admin/ai/actions";
 import { EmptyState, Note, SectionCard, SettingRow, Switch, Tabs } from "@/components/primitives";
 import { toneAt } from "@/lib/domain/tones";
@@ -581,7 +581,7 @@ function RecentCard({ data }: { data: AiAdminData }) {
                   {r.error && <span className="text-bad-fg"> · {r.error}</span>}
                 </div>
               </div>
-              <div className="text-sm font-semibold tabnum shrink-0" title={`${r.tokens.toLocaleString("en")} tokens`}>{usdText(r.costUsd)}</div>
+              <div className="text-sm font-semibold tabnum shrink-0" title={`${formatFigure(r.tokens)} tokens`}>{usdText(r.costUsd)}</div>
             </li>
           ))}
         </ul>

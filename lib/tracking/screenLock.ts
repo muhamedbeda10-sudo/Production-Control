@@ -12,7 +12,8 @@ import { delayedExtras, expectedPapers, stageWarnings } from "./paperChecks";
 import { dashMonths, dashView } from "./dashboard";
 import { PARTS, reportParts } from "./aiReport";
 import { movedMos } from "./recordingLog";
-import { isoOf, SHIFTS } from "./days";
+import { isoOf } from "@/lib/domain/dates";
+import { SHIFTS } from "./days";
 import type { LogDraft } from "./intake";
 
 const WHOLE_DAY = SHIFTS[0].engine;

@@ -9,7 +9,7 @@ import type { TypedOrder } from "@/lib/tracking/planUpload";
 import type { TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
 import type { PlanReview } from "@/lib/server/tracking";
 import { usdText } from "@/lib/domain/ai";
-import { moShort } from "@/components/TrackerColumns";
+import { moShort } from "@/lib/domain/mo";
 import { PartsMapGaps } from "@/components/report/PartsMapGaps";
 
 // "Plan orders" on the Plan Tracker (Beda 09-12 18:01, D219 + D220; LV / MB #243): a monthly plan file (MM-YYYY

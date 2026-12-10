@@ -11,6 +11,7 @@ import { REASON_NOTES, cancelRefused, noteMoTyped } from "@/lib/server/closeoutN
 import { UserError, userMessage } from "@/lib/server/errors";
 import { addClosingRows } from "@/lib/server/closeout";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
+import { normMo } from "@/lib/domain/mo";
 
 // The Close-out log's writes — a daily log of close attempts. Rows are plain
 // entries: no identity key, because the same ERP MO retried tomorrow is a
@@ -88,7 +89,7 @@ function read(formData: FormData): Fields {
     soi: text(formData.get("soi")).toUpperCase() || null,
     fgCode: formData.has("fgCode") ? text(formData.get("fgCode")).toUpperCase() : null,
     product: text(formData.get("product")),
-    closeoutMo: text(formData.get("closeoutMo")).toUpperCase(),
+    closeoutMo: normMo(text(formData.get("closeoutMo"))),
     qty: Number.isFinite(qty as number) ? qty : NaN,
     status: text(formData.get("status")) || "MO to be close",
   };
@@ -170,7 +171,7 @@ export async function setCloseoutMo(formData: FormData): Promise<CloseoutActionR
   if (ids.length === 0) return { ok: false, error: "Invalid entry." };
   const guard = await guardRows(ids);
   if (guard.error) return { ok: false, error: guard.error };
-  const closeoutMo = text(formData.get("closeoutMo")).toUpperCase();
+  const closeoutMo = normMo(text(formData.get("closeoutMo")));
   const by = guard.user?.name ?? null;
   // the MO typed is said on the row, with who typed it — read and written as one
   const error = await prisma.$transaction(async (tx) => {

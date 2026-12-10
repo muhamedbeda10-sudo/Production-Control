@@ -1,7 +1,8 @@
 // The Pieces tab: MOs with pieces that do not make a whole unit yet, and the links to their blocks (H5 S2; the grid goes to
 // the Excel writer in S4).
 import { col, eq, lc, padRow, str, fmtInt, type Cell, type Grid } from "../values";
-import { DWD, fmtDMY, ymd } from "../dates";
+import { WEEKDAY_SHORT as DWD } from "../../../domain/rules/calendar";
+import { fmtDMY, ymd } from "../dates";
 import { PLAN, STAGE_ORDER, type Line } from "../layout";
 import { bomKey } from "../stages";
 import { PCS_GID, blockEnd, linkAt } from "./links";

@@ -10,7 +10,7 @@ import { DateSlicer } from "@/components/DateSlicer";
 import { DateInput } from "@/components/primitives";
 import { addDaysISO, slicerPresets } from "@/lib/domain/dateSlicer";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { formatDate } from "@/lib/domain/format";
+import { formatDate, formatFigure } from "@/lib/domain/format";
 import { rosterDepts, rosterFilterLabel, type RosterFilter } from "@/lib/domain/roster";
 import { type RosterDept } from "@/lib/domain/shifts";
 import { WORKER_DEPT_LABEL } from "@/lib/domain/workerSections";
@@ -102,7 +102,7 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
     <section aria-label="Recorded shift days" className="space-y-3">
       {dialog}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="!mb-1">Recorded days <span className="text-muted font-normal">· {available.length.toLocaleString("en")}</span></h2><p className="explain text-xs text-muted">{scope} · all recorded dates · select days to delete together, or edit attendance and machine stops.</p></div>
+        <div><h2 className="!mb-1">Recorded days <span className="text-muted font-normal">· {formatFigure(available.length)}</span></h2><p className="explain text-xs text-muted">{scope} · all recorded dates · select days to delete together, or edit attendance and machine stops.</p></div>
         <div className="flex flex-wrap items-end gap-2 no-print">
           <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); const day = String(new FormData(e.currentTarget).get("historyDate")); setPeriod(day, day); onOpenDay("attendance"); router.push(href(day, "attendance")); }}>
             <label className="text-xs font-semibold text-muted">Open another date<DateInput compact key={dayISO} name="historyDate" aria-label="History date" className="block mt-1" required max={today} defaultValue={dayISO} disabled={pending} /></label>
@@ -144,7 +144,7 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
                 <td className="px-3 py-3 text-right tabnum"><span className="shift-tag shift-tag-day"><Sun size={12} aria-hidden />{h.entries === 0 ? "—" : h.day}</span></td>
                 <td className="px-3 py-3 text-right tabnum"><span className="shift-tag shift-tag-night"><Moon size={12} aria-hidden />{h.entries === 0 ? "—" : h.night}</span></td>
                 <td className="px-3 py-3 text-right tabnum text-muted">{h.entries ? Math.max(0, h.entries - h.day - h.night) : "—"}</td>
-                <td className="px-3 py-3 text-right tabnum font-semibold">{h.hours.toLocaleString("en")}{!!h.legacyHours && <span className="block text-label text-muted font-normal">incl. {h.legacyHours} legacy mh</span>}{!!h.sheetHours && <span className="block text-label text-muted font-normal" title="Uploaded with the daily report on the Plan Tracker">incl. {h.sheetHours} mh from the daily report{h.sheetAbsent ? ` · ${h.sheetAbsent} absent` : ""}</span>}</td>
+                <td className="px-3 py-3 text-right tabnum font-semibold">{formatFigure(h.hours)}{!!h.legacyHours && <span className="block text-label text-muted font-normal">incl. {h.legacyHours} legacy mh</span>}{!!h.sheetHours && <span className="block text-label text-muted font-normal" title="Uploaded with the daily report on the Plan Tracker">incl. {h.sheetHours} mh from the daily report{h.sheetAbsent ? ` · ${h.sheetAbsent} absent` : ""}</span>}</td>
                 <td className="px-3 py-3 text-right tabnum">{h.stops ?? 0}</td>
                 <td className="px-3 py-3 no-print"><div className="flex items-center gap-1.5 whitespace-nowrap">
                   <Link href={href(h.dateISO, "attendance")} onNavigate={(e) => { if (pending) e.preventDefault(); else onOpenDay("attendance"); }} className="btn btn-ghost btn-sm" aria-label={`${canEdit ? "Edit" : "View"} attendance ${h.dateISO}`}><Pencil size={13} aria-hidden />{canEdit ? "Edit" : "View"}</Link>

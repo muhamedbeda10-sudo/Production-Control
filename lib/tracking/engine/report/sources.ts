@@ -1,6 +1,7 @@
 // The Sources tab: the records behind each report number, per department and shift (D202; H5 S2, the grid goes to the Excel writer in S4).
 import { blank, eq, isNum, lc, padRow, str, trimS, fmtInt, type Cell, type Grid, type Row } from "../values";
-import { DWD, fmtDMY, ymd } from "../dates";
+import { WEEKDAY_SHORT as DWD } from "../../../domain/rules/calendar";
+import { fmtDMY, ymd } from "../dates";
 import { msnBom } from "../mtr";
 import { isNK, numsOf } from "../stages";
 import { SRC_GID, linkAt } from "./links";

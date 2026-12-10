@@ -5,6 +5,7 @@ import { Loader2, type LucideProps } from "lucide-react";
 import { Badge } from "@/components/Badge";
 import { floorWaitTone } from "@/lib/domain/waitTone";
 import { toneFor } from "@/lib/domain/tones";
+import { formatFigure } from "@/lib/domain/format";
 
 // The small shared pieces every screen is built from: an empty state, a
 // switch, a row of tabs, a settings row and a section card. One look for
@@ -258,7 +259,7 @@ export function Kpi({ label, value, sub, tone = "" }: { label: ReactNode; value:
   return (
     <div className="kpi" title={sub}>
       <div className="kpi-label">{label}</div>
-      <div className={`kpi-value ${tone}`}>{typeof value === "number" ? value.toLocaleString("en-US") : value}</div>
+      <div className={`kpi-value ${tone}`}>{typeof value === "number" ? formatFigure(value) : value}</div>
       {sub && <div className="kpi-sub">{sub}</div>}
     </div>
   );

@@ -25,6 +25,7 @@ import { IconTag } from "@/components/Badge";
 import type { SheetCols } from "@/lib/domain/sheet";
 import type { WeeklyPlanTracker, WeeklyPlanDay } from "@/lib/domain/weeklyPlanView";
 import type { WeeklyMonth, WeeklyPlanMoRow, WeeklyPlanRow } from "@/lib/domain/weeklyPlanView";
+import { formatPercent } from "@/lib/domain/format";
 
 /* One weekly plan by DELIVERY DAY. The date runs down the left edge as a rail
    so it never breaks the grid, and every day repeats its own column headers —
@@ -260,7 +261,7 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, p
     soi: (r) => r.soi,
     monthReq: (r) => monthTotal(r.month, day.items, (m) => m.req),
     monthLeft: (r) => monthTotal(r.month, day.items, (m) => m.left[metric]),
-    done: { get: (r) => weeklyCoverage(r, metric), text: (v) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "") },
+    done: { get: (r) => weeklyCoverage(r, metric), text: (v) => (typeof v === "number" ? formatPercent(v) : "") },
     ...Object.fromEntries(day.items.flatMap((it) => [
       [`${it}:req`, (r: WeeklyPlanRow) => r.items[it]?.req ?? null],
       ...[...madeOf[it]!, ...(showsDelivered ? ["delivered" as const] : [])].map((st) => [`${it}:${st}`, (r: WeeklyPlanRow) => (r.items[it] && owedOf(r.items[it]) > 0 ? r.items[it][st] : null)]),
@@ -486,7 +487,7 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, p
             </td>
             <MonthCells month={r.month} items={day.items} stage={metric} />
             <td className={`px-2 py-1 tabnum font-bold ${pctClass(cov)}`}>
-              {cov === null ? <span className="text-muted opacity-40">—</span> : `${Math.round(cov * 100)}%`}
+              {cov === null ? <span className="text-muted opacity-40">—</span> : formatPercent(cov)}
             </td>
             {cellsOf(r, r)}
           </tr>
@@ -505,7 +506,7 @@ function DayBlock({ day, stages, metric, q = "", seeCloseout = true, onMoMenu, p
                 <td className="px-2 py-1" />
                 <MonthCells month={o.month} items={day.items} stage={metric} />
                 <td className={`px-2 py-1 tabnum font-bold ${pctClass(oCov)}`}>
-                  {oCov === null ? <span className="text-muted opacity-40">—</span> : `${Math.round(oCov * 100)}%`}
+                  {oCov === null ? <span className="text-muted opacity-40">—</span> : formatPercent(oCov)}
                 </td>
                 {cellsOf(r, o)}
               </tr>

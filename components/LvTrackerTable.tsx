@@ -19,7 +19,8 @@ import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { IconTag } from "@/components/Badge";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, moShort, stageState, stageWords, stickAt, TrackerLegend, useColumns } from "@/components/TrackerColumns";
+import { moShort } from "@/lib/domain/mo";
+import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, TrackerLegend, useColumns } from "@/components/TrackerColumns";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
@@ -33,6 +34,7 @@ import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
 import type { BoxLine } from "@/lib/domain/lines";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { NO_WEEK, comparePlanWeek, planWeekOptions } from "@/lib/domain/planWeek";
+import { formatPercent } from "@/lib/domain/format";
 
 /** The heads sort and filter the rows like a spreadsheet's (components/SheetHead.tsx):
  *  a column per field, one per stage, the ERP closings, Left and %. */
@@ -48,7 +50,7 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
   ...Object.fromEntries(LV_STAGES.map((st) => [`stage:${st}`, (r: LvTrackerRow) => lvStageOf(r.state, st)])),
   closeout: (r) => r.closeoutClosed ?? null,
   left: (r) => r.remaining,
-  pct: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? `${Math.round(v * 100)}%` : "") },
+  pct: { get: (r) => r.achievement, text: (v) => (typeof v === "number" ? formatPercent(v) : "") },
   status: (r) => (r.status === "closed" ? "Closed" : r.hold.onHold ? "On hold" : "Open"),
 };
 

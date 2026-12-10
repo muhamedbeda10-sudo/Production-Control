@@ -5,6 +5,7 @@ import { delayedExtras } from "./paperChecks";
 import type { Cell, Grid, TrackOutput } from "./engine";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { cellNum } from "./cells";
+import { formatPercent } from "@/lib/domain/format";
 
 /** Each plan's name, as the assistant names it. */
 const PLAN_NAME = { TX: "Transformers", LV: "LV panels (USS / PSS)", MB: "Meter boxes" } as const;
@@ -30,7 +31,7 @@ export function dashboardOf(out: TrackOutput) {
     const l = day.lines[key], line = PLAN_NAME[key];
     return l.none ? { line, orders: 0 } : {
       line, plannedUnits: l.req, doneUnits: l.dn, remainingUnits: l.left,
-      achievement: l.req ? `${Math.round(((l.ach ?? l.dn ?? 0) / l.req) * 100)}%` : "0%",
+      achievement: l.req ? formatPercent((l.ach ?? l.dn ?? 0) / l.req) : "0%",
       mos: l.nMO, openMos: l.open, delayedMos: l.del, notLateMos: l.prog, finishedMos: l.done,
       reportDay: { completeUnits: l.mk, targetPerDay: l.tg },
     };

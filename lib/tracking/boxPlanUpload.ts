@@ -1,6 +1,8 @@
-import { ENG, type Cell } from "./engine";
+import { CALC_COLS as C, ENG, type Cell } from "./engine";
 import type { ColumnMap } from "../domain/planColumns";
-import { MON, clean, monthOfName, normMo, rowKey, sameCell, typedMo as typedMoOf, type MovedOrder, type PlanDiff } from "./planUpload";
+import { clean, monthOfName, rowKey, sameCell, type MovedOrder, type PlanDiff } from "./planUpload";
+import { MONTH_SHORT } from "@/lib/domain/dates";
+import { normMo, typedMo as typedMoOf, isMoNumber } from "@/lib/domain/mo";
 
 // The LV panels' and meter boxes' monthly plan files into the engine's LV and MB plans (#243, Beda 10-12): the planning
 // department's "Sub-Station Production Plan MM-YYYY" (USS / PSS panels -> the LV plan) and "Meter Box Production Plan
@@ -133,13 +135,13 @@ export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid): PlanDiff
     monthOfMo.set(mo, String(r[B.week!] ?? ""));
   }
   // a new key the way the engine gives a row typed into the plan one (orders.ts): <tab>-N<n>, the first n no key has
-  const used = new Set<string>([...calc.map((r) => lc(r[0])), ...keys]);
+  const used = new Set<string>([...calc.map((r) => lc(r[C.moKey])), ...keys]);
   let n = 0;
   const nextKey = () => { do n++; while (used.has(lc(`${line}-N${n}`))); return `${line}-N${n}`; };
   // the stage rows a new order gets: the line's plan column -> its stage row, from the orders' rows; the last one of
   // each column wins, as in the engine's template (orderStages.ts)
   const tmpl = new Map<number, Cell[]>();
-  for (const r of calc) if (keys.has(lc(r[0])) && typeof r[3] === "number") tmpl.set(r[3], r);
+  for (const r of calc) { const pc = r[C.planCol]; if (keys.has(lc(r[C.moKey])) && typeof pc === "number") tmpl.set(pc, r); }
   const cols = [...tmpl.keys()].sort((a, b) => a - b);
   const added: PlanDiff["added"] = [], changed: PlanDiff["changed"] = [], otherMonth: PlanDiff["otherMonth"] = [], calcAdd: Cell[][] = [];
   const inFile = new Set<string>();
@@ -156,7 +158,7 @@ export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid): PlanDiff
         const v = row[pc];
         if (v === "-" || v === "OSP") continue;
         const t = tmpl.get(pc)!;
-        calcAdd.push([key, t[1], t[2], pc, "", t[5], t[6], ""]);
+        calcAdd.push([key, t[1], t[2], pc, "", t[C.stage], t[C.part], ""]);
       }
       added.push({ mo, cells: row, marked: [], unknownBom: false });
       continue;
@@ -214,8 +216,8 @@ export function typedBoxOrderFile(line: BoxLine, typed: TypedBoxOrder, inList: T
   const mo = typedMo(o.mo);
   if (!Number.isInteger(o.qty) || o.qty < 0 || o.qty > 99999) issues.push("the quantity must be a whole number from 0 to 99999");
   if (!inList) {
-    if (!/^[A-Z][a-z]{2}-20\d\d$/.test(o.month) || !MON.includes(o.month.slice(0, 3)) || (months && !months.includes(o.month))) issues.push("pick the plan month");
-    if (!/^[A-Z0-9]+\/MO\/[0-9A-Z-]+$/.test(mo)) issues.push(`"${o.mo}" is not an MO number (like SF01/MO/16637)`);
+    if (!/^[A-Z][a-z]{2}-20\d\d$/.test(o.month) || !MONTH_SHORT.includes(o.month.slice(0, 3)) || (months && !months.includes(o.month))) issues.push("pick the plan month");
+    if (!isMoNumber(mo)) issues.push(`"${o.mo}" is not an MO number (like SF01/MO/16637)`);
     if (!String(o.fg ?? "").trim()) issues.push("the FG code is needed");
     if (line === "LV" && !LV_PRODUCTS.includes(String(o.product ?? "").trim().toUpperCase())) issues.push("the product is USS or PSS");
     if (line === "MB" && !MB_TRACKED.test(String(o.product ?? "").trim())) issues.push("the product is a DMB or SMB model (the other meter boxes are not tracked)");
@@ -249,6 +251,6 @@ export function boxPlanMonthsOf(line: BoxLine, plan: Grid): string[] {
   const have = ENG.monthsSort([...new Set(plan.slice(FIRST, lastData(plan)).map((r) => String(r[P[line].week!] ?? "").trim()))]);
   const newest = have[0];
   if (!newest) return [];
-  const k = MON.indexOf(newest.slice(0, 3)), y = Number(newest.slice(4));
-  return [k === 11 ? `Jan-${y + 1}` : `${MON[k + 1]}-${y}`, ...have];
+  const k = MONTH_SHORT.indexOf(newest.slice(0, 3)), y = Number(newest.slice(4));
+  return [k === 11 ? `Jan-${y + 1}` : `${MONTH_SHORT[k + 1]}-${y}`, ...have];
 }

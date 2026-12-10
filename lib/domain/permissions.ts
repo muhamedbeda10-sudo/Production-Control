@@ -16,6 +16,7 @@
 
 import { DEFAULT_LINE, type ProductLine } from "./lines";
 import { parseHiddenTabs, serializeHiddenTabs } from "./tabs";
+import { SHOT_BLAST } from "./terms";
 
 export interface PermDef {
   key: string;
@@ -42,7 +43,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
       { key: "cut.edit", label: "Fabrication — tick the pieces cut", desc: "Tick the pieces cut on the Machine plan (day × machine × order × part)" },
       { key: "shifts.cut", label: "Shift log — Fabrication", desc: "On Shifts: type Fabrication's attendance of a day (present, absent, overtime) and record its machine downtime" },
       { key: "shifts.welding", label: "Shift log — Welding", desc: "On Shifts: type Welding's attendance of a day (present, absent, overtime) and record its downtime" },
-      { key: "shifts.shotblast", label: "Shift log — Shot Blast", desc: "On Shifts: type Shot Blast's attendance of a day (present, absent, overtime) and record its downtime" },
+      { key: "shifts.shotblast", label: `Shift log — ${SHOT_BLAST}`, desc: `On Shifts: type ${SHOT_BLAST}'s attendance of a day (present, absent, overtime) and record its downtime` },
       { key: "shifts.painting", label: "Shift log — Painting", desc: "On Shifts: type Painting's attendance of a day (present, absent, overtime) and record its downtime" },
     ],
   },

@@ -8,7 +8,7 @@ import type { Cell, ExpectedPaper, Grid, PaperSlot } from "./engine";
 import type { PaperChip } from "./paperChecks";
 import { SHIFT_NAMES, shiftStarted, type FactoryNow, type ShiftName } from "./intake";
 import { cellKey, cellText } from "./cells";
-import { isoOf, serialOf } from "./days";
+import { isoOf, serialOf } from "@/lib/domain/dates";
 
 /** The note a ticked row carries (the sheet's Zero Papers tab had a fifth column for it). */
 export const ZERO_NOTE = "No production · ticked on Shifts";

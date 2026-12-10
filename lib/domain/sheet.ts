@@ -24,7 +24,7 @@ export interface SheetState {
 export const EMPTY_SHEET: SheetState = { sort: null, filters: {} };
 
 /** A value's wording in the list and for a filter's match: blanks read as "". */
-export function cellText(v: CellValue): string {
+export function sheetValueText(v: CellValue): string {
   if (v === null || v === undefined) return "";
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? "" : v.toISOString().slice(0, 10);
   if (typeof v === "boolean") return v ? "Yes" : "No";
@@ -40,7 +40,7 @@ const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" })
 const getterOf = <T,>(col: SheetCol<T>): CellGetter<T> => (typeof col === "function" ? col : col.get);
 /** A column's wording of a value: its own, never asked about a blank. */
 const textOf = <T,>(col: SheetCol<T>): ((v: CellValue) => string) => {
-  if (typeof col === "function" || !col.text) return cellText;
+  if (typeof col === "function" || !col.text) return sheetValueText;
   const own = col.text;
   return (v) => (isBlank(v) ? "" : own(v));
 };
@@ -68,7 +68,7 @@ export function compareCells(a: CellValue, b: CellValue): number {
   if (typeof a === "boolean" && typeof b === "boolean") return Number(a) - Number(b);
   if (typeof a === "number" && typeof b !== "number") return -1;
   if (typeof b === "number" && typeof a !== "number") return 1;
-  return collator.compare(cellText(a), cellText(b));
+  return collator.compare(sheetValueText(a), sheetValueText(b));
 }
 
 /** Whether a sort or a filter is on. */
@@ -94,7 +94,7 @@ export function sortRows<T>(rows: readonly T[], cols: SheetCols<T>, sort: SheetS
     const v = cellOf(row, cols, sort.col);
     const blank = isBlank(v);
     const byText = !blank && !(typeof v === "number" || v instanceof Date || typeof v === "boolean");
-    return { row, i, v, blank, t: byText ? cellText(v) : "" };
+    return { row, i, v, blank, t: byText ? sheetValueText(v) : "" };
   });
   return keyed
     .sort((a, b) => {
