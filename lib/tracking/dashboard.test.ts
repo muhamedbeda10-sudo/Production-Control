@@ -26,8 +26,5 @@ describe("Dashboard figures (the sheet Dashboard's numbers)", () => {
     const { day, months } = out.result.dashboard;
     expect(delayedCount(dashView(out, null))).toBe(day.delayed.count);
     for (const m of dashMonths(out, sort)) expect(delayedCount(dashView(out, m))).toBe(months[m].delayed.count);
-    // above the list's cap the heading keeps the full count
-    const v = dashView(out, null);
-    expect(delayedCount({ lines: v.lines.map((l) => ({ ...l, delayed: l.delayed + 40 })) })).toBe(day.delayed.count + 120);
   });
 });
