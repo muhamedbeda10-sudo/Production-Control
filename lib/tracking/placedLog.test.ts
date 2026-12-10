@@ -68,7 +68,7 @@ describe("Trace from the engine's placement", () => {
     for (const r of tr) {
       if (!Object.values(r.items).some((c) => c.cut + c.weld + c.paint + c.delivered + c.shp > 0)) continue;
       orders++;
-      const lines = traceEntries(a, inp.log, out.logIJ, new Set([r.mo.toUpperCase()]), "TX", extra);
+      const lines = traceEntries(a, inp.log, out.result.logChecks, new Set([r.mo.toUpperCase()]), "TX", extra);
       expect(lines.length).toBeGreaterThan(0);
       const sum = (part: string, stage: string) => lines.filter((l) => l.part === part && planStage(l.stage) === stage).reduce((t, l) => t + l.qty, 0);
       for (const [part, it] of Object.entries(PART)) {
@@ -90,5 +90,33 @@ describe("Trace from the engine's placement", () => {
     const m = lv.find((x) => x.mo === "SF01/MO/16637")!, box = m.parts!.find((p) => p.part === "BOX")!;
     expect(lvFig.find((f) => f.mo === "SF01/MO/16637" && /^body$/i.test(f.part) && f.stage === "Painting")!.done).toBe(box.state.paint);
     expect(a.rows.some((p) => p.tab !== "TX" && p.qty > 0)).toBe(true);
+  });
+});
+
+// #277: readers take where a Log row went from result.logChecks by name; on recorded days the names say what the
+// Placed text says (the text the engine has always written, parsed as the readers parsed it before). A plan row whose
+// MO cell holds several MOs ("A + B", meter boxes only) is one placement, as the engine made it (the old parse split it).
+function placedTextParse(text: string) {
+  const out: { mo: string; units: number | null }[] = [];
+  for (const seg of text.split(" · ")) {
+    const m = /^(\S+(?: \+ \S+)*)(?: ×([\d,]+))?/.exec(seg.trim());
+    if (m && /mo/i.test(m[1])) out.push({ mo: m[1], units: m[2] ? Number(m[2].replace(/,/g, "")) : null });
+  }
+  return out;
+}
+
+describe("Log placements by name (#277)", () => {
+  const days = ENG.logDays(inp);
+  it.each([...days.slice(0, 4), days[Math.floor(days.length / 2)], days[days.length - 1]])("day %i: placements and byUnits = the Placed text", (day) => {
+    const o = day === rd ? out : ENG.computeAll({ ...inp, rd: day, shift: "Shift: Day + Night" });
+    let named = 0, units = 0;
+    o.result.logChecks.forEach((ck) => {
+      expect(ck.placements.filter((p) => /mo/i.test(p.mo))).toEqual(placedTextParse(ck.placed));
+      expect(ck.byUnits).toBe(/×[\d,]+ units\b/.test(ck.placed));
+      if (ck.placements.length) named++;
+      if (ck.byUnits) units++;
+    });
+    expect(named).toBeGreaterThan(100);
+    expect(units).toBeGreaterThan(0);
   });
 });

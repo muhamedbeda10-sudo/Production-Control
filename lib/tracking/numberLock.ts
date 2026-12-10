@@ -65,8 +65,16 @@ export function diffHashes(before: Record<string, string>, after: Record<string,
 export function comparedOutput(out: TrackOutput | Record<string, unknown>): Record<string, unknown> {
   const all: Record<string, unknown> = { ...out }, result = (out as Partial<TrackOutput>).result;
   if (result && !("orders" in all)) all.orders = result.orders.map((o) => ORDER_FIELDS.map((f) => o[f]));
+  if (result) all.result = { ...result, logChecks: result.logChecks.map((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !ADDED_LOG_CHECK_FIELDS.includes(k)))) };
   return all;
 }
+
+/**
+ * Fields added to the result's logChecks since the stored lock was taken (#277): the same placement as the `placed` text
+ * the lock pins (logIJ, logChecks.placed), by name. Left out of the hash until the lock is next re-taken (then pinned
+ * like the rest and dropped from here); placedLog.test.ts holds them equal to that text on every recorded day.
+ */
+export const ADDED_LOG_CHECK_FIELDS: readonly string[] = ["placements", "byUnits"];
 
 function hashResult(out: TrackOutput): Record<string, string> {
   const all = comparedOutput(out);

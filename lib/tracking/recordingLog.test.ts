@@ -52,7 +52,7 @@ describe("the review of a change: the MOs whose figures move", () => {
 });
 
 /** The engine's LogCheck per row, written as [check, line, placed]. */
-const cks = (t: [string, string, string][]): LogCheck[] => t.map(([check, line, placed]) => ({ check, line, placed }));
+const cks = (t: [string, string, string, string?][]): LogCheck[] => t.map(([check, line, placed, mo]) => ({ check, line, placed, placements: mo ? [{ mo, units: null }] : [], byUnits: false }));
 const src = (id: number, rowNo: number, cells: Cell[], extra: Partial<LogSourceRow> = {}): LogSourceRow => ({ id, rowNo, cells, origin: "app", recordedBy: "Beda", recordedAt: new Date("2026-12-10T05:00:00Z"), fromFile: "cut.jpg", recordingId: 7, changedAt: null, voidedAt: null, voidedBy: null, voidReason: null, ...extra });
 
 describe("the Log's rows", () => {
@@ -64,7 +64,7 @@ describe("the Log's rows", () => {
   });
   it("links only an MO: the row's own, else the one the engine placed it on; '✓ · …' is accepted", () => {
     const noMo = [...cells]; noMo[9] = "";
-    const [a, b] = logEntries([src(1, 1, noMo), src(2, 2, noMo)], cks([["✓ · pieces only: no FG (standard part)", "LV", "pieces only · not on the plan"], ["✓", "TX", "PF01/MO/44762 · unit not complete yet"]]));
+    const [a, b] = logEntries([src(1, 1, noMo), src(2, 2, noMo)], cks([["✓ · pieces only: no FG (standard part)", "LV", "pieces only · not on the plan"], ["✓", "TX", "PF01/MO/44762 · unit not complete yet", "PF01/MO/44762"]]));
     expect(a).toMatchObject({ placedMo: "", placedOk: true });
     expect(b.placedMo).toBe("PF01/MO/44762");
   });

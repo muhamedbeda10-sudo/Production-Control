@@ -6,6 +6,7 @@ import { PLAN, STAGES } from "./layout";
 import { mtrFill } from "./mtr";
 import { at3, bomKey, moNo, pinSum, fillUnits, txFinish } from "./stages";
 import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, UnitField, SomeCuts, Cuts, LogView } from "./types";
+import type { LogPlaced } from "./result";
 import { notPlacedOf } from "./placement";
 import { openWorkOf } from "./openWork";
 import { achievementOf } from "./achievement";
@@ -77,10 +78,12 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
   // then oldest MO first), rows by date, Day before Night. Column E stays the user's pin; this is output only.
   const placedRow: (Placed | null)[] = log.map(function () { return null; }); // per Log row: { o: MO labels, m: qty per MO, un: qty not placed, ko: [[order, qty]] }
   const { notPlacedWhy } = notPlacedOf({ byZ, log, logX, placedRow });
+  const logPlaced: LogPlaced[] = []; // per Log row: the orders its Placed text names (#277)
   const pendO: (Order | null)[] = log.map(function () { return null; }); // per part Log row whose unit is not complete yet: the order the next unit goes to (Details)
   (function () {
     const got = placedRow, byZe: Record<string, Effect[]> = {};
-    function moLbl(c: OrderStage) { const t = c.order.tab, m = str(col(c.order.row, PLAN[t].mo)); return m || ('SOI ' + str(col(c.order.row, PLAN[t].soi))); }
+    function orderLbl(o: Order) { const t = o.tab, m = str(col(o.row, PLAN[t].mo)); return m || ('SOI ' + str(col(o.row, PLAN[t].soi))); }
+    function moLbl(c: OrderStage) { return orderLbl(c.order); }
     function slotE(e: Effect) { return isNum(e.date) ? e.date * 2 + (eq(e.shift, 'Night') ? 1 : 0) : 1e12; }
     function credit(e: Effect, lbl: string, u: number, rt: Route | null | undefined, ord: Order) { // rt: placed by a paper BoM correction; ord: the plan row (Details)
       if (e.mirrored) return;
@@ -131,6 +134,10 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
         else t = 'not placed';
       }
       logIJ[i].push(t);
+      // the orders that text names, by name (#277): the MOs it was put on with their units, or the MO a part row's next unit goes to
+      const on = isOk(i) && isNum(r.qty) && !x.step && logIJ[i][0].indexOf(PCS_ONLY) !== 0 ? g : null, pend = pendO[i];
+      logPlaced[i] = on ? { placements: on.labels.map(function (l) { return { mo: l, units: on.qtyBy[l] }; }), byUnits: on.labels.length > 0 && !!(x.partNos.length || x.pcsPerUnit) }
+        : { placements: pend ? [{ mo: orderLbl(pend), units: null }] : [], byUnits: false };
     });
   })();
   // Check column (audit 05-12): a ✓ row stays counted, but says when its qty could not all go where it was meant to.
@@ -236,5 +243,5 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
     let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.stage, stage) && isNum(v) && stageOn(c.line, stage, c.part)) m = m === null ? v : Math.min(m, v); });
     return m === null ? 0 : m;
   }
-  return { txDone, minifs, calcByKey, compAch, pendO, placedRow, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver };
+  return { txDone, minifs, calcByKey, compAch, pendO, placedRow, logPlaced, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver };
 }

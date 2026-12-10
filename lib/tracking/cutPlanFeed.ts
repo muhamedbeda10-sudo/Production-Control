@@ -26,20 +26,6 @@ const NAME_OF = Object.fromEntries(Object.entries(TX_ITEM).map(([n, i]) => [i, n
  *  counts nowhere is counted nowhere here either. */
 export const partNumbers = (v: Cell | undefined): number[] | null => partNos(v ?? "");
 
-/** The MOs the engine put a row on, with the units when it says them: "PF01/MO/1 ×6 · PF01/MO/2 ×4",
- *  "PF01/MO/1 · unit not complete yet", "PF01/MO/1 + PF01/MO/2 ×3" (lower case). */
-export function placementsOf(text: Cell | undefined): { mo: string; units: number | null }[] {
-  const out: { mo: string; units: number | null }[] = [];
-  for (const seg of cellText(text).split(" · ")) {
-    const m = /^(\S+(?: \+ \S+)*)(?: ×([\d,]+))?/.exec(seg.trim());
-    if (!m || !/mo/i.test(m[1])) continue;
-    const mos = m[1].split(" + ").map((x) => x.toLowerCase());
-    const units = m[2] ? Number(m[2].replace(/,/g, "")) : null;
-    mos.forEach((mo, i) => out.push({ mo, units: i === mos.length - 1 ? units : null }));
-  }
-  return out;
-}
-
 /** One cutting paper's row as the Machine plan reads it. */
 export interface CutLogRow {
   /** The row's place in the Log. */
@@ -57,17 +43,21 @@ export interface CutLogRow {
   placed: { mo: string; units: number | null }[];
 }
 
+/** An engine placement on an MO (a plan row with no MO is placed as "SOI x": no cut line takes it). */
+const MO_RE = /mo/i;
+
 /** The Log's valid transformer Cutting rows (the engine marks a valid row ✓ and its line TX). */
 export function cutLogRows(inp: Pick<TrackInputs, "log">, out: TrackOutput): CutLogRow[] {
-  const ij = (out.logIJ ?? []) as Cell[][];
+  const checks = out.result.logChecks;
   const rows: CutLogRow[] = [];
   logLines(inp.log).forEach((r, at) => {
     const item = TX_ITEM[cellKey(r.part)], qty = r.qty, day = r.date;
     if (!item || !/^cutting$/i.test(cellText(r.stage)) || typeof qty !== "number" || qty <= 0 || typeof day !== "number") return;
-    if (!cellText(ij[at]?.[0]).startsWith("✓") || cellText(ij[at]?.[1]) !== "TX") return;
+    const ck = checks[at];
+    if (!ck?.check.startsWith("✓") || ck.line !== "TX") return;
     const parts = partNumbers(r.partsNo);
     if (parts === null) return; // unreadable Parts #: the engine counts it nowhere either
-    rows.push({ at, day, machine: cellText(r.machine), bom: cellText(r.bom), item, parts: parts.length ? parts : null, qty, mo: cellKey(r.mo), placed: placementsOf(ij[at]?.[2]) });
+    rows.push({ at, day, machine: cellText(r.machine), bom: cellText(r.bom), item, parts: parts.length ? parts : null, qty, mo: cellKey(r.mo), placed: ck.placements.filter((p) => MO_RE.test(p.mo)).map((p) => ({ mo: p.mo.toLowerCase(), units: p.units })) });
   });
   return rows;
 }
