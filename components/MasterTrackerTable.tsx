@@ -18,7 +18,7 @@ import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { MtrNote, UnplacedShotNote } from "@/components/MtrNote";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { PrintScope } from "@/components/PrintHeader";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, stageValue, trackerStagesFor, deptLabel, type Item, type TrackerStage } from "@/lib/domain/constants";
@@ -312,8 +312,6 @@ export function MasterTrackerTable({
   );
   // the drawing & nesting filter: the orders whose BOM is at the picked mark
   const [prepSaved, setPrepFilter] = useSavedFilter("tracker.prep");
-  // a link that names filters (the Dashboard's) opens the sheet on exactly those
-  useFiltersFromAddress({ q: setQ, month: setMonth, status: setStatus, stage: setStage, week: setWeek, material: setMatFilter, hideDone: setHideDone, prep: setPrepFilter });
   const prepFilter: BomPrepFilter = isBomPrepFilter(prepSaved) ? prepSaved : "";
   const prepCounts = useMemo(() => {
     const n: Record<BomPrepState, number> = { none: 0, drawing: 0, nesting: 0 };

@@ -2,19 +2,15 @@ import { describe, expect, it } from "vitest";
 import { aiPageContext, aiPageNote, captureAiPage } from "./aiScreen";
 
 describe("AI page context", () => {
-  it("reads the selected line's tracker filters only", () => {
-    const read = (key: string) => ({ "flt:LV:lvtracker.product": "USS", "flt:TR:tracker.q": "M1" })[key] ?? null;
-    expect(captureAiPage("/tracker", "LV", "", read)).toEqual({ path: "/tracker", filters: { product: "USS", status: "open" } });
-    expect(captureAiPage("/tracker", "TR", "", read)?.filters).toEqual({ q: "M1" });
+  it("reads the tracker's filters from its address", () => {
+    expect(captureAiPage("/tracker", "LV", "?line=LV&product=USS")).toEqual({ path: "/tracker", filters: { line: "LV", product: "USS", status: "open" } });
+    expect(captureAiPage("/tracker", "TR", "?q=M1&stage=Cut%2CWelding")?.filters).toEqual({ q: "M1", deptStage: "Cut,Welding" });
   });
-  it("takes URL scope and skips monthly filters on the weekly plan", () => {
-    expect(captureAiPage("/tracker", "LV", "?view=weekly&plan=42&token=secret", () => "old")?.filters).toEqual({ view: "weekly", plan: "42" });
+  it("takes URL scope on the weekly plan and drops unknown parameters", () => {
+    expect(captureAiPage("/tracker", "LV", "?view=weekly&plan=42&stage=Welding&token=secret")?.filters).toEqual({ view: "weekly", plan: "42", stage: "Welding" });
   });
-  it("does not mistake ignored monthly tracker URL parameters for active filters", () => {
-    expect(captureAiPage("/tracker", "TR", "?month=Old&q=Wrong&plan=99", () => null)?.filters).toEqual({});
-  });
-  it("handles blocked storage, hidden screens, unknown paths and hostile objects", () => {
-    expect(captureAiPage("/tracker", "TR", "", () => { throw Error("blocked"); })).toEqual({ path: "/tracker", filters: {} });
+  it("handles hidden screens, unknown paths and hostile objects", () => {
+    expect(captureAiPage("/tracker", "TR", "")).toEqual({ path: "/tracker", filters: {} });
     expect(aiPageContext({ path: "/tracker" }, new Set(["tracker"]))).toBeNull();
     for (const path of ["//evil.test", "https://evil.test", "/api/ai/chat", "/login", "/tracker?secret=1"]) expect(aiPageContext({ path })).toBeNull();
     expect(aiPageContext([])).toBeNull();

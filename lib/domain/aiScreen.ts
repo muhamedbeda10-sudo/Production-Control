@@ -43,24 +43,17 @@ export function aiPageContext(raw: unknown, hidden: ReadonlySet<string> = new Se
   return { path: page.path, filters };
 }
 
-export function captureAiPage(path: string, line: ProductLine, search: string, read: (key: string) => string | null): AiPageContext | null {
+export function captureAiPage(path: string, line: ProductLine, search: string): AiPageContext | null {
   const filters: Record<string, string> = {};
   const params = new URLSearchParams(search);
-  // Monthly tracker filters live in sessionStorage, not its URL. Forwarding
-  // ignored URL parameters would claim a scope the person is not seeing.
-  const urlKeys = path === "/tracker" ? params.get("view") === "weekly" ? ["view", "plan"] : [] : Object.keys(LABELS);
-  for (const key of urlKeys) {
+  // every screen's filters are in its address (lib/domain/filterAddress.ts)
+  for (const key of Object.keys(LABELS)) {
     const value = params.get(key);
     if (value) filters[key] = value;
   }
   if (path === "/tracker" && params.get("view") !== "weekly") {
-    const prefix = isBoxLine(line) ? "lvtracker" : "tracker";
-    for (const key of ["q", "month", "product", "status", "progress", "urgent", "deptStage", "week"]) {
-      try {
-        const value = read(`flt:${line}:${prefix}.${key}`);
-        if (value) filters[key] = value;
-      } catch { /* storage is optional */ }
-    }
+    // the monthly sheet's ?stage= is its Departments pick, not an output stage
+    if (filters.stage) { filters.deptStage = filters.stage; delete filters.stage; }
     if (isBoxLine(line) && !filters.status) filters.status = "open";
   }
   return aiPageContext({ path, filters });

@@ -403,7 +403,7 @@ export function AiChat({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({ conversationId: activeId, question, page: captureAiPage(pathname, line, window.location.search, (key) => sessionStorage.getItem(key)) }),
+        body: JSON.stringify({ conversationId: activeId, question, page: captureAiPage(pathname, line, window.location.search) }),
       });
       if (!res.ok || !res.body) {
         // refused before it began: the question waits in the box for the next try
