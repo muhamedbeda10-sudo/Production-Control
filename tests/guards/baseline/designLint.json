@@ -10,15 +10,12 @@
   "native-confirm": {},
   "native-date-input": {
     "app/admin/workers/WorkersManager.tsx": 2,
-    "app/capacity/SimulationPanel.tsx": 1,
     "components/AuditTrail.tsx": 2,
     "components/DateSlicer.tsx": 1,
     "components/PlanImport.tsx": 1,
     "components/report/ReportIntake.tsx": 2
   },
   "native-select": {
-    "app/capacity/SetupPanel.tsx": 4,
-    "app/capacity/SimulationPanel.tsx": 2,
     "components/PlanImport.tsx": 1,
     "components/report/PlanUpload.tsx": 1,
     "components/report/ReportIntake.tsx": 4
@@ -34,9 +31,6 @@
     "components/SheetHead.tsx": 1
   },
   "text-px": {
-    "app/capacity/CapacityScreen.tsx": 1,
-    "app/capacity/parts.tsx": 1,
-    "app/capacity/SimulationPanel.tsx": 1,
     "app/login/LoginForm.tsx": 3,
     "app/login/page.tsx": 1,
     "components/AiAdmin.tsx": 1,
@@ -51,9 +45,6 @@
     "components/report/ReportIntake.tsx": 2
   },
   "unframed-table": {
-    "app/capacity/CapacityScreen.tsx": 1,
-    "app/capacity/SetupPanel.tsx": 1,
-    "app/capacity/SimulationPanel.tsx": 1,
     "components/AiChartForms.tsx": 1,
     "components/AiMarkdown.tsx": 1,
     "components/AttendanceTyping.tsx": 1,

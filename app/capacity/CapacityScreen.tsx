@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { Gauge, ListOrdered, Settings2, TriangleAlert } from "lucide-react";
 import { PageHead } from "@/components/ui";
-import { EmptyState, Field, Kpi, KpiStrip, Note, SectionCard, Tabs } from "@/components/primitives";
+import { EmptyState, Field, Input, Kpi, KpiStrip, Note, SectionCard, Tabs } from "@/components/primitives";
+import { TableFrame } from "@/components/DataTable";
 import { LOAD_TIGHT, loadTone, type CapItemIn, type CapLabourIn, type CapMachineIn, type LabourBasis } from "@/lib/domain/capacity";
 import type { DailyView } from "@/lib/server/capacity";
 import { readDaily } from "./actions";
@@ -87,14 +88,14 @@ function DailyPanel({ data }: { data: CapacityData }) {
       <SectionCard icon={ListOrdered} title="The day's mix" description="Each item's daily target (set on Setup). Change a figure and press Work it out.">
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Transformers' kVA" hint="The kVA the transformers' times are taken at — by default the kVA most open orders are">
-            <input type="text" className="w-24 px-2 py-1 text-sm" inputMode="decimal" value={kva} onChange={(e) => setKva(e.target.value)} aria-label="Transformers' kVA" />
+            <Input compact className="w-24" inputMode="decimal" value={kva} onChange={(e) => setKva(e.target.value)} aria-label="Transformers' kVA" />
           </Field>
           {lines.map((l) => (
             <fieldset key={l} className="flex flex-wrap items-end gap-2 min-w-0">
-              <legend className="text-[11px] font-bold text-muted uppercase tracking-wide">{lineName(l)}</legend>
+              <legend className="text-label font-bold text-muted uppercase tracking-wide">{lineName(l)}</legend>
               {mix.map((m, i) => m.line !== l ? null : (
                 <Field key={`${m.line}-${m.code}`} label={m.code}>
-                  <input type="text" className="w-16 px-2 py-1 text-sm" inputMode="decimal" value={typed[i]} aria-label={`${m.code} a day`}
+                  <Input compact className="w-16" inputMode="decimal" value={typed[i]} aria-label={`${m.code} a day`}
                     onChange={(e) => setTyped(typed.map((x, j) => (j === i ? e.target.value : x)))} />
                 </Field>
               ))}
@@ -115,10 +116,10 @@ function DailyPanel({ data }: { data: CapacityData }) {
       </SectionCard>
 
       <SectionCard icon={ListOrdered} title="What each item makes" description="Expected a day: its target held back by its busiest stage in this mix. Most alone: the most a day if the plant made only it.">
-        <div className="overflow-x-auto">
+        <TableFrame enlarge={false}>
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-left text-muted text-xs">
+              <tr className="text-left">
                 <th className="p-1.5">Item</th><th className="p-1.5 text-right">Target</th><th className="p-1.5 text-right">Expected</th><th className="p-1.5 text-right">Most alone</th><th className="p-1.5">Held by</th>
               </tr>
             </thead>
@@ -134,7 +135,7 @@ function DailyPanel({ data }: { data: CapacityData }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableFrame>
       </SectionCard>
       {(r.warnings.length > 0 || r.gaps.length > 0) && (
         <SectionCard icon={TriangleAlert} title="Notes" description="What the figures above stand on">
