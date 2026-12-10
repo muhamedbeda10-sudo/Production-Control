@@ -42,7 +42,7 @@ export const readDaily = action(readDailySchema, "signedIn", async ({ mix, kva }
   return getDailyView(p.mix, p.kva);
 }, "read the day's capacity");
 
-export const readSimulation = action(readSimulationSchema, "signedIn", async ({ sim }) => {
+export const readSimulation = action(readSimulationSchema, "signedIn", async (sim) => {
   await seesCapacity();
   return runSimulation(simInputOf(sim));
 }, "run the simulation");

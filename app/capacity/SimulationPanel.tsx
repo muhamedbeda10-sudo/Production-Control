@@ -92,7 +92,7 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
   function run() {
     start(async () => {
       try {
-        const r = await readSimulation({ sim: toInput(form) });
+        const r = await readSimulation(toInput(form));
         if (r.ok) { setSim(r.data); setSaved(null); setMsg(null); } else setMsg({ ok: false, text: r.error });
       } catch {
         setMsg({ ok: false, text: "Could not reach the server — try again." });
@@ -102,7 +102,7 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
   function open(s: ScenarioRow) {
     start(async () => {
       try {
-        const r = await readScenario({ id: s.id });
+        const r = await readScenario(s); // the row names it by its id
         if (r.ok) { setSim(r.data); setSaved(s); setMsg(null); } else setMsg({ ok: false, text: r.error });
       } catch {
         setMsg({ ok: false, text: "Could not reach the server — try again." });
@@ -115,7 +115,7 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
   }
   async function remove(s: ScenarioRow) {
     if (await confirm({ title: "Delete this simulation?", body: `"${s.name}" goes for good. No order or plan changes.`, confirmLabel: "Delete", danger: true }))
-      write.run(() => deleteScenario({ id: s.id }), null);
+      write.run(() => deleteScenario(s), null);
   }
 
   return (

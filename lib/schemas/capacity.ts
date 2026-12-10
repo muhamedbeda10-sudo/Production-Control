@@ -10,7 +10,8 @@ const field = formFirst(formText(1000));
 const fields = <K extends string>(...names: K[]) => Object.fromEntries(names.map((n) => [n, field])) as Record<K, typeof field>;
 
 export const readDailySchema = z.object({ mix: z.unknown(), kva: z.unknown() });
-export const readSimulationSchema = z.object({ sim: z.unknown() });
+/** The simulation's inputs as the form sends them (an object): judged by its reader (simInputOf). */
+export const readSimulationSchema = z.record(z.string(), z.unknown(), { error: "The simulation could not be read — try again." });
 export const saveScenarioSchema = z.object({ name: z.preprocess((v) => String(v ?? "").trim().slice(0, 120), z.string().min(1, { error: "Give the simulation a name." })), sim: z.unknown() });
 export const scenarioSchema = z.object({ id: id("Invalid simulation.") });
 

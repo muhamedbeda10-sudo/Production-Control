@@ -45,8 +45,8 @@ function Section({ title, count, note, children }: { title: string; count: numbe
 }
 
 type ColumnsFound = Extract<Awaited<ReturnType<typeof findPlanColumns>>, { ok: true }>["data"];
-/** A refusal's issues (and its layout flag) when it carries them. */
-const issuesOf = (r: { ok: false } & ({ detail: PlanIssues } | object)): Partial<PlanIssues> => ("detail" in r ? r.detail : {});
+/** A refusal, read for the issues (and the layout flag) it may carry as its detail (ADR 0035). */
+type MayCarry = { detail?: PlanIssues };
 /** A blank cell: a dash on screen, "none" to a screen reader. */
 const None = () => <><span aria-hidden>—</span><span className="sr-only">none</span></>;
 /** The columns the AI found in a file whose layout changed (#248): checked by the server, shown before they are used. */
@@ -240,7 +240,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
     reset();
     setMode(m);
     setPlan(p);
-    if (m === "order" && !monthsOf[p]) start(async () => { const f = await orderForm({ plan: p, mo: null }); if (f.ok) setMonths(f.data.months, p); });
+    if (m === "order" && !monthsOf[p]) start(async () => { const f = await orderForm({ plan: p }); if (f.ok) setMonths(f.data.months, p); });
   };
 
   function find(month?: string) {
@@ -261,7 +261,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
     start(async () => {
       const r = await check();
       if (r.ok) setReview(r.data);
-      else setError({ text: r.error, ...issuesOf(r) });
+      else setError({ text: r.error, ...(r as MayCarry).detail });
     });
   }
   /** The file was refused for its layout: the AI is asked which column holds each field. */
@@ -269,7 +269,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
     start(async () => {
       const r = await findPlanColumns(form());
       if (r.ok) { setAiCols(r.data); setError(null); }
-      else setError({ text: r.error, issues: issuesOf(r).issues, layout: true }); // the file is still refused: the AI may be asked again
+      else setError({ text: r.error, issues: (r as MayCarry).detail?.issues, layout: true }); // the file is still refused: the AI may be asked again
     });
   }
   function confirm() {
@@ -278,7 +278,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
     start(async () => {
       const r = mode === "file" ? await confirmPlanUpload(form({ at: String(review.at) })) : await confirmOrder({ typed: typed(), at: review.at });
       if (!r.ok) {
-        setError({ text: r.error, ...issuesOf(r) });
+        setError({ text: r.error, ...(r as MayCarry).detail });
         // the list moved under the review: show it against the list as it is now
         if (r.code === "stale") { const again = await check(); setReview(again.ok ? again.data : null); }
         return;
