@@ -17,6 +17,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ### Removed
 - Removed features' leftover code and texts; the daily report workbook reader and the old CLI scripts.
+- Repo clutter: the old VBA modules and workbook (`reference/`), the planner's Parts Map sheet CSVs (`planner/85_Production_Tracking_Sheet/`) and an unused logo.
 
 ## 2026-12-10 (`d3a7070`)
 
