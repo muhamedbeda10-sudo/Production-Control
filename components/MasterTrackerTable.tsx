@@ -13,7 +13,7 @@ import { Num, PageHead, Soi } from "@/components/ui";
 import { MARK_WORDS, MaterialBrick, MoMaterialButton } from "@/components/MoMaterialPopup";
 import { ENTRY_MATERIAL_STATES, combineMaterialStates, type EntryMaterialState } from "@/lib/domain/moMaterial";
 import { hasMaterialPart } from "@/lib/domain/moMaterial";
-import { LineSwitch } from "@/components/LineSwitch";
+import { LinePicker } from "@/components/LinePicker";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { MtrNote, UnplacedShotNote } from "@/components/MtrNote";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
@@ -440,7 +440,7 @@ export function MasterTrackerTable({
         exportHere={false}
         head={
           <>
-            <LineSwitch />
+            <LinePicker mode="route" />
             <PlanViewToggle value="monthly" />
             <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / KVA…" settle />
             {barTools}
