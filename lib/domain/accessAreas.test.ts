@@ -29,7 +29,7 @@ describe("the access areas of Users & Permissions", () => {
     const without = ACCESS_AREAS.filter((a) => a.id !== "tracker-lv");
     const other = unplacedArea(without)!;
     expect(other.see.map((i) => i.id)).toEqual([TRACKER_LV_TAB, "tracker.lv-closeout-col"]);
-    expect(other.edit.map((i) => i.id).sort()).toEqual(["lv.prep"]);
+    expect(other.edit.map((i) => i.id).sort()).toEqual(["lv.plans", "lv.prep", "mb.plans"].sort());
   });
 
   it("keeps each line's Plan Tracker in a card of its own", () => {
@@ -38,7 +38,7 @@ describe("the access areas of Users & Permissions", () => {
     expect(area("tracker-tr").edit.map((i) => i.id)).toEqual(expect.arrayContaining(["plans.import", "tracker.prep"]));
     expect(area("tracker-tr").edit.map((i) => i.id)).not.toContain("cut.edit");
     expect(area("tracker-lv").see.map((i) => i.id)).toEqual([TRACKER_LV_TAB, "tracker.lv-closeout-col"]);
-    expect(area("tracker-lv").edit.map((i) => i.id)).toEqual(["lv.prep"]);
+    expect(area("tracker-lv").edit.map((i) => i.id)).toEqual(["lv.prep", "lv.plans", "mb.plans"]);
     // the Floor's card is gone with the Floor pages (D213); Fabrication's key ticks the Machine plan
     expect(ACCESS_AREAS.some((a) => a.id === "floor")).toBe(false);
     expect(area("planning").edit.map((i) => i.id)).toContain("cut.edit");

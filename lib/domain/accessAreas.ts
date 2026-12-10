@@ -45,7 +45,7 @@ export const ACCESS_AREAS: AccessArea[] = [
     id: "tracker-lv",
     title: "Plan Tracker — LV Panels",
     see: [s(TRACKER_LV_TAB, "Sheet"), s(TRACKER_LV_CLOSEOUT_TAB, "Closed column")],
-    edit: [s("lv.prep", "Drawing & nesting — mark")],
+    edit: [s("lv.prep", "Drawing & nesting — mark"), s("lv.plans", "Plan orders — LV panels"), s("mb.plans", "Plan orders — meter boxes")],
   },
   {
     id: "logs",

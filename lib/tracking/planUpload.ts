@@ -8,7 +8,7 @@ import { markItems, markRules } from "./planMarks";
 // stage rows (calc) like every other order.
 
 type Grid = Cell[][];
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** The engine's month order, newest first. */
 const monthsSort = ENG.monthsSort;
 const TX = ENG.PLAN.TX;
@@ -22,13 +22,13 @@ const HEAD: [number, RegExp][] = [[5, /^mo$/i], [6, /^bom/i], [12, /^qty$/i], [1
 const OSP_CELLS = { core: 21, tank: 31 } as const;
 
 /** The file's orders as plan rows. */
-export interface TxPlanFile { month: string; lines: Cell[][]; issues: string[]; /** one typed order, not the whole month */ partial?: true }
+export interface TxPlanFile { line: "TX"; month: string; lines: Cell[][]; issues: string[]; /** one typed order, not the whole month */ partial?: true }
 
-const clean = (v: unknown): Cell => (typeof v === "string" ? v.replace(/ /g, " ").trim() : typeof v === "number" ? v : v === null || v === undefined ? "" : String(v));
-const normMo = (v: unknown) => String(v ?? "").replace(/ /g, " ").trim().toUpperCase();
+export const clean = (v: unknown): Cell => (typeof v === "string" ? v.replace(/ /g, " ").trim() : typeof v === "number" ? v : v === null || v === undefined ? "" : String(v));
+export const normMo = (v: unknown) => String(v ?? "").replace(/ /g, " ").trim().toUpperCase();
 const moOf = (r: readonly Cell[]) => normMo(r[TX.mo]);
 /** A typed MO: the short form the screens show ("45280", "45406-001") gets the plan's "PF01/MO/" back. */
-const typedMo = (v: unknown) => { const m = normMo(v); return /^\d[\d-]*$/.test(m) ? `PF01/MO/${m}` : m; };
+export const typedMo = (v: unknown, prefix = "PF01") => { const m = normMo(v); return /^\d[\d-]*$/.test(m) ? `${prefix}/MO/${m}` : m; };
 const isOsp = (v: Cell) => v !== "" && v !== "-";
 
 /** "12-2026" (the sheet's name) or "12-2026 Rev_2.0.xlsx" (the file's) → "Dec-2026". */
@@ -45,7 +45,7 @@ export function readTxPlanSheet(grid: readonly (readonly unknown[])[], sheetName
   if (!month) issues.push(`the sheet "${sheetName}" names no month (MM-YYYY)`);
   const head = (grid[0] ?? []).map((v) => String(clean(v)));
   const off = HEAD.filter(([c, re]) => !re.test(head[c] ?? ""));
-  if (off.length) return { month, lines: [], issues: [...issues, `not the TX monthly plan layout: column ${off.map(([c]) => String.fromCharCode(65 + c)).join(", ")} should read ${off.map(([, re]) => re.source.replace(/[\^$]/g, "").replace(/\/i$/, "")).join(", ")}`] };
+  if (off.length) return { line: "TX", month, lines: [], issues: [...issues, `not the TX monthly plan layout: column ${off.map(([c]) => String.fromCharCode(65 + c)).join(", ")} should read ${off.map(([, re]) => re.source.replace(/[\^$]/g, "").replace(/\/i$/, "")).join(", ")}`] };
   const lines: Cell[][] = [];
   const seen = new Map<string, number>();
   for (let i = 2; i < grid.length; i++) {
@@ -65,7 +65,7 @@ export function readTxPlanSheet(grid: readonly (readonly unknown[])[], sheetName
     lines.push(c);
   }
   if (!lines.length) issues.push("no orders from row 3 on");
-  return { month, lines, issues };
+  return { line: "TX", month, lines, issues };
 }
 
 /** What the file changes on an order already in the list: its quantity, and with it the remark that explains it. */
@@ -74,6 +74,8 @@ const FIELDS: [string, number][] = [["Quantity", TX.qty], ["Remarks", REMARKS]];
 const KEPT: [string, number][] = [["BoM", TX.bom], ["FG", 6]];
 
 export interface PlanChange { mo: string; at: number; set: { field: string; was: Cell; now: Cell; col: number }[]; kept: { field: string; was: Cell; now: Cell }[] }
+/** What a plan file changes in its plan list (any line). */
+export type PlanDiff = TxPlanDiff;
 export interface TxPlanDiff {
   month: string;
   /** New orders, as plan rows ready to add (key, marks). */
@@ -90,8 +92,8 @@ export interface TxPlanDiff {
   calc: Cell[][];
 }
 
-const sameCell = (a: Cell, b: Cell) => String(a ?? "").trim() === String(b ?? "").trim();
-const rowKey = (mo: string, month: Cell) => `${mo}|${String(month ?? "").trim()}`;
+export const sameCell = (a: Cell, b: Cell) => String(a ?? "").trim() === String(b ?? "").trim();
+export const rowKey = (mo: string, month: Cell) => `${mo}|${String(month ?? "").trim()}`;
 const keyNo = (k: Cell) => Number(/^TX-(\d+)$/.exec(String(k ?? ""))?.[1] ?? 0);
 
 /** The file against the list: new orders (marked, keyed, with their stage rows), changed figures, orders not in the
@@ -220,7 +222,7 @@ export function typedOrderFile(typed: TypedOrder, inList: TypedOrder | null = nu
     if (on) c.fill("OSP", OSP_CELLS[k], OSP_CELLS[k] + 5);
   }
   c[COLS.fins[1]] = "-";
-  return { month: o.month, lines: issues.length ? [] : [c], issues, partial: true };
+  return { line: "TX", month: o.month, lines: issues.length ? [] : [c], issues, partial: true };
 }
 
 /** An order of the list, for the edit form. */

@@ -4,7 +4,7 @@ import { WeeklyPlanTrackerTable } from "@/components/WeeklyPlanTrackerTable";
 import { PrintHeader } from "@/components/PrintHeader";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
-import { linePermKey } from "@/lib/domain/permissions";
+import { linePermKey, planPermKey } from "@/lib/domain/permissions";
 import { LineSwitch } from "@/components/LineSwitch";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { PageHead } from "@/components/ui";
@@ -31,16 +31,18 @@ export const dynamic = "force-dynamic";
 
 /** The sheet bar's tools (Beda 09-12 15:33: the old screens, with the new ideas added): "Read papers" — production
  *  and attendance read by the AI, checked, then recorded into the tracking engine's inputs, the one count every number
- *  here comes from — for whom records papers; "Plan orders" (D219, D220) — the TX monthly plan file or one order by
- *  hand, reviewed then confirmed into the plan list — for whom imports the transformer plan. The report's Excel file is on the Dashboard only (Beda 09-12 17:23). */
+ *  here comes from — for whom records papers; "Plan orders" (D219, D220, #243) — a monthly plan file (TX; LV panels; meter boxes) or one
+ *  order by hand, reviewed then confirmed into the plan list — for whom imports that plan. The report's Excel file is on the Dashboard only (Beda 09-12 17:23). */
 function barToolsFor(user: User | null, line: "TR" | "LV") {
   if (!user) return null;
-  const record = hasPerm(user, INTAKE_PERM), ai = aiImportsOn() && !!apiKeyOf(), plan = line === "TR" && hasPerm(user, linePermKey("TR", "import")); // LV / MB plan files: not yet (D219)
-  if (!record && !plan) return null;
+  const record = hasPerm(user, INTAKE_PERM), ai = aiImportsOn() && !!apiKeyOf();
+  // the plans this line's tracker brings in: the transformers'; the LV panels' and the meter boxes' (#243)
+  const plans = (line === "TR" ? (["TX"] as const) : (["LV", "MB"] as const)).filter((k) => hasPerm(user, planPermKey(k)));
+  if (!record && !plans.length) return null;
   return (
     <>
       {record && <ReportIntake enabled={ai} offReason={!aiImportsOn() ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} />}
-      {plan && <PlanUpload />}
+      {plans.length > 0 && <PlanUpload plans={plans} />}
     </>
   );
 }
