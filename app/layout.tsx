@@ -46,11 +46,11 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: [
-    // = the top bar's surface (--surface), one per theme
-    { media: "(prefers-color-scheme: dark)", color: "#1a1f26" },
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-  ],
+  // an iPhone's notch and home bar: the page runs under them, and the bars
+  // keep clear with env(safe-area-inset-*)
+  viewportFit: "cover",
+  // no themeColor: the theme script (components/themeInit.ts) owns that meta,
+  // so the bar follows the app's light / dark choice and not only the device's
 };
 
 export default async function RootLayout({

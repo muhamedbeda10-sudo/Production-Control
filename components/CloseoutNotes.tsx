@@ -28,7 +28,7 @@ function NoteField({ value, onChange, onSubmit, onCancel, disabled, placeholder,
         disabled={disabled}
         onChange={(ev) => onChange(ev.target.value)}
         onKeyDown={(ev) => {
-          if (ev.key === "Enter") { ev.preventDefault(); onSubmit(); }
+          if (ev.key === "Enter" && !ev.nativeEvent.isComposing) { ev.preventDefault(); onSubmit(); }
           else if (ev.key === "Escape") { ev.preventDefault(); onCancel(); }
         }}
         placeholder={placeholder}
@@ -138,7 +138,7 @@ function Note({ n, canEdit }: { n: CloseoutNoteView; canEdit: boolean }) {
       {canEdit && !edit.editing && (
         <button
           type="button"
-          className="btn btn-sm btn-ghost text-bad-fg shrink-0 opacity-40 group-hover:opacity-100 no-print"
+          className="btn btn-sm btn-danger shrink-0 opacity-40 group-hover:opacity-100 no-print"
           title="Delete this note"
           aria-label="Delete this note"
           disabled={del.pending}
