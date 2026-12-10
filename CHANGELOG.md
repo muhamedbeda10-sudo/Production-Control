@@ -4,6 +4,18 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Changed
+- Three lines instead of two: TR, LV (USS + PSS) and MB (ADR 0026); the rule and the glossary say so, the screens follow in their own issue.
+- Decisions are ADRs (`docs/adr/`), plans and work are GitHub Issues, terms are in `GLOSSARY.md`; the decision log and handoff files are gone (ADR 0001).
+
+### Removed
+- Repo clutter: the old VBA modules and workbook (`reference/`), the planner's Parts Map sheet CSVs (`planner/85_Production_Tracking_Sheet/`) and an unused logo.
+- The old typed-recording code nothing calls any more (the close-out bridge, the chain guards, the fill-order spread, the old tracker loaders; #239).
+- The local run (`start-local.bat`, `stop-local.bat`, `docker-compose.yml`) and the planner's PC launchers: the app and the planner run on the server only (#239).
+- The planner's legacy scheduler (`sched_mode = legacy`, #239).
+
+## 2026-12-10 (`f4e3178`; planner hotfix `4d1ae2c`)
+
 ### Added
 - The numbers engine is typed app code: screens, the assistant and the Excel report read its result by name, held by the number, screen and Excel locks (H5 S2-S7, ADR 0003).
 - Trace explains each figure from the engine and lists each TX shot-blast paper on its order.
@@ -13,14 +25,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ### Changed
 - Closing, Capacity, Material and Machine plan read the engine.
 - The Orders page imports the weekly delivery plan only.
-- Decisions are ADRs (`docs/adr/`), plans and work are GitHub Issues, terms are in `GLOSSARY.md`; the decision log and handoff files are gone (ADR 0001).
 
 ### Removed
 - Removed features' leftover code and texts; the daily report workbook reader and the old CLI scripts.
-- Repo clutter: the old VBA modules and workbook (`reference/`), the planner's Parts Map sheet CSVs (`planner/85_Production_Tracking_Sheet/`) and an unused logo.
-- The old typed-recording code nothing calls any more (the close-out bridge, the chain guards, the fill-order spread, the old tracker loaders; #239).
-- The local run (`start-local.bat`, `stop-local.bat`, `docker-compose.yml`) and the planner's PC launchers: the app and the planner run on the server only (#239).
-- The planner's legacy scheduler (`sched_mode = legacy`, #239).
+
+### Fixed
+- Planner: the nesting pool workers get the parent's nesting switches, so the planner image builds again (`4d1ae2c`, #231 / #233; live once Coolify redeploys `atc-planner`).
 
 ## 2026-12-10 (`d3a7070`)
 
