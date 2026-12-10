@@ -87,4 +87,3 @@ export interface Placed {
   rt?: number; rtWhy?: string; rtMO?: string[]; rows?: number[];
 }
 
-export type { Cell, Grid, Row };

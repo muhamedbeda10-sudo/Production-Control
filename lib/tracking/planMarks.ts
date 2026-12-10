@@ -16,7 +16,7 @@ const TX_ITEMS = [
 ] as const;
 type TxItem = (typeof TX_ITEMS)[number][0];
 const COMPONENTS = TX_ITEMS.slice(0, 6);
-const { bom: BOM, mo: MO } = ENG.PLAN.TX as unknown as { bom: number; mo: number };
+const { bom: BOM, mo: MO } = ENG.PLAN.TX;
 const TYPE = 11;
 
 const ALL_SIX = COMPONENTS.map(([name]) => name);

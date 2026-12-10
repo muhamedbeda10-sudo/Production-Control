@@ -31,14 +31,13 @@ export function eq(a: unknown, b: unknown): boolean {
 }
 export const floor = (x: number): number => Math.floor(x + 1e-9);
 export const ceil = (x: number): number => Math.ceil(x - 1e-9);
-export const roundHalf = (x: number): number => (x < 0 ? -Math.round(-x + 1e-9) : Math.round(x + 1e-9));
+const roundHalf = (x: number): number => (x < 0 ? -Math.round(-x + 1e-9) : Math.round(x + 1e-9));
 /** A whole number with thousands separators ('1,234'). */
 export function fmtInt(x: unknown): string {
   const n = roundHalf(N(x)), s = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return (n < 0 ? "-" : "") + s;
 }
 /** A fraction as a whole percent ('42%'). */
-export const fmtPct = (x: unknown): string => roundHalf(N(x) * 100) + "%";
 
 /** Sort order of values: numbers, then text (case-insensitive), then true / false; blanks last. */
 function compareValues(a: unknown, b: unknown): number {

@@ -2,7 +2,7 @@
 // never reach: MO / BoM pins, Parts #, typos, '-' and 'OSP' cells, dropped plan rows, moved dates and shifts. The
 // refactored engine must give exactly what the frozen reference gives on every one of them (scripts/tracking-engine-fuzz.ts
 // runs many, lib/tracking/engineFuzz.test.ts a few on every test run).
-import type { Cell, TrackInputs } from "./engine";
+import { ENG, type Cell, type TrackInputs } from "./engine";
 import { DROPPED_KEYS } from "./numberLock";
 
 /** A small deterministic random source (mulberry32). */
@@ -25,10 +25,10 @@ export function shake(base: TrackInputs, seed: number): { inp: TrackInputs; runs
   const pick = <T>(a: readonly T[]): T => a[Math.floor(r() * a.length)];
   const days = [...new Set(inp.log.map((x) => x[0]).filter((d): d is number => typeof d === "number" && d > 0))].sort((a, b) => a - b);
   const plans = (["TX", "MB", "LV"] as const).flatMap((t) => inp.plans[t].slice(3).map((row) => ({ t, row })));
-  const MO_COL = { TX: 7, MB: 5, LV: 5 }, FG_COL = { TX: 6, MB: 4, LV: 4 };
-  const mos = plans.map((p) => p.row[MO_COL[p.t]]).filter((v) => typeof v === "string" && v !== "");
-  const txBoms = inp.plans.TX.slice(3).map((row) => row[8]).filter((v) => typeof v === "string" && v !== "");
-  const fgs = plans.map((p) => p.row[FG_COL[p.t]]).filter((v) => v !== "" && v !== undefined);
+  const P = ENG.PLAN;
+  const mos = plans.map((p) => p.row[P[p.t].mo]).filter((v) => typeof v === "string" && v !== "");
+  const txBoms = inp.plans.TX.slice(3).map((row) => row[P.TX.bom]).filter((v) => typeof v === "string" && v !== "");
+  const fgs = plans.map((p) => p.row[P[p.t].fg]).filter((v) => v !== "" && v !== undefined);
   const set = (row: Cell[], i: number, v: Cell) => { while (row.length <= i) row.push(""); row[i] = v; };
 
   // the Log: the body of every case
@@ -58,9 +58,9 @@ export function shake(base: TrackInputs, seed: number): { inp: TrackInputs; runs
     for (let i = 3; i < rows.length; i++) {
       const row = rows[i], x = r();
       if (x < 0.05 && row.length > 25) set(row, 20 + Math.floor(r() * 30), pick(["-", "OSP", 0, 5, ""]));
-      else if (x < 0.08) set(row, t === "TX" ? 14 : 8, Math.round(r() * 60));
+      else if (x < 0.08) set(row, P[t].qty, Math.round(r() * 60));
       else if (x < 0.09) rows[i] = row.map(() => "");
-      else if (x < 0.1) set(row, t === "TX" ? 55 : t === "MB" ? 51 : 21, "");
+      else if (x < 0.1) set(row, P[t].key, "");
       else if (x < 0.11 && t !== "TX") set(row, 1, pick(["WEEK 2", "Nov-2026", "", "Jan-2027"]));
     }
   }

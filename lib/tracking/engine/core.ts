@@ -28,7 +28,6 @@ function weekNo(b: Cell): number { if (blank(b)) return 99; const v = Number(str
 
 // ---------- main ----------
 type LogRow = Row & { press?: boolean };
-/** Per FG + component: what was cut (c, cb) and what the bending papers show (b, bb), for Paper gaps. */
 /** Sums per key (lower case) of one cut of the timeline. */
 type Sums = Record<string, number>;
 /** The cuts: a = all, b = before the report day, m = before its month, o = on it, d = on its day shift. */
@@ -55,7 +54,6 @@ export interface PlanLinks { grid: string[][]; mo: string[][] }
 interface MonthScope { keys: Record<string, 1>; label: string }
 /** Rows of a report block (first cell = row tag); seps: the columns a block draws a line after. */
 type Rows = Grid & { seps?: number[] };
-/** Machine Logs: one machine x line x FG x MO x part # group of the report day, pieces per shift. */
 /** One product line's figures on the Dashboard (the plan as it stands, made on the report day). */
 export interface LineFigures {
   none: boolean; req: number; dn: number; st: number; op: number; sup: number; supA: number; ach?: number; left: number; // ach: missing on days stored before D115
@@ -71,8 +69,8 @@ export interface DashRaw extends PlanView {
   pcs: Record<string, number>; pcsSh: Record<string, [number, number]>; wSteps: number; mtrQ: number; mtrN: number;
   att: { TR: [number, number]; LV: [number, number] }; tgt: (number | '')[]; byMon: Record<string, PlanView>;
 }
-/** Paper gaps of the report day: what the Dashboard line and the gaps popup read. */
 interface AttSlot { p: number; cp: number; real: number; from: string }
+/** Paper gaps of the report day: what the Dashboard line and the gaps popup read. */
 export interface GapsRaw {
   expected: number; toClose: number; noPaper: { dept: string; line: string; shift: string }[];
   attNoProd: { dept: string; shift: string; present: number; noPaper?: boolean }[]; prodNoAtt: { dept: string; shift: string; from: string }[];
@@ -86,6 +84,7 @@ export interface DashMonth { label: string; n: number; of?: string; from?: numbe
 export interface Dash { top: string; blocks: DashBlock[]; raw: DashRaw }
 /** One recorded day's Dashboard numbers (the month view and the day chain read them). */
 export interface DayRaw { rd: number; raw: DashRaw }
+/** Machine Logs: one machine x line x FG x MO x part # group of the report day, pieces per shift. */
 interface McRow { line: Cell; fg: string; ref: string; part: Cell; pl: string; q: number[]; note: string[] }
 /** Weekly plan vs supplied: one project + component + BoM of the weekly sheet in force, and what the MTR filled. */
 interface WeekSlot { soi: string; g: string; mo: string[]; bom: string[]; q: number; later: number; got: number; days: number[]; bal: string[] }
@@ -96,6 +95,7 @@ interface WeekComp { due: number | null; bal: boolean; balDue: number | null; da
 interface WeekMO { comp: Record<string, WeekComp>; lastDay: number | null; mo: Cell; soi: Cell; bom: Cell; lastQty: number }
 /** An MO of the weekly sheet in force that the monthly plan lacks. */
 interface WeekMissing { mo: Cell; soi: Cell; bom: Cell; last: number | null; lastQty: Cell }
+/** Per FG + component: what was cut (c, cb) and what the bending papers show (b, bb), for Paper gaps. */
 interface CutBent { c: [number, number][]; b: [number, number][]; cb: Bucket[]; bb: Bucket[] }
 /** One part-level bucket worked on the report day: its pieces, whole units and loose pieces. */
 interface PartsProgress {
