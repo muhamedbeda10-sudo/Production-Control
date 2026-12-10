@@ -1,5 +1,5 @@
 // The tracking engine, as the app uses it: plan rows, records, attendance and MTR in (TrackInputs), every number the
-// screens show out (TrackOutput). Rules change here, with their decision row; the number lock (numberLock.ts) proves a
+// screens show out (TrackOutput). Rules change here, with their ADR (docs/adr/); the number lock (numberLock.ts) proves a
 // refactor changes no number.
 import { VER, computeAll, logDays } from "./core";
 export { traceFiguresOf, type TraceFigure } from "./core";

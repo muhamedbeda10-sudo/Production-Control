@@ -3,7 +3,7 @@
 # Day capacity 90 issued sheets (DAY_SHEETS), no per-assembly units limit, no TN+TC pairing, no week horizon, no CB
 # own days. Do not edit: new behaviour goes into scheduler.py behind sched_params settings.
 
-# Multi-objective cutting scheduler (Beda 02-12 11:35 + 11:54 approval; decision row in 01_Decisions_Log.csv).
+# Multi-objective cutting scheduler (Beda 02-12 11:35 + 11:54 approval; see ADR 0012 in docs/adr/).
 # The planner decides by itself which complete sets are cut on which day, scoring every candidate plan on:
 #   delivery  - cut due date = Plan Tracker FAB need date - 1 day; lateness in working days (L + 0.1 L^2 per assembly
 #               unit, so the most overdue go first)

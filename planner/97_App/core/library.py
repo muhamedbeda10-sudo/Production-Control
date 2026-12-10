@@ -17,7 +17,6 @@ TABLES = [
     ('fin_capacity', 'Fin machine capacity', 'Machines', '02_Machines/fin_capacity.csv', 'band_id'),
     ('products', 'Products', 'General', '03_Products/products.csv', 'product_id'),
     ('assy_codes', 'Assembly codes', 'General', '04_Codes/tx_assembly_codes.csv', 'assy_code'),
-    ('decisions', 'Decisions log', 'General', '01_Decisions_Log.csv', 'decision_id'),
     ('sources', 'Data sources log', 'General', '80_Data_Log/data_sources_log.csv', 'source_id'),
 ]
 

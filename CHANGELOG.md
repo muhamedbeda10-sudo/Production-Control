@@ -1,0 +1,35 @@
+# Changelog
+
+What reached production (`master`), newest first. Each merge of `dev` into `master` moves the **Unreleased** items into a dated section with its commit; the PRs, issues and ADRs say more. Older history: `git log`.
+
+## Unreleased (on `dev`)
+
+### Added
+- The numbers engine is typed app code: screens, the assistant and the Excel report read its result by name, held by the number, screen and Excel locks (H5 S2-S7, ADR 0003).
+- Trace explains each figure from the engine and lists each TX shot-blast paper on its order.
+- Paper rights, sign-in throttling, session limits; new accounts start with no screens (ADR 0009).
+- The LV weekly view; screens readable by keyboard and screen reader (axe: 0 issues on the 22 main screens, light and dark).
+
+### Changed
+- Closing, Capacity, Material and Machine plan read the engine.
+- The Orders page imports the weekly delivery plan only.
+- Decisions are ADRs (`docs/adr/`), plans and work are GitHub Issues, terms are in `GLOSSARY.md`; the decision log and handoff files are gone (ADR 0001).
+
+### Removed
+- Removed features' leftover code and texts; the daily report workbook reader and the old CLI scripts.
+
+## 2026-12-10 (`d3a7070`)
+
+### Added
+- The Log page: every recorded row and paper, with fix, void and put back (ADR 0007).
+- The hourly MTR sync from the MTR sheet (ADR 0008).
+- The engine as typed app code under a number lock (H5 S0-S1).
+
+## 2026-12-10 (`3c1df58`)
+
+### Changed
+- Achievement counts every making stage (ADR 0017).
+- Every filter is the one shared dropdown.
+
+### Removed
+- The sheet-style `/report/<view>` pages; old addresses open the Dashboard.

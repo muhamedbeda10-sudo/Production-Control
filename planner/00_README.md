@@ -17,7 +17,7 @@ LIBRARY  ->  TRIAL PLAN  ->  WORKSHOP TEST  ->  BEDA'S CORRECTIONS  ->  UPDATE L
 1. Every plan is built from this library and these rules only. Nothing is typed into a plan by hand. (D190: in the Manual plan method Beda chooses the days of the units; the engine still checks every rule and builds the plan from the library.)
 2. Beda tests the plan in the workshop and comes back with corrections.
 3. Each correction becomes a change in the library: the data, a rule, or both.
-4. Every change is logged in `01_Decisions_Log.csv`.
+4. A change that sets a lasting rule gets an ADR in the repo's `docs/adr/`; the work itself is a GitHub issue.
 5. Every new file Beda sends (daily reports, plans, drawings, trackers) is examined and used to add to or correct the library. Each one is logged in `80_Data_Log/data_sources_log.csv`.
 
 ---
@@ -116,7 +116,6 @@ Nesting and pull-ahead (Beda 2026-12-01/02, D032-D048):
 | Folder / file | What it holds | Key |
 |---|---|---|
 | `00_README.md` | This file: concept, rules, cycle, conventions | - |
-| `01_Decisions_Log.csv` | Every decision Beda made, with its date | decision_id |
 | `02_Machines/machines.csv` | Machines, type, products, hours, rates and their source | machine_id |
 | `02_Machines/sheet_cut_times.csv` | Bodor speed and minutes per sheet by thickness | thk_mm |
 | `02_Machines/fin_capacity.csv` | Fin machine units/day by kVA band (D030) | band_id |
@@ -149,7 +148,7 @@ Future sections follow the same pattern: `20_LV_Library/`, `30_MeterBox_Library/
 ## 4. Conventions (database-ready)
 
 - CSV, UTF-8, fixed columns, one header row, no merged cells. Excel files are only a view of the CSVs.
-- **Database only (D070, updates D066, Beda 02-12 14:01):** `97_App/data/atc.db` is the ONLY store of the library tables (tx_models, tx_cut_parts, tx_assemblies, tx_sheet_standards, tx_materials_erp, tx_shared_components, tx_fin_coils, tx_gaps, machines, sheet_cut_times, fin_capacity, products, tx_assembly_codes, 01_Decisions_Log, data_sources_log). Write only through the database: the app, or `97_App/tools/db_write.py` (upsert / insert / delete / batch / replace, each with `--actor` and `--note` incl. the decision id; audit_log keeps before/after). Those CSVs are generated, **read-only** exports the build keeps reading; never edit them. A whole-table generator (lib.py) writes its output to a work file and runs `db_write.py replace`. Backup before a batch of writes: `db_write.py backup --topic <topic>`. Decision and data-source rows: `db_write.py insert decisions|sources`.
+- **Database only (ADR 0010):** `97_App/data/atc.db` is the ONLY store of the library tables (tx_models, tx_cut_parts, tx_assemblies, tx_sheet_standards, tx_materials_erp, tx_shared_components, tx_fin_coils, tx_gaps, machines, sheet_cut_times, fin_capacity, products, tx_assembly_codes, data_sources_log). Write only through the database: the app, or `97_App/tools/db_write.py` (upsert / insert / delete / batch / replace, each with `--actor` and `--note` incl. the issue or ADR; audit_log keeps before/after). Those CSVs are generated, **read-only** exports the build keeps reading; never edit them. A whole-table generator (lib.py) writes its output to a work file and runs `db_write.py replace`. Backup before a batch of writes: `db_write.py backup --topic <topic>`. Data-source rows: `db_write.py insert sources`.
 - **IDs**
   - model_id = BOM ref (`12006E18M15`).
   - design_code = drawing code (`024-00003D11`).
