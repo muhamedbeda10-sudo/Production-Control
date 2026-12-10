@@ -118,7 +118,7 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 | DEBT-14 | Medium | Two attendance stores | Fixed | The engine is the only path. `DeptAttendance` / `saveDeptAttendance` are gone. |
 | DEBT-15 | Low | Repeated helpers | Fixed | One cell-to-number helper and one Excel epoch (`01f165d`). |
 | DEBT-16 | Medium | Oversized components | Partly | The trackers shrank (TR 1560 → 1027, LV 877 → 696 lines). There is no shared `TrackerSheet` split, and CloseoutClient, AiChat and aiChart are unchanged. |
-| DEBT-17 | Medium | Three spreadsheet libs; exceljs advisories | Partly | exceljs's unzipper and uuid are moved by overrides, archiver's glob is 15, and zod is 4. exceljs is kept (3 libraries remain), and 4 advisories wait for Prisma 7. |
+| DEBT-17 | Medium | Three spreadsheet libs; exceljs advisories | Fixed | `xlsx` (SheetJS from its CDN) is removed (#240): ExcelJS reads the uploads (`lib/server/workbook.ts`, from a buffer through JSZip, never unzipper) and writes the exports; jszip stays for the report template. `npm ci` needs no CDN. exceljs's unzipper and uuid are moved by overrides, archiver's glob is 15, and zod is 4; 4 advisories wait for Prisma 7. |
 | DEBT-18 | Low | Stale `allowScripts` | Fixed | `prisma@6.19.3`. |
 | DEBT-19 | Low | Vercel-era build leftovers | Fixed | migrate-on-build is deleted. |
 | DEBT-20 | Low | Duplicated Windows launchers | Fixed | Only `start-local.bat` / `stop-local.bat` remain. |

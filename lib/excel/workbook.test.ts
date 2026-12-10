@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import ExcelJS from "exceljs";
-import * as XLSX from "xlsx";
+import JSZip from "jszip";
 import { argb, BAND_FILL, MARK_COLORS, SHEET_THEMES, type SheetStyleInput } from "@/lib/domain/sheetStyle";
 import { workbookBytes, type WorkbookResult, type WorkbookSheet } from "./workbook";
 
@@ -22,6 +22,10 @@ async function written(write: Write, sheets: readonly WorkbookSheet[], style?: S
   await wb.xlsx.load(Buffer.from(r.data) as unknown as ExcelJS.Buffer);
   return { ...r, wb };
 }
+
+/** The rows the file repeats on each printed page, as its workbook.xml names them. */
+const printTitles = async (data: Uint8Array) =>
+  (await (await JSZip.loadAsync(data)).file("xl/workbook.xml")!.async("string")).match(/<definedName name="_xlnm\.Print_Titles"[^>]*>([^<]*)</)?.[1];
 
 const rulesOf = (ws: ExcelJS.Worksheet) => (ws as unknown as { conditionalFormattings: { ref: string; rules: Rule[] }[] }).conditionalFormattings;
 
@@ -73,10 +77,8 @@ describe.each([
     expect(cf.map((c) => [c.ref, c.rules[0].type])).toEqual([["A5:D6", "expression"], ["C5:C6", "colorScale"], ["B5:B6", "dataBar"]]);
     expect(cf[0].rules[0].formulae).toEqual(["AND(ISNUMBER($B5),$B5>100)"]);
     expect(cf[0].rules[0].style?.fill?.fgColor?.argb).toBe(argb(MARK_COLORS.red.fill));
-    // the reader the app prints with sees the title, the table's own row repeated on each page
-    const book = XLSX.read(data, { type: "array" });
-    expect(XLSX.utils.sheet_to_json(book.Sheets["3 mm"], { header: 1 }).slice(0, 4)).toEqual([["HR nested"], ["October"], [], ["MO", "Qty", "Rate", "Note"]]);
-    expect(book.Workbook?.Names?.find((d) => d.Name === "_xlnm.Print_Titles")?.Ref).toMatch(/\$4:\$4$/);
+    // the table's own row repeated on each printed page
+    expect(await printTitles(data)).toMatch(/\$4:\$4$/);
   });
 
   it("names the sheets as Excel takes them, and writes an empty file a sheet", async () => {
@@ -136,7 +138,7 @@ describe.each([
     // the last row is the Total row, whatever its label reads
     expect(ws.getCell("C8").fill).toMatchObject({ fgColor: { argb: argb(SHEET_THEMES.green.light) } });
     expect(ws.getCell("A8").font).toMatchObject({ bold: true });
-    expect(XLSX.read(data, { type: "array" }).Workbook?.Names?.find((d) => d.Name === "_xlnm.Print_Titles")?.Ref).toMatch(/\$3:\$4$/);
+    expect(await printTitles(data)).toMatch(/\$3:\$4$/);
   });
 
   it("draws a band over the columns the sheet keeps, and none where the sheet has no band", async () => {
