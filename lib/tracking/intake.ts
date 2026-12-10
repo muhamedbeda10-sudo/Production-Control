@@ -315,7 +315,7 @@ function whenIssues(date: string, shift: string, now: FactoryNow, block: string[
   else if (date > now.today) block.push("date in the future");
   else if ((shift === "Day" || shift === "Night") && !shiftStarted(date, shift, now)) block.push(`the ${shift} shift of ${date} has not started yet (${SHIFT_START[shift]})`);
   if (!SHIFT_NAMES.includes(shift as ShiftName)) block.push("no shift");
-  if (moved) warn.push(`day set to ${date}: the ${shift} shift of the day after had not started yet, check the paper's date`);
+  if (moved) warn.push(`taken as ${date}: the next day's ${shift} shift had not begun, check the paper's date`);
 }
 
 /** What stops a production row being recorded (`block`) and what only needs a look (`warn`). */

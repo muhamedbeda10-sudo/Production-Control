@@ -65,6 +65,8 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     expect((await db.trackMeta.findUniqueOrThrow({ where: { id: 1 } })).importedAt.getTime()).toBeGreaterThan(was);
     const rec = await db.trackRecording.findFirstOrThrow();
     expect((rec.files as { sha256: string }[]).map((f) => f.sha256[0])).toEqual(["a", "b"]);
+    // putting the replaced row back on the Log would count the shift twice: refused while the paper's row is live
+    expect(await T.reviewLogChange({ kind: "restore", ids: [att[0].id] })).toEqual({ error: expect.stringMatching(/is recorded again since: void that row first/) });
   });
 
   it("a row ticked 'record anyway' is counted again, the others of the paper are not let through with it", async () => {

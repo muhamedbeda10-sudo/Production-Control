@@ -120,7 +120,7 @@ describe("LOG-4: a night paper read the next morning is last night's", () => {
     }, v, 0, { dayISO: "2026-12-10", shift: "", now: morning });
     expect(got.log.map((r) => [r.date, r.shift, !!r.moved])).toEqual([["2026-12-09", "Night", true], ["2026-12-10", "Day", false]]);
     expect(got.att[0]).toMatchObject({ date: "2026-12-09", moved: true });
-    expect(logIssues(got.log[0], v, morning).warn[0]).toMatch(/^day set to 2026-12-09: the Night shift of the day after had not started yet/);
+    expect(logIssues(got.log[0], v, morning).warn[0]).toMatch(/^taken as 2026-12-09: the next day's Night shift had not begun/);
     expect(logIssues(got.log[0], v, morning).block).toEqual([]);
   });
 });

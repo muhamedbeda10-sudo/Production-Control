@@ -131,7 +131,7 @@ function AttendanceModes({ day, sec, rec, now }: { day: string; sec?: string; re
   );
   const typeTab = (s: ShiftName) => {
     const d = shiftDay(day, s, now);
-    return tab(d === day ? `Type ${s} shift` : `Type last ${s.toLowerCase()} (${d.slice(8, 10)}-${d.slice(5, 7)})`, d, s.toLowerCase(), rec === s);
+    return tab(d === day ? `Type ${s} shift` : `Type last ${s.toLowerCase()} (${d.slice(8, 10)}-${d.slice(5, 7)})`, d, s.toLowerCase(), rec === s && d === day);
   };
   return (
     <div className="flex flex-wrap items-center gap-2 no-print">
