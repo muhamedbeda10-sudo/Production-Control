@@ -106,8 +106,10 @@ function placedTextParse(text: string) {
 }
 
 describe("Log placements by name (#277)", () => {
-  const days = ENG.logDays(inp);
-  it.each([...days.slice(0, 4), days[Math.floor(days.length / 2)], days[days.length - 1]])("day %i: placements and byUnits = the Placed text", (day) => {
+  // every recorded day (no cap), as the number lock runs them
+  const days = ENG.logDays(inp, undefined, Infinity);
+  it("the data holds recorded days", () => expect(days.length).toBeGreaterThan(0));
+  it.each(days)("day %i: placements and byUnits = the Placed text", (day) => {
     const o = day === rd ? out : ENG.computeAll({ ...inp, rd: day, shift: "Shift: Day + Night" });
     let named = 0, units = 0;
     o.result.logChecks.forEach((ck) => {

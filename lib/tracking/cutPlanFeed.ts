@@ -12,7 +12,7 @@
 //     split over several MOs: each its units' pieces);
 //   • among the lines that fit, the ones planned on the machine the row was cut on come first, then the earliest day; no
 //     line takes past its pieces (less those carried from a plan it replaced). What fits no line is counted, not guessed.
-import { logLines, partNos, type Cell, type TrackInputs, type TrackOutput } from "./engine";
+import { logLines, partNos, type Cell, type LogPlacement, type TrackInputs, type TrackOutput } from "./engine";
 import type { Item } from "@/lib/domain/constants";
 import { cellKey, cellText } from "./cells";
 import { TX_ITEM } from "./oldTracker";
@@ -45,6 +45,11 @@ export interface CutLogRow {
 
 /** An engine placement on an MO (a plan row with no MO is placed as "SOI x": no cut line takes it). */
 const MO_RE = /mo/i;
+/** A placement per MO, lower case: a plan row whose MO cell holds several ("A + B") gives its units to the last. */
+const onEachMo = (p: LogPlacement) => {
+  const mos = p.mo.toLowerCase().split(" + ");
+  return mos.map((mo, i) => ({ mo, units: i === mos.length - 1 ? p.units : null }));
+};
 
 /** The Log's valid transformer Cutting rows (the engine marks a valid row ✓ and its line TX). */
 export function cutLogRows(inp: Pick<TrackInputs, "log">, out: TrackOutput): CutLogRow[] {
@@ -57,7 +62,7 @@ export function cutLogRows(inp: Pick<TrackInputs, "log">, out: TrackOutput): Cut
     if (!ck?.check.startsWith("✓") || ck.line !== "TX") return;
     const parts = partNumbers(r.partsNo);
     if (parts === null) return; // unreadable Parts #: the engine counts it nowhere either
-    rows.push({ at, day, machine: cellText(r.machine), bom: cellText(r.bom), item, parts: parts.length ? parts : null, qty, mo: cellKey(r.mo), placed: ck.placements.filter((p) => MO_RE.test(p.mo)).map((p) => ({ mo: p.mo.toLowerCase(), units: p.units })) });
+    rows.push({ at, day, machine: cellText(r.machine), bom: cellText(r.bom), item, parts: parts.length ? parts : null, qty, mo: cellKey(r.mo), placed: ck.placements.filter((p) => MO_RE.test(p.mo)).flatMap(onEachMo) });
   });
   return rows;
 }
