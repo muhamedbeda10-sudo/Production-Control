@@ -36,11 +36,11 @@ describe("planUnitsDone", () => {
   it("counts each plan's complete units from the papers on its own lines; a plan not on the machines made nothing", async () => {
     h.prisma.cutPlan.findMany.mockResolvedValue([
       {
-        plannerPlanId: "R1", firstDay: new Date("2026-12-01T00:00:00Z"), importedAt: new Date("2026-12-01T08:00:00Z"), replacedBy: null,
+        id: 1, replacedById: null, plannerPlanId: "R1", firstDay: new Date("2026-12-01T00:00:00Z"), importedAt: new Date("2026-12-01T08:00:00Z"), replacedBy: null,
         lines: [line(1, "MO-9", "TC", "cover", 4, 4), line(2, "MO-9", "TC", "arm", 4, 8), line(3, "", "CB", "box", 2, 2, 1)],
       },
     ]);
-    const r = await planUnitsDone(["R1", "R2"]);
+    const { plans: r } = await planUnitsDone(["R1", "R2"]);
     expect(h.prisma.cutPlan.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { plannerPlanId: { in: ["R1", "R2"] } } }));
     expect(r).toEqual({
       R1: {
@@ -55,11 +55,30 @@ describe("planUnitsDone", () => {
   });
 
   it("papers before the plan's window do not count; no inputs, nothing cut", async () => {
-    const plan = { plannerPlanId: "R1", firstDay: new Date("2026-12-05T00:00:00Z"), importedAt: new Date("2026-12-05T08:00:00Z"), replacedBy: null, lines: [line(1, "MO-9", "TC", "cover", 4, 4)] };
+    const plan = { id: 1, replacedById: null, plannerPlanId: "R1", firstDay: new Date("2026-12-05T00:00:00Z"), importedAt: new Date("2026-12-05T08:00:00Z"), replacedBy: null, lines: [line(1, "MO-9", "TC", "cover", 4, 4)] };
     h.prisma.cutPlan.findMany.mockResolvedValue([plan]);
-    expect((await planUnitsDone(["R1"])).R1.units[0].complete).toBe(0);
+    expect((await planUnitsDone(["R1"])).plans.R1.units[0].complete).toBe(0);
     h.report.mockResolvedValue(null);
     h.prisma.cutPlan.findMany.mockResolvedValue([{ ...plan, firstDay: new Date("2026-12-01T00:00:00Z"), importedAt: new Date("2026-12-01T00:00:00Z") }]);
-    expect((await planUnitsDone(["R1"])).R1.units[0].complete).toBe(0);
+    expect((await planUnitsDone(["R1"])).plans.R1.units[0].complete).toBe(0);
+  });
+
+  it("orders: every paper for the MO since the earliest plan's window, no end, once (ADR 0031)", async () => {
+    // R1 (from 1 Dec) was replaced by R2 on 2 Dec: R1's own window ends 1 Dec, so the 3 Dec papers count for no plan
+    // alone; across the plans they count on R1's lines, and the 4 pieces R2 carried from R1 are not counted again
+    h.prisma.cutPlan.findMany.mockResolvedValue([
+      {
+        id: 1, replacedById: 2, plannerPlanId: "R1", firstDay: new Date("2026-12-01T00:00:00Z"), importedAt: new Date("2026-12-01T08:00:00Z"),
+        replacedBy: { firstDay: new Date("2026-12-02T00:00:00Z"), importedAt: new Date("2026-12-02T08:00:00Z") },
+        lines: [line(1, "MO-9", "TC", "cover", 4, 4), line(2, "MO-9", "TC", "arm", 4, 8)],
+      },
+      {
+        id: 2, replacedById: null, plannerPlanId: "R2", firstDay: new Date("2026-12-02T00:00:00Z"), importedAt: new Date("2026-12-02T08:00:00Z"), replacedBy: null,
+        lines: [line(3, "MO-9", "TC", "cover", 4, 4, 4)],
+      },
+    ]);
+    const r = await planUnitsDone(["R1", "R2"]);
+    expect(r.plans.R1.units[0].complete).toBe(0);
+    expect(r.orders).toEqual([{ order: "MO-9", assy: "TC", complete: 3 }]);
   });
 });

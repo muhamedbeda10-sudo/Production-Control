@@ -292,7 +292,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == '/api/backlog':                # rolling carry-over: open units of released plans (Beda 03-12)
                 from core import backlog
                 live_error = runner.pull_actuals_quietly(CFG, conn=conn())     # spec #124: the machines' records, read now
-                s_ = backlog.summary(conn()); s_['live_error'] = live_error
+                s_ = backlog.summary(conn(), runner.futures(CFG, conn())); s_['live_error'] = live_error
                 for w_ in s_['pending']: w_['excel'] = runner.excel_of_run(CFG, w_['plan_id'])      # link to the plan's Actual cuts
                 return self._send(200, s_)
             if u.path == '/api/plan/nest_preview':       # D081 rough nesting preview of a plan (no drawing)

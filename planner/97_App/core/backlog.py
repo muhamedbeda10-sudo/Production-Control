@@ -9,6 +9,9 @@ Tables: db/migrations/0002_open_demand.sql. Rules:
   A newer weekly workbook that lists the same SO/MO/assembly already carries the balance itself: that row is closed as
   'workbook' so it is never counted twice.
 - carry() marks the rows a new plan took as backlog (status 'carried', carried_to_plan).
+- A plan still running (days of its workshop file still to come, PLN-2 / ADR 0031) keeps the units of those days: a
+  plan built meanwhile takes only what it owes for its past days (`future`: {plan_id: {key: units}}, as of the build
+  day). The row stays open with those units as carried_units, so its later cuts are still credited to it.
 - Accepting a plan is ONE transaction (record + carry + pieces): a failure leaves nothing half-written, so a retry works."""
 import csv, datetime as dt, os
 from .common import read_csv
@@ -94,6 +97,12 @@ def scheduled_before(folder, as_of, near=None):
     return out
 
 
+def future_units(folder, as_of):
+    """units of each key the plan's workshop file schedules on as_of or later (the days the plan still has)"""
+    before = scheduled_before(folder, as_of)
+    return {k: n - before.get(k, 0) for k, n in workshop_units(folder).items() if n > before.get(k, 0)}
+
+
 def workshop_units(folder):
     """units of each key in the plan's workshop file (all its days; overflow excluded)"""
     return scheduled_before(folder, dt.date.max - dt.timedelta(days=400), dt.date.today())
@@ -144,13 +153,20 @@ def assume_cut(conn, plan_id, folder, as_of):
     return n
 
 
-def open_rows(conn, exclude_plan=None):
+def open_rows(conn, exclude_plan=None, future=None):
     """backlog: open rows with units left AND their actual cuts entered, oldest plan first, then earliest due. A
     'carried' row is not backlog any more: the later plan's own rows hold those units (its demand_all lists them as kind
-    'backlog <plan>'). Rows still waiting for actual cuts are not backlog (pending_actuals)."""
+    'backlog <plan>'). Rows still waiting for actual cuts are not backlog (pending_actuals). future = {plan_id: {key:
+    units}} the plans still have on their days to come (ADR 0031): those units stay the plan's, open_units is the rest."""
     q = ("SELECT * FROM open_demand WHERE status='open' AND open_units>0 AND actual_at IS NOT NULL" +
          (' AND plan_id!=?' if exclude_plan else '') + ' ORDER BY plan_id, due IS NULL, due, model, so, mo, assy')
-    return [dict(r) for r in conn.execute(q, (exclude_plan,) if exclude_plan else ())]
+    out = []
+    for r in map(dict, conn.execute(q, (exclude_plan,) if exclude_plan else ())):
+        r['future'] = min(r['open_units'], ((future or {}).get(r['plan_id']) or {}).get(_key(r), 0))
+        r['open_units'] -= r['future']
+        if r['open_units'] > 0:
+            out.append(r)
+    return out
 
 
 def done_rows(conn, exclude_plan=None):
@@ -207,9 +223,9 @@ def set_actuals(conn, plan_id, cuts, by='Beda'):
         k = tuple((c.get(x) or '').strip() for x in ('model', 'so', 'mo', 'assy'))
         if k not in rows:
             raise ValueError(f'{"/".join(k)} is not a row of plan {plan_id}')
-        v = c.get('cut')
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or float(v) != int(v) or not 0 <= int(v) <= rows[k]['planned_units']:
-            raise ValueError(f'{"/".join(k)}: actual cut must be a whole number 0..{rows[k]["planned_units"]}, got {v!r}')
+        v = c.get('cut'); top = _kept(rows[k])
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or float(v) != int(v) or not 0 <= int(v) <= top:
+            raise ValueError(f'{"/".join(k)}: actual cut must be a whole number 0..{top}, got {v!r}')
         given[k] = int(v)
     need = [k for k, r in rows.items() if r['status'] == 'open' and r['cut_source'] != 'workbook' and r['actual_at'] is None]
     miss = [k for k in need if k not in given]
@@ -222,7 +238,7 @@ def set_actuals(conn, plan_id, cuts, by='Beda'):
             if cut != r['cut_units']:
                 raise ValueError(f'{"/".join(k)}: a later plan already took this row; it cannot change')
             continue
-        after = dict(cut_units=cut, open_units=r['planned_units'] - cut, status='closed' if cut >= r['planned_units'] else 'open',
+        after = dict(cut_units=cut, open_units=_kept(r) - cut, status='closed' if cut >= _kept(r) else 'open',
                      cut_source='actual', cut_confidence='High', actual_at=ts)
         if not (all(r.get(x) == after[x] for x in ('cut_units', 'open_units', 'status', 'cut_source')) and r['actual_at']):
             changes.append((k, r, after))
@@ -234,23 +250,37 @@ def set_actuals(conn, plan_id, cuts, by='Beda'):
                              (after['cut_units'], after['open_units'], after['status'], 'actual', 'High', ts, ts, plan_id) + k)
                 _audit(conn, (plan_id,) + k, 'update', {x: r.get(x) for x in ('cut_units', 'open_units', 'status', 'cut_source', 'actual_at')}, after,
                        f'actual cut units entered by {by}')
-    return dict(updated=len(changes), open_units={a: sum(rows[k]['planned_units'] - given.get(k, rows[k]['cut_units']) for k in rows if k[3] == a
+    return dict(updated=len(changes), open_units={a: sum(_kept(rows[k]) - given.get(k, rows[k]['cut_units']) for k in rows if k[3] == a
                                               and rows[k]['status'] == 'open') for a in ASSY})
 
 
-def live_cuts(rows, units):
-    """spec #124 decision 18: each editable row's actual cut units from the plan's machine records in Production
-    Control. units = [{order, assy, complete}] (its complete units per order -- the MO, or BOM:<model> without one --
-    and assembly, keyed as Production Control keys them). They go to the plan's rows of that order's assembly earliest
-    due first (decision 20), none past what a row planned -> [{model, so, mo, assy, cut}] for set_actuals."""
+def _kept(r):
+    """the units a row still holds for its own plan: planned less what later plans took (carried_units, ADR 0031)"""
+    return r['planned_units'] - (r.get('carried_units') or 0)
+
+
+def units_left(units):
+    """[{order, assy, complete}] -> {(order, assy): complete units}"""
     left = {}
     for u in units or []:
         k = (u['order'], u['assy'])
         left[k] = left.get(k, 0) + max(0, int(u.get('complete') or 0))
+    return left
+
+
+def live_cuts(rows, units, left=None):
+    """spec #124 decision 18: each editable row's actual cut units from the plan's machine records in Production
+    Control. units = [{order, assy, complete}] (its complete units per order -- the MO, or BOM:<model> without one --
+    and assembly, keyed as Production Control keys them). They go to the plan's rows of that order's assembly earliest
+    due first (decision 20), none past what a row still holds (_kept) -> [{model, so, mo, assy, cut}] for set_actuals.
+    left = units_left() shared by every open plan, oldest plan first (ADR 0031): what the papers cut for an order beyond
+    one plan's rows goes on to the next plan's; it is used up in place."""
+    if left is None:
+        left = units_left(units)
     out = []
     for r in sorted(filter(_editable, rows), key=lambda r: (r['due'] is None, r['due'] or '', r['so'], r['mo'], r['model'], r['assy'])):
         k = (r['mo'] or 'BOM:' + r['model'], r['assy'])
-        cut = min(r['planned_units'], left.get(k, 0))
+        cut = min(_kept(r), left.get(k, 0))
         left[k] = left.get(k, 0) - cut
         out.append(dict(model=r['model'], so=r['so'], mo=r['mo'], assy=r['assy'], cut=cut))
     return out
@@ -274,10 +304,18 @@ def merge(conn, new_demand, new_plan_id=None):
     return rows, carried, listed
 
 
-def carry(conn, to_plan, carried, listed=()):
-    """after the new plan passed release: backlog rows it took -> carried; rows its workbook already lists -> closed"""
-    ts = _now()
+def carry(conn, to_plan, carried, listed=(), part=None):
+    """after the new plan passed release: backlog rows it took -> carried; rows its workbook already lists -> closed.
+    part = {pk: units} of rows whose plan still runs (ADR 0031): only those units go, as carried_units; the row stays open
+    with the units of its days to come."""
+    ts = _now(); part = part or {}
     with Tx(conn):
+        for pk in [pk for pk in [*carried, *listed] if pk in part]:
+            conn.execute('UPDATE open_demand SET carried_units=carried_units+?, open_units=open_units-?, carried_to_plan=?, updated_at=? '
+                         'WHERE plan_id=? AND model=? AND so=? AND mo=? AND assy=?', (part[pk], part[pk], to_plan, ts) + tuple(pk))
+            _audit(conn, pk, 'update', None, dict(carried_units=f'+{part[pk]}', carried_to_plan=to_plan),
+                   'its past days\' shortfall taken by the next plan; the days still to come stay this plan\'s')
+        carried = [pk for pk in carried if pk not in part]; listed = [pk for pk in listed if pk not in part]
         for pk in carried:
             conn.execute("UPDATE open_demand SET status='carried', carried_to_plan=?, updated_at=? WHERE plan_id=? AND model=? AND so=? AND mo=? AND assy=?", (to_plan, ts) + tuple(pk))
             _audit(conn, pk, 'update', None, dict(status='carried', carried_to_plan=to_plan), 'taken by the next plan as backlog')
@@ -286,9 +324,9 @@ def carry(conn, to_plan, carried, listed=()):
             _audit(conn, pk, 'update', None, dict(status='closed', cut_source='workbook', carried_to_plan=to_plan), 'the next weekly workbook lists this balance itself')
 
 
-def summary(conn):
-    """for the Backlog panel: open units per plan and assembly, and the rows"""
-    rows = open_rows(conn)
+def summary(conn, future=None):
+    """for the Backlog panel: open units per plan and assembly, and the rows (future: open_rows)"""
+    rows = open_rows(conn, future=future)
     by = {}
     for r in rows:
         p = by.setdefault(r['plan_id'], dict(plan_id=r['plan_id'], source_plan=r['source_plan'], units={a: 0 for a in ASSY}, oldest_due=r['due']))
@@ -309,19 +347,20 @@ def write_csv(rows, path, cols=DEMAND_COLS):
         w = csv.DictWriter(f, fieldnames=cols, extrasaction='ignore'); w.writeheader(); w.writerows(rows)
 
 
-def input_rows(conn, exclude_plan=None):
+def input_rows(conn, exclude_plan=None, future=None):
     """the backlog a build reads now -> (rows of backlog_in.csv, rows of backlog_pieces_in.csv). Refused while an
-    accepted plan waits for its actual cuts (its open units are not known yet)."""
+    accepted plan waits for its actual cuts (its open units are not known yet). future: open_rows."""
     wait = pending_actuals(conn, exclude_plan)
     if wait:
         raise PendingActuals([w['plan_id'] for w in wait], 'Enter the actual cuts of the accepted plan' + ('s ' if len(wait) > 1 else ' ') +
                              ', '.join(w['plan_id'] for w in wait) + ' first (Plans -> the plan -> Actual cuts): its open units are the '
                              "next plan's backlog")
-    ob = open_rows(conn, exclude_plan)
+    ob = open_rows(conn, exclude_plan, future)
     rows = [dict(model=b['model'], so=b['so'], mo=b['mo'], assy=b['assy'], open_units=b['open_units'], source='backlog',
                  due=b['due'] or '', kind=f'backlog {b["plan_id"]}') for b in ob + done_rows(conn, exclude_plan)]
-    # pieces already cut ahead for those units: the engine subtracts them (engine thread 03-12)
-    keys = {(b['plan_id'], b['model'], b['so'], b['mo'], b['assy']) for b in ob}
+    # pieces already cut ahead for those units: the engine subtracts them (engine thread 03-12). Not those of a row whose
+    # plan still runs (ADR 0031): its pieces cut ahead are for the days it keeps
+    keys = {(b['plan_id'], b['model'], b['so'], b['mo'], b['assy']) for b in ob if not b['future']}
     pcs = [dict(model=r['model'], so=r['so'], mo=r['mo'], assy=r['assy'], part_id=r['part_id'], qty_cut_ahead=r['qty_cut_ahead'],
                 source_plan=r['plan_id'])
            for r in conn.execute('SELECT * FROM open_demand_pieces WHERE qty_cut_ahead>0 ORDER BY plan_id, model, so, mo, assy, part_id')
@@ -329,11 +368,11 @@ def input_rows(conn, exclude_plan=None):
     return rows, pcs
 
 
-def write_input(conn, folder, exclude_plan=None):
+def write_input(conn, folder, exclude_plan=None, future=None):
     """before a build: the open backlog as backlog_in.csv in the plan folder (demand_all layout, kind 'backlog <plan>')
     and the pieces cut ahead for it as backlog_pieces_in.csv. The engine adds the rows whose SO/MO/assembly the workbook
     does not list (TN+TC as a pair)."""
-    rows, pcs = input_rows(conn, exclude_plan)
+    rows, pcs = input_rows(conn, exclude_plan, future)
     write_csv(rows, os.path.join(folder, 'backlog_in.csv'))
     write_csv(pcs, os.path.join(folder, 'backlog_pieces_in.csv'), PIECE_COLS)
     return len(rows)
@@ -346,7 +385,7 @@ def _same_rows(have, now, cols, nums):
     return sorted(map(norm, have)) == sorted(map(norm, now))
 
 
-def accept_refusal(conn, plan_id, folder, week=None):
+def accept_refusal(conn, plan_id, folder, week=None, future=None):
     """PLN-1 (review 10-12): why accepting this plan would plan parts twice or leave some out, else None.
     - another accepted plan of the same week = the same source_plan (demand file / week sheet; given only when the week
       sheet is known: a demand file without one may keep its name every week): its units are open demand already;
@@ -363,7 +402,7 @@ def accept_refusal(conn, plan_id, folder, week=None):
     if not os.path.exists(os.path.join(folder, 'backlog_in.csv')):
         return 'This plan has no record of the backlog it was built from: ' + rebuild
     try:
-        rows, pcs = input_rows(conn, plan_id)
+        rows, pcs = input_rows(conn, plan_id, future)
     except PendingActuals as e:
         return f'Plan {", ".join(e.plans)} was accepted after this plan read the backlog, so the backlog changed: ' + rebuild
     same = (_same_rows(read_csv(os.path.join(folder, 'backlog_in.csv'))[1], rows, DEMAND_COLS, ('open_units',)) and
@@ -420,9 +459,10 @@ def record_pieces(conn, plan_id, folder):
     return n
 
 
-def after_release(conn, plan_id, folder, source_plan='', check=False, week=None):
+def after_release(conn, plan_id, folder, source_plan='', check=False, week=None, future=None):
     """a build passed release: record its units, then settle the backlog it saw. A backlog row the plan lists as
-    kind 'backlog <plan>' -> carried; one its workbook lists itself -> closed ('workbook'). check (the app's accept) =
+    kind 'backlog <plan>' -> carried; one its workbook lists itself -> closed ('workbook'); of a plan still running
+    (future, as the build read it) only its past days' units (carry part). check (the app's accept) =
     refuse what accept_refusal(week) names (ValueError), read in the same write transaction as the record.
     ONE transaction (audit 03-12: a data error after record_plan left the plan recorded and the old backlog changed, and
     the retry was refused as "already recorded"): everything or nothing, so a retry after a fix works."""
@@ -433,12 +473,14 @@ def after_release(conn, plan_id, folder, source_plan='', check=False, week=None)
     conf = _conflict_keys(folder)
     with Tx(conn):
         if check and not is_accepted(conn, plan_id):
-            why = accept_refusal(conn, plan_id, folder, week)
+            why = accept_refusal(conn, plan_id, folder, week, future)
             if why:
                 raise ValueError(why)
-        carried, listed, held = [], [], []
-        for b in open_rows(conn, exclude_plan=plan_id):
+        carried, listed, held, part = [], [], [], {}
+        for b in open_rows(conn, plan_id, future):
             k = (b['model'], b['so'], b['mo'], b['assy']); pk = (b['plan_id'],) + k
+            if b['future']:
+                part[pk] = b['open_units']
             if f'backlog {b["plan_id"]}' in used.get(k, ()):
                 carried.append(pk)
             elif pk in conf or k in conf:
@@ -446,7 +488,7 @@ def after_release(conn, plan_id, folder, source_plan='', check=False, week=None)
             elif k in used or (k[3] in ('TN', 'TC') and k[:3] in pairs):
                 listed.append(pk)
         n = record_plan(conn, plan_id, folder, source_plan)     # an accepted plan again: RuntimeError
-        carry(conn, plan_id, carried, listed)
+        carry(conn, plan_id, carried, listed, part)
         if held:
             ts = _now()
             for pk in held:

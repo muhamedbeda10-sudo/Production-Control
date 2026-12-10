@@ -74,9 +74,12 @@ def _get(path, fresh=False):
 
 def plan_units(plan_ids):
     """the complete units of these accepted plans on the machines in Production Control, in one call (always fresh:
-    the floor records move) -> {plan_id: {onMachines, units: [{order, assy, complete, ...}]}}; None when not connected"""
+    the floor records move) -> {plans: {plan_id: {onMachines, units: [{order, assy, complete, ...}]}}, orders: [{order,
+    assy, complete}] or None}; None when not connected. orders (ADR 0031) = every complete unit the papers made for each
+    order's assembly since the earliest of these plans began, on any of their lines, each paper once; None from an older
+    Production Control that does not send it."""
     got = _get('/api/planning/actuals?' + urllib.parse.urlencode([('plan', p) for p in plan_ids]), fresh=True)
-    return None if got is None else got.get('plans') or {}
+    return None if got is None else dict(plans=got.get('plans') or {}, orders=got.get('orders'))
 
 
 def _note(ok, err):

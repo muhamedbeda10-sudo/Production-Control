@@ -10,6 +10,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ### Fixed
 - Planner: a plan is refused at accept when another plan of the same week (same weekly file and sheet) is already accepted, or when the backlog changed since it was built (a plan was accepted or actual cuts came in after it): it says to build again, so no part is planned twice. The assistant's accept card asks the planner first and is not offered then (#254).
+- Planner: a plan built mid-week no longer re-plans the days the accepted plan still has to cut. It takes only what that plan owes for its past days; the running plan keeps the rest and its later cuts still count. Every cutting paper for an MO now counts against the planner's backlog, also outside a plan's window, shared out oldest plan first (ADR 0031, #255).
 
 ### Changed
 - Standards: eleven short rule files in `docs/` (architecture, design system, naming, formatting, permissions, audit log, errors, performance, database, testing, feature flags), each naming the check that enforces it; CLAUDE.md points to them and every glossary term has its Arabic word (#278).
