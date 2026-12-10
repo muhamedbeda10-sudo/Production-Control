@@ -16,10 +16,11 @@ export async function getAiSettings(): Promise<AiSettings> {
 
 /** A person's access and allowances, as the owner sets them; the change goes in the audit log (AiAccess has no `id`
  *  for the trigger, so it is logged here: lib/server/audited.ts). Fields left out keep their value. */
+const ALLOWANCE = { enabled: true, monthlyUsd: true, dailyUsd: true } as const;
 export async function saveAiAccess(userId: number, set: { enabled: boolean; monthlyUsd: number; dailyUsd?: number }): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    const was = await tx.aiAccess.findUnique({ where: { userId }, select: { enabled: true, monthlyUsd: true, dailyUsd: true } });
-    const now = await tx.aiAccess.upsert({ where: { userId }, create: { userId, ...set }, update: set, select: { enabled: true, monthlyUsd: true, dailyUsd: true, user: { select: { email: true } } } });
+    const was = await tx.aiAccess.findUnique({ where: { userId }, select: ALLOWANCE });
+    const now = await tx.aiAccess.upsert({ where: { userId }, create: { userId, ...set }, update: set, select: { ...ALLOWANCE, user: { select: { email: true } } } });
     const { user, ...after } = now;
     await audited(tx, { entity: "AiAccess", id: userId, action: was ? "update" : "insert", subject: user.email, before: was, after });
   });
