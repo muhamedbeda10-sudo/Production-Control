@@ -1,6 +1,6 @@
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
-import { auditSince, orderHistory, rowHistory } from "@/lib/server/audit";
+import { auditSince, orderHistory, recordedHistory, rowHistory } from "@/lib/server/audit";
 
 // A screen's History asks here for what the audit log holds on one order
 // (?mo=) or one row (?table=&id=): who changed what, and when. It serves what
@@ -27,11 +27,20 @@ export async function GET(request: Request) {
   const q = new URL(request.url).searchParams;
   const mo = (q.get("mo") ?? "").trim().slice(0, MAX_MO);
   const table = q.get("table") ?? "";
+  // a day's attendance recordings (Shifts), or the plan orders' (Orders): H4
+  const attDay = /^\d{4}-\d{2}-\d{2}$/.test(q.get("att") ?? "") ? q.get("att")! : "";
+  const plans = q.get("plans") === "1";
+  if (attDay || plans) {
+    if (!(attDay ? sees("/shifts") || sees("/log") : sees("/orders") || sees("/tracker"))) return Response.json({ error: "This history belongs to a screen your account does not see." }, { status: 403, headers: NO_STORE });
+    const [rows, since] = await Promise.all([recordedHistory(attDay ? `Attendance ${attDay}` : "Plan ", access), auditSince()]);
+    return Response.json({ rows, since }, { headers: NO_STORE });
+  }
   const allowed = mo
     ? sees("/tracker")
     : table === "CloseoutEntry" ? sees("/closeout")
       : table === "MasterOrder" ? sees("/tracker") || sees("/orders")
-        : sees("/handover") || sees("/tracker");
+        : table === "TrackRow" ? sees("/log")
+          : sees("/handover") || sees("/tracker");
   if (!allowed) return Response.json({ error: "This history belongs to a screen your account does not see." }, { status: 403, headers: NO_STORE });
   const [rows, since] = await Promise.all([
     mo ? orderHistory(mo, access) : rowHistory(table, q.get("id") ?? "", access),
