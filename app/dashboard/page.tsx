@@ -11,6 +11,7 @@ import { MtrNote } from "@/components/MtrNote";
 import { traceHref } from "@/lib/domain/links";
 import { PageHead, pctClass } from "@/components/ui";
 import { Meter } from "@/components/Meter";
+import { TableEmpty, TableFrame } from "@/components/DataTable";
 import { DashboardBar } from "@/components/dashboard/DashboardBar";
 import { DashFrame } from "@/components/dashboard/DashFrame";
 import { ReportExcelButton } from "@/components/report/ReportExcelButton";
@@ -56,7 +57,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     return (
       <>
         <PageHead title="Dashboard" />
-        <div className="rounded-lg border p-6 text-center text-muted">No production data yet: the sheet&apos;s last state could not be loaded.</div>
+        <TableEmpty framed title="No production data yet" hint="The recorded production and the plans could not be loaded." />
       </>
     );
   }
@@ -148,7 +149,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </Section>
 
         <Section title="Output vs target" sub={`${dayName} · complete units made`}>
-          <div className="space-y-3 rounded-lg border p-3">
+          <div className="space-y-3 rounded-card border p-3">
             {v.lines.map((l) => {
               const f = l.target ? l.madeToday / l.target : null;
               return (
@@ -159,7 +160,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     <span className={`tabnum font-bold ${f !== null && f >= 1 ? "text-ok-fg" : f !== null && f < 0.5 ? "text-bad-fg" : ""}`}>{pct(f)}</span>
                   </div>
                   <Meter value={f ?? 0} mark={1 / Math.max(1, f ?? 1) } color={LINE_COLOR[l.key]} className="mt-1" />
-                  <div className="text-[11px] text-muted tabnum mt-0.5">Day {fmt(l.madeDay)} · Night {fmt(l.madeNight)}</div>
+                  <div className="text-label text-muted tabnum mt-0.5">Day {fmt(l.madeDay)} · Night {fmt(l.madeNight)}</div>
                 </Link>
               );
             })}
@@ -205,7 +206,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </Section>
 
       <Section title={`Delayed MOs · ${fmt(delayed)}`} sub={`${scope} · ${delayed > v.delayed.length ? `the ${v.delayed.length} oldest listed` : "oldest due first"} · tap an MO for its trace`}>
-        {v.delayed.length === 0 ? <div className="rounded-lg border p-4 text-center text-muted">No delayed MOs.</div> : (
+        {v.delayed.length === 0 ? <TableEmpty framed title="No delayed MOs" /> : (
           <Table head={["MO", "SOI", "Line", "Planned", "Done", "Left", "Due", "Days late", "Achieved", "Why late", "Still open"]}>
             {v.delayed.map((d, i) => {
               const first = !anchored.has(d.key) && !!anchored.add(d.key);
@@ -246,7 +247,7 @@ function Tile({ href, label, value, sub, tone, meter, color }: { href?: string; 
     <div className="text-xs text-muted">{label}</div>
     <div className={`kpi-value ${tone === "bad" ? "text-bad-fg" : tone === "ok" ? "text-ok-fg" : ""}`}>{value}</div>
     {meter !== undefined && <Meter value={meter ?? 0} color={color} size="sm" className="mt-1" />}
-    <div className="mt-0.5 line-clamp-2 text-[11px] text-muted">{sub}</div>
+    <div className="mt-0.5 line-clamp-2 text-label text-muted">{sub}</div>
   </>;
   const title = `${label}: ${value} · ${sub}`;
   return href ? <Link prefetch={false} href={href} className="kpi dash-tile block" title={title}>{body}</Link> : <div className="kpi" title={title}>{body}</div>;
@@ -254,7 +255,7 @@ function Tile({ href, label, value, sub, tone, meter, color }: { href?: string; 
 
 function Table({ head, caption, children }: { head: string[]; caption?: string; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <TableFrame className="rounded-card border" density="own" enlarge={false}>
       <table className="w-full border-collapse text-sm text-center">
         {caption && <caption className="bg-surface-2 px-3 py-2 text-left font-bold">{caption}</caption>}
         <thead className="bg-brand-fill text-xs text-white">
@@ -262,7 +263,7 @@ function Table({ head, caption, children }: { head: string[]; caption?: string; 
         </thead>
         <tbody>{children}</tbody>
       </table>
-    </div>
+    </TableFrame>
   );
 }
 
@@ -270,7 +271,7 @@ function Table({ head, caption, children }: { head: string[]; caption?: string; 
 function Bars({ rows }: { rows: { label: string; href?: string; parts: { n: number; name: string; color: string }[] }[] }) {
   const max = Math.max(1, ...rows.map((r) => r.parts.reduce((s, p) => s + p.n, 0)));
   return (
-    <div className="space-y-3 rounded-lg border p-3">
+    <div className="space-y-3 rounded-card border p-3">
       {rows.map((r) => {
         const total = r.parts.reduce((s, p) => s + p.n, 0);
         return (
@@ -279,7 +280,7 @@ function Bars({ rows }: { rows: { label: string; href?: string; parts: { n: numb
             <div className="mt-1 flex h-3 overflow-hidden rounded-sm bg-surface-2" style={{ width: `${(total / max) * 100}%`, minWidth: total ? "4px" : 0 }} aria-hidden>
               {r.parts.map((p) => p.n > 0 && <span key={p.name} style={{ flexGrow: p.n, background: p.color }} className="border-e-2 border-surface last:border-e-0" />)}
             </div>
-            <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-muted">
+            <div className="mt-1 flex flex-wrap gap-x-3 text-label text-muted">
               {r.parts.map((p) => <span key={p.name} className="inline-flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-sm" style={{ background: p.color }} />{p.name} <b className="text-foreground tabnum">{fmt(p.n)}</b></span>)}
             </div>
           </Row>

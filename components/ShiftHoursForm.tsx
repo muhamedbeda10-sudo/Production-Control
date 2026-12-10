@@ -35,7 +35,7 @@ export function ShiftHoursForm({ short, long, overtime, nightOvertime = 3, compa
         />
         <span className="text-xs text-muted">hours</span>
       </span>
-      <span className="text-[11px] text-muted">{hint}</span>
+      <span className="text-label text-muted">{hint}</span>
     </label>
   );
 
