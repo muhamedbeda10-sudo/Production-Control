@@ -118,6 +118,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
   const shown = days.reduce((s, d) => s + d.rows.length, 0);
   const total = data.days.reduce((s, d) => s + d.rows.length, 0);
   const hasActive = !!q || !!stage || closeoutPicked || hideDone === "1";
+  const resetFilters = () => { setQ(""); setStage(""); setCloseoutPick(""); setHideDone(""); };
 
   const metricLabel = WEEKLY_STAGES.find((o) => o.value === metric)!.label;
   const deptToggle = (o: (typeof WEEKLY_STAGES)[number]) => (
@@ -151,7 +152,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
         count={shown}
         total={total}
         hasActive={hasActive}
-        onReset={() => { setQ(""); setStage(""); setCloseoutPick(""); setHideDone(""); }}
+        onReset={resetFilters}
       >
         {lineSwitch}
         <PlanViewToggle value="weekly" />
@@ -179,11 +180,11 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
       )}
 
       {data.planNo === null ? (
-        <div className="bg-surface border rounded-xl"><TableEmpty title="No weekly plan to show" hint="The tracking data holds no week of the Weekly Plan yet." /></div>
+        <TableEmpty framed title="No weekly plan to show" hint="The tracking data holds no week of the Weekly Plan yet." />
       ) : days.length === 0 ? (
-        <div className="bg-surface border rounded-xl"><TableEmpty filtered title="Nothing matches these filters" /></div>
+        <TableEmpty framed filtered title="Nothing matches these filters" onClear={resetFilters} />
       ) : (
-        <TableFrame className="print-flow print-fit print-tracker bg-surface border rounded-xl overflow-auto md:shrink md:min-h-0" density="own">
+        <TableFrame className="print-flow print-fit print-tracker bg-surface border rounded-card overflow-auto md:shrink md:min-h-0" density="own">
           <table className="w-full text-sm border-collapse" data-cols-named>
             {days.map((d) => <DayBlock prepMarks={prepMarks} key={d.iso} day={d} stages={colStages} metric={metric} q={q} seeCloseout={showCloseout} onMoMenu={rowMenu.open} />)}
           </table>

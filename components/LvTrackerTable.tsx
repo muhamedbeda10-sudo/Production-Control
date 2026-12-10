@@ -1,6 +1,5 @@
 "use client";
 
-import { IconButton } from "@/components/primitives";
 import { groupAchievement } from "@/lib/domain/achievement";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { MonthPill, planMonthOf } from "@/components/MonthPill";
@@ -20,7 +19,7 @@ import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { IconTag } from "@/components/Badge";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, moShort, stageState, stageWords, stickAt, TrackerLegend, useColumns } from "@/components/TrackerColumns";
+import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, moShort, stageState, stageWords, stickAt, TrackerLegend, useColumns } from "@/components/TrackerColumns";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
@@ -597,7 +596,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
                   : rows.length === 0 && closedTotal === 0
                     ? <TableEmpty title="No LV panel orders yet" hint="The tracker fills from the panels' and meter boxes' monthly plans." />
                     : activeFilters.length > 0
-                      ? <TableEmpty filtered title="No row matches the filters" action={<button type="button" className="btn btn-sm btn-secondary" onClick={resetFilters}>Clear the filters</button>} />
+                      ? <TableEmpty filtered title="No row matches the filters" onClear={resetFilters} />
                       : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}
               </EmptyRow>
             )}
@@ -618,8 +617,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
                   {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this code is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
                 </>
               );
-              // the row opens on a click; the chevron is its keyboard way in (UI2-9)
-              const caret = <IconButton icon={<ChevronRight size={14} className={`transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden />} aria-expanded={open} label={`${open ? "Fold" : "Show"} the ${members.length} MOs of ${bom}`} onClick={(e) => { e.stopPropagation(); toggleGroup(gKey); }} />;
+              const caret = <GroupChevron open={open} count={members.length} bom={bom} onToggle={() => toggleGroup(gKey)} />;
               const bomLink = <Link href={traceHref({ bom: bom, line })} onClick={(e) => e.stopPropagation()} className="text-brand-ink hover:underline whitespace-nowrap">{bom}</Link>;
               return (
                 <Fragment key={`g|${gKey}`}>

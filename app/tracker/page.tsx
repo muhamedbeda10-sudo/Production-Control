@@ -102,9 +102,7 @@ export default async function TrackerPage({
           <LinePicker mode="route" />
           <PlanViewToggle value="weekly" />
         </PageHead>
-        <div className="bg-surface border rounded-xl">
-          <TableEmpty title={`No weekly plan for ${LINE_WORD[line]} yet`} hint="The Weekly Plan holds transformer weeks only. Their orders are on the Monthly view." />
-        </div>
+        <TableEmpty framed title={`No weekly plan for ${LINE_WORD[line]} yet`} hint="The Weekly Plan holds transformer weeks only. Their orders are on the Monthly view." />
       </>
     );
   }

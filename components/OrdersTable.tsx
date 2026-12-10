@@ -102,7 +102,7 @@ export function OrdersTable({ rows, line = "TR", lineSwitch }: {
               <EmptyRow span={lv ? 14 : 12}>
                 {rows.length === 0
                   ? <TableEmpty title={`No ${LINE_LABEL[line]} orders yet`} hint="The plans hold no order of this line." />
-                  : <TableEmpty filtered title="No row matches the filters" action={hasActive ? <button type="button" className="btn btn-sm btn-secondary" onClick={resetFilters}>Clear the filters</button> : undefined} />}
+                  : <TableEmpty filtered title="No row matches the filters" onClear={hasActive ? resetFilters : undefined} />}
               </EmptyRow>
             )}
             {sheet.rows.map((r) => (
