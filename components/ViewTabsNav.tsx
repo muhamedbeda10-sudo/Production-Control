@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useCanSee } from "@/components/TabAccess";
 import { useCarryLine } from "@/components/LineContext";
 import { Layers, List } from "lucide-react";
 import type { View, ViewIcon } from "@/components/ViewTabs";
+import { Segmented } from "@/components/primitives";
 
 const VIEW_ICON: Record<ViewIcon, typeof List> = {
   entries: List, byMaterial: Layers,
@@ -23,16 +23,10 @@ export function ViewTabsNav({ views: all, current, label }: { views: View[]; cur
   const others = views.filter((v) => !isCurrent(v));
   if (others.length === 0) return null;
   return (
-    <nav className="seg" aria-label={label}>
-      {others.map((v) => {
-        const Icon = VIEW_ICON[v.icon];
-        return (
-          <Link key={v.href} href={carry(v.href)} className="seg-icon" title={v.title ? `${v.label} — ${v.title}` : v.label} aria-label={v.label}>
-            <Icon size={16} aria-hidden />
-          </Link>
-        );
-      })}
-    </nav>
+    <Segmented label={label} value={null} options={others.map((v) => {
+      const Icon = VIEW_ICON[v.icon];
+      return { value: v.href, label: v.label, title: v.title && `${v.label} — ${v.title}`, icon: <Icon size={16} aria-hidden />, href: carry(v.href) };
+    })} />
   );
 }
 

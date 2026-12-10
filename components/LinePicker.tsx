@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Users } from "lucide-react";
 import { LINE_LABEL, PRODUCT_LINES, hrefWithLine, lineSwitchHref, type ProductLine } from "@/lib/domain/lines";
 import { useActiveLine } from "@/components/LineContext";
 import { LINE_ICON } from "@/components/icons";
 import { useCanSee } from "@/components/TabAccess";
+import { Segmented, type SegOption } from "@/components/primitives";
 
 // The one way to pick a product line (TR · LV · MB), on every screen: a row
 // of segments, each the line's icon in its own colour (--line-*-ink) and its
@@ -25,14 +25,9 @@ import { useCanSee } from "@/components/TabAccess";
 
 type Line = ProductLine;
 
-function LineFace({ line, word }: { line: Line; word: boolean }) {
+function LineIcon({ line }: { line: Line }) {
   const Icon = LINE_ICON[line];
-  return (
-    <>
-      <Icon size={16} aria-hidden />
-      {word && <span className="seg-word">{line}</span>}
-    </>
-  );
+  return <Icon size={16} aria-hidden />;
 }
 
 function RoutePicker({ lines = PRODUCT_LINES }: { lines?: readonly Line[] }) {
@@ -43,13 +38,9 @@ function RoutePicker({ lines = PRODUCT_LINES }: { lines?: readonly Line[] }) {
   const offered = lines.filter((l) => l === line || canSee(hrefWithLine(path, l)));
   if (offered.length < 2) return null;
   return (
-    <nav className="seg" aria-label="Product line">
-      {offered.map((l) => (
-        <Link key={l} href={lineSwitchHref(path, l, view)} aria-current={l === line ? "page" : undefined} className={`seg-icon line-${l.toLowerCase()} ${l === line ? "on" : ""}`} title={LINE_LABEL[l]} aria-label={`${l}: ${LINE_LABEL[l]}`}>
-          <LineFace line={l} word />
-        </Link>
-      ))}
-    </nav>
+    <Segmented label="Product line" value={line} options={offered.map((l) => ({
+      value: l, label: `${l}: ${LINE_LABEL[l]}`, title: LINE_LABEL[l], icon: <LineIcon line={l} />, word: l, className: `line-${l.toLowerCase()}`, href: lineSwitchHref(path, l, view),
+    }))} />
   );
 }
 
@@ -70,25 +61,12 @@ export type LineFilterProps<L extends Line> = {
 };
 
 function FilterPicker<L extends Line>({ value, onChange, lines = PRODUCT_LINES as readonly Line[] as readonly L[], labels, all = "Every line", word = true, onHover, label = "Line" }: LineFilterProps<L>) {
-  const hover = (v: L | "") => onHover && {
-    onPointerEnter: () => onHover(v),
-    onPointerLeave: () => onHover(null),
-  };
   const nameOf = (l: L) => labels?.[l] ?? LINE_LABEL[l];
-  return (
-    <nav className="seg" aria-label={label}>
-      {all !== false && (
-        <button type="button" className={`seg-icon ${value === "" ? "on" : ""}`} aria-pressed={value === ""} onClick={() => onChange("")} {...hover("")} title={all} aria-label={all}>
-          {word && <Users size={16} aria-hidden />}<span className="seg-word">All</span>
-        </button>
-      )}
-      {lines.map((l) => (
-        <button key={l} type="button" className={`seg-icon line-${l.toLowerCase()} ${value === l ? "on" : ""}`} aria-pressed={value === l} onClick={() => onChange(l)} {...hover(l)} title={nameOf(l)} aria-label={`${l}: ${nameOf(l)}`}>
-          <LineFace line={l} word={word} />
-        </button>
-      ))}
-    </nav>
-  );
+  const options: SegOption<L | "">[] = [
+    ...(all !== false ? [{ value: "" as const, label: all, title: all, icon: word ? <Users size={16} aria-hidden /> : undefined, word: "All" }] : []),
+    ...lines.map((l) => ({ value: l, label: `${l}: ${nameOf(l)}`, title: nameOf(l), icon: <LineIcon line={l} />, word: word ? l : undefined, className: `line-${l.toLowerCase()}` })),
+  ];
+  return <Segmented label={label} value={value} onChange={onChange} onHover={onHover} options={options} />;
 }
 
 export function LinePicker<L extends Line>(props: ({ mode: "route"; lines?: readonly Line[] }) | ({ mode: "filter" } & LineFilterProps<L>)) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Select, Checkbox } from "@/components/primitives";
+import { Select, Checkbox, Segmented } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { useRef, useState, useTransition } from "react";
 import { CalendarPlus, Sparkles } from "lucide-react";
@@ -297,16 +297,14 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
         <Modal title={`Plan orders — ${PLAN_LABEL[plan]}`} sub={plan === "TX" ? "Upload the monthly plan file, add / change one order, or seed a BOM's parts map. Nothing changes before Confirm." : "Upload the monthly plan file, or add / change one order. Nothing changes before Confirm."} icon={CalendarPlus} width="max-w-[min(1100px,96vw)]" busy={busy} focusField={false} onClose={close}>
           <div className="flex flex-col gap-3">
             {editing && plans.length > 1 && (
-              <div className="seg self-start" role="group" aria-label="Which plan">
-                {plans.map((p) => <button key={p} type="button" className={plan === p ? "on" : ""} aria-pressed={plan === p} onClick={() => toMode(mode, p)} disabled={busy}>{PLAN_LABEL[p]}</button>)}
-              </div>
+              <Segmented className="self-start" label="Which plan" value={plan} onChange={(p) => toMode(mode, p)} disabled={busy} options={plans.map((p) => ({ value: p, label: PLAN_LABEL[p] }))} />
             )}
             {editing && (
-              <div className="seg self-start" role="group" aria-label="What to change">
-                <button type="button" className={mode === "file" ? "on" : ""} aria-pressed={mode === "file"} onClick={() => toMode("file")} disabled={busy}>Monthly file</button>
-                <button type="button" className={mode === "order" ? "on" : ""} aria-pressed={mode === "order"} onClick={() => toMode("order")} disabled={busy}>One order</button>
-                {plan === "TX" && <button type="button" className={mode === "maps" ? "on" : ""} aria-pressed={mode === "maps"} onClick={() => toMode("maps")} disabled={busy}>Parts maps</button>}
-              </div>
+              <Segmented className="self-start" label="What to change" value={mode} onChange={toMode} disabled={busy} options={[
+                { value: "file", label: "Monthly file" },
+                { value: "order", label: "One order" },
+                ...(plan === "TX" ? [{ value: "maps" as const, label: "Parts maps" }] : []),
+              ]} />
             )}
             {editing && mode === "file" && (
               <div className="flex flex-wrap items-center gap-3">

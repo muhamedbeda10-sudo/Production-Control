@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import type { NavHere, NavPage, NavView } from "@/lib/domain/appNav";
 import { NAV_ICON } from "@/components/NavBits";
+import { Segmented } from "@/components/primitives";
 
 // The start of the top bar: where you are, with no names on show (Beda 09-12 16:00-16:02: the room goes to the page's
 // controls; a screen reader still hears the page and view): the page's VIEWS as a switch of icons, up to three. The lists of a section's pages and of a page's views are
@@ -16,16 +16,10 @@ function Views({ page, view, go }: { page: NavPage; view: NavView | null; go: (h
   // departments (listed under their line) are never a switch: two of them share a name and an icon
   if (page.views.length <= 3 && !page.views.some((v) => v.group)) {
     return (
-      <nav className="seg flex-none" aria-label={`${page.label} — views`}>
-        {page.views.map((v) => {
-          const Icon = NAV_ICON[v.icon];
-          return (
-            <Link key={v.href} href={go(v.href)} className={`seg-icon ${v.on ? "on" : ""}`} aria-current={v.on ? "page" : undefined} aria-label={v.label} title={v.title ? `${v.label} — ${v.title}` : v.label}>
-              <Icon size={15} />
-            </Link>
-          );
-        })}
-      </nav>
+      <Segmented className="flex-none" label={`${page.label} — views`} value={page.views.find((v) => v.on)?.href ?? null} options={page.views.map((v) => {
+        const Icon = NAV_ICON[v.icon];
+        return { value: v.href, label: v.label, title: v.title && `${v.label} — ${v.title}`, icon: <Icon size={15} aria-hidden />, href: go(v.href) };
+      })} />
     );
   }
   // no names on show (Beda 09-12 16:02 'remove all'): the open view's name is read to a screen reader only

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Expand, FileText, FileUp, Image as ImageIcon, Trash2, Plus, X } from "lucide-react";
 import { PhotoViewer } from "@/components/PhotoViewer";
 import { Modal, ModalActions } from "@/components/Modal";
-import { DateInput, Select, Checkbox } from "@/components/primitives";
+import { DateInput, Select, Checkbox, Segmented } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { AiReadingCard } from "@/components/AiReadingCard";
@@ -397,10 +397,10 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                   <datalist id="ri-boms">{vocab.boms.map((x) => <option key={x} value={x} />)}</datalist>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <nav className="seg" aria-label="Rows">
-                      <button type="button" className={tab === "log" ? "on" : ""} aria-pressed={tab === "log"} onClick={() => setTab("log")}>Production ({log.length}){toFix.log > 0 && <Badge tone="danger" className="ms-1.5">{toFix.log} to fix</Badge>}</button>
-                      <button type="button" className={tab === "att" ? "on" : ""} aria-pressed={tab === "att"} onClick={() => setTab("att")}>Attendance ({att.length}){toFix.att > 0 && <Badge tone="danger" className="ms-1.5">{toFix.att} to fix</Badge>}</button>
-                    </nav>
+                    <Segmented label="Rows" value={tab} onChange={setTab} options={[
+                      { value: "log", label: `Production (${log.length})`, extra: toFix.log > 0 && <Badge tone="danger" className="ms-1.5">{toFix.log} to fix</Badge> },
+                      { value: "att", label: `Attendance (${att.length})`, extra: toFix.att > 0 && <Badge tone="danger" className="ms-1.5">{toFix.att} to fix</Badge> },
+                    ]} />
                     <button type="button" className="btn btn-ghost btn-sm ms-auto" disabled={saving} onClick={() => (tab === "log" ? setLog((xs) => [...xs, { ...blankLog(day, shift), key: ++seq }]) : setAtt((xs) => [...xs, { ...blankAtt(day, shift), key: ++seq }]))}>
                       <Plus size={14} aria-hidden /> Row
                     </button>

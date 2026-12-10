@@ -6,6 +6,7 @@ import { useActiveLine } from "@/components/LineContext";
 import { traceHref } from "@/lib/domain/links";
 import type { ProductLine } from "@/lib/domain/lines";
 import { Search } from "lucide-react";
+import { Segmented } from "@/components/primitives";
 
 /** Jump box: type any MO or BOM and trace it directly (no need to arrive from
  *  a link). A small toggle picks whether the text is a code (BOM) or an order
@@ -23,13 +24,10 @@ export function TraceSearch({ initial = "", initialMode = "bom", line }: { initi
   };
   return (
     <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
-      <div className="seg" role="group" aria-label="Trace by">
-        {(["bom", "mo"] as const).map((m) => (
-          <button key={m} type="button" onClick={() => setMode(m)} className={mode === m ? "on" : ""} aria-pressed={mode === m} title={m === "bom" ? "Trace a code (BOM)" : "Trace an order (MO)"}>
-            {m.toUpperCase()}
-          </button>
-        ))}
-      </div>
+      <Segmented label="Trace by" value={mode} onChange={setMode} options={[
+        { value: "bom", label: "BOM", title: "Trace a code (BOM)" },
+        { value: "mo", label: "MO", title: "Trace an order (MO)" },
+      ]} />
       <div className="relative max-sm:flex-1">
         <Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" aria-hidden />
         <input

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Check, CloudDownload, Trash2, Wrench } from "lucide-react";
 import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
-import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
+import { EmptyState, Kpi, KpiStrip, Note, Segmented } from "@/components/primitives";
 import { FilterBar, FilterSelect, SearchBox } from "@/components/FilterControls";
 import { TableFrame, useConfirm } from "@/components/DataTable";
 import { useAddressFilter } from "@/components/useAddressFilter";
@@ -182,11 +182,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
 
           <FilterBar head={planPicker} actions={actions || undefined} count={shown.length} total={dayLines.length} hasActive={!!(machine || state || q)} onReset={() => { setMachine(""); setState(""); setQ(""); }}>
             <FilterSelect label="Machine" value={machine} onChange={setMachine} allLabel="Every machine" options={machinesOfDay.map((m) => ({ value: m, label: m }))} />
-            <div className="seg" role="group" aria-label="State">
-              {(["", "open", "part", "done"] as const).map((s) => (
-                <button key={s || "all"} type="button" className={state === s ? "on" : ""} onClick={() => setState(s)}>{s ? STATE_LABEL[s] : "All"}</button>
-              ))}
-            </div>
+            <Segmented label="State" value={state} onChange={setState} options={(["", "open", "part", "done"] as const).map((s) => ({ value: s, label: s ? STATE_LABEL[s] : "All" }))} />
             <SearchBox value={q} onChange={setQ} placeholder="Search MO / model / part…" />
           </FilterBar>
 

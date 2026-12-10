@@ -23,6 +23,7 @@ import { Meter } from "@/components/Meter";
 import { SheetButton, useSheet, TableFrame } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
 import type { ProductLine } from "@/lib/domain/lines";
+import { Segmented } from "@/components/primitives";
 
 /* ============================================================================
    Trace — one order's (or one code's) record.
@@ -118,13 +119,7 @@ export function TraceView({ t, planNo, view = "", material, closeout = true, noP
           <Progress t={t} />
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
-            <div className="seg" role="group" aria-label="Records">
-              {tabs.map((x) => (
-                <button key={x.key} type="button" onClick={() => setTab(x.key)} className={`seg-icon ${tab === x.key ? "on" : ""}`} title={x.label} aria-label={x.label} aria-pressed={tab === x.key}>
-                  {x.icon}{x.count !== undefined && <span className="tabnum">{x.count}</span>}
-                </button>
-              ))}
-            </div>
+            <Segmented label="Records" value={tab} onChange={setTab} options={tabs.map((x) => ({ value: x.key, label: x.label, icon: x.icon, count: x.count }))} />
             <span className="text-xs text-muted">{tabs.find((x) => x.key === tab)?.label}</span>
           </div>
           {tab === "ledger" && <Ledger t={t} />}

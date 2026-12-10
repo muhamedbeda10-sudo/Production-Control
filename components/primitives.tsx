@@ -1,6 +1,7 @@
 "use client";
 
 import { isValidElement, type ButtonHTMLAttributes, type ComponentType, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes } from "react";
+import Link from "next/link";
 import { AlertCircle, Loader2, type LucideProps } from "lucide-react";
 import { Badge } from "@/components/Badge";
 import { floorWaitTone } from "@/lib/domain/waitTone";
@@ -86,6 +87,69 @@ export function Tabs({ items, value, onChange, label, iconsOnly = false, fill = 
       </div>
       {end && <div className="ms-auto flex items-center gap-0.5 shrink-0 ps-2">{end}</div>}
     </div>
+  );
+}
+
+/** One choice of a Segmented: a button (the row's `onChange`) or, with `href`, a link to the page it opens. */
+export type SegOption<T extends string> = {
+  value: T;
+  /** Its name: the tooltip, and what a screen reader says for an icon alone. Shown as the words when there is no icon. */
+  label: string;
+  icon?: ReactNode;
+  /** The words beside the icon (left out: the icon alone, named by `label`); without an icon, shorter words than the label. */
+  word?: ReactNode;
+  /** A figure after the words (how many rows it holds). */
+  count?: number;
+  /** What follows (a badge). */
+  extra?: ReactNode;
+  /** A longer tooltip than the label. */
+  title?: string;
+  /** A class of its own (a line's colour: line-tr). */
+  className?: string;
+  href?: string;
+};
+
+/** The one switch between a few choices (docs/design-system.md 5): icon and word, the lit one pressed
+ *  (`aria-pressed`) or, for links, the page (`aria-current`). `wordsOnPhone={false}` leaves a phone the icons
+ *  alone; `onHover` tells a screen which choice the mouse rests on (it fetches that page ahead). */
+export function Segmented<T extends string>({ label, options, value, onChange, onHover, disabled, wordsOnPhone = true, scroll, className = "" }: {
+  label: string;
+  options: readonly SegOption<T>[];
+  value: T | null;
+  onChange?: (v: T) => void;
+  onHover?: (v: T | null) => void;
+  disabled?: boolean;
+  wordsOnPhone?: boolean;
+  /** A link's scroll to the top (next/link): off where the page stays put. */
+  scroll?: boolean;
+  className?: string;
+}) {
+  const links = options.some((o) => o.href);
+  const Row = links ? "nav" : "div";
+  return (
+    <Row className={`seg ${className}`} role={links ? undefined : "group"} aria-label={label}>
+      {options.map((o) => {
+        const on = o.value === value;
+        const face = (
+          <>
+            {o.icon}
+            {o.icon ? o.word !== undefined && <span className={wordsOnPhone ? "seg-word" : "seg-label"}>{o.word}</span> : (o.word ?? o.label)}
+            {o.count !== undefined && <b className="tabnum">{o.count}</b>}
+            {o.extra}
+          </>
+        );
+        const props = {
+          className: `${o.icon ? "seg-icon" : ""} ${o.className ?? ""} ${on ? "on" : ""}`,
+          title: o.title ?? (o.icon ? o.label : undefined),
+          "aria-label": o.icon && o.word === undefined ? o.label : undefined,
+          onPointerEnter: onHover ? () => onHover(o.value) : undefined,
+          onPointerLeave: onHover ? () => onHover(null) : undefined,
+        };
+        return o.href
+          ? <Link key={o.value} href={o.href} scroll={scroll} aria-current={on ? "page" : undefined} {...props}>{face}</Link>
+          : <button key={o.value} type="button" aria-pressed={on} disabled={disabled} onClick={() => onChange?.(o.value)} {...props}>{face}</button>;
+      })}
+    </Row>
   );
 }
 

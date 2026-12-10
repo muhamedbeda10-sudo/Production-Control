@@ -18,6 +18,8 @@ const UI_DONE = [
   { selector: "JSXOpeningElement[name.name='select']", message: "Use FilterSelect (a filter) or Select (a form field, components/primitives.tsx), not a native <select> (docs/design-system.md)." },
   { selector: "JSXOpeningElement[name.name='input'] > JSXAttribute[name.name='type']:matches([value.value=/^(date|datetime-local|month|week)$/], [value.expression.value=/^(date|datetime-local|month|week)$/])", message: "Use DateSlicer in a bar, DateInput (components/primitives.tsx) in a form, not a native date input (docs/design-system.md)." },
   { selector: "JSXAttribute[name.name='role']:matches([value.value='dialog'], [value.expression.value='dialog'])", message: "Use Modal, Drawer (components/Modal.tsx) or FloatingPanel (components/Popover.tsx) for a dialog (docs/design-system.md)." },
+  { selector: "JSXAttribute[name.name='className'][value.value=/(^|\\s)pill(\\s|$)/], JSXAttribute[name.name='className'] TemplateElement[value.raw=/(^|\\s)pill(\\s|$)/]", message: "Use Badge (components/Badge.tsx) for a status, badgeClass on a control drawn as one (docs/design-system.md)." },
+  { selector: "JSXAttribute[name.name='className'][value.value=/(^|\\s)seg(\\s|$)/], JSXAttribute[name.name='className'] TemplateElement[value.raw=/(^|\\s)seg(\\s|$)/]", message: "Use Segmented (components/primitives.tsx) for a switch between a few choices (docs/design-system.md)." },
   { selector: "CallExpression[callee.name='confirm'][arguments.0.type=/^(Literal|TemplateLiteral)$/], CallExpression[callee.object.name='window'][callee.property.name='confirm']", message: "Use useConfirm (components/dialogs.tsx), never the browser's confirm() (docs/design-system.md)." },
 ];
 // A "use client" file loads engine types only: a value import of the engine (its entry or an inner file) puts engine
@@ -66,7 +68,7 @@ const eslintConfig = defineConfig([
   {
     files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"],
     // the kit itself (as tests/guards/designLint.test.ts)
-    ignores: ["components/{Modal,Popover,dialogs,primitives,DataTable,FilterControls}.tsx", "components/themeInit.ts"],
+    ignores: ["components/{Modal,Popover,dialogs,primitives,DataTable,FilterControls,Badge}.tsx", "components/themeInit.ts"],
     plugins: { guard },
     rules: { "guard/ui-syntax": ["warn", ...FORMAT], "guard/ui-done": ["error", ...UI_DONE] },
   },
