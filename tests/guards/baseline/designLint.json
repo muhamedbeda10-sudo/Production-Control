@@ -1,0 +1,91 @@
+{
+  "hex-in-code": {
+    "app/login/Transformer.tsx": 26,
+    "app/manifest.ts": 2,
+    "components/charts/kit.tsx": 1
+  },
+  "hex-in-css": {
+    "app/globals.css": 55
+  },
+  "native-confirm": {},
+  "native-date-input": {
+    "app/admin/workers/WorkersManager.tsx": 2,
+    "app/capacity/SimulationPanel.tsx": 1,
+    "components/AuditTrail.tsx": 2,
+    "components/BomPrepPopup.tsx": 1,
+    "components/CloseoutClient.tsx": 1,
+    "components/DateSlicer.tsx": 1,
+    "components/PlanImport.tsx": 1,
+    "components/RecordingLog.tsx": 1,
+    "components/report/ReportIntake.tsx": 2,
+    "components/ShiftDowntime.tsx": 1,
+    "components/ShiftHistory.tsx": 3
+  },
+  "native-select": {
+    "app/capacity/SetupPanel.tsx": 4,
+    "app/capacity/SimulationPanel.tsx": 2,
+    "components/CloseoutClient.tsx": 1,
+    "components/MoMaterialPopup.tsx": 1,
+    "components/PlanImport.tsx": 1,
+    "components/RecordingLog.tsx": 2,
+    "components/report/PlanUpload.tsx": 3,
+    "components/report/ReportIntake.tsx": 4,
+    "components/ShiftDowntime.tsx": 4
+  },
+  "palette-class": {
+    "components/report/ReportExcelButton.tsx": 2
+  },
+  "role-dialog": {
+    "components/AppNav.tsx": 1,
+    "components/ColumnOrder.tsx": 1,
+    "components/FloatDock.tsx": 1,
+    "components/InstallApp.tsx": 1,
+    "components/SheetHead.tsx": 1
+  },
+  "text-px": {
+    "app/capacity/CapacityScreen.tsx": 1,
+    "app/capacity/parts.tsx": 1,
+    "app/capacity/SimulationPanel.tsx": 1,
+    "app/dashboard/page.tsx": 3,
+    "app/login/LoginForm.tsx": 3,
+    "app/login/page.tsx": 1,
+    "components/AiAdmin.tsx": 1,
+    "components/AiChart.tsx": 2,
+    "components/AiChartForms.tsx": 11,
+    "components/charts/kit.tsx": 2,
+    "components/CloseoutClient.tsx": 5,
+    "components/CloseoutNotes.tsx": 7,
+    "components/ContextMenu.tsx": 1,
+    "components/DateSlicer.tsx": 2,
+    "components/InboxView.tsx": 1,
+    "components/LvTraceView.tsx": 1,
+    "components/LvTrackerTable.tsx": 1,
+    "components/MasterTrackerTable.tsx": 1,
+    "components/primitives.tsx": 1,
+    "components/ProgressRing.tsx": 4,
+    "components/report/ReportIntake.tsx": 2,
+    "components/ShiftHistory.tsx": 3,
+    "components/ShiftHoursForm.tsx": 1,
+    "components/TraceMaterial.tsx": 1,
+    "components/TraceView.tsx": 11,
+    "components/WeeklyPlanTrackerTable.tsx": 9
+  },
+  "unframed-table": {
+    "app/capacity/CapacityScreen.tsx": 1,
+    "app/capacity/SetupPanel.tsx": 1,
+    "app/capacity/SimulationPanel.tsx": 1,
+    "app/cutplan/MachinePlan.tsx": 2,
+    "app/dashboard/page.tsx": 1,
+    "components/AiChartForms.tsx": 1,
+    "components/AiMarkdown.tsx": 1,
+    "components/AttendanceTyping.tsx": 1,
+    "components/BomPrepPopup.tsx": 1,
+    "components/ClosingWaits.tsx": 1,
+    "components/EngineAttendance.tsx": 1,
+    "components/NoProductionTicks.tsx": 1,
+    "components/RecordingLog.tsx": 4,
+    "components/report/PlanUpload.tsx": 2,
+    "components/report/ReportIntake.tsx": 2,
+    "components/RowMaterialQty.tsx": 1
+  }
+}

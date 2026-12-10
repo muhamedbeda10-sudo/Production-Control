@@ -14,6 +14,8 @@ import { useToast } from "@/components/Toast";
 // plan's backlog. The next plan cannot be built until they are entered, so nothing is carried twice or lost.
 
 const key = (r: { model: string; so: string; mo: string; assy: string }) => `${r.model}|${r.so}|${r.mo}|${r.assy}`;
+/** The units a row still holds for this plan: planned less what later plans took (ADR 0031). */
+const kept = (r: ActualRow) => r.planned_units - (r.carried_units ?? 0);
 
 export function PlanActuals({ path }: { path: string }) {
   const a = useApi(`act:${path}`, () => api.planActuals(path));
@@ -37,14 +39,14 @@ function ActualsForm({ path, data, onSaved }: { path: string; data: Actuals; onS
     const t = (val[key(r)] ?? "").trim();
     if (t === "") return null;
     const n = Number(t);
-    return Number.isInteger(n) && n >= 0 && n <= r.planned_units ? n : NaN;
+    return Number.isInteger(n) && n >= 0 && n <= kept(r) ? n : NaN;
   };
   const edit = fromPc ? [] : data.rows.filter((r) => r.editable);
   const missing = edit.filter((r) => parse(r) === null).length;
   const bad = edit.filter((r) => Number.isNaN(parse(r))).length;
   const open = fromPc
     ? Object.fromEntries(ASSY.map((a) => [a, data.rows.filter((r) => r.assy === a && r.editable && r.entered).reduce((s, r) => s + r.open_units, 0)]))
-    : Object.fromEntries(ASSY.map((a) => [a, edit.filter((r) => r.assy === a).reduce((s, r) => s + (r.planned_units - (parse(r) ?? 0)), 0)]));
+    : Object.fromEntries(ASSY.map((a) => [a, edit.filter((r) => r.assy === a).reduce((s, r) => s + (kept(r) - (parse(r) ?? 0)), 0)]));
 
   const fillShop = () => setVal((v) => ({ ...v, ...Object.fromEntries(edit.filter((r) => (v[key(r)] ?? "") === "").map((r) => [key(r), String(r.in_workshop)])) }));
   const save = async () => {
@@ -81,7 +83,7 @@ function ActualsForm({ path, data, onSaved }: { path: string; data: Actuals; onS
             {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Save size={14} aria-hidden />}Save actual cuts
           </button>
         </>}>
-        {(missing > 0 || bad > 0) && <p className="text-sm text-warn-fg font-semibold mb-2">{missing ? `${missing} rows without a value` : ""}{missing && bad ? " · " : ""}{bad ? `${bad} values not a whole number from 0 to planned` : ""}</p>}
+        {(missing > 0 || bad > 0) && <p className="text-sm text-warn-fg font-semibold mb-2">{missing ? `${missing} rows without a value` : ""}{missing && bad ? " · " : ""}{bad ? `${bad} values not a whole number from 0 to what the row holds` : ""}</p>}
         <TableFrame dense maxHeight="560px">
           <table className="dt-cards" aria-label="Actual cuts">
             <thead>
@@ -112,10 +114,11 @@ function ActualsForm({ path, data, onSaved }: { path: string; data: Actuals; onS
                           value={val[key(r)] ?? ""} onChange={(e) => setVal((x) => ({ ...x, [key(r)]: e.target.value }))} />
                       ) : <span className="tabnum">{r.cut_units}</span>}
                     </td>
-                    <td className="tabnum font-bold" data-label="Open">{fromPc ? (r.entered || !r.editable ? r.open_units : "—") : v === null || Number.isNaN(v) ? "—" : r.planned_units - v}</td>
+                    <td className="tabnum font-bold" data-label="Open">{fromPc ? (r.entered || !r.editable ? r.open_units : "—") : v === null || Number.isNaN(v) ? "—" : kept(r) - v}</td>
                     <td className="start text-xs" data-label="Status">
                       {!r.editable ? <span className="pill pill-muted">{r.status === "carried" ? `taken by ${r.carried_to_plan}` : "closed by workbook"}</span>
                         : r.entered ? <span className="pill pill-ok">{fromPc ? "recorded" : "entered"}</span> : <span className="pill pill-warn">{fromPc ? "not recorded yet" : "to enter"}</span>}
+                      {r.editable && !!r.carried_units && <span className="block text-muted mt-1">{r.carried_units} taken by {r.carried_to_plan}</span>}
                     </td>
                   </tr>
                 );

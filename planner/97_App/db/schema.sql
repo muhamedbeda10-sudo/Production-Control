@@ -389,6 +389,7 @@ CREATE TABLE open_demand (
     updated_at      TEXT NOT NULL,                  -- UTC ISO
     note            TEXT,
     actual_at       TEXT,                           -- 0003: UTC ISO time the actual cuts were entered (NULL = not yet)
+    carried_units   INTEGER NOT NULL DEFAULT 0 CHECK (carried_units >= 0),  -- 0007: units later plans took while the row stays open (ADR 0031)
     PRIMARY KEY (plan_id, model, so, mo, assy)
 );
 CREATE INDEX ix_open_demand_status_due ON open_demand(status, due);

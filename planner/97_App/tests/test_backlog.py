@@ -200,5 +200,63 @@ class Backlog(unittest.TestCase):
         self.assertEqual([(r['plan_id'], r['model'], r['assy']) for r in backlog.done_rows(self.c)], [('P2', 'M3', 'CF')])
 
 
+
+class MidWeek(unittest.TestCase):
+    """PLN-2 (#255, ADR 0031): plan B built mid-week while plan A still has days to cut. Probe: A plans 60 CF over
+    Sun / Tue / Thu (20 each); by Wednesday 30 are cut. B takes only the 10 A owes for its past days; A keeps Thursday's 20
+    and its later cuts are still credited (Beda 10-12: everything the papers cut for the MO counts)."""
+    K = ('M1', 'S1', 'MO1', 'CF')
+
+    def setUp(self):
+        self.c = db.connect(':memory:'); db.migrate(self.c)
+        self.a = tempfile.mkdtemp()
+        _w(os.path.join(self.a, 'demand_all.csv'), 'model,so,mo,assy,open_units,source,due,kind\nM1,S1,MO1,CF,60,weekly plan,2026-12-10,new\n')
+        _w(os.path.join(self.a, 'demand_days.csv'), 'day,date,model,so,mo,assy,units\n06-Dec Sun,2026-12-06,M1,S1,MO1,CF,20\n'
+           '08-Dec Tue,2026-12-08,M1,S1,MO1,CF,20\n10-Dec Thu,2026-12-10,M1,S1,MO1,CF,20\n')
+        backlog.record_plan(self.c, 'A', self.a, 'W50')
+        backlog.set_actuals(self.c, 'A', [dict(model='M1', so='S1', mo='MO1', assy='CF', cut=30)])
+        self.wed = backlog.dt.date(2026, 12, 9)
+        self.fut = {'A': backlog.future_units(self.a, self.wed)}
+
+    def row(self, plan='A'):
+        r = self.c.execute('SELECT cut_units, carried_units, open_units, status FROM open_demand WHERE plan_id=? AND assy=?', (plan, 'CF')).fetchone()
+        return tuple(r)
+
+    def test_midweek_build_takes_only_the_past_days_shortfall(self):
+        self.assertEqual(self.fut, {'A': {self.K: 20}})
+        b = tempfile.mkdtemp()
+        backlog.write_input(self.c, b, future=self.fut)
+        self.assertEqual([(r['open_units'], r['kind']) for r in backlog.read_csv(os.path.join(b, 'backlog_in.csv'))[1]], [('10', 'backlog A')])
+        self.assertIsNone(backlog.accept_refusal(self.c, 'B', b, future=self.fut))
+        self.assertIsNotNone(backlog.accept_refusal(self.c, 'B', b))           # read as if A had ended: not what B read
+        # B accepted: it holds A's 10, A keeps its Thursday 20 and stays open for its later cuts
+        _w(os.path.join(b, 'demand_all.csv'), 'model,so,mo,assy,open_units,source,due,kind\nM1,S1,MO1,CF,10,backlog,2026-12-10,backlog A\n'
+           'M2,S2,MO2,CF,30,weekly plan,2026-12-17,new\n')
+        r = backlog.after_release(self.c, 'B', b, 'W51', check=True, future=self.fut)
+        self.assertEqual((r['recorded'], r['carried']), (2, 1))
+        self.assertEqual(self.row(), (30, 10, 20, 'open'))
+        self.assertEqual(backlog.open_rows(self.c, future=self.fut), [])                # nothing owed twice
+        # Thursday: A's operators cut 25 more for MO1 (5 of them B's 10): A takes its 20, B the other 5
+        left = backlog.units_left([dict(order='MO1', assy='CF', complete=55)])
+        rows_a = [dict(r) for r in self.c.execute("SELECT * FROM open_demand WHERE plan_id='A'")]
+        backlog.set_actuals(self.c, 'A', backlog.live_cuts(rows_a, None, left))
+        rows_b = [dict(r) for r in self.c.execute("SELECT * FROM open_demand WHERE plan_id='B'")]
+        backlog.set_actuals(self.c, 'B', backlog.live_cuts(rows_b, None, left))
+        self.assertEqual(self.row(), (50, 10, 0, 'closed'))
+        self.assertEqual(self.row('B'), (5, 0, 5, 'open'))
+        self.assertEqual(left[('MO1', 'CF')], 0)
+
+    def test_a_cut_above_what_the_row_holds_is_refused(self):
+        b = tempfile.mkdtemp()
+        _w(os.path.join(b, 'demand_all.csv'), 'model,so,mo,assy,open_units,source,due,kind\nM1,S1,MO1,CF,10,backlog,2026-12-10,backlog A\n')
+        backlog.after_release(self.c, 'B', b, 'W51', future=self.fut)
+        with self.assertRaisesRegex(ValueError, '0..50'):
+            backlog.set_actuals(self.c, 'A', [dict(model='M1', so='S1', mo='MO1', assy='CF', cut=51)])
+
+    def test_after_its_last_day_the_rest_is_backlog(self):
+        sat = backlog.dt.date(2026, 12, 12)
+        self.assertEqual(backlog.future_units(self.a, sat), {})
+        self.assertEqual([r['open_units'] for r in backlog.open_rows(self.c, future={'A': backlog.future_units(self.a, sat)})], [30])
+
 if __name__ == '__main__':
     unittest.main()
