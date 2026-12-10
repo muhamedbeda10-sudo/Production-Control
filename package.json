@@ -22,6 +22,7 @@
     "generate": "tsx scripts/gen-ai-schema.ts",
     "preai:eval": "npm run generate",
     "ai:eval": "vitest run --config vitest.ai-eval.config.mts",
+    "check:premerge": "node scripts/premerge.mjs",
     "db:reset": "node scripts/local-db-only.mjs && prisma migrate reset --force"
   },
   "dependencies": {
