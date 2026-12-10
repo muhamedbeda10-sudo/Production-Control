@@ -65,3 +65,4 @@ prisma/dev.db-shm
 # the local run's owner sign-in (start-local.bat) — never committed
 owner-login.txt
 local-config.bat
+/scripts/dist/
