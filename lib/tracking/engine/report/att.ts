@@ -1,5 +1,5 @@
-// The attendance section of the report: each department's heads per shift, carried from the previous recorded day when the
-// paper is missing (D127; H5 S2).
+// The attendance section of the report: each department's heads per shift as the attendance rows give them (rows carried
+// from the previous recorded day come in with the inputs, D127; Paper gaps counts them) (H5 S2).
 import { num0, blank, eq, type Cell, type Grid } from "../values";
 
 import { ATT_HEADS } from "../inputs/tables";
