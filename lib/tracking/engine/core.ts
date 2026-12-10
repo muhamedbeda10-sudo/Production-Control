@@ -2328,7 +2328,8 @@ function computeAll(inp: TrackInputs) {
     plans: planOut, orders: ordersGrid,
     dr: { top: drTop, summary: summary.map(function (r) { return r.slice(0, 7); }), body: body, seps: drB.seps, mo: moB }, // Beda 05-12 11:24: summary shows only up to Achievement
     mc: { top: mcTop, rows: mc.map(function (r) { return padRow(r, 11); }) },
-    dash: dash, mtr: mtrTab(), PLAN: PLAN, src: srcView(),
+    // this run's plan sizes (totRow, lastData), a copy: the next run sets the shared layout's again
+    dash: dash, mtr: mtrTab(), PLAN: { TX: { ...PLAN.TX }, MB: { ...PLAN.MB }, LV: { ...PLAN.LV } }, src: srcView(),
     dl: dlOut
   };
 }

@@ -102,6 +102,7 @@ export function diffLocks(before: NumberLock, after: NumberLock): string[] {
     for (const k of Object.keys(a))
       if (!(k in b)) { if (!DROPPED_KEYS.includes(k)) out.push(`${r} ${k}: no longer given`); }
       else if (a[k] !== b[k]) out.push(`${r} ${k}`);
+    for (const k of Object.keys(b)) if (!(k in a)) out.push(`${r} ${k}: new`);
   }
   return out;
 }

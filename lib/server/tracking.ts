@@ -20,8 +20,8 @@ import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/views";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
-// The inputs are taken whole from the sheet (or an inputs file) and replace the sheet's rows before; rows recorded in
-// the app (the AI intake, origin "app") are kept beside them.
+// The sheet's last state (an inputs file, taken once at cutover) and the rows recorded in the app since (papers, typed
+// attendance, plan uploads: origin "app"). The sheet is a sandbox now: nothing is read from it.
 
 const CHUNK = 1000;
 /** One write into the tracking inputs at a time (papers, typed attendance, plan uploads): they take row numbers. */
