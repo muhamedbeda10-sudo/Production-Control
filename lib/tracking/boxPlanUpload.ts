@@ -1,4 +1,5 @@
 import { ENG, type Cell } from "./engine";
+import type { ColumnMap } from "../domain/planColumns";
 import { MON, clean, monthOfName, normMo, rowKey, sameCell, typedMo as typedMoOf, type MovedOrder, type PlanDiff } from "./planUpload";
 
 // The LV panels' and meter boxes' monthly plan files into the engine's LV and MB plans (#243, Beda 10-12): the planning
@@ -15,12 +16,12 @@ const P = ENG.PLAN;
 
 /** A file column, by its header (row 1). */
 type Field = "soi" | "product" | "fg" | "mo" | "bom" | "sec" | "qty" | "osp";
-const HEAD: Record<Field, RegExp> = {
+export const HEAD: Record<Field, RegExp> = {
   soi: /^soi$/i, product: /^product$/i, fg: /^fg\s*code$/i, mo: /^mo#?$/i, bom: /^bom\b/i, sec: /^sec\s*item$/i,
   qty: /^(planned\s*)?qty$/i, osp: /^osp\b/i,
 };
 /** The fields each file must have (the panels' BoM is their design number; a meter box's file has none). */
-const NEEDS: Record<BoxLine, Field[]> = { LV: ["soi", "product", "fg", "mo", "bom", "sec", "qty"], MB: ["soi", "product", "fg", "mo", "sec", "qty"] };
+export const NEEDS: Record<BoxLine, Field[]> = { LV: ["soi", "product", "fg", "mo", "bom", "sec", "qty"], MB: ["soi", "product", "fg", "mo", "sec", "qty"] };
 /** The LV plan holds panels only: its line is the product (USS / PSS). */
 const LV_PRODUCTS = ["USS", "PSS"];
 /** The meter boxes tracked (Beda 10-12): the DMB and SMB models; CT MB, Remote MB and the rest of the Meter Box file
@@ -38,6 +39,7 @@ const ospCells = (line: BoxLine): [number, number] => (line === "LV" ? [11, 15] 
 
 export interface BoxPlanFile {
   line: BoxLine; month: string; lines: Cell[][]; issues: string[]; partial?: true;
+  /** refused for its layout: a column the reader needs has no header it knows (the AI can find it, #248) */ layout?: true;
   /** The file's orders of products the line does not track (CT MB, Remote MB …): left out, listed in the review. */
   skipped?: { mo: string; product: string; qty: Cell }[];
 }
@@ -68,17 +70,20 @@ function planRow(line: BoxLine, f: { month: string; soi: Cell; product: Cell; fg
   return c;
 }
 
-/** The file's orders as plan rows of the line, checked. */
-export function readBoxPlanSheet(line: BoxLine, grid: readonly (readonly unknown[])[], sheetName: string, fileName = ""): BoxPlanFile {
+/** The file's orders as plan rows of the line, checked. `map` = the columns the AI found in a file whose layout
+ *  changed (checked, lib/domain/planColumns.ts): read instead of the headers. */
+export function readBoxPlanSheet(line: BoxLine, grid: readonly (readonly unknown[])[], sheetName: string, fileName = "", map?: ColumnMap): BoxPlanFile {
   const issues: string[] = [];
   const month = monthOfName(sheetName) ?? monthOfName(fileName) ?? "";
   if (!month) issues.push(`the sheet "${sheetName}" names no month (MM-YYYY)`);
-  const { cols, missing } = boxColumns(grid[0] ?? [], line);
-  if (missing.length) return { line, month, lines: [], issues: [...issues, `not the ${LABEL[line]} plan layout: no ${missing.map((m) => HEAD_NAME[m]).join(", ")} column in row 1`] };
+  const cols: Partial<Record<Field, number>> = map ? map.cols : boxColumns(grid[0] ?? [], line).cols;
+  const missing = NEEDS[line].filter((f) => cols[f] === undefined);
+  if (missing.length) return { line, month, lines: [], layout: true, issues: [...issues, `not the ${LABEL[line]} plan layout: no ${missing.map((m) => HEAD_NAME[m]).join(", ")} column in row 1`] };
   const at = (src: readonly unknown[], f: Field) => (cols[f] === undefined ? "" : clean(src[cols[f]!]));
   const lines: Cell[][] = [], skipped: NonNullable<BoxPlanFile["skipped"]> = [];
   const seen = new Map<string, number>();
-  for (let i = 2; i < grid.length; i++) {
+  const from = map ? map.first : 2;
+  for (let i = from; i < grid.length; i++) {
     const src = grid[i] ?? [];
     const mo = normMo(at(src, "mo"));
     if (!mo) continue;
@@ -98,7 +103,7 @@ export function readBoxPlanSheet(line: BoxLine, grid: readonly (readonly unknown
     }
     lines.push(c);
   }
-  if (!lines.length) issues.push(line === "MB" ? "no DMB or SMB orders from row 3 on" : "no orders from row 3 on");
+  if (!lines.length) issues.push(`no ${line === "MB" ? "DMB or SMB orders" : "orders"} from row ${from + 1} on`);
   return { line, month, lines, issues, skipped };
 }
 
