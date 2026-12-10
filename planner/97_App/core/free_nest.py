@@ -2,7 +2,7 @@
 plan. The engine does the work (engine/plan_build/plan/free_nest.py: the plan's own rows of the parts, the plan's own
 nest); the app keeps the jobs in 97_App/data/free_nest/<id>/ (job.json, job.log, work/, out/) and runs one at a time, in
 the background at a lower CPU priority. A job never writes to a plan, the backlog or the machines."""
-import datetime as dt, json, os, re, shutil, subprocess, threading, time
+import datetime as dt, json, os, re, shutil, signal, subprocess, tempfile, threading, time
 from .common import DATA_DIR, background
 from . import runner
 from .library import model_ids
@@ -16,6 +16,9 @@ ASSYS = ('TN', 'TC', 'CF', 'CB')
 _JOB = dict(id=None, proc=None, started=None)
 _LOCK = threading.Lock()
 _PARTS = {}                     # (model, library stamp) -> parts: the plan's rows of one unit do not change between two library edits
+_PARTS_LOCK = threading.Lock()  # one reading at a time (requests come on the server's threads)
+BUSY = dict(run='a plan is being built', sim='a what-if runs', compare='a method comparison runs', redraw='sheets are being redrawn',
+            manual='a manual plan session is being prepared', dxf='DXF files are being made')   # runner.busy() keys that hold a nesting
 
 
 def _script(cfg):
@@ -47,20 +50,22 @@ def parts(cfg, model):
     model = str(model or '').strip()
     if model not in model_ids(cfg): raise ValueError(f'{model or "(no model)"} is not a model of the library')
     key = (model, _stamp(cfg))
-    if key not in _PARTS:
-        os.makedirs(PARTS_DIR, exist_ok=True)
-        work = os.path.join(PARTS_DIR, re.sub(r'[^A-Za-z0-9_-]', '_', model), 'work')
-        shutil.rmtree(os.path.dirname(work), ignore_errors=True)
-        try:
-            r = subprocess.run([cfg['python'], _script(cfg), 'parts', work, model], cwd=PARTS_DIR, env=_env(cfg), capture_output=True,
-                               text=True, timeout=PARTS_TIMEOUT_S, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        except subprocess.TimeoutExpired:
-            raise RuntimeError(f'Reading the parts of {model} took more than {PARTS_TIMEOUT_S // 60} minutes')
-        out = os.path.join(work, 'parts.json')
-        if r.returncode or not os.path.exists(out):
-            raise RuntimeError(f'Could not read the parts of {model}: ' + ((r.stdout or '') + (r.stderr or '')).strip()[-400:])
-        _PARTS[key] = json.load(open(out, encoding='utf-8')).get(model, [])
-        shutil.rmtree(os.path.dirname(work), ignore_errors=True)
+    with _PARTS_LOCK:
+        if key not in _PARTS:
+            os.makedirs(PARTS_DIR, exist_ok=True)
+            tmp = tempfile.mkdtemp(dir=PARTS_DIR); work = os.path.join(tmp, 'work')
+            try:
+                try:
+                    r = subprocess.run([cfg['python'], _script(cfg), 'parts', work, model], cwd=tmp, env=_env(cfg), capture_output=True,
+                                       text=True, timeout=PARTS_TIMEOUT_S, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                except subprocess.TimeoutExpired:
+                    raise RuntimeError(f'Reading the parts of {model} took more than {PARTS_TIMEOUT_S // 60} minutes')
+                out = os.path.join(work, 'parts.json')
+                if r.returncode or not os.path.exists(out):
+                    raise RuntimeError(f'Could not read the parts of {model}: ' + ((r.stdout or '') + (r.stderr or '')).strip()[-400:])
+                _PARTS[key] = json.load(open(out, encoding='utf-8')).get(model, [])
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
     return dict(model=model, parts=_PARTS[key])
 
 
@@ -73,7 +78,7 @@ def _num(v, name, lo, hi, whole=True):
 
 
 def lines_value(lines):
-    """the lines as the engine takes them; the same part twice becomes one line (pieces added; its units only when both agree)"""
+    """the lines as the engine takes them; the same part twice becomes one line (pieces and whole units added)"""
     if not isinstance(lines, list) or not lines: raise ValueError('Add at least one part to nest')
     if len(lines) > MAX_LINES: raise ValueError(f'At most {MAX_LINES} lines in one free nesting')
     out = {}
@@ -87,8 +92,8 @@ def lines_value(lines):
         if ln['assy'] not in ASSYS: raise ValueError(f'Line {i}: assembly {ln["assy"]!r} is not one of {", ".join(ASSYS)}')
         if not re.fullmatch(r'\d{3,4}x\d{3,4}', ln['size']): raise ValueError(f'Line {i}: sheet size {ln["size"]!r} is not like 1220x2440')
         k = tuple(ln[f] for f in ('model', 'assy', 'part', 'thk', 'mat', 'size'))
-        if k in out:
-            o = out[k]; o['units'] = o['units'] if o['units'] == ln['units'] else 0; o['qty'] += ln['qty']
+        if k in out:      # two whole-unit lines of one part: their units add up; with loose pieces the line is loose
+            o = out[k]; o['units'] = o['units'] + ln['units'] if o['units'] and ln['units'] else 0; o['qty'] += ln['qty']
             if o['qty'] > MAX_QTY: raise ValueError(f'{ln["part"]}: more than {MAX_QTY} pieces')
         else:
             out[k] = ln
@@ -96,32 +101,43 @@ def lines_value(lines):
 
 
 def start(cfg, lines, method=None):
-    """a new free nesting of the lines with the nesting method -> {id}. One at a time, and not while a plan is built."""
+    """a new free nesting of the lines with the nesting method -> {id}. One at a time, and not while the planner nests
+    anything else (a plan build, a what-if, ...): the server has 2 cores."""
     method = runner.nest_method_value(method)
     lines = lines_value(lines)
-    with _LOCK:
+    with runner._LOCK, _LOCK:                    # runner.start checks a running free nesting under the same lock
         if running(): raise RuntimeError('A free nesting is running; wait until it finishes')
-        if runner._alive(runner._STATE['proc']): raise RuntimeError('A plan is being built now; free nesting waits until it finishes')
+        now = runner.busy()
+        held = [why for k, why in BUSY.items() if now.get(k)]
+        if held: raise RuntimeError(f'The planner is busy ({held[0]}); free nesting waits until it finishes')
         jid = 'F' + dt.datetime.now().strftime('%Y%m%d-%H%M%S')
+        while os.path.exists(os.path.join(ROOT, jid)): jid = jid[:16] + f'-{int(jid[17:] or 1) + 1}'
         folder = os.path.join(ROOT, jid)
-        os.makedirs(folder, exist_ok=True)
+        os.makedirs(folder)
         with open(os.path.join(folder, 'job.json'), 'w', encoding='utf-8', newline='\n') as f:
             json.dump(dict(method=method, lines=lines, created=dt.datetime.now().isoformat(timespec='seconds')), f, indent=1)
         os.makedirs(runner.NEST_CACHE_DIR, exist_ok=True)
         lf = open(os.path.join(folder, 'job.log'), 'w', encoding='utf-8')
         cmd, kw = background([cfg['python'], '-u', _script(cfg), 'nest', folder])
-        proc = subprocess.Popen(cmd, cwd=folder, env=_env(cfg, NEST_CACHE=runner.NEST_CACHE_DIR), stdout=lf, stderr=subprocess.STDOUT, **kw)
+        if os.name != 'nt': kw['start_new_session'] = True        # its own group: a stop ends its solver workers too
+        try:
+            proc = subprocess.Popen(cmd, cwd=folder, env=_env(cfg, NEST_CACHE=runner.NEST_CACHE_DIR), stdout=lf, stderr=subprocess.STDOUT, **kw)
+        except OSError:
+            lf.close(); shutil.rmtree(folder, ignore_errors=True)
+            raise
         _JOB.update(id=jid, proc=proc, started=time.time())
-        threading.Thread(target=_wait, args=(proc, lf, folder), daemon=True).start()
+        threading.Thread(target=_wait, args=(proc, lf), daemon=True).start()
         _prune()
         return dict(id=jid)
 
 
-def _wait(proc, lf, folder):
+def _wait(proc, lf):
     try:
         proc.wait(timeout=JOB_TIMEOUT_S)
     except subprocess.TimeoutExpired:
-        proc.kill(); proc.wait()
+        try: os.killpg(proc.pid, signal.SIGKILL) if os.name != 'nt' else proc.kill()
+        except OSError: proc.kill()
+        proc.wait()
         lf.write(f'\nStopped after {JOB_TIMEOUT_S // 3600} hours\n')
     lf.close()
 

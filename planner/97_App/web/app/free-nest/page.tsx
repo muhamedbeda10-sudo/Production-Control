@@ -5,7 +5,7 @@ import { FileDown, History, Image as ImageIcon, Layers, ListPlus, Loader2, Packa
 import { api, urls, type FreeBlock, type FreeJob, type FreeLine, type FreeResult, type NestMethod } from "@/lib/api";
 import { useApi, usePoll, useStored } from "@/lib/useApi";
 import { num, pct, stamp } from "@/lib/format";
-import { addLines, lineKey, partLine, piecesValue, unitLines } from "@/lib/freeNest";
+import { addLines, countValue, lineKey, MAX_UNITS, partLine, unitLines } from "@/lib/freeNest";
 import { durationText } from "@kit/lib/domain/format";
 import { Badge, RunBadge } from "@/components/Badge";
 import { DataGrid, ErrorState, TableSkeleton, type Col } from "@/components/DataTable";
@@ -25,6 +25,7 @@ export default function FreeNesting() {
   usePoll(jobs.reload, 3000, running);
   const [open, setOpen] = useState<string | null>(null);
   const shown = open ?? jobs.data?.jobs.find((j) => j.state === "done")?.id ?? null;
+  const shownJob = jobs.data?.jobs.find((j) => j.id === shown);      // a job just started shows its result once it is done
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -57,7 +58,7 @@ export default function FreeNesting() {
           : <JobsGrid jobs={jobs.data.jobs} shown={shown} onOpen={setOpen} />}
       </SectionCard>
 
-      {shown && <Result key={shown} id={shown} />}
+      {shownJob?.state === "done" && <Result key={shownJob.id} id={shownJob.id} />}
     </div>
   );
 }
@@ -73,15 +74,15 @@ function AddParts({ onAdd }: { onAdd: (lines: FreeLine[]) => void }) {
   const [pcs, setPcs] = useState("1");
   const list = parts.data?.parts ?? [];
   const part = list.find((p) => lineKey(p) === pick) ?? list[0];
-  const n = piecesValue(units), q = piecesValue(pcs);
+  const n = countValue(units, MAX_UNITS), q = countValue(pcs);
   return (
     <div className="flex flex-wrap items-end gap-3">
       <Field label="Model" layout="stack" note={model && models.data && !known ? "Not a model of the library" : parts.error ?? (known && parts.data ? `${list.length} Bodor parts per unit` : undefined)}>
         <Input value={model} onChange={(e) => setModel(e.target.value)} list="free-models" placeholder="e.g. 14002E13M13" className="w-44 ltr" spellCheck={false} />
         <datalist id="free-models">{(models.data ?? []).map((m) => <option key={m} value={m} />)}</datalist>
       </Field>
-      <Field label="Units" layout="stack">
-        <Input type="number" min={1} value={units} onChange={(e) => setUnits(e.target.value)} className="w-20 tabnum" />
+      <Field label="Units" layout="stack" note={n === null ? `1 to ${MAX_UNITS}` : undefined}>
+        <Input type="number" min={1} max={MAX_UNITS} value={units} onChange={(e) => setUnits(e.target.value)} className="w-20 tabnum" />
       </Field>
       <Button icon={PackagePlus} disabled={!known || !list.length || n === null} busy={known && parts.loading} onClick={() => onAdd(unitLines(list, n!))}>
         Add {n ?? "?"} unit{n === 1 ? "" : "s"}
@@ -93,7 +94,7 @@ function AddParts({ onAdd }: { onAdd: (lines: FreeLine[]) => void }) {
           {list.map((p) => <option key={lineKey(p)} value={lineKey(p)}>{p.assy} · {p.part} · {p.mat} {p.thk} mm · {p.size} · {p.per_unit}/unit</option>)}
         </Select>
       </Field>
-      <Field label="Pieces" layout="stack">
+      <Field label="Pieces" layout="stack" note={q === null ? "1 to 10,000" : undefined}>
         <Input type="number" min={1} value={pcs} onChange={(e) => setPcs(e.target.value)} className="w-20 tabnum" />
       </Field>
       <Button icon={Plus} disabled={!part || q === null} onClick={() => onAdd([partLine(part!, q!)])}>Add part</Button>
@@ -102,9 +103,11 @@ function AddParts({ onAdd }: { onAdd: (lines: FreeLine[]) => void }) {
 }
 
 function LinesGrid({ lines, onChange }: { lines: FreeLine[]; onChange: (l: FreeLine[]) => void }) {
-  const set = (k: string, v: string) => {
-    const q = piecesValue(v);
-    if (q !== null) onChange(lines.map((l) => (lineKey(l) === k ? { ...l, qty: q } : l)));
+  // pieces typed by hand: the line becomes loose pieces (no longer whole units); a value that is not 1 to 10,000 goes back
+  const set = (l: FreeLine, box: HTMLInputElement) => {
+    const q = countValue(box.value);
+    if (q === null) { box.value = String(l.qty); return; }
+    if (q !== l.qty) onChange(lines.map((x) => (lineKey(x) === lineKey(l) ? { ...x, qty: q, units: 0 } : x)));
   };
   const cols: Col<FreeLine>[] = [
     { key: "model", label: "Model", className: "code", pin: true },
@@ -117,7 +120,7 @@ function LinesGrid({ lines, onChange }: { lines: FreeLine[]; onChange: (l: FreeL
     {
       key: "qty", label: "Pieces", num: true, noFilter: true,
       render: (l) => <Input compact type="number" min={1} defaultValue={l.qty} key={`${lineKey(l)}:${l.qty}`} aria-label={`Pieces of ${l.part}`} className="w-20 tabnum"
-        onBlur={(e) => set(lineKey(l), e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") set(lineKey(l), (e.target as HTMLInputElement).value); }} />,
+        onBlur={(e) => set(l, e.target)} onKeyDown={(e) => { if (e.key === "Enter") set(l, e.currentTarget); }} />,
     },
     { key: "x", label: <span className="sr-only">Remove</span>, noFilter: true, render: (l) => <IconButton icon={X} label={`Remove ${l.part}`} onClick={() => onChange(lines.filter((y) => lineKey(y) !== lineKey(l)))} /> },
   ];

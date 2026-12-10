@@ -11,7 +11,7 @@ LINE = dict(model='M1', assy='CB', part='Front cover', thk=3, mat='MS HR', size=
 class Lines(unittest.TestCase):
     def test_same_part_twice_is_one_line(self):
         out = F.lines_value([LINE, dict(LINE, qty=3), dict(LINE, part='Back cover')])
-        self.assertEqual([(x['part'], x['qty'], x['units']) for x in out], [('Front cover', 5, 1), ('Back cover', 2, 1)])
+        self.assertEqual([(x['part'], x['qty'], x['units']) for x in out], [('Front cover', 5, 2), ('Back cover', 2, 1)])
         self.assertEqual(F.lines_value([LINE, dict(LINE, units=0)])[0]['units'], 0)
 
     def test_refused_plainly(self):
@@ -45,6 +45,7 @@ class Jobs(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'free nesting is running'): F.start(self.cfg, [LINE], 'operator')
         if os.name != 'nt':
             self.assertEqual(os.path.basename(seen['cmd'][0]), 'nice')
+            self.assertTrue(seen['kw']['start_new_session'])
         self.assertEqual(seen['cmd'][-2:], ['nest', os.path.join(self.d, jid)])
         self.assertEqual(seen['kw']['env']['NEST_CACHE'], os.path.join(self.d, 'cache'))
         J = json.load(open(os.path.join(self.d, jid, 'job.json'), encoding='utf-8'))
@@ -57,6 +58,8 @@ class Jobs(unittest.TestCase):
         with mock.patch.dict(runner._STATE, proc=alive):
             with self.assertRaisesRegex(RuntimeError, 'plan is being built'): F.start(self.cfg, [LINE], 'operator')
         with self.assertRaisesRegex(ValueError, 'nesting method'): F.start(self.cfg, [LINE], 'nope')
+        with mock.patch.object(runner, 'busy', return_value=dict(run=False, sim=True, busy=True)):
+            with self.assertRaisesRegex(RuntimeError, 'what-if runs'): F.start(self.cfg, [LINE], 'operator')
 
     def test_done_and_failed_jobs(self):
         for jid, res, log in (('F20261210-100000', dict(totals=dict(sheets=3, pieces=9, placed=9, layouts=2), seconds=12.5, missing=[]), ''),
