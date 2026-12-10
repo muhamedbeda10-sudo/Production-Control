@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { normalizeEmpId } from "@/lib/domain/workerSections";
 import { isShiftCode, type ShiftCode } from "@/lib/domain/shifts";
-import { formList, formText, formTick, id, typed } from "./common";
+import { formJson, formList, formText, formTick, id, typed } from "./common";
 
 // Admin → Production Workers (app/admin/workers/actions.ts): a worker's card, his vacation, and the crews' usual shift.
 
@@ -33,16 +33,10 @@ export const setWorkerVacationSchema = z.object({ id: workerId, until: formText(
 const LIST = "The list could not be read — reload the page and try again.";
 /** The crews' usual shifts, sent as JSON: [{ id, shift }], at most 1000. */
 export const setUsualShiftsSchema = z.object({
-  changes: z.preprocess((v) => {
-    try {
-      return JSON.parse(String(v ?? "[]"));
-    } catch {
-      return undefined;
-    }
-  }, z.array(z.object({
+  changes: formJson(z.array(z.object({
     id: z.preprocess(Number, z.number({ error: UNKNOWN_SHIFT }).int({ error: UNKNOWN_SHIFT })),
     shift: z.custom<ShiftCode>((v) => isShiftCode(String(v)), { error: UNKNOWN_SHIFT }),
   }, { error: UNKNOWN_SHIFT }), { error: LIST })
     .min(1, { error: "Nothing was changed." })
-    .max(1000, { error: "Too many workers at once — save them in parts." })),
+    .max(1000, { error: "Too many workers at once — save them in parts." }), "[]"),
 });

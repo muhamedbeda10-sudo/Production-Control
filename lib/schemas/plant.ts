@@ -1,15 +1,10 @@
 import { z } from "zod";
 import { normalizePlantCode, serializePlantLines } from "@/lib/domain/plant";
-import { formList, formText, formTick, id, typed } from "./common";
+import { formList, formText, formTick, id, optionalId, typed } from "./common";
 
 // Admin → Plant setup (app/admin/plant/actions.ts): places, work centres, machines and a machine's crew. A machine's
 // own fields and its crew are judged by the plant's readers (machineRefusal, parseCrew) in the action.
 
-/** A row's id when it is there (a new row sends none): null otherwise. */
-const optionalId = z.preprocess((v) => {
-  const n = Number(v);
-  return Number.isInteger(n) && n > 0 ? n : null;
-}, z.number().nullable());
 /** A code typed: letters, digits, - and _, up to 20 — upper-cased; `message` when it is not one. */
 const code = (message: string) => formText(100).transform(normalizePlantCode).pipe(z.string().min(1, { error: message }));
 const required = (message: string) => typed(200, "name").pipe(z.string().min(1, { error: message }));

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PLAN_IMPORT_MAX_BYTES } from "@/lib/domain/planImport";
 
 // The pieces the server actions' schemas are built from (ADR 0035, #288). A schema lives in lib/schemas/<screen>.ts,
 // beside the others of its screen; a message written here is a sentence for the person (it reaches the screen as the
@@ -28,6 +29,26 @@ export const anyText = z.preprocess((v) => String(v ?? ""), z.string());
 
 /** A file picked in a form. */
 export const file = (message: string) => z.instanceof(File, { error: message });
+
+/** An Excel file picked in a form, not empty and at most 4 MB (`message` when none was picked). */
+export const excelFile = (message: string) => file(message)
+  .refine((f) => f.size > 0, { error: message })
+  .refine((f) => f.size <= PLAN_IMPORT_MAX_BYTES, { error: "The file is larger than 4 MB." });
+
+/** A row's id when it is there (a new row sends none; a field sent twice: its first): null otherwise. */
+export const optionalId = z.preprocess((v) => {
+  const n = Number(Array.isArray(v) ? v[0] : v);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}, z.number().nullable());
+
+/** A form's field sent as JSON (absent: `absent`), read by `inner`; text that is not JSON fails as `inner` does. */
+export const formJson = <T extends z.ZodType>(inner: T, absent = "") => z.preprocess((v) => {
+  try {
+    return JSON.parse(String(v ?? absent));
+  } catch {
+    return undefined;
+  }
+}, inner);
 
 /** A form's field sent more than once (ticked boxes, `getAll`): every value as text (none: an empty list). */
 export const formList = z.preprocess((v) => (v == null ? [] : (Array.isArray(v) ? v : [v]).map(String)), z.array(z.string()));

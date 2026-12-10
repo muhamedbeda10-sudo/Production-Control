@@ -137,14 +137,26 @@ export const findPlanColumns = action(planFileSchema, "signedIn", async ({ plan:
   return { answer, view: columnMapView(kind, checked.map, top), costUsd };
 }, "find the columns");
 
-/** Read the file and compare it with the list: nothing is written. */
-export const reviewPlanUpload = action(planFileSchema, "signedIn", async (input, { user }) => {
-  editorOf(user, input.plan);
-  const file = await readFile(input);
+/** A plan file (or a typed order as one) compared with the list: nothing is written. */
+async function reviewOf(file: PlanFile | Refusal<PlanIssues>) {
   if (file instanceof Refusal) return file;
   const review = await reviewPlanFile(file);
   if (!review) throw notLoaded();
   return review;
+}
+/** A reviewed plan file (or typed order) into the plan list, unless the list moved since (`stale`, said as given). */
+async function saveOf(file: PlanFile | Refusal<PlanIssues>, at: number, by: Editor, source: string, stale: string) {
+  if (file instanceof Refusal) return file;
+  const res = await savePlanFile(file, at, by, source);
+  if ("stale" in res) throw new UserError(stale, "stale");
+  refresh();
+  return res;
+}
+
+/** Read the file and compare it with the list: nothing is written. */
+export const reviewPlanUpload = action(planFileSchema, "signedIn", async (input, { user }) => {
+  editorOf(user, input.plan);
+  return reviewOf(await readFile(input));
 }, "read the plan");
 
 const STALE_FILE = "The plan list changed since this review (a paper or another upload): here is the file reviewed again.";
@@ -152,12 +164,7 @@ const STALE_FILE = "The plan list changed since this review (a paper or another 
 /** Confirm: the reviewed file into the plan list. Answers what was added and changed. */
 export const confirmPlanUpload = action(confirmPlanFileSchema, "signedIn", async (input, { user }) => {
   const by = editorOf(user, input.plan);
-  const file = await readFile(input);
-  if (file instanceof Refusal) return file;
-  const res = await savePlanFile(file, input.at, by, input.file.name.slice(0, 300));
-  if ("stale" in res) throw new UserError(STALE_FILE, "stale");
-  refresh();
-  return res;
+  return saveOf(await readFile(input), input.at, by, input.file.name.slice(0, 300), STALE_FILE);
 }, "save the plan");
 
 // ---------- one order by hand (Beda 09-12 18:01: plans uploaded AND added / edited by hand) ----------
@@ -194,20 +201,11 @@ async function orderFile(t: z.output<typeof typedOrderSchema>): Promise<PlanFile
 /** Review one order: the same review as a file of one line. */
 export const reviewOrder = action(typedOrderSchema, "signedIn", async (t, { user }) => {
   editorOf(user, t.plan);
-  const file = await orderFile(t);
-  if (file instanceof Refusal) return file;
-  const review = await reviewPlanFile(file);
-  if (!review) throw notLoaded();
-  return review;
+  return reviewOf(await orderFile(t));
 }, "check the order");
 
 /** Confirm one order. Answers what was added and changed. */
 export const confirmOrder = action(confirmOrderSchema, "signedIn", async ({ typed: t, at }, { user }) => {
   const by = editorOf(user, t.plan);
-  const file = await orderFile(t);
-  if (file instanceof Refusal) return file;
-  const res = await savePlanFile(file, at, by, "typed on the Plan Tracker");
-  if ("stale" in res) throw new UserError("The plan list changed since this review: here is the order checked again.", "stale");
-  refresh();
-  return res;
+  return saveOf(await orderFile(t), at, by, "typed on the Plan Tracker", "The plan list changed since this review: here is the order checked again.");
 }, "save the order");
