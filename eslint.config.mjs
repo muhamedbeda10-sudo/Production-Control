@@ -14,8 +14,8 @@ const FORMAT = [
   { selector: "MemberExpression[object.name='Intl']", message: "Add the format to lib/domain/format.ts (docs/formatting.md)." },
 ];
 const UI = [
-  { selector: "JSXOpeningElement[name.name='select']", message: "Use FilterSelect (components/FilterControls.tsx), not a native <select> (docs/design-system.md)." },
-  { selector: "CallExpression[callee.name='confirm'][arguments.0.type=/^(Literal|TemplateLiteral)$/], CallExpression[callee.object.name='window'][callee.property.name='confirm']", message: "Use useConfirm (components/DataTable.tsx), never the browser's confirm() (docs/design-system.md)." },
+  { selector: "JSXOpeningElement[name.name='select']", message: "Use FilterSelect (a filter) or Select (a form field, components/primitives.tsx), not a native <select> (docs/design-system.md)." },
+  { selector: "CallExpression[callee.name='confirm'][arguments.0.type=/^(Literal|TemplateLiteral)$/], CallExpression[callee.object.name='window'][callee.property.name='confirm']", message: "Use useConfirm (components/dialogs.tsx), never the browser's confirm() (docs/design-system.md)." },
   { selector: "JSXAttribute[name.name='role']:matches([value.value='dialog'], [value.expression.value='dialog'])", message: "Use Modal (components/Modal.tsx) for a dialog (docs/design-system.md)." },
   { selector: "JSXOpeningElement[name.name='input'] > JSXAttribute[name.name='type']:matches([value.value=/^(date|datetime-local|month|week)$/], [value.expression.value=/^(date|datetime-local|month|week)$/])", message: "Use DateSlicer for a day or period, not a native date input (docs/design-system.md)." },
 ];
@@ -50,7 +50,8 @@ const eslintConfig = defineConfig([
   // The standards' warnings (see `guard` above).
   {
     files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"],
-    ignores: ["components/Modal.tsx"],
+    // the kit itself (as tests/guards/designLint.test.ts)
+    ignores: ["components/{Modal,Popover,dialogs,primitives,DataTable,FilterControls}.tsx", "components/themeInit.ts"],
     plugins: { guard },
     rules: { "guard/ui-syntax": ["warn", ...UI, ...FORMAT] },
   },

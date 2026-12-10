@@ -1,20 +1,13 @@
 {
   "hex-in-code": {
-    "app/layout.tsx": 2,
     "app/login/Transformer.tsx": 26,
     "app/manifest.ts": 2,
     "components/charts/kit.tsx": 1
   },
   "hex-in-css": {
-    "app/globals.css": 54
+    "app/globals.css": 55
   },
-  "native-confirm": {
-    "app/admin/plant/PlantManager.tsx": 2,
-    "app/admin/users/UsersManager.tsx": 1,
-    "app/admin/workers/WorkersManager.tsx": 1,
-    "components/InboxView.tsx": 1,
-    "components/UserMenu.tsx": 1
-  },
+  "native-confirm": {},
   "native-date-input": {
     "app/admin/workers/WorkersManager.tsx": 2,
     "app/capacity/SimulationPanel.tsx": 1,
@@ -29,13 +22,9 @@
     "components/ShiftHistory.tsx": 3
   },
   "native-select": {
-    "app/admin/plant/PlantManager.tsx": 5,
-    "app/admin/users/UsersManager.tsx": 1,
-    "app/admin/workers/WorkersManager.tsx": 1,
     "app/capacity/SetupPanel.tsx": 4,
     "app/capacity/SimulationPanel.tsx": 2,
     "components/CloseoutClient.tsx": 1,
-    "components/DataTable.tsx": 1,
     "components/MoMaterialPopup.tsx": 1,
     "components/PlanImport.tsx": 1,
     "components/RecordingLog.tsx": 2,
@@ -49,7 +38,6 @@
   "role-dialog": {
     "components/AppNav.tsx": 1,
     "components/ColumnOrder.tsx": 1,
-    "components/DataTable.tsx": 1,
     "components/FloatDock.tsx": 1,
     "components/InstallApp.tsx": 1,
     "components/SheetHead.tsx": 1
@@ -94,6 +82,7 @@
     "components/BomPrepPopup.tsx": 1,
     "components/ClosingWaits.tsx": 1,
     "components/EngineAttendance.tsx": 1,
+    "components/NoProductionTicks.tsx": 1,
     "components/RecordingLog.tsx": 4,
     "components/report/PlanUpload.tsx": 2,
     "components/report/ReportIntake.tsx": 2,
