@@ -173,11 +173,11 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
       >
         <ModalSection title="The worker">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="ID"><input name="empId" defaultValue={worker.empId} required inputMode="numeric" className={`${inputCls} ltr tabnum`} /></Field>
-          <Field label="Name"><input name="name" defaultValue={worker.name} required className={inputCls} /></Field>
-          <Field label="Job title (optional)"><input name="jobTitle" defaultValue={worker.jobTitle ?? ""} className={inputCls} /></Field>
+          <Field label="ID"><input type="text" name="empId" defaultValue={worker.empId} required inputMode="numeric" className={`${inputCls} ltr tabnum`} /></Field>
+          <Field label="Name"><input type="text" name="name" defaultValue={worker.name} required className={inputCls} /></Field>
+          <Field label="Job title (optional)"><input type="text" name="jobTitle" defaultValue={worker.jobTitle ?? ""} className={inputCls} /></Field>
           <Field label="Welder stamp (optional)" title="The letter this welder punches into every tank he welds">
-            <input name="stamp" defaultValue={worker.stamp ?? ""} maxLength={4} className={`${inputCls} ltr`} />
+            <input type="text" name="stamp" defaultValue={worker.stamp ?? ""} maxLength={4} className={`${inputCls} ltr`} />
           </Field>
           <Field label="On vacation until (optional)"><input name="vacationUntil" type="date" defaultValue={worker.vacationUntil ?? ""} className={`${inputCls} ltr tabnum`} /></Field>
           <UsualShiftField value={worker.usualShift} disabled={edit.pending} />
@@ -300,11 +300,11 @@ export function WorkersManager({ workers, machinesOf = {}, shiftHours }: {
           >
             <ModalSection title="The worker">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="ID"><input name="empId" required inputMode="numeric" placeholder="Badge number, e.g. 100058" className={`${inputCls} ltr tabnum`} /></Field>
-              <Field label="Name"><input name="name" required placeholder="Worker's name" className={inputCls} /></Field>
-              <Field label="Job title (optional)"><input name="jobTitle" placeholder="Tank Full Welder" className={inputCls} /></Field>
+              <Field label="ID"><input type="text" name="empId" required inputMode="numeric" placeholder="Badge number, e.g. 100058" className={`${inputCls} ltr tabnum`} /></Field>
+              <Field label="Name"><input type="text" name="name" required placeholder="Worker's name" className={inputCls} /></Field>
+              <Field label="Job title (optional)"><input type="text" name="jobTitle" placeholder="Tank Full Welder" className={inputCls} /></Field>
               <Field label="Welder stamp (optional)" title="The letter this welder punches into every tank he welds">
-                <input name="stamp" maxLength={4} placeholder="X" className={`${inputCls} ltr`} />
+                <input type="text" name="stamp" maxLength={4} placeholder="X" className={`${inputCls} ltr`} />
               </Field>
               <UsualShiftField value="S9" disabled={add.pending} />
             </div>

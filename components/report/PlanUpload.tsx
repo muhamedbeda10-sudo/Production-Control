@@ -126,7 +126,7 @@ function BoxOrderForm({ plan, order, setOrder, months, found, onFind, busy }: { 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-2">
-        {field("MO", <input className="ctl w-56" value={order.mo} disabled={busy} placeholder="SF01/MO/16637" onChange={(e) => set("mo", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onFind(); }} />)}
+        {field("MO", <input type="text" className="ctl w-56" value={order.mo} disabled={busy} placeholder="SF01/MO/16637" onChange={(e) => set("mo", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onFind(); }} />)}
         <button type="button" className="btn btn-ghost btn-sm" onClick={onFind} disabled={busy || !order.mo.trim()}>Find</button>
         {found !== null && <span className={`text-xs font-semibold ${found ? "text-ok-fg" : "text-muted"}`}>{found ? "In the list: change its quantity" : "Not in the list: a new order"}</span>}
       </div>
@@ -134,12 +134,12 @@ function BoxOrderForm({ plan, order, setOrder, months, found, onFind, busy }: { 
         {field("Plan month", <select className="ctl" value={order.month} disabled={locked} onChange={(e) => set("month", e.target.value)}><option value="">Pick…</option>{months.map((m) => <option key={m}>{m}</option>)}</select>)}
         {field("Product", plan === "LV"
           ? <select className="ctl" value={order.product} disabled={locked} onChange={(e) => set("product", e.target.value)}><option value="">Pick…</option><option>USS</option><option>PSS</option></select>
-          : <input className="ctl" value={order.product} disabled={locked} placeholder="DMB GI V2.3" onChange={(e) => set("product", e.target.value)} />)}
+          : <input type="text" className="ctl" value={order.product} disabled={locked} placeholder="DMB GI V2.3" onChange={(e) => set("product", e.target.value)} />)}
         {field("Quantity", <input className="ctl text-center tabnum" type="number" min={0} step={1} inputMode="numeric" value={String(order.qty)} disabled={busy} onChange={(e) => set("qty", Number(e.target.value))} />)}
-        {field("FG", <input className="ctl" value={order.fg} disabled={locked} onChange={(e) => set("fg", e.target.value)} />)}
-        {field("SOI", <input className="ctl" value={order.soi ?? ""} disabled={locked} onChange={(e) => set("soi", e.target.value)} />)}
-        {plan === "LV" && field("BOM", <input className="ctl" value={order.design ?? ""} disabled={locked} onChange={(e) => set("design", e.target.value)} />)}
-        {field("SEC item", <input className="ctl" value={order.sec ?? ""} disabled={locked} onChange={(e) => set("sec", e.target.value)} />)}
+        {field("FG", <input type="text" className="ctl" value={order.fg} disabled={locked} onChange={(e) => set("fg", e.target.value)} />)}
+        {field("SOI", <input type="text" className="ctl" value={order.soi ?? ""} disabled={locked} onChange={(e) => set("soi", e.target.value)} />)}
+        {plan === "LV" && field("BOM", <input type="text" className="ctl" value={order.design ?? ""} disabled={locked} onChange={(e) => set("design", e.target.value)} />)}
+        {field("SEC item", <input type="text" className="ctl" value={order.sec ?? ""} disabled={locked} onChange={(e) => set("sec", e.target.value)} />)}
       </div>
       <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={!!order.osp} disabled={locked} onChange={(e) => set("osp", e.target.checked)} /> {plan === "LV" ? "Enclosure outsourced (OSP)" : "Bought outside whole (OSP)"}</label>
     </div>
@@ -154,21 +154,21 @@ function OrderForm({ order, setOrder, months, found, onFind, busy }: { order: Ty
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-2">
-        {field("MO", <input className="ctl w-56" value={order.mo} disabled={busy} placeholder="PF01/MO/45280" onChange={(e) => set("mo", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onFind(); }} />)}
+        {field("MO", <input type="text" className="ctl w-56" value={order.mo} disabled={busy} placeholder="PF01/MO/45280" onChange={(e) => set("mo", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onFind(); }} />)}
         <button type="button" className="btn btn-ghost btn-sm" onClick={onFind} disabled={busy || !order.mo.trim()}>Find</button>
         {found !== null && <span className={`text-xs font-semibold ${found ? "text-ok-fg" : "text-muted"}`}>{found ? "In the list: change its quantity or remark" : "Not in the list: a new order"}</span>}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {field("Plan month", <select className="ctl" value={order.month} disabled={locked} onChange={(e) => set("month", e.target.value)}><option value="">Pick…</option>{months.map((m) => <option key={m}>{m}</option>)}</select>)}
-        {field("BOM", <input className="ctl" value={order.bom} disabled={locked} onChange={(e) => set("bom", e.target.value)} />)}
+        {field("BOM", <input type="text" className="ctl" value={order.bom} disabled={locked} onChange={(e) => set("bom", e.target.value)} />)}
         {field("Quantity", <input className="ctl text-center tabnum" type="number" min={0} step={1} inputMode="numeric" value={String(order.qty)} disabled={busy} onChange={(e) => set("qty", Number(e.target.value))} />)}
-        {field("FG", <input className="ctl" value={order.fg ?? ""} disabled={locked} onChange={(e) => set("fg", e.target.value)} />)}
-        {field("SOI", <input className="ctl" value={order.soi ?? ""} disabled={locked} onChange={(e) => set("soi", e.target.value)} />)}
+        {field("FG", <input type="text" className="ctl" value={order.fg ?? ""} disabled={locked} onChange={(e) => set("fg", e.target.value)} />)}
+        {field("SOI", <input type="text" className="ctl" value={order.soi ?? ""} disabled={locked} onChange={(e) => set("soi", e.target.value)} />)}
         {field("KVA", <input className="ctl text-center tabnum" type="number" min={0} value={order.kva ?? ""} disabled={locked} onChange={(e) => set("kva", e.target.value === "" ? null : Number(e.target.value))} />)}
-        {field("KV", <input className="ctl" value={order.kv ?? ""} disabled={locked} onChange={(e) => set("kv", e.target.value)} />)}
-        {field("Type", <input className="ctl" value={order.type ?? ""} disabled={locked} placeholder="- or Dry" onChange={(e) => set("type", e.target.value)} />)}
+        {field("KV", <input type="text" className="ctl" value={order.kv ?? ""} disabled={locked} onChange={(e) => set("kv", e.target.value)} />)}
+        {field("Type", <input type="text" className="ctl" value={order.type ?? ""} disabled={locked} placeholder="- or Dry" onChange={(e) => set("type", e.target.value)} />)}
       </div>
-      {field("Remarks", <input className="ctl" value={order.remark ?? ""} disabled={busy} onChange={(e) => set("remark", e.target.value)} />)}
+      {field("Remarks", <input type="text" className="ctl" value={order.remark ?? ""} disabled={busy} onChange={(e) => set("remark", e.target.value)} />)}
       <div className="flex flex-wrap gap-4 text-sm">
         <label className="inline-flex items-center gap-2"><input type="checkbox" checked={!!order.coreOsp} disabled={locked} onChange={(e) => set("coreOsp", e.target.checked)} /> Core outsourced (OSP)</label>
         <label className="inline-flex items-center gap-2"><input type="checkbox" checked={!!order.tankOsp} disabled={locked} onChange={(e) => set("tankOsp", e.target.checked)} /> Tank outsourced (OSP)</label>
