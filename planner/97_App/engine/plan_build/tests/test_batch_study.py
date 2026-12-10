@@ -74,6 +74,20 @@ def test_study_in_processes_is_the_same():
     assert list(a) == small and a == b                              # deterministic, in model order
 
 
+def test_pool_workers_nest_with_the_parents_switches():
+    # a forkserver / spawn worker imports nesting afresh: without the switches handed over it nested with its defaults
+    # (true shapes on the server image) while the parent ran rectangles (CI 10-12)
+    from concurrent.futures import ProcessPoolExecutor
+    keep = (nesting.ENGINE, nesting.TRUE_SHAPES)
+    nesting.ENGINE, nesting.TRUE_SHAPES = 'switched', not keep[1]
+    try:
+        with ProcessPoolExecutor(max_workers=1, **NV.pool_args()) as ex:
+            got = ex.submit(eval, "(__import__('nesting').ENGINE, __import__('nesting').TRUE_SHAPES)").result()
+    finally:
+        nesting.ENGINE, nesting.TRUE_SHAPES = keep
+    assert got == ('switched', not keep[1])
+
+
 def test_batch_k_env():
     assert NM.batch_k({}) == {} and NM.batch_k({'NEST_BATCH_K': ' '}) == {}
     assert NM.batch_k({'NEST_BATCH_K': '{"A": 6, "B": "3", "C": 0}'}) == {'A': 6, 'B': 3}
