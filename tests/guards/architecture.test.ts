@@ -27,18 +27,19 @@ function resolved(from: string, spec: string): string | null {
   return [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find((f) => /\.tsx?$/.test(f) && existsSync(path.join(ROOT, f))) ?? null;
 }
 const USE_SERVER = /^\s*["']use server["']/;
-/** The engine's run: its entry (ENG, computeAll) and core. The browser may load its inner files of constants and column
- *  maps (layout, inputs/tables, values, report/att), never these (docs/performance.md 3, #291). */
-const ENGINE_RUN = new Set(["lib/tracking/engine/index.ts", "lib/tracking/engine/core.ts"]);
-/** 1 when a client file's run-time imports, followed through every module the bundler would put beside it, reach the
- *  engine's run; a server action ("use server") is a reference in the browser, so the walk stops there. */
+/** The engine's files the browser may load: its stage lists, column maps and the attendance departments (constants and
+ *  small helpers). Any other engine file (its entry, core, a step) is the server's (docs/performance.md 3, #291). */
+const ENGINE_IN_BROWSER = new Set(["layout.ts", "values.ts", "inputs/tables.ts", "report/att.ts"].map((f) => `lib/tracking/engine/${f}`));
+/** 1 when a client file's run-time imports, followed through every module the bundler would put beside it, reach an
+ *  engine file outside ENGINE_IN_BROWSER; a server action ("use server") is a reference in the browser, so the walk
+ *  stops there. */
 function reachesEngineRun(file: string): number {
   const seen = new Set<string>(), todo = [file];
   while (todo.length) {
     const f = todo.pop()!;
     if (seen.has(f)) continue;
     seen.add(f);
-    if (ENGINE_RUN.has(f)) return 1;
+    if (f.startsWith("lib/tracking/engine/") && !ENGINE_IN_BROWSER.has(f)) return 1;
     if (f !== file && USE_SERVER.test(code(f))) continue;
     for (const s of valueImports(f)) {
       const r = resolved(f, s);
@@ -56,7 +57,7 @@ describe("layer boundaries (docs/architecture.md)", () => {
   check("engine-in-client", UI.filter((f) => f.startsWith("components/") || isClient(f)), importing(/^@\/lib\/tracking\/engine(?:\/|$)/),
     "Components and \"use client\" pages import engine types only; the engine runs on the server.");
   check("engine-run-in-client-bundle", CLIENT, reachesEngineRun,
-    "A client file must not reach the engine's entry or core through any import (lib/tracking feeds included): import its constants from the inner files (e.g. ./engine/layout, ./engine/inputs/tables) and its types with `import type`.");
+    "A client file reaches no engine file but its stage lists and column maps through any import (lib/tracking feeds included): import those from the inner files (./engine/layout, ./engine/inputs/tables) and the types with `import type`.");
   check("domain-imports-up", LIB.filter((f) => f.startsWith("lib/domain/")), domainOut, "lib/domain stays pure: it imports lib/domain only.");
   check("engine-imports-out", LIB.filter((f) => f.startsWith("lib/tracking/engine/")), engineOut, "lib/tracking/engine imports nothing from outside itself but lib/domain/rules/.");
   check("rules-import-nothing", LIB.filter((f) => f.startsWith("lib/domain/rules/")), rulesOut, "lib/domain/rules/ imports nothing: the engine reads it.");

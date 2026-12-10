@@ -13,7 +13,8 @@
 //      planner-image.yml).
 //
 // Flags: --ci (CI has generated the files and checks the planner in planner-image.yml), --no-planner, --planner (run
-// the planner suites whatever changed, --ci included), --no-build (skip 3: the build and the bundle budget). Python:
+// the planner suites whatever changed, --ci included), --no-build (skip 3: the build and the bundle budget; skipped
+// too when a check of 2 failed). Python:
 // PLANNER_PYTHON, else python3; it needs planner/requirements.txt + pytest.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -83,8 +84,9 @@ const plannerRun = !touches("planner/") ? Promise.resolve([]) : Promise.all([
 
 const appResults = await runChecks(["typecheck", "lint", "test:run", "ai:eval"].map((s) => [s, `npm run -s --ignore-scripts ${s}`]));
 const plannerResults = await plannerRun;
-// the budget reads the build's manifests, so it runs only on a build that passed
-const buildResults = args.has("--no-build") ? [] : await runChecks([["build + bundle budget", "npx next build && node scripts/bundle-budget.mjs"]]);
+// the budget reads the build's manifests, so it runs only on a build that passed; no build when a check already failed
+const checksFailed = [...appResults, ...plannerResults].some((r) => r.code !== 0);
+const buildResults = args.has("--no-build") || checksFailed ? [] : await runChecks([["build + bundle budget", "npx next build && node scripts/bundle-budget.mjs"]]);
 const failed = report([...appResults, ...plannerResults, ...buildResults]);
 
 console.log(failed.length ? `\ncheck:premerge FAILED: ${failed.join(", ")}` : `\ncheck:premerge passed${plannerResults.length ? " (planner included)" : ""}.`);

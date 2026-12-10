@@ -5,7 +5,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 // wrapped in withServerTiming() it becomes an entry of the response's Server-Timing header (the browser's DevTools
 // show it under Timing); anywhere (a page, a server action) a loader slower than the warm budget is logged once, so
 // the server log names the slow part. A page cannot set a response header in the App Router, so its loaders are
-// logged only. No dependency, no data kept past the request.
+// logged only. No dependency, no data kept past the request. A load shared by requests (the engine's run, the inputs,
+// lib/server/tracking.ts) is an entry of the request that started it only; another one waiting on it sees the wait in
+// its own loader's time and its total.
 
 /** docs/performance.md 2: a warm request's server time. */
 export const SLOW_MS = 800;

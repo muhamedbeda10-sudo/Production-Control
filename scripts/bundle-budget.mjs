@@ -97,7 +97,8 @@ if (write) {
     console.error(`\nbundle-budget --write refused: ${raised.map(([r]) => r).join(", ")} would go over budget (raising a budget needs an ADR).`);
     process.exit(1);
   }
-  const routes = Object.fromEntries(Object.entries(sizes).map(([r, { kb }]) => [r, kb]));
+  // an exception keeps its old figure when it grew within the noise: re-taking the baseline never raises one
+  const routes = Object.fromEntries(Object.entries(sizes).map(([r, { kb }]) => [r, old.routes[r] > budgetOf(r) ? Math.min(kb, old.routes[r]) : kb]));
   writeFileSync(BASELINE, `${JSON.stringify({ takenAt: new Date().toISOString().slice(0, 10), unit: "kB gzip, first-load JS", routes }, null, 2)}\n`);
   console.log(`\nbaseline written: ${path.relative(ROOT, BASELINE)}`);
 }

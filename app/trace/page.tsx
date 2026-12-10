@@ -40,7 +40,7 @@ export default async function TracePage({
   // only in the log); else the line on screen
   // (the plans and the registry read side by side, #291)
   const [orders, master] = mo
-    ? await Promise.all([engineOrders().catch(() => []), prisma.masterOrder.findUnique({ where: { mo }, select: { line: true } })])
+    ? await Promise.all([engineOrders().catch(() => []), prisma.masterOrder.findUnique({ where: { mo }, select: { line: true } }).catch(() => null)])
     : [[], null];
   const line: ProductLine = (mo ? orders.find((o) => o.mo.toUpperCase() === mo.toUpperCase())?.line ?? lineParam(master?.line) : null)
     ?? lineParam(sp.line)

@@ -23,7 +23,7 @@ const UI = [
 // code in the browser's bundle (docs/performance.md 3, #291). The imports a client file reaches through lib/ are
 // followed by tests/guards/architecture.test.ts (engine-run-in-client-bundle).
 const ENGINE_IN_CLIENT = {
-  selector: "Program:has(> ExpressionStatement[directive='use client']) ImportDeclaration[importKind='value'][source.value=/^@.lib.tracking.engine/]:has(ImportSpecifier[importKind='value'], ImportDefaultSpecifier, ImportNamespaceSpecifier)",
+  selector: "Program:has(> ExpressionStatement[directive='use client']) ImportDeclaration[importKind='value'][source.value=/(^@\\u002Flib\\u002Ftracking\\u002F|^[.][.]?\\u002F(.*\\u002F)?)engine($|\\u002F)/]:has(ImportSpecifier[importKind='value'], ImportDefaultSpecifier, ImportNamespaceSpecifier)",
   message: "A client file imports engine types only (`import type`): figures come from a feed or a server action (docs/performance.md 3).",
 };
 const layers = (...patterns) => ["warn", { patterns }];
