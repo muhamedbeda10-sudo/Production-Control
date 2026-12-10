@@ -64,8 +64,8 @@ export type PartsMap = Record<string, MapPart>;
 
 /** What the engine reads from a record beyond its cells: where it goes and how it counts. */
 export interface LogExtra {
-  mo: Cell; bom: string; pn: Cell; o: Order | null | undefined; nos: number[]; map: PartsMap | null; model: string; pinMO: string; pinBOM: string;
-  C?: Cell; shot?: boolean; step?: boolean; conv?: number; byCut?: number;
+  mo: Cell; bom: string; partsNo: Cell; order: Order | null | undefined; partNos: number[]; map: PartsMap | null; model: string; pinMO: string; pinBOM: string;
+  stage?: Cell; shot?: boolean; step?: boolean; pcsPerUnit?: number; countedByCut?: number;
 }
 
 /** Whole components a record (or the parts of records) adds at a stage. */
@@ -76,14 +76,14 @@ export interface Effect {
 
 /** Records by Parts # of one model + component + stage (+ MO / BoM pin): their pieces make whole units. */
 export interface Bucket {
-  rows: number[]; map: PartsMap; conv?: number; fg: Cell; C: Cell; F: Cell; line: Cell; pinMO: string; pinBOM: string; model: string; ref: string;
+  rows: number[]; map: PartsMap; conv?: number; fg: Cell; stage: Cell; part: Cell; line: Cell; pinMO: string; pinBOM: string; model: string; ref: string;
   last?: BucketState; mirror?: boolean;
 }
 export interface BucketState { sets: number; nums: number[]; missing: number[] }
 
 /** Where a record's qty landed: per MO label its qty, what was not placed, and the plan rows. */
 export interface Placed {
-  o: string[]; m: Record<string, number>; un: number; ko?: [Order, number][];
-  rt?: number; rtWhy?: string; rtMO?: string[]; rows?: number[];
+  labels: string[]; qtyBy: Record<string, number>; notPlaced: number; byOrder?: [Order, number][];
+  rerouted?: number; rerouteWhy?: string; rerouteMOs?: string[]; rows?: number[];
 }
 

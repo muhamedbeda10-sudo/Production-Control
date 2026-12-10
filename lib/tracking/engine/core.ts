@@ -246,51 +246,51 @@ function computeAll(inp: TrackInputs) {
   let pBucketList: string[] = [];
   const PCS_ONLY = '✓ · pieces only: '; // counted as pieces in the reports, never placed on a plan (Beda 06-12: 'record them too')
   log.forEach(function (lr, i) {
-    const x: LogExtra = { mo: lr.mo, bom: trimS(lr.bom), pn: lr.partsNo, o: undefined, nos: [], map: null, model: '', pinMO: '', pinBOM: '' };
-    if (!blank(x.mo)) { x.o = findMO(x.mo); if (x.o && blank(lr.fg)) lr.fg = x.o.fg; }
+    const x: LogExtra = { mo: lr.mo, bom: trimS(lr.bom), partsNo: lr.partsNo, order: undefined, partNos: [], map: null, model: '', pinMO: '', pinBOM: '' };
+    if (!blank(x.mo)) { x.order = findMO(x.mo); if (x.order && blank(lr.fg)) lr.fg = x.order.fg; }
     if (blank(lr.fg) && x.bom) { const fs = keysOf(bomFgs[lc(x.bom)]); if (fs.length === 1) lr.fg = bomFgs[lc(x.bom)][fs[0]]; }
     const A = lr.date, B = lr.shift, C = lr.stage, E = lr.fg, F = lr.part, G = lr.qty; let I = '', Jl: Cell = '';
     const isTX = !blank(E) && fgTab.TX[lc(str(E))] !== undefined, boms = isTX ? fgBoms[lc(str(E))] : null;
     const ws = isWStep(C), isMB = !blank(E) && fgTab.MB[lc(str(E))] !== undefined;
     if (!blank(G)) {
-      if (!blank(x.mo) && !x.o) I = x.o === null ? '⚠ MO matches several plan rows' : '⚠ MO not in plan';
+      if (!blank(x.mo) && !x.order) I = x.order === null ? '⚠ MO matches several plan rows' : '⚠ MO not in plan';
       else if (blank(A) || blank(B) || blank(C) || blank(F)) I = '⚠ Missing data';
       else if (blank(E)) I = PCS_ONLY + 'no FG (standard part)'; // recorded as pieces (Beda 06-12 04:51)
-      else if (x.o && !eq(x.o.fg, E)) I = '⚠ MO is for ' + str(x.o.fg);
+      else if (x.order && !eq(x.order.fg, E)) I = '⚠ MO is for ' + str(x.order.fg);
       else if (!fgInList[lc(str(E))]) I = '⚠ FG not in plan';
       else if (isTX) I = !txParts[lc(str(F))] ? PCS_ONLY + 'not a plan part' : '✓';
       else I = !lvParts[lc(str(F))] ? PCS_ONLY + 'not a plan part' : (eq(C, 'Delivery') ? '⚠ No delivery for LV/MB' : '✓'); // Beda 05-12 13:44: delivery is TX only
       if (I === '✓' && x.bom && isTX && boms && !boms[lc(x.bom)]) I = '⚠ BOM not in plan for this FG';
-      if (I === '✓' && x.bom && x.o && x.o.bom && !eq(x.o.bom, x.bom)) I = '⚠ BOM differs from the MO (' + x.o.bom + ')';
+      if (I === '✓' && x.bom && x.order && x.order.bom && !eq(x.order.bom, x.bom)) I = '⚠ BOM differs from the MO (' + x.order.bom + ')';
       if (I === '✓' && ws && !isMB) I = '⚠ ' + ws + ' is a meter-box stage: use Welding';
       if (I === '✓' && lr.press && !(isMB && MB_PRESS[lc(str(F))])) I = '⚠ Pressing is only for meter-box BODY / BOTT: use Bending';
       if (I === '✓' && !isNum(G)) I = '⚠ Qty is not a number';
-      if (I === '✓' && !blank(x.pn)) { const pn = partNos(x.pn); if (pn === null) { x.nos = []; I = '⚠ Parts # not readable (e.g. 1, 3-5)'; } else x.nos = pn; }
+      if (I === '✓' && !blank(x.partsNo)) { const pn = partNos(x.partsNo); if (pn === null) { x.partNos = []; I = '⚠ Parts # not readable (e.g. 1, 3-5)'; } else x.partNos = pn; }
     }
     if (!blank(E)) Jl = isTX ? 'TX' : (fgTab.MB[lc(str(E))] !== undefined ? 'MB' : (fgTab.LV[lc(str(E))] !== undefined ? fgTab.LV[lc(str(E))] : ''));
-    x.C = ws === 'Grinding' ? 'Welding' : C; x.shot = eq(C, SHOT); x.step = (ws && ws !== 'Grinding') || x.shot; // plan stage this row moves (none for an earlier weld step or shot blasting)
+    x.stage = ws === 'Grinding' ? 'Welding' : C; x.shot = eq(C, SHOT); x.step = (ws && ws !== 'Grinding') || x.shot; // plan stage this row moves (none for an earlier weld step or shot blasting)
     if (I === '✓' && !x.step) {
       const bl = keysOf(boms);
-      x.model = x.bom || (x.o && x.o.bom) || (bl.length === 1 ? (boms as Record<string, string>)[bl[0]] : '') || str(E);
-      if (x.o) x.pinMO = lc(x.o.key);
+      x.model = x.bom || (x.order && x.order.bom) || (bl.length === 1 ? (boms as Record<string, string>)[bl[0]] : '') || str(E);
+      if (x.order) x.pinMO = lc(x.order.key);
       else if (x.bom && bl.length > 1) x.pinBOM = lc(str(E) + '|' + x.bom);
-      if (x.nos.length) {
+      if (x.partNos.length) {
         x.map = pmap[lc(x.model + '|' + str(F))] || pmap[lc(str(E) + '|' + str(F))] || pmap[lc(Jl + '|' + str(F))] || null; // last: the line's generic rows (USS / MB papers number parts by the form legend, D100)
         if (!x.map) I = '✓ · no parts map for ' + x.model + ' ' + str(F) + ': not counted in units';
         else {
-          const unk = x.nos.filter(function (n) { return !(x.map as PartsMap)[n]; });
+          const unk = x.partNos.filter(function (n) { return !(x.map as PartsMap)[n]; });
           if (unk.length) I = '✓ · Part # ' + unk.join(', ') + ' not in the parts map of ' + x.model;
         }
         // a bucket with no parts map never makes a unit, but its pieces still show on the report day
-        const bk = [x.map ? '' : 'NM', x.pinMO ? 'MO:' + x.pinMO : (x.pinBOM ? 'BOM:' + x.pinBOM : 'FG:' + lc(str(E))), lc(str(x.C)), lc(str(F))].join('|');
-        if (!pBuckets[bk]) { pBuckets[bk] = { rows: [], map: x.map || {}, fg: E, C: x.C, F: F, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, model: x.model, ref: x.o ? str(col(x.o.row, PLAN[x.o.tab].mo)) : x.model }; pBucketList.push(bk); }
+        const bk = [x.map ? '' : 'NM', x.pinMO ? 'MO:' + x.pinMO : (x.pinBOM ? 'BOM:' + x.pinBOM : 'FG:' + lc(str(E))), lc(str(x.stage)), lc(str(F))].join('|');
+        if (!pBuckets[bk]) { pBuckets[bk] = { rows: [], map: x.map || {}, fg: E, stage: x.stage, part: F, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, model: x.model, ref: x.order ? str(col(x.order.row, PLAN[x.order.tab].mo)) : x.model }; pBucketList.push(bk); }
         pBuckets[bk].rows.push(i);
       } else if (Jl === 'MB' && MB_CUT_PCS[lc(str(F))]) { // papers count pieces at every stage, the plan counts boxes (Beda 06-12: hinge covers bent / welded in pcs)
-        x.conv = MB_CUT_PCS[lc(str(F))];
-        const ck = ['CV', x.pinMO ? 'MO:' + x.pinMO : (x.pinBOM ? 'BOM:' + x.pinBOM : 'FG:' + lc(str(E))), lc(str(x.C)), lc(str(F))].join('|');
-        if (!pBuckets[ck]) { pBuckets[ck] = { rows: [], map: { 1: { pcs: x.conv } }, conv: x.conv, fg: E, C: x.C, F: F, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, model: x.model, ref: '' }; pBucketList.push(ck); }
+        x.pcsPerUnit = MB_CUT_PCS[lc(str(F))];
+        const ck = ['CV', x.pinMO ? 'MO:' + x.pinMO : (x.pinBOM ? 'BOM:' + x.pinBOM : 'FG:' + lc(str(E))), lc(str(x.stage)), lc(str(F))].join('|');
+        if (!pBuckets[ck]) { pBuckets[ck] = { rows: [], map: { 1: { pcs: x.pcsPerUnit } }, conv: x.pcsPerUnit, fg: E, stage: x.stage, part: F, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, model: x.model, ref: '' }; pBucketList.push(ck); }
         pBuckets[ck].rows.push(i);
-      } else eff.push({ date: A, shift: B, stage: x.C, fg: E, part: F, qty: G, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, row: i });
+      } else eff.push({ date: A, shift: B, stage: x.stage, fg: E, part: F, qty: G, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, row: i });
     }
     logIJ.push([I, Jl]); logX.push(x);
   });
@@ -307,28 +307,28 @@ function computeAll(inp: TrackInputs) {
       const bent = eq(e.stage, 'Bending');
       if (e.line !== 'TX' || e.row === undefined || !isNum(e.qty) || !(bent || eq(e.stage, 'Cutting'))) { keep.push(e); return; }
       if (isNum(e.date)) gapOf(e.fg, e.part)[bent ? 'b' : 'c'].push([e.date * 2 + (eq(e.shift, 'Night') ? 1 : 0), e.qty as number]);
-      if (bent) { logX[e.row].byCut = (logX[e.row].byCut || 0) + (e.qty as number); effBP.push(e); return; }
+      if (bent) { logX[e.row].countedByCut = (logX[e.row].countedByCut || 0) + (e.qty as number); effBP.push(e); return; }
       keep.push(e); twin.push({ ...e, stage: 'Bending', mirrored: true });
     });
     eff = keep.concat(twin);
     pBucketList = pBucketList.filter(function (bk) { // the bending papers by part #: kept aside for Paper gaps only
-      const b = pBuckets[bk]; if (b.line !== 'TX' || !eq(b.C, 'Bending')) return true;
-      b.rows.forEach(function (i) { const q = log[i].qty; if (isNum(q)) logX[i].byCut = (logX[i].byCut || 0) + q; });
-      unitSteps(b, function (sl: number, q: number) { effBP.push({ date: Math.floor(sl / 2), shift: sl % 2 ? 'Night' : 'Day', stage: 'Bending', fg: b.fg, part: b.F, qty: q, pinMO: b.pinMO, pinBOM: b.pinBOM }); });
-      gapOf(b.fg, b.F).bb.push(b); delete pBuckets[bk]; return false;
+      const b = pBuckets[bk]; if (b.line !== 'TX' || !eq(b.stage, 'Bending')) return true;
+      b.rows.forEach(function (i) { const q = log[i].qty; if (isNum(q)) logX[i].countedByCut = (logX[i].countedByCut || 0) + q; });
+      unitSteps(b, function (sl: number, q: number) { effBP.push({ date: Math.floor(sl / 2), shift: sl % 2 ? 'Night' : 'Day', stage: 'Bending', fg: b.fg, part: b.part, qty: q, pinMO: b.pinMO, pinBOM: b.pinBOM }); });
+      gapOf(b.fg, b.part).bb.push(b); delete pBuckets[bk]; return false;
     });
     pBucketList.slice().forEach(function (bk) {
-      const b = pBuckets[bk]; if (b.line !== 'TX' || !eq(b.C, 'Cutting')) return;
+      const b = pBuckets[bk]; if (b.line !== 'TX' || !eq(b.stage, 'Cutting')) return;
       const p = bk.split('|'); p[p.length - 2] = 'bending'; const kb = p.join('|');
-      pBuckets[kb] = Object.assign({}, b, { C: 'Bending', mirror: true }); pBucketList.push(kb); // the same rows, map and unit rule as its Cutting bucket
-      gapOf(b.fg, b.F).cb.push(b);
+      pBuckets[kb] = { ...b, stage: 'Bending', mirror: true }; pBucketList.push(kb); // the same rows, map and unit rule as its Cutting bucket
+      gapOf(b.fg, b.part).cb.push(b);
     });
   })();
   // part rows -> whole-unit increments, slot by slot (date, Day before Night)
   function slotOf(r: LogRow): number | null { const d = r.date; return isNum(d) ? d * 2 + (eq(r.shift, 'Night') ? 1 : 0) : null; }
   function cumThrough(b: Bucket, maxSlot: number) { // pieces per part # through maxSlot
     const o: Record<string, number> = {};
-    b.rows.forEach(function (i) { const s = slotOf(log[i]), q = log[i].qty; if (s === null || s > maxSlot || !isNum(q)) return; (b.conv ? [1] : logX[i].nos).forEach(function (n) { o[n] = (o[n] || 0) + q; }); });
+    b.rows.forEach(function (i) { const s = slotOf(log[i]), q = log[i].qty; if (s === null || s > maxSlot || !isNum(q)) return; (b.conv ? [1] : logX[i].partNos).forEach(function (n) { o[n] = (o[n] || 0) + q; }); });
     return o;
   }
   function cumWin(b: Bucket, lo: number, hi: number) { const a = cumThrough(b, hi), z = cumThrough(b, lo), o: Record<number, number> = {}; Object.keys(a).forEach(function (k) { const n = +k, d = a[n] - (z[n] || 0); if (d > 0) o[n] = d; }); return o; } // pieces in slots (lo, hi]
@@ -353,7 +353,7 @@ function computeAll(inp: TrackInputs) {
     const ns = Object.keys(b.map).map(Number), m = b.map;
     function only(f: 'key' | 'bent', l: number[]) { const x = l.filter(function (n) { return m[n][f]; }); return x.length ? x : null; }
     const key = only('key', ns) || ns;
-    if (eq(b.C, 'Bending') && !b.mirror) return only('bent', key) || only('bent', ns) || key;
+    if (eq(b.stage, 'Bending') && !b.mirror) return only('bent', key) || only('bent', ns) || key;
     return key;
   }
   // Units FINISHED on the report day (Beda 07-12 06:33, D106): a unit counts in the shift its last needed part was done,
@@ -373,14 +373,14 @@ function computeAll(inp: TrackInputs) {
     const nums = numsOf(b), win = cumWin(b, lo, hi), all = cumThrough(b, hi), sets = bucketState(b, hi).sets;
     return Object.keys(win).map(Number).sort(function (a, c) { return a - c; }).map(function (n): [number, number] {
       if (nums.indexOf(n) >= 0) return [n, Math.max(0, Math.min(win[n], (all[n] || 0) - sets * b.map[n].pcs))];
-      return [n, b.map[n] || legKey[lc(b.line + '|' + b.F + '|' + n)] === false ? 0 : win[n]]; // a secondary part of the map: not a unit's part, not counted; a part # the model's map lacks: all its pieces, unless that part # is secondary on every model of the line (D200)
+      return [n, b.map[n] || legKey[lc(b.line + '|' + b.part + '|' + n)] === false ? 0 : win[n]]; // a secondary part of the map: not a unit's part, not counted; a part # the model's map lacks: all its pieces, unless that part # is secondary on every model of the line (D200)
     }).filter(function (x) { return x[1] > 0; });
   }
   function unitSteps(b: Bucket, f: (slot: number, units: number) => void) { let prev = 0; slotsOf(b).forEach(function (s) { const st = bucketState(b, s); b.last = st; if (st.sets !== prev) f(s, st.sets - prev); prev = st.sets; }); } // the whole units a bucket completes, slot by slot
   pBucketList.forEach(function (bk) {
     const b = pBuckets[bk];
     unitSteps(b, function (s: number, q: number) {
-      eff.push({ date: Math.floor(s / 2), shift: s % 2 ? 'Night' : 'Day', stage: b.C, fg: b.fg, part: b.F, qty: q, line: b.line, pinMO: b.pinMO, pinBOM: b.pinBOM,
+      eff.push({ date: Math.floor(s / 2), shift: s % 2 ? 'Night' : 'Day', stage: b.stage, fg: b.fg, part: b.part, qty: q, line: b.line, pinMO: b.pinMO, pinBOM: b.pinBOM,
         mirrored: !!b.mirror, rows: b.rows.filter(function (i) { return slotOf(log[i]) === s; }) }); // syn: the Log rows are placed once, by the Cutting bucket
     });
   });
@@ -393,12 +393,12 @@ function computeAll(inp: TrackInputs) {
       const b = pBuckets[bk], isD = function (i: number) { return log[i].date === RD; }, today = b.rows.filter(isD);
       if (!today.length) return;
       const q = [0, 0], nos: number[] = [];
-      today.forEach(function (i) { q[eq(log[i].shift, 'Night') ? 1 : 0] += log[i].qty as number; logX[i].nos.forEach(function (n) { if (nos.indexOf(n) < 0) nos.push(n); }); });
+      today.forEach(function (i) { q[eq(log[i].shift, 'Night') ? 1 : 0] += log[i].qty as number; logX[i].partNos.forEach(function (n) { if (nos.indexOf(n) < 0) nos.push(n); }); });
       nos.sort(function (a, c) { return a - c; });
       const st = bucketState(b, RD * 2 + 1);
       const own = { units: doneIn(b, SHF || ''), left: dayLoose(b, SHF || '') }; const lp = own.left.reduce(function (t, x) { return t + x[1]; }, 0);
-      const raw = own.left.map(function (x) { return { q: x[1], nm: b.conv ? str(b.F) : 'Part ' + x[0] + (legName[lc(str(b.F) + '|' + x[0])] ? ' ' + legName[lc(str(b.F) + '|' + x[0])].replace(/\s*\([^)]*\)/g, '') : '') }; }); // short name: no '(HV / LV)' notes
-      out.push({ bk: bk, line: b.line, fg: b.fg, key: b.pinMO, model: b.model, ref: b.pinMO ? 'MO ' + b.ref.replace(/^.*MO\//i, '') : b.model, part: b.F, stage: b.C, nos: nos, q: q, sets: st.sets, missing: st.missing, of: st.nums.length, units: own.units, leftPcs: lp, left: raw });
+      const raw = own.left.map(function (x) { return { q: x[1], nm: b.conv ? str(b.part) : 'Part ' + x[0] + (legName[lc(str(b.part) + '|' + x[0])] ? ' ' + legName[lc(str(b.part) + '|' + x[0])].replace(/\s*\([^)]*\)/g, '') : '') }; }); // short name: no '(HV / LV)' notes
+      out.push({ bk: bk, line: b.line, fg: b.fg, key: b.pinMO, model: b.model, ref: b.pinMO ? 'MO ' + b.ref.replace(/^.*MO\//i, '') : b.model, part: b.part, stage: b.stage, nos: nos, q: q, sets: st.sets, missing: st.missing, of: st.nums.length, units: own.units, leftPcs: lp, left: raw });
     });
     return out;
   }
@@ -431,17 +431,17 @@ function computeAll(inp: TrackInputs) {
   const SRC_R0 = 4, srcRows: Grid = [], srcAt: Record<string, number> = {}, srcEnd: Record<number, number> = {};
   function srcMOs(i: number) { // the MOs a Log row went to, with their kVA
     const g = placedRow[i], os: Order[] = [];
-    if (g && g.ko && g.ko.length) g.ko.forEach(function (x) { os.push(x[0]); });
-    else if (pendO[i]) os.push(pendO[i]); else if (logX[i].o) os.push(logX[i].o);
+    if (g && g.byOrder && g.byOrder.length) g.byOrder.forEach(function (x) { os.push(x[0]); });
+    else if (pendO[i]) os.push(pendO[i]); else if (logX[i].order) os.push(logX[i].order);
     const mo: string[] = [], kv: string[] = [];
     os.forEach(function (o) { const m = str(o.mo) || ('SOI ' + str(o.soi)); if (mo.indexOf(m) < 0) mo.push(m); const k = str(o.product).split(' · ')[0]; if (k && kv.indexOf(k) < 0) kv.push(k); });
     if (!mo.length && !blank(log[i].mo)) mo.push(str(log[i].mo)); // not placed (a shot blasting step): the MO as typed
     return [mo.join(' / '), kv.join(' / ')];
   }
   function srcPart(i: number) { // 'Parts #' of a Log row with KEY / not key per number (blank: whole component)
-    const x = logX[i], m = x.map; if (!x.nos || !x.nos.length) return ['', 'whole component'];
+    const x = logX[i], m = x.map; if (!x.partNos || !x.partNos.length) return ['', 'whole component'];
     const F = str(log[i].part), L = logIJ[i][1];
-    return [str(log[i].partsNo), x.nos.map(function (n) {
+    return [str(log[i].partsNo), x.partNos.map(function (n) {
       if (m && m[n]) return n + ' ' + (m[n].name || '') + (keyMark(m, n) === '  ·  KEY' ? ' (KEY)' : ' (not key)');
       const nm = legName[lc(F + '|' + n)] || '', k = legKey[lc(L + '|' + F + '|' + n)]; // not in this model's map: as on the other models of the line (D200)
       return n + ' ' + nm + (k === false ? ' (not key)' : k ? ' (KEY, not in this model\'s parts map)' : ' (not in the parts map)');
@@ -454,7 +454,7 @@ function computeAll(inp: TrackInputs) {
     log.forEach(function (r, i) {
       if (r.date !== RD || !isNum(r.qty) || (SHF && !eq(r.shift, SHF)) || !eq(r.part, part)) return;
       if (!lines.some(function (l) { return eq(logIJ[i][1], l); })) return;
-      if (shot ? !logX[i].shot : (logX[i].shot || !eq(logX[i].C, st) || (logX[i].step && !eq(logX[i].C, 'Welding')))) return;
+      if (shot ? !logX[i].shot : (logX[i].shot || !eq(logX[i].stage, st) || (logX[i].step && !eq(logX[i].stage, 'Welding')))) return;
       out.push(i);
     });
     return out.sort(function (a, b) { return ((eq(log[a].shift, 'Night') ? 1 : 0) - (eq(log[b].shift, 'Night') ? 1 : 0)) || a - b; });
@@ -493,7 +493,7 @@ function computeAll(inp: TrackInputs) {
       const nums = numsOf(b).sort(function (a, c) { return a - c; }), all = cumThrough(b, hi), sets = bucketState(b, hi).sets, have: Record<number, number> = {}; let k = 0;
       nums.forEach(function (n) { have[n] = Math.max(0, (all[n] || 0) - sets * b.map[n].pcs); k = Math.max(k, Math.ceil(have[n] / b.map[n].pcs)); });
       // a part # this model's map lacks counts as pieces of the day (dayLoose, D200) but never makes a unit: listed too, so the Loose column covers the cell's pcs
-      const un = Object.keys(all).map(Number).filter(function (n) { return !b.map[n] && all[n] > 0 && legKey[lc(b.line + '|' + b.F + '|' + n)] !== false; }).sort(function (a, c) { return a - c; });
+      const un = Object.keys(all).map(Number).filter(function (n) { return !b.map[n] && all[n] > 0 && legKey[lc(b.line + '|' + b.part + '|' + n)] !== false; }).sort(function (a, c) { return a - c; });
       if (!k && !un.length) return;
       // the MO(s) the Pieces tab puts this bucket's loose pieces on (same split, pcsGot), so the link opens that MO's block
       const gl = Object.keys(pg).map(function (gk) { return pg[gk]; }).filter(function (g) { return g.bks.indexOf(x.bk) >= 0; }).sort(function (a, c) { return a.c.seq - c.c.seq; });
@@ -527,7 +527,7 @@ function computeAll(inp: TrackInputs) {
       const b = pBuckets[x.bk]; if (!b || b.conv) return;
       const nums = numsOf(b).slice().sort(function (a, c) { return a - c; }), z = cumThrough(b, lo), all = cumThrough(b, hi), s0 = bucketState(b, lo).sets, u = x.units, mos: string[] = [];
       tot += u;
-      b.rows.forEach(function (i) { const g = placedRow[i]; if (log[i].date === RD && g) g.o.forEach(function (m: string) { if (mos.indexOf(m) < 0) mos.push(m); }); });
+      b.rows.forEach(function (i) { const g = placedRow[i]; if (log[i].date === RD && g) g.labels.forEach(function (m: string) { if (mos.indexOf(m) < 0) mos.push(m); }); });
       const o = ppMO(x), kv = o ? str(o.product).split(' · ')[0] : '', fb = o ? fgBom(o) : str(x.model || x.fg), mo = mos.length ? mos.join(' / ') : (o ? str(o.mo) : x.ref);
       nums.forEach(function (n, j) {
         const p = b.map[n].pcs, lb = Math.max(0, (z[n] || 0) - s0 * p), cut = (all[n] || 0) - (z[n] || 0), used = u * p;
@@ -606,7 +606,7 @@ function computeAll(inp: TrackInputs) {
     eff.forEach(function (e) { if (e.row === undefined || e.date !== RD) return; const d = eq(e.shift, 'Day'); addE(e, e.qty, d ? e.qty : 0, d ? 0 : e.qty); });
     pBucketList.forEach(function (bk) {
       const b = pBuckets[bk], a = doneIn(b, ''); if (!a) return;
-      addE({ fg: b.fg, stage: b.C, part: b.F, line: b.line, pinMO: b.pinMO, pinBOM: b.pinBOM }, a, doneIn(b, 'Day'), doneIn(b, 'Night'));
+      addE({ fg: b.fg, stage: b.stage, part: b.part, line: b.line, pinMO: b.pinMO, pinBOM: b.pinBOM }, a, doneIn(b, 'Day'), doneIn(b, 'Night'));
     });
   }
   function lineShift(l: string, s: string, p: string, shift: string) { // report-day units per line/stage/part/shift ; shift '*' = whole day
@@ -756,9 +756,9 @@ function computeAll(inp: TrackInputs) {
     function credit(e: Effect, lbl: string, u: number, rt: Route | null | undefined, ord: Order) { // rt: placed by a paper BoM correction; ord: the plan row (Details)
       if (e.mirrored) return;
       (e.row !== undefined ? [e.row] : e.rows || []).forEach(function (i) {
-        const g: Placed = (got[i] = got[i] || { o: [], m: {}, un: 0 }); if (!g.m[lbl]) { g.m[lbl] = 0; g.o.push(lbl); } g.m[lbl] += u;
-        g.ko = g.ko || []; const kk = g.ko.filter(function (x) { return x[0] === ord; })[0]; if (kk) kk[1] += u; else g.ko.push([ord, u]);
-        if (rt) { g.rt = (g.rt || 0) + u; g.rtWhy = rt.why; g.rtMO = g.rtMO || []; if (g.rtMO.indexOf(lbl) < 0) g.rtMO.push(lbl); if (e.row === undefined) g.rows = e.rows; }
+        const g: Placed = (got[i] = got[i] || { labels: [], qtyBy: {}, notPlaced: 0 }); if (!g.qtyBy[lbl]) { g.qtyBy[lbl] = 0; g.labels.push(lbl); } g.qtyBy[lbl] += u;
+        g.byOrder = g.byOrder || []; const kk = g.byOrder.filter(function (x) { return x[0] === ord; })[0]; if (kk) kk[1] += u; else g.byOrder.push([ord, u]);
+        if (rt) { g.rerouted = (g.rerouted || 0) + u; g.rerouteWhy = rt.why; g.rerouteMOs = g.rerouteMOs || []; if (g.rerouteMOs.indexOf(lbl) < 0) g.rerouteMOs.push(lbl); if (e.row === undefined) g.rows = e.rows; }
       });
     }
     eff.forEach(function (e) { if (!isNum(e.qty) || e.qty <= 0) return; const z = lc(str(e.fg) + '|' + str(e.stage) + '|' + str(e.part)); (byZe[z] = byZe[z] || []).push(e); });
@@ -780,12 +780,12 @@ function computeAll(inp: TrackInputs) {
       es.forEach(function (e, k) {
         if (!e.pinMO && !e.pinBOM) take(k, function () { return true; }); // FG only: any open MO of the FG
         if (left[k] > 0 && !e.mirrored) (e.row !== undefined ? [e.row] : e.rows || []).forEach(function (i) { // units made of part rows: shared by those rows
-          const g: Placed = (got[i] = got[i] || { o: [], m: {}, un: 0 }); g.un += left[k]; if (e.row === undefined) g.rows = e.rows;
+          const g: Placed = (got[i] = got[i] || { labels: [], qtyBy: {}, notPlaced: 0 }); g.notPlaced += left[k]; if (e.row === undefined) g.rows = e.rows;
         });
       });
     });
     function nextMO(i: number) { // part rows whose unit is not complete yet: the MO the next unit goes to
-      const x = logX[i], z = lc(str(log[i].fg) + '|' + str(x.C) + '|' + str(log[i].part)), list = (byZ[z] || []).slice().sort(function (a, b) { return a.seq - b.seq; });
+      const x = logX[i], z = lc(str(log[i].fg) + '|' + str(x.stage) + '|' + str(log[i].part)), list = (byZ[z] || []).slice().sort(function (a, b) { return a.seq - b.seq; });
       const c = list.filter(function (c) { return x.pinMO ? lc(c.moKey) === x.pinMO : (!x.pinBOM || bomKey(c) === x.pinBOM); }).filter(function (c) { return c.needed > (c.placedAll || 0); })[0];
       if (c) pendO[i] = c.order;
       return c ? moLbl(c) + ' · unit not complete yet' : 'unit not complete yet';
@@ -795,10 +795,10 @@ function computeAll(inp: TrackInputs) {
       if (isOk(i) && isNum(r.qty)) {
         if (x.step) t = x.shot ? 'shot blasting · not on the plan' : 'weld step · not on the plan';
         else if (logIJ[i][0].indexOf(PCS_ONLY) === 0) t = 'pieces only · not on the plan';
-        else if (!g && x.byCut) t = 'TX bending = cutting: production counts by the cutting paper; on the plan it counts only where it shows more than the cutting papers';
-        else if (g) t = g.o.map(function (l) { return l + ' ×' + fmtInt(g!.m[l]) + (x.nos.length ? ' units' : (x.conv ? ' units (' + x.conv + ' pcs each)' : '')); }).join(' · ') + (g.un > 0 ? (g.o.length ? ' · ' : '') + fmtInt(g.un) + (g.rows ? ' units' : '') + ' not placed' : '') + (x.byCut ? ' · ' + fmtInt(x.byCut) + ' counted by the cutting paper (TX bending = cutting)' : '');
-        else if (x.nos.length && !x.map) t = 'not counted: no parts map';
-        else if (x.nos.length || x.conv) t = nextMO(i);
+        else if (!g && x.countedByCut) t = 'TX bending = cutting: production counts by the cutting paper; on the plan it counts only where it shows more than the cutting papers';
+        else if (g) t = g.labels.map(function (l) { return l + ' ×' + fmtInt(g!.qtyBy[l]) + (x.partNos.length ? ' units' : (x.pcsPerUnit ? ' units (' + x.pcsPerUnit + ' pcs each)' : '')); }).join(' · ') + (g.notPlaced > 0 ? (g.labels.length ? ' · ' : '') + fmtInt(g.notPlaced) + (g.rows ? ' units' : '') + ' not placed' : '') + (x.countedByCut ? ' · ' + fmtInt(x.countedByCut) + ' counted by the cutting paper (TX bending = cutting)' : '');
+        else if (x.partNos.length && !x.map) t = 'not counted: no parts map';
+        else if (x.partNos.length || x.pcsPerUnit) t = nextMO(i);
         else t = 'not placed';
       }
       logIJ[i].push(t);
@@ -807,9 +807,9 @@ function computeAll(inp: TrackInputs) {
   // Why a Log row's qty is on no MO: [qty not placed, text], or null when all of it is placed. One wording for the Check
   // column and the review list (Delayed MOs tab). Rows on finished orders stay flagged the same way (Beda 07-12 13:06).
   function notPlacedWhy(i: number): [number, string] | null {
-    const r = log[i], x = logX[i], g = placedRow[i], un = g ? g.un : 0; if (!(un > 0)) return null;
-    const list = byZ[lc(str(r.fg) + '|' + str(x.C) + '|' + str(r.part))] || [];
-    if (!list.length) return [un, 'not placed: no MO of this FG has ' + str(r.part) + ' ' + lc(str(x.C))];
+    const r = log[i], x = logX[i], g = placedRow[i], un = g ? g.notPlaced : 0; if (!(un > 0)) return null;
+    const list = byZ[lc(str(r.fg) + '|' + str(x.stage) + '|' + str(r.part))] || [];
+    if (!list.length) return [un, 'not placed: no MO of this FG has ' + str(r.part) + ' ' + lc(str(x.stage))];
     const own = x.pinMO ? list.filter(function (c) { return lc(c.moKey) === x.pinMO; }) : (x.pinBOM ? list.filter(function (c) { return bomKey(c) === x.pinBOM; }) : list);
     const bk = x.pinBOM || (own.length ? bomKey(own[0]) : ''), mine = x.pinMO && bk ? list.filter(function (c) { return bomKey(c) === bk; }) : own;
     const closed = mine.length && mine.every(function (c) { return c.needed <= 0; });
@@ -824,9 +824,9 @@ function computeAll(inp: TrackInputs) {
       const x = logX[i]; if (!isOk(i) || x.step || !isNum(r.qty)) return;
       const why = notPlacedWhy(i), g = placedRow[i];
       if (why) note(i, why[1]);
-      if (g && g.rt) note(i, fmtInt(g.rt) + (g.rows ? (g.rt === 1 ? ' unit' : ' units') : '') + ' counted on ' + g.rtMO!.join(' + ') + ': the paper wrote the wrong BoM (' + g.rtWhy + ')');
-      let sp = x.pinMO ? spillA['MO:' + x.pinMO + '|' + lc(str(x.C) + '|' + str(r.part))] : 0;
-      sp = Math.max((sp || 0) - (g ? g.un : 0), 0); // only what really landed on another MO of its BoM
+      if (g && g.rerouted) note(i, fmtInt(g.rerouted) + (g.rows ? (g.rerouted === 1 ? ' unit' : ' units') : '') + ' counted on ' + g.rerouteMOs!.join(' + ') + ': the paper wrote the wrong BoM (' + g.rerouteWhy + ')');
+      let sp = x.pinMO ? spillA['MO:' + x.pinMO + '|' + lc(str(x.stage) + '|' + str(r.part))] : 0;
+      sp = Math.max((sp || 0) - (g ? g.notPlaced : 0), 0); // only what really landed on another MO of its BoM
       if (sp > 0) note(i, fmtInt(sp) + ' went to another MO: this MO needed less');
     });
   })();
@@ -1208,10 +1208,10 @@ function computeAll(inp: TrackInputs) {
     log.forEach(function (r, i) {
       if (!isNum(r.qty)) return;
       if (isNum(r.date) && (last === null || r.date > last)) last = r.date;
-      const g = placedRow[i], on = g && g.ko && g.ko.length;
-      if (on) g!.ko!.forEach(function (x) { addL(x[0], i, x[1]); });
+      const g = placedRow[i], on = g && g.byOrder && g.byOrder.length;
+      if (on) g!.byOrder!.forEach(function (x) { addL(x[0], i, x[1]); });
       if (pendO[i]) addL(pendO[i], i, 'unit not complete yet');
-      if (!on && !pendO[i] && logX[i].o) addL(logX[i].o, i, '');
+      if (!on && !pendO[i] && logX[i].order) addL(logX[i].order, i, '');
     });
     const cs: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (cs[c.order.key] = cs[c.order.key] || []).push(c); });
     const got = pcsGot(1e12, 'pcsToDate'); let nMO = 0;
@@ -1620,7 +1620,7 @@ function computeAll(inp: TrackInputs) {
     const shotQ: Sums = {}; // shot blasting: whole components (pieces when Parts # given) on the report day; no plan column
     log.forEach(function (r, i) {
       if (!logX[i].shot || !isOk(i) || !rdNum || r.date !== RD || !isNum(r.qty) || !eq(logIJ[i][1], 'TX') || (SHF && !eq(r.shift, SHF))) return;
-      const k = lc(str(r.part)) + (logX[i].nos.length ? '|p' : '|u'); shotQ[k] = (shotQ[k] || 0) + N(r.qty) * Math.max(logX[i].nos.length, 1);
+      const k = lc(str(r.part)) + (logX[i].partNos.length ? '|p' : '|u'); shotQ[k] = (shotQ[k] || 0) + N(r.qty) * Math.max(logX[i].partNos.length, 1);
     });
     STAGES.slice(0, 3).concat([SHOT], STAGES.slice(3)).forEach(function (s) {
       let done = 0, need = 0;
@@ -1657,7 +1657,7 @@ function computeAll(inp: TrackInputs) {
         done += Math.min(q, N(tg) || q); need += N(tg);
         const cv = tl === 'MB' && MB_CUT_PCS[lc(p)]; // hinge covers / glass holders: the pieces as on the shift papers (Beda 07-12 11:04, D119); target counts boxes
         if (cv) { let pc = 0; log.forEach(function (r, i) {
-          if (isOk(i) && rdNum && r.date === RD && isNum(r.qty) && !logX[i].step && eq(logX[i].C, rs) && eq(r.part, p) && eq(logIJ[i][1], 'MB') && (!SHF || eq(r.shift, SHF))) pc += N(r.qty);
+          if (isOk(i) && rdNum && r.date === RD && isNum(r.qty) && !logX[i].step && eq(logX[i].stage, rs) && eq(r.part, p) && eq(logIJ[i][1], 'MB') && (!SHF || eq(r.shift, SHF))) pc += N(r.qty);
         }); return srcDept(ls, rs, p, p, pc ? fmtInt(pc) + ' pcs' : 0); }
         return srcDept(ls, rs, p, p, pcsCell(q, lefts));
       });
@@ -1700,8 +1700,8 @@ function computeAll(inp: TrackInputs) {
   const body = drB.body;
 
   // ---------- Machine Logs (mgmt report 05-12; parts 05-12 15:01): what each machine made, by shift, down to the part # ----------
-  function moOf(i: number) { const x = logX[i]; return x.o ? str(col(x.o.row, PLAN[x.o.tab].mo)) : ''; }
-  function fgbOf(i: number) { const x = logX[i], E = log[i].fg, b = x.bom || (x.o && x.o.bom) || (x.model && !eq(x.model, E) ? x.model : ''); return fgBomS(E, b); }
+  function moOf(i: number) { const x = logX[i]; return x.order ? str(col(x.order.row, PLAN[x.order.tab].mo)) : ''; }
+  function fgbOf(i: number) { const x = logX[i], E = log[i].fg, b = x.bom || (x.order && x.order.bom) || (x.model && !eq(x.model, E) ? x.model : ''); return fgBomS(E, b); }
   // Machine Logs keeps cutting, bending, punching / press, fin machine and the meter-box welding stations; it leaves out
   // painting, delivery and TX / LV welding, which are recorded as whole components (Beda 05-12 16:53).
   function pieceWork(r: LogRow, i: number) {
@@ -1717,11 +1717,11 @@ function computeAll(inp: TrackInputs) {
     if (SHF && (night ? 'Night' : 'Day') !== SHF) return; // report shift filter (Beda 16:23: every report tab)
     if (eq(st, 'Bending') && eq(logIJ[i][1], 'MB') && MB_PRESS[lc(str(r.part))]) st = 'Pressing';
     if (!pieceWork(r, i)) return; // Machine Logs = only work done by the piece on a machine / station (Beda 05-12 16:53)
-    const pl = logX[i].nos.length ? partsLabel(r.part, logX[i].nos) : (logIJ[i][0].indexOf(PCS_ONLY) === 0 ? 'pieces' : 'whole');
+    const pl = logX[i].partNos.length ? partsLabel(r.part, logX[i].partNos) : (logIJ[i][0].indexOf(PCS_ONLY) === 0 ? 'pieces' : 'whole');
     if (mcStages.indexOf(st) < 0) mcStages.push(st);
     const g = (mcG[st] = mcG[st] || {}), mm = (g[m] = g[m] || {}), k = [logIJ[i][1], fgbOf(i), moOf(i), str(r.part), pl].join('|');
     const x: McRow = (mm[k] = mm[k] || { line: logIJ[i][1], fg: fgbOf(i), ref: moOf(i), part: r.part, pl: pl, q: [0, 0], note: [] });
-    const pc = N(r.qty) * Math.max(logX[i].nos.length, 1); x.q[night] += pc; mcTot[night] += pc; mcMach[m] = 1; // pieces: 10 x parts 1-5 = 50
+    const pc = N(r.qty) * Math.max(logX[i].partNos.length, 1); x.q[night] += pc; mcTot[night] += pc; mcMach[m] = 1; // pieces: 10 x parts 1-5 = 50
     let nt = str(r.note); if (logIJ[i][0] !== '✓') nt = (nt ? nt + ' · ' : '') + logIJ[i][0].slice(4);
     if (nt && x.note.indexOf(nt) < 0) x.note.push(nt);
   });
@@ -1778,7 +1778,7 @@ function computeAll(inp: TrackInputs) {
       const d0 = r.date, q6 = r.qty;
       if (!isOk(i) || logX[i].step || !isNum(q6) || !isNum(d0) || (rdNum && d0 > RD)) return;
       const w = notPlacedWhy(i), pr = placedRow[i], sh = pr && pr.rows; if (!w || (sh && sh[0] !== i)) return; // units of part rows: one line
-      rev.push(['V', fmtDMY(d0), str(r.shift), '', sh ? '' : q6, sh ? '' : q6 - w[0], sh ? fmtInt(w[0]) + (w[0] === 1 ? ' unit' : ' units') : w[0], str(logX[i].C), '', '',
+      rev.push(['V', fmtDMY(d0), str(r.shift), '', sh ? '' : q6, sh ? '' : q6 - w[0], sh ? fmtInt(w[0]) + (w[0] === 1 ? ' unit' : ' units') : w[0], str(logX[i].stage), '', '',
         [str(r.fg), logX[i].bom, str(r.part)].filter(String).join('  ·  '),
         (sh ? (sh.length > 1 ? 'Log rows ' : 'Log row ') + sh.map(function (j: number) { return j + 2; }).join(', ') : 'Log row ' + (i + 2)) + (blank(r.machine) ? '' : '  ·  ' + str(r.machine)) + (blank(r.mo) ? '' : '  ·  MO ' + str(r.mo)),
         w[1].replace(/^.* not placed: /, '') + (sh ? '  ·  units made from part rows' : '')]); // the long text sits in the wide column (M)
@@ -1815,7 +1815,7 @@ function computeAll(inp: TrackInputs) {
   ['Cutting', 'Bending', 'Welding', 'Painting'].forEach(function (s) { pcs[s] = 0; pcsSh[s] = [0, 0]; });
   log.forEach(function (r, i) {
     if (!rdNum || !eq(r.date, RD) || !isOk(i) || !isNum(r.qty)) return;
-    const st = str(r.stage), ws = isWStep(st), s = ws ? 'Welding' : st, q = N(r.qty) * Math.max(logX[i].nos.length, 1);
+    const st = str(r.stage), ws = isWStep(st), s = ws ? 'Welding' : st, q = N(r.qty) * Math.max(logX[i].partNos.length, 1);
     if (!pcs.hasOwnProperty(s)) return;
     const tx = logIJ[i][1] === 'TX'; if (tx && s === 'Bending') return; // TX bending = cutting (D148): its pieces come from the cutting rows
     const early = ws && ws !== 'Grinding'; // earlier meter-box weld steps: not finished welds (tile and chart alike)
@@ -2217,11 +2217,11 @@ function computeAll(inp: TrackInputs) {
   // paper's scope oldest first, each up to what it still needs beyond its units at field F (R = the report day, AI = to date):
   // { 'plan key|stage|component': { c, map, conv, loose: { part: pcs } } }. The Pieces tab (R) and the Details tab (AI) read it.
   function pcsList(b: Bucket) { // the MOs a bucket's pieces go on, in the order allocZ places in: the MO, its BoM's MOs (an MO with no BoM: any MO of the FG), the paper BoM correction's MOs
-    const all = (byZ[lc(str(b.fg) + '|' + str(b.C) + '|' + str(b.F))] || []).slice().sort(function (a, c) { return a.seq - c.seq; }), list: OrderStage[] = [];
+    const all = (byZ[lc(str(b.fg) + '|' + str(b.stage) + '|' + str(b.part))] || []).slice().sort(function (a, c) { return a.seq - c.seq; }), list: OrderStage[] = [];
     function addL(f: (c: OrderStage) => boolean) { all.forEach(function (c) { if (f(c) && list.indexOf(c) < 0) list.push(c); }); }
     let bkey = b.pinBOM;
     if (b.pinMO) { addL(function (c) { return lc(c.moKey) === b.pinMO; }); const own = list[0]; bkey = own ? bomKey(own) : ''; if (own && !bkey) addL(function () { return true; }); }
-    if (bkey) { addL(function (c) { return bomKey(c) === bkey; }); const rt = routeOf(bkey, b.F); if (rt) addL(function (c) { return rt!.mo[moNo(c)] === 1; }); }
+    if (bkey) { addL(function (c) { return bomKey(c) === bkey; }); const rt = routeOf(bkey, b.part); if (rt) addL(function (c) { return rt!.mo[moNo(c)] === 1; }); }
     if (!b.pinMO && !b.pinBOM) addL(function () { return true; });
     return list;
   }
