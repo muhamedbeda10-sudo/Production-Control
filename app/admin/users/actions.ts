@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { hashPassword, requireOwner } from "@/lib/server/auth";
+import { saveAiAccess } from "@/lib/server/ai/access";
 import { serializePerms } from "@/lib/domain/permissions";
 import { NEW_ACCOUNT_HIDDEN_TABS, hiddenFromTicked } from "@/lib/domain/tabs";
 
@@ -26,7 +27,7 @@ function aiFromForm(formData: FormData): { enabled: boolean; monthlyUsd: number 
 
 async function saveAi(userId: number, ai: { enabled: boolean; monthlyUsd: number } | undefined): Promise<void> {
   if (!ai) return;
-  await prisma.aiAccess.upsert({ where: { userId }, create: { userId, ...ai }, update: ai });
+  await saveAiAccess(userId, ai);
 }
 
 /** The keys ticked on the form. */

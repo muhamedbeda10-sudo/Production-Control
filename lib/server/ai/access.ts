@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import type { AiSettings, User } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { audited } from "@/lib/server/audited";
 import { aiDecision, aiVisible, monthStart, type AiDeny } from "@/lib/domain/ai";
 import { factoryDayISO, factoryDayStart } from "@/lib/domain/dates";
 
@@ -11,6 +12,17 @@ import { factoryDayISO, factoryDayStart } from "@/lib/domain/dates";
 /** The settings row (the migration makes it; a database without it gets one). */
 export async function getAiSettings(): Promise<AiSettings> {
   return (await prisma.aiSettings.findUnique({ where: { id: 1 } })) ?? prisma.aiSettings.create({ data: { id: 1 } });
+}
+
+/** A person's access and allowances, as the owner sets them; the change goes in the audit log (AiAccess has no `id`
+ *  for the trigger, so it is logged here: lib/server/audited.ts). Fields left out keep their value. */
+export async function saveAiAccess(userId: number, set: { enabled: boolean; monthlyUsd: number; dailyUsd?: number }): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const was = await tx.aiAccess.findUnique({ where: { userId }, select: { enabled: true, monthlyUsd: true, dailyUsd: true } });
+    const now = await tx.aiAccess.upsert({ where: { userId }, create: { userId, ...set }, update: set, select: { enabled: true, monthlyUsd: true, dailyUsd: true, user: { select: { email: true } } } });
+    const { user, ...after } = now;
+    await audited(tx, { entity: "AiAccess", id: userId, action: was ? "update" : "insert", subject: user.email, before: was, after });
+  });
 }
 
 /** The Claude API key — from the server's ANTHROPIC_API_KEY setting, never

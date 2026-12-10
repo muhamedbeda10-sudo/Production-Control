@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { audited } from "@/lib/server/audited";
 import { UserError } from "@/lib/server/errors";
 import { planner, plannerAccepted, plannerActuals } from "@/lib/server/plannerApi";
 import { getRecordingSlot } from "@/lib/server/recordingSlot";
@@ -103,10 +104,11 @@ export async function importPlannerPlan(path: string, by: string | null): Promis
 
   return prisma.$transaction(async (tx) => {
     const before = await tx.cutPlan.findUnique({ where: { plannerPath: path }, select: { id: true } });
+    let replacedLines = 0;
     if (before) {
       const recorded = await tx.partRecord.count({ where: { cutPlanLine: { cutPlanId: before.id } } });
       if (recorded > 0) throw new UserError(`${recorded} cut(s) are already recorded on this plan — it is not brought in again.`);
-      await tx.cutPlanLine.deleteMany({ where: { cutPlanId: before.id } });
+      replacedLines = (await tx.cutPlanLine.deleteMany({ where: { cutPlanId: before.id } })).count;
     }
     // the plans it replaces, locked: two bringing-ins at once wait for each other
     let older: { id: number; name: string; firstDay: Date; importedAt: Date }[] = [];
@@ -143,6 +145,12 @@ export async function importPlannerPlan(path: string, by: string | null): Promis
         model: l.model, mo: l.mo, item: l.item, part: l.part, partSize: l.partSize, material: l.material, thkMm: l.thkMm,
         sheetSize: l.sheetSize, units: l.units, qtyPcs: l.qtyPcs, sheets: l.sheets, note: l.note, carriedPcs: carried[i],
       })),
+    });
+    // the lines replaced as one (Material and Machine plan hold transformers only)
+    await audited(tx, {
+      entity: "CutPlanLine", id: cp.id, action: before ? "update" : "insert", subject: plan.name, line: "TR",
+      before: before ? { lines: replacedLines } : null, after: { lines: lines.length }, changed: ["lines"],
+      reason: before ? "Brought in again from Planning" : "Brought in from Planning",
     });
     return {
       id: cp.id, lines: lines.length, skipped, missing, inactive,

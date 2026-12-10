@@ -4,7 +4,7 @@ const h = vi.hoisted(() => ({
   guard: vi.fn(), revalidate: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
+vi.mock("@/lib/db", () => ({ prisma: h.prisma, auditActorNow: async () => null, auditReasonNow: () => null, withAuditReason: (_r: string, fn: () => unknown) => fn() }));
 vi.mock("@/lib/server/auth", () => ({ requirePerm: h.guard }));
 vi.mock("next/cache", () => ({ revalidatePath: h.revalidate }));
 import { deleteRecordedShiftDay, deleteRecordedShiftDays } from "@/app/shifts/historyActions";

@@ -5,7 +5,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/server/auth";
 import { AI_CALLS_RANGE, AI_CHAT_KEEP_MAX_DAYS, AI_EFFORT_LABEL, AI_MODELS, aiModel, chatKeepDaysOf, isAiEffort } from "@/lib/domain/ai";
-import { apiKeyOf, getAiSettings } from "@/lib/server/ai/access";
+import { apiKeyOf, getAiSettings, saveAiAccess } from "@/lib/server/ai/access";
 import { testReader } from "@/lib/server/ai/reader";
 import { apiErrorText } from "@/lib/server/ai/agent";
 
@@ -130,10 +130,6 @@ export async function setAiUserAccess(fd: FormData): Promise<AiActionResult> {
   const dayUsd = usdOf(fd.get("dayUsd"));
   if (usd === null || dayUsd === null) return { ok: false, error: "Enter amounts in dollars (empty = no cap of their own)." };
   if (usd > 0 && dayUsd > usd) return { ok: false, error: "The daily cap cannot be more than the monthly one." };
-  await prisma.aiAccess.upsert({
-    where: { userId },
-    create: { userId, enabled, monthlyUsd: usd, dailyUsd: dayUsd },
-    update: { enabled, monthlyUsd: usd, dailyUsd: dayUsd },
-  });
+  await saveAiAccess(userId, { enabled, monthlyUsd: usd, dailyUsd: dayUsd });
   return done();
 }

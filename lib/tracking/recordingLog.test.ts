@@ -135,7 +135,7 @@ describe("Change history sentences of recorded rows", () => {
   const c: Cell[] = [46364, "Day", "Cutting", "Punch 3", "FG-X", "BODY", 4, "", "", "SF01/MO/1", ""];
   it("papers, voids, put-backs, fixes, attendance", () => {
     expect(trackRowSentence({ action: "insert", subject: "SF01/MO/1", changed: [], before: null, after: c })).toBe("Recorded 4 × BODY at Cutting (Punch 3), 2026-12-08 Day");
-    expect(trackRowSentence({ action: "update", subject: "SF01/MO/1", changed: ["voided"], before: { cells: c }, after: { cells: c, voided: true, reason: "twice" } })).toBe("Voided the record of 4 × BODY at Cutting (Punch 3), 2026-12-08 Day — twice");
+    expect(trackRowSentence({ action: "update", subject: "SF01/MO/1", changed: ["voided"], before: { cells: c }, after: { cells: c, voided: true, reason: "twice" } })).toBe("Voided the record of 4 × BODY at Cutting (Punch 3), 2026-12-08 Day");
     expect(trackRowSentence({ action: "update", subject: "SF01/MO/1", changed: ["restored"], before: { cells: c, voided: true }, after: { cells: c } })).toMatch(/^Put back/);
     const fixed = [...c]; fixed[6] = 6;
     expect(trackRowSentence({ action: "update", subject: "SF01/MO/1", changed: ["qty"], before: { cells: c }, after: { cells: fixed } })).toMatch(/^Fixed the record of 4 × BODY/);

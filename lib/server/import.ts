@@ -1,8 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { audited } from "@/lib/server/audited";
 import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
 import { parseWeeklyPlan, type ImportWarning } from "@/lib/domain/importPlan";
-import { utcMsToSerial } from "@/lib/domain/dates";
+import { toISODate, utcMsToSerial } from "@/lib/domain/dates";
 import { weeklyPlanRows } from "@/lib/tracking/weeklyRows";
 import { saveWeeklyPlan } from "@/lib/server/tracking";
 
@@ -97,6 +98,18 @@ export async function importWeeklyPlan(
   // and the planner read the same plan) — all in one transaction, so a failure
   // part-way leaves the week's plan as it was instead of empty.
   const saved = await saveWeeklyPlan(planNo, weeklyPlanRows(parsed.lines, planNo, utcMsToSerial(startDate.getTime())), by, by.fileName, async (tx) => {
+    // what it replaces, for the audit log: the plan's start and its counts (the weekly plan is the transformers')
+    const [was, wasOrders, wasDays] = await Promise.all([
+      tx.plan.findUnique({ where: { planNo }, select: { startDate: true } }),
+      tx.planOrder.count({ where: { planNo } }),
+      tx.planSchedule.count({ where: { planNo } }),
+    ]);
+    await audited(tx, {
+      entity: "Plan", id: planNo, action: was ? "update" : "insert", subject: `Week ${planNo}`, line: "TR", changed: ["orders", "ovenDays"],
+      before: was ? { startDate: toISODate(was.startDate), orders: wasOrders, ovenDays: wasDays } : null,
+      after: { startDate: toISODate(startDate), orders: parsed.orders.length, ovenDays: parsed.schedules.length },
+      reason: by.fileName ? `Imported from ${by.fileName}` : "Imported",
+    }, by.name ? by : undefined);
     await tx.plan.upsert({
       where: { planNo },
       create: { planNo, startDate },

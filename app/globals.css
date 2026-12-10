@@ -3051,6 +3051,9 @@ main table.row-groups > tbody.row-group-off > tr > td { background-color: var(--
 .hist-change > dd { overflow-wrap: anywhere; }
 .hist-from { color: var(--muted); text-decoration: line-through; }
 .hist-to { font-weight: 650; }
+.hist-reason { margin-top: 2px; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
+.hist-reason-label { font-weight: 650; color: var(--foreground); }
+.hist-line { padding: 0 var(--sp-1); border: 1px solid var(--border); border-radius: var(--r-sm); font-size: var(--fs-sm); font-weight: 650; text-decoration: none; color: var(--foreground); }
 /* the Change history's table: a change sits centred in its cell like every table's values, its own lines
    read from the start; on a phone it takes the card's whole width */
 td.hist-cell > .hist-item { display: inline-grid; text-align: start; }

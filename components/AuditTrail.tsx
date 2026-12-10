@@ -9,7 +9,7 @@ import { TableEmpty, TableFrame, Th } from "@/components/DataTable";
 import { EmptyState } from "@/components/primitives";
 import { IconTag } from "@/components/Badge";
 import { OrderLink } from "@/components/ui";
-import { HISTORY_TONE, RestoreButton } from "@/components/HistoryModal";
+import { HISTORY_TONE, HistoryLine, HistoryReason, RestoreButton } from "@/components/HistoryModal";
 import { auditLine, type AuditRow } from "@/lib/domain/audit";
 import { formatDateTime } from "@/lib/domain/format";
 
@@ -109,7 +109,7 @@ export function AuditTrail({ rows, more, since, filter, paged, tables }: {
                     <td className="px-2 py-1.5 whitespace-nowrap" data-label="Who">
                       <span className="inline-flex items-center gap-1.5">{l.who}{l.byAssistant && <IconTag kind="auto" label="By the assistant" />}</span>
                     </td>
-                    <td className="px-2 py-1.5 whitespace-nowrap" data-label="Record">{l.kind}</td>
+                    <td className="px-2 py-1.5 whitespace-nowrap" data-label="Record"><span className="inline-flex items-center gap-1.5">{l.kind}<HistoryLine line={l.line} /></span></td>
                     {/* an order's, a code's or a sales order's row opens it on the Plan Tracker */}
                     <td className="px-2 py-1.5 ltr" data-label="About">{l.order ? <>{l.subject && l.subject !== (l.order.mo ?? l.order.bom ?? l.order.soi) && <>{l.subject} · </>}<OrderLink {...l.order} /></> : l.subject || "—"}</td>
                     <td className="hist-cell px-2 py-1.5" data-label="What changed">
@@ -117,6 +117,7 @@ export function AuditTrail({ rows, more, since, filter, paged, tables }: {
                         <span className={`hist-mark ${HISTORY_TONE[l.tone].cls}`} aria-hidden><Icon size={13} /></span>
                         <div className="min-w-0">
                           <p className="hist-what">{l.what}</p>
+                          <HistoryReason reason={l.reason} />
                           {l.changes.length > 0 && (
                             <dl className="hist-changes">
                               {l.changes.map((c) => (

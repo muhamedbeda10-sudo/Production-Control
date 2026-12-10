@@ -166,7 +166,8 @@ type Stored = unknown;
 const cellsIn = (v: Stored): Cell[] | null => (Array.isArray(v) ? (v as Cell[]) : v && typeof v === "object" && Array.isArray((v as { cells?: unknown }).cells) ? (v as { cells: Cell[] }).cells : null);
 /** The file a row came in by (a paper, a plan file), as Change history keeps it. */
 const fileIn = (v: Stored) => (v && typeof v === "object" && !Array.isArray(v) && typeof (v as { file?: unknown }).file === "string" ? (v as { file: string }).file : "");
-const reasonIn = (v: Stored) => (v && typeof v === "object" && !Array.isArray(v) && typeof (v as { reason?: unknown }).reason === "string" ? (v as { reason: string }).reason : "");
+/** The reason an older row kept inside its `after` (a row logged since #289 keeps it in AuditLog.reason). */
+export const trackRowReason = (v: Stored) => (v && typeof v === "object" && !Array.isArray(v) && typeof (v as { reason?: unknown }).reason === "string" ? (v as { reason: string }).reason : "");
 
 /** A production row in words: "6 × BODY at Cutting (Punch 3), 08-12 Day". */
 function production(c: readonly Cell[]): string {
@@ -186,12 +187,12 @@ export function trackRowSentence(r: { action: string; subject: string | null; ch
     return was && now ? `Changed the attendance of ${subject.slice(11)}: ${fig(was)} → ${fig(now)}` : `Recorded the attendance of ${subject.slice(11)}: ${fig(now)}${from}`;
   }
   if (subject.startsWith("Plan ")) return `${r.action === "insert" ? "Added" : r.action === "delete" ? "Removed" : "Changed"} the plan order ${subject.slice(5)}${from}`;
-  const why = reasonIn(r.after) ? ` — ${reasonIn(r.after)}` : "";
-  if (r.changed.includes("voided")) return `Voided the record of ${production(row)}${why}`;
+  // the reason is the line's own (AuditLine.reason), not the sentence's
+  if (r.changed.includes("voided")) return `Voided the record of ${production(row)}`;
   if (r.changed.includes("restored")) return `Put back the record of ${production(row)}`;
   if (r.action === "insert") return `Recorded ${production(row)}${from}`;
   if (r.action === "delete") return `Removed the record of ${production(row)}`;
-  return `Fixed the record of ${production(was ?? row)}${why}`;
+  return `Fixed the record of ${production(was ?? row)}`;
 }
 
 const FIX_LABEL: Partial<Record<keyof typeof LOG, string>> = { date: "Day", mo: "MO", bom: "BoM", fg: "FG", partsNo: "Parts no." };

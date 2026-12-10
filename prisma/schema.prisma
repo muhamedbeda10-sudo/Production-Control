@@ -1241,13 +1241,14 @@ model AppEvent {
 }
 
 // The audit log: one row per insert, update and delete on the audited tables
-// (the floor's records, the orders, the returns, the accounts,
-// the roles and the settings), written by a database trigger (audit_rows, the
-// audit_log migration) — so nothing changes them without a line here. `before`
-// and `after` are the row as it was and as it is (a password's hash left out);
-// a deleted row stays whole in `before`. Who did it is what the app said for
-// the statement's transaction (lib/db.ts); null for a write made outside it.
-// Never trimmed, never written by the app.
+// (the trigger tables, AUDITED in lib/db.ts), written by a database trigger
+// (audit_rows, the audit_log migration) — so nothing changes them without a
+// line here — and, for the writes a trigger cannot see, by the app through one
+// helper (audited(), lib/server/audited.ts; docs/audit-log.md). `before` and
+// `after` are the row as it was and as it is, always an object (a password's
+// hash left out); a deleted row stays whole in `before`. Who did it is what
+// the app said for the statement's transaction (lib/db.ts); null for a write
+// made outside it. Never trimmed, never changed once written.
 model AuditLog {
   id        Int      @id @default(autoincrement())
   at        DateTime @default(now())
@@ -1261,6 +1262,8 @@ model AuditLog {
   changed   String[] @default([]) // an update's changed columns
   before    Json?
   after     Json?
+  reason    String? // why, when the app was told (a void's reason, an import's file); null: none given
+  line      String? // TR | LV | MB — the product line the row is on (ADR 0026); null: none or all
 
   @@index([table, rowId, at])
   @@index([subject, at])

@@ -5,6 +5,7 @@ import { APP_ROW0, type ShiftName } from "@/lib/tracking/intake";
 import { serialOf } from "@/lib/tracking/days";
 import { chipsAsExpected, noProductionRows, tickRefusal, zeroCells, zeroKeyOf, zeroSubject, type NoProductionRow, type NoProductionTick } from "@/lib/tracking/zeroPapers";
 import { inputsChanged, papersOfDay, reportFor, trackingInputs, trackingWrite } from "@/lib/server/tracking";
+import { audited } from "@/lib/server/audited";
 
 // "No production" on Shifts (#269, FLOW-6): the engine's Zero Papers rows written and voided (lib/tracking/zeroPapers.ts
 // holds the rules). Under the tracking lock, one Change history row per row written or voided; a row is never deleted.
@@ -49,22 +50,21 @@ export async function saveNoProduction(t: NoProductionTick, by: { id: number | n
       if (at !== null && prev !== at) return "moved";
       const live = (await tx.trackRow.findMany({ where: { ...COUNTED, tab: "zero", voidedAt: null }, select: { id: true, cells: true } }))
         .filter((r) => zeroKeyOf(r.cells as Cell[]) === key);
-      const audit = { table: "TrackRow", actorId: by.id, actorName: by.name };
       if (t.on) {
         if (live.length) return { changed: false };
         // every origin: a new row's rowNo comes after every stored one
         const last = await tx.trackRow.aggregate({ where: { tab: "zero", rowNo: { gte: APP_ROW0 } }, _max: { rowNo: true } });
         const cells = zeroCells(t.date, t.shift, dept);
         const row = await tx.trackRow.create({ data: { tab: "zero", rowNo: (last._max.rowNo ?? APP_ROW0 - 1) + 1, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: "ticked on Shifts" } });
-        await tx.auditLog.create({ data: { ...audit, rowId: String(row.id), action: "insert", subject: zeroSubject(cells), after: { cells } } });
+        await audited(tx, { entity: "TrackRow", id: row.id, action: "insert", subject: zeroSubject(cells), after: { cells } }, by);
         await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: 1 } } });
       } else {
         if (!live.length) return { changed: false };
         await tx.trackRow.updateMany({ where: { id: { in: live.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: VOID_REASON } });
-        await tx.auditLog.createMany({ data: live.map((r) => ({
-          ...audit, rowId: String(r.id), action: "update", subject: zeroSubject(r.cells as Cell[]), changed: ["voided"],
-          before: { cells: r.cells as Cell[] }, after: { cells: r.cells as Cell[], voided: true, reason: VOID_REASON },
-        })) });
+        await audited(tx, live.map((r) => ({
+          entity: "TrackRow", id: r.id, action: "update", subject: zeroSubject(r.cells as Cell[]), changed: ["voided"],
+          before: { cells: r.cells as Cell[] }, after: { cells: r.cells as Cell[], voided: true }, reason: VOID_REASON,
+        })), by);
         await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now } });
       }
       return { changed: true };
