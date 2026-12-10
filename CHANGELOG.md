@@ -25,6 +25,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - A meter box whose product names neither DMB nor SMB counts three hinge covers and two glass holders a box on the Plan Tracker, as the engine counts its papers (its box stages are no longer shown short); Capacity lists it as left out with the reason, and its parts pill says why it has no kind (#273).
 - Typed attendance on Shifts voids the rows it replaces (a paper's included) instead of deleting them: the Log shows them struck through and can put one back; a clear voids too (#259).
 - Putting voided rows back on the Log checks them as a Confirm of Read papers does: a row whose line, or whose paper, was recorded again while it was voided is flagged, and is put back only with its own tick (#260).
+- Read papers' key (`report.record`) can be ticked on Users & Permissions (every admin starts ticked, by migration); recording follows the Plan Tracker, not the Dashboard, and a production row is recorded only on a line whose Plan Tracker the person sees. The kept papers open only to whom sees the Log or records papers, a BOM's drawing & nesting history only to whom sees that line's Plan Tracker, and a test holds every gate's key to the catalogue (#271).
 
 ### Removed
 - Repo clutter: the old VBA modules and workbook (`reference/`), the planner's Parts Map sheet CSVs (`planner/85_Production_Tracking_Sheet/`) and an unused logo.

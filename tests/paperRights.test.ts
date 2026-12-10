@@ -1,0 +1,51 @@
+import { describe, expect, it, vi } from "vitest";
+
+// Who records papers (#271, audit PERM-1 / PERM-2): the recording key, tickable like any other, and the screen it is
+// done on — Read papers on a Plan Tracker the person sees (a production row only on a line whose sheet they see), the
+// Log's fix / void on the Log.
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/server/auth", () => ({
+  hasPerm: (u: { perms: string[] }, k: string) => u.perms.includes(k),
+  hiddenTabsOf: (u: { hidden: string[] }) => new Set(u.hidden),
+}));
+
+import type { User } from "@prisma/client";
+import { mayOpenPapers, mayRecordPapers } from "@/lib/server/paperRights";
+import { PERM_KEYS } from "@/lib/domain/permissions";
+import { INTAKE_PERM } from "@/lib/tracking/intake";
+
+const as = (perms: string[], hidden: string[] = []) => ({ perms, hidden }) as unknown as User;
+const KEY = [INTAKE_PERM];
+
+describe("mayRecordPapers", () => {
+  it("is a key the owner can tick", () => {
+    expect(PERM_KEYS.has(INTAKE_PERM)).toBe(true);
+  });
+  it("records on a Plan Tracker the person sees — the Dashboard does not matter any more", () => {
+    expect(mayRecordPapers(as(KEY, ["report.production"]))).toBe(true);
+    expect(mayRecordPapers(as(KEY, ["tracker"]))).toBe(true);                       // the LV sheet
+    expect(mayRecordPapers(as(KEY, ["tracker", "tracker.lv"]))).toBe(false);
+    expect(mayRecordPapers(as([], []))).toBe(false);
+  });
+  it("records a line's rows only for whom sees that line's sheet", () => {
+    expect(mayRecordPapers(as(KEY, ["tracker"]), "/tracker", ["LV"])).toBe(true);
+    expect(mayRecordPapers(as(KEY, ["tracker"]), "/tracker", ["LV", "TR"])).toBe(false);
+    expect(mayRecordPapers(as(KEY, ["tracker.lv"]), "/tracker", ["TR"])).toBe(true);
+    expect(mayRecordPapers(as(KEY, ["tracker.lv"]), "/tracker", ["LV"])).toBe(false);
+  });
+  it("fixes and voids on the Log for whom sees the Log", () => {
+    expect(mayRecordPapers(as(KEY, ["tracker", "tracker.lv"]), "/log")).toBe(true);
+    expect(mayRecordPapers(as(KEY, ["log"]), "/log")).toBe(false);
+    expect(mayRecordPapers(as([], []), "/log")).toBe(false);
+  });
+});
+
+describe("mayOpenPapers", () => {
+  it("opens the kept papers to whom sees the Log or records papers", () => {
+    expect(mayOpenPapers(as([], ["tracker", "tracker.lv"]))).toBe(true);
+    expect(mayOpenPapers(as(KEY, ["log"]))).toBe(true);
+    expect(mayOpenPapers(as([], ["log"]))).toBe(false);
+    expect(mayOpenPapers(as(KEY, ["log", "tracker", "tracker.lv"]))).toBe(false);
+  });
+});

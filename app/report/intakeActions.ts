@@ -9,6 +9,7 @@ import type { PaperChip } from "@/lib/tracking/paperChecks";
 import { sealedFileRef } from "@/lib/server/importFiles";
 import { attCells, attDraftOf, attIssues, factoryNow, intakeVocab, logCells, logDraftOf, logIssues, type AttDraft, type LogDraft, type PaperFlags } from "@/lib/tracking/intake";
 import { mayRecordPapers } from "@/lib/server/paperRights";
+import { lineOfLog } from "@/lib/tracking/recordingLog";
 
 // Confirm on the production report's AI review (components/report/ReportIntake.tsx): the rows the person checked are
 // recorded as Log / Attendance rows of the engine's inputs (TrackRow, origin "app"), and every report screen is
@@ -84,6 +85,9 @@ export async function recordIntake(input: { log: LogDraft[]; att: AttDraft[]; fi
     const files = filesOf(input?.files, user.id), { log, att } = rowsOf(input ?? {}, files);
     if (log.length + att.length === 0) return { ok: false, error: "Nothing to record." };
     if (log.length + att.length > MAX_ROWS) return { ok: false, error: `At most ${MAX_ROWS} rows at once.` };
+    // a production row only on a line whose Plan Tracker the person sees (its FG / machine names the line)
+    const lines = new Set(log.map((r) => lineOfLog(logCells(r, ""), undefined)));
+    if (!mayRecordPapers(user, "/tracker", lines)) return { ok: false, error: "Some rows are on a line whose Plan Tracker is not opened for your account: remove them, or ask the owner." };
     const inp = await trackingInputs();
     if (!inp) return { ok: false, error: "The report has no inputs yet." };
 
