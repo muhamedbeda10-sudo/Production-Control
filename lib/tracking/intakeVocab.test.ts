@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { ENG, type Cell, type TrackInputs } from "./engine";
+import { ENG, RECORD_STAGES, type Cell, type TrackInputs } from "./engine";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
 import { intakeVocab, logIssues, openOrdersOf } from "./intake";
 
@@ -47,11 +47,34 @@ describe("FLOW-3: Read papers knows the orders open in the plans in force", () =
     expect(open.every((o) => o.mo && o.bom)).toBe(true);
   });
 
-  it("stages, departments and parts stay the engine's Lists; a Plant setup machine the Lists do not name joins them", () => {
+  it("stages, departments and parts are the same whatever the plans; a Plant setup machine the Lists do not name joins them", () => {
     const lists = intakeVocab(base);
     expect(v.stages).toEqual(lists.stages);
     expect(v.depts).toEqual(lists.depts);
     expect(v.parts).toEqual(lists.parts);
     expect(v.machines).toEqual([...lists.machines, "Trumpf 5030 (B9-01)"]); // B4-10 is the Lists' "Bodor 2 (B4-10)"
+  });
+});
+
+describe("#347: stages and departments from the engine's one source", () => {
+  const listCol = (c: number) => [...new Set(base.lists.slice(1).map((r) => String(r[c] ?? "").trim()).filter(Boolean))];
+
+  it("the stages are the engine's RECORD_STAGES: every stage the frozen Lists named, none lost; Pressing and Grinding offered", () => {
+    expect(v.stages).toEqual(RECORD_STAGES);
+    expect([...v.stages].sort()).toEqual(listCol(1).sort());
+    expect(v.stages).toEqual(expect.arrayContaining(["Pressing", "Grinding", "Shot Blasting"]));
+    expect(logIssues({ ...row(String(dec[P.mo])), stage: "Polishing" }, v, NOW).block).toContain("stage not in the list");
+  });
+
+  it("the departments are the ones the engine counts attendance for, TR then LV / MB", () => {
+    expect(v.depts).toEqual(out.result.attendance.flatMap((a) => a.depts.map((d) => String(d.dept))));
+    expect(v.depts).toEqual(expect.arrayContaining(["Laser Cutting TX", "Laser Cutting LV/MB"]));
+  });
+
+  it("a Lists department with no area is not offered (the engine would not count it)", () => {
+    const lists = base.lists.map((r, i) => (i === 1 ? r.map((c, j) => (j === 29 ? "" : c)) : r));
+    const gone = String(base.lists[1][28]);
+    expect(intakeVocab(base).depts).toContain(gone);
+    expect(intakeVocab({ ...base, lists }).depts).not.toContain(gone);
   });
 });

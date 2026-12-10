@@ -15,12 +15,20 @@ export interface AttendanceOfDeps extends ReportDay {
   lists: ListsRow[];
 }
 
+/** The departments attendance is counted for, in the Lists' order: a Lists department with an area (TR / LV). The one
+ *  reader of them (the engine's attendance, Read papers' and Shifts' departments, #347). */
+export function attendanceDepts(lists: readonly ListsRow[]): { dept: Cell; area: AttArea }[] {
+  const out: { dept: Cell; area: AttArea }[] = [];
+  for (const l of lists) for (const area of ["TR", "LV"] as const) if (!blank(l.dept) && eq(l.deptArea, area)) out.push({ dept: l.dept, area });
+  return out;
+}
+
 /** Each area's departments (the Lists' order) with their heads on the report day. */
 export function attendanceOf(ctx: AttendanceOfDeps): Record<AttArea, DeptAttendance[]> {
   const { I, RD, SHF, lists, rdNum } = ctx;
+  const depts = attendanceDepts(lists);
   const area = (a: AttArea): DeptAttendance[] => {
-    const depts: Cell[] = []; lists.forEach(function (l) { if (!blank(l.dept) && eq(l.deptArea, a)) depts.push(l.dept); });
-    return depts.map(function (d) {
+    return depts.filter((d) => d.area === a).map(function ({ dept: d }) {
       const v = [0, 0, 0, 0, 0, 0]; // present, absent, vacation, rental, overtime, leadman
       I.att.forEach(function (r) {
         if (!rdNum || !eq(r.date, RD) || !eq(r.dept, d) || (SHF && !eq(r.shift, SHF))) return;
