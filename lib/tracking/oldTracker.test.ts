@@ -46,6 +46,10 @@ describe("old Plan Tracker rows from the engine", () => {
     expect(mb.parts!.find((p) => p.part === "HNG")!.state.required).toBe(6000);
     expect(mb.state).toEqual(was.state); // the box's stages as before: no part counted short
     expect(mb.complete).toBe(647);
+    // no part the tracker knows: no parts pill (an empty list would open on nothing)
+    const odd = (l: (typeof out.result.plans.MB)[number]) => (l.mo === "SF01/MO/16637" ? { ...l, product: "CT MB", parts: l.parts.map((p) => ({ ...p, part: "COVER" })) } : l);
+    const none = { ...out, result: { ...out.result, plans: { ...out.result.plans, MB: out.result.plans.MB.map(odd) } } };
+    expect(lvTrackerRows(none).find((x) => x.mo === "SF01/MO/16637")!.parts).toBeNull();
   });
 
   it("each run's rows come from its own plan extent, not the engine's shared PLAN (audit LOG-11)", () => {

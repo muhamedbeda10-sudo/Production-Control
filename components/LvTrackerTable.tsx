@@ -25,7 +25,7 @@ import { HistoryModal } from "@/components/HistoryModal";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { LV_DELIVERED, LV_PRESS, LV_STAGES, LV_FAMILIES, LV_FAMILY_LABEL, LV_STAGE_LABEL, LV_STAGE_SHORT, lvComplete, lvStageOf, type LvStep } from "@/lib/domain/lv";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
-import { MB_KIND_LABEL, MB_KIND_TAG, mbPartName, type MbPartState } from "@/lib/domain/meterBox";
+import { MB_KIND_TAG, madeOfLabel, mbPartName, type MbPartState } from "@/lib/domain/meterBox";
 import { filterLvTracker, lvDoneAt, lvStageStats, lvStagesOf, lvWeldStats, showsCloseoutColumns } from "@/lib/domain/trackerSummary";
 import { lvBottleneck } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
@@ -351,7 +351,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
             // the name starts with what the pill shows (WCAG 2.5.3)
             aria-label={`${r.mbKind ? `${MB_KIND_TAG[r.mbKind]} ` : ""}×${r.parts.length}: ${partsOpen ? "hide" : "show"} the parts of ${r.mo}`}
             className="pill pill-muted cursor-pointer"
-            title={`${r.mbKind ? MB_KIND_LABEL[r.mbKind] : r.family === "MB" ? "Meter box of no kind: its product names neither DMB nor SMB" : "Made part by part"} — made part by part. ${partsOpen ? "Hide" : "Show"} its ${r.parts.length} parts`}
+            title={`${madeOfLabel(r.mbKind, r.family) ?? "Made part by part"} — made part by part. ${partsOpen ? "Hide" : "Show"} its ${r.parts.length} parts`}
           >
             <ChevronRight size={10} className={`shrink-0 transition-transform duration-150 ${partsOpen ? "rotate-90" : ""}`} aria-hidden />
             {r.mbKind ? MB_KIND_TAG[r.mbKind] : ""} ×{r.parts.length}
@@ -444,7 +444,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
       <span className={`flex items-center gap-1 text-xs font-semibold ${inGroup ? "pl-8" : "pl-5"}`}>
         <CornerDownRight size={12} className="text-muted shrink-0" aria-hidden />
         <span className="truncate" title={`${r.mo} · ${name}`}>{name}</span>
-        <PartPerBoxTag part={p.part} kind={r.mbKind} />
+        <PartPerBoxTag part={p.part} />
       </span>
     );
     const done = lvComplete(p.state);

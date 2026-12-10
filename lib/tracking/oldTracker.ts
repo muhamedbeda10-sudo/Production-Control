@@ -145,7 +145,7 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
     return {
       mo: str(line.mo), bom: str(line.design) || str(line.fg), soi: orNull(line.soi), urgent: false, customer: null, product,
       family: family === "MB" ? "MB" : "", fgCode: orNull(line.fg), secItem: orNull(line.secItem), colorRal: null, ospEncloser: 0,
-      remarks: null, materialsRemarks: null, state, ...(avg ? { avg } : {}), mbKind: kind, mbKindSet: null, parts: kind || family === "MB" ? partStates : null, complete,
+      remarks: null, materialsRemarks: null, state, ...(avg ? { avg } : {}), mbKind: kind, mbKindSet: null, parts: kind || (family === "MB" && partStates.length) ? partStates : null, complete,
       remaining: typeof line.remaining === "number" ? line.remaining : Math.max(0, required - complete),
       achievement: typeof line.achievement === "number" ? line.achievement : required > 0 ? complete / required : null,
       status: required > 0 && complete >= required ? "closed" : "open", hold: NO_HOLD, priority: false,
