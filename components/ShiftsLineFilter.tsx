@@ -30,7 +30,7 @@ export function ShiftsLineFilter({ filter, period }: { filter: RosterFilter; per
       <LinePicker mode="filter" label="Line" lines={SHOP_LINES} labels={SHOP_LABEL} all="All workers"
         value={isShopLine(lineOfFilter) ? lineOfFilter : ""}
         onChange={(l) => setFilter(l ? `line:${l}` : "")}
-        onHover={(l) => rest(l === null ? null : hrefOf(l ? `line:${l}` : ""))} />
+        onHover={(l) => { const to = l === null ? null : l ? `line:${l}` : ""; rest(to === null || to === filter ? null : hrefOf(to)); }} />
       {period}
       <FilterSelect label="Section" value={sectionValue} options={sectionOptions} allLabel="All" onChange={(v) => setFilter(v || (lineOfFilter ? `line:${lineOfFilter}` : ""))}
         onOpen={() => ready([lineOfFilter ? `line:${lineOfFilter}` : "", ...sectionOptions.map((o) => o.value)].map(hrefOf))}

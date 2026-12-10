@@ -1313,7 +1313,7 @@ div.overflow-x-auto > table thead {
 .line-tr { --line: var(--line-tr); --line-ink: var(--line-tr-ink); }
 .line-lv { --line: var(--line-lv); --line-ink: var(--line-lv-ink); }
 .line-mb { --line: var(--line-mb); --line-ink: var(--line-mb-ink); }
-.seg > [class*="line-"]:not(.on) > svg { color: var(--line-ink); }
+.seg > :is(.line-tr, .line-lv, .line-mb):not(.on) > svg { color: var(--line-ink); }
 /* a switch shown as icons (the product line): square, the name in its tooltip */
 .seg > .seg-icon { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); padding: 0.2rem 0.45rem; }
 .segmented > .seg-icon { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); }

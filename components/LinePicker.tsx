@@ -63,7 +63,7 @@ export type LineFilterProps<L extends Line> = {
   all?: string | false;
   /** The line's short name beside its icon (on by default). */
   word?: boolean;
-  /** The mouse resting on a segment (its value) or leaving it (null): a screen fetches that page ahead. */
+  /** The mouse resting on a segment (its value, the lit one too) or leaving it (null): a screen fetches that page ahead. */
   onHover?: (v: L | "" | null) => void;
   /** What the row is, to a screen reader. */
   label?: string;
@@ -71,7 +71,7 @@ export type LineFilterProps<L extends Line> = {
 
 function FilterPicker<L extends Line>({ value, onChange, lines = PRODUCT_LINES as readonly Line[] as readonly L[], labels, all = "Every line", word = true, onHover, label = "Line" }: LineFilterProps<L>) {
   const hover = (v: L | "") => onHover && {
-    onPointerEnter: () => { if (v !== value) onHover(v); },
+    onPointerEnter: () => onHover(v),
     onPointerLeave: () => onHover(null),
   };
   const nameOf = (l: L) => labels?.[l] ?? LINE_LABEL[l];
