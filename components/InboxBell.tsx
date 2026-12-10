@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Bell } from "lucide-react";
 import { pollInbox } from "@/app/inbox/actions";
 import { startPoll } from "@/lib/poll";
-import type { InboxHead } from "@/lib/domain/inbox";
+import { NO_INBOX_HEAD, type InboxHead } from "@/lib/domain/inbox";
 
 // The bell in the bar: what the app sent this
 // person, with the number not read yet. The number rides on the chat's own
@@ -40,7 +40,9 @@ export function InboxBell({ initial, active, onOpen }: { initial: number; active
   useEffect(() => {
     const refresh = async () => {
       try {
-        tellInboxHead(await pollInbox());
+        const r = await pollInbox();
+        // signed out: nothing to count; any other refusal is a moment's trouble, the next tick tries again
+        if (r.ok || r.code === "auth") tellInboxHead(r.ok ? r.data : NO_INBOX_HEAD);
       } catch {
         /* offline for a moment — the next tick tries again */
       }

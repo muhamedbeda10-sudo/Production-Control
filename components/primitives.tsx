@@ -1,10 +1,11 @@
 "use client";
 
 import { isValidElement, type ButtonHTMLAttributes, type ComponentType, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes } from "react";
-import { Loader2, type LucideProps } from "lucide-react";
+import { AlertCircle, Loader2, type LucideProps } from "lucide-react";
 import { Badge } from "@/components/Badge";
 import { floorWaitTone } from "@/lib/domain/waitTone";
 import { toneFor } from "@/lib/domain/tones";
+import type { Failed } from "@/lib/domain/result";
 
 // The small shared pieces every screen is built from: an empty state, a
 // switch, a row of tabs, a settings row and a section card. One look for
@@ -213,6 +214,20 @@ export function IconButton({ icon, label, title, danger = false, size = "sm", bu
 export function Note({ msg, className = "" }: { msg: { ok: boolean; text: string } | null; className?: string }) {
   if (!msg) return null;
   return <p className={`text-xs font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"} ${className}`} role="status">{msg.text}</p>;
+}
+
+/** A server action's refusal (docs/errors.md, ADR 0035): its one sentence in the bad tone, read out as it appears. Takes
+ *  the action's answer (shown only when it failed) or the text itself; nothing to show draws nothing. A field the
+ *  refusal names carries `aria-invalid` beside it (`fieldError`, lib/domain/result.ts). */
+export function FormError({ error, className = "" }: { error: string | Failed | { ok: true } | null | undefined; className?: string }) {
+  const text = typeof error === "string" ? error : error && !error.ok ? error.error : "";
+  if (!text) return null;
+  return (
+    <p className={`alert alert-bad ${className}`} role="alert" dir="auto">
+      <AlertCircle size={16} className="shrink-0 mt-px" aria-hidden />
+      <span>{text}</span>
+    </p>
+  );
 }
 
 /** A card in the bottom-left corner that offers one thing — desktop alerts, a

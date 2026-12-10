@@ -158,7 +158,7 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove }
     if (!ok) return;
     setError("");
     startTransition(async () => {
-      const r = await removeMoMaterialEntryAction(e.id);
+      const r = await removeMoMaterialEntryAction({ id: e.id });
       if (!r.ok) setError(r.error);
       router.refresh();
     });

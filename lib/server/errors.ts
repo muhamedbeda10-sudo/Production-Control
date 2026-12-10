@@ -1,4 +1,5 @@
 import "server-only";
+import type { ResultCode } from "@/lib/domain/result";
 
 /**
  * An error whose message was written for the person: thrown on purpose (often
@@ -6,9 +7,16 @@ import "server-only";
  * to do next. `userMessage` passes its text through as it is, without the
  * sentence test it applies to other errors. Subclass it for each deliberate
  * refusal (LvRefused, …); their own catch
- * blocks still catch them by class first.
+ * blocks still catch them by class first. Thrown inside a server action built
+ * by `action()` (lib/server/action.ts), it is the refusal the screen gets: its
+ * `code` ("invalid" when none is given: "stale", "conflict", …) and the fields
+ * it names ride along (ADR 0035).
  */
-export class UserError extends Error {}
+export class UserError extends Error {
+  constructor(message: string, readonly code?: ResultCode, readonly fields?: Record<string, string>) {
+    super(message);
+  }
+}
 
 /**
  * One sentence for the person, the whole error for the log.

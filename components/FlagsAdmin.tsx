@@ -78,7 +78,7 @@ function FlagCard({ flag, accounts }: { flag: FlagAdminRow; accounts: FlagAdminA
     start(async () => {
       try {
         const r = await setFeatureFlag(fd);
-        setMsg(r.ok ? { ok: true, text: r.message ?? "Saved." } : { ok: false, text: r.error ?? "Failed." });
+        setMsg(r.ok ? { ok: true, text: r.data } : { ok: false, text: r.error });
         if (r.ok) router.refresh();
       } catch {
         setMsg({ ok: false, text: "The request failed — refresh the page and try again." });
