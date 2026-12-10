@@ -84,7 +84,7 @@ class MakeDxf(unittest.TestCase):
             self.assertEqual(got['cmd'][-2:], [os.path.join('/eng', 'plan_build', 'plan', 'nest_dxf.py'), os.path.join(root, '90_Plans', 'TX_APP_test')])
             self.assertEqual(got['env']['CL_ROOT'], root)
             r = NZ.read_nesting(cfg, rel)
-            self.assertEqual(r['dxf_job'], dict(running=False, error=None))
+            self.assertNotIn('dxf_job', r)
             self.assertEqual(os.path.basename(r['days'][0]['blocks'][0]['layout_list'][0]['dxf']), 'a_L01_x1.dxf')
 
     def test_a_failure_is_shown(self):

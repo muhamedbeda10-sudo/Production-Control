@@ -136,11 +136,10 @@ def read_nesting(cfg, plan_rel):
             if len(_CACHE) > 20:
                 _CACHE.clear()
             _CACHE[key] = res
-    if not res.get('available'):
-        return res
     with _DXF_LOCK:
-        job = _DXF.get(os.path.join(root, res['source']), '')
-    return dict(res, dxf_job=dict(running=job is None, error=job or None))
+        job = _DXF.get(os.path.join(root, res['source']), '') if res.get('available') else ''
+    # the cached result itself when no Make DXF files job is running or failed for it (a second read is the same object)
+    return res if job == '' else dict(res, dxf_job=dict(running=job is None, error=job or None))
 
 
 def dxf_running():
