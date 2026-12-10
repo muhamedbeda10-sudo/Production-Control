@@ -32,7 +32,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
     fd.set("keys", rows.map((w) => closingKey(w.mo, w.item, w.month)).join(","));
     try {
       const r = await addFromPlanTracker(fd);
-      setMsg(r.ok ? { ok: true, text: r.added ? `${r.added} row(s) added to Closing — type each one's ERP MO.` : "The log holds them already." } : { ok: false, text: r.error ?? "Failed." });
+      setMsg(r.ok ? { ok: true, text: r.data.added ? `${r.data.added} row(s) added to Closing — type each one's ERP MO.` : "The log holds them already." } : { ok: false, text: r.error });
       if (r.ok) router.refresh();
     } catch {
       setMsg({ ok: false, text: "Not saved — check the connection and try again." });

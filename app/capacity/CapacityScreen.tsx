@@ -63,12 +63,12 @@ function DailyPanel({ data }: { data: CapacityData }) {
     start(async () => {
       let res: Awaited<ReturnType<typeof readDaily>>;
       try {
-        res = await readDaily(mix.map((m, i) => ({ ...m, qty: typed[i] })), kva);
+        res = await readDaily({ mix: mix.map((m, i) => ({ ...m, qty: typed[i] })), kva });
       } catch {
         setMsg({ ok: false, text: "Could not reach the server — try again." });
         return;
       }
-      if (res.ok) { setView(res.view); setTyped(res.view.mix.map((m) => String(m.qty))); setMsg(null); } else setMsg({ ok: false, text: res.error });
+      if (res.ok) { setView(res.data); setTyped(res.data.mix.map((m) => String(m.qty))); setMsg(null); } else setMsg({ ok: false, text: res.error });
     });
   }
 
