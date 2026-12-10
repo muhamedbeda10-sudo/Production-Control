@@ -38,10 +38,12 @@ export interface SearchMaterial {
 }
 
 /** The screens a result may open on, as this account sees them: the Plan
- *  Tracker of each line and the Material tab's entries. */
+ *  Tracker of each line, the Material tab's entries and the Trace (a screen
+ *  of its own since 10-12: false when it is switched off for the account). */
 export interface SearchAccess {
   tracker?: readonly ProductLine[];
   material?: boolean;
+  trace?: boolean;
 }
 
 /** A page of the app the person may open. */
@@ -177,9 +179,10 @@ const LINE_WORD: Record<ProductLine, string> = { TR: "Transformers", LV: "LV Pan
 export const materialLogHref = (text: string) => hrefWithLine(`/material?q=${encodeURIComponent(text)}`, MATERIAL_LINE);
 
 /** The first of the targets is where Enter goes; the rest are offered beside it. */
-function hit(kind: SearchHit["kind"], key: string, title: string, sub: string, targets: (SearchTarget | false)[]): SearchHit {
+/** A result and the screens it opens on — none when this account sees none of them. */
+function hit(kind: SearchHit["kind"], key: string, title: string, sub: string, targets: (SearchTarget | false)[]): SearchHit[] {
   const [first, ...also] = targets.filter((t): t is SearchTarget => !!t);
-  return { kind, key, title, sub, ...first, also };
+  return first ? [{ kind, key, title, sub, ...first, also }] : [];
 }
 
 /** The results as the list draws them: pages, then codes, then orders, then
@@ -193,28 +196,29 @@ export function searchHits(
   const hits: SearchHit[] = matchPages(pages, text).map((p) => ({ kind: "page", key: `page|${p.href}`, to: "page", href: p.href, title: p.label, sub: p.group ?? "", also: [] }));
   const tracker = (line: ProductLine, find: string, closed: boolean): SearchTarget | false =>
     !!can.tracker?.includes(line) && { to: "tracker", href: trackerHref(0, "monthly", line), find: { line, text: find, closed } };
+  const trace = (href: string): SearchTarget | false => can.trace !== false && { to: "trace", href };
   // the Material tab is the transformers' own
   const material = (line: ProductLine, find: string): SearchTarget | false =>
     !!can.material && line === MATERIAL_LINE && { to: "material", href: materialLogHref(find) };
   for (const b of matchBoms(codes, text)) {
-    hits.push(hit(
+    hits.push(...hit(
       "bom", `bom|${b.line}|${b.bom}`, b.bom,
       `${LINE_WORD[b.line]} · ${b.orders} order${b.orders === 1 ? "" : "s"}${b.open < b.orders ? ` · ${b.open} open` : ""}`,
       // the open orders of the code; the closed ones only when none is open
-      [tracker(b.line, b.bom, b.open === 0), { to: "trace", href: traceHref({ bom: b.bom, line: b.line }) }, material(b.line, b.bom)],
+      [tracker(b.line, b.bom, b.open === 0), trace(traceHref({ bom: b.bom, line: b.line })), material(b.line, b.bom)],
     ));
   }
   for (const o of rankOrders(orders, text)) {
     const line = lineOf(o.line);
-    hits.push(hit(
+    hits.push(...hit(
       "order", `order|${o.mo}`, o.mo,
       [o.bom, o.soi, o.customer, o.status === "closed" ? "closed" : ""].map((v) => (v ?? "").trim()).filter(Boolean).join(" · "),
-      [tracker(line, o.mo, o.status === "closed"), { to: "trace", href: traceHref({ mo: o.mo }) }, material(line, o.mo)],
+      [tracker(line, o.mo, o.status === "closed"), trace(traceHref({ mo: o.mo })), material(line, o.mo)],
     ));
   }
   for (const m of matchMaterials(materials, text)) {
     if (!can.material || m.entries === 0) continue;
-    hits.push(hit(
+    hits.push(...hit(
       "material", `material|${norm(m.code)}`, m.code,
       [m.name, `${m.entries} entr${m.entries === 1 ? "y" : "ies"}`].filter(Boolean).join(" · "),
       [{ to: "material", href: materialLogHref(m.code) }],
