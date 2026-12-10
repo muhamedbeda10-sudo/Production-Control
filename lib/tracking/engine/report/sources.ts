@@ -15,9 +15,9 @@ export interface SourcesDeps {
   SHF: "" | "Night" | "Day";
   SRC_DHEAD: string[];
   SRC_HEAD: string[];
-  SRC_HOW: "Units = whole units whose last KEY part was done in this shift (cumulative sets, D106); pcs = KEY-part pieces of this shift not in a whole unit (D198, D200). Rows marked not key do not count.";
+  SRC_HOW: string;
   SRC_KHEAD: string[];
-  SRC_R0: 4;
+  SRC_R0: number;
   SRC_UHEAD: string[];
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
   cumThrough: (b: Bucket, maxSlot: number) => Record<string, number>;

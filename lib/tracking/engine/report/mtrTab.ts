@@ -13,10 +13,10 @@ import type { Order, TrackInputs, Sums, MtrReview, WeekSlot, WeekMORow } from ".
 export interface MtrReportDeps {
   I: InputRecords;
   MTR_NAME: Record<string, string>;
-  MTR_REV_MAX: 60;
+  MTR_REV_MAX: number;
   RD: number;
   readonly REV_FROM: number | null;
-  SHOW_REVIEW: false;
+  SHOW_REVIEW: boolean;
   SOI_NAME: Record<string, string>;
   WCOMP: Record<string, string>;
   bomName: Record<string, string>;

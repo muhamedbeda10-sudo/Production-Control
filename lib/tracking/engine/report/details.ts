@@ -10,7 +10,7 @@ import type { OrderStage, LogExtra, Order, PartsMap, Placed, PlanOut, CalcNum, P
 import type { ProductionRecord } from "../inputs/tables";
 
 export interface DetailsDeps {
-  DET_R0: 4;
+  DET_R0: number;
   readonly calc: OrderStage[];
   fgBom: (o: Order) => string;
   legName: Record<string, string>;

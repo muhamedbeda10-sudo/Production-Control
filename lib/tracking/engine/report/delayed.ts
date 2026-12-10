@@ -11,7 +11,7 @@ import type { ProductionRecord } from "../inputs/tables";
 export interface DelayedDeps {
   DELAY_LINES: string[];
   RD: number;
-  SHOW_REVIEW: false;
+  SHOW_REVIEW: boolean;
   detLink: (o: Order | null | undefined, v: Cell, g?: Cell, f?: Cell) => Cell;
   fgBom: (o: Order) => string;
   isOk: (i: number) => boolean;

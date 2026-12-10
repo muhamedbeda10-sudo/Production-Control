@@ -11,7 +11,7 @@ import { keyMark, lineGrp } from "./format";
 import type { OrderStage, Order, PartsMap, CalcNum, PcsGot, PiecesView } from "../types";
 
 export interface PiecesDeps {
-  PCS_R0: 4;
+  PCS_R0: number;
   RD: number;
   byZ: Record<string, OrderStage[]>;
   detLink: (o: Order | null | undefined, v: Cell, g?: Cell, f?: Cell) => Cell;
