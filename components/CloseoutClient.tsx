@@ -21,7 +21,7 @@ import { updateCloseoutEntry, deleteCloseoutEntry, setCloseoutStatus, setCloseou
 import { factoryDayISO } from "@/lib/domain/dates";
 import { TableExport } from "@/components/TableExport";
 import { DateInput, Field, Select } from "@/components/primitives";
-import { Msg, useAction } from "@/components/FormAction";
+import { Msg, useAction } from "@/components/CloseoutAction";
 import type { Result } from "@/lib/domain/result";
 import { NotesCell } from "@/components/CloseoutNotes";
 import { MARK_WORDS, MoMaterialEditor } from "@/components/MoMaterialPopup";
