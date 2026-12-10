@@ -98,29 +98,6 @@ export function trackerStagesFor(item: string): readonly TrackerStage[] {
 export const STAGE_SHORT: Record<TrackerStage, string> = { Cut: "Fab", Welding: "Weld", ShotBlast: "SHB", Painting: "Paint", Delivered: "Dlvd" };
 /** What a stage did to a piece, for sentences ("6 of 10 shot blasted"). */
 export const STAGE_DONE_WORD: Record<TrackerStage, string> = { Cut: "fabricated", Welding: "welded", ShotBlast: "shot blasted", Painting: "painted", Delivered: "delivered" };
-/** The department a stage takes its pieces from — where a return goes back to. */
-export const UPSTREAM_OF: Partial<Record<Dept, Dept>> = { Welding: "Cut", ShotBlast: "Welding", Painting: "ShotBlast" };
-
-/** The line's first department: its Floor page lists what the weekly plans
- *  ask of it (Floor → Fabrication). Every stage — Fabrication, the ones after
- *  it and Delivered — is recorded on its own Floor page; the Plan Tracker
- *  only reads. A line Fabrication finished goes down to Welding, what Welding
- *  finished to Shot Blast, and on; what is finished goes down to Delivered. */
-export const TRACKER_RECORD_DEPT: Dept = "Cut";
-/** The departments whose Floor page lists what the one before handed over, in pipeline order. */
-export const FLOOR_RECORD_DEPTS = DEPTS.filter((d) => d !== TRACKER_RECORD_DEPT) as readonly FloorDept[];
-export type FloorDept = Exclude<Dept, "Cut">;
-export function isFloorRecordDept(dept: string): dept is FloorDept {
-  return (FLOOR_RECORD_DEPTS as readonly string[]).includes(dept);
-}
-/** Why a stage's total is not typed on the Plan Tracker: every stage is
- *  recorded on its own Floor page, Delivered too. */
-export function floorOnlyRefusal(dept: string): string {
-  return `${deptLabel(dept)} is recorded on the Floor (Floor → ${deptLabel(dept)}) — the Plan Tracker only reads.`;
-}
-/** A stage cell's words on the Plan Tracker where it only reads. */
-export const floorRecordedWords = (dept: string) => `recorded on Floor → ${deptLabel(dept)}`;
-
 /** One component's recorded total at a tracker stage. */
 export function stageValue(c: { cut: number; weld: number; shp: number; paint: number; delivered: number }, stage: string): number {
   switch (stage) {
@@ -131,18 +108,6 @@ export function stageValue(c: { cut: number; weld: number; shp: number; paint: n
     default: return c.delivered;
   }
 }
-
-/** ONE canonical colour per stage — identical on EVERY chart and page so a
- *  department always reads as the same colour. Fabrication green · Welding
- *  blue · Painting orange · Shot Blast grey · Delivered purple. Each is a
- *  chart token of the theme (app/globals.css), so it follows light and dark. */
-export const STAGE_COLOR: Record<string, string> = {
-  Cut: "var(--viz-1)", // Fabrication — green (brand)
-  Welding: "var(--viz-2)", // Welding — blue
-  Painting: "var(--viz-3)", // Painting — orange
-  ShotBlast: "var(--viz-other)", // Shot Blast — grey, a department of its own
-  Delivered: "var(--viz-4)", // Delivered — purple
-};
 
 export function isItem(x: string): x is Item {
   return (ITEMS as readonly string[]).includes(x);
@@ -267,10 +232,6 @@ export function ospOf(
     case "CB": return Math.max(0, o.ospCB ?? 0);
     default: return 0; // AR, MB — no OSP
   }
-}
-
-export function isDept(x: string): x is Dept {
-  return (DEPTS as readonly string[]).includes(x);
 }
 
 /** Defaults matching Lists!J2:J5. */

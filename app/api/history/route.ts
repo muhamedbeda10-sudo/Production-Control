@@ -40,7 +40,7 @@ export async function GET(request: Request) {
     : table === "CloseoutEntry" ? sees("/closeout")
       : table === "MasterOrder" ? sees("/tracker") || sees("/orders")
         : table === "TrackRow" ? sees("/log")
-          : sees("/handover") || sees("/tracker");
+          : sees("/tracker"); // the old ledger tables (the Daily log is gone) are the Plan Tracker's history
   if (!allowed) return Response.json({ error: "This history belongs to a screen your account does not see." }, { status: 403, headers: NO_STORE });
   const [rows, since] = await Promise.all([
     mo ? orderHistory(mo, access) : rowHistory(table, q.get("id") ?? "", access),

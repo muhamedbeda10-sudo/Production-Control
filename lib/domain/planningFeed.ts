@@ -2,6 +2,8 @@
 // from this app instead of its own uploads — one source for each:
 //   • the week's plan: the WEEK-nn workbook imported here (Import plans →
 //     Plan, PlanOrder, PlanSchedule) — the planner's demand and due dates;
+//     each MO's line, kVA, rating and quantity are the Plan Tracker's (the
+//     engine's plan rows: the old order registry is empty since 09-12);
 //   • the machines: Plant setup (app/api/planning/machines).
 // Pure: the weekly plan's rows shaped as the planner takes them.
 
@@ -104,4 +106,29 @@ export function weeklyPlanFeed(
   });
   rows.sort((a, b) => a.model.localeCompare(b.model) || a.mo.localeCompare(b.mo));
   return { week: plan.planNo, start: plan.startISO, end: ovenDays[ovenDays.length - 1] ?? plan.startISO, ovenDays, rows };
+}
+
+/** Each MO's line, kVA, rating and quantity as the Plan Tracker shows them (the engine's plan rows), for the MOs a
+ *  weekly plan names: `lv` = the MOs on the panels / meter boxes side (the planner cuts transformers only); `info` keyed
+ *  by the plan's own spelling of the MO. A transformer MO on several plan rows takes the first with a kVA, and the
+ *  largest quantity. */
+export function feedInfoFromTracker(
+  mos: Iterable<string>,
+  tracker: { tr: readonly { mo: string; kva: string | null; rating: string | null; required: number }[]; lv: readonly { mo: string }[] } | null,
+): { lv: Set<string>; info: Map<string, { kva: string | null; rating: string | null; planQty: number }> } {
+  const key = (mo: string) => mo.trim().toUpperCase();
+  const lvMos = new Set((tracker?.lv ?? []).map((r) => key(r.mo)));
+  const tr = new Map<string, { kva: string | null; rating: string | null; planQty: number }>();
+  for (const r of tracker?.tr ?? []) {
+    const k = key(r.mo), was = tr.get(k);
+    if (!was || (!was.kva && r.kva)) tr.set(k, { kva: r.kva, rating: r.rating, planQty: Math.max(was?.planQty ?? 0, r.required) });
+    else was.planQty = Math.max(was.planQty, r.required);
+  }
+  const lv = new Set<string>(), info = new Map<string, { kva: string | null; rating: string | null; planQty: number }>();
+  for (const mo of mos) {
+    if (lvMos.has(key(mo)) && !tr.has(key(mo))) lv.add(mo);
+    const i = tr.get(key(mo));
+    if (i) info.set(mo, i);
+  }
+  return { lv, info };
 }

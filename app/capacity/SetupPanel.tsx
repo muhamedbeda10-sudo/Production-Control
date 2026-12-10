@@ -70,7 +70,7 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
         </ul>
       </SectionCard>
 
-      <SectionCard icon={Users} title="Labour" description={`Man-hours a day of each pool: the figure set here, else the shift log's average of its last ${MEASURED_DAYS} days, else its active workers × the day shift's hours. Blank = measured.`}>
+      <SectionCard icon={Users} title="Labour" description={`Man-hours a day of each pool: the figure set here, else the attendance's average of its last ${MEASURED_DAYS} recorded days (the papers read and the days typed on Shifts), else its active workers × the day shift's hours. Blank = measured.`}>
         <ul className="divide-y">
           {data.labour.map((l) => (
             <li key={l.pool} className="py-2">
@@ -79,7 +79,7 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
                 <div className="min-w-0 flex-[1_1_12rem]">
                   <div className="font-semibold text-sm">{poolLabel(l.pool)}</div>
                   <div className="text-xs text-muted">
-                    <b>{fmt(l.hours)} man-h a day</b> · {BASIS_LABEL[l.basis]} · shift log {fmt(l.measured)} · {l.headcount} workers
+                    <b>{fmt(l.hours)} man-h a day</b> · {BASIS_LABEL[l.basis]} · attendance {fmt(l.measured)} · {l.headcount} workers
                   </div>
                 </div>
                 <Field label="Set man-h"><input name="mhPerDay" className="w-20 px-2 py-1 text-sm" inputMode="decimal" defaultValue={l.mhPerDay ?? ""} disabled={!canManage} placeholder="measured" /></Field>

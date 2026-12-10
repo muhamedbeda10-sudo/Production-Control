@@ -251,7 +251,7 @@ function computeAll(inp: TrackInputs) {
     supplied: raw.mtrQ, mtrLines: raw.mtrN, att: raw.att, target: Object.fromEntries(LN3.map(function (x, i) { return [dashLineOf(x[1]), raw.tgt[i]]; })) as Record<DashLine, number | ''> };
   const check = consistencyChecks(dlOut);
   const result = trackingResultOf({ attendance, check, paperGaps, dashboard: { day: dayScope.named, months: monthScopes, today }, inp, logIJ, orders, planOut, txStatus });
-  return {
+  const out = {
     gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,
     check: check,
     logIJ: logIJ,
@@ -262,11 +262,28 @@ function computeAll(inp: TrackInputs) {
     dash: dash, mtr: mtrTab(), PLAN: { TX: { ...PLAN.TX }, MB: { ...PLAN.MB }, LV: { ...PLAN.LV } }, src: srcView(),
     dl: dlOut
   };
+  // Trace's explanation of each figure, beside the result and not in it: the result is what the number lock pins
+  TRACE_FIGURES.set(out, calc.map(traceFigureOf));
+  return out;
 }
+/** One MO x component x stage for Trace: where its plan cell is, the opening typed, the units the papers placed on it
+ *  give (all of them, every day) and the units done to date. */
+function traceFigureOf(c: OrderStage) {
+  const o = c.order;
+  return { tab: o.tab, rowIdx: o.rowIdx, key: o.key, mo: o.mo, soi: o.soi, planCol: c.planCol, stage: c.stage, part: c.part, qty: c.qty, opening: c.opening, papers: c.placedAll, done: c.pcsToDate };
+}
+export type TraceFigure = ReturnType<typeof traceFigureOf>;
+const TRACE_FIGURES = new WeakMap<object, TraceFigure[]>();
+/** Each MO x component x stage of a run (one computeAll result) as Trace explains it (lib/tracking/placedLog.ts):
+ *  output only, no rule; empty for a result this engine did not make. */
+function traceFiguresOf(out: object): readonly TraceFigure[] {
+  return TRACE_FIGURES.get(out) ?? [];
+}
+
 function logDays(inp: { log?: Grid }, today?: number, max?: number) {
   const seen: Record<number, 1> = {};
   (inp.log || []).forEach(function (r) { const d = r[LOG_COLS.date]; if (typeof d === 'number' && d > 0 && (!today || d <= today)) seen[Math.floor(d)] = 1; });
   return Object.keys(seen).map(Number).sort(function (a, b) { return b - a; }).slice(0, max || 1e9);
 }
 
-export { computeAll, logDays, VER };
+export { computeAll, logDays, traceFiguresOf, VER };

@@ -415,7 +415,7 @@ function Ledger({ t }: { t: TraceResult }) {
   // a code's page spans several orders: each record says which
   const byOrder = t.scope === "bom";
   return (
-    <Card title="Ledger">
+    <Card title="Ledger" sub="the papers on it as the Plan Tracker counts them, with its opening and what a later stage carries: an item's rows of a stage add up to its figure">
         <TableFrame sheet={ledgerSheet} className="max-h-[34rem] overflow-y-auto">
           <table className="w-full text-sm border-collapse">
             <thead className="sticky top-0 z-10">
@@ -442,7 +442,7 @@ function Ledger({ t }: { t: TraceResult }) {
                   <td className="px-3 py-1.5">{deptLabel(l.dept)}</td>
                   <td className="px-3 py-1.5 text-center font-bold">{l.item}</td>
                   <td className="px-3 py-1.5 text-center">
-                    <span className={`inline-block min-w-9 rounded-md px-1.5 py-0.5 font-bold tabnum text-xs ${l.qty < 0 ? "bg-bad-bg text-bad-fg" : "bg-brand-light text-brand-ink"}`}>
+                    <span className={`inline-block min-w-9 rounded-md px-1.5 py-0.5 font-bold tabnum text-xs ${l.qty < 0 ? "bg-bad-bg text-bad-fg" : l.qty === 0 ? "text-muted" : "bg-brand-light text-brand-ink"}`}>
                       {l.qty > 0 ? `+${l.qty}` : l.qty}
                     </span>
                   </td>
@@ -579,7 +579,7 @@ function OnCloseout({ rows }: { rows: TraceCloseoutRow[] }) {
                 <tr key={r.id} className="border-t border-border/40 hover:bg-brand-light/20">
                   <td className="px-4 py-2 tabnum ltr whitespace-nowrap">{formatDate(r.dateISO)}</td>
                   <td className="px-4 py-2 whitespace-nowrap"><b>{r.item || "—"}</b> <span className="text-muted text-xs">{r.product}</span></td>
-                  <td className="px-4 py-2 ltr font-bold whitespace-nowrap select-all">{r.closeoutMo || (r.done ? <span className="text-muted font-normal" title="Closed with no ERP MO typed — a quantity typed on the Plan Tracker's Edit order">—</span> : <IconTag kind="needsMo" />)}</td>
+                  <td className="px-4 py-2 ltr font-bold whitespace-nowrap select-all">{r.closeoutMo || (r.done ? <span className="text-muted font-normal" title="Closed with no ERP MO typed">—</span> : <IconTag kind="needsMo" />)}</td>
                   <td className="px-4 py-2 ltr text-xs text-muted whitespace-nowrap">{r.fgCode || "—"}</td>
                   <td className="px-4 py-2 text-end tabnum font-bold">{r.qty}</td>
                   <td className="px-4 py-2"><Chip tone={r.done ? "ok" : r.status === "Blocked" ? "bad" : r.status === "Cancelled" ? "muted" : "warn"}>{r.status}</Chip></td>

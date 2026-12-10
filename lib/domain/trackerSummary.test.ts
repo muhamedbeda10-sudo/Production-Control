@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { filterLvTracker, filterMasterTracker, lvDoneAt, lvStagesOf, masterDoneAt, openFirst, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "./trackerSummary";
+import { filterLvTracker, filterMasterTracker, lvDoneAt, lvWeldStats, lvStagesOf, masterDoneAt, openFirst, showsCloseoutColumns, trackerItemStats, trackerStagesOf } from "./trackerSummary";
 import { trackerStagesFor } from "./constants";
 import { TRANSFORMERS } from "@/evals/planning/fixtures";
 
@@ -139,5 +139,23 @@ describe("the Week filter — both lines", () => {
     expect(filterLvTracker(rows, { week: "WEEK 3" }).map((r) => r.mo)).toEqual(["L1"]);
     expect(filterLvTracker(rows, { week: "DEC" }).map((r) => r.mo)).toEqual(["L2"]);
     expect(filterLvTracker(rows, { week: "none" }).map((r) => r.mo)).toEqual(["L3"]);
+  });
+});
+
+describe("lvWeldStats — the LV sheet's Weld card", () => {
+  const lv = (mo: string, required: number, weld: number | undefined, avgWeld?: number) => ({
+    mo, bom: "B", soi: null, customer: null, status: "open", urgent: false, months: [], hold: { onHold: false }, complete: 0, remaining: required,
+    product: "MB", family: "MB", fgCode: null, secItem: null, state: { required, punch: 0, bend: 0, paint: 0, delivered: 0, ...(weld === undefined ? {} : { weld }) },
+    ...(avgWeld === undefined ? {} : { avg: { required, punch: 0, bend: 0, paint: 0, delivered: 0, weld: avgWeld } }),
+  });
+  it("counts only the orders whose plan has a Weld cell, capped at what each requires", () => {
+    expect(lvWeldStats([lv("A", 10, 4), lv("B", 5, undefined), lv("C", 6, 9)])).toEqual({ need: 16, done: 10 });
+  });
+  it("reads a box's parts' average where it has one, as the Weld column does", () => {
+    expect(lvWeldStats([lv("A", 10, 2, 7)])).toEqual({ need: 10, done: 7 });
+  });
+  it("is null when no order shown welds: no card", () => {
+    expect(lvWeldStats([lv("A", 10, undefined)])).toBeNull();
+    expect(lvWeldStats([])).toBeNull();
   });
 });

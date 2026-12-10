@@ -4,16 +4,17 @@ import { AlertTriangle } from "lucide-react";
 import { guardTab } from "@/lib/server/auth";
 import { reportFor } from "@/lib/server/tracking";
 import { ENG } from "@/lib/tracking/engine";
-import { SHIFTS, dayLabel, isoOf } from "@/lib/tracking/days";
+import { SHIFTS, isoOf } from "@/lib/tracking/days";
 import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, type DashLine } from "@/lib/tracking/dashboard";
-import { monthName } from "@/lib/tracking/oldTracker";
+import { lastMtrDay, monthName } from "@/lib/tracking/oldTracker";
+import { MtrNote } from "@/components/MtrNote";
 import { traceHref } from "@/lib/domain/links";
 import { PageHead, pctClass } from "@/components/ui";
 import { Meter } from "@/components/Meter";
 import { DashboardBar } from "@/components/dashboard/DashboardBar";
 import { DashFrame } from "@/components/dashboard/DashFrame";
 import { ReportExcelButton } from "@/components/report/ReportExcelButton";
-import { formatDateTime } from "@/lib/domain/format";
+import { formatDate, formatDateTime, formatFigure } from "@/lib/domain/format";
 
 // The Dashboard (Beda 09-12 17:23): a page of its own. The sheet Dashboard's concept — plan status per line, the report
 // day, done per stage, output vs target, the MOs by status, component progress, the delayed MOs — in the app's look,
@@ -23,9 +24,27 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard — ATC" };
 
 type Search = { day?: string; shift?: string; month?: string };
-const fmt = (n: number) => n.toLocaleString("en-US");
+const fmt = (n: number) => formatFigure(n);
 const pct = (f: number | null) => (f === null ? "—" : `${Math.round(f * 100)}%`);
-const LINE_COLOR: Record<DashLine, string> = { TX: "var(--viz-1)", LV: "var(--viz-2)", MB: "var(--viz-4)" }; // the report's line colours
+const LINE_COLOR: Record<DashLine, string> = { TX: "var(--viz-1)", LV: "var(--viz-2)", MB: "var(--viz-4)" }; // the report's line colours: swatches, bars, meters
+/** The line's name as text: an ink of its colour that reads ≥ 4.5:1 on the page in both themes (audit UI-18). */
+const LINE_INK: Record<DashLine, string> = { TX: "var(--brand-ink)", LV: "var(--info-fg)", MB: "var(--viz-4)" };
+/** The engine's line in the app's words: the transformers are TR. */
+const LINE_WORD: Record<DashLine, string> = { TX: "TR", LV: "LV", MB: "MB" };
+/** A serial day in the app's one date format ("Thu 10 Dec"), not the sheet's 10-12-2026 (audit UI-27). */
+const dayText = (serial: number) => formatDate(isoOf(serial));
+/** The engine's due day ("10-12-2026", maybe after a weekday) in the app's format; any other text as it is. */
+function dueText(due: string): string {
+  const m = /(\d{2})-(\d{2})-(\d{4})/.exec(due);
+  return m ? formatDate(`${m[3]}-${m[2]}-${m[1]}`) : due;
+}
+/** The Plan Tracker's Dept pick behind a Dashboard stage: the transformers' departments, the panels' and meter boxes'
+ *  (their Weld column rides with Bending, as on the tracker); none where the line has no such column. */
+function stagePick(line: DashLine, stage: string): string {
+  const s = stage.toLowerCase();
+  if (line === "TX") return s.startsWith("cut") ? "Cut" : s.startsWith("weld") ? "Welding" : s.startsWith("paint") ? "Painting" : s.startsWith("deliver") ? "Delivered" : "";
+  return s.startsWith("cut") || s.startsWith("punch") ? "Punching" : s.startsWith("bend") || s.startsWith("weld") ? "Bending" : s.startsWith("paint") ? "Painting" : "";
+}
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Search> }) {
   await guardTab("/dashboard");
@@ -43,16 +62,20 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const month = sp.month && months.includes(sp.month) ? sp.month : null;
   const v = dashView(rep.out, month);
   const day = rep.rd !== null ? isoOf(rep.rd) : "";
-  const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayLabel(d) }));
-  if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayLabel(rep.rd) });
+  const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayText(d) }));
+  if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayText(rep.rd) });
   // a line's Plan Tracker on exactly the figure's rows: its plan, the picked month, open orders or all of them
   // (the address names every filter, so none saved from an earlier visit narrows it — useFiltersFromAddress)
-  const tracker = (key: DashLine, status: "" | "all" | "closed" = "") => `/tracker?${new URLSearchParams({
-    line: key === "TX" ? "TR" : "LV", month: month ? monthName(month) ?? month : "", status, ...(key === "TX" ? {} : { family: key === "MB" ? "MB" : "PNL" }),
+  // a stage's figure opens the sheet on that stage's columns (its Dept pick)
+  const tracker = (key: DashLine, status: "" | "all" | "closed" = "", stage = "") => `/tracker?${new URLSearchParams({
+    line: key === "TX" ? "TR" : "LV", month: month ? monthName(month) ?? month : "", status, stage: stagePick(key, stage), ...(key === "TX" ? {} : { family: key === "MB" ? "MB" : "PNL" }),
   })}`;
+  // what was recorded on the report day, stage by stage: the Log page's day (its Day summary)
+  const dayLog = `/log?${new URLSearchParams({ day })}`;
   const anchored = new Set<DashLine>(); // the first delayed MO of each line carries its line's anchor
   const scope = month ? `MOs planned in ${month}` : "all plan MOs";
-  const dayName = rep.rd !== null ? dayLabel(rep.rd) : "";
+  const dayName = rep.rd !== null ? dayText(rep.rd) : "";
+  const lastMtr = lastMtrDay(rep.inp), mtrTo = lastMtr === null ? null : isoOf(lastMtr);
 
   return (
     <DashFrame>
@@ -69,7 +92,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             const all = tracker(l.key, "all"), open = tracker(l.key);
             return (
               <div key={l.key} className="grid gap-2 grid-cols-2 md:grid-cols-[9rem_repeat(5,minmax(0,1fr))] items-stretch">
-                <div className="col-span-2 md:col-span-1 flex items-center gap-2 font-bold" style={{ color: LINE_COLOR[l.key] }}>
+                <div className="col-span-2 md:col-span-1 flex items-center gap-2 font-bold" style={{ color: LINE_INK[l.key] }}>
                   <span className="inline-block h-3 w-3 rounded-sm" style={{ background: LINE_COLOR[l.key] }} aria-hidden />{l.name}
                 </div>
                 <Tile href={all} label="Planned" value={l.none ? "—" : fmt(l.planned)} sub={`${l.mos} MOs · ${l.open} open`} />
@@ -80,6 +103,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               </div>
             );
           })}
+          {/* TX Done / open / finished go by the MTR: up to when it has deliveries (audit LOG-6) */}
+          {mtrTo && <p className="text-xs text-center" role="note"><MtrNote mtrTo={mtrTo} papersTo={rep.days[0] !== undefined ? isoOf(rep.days[0]) : null} /></p>}
         </div>
       </Section>
 
@@ -87,7 +112,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div className="grid gap-2 grid-cols-2 sm:grid-cols-4 lg:grid-cols-7">
           <Tile href={`/shifts?${new URLSearchParams({ day, view: "downtime" })}`} label="Machines / stations" value={fmt(v.day.machines)} sub={`${v.day.entries} log entries${v.day.issues ? ` · ${v.day.issues} with issues` : ""}`} />
           {DAY_STEPS.map(([s, done]) => (
-            <Tile key={s} label={`Pieces ${done}`} value={fmt(v.day.pcs[s] ?? 0)}
+            <Tile key={s} href={dayLog} label={`Pieces ${done}`} value={fmt(v.day.pcs[s] ?? 0)}
               sub={`Day ${fmt(v.day.pcsDay[s])} · Night ${fmt(v.day.pcsNight[s])}`} />
           ))}
           <Tile href={tracker("TX", "all")} label="Supplied to Area 2" value={fmt(v.day.supplied)} sub={`${v.day.mtrLines} MTR lines`} />
@@ -101,11 +126,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             {v.stages.map((s) => {
               return (
                 <tr key={s.name} className="border-t">
-                  <td className="p-2 font-semibold" style={{ color: LINE_COLOR[s.line] }}>{s.name}</td>
+                  <td className="p-2 font-semibold" style={{ color: LINE_INK[s.line] }}>{s.name}</td>
                   {s.cells.map((c, k) => (
                     <td key={k} className="p-2">
                       {c.share === null ? <span className="text-muted">—</span> : (
-                        <Link prefetch={false} href={tracker(s.line, "all")} className="dash-cell">
+                        <Link prefetch={false} href={tracker(s.line, "all", DASH_STAGES[k])} className="dash-cell">
                           <b className="tabnum">{pct(c.share)}</b>
                           <Meter value={c.share} color={LINE_COLOR[s.line]} size="sm" />
                           <small className="text-muted tabnum">{c.text}</small>
@@ -126,7 +151,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               return (
                 <Link prefetch={false} key={l.key} href={tracker(l.key, "all")} className="dash-row block">
                   <div className="flex items-baseline gap-2 text-sm">
-                    <span className="font-semibold" style={{ color: LINE_COLOR[l.key] }}>{l.name}</span>
+                    <span className="font-semibold" style={{ color: LINE_INK[l.key] }}>{l.name}</span>
                     <span className="ms-auto tabnum"><b>{fmt(l.madeToday)}</b> <span className="text-muted">of {fmt(l.target)} a day</span></span>
                     <span className={`tabnum font-bold ${f !== null && f >= 1 ? "text-ok-fg" : f !== null && f < 0.5 ? "text-bad-fg" : ""}`}>{pct(f)}</span>
                   </div>
@@ -149,7 +174,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             { n: l.done, name: "Done", color: LINE_COLOR[l.key] }, { n: l.remaining, name: "Remaining", color: "var(--border-strong)" }] }))} />
         </Section>
         <Section title="Pieces per stage" sub={`${dayName} · Day vs Night`}>
-          <Bars rows={DAY_STEPS.map(([s]) => ({ label: s, parts: [
+          <Bars rows={DAY_STEPS.map(([s]) => ({ label: s, href: dayLog, parts: [
             { n: v.day.pcsDay[s], name: "Day", color: "var(--viz-5)" }, { n: v.day.pcsNight[s], name: "Night", color: "var(--viz-4)" }] }))} />
         </Section>
       </div>
@@ -158,7 +183,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div className="grid gap-5 lg:grid-cols-3">
           {v.heat.map((h) => {
             const ln = v.lines.find((l) => l.key === h.line)!;
-            const href = tracker(h.line, "all");
             return (
               <Table key={h.line} caption={ln.name} head={["Component", ...h.stages]}>
                 {h.rows.map((r) => (
@@ -166,7 +190,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     <td className="p-1.5 text-xs font-semibold whitespace-nowrap">{r.name}</td>
                     {r.cells.map((c, k) => (
                       <td key={k} className={`p-0 text-xs tabnum ${pctClass(c)}`}>
-                        {c === null ? <span className="text-muted">—</span> : <Link prefetch={false} href={href} className="block p-1.5">{pct(c)}</Link>}
+                        {c === null ? <span className="text-muted">—</span> : <Link prefetch={false} href={tracker(h.line, "all", h.stages[k])} className="block p-1.5">{pct(c)}</Link>}
                       </td>
                     ))}
                   </tr>
@@ -184,13 +208,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               const first = !anchored.has(d.key) && !!anchored.add(d.key);
               return (
                 <tr key={`${d.mo}|${i}`} id={first ? `delayed-${d.key}` : undefined} className="border-t scroll-mt-24">
-                  <td className="p-2 whitespace-nowrap font-semibold"><Link prefetch={false} className="text-brand hover:underline" href={traceHref({ mo: d.mo, line: d.key === "TX" ? "TR" : "LV" })}>{d.mo}</Link></td>
+                  <td className="p-2 whitespace-nowrap font-semibold"><Link prefetch={false} className="text-brand-ink hover:underline" href={traceHref({ mo: d.mo, line: d.key === "TX" ? "TR" : "LV" })}>{d.mo}</Link></td>
                   <td className="p-2 whitespace-nowrap">{d.soi}</td>
-                  <td className="p-2">{d.line}</td>
+                  <td className="p-2" title={d.line !== LINE_WORD[d.key] ? d.line : undefined}>{LINE_WORD[d.key]}</td>
                   <td className="p-2 tabnum">{fmt(d.planned)}</td>
                   <td className="p-2 tabnum">{fmt(d.done)}</td>
                   <td className="p-2 tabnum font-semibold">{fmt(d.left)}</td>
-                  <td className="p-2 whitespace-nowrap">{d.due}</td>
+                  <td className="p-2 whitespace-nowrap">{dueText(d.due)}</td>
                   <td className="p-2 tabnum font-bold text-bad-fg">{d.daysLate ?? "—"}</td>
                   <td className={`p-2 tabnum ${pctClass(d.achieved)}`}>{pct(d.achieved)}</td>
                   <td className="p-2 text-xs whitespace-nowrap"><span className="inline-flex items-center gap-1"><AlertTriangle size={12} className="text-bad-fg" aria-hidden />{d.why}</span></td>
@@ -219,7 +243,7 @@ function Tile({ href, label, value, sub, tone, meter, color }: { href?: string; 
     <div className="text-xs text-muted">{label}</div>
     <div className={`kpi-value ${tone === "bad" ? "text-bad-fg" : tone === "ok" ? "text-ok-fg" : ""}`}>{value}</div>
     {meter !== undefined && <Meter value={meter ?? 0} color={color} size="sm" className="mt-1" />}
-    <div className="mt-0.5 truncate text-[11px] text-muted">{sub}</div>
+    <div className="mt-0.5 line-clamp-2 text-[11px] text-muted">{sub}</div>
   </>;
   const title = `${label}: ${value} · ${sub}`;
   return href ? <Link prefetch={false} href={href} className="kpi dash-tile block" title={title}>{body}</Link> : <div className="kpi" title={title}>{body}</div>;

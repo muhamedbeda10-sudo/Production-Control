@@ -881,17 +881,39 @@ def finish_status(rc, xl, ck, log, preview_sched=None, own_sched=None):
     return 'done', '', rel
 
 
-def accept_plan(cfg, rel, conn):
+_ACCEPT_LOCK = threading.Lock()      # one accept at a time: a retry that comes while the first still runs waits for it
+ACCEPTED_JSON = 'accepted.json'      # in the plan folder: who asked (request_id) and what the accept recorded
+
+
+def accept_plan(cfg, rel, conn, request_id=None):
     """Beda accepts a plan as the one being cut: its units become open demand and the backlog it took is settled.
     Only an app plan WITH nesting whose release check is OK (a preview / scheduler-only build never records,
-    whatever its release says). One accepted record per plan."""
+    whatever its release says). One accepted record per plan.
+    request_id (the Idempotency-Key Production Control sends, audit DEBT-22): the same request sent again, after its
+    answer was lost to a timeout, gets the first answer back with already=True; any other second accept is refused."""
+    rid = (request_id or '').strip()[:100] or None
+    with _ACCEPT_LOCK:
+        return _accept_plan(cfg, rel, conn, rid)
+
+
+def _accept_plan(cfg, rel, conn, rid):
     from . import backlog
+    from .db import _atomic_write
     xl = plan_file(cfg, rel)
     folder = os.path.dirname(xl)
     pj = os.path.join(folder, 'app_run_params.json')
     if not os.path.exists(pj):
         raise ValueError('Only a plan built by the app can be accepted')
     p = json.load(open(pj, encoding='utf-8'))
+    done = os.path.join(folder, ACCEPTED_JSON)
+    if rid and os.path.exists(done) and conn.execute('SELECT 1 FROM open_demand WHERE plan_id=? LIMIT 1', (p['run_id'],)).fetchone():
+        try:
+            with open(done, encoding='utf-8') as f:
+                was = json.load(f)
+        except (OSError, ValueError):
+            was = {}
+        if was.get('request_id') == rid and was.get('plan_id') == p['run_id'] and isinstance(was.get('result'), dict):
+            return dict(was['result'], already=True)
     if not p.get('nesting'):
         raise ValueError('Generate nesting first: a plan without nesting is a preview and is never accepted')
     if p.get('snapshot_from'):
@@ -914,7 +936,13 @@ def accept_plan(cfg, rel, conn):
         raise ValueError(f'This plan is cut out of the week plan without its earlier days: {n} pieces of its units are cut on {ds} in the week plan '
                          '(pull-ahead) and are in no file. Generate nesting from the first day of the week up to these days, and accept that plan')
     src = (p.get('demand') or '') + (f" / {p['sheet']}" if p.get('sheet') else '')
-    return backlog.after_release(conn, p['run_id'], folder, src)
+    res = backlog.after_release(conn, p['run_id'], folder, src)
+    try:            # the accept is recorded; this note only lets the same request be answered again
+        _atomic_write(done, json.dumps(dict(request_id=rid, plan_id=p['run_id'], result=res, at=dt.datetime.now().isoformat(timespec='seconds')),
+                                       ensure_ascii=False).encode('utf-8'))
+    except OSError as e:
+        print('accepted.json not written:', e)
+    return res
 
 
 def _siblings(cfg, snap_rel, run_id):

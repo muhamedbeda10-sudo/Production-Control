@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X, type LucideIcon } from "lucide-react";
 
@@ -108,6 +108,8 @@ export function Modal({
   children: React.ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  // the popup is named by its title on screen, whatever the title holds (a name with a badge, a link): audit UI-23
+  const titleId = useId();
   const body = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   const busyRef = useRef(busy);
@@ -152,13 +154,13 @@ export function Modal({
   }, []);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center p-3 no-print" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}>
+    <div className="fixed inset-0 z-50 grid place-items-center p-3 no-print" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <button type="button" aria-label="Close" tabIndex={-1} onClick={() => { if (!busy) onClose(); }} className="modal-scrim cursor-default" />
       <div ref={box} tabIndex={-1} className={`modal-box modal-tone-${tone} relative w-full ${width} max-h-[92dvh] flex flex-col overflow-hidden bg-surface border rounded-xl shadow-lg outline-none`}>
         <div className="modal-head">
           {Icon && <span className="modal-icon" aria-hidden><Icon size={18} /></span>}
           <div className="min-w-0 flex-1">
-            <div role="heading" aria-level={2} className="modal-title">{title}</div>
+            <div role="heading" aria-level={2} id={titleId} className="modal-title">{title}</div>
             {sub && <p className="modal-sub">{sub}</p>}
           </div>
           <button type="button" onClick={onClose} disabled={busy} aria-label="Close" title="Close" className="modal-close icon-btn"><X size={16} aria-hidden /></button>

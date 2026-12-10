@@ -62,9 +62,28 @@ const inTx = new AsyncLocalStorage<true>();
 type Raw = Pick<PrismaClient, "$executeRaw">;
 const stamp = (db: Raw, actor: string) => db.$executeRaw`SELECT set_config('app.actor', ${actor}, true)`;
 
+/** The pool the app keeps (audit DATA-10): Prisma's own default is 2 × CPUs + 1, 5 on the 2-vCPU server, where a few
+ *  saves waiting on a lock could take every connection from the pages. */
+const POOL = 10;
+
+/** `url` with an explicit `connection_limit` (DB_POOL_SIZE, else POOL) unless it already names one; undefined (Prisma
+ *  reads DATABASE_URL as before) when there is no URL or it cannot be read. */
+export function pooledUrl(url: string | undefined, size = Number(process.env.DB_POOL_SIZE) || POOL): string | undefined {
+  if (!url) return undefined;
+  try {
+    const u = new URL(url);
+    if (u.searchParams.has("connection_limit")) return url;
+    u.searchParams.set("connection_limit", String(size));
+    return u.toString();
+  } catch {
+    return undefined;
+  }
+}
+
 function build(): PrismaClient {
   const base = new PrismaClient({
     log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+    datasourceUrl: pooledUrl(process.env.DATABASE_URL),
   });
   const audited = base.$extends({
     query: {
@@ -104,9 +123,8 @@ function build(): PrismaClient {
   });
 }
 
-// Reuse a single PrismaClient across hot-reloads in dev.
+// One PrismaClient (one pool) per process: across hot-reloads in dev, and across the bundles Next builds in
+// production (pages, API routes, the start-up hook), each with its own copy of this file (audit DATA-10).
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
-export const prisma = globalForPrisma.prisma ?? build();
-
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+export const prisma = (globalForPrisma.prisma ??= build());

@@ -39,15 +39,28 @@ export function dashboardOf(out: TrackOutput) {
   };
 }
 
-/** The parts asked for, in PARTS order. */
-export function reportParts(out: TrackOutput, want: ReadonlySet<Part>): Partial<Record<Part, unknown>> {
+/** The Daily report's rows without the attendance beside them (body cells 13-20): for someone whose Shifts screen is
+ *  hidden — attendance is that screen's data. A row left with nothing but its kind goes. */
+export function withoutAttendance(rows: Grid): Grid {
+  return rows.map((r) => r.slice(0, 13)).filter((r) => r.slice(1).some((c) => c !== "" && c !== null && c !== undefined));
+}
+
+/** The parts asked for, in PARTS order. `attendance: false` (Shifts hidden from the reader) leaves the workers out of
+ *  the dashboard and the attendance out of the departments' table. */
+export function reportParts(out: TrackOutput, want: ReadonlySet<Part>, { attendance = true }: { attendance?: boolean } = {}): Partial<Record<Part, unknown>> {
   const view = (rows: Grid, top: unknown) => ({ title: (typeof top === "string" && top) || undefined, rows: shownRows(rows) });
   const read: Record<Part, () => unknown> = {
-    dashboard: () => dashboardOf(out),
+    dashboard: () => {
+      const d = dashboardOf(out);
+      if (attendance) return d;
+      const reportDay: Partial<typeof d.reportDay> = { ...d.reportDay };
+      delete reportDay.workersPresent;
+      return { ...d, reportDay };
+    },
     // the Delayed MOs tab + what Paper gaps lists (D208)
     delayed: () => ({ count: out.dl.n, ...view([...out.dl.rows, ...delayedExtras(out)], out.dl.top) }),
     machines: () => view(out.mc.rows, out.mc.top),
-    departments: () => shownRows(out.dr.body),
+    departments: () => shownRows(attendance ? out.dr.body : withoutAttendance(out.dr.body)),
   };
   return Object.fromEntries(PARTS.filter((p) => want.has(p)).map((p) => [p, read[p]()]));
 }

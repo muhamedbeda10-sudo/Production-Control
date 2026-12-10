@@ -1,29 +1,52 @@
 import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
+import { randomBytes, scrypt, timingSafeEqual, createHash } from "node:crypto";
+import { promisify } from "node:util";
 import { prisma } from "@/lib/db";
-import { parsePerms, deptPermKey, PERM_KEYS, SEALED_PERM_KEYS, ACCESS_PERM_KEYS } from "@/lib/domain/permissions";
+import { parsePerms, PERM_KEYS, SEALED_PERM_KEYS, ACCESS_PERM_KEYS } from "@/lib/domain/permissions";
 import type { User } from "@prisma/client";
 import { redirect } from "next/navigation";
-import { canSeePath, firstVisiblePath, hiddenWithKeys } from "@/lib/domain/tabs";
-import type { ProductLine } from "@/lib/domain/lines";
+import { canSeePath, hiddenWithKeys, noAccessHref } from "@/lib/domain/tabs";
+import { PRODUCT_LINES, hrefWithLine, type ProductLine } from "@/lib/domain/lines";
 
 const SESSION_COOKIE = "atc_session";
-const SESSION_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+// A session ends after 14 days unused, and 30 days after the sign-in whatever happens (audit SEC-8): each
+// day it is used moves its end on, up to that cap. expiresAt holds the next end.
+const SESSION_IDLE_MS = 14 * DAY_MS;
+const SESSION_MAX_MS = 30 * DAY_MS;
+
+/** When a session used now ends: 14 days on, never past 30 days after its sign-in. */
+export function sessionEnd(createdAt: Date, now: Date): Date {
+  return new Date(Math.min(createdAt.getTime() + SESSION_MAX_MS, now.getTime() + SESSION_IDLE_MS));
+}
+
+/** Whether a session in use should have its end moved: when that moves it a day or more (once a day at most; never
+ *  again once it stands at the 30-day cap), or to bring a session from before the idle rule, which runs further than
+ *  14 days ahead, under it on its first use. */
+export function sessionEndDue(expiresAt: Date, createdAt: Date, now: Date): boolean {
+  const next = sessionEnd(createdAt, now).getTime(), held = expiresAt.getTime();
+  return next - held >= DAY_MS || held > next;
+}
 
 // ---- passwords: scrypt (built-in, no deps). Stored as salt:hash hex. ----
+// Async, in Node's thread pool: a sign-in no longer stalls every other request for the
+// ~30 ms the hash takes (audit SEC-2). Same parameters and format as ever, so every
+// stored password still works.
 
-export function hashPassword(password: string): string {
+const scryptAsync = promisify(scrypt) as (password: string, salt: string, keylen: number) => Promise<Buffer>;
+
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString("hex");
-  const hash = scryptSync(password, salt, 64).toString("hex");
+  const hash = (await scryptAsync(password, salt, 64)).toString("hex");
   return `${salt}:${hash}`;
 }
 
-export function verifyPassword(password: string, stored: string): boolean {
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [salt, hash] = stored.split(":");
   if (!salt || !hash) return false;
-  const candidate = scryptSync(password, salt, 64);
+  const candidate = await scryptAsync(password, salt, 64);
   const expected = Buffer.from(hash, "hex");
   return candidate.length === expected.length && timingSafeEqual(candidate, expected);
 }
@@ -35,14 +58,19 @@ function tokenId(token: string): string {
 }
 
 export async function createSession(userId: number): Promise<void> {
+  const store = await cookies();
+  // a sign-in over a session still in the browser ends that one: it is not left alive behind the new one
+  const before = store.get(SESSION_COOKIE)?.value;
+  if (before) await prisma.session.deleteMany({ where: { id: tokenId(before) } });
   const token = randomBytes(32).toString("hex");
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
-  await prisma.session.create({ data: { id: tokenId(token), userId, expiresAt } });
-  (await cookies()).set(SESSION_COOKIE, token, {
+  const now = new Date();
+  await prisma.session.create({ data: { id: tokenId(token), userId, expiresAt: sessionEnd(now, now) } });
+  // the cookie lives to the session's last possible day; the server ends it sooner when it lies unused
+  store.set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    expires: expiresAt,
+    expires: new Date(now.getTime() + SESSION_MAX_MS),
     path: "/",
   });
 }
@@ -56,6 +84,12 @@ export async function destroySession(): Promise<void> {
   store.delete(SESSION_COOKIE);
 }
 
+/** "Sign out everywhere": every session of this person ends, on every device, this one with it. */
+export async function destroyAllSessions(userId: number): Promise<void> {
+  await prisma.session.deleteMany({ where: { userId } });
+  (await cookies()).delete(SESSION_COOKIE);
+}
+
 /** The session's user, or null. Cached per request. */
 const sessionUser = cache(async (): Promise<User | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
@@ -64,7 +98,12 @@ const sessionUser = cache(async (): Promise<User | null> => {
     where: { id: tokenId(token) },
     include: { user: true },
   });
-  if (!session || session.expiresAt < new Date() || !session.user.active) return null;
+  const now = new Date();
+  if (!session || session.expiresAt < now || !session.user.active) return null;
+  // in use: its end moves on (once a day at most), never past 30 days from the sign-in
+  if (sessionEndDue(session.expiresAt, session.createdAt, now)) {
+    await prisma.session.updateMany({ where: { id: session.id }, data: { expiresAt: sessionEnd(session.createdAt, now) } }).catch(() => {});
+  }
   return asOwner(session.user);
 });
 
@@ -96,10 +135,6 @@ export function hasPerm(user: User, perm: string): boolean {
   return user.isAdmin;
 }
 
-export function canEditDept(user: User, dept: string): boolean {
-  return hasPerm(user, deptPermKey(dept));
-}
-
 // ---- guards for server actions: return an error string or null when allowed ----
 
 const NOT_LOGGED_IN = "You are not logged in — refresh the page.";
@@ -110,10 +145,6 @@ export async function requirePerm(perm: string): Promise<{ user?: User; error?: 
   if (!user) return { error: NOT_LOGGED_IN };
   if (!hasPerm(user, perm)) return { error: NO_PERMISSION };
   return { user };
-}
-
-export async function requireDeptEdit(dept: string): Promise<{ user?: User; error?: string }> {
-  return requirePerm(deptPermKey(dept));
 }
 
 /** Users & Permissions are the owner's alone — admins included out. */
@@ -139,14 +170,21 @@ export function hiddenTabsOf(user: User | null): Set<string> {
   return hiddenWithKeys(user?.hiddenTabs, (key) => !!user && hasPerm(user, key));
 }
 
-/** First thing on every page: a screen switched off for this account sends
- *  them to the first one they do see (or to /no-access when none is left).
- *  `line` is the line on screen, for a route both lines share (welding and
- *  painting), whose two screens are switched on and off apart. */
+/** A screen this account may not open: the "No access" page names it (`?from=`) and offers the way
+ *  to a screen it does see (audit LIVE-5: it was another screen shown silently under this address). */
+export function denyScreen(pathname: string): never {
+  redirect(noAccessHref(pathname));
+}
+
+/** First thing on every page: a screen switched off for this account opens the "No access" page. `line` is the
+ *  line on screen, for a route both lines share (the Plan Tracker, painting), whose two screens are switched on
+ *  and off apart: the same screen of the line this account does see opens instead. */
 export async function guardTab(pathname: string, line?: ProductLine): Promise<void> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const hidden = hiddenTabsOf(user);
   if (canSeePath(hidden, pathname, line)) return;
-  redirect(firstVisiblePath(hidden) ?? "/no-access");
+  const other = line ? PRODUCT_LINES.find((l) => l !== line && canSeePath(hidden, pathname, l)) : undefined;
+  if (other) redirect(hrefWithLine(pathname, other));
+  denyScreen(pathname);
 }

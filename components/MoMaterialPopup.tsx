@@ -75,7 +75,8 @@ function typedValue(text: string): number | null | undefined {
 function partFigures(it: Part) {
   const plan = round3(it.orders.reduce((n, o) => n + o.planned, 0));
   const closed = round3(it.orders.reduce((n, o) => n + o.closedQty, 0));
-  return { plan, closed, open: round3(Math.max(0, plan - closed)) };
+  const cut = round3(it.orders.reduce((n, o) => n + o.cut, 0));
+  return { plan, closed, cut, open: round3(Math.max(0, plan - closed)) };
 }
 
 /** "PF01/MO/1 0.5 · PF01/MO/2 not set" — each MO's figure, for a mixed one. */
@@ -98,7 +99,7 @@ export function MoMaterialButton({ mos, items, label, state = null, className = 
     <span className="inline-flex" onClick={stop} onContextMenu={stop}>
       <button
         type="button"
-        className={`no-print inline-flex items-center rounded px-0.5 py-0.5 hover:bg-brand-light/40 ${className}`}
+        className={`no-print inline-flex min-h-6 min-w-6 items-center justify-center rounded px-0.5 py-0.5 hover:bg-brand-light/40 ${className}`}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
         aria-label={`${many ? `Material of ${label} — set the figures for all its MOs at once` : `Material of ${label} — its figures per unit and what was closed`}${state ? ` · ${MARK_WORDS[state]}` : ""}`}
@@ -407,7 +408,7 @@ function MaterialDialog({ mos, items, label, start = "", viewOnly = false, onClo
       {error ? <p className="text-bad-fg font-bold" role="alert">{error}</p> : !data ? <p className="text-muted" role="status">Reading the material…</p> : (
         <div className="space-y-3">
           {onBack && <button type="button" className="btn btn-sm btn-ghost" onClick={onBack} disabled={busy}>← Back to the materials</button>}
-          {data.view.unknown.length > 0 && <p className="text-xs text-warn-fg font-bold">Not a transformer order in the registry: <span className="ltr">{data.view.unknown.join(", ")}</span></p>}
+          {data.view.unknown.length > 0 && <p className="text-xs text-warn-fg font-bold">Not a transformer order on the Plan Tracker: <span className="ltr">{data.view.unknown.join(", ")}</span></p>}
           {data.view.items.length > 1 && <Tabs label="Component" value={current?.item ?? ""} onChange={setTab} items={data.view.items.map((i) => ({ id: i.item, label: i.product }))} />}
           {current ? <ItemPanel key={current.item} it={current} canEnter={data.canEnter && !viewOnly} viewOnly={viewOnly} onChanged={() => { reload(); onSaved?.(); }} setBusy={setBusy} /> : <p className="text-muted">No component of these MOs has a material part of its own.</p>}
         </div>
@@ -484,6 +485,10 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy }: { it: Part; c
     <div className="space-y-3">
       <div className="kpi-strip kpi-strip-tight">
         <div className="kpi"><div className="kpi-label">Monthly plan</div><div className="kpi-value">{formatQty(f.plan)}</div></div>
+        <div className="kpi" title="The units cut of the part to date — the Plan Tracker's Fab column (the papers read)">
+          <div className="kpi-label">Cut</div>
+          <div className="kpi-value">{formatQty(f.cut)}</div>
+        </div>
         <div className="kpi" title="The quantity closed, each kept with the material it was closed with">
           <div className="kpi-label">Closed</div>
           <div className={`kpi-value ${f.closed > f.plan + 1e-9 ? "text-warn-fg" : ""}`}>{formatQty(f.closed)}</div>
@@ -503,6 +508,7 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy }: { it: Part; c
                 {canEnter && <Th label="" className="w-8" hint="The MOs a figure saved below goes on" />}
                 <Th label="MO" hint="In the plan's order" />
                 <Th label="Plan" num className="text-right" full="Monthly plan" hint="What the monthly plan asks this MO to make of the component (less what is outsourced)" />
+                <Th label="Cut" num className="text-right" full="Cut" hint="The units cut of the component to date — the Plan Tracker's Fab column (the papers read)" />
                 <Th label="Closed" num className="text-right" full="Closed" hint="The quantity closed on this MO, kept with its material" />
                 <Th label="Set" num className="text-right" full="Materials set" hint="How many materials have a figure per unit on this MO" />
               </tr>
@@ -517,6 +523,7 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy }: { it: Part; c
                   )}
                   <td className="px-2 py-1 ltr whitespace-nowrap font-semibold">{o.mo}</td>
                   <td className="px-2 py-1 text-right tabnum">{formatQty(o.planned)}</td>
+                  <td className="px-2 py-1 text-right tabnum">{formatQty(o.cut)}</td>
                   <td className="px-2 py-1 text-right tabnum">{formatQty(o.closedQty)}</td>
                   <td className="px-2 py-1 text-right tabnum">{o.spec.length || <span className="text-bad-fg font-semibold">none</span>}</td>
                 </tr>

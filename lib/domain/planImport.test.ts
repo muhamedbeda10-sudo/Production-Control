@@ -1,29 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
-  PLAN_IMPORT_MAX_TURNS, checkPlanParams, checkPlanTurns, planImportPrompt, planKindLine, planKindPerm, planParamsWords, planReadOutput,
+  PLAN_IMPORT_MAX_TURNS, checkPlanParams, checkPlanTurns, planImportPrompt, planParamsWords, planReadOutput,
   resolvePlanRead, workbookDigest, type PlanRead,
 } from "./planImport";
 
 const TODAY = "2026-11-21";
 const SHEETS = ["week-29", "Summary"];
-const read = (o: Partial<PlanRead> = {}): PlanRead => ({ kind: "weekly_tr", sheet: "week-29", month: "", planNo: 29, startDate: "2026-11-28", understood: "خطة أسبوعية", questions: [], ...o });
-
-describe("planKindLine / planKindPerm", () => {
-  it("files each kind under its line and plan, and imports it under its own key", () => {
-    expect(planKindLine("monthly_lv_mb")).toEqual({ line: "LV", family: "MB" });
-    expect(planKindLine("monthly_lv_panels")).toEqual({ line: "LV", family: "" });
-    expect(planKindLine("weekly_tr")).toEqual({ line: "TR", family: "" });
-    expect(planKindPerm("weekly_tr")).toBe("plans.import");
-    expect(planKindPerm("monthly_tr")).toBe("plans.import");
-    expect(planKindPerm("monthly_lv_mb")).toBe("lv.import");
-  });
-});
+const read = (o: Partial<PlanRead> = {}): PlanRead => ({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28", understood: "خطة أسبوعية", questions: [], ...o });
 
 describe("workbookDigest", () => {
   it("addresses each non-empty cell, says what the parsers read, and caps the rows", () => {
     const grid: unknown[][] = [["Weekly plan 29", null], [], [null, "MO", new Date("2026-11-28T00:00:00Z")]];
     for (let i = 0; i < 40; i++) grid.push([`B${i}`]);
-    const d = workbookDigest("Plan 29.xlsx", [{ name: "week-29", grid, signals: { monthlyTrRows: 0, monthlyLvRows: 0, weeklyRows: 12 } }]);
+    const d = workbookDigest("Plan 29.xlsx", [{ name: "week-29", grid, signals: { weeklyRows: 12 } }]);
     expect(d).toContain("File name: Plan 29.xlsx");
     expect(d).toContain('=== Sheet "week-29" — 43 rows');
     expect(d).toContain("weekly schedule 12");
@@ -33,17 +22,18 @@ describe("workbookDigest", () => {
     expect(d).toContain("… 13 more rows");
   });
   it("names the sheets it leaves out", () => {
-    const sheets = Array.from({ length: 14 }, (_, i) => ({ name: `S${i}`, grid: [["x"]], signals: { monthlyTrRows: 0, monthlyLvRows: 0, weeklyRows: 0 } }));
+    const sheets = Array.from({ length: 14 }, (_, i) => ({ name: `S${i}`, grid: [["x"]], signals: { weeklyRows: 0 } }));
     expect(workbookDigest("f.xlsx", sheets)).toContain("… 2 more sheets, not shown");
   });
 });
 
 describe("planImportPrompt", () => {
   it("tells the model the day, the plans already in, and never to guess", () => {
-    const p = planImportPrompt({ todayISO: TODAY, weeklyPlans: [{ planNo: 28, startISO: "2026-11-21" }], months: { TR: ["November 2026"], LV: [] } });
+    const p = planImportPrompt({ todayISO: TODAY, weeklyPlans: [{ planNo: 28, startISO: "2026-11-21" }] });
     expect(p).toContain("2026-11-21");
     expect(p).toContain("plan 28 from 2026-11-21");
     expect(p).toContain("Never guess");
+    expect(p).toContain("NOT imported here"); // the monthly plans come in on the Plan Tracker
   });
 });
 
@@ -71,9 +61,10 @@ describe("checkPlanParams", () => {
     expect("problems" in far && far.problems[0]).toContain("بعيد");
     expect(checkPlanParams(read({ kind: "something" }), SHEETS, TODAY)).toHaveProperty("problems");
   });
-  it("takes a monthly plan with its month; the only sheet when none is named", () => {
-    expect(checkPlanParams({ kind: "monthly_lv_mb", sheet: "", month: "2026-12" }, ["MB"], TODAY)).toEqual({ params: { kind: "monthly_lv_mb", sheet: "MB", month: "2026-12" } });
-    expect(checkPlanParams({ kind: "monthly_tr", sheet: "MB", month: "December" }, ["MB"], TODAY)).toHaveProperty("problems");
+  it("takes the only sheet when none is named, and refuses a monthly plan", () => {
+    expect(checkPlanParams(read({ sheet: "" }), ["week-29"], TODAY)).toEqual({ params: { kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" } });
+    const monthly = checkPlanParams({ kind: "monthly_tr", sheet: "Plan", planNo: 0, startDate: "" }, ["Plan"], TODAY);
+    expect("problems" in monthly && monthly.problems[0]).toContain("Plan Tracker");
   });
 });
 
@@ -101,7 +92,6 @@ describe("checkPlanTurns", () => {
 
 describe("planParamsWords", () => {
   it("says the import in a line", () => {
-    expect(planParamsWords({ kind: "monthly_tr", sheet: "Plan", month: "2026-12" })).toBe("Monthly plan — Transformers · December 2026 · sheet “Plan”");
     expect(planParamsWords({ kind: "weekly_tr", sheet: "week-29", planNo: 29, startDate: "2026-11-28" })).toContain("plan 29 · from 2026-11-28");
   });
 });

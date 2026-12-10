@@ -1,7 +1,5 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { orderHref } from "@/lib/domain/links";
-import { toISODate } from "@/lib/domain/dates";
 import { addDaysISO, daysBetweenISO } from "@/lib/domain/dateSlicer";
 import { downtimeByCause, downtimeLabel, stopsByMachine, withCumulative } from "@/lib/domain/downtime";
 import { downtimeHoursInRange, downtimeWindowWhere } from "@/lib/domain/downtimePeriods";
@@ -9,10 +7,9 @@ import { round1 as r1 } from "@/lib/domain/shifts";
 import type { ReadTool } from "./types";
 
 // The machine stops' Pareto for the assistant: the lost time over a period
-// ranked by cause, the machines that lost the most, and the orders on hold —
+// ranked by cause and the machines that lost the most —
 // read off the shift log's machine stops. Read only.
 
-const orderLinks = (mos: readonly string[]) => [...new Set(mos)].slice(0, 15).map((mo) => ({ label: mo, href: orderHref({ mo, line: "TR" }) }));
 
 /** The machine-hours lost to stops in a window (factory days), each with its department and machine. */
 async function stopsIn(fromISO: string, toISO: string, now: Date) {
@@ -34,7 +31,7 @@ interface ParetoInput { from?: string; to?: string; dept?: "Cut" | "Welding" | "
 export const getDelayParetoTool: ReadTool<ParetoInput> = {
   kind: "read", name: "get_delay_pareto", title: "Ranking the causes of lost time", tabs: ["shifts"], cacheable: true,
   description:
-    "The Pareto of lost time over a period (default the last 30 days; at most a year): machine stops by reason code with hours, stops, share and cumulative share — the vital few to 80% flagged — planned maintenance kept apart and outside the shares, the machines that lost most, and the orders on hold now with their reason (the order-level delays the app records). " +
+    "The Pareto of lost time over a period (default the last 30 days; at most a year): machine stops by reason code with hours, stops, share and cumulative share — the vital few to 80% flagged — planned maintenance kept apart and outside the shares, and the machines that lost most. " +
     "Give dept for one department (Cut, Welding, ShotBlast, Painting). Read it for the monthly review of delay causes and where to start an improvement.",
   schema: { type: "object", additionalProperties: false, properties: {
     from: { type: "string", format: "date" }, to: { type: "string", format: "date" },
@@ -46,10 +43,8 @@ export const getDelayParetoTool: ReadTool<ParetoInput> = {
     if (fromISO > toISO) return { ok: false, text: "from must not be after to (to is today when left out)." };
     if (daysBetweenISO(fromISO, toISO) > 366) return { ok: false, text: "At most a year at a time." };
     const dept = i.dept && i.dept !== "all" ? i.dept : null;
-    const [stops, holds] = await Promise.all([
-      stopsIn(fromISO, toISO, ctx.now),
-      prisma.masterOrder.findMany({ where: { status: "open", holdAt: { not: null }, line: "TR" }, select: { mo: true, holdNote: true, holdAt: true }, orderBy: { holdAt: "asc" }, take: 30 }),
-    ]);
+    // the old app's order holds went with its orders (09-12): an order has no hold to rank now
+    const stops = await stopsIn(fromISO, toISO, ctx.now);
     const rows = stops.filter((s) => !dept || s.dept === dept);
     const { causes, unplannedH, plannedH } = downtimeByCause(rows);
     const brief = ({ code, label, hours, stops: n }: (typeof causes)[number]) => ({ code, label, hours, stops: n });
@@ -57,7 +52,7 @@ export const getDelayParetoTool: ReadTool<ParetoInput> = {
     return {
       ok: true,
       text: JSON.stringify({
-        scope: { fromISO, toISO, dept: dept ?? "all", line: "machine stops of every department; holds of TR orders" },
+        scope: { fromISO, toISO, dept: dept ?? "all", line: "machine stops of every department" },
         inputs_used: { stopsRead: rows.length },
         formulas: { share: "cause hours ÷ all unplanned hours", cumShare: "running total of the shares, most hours first", vital: "the causes reaching 80% of the hours" },
         unplannedH, plannedMaintenanceH: plannedH,
@@ -65,10 +60,9 @@ export const getDelayParetoTool: ReadTool<ParetoInput> = {
         planned: causes.filter((c) => c.planned).map(brief),
         topMachines: stopsByMachine(rows.map((r) => ({ machine: r.machine, dept: r.dept, hours: r.hours, reasonCode: r.reasonCode }))),
         uncodedExamples: rows.filter((r) => !r.reasonCode).slice(0, 5).map((r) => ({ machine: r.machine, reason: downtimeLabel(r.reasonCode, r.reason), hours: r1(r.hours) })),
-        ordersOnHold: holds.map((h) => ({ mo: h.mo, since: h.holdAt ? toISODate(h.holdAt) : null, reason: h.holdNote })),
-        assumptions: ["Hours are the stops' machine-hours inside the window (an open stop counts until now).", "Order delays other than holds have no reason code in the app yet — only machine stops and holds can be ranked."],
+        assumptions: ["Hours are the stops' machine-hours inside the window (an open stop counts until now).", "Order delays have no reason code in the app yet — only machine stops can be ranked."],
       }),
-      links: [{ label: "Shifts — machine stops", href: "/shifts" }, ...orderLinks(holds.map((h) => h.mo))],
+      links: [{ label: "Shifts — machine stops", href: "/shifts" }],
     };
   },
 };

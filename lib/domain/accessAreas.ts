@@ -38,35 +38,23 @@ export const ACCESS_AREAS: AccessArea[] = [
     title: "Plan Tracker — Transformers",
     see: [s("tracker", "Sheet (monthly & weekly)"), s(TRACKER_CLOSEOUT_TAB, "Closed column"), s(TRACKER_DELIVERED_TAB, "Delivered column"), s(TRACKER_MATERIAL_TAB, "🧱 Material")],
     edit: [
-      s("tracker.status", "Close / reopen / hold"), s("tracker.qty", "Quantity & specs"), s("tracker.priority", "Priority ⭐"),
-      s("tracker.components", "Components (N/A)"), s("tracker.push", "Send to worklist 📤"), s("tracker.prep", "Drawing & nesting — mark"), s("material.actual", "🧱 Material — enter"), s("material.remove", "🧱 Material — remove"),
-      s("tracker.editAll", "Edit every column — both lines"),
+      s("plans.import", "Plan orders — bring in"), s("tracker.prep", "Drawing & nesting — mark"), s("material.actual", "🧱 Material — enter"), s("material.remove", "🧱 Material — remove"),
     ],
   },
   {
     id: "tracker-lv",
     title: "Plan Tracker — LV Panels",
     see: [s(TRACKER_LV_TAB, "Sheet"), s(TRACKER_LV_CLOSEOUT_TAB, "Closed column")],
-    edit: [s("lv.status", "Close / reopen / hold"), s("lv.qty", "Quantity"), s("lv.priority", "Priority ⭐"), s("lv.prep", "Drawing & nesting — mark")],
-  },
-  {
-    id: "floor",
-    title: "Floor",
-    hint: "Every stage records on its own Floor page — Fabrication, Welding, Shot Blast, Painting and Delivered; the panels' Punching, Bending and Painting. The Plan Trackers only read.",
-    see: [
-      s("worklist.cut", "Fabrication"), s("worklist.welding", "Welding"), s("worklist.shotblast", "Shot Blast"), s("worklist.painting", "Painting"), s("worklist.delivered", "Delivered"),
-      s("worklist.punching", "LV Punching"), s("worklist.bending", "LV Bending"), s("worklist.lv-painting", "LV Painting"), s("floor3d", "3D Floor"),
-    ],
-    edit: [s("cut.edit", "Fab — record"), s("welding.edit", "Welding — record"), s("tracker.shp", "Shot Blast — record"), s("painting.edit", "Painting — record"), s("tracker.delivered", "Delivered — record"), s("lv.punching", "LV Punch & Press — record"), s("lv.bending", "LV Bending — record"), s("lv.painting", "LV Painting — record")],
+    edit: [s("lv.prep", "Drawing & nesting — mark")],
   },
   {
     id: "logs",
-    title: "Daily log & Shifts",
-    hint: "A Daily log row is edited with its department's record key.",
-    see: [s("log", "Log — recorded papers & rows"), s("handover", "Daily log"), s("report.daily", "Daily production report"), s("report.production", "Production report"), s("shifts", "Shifts"), s("workers", "Production workers")],
+    title: "Log, Dashboard, Trace & Shifts",
+    hint: "Production is recorded with Read papers on the Plan Tracker; attendance there or typed on Shifts.",
+    see: [s("log", "Log — recorded papers & rows"), s("report.production", "Dashboard"), s("trace", "Trace — an order stage by stage"), s("shifts", "Shifts"), s("workers", "Production workers")],
     edit: [
       s("shifts.cut", "Shift log — Fabrication"), s("shifts.welding", "Shift log — Welding"), s("shifts.shotblast", "Shift log — Shot Blast"), s("shifts.painting", "Shift log — Painting"),
-      s("shifts.lv", "Shift log — LV panels"), s("workers.manage", "Workers list"), s("reports.daily", "Daily production report — open"),
+      s("shifts.lv", "Shift log — LV panels"), s("workers.manage", "Workers list"),
     ],
   },
   {
@@ -84,15 +72,15 @@ export const ACCESS_AREAS: AccessArea[] = [
   {
     id: "planning",
     title: "Planning",
-    hint: "The cutting-plan app inside this one: the week's plan built, nested and accepted — then on the machines, ticked as it is cut (Fab — record).",
+    hint: "The cutting-plan app inside this one: the week's plan built, nested and accepted — then on the machines, ticked as it is cut.",
     see: [s("planning", "Planning"), s("cutplan", "Machine plan"), s("capacity", "Capacity")],
-    edit: [s("planning.use", "Open Planning — build, nest and accept plans"), s("cutplan.import", "Machine plan — bring in & close"), s("capacity.manage", "Capacity — edit the setup & save simulations")],
+    edit: [s("planning.use", "Open Planning — build, nest and accept plans"), s("cutplan.import", "Machine plan — bring in & close"), s("cut.edit", "Machine plan — tick the pieces cut"), s("capacity.manage", "Capacity — edit the setup & save simulations")],
   },
   {
     id: "admin",
     title: "Admin tools",
     see: [s("orders", "Orders Registry"), s("history", "Change history"), s("plant", "Plant setup")],
-    edit: [s("plans.import", "Import plans — Transformers"), s("lv.import", "Import plans — LV panels"), s("plant.manage", "Plant setup — places, work centres, machines & crews")],
+    edit: [s("plant.manage", "Plant setup — places, work centres, machines & crews")],
   },
 ];
 

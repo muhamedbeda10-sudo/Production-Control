@@ -1,9 +1,10 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { getActiveLine, ledgerItemWhere } from "./line";
-import { getMasterTracker, type MasterTrackerRow } from "./masterTracker";
-import { engineLogOf, engineTracker } from "./tracking";
+import type { MasterTrackerRow } from "./masterTracker";
+import { engineTraceLines, engineTracker } from "./tracking";
 import { isoOf } from "@/lib/tracking/days";
+import type { TraceEntry } from "@/lib/tracking/placedLog";
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import { groupKey } from "@/lib/domain/bom";
 import { toISODate } from "@/lib/domain/dates";
@@ -121,7 +122,19 @@ export interface TraceCloseoutRow {
   by: string | null;
 }
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** The core's SHB on the Plan Tracker is never less than its plan Paint (its last plan stage, lib/tracking/oldTracker.ts):
+ *  that rest is a line of its own, so the core's shot-blast lines add up to the Plan Tracker's too. */
+function coreFinish(rows: readonly MasterTrackerRow[], lines: TraceEntry[]): TraceEntry[] {
+  const extra = rows.flatMap((r): TraceEntry[] => {
+    const mo = r.mo.toUpperCase();
+    const placed = lines.filter((l) => l.mo.toUpperCase() === mo && l.part === "Core" && /^shot blast/i.test(l.stage)).reduce((t, l) => t + l.qty, 0);
+    const rest = r.items.CF.eligible ? r.items.CF.shp - placed : 0;
+    return rest > 0 ? [{ day: null, shift: "", stage: "Shot Blasting", part: "Core", mo: r.mo, qty: rest, kind: "carried", source: "Counted from the core's plan Paint (its last plan stage)", i: null }] : [];
+  });
+  return [...lines, ...extra];
+}
+
+const MONTHS = ["January","February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /** `closeout`: read the order's rows on the Close-out log — false for whoever does not
  *  see the Close-out log, whose trace then carries none (and no On Close-out tab). */
@@ -132,7 +145,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   const scope = isMo ? { mo } : { bom };
 
   const line = await getActiveLine(); // the trace stays inside the line on screen
-  const [orders, handover, allBoms, masters, plans, notes, returns, masterRows, paperRows] = await Promise.all([
+  const [orders, handover, allBoms, masters, plans, notes, returns, masterRows] = await Promise.all([
     prisma.planOrder.findMany({ where: scope, orderBy: [{ planNo: "asc" }, { mo: "asc" }, { item: "asc" }] }),
     prisma.handoverEntry.findMany({ where: { ...scope, ...ledgerItemWhere(line) }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
     isMo ? Promise.resolve([]) : prisma.planOrder.groupBy({ by: ["bom"] }),
@@ -141,8 +154,8 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     prisma.queueNote.findMany({ where: scope, orderBy: { createdAt: "asc" } }),
     prisma.returnEntry.findMany({ where: scope, orderBy: { date: "asc" } }),
     // the Plan Tracker's own rows: the sheet's plans counted by the engine (09-12); the old registry only before it
-    engineTracker().catch(() => null).then((t) => t?.tr ?? getMasterTracker()),
-    engineLogOf(scope).catch(() => []),
+    // a failed run is an error on the page, never the emptied old registry shown as zeros (D230)
+    engineTracker().then((t) => t?.tr ?? []),
   ]);
 
   // ---- plan labels ("July 2026", "Setup balances", disambiguated) ----
@@ -157,7 +170,10 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   };
 
   const inPlans = masterRows.filter((r) => (isMo ? r.mo.toUpperCase() === mo.toUpperCase() : r.bom.toUpperCase() === bom.toUpperCase()));
-  const resolvedBom = inPlans[0]?.bom ?? masters[0]?.bom ?? orders[0]?.bom ?? handover[0]?.bom ?? (String(paperRows[0]?.bom ?? "") || bom);
+  const resolvedBom = inPlans[0]?.bom ?? masters[0]?.bom ?? orders[0]?.bom ?? handover[0]?.bom ?? bom;
+  // the papers as the engine placed them on these orders, and where the rest of each figure comes from (audit LOG-5):
+  // Trace's ledger adds up to the Plan Tracker's figures, stage by stage
+  const paperRows = coreFinish(inPlans, await engineTraceLines(new Set([...inPlans.map((r) => r.mo.toUpperCase()), ...(isMo ? [mo.toUpperCase()] : [])]), "TX").catch(() => []));
 
   // ---- identity: the master order(s) in scope ----
   const completeOf = new Map(masterRows.map((r) => [r.mo, r.complete]));
@@ -232,13 +248,13 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
       corrected: h.bomRaw && h.bomRaw !== h.bom ? h.bomRaw : null,
     });
   }
-  // the papers recorded (the Log): each row an output of its stage
+  // the papers recorded (the Log): each row an output of its stage, on the order the engine placed it on
   for (const r of paperRows) {
-    const dateISO = isoOf(r.date as number);
+    if (r.day === null || r.kind !== "paper") continue;
+    const dateISO = isoOf(r.day);
     events.push({
-      ts: Date.parse(dateISO) + (r.shift === "Night" ? 12 * 3_600_000 : 0), dateISO, kind: "output", mo: String(r.mo ?? "") || null,
-      dept: String(r.stage ?? ""), item: String(r.part ?? ""), qty: Number(r.qty) || 0, by: null,
-      source: [r.shift, r.machine, r.partsNo ? `parts ${r.partsNo}` : ""].filter(Boolean).join(" · "),
+      ts: Date.parse(dateISO) + (r.shift === "Night" ? 12 * 3_600_000 : 0), dateISO, kind: "output", mo: r.mo,
+      dept: r.stage, item: r.part, qty: r.qty, by: null, source: r.source,
     });
   }
   for (const r of returns) {
@@ -334,11 +350,12 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
       item: o.item, requiredQty: o.requiredQty, plannerBalance: o.plannerBalance ?? null, targetQty: o.targetQty,
       remark: remarksByMo.get(o.mo) || "",
     })),
-    // papers and the old Daily log together, by day (the screen shows the newest first)
+    // papers and the old Daily log together, by day (the screen shows the newest first); the lines no paper made (the
+    // opening, what a later stage or the MTR carries) have no day and come last
     ledger: [
       ...paperRows.map((r, i) => ({
-        id: -(i + 1), dateISO: isoOf(r.date as number), planNo: 0, planLabel: "Papers", dept: String(r.stage ?? ""), item: String(r.part ?? ""),
-        qty: Number(r.qty) || 0, source: [r.shift, r.machine, r.partsNo ? `parts ${r.partsNo}` : ""].filter(Boolean).join(" · "), by: null, corrected: null, mo: String(r.mo ?? "") || null,
+        id: -(i + 1), dateISO: r.day === null ? "" : isoOf(r.day), planNo: 0, planLabel: "Papers", dept: r.stage, item: r.part,
+        qty: r.qty, source: r.source, by: null, corrected: null, mo: r.mo,
       })),
       ...handover.map((h) => ({
         id: h.id, dateISO: toISODate(h.date), planNo: h.planNo, planLabel: planLabel(h.planNo), dept: h.dept,

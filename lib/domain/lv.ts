@@ -43,48 +43,10 @@ export const LV_FAMILY_LABEL: Record<LvFamily, string> = { "": "LV panels", MB: 
 export const LV_STAGES = ["Punching", "Bending", "Painting"] as const;
 export type LvStage = (typeof LV_STAGES)[number];
 
-/** Every panel stage is recorded on its own Floor page — Floor → LV
- *  Punching (with a pressed part's press), LV Bending, LV Painting — on what
- *  the stage before handed over (punching: the order quantity). The LV Plan
- *  Tracker records nothing: it reads. */
-export type LvFloorStage = LvStage;
-export function isLvFloorStage(step: string): step is LvFloorStage {
-  return (LV_STAGES as readonly string[]).includes(step);
-}
-/** The stage that hands a Floor stage its lines — none for punching, which
- *  starts from the plan's quantity. */
-export function lvStageBefore(stage: LvFloorStage): LvStage | null {
-  const i = LV_STAGES.indexOf(stage);
-  return i > 0 ? LV_STAGES[i - 1] : null;
-}
-/** The Floor page a step is recorded on: its stage's — the press on Punching's. */
-export function lvFloorPageOf(step: LvMakeStep): LvStage {
-  return step === LV_PRESS ? "Punching" : step;
-}
-/** A stage cell's words on the LV Plan Tracker, which only reads. */
-export const lvFloorRecordedWords = (step: LvMakeStep) => `recorded on Floor → LV ${LV_STAGE_LABEL[lvFloorPageOf(step)]}`;
-/** Why a total is not typed on the LV Plan Tracker. */
-export function lvFloorOnlyRefusal(step: LvStep): string {
-  if (step === LV_DELIVERED) return "The panels' Delivered is not recorded on the Plan Tracker — an admin corrects its rows on the Daily log.";
-  return `${LV_STAGE_LABEL[step]} is recorded on the Floor (Floor → LV ${LV_STAGE_LABEL[lvFloorPageOf(step)]}) — the LV Plan Tracker only reads.`;
-}
-
-/** The panel stage a bay of the shared floor works — the fabrication bay's
- *  punches punch and the painting bay paints; the welding bay and shot blast
- *  take no panels, and bending is one centre the floor never draws. */
-export function lvStageAt(bay: string): LvStage | null {
-  if (bay === "Cut") return "Punching";
-  return bay === "Painting" ? bay : null;
-}
-
 export const LV_DELIVERED = "Delivered";
 /** The whole chain a cell can sit on: the stages, then delivery. */
 export const LV_CHAIN = [...LV_STAGES, LV_DELIVERED] as const;
 export type LvChainStage = (typeof LV_CHAIN)[number];
-
-export function isLvChainStage(x: string): x is LvChainStage {
-  return (LV_CHAIN as readonly string[]).includes(x);
-}
 
 /** The press: the second step of punching, on the parts that take it. Its
  *  own name in the ledger, under punching's key. */
@@ -93,12 +55,6 @@ export const LV_PRESS = "Pressing";
  *  the punch. */
 export const LV_STEPS = ["Punching", LV_PRESS, "Bending", "Painting", LV_DELIVERED] as const;
 export type LvStep = (typeof LV_STEPS)[number];
-/** A step of the making — a stage's worklist, or the press. */
-export type LvMakeStep = LvStage | typeof LV_PRESS;
-
-export function isLvStep(x: string): x is LvStep {
-  return (LV_STEPS as readonly string[]).includes(x);
-}
 
 export const LV_STAGE_LABEL: Record<LvStep, string> = {
   Punching: "Punching",
@@ -123,25 +79,6 @@ export const LV_STAGE_SHORT: Record<LvStep, string> = {
   Painting: "Paint",
   Delivered: "Dlvd",
 };
-
-/** Which permission types a panel stage's column on the LV Plan Tracker: the
- *  stage's own key — the one that records it on its worklist too. The press
- *  is punching's second step, under punching's key. */
-export function lvPermKey(stage: LvStep): string {
-  switch (stage) {
-    case "Punching":
-    case "Pressing":
-      return "lv.punching";
-    case "Bending":
-      return "lv.bending";
-    case "Painting":
-      return "lv.painting";
-    case "Delivered":
-      // no column records it any more: its Daily log rows are an admin's
-      // (a key outside the catalogue is admin-only — lib/server/auth.ts)
-      return "lv.delivered.admin";
-  }
-}
 
 /** One panel order's position on the chain, all-time totals per stage. */
 export interface LvState {
@@ -256,46 +193,6 @@ export function lvStageChainError(s: LvState, stage: LvChainStage, delta: number
 /** A panel order is finished when every panel has been delivered. */
 export function lvComplete(s: LvState): number {
   return s.required > 0 ? Math.min(s.paint, s.required) : s.paint;
-}
-
-/** Which department permission records a panel stage from its worklist —
- *  punching and bending are fabrication's, the rest their namesakes'. */
-export function lvDeptPermKey(stage: LvStage): string {
-  return `lv.${stage.toLowerCase()}`;
-}
-
-/** What a stage's worklist has to do on one order: the panels the step
- *  before it finished that this one has not — the order quantity for
- *  punching — less what is already done here. On a part pressed after its
- *  punch, punching owes the punch and the press owes what is punched. */
-export function lvWaiting(s: LvState, step: LvMakeStep): number {
-  const c = lvCaps(s, step);
-  return Number.isFinite(c.add) ? c.add : 0;
-}
-
-/** What the step before has handed this one so far — the order quantity for
- *  punching, which starts from the plan (0 while the order has none). */
-export function lvFed(s: LvState, step: LvMakeStep): number {
-  const steps = lvStepsOf(s);
-  const i = steps.indexOf(step);
-  return i <= 0 ? s.required : lvStepOf(s, steps[i - 1]);
-}
-
-/** Where an open, un-held order sits on a stage's worklist — every order
- *  lands in exactly one place:
- *   - `rows`: the stage owes something on it;
- *   - `finished`: the stage has done the whole order;
- *   - `unplanned`: the order has no quantity and nothing has reached this
- *     stage — there is no plan to work from;
- *   - `upstream`: everything the stage before handed over is done here, and
- *     the order is not — more has to come from the stage before. */
-export type LvWorklistBucket = "rows" | "finished" | "upstream" | "unplanned";
-
-export function lvWorklistBucket(s: LvState, step: LvMakeStep): LvWorklistBucket {
-  if (lvWaiting(s, step) > 0) return "rows";
-  if (s.required > 0 && lvStepOf(s, step) >= s.required) return "finished";
-  if (s.required === 0 && lvFed(s, step) === 0) return "unplanned";
-  return "upstream";
 }
 
 /**

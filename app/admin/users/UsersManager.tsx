@@ -211,7 +211,9 @@ function AccessFields({ initial, others, owner, ai, admin: adminDefault = false 
         <AiNote ai={ai} owner={owner} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span className="text-muted tabnum">{rightsHeld(access.perms)} of {AREA_PERM_KEYS.length} rights · {seen} of {TABS.length} screens</span>
+        <span className="text-muted tabnum">
+          {rightsHeld(access.perms)} of {AREA_PERM_KEYS.length} rights · {seen === 0 ? <span className="text-warn-fg font-semibold">no screen open</span> : `${seen} of ${TABS.length} screens`}
+        </span>
         <span className="flex flex-wrap items-center gap-1 text-xs">
           <span className="text-muted me-1">All screens:</span>
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAccess((a) => ({ ...a, hidden: new Set() }))}>Show all</button>
@@ -322,8 +324,8 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
         <td data-label="Rights" className="text-sm tabnum whitespace-nowrap" title={user.isOwner ? "The owner holds every right" : `${rights} of ${AREA_PERM_KEYS.length} rights ticked`}>
           {rights} / {AREA_PERM_KEYS.length}
         </td>
-        <td data-label="Screens" className="text-sm tabnum whitespace-nowrap" title={hidden ? `${hidden} screen${hidden === 1 ? "" : "s"} switched off` : "Every screen"}>
-          {TABS.length - hidden} / {TABS.length}
+        <td data-label="Screens" className="text-sm tabnum whitespace-nowrap" title={hidden >= TABS.length ? "Every screen is closed: the account sees nothing until screens are ticked" : hidden ? `${hidden} screen${hidden === 1 ? "" : "s"} switched off` : "Every screen"}>
+          {hidden >= TABS.length ? <span className="text-warn-fg font-semibold">None open</span> : <>{TABS.length - hidden} / {TABS.length}</>}
         </td>
         <td data-label="AI assistant" className="text-sm whitespace-nowrap" title={user.ai.enabled && !user.isOwner ? `Spent ${usdText(user.ai.spent)} this month` : undefined}>
           {user.isOwner ? (
@@ -454,8 +456,11 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
               </label>
             </div>
             </ModalSection>
-            <ModalSection title="What they see and may change">
-            <AccessFields initial={{ perms: new Set(), hidden: new Set() }} others={users} ai={null} />
+            <ModalSection
+              title="What they see and may change"
+              hint="A new account starts closed: every screen off and no rights. Tick the screens and rights this person needs (or copy them from another account); with none ticked they see only a “No screens open to your account” page."
+            >
+            <AccessFields initial={{ perms: new Set(), hidden: new Set(TABS.map((t) => t.id)) }} others={users} ai={null} />
             </ModalSection>
             <FormFooter msg={create.msg}>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowCreate(false)} disabled={create.pending}>Cancel</button>

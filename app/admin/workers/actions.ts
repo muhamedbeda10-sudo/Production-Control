@@ -19,7 +19,7 @@ export interface WorkerActionResult {
   error?: string;
 }
 
-const PATHS = ["/admin/workers", "/worklist/welding", "/worklist/painting", "/shifts"];
+const PATHS = ["/admin/workers", "/shifts"];
 
 /** After a change to who is on the list (or in which section): the pages
  *  that offer workers. */

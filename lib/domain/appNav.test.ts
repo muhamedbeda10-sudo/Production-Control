@@ -33,7 +33,7 @@ describe("appNav: the approved map (spec #103)", () => {
   it("opens Plans as Planning's main page", () => {
     const nav = appNav({ ...owner, perms: ["welding.edit"] }, at("/tracker"));
     expect(nav.find((s) => s.id === "planning")!.pages.find((p) => p.main)?.label).toBe("Plans");
-    expect(nav.some((s) => s.id === "floor")).toBe(false);
+    expect(nav.map((s) => s.id)).not.toContain("floor" as string);
   });
 });
 
@@ -99,7 +99,8 @@ describe("navHere: the section, page and view of an address", () => {
   });
 
   it("lights the page of an address under it, and nothing outside the menu", () => {
-    expect(here(at("/import"))).toEqual(["planning", "Orders", null]);
+    expect(here(at("/orders", { search: "view=weekly" }))?.[0]).toBe("planning");
+    expect(here(at("/import"))).toBeNull(); // an old address, sent on to /orders
     expect(here(at("/tracker/find"))).toEqual(["tracking", "Plan Tracker", null]);
     expect(here(at("/shifts"))).toEqual(["shifts", "Shifts", "Attendance"]);
     expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["shifts", "Shifts", "Machine stops"]);

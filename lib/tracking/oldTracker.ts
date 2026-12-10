@@ -2,7 +2,7 @@
 // speed, with the new logic inside"). The screens are the old ones (components/MasterTrackerTable.tsx,
 // LvTrackerTable.tsx); their numbers are the engine's plan tabs (TX / MB / LV), so the Plan Tracker and every report
 // screen show one count. Pure: the engine's inputs and result in, the old rows out.
-import { LOG_COLS, TX_PART, attendanceRecords, logLines, type Cell, type LogLine, type PlanCell, type PlanOrderLine, type PlanStage, type TrackInputs, type TrackOutput } from "./engine";
+import { LOG_COLS, TX_PART, attendanceRecords, logLines, productionRecords, type Cell, type LogLine, type PlanCell, type PlanOrderLine, type PlanStage, type TrackInputs, type TrackOutput } from "./engine";
 import { isoOf } from "./days";
 import { TYPED_NOTE } from "./intake";
 import { ITEMS, type Item } from "@/lib/domain/constants";
@@ -32,6 +32,54 @@ export function monthName(c: Cell | null | undefined): string | null {
 // The TX plan's components as the old tracker's items (the plan's codes, but the arrester bracket is AR here, AB on the plan)
 const TX_ITEM_PART: Partial<Record<Item, string>> = { CF: TX_PART.CF, TC: TX_PART.TC, TN: TX_PART.TN, CB: TX_PART.CB, MB: TX_PART.MB, AR: TX_PART.AB };
 const stagesOf = (line: PlanOrderLine, part: string | undefined): PlanCell[] => line.parts.find((p) => p.part === part)?.stages ?? [];
+/** The Log's TX component names (lower case) as the old tracker's items (Trace, shot blast, the Machine plan). */
+export const TX_ITEM: Readonly<Record<string, Item>> = Object.fromEntries(
+  (Object.entries(TX_ITEM_PART) as [Item, string][]).map(([it, part]) => [part.toLowerCase(), it]),
+);
+
+/** Where the TX shot blasting to date went, per Log row: the engine gives each order's total only (result.ts
+ *  shotBlastToDate), Trace lists the papers behind it and the Plan Tracker shows what fits no order (audit LOG-7). The
+ *  same placement as the engine's, step for step; oldTracker.test.ts holds the two equal on every recorded day. */
+export interface ShotBlast {
+  /** Each Log row's pieces on an order (`i` its index in the Log). */
+  placed: { i: number; mo: string; item: Item; qty: number }[];
+  /** Per item: the pieces of valid shot-blast papers no order could take (its orders full or finished, its FG not on
+   *  the plan), shown as such, never dropped silently. */
+  unplaced: Partial<Record<Item, number>>;
+}
+export function txShotPlacement(inp: TrackInputs, out: TrackOutput): ShotBlast {
+  const rd = typeof inp.rd === "number" ? inp.rd : Infinity, ij = out.logIJ ?? [], lines = out.result.plans.TX;
+  const got = new Map<string, number>(), placed: ShotBlast["placed"] = [], unplaced: ShotBlast["unplaced"] = {};
+  const open = (x: PlanOrderLine, part: string) => {
+    const st = stagesOf(x, part);
+    return st.length && !st.some((c) => c.mark === "osp") && !st.every((c) => c.mark === "none") ? n(x.qty) : 0;
+  };
+  productionRecords(inp.log).forEach((r, i) => {
+    const item = TX_ITEM[low(r.part)], part = item && TX_ITEM_PART[item], q = r.qty, day = r.date;
+    if (!item || !part || !/^shot blast/i.test(str(r.stage)) || str(r.partsNo) || typeof q !== "number" || q <= 0 || typeof day !== "number" || day > rd) return;
+    if (!str(ij[i]?.[0]).startsWith("✓") || str(ij[i]?.[1]) !== "TX") return;
+    const mo = low(r.mo), fg = low(r.fg), bom = low(r.bom);
+    const fits = lines.filter((x) => low(x.fg) === fg && (!bom || low(x.bom) === bom));
+    const pinned = mo ? fits.filter((x) => low(x.mo) === mo || low(x.mo).endsWith(`/${mo}`)) : [];
+    // an order the plan marks Finished takes only what names it
+    let left = q;
+    for (const x of [...pinned, ...fits.filter((y) => y.status !== "Finished")]) {
+      if (left <= 0) break;
+      const key = `${lines.indexOf(x)}|${part}`, have = got.get(key) ?? 0, put = Math.min(left, Math.max(0, open(x, part) - have));
+      if (put > 0) { got.set(key, have + put); placed.push({ i, mo: str(x.mo), item, qty: put }); left -= put; }
+    }
+    if (left > 0) unplaced[item] = (unplaced[item] ?? 0) + left;
+  });
+  return { placed, unplaced };
+}
+
+/** The last day the MTR has a delivery on (serial), null when it has none: TX Delivered, and with it Finished /
+ *  Completed, stand still after it until the MTR comes in again (audit LOG-6), so the screens say up to when. */
+export function lastMtrDay(inp: TrackInputs): number | null {
+  let last: number | null = null;
+  for (const r of inp.mtr ?? []) if (typeof r[0] === "number" && typeof r[7] === "number" && (last === null || r[0] > last)) last = r[0];
+  return last;
+}
 
 /** The transformers' Plan Tracker (one row per MO) from the engine's TX plan. Fab = the plan's Cut (TX bending = cutting,
  *  D148); SHB = the Log's shot blasting to date (the engine's shotBlast; the core, never painted on the old tracker, also
@@ -147,6 +195,32 @@ export function engineAttendance(inp: TrackInputs, out: TrackOutput, rd: number)
       return { dept, total: d.total, present: d.present, absent: d.absent, overtime: d.overtime, recorded: own.has(low(dept)), typed: typed.has(low(dept)) };
     }) }))
     .filter((g) => g.rows.length);
+}
+
+/** One day of the engine's attendance rows (papers read and typed on Shifts), summed over the departments asked for:
+ *  present on the day and on the night shift, absent, overtime people, man-hours (present × the day shift + overtime
+ *  people × the overtime hours, as the Shifts table counts them) and the departments with a row. */
+export interface AttHistoryDay { dateISO: string; day: number; night: number; absent: number; overtime: number; hours: number; depts: Set<RosterDept> }
+
+/** The engine's attendance rows by day, for the Shifts history and its 30-day strip: only the departments of the old
+ *  roster asked for (a department without one — forklift, material handler, LV welding — has none). Rows of the same
+ *  department and shift add up, as the engine adds them. */
+export function attendanceHistory(inp: TrackInputs, depts: ReadonlySet<RosterDept>, hrs: { short: number; overtime: number }): Map<string, AttHistoryDay> {
+  const by = new Map<string, AttHistoryDay>();
+  for (const r of attendanceRecords(inp.att)) {
+    const d = ATT_ROSTER[low(r.dept)];
+    if (typeof r.date !== "number" || !d || !depts.has(d)) continue;
+    const iso = isoOf(r.date);
+    let day = by.get(iso);
+    if (!day) by.set(iso, (day = { dateISO: iso, day: 0, night: 0, absent: 0, overtime: 0, hours: 0, depts: new Set() }));
+    const present = n(r.present), overtime = n(r.overtime);
+    if (low(r.shift) === "night") day.night += present; else day.day += present;
+    day.absent += n(r.absent);
+    day.overtime += overtime;
+    day.hours = Math.round((day.hours + present * hrs.short + overtime * hrs.overtime) * 10) / 10;
+    day.depts.add(d);
+  }
+  return by;
 }
 
 /** The days each old roster department has attendance on (the sheet's own rows), for the Shifts 30-day strip. */

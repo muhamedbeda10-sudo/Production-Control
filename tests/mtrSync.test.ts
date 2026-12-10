@@ -413,6 +413,15 @@ describe("replacing the inputs whole (saveInputs)", () => {
   beforeEach(() => {
     h.db.meta!.mtrReadAt = T;
     h.db.rows.push({ id: 90, tab: "mtr", rowNo: 10, cells: mtr(46360), origin: "sheet-gone" });
+    // a plan order added in the app refuses a reload (audit DATA-7, its own test below): these take the inputs without one
+    h.db.rows = h.db.rows.filter((r) => !(r.origin === "app" && r.tab === "plan:TX"));
+  });
+
+  it("is refused, nothing written, while the app has added a plan order among the sheet's rows (audit DATA-7)", async () => {
+    h.db.rows.push({ id: 91, tab: "plan:TX", rowNo: 85, cells: ["MO-NEW"], origin: "app" });
+    const before = JSON.stringify(h.db.rows);
+    await expect(saveInputs(inp(TEN), "file", "a test")).rejects.toThrow(/added to the plans in the app/);
+    expect(JSON.stringify(h.db.rows)).toBe(before);
   });
 
   it("takes the inputs' lock first, as every other write of them", async () => {

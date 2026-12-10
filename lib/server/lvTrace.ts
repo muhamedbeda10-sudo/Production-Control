@@ -4,8 +4,8 @@ import { toISODate } from "@/lib/domain/dates";
 import { LV_CHAIN, LV_ITEM, lvStageOf, type LvChainStage } from "@/lib/domain/lv";
 import { lvItemLabel } from "@/lib/domain/meterBox";
 import { ledgerItemWhere } from "./line";
-import { getLvTracker, type LvTrackerRow } from "./lvTracker";
-import { engineLogOf, engineTracker } from "./tracking";
+import type { LvTrackerRow } from "./lvTracker";
+import { engineTraceLines, engineTracker } from "./tracking";
 import { isoOf } from "@/lib/tracking/days";
 
 // The trace of one LV panel order (MO) or one panel code (BoM) — the
@@ -47,19 +47,22 @@ export async function getLvTrace(scopeIn: { mo?: string; bom?: string }): Promis
   const bom = (scopeIn.bom ?? "").trim().toUpperCase();
   const isMo = !!mo;
 
-  const [tracker, handover, paperRows] = await Promise.all([
+  const [tracker, handover] = await Promise.all([
     // the Plan Tracker's own rows: the sheet's MB + LV plans counted by the engine (09-12); the old registry only before it
-    engineTracker().catch(() => null).then((t) => t?.lv ?? getLvTracker()),
+    // a failed run is an error on the page, never the emptied old registry shown as zeros (D230)
+    engineTracker().then((t) => t?.lv ?? []),
     prisma.handoverEntry.findMany({
       where: { ...(isMo ? { mo } : { bom }), ...ledgerItemWhere("LV") },
       orderBy: [{ date: "desc" }, { id: "desc" }],
     }),
-    engineLogOf(isMo ? { mo } : { bom }).catch(() => []),
   ]);
   const members = tracker
     .filter((r) => (isMo ? r.mo.toUpperCase() === mo : r.bom.toUpperCase() === bom))
     .sort((a, b) => (a.mo < b.mo ? -1 : 1));
-  const resolvedBom = members[0]?.bom ?? handover[0]?.bom ?? (String(paperRows[0]?.bom ?? "") || bom);
+  const resolvedBom = members[0]?.bom ?? handover[0]?.bom ?? bom;
+  // the papers as the engine placed them on these orders, and where the rest of each part's figure comes from (audit
+  // LOG-5): the ledger adds up to the plan's figures, part by part and stage by stage
+  const paperRows = await engineTraceLines(new Set([...members.map((r) => r.mo.toUpperCase()), ...(isMo ? [mo] : [])]), "LV").catch(() => []);
 
   const pipeline = LV_CHAIN.map((stage) => ({
     stage,
@@ -71,15 +74,15 @@ export async function getLvTrace(scopeIn: { mo?: string; bom?: string }): Promis
   // the press a punching row implied before the press was its own step
   // (source "split") is no record of its own — as on the transformers' trace
   const recorded = handover.filter((h) => h.source !== "split");
-  // the papers recorded (the Log), newest first, before the old daily log's rows
-  const papers: LvTraceEvent[] = [...paperRows].reverse().map((r) => {
-    const dateISO = isoOf(r.date as number);
+  // the papers recorded (the Log), newest first, before the old daily log's rows; the lines no paper made (the opening,
+  // what a later stage carries) after them
+  const papers: LvTraceEvent[] = paperRows.map((r) => {
+    const dateISO = r.day === null ? "" : isoOf(r.day);
     return {
-      ts: Date.parse(dateISO) + (r.shift === "Night" ? 12 * 3_600_000 : 0), dateISO, kind: "output" as const, mo: String(r.mo ?? "") || null,
-      stage: String(r.stage ?? ""), part: String(r.part ?? "") || null, qty: Number(r.qty) || 0, by: null,
-      source: [r.shift, r.machine, r.partsNo ? `parts ${r.partsNo}` : ""].filter(Boolean).join(" · "), note: null,
+      ts: dateISO ? Date.parse(dateISO) + (r.shift === "Night" ? 12 * 3_600_000 : 0) : 0, dateISO, kind: "output" as const, mo: r.mo,
+      stage: r.stage, part: r.part || null, qty: r.qty, by: null, source: r.source, note: null,
     };
-  });
+  }).sort((a, b) => b.ts - a.ts);
   const timeline: LvTraceEvent[] = [...papers, ...recorded.map((h): LvTraceEvent => ({
     ts: h.date.getTime(),
     dateISO: toISODate(h.date),

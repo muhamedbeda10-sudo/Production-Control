@@ -120,7 +120,8 @@ export function SectionCard({ icon, title, description, end, children, className
         {/* the title keeps room to read; actions that do not fit beside it
             (a phone) move under it instead of squeezing it to a word a line */}
         <div className="min-w-0 flex-[1_1_12rem]">
-          <h3 className="section-title">{title}</h3>
+          {/* h2: a card is a part of the page under its one h1 (heading order, audit 10-12) */}
+          <h2 className="section-title">{title}</h2>
           {description && <p className="section-desc">{description}</p>}
         </div>
         {end && <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">{end}</div>}

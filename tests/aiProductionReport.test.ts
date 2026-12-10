@@ -56,6 +56,20 @@ describe("get_production_report", () => {
     expect(rows(r.departments)[2]).toEqual(expect.arrayContaining(["Cutting", "21 units + 54 pcs"]));
   });
 
+  it("leaves the attendance out for someone whose Shifts screen is hidden: the departments' output stays", async () => {
+    const seen = await run({ parts: ["dashboard", "departments"] });
+    expect(seen.dashboard.reportDay.workersPresent).toBeDefined();
+    expect(JSON.stringify(seen.departments)).toContain("Laser Cutting");
+    const hiddenCtx = { ...ctx, hidden: new Set(["shifts"]) };
+    const r = JSON.parse((await getProductionReport.run({ parts: ["dashboard", "departments"] }, hiddenCtx)).text);
+    expect(r.dashboard.reportDay).not.toHaveProperty("workersPresent");
+    expect(r.dashboard.reportDay.machinesWorked).toBe(16);
+    const text = JSON.stringify(r.departments);
+    for (const att of ["ATTENDANCE", "Laser Cutting", "Present", "Forklift"]) expect(text).not.toContain(att);
+    expect(rows(r.departments)[2]).toEqual(expect.arrayContaining(["Cutting", "21 units + 54 pcs"]));
+    expect(rows(r.departments).every((row) => row.length <= 13)).toBe(true);
+  });
+
   it("reads the day and shift asked", async () => {
     await run({ date: "2026-12-08", shift: "night" });
     expect(h.report).toHaveBeenCalledWith("2026-12-08", "night");

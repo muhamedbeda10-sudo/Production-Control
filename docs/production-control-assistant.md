@@ -1,7 +1,7 @@
 # Production-control assistant
 
 The assistant supports decisions by reading the app's live data through its read-only tools — and the cutting planner's comparisons and what-ifs, which save nothing — and answering in the chat (feature 12, `docs/features/12-ai-assistant.md`).
-It can review the plan, read output, holds, worklists, shifts, machine stops and material, and explain what it finds.
+It can review the plan, read output, holds, shifts, machine stops and material, and explain what it finds.
 It changes nothing itself. For the cutting planner it can prepare an approval card — build the week plan with a plan and nesting method, or accept a plan whose release check passes in full — and the change runs only when the person taps Approve, as them, under the app's own permissions. Every other change the person makes on the screen it belongs to.
 Recommendations depend on the freshness and completeness of the underlying records.
 
@@ -9,7 +9,7 @@ Recommendations depend on the freshness and completeness of the underlying recor
 
 | When | Example request | Review before acting |
 | --- | --- | --- |
-| Start of shift | «اعملي مراجعة بداية اليوم للخط المختار واقترح أهم 3 أولويات بالأسباب» | Actual output, remaining quantities, holds and the worklists; any missing data |
+| Start of shift | «اعملي مراجعة بداية اليوم للخط المختار واقترح أهم 3 أولويات بالأسباب» | Actual output, remaining quantities and holds; any missing data |
 | On the monthly tracker | «لخص الخطة حسب الفلاتر اللي قدامي، بالإنجاز والمتبقي» | The scope (line, month, filters) and units the answer states |
 | Something looks wrong | «إيه اللي شكله غلط في تسجيلات النهارده؟» | The data guard's findings (`get_data_guard`); correct them on their screens |
 | End of day | «قارن الفعلي بالخطة، ووضح المتبقي وأولويات بكرة ونواقص البيانات» | Matching periods, units and recorded production |
@@ -42,7 +42,7 @@ When two reads disagree, the answer explains the difference in scope or time rat
 
 ## Reference benchmark
 
-`npm run ai:eval` (`vitest.ai-eval.config.ts`, `evals/**/*.eval.ts`) runs two suites on synthetic data, with no database and no API key; CI runs it on every update.
+`npm run ai:eval` (`vitest.ai-eval.config.mts`, `evals/**/*.eval.ts`) runs two suites on synthetic data, with no database and no API key; CI runs it on every update.
 `evals/planning/planning.eval.ts` checks `get_tracker_summary` on 18 reference cases: TR/LV defaults, months and carryover, search, holds, completion, urgency, LV product/family filters, OSP, excluded components and empty results.
 Expected totals are fixed reference values, not calculated by the implementation being tested.
 `evals/agent/agent.eval.ts` scripts the model's calls, so it measures everything around the model: the figures the tools hand it, a remaining quantity, two months read apart, one BOM's MOs kept apart, a missing order answered as missing, two disagreeing reads both kept, and that a person without a screen cannot read its table through SQL — and that no tool can change anything.
@@ -64,6 +64,6 @@ It does not benchmark production database latency, every tool, or unrestricted n
 ## Useful next capabilities
 
 1. **Material and readiness exceptions:** combine missing nesting, holds and aging queues into one reviewed read the person acts on. Reliable material and hold records come first.
-2. **Broader evaluation:** add anonymized, reviewed shop-floor questions about the worklists, shifts, material and holds, with expected figures and clear acceptance criteria.
+2. **Broader evaluation:** add anonymized, reviewed shop-floor questions about the output, shifts, material and holds, with expected figures and clear acceptance criteria.
 
 The assistant cannot replace missing factory measurements or engineering judgement.

@@ -96,6 +96,24 @@ describe("the Dec Rev 2.0 file on the list before D214", () => {
     expect(d.insertAt).toBe(lastNov + 1);
     expect(d.notInFile.length).toBe(inp.plans.TX.filter((r) => r[0] === "Nov-2026").length);
   });
+
+  it("an order in two months: each month's revision changes its own month's row (audit LOG-13)", () => {
+    const MO = "PF01/MO/39835-001";
+    const nov = inp.plans.TX.findIndex((r) => mo(r) === MO && r[0] === "Nov-2026");
+    // the same MO carried into Dec as well (D215), after the list's orders
+    const plan = [...inp.plans.TX, [...inp.plans.TX[nov]].map((c, k) => (k === 0 ? "Dec-2026" : k === 14 ? 2 : c))];
+    const dec = plan.length - 1;
+    // the Dec file (39835-001 is in it): the Dec row changes, the Nov row stays
+    const d = txPlanDiff(readTxPlanSheet(file.grid, file.sheet), plan, inp.calc, inp.pmap);
+    expect(d.otherMonth).toEqual([]);
+    expect(d.changed.filter((c) => c.mo === MO).map((c) => c.at)).toEqual([dec]);
+    // a Nov revision of it: the Nov row changes, the Dec row stays
+    const novFile = file.grid.filter((r, i) => i < 2 || String(r[5]).replace(/ /g, " ").trim() === MO).map((r, i) => (i < 2 ? [...r] : r.map((c, k) => (k === 12 ? Number(inp.plans.TX[nov][14]) + 1 : c))));
+    const n = txPlanDiff(readTxPlanSheet(novFile, "11-2026"), plan, inp.calc, inp.pmap);
+    expect(n.changed.map((c) => [c.mo, c.at, c.set.map((s) => s.field)])).toEqual([[MO, nov, ["Quantity"]]]);
+    const after = applyTxPlanDiff(plan, inp.calc, n);
+    expect([after.plan[nov][14], after.plan[dec][14]]).toEqual([Number(inp.plans.TX[nov][14]) + 1, 2]);
+  });
 });
 
 describe("the orders a plan change moves", () => {

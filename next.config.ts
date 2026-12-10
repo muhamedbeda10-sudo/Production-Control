@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 
+// What every page's Content-Security-Policy carries beside its frame rule (audit SEC-9)
+const CSP_BASE = "object-src 'none'; base-uri 'self'; form-action 'self'";
+
 const nextConfig: NextConfig = {
   // The version this build is, baked into the pages and the server alike: an
   // open page compares its own with what /api/version answers to pick up a
@@ -7,12 +10,12 @@ const nextConfig: NextConfig = {
   // a build argument (the commit, .github/workflows/deploy.yml). Empty in a
   // local build — that one never asks.
   env: {
-    APP_VERSION: process.env.APP_VERSION || process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || "",
+    APP_VERSION: process.env.APP_VERSION || "",
   },
   // What each server function carries. Prisma ships a query engine for every
   // database and runtime (MySQL, SQL Server, SQLite, CockroachDB, edge, wasm)
   // and the file tracer copies all of them into every one of the ~35 page
-  // functions — ~60 MB each, a gigabyte per deployment on Vercel. The app runs
+  // functions — ~60 MB each. The app runs
   // the Node library engine against Postgres: runtime/library.js and the
   // native .so.node are all it loads. The project's docs and reference files
   // ride along only because the uploads routes read from process.cwd().
@@ -30,6 +33,10 @@ const nextConfig: NextConfig = {
       "package-lock.json",
     ],
   },
+  // exceljs is loaded by Node as it is, not bundled (the browser keeps its own build): its unzipper, lifted past
+  // its Zip Slip advisory by package.json "overrides" (audit DEBT-17), names @aws-sdk/client-s3 inside a function
+  // the app never calls, and the bundler fails the build on a module it cannot find. The image ships node_modules.
+  serverExternalPackages: ["exceljs"],
   experimental: {
     serverActions: {
       // note photos go through server actions as multipart FormData — the
@@ -85,7 +92,9 @@ const nextConfig: NextConfig = {
           // HTTPS only, for a year — a browser ignores it over plain http (a local run)
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          // no plugins, no <base> pointing the page's links elsewhere, no form posting off the site (audit SEC-9);
+          // scripts are not limited: Next's own inline scripts would need a nonce on every page
+          { key: "Content-Security-Policy", value: `frame-ancestors 'none'; ${CSP_BASE}` },
           { key: "Referrer-Policy", value: "same-origin" },
           // the microphone is the page's own, for dictating to the assistant
           // (lib/speechInput.ts); the camera and the location stay closed
@@ -97,7 +106,7 @@ const nextConfig: NextConfig = {
         source: "/planning/:path*",
         headers: [
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+          { key: "Content-Security-Policy", value: `frame-ancestors 'self'; ${CSP_BASE}` },
         ],
       },
     ];

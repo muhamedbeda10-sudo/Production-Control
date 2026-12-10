@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { aiSchemaBlocks, aiSchemaIndex, aiSchemaText } from "./aiSchema";
+import { AI_RETIRED_TABLES, aiSchemaBlocks, aiSchemaIndex, aiSchemaText } from "./aiSchema";
 import { AI_PRIVATE_TABLES, AI_TABLE_VIEWS, viewedTableIn } from "./ai";
 import { AI_SCHEMA_TEXT } from "@/lib/server/ai/schemaText.generated";
 
@@ -13,6 +13,14 @@ describe("aiSchemaText", () => {
     expect(t).toContain("// Master order registry");
     for (const p of AI_PRIVATE_TABLES) expect(t).not.toMatch(new RegExp(`model ${p} \\{`));
     expect(t).not.toMatch(/generator client|datasource db/);
+  });
+  it("tells the old app's tables apart: retired, with where the figures live now", () => {
+    const blocks = aiSchemaBlocks(aiSchemaText(schema));
+    const of = (name: string) => blocks.find((b) => b.name === name)!;
+    expect(of("HandoverEntry").summary).toMatch(/^RETIRED \(09 Dec 2026\).*get_production_report/);
+    expect(of("MasterOrder").text).toContain("// Master order registry");
+    expect(of("TrackRowLive").summary).not.toMatch(/RETIRED/);
+    for (const name of Object.keys(AI_RETIRED_TABLES)) expect(of(name)?.summary, name).toMatch(/^RETIRED/);
   });
   it("tells only who an account is", () => {
     const t = aiSchemaText(schema);
@@ -101,7 +109,8 @@ describe("aiSchemaBlocks and aiSchemaIndex", () => {
   it("the app's own schema: every table the assistant may read, far shorter than the whole", () => {
     const text = aiSchemaText(schema);
     const blocks = aiSchemaBlocks(text);
-    expect(blocks.find((x) => x.name === "MasterOrder")?.summary).toMatch(/^Master order registry/);
+    expect(blocks.find((x) => x.name === "MachineDowntime")?.summary).not.toMatch(/^RETIRED/);
+    expect(blocks.find((x) => x.name === "MasterOrder")?.summary).toMatch(/^RETIRED/);
     for (const p of AI_PRIVATE_TABLES) expect(blocks.some((x) => x.name === p)).toBe(false);
     const index = aiSchemaIndex(blocks);
     expect(index.length).toBeLessThan(text.length / 3);
@@ -121,6 +130,23 @@ describe("the read-only login", () => {
     const privateHere = (p: string) =>
       revokes.includes(`"${p}"`) || (sql.includes(`CREATE TABLE public."${p}"`) && !sql.includes(`GRANT SELECT ON TABLE public."${p}" TO ai_reader`));
     for (const p of [...AI_PRIVATE_TABLES, "User"]) expect(privateHere(p), p).toBe(true);
+  });
+  it("reads a table only when a migration grants it by name: no default privilege, and every table granted or private", () => {
+    const migrations = readdirSync("prisma/migrations", { withFileTypes: true })
+      .filter((d) => d.isDirectory()).map((d) => d.name).sort()
+      .map((name) => ({ name, sql: readFileSync(`prisma/migrations/${name}/migration.sql`, "utf8") }));
+    // the default privilege 0_init set is taken back after the last migration that set one
+    const lastGrant = migrations.findLastIndex((m) => /ALTER DEFAULT PRIVILEGES[^;]*GRANT[^;]*TO ai_reader/i.test(m.sql));
+    const lastRevoke = migrations.findLastIndex((m) => /ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE SELECT ON TABLES FROM ai_reader/i.test(m.sql));
+    expect(lastRevoke, "a migration revokes ai_reader's default privilege").toBeGreaterThan(lastGrant);
+    // every table of the schema is either private or granted to ai_reader by name
+    const all = migrations.map((m) => m.sql).join("\n");
+    const priv = new Set<string>([...AI_PRIVATE_TABLES, "User"]);
+    const models = [...schema.matchAll(/^model (\w+) \{/gm)].map((m) => m[1]);
+    // a table read through a view (AI_TABLE_VIEWS) is granted by its view
+    const granted = (t: string) => all.includes(`GRANT SELECT ON TABLE public."${t}" TO ai_reader`) || (AI_TABLE_VIEWS[t] !== undefined && all.includes(`GRANT SELECT ON TABLE "${AI_TABLE_VIEWS[t].view}" TO ai_reader`));
+    const neither = models.filter((t) => !priv.has(t) && !granted(t));
+    expect(neither, "grant it to ai_reader in its migration, or list it in AI_PRIVATE_TABLES").toEqual([]);
   });
   it("a table read through a view: the table revoked, the view made and granted (D224)", () => {
     const sql = readFileSync("prisma/migrations/20261211090000_ai_reader_counted_rows/migration.sql", "utf8");

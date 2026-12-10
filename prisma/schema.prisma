@@ -1217,6 +1217,11 @@ model AiSettings {
   // from that job, or from a page open somewhere when it is not set up.
   tickSecretHash    String    @default("")
   lastTickAt        DateTime?
+  // How long a chat is kept after it was last used, in days: 0 (the default)
+  // keeps every chat until its owner deletes it. Set, the clock deletes the
+  // chats untouched that long — pinned ones kept; what they cost stays in
+  // AiUsage (lib/server/clock.ts).
+  chatKeepDays      Int       @default(0)
   updatedBy         String?
   updatedAt         DateTime  @updatedAt
 }
@@ -2051,6 +2056,9 @@ model ImportFile {
   byId      Int?
   by        String?
   createdAt DateTime @default(now())
+  // a paper of the production report (kind report): the TrackRecording its rows went into, written in the same
+  // transaction; "recorded before" counts it only while a row of that recording is still counted (not voided)
+  recordingId Int?
 
   @@index([kind, sha256])
   @@index([createdAt])

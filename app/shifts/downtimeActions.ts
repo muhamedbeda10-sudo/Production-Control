@@ -11,7 +11,7 @@ import { MAX_STOP_HOURS, isDowntimeCode, stopHours, stopTiming } from "@/lib/dom
 import { downtimeHoursInRange, stopPeriodBounds, type StopPeriod } from "@/lib/domain/downtimePeriods";
 
 export interface DowntimeActionResult { ok: boolean; error?: string; id?: number; hours?: number; isOpen?: boolean }
-const PATHS = ["/shifts", "/", "/worklist/cut", "/worklist/welding", "/worklist/shotblast", "/worklist/painting"];
+const PATHS = ["/shifts", "/"];
 const revalidate = () => { for (const p of PATHS) revalidatePath(p); };
 
 type Target = { fields: { machineId: number } | { machineId: null; customName: string; customDept: string; customCentre: string | null }; label: string; dept: string; by: string | null; active: boolean };

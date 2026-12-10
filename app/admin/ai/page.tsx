@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/server/auth";
+import { getCurrentUser, denyScreen } from "@/lib/server/auth";
 import { getAiSettings, hasApiKey, todayStart } from "@/lib/server/ai/access";
 import { monthStart } from "@/lib/domain/ai";
 import { AiAdmin } from "@/components/AiAdmin";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function AiAdminPage() {
   const me = await getCurrentUser();
   if (!me) redirect("/login");
-  if (!me.isOwner) redirect("/");
+  if (!me.isOwner) denyScreen("/admin/ai");
 
   const now = new Date();
   const from = monthStart(now);
@@ -43,6 +43,7 @@ export default async function AiAdminPage() {
         plantCap: s.monthlyUsd,
         plantDayCap: s.dailyUsd,
         maxCalls: s.maxCalls,
+        chatKeepDays: s.chatKeepDays,
         plantSpent: plant._sum.costUsd ?? 0,
         plantQuestions: plant._count._all,
         plantSpentToday: plantToday._sum.costUsd ?? 0,

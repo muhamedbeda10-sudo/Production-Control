@@ -189,6 +189,7 @@ export function FilterSelect({
   allLabel = "All",
   title,
   onOpen,
+  onActive,
   required = false,
   disabled = false,
 }: {
@@ -196,8 +197,10 @@ export function FilterSelect({
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
-  /** Called as its choices open (HoverSelect): a filter that moves the page gets their pages ready. */
+  /** Called as its choices are opened on purpose (HoverSelect): a filter that moves the page gets the first ones ready. */
   onOpen?: () => void;
+  /** The choice the pointer or keyboard is on (HoverSelect): a filter that moves the page gets that one ready. */
+  onActive?: (value: string | null) => void;
   /** A pick that is never "no filter" (a day, a plan, rows per page): only its options, no "All", never a chip with ✕. */
   required?: boolean;
   disabled?: boolean;
@@ -212,7 +215,7 @@ export function FilterSelect({
   const current = all.find((o) => o.value === value)?.label ?? allLabel;
   return (
     <span className={`filter-chip ${active ? "filter-chip-on" : ""}`} title={title}>
-      <HoverSelect value={value} onChange={onChange} options={all} label={label} display={`${label}: ${current}`} onOpen={onOpen} disabled={disabled} />
+      <HoverSelect value={value} onChange={onChange} options={all} label={label} display={`${label}: ${current}`} onOpen={onOpen} onActive={onActive} disabled={disabled} />
       {active && (
         <button type="button" className="filter-chip-x" onClick={() => onChange(emptyValue)} aria-label={`Clear ${label}`} title={`Clear ${label}`}>
           <X size={13} />
@@ -248,12 +251,15 @@ export function IconToggle({
   pressed,
   onClick,
   count,
+  short,
 }: {
   label: string;
   icon: FilterIcon;
   pressed: boolean;
   onClick: () => void;
   count?: number;
+  /** A word or two shown beside the icon on a touch screen, where the tooltip never shows ("Cut", "Weld"). */
+  short?: string;
 }) {
   return (
     <button
@@ -262,9 +268,11 @@ export function IconToggle({
       aria-pressed={pressed}
       onClick={onClick}
       title={label}
-      aria-label={count === undefined ? label : `${label} (${count})`}
+      // the count after a colon, not in brackets: a name must hold what the button shows (WCAG 2.5.3)
+      aria-label={count === undefined ? label : `${label}: ${count}`}
     >
       <Icon size={15} aria-hidden />
+      {short && <span className="chip-short" aria-hidden>{short}</span>}
       {count !== undefined && <span className="tabnum">{count}</span>}
     </button>
   );
@@ -273,7 +281,7 @@ export function IconToggle({
 /** the ERP's pick in the Plan Tracker's Dept filter, monthly and weekly: the
  *  Close-out log's icon, standing where the Close-out column does. */
 export function CloseoutPick({ pressed, onToggle }: { pressed: boolean; onToggle: () => void }) {
-  return <IconToggle icon={STAGE_ICON.Closeout} pressed={pressed} onClick={onToggle} label={CLOSEOUT_PICK_LABEL} />;
+  return <IconToggle icon={STAGE_ICON.Closeout} pressed={pressed} onClick={onToggle} label={CLOSEOUT_PICK_LABEL} short="Closed" />;
 }
 
 /** On a phone, filters fold behind one "Filters" chip so the search and the

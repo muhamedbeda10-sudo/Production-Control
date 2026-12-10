@@ -85,7 +85,11 @@ export function reportParts(rep: TrackOutput): Record<string, Grid> {
 // ---------- links: the engine's '=HYPERLINK("#gid=…&range=B5:L13","text")' as a link to the tab by name ----------
 
 const GID_TAB: Record<number, string> = { [ENG.DET_GID]: "Details", [ENG.PCS_GID]: "Pieces", [ENG.SRC_GID]: "Sources" };
-const isLink = (v: unknown): v is string => typeof v === "string" && v.startsWith(LINK);
+// Only a link exactly as the engine builds one becomes a formula: '=HYPERLINK("#gid=<n>&range=<A1>[:<A1>]",' then a
+// number, or a text in quotes (its quotes doubled, its line breaks as "&CHAR(10)&"), then ')'. Any other text, a remark
+// typed into a plan that starts the same way included, is written as the text it is (audit SEC-12).
+const LINK_RE = /^=HYPERLINK\("#gid=\d+&range=[A-Z]{1,3}\d+(?::[A-Z]{1,3}\d+)?",(?:"(?:[^"]|"")*"(?:&CHAR\(10\)&"(?:[^"]|"")*")*|-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\)$/;
+export const isLink = (v: unknown): v is string => typeof v === "string" && v.startsWith(LINK) && LINK_RE.test(v);
 /** The text (or number) a link shows. */
 export function linkShown(v: string): XCell {
   const t = /","((?:[^"]|"")*)"\)$/.exec(v);

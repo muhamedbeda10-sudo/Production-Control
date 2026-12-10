@@ -69,6 +69,16 @@ describe("the way to the planner", () => {
     expect(plannerResponseHeaders(new Headers({ location: "http://planner:8765/planning/x" }), "http://planner:8765").get("location")).toBe("/planning/x");
     expect(plannerResponseHeaders(new Headers({ location: "/planning/y" }), "http://planner:8765").get("location")).toBe("/planning/y");
   });
+  it("opens an SVG or XML file of the planner sandboxed; its pages and scripts as they are (SEC-9)", () => {
+    const csp = (type: string) => plannerResponseHeaders(new Headers({ "content-type": type }), "http://planner:8765").get("content-security-policy");
+    expect(csp("image/svg+xml")).toMatch(/sandbox/);
+    expect(csp("application/xhtml+xml")).toMatch(/sandbox/);
+    expect(csp("text/xml; charset=utf-8")).toMatch(/sandbox/);
+    expect(csp("text/html; charset=utf-8")).toBeNull();
+    expect(csp("application/javascript")).toBeNull();
+    expect(csp("application/json")).toBeNull();
+    expect(csp("image/png")).toBeNull();
+  });
 });
 
 describe("trailing slashes", () => {

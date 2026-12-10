@@ -1,7 +1,7 @@
 import "server-only";
 import { PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { formatRows, prepareSql, readerUrl } from "@/lib/domain/ai";
+import { aiRow, formatRows, prepareSql, readerUrl } from "@/lib/domain/ai";
 
 // The assistant's own way into the database: a second client logged in as
 // ai_reader, the read-only login the first migration (0_init) made. Whatever
@@ -35,13 +35,27 @@ const STATEMENT_TIMEOUT = "15s";
 async function readRows(sql: string): Promise<Record<string, unknown>[]> {
   const client = await readerClient();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
+  const rows = await Promise.race([
     client.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT}'`);
-      return tx.$queryRawUnsafe<Record<string, unknown>[]>(sql);
-    }, { timeout: QUERY_TIMEOUT_MS, maxWait: 5_000 }),
-    new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("The query took too long — narrow it down.")), QUERY_TIMEOUT_MS); }),
+      return tx.$queryRawUnsafe<{ ai_row: unknown }[]>(sql);
+    }, { timeout: QUERY_TIMEOUT_MS, maxWait: WAIT_MS }),
+    new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("The query took too long — narrow it down.")), QUERY_TIMEOUT_MS + WAIT_MS); }),
   ]).finally(() => clearTimeout(timer));
+  // each row is its JSON, already cut by the database (prepareSql)
+  return rows.map((r) => aiRow(r.ai_row));
+}
+
+/** How long a query waits for one of the reader's connections (AI_READER_CONNECTIONS) before it is told the reader
+ *  is busy: the others' questions are running. */
+const WAIT_MS = 10_000;
+export const READER_BUSY_TEXT = "The database reader is busy with other questions — try this query again in a moment.";
+
+/** No connection came free in time: Prisma's "could not start the transaction" (P2028) or its pool timeout (P2024). */
+function busy(e: unknown): boolean {
+  const code = (e as { code?: unknown })?.code;
+  const msg = e instanceof Error ? e.message : String(e);
+  return code === "P2024" || code === "P2028" || /Unable to start a transaction in the given time|Timed out fetching a new connection/i.test(msg);
 }
 
 /** Runs the model's query and returns what goes back to it: the rows as
@@ -54,7 +68,7 @@ export async function runAiQuery(sql: string): Promise<{ ok: boolean; text: stri
     const rows = await readRows(prepared.sql);
     return { ok: true, text: formatRows(rows), rows: rows.length };
   } catch (e) {
-    return { ok: false, text: errorText(e), rows: 0 };
+    return { ok: false, text: busy(e) ? READER_BUSY_TEXT : errorText(e), rows: 0 };
   }
 }
 

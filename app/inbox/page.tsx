@@ -27,5 +27,6 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
       tab = tabOfKind(item.kind as InboxKind);
     }
   }
-  return <InboxPage tab={tab} openItem={itemId} />;
+  // the page's name for a screen reader: the inbox shows its tabs, not a title (LIVE-8)
+  return <><h1 className="sr-only">Inbox</h1><InboxPage tab={tab} openItem={itemId} /></>;
 }

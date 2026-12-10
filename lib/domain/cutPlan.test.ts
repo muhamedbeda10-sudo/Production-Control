@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carryPieces, completeUnits, creditedUnits, donePcs, leftoverPieces, dailyLogDelta, lineState, planDayISO, planLines, planMachineCode, sheetLabel } from "./cutPlan";
+import { carryPieces, completeUnits, creditedUnits, donePcs, leftoverPieces, lineState, planDayISO, planLines, planMachineCode, sheetLabel } from "./cutPlan";
 
 describe("plan days", () => {
   const near = new Date(Date.UTC(2026, 11, 3));
@@ -77,13 +77,6 @@ describe("progress", () => {
     ]);
     expect(u.get("MO/1|TN")).toEqual({ model: "M", mo: "MO/1", item: "TN", planned: 10, complete: 7 });
     expect(u.get("MO/1|TC")?.complete).toBe(10);
-  });
-
-  it("adds to the Daily log only what it does not hold yet", () => {
-    expect(dailyLogDelta(7, 3, "TN", "MO/1")).toBe(4);
-    expect(dailyLogDelta(7, 9, "TN", "MO/1")).toBe(0);
-    expect(dailyLogDelta(7, 0, "XX", "MO/1")).toBe(0);
-    expect(dailyLogDelta(7, 0, "TN", "")).toBe(0);
   });
 });
 

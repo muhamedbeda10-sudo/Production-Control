@@ -4,6 +4,7 @@
 // text. The app no longer reads the planning sheet (H5 S1): `inputsFromSheet` is for the tests only, but the MTR sheet
 // reader (mtrSync.ts: cellOf, colLetters) and the Excel writer (xlsxSheet.ts: colLetters) use this file's cell rules.
 import type { Cell, Grid, TrackInputs } from "./engine";
+import { utcMsToSerial } from "@/lib/domain/dates";
 
 /** The key column of each plan tab (engine PLAN[*].key): a plan is read up to it. */
 const PLAN_KEY = { TX: 55, MB: 51, LV: 21 } as const;
@@ -56,7 +57,6 @@ export function cellOf(raw: unknown, shown: unknown): Cell {
 }
 
 const MON: Record<string, number> = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
-const EPOCH = Date.UTC(1899, 11, 30);
 /** A day cell as a serial (Code.gs daySerial_): a number, or text like 'Fri 04-Dec-2026' / '04-12-2026'; '' when unreadable. */
 export function daySerial(v: unknown): number | "" {
   if (typeof v === "number") return Math.floor(v);
@@ -64,7 +64,7 @@ export function daySerial(v: unknown): number | "" {
   if (!m) return "";
   const mo = /\d/.test(m[2]) ? +m[2] - 1 : MON[m[2].toLowerCase()];
   if (mo === undefined) return "";
-  return Math.round((Date.UTC(+m[3], mo, +m[1]) - EPOCH) / 86_400_000);
+  return utcMsToSerial(Date.UTC(+m[3], mo, +m[1]));
 }
 
 /** One tab's rows, each padded to the range's width. */

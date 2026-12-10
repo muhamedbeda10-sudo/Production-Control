@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser, hasPerm, guardTab } from "@/lib/server/auth";
+import { getCurrentUser, hasPerm, guardTab, denyScreen } from "@/lib/server/auth";
 import { getPlant } from "@/lib/server/plant";
 import { PlantManager } from "./PlantManager";
 
@@ -14,6 +14,6 @@ export default async function PlantPage() {
   await guardTab("/admin/plant");
   const me = await getCurrentUser();
   if (!me) redirect("/login");
-  if (!hasPerm(me, "plant.manage")) redirect("/");
+  if (!hasPerm(me, "plant.manage")) denyScreen("/admin/plant");
   return <PlantManager data={await getPlant()} />;
 }

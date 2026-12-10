@@ -1,4 +1,5 @@
 import type { Cell, DashHeatRow, DashLine, TrackOutput } from "./engine";
+import { cellNum as num, cellNumber as share } from "./cells";
 
 // The Dashboard page (Beda 09-12 17:23: its own page, the sheet Dashboard's concept in the app's look, every figure a
 // link): the engine's Dashboard figures by name (out.result.dashboard) read into the page's figures. A plan month picked =
@@ -31,8 +32,6 @@ export interface DashView {
   day: { machines: number; entries: number; issues: number; pcs: Record<string, number>; pcsDay: Record<string, number>; pcsNight: Record<string, number>; weldSteps: number; supplied: number; mtrLines: number; present: number; presentTR: number; presentLV: number; absent: number };
 }
 
-const num = (c: Cell | undefined): number => (typeof c === "number" && Number.isFinite(c) ? c : 0);
-const share = (c: Cell | undefined): number | null => (typeof c === "number" && Number.isFinite(c) ? c : null);
 const str = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c));
 
 /** The plan months the Dashboard can show ('Dec-2026', 'Nov-2026'), newest first. */

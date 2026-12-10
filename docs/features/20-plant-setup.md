@@ -8,7 +8,7 @@ The page is behind its own key, **Plant setup — manage** (`plant.manage`, Admi
 A place is deactivated once its work centres are; it is deleted only while it holds none.
 
 **Work centres** (`WorkCenter`): machines of one department that do the same work, in one place — a code (`CUT-LASER`), a name, the place, the **department** (Fabrication, Welding, Shot blast, Painting) and the **kind of work** that department counts (`PLANT_CENTERS`: Laser / punch, Tube laser, Roll blanking, Fin folding, Bending; Welding; a Line for shot blast and painting), and the lines it works for (Transformers, LV Panels or both).
-The department and kind are the `dept` and `center` every machine already carried: a machine in the centre takes both (`saveWorkCenter` writes them on its machines too), so the shift log's machine stops (`machineWorkCentre`) and the 3D Floor (`zoneOfDept`) count a machine added here like the others — a test holds every kind of work to a centre the stops count.
+The department and kind are the `dept` and `center` every machine already carried: a machine in the centre takes both (`saveWorkCenter` writes them on its machines too), so the shift log's machine stops (`machineWorkCentre`) count a machine added here like the others — a test holds every kind of work to a centre the stops count.
 A centre is deactivated once its machines are; it is deleted only while it holds none.
 
 **Machines** (`Machine`): the plant's asset code (`B4-10`), a name, the work centre, an order, and what a plan needs to put work on it — the **plan code** (the cutting-plan library's id: `BOD1`, `PUN4`, `HEG`; unique), the **thinnest and thickest** it cuts in mm (blank = not limited) and the lines it works for — and a note.

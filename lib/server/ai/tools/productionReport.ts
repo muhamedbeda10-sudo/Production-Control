@@ -24,7 +24,7 @@ export const getProductionReport: ReadTool<ReportInput> = {
   cacheable: true,
   title: "Reading the production report",
   description:
-    "The production report the app computes from the recorded papers (the tracking engine): for one recorded day and shift. dashboard (default) = per line — transformers, LV panels, meter boxes — planned, done and remaining units to date, achievement, MOs open / delayed / not late / finished, and the report day's headline (pieces per stage, workers). delayed = the Delayed MOs list (planned, done, left, due, days late, why late, what is still open, expected delivery, delay reason and action, and the missing papers). machines = the machine logs (per machine: FG / BOM, component, parts, day / night / total pieces). departments = the Daily report's department × component table with target and achieved %, the attendance beside it. Rows are the screen's rows: the first cell is the row's kind (S section, H header, the rest records and totals). With no date: the newest recorded day. These are the numbers the Plan Tracker and Shifts show; use this before query_database for production, output and delays.",
+    "The production report the app computes from the recorded papers (the tracking engine): for one recorded day and shift. dashboard (default) = per line — transformers, LV panels, meter boxes — planned, done and remaining units to date, achievement, MOs open / delayed / not late / finished, and the report day's headline (pieces per stage, workers). delayed = the Delayed MOs list (planned, done, left, due, days late, why late, what is still open, expected delivery, delay reason and action, and the missing papers). machines = the machine logs (per machine: FG / BOM, component, parts, day / night / total pieces). departments = the Daily report's department × component table with target and achieved %, the attendance beside it (and the workers on the dashboard) for someone who sees Shifts. Rows are the screen's rows: the first cell is the row's kind (S section, H header, the rest records and totals). With no date: the newest recorded day. These are the numbers the Plan Tracker and Shifts show; use this before query_database for production, output and delays.",
   schema: {
     type: "object",
     properties: {
@@ -34,10 +34,12 @@ export const getProductionReport: ReadTool<ReportInput> = {
     },
     additionalProperties: false,
   },
-  // the numbers of the Plan Tracker of both lines and of Shifts (the Daily log left the app, D210): open to every chat
+  // the numbers of the Plan Tracker of both lines and of Shifts (the Daily log left the app, D210): open to every chat,
+  // the attendance in it only to whom sees Shifts
   tabs: [],
   status: (i) => `Reading the production report${i.date ? ` of ${i.date}` : ""}`,
-  run: guarded(async (i) => {
+  run: guarded(async (i, ctx) => {
+    const attendance = !ctx.hidden.has("shifts");
     const rep = await reportFor(i.date ?? null, i.shift ?? null);
     if (!rep) return { ok: true, text: "No production is recorded in the app yet." };
     const want = new Set<Part>(i.parts ?? ["dashboard"]);
@@ -49,7 +51,7 @@ export const getProductionReport: ReadTool<ReportInput> = {
       day, shift: rep.shift.id,
       ...(i.date && serialOf(i.date) !== rep.rd ? { note: `${i.date} is not a recorded day: this is the newest recorded day` } : {}),
       recordedDays: rep.days.slice(0, 14).map(isoOf),
-      ...reportParts(out, want),
+      ...reportParts(out, want, { attendance }),
     });
   }, "read the production report"),
 };

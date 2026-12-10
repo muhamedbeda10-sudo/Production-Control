@@ -8,7 +8,7 @@
 //            the step names) — hours a day = Σ units × shifts × (shift + OT) ×
 //            availability
 //   LABOUR   a pool of people (a worker department) — man-hours a day as the
-//            planner set them, else measured from the shift log, else head
+//            planner set them, else measured from the attendance, else head
 //            count × the day shift's hours
 // A step of an item's route loads one machine group (when it has a centre) and
 // one labour pool. Utilisation = load / capacity; the bottleneck is the
@@ -101,7 +101,7 @@ export interface CapLabourIn {
   pool: string;
   /** Set by the planner; null = measured. */
   mhPerDay: number | null;
-  /** The shift log's average man-hours a day over its last recorded days, or null. */
+  /** The attendance's average man-hours a day over its last recorded days (the engine's rows), or null. */
   measured: number | null;
   /** Active workers of the pool. */
   headcount: number;
@@ -550,7 +550,7 @@ export function simulateLoad(model: CapModel, demands: CapDemand[], startISO: st
 
 // ---- orders → demand ----
 
-/** A transformer order's item with what the Daily log holds of it. */
+/** A transformer order's item with what the Plan Tracker shows done of it (the tracking engine). */
 export interface TrItemDone {
   item: string;
   osp: number;
@@ -594,7 +594,7 @@ export function lvItemCode(o: { mbKind: string | null; product: string | null })
 }
 
 /** An open LV order as the planner loads it: what each stage still has to
- *  do of it (the tracker's state off the Daily log), so a box already
+ *  do of it (the Plan Tracker's state, the tracking engine's), so a box already
  *  punched loads only bending and painting. Null when it maps to no item. */
 export function lvOrderDemand(o: {
   mo: string; mbKind: string | null; product: string | null; fgCode: string | null; remaining: number;
@@ -633,7 +633,7 @@ export function setupGaps(model: CapModel): SetupGap[] {
   const pools = new Set(model.items.flatMap((i) => (i.active ? i.steps.filter((s) => s.active).map((s) => s.labourPool) : [])));
   for (const p of pools) {
     const { basis } = labourHoursPerDay(model.labour.find((l) => l.pool === p));
-    if (basis === "none") out.push({ where: poolLabel(p), why: "no man-hours: set them, or record the shift log, or list its workers" });
+    if (basis === "none") out.push({ where: poolLabel(p), why: "no man-hours: set them, or record its attendance, or list its workers" });
   }
   // one line per place and reason
   const seen = new Set<string>();
@@ -642,7 +642,7 @@ export function setupGaps(model: CapModel): SetupGap[] {
 
 /** From this share of its day a resource reads tight (amber). */
 export const LOAD_TIGHT = 0.85;
-/** Days of the shift log a labour pool's measured man-hours average over. */
+/** Recorded attendance days a labour pool's measured man-hours average over. */
 export const MEASURED_DAYS = 20;
 
 /** How a load reads (Beda 4 Dec 2026): over its capacity red, from LOAD_TIGHT amber, else green. */

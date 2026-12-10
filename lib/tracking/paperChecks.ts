@@ -2,8 +2,9 @@
 // in Read papers; a production row whose stage would go past the stage before it, as a warning on that row; and the two
 // lists of what the papers leave open (TX supplied with no painting record, recorded below a later stage) on Delayed MOs.
 // All of it is read from the engine's own Paper gaps result by name (out.result.papers, a whole-day run): no rule of its own here.
-import type { Grid, PaperSlot, StageBelow, TrackOutput } from "./engine";
+import type { Cell, Grid, PaperSlot, StageBelow, TrackOutput } from "./engine";
 import type { LogDraft } from "./intake";
+import { cellText } from "./cells";
 
 const lc = (s: string) => s.trim().toLowerCase();
 
@@ -54,4 +55,13 @@ export function stageWarnings(before: TrackOutput, after: TrackOutput, rows: Log
   const n = (v: number) => v.toLocaleString("en-US");
   return rows.map((r) => (r.date !== date ? [] : grew.filter((b) => rowFits(r, b)).map((b) =>
     `${b.stage} not finished: ${b.stage} has ${n(b.recorded)} ${b.part} on ${b.mo}, ${b.laterStage} would have ${n(Number(b.laterRecorded) || 0)}`)));
+}
+
+const OVER = /not placed: .*(need less|were already finished)|went to another MO: this MO needed less/;
+/** A production row's quantity the plan cannot take (its MO, or the open MOs of its BoM / FG, need less, or are
+ *  finished): the engine's own words from the row's Check cell (logIJ), as a warning for the review; null when it all
+ *  fits. A warning only: the row can still be recorded (the engine keeps the rest "not placed" for review). */
+export function overPlanOf(check: Cell | undefined): string | null {
+  const said = cellText(check).split(" · ").map((t) => t.trim()).filter((t) => OVER.test(t));
+  return said.length ? `more than the plan still needs: ${said.join("; ")}` : null;
 }

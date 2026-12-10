@@ -56,9 +56,11 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg
   function save() {
     setMsg(null);
     startSave(async () => {
+      // each department goes with the figures the form started from: refused if someone recorded it since (no silent overwrite)
+      const was = (dept: string) => { const p = prefill[dept]; return p ? { present: p.present, absent: p.absent, overtime: p.overtime } : null; };
       const res = await saveTypedAtt({
-        rows: toSave.map((r) => ({ date: dayISO, shift, dept: r.dept, present: num(drafts[r.dept].present), absent: num(drafts[r.dept].absent), overtime: num(drafts[r.dept].overtime) })),
-      });
+        rows: toSave.map((r) => ({ date: dayISO, shift, dept: r.dept, present: num(drafts[r.dept].present), absent: num(drafts[r.dept].absent), overtime: num(drafts[r.dept].overtime), was: was(r.dept) })),
+      }).catch(() => ({ ok: false as const, error: "The save did not reach the server: check the connection, then Save again (your figures are still here)." }));
       if (!res.ok) { setMsg({ ok: false, text: res.error }); return; }
       const saved = res.added + res.changed;
       setMsg({ ok: true, text: [saved ? `${saved} department${saved === 1 ? "" : "s"} saved` : "", res.cleared ? `${res.cleared} cleared` : ""].filter(Boolean).join(", ") + " — the report counts it now." });

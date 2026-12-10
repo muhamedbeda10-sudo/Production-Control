@@ -270,23 +270,20 @@ describe("closeoutItemTotals", () => {
 });
 
 describe("closeoutRowBom — the BOM a close-out row is for", () => {
-  it("takes the closing's own BOM first", () => {
-    expect(closeoutRowBom("FB-051-12011E12M12", "12011e16m13", ["99999X"])).toEqual({ boms: ["12011E16M13"], via: "closing" });
-  });
   it("then the SOI's order — not the part's drawing code in the FG-CODE", () => {
-    expect(closeoutRowBom("FB-051-12011E12M12", null, ["12011E16M13"])).toEqual({ boms: ["12011E16M13"], via: "soi" });
+    expect(closeoutRowBom("FB-051-12011E12M12", ["12011E16M13"])).toEqual({ boms: ["12011E16M13"], via: "soi" });
   });
   it("lets the FG-CODE pick between an SOI's BOMs, and lists them when it cannot", () => {
-    expect(closeoutRowBom("FB-022-14003E11M11", null, ["14003E11M11", "14004E11M11"])).toEqual({ boms: ["14003E11M11"], via: "soi" });
-    expect(closeoutRowBom("FB-051-1X", null, ["14003E11M11", "14004E11M11"])).toEqual({ boms: ["14003E11M11", "14004E11M11"], via: "soi" });
+    expect(closeoutRowBom("FB-022-14003E11M11", ["14003E11M11", "14004E11M11"])).toEqual({ boms: ["14003E11M11"], via: "soi" });
+    expect(closeoutRowBom("FB-051-1X", ["14003E11M11", "14004E11M11"])).toEqual({ boms: ["14003E11M11", "14004E11M11"], via: "soi" });
   });
   it("labels several BOMs as one entry, none as empty", () => {
     expect(closeoutRowBomLabel({ boms: ["A1", "B2"], via: "soi" })).toBe("A1 / B2");
     expect(closeoutRowBomLabel({ boms: [], via: null })).toBe("");
   });
   it("falls back to the FG-CODE's suffix, and to nothing", () => {
-    expect(closeoutRowBom("FB-022-14003E11M11", null, [])).toEqual({ boms: ["14003E11M11"], via: "fg" });
-    expect(closeoutRowBom("", null, [])).toEqual({ boms: [], via: null });
+    expect(closeoutRowBom("FB-022-14003E11M11", [])).toEqual({ boms: ["14003E11M11"], via: "fg" });
+    expect(closeoutRowBom("", [])).toEqual({ boms: [], via: null });
   });
 });
 

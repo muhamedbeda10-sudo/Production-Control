@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser, hasPerm, guardTab } from "@/lib/server/auth";
+import { getCurrentUser, hasPerm, guardTab, denyScreen } from "@/lib/server/auth";
 import { getAllWorkers } from "@/lib/server/workers";
 import { getWorkerMachines } from "@/lib/server/plant";
 import { WorkersManager } from "./WorkersManager";
@@ -13,7 +13,7 @@ export default async function WorkersPage() {
   await guardTab("/admin/workers");
   const me = await getCurrentUser();
   if (!me) redirect("/login");
-  if (!hasPerm(me, "workers.manage")) redirect("/");
+  if (!hasPerm(me, "workers.manage")) denyScreen("/admin/workers");
 
   const [workers, hours, onMachines] = await Promise.all([getAllWorkers(), getShiftHours(), getWorkerMachines()]);
 

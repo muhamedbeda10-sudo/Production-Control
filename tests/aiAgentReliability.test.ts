@@ -156,6 +156,29 @@ describe("AI reads", () => {
     const last = result.added.at(-1)!.content as { type: string; text: string }[];
     expect(last.map((b) => b.text)).toEqual(["Ten late so far", expect.stringContaining("did not finish")]);
   });
+  it("charges a stopped answer for what it used so far: the input it reported and the text it wrote", async () => {
+    const controller = new AbortController();
+    h.stream.mockReturnValueOnce({
+      on: (event: string, fn: (e: unknown) => void) => {
+        if (event !== "streamEvent") return;
+        fn({ type: "message_start", message: { model: "claude-opus-5-5", usage: { input_tokens: 100_000, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } });
+        fn({ type: "content_block_delta", delta: { type: "text_delta", text: "x".repeat(3_000) } });
+        controller.abort();
+      },
+      finalMessage: () => Promise.reject(new Error("aborted")),
+    });
+    const result = await run({ signal: controller.signal });
+    expect(result.error).toContain("stopped");
+    expect(result.tokens).toMatchObject({ inputTokens: 100_000, outputTokens: 1_000 });
+    // $4 a million in and $20 a million out
+    expect(result.costUsd).toBeCloseTo(0.4 + 0.02, 6);
+  });
+  it("charges nothing for a call the API refused, and a finished call at the model that served it", async () => {
+    h.stream.mockImplementationOnce(() => { throw Object.assign(new Error("400 bad request"), { status: 400 }); });
+    expect((await run()).costUsd).toBe(0);
+    h.stream.mockReturnValueOnce({ ...done(), finalMessage: async () => ({ content: [{ type: "text", text: "Answer" }], stop_reason: "end_turn", model: "claude-opus-4-8", usage: { input_tokens: 1_000_000, output_tokens: 0 } }) });
+    expect((await run()).costUsd).toBe(5);
+  });
   it("does not start another read after the signal was cancelled", async () => {
     const controller = new AbortController();
     read.mockImplementation(async () => { controller.abort(); return { ok: true, text: "Current" }; });

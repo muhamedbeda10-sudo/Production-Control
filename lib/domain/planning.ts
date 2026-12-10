@@ -137,6 +137,11 @@ export function plannerResponseHeaders(from: Headers, base: string): Headers {
     out.set("location", isPlanningHref(rest) ? rest : PLANNING_PATH + rest);
   }
   out.set("Cache-Control", from.get("cache-control") ?? "no-store");
+  // an SVG or XML file opened on its own runs its scripts with this app's sign-in (the planner serves files
+  // inline by their extension): it opens sandboxed, as the app's own uploads do (audit SEC-9)
+  if (/^(image\/svg\+xml|text\/xml|application\/(?:[\w.+-]+\+)?xml)\b/i.test(out.get("content-type") ?? "")) {
+    out.set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
+  }
   return out;
 }
 
