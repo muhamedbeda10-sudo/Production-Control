@@ -1,14 +1,16 @@
 // The tracking engine: every production-tracking number of the app, computed from the inputs (plans, records, attendance,
 // MTR supply, weekly plans, settings) for one report day and shift. Typed app code (H5); it gives exactly the figures of
 // the sheet engine it replaced (the number lock, lib/tracking/numberLock.test.ts).
-import { N, num0, blank, col, eq, isNum, lc, padRow, str, trimS, ceil, fmtInt, type Cell, type Grid } from "./values";
-import { DWD, eomonth, fmtDM, fmtDMY, monthLabel, monthValue, monthsSort, serialOf, workdayIntl, ymd } from "./dates";
+import { N, num0, blank, col, eq, isNum, lc, padRow, str, ceil, fmtInt, type Cell, type Grid } from "./values";
+import { DWD, fmtDM, fmtDMY, monthLabel, monthValue, monthsSort, serialOf, workdayIntl, ymd } from "./dates";
 import { LINE_ORDER, LVP, MBP, MB_PRESS, PLAN, STAGES, STAGES4, STAGE_ORDER, isWStep, type Line } from "./layout";
 import { LOG_COLS, inputRecords, listsRows } from "./inputs/tables";
 import { balParse, moKey } from "./inputs/text";
 import { mtrSupplyOf } from "./mtr";
 import { bandRows, byName, ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
-import type { OrderStage, Order, TrackInputs, Sums, SetField, PlanOut, CalcNum, PlanLinks, MonthScope, LineFigures, DashBlock, DashRaw, DashMonth, Dash, DayRaw, McRow, WeekMO, WeekMissing } from "./types";
+import type { OrderStage, Order, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, LineFigures, DashBlock, DashRaw, DashMonth, Dash, DayRaw, McRow, WeekMO, WeekMissing } from "./types";
+import { orderFiguresOf } from "./orderFigures";
+import { planCellsOf } from "./planCells";
 import { stageFiguresOf } from "./stageFigures";
 import { logRecordsOf } from "./logRecords";
 import { orderStagesOf } from "./orderStages";
@@ -47,122 +49,8 @@ function computeAll(inp: TrackInputs) {
   const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift } = cutSumsOf({ RD, doneIn, eff, effBP, pBucketList, pBuckets, rdNum, routeOf, tally });
   const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev } = mtrSupplyOf({ I, MS, RD, mtrMap, orders, rdNum });
   const { txDone, minifs, calcByKey, compAch, pcsDone, pcsGot, pendO, placedRow, byZ, dayLoose, rollGrp, combos, openOf, notPlacedWhy, mtrOver } = stageFiguresOf({ PCS_ONLY, RD, allocZ, bpB, bpM, bpS, bpZ, bucketState, calc, cumThrough, cumWin, eff, isOk, legKey, log, logIJ, logX, mtrBefore, mtrPre, mtrPreM, mtrTo, nkMemo, pBucketList, pBuckets, pinBE, pinME, pinZE, rdNum, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
-
-  // ---------- plan done cells + TX status + totals ----------
-  const planOut = {} as Record<Line, PlanOut>;
-  (['TX', 'MB', 'LV'] satisfies Line[]).forEach(function (tab) {
-    const P = PLAN[tab], rows = inp.plans[tab], grid: Grid = [];
-    for (let r = 3; r < P.lastData; r++) grid.push(padRow((rows[r] || []).slice(P.doneFrom, P.doneTo + 1), P.doneTo - P.doneFrom + 1));
-    planOut[tab] = { grid: grid, status: [], tot: null, sum: [] };
-  });
-  naCells.forEach(function (x) { const P = PLAN[x[0].tab], g = planOut[x[0].tab].grid[x[0].rowIdx - 3], ci = x[1] - P.doneFrom; if (g && ci >= 0 && ci < g.length) g[ci] = '-'; });
-  calc.forEach(function (c) {
-    if (!isNum(c.planCol)) return;
-    const P = PLAN[c.order.tab], g = planOut[c.order.tab].grid[c.order.rowIdx - 3], ci = c.planCol - P.doneFrom;
-    if (!g || ci < 0 || ci >= g.length) return;
-    if (g[ci] === '-' || g[ci] === 'OSP') return; // typed "not needed" marker wins
-    const hideAlways = c.order.tab !== 'TX' && eq(c.stage, 'Delivery');
-    g[ci] = (c.pcsToDate === 0 && (hideAlways || blank(c.openingCell))) ? '' : c.pcsToDate;
-  });
-  const txStatus: Record<number, string> = {};
-  (function () {
-    const P = PLAN.TX, rows = inp.plans.TX, g = planOut.TX.grid;
-    for (let r = 3; r < P.lastData; r++) {
-      const row = rows[r] || [], O = col(row, P.qty);
-      let st = '';
-      if (!blank(O)) {
-        const cells = P.statusCells.map(function (ci) { return g[r - 3][ci - P.doneFrom]; });
-        let ge = 0, na = 0, pos = 0;
-        cells.forEach(function (v) {
-          if (isNum(v) && isNum(O) && v >= O) ge++;
-          if (v === '-' || v === 'OSP') na++;
-        });
-        pos = g[r - 3].filter(function (v) { return isNum(v) && v > 0; }).length; // started = anything done at any stage (audit 07-12: an MO with its Core cut showed 'Not Started')
-        st = ge >= cells.length - na ? 'Finished' : (pos === 0 ? 'Not Started' : 'In Progress');
-      }
-      planOut.TX.status.push([st]);
-      txStatus[r] = st;
-    }
-  })();
-  (['MB', 'LV'] satisfies Line[]).forEach(function (tab) {
-    const P = PLAN[tab], rows = inp.plans[tab]; if (P.totRow < 0) return;
-    const tot: number[] = [];
-    for (let ci = P.totFrom; ci <= P.totTo; ci++) {
-      let s = 0;
-      for (let r = 3; r < P.lastData; r++) {
-        const v = ci >= P.doneFrom ? planOut[tab].grid[r - 3][ci - P.doneFrom] : col(rows[r], ci);
-        if (isNum(v)) s += v;
-      }
-      tot.push(s);
-    }
-    planOut[tab].tot = tot;
-  });
-
-  // ---------- orders block (Calc AK:BR) ----------
-  const { fgt, mof } = I;
-  const prior: Cell[][] = [['MO', 'SOI', 'FG Code']]; // header row 2 is inside COUNTIFS($AO$2:AO2,...)
-  orders.forEach(function (o) {
-    const P = PLAN[o.tab], row = o.row;
-    o.soi = col(row, P.soi);
-    const an = str(o.soi), dash = an.indexOf('-'); o.project = dash >= 0 ? an.slice(0, dash) : o.soi;
-    o.mo = trimS(str(col(row, P.mo)).split('\n').join(' / '));
-    o.fgCode = o.fg; o.plannedQty = N(o.qtyRaw);
-    if (blank(o.fgCode)) o.moKey = '';
-    else {
-      const dup = prior.some(function (p) { return eq(p[0], o.mo) && eq(p[1], o.soi) && !blank(p[2]); });
-      o.moKey = (o.mo === '' || o.mo === '-' ? 'No MO' : o.mo) + ' | ' + (blank(o.soi) ? '-' : str(o.soi)) + (dup ? ' · ' + o.key : '');
-    }
-    prior.push([o.mo, o.soi, o.fgCode]);
-    if (o.tab === 'TX') {
-      o.product = blank(col(row, PLAN.TX.kva)) ? '' : str(col(row, PLAN.TX.kva)) + ' kVA · ' + str(col(row, PLAN.TX.rating));
-      o.planMonth = col(row, PLAN.TX.month);
-      if (blank(o.planMonth)) o.dueDate = ''; else if (isNum(o.planMonth)) o.dueDate = eomonth(o.planMonth); else { const mv = monthValue(o.planMonth); o.dueDate = mv === null ? '' : eomonth(mv); }
-      o.planStatus = txStatus[o.rowIdx];
-    } else {
-      const PB = PLAN[o.tab as 'MB' | 'LV'];
-      o.product = col(row, PB.product);
-      o.planMonth = blank(col(row, PB.week)) ? 'Not scheduled' : col(row, PB.week);
-      // the plan month (Beda 07-12 11:04: 'Dec-2026' instead of a WEEK, D118): due = its month end; an old 'WEEK n' = the Lists week end
-      const mvW = isNum(o.planMonth) ? o.planMonth : monthValue(o.planMonth); let wk: Cell | null = null;
-      if (mvW === null) { for (const l of lists) if (eq(l.week, o.planMonth)) { wk = l.weekEnd; break; } }
-      o.dueDate = mvW !== null ? eomonth(mvW) : (wk === null ? '' : wk as number);
-      o.planStatus = '';
-    }
-    // AMo = whole units completed in the report month through the report day, as recorded like today's AX / AY (Sheet 2).
-    // A unit is done when every component is finished (Beda 05-12 17:18): painted; Core Frame at Welding (its shot blast
-    // is not recorded) and Fins at Welding (their last plan stage); Mono Frame / Drain Valve left out. Later stages roll back.
-    function mk(f: SetField) { return o.tab === 'TX' ? txDone(o.key, f) : minifs(o.key, 'Painting', f); }
-    o.doneAtOpening = mk('setsOpening'); o.doneAtDayStart = mk('setsDayStart'); o.done = mk('setsDayEnd'); o.doneThisMonth = mk('setsDayEndUnits') - mk('setsMonthStart'); o.finishedDayShift = mk('setsDayShiftRec') - mk('setsDayStartUnits'); o.finishedNightShift = mk('setsDayEndRec') - mk('setsDayShiftRec'); o.finishedOnDay = o.finishedDayShift + o.finishedNightShift; o.suppliedNoRecord = mk('setsDayEndUnits') - mk('setsDayEndRec'); o.doneBySupplyOnly = Math.max(0, o.done - mk('setsDayEndPreMtr')); o.openingOverSupply = [Math.max(0, o.doneAtOpening - mk('setsMtrOnlyOpening')), Math.max(0, o.doneAtOpening - mk('setsMtrOnlyDayEnd'))]; // AW0 opening, AWs start of the report day, AW its end; AX / AY = finished by record in its day / night shift; AZm = supplied that day with no record (RULE 4). Paper gaps only: AZc = units in Done at the day's end that the papers since tracking do not show (the MTR to date made them complete); AZo = opening units the MTR supply alone does not confirm [before tracking, through the report day]
-    o.area = P.area;
-    if (o.tab === 'TX') { o.deliveredOnDay = minifs(o.key, 'Delivery', 'setsSupplied') - minifs(o.key, 'Delivery', 'setsSuppliedBefore'); o.deliveredToDate = minifs(o.key, 'Delivery', 'setsSupplied'); }
-    else { o.deliveredOnDay = '—'; o.deliveredToDate = '—'; } // no delivery stage for LV/MB (Beda 05-12 13:44)
-    o.rank = o.seq;
-    o.loosePieces = (calcByKey[lc(o.key)] || []).reduce(function (s, c) { return s + c.todayPieces; }, 0);
-    const parts: string[] = []; (calcByKey[lc(o.key)] || []).forEach(function (c) { if (c.todayPieces > 0) parts.push(str(c.part) + ' ' + lc(str(c.stage)) + ' ' + str(c.todayPieces)); });
-    o.looseParts = parts.join('  ·  ');
-  });
-  const orderByAP: Record<string, Order> = {}; orders.forEach(function (o) { if (o.moKey !== '' && !(lc(o.moKey) in orderByAP)) orderByAP[lc(o.moKey)] = o; });
-  orders.forEach(function (o) { o.lineLabel = o.line; });
-  const fgtOut = fgt.map(function (r): [Cell, Cell, string] {
-    const A = r.date, B = r.moKey, C = r.qty, o = blank(B) ? null : orderByAP[lc(str(B))];
-    const F = blank(B) ? '' : (o ? o.lineLabel : ''), G = blank(B) ? '' : (o ? o.fgCode : ''); let H: string;
-    if (blank(A) && blank(B) && blank(C)) H = '';
-    else if (blank(A) || blank(B) || blank(C)) H = '⚠ Missing data';
-    else if (blank(F)) H = '⚠ MO not in plan';
-    else if (N(C) <= 0) H = '⚠ Qty must be > 0';
-    else H = '✓';
-    return [F, G, H];
-  });
-  const mofOut = mof.map(function (r): [Cell, string] {
-    const A = r.date, B = r.moKey, o = blank(B) ? null : orderByAP[lc(str(B))];
-    const G = blank(B) ? '' : (o ? o.lineLabel : ''); let H: string;
-    if (blank(A) && blank(B)) H = '';
-    else if (blank(A) || blank(B)) H = '⚠ Missing data';
-    else if (blank(G)) H = '⚠ MO not in plan';
-    else if (blank(r.delayReason) && blank(r.action) && blank(r.expectedDelivery)) H = '⚠ Nothing to record';
-    else H = '✓';
-    return [G, H];
-  });
+  const { txStatus, planOut } = planCellsOf({ calc, inp, naCells });
+  const { fgt, fgtOut, mof, mofOut } = orderFiguresOf({ I, calcByKey, lists, minifs, orders, txDone, txStatus });
   // ---------- Weekly plan (Beda 07-12 11:22, D122): delay is read from the weekly sheet IN FORCE on the report day only (the
   // newest sheet whose week starts on or before it; WEEK 49 now). An MO is delayed only by that sheet: a balance it carries
   // from an earlier week (late already; due = its last oven day in the earlier sheets), or an oven day of that sheet that
