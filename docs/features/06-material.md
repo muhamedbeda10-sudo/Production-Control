@@ -4,6 +4,8 @@
 **Entries** lists them newest first — when, the MO, its BOM and SOI, the part, the units, then one row a code — what the units took in all and per unit against the BOM's per unit and the % off it — and who closed it on which part MO, the first 150 drawn and the rest on **Show more** (all of them when printed) — searchable and filtered by source, part, period and person.
 **Source** opens on *Closed*; *Typed by hand (before)* shows the entries made before the figures per order, kept as history (removed ones on request), and with **Material — remove an entry** (`material.remove`) a mistaken one is removed there — a closing never is.
 A row's 🧱 opens the order's window.
+**On the engine (10-12):** the orders an entry, the 🧱 window and the Plan Tracker's 🧱 marks read are the Plan Tracker's transformer orders (the tracking engine's TX plan; the order registry is empty since 09-12): their BOM and SOI, the **Plan** each component asks (Required less what is bought in) and the units **Cut** of it to date — the Plan Tracker's Fab column, beside the quantities closed. A figure set on an MO the Plan Tracker does not hold is refused.
+**Both lines:** the LV panels and meter boxes have no material entries (they consume as their BOM says); the page says so.
 **By material** adds the entries shown up code by code against the BOM (`materialTotals`: what the lines with a BOM figure used against it, and the lines off the BOM).
 Export and print follow the filters.
 The old **nesting project tracker** — the planner's Nesting Project Tracker sheet, filed month by month, exactly its columns:

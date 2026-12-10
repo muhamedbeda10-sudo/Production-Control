@@ -11,7 +11,7 @@
 //     or for every order of a BOM, and changed at will. A closed quantity
 //     keeps, apart, the material it was closed with.
 
-import { ITEMS, applicableItems, itemPartCode, ospOf, type Item, type ItemRuleFields } from "./constants";
+import { ITEMS, itemPartCode, type Item } from "./constants";
 import { round3 } from "./material";
 
 
@@ -43,19 +43,13 @@ export interface BomLine { code: string; name: string; uom: string; perUnit: num
 
 export const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
 
-export interface PlanOrderQty extends ItemRuleFields {
-  planQty: number;
-  ospCF?: number | null;
-  ospTC?: number | null;
-  ospTN?: number | null;
-  ospCB?: number | null;
-}
-
-/** What the order must make of the component on the monthly plan: its
- *  quantity less the outsourced pieces — none when it does not need it. */
-export function plannedUnits(o: PlanOrderQty, item: Item): number {
-  if (!applicableItems(o).includes(item)) return 0;
-  return Math.max(0, (o.planQty || 0) - ospOf(o, item));
+/** A Plan Tracker order's component (the tracking engine's, lib/tracking/oldTracker.ts) as the material reads it: what
+ *  the plan asks it to make (Required less what is bought in; none when the order has no such component) and the units
+ *  cut of it to date — the Plan Tracker's Fab figure, the units the material was taken for. */
+export function engineOrderUnits(o: { required: number; items: Partial<Record<Item, { eligible: boolean; osp: number; cut: number }>> }, item: Item): { planned: number; cut: number } {
+  const c = o.items[item];
+  if (!c?.eligible) return { planned: 0, cut: 0 };
+  return { planned: Math.max(0, o.required - c.osp), cut: c.osp > 0 ? 0 : c.cut };
 }
 
 export type ActualMode = "unit" | "total";
