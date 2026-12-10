@@ -13,7 +13,7 @@ const contentOf = (m: { content: unknown }) => (m.content as { content: string }
 describe("folding an old chat's look-ups", () => {
   it("folds big results of all but the last questions to a note", () => {
     const chat = [q("One?"), sys, call("a"), result("a", big), answer, q("Two?"), sys, call("b"), result("b", big), answer, q("Three?"), sys, call("c"), result("c", big), answer];
-    const out = compactHistory(chat);
+    const out = compactHistory(chat, { step: 1 });
     expect(contentOf(out[3])).toMatch(/^\(omitted: /);
     // the last two questions go in full
     expect(out[8]).toBe(chat[8]);
@@ -26,6 +26,14 @@ describe("folding an old chat's look-ups", () => {
     const chat = [q("One?"), sys, call("a"), result("a", "Nothing is late."), answer, q("Two?"), sys, answer, q("Three?"), sys, answer];
     expect(compactHistory(chat)).toEqual(chat);
     expect(compactHistory([q("One?"), sys, call("a"), result("a", big), answer])).toEqual([q("One?"), sys, call("a"), result("a", big), answer]);
+  });
+  it("moves the fold four questions at a time: between two steps the history goes back as it was, the new turn appended", () => {
+    const turn = (n: number) => [q(`Q${n}?`), sys, call(`t${n}`), result(`t${n}`, big), answer];
+    const chatOf = (n: number) => Array.from({ length: n }, (_, i) => turn(i + 1)).flat();
+    const foldedTurns = (n: number) => compactHistory(chatOf(n)).filter((m) => m.role === "user" && contentOf(m)?.startsWith?.("(omitted")).length;
+    expect([3, 5, 6, 7, 8, 9, 10, 13, 14].map(foldedTurns)).toEqual([0, 0, 4, 4, 4, 4, 8, 8, 12]);
+    // from 6 questions to 9 the history sent is the one before with the new turn after it: the cache and the thinking hold
+    for (let n = 6; n < 9; n++) expect(compactHistory(chatOf(n + 1)).slice(0, n * 5)).toEqual(compactHistory(chatOf(n)));
   });
   it("folds a plain result to a note", () => {
     expect(foldedResult("x".repeat(2000))).toMatch(/^\(omitted: 2,000 characters/);

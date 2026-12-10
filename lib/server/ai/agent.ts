@@ -17,10 +17,13 @@ import { meterStream, requestChars, stoppedOnOurSide, type Unfinished } from "./
 // up with its read tools (as many times as it needs, up to a limit), and
 // answers. Its tools read; a proposal only prepares a card that the person
 // approves with a tap (lib/server/ai/actions.ts) — the model itself changes
-// nothing. The conversation is only ever appended to — the system prompt and the person's
-// tools are the same on every request, and every message goes back exactly as
-// the API sent it, thinking blocks included — so the prompt cache keeps
-// hitting and the model keeps its earlier reasoning.
+// nothing. Within a question the conversation is only appended to — the system
+// prompt and the person's tools are the same on every request, and every
+// message goes back exactly as the API sent it, thinking blocks included — so
+// the prompt cache keeps hitting and the model keeps its earlier reasoning.
+// Between questions a long chat's old look-ups are folded (lib/domain/aiHistory.ts):
+// that edits the history, so the cache and the thinking after the edit are
+// lost; the fold moves a few questions at a time to make that rare.
 //
 // What changes with each question — who asks, when, the page they are on —
 // goes in a system message after the question (the operator's channel, separate from anything

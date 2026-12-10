@@ -109,12 +109,13 @@ describe("the AI chat route", () => {
       { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: big }] },
       { role: "assistant", content: [{ type: "text", text: "Ten." }] },
     ];
-    h.find.mockResolvedValue({ id: 4, title: "Chat", model: "claude-opus-5-5", messages: [...turn("One?", "a"), ...turn("Two?", "b"), ...turn("Three?", "c")] });
-    const sent = await events(await ask({ conversationId: 4, question: "Four?" }));
+    h.find.mockResolvedValue({ id: 4, title: "Chat", model: "claude-opus-5-5", messages: ["a", "b", "c", "d", "e", "f"].flatMap((id, i) => turn(`Q${i + 1}?`, id)) });
+    const sent = await events(await ask({ conversationId: 4, question: "Q7?" }));
     const history = h.ask.mock.calls[0][0].history;
-    expect(history[2].content[0].content).toContain("omitted");
-    expect(history[6].content[0].content).toBe(big);
-    expect(history[10].content[0].content).toBe(big);
+    // the fold moves four questions at a time (AI_HISTORY_FOLD.foldStep): of six, the first four are folded
+    for (const k of [0, 3]) expect(history[k * 4 + 2].content[0].content).toContain("omitted");
+    expect(history[4 * 4 + 2].content[0].content).toBe(big);
+    expect(history[5 * 4 + 2].content[0].content).toBe(big);
     expect(sent.at(-1)).toMatchObject({ type: "done", totalMs: 3100 });
     expect(h.usage).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ firstTokenMs: 420, totalMs: 3100 }) }));
     // the person's Stop reaches the model
