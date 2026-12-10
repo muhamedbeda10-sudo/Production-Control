@@ -1,7 +1,7 @@
 // The recording log (H4, Beda 10-12 04:16 + 04:18): every production row that entered the app, with where it came from,
 // who recorded it, the MO the engine placed it on, and its fixes and voids. Pure: the rows in, the view out
 // (lib/server/tracking.ts reads the database; app/log shows it).
-import { ATT_COLS as ATT_COL, LOG_COLS as LOG, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
+import { ATT_COLS as ATT_COL, LOG_COLS as LOG, WEEKLY_COLS as WEEK, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
 import { isoOf } from "./days";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
@@ -12,6 +12,7 @@ const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor
 export function rowSubject(tab: string, cells: readonly Cell[]): string {
   if (tab === "att") return `Attendance ${dayOf(cells[ATT_COL.date])} ${text(cells[ATT_COL.shift])} ${text(cells[ATT_COL.dept])}`.trim();
   if (tab === "log") return text(cells[LOG.mo]) || `Production ${dayOf(cells[LOG.date])} ${text(cells[LOG.stage])}`.trim();
+  if (tab === "weekly") return `Weekly plan ${text(cells[WEEK.week])} ${text(cells[WEEK.mo])}`.trim();
   return tab;
 }
 
