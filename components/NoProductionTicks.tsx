@@ -59,7 +59,7 @@ export function NoProductionTicks({ dayISO, shift, rows, editable }: Props) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => {
+          {rows.map((r, i) => {
             const st = STATE[r.state], mine = editable.includes(r.dept), loading = busy === r.dept;
             const can = mine && busy === null && (r.ticked || r.rows === 0);
             const why = !mine ? "You do not record this department" : r.rows > 0 && !r.ticked ? "Production is recorded on this shift" : undefined;
@@ -69,12 +69,15 @@ export function NoProductionTicks({ dayISO, shift, rows, editable }: Props) {
                 <td className="p-2 text-center">{r.lines.join(" · ")}</td>
                 <td className={`p-2 text-center text-xs ${st.cls}`}>{st.text}{r.rows > 0 ? ` · ${r.rows} row${r.rows === 1 ? "" : "s"}` : ""}</td>
                 <td className="p-2 text-center">
-                  <span className="inline-flex items-center gap-1.5" title={why}>
+                  {/* the label pads the box to a 24 px target; why it is off is read out, not only hovered (WCAG 2.5.8, 4.1.2) */}
+                  <label className="inline-flex items-center gap-1.5 p-1.5" title={why}>
                     <input type="checkbox" className="h-4 w-4" checked={r.ticked} disabled={!can}
                       aria-label={`${r.dept}: no production on the ${shift.toLowerCase()} shift of ${dayISO}`}
+                      aria-describedby={why ? `np-why-${i}` : undefined} aria-busy={loading || undefined}
                       onChange={(e) => tick(r.dept, e.target.checked)} />
                     {loading && <Loader2 size={14} className="animate-spin" aria-hidden />}
-                  </span>
+                    {why && <span id={`np-why-${i}`} className="sr-only">{why}</span>}
+                  </label>
                 </td>
               </tr>
             );
