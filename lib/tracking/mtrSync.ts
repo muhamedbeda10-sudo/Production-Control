@@ -3,12 +3,12 @@
 // planning sheet's reading made it (sheetInputs.ts cellOf). Pure: the rows come in read (lib/server/tracking.ts reads
 // the sheet and writes them); the guards, the row key and what a run would insert, update or find missing are here.
 import type { Cell } from "./engine";
-import { cellOf } from "./sheetInputs";
+import { cellOf, colLetters as col } from "./sheetInputs";
 
 /** The MTR sheet ("Daily MTR Report SF01 To PF01"): row 1 is a title, row 2 the header, the MTRs from row 3. */
 export const MTR_SHEET = { id: "1X1Cj4IuhlEVdzdHcT8M-Aw9D_8mkijqrhwxCYbaUs4c", name: "Daily MTR Report SF01 To PF01", tab: "Daily Report MTRs" } as const;
 /** A:J, the columns the engine's 'mtr' rows hold (K, L: not read). */
-export const MTR_COLS = 10;
+const MTR_COLS = 10;
 export const MTR_RANGE = `'${MTR_SHEET.tab}'!A2:J`;
 
 /** Row 2 of the MTR sheet, A:J. */
@@ -16,24 +16,24 @@ export const MTR_HEADER = ["Date", "Month", "SOI#", "MSN#", "Product Name", "Pro
 /** The columns read by place, whose header must stay exactly as above (trimmed): the engine's A (date), C (SOI), D (MSN),
  *  E (product), G (MTR#), H (qty), J (MO), and F (product code) of the row key. B (month) and I (status) are kept, not
  *  read. */
-export const MTR_USED_COLS = [0, 2, 3, 4, 5, 6, 7, 9] as const;
+const MTR_USED_COLS = [0, 2, 3, 4, 5, 6, 7, 9] as const;
 /** A row's key (Beda 10-12, chosen on the 9,249 rows of that day): MTR#, SOI#, MSN#, Product Name, Product CODE, each
- *  trimmed, then `#n`, the row's place among the rows with the same five (in sheet order; stored: rowNo order). Not the
- *  date nor the quantity: they are what gets corrected, and a corrected row must be updated where it is, not left behind
- *  as 'missing' (kept, so still counted by the engine) beside a new one counted a second time. */
-export const MTR_KEY_COLS = [6, 2, 3, 4, 5] as const;
+ *  trimmed, then `#n`, the row's place among the stored rows with the same five (rowNo order; a new row: after them).
+ *  Not the date nor the quantity: they are what gets corrected, and a corrected row must be updated where it is, not
+ *  left behind as 'missing' (kept, so still counted by the engine) beside a new one counted a second time. */
+const MTR_KEY_COLS = [6, 2, 3, 4, 5] as const;
 
 /** The guards (Beda 10-12): never fewer than this share of the MTR rows stored (a filter or a cut range on the sheet),
  *  never a date column that is mostly text (formatted values: the engine counts a supply only on a date serial), never
  *  more rows than this. */
-export const MIN_PERCENT = 98;
-export const MIN_DATE_SHARE = 0.5;
+const MIN_PERCENT = 98;
+const MIN_DATE_SHARE = 0.5;
 export const MAX_ROWS = 100_000;
 /** At most this many keys listed per kind in a run's log (the counts are whole). */
 export const LIST_MAX = 50;
 
 /** Why a run was refused, as its log says it: `rejected:<reason>`. */
-export type MtrRefusalReason = "header" | "empty" | "too-many" | "below-98pct" | "dates-as-text" | "bad-body" | "too-big" | "no-inputs" | "sheet-moved" | "full";
+type MtrRefusalReason = "header" | "empty" | "too-many" | "below-98pct" | "dates-as-text" | "bad-body" | "too-big" | "no-inputs" | "sheet-moved" | "full";
 
 /** A sync refused: nothing is written; `status` is the HTTP answer, `reason` the run log's, `counts` what was known. */
 export class MtrSyncRefused extends Error {
@@ -46,11 +46,10 @@ export class MtrSyncRefused extends Error {
 /** The rows read: the header row (row 2) and the MTR rows after it, each `MTR_COLS` cells wide, empty rows left out. */
 export interface MtrRead { header: string[]; rows: Cell[][] }
 
-const col = (j: number) => String.fromCharCode(65 + j);
 const isBlankRow = (r: readonly Cell[]) => r.every((c) => c === "");
 /** Column A not a date serial (a date typed as text, e.g. '17-11-2025', or a blank one): kept as it is, and the engine
  *  leaves the row out, as it always did (Beda's decision on these rows pending). */
-export const isTextDate = (r: readonly Cell[]) => typeof r[0] !== "number";
+const isTextDate = (r: readonly Cell[]) => typeof r[0] !== "number";
 
 /** Rows after the header, empty rows left out (they hold no MTR; the planning sheet's reading kept them in place, but a
  *  row's key now places it). */
@@ -112,16 +111,6 @@ export function mtrRefusal(read: MtrRead, stored: number): { reason: MtrRefusalR
 /** The five cells of a row's key, trimmed (a number and the same text are one key; the cells still tell them apart). */
 export const mtrKeyOf = (cells: readonly Cell[]) => MTR_KEY_COLS.map((j) => String(cells[j] ?? "").trim()).join(" | ");
 
-/** Each row's key with its place among the rows of the same five cells: `<key> #n`, n from 1, in the order given. */
-export function mtrKeys(rows: readonly (readonly Cell[])[]): string[] {
-  const seen = new Map<string, number>();
-  return rows.map((r) => {
-    const k = mtrKeyOf(r), n = (seen.get(k) ?? 0) + 1;
-    seen.set(k, n);
-    return `${k} #${n}`;
-  });
-}
-
 const same = (a: readonly Cell[], b: readonly Cell[]) => a.length === b.length && a.every((c, j) => c === b[j]);
 
 /** A run's counts, as its log keeps them. `read` = MTR rows the sheet gave, `stored` = the MTR rows held from it before,
@@ -138,40 +127,59 @@ export interface MtrDetails {
 
 /** What a run does to the stored rows: `update` rows changed in place (rowNo kept), `insert` the new rows in sheet
  *  order (they go after the last stored row), `missing` the stored rows the sheet no longer has (never deleted). */
-export interface MtrPlan {
+interface MtrPlan {
   counts: MtrCounts;
   details: MtrDetails;
   update: { rowNo: number; cells: Cell[] }[];
   insert: Cell[][];
 }
 
-/** The rows read against the stored ones (the MTR rows from the sheet, in rowNo order), row by row by key. */
+/** The rows read against the stored ones (the MTR rows from the sheet, in rowNo order), by key. Within the rows of one
+ *  key (true duplicates, a split quantity, the same MTR line on two days) a row the sheet still has exactly is matched to
+ *  its stored twin first; the rest pair up in order (updated), and what is left over is inserted (read) or missing
+ *  (stored). So a row removed or added among others of its key leaves the others as they are, and the one listed as
+ *  missing is the one the sheet lost. */
 export function mtrPlan(stored: readonly { rowNo: number; cells: Cell[] }[], read: readonly Cell[][]): MtrPlan {
-  const held = stored.filter((r) => !isBlankRow(r.cells));
-  const heldKeys = mtrKeys(held.map((r) => r.cells));
-  const byKey = new Map(heldKeys.map((k, i) => [k, held[i]]));
-  const plan: MtrPlan = { counts: { read: read.length, stored: held.length, added: 0, changed: 0, missing: 0, textDates: read.filter(isTextDate).length }, details: { added: [], changed: [], missing: [] }, update: [], insert: [] };
-  const found = new Set<string>();
-  mtrKeys(read).forEach((k, i) => {
-    const cells = read[i], was = byKey.get(k);
-    found.add(k);
-    if (!was) {
-      plan.insert.push(cells);
-      if (plan.details.added.length < LIST_MAX) plan.details.added.push(k);
-    } else if (!same(was.cells, cells)) {
+  type Held = { rowNo: number; cells: Cell[]; key: string; taken: boolean };
+  const groups = new Map<string, { held: Held[]; read: { at: number; cells: Cell[] }[] }>();
+  const groupOf = (k: string) => groups.get(k) ?? groups.set(k, { held: [], read: [] }).get(k)!;
+  for (const r of stored) {
+    if (isBlankRow(r.cells)) continue;
+    const k = mtrKeyOf(r.cells), g = groupOf(k);
+    g.held.push({ rowNo: r.rowNo, cells: r.cells, key: `${k} #${g.held.length + 1}`, taken: false });
+  }
+  read.forEach((cells, at) => groupOf(mtrKeyOf(cells)).read.push({ at, cells }));
+  const plan: MtrPlan = {
+    counts: { read: read.length, stored: 0, added: 0, changed: 0, missing: 0, textDates: read.filter(isTextDate).length },
+    details: { added: [], changed: [], missing: [] }, update: [], insert: [],
+  };
+  const added: { at: number; cells: Cell[]; key: string }[] = [];
+  for (const [k, g] of groups) {
+    plan.counts.stored += g.held.length;
+    // a row the sheet still has as it is: its stored twin, untouched
+    const left = g.read.filter((r) => {
+      const twin = g.held.find((x) => !x.taken && same(x.cells, r.cells));
+      if (twin) twin.taken = true;
+      return !twin;
+    });
+    const free = g.held.filter((x) => !x.taken);
+    // the rest in order: a stored row for each (updated), then new ones numbered after the stored rows of the key
+    left.slice(0, free.length).forEach(({ cells }, i) => {
+      const was = free[i];
+      was.taken = true;
+      const cols = cells.flatMap((c, j) => (c === was.cells[j] ? [] : [col(j)]));
       plan.update.push({ rowNo: was.rowNo, cells });
-      if (plan.details.changed.length < LIST_MAX) {
-        const cols = cells.flatMap((c, j) => (c === was.cells[j] ? [] : [col(j)]));
-        plan.details.changed.push({ rowNo: was.rowNo, key: k, cols: cols.length ? cols : ["width"] });
-      }
-    }
-  });
-  heldKeys.forEach((k, i) => {
-    if (found.has(k)) return;
-    plan.counts.missing++;
-    if (plan.details.missing.length < LIST_MAX) plan.details.missing.push({ rowNo: held[i].rowNo, key: k });
-  });
-  plan.counts.added = plan.insert.length;
-  plan.counts.changed = plan.update.length;
+      plan.details.changed.push({ rowNo: was.rowNo, key: was.key, cols: cols.length ? cols : ["width"] });
+    });
+    left.slice(free.length).forEach((r, i) => added.push({ ...r, key: `${k} #${g.held.length + i + 1}` }));
+    for (const x of g.held) if (!x.taken) plan.details.missing.push({ rowNo: x.rowNo, key: x.key });
+  }
+  added.sort((a, b) => a.at - b.at);
+  plan.insert = added.map((x) => x.cells);
+  plan.details.added = added.slice(0, LIST_MAX).map((x) => x.key);
+  plan.update.sort((a, b) => a.rowNo - b.rowNo);
+  plan.details.changed = plan.details.changed.sort((a, b) => a.rowNo - b.rowNo).slice(0, LIST_MAX);
+  Object.assign(plan.counts, { added: plan.insert.length, changed: plan.update.length, missing: plan.details.missing.length });
+  plan.details.missing = plan.details.missing.sort((a, b) => a.rowNo - b.rowNo).slice(0, LIST_MAX);
   return plan;
 }

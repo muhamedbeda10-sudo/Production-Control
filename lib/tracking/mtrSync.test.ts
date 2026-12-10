@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Cell } from "./engine";
-import { LIST_MAX, MAX_ROWS, MTR_HEADER, MtrSyncRefused, mtrFromBody, mtrFromSheet, mtrKeys, mtrPlan, mtrRefusal, type MtrRead } from "./mtrSync";
+import { LIST_MAX, MAX_ROWS, MTR_HEADER, MtrSyncRefused, mtrFromBody, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrRead } from "./mtrSync";
 
 // The hourly MTR sync's pure part: the MTR sheet's rows → the engine's 'mtr' rows (the planning sheet's reading), the
 // guards before anything is written, and the row key: what a run inserts, updates in place or finds missing.
@@ -104,14 +104,18 @@ describe("the guards before anything is written", () => {
 });
 
 describe("the row key", () => {
-  it("is MTR#, SOI#, MSN#, product name and code, trimmed, with the row's place among the same five", () => {
-    const a = line(46364), b = line(46365, 8), c = line(46365, 5, " SF01/INT/01690 ");
-    expect(mtrKeys([a, b, line(46364, 5, "SF01/INT/01691"), c])).toEqual([
-      "SF01/INT/01690 | S01408-1 | 12006E18M15 | Tank | FB-022 #1",
-      "SF01/INT/01690 | S01408-1 | 12006E18M15 | Tank | FB-022 #2",
-      "SF01/INT/01691 | S01408-1 | 12006E18M15 | Tank | FB-022 #1",
-      "SF01/INT/01690 | S01408-1 | 12006E18M15 | Tank | FB-022 #3",
-    ]);
+  it("is MTR#, SOI#, MSN#, product name and code, trimmed; date, quantity, status and MO left out", () => {
+    const k = "SF01/INT/01690 | S01408-1 | 12006E18M15 | Tank | FB-022";
+    expect(mtrKeyOf(line(46364))).toBe(k);
+    expect(mtrKeyOf(line(46365, 8, " SF01/INT/01690 "))).toBe(k);
+    expect(mtrKeyOf(line(46364, 5, "SF01/INT/01691"))).not.toBe(k);
+  });
+
+  it("numbers the rows of one key #1, #2, … in rowNo order, a new one after them", () => {
+    const k = "SF01/INT/01690 | S01408-1 | 12006E18M15 | Tank | FB-022";
+    const p = mtrPlan(held([line(46364), line(46365, 8), line(46366, 1)]), [line(46364), line(46365, 8), line(46367, 2), line(46368, 4)]);
+    expect(p.details.changed).toEqual([{ rowNo: 2, key: `${k} #3`, cols: ["A", "H"] }]);
+    expect(p.details.added).toEqual([`${k} #4`]);
   });
 });
 
@@ -175,5 +179,28 @@ describe("what a run does to the stored rows", () => {
 
   it("leaves empty stored rows out of the comparison (not missing)", () => {
     expect(mtrPlan(held([a, Array(10).fill("")]), [a]).counts).toMatchObject({ stored: 1, missing: 0 });
+  });
+
+  // Beda's review 10-12: by place alone, a row gone from among others of its key shifted the rest onto the wrong rows
+  it("lists the very row the sheet lost as missing, the other rows of its key untouched", () => {
+    const d1 = line(46364, 7, "M-1"), d2 = line(46365, 3, "M-1"), d3 = line(46366, 2, "M-1");
+    const p = mtrPlan(held([d1, d2, d3], 10), [d2, d3]);
+    expect(p.update).toEqual([]);
+    expect(p.insert).toEqual([]);
+    expect(p.details.missing).toEqual([{ rowNo: 10, key: "M-1 | S01408-1 | 12006E18M15 | Tank | FB-022 #1" }]);
+  });
+
+  it("takes a row put in among others of its key as one new row, nothing else changed", () => {
+    const d1 = line(46364, 7, "M-1"), d2 = line(46365, 3, "M-1"), mid = line(46364, 5, "M-1");
+    const p = mtrPlan(held([d1, d2]), [d1, mid, d2]);
+    expect(p.counts).toMatchObject({ added: 1, changed: 0, missing: 0 });
+    expect(p.insert).toEqual([mid]);
+  });
+
+  it("a correction among others of its key updates that row, wherever it sits", () => {
+    const d1 = line(46364, 7, "M-1"), d2 = line(46365, 3, "M-1"), d3 = line(46366, 2, "M-1"), d2b = line(46365, 4, "M-1");
+    const p = mtrPlan(held([d1, d2, d3], 10), [d1, d2b, d3]);
+    expect(p.update).toEqual([{ rowNo: 11, cells: d2b }]);
+    expect(p.counts).toMatchObject({ added: 0, changed: 1, missing: 0 });
   });
 });

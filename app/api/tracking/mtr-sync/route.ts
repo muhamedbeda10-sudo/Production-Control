@@ -1,4 +1,3 @@
-import { revalidatePath } from "next/cache";
 import { SheetReadError, serviceAccountEmail } from "@/lib/server/googleSheets";
 import { bearerOk, envSecret } from "@/lib/server/scheduler";
 import { logMtrRun, mtrSyncRuns, readMtrSheet, saveMtrRows, type MtrRunEntry } from "@/lib/server/tracking";
@@ -15,9 +14,6 @@ export const maxDuration = 300;
 
 /** About 1.5 MB today (9,700 rows): room to grow, but not an unbounded body. */
 const MAX_BODY = 20 * 1024 * 1024;
-/** The screens that show the MTR rows' figures (the Dashboard's "Supplied to Area 2", the report's MTR tab, the Plan
- *  Tracker's TX delivery, Home), as the in-app writes of the inputs refresh them. */
-const SCREENS: [string, "layout"?][] = [["/report", "layout"], ["/dashboard"], ["/tracker"], ["/"]];
 
 const answer = (body: object, status = 200) => Response.json(body, { status });
 
@@ -29,22 +25,22 @@ function denied(request: Request): Response | null {
   return null;
 }
 
-/** A run that did not write: its answer, and its log entry. */
-function failed(e: unknown, source: MtrRunEntry["source"], tookMs: number): { status: number; body: Record<string, unknown>; entry: MtrRunEntry } {
+/** A run that did not write: its HTTP status, its log's result and message, and what else the answer says. */
+function failed(e: unknown): { status: number; result: string; message: string; extra?: Record<string, unknown> } {
   if (e instanceof MtrSyncRefused) {
     console.warn(`mtr sync refused (${e.reason}): ${e.message}`);
-    return { status: e.status, body: { error: e.message, ...e.counts }, entry: { source, result: `rejected:${e.reason}`, tookMs, message: e.message, ...e.counts } };
+    return { status: e.status, result: `rejected:${e.reason}`, message: e.message, extra: e.counts };
   }
   if (e instanceof SheetReadError) {
     console.warn(`mtr sync: ${e.message}`);
-    const share = e.status === 403 || e.status === 404, email = share ? serviceAccountEmail() : null;
-    const error = share
-      ? `The app's Google service account cannot read the MTR sheet '${MTR_SHEET.name}' (Google answered ${e.status}): share the sheet with ${email} (Viewer), or send the rows in the body.`
-      : e.message;
-    return { status: e.status === 0 ? 503 : 502, body: { error, ...(share ? { serviceAccount: email } : {}) }, entry: { source, result: "error", tookMs, message: error } };
+    const status = e.status === 0 ? 503 : 502;
+    if (e.status !== 403 && e.status !== 404) return { status, result: "error", message: e.message };
+    const email = serviceAccountEmail();
+    const message = `The app's Google service account cannot read the MTR sheet '${MTR_SHEET.name}' (Google answered ${e.status}): share the sheet with ${email} (Viewer), or send the rows in the body.`;
+    return { status, result: "error", message, extra: { serviceAccount: email } };
   }
   console.error("mtr sync failed", e);
-  return { status: 500, body: { error: "The MTR sync failed (see the server's logs)." }, entry: { source, result: "error", tookMs, message: e instanceof Error ? e.message : String(e) } };
+  return { status: 500, result: "error", message: e instanceof Error ? e.message : String(e) };
 }
 
 export async function POST(request: Request) {
@@ -69,24 +65,17 @@ export async function POST(request: Request) {
     // no body (or {}): the app reads the sheet itself
     if (body === null || (typeof body === "object" && !Array.isArray(body) && Object.keys(body).length === 0)) source = "sheet";
     const read: MtrRead = source === "sheet" ? await readMtrSheet() : mtrFromBody(body);
+    // written: the tracking cache was dropped and is being loaded again (saveMtrRows → inputsChanged → warmTracking)
     const r = await saveMtrRows(read);
-    // the cache was dropped and is being loaded again (saveMtrRows → inputsChanged → warmTracking); the screens' own
-    // caches go as after an in-app write of the inputs
-    if (r.written) {
-      try {
-        for (const [p, type] of SCREENS) revalidatePath(p, type);
-      } catch (e) {
-        console.error("mtr sync: the screens could not be revalidated (the rows are written)", e);
-      }
-    }
-    const { details, written, ...counts } = r;
-    entry = { source, result: written ? "ok" : "unchanged", tookMs: took(), ...counts, details };
+    entry = { source, result: r.written ? "ok" : "unchanged", tookMs: took(), ...r };
     console.log(`mtr sync (${source}): ${entry.result}; ${r.read} rows read, ${r.stored} stored; ${r.added} added, ${r.changed} changed, ${r.missing} missing from the sheet, ${r.textDates} with a text date (${entry.tookMs} ms)`);
-    res = answer({ ok: true, ...entry, written });
+    res = answer({ ok: true, ...entry });
   } catch (e) {
-    const f = failed(e, source, took());
-    entry = f.entry;
-    res = answer({ ok: false, result: entry.result, source, ...f.body, tookMs: entry.tookMs }, f.status);
+    const f = failed(e);
+    entry = { source, result: f.result, tookMs: took(), message: f.message, ...f.extra };
+    // a failure's own message stays in the server's logs; the caller gets a plain one
+    const error = f.status === 500 ? "The MTR sync failed (see the server's logs)." : f.message;
+    res = answer({ ok: false, result: f.result, source, error, ...f.extra, tookMs: entry.tookMs }, f.status);
   }
   await logMtrRun(entry);
   return res;
@@ -97,7 +86,7 @@ export async function GET(request: Request) {
   const no = denied(request);
   if (no) return no;
   try {
-    return answer({ ok: true, runs: await mtrSyncRuns(20) });
+    return answer({ ok: true, runs: await mtrSyncRuns() });
   } catch (e) {
     console.error("mtr sync: the runs could not be read", e);
     return answer({ ok: false, error: "The runs could not be read (see the server's logs)." }, 500);

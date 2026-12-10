@@ -15,7 +15,6 @@ type Where = Record<string, unknown>;
 const h = vi.hoisted(() => ({
   db: { rows: [] as Row[], meta: null as Meta | null, runs: [] as Run[], nextId: 1, logFails: false, allRowsLoads: 0 },
   sheet: { raw: [] as unknown[][], shown: [] as unknown[][], fail: 0 },
-  revalidated: [] as string[],
 }));
 
 /** Prisma's `where` as this code uses it: equal, { not }, { lt }. */
@@ -27,7 +26,6 @@ const matches = (r: Row, where: Where = {}) => Object.entries(where).every(([k, 
 });
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({ revalidatePath: (p: string, type?: string) => { h.revalidated.push(type ? `${p} (${type})` : p); } }));
 vi.mock("@/lib/db", () => {
   const { db } = h;
   const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -123,7 +121,6 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   Object.assign(h.sheet, { fail: 0, raw: [], shown: [] });
-  h.revalidated = [];
   h.db.nextId = 1;
   h.db.runs = [];
   h.db.logFails = false;
@@ -232,11 +229,10 @@ describe("the route", () => {
     expect(h.db.runs).toEqual([]);
   });
 
-  it("takes the rows n8n sends, refreshes the screens and logs the run", async () => {
+  it("takes the rows n8n sends and logs the run", async () => {
     const res = await post({ auth: ok, body: JSON.stringify({ rows: [HEAD, ...TEN, mtr(46365)] }) });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, source: "body", result: "ok", read: 11, stored: 10, added: 1, changed: 0, missing: 0, textDates: 0, written: true, tookMs: expect.any(Number) });
-    expect(h.revalidated).toEqual(["/report (layout)", "/dashboard", "/tracker", "/"]);
     expect(h.db.runs).toEqual([expect.objectContaining({ source: "body", result: "ok", read: 11, stored: 10, added: 1, changed: 0, missing: 0, textDates: 0, message: null, details: { added: ["SF01/INT/46365 | S01408-1 | 12006E18M15 | Tank | FB-022 #1"], changed: [], missing: [] } })]);
   });
 
@@ -244,9 +240,9 @@ describe("the route", () => {
     h.sheet.raw = [HEAD, ...TEN.map((r) => [(r[0] as number) + 0.25, ...r.slice(1)])];
     h.sheet.shown = h.sheet.raw.map((r, i) => (i ? [`${i}-12-2026 06:00`, ...r.slice(1).map(String)] : r));
     expect(await (await post({ auth: ok })).json()).toMatchObject({ ok: true, source: "sheet", result: "ok", read: 10, added: 0, changed: 0, written: true }); // mtrError cleared
-    h.revalidated = [];
+    const loads = h.db.allRowsLoads;
     expect(await (await post({ auth: ok, body: "{}" })).json()).toMatchObject({ result: "unchanged", written: false });
-    expect(h.revalidated).toEqual([]);
+    expect(h.db.allRowsLoads).toBe(loads); // nothing written: the cache kept
     expect(h.db.runs.map((r) => r.result)).toEqual(["ok", "unchanged"]);
   });
 
@@ -323,7 +319,6 @@ describe("after a write, the report is recomputed at once (the Dashboard's 'Supp
 
     // inputsChanged(): the cache dropped and the new rows loaded at once (warmTracking), before any screen asks
     await vi.waitFor(() => expect(h.db.allRowsLoads).toBe(2), { timeout: 30_000 });
-    expect(h.revalidated).toContain("/dashboard");
 
     const after = await reportFor(isoOf(rd));
     expect(after!.importedAt.getTime()).toBe(h.db.meta!.importedAt.getTime());

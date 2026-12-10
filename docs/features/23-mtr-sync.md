@@ -19,10 +19,14 @@ Not taken: `{ ok: false, result, source, error, tookMs, … }` — 401 no or wro
 ## What it writes (`saveMtrRows` in `lib/server/tracking.ts`, the plan in `mtrPlan`, `lib/tracking/mtrSync.ts`)
 Only the `mtr` rows taken from a sheet (origin `sheet`), in one transaction, under the tracking inputs' lock (a paper's Confirm waits for it, and the other way round); no other tab and no app row is touched.
 
-**The row key** (`mtrKeys`): `MTR# | SOI# | MSN# | Product Name | Product CODE` (columns G, C, D, E, F, trimmed) `#n`, n = the row's place among the rows with the same five (sheet order; stored rows: rowNo order).
-Chosen on the 9,249 rows of 10-12: these five leave only 58 groups with more than one row (split quantities, the same MTR line on two days, 9 groups of fully identical rows), which `#n` tells apart, so rows never fold together nor double.
+**The row key** (`mtrKeyOf`): `MTR# | SOI# | MSN# | Product Name | Product CODE` (columns G, C, D, E, F, trimmed).
+Chosen on the 9,249 rows of 10-12: these five leave only 58 groups with more than one row (split quantities, the same MTR line on two days, 9 groups of fully identical rows), so rows never fold together nor double.
 Date and quantity are left out on purpose: they are what gets corrected, and with them in the key a corrected row would stay behind as "missing" (kept, so still counted by the engine) beside a new one counted again.
 A correction of MTR#, SOI, MSN, product or code does show as one row missing and one added (the old one is kept): the run log lists both.
+
+Within the rows of one key (`mtrPlan`): a row the sheet still has exactly is matched to its stored twin first (untouched); the rows left pair up in order (sheet order with rowNo order: updated); what is left over is new (read) or missing (stored).
+So a row removed from among others of its key is the one listed as missing, and a row put in among them is the one inserted, the others untouched.
+In the log a row is named by its key and `#n`, its place among the stored rows of that key (rowNo order; a new one: after them).
 
 - a key that is not stored → **inserted**, after the last MTR row (new rows in sheet order);
 - a stored key whose cells differ → **updated in place** (its rowNo kept, the columns that changed listed);
@@ -34,7 +38,7 @@ A write moves TrackMeta: `importedAt`, `rows`, `importedBy` = `mtr sync <factory
 Both lines' rows are taken, none filtered (the engine reads the MTR rows for the transformers' Delivery; the LV line has nothing in them).
 
 **After a write** the report follows at once: `saveMtrRows` calls `inputsChanged()` (as every in-app write of the inputs: a paper's Confirm, typed attendance, a plan upload), which drops the tracking cache and, in the server, starts `warmTracking()` straight away: the new rows are loaded and the newest day's run made before any screen asks.
-The route then revalidates `/report` (layout), `/dashboard`, `/tracker` and `/`, as the in-app writes' actions do, so the Dashboard's **Supplied to Area 2**, the report's MTR tab and the Plan Tracker's TX delivery show the new rows on their next load (`tests/mtrSync.test.ts`, on the real inputs file).
+So the Dashboard's **Supplied to Area 2**, the report's MTR tab and the Plan Tracker's TX delivery show the new rows on their next load (`tests/mtrSync.test.ts`, on the real inputs file): every one of these screens is rendered per request (`force-dynamic`) from that cache, and the app keeps no other server cache of them (a screen already open in a browser takes them on its next load, or within the router's 60 s).
 
 **Guards** (`mtrRefusal`; refused = nothing written, 422, `rejected:<reason>`):
 - `header`: row 2's header of a column read is not exactly (trimmed) A `Date`, C `SOI#`, D `MSN#`, E `Product Name`, F `Product CODE`, G `MTR#`, H `MTR QTY`, J `MO Number` — the engine reads the columns by place (B `Month` and I `MTR Status` are kept, not read);

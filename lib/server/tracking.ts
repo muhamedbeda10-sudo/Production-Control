@@ -54,9 +54,9 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
 
 /** The MTR sync's result (POST /api/tracking/mtr-sync): the counts (mtrSync.ts MtrCounts), the keys listed, and
  *  whether anything was written. */
-export interface MtrSyncResult extends MtrCounts { written: boolean; details: MtrDetails }
+interface MtrSyncResult extends MtrCounts { written: boolean; details: MtrDetails }
 
-/** The MTR rows read, taken into the 'mtr' rows from the sheet (origin "sheet") by key (mtrSync.ts mtrKeys), in one
+/** The MTR rows read, taken into the 'mtr' rows from the sheet (origin "sheet") by key (mtrSync.ts mtrPlan), in one
  *  transaction under the inputs' lock: a new key is inserted after the last MTR row, a key whose cells differ is updated
  *  in place (its rowNo kept), a stored key the sheet no longer has is kept and counted as missing, never deleted. No
  *  other tab and no app row is touched. Refused (MtrSyncRefused, nothing written) by the guards. Nothing new = nothing
@@ -69,10 +69,10 @@ export async function saveMtrRows(read: MtrRead, now = new Date()): Promise<MtrS
     if (!meta) throw new MtrSyncRefused("The app has no tracking inputs yet: nothing to add the MTR rows to.", 409, "no-inputs");
     const held = await tx.trackRow.findMany({ where: { tab: "mtr", origin: "sheet" }, select: { rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
     const plan = mtrPlan(held as { rowNo: number; cells: Cell[] }[], read.rows);
-    const { read: n, stored, missing, textDates } = plan.counts, seen = { read: n, stored, missing, textDates }; // nothing added or changed
-    const refused = mtrRefusal(read, stored);
+    const seen = { ...plan.counts, added: undefined, changed: undefined }; // a refused run: nothing added or changed
+    const refused = mtrRefusal(read, seen.stored);
     if (refused) {
-      const left = refused.reason === "below-98pct" && missing ? ` (${missing} of the stored rows are missing from the sheet)` : "";
+      const left = refused.reason === "below-98pct" && seen.missing ? ` (${seen.missing} of the stored rows are missing from the sheet)` : "";
       throw new MtrSyncRefused(refused.message + left, 422, refused.reason, seen);
     }
     const result = { ...plan.counts, details: plan.details, written: false };
@@ -122,13 +122,13 @@ export async function mtrSyncRuns(take = 20) {
 export async function readMtrSheet(): Promise<MtrRead> {
   const token = await accessToken();
   const sheet = process.env.MTR_SHEET_ID || MTR_SHEET.id, what = `the MTR sheet ('${MTR_SHEET.name}')`;
-  const [[raw], [shown]] = await Promise.all([
+  const [[raw = []], [shown = []]] = await Promise.all([
     batchValues(sheet, token, [MTR_RANGE], "UNFORMATTED_VALUE", what),
     batchValues(sheet, token, [MTR_RANGE], "FORMATTED_VALUE", what),
   ]);
   // two reads: a row added or removed between them would pair a row's values with another's formats
-  if ((raw ?? []).length !== (shown ?? []).length) throw new MtrSyncRefused("The MTR sheet changed while it was read: try again.", 503, "sheet-moved");
-  return mtrFromSheet(raw ?? [], shown ?? []);
+  if (raw.length !== shown.length) throw new MtrSyncRefused("The MTR sheet changed while it was read: try again.", 503, "sheet-moved");
+  return mtrFromSheet(raw, shown);
 }
 
 /** Rows recorded in the app (a paper the AI read, checked and confirmed): added after the last row of their tab, in
