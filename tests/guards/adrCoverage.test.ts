@@ -36,6 +36,11 @@ describe("ADR coverage (docs/testing.md)", () => {
       "Give the new ADR the next free number (docs/adr/README.md).");
   });
 
+  // pytest collects only `def test_*` (or a `Test*` class): a check left in `main()` never runs in check:premerge (#350)
+  it("every planner test file has a test pytest collects", () => {
+    expect(PY_TESTS.filter((f) => !/^\s*(?:async\s+)?def test_\w*\(|^class Test\w*/m.test(raw(f)))).toEqual([]);
+  });
+
   it("reads ADR numbers from test names (sanity)", () => {
     expect([...adrsNamed("ADR 9991 + 9992 (D131) and ADRs 9993, 9994")]).toEqual(["9991", "9992", "9993", "9994"]);
     expect(titles('it("ADR 9995: a rule", () => {}); // ADR 9996\ndescribe.skip(`ADR 9997 x`, f)')).toBe("ADR 9995: a rule\nADR 9997 x");

@@ -116,6 +116,12 @@ def test_week_overflow_listed_backlog_first():
     week_and_backlog_order()
 
 
+def test_backlog_in_merge():
+    """D076: backlog_in.csv merged into the open demand (the workbook wins, TN + TC kept a pair, conflicts listed), pieces
+    cut ahead filtered out."""
+    backlog_files()
+
+
 def week_and_backlog_order():
     """D075 (ADR 0012): week_end -> week_capacity + overflow list (nothing silently spread); backlog / balance (class 0)
     first, even with a later due date than the week's own demand; due dates order, never place."""
