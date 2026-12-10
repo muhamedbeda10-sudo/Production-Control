@@ -111,7 +111,7 @@ async function openOrderDemands(input: SimInput): Promise<{ demands: CapDemand[]
     for (const r of inOrder((t?.lv ?? []).filter((r) => r.status === "open" && !r.hold.onHold && r.remaining > 0 && pass(r)))) {
       const d = lvOrderDemand(lvCapacityOrder(r));
       if (d) lv.demands.push(d);
-      else lv.skipped.push(`${r.mo} (${r.product ?? "no product"})`);
+      else lv.skipped.push(`${r.mo} (${r.family === "MB" ? `meter box, "${r.product ?? ""}" names neither DMB nor SMB` : r.product ?? "no product"})`);
     }
   }
   const demands = [...tr, ...lv.demands];

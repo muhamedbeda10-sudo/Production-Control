@@ -351,7 +351,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
             // the name starts with what the pill shows (WCAG 2.5.3)
             aria-label={`${r.mbKind ? `${MB_KIND_TAG[r.mbKind]} ` : ""}×${r.parts.length}: ${partsOpen ? "hide" : "show"} the parts of ${r.mo}`}
             className="pill pill-muted cursor-pointer"
-            title={`${r.mbKind ? MB_KIND_LABEL[r.mbKind] : "Made part by part"} — made part by part. ${partsOpen ? "Hide" : "Show"} its ${r.parts.length} parts`}
+            title={`${r.mbKind ? MB_KIND_LABEL[r.mbKind] : r.family === "MB" ? "Meter box of no kind: its product names neither DMB nor SMB" : "Made part by part"} — made part by part. ${partsOpen ? "Hide" : "Show"} its ${r.parts.length} parts`}
           >
             <ChevronRight size={10} className={`shrink-0 transition-transform duration-150 ${partsOpen ? "rotate-90" : ""}`} aria-hidden />
             {r.mbKind ? MB_KIND_TAG[r.mbKind] : ""} ×{r.parts.length}

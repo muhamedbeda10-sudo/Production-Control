@@ -37,6 +37,17 @@ describe("old Plan Tracker rows from the engine", () => {
     expect(rows.filter((x) => x.family === "").length).toBeGreaterThan(0);
   });
 
+  it("a meter box whose product names neither DMB nor SMB keeps three hinge covers a box (#273)", () => {
+    const rename = (l: (typeof out.result.plans.MB)[number]) => (l.mo === "SF01/MO/16637" ? { ...l, product: "Meter box GI" } : l);
+    const renamed = { ...out, result: { ...out.result, plans: { ...out.result.plans, MB: out.result.plans.MB.map(rename) } } };
+    const was = lvTrackerRows(out).find((x) => x.mo === "SF01/MO/16637")!;
+    const mb = lvTrackerRows(renamed).find((x) => x.mo === "SF01/MO/16637")!;
+    expect(mb.mbKind).toBeNull();
+    expect(mb.parts!.find((p) => p.part === "HNG")!.state.required).toBe(6000);
+    expect(mb.state).toEqual(was.state); // the box's stages as before: no part counted short
+    expect(mb.complete).toBe(647);
+  });
+
   it("each run's rows come from its own plan extent, not the engine's shared PLAN (audit LOG-11)", () => {
     const own = ENG.computeAll({ ...inp, rd, shift: "Shift: Day + Night" });
     const tr = trTrackerRows(own).length, lv = lvTrackerRows(own).length;

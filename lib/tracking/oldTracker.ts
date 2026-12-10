@@ -130,7 +130,8 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
       if (!part) return [];
       let last = required; // a stage marked '-' stands where the one before it does (punching: the order)
       const done = stages.map((c) => (last = c.mark === "none" ? last : c.done));
-      const per = kind ? partPerBox(part) : 1, has = (st: PlanStage) => stages.some((c) => c.stage === st);
+      // pieces a box by the plan it is on and the part, as the engine counts the papers (MB_CUT_PCS), not by the product's name (#273)
+      const per = family === "MB" ? partPerBox(part) : 1, has = (st: PlanStage) => stages.some((c) => c.stage === st);
       const pcs = (st: PlanStage) => { const k = stages.findIndex((c) => c.stage === st); return k < 0 ? 0 : done[k] * per; };
       const rest = { bend: pcs(has("Bending") ? "Bending" : "Pressing"), ...(has("Welding") ? { weld: pcs("Welding") } : {}), paint: pcs("Painting"), delivered: pcs("Delivery") };
       const state: LvState = has("Pressing")
@@ -144,7 +145,7 @@ export function lvTrackerRows(out: TrackOutput): LvTrackerRow[] {
     return {
       mo: str(line.mo), bom: str(line.design) || str(line.fg), soi: orNull(line.soi), urgent: false, customer: null, product,
       family: family === "MB" ? "MB" : "", fgCode: orNull(line.fg), secItem: orNull(line.secItem), colorRal: null, ospEncloser: 0,
-      remarks: null, materialsRemarks: null, state, ...(avg ? { avg } : {}), mbKind: kind, mbKindSet: null, parts: kind ? partStates : null, complete,
+      remarks: null, materialsRemarks: null, state, ...(avg ? { avg } : {}), mbKind: kind, mbKindSet: null, parts: kind || family === "MB" ? partStates : null, complete,
       remaining: typeof line.remaining === "number" ? line.remaining : Math.max(0, required - complete),
       achievement: typeof line.achievement === "number" ? line.achievement : required > 0 ? complete / required : null,
       status: required > 0 && complete >= required ? "closed" : "open", hold: NO_HOLD, priority: false,
