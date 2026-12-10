@@ -15,7 +15,6 @@ vi.mock("@/app/prefs/actions", () => ({ saveUserPref: vi.fn() }));
 vi.mock("@/components/FilterControls", async (original) => ({
   ...await original<typeof import("@/components/FilterControls")>(),
   useSavedFilter: (key: string) => [filters[key] ?? "", vi.fn()],
-  useFiltersReady: () => true,
 }));
 vi.mock("@/components/ProgressRing", () => ({ RING_GRID: "", RingCard: () => null }));
 

@@ -115,7 +115,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div className="grid gap-2 grid-cols-2 sm:grid-cols-4 lg:grid-cols-7">
           <Tile href={`/shifts?${new URLSearchParams({ day, view: "downtime" })}`} label="Machines / stations" value={fmt(v.day.machines)} sub={`${v.day.entries} log entries${v.day.issues ? ` · ${v.day.issues} with issues` : ""}`} />
           {DAY_STEPS.map(([s, done]) => (
-            <Tile key={s} href={`${dayLog}&${new URLSearchParams({ stage: s })}`} label={`Pieces ${done}`} value={fmt(v.day.pcs[s] ?? 0)}
+            <Tile key={s} href={dayLog} label={`Pieces ${done}`} value={fmt(v.day.pcs[s] ?? 0)}
               sub={`Day ${fmt(v.day.pcsDay[s])} · Night ${fmt(v.day.pcsNight[s])}`} />
           ))}
           <Tile href={tracker("TX", "all")} label="Supplied to Area 2" value={fmt(v.day.supplied)} sub={`${v.day.mtrLines} MTR lines`} />
@@ -177,7 +177,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             { n: l.done, name: "Done", color: LINE_COLOR[l.key] }, { n: l.remaining, name: "Remaining", color: "var(--border-strong)" }] }))} />
         </Section>
         <Section title="Pieces per stage" sub={`${dayName} · Day vs Night`}>
-          <Bars rows={DAY_STEPS.map(([s]) => ({ label: s, href: `${dayLog}&${new URLSearchParams({ stage: s })}`, parts: [
+          <Bars rows={DAY_STEPS.map(([s]) => ({ label: s, href: dayLog, parts: [
             { n: v.day.pcsDay[s], name: "Day", color: "var(--viz-5)" }, { n: v.day.pcsNight[s], name: "Night", color: "var(--viz-4)" }] }))} />
         </Section>
       </div>

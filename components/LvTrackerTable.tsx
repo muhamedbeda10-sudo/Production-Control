@@ -4,7 +4,6 @@ import { groupAchievement } from "@/lib/domain/achievement";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { MonthPill, planMonthOf } from "@/components/MonthPill";
 import { LinePicker } from "@/components/LinePicker";
-import { TableSkeleton } from "@/components/TableSkeleton";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
@@ -12,7 +11,7 @@ import Link from "next/link";
 import { ChevronRight, CornerDownRight, PencilRuler, History, Search, EyeOff } from "lucide-react";
 import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
 import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter, useFiltersReady } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { useClosedRows } from "@/components/useSetParam";
 import { Num, Soi } from "@/components/ui";
@@ -126,7 +125,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
 }) {
   // the row's right-click menu — drawing & nesting, trace, history; the next action is one more entry
   const rowMenu = useContextMenu<MenuTarget>();
-  const filtersReady = useFiltersReady("lvtracker");
   const [q, setQ] = useSavedFilter("lvtracker.q");
   const [product, setProduct] = useSavedFilter("lvtracker.product");
   const [status, setStatus] = useSavedFilter("lvtracker.status");
@@ -212,7 +210,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
   );
   // the drawing & nesting filter: the orders whose BOM is at the picked mark
   const [prepSaved, setPrepFilter] = useSavedFilter("lvtracker.prep");
-  // a link that names filters (the Dashboard's) opens the sheet on exactly those
   const prepFilter: BomPrepFilter = isBomPrepFilter(prepSaved) ? prepSaved : "";
   const prepCounts = useMemo(() => {
     const n: Record<BomPrepState, number> = { none: 0, drawing: 0, nesting: 0 };
@@ -502,9 +499,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
       </Fragment>
     );
   }
-
-  // the kept filters reach the address before the sheet is drawn: drawn once, with them (PERF-1)
-  if (!filtersReady) return <TableSkeleton rows={10} cols={10} />;
 
   return (
     // On desktop the page fills the viewport below the nav so the cards and

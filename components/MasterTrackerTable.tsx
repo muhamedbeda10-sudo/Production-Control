@@ -14,12 +14,11 @@ import { MARK_WORDS, MaterialBrick, MoMaterialButton } from "@/components/MoMate
 import { ENTRY_MATERIAL_STATES, combineMaterialStates, type EntryMaterialState } from "@/lib/domain/moMaterial";
 import { hasMaterialPart } from "@/lib/domain/moMaterial";
 import { LinePicker } from "@/components/LinePicker";
-import { TableSkeleton } from "@/components/TableSkeleton";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { MtrNote, UnplacedShotNote } from "@/components/MtrNote";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { PrintScope } from "@/components/PrintHeader";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter, useFiltersReady } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, STAGE_SHORT, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, stageValue, trackerStagesFor, deptLabel, type Item, type TrackerStage } from "@/lib/domain/constants";
@@ -216,7 +215,6 @@ export function MasterTrackerTable({
   })();
   const REQ_STICK = idLayout.req;
   // filters survive navigating away and back (sessionStorage per tab)
-  const filtersReady = useFiltersReady("tracker");
   const [q, setQ] = useSavedFilter("tracker.q");
   // lifecycle: open orders unless the planner asks for more ("" = open, as on
   // the panels). Closed ones only come from the server when asked for: they
@@ -310,7 +308,6 @@ export function MasterTrackerTable({
   );
   // the drawing & nesting filter: the orders whose BOM is at the picked mark
   const [prepSaved, setPrepFilter] = useSavedFilter("tracker.prep");
-  // a link that names filters (the Dashboard's) opens the sheet on exactly those
   const prepFilter: BomPrepFilter = isBomPrepFilter(prepSaved) ? prepSaved : "";
   const prepCounts = useMemo(() => {
     const n: Record<BomPrepState, number> = { none: 0, drawing: 0, nesting: 0 };
@@ -410,9 +407,6 @@ export function MasterTrackerTable({
   // it only fits A4 landscape at the tighter `print-tight` step. A dept-scoped
   // view has far fewer columns and keeps the roomier size.
   const stageCols = ITEMS.reduce((n, it) => n + stagesOf(it).length + closeoutCols, 0);
-
-  // the kept filters reach the address before the sheet is drawn: drawn once, with them (PERF-1)
-  if (!filtersReady) return <TableSkeleton rows={10} cols={12} />;
 
   return (
     // On desktop the page fills the viewport below the nav so the cards +

@@ -11,6 +11,7 @@ import { IconTag } from "@/components/Badge";
 import { LINE_ICON } from "@/components/icons";
 import { LinePicker } from "@/components/LinePicker";
 import { useAddressFilter } from "@/components/useAddressFilter";
+import { useHrefWith } from "@/components/useSetParam";
 import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { SHIFT_NAMES, TYPED_NOTE, type IntakeVocab } from "@/lib/tracking/intake";
@@ -76,6 +77,7 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
   canFix: boolean;
 }) {
   const { go, ready, restOn } = useAddressFilter();
+  const hrefWith = useHrefWith();
   const [kind, setKind] = useState<Kind>(initialKind);
   // the filters are in the address (lib/domain/filterAddress.ts): a link opens the Log on a stage, Back undoes a pick
   const [lineRaw, setLine] = useSavedFilter("log.line");
@@ -124,7 +126,8 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
     return [...by.values()].map((r) => ({ ...r, all: live[r.id] ?? r.live })).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
   }, [entries, att, files, live]);
 
-  const dayHref = (d: string) => `/log?day=${d}`;
+  // another day keeps the filters picked (they are in the address)
+  const dayHref = (d: string) => hrefWith({ day: d });
   const head = (
     <>
       <FilterSelect label="Day" value={day} required options={days.map((d) => ({ value: d, label: formatDate(d) }))}

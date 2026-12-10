@@ -50,10 +50,13 @@ async function barToolsFor(user: User | null, line: ProductLine) {
   );
 }
 
-// The tab reopens where it was left — the line and the plan's view with it
+// The tab reopens where it was left — the line and its filters with it
 // (components/RememberLastVisit.tsx). What only a link names is not kept: the
 // monthly sheet is the default view, and a plan number means nothing on it.
-const SHEET_FORGETS = ["status", "view", "plan"];
+// The weekly view keeps a memory of its own (WEEKLY_MEMORY), reopened by the
+// Monthly ↔ Weekly switch, so neither view's filters land on the other.
+const SHEET_FORGETS = ["view", "plan"];
+const WEEKLY_MEMORY = "tracker:weekly";
 /** The Weekly view when the tracking data holds no week. */
 const NO_WEEK: WeeklyPlanTracker = { planNo: null, planNos: [], currentPlanNo: null, days: [], req: 0, covered: 0 };
 
@@ -90,7 +93,7 @@ export default async function TrackerPage({
     // (audit UI-1), and it says plainly why it is empty.
     return (
       <>
-        <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />
+        <RememberLastVisit storageKey={WEEKLY_MEMORY} view="weekly" forget={["plan"]} />
         <PrintHeader title={`Plan Tracker — ${LINE_LABEL[line]}, Weekly`} />
         {/* the switches in the top bar, where the other Plan Tracker views have them */}
         <PageHead title="Plan Tracker" sub="Weekly plan, day by day">
@@ -145,7 +148,7 @@ export default async function TrackerPage({
     return (
       <>
         {/* this week's plan is the default: kept as "this week", so the next plan opens by itself when its week begins */}
-        <RememberLastVisit storageKey="tracker:last" keepLine forget={data.planNo === data.currentPlanNo ? ["status", "plan"] : ["status"]} />
+        <RememberLastVisit storageKey={WEEKLY_MEMORY} view="weekly" forget={data.planNo === data.currentPlanNo ? ["plan"] : []} />
         <PrintHeader title="Plan Tracker — Weekly" />
         <PageHead title="Plan Tracker" sub={`Weekly plan${data.planNo === null ? "" : ` ${data.planNo}`}, day by day`} />
         <WeeklyPlanTrackerTable

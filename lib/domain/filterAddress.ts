@@ -1,7 +1,8 @@
 // A screen's filters live in its address (UI2-4, #285): a link or a bookmark
 // opens the same rows, Back undoes a filter, and a Dashboard figure opens its
-// screen already filtered. The browser keeps the last ones too (per tab, per
-// line), so a screen left and opened again from the menu reopens on them.
+// screen already filtered. A screen left and opened again from the menu
+// reopens on them through its RememberLastVisit (per line, per view), the one
+// place that keeps a tab where it was left.
 //
 // A filter is named by a saved key, `<group>.<name>` ("tracker.month"); the
 // group is the screen's set of filters and names the address parameter of
@@ -29,12 +30,6 @@ export function filterParam(key: string): { group: string; param: string } | nul
   const group = key.slice(0, dot);
   const param = FILTER_PARAMS[group]?.[key.slice(dot + 1)];
   return param ? { group, param } : null;
-}
-
-/** Whether the address names any filter of `group`. */
-export function groupInAddress(group: string, search: URLSearchParams): boolean {
-  const params = FILTER_PARAMS[group];
-  return !!params && Object.values(params).some((p) => search.has(p));
 }
 
 /** A filter's value from the address: what it names, else the start value. */

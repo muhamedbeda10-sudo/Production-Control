@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { PLAN_VIEW_ICON } from "@/components/icons";
 import { FilterSelect } from "@/components/FilterControls";
 import { useAddressFilter } from "@/components/useAddressFilter";
+import { LINE_PARAM } from "@/lib/domain/lines";
 
 /** Monthly ↔ Weekly switch, living in the filter bar — of the Plan Tracker by default:
  *  Monthly = the order registry (one row per MO, capped at the order qty);
@@ -15,13 +16,13 @@ export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "month
   const sp = useSearchParams();
   const { rest } = useAddressFilter();
 
+  // only the line rides along: each view has filters of its own, and its RememberLastVisit
+  // reopens them as they were left (lib/domain/filterAddress.ts)
   const hrefOf = (v: "monthly" | "weekly") => {
-    const next = new URLSearchParams(sp.toString());
+    const next = new URLSearchParams();
+    const line = sp.get(LINE_PARAM);
+    if (line) next.set(LINE_PARAM, line);
     if (v === "weekly") next.set("view", "weekly");
-    else {
-      next.delete("view");
-      next.delete("plan"); // the plan picker is meaningless on the monthly view
-    }
     const qs = next.toString();
     return qs ? `${basePath}?${qs}` : basePath;
   };

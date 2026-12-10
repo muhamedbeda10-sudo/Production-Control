@@ -43,13 +43,15 @@ export function RememberLastVisit({ storageKey: rawKey, forget = [], view, carry
   const params = useSearchParams();
   // the view switch moves between views of ONE route, so this component is
   // not mounted again — a change of view is noticed here instead
-  const seen = useRef<{ view: string | undefined } | null>(null);
+  // — and so does the line switch between two lines drawn by one table (LV ↔ MB): a line's memory
+  // changing is an arrival on that line
+  const seen = useRef<{ view: string | undefined; storageKey: string } | null>(null);
   // a reopen on its way, until the address shows it
   const reopening = useRef<Reopening | null>(null);
   useEffect(() => {
-    const arriving = seen.current === null;
+    const arriving = seen.current === null || seen.current.storageKey !== storageKey;
     const viewChanged = !arriving && seen.current!.view !== view;
-    seen.current = { view };
+    seen.current = { view, storageKey };
     const qs = params.toString();
     const here = addressOf(pathname, qs);
     const on = reopening.current;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FILTER_PARAMS, filterFromAddress, filterParam, groupInAddress, historyMode, queryWith } from "@/lib/domain/filterAddress";
+import { FILTER_PARAMS, filterFromAddress, filterParam, historyMode, queryWith } from "@/lib/domain/filterAddress";
 
 const sp = (s: string) => new URLSearchParams(s);
 
@@ -19,15 +19,12 @@ describe("filters in the address (#285)", () => {
 
   it("an address naming any filter of a group names them all: one it leaves out is at its start", () => {
     const link = sp("view=monthly&line=TR&month=December 2026");
-    expect(groupInAddress("tracker", link)).toBe(true);
     expect(filterFromAddress("tracker.month", link, "")).toBe("December 2026");
     expect(filterFromAddress("tracker.q", link, "")).toBe("");
-    expect(groupInAddress("tracker", sp("view=monthly&line=TR"))).toBe(false);
   });
 
-  it("a Dashboard figure opens the Log on its stage", () => {
+  it("a link opens the Log on a stage", () => {
     const link = sp("day=2026-12-08&stage=Cutting");
-    expect(groupInAddress("log", link)).toBe(true);
     expect(filterFromAddress("log.stage", link, "")).toBe("Cutting");
     expect(filterFromAddress("log.shift", link, "")).toBe("");
   });

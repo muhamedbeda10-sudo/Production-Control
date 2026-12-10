@@ -85,7 +85,7 @@ function SearchBox({ pages, userId, onClose }: { pages: SearchPage[]; userId: nu
   const open = (h: SearchHit, other: boolean) => go(h, other ? h.also[0] : undefined);
   const go = (h: SearchHit, t: SearchTarget = h) => {
     // the tracker opens searched for the line: the search is in its address (and kept in the browser)
-    const find = t.find ? findOnTracker(t.find.line, t.find.text, t.find.closed) : "";
+    const find = t.find ? findOnTracker(t.find.text, t.find.closed) : "";
     try { localStorage.setItem(recentKey(userId), JSON.stringify(withRecent(recent, h))); } catch { /* storage unavailable — nothing is remembered */ }
     onClose();
     router.push(t.href + find);
