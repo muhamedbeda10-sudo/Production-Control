@@ -8,7 +8,7 @@ import { FLAGS, FLAG_KEYS, flagOn, resolveFlags, type FlagDef } from "@/lib/doma
 const owner = { id: 1, isOwner: true }, ana = { id: 7, isOwner: false }, sam = { id: 8, isOwner: false };
 const row = (state: string, userIds: number[] = []) => ({ key: "aiImports", state, userIds });
 
-describe("flagOn", () => {
+describe("ADR 0031: flagOn", () => {
   it("off, or no row, is off for everyone", () => {
     for (const r of [row("off"), undefined]) for (const u of [owner, ana, null]) expect(flagOn(r, u)).toBe(false);
   });
@@ -35,7 +35,7 @@ describe("flagOn", () => {
   });
 });
 
-describe("the registry", () => {
+describe("ADR 0031: the registry", () => {
   const today = new Date().toISOString().slice(0, 10);
   it.each(FLAG_KEYS)("%s has an issue, words for the owner, and an end day only as a rollout", (key) => {
     const def: FlagDef = FLAGS[key];

@@ -363,7 +363,7 @@ export interface PlanUnits {
  *  this) — no Send (spec #124, decision 18). Only the papers in this plan's
  *  window count, on its own lines (audit H4), and an order not on the Plan
  *  Tracker counts as well (audit H3).
- *  `orders` (ADR 0031, Beda 10-12: everything cut for the MO counts, inside or
+ *  `orders` (ADR 0032, Beda 10-12: everything cut for the MO counts, inside or
  *  outside a plan's window): each order's item's complete units across all
  *  these plans' lines, the papers from the earliest plan's window start with no
  *  end, each paper once; pieces carried onto a plan from one of these plans are

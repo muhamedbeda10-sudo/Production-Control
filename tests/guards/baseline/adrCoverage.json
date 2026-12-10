@@ -1,7 +1,5 @@
 {
-  "adr-number-twice": {
-    "0031": 1
-  },
+  "adr-number-twice": {},
   "adr-without-test": {
     "0008-mtr-rows-pulled-hourly-by-row-key.md": 1,
     "0009-new-accounts-start-closed.md": 1,

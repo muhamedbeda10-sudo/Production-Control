@@ -9,7 +9,7 @@ Tables: db/migrations/0002_open_demand.sql. Rules:
   A newer weekly workbook that lists the same SO/MO/assembly already carries the balance itself: that row is closed as
   'workbook' so it is never counted twice.
 - carry() marks the rows a new plan took as backlog (status 'carried', carried_to_plan).
-- A plan still running (days of its workshop file still to come, PLN-2 / ADR 0031) keeps the units of those days: a
+- A plan still running (days of its workshop file still to come, PLN-2 / ADR 0032) keeps the units of those days: a
   plan built meanwhile takes only what it owes for its past days (`future`: {plan_id: {key: units}}, as of the build
   day). The row stays open with those units as carried_units, so its later cuts are still credited to it.
 - Accepting a plan is ONE transaction (record + carry + pieces): a failure leaves nothing half-written, so a retry works."""
@@ -161,7 +161,7 @@ def open_rows(conn, exclude_plan=None, future=None):
     """backlog: open rows with units left AND their actual cuts entered, oldest plan first, then earliest due. A
     'carried' row is not backlog any more: the later plan's own rows hold those units (its demand_all lists them as kind
     'backlog <plan>'). Rows still waiting for actual cuts are not backlog (pending_actuals). future = {plan_id: {key:
-    units}} the plans still have on their days to come (ADR 0031): those units stay the plan's, open_units is the rest."""
+    units}} the plans still have on their days to come (ADR 0032): those units stay the plan's, open_units is the rest."""
     q = ("SELECT * FROM open_demand WHERE status='open' AND open_units>0 AND actual_at IS NOT NULL" +
          (' AND plan_id!=?' if exclude_plan else '') + ' ORDER BY plan_id, due IS NULL, due, model, so, mo, assy')
     out = []
@@ -264,7 +264,7 @@ def _order_key(r):
 
 
 def _kept(r):
-    """the units a row still holds for its own plan: planned less what later plans took (carried_units, ADR 0031)"""
+    """the units a row still holds for its own plan: planned less what later plans took (carried_units, ADR 0032)"""
     return r['planned_units'] - (r.get('carried_units') or 0)
 
 
@@ -282,7 +282,7 @@ def live_cuts(rows, units, left=None):
     Control. units = [{order, assy, complete}] (its complete units per order -- the MO, or BOM:<model> without one --
     and assembly, keyed as Production Control keys them). They go to the plan's rows of that order's assembly earliest
     due first (decision 20), none past what a row still holds (_kept) -> [{model, so, mo, assy, cut}] for set_actuals.
-    left = units_left() shared by every open plan, oldest plan first (ADR 0031): what the papers cut for an order beyond
+    left = units_left() shared by every open plan, oldest plan first (ADR 0032): what the papers cut for an order beyond
     one plan's rows goes on to the next plan's; it is used up in place."""
     if left is None:
         left = units_left(units)
@@ -319,7 +319,7 @@ def merge(conn, new_demand, new_plan_id=None):
 
 def carry(conn, to_plan, carried, listed=(), part=None):
     """after the new plan passed release: backlog rows it took -> carried; rows its workbook already lists -> closed.
-    part = {pk: units} of rows whose plan still runs (ADR 0031): only those units go, as carried_units; the row stays open
+    part = {pk: units} of rows whose plan still runs (ADR 0032): only those units go, as carried_units; the row stays open
     with the units of its days to come."""
     ts = _now(); part = part or {}
     with Tx(conn):
@@ -372,7 +372,7 @@ def input_rows(conn, exclude_plan=None, future=None):
     rows = [dict(model=b['model'], so=b['so'], mo=b['mo'], assy=b['assy'], open_units=b['open_units'], source='backlog',
                  due=b['due'] or '', kind=f'backlog {b["plan_id"]}') for b in ob + done_rows(conn, exclude_plan)]
     # pieces already cut ahead for those units: the engine subtracts them (engine thread 03-12). Not those of a row whose
-    # plan still runs (ADR 0031): its pieces cut ahead are for the days it keeps
+    # plan still runs (ADR 0032): its pieces cut ahead are for the days it keeps
     keys = {(b['plan_id'], b['model'], b['so'], b['mo'], b['assy']) for b in ob if not b['future']}
     pcs = [dict(model=r['model'], so=r['so'], mo=r['mo'], assy=r['assy'], part_id=r['part_id'], qty_cut_ahead=r['qty_cut_ahead'],
                 source_plan=r['plan_id'])

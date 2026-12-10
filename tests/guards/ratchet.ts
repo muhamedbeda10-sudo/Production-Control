@@ -84,7 +84,7 @@ export const visibleText = memo((file): string[] => {
 
 /** Does an import in `file` reach outside the folder `dir` (an alias, or a relative path climbing out)? */
 export function leaves(dir: string, file: string, spec: string): boolean {
-  if (spec.startsWith("@/")) return !spec.slice(2).startsWith(dir + "/");
+  if (spec.startsWith("@/")) return !path.posix.normalize(spec.slice(2)).startsWith(dir + "/");
   if (!spec.startsWith(".")) return false;
   return !path.posix.join(path.posix.dirname(file), spec).startsWith(dir + "/");
 }
