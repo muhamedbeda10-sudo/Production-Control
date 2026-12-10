@@ -9,7 +9,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Plan orders: when a plan file (Transformers, Sub-Station or Meter Box) is refused because its layout changed, "Let the AI find the columns" asks the AI which column holds each field; the map is shown, then the app reads the file with it into the usual review and Confirm. The AI reads no figure (ADR 0028, #248).
 
 ### Fixed
-- Planner: a plan is refused at accept when another plan of the same week (same weekly file and sheet) is already accepted, or when the backlog changed since it was built (a plan was accepted or actual cuts came in after it): it says to build again, so no part is planned twice. The assistant's accept card asks the planner first and is not offered then (#254).
+- Planner: a plan is refused at accept when another plan of the same week (same weekly file and sheet) is already accepted, or when the backlog changed since it was built (a plan was accepted or actual cuts came in after it): it says to build again, so no part is planned twice. The assistant's accept card asks the planner first and is not offered then (ADR 0030, #254).
 
 ### Changed
 - Standards: eleven short rule files in `docs/` (architecture, design system, naming, formatting, permissions, audit log, errors, performance, database, testing, feature flags), each naming the check that enforces it; CLAUDE.md points to them and every glossary term has its Arabic word (#278).
