@@ -52,7 +52,7 @@ The question, the answer, the tokens, the cost (`costUsd`), how long it took and
 
 ## Reading the database
 
-**`ai_reader`** is made by the `0_init` migration: a login with a random 64-character password kept on the settings row (`AiSettings.dbPassword`), read-only by default, 15 s per statement, granted SELECT table by table.
+**`ai_reader`** is made by the `0_init` migration: a login with a random 64-character password kept on the settings row (`AiSettings.dbPassword`), read-only by default, 15 s per statement, granted SELECT table by table. A table it reads through a view alone (`AI_TABLE_VIEWS` in `lib/domain/ai.ts`): `TrackRow` → the view `"TrackRowLive"`, the rows the tracking engine counts (D224); the schema it is given names the view, and a query naming `"TrackRow"` is answered with the view's name.
 The private tables are never granted to it (`AI_PRIVATE_TABLES` in `lib/domain/ai.ts`): the sessions, login failures, preferences, the assistant's own records, the inbox and push devices, the audit log and the material sheet's uploads; of `User` it reads `id`, `name` and `active` alone.
 `lib/server/ai/reader.ts` keeps a second Prisma client logged in as `ai_reader` (one connection) and runs each query in its own transaction with `SET LOCAL statement_timeout`, so a query cannot lift the limit for the next one.
 `prepareSql` takes one SELECT (or WITH … SELECT) only, refuses semicolons, Unicode-escaped names and the functions that hold or change the session (`pg_sleep`, `set_config`, advisory locks, `dblink` …), and wraps it to at most 200 rows (`AI_ROW_LIMIT`).
