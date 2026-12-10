@@ -11,10 +11,11 @@ const lc = (s: string) => s.trim().toLowerCase();
 /** Paper gaps by name (empty lists on a one-shift run). */
 const papersOf = (out: TrackOutput) => out.result.papers;
 
-/** Delayed MOs' two extra lists (whole-day runs only: a one-shift run has no Paper gaps result). */
-export function delayedExtras(out: TrackOutput): Grid {
+/** Delayed MOs' two extra lists (whole-day runs only: a one-shift run has no Paper gaps result); `lists` gives either
+ *  in place of the engine's (the assistant's, cut to the reader's lines). */
+export function delayedExtras(out: TrackOutput, lists: { supplied?: Grid; belowRows?: Grid } = {}): Grid {
   const p = papersOf(out);
-  return [p.supplied, p.belowRows].flatMap((s) => (s.length ? [["E"], ...s] : []));
+  return [lists.supplied ?? p.supplied, lists.belowRows ?? p.belowRows].flatMap((s) => (s.length ? [["E"], ...s] : []));
 }
 
 export type PaperState = "ok" | "missing" | "none";
