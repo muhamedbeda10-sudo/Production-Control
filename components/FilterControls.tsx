@@ -10,6 +10,8 @@ import { STAGE_ICON } from "@/components/icons";
 import { CLOSEOUT_PICK_LABEL } from "@/lib/domain/trackerSummary";
 import { LiftedBar } from "@/components/LiftedBar";
 import { usePopover } from "@/components/Popover";
+import { useSearchParams } from "next/navigation";
+import { FILTER_PARAMS, filterFromAddress, filterParam, groupInAddress, historyMode, queryWith } from "@/lib/domain/filterAddress";
 
 /** Small consistent filter controls used by the filterable tables. */
 
@@ -22,56 +24,79 @@ const subscribeFilters = (cb: () => void) => {
   };
 };
 
-/** A link may name filters in its address (the Dashboard's: ?month=December 2026, ?q=…). When it names any of
- *  them, the page shows exactly what it names: each named filter takes its value and every other one listed is
- *  cleared, so the rows match the figure the link came from. Done once; the filters leave the address, so a
- *  refresh keeps what the person changed since. */
-export function useFiltersFromAddress(setters: Record<string, (v: string) => void>) {
-  const done = useRef(false);
-  useEffect(() => {
-    if (done.current) return;
-    done.current = true;
-    const url = new URL(window.location.href);
-    if (!Object.keys(setters).some((k) => url.searchParams.has(k))) return;
-    for (const [k, set] of Object.entries(setters)) {
-      set(url.searchParams.get(k) ?? "");
-      url.searchParams.delete(k);
-    }
-    window.history.replaceState(window.history.state, "", url.toString());
-  }, [setters]);
-}
+const readStored = (key: string): string | null => {
+  try { return sessionStorage.getItem(`flt:${key}`); } catch { return null; }
+};
+const writeStored = (key: string, v: string) => {
+  try { sessionStorage.setItem(`flt:${key}`, v); } catch { /* kept in the address only */ }
+};
+const noSubscribe = () => () => {};
+let pushedThisTask = false;
+/** False while the server draws the page and while the browser takes it over; true after. */
+const useHydrated = () => useSyncExternalStore(noSubscribe, () => true, () => false);
 
-/** useState that survives navigation: the value is mirrored to
- *  sessionStorage, so leaving a page and coming back restores the search /
- *  filters exactly as they were (per browser tab; a new tab starts clean).
- *  useSyncExternalStore keeps hydration safe — the server snapshot is the
- *  default, and the stored value applies right after hydration. */
+/** A screen's filter, kept in the address and in the browser (lib/domain/filterAddress.ts):
+ *  the address is the truth — a link, a bookmark and Back all land on what it names — and the
+ *  browser keeps the last value (per tab, per line), so a screen opened again from the menu
+ *  reopens on it: on that first draw the kept filters are written into the address. A key no
+ *  group lists is kept in the browser only. Search typed letter by letter replaces the history
+ *  entry; any other pick adds one, so Back undoes it. */
 export function useSavedFilter(rawKey: string, initial = "") {
   // each product line keeps its own filters: "CF" or "Cut" means nothing on
   // the panels, and a value carried to the other line empties the screen with
   // no control on it to explain why
   const key = useLineKey(rawKey);
-  const value = useSyncExternalStore(
-    subscribeFilters,
-    () => {
-      try {
-        return sessionStorage.getItem(`flt:${key}`) ?? initial;
-      } catch {
-        return initial;
-      }
-    },
-    () => initial
-  );
+  const at = filterParam(rawKey);
+  const search = useSearchParams();
+  const stored = useSyncExternalStore(subscribeFilters, () => readStored(key), () => null);
+  const value = at ? filterFromAddress(rawKey, search, initial) : (stored ?? initial);
+  const inAddress = at ? groupInAddress(at.group, search) : false;
+
+  // first draw: the address names none of the screen's filters → the kept ones go into it
+  useEffect(() => {
+    if (!at || inAddress) return;
+    const kept = readStored(key);
+    if (kept === null || kept === initial) return;
+    window.history.replaceState(null, "", `${window.location.pathname}${queryWith(window.location.search, at.param, kept, initial)}`);
+    // once, on arrival: later changes come through set or the browser's Back
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // whatever the address shows (a link, Back) is what the screen reopens on
+  useEffect(() => { if (at) writeStored(key, value); }, [at, key, value]);
+
   const set = useCallback(
     (next: string) => {
-      try {
-        sessionStorage.setItem(`flt:${key}`, next);
-      } catch {}
+      writeStored(key, next);
+      if (at) {
+        const url = `${window.location.pathname}${queryWith(window.location.search, at.param, next, initial)}`;
+        // one pick that sets several filters at once (Reset, a line that clears the stage) is one step back
+        if (historyMode(at.param) === "push" && !pushedThisTask) {
+          pushedThisTask = true;
+          queueMicrotask(() => { pushedThisTask = false; });
+          window.history.pushState(null, "", url);
+        } else window.history.replaceState(null, "", url);
+      }
       filterListeners.forEach((l) => l());
     },
-    [key]
+    [key, at, initial]
   );
   return [value, set] as const;
+}
+
+/** Whether a screen's table may draw: the address names its filters, or the
+ *  browser has handed over the ones it kept. Until then the screen shows a
+ *  skeleton, so a table is drawn once, never first with the wrong filters
+ *  (PERF-1). */
+export function useFiltersReady(group: string): boolean {
+  const hydrated = useHydrated();
+  const search = useSearchParams();
+  const line = useLineKey(group);
+  const pending = useSyncExternalStore(
+    subscribeFilters,
+    () => Object.keys(FILTER_PARAMS[group] ?? {}).some((name) => !!readStored(`${line}.${name}`)),
+    () => true,
+  );
+  return groupInAddress(group, search) || (hydrated && !pending);
 }
 
 /** The Plan Tracker's saved filters, per line — the search first. */
@@ -84,15 +109,18 @@ const TRACKER_FILTERS: Record<ProductLine, readonly string[]> = {
 
 /** Set the Plan Tracker of `line` to show one order when it is opened next:
  *  every saved filter off and the search on its MO — the closed ones too when
- *  the order is closed. For a link to the tracker from another screen. */
-export function findOnTracker(line: ProductLine, mo: string, closed: boolean) {
+ *  the order is closed. Returns the same as address parameters (`&q=…`), to
+ *  add to the tracker's link: the address names the search, so every other
+ *  filter is off there too (lib/domain/filterAddress.ts). */
+export function findOnTracker(line: ProductLine, mo: string, closed: boolean): string {
   const [q, status, ...rest] = TRACKER_FILTERS[line];
   try {
     sessionStorage.setItem(`flt:${lineKey(line, q)}`, mo);
     sessionStorage.setItem(`flt:${lineKey(line, status)}`, closed ? "all" : "");
     for (const k of rest) sessionStorage.setItem(`flt:${lineKey(line, k)}`, "");
-  } catch { /* storage unavailable — the tracker opens unfiltered */ }
+  } catch { /* storage unavailable — the address still carries the search */ }
   filterListeners.forEach((l) => l());
+  return `&${new URLSearchParams(closed ? { q: mo, status: "all" } : { q: mo })}`;
 }
 
 /** How long typing has to pause before a `settle` search filters the table. */

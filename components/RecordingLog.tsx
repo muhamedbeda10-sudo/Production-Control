@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, ClipboardList, FileImage, FileSpreadsheet, FileText, History, Pencil, Undo2, Users, Factory, LayoutList } from "lucide-react";
-import { FilterBar, FilterSelect, IconToggle, SearchBox } from "@/components/FilterControls";
+import { FilterBar, FilterSelect, IconToggle, SearchBox, useSavedFilter } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { Select } from "@/components/primitives";
@@ -17,7 +17,7 @@ import { SHIFT_NAMES, TYPED_NOTE, type IntakeVocab } from "@/lib/tracking/intake
 import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { fixVocab, reviewLog, saveLog, type LogReview } from "@/app/log/actions";
-import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, shopOf, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, isProductLine, shopOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the attendance — with
 // the paper each came from, who recorded it and when; a Day summary popup by department and machine; fix / void, never
@@ -77,12 +77,17 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
 }) {
   const { go, ready, restOn } = useAddressFilter();
   const [kind, setKind] = useState<Kind>(initialKind);
-  const [line, setLine] = useState<"" | ProductLine>("");
-  const [shift, setShift] = useState("");
-  const [stage, setStage] = useState("");
-  const [onlyChanged, setOnlyChanged] = useState(false);
-  const [onlyVoided, setOnlyVoided] = useState(false);
-  const [q, setQ] = useState("");
+  // the filters are in the address (lib/domain/filterAddress.ts): a link opens the Log on a stage, Back undoes a pick
+  const [lineRaw, setLine] = useSavedFilter("log.line");
+  const line = isProductLine(lineRaw) ? lineRaw : "";
+  const [shift, setShift] = useSavedFilter("log.shift");
+  const [stage, setStage] = useSavedFilter("log.stage");
+  const [changedRaw, setChanged] = useSavedFilter("log.changed");
+  const [voidedRaw, setVoided] = useSavedFilter("log.voided");
+  const onlyChanged = changedRaw === "1", onlyVoided = voidedRaw === "1";
+  const setOnlyChanged = (on: boolean) => setChanged(on ? "1" : "");
+  const setOnlyVoided = (on: boolean) => setVoided(on ? "1" : "");
+  const [q, setQ] = useSavedFilter("log.q");
   const [pickedRec, setRec] = useState<number | null>(null); // one paper's rows only
   // a paper picked on another day holds nothing here
   const rec = pickedRec !== null && [...entries, ...att].some((e) => e.recording === pickedRec) ? pickedRec : null;
@@ -138,8 +143,8 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
         <LinePicker mode="filter" label="Line" value={line} word={false} labels={LINE_TITLE} onChange={(l) => { setLine(l); if (l) setStage(""); }} />
         <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} />
         {kind === "prod" && <FilterSelect label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />}
-        {kind === "prod" && <IconToggle label="Changed rows only" icon={Pencil} pressed={onlyChanged} onClick={() => setOnlyChanged((v) => !v)} count={entries.filter((e) => e.changed).length} />}
-        <IconToggle label="Voided rows only" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided((v) => !v)} count={(kind === "prod" ? entries : att).filter((e) => e.voided).length} />
+        {kind === "prod" && <IconToggle label="Changed rows only" icon={Pencil} pressed={onlyChanged} onClick={() => setOnlyChanged(!onlyChanged)} count={entries.filter((e) => e.changed).length} />}
+        <IconToggle label="Voided rows only" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided(!onlyVoided)} count={(kind === "prod" ? entries : att).filter((e) => e.voided).length} />
         <SearchBox value={q} onChange={setQ} placeholder={kind === "prod" ? "Search MO, FG, BOM, machine, paper…" : "Search department, paper…"} settle />
       </FilterBar>
 

@@ -8,7 +8,8 @@ import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/Contex
 import { HistoryModal } from "@/components/HistoryModal";
 import Link from "next/link";
 import { MoCode, pctClass, Soi } from "@/components/ui";
-import { SearchBox, FilterBar, IconToggle, CloseoutPick, useSavedFilter } from "@/components/FilterControls";
+import { TableSkeleton } from "@/components/TableSkeleton";
+import { SearchBox, FilterBar, IconToggle, CloseoutPick, useFiltersReady, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { CornerDownRight, EyeOff } from "lucide-react";
 import { PlanViewToggle, WeekPlanPicker } from "@/components/PlanViewToggle";
@@ -69,6 +70,7 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
     { key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo, line: "TR" }) },
     { key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(mo) },
   ];
+  const filtersReady = useFiltersReady("wtracker");
   const [q, setQ] = useSavedFilter("wtracker.q");
   const [savedStage, setStage] = useSavedFilter("wtracker.stage");
   // Delivered is never picked by whom its column is switched off
@@ -129,6 +131,9 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeCloseout = true, s
       label={`${o.label} — pick one or more departments to narrow the columns`}
     />
   );
+
+  // the kept filters reach the address before the sheet is drawn: drawn once, with them (PERF-1)
+  if (!filtersReady) return <TableSkeleton rows={10} cols={10} />;
 
   return (
     // the cards and filters stay put and ONLY the table scrolls — the page

@@ -68,7 +68,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayText(d) }));
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayText(rep.rd) });
   // a line's Plan Tracker on exactly the figure's rows: its plan, the picked month, open orders or all of them
-  // (the address names every filter, so none saved from an earlier visit narrows it — useFiltersFromAddress)
+  // (the address names every filter, so none saved from an earlier visit narrows it — lib/domain/filterAddress.ts)
   // a stage's figure opens the sheet on that stage's columns (its Dept pick)
   const tracker = (key: DashLine, status: "" | "all" | "closed" = "", stage = "") => `/tracker?${new URLSearchParams({
     line: LINE_OF_DASH[key], month: month ? monthName(month) ?? month : "", status, stage: stagePick(key, stage),
@@ -115,7 +115,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div className="grid gap-2 grid-cols-2 sm:grid-cols-4 lg:grid-cols-7">
           <Tile href={`/shifts?${new URLSearchParams({ day, view: "downtime" })}`} label="Machines / stations" value={fmt(v.day.machines)} sub={`${v.day.entries} log entries${v.day.issues ? ` · ${v.day.issues} with issues` : ""}`} />
           {DAY_STEPS.map(([s, done]) => (
-            <Tile key={s} href={dayLog} label={`Pieces ${done}`} value={fmt(v.day.pcs[s] ?? 0)}
+            <Tile key={s} href={`${dayLog}&${new URLSearchParams({ stage: s })}`} label={`Pieces ${done}`} value={fmt(v.day.pcs[s] ?? 0)}
               sub={`Day ${fmt(v.day.pcsDay[s])} · Night ${fmt(v.day.pcsNight[s])}`} />
           ))}
           <Tile href={tracker("TX", "all")} label="Supplied to Area 2" value={fmt(v.day.supplied)} sub={`${v.day.mtrLines} MTR lines`} />
@@ -177,7 +177,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             { n: l.done, name: "Done", color: LINE_COLOR[l.key] }, { n: l.remaining, name: "Remaining", color: "var(--border-strong)" }] }))} />
         </Section>
         <Section title="Pieces per stage" sub={`${dayName} · Day vs Night`}>
-          <Bars rows={DAY_STEPS.map(([s]) => ({ label: s, href: dayLog, parts: [
+          <Bars rows={DAY_STEPS.map(([s]) => ({ label: s, href: `${dayLog}&${new URLSearchParams({ stage: s })}`, parts: [
             { n: v.day.pcsDay[s], name: "Day", color: "var(--viz-5)" }, { n: v.day.pcsNight[s], name: "Night", color: "var(--viz-4)" }] }))} />
         </Section>
       </div>

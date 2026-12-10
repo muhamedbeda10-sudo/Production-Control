@@ -9,7 +9,7 @@ import { ITEM_PART } from "@/lib/domain/constants";
 import type { SheetCols } from "@/lib/domain/sheet";
 import type { MaterialLogEntry } from "@/lib/server/moMaterial";
 import { removeMoMaterialEntryAction } from "@/app/tracker/materialActions";
-import { FilterBar, FilterSelect, SearchBox } from "@/components/FilterControls";
+import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components/FilterControls";
 import { MoreRows, TableEmpty, TableFrame, Th, useConfirm, useRowLimit, useSheet } from "@/components/DataTable";
 import { EmptyState, Kpi, KpiStrip, Switch } from "@/components/primitives";
 import { MoMaterialWindow } from "@/components/MoMaterialPopup";
@@ -75,7 +75,7 @@ const CODE_COLS: SheetCols<MaterialCodeTotal> = {
 /** What the search reads in an entry, built once a load rather than at every key. */
 const haystack = (e: MaterialLogEntry) => [e.mo, e.closedMo ?? "", e.bom, e.soi ?? "", e.customer ?? "", e.by, e.note ?? "", partLabel(e.item), e.item, ...e.lines.flatMap((l) => [l.code, l.name])].join(" ").toLowerCase();
 
-export function MaterialLogClient({ entries, truncated, view, views, canRemove, initialQuery = "" }: {
+export function MaterialLogClient({ entries, truncated, view, views, canRemove }: {
   entries: MaterialLogEntry[];
   /** More entries than the tab loads: the oldest are left out. */
   truncated: boolean;
@@ -84,16 +84,17 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove, 
   views: React.ReactNode;
   /** Material — remove an entry: the row's bin. */
   canRemove: boolean;
-  /** The search the list opens with (?q=). */
-  initialQuery?: string;
 }) {
   const router = useRouter();
-  const [q, setQ] = useState(initialQuery);
-  const [part, setPart] = useState("");
-  const [by, setBy] = useState("");
-  const [period, setPeriod] = useState("");
-  const [removed, setRemoved] = useState(false);
-  const [source, setSource] = useState<string>(DEFAULT_SOURCE);
+  // the filters are in the address (lib/domain/filterAddress.ts): a link opens the list searched, Back undoes a pick
+  const [q, setQ] = useSavedFilter("material.q");
+  const [part, setPart] = useSavedFilter("material.part");
+  const [by, setBy] = useSavedFilter("material.by");
+  const [period, setPeriod] = useSavedFilter("material.period");
+  const [removedRaw, setRemovedRaw] = useSavedFilter("material.removed");
+  const removed = removedRaw === "1";
+  const setRemoved = (on: boolean) => setRemovedRaw(on ? "1" : "");
+  const [source, setSource] = useSavedFilter("material.source", DEFAULT_SOURCE);
   const [open, setOpen] = useState<{ mo: string; item: string } | null>(null);
   const [confirm, confirmDialog] = useConfirm();
   const [pending, startTransition] = useTransition();
