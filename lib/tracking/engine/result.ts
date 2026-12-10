@@ -68,7 +68,23 @@ export interface AreaAttendance { area: AttArea; depts: DeptAttendance[] }
 
 /** What the engine made of one Log row (the n-th Log row of the inputs): its check text ('✓' or '✓ · …' = valid, else
  *  why not), its line (TX / LV / MB, '' when unknown) and where it was placed (the MOs and units, or why not). */
-export interface LogCheck { check: string; line: string; placed: string }
+export interface LogCheck {
+  check: string; line: string; placed: string;
+  /** The orders `placed` names, by name (#277), with the units put on each (null for the order a part row's next unit
+   *  goes to: its unit not complete yet). Empty when it is on no order. */
+  placements: LogPlacement[];
+  /** Its pieces count as whole units: units made with other rows (Parts #) or of several pieces a box (`placed` says "units"). */
+  byUnits: boolean;
+}
+export interface LogPlacement {
+  /** The plan row as `placed` names it: its MO cell, or "SOI x" when it has no MO. */
+  mo: string;
+  /** The MOs that cell holds (a meter box row can hold several: "A + B"); none for a row with no MO. */
+  mos: string[];
+  units: number | null;
+}
+/** A Log row's placements as the run works them out (stageFiguresOf), beside its Placed text. */
+export type LogPlaced = Pick<LogCheck, "placements" | "byUnits">;
 
 /** One of the engine's own consistency checks (the Rules tab of the sheet: the same number is the same wherever it
  *  shows): its name, whether it holds, and what was compared (+ what is off). */
@@ -92,6 +108,7 @@ export interface TrackingResultOfDeps {
   dashboard: DashboardResult;
   inp: TrackInputs;
   logIJ: [string, Cell, ...string[]][];
+  logPlaced: LogPlaced[];
   orders: Order[];
   planOut: Record<Line, PlanOut>;
   /** TX status per plan row index (planCellsOf). */
@@ -163,7 +180,7 @@ function orderLines<T extends PlanOrderLine>(ctx: TrackingResultOfDeps, line: Li
 
 /** The run's result by name. */
 export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
-  const { attendance, check, dashboard, inp, logIJ, orders, paperGaps, txStatus } = ctx;
+  const { attendance, check, dashboard, inp, logIJ, logPlaced, orders, paperGaps, txStatus } = ctx;
   const TX = orderLines<TxOrderLine>(ctx, "TX", (row, r) => {
     const h = txPlanRow(row);
     return { line: "TX", mo: h.mo, bom: h.bom, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, urgent: h.urgent, customer: h.customer,
@@ -176,7 +193,7 @@ export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
   shotBlastToDate(inp, logIJ, TX);
   return {
     plans: { TX, MB: box("MB"), LV: box("LV") },
-    logChecks: logIJ.map(([check, line, placed]) => ({ check, line: txt(line), placed: placed ?? "" })),
+    logChecks: logIJ.map(([check, line, placed], i) => ({ check, line: txt(line), placed: placed ?? "", ...logPlaced[i] })),
     orders: orders.map((o) => Object.fromEntries(ORDER_FIELDS.map((f) => [f, o[f]])) as OrderFigures),
     attendance: (["TR", "LV"] as const).map((area) => ({ area, depts: attendance[area] })),
     dashboard,

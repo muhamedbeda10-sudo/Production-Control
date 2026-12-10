@@ -54,7 +54,7 @@ export default async function MaterialPage({
           records what they take; they consume as their BOM says */}
       <p className="mb-2 text-xs text-muted">Transformers only — the LV panels and meter boxes have no material entries: they consume as their BOM says.</p>
       <PrintHeader title={view === "codes" ? "Material — by code" : "Material — entries"} />
-      <MaterialLogClient entries={entries} truncated={truncated} view={view} views={views} canRemove={hasPerm(me, MATERIAL_REMOVE_PERM)} initialQuery={(sp.q ?? "").slice(0, 120)} />
+      <MaterialLogClient entries={entries} truncated={truncated} view={view} views={views} canRemove={hasPerm(me, MATERIAL_REMOVE_PERM)} />
     </div>
   );
 }

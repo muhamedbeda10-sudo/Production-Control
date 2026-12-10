@@ -12,7 +12,7 @@
 //     split over several MOs: each its units' pieces);
 //   • among the lines that fit, the ones planned on the machine the row was cut on come first, then the earliest day; no
 //     line takes past its pieces (less those carried from a plan it replaced). What fits no line is counted, not guessed.
-import { logLines, partNos, type Cell, type TrackInputs, type TrackOutput } from "./engine";
+import { logLines, partNos, type Cell, type LogPlacement, type TrackInputs, type TrackOutput } from "./engine";
 import type { Item } from "@/lib/domain/constants";
 import { cellKey, cellText } from "./cells";
 import { TX_ITEM } from "./oldTracker";
@@ -25,20 +25,6 @@ const NAME_OF = Object.fromEntries(Object.entries(TX_ITEM).map(([n, i]) => [i, n
 /** "1, 3-5" → [1, 3, 4, 5]; [] when empty; null when not readable: the engine's own reading, so a row the engine
  *  counts nowhere is counted nowhere here either. */
 export const partNumbers = (v: Cell | undefined): number[] | null => partNos(v ?? "");
-
-/** The MOs the engine put a row on, with the units when it says them: "PF01/MO/1 ×6 · PF01/MO/2 ×4",
- *  "PF01/MO/1 · unit not complete yet", "PF01/MO/1 + PF01/MO/2 ×3" (lower case). */
-export function placementsOf(text: Cell | undefined): { mo: string; units: number | null }[] {
-  const out: { mo: string; units: number | null }[] = [];
-  for (const seg of cellText(text).split(" · ")) {
-    const m = /^(\S+(?: \+ \S+)*)(?: ×([\d,]+))?/.exec(seg.trim());
-    if (!m || !/mo/i.test(m[1])) continue;
-    const mos = m[1].split(" + ").map((x) => x.toLowerCase());
-    const units = m[2] ? Number(m[2].replace(/,/g, "")) : null;
-    mos.forEach((mo, i) => out.push({ mo, units: i === mos.length - 1 ? units : null }));
-  }
-  return out;
-}
 
 /** One cutting paper's row as the Machine plan reads it. */
 export interface CutLogRow {
@@ -57,17 +43,21 @@ export interface CutLogRow {
   placed: { mo: string; units: number | null }[];
 }
 
+/** One placement per MO, lower case (a plan row with no MO has none): a cell of several MOs gives its units to the last. */
+const onEachMo = (p: LogPlacement) => p.mos.map((mo, i) => ({ mo: mo.toLowerCase(), units: i === p.mos.length - 1 ? p.units : null }));
+
 /** The Log's valid transformer Cutting rows (the engine marks a valid row ✓ and its line TX). */
 export function cutLogRows(inp: Pick<TrackInputs, "log">, out: TrackOutput): CutLogRow[] {
-  const ij = (out.logIJ ?? []) as Cell[][];
+  const checks = out.result.logChecks;
   const rows: CutLogRow[] = [];
   logLines(inp.log).forEach((r, at) => {
     const item = TX_ITEM[cellKey(r.part)], qty = r.qty, day = r.date;
     if (!item || !/^cutting$/i.test(cellText(r.stage)) || typeof qty !== "number" || qty <= 0 || typeof day !== "number") return;
-    if (!cellText(ij[at]?.[0]).startsWith("✓") || cellText(ij[at]?.[1]) !== "TX") return;
+    const ck = checks[at];
+    if (!ck?.check.startsWith("✓") || ck.line !== "TX") return;
     const parts = partNumbers(r.partsNo);
     if (parts === null) return; // unreadable Parts #: the engine counts it nowhere either
-    rows.push({ at, day, machine: cellText(r.machine), bom: cellText(r.bom), item, parts: parts.length ? parts : null, qty, mo: cellKey(r.mo), placed: placementsOf(ij[at]?.[2]) });
+    rows.push({ at, day, machine: cellText(r.machine), bom: cellText(r.bom), item, parts: parts.length ? parts : null, qty, mo: cellKey(r.mo), placed: ck.placements.flatMap(onEachMo) });
   });
   return rows;
 }

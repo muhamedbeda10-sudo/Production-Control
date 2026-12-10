@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { FILTER_PARAMS, filterParam, filtersOnlyDiffer, queryWith } from "@/lib/domain/filterAddress";
+
+describe("filters in the address (#285)", () => {
+  it("names each saved key's parameter, the Dashboard's names kept", () => {
+    expect(filterParam("tracker.deptStage")).toBe("stage");
+    expect(filterParam("lvtracker.month")).toBe("month");
+    expect(filterParam("orders.weekly.q")).toBe("q");
+    expect(filterParam("log.line")).toBe("lineOf");
+  });
+
+  it("never uses ?line=, the line screens' own parameter, nor the tracker's view / plan / closed", () => {
+    const reserved = new Set(["line", "view", "plan", "closed", "day", "family"]);
+    for (const params of Object.values(FILTER_PARAMS)) for (const p of Object.values(params)) expect(reserved.has(p)).toBe(false);
+  });
+
+  it("tells a move the browser can draw (filters only) from one that needs the server", () => {
+    expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=TR&month=December+2026&q=x")).toBe(true);
+    expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=TR&closed=1&status=all")).toBe(false);
+    expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=LV")).toBe(false);
+    expect(filtersOnlyDiffer("/log?day=2026-12-08", "/material?q=x")).toBe(false);
+  });
+
+  it("sets one filter and keeps the rest of the query; a start value leaves the address", () => {
+    expect(queryWith("?view=monthly&line=LV", "status", "all", "")).toBe("?view=monthly&line=LV&status=all");
+    expect(queryWith("?line=LV&status=all", "status", "", "")).toBe("?line=LV");
+    expect(queryWith("?q=x", "q", "", "")).toBe("");
+    // a start that is not empty: "any" is written, the start is not
+    expect(queryWith("", "source", "", "closed")).toBe("?source=");
+    expect(queryWith("?source=", "source", "closed", "closed")).toBe("");
+  });
+});

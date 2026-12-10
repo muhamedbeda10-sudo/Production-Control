@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { addressOf, planLastVisit, reopenStep, type Reopening } from "@/lib/domain/lastVisit";
+import { filtersOnlyDiffer } from "@/lib/domain/filterAddress";
 import { useLineKey, useOwnLine } from "@/components/LineContext";
 
 /**
@@ -42,14 +43,16 @@ export function RememberLastVisit({ storageKey: rawKey, forget = [], view, carry
   const pathname = usePathname();
   const params = useSearchParams();
   // the view switch moves between views of ONE route, so this component is
-  // not mounted again — a change of view is noticed here instead
-  const seen = useRef<{ view: string | undefined } | null>(null);
+  // not mounted again — a change of view is noticed here instead; so is the
+  // line switch between two lines one table draws (LV ↔ MB): another memory is
+  // an arrival on it
+  const seen = useRef<{ view: string | undefined; storageKey: string } | null>(null);
   // a reopen on its way, until the address shows it
   const reopening = useRef<Reopening | null>(null);
   useEffect(() => {
-    const arriving = seen.current === null;
+    const arriving = seen.current === null || seen.current.storageKey !== storageKey;
     const viewChanged = !arriving && seen.current!.view !== view;
-    seen.current = { view };
+    seen.current = { view, storageKey };
     const qs = params.toString();
     const here = addressOf(pathname, qs);
     const on = reopening.current;
@@ -69,8 +72,9 @@ export function RememberLastVisit({ storageKey: rawKey, forget = [], view, carry
       if (plan.redirect) {
         const to = plan.redirect;
         reopening.current = { from: here, to };
-        // after the page's own effects of this render, so theirs does not replace it
-        queueMicrotask(() => router.replace(to));
+        // after the page's own effects of this render, so theirs does not replace it; filters
+        // alone are drawn by the browser, so they need no new page from the server
+        queueMicrotask(() => filtersOnlyDiffer(here, to) ? window.history.replaceState(null, "", to) : router.replace(to));
         return;
       }
       for (const s of plan.save) localStorage.setItem(s.key, s.url);

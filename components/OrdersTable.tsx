@@ -59,7 +59,7 @@ export function OrdersTable({ rows, line = "TR", lineSwitch }: {
   return (
     <>
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} hasActive={hasActive} head={lineSwitch}>
-        <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG…" />
+        <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG…" settle />
         {months.length > 1 && (
           <SelectFilter label="Month" value={source} onChange={setSource} options={months.map((s) => ({ value: s, label: s }))} />
         )}

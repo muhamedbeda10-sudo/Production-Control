@@ -2,8 +2,8 @@
 // the pages a person may open, the orders of the registry and their codes,
 // found by a few letters. Pure — the registry is read in lib/server/globalSearch.ts.
 
-import { traceHref, trackerHref } from "./links";
-import { LINE_LABEL, MATERIAL_LINE, hrefWithLine, isProductLine, lineParam, type ProductLine } from "./lines";
+import { traceHref, trackerFindHref } from "./links";
+import { LINE_LABEL, MATERIAL_LINE, hrefWithLine, lineParam, type ProductLine } from "./lines";
 
 /** The event that opens the search from somewhere else on the page (the AI
  *  ring's Search tile): dispatched on `window`, heard by the search itself. */
@@ -69,10 +69,6 @@ export const DEST_LABEL: Record<SearchDest, string> = {
 export interface SearchTarget {
   to: SearchDest;
   href: string;
-  /** The Plan Tracker keeps its filters in the browser, not in its address:
-   *  the search to set on that line's sheet before it opens (the closed
-   *  orders too when what is looked for may be closed). */
-  find?: { line: ProductLine; text: string; closed: boolean };
 }
 
 /** One line of the results: where Enter takes it, and the other screens it can open on. */
@@ -194,7 +190,7 @@ export function searchHits(
 ): SearchHit[] {
   const hits: SearchHit[] = matchPages(pages, text).map((p) => ({ kind: "page", key: `page|${p.href}`, to: "page", href: p.href, title: p.label, sub: p.group ?? "", also: [] }));
   const tracker = (line: ProductLine, find: string, closed: boolean): SearchTarget | false =>
-    !!can.tracker?.includes(line) && { to: "tracker", href: trackerHref(0, "monthly", line), find: { line, text: find, closed } };
+    !!can.tracker?.includes(line) && { to: "tracker", href: trackerFindHref(line, find, closed) };
   const trace = (href: string): SearchTarget | false => can.trace !== false && { to: "trace", href };
   // the Material tab is the transformers' own
   const material = (line: ProductLine, find: string): SearchTarget | false =>
@@ -243,7 +239,8 @@ export function readRecent(raw: string | null): SearchHit[] {
   const inApp = (t: unknown): t is SearchTarget => {
     const x = t as SearchTarget | null;
     return !!x && typeof x.href === "string" && /^\/(?!\/)/.test(x.href) && typeof x.to === "string" && Object.hasOwn(DEST_LABEL, x.to)
-      && (x.find === undefined || (!!x.find && typeof x.find.text === "string" && isProductLine(x.find.line) && typeof x.find.closed === "boolean"));
+      // a recent kept before the search was in the address carried it apart (`find`): it is dropped
+      && !("find" in x);
   };
   const isHit = (v: unknown): v is SearchHit => {
     const h = v as SearchHit;

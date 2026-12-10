@@ -53,7 +53,7 @@ describe("the review of a change: the MOs whose figures move", () => {
 });
 
 /** The engine's LogCheck per row, written as [check, line, placed]. */
-const cks = (t: [string, string, string][]): LogCheck[] => t.map(([check, line, placed]) => ({ check, line, placed }));
+const cks = (t: [string, string, string, string?][]): LogCheck[] => t.map(([check, line, placed, mo]) => ({ check, line, placed, placements: mo ? [{ mo, mos: [mo], units: null }] : [], byUnits: false }));
 const src = (id: number, rowNo: number, cells: Cell[], extra: Partial<LogSourceRow> = {}): LogSourceRow => ({ id, rowNo, cells, origin: "app", recordedBy: "Beda", recordedAt: new Date("2026-12-10T05:00:00Z"), fromFile: "cut.jpg", recordingId: 7, changedAt: null, voidedAt: null, voidedBy: null, voidReason: null, ...extra });
 
 describe("the Log's rows", () => {
@@ -65,7 +65,7 @@ describe("the Log's rows", () => {
   });
   it("links only an MO: the row's own, else the one the engine placed it on; '✓ · …' is accepted", () => {
     const noMo = [...cells]; noMo[9] = "";
-    const [a, b] = logEntries([src(1, 1, noMo), src(2, 2, noMo)], cks([["✓ · pieces only: no FG (standard part)", "LV", "pieces only · not on the plan"], ["✓", "TX", "PF01/MO/44762 · unit not complete yet"]]));
+    const [a, b] = logEntries([src(1, 1, noMo), src(2, 2, noMo)], cks([["✓ · pieces only: no FG (standard part)", "LV", "pieces only · not on the plan"], ["✓", "TX", "PF01/MO/44762 · unit not complete yet", "PF01/MO/44762"]]));
     expect(a).toMatchObject({ placedMo: "", placedOk: true });
     expect(b.placedMo).toBe("PF01/MO/44762");
   });
@@ -117,6 +117,17 @@ describe("the Day summary: by department and machine, with who was there", () =>
     const rows = logEntries([src(1, 1, [46364, "Day", "Shot Blasting", "", "FG-SUSA-8567020", "ENCLOSURE", 3])], cks([["✓", "LV", ""]]));
     const att = [{ id: 9, day: "2026-12-08", shift: "Day", dept: "Shot Blasting", present: 2, absent: 0, overtime: 0, note: "", origin: "app" as const, by: null, at: null, source: "", recording: null, voided: null }];
     expect(daySummary(rows, att).map((d) => `${d.line}|${d.dept}|${d.machines.length}|${d.att.length}`)).toEqual(["TR|Shot Blasting|1|1"]);
+  });
+  it("a department shift ticked No production shows on its card, by the Shift pick; an untick does not (#338)", () => {
+    const zero = zeroEntries([
+      src(1, 1, zeroCells("2026-12-08", "Night", "USS/MB Painting"), { recordingId: null }),
+      src(2, 2, zeroCells("2026-12-08", "Day", "Bending TX"), { recordingId: null, voidedAt: new Date() }),
+      src(3, 3, zeroCells("2026-12-08", "Day", "Shot Blasting"), { recordingId: null }),
+    ]);
+    const att = [{ id: 9, day: "2026-12-08", shift: "Day", dept: "Shot Blasting", present: 2, absent: 0, overtime: 0, note: "", origin: "app" as const, by: null, at: null, source: "", recording: null, voided: null }];
+    const card = (s: ReturnType<typeof daySummary>) => s.map((d) => `${d.line}|${d.dept}|${d.att.length}|${d.idle.join("+")}`);
+    expect(card(daySummary([], att, "", zero))).toEqual(["TR|Shot Blasting|1|Day", "LV|USS/MB Painting|0|Night"]);
+    expect(card(daySummary([], att, "Night", zero))).toEqual(["LV|USS/MB Painting|0|Night"]);
   });
 });
 
