@@ -118,6 +118,17 @@ describe("the Day summary: by department and machine, with who was there", () =>
     const att = [{ id: 9, day: "2026-12-08", shift: "Day", dept: "Shot Blasting", present: 2, absent: 0, overtime: 0, note: "", origin: "app" as const, by: null, at: null, source: "", recording: null, voided: null }];
     expect(daySummary(rows, att).map((d) => `${d.line}|${d.dept}|${d.machines.length}|${d.att.length}`)).toEqual(["TR|Shot Blasting|1|1"]);
   });
+  it("a department shift ticked No production shows on its card, by the Shift pick; an untick does not (#338)", () => {
+    const zero = zeroEntries([
+      src(1, 1, zeroCells("2026-12-08", "Night", "USS/MB Painting"), { recordingId: null }),
+      src(2, 2, zeroCells("2026-12-08", "Day", "Bending TX"), { recordingId: null, voidedAt: new Date() }),
+      src(3, 3, zeroCells("2026-12-08", "Day", "Shot Blasting"), { recordingId: null }),
+    ]);
+    const att = [{ id: 9, day: "2026-12-08", shift: "Day", dept: "Shot Blasting", present: 2, absent: 0, overtime: 0, note: "", origin: "app" as const, by: null, at: null, source: "", recording: null, voided: null }];
+    const card = (s: ReturnType<typeof daySummary>) => s.map((d) => `${d.line}|${d.dept}|${d.att.length}|${d.idle.join("+")}`);
+    expect(card(daySummary([], att, "", zero))).toEqual(["TR|Shot Blasting|1|Day", "LV|USS/MB Painting|0|Night"]);
+    expect(card(daySummary([], att, "Night", zero))).toEqual(["LV|USS/MB Painting|0|Night"]);
+  });
 });
 
 describe("Change history sentences of recorded rows", () => {

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, ClipboardList, FileImage, FileSpreadsheet, FileText, History, Pencil, Undo2, Users, Factory, LayoutList } from "lucide-react";
+import { Ban, CircleSlash, ClipboardList, FileImage, FileSpreadsheet, FileText, History, Pencil, Undo2, Users, Factory, LayoutList } from "lucide-react";
 import { FilterBar, FilterSelect, IconToggle, SearchBox } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
@@ -178,7 +178,7 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
         <AttendanceTable rows={people} zero={idle} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={attTotal === 0 ? "No attendance recorded on this day." : "No row matches the filters."} />
       )}
 
-      {summary && <DaySummary day={day} entries={entries} att={att} canFix={canFix} onClose={() => setSummary(false)} onChange={(c) => { setSummary(false); setChange(c); }} />}
+      {summary && <DaySummary day={day} entries={entries} att={att} zero={zero} canFix={canFix} onClose={() => setSummary(false)} onChange={(c) => { setSummary(false); setChange(c); }} />}
       {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
       {change && <ChangeModal change={change} onClose={() => setChange(null)} />}
     </>
@@ -289,13 +289,14 @@ function byShift(att: readonly AttEntry[]) {
 }
 
 /** Everything recorded on the day, by line and department: who was there, and what each machine made. */
-function DaySummary({ day, entries, att, canFix, onClose, onChange }: { day: string; entries: LogEntry[]; att: AttEntry[]; canFix: boolean; onClose: () => void; onChange: (c: Change) => void }) {
+function DaySummary({ day, entries, att, zero, canFix, onClose, onChange }: { day: string; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; canFix: boolean; onClose: () => void; onChange: (c: Change) => void }) {
   const [shift, setShift] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  const depts = daySummary(entries, att, shift);
+  const depts = daySummary(entries, att, shift, zero);
+  const idle = zero.filter((z) => !z.voided).length;
   const papers = new Set([...entries, ...att].filter((e) => e.recording !== null).map((e) => e.recording)).size;
   return (
-    <Modal title={`Day summary · ${formatDate(day)}`} sub={`${entries.filter((e) => !e.voided).length} production rows · ${att.filter((a) => !a.voided).length} attendance rows · ${papers} paper${papers === 1 ? "" : "s"}`} icon={LayoutList} width="max-w-4xl" focusField={false} onClose={onClose}>
+    <Modal title={`Day summary · ${formatDate(day)}`} sub={`${entries.filter((e) => !e.voided).length} production rows · ${att.filter((a) => !a.voided).length} attendance rows${idle ? ` · ${idle} no production` : ""} · ${papers} paper${papers === 1 ? "" : "s"}`} icon={LayoutList} width="max-w-4xl" focusField={false} onClose={onClose}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} allLabel="Day + Night" />
       </div>
@@ -315,11 +316,13 @@ function DaySummary({ day, entries, att, canFix, onClose, onChange }: { day: str
                       {d.machines.length > 0 && <span className="sum-made tabnum">{formatQty(made)} made</span>}
                     </header>
                     <div className="sum-att">
-                      {d.att.length ? byShift(d.att).map((a) => (
+                      {byShift(d.att).map((a) => (
                         <span key={a.shift} className="sum-att-chip" title={`${a.shift}: ${a.present} present, ${a.absent} absent, overtime ${a.overtime} h · ${a.sources}`}>
                           <Users size={12} aria-hidden /><b>{a.shift}</b> {a.present} present{a.absent ? ` · ${a.absent} absent` : ""}{a.overtime ? ` · OT ${a.overtime}` : ""}
                         </span>
-                      )) : <span className="sum-att-none">No attendance recorded</span>}
+                      ))}
+                      {d.idle.map((s) => <span key={`idle-${s}`} className="sum-att-chip" title={`${s}: ticked "No production" on Shifts`}><CircleSlash size={12} aria-hidden /><b>{s}</b> No production</span>)}
+                      {!d.att.length && !d.idle.length && <span className="sum-att-none">No attendance recorded</span>}
                     </div>
                     {d.machines.length > 0 && (
                       <ul className="sum-machines">
