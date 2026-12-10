@@ -183,7 +183,7 @@ export function DataGrid<T>({
           )}
         </div>
       )}
-      <TableFrame maxHeight={fill ? undefined : maxHeight} dense={dense}>
+      <TableFrame maxHeight={fill ? undefined : maxHeight} dense={dense} label={label}>
         <table aria-label={label} className={cards ? "dt-cards" : undefined}>
           <thead>
             <tr>
@@ -191,7 +191,7 @@ export function DataGrid<T>({
                 const on = sort?.key === c.key;
                 return (
                   <th key={c.key} scope="col" className={`${c.start ? "start" : ""} ${c.pin ? "pin" : ""}`} style={c.style} title={c.title} aria-sort={on ? (sort!.dir === 1 ? "ascending" : "descending") : undefined}>
-                    <button type="button" className="dt-th-btn" data-on={on || undefined} onClick={() => cycle(c.key)}>
+                    <button type="button" className="dt-th-btn" data-on={on || undefined} onClick={() => cycle(c.key)} aria-label={c.label ? undefined : `Sort by ${c.title ?? c.key}`}>
                       {c.label}
                       {on ? (sort!.dir === 1 ? <ArrowUp size={12} aria-hidden /> : <ArrowDown size={12} aria-hidden />) : <ArrowUpDown size={11} className="opacity-35" aria-hidden />}
                     </button>

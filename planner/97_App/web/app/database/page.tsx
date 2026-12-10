@@ -130,7 +130,7 @@ export default function DatabasePage() {
             <Badge tone={sync.errors.length ? "danger" : "neutral"}>Errors <b className="tabnum">{sync.errors.length}</b></Badge>
           </div>
           {sync.imported.length + sync.exported.length > 0 && (
-            <ul className="mt-3 text-xs grid gap-x-6 gap-y-1 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] max-h-48 overflow-auto" dir="ltr">
+            <ul className="mt-3 text-xs grid gap-x-6 gap-y-1 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] max-h-48 overflow-auto" dir="ltr" tabIndex={0} aria-label="Tables synced">
               {sync.imported.map((i) => <li key={"i" + i.table}><b className="code">{i.table}</b> CSV taken in · +{i.inserted ?? 0} ~{i.updated ?? 0} −{i.deleted ?? 0}</li>)}
               {sync.exported.map((i) => <li key={"e" + i.table}><b className="code">{i.table}</b> CSV written</li>)}
             </ul>
