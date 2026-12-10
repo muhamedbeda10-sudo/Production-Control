@@ -48,6 +48,7 @@
     "lib/domain/capacity.ts": 1,
     "lib/domain/plant.ts": 1,
     "lib/domain/shifts.ts": 1,
+    "lib/domain/terms.ts": 1,
     "lib/domain/workerSections.ts": 1,
     "lib/server/ai/guides/core.ts": 6,
     "lib/server/ai/guides/floor.ts": 1,

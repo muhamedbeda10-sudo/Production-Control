@@ -9,7 +9,7 @@ import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
-import { ATT_COLS, ENG, WEEKLY_COLS, type Cell, type LogCheck, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
+import { ATT_COLS, ENG, LOG_COLS, WEEKLY_COLS, type Cell, type LogCheck, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
 import { APP_ROW0, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
@@ -788,7 +788,7 @@ export async function engineOrders(): Promise<{ line: ProductLine; mo: string; b
 export async function engineTraceLines(mos: ReadonlySet<string>, side: "TX" | "LV"): Promise<TraceEntry[]> {
   const t = await engineTracker();
   if (!t || !mos.size) return [];
-  const shot = side === "TX" ? t.shot.placed.map((p) => ({ i: p.i, mo: p.mo, part: String(t.log[p.i]?.[5] ?? ""), qty: p.qty })) : [];
+  const shot = side === "TX" ? t.shot.placed.map((p) => ({ i: p.i, mo: p.mo, part: String(t.log[p.i]?.[LOG_COLS.part] ?? ""), qty: p.qty })) : [];
   return traceEntries(t.placed, t.log, t.checks, mos, side, shot);
 }
 
@@ -1007,7 +1007,7 @@ async function restoreFlags(back: readonly PlannedRow[], order: readonly { id: n
   const recAgain = new Set(papers.filter((f) => again.has(f.sha256)).map((f) => f.recordingId));
   // the live rows of the days put back (a line's identity holds its day)
   const days = new Set(daysOf(back.map((r) => ({ cells: r.after }))));
-  const held = { log: order.filter((r) => r.tab === "log" && !r.voidedAt && days.has(Math.floor((r.cells as Cell[])[0] as number))).map((r) => r.cells as Cell[]), att: [] };
+  const held = { log: order.filter((r) => r.tab === "log" && !r.voidedAt && days.has(Math.floor((r.cells as Cell[])[LOG_COLS.date] as number))).map((r) => r.cells as Cell[]), att: [] };
   // row by row: rows put back together were recorded together (checked then), they are not flagged against each other
   return back.flatMap((r) => {
     const f = paperFlags(held, [r.after], [], { log: [recAgain.has(recOf.get(r.id) ?? null)], att: [] }).log[0];

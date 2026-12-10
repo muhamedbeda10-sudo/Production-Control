@@ -18,9 +18,7 @@ const PATTERNS: [string, RegExp][] = [
   ["TX", /\bTX\b/g], // the engine's code for TR
 ];
 
-// lib/domain/terms.ts is the registry: a term still spelled the old way is written there once (its comment says so),
-// and renamed there once
-const FILES = sourceFiles(["app", "components", "lib"]).filter((f) => !f.startsWith("lib/tracking/engine/") && f !== "lib/domain/terms.ts");
+const FILES = sourceFiles(["app", "components", "lib"]).filter((f) => !f.startsWith("lib/tracking/engine/"));
 const check = guard("naming");
 
 describe("one vocabulary (GLOSSARY.md, docs/naming.md)", () => {

@@ -486,17 +486,17 @@ export function typedAttIssue(t: TypedAtt, depts: readonly string[], now: Factor
   return null;
 }
 
-// the day (column 0 of both the Log and Attendance) by its whole day, the rest as text
-const keyOf = (cells: readonly Cell[], idx: readonly number[]) => idx.map((i) => { const c = cells[i]; return i === LOG.date && typeof c === "number" ? String(Math.floor(c)) : String(c ?? "").trim().toLowerCase(); }).join("|");
+// the day column (`day`) by its whole day, the rest as text
+const keyOf = (cells: readonly Cell[], idx: readonly number[], day: number) => idx.map((i) => { const c = cells[i]; return i === day && typeof c === "number" ? String(Math.floor(c)) : String(c ?? "").trim().toLowerCase(); }).join("|");
 /** A production line's identity on its paper: day, shift, stage, machine, FG, part, parts #, MO and BOM (two lines of
  *  one paper differ in one of them, e.g. part # 1 = 8 and part # 2 = 8 of one Core); its quantity aside. */
 const LOG_LINE = [LOG.date, LOG.shift, LOG.stage, LOG.machine, LOG.fg, LOG.part, LOG.partsNo, LOG.mo, LOG.bom] as const;
 const LOG_QTY = LOG.qty;
 const ATT_KEY = [ATT.date, ATT.shift, ATT.dept] as const;
 /** An attendance row's identity: its day, shift and department (one row each is counted). */
-export const attKeyOf = (cells: readonly Cell[]) => keyOf(cells, ATT_KEY);
-const lineOf = (cells: readonly Cell[]) => keyOf(cells, LOG_LINE);
-const fullOf = (cells: readonly Cell[]) => `${lineOf(cells)}#${keyOf(cells, [LOG_QTY])}`;
+export const attKeyOf = (cells: readonly Cell[]) => keyOf(cells, ATT_KEY, ATT.date);
+const lineOf = (cells: readonly Cell[]) => keyOf(cells, LOG_LINE, LOG.date);
+const fullOf = (cells: readonly Cell[]) => `${lineOf(cells)}#${keyOf(cells, [LOG_QTY], LOG.date)}`;
 const blankCell = (c: Cell | undefined) => c === "" || c === null || c === undefined;
 
 /** Why a reviewed row is not simply recorded: the reasons, whether the person may still record it (`hard`: never; else

@@ -158,7 +158,7 @@ export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid): PlanDiff
         const v = row[pc];
         if (v === "-" || v === "OSP") continue;
         const t = tmpl.get(pc)!;
-        calcAdd.push([key, t[1], t[2], pc, "", t[C.stage], t[C.part], ""]);
+        calcAdd.push([key, t[1], t[C.tab], pc, "", t[C.stage], t[C.part], ""]);
       }
       added.push({ mo, cells: row, marked: [], unknownBom: false });
       continue;
