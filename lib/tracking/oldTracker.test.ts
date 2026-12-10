@@ -4,6 +4,9 @@ import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { ATT_ROSTER, attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, monthName, sheetOrderRows, trTrackerRows, txShotPlacement, TX_ITEM } from "./oldTracker";
 import { isoOf } from "./days";
+import { MBP } from "./engine/layout";
+import { MB_PIECES, mbPiecesOfPlanPart } from "@/lib/domain/rules/meterBoxPieces";
+import { partPerBox } from "@/lib/domain/meterBox";
 
 // The old Plan Tracker filled by the engine (Beda 09-12 15:29): every order of the plans, with the plan's own numbers.
 const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
@@ -155,5 +158,14 @@ describe("audit 09-12: Fins and the group Achv.", () => {
   it("Fins = fins welded on the plan (36609 = 60), not the OSP spec cell", () => {
     const r = trTrackerRows(out).find((x) => x.mo.includes("36609"));
     expect(r?.fins).toBe("60");
+  });
+});
+
+describe("one rule for a meter box's pieces a box (#276)", () => {
+  it("every part of the table is a part the meter-box plan names, and the screens' table is the same", () => {
+    for (const p of MB_PIECES) expect(MBP).toContain(p.planPart);
+    expect(MB_PIECES.map((p) => [p.part, partPerBox(p.part)])).toEqual(MB_PIECES.map((p) => [p.part, p.perBox]));
+    expect(mbPiecesOfPlanPart("HNG COV")).toBe(3);
+    expect(mbPiecesOfPlanPart("BODY")).toBe(1);
   });
 });

@@ -14,7 +14,7 @@ const importing = (re: RegExp) => (file: string) => valueImports(file).filter((s
 const domainOut = (file: string) => valueImports(file).filter((s) => /^(?:@prisma\/client|server-only)$/.test(s) || leaves("lib/domain", file, s)).length;
 /** The engine imports nothing from outside itself (packages neither), but the pure rules moved to lib/domain/rules/
  *  (docs/architecture.md; #276: a rule the screens share with the engine has one copy there). */
-const engineOut = (file: string) => valueImports(file).filter((s) => !/^[.@]/.test(s) || (leaves("lib/tracking/engine", file, s) && leaves("lib/domain/rules", file, s))).length;
+const engineOut = (file: string) => valueImports(file).filter((s) => !/^(?:\.|@\/)/.test(s) || (leaves("lib/tracking/engine", file, s) && leaves("lib/domain/rules", file, s))).length;
 /** lib/domain/rules/ imports nothing at all: the engine reads it. */
 const rulesOut = (file: string) => valueImports(file).length;
 
