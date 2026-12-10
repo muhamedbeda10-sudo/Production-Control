@@ -1,8 +1,8 @@
-import { getCurrentUser, guardTab, hasPerm } from "@/lib/server/auth";
+import { getCurrentUser, guardTab } from "@/lib/server/auth";
+import { userCan } from "@/lib/server/access";
 import { logView } from "@/lib/server/tracking";
 import { PageHead } from "@/components/ui";
 import { RecordingLog } from "@/components/RecordingLog";
-import { INTAKE_PERM } from "@/lib/tracking/intake";
 
 export const metadata = { title: "Log — ATC" };
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     <div className="space-y-3">
       <PageHead title="Log" sub="Everything recorded, day by day: the papers, the production and the attendance" />
       {view ? (
-        <RecordingLog day={view.day} days={view.days} entries={view.entries} att={view.att} files={view.files} live={view.live} initialKind={sp.kind === "att" ? "att" : "prod"} canFix={!!user && hasPerm(user, INTAKE_PERM)} />
+        <RecordingLog day={view.day} days={view.days} entries={view.entries} att={view.att} files={view.files} live={view.live} initialKind={sp.kind === "att" ? "att" : "prod"} canFix={!!user && userCan(user, "papers.fix")} />
       ) : (
         <p className="text-muted">Nothing is recorded yet.</p>
       )}

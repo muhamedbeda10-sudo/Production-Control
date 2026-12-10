@@ -47,6 +47,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - The report's Excel file is built one at a time (a second day waits for the first), each day's file kept for the next ask (#263).
 - One plan order typed by hand: an MO that sits in two plan months is changed in the month picked (the form asks which), never in its first month; the same on the LV and MB plans (#263).
 - Read papers' key (`report.record`) can be ticked on Users & Permissions (every admin starts ticked, by migration); recording follows the Plan Tracker, not the Dashboard, and a production row is recorded only on a line whose Plan Tracker the person sees. The kept papers open only to whom sees the Log or records papers, a BOM's drawing & nesting history only to whom sees that line's Plan Tracker, and a test holds every gate's key to the catalogue (#271).
+- One access matrix (ADR 0034): an action is its screen, its key and its lines, and one check, `can`, answers for it. The 🧱's actions, the drawing & nesting mark, Read papers and its reading route, the papers kept and the assistant's material and production-report tools use it first; a write needs its screen as well as its key; a refusal is 401 / 403 with a code. A ratchet keeps new entry points on it (#272).
 
 ### Removed
 - Repo clutter: the old VBA modules and workbook (`reference/`), the planner's Parts Map sheet CSVs (`planner/85_Production_Tracking_Sheet/`) and an unused logo.

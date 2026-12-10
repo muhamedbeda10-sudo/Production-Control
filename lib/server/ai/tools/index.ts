@@ -22,7 +22,7 @@ import { toolOpen, type AiTool, type AnyActionDef } from "./types";
 // order the API sees them in (a stable order keeps the prompt cache warm).
 // The tools READ, but for the proposals (kind "propose"): each prepares an
 // approval card the person taps (lib/server/ai/actions.ts). Who gets which
-// is decided per person by toolsFor: a tool on a screen hidden from them is closed (its tabs, or its sees).
+// is decided per person by toolsFor: a tool on a screen hidden from them is closed (its tabs, or its access action's screen).
 
 export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool[] }[] = [
   { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS] },
