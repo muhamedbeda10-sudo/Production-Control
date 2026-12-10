@@ -215,7 +215,7 @@ describe("a unit is made of its key parts (ADR 0015)", () => {
       expect(unitsFrom(at, at.map.key)).toBe(N); // the key parts alone: N whole units, the secondary parts still missing
       expect(unitsFrom(at, at.map.sec)).toBe(0); // the secondary parts alone: pieces only
       if (at.map.key.length > 1) expect(unitsFrom(at, at.map.key.slice(1))).toBe(0); // one key part missing: no unit
-    });
+    }, 30_000); // three full engine runs: ~6 s on CI
 
     it(`ADR 0015 (D098): when a model + component has no key part flagged, every part counts (${label})`, () => {
       const at = openPart(label);
@@ -224,7 +224,7 @@ describe("a unit is made of its key parts (ADR 0015)", () => {
       const inp = noKeyFlags(modelOf(at.o), at.comp);
       expect(unitsFrom(at, at.map.key, inp)).toBe(0); // the parts flagged key before are no longer enough
       expect(unitsFrom(at, [...at.map.key, ...at.map.sec], inp)).toBe(N);
-    });
+    }, 30_000); // two full engine runs
   }
 
   // line n/a: the PSS panels have no Parts Map rows in the fixture, so a PSS paper by Parts # reads 'no parts map' and makes
