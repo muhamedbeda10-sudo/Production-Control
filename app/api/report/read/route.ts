@@ -4,28 +4,39 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
+import { READ_BUSY_TEXT, reserveRead } from "@/lib/server/ai/chatReservation";
+import { meterStream, requestChars, stoppedOnOurSide } from "@/lib/server/ai/meter";
 import { priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { trackingInputs } from "@/lib/server/tracking";
 import { paperExt, storePaper } from "@/lib/server/uploads";
-import { AI_DENY_TEXT, NO_TOKENS, addTokens, costUsd, type AiTokens } from "@/lib/domain/ai";
-import { usageTokens } from "@/lib/server/ai/agent";
+import { AI_DENY_TEXT, NO_TOKENS, addTokens, callUsage, costUsd, type AiTokens } from "@/lib/domain/ai";
+import { READ_MAX_PDF_PAGES, READ_MAX_TOTAL_PAGES, READ_PARALLEL, mapPool, pdfPages } from "@/lib/domain/aiReads";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
 import { canSeePath } from "@/lib/domain/tabs";
 import { PHOTO_READ_MODEL as MODEL, isPhotoMediaType, photoReadFailure, photoReadOutput, type PhotoMediaType } from "@/lib/domain/photoOutput";
-import { INTAKE_PERM, SHIFT_NAMES, alreadyIn, attCells, cleanRead, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
+import { INTAKE_PERM, SHIFT_NAMES, alreadyIn, attCells, cleanRead, intakeExamples, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
 
 // The production report's AI intake (Beda 09-12): the papers uploaded (photos, Excel files, PDFs) are read by the AI
 // into production (Log) and attendance rows, in the sheet's own columns and lists. This route only READS: the person
 // checks every row in the review and records them with Confirm (app/report/intakeActions.ts). Each file is read on its
-// own, side by side; one failing leaves the others standing. What a read costs is counted on the person (AiUsage).
+// own, READ_PARALLEL at a time; one failing leaves the others standing. One read at a time per person, its expected
+// cost reserved against the caps before the first call (reserveRead), and what it really cost — a file whose read
+// broke off half-way included — counted on the person when it ends (AiUsage).
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
+// twenty files, four at a time, each call up to READ_CALL_MS
+export const maxDuration = 800;
 
 const MAX_BODY = 40_000_000;
 const MAX_FILES = 20; // every paper of a day at once (Beda 09-12: drop them all, the app sorts them)
 const MAX_TEXT = 300_000; // an Excel file's CSV, at most
+const MAX_TOKENS = 32_000;
+/** One file's call, at most; and no file starts after the read has run this long, so it ends inside maxDuration. */
+const READ_CALL_MS = 280_000;
+const LAST_START_MS = (maxDuration - 20) * 1000 - READ_CALL_MS;
+/** The output a file's read is expected to write, for the cost reserved before it starts. */
+const RESERVE_OUT_TOKENS = 8_000;
 type Kind = "image" | "pdf" | "sheet";
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
@@ -48,6 +59,9 @@ function sheetText(name: string, bytes: Buffer): string {
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\n[... cut: the file is longer]` : text;
 }
 
+type FileIn = { name: string; kind: Kind; mediaType: string; data: string; sha256: string; size: number };
+type Read = { ok: true; res: Anthropic.Beta.Messages.BetaMessage } | { ok: false; error: string };
+
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return fail(401, "You are not logged in: refresh the page.");
@@ -55,7 +69,7 @@ export async function POST(request: Request) {
   if (!aiImportsOn()) return fail(403, AI_IMPORTS_OFF);
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "The files are too large: send fewer at once.");
 
-  let files: { name: string; kind: Kind; mediaType: string; data: string; sha256: string; size: number }[];
+  let files: FileIn[];
   let dayISO: string, shift: ShiftName | "";
   try {
     const raw = await request.text();
@@ -76,12 +90,55 @@ export async function POST(request: Request) {
   } catch (e) {
     return fail(400, e instanceof Error && e.message.includes(":") ? `${e.message}.` : "The files could not be read: send photos, Excel files or PDFs.");
   }
+  // a PDF's pages are what it costs: a bound on each, and on the read
+  let pages = 0;
+  for (const f of files.filter((x) => x.kind === "pdf")) {
+    const n = pdfPages(Buffer.from(f.data, "base64")) ?? 0;
+    if (n > READ_MAX_PDF_PAGES) return fail(400, `${f.name} has ${n} pages: at most ${READ_MAX_PDF_PAGES} pages a PDF. Split it.`);
+    pages += n;
+  }
+  if (pages > READ_MAX_TOTAL_PAGES) return fail(400, `These PDFs have ${pages} pages: at most ${READ_MAX_TOTAL_PAGES} pages in one read. Send fewer at once.`);
 
   const apiKey = apiKeyOf();
   if (!apiKey) return fail(503, "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app.");
   const [status, inp, prior] = await Promise.all([aiStatusFor(user), trackingInputs(), priorImports("report", files.map((f) => f.sha256))]);
   if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
   if (!inp) return fail(409, "The report has no inputs yet.");
+
+  const vocab = intakeVocab(inp);
+  const system = intakePrompt(vocab, { dayISO, shift });
+  // the earlier rows are data beside each file, never the system prompt's (AI-4)
+  const examples = intakeExamples({ examples: logExamples(inp), machines: machineExamples(inp) });
+  const format = intakeFormat(vocab);
+  // each file's request, ready before anything is spent (an Excel file that cannot be opened fails here, alone)
+  const requests = files.map((f) => {
+    try {
+      const doc =
+        f.kind === "image" ? { type: "image" as const, source: { type: "base64" as const, media_type: f.mediaType as PhotoMediaType, data: f.data } }
+        : f.kind === "pdf" ? { type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: f.data } }
+        : { type: "text" as const, text: sheetText(f.name, Buffer.from(f.data, "base64")) };
+      return {
+        model: MODEL,
+        max_tokens: MAX_TOKENS,
+        system,
+        output_config: { effort: "high" as const, format },
+        // a refused read goes to the model the server picks for that kind of refusal, not a dead end
+        betas: ["server-side-fallback-2026-07-01" as const],
+        fallbacks: "default" as const,
+        messages: [{ role: "user" as const, content: [{ type: "text" as const, text: examples }, doc, { type: "text" as const, text: `Read the production and the attendance on this ${f.kind === "sheet" ? "Excel file" : f.kind === "pdf" ? "PDF" : "paper"} ("${f.name}").` }] }],
+      };
+    } catch (e) {
+      console.error(`paper could not be opened (${f.name})`, e);
+      return null;
+    }
+  });
+  const reserveUsd = requests.reduce((s, p) => s + (p ? costUsd(MODEL, { ...NO_TOKENS, inputTokens: Math.ceil(requestChars(p) / 4), outputTokens: RESERVE_OUT_TOKENS }) : 0), 0);
+  const question = `📄 Production report: paper read (${files.length} file${files.length === 1 ? "" : "s"})`;
+  const place = await reserveRead({ userId: user.id, model: MODEL, question, reserveUsd, check: () => aiStatusFor(user) });
+  if ("busy" in place) return fail(429, READ_BUSY_TEXT);
+  if ("deny" in place) return fail(403, AI_DENY_TEXT[place.deny]);
+  const usage = place.usage;
+
   // every paper is kept as it was read (H4): its recording links to it once confirmed; a paper not kept is still read
   // (written while the AI reads them, awaited before the answer)
   const keeping = Promise.all(files.map(async (f) => {
@@ -89,72 +146,80 @@ export async function POST(request: Request) {
     return ext ? storePaper(f.sha256, ext, Buffer.from(f.data, "base64")).catch((e) => { console.error(`paper not kept (${f.name})`, e); return null; }) : null;
   }));
 
-  const vocab = intakeVocab(inp);
-  const system = intakePrompt(vocab, { dayISO, shift, examples: logExamples(inp), machines: machineExamples(inp) });
-  const format = intakeFormat(vocab);
-  const usage = await prisma.aiUsage.create({ data: { userId: user.id, model: MODEL, question: `📄 Production report: paper read (${files.length} file${files.length === 1 ? "" : "s"})` } });
   const startedAt = Date.now();
-  const client = new Anthropic({ apiKey, maxRetries: 2, timeout: (maxDuration - 20) * 1000 });
-
-  const reads = await Promise.allSettled(files.map(async (f) => {
-    const doc =
-      f.kind === "image" ? { type: "image" as const, source: { type: "base64" as const, media_type: f.mediaType as PhotoMediaType, data: f.data } }
-      : f.kind === "pdf" ? { type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: f.data } }
-      : { type: "text" as const, text: sheetText(f.name, Buffer.from(f.data, "base64")) };
-    return client.beta.messages.stream({
-      model: MODEL,
-      max_tokens: 32_000,
-      system,
-      output_config: { effort: "high", format },
-      // a refused read goes to the model the server picks for that kind of refusal, not a dead end
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      messages: [{ role: "user", content: [doc, { type: "text" as const, text: `Read the production and the attendance on this ${f.kind === "sheet" ? "Excel file" : f.kind === "pdf" ? "PDF" : "paper"} ("${f.name}").` }] }],
-    }).finalMessage();
-  }));
-
+  const client = new Anthropic({ apiKey, maxRetries: 2, timeout: READ_CALL_MS });
   let tokens: AiTokens = NO_TOKENS;
   let cost = 0;
-  const log: LogDraft[] = [], att: AttDraft[] = [];
-  const results = reads.map((r, i) => {
-    const f = files[i];
-    if (r.status === "rejected") {
-      const e = r.reason;
-      console.error(`AI paper read failed (${f.name})`, e);
-      return { name: f.name, kind: f.kind, rows: 0, note: "", error: photoReadFailure(e instanceof Anthropic.APIError ? e.status : undefined, e instanceof Error ? e.message : String(e)) };
-    }
-    const res = r.value;
-    const t = usageTokens(res.usage);
-    tokens = addTokens(tokens, t);
-    cost += costUsd(res.model || MODEL, t);
-    const read = photoReadOutput(res as unknown as Parameters<typeof photoReadOutput>[0]) as { production?: unknown; attendance?: unknown; note?: unknown } | null;
-    const got = read ? cleanRead(read, vocab, i, { dayISO, shift }) : { log: [], att: [] };
-    log.push(...got.log);
-    att.push(...got.att);
-    return {
-      name: f.name,
-      kind: f.kind,
-      rows: got.log.length + got.att.length,
-      note: read && typeof read.note === "string" ? read.note.slice(0, 600)
-        : res.stop_reason === "refusal" ? "The AI declined to read this file."
-        : res.stop_reason === "max_tokens" ? "The file was too long to read at once: the last lines may be missing."
-        : "The AI's read could not be used: try again.",
-      error: null as string | null,
-    };
-  });
-  const failed = results.filter((x) => x.error).length;
-  await prisma.aiUsage.update({
-    where: { id: usage.id },
-    data: { calls: reads.length, ...tokens, costUsd: Math.round(cost * 1e6) / 1e6, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(failed ? { error: `${failed} of ${reads.length} files not read` } : {}) },
-  }).catch(() => {});
-  if (failed === results.length) return fail(502, results[0].error!);
+  let calls = 0;
+  let finished = false;
+  try {
+    const reads = await mapPool(files, READ_PARALLEL, async (f, i): Promise<Read> => {
+      const params = requests[i];
+      if (!params) return { ok: false, error: "The file could not be opened: send it again, or as a photo or PDF." };
+      if (Date.now() - startedAt > LAST_START_MS) return { ok: false, error: "Not read: the time for this batch ran out. Send this file again." };
+      calls++;
+      const stream = client.beta.messages.stream(params);
+      const meter = meterStream(stream, { maxTokens: MAX_TOKENS, requestChars: () => requestChars(params) });
+      try {
+        const res = await stream.finalMessage();
+        const used = callUsage(res.usage, res.model, MODEL);
+        tokens = addTokens(tokens, used.tokens);
+        cost += used.costUsd;
+        return { ok: true, res };
+      } catch (e) {
+        // what a read that broke off had read and written is billed all the same: counted
+        const spent = meter.unfinished(MODEL, stoppedOnOurSide(e));
+        tokens = addTokens(tokens, spent.tokens);
+        cost += spent.costUsd;
+        console.error(`AI paper read failed (${f.name})`, e);
+        return { ok: false, error: photoReadFailure(e instanceof Anthropic.APIError ? e.status : undefined, e instanceof Error ? e.message : String(e)) };
+      }
+    });
 
-  const sorted = sortRead(log, att, vocab);
-  const dup = alreadyIn(inp, sorted.log.map((r) => logCells(r, "")), sorted.att.map((r) => attCells(r, "")));
-  const kept = await keeping;
-  return Response.json({
-    dupLog: dup.log, dupAtt: dup.att,
-    files: results.map((x, i) => ({ ...x, sha256: files[i].sha256, size: files[i].size, prior: prior.get(files[i].sha256) ?? [], kept: kept[i] !== null })),
-    log: sorted.log, att: sorted.att, vocab, todayISO: factoryDayISO(new Date()), costUsd: cost,
-  });
+    const log: LogDraft[] = [], att: AttDraft[] = [];
+    const results = reads.map((r, i) => {
+      const f = files[i];
+      if (!r.ok) return { name: f.name, kind: f.kind, rows: 0, note: "", error: r.error };
+      const res = r.res;
+      const read = photoReadOutput(res as unknown as Parameters<typeof photoReadOutput>[0]) as { production?: unknown; attendance?: unknown; note?: unknown } | null;
+      const got = read ? cleanRead(read, vocab, i, { dayISO, shift }) : { log: [], att: [] };
+      log.push(...got.log);
+      att.push(...got.att);
+      return {
+        name: f.name,
+        kind: f.kind,
+        rows: got.log.length + got.att.length,
+        note: read && typeof read.note === "string" ? read.note.slice(0, 600)
+          : res.stop_reason === "refusal" ? "The AI declined to read this file."
+          : res.stop_reason === "max_tokens" ? "The file was too long to read at once: the last lines may be missing."
+          : "The AI's read could not be used: try again.",
+        error: null as string | null,
+      };
+    });
+    cost = Math.round(cost * 1e6) / 1e6;
+    const failed = results.filter((x) => x.error).length;
+    await prisma.aiUsage.update({
+      where: { id: usage.id },
+      data: { calls, ...tokens, costUsd: cost, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(failed ? { error: `${failed} of ${results.length} files not read` } : {}) },
+    }).catch(() => {});
+    finished = true;
+    if (failed === results.length) return fail(502, results[0].error!);
+
+    const sorted = sortRead(log, att, vocab);
+    const dup = alreadyIn(inp, sorted.log.map((r) => logCells(r, "")), sorted.att.map((r) => attCells(r, "")));
+    const kept = await keeping;
+    return Response.json({
+      dupLog: dup.log, dupAtt: dup.att,
+      files: results.map((x, i) => ({ ...x, sha256: files[i].sha256, size: files[i].size, prior: prior.get(files[i].sha256) ?? [], kept: kept[i] !== null })),
+      log: sorted.log, att: sorted.att, vocab, todayISO: factoryDayISO(new Date()), costUsd: cost,
+    });
+  } finally {
+    // a read that failed on the way: what it spent so far stands (never under the reserve), and its place is freed
+    if (!finished) {
+      await prisma.aiUsage.update({
+        where: { id: usage.id },
+        data: { calls, ...tokens, costUsd: Math.max(cost, reserveUsd), totalMs: Date.now() - startedAt, finishedAt: new Date(), error: "the read did not finish" },
+      }).catch(() => {});
+    }
+  }
 }
