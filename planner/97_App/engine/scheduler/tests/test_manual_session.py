@@ -16,7 +16,7 @@ def session():
     return W, json.load(open(os.path.join(W, MS.SESSION), encoding='utf-8'))
 
 
-def main():
+def test_start_check_compare():
     W, J = session()
     try:
         assert set(J['methods']) == set(MS.AUTO_METHODS) and J['best'] in J['methods']
@@ -44,4 +44,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    test_start_check_compare()

@@ -13,4 +13,4 @@ A ratchet stores today's count per file in `tests/guards/baseline/<name>.json` a
 
 ## Enforced by
 
-- `tests/guards/adrCoverage.test.ts`: every ADR that states a rule is named by a test, or sits in the baseline (which may only shrink).
+- `tests/guards/adrCoverage.test.ts`: every ADR that states a rule is named by a test, or sits in the baseline (which may only shrink); every planner `test_*.py` has a `def test_*` (or `Test*` class) pytest collects, so no check sits only in a script's `main()` (#350).
