@@ -9,7 +9,7 @@ import { attDeptOf, daySummary, fixedFields, fixedLogCells, lineOfLog, logEntrie
 // recorded, and putting it back gives the run before the void (compared on the engine's outputs, not screens).
 const inp = (): TrackInputs => JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8"));
 // the outputs that carry no row numbers (lsx / det / logIJ / src cite rows by their place, which a removal shifts)
-const FIGURES = ["orders", "plans", "dash", "dr", "dl", "ms", "mc", "pr", "gaps"] as const;
+const FIGURES = ["result", "plans", "dash", "dr", "dl", "ms", "mc", "pr", "gaps"] as const;
 const figs = (o: Record<string, unknown>) => JSON.stringify(FIGURES.map((k) => o[k]));
 
 describe("a voided row counts as never recorded (H4)", () => {

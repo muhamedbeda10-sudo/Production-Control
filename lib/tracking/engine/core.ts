@@ -25,7 +25,7 @@ import { dashboardReport } from "./report/dashboard";
 import { checksReport } from "./checks";
 import { detailLinksOf } from "./report/detailLinks";
 import { detailsReport } from "./report/details";
-import { attReport } from "./report/att";
+import { attReport, attendanceOf } from "./report/att";
 import { trackingResultOf } from "./result";
 import { delayedReport } from "./report/delayed";
 import { gapsReport } from "./report/gaps";
@@ -131,7 +131,8 @@ function computeAll(inp: TrackInputs) {
   const { gapsTab } = gapsReport({ ...day, I, SHF, bucketState, calc, calcByKey, cutAsBent, fgBom, lists, log, logIJ, orders, rollGrp, weekend });
   const { srcDept, srcDelivery, srcView } = sourcesReport({ ...logView, ...day, I, SHF, bucketState, cumThrough, fgBom, legKey, legName, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, get pcsGotR() { return piecesGot(); }, pendO, piecesTab, placedRow, ppMO, qSh, soiBoms });
   const SHT = SHF ? '  ·  ' + SHF.toUpperCase() + ' SHIFT' : '';
-  const { attSection } = attReport({ ...day, I, SHF, SHT, lists });
+  const attendance = attendanceOf({ ...day, I, SHF, lists });
+  const { attSection } = attReport({ SHT, attendance });
   function cell(o: Order, s: Cell, p: Cell, f: CalcNum) { // pieces of one MO / stage / part; '-' when the MO does not need it
     const rows = (calcByKey[lc(o.key)] || []).filter(function (c) { return eq(c.stage, s) && eq(c.part, p); });
     if (!rows.length) return '-';
@@ -239,7 +240,7 @@ function computeAll(inp: TrackInputs) {
   const gapsOut = gapsTab();
   const { selfCheck } = checksReport({ LN3, calc, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins });
   const dlOut = delayedTab();
-  const result = trackingResultOf({ ...day, I, SHF, SHT, inp, lists, logIJ, orders, planOut });
+  const result = trackingResultOf({ attendance, inp, logIJ, orders, planOut, txStatus });
   return {
     gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,
     check: selfCheck(dlOut),

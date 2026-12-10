@@ -157,7 +157,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   };
 
   const inPlans = masterRows.filter((r) => (isMo ? r.mo.toUpperCase() === mo.toUpperCase() : r.bom.toUpperCase() === bom.toUpperCase()));
-  const resolvedBom = inPlans[0]?.bom ?? masters[0]?.bom ?? orders[0]?.bom ?? handover[0]?.bom ?? (String(paperRows[0]?.[10] ?? "") || bom);
+  const resolvedBom = inPlans[0]?.bom ?? masters[0]?.bom ?? orders[0]?.bom ?? handover[0]?.bom ?? (String(paperRows[0]?.bom ?? "") || bom);
 
   // ---- identity: the master order(s) in scope ----
   const completeOf = new Map(masterRows.map((r) => [r.mo, r.complete]));
@@ -234,11 +234,11 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   }
   // the papers recorded (the Log): each row an output of its stage
   for (const r of paperRows) {
-    const dateISO = isoOf(r[0] as number);
+    const dateISO = isoOf(r.date as number);
     events.push({
-      ts: Date.parse(dateISO) + (r[1] === "Night" ? 12 * 3_600_000 : 0), dateISO, kind: "output", mo: String(r[9] ?? "") || null,
-      dept: String(r[2] ?? ""), item: String(r[5] ?? ""), qty: Number(r[6]) || 0, by: null,
-      source: [r[1], r[3], r[8] ? `parts ${r[8]}` : ""].filter(Boolean).join(" · "),
+      ts: Date.parse(dateISO) + (r.shift === "Night" ? 12 * 3_600_000 : 0), dateISO, kind: "output", mo: String(r.mo ?? "") || null,
+      dept: String(r.stage ?? ""), item: String(r.part ?? ""), qty: Number(r.qty) || 0, by: null,
+      source: [r.shift, r.machine, r.partsNo ? `parts ${r.partsNo}` : ""].filter(Boolean).join(" · "),
     });
   }
   for (const r of returns) {
@@ -337,8 +337,8 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     // papers and the old Daily log together, by day (the screen shows the newest first)
     ledger: [
       ...paperRows.map((r, i) => ({
-        id: -(i + 1), dateISO: isoOf(r[0] as number), planNo: 0, planLabel: "Papers", dept: String(r[2] ?? ""), item: String(r[5] ?? ""),
-        qty: Number(r[6]) || 0, source: [r[1], r[3], r[8] ? `parts ${r[8]}` : ""].filter(Boolean).join(" · "), by: null, corrected: null, mo: String(r[9] ?? "") || null,
+        id: -(i + 1), dateISO: isoOf(r.date as number), planNo: 0, planLabel: "Papers", dept: String(r.stage ?? ""), item: String(r.part ?? ""),
+        qty: Number(r.qty) || 0, source: [r.shift, r.machine, r.partsNo ? `parts ${r.partsNo}` : ""].filter(Boolean).join(" · "), by: null, corrected: null, mo: String(r.mo ?? "") || null,
       })),
       ...handover.map((h) => ({
         id: h.id, dateISO: toISODate(h.date), planNo: h.planNo, planLabel: planLabel(h.planNo), dept: h.dept,

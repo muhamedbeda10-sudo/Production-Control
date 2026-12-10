@@ -6,7 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { prisma } from "@/lib/db";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
-import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
+import { ENG, type Cell, type LogLine, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
 import { APP_ROW0, TYPED_NOTE, attKeyOf, intakeVocab, logCells, typedAttCells, type AttFigures, type LogDraft, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
@@ -499,7 +499,7 @@ export async function engineOrders(): Promise<{ line: "TR" | "LV"; mo: string; b
 }
 
 /** The Log rows (the papers recorded) of an order or a code, oldest first: an MO's own rows, or a BOM's. */
-export async function engineLogOf(scope: { mo?: string; bom?: string }): Promise<Cell[][]> {
+export async function engineLogOf(scope: { mo?: string; bom?: string }): Promise<LogLine[]> {
   const held = await inputsInForce();
   return held ? logOf(held.inp, scope) : [];
 }

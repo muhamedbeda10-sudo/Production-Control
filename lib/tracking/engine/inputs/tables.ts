@@ -101,22 +101,28 @@ export const boxPlanRow = (row: Row): BoxPlanRow => recordOf(BOX_PLAN_COLS, row,
 
 /** A stage as a plan's done columns name it (a meter box's pressed part has Press where the others have Bend). */
 export type PlanStage = "Cutting" | "Pressing" | "Bending" | "Welding" | "Painting" | "Delivery";
-const PLAN_STAGE: Readonly<Record<string, PlanStage>> = { cut: "Cutting", press: "Pressing", bend: "Bending", weld: "Welding", paint: "Painting", delivery: "Delivery" };
-/** The TX plan's component titles ('CF · Core Frame') as the engine's part names. */
-const TX_PART: Readonly<Record<string, string>> = { CF: "Core", TC: "Top Cover", TN: "Tank", CB: "Cable Box", MB: "Mono Box", AB: "Arrester Bracket" };
+const PLAN_STAGE: readonly [RegExp, PlanStage][] = [[/^cut/i, "Cutting"], [/^press/i, "Pressing"], [/^bend/i, "Bending"], [/^weld/i, "Welding"], [/^paint/i, "Painting"], [/^deliver/i, "Delivery"]];
+/** The TX plan's component codes (its titles read 'CF · Core Frame') as the engine's part names. */
+export const TX_PART = { CF: "Core", TC: "Top Cover", TN: "Tank", CB: "Cable Box", MB: "Mono Box", AB: "Arrester Bracket" } as const;
+const TX_CODE: Readonly<Record<string, string>> = TX_PART;
 /** One done column of a plan: its part (engine name), its stage and its 0-based column. */
 export interface PlanBand { part: string; stage: PlanStage; col: number }
-/** The done columns from..to of a plan, named by its title rows: row 2 = the part over its first column, row 3 = the stage. */
-export function planBands(rows: Grid, from: number, to: number): PlanBand[] {
+/** The done columns from..to of a plan, named by its title rows: row 2 = the part over its first column, row 3 = the
+ *  stage. A TX part title is its code ('CF · Core Frame' = Core); MB and LV titles are the part names themselves. */
+export function planBands(line: "TX" | "MB" | "LV", rows: Grid, from: number, to: number): PlanBand[] {
   const out: PlanBand[] = [], groups = rows[1] ?? [], heads = rows[2] ?? [];
   let part = "";
   for (let c = from; c <= to; c++) {
-    const g = String(groups[c] ?? "").trim(), stage = PLAN_STAGE[String(heads[c] ?? "").trim().toLowerCase()];
-    if (g) part = TX_PART[g.split("·")[0].trim()] ?? g;
+    const g = String(groups[c] ?? "").trim(), h = String(heads[c] ?? "").trim(), stage = PLAN_STAGE.find(([re]) => re.test(h))?.[1];
+    if (g) part = (line === "TX" && TX_CODE[g.split("·")[0].trim()]) || g;
     if (stage && part) out.push({ part, stage, col: c });
   }
   return out;
 }
+
+/** The Log as recorded (Trace shows it so: a Pressing record stays Pressing). */
+export type LogLine = RecordOf<typeof LOG_COLS>;
+export const logLines = (rows: Grid | undefined): LogLine[] => (rows ?? []).map((r) => recordOf(LOG_COLS, r));
 
 /** The stored tables the engine reads as records (Log, Lists and Calc are read on their own: productionRecords, listsRows, stageRows). */
 export interface InputRecords { mtr: MtrLine[]; att: AttendanceRecord[]; zero: ZeroPaper[]; weekly: WeeklyPlanLine[]; pmap: PartsMapLine[]; fgt: FgTransfer[]; mof: MoFollowUp[] }

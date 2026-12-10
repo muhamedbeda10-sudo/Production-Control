@@ -9,9 +9,8 @@ import { type ReadTool } from "./types";
 // The production report for the assistant (Beda 09-12 card: "the chat reads the new report"): the numbers the tracking
 // engine computes from the recorded papers (TrackRow) — the Dashboard's plan figures per line, the Delayed MOs, the
 // machine logs and the departments' table of the Daily report — for one recorded day and shift, the rows the app's own
-// views give (lib/tracking/views.ts viewRows). Read-only, from the screens' cached run (lib/server/tracking.ts reportFor):
+// views give (lib/tracking/aiReport.ts reportParts). Read-only, from the screens' cached run (lib/server/tracking.ts reportFor):
 // never a run of the engine per question.
-
 
 interface ReportInput {
   date?: string;

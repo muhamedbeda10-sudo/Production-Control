@@ -15,7 +15,7 @@ describe("the plans' columns", () => {
   });
 
   it("every done column of each plan is named by its part and stage", () => {
-    const bands = (line: "TX" | "MB" | "LV") => planBands(inp.plans[line], PLAN[line].doneFrom, PLAN[line].doneTo);
+    const bands = (line: "TX" | "MB" | "LV") => planBands(line, inp.plans[line], PLAN[line].doneFrom, PLAN[line].doneTo);
     for (const line of ["TX", "MB", "LV"] as const) expect(bands(line)).toHaveLength(PLAN[line].doneTo - PLAN[line].doneFrom + 1);
     expect([...new Set(bands("TX").map((b) => b.part))]).toEqual(["Core", "Top Cover", "Tank", "Cable Box", "Mono Box", "Arrester Bracket", "Fins", "Mono Frame", "Drain Valve"]);
     expect(bands("MB").filter((b) => b.part === "BODY").map((b) => b.stage)).toEqual(["Cutting", "Pressing", "Welding", "Painting", "Delivery"]);

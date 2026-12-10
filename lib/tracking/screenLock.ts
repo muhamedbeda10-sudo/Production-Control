@@ -5,8 +5,7 @@
 // papers, the moved MOs of the Log, the Dashboard of the day and of every plan month, the assistant's production
 // report and Trace's paper list; once per inputs set, the Shifts days strip. Two locks of the same inputs must be equal.
 import { createHash } from "node:crypto";
-import { ENG, type Cell, type TrackInputs } from "./engine";
-import { LOG_COLS } from "./engine/inputs/tables";
+import { ENG, LOG_COLS, logLines, weeklyPlanLines, type Cell, type LogLine, type TrackInputs } from "./engine";
 import { canonical } from "./numberLock";
 import { attendanceDays, engineAttendance, logOf, lvTrackerRows, sheetOrderRows, trTrackerRows } from "./oldTracker";
 import { engineWeeklyTracker } from "./engineWeekly";
@@ -25,21 +24,23 @@ const str = (c: Cell | undefined) => (c === undefined || c === null ? "" : Strin
 export interface ScreenLock { days: number[]; screens: Record<string, string> }
 
 /** A Log row as Read papers' review holds it. */
-function draftOf(r: readonly Cell[]): LogDraft {
-  const qty = r[LOG_COLS.qty];
+function draftOf(r: LogLine): LogDraft {
   return {
-    date: typeof r[LOG_COLS.date] === "number" ? isoOf(r[LOG_COLS.date] as number) : "", shift: str(r[LOG_COLS.shift]) as LogDraft["shift"],
-    stage: str(r[LOG_COLS.stage]), machine: str(r[LOG_COLS.machine]), fg: str(r[LOG_COLS.fg]), part: str(r[LOG_COLS.part]),
-    qty: typeof qty === "number" ? qty : null, partsNo: str(r[LOG_COLS.partsNo]), mo: str(r[LOG_COLS.mo]), bom: str(r[LOG_COLS.bom]),
-    note: str(r[LOG_COLS.note]), sure: true, file: 0,
+    date: typeof r.date === "number" ? isoOf(r.date) : "", shift: str(r.shift) as LogDraft["shift"], stage: str(r.stage),
+    machine: str(r.machine), fg: str(r.fg), part: str(r.part), qty: typeof r.qty === "number" ? r.qty : null, partsNo: str(r.partsNo),
+    mo: str(r.mo), bom: str(r.bom), note: str(r.note), sure: true, file: 0,
   };
 }
+/** A Log line in the Log's column order (Trace's list as it was first locked: rows of cells). */
+const LOG_ORDER = (Object.keys(LOG_COLS) as (keyof typeof LOG_COLS)[]).sort((a, b) => LOG_COLS[a] - LOG_COLS[b]);
+const cellsOf = (l: LogLine): Cell[] => LOG_ORDER.map((k) => l[k]);
 
 /** Take the screen lock of an inputs set (the app's adapters and engine). */
 export function takeScreenLock(inp: TrackInputs): ScreenLock {
   const days = ENG.logDays(inp, undefined, 1e9), screens: Record<string, string> = {};
   const put = (day: number | string, name: string, v: unknown) => { screens[`${day}|${name}`] = sha(v); };
-  const weeks = [...new Set(inp.weekly.map((r) => r[0]).filter((w): w is number => typeof w === "number"))].sort((a, b) => a - b);
+  const weeks = [...new Set(weeklyPlanLines(inp.weekly).map((r) => r.week).filter((w): w is number => typeof w === "number"))].sort((a, b) => a - b);
+  const log = logLines(inp.log);
   put("all", "shifts.days", [...attendanceDays(inp)].sort(([a], [b]) => a.localeCompare(b)).map(([d, s]) => [d, [...s].sort()]));
   for (const d of days) {
     const run = { ...inp, rd: d, shift: WHOLE_DAY }, out = ENG.computeAll(run);
@@ -55,11 +56,11 @@ export function takeScreenLock(inp: TrackInputs): ScreenLock {
     for (const m of [null, ...dashMonths(raw, ENG.monthsSort)]) put(d, `dashboard.${m ?? "day"}`, dashView(raw, m));
     put(d, "ai", reportParts(out, new Set(PARTS)));
     // the day's own papers as a review would add them: stage warnings and the moved MOs of the Log
-    const own = inp.log.filter((r) => r[LOG_COLS.date] === d), before = ENG.computeAll({ ...run, log: inp.log.filter((r) => r[LOG_COLS.date] !== d) });
-    put(d, "papers.warnings", stageWarnings(before, out, own.map(draftOf), isoOf(d)));
+    const before = ENG.computeAll({ ...run, log: inp.log.filter((_, i) => log[i].date !== d) });
+    put(d, "papers.warnings", stageWarnings(before, out, log.filter((r) => r.date === d).map(draftOf), isoOf(d)));
     put(d, "log.moved", movedMos(before, out));
     // Trace's paper list of the first orders and codes of both lines
-    put(d, "trace", [...tr.slice(0, 15), ...lv.slice(0, 15)].map((r) => [logOf(run, { mo: r.mo }), logOf(run, { bom: r.bom })]));
+    put(d, "trace", [...tr.slice(0, 15), ...lv.slice(0, 15)].map((r) => [logOf(run, { mo: r.mo }).map(cellsOf), logOf(run, { bom: r.bom }).map(cellsOf)]));
   }
   return { days, screens };
 }

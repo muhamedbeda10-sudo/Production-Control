@@ -1,38 +1,42 @@
-// What the screens read (H5 S3): the run's figures by name, never by a cell's place. The plan tabs' rows with each part's
-// stages, every MO's figures, the report day's attendance per area and each TX order's shot blasting to date. The tab
-// grids (plans, Daily Report, ...) stay for the Excel report; the screens read this.
-import type { Cell, Grid, Value } from "./values";
+// What the screens read (H5 S3): the run's figures by name, never by a cell's place. Each plan's order lines with every
+// part's stages, every MO's figures, the report day's attendance per area and each TX order's shot blasting to date. The
+// tab grids (plans, Daily Report, ...) stay for the Excel report; the screens read this.
+import { num0, type Cell, type Grid, type Value } from "./values";
 import { PLAN, type Line } from "./layout";
-import { boxPlanRow, planBands, productionRecords, txPlanRow, type PlanBand, type PlanStage } from "./inputs/tables";
-import { attendanceOf, type AttArea, type AttReportDeps, type DeptAttendance } from "./report/att";
+import { TX_PART, boxPlanRow, planBands, productionRecords, txPlanRow, type PlanStage } from "./inputs/tables";
+import type { AttArea, DeptAttendance } from "./report/att";
 import type { Order, PlanOut, TrackInputs } from "./types";
 
-/** One done cell of a plan row: pieces done to date (a number), '-' = the model has no such part x stage, 'OSP' = bought
- *  outside, '' = nothing yet. */
-export interface PlanCell { stage: PlanStage; value: Value }
-/** A part of a plan row with its stages in the plan's order. */
+/** One done cell of a plan order line: `done` = pieces done to date (0 when the cell holds no number); `mark` = the plan
+ *  says the model has no such part x stage ('-') or buys it outside ('OSP'); `value` = the cell itself (a typed text
+ *  shows as it is). */
+export interface PlanCell { stage: PlanStage; done: number; mark: "none" | "osp" | null; value: Value }
+/** A part of a plan order line with its stages in the plan's order. */
 export interface PlanPart { part: string; stages: PlanCell[] }
 
-/** One order row of a plan (TX, MB or LV) as the Plan Tracker shows it. Fields keep the plan's cells as they are. */
-export interface PlanRow {
-  line: Line;
-  /** bom: the TX plan's BoM, MB / LV: the design number. */
-  mo: Value; bom: Value; fg: Value; soi: Value; month: Value; qty: Value;
-  /** TX only: the plan's order and product columns. */
-  tx?: { urgent: Value; customer: Value; kva: Value; rating: Value; fins: Value; sfm: Value; ral: Value; crc: Value };
-  /** MB / LV only. */
-  box?: { product: Value; secItem: Value };
-  /** TX: Finished / In Progress / Not Started (D139); MB / LV: none. */
-  status: Value;
-  /** Planned, Done (whole units), Remaining, Achievement (D115 / D221); blank on a row without a quantity. */
-  planned: Value; done: Value; remaining: Value; achievement: Value;
+/** One order line of a plan (one MO) as the Plan Tracker shows it. The order fields keep the plan's cells as they are. */
+interface PlanOrderLineBase {
+  mo: Value; fg: Value; soi: Value; month: Value; qty: Value;
+  /** Planned, Done (whole units), Remaining, Achievement (D115 / D221); blank when the line has no quantity. */
+  planned: Cell; done: Cell; remaining: Cell; achievement: Cell;
   parts: PlanPart[];
-  /** TX: shot blasting to date per part (shotBlastToDate). */
+}
+export interface TxOrderLine extends PlanOrderLineBase {
+  line: "TX"; bom: Value;
+  urgent: Value; customer: Value; kva: Value; rating: Value; fins: Value; sfm: Value; ral: Value; crc: Value;
+  /** Finished / In Progress / Not Started (D139). */
+  status: string;
+  /** Shot blasting to date per part (shotBlastToDate). */
   shotBlast: Record<string, number>;
 }
+export interface BoxOrderLine extends PlanOrderLineBase {
+  line: "MB" | "LV";
+  /** The design number (the panels' and boxes' BoM). */
+  design: Value; product: Value; secItem: Value;
+}
+export type PlanOrderLine = TxOrderLine | BoxOrderLine;
+type OwnFields<T> = Omit<T, Exclude<keyof PlanOrderLineBase, "mo" | "fg" | "soi" | "month" | "qty">>;
 
-/** Every MO's figures, one record each (Change history's moved MOs compare them). */
-export type OrderFigures = Pick<Order, (typeof ORDER_FIELDS)[number]>;
 /** The order figures in their old grid order (the Orders grid of the sheet). */
 export const ORDER_FIELDS = [
   "key", "lineLabel", "project", "soi", "mo", "moKey", "product", "fgCode", "plannedQty", "planMonth", "dueDate", "planStatus", "done",
@@ -40,94 +44,107 @@ export const ORDER_FIELDS = [
   "status", "achievement", "achievementGap", "remaining", "rank", "delayReason", "recoveryAction", "expectedTyped", "expectedDelivery",
   "activeOnDay", "showOpen", "looseParts", "loosePieces",
 ] as const satisfies readonly (keyof Order)[];
+/** Every MO's figures, one record each (Change history's moved MOs compare them). */
+export type OrderFigures = Pick<Order, (typeof ORDER_FIELDS)[number]>;
 
 /** The report day's attendance of one area, its departments in the Lists' order. */
 export interface AreaAttendance { area: AttArea; depts: DeptAttendance[] }
 
 export interface TrackingResult {
-  plans: Record<Line, PlanRow[]>;
+  plans: { TX: TxOrderLine[]; MB: BoxOrderLine[]; LV: BoxOrderLine[] };
   orders: OrderFigures[];
   attendance: AreaAttendance[];
 }
 
-export interface TrackingResultOfDeps extends AttReportDeps {
+export interface TrackingResultOfDeps {
+  attendance: Record<AttArea, DeptAttendance[]>;
   inp: TrackInputs;
-  planOut: Record<Line, PlanOut>;
-  orders: Order[];
   logIJ: [string, Cell, ...string[]][];
+  orders: Order[];
+  planOut: Record<Line, PlanOut>;
+  /** TX status per plan row index (planCellsOf). */
+  txStatus: Record<number, string>;
 }
 
 const txt = (c: Value) => (c === undefined || c === null ? "" : String(c).trim());
 const low = (c: Value) => txt(c).toLowerCase();
-const qtyOf = (c: Value) => (typeof c === "number" ? c : 0);
-/** The Log's TX component names as plan parts. */
-const TX_SHOT_PART: Readonly<Record<string, string>> = { core: "Core", "top cover": "Top Cover", tank: "Tank", "cable box": "Cable Box", "mono box": "Mono Box", "arrester bracket": "Arrester Bracket" };
+/** The Log's TX component names (lower case) as plan parts. */
+const SHOT_PART: Readonly<Record<string, string>> = Object.fromEntries(Object.values(TX_PART).map((p) => [p.toLowerCase(), p]));
+
+const cellOf = (stage: PlanStage, value: Value): PlanCell => {
+  const t = txt(value);
+  return { stage, done: num0(value), mark: t === "-" ? "none" : t === "OSP" ? "osp" : null, value };
+};
 
 /**
- * Shot blasting to date per TX plan row and part: the Log's valid TX 'Shot Blasting' rows of whole components (a row with
- * Parts # is pieces and makes no unit), up to the report day, put on the TX plan's orders of their FG (and BoM when the
- * row names one): the MO the row names first, else oldest first in the plan's order among the orders not yet Finished,
- * never past what an order still takes of the part (its quantity, none when the plan buys the part or the model lacks it).
- * The plan has no shot-blast column; this is its to-date figure.
+ * Shot blasting to date per TX order line and part: the Log's valid TX 'Shot Blasting' rows of whole components (a row
+ * with Parts # is pieces and makes no unit), up to the report day, put on the TX plan's orders of their FG (and BoM when
+ * the row names one): the MO the row names first, else oldest first in the plan's order among the orders not yet
+ * Finished, never past what an order still takes of the part (its quantity; none when the plan buys the part or the
+ * model lacks it). The plan has no shot-blast column; this is its to-date figure. The Log is read as recorded (the run's
+ * own records fill a blank FG in, which would place rows elsewhere).
  */
-function shotBlastToDate(inp: TrackInputs, logIJ: TrackingResultOfDeps["logIJ"], rows: PlanRow[]): Map<number, Record<string, number>> {
-  const rd = typeof inp.rd === "number" ? inp.rd : Infinity, got = new Map<number, Record<string, number>>();
-  const open = (k: number, part: string) => {
-    const p = rows[k].parts.find((x) => x.part === part), cells = (p?.stages ?? []).map((s) => txt(s.value));
-    return p && !cells.includes("OSP") && !cells.every((c) => c === "-") ? qtyOf(rows[k].qty) : 0;
+function shotBlastToDate(inp: TrackInputs, logIJ: TrackingResultOfDeps["logIJ"], lines: TxOrderLine[]): void {
+  const rd = typeof inp.rd === "number" ? inp.rd : Infinity;
+  const open = (x: TxOrderLine, part: string) => {
+    const st = x.parts.find((p) => p.part === part)?.stages;
+    return st && !st.some((c) => c.mark === "osp") && !st.every((c) => c.mark === "none") ? num0(x.qty) : 0;
   };
-  const give = (k: number, part: string, q: number) => {
-    const m = got.get(k) ?? {}, have = m[part] ?? 0, put = Math.min(q, Math.max(0, open(k, part) - have));
-    if (put > 0) got.set(k, { ...m, [part]: have + put });
+  const give = (x: TxOrderLine, part: string, q: number) => {
+    const have = x.shotBlast[part] ?? 0, put = Math.min(q, Math.max(0, open(x, part) - have));
+    if (put > 0) x.shotBlast = { ...x.shotBlast, [part]: have + put };
     return q - put;
   };
   productionRecords(inp.log).forEach((r, i) => {
-    const part = TX_SHOT_PART[low(r.part)], q = r.qty, day = r.date;
+    const part = SHOT_PART[low(r.part)], q = r.qty, day = r.date;
     if (!part || !/^shot blast/i.test(txt(r.stage)) || txt(r.partsNo) || typeof q !== "number" || q <= 0 || typeof day !== "number" || day > rd) return;
-    if (!txt(logIJ[i]?.[0]).startsWith("✓") || txt(logIJ[i]?.[1]) !== "TX") return;
+    const [check, line] = logIJ[i] ?? [];
+    if (!txt(check).startsWith("✓") || txt(line) !== "TX") return;
     const mo = low(r.mo), fg = low(r.fg), bom = low(r.bom);
-    const fits = rows.map((x, k) => ({ x, k })).filter(({ x }) => low(x.fg) === fg && (!bom || low(x.bom) === bom));
-    const pinned = mo ? fits.filter(({ x }) => low(x.mo) === mo || low(x.mo).endsWith(`/${mo}`)) : [];
+    const fits = lines.filter((x) => low(x.fg) === fg && (!bom || low(x.bom) === bom));
+    const pinned = mo ? fits.filter((x) => low(x.mo) === mo || low(x.mo).endsWith(`/${mo}`)) : [];
     // an order the plan marks Finished takes only what names it
-    const notDone = fits.filter(({ x }) => txt(x.status) !== "Finished");
     let left = q;
-    for (const { k } of [...pinned, ...notDone]) if (left > 0) left = give(k, part, left);
+    for (const x of [...pinned, ...fits.filter((y) => y.status !== "Finished")]) if (left > 0) left = give(x, part, left);
   });
-  return got;
 }
 
-/** The order rows of one plan (rows with an MO), in the plan's order, with their done cells by part and stage. */
-function planRows(inp: TrackInputs, planOut: Record<Line, PlanOut>, line: Line): PlanRow[] {
-  const P = PLAN[line], src: Grid = inp.plans[line] ?? [], po = planOut[line];
-  const bands: PlanBand[] = planBands(src, P.doneFrom, P.doneTo), out: PlanRow[] = [];
-  for (let i = 0; i < Math.max(0, P.lastData - 3); i++) {
-    const r = src[3 + i] ?? [], grid = po?.grid?.[i] ?? [], sum = po?.sum?.[i] ?? [];
-    const head = line === "TX" ? txPlanRow(r) : null, box = line === "TX" ? null : boxPlanRow(r);
-    const mo = head ? head.mo : box!.mo;
-    if (!txt(mo)) continue; // a row with no MO is no order
-    const parts: PlanPart[] = [];
+/** The order lines of one plan (rows with an MO), in the plan's order, with their done cells by part and stage. */
+function orderLines<T extends PlanOrderLine>(ctx: TrackingResultOfDeps, line: Line, fields: (row: Cell[], r: number) => OwnFields<T>): T[] {
+  const P = PLAN[line], src: Grid = ctx.inp.plans[line] ?? [], grid = ctx.planOut[line]?.grid ?? [];
+  const bands = planBands(line, src, P.doneFrom, P.doneTo), byRow = new Map<number, Order>();
+  ctx.orders.forEach((o) => { if (o.tab === line) byRow.set(o.rowIdx, o); });
+  const out: T[] = [];
+  for (let r = 3; r < P.lastData; r++) {
+    const f = fields(src[r] ?? [], r);
+    if (!txt(f.mo)) continue; // a row with no MO is no order
+    const parts: PlanPart[] = [], g = grid[r - 3] ?? [];
     for (const b of bands) {
-      const last = parts[parts.length - 1], cell: PlanCell = { stage: b.stage, value: grid[b.col - P.doneFrom] };
+      const last = parts[parts.length - 1], cell = cellOf(b.stage, g[b.col - P.doneFrom]);
       if (last?.part === b.part) last.stages.push(cell); else parts.push({ part: b.part, stages: [cell] });
     }
-    const figures = { status: po?.status?.[i]?.[0], planned: sum[0], done: sum[1], remaining: sum[2], achievement: sum[3], parts, shotBlast: {} };
-    out.push(head
-      ? { line, mo, bom: head.bom, fg: head.fg, soi: head.soi, month: head.month, qty: head.qty, ...figures,
-        tx: { urgent: head.urgent, customer: head.customer, kva: head.kva, rating: head.rating, fins: head.fins, sfm: head.sfm, ral: head.ral, crc: head.crc } }
-      : { line, mo, bom: box!.design, fg: box!.fg, soi: box!.soi, month: box!.month, qty: box!.qty, ...figures,
-        box: { product: box!.product, secItem: box!.secItem } });
+    const o = byRow.get(r), on = !!o && o.plannedQty > 0; // the plan's Done group (fillPlanRows)
+    out.push({ ...f, planned: on ? o.plannedQty : "", done: on ? o.done : "", remaining: on ? o.remaining : "", achievement: on ? o.achievement : "", parts } as T);
   }
   return out;
 }
 
 /** The run's result by name. */
 export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
-  const { inp, planOut, orders, logIJ } = ctx;
-  const plans = { TX: planRows(inp, planOut, "TX"), MB: planRows(inp, planOut, "MB"), LV: planRows(inp, planOut, "LV") };
-  shotBlastToDate(inp, logIJ, plans.TX).forEach((m, k) => { plans.TX[k].shotBlast = m; });
+  const { attendance, inp, logIJ, orders, txStatus } = ctx;
+  const TX = orderLines<TxOrderLine>(ctx, "TX", (row, r) => {
+    const h = txPlanRow(row);
+    return { line: "TX", mo: h.mo, bom: h.bom, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, urgent: h.urgent, customer: h.customer,
+      kva: h.kva, rating: h.rating, fins: h.fins, sfm: h.sfm, ral: h.ral, crc: h.crc, status: txStatus[r] ?? "", shotBlast: {} };
+  });
+  const box = (line: "MB" | "LV") => orderLines<BoxOrderLine>(ctx, line, (row) => {
+    const h = boxPlanRow(row);
+    return { line, mo: h.mo, design: h.design, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, product: h.product, secItem: h.secItem };
+  });
+  shotBlastToDate(inp, logIJ, TX);
   return {
-    plans,
+    plans: { TX, MB: box("MB"), LV: box("LV") },
     orders: orders.map((o) => Object.fromEntries(ORDER_FIELDS.map((f) => [f, o[f]])) as OrderFigures),
-    attendance: (["TR", "LV"] as const).map((area) => ({ area, depts: attendanceOf(ctx, area) })),
+    attendance: (["TR", "LV"] as const).map((area) => ({ area, depts: attendance[area] })),
   };
 }

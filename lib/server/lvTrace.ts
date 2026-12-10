@@ -59,7 +59,7 @@ export async function getLvTrace(scopeIn: { mo?: string; bom?: string }): Promis
   const members = tracker
     .filter((r) => (isMo ? r.mo.toUpperCase() === mo : r.bom.toUpperCase() === bom))
     .sort((a, b) => (a.mo < b.mo ? -1 : 1));
-  const resolvedBom = members[0]?.bom ?? handover[0]?.bom ?? (String(paperRows[0]?.[10] ?? "") || bom);
+  const resolvedBom = members[0]?.bom ?? handover[0]?.bom ?? (String(paperRows[0]?.bom ?? "") || bom);
 
   const pipeline = LV_CHAIN.map((stage) => ({
     stage,
@@ -73,11 +73,11 @@ export async function getLvTrace(scopeIn: { mo?: string; bom?: string }): Promis
   const recorded = handover.filter((h) => h.source !== "split");
   // the papers recorded (the Log), newest first, before the old daily log's rows
   const papers: LvTraceEvent[] = [...paperRows].reverse().map((r) => {
-    const dateISO = isoOf(r[0] as number);
+    const dateISO = isoOf(r.date as number);
     return {
-      ts: Date.parse(dateISO) + (r[1] === "Night" ? 12 * 3_600_000 : 0), dateISO, kind: "output" as const, mo: String(r[9] ?? "") || null,
-      stage: String(r[2] ?? ""), part: String(r[5] ?? "") || null, qty: Number(r[6]) || 0, by: null,
-      source: [r[1], r[3], r[8] ? `parts ${r[8]}` : ""].filter(Boolean).join(" · "), note: null,
+      ts: Date.parse(dateISO) + (r.shift === "Night" ? 12 * 3_600_000 : 0), dateISO, kind: "output" as const, mo: String(r.mo ?? "") || null,
+      stage: String(r.stage ?? ""), part: String(r.part ?? "") || null, qty: Number(r.qty) || 0, by: null,
+      source: [r.shift, r.machine, r.partsNo ? `parts ${r.partsNo}` : ""].filter(Boolean).join(" · "), note: null,
     };
   });
   const timeline: LvTraceEvent[] = [...papers, ...recorded.map((h): LvTraceEvent => ({
