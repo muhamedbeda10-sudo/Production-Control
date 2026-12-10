@@ -3,6 +3,7 @@ import { canSeePath, seesAnyTracker } from "@/lib/domain/tabs";
 import { searchRegistry } from "@/lib/server/globalSearch";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
 import type { SearchAccess } from "@/lib/domain/globalSearch";
+import { timed, withServerTiming } from "@/lib/server/timing";
 
 // The search that opens from anywhere (components/GlobalSearch.tsx) asks here
 // for the orders and codes that hold what was typed. A read for any signed-in
@@ -15,7 +16,7 @@ import type { SearchAccess } from "@/lib/domain/globalSearch";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
+export const GET = withServerTiming(async (request: Request) => {
   const user = await getCurrentUser();
   if (!user) return Response.json({ error: "Sign in to search." }, { status: 401, headers: { "Cache-Control": "no-store" } });
   const hidden = hiddenTabsOf(user);
@@ -25,6 +26,6 @@ export async function GET(request: Request) {
     material: canSeePath(hidden, "/material"),
     trace: canSeePath(hidden, "/trace"),
   };
-  const found = await searchRegistry(new URL(request.url).searchParams.get("q") ?? "", { customers, material: can.material });
+  const found = await timed("search", () => searchRegistry(new URL(request.url).searchParams.get("q") ?? "", { customers, material: can.material }));
   return Response.json({ ...found, can }, { headers: { "Cache-Control": "no-store" } });
-}
+});

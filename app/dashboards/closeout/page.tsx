@@ -14,6 +14,7 @@ import { ChartCard, DeltaChip } from "@/components/charts/kit";
 import { Badge } from "@/components/Badge";
 import { CalendarCheck, CalendarPlus } from "lucide-react";
 import { ClosedPerDayChart, ClosedVsPreviousChart } from "@/components/LazyCharts";
+import { timed } from "@/lib/server/timing";
 
 export const metadata = { title: "Closed dashboard — ATC" };
 export const dynamic = "force-dynamic";
@@ -50,7 +51,7 @@ export default async function ClosedDashboardPage({
   const today = factoryDayISO(new Date());
   const period = resolveClosedPeriod(sp, today);
   const basis = resolveClosedBasis(sp);
-  const data = await getClosedDashboard(period, basis);
+  const data = await timed("closed-dashboard", () => getClosedDashboard(period, basis));
   // the switch keeps the period: each side is a link, so a bookmark opens the same count
   const basisHref = (b: ClosedBasis) => {
     const p = new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "basis" && typeof v === "string") as [string, string][]);
