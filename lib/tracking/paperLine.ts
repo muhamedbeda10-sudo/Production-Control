@@ -1,7 +1,8 @@
 // The line a production row under review is on, for the recording right (#271, audit PERM-2): known for sure only from
 // the plan its MO is on, else from an FG named for a line (fgLine). Null when neither says: such a row needs only a Plan
 // Tracker the person sees. Pure: the inputs' plans in, the lines out.
-import { ENG, type TrackInputs } from "./engine";
+import type { TrackInputs } from "./engine";
+import { PLAN } from "./engine/layout";
 import { moNo } from "./paperChecks";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 
@@ -17,7 +18,7 @@ export function moLines(inp: Pick<TrackInputs, "plans">): Map<string, ProductLin
   const out = new Map<string, ProductLine>();
   for (const tab of ["TX", "LV", "MB"] as const) {
     const line = screenLineOf(tab)!;
-    for (const r of inp.plans[tab] ?? []) { const n = moNo(String(r[ENG.PLAN[tab].mo] ?? "")); if (n) out.set(n, line); }
+    for (const r of inp.plans[tab] ?? []) { const n = moNo(String(r[PLAN[tab].mo] ?? "")); if (n) out.set(n, line); }
   }
   return out;
 }

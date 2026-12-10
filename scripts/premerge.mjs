@@ -6,13 +6,15 @@
 //   2. side by side: types, lint (errors fail, the standards' warnings do not), the unit suite (the three locks, the
 //      guards' ratchets in tests/guards, the engine time budget) and the AI reference evaluations — the package.json
 //      scripts, with --ignore-scripts so their pre-scripts do not generate the files again;
-//   3. alongside them, when the branch changes planner/ (against origin/dev, uncommitted files included): the planner's
+//   3. then the production build (next build) and the first-load JS budget per route (scripts/bundle-budget.mjs,
+//      docs/performance.md 3; #291), after the checks so the build does not share the CPUs with the engine budget;
+//   4. alongside 2, when the branch changes planner/ (against origin/dev, uncommitted files included): the planner's
 //      Python suites one after another, and its web checks when planner/97_App/web changed (keep in step with
 //      planner-image.yml).
 //
 // Flags: --ci (CI has generated the files and checks the planner in planner-image.yml), --no-planner, --planner (run
-// the planner suites whatever changed, --ci included). Python: PLANNER_PYTHON, else python3; it needs
-// planner/requirements.txt + pytest.
+// the planner suites whatever changed, --ci included), --no-build (skip 3: the build and the bundle budget). Python:
+// PLANNER_PYTHON, else python3; it needs planner/requirements.txt + pytest.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
@@ -81,7 +83,9 @@ const plannerRun = !touches("planner/") ? Promise.resolve([]) : Promise.all([
 
 const appResults = await runChecks(["typecheck", "lint", "test:run", "ai:eval"].map((s) => [s, `npm run -s --ignore-scripts ${s}`]));
 const plannerResults = await plannerRun;
-const failed = report([...appResults, ...plannerResults]);
+// the budget reads the build's manifests, so it runs only on a build that passed
+const buildResults = args.has("--no-build") ? [] : await runChecks([["build + bundle budget", "npx next build && node scripts/bundle-budget.mjs"]]);
+const failed = report([...appResults, ...plannerResults, ...buildResults]);
 
 console.log(failed.length ? `\ncheck:premerge FAILED: ${failed.join(", ")}` : `\ncheck:premerge passed${plannerResults.length ? " (planner included)" : ""}.`);
 process.exit(failed.length ? 1 : 0);
