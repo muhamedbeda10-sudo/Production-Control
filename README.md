@@ -1,6 +1,6 @@
 # نظام متابعة الإنتاج — Production Control
 
-Production planning and tracking for the plant's two lines: the **transformers (TR)** and the **LV panels and meter boxes (LV)**, at https://atc.bedaaps.tech.
+Production planning and tracking for the plant's three lines: the **transformers (TR)**, the **LV panels (LV)** and the **meter boxes (MB)**, at https://atc.bedaaps.tech.
 English UI and data values (`lang="en"`, left to right); Arabic appears only where the assistant answers in it.
 
 Agents: the current state of the system and the rules that hold are in `CLAUDE.md` ("The system now"); where this README disagrees with it, `CLAUDE.md` is right.
@@ -25,7 +25,7 @@ Everything recorded after that (Read papers, typed attendance, plan orders) is t
 Production runs on a **Hostinger VPS** (KVM 2, Ubuntu 24.04) under **Coolify**, app and PostgreSQL together, at https://atc.bedaaps.tech; a merge to `master` builds the image on GitHub, Coolify pulls it and the container applies the new migrations when it starts (see [DEPLOY.md](DEPLOY.md)). Vercel and Supabase are no longer used.
 
 ## Domain
-Every feature applies to both lines, on every screen it touches, unless the line has nothing it applies to.
+Every feature applies to all three lines, on every screen it touches, unless the line has nothing it applies to.
 
 ### Transformers (TR)
 - Each transformer has up to **6 components**: CF (Core Frame), TC (Top Cover), TN (Tank), CB (Cable Box) on every order, and AR (Arrester Bracket) and MB (Mono Box) only where the order's KVA / rating call for them (`ITEMS`, `itemApplies` in `lib/domain/constants.ts`).

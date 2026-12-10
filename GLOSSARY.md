@@ -1,15 +1,15 @@
 # Production Control
 
-The factory's production control: planning, cutting, recording and tracking the making of transformers and LV panels / meter boxes, from the monthly plan to delivery.
+The factory's production control: planning, cutting, recording and tracking the making of transformers, LV panels and meter boxes, from the monthly plan to delivery.
 
 ## Lines and orders
 
 **Line**:
-One of the two product lines: transformers (**TR**) and LV panels / meter boxes (**LV**). Every feature applies to both unless a line has nothing it applies to.
+One of the three product lines: transformers (**TR**), the LV panels USS and PSS (**LV**) and meter boxes (**MB**) (ADR 0026). Every feature applies to all three unless a line has nothing it applies to. LV and MB share one attendance paper.
 _Avoid_: TX in prose (the code's name for TR), product family
 
 **Meter box (MB)**:
-A product of the **LV** line, tracked part by part (Body, Bottom, doors, Glass, Aluminum).
+The **MB** line's product, tracked part by part (Body, Bottom, doors, Glass, Aluminum).
 _Avoid_: SMB / DMB in prose (they are its models)
 
 **SO**:
@@ -28,7 +28,7 @@ _Avoid_: model number, MSN (the MTR's column name)
 The finished-good code of a product on the ERP; a record may name the FG without a **BoM**.
 
 **Component**:
-A part group of a unit that is tracked on its own: for TR Core Frame (CF), Top Cover (TC), Tank (TN), Cable Box (CB), Fins, Mono Box, Arrester Bracket; for LV the panel's or meter box's parts.
+A part group of a unit that is tracked on its own: for TR Core Frame (CF), Top Cover (TC), Tank (TN), Cable Box (CB), Fins, Mono Box, Arrester Bracket; for LV the panel's parts (Enclosure, Skid base); for MB the meter box's parts.
 _Avoid_: item, sub-assembly
 
 **Assembly**:
@@ -79,11 +79,11 @@ How far an **MO** is, from 0 to 100%: the average of its **Components**, each th
 _Avoid_: progress, completion
 
 **Delayed**:
-A TR **MO** past a date in the **Weekly plan in force** with the component not delivered; an LV **MO** past the end of its plan month.
+A TR **MO** past a date in the **Weekly plan in force** with the component not delivered; an LV or MB **MO** past the end of its plan month.
 _Avoid_: late (alone), overdue
 
 **Closing**:
-Confirming on the ERP (Odoo) an **MO** the factory finished: a TR component when delivered, an LV order when painted.
+Confirming on the ERP (Odoo) an **MO** the factory finished: a TR component when delivered, an LV or MB order when painted.
 _Avoid_: close-out (the old name)
 
 **Number lock**:
