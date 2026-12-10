@@ -895,7 +895,7 @@ async function logChangePlan(change: LogChange): Promise<LogPlan | { error: stri
   const place = new Map<number, { tab: RecordedTab; at: number; r: (typeof order)[number] }>();
   const seen: Record<string, number> = {};
   for (const r of order) { const n = seen[r.tab] ?? 0; seen[r.tab] = n + 1; place.set(r.id, { tab: r.tab as RecordedTab, at: n, r }); }
-  const rows: PlannedRow[] = [];
+  const rows: PlannedRow[] = [], flags: LogFlag[] = [];
   for (const id of ids) {
     const p = place.get(id);
     if (!p) return { error: "A row is no longer in the Log: refresh the page." };
@@ -912,7 +912,7 @@ async function logChangePlan(change: LogChange): Promise<LogPlan | { error: stri
       // and the same line on another live row: flagged as Confirm flags it, saved with its own tick
       const others = order.filter((o) => o.tab === "log" && !o.voidedAt && o.id !== id).map((o) => o.cells as Cell[]);
       const f = paperFlags({ log: others, att: [] }, [after], []).log[0];
-      return { rows, flags: f ? [{ id, what: logRowWords(after), why: f.why }] : [] };
+      if (f) flags.push({ id, what: logRowWords(after), why: f.why });
     } else if (change.kind === "void") {
       if (!voided) rows.push({ id, tab, at, before: cells, after: voidedCells(cells) });
     } else if (voided) rows.push({ id, tab, at, before: voidedCells(cells), after: cells });
@@ -926,9 +926,9 @@ async function logChangePlan(change: LogChange): Promise<LogPlan | { error: stri
       if (live.has(k) || keys.has(k)) return { error: `${rowSubject("att", r.after)} is recorded again since: void that row first, or keep this one voided.` };
       keys.add(k);
     }
-    return { rows, flags: await restoreFlags(rows.filter((r) => r.tab === "log"), order) };
+    flags.push(...(await restoreFlags(rows.filter((r) => r.tab === "log"), order)));
   }
-  return { rows, flags: [] };
+  return { rows, flags };
 }
 
 /** A put-back of production rows meets what was recorded while they were voided (REC-3): each row is checked as a
