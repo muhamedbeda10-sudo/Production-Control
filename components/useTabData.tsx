@@ -51,7 +51,7 @@ export function Loading({ error, onRetry }: { error: string | null; onRetry: () 
   if (error) {
     return (
       <div className="p-4 text-sm">
-        <p className="font-semibold text-bad-fg">{error}</p>
+        <p role="alert" className="font-semibold text-bad-fg">{error}</p>
         <button type="button" className="btn btn-secondary btn-sm mt-2" onClick={onRetry}>Try again</button>
       </div>
     );

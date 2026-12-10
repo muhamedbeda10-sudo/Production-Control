@@ -184,7 +184,7 @@ function InlineValue({ ids, name, value, placeholder, action, warn, hint, list }
         placeholder={placeholder} title={hint} ariaLabel="MO#"
         className="ltr font-bold !w-40"
       />
-      {a.msg?.ok === false && <span className="text-[11px] text-bad-fg">{a.msg.text}</span>}
+      {a.msg?.ok === false && <span role="alert" className="text-[11px] text-bad-fg">{a.msg.text}</span>}
     </span>
   );
 }
@@ -276,7 +276,7 @@ function StatusCell({ e, canEdit, ids }: { e: CloseoutEntryView; canEdit: boolea
       </span>
       <DoneStamp e={e} />
       {needNote && locked && <span className="text-[11px] text-bad-fg whitespace-normal max-w-[12rem]" role="alert">{CANCEL_NEEDS_NOTE}</span>}
-      {a.msg?.ok === false && <span className="text-[11px] text-bad-fg">{a.msg.text}</span>}
+      {a.msg?.ok === false && <span role="alert" className="text-[11px] text-bad-fg">{a.msg.text}</span>}
       {confirmDialog}
     </span>
   );
@@ -768,7 +768,7 @@ export function CloseoutClient({
                   <Th label="By" hint="Who recorded the closing the row came from, on the floor" col="by" />
                   <Th label="Status" hint={<><Check size={12} className="inline -mt-0.5" aria-hidden /> Done · <X size={12} className="inline -mt-0.5" aria-hidden /> Cancelled — cancelling needs a note first</>} col="status" />
                   <Th label="Notes" hint="What the ERP said and what was done — one note at a time, newest first; click a note to rewrite it, the line under it to add one" col="notes" />
-                  <Th label="" full="Actions" className="no-print" />
+                  <Th label={<span className="sr-only">Actions</span>} full="Actions" className="no-print" />
                 </tr>
               </thead>
               <tbody>
