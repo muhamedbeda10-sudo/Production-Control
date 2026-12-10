@@ -9,7 +9,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Plan orders: when a plan file (Transformers, Sub-Station or Meter Box) is refused because its layout changed, "Let the AI find the columns" asks the AI which column holds each field; the map is shown, then the app reads the file with it into the usual review and Confirm. The AI reads no figure (ADR 0028, #248).
 
 ### Fixed
-- Planner: a plan is refused at accept when another plan of the same week (same weekly file and sheet) is already accepted, or when the backlog changed since it was built (a plan was accepted or actual cuts came in after it): it says to build again, so no part is planned twice. The assistant's accept card asks the planner first and is not offered then (#254).
+- Planner: a plan is refused at accept when another plan of the same week (same weekly file and sheet) is already accepted, or when the backlog changed since it was built (a plan was accepted or actual cuts came in after it): it says to build again, so no part is planned twice. The assistant's accept card asks the planner first and is not offered then (ADR 0030, #254).
 
 ### Changed
 - Standards: eleven short rule files in `docs/` (architecture, design system, naming, formatting, permissions, audit log, errors, performance, database, testing, feature flags), each naming the check that enforces it; CLAUDE.md points to them and every glossary term has its Arabic word (#278).
@@ -18,8 +18,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Decisions are ADRs (`docs/adr/`), plans and work are GitHub Issues, terms are in `GLOSSARY.md`; the decision log and handoff files are gone (ADR 0001).
 - A weekly plan imported on Orders now reaches the engine: the same import writes the week's rows the Delayed list, the Plan Tracker's Weekly view and Capacity read, so they move to the new week from its Saturday (until now they stayed on week 49). Re-importing a week replaces its rows (the old ones voided and kept). After this deploy, import week 50 again on Orders (ADR 0029, #253).
 - Excel files are read and written with ExcelJS alone: the `xlsx` library (SheetJS, installed from its own CDN) is gone, so `npm ci` needs only the npm registry. Uploads take `.xlsx` / `.xlsm` (and `.csv` on the report's papers); an old `.xls` gets a note on how to save it as `.xlsx` (#240).
+- The assistant's production report needs the Dashboard, and a line's figures, Delayed MOs, machine logs and departments only reach whom sees that line's Plan Tracker; its material tools open by the Material tab or the 🧱 (not by the Plan Tracker alone), and the 🧱's own reads and writes follow the same check (#270).
 
 ### Fixed
+- Read papers: a date the AI reads that is not a day (2026-11-31, 08-12-2026) no longer lands the paper on the picked day; the row shows "date not readable" and waits for its day to be picked (#264).
 - Dashboard: the Delayed MOs heading shows every delayed MO (the tiles' figure), and says "the 60 oldest listed" when the list is cut (#274).
 - A meter box whose product names neither DMB nor SMB counts three hinge covers and two glass holders a box on the Plan Tracker, as the engine counts its papers (its box stages are no longer shown short); Capacity lists it as left out with the reason, and its parts pill says why it has no kind (#273).
 - Typed attendance on Shifts voids the rows it replaces (a paper's included) instead of deleting them: the Log shows them struck through and can put one back; a clear voids too (#259).

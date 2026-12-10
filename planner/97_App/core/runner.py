@@ -914,7 +914,7 @@ def _accept_plan(cfg, rel, conn, rid):
         if was.get('request_id') == rid and was.get('plan_id') == p['run_id'] and isinstance(was.get('result'), dict):
             return dict(was['result'], already=True)
     src, week = _accept_guards(xl, folder, p)
-    # PLN-1 (ADR 0029): another accepted plan of the same week (a second preview, or D082 another day range of the same
+    # PLN-1 (ADR 0030): another accepted plan of the same week (a second preview, or D082 another day range of the same
     # preview), or a backlog that changed since the build, is refused in the accept's own transaction
     res = backlog.after_release(conn, p['run_id'], folder, src, check=True, week=week)
     try:            # the accept is recorded; this note only lets the same request be answered again

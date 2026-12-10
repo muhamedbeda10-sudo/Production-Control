@@ -49,6 +49,12 @@ export function trackerPartsSeen(hidden: ReadonlySet<string>, line: ProductLine 
 }
 
 
+/** Whether someone reads the transformers' material: the Material tab, or the 🧱 on their Plan Tracker — the material
+ *  actions and the assistant's material tools alike (audit SEC-11, SCR-5). */
+export function seesMaterial(hidden: ReadonlySet<string>): boolean {
+  return canSeePath(hidden, "/material") || (canSeePath(hidden, "/tracker", "TR") && trackerPartsSeen(hidden).material);
+}
+
 export const TABS: TabDef[] = [
   { id: "material", label: "Material", paths: ["/material"] },
   { id: "closeout", label: "Closing (Plan Tracker) and its dashboard", paths: ["/closeout", "/dashboards/closeout"] },

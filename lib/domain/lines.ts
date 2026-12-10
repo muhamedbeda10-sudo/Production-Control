@@ -120,3 +120,10 @@ export type ShopLine = (typeof SHOP_LINES)[number];
 export const SHOP_LABEL: Record<ShopLine, string> = { TR: "Transformers", LV: "LV panels & meter boxes" };
 export const shopOf = (line: ProductLine): ShopLine => (line === "TR" ? "TR" : "LV");
 export const isShopLine = (x: unknown): x is ShopLine => typeof x === "string" && (SHOP_LINES as readonly string[]).includes(x);
+
+/** The line whose screens show an engine row (its line cell: TX, USS, PSS, LV, MB): TX on the transformers', MB on the
+ *  meter boxes' (ADR 0026), the rest on the LV panels'; null for a blank cell. */
+export function screenLineOf(engineLine: unknown): ProductLine | null {
+  const l = typeof engineLine === "string" ? engineLine.trim().toUpperCase() : "";
+  return !l ? null : l === "TX" ? "TR" : l === "MB" ? "MB" : "LV";
+}
