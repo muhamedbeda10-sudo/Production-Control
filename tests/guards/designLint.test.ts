@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { code, guard, sourceFiles } from "./ratchet";
+
+// The UI kit (docs/design-system.md, #280): build from the kit and the tokens only. One ratchet per old pattern;
+// the matching ESLint warnings sit in eslint.config.mjs (guard/ui-syntax).
+
+const TSX = sourceFiles(["app", "components"]);
+// the kit itself is where a native control, a dialog role or the theme's hex colour may live
+const KIT = new Set(["components/Modal.tsx", "components/Popover.tsx", "components/dialogs.tsx", "components/primitives.tsx", "components/DataTable.tsx", "components/FilterControls.tsx", "components/themeInit.ts"]);
+const APP = TSX.filter((f) => !KIT.has(f));
+const CSS = sourceFiles(["app", "components"], /\.css$/);
+// a short all-digit one (#243) is an issue number, not a colour
+const HEX = /(?<![\w&#])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|(?=\d*[a-fA-F])[0-9a-fA-F]{3,4})(?![\w-])/g;
+const PALETTE = /\b(?:bg|text|border|ring|fill|stroke|from|to|via|outline|divide|accent|decoration|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g;
+const CONFIRM = /(?<![\w.$])(?:window\.)?confirm\(\s*[`'"]/g;
+const TOKEN_LINE = /^\s*--[\w-]+\s*:.*$/gm;
+
+/** Hex colours in CSS outside a custom property's definition (the tokens themselves are `--name: #hex`). */
+const cssHex = (text: string) => text.replace(TOKEN_LINE, "").match(HEX)?.length ?? 0;
+
+const check = guard("designLint");
+
+describe("UI kit only (docs/design-system.md)", () => {
+  check("native-select", APP, /<select\b/g, "Use FilterSelect (a filter) or Select (a form field, components/primitives.tsx), not a native <select>.");
+  check("unframed-table", TSX, (f) => (/\bTableFrame\b/.test(code(f)) ? 0 : (code(f).match(/<table\b/g) ?? []).length), "Wrap a table in TableFrame (components/DataTable.tsx).");
+  check("native-confirm", APP, CONFIRM, "Use useConfirm (components/dialogs.tsx), never the browser's confirm().");
+  check("role-dialog", APP, /role=\{?["']dialog["']/g, "Use Modal (components/Modal.tsx) for a dialog.");
+  check("native-date-input", APP, /type=\{?["'](?:date|datetime-local|month|week)["']/g, "Use DateSlicer for a day or period.");
+  check("text-px", TSX, /\btext-\[\d+(?:\.\d+)?px\]/g, "Use the type scale, not text-[Npx].");
+  check("palette-class", TSX, PALETTE, "Use a semantic colour token, not a Tailwind palette class.");
+  check("hex-in-code", APP, HEX, "Use a colour token (app/globals.css), not a hex colour.");
+  check("hex-in-css", CSS, (f) => cssHex(code(f)), "A hex colour is defined once as a token (--name: #hex) and used through it.");
+
+  it("the patterns match what they should (sanity)", () => {
+    expect('if (!confirm(`Delete?`)) return; await confirm({ title })'.match(CONFIRM)).toHaveLength(1);
+    expect(["  --brand: #123abc;", "color: #fff;", "border: 1px solid #a1b2c3;"].map(cssHex)).toEqual([0, 1, 1]);
+    expect("issue #243 and #fff".match(HEX)).toEqual(["#fff"]);
+    expect(code("components/Modal.tsx")).toMatch(/role=\{?["']dialog/);
+  });
+});

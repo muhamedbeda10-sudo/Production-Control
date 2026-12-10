@@ -136,7 +136,7 @@ function SearchBox({ pages, userId, onClose }: { pages: SearchPage[]; userId: nu
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setAt(Math.max(0, Math.min(on + 1, hits.length - 1))); }
           else if (e.key === "ArrowUp") { e.preventDefault(); setAt(Math.max(on - 1, 0)); }
-          else if (e.key === "Enter") {
+          else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
             e.preventDefault();
             // Ctrl+Enter (⌘ on a Mac): the line's other screen
             const other = e.ctrlKey || e.metaKey;

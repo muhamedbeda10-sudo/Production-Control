@@ -583,7 +583,7 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy }: { it: Part; c
           </TableFrame>
           {canEnter && (
             <div className="flex flex-wrap items-center gap-2">
-              <input type="text" className="ctl w-52" list={`mm-codes-${it.item}`} placeholder="Add a material — its code" title="A substitute or a material not on the BOM" value={newCode} onFocus={loadCodes} onChange={(e) => setNewCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCode(); } }} disabled={pending} aria-label="Code of a material not on the BOM" />
+              <input type="text" className="ctl w-52" list={`mm-codes-${it.item}`} placeholder="Add a material — its code" title="A substitute or a material not on the BOM" value={newCode} onFocus={loadCodes} onChange={(e) => setNewCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); addCode(); } }} disabled={pending} aria-label="Code of a material not on the BOM" />
               <datalist id={`mm-codes-${it.item}`}>{(codes ?? []).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</datalist>
               <button type="button" className="btn btn-sm btn-secondary" onClick={addCode} disabled={pending || !newCode.trim()}>+ Add</button>
               <span className="text-xs text-muted me-auto">Empty a figure to clear it; 0 means none is used.</span>

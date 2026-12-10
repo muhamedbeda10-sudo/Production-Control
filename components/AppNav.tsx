@@ -339,7 +339,7 @@ export function AppNav({
             onClick={() => setDrawer(false)}
             className="absolute inset-0 bg-black/45 backdrop-blur-[2px] animate-[drawerfade_0.2s_ease-out]"
           />
-          <div ref={drawerRef} className="absolute left-0 top-0 h-full w-[300px] max-w-[85vw] bg-surface text-foreground shadow-2xl flex flex-col animate-[drawerslide_0.22s_ease-out]">
+          <div ref={drawerRef} className="absolute left-0 top-0 h-full w-[300px] max-w-[85vw] ps-[env(safe-area-inset-left,0px)] bg-surface text-foreground shadow-2xl flex flex-col animate-[drawerslide_0.22s_ease-out]">
             {/* drawer head */}
             <div className="drawer-head">
               <BrandLogo white alt="ATC" className="h-6 w-auto" />

@@ -9,6 +9,7 @@ import { TableExport, type ExportRows } from "@/components/TableExport";
 import { STAGE_ICON } from "@/components/icons";
 import { CLOSEOUT_PICK_LABEL } from "@/lib/domain/trackerSummary";
 import { LiftedBar } from "@/components/LiftedBar";
+import { usePopover } from "@/components/Popover";
 
 /** Small consistent filter controls used by the filterable tables. */
 
@@ -155,7 +156,7 @@ export function SearchBox({
         value={text}
         onChange={(e) => change(e.target.value)}
         onBlur={flush}
-        onKeyDown={(e) => { if (e.key === "Enter") flush(); }}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) flush(); }}
         placeholder={placeholder}
         aria-label={placeholder}
         className={`ctl pl-8 pr-7 w-full ${wide ? "sm:w-80" : "sm:w-60"} [&::-webkit-search-cancel-button]:hidden`}
@@ -311,20 +312,11 @@ export function PhoneFold({ active, children }: { active: boolean; children: Rea
  *  ones in use, and with `withExport` the table's export (the page's FilterBar then has exportHere={false}).
  *  Closes on a click outside it or on Escape. */
 export function MoreFilters({ active, withExport = false, children }: { active: number; withExport?: boolean; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
-  }, [open]);
+  const { open, rootProps, triggerProps } = usePopover();
   return (
     // a phone shows them in its folded "Filters" with the rest (no popover off the screen's edge)
-    <div ref={ref} className="relative max-sm:contents">
-      <button type="button" className="chip-toggle inline-flex items-center gap-1.5 whitespace-nowrap max-sm:hidden" aria-expanded={open} aria-pressed={active > 0} onClick={() => setOpen((v) => !v)}>
+    <div {...rootProps} className="relative max-sm:contents">
+      <button {...triggerProps} className="chip-toggle inline-flex items-center gap-1.5 whitespace-nowrap max-sm:hidden" aria-pressed={active > 0}>
         <SlidersHorizontal size={13} aria-hidden />More filters{active ? ` · ${active}` : ""}
       </button>
       <div role="group" aria-label="More filters" className={`menu-panel max-sm:contents sm:absolute sm:left-0 sm:top-[calc(100%+8px)] sm:z-40 sm:w-[24rem] sm:flex-col sm:items-start sm:gap-3 sm:rounded-xl sm:border sm:bg-surface sm:p-3 sm:text-foreground sm:shadow-xl ${open ? "sm:flex" : "sm:hidden"}`}>
@@ -373,7 +365,7 @@ export function FilterBar({
     </span>
   );
   const reset = showReset && hasActive && (
-    <button type="button" onClick={onReset} className="btn btn-ghost btn-sm text-bad-fg justify-self-start">
+    <button type="button" onClick={onReset} className="btn btn-danger btn-sm justify-self-start">
       <FilterX size={13} />
       Reset filters
     </button>
