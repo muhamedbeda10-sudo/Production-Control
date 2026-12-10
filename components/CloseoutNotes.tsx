@@ -22,7 +22,7 @@ function NoteField({ value, onChange, onSubmit, onCancel, disabled, placeholder,
 }) {
   return (
     <div className="flex items-center gap-1 no-print">
-      <input
+      <input type="text"
         autoFocus
         value={value}
         disabled={disabled}
