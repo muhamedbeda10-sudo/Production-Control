@@ -1,5 +1,6 @@
 import { duplicateChecks, stageChecks } from "@/app/report/intakeActions";
-import { deniedResponse, requireCan } from "@/lib/server/access";
+import { requireCan } from "@/lib/server/access";
+import { routeResult } from "@/lib/server/action";
 
 // Read papers' live checks of the rows under review (#266, PERF-2): the flags (already recorded, a possible re-read,
 // twice, the paper recorded before) and the stage warnings (a whole-day run), in one request. A route, not a server
@@ -10,9 +11,9 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   const gate = await requireCan("papers.record");
-  if (!gate.ok) return deniedResponse(gate);
+  if (!gate.ok) return routeResult(gate);
   const body = (await req.json().catch(() => null)) as Parameters<typeof duplicateChecks>[0] | null;
-  if (!body || !Array.isArray(body.log) || !Array.isArray(body.att) || !Array.isArray(body.files)) return Response.json({ error: "Not a review." }, { status: 400 });
-  const [flags, stages] = await Promise.all([duplicateChecks(body), stageChecks(body.log)]);
-  return Response.json({ flags, stages }, { headers: { "cache-control": "private, no-store" } });
+  if (!body || body instanceof FormData || !Array.isArray(body.log) || !Array.isArray(body.att) || !Array.isArray(body.files)) return routeResult({ ok: false, error: "Not a review.", code: "invalid" });
+  const [flags, stages] = await Promise.all([duplicateChecks(body), stageChecks({ log: body.log })]);
+  return routeResult({ ok: true, data: { flags: flags.ok ? flags.data : null, stages: stages.ok ? stages.data : null } });
 }

@@ -65,8 +65,8 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg
         rows: toSave.map((r) => ({ date: dayISO, shift, dept: r.dept, present: num(drafts[r.dept].present), absent: num(drafts[r.dept].absent), overtime: num(drafts[r.dept].overtime), was: was(r.dept) })),
       }).catch(() => ({ ok: false as const, error: "The save did not reach the server: check the connection, then Save again (your figures are still here)." }));
       if (!res.ok) { setMsg({ ok: false, text: res.error }); return; }
-      const saved = res.added + res.changed;
-      setMsg({ ok: true, text: [saved ? `${saved} department${saved === 1 ? "" : "s"} saved` : "", res.cleared ? `${res.cleared} cleared` : ""].filter(Boolean).join(", ") + " — the report counts it now." });
+      const saved = res.data.added + res.data.changed;
+      setMsg({ ok: true, text: [saved ? `${saved} department${saved === 1 ? "" : "s"} saved` : "", res.data.cleared ? `${res.data.cleared} cleared` : ""].filter(Boolean).join(", ") + " — the report counts it now." });
     });
   }
 

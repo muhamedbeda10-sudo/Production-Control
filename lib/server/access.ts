@@ -3,6 +3,7 @@ import type { User } from "@prisma/client";
 import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
 import { ACTIONS, can, type Action, type Who } from "@/lib/domain/access";
 import type { ProductLine } from "@/lib/domain/lines";
+import { NOT_SIGNED_IN } from "@/lib/domain/result";
 
 // The access matrix on the server (lib/domain/access.ts, #272): `who` for an account, and `requireCan` — the one gate a
 // server action or a route starts with. Not signed in is 401, not allowed 403, each with a fixed sentence and a code
@@ -16,7 +17,7 @@ export function whoOf(user: User): Who {
 /** Whether this account may do `action` (on `line`, or on any of its lines). */
 export const userCan = (user: User, action: Action, line: ProductLine | null = null): boolean => can(whoOf(user), action, line);
 
-export const ACCESS_TEXT = { auth: "You are not logged in: refresh the page." } as const;
+export const ACCESS_TEXT = { auth: NOT_SIGNED_IN } as const;
 /** The refusal of an action, naming it so the owner knows what to open. */
 export const forbiddenText = (action: Action): string => `Not among your rights: ${ACTIONS[action].label.replace(/^./, (c) => c.toLowerCase())}. Ask the owner.`;
 

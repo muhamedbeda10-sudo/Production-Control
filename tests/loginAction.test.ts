@@ -12,7 +12,8 @@ const { findUnique, redirect, createSession, failures, request } = vi.hoisted(()
   // redirect() throws in Next (a control-flow signal); mirror that so we can
   // assert the success path actually reaches it.
   redirect: vi.fn((url: string) => {
-    throw new Error(`NEXT_REDIRECT:${url}`);
+    // shaped as Next's own redirect error (its digest), so the action wrapper lets it through (unstable_rethrow)
+    throw Object.assign(new Error(`NEXT_REDIRECT:${url}`), { digest: `NEXT_REDIRECT;replace;${url};307;` });
   }),
   createSession: vi.fn(),
 }));
@@ -20,7 +21,7 @@ const { findUnique, redirect, createSession, failures, request } = vi.hoisted(()
 vi.mock("@/lib/db", () => ({
   prisma: { user: { findUnique }, loginFailure: failures, $transaction: async (ops: Promise<unknown>[]) => Promise.all(ops) },
 }));
-vi.mock("next/navigation", () => ({ redirect }));
+vi.mock("next/navigation", async (importActual) => ({ ...(await importActual<typeof import("next/navigation")>()), redirect }));
 // keep the real crypto helpers, but stub the session/cookie writers
 vi.mock("@/lib/server/auth", async (importActual) => {
   const actual = await importActual<typeof import("@/lib/server/auth")>();
@@ -33,6 +34,9 @@ vi.mock("next/headers", () => ({
 }));
 
 import { loginAction } from "@/app/login/actions";
+import type { Result } from "@/lib/domain/result";
+
+const errOf = (r: Result<unknown>) => (r.ok ? "" : r.error);
 import { hashPassword } from "@/lib/server/auth";
 import { MAX_FAILURES_PER_ACCOUNT } from "@/lib/domain/loginThrottle";
 
@@ -71,14 +75,14 @@ beforeEach(() => {
 describe("loginAction", () => {
   it("asks for both fields when either is missing", async () => {
     const res = await loginAction(form({ email: "", password: "" }));
-    expect(res).toEqual({ ok: false, error: "Enter your email and password." });
+    expect(res).toMatchObject({ ok: false, error: "Enter your email and password." });
     expect(findUnique).not.toHaveBeenCalled();
   });
 
   it("gives the same generic error for an unknown email (no user enumeration)", async () => {
     findUnique.mockResolvedValue(null);
     const res = await loginAction(form({ email: "nope@example.com", password: "whatever" }));
-    expect(res).toEqual({ ok: false, error: "Wrong email or password." });
+    expect(res).toMatchObject({ ok: false, error: "Wrong email or password." });
     expect(createSession).not.toHaveBeenCalled();
   });
 
@@ -90,7 +94,7 @@ describe("loginAction", () => {
       active: true,
     });
     const res = await loginAction(form({ email: "real@example.com", password: "wrong" }));
-    expect(res).toEqual({ ok: false, error: "Wrong email or password." });
+    expect(res).toMatchObject({ ok: false, error: "Wrong email or password." });
     expect(createSession).not.toHaveBeenCalled();
   });
 
@@ -102,7 +106,7 @@ describe("loginAction", () => {
       active: false,
     });
     const res = await loginAction(form({ email: "gone@example.com", password: "right-pw" }));
-    expect(res).toEqual({ ok: false, error: "This account is deactivated — ask the admin." });
+    expect(res).toMatchObject({ ok: false, error: "This account is deactivated — ask the admin." });
     expect(createSession).not.toHaveBeenCalled();
   });
 
@@ -132,7 +136,7 @@ describe("loginAction", () => {
     findUnique.mockResolvedValue({ id: 42, email: "ok@example.com", passwordHash: await hashPassword("let-me-in"), active: true });
     const res = await loginAction(form({ email: "ok@example.com", password: "let-me-in" }));
     expect(res.ok).toBe(false);
-    expect(res.error).toMatch(/Too many wrong passwords/);
+    expect(errOf(res)).toMatch(/Too many wrong passwords/);
     expect(findUnique).not.toHaveBeenCalled();
     expect(createSession).not.toHaveBeenCalled();
   });
@@ -198,7 +202,7 @@ describe("loginAction against a guesser who changes his address", () => {
     for (let i = 0; i < 30; i++) {
       request.forwardedFor = `10.0.${Math.floor(i / 256)}.${i % 256}`;
       const res = await loginAction(form({ email: "target@example.com", password: `guess-${i}` }));
-      expect(res.error).toBe("Wrong email or password.");
+      expect(errOf(res)).toBe("Wrong email or password.");
     }
     expect(new Set(rows.map((r) => r.ip)).size).toBe(30);
     // the owner, from their own address, still gets in
@@ -235,13 +239,13 @@ describe("loginAction against a guesser who changes his address", () => {
     for (let i = 0; i < MAX_FAILURES_PER_ACCOUNT; i++) {
       request.forwardedFor = `10.0.0.${i}`;
       const res = await loginAction(form({ email: "target@example.com", password: `guess-${i}` }));
-      expect(res.error).toBe("Wrong email or password.");
+      expect(errOf(res)).toBe("Wrong email or password.");
     }
     expect(rows.every((r) => r.ip === "unknown")).toBe(true);
 
     request.forwardedFor = "10.0.0.99";
     const res = await loginAction(form({ email: "target@example.com", password: "one-more" }));
-    expect(res.error).toMatch(/Too many wrong passwords/);
+    expect(errOf(res)).toMatch(/Too many wrong passwords/);
     expect(findUnique).toHaveBeenCalledTimes(MAX_FAILURES_PER_ACCOUNT);
   });
 
@@ -261,9 +265,9 @@ describe("loginAction against a burst fired at once (SEC-2)", () => {
     rememberFailures();
     findUnique.mockResolvedValue({ id: 1, email: "target@example.com", passwordHash: await hashPassword("right-pw"), active: true });
     const results = await Promise.all(Array.from({ length: 40 }, (_, i) => loginAction(form({ email: "target@example.com", password: `guess-${i}` }))));
-    const checked = results.filter((r) => r.error === "Wrong email or password.").length;
+    const checked = results.filter((r) => errOf(r) === "Wrong email or password.").length;
     expect(checked).toBeLessThanOrEqual(MAX_FAILURES_PER_ACCOUNT);
-    expect(results.filter((r) => /Too many/.test(r.error ?? "")).length).toBe(40 - checked);
+    expect(results.filter((r) => /Too many/.test(errOf(r))).length).toBe(40 - checked);
   }, 30_000);
 
   it("a waiting attempt is not counted as one more failure", async () => {

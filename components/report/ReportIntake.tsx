@@ -170,7 +170,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
   useEffect(() => {
     if (!open || !day) return;
     let live = true;
-    expectedPapersOf(day).then((p) => { if (live) setPapers(p); }).catch(() => { if (live) setPapers(null); });
+    expectedPapersOf({ day }).then((r) => { if (live) setPapers(r.ok ? r.data : null); }).catch(() => { if (live) setPapers(null); });
     return () => { live = false; };
   }, [open, day, papersTick]);
 

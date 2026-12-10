@@ -5,6 +5,10 @@ import { redirect } from "next/navigation";
 import { setTimeout as sleep } from "node:timers/promises";
 import { prisma } from "@/lib/db";
 import { createSession, destroyAllSessions, destroySession, getCurrentUser, verifyPassword } from "@/lib/server/auth";
+import { action } from "@/lib/server/action";
+import { UserError } from "@/lib/server/errors";
+import { noInput } from "@/lib/schemas/common";
+import { loginSchema } from "@/lib/schemas/login";
 import {
   ConcurrencyGate, LOGIN_BUSY, LOGIN_FAILURE_KEEP_MS, LOGIN_THROTTLED, LOGIN_WINDOW_MS, clientAddress, loginThrottled, trustedProxyHops,
 } from "@/lib/domain/loginThrottle";
@@ -15,16 +19,8 @@ const gate = new ConcurrencyGate(4, 32);
 // cost the same time without spending any CPU on a hash nobody has.
 let checkMs = 40;
 
-export interface LoginResult {
-  ok: boolean;
-  error?: string;
-}
-
-export async function loginAction(formData: FormData): Promise<LoginResult> {
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const password = String(formData.get("password") ?? "");
-  if (!email || !password) return { ok: false, error: "Enter your email and password." };
-
+/** The sign-in: signed in, it goes to the home page (a redirect, so it answers only a refusal). */
+export const loginAction = action(loginSchema, "public", async ({ email, password }): Promise<never> => {
   const h = await headers();
   // forwarding headers are only trusted where a proxy we control sets them
   const ip = clientAddress((name) => h.get(name), { trustedHops: trustedProxyHops(process.env) });
@@ -44,7 +40,7 @@ export async function loginAction(formData: FormData): Promise<LoginResult> {
   // too many wrong passwords lately: wait, before any password is checked
   if (loginThrottled({ account, address })) {
     await dropAttempt();
-    return { ok: false, error: LOGIN_THROTTLED };
+    throw new UserError(LOGIN_THROTTLED, "forbidden");
   }
 
   const user = await prisma.user.findUnique({ where: { email } });
@@ -62,32 +58,32 @@ export async function loginAction(formData: FormData): Promise<LoginResult> {
   });
   if (checked === null) {
     await dropAttempt();
-    return { ok: false, error: LOGIN_BUSY };
+    throw new UserError(LOGIN_BUSY, "error");
   }
   if (!user || !checked) {
     await prisma.loginFailure.deleteMany({ where: { at: { lt: new Date(Date.now() - LOGIN_FAILURE_KEEP_MS) } } });
-    return { ok: false, error: "Wrong email or password." };
+    throw new UserError("Wrong email or password.", "auth");
   }
   if (!user.active) {
     await dropAttempt();
-    return { ok: false, error: "This account is deactivated — ask the admin." };
+    throw new UserError("This account is deactivated — ask the admin.", "auth");
   }
 
   // signed in: this account's mistakes from here are forgiven (this attempt's row with them)
   await prisma.loginFailure.deleteMany({ where: { email: failKey, ip } });
   await createSession(user.id);
   redirect("/");
-}
+}, "sign in");
 
-export async function logoutAction(): Promise<void> {
+export const logoutAction = action(noInput, "public", async (): Promise<never> => {
   await destroySession();
   redirect("/login");
-}
+}, "sign out");
 
 /** Every session of the signed-in person ends — a phone lost, a shared PC left signed in (audit SEC-8). */
-export async function logoutEverywhereAction(): Promise<void> {
+export const logoutEverywhereAction = action(noInput, "public", async (): Promise<never> => {
   const user = await getCurrentUser();
   if (user) await destroyAllSessions(user.id);
   else await destroySession();
   redirect("/login");
-}
+}, "sign out everywhere")

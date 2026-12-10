@@ -40,7 +40,7 @@ export function NoProductionTicks({ dayISO, shift, rows, editable }: Props) {
         .catch(() => ({ ok: false as const, error: "The mark did not reach the server: check the connection, then tick again." }));
       setBusy(null);
       if (!res.ok) { setMsg({ ok: false, text: res.error }); return; }
-      setMsg({ ok: true, text: !res.changed ? `${dept}: already as asked.` : on ? `${dept}: no production on the ${shift.toLowerCase()} shift — Paper gaps counts it now.` : `${dept}: the no-production mark is voided.` });
+      setMsg({ ok: true, text: !res.data ? `${dept}: already as asked.` : on ? `${dept}: no production on the ${shift.toLowerCase()} shift — Paper gaps counts it now.` : `${dept}: the no-production mark is voided.` });
     });
   }
 

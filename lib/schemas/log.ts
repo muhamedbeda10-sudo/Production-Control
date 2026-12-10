@@ -1,0 +1,29 @@
+import { z } from "zod";
+import type { LogChange } from "@/lib/server/tracking";
+import { text } from "./common";
+
+// Fix / void / put back on the Log (app/log/actions.ts): every field checked here; the rules of a fixed row (the lists,
+// a whole quantity above 0, a machine on Cutting…) are the server's, as for Read papers (REC-4).
+
+const PICK = "Pick the rows to change.";
+const rows = z.array(z.number().int().positive(), { error: PICK }).max(500, { error: PICK });
+const anyway = rows.optional().transform((l) => l ?? []);
+
+const fix = z.object({
+  day: text(10), shift: text(120), stage: text(120), machine: text(120), fg: text(120), part: text(120),
+  qty: z.number().finite().nullable().catch(null), mo: text(120), bom: text(120),
+});
+
+export const logChangeSchema: z.ZodType<LogChange, unknown> = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("fix"), id: z.number({ error: PICK }).int().positive(), fix, anyway }),
+  z.object({ kind: z.literal("void"), ids: rows.min(1, { error: PICK }), reason: text(300).refine((r) => r.length > 0, { error: "Say why it is voided." }) }),
+  z.object({ kind: z.literal("restore"), ids: rows.min(1, { error: PICK }), anyway }),
+], { error: PICK });
+
+export const reviewLogSchema = z.object({ change: logChangeSchema });
+
+export const saveLogSchema = z.object({
+  change: logChangeSchema,
+  at: z.number({ error: "Review the change first." }).finite({ error: "Review the change first." }),
+  reason: text(300),
+});

@@ -29,7 +29,7 @@ export function useAccountPref(key: UserPrefKey, initial: string | null | undefi
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const save = (v: string) => {
     setValue(v);
-    queue.current = queue.current.then(() => saveUserPref(key, v)).catch(() => undefined);
+    queue.current = queue.current.then(() => saveUserPref({ key, value: v })).catch(() => undefined);
   };
   useEffect(() => {
     if (initial !== null && initial !== undefined) return;
@@ -37,7 +37,7 @@ export function useAccountPref(key: UserPrefKey, initial: string | null | undefi
     try { local = localStorage.getItem(key); } catch { /* storage blocked */ }
     if (!local) return;
     const carried = local;
-    void saveUserPref(key, carried).then((r) => {
+    void saveUserPref({ key, value: carried }).then((r) => {
       if (!r.ok) return;
       setValue(carried);
       try { localStorage.removeItem(key); } catch { /* storage blocked */ }
