@@ -6,7 +6,7 @@ import { lvItemLabel } from "@/lib/domain/meterBox";
 import { ledgerItemWhere } from "./line";
 import { getLvTracker, type LvTrackerRow } from "./lvTracker";
 import { engineLogOf, engineTracker } from "./tracking";
-import { isoOf } from "@/lib/tracking/views";
+import { isoOf } from "@/lib/tracking/days";
 
 // The trace of one LV panel order (MO) or one panel code (BoM) — the
 // panels' side of /trace. A transformer's trace is a pipeline of six

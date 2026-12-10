@@ -4,7 +4,7 @@ import { AlertTriangle } from "lucide-react";
 import { guardTab } from "@/lib/server/auth";
 import { reportFor } from "@/lib/server/tracking";
 import { ENG } from "@/lib/tracking/engine";
-import { SHIFTS, dayLabel, isoOf } from "@/lib/tracking/views";
+import { SHIFTS, dayLabel, isoOf } from "@/lib/tracking/days";
 import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, type DashLine } from "@/lib/tracking/dashboard";
 import { monthName } from "@/lib/tracking/oldTracker";
 import { traceHref } from "@/lib/domain/links";

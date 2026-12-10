@@ -1,8 +1,11 @@
 // The production report as the assistant reads it (lib/server/ai/tools/productionReport.ts): pure, so the screen lock
 // (screenLock.ts) pins it like the screens.
-import { LINE_LOOK } from "./plans";
-import { parseCell, viewRows } from "./views";
+import { shownText } from "./days";
+import { delayedExtras } from "./paperChecks";
 import type { Grid, TrackOutput } from "./engine";
+
+/** Each plan's name, as the assistant names it. */
+const PLAN_NAME = { TX: "Transformers", LV: "LV panels (USS / PSS)", MB: "Meter boxes" } as const;
 
 export const PARTS = ["dashboard", "delayed", "machines", "departments"] as const;
 export type Part = (typeof PARTS)[number];
@@ -10,7 +13,7 @@ export type Part = (typeof PARTS)[number];
 /** A view's rows as the screen shows its cells (a link is its shown text), trailing blanks off, blank rows dropped. */
 export function shownRows(rows: Grid): string[][] {
   return rows.flatMap((r) => {
-    const c = r.map((v) => parseCell(v).text);
+    const c = r.map(shownText);
     while (c.length && c[c.length - 1] === "") c.pop();
     return c.length ? [c] : [];
   });
@@ -21,7 +24,7 @@ export function shownRows(rows: Grid): string[][] {
 export function dashboardOf(out: TrackOutput) {
   const { day, today } = out.result.dashboard;
   const lines = (["TX", "LV", "MB"] as const).map((key) => {
-    const l = day.lines[key], line = LINE_LOOK[key].plan;
+    const l = day.lines[key], line = PLAN_NAME[key];
     return l.none ? { line, orders: 0 } : {
       line, plannedUnits: l.req, doneUnits: l.dn, remainingUnits: l.left,
       achievement: l.req ? `${Math.round(((l.ach ?? l.dn ?? 0) / l.req) * 100)}%` : "0%",
@@ -38,12 +41,13 @@ export function dashboardOf(out: TrackOutput) {
 
 /** The parts asked for, in PARTS order. */
 export function reportParts(out: TrackOutput, want: ReadonlySet<Part>): Partial<Record<Part, unknown>> {
-  const view = (id: "delayed" | "machines" | "daily") => { const v = viewRows(out, id); return { title: v.top || undefined, rows: shownRows(v.rows) }; };
+  const view = (rows: Grid, top: unknown) => ({ title: (typeof top === "string" && top) || undefined, rows: shownRows(rows) });
   const read: Record<Part, () => unknown> = {
     dashboard: () => dashboardOf(out),
-    delayed: () => ({ count: out.dl?.n ?? null, ...view("delayed") }),
-    machines: () => view("machines"),
-    departments: () => view("daily").rows,
+    // the Delayed MOs tab + what Paper gaps lists (D208)
+    delayed: () => ({ count: out.dl?.n ?? null, ...view([...(out.dl?.rows ?? []), ...delayedExtras(out)], out.dl?.top) }),
+    machines: () => view(out.mc?.rows ?? [], out.mc?.top),
+    departments: () => shownRows(out.dr?.body ?? []),
   };
   return Object.fromEntries(PARTS.filter((p) => want.has(p)).map((p) => [p, read[p]()]));
 }

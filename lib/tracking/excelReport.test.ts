@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import JSZip from "jszip";
 import { ENG, type TrackInputs } from "./engine";
-import { SHIFTS, dayText } from "./views";
+import { SHIFTS, dayText } from "./days";
 import { bookCheckFailed, bookRun, linkShown, reportBook, reportParts, viewFormula } from "./excelReport";
 import { XSheet, cellText, esc, sharedStrings } from "./xlsxSheet";
 

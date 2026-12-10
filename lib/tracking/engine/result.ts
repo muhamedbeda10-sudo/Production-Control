@@ -70,6 +70,10 @@ export interface AreaAttendance { area: AttArea; depts: DeptAttendance[] }
  *  why not), its line (TX / LV / MB, '' when unknown) and where it was placed (the MOs and units, or why not). */
 export interface LogCheck { check: string; line: string; placed: string }
 
+/** One of the engine's own consistency checks (the Rules tab of the sheet: the same number is the same wherever it
+ *  shows): its name, whether it holds, and what was compared (+ what is off). */
+export interface RuleCheck { name: string; ok: boolean; what: string }
+
 export interface TrackingResult {
   plans: { TX: TxOrderLine[]; MB: BoxOrderLine[]; LV: BoxOrderLine[] };
   logChecks: LogCheck[];
@@ -77,9 +81,12 @@ export interface TrackingResult {
   attendance: AreaAttendance[];
   dashboard: DashboardResult;
   papers: PaperGaps;
+  checks: RuleCheck[];
 }
 
 export interface TrackingResultOfDeps {
+  /** The consistency check rows [name, 'OK' | 'FAIL', what] (checksReport). */
+  check: Grid;
   paperGaps: PaperGaps;
   attendance: Record<AttArea, DeptAttendance[]>;
   dashboard: DashboardResult;
@@ -156,7 +163,7 @@ function orderLines<T extends PlanOrderLine>(ctx: TrackingResultOfDeps, line: Li
 
 /** The run's result by name. */
 export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
-  const { attendance, dashboard, inp, logIJ, orders, paperGaps, txStatus } = ctx;
+  const { attendance, check, dashboard, inp, logIJ, orders, paperGaps, txStatus } = ctx;
   const TX = orderLines<TxOrderLine>(ctx, "TX", (row, r) => {
     const h = txPlanRow(row);
     return { line: "TX", mo: h.mo, bom: h.bom, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, urgent: h.urgent, customer: h.customer,
@@ -174,5 +181,6 @@ export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
     attendance: (["TR", "LV"] as const).map((area) => ({ area, depts: attendance[area] })),
     dashboard,
     papers: paperGaps,
+    checks: check.map(([name, status, what]) => ({ name: txt(name), ok: status === "OK", what: txt(what) })),
   };
 }
