@@ -33,7 +33,7 @@ export interface MtrReportDeps {
 }
 
 export function mtrReport(ctx: MtrReportDeps) {
-  const { I, MTR_NAME, MTR_REV_MAX, RD, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtrMap, mtrOver, mtrRev, orders, rdNum, soiBoms } = ctx;
+  const { I, MTR_NAME, MTR_REV_MAX, RD, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtrMap, mtrOver, mtrRev, orders, rdNum, soiBoms, wkCur, wkCurStart } = ctx;
 
   function mtrTab() { // own report tab (Beda 05-12 16:56): first row of a project P, other rows Q, total Z
     const sec = mtrSection();
@@ -64,7 +64,7 @@ export function mtrReport(ctx: MtrReportDeps) {
   function mtrPlanVsSupplied() {
     const WC = WCOMP, CN = SOI_NAME, WG: Record<string, 1> = { core: 1, 'top cover': 1, tank: 1, 'cable box': 1 };
     if (!rdNum) return [] as Grid;
-    if (ctx.wkCur === null) return [['S', 'WEEKLY PLAN vs SUPPLIED   ·   no weekly sheet for this day'], ['E']];
+    if (wkCur === null) return [['S', 'WEEKLY PLAN vs SUPPLIED   ·   no weekly sheet for this day'], ['E']];
     // RULE 3: one row per project + BoM + component, and a supply line counts on the row of its model (MSN)
     const plan: Record<string, WeekSlot> = {}, keys: string[] = [], bySG: Record<string, WeekSlot[]> = {}, wkBoms: Record<string, string[]> = {};
     function slot(r: WeeklyPlanLine, g: string): WeekSlot {
@@ -83,7 +83,7 @@ export function mtrReport(ctx: MtrReportDeps) {
       return mb.bom ? all.filter(function (x) { return lc(x.bom[0]) === mb.bom; }) : all;
     }
     I.weekly.forEach(function (r) {
-      if (r.week !== ctx.wkCur || !trimS(r.soi)) return;
+      if (r.week !== wkCur || !trimS(r.soi)) return;
       const c = str(r.component).toUpperCase(), d = r.day, q = num0(r.qty);
       if (isNum(d) && WC[c]) {
         const x = slot(r, WC[c]);
@@ -96,7 +96,7 @@ export function mtrReport(ctx: MtrReportDeps) {
     });
     const extra: Record<string, { soi: string; g: string; bom: string; q: number }> = {}, ekeys: string[] = [];
     I.mtr.forEach(function (m) {
-      const md = m.date, q7 = m.qty; if (!isNum(md) || md < ctx.wkCurStart! || md > RD || !isNum(q7)) return;
+      const md = m.date, q7 = m.qty; if (!isNum(md) || md < wkCurStart! || md > RD || !isNum(q7)) return;
       const g = mtrMap[lc(trimS(m.item))]; if (g === undefined || blank(g) || !WG[lc(str(g))]) return; // the weekly plan has CF / TC / TN / CB only
       let left = q7;
       const soi0 = trimS(m.soi);
@@ -130,7 +130,7 @@ export function mtrReport(ctx: MtrReportDeps) {
     let tp = 0, ts = 0, tg = 0, nBehind = 0;
     mkeys.forEach(function (mk) {
       const m = mos[mk], short = m.extra ? false : WGC.some(function (g) { const c = m.c[g]; return c && c.got < c.q; });
-      const st = m.extra ? 'Not in W' + ctx.wkCur : m.q === 0 ? 'Early' : !m.got ? 'Not supplied' : short ? 'Short' : m.got > m.q ? 'More than planned' : 'On plan';
+      const st = m.extra ? 'Not in W' + wkCur : m.q === 0 ? 'Early' : !m.got ? 'Not supplied' : short ? 'Short' : m.got > m.q ? 'More than planned' : 'On plan';
       if (st === 'Not supplied' || st === 'Short') nBehind++;
       // gap: what the MO still misses (a product supplied over its due does not cover another one), else what is over
       const miss = WGC.reduce(function (t, g) { const c = m.c[g]; return t + (c ? Math.max(0, c.q - c.got) : 0); }, 0), gap = miss ? -miss : m.got - m.q;
@@ -139,8 +139,8 @@ export function mtrReport(ctx: MtrReportDeps) {
       const inw = (m.bal.length ? ['Balance from ' + m.bal.join(', ')] : []).concat(m.days.length ? [m.days.sort(function (p: number, q: number) { return p - q; }).map(function (d: number) { return DWD[ymd(d)[3]] + ' ' + pad2(ymd(d)[2]); }).join(', ')] : []).join('  ·  ');
       rowsG.push([(['G', m.soi, m.mo[0] ? m.mo[0] + (m.mo.length > 1 ? '  +' + (m.mo.length - 1) : '') : '', m.bom] as Cell[]).concat(cells, [gap, st, inw]), gap, m.soi, m.bom]);
     });
-    const out: Grid = [['S', 'WEEK ' + ctx.wkCur + ' PLAN vs SUPPLIED   ·   ' + fmtDM(ctx.wkCurStart!) + ' to ' + fmtDM(RD) + '   ·   ' + fmtInt(mkeys.length) + ' MOs   ·   ' + fmtInt(nBehind) + ' behind   ·   due ' + fmtInt(tp) + '   ·   supplied ' + fmtInt(ts) + '   ·   gap ' + fmtInt(tg)],
-      (['H', 'SOI (project)', 'MO', 'BOM'] as Cell[]).concat(WGC.map(function (g) { return (CN[g] || g) + '  (supplied / due)'; }), ['Gap', 'Status', 'Due in W' + ctx.wkCur])];
+    const out: Grid = [['S', 'WEEK ' + wkCur + ' PLAN vs SUPPLIED   ·   ' + fmtDM(wkCurStart!) + ' to ' + fmtDM(RD) + '   ·   ' + fmtInt(mkeys.length) + ' MOs   ·   ' + fmtInt(nBehind) + ' behind   ·   due ' + fmtInt(tp) + '   ·   supplied ' + fmtInt(ts) + '   ·   gap ' + fmtInt(tg)],
+      (['H', 'SOI (project)', 'MO', 'BOM'] as Cell[]).concat(WGC.map(function (g) { return (CN[g] || g) + '  (supplied / due)'; }), ['Gap', 'Status', 'Due in W' + wkCur])];
     stableSort(rowsG, [[1, true], [2, true], [3, true]]).forEach(function (a) { out.push(a[0]); });
     out.push((['Z', 'Total', '', ''] as Cell[]).concat(WGC.map(function (g) { const t = tc[g]; return t ? fmtInt(t.got) + ' / ' + fmtInt(t.q) : ''; }), [tg, '', '']));
     out.push(['E']);

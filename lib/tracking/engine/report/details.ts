@@ -27,7 +27,7 @@ export interface DetailsDeps {
 }
 
 export function detailsReport(ctx: DetailsDeps) {
-  const { DET_R0, fgBom, legName, log, logIJ, logX, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap } = ctx;
+  const { DET_R0, fgBom, legName, log, logIJ, logX, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, calc } = ctx;
 
   function detailsTab() {
     const W = 12, out: Grid = [], at: Record<string, number> = {}, ix: Record<string, { i: number; q: string | number }[]> = {};
@@ -43,7 +43,7 @@ export function detailsReport(ctx: DetailsDeps) {
       if (pendO[i]) addL(pendO[i], i, 'unit not complete yet');
       if (!on && !pendO[i] && logX[i].order) addL(logX[i].order, i, '');
     });
-    const cs: Record<string, OrderStage[]> = {}; ctx.calc.forEach(function (c) { (cs[c.order.key] = cs[c.order.key] || []).push(c); });
+    const cs: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (cs[c.order.key] = cs[c.order.key] || []).push(c); });
     const got = pcsGot(1e12, 'pcsToDate'); let nMO = 0;
     function cellOf(c: OrderStage): Cell { const P = PLAN[c.order.tab], g = planOut[c.order.tab].grid[c.order.rowIdx - 3]; return g ? g[(c.planCol as number) - P.doneFrom] : ''; }
     [['TX', 'TRANSFORMERS'], ['MB', 'METER BOXES'], ['LV', 'LV PANELS / USS']].forEach(function (ln) {

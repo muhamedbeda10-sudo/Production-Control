@@ -8,9 +8,8 @@ import { deptOf, stageDept, txFinish } from "../stages";
 
 import type { Bucket, BucketState, OrderStage, Order, Sums, AttSlot, GapsRaw, CutBent } from "../types";
 
-import type { InputRecords, ProductionRecord } from "../inputs/tables";
+import type { InputRecords, ProductionRecord, ListsRow } from "../inputs/tables";
 
-import type { ListsRow } from "../inputs/tables";
 export interface GapsDeps {
   I: InputRecords;
   RD: number;
@@ -30,7 +29,7 @@ export interface GapsDeps {
 }
 
 export function gapsReport(ctx: GapsDeps) {
-  const { I, RD, SHF, bucketState, calcByKey, cutAsBent, fgBom, lists, log, logIJ, orders, rdNum, rollGrp, weekend } = ctx;
+  const { I, RD, SHF, bucketState, calcByKey, cutAsBent, fgBom, lists, log, logIJ, orders, rdNum, rollGrp, weekend, calc } = ctx;
 
   // ---------- Paper gaps (Rescue plan v1, S3; Beda's cards 07-12 17:21, 17:23 and 17:31) ----------
   // What the report day's numbers rest on beyond the papers, per department, so each supervisor corrects his own paper:
@@ -145,7 +144,7 @@ export function gapsReport(ctx: GapsDeps) {
         return pos(cum(g.c) + sets(g.cb) - cum(g.b) - sets(g.bb));
       }));
     });
-    ctx.calc.forEach(function (c) {
+    calc.forEach(function (c) {
       if (c.bendLift) addFill(cut, c.bendLift);
       if (c.finsLift) addFill(fins, c.finsLift);
       if (c.mtrKey === '') addFill(mtrF, [0, 1, 2].map(function (t) { return c.flooredTrio[t] - c.flooredPreMtrTrio[t]; }));

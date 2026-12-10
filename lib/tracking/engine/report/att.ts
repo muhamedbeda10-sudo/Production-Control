@@ -4,9 +4,8 @@ import { num0, blank, eq, type Cell, type Grid } from "../values";
 
 import { ATT_HEADS } from "../inputs/tables";
 
-import type { InputRecords } from "../inputs/tables";
+import type { InputRecords, ListsRow } from "../inputs/tables";
 
-import type { ListsRow } from "../inputs/tables";
 export interface AttDeps {
   I: InputRecords;
   RD: number;

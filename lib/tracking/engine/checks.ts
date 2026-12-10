@@ -6,9 +6,8 @@ import { type Line } from "./layout";
 
 
 import { ek } from "./report/format";
-import type { OrderStage, Order, Sums, PlanOut, CalcNum, LineFigures, DashRaw, PartsProgress } from "./types";
+import type { OrderStage, Order, Sums, PlanOut, CalcNum, LineFigures, DashRaw, PartsProgress, GapsRaw } from "./types";
 
-import type { GapsRaw } from "./types";
 import type { ProductionRecord } from "./inputs/tables";
 
 export interface SelfCheckDeps {
@@ -29,7 +28,7 @@ export interface SelfCheckDeps {
 }
 
 export function selfChecks(ctx: SelfCheckDeps) {
-  const { LN3, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins } = ctx;
+  const { LN3, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins, calc } = ctx;
 
   // ---------- consistency check (Beda 07-12 12:17): the same number is the same wherever it shows ----------
   // rows [check, 'OK' | 'FAIL', what was compared (+ what is off)]; Code.gs shows them on the hidden 'Rules' tab and
@@ -67,7 +66,7 @@ export function selfChecks(ctx: SelfCheckDeps) {
     }); });
     chk('Stage order', offS, 'an earlier stage of a component never shows less than a later one');
     const offB: string[] = [], dayBal: Sums = {}; // TX: bending = cutting (D148): the day's units, its pieces, and the plan cells
-    const txParts2: Record<string, 1> = {}; ctx.calc.forEach(function (c) { if (c.order.tab === 'TX' && (eq(c.stage, 'Cutting') || eq(c.stage, 'Bending'))) txParts2[str(c.part)] = 1; });
+    const txParts2: Record<string, 1> = {}; calc.forEach(function (c) { if (c.order.tab === 'TX' && (eq(c.stage, 'Cutting') || eq(c.stage, 'Bending'))) txParts2[str(c.part)] = 1; });
     Object.keys(txParts2).forEach(function (p) {
       ['Day', 'Night'].forEach(function (sh) { if (lineShift('TX', 'Bending', p, sh) !== lineShift('TX', 'Cutting', p, sh)) offB.push(p + ' ' + lc(sh) + ' units'); });
     });

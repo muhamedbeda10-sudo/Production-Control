@@ -8,14 +8,13 @@ import { PLAN, STAGES } from "./layout";
 import { mtrFill } from "./mtr";
 import { at3, bomKey, moNo, pinSum, setsOf, txFinish } from "./stages";
 
-import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, SetField } from "./types";
+import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, SetField, SomeCuts, Cuts, Bucket, BucketState, LogExtra } from "./types";
 
 import { piecesDone } from "./partPieces";
 import { notPlaced } from "./placement";
 import { openWork } from "./openWork";
 import { achievementRules } from "./achievement";
 
-import type { SomeCuts, Cuts, Bucket, BucketState, LogExtra } from "./types";
 import type { ProductionRecord } from "./inputs/tables";
 
 export interface StageFiguresOfDeps {

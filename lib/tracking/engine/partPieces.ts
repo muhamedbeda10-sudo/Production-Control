@@ -22,7 +22,7 @@ export interface PiecesDoneDeps {
 }
 
 export function piecesDone(ctx: PiecesDoneDeps) {
-  const { RD, bucketState, byZ, cumThrough, cumWin, legKey, nkMemo, pBuckets, rdNum, routeOf, wholeU } = ctx;
+  const { RD, bucketState, byZ, cumThrough, cumWin, legKey, nkMemo, pBuckets, rdNum, routeOf, wholeU, pBucketList } = ctx;
 
   // Pieces beside the units (Beda 08-12 16:54, D198): counted the way the units are. Only the parts that make a unit
   // (numsOf: key parts; a part # the model's map lacks still counts unless it is a secondary part on every other model of the line, D200) count, and the units finished up to the end of the shift use the oldest pieces first (cumulative
@@ -65,7 +65,7 @@ export function piecesDone(ctx: PiecesDoneDeps) {
   function nkCut(END: number) {
     if (nkMemo[END]) return nkMemo[END];
     const used: Sums = {};
-    ctx.pBucketList.forEach(function (bk) {
+    pBucketList.forEach(function (bk) {
       const b = pBuckets[bk]; if (b.mirror || b.conv || bk.indexOf('NM|') === 0) return;
       const ks = Object.keys(b.map); if (!ks.some(function (n) { return b.map[n].key; })) return;
       const cum = cumThrough(b, END);
@@ -92,7 +92,7 @@ export function piecesDone(ctx: PiecesDoneDeps) {
   }
   function pcsGot(END: number, F: CalcNum) {
     const got: Record<string, PcsGot> = {};
-    ctx.pBucketList.forEach(function (bk) {
+    pBucketList.forEach(function (bk) {
       const b = pBuckets[bk]; if (b.mirror || bk.indexOf('NM|') === 0) return;
       const st = bucketState(b, END), cum = cumThrough(b, END), loose: Record<string, number> = {};
       let any = 0;
@@ -133,14 +133,14 @@ export interface DayPiecesDeps {
 }
 
 export function dayPieces(ctx: DayPiecesDeps) {
-  const { RD, SHF, SHI, bucketState, calcByKey, dayLoose, doneIn, legName, log, logIJ, logX, orders, pBuckets, rdNum } = ctx;
+  const { RD, SHF, SHI, bucketState, calcByKey, dayLoose, doneIn, legName, log, logIJ, logX, orders, pBucketList, pBuckets, rdNum } = ctx;
   let ppMemo: PartsProgress[] | null = null, pieceMO: Record<string, true> | null = null, pieceLeft: Record<string, PartsProgress['left']> = {}; // one run's memos: the part-level buckets worked on the day, the MOs with loose pieces of the day and their pieces per MO | stage | part
 
   function partsProgress(): PartsProgress[] { // one row per part-level bucket worked on the report date (same for the whole run)
     if (ppMemo) return ppMemo;
     const out: PartsProgress[] = ppMemo = [];
     if (!rdNum) return out;
-    ctx.pBucketList.forEach(function (bk) {
+    pBucketList.forEach(function (bk) {
       const b = pBuckets[bk], isD = function (i: number) { return log[i].date === RD; }, today = b.rows.filter(isD);
       if (!today.length) return;
       const q = [0, 0], nos: number[] = [];

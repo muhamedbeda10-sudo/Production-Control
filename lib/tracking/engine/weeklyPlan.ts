@@ -6,12 +6,10 @@ import { workdayIntl, ymd } from "./dates";
 
 import { balParse, moKey } from "./inputs/text";
 
-import type { OrderStage, Order, WeekMO, WeekMissing } from "./types";
+import type { OrderStage, Order, WeekMO, WeekMissing, SetField } from "./types";
 
-import type { SetField } from "./types";
-import type { InputRecords } from "./inputs/tables";
+import type { InputRecords, FgTransfer, MoFollowUp } from "./inputs/tables";
 
-import type { FgTransfer, MoFollowUp } from "./inputs/tables";
 export interface WeeklyPlanOfDeps {
   I: InputRecords;
   RD: number;
