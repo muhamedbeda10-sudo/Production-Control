@@ -305,7 +305,7 @@ const bag = (rows: readonly Cell[][]) => rows.map((r) => JSON.stringify(r)).sort
 const nothing = (p: ReturnType<typeof mtrPlan>) => ({ update: p.update, revive: p.revive, gone: p.gone, insert: p.insert });
 const NONE = { update: [], revive: [], gone: [], insert: [] };
 
-describe("what a run does to the stored rows", () => {
+describe("ADR 0008: what a run does to the stored rows", () => {
   const a = line(46364, 5, "M-1"), b = line(46364, 5, "M-2"), c = line(46365, 3, "M-3");
   const K1 = "M-1 | S01408-1 | 12006E18M15 | Tank | FB-022";
 
@@ -455,7 +455,7 @@ describe("what a run does to the stored rows", () => {
 });
 
 // Codex's re-review 10-12 (#1, #4): rows kept but still counted made the engine's total drift from the sheet's
-describe("the rows counted are always the sheet's", () => {
+describe("ADR 0008: the rows counted are always the sheet's", () => {
   const others = Array.from({ length: 98 }, (_, i) => line(46300 + i, 1, `O-${i}`));
   const run = (key: Cell[][], sheet: Cell[][]) => {
     const stored = held([...others.slice(0, 50), ...key, ...others.slice(50)]);

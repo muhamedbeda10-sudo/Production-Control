@@ -77,6 +77,10 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   AiAction: "AI action",
   TrackRow: "Recorded row",
   FeatureFlag: "Feature flag",
+  MachineDowntime: "Machine stop",
+  ShiftEntry: "Attendance row",
+  DeptDayHours: "Department day hours",
+  MoMaterialSpec: "Material per unit",
 };
 
 /** A column's name on screen, where the column's own name is not it. */

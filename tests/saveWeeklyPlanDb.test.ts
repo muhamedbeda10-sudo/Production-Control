@@ -8,7 +8,7 @@ import type { Cell } from "@/lib/tracking/engine";
 const URL = process.env.TRACKING_TEST_DATABASE_URL;
 vi.mock("server-only", () => ({}));
 
-describe.skipIf(!URL)("saveWeeklyPlan on a real database", () => {
+describe.skipIf(!URL)("ADR 0029: saveWeeklyPlan on a real database", () => {
   let T: typeof import("@/lib/server/tracking");
   let db: typeof import("@/lib/db").prisma;
   const by = { id: null, name: "Test" };
