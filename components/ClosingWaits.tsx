@@ -54,7 +54,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
         )}
         {waits.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm border-collapse">
+            <table className="w-full text-sm border-collapse whitespace-nowrap">
               <thead>
                 <tr className="text-xs text-muted">
                   <th className="p-2 text-center">Line</th>
