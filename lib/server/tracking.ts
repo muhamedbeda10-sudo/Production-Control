@@ -85,6 +85,7 @@ export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by:
     if (added) throw new Error(`${added} row(s) were added to the plans in the app; reloading the sheet would delete them. Refused.`);
     // the sheet's rows, and app rows placed among them (a plan upload's orders): the new rows take those numbers
     const old = { OR: [{ origin: { in: ["sheet", MTR_GONE] } }, { rowNo: { lt: APP_ROW0 } }] };
+    // approved-delete: #341 the first start's seed replaces the sheet's own rows; refused above once any was voided, fixed or added in the app
     await tx.trackRow.deleteMany({ where: keepMtr ? { ...old, tab: { not: "mtr" } } : old });
     appRows = await tx.trackRow.count({ where: { origin: "app" } });
     if (keepMtr) mtrKept = await tx.trackRow.count({ where: { tab: "mtr", origin: { in: ["sheet", MTR_GONE] } } });

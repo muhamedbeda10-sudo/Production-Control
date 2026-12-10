@@ -23,10 +23,29 @@ const perModel = (f: (m: (typeof MODELS)[number]) => number) => Object.fromEntri
 // recorded factory data: rows the floor or the office recorded, which a mistake voids (ADR 0007, docs/database.md)
 const RECORDED = ["TrackRow", "TrackRecording", "ShiftEntry", "MachineDowntime", "CloseoutEntry", "MoMaterialEntry", "MoMaterialEntryLine",
   "MoMaterialSpec", "SheetCutLog", "PartRecord", "HandoverEntry", "ReturnEntry", "BomPrepEvent", "AuditLog"];
+// ... or deletes into the audit log: its delete trigger keeps the row's old values (`audit_table`, docs/audit-log.md)
+const AUDITED_DELETES = new Set(filesIn(["prisma/migrations"], /^migration\.sql$/)
+  .flatMap((f) => [...raw(f).matchAll(/audit_table\('(\w+)'|"(\w+)_audit_del"/g)].map((m) => m[1] ?? m[2])));
+const LOSES_DATA = RECORDED.filter((t) => !AUDITED_DELETES.has(t));
 const camel = (s: string) => s[0].toLowerCase() + s.slice(1);
-const PRISMA_DELETE = new RegExp(String.raw`\.\s*(?:${RECORDED.map(camel).join("|")})\s*\.\s*delete(?:Many)?\(`, "g");
-const SQL_DELETE = new RegExp(String.raw`\bDELETE\s+FROM\s+"?(?:${RECORDED.join("|")})\b`, "gi");
-const hardDeletes = (text: string) => (text.match(PRISMA_DELETE) ?? []).length + (text.match(SQL_DELETE) ?? []).length;
+const PRISMA_DELETE = new RegExp(String.raw`\.\s*(?:${LOSES_DATA.map(camel).join("|")})\s*\.\s*delete(?:Many)?\(`, "g");
+const SQL_DELETE = new RegExp(String.raw`\bDELETE\s+FROM\s+"?(?:${LOSES_DATA.join("|")})\b`, "gi");
+// `// approved-delete: #<issue> <why>` on the line above lets the statement below it through (the first start's seed)
+const APPROVED = /approved-delete:\s*#\d+/;
+/** Deletes of recorded rows that lose them, in a file's code (its comments blanked); a statement under the marker is left out. */
+function hardDeletes(rawText: string, text: string): number {
+  const rawLines = rawText.split("\n");
+  let at = 0;
+  const lines = text.split("\n").map((l) => [at, (at += l.length + 1)] as const);
+  let kept = text;
+  rawLines.forEach((l, i) => {
+    if (!APPROVED.test(l) || !lines[i + 1]) return;
+    const from = lines[i + 1][0], to = kept.indexOf(";", from);
+    const end = to < 0 ? kept.length : to;
+    kept = kept.slice(0, from) + kept.slice(from, end).replace(/[^\n]/g, " ") + kept.slice(end);
+  });
+  return (kept.match(PRISMA_DELETE) ?? []).length + (kept.match(SQL_DELETE) ?? []).length;
+}
 
 const check = guard("database");
 
@@ -61,10 +80,15 @@ describe("schema conventions (docs/database.md)", () => {
   });
 });
 
-describe("recorded factory data is voided, never deleted (ADR 0007)", () => {
-  check("hard-delete-recorded", sourceFiles(["app", "lib", "scripts"], /\.(ts|tsx|mts|mjs|js|cjs|sql)$/), (f) => hardDeletes(code(f)),
-    "Void the row (voidedAt, voidedBy, voidReason); never delete recorded data.");
+describe("recorded factory data is voided or its delete audited, never lost (ADR 0007)", () => {
+  check("hard-delete-recorded", sourceFiles(["app", "lib", "scripts"], /\.(ts|tsx|mts|mjs|js|cjs|sql)$/), (f) => hardDeletes(raw(f), code(f)),
+    "Void the row (voidedAt, voidedBy, voidReason), or audit the table's deletes (`audit_table` in a migration); never lose recorded data.");
   it("the delete scan matches (sanity)", () => {
-    expect(hardDeletes('await tx.trackRow.deleteMany({}); prisma.user.delete(); $executeRaw`delete from "ShiftEntry"`; tx\n  .closeoutEntry\n  .delete({})')).toBe(3);
+    const n = (t: string) => hardDeletes(t, t);
+    expect(n('await tx.trackRow.deleteMany({}); prisma.user.delete(); $executeRaw`delete from "TrackRecording"`; tx\n  .sheetCutLog\n  .delete({})')).toBe(3);
+    expect(n("// approved-delete: #341 the seed\nawait tx.trackRow.deleteMany({\n  where: {},\n});\nawait tx.trackRow.deleteMany({});")).toBe(1);
+    // an audited table's delete keeps the row in the audit log
+    expect([...AUDITED_DELETES]).toEqual(expect.arrayContaining(["CloseoutEntry", "MachineDowntime", "ShiftEntry", "MoMaterialSpec"]));
+    expect(n("await prisma.closeoutEntry.deleteMany({ where: { id } });")).toBe(0);
   });
 });

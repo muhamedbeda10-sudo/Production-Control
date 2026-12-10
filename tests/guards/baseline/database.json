@@ -1,11 +1,5 @@
 {
-  "hard-delete-recorded": {
-    "app/closeout/actions.ts": 2,
-    "app/shifts/downtimeActions.ts": 1,
-    "app/shifts/historyActions.ts": 2,
-    "lib/server/moMaterial.ts": 1,
-    "lib/server/tracking.ts": 1
-  },
+  "hard-delete-recorded": {},
   "model-without-createdAt": {
     "AiAccess": 1,
     "AiSettings": 1,
