@@ -15,6 +15,8 @@ import type { TxPlanReview } from "@/lib/server/tracking";
 
 /** Each plan's name, and its file as the planning department names it. */
 const PLAN_LABEL: Record<PlanKind, string> = { TX: "Transformers", LV: "LV panels (USS / PSS)", MB: "Meter boxes" };
+/** The plan's name inside a sentence. */
+const PLAN_NOUN: Record<PlanKind, string> = { TX: "transformer", LV: "LV panel (USS / PSS)", MB: "meter box" };
 const FILE_HINT: Record<PlanKind, string> = {
   TX: "the Transformers Production Plan: sheet MM-YYYY, orders from row 3",
   LV: "the Sub-Station Production Plan: sheet MM-YYYY, orders from row 3",
@@ -108,7 +110,7 @@ function BoxOrderForm({ plan, order, setOrder, months, found, onFind, busy }: { 
         {field("Plan month", <select className="ctl" value={order.month} disabled={locked} onChange={(e) => set("month", e.target.value)}><option value="">Pick…</option>{months.map((m) => <option key={m}>{m}</option>)}</select>)}
         {field("Product", plan === "LV"
           ? <select className="ctl" value={order.product} disabled={locked} onChange={(e) => set("product", e.target.value)}><option value="">Pick…</option><option>USS</option><option>PSS</option></select>
-          : <input className="ctl" value={order.product} disabled={locked} placeholder="CT MB" onChange={(e) => set("product", e.target.value)} />)}
+          : <input className="ctl" value={order.product} disabled={locked} placeholder="DMB GI V2.3" onChange={(e) => set("product", e.target.value)} />)}
         {field("Quantity", <input className="ctl text-center tabnum" type="number" min={0} step={1} inputMode="numeric" value={String(order.qty)} disabled={busy} onChange={(e) => set("qty", Number(e.target.value))} />)}
         {field("FG", <input className="ctl" value={order.fg} disabled={locked} onChange={(e) => set("fg", e.target.value)} />)}
         {field("SOI", <input className="ctl" value={order.soi ?? ""} disabled={locked} onChange={(e) => set("soi", e.target.value)} />)}
@@ -219,7 +221,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
   const editing = !review && !done;
   return (
     <>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(true)} title={`The ${plans.map((p) => PLAN_LABEL[p].toLowerCase()).join(" and ")} plan: upload the monthly file, or add / change one order — reviewed before Confirm`}>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(true)} title={`The ${plans.map((p) => PLAN_NOUN[p]).join(" and ")} plan: upload the monthly file, or add / change one order — reviewed before Confirm`}>
         <CalendarPlus size={15} aria-hidden /> Plan orders
       </button>
       {open && (

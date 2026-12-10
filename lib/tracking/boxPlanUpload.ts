@@ -41,8 +41,12 @@ export interface BoxPlanFile {
 
 const clean = (v: unknown): Cell => (typeof v === "string" ? v.replace(/ /g, " ").trim() : typeof v === "number" ? v : v === null || v === undefined ? "" : String(v));
 const normMo = (v: unknown) => String(v ?? "").replace(/ /g, " ").trim().toUpperCase();
+/** A typed MO: the short form the screens show ("16637", "11956-003") gets the plan's "SF01/MO/" back. */
+const typedMo = (v: unknown) => { const m = normMo(v); return /^\d[\d-]*$/.test(m) ? `SF01/MO/${m}` : m; };
 const moOf = (line: BoxLine, r: readonly Cell[]) => normMo(r[P[line].mo]);
-const blankOsp = (v: Cell) => v === "" || v === "-" || v === 0;
+const blankOsp = (v: Cell) => v === "" || v === "-" || v === 0 || /^(no|n\/a)$/i.test(String(v).trim());
+/** A whole order bought outside: its OSP cell is its quantity, or says OSP / Yes. */
+const wholeOsp = (v: Cell, qty: Cell) => (typeof qty === "number" && Number(v) === qty) || /^(osp|yes|y)$/i.test(String(v).trim());
 
 /** The file's columns by their header; the fields not found. */
 export function boxColumns(head: readonly unknown[], line: BoxLine): { cols: Partial<Record<Field, number>>; missing: Field[] } {
@@ -87,9 +91,9 @@ export function readBoxPlanSheet(line: BoxLine, grid: readonly (readonly unknown
     // outsourced: the panel's enclosure, or a meter box order bought outside whole (its OSP = its quantity)
     const osp = at(src, "osp");
     if (!blankOsp(osp)) {
-      if (line === "LV") c.fill("OSP", LV_ENCLOSURE[0], LV_ENCLOSURE[1] + 1);
-      else if (osp === qty) c.fill("OSP", stageCells(line)[0], stageCells(line)[1] + 1);
-      else issues.push(`row ${i + 1} (${mo}): OSP ${osp} of ${qty}: only a whole order can be bought outside`);
+      const [a, b] = line === "LV" ? LV_ENCLOSURE : stageCells(line);
+      if (wholeOsp(osp, qty)) c.fill("OSP", a, b + 1);
+      else issues.push(`row ${i + 1} (${mo}): OSP "${osp}" of ${qty}: only ${line === "LV" ? "the whole enclosure" : "a whole order"} can be bought outside (its quantity, OSP or Yes)`);
     }
     lines.push(c);
   }
@@ -128,6 +132,8 @@ export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid): TxPlanDi
   const tmpl = new Map<number, Cell[]>();
   for (const r of calc) if (keys.has(lc(r[0])) && typeof r[3] === "number" && !tmpl.has(r[3])) tmpl.set(r[3], r);
   const cols = [...tmpl.keys()].sort((a, b) => a - b);
+  // the serial number (SN) goes on after the list's highest
+  let sn = Math.max(0, ...plan.slice(FIRST, end).map((r) => (typeof r[0] === "number" ? r[0] : 0)));
   const added: TxPlanDiff["added"] = [], changed: TxPlanDiff["changed"] = [], otherMonth: TxPlanDiff["otherMonth"] = [], calcAdd: Cell[][] = [];
   const inFile = new Set<string>();
   for (const line0 of file.lines) {
@@ -138,6 +144,7 @@ export function boxPlanDiff(file: BoxPlanFile, plan: Grid, calc: Grid): TxPlanDi
     if (i === undefined) {
       const row = [...line0], key = nextKey();
       row[B.key] = key;
+      row[0] = ++sn;
       for (const pc of cols) {
         const v = row[pc];
         if (v === "-" || v === "OSP") continue;
@@ -201,7 +208,7 @@ export interface TypedBoxOrder { month: string; mo: string; product: string; fg:
 export function typedBoxOrderFile(line: BoxLine, typed: TypedBoxOrder, inList: TypedBoxOrder | null = null, months: readonly string[] | null = null): BoxPlanFile {
   const o: TypedBoxOrder = inList ? { ...inList, qty: typed.qty } : typed;
   const issues: string[] = [];
-  const mo = normMo(o.mo);
+  const mo = typedMo(o.mo);
   if (!Number.isInteger(o.qty) || o.qty < 0 || o.qty > 99999) issues.push("the quantity must be a whole number from 0 to 99999");
   if (!inList) {
     if (!/^[A-Z][a-z]{2}-20\d\d$/.test(o.month) || !MON.includes(o.month.slice(0, 3)) || (months && !months.includes(o.month))) issues.push("pick the plan month");
@@ -220,7 +227,7 @@ export function typedBoxOrderFile(line: BoxLine, typed: TypedBoxOrder, inList: T
 
 /** An order of the line's list, for the edit form. */
 export function boxOrderOf(line: BoxLine, plan: Grid, mo: string): TypedBoxOrder | null {
-  const B = P[line], want = normMo(mo);
+  const B = P[line], want = typedMo(mo);
   const r = plan.slice(FIRST, lastData(plan)).find((x) => moOf(line, x) === want);
   if (!r) return null;
   const s = (c: number) => String(r[c] ?? "").trim();

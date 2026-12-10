@@ -61,7 +61,13 @@ describe("reading the files", () => {
     expect(issues.some((i) => /row 6: .* is also on row 5/.test(i))).toBe(true);
     const part = mbFile.grid.map((r) => [...r]);
     part[2][9] = 100;
-    expect(readBoxPlanSheet("MB", part, "12-2026").issues[0]).toMatch(/OSP 100 of 923/);
+    expect(readBoxPlanSheet("MB", part, "12-2026").issues[0]).toMatch(/OSP "100" of 923/);
+    const lvPart = lvFile.grid.map((r) => [...r]);
+    lvPart[2][11] = 3;
+    expect(readBoxPlanSheet("LV", lvPart, "12-2026").issues[0]).toMatch(/only the whole enclosure/);
+    const asText = mbFile.grid.map((r) => [...r]);
+    asText[4][9] = "4544";
+    expect(readBoxPlanSheet("MB", asText, "12-2026").issues).toEqual([]);
   });
 
   it("an outsourced enclosure takes its plan cells out (OSP), the skid base stays", () => {
@@ -148,7 +154,7 @@ describe("one order by hand", () => {
     const d = boxPlanDiff(f, inp.plans.MB, inp.calc);
     expect(d.added.map((a) => [a.mo, a.cells[MB.week!], a.cells[MB.qty]])).toEqual([["SF01/MO/99999", "Jan-2027", 50]]);
     expect(typedBoxOrderFile("LV", { month: "Jan-2027", mo: "x", product: "FP", fg: "", qty: -1 }, null, months).issues.length).toBe(4);
-    const o = boxOrderOf("LV", inp.plans.LV, "SF01/MO/11956-003")!;
+    const o = boxOrderOf("LV", inp.plans.LV, "11956-003")!; // the short form the screens show
     expect(o).toMatchObject({ month: "Dec-2026", product: "USS", qty: 10 });
     const c = boxPlanDiff(typedBoxOrderFile("LV", { ...o, qty: 8, product: "PSS" }, o), inp.plans.LV, inp.calc).changed;
     expect(c.map((x) => [x.mo, x.set.map((s) => [s.field, s.now]), x.kept])).toEqual([["SF01/MO/11956-003", [["Quantity", 8]], []]]);

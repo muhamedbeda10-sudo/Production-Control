@@ -191,7 +191,8 @@ export function permDef(key: string): PermDef | undefined {
 // The keys that make someone a worker of one line: the LV Panels group's
 // for the panels; the departments', the Plan Tracker's and the transformer
 // side of every per-line job for the transformers.
-const LV_KEYS = new Set(PERM_CATEGORIES.filter((c) => c.name === "LV Panels").flatMap((c) => c.perms.map((p) => p.key)));
+// the meter boxes' keys open on the LV tracker too: it shows the panels and the boxes until the three-lines screens
+const LV_KEYS = new Set(PERM_CATEGORIES.filter((c) => c.name === "LV Panels" || c.name === "Meter Boxes").flatMap((c) => c.perms.map((p) => p.key)));
 const TR_KEYS = new Set([
   ...PERM_CATEGORIES.filter((c) => c.name === "Departments" || c.name === "Plan Tracker").flatMap((c) => c.perms.map((p) => p.key)),
   ...(["import", "closeout"] as const).map((job) => linePermKey("TR", job)),
