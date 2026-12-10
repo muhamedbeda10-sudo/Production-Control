@@ -17,10 +17,10 @@ describe("Dashboard figures (the sheet Dashboard's numbers)", () => {
     expect(v.delayed[0]).toMatchObject({ mo: "PF01/MO/48034-001", line: "TX", daysLate: 31 });
     expect(v.day).toMatchObject({ machines: 16, present: 170 });
   });
-  it("a plan month: only its MOs (December = 614 / 107 / 507 / 30% / 20 delayed)", () => {
+  it("a plan month: only its MOs (December = 614 / 107 / 507 / 34% (D221) / 20 delayed)", () => {
     expect(dashMonths(raw, sort)).toEqual(["Dec-2026", "Nov-2026"]);
     const tx = dashView(raw, "Dec-2026").lines[0];
     expect(tx).toMatchObject({ planned: 614, done: 107, remaining: 507, delayed: 20 });
-    expect(Math.round(tx.achievement! * 100)).toBe(30);
+    expect(Math.round(tx.achievement! * 100)).toBe(34); // D221: every stage counted (30 % at the finishing stage only)
   });
 });

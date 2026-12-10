@@ -15,6 +15,8 @@ interface CommonRow {
   /** The sheet's WEEK column — absent on a row that does not carry it. */
   planWeek?: string | null;
   complete: number; remaining: number;
+  /** The MO's Achievement (the engine's: the average of its components, every stage counted, D221). */
+  achievement?: number | null;
 }
 export interface MasterSummaryRow extends CommonRow {
   kva: string | null; required: number;
@@ -23,6 +25,8 @@ export interface MasterSummaryRow extends CommonRow {
 export interface LvSummaryRow extends CommonRow {
   product: string | null; family: string; fgCode: string | null; secItem: string | null;
   state: LvState;
+  /** A box made part by part: the average of its parts at each stage (D221); the stage cards read it. */
+  avg?: LvState;
 }
 
 export function masterProgress(row: MasterSummaryRow): "complete" | "inprogress" | "notstarted" {
@@ -150,11 +154,13 @@ export function lvDoneAt(state: LvState, stages: readonly LvStage[]): boolean {
   return picked.every((st) => lvStageOf(state, st) >= state.required);
 }
 
+/** The stage cards: units through each stage against the units planned; a box made part by part counts at the average
+ *  of its parts (D221), not its slowest part. */
 export function lvStageStats(rows: readonly LvSummaryRow[]) {
   return LV_STAGES.map((stage) => ({
     stage,
     need: rows.reduce((sum, r) => sum + r.state.required, 0),
-    done: rows.reduce((sum, r) => sum + Math.min(lvStageOf(r.state, stage), r.state.required || Infinity), 0),
+    done: rows.reduce((sum, r) => sum + Math.min(lvStageOf(r.avg ?? r.state, stage), r.state.required || Infinity), 0),
   }));
 }
 
@@ -163,7 +169,8 @@ export function trackerTotals<T extends CommonRow>(rows: readonly T[], requiredO
   const complete = rows.reduce((sum, row) => sum + row.complete, 0);
   return {
     orders: rows.length, required, complete, remaining: rows.reduce((sum, row) => sum + row.remaining, 0),
-    achievement: required > 0 ? complete / required : null,
+    // the MOs' Achievement weighted by their quantity, as the Plan Tracker and the Dashboard count it (D221)
+    achievement: required > 0 ? rows.reduce((sum, row) => sum + requiredOf(row) * (row.achievement ?? (requiredOf(row) > 0 ? row.complete / requiredOf(row) : 0)), 0) / required : null,
     onHold: rows.filter((r) => r.hold.onHold).length,
     urgent: rows.filter((r) => r.urgent).length,
     open: rows.filter((r) => r.status === "open").length,

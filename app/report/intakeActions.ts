@@ -86,7 +86,6 @@ export async function recordIntake(input: {
     again: (dupLog.length + dupAtt.length) > 0,
     user: { id: user.id, name: user.name ?? null },
   }) : null)));
-  revalidatePath("/report", "layout");
   revalidatePath("/tracker"); // the Plan Tracker reads the same count
   return { ok: true, ...saved };
 }

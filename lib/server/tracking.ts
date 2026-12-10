@@ -144,7 +144,7 @@ type TrackState = { ver: string; cache: Held | null; loading: { at: number; got:
 const G = globalThis as { __tracking?: TrackState };
 if (G.__tracking?.ver !== ENG.VER) G.__tracking = { ver: ENG.VER, cache: null, loading: null, trackerRows: null, seeding: null };
 const S = G.__tracking!;
-const KEEP = 8; // the last runs used (a hit moves to the back): the screens' day, the Dashboard's recent days (warmed below), a Shifts day, the Read papers checks (about 7 MB each)
+const KEEP = 10; // the last runs used (a hit moves to the back): the screens' day, its day and night shifts and the Dashboard's recent days (warmed below), a Shifts day, the Read papers checks (about 7 MB each)
 
 /** The planning sheet's last state (Beda 09-12: the app is the source from now on), shipped with the app: a database
  *  with no inputs yet (the server's first start) takes it once, by itself. */
@@ -192,10 +192,14 @@ const PREVIOUS_DAYS = 5, WARM_GAP_MS = 250;
 function warmRecentDays(held: Held) {
   if (held.warmed) return;
   held.warmed = true;
-  const days = held.days.slice(1, 1 + PREVIOUS_DAYS).filter((rd) => !held.runs.has(`${rd}|${WHOLE_DAY}`));
+  // the newest day's day and night shifts (the Dashboard's Shift filter), then the previous days' whole days
+  const runs = [
+    ...(held.days[0] !== undefined ? SHIFTS.slice(1).map((sh) => ({ rd: held.days[0], shift: sh.engine as string })) : []),
+    ...held.days.slice(1, 1 + PREVIOUS_DAYS).map((rd) => ({ rd, shift: WHOLE_DAY as string })),
+  ].filter((r) => !held.runs.has(`${r.rd}|${r.shift}`));
   const next = (i: number) => {
-    if (S.cache !== held || i >= days.length) return;
-    void runOf(held, { rd: days[i], shift: WHOLE_DAY }).out.catch(() => {}).finally(() => setTimeout(() => next(i + 1), WARM_GAP_MS));
+    if (S.cache !== held || i >= runs.length) return;
+    void runOf(held, runs[i]).out.catch(() => {}).finally(() => setTimeout(() => next(i + 1), WARM_GAP_MS));
   };
   setTimeout(() => next(0), WARM_GAP_MS);
 }
