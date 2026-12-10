@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { audited } from "@/lib/server/audited";
+import { audited, changedKeys } from "@/lib/server/audited";
 import { WorkbookRefused, gridOf, readWorkbook, type Book } from "@/lib/server/workbook";
 import { parseWeeklyPlan, type ImportWarning } from "@/lib/domain/importPlan";
 import { toISODate, utcMsToSerial } from "@/lib/domain/dates";
@@ -104,10 +104,13 @@ export async function importWeeklyPlan(
       tx.planOrder.count({ where: { planNo } }),
       tx.planSchedule.count({ where: { planNo } }),
     ]);
+    const before = was ? { startDate: toISODate(was.startDate), orders: wasOrders, ovenDays: wasDays } : null;
+    const after = { startDate: toISODate(startDate), orders: parsed.orders.length, ovenDays: parsed.schedules.length };
+    // the orders are replaced even when their count is the same
+    const changed = changedKeys(before, after);
     await audited(tx, {
-      entity: "Plan", id: planNo, action: was ? "update" : "insert", subject: `Week ${planNo}`, line: "TR", changed: ["orders", "ovenDays"],
-      before: was ? { startDate: toISODate(was.startDate), orders: wasOrders, ovenDays: wasDays } : null,
-      after: { startDate: toISODate(startDate), orders: parsed.orders.length, ovenDays: parsed.schedules.length },
+      entity: "Plan", id: planNo, action: was ? "update" : "insert", subject: `Week ${planNo}`, line: "TR",
+      changed: changed.length ? changed : ["orders"], before, after,
       reason: by.fileName ? `Imported from ${by.fileName}` : "Imported",
     }, by.name ? by : undefined);
     await tx.plan.upsert({

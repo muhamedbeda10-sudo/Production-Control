@@ -47,10 +47,11 @@ describe.skipIf(!URL)("the audit log on a real database (#289)", () => {
     const { maxCalls } = await db.aiSettings.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
     const from = (await db.auditLog.aggregate({ _max: { id: true } }))._max.id ?? 0;
     await db.aiSettings.update({ where: { id: 1 }, data: { lastTickAt: new Date() } });
-    await db.aiSettings.update({ where: { id: 1 }, data: { maxCalls: maxCalls + 1, apiKeyEnc: `secret-${tag}` } });
+    await db.aiSettings.update({ where: { id: 1 }, data: { maxCalls: maxCalls + 1, apiKeyEnc: `secret-${tag}`, apiKeyHint: `h${tag}`.slice(-4) } });
     const log = await db.auditLog.findMany({ where: { table: "AiSettings", id: { gt: from } } });
-    expect(log.map((r) => [r.action, r.actorName, r.changed])).toEqual([["update", "Mona", ["apiKeyEnc", "maxCalls"]]]);
-    expect(JSON.stringify(log[0].before) + JSON.stringify(log[0].after)).not.toContain("secret-");
+    expect(log.map((r) => [r.action, r.actorName, r.changed])).toEqual([["update", "Mona", ["apiKeyEnc", "apiKeyHint", "maxCalls"]]]);
+    const kept = JSON.stringify(log[0].before) + JSON.stringify(log[0].after);
+    expect([kept.includes("secret-"), kept.includes(`h${tag}`.slice(-4)), kept.includes("maxCalls")]).toEqual([false, false, true]);
   });
 
   it("audited() logs a table no trigger can (AiAccess), in the trigger's shape, by the person asking", async () => {

@@ -22,7 +22,7 @@ import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows"
 import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
-import { attEntries, fixedFields, fixDraft, fixedLogCells, lineOfLog, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
+import { attEntries, auditLineOf, fixedFields, fixDraft, fixedLogCells, lineOfLog, logEntries, logRowWords, movedMos, rowSubject, zeroEntries, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/days";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
@@ -236,7 +236,7 @@ const nextStamp = (prev: Date | undefined, now = Date.now()): Date => new Date(M
  *  each. Inside a write that holds the tracking lock. */
 async function voidRows(tx: Tx, tab: RecordedTab, rows: readonly { id: number; cells: Cell[] }[], by: { id: number | null; name: string | null }, now: Date, why: string): Promise<void> {
   await tx.trackRow.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: why } });
-  await audited(tx, rows.map((r) => ({ entity: "TrackRow", id: r.id, action: "update", subject: rowSubject(tab, r.cells), changed: ["voided"], before: { cells: r.cells }, after: { cells: r.cells, voided: true }, reason: why, line: tab === "log" ? lineOfLog(r.cells, undefined) : null })), by);
+  await audited(tx, rows.map((r) => ({ entity: "TrackRow", id: r.id, action: "update", subject: rowSubject(tab, r.cells), changed: ["voided"], before: { cells: r.cells }, after: { cells: r.cells, voided: true }, reason: why, line: auditLineOf(tab, r.cells) })), by);
 }
 
 /** The papers (file hashes) of the production report recorded before whose rows still count: a paper whose recording
@@ -333,7 +333,7 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
         data: cells.map((c, i) => ({ tab, rowNo: first + i, cells: c, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: from300, recordingId: rec.id })),
         select: { id: true, cells: true },
       });
-      await audited(tx, made.map((r) => ({ entity: "TrackRow", id: r.id, action: "insert", subject: rowSubject(tab, r.cells as Cell[]), after: { cells: r.cells as Cell[], file: from300 }, line: tab === "log" ? lineOfLog(r.cells as Cell[], undefined) : null })), by);
+      await audited(tx, made.map((r) => ({ entity: "TrackRow", id: r.id, action: "insert", subject: rowSubject(tab, r.cells as Cell[]), after: { cells: r.cells as Cell[], file: from300 }, line: auditLineOf(tab, r.cells as Cell[]) })), by);
     }
     // each paper whose rows were recorded is noted as read, with its recording (a paper the AI could not read can be sent again)
     const dayList = [...days].sort((a, b) => a - b).map(isoOf);
@@ -395,7 +395,7 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
       if (same.length) await voidRows(tx, "att", same.map((r) => ({ id: r.id, cells: r.cells as Cell[] })), by, now, cells ? "replaced by typed on Shifts" : "cleared on Shifts");
       if (!cells) { if (same.length) cleared++; continue; }
       const row = await tx.trackRow.create({ data: { tab: "att", rowNo: next++, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: "typed on Shifts" } });
-      await audited(tx, { entity: "TrackRow", id: row.id, action: "insert", subject, before: same.length ? { cells: same[0].cells as Cell[] } : null, after: { cells } }, by);
+      await audited(tx, { entity: "TrackRow", id: row.id, action: "insert", subject, before: same.length ? { cells: same[0].cells as Cell[] } : null, after: { cells }, line: auditLineOf("att", cells) }, by);
       if (same.length) changed++; else added++;
     }
     if (added + changed + cleared) await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: added + changed } } });
@@ -1049,11 +1049,10 @@ export async function saveLogChange(change: LogChange, at: number, by: { id: num
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
     if (meta?.importedAt.getTime() !== at) return true;
     const now = await stampOf(tx);
-    const lineOf = (tab: string, cells: Cell[]) => (tab === "log" ? lineOfLog(cells, undefined) : null);
     if (change.kind === "fix") {
       const [r] = plan.rows;
       await tx.trackRow.update({ where: { id: r.id }, data: { cells: r.after, changedAt: now } });
-      await audited(tx, { entity: "TrackRow", id: r.id, action: "update", subject: rowSubject(r.tab, r.after), changed: fixedFields(r.before, r.after), before: { cells: r.before }, after: { cells: r.after }, reason: why, line: lineOf(r.tab, r.after) }, by);
+      await audited(tx, { entity: "TrackRow", id: r.id, action: "update", subject: rowSubject(r.tab, r.after), changed: fixedFields(r.before, r.after), before: { cells: r.before }, after: { cells: r.after }, reason: why, line: auditLineOf(r.tab, r.after) }, by);
     } else {
       // a void keeps the row's own cells (struck through, left out of the figures); a put-back clears the mark
       const voiding = change.kind === "void", own = (r: PlannedRow) => (voiding ? r.before : r.after);
@@ -1062,7 +1061,7 @@ export async function saveLogChange(change: LogChange, at: number, by: { id: num
         entity: "TrackRow", id: r.id, action: "update", subject: rowSubject(r.tab, own(r)), changed: [voiding ? "voided" : "restored"],
         before: voiding ? { cells: own(r) } : { cells: own(r), voided: true },
         after: voiding ? { cells: own(r), voided: true } : { cells: own(r) },
-        reason: why, line: lineOf(r.tab, own(r)),
+        reason: why, line: auditLineOf(r.tab, own(r)),
       })), by);
     }
     await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now } });

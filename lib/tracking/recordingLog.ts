@@ -19,6 +19,15 @@ export function rowSubject(tab: string, cells: readonly Cell[]): string {
   return tab;
 }
 
+/** The line a recorded row's Change history row is on (AuditLog.line): a production row's (lineOfLog, by its FG or
+ *  machine), an attendance or "No production" row's shop (LV for the box shop), else none. */
+export function auditLineOf(tab: string, cells: readonly Cell[]): ProductLine | null {
+  if (tab === "log") return lineOfLog(cells, undefined);
+  if (tab === "att") return lineOfDept(text(cells[ATT_COL.dept]));
+  if (tab === "zero") return lineOfDept(text(cells[ZERO.dept]));
+  return null;
+}
+
 /** A production row in words, as a flag on the Log names it: its quantity, part, stage, day and shift. */
 export const logRowWords = (cells: readonly Cell[]): string =>
   `${text(cells[LOG.qty])} × ${text(cells[LOG.part]) || "units"} at ${text(cells[LOG.stage])}, ${dayOf(cells[LOG.date])} ${text(cells[LOG.shift])}`.trim();

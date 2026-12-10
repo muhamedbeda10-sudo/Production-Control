@@ -63,4 +63,4 @@ $_$;
 -- The writes #289 found unlogged: the workers list and the assistant's settings (its secrets by name only, the
 -- clock's tick and the weekly ideas' claim left out). AiAccess has no `id` column, so the app logs it (audited()).
 SELECT audit_table('Worker', 'name,empId');
-SELECT audit_table('AiSettings', '', 'apiKeyEnc,dbPassword,tickSecretHash', 'lastTickAt,ideasWeekISO');
+SELECT audit_table('AiSettings', '', 'apiKeyEnc,apiKeyHint,dbPassword,tickSecretHash', 'lastTickAt,ideasWeekISO');

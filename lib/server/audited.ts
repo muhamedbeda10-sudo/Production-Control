@@ -9,7 +9,9 @@ import type { ProductLine } from "@/lib/domain/lines";
 
 /** The entities logged by hand, and the tables each one's rows stand for (tests/auditCoverage.test.ts). */
 export const AUDITED_BY_HAND = {
-  /** A recorded row (ADR 0007): written in batches under the tracking lock, with the paper or file it came from. */
+  /** A recorded row (ADR 0007): written in batches under the tracking lock, with the paper or file it came from. Not
+   *  row by row: the engine's own `calc` rows (made from a plan file's orders, which are logged), the MTR sync's new
+   *  and gone rows (counted on its MtrSyncRun; its in-place changes are logged) and the first start's seed. */
   TrackRow: ["TrackRow"],
   /** A person's AI allowance: keyed by userId (no `id` column for the trigger to name the row by). */
   AiAccess: ["AiAccess"],
@@ -72,7 +74,7 @@ export async function audited(tx: Pick<Prisma.TransactionClient, "auditLog">, en
       table: e.entity, rowId: String(e.id), action: e.action,
       actorId: who?.id ?? null, actorName: clip(who?.name, 200), via: clip(who?.via, 40),
       subject: clip(e.subject, 300), changed, before: e.before ?? undefined, after: e.after ?? undefined,
-      reason: clip(e.reason ?? reason, 300), line: e.line ?? null,
+      reason: clip(e.reason?.trim() ? e.reason : reason, 300), line: e.line ?? null,
     });
   }
   if (data.length) await tx.auditLog.createMany({ data });

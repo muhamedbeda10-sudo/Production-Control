@@ -185,12 +185,18 @@ export async function removeMachinePlan(id: number): Promise<string[]> {
  *  that machine (by plan code). */
 export async function rematchMachines(cutPlanId: number): Promise<number> {
   const machines = await prisma.machine.findMany({ where: { planCode: { not: null }, active: true }, select: { id: true, planCode: true } });
-  let n = 0;
-  for (const m of machines) {
-    const r = await prisma.cutPlanLine.updateMany({ where: { cutPlanId, machineId: null, planMachine: planMachineCode(m.planCode!) }, data: { machineId: m.id } });
-    n += r.count;
-  }
-  return n;
+  return prisma.$transaction(async (tx) => {
+    let n = 0;
+    for (const m of machines) {
+      const r = await tx.cutPlanLine.updateMany({ where: { cutPlanId, machineId: null, planMachine: planMachineCode(m.planCode!) }, data: { machineId: m.id } });
+      n += r.count;
+    }
+    if (n > 0) {
+      const plan = await tx.cutPlan.findUnique({ where: { id: cutPlanId }, select: { name: true } });
+      await audited(tx, { entity: "CutPlanLine", id: cutPlanId, action: "update", subject: plan?.name, line: "TR", changed: ["onMachines"], after: { onMachines: n }, reason: "Put on the machines set up since" });
+    }
+    return n;
+  });
 }
 
 // ---------------------------------------------------------------- the papers' cuts

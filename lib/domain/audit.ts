@@ -123,7 +123,7 @@ const FIELD_LABEL: Record<string, string> = {
   enabled: "On", chatModel: "Chat model", chatEffort: "Chat effort", fileModel: "File model", autoModel: "Automations model",
   autoEffort: "Automations effort", monthlyUsd: "Monthly cap (USD)", dailyUsd: "Daily cap (USD)", maxCalls: "Steps per question",
   chatKeepDays: "Chats kept (days)", updatedBy: "Changed by", apiKeyEnc: "API key", dbPassword: "Database password", tickSecretHash: "Clock secret",
-  lines: "Lines", orders: "Orders", ovenDays: "Oven days", startDate: "Start",
+  lines: "Lines", onMachines: "Lines put on a machine", orders: "Orders", ovenDays: "Oven days", startDate: "Start",
 };
 
 const words = (col: string) => col.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
