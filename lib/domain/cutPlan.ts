@@ -1,13 +1,11 @@
 // The machine plan: a cutting plan accepted in Planning (the planning app
 // under /planning/, lib/domain/planning.ts), brought into this app line by
 // line — day × machine × order (MO) × item × part, with the sheet it is cut
-// from — so each machine sees what it cuts each day, the operator ticks
-// what was cut, and the plan shows what is done and what is not.
+// from — so each machine sees what it cuts each day, the cutting papers tick
+// what was cut (lib/tracking/cutPlanFeed.ts), and the plan shows what is done and what is not.
 //
 // Pure: reading the planner's plan, the plan's days, the progress of each
-// line and of each order's item, and the units a Daily log still lacks.
-
-import { isItem } from "./constants";
+// line and of each order's item, and what a replaced plan carries over.
 
 /** What the planner's GET /api/plan answers (core/plans.py read_plan), the parts read here. */
 export interface PlannerPlan {
@@ -208,16 +206,6 @@ export function completeUnits(lines: readonly ProgressLine[]): Map<string, { mod
   return out;
 }
 
-/** The units to add to the Daily log for an item: what the cut pieces make,
- *  less what the Daily log already holds for that order's item since the
- *  plan's first day (from any source — a unit recorded by hand on the
- *  Fabrication page is not recorded twice). Only an item the Daily log
- *  counts (CF, TC, TN, CB…) and an order with an MO. */
-export function dailyLogDelta(complete: number, recorded: number, item: string, mo: string): number {
-  if (!mo || !isItem(item)) return 0;
-  return Math.max(0, Math.floor(complete) - Math.floor(recorded));
-}
-
 /** The pieces a replaced plan cut that no counted unit used: for every part
  *  of an order's item, the pieces it has less those its counted units take.
  *  The counted units are what Planning credited the plan with when it built
@@ -254,38 +242,14 @@ export interface ReplacedPlan {
   lines: readonly ProgressLine[];
   /** Planning's credited units (creditedUnits); undefined when Planning has none for it. */
   credited?: ReadonlyMap<string, number>;
-  /** The complete units it wrote to the Daily log, keyed unitKey… */
-  logged: ReadonlyMap<string, number>;
-  /** …and those it counted as written for the plans it replaced in turn (its carriedLogged). */
-  carriedLogged: Readonly<Record<string, number>>;
 }
 
 /** What a newer plan takes over from the plans it replaces (decision 13):
- *  the pieces they cut beyond their counted units (leftoverPieces, summed),
- *  and per order's item the complete units they put on the Daily log beyond
- *  Planning's count — their pieces come along, and so does their Daily log
- *  (CutPlan.carriedLogged). Only an order with an MO goes to the Daily log. */
-export function carryFromReplaced(plans: readonly ReplacedPlan[]): { leftover: Map<string, number>; carriedLogged: Record<string, number> } {
+ *  the pieces they cut beyond their counted units (leftoverPieces, summed). */
+export function carryFromReplaced(plans: readonly ReplacedPlan[]): Map<string, number> {
   const leftover = new Map<string, number>();
-  const carriedLogged: Record<string, number> = {};
-  for (const p of plans) {
-    for (const [k, n] of leftoverPieces(p.lines, p.credited)) leftover.set(k, (leftover.get(k) ?? 0) + n);
-    if (!p.credited) continue;
-    for (const [k, u] of completeUnits(p.lines)) {
-      if (!u.mo) continue;
-      const wrote = (p.logged.get(k) ?? 0) + (p.carriedLogged[k] ?? 0);
-      const extra = Math.max(0, Math.min(wrote, u.complete) - (p.credited.get(k) ?? 0));
-      if (extra > 0) carriedLogged[k] = (carriedLogged[k] ?? 0) + extra;
-    }
-  }
-  return { leftover, carriedLogged };
-}
-
-/** A plan's carriedLogged as stored (JSON), read as numbers. */
-export function readCarriedLogged(json: unknown): Record<string, number> {
-  const out: Record<string, number> = {};
-  if (json && typeof json === "object") for (const [k, v] of Object.entries(json)) if (Number(v) > 0) out[k] = Number(v);
-  return out;
+  for (const p of plans) for (const [k, n] of leftoverPieces(p.lines, p.credited)) leftover.set(k, (leftover.get(k) ?? 0) + n);
+  return leftover;
 }
 
 /** Spread a replaced plan's leftover pieces (leftoverPieces) over the new
