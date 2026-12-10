@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The daily report's and the photo's Save (app/tracker/sheetActions.ts,
-// photoActions.ts) under the guard against a file counted twice
+// The photo's Save (app/tracker/photoActions.ts) under the guard against a file counted twice
 // (lib/domain/importGuard.ts) — against a stubbed database, with the Floor's
 // own writes stubbed: what each line is sent to add once the day's own pieces
 // are counted, what is refused, and what is kept of the file.
@@ -19,7 +18,6 @@ const h = vi.hoisted(() => {
     recordGroupOutput: fn(),
     recordLvSheetOutput: fn(),
     recordLvPhotoOutput: fn(),
-    dailyOrders: fn(),
     photoOrders: fn(),
   };
 });
@@ -31,14 +29,12 @@ vi.mock("@/lib/server/outputGuard", () => ({ ChainRefused: class extends Error {
 vi.mock("@/app/worklist/actions", () => ({ recordOutput: h.recordOutput, recordGroupOutput: h.recordGroupOutput }));
 vi.mock("@/app/lv/actions", () => ({ recordLvSheetOutput: h.recordLvSheetOutput, recordLvPhotoOutput: h.recordLvPhotoOutput }));
 vi.mock("@/lib/server/dailySheet", () => ({
-  dailyOrders: h.dailyOrders,
   dailyRightsOf: () => ({ tr: ["Cut", "Welding", "ShotBlast", "Painting", "Delivered"], lv: ["Punching", "Pressing", "Bending", "Painting"], attendance: [] }),
 }));
 vi.mock("@/lib/server/photoOutput", () => ({ photoOrders: h.photoOrders, photoDeptsOf: (_u: unknown, line: string) => (line === "LV" ? ["Punching", "Bending", "Painting"] : ["Cut", "Welding", "ShotBlast", "Painting"]) }));
 vi.mock("@/lib/server/data", () => ({ getPlanWindows: vi.fn(async () => []), getSettings: vi.fn(async () => ({ leadCut: 4 })), getShiftHours: vi.fn(async () => ({ short: 8, overtime: 2 })) }));
 vi.mock("@/lib/server/deptAttendance", () => ({ writeDeptDay: vi.fn() }));
 
-import { saveDailySheet } from "@/app/tracker/sheetActions";
 import { savePhotoOutput } from "@/app/tracker/photoActions";
 import { SHIFT_REQUIRED } from "@/lib/domain/recordingSlot";
 
@@ -65,122 +61,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ now: new Date("2026-11-20T10:00:00Z"), toFake: ["Date"] });
   h.me.mockResolvedValue(SARA);
-  h.dailyOrders.mockResolvedValue({ tr: TR_ORDERS, lv: LV_ORDERS });
   h.photoOrders.mockImplementation(async (line: string) => (line === "LV" ? LV_ORDERS : TR_ORDERS));
   for (const f of [h.recordOutput, h.recordGroupOutput, h.recordLvSheetOutput, h.recordLvPhotoOutput]) f.mockResolvedValue({ ok: true });
   h.prisma.importFile.findMany.mockResolvedValue([]);
   h.prisma.importFile.create.mockResolvedValue({ id: 9 });
   h.prisma.importFile.update.mockResolvedValue({ id: 9 });
   dayHolds([]);
-});
-
-describe("the daily report's Save", () => {
-  const tr = [{ key: "t1", mo: "MO-1", item: "CF", dept: "Cut", qty: 5 }, { key: "t2", mo: "MO-1", item: "CF", dept: "Welding", qty: 3 }];
-  const lv = [{ key: "l1", mo: "LV-1", item: "PNL", step: "Punching", qty: 2 }];
-  const save = (extra: Record<string, unknown> = {}) => saveDailySheet({ dayISO: DAY, shift: "day", tr, lv, attendance: [], file: FILE, ...extra });
-
-  it("adds every line on a day that holds nothing, judged against the empty day, and keeps the file", async () => {
-    const r = await save();
-    expect(r).toMatchObject({ ok: true, importId: 9 });
-    expect(r.results).toEqual([{ key: "t1", ok: true, added: 5 }, { key: "t2", ok: true, added: 3 }, { key: "l1", ok: true, added: 2 }]);
-    expect(sent(h.recordOutput)).toMatchObject({ mo: "MO-1", dept: "Cut", qty: "5", dayHolds: "0", source: "sheet", date: DAY, shift: "S9" });
-    expect(sent(h.recordOutput)).not.toHaveProperty("importNote");
-    expect(sent(h.recordLvSheetOutput)).toMatchObject({ mo: "LV-1", stage: "Punching", item: "PNL", qty: "2", dayHolds: "0" });
-    expect(h.prisma.importFile.create.mock.calls[0][0].data).toMatchObject({ kind: "daily-sheet", sha256: SHA, fileName: FILE.name, size: 2048, line: null, about: `the report of ${DAY}`, lines: 3, again: false, byId: 3, by: "Sara" });
-  });
-
-  it("refuses production lines with no shift picked, before anything is written; a report of attendance alone needs none (spec #130)", async () => {
-    expect(await save({ shift: undefined })).toEqual({ ok: false, error: SHIFT_REQUIRED, results: [] });
-    expect(h.recordOutput).not.toHaveBeenCalled();
-    expect(h.recordLvSheetOutput).not.toHaveBeenCalled();
-    expect((await save({ shift: undefined, tr: [], lv: [], attendance: [{ key: "a1", dept: "Cut", roster: null, present: 0, absent: null, overtime: 0 }] })).error).not.toBe(SHIFT_REQUIRED);
-  });
-
-  it("adds nothing when the same report is saved again — from this file or another copy of it — and keeps no second row", async () => {
-    dayHolds([{ dept: "Cut", item: "CF", mo: "MO-1", bom: "B1", qty: 5 }, { dept: "Welding", item: "CF", mo: "MO-1", bom: "B1", qty: 3 }, { dept: "Punching", item: "PNL", mo: "LV-1", bom: "LVB", qty: 2 }]);
-    savedBefore();
-    const r = await save();
-    expect(r.ok).toBe(true);
-    expect(r.results.map((x) => [x.ok, x.added])).toEqual([[true, 0], [true, 0], [true, 0]]);
-    expect(r.results[0].note).toMatch(/already on the Daily log for this day \(5\)/);
-    expect(h.recordOutput).not.toHaveBeenCalled();
-    expect(h.recordLvSheetOutput).not.toHaveBeenCalled();
-    expect(h.prisma.importFile.create).not.toHaveBeenCalled();
-  });
-
-  it("reads what the day holds on the shift picked alone: the night's report is not the day shift's (spec #130)", async () => {
-    dayHolds([{ dept: "Cut", item: "CF", mo: "MO-1", bom: "B1", qty: 5 }]);
-    const r = await save({ shift: "night", tr: [tr[0]], lv: [] });
-    expect(r.results).toEqual([{ key: "t1", ok: true, added: 5 }]);
-    expect(sent(h.recordOutput)).toMatchObject({ qty: "5", dayHolds: "0", shift: "S11" });
-  });
-
-  it("adds only what the day does not hold yet, and the row says so", async () => {
-    dayHolds([{ dept: "Cut", item: "CF", mo: "MO-1", bom: "B1", qty: 2 }]);
-    const r = await save();
-    expect(r.results[0]).toEqual({ key: "t1", ok: true, added: 3, note: "the day already held 2: 3 of the report's 5 added" });
-    expect(sent(h.recordOutput)).toMatchObject({ qty: "3", dayHolds: "2", importNote: "the day already held 2: 3 of the report's 5 added" });
-  });
-
-  it("holds the rule without being asked: a save that names no file and no choice still tops up", async () => {
-    dayHolds([{ dept: "Cut", item: "CF", mo: "MO-1", bom: "B1", qty: 5 }]);
-    const r = await saveDailySheet({ dayISO: DAY, shift: "day", tr: [tr[0]], lv: [], attendance: [] });
-    expect(r.results).toMatchObject([{ ok: true, added: 0 }]);
-    expect(h.recordOutput).not.toHaveBeenCalled();
-    expect(h.prisma.importFile.create).not.toHaveBeenCalled();
-  });
-
-  it("on top: anyone's choice on a new file, refused whole on one already saved from, an admin's there — and kept as such", async () => {
-    dayHolds([{ dept: "Cut", item: "CF", mo: "MO-1", bom: "B1", qty: 5 }]);
-    const fresh = await save({ onDay: "add", tr: [tr[0]], lv: [] });
-    expect(fresh.results).toEqual([{ key: "t1", ok: true, added: 5, note: "added on top of the day's 5 (chosen at import)" }]);
-    expect(sent(h.recordOutput)).toMatchObject({ qty: "5", importNote: "added on top of the day's 5 (chosen at import)" });
-    expect(sent(h.recordOutput)).not.toHaveProperty("dayHolds");
-    expect(h.prisma.importFile.create.mock.calls[0][0].data).toMatchObject({ again: false });
-
-    vi.clearAllMocks();
-    savedBefore();
-    const refused = await save({ onDay: "add" });
-    expect(refused).toEqual({ ok: false, error: expect.stringMatching(/This report was already saved from .*by Ali.*only an admin/), results: [] });
-    expect(h.recordOutput).not.toHaveBeenCalled();
-
-    h.me.mockResolvedValue(ADMIN);
-    const forced = await save({ onDay: "add", tr: [tr[0]], lv: [] });
-    expect(forced.results).toMatchObject([{ ok: true, added: 5 }]);
-    expect(h.prisma.importFile.create.mock.calls[0][0].data).toMatchObject({ again: true, by: "Beda" });
-  });
-
-  it("finishes a report half saved: the popup's own earlier save is not 'before', its lines are part of the report", async () => {
-    // t1 (5) was saved by this popup a moment ago; a second line of the same order, item and stage is saved now
-    dayHolds([{ dept: "Cut", item: "CF", mo: "MO-1", bom: "B1", qty: 5 }]);
-    h.prisma.importFile.findMany.mockImplementation(async (q: { where: { byId?: number; id?: { notIn?: number[] } } }) =>
-      q.where.byId !== undefined ? [{ id: 9, sha256: SHA }] : q.where.id?.notIn?.includes(9) ? [] : [{ id: 9, sha256: SHA, createdAt: new Date(), by: "Sara", about: "", lines: 1, again: false }]);
-    const r = await saveDailySheet({
-      dayISO: DAY, shift: "day", tr: [{ key: "t3", mo: "MO-1", item: "CF", dept: "Cut", qty: 2 }], lv: [], attendance: [],
-      file: { ...FILE, importId: 9 }, onDay: "add", done: { tr: [{ mo: "MO-1", item: "CF", dept: "Cut", qty: 5 }] },
-    });
-    // "on top" is not refused: the only save from this file is this popup's own
-    expect(r.results).toMatchObject([{ ok: true, added: 2 }]);
-    expect(h.prisma.importFile.update).toHaveBeenCalledWith({ where: { id: 9 }, data: { lines: { increment: 1 } } });
-    expect(h.prisma.importFile.create).not.toHaveBeenCalled();
-
-    vi.clearAllMocks();
-    const topUp = await saveDailySheet({
-      dayISO: DAY, shift: "day", tr: [{ key: "t3", mo: "MO-1", item: "CF", dept: "Cut", qty: 2 }], lv: [], attendance: [],
-      file: { ...FILE, importId: 9 }, done: { tr: [{ mo: "MO-1", item: "CF", dept: "Cut", qty: 5 }] },
-    });
-    expect(topUp.results).toMatchObject([{ ok: true, added: 2 }]);
-    expect(sent(h.recordOutput)).toMatchObject({ qty: "2", dayHolds: "5" });
-  });
-
-  it("a line refused by the Floor leaves the others judged against the day as it was", async () => {
-    const two = [{ key: "a", mo: "MO-1", item: "CF", dept: "Cut", qty: 3 }, { key: "b", mo: "MO-1", item: "CF", dept: "Cut", qty: 2 }];
-    h.recordOutput.mockResolvedValueOnce({ ok: false, error: "Only 0 fit." }).mockResolvedValueOnce({ ok: true });
-    const r = await save({ tr: two, lv: [] });
-    expect(r.results).toEqual([{ key: "a", ok: false, error: "Only 0 fit." }, { key: "b", ok: true, added: 2 }]);
-    expect(sent(h.recordOutput, 1)).toMatchObject({ qty: "2", dayHolds: "0" });
-    expect(h.prisma.importFile.create.mock.calls[0][0].data).toMatchObject({ lines: 1 });
-  });
 });
 
 describe("the photo's Save", () => {

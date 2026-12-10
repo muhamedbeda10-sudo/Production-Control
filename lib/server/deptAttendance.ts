@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { getShiftHours } from "./data";
 import { getAllWorkers } from "./workers";
 import { ROSTER_DEPTS, ROSTER_DEPT_LINE, type RosterDept, type ShiftHours } from "@/lib/domain/shifts";
-import { absentOf, attendanceHours } from "@/lib/domain/dailySheet";
+import { absentOf, attendanceHours } from "@/lib/domain/attendanceFigures";
 
 // Attendance by department: a department's day as a whole — its total
 // man-power, present, absent and the people on overtime — the way the

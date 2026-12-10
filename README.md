@@ -71,7 +71,7 @@ The pure logic is checked cell-for-cell against the workbook's own computed shee
 - **Plan Tracker**: **35/39 rows match exactly**.
   The remaining 4 are **stale cached values in the workbook** — e.g. `14002E13M13` shows nonzero on the Plan Tracker sheet but has **zero** handover rows in the log (the sheet is a snapshot from an earlier handover state).
   Our compute produces the correct fresh values.
-  See `scripts/validate-tracker.mjs`.
+  (The validation script of the pre-cutover model was removed with the old Excel importers, H5 S7.)
 
 ## Key nuances faithfully replicated
 - **`BomGroup` merges** same base + same M-number (`12011E13M12`/`E14`/`E16` → `12011|M12`) and is used by the **worklists and reallocation** — but **NOT by the Plan Tracker**, which groups by RAW BOM.

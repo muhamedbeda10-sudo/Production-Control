@@ -1,6 +1,6 @@
 // The report as an Excel file: the same file the planning sheet made (Code.gs makeReportFile_ + Excel.gs, Beda 09-12
 // 13:07 'a report out of the app, the same form, as Excel'; the button sits on the Dashboard only, card 13:37).
-// The file is the sheet's own export (data/tracking/report-template.xlsx, scripts/tracking-report-template.mjs) with the
+// The file is the sheet's own export, cleaned once (data/tracking/report-template.xlsx; its maker script is gone, H5 S7) with the
 // app's numbers written in: the same tabs, look, charts and pickers. As on the sheet, the report tabs are INDEX formulas
 // over a hidden store ('Report Rows' + 'Report Index') holding every recorded day of the report month x every shift, plus
 // the month's Dashboard, so the day / shift / month pickers work in Excel with nothing running (rsFormula_, xlStore_).

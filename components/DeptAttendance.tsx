@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, TriangleAlert } from "lucide-react";
 import { saveDeptAttendance } from "@/app/shifts/actions";
-import { absentOf, attendanceDeptLabel, attendanceHours, attendanceIssue, attendanceWarning, dayManpower } from "@/lib/domain/dailySheet";
+import { absentOf, attendanceDeptLabel, attendanceHours, attendanceIssue, attendanceWarning, dayManpower } from "@/lib/domain/attendanceFigures";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { DeptDayData, DeptDayRow } from "@/lib/server/deptAttendance";
 
