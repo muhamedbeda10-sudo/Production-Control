@@ -7,13 +7,12 @@
 // Details and the TX / MB / LV Plan tabs hold the newest day's values; the Search tab is rebuilt over the new rows.
 // The xlsx XML is edited in place (lib/tracking/xlsxSheet.ts): a library that rewrites the file would drop its charts.
 import JSZip from "jszip";
-import { ENG, type Cell, type Grid, type TrackInputs, type TrackOutput } from "./engine";
+import { ENG, type Cell, type Grid, type PlanCols, type TrackInputs, type TrackOutput } from "./engine";
 import { SHIFTS, dayText } from "./views";
 import { XSheet, cellText, colName, colNum, sharedStrings, textXml, unesc, type XCell } from "./xlsxSheet";
 
 type Dash = { top: Cell; blocks: [number, number, Grid][]; raw?: unknown };
 const E = ENG as unknown as {
-  PLAN: Record<"TX" | "MB" | "LV", Record<string, number>>;
   PCS_GID: number; DET_GID: number; SRC_GID: number;
   monthLabel(d: number): string;
   monthDash(raws: { rd: number; raw: unknown }[], label: string): Dash | null;
@@ -325,7 +324,7 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
   for (const line of ["TX", "MB", "LV"] as const) {
     const tab = `${line} Plan`;
     if (!book.has(tab)) continue;
-    const s = await book.sheet(tab), P: Record<string, number> = newest.PLAN?.[line] ?? E.PLAN[line], po = newest.plans?.[line] ?? {}, pl = newest.planLinks?.[line] ?? {};
+    const s = await book.sheet(tab), P: PlanCols = newest.PLAN?.[line] ?? ENG.PLAN[line], po = newest.plans?.[line] ?? {}, pl = newest.planLinks?.[line] ?? {};
     const src = d.inp.plans[line] ?? [], fresh = alignPlan(book, s, P);
     const typed = (r: number, row: Cell[] | undefined) => {
       if (fresh.has(r)) { s.row(r).attrs = s.rows.get(4)?.attrs ?? ""; for (const c of s.rows.get(4)?.cells.keys() ?? []) put(s, r, c, "", s.styleAt(4, c)); }
@@ -337,7 +336,7 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
       (po.grid?.[i] ?? []).forEach((v: Cell, j: number) => put(s, r, P.doneFrom + 1 + j, pl.grid?.[i]?.[j] || v));
       if (pl.mo?.[i]?.[0]) put(s, r, P.mo + 1, pl.mo[i][0]);
       if (line === "TX") {
-        put(s, r, P.status + 1, po.status?.[i]?.[0] ?? "");
+        put(s, r, P.status! + 1, po.status?.[i]?.[0] ?? "");
         (po.sum?.[i] ?? []).forEach((v: Cell, j: number) => put(s, r, P.sumCol + 1 + j, v));
       } else {
         if (po.dk?.[i]) { put(s, r, P.qty + 2, po.dk[i][0]); put(s, r, P.qty + 3, po.dk[i][1]); }
@@ -346,7 +345,7 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
     }
     if (line !== "TX" && P.totRow >= 0) {
       typed(P.totRow + 1, src[P.totRow]);
-      (po.tot ?? []).forEach((v: Cell, j: number) => put(s, P.totRow + 1, P.totFrom + 1 + j, v));
+      (po.tot ?? []).forEach((v: Cell, j: number) => put(s, P.totRow + 1, P.totFrom! + 1 + j, v));
       if (po.sum?.length) (po.sumTot ?? []).forEach((v: Cell, j: number) => put(s, P.totRow + 1, P.sumCol + 1 + j, v));
     }
     if (line !== "TX" && po.sub?.start) subItems(book, s, po.sub.start, po.sub.rows as Grid);
@@ -380,7 +379,7 @@ export async function reportBook(d: BookData): Promise<Uint8Array> {
 
 /** The template's plan rows made to fit the plan now: when orders were added or taken off since the template was made,
  *  the rows under the orders (TOT, sub-items) move with them, ranges and merges too. Returns the new order rows. */
-function alignPlan(book: Book, s: XSheet, P: Record<string, number>): Set<number> {
+function alignPlan(book: Book, s: XSheet, P: PlanCols): Set<number> {
   let from: number, delta: number;
   if (P.totRow >= 0) { // MB / LV: the TOT row is the one merged over A:E
     const tot = [...s.tail.matchAll(/<mergeCell ref="A(\d+):E\1"\/>/g)].map((m) => +m[1]).find((r) => r > 3);

@@ -17,7 +17,6 @@
     "pretest:run": "npm run generate",
     "test:run": "vitest run",
     "seed": "tsx scripts/seed.ts",
-    "tracking:sync": "tsx --conditions=react-server scripts/tracking-sync.ts",
     "ai:schema": "tsx scripts/gen-ai-schema.ts",
     "generate": "tsx scripts/gen-ai-schema.ts",
     "preai:eval": "npm run generate",

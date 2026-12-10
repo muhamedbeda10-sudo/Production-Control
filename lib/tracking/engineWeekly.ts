@@ -10,7 +10,7 @@ import { isoOf } from "./views";
 //   [week, MO, SOI, BoM, delivery day (serial) or '' for a balance, component (CF / TC / TN / CB, or BAL), qty, remark]
 // and the Plan Tracker's TX rows (each MO's progress per component, the engine's numbers).
 //   • A week = one plan; it opens on the week in force today (the newest whose Saturday start is on or before today),
-//     as the engine reads delay (Engine.gs, D122).
+//     as the engine reads delay (lib/tracking/engine, D122).
 //   • A balance row (no date) carried from an earlier week sits in a "Balance" block before the week's days, due first.
 //   • A week's promises are the order's LAST pieces: what the order made beyond (required − the week's promises)
 //     fills them, the balance first, then the days in order, each capped at what it asks.
@@ -21,7 +21,7 @@ const moKey = (c: Cell | undefined) => str(c).toLowerCase().replace(/\s/g, "");
 const BALANCE = -1; // the balance block's day
 
 /** A balance row's components: the Comp column when it names one, else the remark's ('13 CF & 32 TN BLNCE FRM WEEK-47':
- *  a number holds for the components after it; none named = all four at the row's qty) — Engine.gs balParse. */
+ *  a number holds for the components after it; none named = all four at the row's qty) — engine balParse. */
 function balanceOf(comp: string, remark: string, qty: number): Partial<Record<Item, number>> {
   if ((SHEET_ITEMS as readonly string[]).includes(comp)) return { [comp]: qty };
   const s = remark.toUpperCase().replace(/(WEEK|WK)\s*-?\s*[\d-]+/g, " ");
