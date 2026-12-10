@@ -4,9 +4,12 @@
 // (logDays, monthsSort, PLAN) get one too. Two locks of the same inputs must be identical on every key both keep.
 // A RULE change shows here as a difference: it goes in its own PR with the figures before / after and its decision row.
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
+import { fromRows, type InputRow, type InputsMeta } from "./inputs";
 
-export const LOCK_SHIFTS = ["Shift: Day + Night", "Shift: Day", "Shift: Night"] as const;
+const LOCK_SHIFTS = ["Shift: Day + Night", "Shift: Day", "Shift: Night"] as const;
 
 /** The fingerprint of one inputs set: `runs["<day serial>|<shift>"][resultKey]` and `entry[name]` are sha256 (hex). */
 export interface NumberLock {
@@ -43,48 +46,62 @@ export function canonical(v: unknown): string {
   return `~${typeof v}`;
 }
 
-export const sha = (v: unknown): string => createHash("sha256").update(canonical(v)).digest("hex");
+const sha = (v: unknown): string => createHash("sha256").update(canonical(v)).digest("hex");
 
-/** Every key of one result, hashed. */
-export function hashResult(out: Record<string, unknown>): Record<string, string> {
+function hashResult(out: Record<string, unknown>): Record<string, string> {
   const h: Record<string, string> = {};
   for (const k of Object.keys(out).sort()) h[k] = sha(out[k]);
   return h;
 }
 
-/** Take the lock of an inputs set: every recorded day x the three shifts, plus the stored day and shift as given. */
-export function takeLock(inp: TrackInputs, eng: typeof ENG = ENG): NumberLock {
-  const ENG = eng;
-  const days = ENG.logDays(inp, undefined, 1e9);
-  const runs: NumberLock["runs"] = {};
-  runs[`as-given|${inp.rd}|${inp.shift}`] = hashResult(ENG.computeAll(inp));
-  for (const d of days)
-    for (const shift of LOCK_SHIFTS) runs[`${d}|${shift}`] = hashResult(ENG.computeAll({ ...inp, rd: d, shift }));
-  const labels = Object.keys((ENG.computeAll(inp) as { dash?: { raw?: { byMon?: object } } }).dash?.raw?.byMon ?? {});
-  const entry = {
-    logDays: sha(days),
-    logDaysToday: sha(ENG.logDays(inp, typeof inp.rd === "number" ? inp.rd : undefined, 30)),
-    monthsSort: sha(ENG.monthsSort([...labels, "Jan-2027", "Nov-2026", "Dec-2026", "Oct-2026"])),
-    PLAN: sha(ENG.PLAN),
-  };
-  return { ver: ENG.VER, days, runs, entry };
+/** An inputs file (.json or .json.gz): the engine's inputs, or a TrackRow export `{ meta, rows }` loaded as the app does. */
+export function readInputsFile(file: string): TrackInputs {
+  const buf = readFileSync(file);
+  const raw = JSON.parse((file.endsWith(".gz") ? gunzipSync(buf) : buf).toString("utf8")) as TrackInputs | { meta: InputsMeta; rows: InputRow[] };
+  return "rows" in raw && "meta" in raw ? fromRows({ ...raw.meta, rd: raw.meta.rd ?? "" }, raw.rows) : raw;
 }
 
-/**
- * The differences between two locks, one line each ("<run> <key>"), on the keys both keep unless `keys` names them.
- * A run or key that one lock has and the other has not is a difference too, except result keys outside `keys`.
- */
-export function diffLocks(before: NumberLock, after: NumberLock, keys?: readonly string[]): string[] {
+/** Take the lock of an inputs set with an engine (the app's by default): every recorded day x shift + the day as given. */
+export function takeLock(inp: TrackInputs, eng: typeof ENG = ENG): NumberLock {
+  const days = eng.logDays(inp, undefined, 1e9);
+  const given = eng.computeAll(inp);
+  const runs: NumberLock["runs"] = { [`as-given|${inp.rd}|${inp.shift}`]: hashResult(given) };
+  for (const d of days)
+    for (const shift of LOCK_SHIFTS) runs[`${d}|${shift}`] = hashResult(eng.computeAll({ ...inp, rd: d, shift }));
+  const labels = Object.keys((given as { dash?: { raw?: { byMon?: object } } }).dash?.raw?.byMon ?? {});
+  const entry = {
+    logDays: sha(days),
+    logDaysToday: sha(eng.logDays(inp, typeof inp.rd === "number" ? inp.rd : undefined, 30)),
+    monthsSort: sha(eng.monthsSort([...labels, "Jan-2027", "Nov-2026", "Dec-2026", "Oct-2026"])),
+    PLAN: sha(eng.PLAN),
+  };
+  return { ver: eng.VER, days, runs, entry };
+}
+
+/** The differences between two locks, one line each ("<run> <key>"), on the result keys both give. */
+export function diffLocks(before: NumberLock, after: NumberLock): string[] {
   const out: string[] = [];
-  const keep = (k: string, a: Record<string, string>, b: Record<string, string>) => (keys ? keys.includes(k) : k in a && k in b);
   if (canonical(before.days) !== canonical(after.days)) out.push("days: the recorded days differ");
   for (const [name, h] of Object.entries(before.entry)) if (after.entry[name] !== h) out.push(`entry ${name}`);
-  const runs = new Set([...Object.keys(before.runs), ...Object.keys(after.runs)]);
-  for (const r of [...runs].sort()) {
+  for (const r of [...new Set([...Object.keys(before.runs), ...Object.keys(after.runs)])].sort()) {
     const a = before.runs[r], b = after.runs[r];
     if (!a || !b) { out.push(`${r}: run missing ${a ? "after" : "before"}`); continue; }
-    for (const k of new Set([...Object.keys(a), ...Object.keys(b)]))
-      if (keep(k, a, b) && a[k] !== b[k]) out.push(`${r} ${k}${!(k in a) || !(k in b) ? " (key missing)" : ""}`);
+    for (const k of Object.keys(a)) if (k in b && a[k] !== b[k]) out.push(`${r} ${k}`);
   }
   return out;
+}
+
+const keysOf = (l: NumberLock) => new Set(Object.values(l.runs).flatMap((r) => Object.keys(r)));
+
+/**
+ * Result keys deliberately dropped from the engine (no app reader): a key the lock had and the engine no longer gives
+ * must be named here, so a missing figure never passes unnoticed.
+ */
+export const DROPPED_KEYS: readonly string[] = [];
+
+/** Result keys `before` had and `after` lacks: `dropped` are listed in DROPPED_KEYS, `lost` are not (a failure). */
+export function goneKeys(before: NumberLock, after: NumberLock): { dropped: string[]; lost: string[] } {
+  const kept = keysOf(after);
+  const gone = [...keysOf(before)].filter((k) => !kept.has(k)).sort();
+  return { dropped: gone.filter((k) => DROPPED_KEYS.includes(k)), lost: gone.filter((k) => !DROPPED_KEYS.includes(k)) };
 }
