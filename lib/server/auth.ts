@@ -177,7 +177,7 @@ export function hiddenTabsOf(user: User | null): Set<string> {
   return hiddenWithKeys(user?.hiddenTabs, (key) => !!user && hasPerm(user, key));
 }
 
-/** A screen this account may not open: the "No access" page says so under the screen's own address, with the way
+/** A screen this account may not open: the "No access" page names it (`?from=`) and offers the way
  *  to a screen it does see (audit LIVE-5: it was another screen shown silently under this address). */
 export function denyScreen(pathname: string): never {
   redirect(noAccessHref(pathname));
