@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canSeePath, firstVisiblePath, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MATERIAL_TAB, TRACKER_CLOSEOUT_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
+import { canSeePath, firstVisiblePath, NEW_ACCOUNT_HIDDEN_TABS, noAccessHref, screenLabel, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_CLOSEOUT_TAB, TRACKER_LV_TAB, TRACKER_MATERIAL_TAB, TRACKER_CLOSEOUT_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
 import { PERM_KEYS } from "./permissions";
 
 describe("tabs — which screens an account sees", () => {
@@ -123,5 +123,26 @@ describe("keyed tabs — a tab that opens only with its own key", () => {
       expect(TABS.some((t) => t.id === tab)).toBe(true);
       expect(PERM_KEYS.has(key)).toBe(true);
     }
+  });
+});
+
+describe("tabs — a new account and the No access page", () => {
+  it("starts a new account closed: every screen off, nothing to land on", () => {
+    const hidden = parseHiddenTabs(NEW_ACCOUNT_HIDDEN_TABS());
+    expect(hidden.size).toBe(TABS.length);
+    expect(firstVisiblePath(hidden)).toBeNull();
+    for (const path of ["/tracker", "/tracker?line=lv", "/shifts", "/closeout"]) expect(canSeePath(hidden, path)).toBe(false);
+  });
+  it("names the screen asked for, and nothing for an address off this app", () => {
+    expect(screenLabel("/shifts")).toBe(TABS.find((t) => t.id === "shifts")!.label);
+    expect(screenLabel("/admin/users")).toBe("Users & Permissions");
+    expect(screenLabel("/admin/plant")).toBe("Plant setup");
+    expect(screenLabel("/admin/history")).toBe("Change history");
+    expect(screenLabel("/admin")).toBe("Admin");
+    for (const bad of ["//evil.example", "/\\evil.example", "https://evil.example", "", "/" + "x".repeat(300)]) expect(screenLabel(bad)).toBeNull();
+  });
+  it("links the No access page with the path only, encoded", () => {
+    expect(noAccessHref("/shifts?view=history")).toBe("/no-access?from=%2Fshifts");
+    expect(noAccessHref("/admin/users#x")).toBe("/no-access?from=%2Fadmin%2Fusers");
   });
 });

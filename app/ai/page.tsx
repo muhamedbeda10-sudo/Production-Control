@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/server/auth";
+import { getCurrentUser, denyScreen } from "@/lib/server/auth";
 import { chatStatusFor, conversationsOf } from "@/lib/server/ai/panel";
 import { chatTurnsOf } from "@/lib/server/ai/chatTurns";
 import { AiWorkspacePage } from "@/components/AiWorkspace";
@@ -15,7 +15,7 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const chat = await chatStatusFor(user);
-  if (!chat.visible) redirect("/");
+  if (!chat.visible) denyScreen("/ai");
 
   const params = await searchParams;
   const wanted = Number(params.c);

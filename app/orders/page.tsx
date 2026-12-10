@@ -1,6 +1,5 @@
 import { aiImportsOn } from "@/lib/server/aiImports";
-import { redirect } from "next/navigation";
-import { getCurrentUser, guardTab } from "@/lib/server/auth";
+import { getCurrentUser, guardTab, denyScreen } from "@/lib/server/auth";
 import { prisma } from "@/lib/db";
 import { weeklyRegistryRows } from "@/lib/domain/registryView";
 import { engineTracker } from "@/lib/server/tracking";
@@ -26,7 +25,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   await guardTab("/orders");
   // admin-only page: invisible in the nav for others, and a direct URL bounces
   const me = await getCurrentUser();
-  if (!me?.isAdmin) redirect("/");
+  if (!me?.isAdmin) denyScreen("/orders");
   const sp = await searchParams;
 
   if (sp.view === "weekly") {

@@ -7,8 +7,8 @@ import { prisma } from "@/lib/db";
 import { parsePerms, deptPermKey, PERM_KEYS, SEALED_PERM_KEYS, ACCESS_PERM_KEYS } from "@/lib/domain/permissions";
 import type { User } from "@prisma/client";
 import { redirect } from "next/navigation";
-import { canSeePath, firstVisiblePath, hiddenWithKeys } from "@/lib/domain/tabs";
-import type { ProductLine } from "@/lib/domain/lines";
+import { canSeePath, hiddenWithKeys, noAccessHref } from "@/lib/domain/tabs";
+import { PRODUCT_LINES, hrefWithLine, type ProductLine } from "@/lib/domain/lines";
 
 const SESSION_COOKIE = "atc_session";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -177,14 +177,21 @@ export function hiddenTabsOf(user: User | null): Set<string> {
   return hiddenWithKeys(user?.hiddenTabs, (key) => !!user && hasPerm(user, key));
 }
 
-/** First thing on every page: a screen switched off for this account sends
- *  them to the first one they do see (or to /no-access when none is left).
- *  `line` is the line on screen, for a route both lines share (welding and
- *  painting), whose two screens are switched on and off apart. */
+/** A screen this account may not open: the "No access" page says so under the screen's own address, with the way
+ *  to a screen it does see (audit LIVE-5: it was another screen shown silently under this address). */
+export function denyScreen(pathname: string): never {
+  redirect(noAccessHref(pathname));
+}
+
+/** First thing on every page: a screen switched off for this account opens the "No access" page. `line` is the
+ *  line on screen, for a route both lines share (the Plan Tracker, painting), whose two screens are switched on
+ *  and off apart: the same screen of the line this account does see opens instead. */
 export async function guardTab(pathname: string, line?: ProductLine): Promise<void> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const hidden = hiddenTabsOf(user);
   if (canSeePath(hidden, pathname, line)) return;
-  redirect(firstVisiblePath(hidden) ?? "/no-access");
+  const other = line ? PRODUCT_LINES.find((l) => l !== line && canSeePath(hidden, pathname, l)) : undefined;
+  if (other) redirect(hrefWithLine(pathname, other));
+  denyScreen(pathname);
 }

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
+import { getCurrentUser, guardTab, hiddenTabsOf, denyScreen } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
 import { auditSince, auditTablesClosedTo, auditTrail } from "@/lib/server/audit";
 import { AUDIT_TABLE_LABEL } from "@/lib/domain/audit";
@@ -19,7 +19,7 @@ export default async function ChangeHistoryPage({ searchParams }: { searchParams
   await guardTab("/admin/history");
   const me = await getCurrentUser();
   if (!me) redirect("/login");
-  if (!me.isAdmin) redirect("/");
+  if (!me.isAdmin) denyScreen("/admin/history");
 
   const sp = await searchParams;
   // as a screen's History: what the account's own screens show, no more
