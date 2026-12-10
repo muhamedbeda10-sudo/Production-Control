@@ -1,127 +1,32 @@
 @import "tailwindcss";
+/* the app's design tokens, copied (ADR 0036; scripts/planner-tokens.mjs) */
+@import "./tokens.css";
 
 /* Dark mode follows the class on <html> (components/ThemeToggle), not the media query. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* ATC design tokens — taken from Production-Control (app/globals.css) so this
-   app reads as the same product family: the enterprise neutrals, the ATC green
-   as the accent, the same status set, chart series and type scale. */
+/* this app's own page padding and fill, and the few tokens Production-Control sets outside its token blocks */
 :root {
-  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
-  --r-sm: 6px; --r-md: 8px; --r-lg: 10px;
-  --bar-h: 49px;
   /* main's own padding (app/layout.tsx) and the height of a page that takes the window (.page-fill): one figure, so the two cannot drift */
   --main-pad-y: 0.75rem;
   --page-fill: calc(100dvh - var(--bar-h) - 2 * var(--main-pad-y));
-  --side-open: 232px;
-  --side-mini: 64px;
-  --side-w: 0px;
-  --fs-label: 11px; --fs-sm: 12px; --fs-body: 13px; --fs-md: 14px; --fs-title: 20px; --fs-kpi: 26px;
 
-  --background: #f3f4f6;
-  --surface: #ffffff;
-  --surface-2: #f6f7f9;
-  --surface-3: #eceef2;
-  --foreground: #18212d;
-  --muted: #566170;
-  --border: #e2e5ea;
-  --border-strong: #c8ced7;
-  --brand: #1a8150;
-  --brand-dark: #136041;
-  --brand-light: #e4f2ea;
-  --brand-fill: var(--brand);
-  --brand-ink: #157045;
-  --nav-bg: #121a23;
-  --nav-border: #202a35;
-  --nav-fg: #c3ccd6;
-  --nav-dim: #8793a1;
-  --nav-hover: rgb(255 255 255 / 0.06);
-  --nav-on: rgb(255 255 255 / 0.09);
-  --nav-active: #5fd09a;
-  --info-bg: #e4eefb; --info-fg: #1d5aa8;
-  --ok-bg: #dcefe4; --ok-fg: #136041; --ok-fill: var(--ok-fg);
-  --warn-bg: #fff2cc; --warn-fg: #7f6000;
-  --bad-bg: #fbd9d3; --bad-fg: #9c2006;
-  --row-selected: #e3f1e9;
   --row-hover: #f0f3f7;
-  --zebra: #f8f9fb;
-  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.05);
-  --shadow-md: 0 1px 2px rgb(16 24 40 / 0.05), 0 3px 10px rgb(16 24 40 / 0.06);
-  --shadow-lg: 0 4px 8px rgb(16 24 40 / 0.06), 0 14px 32px rgb(16 24 40 / 0.12);
-  --viz-1: #1a8150; --viz-2: #2a78d6; --viz-3: #eb6834; --viz-4: #4a3aa7; --viz-5: #eda100; --viz-6: #e87ba4; --viz-7: #e34948; --viz-8: #1baf7a; --viz-other: #8a938f;
-  --viz-1-ink: #ffffff; --viz-2-ink: #ffffff; --viz-3-ink: #14201a; --viz-4-ink: #ffffff; --viz-5-ink: #14201a; --viz-6-ink: #14201a; --viz-other-ink: #14201a;
-  --prod-8: #e34948; --prod-8-ink: #0b0e0d; --prod-9: #008c9e; --prod-9-ink: #0b0e0d;
-  /* the four assemblies, as the Plan Tracker colours them (item washes) */
-  --item-cf: #e2eaf4; --item-tc: #f4eedb; --item-tn: #e7e5f2; --item-cb: #f4e7df;
-  --tip-bg: #18212d; --tip-fg: #eef1f5; --tip-border: #2e3a48;
   --page-accent: var(--brand); --page-tint: var(--brand-light); --page-ink: var(--brand-ink);
   --th-bg: var(--surface-2);
   --th-fg: color-mix(in srgb, var(--foreground) 82%, var(--muted));
   --th-rule: var(--border-strong);
   --log-bg: #0f151c; --log-fg: #cfe3d6;
-  color-scheme: light;
   accent-color: var(--brand-fill);
 }
 @media (min-width: 640px) { :root { --main-pad-y: 1rem; } }
 
 html.dark {
-  --background: #12161c;
-  --surface: #1a1f26;
-  --surface-2: #20262e;
-  --surface-3: #29303a;
-  --foreground: #e8ecf1;
-  --muted: #a1abb8;
-  --border: #2d343e;
-  --border-strong: #434c58;
-  --brand: #1f9660;
-  --brand-dark: #146a42;
-  --brand-light: #1d3628;
-  --brand-fill: #18804f;
-  --brand-ink: #4cbf86;
-  --nav-bg: #0d1116;
-  --nav-border: #1f262f;
-  --info-bg: #1c3149; --info-fg: #86b8f2;
-  --ok-bg: #1a3627; --ok-fg: #6fd19f; --ok-fill: #1d6b45;
-  --warn-bg: #3a3218; --warn-fg: #e3c25d;
-  --bad-bg: #42231e; --bad-fg: #f08c78;
-  --row-selected: #20382a;
   --row-hover: #252c35;
-  --zebra: #1d232a;
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-md: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 14px rgb(0 0 0 / 0.4);
-  --shadow-lg: 0 4px 8px rgb(0 0 0 / 0.45), 0 16px 40px rgb(0 0 0 / 0.55);
-  --viz-1: #1f9660; --viz-2: #3987e5; --viz-3: #d95926; --viz-4: #9085e9; --viz-5: #c98500; --viz-6: #d55181; --viz-7: #e66767; --viz-8: #199e70; --viz-other: #7c8782;
-  --viz-1-ink: #0b0e0d; --viz-2-ink: #0b0e0d; --viz-3-ink: #0b0e0d; --viz-4-ink: #0b0e0d; --viz-5-ink: #0b0e0d; --viz-6-ink: #0b0e0d; --viz-other-ink: #0b0e0d;
-  --prod-8: #e66767; --prod-9: #26a6b3;
-  --item-cf: #213040; --item-tc: #353025; --item-tn: #2a2a3b; --item-cb: #372c26;
-  --tip-bg: #0b0e12; --tip-fg: #e8ecf1; --tip-border: #434c58;
   --log-bg: #0b0f14;
-  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-surface: var(--surface);
-  --color-surface-2: var(--surface-2);
-  --color-surface-3: var(--surface-3);
-  --color-foreground: var(--foreground);
-  --color-muted: var(--muted);
-  --color-border: var(--border);
-  --color-border-strong: var(--border-strong);
-  --color-brand: var(--brand);
-  --color-brand-dark: var(--brand-dark);
-  --color-brand-light: var(--brand-light);
-  --color-brand-fill: var(--brand-fill);
-  --color-brand-ink: var(--brand-ink);
-  --color-ok-bg: var(--ok-bg);
-  --color-ok-fg: var(--ok-fg);
-  --color-warn-bg: var(--warn-bg);
-  --color-warn-fg: var(--warn-fg);
-  --color-bad-bg: var(--bad-bg);
-  --color-bad-fg: var(--bad-fg);
-  --color-info-bg: var(--info-bg);
-  --color-info-fg: var(--info-fg);
-  --color-zebra: var(--zebra);
   --font-sans: var(--font-sans-latin), "Segoe UI", system-ui, sans-serif;
 }
 
