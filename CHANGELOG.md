@@ -6,7 +6,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ### Fixed
 - Planner: a plan nested before the DXF export (08-12), or whose export failed, gets its DXF files with **Make DXF files** on its Nesting tab, from its own nesting (nothing is nested again; the same files a build writes). On the server this is the W49 plan of 04-12 (#376).
-- Planner: **Generate nesting** no longer looks stopped. The Nesting tab shows how long it has run and where it is (day k of n, nests solved, blocks nested, release check), then a link to the nested plan or why it stopped; New plan's build log says the same. Builds, simulations and sheet redraws run at a lower CPU priority so the screens and Production Control stay quick on the shared server; no figure changes (the nesting budget is work, not time) (#377).
+- Planner: **Generate nesting** no longer looks stopped. The Nesting tab shows how long it has run and where it is (day k of n, nests solved, blocks nested, release check), then a link to the nested plan or why it stopped; New plan's build log says the same. Builds, simulations and sheet redraws run at a lower CPU priority so the planner's screens stay quick while it works; no figure changes (the nesting budget is work, not time) (#377).
 
 ## 2026-12-10 (`69fbb3c`, the second deploy of the day: dev into master, #373)
 

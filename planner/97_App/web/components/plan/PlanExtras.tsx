@@ -6,7 +6,7 @@ import { ArrowRight, BadgeCheck, Check, GitCompareArrows, Hourglass, Info, Loade
 import { api, type BacklogConflict, type BalanceTrimmed, type NestMethod, type NestValues } from "@/lib/api";
 import { NEST_METHODS } from "@/components/planner/Methods";
 import { useApi, usePoll } from "@/lib/useApi";
-import { duration } from "@/lib/format";
+import { durationText } from "@kit/lib/domain/format";
 import { planHref } from "@/lib/plan";
 import { Badge, RunBadge } from "@/components/Badge";
 import { Button, Ltr, SectionCard } from "@/components/primitives";
@@ -80,28 +80,21 @@ function NestingRun({ runId }: { runId: string }) {
   const s = st.data;
   const row = s?.runs.find((r) => r.run_id === runId);
   const live = !!s?.running && s.run_id === runId;
-  usePoll(st.reload, 3000, !s || live || row?.status === "running");
-  if (live || !row || row.status === "running") {
-    const where = live ? [duration(s?.elapsed_s), s?.progress].filter(Boolean).join(" · ") : "";
-    return (
-      <span role="status" className="inline-flex flex-wrap items-center gap-2 min-w-0">
-        <Badge tone="info" icon={<Loader2 size={12} className="animate-spin" />}>Nesting <Ltr>{runId}</Ltr></Badge>
-        {where && <span className="text-xs text-muted tabnum min-w-0 break-words">{where}</span>}
-      </span>
-    );
-  }
-  const took = row.seconds ? ` in ${duration(Number(row.seconds))}` : "";
+  const going = !s || live || row?.status === "running";
+  usePoll(st.reload, 3000, going);
+  const secs = Number(row?.seconds);
+  const took = secs > 0 ? ` in ${durationText(secs * 1000)}` : "";
+  const why = row?.error ? `: ${row.error}` : "";
+  const text = going ? (live ? [s?.elapsed_s != null && durationText(s.elapsed_s * 1000), s?.progress].filter(Boolean).join(" · ") : st.error ? `Can't read the build status: ${st.error}` : "")
+    : !row ? "This nesting has ended; its result is on New plan."
+    : row.status === "done" ? `Nesting made a new plan${took}.`
+    : row.excel ? `The nested plan was made${took}, but not cleanly${why}.`
+    : `Nesting stopped${took}${why}. The build log is on New plan.`;
   return (
     <span role="status" className="inline-flex flex-wrap items-center gap-2 min-w-0">
-      <RunBadge status={row.status} />
-      {row.excel ? (
-        <>
-          <span className="text-xs text-muted">Nesting made a new plan{took}.</span>
-          <Link href={planHref(row.excel)} className="btn btn-secondary btn-sm">Open the nested plan<ArrowRight size={13} aria-hidden /></Link>
-        </>
-      ) : (
-        <span className="text-xs text-muted min-w-0 break-words">Nesting stopped{took}{row.error ? `: ${row.error}` : ""}. The build log is on New plan.</span>
-      )}
+      {going || !row ? <Badge tone="info" icon={going ? <Loader2 size={12} className="animate-spin" /> : undefined}>Nesting <Ltr>{runId}</Ltr></Badge> : <RunBadge status={row.status} />}
+      {text && <span className="text-xs text-muted tabnum min-w-0 break-words">{text}</span>}
+      {!going && row?.excel && <Link href={planHref(row.excel)} className="btn btn-secondary btn-sm">Open the nested plan<ArrowRight size={13} aria-hidden /></Link>}
     </span>
   );
 }

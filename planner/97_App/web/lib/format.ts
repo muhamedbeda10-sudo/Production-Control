@@ -31,13 +31,6 @@ export const fromEpoch = (s: number) => {
   return `${String(d.getDate()).padStart(2, "0")}-${d.toLocaleString("en-US", { month: "short" })}-${d.getFullYear()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
 
-/** seconds -> "45 s", "4 min 05 s", "1 h 02 min" */
-export const duration = (s: number | null | undefined) => {
-  if (s === null || s === undefined || Number.isNaN(s)) return "—";
-  const t = Math.max(0, Math.round(s)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60;
-  return h ? `${h} h ${String(m).padStart(2, "0")} min` : m ? `${m} min ${String(x).padStart(2, "0")} s` : `${x} s`;
-};
-
 export const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
 /** "2026-12-03" -> "Thu 03-Dec" */

@@ -67,6 +67,7 @@ DKEY = lambda c: c.map({d: i for i, d in enumerate(WEEK_DAYS)}) if c.name == 'da
 L_base = L.copy(); L_base.to_pickle('L_base.pkl')
 nesting.PROGRESS = True                 # #377 where the nesting is, in the build log
 BL, L, PULLS = nesting.build(L, pull=PULL, days=DAYS)
+nesting.progress('drawings, DXF files and the workbook')
 # the pull ledger of a build of some days (D184): CUTS = the pieces cut on a day made (the pull rows of the day sheets); EARLY = the
 # pieces of a day made that an EARLIER day of the week plan cuts and this build does not make: not on the day sheet, flagged
 CUTS, EARLY = PULLS[PULLS.to_day.isin(DAYS)], PULLS[~PULLS.to_day.isin(DAYS)]

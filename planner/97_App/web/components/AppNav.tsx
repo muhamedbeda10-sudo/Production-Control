@@ -97,7 +97,7 @@ function BuildState() {
   }, s.running ? 5000 : 15000, true);
   if (s.server === null) return null;
   if (!s.server) return <span className="top-status bad" role="status"><span className="dot" />Server not running</span>;
-  if (s.running) return <Link href="/new/" className="top-status on" role="status"><span className="dot" />Building a plan now</Link>;
+  if (s.running) return <span role="status" className="contents"><Link href="/new/" className="top-status on"><span className="dot" />Building a plan now</Link></span>;
   return <span className="top-status ok" role="status" title="Local server is running (127.0.0.1:8765)"><span className="dot" />Connected</span>;
 }
 

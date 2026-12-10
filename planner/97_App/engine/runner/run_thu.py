@@ -48,6 +48,7 @@ print('step: the workbook' + (' and its nesting' if os.environ.get('NEST', '0') 
 if run(['nonest.py', 'build_xlsx3.py']): sys.exit('build_xlsx3 failed')
 sys.path.insert(0, PLAN); os.environ.update(env)
 import office
+print('step: recalculating the workbook', flush=True)
 lo = os.path.join(PLAN, 'lo'); office.recalc([os.path.join(PLAN, 'raw_plan.xlsx')], lo)
 XL = os.path.join(HERE, f'Cutting_Plan_TX_{NAME}_{VER}.xlsx'); shutil.copy(os.path.join(lo, 'raw_plan.xlsx'), XL)
 import pandas as pd

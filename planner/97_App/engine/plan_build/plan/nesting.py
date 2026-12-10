@@ -624,16 +624,16 @@ def _solve_ahead(lib, d, jobs, blocks, poll=0.2):
         if len(procs) < min(NEST_WORKERS, len(name)): procs.append(_worker(q, len(procs)))
 
     wait = dict.fromkeys(range(len(blocks)))     # block -> the job it waits for (None: not looked at yet)
-    told = -1
+    told = None
     try:
         for pth, j in jobs.items(): put(pth, *j)
         while any(p.poll() is None for p in procs):
-            busy, ended = set(), set()                             # jobs waiting or being solved / ended (.done, .fail), by file name
+            busy, ended, solved = set(), set(), 0                  # jobs waiting or being solved / ended (.done, .fail), by file name
             for f in os.listdir(q):
                 b, run, w = f.rpartition('.run')
                 if run and procs[int(w)].poll() is not None: os.replace(os.path.join(q, f), os.path.join(q, b + '.fail')); ended.add(b)   # its worker died
                 elif run or f.endswith('.job'): busy.add(b or f[:-4])
-                elif f.endswith(('.done', '.fail')): ended.add(f[:-5])
+                elif f.endswith(('.done', '.fail')): ended.add(f[:-5]); solved += f.endswith('.done')
             for i, pth in list(wait.items()):
                 if name.get(pth) in busy: continue
                 try:
@@ -647,8 +647,7 @@ def _solve_ahead(lib, d, jobs, blocks, poll=0.2):
                 except OSError: raise
                 except Exception:                                  # e.g. a cached layout that fails S4: left to the build
                     del wait[i]
-            if len(ended) != told:
-                told = len(ended); progress(f'{d}: {told} of {len(name)} nests solved')
+            if (solved, len(name)) != told: told = (solved, len(name)); progress(f'{d}: {solved} of {len(name)} nests solved')   # #377 a failed one is the build's
             if not wait and not busy: break
             time.sleep(poll)
     except OSError as e:                         # the job folder cannot be read / written: the build solves what is left

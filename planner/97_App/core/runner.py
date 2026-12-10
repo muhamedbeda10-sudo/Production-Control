@@ -759,7 +759,7 @@ def status():
     if _STATE['log'] and os.path.exists(_STATE['log']):
         log = open(_STATE['log'], encoding='utf-8', errors='replace').read()[-15000:]
     return dict(running=running, run_id=_STATE['run_id'], started=_STATE['started'], log=log, progress=progress(log) if running else '',
-                elapsed_s=int((dt.datetime.now() - dt.datetime.fromisoformat(_STATE['started'])).total_seconds()) if running else None,
+                elapsed_s=int((dt.datetime.now() - dt.datetime.fromisoformat(_STATE['started'])).total_seconds()) if running and _STATE['started'] else None,
                 runs=[r for r in reversed(read_csv(RUNS_CSV)[1]) if r.get('status') != 'deleted'][:30])
 
 

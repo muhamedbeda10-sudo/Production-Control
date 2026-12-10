@@ -31,8 +31,8 @@ def nestbolt_path(engine_dir):
 
 def background(cmd):
     """(command, Popen arguments) of an engine process that works in the background (a build, a simulation, the DXF of a
-    nesting): no window on Windows, and a lower CPU priority, so the screens and Production Control on the same 2-core
-    server stay quick while it runs (#377). The nesting's budget is work, not time (Nestbolt --repeatable): no result
+    nesting): no window on Windows, and a lower CPU priority, so the planner's own screens stay quick while it runs (#377;
+    `nice` ranks processes inside the planner's container only: its share against the app is the container's CPU setting). The nesting's budget is work, not time (Nestbolt --repeatable): no result
     changes. `nice` in front of the command, not preexec_fn (not safe in the server's threads)."""
     import shutil, subprocess
     if os.name == 'nt':
