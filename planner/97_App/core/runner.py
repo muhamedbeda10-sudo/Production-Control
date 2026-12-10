@@ -474,7 +474,7 @@ def _write_backlog(cfg, folder, snapshot_from=None, as_of=None):
     """backlog_in.csv + backlog_pieces_in.csv of a build / what-if folder. snapshot_from = an earlier folder of the same
     plan (Generate nesting): its files are copied, so the nested plan is scheduled from the same backlog as its preview
     (audit 03-12). Refused while an accepted plan waits for its actual cuts (backlog.PendingActuals). as_of = the build
-    day (default today): an accepted plan keeps the units of its days from then on (ADR 0031)."""
+    day (default today): an accepted plan keeps the units of its days from then on (ADR 0032)."""
     if snapshot_from:
         for f in ('backlog_in.csv', 'backlog_pieces_in.csv'):
             if os.path.exists(os.path.join(snapshot_from, f)):
@@ -490,7 +490,7 @@ def _write_backlog(cfg, folder, snapshot_from=None, as_of=None):
 
 
 def futures(cfg, conn, as_of=None):
-    """ADR 0031: {plan_id: {key: units}} each open accepted plan's workshop file schedules on as_of or later -- the units
+    """ADR 0032: {plan_id: {key: units}} each open accepted plan's workshop file schedules on as_of or later -- the units
     of its days still to come, which stay its own (a plan built meanwhile takes only its past days' shortfall). A plan
     whose folder is gone keeps nothing. as_of: default today."""
     from . import backlog
@@ -505,13 +505,13 @@ def futures(cfg, conn, as_of=None):
 
 
 def backlog_as_of(p):
-    """the day a build read the backlog (its app_run_params.json), None for a build made before ADR 0031 (it read every
+    """the day a build read the backlog (its app_run_params.json), None for a build made before ADR 0032 (it read every
     plan's units as owed: its accept reads them the same way)"""
     return dt.date.fromisoformat(p['backlog_as_of'][:10]) if p.get('backlog_as_of') else None
 
 
 def _futures_of(cfg, conn, p):
-    """futures() as the build p read the backlog, None for a build made before ADR 0031"""
+    """futures() as the build p read the backlog, None for a build made before ADR 0032"""
     d = backlog_as_of(p)
     return futures(cfg, conn, d) if d else None
 
@@ -532,7 +532,7 @@ def pull_actuals(cfg, only=None, conn=None):
     on the machines there keeps its rows as they are (still waiting, the build says so). None when not connected;
     RuntimeError when Production Control does not answer. conn = the caller's connection. -> [{plan_id, on_machines,
     updated}] (only = save that plan alone; every open plan is read, since they share the papers).
-    ADR 0031 (Beda 10-12): everything the papers cut for an order counts, inside or outside a plan's window: the
+    ADR 0032 (Beda 10-12): everything the papers cut for an order counts, inside or outside a plan's window: the
     order's complete units across the plans (orders) go to the plans' rows oldest plan first, so what one plan's rows
     cannot hold (the units a later plan carried) is credited to the later plan."""
     from . import backlog, db, main_app
@@ -774,7 +774,7 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
         for f in cfg['runner_files']:
             if not os.path.exists(os.path.join(src_dir, f)):
                 raise FileNotFoundError(f'Runner script not found: {f}')
-        # ADR 0031: the day the backlog is read (a nested build keeps its preview's)
+        # ADR 0032: the day the backlog is read (a nested build keeps its preview's)
         as_of = backlog_as_of(_folder_json(snapshot_from, 'app_run_params.json') or {}) if snapshot_from else dt.date.today()
         orig = os.path.basename(did).split('__', 1)[-1]
         stem = re.sub(r'[^\w-]', '', os.path.splitext(orig)[0].replace(' ', ''))[:20] or 'demand'
