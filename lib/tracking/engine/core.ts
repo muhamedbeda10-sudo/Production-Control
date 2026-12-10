@@ -3,14 +3,16 @@
 // the sheet engine it replaced (the number lock, lib/tracking/numberLock.test.ts).
 import { N, num0, blank, col, eq, isNum, lc, padRow, stableSort, str, trimS, floor, ceil, fmtInt, sumIf, addTo, type Cell, type Grid } from "./values";
 import { DWD, eomonth, fmtDM, fmtDMY, monthLabel, monthValue, monthsSort, serialOf, workdayIntl, ymd } from "./dates";
-import { LINES, LINE_ORDER, LVP, MBP, MB_PRESS, PLAN, SHOT, STAGES, STAGES4, STAGE_ORDER, TRACK_START, isWStep, noStage, type Line } from "./layout";
-import { LOG_COLS, inputRecords, listsRows, productionRecords, stageRows } from "./inputs/tables";
+import { LINE_ORDER, LVP, MBP, MB_PRESS, PLAN, SHOT, STAGES, STAGES4, STAGE_ORDER, TRACK_START, isWStep, type Line } from "./layout";
+import { LOG_COLS, inputRecords, listsRows, productionRecords } from "./inputs/tables";
 import { balParse, moKey, partNos } from "./inputs/text";
 import { msnBom, mtrFill } from "./mtr";
 import { at3, bomKey, moNo, pinSum, setsOf, slotOf, txFinish } from "./stages";
 import { DET_GID, PCS_GID, SRC_GID } from "./report/links";
 import { bandRows, byName, ek, fgBomS, keysOf, onLine, pctTxt, stack } from "./report/format";
 import type { BendFloor, Bucket, OrderStage, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs, LogRow, Sums, CutKey, Cuts, SomeCuts, Trio, Route, MtrReview, SetField, PlanOut, CalcNum, PlanLinks, MonthScope, LineFigures, DashBlock, DashRaw, DashMonth, Dash, DayRaw, McRow, WeekMO, WeekMissing, CutBent } from "./types";
+import { orderStagesOf } from "./orderStages";
+import { ordersOfPlans } from "./orders";
 import { settingsOf } from "./settings";
 import { piecesDone, dayPieces } from "./partPieces";
 import { recordCuts, moAllocation, dayEffects, notPlaced } from "./placement";
@@ -32,7 +34,6 @@ import { mtrReport } from "./report/mtrTab";
 // month adds it up (Report.gs rsMonths_). Raise it whenever a rule changes what a day's numbers mean.
 const VER = '2026-12-10 B17';
 // ---------- small helpers (Sheets semantics) ----------
-function weekNo(b: Cell): number { if (blank(b)) return 99; const v = Number(str(b).replace(/WEEK /g, '')); return str(b).replace(/WEEK /g, '').trim() !== '' && isFinite(v) ? v : 99; }
 
 // ---------- main ----------
 function computeAll(inp: TrackInputs) {
@@ -43,64 +44,8 @@ function computeAll(inp: TrackInputs) {
   // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)
   const I = inputRecords(inp);
   const { perUnit, txParts, lvParts, mtrMap, routeOf, target, weekend } = settingsOf({ lists });
-  // ---------- plan rows -> orders ----------
-  const orders: Order[] = [], orderByKey: Record<string, Order> = {}, newKeys: Record<Line, [number, Cell][]> = { TX: [], MB: [], LV: [] }, fgTab: Record<Line, Record<string, Cell>> = { TX: {}, MB: {}, LV: {} };
-  const stageIn = stageRows(inp.calc), usedKeys: Record<string, 1> = {}; stageIn.forEach(function (c) { usedKeys[lc(c.moKey)] = 1; });
-  LINES.forEach(function (tab) {
-    const P = PLAN[tab], rows = inp.plans[tab]; let last = rows.length;
-    let r: number;
-    for (r = 3; r < rows.length; r++) if (tab !== 'TX' && str(col(rows[r], 0)) === 'TOT') { last = r; break; }
-    P.totRow = last < rows.length ? last : -1; P.lastData = last;
-    for (r = 3; r < last; r++) {
-      const row = rows[r]; let k = col(row, P.key); const fg = col(row, P.fg);
-      if (blank(k) && blank(fg)) continue;
-      if (blank(k)) { // new order typed into the plan: give it a key; Calc rows are generated below
-        let n = 1; while (usedKeys[lc(tab + '-N' + n)]) n++;
-        k = tab + '-N' + n; usedKeys[lc(k)] = 1; newKeys[tab].push([r, k]);
-      }
-      const o = { key: k as string | number, tab: tab, rowIdx: r, row: row, fg: fg, qtyRaw: col(row, P.qty) } as Order;
-      o.line = tab === 'LV' ? col(row, P.line as number) : tab;
-      o.seq = tab === 'TX' ? (r + 1) + P.orderAdd : weekNo(col(row, P.week as number)) * 1000 + (r + 1) + P.orderAdd;
-      orders.push(o); orderByKey[lc(k)] = o;
-      if (!blank(fg)) fgTab[tab][lc(fg)] = o.line;
-    }
-  });
-
-  // ---------- Calc rows (static map + generated rows for new orders) ----------
-  let calc: OrderStage[] = [];
-  stageIn.forEach(function (c) { calc.push({ moKey: c.moKey, planTab: c.tab, planCol: c.planCol, stage: c.stage, part: c.part, openingCell: c.opening } as OrderStage); });
-  // template: plan column -> [stage, part] per tab, from existing map
-  const tmpl: Record<Line, Record<number, [Cell, Cell]>> = { TX: {}, MB: {}, LV: {} };
-  calc.forEach(function (c) { const o = orderByKey[lc(c.moKey)]; if (o && isNum(c.planCol)) tmpl[o.tab][c.planCol] = [c.stage, c.part]; });
-  LINES.forEach(function (tab) {
-    newKeys[tab].forEach(function (nk) {
-      const o = orderByKey[lc(nk[1])], cols = Object.keys(tmpl[tab]).map(Number).sort(function (a, b) { return a - b; });
-      cols.forEach(function (pc) {
-        const v = col(o.row, pc); if (v === '-' || v === 'OSP') return;
-        calc.push({ moKey: nk[1], planTab: tab, planCol: pc, stage: tmpl[tab][pc][0], part: tmpl[tab][pc][1], openingCell: '' } as OrderStage);
-      });
-    });
-  });
-  // rows of deleted plan rows drop out; so does a component the plan marks as not needed ('-' / 'OSP' typed in its cell,
-  // also when typed after the MO got its Calc rows): it never counts in Done, Achievement or the stage sets
-  const naCells: [Order, number][] = []; // [order, plan column] of the cells a part never passes (NO_STAGE): written as '-'
-  calc = calc.filter(function (c) {
-    const o = orderByKey[lc(c.moKey)]; if (!o) return false;
-    if (noStage(o.tab, c.part, c.stage)) { if (isNum(c.planCol)) naCells.push([o, c.planCol]); return false; }
-    const v = isNum(c.planCol) ? col(o.row, c.planCol) : ''; return v !== '-' && v !== 'OSP';
-  });
-  calc.forEach(function (c) {
-    const o = orderByKey[lc(c.moKey)];
-    c.order = o; c.line = o.line; c.fg = o.fg; c.qty = N(o.qtyRaw); c.seq = o.seq;
-    c.opening = c.openingTyped = N(c.openingCell); c.needed = Math.max(c.qty - c.opening, 0); // Ht: the opening as typed (Hn of a TX Bending / Cutting pair becomes the larger of the two)
-    c.groupKey = str(c.fg) + '|' + str(c.stage) + '|' + str(c.part);
-    c.perUnit = perUnit.hasOwnProperty(lc(str(c.line) + '|' + str(c.part))) ? perUnit[lc(str(c.line) + '|' + str(c.part))] : '';
-  });
-  function txTwins(f: (bend: OrderStage, cut: OrderStage) => void) { // TX Cutting / Bending rows of the same MO + component (bending = cutting, D105 + D148)
-    const cut: Record<string, OrderStage> = {}; calc.forEach(function (c) { if (c.order.tab === 'TX' && eq(c.stage, 'Cutting')) cut[lc(c.moKey) + '|' + lc(str(c.part))] = c; });
-    calc.forEach(function (c) { const k = cut[lc(c.moKey) + '|' + lc(str(c.part))]; if (k && c.order.tab === 'TX' && eq(c.stage, 'Bending')) f(c, k); });
-  }
-  txTwins(function (b, c) { const h = Math.max(b.opening, c.opening); [b, c].forEach(function (x) { if (x.opening < h) { x.opening = h; x.needed = Math.max(x.qty - h, 0); } }); }); // opening balance: Bending = Cutting, the larger of the two typed (D105, D148)
+  const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOfPlans({ inp });
+  const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, stageIn }); // opening balance: Bending = Cutting, the larger of the two typed (D105, D148)
 
   // ---------- Lists E: FG list ----------
   const fgSeen: Record<string, 1> = {}; let fgList: Cell[] = [];
