@@ -84,8 +84,8 @@ export function lastMtrDay(inp: TrackInputs): number | null {
 /** The day the to-date run counts to (SCR-2): the newest paper day, or the MTR's last delivery day when it is later (a
  *  Friday's deliveries, papers not read yet), never after today. Undefined when there is neither. */
 export function toDateDay(paperDay: number | undefined, mtrDay: number | null, today: number): number | undefined {
-  const last = Math.max(paperDay ?? -Infinity, mtrDay === null ? -Infinity : Math.floor(mtrDay));
-  return Number.isFinite(last) ? Math.min(last, Math.max(today, paperDay ?? -Infinity)) : undefined;
+  if (mtrDay === null || Math.floor(mtrDay) <= (paperDay ?? -Infinity)) return paperDay;
+  return Math.max(paperDay ?? -Infinity, Math.min(Math.floor(mtrDay), today));
 }
 
 /** The transformers' Plan Tracker (one row per MO) from the engine's TX plan. Fab = the plan's Cut (TX bending = cutting,
