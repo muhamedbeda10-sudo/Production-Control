@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Gauge, ListOrdered, Settings2, TriangleAlert } from "lucide-react";
 import { PageHead } from "@/components/ui";
-import { EmptyState, Field, Input, Kpi, KpiStrip, Note, SectionCard, Tabs } from "@/components/primitives";
+import { Button, EmptyState, Field, FieldLabel, Input, Kpi, KpiStrip, Note, SectionCard, Tabs } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { LOAD_TIGHT, loadTone, type CapItemIn, type CapLabourIn, type CapMachineIn, type LabourBasis } from "@/lib/domain/capacity";
 import type { DailyView } from "@/lib/server/capacity";
@@ -92,7 +92,7 @@ function DailyPanel({ data }: { data: CapacityData }) {
           </Field>
           {lines.map((l) => (
             <fieldset key={l} className="flex flex-wrap items-end gap-2 min-w-0">
-              <legend className="text-label font-bold text-muted uppercase tracking-wide">{lineName(l)}</legend>
+              <FieldLabel as="legend">{lineName(l)}</FieldLabel>
               {mix.map((m, i) => m.line !== l ? null : (
                 <Field key={`${m.line}-${m.code}`} label={m.code}>
                   <Input compact className="w-16" inputMode="decimal" value={typed[i]} aria-label={`${m.code} a day`}
@@ -101,7 +101,7 @@ function DailyPanel({ data }: { data: CapacityData }) {
               ))}
             </fieldset>
           ))}
-          <button type="button" className="btn btn-sm btn-primary" disabled={pending} onClick={recalc}>{pending ? "Working…" : "Work it out"}</button>
+          <Button variant="primary" size="sm" disabled={pending} onClick={recalc}>{pending ? "Working…" : "Work it out"}</Button>
         </div>
         <Note msg={msg} className="mt-2" />
       </SectionCard>
@@ -119,7 +119,7 @@ function DailyPanel({ data }: { data: CapacityData }) {
         <TableFrame enlarge={false}>
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-left">
+              <tr>
                 <th className="p-1.5">Item</th><th className="p-1.5 text-right">Target</th><th className="p-1.5 text-right">Expected</th><th className="p-1.5 text-right">Most alone</th><th className="p-1.5">Held by</th>
               </tr>
             </thead>

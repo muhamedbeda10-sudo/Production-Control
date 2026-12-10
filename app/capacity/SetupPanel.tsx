@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Cog, Pencil, Plus, Route, Trash2, TriangleAlert, Users } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
-import { Field, IconButton, Input, Note, SectionCard, Select } from "@/components/primitives";
+import { Button, Field, IconButton, Input, Note, SectionCard, Select } from "@/components/primitives";
 import { TableFrame, useConfirm } from "@/components/DataTable";
 import { SHOP_LINES } from "@/lib/domain/lines";
 import { CAP_POOLS, CONFIDENCES, MEASURED_DAYS, poolLabel, type CapItemIn, type CapStepIn } from "@/lib/domain/capacity";
@@ -63,7 +63,7 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
                 <Field label="Hours"><Input compact name="shiftHours" className="w-14" inputMode="decimal" defaultValue={m.shiftHours} disabled={!canManage} /></Field>
                 <Field label="OT h"><Input compact name="otHours" className="w-14" inputMode="decimal" defaultValue={m.otHours} disabled={!canManage} /></Field>
                 <Field label="Avail %"><Input compact name="availPct" className="w-14" inputMode="decimal" defaultValue={m.availPct} disabled={!canManage} /></Field>
-                {canManage && <button type="submit" className="btn btn-sm btn-secondary" disabled={pending}>Save</button>}
+                {canManage && <Button type="submit" variant="secondary" size="sm" disabled={pending}>Save</Button>}
               </form>
             </li>
           ))}
@@ -83,7 +83,7 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
                   </div>
                 </div>
                 <Field label="Set man-h"><Input compact name="mhPerDay" className="w-20" inputMode="decimal" defaultValue={l.mhPerDay ?? ""} disabled={!canManage} placeholder="measured" /></Field>
-                {canManage && <button type="submit" className="btn btn-sm btn-secondary" disabled={pending}>Save</button>}
+                {canManage && <Button type="submit" variant="secondary" size="sm" disabled={pending}>Save</Button>}
               </form>
             </li>
           ))}
@@ -105,7 +105,7 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
             <Field label="Code"><Input compact name="code" className="w-24" placeholder="BSS" /></Field>
             <Field label="Name"><Input compact name="name" className="w-48 max-w-full" /></Field>
             <Field label="Target a day"><Input compact name="targetPerDay" className="w-16" inputMode="decimal" defaultValue="0" /></Field>
-            <button type="submit" className="btn btn-sm btn-secondary" disabled={pending}><Plus size={14} /> Add</button>
+            <Button type="submit" variant="secondary" size="sm" disabled={pending} icon={Plus}>Add</Button>
           </form>
         )}
       </SectionCard>
@@ -144,40 +144,40 @@ function ItemBlock({ item, data, canManage, pending, onSubmit, onEdit, onDelete 
         <Field label="Target a day"><Input compact name="targetPerDay" className="w-16" inputMode="decimal" defaultValue={item.targetPerDay} disabled={!canManage} /></Field>
         <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" name="active" value="true" defaultChecked={item.active} disabled={!canManage} /> In use</label>
         <input type="hidden" name="active" value="false" />
-        {canManage && <button type="submit" className="btn btn-sm btn-secondary" disabled={pending}>Save</button>}
-        <button type="button" className="btn btn-sm btn-ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide route" : "Route"}</button>
+        {canManage && <Button type="submit" variant="secondary" size="sm" disabled={pending}>Save</Button>}
+        <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide route" : "Route"}</Button>
       </form>
       {open && (
         <div className="mt-2">
           <TableFrame enlarge={false}>
-          <table className="w-full text-xs border-collapse">
-            <thead>
-              <tr className="text-left"><th className="p-1">#</th><th className="p-1">For</th><th className="p-1">Where</th><th className="p-1">Labour</th><th className="p-1 text-right">Setup</th><th className="p-1 text-right">Time</th><th className="p-1 text-right">Man-min</th><th className="p-1">Crew</th><th className="p-1">Confidence</th>{canManage && <th className="p-1" />}</tr>
-            </thead>
-            <tbody>
-              {item.steps.map((s) => (
-                <tr key={s.id} className={`border-t ${s.active ? "" : "opacity-50"}`} title={`${s.source}${s.note ? ` — ${s.note}` : ""}`}>
-                  <td className="p-1">{s.seq}</td>
-                  <td className="p-1 whitespace-nowrap">{s.fgCode ?? (s.kvaFrom !== null ? `${fmt(s.kvaFrom, 0)} kVA` : "all")}</td>
-                  <td className="p-1">{s.workCenterId ? `${center.get(s.workCenterId) ?? "?"}${s.machineCodes ? ` (${s.machineCodes})` : ""}` : "hand work"}</td>
-                  <td className="p-1">{s.labourPool}</td>
-                  <td className="p-1 text-right">{fmt(s.setupMin)}</td>
-                  <td className="p-1 text-right whitespace-nowrap">{stepTime(s)}</td>
-                  <td className="p-1 text-right">{fmt(s.manMin, 2)}</td>
-                  <td className="p-1">{s.operators}+{s.helpers}</td>
-                  <td className="p-1"><span className={`pill ${CONF_PILL[s.confidence] ?? "pill-muted"}`}>{s.confidence}</span></td>
-                  {canManage && (
-                    <td className="p-1 whitespace-nowrap">
-                      <IconButton icon={Pencil} label="Edit the step" onClick={() => onEdit(s)} />
-                      <IconButton icon={Trash2} label="Delete the step" danger disabled={pending} onClick={() => onDelete(s)} />
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            <table className="w-full text-xs border-collapse">
+              <thead>
+                <tr><th className="p-1">#</th><th className="p-1">For</th><th className="p-1">Where</th><th className="p-1">Labour</th><th className="p-1 text-right">Setup</th><th className="p-1 text-right">Time</th><th className="p-1 text-right">Man-min</th><th className="p-1">Crew</th><th className="p-1">Confidence</th>{canManage && <th className="p-1" />}</tr>
+              </thead>
+              <tbody>
+                {item.steps.map((s) => (
+                  <tr key={s.id} className={`border-t ${s.active ? "" : "opacity-50"}`} title={`${s.source}${s.note ? ` — ${s.note}` : ""}`}>
+                    <td className="p-1">{s.seq}</td>
+                    <td className="p-1 whitespace-nowrap">{s.fgCode ?? (s.kvaFrom !== null ? `${fmt(s.kvaFrom, 0)} kVA` : "all")}</td>
+                    <td className="p-1">{s.workCenterId ? `${center.get(s.workCenterId) ?? "?"}${s.machineCodes ? ` (${s.machineCodes})` : ""}` : "hand work"}</td>
+                    <td className="p-1">{s.labourPool}</td>
+                    <td className="p-1 text-right">{fmt(s.setupMin)}</td>
+                    <td className="p-1 text-right whitespace-nowrap">{stepTime(s)}</td>
+                    <td className="p-1 text-right">{fmt(s.manMin, 2)}</td>
+                    <td className="p-1">{s.operators}+{s.helpers}</td>
+                    <td className="p-1"><span className={`pill ${CONF_PILL[s.confidence] ?? "pill-muted"}`}>{s.confidence}</span></td>
+                    {canManage && (
+                      <td className="p-1 whitespace-nowrap">
+                        <IconButton icon={Pencil} label="Edit the step" onClick={() => onEdit(s)} />
+                        <IconButton icon={Trash2} label="Delete the step" danger disabled={pending} onClick={() => onDelete(s)} />
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </TableFrame>
-          {canManage && <button type="button" className="btn btn-sm btn-ghost mt-1" onClick={() => onEdit(null)}><Plus size={14} /> Add a step</button>}
+          {canManage && <Button variant="ghost" size="sm" className="mt-1" icon={Plus} onClick={() => onEdit(null)}>Add a step</Button>}
         </div>
       )}
     </div>
@@ -229,8 +229,8 @@ function StepModal({ item, step, data, pending, onClose, onSave }: {
         <input type="hidden" name="active" value="false" />
       </form>
       <ModalActions>
-        <button type="button" className="btn btn-sm btn-ghost" onClick={onClose}>Cancel</button>
-        <button type="submit" form="cap-step" className="btn btn-sm btn-primary" disabled={pending}>Save</button>
+        <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+        <Button type="submit" form="cap-step" variant="primary" size="sm" disabled={pending}>Save</Button>
       </ModalActions>
     </Modal>
   );

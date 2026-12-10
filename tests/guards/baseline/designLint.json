@@ -40,7 +40,6 @@
     "components/ContextMenu.tsx": 1,
     "components/DateSlicer.tsx": 2,
     "components/InboxView.tsx": 1,
-    "components/primitives.tsx": 1,
     "components/ProgressRing.tsx": 4,
     "components/report/ReportIntake.tsx": 2
   },

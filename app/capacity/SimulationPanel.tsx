@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { CalendarClock, ListOrdered, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
-import { DateInput, EmptyState, Field, IconButton, Input, Kpi, KpiStrip, Note, SectionCard, Select } from "@/components/primitives";
+import { Button, DateInput, EmptyState, Field, FieldLabel, IconButton, Input, Kpi, KpiStrip, Note, SectionCard, Select } from "@/components/primitives";
 import { TableFrame, useConfirm } from "@/components/DataTable";
 import type { CapItemIn, OrderState, SimInput, WhatIfOrder } from "@/lib/domain/capacity";
 import type { SimView } from "@/lib/server/capacity";
@@ -138,8 +138,8 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
 
         <div className="mt-3 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-label font-bold text-muted uppercase tracking-wide">What-if orders</span>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => set({ whatIf: [...form.whatIf, { line: "TR", code: "TX", qty: "10", kva: "", fg: "" }] })}><Plus size={14} /> Add</button>
+            <FieldLabel>What-if orders</FieldLabel>
+            <Button variant="ghost" size="sm" icon={Plus} onClick={() => set({ whatIf: [...form.whatIf, { line: "TR", code: "TX", qty: "10", kva: "", fg: "" }] })}>Add</Button>
             {form.whatIf.length > 0 && <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.whatIfFirst} onChange={(e) => set({ whatIfFirst: e.target.checked })} /> Before the open orders (a rush)</label>}
           </div>
           {form.whatIf.map((w, i) => {
@@ -165,11 +165,11 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
           })}
         </div>
         <div className="mt-3 flex flex-wrap items-end gap-2">
-          <button type="button" className="btn btn-sm btn-primary" disabled={pending} onClick={run}>{pending ? "Working…" : "Load them"}</button>
+          <Button variant="primary" size="sm" disabled={pending} onClick={run}>{pending ? "Working…" : "Load them"}</Button>
           {canManage && sim && !saved && (
             <>
               <Input compact className="min-w-0 flex-[0_1_16rem]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name to save it under" aria-label="Simulation name" />
-              <button type="button" className="btn btn-sm btn-secondary" disabled={pending || !name.trim()} onClick={save}><Save size={14} /> Save</button>
+              <Button variant="secondary" size="sm" disabled={pending || !name.trim()} onClick={save} icon={Save}>Save</Button>
             </>
           )}
         </div>
@@ -190,8 +190,8 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
                   <span className="font-semibold text-sm min-w-0 break-words">{s.name}</span>
                   <span className="text-xs text-muted">{s.createdAt.slice(0, 10)}{s.createdBy ? ` · ${s.createdBy}` : ""} · {r.orders} orders · {r.late} late · {r.overflow} past the horizon{r.bottleneck ? ` · bottleneck ${r.bottleneck}` : ""}</span>
                   <span className="ms-auto flex gap-1">
-                    <button type="button" className="btn btn-sm btn-ghost" disabled={pending} onClick={() => open(s)}>Open</button>
-                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setForm(fromInput(reopened((s.input ?? {}) as Partial<SimInput>, today), today)); setSim(null); setSaved(null); }}>Use</button>
+                    <Button variant="ghost" size="sm" disabled={pending} onClick={() => open(s)}>Open</Button>
+                    <Button variant="ghost" size="sm" onClick={() => { setForm(fromInput(reopened((s.input ?? {}) as Partial<SimInput>, today), today)); setSim(null); setSaved(null); }}>Use</Button>
                     {canManage && <IconButton icon={Trash2} label={`Delete ${s.name}`} danger disabled={pending} onClick={() => remove(s)} />}
                   </span>
                 </li>
@@ -229,7 +229,7 @@ function SimResultView({ sim }: { sim: SimView }) {
         <TableFrame>
           <table className="w-full text-sm border-collapse">
             <thead>
-              <tr className="text-left"><th className="p-1.5">Order</th><th className="p-1.5">Items</th><th className="p-1.5">Done</th><th className="p-1.5">Oven</th><th className="p-1.5 text-right">Bottleneck h</th><th className="p-1.5">State</th></tr>
+              <tr><th className="p-1.5">Order</th><th className="p-1.5">Items</th><th className="p-1.5">Done</th><th className="p-1.5">Oven</th><th className="p-1.5 text-right">Bottleneck h</th><th className="p-1.5">State</th></tr>
             </thead>
             <tbody>
               {sim.orders.map((o) => (

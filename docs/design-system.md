@@ -10,7 +10,7 @@ Build from these parts only; a new pattern is a PR to this file first. Kit = `co
 6. **Popups:** `Modal` for dialogs (dirty forms ask before closing); `useConfirm` for every destructive action, never `confirm()`; `useAsk` for a short answer (both `components/dialogs.tsx`); `ContextMenu` for menus; `Popover` / `usePopover` / `useDismiss` for a panel off a button (outside press or Escape closes, Escape returns focus); no hand-made `role="dialog"` or dismiss listeners.
 7. **Tables:** `TableFrame` + `Th` + `useSheet` (pinned head, column chooser, export, empty row via `SheetEmpty` / `TableEmpty`, `useRowLimit` over 200 rows); centred by the global rule.
 8. **Buttons:** `Button` (variant primary, secondary, ghost, danger = a row's quiet red, danger-solid = the filled red that commits; size; `busy`) and `IconButton` (`label` required); the `.btn` classes under them.
-9. **Forms:** `Field` (`layout` inline / stack / block) + `Input` / `Select` (form size, or `compact` = `.ctl`; 42 px on touch, `type` always set, ESLint checks); errors via a note + `aria-invalid`; `inputMode` on numbers; `spellCheck={false}` on codes; `autoComplete="new-password"` where a password is set.
+9. **Forms:** `Field` (`layout` inline / stack / block; its small-caps label is `FieldLabel`, also a fieldset's `legend`) + `Input` / `Select` (form size, or `compact` = `.ctl`; 42 px on touch, `type` always set, ESLint checks); errors via a note + `aria-invalid`; `inputMode` on numbers; `spellCheck={false}` on codes; `autoComplete="new-password"` where a password is set.
 10. **Figures and states:** `Num`, `Badge`, `ProgressRing`; `TableSkeleton`, `ErrorState`, `TableEmpty`.
 11. **Charts:** `ResponsiveContainer` only from `components/charts/zoom.tsx`.
 
