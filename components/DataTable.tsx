@@ -82,7 +82,7 @@ export function SheetEmpty({ sheet }: { sheet: SheetHandle }) {
       filtered
       title="No rows match the column filters"
       hint="Every row is hidden by a filter on a column head."
-      action={<button type="button" className="btn btn-sm btn-secondary" onClick={sheet.clear}>Clear filters</button>}
+      onClear={sheet.clear}
     />
   );
 }
@@ -274,10 +274,17 @@ export { ConfirmDialog, useAsk, useConfirm, type AskField, type AskRequest, type
 // ---- the states besides rows ----
 
 /** Nothing to show: say why, and what to do about it. */
-export function TableEmpty({ title, hint, action, filtered = false }: { title: ReactNode; hint?: ReactNode; action?: ReactNode; filtered?: boolean }) {
+export function TableEmpty({ title, hint, action, filtered = false, onClear, framed = false }: {
+  title: ReactNode; hint?: ReactNode; action?: ReactNode; filtered?: boolean;
+  /** The filters' way out: the one "Clear the filters" button. */
+  onClear?: () => void;
+  /** Alone on the page, not in a table: in a card of its own. */
+  framed?: boolean;
+}) {
   return (
-    <div role="status" className="dt-note">
-      <EmptyState icon={filtered ? SearchX : Inbox} title={title} hint={hint} action={action} />
+    <div role="status" className={`dt-note ${framed ? "bg-surface border rounded-card" : ""}`}>
+      <EmptyState icon={filtered ? SearchX : Inbox} title={title} hint={hint}
+        action={action ?? (onClear && <button type="button" className="btn btn-sm btn-secondary" onClick={onClear}>Clear the filters</button>)} />
       {filtered && <span className="sr-only">Filters are hiding rows.</span>}
     </div>
   );

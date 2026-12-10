@@ -33,7 +33,7 @@ import { itemColor } from "@/lib/domain/productColors";
 import { ChevronRight, CornerDownRight, EyeOff, Repeat, History, Search, Star, PencilRuler } from "lucide-react";
 import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, moShort, stageState, stickAt, TrackerLegend, useAccountSet, useColumns } from "@/components/TrackerColumns";
+import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, moShort, stageState, stickAt, TrackerLegend, useAccountSet, useColumns } from "@/components/TrackerColumns";
 import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
 import type { SheetCols } from "@/lib/domain/sheet";
 
@@ -544,7 +544,7 @@ export function MasterTrackerTable({
       )}
 
 
-      <TableFrame sheet={sheet} className={`print-flow print-fit print-tracker ${stageCols > 12 ? "print-tight" : ""} erp-scroll bg-surface border rounded-[10px] overflow-auto md:shrink md:min-h-0`} density="own">
+      <TableFrame sheet={sheet} className={`print-flow print-fit print-tracker ${stageCols > 12 ? "print-tight" : ""} erp-scroll bg-surface border rounded-card overflow-auto md:shrink md:min-h-0`} density="own">
         <table className="erp-table grid-lines w-full border-collapse" data-cols-named>
           <thead className="sticky top-0 z-10">
             <tr>
@@ -607,7 +607,7 @@ export function MasterTrackerTable({
                   : rows.length === 0 && closedTotal === 0
                     ? <TableEmpty title="No orders yet" hint="The tracker fills from the month's plan: Plan orders on this bar brings the transformer plan in." />
                     : hasActive
-                      ? <TableEmpty filtered title="No row matches the filters" action={<button type="button" className="btn btn-sm btn-secondary" onClick={resetFilters}>Clear the filters</button>} />
+                      ? <TableEmpty filtered title="No row matches the filters" onClear={resetFilters} />
                       : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}
               </EmptyRow>
             )}
@@ -641,7 +641,7 @@ export function MasterTrackerTable({
                           {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this BOM is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
                         </>
                       );
-                      const chevron = <ChevronRight size={14} className={`shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden />;
+                      const chevron = <GroupChevron open={open} count={members.length} bom={gBom} onToggle={() => toggleGroup(gKey)} />;
                       const bomLink = <Link href={traceHref({ bom: gBom, line: "TR" })} onClick={(e) => e.stopPropagation()} className="text-brand-ink hover:underline whitespace-nowrap">{gBom}</Link>;
                       return (
                         <>
@@ -933,7 +933,7 @@ export function MasterTrackerTable({
                         <td className={`p-2 font-bold whitespace-nowrap stick stick-bom`} style={idLayout.at.bom}>
                           {bomLink}
                           {/* below a laptop only BOM stays pinned: an order inside an opened BOM shows its MO's number there too */}
-                          {inGroup && <span className="lg:hidden block text-[10px] font-semibold text-muted">{moShort(r.mo)}</span>}
+                          {inGroup && <span className="lg:hidden block text-label font-semibold text-muted">{moShort(r.mo)}</span>}
                         </td>
                       ) : (
                         // without the MO column BOM carries the order's marks — and,

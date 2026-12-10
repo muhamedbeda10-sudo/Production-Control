@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { IconTag } from "@/components/Badge";
+import { IconButton } from "@/components/primitives";
 import { saveUserPref } from "@/app/prefs/actions";
 import type { UserPrefKey } from "@/lib/domain/userPrefs";
 import { holdLabel, type HoldView } from "@/lib/domain/hold";
@@ -110,6 +111,20 @@ export function FoldButton({ open, onClick, label, title, back = false }: { open
       {label}
       {!back && <ChevronRight size={12} className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />}
     </button>
+  );
+}
+
+/** The chevron that opens a BOM's group of MOs: the row opens on a click,
+ *  this is its keyboard way in (UI2-9). It prints as the arrow it shows. */
+export function GroupChevron({ open, count, bom, onToggle }: { open: boolean; count: number; bom: string; onToggle: () => void }) {
+  return (
+    <IconButton
+      icon={<ChevronRight size={14} className={open ? "rotate-90" : ""} aria-hidden />}
+      aria-expanded={open}
+      label={`${open ? "Fold" : "Show"} the ${count} MOs of ${bom}`}
+      className="print-as-text shrink-0 -my-1"
+      onClick={(e) => { e.stopPropagation(); onToggle(); }}
+    />
   );
 }
 

@@ -19,7 +19,7 @@ import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { IconTag } from "@/components/Badge";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, moShort, stageState, stageWords, stickAt, TrackerLegend, useColumns } from "@/components/TrackerColumns";
+import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, moShort, stageState, stageWords, stickAt, TrackerLegend, useColumns } from "@/components/TrackerColumns";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
@@ -385,7 +385,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
           <td className="p-2 font-bold text-xs whitespace-nowrap stick stick-bom" style={idLayout.at.bom}>
             {inGroup ? <span className="text-muted">{r.bom}</span> : bomLink}
             {/* below a laptop only BOM stays pinned: an order inside an opened BOM shows its MO's number there too */}
-            {inGroup && <span className="lg:hidden block text-[10px] font-semibold">{moShort(r.mo)}</span>}
+            {inGroup && <span className="lg:hidden block text-label font-semibold">{moShort(r.mo)}</span>}
           </td>
         ) : (
           // without the MO column BOM carries the order's marks — and, inside
@@ -551,7 +551,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
       </div>
       <TrackerLegend />
 
-      <TableFrame sheet={sheet} className="print-flow print-fit erp-scroll bg-surface border rounded-[10px] overflow-auto md:shrink md:min-h-0" density="own">
+      <TableFrame sheet={sheet} className="print-flow print-fit erp-scroll bg-surface border rounded-card overflow-auto md:shrink md:min-h-0" density="own">
         <table className="erp-table grid-lines w-full border-collapse">
           <thead className="sticky top-0 z-10">
             <tr>
@@ -596,7 +596,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
                   : rows.length === 0 && closedTotal === 0
                     ? <TableEmpty title="No LV panel orders yet" hint="The tracker fills from the panels' and meter boxes' monthly plans." />
                     : activeFilters.length > 0
-                      ? <TableEmpty filtered title="No row matches the filters" action={<button type="button" className="btn btn-sm btn-secondary" onClick={resetFilters}>Clear the filters</button>} />
+                      ? <TableEmpty filtered title="No row matches the filters" onClear={resetFilters} />
                       : <TableEmpty title="No open order" hint="Every order is closed — pick Closed or All in Status to read them." />}
               </EmptyRow>
             )}
@@ -617,7 +617,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
                   {heldCount > 0 && <RowMark kind="hold" title={allHeld ? "Every MO of this code is on hold" : `${heldCount} of ${members.length} MOs on hold — open the group`} count={allHeld ? undefined : `${heldCount}/${members.length}`} />}
                 </>
               );
-              const caret = <ChevronRight size={12} className={`shrink-0 transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden />;
+              const caret = <GroupChevron open={open} count={members.length} bom={bom} onToggle={() => toggleGroup(gKey)} />;
               const bomLink = <Link href={traceHref({ bom: bom, line })} onClick={(e) => e.stopPropagation()} className="text-brand-ink hover:underline whitespace-nowrap">{bom}</Link>;
               return (
                 <Fragment key={`g|${gKey}`}>
