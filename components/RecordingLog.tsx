@@ -9,9 +9,10 @@ import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { IconTag } from "@/components/Badge";
 import { LINE_ICON } from "@/components/icons";
 import { useAddressFilter } from "@/components/useAddressFilter";
-import { formatDate, formatDateTime } from "@/lib/domain/format";
+import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
-import { daySummary, type AttEntry, type LogEntry, type LogFix, type MovedMo } from "@/lib/tracking/recordingLog";
+import { SHIFT_NAMES, TYPED_NOTE } from "@/lib/tracking/intake";
+import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix, type MovedMo } from "@/lib/tracking/recordingLog";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { reviewLog, saveLog } from "@/app/log/actions";
 
@@ -25,9 +26,8 @@ type Change =
   | { kind: "void"; ids: number[]; what: string }
   | { kind: "restore"; ids: number[]; what: string };
 
-const SHIFT_OPTIONS = [{ value: "Day", label: "Day" }, { value: "Night", label: "Night" }];
+const SHIFT_OPTIONS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
 const LINE_NAME = { TR: "Transformers", LV: "LV panels and meter boxes" } as const;
-const fmtQty = (n: number | null) => (n === null ? "—" : n.toLocaleString("en-US"));
 const timeOf = (iso: string | null) => (iso ? formatDateTime(iso) : "");
 
 function FileIcon({ name }: { name: string }) {
@@ -37,15 +37,23 @@ function FileIcon({ name }: { name: string }) {
 }
 
 /** The paper(s) a row came from: a link to each kept file, else its name. */
+/** A kept paper opens in a new tab; one not kept shows its name only. */
+function FileLink({ f }: { f: RecordedFile }) {
+  return f.url
+    ? <a href={f.url} target="_blank" rel="noreferrer" className="log-file"><FileIcon name={f.name} /><span>{f.name}</span></a>
+    : <span className="log-file log-file-off" title="Not kept"><FileIcon name={f.name} /><span>{f.name}</span></span>;
+}
+
+/** A production row in words, as a confirm names it. */
+const whatOf = (e: LogEntry) => `${formatQty(e.qty)} × ${e.part || "units"} at ${e.stage}`;
+
 function Source({ e, files }: { e: { origin: string; source: string; recording: number | null }; files: Record<number, RecordedFile[]> }) {
   if (e.origin !== "app") return <span className="text-muted" title="Taken from the planning sheet at the cutover (09-12); its paper is named in its note">Sheet</span>;
   const kept = e.recording !== null ? files[e.recording] ?? [] : [];
   if (!kept.length) return <span className="text-muted" title="Recorded before the papers were kept: only the name">{e.source || "—"}</span>;
   return (
     <span className="inline-flex flex-wrap justify-center gap-x-2 gap-y-0.5">
-      {kept.map((f) => f.url
-        ? <a key={f.name} href={f.url} target="_blank" rel="noreferrer" className="log-file"><FileIcon name={f.name} /><span>{f.name}</span></a>
-        : <span key={f.name} className="log-file log-file-off" title="Not kept"><FileIcon name={f.name} /><span>{f.name}</span></span>)}
+      {kept.map((f) => <FileLink key={f.name} f={f} />)}
     </span>
   );
 }
@@ -79,7 +87,7 @@ export function RecordingLog({ day, days, entries, att, files, live, canFix }: {
     && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.placed, e.source, e.by ?? ""));
   // 'Changed rows only' is a production toggle (attendance is fixed by typing on Shifts): it never empties this view
   const people = att.filter((a) => (!shift || a.shift === shift) && (!onlyVoided || a.voided)
-    && (!line || (/(LV|MB|USS)/.test(a.dept) || a.dept === "Robot Press Machine" ? "LV" : "TR") === line) && hit(a.dept, a.source, a.by ?? ""));
+    && (!line || lineOfDept(a.dept) === line) && hit(a.dept, a.source, a.by ?? ""));
   const shown = kind === "prod" ? prod.length : people.length, total = kind === "prod" ? entries.length : att.length;
   const hasActive = !!(line || shift || stage || onlyChanged || onlyVoided || q);
   const reset = () => { setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setQ(""); };
@@ -131,9 +139,7 @@ export function RecordingLog({ day, days, entries, att, files, live, canFix }: {
           {recordings.map((r) => (
             <div key={r.id} className="log-paper">
               <div className="log-paper-files">
-                {r.files.length ? r.files.map((f) => f.url
-                  ? <a key={f.name} href={f.url} target="_blank" rel="noreferrer" className="log-file"><FileIcon name={f.name} /><span>{f.name}</span></a>
-                  : <span key={f.name} className="log-file log-file-off"><FileIcon name={f.name} /><span>{f.name}</span></span>)
+                {r.files.length ? r.files.map((f) => <FileLink key={f.name} f={f} />)
                   : <span className="log-file log-file-off"><ClipboardList size={14} aria-hidden /><span>Typed in the review</span></span>}
               </div>
               <div className="log-paper-meta">
@@ -189,7 +195,7 @@ function ProductionTable({ rows, files, canFix, empty, onHistory, onChange }: Ro
         <tbody>
           {rows.length === 0 && <tr><td colSpan={9} className="log-empty">{empty}</td></tr>}
           {rows.map((e) => {
-            const what = `${fmtQty(e.qty)} × ${e.part || "units"} at ${e.stage}`;
+            const what = whatOf(e);
             return (
               <tr key={e.id} className={e.voided ? "log-voided" : ""}>
                 <td>{e.shift || "—"}</td>
@@ -197,7 +203,7 @@ function ProductionTable({ rows, files, canFix, empty, onHistory, onChange }: Ro
                 <td>{e.machine || "—"}</td>
                 <td className="log-code"><span>{e.fg || "—"}</span>{e.bom && e.bom !== e.fg && <small>{e.bom}</small>}</td>
                 <td className="log-wrap">{e.part || "—"}</td>
-                <td className="tabnum font-bold">{fmtQty(e.qty)}{e.changed && <IconTag kind="edited" className="ml-1" title="Fixed in the app: its history shows before and after" />}</td>
+                <td className="tabnum font-bold">{formatQty(e.qty)}{e.changed && <IconTag kind="edited" className="ml-1" title="Fixed in the app: its history shows before and after" />}</td>
                 <td className="log-code log-wrap">
                   {!e.placed ? <span className="text-muted">{e.voided ? "not counted" : "—"}</span>
                     : e.placedMo ? <a href={traceHref({ mo: e.placedMo, line: e.line })} className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? "The MO the engine counted it on" : "The engine flagged this row"}>{e.placed}</a>
@@ -228,10 +234,10 @@ function AttendanceTable({ rows, files, canFix, empty, onHistory, onChange }: Ro
             <tr key={a.id} className={a.voided ? "log-voided" : ""}>
               <td>{a.shift || "—"}</td>
               <td>{a.dept}{a.voided && <VoidNote v={a.voided} />}</td>
-              <td className="tabnum font-bold">{fmtQty(a.present)}</td>
-              <td className="tabnum">{fmtQty(a.absent)}</td>
-              <td className="tabnum">{fmtQty(a.overtime)}</td>
-              <td className="log-src">{a.note === "typed on Shifts" ? <span>Typed on Shifts</span> : <Source e={a} files={files} />}{a.by && <small>{a.by} · {timeOf(a.at)}</small>}</td>
+              <td className="tabnum font-bold">{formatQty(a.present)}</td>
+              <td className="tabnum">{formatQty(a.absent)}</td>
+              <td className="tabnum">{formatQty(a.overtime)}</td>
+              <td className="log-src">{a.note === TYPED_NOTE ? <span>Typed on Shifts</span> : <Source e={a} files={files} />}{a.by && <small>{a.by} · {timeOf(a.at)}</small>}</td>
               <td><RowActions id={a.id} title={`${a.day} ${a.shift} · ${a.dept}`} voided={!!a.voided} canFix={canFix} what={`the attendance of ${a.dept}`} onHistory={onHistory} onChange={onChange} /></td>
             </tr>
           ))}
@@ -247,7 +253,7 @@ function byShift(att: readonly AttEntry[]) {
   for (const a of att) {
     const s = out.get(a.shift) ?? { shift: a.shift, present: 0, absent: 0, overtime: 0, sources: "" };
     s.present += a.present ?? 0; s.absent += a.absent ?? 0; s.overtime += a.overtime ?? 0;
-    const src = a.note === "typed on Shifts" ? "typed on Shifts" : a.origin === "app" ? a.source : "sheet";
+    const src = a.note === TYPED_NOTE ? TYPED_NOTE : a.origin === "app" ? a.source : "sheet";
     if (!s.sources.includes(src)) s.sources = s.sources ? `${s.sources}, ${src}` : src;
     out.set(a.shift, s);
   }
@@ -278,7 +284,7 @@ function DaySummary({ day, entries, att, canFix, onClose, onChange }: { day: str
                   <article key={d.dept} className="sum-dept">
                     <header className="sum-head">
                       <h4>{d.dept}</h4>
-                      {d.machines.length > 0 && <span className="sum-made tabnum">{made.toLocaleString("en-US")} made</span>}
+                      {d.machines.length > 0 && <span className="sum-made tabnum">{formatQty(made)} made</span>}
                     </header>
                     <div className="sum-att">
                       {d.att.length ? byShift(d.att).map((a) => (
@@ -294,18 +300,18 @@ function DaySummary({ day, entries, att, canFix, onClose, onChange }: { day: str
                           return (
                             <li key={m.machine}>
                               <button type="button" className="sum-machine" aria-expanded={on} onClick={() => setOpen(on ? null : key)}>
-                                <span>{m.machine === "—" ? <i className="text-muted">No machine named</i> : m.machine}</span><span className="tabnum">{m.qty.toLocaleString("en-US")}</span><small>{m.rows.length} row{m.rows.length === 1 ? "" : "s"}</small>
+                                <span>{m.machine === "—" ? <i className="text-muted">No machine named</i> : m.machine}</span><span className="tabnum">{formatQty(m.qty)}</span><small>{m.rows.length} row{m.rows.length === 1 ? "" : "s"}</small>
                               </button>
                               {on && (
                                 <div className="overflow-x-auto"><table className="sum-rows">
                                   <tbody>
                                     {m.rows.map((e) => (
                                       <tr key={e.id}>
-                                        <td>{e.shift}</td><td className="log-code">{e.fg}</td><td>{e.part || "—"}</td><td className="tabnum font-bold">{fmtQty(e.qty)}</td>
+                                        <td>{e.shift}</td><td className="log-code">{e.fg}</td><td>{e.part || "—"}</td><td className="tabnum font-bold">{formatQty(e.qty)}</td>
                                         <td className="log-code">{e.placed || "—"}</td>
                                         {canFix && <td className="whitespace-nowrap">
                                           <button type="button" className="icon-btn" title="Fix" aria-label="Fix this row" onClick={() => onChange({ kind: "fix", row: e })}><Pencil size={13} /></button>
-                                          <button type="button" className="icon-btn icon-btn-danger" title="Void" aria-label="Void this row" onClick={() => onChange({ kind: "void", ids: [e.id], what: `${fmtQty(e.qty)} × ${e.part || "units"} at ${e.stage}` })}><Ban size={13} /></button>
+                                          <button type="button" className="icon-btn icon-btn-danger" title="Void" aria-label="Void this row" onClick={() => onChange({ kind: "void", ids: [e.id], what: whatOf(e) })}><Ban size={13} /></button>
                                         </td>}
                                       </tr>
                                     ))}
@@ -363,7 +369,7 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
         <ModalSection title="The row">
           <div className="fix-grid">
             <label>Day<input className="ctl" type="date" value={fix.day} onChange={(e) => set("day", e.target.value)} /></label>
-            <label>Shift<select className="ctl" value={fix.shift} onChange={(e) => set("shift", e.target.value)}><option value="Day">Day</option><option value="Night">Night</option></select></label>
+            <label>Shift<select className="ctl" value={fix.shift} onChange={(e) => set("shift", e.target.value)}>{SHIFT_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
             <label>Stage<input className="ctl" type="text" value={fix.stage} onChange={(e) => set("stage", e.target.value)} /></label>
             <label>Machine<input className="ctl" type="text" value={fix.machine} onChange={(e) => set("machine", e.target.value)} /></label>
             <label>FG<input className="ctl" type="text" value={fix.fg} onChange={(e) => set("fg", e.target.value)} /></label>

@@ -6,7 +6,7 @@
 import { DESK_ROW_REFUSAL, isDeskRow } from "./productionDesk";
 import { AI_ACTION_DONE_WORDS } from "@/lib/domain/aiActions";
 import { deptLabel } from "./constants";
-import { trackRowChanges, trackRowSentence } from "@/lib/tracking/recordingLog";
+import { MO_AT_START, trackRowChanges, trackRowSentence } from "@/lib/tracking/recordingLog";
 import { formatDate, formatDateTime, formatQty } from "./format";
 
 export type AuditAction = "insert" | "update" | "delete";
@@ -240,11 +240,10 @@ const ORDER_COLS: Record<string, readonly (readonly ["mo" | "bom" | "soi", strin
   CloseoutEntry: [["mo", "orderMo"], ["soi", "soi"]],
 };
 /** A recorded row's order is its Change history subject when that is an MO. */
-const MO_SUBJECT = /^[A-Z]{2}\d{2}\/MO\//;
 
 /** The order a row is about, off the row itself (as it is now, else as it was). */
 function orderOf(r: AuditRow): AuditLine["order"] {
-  if (r.table === "TrackRow") return r.subject && MO_SUBJECT.test(r.subject) ? { mo: r.subject } : null;
+  if (r.table === "TrackRow") return r.subject && MO_AT_START.test(r.subject) ? { mo: r.subject } : null;
   const row = r.after ?? r.before;
   for (const [kind, col] of ORDER_COLS[r.table] ?? []) {
     const v = row?.[col];

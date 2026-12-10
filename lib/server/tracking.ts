@@ -110,8 +110,8 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
     for (const r of held) if (!r.voidedAt) { const k = attKeyOf(r.cells as Cell[]), list = byKey.get(k); if (list) list.push(r); else byKey.set(k, [r]); }
     let next = Math.max(APP_ROW0 - 1, ...held.map((r) => r.rowNo)) + 1, removed = 0;
     for (const t of rows) {
-      const subject = `Attendance ${t.date} ${t.shift} ${t.dept}`;
-      const same = byKey.get(attKeyOf(typedAttCells(t))) ?? [];
+      const keyCells = typedAttCells(t), subject = rowSubject("att", keyCells);
+      const same = byKey.get(attKeyOf(keyCells)) ?? [];
       const cells = t.present === null ? null : typedAttCells(t, same[0]?.cells as Cell[] | undefined);
       if (cells && same.length === 1 && JSON.stringify(same[0].cells) === JSON.stringify(cells)) continue;
       for (const r of same) {
@@ -569,7 +569,7 @@ export async function logView(day: string | null): Promise<{ at: number; day: st
 export type LogChange = { kind: "fix"; id: number; fix: LogFix } | { kind: "void"; ids: number[]; reason: string } | { kind: "restore"; ids: number[] };
 
 /** The Log rows a change touches, with their place in the engine's Log (rowNo order) and the cells each would hold. */
-type PlannedRow = { id: number; tab: RecordedTab; at: number; before: Cell[]; after: Cell[]; voided: boolean };
+type PlannedRow = { id: number; tab: RecordedTab; at: number; before: Cell[]; after: Cell[] };
 type RecordedTab = "log" | "att";
 async function logChangePlan(change: LogChange): Promise<{ rows: PlannedRow[] } | { error: string }> {
   const ids = change.kind === "fix" ? [change.id] : change.ids;
@@ -589,10 +589,10 @@ async function logChangePlan(change: LogChange): Promise<{ rows: PlannedRow[] } 
       if (voided) return { error: "Put the row back before fixing it." };
       const serial = serialOf(change.fix.day);
       if (serial === null) return { error: "Pick the row's day." };
-      rows.push({ id, tab, at, before: cells, after: fixedLogCells(cells, change.fix, serial), voided });
+      rows.push({ id, tab, at, before: cells, after: fixedLogCells(cells, change.fix, serial) });
     } else if (change.kind === "void") {
-      if (!voided) rows.push({ id, tab, at, before: cells, after: voidedCells(cells), voided });
-    } else if (voided) rows.push({ id, tab, at, before: voidedCells(cells), after: cells, voided });
+      if (!voided) rows.push({ id, tab, at, before: cells, after: voidedCells(cells) });
+    } else if (voided) rows.push({ id, tab, at, before: voidedCells(cells), after: cells });
   }
   return { rows };
 }
@@ -623,18 +623,20 @@ export async function saveLogChange(change: LogChange, at: number, by: { id: num
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
     if (meta?.importedAt.getTime() !== at) return true;
-    for (const r of plan.rows) {
-      const stored = change.kind === "void" ? r.before : r.after; // a void keeps the row's own cells
-      const data = change.kind === "fix" ? { cells: r.after, changedAt: now }
-        : change.kind === "void" ? { voidedAt: now, voidedBy: by.name, voidReason: why }
-        : { voidedAt: null, voidedBy: null, voidReason: null };
-      await tx.trackRow.update({ where: { id: r.id }, data });
-      await tx.auditLog.create({ data: {
-        table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: rowSubject(r.tab, stored),
-        changed: change.kind === "fix" ? fixedFields(r.before, r.after) : [change.kind === "void" ? "voided" : "restored"],
-        before: change.kind === "restore" ? { cells: r.after, voided: true } : { cells: r.before },
-        after: change.kind === "fix" ? { cells: r.after, reason: why } : change.kind === "void" ? { cells: r.before, voided: true, reason: why } : { cells: r.after },
-      } });
+    const audit = { table: "TrackRow", action: "update", actorId: by.id, actorName: by.name };
+    if (change.kind === "fix") {
+      const [r] = plan.rows;
+      await tx.trackRow.update({ where: { id: r.id }, data: { cells: r.after, changedAt: now } });
+      await tx.auditLog.create({ data: { ...audit, rowId: String(r.id), subject: rowSubject(r.tab, r.after), changed: fixedFields(r.before, r.after), before: { cells: r.before }, after: { cells: r.after, reason: why } } });
+    } else {
+      // a void keeps the row's own cells (struck through, left out of the figures); a put-back clears the mark
+      const voiding = change.kind === "void", own = (r: PlannedRow) => (voiding ? r.before : r.after);
+      await tx.trackRow.updateMany({ where: { id: { in: plan.rows.map((r) => r.id) } }, data: voiding ? { voidedAt: now, voidedBy: by.name, voidReason: why } : { voidedAt: null, voidedBy: null, voidReason: null } });
+      await tx.auditLog.createMany({ data: plan.rows.map((r) => ({
+        ...audit, rowId: String(r.id), subject: rowSubject(r.tab, own(r)), changed: [voiding ? "voided" : "restored"],
+        before: voiding ? { cells: own(r) } : { cells: own(r), voided: true },
+        after: voiding ? { cells: own(r), voided: true, reason: why } : { cells: own(r) },
+      })) });
     }
     await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now } });
     return false;

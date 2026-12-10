@@ -1,6 +1,6 @@
 // The recording log (H4, Beda 10-12 04:16 + 04:18): every production row that entered the app, with where it came from,
 // who recorded it, the MO the engine placed it on, and its fixes and voids. Pure: the rows in, the view out
-// (lib/server/recordingLog.ts reads the database; app/log shows it).
+// (lib/server/tracking.ts reads the database; app/log shows it).
 import type { Cell, TrackOutput } from "./engine";
 import { isoOf } from "./views";
 
@@ -73,7 +73,8 @@ export interface LogSourceRow {
   voidReason: string | null;
 }
 
-const PLACED_MO = /^[A-Z]{2}\d{2}\/MO\/\S+/;
+/** An MO number at the start of a text (SF01/MO/16503-001, PF01/MO/44762): the Log's placements, Change history subjects. */
+export const MO_AT_START = /^[A-Z]{2}\d{2}\/MO\/\S+/;
 
 /** The Log tab's rows (in rowNo order, as the engine reads them: the n-th is logIJ[n]) as Log entries. */
 export function logEntries(rows: readonly LogSourceRow[], logIJ: readonly (readonly Cell[])[] | undefined): LogEntry[] {
@@ -95,7 +96,7 @@ export function logEntries(rows: readonly LogSourceRow[], logIJ: readonly (reado
       line: lineOfLog(c, ij[1]),
       placed: r.voidedAt ? "" : text(ij[2]),
       placedOk: !r.voidedAt && text(ij[0]).startsWith("✓"), // the engine's own isOk: '✓' or '✓ · …'
-      placedMo: text(c[LOG.mo]) || (r.voidedAt ? "" : (PLACED_MO.exec(text(ij[2]))?.[0] ?? "")),
+      placedMo: text(c[LOG.mo]) || (r.voidedAt ? "" : (MO_AT_START.exec(text(ij[2]))?.[0] ?? "")),
       origin: r.origin === "app" ? "app" : "sheet",
       by: r.recordedBy,
       at: r.recordedAt?.toISOString() ?? null,
@@ -256,6 +257,9 @@ export function attDeptOf(e: Pick<LogEntry, "stage" | "machine" | "line" | "part
   return "";
 }
 
+/** The line an Attendance department works for. */
+export const lineOfDept = (d: string): "TR" | "LV" => (/(LV|MB|USS)/.test(d) || d === "Robot Press Machine" ? "LV" : "TR");
+
 /** One department of the day summary: its attendance, and its machines with what each made. */
 export interface SummaryDept {
   line: "TR" | "LV";
@@ -269,7 +273,6 @@ export interface SummaryDept {
 export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[], shift = ""): SummaryDept[] {
   const on = (x: { shift: string; voided: unknown }) => !x.voided && (!shift || x.shift.toLowerCase() === shift.toLowerCase());
   const depts = new Map<string, SummaryDept>();
-  const lineOfDept = (d: string): "TR" | "LV" => (/(LV|MB|USS)/.test(d) || d === "Robot Press Machine" ? "LV" : "TR");
   const get = (line: "TR" | "LV", dept: string) => {
     const k = `${line}|${dept}`;
     let d = depts.get(k);

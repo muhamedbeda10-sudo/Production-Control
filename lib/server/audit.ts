@@ -64,11 +64,6 @@ export async function presentAuditRows(rows: Stored[], access: HistoryAccess): P
 export const NEWEST_AUDIT = [{ at: "desc" as const }, { id: "desc" as const }];
 const ids = (rows: Stored[], table: string) => [...new Set(rows.filter((r) => r.table === table).map((r) => r.rowId))];
 
-/** Everything the log holds on an order, the newest first: the order's own
- *  changes, its records on the Daily log and its returns — each followed
- *  through its whole life, so a record first written on the BOM and put on
- *  the order later, or moved to another order, is all there — and, for an
- *  account that sees the Close-out log, the rows that log holds for the order now. */
 /** The recorded rows' history of a kind (H4): a day's attendance ("Attendance 2026-12-08"), or the plan orders ("Plan "):
  *  every paper, typing, upload, fix and void, newest first. */
 export async function recordedHistory(prefix: string, access: HistoryAccess): Promise<AuditRow[]> {
@@ -76,6 +71,11 @@ export async function recordedHistory(prefix: string, access: HistoryAccess): Pr
   return presentAuditRows(rows, access);
 }
 
+/** Everything the log holds on an order, the newest first: the order's own
+ *  changes, its records on the Daily log and its returns — each followed
+ *  through its whole life, so a record first written on the BOM and put on
+ *  the order later, or moved to another order, is all there — and, for an
+ *  account that sees the Close-out log, the rows that log holds for the order now. */
 export async function orderHistory(mo: string, access: HistoryAccess): Promise<AuditRow[]> {
   const key = mo.trim();
   if (!key) return [];
