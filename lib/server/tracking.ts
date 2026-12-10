@@ -1,5 +1,5 @@
 import "server-only";
-import { createSign } from "node:crypto";
+import { createHash, createSign } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -154,7 +154,7 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
 // in memory until the inputs change (TrackMeta.importedAt): reading 20,000 input rows again per screen is the slow part.
 // A load or a run already under way is shared by the requests that arrive meanwhile.
-type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; warmed?: boolean };
+type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean };
 /** The Plan Tracker's run, as engineTracker keeps it. */
 export type TrackerRun = { tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; ij: Cell[][]; mtrTo: string | null; papersTo: string | null };
 type TrackerRows = { at: number; got: Promise<TrackerRun> };
@@ -195,7 +195,7 @@ async function inputsInForce(): Promise<Held | null> {
   const at = m.importedAt.getTime();
   if (S.cache?.at === at) return S.cache;
   if (S.loading?.at !== at) {
-    const got = loadInputs(m).then((inp): Held => ({ at, inp, days: ENG.logDays(inp), runs: new Map() }));
+    const got = loadInputs(m).then((inp): Held => ({ at, inp, days: ENG.logDays(inp), runs: new Map(), whatIf: new Map() }));
     S.loading = { at, got };
     // a load overtaken by a newer write is dropped, not cached
     got.then((h) => { if (S.loading?.got === got && (S.cache === null || S.cache.at <= h.at)) S.cache = h; }, () => {}).finally(() => { if (S.loading?.got === got) S.loading = null; });
@@ -253,8 +253,10 @@ export async function reviewTxPlan(file: TxPlanFile): Promise<TxPlanReview | nul
   const { inp } = held;
   const diff = txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap);
   const after = applyTxPlanDiff(inp.plans.TX, inp.calc, diff);
-  const before = await runOf(held, { shift: WHOLE_DAY }).out;
-  const now = diff.added.length || diff.changed.some((c) => c.set.length) ? ENG.computeAll({ ...inp, plans: { ...inp.plans, TX: after.plan }, calc: after.calc, shift: WHOLE_DAY }) : before;
+  const run = toDateRun(held), before = await run.out;
+  const now = diff.added.length || diff.changed.some((c) => c.set.length)
+    ? await whatIfRun(held, `plan|${JSON.stringify(file)}`, () => ({ ...run.inp, plans: { ...inp.plans, TX: after.plan }, calc: after.calc }))
+    : before;
   const [m0, q0] = monthTotals(inp.plans.TX, diff.month), [m1, q1] = monthTotals(after.plan, diff.month);
   return {
     at: held.at,
@@ -326,6 +328,29 @@ function runOf(held: Held, opts: { rd?: number; shift?: string }): { out: Promis
     if (held.runs.size > KEEP) held.runs.delete(held.runs.keys().next().value as string);
   }
   return { out, inp };
+}
+
+/** The screens' "to date" run: the newest recorded day, whole day (the Plan Tracker's, which every screen opens on).
+ *  The reviews (a plan file, a Log fix) and the Log page compare against it, so they show the Plan Tracker's figures
+ *  and share its run instead of making one of their own (audit DATA-9). */
+function toDateRun(held: Held): { out: Promise<TrackOutput>; inp: TrackInputs } {
+  const rd = held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : undefined);
+  return runOf(held, { ...(rd !== undefined ? { rd } : {}), shift: WHOLE_DAY });
+}
+
+const WHAT_IF_KEEP = 4; // a few: a review is opened, looked at, confirmed (or asked again from a second tab)
+/** A run on the inputs in force with a change (a plan file, papers under review, a Log fix), kept by what the change
+ *  is: a review asked twice (a second click, two tabs, two people at once) makes one run, and a run under way is
+ *  shared (audit DATA-9). It starts after the requests already waiting (a run holds the server about half a second). */
+function whatIfRun(held: Held, change: string, inp: () => TrackInputs): Promise<TrackOutput> {
+  const key = createHash("sha1").update(change).digest("base64");
+  let out = held.whatIf.get(key);
+  if (out) { held.whatIf.delete(key); held.whatIf.set(key, out); return out; }
+  out = new Promise<void>((r) => setImmediate(r)).then(() => ENG.computeAll(inp()));
+  held.whatIf.set(key, out);
+  out.catch(() => held.whatIf.delete(key));
+  if (held.whatIf.size > WHAT_IF_KEEP) held.whatIf.delete(held.whatIf.keys().next().value as string);
+  return out;
 }
 
 // ---------- reading the planning sheet (a Google service account, key in GOOGLE_SA_KEY) ----------
@@ -411,11 +436,10 @@ export async function engineTracker(): Promise<TrackerRun | null> {
   const held = await inputsInForce();
   if (!held) return null;
   if (S.trackerRows?.at !== held.at) {
-    const rd = held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : undefined);
-    const run = runOf(held, { ...(rd !== undefined ? { rd } : {}), shift: WHOLE_DAY });
+    const run = toDateRun(held);
     const got = run.out.then((out): TrackerRun => {
       const tx = trTracker(run.inp, out), mtr = lastMtrDay(run.inp);
-      return { tr: tx.rows, lv: lvTrackerRows(run.inp, out), shot: tx.shot, placed: engineAllocation(out), log: run.inp.log, ij: (out.logIJ ?? []) as Cell[][], mtrTo: mtr === null ? null : isoOf(mtr), papersTo: rd === undefined ? null : isoOf(rd) };
+      return { tr: tx.rows, lv: lvTrackerRows(run.inp, out), shot: tx.shot, placed: engineAllocation(out), log: run.inp.log, ij: (out.logIJ ?? []) as Cell[][], mtrTo: mtr === null ? null : isoOf(mtr), papersTo: typeof run.inp.rd === "number" ? isoOf(run.inp.rd) : null };
     });
     S.trackerRows = { at: held.at, got };
     got.catch(() => { if (S.trackerRows?.got === got) S.trackerRows = null; });
@@ -488,11 +512,12 @@ export async function intakeStageWarnings(log: LogDraft[]): Promise<string[][]> 
   const ok = log.filter((r) => serialOf(r.date) !== null && r.stage && r.part && typeof r.qty === "number" && r.qty > 0);
   const cells = ok.map((r) => logCells(r, ""));
   const dates = [...new Set(ok.map((r) => r.date))].sort().slice(-STAGE_CHECK_DAYS);
+  // the same papers checked again (the review re-asks after an edit elsewhere, a second tab) find their runs made
+  const added = JSON.stringify(cells);
   for (const date of dates) {
     const rd = serialOf(date)!;
     const before = await runOf(held, { rd, shift: WHOLE_DAY }).out;
-    await new Promise((r) => setImmediate(r));
-    const after = ENG.computeAll({ ...held.inp, log: [...held.inp.log, ...cells], rd, shift: WHOLE_DAY });
+    const after = await whatIfRun(held, `papers|${rd}|${added}`, () => ({ ...held.inp, log: [...held.inp.log, ...cells], rd, shift: WHOLE_DAY }));
     stageWarnings(before, after, log, date).forEach((w, i) => res[i].push(...w));
   }
   return res;
@@ -535,7 +560,10 @@ async function makeBook(held: Held, rd: number): Promise<{ name: string; bytes: 
     for (const s of SHIFTS) {
       await new Promise((r) => setImmediate(r)); // each run blocks for its half second: let other requests in between
       if (book && !book.key.startsWith(`${held.at}|`)) { const now = await reportWorkbook(isoOf(rd)); if (now) return now; } // the data changed: the new file instead
-      const out = day === rd && s === SHIFTS[0] ? newest : ENG.computeAll({ ...held.inp, rd: day, shift: s.engine }); // not cached: the screens keep theirs
+      // a run the screens already made (the newest day's shifts, the previous days warmed for the day picker) is taken
+      // as it is; the others are not cached: the screens keep theirs
+      const made = held.runs.get(`${day}|${s.engine}`);
+      const out = day === rd && s === SHIFTS[0] ? newest : made ? await made : ENG.computeAll({ ...held.inp, rd: day, shift: s.engine });
       runs.push(bookRun(day, s.engine, out));
     }
   }
@@ -558,7 +586,7 @@ export async function logView(day: string | null): Promise<{ at: number; day: st
   const [rows, attRows, out] = await Promise.all([
     prisma.trackRow.findMany({ where: { tab: "log" }, select: LOG_ROW_SELECT }),
     prisma.trackRow.findMany({ where: { tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
-    runOf(held, { shift: WHOLE_DAY }).out,
+    toDateRun(held).out,
   ]);
   const all = logEntries(rows as unknown as LogSourceRow[], out.logIJ as Cell[][] | undefined);
   const allAtt = attEntries(attRows as unknown as LogSourceRow[]);
@@ -615,10 +643,12 @@ export async function reviewLogChange(change: LogChange): Promise<{ at: number; 
   const plan = await logChangePlan(change);
   if ("error" in plan) return plan;
   if (!plan.rows.length) return { at: held.at, rows: 0, moved: [] };
-  const before = await runOf(held, { shift: WHOLE_DAY }).out;
-  const log = [...held.inp.log], att = [...held.inp.att];
-  for (const r of plan.rows) (r.tab === "log" ? log : att)[r.at] = r.after;
-  const after = ENG.computeAll({ ...held.inp, log, att, shift: WHOLE_DAY });
+  const run = toDateRun(held), before = await run.out;
+  const after = await whatIfRun(held, `log|${JSON.stringify(plan.rows.map((r) => [r.tab, r.at, r.after]))}`, () => {
+    const log = [...held.inp.log], att = [...held.inp.att];
+    for (const r of plan.rows) (r.tab === "log" ? log : att)[r.at] = r.after;
+    return { ...run.inp, log, att };
+  });
   return { at: held.at, rows: plan.rows.length, moved: movedMos(before, after) };
 }
 
