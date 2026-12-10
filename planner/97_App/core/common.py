@@ -29,6 +29,16 @@ def nestbolt_path(engine_dir):
     return os.path.join(engine_dir, 'nestbolt', 'nestbolt.exe' if os.name == 'nt' else 'nestbolt')
 
 
+def background():
+    """Popen arguments of an engine process that works in the background (a build, a simulation, the DXF of a nesting): no
+    window on Windows, and a lower CPU priority, so the screens and Production Control on the same 2-core server stay quick
+    while it runs (#377). The nesting's budget is work, not time (Nestbolt --repeatable), so no result changes."""
+    import subprocess
+    if os.name == 'nt':
+        return dict(creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0))
+    return dict(preexec_fn=lambda: os.nice(10))
+
+
 def read_csv(path):
     """(columns, rows as dicts). UTF-8, BOM tolerated."""
     if not os.path.exists(path):

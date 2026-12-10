@@ -165,5 +165,46 @@ class Files(unittest.TestCase):
         self.assertEqual(out[0], out[1])
 
 
+class FromOutputs(unittest.TestCase):
+    """#376: the DXF of a nesting already made (before the export, or after a failed one), from the build's own files."""
+    def outputs(self, d, bk):
+        import nesting as N
+        keep = N.TRUE_SHAPES; N.TRUE_SHAPES = True              # the true-shape engines write geom_wkt (the server's)
+        try: PL = N.placements([bk])
+        finally: N.TRUE_SHAPES = keep
+        PL.to_csv(os.path.join(d, 'nest_placements.csv'), index=False, lineterminator='\n')
+        pd.DataFrame([dict(day=bk['day'], block=bk['tab'], machine=bk['machine'], material=bk['mat'], thk_mm=bk['thk'], sheet=bk['size'])]).to_csv(
+            os.path.join(d, 'nest_blocks.csv'), index=False, lineterminator='\n')
+        with open(os.path.join(d, 'geo.csv'), 'w') as f:
+            f.write('model_id,geom_id,geometry_confidence\nM,GPLATE,High (cut size)\nM,GMED,Medium\n')
+
+    def test_same_files_as_the_build(self):
+        O2 = dict(O, **{'geo:GMED': dict(PLATE)})
+        rows = [dict(no=1, geo_conf='High'), dict(no=2, outline=None), dict(no=3, outline='geo:GMED', geo_conf='Medium'), dict(no=4, geo_conf='High')]
+        bk = block([P(1, 3, 3, 320, 120), P(2, 3, 130, 320, 120), P(3, 3, 260, 320, 120),
+                    P(4, 0, 0, 1, 1, geom=plate_at(90, 900, 600))], [dict(r, grp='TC', filler=False) for r in rows], n=2)
+        b2 = ne.Bin(1220, 2440, m=3.0); b2.placed = [P(1, 3, 3, 120, 320)]; bk['lay'].append((b2, 5))
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            want = X.write_all([bk], os.path.join(a, 'nest_dxf'), O2, {bk['day']: X.day_label(bk['day'])})
+            self.outputs(b, bk)
+            got = X.write_from_outputs(b, O2, os.path.join(b, 'geo.csv'))
+            self.assertEqual(got, want)
+            self.assertEqual([r['check_pieces'] for r in got], [2, 0])                       # no outline + Medium: CHECK
+            for f in os.listdir(os.path.join(a, 'nest_dxf')):
+                self.assertEqual(open(os.path.join(b, 'nest_dxf', f), 'rb').read(), open(os.path.join(a, 'nest_dxf', f), 'rb').read(), f)
+            self.assertEqual(got[0]['file'], 'Thu_10-Dec-2026_Bodor_1_MS_3mm_1220x2440_N02_L01_x2_CHECK.dxf')     # the build's day label
+
+    def test_a_failure_leaves_the_reason(self):
+        with tempfile.TemporaryDirectory() as d:
+            pd.DataFrame(columns=['day', 'block', 'machine', 'material', 'thk_mm', 'sheet']).to_csv(os.path.join(d, 'nest_blocks.csv'), index=False)
+            pd.DataFrame(columns=['block', 'plan_row', 'layout']).to_csv(os.path.join(d, 'nest_placements.csv'), index=False)
+            with self.assertRaises(ValueError): X.write_from_outputs(d, O, os.path.join(d, 'none.csv'))
+            self.assertEqual(os.listdir(os.path.join(d, 'nest_dxf')), ['ERROR.txt'])
+
+    def test_day_label_is_the_builds(self):
+        self.assertEqual(X.day_label('03-Dec Thu'), 'Thu 03-Dec-2026')
+        self.assertEqual(X.day_label('Tue 01-Dec'), 'Tue 01-Dec')
+
+
 if __name__ == '__main__':
     unittest.main()

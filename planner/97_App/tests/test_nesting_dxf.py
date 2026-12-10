@@ -1,6 +1,7 @@
 # Nesting view (core/nesting.read_nesting) shows the cut-ready DXF of every layout (nest_dxf/index.csv of the build),
 # the day's ZIP and the plan's ALL_DXF.zip, and a DXF export failure as a warning (Beda 08-12).
-import csv, os, tempfile, unittest
+import csv, os, tempfile, time, unittest
+from unittest import mock
 import openpyxl
 from core import nesting as NZ
 
@@ -52,6 +53,51 @@ class NestingDxf(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             r = NZ.read_nesting(dict(library_root=root), plan(root, dxf=False, error=True))
             self.assertTrue(r['available']); self.assertIn('DXF export failed', r['warnings'][0])
+
+
+class MakeDxf(unittest.TestCase):
+    """#376: Make DXF files runs the engine's nest_dxf.py on the plan's nesting folder in the background; the view shows it
+    running, then the files (the cache is dropped), or the reason it failed."""
+    def run_job(self, root, rel, rc=0, err=''):
+        cfg = dict(library_root=root, engine_dir='/eng', python='py')
+        got = {}
+
+        def fake(cmd, **kw):
+            got.update(cmd=cmd, cwd=kw['cwd'], env=kw['env'])
+            self.assertTrue(NZ.read_nesting(cfg, rel)['dxf_job']['running']); self.assertTrue(NZ.dxf_running())
+            if not rc:          # what nest_dxf.py writes
+                _csv(os.path.join(cmd[-1], 'nest_dxf', 'index.csv'), [dict(file='a_L01_x1.dxf', day='Thu 10-Dec-2026', nest_day='10-Dec Thu', block=TAB, layout=1,
+                                                                            check_pieces=0, check='', day_zip='')])
+                open(os.path.join(cmd[-1], 'nest_dxf', 'a_L01_x1.dxf'), 'w').close()
+            return mock.Mock(returncode=rc, stderr=err, stdout='')
+        with mock.patch.object(NZ.subprocess, 'run', side_effect=fake):
+            self.assertEqual(NZ.make_dxf(cfg, rel), dict(started=True))
+            for _ in range(100):
+                if not NZ.dxf_running(): break
+                time.sleep(0.02)
+        return cfg, got
+
+    def test_makes_the_files_of_an_old_plan(self):
+        with tempfile.TemporaryDirectory() as root:
+            rel = plan(root, dxf=False)
+            cfg, got = self.run_job(root, rel)
+            self.assertEqual(got['cmd'][-2:], [os.path.join('/eng', 'plan_build', 'plan', 'nest_dxf.py'), os.path.join(root, '90_Plans', 'TX_APP_test')])
+            self.assertEqual(got['env']['CL_ROOT'], root)
+            r = NZ.read_nesting(cfg, rel)
+            self.assertEqual(r['dxf_job'], dict(running=False, error=None))
+            self.assertEqual(os.path.basename(r['days'][0]['blocks'][0]['layout_list'][0]['dxf']), 'a_L01_x1.dxf')
+
+    def test_a_failure_is_shown(self):
+        with tempfile.TemporaryDirectory() as root:
+            rel = plan(root, dxf=False)
+            cfg, _ = self.run_job(root, rel, rc=1, err='Traceback ...\nDXF export failed: ValueError: no piece\n')
+            self.assertEqual(NZ.read_nesting(cfg, rel)['dxf_job'], dict(running=False, error='DXF export failed: ValueError: no piece'))
+
+    def test_a_plan_without_nesting_is_refused(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = os.path.join(root, '90_Plans', 'TX_APP_x'); os.makedirs(d)
+            openpyxl.Workbook().save(os.path.join(d, 'Cutting_Plan_TX_x.xlsx'))
+            with self.assertRaises(ValueError): NZ.make_dxf(dict(library_root=root), os.path.join('90_Plans', 'TX_APP_x', 'Cutting_Plan_TX_x.xlsx'))
 
 
 if __name__ == '__main__':
