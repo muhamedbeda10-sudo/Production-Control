@@ -45,3 +45,7 @@ export function fromRows(meta: InputsMeta, rows: readonly InputRow[]): TrackInpu
     mtr: grid("mtr"),
   };
 }
+
+/** A voided row in the inputs (H4): blank cells in its place, so it counts as never recorded and every other row keeps
+ *  its place (the engine's row references, logIJ, stay on their rows). */
+export const voidedCells = (cells: readonly Cell[]): Cell[] => cells.map(() => "");

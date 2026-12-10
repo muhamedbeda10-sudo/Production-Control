@@ -1281,6 +1281,10 @@ function computeAll(inp: TrackInputs) {
     orders.forEach(function (o) { if (o.tab !== tab) return; const m = col(o.row, P.mo), row = detRow(o); if (row && !blank(m) && M[o.r - 3]) M[o.r - 3][0] = detF(row, m); });
     planLinks[tab] = { grid: L, mo: M };
   });
+  // every MO's figures, one row each (the old Orders grid): Change history's moved MOs read it (lib/tracking/recordingLog.ts)
+  const ordersGrid: Grid = orders.map(function (o) {
+    return [o.key, o.AL, o.AM, o.AN, o.AO, o.AP, o.AQ, o.AR, o.AS, o.AT, o.AU, o.AV, o.AW, o.AX, o.AY, o.AZ, o.BA, o.BB, o.BC, o.BD, o.BE, o.BF, o.BG, o.BH, o.BI, o.BJ, o.BK, o.BL, o.BM, o.BN, o.BO, o.BP, o.BQ, o.BR];
+  });
 
   // ---------- aggregates used by reports ----------
   function onLine(o: Order, ls: Cell[]) { return ls.some(function (l) { return eq(o.AL, l); }); }
@@ -2321,7 +2325,7 @@ function computeAll(inp: TrackInputs) {
     gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,
     check: selfCheck(dlOut),
     logIJ: logIJ,
-    plans: planOut,
+    plans: planOut, orders: ordersGrid,
     dr: { top: drTop, summary: summary.map(function (r) { return r.slice(0, 7); }), body: body, seps: drB.seps, mo: moB }, // Beda 05-12 11:24: summary shows only up to Achievement
     mc: { top: mcTop, rows: mc.map(function (r) { return padRow(r, 11); }) },
     dash: dash, mtr: mtrTab(), PLAN: PLAN, src: srcView(),

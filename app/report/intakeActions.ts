@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
-import { appendAppRows, intakeStageWarnings, papersOfDay, trackingInputs } from "@/lib/server/tracking";
+import { appendAppRows, intakeStageWarnings, papersOfDay, trackingInputs, type RecordedFile } from "@/lib/server/tracking";
+import { paperUrl } from "@/lib/server/uploads";
 import type { PaperChip } from "@/lib/tracking/paperChecks";
 import { noteImport } from "@/lib/server/importFiles";
 import { canSeePath } from "@/lib/domain/tabs";
@@ -18,7 +19,7 @@ import { INTAKE_PERM, alreadyIn, attCells, attIssues, intakeVocab, logCells, log
 const MAX_ROWS = 2000;
 
 export type IntakeResult =
-  | { ok: true; log: number; att: number }
+  | { ok: true; log: number; att: number; recording: number | null }
   | { ok: false; error: string; dupLog?: number[]; dupAtt?: number[] };
 
 /** The person may record papers on the report (the same rights as Confirm). */
@@ -72,7 +73,10 @@ export async function recordIntake(input: {
   }
 
   const by = user.name ?? user.email ?? null;
-  const saved = await appendAppRows({ log: logRows, att: attRows }, by, files.map((f) => f?.name).filter(Boolean).join(", ") || "typed in the review");
+  // the papers the rows came from, linked to the recording where they were kept (H4)
+  const used = files.flatMap((f, i) => (f && [...log, ...att].some((r) => r.file === i) ? [f] : []));
+  const kept: RecordedFile[] = await Promise.all(used.map(async (f) => ({ name: String(f.name).slice(0, 200), size: Number(f.size) || 0, url: isSha256(f.sha256) ? await paperUrl(f.sha256) : null })));
+  const saved = await appendAppRows({ log: logRows, att: attRows }, { id: user.id, name: by }, files.map((f) => f?.name).filter(Boolean).join(", ") || "typed in the review", kept);
   const days = [...new Set([...log, ...att].map((r) => r.date))].sort();
   const linesOf = (i: number) => log.filter((r) => r.file === i).length + att.filter((r) => r.file === i).length;
   // a file is kept as read only when rows of it were recorded (a file the AI could not read can be sent again)

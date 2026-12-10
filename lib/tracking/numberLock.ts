@@ -85,7 +85,7 @@ export function takeLock(inp: TrackInputs, eng: typeof ENG = ENG): NumberLock {
  */
 export const DROPPED_KEYS: readonly string[] = [
   // H5 S1: outputs of the sheet's own tabs (helper columns, lists, pick lists, report books) that no app code reads.
-  "_calc", "fgt", "listsE", "lsx", "mof", "ms", "newCalc", "newKeys", "orders", "pick", "pr", "soi",
+  "_calc", "fgt", "listsE", "lsx", "mof", "ms", "newCalc", "newKeys", "pick", "pr", "soi",
 ];
 
 /**

@@ -15,7 +15,7 @@ import type { SearchPage } from "./globalSearch";
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
   | "dashboard" | "planning" | "orders" | "plans" | "machinePlan" | "capacity"
-  | "tracking" | "tracker" | "closing" | "closed" | "trace"
+  | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log"
   | "floor" | "floor3d" | "laser" | "welding" | "shotblast" | "painting" | "delivered"
   | "material" | "shifts" | "attendance" | "stops"
   | "admin" | "plant" | "workers" | "library" | "database" | "users" | "ai" | "history";
@@ -129,6 +129,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
       { href: "/dashboards/closeout", label: "Closed", full: "Closed dashboard", icon: "closed", title: "What was closed on the ERP, day by day per product", open: a.canSee("/dashboards/closeout"), on: under("/dashboards/closeout") },
     ] }),
     page({ id: "trace", href: "/trace", label: "Trace", icon: "trace", title: "An order or a code, stage by stage", open: a.canSee("/trace"), on: under("/trace") }),
+    page({ id: "log", href: "/log", label: "Log", icon: "log", title: "Everything recorded, day by day: the papers, the production, the attendance", open: a.canSee("/log"), on: under("/log") }),
   ];
 
   // Floor (the 3D floor and the eight department worklists) left the app (Beda 09-12 17:29): its addresses open the Plan Tracker
