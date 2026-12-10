@@ -24,10 +24,9 @@ export function madeOfLabel(kind: MbKind | null, family: string): string | null 
 /** How many of a part ONE box takes, where it is more than one: a meter box
  *  — Double and Single alike — has three hinge covers and two door glass
  *  holders. Every other part, and a USS panel's, is one a box. */
-export const MB_PART_PER_BOX: Partial<Record<MbPart, number>> = Object.fromEntries(MB_PIECES.map((p) => [p.part, p.perBox]));
-/** The pieces of a part one box (or panel) takes. */
+/** The pieces of a part one box (or panel) takes: the one table (lib/domain/rules/meterBoxPieces.ts). */
 export function partPerBox(part: MbPart): number {
-  return MB_PART_PER_BOX[part] ?? 1;
+  return MB_PIECES.find((p) => p.part === part)?.perBox ?? 1;
 }
 /** The whole boxes a part's pieces make. */
 function boxesOf(part: MbPart, pieces: number): number {
