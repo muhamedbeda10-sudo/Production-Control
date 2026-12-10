@@ -122,6 +122,7 @@
      Core Frame · Encloser · Cable Box · Conservator; 7 and 8 go to products
      logged beyond the sheet's six, in the order they appear; Other is grey */
   --viz-1: #1a8150;
+  --viz-on: #ffffff; /* text on a dark mix of the viz hues (heat cells) */
   --viz-2: #2a78d6;
   --viz-3: #eb6834;
   --viz-4: #4a3aa7;
@@ -2825,11 +2826,35 @@ fieldset.ai-field > .ai-field-label { margin-bottom: var(--sp-1); }
 /* the transformer above the headline (app/login/Transformer.tsx): it rises in,
    then current flows on its lines, the flux turns and the three coils glow a
    third of a cycle apart. Opacity, transforms and dash offsets only. */
+/* the sign-in picture's own palette (app/login/Transformer.tsx): a fixed dark panel, the same in both themes */
+.xf {
+  --xf-tank-top: #263545;
+  --xf-tank-bottom: #18222d;
+  --xf-porcelain-edge: #7d8e9e;
+  --xf-porcelain-light: #c4d0da;
+  --xf-porcelain-dark: #6f7f8f;
+  --xf-copper-edge: #8f5524;
+  --xf-copper-light: #d98c45;
+  --xf-shadow: #000;
+  --xf-yoke: #2a3846;
+  --xf-core: #1d2934;
+  --xf-rim: #33445a;
+  --xf-base: #0f161d;
+  --xf-lid: #2d3b4a;
+  --xf-window: #0a1016;
+  --xf-window-rim: #2b3949;
+  --xf-fin: #46546a;
+  --xf-bushing: #3a4a5c;
+  --xf-terminal: #aeb9c4;
+  --xf-terminal-cap: #e4eaef;
+  --xf-lamp: #5fd09a;
+  --xf-coil-glow: #ffcf8a;
+}
 .xf { display: block; width: 100%; max-width: 380px; height: auto; max-height: 34vh; margin: 0 0 28px; overflow: visible; }
-.xf-line { fill: none; stroke: #3a4a5c; stroke-width: 2; stroke-linecap: round; }
+.xf-line { fill: none; stroke: var(--xf-bushing); stroke-width: 2; stroke-linecap: round; }
 .xf-flow { fill: none; stroke: var(--nav-active); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 5 15; opacity: 0.9; }
 .xf-flux { fill: none; stroke: var(--nav-active); stroke-width: 1.4; stroke-dasharray: 3 5; opacity: 0.75; }
-.xf-coil { fill: #ffcf8a; opacity: 0.15; }
+.xf-coil { fill: var(--xf-coil-glow); opacity: 0.15; }
 .xf-spark { fill: var(--nav-active); opacity: 0.45; transform-box: fill-box; transform-origin: center; }
 @keyframes xf-in { from { opacity: 0; transform: translateY(14px); } }
 @keyframes xf-run { to { stroke-dashoffset: -20; } }

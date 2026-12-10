@@ -236,7 +236,7 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
           className="nav-drop nav-drop-left menu-panel absolute top-[calc(100%+6px)] z-40 bg-surface border rounded-xl px-3 pt-2 pb-2.5"
           style={{ left, width: `min(${PANEL_W}px, calc(100vw - ${2 * GUTTER}px))` }}
         >
-          <div className="text-[13px] font-semibold tabnum mb-1" aria-live="polite">{rangeText}</div>
+          <div className="text-body font-semibold tabnum mb-1" aria-live="polite">{rangeText}</div>
           <div className="relative h-7 slicer" ref={track} onClick={(e) => { if ((e.target as HTMLElement).tagName !== "INPUT") clickTrack(e.clientX); }}>
             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-border" />
             {markSet.map((m) => (
@@ -254,7 +254,7 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
               onChange={(e) => { const d = at(Number(e.target.value)); move([a, d < a ? a : d]); }}
             />
           </div>
-          <div className="relative h-3 text-[11px] leading-3 text-muted" aria-hidden>
+          <div className="relative h-3 text-label leading-3 text-muted" aria-hidden>
             {ticks.map((t) => (
               <span key={t.iso} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${t.pos * 100}%` }}>{t.label}</span>
             ))}
