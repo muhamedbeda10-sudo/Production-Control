@@ -120,7 +120,7 @@ describe("propose_accept_plan", () => {
     expect(await accept.prepare({ path }, ctx)).toBe("This plan is already accepted.");
     expect(await accept.prepare({ path: "90_Plans/none.xlsx" }, ctx)).toMatch(/no built plan/);
   });
-  it("is not offered, and goes out of date, when the planner would refuse it (PLN-1: same week accepted, backlog changed)", async () => {
+  it("ADR 0030: is not offered, and goes out of date, when the planner would refuse it (PLN-1: same week accepted, backlog changed)", async () => {
     const p = (await accept.prepare({ path }, ctx)) as Proposal;
     refusal = "Plan R0 of the same week plan (W49.xlsx / WEEK-49) is already accepted: accepting this one too would plan the same parts twice";
     expect(await accept.prepare({ path }, ctx)).toBe(`It cannot be accepted now: ${refusal}`);

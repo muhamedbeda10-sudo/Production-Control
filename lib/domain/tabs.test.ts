@@ -124,7 +124,7 @@ describe("keyed tabs — a tab that opens only with its own key", () => {
   });
 });
 
-describe("tabs — a new account and the No access page", () => {
+describe("ADR 0009: tabs — a new account and the No access page", () => {
   it("starts a new account closed: every screen off, nothing to land on", () => {
     const hidden = parseHiddenTabs(NEW_ACCOUNT_HIDDEN_TABS());
     expect(hidden.size).toBe(TABS.length);
