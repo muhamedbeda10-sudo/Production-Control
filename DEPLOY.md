@@ -109,6 +109,7 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 | المتغير | لازمته |
 |---|---|
 | `DATABASE_URL`, `DIRECT_URL` | الاتصال بـ `atc-db` |
+| `DB_POOL_SIZE` (اختياري) | عدد اتصالات التطبيق بالداتابيز (الافتراضي 10؛ لو `DATABASE_URL` فيه `connection_limit` هو اللي بيمشي) |
 | `APP_URL` | عنوان الموقع (`https://atc.bedaaps.tech`) |
 | `AI_SECRET` | تشفير الأسرار المحفوظة في الداتابيز (مفاتيح الـ push وغيرها) |
 | `ANTHROPIC_API_KEY` | المساعد الذكي وقراءة الصور |

@@ -32,6 +32,17 @@ const API = "https://sheets.googleapis.com/v4/spreadsheets";
 const CHUNK = 1000;
 /** One write into the tracking inputs at a time (papers, typed attendance, plan uploads): they take row numbers. */
 const TRACK_LOCK = 7381001;
+/** A write's transaction: it may wait on TRACK_LOCK behind another process's write (a deploy's overlap). */
+const WRITE_TX = { timeout: 60_000, maxWait: 30_000 };
+
+/** The writes that take TRACK_LOCK, one at a time in this process (audit DATA-10): a second Confirm waits here, holding
+ *  no database connection, instead of in pg_advisory_xact_lock holding one of the pool's; the lock still orders the
+ *  writes of several processes. A failed write lets the next one go. */
+function oneWriter<T>(write: () => Promise<T>): Promise<T> {
+  const run = (S.writing ?? Promise.resolve()).then(write, write); // ?? : a state kept from before this field (dev reload)
+  S.writing = run.catch(() => undefined);
+  return run;
+}
 
 /** Replaces the inputs in force with these, in one transaction. The rows recorded in the app after the sheet's rows
  *  (APP_ROW0 on: papers, typed attendance) stay, so the sheet's row numbers are its own; app rows among the sheet's
@@ -65,7 +76,7 @@ export interface RecordedFile { name: string; url: string | null; size: number }
 export async function appendAppRows(add: { log: Cell[][]; att: Cell[][] }, by: { id: number | null; name: string | null }, fromFile: string, files: readonly RecordedFile[] = []): Promise<{ log: number; att: number; recording: number | null }> {
   if (!add.log.length && !add.att.length) return { log: 0, att: 0, recording: null };
   const now = new Date();
-  const recording = await prisma.$transaction(async (tx) => {
+  const recording = await oneWriter(() => prisma.$transaction(async (tx) => {
     // one record at a time: two Confirms at once would both take the same next row numbers
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     const rec = await tx.trackRecording.create({ data: { kind: "papers", at: now, byId: by.id, byName: by.name, files: files as unknown as object[] } });
@@ -82,7 +93,7 @@ export async function appendAppRows(add: { log: Cell[][]; att: Cell[][] }, by: {
     }
     await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: add.log.length + add.att.length } } });
     return rec.id;
-  }, { timeout: 60_000, maxWait: 30_000 });
+  }, WRITE_TX));
   inputsChanged();
   return { log: add.log.length, att: add.att.length, recording };
 }
@@ -103,7 +114,7 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
   let added = 0, changed = 0, cleared = 0;
   if (!rows.length) return { added, changed, cleared };
   const now = new Date();
-  await prisma.$transaction(async (tx) => {
+  await oneWriter(() => prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`; // the same lock as a paper's Confirm
     const held = await tx.trackRow.findMany({ where: { tab: "att" }, select: { id: true, rowNo: true, cells: true, voidedAt: true }, orderBy: { rowNo: "asc" } });
     const byKey = new Map<string, typeof held>();
@@ -126,7 +137,7 @@ export async function saveTypedAttendance(rows: readonly TypedAtt[], by: { id: n
       if (same.length) changed++; else added++;
     }
     if (added + changed + cleared) await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: added + changed - removed } } });
-  }, { timeout: 60_000, maxWait: 30_000 }); // may wait behind a paper's Confirm on the lock
+  }, WRITE_TX)); // may wait behind a paper's Confirm
   inputsChanged();
   return { added, changed, cleared };
 }
@@ -158,11 +169,11 @@ type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Pr
 /** The Plan Tracker's run, as engineTracker keeps it. */
 export type TrackerRun = { tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; ij: Cell[][]; mtrTo: string | null; papersTo: string | null };
 type TrackerRows = { at: number; got: Promise<TrackerRun> };
-type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null };
+type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown> };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
 // with its own copy of this file, and they must share what is loaded (a new engine version starts it afresh).
 const G = globalThis as { __tracking?: TrackState };
-if (G.__tracking?.ver !== ENG.VER) G.__tracking = { ver: ENG.VER, cache: null, loading: null, trackerRows: null, seeding: null };
+if (G.__tracking?.ver !== ENG.VER) G.__tracking = { ver: ENG.VER, cache: null, loading: null, trackerRows: null, seeding: null, writing: Promise.resolve() };
 const S = G.__tracking!;
 const KEEP = 10; // the last runs used (a hit moves to the back): the screens' day, its day and night shifts and the Dashboard's recent days (warmed below), a Shifts day, the Read papers checks (about 7 MB each)
 
@@ -280,7 +291,7 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
   const set = diff.changed.filter((c) => c.set.length);
   if (!diff.added.length && !set.length) return { added: 0, changed: 0 };
   const now = new Date(), subject = (mo: string) => `Plan ${diff.month} ${mo}`;
-  const stale = await prisma.$transaction(async (tx) => {
+  const stale = await oneWriter(() => prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
     if (meta?.importedAt.getTime() !== at) return true;
@@ -305,7 +316,7 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
     }
     await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: diff.added.length + diff.calc.length } } });
     return false;
-  }, { timeout: 60_000, maxWait: 30_000 });
+  }, WRITE_TX));
   if (stale) return { stale: true };
   inputsChanged();
   return { added: diff.added.length, changed: set.length };
@@ -659,7 +670,7 @@ export async function saveLogChange(change: LogChange, at: number, by: { id: num
   if ("error" in plan) return plan;
   if (!plan.rows.length) return { rows: 0 };
   const now = new Date(), why = reason.trim().slice(0, 300) || null;
-  const stale = await prisma.$transaction(async (tx) => {
+  const stale = await oneWriter(() => prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
     if (meta?.importedAt.getTime() !== at) return true;
@@ -680,7 +691,7 @@ export async function saveLogChange(change: LogChange, at: number, by: { id: num
     }
     await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now } });
     return false;
-  }, { timeout: 60_000, maxWait: 30_000 });
+  }, WRITE_TX));
   if (stale) return { stale: true };
   inputsChanged();
   return { rows: plan.rows.length };
