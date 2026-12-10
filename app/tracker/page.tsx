@@ -4,7 +4,7 @@ import { WeeklyPlanTrackerTable } from "@/components/WeeklyPlanTrackerTable";
 import { PrintHeader } from "@/components/PrintHeader";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
-import { linePermKey, planPermKey } from "@/lib/domain/permissions";
+import { planPermKey } from "@/lib/domain/permissions";
 import { LineSwitch } from "@/components/LineSwitch";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { PageHead } from "@/components/ui";
@@ -17,7 +17,7 @@ import { rowsOfLine } from "@/lib/domain/lv";
 import { lvClosedUnits } from "@/lib/tracking/trackerRows";
 import { closedOf } from "@/lib/server/closeoutClosings";
 import { engineTracker, engineWeekly } from "@/lib/server/tracking";
-import { INTAKE_PERM } from "@/lib/tracking/intake";
+import { userCan } from "@/lib/server/access";
 import { ReportIntake } from "@/components/report/ReportIntake";
 import { PlanUpload } from "@/components/report/PlanUpload";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
@@ -38,7 +38,7 @@ export const dynamic = "force-dynamic";
  *  order by hand, reviewed then confirmed into the plan list — for whom imports that plan. The report's Excel file is on the Dashboard only (Beda 09-12 17:23). */
 async function barToolsFor(user: User | null, line: ProductLine) {
   if (!user) return null;
-  const record = hasPerm(user, INTAKE_PERM), filesOn = record && (await aiImportsOn(user)), ai = filesOn && !!apiKeyOf();
+  const record = userCan(user, "papers.record", line), filesOn = record && (await aiImportsOn(user)), ai = filesOn && !!apiKeyOf();
   // the plan this line's tracker brings in: the transformers' (TX), the LV panels' or the meter boxes' (#243)
   const plans = ([line === "TR" ? "TX" : line] as const).filter((k) => hasPerm(user, planPermKey(k)));
   if (!record && !plans.length) return null;
@@ -124,7 +124,7 @@ export default async function TrackerPage({
           line={line}
           {...lvView}
           prepMarks={lvPrep}
-          canPrep={!!user && hasPerm(user, linePermKey(line, "prep"))}
+          canPrep={!!user && userCan(user, "prep.mark", line)}
           seeCloseout={sees.closeout}
           prefs={lvPrefs}
           // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here

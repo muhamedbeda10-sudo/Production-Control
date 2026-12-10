@@ -17,7 +17,6 @@ vi.mock("@/lib/server/moMaterial", () => ({ getMoMaterial: vi.fn(), knownMateria
 
 import { materialCodesAction, removeMoMaterialEntryAction, setMoMaterialAction } from "@/app/tracker/materialActions";
 import { seesMaterial } from "@/lib/domain/tabs";
-import { ACCESS_TEXT } from "@/lib/server/access";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -45,7 +44,7 @@ describe("the 🧱's actions", () => {
   });
   it("refuse whom sees neither, the keys notwithstanding", async () => {
     h.hidden = new Set(["material", "tracker.material"]);
-    for (const r of [await materialCodesAction(), await setMoMaterialAction(form), await removeMoMaterialEntryAction(3)]) expect(r).toEqual({ ok: false, error: ACCESS_TEXT.forbidden });
+    for (const r of [await materialCodesAction(), await setMoMaterialAction(form), await removeMoMaterialEntryAction(3)]) expect(r).toEqual({ ok: false, error: expect.stringMatching(/^Not among your rights: /) });
     expect(h.set).not.toHaveBeenCalled();
     expect(h.voidEntry).not.toHaveBeenCalled();
   });

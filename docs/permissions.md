@@ -26,6 +26,6 @@
 | `material.read` | Read an order's material (the 🧱, the Material tab) | `/material`, or the 🧱 on the TR Plan Tracker | none | TR |
 | `material.enter` | Enter the material one unit takes (the 🧱) | `/material`, or the 🧱 on the TR Plan Tracker | `material.actual` | TR |
 | `material.remove` | Remove a material entry | `/material`, or the 🧱 on the TR Plan Tracker | `material.remove` | TR |
-| `material.history` | Read the old nesting sheet's history (the assistant) | `/material`, or the 🧱 on the TR Plan Tracker | `material.history` | TR |
+| `material.history` | Read the old nesting sheet's history (the assistant) | `/material` | `material.history` | TR |
 | `report.read` | Read the production report (the Dashboard's figures) | `/dashboard` | none | TR, LV, MB |
 <!-- end of the access matrix -->

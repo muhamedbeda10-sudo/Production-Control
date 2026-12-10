@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { code, guard, sourceFiles } from "./ratchet";
+import { ACTION_IDS } from "@/lib/domain/access";
 
 // One access matrix (docs/permissions.md, #272, ADR 0033): every server action, route and assistant tool asks
 // `requireCan` / `userCan` / `can` (or declares its `access` action) of lib/domain/access.ts. The old gates —
@@ -14,7 +15,8 @@ const ENTRY = [
 ].sort();
 
 const OLD_GATES = /\b(?:requirePerm|requireAdmin|hasPerm|canSeePath|seesOnAnyLine|seesAnyTracker|seesMaterial|hiddenTabsOf|canTypeAtt|mayRecordPapers)\s*\(|\btabs:\s*\[/g;
-const ON_MATRIX = /\b(?:requireCan|userCan|canSee|can|linesFor)\s*\(|\baccess:\s*["']/;
+/** On the matrix: the file loads it (lib/server/access or lib/domain/access), or a tool names its action. */
+const ON_MATRIX = new RegExp(`from\\s+["']@/lib/(?:server|domain)/access["']|\\baccess:\\s*["'](?:${ACTION_IDS.map((a) => a.replace(".", "\\.")).join("|")})["']`);
 
 const check = guard("access");
 

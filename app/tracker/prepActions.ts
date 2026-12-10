@@ -22,10 +22,10 @@ const cleanBom = (bom: unknown): string | null => {
 
 export async function bomPrepHistoryAction(lineRaw: unknown, bomRaw: unknown): Promise<{ ok: true; history: BomPrepEventView[]; canMark: boolean } | Fail> {
   const line = lineParam(lineRaw);
-  const bom = cleanBom(bomRaw);
-  if (!line || !bom) return { ok: false, error: "Pick a BOM." };
   const gate = await requireCan("tracker.read", line);
   if (!gate.ok) return { ok: false, error: gate.error };
+  const bom = cleanBom(bomRaw);
+  if (!line || !bom) return { ok: false, error: "Pick a BOM." };
   try {
     return { ok: true, history: await bomPrepHistory(line, bom), canMark: userCan(gate.user, "prep.mark", line) };
   } catch (e) {

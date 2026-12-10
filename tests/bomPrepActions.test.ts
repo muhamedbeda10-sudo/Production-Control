@@ -28,7 +28,7 @@ vi.mock("@/lib/server/auth", () => ({
 
 import { bomPrepHistoryAction, setBomPrepAction } from "@/app/tracker/prepActions";
 import { factoryDayISO } from "@/lib/domain/dates";
-import { ACCESS_TEXT } from "@/lib/server/access";
+import { ACCESS_TEXT, forbiddenText } from "@/lib/server/access";
 
 const TODAY = factoryDayISO(new Date());
 const row = (over: Record<string, unknown> = {}) => ({ id: 7, state: "drawing", date: new Date(`${TODAY}T00:00:00Z`), note: null, by: "Sara", createdAt: new Date(), ...over });
@@ -46,16 +46,16 @@ beforeEach(() => {
 describe("setBomPrepAction", () => {
   it("asks the line's own key (the matrix's prep.mark)", async () => {
     expect((await setBomPrepAction({ line: "TR", bom: "b-1", state: "drawing", dateISO: TODAY })).ok).toBe(true);
-    expect(await setBomPrepAction({ line: "LV", bom: "b-1", state: "drawing", dateISO: TODAY })).toEqual({ ok: false, error: ACCESS_TEXT.forbidden });
+    expect(await setBomPrepAction({ line: "LV", bom: "b-1", state: "drawing", dateISO: TODAY })).toEqual({ ok: false, error: forbiddenText("prep.mark") });
     h.me.mockResolvedValue({ id: 1, name: "Sara", perms: ["lv.prep"] });
     expect((await setBomPrepAction({ line: "LV", bom: "b-1", state: "drawing", dateISO: TODAY })).ok).toBe(true);
   });
 
   it("refuses whoever lacks the key or the line's sheet, and writes nothing", async () => {
     h.me.mockResolvedValue({ id: 1, name: "Sara", perms: [] });
-    expect(await setBomPrepAction({ line: "TR", bom: "B-1", state: "drawing", dateISO: TODAY })).toEqual({ ok: false, error: ACCESS_TEXT.forbidden });
+    expect(await setBomPrepAction({ line: "TR", bom: "B-1", state: "drawing", dateISO: TODAY })).toEqual({ ok: false, error: forbiddenText("prep.mark") });
     h.me.mockResolvedValue({ id: 1, name: "Sara", perms: ["tracker.prep"], hidden: ["tracker"] });
-    expect(await setBomPrepAction({ line: "TR", bom: "B-1", state: "drawing", dateISO: TODAY })).toEqual({ ok: false, error: ACCESS_TEXT.forbidden });
+    expect(await setBomPrepAction({ line: "TR", bom: "B-1", state: "drawing", dateISO: TODAY })).toEqual({ ok: false, error: forbiddenText("prep.mark") });
     expect(h.tx.bomPrepEvent.create).not.toHaveBeenCalled();
   });
 
@@ -104,7 +104,7 @@ describe("bomPrepHistoryAction", () => {
 
   it("reads a line's marks only for whom sees that line's Plan Tracker (audit PERM-2)", async () => {
     h.me.mockResolvedValue({ id: 1, name: "Sara", perms: [], hidden: ["tracker.lv"] });
-    expect(await bomPrepHistoryAction("LV", "B-1")).toEqual({ ok: false, error: ACCESS_TEXT.forbidden });
+    expect(await bomPrepHistoryAction("LV", "B-1")).toEqual({ ok: false, error: forbiddenText("tracker.read") });
     expect(h.prisma.bomPrepEvent.findMany).not.toHaveBeenCalled();
     h.prisma.bomPrepEvent.findMany.mockResolvedValue([]);
     expect(await bomPrepHistoryAction("TR", "B-1")).toMatchObject({ ok: true });

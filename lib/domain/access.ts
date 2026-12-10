@@ -45,7 +45,7 @@ export const ACTIONS = {
   "material.read": { label: "Read an order's material (the 🧱, the Material tab)", ...MATERIAL },
   "material.enter": { label: "Enter the material one unit takes (the 🧱)", ...MATERIAL, key: MATERIAL_ACTUAL_PERM },
   "material.remove": { label: "Remove a material entry", ...MATERIAL, key: MATERIAL_REMOVE_PERM },
-  "material.history": { label: "Read the old nesting sheet's history (the assistant)", ...MATERIAL, key: MATERIAL_HISTORY_PERM },
+  "material.history": { label: "Read the old nesting sheet's history (the assistant)", screen: "/material", key: MATERIAL_HISTORY_PERM, lines: TR_ONLY },
   // ---- the Dashboard ----
   "report.read": { label: "Read the production report (the Dashboard's figures)", screen: "/dashboard" },
 } as const satisfies Record<string, ActionDef>;
