@@ -254,6 +254,17 @@ export function mbBoxState(required: number, parts: readonly MbPartState[], deli
   return state;
 }
 
+/** The box at the AVERAGE of its parts, at every stage (Beda 10-12, D221: the Plan Tracker's box row and stage cards):
+ *  each part in whole boxes, every part the same weight, rounded to a whole box. A box made part by part reads
+ *  further on than its slowest part (mbBoxState), which still rules Done, the stage filters and the outline. */
+export function mbBoxAverage(required: number, parts: readonly MbPartState[], delivered: number): LvState {
+  const avg = (list: readonly MbPartState[], f: (s: LvState) => number) => (list.length ? Math.round(list.reduce((t, p) => t + boxesOf(p.part, f(p.state)), 0) / list.length) : 0);
+  const state: LvState = { required, punch: avg(parts, (s) => s.punch), bend: avg(parts, (s) => s.bend), paint: avg(parts, (s) => s.paint), delivered };
+  const welded = parts.filter((p) => p.state.weld !== undefined);
+  if (welded.length) state.weld = avg(welded, (s) => s.weld!);
+  return state;
+}
+
 /** How many more a WHOLE-BOX record can take at a stage, and how many it can
  *  take back: every part moves together — each by what one box takes of it —
  *  so the tightest part rules, a pressed part by its punch going up and its

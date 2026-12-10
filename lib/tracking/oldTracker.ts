@@ -8,7 +8,7 @@ import { TYPED_NOTE } from "./intake";
 import { ITEMS, type Item } from "@/lib/domain/constants";
 import type { HoldView } from "@/lib/domain/hold";
 import type { LvState } from "@/lib/domain/lv";
-import { mbBoxState, mbKindOfProduct, partPerBox, MB_PART_ITEM, type MbKind, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
+import { mbBoxAverage, mbBoxState, mbKindOfProduct, partPerBox, MB_PART_ITEM, type MbKind, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import type { RosterDept } from "@/lib/domain/shifts";
@@ -149,11 +149,12 @@ export function lvTrackerRows(inp: TrackInputs, out: TrackOutput): LvTrackerRow[
         return { part, item: MB_PART_ITEM[part], state };
       });
       const state = mbBoxState(required, partStates, 0);
+      const avg = partStates.length > 1 ? mbBoxAverage(required, partStates, 0) : undefined;
       const complete = n(sum[1]);
       return {
         mo: str(r[P.mo]), bom: str(r[6]) || str(r[P.fg]), soi: orNull(r[P.soi]), urgent: false, customer: null, product,
         family: line === "MB" ? "MB" : "", fgCode: orNull(r[P.fg]), secItem: orNull(r[7]), colorRal: null, ospEncloser: 0,
-        remarks: null, materialsRemarks: null, state, mbKind: kind, mbKindSet: null, parts: kind ? partStates : null, complete,
+        remarks: null, materialsRemarks: null, state, ...(avg ? { avg } : {}), mbKind: kind, mbKindSet: null, parts: kind ? partStates : null, complete,
         remaining: typeof sum[2] === "number" ? sum[2] : Math.max(0, required - complete),
         achievement: typeof sum[3] === "number" ? sum[3] : required > 0 ? complete / required : null,
         status: required > 0 && complete >= required ? "closed" : "open", hold: NO_HOLD, priority: false,

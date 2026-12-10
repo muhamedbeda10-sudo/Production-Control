@@ -46,7 +46,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const day = rep.rd !== null ? isoOf(rep.rd) : "";
   const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayLabel(d) }));
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayLabel(rep.rd) });
-  const qs = `?${new URLSearchParams({ day, shift: rep.shift.id })}`;
   // a line's Plan Tracker on exactly the figure's rows: its plan, the picked month, open orders or all of them
   // (the address names every filter, so none saved from an earlier visit narrows it — useFiltersFromAddress)
   const tracker = (key: DashLine, status: "" | "all" | "closed" = "") => `/tracker?${new URLSearchParams({
@@ -77,7 +76,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 <Tile href={all} label="Planned" value={l.none ? "—" : fmt(l.planned)} sub={`${l.mos} MOs · ${l.open} open`} />
                 <Tile href={tracker(l.key, "closed")} label="Done" value={l.none ? "—" : fmt(l.done)} sub="all components finished" tone="ok" />
                 <Tile href={open} label="Remaining" value={l.none ? "—" : fmt(l.remaining)} sub="planned − done" />
-                <Tile href={all} label="Achievement" value={pct(l.achievement)} sub="average progress of all components" meter={l.achievement} color={LINE_COLOR[l.key]} />
+                <Tile href={all} label="Achievement" value={pct(l.achievement)} sub="average progress of all components, every stage counted" meter={l.achievement} color={LINE_COLOR[l.key]} />
                 <Tile href={l.delayed ? `#delayed-${l.key}` : undefined} label="Delayed MOs" value={l.none ? "—" : fmt(l.delayed)} sub={`${l.inProgress} not late · ${l.finished} finished`} tone={l.delayed ? "bad" : undefined} />
               </div>
             );
@@ -87,12 +86,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <Section title="The report day" sub={`${dayName} · ${rep.shift.label}`}>
         <div className="grid gap-2 grid-cols-2 sm:grid-cols-4 lg:grid-cols-7">
-          <Tile href={`/report/machines${qs}`} label="Machines / stations" value={fmt(v.day.machines)} sub={`${v.day.entries} log entries${v.day.issues ? ` · ${v.day.issues} with issues` : ""}`} />
+          <Tile href={`/shifts?${new URLSearchParams({ day, view: "downtime" })}`} label="Machines / stations" value={fmt(v.day.machines)} sub={`${v.day.entries} log entries${v.day.issues ? ` · ${v.day.issues} with issues` : ""}`} />
           {DAY_STEPS.map(([s, done]) => (
-            <Tile key={s} href={`/report/daily${qs}`} label={`Pieces ${done}`} value={fmt(v.day.pcs[s] ?? 0)}
+            <Tile key={s} label={`Pieces ${done}`} value={fmt(v.day.pcs[s] ?? 0)}
               sub={`Day ${fmt(v.day.pcsDay[s])} · Night ${fmt(v.day.pcsNight[s])}`} />
           ))}
-          <Tile href={`/report/mtr${qs}`} label="Supplied to Area 2" value={fmt(v.day.supplied)} sub={`${v.day.mtrLines} MTR lines`} />
+          <Tile href={tracker("TX", "all")} label="Supplied to Area 2" value={fmt(v.day.supplied)} sub={`${v.day.mtrLines} MTR lines`} />
           <Tile href={`/shifts?${new URLSearchParams({ day })}`} label="Workers present" value={fmt(v.day.present)} sub={`TR ${v.day.presentTR} · LV/MB ${v.day.presentLV} · absent ${v.day.absent}`} />
         </div>
       </Section>
@@ -126,7 +125,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             {v.lines.map((l) => {
               const f = l.target ? l.madeToday / l.target : null;
               return (
-                <Link prefetch={false} key={l.key} href={`/report/daily${qs}`} className="dash-row block">
+                <Link prefetch={false} key={l.key} href={tracker(l.key, "all")} className="dash-row block">
                   <div className="flex items-baseline gap-2 text-sm">
                     <span className="font-semibold" style={{ color: LINE_COLOR[l.key] }}>{l.name}</span>
                     <span className="ms-auto tabnum"><b>{fmt(l.madeToday)}</b> <span className="text-muted">of {fmt(l.target)} a day</span></span>
@@ -151,7 +150,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             { n: l.done, name: "Done", color: LINE_COLOR[l.key] }, { n: l.remaining, name: "Remaining", color: "var(--border-strong)" }] }))} />
         </Section>
         <Section title="Pieces per stage" sub={`${dayName} · Day vs Night`}>
-          <Bars rows={DAY_STEPS.map(([s]) => ({ label: s, href: `/report/machines${qs}`, parts: [
+          <Bars rows={DAY_STEPS.map(([s]) => ({ label: s, parts: [
             { n: v.day.pcsDay[s], name: "Day", color: "var(--viz-5)" }, { n: v.day.pcsNight[s], name: "Night", color: "var(--viz-4)" }] }))} />
         </Section>
       </div>
@@ -242,14 +241,14 @@ function Table({ head, caption, children }: { head: string[]; caption?: string; 
 }
 
 /** One stacked bar per row: its parts side by side in proportion, the figures in the legend line under it. */
-function Bars({ rows }: { rows: { label: string; href: string; parts: { n: number; name: string; color: string }[] }[] }) {
+function Bars({ rows }: { rows: { label: string; href?: string; parts: { n: number; name: string; color: string }[] }[] }) {
   const max = Math.max(1, ...rows.map((r) => r.parts.reduce((s, p) => s + p.n, 0)));
   return (
     <div className="space-y-3 rounded-lg border p-3">
       {rows.map((r) => {
         const total = r.parts.reduce((s, p) => s + p.n, 0);
         return (
-          <Link prefetch={false} key={r.label} href={r.href} className="dash-row block" title={`${r.label}: ${r.parts.map((p) => `${p.name} ${fmt(p.n)}`).join(" · ")}`}>
+          <Row key={r.label} href={r.href} title={`${r.label}: ${r.parts.map((p) => `${p.name} ${fmt(p.n)}`).join(" · ")}`}>
             <div className="flex items-baseline text-sm"><span className="font-semibold">{r.label}</span><span className="ms-auto tabnum text-muted">{fmt(total)}</span></div>
             <div className="mt-1 flex h-3 overflow-hidden rounded-sm bg-surface-2" style={{ width: `${(total / max) * 100}%`, minWidth: total ? "4px" : 0 }} aria-hidden>
               {r.parts.map((p) => p.n > 0 && <span key={p.name} style={{ flexGrow: p.n, background: p.color }} className="border-e-2 border-surface last:border-e-0" />)}
@@ -257,10 +256,15 @@ function Bars({ rows }: { rows: { label: string; href: string; parts: { n: numbe
             <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-muted">
               {r.parts.map((p) => <span key={p.name} className="inline-flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-sm" style={{ background: p.color }} />{p.name} <b className="text-foreground tabnum">{fmt(p.n)}</b></span>)}
             </div>
-          </Link>
+          </Row>
         );
       })}
     </div>
   );
+}
+
+/** A bar row: a link to the rows behind it where there is an old-app screen for them, else plain. */
+function Row({ href, title, children }: { href?: string; title: string; children: ReactNode }) {
+  return href ? <Link prefetch={false} href={href} className="dash-row block" title={title}>{children}</Link> : <div className="dash-row block" title={title}>{children}</div>;
 }
 
