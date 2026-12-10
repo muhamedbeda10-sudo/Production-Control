@@ -25,8 +25,6 @@ const eslintConfig = defineConfig([
     // bundles the Dockerfile builds (gitignored)
     "scripts/dist/**",
     "lib/server/ai/schemaText.generated.ts",
-    // the popups' text, copied as is from the sheet's Report.gs (D202; becomes typed code in H5 S7)
-    "lib/tracking/notes.js",
     // the planner (Python + its own Next.js screens) has its own tooling
     "planner/**",
   ]),

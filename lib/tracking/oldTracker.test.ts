@@ -18,8 +18,10 @@ describe("old Plan Tracker rows from the engine", () => {
     expect(r.items.CF).toMatchObject({ osp: 6, cut: 0, eligible: true }); // the core is bought in (OSP)
     expect(r.items.TC).toMatchObject({ cut: 6, weld: 6, paint: 6, delivered: 6, eligible: true });
     expect(r.items.MB.eligible).toBe(false); // '-' on the plan: not on this order
-    // Done on the tracker = Done on the plan, for every order
-    const doneOf = new Map(plan.map((x) => [String(x.mo), x.done]));
+    // Done on the tracker = Done on the plan, for every order ...
+    // ... and = the TX Plan tab's own Done column (fillPlanRows, what the Excel file writes), by the plan's row
+    const tab = out.plans.TX.sum ?? [], P = out.PLAN.TX;
+    const doneOf = new Map(inp.plans.TX.slice(3, P.lastData).map((row, i) => [String(row[P.mo]), tab[i]?.[1]]));
     for (const x of rows) expect(x.complete).toBe(doneOf.get(x.mo));
   });
 

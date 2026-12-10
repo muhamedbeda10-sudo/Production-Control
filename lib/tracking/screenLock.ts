@@ -4,9 +4,8 @@
 // week, Shifts' attendance, the expected-papers strip, the Delayed MOs' extra lists, the stage warnings of the day's own
 // papers, the moved MOs of the Log, the Dashboard of the day and of every plan month, the assistant's production
 // report and Trace's paper list; once per inputs set, the Shifts days strip. Two locks of the same inputs must be equal.
-import { createHash } from "node:crypto";
 import { ENG, LOG_COLS, logLines, weeklyPlanLines, type Cell, type LogLine, type TrackInputs } from "./engine";
-import { canonical } from "./numberLock";
+import { canonical, diffHashes, sha } from "./numberLock";
 import { attendanceDays, engineAttendance, logOf, lvTrackerRows, sheetOrderRows, trTrackerRows } from "./oldTracker";
 import { engineWeeklyTracker } from "./engineWeekly";
 import { delayedExtras, expectedPapers, stageWarnings } from "./paperChecks";
@@ -17,7 +16,6 @@ import { isoOf, SHIFTS } from "./days";
 import type { LogDraft } from "./intake";
 
 const WHOLE_DAY = SHIFTS[0].engine;
-const sha = (v: unknown): string => createHash("sha256").update(canonical(v)).digest("hex");
 const str = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c));
 
 /** The fingerprint of the screens for one inputs set: `screens["<day serial>|<screen>"]` = sha256 (hex). */
@@ -67,9 +65,5 @@ export function takeScreenLock(inp: TrackInputs): ScreenLock {
 
 /** The screens that differ between two locks of the same inputs, one line each. */
 export function diffScreenLocks(before: ScreenLock, after: ScreenLock): string[] {
-  const out: string[] = [];
-  if (canonical(before.days) !== canonical(after.days)) out.push("days: the recorded days differ");
-  for (const k of [...new Set([...Object.keys(before.screens), ...Object.keys(after.screens)])].sort())
-    if (before.screens[k] !== after.screens[k]) out.push(!(k in after.screens) ? `${k}: missing` : !(k in before.screens) ? `${k}: new` : k);
-  return out;
+  return [...(canonical(before.days) !== canonical(after.days) ? ["days: the recorded days differ"] : []), ...diffHashes(before.screens, after.screens)];
 }

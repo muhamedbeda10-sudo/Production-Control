@@ -318,7 +318,8 @@ export async function setMeterBoxKind(formData: FormData): Promise<Result> {
   }
 }
 
-/** A daily report's line on the LV line (app/tracker/sheetActions.ts):
+/** A daily report's line on the LV line (its upload, app/tracker/sheetActions.ts, is gone since H5 S7; no screen
+ *  calls this now, its tests keep the import guard's checks):
  *  pieces made of one part — or of the whole panel or box — at one step
  *  (the press included, on the parts pressed after their punch), on one MO,
  *  on the report's day. The chain is judged as the order's Floor page judges

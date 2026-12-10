@@ -11,9 +11,8 @@ import type { DeptDayData, DeptDayRow } from "@/lib/server/deptAttendance";
 // The Shifts tab's attendance: the day by department, the way the plant's
 // daily report keeps it — each department's total man-power, present,
 // absent and the people on overtime, with the man-hours they make and the
-// line's total. Typed here, or uploaded with the report on the Plan Tracker
-// (components/DailySheetImport.tsx) — the same figures either way
-// (lib/server/deptAttendance.ts). The man-power is not typed here: it is the
+// line's total. Typed here (lib/server/deptAttendance.ts; the daily report's
+// upload that also wrote them is gone, H5 S7). The man-power is not typed here: it is the
 // workers registered in the department (Workers), or the figure the day was
 // recorded with (dayManpower) — the server takes the same, never the page's.
 

@@ -32,7 +32,7 @@ describe("tracking inputs: stored as rows and back", () => {
   });
 });
 
-describe("tracking engine: the sheet's numbers of Tue 08-12-2026", () => {
+describe("tracking engine: the figures of Tue 08-12-2026 (the planning sheet showed the same on its last day)", () => {
   const out = ENG.computeAll(fixture());
 
   it("summary by line = the sheet's Daily Report (open, completed, in progress, delayed, qty, done)", () => {

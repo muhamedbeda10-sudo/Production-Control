@@ -78,9 +78,8 @@ export async function recordOutput(formData: FormData): Promise<RecordResult> {
     const qty = Number(formData.get("qty"));
     const planNo = Number(formData.get("planNo"));
     // a photo's rows, read by the AI and checked in the Plan Tracker's popup
-    // (app/tracker/photoActions.ts), and the daily report's lines, read off the
-    // uploaded Excel and checked the same way (app/tracker/sheetActions.ts),
-    // say so on the Daily log
+    // (app/tracker/photoActions.ts), and the daily report's lines (source
+    // "sheet"; its upload is gone, H5 S7), say so on the Daily log
     const fromPhoto = formData.get("source") === "photo";
     const fromSheet = formData.get("source") === "sheet";
     const source = fromPhoto ? "photo" : fromSheet ? "sheet" : "worklist";

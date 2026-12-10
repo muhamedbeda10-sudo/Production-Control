@@ -7,10 +7,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { ENG, type TrackInputs } from "./engine";
+import { ENG, type TrackInputs, type TrackOutput } from "./engine";
+import { ORDER_FIELDS } from "./engine/result";
 import { fromRows, type InputRow, type InputsMeta } from "./inputs";
+import { SHIFTS } from "./days";
 
-const LOCK_SHIFTS = ["Shift: Day + Night", "Shift: Day", "Shift: Night"] as const;
+const LOCK_SHIFTS = SHIFTS.map((s) => s.engine);
 
 /** The fingerprint of one inputs set: `runs["<day serial>|<shift>"][resultKey]` and `entry[name]` are sha256 (hex). */
 export interface NumberLock {
@@ -47,11 +49,29 @@ export function canonical(v: unknown): string {
   return `~${typeof v}`;
 }
 
-const sha = (v: unknown): string => createHash("sha256").update(canonical(v)).digest("hex");
+/** sha256 (hex) of a value's canonical text: the fingerprint every lock keeps. */
+export const sha = (v: unknown): string => createHash("sha256").update(canonical(v)).digest("hex");
 
-function hashResult(out: Record<string, unknown>): Record<string, string> {
+/** The differences between two fingerprint maps of the same inputs: changed keys, and '<key>: missing' / '<key>: new'. */
+export function diffHashes(before: Record<string, string>, after: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const k of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort())
+    if (before[k] !== after[k]) out.push(!(k in after) ? `${k}: missing` : !(k in before) ? `${k}: new` : k);
+  return out;
+}
+
+/** A run's figures as the lock compares them: the app's result keys, and the MO figures also as the frozen engine's
+ *  Orders grid (`orders`: result.orders in its field order), so `--reference` keeps comparing them with the oracle. */
+export function comparedOutput(out: TrackOutput | Record<string, unknown>): Record<string, unknown> {
+  const all: Record<string, unknown> = { ...out }, result = (out as Partial<TrackOutput>).result;
+  if (result && !("orders" in all)) all.orders = result.orders.map((o) => ORDER_FIELDS.map((f) => o[f]));
+  return all;
+}
+
+function hashResult(out: TrackOutput): Record<string, string> {
+  const all = comparedOutput(out);
   const h: Record<string, string> = {};
-  for (const k of Object.keys(out).sort()) h[k] = sha(out[k]);
+  for (const k of Object.keys(all).sort()) h[k] = sha(all[k]);
   return h;
 }
 
@@ -69,7 +89,7 @@ export function takeLock(inp: TrackInputs, eng: typeof ENG = ENG): NumberLock {
   const runs: NumberLock["runs"] = { [`as-given|${inp.rd}|${inp.shift}`]: hashResult(given) };
   for (const d of days)
     for (const shift of LOCK_SHIFTS) runs[`${d}|${shift}`] = hashResult(eng.computeAll({ ...inp, rd: d, shift }));
-  const labels = Object.keys((given as { dash?: { raw?: { byMon?: object } } }).dash?.raw?.byMon ?? {});
+  const labels = Object.keys(given.dash.raw.byMon);
   const entry = {
     logDays: sha(days),
     logDaysToday: sha(eng.logDays(inp, typeof inp.rd === "number" ? inp.rd : undefined, 30)),
@@ -86,8 +106,6 @@ export function takeLock(inp: TrackInputs, eng: typeof ENG = ENG): NumberLock {
 export const DROPPED_KEYS: readonly string[] = [
   // H5 S1: outputs of the sheet's own tabs (helper columns, lists, pick lists, report books) that no app code reads.
   "_calc", "fgt", "listsE", "lsx", "mof", "ms", "newCalc", "newKeys", "pick", "pr", "soi",
-  // H5 S3: the Orders grid; its figures are result.orders by name
-  "orders",
 ];
 
 /**

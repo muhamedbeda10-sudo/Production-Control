@@ -373,8 +373,8 @@ export async function reviewTxPlan(file: TxPlanFile): Promise<TxPlanReview | nul
   const { inp } = held;
   const diff = txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap);
   const after = applyTxPlanDiff(inp.plans.TX, inp.calc, diff);
-  const before = await runOf(held, { shift: WHOLE_DAY }).out;
-  const now = diff.added.length || diff.changed.some((c) => c.set.length) ? ENG.computeAll({ ...inp, plans: { ...inp.plans, TX: after.plan }, calc: after.calc, shift: WHOLE_DAY }) : before;
+  const rd = newestDay(held), before = await runOf(held, { ...rd, shift: WHOLE_DAY }).out;
+  const now = diff.added.length || diff.changed.some((c) => c.set.length) ? ENG.computeAll({ ...inp, plans: { ...inp.plans, TX: after.plan }, calc: after.calc, ...rd, shift: WHOLE_DAY }) : before;
   const [m0, q0] = monthTotals(inp.plans.TX, diff.month), [m1, q1] = monthTotals(after.plan, diff.month);
   return {
     at: held.at,
@@ -434,6 +434,10 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
 export async function trackingInputs(): Promise<TrackInputs | null> {
   return (await inputsInForce())?.inp ?? null;
 }
+
+/** The newest recorded day, the day every screen opens on (the stored report day stays at the sheet's last day: no
+ *  write moves it), as runOf / computeAll options; none when nothing is recorded. */
+const newestDay = (held: Held): { rd?: number } => (held.days[0] !== undefined ? { rd: held.days[0] } : {});
 
 function runOf(held: Held, opts: { rd?: number; shift?: string }): { out: Promise<TrackOutput>; inp: TrackInputs } {
   const inp: TrackInputs = { ...held.inp, ...(opts.rd !== undefined ? { rd: opts.rd } : {}), ...(opts.shift ? { shift: opts.shift } : {}) };
@@ -614,9 +618,9 @@ export async function logView(day: string | null): Promise<{ at: number; day: st
   const [rows, attRows, out] = await Promise.all([
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: LOG_ROW_SELECT }),
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
-    runOf(held, { shift: WHOLE_DAY }).out,
+    runOf(held, { ...newestDay(held), shift: WHOLE_DAY }).out,
   ]);
-  const all = logEntries(rows as unknown as LogSourceRow[], out.result?.logChecks);
+  const all = logEntries(rows as unknown as LogSourceRow[], out.result.logChecks);
   const allAtt = attEntries(attRows as unknown as LogSourceRow[]);
   const days = [...new Set([...all, ...allAtt].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
   const shown = day && days.includes(day) ? day : days[0] ?? "";
@@ -672,10 +676,10 @@ export async function reviewLogChange(change: LogChange): Promise<{ at: number; 
   const plan = await logChangePlan(change);
   if ("error" in plan) return plan;
   if (!plan.rows.length) return { at: held.at, rows: 0, moved: [] };
-  const before = await runOf(held, { shift: WHOLE_DAY }).out;
+  const rd = newestDay(held), before = await runOf(held, { ...rd, shift: WHOLE_DAY }).out;
   const log = [...held.inp.log], att = [...held.inp.att];
   for (const r of plan.rows) (r.tab === "log" ? log : att)[r.at] = r.after;
-  const after = ENG.computeAll({ ...held.inp, log, att, shift: WHOLE_DAY });
+  const after = ENG.computeAll({ ...held.inp, log, att, ...rd, shift: WHOLE_DAY });
   return { at: held.at, rows: plan.rows.length, moved: movedMos(before, after) };
 }
 

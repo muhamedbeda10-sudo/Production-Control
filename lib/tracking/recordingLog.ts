@@ -1,11 +1,8 @@
 // The recording log (H4, Beda 10-12 04:16 + 04:18): every production row that entered the app, with where it came from,
 // who recorded it, the MO the engine placed it on, and its fixes and voids. Pure: the rows in, the view out
 // (lib/server/tracking.ts reads the database; app/log shows it).
-import { LOG_COLS as LOG, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
+import { ATT_COLS as ATT_COL, LOG_COLS as LOG, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
 import { isoOf } from "./days";
-
-/** The Log's columns (LogDraft order: lib/tracking/intake.ts logCells). */
-/** The Attendance tab's columns that name a row. */
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor(c)) : text(c));
@@ -75,7 +72,7 @@ export interface LogSourceRow {
 export const MO_AT_START = /^[A-Z]{2}\d{2}\/MO\/\S+/;
 
 /** The Log tab's rows (in rowNo order, as the engine reads them: the n-th is checks[n]) as Log entries. */
-export function logEntries(rows: readonly LogSourceRow[], checks: readonly LogCheck[] | undefined): LogEntry[] {
+export function logEntries(rows: readonly LogSourceRow[], checks: readonly LogCheck[]): LogEntry[] {
   return [...rows].sort((a, b) => a.rowNo - b.rowNo).map((r, n) => {
     const c = r.cells, ck = checks?.[n];
     const qty = c[LOG.qty];
@@ -202,8 +199,6 @@ export function trackRowChanges(r: { subject: string | null; changed: readonly s
 
 // ---- attendance rows, as the Log's day summary shows them beside the production ----
 
-/** The Attendance tab's figures (lib/tracking/intake.ts attCells). */
-export const ATT_COL = { date: 0, shift: 1, dept: 2, present: 3, absent: 4, vacation: 5, rental: 6, overtime: 7, leadman: 8, note: 9 } as const;
 
 export interface AttEntry {
   id: number;

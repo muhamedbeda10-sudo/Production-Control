@@ -169,7 +169,7 @@ export function MasterTrackerTable({
   /** The departments this person records, when they may use the AI: the
    *  filter bar's "Read a photo" (components/PhotoOutputReader.tsx). Empty: no button. */
   photoDepts?: string[];
-  /** More of the filter bar's tools — the daily report's upload (components/DailySheetImport.tsx). */
+  /** More of the filter bar's tools (Read papers, the TX plan orders: app/tracker/page.tsx barToolsFor). */
   barTools?: React.ReactNode;
   /** The sheet's parts switched off for this account on Users & Permissions
    *  (lib/domain/tabs.ts — TRACKER_PARTS): the Close-out column, the Delivered

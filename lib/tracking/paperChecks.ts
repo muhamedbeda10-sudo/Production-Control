@@ -7,8 +7,8 @@ import type { LogDraft } from "./intake";
 
 const lc = (s: string) => s.trim().toLowerCase();
 
-/** Paper gaps by name (empty when the run has none, e.g. a one-shift run). */
-const papersOf = (out: TrackOutput) => out.result?.papers ?? { expected: [], below: [], supplied: [], belowRows: [] };
+/** Paper gaps by name (empty lists on a one-shift run). */
+const papersOf = (out: TrackOutput) => out.result.papers;
 
 /** Delayed MOs' two extra lists (whole-day runs only: a one-shift run has no Paper gaps result). */
 export function delayedExtras(out: TrackOutput): Grid {

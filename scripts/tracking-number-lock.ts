@@ -24,57 +24,32 @@ const usage = () => {
 if (!file || !(mode === "--reference" || ((mode === "--write" || mode === "--check") && lockFile)) || ((screens || excel) && mode === "--reference")) usage();
 const inp = readInputsFile(file);
 
-if (excel) {
-  const t0 = Date.now();
-  void takeExcelLock(inp, readFileSync("data/tracking/report-template.xlsx")).then((now) => {
-    console.log(`${now.days.length} report files, ${Object.keys(now.parts).length} parts in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-    if (mode === "--write") {
-      writeFileSync(lockFile, JSON.stringify(now, null, 1) + "\n");
-      console.log(`excel lock written: ${lockFile}`);
-    } else {
-      const diff = diffExcelLocks(JSON.parse(readFileSync(lockFile, "utf8")) as ExcelLock, now);
-      if (diff.length) {
-        console.error(`${diff.length} parts differ:\n${diff.slice(0, 50).join("\n")}`);
-        process.exit(1);
-      }
-      console.log("excel lock: identical");
-    }
-    process.exit(0);
-  });
-} else if (screens) {
-  const t0 = Date.now(), now = takeScreenLock(inp);
-  console.log(`${now.days.length} recorded days, ${Object.keys(now.screens).length} screens in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+/** One lock: how to take it (and how many things it fingerprinted), how two of them differ, its name in the output. */
+interface Lock<T> { label: string; take: () => Promise<T> | T; size: (l: T) => string; diff: (before: T, after: T) => string[] }
+const LOCKS = {
+  number: { label: "number lock", take: () => takeLock(inp), size: (l) => `${l.days.length} recorded days, ${Object.keys(l.runs).length} engine runs`, diff: diffLocks } satisfies Lock<NumberLock>,
+  screens: { label: "screen lock", take: () => takeScreenLock(inp), size: (l) => `${l.days.length} recorded days, ${Object.keys(l.screens).length} screens`, diff: diffScreenLocks } satisfies Lock<ScreenLock>,
+  excel: { label: "excel lock", take: () => takeExcelLock(inp, readFileSync("data/tracking/report-template.xlsx")), size: (l) => `${l.days.length} report files, ${Object.keys(l.parts).length} parts`, diff: diffExcelLocks } satisfies Lock<ExcelLock>,
+};
+
+async function run<T>(lock: Lock<T>): Promise<number> {
+  const t0 = Date.now(), now = await lock.take();
+  console.log(`${lock.size(now)} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   if (mode === "--write") {
     writeFileSync(lockFile, JSON.stringify(now, null, 1) + "\n");
-    console.log(`screen lock written: ${lockFile}`);
-  } else {
-    const diff = diffScreenLocks(JSON.parse(readFileSync(lockFile, "utf8")) as ScreenLock, now);
-    if (diff.length) {
-      console.error(`${diff.length} screens differ:\n${diff.slice(0, 50).join("\n")}`);
-      process.exit(1);
-    }
-    console.log("screen lock: identical");
+    console.log(`${lock.label} written: ${lockFile}`);
+    return 0;
   }
-  process.exit(0);
+  const reference = mode === "--reference";
+  const before = reference ? (takeLock(inp, REFERENCE) as T) : (JSON.parse(readFileSync(lockFile, "utf8")) as T);
+  if (lock === (LOCKS.number as unknown) && DROPPED_KEYS.length) console.log(`result keys dropped on purpose (not compared): ${DROPPED_KEYS.join(", ")}`);
+  const diff = lock.diff(before, now);
+  if (diff.length) {
+    console.error(`${lock.label}: ${diff.length} differences:\n${diff.slice(0, 50).join("\n")}`);
+    return 1;
+  }
+  console.log(`${lock.label}: identical${reference ? " to the frozen engine" : ""}`);
+  return 0;
 }
 
-if (!excel) {
-  const t = Date.now();
-  const lock = takeLock(inp);
-  const runs = Object.keys(lock.runs).length;
-  console.log(`${lock.days.length} recorded days, ${runs} engine runs in ${((Date.now() - t) / 1000).toFixed(1)} s (${Math.round((Date.now() - t) / runs)} ms a run)`);
-
-  if (mode === "--write") {
-    writeFileSync(lockFile, JSON.stringify(lock, null, 1) + "\n");
-    console.log(`lock written: ${lockFile}`);
-  } else {
-    const before: NumberLock = mode === "--reference" ? takeLock(inp, REFERENCE) : JSON.parse(readFileSync(lockFile, "utf8"));
-    const diff = diffLocks(before, lock);
-    if (DROPPED_KEYS.length) console.log(`result keys dropped on purpose (not compared): ${DROPPED_KEYS.join(", ")}`);
-    if (diff.length) {
-      console.error(`${diff.length} differences:\n${diff.slice(0, 50).join("\n")}`);
-      process.exit(1);
-    }
-    console.log(`number lock: identical${mode === "--reference" ? " to the frozen engine" : ""}`);
-  }
-}
+void run<unknown>((screens ? LOCKS.screens : excel ? LOCKS.excel : LOCKS.number) as Lock<unknown>).then((code) => process.exit(code));

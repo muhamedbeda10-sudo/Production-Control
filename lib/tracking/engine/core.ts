@@ -245,11 +245,11 @@ function computeAll(inp: TrackInputs) {
   fillPlanRows({ calcByKey, orders, planOut });
   const piecesOut = piecesTab();
   const { view: gapsOut, named: paperGaps } = gapsTab();
-  const { selfCheck } = checksReport({ LN3, calc, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins });
+  const { consistencyChecks } = checksReport({ LN3, calc, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins });
   const dlOut = delayedTab();
   const today: DashToday = { machines: raw.mach.length, entries: raw.logN, issues: raw.logIss, pcs: raw.pcs, pcsByShift: raw.pcsSh, weldSteps: raw.wSteps,
     supplied: raw.mtrQ, mtrLines: raw.mtrN, att: raw.att, target: Object.fromEntries(LN3.map(function (x, i) { return [dashLineOf(x[1]), raw.tgt[i]]; })) as Record<DashLine, number | ''> };
-  const check = selfCheck(dlOut);
+  const check = consistencyChecks(dlOut);
   const result = trackingResultOf({ attendance, check, paperGaps, dashboard: { day: dayScope.named, months: monthScopes, today }, inp, logIJ, orders, planOut, txStatus });
   return {
     gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,
