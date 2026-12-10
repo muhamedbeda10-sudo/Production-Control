@@ -3,7 +3,6 @@ import { getMoMaterial, knownMaterialList } from "@/lib/server/moMaterial";
 import { MO_MATERIAL_ITEMS, normCode, orderMaterialCheck } from "@/lib/domain/moMaterial";
 import { MATERIAL_LINE } from "@/lib/domain/lines";
 import { trackerHref } from "@/lib/domain/links";
-import { seesMaterial } from "@/lib/domain/tabs";
 import type { ReadTool } from "./types";
 
 // The 🧱 on the monthly Plan Tracker for the assistant: an order's monthly plan of a
@@ -42,7 +41,7 @@ export const getMoMaterialTool: ReadTool<Input> = {
     },
   },
   // the Material tab or the 🧱 on the Plan Tracker, as the 🧱's own actions (app/tracker/materialActions.ts)
-  sees: seesMaterial,
+  access: "material.read",
   cacheable: true,
   parse: (raw) => raw as unknown as Input,
   status: (i) => `Reading the material of ${i?.mos?.length === 1 ? i.mos[0] : `${i?.mos?.length ?? 0} MOs`}`,
@@ -88,7 +87,7 @@ export const findMaterialCodesTool: ReadTool<{ query: string }> = {
   title: "Finding a material's code",
   description:
     "The material codes the 🧱 suggests when one not on the BOM is typed in — every code a BOM or a figure set has carried, with its name — matched by code or name (\"stainless 5\", \"T-SSS\"; every word must match). Use it to tell the person which code to type for a substitute, so the code is one already on a BOM read or an entry (a code typed in by hand may be mistyped). Up to 30, best match first.",
-  sees: seesMaterial,
+  access: "material.read",
   cacheable: true,
   schema: { type: "object", additionalProperties: false, required: ["query"], properties: { query: { type: "string", minLength: 1, maxLength: 60, description: "Words of the code or the name." } } },
   async run(i) {

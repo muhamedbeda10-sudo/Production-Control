@@ -142,6 +142,9 @@ const LEGACY: Record<string, string[]> = {
   "tracker.cut": ["cut.edit"],
 };
 
+/** The right to record papers: Read papers on the Plan Tracker, and the Log's fix / void / put back. */
+export const RECORD_PERM = "report.record";
+
 /** The right to MATERIAL's History — the uploads, what each changed and the
  *  earlier sheets to download. */
 export const MATERIAL_HISTORY_PERM = "material.history";
