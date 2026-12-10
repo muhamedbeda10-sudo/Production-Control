@@ -92,4 +92,31 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     expect(await T.saveTypedAttendance([{ ...t, present: 23, was: null }], by)).toEqual({ stale: ["Welding USS/LV"] });
     expect(await T.saveTypedAttendance([{ ...t, present: 23, was: { present: 22, absent: null, overtime: null } }], by)).toEqual({ added: 0, changed: 1, cleared: 0 });
   });
+
+  it("typed attendance voids the paper's row it replaces: the Log shows it, and it can be put back (REC-2)", async () => {
+    const paperAtt: Cell[] = [46365, "Day", "Painting", 12, 0, "", "", 2, "", "read by AI from paint.jpg"];
+    const got = await T.recordPapers({ log: [], att: [{ cells: paperAtt, file: 0, anyway: false }], files: [{ sha256: sha("d"), name: "paint.jpg", size: 5, url: null }] }, by, "paint.jpg");
+    expect(got).toMatchObject({ ok: true, att: 1 });
+    const t = { date: "2026-12-09", shift: "Day" as const, dept: "Painting", present: 14, absent: 0, overtime: 2 };
+    expect(await T.saveTypedAttendance([{ ...t, was: { present: 12, absent: 0, overtime: 2 } }], by)).toEqual({ added: 0, changed: 1, cleared: 0 });
+    const rows = await db.trackRow.findMany({ where: { tab: "att", cells: { array_contains: ["Painting"] } }, orderBy: { rowNo: "asc" } });
+    expect(rows.map((r) => [(r.cells as Cell[])[3], r.voidedAt !== null, r.voidReason])).toEqual([[12, true, "replaced by typed on Shifts"], [14, false, null]]);
+    const audit = await db.auditLog.findFirstOrThrow({ where: { table: "TrackRow", rowId: String(rows[0].id), action: "update" } });
+    expect(audit.changed).toEqual(["voided"]);
+    // the Log lists the paper's row, struck through
+    const view = await T.logView("2026-12-09");
+    expect(view?.att.find((a) => a.id === rows[0].id)?.voided?.reason).toBe("replaced by typed on Shifts");
+    // put back: refused while the typed row is live, done once it is voided
+    expect(await T.reviewLogChange({ kind: "restore", ids: [rows[0].id] })).toEqual({ error: expect.stringMatching(/is recorded again since/) });
+    const v = await T.reviewLogChange({ kind: "void", ids: [rows[1].id], reason: "typed by mistake" });
+    expect(await T.saveLogChange({ kind: "void", ids: [rows[1].id], reason: "typed by mistake" }, (v as { at: number }).at, by, "typed by mistake")).toEqual({ rows: 1 });
+    const r = await T.reviewLogChange({ kind: "restore", ids: [rows[0].id] });
+    expect(await T.saveLogChange({ kind: "restore", ids: [rows[0].id] }, (r as { at: number }).at, by, "")).toEqual({ rows: 1 });
+    expect((await db.trackRow.findUniqueOrThrow({ where: { id: rows[0].id } })).voidedAt).toBeNull();
+    // a blank Present clears: the row is voided, not deleted
+    const n = await db.trackRow.count();
+    expect(await T.saveTypedAttendance([{ ...t, present: null, absent: null, overtime: null }], by)).toEqual({ added: 0, changed: 0, cleared: 1 });
+    expect(await db.trackRow.count()).toBe(n);
+    expect((await db.trackRow.findUniqueOrThrow({ where: { id: rows[0].id } })).voidReason).toBe("cleared on Shifts");
+  });
 });

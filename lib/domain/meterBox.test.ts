@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LV_ITEM } from "./lv";
-import { LV_ITEMS, MB_PARTS, MB_PART_ITEM, lvItemLabel, mbKindOfProduct, mbPartName, partPerBox, partPerBoxTag, partPerBoxWords } from "./meterBox";
+import { LV_ITEMS, MB_PARTS, MB_PART_ITEM, lvItemLabel, mbKindOfProduct, mbPartName, partPerBox, partPerBoxTag, partPerBoxWords, madeOfLabel } from "./meterBox";
 
 describe("which orders are made part by part", () => {
   it("reads Double and Single off the meter boxes' product, and leaves the rest one piece", () => {
@@ -42,8 +42,11 @@ describe("three hinge covers and two door glass holders a box", () => {
     expect(partPerBoxTag("HNG")).toBe("×3");
     expect(partPerBoxTag("GLS")).toBe("×2");
     expect(partPerBoxTag("DOOR")).toBeNull();
-    expect(partPerBoxWords("HNG", "D")).toBe("3 per box — counted in pieces");
-    expect(partPerBoxWords("BOX", "D")).toBeNull();
+    expect(partPerBoxWords("HNG")).toBe("3 per box — counted in pieces");
+    expect(partPerBoxWords("BOX")).toBeNull();
+    expect(madeOfLabel("D", "MB")).toBe("Double meter box");
+    expect(madeOfLabel(null, "MB")).toMatch(/neither DMB nor SMB/);
+    expect(madeOfLabel(null, "")).toBeNull();
   });
 
 });
