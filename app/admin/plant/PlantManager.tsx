@@ -6,7 +6,7 @@ import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
 import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
 import { IconTag } from "@/components/Badge";
-import { LINE_LABEL, PRODUCT_LINES } from "@/lib/domain/lines";
+import { SHOP_LABEL, SHOP_LINES } from "@/lib/domain/lines";
 import {
   PLANT_CENTERS, PLANT_CENTER_LABEL, PLANT_DEPTS, PLANT_DEPT_LABEL, isPlantDept, parsePlantLines, placeLabel, plantLinesLabel, type PlantDept,
 } from "@/lib/domain/plant";
@@ -49,10 +49,10 @@ function LineChecks({ value, disabled }: { value: string; disabled?: boolean }) 
   const on = new Set(parsePlantLines(value));
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-      {PRODUCT_LINES.map((l) => (
+      {SHOP_LINES.map((l) => (
         <label key={l} className="flex items-center gap-1.5 text-sm cursor-pointer">
           <input type="checkbox" name="lines" value={l} defaultChecked={on.has(l)} disabled={disabled} />
-          <span className="font-semibold">{LINE_LABEL[l]}</span>
+          <span className="font-semibold">{SHOP_LABEL[l]}</span>
         </label>
       ))}
     </div>
@@ -93,9 +93,9 @@ function SiteForm({ site, onClose }: { site: SiteDTO | null; onClose: () => void
         onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); if (site) fd.set("id", String(site.id)); save.run(saveSite, fd, "Saved.", onClose); }}
       >
         <div className="grid grid-cols-1 sm:grid-cols-[1fr_2fr_6rem] gap-3">
-          <Field label="Code"><input name="code" required defaultValue={site?.code ?? ""} placeholder="HALL-2" className={`${inputCls} ltr`} /></Field>
-          <Field label="Name"><input name="name" required defaultValue={site?.name ?? ""} placeholder="Hall 2" className={inputCls} /></Field>
-          <Field label="Order"><input name="sortOrder" inputMode="numeric" defaultValue={site?.sortOrder ?? 0} className={`${inputCls} ltr tabnum`} /></Field>
+          <Field label="Code"><input type="text" name="code" required defaultValue={site?.code ?? ""} placeholder="HALL-2" className={`${inputCls} ltr`} /></Field>
+          <Field label="Name"><input type="text" name="name" required defaultValue={site?.name ?? ""} placeholder="Hall 2" className={inputCls} /></Field>
+          <Field label="Order"><input type="text" name="sortOrder" inputMode="numeric" defaultValue={site?.sortOrder ?? 0} className={`${inputCls} ltr tabnum`} /></Field>
         </div>
         <div className="modal-actions">
           <Note msg={save.msg} />
@@ -134,9 +134,9 @@ function CenterForm({ center, sites, defaultSiteId, onClose }: { center: WorkCen
       >
         <ModalSection title="The work centre">
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_2fr_6rem] gap-3">
-            <Field label="Code"><input name="code" required defaultValue={center?.code ?? ""} placeholder="CUT-LASER" className={`${inputCls} ltr`} /></Field>
-            <Field label="Name"><input name="name" required defaultValue={center?.name ?? ""} placeholder="Laser cutting" className={inputCls} /></Field>
-            <Field label="Order"><input name="sortOrder" inputMode="numeric" defaultValue={center?.sortOrder ?? 0} className={`${inputCls} ltr tabnum`} /></Field>
+            <Field label="Code"><input type="text" name="code" required defaultValue={center?.code ?? ""} placeholder="CUT-LASER" className={`${inputCls} ltr`} /></Field>
+            <Field label="Name"><input type="text" name="name" required defaultValue={center?.name ?? ""} placeholder="Laser cutting" className={inputCls} /></Field>
+            <Field label="Order"><input type="text" name="sortOrder" inputMode="numeric" defaultValue={center?.sortOrder ?? 0} className={`${inputCls} ltr tabnum`} /></Field>
           </div>
         </ModalSection>
         <ModalSection title="Where and what" hint="Its machines take the department and the kind of work — the Shifts machine stops and Capacity count them by it.">
@@ -251,9 +251,9 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
       >
         <ModalSection title="The machine">
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_2fr_6rem] gap-3">
-            <Field label="Code" title="The plant's asset code"><input name="code" required defaultValue={machine?.code ?? ""} placeholder="B4-10" className={`${inputCls} ltr`} /></Field>
-            <Field label="Name"><input name="name" required defaultValue={machine?.name ?? ""} placeholder="Bodor 3K watt" className={inputCls} /></Field>
-            <Field label="Order"><input name="sortOrder" inputMode="numeric" defaultValue={machine?.sortOrder ?? 0} className={`${inputCls} ltr tabnum`} /></Field>
+            <Field label="Code" title="The plant's asset code"><input type="text" name="code" required defaultValue={machine?.code ?? ""} placeholder="B4-10" className={`${inputCls} ltr`} /></Field>
+            <Field label="Name"><input type="text" name="name" required defaultValue={machine?.name ?? ""} placeholder="Bodor 3K watt" className={inputCls} /></Field>
+            <Field label="Order"><input type="text" name="sortOrder" inputMode="numeric" defaultValue={machine?.sortOrder ?? 0} className={`${inputCls} ltr tabnum`} /></Field>
           </div>
           <div className="mt-3">
             <Field label="Work centre">
@@ -270,12 +270,12 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
         </ModalSection>
         <ModalSection title="What a plan puts on it" hint="The plan code is the cutting-plan library's id for the machine (BOD1, PUN4, HEG). Thickness blank = not limited.">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Field label="Plan code"><input name="planCode" defaultValue={machine?.planCode ?? ""} placeholder="BOD1" className={`${inputCls} ltr`} /></Field>
-            <Field label="Thinnest (mm)"><input name="thkMinMm" inputMode="decimal" defaultValue={machine?.thkMinMm ?? ""} placeholder="1" className={`${inputCls} ltr tabnum`} /></Field>
-            <Field label="Thickest (mm)"><input name="thkMaxMm" inputMode="decimal" defaultValue={machine?.thkMaxMm ?? ""} placeholder="16" className={`${inputCls} ltr tabnum`} /></Field>
+            <Field label="Plan code"><input type="text" name="planCode" defaultValue={machine?.planCode ?? ""} placeholder="BOD1" className={`${inputCls} ltr`} /></Field>
+            <Field label="Thinnest (mm)"><input type="text" name="thkMinMm" inputMode="decimal" defaultValue={machine?.thkMinMm ?? ""} placeholder="1" className={`${inputCls} ltr tabnum`} /></Field>
+            <Field label="Thickest (mm)"><input type="text" name="thkMaxMm" inputMode="decimal" defaultValue={machine?.thkMaxMm ?? ""} placeholder="16" className={`${inputCls} ltr tabnum`} /></Field>
           </div>
           <div className="mt-3"><LineChecks value={machine?.productLines ?? "TR,LV"} disabled={save.pending} /></div>
-          <div className="mt-3"><Field label="Note (optional)"><input name="note" defaultValue={machine?.note ?? ""} className={inputCls} /></Field></div>
+          <div className="mt-3"><Field label="Note (optional)"><input type="text" name="note" defaultValue={machine?.note ?? ""} className={inputCls} /></Field></div>
         </ModalSection>
         <div className="modal-actions">
           <Note msg={save.msg} />
@@ -302,7 +302,7 @@ function MachineRow({ m, onOpen }: { m: MachineDTO; onOpen: () => void }) {
           {m.planCode && <span className="pill pill-info ltr">{m.planCode}</span>}
         </span>
         <span className="block text-xs text-muted ltr tabnum">
-          {[m.code, thkText(m), parsePlantLines(m.productLines).length === 1 ? LINE_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
+          {[m.code, thkText(m), parsePlantLines(m.productLines).length === 1 ? SHOP_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
         </span>
         <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted">
           <Users size={12} aria-hidden /> {m.crew.length === 0 ? "No crew" : `${m.crew.length} worker${m.crew.length === 1 ? "" : "s"}${main ? ` · ${main} main` : ""}`}

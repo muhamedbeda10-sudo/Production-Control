@@ -4,7 +4,7 @@
 **Three levels, one home each** (Beda, 3 Dec 2026, spec #103; the model is `lib/domain/appNav.ts`, tested — the sidebar, the top bar, the phone's bar and drawer and the search all draw it):
 - a **section** is an entry of the sidebar and a tab of the phone's bar: Dashboard · Planning · Tracking · Material · Shifts, and **Administration** for whoever has tools;
 - a **page** is named at the start of the top bar (`components/TopPlace.tsx`); pressing the name lists the section's pages: Dashboard, Planning [Orders · Plans · Machine plan · Capacity], Tracking [Plan Tracker · Closing · Trace · Log], Material, Shifts, Administration [Plant · Planning library · Users · Change history];
-- a **view** is a screen of one page, on the switch after the name: Closing [Waiting · Closed], Shifts [Attendance · Machine stops], Plant [Machines · Workers], Planning library [Library · Database], Users [Accounts · AI assistant] (a picker when there are more than three views).
+- a **view** is a screen of one page, on the switch after the name: Closing [Waiting · Closed], Shifts [Attendance · Machine stops], Plant [Machines · Workers], Planning library [Library · Database], Users [Accounts · AI assistant · Feature flags] (a picker when there are more than three views).
 A page left with one view an account may open is that view under its own name, and one left with none is not listed.
 A new screen joins a page as a view or a control; a new menu entry needs the owner.
 The sidebar holds the sections alone — no lists under them: an entry opens its section's main page (the Dashboard; Plans; the Plan Tracker), the lit one wears a green bar at the sidebar's edge.

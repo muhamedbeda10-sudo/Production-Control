@@ -347,10 +347,9 @@ model Settings {
   capacityPerItem Int @default(27)
   dailyTarget     Int @default(27)
 
-  // Master switch for planning work onto MACHINES: the machine board and the
-  // Machine column on the worklists, the machine sheets, and the Floor view.
-  // OFF until the plant plans by machine — the assignments already made stay
-  // saved and come back when it is turned on.
+  // Read by nothing (the machine board, the worklists and the Floor view are gone). Kept until the deploy that
+  // stops reading it is live, then dropped in its own migration (expand/contract, #312): a running or rolled-back
+  // image still selects it.
   machinePlanning Boolean @default(false)
 
   // The plant's two shifts and the overtime the "+OT" button adds, in hours.
@@ -675,7 +674,7 @@ model Worker {
 /// kept (data null). Never cleared.
 model MaterialImport {
   id        Int      @id @default(autoincrement())
-  line      String // TR | LV — the line on screen when it was uploaded
+  line      String // TR | LV | MB — the line on screen when it was uploaded
   fileName  String
   type      String   @default("")
   size      Int      @default(0)
@@ -1157,6 +1156,7 @@ model AiFeedback {
 
   @@unique([conversationId, turn])
   @@index([status, createdAt])
+  @@index([userId])
 }
 
 // What the assistant sends a person: a report, a message someone sent them
@@ -1189,6 +1189,7 @@ model AiInboxItem {
   @@index([userId, createdAt])
   @@index([userId, readAt])
   @@index([fileIds], type: Gin)
+  @@index([fromUserId])
 }
 
 // One device (a browser, an installed app) a person turned notifications on
@@ -1314,6 +1315,9 @@ model CloseoutEntry {
   // counts what the ERP closed. Null on every other row.
   orderMo     String?
   orderItem   String?
+  // The plan month of that order (lib/tracking/closingFeed.ts closingKey, #275): a row added from the Plan Tracker
+  // keeps it, so the same MO planned in two months is two closings. Null on rows from before it was kept.
+  orderMonth  String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -1347,6 +1351,22 @@ model ClosedBaselineRun {
   takenAt DateTime @default(now())
 }
 
+// Closing's cutover (#275, lib/tracking/closingFeed.ts): what the Plan Tracker showed finished when the app became the
+// system (CLOSING_FROM), per order's component and plan month, frozen the first time Closing asks — from the papers
+// recorded before the cutover only — so a paper or an MTR line dated before it but recorded after waits to be closed.
+model ClosingCutover {
+  mo    String
+  item  String
+  month String @default("")
+  qty   Float
+
+  @@id([mo, item, month])
+}
+model ClosingCutoverRun {
+  id      Int      @id @default(1)
+  takenAt DateTime @default(now())
+}
+
 /// The notes on one close-out row, oldest first — what Close-out answered, what
 /// was done about it. The clerk enters the row; the planner adds the notes
 /// and moves the status, and can delete a note that no longer applies.
@@ -1372,7 +1392,7 @@ model CloseoutNote {
 /// before it are its history.
 model BomPrepEvent {
   id        Int      @id @default(autoincrement())
-  line      String   @default("TR") // TR | LV
+  line      String   @default("TR") // TR | LV | MB
   bom       String // trimmed, upper-cased (bomPrepKey)
   state     String // none | drawing | nesting (nesting = drawing & nesting)
   date      DateTime // the day it was ready, as given (day only, UTC midnight)
@@ -1396,7 +1416,7 @@ model ImportFile {
   sha256    String // of the file's own bytes, lower-case hex
   fileName  String   @default("")
   size      Int      @default(0) // bytes
-  line      String? // TR | LV — the line it was saved on; null: both (the daily report)
+  line      String? // TR | LV | MB — the line it was saved on; null: both (the daily report)
   about     String? // what it was saved as: the report's day, the plan and its month or number
   lines     Int      @default(0) // the lines saved from it (a plan: its orders)
   // saved although the same file was already in: its lines added on top of
@@ -1448,6 +1468,7 @@ model CutPlan {
   dailyLogRows  HandoverEntry[]
 
   @@index([active, firstDay])
+  @@index([replacedById])
 }
 
 // One line of a machine's day: the pieces of one part of an order's item,
@@ -1495,7 +1516,7 @@ model CutPlanLine {
 // painting), an LV panel (USS) or meter box (SMB, DMB), a feeder pillar (FP).
 model CapItem {
   id           Int       @id @default(autoincrement())
-  line         String // TR | LV
+  line         String // TR | LV | MB
   code         String // CF | TC | TN | CB | SET | USS | SMB | DMB | FP
   name         String
   active       Boolean   @default(true)
@@ -1592,7 +1613,7 @@ model PartRecord {
   shift         String? // S9 day | S11 night, as the supervisor picked it (spec #130); null on older records
   at            DateTime           @default(now())
   stage         String // Cut | Press | Bend | Weld | ShotBlast | Paint (spec #124 decision 8; phase 1 writes Cut)
-  line          String             @default("TR") // TR | LV
+  line          String             @default("TR") // TR | LV | MB
   machineId     Int?
   machine       Machine?           @relation(fields: [machineId], references: [id], onDelete: SetNull)
   model         String // the BOM
@@ -1701,4 +1722,18 @@ model MtrSyncRun {
   details            Json? // { added: [key], changed: [{ rowNo, key, cols }], gone: [{ rowNo, key, cells }], revived: [{ rowNo, key, was, cols }], held: [{ row, key, why }], ahead: [{ row, key, date, why }] (taken now, dated after today, within today + 7), corrected / skipped: [{ row, mtr, text, used, why }] }, 50 of each at most
 
   @@index([at])
+}
+
+// A feature flag (ADR 0031, lib/domain/flags.ts): a part of the app turned on for the owner, for chosen accounts
+// or for everyone without a deploy, and the lasting switches the server's environment used to hold (aiImports).
+// Only registered keys are shown and read; no row = off. Audited (Change history). Private to the assistant.
+model FeatureFlag {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  state     String   @default("off") // off | owner | users | all
+  // the accounts it is on for when state = users (the owner always is)
+  userIds   Int[]    @default([])
+  note      String   @default("")
+  updatedBy String?
+  updatedAt DateTime @updatedAt
 }

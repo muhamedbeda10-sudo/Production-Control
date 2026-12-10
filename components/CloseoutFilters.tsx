@@ -5,6 +5,7 @@ import { FilterX } from "lucide-react";
 import { FilterSelect, SearchBox } from "@/components/FilterControls";
 import { ItemCard, ItemCards } from "@/components/ItemCards";
 import { EMPTY_CLOSEOUT_FILTERS, CLOSEOUT_STATUSES, isDoneStatus, type CloseoutEntryView, type CloseoutFilters, type CloseoutItemTotal } from "@/lib/domain/closeout";
+import { LINE_LABEL, PRODUCT_LINES } from "@/lib/domain/lines";
 
 // ---- filters: one row above the table ----
 // The page lists what still waits to be closed on the ERP, so it opens on
@@ -55,7 +56,7 @@ export function FilterFields({ entries, filters, onChange }: {
   return (
     <>
       <SearchBox value={filters.q} onChange={(v) => set({ q: v })} placeholder="Search SOI, BOM, MO, product, notes…" wide settle />
-      <FilterSelect label="Line" title="Product line" value={filters.line} allLabel="both" onChange={(v) => set({ line: v })} options={[{ value: "TR", label: "Transformers" }, { value: "LV", label: "LV Panels" }]} />
+      <FilterSelect label="Line" title="Product line" value={filters.line} allLabel="all" onChange={(v) => set({ line: v })} options={PRODUCT_LINES.map((l) => ({ value: l, label: LINE_LABEL[l] }))} />
       <FilterSelect label="Status" value={filters.status} onChange={(v) => set({ status: v })} options={statuses.map((st) => ({ value: st, label: st }))} />
       {filtersChanged(filters) && <ResetFilters onChange={onChange} />}
     </>

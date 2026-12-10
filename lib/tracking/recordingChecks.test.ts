@@ -133,11 +133,36 @@ describe("LOG-9: an impossible calendar day is refused, never moved to another d
     expect(serialOf("2026-12-09")).toBe(46365);
     expect(serialOf("2028-02-29")).not.toBeNull();
     const got = cleanRead({ production: [{ date: "2026-11-31", shift: "Day", stage: "Cutting", machine: "Punch 2", part: "ENCLOSURE", qty: 1 }] }, v, 0, { dayISO: "2026-12-09", shift: "" });
-    expect(got.log[0].date).toBe("2026-12-09"); // the picked day, flagged by nothing: the paper's own day was no day
+    expect(got.log[0]).toMatchObject({ date: "", unreadDate: "2026-11-31" }); // REC-1: never the picked day in its place
     expect(logIssues(tx({ date: "2026-13-45" }), v, NOW).block).toEqual(["not a day on the calendar"]);
     expect(attIssues(att({ date: "2026-11-31" }), v, NOW).block).toEqual(["not a day on the calendar"]);
     expect(typedAttIssue({ date: "2026-02-30", shift: "Day", dept: "Welding TX", present: 3, absent: null, overtime: null }, v.depts, NOW)).toBe("no date");
     expect(logCells(tx({ date: "2026-11-31" }), "")[0]).toBe("");
+  });
+});
+
+describe("REC-1: a read date that is not a day blocks its row, never lands on the picked day", () => {
+  const read = (date: unknown) => cleanRead({ production: [{ date, shift: "Day", stage: "Cutting", machine: "Punch 2", part: "ENCLOSURE", qty: 1 }], attendance: [{ date, shift: "Day", dept: "Welding TX", present: 3 }] }, v, 0, { dayISO: "2026-12-09", shift: "", now: NOW });
+  it.each(["2026-11-31", "08-12-2026", "12/8/2026", "yesterday"])("%s: no date, the text kept, blocked on both tabs", (raw) => {
+    const got = read(raw);
+    expect(got.log[0]).toMatchObject({ date: "", unreadDate: raw });
+    expect(got.att[0]).toMatchObject({ date: "", unreadDate: raw });
+    expect(logIssues(got.log[0], v, NOW).block).toEqual([`date not readable: "${raw}", pick the day`]);
+    expect(attIssues(got.att[0], v, NOW).block).toEqual([`date not readable: "${raw}", pick the day`]);
+  });
+  it("a real day passes (padded when written short); no date at all takes the picked day", () => {
+    expect(read("2026-12-08").log[0]).toMatchObject({ date: "2026-12-08" });
+    expect(read("2026-12-8").log[0]).toMatchObject({ date: "2026-12-08" });
+    expect(read("2026-12-8").log[0].unreadDate).toBeUndefined();
+    expect(read("").log[0]).toMatchObject({ date: "2026-12-09" });
+    expect(read(undefined).att[0]).toMatchObject({ date: "2026-12-09" });
+    expect(logIssues(read("2026-12-8").log[0], v, NOW).block).toEqual([]);
+  });
+  it("Confirm keeps the unreadable text, so the server blocks it too; a picked day clears it", () => {
+    const r = logDraftOf({ ...read("08-12-2026").log[0] });
+    expect(r.unreadDate).toBe("08-12-2026");
+    expect(logIssues(r, v, NOW).block[0]).toMatch(/^date not readable/);
+    expect(logIssues({ ...r, date: "2026-12-08", unreadDate: undefined }, v, NOW).block).toEqual([]);
   });
 });
 

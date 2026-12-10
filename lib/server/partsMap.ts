@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { planner } from "@/lib/server/plannerApi";
-import { trackingInputs, warmTracking } from "@/lib/server/tracking";
+import { inputsChanged, trackingInputs, trackingWrite } from "@/lib/server/tracking";
 import { ENG, type Cell } from "@/lib/tracking/engine";
 import { COUNTED } from "@/lib/tracking/inputs";
 import { APP_ROW0 } from "@/lib/tracking/intake";
@@ -13,9 +13,6 @@ import { bomsWithoutMap, hasPartsMap, mappedModels, seedPartsMap, seedSignature,
 // and the report recomputed (TrackMeta.importedAt). The parts maps are the transformers' (TX): the LV panels' and the
 // meter boxes' papers number their parts by the line's form legend, whose generic map lines (USS, MB) are there.
 
-/** The tracking inputs' write lock: the same number as TRACK_LOCK in lib/server/tracking.ts (one writer at a time). */
-const TRACK_LOCK = 7381001;
-const WRITE_TX = { timeout: 60_000, maxWait: 30_000 };
 const LINE = "TX";
 /** What the history and the rows say they came from. */
 const FROM = "cutting library (Plan orders: Parts maps)";
@@ -94,22 +91,20 @@ export async function savePartsMap(bom: string, at: number, sig: string, by: { i
   if ("error" in s) return s;
   if (s.at !== at || s.review.sig !== sig) return { stale: true };
   const rows = JSON.parse(sig) as Cell[][], key = s.review.bom.toLowerCase();
-  const stale = await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
-    const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
-    if (meta?.importedAt.getTime() !== at) return true;
+  const stale = await trackingWrite(async (tx, { prev, now }) => {
+    if (prev !== at) return true;
     const have = await tx.trackRow.findMany({ where: { ...COUNTED, tab: "pmap", voidedAt: null }, select: { cells: true } });
     if (have.some((r) => String((r.cells as Cell[])[1] ?? "").trim().toLowerCase() === key)) return true;
     // every origin: a new row's rowNo comes after every stored one
     const last = await tx.trackRow.aggregate({ where: { tab: "pmap" }, _max: { rowNo: true } });
-    const from = Math.max(APP_ROW0, (last._max.rowNo ?? 0) + 1), now = new Date(Math.max(Date.now(), at + 1));
+    const from = Math.max(APP_ROW0, (last._max.rowNo ?? 0) + 1);
     const made = await tx.trackRow.createManyAndReturn({ data: rows.map((cells, i) => ({ tab: "pmap", rowNo: from + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: FROM })), select: { id: true, rowNo: true } });
     const idAt = new Map(made.map((m) => [m.rowNo, m.id]));
     await tx.auditLog.createMany({ data: rows.map((cells, i) => ({ table: "TrackRow", rowId: String(idAt.get(from + i)), action: "insert", actorId: by.id, actorName: by.name, subject: `Parts map ${s.review.bom}`, after: { cells, file: FROM } })) });
     await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: rows.length } } });
     return false;
-  }, WRITE_TX);
+  });
   if (stale) return { stale: true };
-  if (process.env.NEXT_RUNTIME) void warmTracking();
+  inputsChanged();
   return { lines: rows.length };
 }

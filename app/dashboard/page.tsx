@@ -5,7 +5,7 @@ import { guardTab } from "@/lib/server/auth";
 import { reportFor } from "@/lib/server/tracking";
 import { ENG } from "@/lib/tracking/engine";
 import { SHIFTS, isoOf } from "@/lib/tracking/days";
-import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, type DashLine } from "@/lib/tracking/dashboard";
+import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, delayedCount, type DashLine } from "@/lib/tracking/dashboard";
 import { lastMtrDay, monthName } from "@/lib/tracking/oldTracker";
 import { MtrNote } from "@/components/MtrNote";
 import { traceHref } from "@/lib/domain/links";
@@ -15,6 +15,7 @@ import { DashboardBar } from "@/components/dashboard/DashboardBar";
 import { DashFrame } from "@/components/dashboard/DashFrame";
 import { ReportExcelButton } from "@/components/report/ReportExcelButton";
 import { formatDate, formatDateTime, formatFigure } from "@/lib/domain/format";
+import type { ProductLine } from "@/lib/domain/lines";
 
 // The Dashboard (Beda 09-12 17:23): a page of its own. The sheet Dashboard's concept — plan status per line, the report
 // day, done per stage, output vs target, the MOs by status, component progress, the delayed MOs — in the app's look,
@@ -30,7 +31,7 @@ const LINE_COLOR: Record<DashLine, string> = { TX: "var(--viz-1)", LV: "var(--vi
 /** The line's name as text: an ink of its colour that reads ≥ 4.5:1 on the page in both themes (audit UI-18). */
 const LINE_INK: Record<DashLine, string> = { TX: "var(--brand-ink)", LV: "var(--info-fg)", MB: "var(--viz-4)" };
 /** The engine's line in the app's words: the transformers are TR. */
-const LINE_WORD: Record<DashLine, string> = { TX: "TR", LV: "LV", MB: "MB" };
+const LINE_OF_DASH: Record<DashLine, ProductLine> = { TX: "TR", LV: "LV", MB: "MB" };
 /** A serial day in the app's one date format ("Thu 10 Dec"), not the sheet's 10-12-2026 (audit UI-27). */
 const dayText = (serial: number) => formatDate(isoOf(serial));
 /** The engine's due day ("10-12-2026", maybe after a weekday) in the app's format; any other text as it is. */
@@ -61,6 +62,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const months = dashMonths(rep.out, ENG.monthsSort as (l: string[]) => string[]);
   const month = sp.month && months.includes(sp.month) ? sp.month : null;
   const v = dashView(rep.out, month);
+  const delayed = delayedCount(v); // the tiles' figure: the list below shows the oldest DASH_DEL of them (#274)
   const day = rep.rd !== null ? isoOf(rep.rd) : "";
   const days = rep.days.map((d) => ({ iso: isoOf(d), label: dayText(d) }));
   if (rep.rd !== null && !rep.days.includes(rep.rd)) days.unshift({ iso: day, label: dayText(rep.rd) });
@@ -68,7 +70,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // (the address names every filter, so none saved from an earlier visit narrows it — useFiltersFromAddress)
   // a stage's figure opens the sheet on that stage's columns (its Dept pick)
   const tracker = (key: DashLine, status: "" | "all" | "closed" = "", stage = "") => `/tracker?${new URLSearchParams({
-    line: key === "TX" ? "TR" : "LV", month: month ? monthName(month) ?? month : "", status, stage: stagePick(key, stage), ...(key === "TX" ? {} : { family: key === "MB" ? "MB" : "PNL" }),
+    line: LINE_OF_DASH[key], month: month ? monthName(month) ?? month : "", status, stage: stagePick(key, stage),
   })}`;
   // what was recorded on the report day, stage by stage: the Log page's day (its Day summary)
   const dayLog = `/log?${new URLSearchParams({ day })}`;
@@ -201,16 +203,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
       </Section>
 
-      <Section title={`Delayed MOs · ${v.delayed.length}`} sub={`${scope} · oldest due first · tap an MO for its trace`}>
+      <Section title={`Delayed MOs · ${fmt(delayed)}`} sub={`${scope} · ${delayed > v.delayed.length ? `the ${v.delayed.length} oldest listed` : "oldest due first"} · tap an MO for its trace`}>
         {v.delayed.length === 0 ? <div className="rounded-lg border p-4 text-center text-muted">No delayed MOs.</div> : (
           <Table head={["MO", "SOI", "Line", "Planned", "Done", "Left", "Due", "Days late", "Achieved", "Why late", "Still open"]}>
             {v.delayed.map((d, i) => {
               const first = !anchored.has(d.key) && !!anchored.add(d.key);
               return (
                 <tr key={`${d.mo}|${i}`} id={first ? `delayed-${d.key}` : undefined} className="border-t scroll-mt-24">
-                  <td className="p-2 whitespace-nowrap font-semibold"><Link prefetch={false} className="text-brand-ink hover:underline" href={traceHref({ mo: d.mo, line: d.key === "TX" ? "TR" : "LV" })}>{d.mo}</Link></td>
+                  <td className="p-2 whitespace-nowrap font-semibold"><Link prefetch={false} className="text-brand-ink hover:underline" href={traceHref({ mo: d.mo, line: LINE_OF_DASH[d.key] })}>{d.mo}</Link></td>
                   <td className="p-2 whitespace-nowrap">{d.soi}</td>
-                  <td className="p-2" title={d.line !== LINE_WORD[d.key] ? d.line : undefined}>{LINE_WORD[d.key]}</td>
+                  <td className="p-2" title={d.line !== LINE_OF_DASH[d.key] ? d.line : undefined}>{LINE_OF_DASH[d.key]}</td>
                   <td className="p-2 tabnum">{fmt(d.planned)}</td>
                   <td className="p-2 tabnum">{fmt(d.done)}</td>
                   <td className="p-2 tabnum font-semibold">{fmt(d.left)}</td>

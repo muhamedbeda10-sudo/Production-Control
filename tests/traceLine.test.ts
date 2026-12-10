@@ -29,7 +29,7 @@ it("opens the cited panel record even when the screen is on the transformers", a
   await TracePage({ searchParams: Promise.resolve({ mo: "LV-A", line: "LV" }) });
   expect(h.guard).toHaveBeenCalledWith("/trace");
   expect(h.withLine).toHaveBeenCalledWith("LV", expect.any(Function));
-  expect(h.lv).toHaveBeenCalledWith({ mo: "LV-A", bom: "" });
+  expect(h.lv).toHaveBeenCalledWith({ mo: "LV-A", bom: "" }, "LV");
   expect(h.tr).not.toHaveBeenCalled();
 });
 it("opens an order on its own line when the link names none", async () => {

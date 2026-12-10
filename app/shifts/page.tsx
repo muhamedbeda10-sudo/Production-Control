@@ -20,6 +20,8 @@ import { ROSTER_DEPT_LINE } from "@/lib/domain/shifts";
 import { attOfDay, engineShifts } from "@/lib/server/tracking";
 import { canTypeAtt } from "@/lib/server/attTyping";
 import { AttendanceTyping } from "@/components/AttendanceTyping";
+import { NoProductionTicks } from "@/components/NoProductionTicks";
+import { noProductionOf } from "@/lib/server/zeroPapers";
 import Link from "next/link";
 import { ATT_ROSTER } from "@/lib/tracking/oldTracker";
 import { SHIFT_START, dayBefore, factoryNow, shiftDay, shiftStarted, type FactoryNow, type ShiftName } from "@/lib/tracking/intake";
@@ -63,6 +65,11 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   // only departments the engine's list knows (the save refuses any other) and the user records
   const typable = engGroups.flatMap((g) => g.rows.map((r) => r.dept)).filter((d) => typed?.depts.includes(d) && canTypeAtt(me, d));
   const canType = typable.length > 0;
+  // "No production" per department of the shift typed (#269): the departments on screen that hand in a paper
+  const shown = new Set(engGroups.flatMap((g) => g.rows.map((r) => r.dept.trim().toLowerCase())));
+  const noProd = rec && canType && shiftStarted(day, rec, now)
+    ? await noProductionOf(day, rec).then((v) => v?.rows.filter((r) => shown.has(r.dept.toLowerCase())) ?? null).catch(() => null)
+    : null;
   const scopedDowntime = { ...downtime, rows: downtime.rows.filter((r) => depts.some((d) => d === r.dept)), machines: downtime.machines.filter((m) => depts.some((d) => d === m.dept)) };
   const editableDepts = ROSTER_DEPTS.filter((d) => hasPerm(me, shiftPermKey(d)));
   // the last 30 days at a glance: the departments of the engine's attendance list with people, in the line or
@@ -114,6 +121,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
                   ? <AttendanceTyping key={`${day}|${rec}`} at={typed.at} groups={engGroups} dayISO={day} shift={rec} hrs={shiftHours} editable={typable}
                       prefill={Object.fromEntries(engGroups.flatMap((g) => g.rows).flatMap((r) => { const f = typed.rows[`${rec.toLowerCase()}|${r.dept.trim().toLowerCase()}`]; return f ? [[r.dept, f]] : []; }))} />
                   : <EngineAttendance groups={engGroups} hrs={shiftHours} />}
+            {!engError && rec && noProd && <NoProductionTicks key={`${day}|${rec}`} dayISO={day} shift={rec} rows={noProd} editable={noProd.filter((r) => canTypeAtt(me, r.dept)).map((r) => r.dept)} />}
           </div>
         }
         downtime={<ShiftDowntime key={`${day}:${filter}`} data={scopedDowntime} editableDepts={editableDepts.filter((d) => depts.includes(d))} />}

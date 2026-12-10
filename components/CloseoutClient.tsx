@@ -13,7 +13,7 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, Fragment, type MouseEvent as ReactMouseEvent } from "react";
 import { CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, CLOSEOUT_OPEN_STATUS, CLOSEOUT_DONE_STATUS, CLOSEOUT_CANCELLED_STATUS, CANCEL_NEEDS_NOTE, cancelLocked, reasonNotes, isCancelledStatus, isDoneStatus, isOpenStatus, EMPTY_CLOSEOUT_FILTERS, parseStoredCloseoutFilters, filterCloseoutEntries, visibleCloseoutEntries, groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutItemTotals, closeoutScopeLabel, singleDayOf, type CloseoutEntryView, type CloseoutGroup, type CloseoutTone, type CloseoutFilters } from "@/lib/domain/closeout";
 import { LV_PRODUCTS } from "@/lib/domain/lv";
-import { resolveLine, type ProductLine } from "@/lib/domain/lines";
+import { PRODUCT_LINES, isProductLine, resolveLine, type ProductLine } from "@/lib/domain/lines";
 import { useActiveLine, useLineKey } from "@/components/LineContext";
 import { OrderLink, Soi } from "@/components/ui";
 import { Modal, ModalSection } from "@/components/Modal";
@@ -44,9 +44,11 @@ const F = "px-2 py-1.5 text-sm font-semibold";
 
 /** The Product column's vocabulary: the transformers' parts, or the panel
  *  types. Suggestions only — the field takes anything typed. */
-function productsOf(line: ProductLine): readonly string[] {
-  return line === "LV" ? LV_PRODUCTS : CLOSEOUT_PRODUCTS;
-}
+const PRODUCTS_OF: Record<ProductLine, readonly string[]> = {
+  TR: CLOSEOUT_PRODUCTS,
+  LV: LV_PRODUCTS,
+  MB: ["DMB", "SMB"], // the meter box models tracked (ADR 0027)
+};
 
 function RowFields({
   e,
@@ -73,20 +75,20 @@ function RowFields({
         </Field>
       )}
       <Field hint="SOI#" label="SOI#" className="w-28">
-        <input name="soi" list="closeout-sois" aria-label="SOI" defaultValue={e?.soi ?? ""} disabled={disabled} placeholder="SOI#" className={`${F} ltr w-full`} />
+        <input type="text" name="soi" list="closeout-sois" aria-label="SOI" defaultValue={e?.soi ?? ""} disabled={disabled} placeholder="SOI#" className={`${F} ltr w-full`} />
         <datalist id="closeout-sois">{knownSois.map((s) => <option key={s} value={s} />)}</datalist>
       </Field>
       <Field hint="Product" label="Product" className="w-32">
-        <input name="product" list="closeout-products" aria-label="Product" defaultValue={e?.product ?? ""} required disabled={disabled} placeholder="Product" className={`${F} w-full`} />
-        <datalist id="closeout-products">{productsOf(line).map((p) => <option key={p} value={p} />)}</datalist>
+        <input type="text" name="product" list="closeout-products" aria-label="Product" defaultValue={e?.product ?? ""} required disabled={disabled} placeholder="Product" className={`${F} w-full`} />
+        <datalist id="closeout-products">{PRODUCTS_OF[line].map((p) => <option key={p} value={p} />)}</datalist>
       </Field>
       {!shared && (
         <Field hint={e?.fgGuessed ? "Composed from the part and its BOM — check it; saving the row confirms it" : "The item's code from the sheet or the closing"} label="FG-CODE" className="w-48">
-          <input name="fgCode" aria-label="FG-CODE" defaultValue={e?.fgCode ?? ""} disabled={disabled} placeholder="FB-…" className={`${F} ltr w-full`} />
+          <input type="text" name="fgCode" aria-label="FG-CODE" defaultValue={e?.fgCode ?? ""} disabled={disabled} placeholder="FB-…" className={`${F} ltr w-full`} />
         </Field>
       )}
       <Field hint="ERP MO number (SF01/MO/…)" label="MO#" className="w-44">
-        <input name="closeoutMo" aria-label="MO#" defaultValue={e?.closeoutMo ?? ""} required={!born} disabled={disabled} placeholder="SF01/MO/…" className={`${F} ltr w-full`} />
+        <input type="text" name="closeoutMo" aria-label="MO#" defaultValue={e?.closeoutMo ?? ""} required={!born} disabled={disabled} placeholder="SF01/MO/…" className={`${F} ltr w-full`} />
       </Field>
       {!shared && (
         <Field hint="Quantity" label="QTY" className="w-20">
@@ -721,7 +723,7 @@ export function CloseoutClient({
   const itemTotals = useMemo(
     () => closeoutItemTotals(
       pick({ ...filters, product: "" }),
-      filters.line === "TR" || filters.line === "LV" ? productsOf(filters.line) : [...productsOf("TR"), ...productsOf("LV")],
+      isProductLine(filters.line) ? PRODUCTS_OF[filters.line] : PRODUCT_LINES.flatMap((l) => PRODUCTS_OF[l]),
       filters.product,
     ),
     [pick, filters]

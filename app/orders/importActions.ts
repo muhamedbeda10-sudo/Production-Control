@@ -42,7 +42,7 @@ export async function runPlanImportAction(formData: FormData): Promise<PlanImpor
     if (prior.length > 0 && formData.get("again") !== "on") {
       return { kind: "error", error: `This file was already imported (${priorWords(prior[0])}) — press Start over, pick it again and choose to import it again if it really must go in once more.` };
     }
-    const outcome = await runPlanImport(buffer, params, { preview });
+    const outcome = await runPlanImport(buffer, params, { preview, by: { id: user.id, name: user.name, fileName: file.name } });
     if (outcome.result.ok) {
       const lines = outcome.result.orderCount ?? 0;
       await noteImport({

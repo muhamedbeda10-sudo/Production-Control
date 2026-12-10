@@ -15,6 +15,17 @@ const eslintConfig = defineConfig([
       }],
     },
   },
+  // Every <input> names its type, so the control style (app/globals.css)
+  // and the phone keyboards always know what it is (UI2-1).
+  {
+    files: ["app/**/*.tsx", "components/**/*.tsx"],
+    rules: {
+      "no-restricted-syntax": ["error", {
+        selector: 'JSXOpeningElement[name.name="input"]:not(:has(JSXAttribute[name.name="type"])):not(:has(JSXSpreadAttribute))',
+        message: 'Give every <input> a type (type="text" for a plain field).',
+      }],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

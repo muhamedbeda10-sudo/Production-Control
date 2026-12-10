@@ -5,7 +5,7 @@ import { Cog, Pencil, Plus, Route, Trash2, TriangleAlert, Users } from "lucide-r
 import { Modal, ModalActions } from "@/components/Modal";
 import { Field, Note, SectionCard } from "@/components/primitives";
 import { useConfirm } from "@/components/DataTable";
-import { PRODUCT_LINES } from "@/lib/domain/lines";
+import { SHOP_LINES } from "@/lib/domain/lines";
 import { CAP_POOLS, CONFIDENCES, MEASURED_DAYS, poolLabel, type CapItemIn, type CapStepIn } from "@/lib/domain/capacity";
 import { deleteStep, saveItem, saveLabour, saveMachineCapacity, saveStep, type CapActionResult } from "./actions";
 import type { CapacityData } from "./CapacityScreen";
@@ -58,11 +58,11 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
                   <div className="font-semibold text-sm break-words">{m.name} <span className="text-xs text-muted">{m.code}{m.active ? "" : " · stopped"}</span></div>
                   <div className="text-xs text-muted">{m.center} · <b>{fmt(m.hoursPerDay)} h a day</b></div>
                 </div>
-                <Field label="Machines"><input name="units" className="w-14 px-2 py-1 text-sm" inputMode="numeric" defaultValue={m.units} disabled={!canManage} /></Field>
-                <Field label="Shifts"><input name="shiftsPerDay" className="w-12 px-2 py-1 text-sm" inputMode="numeric" defaultValue={m.shiftsPerDay} disabled={!canManage} /></Field>
-                <Field label="Hours"><input name="shiftHours" className="w-14 px-2 py-1 text-sm" inputMode="decimal" defaultValue={m.shiftHours} disabled={!canManage} /></Field>
-                <Field label="OT h"><input name="otHours" className="w-14 px-2 py-1 text-sm" inputMode="decimal" defaultValue={m.otHours} disabled={!canManage} /></Field>
-                <Field label="Avail %"><input name="availPct" className="w-14 px-2 py-1 text-sm" inputMode="decimal" defaultValue={m.availPct} disabled={!canManage} /></Field>
+                <Field label="Machines"><input type="text" name="units" className="w-14 px-2 py-1 text-sm" inputMode="numeric" defaultValue={m.units} disabled={!canManage} /></Field>
+                <Field label="Shifts"><input type="text" name="shiftsPerDay" className="w-12 px-2 py-1 text-sm" inputMode="numeric" defaultValue={m.shiftsPerDay} disabled={!canManage} /></Field>
+                <Field label="Hours"><input type="text" name="shiftHours" className="w-14 px-2 py-1 text-sm" inputMode="decimal" defaultValue={m.shiftHours} disabled={!canManage} /></Field>
+                <Field label="OT h"><input type="text" name="otHours" className="w-14 px-2 py-1 text-sm" inputMode="decimal" defaultValue={m.otHours} disabled={!canManage} /></Field>
+                <Field label="Avail %"><input type="text" name="availPct" className="w-14 px-2 py-1 text-sm" inputMode="decimal" defaultValue={m.availPct} disabled={!canManage} /></Field>
                 {canManage && <button type="submit" className="btn btn-sm btn-secondary" disabled={pending}>Save</button>}
               </form>
             </li>
@@ -82,7 +82,7 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
                     <b>{fmt(l.hours)} man-h a day</b> · {BASIS_LABEL[l.basis]} · attendance {fmt(l.measured)} · {l.headcount} workers
                   </div>
                 </div>
-                <Field label="Set man-h"><input name="mhPerDay" className="w-20 px-2 py-1 text-sm" inputMode="decimal" defaultValue={l.mhPerDay ?? ""} disabled={!canManage} placeholder="measured" /></Field>
+                <Field label="Set man-h"><input type="text" name="mhPerDay" className="w-20 px-2 py-1 text-sm" inputMode="decimal" defaultValue={l.mhPerDay ?? ""} disabled={!canManage} placeholder="measured" /></Field>
                 {canManage && <button type="submit" className="btn btn-sm btn-secondary" disabled={pending}>Save</button>}
               </form>
             </li>
@@ -99,12 +99,12 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
             <span className="text-sm font-semibold w-full">New item</span>
             <Field label="Line">
               <select name="line" className="px-2 py-1 text-sm" defaultValue="LV">
-                {PRODUCT_LINES.map((l) => <option key={l} value={l}>{lineName(l)}</option>)}
+                {SHOP_LINES.map((l) => <option key={l} value={l}>{lineName(l)}</option>)}
               </select>
             </Field>
-            <Field label="Code"><input name="code" className="w-24 px-2 py-1 text-sm" placeholder="BSS" /></Field>
-            <Field label="Name"><input name="name" className="w-48 max-w-full px-2 py-1 text-sm" /></Field>
-            <Field label="Target a day"><input name="targetPerDay" className="w-16 px-2 py-1 text-sm" inputMode="decimal" defaultValue="0" /></Field>
+            <Field label="Code"><input type="text" name="code" className="w-24 px-2 py-1 text-sm" placeholder="BSS" /></Field>
+            <Field label="Name"><input type="text" name="name" className="w-48 max-w-full px-2 py-1 text-sm" /></Field>
+            <Field label="Target a day"><input type="text" name="targetPerDay" className="w-16 px-2 py-1 text-sm" inputMode="decimal" defaultValue="0" /></Field>
             <button type="submit" className="btn btn-sm btn-secondary" disabled={pending}><Plus size={14} /> Add</button>
           </form>
         )}
@@ -140,8 +140,8 @@ function ItemBlock({ item, data, canManage, pending, onSubmit, onEdit, onDelete 
           <div className="font-extrabold text-sm">{item.code} <span className="font-semibold text-muted">{lineName(item.line)}</span></div>
           <div className="text-xs text-muted">{item.steps.length} step rows · {seqs.length} steps</div>
         </div>
-        <Field label="Name"><input name="name" className="w-48 max-w-full px-2 py-1 text-sm" defaultValue={item.name} disabled={!canManage} /></Field>
-        <Field label="Target a day"><input name="targetPerDay" className="w-16 px-2 py-1 text-sm" inputMode="decimal" defaultValue={item.targetPerDay} disabled={!canManage} /></Field>
+        <Field label="Name"><input type="text" name="name" className="w-48 max-w-full px-2 py-1 text-sm" defaultValue={item.name} disabled={!canManage} /></Field>
+        <Field label="Target a day"><input type="text" name="targetPerDay" className="w-16 px-2 py-1 text-sm" inputMode="decimal" defaultValue={item.targetPerDay} disabled={!canManage} /></Field>
         <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" name="active" value="true" defaultChecked={item.active} disabled={!canManage} /> In use</label>
         <input type="hidden" name="active" value="false" />
         {canManage && <button type="submit" className="btn btn-sm btn-secondary" disabled={pending}>Save</button>}
@@ -192,36 +192,36 @@ function StepModal({ item, step, data, pending, onClose, onSave }: {
       <form id="cap-step" className="grid grid-cols-2 sm:grid-cols-3 gap-3" onSubmit={(e) => { e.preventDefault(); onSave(new FormData(e.currentTarget)); }}>
         {s && <input type="hidden" name="id" value={s.id} />}
         <input type="hidden" name="itemId" value={item.id} />
-        <Field label="Step #" stack><input name="seq" className="px-2 py-1 text-sm" inputMode="numeric" defaultValue={s?.seq ?? (Math.max(0, ...item.steps.map((x) => x.seq)) + 1)} /></Field>
+        <Field label="Step #" stack><input type="text" name="seq" className="px-2 py-1 text-sm" inputMode="numeric" defaultValue={s?.seq ?? (Math.max(0, ...item.steps.map((x) => x.seq)) + 1)} /></Field>
         <Field label="Work centre" stack>
           <select name="workCenterId" className="px-2 py-1 text-sm" defaultValue={s?.workCenterId ?? ""}>
             <option value="">Hand work (no machine)</option>
             {data.centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
-        <Field label="Only machines" hint="Machine codes of the centre, comma between; blank = any" stack><input name="machineCodes" className="px-2 py-1 text-sm" defaultValue={s?.machineCodes ?? ""} placeholder="B4-10,B4-09" /></Field>
+        <Field label="Only machines" hint="Machine codes of the centre, comma between; blank = any" stack><input type="text" name="machineCodes" className="px-2 py-1 text-sm" defaultValue={s?.machineCodes ?? ""} placeholder="B4-10,B4-09" /></Field>
         <Field label="Labour" stack>
           <select name="labourPool" className="px-2 py-1 text-sm" defaultValue={s?.labourPool ?? "Cut"}>
             {CAP_POOLS.map((p) => <option key={p} value={p}>{poolLabel(p)}</option>)}
           </select>
         </Field>
-        <Field label="kVA" hint="The kVA this variant is timed at: an order takes the smallest at or above its own (the largest above them all) — blank for every kVA" stack><input name="kvaFrom" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.kvaFrom)} /></Field>
-        <Field label="FG" hint="This variant is for one FG only" stack><input name="fgCode" className="px-2 py-1 text-sm" defaultValue={s?.fgCode ?? ""} /></Field>
-        <Field label="Setup min / order" stack><input name="setupMin" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.setupMin ?? 10)} /></Field>
-        <Field label="Load min / unit" stack><input name="loadMin" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.loadMin)} /></Field>
-        <Field label="Run min / unit" stack><input name="runMin" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.runMin)} /></Field>
-        <Field label="Finish min / unit" stack><input name="finishMin" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.finishMin)} /></Field>
-        <Field label="Or units / machine-day" hint="Instead of the minutes: how many one machine makes in its day" stack><input name="ratePerDay" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.ratePerDay)} /></Field>
-        <Field label="Man-min / unit" hint="Blank = the time × the crew" stack><input name="manMin" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.manMin)} /></Field>
-        <Field label="Operators" stack><input name="operators" className="px-2 py-1 text-sm" inputMode="numeric" defaultValue={s?.operators ?? 1} /></Field>
-        <Field label="Helpers" stack><input name="helpers" className="px-2 py-1 text-sm" inputMode="numeric" defaultValue={s?.helpers ?? 0} /></Field>
+        <Field label="kVA" hint="The kVA this variant is timed at: an order takes the smallest at or above its own (the largest above them all) — blank for every kVA" stack><input type="text" name="kvaFrom" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.kvaFrom)} /></Field>
+        <Field label="FG" hint="This variant is for one FG only" stack><input type="text" name="fgCode" className="px-2 py-1 text-sm" defaultValue={s?.fgCode ?? ""} /></Field>
+        <Field label="Setup min / order" stack><input type="text" name="setupMin" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.setupMin ?? 10)} /></Field>
+        <Field label="Load min / unit" stack><input type="text" name="loadMin" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.loadMin)} /></Field>
+        <Field label="Run min / unit" stack><input type="text" name="runMin" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.runMin)} /></Field>
+        <Field label="Finish min / unit" stack><input type="text" name="finishMin" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.finishMin)} /></Field>
+        <Field label="Or units / machine-day" hint="Instead of the minutes: how many one machine makes in its day" stack><input type="text" name="ratePerDay" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.ratePerDay)} /></Field>
+        <Field label="Man-min / unit" hint="Blank = the time × the crew" stack><input type="text" name="manMin" className="px-2 py-1 text-sm" inputMode="decimal" defaultValue={v(s?.manMin)} /></Field>
+        <Field label="Operators" stack><input type="text" name="operators" className="px-2 py-1 text-sm" inputMode="numeric" defaultValue={s?.operators ?? 1} /></Field>
+        <Field label="Helpers" stack><input type="text" name="helpers" className="px-2 py-1 text-sm" inputMode="numeric" defaultValue={s?.helpers ?? 0} /></Field>
         <Field label="Confidence" stack>
           <select name="confidence" className="px-2 py-1 text-sm" defaultValue={s?.confidence ?? "Low"}>
             {CONFIDENCES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </Field>
-        <Field label="Source" stack className="col-span-2 sm:col-span-3"><input name="source" className="px-2 py-1 text-sm" defaultValue={s?.source ?? ""} placeholder="Where the figure comes from" /></Field>
-        <Field label="Note" stack className="col-span-2 sm:col-span-3"><input name="note" className="px-2 py-1 text-sm" defaultValue={s?.note ?? ""} /></Field>
+        <Field label="Source" stack className="col-span-2 sm:col-span-3"><input type="text" name="source" className="px-2 py-1 text-sm" defaultValue={s?.source ?? ""} placeholder="Where the figure comes from" /></Field>
+        <Field label="Note" stack className="col-span-2 sm:col-span-3"><input type="text" name="note" className="px-2 py-1 text-sm" defaultValue={s?.note ?? ""} /></Field>
         {/* ticked, the form sends "true" first; unticked, only the hidden "false" (the action reads the first) */}
         <label className="inline-flex items-center gap-1 text-sm col-span-2"><input type="checkbox" name="active" value="true" defaultChecked={s?.active ?? true} /> In use</label>
         <input type="hidden" name="active" value="false" />

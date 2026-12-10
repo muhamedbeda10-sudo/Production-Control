@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, ClipboardList, FileImage, FileSpreadsheet, FileText, History, Pencil, Undo2, Users, Factory, LayoutList } from "lucide-react";
 import { FilterBar, FilterSelect, IconToggle, SearchBox } from "@/components/FilterControls";
@@ -11,10 +11,11 @@ import { LINE_ICON } from "@/components/icons";
 import { useAddressFilter } from "@/components/useAddressFilter";
 import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
-import { SHIFT_NAMES, TYPED_NOTE } from "@/lib/tracking/intake";
-import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix, type MovedMo } from "@/lib/tracking/recordingLog";
+import { SHIFT_NAMES, TYPED_NOTE, type IntakeVocab } from "@/lib/tracking/intake";
+import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
 import type { RecordedFile } from "@/lib/server/tracking";
-import { reviewLog, saveLog } from "@/app/log/actions";
+import { fixVocab, reviewLog, saveLog, type LogReview } from "@/app/log/actions";
+import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, shopOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the attendance — with
 // the paper each came from, who recorded it and when; a Day summary popup by department and machine; fix / void, never
@@ -27,7 +28,8 @@ type Change =
   | { kind: "restore"; ids: number[]; what: string };
 
 const SHIFT_OPTIONS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
-const LINE_NAME = { TR: "Transformers", LV: "LV panels and meter boxes" } as const;
+/** A line pick's name: the attendance of LV and MB is shared, so either shows it. */
+const lineTitle = (l: ProductLine) => (l === "TR" ? LINE_LABEL[l] : `${LINE_LABEL[l]} (attendance shared by LV and MB)`);
 const timeOf = (iso: string | null) => (iso ? formatDateTime(iso) : "");
 
 function FileIcon({ name }: { name: string }) {
@@ -73,7 +75,7 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
 }) {
   const { go, ready, restOn } = useAddressFilter();
   const [kind, setKind] = useState<Kind>(initialKind);
-  const [line, setLine] = useState<"" | "TR" | "LV">("");
+  const [line, setLine] = useState<"" | ProductLine>("");
   const [shift, setShift] = useState("");
   const [stage, setStage] = useState("");
   const [onlyChanged, setOnlyChanged] = useState(false);
@@ -92,8 +94,9 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
   const prod = entries.filter((e) => (rec === null || e.recording === rec) && (!line || e.line === line) && (!shift || e.shift === shift) && (!stage || e.stage === stage)
     && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.placed, e.source, e.note, e.by ?? ""));
   // 'Changed rows only' is a production toggle (attendance is fixed by typing on Shifts): it never empties this view
+  const shop = line ? shopOf(line) : null;
   const people = att.filter((a) => (rec === null || a.recording === rec) && (!shift || a.shift === shift) && (!onlyVoided || a.voided)
-    && (!line || lineOfDept(a.dept) === line) && hit(a.dept, a.source, a.by ?? ""));
+    && (!shop || lineOfDept(a.dept) === shop) && hit(a.dept, a.source, a.by ?? ""));
   const shown = kind === "prod" ? prod.length : people.length, total = kind === "prod" ? entries.length : att.length;
   const hasActive = !!(line || shift || stage || onlyChanged || onlyVoided || q || rec !== null);
   const reset = () => { setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setQ(""); setRec(null); };
@@ -131,9 +134,9 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
     <>
       <FilterBar head={head} count={shown} total={total} onReset={reset} hasActive={hasActive} exportHere={false}>
         <nav className="seg" aria-label="Line">
-          <button type="button" className={`seg-icon ${line === "" ? "on" : ""}`} aria-pressed={line === ""} onClick={() => setLine("")} title="Both lines"><span className="seg-label">All</span></button>
-          {(["TR", "LV"] as const).map((l) => { const Icon = LINE_ICON[l]; return (
-            <button key={l} type="button" className={`seg-icon ${line === l ? "on" : ""}`} aria-pressed={line === l} onClick={() => { setLine(l); setStage(""); }} title={LINE_NAME[l]} aria-label={LINE_NAME[l]}><Icon size={15} aria-hidden /></button>
+          <button type="button" className={`seg-icon ${line === "" ? "on" : ""}`} aria-pressed={line === ""} onClick={() => setLine("")} title="Every line"><span className="seg-label">All</span></button>
+          {PRODUCT_LINES.map((l) => { const Icon = LINE_ICON[l]; return (
+            <button key={l} type="button" className={`seg-icon ${line === l ? "on" : ""}`} aria-pressed={line === l} onClick={() => { setLine(l); setStage(""); }} title={lineTitle(l)} aria-label={lineTitle(l)}><Icon size={15} aria-hidden /></button>
           ); })}
         </nav>
         <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} />
@@ -289,7 +292,7 @@ function DaySummary({ day, entries, att, canFix, onClose, onChange }: { day: str
         if (!list.length) return null;
         const Icon = LINE_ICON[l];
         return (
-          <ModalSection key={l} title={<span className="inline-flex items-center gap-1.5"><Icon size={16} aria-hidden />{LINE_NAME[l]}</span>}>
+          <ModalSection key={l} title={<span className="inline-flex items-center gap-1.5"><Icon size={16} aria-hidden />{SHOP_LABEL[l]}</span>}>
             <div className="sum-grid">
               {list.map((d) => {
                 const made = d.machines.reduce((t, m) => t + m.qty, 0);
@@ -348,7 +351,9 @@ function DaySummary({ day, entries, att, canFix, onClose, onChange }: { day: str
   );
 }
 
-const fixOf = (e: LogEntry): LogFix => ({ day: e.day, shift: e.shift, stage: e.stage, machine: e.machine, fg: e.fg, part: e.part, qty: e.qty ?? 0, mo: e.mo, bom: e.bom });
+const fixOf = (e: LogEntry): LogFix => ({ day: e.day, shift: e.shift, stage: e.stage, machine: e.machine, fg: e.fg, part: e.part, qty: e.qty, mo: e.mo, bom: e.bom });
+/** The lists a fix suggests from, as Read papers does (a datalist each). */
+const SUGGESTED = ["machines", "fgs", "parts", "mos", "boms"] as const;
 
 /** Fix / void / put back: the form (a fix's fields, a void's reason), then the review (the MOs whose figures move), then
  *  Confirm. Nothing is written before Confirm; a review taken before someone else recorded is asked again. */
@@ -356,17 +361,27 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
   const router = useRouter();
   const [fix, setFix] = useState<LogFix | null>(change.kind === "fix" ? fixOf(change.row) : null);
   const [reason, setReason] = useState("");
-  const [review, setReview] = useState<{ at: number; rows: number; moved: MovedMo[] } | null>(null);
+  const [review, setReview] = useState<Extract<LogReview, { ok: true }> | null>(null);
+  const [anyway, setAnyway] = useState<ReadonlySet<number>>(new Set());
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
-  const input = change.kind === "fix" ? { kind: "fix", id: change.row.id, fix } : change.kind === "void" ? { kind: "void", ids: change.ids, reason } : { kind: "restore", ids: change.ids };
+  const [vocab, setVocab] = useState<IntakeVocab | null>(null);
+  const formId = useId(), listId = (k: string) => `${formId}-${k}`;
+  // the lists a fix picks from, fetched when the fix opens (Read papers' stages, machines, FGs, parts, MOs, BOMs)
+  useEffect(() => { if (change.kind === "fix") void fixVocab().then(setVocab).catch(() => setVocab(null)); }, [change.kind]);
+  const input = change.kind === "fix" ? { kind: "fix", id: change.row.id, fix, anyway: [...anyway] } : change.kind === "void" ? { kind: "void", ids: change.ids, reason } : { kind: "restore", ids: change.ids, anyway: [...anyway] };
+  // a flagged row (already recorded, a possible re-read, its paper recorded again) needs its own tick (REC-3)
+  const undecided = review?.flags.filter((f) => !anyway.has(f.id)).length ?? 0;
+  const tick = (id: number, on: boolean) => setAnyway((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
   const title = change.kind === "fix" ? "Fix a production row" : change.kind === "void" ? `Void ${change.what}` : `Put back ${change.what}`;
-  const set = (k: keyof LogFix, v: string) => { setReview(null); setFix((f) => (f ? { ...f, [k]: k === "qty" ? Number(v) : v } : f)); };
+  // an empty quantity is no quantity (never 0): the server says so, as for a row of Read papers (REC-4)
+  const set = (k: keyof LogFix, v: string) => { setReview(null); setFix((f) => (f ? { ...f, [k]: k === "qty" ? (v === "" ? null : Number(v)) : v } : f)); };
+  const submit = (e: FormEvent) => { e.preventDefault(); if (!review) doReview(); else if (!undecided) doSave(); };
 
   const doReview = () => start(async () => {
     setError("");
     const r = await reviewLog(input).catch(() => ({ ok: false as const, error: "The review could not be made: try again." }));
-    if (r.ok) setReview(r); else setError(r.error);
+    if (r.ok) { setReview(r); setAnyway(new Set()); } else setError(r.error);
   });
   const doSave = () => review && start(async () => {
     setError("");
@@ -378,25 +393,47 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
 
   return (
     <Modal title={title} icon={change.kind === "void" ? Ban : change.kind === "fix" ? Pencil : Undo2} tone={change.kind === "void" ? "danger" : "brand"} busy={pending} onClose={onClose} width="max-w-2xl">
+      <form id={formId} onSubmit={submit}>
       {fix && (
         <ModalSection title="The row">
           <div className="fix-grid">
-            <label>Day<input className="ctl" type="date" value={fix.day} onChange={(e) => set("day", e.target.value)} /></label>
-            <label>Shift<select className="ctl" value={fix.shift} onChange={(e) => set("shift", e.target.value)}>{SHIFT_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
-            <label>Stage<input className="ctl" type="text" value={fix.stage} onChange={(e) => set("stage", e.target.value)} /></label>
-            <label>Machine<input className="ctl" type="text" value={fix.machine} onChange={(e) => set("machine", e.target.value)} /></label>
-            <label>FG<input className="ctl" type="text" value={fix.fg} onChange={(e) => set("fg", e.target.value)} /></label>
-            <label>Part<input className="ctl" type="text" value={fix.part} onChange={(e) => set("part", e.target.value)} /></label>
-            <label>Qty<input className="ctl tabnum" type="number" min={0} value={fix.qty} onChange={(e) => set("qty", e.target.value)} /></label>
-            <label>MO<input className="ctl" type="text" value={fix.mo} onChange={(e) => set("mo", e.target.value)} placeholder="the engine picks" /></label>
-            <label>BOM<input className="ctl" type="text" value={fix.bom} onChange={(e) => set("bom", e.target.value)} /></label>
+            <label>Day<input className="ctl" type="date" required value={fix.day} onChange={(e) => set("day", e.target.value)} /></label>
+            <label>Shift<select className="ctl" required value={fix.shift} onChange={(e) => set("shift", e.target.value)}>{SHIFT_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
+            <label>Stage<select className="ctl" required value={fix.stage} onChange={(e) => set("stage", e.target.value)}>
+              <option value="">-</option>
+              {(vocab?.stages ?? []).map((x) => <option key={x}>{x}</option>)}
+              {fix.stage && !vocab?.stages.includes(fix.stage) && <option>{fix.stage}</option>}
+            </select></label>
+            <label>Machine<input className="ctl" type="text" list={listId("machines")} required={fix.stage === "Cutting"} value={fix.machine} onChange={(e) => set("machine", e.target.value)} /></label>
+            <label>FG<input className="ctl" type="text" list={listId("fgs")} value={fix.fg} onChange={(e) => set("fg", e.target.value)} /></label>
+            <label>Part<input className="ctl" type="text" list={listId("parts")} required value={fix.part} onChange={(e) => set("part", e.target.value)} /></label>
+            <label>Qty<input className="ctl tabnum" type="number" inputMode="numeric" min={1} step={1} required value={fix.qty ?? ""} onChange={(e) => set("qty", e.target.value)} /></label>
+            <label>MO<input className="ctl" type="text" list={listId("mos")} value={fix.mo} onChange={(e) => set("mo", e.target.value)} placeholder="the engine picks" /></label>
+            <label>BOM<input className="ctl" type="text" list={listId("boms")} value={fix.bom} onChange={(e) => set("bom", e.target.value)} /></label>
           </div>
+          {vocab && SUGGESTED.map((l) => <datalist key={l} id={listId(l)}>{vocab[l].map((x) => <option key={x} value={x} />)}</datalist>)}
         </ModalSection>
       )}
       {change.kind !== "restore" && (
         <label className="fix-reason">{change.kind === "void" ? "Why is it voided?" : "Why (optional)"}
           <input className="ctl w-full" type="text" value={reason} onChange={(e) => { setReason(e.target.value); if (change.kind === "void") setReview(null); }} placeholder={change.kind === "void" ? "A paper read twice, a wrong day…" : "What was wrong"} maxLength={300} />
         </label>
+      )}
+      </form>
+      {review && review.flags.length > 0 && (
+        <ModalSection title={change.kind === "fix" ? "Already recorded" : "Recorded again since"} hint={change.kind === "fix" ? "The fixed row meets another row still counted. Tick it only if it should count twice." : "Each of these meets a row recorded while it was voided. Tick a row only if it should count twice."}>
+          <ul className="grid gap-2 text-sm">
+            {review.flags.map((f) => (
+              <li key={f.id} className="flex flex-wrap items-center justify-center gap-2">
+                <b>{f.what}</b>
+                <span className="font-semibold text-warn-fg">{f.why.join(" · ")}</span>
+                <label className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-semibold ${anyway.has(f.id) ? "border-warn-fg/40 bg-warn-bg text-warn-fg" : "border-border-strong"}`}>
+                  <input type="checkbox" checked={anyway.has(f.id)} onChange={(e) => tick(f.id, e.target.checked)} /> {change.kind === "fix" ? "Save anyway" : "Put back anyway"}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </ModalSection>
       )}
       {review && (
         <ModalSection title="What it changes" hint="The engine run with and without it, every MO whose figures move.">
@@ -424,8 +461,8 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
       <ModalActions start={review ? <span className="text-sm text-muted">{review.rows} row{review.rows === 1 ? "" : "s"}</span> : null}>
         <button type="button" className="btn btn-ghost" onClick={onClose} disabled={pending}>Cancel</button>
         {review
-          ? <button type="button" className={`btn ${change.kind === "void" ? "btn-danger" : "btn-primary"}`} onClick={doSave} disabled={pending}>{pending ? "Saving…" : "Confirm"}</button>
-          : <button type="button" className="btn btn-primary" onClick={doReview} disabled={pending || (change.kind === "void" && !reason.trim())}>{pending ? "Checking…" : "Review"}</button>}
+          ? <button type="submit" form={formId} className={`btn ${change.kind === "void" ? "btn-danger" : "btn-primary"}`} disabled={pending || undecided > 0} title={undecided ? "Tick each flagged row, or Cancel" : undefined}>{pending ? "Saving…" : "Confirm"}</button>
+          : <button type="submit" form={formId} className="btn btn-primary" disabled={pending || (change.kind === "void" && !reason.trim())}>{pending ? "Checking…" : "Review"}</button>}
       </ModalActions>
     </Modal>
   );
