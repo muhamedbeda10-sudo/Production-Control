@@ -2,6 +2,7 @@
 // ones the engine was written with; H5 S2 gives them real names.
 import type { Cell, Grid, Row } from "./values";
 import type { Line } from "./layout";
+import type { ProductionRecord } from "./inputs/tables";
 
 /** What the engine reads: the input tables as rows of cells (lib/tracking/inputs.ts loads them from TrackRow). */
 export interface TrackInputs {
@@ -87,3 +88,16 @@ export interface Placed {
   rerouted?: number; rerouteWhy?: string; rerouteMOs?: string[]; rows?: number[];
 }
 
+
+/** A Log record as the engine counts it (inputs/tables.ts). */
+export type LogRow = ProductionRecord;
+/** Sums per key (lower case) of one cut of the timeline. */
+export type Sums = Record<string, number>;
+/** The cuts: a = all, b = before the report day, m = before its month, o = on it, d = on its day shift. */
+export type CutKey = 'a' | 'b' | 'm' | 'o' | 'd';
+export type Cuts = Record<CutKey, Sums>;
+export type SomeCuts = { [K in CutKey]?: Sums };
+/** Pieces done at the opening, the day's start and its end. */
+export type Trio = [number, number, number];
+/** Rows of a report block (first cell = row tag); seps: the columns a block draws a line after. */
+export type Rows = Grid & { seps?: number[] };

@@ -1,11 +1,15 @@
 // The tracking engine: every production-tracking number of the app, computed from the inputs (plans, records, attendance,
 // MTR supply, weekly plans, settings) for one report day and shift. Typed app code (H5); it gives exactly the figures of
 // the sheet engine it replaced (the number lock, lib/tracking/numberLock.test.ts).
-import { N, num0, blank, col, eq, isNum, lc, padRow, stableSort, str, trimS, floor, ceil, fmtInt, type Cell, type Grid, type Row } from "./values";
+import { N, num0, blank, col, eq, isNum, lc, padRow, stableSort, str, trimS, floor, ceil, fmtInt, sumIf, addTo, type Cell, type Grid, type Row } from "./values";
 import { DWD, eomonth, fmtDM, fmtDMY, isOff, pad2, monthLabel, monthValue, monthsSort, serialOf, workdayIntl, ymd } from "./dates";
 import { LINES, LINE_ORDER, LVP, MBP, MB_PRESS, PLAN, SHOT, STAGES, STAGES4, STAGE_ORDER, TRACK_START, TXP, isWStep, noStage, type Line } from "./layout";
-import { ATT_HEADS, LOG_COLS, attendanceRecords, listsRows, productionRecords, stageRows, type ProductionRecord, fgTransfers, moFollowUps, mtrLines, partsMapLines, weeklyPlanLines, zeroPapers, type WeeklyPlanLine } from "./inputs/tables";
-import type { BendFloor, Bucket, BucketState, OrderStage, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs } from "./types";
+import { ATT_HEADS, LOG_COLS, attendanceRecords, listsRows, productionRecords, stageRows, fgTransfers, moFollowUps, mtrLines, partsMapLines, weeklyPlanLines, zeroPapers, type WeeklyPlanLine } from "./inputs/tables";
+import { balParse, moKey, normMO, numsOf, partNos } from "./inputs/text";
+import { msnBom } from "./mtr";
+import { at3, bomKey, deptOf, isNK, moNo, pinSum, setsOf, slotOf, stageDept, txFinish } from "./stages";
+import { bandPQ, bandRows, byName, ek, fgBomS, keyMark, keysOf, lineGrp, onLine, pcsCell, pctTxt, stack } from "./report/format";
+import type { BendFloor, Bucket, BucketState, OrderStage, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs, LogRow, Sums, CutKey, Cuts, SomeCuts, Trio, Rows } from "./types";
 
 const DET_GID = 900118; // the Details tab's sheet id (format-scripts/details_setup.py): every MO, its numbers and its Log rows (D160)
 // A link lands on its whole block, highlighted, at the TOP of the screen (Beda 09-12 08:33 + 08:38, D203): it selects the
@@ -23,18 +27,9 @@ const PCS_GID = 900117; // the Pieces tab's sheet id (format-scripts/pieces_setu
 // month adds it up (Report.gs rsMonths_). Raise it whenever a rule changes what a day's numbers mean.
 const VER = '2026-12-10 B17';
 // ---------- small helpers (Sheets semantics) ----------
-function sumIf(map: Record<string, number>, key: unknown): number { const v = map[lc(key)]; return v || 0; }
-function addTo(map: Record<string, number>, key: unknown, q: unknown): void { if (!isNum(q)) return; const k = lc(key); map[k] = (map[k] || 0) + q; }
 function weekNo(b: Cell): number { if (blank(b)) return 99; const v = Number(str(b).replace(/WEEK /g, '')); return str(b).replace(/WEEK /g, '').trim() !== '' && isFinite(v) ? v : 99; }
 
 // ---------- main ----------
-type LogRow = ProductionRecord;
-/** Sums per key (lower case) of one cut of the timeline. */
-type Sums = Record<string, number>;
-/** The cuts: a = all, b = before the report day, m = before its month, o = on it, d = on its day shift. */
-type CutKey = 'a' | 'b' | 'm' | 'o' | 'd';
-type Cuts = Record<CutKey, Sums>;
-type SomeCuts = { [K in CutKey]?: Sums };
 /** A paper BoM correction (Lists AJ:AM): the MOs (lower case) that take the rest, and why. */
 interface Route { mo: Record<string, number>; why: string }
 /** An MTR line whose model does not match its SOI cleanly (MTR tab review block). */
@@ -44,7 +39,6 @@ type MtrField = 'mtrPreTracking' | 'mtrBeforeMonth' | 'mtrBeforeDay' | 'mtrToDay
 type SetField = 'setsOpening' | 'setsDayStart' | 'setsDayShift' | 'setsDayEnd' | 'setsDayStartUnits' | 'setsDayShiftUnits' | 'setsDayEndUnits' | 'setsDayShiftRec' | 'setsDayEndRec' | 'setsMonthStart' | 'setsDayEndPreMtr' | 'setsMtrOnlyOpening' | 'setsMtrOnlyDayEnd' | 'setsSupplied' | 'setsSuppliedBefore';
 /** One plan tab's done cells as the plan shows them, the TX status column, and the MB / LV total row. */
 export interface PlanOut { grid: Grid; status: Cell[][]; tot: number[] | null; sum: Grid; sumTot?: Cell[]; sub?: { start: number; rows: Grid }; dk?: Grid }
-type Trio = [number, number, number];
 /** The Calc row / order fields that hold a number. */
 type CalcNum = { [K in keyof OrderStage]-?: OrderStage[K] extends number ? K : never }[keyof OrderStage];
 /** Loose pieces of the part-level buckets on one MO + stage + component (Pieces tab, Details). */
@@ -53,8 +47,6 @@ interface PcsGot { c: OrderStage; map: PartsMap; conv?: number; loose: Record<st
 export interface PlanLinks { grid: string[][]; mo: string[][] }
 /** The Dashboard month view: only the MOs planned in that month count. */
 interface MonthScope { keys: Record<string, 1>; label: string }
-/** Rows of a report block (first cell = row tag); seps: the columns a block draws a line after. */
-type Rows = Grid & { seps?: number[] };
 /** One product line's figures on the Dashboard (the plan as it stands, made on the report day). */
 export interface LineFigures {
   none: boolean; req: number; dn: number; st: number; op: number; sup: number; supA: number; ach?: number; left: number; // ach: missing on days stored before D115
@@ -191,15 +183,6 @@ function computeAll(inp: TrackInputs) {
   fgList = stableSort(fgList.map(function (v) { return [v]; }), [[0, true]]).map(function (r) { return r[0]; });
   const fgInList: Record<string, 1> = {}; fgList.forEach(function (v) { fgInList[lc(str(v))] = 1; });
 
-  // ---------- Log: MO / BOM / Parts # (Beda 05-12 15:01-15:02) ----------
-  // Log row as the engine sees it: 0 Date, 1 Shift, 2 Stage, 3 Machine, 4 FG, 5 Part, 6 Qty, 7 Note, 8 Parts #, 9 MO, 10 BOM.
-  // - MO given: the qty goes to that MO first (FG may be left blank). BOM given on a TX FG with several BoMs in the
-  //   plan: to the MOs of that BoM first. Otherwise spread over the open MOs of the FG, oldest first.
-  // - Parts # given: the row is only some parts of the component (Form TX legend numbers). The component counts as
-  //   made only when every part the Parts Map lists for that model + component is done: whole units =
-  //   min over those parts of (qty / pcs per unit), per MO / BoM / FG target, cumulative by date and shift.
-  //   Plans, MO Status and the dashboard use those whole units; Machine Logs and the Daily Report show the parts.
-  function normMO(x: unknown) { return lc(str(x).replace(/[\s\u00a0]/g, '')); }
   const moIdx: Record<string, Order | null> = {}, fgBoms: Record<string, Record<string, string>> = {}, bomFgs: Record<string, Record<string, Cell>> = {};
   orders.forEach(function (o) {
     const P = PLAN[o.tab], m = normMO(col(o.row, P.mo));
@@ -212,7 +195,6 @@ function computeAll(inp: TrackInputs) {
     const m = normMO(v), s = '#' + m.replace(/^.*mo\//, '');
     return moIdx.hasOwnProperty(m) ? moIdx[m] : moIdx[s];
   }
-  function keysOf(o: object | null | undefined) { return o ? Object.keys(o) : []; }
   const pmap: Record<string, PartsMap> = {}, legName: Record<string, string> = {}, legKey: Record<string, boolean> = {}; // legKey: line|component|part # -> key part on any model of the line (D200)
   I.pmap.forEach(function (r) {
     const m = trimS(r.model), c = trimS(r.component), n = r.partNo, pcs = r.pcs; if (!m || !c || !isNum(n)) return;
@@ -220,19 +202,6 @@ function computeAll(inp: TrackInputs) {
     legName[lc(c + '|' + n)] = str(r.name);
     const lk = lc(trimS(r.line) + '|' + c + '|' + n); legKey[lk] = !!legKey[lk] || eq(r.key, 'Yes');
   });
-  function keyMark(map: PartsMap, n: number) { // Pieces + Details part lines: does this part make the unit? (Beda 09-12 07:42, D202; a map with no key part: every part counts, D098)
-    const any = Object.keys(map).some(function (k) { return map[+k].key; });
-    return (any ? map[n].key : true) ? '  ·  KEY' : '  ·  not key';
-  }
-  function partNos(v: Cell): number[] | null { // "1, 3-5" -> [1, 3, 4, 5]; null when not readable
-    const s = str(v).replace(/\s/g, ''), out: number[] = []; let ok = true; if (!s) return [];
-    s.split(/[,;\/+&]/).forEach(function (t) {
-      if (!t) return; const m = /^(\d+)(?:-(\d+))?$/.exec(t); if (!m) { ok = false; return; }
-      const a = +m[1], b = m[2] ? +m[2] : a; if (b < a || b - a > 40) { ok = false; return; }
-      for (let k = a; k <= b; k++) if (out.indexOf(k) < 0) out.push(k);
-    });
-    return ok && out.length ? out.sort(function (a, b) { return a - b; }) : null;
-  }
   function partsLabel(part: Cell, nos: number[]) { return nos.map(function (n) { const nm = legName[lc(str(part) + '|' + n)]; return nm ? n + ' ' + nm : String(n); }).join(' · '); }
   function isOk(i: number) { return logIJ[i][0].charAt(0) === '✓'; }
   // Meter-box parts cut as several pieces per box (Beda's 16637 / 16639 cutting sheets 05-12: Hinge Cover qty 3 x, Glass holder 2 x):
@@ -324,8 +293,6 @@ function computeAll(inp: TrackInputs) {
       gapOf(b.fg, b.part).cb.push(b);
     });
   })();
-  // part rows -> whole-unit increments, slot by slot (date, Day before Night)
-  function slotOf(r: LogRow): number | null { const d = r.date; return isNum(d) ? d * 2 + (eq(r.shift, 'Night') ? 1 : 0) : null; }
   function cumThrough(b: Bucket, maxSlot: number) { // pieces per part # through maxSlot
     const o: Record<string, number> = {};
     b.rows.forEach(function (i) { const s = slotOf(log[i]), q = log[i].qty; if (s === null || s > maxSlot || !isNum(q)) return; (b.conv ? [1] : logX[i].partNos).forEach(function (n) { o[n] = (o[n] || 0) + q; }); });
@@ -339,22 +306,6 @@ function computeAll(inp: TrackInputs) {
     let sets = nums.reduce(function (m, n) { return Math.min(m, floor((cum[n] || 0) / b.map[n].pcs)); }, Infinity);
     sets = nums.length ? sets : 0;
     return { sets: sets, nums: nums, missing: nums.filter(function (n) { return floor((cum[n] || 0) / b.map[n].pcs) <= sets; }) };
-  }
-  // Report-day output (Beda 06-12 04:04): a day counts the whole units made from ITS OWN parts (min over the component's
-  // parts of that day's pieces / pcs per unit); the pieces left over are shown as pieces with their part names.
-  // Plans keep counting complete sets cumulatively (eff above): the unit is done once all its parts exist.
-  // The parts that make a whole unit (Beda 06-12 13:59, D098): the KEY parts of the Parts Map (col L = Yes) when the
-  // (Beda 09-12 06:03 + 06:09, D200: TX Core part 3 'Pressing beam stiffeners' and Tank parts 6 + 7 'Frame angles' are NOT key
-  // parts, col L = No on every model.)
-  // model + component has any; secondary parts never hold a unit back (they still show as pieces). At Bending only the
-  // bent ones count (Beda 05-12): key parts that are bent, else every bent part. A TX Bending bucket is the copy of its
-  // Cutting bucket (D148) and counts as that one does.
-  function numsOf(b: Bucket): number[] {
-    const ns = Object.keys(b.map).map(Number), m = b.map;
-    function only(f: 'key' | 'bent', l: number[]) { const x = l.filter(function (n) { return m[n][f]; }); return x.length ? x : null; }
-    const key = only('key', ns) || ns;
-    if (eq(b.stage, 'Bending') && !b.mirror) return only('bent', key) || only('bent', ns) || key;
-    return key;
   }
   // Units FINISHED on the report day (Beda 07-12 06:33, D106): a unit counts in the shift its last needed part was done,
   // even when its other parts were done on earlier days (supersedes the day's-own-parts count of D091 for units).
@@ -402,22 +353,10 @@ function computeAll(inp: TrackInputs) {
     });
     return out;
   }
-  // Report-day cell (Beda 06-12 04:04 + 04:15): '10 units + 16 pcs (8 × Part 1 Top plate, 8 × Part 3 Side plate)', or 'N pcs (...)'
-  // when no whole unit was made from the day's own parts; no fractions. lefts = [{q, nm}] of one or more buckets.
-  function pcsCell(units: Cell, lefts: { q: number; nm: string }[]) {
-    const by: Record<string, number> = {}, ord: string[] = [];
-    lefts.forEach(function (x) { if (!(x.nm in by)) { by[x.nm] = 0; ord.push(x.nm); } by[x.nm] += x.q; });
-    function pn(nm: string) { const m = /^Part (\d+)/.exec(nm); return m ? +m[1] : 1e9; }
-    ord.sort(function (a, b) { return pn(a) - pn(b); });
-    const tot = ord.reduce(function (t, nm) { return t + by[nm]; }, 0);
-    if (!tot) return units;
-    return (isNum(units) && units > 0 ? fmtInt(units) + ' units + ' : '') + fmtInt(tot) + ' pcs'; // counts only, no part names (Beda 06-12 04:35)
-  }
   // A piece cell links to its rows on the Pieces tab (Beda 08-12 09:42, D153): the MO's rows (MO Items), else the line's
   // first MO with that component + stage, else the line's section. TX Bending = Cutting (D148): the Cutting rows.
   // The sheet takes the formula as it is (rsShow_); the Excel file turns it into a link to its own Pieces tab (rsFormula_).
   function pcsAt(r: number) { const pr = piecesTab().rows, t = pr[r - 4] && pr[r - 4][0]; return linkAt(PCS_GID, r, blockEnd(pr, r, t === 'S' ? ['S'] : ['M', 'S'])); } // an MO + component: its part lines; a line: its section
-  function lineGrp(l: Cell) { return l === 'TX' || l === 'MB' ? l : 'LV'; } // a line's section on the Pieces tab
   function pcsLink(v: Cell, line: Cell, stage: Cell, part: Cell, moKey?: Cell) {
     if (typeof v !== 'string' || v.indexOf('pcs') < 0) return v;
     const at = piecesTab().at, ln = lineGrp(line), st = ln === 'TX' && eq(stage, 'Bending') ? 'Cutting' : str(stage);
@@ -625,18 +564,6 @@ function computeAll(inp: TrackInputs) {
     const k = lc(trimS(col(o.row, PLAN.TX.soi))), a = (soiBoms[k] = soiBoms[k] || []); if (a.indexOf(lc(o.bom)) < 0) a.push(lc(o.bom));
     bomName[lc(o.bom)] = o.bom;
   });
-  function near1(a: string, b: string) { // the same text with one character changed, added or missing
-    if (Math.abs(a.length - b.length) > 1) return false;
-    let i = 0; while (i < a.length && i < b.length && a.charAt(i) === b.charAt(i)) i++;
-    return a.length === b.length ? a.slice(i + 1) === b.slice(i + 1) : (a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1));
-  }
-  function msnBom(msn: Cell, boms: string[] | undefined): { bom: string; flag: string } { // the BoM (lower case) an MSN stands for among boms; '' = none (SOI order); flag '' | 'typo' | 'other'
-    const m = lc(trimS(msn)); boms = boms || [];
-    if (boms.indexOf(m) >= 0) return { bom: m, flag: '' };
-    if (boms.length === 1) return { bom: boms[0], flag: m ? 'other' : '' }; // no MSN on the line of a one-BoM project: nothing to review
-    const nr = boms.filter(function (b) { return near1(m, b); });
-    return nr.length === 1 ? { bom: nr[0], flag: 'typo' } : { bom: '', flag: 'other' };
-  }
   const mtrTo: Sums = {}, mtrBefore: Sums = {}, mtrPre: Sums = {}, mtrPreM: Sums = {}; let mtrMax: number | null = null; const mtrRev: MtrReview[] = []; // mtrPre: supplied before tracking started (part of the opening); mtrPreM: before the report month
   let REV_FROM: number|null = null; // the review block looks back to the first day of the month before the report month
   if (rdNum) { const pm = ymd(MS! - 1); REV_FROM = serialOf(pm[0], pm[1], 1); }
@@ -686,12 +613,6 @@ function computeAll(inp: TrackInputs) {
   mtrFill(mtrPre, 'mtrPreTracking', overPre); mtrFill(mtrPreM, 'mtrBeforeMonth'); mtrFill(mtrBefore, 'mtrBeforeDay'); mtrFill(mtrTo, 'mtrToDay', overTo);
   // supplied since tracking started and needed by no MO of the plan (older over-supply is history, it stays out)
   const mtrOver = Object.keys(overTo).map(function (k) { const p = k.split('|'); return { aa: p[0] + '|' + p[1], bom: p[2], q: overTo[k] - (overPre[k] || 0) }; }).filter(function (x) { return x.q > 0; });
-  // Allocation per FG|stage|part, orders oldest first. A Log row that names an MO goes to that MO; what the MO does not need
-  // goes to the other MOs of its BoM. A row that names a BoM goes to the MOs of that BoM. Neither ever lands on another
-  // BoM (Beda 07-12 13:01): what is left stays 'not placed' for review. Only rows with the FG alone are spread over all
-  // open orders of the FG, oldest first. Each MO is capped at what it still needs (J).
-  function pinSum(pm: SomeCuts, cuts: CutKey[], k: string) { return cuts.reduce(function (t, c) { return t + sumIf(pm[c]!, k); }, 0); }
-  function bomKey(c: OrderStage) { return c.order.bom ? lc(str(c.fg) + '|' + c.order.bom) : ''; }
   // Paper BoM corrections (Lists AJ:AM: Paper BoM, Component, Counted on MO, Decided; Beda's cards 07-12 13:26): what the
   // papers recorded under a BoM beyond what the MOs of that BoM need belongs to the MO(s) listed there (the paper wrote
   // the wrong BoM). Only the listed pairs: 'no crossing to another BoM' stays the rule for everything else.
@@ -702,7 +623,6 @@ function computeAll(inp: TrackInputs) {
     (ROUTE[rk] = ROUTE[rk] || { mo: {}, why: str(l.routeWhy) }).mo[lc(trimS(str(rm)))] = 1;
   }
   function routeOf(bk: string, part: Cell): Route | null { return bk ? ROUTE[bk.slice(bk.indexOf('|') + 1) + '|' + lc(str(part))] : null; } // bk: a bomKey
-  function moNo(c: OrderStage) { return lc(trimS(str(col(c.order.row, PLAN[c.order.tab].mo)))); }
   function allocZ(list: OrderStage[], total: number, cuts: CutKey[], spill?: Sums | null, pmM?: SomeCuts, pmB?: SomeCuts, pmZ?: SomeCuts, capOf?: (c: OrderStage) => number) { // spill (optional): records the pinned qty that did not fit its own MO / BoM; capOf (optional): what an MO can still take
     const pinM_ = pmM || pinM, pinB_ = pmB || pinB, rem = list.map(capOf || function (c) { return c.needed; }), got = list.map(function () { return 0; });
     if (!list.length) return got;
@@ -868,13 +788,7 @@ function computeAll(inp: TrackInputs) {
   //   Done at the day's start + Finished by record + Supplied without record = Done at the day's end.
   // Today's pieces (S, T, U) stay as recorded.
   const DONE_F: DoneField[] = ['pcsOpening', 'pcsDayStart', 'pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsDayShiftUnits', 'pcsDayEndUnits', 'pcsDayShiftRec', 'pcsDayEndRec', 'pcsMonthStart', 'pcsDayStartPreMtr', 'pcsDayEndPreMtr', 'mtrOnlyOpening', 'mtrOnlyDayEnd'];
-  function at3(c: OrderStage): Trio { return [c.pcsOpening, c.pcsDayStart, c.pcsDayEnd]; } // pieces done at the opening, the day's start, its end
   function lift3(c: OrderStage, was: Trio): Trio { const now = at3(c); return [now[0] - was[0], now[1] - was[1], now[2] - was[2]]; } // what a rule added to them
-  function setsOf(c: OrderStage) { // whole units of each 'pieces done' field
-    const vu = blank(c.perUnit) ? null : N(c.perUnit); function st(v: number) { return vu === null ? '' : floor(v / vu); }
-    c.setsOpening = st(Math.min(c.pcsOpening, c.pcsDayStart)); c.setsDayStart = st(c.pcsDayStart); c.setsDayShift = st(c.pcsDayShift); c.setsDayEnd = st(c.pcsDayEnd); c.setsDayStartUnits = c.setsDayStart; c.setsDayShiftUnits = st(c.pcsDayShiftUnits); c.setsDayEndUnits = st(c.pcsDayEndUnits); c.setsDayShiftRec = st(c.pcsDayShiftRec); c.setsDayEndRec = st(c.pcsDayEndRec); c.setsMonthStart = st(c.pcsMonthStart);
-    c.setsDayEndPreMtr = st(c.pcsDayEndPreMtr); c.setsMtrOnlyOpening = st(c.mtrOnlyOpening); c.setsMtrOnlyDayEnd = st(c.mtrOnlyDayEnd);
-  }
   Object.keys(rollGrp).forEach(function (k) {
     const m = {} as Record<DoneField, number>; DONE_F.forEach(function (f) { m[f] = 0; });
     rollGrp[k].forEach(function (c) { // last stage first
@@ -906,7 +820,6 @@ function computeAll(inp: TrackInputs) {
     b.bendLift = lift3(b, was); // what cutting added to bending after the floors (Paper gaps)
   });
   const calcByKey: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (calcByKey[lc(c.moKey)] = calcByKey[lc(c.moKey)] || []).push(c); });
-  function txFinish(p: Cell) { return eq(p, 'Core') || eq(p, 'Fins') ? 'Welding' : (eq(p, 'Mono Frame') || eq(p, 'Drain Valve') ? '' : 'Painting'); }
   // A component counts at a stage only when its plan has that stage and the stage is not past its finishing stage
   // (Core Frame ends at Welding: nothing of it is recorded in Painting). Delivery always counts: the MTR supplies it.
   const combos: Record<string, 1> = {}; calc.forEach(function (c) { if (!blank(c.line)) combos[lc(c.line + '|' + c.stage + '|' + c.part)] = 1; });
@@ -1064,19 +977,6 @@ function computeAll(inp: TrackInputs) {
   // passed with the component not delivered (paint done = delivery day). An MO that is not in that sheet is never delayed.
   // Expected = its last oven day in that sheet. Monthly plan wins.
   const WCOMP: Record<string, string> = { CF: 'Core', TC: 'Top Cover', TN: 'Tank', CB: 'Cable Box' };
-  function moKey(x: Cell) { return lc(str(x)).replace(/[\s ]/g, ''); }
-  // a balance remark: '13 CF & 32 TN BLNCE FRM WEEK-47' -> { CF: 13, TN: 32 }; a number holds for the components after it;
-  // no component named = all four; q = the row's quantity when the remark gives no number. Not a balance remark -> null.
-  function balParse(t: Cell, q: number): { comp: Record<string, number>; from: string } | null {
-    let s = str(t).toUpperCase(); if (!/BAL|BLNC|FRO?M\s*(WEEK|WK)/.test(s)) return null;
-    const wk = /(?:WEEK|WK)\s*-?\s*([\d\-]+)/.exec(s);
-    s = s.replace(/(WEEK|WK)\s*-?\s*[\d\-]+/g, ' ');
-    let out: Record<string, number> = {}, n: number | null = null, any = false, m: RegExpExecArray | null;
-    const re = /(\d+)|CF|TN|TC|CB|\bF\b/g;
-    while ((m = re.exec(s))) { if (m[1]) n = +m[1]; else { out[m[0] === 'F' ? 'CF' : m[0]] = n !== null ? n : q; any = true; } }
-    if (!any) out = { CF: q, TC: q, TN: q, CB: q };
-    return { comp: out, from: wk ? 'W' + wk[1].replace(/-+$/, '') : '' };
-  }
   const wkFirst: Record<number, number> = {};
   let wkMax: number | null = null, wkCur: number | null = null, wkCurStart: number | null = null;
   I.weekly.forEach(function (r) {
@@ -1288,15 +1188,11 @@ function computeAll(inp: TrackInputs) {
     return [o.key, o.lineLabel, o.project, o.soi, o.mo, o.moKey, o.product, o.fgCode, o.plannedQty, o.planMonth, o.dueDate, o.planStatus, o.done, o.finishedDayShift, o.finishedNightShift, o.finishedOnDay, o.area, o.deliveredOnDay, o.deliveredToDate, o.fgTransferred, o.fgToTransfer, o.status, o.achievement, o.achievementGap, o.remaining, o.rank, o.delayReason, o.recoveryAction, o.expectedTyped, o.expectedDelivery, o.activeOnDay, o.showOpen, o.looseParts, o.loosePieces];
   });
 
-  // ---------- aggregates used by reports ----------
-  function onLine(o: Order, ls: Cell[]) { return ls.some(function (l) { return eq(o.lineLabel, l); }); }
   // MSCOPE: the Dashboard month view counts only the MOs planned in that month (Beda 07-12 11:12, D120); null = every MO
   let MSCOPE: MonthScope | null = null;
   function inScope(o: Order) { return !MSCOPE || MSCOPE.keys[lc(o.key)] === 1; }
   function so(f: keyof Order, ls: Cell[], pred?: (o: Order) => boolean) { let s = 0; orders.forEach(function (o) { const v = o[f]; if (onLine(o, ls) && inScope(o) && (!pred || pred(o)) && isNum(v)) s += v; }); return s; }
   function co(ls: Cell[], pred: (o: Order) => boolean) { let n = 0; orders.forEach(function (o) { if (onLine(o, ls) && inScope(o) && pred(o)) n++; }); return n; }
-  // cp / hasLS run thousands of times per report: sums are indexed once per field (calc is final by here; same "=" rules as eq)
-  function ek(x: Cell) { return isNum(x) ? 'n' + x : 't' + lc(str(x)); }
   const cpIdx: Record<string, Sums> = {};
   let lsIdx: Record<string, 1> | null = null;
   function cp(f: keyof OrderStage, l: Cell, s: Cell, p?: Cell) {
@@ -1312,15 +1208,6 @@ function computeAll(inp: TrackInputs) {
     return !!lsIdx[ek(l) + '|' + ek(s)];
   }
   function tgtOrBlank(l: Cell) { const t = target(l); return t === null ? '' : t; }
-  // One shade per group, alternating (Beda 07-12 12:30: the rows of one project / MO read as one block): every second group
-  // carries its row tags in lower case. Tag tests are case-blind in the sheet and in the file ('P' = 'p'); only the band
-  // colour rule reads the case. starts(row): true = a new group, false = same group, undefined = not a list row.
-  function bandRows<T extends Cell[]>(rows: T[], starts: (r: T) => boolean | undefined) {
-    let band = 0;
-    rows.forEach(function (r) { const g = starts(r); if (g === undefined) return; if (g) band++; if (band % 2 === 0) r[0] = str(r[0]).toLowerCase(); });
-    return rows;
-  }
-  function bandPQ(r: Cell[]) { return r[0] === 'P' ? true : (r[0] === 'Q' ? false : undefined); } // P = a group's first row, Q = its next rows
 
   // ---------- Daily Report ----------
   const drTop = { F2: 0, J2: '' };
@@ -1388,13 +1275,6 @@ function computeAll(inp: TrackInputs) {
     return [o.plannedQty, o.done, pctTxt(o.achievement)];
   }
   function fgBom(o: Order) { return fgBomS(o.fgCode, o.tab === 'TX' ? col(o.row, PLAN.TX.bom) : ''); }
-  function fgBomS(fgCell: Cell, bomCell: Cell) { // one code: FG-12007 + BOM 12007E17M15 -> FG-12007E17M15 (Beda 05-12; every report tab, Beda 16:23)
-    const fg = str(fgCell), bom = trimS(bomCell);
-    if (blank(bom) || eq(bom, fg)) return fg;
-    const m = fg.match(/^(.*?)(\d+)$/);
-    return m && bom.indexOf(m[2]) === 0 ? m[1] + bom : fg + '  ·  ' + bom;
-  }
-  function pctTxt(x: Cell) { return isNum(x) ? Math.round(x * 100) + '%' : x; } // text, so the column needs no % format (attendance shares it)
   const HEAD6 = ['Required', 'Done', 'Achieved'];
   // One row per part the MO has; TODAY stages, then DONE TO DATE stages side by side (same look for TX, MB, LV; Beda 05-12 11:07).
   function partSection(title: string, ls: string[], parts: string[], stages: string[], label?: Record<string, string>) {
@@ -1680,13 +1560,6 @@ function computeAll(inp: TrackInputs) {
   }
   const E: Grid = [['E']];
   const TXORD = ['Fins', 'Core', 'Top Cover', 'Tank', 'Cable Box', 'Arrester Bracket', 'Mono Box']; // no Mono Frame / Drain Valve (Beda 05-12)
-  function stack(secs: Rows[]) { // seps: column separators per section {r0 (0-based body row of its group header), n rows, cols}
-    let b: Grid = [];
-    const sp: { r0: number; n: number; cols: number[] }[] = [];
-    secs.forEach(function (sec) { if (sec.seps) sp.push({ r0: b.length + 1, n: sec.length - 1, cols: sec.seps }); b = b.concat(sec); });
-    const w = b.reduce(function (m, r) { return Math.max(m, r.length); }, 0);
-    return { body: b.map(function (r) { return padRow(r, w); }), seps: sp };
-  }
   // Daily Report = the production tables; the per-MO item tables (TR, meter box, LV / USS) have their own tab 'MO Items' (Beda 07-12 07:26)
   // order (Beda 07-12 07:41): TX production + its attendance, then USS and meter box production + their attendance
   // each attendance table beside its production table (Beda 07-12 07:43). The meter-box welding steps are not here
@@ -1726,7 +1599,6 @@ function computeAll(inp: TrackInputs) {
     if (nt && x.note.indexOf(nt) < 0) x.note.push(nt);
   });
   let mc: Grid = [];
-  function byName(a: string, b: string) { return a < b ? -1 : a > b ? 1 : 0; }
   mcStages.forEach(function (st) {
     const g = mcG[st]; if (!g) return;
     const ms = Object.keys(g).sort(byName), sd = [0, 0], blk: Grid = [];
@@ -1914,7 +1786,7 @@ function computeAll(inp: TrackInputs) {
   fx.push([36, 19, LN3.map(function (x) { return [x[0], so('done', x[1]), so('remaining', x[1])]; })]);
   return fx; }
   raw.fixed = planFixed();
-  // the same plan blocks for the MOs of each plan month (o.AT: 'Dec-2026' / a date), for the Dashboard month view
+  // the same plan blocks for the MOs of each plan month (o.planMonth: 'Dec-2026' / a date), for the Dashboard month view
   raw.byMon = {};
   const monKeys: Record<string, Record<string, 1>> = {};
   orders.forEach(function (o) { const mv = isNum(o.planMonth) ? o.planMonth : monthValue(o.planMonth); if (mv === null || !(o.plannedQty > 0)) return; const lb = monthLabel(mv); (monKeys[lb] = monKeys[lb] || {})[lc(o.key)] = 1; });
@@ -2028,32 +1900,6 @@ function computeAll(inp: TrackInputs) {
       'TX units supplied with no painting record listed on Paper gaps = the Dashboard line; still open and opening not confirmed stay inside Done and the opening');
     chk('Log rows checked', log.map(function (r, i) { return isNum(r.date) && isNum(r.qty) && blank(logIJ[i][0]) ? 'Log row ' + (i + 2) : ''; }).filter(String), 'every dated Log row with a qty has its Check text');
     return out;
-  }
-  // ---------- Paper gaps (Rescue plan v1, S3; Beda's cards 07-12 17:21, 17:23 and 17:31) ----------
-  // What the report day's numbers rest on beyond the papers, per department, so each supervisor corrects his own paper:
-  //   1. papers expected (Lists AO:AR: department x line, day / night) against the Log rows of the day, with the attendance
-  //      of the department beside them (present with nothing recorded, production with no attendance sheet);
-  //   2. TX units supplied to Area 2 (MTR) whose painting record is missing (o.AZm on the day, o.AZc still open);
-  //   3. an MO component recorded at a stage below what a later stage records;
-  //   4. how much each rule that infers (D148, D131, D136, D127, D141) added, on the day and since tracking started;
-  //   5. TX opening units the MTR supply alone does not confirm yet (o.AZo; passive tracking).
-  // Output only, whole day (no shift filter): nothing here feeds a plan, a tile or another tab.
-  function deptOf(r: LogRow, line: Cell) { // the Attendance department a Log row belongs to (the same reading as tools/inbox/att_carry.py, D127)
-    const st = lc(trimS(r.stage)), m = lc(trimS(r.machine)), tx = line === 'TX';
-    if (st === 'cutting') return m.indexOf('bodor') >= 0 ? 'Laser Cutting TX' : (m.indexOf('gf') === 0 ? 'Laser Cutting LV/MB' : (m || !tx ? 'Punching LV/MB' : 'Laser Cutting TX'));
-    if (st === 'bending') return r.press || m.indexOf('press') >= 0 ? 'Robot Press Machine' : (tx ? 'Bending TX' : 'Bending LV/MB');
-    if (st === 'welding') return m.indexOf('fin') >= 0 || lc(trimS(r.part)).indexOf('fin') === 0 ? 'Fin Folding' : (tx ? 'Welding TX' : 'Welding USS/LV');
-    if (isWStep(r.stage)) return 'Welding USS/LV';
-    if (st === lc(SHOT)) return SHOT;
-    if (st === 'painting') return tx ? 'Transformer Painting' : 'USS/MB Painting';
-    return '';
-  }
-  function stageDept(c: OrderStage) { // the department that records an MO component at a stage
-    const tx = c.order.tab === 'TX';
-    if (eq(c.stage, 'Cutting')) return tx ? 'Laser Cutting TX' : 'Laser Cutting / Punching LV/MB';
-    if (eq(c.stage, 'Bending')) return tx ? 'Bending TX' : (c.order.tab === 'MB' && MB_PRESS[lc(str(c.part))] ? 'Robot Press Machine' : 'Bending LV/MB');
-    if (eq(c.stage, 'Welding')) return tx ? (eq(c.part, 'Fins') ? 'Fin Folding' : 'Welding TX') : 'Welding USS/LV';
-    return tx ? 'Transformer Painting' : 'USS/MB Painting';
   }
   function gapsTab() {
     const W = 12, out: Grid = [], gx: GapsRaw = { expected: 0, toClose: 0, noPaper: [], attNoProd: [], prodNoAtt: [], sup: 0, supOpen: 0, below: [0, 0, 0], rules: {}, opUnits0: 0, opMOs0: 0, opUnits: 0, opMOs: 0 };
@@ -2253,7 +2099,6 @@ function computeAll(inp: TrackInputs) {
   function nkFull(c: OrderStage, END: number) { // units of an MO + component made with all their parts: the opening + whole-component Log rows through END
     return N(c.opening) + (wholeU[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part)] || []).reduce(function (t, x) { return t + (x[0] <= END ? x[1] : 0); }, 0);
   }
-  function isNK(map: PartsMap, n: number) { return !map[n].key && Object.keys(map).some(function (k) { return map[k].key; }); } // = keyMark's 'not key'
   function pcsDone(c: OrderStage, map: PartsMap, n: number, units: number, loose: number, END: number) { // pieces done of part n on an MO + component (Pieces / Details tabs)
     const p = map[n].pcs, need = c.qty * p;
     if (isNK(map, n)) return Math.min(nkFull(c, END) * p + (nkCut(END)[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part) + '|' + n] || 0), need);
