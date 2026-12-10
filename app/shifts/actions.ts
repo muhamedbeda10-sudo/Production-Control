@@ -15,7 +15,7 @@ import { syncDeptDayHours } from "@/lib/server/shifts";
 import { getShiftHours } from "@/lib/server/data";
 import { getDeptAttendanceDay, writeDeptDay } from "@/lib/server/deptAttendance";
 import { userMessage } from "@/lib/server/errors";
-import { attendanceIssue, dayManpower } from "@/lib/domain/dailySheet";
+import { attendanceIssue, dayManpower } from "@/lib/domain/attendanceFigures";
 
 // The shift roster's writes. A day is saved whole per department: every
 // worker of the department gets a row (present or not), so the day's
