@@ -42,9 +42,32 @@ env:
   IMAGE: ghcr.io/muhamedbeda10-sudo/atc-planner
 
 jobs:
+  # the planning screens (97_App/web): lint, types, tests, and the committed build (out/) made from this source (DEBT-24)
+  web:
+    name: Planner web (lint, types, tests, out/ up to date)
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: planner/97_App/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: planner/97_App/web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node tools/source-hash.mjs --check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
   image:
     name: Build and push the planner image
     if: ${{ !github.event.pull_request.draft }}
+    needs: web
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -72,6 +95,9 @@ jobs:
           context: ./planner
           load: true
           provenance: false
+          # /api/ping reports it (build), beside the API contract number the app checks (DEBT-23)
+          build-args: |
+            ATC_BUILD=${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
           tags: |
@@ -83,7 +109,10 @@ jobs:
           docker run --rm --entrypoint sh "$IMAGE:${{ github.sha }}" -c 'n=/app/97_App/engine/nestbolt/nestbolt; $n --version || $n --help > /dev/null'
           docker run -d --name planner "$IMAGE:${{ github.sha }}"
           for i in $(seq 1 60); do
-            if docker exec planner python /app/healthcheck.py; then echo "planner answers"; exit 0; fi
+            if docker exec planner python /app/healthcheck.py; then
+              docker exec planner python -c "import json,urllib.request as u; p=json.load(u.urlopen('http://127.0.0.1:8765/planning/api/ping')); print(p); assert p['build']=='${{ github.sha }}', 'the image does not carry its commit'"
+              echo "planner answers"; exit 0
+            fi
             sleep 2
           done
           docker logs planner; exit 1
