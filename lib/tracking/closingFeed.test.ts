@@ -11,7 +11,7 @@ const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tra
 const days = ENG.logDays(inp);
 const at = (rd: number) => {
   const out = ENG.computeAll({ ...inp, rd, shift: "Shift: Day + Night" });
-  return { tr: trTrackerRows({ ...inp, rd }, out), lv: lvTrackerRows({ ...inp, rd }, out) };
+  return { tr: trTrackerRows(out), lv: lvTrackerRows(out) };
 };
 const now = at(days[0]);
 

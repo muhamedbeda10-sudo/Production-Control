@@ -8,12 +8,12 @@ import { prisma } from "@/lib/db";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
-import { ENG, type Cell, type TrackInputs, type TrackOutput } from "@/lib/tracking/engine";
+import { ENG, type Cell, type TrackInputs, type TrackOutput, weeklyPlanLines } from "@/lib/tracking/engine";
 import { APP_ROW0, SHIFT_NAMES, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, flagStops, sameFigures, shiftStarted, intakeVocab, logCells, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
-import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, trTracker, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
+import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, trTrackerRows, txShotPlacement, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
 import { engineAllocation, traceEntries, type EngineAllocation, type TraceEntry } from "@/lib/tracking/placedLog";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
@@ -647,8 +647,8 @@ export async function engineTracker(): Promise<TrackerRun | null> {
   if (S.trackerRows?.at !== held.at) {
     const run = toDateRun(held);
     const got = run.out.then((out): TrackerRun => {
-      const tx = trTracker(run.inp, out), mtr = lastMtrDay(run.inp);
-      return { tr: tx.rows, lv: lvTrackerRows(run.inp, out), shot: tx.shot, placed: engineAllocation(out), log: run.inp.log, ij: (out.logIJ ?? []) as Cell[][], mtrTo: mtr === null ? null : isoOf(mtr), papersTo: typeof run.inp.rd === "number" ? isoOf(run.inp.rd) : null };
+      const mtr = lastMtrDay(run.inp);
+      return { tr: trTrackerRows(out), lv: lvTrackerRows(out), shot: txShotPlacement(run.inp, out), placed: engineAllocation(out), log: run.inp.log, ij: (out.logIJ ?? []) as Cell[][], mtrTo: mtr === null ? null : isoOf(mtr), papersTo: typeof run.inp.rd === "number" ? isoOf(run.inp.rd) : null };
     });
     S.trackerRows = { at: held.at, got };
     got.catch(() => { if (S.trackerRows?.got === got) S.trackerRows = null; });
@@ -668,7 +668,7 @@ export async function engineTrackerBefore(before: number): Promise<{ at: number;
     const rows = (async () => {
       const run = runOf(held, { rd, shift: WHOLE_DAY });
       const out = await run.out;
-      return { at: held.at, rd, tr: trTracker(run.inp, out).rows, lv: lvTrackerRows(run.inp, out) };
+      return { at: held.at, rd, tr: trTrackerRows(out), lv: lvTrackerRows(out) };
     })();
     S.before = { key, rows };
     rows.catch(() => { if (S.before?.key === key) S.before = undefined; });
@@ -682,7 +682,7 @@ export async function engineTrackerBefore(before: number): Promise<{ at: number;
 export async function engineWeekly(week: number | null): Promise<WeeklyPlanTracker | null> {
   const [held, t] = await Promise.all([inputsInForce(), engineTracker()]);
   if (!held || !t) return null;
-  const w = engineWeeklyTracker(held.inp.weekly, t.tr, week, serialOf(factoryDayISO(new Date())) ?? 0);
+  const w = engineWeeklyTracker(weeklyPlanLines(held.inp.weekly), t.tr, week, serialOf(factoryDayISO(new Date())) ?? 0);
   return w.planNo === null ? null : w;
 }
 
@@ -698,12 +698,12 @@ export async function engineOrders(): Promise<{ line: "TR" | "LV"; mo: string; b
 }
 
 /** Trace's lines of some orders of one side (upper-case MOs): the papers the engine placed on them (the transformers'
- *  shot blasting as the Plan Tracker places it), and where the rest of each figure comes from, so they add up to the
- *  Plan Tracker's figures (audit LOG-5; lib/tracking/placedLog.ts). The order's own run: the Plan Tracker's. */
+ *  shot blasting as the engine places it, txShotPlacement), and where the rest of each figure comes from, so they add
+ *  up to the Plan Tracker's figures (audit LOG-5; lib/tracking/placedLog.ts). The order's own run: the Plan Tracker's. */
 export async function engineTraceLines(mos: ReadonlySet<string>, side: "TX" | "LV"): Promise<TraceEntry[]> {
   const t = await engineTracker();
   if (!t || !mos.size) return [];
-  const shot = side === "TX" ? t.shot.placed.map((p) => ({ i: p.i, mo: t.tr[p.row].mo, part: String(t.log[p.i]?.[5] ?? ""), qty: p.qty })) : [];
+  const shot = side === "TX" ? t.shot.placed.map((p) => ({ i: p.i, mo: p.mo, part: String(t.log[p.i]?.[5] ?? ""), qty: p.qty })) : [];
   return traceEntries(t.placed, t.log, t.ij, mos, side, shot);
 }
 
@@ -831,7 +831,7 @@ export async function logView(day: string | null): Promise<{ at: number; day: st
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
     toDateRun(held).out,
   ]);
-  const all = logEntries(rows as unknown as LogSourceRow[], out.logIJ as Cell[][] | undefined);
+  const all = logEntries(rows as unknown as LogSourceRow[], out.result?.logChecks);
   const allAtt = attEntries(attRows as unknown as LogSourceRow[]);
   const days = [...new Set([...all, ...allAtt].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
   const shown = day && days.includes(day) ? day : days[0] ?? "";

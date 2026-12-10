@@ -70,7 +70,7 @@ describe("on the shipped inputs", () => {
   const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
   const rd = ENG.logDays(inp)[0];
   const out = ENG.computeAll({ ...inp, rd, shift: "Shift: Day + Night" });
-  const tr = trTrackerRows({ ...inp, rd }, out);
+  const tr = trTrackerRows(out);
   const rows = cutLogRows(inp, out);
 
   it("reads the valid transformer Cutting rows, most by Parts #", () => {

@@ -147,7 +147,7 @@ export function traceEntries(a: EngineAllocation, log: readonly Cell[][], ij: re
   log.forEach((r, i) => {
     const mo = cellText(r[9]).toUpperCase();
     if (!mo || !mos.has(mo) || placedOn.has(`${i}|${mo}`) || typeof r[0] !== "number" || typeof r[6] !== "number") return;
-    const where = /^shot blast/i.test(cellText(r[2])) ? "more than it has welded: on another order or not placed" : cellText(ij[i]?.[2]) || cellText(ij[i]?.[0]) || "not placed";
+    const where = /^shot blast/i.test(cellText(r[2])) ? "more than this order takes: on another order or not placed" : cellText(ij[i]?.[2]) || cellText(ij[i]?.[0]) || "not placed";
     res.push(paper(i, mo, 0, "named", [`names this MO, counted elsewhere: ${where}`]));
   });
   return res;

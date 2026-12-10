@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { engineAllocation, planStage, traceEntries } from "./placedLog";
-import { lvTrackerRows, trTracker, trTrackerRows } from "./oldTracker";
+import { lvTrackerRows, trTrackerRows, txShotPlacement } from "./oldTracker";
 import type { Item } from "@/lib/domain/constants";
 
 // Trace = the engine's own placement (audit LOG-5): on the shipped data, every TX order with progress adds up to the
@@ -18,7 +18,7 @@ const STAGE = { Cutting: "cut", Welding: "weld", Painting: "paint", Delivery: "d
 
 describe("Trace from the engine's placement", () => {
   it("every TX order with progress: opening + papers + carried = the Plan Tracker's figure, at every stage", () => {
-    const tr = trTrackerRows(run, out);
+    const tr = trTrackerRows(out);
     const fig = new Map(a.figures.filter((f) => f.tab === "TX").map((f) => [`${f.mo}|${f.part}|${f.stage}`, f]));
     let orders = 0, checked = 0;
     for (const r of tr) {
@@ -62,8 +62,8 @@ describe("Trace from the engine's placement", () => {
   });
 
   it("Trace's lines of every TX order with progress add up to the Plan Tracker's figures, stage by stage (shot blast too)", () => {
-    const { rows: tr, shot } = trTracker(run, out);
-    const extra = shot.placed.map((p) => ({ i: p.i, mo: tr[p.row].mo, part: String(inp.log[p.i][5]), qty: p.qty }));
+    const tr = trTrackerRows(out), shot = txShotPlacement(run, out);
+    const extra = shot.placed.map((p) => ({ i: p.i, mo: p.mo, part: String(inp.log[p.i][5]), qty: p.qty }));
     let orders = 0;
     for (const r of tr) {
       if (!Object.values(r.items).some((c) => c.cut + c.weld + c.paint + c.delivered + c.shp > 0)) continue;
@@ -82,7 +82,7 @@ describe("Trace from the engine's placement", () => {
   });
 
   it("panels and meter boxes: each part's figure adds up to its plan cell, as the LV Plan Tracker reads it", () => {
-    const lv = lvTrackerRows(run, out);
+    const lv = lvTrackerRows(out);
     const lvFig = a.figures.filter((f) => f.tab !== "TX");
     expect(lvFig.length).toBeGreaterThan(100);
     for (const f of lvFig) expect(f.opening + f.papers + f.carried).toBe(f.done);

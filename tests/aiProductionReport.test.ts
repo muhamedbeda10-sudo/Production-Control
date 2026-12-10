@@ -17,7 +17,8 @@ import type { User } from "@prisma/client";
 import { ENG, type TrackInputs } from "@/lib/tracking/engine";
 import { serialOf } from "@/lib/tracking/views";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
-import { getProductionReport, shownRows } from "@/lib/server/ai/tools/productionReport";
+import { getProductionReport } from "@/lib/server/ai/tools/productionReport";
+import { shownRows } from "@/lib/tracking/aiReport";
 
 const inp = (): TrackInputs => JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8"));
 const OUT = ENG.computeAll(inp());

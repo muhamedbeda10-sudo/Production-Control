@@ -3,7 +3,7 @@
 // refactored engine must give exactly what the frozen reference gives on every one of them (scripts/tracking-engine-fuzz.ts
 // runs many, lib/tracking/engineFuzz.test.ts a few on every test run).
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { DROPPED_KEYS } from "./numberLock";
+import { ADDED_KEYS, DROPPED_KEYS } from "./numberLock";
 import { CALC_COLS } from "./engine/inputs/tables";
 
 /** A small deterministic random source (mulberry32). */
@@ -90,12 +90,13 @@ export type Engine = { computeAll(inp: TrackInputs): Record<string, unknown> };
 
 /**
  * The result keys where two engines differ on one shaken case, a key only one gives included (each engine gets its own
- * copy of the inputs); a key only `a` gives is fine when it is one of the DROPPED_KEYS.
+ * copy of the inputs); a key only `a` gives is fine when it is one of the DROPPED_KEYS, one only `b` gives when it is one
+ * of the ADDED_KEYS.
  */
 export function differs(a: Engine, b: Engine, inp: TrackInputs, run: { rd: number; shift: string }, same: (x: unknown, y: unknown) => boolean): string[] {
   const go = (e: Engine): Record<string, unknown> => { try { return e.computeAll({ ...clone(inp), ...run }); } catch (err) { return { thrown: String(err) }; } };
   const x = go(a), y = go(b);
   return [...new Set([...Object.keys(x), ...Object.keys(y)])]
-    .filter((k) => !(DROPPED_KEYS.includes(k) && !(k in y)) && (!(k in x) || !(k in y) || !same(x[k], y[k])));
+    .filter((k) => !(DROPPED_KEYS.includes(k) && !(k in y)) && !(ADDED_KEYS.includes(k) && !(k in x)) && (!(k in x) || !(k in y) || !same(x[k], y[k])));
 }
 

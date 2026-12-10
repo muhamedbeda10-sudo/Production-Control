@@ -7,22 +7,12 @@
 // Details and the TX / MB / LV Plan tabs hold the newest day's values; the Search tab is rebuilt over the new rows.
 // The xlsx XML is edited in place (lib/tracking/xlsxSheet.ts): a library that rewrites the file would drop its charts.
 import JSZip from "jszip";
-import { ENG, type Cell, type Grid, type PlanCols, type TrackInputs, type TrackOutput } from "./engine";
+import { ENG, type Cell, type Dash, type DashRaw, type DayRaw, type Grid, type PlanCols, type TrackInputs, type TrackOutput } from "./engine";
 import { SHIFTS, dayText } from "./views";
 import { XSheet, cellText, colName, colNum, sharedStrings, textXml, unesc, type XCell } from "./xlsxSheet";
 
-type Dash = { top: Cell; blocks: [number, number, Grid][]; raw?: unknown };
-const E = ENG as unknown as {
-  PCS_GID: number; DET_GID: number; SRC_GID: number;
-  monthLabel(d: number): string;
-  monthDash(raws: { rd: number; raw: unknown }[], label: string): Dash | null;
-  planMonths(raw: unknown): string[];
-  monthsSort(a: string[]): string[];
-  chainCheck(raws: { rd: number; raw: unknown }[]): string[][];
-};
-
 /** 'Dec-2026': the month a day belongs to (the engine's). */
-export const monthLabel = (d: number): string => E.monthLabel(d);
+export const monthLabel = (d: number): string => ENG.monthLabel(d);
 const SHIFT_NAMES = SHIFTS.map((s) => s.engine);
 const RS_W = 26;
 const NO_MONTH = "Month: —";
@@ -94,7 +84,7 @@ export function reportParts(rep: TrackOutput): Record<string, Grid> {
 
 // ---------- links: the engine's '=HYPERLINK("#gid=…&range=B5:L13","text")' as a link to the tab by name ----------
 
-const GID_TAB: Record<number, string> = { [E.DET_GID]: "Details", [E.PCS_GID]: "Pieces", [E.SRC_GID]: "Sources" };
+const GID_TAB: Record<number, string> = { [ENG.DET_GID]: "Details", [ENG.PCS_GID]: "Pieces", [ENG.SRC_GID]: "Sources" };
 // Only a link exactly as the engine builds one becomes a formula: '=HYPERLINK("#gid=<n>&range=<A1>[:<A1>]",' then a
 // number, or a text in quotes (its quotes doubled, its line breaks as "&CHAR(10)&"), then ')'. Any other text, a remark
 // typed into a plan that starts the same way included, is written as the text it is (audit SEC-12).
@@ -113,34 +103,34 @@ const linkFormula = (v: string) => v.replace(/#gid=(\d+)&range=/, (m, g) => (GID
 
 /** One day x shift of the file: its blocks and the Dashboard numbers its month is summed from (not the whole engine
  *  result: a month of them would hold hundreds of MB). */
-export interface BookRun { day: number; shift: string; parts: Record<string, Grid>; dashRaw: unknown; failed: number; checks: number }
+export interface BookRun { day: number; shift: string; parts: Record<string, Grid>; dashRaw: DashRaw; failed: number; checks: number }
 export const bookRun = (day: number, shift: string, out: TrackOutput): BookRun => {
   const check = (out.check ?? []) as string[][];
-  return { day, shift, parts: reportParts(out), dashRaw: out.dash?.raw, failed: check.filter((r) => r[1] !== "OK").length, checks: check.length };
+  return { day, shift, parts: reportParts(out), dashRaw: out.dash.raw, failed: check.filter((r) => r[1] !== "OK").length, checks: check.length };
 };
 
 /** The consistency check of every day x shift in the file, as the sheet's file (Report.gs checkRows_): each run's own
  *  check, then the day chain per shift. True when one of them failed: the file's name then says so (Code.gs). */
 export function bookCheckFailed(runs: BookRun[]): boolean {
   if (runs.some((r) => r.failed > 0)) return true;
-  const byShift = new Map<string, { rd: number; raw: unknown }[]>();
+  const byShift = new Map<string, DayRaw[]>();
   for (const r of runs) if (r.dashRaw) byShift.set(r.shift, [...(byShift.get(r.shift) ?? []), { rd: r.day, raw: r.dashRaw }]);
-  return [...byShift.values()].some((raws) => E.chainCheck(raws).some((row) => row[1] !== "OK"));
+  return [...byShift.values()].some((raws) => ENG.chainCheck(raws).some((row) => row[1] !== "OK"));
 }
 interface Entry { base: string; shift: string; month?: boolean; ps: Record<string, Grid> }
 
 /** The store's entries (days newest first, each with its three shifts; then the months' Dashboards, as Code.gs). */
 function bookEntries(runs: BookRun[], allDays: number[]): { entries: Entry[]; days: number[]; months: string[] } {
-  const rd = runs[0].day, lb = E.monthLabel(rd), entries: Entry[] = [], raws: Record<string, { rd: number; raw: unknown }[]> = {}, days: number[] = [];
+  const rd = runs[0].day, lb = ENG.monthLabel(rd), entries: Entry[] = [], raws: Record<string, DayRaw[]> = {}, days: number[] = [];
   for (const r of runs) {
     if (!days.includes(r.day)) days.push(r.day);
     entries.push({ base: dayText(r.day), shift: r.shift, ps: r.parts });
     (raws[r.shift] ??= []).push({ rd: r.day, raw: r.dashRaw });
   }
-  const own = new Set(allDays.map((d) => E.monthLabel(d)));
-  const months = E.monthsSort([lb, ...E.planMonths(runs[0].dashRaw).filter((pm) => !own.has(pm))]);
+  const own = new Set(allDays.map((d) => ENG.monthLabel(d)));
+  const months = ENG.monthsSort([lb, ...ENG.planMonths(runs[0].dashRaw).filter((pm) => !own.has(pm))]);
   for (const sh of SHIFT_NAMES) for (const pm of months) {
-    const md = raws[sh]?.length ? E.monthDash(raws[sh], pm) : null;
+    const md = raws[sh]?.length ? ENG.monthDash(raws[sh], pm) : null;
     if (md) entries.push({ base: pm, shift: sh, month: true, ps: { DASH: dashGrid(md) } });
   }
   return { entries, days, months };
@@ -204,9 +194,9 @@ export function viewFormula(v: RsView, i: number): string {
   const ix = `INDEX('Report Rows'!$B:$AA,${G}+${off},${col})`;
   let cell = ix;
   if (LINKED.has(v.part)) {
-    const p = (LINK + E.PCS_GID + "&range=B").length + 1, q = `FIND(""",""",${ix})`;
-    const gd = `MID(${ix},${LINK.length + 1},${String(E.DET_GID).length})`;
-    const tb = `IF(${gd}="${E.DET_GID}","#Details!",IF(${gd}="${E.SRC_GID}","#Sources!","#Pieces!"))&MID(${ix},${p - 1},1)`;
+    const p = (LINK + ENG.PCS_GID + "&range=B").length + 1, q = `FIND(""",""",${ix})`;
+    const gd = `MID(${ix},${LINK.length + 1},${String(ENG.DET_GID).length})`;
+    const tb = `IF(${gd}="${ENG.DET_GID}","#Details!",IF(${gd}="${ENG.SRC_GID}","#Sources!","#Pieces!"))&MID(${ix},${p - 1},1)`;
     cell = `IF(LEFT(${ix},11)="=HYPERLINK(",HYPERLINK(${tb}&MID(${ix},${p},FIND("""",${ix},${p})-${p}),MID(${ix},${q}+3,LEN(${ix})-${q}-4)),${ix})`;
   }
   return `=IF(${off}>=${H},"",IF(${ix}="","",${cell}))`;

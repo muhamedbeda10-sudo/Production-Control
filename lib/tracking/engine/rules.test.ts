@@ -19,15 +19,11 @@ const RD = base.rd as number;
 const run = (inp: TrackInputs) => ENG.computeAll(structuredClone(inp));
 const baseOut = run(base);
 
-// the orders grid's columns (core.ts ordersGrid), by name
-const OC = { key: 0, line: 1, soi: 3, mo: 4, fg: 7, planned: 8, planMonth: 9, due: 10, planStatus: 11, done: 12, status: 21, achievement: 22, remaining: 24 } as const;
-type OrderView = { [K in keyof typeof OC]: Cell };
-const viewsOf = new WeakMap<TrackOutput, OrderView[]>();
-const ordersOf = (out: TrackOutput): OrderView[] => {
-  let v = viewsOf.get(out);
-  if (!v) viewsOf.set(out, v = (out.orders as Cell[][]).map((r) => Object.fromEntries(Object.entries(OC).map(([k, i]) => [k, r[i]])) as OrderView));
-  return v;
-};
+type OrderView = { key: Cell; line: Cell; soi: Cell; mo: Cell; fg: Cell; planned: Cell; planMonth: Cell; due: Cell; planStatus: Cell; done: Cell; status: Cell; achievement: Cell; remaining: Cell };
+const ordersOf = (out: TrackOutput): OrderView[] => out.result.orders.map((o) => ({
+  key: o.key, line: o.lineLabel, soi: o.soi, mo: o.mo, fg: o.fgCode, planned: o.plannedQty, planMonth: o.planMonth, due: o.dueDate,
+  planStatus: o.planStatus, done: o.done, status: o.status, achievement: o.achievement, remaining: o.remaining,
+}));
 const orderBy = (out: TrackOutput, key: Cell) => ordersOf(out).find((o) => o.key === key)!;
 
 // every test changes the Log or the weekly sheet only: the plans and the stage rows are the fixture's

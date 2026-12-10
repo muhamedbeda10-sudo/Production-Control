@@ -1,9 +1,9 @@
-import type { Cell, Grid } from "./engine";
+import type { Cell, DashHeatRow, TrackOutput } from "./engine";
 import { cellNum as num, cellNumber as share } from "./cells";
 
 // The Dashboard page (Beda 09-12 17:23: its own page, the sheet Dashboard's concept in the app's look, every figure a
-// link): the engine's dashboard numbers (the engine's dashLayoutReport raw, out.dash.raw) read into plain figures. A plan month
-// picked = the plan blocks of the MOs planned in that month only (raw.byMon, D120); the report day's figures stay the day's.
+// link): the engine's Dashboard figures by name (out.result.dashboard) read into the page's figures. A plan month picked =
+// the plan blocks of the MOs planned in that month only (D120); the report day's figures stay the day's.
 
 export type DashLine = "TX" | "LV" | "MB";
 export const DASH_LINES: readonly { key: DashLine; name: string }[] = [
@@ -14,18 +14,6 @@ export const DASH_LINES: readonly { key: DashLine; name: string }[] = [
 export const DASH_STAGES = ["Cutting", "Bending", "Welding", "Painting", "Delivery"] as const;
 /** The making stages the report day counts pieces at, with their done-word. */
 export const DAY_STEPS = [["Cutting", "cut"], ["Bending", "bent"], ["Welding", "welded"], ["Painting", "painted"]] as const;
-// the cells of each stage in a raw.dDone row: the share and its 'units / planned' text
-const STAGE_CELLS: readonly [number, number][] = [[1, 3], [4, 6], [7, 8], [9, 11], [12, 14]];
-
-interface RawLine { none?: boolean; req?: number; dn?: number; left?: number; ach?: number; mk?: number; mkD?: number; mkN?: number; nMO?: number; open?: number; del?: number; done?: number; prog?: number }
-interface RawScope { lines: RawLine[]; dDone: Grid; fixed: [number, number, Grid][] }
-export interface DashRaw extends RawScope {
-  mach: string[]; logN: number; logIss: number; wSteps: number;
-  pcs: Record<string, number>; pcsSh: Record<string, [number, number]>;
-  mtrQ: number; mtrN: number; att: { TR: [number, number]; LV: [number, number] }; tgt: (number | "")[];
-  byMon?: Record<string, RawScope>;
-}
-
 export interface DashLineView {
   key: DashLine; name: string; none: boolean;
   planned: number; mos: number; open: number; done: number; remaining: number; achievement: number | null;
@@ -47,15 +35,15 @@ export interface DashView {
 const str = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c));
 
 /** The plan months the Dashboard can show ('Dec-2026', 'Nov-2026'), newest first. */
-export function dashMonths(raw: DashRaw, sort: (labels: string[]) => string[]): string[] {
-  return sort(Object.keys(raw.byMon ?? {}));
+export function dashMonths(out: TrackOutput, sort: (labels: string[]) => string[]): string[] {
+  return sort(Object.keys(out.result.dashboard.months));
 }
 
-export function dashView(raw: DashRaw, month: string | null): DashView {
-  const scope: RawScope = (month && raw.byMon?.[month]) || raw;
-  const at = (r: number, c: number) => scope.fixed.find((b) => b[0] === r && b[1] === c)?.[2] ?? [];
-  const lines = DASH_LINES.map(({ key, name }, i): DashLineView => {
-    const L = scope.lines[i] ?? { none: true }, day = raw.lines[i] ?? {};
+export function dashView(out: TrackOutput, month: string | null): DashView {
+  const { day: dayScope, months, today } = out.result.dashboard;
+  const scope = (month && months[month]) || dayScope;
+  const lines = DASH_LINES.map(({ key, name }): DashLineView => {
+    const L = scope.lines[key], day = dayScope.lines[key];
     const planned = L.req ?? 0;
     return {
       key, name, none: !!L.none || planned === 0,
@@ -64,40 +52,35 @@ export function dashView(raw: DashRaw, month: string | null): DashView {
       delayed: L.del ?? 0, inProgress: L.prog ?? 0, finished: L.done ?? 0,
       // made on the report day: of the picked month's MOs when a month is picked
       madeToday: (month ? L.mk : day.mk) ?? 0, madeDay: (month ? L.mkD : day.mkD) ?? 0, madeNight: (month ? L.mkN : day.mkN) ?? 0,
-      target: num(raw.tgt[i]),
+      target: num(today.target[key]),
     };
   });
-  const stages = scope.dDone.map((r, i) => ({
-    line: DASH_LINES[i]?.key ?? "TX", name: str(r[0]),
-    cells: STAGE_CELLS.map(([p, t]) => ({ share: share(r[p]), text: str(r[t]) })),
-  })).filter((s) => s.name);
-  const heatOf = (line: DashLine, g: Grid, from: number, stages: string[]): DashHeat => ({
-    line, stages, rows: g.filter((r) => str(r[0])).map((r) => ({ name: str(r[0]), cells: stages.map((_, k) => share(r[from + k])) })),
+  const stages = DASH_LINES.map(({ key }) => scope.stages[key])
+    .map((r) => ({ line: r.line, name: r.name, cells: r.cells.map((c) => ({ share: share(c.share), text: c.text })) }))
+    .filter((s) => s.name);
+  const heatOf = (line: DashLine, rows: DashHeatRow[], stages: string[]): DashHeat => ({
+    line, stages, rows: rows.filter((r) => r.name).map((r) => ({ name: r.name, cells: stages.map((_, k) => share(r.cells[k])) })),
   });
   const heat = [
-    heatOf("TX", at(63, 2), 1, ["Cut", "Bend", "Weld", "Paint", "Delivery"]),
-    heatOf("MB", at(63, 10), 2, ["Cut", "Bend", "Weld", "Paint"]),
-    heatOf("LV", at(73, 2), 1, ["Cut", "Bend", "Weld", "Paint"]),
+    heatOf("TX", scope.heat.TX, ["Cut", "Bend", "Weld", "Paint", "Delivery"]),
+    heatOf("MB", scope.heat.MB, ["Cut", "Bend", "Weld", "Paint"]),
+    heatOf("LV", scope.heat.LV, ["Cut", "Bend", "Weld", "Paint"]),
   ].filter((h) => h.rows.length);
-  // the delayed MOs: two rows each (the MO, then why it is late + what is still open)
-  const d = at(80, 2), delayed: DashDelayed[] = [];
-  for (let k = 0; k + 1 < d.length; k += 2) {
-    const a = d[k], b = d[k + 1];
-    if (!str(a[0]) || str(a[0]) === "No delayed MOs") continue;
-    const line = str(a[3]);
-    delayed.push({
-      key: line === "TX" ? "TX" : line === "MB" || /MB$/.test(line) ? "MB" : "LV", mo: str(a[0]), soi: str(a[1]), line, planned: num(a[4]), done: num(a[5]), left: num(a[6]), due: str(a[7]),
-      daysLate: typeof a[8] === "number" ? a[8] : null, achieved: share(a[9]), product: str(a[10]), why: str(b[0]), open: str(b[1]),
-    });
-  }
-  const sh = (s: string, k: 0 | 1) => raw.pcsSh[s]?.[k] ?? 0;
+  const delayed: DashDelayed[] = scope.delayed.mos.filter((m) => str(m.mo)).map((m) => {
+    const line = str(m.line);
+    return {
+      key: line === "TX" ? "TX" : line === "MB" || /MB$/.test(line) ? "MB" : "LV", mo: str(m.mo), soi: str(m.soi), line, planned: m.planned, done: m.done, left: m.remaining, due: m.due,
+      daysLate: typeof m.daysLate === "number" ? m.daysLate : null, achieved: share(m.achievement), product: m.product, why: m.why, open: m.open,
+    };
+  });
+  const sh = (s: string, k: 0 | 1) => today.pcsByShift[s]?.[k] ?? 0;
   return {
     month, lines, stages, heat, delayed,
     day: {
-      machines: raw.mach.length, entries: raw.logN, issues: raw.logIss, pcs: raw.pcs,
+      machines: today.machines, entries: today.entries, issues: today.issues, pcs: today.pcs,
       pcsDay: Object.fromEntries(DAY_STEPS.map(([s]) => [s, sh(s, 0)])), pcsNight: Object.fromEntries(DAY_STEPS.map(([s]) => [s, sh(s, 1)])),
-      weldSteps: raw.wSteps, supplied: raw.mtrQ, mtrLines: raw.mtrN,
-      present: raw.att.TR[0] + raw.att.LV[0], presentTR: raw.att.TR[0], presentLV: raw.att.LV[0], absent: raw.att.TR[1] + raw.att.LV[1],
+      weldSteps: today.weldSteps, supplied: today.supplied, mtrLines: today.mtrLines,
+      present: today.att.TR[0] + today.att.LV[0], presentTR: today.att.TR[0], presentLV: today.att.LV[0], absent: today.att.TR[1] + today.att.LV[1],
     },
   };
 }

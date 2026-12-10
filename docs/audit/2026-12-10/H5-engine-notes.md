@@ -1,6 +1,7 @@
 # Audit 10-12: what belongs to the engine (for the H5 thread)
 
-The audit fixes did not change any engine rule: the number lock is identical, and the frozen-reference fuzz passes.
+The audit fixes did not change any engine rule: the number lock, the screen lock and the Excel lock are identical, and
+the frozen-reference fuzz passes.
 The items below are engine rules or engine outputs. They go through the H5 thread: a RULE PR with its decision row and
 a re-taken lock, or a REFACTOR PR that keeps the lock.
 
@@ -18,11 +19,17 @@ a re-taken lock, or a REFACTOR PR that keeps the lock.
 
 ## Rules still worked out in the app (move into the engine)
 
-1. **Shot blast capped at welded (audit LOG-7).** `lib/tracking/oldTracker.ts` lets an order take a component's shot
-   blasting only up to what it has welded. The papers no order could take are shown apart (`shotUnplaced`).
-   - This is a placement rule, so it belongs in the engine's placement step.
-   - When it moves, the Plan Tracker's SHB column and the Dashboard should read it from the engine, and the app-side
-     cap should be removed.
+1. **Shot blast capped at welded (audit LOG-7): not done, a RULE for H5.** Since H5 S3 the engine places TX shot
+   blasting itself (`result.ts` `shotBlastToDate`), capped at the order's quantity only. The audit branch had capped it
+   at what the order welded of the component on the app side; that was dropped in the merge with S3, so the engine
+   stays the one source.
+   - The RULE: an order takes a component's shot blasting only up to what it has welded (welded >= shot blasted). On the
+     shipped data, `PF01/MO/49028-004` Cable Box is welded 4 and shows shot blast 6 until this lands.
+   - Trace lists each shot-blast paper on its order, and the Plan Tracker shows the pieces no order could take
+     (`txShotPlacement` in `lib/tracking/oldTracker.ts`). That function repeats `shotBlastToDate` per Log row because
+     the engine gives totals only; `oldTracker.test.ts` holds it equal to the engine on the shipped data. When the
+     engine gives the placement per Log row (and what fits no order), `txShotPlacement` should read it and stop
+     repeating the rule. The RULE above must change both, or the test fails.
 2. **A BOM group's achievement** (`lib/domain/achievement.ts` `groupAchievement`, used by both trackers' group rows).
    - It is the quantity-weighted mean of the MOs' engine Achievement.
    - When an MO has no engine figure, it falls back to complete / required, which is the app's own rule.

@@ -135,7 +135,7 @@ vi.mock("@/lib/server/googleSheets", async (orig) => ({
 import { reportFor, saveInputs, saveMtrRows, trackingInputs } from "@/lib/server/tracking";
 import { mtrFromBody } from "@/lib/tracking/mtrSync";
 import { toRows } from "@/lib/tracking/inputs";
-import { dashView, type DashRaw } from "@/lib/tracking/dashboard";
+import { dashView } from "@/lib/tracking/dashboard";
 import { isoOf } from "@/lib/tracking/views";
 import type { TrackInputs } from "@/lib/tracking/engine";
 import { GET, POST } from "@/app/api/tracking/mtr-sync/route";
@@ -639,7 +639,7 @@ describe("after a write, the report is recomputed at once (the Dashboard's 'Supp
     const before = await reportFor();
     expect(before).not.toBeNull();
     const rd = before!.rd!;
-    const supplied = (rep: typeof before) => dashView(rep!.out.dash.raw as DashRaw, null).day;
+    const supplied = (rep: typeof before) => dashView(rep!.out, null).day;
     const was = supplied(before);
     expect(h.db.allRowsLoads).toBe(1);
 

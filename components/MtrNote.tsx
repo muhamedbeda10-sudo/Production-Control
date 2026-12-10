@@ -21,8 +21,8 @@ export function UnplacedShotNote({ unplaced }: { unplaced: Partial<Record<Item, 
   const items = Object.entries(unplaced ?? {}).filter(([, q]) => (q ?? 0) > 0);
   if (!items.length) return null;
   return (
-    <span className="text-muted" title="Shot blasting is placed on the orders of its FG up to what each has welded; the rest of the papers' pieces is counted here">
-      Shot blast on no order: {items.map(([it, q]) => `${it} ${formatQty(q ?? 0)}`).join(" · ")} pcs (more than welded, or the order finished)
+    <span className="text-muted" title="Shot blasting is placed on the orders of its FG up to each order's quantity; the rest of the papers' pieces is counted here">
+      Shot blast on no order: {items.map(([it, q]) => `${it} ${formatQty(q ?? 0)}`).join(" · ")} pcs (more than its orders take, or they are finished)
     </span>
   );
 }

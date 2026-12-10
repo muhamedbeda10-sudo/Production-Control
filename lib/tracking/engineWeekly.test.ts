@@ -1,18 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { engineWeeklyTracker, weeklyWeeks } from "./engineWeekly";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
+import { weeklyPlanLines } from "./engine";
 
 const item = (cut: number, weld: number, paint: number, shp = 0) => ({ cut, weld, paint, shp, delivered: 0, osp: 0, excluded: false, eligible: true });
 const row = (mo: string, required: number, tn: ReturnType<typeof item>) =>
   ({ mo, bom: "B1", soi: "S1", urgent: false, required, items: { CF: item(0, 0, 0), TC: item(0, 0, 0), TN: tn, CB: item(0, 0, 0), AR: item(0, 0, 0), MB: item(0, 0, 0) } }) as unknown as MasterTrackerRow;
 
 // serials: 46361 = Sat 05-12-2026, 46363 = Mon 07-12, 46365 = Wed 09-12, 46368 = Sat 12-12
-const weekly = [
+const weekly = weeklyPlanLines([
   [49, "MO/1", "S1", "B1", 46361, "TN", 5, ""],
   [49, "MO/1", "S1", "B1", 46363, "TN", 5, ""],
   [49, "MO/1", "S1", "B1", "", "BAL", 4, "4 TN BALANCE FROM WEEK-48"],
   [50, "MO/1", "S1", "B1", 46368, "TN", 3, ""],
-];
+]);
 
 describe("engineWeeklyTracker", () => {
   it("opens on the week in force: the newest whose Saturday start is on or before today", () => {

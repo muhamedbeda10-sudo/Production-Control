@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { ENG, type Cell, type TrackInputs } from "./engine";
+import { ENG, type Cell, type LogCheck, type TrackInputs, type TrackOutput } from "./engine";
 import { voidedCells } from "./inputs";
 import { attDeptOf, daySummary, fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, rowSubject, trackRowChanges, trackRowSentence, type LogSourceRow } from "./recordingLog";
 
 // H4: the Log, fix / void. A void is a blank row in the row's place: every figure equals a run in which the row was never
 // recorded, and putting it back gives the run before the void (compared on the engine's outputs, not screens).
 const inp = (): TrackInputs => JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8"));
-// the outputs that carry no row numbers (lsx / det / logIJ / src cite rows by their place, which a removal shifts)
-const FIGURES = ["orders", "plans", "dash", "dr", "dl", "ms", "mc", "pr", "gaps"] as const;
-const figs = (o: Record<string, unknown>) => JSON.stringify(FIGURES.map((k) => o[k]));
+// the outputs that carry no row numbers (lsx / det / logIJ / src and result.logChecks cite rows by their place, which a
+// removal shifts)
+const FIGURES = ["result", "plans", "dash", "dr", "dl", "ms", "mc", "pr", "gaps"] as const;
+const figs = (o: TrackOutput) => JSON.stringify(FIGURES.map((k) => (k === "result" && o.result ? { ...o.result, logChecks: undefined } : (o as Record<string, unknown>)[k])));
 
 describe("a voided row counts as never recorded (H4)", () => {
   for (const [tab, k] of [["log", 1100], ["log", 40], ["att", 100]] as const) {
@@ -50,23 +51,25 @@ describe("the review of a change: the MOs whose figures move", () => {
   });
 });
 
+/** The engine's LogCheck per row, written as [check, line, placed]. */
+const cks = (t: [string, string, string][]): LogCheck[] => t.map(([check, line, placed]) => ({ check, line, placed }));
 const src = (id: number, rowNo: number, cells: Cell[], extra: Partial<LogSourceRow> = {}): LogSourceRow => ({ id, rowNo, cells, origin: "app", recordedBy: "Beda", recordedAt: new Date("2026-12-10T05:00:00Z"), fromFile: "cut.jpg", recordingId: 7, changedAt: null, voidedAt: null, voidedBy: null, voidReason: null, ...extra });
 
 describe("the Log's rows", () => {
   const cells: Cell[] = [46364, "Day", "Cutting", "Punch 3", "FG-SUSA-8567020", "SKID BASE", 1, "note", "", "SF01/MO/16503-001", ""];
   it("reads a production row with the MO the engine placed it on, in rowNo order", () => {
-    const [a, b] = logEntries([src(2, 1_000_001, cells), src(1, 5, cells, { origin: "sheet", recordingId: null })], [["✓", "USS", "SF01/MO/1 ×1"], ["✓", "USS", "SF01/MO/16503-001 ×1"]]);
+    const [a, b] = logEntries([src(2, 1_000_001, cells), src(1, 5, cells, { origin: "sheet", recordingId: null })], cks([["✓", "USS", "SF01/MO/1 ×1"], ["✓", "USS", "SF01/MO/16503-001 ×1"]]));
     expect(a).toMatchObject({ id: 1, day: "2026-12-08", placed: "SF01/MO/1 ×1", placedOk: true, origin: "sheet", line: "LV" });
     expect(b).toMatchObject({ id: 2, placed: "SF01/MO/16503-001 ×1", source: "cut.jpg", recording: 7 });
   });
   it("links only an MO: the row's own, else the one the engine placed it on; '✓ · …' is accepted", () => {
     const noMo = [...cells]; noMo[9] = "";
-    const [a, b] = logEntries([src(1, 1, noMo), src(2, 2, noMo)], [["✓ · pieces only: no FG (standard part)", "LV", "pieces only · not on the plan"], ["✓", "TX", "PF01/MO/44762 · unit not complete yet"]]);
+    const [a, b] = logEntries([src(1, 1, noMo), src(2, 2, noMo)], cks([["✓ · pieces only: no FG (standard part)", "LV", "pieces only · not on the plan"], ["✓", "TX", "PF01/MO/44762 · unit not complete yet"]]));
     expect(a).toMatchObject({ placedMo: "", placedOk: true });
     expect(b.placedMo).toBe("PF01/MO/44762");
   });
   it("a voided row shows no placement and who voided it", () => {
-    const [e] = logEntries([src(1, 1, cells, { voidedAt: new Date("2026-12-10T06:00:00Z"), voidedBy: "Beda", voidReason: "read twice" })], [["✓", "USS", "x"]]);
+    const [e] = logEntries([src(1, 1, cells, { voidedAt: new Date("2026-12-10T06:00:00Z"), voidedBy: "Beda", voidReason: "read twice" })], cks([["✓", "USS", "x"]]));
     expect(e.placed).toBe("");
     expect(e.voided).toMatchObject({ by: "Beda", reason: "read twice" });
   });
@@ -88,7 +91,7 @@ describe("the Day summary: by department and machine, with who was there", () =>
       src(2, 2, [46364, "Day", "Cutting", "Bodor 1 (B4-09)", "TX-14002", "Core", 2]),
       src(3, 3, [46364, "Day", "Cutting", "GF", "FG-LV-B-DMB-000002", "BODY", 30]),
       src(4, 4, [46364, "Day", "Welding", "", "TX-14002", "Tank", 5], { voidedAt: new Date() }),
-    ], [["✓", "TX", ""], ["✓", "TX", ""], ["✓", "MB", ""], ["✓", "TX", ""]]);
+    ], cks([["✓", "TX", ""], ["✓", "TX", ""], ["✓", "MB", ""], ["✓", "TX", ""]]));
     const att = [{ id: 9, day: "2026-12-08", shift: "Day", dept: "Laser Cutting TX", present: 3, absent: 0, overtime: 2, note: "", origin: "app" as const, by: null, at: null, source: "att.jpg", recording: null, voided: null }];
     const s = daySummary(rows, att);
     expect(s.map((d) => `${d.line}|${d.dept}|${d.machines.map((m) => `${m.machine}=${m.qty}`).join(",")}|${d.att.length}`)).toEqual([
@@ -99,7 +102,7 @@ describe("the Day summary: by department and machine, with who was there", () =>
     expect(daySummary(rows, att, "Night")).toEqual([]);
   });
   it("a department both lines share is one card, with its attendance (LV shot blast under Shot Blasting)", () => {
-    const rows = logEntries([src(1, 1, [46364, "Day", "Shot Blasting", "", "FG-SUSA-8567020", "ENCLOSURE", 3])], [["✓", "LV", ""]]);
+    const rows = logEntries([src(1, 1, [46364, "Day", "Shot Blasting", "", "FG-SUSA-8567020", "ENCLOSURE", 3])], cks([["✓", "LV", ""]]));
     const att = [{ id: 9, day: "2026-12-08", shift: "Day", dept: "Shot Blasting", present: 2, absent: 0, overtime: 0, note: "", origin: "app" as const, by: null, at: null, source: "", recording: null, voided: null }];
     expect(daySummary(rows, att).map((d) => `${d.line}|${d.dept}|${d.machines.length}|${d.att.length}`)).toEqual(["TR|Shot Blasting|1|1"]);
   });

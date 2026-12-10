@@ -12,7 +12,7 @@ import { serialOf } from "./views";
 const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
 const rd = ENG.logDays(inp)[0];
 const out = ENG.computeAll({ ...inp, rd, shift: "Shift: Day + Night" });
-const tr = trTrackerRows({ ...inp, rd }, out), lv = lvTrackerRows({ ...inp, rd }, out);
+const tr = trTrackerRows(out), lv = lvTrackerRows(out);
 
 describe("Capacity's demand = the Plan Tracker's figures", () => {
   it("a transformer order loads, per assembly, the Plan Tracker's Required less its Fab column (less what is bought in)", () => {
