@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { KeyRound, Plus, ShieldCheck, Trash2, UserCheck, UserX, UserPlus } from "lucide-react";
 import { PERM_ALERTS, parsePerms, permDef } from "@/lib/domain/permissions";
 import { TABS, parseHiddenTabs } from "@/lib/domain/tabs";
@@ -8,8 +8,7 @@ import { ACCESS_AREAS, AREA_PERM_KEYS, accessItemHint, areaCount, rightsHeld, un
 import { createUser, updateUserPerms, setUserActive, resetUserPassword, deleteUser } from "./actions";
 import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
-import { ActionNote, useAction } from "@/components/FormAction";
-import { IconButton, Input, Select } from "@/components/primitives";
+import { IconButton, Input, Note, Select } from "@/components/primitives";
 import { SheetButton, TableFrame, useSheet } from "@/components/DataTable";
 import { useConfirm } from "@/components/dialogs";
 import type { SheetCols } from "@/lib/domain/sheet";
@@ -146,7 +145,7 @@ function AlertsCard({ perms, onToggle }: { perms: Set<string>; onToggle: (k: str
 function FormFooter({ msg, children }: { msg: { ok: boolean; text: string } | null; children: React.ReactNode }) {
   return (
     <div className="modal-actions">
-      <ActionNote msg={msg} />
+      <Note msg={msg} />
       {children}
     </div>
   );
@@ -261,6 +260,21 @@ function AdminCheck({ defaultChecked, label, onTick }: { defaultChecked?: boolea
   );
 }
 
+function useAction() {
+  const [pending, startTransition] = useTransition();
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  /** `okText` may read the action's answer. */
+  function run<R extends { ok: boolean; error?: string }>(fn: (fd: FormData) => Promise<R>, fd: FormData, okText: string | ((res: R) => string), after?: () => void) {
+    startTransition(async () => {
+      const res = await fn(fd);
+      const text = res.ok ? (typeof okText === "string" ? okText : okText(res)) : res.error ?? "Failed.";
+      setMsg({ ok: res.ok, text });
+      if (res.ok) after?.();
+    });
+  }
+  return { pending, msg, run, setMsg };
+}
+
 function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[] }) {
   const [expanded, setExpanded] = useState(false);
   const [showReset, setShowReset] = useState(false);
@@ -306,8 +320,8 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
               <div className="text-xs text-muted ltr truncate">{user.email}</div>
             </div>
           </div>
-          <ActionNote msg={act.msg} className="mt-1" />
-          <ActionNote msg={del.msg} className="mt-1" />
+          <Note msg={act.msg} className="mt-1" />
+          <Note msg={del.msg} className="mt-1" />
         </td>
         <td data-label="Standing" className="text-sm">
           {user.isOwner || user.isAdmin ? <span className="font-semibold">{standingOf(user)}</span> : <span className="text-muted">Standard</span>}
@@ -371,7 +385,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
             <Input name="password" type="text" autoComplete="new-password" autoCapitalize="none" spellCheck={false} required minLength={8} placeholder="New password (min 8 chars)" className="max-w-xs ltr" />
             </ModalSection>
             <button type="submit" disabled={pw.pending} className="btn btn-primary btn-sm">Save password</button>
-            <ActionNote msg={pw.msg} />
+            <Note msg={pw.msg} />
           </form>
         </Modal>
       )}

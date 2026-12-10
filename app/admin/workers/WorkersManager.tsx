@@ -1,7 +1,7 @@
 "use client";
 
 import { formatDate } from "@/lib/domain/format";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Plus, SunMoon, User, UserPlus } from "lucide-react";
 import { WORKER_GROUPS, WORKER_SECTIONS, isRetiredSection, sectionLabel } from "@/lib/domain/workerSections";
 import type { WorkerDTO } from "@/lib/server/workers";
@@ -10,8 +10,7 @@ import { parseISODate } from "@/lib/domain/dates";
 import { Modal, ModalSection } from "@/components/Modal";
 import { useConfirm } from "@/components/dialogs";
 import { PageHead } from "@/components/ui";
-import { ActionNote, useAction } from "@/components/FormAction";
-import { Button, DateInput, EmptyState, Field, Input, Kpi, KpiStrip, Select } from "@/components/primitives";
+import { Button, DateInput, EmptyState, Field, Input, Kpi, KpiStrip, Note, Select } from "@/components/primitives";
 import { IconTag } from "@/components/Badge";
 import { UsualShifts, type UsualShiftWorker } from "@/components/UsualShifts";
 import { ATTENDANCE_LABEL, ATTENDANCE_TIME, SHIFT_CODES, usualAttendance, type ShiftCode } from "@/lib/domain/shifts";
@@ -20,6 +19,23 @@ import { ATTENDANCE_LABEL, ATTENDANCE_TIME, SHIFT_CODES, usualAttendance, type S
 // the plant, then each section's people as a column. A person opens in a
 // popup to be edited, sent on vacation, deactivated or deleted.
 
+function useAction() {
+  const [pending, startTransition] = useTransition();
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  function run(
+    fn: (fd: FormData) => Promise<{ ok: boolean; error?: string }>,
+    fd: FormData,
+    okText: string,
+    after?: () => void
+  ) {
+    startTransition(async () => {
+      const res = await fn(fd);
+      setMsg(res.ok ? { ok: true, text: okText } : { ok: false, text: res.error ?? "Failed." });
+      if (res.ok) after?.();
+    });
+  }
+  return { pending, msg, run };
+}
 
 function DeptChecks({ defaults, disabled }: { defaults: Set<string>; disabled?: boolean }) {
   return (
@@ -134,9 +150,9 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
           {confirmDialog}
         </span>
       </div>
-      <ActionNote msg={act.msg} />
-      <ActionNote msg={del.msg} />
-      <ActionNote msg={vac.msg} />
+      <Note msg={act.msg} />
+      <Note msg={del.msg} />
+      <Note msg={vac.msg} />
 
       <form
         className="space-y-3 border-t pt-4"
@@ -163,7 +179,7 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
         <DeptChecks defaults={depts} disabled={edit.pending} />
         </ModalSection>
         <div className="modal-actions">
-          <ActionNote msg={edit.msg} />
+          <Note msg={edit.msg} />
           <button type="button" className="btn btn-sm btn-ghost" onClick={onClose} disabled={edit.pending}>Close</button>
           <button type="submit" className="btn btn-primary btn-sm" disabled={edit.pending}>{edit.pending ? "Saving…" : "Save"}</button>
         </div>
@@ -289,7 +305,7 @@ export function WorkersManager({ workers, machinesOf = {}, shiftHours }: {
             <DeptChecks defaults={new Set()} disabled={add.pending} />
             </ModalSection>
             <div className="modal-actions">
-              <ActionNote msg={add.msg} />
+              <Note msg={add.msg} />
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpen(false)} disabled={add.pending}>Close</button>
               <button type="submit" className="btn btn-primary btn-sm" disabled={add.pending}>
                 {add.pending ? "Adding…" : "Add"}
