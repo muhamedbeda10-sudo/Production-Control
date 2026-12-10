@@ -76,7 +76,7 @@ export const getProductionReport: ReadTool<ReportInput> = {
     if (!rep) return { ok: true, text: "No production is recorded in the app yet." };
     const want = new Set<Part>(i.parts ?? ["dashboard"]);
     const day = rep.rd !== null ? isoOf(rep.rd) : null;
-    // the Delayed MOs carry the missing papers, which only a whole-day run has (as the screen, app/report/[view]/page.tsx)
+    // the Delayed MOs carry the missing papers, which only a whole-day run has (as the Dashboard)
     const whole = want.has("delayed") && rep.out.gaps?.off && day ? await reportFor(day, SHIFTS[0].id) : null;
     const out: TrackOutput = whole ? { ...rep.out, gaps: whole.out.gaps } : rep.out;
     const view = (id: "delayed" | "machines" | "daily") => { const v = viewRows(out, id); return { title: v.top || undefined, rows: shownRows(v.rows) }; };

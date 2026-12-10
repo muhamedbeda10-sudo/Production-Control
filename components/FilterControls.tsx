@@ -188,23 +188,31 @@ export function FilterSelect({
   emptyValue = "",
   allLabel = "All",
   title,
+  onOpen,
+  required = false,
+  disabled = false,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
+  /** Called as its choices open (HoverSelect): a filter that moves the page gets their pages ready. */
+  onOpen?: () => void;
+  /** A pick that is never "no filter" (a day, a plan, rows per page): only its options, no "All", never a chip with ✕. */
+  required?: boolean;
+  disabled?: boolean;
   /** The value that means "no filter" ("" by default; some filters use "all"). */
   emptyValue?: string;
   allLabel?: string;
   title?: string;
 }) {
-  const active = value !== emptyValue;
+  const active = !required && value !== emptyValue;
   // the choices open when the mouse rests on the filter (HoverSelect)
-  const all = options.some((o) => o.value === emptyValue) ? options : [{ value: emptyValue, label: allLabel }, ...options];
+  const all = required || options.some((o) => o.value === emptyValue) ? options : [{ value: emptyValue, label: allLabel }, ...options];
   const current = all.find((o) => o.value === value)?.label ?? allLabel;
   return (
     <span className={`filter-chip ${active ? "filter-chip-on" : ""}`} title={title}>
-      <HoverSelect value={value} onChange={onChange} options={all} label={label} display={`${label}: ${current}`} />
+      <HoverSelect value={value} onChange={onChange} options={all} label={label} display={`${label}: ${current}`} onOpen={onOpen} disabled={disabled} />
       {active && (
         <button type="button" className="filter-chip-x" onClick={() => onChange(emptyValue)} aria-label={`Clear ${label}`} title={`Clear ${label}`}>
           <X size={13} />

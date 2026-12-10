@@ -32,6 +32,9 @@ export interface LvTrackerRow {
   materialsRemarks: string | null;
   /** The box (or panel): on a meter box made part by part, where its slowest part stands. */
   state: LvState;
+  /** A box made part by part (engine rows): each stage at the AVERAGE of its parts (mbBoxAverage, D221) — what its
+   *  stage cells, its BOM group and the stage cards show; `state` keeps the slowest part. Absent on a one-piece row. */
+  avg?: LvState;
   /** Double / Single meter box, or USS panel, made part by part; null for one piece. */
   mbKind: MbKind | null;
   /** The planner's own say over the split, kept on the order (D / S / N), or null. */
