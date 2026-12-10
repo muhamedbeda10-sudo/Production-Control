@@ -31,15 +31,20 @@ export const TRACKER_MATERIAL_TAB = "tracker.material";
 
 /** The LV panels' Plan Tracker is a screen of its own (the same route on
  *  `?line=LV`), switched on and off apart from the transformers', and so is
- *  its Close-out column. The panels keep no 🧱 and no Delivered column. */
+ *  its Close-out column. The panels keep no 🧱 and no Delivered column. The
+ *  meter boxes' (`?line=MB`, ADR 0026) is one more such screen, with its own
+ *  Close-out column. */
 export const TRACKER_LV_TAB = "tracker.lv";
 export const TRACKER_LV_CLOSEOUT_TAB = "tracker.lv-closeout-col";
+export const TRACKER_MB_TAB = "tracker.mb";
+export const TRACKER_MB_CLOSEOUT_TAB = "tracker.mb-closeout-col";
 
 /** Which of a line's Plan Tracker parts someone sees — each line by its own
  *  switches (the transformers' when no line is given). */
 export function trackerPartsSeen(hidden: ReadonlySet<string>, line: ProductLine = "TR"): { closeout: boolean; delivered: boolean; material: boolean } {
-  // the panels' sheet has no Delivered column: their delivered is no part to switch off
+  // the panels' and boxes' sheet has no Delivered column: their delivered is no part to switch off
   if (line === "LV") return { closeout: !hidden.has(TRACKER_LV_CLOSEOUT_TAB), delivered: true, material: false };
+  if (line === "MB") return { closeout: !hidden.has(TRACKER_MB_CLOSEOUT_TAB), delivered: true, material: false };
   return { closeout: !hidden.has(TRACKER_CLOSEOUT_TAB), delivered: !hidden.has(TRACKER_DELIVERED_TAB), material: !hidden.has(TRACKER_MATERIAL_TAB) };
 }
 
@@ -66,6 +71,9 @@ export const TABS: TabDef[] = [
   // the panels' Plan Tracker is the same route on ?line=LV — a screen of its own, with its own two columns
   { id: TRACKER_LV_TAB, label: "Plan Tracker — LV Panels", paths: ["/tracker"], line: "LV" },
   { id: TRACKER_LV_CLOSEOUT_TAB, label: "LV Plan Tracker — the Closed column", paths: [] },
+  // the meter boxes' Plan Tracker: the same route on ?line=MB (ADR 0026)
+  { id: TRACKER_MB_TAB, label: "Plan Tracker — Meter Boxes", paths: ["/tracker"], line: "MB" },
+  { id: TRACKER_MB_CLOSEOUT_TAB, label: "MB Plan Tracker — the Closed column", paths: [] },
   // the Dashboard (the engine's figures; the id stays for the rights already given). "/report" and "/report/<view>"
   // are old addresses the app sends on (next.config.ts), kept here so an old bookmark checks the same right
   { id: "report.production", label: "Dashboard", paths: ["/dashboard", "/report"] },
@@ -187,7 +195,7 @@ export const noAccessHref = (pathname: string): string => `/no-access?from=${enc
  *  the order the menu reads; null when every one is off. */
 export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
   // the Plan Tracker first, as the app always opened (Beda 09-12 15:29: the old app's screens and way back)
-  const order = ["tracker", TRACKER_LV_TAB, "material", "closeout", "shifts"];
+  const order = ["tracker", TRACKER_LV_TAB, TRACKER_MB_TAB, "material", "closeout", "shifts"];
   // a right with no screen of its own is never a place to land
   const pick = [...order.map((id) => TABS.find((t) => t.id === id)!), ...TABS].find((t) => !hidden.has(t.id) && t.paths.length > 0);
   if (!pick) return null;

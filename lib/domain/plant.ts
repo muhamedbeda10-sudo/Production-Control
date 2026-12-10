@@ -10,7 +10,7 @@
 // A machine placed in a centre takes
 // both from it, so a machine added on the screen is counted like the others.
 
-import { PRODUCT_LINES, LINE_LABEL, isProductLine, type ProductLine } from "./lines";
+import { SHOP_LABEL, SHOP_LINES, type ShopLine } from "./lines";
 
 /** The departments machines stand in, in shop-floor order. */
 export const PLANT_DEPTS = ["Cut", "Welding", "ShotBlast", "Painting"] as const;
@@ -62,22 +62,23 @@ export function readPlanCode(raw: string): string | null {
   return normalizePlantCode(raw) || null;
 }
 
-/** The product lines out of a CSV — known ones only, in the app's order. */
-export function parsePlantLines(csv: string | null | undefined): ProductLine[] {
+/** The shops a place or a machine works for, out of a CSV — known ones only, in the app's order. A machine serves a
+ *  shop (the box shop "LV" makes the panels and the meter boxes alike), not a product line. */
+export function parsePlantLines(csv: string | null | undefined): ShopLine[] {
   const set = new Set((csv ?? "").split(",").map((s) => s.trim()));
-  return PRODUCT_LINES.filter((l) => set.has(l));
+  return SHOP_LINES.filter((l) => set.has(l));
 }
 
 /** The lines as they are stored — "" when none is a line. */
 export function serializePlantLines(lines: Iterable<string>): string {
-  const set = new Set([...lines].filter(isProductLine));
-  return PRODUCT_LINES.filter((l) => set.has(l)).join(",");
+  const set = new Set(lines);
+  return SHOP_LINES.filter((l) => set.has(l)).join(",");
 }
 
 /** The lines as a person reads them. */
 export function plantLinesLabel(csv: string | null | undefined): string {
   const lines = parsePlantLines(csv);
-  return lines.length === PRODUCT_LINES.length ? "Both lines" : lines.map((l) => LINE_LABEL[l]).join(", ");
+  return lines.length === SHOP_LINES.length ? "Both shops" : lines.map((l) => SHOP_LABEL[l]).join(", ");
 }
 
 /** A thickness in mm out of a form field: null when blank, NaN when it is not

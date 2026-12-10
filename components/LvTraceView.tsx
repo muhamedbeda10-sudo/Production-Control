@@ -54,7 +54,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
 
   return (
     <div className="space-y-3">
-      <TraceToolbar scope={t.scope} name={t.key} line="LV" back={trackerHref(0, undefined, "LV")}
+      <TraceToolbar scope={t.scope} name={t.key} line={t.line} back={trackerHref(0, undefined, t.line)}
         chips={<>
           {t.members.length > 0 && <span className={`pill ${open.length > 0 ? "pill-ok" : "pill-muted"}`}>{open.length > 0 ? "Open" : "Closed"}</span>}
           {urgent > 0 && <IconTag kind="urgent" />}
@@ -113,7 +113,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
               <Fragment key={m.mo}>
               <tr className={`border-t ${m.status === "closed" ? "opacity-60" : ""}`}>
                 <td className="p-2 font-bold whitespace-nowrap text-xs">
-                  <Link href={traceHref({ mo: m.mo, line: "LV" })} className="text-brand-ink hover:underline">{m.mo}</Link>
+                  <Link href={traceHref({ mo: m.mo, line: t.line })} className="text-brand-ink hover:underline">{m.mo}</Link>
                   {m.urgent && <IconTag kind="urgent" className="ms-1" />}
                 </td>
                 <td className="p-2 whitespace-nowrap"><Soi soi={m.soi} /></td>

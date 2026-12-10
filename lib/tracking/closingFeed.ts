@@ -8,7 +8,8 @@
 //   • the cutover (CLOSING_FROM, Beda 09-12: the app is the system): what was finished before it closed through the old
 //     log, so only what is finished since counts.
 import { ITEM_PART, SHEET_ITEMS } from "@/lib/domain/constants";
-import { LV_ITEM } from "@/lib/domain/lv";
+import { LV_ITEM, boxLineOf } from "@/lib/domain/lv";
+import type { ProductLine } from "@/lib/domain/lines";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 
 /** The first day the app is the system: what the Plan Tracker shows finished before it is not asked again. */
@@ -16,7 +17,7 @@ export const CLOSING_FROM = "2026-12-09";
 
 /** An order's component (a transformer item; an LV order's whole units, LV_ITEM) as the Plan Tracker has it finished. */
 export interface Finished {
-  line: "TR" | "LV";
+  line: ProductLine;
   mo: string;
   bom: string;
   soi: string | null;
@@ -40,7 +41,7 @@ export function finishedOf(tr: readonly MasterTrackerRow[], lv: readonly LvTrack
   }
   for (const r of lv) {
     if (!(r.complete > 0)) continue;
-    out.push({ line: "LV", mo: r.mo, bom: r.bom, soi: r.soi, item: LV_ITEM, product: r.product ?? (r.family === "MB" ? "Meter Box" : "LV Panel"), fgCode: (r.fgCode ?? "").trim().toUpperCase(), qty: r.complete });
+    out.push({ line: boxLineOf(r.family), mo: r.mo, bom: r.bom, soi: r.soi, item: LV_ITEM, product: r.product ?? (r.family === "MB" ? "Meter Box" : "LV Panel"), fgCode: (r.fgCode ?? "").trim().toUpperCase(), qty: r.complete });
   }
   return out;
 }
