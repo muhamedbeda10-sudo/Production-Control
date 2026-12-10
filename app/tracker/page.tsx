@@ -12,7 +12,7 @@ import { LvTrackerTable } from "@/components/LvTrackerTable";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { getActiveLine } from "@/lib/server/line";
 import { redirect } from "next/navigation";
-import { LINE_LABEL, isBoxLine, trackerFamilyHref, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, LINE_WORD, isBoxLine, trackerFamilyHref, type ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
 import { lvClosedUnits } from "@/lib/tracking/trackerRows";
 import { closedOf } from "@/lib/server/closeoutClosings";
@@ -98,7 +98,7 @@ export default async function TrackerPage({
           <PlanViewToggle value="weekly" />
         </PageHead>
         <div className="bg-surface border rounded-xl p-8 text-center text-muted" role="status">
-          No weekly plan for {line === "MB" ? "meter boxes" : "LV panels"} yet: the Weekly Plan holds transformer weeks only. Their orders are on the Monthly view.
+          No weekly plan for {LINE_WORD[line]} yet: the Weekly Plan holds transformer weeks only. Their orders are on the Monthly view.
         </div>
       </>
     );

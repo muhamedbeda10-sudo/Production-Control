@@ -9,7 +9,7 @@ import { getTrace } from "@/lib/server/trace";
 import { getActiveLine, withLine } from "@/lib/server/line";
 import { prisma } from "@/lib/db";
 import { engineOrders } from "@/lib/server/tracking";
-import { LINE_LABEL, PRODUCT_LINES, isBoxLine, lineParam, type ProductLine } from "@/lib/domain/lines";
+import { LINE_WORD, PRODUCT_LINES, isBoxLine, lineParam, type ProductLine } from "@/lib/domain/lines";
 import { getLvTrace } from "@/lib/server/lvTrace";
 import { LvTraceView } from "@/components/LvTraceView";
 import { PageHeader } from "@/components/ui";
@@ -126,7 +126,7 @@ function OtherLines({ scope, name, line }: { scope: "mo" | "bom"; name: string; 
       {others.map((l, i) => (
         <span key={l}>
           {i > 0 && " or "}
-          <Link href={traceHref({ [scope]: name, line: l })} className="text-brand-ink font-semibold hover:underline">the {LINE_LABEL[l].toLowerCase()}</Link>
+          <Link href={traceHref({ [scope]: name, line: l })} className="text-brand-ink font-semibold hover:underline">the {LINE_WORD[l]}</Link>
         </span>
       ))}
     </>

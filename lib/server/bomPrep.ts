@@ -3,7 +3,9 @@ import type { User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/server/errors";
 import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
-import type { ProductLine } from "@/lib/domain/lines";
+import { isBoxLine, type ProductLine } from "@/lib/domain/lines";
+import { rowsOfLine } from "@/lib/domain/lv";
+import { engineTracker } from "@/lib/server/tracking";
 
 /** The mark store a line keeps its BOMs in: the panels and the meter boxes share the one stamped LV (a BOM belongs to
  *  one line, and the marks made before the boxes were a line of their own stay where they are; ADR 0026). */
@@ -61,10 +63,13 @@ export async function bomPrepHistory(line: ProductLine, bom: string): Promise<Bo
   return rows.map(view);
 }
 
-/** Whether a line has an order on this BOM — a mark is made only on a BOM the registry knows. */
+/** Whether a line has an order on this BOM — a mark is made only on a BOM the registry knows. A box line (LV, MB)
+ *  asks its own plan's orders as the engine counts them: the two share a store, so the store's line would let one
+ *  line's right mark the other's BOMs (ADR 0026). */
 export async function bomOnLine(line: ProductLine, bom: string): Promise<boolean> {
   const key = bomPrepKey(bom);
   if (!key || key.length > BOM_MAX) return false;
+  if (isBoxLine(line)) return rowsOfLine((await engineTracker())?.lv ?? [], line).some((r) => bomPrepKey(r.bom) === key);
   // matched as the marks key it: trimmed, upper-cased
   const hit = await prisma.$queryRaw<{ n: number }[]>`SELECT 1 AS n FROM "MasterOrder" WHERE "line" = ${storeOf(line)} AND upper(btrim("bom")) = ${key} LIMIT 1`;
   return hit.length > 0;

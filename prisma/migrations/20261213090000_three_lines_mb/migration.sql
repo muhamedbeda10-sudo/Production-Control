@@ -25,3 +25,11 @@ SET "hiddenTabs" = array_to_string(ARRAY(
   ) AS t WHERE t <> '' ORDER BY t
 ), ',')
 WHERE 'tracker.lv' = ANY(string_to_array("hiddenTabs", ',')) OR 'tracker.lv-closeout-col' = ANY(string_to_array("hiddenTabs", ','));
+
+-- 3. A Capacity scenario saved before the meter boxes were a line asked for "LV" meaning the panels AND the boxes:
+--    it keeps loading both (the simulation's lines are TR, LV, MB now).
+UPDATE "CapScenario"
+SET "input" = jsonb_set("input"::jsonb, '{lines}', ("input"::jsonb -> 'lines') || '["MB"]'::jsonb)
+WHERE jsonb_typeof("input"::jsonb -> 'lines') = 'array'
+  AND ("input"::jsonb -> 'lines') ? 'LV'
+  AND NOT (("input"::jsonb -> 'lines') ? 'MB');

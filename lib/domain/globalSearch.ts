@@ -173,7 +173,6 @@ export function matchMaterials(materials: readonly SearchMaterial[], text: strin
     .map((x) => x.m);
 }
 
-const LINE_WORD: Record<ProductLine, string> = LINE_LABEL;
 
 /** The Material tab's entries, searched. */
 export const materialLogHref = (text: string) => hrefWithLine(`/material?q=${encodeURIComponent(text)}`, MATERIAL_LINE);
@@ -203,7 +202,7 @@ export function searchHits(
   for (const b of matchBoms(codes, text)) {
     hits.push(...hit(
       "bom", `bom|${b.line}|${b.bom}`, b.bom,
-      `${LINE_WORD[b.line]} · ${b.orders} order${b.orders === 1 ? "" : "s"}${b.open < b.orders ? ` · ${b.open} open` : ""}`,
+      `${LINE_LABEL[b.line]} · ${b.orders} order${b.orders === 1 ? "" : "s"}${b.open < b.orders ? ` · ${b.open} open` : ""}`,
       // the open orders of the code; the closed ones only when none is open
       [tracker(b.line, b.bom, b.open === 0), trace(traceHref({ bom: b.bom, line: b.line })), material(b.line, b.bom)],
     ));

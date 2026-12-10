@@ -29,6 +29,8 @@ export const LINE_LABEL: Record<ProductLine, string> = {
   LV: "LV Panels",
   MB: "Meter Boxes",
 };
+/** A line's name inside a sentence: "the LV panels". */
+export const LINE_WORD: Record<ProductLine, string> = { TR: "transformers", LV: "LV panels", MB: "meter boxes" };
 
 export function isProductLine(x: unknown): x is ProductLine {
   return typeof x === "string" && (PRODUCT_LINES as readonly string[]).includes(x);
@@ -95,7 +97,8 @@ export function pinnedLine(path: string): ProductLine | null {
 }
 
 /** Where an old Plan Tracker link that picked a box plan with `family` (before ADR 0026 made the meter boxes a line)
- *  goes now: `family=MB` is the meter boxes' line, any other family the panels' line; the rest of the address kept. */
+ *  goes now: `family=MB` is the meter boxes' line, any other family the panels' line (the filter was the panels'
+ *  sheet's only); the rest of the address kept. */
 export function trackerFamilyHref(sp: Readonly<Record<string, string | string[] | undefined>>): string {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) {
@@ -103,7 +106,7 @@ export function trackerFamilyHref(sp: Readonly<Record<string, string | string[] 
     if (one !== undefined && k !== "family") params.set(k, one);
   }
   const fam = Array.isArray(sp.family) ? sp.family[0] : sp.family;
-  if (String(fam ?? "").toUpperCase() === "MB") params.set(LINE_PARAM, "MB");
+  params.set(LINE_PARAM, String(fam ?? "").toUpperCase() === "MB" ? "MB" : "LV");
   return `/tracker?${params}`;
 }
 

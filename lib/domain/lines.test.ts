@@ -10,6 +10,7 @@ describe("the meter boxes, a line of their own (ADR 0026)", () => {
   it("send an old Plan Tracker link that picked them by family to their line, the rest of the address kept", () => {
     expect(trackerFamilyHref({ family: "MB", month: "October 2026", line: "LV" })).toBe("/tracker?month=October+2026&line=MB");
     expect(trackerFamilyHref({ family: "USS", line: "LV" })).toBe("/tracker?line=LV");
+    expect(trackerFamilyHref({ family: "PNL", status: "open" })).toBe("/tracker?status=open&line=LV");
     expect(trackerFamilyHref({ family: ["mb", "x"], view: "weekly" })).toBe("/tracker?view=weekly&line=MB");
   });
 });
