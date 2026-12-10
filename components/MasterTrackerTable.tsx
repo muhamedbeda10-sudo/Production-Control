@@ -523,9 +523,9 @@ export function MasterTrackerTable({
                 <SheetButton col="bom" name="BOM" />
               </th>
               {show("kva") && <th rowSpan={2} className="p-2">KVA<SheetButton col="kva" name="KVA" /></th>}
-              {show("color") && <th rowSpan={2} className="p-2" title="Colour RAL — typed here; the import never writes it">Color<SheetButton col="color" name="Color" /></th>}
-              {show("crc") && <th rowSpan={2} className="p-2" title="CRC size — typed here; the import never writes it">CRC<SheetButton col="crc" name="CRC" /></th>}
-              {show("sfm") && <th rowSpan={2} className="p-2" title="SFM — typed here; the import never writes it">SFM<SheetButton col="sfm" name="SFM" /></th>}
+              {show("color") && <th rowSpan={2} className="p-2" title="Colour RAL — the plan's; read only">Color<SheetButton col="color" name="Color" /></th>}
+              {show("crc") && <th rowSpan={2} className="p-2" title="CRC size — the plan's; read only">CRC<SheetButton col="crc" name="CRC" /></th>}
+              {show("sfm") && <th rowSpan={2} className="p-2" title="SFM — the plan's; read only">SFM<SheetButton col="sfm" name="SFM" /></th>}
               {show("required") && (
                 <th rowSpan={2} className={`p-1 ${REQ_CLS}`} style={REQ_STICK}>
                   <FoldButton open={anyOn(SPEC_GROUP)} onClick={() => toggleCols(SPEC_GROUP)} label="Required" title={anyOn(SPEC_GROUP) ? "Fold KVA, Color, CRC and SFM away" : "Show KVA, Color, CRC and SFM"} back />
@@ -534,8 +534,8 @@ export function MasterTrackerTable({
               )}
               {/* Fins belongs with the components, not with the specs: it is
                   welded onto the tank like the rest, so it reads immediately
-                  before the Core Frame. Typed here, never imported. */}
-              {show("fins") && <th rowSpan={2} className="p-2" title="Fins — typed here; the import never writes it">Fins<SheetButton col="fins" name="Fins" /></th>}
+                  before the Core Frame. */}
+              {show("fins") && <th rowSpan={2} className="p-2" title="Fins — welded to date, or OSP where the plan buys them; read only">Fins<SheetButton col="fins" name="Fins" /></th>}
               {ITEMS.map((it) => (
                 <th key={it} colSpan={itemColsOf(it)} className="p-1 border-r border-border-strong on-tint" style={{ boxShadow: `inset 0 3px 0 ${ITEM_TINT[it]}` }}>
                   <button
@@ -851,7 +851,7 @@ export function MasterTrackerTable({
                   const badges = (
                     <>
                   <MonthPill months={r.months} />
-                  {r.priority && <Star size={12} className="shrink-0 fill-[var(--warn-fg)] text-[var(--warn-fg)]" aria-label="Priority order — shown on top of every dept worklist" />}
+                  {r.priority && <Star size={12} className="shrink-0 fill-[var(--warn-fg)] text-[var(--warn-fg)]" aria-label="Priority order" />}
                   {r.months.length > 1 && (
                     <span className="pill pill-warn" title={`Carried across ${r.months.length} monthly plans: ${r.months.join(" · ")}`}>
                       <Repeat size={10} aria-hidden />×{r.months.length}
@@ -923,7 +923,7 @@ export function MasterTrackerTable({
                   // N/A: hatched cells — not needed, not gating completion
                   if (!c.eligible || c.excluded) {
                     const why = c.excluded
-                      ? `${it} is marked not required for this project — it doesn't gate completion and never appears in the worklists`
+                      ? `${it} is marked not required for this project — it doesn't gate completion`
                       : `${it} is not part of this order (the KVA / rating rule leaves it out)`;
                     const n = itemColsOf(it);
                     return (

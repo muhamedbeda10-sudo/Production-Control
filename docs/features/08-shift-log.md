@@ -49,7 +49,7 @@ Recording needs the machine's department's `shifts.<dept>`.
 **Shift hours** (Shifts → Shift hours, admin): what the day shift, the night shift and each shift's overtime are worth.
 Every man-hour the app counts is measured with them — the shift log's day, a machine's crew — so a new roster is a setting, not a code change.
 A day already recorded keeps the shift it was recorded under and is re-counted with the new hours.
-A production record counts on the day it is typed and carries the shift the supervisor picked (see [Daily log](02-daily-log.md)).
+A production record counts on the day its paper names and carries the shift read from it (Read papers, on the Plan Tracker).
 **Machines**: the plant's machines by department — code, name, work centre (every laser and punch is "Cutting"; bending, fins, tubes, roll blank; a paint line or shot-blast cabinet is a "Line") — are a fixed list (the Machines & Lines screen and the machines' settings — rules, hours a piece, hours a day — were removed on 21 Nov 2026, migration `20261121200000_drop_std_times_machine_settings`); the machine stops are recorded on it, and a stop on a retired machine is recorded as unlisted equipment.
 The plant's ten-odd **bending presses are one machine** (`BND-1`).
 The panels' welding department is no longer on the shift log (`ROSTER_DEPTS`): its stage left the app (migration `20261118120000_drop_lv_welding`), the workers registered in that section alone were made inactive, and the days already recorded for it stay in the tables, unread.
