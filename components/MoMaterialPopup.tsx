@@ -11,7 +11,7 @@ import { FilterSelect } from "@/components/FilterControls";
 import { TableFrame, Th } from "@/components/DataTable";
 import { materialCodesAction, moMaterialAction, setMoMaterialAction } from "@/app/tracker/materialActions";
 import { ENTRY_MATERIAL_FLAG, extraCodeError, specError, specLinesOf, versusBom, type EntryLineIn, type EntryMaterialState } from "@/lib/domain/moMaterial";
-import { formatDateTime, formatQty } from "@/lib/domain/format";
+import { formatDateTime, formatQty, formatPercent } from "@/lib/domain/format";
 import { round3 } from "@/lib/domain/material";
 import type { MoMaterialEntryView, MoMaterialItemView, MoMaterialView } from "@/lib/server/moMaterial";
 import { IconTag } from "@/components/Badge";
@@ -58,7 +58,7 @@ export const MARK_WORDS: Record<EntryMaterialState, string> = {
   missing: "no material set yet",
 };
 
-export const pct = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`);
+export const pct = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : ""}${formatPercent(v)}`);
 export const pctPill = (v: number | null) => (v === null ? "" : v > 0.05 ? "pill-bad" : v < -0.05 ? "pill-warn" : "pill-ok");
 const NO_ANSWER = "No answer from the server — check the connection and try again.";
 const KEEP_NOTE = "A change applies to what is still open — a quantity closed keeps the material it was closed with.";

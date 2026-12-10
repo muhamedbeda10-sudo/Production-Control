@@ -12,7 +12,7 @@
 //     split over several MOs: each its units' pieces);
 //   • among the lines that fit, the ones planned on the machine the row was cut on come first, then the earliest day; no
 //     line takes past its pieces (less those carried from a plan it replaced). What fits no line is counted, not guessed.
-import { logLines, partNos, type Cell, type LogPlacement, type TrackInputs, type TrackOutput } from "./engine";
+import { PMAP_COLS as PM, logLines, partNos, type Cell, type LogPlacement, type TrackInputs, type TrackOutput } from "./engine";
 import type { Item } from "@/lib/domain/constants";
 import { cellKey, cellText } from "./cells";
 import { TX_ITEM } from "./oldTracker";
@@ -66,9 +66,9 @@ export function cutLogRows(inp: Pick<TrackInputs, "log">, out: TrackOutput): Cut
 export function partNamesOf(pmap: readonly (readonly Cell[])[]): (bom: string, item: Item, no: number) => string[] {
   const by = new Map<string, string[]>();
   for (const r of pmap) {
-    if (typeof r[3] !== "number") continue;
-    const k = `${cellKey(r[1])}|${cellKey(r[2])}|${r[3]}`;
-    const names = [...cellText(r[4]).split("/"), ...cellText(r[6]).split("/")].map(norm).filter((x) => x.length >= 3);
+    if (typeof r[PM.partNo] !== "number") continue;
+    const k = `${cellKey(r[PM.model])}|${cellKey(r[PM.component])}|${r[PM.partNo]}`;
+    const names = [...cellText(r[PM.name]).split("/"), ...cellText(r[PM.libNames]).split("/")].map(norm).filter((x) => x.length >= 3);
     by.set(k, [...new Set([...(by.get(k) ?? []), ...names])]);
   }
   return (bom, item, no) => by.get(`${bom.toLowerCase()}|${NAME_OF[item]}|${no}`) ?? [];

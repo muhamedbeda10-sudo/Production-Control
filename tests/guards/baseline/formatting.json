@@ -3,38 +3,15 @@
     "components/AiChartForms.tsx": 2,
     "components/charts/kit.tsx": 1,
     "components/WeeklyPlanRegistry.tsx": 1,
-    "lib/domain/ai.ts": 1,
-    "lib/domain/dates.ts": 2,
+    "lib/domain/dates.ts": 1,
     "lib/domain/sheet.ts": 1
   },
   "to-fixed": {
     "components/AiChartForms.tsx": 4,
     "components/charts/kit.tsx": 2,
-    "components/TrackerColumns.tsx": 1,
     "components/ui.tsx": 1,
     "lib/domain/ai.ts": 3,
     "lib/server/workbook.ts": 1
   },
-  "to-locale": {
-    "app/capacity/parts.tsx": 1,
-    "app/cutplan/MachinePlan.tsx": 1,
-    "components/AiAdmin.tsx": 1,
-    "components/CloseoutFilters.tsx": 2,
-    "components/DataTable.tsx": 3,
-    "components/FilterControls.tsx": 3,
-    "components/ItemCards.tsx": 1,
-    "components/MasterTrackerTable.tsx": 1,
-    "components/MaterialLogClient.tsx": 2,
-    "components/primitives.tsx": 1,
-    "components/ProgressRing.tsx": 9,
-    "components/ShiftHistory.tsx": 2,
-    "components/TraceView.tsx": 2,
-    "lib/domain/aiHistory.ts": 1,
-    "lib/domain/aiTable.ts": 1,
-    "lib/domain/aiTableBlock.ts": 1,
-    "lib/domain/plannerAdvice.ts": 2,
-    "lib/tracking/days.ts": 2,
-    "lib/tracking/intake.ts": 1,
-    "lib/tracking/paperChecks.ts": 1
-  }
+  "to-locale": {}
 }

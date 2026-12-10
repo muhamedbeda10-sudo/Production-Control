@@ -4,7 +4,7 @@
 // its rows into sentences. Pure.
 
 import { AI_ACTION_DONE_WORDS } from "@/lib/domain/aiActions";
-import { deptLabel } from "./constants";
+import { deptLabel } from "./terms";
 import { MO_AT_START, trackRowChanges, trackRowReason, trackRowSentence } from "@/lib/tracking/recordingLog";
 import { isProductLine, type ProductLine } from "./lines";
 import { formatDate, formatDateTime, formatQty } from "./format";

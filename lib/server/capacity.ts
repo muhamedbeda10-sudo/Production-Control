@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { cache } from "react";
-import { factoryDayISO, factoryToday } from "@/lib/domain/dates";
+import { factoryDayISO, factoryToday, serialOf } from "@/lib/domain/dates";
 import { parseWorkerSections, workerDepts } from "@/lib/domain/workers";
 import {
   CAP_POOLS, DEFAULT_KVA, dailyCapacity, lvOrderDemand, setupGaps, simulateLoad, trOrderDemands, whatIfDemands,
@@ -11,7 +11,6 @@ import { canSeePath } from "@/lib/domain/tabs";
 import { planWeekNumbers } from "@/lib/domain/planWeek";
 import { madeOfLabel } from "@/lib/domain/meterBox";
 import { commonKvaOf, lvCapacityOrder, measuredManHours, trCapacityOrder, weeklyKey, weeklyOfMos } from "@/lib/tracking/capacityFeed";
-import { serialOf } from "@/lib/tracking/days";
 import { boxLineOf } from "@/lib/domain/lv";
 import { getCurrentUser, hiddenTabsOf } from "./auth";
 import { getSettings, getShiftHours } from "./data";

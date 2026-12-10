@@ -7,13 +7,12 @@ import { planner, plannerAccepted, plannerActuals } from "@/lib/server/plannerAp
 import { getRecordingSlot } from "@/lib/server/recordingSlot";
 import { engineTracker, reportFor } from "@/lib/server/tracking";
 import { isItem } from "@/lib/domain/constants";
-import { parseISODate, toISODate } from "@/lib/domain/dates";
+import { parseISODate, toISODate, serialOf } from "@/lib/domain/dates";
 import {
   carryFromReplaced, carryPieces, completeUnits, creditedUnits, orderKey, planLines, planMachineCode,
   type PlannerPlan, type ProgressLine,
 } from "@/lib/domain/cutPlan";
 import { cutLogRows, lineCuts, partNamesOf, type CutLine, type CutLogRow, type LineCutsCtx } from "@/lib/tracking/cutPlanFeed";
-import { serialOf } from "@/lib/tracking/days";
 
 // The machine plan (lib/domain/cutPlan.ts): the planner's accepted plans
 // brought in line by line onto the plant's machines (Machine.planCode), each

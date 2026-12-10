@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { serialToUtcMs, utcMsToSerial, calendarDate, parseISODate, dayNumber, factoryClockHHMM, factoryDayISO, factoryDaysBefore, factoryWallClockMs, factoryToday, pastDayOr } from "./dates";
+import { serialToUtcMs, utcMsToSerial, calendarDate, parseISODate, dayNumber, factoryClockHHMM, factoryDayISO, factoryDaysBefore, factoryWallClockMs, factoryToday, pastDayOr, MONTH_SHORT, WEEKDAY_SHORT, factoryClock, isoOf, serialOf } from "./dates";
+import { serialOfYmd } from "./rules/calendar";
 
 describe("excel serial dates", () => {
   it("count from the one Excel epoch, 1899-12-30, as the three copies it replaced did (DEBT-15)", () => {
@@ -71,5 +72,17 @@ describe("a monthly plan's last day and a screen's day", () => {
     expect(pastDayOr("2026-12-05", "2026-12-04")).toBe("2026-12-04");
     expect(pastDayOr("x", "2026-12-04")).toBe("2026-12-04");
     expect(pastDayOr(null, "2026-12-04")).toBe("2026-12-04");
+  });
+});
+
+describe("the one calendar (#287)", () => {
+  it("counts the engine's serial and the app's from the one epoch", () => {
+    expect(serialOfYmd(2026, 11, 8)).toBe(serialOf("2026-12-08"));
+    expect(serialOfYmd(2026, 12, 0)).toBe(serialOf("2026-12-31")); // Date.UTC's roll-over kept
+    expect(isoOf(46364)).toBe("2026-12-08");
+    expect(serialOf("2026-02-30")).toBeNull();
+    expect(MONTH_SHORT[8]).toBe("Sep");
+    expect(WEEKDAY_SHORT[5]).toBe("Fri");
+    expect(factoryClock(new Date("2026-09-06T22:30:00Z"))).toMatchObject({ year: "2026", month: "09", day: "07", weekday: "Mon", hour: "01", minute: "30" });
   });
 });

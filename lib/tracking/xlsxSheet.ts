@@ -174,7 +174,7 @@ export function sharedStrings(xml: string): string[] {
 }
 
 /** What a cell shows when it is a plain value (a shared string, an inline string or a number); formulas give "". */
-export function cellText(x: string | undefined, sst: string[]): string {
+export function xmlCellText(x: string | undefined, sst: string[]): string {
   if (!x || /<f[ >]/.test(x)) return "";
   const v = /<v>([\s\S]*?)<\/v>/.exec(x)?.[1];
   if (/\st="s"/.test(x)) return v !== undefined ? sst[+v] ?? "" : "";

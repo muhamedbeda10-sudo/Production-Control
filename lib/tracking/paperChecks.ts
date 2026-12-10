@@ -5,6 +5,7 @@
 import type { Cell, Grid, PaperSlot, StageBelow, TrackOutput } from "./engine";
 import type { LogDraft } from "./intake";
 import { cellText } from "./cells";
+import { formatFigure } from "@/lib/domain/format";
 
 const lc = (s: string) => s.trim().toLowerCase();
 
@@ -54,9 +55,8 @@ export function stageWarnings(before: TrackOutput, after: TrackOutput, rows: Log
   const key = (b: StageBelow) => `${b.mo}|${lc(b.part)}|${lc(b.stage)}`;
   const was = new Map(belowList(before).map((b) => [key(b), b.open]));
   const grew = belowList(after).filter((b) => b.open > (was.get(key(b)) ?? 0));
-  const n = (v: number) => v.toLocaleString("en-US");
   return rows.map((r) => (r.date !== date ? [] : grew.filter((b) => rowFits(r, b)).map((b) =>
-    `${b.stage} not finished: ${b.stage} has ${n(b.recorded)} ${b.part} on ${b.mo}, ${b.laterStage} would have ${n(Number(b.laterRecorded) || 0)}`)));
+    `${b.stage} not finished: ${b.stage} has ${formatFigure(b.recorded)} ${b.part} on ${b.mo}, ${b.laterStage} would have ${formatFigure(Number(b.laterRecorded) || 0)}`)));
 }
 
 const OVER = /not placed: .*(need less|were already finished)|went to another MO: this MO needed less/;

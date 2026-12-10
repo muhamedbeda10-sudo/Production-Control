@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { ENG, type ExpectedPaper, type TrackInputs, type TrackOutput } from "./engine";
 import { APP_ROW0 } from "./intake";
 import { fromRows, toRows, type InputRow } from "./inputs";
-import { isoOf } from "./days";
+import { isoOf } from "@/lib/domain/dates";
 import { ZERO_NOTE, chipsAsExpected, noProductionIssue, noProductionRows, tickRefusal, zeroCells, zeroKeyOf, zeroSubject } from "./zeroPapers";
 
 // "No production" on Shifts (#269, FLOW-6): the tick's Zero Papers row, read by the engine's Paper gaps as a zero paper.

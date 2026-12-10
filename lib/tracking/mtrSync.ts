@@ -2,14 +2,14 @@
 // from the MTR sheet itself (no longer through the planning sheet's =IMPORTRANGE tab 'MTR Delivery'), each cell as the
 // planning sheet's reading made it (sheetInputs.ts cellOf). Pure: the rows come in read (lib/server/tracking.ts reads
 // the sheet and writes them); the guards, the row key and what a run would insert, update, revive or find gone are here.
-import type { Cell } from "./engine";
+import { MTR_COLS as M, type Cell } from "./engine";
 import { cellOf, colLetters as col } from "./sheetInputs";
-import { isoOf, serialOf } from "./days";
+import { MONTH_NAMES, isoOf, serialOf } from "@/lib/domain/dates";
 
 /** The MTR sheet ("Daily MTR Report SF01 To PF01"): row 1 is a title, row 2 the header, the MTRs from row 3. */
 export const MTR_SHEET = { id: "1X1Cj4IuhlEVdzdHcT8M-Aw9D_8mkijqrhwxCYbaUs4c", name: "Daily MTR Report SF01 To PF01", tab: "Daily Report MTRs" } as const;
 /** A:J, the columns the engine's 'mtr' rows hold (K, L: not read). */
-const MTR_COLS = 10;
+const MTR_WIDTH = 10;
 export const MTR_RANGE = `'${MTR_SHEET.tab}'!A2:J`;
 
 /** Row 2 of the MTR sheet, A:J. */
@@ -57,13 +57,13 @@ export class MtrSyncRefused extends Error {
   }
 }
 
-/** The rows read: the header row (row 2) and the MTR rows after it, each `MTR_COLS` cells wide, empty rows left out;
+/** The rows read: the header row (row 2) and the MTR rows after it, each `MTR_WIDTH` cells wide, empty rows left out;
  *  `sheetRows` = each row's row number in the MTR sheet (what the run log names a row by, to fix it there). */
 export interface MtrRead { header: string[]; rows: Cell[][]; sheetRows: number[] }
 
 const isBlankRow = (r: readonly Cell[]) => r.every((c) => c === "");
 /** Column A not a date serial: the engine counts the row only on a serial. */
-const undated = (r: readonly Cell[]) => typeof r[0] !== "number";
+const undated = (r: readonly Cell[]) => typeof r[M.date] !== "number";
 
 /** Rows after the header, empty rows left out (they hold no MTR; the planning sheet's reading kept them in place, but a
  *  row's key now places it). The grid starts at row 2 (the header). */
@@ -81,7 +81,7 @@ function split(grid: Cell[][]): MtrRead {
 /** The sheet read by the app: `raw` unformatted (dates as serial numbers), `shown` formatted, both from row 2 (the
  *  header). Each cell exactly as the planning sheet's reading made it (sheetInputs.ts cellOf). */
 export function mtrFromSheet(raw: unknown[][], shown: unknown[][]): MtrRead {
-  return split(raw.map((row, i) => Array.from({ length: MTR_COLS }, (_, j) => cellOf(row?.[j], shown[i]?.[j]))));
+  return split(raw.map((row, i) => Array.from({ length: MTR_WIDTH }, (_, j) => cellOf(row?.[j], shown[i]?.[j]))));
 }
 
 /** One cell of a row n8n sent (unformatted values, dates as serial numbers): what cellOf makes of it when the sheet
@@ -104,7 +104,7 @@ export function mtrFromBody(body: unknown): MtrRead {
   if (rows.length > MAX_ROWS + 1) throw new MtrSyncRefused(`${rows.length} rows: more than ${MAX_ROWS}, refused.`, 422, "too-many");
   return split(rows.map((row, i) => {
     if (!Array.isArray(row)) throw new MtrSyncRefused(`Row ${i + 2} is not a list of cells.`, 400, "bad-body");
-    return Array.from({ length: MTR_COLS }, (_, j) => bodyCell(row[j], j, i));
+    return Array.from({ length: MTR_WIDTH }, (_, j) => bodyCell(row[j], j, i));
   }));
 }
 
@@ -136,10 +136,10 @@ export function mtrReadAtOf(body: unknown, now: Date): Date {
 }
 
 /** A quantity the engine can sum: a number (Codex's review 10-12: a text or blank one never overwrites a stored row). */
-const badQty = (r: readonly Cell[]) => typeof r[7] !== "number";
+const badQty = (r: readonly Cell[]) => typeof r[M.qty] !== "number";
 /** Why the engine cannot count a row read (its date after mtrDates, its quantity), or null. */
 const unreadable = (r: readonly Cell[]) =>
-  undated(r) ? `no date the engine can count ('${String(r[0])}')` : badQty(r) ? `MTR QTY '${String(r[7])}' is not a number` : null;
+  undated(r) ? `no date the engine can count ('${String(r[M.date])}')` : badQty(r) ? `MTR QTY '${String(r[M.qty])}' is not a number` : null;
 
 /** Why these rows may not be taken against the `stored` ones (the live MTR rows held from the sheet), or null. */
 export function mtrRefusal(read: MtrRead, stored: number): { reason: MtrRefusalReason; message: string } | null {
@@ -164,7 +164,6 @@ export function mtrRefusal(read: MtrRead, stored: number): { reason: MtrRefusalR
 
 // ---------- dates typed as text (Beda 10-12, option 2: they count) ----------
 
-const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 /** dd-mm-yyyy and its kin: d-m-yy, 17-Nov-2025, 17 November 2025, / . or space between, a weekday before ('Mon 17-11-2025'). */
 const TEXT_DAY = /^(?:[a-z]{3,9}\.?,?\s+)?(\d{1,2})\s*[-/. ]\s*(\d{1,2}|[a-z]{3,9})\.?\s*[-/. ]\s*(\d{4}|\d{2})$/i;
 
@@ -176,7 +175,7 @@ export function textDay(text: string): number | null {
   const m = TEXT_DAY.exec(t);
   if (!m) return null;
   const name = m[2].toLowerCase();
-  const mo = /\d/.test(name) ? +name : MONTHS.findIndex((x) => name.length >= 3 && x.startsWith(name)) + 1;
+  const mo = /\d/.test(name) ? +name : MONTH_NAMES.findIndex((x) => name.length >= 3 && x.toLowerCase().startsWith(name)) + 1;
   const iso = `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${String(mo).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
   const s = serialOf(iso);
   return s !== null && isoOf(s) === iso ? s : null; // a day past its month's end rolls over: not a day
@@ -199,12 +198,12 @@ export interface MtrDateCounts { textDates: number; textDatesConverted: number; 
  *  gives the same rows every hour. */
 export function mtrDates(read: MtrRead, today: number): { read: MtrRead; counts: MtrDateCounts; corrected: MtrDateNote[]; skipped: MtrDateNote[] } {
   const { rows } = read, n = rows.length, hi = today + DAYS_AHEAD;
-  const day = rows.map((r) => (typeof r[0] === "number" ? r[0] : textDay(String(r[0]))));
+  const day = rows.map((r) => { const d = r[M.date]; return typeof d === "number" ? d : textDay(String(d)); });
   // the sheet's earliest date serial in range: a text date before it is a typo
-  const lo = rows.reduce((m, r) => (typeof r[0] === "number" && r[0] >= FIRST_DAY && r[0] <= hi ? Math.min(m, r[0]) : m), Infinity);
+  const lo = rows.reduce((m, r) => { const d = r[M.date]; return typeof d === "number" && d >= FIRST_DAY && d <= hi ? Math.min(m, d) : m; }, Infinity);
   const from = lo === Infinity ? FIRST_DAY : lo;
   const fine = (i: number) => day[i] !== null && day[i]! >= from && day[i]! <= hi;
-  const mtrOf = (i: number) => String(rows[i][6] ?? "").trim();
+  const mtrOf = (i: number) => String(rows[i][M.mtrNo] ?? "").trim();
   // the plausible days of each MTR#, and of the nearest rows above and below each row
   const ofMtr = new Map<string, Set<number>>();
   for (let i = 0; i < n; i++) if (fine(i) && mtrOf(i)) (ofMtr.get(mtrOf(i)) ?? ofMtr.set(mtrOf(i), new Set()).get(mtrOf(i))!).add(day[i]!);
@@ -215,10 +214,10 @@ export function mtrDates(read: MtrRead, today: number): { read: MtrRead; counts:
   const counts: MtrDateCounts = { textDates: 0, textDatesConverted: 0, datesCorrected: 0, datesSkipped: 0 };
   const corrected: MtrDateNote[] = [], skipped: MtrDateNote[] = [];
   const out = rows.map((r, i) => {
-    const num = typeof r[0] === "number";
+    const num = typeof r[M.date] === "number";
     if (num && fine(i)) return r;
     if (!num) counts.textDates++;
-    const text = String(r[0]), note = { row: read.sheetRows[i], mtr: mtrOf(i), text };
+    const text = String(r[M.date]), note = { row: read.sheetRows[i], mtr: mtrOf(i), text };
     // left out: a number out of range as text, so that the engine leaves it out as a text date (and the guard counts it)
     const skip = (why: string) => { counts.datesSkipped++; skipped.push({ ...note, used: null, why }); return num ? [text, ...r.slice(1)] : r; };
     const take = (s: number) => [s, ...r.slice(1)];
@@ -347,7 +346,7 @@ export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], s
   };
   /** A row taken now (not counted before, or its date changed) dated after today: listed (`ahead`). */
   const ahead = (at: number, key: string, cells: readonly Cell[]) => {
-    const d = cells[0];
+    const d = cells[M.date];
     if (today === undefined || typeof d !== "number" || d <= today) return;
     plan.details.ahead.push({ row: sheetRows[at] ?? at, key, date: isoOf(d), why: `taken, dated ${isoOf(d)} (after today, within today + ${DAYS_AHEAD})` });
   };
@@ -383,7 +382,7 @@ export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], s
     for (const [i, j] of pairs) {
       const was = free[j], { cells, at } = left[i];
       was.taken = true;
-      if (was.gone || cells[0] !== was.cells[0]) ahead(at, was.key, cells);
+      if (was.gone || cells[M.date] !== was.cells[M.date]) ahead(at, was.key, cells);
       if (was.gone) {
         plan.revive.push({ rowNo: was.rowNo, cells });
         plan.details.revived.push({ rowNo: was.rowNo, key: was.key, was: was.cells, cols: mtrColsOf(cells, was.cells) });

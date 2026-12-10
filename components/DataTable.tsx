@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/primitives";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { Tooltip } from "@/components/Tooltip";
 import { SheetButton, SheetProvider, type SheetHandle } from "@/components/SheetHead";
+import { formatFigure } from "@/lib/domain/format";
 export { SheetProvider, SheetButton, useSheet, type SheetHandle } from "@/components/SheetHead";
 
 // The pieces every data sheet is built from, so a table reads and behaves
@@ -351,8 +352,8 @@ export function MoreRows({ limit, noun = "rows" }: { limit: RowLimit<unknown>; n
   if (left <= 0) return null;
   return (
     <div className="more-rows no-print">
-      <span className="text-muted tabnum">{limit.shown.length.toLocaleString("en-US")} of {limit.total.toLocaleString("en-US")} {noun} shown</span>
-      <button type="button" className="btn btn-sm btn-secondary" onClick={limit.more}>Show {Math.min(left, limit.step).toLocaleString("en-US")} more</button>
+      <span className="text-muted tabnum">{formatFigure(limit.shown.length)} of {formatFigure(limit.total)} {noun} shown</span>
+      <button type="button" className="btn btn-sm btn-secondary" onClick={limit.more}>Show {formatFigure(Math.min(left, limit.step))} more</button>
       <button type="button" className="btn btn-sm btn-ghost" onClick={limit.all}>Show all</button>
     </div>
   );

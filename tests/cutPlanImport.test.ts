@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { serialOf } from "@/lib/tracking/days";
+import { serialOf } from "@/lib/domain/dates";
 
 // Bringing a plan onto the machines (lib/server/cutPlan.ts importPlannerPlan):
 // it replaces the older open plans that start by its last day (spec #124,
