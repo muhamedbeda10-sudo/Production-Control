@@ -17,8 +17,8 @@ const nextConfig: NextConfig = {
   // and the file tracer copies all of them into every one of the ~35 page
   // functions — ~60 MB each. The app runs
   // the Node library engine against Postgres: runtime/library.js and the
-  // native .so.node are all it loads. The project's docs
-  // ride along only because the uploads routes read from process.cwd().
+  // native .so.node are all it loads. The project's docs ride
+  // along only because the uploads routes read from process.cwd().
   outputFileTracingExcludes: {
     "*": [
       "node_modules/@prisma/client/runtime/*.wasm-base64.*",
