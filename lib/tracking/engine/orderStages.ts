@@ -1,12 +1,8 @@
 // The stage rows of every MO: one OrderStage per MO x component x stage of the plans, with the opening typed for it;
 // new orders get theirs from the model (H5 S2).
 import { N, col, eq, isNum, lc, str, type Cell } from "./values";
-
 import { LINES, noStage, type Line } from "./layout";
-
-
 import type { OrderStage, Order } from "./types";
-
 import type { StageRow } from "./inputs/tables";
 export interface OrderStagesOfDeps {
   newKeys: Record<Line, [number, Cell][]>;
@@ -33,7 +29,7 @@ export function orderStagesOf(ctx: OrderStagesOfDeps) {
     });
   });
   // rows of deleted plan rows drop out; so does a component the plan marks as not needed ('-' / 'OSP' typed in its cell,
-  // also when typed after the MO got its Calc rows): it never counts in Done, Achievement or the stage sets
+  // also when typed after the MO got its Calc rows): it never counts in Done, Achievement or the stage units
   const naCells: [Order, number][] = []; // [order, plan column] of the cells a part never passes (NO_STAGE): written as '-'
   calc = calc.filter(function (c) {
     const o = orderByKey[lc(c.moKey)]; if (!o) return false;

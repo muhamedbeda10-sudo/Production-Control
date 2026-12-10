@@ -1,11 +1,9 @@
 // Placement of the Log's records on the MOs (D133, D149): the sums per cut window, the allocation of each FG | stage | part
 // over its MOs (MO pin, then BoM pin, then the FG oldest first), and why a record was not placed (H5 S2).
+import type { LogView, Effect, CutKey, Cuts, OrderStage, Sums, SomeCuts, Route, Placed, Bucket, ReportDay } from "./types";
 import { eq, isNum, str, addTo, lc, type Cell, fmtInt, sumIf } from "./values";
-import type { Effect, CutKey, Cuts, OrderStage, Sums, SomeCuts, Route, LogExtra, Placed, Bucket } from "./types";
 import { bomKey, moNo, pinSum } from "./stages";
-import type { ProductionRecord } from "./inputs/tables";
 
-import type { ReportDay } from "./types";
 export interface CutTallyOfDeps extends ReportDay {
   MS: number | null;
 }
@@ -86,10 +84,8 @@ export function dayEffectsOf(ctx: DayEffectsOfDeps) {
   return { addE };
 }
 
-export interface NotPlacedOfDeps {
+export interface NotPlacedOfDeps extends Pick<LogView, 'log' | 'logX'> {
   byZ: Record<string, OrderStage[]>;
-  log: ProductionRecord[];
-  logX: LogExtra[];
   placedRow: (Placed | null)[];
 }
 

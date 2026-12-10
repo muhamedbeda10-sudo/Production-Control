@@ -1,9 +1,7 @@
 // The plan rows as orders: one Order per MO row of the TX, MB and LV plans, keyed by its MO key (H5 S2).
 import { blank, col, lc, str, type Cell } from "./values";
-
 import { LINES, PLAN, type Line } from "./layout";
 import { stageRows } from "./inputs/tables";
-
 import type { Order, TrackInputs } from "./types";
 
 export interface OrdersOfDeps {

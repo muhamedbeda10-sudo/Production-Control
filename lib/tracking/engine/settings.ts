@@ -1,9 +1,7 @@
 // The settings the Lists tab holds, read once per run: pieces per unit, targets per line, the weekend day, the MTR part
 // map, the TX and LV/MB parts, the paper BoM corrections (H5 S2).
 import { blank, eq, lc, str, trimS, type Cell } from "./values";
-
 import type { Route } from "./types";
-
 import type { ListsRow } from "./inputs/tables";
 
 export interface SettingsOfDeps {

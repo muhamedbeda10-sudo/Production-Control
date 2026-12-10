@@ -5,6 +5,7 @@ import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
 import { ATT_COLS, CALC_COLS, LOG_COLS, MTR_COLS, stageRows, weeklyPlanLines } from "./inputs/tables";
 import { lineGrp } from "./report/format";
+import { isNum } from "./values";
 import { msnBom, near1 } from "./mtr";
 import { txFinish } from "./stages";
 import { eomonth, monthValue } from "./dates";
@@ -44,12 +45,13 @@ function cellOf(out: TrackOutput, key: Cell, stage: string, part: string): Cell 
   return out.plans[line].grid[planRow[line].get(key)! - 3][pc - P.doneFrom];
 }
 
-/** A Log record (the Log tab's columns come from the parse layer, nowhere else). */
-function record(f: Partial<Record<keyof typeof LOG_COLS, Cell>>): Cell[] {
-  const row: Cell[] = Array(Object.keys(LOG_COLS).length).fill("");
-  for (const [k, v] of Object.entries(f)) row[LOG_COLS[k as keyof typeof LOG_COLS]] = v as Cell;
+/** A stored row from named fields (a table's columns come from the parse layer, nowhere else). */
+function rowOf<C extends Record<string, number>>(cols: C, f: Partial<Record<keyof C, Cell>>): Cell[] {
+  const row: Cell[] = Array(Object.keys(cols).length).fill("");
+  for (const [k, v] of Object.entries(f)) row[cols[k as keyof C]] = v as Cell;
   return row;
 }
+const record = (f: Partial<Record<keyof typeof LOG_COLS, Cell>>) => rowOf(LOG_COLS, f); // a Log record
 const withLog = (...rows: Cell[][]): TrackInputs => ({ ...base, log: [...base.log, ...rows] }); // run() clones
 
 /** A TX order in progress whose Painting of `part` still has room, oldest first. */
@@ -179,8 +181,8 @@ describe("status, the day's output and attendance", () => {
   it("D139: a TX MO is Finished when every applicable status cell is full, Not Started when no stage has anything, else In Progress", () => {
     const P = baseOut.PLAN.TX, rows = base.plans.TX, seen = new Set<Cell>();
     baseOut.plans.TX.status.forEach((st, i) => {
-      const qty = Number(rows[i + 3][P.qty]), g = baseOut.plans.TX.grid[i];
-      if (!qty) return;
+      const qty = rows[i + 3][P.qty], g = baseOut.plans.TX.grid[i];
+      if (!isNum(qty)) return;
       const status = P.statusCells!.map((ci) => g[ci - P.doneFrom]).filter((v) => v !== "-" && v !== "OSP"); // '-' / OSP: not applicable
       const full = status.every((v) => typeof v === "number" && v >= qty), started = g.some((v) => typeof v === "number" && v > 0);
       seen.add(st[0]);
@@ -189,25 +191,20 @@ describe("status, the day's output and attendance", () => {
     expect(seen).toEqual(new Set(["Finished", "In Progress", "Not Started"]));
   });
 
-  it("D141 (RULE 4): units made on a day come from that day's records only; MTR supply raises Done, not Made", () => {
-    const inp = structuredClone(base);
-    const before = inp.mtr.filter((r) => typeof r[MTR_COLS.date] === "number" && (r[MTR_COLS.date] as number) < RD)
+  it("D141 (RULE 4): units made on a day come from that day's records only; MTR supply raises units Done, not Made", () => {
+    const before = base.mtr.filter((r) => typeof r[MTR_COLS.date] === "number" && (r[MTR_COLS.date] as number) < RD)
       .sort((a, b) => (b[MTR_COLS.date] as number) - (a[MTR_COLS.date] as number)).slice(0, 30);
-    inp.mtr.push(...before.map((r) => { const x = [...r]; x[MTR_COLS.date] = RD; return x; }));
+    const moved = before.map((r) => { const x = [...r]; x[MTR_COLS.date] = RD; return x; });
     const tx = (out: TrackOutput) => out.dash.raw.lines[0];
-    const out = run(inp);
+    const out = run({ ...base, mtr: [...base.mtr, ...moved] }); // run() clones
     expect(tx(out).sup).toBeGreaterThan(tx(baseOut).sup);
-    expect(tx(out).done).toBeGreaterThanOrEqual(tx(baseOut).done);
+    expect(tx(out).dn).toBeGreaterThan(tx(baseOut).dn); // dn = units done, done = Completed MOs
     expect(tx(out).mk).toBe(tx(baseOut).mk);
   });
 
   it("D127: an attendance row carried from an earlier day counts as carried only while its slot has no real row", () => {
     const carried = (out: TrackOutput) => (out.gaps.raw as { rules: Record<string, number[]> }).rules.D127[0];
-    const row = (dept: string, shift: string): Cell[] => {
-      const r: Cell[] = Array(Object.keys(ATT_COLS).length).fill("");
-      r[ATT_COLS.date] = RD; r[ATT_COLS.shift] = shift; r[ATT_COLS.dept] = dept; r[ATT_COLS.present] = 4; r[ATT_COLS.note] = "carried from 01-12-2026";
-      return r;
-    };
+    const row = (dept: string, shift: string) => rowOf(ATT_COLS, { date: RD, shift, dept, present: 4, note: "carried from 01-12-2026" });
     const real = base.att.find((r) => r[ATT_COLS.date] === RD && !/carried/.test(String(r[ATT_COLS.note])))!;
     expect(carried(run({ ...base, att: [...base.att, row("Carried Dept", "Day")] }))).toBe(carried(baseOut) + 1);
     expect(carried(run({ ...base, att: [...base.att, row(String(real[ATT_COLS.dept]), String(real[ATT_COLS.shift]))] }))).toBe(carried(baseOut));

@@ -1,15 +1,9 @@
 // The Machine Logs tab: what each machine made on the report day, by shift, down to the part # (mgmt report 05-12; H5 S2).
 import { N, blank, col, eq, isNum, lc, str, type Cell, type Grid } from "../values";
-
 import { LINE_ORDER, MB_PRESS, PLAN, STAGE_ORDER } from "../layout";
-
 import { bandRows, byName, fgBomS } from "./format";
-import type { McRow, Shift } from "../types";
+import type { McRow, Shift, LogRow, ReportDay, LogView } from "../types";
 
-import type { LogRow } from "../types";
-
-import type { ReportDay } from "../types";
-import type { LogView } from "../types";
 export interface MachineLogsReportDeps extends ReportDay, LogView {
   PCS_ONLY: string;
   SHF: Shift;

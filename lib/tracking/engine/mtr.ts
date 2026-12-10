@@ -1,6 +1,6 @@
 // MTR supply: which BoM of a project an MTR line's MSN stands for (RULE 3, Beda's card 07-12 13:52).
 import { N, lc, sumIf, trimS, type Cell, blank, col, isNum, str, addTo } from "./values";
-import type { MtrField, OrderStage, Sums, Order, MtrReview } from "./types";
+import type { MtrField, OrderStage, Sums, Order, MtrReview, ReportDay } from "./types";
 import { serialOf, ymd } from "./dates";
 import { PLAN, TRACK_START } from "./layout";
 import type { InputRecords } from "./inputs/tables";
@@ -36,7 +36,6 @@ export function mtrFill(byAA: Record<string, OrderStage[]>, map: Sums, f: MtrFie
   });
 }
 
-import type { ReportDay } from "./types";
 export interface MtrSupplyOfDeps extends ReportDay {
   I: InputRecords;
   MS: number | null;

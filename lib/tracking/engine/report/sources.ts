@@ -1,12 +1,10 @@
 // The Sources tab: the records behind each report number, per department and shift (D202; H5 S2, the grid goes to the Excel writer in S4).
 import { blank, eq, isNum, lc, padRow, str, trimS, fmtInt, type Cell, type Grid, type Row } from "../values";
 import { DWD, fmtDMY, ymd } from "../dates";
-
 import { msnBom } from "../mtr";
 import { isNK, numsOf } from "../stages";
 import { SRC_GID, linkAt } from "./links";
-
-import type { Bucket, BucketState, OrderStage, Order, PartsMap, Placed, PcsGot, PiecesView, PartsProgress, Shift } from "../types";
+import type { Bucket, BucketState, OrderStage, Order, PartsMap, Placed, PcsGot, PiecesView, PartsProgress, Shift, ReportDay, LogView } from "../types";
 import type { InputRecords } from "../inputs/tables";
 
 // The Sources tab's layout: the first row of its blocks, the headers of its record tables, how units are counted.
@@ -14,12 +12,11 @@ export const SRC_R0 = 4; // the first sheet row of the Sources tab's blocks
 export const SRC_KHEAD = ['Missing: 1 unit', 'Missing: all', 'Units', 'MO', 'kVA', 'FG  ·  BoM', 'Part #', 'Part (KEY)  ·  pcs per unit', 'Loose', 'The next unit still needs', 'Pieces tab'];
 export const SRC_UHEAD = ['Units made', 'MO', 'kVA', 'FG  ·  BoM', 'Part #', 'Part (KEY)  ·  pcs per unit', 'Loose before', 'Cut this shift', 'Used in the units', 'of them older loose', 'Loose after'];
 export const SRC_HEAD = ['Date', 'Shift', 'Machine', 'MO', 'kVA', 'FG  ·  BoM', 'Parts #', 'Part  (KEY = makes the unit)', 'Qty', 'Counted', 'Log row'];
+// The text says 'sets' (shown on the Sources tab as the sheet had it): a wording change re-takes the number lock, so it waits for a RULE PR.
 export const SRC_HOW = 'Units = whole units whose last KEY part was done in this shift (cumulative sets, D106); pcs = KEY-part pieces of this shift not in a whole unit (D198, D200). Rows marked not key do not count.';
 export const SRC_DHEAD = ['Date', 'MTR', 'SOI', 'BoM / MSN', 'MO', 'kVA', 'Item', 'Part code', 'Qty', 'Plan month', ''];
 
-import type { ReportDay } from "../types";
-import type { LogView } from "../types";
-export interface SourcesDeps extends ReportDay, LogView {
+export interface SourcesReportDeps extends ReportDay, LogView {
   I: InputRecords;
   SHF: Shift;
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
@@ -42,7 +39,7 @@ export interface SourcesDeps extends ReportDay, LogView {
   soiBoms: Record<string, string[]>;
 }
 
-export function sourcesReport(ctx: SourcesDeps) {
+export function sourcesReport(ctx: SourcesReportDeps) {
   const { I, RD, SHF, bucketState, cumThrough, fgBom, legKey, legName, log, logIJ, logX, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, pendO, piecesTab, placedRow, ppMO, qSh, rdNum, soiBoms } = ctx;
   // ---------- Sources (Beda 09-12 07:42 + card 'both', D202): every number of the department tables links to its own
   // block on the Sources tab: a title row (what the number is, how it is counted), then the records behind it (Log rows of
@@ -110,8 +107,8 @@ export function sourcesReport(ctx: SourcesDeps) {
     partsProgress().forEach(function (x) {
       if (!x.leftPcs || !qSh(x.q) || !eq(x.stage, stage) || !eq(x.part, part) || !lines.some(function (l) { return eq(x.line, l); })) return;
       const b = pBuckets[x.bk]; if (!b || b.conv) return;
-      const nums = numsOf(b).sort(function (a, c) { return a - c; }), all = cumThrough(b, hi), sets = bucketState(b, hi).sets, have: Record<number, number> = {}; let k = 0;
-      nums.forEach(function (n) { have[n] = Math.max(0, (all[n] || 0) - sets * b.map[n].pcs); k = Math.max(k, Math.ceil(have[n] / b.map[n].pcs)); });
+      const nums = numsOf(b).sort(function (a, c) { return a - c; }), all = cumThrough(b, hi), whole = bucketState(b, hi).units, have: Record<number, number> = {}; let k = 0;
+      nums.forEach(function (n) { have[n] = Math.max(0, (all[n] || 0) - whole * b.map[n].pcs); k = Math.max(k, Math.ceil(have[n] / b.map[n].pcs)); });
       // a part # this model's map lacks counts as pieces of the day (dayLoose, D200) but never makes a unit: listed too, so the Loose column covers the cell's pcs
       const un = Object.keys(all).map(Number).filter(function (n) { return !b.map[n] && all[n] > 0 && legKey[lc(b.line + '|' + b.part + '|' + n)] !== false; }).sort(function (a, c) { return a - c; });
       if (!k && !un.length) return;
@@ -144,7 +141,7 @@ export function sourcesReport(ctx: SourcesDeps) {
     partsProgress().forEach(function (x) {
       if (!x.units || !eq(x.stage, stage) || !eq(x.part, part) || !lines.some(function (l) { return eq(x.line, l); })) return;
       const b = pBuckets[x.bk]; if (!b || b.conv) return;
-      const nums = numsOf(b).slice().sort(function (a, c) { return a - c; }), z = cumThrough(b, lo), all = cumThrough(b, hi), s0 = bucketState(b, lo).sets, u = x.units, mos: string[] = [];
+      const nums = numsOf(b).slice().sort(function (a, c) { return a - c; }), z = cumThrough(b, lo), all = cumThrough(b, hi), s0 = bucketState(b, lo).units, u = x.units, mos: string[] = [];
       tot += u;
       b.rows.forEach(function (i) { const g = placedRow[i]; if (log[i].date === RD && g) g.labels.forEach(function (m: string) { if (mos.indexOf(m) < 0) mos.push(m); }); });
       const o = ppMO(x), kv = o ? str(o.product).split(' · ')[0] : '', fb = o ? fgBom(o) : str(x.model || x.fg), mo = mos.length ? mos.join(' / ') : (o ? str(o.mo) : x.ref);

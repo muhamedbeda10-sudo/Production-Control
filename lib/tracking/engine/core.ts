@@ -9,10 +9,10 @@ import { mtrSupplyOf } from "./mtr";
 import { ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
 import type { OrderStage, Order, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView } from "./types";
 import { machineLogsReport } from "./report/machineLogs";
-import { buildDash } from "./report/dashLayout";
+import { dashLayoutReport } from "./report/dashLayout";
 import { weeklyPlanOf } from "./weeklyPlan";
 import { orderFiguresOf } from "./orderFigures";
-import { planCellsOf, planRowsOf } from "./planCells";
+import { planCellsOf, fillPlanRows } from "./planCells";
 import { stageFiguresOf } from "./stageFigures";
 import { logRecordsOf } from "./logRecords";
 import { orderStagesOf } from "./orderStages";
@@ -22,7 +22,7 @@ import { dayPiecesOf, piecesDoneOf } from "./partPieces";
 import { cutTallyOf, cutSumsOf } from "./placement";
 import { piecesReport } from "./report/pieces";
 import { dashboardReport } from "./report/dashboard";
-import { selfChecksOf } from "./checks";
+import { checksReport } from "./checks";
 import { detailLinksOf } from "./report/detailLinks";
 import { detailsReport } from "./report/details";
 import { attReport } from "./report/att";
@@ -141,7 +141,7 @@ function computeAll(inp: TrackInputs) {
     const v = rows.reduce(function (a, c) { return a + c[f]; }, 0);
     return v === 0 ? '' : v;
   }
-  function moHead(o: Order): [number, number, Cell] { // Required, sets done to date, achievement (Beda 05-12 11:27: only these three)
+  function moHead(o: Order): [number, number, Cell] { // Required, units done to date, achievement (Beda 05-12 11:27: only these three)
     return [o.plannedQty, o.done, pctTxt(o.achievement)];
   }
   function fgBom(o: Order) { return fgBomS(o.fgCode, o.tab === 'TX' ? col(o.row, PLAN.TX.bom) : ''); }
@@ -190,7 +190,7 @@ function computeAll(inp: TrackInputs) {
   // ---------- Dashboard (visual, Beda 05-12 17:06 + 17:08): cards, by-department, charts, component heatmaps ----------
   // Fixed layout (rows / columns below match vdash/build_dash.py, which draws the formats and the charts).
   // dash.blocks = [row, col, values] written as they are.
-  // The numbers are gathered first (raw, plain JSON: the month view adds days up, ENG.monthDash), then laid out by buildDash.
+  // The numbers are gathered first (raw, plain JSON: the month view adds days up, ENG.monthDash), then laid out by dashLayoutReport.
   function noOrd(ls: Cell[]) { return so('plannedQty', ls) === 0; }
   const raw = { v: VER, shf: SHF, rd: rdNum ? RD : null, wk: wkCur, lines: [] } as Partial<DashRaw> as DashRaw;
   raw.lines = planLines();
@@ -236,11 +236,11 @@ function computeAll(inp: TrackInputs) {
     MSCOPE = { label: lb, keys: monKeys[lb] };
     try { raw.byMon[lb] = { lines: planLines(), dDone: planDone(), fixed: planFixed() }; } finally { MSCOPE = null; }
   });
-  const dash = buildDash(raw, null);
-  planRowsOf({ calcByKey, orders, planOut });
+  const dash = dashLayoutReport(raw, null);
+  fillPlanRows({ calcByKey, orders, planOut });
   const piecesOut = piecesTab();
   const gapsOut = gapsTab();
-  const { selfCheck } = selfChecksOf({ LN3, calc, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins });
+  const { selfCheck } = checksReport({ LN3, calc, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins });
   const dlOut = delayedTab();
   return {
     gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,

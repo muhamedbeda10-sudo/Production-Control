@@ -3,10 +3,7 @@
 import { N, blank, col, eq, isNum, lc, str, trimS, type Cell } from "./values";
 import { eomonth, monthValue } from "./dates";
 import { PLAN } from "./layout";
-
-
 import type { OrderStage, Order, UnitField } from "./types";
-
 import type { InputRecords, ListsRow } from "./inputs/tables";
 
 export interface OrderFiguresOfDeps {

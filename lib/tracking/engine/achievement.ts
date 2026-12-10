@@ -1,8 +1,6 @@
 // Achievement of an MO component: the average of its making stages, each capped at the need (D115, D221; H5 S2).
 import { eq, isNum, lc, str } from "./values";
-
 import { txFinish } from "./stages";
-
 import type { OrderStage, Order } from "./types";
 
 export interface AchievementOfDeps {

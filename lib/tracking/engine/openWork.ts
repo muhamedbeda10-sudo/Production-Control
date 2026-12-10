@@ -1,11 +1,8 @@
 // What an MO still has open: the first stage not finished (why it is late) and the components not done yet (Beda 05-12
 // 20:11; the Delayed MOs tab and the Dashboard's delayed list; H5 S2).
 import { eq, isNum, lc, str, fmtInt } from "./values";
-
 import { LVP, MBP, STAGES, TXP } from "./layout";
-
 import { SVERB } from "./stages";
-
 import type { OrderStage, Order } from "./types";
 
 export interface OpenWorkOfDeps {

@@ -6,14 +6,12 @@ import { TRACK_START } from "../layout";
 import { type InputRecords, type WeeklyPlanLine } from "../inputs/tables";
 import { balParse } from "../inputs/text";
 import { msnBom } from "../mtr";
-
 import { bandPQ, bandRows } from "../report/format";
-import type { Order, TrackInputs, Sums, MtrReview, WeekSlot, WeekMORow } from "../types";
+import type { Order, TrackInputs, Sums, MtrReview, WeekSlot, WeekMORow, ReportDay } from "../types";
 
 // RULE 3 review block (same idea as FOR REVIEW on the Delayed MOs tab): the supply lines to the report day whose model
 // (MSN) is not a BoM of their project, newest first, and the supply over what the MOs of a model need
 
-import type { ReportDay } from "../types";
 export interface MtrReportDeps extends ReportDay {
   I: InputRecords;
   MTR_NAME: Record<string, string>;

@@ -49,7 +49,7 @@ export interface OrderStage {
   mtrKey: string; mtrPreTracking: number | ""; mtrToDay: number | ""; mtrBeforeDay: number | ""; mtrBeforeMonth: number | "";
   placedDayShiftUnits: number; placedDayUnits: number; placedBeforeMonth: number; poolBefore: number; poolDayShift: number; poolDay: number; placedBefore: number; placedDayShift: number; placedDay: number; placedAll: number;
   bendPapers?: BendFloor;
-  neededAhead: number; pcsOpening: number; pcsDayStart: number; pcsDayShift: number; pcsDayEnd: number; pcsToDate: number; pcsDayShiftRec: number; pcsDayShiftUnits: number; pcsDayEndRec: number; pcsDayEndUnits: number; pcsMonthStart: number;
+  neededAhead: number; pcsOpening: number; pcsDayStart: number; pcsDayShift: number; pcsDayEnd: number; pcsToDate: number; pcsDayShiftRec: number; pcsDayShiftInclParts: number; pcsDayEndRec: number; pcsDayEndInclParts: number; pcsMonthStart: number;
   todayDayShift: number; todayNightShift: number; todayPieces: number; pcsDayStartPreMtr: number; pcsDayEndPreMtr: number; mtrOnlyDayEnd: number; mtrOnlyOpening: number;
   recordedTrio: [number, number, number]; unitsSuppliedBefore: number | ""; unitsSupplied: number | "";
   unitsOpening: number | ""; unitsDayStart: number | ""; unitsDayShift: number | ""; unitsDayEnd: number | ""; unitsDayStartInclParts: number | ""; unitsDayShiftInclParts: number | ""; unitsDayEndInclParts: number | ""; unitsDayShiftRec: number | ""; unitsDayEndRec: number | ""; unitsMonthStart: number | "";
@@ -57,7 +57,7 @@ export interface OrderStage {
   flooredTrio: [number, number, number]; flooredPreMtrTrio: [number, number, number]; finsLift?: [number, number, number]; bendLift?: [number, number, number];
 }
 /** The 'pieces done' fields every floor rule applies to. */
-export type DoneField = "pcsOpening" | "pcsDayStart" | "pcsDayShift" | "pcsDayEnd" | "pcsToDate" | "pcsDayShiftUnits" | "pcsDayEndUnits" | "pcsDayShiftRec" | "pcsDayEndRec" | "pcsMonthStart" | "pcsDayStartPreMtr" | "pcsDayEndPreMtr" | "mtrOnlyOpening" | "mtrOnlyDayEnd";
+export type DoneField = "pcsOpening" | "pcsDayStart" | "pcsDayShift" | "pcsDayEnd" | "pcsToDate" | "pcsDayShiftInclParts" | "pcsDayEndInclParts" | "pcsDayShiftRec" | "pcsDayEndRec" | "pcsMonthStart" | "pcsDayStartPreMtr" | "pcsDayEndPreMtr" | "mtrOnlyOpening" | "mtrOnlyDayEnd";
 
 /** One part of a model's component in the Parts Map. */
 export interface MapPart { name?: string; pcs: number; bent?: boolean; key?: boolean }
@@ -80,14 +80,13 @@ export interface Bucket {
   rows: number[]; map: PartsMap; conv?: number; fg: Cell; stage: Cell; part: Cell; line: Cell; pinMO: string; pinBOM: string; model: string; ref: string;
   last?: BucketState; mirror?: boolean;
 }
-export interface BucketState { sets: number; nums: number[]; missing: number[] }
+export interface BucketState { units: number; nums: number[]; missing: number[] }
 
 /** Where a record's qty landed: per MO label its qty, what was not placed, and the plan rows. */
 export interface Placed {
   labels: string[]; qtyBy: Record<string, number>; notPlaced: number; byOrder?: [Order, number][];
   rerouted?: number; rerouteWhy?: string; rerouteMOs?: string[]; rows?: number[];
 }
-
 
 /** A Log record as the engine counts it (inputs/tables.ts). */
 export type LogRow = ProductionRecord;
@@ -129,7 +128,7 @@ export interface LineFigures {
 export type DashBlock = [number, number, Grid];
 /** The plan figures of the Dashboard: for every MO, or for the MOs of one plan month. */
 export interface PlanView { lines: LineFigures[]; dDone: Grid; fixed: DashBlock[] }
-/** The Dashboard's numbers (plain JSON: the month view adds days up), laid out by buildDash. */
+/** The Dashboard's numbers (plain JSON: the month view adds days up), laid out by dashLayoutReport. */
 export interface DashRaw extends PlanView {
   v: string; shf: string; rd: number | null; wk: number | null; mach: string[]; logN: number; logIss: number;
   pcs: Record<string, number>; pcsSh: Record<string, [number, number]>; wSteps: number; mtrQ: number; mtrN: number;
@@ -166,7 +165,7 @@ export interface CutBent { c: [number, number][]; b: [number, number][]; cb: Buc
 /** One part-level bucket worked on the report day: its pieces, whole units and loose pieces. */
 export interface PartsProgress {
   bk: string; line: Cell; fg: Cell; key: string; model: string; ref: string; part: Cell; stage: Cell; nos: number[]; q: number[];
-  sets: number; missing: number[]; of: number; units: number; leftPcs: number; left: { q: number; nm: string }[];
+  unitsCum: number; missing: number[]; of: number; units: number; leftPcs: number; left: { q: number; nm: string }[];
 }
 
 /** The report day of a run: RD its serial ('' cast away when there is none: every use is guarded by rdNum). */

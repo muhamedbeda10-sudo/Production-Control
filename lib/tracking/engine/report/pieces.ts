@@ -3,15 +3,12 @@
 import { col, eq, lc, padRow, str, fmtInt, type Cell, type Grid } from "../values";
 import { DWD, fmtDMY, ymd } from "../dates";
 import { PLAN, STAGE_ORDER, type Line } from "../layout";
-
-
 import { bomKey } from "../stages";
 import { PCS_GID, blockEnd, linkAt } from "./links";
 import { keyMark, lineGrp } from "./format";
-import type { OrderStage, Order, PartsMap, CalcNum, PcsGot, PiecesView } from "../types";
+import type { OrderStage, Order, PartsMap, CalcNum, PcsGot, PiecesView, ReportDay } from "../types";
 
-import type { ReportDay } from "../types";
-export interface PiecesDeps extends ReportDay {
+export interface PiecesReportDeps extends ReportDay {
   PCS_R0: number;
   byZ: Record<string, OrderStage[]>;
   detLink: (o: Order | null | undefined, v: Cell, g?: Cell, f?: Cell) => Cell;
@@ -20,7 +17,7 @@ export interface PiecesDeps extends ReportDay {
   pcsGot: (END: number, F: CalcNum) => Record<string, PcsGot>;
 }
 
-export function piecesReport(ctx: PiecesDeps) {
+export function piecesReport(ctx: PiecesReportDeps) {
   const { PCS_R0, RD, byZ, detLink, legName, pcsDone, pcsGot, rdNum } = ctx;
   let pcsMemo: PiecesView | null = null, pcsGotR: Record<string, PcsGot> | null = null; // one Pieces tab per run, and the loose pieces it found (the Sources tab reads them)
 

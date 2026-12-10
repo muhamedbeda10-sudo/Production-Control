@@ -1,17 +1,12 @@
 // The Dashboard's figures of a day: per product line, the plan as it stands, the departments and their attendance, the
-// component progress, the fixed blocks (H5 S2; buildDash lays them out).
+// component progress, the fixed blocks (H5 S2; dashLayoutReport lays them out).
 import { N, blank, eq, isNum, lc, stableSort, str, trimS, fmtInt, type Cell, type Grid, type Row } from "../values";
 import { fmtDM } from "../dates";
 import { LVP, MBP, MB_PRESS, SHOT, STAGES, STAGES4, TXP } from "../layout";
-
-
 import { bandPQ, bandRows, onLine, pcsCell, pctTxt, DASH_DEL, DONE_W, dashPad } from "./format";
-import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift } from "../types";
-
+import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift, ReportDay, LogView } from "../types";
 import type { InputRecords } from "../inputs/tables";
 
-import type { ReportDay } from "../types";
-import type { LogView } from "../types";
 export interface DashboardReportDeps extends ReportDay, LogView {
   HEAD6: string[];
   I: InputRecords;

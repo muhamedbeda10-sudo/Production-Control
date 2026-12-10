@@ -3,14 +3,10 @@
 // the plan month) (H5 S2).
 import { num0, blank, eq, isNum, lc, str, ceil, type Cell } from "./values";
 import { workdayIntl, ymd } from "./dates";
-
 import { balParse, moKey } from "./inputs/text";
-
-import type { OrderStage, Order, WeekMO, WeekMissing, UnitField } from "./types";
-
+import type { OrderStage, Order, WeekMO, WeekMissing, UnitField, ReportDay } from "./types";
 import type { InputRecords, FgTransfer, MoFollowUp } from "./inputs/tables";
 
-import type { ReportDay } from "./types";
 export interface WeeklyPlanOfDeps extends ReportDay {
   I: InputRecords;
   calcByKey: Record<string, OrderStage[]>;

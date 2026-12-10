@@ -1,25 +1,17 @@
 // The engine's own checks of a run (the Check tab, out.check): every rule's figures against the others, OK / FAIL with the
 // first rows off (H5 S2; S5 makes each one a typed test as well).
+import type { LogView, OrderStage, Order, Sums, PlanOut, CalcNum, LineFigures, DashRaw, PartsProgress } from "./types";
 import { N, blank, eq, isNum, lc, str, type Cell, type Grid } from "./values";
-
 import { type Line } from "./layout";
-
-
 import { ek } from "./report/format";
-import type { OrderStage, Order, Sums, PlanOut, CalcNum, LineFigures, DashRaw, PartsProgress } from "./types";
-
-import type { ProductionRecord } from "./inputs/tables";
-
 import type { GapsView } from "./report/gaps";
-export interface SelfChecksOfDeps {
+export interface ChecksReportDeps extends Pick<LogView, 'log' | 'logIJ'> {
   LN3: [string, string[]][];
   calc: OrderStage[];
   calcByKey: Record<string, OrderStage[]>;
   gapsOut: GapsView;
   heatLog: Grid;
   lineShift: (l: string, s: string, p: string, shift: string) => number;
-  log: ProductionRecord[];
-  logIJ: [string, Cell, ...string[]][];
   orders: Order[];
   partsProgress: () => PartsProgress[];
   planOut: Record<Line, PlanOut>;
@@ -28,7 +20,7 @@ export interface SelfChecksOfDeps {
   txTwins: (f: (bend: OrderStage, cut: OrderStage) => void) => void;
 }
 
-export function selfChecksOf(ctx: SelfChecksOfDeps) {
+export function checksReport(ctx: ChecksReportDeps) {
   const { LN3, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins, calc } = ctx;
 
   // ---------- consistency check (Beda 07-12 12:17): the same number is the same wherever it shows ----------

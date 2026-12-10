@@ -1,8 +1,6 @@
 // Links from the plans and report tabs to an MO's block on the Details tab (D160, D203; H5 S2).
 import { blank, isNum, lc, str, type Cell, type Grid } from "../values";
-
 import { DET_GID, blockEnd, linkAt } from "./links";
-
 import type { Order } from "../types";
 
 export interface DetailLinksOfDeps {
