@@ -3,7 +3,7 @@
 // the sheet engine it replaced (the number lock, lib/tracking/numberLock.test.ts).
 import { N, num0, blank, col, eq, isNum, lc, padRow, stableSort, str, trimS, floor, ceil, fmtInt, sumIf, addTo, type Cell, type Grid } from "./values";
 import { DWD, eomonth, fmtDM, fmtDMY, monthLabel, monthValue, monthsSort, serialOf, workdayIntl, ymd } from "./dates";
-import { LINES, LINE_ORDER, LVP, MBP, MB_PRESS, PLAN, SHOT, STAGES, STAGES4, STAGE_ORDER, TRACK_START, TXP, isWStep, noStage, type Line } from "./layout";
+import { LINES, LINE_ORDER, LVP, MBP, MB_PRESS, PLAN, SHOT, STAGES, STAGES4, STAGE_ORDER, TRACK_START, isWStep, noStage, type Line } from "./layout";
 import { LOG_COLS, inputRecords, listsRows, productionRecords, stageRows } from "./inputs/tables";
 import { balParse, moKey, partNos } from "./inputs/text";
 import { msnBom, mtrFill } from "./mtr";
@@ -11,6 +11,7 @@ import { at3, bomKey, isNK, moNo, numsOf, pinSum, setsOf, slotOf, txFinish } fro
 import { DET_GID, PCS_GID, SRC_GID } from "./report/links";
 import { bandRows, byName, ek, fgBomS, keysOf, onLine, pctTxt, stack } from "./report/format";
 import type { BendFloor, Bucket, OrderStage, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs, LogRow, Sums, CutKey, Cuts, SomeCuts, Trio, Route, MtrReview, SetField, PlanOut, CalcNum, PcsGot, PlanLinks, MonthScope, LineFigures, DashBlock, DashRaw, DashMonth, Dash, DayRaw, McRow, WeekMO, WeekMissing, CutBent, PartsProgress } from "./types";
+import { openWork } from "./openWork";
 import { achievementRules } from "./achievement";
 import { pieceBuckets } from "./pieceBuckets";
 import { piecesReport } from "./report/pieces";
@@ -577,6 +578,7 @@ function computeAll(inp: TrackInputs) {
     b.bendLift = lift3(b, was); // what cutting added to bending after the floors (Paper gaps)
   });
   const calcByKey: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (calcByKey[lc(c.moKey)] = calcByKey[lc(c.moKey)] || []).push(c); });
+  const { openOf } = openWork({ calcByKey });
   // A component counts at a stage only when its plan has that stage and the stage is not past its finishing stage
   // (Core Frame ends at Welding: nothing of it is recorded in Painting). Delivery always counts: the MTR supplies it.
   const combos: Record<string, 1> = {}; calc.forEach(function (c) { if (!blank(c.line)) combos[lc(c.line + '|' + c.stage + '|' + c.part)] = 1; });
@@ -1088,30 +1090,6 @@ function computeAll(inp: TrackInputs) {
   // is off the Dashboard (Beda 07-12 12:42).
   raw.tgt = raw.lines.map(function (L) { return L.none ? '' : L.tg; });
   raw.dDone = planDone();
-  // Beda 05-12 20:11: each delayed MO gets a second line: why it is late (first stage still open) + what is not finished yet
-  const SVERB: Record<string, string> = { Cutting: 'Cut', Bending: 'Bend', Welding: 'Weld', Painting: 'Paint', Delivery: 'Deliver' };
-  function openOf(o: Order): [string, string] {
-    const rows = calcByKey[lc(o.key)] || [], comp: Record<string, { si: number; q: number }> = {};
-    let any = false;
-    rows.forEach(function (c) {
-      const p = str(c.part); if (eq(p, 'Mono Frame') || eq(p, 'Drain Valve') || STAGES.indexOf(str(c.stage)) < 0) return;
-      if (o.tab !== 'TX' && eq(c.stage, 'Delivery')) return;
-      if (o.tab === 'TX' && (eq(p, 'Core') || eq(p, 'Fins')) && STAGES.indexOf(str(c.stage)) > 2) return; // Core Frame + Fins end at welding
-      if (!isNum(c.qty) || c.qty <= 0) return;
-      const d = isNum(c.pcsDayEnd) ? c.pcsDayEnd : 0; if (d > 0) any = true; // up to the report day, like the MO's Done
-      if (d >= c.qty) return;
-      const si = STAGES.indexOf(str(c.stage)); if (!comp[p] || si < comp[p].si) comp[p] = { si: si, q: c.qty - d };
-    });
-    const parts = Object.keys(comp); if (!parts.length) return ['', ''];
-    const first = Math.min.apply(null, parts.map(function (p) { return comp[p].si; }));
-    const why = !any ? 'Not started' : (STAGES[first] === 'Delivery' ? 'Not delivered' : STAGES[first] + ' not finished');
-    const order = o.tab === 'TX' ? TXP : (o.tab === 'MB' ? MBP : LVP);
-    const txt = STAGES.map(function (st, si) {
-      const ps = order.filter(function (p) { return comp[p] && comp[p].si === si; });
-      return ps.length ? SVERB[st] + ': ' + ps.map(function (p) { return (o.tab === 'TX' && p === 'Core' ? 'Core Frame' : p) + ' ' + fmtInt(comp[p].q); }).join(', ') : '';
-    }).filter(String).join('   |   ');
-    return [why, txt];
-  }
   raw.fixed = planFixed();
   // the same plan blocks for the MOs of each plan month (o.planMonth: 'Dec-2026' / a date), for the Dashboard month view
   raw.byMon = {};
