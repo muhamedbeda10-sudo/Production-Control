@@ -239,7 +239,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
     start(async () => {
       const r = await findPlanColumns(form({}, null));
       if (r.ok) { setAiCols(r); setError(null); }
-      else setError({ text: r.error, issues: r.issues });
+      else setError({ text: r.error, issues: r.issues, layout: true }); // the file is still refused: the AI may be asked again
     });
   }
   /** Take the AI's columns and review the file with them. */

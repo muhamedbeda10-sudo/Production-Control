@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
-  PLAN_FIELDS, checkColumnMap, colLetter, columnMapView, planColumnsAnswer, planColumnsFormat, planColumnsPrompt, sheetTop, type PlanColumnsKind,
+  PLAN_FIELDS, checkColumnMap, colLetter, columnMapView, oddMos, planColumnsAnswer, planColumnsFormat, planColumnsPrompt, sheetTop, shownOf, type PlanColumnsKind,
 } from "./planColumns";
 import { readTxPlanSheet } from "../tracking/planUpload";
 import { readBoxPlanSheet } from "../tracking/boxPlanUpload";
@@ -26,19 +26,34 @@ const USUAL: Record<PlanColumnsKind, Record<string, string>> = {
 };
 const next = (c: string) => colLetter(c.charCodeAt(0) - 64);
 const answerFor = (kind: PlanColumnsKind) => ({ columns: Object.fromEntries(Object.entries(USUAL[kind]).map(([k, c]) => [k, next(c)])), firstRow: 4, note: "" });
-const width = (g: unknown[][]) => Math.max(...g.map((r) => r.length));
 
 describe("the column map is checked against the sheet", () => {
   it("takes letters, keeps the fields the sheet has, and the 0-based start row", () => {
-    const got = checkColumnMap("LV", { columns: { ...USUAL.LV, osp: null }, firstRow: 3 }, 14, 28);
+    const got = checkColumnMap("LV", { columns: { ...USUAL.LV, osp: null }, firstRow: 3 }, shownOf(lv.grid));
     expect(got).toEqual({ map: { cols: { soi: 1, product: 4, fg: 5, mo: 7, bom: 8, sec: 9, qty: 10 }, first: 2 } });
   });
   it("refuses a map without a needed field, two fields on one column, a column off the sheet, or the orders on row 1", () => {
-    const bad = checkColumnMap("MB", { columns: { ...USUAL.MB, qty: null, fg: "G", soi: "ZZ" }, firstRow: 1 }, 11, 49);
+    const bad = checkColumnMap("MB", { columns: { ...USUAL.MB, qty: null, fg: "G", soi: "ZZ" }, firstRow: 1 }, shownOf(mb.grid));
     expect("problems" in bad && bad.problems).toEqual([
       "no column for SOI", "MO and FG Code are both column G", "no column for Planned Qty", "the row the orders start on is not in the sheet",
     ]);
-    expect(checkColumnMap("TX", null, 18, 85)).toMatchObject({ problems: expect.arrayContaining(["no column for MO"]) });
+    expect(checkColumnMap("TX", null, shownOf(tx.grid))).toMatchObject({ problems: expect.arrayContaining(["no column for MO"]) });
+  });
+  it("points only where the AI looked: letters, inside the columns and rows it was shown", () => {
+    const shown = shownOf(tx.grid);
+    expect(shown).toEqual({ width: 18, rows: 12 });
+    const a = { columns: { ...USUAL.TX }, firstRow: 3 };
+    expect(checkColumnMap("TX", a, shown)).toHaveProperty("map");
+    expect(checkColumnMap("TX", { ...a, firstRow: 13 }, shown)).toEqual({ problems: ["the row the orders start on is not in the sheet"] });
+    expect(checkColumnMap("TX", { ...a, columns: { ...a.columns, mo: 5 } }, shown)).toEqual({ problems: ["no column for MO"] });
+    const offSheet = checkColumnMap("TX", { ...a, columns: { ...a.columns, rem: "S" } }, shown); // an optional field off the sheet: left out
+    expect("map" in offSheet && offSheet.map.cols).not.toHaveProperty("rem");
+    expect(checkColumnMap("TX", { ...a, columns: { ...a.columns, qty: "T" } }, shown)).toEqual({ problems: ["no column for QTY"] });
+  });
+  it("a map read into another plan's MOs is caught", () => {
+    expect(oddMos("TX", ["PF01/MO/45280", "PF01/MO/39523-002"])).toEqual([]);
+    expect(oddMos("TX", ["SF01/MO/18692", "PF01/MO/1"])[0]).toMatch(/^1 MO not like PF01\/MO\/… \(SF01\/MO\/18692\)/);
+    expect(oddMos("MB", ["SF01/MO/16637"])).toEqual([]);
   });
 });
 
@@ -48,7 +63,7 @@ describe("what the AI is asked and how its answer is read", () => {
     const p = planColumnsPrompt("MB", mb.sheet, mb.grid);
     for (const f of PLAN_FIELDS.MB) expect(p).toContain(`- ${f.key}: ${f.label}`);
     expect(p).toContain("row 1: A: SN | B: SOI");
-    expect(p.split("\n").filter((l) => l.startsWith("row ")).length).toBe(8);
+    expect(p.split("\n").filter((l) => l.startsWith("row ")).length).toBe(12);
   });
   it("asks for every field of the plan, by name", () => {
     const f = planColumnsFormat("TX");
@@ -62,7 +77,7 @@ describe("what the AI is asked and how its answer is read", () => {
     expect(planColumnsAnswer(text("not json"))).toBeNull();
   });
   it("shows each field with its column and that column's header", () => {
-    const g = reshaped(lv.grid), got = checkColumnMap("LV", answerFor("LV"), width(g), g.length);
+    const g = reshaped(lv.grid), got = checkColumnMap("LV", answerFor("LV"), shownOf(g));
     if (!("map" in got)) throw new Error("map refused");
     const view = columnMapView("LV", got.map, g);
     expect(view.find((v) => v.field === "MO")).toEqual({ field: "MO", column: "I", header: "MO (col)" });
@@ -81,7 +96,7 @@ describe("a changed file is read with the map exactly as the usual file is read 
       const refused = read(kind, g, file.sheet);
       expect(refused.layout).toBe(true);
       expect(refused.lines).toEqual([]);
-      const got = checkColumnMap(kind, answerFor(kind), width(g), g.length);
+      const got = checkColumnMap(kind, answerFor(kind), shownOf(g));
       if (!("map" in got)) throw new Error(got.problems.join("; "));
       const withMap = read(kind, g, file.sheet, got.map);
       expect(withMap.issues).toEqual([]);
@@ -91,7 +106,7 @@ describe("a changed file is read with the map exactly as the usual file is read 
   }
   it("a map that misses an optional column leaves those cells blank", () => {
     const g = reshaped(tx.grid), a = answerFor("TX");
-    const got = checkColumnMap("TX", { ...a, columns: { ...a.columns, rem: null } }, width(g), g.length);
+    const got = checkColumnMap("TX", { ...a, columns: { ...a.columns, rem: null } }, shownOf(g));
     if (!("map" in got)) throw new Error("map refused");
     const f = readTxPlanSheet(g, tx.sheet, "", got.map);
     expect(f.issues).toEqual([]);

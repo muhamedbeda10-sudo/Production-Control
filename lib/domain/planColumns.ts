@@ -8,7 +8,7 @@ export type PlanColumnsKind = "TX" | "LV" | "MB";
 
 export const PLAN_COLUMNS_MODEL = "claude-sonnet-5-5";
 /** The rows the AI sees: the headers and the first orders. */
-export const PLAN_COLUMNS_ROWS = 8;
+export const PLAN_COLUMNS_ROWS = 12;
 const MAX_COLS = 40;
 const CELL_CHARS = 30;
 
@@ -85,7 +85,7 @@ export function planColumnsPrompt(kind: PlanColumnsKind, sheet: string, grid: re
 
 /** The answer's JSON (output_config.format: the model may not be forced to call a tool). */
 export function planColumnsFormat(kind: PlanColumnsKind) {
-  const props = Object.fromEntries(PLAN_FIELDS[kind].map((f) => [f.key, { type: ["string", "null"], description: `${f.label}: a column letter, or null` }]));
+  const props = Object.fromEntries(PLAN_FIELDS[kind].map((f) => [f.key, { anyOf: [{ type: "string" }, { type: "null" }], description: `${f.label}: a column letter, or null` }]));
   return {
     type: "json_schema" as const,
     schema: {
@@ -101,19 +101,27 @@ export function planColumnsFormat(kind: PlanColumnsKind) {
   };
 }
 
+/** The part of the sheet the AI is shown (sheetTop): a map may point only inside it. */
+export const shownOf = (grid: readonly (readonly unknown[])[]) => ({
+  width: Math.min(MAX_COLS, grid.slice(0, PLAN_COLUMNS_ROWS).reduce((w, r) => Math.max(w, r?.length ?? 0), 0)),
+  rows: Math.min(PLAN_COLUMNS_ROWS, grid.length),
+});
+
 /** A checked column map: each field's 0-based column, and the 0-based row the orders start on. */
 export interface ColumnMap { cols: Record<string, number>; first: number }
 
-/** The AI's answer (or a map the page sends back) checked against the sheet: every required field on a column of its
- *  own, inside the sheet, the orders starting under row 1 — else what is wrong. */
-export function checkColumnMap(kind: PlanColumnsKind, raw: unknown, width: number, rows: number): { map: ColumnMap } | { problems: string[] } {
+/** The AI's answer (or the map the page sends back) checked against the part of the sheet the AI was shown
+ *  (`shownOf`): every required field on a column of its own (a letter), the orders starting under row 1 on a row it
+ *  saw — else what is wrong. */
+export function checkColumnMap(kind: PlanColumnsKind, raw: unknown, shown: { width: number; rows: number }): { map: ColumnMap } | { problems: string[] } {
+  const { width, rows } = shown;
   const problems: string[] = [];
   const o = (raw && typeof raw === "object" ? raw : {}) as { columns?: Record<string, unknown>; firstRow?: unknown };
   const given = o.columns && typeof o.columns === "object" ? o.columns : {};
   const cols: Record<string, number> = {}, used = new Map<number, string>();
   for (const f of PLAN_FIELDS[kind]) {
     const v = given[f.key];
-    const i = typeof v === "string" ? colIndex(v.trim().toUpperCase()) : typeof v === "number" && Number.isInteger(v) ? v : null;
+    const i = typeof v === "string" ? colIndex(v.trim().toUpperCase()) : null;
     if (i === null || i < 0 || i >= Math.max(width, 1)) { if (f.required) problems.push(`no column for ${f.label}`); continue; }
     if (used.has(i)) { problems.push(`${f.label} and ${used.get(i)} are both column ${colLetter(i)}`); continue; }
     used.set(i, f.label);
@@ -148,4 +156,13 @@ export function planColumnsAnswer(res: { stop_reason: string | null; content: re
   } catch {
     return null;
   }
+}
+
+/** How each plan's MO reads: a map that puts another column (or another plan's file) under MO is caught here. */
+const MO_SHAPE: Record<PlanColumnsKind, RegExp> = { TX: /^PF\d+\/MO\//, LV: /^SF\d+\/MO\//, MB: /^SF\d+\/MO\// };
+const MO_EXAMPLE: Record<PlanColumnsKind, string> = { TX: "PF01/MO/…", LV: "SF01/MO/…", MB: "SF01/MO/…" };
+/** The MOs read with a map that are not the plan's MOs. */
+export function oddMos(kind: PlanColumnsKind, mos: readonly string[]): string[] {
+  const odd = mos.filter((m) => !MO_SHAPE[kind].test(m));
+  return odd.length ? [`${odd.length} MO${odd.length === 1 ? "" : "s"} not like ${MO_EXAMPLE[kind]} (${odd.slice(0, 3).join(", ")}): is the MO column right, and is this the right plan?`] : [];
 }

@@ -4,12 +4,13 @@ import Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
-import { aiImportsOn } from "@/lib/server/aiImports";
+import { AI_FILES_OFF, aiImportsOn } from "@/lib/server/aiImports";
+import { ENG } from "@/lib/tracking/engine";
 import { READ_BUSY_TEXT, reserveRead } from "@/lib/server/ai/chatReservation";
 import { failedCall, requestChars, requestCostUsd } from "@/lib/server/ai/meter";
 import { AI_DENY_TEXT, callUsage } from "@/lib/domain/ai";
 import {
-  PLAN_COLUMNS_MODEL, checkColumnMap, columnMapView, planColumnsAnswer, planColumnsFormat, planColumnsPrompt, type ColumnMap,
+  PLAN_COLUMNS_MODEL, checkColumnMap, columnMapView, oddMos, planColumnsAnswer, planColumnsFormat, planColumnsPrompt, shownOf, type ColumnMap,
 } from "@/lib/domain/planColumns";
 import { getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { planPermKey } from "@/lib/domain/permissions";
@@ -70,8 +71,6 @@ async function sheetOf(fd: FormData): Promise<Sheet | { error: string; issues?: 
   return { kind, by, name: f.name, sheet, grid: gridOf(book, sheet) };
 }
 
-const widthOf = (grid: readonly (readonly unknown[])[]) => grid.reduce((w, r) => Math.max(w, r?.length ?? 0), 0);
-
 /** The file read into plan rows: by the reader's own columns, or by the column map the person took from the AI
  *  (`columns`, checked again here). `layout` = refused for its layout, so the AI may be asked for the columns. */
 async function readFile(fd: FormData): Promise<{ file: PlanFile; name: string; by: Editor } | { error: string; issues?: string[]; layout?: true }> {
@@ -83,11 +82,12 @@ async function readFile(fd: FormData): Promise<{ file: PlanFile; name: string; b
   if (typeof raw === "string" && raw) {
     let parsed: unknown;
     try { parsed = JSON.parse(raw); } catch { return { error: "The column map could not be read — ask the AI again." }; }
-    const checked = checkColumnMap(kind, parsed, widthOf(grid), grid.length);
+    const checked = checkColumnMap(kind, parsed, shownOf(grid));
     if ("problems" in checked) return { error: "The column map does not fit this file:", issues: checked.problems };
     map = checked.map;
   }
   const file = kind === "TX" ? readTxPlanSheet(grid, sheet, name, map) : readBoxPlanSheet(kind, grid, sheet, name, map);
+  if (map) file.issues.push(...oddMos(kind, file.lines.map((l) => String(l[ENG.PLAN[kind].mo]))));
   if (file.issues.length) return { error: "The file cannot go in as it is:", issues: file.issues, ...(file.layout ? { layout: true as const } : {}) };
   return { file, name, by: got.by };
 }
@@ -105,7 +105,7 @@ export async function findPlanColumns(fd: FormData): Promise<PlanColumnsResult> 
     if ("error" in got) return { ok: false, ...got };
     const user = await getCurrentUser();
     if (!user) return { ok: false, error: "You are not logged in — refresh the page." };
-    if (!aiImportsOn()) return { ok: false, error: "Reading files with the AI is turned off on the server — ask the admin to set AI_IMPORTS=1." };
+    if (!aiImportsOn()) return { ok: false, error: AI_FILES_OFF };
     const status = await aiStatusFor(user);
     if (!status.ok) return { ok: false, error: AI_DENY_TEXT[status.reason!] };
     const apiKey = apiKeyOf();
@@ -142,7 +142,7 @@ export async function findPlanColumns(fd: FormData): Promise<PlanColumnsResult> 
       data: { calls: 1, ...tokens, costUsd, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(answer ? {} : { error: res.stop_reason === "refusal" ? "declined" : "no map returned" }) },
     }).catch((e) => console.error("AI plan columns: the usage could not be saved", e));
     if (!answer) return { ok: false, error: "The AI's answer could not be used — try again." };
-    const checked = checkColumnMap(kind, answer, widthOf(grid), grid.length);
+    const checked = checkColumnMap(kind, answer, shownOf(grid));
     if ("problems" in checked) return { ok: false, error: "The AI could not find every column this plan needs:", issues: [...checked.problems, ...(answer.note ? [answer.note] : [])] };
     return { ok: true, columns: { columns: answer.columns, firstRow: answer.firstRow }, view: columnMapView(kind, checked.map, grid), note: answer.note, costUsd };
   } catch (e) {
