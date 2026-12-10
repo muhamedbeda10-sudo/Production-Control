@@ -11,7 +11,7 @@ import { usdText } from "@/lib/domain/ai";
 import { priorWords, type PriorImport } from "@/lib/domain/importGuard";
 import { fileSha256 } from "@/lib/fileHash";
 import { shrinkPhoto } from "@/lib/photoShrink";
-import { duplicateChecks, expectedPapersOf, recordIntake, stageChecks } from "@/app/report/intakeActions";
+import { expectedPapersOf, recordIntake } from "@/app/report/intakeActions";
 import type { PaperChip } from "@/lib/tracking/paperChecks";
 import { ATT_NUMS, SHIFT_START, attIssues, factoryNow, flagStops, logIssues, shiftDay, type AttDraft, type FactoryNow, type IntakeVocab, type LogDraft, type PaperFlags, type RowFlag, type ShiftName } from "@/lib/tracking/intake";
 
@@ -49,7 +49,11 @@ const blankAtt = (date: string, shift: ShiftName | ""): AttDraft => ({ date, shi
 const draftOf = <T extends object>(r: Row<T>): T => { const rest: Partial<Row<T>> = { ...r }; delete rest.key; return rest as T; };
 /** The flags the server answered, by the rows' keys (the answer's rows are in the order they were sent). */
 const flagsByKey = (keys: number[], flags: (RowFlag | null)[] | undefined) => new Map(keys.map((k, i) => [k, flags?.[i] ?? null]));
+/** A code box (machine, FG, BOM, part, MO, parts #): a phone keyboard neither capitalises nor corrects it (UI2-10). */
+const CODE = { autoCapitalize: "off", autoCorrect: "off", spellCheck: false } as const;
 const numIn = (v: string): number | null => (v.trim() === "" ? null : Number(v));
+/** What the live checks read of a row: everything but its note, its "sure", its "record anyway" tick and its key. */
+const checkFields = <T extends { key: number; note: string; sure: boolean; anyway?: boolean }>(r: T) => { const rest: Partial<T> = { ...r }; delete rest.key; delete rest.note; delete rest.sure; delete rest.anyway; return rest; };
 
 /** A row's checks: what blocks it, what needs a look, and, for a row flagged as already recorded (or read again), its own
  *  "record anyway" tick (audit LOG-1: one row at a time, never the whole batch; attendance: "replace"). */
@@ -170,19 +174,6 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
     return () => { live = false; };
   }, [open, day, papersTick]);
 
-  // the stage warnings of the rows, checked again a moment after each edit (a whole-day run on the server)
-  useEffect(() => {
-    if (!answer || !log.length) return; // keys are never reused: a stale entry matches no row
-    let live = true;
-    const keys = log.map((r) => r.key);
-    const t = setTimeout(() => {
-      stageChecks(log.map(draftOf)).then((w) => {
-        if (live && w) setStageWarn(new Map(keys.map((k, i) => [k, w[i] ?? []])));
-      }).catch(() => undefined);
-    }, 700);
-    return () => { live = false; clearTimeout(t); };
-  }, [answer, log]);
-
   useEffect(() => {
     if (!open) return;
     const tick = () => setNow(factoryNow(new Date()));
@@ -191,18 +182,26 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
     return () => clearInterval(t);
   }, [open]);
 
-  // the rows flagged again a moment after each edit: already recorded, a possible re-read, twice, their paper recorded
+  // the rows checked again a moment after an edit of what the checks read (not a note, a tick, "record anyway"): the
+  // flags (already recorded, a possible re-read, twice, their paper recorded) and the stage warnings (a whole-day run),
+  // one request, cancelled when a newer edit or Confirm comes (PERF-2: Confirm never waits behind it)
+  const checkKey = useMemo(() => JSON.stringify([log.map(checkFields), att.map(checkFields)]), [log, att]);
   useEffect(() => {
-    if (!answer || (!log.length && !att.length)) return;
-    let live = true;
-    const lk = log.map((r) => r.key), ak = att.map((r) => r.key);
+    if (!answer || saving || (!log.length && !att.length)) return;
+    const lk = log.map((r) => r.key), ak = att.map((r) => r.key), ctl = new AbortController();
     const t = setTimeout(() => {
-      duplicateChecks({ log: log.map(draftOf), att: att.map(draftOf), files: answer.files.map((f) => ({ sha256: f.sha256, seal: f.seal, name: f.name, size: f.size })) }).then((f) => {
-        if (live && f) setFlags(new Map([...flagsByKey(lk, f.log), ...flagsByKey(ak, f.att)]));
-      }).catch(() => undefined);
+      fetch("/api/report/checks", { method: "POST", signal: ctl.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({
+        log: log.map(draftOf), att: att.map(draftOf), files: answer.files.map((f) => ({ sha256: f.sha256, seal: f.seal, name: f.name, size: f.size })),
+      }) }).then((r) => (r.ok ? r.json() : null)).then((j: { flags: PaperFlags | null; stages: string[][] | null } | null) => {
+        if (!j || ctl.signal.aborted) return;
+        if (j.flags) setFlags(new Map([...flagsByKey(lk, j.flags.log), ...flagsByKey(ak, j.flags.att)]));
+        if (j.stages) setStageWarn(new Map(lk.map((k, i) => [k, j.stages?.[i] ?? []])));
+      }).catch(() => undefined); // cancelled, or no answer: the last flags stay, and Confirm checks everything again
     }, 700);
-    return () => { live = false; clearTimeout(t); };
-  }, [answer, log, att]);
+    return () => { clearTimeout(t); ctl.abort(); };
+    // the rows are read through checkKey: an edit the checks do not read starts none
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answer, checkKey, saving]);
 
   const vocab = answer?.vocab;
   const checks = useMemo(() => (vocab ? {
@@ -212,6 +211,10 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
   // a reviewed read (a minute or two, and paid) is never dropped by a stray Escape, a click beside the popup, Cancel or
   // "Read other files": they ask first; closing the tab asks too (audit UI2-2)
   const { guard, dialog: leaveDialog } = useLeaveGuard(answer && log.length + att.length > 0 && `The ${log.length + att.length} reviewed row${log.length + att.length === 1 ? "" : "s"} of this read`);
+  // a row to fix: blocked, or flagged and not ticked; counted per tab, the first one a click away (UI2-10)
+  const fixL = log.map((r, i) => !!checks.log[i]?.block.length || flagStops(flags.get(r.key), r.anyway));
+  const fixA = att.map((r, i) => !!checks.att[i]?.block.length || flagStops(flags.get(r.key), r.anyway));
+  const toFix = { log: fixL.filter(Boolean).length, att: fixA.filter(Boolean).length };
   const blocked = checks.log.filter((c) => c.block.length).length + checks.att.filter((c) => c.block.length).length;
   const behind = log.filter((r) => stageWarn.get(r.key)?.length).length;
   const undecided = [...log, ...att].filter((r) => flagStops(flags.get(r.key), r.anyway)).length;
@@ -223,6 +226,19 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
     const at = s ? shiftDay(d, s, now) : d;
     setDay(at); setShift(s);
     setDayNote(at !== d && s ? `The ${s} shift of ${d} starts at ${SHIFT_START[s]}: it has not begun, so the papers are taken as ${at}'s.` : null);
+  }
+
+  /** Opens the tab of the first row to fix and brings that row into view, its first box focused. */
+  function firstToFix() {
+    const l = fixL.indexOf(true), a = fixA.indexOf(true);
+    const [t, id] = l >= 0 ? ["log" as const, `ri-chk-l${log[l].key}`] : a >= 0 ? ["att" as const, `ri-chk-a${att[a].key}`] : [null, ""];
+    if (!t) return;
+    setTab(t);
+    requestAnimationFrame(() => {
+      const row = document.getElementById(id)?.closest("tr");
+      row?.scrollIntoView({ block: "center" });
+      row?.querySelector<HTMLElement>("input, select")?.focus({ preventScroll: true });
+    });
   }
 
   function reset() {
@@ -378,8 +394,8 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
 
                   <div className="flex flex-wrap items-center gap-2">
                     <nav className="seg" aria-label="Rows">
-                      <button type="button" className={tab === "log" ? "on" : ""} aria-pressed={tab === "log"} onClick={() => setTab("log")}>Production ({log.length})</button>
-                      <button type="button" className={tab === "att" ? "on" : ""} aria-pressed={tab === "att"} onClick={() => setTab("att")}>Attendance ({att.length})</button>
+                      <button type="button" className={tab === "log" ? "on" : ""} aria-pressed={tab === "log"} onClick={() => setTab("log")}>Production ({log.length}){toFix.log > 0 && <span className="ms-1.5 rounded-full bg-bad-bg px-1.5 text-xs font-semibold text-bad-fg">{toFix.log} to fix</span>}</button>
+                      <button type="button" className={tab === "att" ? "on" : ""} aria-pressed={tab === "att"} onClick={() => setTab("att")}>Attendance ({att.length}){toFix.att > 0 && <span className="ms-1.5 rounded-full bg-bad-bg px-1.5 text-xs font-semibold text-bad-fg">{toFix.att} to fix</span>}</button>
                     </nav>
                     <button type="button" className="btn btn-ghost btn-sm ms-auto" disabled={saving} onClick={() => (tab === "log" ? setLog((xs) => [...xs, { ...blankLog(day, shift), key: ++seq }]) : setAtt((xs) => [...xs, { ...blankAtt(day, shift), key: ++seq }]))}>
                       <Plus size={14} aria-hidden /> Row
@@ -400,11 +416,11 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                                 <td className="min-w-[8.5rem] max-w-[12rem]">{c && <Check id={`ri-chk-l${r.key}`} block={c.block} warn={[...sw, ...c.warn]} flag={f} anyway={!!r.anyway} setAnyway={(v) => tickL(r.key, v)} note={r.note} from={fileName(r.file)} />}</td>
                                 <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setL(r.key, when(p))} checkId={`ri-chk-l${r.key}`} /></td>
                                 <td><select className="ctl w-28" value={r.stage} onChange={(e) => setL(r.key, { stage: e.target.value })} aria-label="Stage"><option value="">-</option>{vocab.stages.map((x) => <option key={x}>{x}</option>)}{r.stage && !vocab.stages.includes(r.stage) && <option>{r.stage}</option>}</select></td>
-                                <td><input type="text" className={`ctl w-32 ${r.stage === "Cutting" && !r.machine ? "border-bad-fg" : ""}`} list="ri-machines" value={r.machine} onChange={(e) => setL(r.key, { machine: e.target.value })} aria-label="Machine" aria-invalid={(r.stage === "Cutting" && !r.machine) || undefined} aria-describedby={r.stage === "Cutting" && !r.machine ? `ri-chk-l${r.key}` : undefined} /></td>
-                                <td><div className="flex flex-col gap-1"><input type="text" className="ctl w-28" list="ri-fgs" value={r.fg} placeholder="FG" onChange={(e) => setL(r.key, { fg: e.target.value })} aria-label="FG" /><input type="text" className="ctl w-28" list="ri-boms" value={r.bom} placeholder="BOM" onChange={(e) => setL(r.key, { bom: e.target.value })} aria-label="BOM" /></div></td>
-                                <td><input type="text" className="ctl w-32" list="ri-parts" value={r.part} onChange={(e) => setL(r.key, { part: e.target.value })} aria-label="Part" /></td>
-                                <td><div className="flex flex-col gap-1"><input type="number" min={1} step={1} className="ctl w-20 tabnum" value={r.qty ?? ""} placeholder="Qty" onChange={(e) => setL(r.key, { qty: numIn(e.target.value) })} aria-label="Quantity" /><input type="text" className="ctl w-20" value={r.partsNo} placeholder="Parts #" onChange={(e) => setL(r.key, { partsNo: e.target.value })} aria-label="Parts #" /></div></td>
-                                <td><input type="text" className="ctl w-36" list="ri-mos" value={r.mo} onChange={(e) => setL(r.key, { mo: e.target.value })} aria-label="MO" /></td>
+                                <td><input type="text" className={`ctl w-32 ${r.stage === "Cutting" && !r.machine ? "border-bad-fg" : ""}`} {...CODE} list="ri-machines" value={r.machine} onChange={(e) => setL(r.key, { machine: e.target.value })} aria-label="Machine" aria-invalid={(r.stage === "Cutting" && !r.machine) || undefined} aria-describedby={r.stage === "Cutting" && !r.machine ? `ri-chk-l${r.key}` : undefined} /></td>
+                                <td><div className="flex flex-col gap-1"><input type="text" className="ctl w-28" {...CODE} list="ri-fgs" value={r.fg} placeholder="FG" onChange={(e) => setL(r.key, { fg: e.target.value })} aria-label="FG" /><input type="text" className="ctl w-28" {...CODE} list="ri-boms" value={r.bom} placeholder="BOM" onChange={(e) => setL(r.key, { bom: e.target.value })} aria-label="BOM" /></div></td>
+                                <td><input type="text" className="ctl w-32" {...CODE} list="ri-parts" value={r.part} onChange={(e) => setL(r.key, { part: e.target.value })} aria-label="Part" /></td>
+                                <td><div className="flex flex-col gap-1"><input type="number" min={1} step={1} inputMode="numeric" className="ctl w-20 tabnum" value={r.qty ?? ""} placeholder="Qty" onChange={(e) => setL(r.key, { qty: numIn(e.target.value) })} aria-label="Quantity" /><input type="text" className="ctl w-20" {...CODE} value={r.partsNo} placeholder="Parts #" onChange={(e) => setL(r.key, { partsNo: e.target.value })} aria-label="Parts #" /></div></td>
+                                <td><input type="text" className="ctl w-36" {...CODE} list="ri-mos" value={r.mo} onChange={(e) => setL(r.key, { mo: e.target.value })} aria-label="MO" /></td>
                                 <td><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLog((xs) => xs.filter((x) => x.key !== r.key))} aria-label={`Remove production row ${i + 1}`}><Trash2 size={14} aria-hidden /></button></td>
                               </tr>
                             );
@@ -426,7 +442,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                                 <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setA(r.key, when(p))} checkId={`ri-chk-a${r.key}`} /></td>
                                 <td><select className="ctl w-44" value={r.dept} onChange={(e) => setA(r.key, { dept: e.target.value })} aria-label="Department"><option value="">-</option>{vocab.depts.map((x) => <option key={x}>{x}</option>)}{r.dept && !vocab.depts.includes(r.dept) && <option>{r.dept}</option>}</select></td>
                                 {ATT_NUMS.map((k) => (
-                                  <td key={k}><input type="number" min={0} step={1} className="ctl w-16 tabnum" value={r[k] ?? ""} onChange={(e) => setA(r.key, { [k]: numIn(e.target.value) } as Partial<AttDraft>)} aria-label={k} /></td>
+                                  <td key={k}><input type="number" min={0} step={1} inputMode="numeric" className="ctl w-16 tabnum" value={r[k] ?? ""} onChange={(e) => setA(r.key, { [k]: numIn(e.target.value) } as Partial<AttDraft>)} aria-label={k} /></td>
                                 ))}
                                 <td><button type="button" className="btn btn-ghost btn-sm" onClick={() => setAtt((xs) => xs.filter((x) => x.key !== r.key))} aria-label={`Remove attendance row ${i + 1}`}><Trash2 size={14} aria-hidden /></button></td>
                               </tr>
@@ -447,7 +463,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
               </div>
             )}
           </div>
-          <ModalActions start={answer ? <span className="text-xs text-muted">{total} row{total === 1 ? "" : "s"}{blocked ? ` · ${blocked} to fix` : ""}{undecided ? ` · ${undecided} to decide` : ""}{behind ? ` · ${behind} ahead of the stage before` : ""} · read for {usdText(answer.costUsd)}</span> : undefined}>
+          <ModalActions start={answer ? <span className="text-xs text-muted">{total} row{total === 1 ? "" : "s"}{blocked ? ` · ${blocked} to fix` : ""}{undecided ? ` · ${undecided} to decide` : ""}{blocked + undecided > 0 && <> · <button type="button" className="font-semibold text-brand-ink underline" onClick={firstToFix}>Go to the first</button></>}{behind ? ` · ${behind} ahead of the stage before` : ""} · read for {usdText(answer.costUsd)}</span> : undefined}>
             <button type="button" className="btn btn-ghost" onClick={() => guard(close)} disabled={reading || saving}>{answer ? "Cancel" : "Close"}</button>
             {answer && <button type="button" className="btn btn-ghost" onClick={() => guard(reset)} disabled={saving}>Read other files</button>}
             {answer && (
