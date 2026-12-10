@@ -36,7 +36,7 @@ describe("reading the files", () => {
     expect(r.length).toBe(LV.key + 1);
   });
 
-  it("the Meter Box file: the 3 SMB orders in, the CT MB and Remote MB left out and listed; the one bought outside whole marked OSP", () => {
+  it("ADR 0027: the Meter Box file: the 3 SMB orders in, the CT MB and Remote MB left out and listed; the one bought outside whole marked OSP", () => {
     const f = readBoxPlanSheet("MB", mbFile.grid, mbFile.sheet);
     expect(f.issues).toEqual([]);
     expect(f.lines.map((l) => l[MB.product])).toEqual(["SMB Repair", "SMB GI V2.1", "SMB GI V2.3"]);
@@ -49,7 +49,7 @@ describe("reading the files", () => {
     expect(f.lines[0][6]).toBe(""); // a meter box file has no BoM: the design number stays blank
   });
 
-  it("refuses another layout, a product that is not a panel, a bad quantity, an order twice and a part bought outside", () => {
+  it("ADR 0027: refuses another layout, a product that is not a panel, a bad quantity, an order twice and a part bought outside", () => {
     expect(readBoxPlanSheet("LV", mbFile.grid, mbFile.sheet).issues[0]).toMatch(/not the LV panels \(Sub-Station\) plan layout: no bom/i);
     const bad = lvFile.grid.map((r) => [...r]);
     bad[2][4] = "FP 5W GI";

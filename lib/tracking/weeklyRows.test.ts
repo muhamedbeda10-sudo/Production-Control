@@ -19,7 +19,7 @@ function sheet(rows: { bom?: string; soi: string; mo: string; req: number; days?
   })];
 }
 
-describe("weeklyPlanRows", () => {
+describe("ADR 0029: weeklyPlanRows", () => {
   it("one row per day cell with a quantity; a balance row for a remark or a row with no day cell (the sheet's rule)", () => {
     const parsed = parseWeeklyPlan(sheet([
       { bom: "B1", soi: "S1", mo: "MO/1", req: 10, days: [[0, 5, 0, 0, 0], [1, 0, 5, 5, 0]] },
@@ -47,7 +47,7 @@ describe("weeklyPlanRows", () => {
   });
 });
 
-describe("an imported week on the engine (fixture of 09-12, W31-W49)", () => {
+describe("ADR 0029: an imported week on the engine (fixture of 09-12, W31-W49)", () => {
   const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
   // W50: MO 48311 (in the TX plan, not in W49, nothing made) promised on Sat 12-12; MO 36609 (Delayed on W49's balance) not in it
   const w50 = weeklyPlanRows(parseWeeklyPlan(sheet([{ bom: "B1", soi: "S01328-33", mo: "PF01/MO/48311", req: 2, days: [[0, 2, 2, 2, 2]] }])).lines, 50, 46368);

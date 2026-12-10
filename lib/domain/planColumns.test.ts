@@ -28,7 +28,7 @@ const USUAL: Record<PlanColumnsKind, Record<string, string>> = {
 const next = (c: string) => colLetters(c.charCodeAt(0) - 64);
 const answerFor = (kind: PlanColumnsKind) => ({ columns: Object.fromEntries(Object.entries(USUAL[kind]).map(([k, c]) => [k, next(c)])), firstRow: 4, note: "" });
 
-describe("the column map is checked against the sheet", () => {
+describe("ADR 0028: the column map is checked against the sheet", () => {
   it("takes letters, keeps the fields the sheet has, and the 0-based start row", () => {
     const got = checkColumnMap("LV", { columns: { ...USUAL.LV, osp: null }, firstRow: 3 }, shownOf(lv.grid));
     expect(got).toEqual({ map: { cols: { soi: 1, product: 4, fg: 5, mo: 7, bom: 8, sec: 9, qty: 10 }, first: 2 } });
@@ -96,7 +96,7 @@ describe("what the AI is asked and how its answer is read", () => {
   });
 });
 
-describe("a changed file is read with the map exactly as the usual file is read without it", () => {
+describe("ADR 0028: a changed file is read with the map exactly as the usual file is read without it", () => {
   const cases: [PlanColumnsKind, { sheet: string; grid: unknown[][] }][] = [["TX", tx], ["LV", lv], ["MB", mb]];
   const read = (kind: PlanColumnsKind, grid: unknown[][], sheet: string, map?: Parameters<typeof readTxPlanSheet>[3]) =>
     kind === "TX" ? readTxPlanSheet(grid, sheet, "", map) : readBoxPlanSheet(kind, grid, sheet, "", map);
