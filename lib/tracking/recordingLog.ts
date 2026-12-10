@@ -15,6 +15,10 @@ export function rowSubject(tab: string, cells: readonly Cell[]): string {
   return tab;
 }
 
+/** A production row in words, as a flag on the Log names it: its quantity, part, stage, day and shift. */
+export const logRowWords = (cells: readonly Cell[]): string =>
+  `${text(cells[LOG.qty])} × ${text(cells[LOG.part]) || "units"} at ${text(cells[LOG.stage])}, ${dayOf(cells[LOG.date])} ${text(cells[LOG.shift])}`.trim();
+
 /** The line a production row is on: the engine's own word for it (its LogCheck: TX / LV / MB), else its FG code. */
 export function lineOfLog(cells: readonly Cell[], engineLine: Cell | undefined): "TR" | "LV" {
   const l = text(engineLine).toUpperCase();
