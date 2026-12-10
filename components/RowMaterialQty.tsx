@@ -7,6 +7,7 @@ import { TableFrame } from "@/components/DataTable";
 import { useMaterial } from "@/components/MoMaterialPopup";
 import { rowMaterialTotals } from "@/lib/domain/moMaterial";
 import { formatQty } from "@/lib/domain/format";
+import { Badge } from "@/components/Badge";
 
 // A Close-out row's material, for ITS quantity: what each material of the
 // row's order takes × the row's units, ready to be typed on the ERP's MO —
@@ -104,10 +105,10 @@ export function RowMaterialQty({ rows, label, onClose, onEdit }: {
                     <td className="px-2 py-1.5 text-xs">{l.name || <span className="text-muted">—</span>}</td>
                     <td className="px-1 py-1 text-right whitespace-nowrap">
                       {l.qty === null ? (
-                        <span
-                          className="pill pill-warn"
+                        <Badge
+                          tone="warning"
                           title={`No actual figure is set for ${l.code} on this order — set it from Edit material.${l.bomQty > 0 ? ` (The BOM would give ${erpText(l.bomQty)}${l.uom ? ` ${l.uom}` : ""}.)` : ""}`}
-                        >{unsetWords}</span>
+                        >{unsetWords}</Badge>
                       ) : (
                         <button
                           type="button"

@@ -18,7 +18,7 @@ import { Num, Soi } from "@/components/ui";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
-import { IconTag } from "@/components/Badge";
+import { Badge, IconTag, badgeClass } from "@/components/Badge";
 import { moShort } from "@/lib/domain/mo";
 import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, TrackerLegend, useColumns } from "@/components/TrackerColumns";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
@@ -344,7 +344,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
             aria-expanded={partsOpen}
             // the name starts with what the pill shows (WCAG 2.5.3)
             aria-label={`${r.mbKind ? `${MB_KIND_TAG[r.mbKind]} ` : ""}×${r.parts.length}: ${partsOpen ? "hide" : "show"} the parts of ${r.mo}`}
-            className="pill pill-muted cursor-pointer"
+            className={`${badgeClass("neutral")} cursor-pointer`}
             title={`${madeOfLabel(r.mbKind, r.family) ?? "Made part by part"} — made part by part. ${partsOpen ? "Hide" : "Show"} its ${r.parts.length} parts`}
           >
             <ChevronRight size={10} className={`shrink-0 transition-transform duration-150 ${partsOpen ? "rotate-90" : ""}`} aria-hidden />
@@ -400,7 +400,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
             </span>
           </td>
         )}
-        {show("product") && <td className="p-2 text-center"><span className="pill pill-muted">{r.product ?? "—"}</span></td>}
+        {show("product") && <td className="p-2 text-center"><Badge>{r.product ?? "—"}</Badge></td>}
         {show("sec") && <td className="p-2 text-xs whitespace-nowrap tabnum text-muted">{r.secItem ?? "—"}</td>}
         {show("week") && <td className="p-2 text-xs text-center whitespace-nowrap">{r.planWeek ?? <span className="text-muted">—</span>}</td>}
         {show("required") && (
@@ -644,7 +644,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
                     <td className="p-2 font-bold text-xs stick stick-bom" style={idLayout.at.bom}>
                       {moOn ? bomLink : <span className="flex flex-wrap items-center gap-1">{caret}{bomLink}<span className="text-muted font-normal">×{members.length}</span>{prepTag(bom)}{marks}{menuButton(`Actions for ${bom} (${members.length} MOs)`, { kind: "group", bom, members })}</span>}
                     </td>
-                    {show("product") && <td className="p-2 text-center">{[...new Set(members.map((m) => m.product).filter(Boolean))].map((p) => <span key={p} className="pill pill-muted me-1">{p}</span>)}</td>}
+                    {show("product") && <td className="p-2 text-center">{[...new Set(members.map((m) => m.product).filter(Boolean))].map((p) => <Badge key={p} className="me-1">{p}</Badge>)}</td>}
                     {show("sec") && <td className="p-2 text-xs text-muted tabnum">{[...new Set(members.map((m) => m.secItem).filter(Boolean))].join(", ") || "—"}</td>}
                     {show("week") && <td className="p-2 text-xs text-center whitespace-nowrap">{[...new Set(members.map((m) => m.planWeek).filter(Boolean))].sort(comparePlanWeek).join(", ") || <span className="text-muted">—</span>}</td>}
                     {show("required") && <td className="p-2 text-center font-bold stick stick-end req-col" style={idLayout.req}><Num v={gReq} /></td>}

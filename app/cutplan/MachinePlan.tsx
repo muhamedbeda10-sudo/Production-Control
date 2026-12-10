@@ -17,6 +17,7 @@ import type { PlannerPlanRow } from "@/lib/server/cutPlan";
 import { bringInPlan, listPlannerPlans, matchMachines, removePlan } from "./actions";
 import { formatFigure } from "@/lib/domain/format";
 import type { Result } from "@/lib/domain/result";
+import { Badge, type BadgeTone } from "@/components/Badge";
 
 // The Machine plan: a day's lines machine by machine — order, part, sheet,
 // the pieces asked and cut — each ticked by the cutting papers (Read papers on
@@ -26,7 +27,7 @@ import type { Result } from "@/lib/domain/result";
 
 type Msg = { ok: boolean; text: string } | null;
 const STATE_LABEL: Record<LineState, string> = { open: "Not cut", part: "Part cut", done: "Done" };
-const STATE_PILL: Record<LineState, string> = { open: "pill-muted", part: "pill-warn", done: "pill-ok" };
+const STATE_TONE: Record<LineState, BadgeTone> = { open: "neutral", part: "warning", done: "success" };
 
 function fd(o: Record<string, string | number>): FormData {
   const f = new FormData();
@@ -266,7 +267,7 @@ function LineCard({ l, showDay }: RowProps) {
     <li className="p-2 space-y-1">
       <div className="flex items-start gap-2">
         <p className="text-sm min-w-0 flex-1"><span className="font-bold">{l.part}</span>{l.partSize && <span className="text-muted"> · {l.partSize}</span>}</p>
-        <span className={`pill ${STATE_PILL[st]}`}>{STATE_LABEL[st]}</span>
+        <Badge tone={STATE_TONE[st]}>{STATE_LABEL[st]}</Badge>
       </div>
       <p className="text-xs text-muted">{showDay ? `${l.dayLabel} · ` : ""}<b className="text-foreground">{l.mo || "—"}</b> · {l.model} · {l.item} · {sheetText(l)}</p>
       {l.note && <p className="text-xs text-muted">{l.note}</p>}
@@ -282,7 +283,7 @@ function LineRow({ l, showDay }: RowProps) {
       {showDay && <td className="p-2 text-xs whitespace-nowrap">{l.dayLabel}</td>}
       <td className="p-2 font-bold whitespace-nowrap text-xs">{l.mo || "—"}</td>
       <td className="p-2 text-xs whitespace-nowrap">{l.model}</td>
-      <td className="p-2 text-center"><span className="pill pill-muted">{l.item}</span></td>
+      <td className="p-2 text-center"><Badge>{l.item}</Badge></td>
       <td className="p-2 text-xs">
         <span className="font-semibold">{l.part}</span>
         {l.partSize && <span className="text-muted"> · {l.partSize}</span>}
@@ -295,7 +296,7 @@ function LineRow({ l, showDay }: RowProps) {
         {formatFigure(donePcs(l))}
         {l.carriedPcs > 0 && <span className="block text-xs font-normal text-muted">{formatFigure(l.carriedPcs)} carried</span>}
       </td>
-      <td className="p-2 text-center"><span className={`pill ${STATE_PILL[st]}`}>{STATE_LABEL[st]}</span></td>
+      <td className="p-2 text-center"><Badge tone={STATE_TONE[st]}>{STATE_LABEL[st]}</Badge></td>
     </tr>
   );
 }
@@ -324,7 +325,7 @@ function OrdersPanel({ data }: { data: MachinePlanData }) {
               <tr key={o.key} className="border-t">
                 <td className="p-2 font-bold text-xs whitespace-nowrap">{o.mo || "—"}</td>
                 <td className="p-2 text-xs">{o.model}</td>
-                <td className="p-2 text-center"><span className="pill pill-muted">{o.item}</span></td>
+                <td className="p-2 text-center"><Badge>{o.item}</Badge></td>
                 <td className="p-2 text-center tabnum">{formatFigure(o.planned)}</td>
                 <td className={`p-2 text-center tabnum font-bold ${o.complete >= o.planned && o.planned > 0 ? "text-ok-fg" : ""}`}>{formatFigure(o.complete)}</td>
                 <td className="p-2 text-center tabnum" title="The Plan Tracker's Fab of this item to date: every cutting paper of the order, not only this plan's days">
@@ -385,7 +386,7 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: (text: 
                     {p.imported ? "Bring in again" : "Bring in"}
                   </button>
                 ) : (
-                  <span className="pill pill-muted">Not accepted</span>
+                  <Badge>Not accepted</Badge>
                 )}
               </li>
             ))}

@@ -10,8 +10,8 @@ import { parseISODate } from "@/lib/domain/dates";
 import { Modal, ModalSection } from "@/components/Modal";
 import { useConfirm } from "@/components/dialogs";
 import { PageHead } from "@/components/ui";
-import { Button, DateInput, EmptyState, Field, Input, Kpi, KpiStrip, Note, Select } from "@/components/primitives";
-import { IconTag } from "@/components/Badge";
+import { Button, DateInput, EmptyState, Field, Input, Kpi, KpiStrip, Note, Select, Checkbox } from "@/components/primitives";
+import { Badge, IconTag } from "@/components/Badge";
 import { UsualShifts, type UsualShiftWorker } from "@/components/UsualShifts";
 import { ATTENDANCE_LABEL, ATTENDANCE_TIME, SHIFT_CODES, usualAttendance, type ShiftCode } from "@/lib/domain/shifts";
 
@@ -45,16 +45,7 @@ function DeptChecks({ defaults, disabled }: { defaults: Set<string>; disabled?: 
           <span className="filter-label w-24">{g.label}</span>
           {/* a section the plant no longer has is offered only to whom is still in it */}
           {WORKER_SECTIONS.filter((sec) => sec.group === g.key && (!isRetiredSection(sec.code) || defaults.has(sec.code))).map((sec) => (
-            <label key={sec.code} className="flex items-center gap-1.5 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                name="depts"
-                value={sec.code}
-                defaultChecked={defaults.has(sec.code)}
-                disabled={disabled}
-              />
-              <span className="font-semibold">{sec.label}</span>
-            </label>
+            <Checkbox key={sec.code} label={<span className="font-semibold">{sec.label}</span>} name="depts" value={sec.code} defaultChecked={defaults.has(sec.code)} disabled={disabled} />
           ))}
         </div>
       ))}
@@ -90,9 +81,9 @@ function WorkerCard({ worker, machines, onClose }: { worker: WorkerDTO; machines
       <div className="flex flex-wrap items-center gap-2">
         <span className="code-chip">{worker.empId}</span>
         {worker.jobTitle && <span className="text-sm text-muted">{worker.jobTitle}</span>}
-        {worker.stamp && <span className="pill pill-muted ltr">stamp {worker.stamp}</span>}
+        {worker.stamp && <Badge className="ltr">stamp {worker.stamp}</Badge>}
         {!worker.active && <IconTag kind="inactive" label="Deactivated" />}
-        {worker.onVacation && <span className="pill pill-warn">On vacation until {formatDate(parseISODate(worker.vacationUntil!)!)}</span>}
+        {worker.onVacation && <Badge tone="warning">On vacation until {formatDate(parseISODate(worker.vacationUntil!)!)}</Badge>}
         {worker.usualShift === "S11" && <IconTag kind="nightShift" />}
         <span className="text-xs text-muted">{worker.sections.length > 0 ? worker.sections.map(sectionLabel).join(" · ") : "No section assigned"}</span>
       </div>
@@ -194,7 +185,7 @@ function DeptColumn({ title, count, workers, selectedId, onPick, tone }: { title
     <div className="col-card min-w-0">
       <div className={`col-head ${tone === "warn" ? "col-head-warn" : ""}`}>
         <span className="truncate">{title}</span>
-        <span className="ms-auto pill pill-muted tabnum">{count}</span>
+        <Badge className="ms-auto tabnum">{count}</Badge>
       </div>
       {workers.length === 0 ? (
         <p className="text-xs text-muted p-3">{tone === "warn" ? "Nobody away" : "Nobody yet"}</p>
@@ -210,7 +201,7 @@ function DeptColumn({ title, count, workers, selectedId, onPick, tone }: { title
               >
                 <span className={`block font-semibold text-sm leading-tight ${w.usualShift === "S11" ? "pe-7" : ""}`}>{w.name}</span>
                 <span className="block text-xs text-muted ltr tabnum">{w.empId}{w.jobTitle ? ` · ${w.jobTitle}` : ""}{w.stamp ? ` · ${w.stamp}` : ""}</span>
-                {w.onVacation && <span className="pill pill-warn mt-0.5">until {formatDate(parseISODate(w.vacationUntil!)!)}</span>}
+                {w.onVacation && <Badge tone="warning" className="mt-0.5">until {formatDate(parseISODate(w.vacationUntil!)!)}</Badge>}
               </button>
               {/* beside the row's button, not in it: the mark takes the keys' focus for its tooltip */}
               {w.usualShift === "S11" && <span className={`absolute end-3 top-1.5 ${w.active ? "" : "opacity-50"}`}><IconTag kind="nightShift" /></span>}

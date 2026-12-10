@@ -12,13 +12,14 @@ import { factoryDayISO } from "@/lib/domain/dates";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
 import { LINE_LABEL, type ProductLine } from "@/lib/domain/lines";
 import { linePermKey, permDef } from "@/lib/domain/permissions";
+import { Badge, badgeClass, type BadgeTone } from "@/components/Badge";
 
 // The drawing & nesting mark beside a BOM (lib/domain/bomPrep.ts): a tag in
 // the colour of what is ready — amber the drawing, green the drawing and the
 // nesting — and, on a click, the BOM's popup: what is ready now, a new mark
 // for whoever holds the line's key, and every mark before it.
 
-const PILL: Record<BomPrepState, string> = { none: "pill-muted", drawing: "pill-warn", nesting: "pill-ok" };
+const TONE: Record<BomPrepState, BadgeTone> = { none: "neutral", drawing: "warning", nesting: "success" };
 
 /** The tag's words for a reader: "Drawing ready since 3 Nov". */
 export function prepTitle(bom: string, mark: BomPrepMark | null | undefined): string {
@@ -39,7 +40,7 @@ export function BomPrepTag({ line, bom, mark, canMark = false, readOnly = false 
     <span className="inline-flex" onClick={stop} onContextMenu={stop}>
       <button
         type="button"
-        className={mark ? `pill ${PILL[mark.state]} cursor-pointer hover:ring-2 hover:ring-brand/60 transition-shadow print-as-text` : "no-print inline-flex min-h-6 min-w-6 items-center justify-center rounded px-0.5 py-0.5 text-muted hover:bg-brand-light/40"}
+        className={mark ? `${badgeClass(TONE[mark.state])} cursor-pointer hover:ring-2 hover:ring-brand/60 transition-shadow print-as-text` : "no-print inline-flex min-h-6 min-w-6 items-center justify-center rounded px-0.5 py-0.5 text-muted hover:bg-brand-light/40"}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
         aria-label={prepTitle(bom, mark)}
@@ -112,7 +113,7 @@ export function BomPrepModal({ line, bom, readOnly = false, onClose }: { line: P
       {error ? <p className="text-bad-fg font-bold" role="alert">{error}</p> : !data ? <p className="text-muted" role="status">Reading the BOM&apos;s marks…</p> : (
         <div className="space-y-4">
           <p className="flex flex-wrap items-center gap-2 text-sm">
-            <span className={`pill ${PILL[now]}`}><PencilRuler size={10} aria-hidden />{BOM_PREP_WORDS[now]}</span>
+            <Badge tone={TONE[now]} icon={<PencilRuler size={10} />}>{BOM_PREP_WORDS[now]}</Badge>
             {current && current.state !== "none" && <span className="text-muted">ready on {formatDate(current.dateISO)}{current.by ? ` · marked by ${current.by}` : ""}</span>}
           </p>
 
@@ -130,7 +131,7 @@ export function BomPrepModal({ line, bom, readOnly = false, onClose }: { line: P
                       disabled={pending}
                       className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-bold transition-colors hover:border-brand ${state === s ? "border-brand bg-brand-light ring-1 ring-brand" : "bg-surface"}`}
                     >
-                      <span className={`pill ${PILL[s]}`}>{BOM_PREP_TAG[s]}</span>{BOM_PREP_WORDS[s]}{s === now && <span className="text-xs font-normal text-muted">(now)</span>}
+                      <Badge tone={TONE[s]}>{BOM_PREP_TAG[s]}</Badge>{BOM_PREP_WORDS[s]}{s === now && <span className="text-xs font-normal text-muted">(now)</span>}
                     </button>
                   ))}
                 </div>
@@ -174,7 +175,7 @@ export function BomPrepModal({ line, bom, readOnly = false, onClose }: { line: P
                       return (
                         <tr key={h.id} className="border-t border-border">
                           <td className="p-1.5 whitespace-nowrap tabnum">{h.state === "none" ? <span className="text-muted">—</span> : formatDate(h.dateISO)}</td>
-                          <td className="p-1.5"><span className={`pill ${PILL[h.state]}`} title={prepStepWords(before, h.state)}>{BOM_PREP_WORDS[h.state]}</span></td>
+                          <td className="p-1.5"><Badge tone={TONE[h.state]} title={prepStepWords(before, h.state)}>{BOM_PREP_WORDS[h.state]}</Badge></td>
                           <td className="p-1.5 whitespace-nowrap">{h.by ?? <span className="text-muted">—</span>}</td>
                           <td className="p-1.5 whitespace-nowrap text-xs text-muted tabnum">{formatDateTime(h.atISO)}</td>
                           <td className="p-1.5 text-xs">{h.note ?? <span className="text-muted">—</span>}</td>

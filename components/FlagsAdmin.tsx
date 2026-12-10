@@ -42,7 +42,7 @@ export function FlagsAdmin({ flags, accounts }: { flags: FlagAdminRow[]; account
     <div className="space-y-4">
       <h1 className="sr-only">Feature flags</h1>
       <LiftedBar className="page-head">
-        <span className="pill pill-muted">{on} of {flags.length} on</span>
+        <Badge>{on} of {flags.length} on</Badge>
       </LiftedBar>
       <div className="max-w-3xl space-y-4">
         {flags.map((f) => <FlagCard key={f.key} flag={f} accounts={accounts} />)}

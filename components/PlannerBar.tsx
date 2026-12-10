@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { LiftedBar } from "@/components/LiftedBar";
 import type { IconType } from "@/components/NavBits";
-import { Badge, type BadgeTone } from "@/components/Badge";
+import { Badge, type BadgeTone, STATUS_TONE } from "@/components/Badge";
 import { HoverSelect } from "@/components/HoverSelect";
 import type { PlannerBarItem, PlannerBarOption, PlannerPillTone } from "@/lib/domain/plannerBar";
 
@@ -23,7 +23,7 @@ const ICON: Record<string, IconType> = {
   "trash-2": Trash2, upload: Upload, x: X,
 };
 // the brand green is not a status here (components/Badge): the planner's brand pill reads as information
-const TONE: Record<PlannerPillTone, BadgeTone> = { ok: "success", warn: "warning", bad: "danger", info: "info", muted: "neutral", brand: "info" };
+const TONE: Record<PlannerPillTone, BadgeTone> = { ...STATUS_TONE, brand: "info" };
 
 function Glyph({ name, busy, size = 14 }: { name?: string; busy?: boolean; size?: number }) {
   if (busy) return <LoaderCircle size={size} className="animate-spin" aria-hidden />;

@@ -17,6 +17,10 @@ const CSS = sourceFiles(["app", "components"], /\.css$/);
 const HEX = /(?<![\w&#])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|(?=\d*[a-fA-F])[0-9a-fA-F]{3,4})(?![\w-])/g;
 const PALETTE = /\b(?:bg|text|border|ring|fill|stroke|from|to|via|outline|divide|accent|decoration|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g;
 const CONFIRM = /(?<![\w.$])(?:window\.)?confirm\(\s*[`'"]/g;
+// a <label> around a checkbox: a tick with its words is the kit's Checkbox (a table row's tick stays a bare input)
+const TICK = /<label\b[^>]*>\s*<input\s+(?:[\w-]+=(?:"[^"]*"|\{[^{}]*\})\s+)*type="checkbox"/g;
+// the pill class typed by hand: a status is the kit's Badge (or badgeClass on a control drawn as one)
+const PILL = /(?<=["'`](?:[^"'`\n]*\s)?)pill(?=[\s"'`])/g;
 const TOKEN_LINE = /^\s*--[\w-]+\s*:.*$/gm;
 
 /** Hex colours in CSS outside a custom property's definition (the tokens themselves are `--name: #hex`). */
@@ -31,6 +35,8 @@ describe("UI kit only (docs/design-system.md)", () => {
   check("native-confirm", APP, CONFIRM, "Use useConfirm (components/dialogs.tsx), never the browser's confirm().");
   check("role-dialog", APP.filter((f) => !WINDOWS.has(f)), /role=\{?["']dialog["']/g, "Use Modal, Drawer (components/Modal.tsx) or FloatingPanel (components/Popover.tsx) for a dialog.");
   check("native-date-input", APP, /type=\{?["'](?:date|datetime-local|month|week)["']/g, "Use DateSlicer in a bar, DateInput (components/primitives.tsx) in a form.");
+  check("hand-made-tick", APP, TICK, "Use Checkbox (components/primitives.tsx) for a tick with its words.");
+  check("hand-made-pill", APP.filter((f) => f !== "components/Badge.tsx"), PILL, "Use Badge (components/Badge.tsx) for a status, badgeClass on a control drawn as one.");
   check("text-px", TSX, /\btext-\[\d+(?:\.\d+)?px\]/g, "Use the type scale, not text-[Npx].");
   check("palette-class", TSX, PALETTE, "Use a semantic colour token, not a Tailwind palette class.");
   check("hex-in-code", APP.filter((f) => !ASSETS.has(f)), HEX, "Use a colour token (app/globals.css), not a hex colour.");
@@ -40,6 +46,8 @@ describe("UI kit only (docs/design-system.md)", () => {
     expect('if (!confirm(`Delete?`)) return; await confirm({ title })'.match(CONFIRM)).toHaveLength(1);
     expect(["  --brand: #123abc;", "color: #fff;", "border: 1px solid #a1b2c3;"].map(cssHex)).toEqual([0, 1, 1]);
     expect("issue #243 and #fff".match(HEX)).toEqual(["#fff"]);
+    expect(['<span className="ms-1 pill pill-ok">', "className={`pill ${t}`}", "const pill = (", '<b className="pill-btn">'].join("\n").match(PILL)).toHaveLength(2);
+    expect('<label className="flex"><input type="checkbox" checked={on} onChange={() => set(1)} /> A</label>'.match(TICK)).toHaveLength(1);
     expect(code("components/Modal.tsx")).toMatch(/role=\{?["']dialog/);
   });
 });

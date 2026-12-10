@@ -1,6 +1,6 @@
 "use client";
 
-import { Select } from "@/components/primitives";
+import { Select, Checkbox } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { useRef, useState, useTransition } from "react";
 import { CalendarPlus, Sparkles } from "lucide-react";
@@ -161,7 +161,7 @@ function BoxOrderForm({ plan, order, setOrder, months, found, split, onMonth, on
         {plan === "LV" && field("BOM", <input type="text" className="ctl" value={order.design ?? ""} disabled={locked} onChange={(e) => set("design", e.target.value)} />)}
         {field("SEC item", <input type="text" className="ctl" value={order.sec ?? ""} disabled={locked} onChange={(e) => set("sec", e.target.value)} />)}
       </div>
-      <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={!!order.osp} disabled={locked} onChange={(e) => set("osp", e.target.checked)} /> {plan === "LV" ? "Enclosure outsourced (OSP)" : "Bought outside whole (OSP)"}</label>
+      <Checkbox label={plan === "LV" ? "Enclosure outsourced (OSP)" : "Bought outside whole (OSP)"} checked={!!order.osp} disabled={locked} onChange={(e) => set("osp", e.target.checked)} />
     </div>
   );
 }
@@ -191,8 +191,8 @@ function OrderForm({ order, setOrder, months, found, split, onMonth, onFind, bus
       </div>
       {field("Remarks", <input type="text" className="ctl" value={order.remark ?? ""} disabled={busy} onChange={(e) => set("remark", e.target.value)} />)}
       <div className="flex flex-wrap gap-4 text-sm">
-        <label className="inline-flex items-center gap-2"><input type="checkbox" checked={!!order.coreOsp} disabled={locked} onChange={(e) => set("coreOsp", e.target.checked)} /> Core outsourced (OSP)</label>
-        <label className="inline-flex items-center gap-2"><input type="checkbox" checked={!!order.tankOsp} disabled={locked} onChange={(e) => set("tankOsp", e.target.checked)} /> Tank outsourced (OSP)</label>
+        <Checkbox label="Core outsourced (OSP)" checked={!!order.coreOsp} disabled={locked} onChange={(e) => set("coreOsp", e.target.checked)} />
+        <Checkbox label="Tank outsourced (OSP)" checked={!!order.tankOsp} disabled={locked} onChange={(e) => set("tankOsp", e.target.checked)} />
       </div>
     </div>
   );

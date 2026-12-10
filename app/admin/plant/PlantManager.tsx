@@ -5,8 +5,8 @@ import { Cog, Factory, MapPin, Pencil, Plus, Users, X } from "lucide-react";
 import { Modal, ModalSection } from "@/components/Modal";
 import { useConfirm } from "@/components/dialogs";
 import { PageHead } from "@/components/ui";
-import { Button, EmptyState, Field, Input, Kpi, KpiStrip, Note, Select } from "@/components/primitives";
-import { IconTag } from "@/components/Badge";
+import { Button, EmptyState, Field, Input, Kpi, KpiStrip, Note, Select, Checkbox } from "@/components/primitives";
+import { Badge, IconTag } from "@/components/Badge";
 import { SHOP_LABEL, SHOP_LINES } from "@/lib/domain/lines";
 import {
   PLANT_CENTERS, PLANT_CENTER_LABEL, PLANT_DEPTS, PLANT_DEPT_LABEL, isPlantDept, parsePlantLines, placeLabel, plantLinesLabel, type PlantDept,
@@ -40,10 +40,7 @@ function LineChecks({ value, disabled }: { value: string; disabled?: boolean }) 
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1.5">
       {SHOP_LINES.map((l) => (
-        <label key={l} className="flex items-center gap-1.5 text-sm cursor-pointer">
-          <input type="checkbox" name="lines" value={l} defaultChecked={on.has(l)} disabled={disabled} />
-          <span className="font-semibold">{SHOP_LABEL[l]}</span>
-        </label>
+        <Checkbox key={l} label={<span className="font-semibold">{SHOP_LABEL[l]}</span>} name="lines" value={l} defaultChecked={on.has(l)} disabled={disabled} />
       ))}
     </div>
   );
@@ -185,7 +182,7 @@ function CrewEditor({ machine, workers }: { machine: MachineDTO; workers: CrewCa
         <ul className="divide-y rounded-lg border">
           {crew.map((c) => (
             <li key={c.workerId} className="flex items-center gap-2 px-3 py-1.5">
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{c.name} <span className="text-xs font-normal text-muted ltr tabnum">{c.empId}</span>{!c.active && <span className="pill pill-muted ms-1" title="Deactivated on Production Workers — take them off the machine">deactivated</span>}</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{c.name} <span className="text-xs font-normal text-muted ltr tabnum">{c.empId}</span>{!c.active && <Badge className="ms-1" title="Deactivated on Production Workers — take them off the machine">deactivated</Badge>}</span>
               <label className="inline-flex items-center gap-1 text-xs font-semibold text-muted cursor-pointer">
                 <input type="checkbox" checked={c.main} disabled={save.pending} onChange={(e) => setCrew((list) => list.map((x) => (x.workerId === c.workerId ? { ...x, main: e.target.checked } : x)))} />
                 Main
@@ -231,7 +228,7 @@ function MachineForm({ machine, centers, sites, workers, defaultCenterId, onClos
       {machine && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="code-chip">{machine.code}</span>
-          {machine.planCode && <span className="pill pill-info ltr" title="The cutting-plan library's code for it">plan {machine.planCode}</span>}
+          {machine.planCode && <Badge tone="info" className="ltr" title="The cutting-plan library's code for it">plan {machine.planCode}</Badge>}
           {!machine.active && <IconTag kind="inactive" label="Deactivated" />}
           <StateButtons
             active={machine.active} pending={state.pending}
@@ -294,7 +291,7 @@ function MachineRow({ m, onOpen }: { m: MachineDTO; onOpen: () => void }) {
       <button type="button" onClick={onOpen} className={`col-row ${m.active ? "" : "opacity-50"}`} title={m.active ? "Open" : "Deactivated — open to edit or reactivate"}>
         <span className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate font-semibold text-sm leading-tight">{m.name}</span>
-          {m.planCode && <span className="pill pill-info ltr">{m.planCode}</span>}
+          {m.planCode && <Badge tone="info" className="ltr">{m.planCode}</Badge>}
         </span>
         <span className="block text-xs text-muted ltr tabnum">
           {[m.code, thkText(m), parsePlantLines(m.productLines).length === 1 ? SHOP_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
@@ -404,7 +401,7 @@ export function PlantManager({ data }: { data: PlantData }) {
                               {PLANT_DEPT_LABEL[c.dept as PlantDept] ?? c.dept} · {PLANT_CENTER_LABEL[c.center] ?? c.center} · {plantLinesLabel(c.productLines)}
                             </span>
                           </span>
-                          <span className="pill pill-muted tabnum" title="Active machines">{list.filter((m) => m.active).length}</span>
+                          <Badge className="tabnum" title="Active machines">{list.filter((m) => m.active).length}</Badge>
                           <button type="button" className="icon-btn icon-btn-sm" aria-label={`Edit the work centre ${c.name}`} title="Edit the work centre" onClick={() => setOpen({ kind: "center", center: c, siteId: c.siteId })}><Pencil size={13} aria-hidden /></button>
                         </div>
                         {list.length === 0 ? <p className="text-xs text-muted p-3">No machine yet</p> : (
@@ -430,7 +427,7 @@ export function PlantManager({ data }: { data: PlantData }) {
           <h2 className="flex items-center gap-2"><Cog size={14} aria-hidden /> Not placed <span className="text-xs font-normal normal-case tracking-normal text-muted">open one to put it in a work centre</span></h2>
           <div className="grid gap-3 items-start grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))]">
             <div className="col-card min-w-0">
-              <div className="col-head col-head-warn"><span className="truncate">No work centre</span><span className="ms-auto pill pill-muted tabnum">{unplaced.length}</span></div>
+              <div className="col-head col-head-warn"><span className="truncate">No work centre</span><Badge className="ms-auto tabnum">{unplaced.length}</Badge></div>
               <ul className="divide-y">{unplaced.map((m) => <MachineRow key={m.id} m={m} onOpen={() => setOpen({ kind: "machine", machineId: m.id, centerId: null })} />)}</ul>
             </div>
           </div>

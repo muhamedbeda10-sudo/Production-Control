@@ -7,6 +7,7 @@ import { useAction } from "@/components/CloseoutAction";
 import { formatDateTime } from "@/lib/domain/format";
 import type { CloseoutEntryView, CloseoutNoteView } from "@/lib/domain/closeout";
 import { addCloseoutNote, deleteCloseoutNote, updateCloseoutNote } from "@/app/closeout/actions";
+import { Badge } from "@/components/Badge";
 
 // ---- Notes: a list per row, newest first — click one to rewrite it, click
 // the line under them to add one; each deletable ----
@@ -112,7 +113,7 @@ function AddNoteLine({ onClick }: { onClick: () => void }) {
 
 /** A note's material pill: the code the ERP's message names short. */
 function NotePills({ n }: { n: CloseoutNoteView }) {
-  return n.blockedItem ? <span className="pill pill-bad ltr me-1" title="Noted short on the ERP">{n.blockedItem}</span> : null;
+  return n.blockedItem ? <Badge tone="danger" className="ltr me-1" title="Noted short on the ERP">{n.blockedItem}</Badge> : null;
 }
 
 function Note({ n, canEdit }: { n: CloseoutNoteView; canEdit: boolean }) {

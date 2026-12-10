@@ -8,10 +8,10 @@ import { BrickWall, Check, ChevronDown, ChevronUp, CornerDownRight, Copy, Pencil
 import { CellEditor, TableEmpty, TableFrame, Th, useConfirm, useRowMenu, useSheet } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { formatDate, formatDateTime } from "@/lib/domain/format";
-import { IconTag } from "@/components/Badge";
+import { Badge, IconTag, STATUS_TONE } from "@/components/Badge";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, Fragment, type MouseEvent as ReactMouseEvent } from "react";
-import { CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, CLOSEOUT_OPEN_STATUS, CLOSEOUT_DONE_STATUS, CLOSEOUT_CANCELLED_STATUS, CANCEL_NEEDS_NOTE, cancelLocked, reasonNotes, isCancelledStatus, isDoneStatus, isOpenStatus, EMPTY_CLOSEOUT_FILTERS, parseStoredCloseoutFilters, filterCloseoutEntries, visibleCloseoutEntries, groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutItemTotals, closeoutScopeLabel, singleDayOf, type CloseoutEntryView, type CloseoutGroup, type CloseoutTone, type CloseoutFilters } from "@/lib/domain/closeout";
+import { CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, CLOSEOUT_OPEN_STATUS, CLOSEOUT_DONE_STATUS, CLOSEOUT_CANCELLED_STATUS, CANCEL_NEEDS_NOTE, cancelLocked, reasonNotes, isCancelledStatus, isDoneStatus, isOpenStatus, EMPTY_CLOSEOUT_FILTERS, parseStoredCloseoutFilters, filterCloseoutEntries, visibleCloseoutEntries, groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutItemTotals, closeoutScopeLabel, singleDayOf, type CloseoutEntryView, type CloseoutGroup, type CloseoutFilters } from "@/lib/domain/closeout";
 import { LV_PRODUCTS } from "@/lib/domain/lv";
 import { PRODUCT_LINES, isProductLine, resolveLine, type ProductLine } from "@/lib/domain/lines";
 import { useActiveLine, useLineKey } from "@/components/LineContext";
@@ -116,8 +116,6 @@ function statusOptions(current?: string | null): string[] {
   return cur && !(CLOSEOUT_STATUSES as readonly string[]).includes(cur) ? [...CLOSEOUT_STATUSES, cur] : [...CLOSEOUT_STATUSES];
 }
 
-const TONE_PILL: Record<CloseoutTone, string> = { ok: "pill-ok", warn: "pill-warn", bad: "pill-bad", muted: "pill-muted" };
-
 /** A row born from a closing in the ledger (old rows from before were typed or imported). */
 function isBorn(e?: CloseoutEntryView | null): boolean {
   return !!e && BORN_SOURCES.includes(e.source);
@@ -144,7 +142,7 @@ function BomValue({ bom, line }: { bom: CloseoutEntryView["bom"]; line: string }
           <Link href={orderHref({ bom: b, line: resolveLine(line) })} onClick={(ev) => ev.stopPropagation()} className="text-brand-ink hover:underline" title="Open the code's orders on the Plan Tracker">{b}</Link>
         </Fragment>
       ))}
-      {bom.boms.length > 1 && <span className="pill pill-warn text-label" title="The SOI has several BOMs — the row does not say which">{bom.boms.length} BOMs</span>}
+      {bom.boms.length > 1 && <Badge tone="warning" className="text-label" title="The SOI has several BOMs — the row does not say which">{bom.boms.length} BOMs</Badge>}
     </span>
   );
 }
@@ -218,7 +216,7 @@ function StatusCell({ e, canEdit, ids }: { e: CloseoutEntryView; canEdit: boolea
   if (!canEdit) {
     return (
       <span className="inline-flex flex-col">
-        <span className={`pill ${TONE_PILL[e.tone]}`}>{e.status}</span>
+        <Badge tone={STATUS_TONE[e.tone]}>{e.status}</Badge>
         <DoneStamp e={e} />
       </span>
     );
@@ -247,9 +245,9 @@ function StatusCell({ e, canEdit, ids }: { e: CloseoutEntryView; canEdit: boolea
   }
   return (
     <span className="inline-flex flex-col gap-0.5">
-      <span className={`pill ${TONE_PILL[e.tone]} print-only`}>{e.status}</span>
+      <Badge tone={STATUS_TONE[e.tone]} className="print-only">{e.status}</Badge>
       <span className="inline-flex items-center gap-1 no-print" role="group" aria-label="Status">
-        {other && <span className={`pill ${TONE_PILL[e.tone]}`} title="The row's earlier status — Done or Cancelled replaces it">{e.status}</span>}
+        {other && <Badge tone={STATUS_TONE[e.tone]} title="The row's earlier status — Done or Cancelled replaces it">{e.status}</Badge>}
         <button
           type="button"
           className="icon-btn tick tick-ok"
@@ -332,7 +330,7 @@ function FlagLegend({ seeMaterial }: { seeMaterial: boolean }) {
       <span className="filter-label">Marks</span>
       <span className="inline-flex items-center gap-1.5"><IconTag kind="needsMo" />needs an MO — waiting for the ERP&apos;s MO number</span>
       <span className="inline-flex items-center gap-1.5"><IconTag kind="split" />split from another row — one MO per row</span>
-      <span className="inline-flex items-center gap-1.5"><span className="pill pill-muted">3 closings</span>rows of one closing, added up — ▶ opens them</span>
+      <span className="inline-flex items-center gap-1.5"><Badge>3 closings</Badge>rows of one closing, added up — ▶ opens them</span>
       {seeMaterial && ENTRY_MATERIAL_STATES.map((m) => (
         <span key={m} className="inline-flex items-center gap-1.5" title={ENTRY_MATERIAL_FLAG[m].text}>
           <span className={`inline-block w-3.5 h-3.5 rounded-sm border-s-4 ${ENTRY_MATERIAL_FLAG[m].swatch}`} aria-hidden />🧱 {MARK_WORDS[m]}
@@ -555,7 +553,7 @@ function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
             <span className={`inline-block transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden>▶</span>
           </button>
           {dayRange(g.rows)}
-          <span className="pill pill-muted ms-1.5" title={born ? "Added from what the floor finished (the Plan Tracker; before 10-12 the Daily log)" : "Rows that read the same"}>{g.rows.length} closings{born ? " · floor" : ""}</span>
+          <Badge className="ms-1.5" title={born ? "Added from what the floor finished (the Plan Tracker; before 10-12 the Daily log)" : "Rows that read the same"}>{g.rows.length} closings{born ? " · floor" : ""}</Badge>
         </td>
         <td className={cell}><Soi soi={head.soi} link line={resolveLine(head.line)} /></td>
         <td className={`${cell} ltr text-xs font-semibold`}>

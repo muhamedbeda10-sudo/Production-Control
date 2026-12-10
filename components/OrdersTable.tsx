@@ -8,7 +8,7 @@ import { SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/compo
 import type { SheetCols } from "@/lib/domain/sheet";
 import { LINE_LABEL, isBoxLine, type ProductLine } from "@/lib/domain/lines";
 import { filterOrderRows, type OrderRow } from "@/lib/domain/registryView";
-import { IconTag } from "@/components/Badge";
+import { Badge, IconTag } from "@/components/Badge";
 
 export type { OrderRow };
 
@@ -117,7 +117,7 @@ export function OrdersTable({ rows, line = "TR", lineSwitch }: {
                 <td className="p-2 text-xs whitespace-nowrap text-muted">{r.fgCode ?? "—"}</td>
                 {lv ? (
                   <>
-                    <td className="p-2 text-center"><span className="pill pill-muted">{r.product ?? "—"}</span></td>
+                    <td className="p-2 text-center"><Badge>{r.product ?? "—"}</Badge></td>
                     <td className="p-2 text-xs whitespace-nowrap tabnum text-muted">{r.secItem ?? "—"}</td>
                     <td className="p-2 text-center font-extrabold tabnum">{r.planQty}</td>
                     <td className="p-2 text-center tabnum">{r.ospEncloser > 0 ? r.ospEncloser : <span className="text-muted">—</span>}</td>
