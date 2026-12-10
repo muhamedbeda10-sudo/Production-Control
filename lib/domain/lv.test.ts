@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { spreadOverGroup } from "./groupSpread";
-import { LV_CHAIN, LV_PRESS, LV_STAGES, LV_STEPS, isLvChainStage, isLvStep, lvCaps, lvChainError, lvChainViolation, lvComplete, lvDeptPermKey, lvFed, lvFloorOnlyRefusal, lvPermKey, lvStageAt, lvStageCaps, lvStageChainError, lvStageOf, lvStepOf, lvStepsOf, lvWaiting, lvWorklistBucket, type LvState } from "./lv";
+import { LV_CHAIN, LV_PRESS, LV_STAGES, LV_STEPS, isLvChainStage, isLvStep, lvCaps, lvChainError, lvChainViolation, lvComplete, lvDeptPermKey, lvFed, lvPermKey, lvStageAt, lvStageCaps, lvStageChainError, lvStageOf, lvStepOf, lvStepsOf, lvWaiting, lvWorklistBucket, type LvState } from "./lv";
 
 const st = (over: Partial<LvState> = {}): LvState => ({ required: 10, punch: 0, bend: 0, paint: 0, delivered: 0, ...over });
 
@@ -119,12 +119,6 @@ describe("an LV stage's worklist", () => {
     expect(lvStageAt("Welding")).toBeNull(); // the welding bay takes no panels
     expect(lvStageAt("Painting")).toBe("Painting");
     expect(lvStageAt("ShotBlast")).toBeNull(); // takes no panels
-  });
-
-  it("says on which Floor page each step is recorded — the press on Punching's — and that the tracker only reads", () => {
-    expect(lvFloorOnlyRefusal("Painting")).toBe("Painting is recorded on the Floor (Floor → LV Painting) — the LV Plan Tracker only reads.");
-    expect(lvFloorOnlyRefusal("Pressing")).toBe("Pressing is recorded on the Floor (Floor → LV Punching) — the LV Plan Tracker only reads.");
-    expect(lvFloorOnlyRefusal("Punching")).toBe("Punching is recorded on the Floor (Floor → LV Punching) — the LV Plan Tracker only reads.");
   });
 
 });

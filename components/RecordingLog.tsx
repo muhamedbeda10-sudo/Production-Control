@@ -140,7 +140,7 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
         {kind === "prod" && <FilterSelect label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />}
         {kind === "prod" && <IconToggle label="Changed rows only" icon={Pencil} pressed={onlyChanged} onClick={() => setOnlyChanged((v) => !v)} count={entries.filter((e) => e.changed).length} />}
         <IconToggle label="Voided rows only" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided((v) => !v)} count={(kind === "prod" ? entries : att).filter((e) => e.voided).length} />
-        <SearchBox value={q} onChange={setQ} placeholder={kind === "prod" ? "Search MO, FG, BoM, machine, paper…" : "Search department, paper…"} settle />
+        <SearchBox value={q} onChange={setQ} placeholder={kind === "prod" ? "Search MO, FG, BOM, machine, paper…" : "Search department, paper…"} settle />
       </FilterBar>
 
       {recordings.length > 0 && (
@@ -203,7 +203,7 @@ function ProductionTable({ rows, files, canFix, empty, onHistory, onChange }: Ro
     <div className="bg-surface border rounded-xl overflow-x-auto">
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
         <thead>
-          <tr><th>Shift</th><th>Stage</th><th>Machine</th><th>FG · BoM</th><th>Part</th><th>Qty</th><th>Placed on</th><th>Recorded from</th><th aria-label="Actions" /></tr>
+          <tr><th>Shift</th><th>Stage</th><th>Machine</th><th>FG · BOM</th><th>Part</th><th>Qty</th><th>Placed on</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
           {rows.length === 0 && <tr><td colSpan={9} className="log-empty">{empty}</td></tr>}
@@ -239,7 +239,7 @@ function AttendanceTable({ rows, files, canFix, empty, onHistory, onChange }: Ro
     <div className="bg-surface border rounded-xl overflow-x-auto">
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
         <thead>
-          <tr><th>Shift</th><th>Department</th><th>Present</th><th>Absent</th><th>Overtime</th><th>Recorded from</th><th aria-label="Actions" /></tr>
+          <tr><th>Shift</th><th>Department</th><th>Present</th><th>Absent</th><th>Overtime</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
           {rows.length === 0 && <tr><td colSpan={7} className="log-empty">{empty}</td></tr>}
@@ -389,7 +389,7 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
             <label>Part<input className="ctl" type="text" value={fix.part} onChange={(e) => set("part", e.target.value)} /></label>
             <label>Qty<input className="ctl tabnum" type="number" min={0} value={fix.qty} onChange={(e) => set("qty", e.target.value)} /></label>
             <label>MO<input className="ctl" type="text" value={fix.mo} onChange={(e) => set("mo", e.target.value)} placeholder="the engine picks" /></label>
-            <label>BoM<input className="ctl" type="text" value={fix.bom} onChange={(e) => set("bom", e.target.value)} /></label>
+            <label>BOM<input className="ctl" type="text" value={fix.bom} onChange={(e) => set("bom", e.target.value)} /></label>
           </div>
         </ModalSection>
       )}

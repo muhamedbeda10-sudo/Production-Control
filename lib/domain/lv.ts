@@ -57,17 +57,6 @@ export function lvStageBefore(stage: LvFloorStage): LvStage | null {
   const i = LV_STAGES.indexOf(stage);
   return i > 0 ? LV_STAGES[i - 1] : null;
 }
-/** The Floor page a step is recorded on: its stage's — the press on Punching's. */
-export function lvFloorPageOf(step: LvMakeStep): LvStage {
-  return step === LV_PRESS ? "Punching" : step;
-}
-/** A stage cell's words on the LV Plan Tracker, which only reads. */
-export const lvFloorRecordedWords = (step: LvMakeStep) => `recorded on Floor → LV ${LV_STAGE_LABEL[lvFloorPageOf(step)]}`;
-/** Why a total is not typed on the LV Plan Tracker. */
-export function lvFloorOnlyRefusal(step: LvStep): string {
-  if (step === LV_DELIVERED) return "The panels' Delivered is not recorded on the Plan Tracker — an admin corrects its rows on the Daily log.";
-  return `${LV_STAGE_LABEL[step]} is recorded on the Floor (Floor → LV ${LV_STAGE_LABEL[lvFloorPageOf(step)]}) — the LV Plan Tracker only reads.`;
-}
 
 /** The panel stage a bay of the shared floor works — the fabrication bay's
  *  punches punch and the painting bay paints; the welding bay and shot blast
