@@ -50,7 +50,7 @@ export function WeeklyPlanRegistry({ rows, planNo, startISO, plans, current }: {
     <>
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={() => setQ("")} hasActive={!!q} head={<PlanViewToggle value="weekly" basePath="/orders" />}>
         <WeekPlanPicker plans={plans} value={planNo} current={current} basePath="/orders" />
-        <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI…" />
+        <SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI…" settle />
         {planNo !== null && startISO && (
           <span className="text-xs text-muted">Transformers · from <b className="text-foreground">{dayLabel(startISO, 0)}</b> · <Link href={trackerHref(planNo, undefined, "TR")} className="text-brand-ink font-semibold">progress on the tracker →</Link></span>
         )}

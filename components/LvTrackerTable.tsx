@@ -11,7 +11,7 @@ import Link from "next/link";
 import { ChevronRight, CornerDownRight, PencilRuler, History, Search, EyeOff } from "lucide-react";
 import { BomPrepModal, BomPrepTag } from "@/components/BomPrepPopup";
 import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFilterOptions, prepStateOf, type BomPrepFilter, type BomPrepMark, type BomPrepState } from "@/lib/domain/bomPrep";
-import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
+import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter } from "@/components/FilterControls";
 import { STAGE_ICON } from "@/components/icons";
 import { useClosedRows } from "@/components/useSetParam";
 import { Num, Soi } from "@/components/ui";
@@ -210,8 +210,6 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
   );
   // the drawing & nesting filter: the orders whose BOM is at the picked mark
   const [prepSaved, setPrepFilter] = useSavedFilter("lvtracker.prep");
-  // a link that names filters (the Dashboard's) opens the sheet on exactly those
-  useFiltersFromAddress({ q: setQ, month: setMonth, status: setStatus, product: setProduct, week: setWeek, stage: setStagePick, hideDone: setHideDone, prep: setPrepFilter });
   const prepFilter: BomPrepFilter = isBomPrepFilter(prepSaved) ? prepSaved : "";
   const prepCounts = useMemo(() => {
     const n: Record<BomPrepState, number> = { none: 0, drawing: 0, nesting: 0 };

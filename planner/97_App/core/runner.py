@@ -314,16 +314,37 @@ def list_demand(cfg):
                  size=os.path.getsize(os.path.join(inbox(), x['id'])), copies=x['copies']) for x in _dedupe(inbox(), names)]
 
 
-def demand_from_main_app(cfg):
+def week_value(v):
+    """a weekly plan's number as asked (1..53), None = the newest"""
+    if v in (None, ''):
+        return None
+    try:
+        n = int(str(v).strip())
+    except ValueError:
+        n = 0
+    if not 1 <= n <= 53:
+        raise ValueError(f'Week must be a number from 1 to 53 (got {v!r})')
+    return n
+
+
+def demand_from_main_app(cfg, week=None):
     """D087: the week's plan (demand + oven loading days + balances) from Production Control, written as the WEEK-nn
     workbook the engine reads (one demand reader; the file stays the plan's input in its snapshot). The same plan again
-    = the same file (no second copy). -> {id, name, rows}"""
+    = the same file (no second copy). week = the plan's number (#257), None = the newest. -> {id, name, rows}"""
     from . import main_app
     if not main_app.configured():
         raise ValueError('Production Control is not connected (PLANNING_SHARED_KEY is not set); upload the weekly plan file')
-    wp = main_app.weekly_plan()
+    week = week_value(week)
+    try:
+        wp = main_app.weekly_plan(week=week)
+    except RuntimeError as e:
+        if week and 'answered 404' in str(e):
+            raise RuntimeError(f'Week {week} is not imported in Production Control (Orders -> Import plans)') from e
+        raise
     if not isinstance(wp, dict) or not wp.get('week'):
         raise RuntimeError('Production Control has no weekly plan to send yet')
+    if week and int(wp['week']) != week:
+        raise RuntimeError(f"Production Control sent week {wp['week']}, not week {week}")
     sha = main_app.canonical_sha(wp)
     name = f"Production_Control_WEEK-{int(wp['week']):02d}_{sha}.xlsx"
     for n in sorted(os.listdir(inbox()), reverse=True):

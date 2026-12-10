@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useMemo, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, ClipboardList, FileImage, FileSpreadsheet, FileText, History, Pencil, Undo2, Users, Factory, LayoutList } from "lucide-react";
-import { FilterBar, FilterSelect, IconToggle, SearchBox } from "@/components/FilterControls";
+import { Ban, CircleSlash, ClipboardList, FileImage, FileSpreadsheet, FileText, History, Pencil, Undo2, Users, Factory, LayoutList } from "lucide-react";
+import { FilterBar, FilterSelect, IconToggle, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { Select } from "@/components/primitives";
@@ -12,13 +12,14 @@ import { IconTag } from "@/components/Badge";
 import { LINE_ICON } from "@/components/icons";
 import { LinePicker } from "@/components/LinePicker";
 import { useAddressFilter } from "@/components/useAddressFilter";
+import { useHrefWith } from "@/components/useSetParam";
 import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { SHIFT_NAMES, TYPED_NOTE, type IntakeVocab } from "@/lib/tracking/intake";
 import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { fixVocab, reviewLog, saveLog, type LogReview } from "@/app/log/actions";
-import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, shopOf, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, lineParam, shopOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the attendance — with
 // the paper each came from, who recorded it and when; a Day summary popup by department and machine; fix / void, never
@@ -79,13 +80,16 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
   canFix: boolean;
 }) {
   const { go, ready, restOn } = useAddressFilter();
+  const hrefWith = useHrefWith();
   const [kind, setKind] = useState<Kind>(initialKind);
-  const [line, setLine] = useState<"" | ProductLine>("");
-  const [shift, setShift] = useState("");
-  const [stage, setStage] = useState("");
-  const [onlyChanged, setOnlyChanged] = useState(false);
-  const [onlyVoided, setOnlyVoided] = useState(false);
-  const [q, setQ] = useState("");
+  // the filters are in the address (lib/domain/filterAddress.ts): a link opens the Log on a stage, Back undoes a pick
+  const [lineRaw, setLine] = useSavedFilter("log.line");
+  const line = lineParam(lineRaw) ?? "";
+  const [shift, setShift] = useSavedFilter("log.shift");
+  const [stage, setStage] = useSavedFilter("log.stage");
+  const [onlyChanged, setOnlyChanged] = useSavedToggle("log.changed");
+  const [onlyVoided, setOnlyVoided] = useSavedToggle("log.voided");
+  const [q, setQ] = useSavedFilter("log.q");
   const [pickedRec, setRec] = useState<number | null>(null); // one paper's rows only
   // a paper picked on another day holds nothing here
   const rec = pickedRec !== null && [...entries, ...att].some((e) => e.recording === pickedRec) ? pickedRec : null;
@@ -124,7 +128,8 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
     return [...by.values()].map((r) => ({ ...r, all: live[r.id] ?? r.live })).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
   }, [entries, att, files, live]);
 
-  const dayHref = (d: string) => `/log?day=${d}`;
+  // another day keeps the filters picked (they are in the address)
+  const dayHref = (d: string) => hrefWith({ day: d });
   const head = (
     <>
       <FilterSelect label="Day" value={day} required options={days.map((d) => ({ value: d, label: formatDate(d) }))}
@@ -143,8 +148,8 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
         <LinePicker mode="filter" label="Line" value={line} word={false} labels={LINE_TITLE} onChange={(l) => { setLine(l); if (l) setStage(""); }} />
         <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} />
         {kind === "prod" && <FilterSelect label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />}
-        {kind === "prod" && <IconToggle label="Changed rows only" icon={Pencil} pressed={onlyChanged} onClick={() => setOnlyChanged((v) => !v)} count={entries.filter((e) => e.changed).length} />}
-        <IconToggle label="Voided rows only" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided((v) => !v)} count={(kind === "prod" ? entries : [...att, ...zero]).filter((e) => e.voided).length} />
+        {kind === "prod" && <IconToggle label="Changed rows only" icon={Pencil} pressed={onlyChanged} onClick={() => setOnlyChanged(!onlyChanged)} count={entries.filter((e) => e.changed).length} />}
+        <IconToggle label="Voided rows only" icon={Ban} pressed={onlyVoided} onClick={() => setOnlyVoided(!onlyVoided)} count={(kind === "prod" ? entries : [...att, ...zero]).filter((e) => e.voided).length} />
         <SearchBox value={q} onChange={setQ} placeholder={kind === "prod" ? "Search MO, FG, BOM, machine, paper…" : "Search department, paper…"} settle />
       </FilterBar>
 
@@ -178,7 +183,7 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
         <AttendanceTable rows={people} zero={idle} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={attTotal === 0 ? "No attendance recorded on this day." : "No row matches the filters."} />
       )}
 
-      {summary && <DaySummary day={day} entries={entries} att={att} canFix={canFix} onClose={() => setSummary(false)} onChange={(c) => { setSummary(false); setChange(c); }} />}
+      {summary && <DaySummary day={day} entries={entries} att={att} zero={zero} canFix={canFix} onClose={() => setSummary(false)} onChange={(c) => { setSummary(false); setChange(c); }} />}
       {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
       {change && <ChangeModal change={change} onClose={() => setChange(null)} />}
     </>
@@ -289,13 +294,14 @@ function byShift(att: readonly AttEntry[]) {
 }
 
 /** Everything recorded on the day, by line and department: who was there, and what each machine made. */
-function DaySummary({ day, entries, att, canFix, onClose, onChange }: { day: string; entries: LogEntry[]; att: AttEntry[]; canFix: boolean; onClose: () => void; onChange: (c: Change) => void }) {
+function DaySummary({ day, entries, att, zero, canFix, onClose, onChange }: { day: string; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; canFix: boolean; onClose: () => void; onChange: (c: Change) => void }) {
   const [shift, setShift] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  const depts = daySummary(entries, att, shift);
+  const depts = daySummary(entries, att, shift, zero);
+  const idle = zero.filter((z) => !z.voided).length;
   const papers = new Set([...entries, ...att].filter((e) => e.recording !== null).map((e) => e.recording)).size;
   return (
-    <Modal title={`Day summary · ${formatDate(day)}`} sub={`${entries.filter((e) => !e.voided).length} production rows · ${att.filter((a) => !a.voided).length} attendance rows · ${papers} paper${papers === 1 ? "" : "s"}`} icon={LayoutList} width="max-w-4xl" focusField={false} onClose={onClose}>
+    <Modal title={`Day summary · ${formatDate(day)}`} sub={`${entries.filter((e) => !e.voided).length} production rows · ${att.filter((a) => !a.voided).length} attendance rows${idle ? ` · ${idle} no production` : ""} · ${papers} paper${papers === 1 ? "" : "s"}`} icon={LayoutList} width="max-w-4xl" focusField={false} onClose={onClose}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <FilterSelect label="Shift" value={shift} onChange={setShift} options={SHIFT_OPTIONS} allLabel="Day + Night" />
       </div>
@@ -315,11 +321,13 @@ function DaySummary({ day, entries, att, canFix, onClose, onChange }: { day: str
                       {d.machines.length > 0 && <span className="sum-made tabnum">{formatQty(made)} made</span>}
                     </header>
                     <div className="sum-att">
-                      {d.att.length ? byShift(d.att).map((a) => (
+                      {byShift(d.att).map((a) => (
                         <span key={a.shift} className="sum-att-chip" title={`${a.shift}: ${a.present} present, ${a.absent} absent, overtime ${a.overtime} h · ${a.sources}`}>
                           <Users size={12} aria-hidden /><b>{a.shift}</b> {a.present} present{a.absent ? ` · ${a.absent} absent` : ""}{a.overtime ? ` · OT ${a.overtime}` : ""}
                         </span>
-                      )) : <span className="sum-att-none">No attendance recorded</span>}
+                      ))}
+                      {d.idle.map((s) => <span key={`idle-${s}`} className="sum-att-chip" title={`${s}: ticked "No production" on Shifts`}><CircleSlash size={12} aria-hidden /><b>{s}</b> No production</span>)}
+                      {!d.att.length && !d.idle.length && <span className="sum-att-none">No attendance recorded</span>}
                     </div>
                     {d.machines.length > 0 && (
                       <ul className="sum-machines">

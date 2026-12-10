@@ -51,7 +51,7 @@ function computeAll(inp: TrackInputs) {
   const logView: LogView = { log, logIJ, logX };
   const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift } = cutSumsOf({ ...day, doneIn, eff, effBP, pBucketList, pBuckets, routeOf, tally });
   const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev } = mtrSupplyOf({ ...day, I, MS, mtrMap, orders });
-  const { txDone, minifs, calcByKey, compAch, pendO, placedRow, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver } = stageFiguresOf({ ...logView, PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
+  const { txDone, minifs, calcByKey, compAch, pendO, placedRow, logPlaced, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver } = stageFiguresOf({ ...logView, PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
   const { dayLoose, pcsDone, pcsGot } = piecesDoneOf({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
   const { txStatus, planOut } = planCellsOf({ calc, inp, naCells });
   const { fgt, fgtOut, mof, mofOut } = orderFiguresOf({ I, calcByKey, lists, minifs, orders, txDone, txStatus });
@@ -250,7 +250,7 @@ function computeAll(inp: TrackInputs) {
   const today: DashToday = { machines: raw.mach.length, entries: raw.logN, issues: raw.logIss, pcs: raw.pcs, pcsByShift: raw.pcsSh, weldSteps: raw.wSteps,
     supplied: raw.mtrQ, mtrLines: raw.mtrN, att: raw.att, target: Object.fromEntries(LN3.map(function (x, i) { return [dashLineOf(x[1]), raw.tgt[i]]; })) as Record<DashLine, number | ''> };
   const check = consistencyChecks(dlOut);
-  const result = trackingResultOf({ attendance, check, paperGaps, dashboard: { day: dayScope.named, months: monthScopes, today }, inp, logIJ, orders, planOut, txStatus });
+  const result = trackingResultOf({ attendance, check, paperGaps, dashboard: { day: dayScope.named, months: monthScopes, today }, inp, logIJ, logPlaced, orders, planOut, txStatus });
   const out = {
     gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,
     check: check,
