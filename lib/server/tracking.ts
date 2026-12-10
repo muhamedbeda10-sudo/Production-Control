@@ -77,7 +77,7 @@ export async function appendAppRows(add: { log: Cell[][]; att: Cell[][] }, by: {
         data: cells.map((c, i) => ({ tab, rowNo: from + i, cells: c, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: fromFile.slice(0, 300), recordingId: rec.id })),
         select: { id: true, cells: true },
       });
-      await tx.auditLog.createMany({ data: made.map((r) => ({ table: "TrackRow", rowId: String(r.id), action: "insert", actorId: by.id, actorName: by.name, subject: rowSubject(tab, r.cells as Cell[]), after: r.cells as Cell[] })) });
+      await tx.auditLog.createMany({ data: made.map((r) => ({ table: "TrackRow", rowId: String(r.id), action: "insert", actorId: by.id, actorName: by.name, subject: rowSubject(tab, r.cells as Cell[]), after: { cells: r.cells as Cell[], file: fromFile.slice(0, 300) } })) });
     }
     await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: add.log.length + add.att.length } } });
     return rec.id;
@@ -284,7 +284,7 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
       const r = rows[c.at], cells = [...(r.cells as Cell[])];
       for (const s of c.set) cells[s.col] = s.now;
       await tx.trackRow.update({ where: { id: r.id }, data: { cells } });
-      await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: subject(c.mo), changed: c.set.map((x) => x.field), before: r.cells as Cell[], after: cells } });
+      await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: subject(c.mo), changed: c.set.map((x) => x.field), before: r.cells as Cell[], after: { cells, file: fromFile } } });
     }
     if (diff.added.length) {
       const n = diff.added.length, from = rows[diff.insertAt]?.rowNo ?? (rows.at(-1)?.rowNo ?? 0) + 1, PARK = 500_000;
@@ -293,7 +293,7 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
       await tx.trackRow.updateMany({ where: { tab: "plan:TX", rowNo: { gte: from + PARK } }, data: { rowNo: { decrement: PARK - n } } });
       const made = await tx.trackRow.createManyAndReturn({ data: diff.added.map((a, i) => ({ tab: "plan:TX", rowNo: from + i, cells: a.cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })), select: { id: true, rowNo: true } });
       const idAt = new Map(made.map((m) => [m.rowNo, m.id]));
-      await tx.auditLog.createMany({ data: diff.added.map((a, i) => ({ table: "TrackRow", rowId: String(idAt.get(from + i)), action: "insert", actorId: by.id, actorName: by.name, subject: subject(a.mo), after: a.cells })) });
+      await tx.auditLog.createMany({ data: diff.added.map((a, i) => ({ table: "TrackRow", rowId: String(idAt.get(from + i)), action: "insert", actorId: by.id, actorName: by.name, subject: subject(a.mo), after: { cells: a.cells, file: fromFile } })) });
       const last = await tx.trackRow.aggregate({ where: { tab: "calc" }, _max: { rowNo: true } });
       const c0 = (last._max.rowNo ?? 0) + 1;
       await tx.trackRow.createMany({ data: diff.calc.map((cells, i) => ({ tab: "calc", rowNo: c0 + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })) });

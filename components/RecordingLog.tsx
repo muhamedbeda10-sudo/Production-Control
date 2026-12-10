@@ -36,7 +36,6 @@ function FileIcon({ name }: { name: string }) {
   return <FileImage size={14} aria-hidden />;
 }
 
-/** The paper(s) a row came from: a link to each kept file, else its name. */
 /** A kept paper opens in a new tab; one not kept shows its name only. */
 function FileLink({ f }: { f: RecordedFile }) {
   return f.url
@@ -47,8 +46,10 @@ function FileLink({ f }: { f: RecordedFile }) {
 /** A production row in words, as a confirm names it. */
 const whatOf = (e: LogEntry) => `${formatQty(e.qty)} × ${e.part || "units"} at ${e.stage}`;
 
-function Source({ e, files }: { e: { origin: string; source: string; recording: number | null }; files: Record<number, RecordedFile[]> }) {
-  if (e.origin !== "app") return <span className="text-muted" title="Taken from the planning sheet at the cutover (09-12); its paper is named in its note">Sheet</span>;
+/** The paper(s) a row came from: a link to each kept file, else its name. */
+function Source({ e, files }: { e: { origin: string; source: string; recording: number | null; note: string }; files: Record<number, RecordedFile[]> }) {
+  // a sheet-era row names its paper in its note
+  if (e.origin !== "app") return <span className="text-muted" title="Taken from the planning sheet at the cutover (09-12)">Sheet{e.note && <small className="log-note" title={e.note}>{e.note}</small>}</span>;
   const kept = e.recording !== null ? files[e.recording] ?? [] : [];
   if (!kept.length) return <span className="text-muted" title="Recorded before the papers were kept: only the name">{e.source || "—"}</span>;
   return (
@@ -58,7 +59,7 @@ function Source({ e, files }: { e: { origin: string; source: string; recording: 
   );
 }
 
-export function RecordingLog({ day, days, entries, att, files, live, canFix }: {
+export function RecordingLog({ day, days, entries, att, files, live, initialKind = "prod", canFix }: {
   day: string;
   days: string[];
   entries: LogEntry[];
@@ -66,16 +67,21 @@ export function RecordingLog({ day, days, entries, att, files, live, canFix }: {
   files: Record<number, RecordedFile[]>;
   /** each paper's rows still counted, on every day it holds */
   live: Record<number, number[]>;
+  /** the view it opens on (Shifts opens the attendance) */
+  initialKind?: "prod" | "att";
   canFix: boolean;
 }) {
   const { go, ready } = useAddressFilter();
-  const [kind, setKind] = useState<Kind>("prod");
+  const [kind, setKind] = useState<Kind>(initialKind);
   const [line, setLine] = useState<"" | "TR" | "LV">("");
   const [shift, setShift] = useState("");
   const [stage, setStage] = useState("");
   const [onlyChanged, setOnlyChanged] = useState(false);
   const [onlyVoided, setOnlyVoided] = useState(false);
   const [q, setQ] = useState("");
+  const [pickedRec, setRec] = useState<number | null>(null); // one paper's rows only
+  // a paper picked on another day holds nothing here
+  const rec = pickedRec !== null && [...entries, ...att].some((e) => e.recording === pickedRec) ? pickedRec : null;
   const [summary, setSummary] = useState(false);
   const [historyOf, setHistoryOf] = useState<{ id: number; title: string } | null>(null);
   const [change, setChange] = useState<Change | null>(null);
@@ -83,24 +89,27 @@ export function RecordingLog({ day, days, entries, att, files, live, canFix }: {
   const stages = useMemo(() => [...new Set(entries.filter((e) => !line || e.line === line).map((e) => e.stage).filter(Boolean))].sort(), [entries, line]);
   const needle = q.trim().toLowerCase();
   const hit = (...xs: string[]) => !needle || xs.some((x) => x.toLowerCase().includes(needle));
-  const prod = entries.filter((e) => (!line || e.line === line) && (!shift || e.shift === shift) && (!stage || e.stage === stage)
-    && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.placed, e.source, e.by ?? ""));
+  const prod = entries.filter((e) => (rec === null || e.recording === rec) && (!line || e.line === line) && (!shift || e.shift === shift) && (!stage || e.stage === stage)
+    && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.placed, e.source, e.note, e.by ?? ""));
   // 'Changed rows only' is a production toggle (attendance is fixed by typing on Shifts): it never empties this view
-  const people = att.filter((a) => (!shift || a.shift === shift) && (!onlyVoided || a.voided)
+  const people = att.filter((a) => (rec === null || a.recording === rec) && (!shift || a.shift === shift) && (!onlyVoided || a.voided)
     && (!line || lineOfDept(a.dept) === line) && hit(a.dept, a.source, a.by ?? ""));
   const shown = kind === "prod" ? prod.length : people.length, total = kind === "prod" ? entries.length : att.length;
-  const hasActive = !!(line || shift || stage || onlyChanged || onlyVoided || q);
-  const reset = () => { setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setQ(""); };
+  const hasActive = !!(line || shift || stage || onlyChanged || onlyVoided || q || rec !== null);
+  const reset = () => { setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setQ(""); setRec(null); };
 
   // the papers of the day: one chip a recording (one Confirm), newest first
   const recordings = useMemo(() => {
-    const by = new Map<number, { id: number; by: string | null; at: string | null; rows: number; live: number[]; files: RecordedFile[] }>();
+    const by = new Map<number, { id: number; by: string | null; at: string | null; rows: number; live: number[]; files: RecordedFile[]; what: Set<string> }>();
     for (const e of [...entries, ...att]) {
       if (e.recording === null) continue;
       let r = by.get(e.recording);
-      if (!r) by.set(e.recording, (r = { id: e.recording, by: e.by, at: e.at, rows: 0, live: [], files: files[e.recording] ?? [] }));
+      if (!r) by.set(e.recording, (r = { id: e.recording, by: e.by, at: e.at, rows: 0, live: [], files: files[e.recording] ?? [], what: new Set() }));
       r.rows++;
       if (!e.voided) r.live.push(e.id);
+      // what the paper holds: its shifts, and its lines' stages or departments
+      r.what.add(e.shift);
+      r.what.add("dept" in e ? e.dept : `${e.line} ${e.stage}`);
     }
     return [...by.values()].map((r) => ({ ...r, all: live[r.id] ?? r.live })).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
   }, [entries, att, files, live]);
@@ -137,7 +146,7 @@ export function RecordingLog({ day, days, entries, att, files, live, canFix }: {
       {recordings.length > 0 && (
         <section className="log-papers" aria-label="The day's papers">
           {recordings.map((r) => (
-            <div key={r.id} className="log-paper">
+            <div key={r.id} className={`log-paper ${rec === r.id ? "on" : ""}`}>
               <div className="log-paper-files">
                 {r.files.length ? r.files.map((f) => <FileLink key={f.name} f={f} />)
                   : <span className="log-file log-file-off"><ClipboardList size={14} aria-hidden /><span>Typed in the review</span></span>}
@@ -146,6 +155,10 @@ export function RecordingLog({ day, days, entries, att, files, live, canFix }: {
                 <span>{r.by ?? "—"}</span><span>·</span><span>{timeOf(r.at)}</span><span>·</span><span className="tabnum">{r.rows} row{r.rows === 1 ? "" : "s"}</span>
                 {r.live.length < r.rows && <span className="text-bad-fg">· {r.rows - r.live.length} voided</span>}
               </div>
+              <div className="log-paper-what">{[...r.what].filter(Boolean).join(" · ")}</div>
+              <button type="button" className="btn btn-ghost btn-sm" aria-pressed={rec === r.id} onClick={() => setRec((v) => (v === r.id ? null : r.id))} title="Show only this paper's rows">
+                <LayoutList size={13} aria-hidden /> {rec === r.id ? "All rows" : "Its rows"}
+              </button>
               {canFix && r.all.length > 0 && (
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChange({ kind: "void", ids: r.all, what: `all ${r.all.length} rows of this paper${r.all.length > r.live.length ? " (on every day it holds)" : ""}` })} title="Void every row of this paper (kept, struck through, left out of the figures)"><Ban size={13} aria-hidden /> Void all</button>
               )}

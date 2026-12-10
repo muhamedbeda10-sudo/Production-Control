@@ -101,6 +101,9 @@ export async function orderHistory(mo: string, access: HistoryAccess): Promise<A
     ...(ledgerIds.length ? [{ table: "HandoverEntry", rowId: { in: ledgerIds } }] : []),
     ...(returnIds.length ? [{ table: "ReturnEntry", rowId: { in: returnIds } }] : []),
     ...(closeoutIds.length ? [{ table: "CloseoutEntry", rowId: { in: closeoutIds } }] : []),
+    // the recorded rows (H4): the papers' rows naming the MO, and its plan order's uploads and edits
+    { table: "TrackRow", subject: key },
+    { table: "TrackRow", subject: { startsWith: "Plan ", endsWith: ` ${key}` } },
   ];
   const more = linked.length ? await prisma.auditLog.findMany({ where: { OR: linked }, orderBy: NEWEST_AUDIT, take: READ }) : [];
   const all = new Map([...own, ...more].map((r) => [r.id, r]));

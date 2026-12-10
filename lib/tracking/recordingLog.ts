@@ -7,7 +7,6 @@ import { isoOf } from "./views";
 /** The Log's columns (LogDraft order: lib/tracking/intake.ts logCells). */
 export const LOG = { date: 0, shift: 1, stage: 2, machine: 3, fg: 4, part: 5, qty: 6, note: 7, partsNo: 8, mo: 9, bom: 10 } as const;
 /** The Attendance tab's columns that name a row. */
-const ATT = { date: 0, shift: 1, dept: 2 } as const;
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor(c)) : text(c));
@@ -15,7 +14,7 @@ const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor
 /** What a Change history row is about: a production row's MO (else its department and day), an attendance row's day,
  *  shift and department (as typed attendance writes it). */
 export function rowSubject(tab: string, cells: readonly Cell[]): string {
-  if (tab === "att") return `Attendance ${dayOf(cells[ATT.date])} ${text(cells[ATT.shift])} ${text(cells[ATT.dept])}`.trim();
+  if (tab === "att") return `Attendance ${dayOf(cells[ATT_COL.date])} ${text(cells[ATT_COL.shift])} ${text(cells[ATT_COL.dept])}`.trim();
   if (tab === "log") return text(cells[LOG.mo]) || `Production ${dayOf(cells[LOG.date])} ${text(cells[LOG.stage])}`.trim();
   return tab;
 }
@@ -155,6 +154,8 @@ export function movedMos(before: TrackOutput, after: TrackOutput): MovedMo[] {
 type Stored = unknown;
 /** The cells a Change history row kept: the cells themselves (typed attendance, plan rows) or { cells, … } (H4). */
 const cellsIn = (v: Stored): Cell[] | null => (Array.isArray(v) ? (v as Cell[]) : v && typeof v === "object" && Array.isArray((v as { cells?: unknown }).cells) ? (v as { cells: Cell[] }).cells : null);
+/** The file a row came in by (a paper, a plan file), as Change history keeps it. */
+const fileIn = (v: Stored) => (v && typeof v === "object" && !Array.isArray(v) && typeof (v as { file?: unknown }).file === "string" ? (v as { file: string }).file : "");
 const reasonIn = (v: Stored) => (v && typeof v === "object" && !Array.isArray(v) && typeof (v as { reason?: unknown }).reason === "string" ? (v as { reason: string }).reason : "");
 
 /** A production row in words: "6 × BODY at Cutting (Punch 3), 08-12 Day". */
@@ -168,16 +169,17 @@ function production(c: readonly Cell[]): string {
 export function trackRowSentence(r: { action: string; subject: string | null; changed: readonly string[]; before: Stored; after: Stored }): string {
   const subject = r.subject ?? "";
   const now = cellsIn(r.after), was = cellsIn(r.before), row = now ?? was ?? [];
+  const from = fileIn(r.after) ? ` — from ${fileIn(r.after)}` : "";
   if (subject.startsWith("Attendance ")) {
-    const fig = (c: readonly Cell[] | null) => (c ? `present ${text(c[3]) || "—"}, absent ${text(c[4]) || "—"}` : "");
+    const fig = (c: readonly Cell[] | null) => (c ? `present ${text(c[ATT_COL.present]) || "—"}, absent ${text(c[ATT_COL.absent]) || "—"}` : "");
     if (r.action === "delete") return `Removed the attendance of ${subject.slice(11)} (${fig(was)})`;
-    return was && now ? `Changed the attendance of ${subject.slice(11)}: ${fig(was)} → ${fig(now)}` : `Recorded the attendance of ${subject.slice(11)}: ${fig(now)}`;
+    return was && now ? `Changed the attendance of ${subject.slice(11)}: ${fig(was)} → ${fig(now)}` : `Recorded the attendance of ${subject.slice(11)}: ${fig(now)}${from}`;
   }
-  if (subject.startsWith("Plan ")) return `${r.action === "insert" ? "Added" : r.action === "delete" ? "Removed" : "Changed"} the plan order ${subject.slice(5)}`;
+  if (subject.startsWith("Plan ")) return `${r.action === "insert" ? "Added" : r.action === "delete" ? "Removed" : "Changed"} the plan order ${subject.slice(5)}${from}`;
   const why = reasonIn(r.after) ? ` — ${reasonIn(r.after)}` : "";
   if (r.changed.includes("voided")) return `Voided the record of ${production(row)}${why}`;
   if (r.changed.includes("restored")) return `Put back the record of ${production(row)}`;
-  if (r.action === "insert") return `Recorded ${production(row)}`;
+  if (r.action === "insert") return `Recorded ${production(row)}${from}`;
   if (r.action === "delete") return `Removed the record of ${production(row)}`;
   return `Fixed the record of ${production(was ?? row)}${why}`;
 }
@@ -281,7 +283,8 @@ export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[
   };
   for (const a of att.filter(on)) get(lineOfDept(a.dept), a.dept).att.push(a);
   for (const e of entries.filter(on)) {
-    const d = get(e.line, attDeptOf(e) || e.stage || "Other");
+    // a department is one card on the line its attendance belongs to (Shot Blasting serves both lines)
+    const dept = attDeptOf(e), d = dept ? get(lineOfDept(dept), dept) : get(e.line, e.stage || "Other");
     const name = e.machine || "—";
     let m = d.machines.find((x) => x.machine === name);
     if (!m) d.machines.push((m = { machine: name, rows: [], qty: 0 }));

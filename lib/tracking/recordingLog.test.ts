@@ -98,6 +98,11 @@ describe("the Day summary: by department and machine, with who was there", () =>
     expect(attDeptOf({ stage: "Cutting", machine: "Punch 2", line: "LV", part: "" })).toBe("Punching LV/MB");
     expect(daySummary(rows, att, "Night")).toEqual([]);
   });
+  it("a department both lines share is one card, with its attendance (LV shot blast under Shot Blasting)", () => {
+    const rows = logEntries([src(1, 1, [46364, "Day", "Shot Blasting", "", "FG-SUSA-8567020", "ENCLOSURE", 3])], [["✓", "LV", ""]]);
+    const att = [{ id: 9, day: "2026-12-08", shift: "Day", dept: "Shot Blasting", present: 2, absent: 0, overtime: 0, note: "", origin: "app" as const, by: null, at: null, source: "", recording: null, voided: null }];
+    expect(daySummary(rows, att).map((d) => `${d.line}|${d.dept}|${d.machines.length}|${d.att.length}`)).toEqual(["TR|Shot Blasting|1|1"]);
+  });
 });
 
 describe("Change history sentences of recorded rows", () => {
@@ -114,6 +119,8 @@ describe("Change history sentences of recorded rows", () => {
 
   it("a stored row as Change history hands it over ({ cells }, lib/server/audit.ts view) reads the same", () => {
     expect(trackRowSentence({ action: "insert", subject: "SF01/MO/1", changed: [], before: null, after: { cells: c } })).toBe("Recorded 4 × BODY at Cutting (Punch 3), 2026-12-08 Day");
+    expect(trackRowSentence({ action: "insert", subject: "SF01/MO/1", changed: [], before: null, after: { cells: c, file: "cut.jpg" } })).toBe("Recorded 4 × BODY at Cutting (Punch 3), 2026-12-08 Day — from cut.jpg");
+    expect(trackRowSentence({ action: "insert", subject: "Plan Dec-2026 PF01/MO/52035-001", changed: [], before: null, after: { cells: c, file: "12-2026 Rev_2.0.xlsx" } })).toBe("Added the plan order Dec-2026 PF01/MO/52035-001 — from 12-2026 Rev_2.0.xlsx");
     expect(trackRowSentence({ action: "insert", subject: "Attendance 2026-12-08 Day Welding TX", changed: [], before: null, after: { cells: [46364, "Day", "Welding TX", 7, 1] } })).toMatch(/present 7, absent 1$/);
   });
 

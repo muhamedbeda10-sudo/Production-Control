@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 // The Log (H4): a day's recordings — production and attendance, the papers they came from, who and when — with the
 // Day summary, and fix / void for whoever records papers. It replaces the old Daily log's Entries screen (D210), on the
 // engine's own inputs (TrackRow).
-export default async function LogPage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
+export default async function LogPage({ searchParams }: { searchParams: Promise<{ day?: string; kind?: string }> }) {
   await guardTab("/log");
   const user = await getCurrentUser();
   const sp = await searchParams;
@@ -19,7 +19,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
     <div className="space-y-3">
       <PageHead title="Log" sub="Everything recorded, day by day: the papers, the production and the attendance" />
       {view ? (
-        <RecordingLog day={view.day} days={view.days} entries={view.entries} att={view.att} files={view.files} live={view.live} canFix={!!user && hasPerm(user, INTAKE_PERM)} />
+        <RecordingLog day={view.day} days={view.days} entries={view.entries} att={view.att} files={view.files} live={view.live} initialKind={sp.kind === "att" ? "att" : "prod"} canFix={!!user && hasPerm(user, INTAKE_PERM)} />
       ) : (
         <p className="text-muted">Nothing is recorded yet.</p>
       )}

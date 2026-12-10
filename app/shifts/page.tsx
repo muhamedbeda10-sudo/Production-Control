@@ -97,7 +97,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               {canType ? <AttendanceModes day={day} sec={sp.sec} rec={rec} /> : <span />}
-              <RecordedHistoryButton query={`att=${day}`} title={`Attendance recorded for ${day}`} label="Who recorded it" logHref={`/log?day=${day}`} />
+              <RecordedHistoryButton query={`att=${day}`} title={`Attendance recorded for ${day}`} label="Who recorded it" logHref={`/log?day=${day}&kind=att`} />
             </div>
             {engGroups.length === 0
               ? <DeptAttendance key={day} data={data} editableDepts={editableDepts.filter((d) => depts.includes(d))} depts={depts} />

@@ -239,11 +239,12 @@ const ORDER_COLS: Record<string, readonly (readonly ["mo" | "bom" | "soi", strin
   // a close-out log row is its closing's order's; an old one names its sales order only
   CloseoutEntry: [["mo", "orderMo"], ["soi", "soi"]],
 };
-/** A recorded row's order is its Change history subject when that is an MO. */
-
 /** The order a row is about, off the row itself (as it is now, else as it was). */
 function orderOf(r: AuditRow): AuditLine["order"] {
-  if (r.table === "TrackRow") return r.subject && MO_AT_START.test(r.subject) ? { mo: r.subject } : null;
+  if (r.table === "TrackRow") {
+    const mo = r.subject?.startsWith("Plan ") ? r.subject.split(" ").at(-1) ?? "" : r.subject ?? ""; // "Plan Dec-2026 PF01/MO/49412"
+    return MO_AT_START.test(mo) ? { mo } : null;
+  }
   const row = r.after ?? r.before;
   for (const [kind, col] of ORDER_COLS[r.table] ?? []) {
     const v = row?.[col];
