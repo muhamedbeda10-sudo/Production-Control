@@ -4,6 +4,7 @@ import { isoOf, serialOf, SHIFTS } from "@/lib/tracking/days";
 import type { TrackOutput } from "@/lib/tracking/engine";
 import { PARTS, reportParts, type Part, type SeesLine } from "@/lib/tracking/aiReport";
 import { canSeePath } from "@/lib/domain/tabs";
+import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { guarded, json } from "./result";
 import { type ReadTool } from "./types";
 
@@ -41,7 +42,8 @@ export const getProductionReport: ReadTool<ReportInput> = {
   status: (i) => `Reading the production report${i.date ? ` of ${i.date}` : ""}`,
   run: guarded(async (i, ctx) => {
     const attendance = !ctx.hidden.has("shifts");
-    const seesLine: SeesLine = (line) => canSeePath(ctx.hidden, "/tracker", line);
+    const seen = new Set(PRODUCT_LINES.filter((line) => canSeePath(ctx.hidden, "/tracker", line)));
+    const seesLine: SeesLine = (line) => seen.has(line);
     const rep = await reportFor(i.date ?? null, i.shift ?? null);
     if (!rep) return { ok: true, text: "No production is recorded in the app yet." };
     const want = new Set<Part>(i.parts ?? ["dashboard"]);

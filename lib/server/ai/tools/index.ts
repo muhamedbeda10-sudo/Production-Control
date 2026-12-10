@@ -14,7 +14,7 @@ import { MACHINE_STOP_TOOLS } from "./machineStops";
 import { MATERIAL_HISTORY_TOOLS } from "./materialHistory";
 import { MO_MATERIAL_TOOLS } from "./moMaterial";
 import { GUIDE_TOOLS } from "./guides";
-import type { AiTool, AnyActionDef } from "./types";
+import { toolOpen, type AiTool, type AnyActionDef } from "./types";
 
 // Every tool the assistant has, grouped by the part of the app it reads —
 // the one list the model's tools, the guides (lib/server/ai/guides) and the
@@ -50,7 +50,7 @@ export const READ_TOOL_TITLES: Readonly<Record<string, string>> = Object.fromEnt
 
 /** The tools this person's assistant gets, in the fixed order. */
 export function toolsFor(o: { hidden: ReadonlySet<string>; actionsPaused?: boolean }): AiTool[] {
-  return AI_TOOLS.filter((t) => !t.tabs?.some((x) => o.hidden.has(x)) && (t.sees?.(o.hidden) ?? true) && !(o.actionsPaused && t.kind === "propose"));
+  return AI_TOOLS.filter((t) => toolOpen(t, o.hidden) && !(o.actionsPaused && t.kind === "propose"));
 }
 
 /** The changes the assistant may propose, by tool name — what an approved card runs. */

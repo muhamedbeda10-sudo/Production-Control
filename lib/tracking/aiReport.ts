@@ -4,6 +4,7 @@ import { shownText } from "./days";
 import { delayedExtras } from "./paperChecks";
 import type { Cell, Grid, TrackOutput } from "./engine";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
+import { cellNum } from "./cells";
 
 /** Each plan's name, as the assistant names it. */
 const PLAN_NAME = { TX: "Transformers", LV: "LV panels (USS / PSS)", MB: "Meter boxes" } as const;
@@ -50,35 +51,37 @@ export function withoutAttendance(rows: Grid): Grid {
 /** Whether the reader sees a line's Plan Tracker (all lines when not given). */
 export type SeesLine = (line: ProductLine) => boolean;
 
+/** The line whose Plan Tracker shows each plan of the Dashboard (the meter boxes under LV until #252). */
+const PLAN_LINE = { TX: "TR", LV: "LV", MB: "LV" } as const satisfies Record<(typeof PLANS)[number], ProductLine>;
+
+/** A row's kind (its first cell), banded rows (lower case) read as their kind. */
+const kind = (r: readonly Cell[]) => String(r[0] ?? "").toUpperCase();
 /** A row that lays a list out (section, header, blank, none, totals) rather than one record of it. */
-const LAYOUT = new Set(["S", "H", "E", "N", "T", "Z", "M"]);
-const isRecord = (r: readonly Cell[]) => !LAYOUT.has(String(r[0] ?? "").toUpperCase());
+const LAYOUT = new Set(["S", "SA", "H", "HA", "E", "N", "T", "Z", "M"]);
+const isRecord = (r: readonly Cell[]) => !LAYOUT.has(kind(r));
 /** A record whose line cell (at `col`) names a line the reader does not see goes; layout rows and lineless records stay. */
 const onLines = (rows: Grid, col: number, sees: SeesLine): Grid =>
   rows.filter((r) => { const l = isRecord(r) ? screenLineOf(r[col]) : null; return !l || sees(l); });
 
-const num = (c: Cell | undefined) => (typeof c === "number" ? c : 0);
-const blankZero = (n: number): Cell => n || "";
-
 /** The Delayed MOs on the reader's lines: the list (line cell 3; up to its first blank row — the FOR REVIEW log rows
  *  under it carry no line), the TX supplied with no painting record (the transformers' alone) and the stages recorded
- *  below a later one (line cell 3), each list saying "none" when nothing of it is left. */
+ *  below a later one (line cell 3; its title's all-lines totals dropped), each saying "none" when nothing is left. */
 function delayedOn(out: TrackOutput, sees: SeesLine) {
-  const p = out.result.papers, end = out.dl.rows.findIndex((r) => r[0] === "E");
-  const list = onLines(end < 0 ? out.dl.rows : out.dl.rows.slice(0, end), 3, sees), n = list.filter(isRecord).length;
-  if (!n && !list.some((r) => r[0] === "N")) list.push(["N", "No delayed MOs"]);
-  const below = onLines(p.belowRows, 3, sees);
-  const belowLeft = below.length && !below.some(isRecord) ? [["S", "RECORDED BELOW A LATER STAGE"], ["N", "No stage is recorded below a later one"]] : below.length ? [["S", "RECORDED BELOW A LATER STAGE"], ...below.slice(1)] : [];
-  const extras = [sees("TR") ? p.supplied : [], belowLeft].flatMap((x) => (x.length ? [["E"], ...x] : []));
-  return { count: n, title: `${n} delayed MOs`, rows: [...list, ...extras] };
+  const end = out.dl.rows.findIndex((r) => kind(r) === "E");
+  const list = onLines(end < 0 ? out.dl.rows : out.dl.rows.slice(0, end), 3, sees), count = list.filter(isRecord).length;
+  if (!count && !list.some((r) => kind(r) === "N")) list.push(["N", "No delayed MOs"]);
+  const below = onLines(out.result.papers.belowRows, 3, sees);
+  const belowLeft = !below.length ? [] : [["S", "RECORDED BELOW A LATER STAGE"], ...(below.some(isRecord) ? below.slice(1) : [["N", "No stage is recorded below a later one"]])];
+  return { count, title: `${count} delayed MOs`, rows: [...list, ...delayedExtras(out, { supplied: sees("TR") ? undefined : [], belowRows: belowLeft })] };
 }
 
-/** The Daily report's departments on the reader's lines: each line's block (its section title names the line — the
- *  departments and that line's attendance beside them) is left out whole for a line the reader does not see. */
+/** The Daily report's departments on the reader's lines: each line's block (its section title, as the engine writes it
+ *  in core.ts, names the line — the departments and that line's attendance beside them) is left out whole for a line
+ *  the reader does not see. */
 function departmentsOn(body: Grid, sees: SeesLine): Grid {
   let line: ProductLine | null = null;
   return body.filter((r) => {
-    if (/^S/i.test(String(r[0] ?? ""))) {
+    if (kind(r).startsWith("S")) {
       const t = String(r[1] ?? "").toUpperCase();
       line = t.startsWith("TRANSFORMERS") ? "TR" : /^(LV PANELS|METER BOXES)/.test(t) ? "LV" : null;
     }
@@ -86,42 +89,42 @@ function departmentsOn(body: Grid, sees: SeesLine): Grid {
   });
 }
 
-/** The machine logs on the reader's lines (line cell 2): each stage's machines with their rows on those lines, the
- *  machine's and the stage's totals and the counts in the titles taken again from what is left. */
+/** The machine logs on the reader's lines (line cell 2): each stage's machines with their rows on those lines, and the
+ *  machine's and the stage's totals and the counts taken again from what is left. */
 function machinesOn(out: TrackOutput, sees: SeesLine) {
   const rows: Grid = [], tot = [0, 0], worked = new Set<string>();
-  let sec: { title: string; head: Cell[]; recs: Cell[][] } | null = null;
+  let sec: { stage: string; head: Cell[]; byMachine: Map<string, Cell[][]> } | null = null;
   const close = () => {
-    if (!sec?.recs.length) return;
-    const byMachine = new Map<string, Cell[][]>(), sd = [0, 0];
-    for (const r of sec.recs) byMachine.set(String(r[1]), [...(byMachine.get(String(r[1])) ?? []), r]);
-    const body: Grid = [];
-    for (const [m, rs] of byMachine) {
+    if (!sec?.byMachine.size) return;
+    const body: Grid = [], sd = [0, 0];
+    for (const [m, rs] of sec.byMachine) {
       const md = [0, 0];
-      rs.forEach((r, j) => { md[0] += num(r[7]); md[1] += num(r[8]); body.push([j === 0 ? "P" : "Q", j === 0 ? m : "", ...r.slice(2)]); });
+      rs.forEach((r, j) => { md[0] += cellNum(r[5]); md[1] += cellNum(r[6]); body.push([j === 0 ? "P" : "Q", j === 0 ? m : "", ...r]); });
       if (rs.length > 1) body.push(["M", "", "", "", "", "", m + "  total", md[0], md[1], md[0] + md[1], ""]);
       sd[0] += md[0]; sd[1] += md[1]; worked.add(m);
     }
     tot[0] += sd[0]; tot[1] += sd[1];
-    const title = sec.title.replace(/^(.*?   ·   )\d+ machines?(   ·   )\d+ pcs/, (_, a: string, b: string) => `${a}${byMachine.size} machine${byMachine.size === 1 ? "" : "s"}${b}${sd[0] + sd[1]} pcs`);
-    const stage = title.split("   ·   ")[0].toLowerCase();
-    rows.push(["S", title], ...(sec.head.length ? [sec.head] : []), ...body, ["Z", "Total " + stage, "", "", "", "", "", sd[0], sd[1], sd[0] + sd[1], ""], ["E"]);
+    const n = sec.byMachine.size;
+    rows.push(["S", `${sec.stage}   ·   ${n} machine${n === 1 ? "" : "s"}   ·   ${sd[0] + sd[1]} pcs`], ...(sec.head.length ? [sec.head] : []), ...body,
+      ["Z", "Total " + sec.stage.toLowerCase(), "", "", "", "", "", sd[0], sd[1], sd[0] + sd[1], ""], ["E"]);
   };
   let machine = "";
   for (const r of out.mc.rows) {
-    const tag = String(r[0] ?? "").toUpperCase();
-    if (tag === "S") { close(); sec = { title: String(r[1]), head: [], recs: [] }; }
-    else if (tag === "H" && sec) sec.head = r;
-    else if ((tag === "P" || tag === "Q") && sec) {
-      if (tag === "P") machine = String(r[1]);
+    const k = kind(r);
+    if (k === "S") { close(); sec = { stage: String(r[1]).split("   ·   ")[0], head: [], byMachine: new Map() }; }
+    else if (k === "H" && sec) sec.head = r;
+    else if ((k === "P" || k === "Q") && sec) {
+      if (k === "P") machine = String(r[1]);
       const l = screenLineOf(r[2]);
-      if (!l || sees(l)) sec.recs.push([tag, machine, ...r.slice(2, 7), blankZero(num(r[7])), blankZero(num(r[8])), num(r[9]), ""]);
+      if (l && !sees(l)) continue;
+      let list = sec.byMachine.get(machine);
+      if (!list) sec.byMachine.set(machine, (list = []));
+      list.push(r.slice(2));
     }
   }
   close();
   if (!rows.length) rows.push(["N", "No machine output recorded on this date on the lines this account sees"], ["E"]);
-  const title = String(out.mc.top).replace(/^\d+/, String(worked.size)).replace(/Day \d+ pcs/, `Day ${tot[0]} pcs`).replace(/Night \d+ pcs/, `Night ${tot[1]} pcs`);
-  return { title, rows };
+  return { title: `${worked.size} machines / stations worked   ·   Day ${tot[0]} pcs   ·   Night ${tot[1]} pcs`, rows };
 }
 
 /** The parts asked for, in PARTS order. `attendance: false` (Shifts hidden from the reader) leaves the workers out of
@@ -135,18 +138,21 @@ export function reportParts(out: TrackOutput, want: ReadonlySet<Part>, { attenda
     dashboard: () => {
       const d = dashboardOf(out);
       // the report day's pieces, machines, log and supply are every line's at once: only for whom sees every line
-      if (sees) return { title: d.title, lines: d.lines.filter((_, i) => sees(screenLineOf(PLANS[i])!)) };
+      if (sees) return { title: d.title, lines: d.lines.filter((_, i) => sees(PLAN_LINE[PLANS[i]])) };
+      if (attendance) return d;
       const reportDay: Partial<typeof d.reportDay> = { ...d.reportDay };
-      if (!attendance) delete reportDay.workersPresent;
+      delete reportDay.workersPresent;
       return { ...d, reportDay };
     },
     // the Delayed MOs tab + what Paper gaps lists (D208)
     delayed: () => {
-      if (!sees) return { count: out.dl.n, ...view([...out.dl.rows, ...delayedExtras(out)], out.dl.top) };
-      const d = delayedOn(out, sees);
+      const d = sees ? delayedOn(out, sees) : { count: out.dl.n, title: out.dl.top, rows: [...out.dl.rows, ...delayedExtras(out)] };
       return { count: d.count, ...view(d.rows, d.title) };
     },
-    machines: () => (sees ? ((m) => view(m.rows, m.title))(machinesOn(out, sees)) : view(out.mc.rows, out.mc.top)),
+    machines: () => {
+      const m = sees ? machinesOn(out, sees) : { title: out.mc.top, rows: out.mc.rows };
+      return view(m.rows, m.title);
+    },
     departments: () => {
       const body = sees ? departmentsOn(out.dr.body, sees) : out.dr.body;
       return shownRows(attendance ? body : withoutAttendance(body));

@@ -113,3 +113,9 @@ export interface ActionDef<I = Record<string, unknown>> extends Omit<ToolBase<I>
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyActionDef = ActionDef<any>;
+
+/** Whether a tool (or a proposal's change) is open to someone with these screens hidden: none of its `tabs` hidden,
+ *  and its `sees` (when it has one) true. */
+export function toolOpen(t: Pick<ToolBase<unknown>, "tabs" | "sees">, hidden: ReadonlySet<string>): boolean {
+  return !t.tabs?.some((x) => hidden.has(x)) && (t.sees?.(hidden) ?? true);
+}
