@@ -5,6 +5,7 @@ import { auditSince, auditTablesClosedTo, auditTrail } from "@/lib/server/audit"
 import { AUDIT_TABLE_LABEL } from "@/lib/domain/audit";
 import { PageHead } from "@/components/ui";
 import { AuditTrail } from "@/components/AuditTrail";
+import { factoryDayISO } from "@/lib/domain/dates";
 
 export const metadata = { title: "Change history — ATC" };
 export const dynamic = "force-dynamic";
@@ -41,7 +42,7 @@ export default async function ChangeHistoryPage({ searchParams }: { searchParams
   return (
     <>
       <PageHead title="Change history" sub="Who changed what, and when" />
-      <AuditTrail rows={rows} more={more} since={since} filter={filter} paged={before !== null} tables={tables.map((t) => ({ value: t, label: AUDIT_TABLE_LABEL[t] }))} />
+      <AuditTrail rows={rows} more={more} since={since} today={factoryDayISO(new Date())} filter={filter} paged={before !== null} tables={tables.map((t) => ({ value: t, label: AUDIT_TABLE_LABEL[t] }))} />
     </>
   );
 }

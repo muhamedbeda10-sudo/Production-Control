@@ -4,18 +4,8 @@
     "app/globals.css": 55
   },
   "native-confirm": {},
-  "native-date-input": {
-    "app/admin/workers/WorkersManager.tsx": 2,
-    "components/AuditTrail.tsx": 2,
-    "components/DateSlicer.tsx": 1,
-    "components/PlanImport.tsx": 1,
-    "components/report/ReportIntake.tsx": 2
-  },
-  "native-select": {
-    "components/PlanImport.tsx": 1,
-    "components/report/PlanUpload.tsx": 1,
-    "components/report/ReportIntake.tsx": 4
-  },
+  "native-date-input": {},
+  "native-select": {},
   "palette-class": {},
   "role-dialog": {
     "components/AppNav.tsx": 1,
