@@ -28,6 +28,7 @@ One rule, one place; screens only show. Each layer imports only the layers below
 
 ## Enforced by
 
-- `eslint.config.mjs`: layer boundaries as warnings (`@typescript-eslint/no-restricted-imports`).
+- `eslint.config.mjs`: layer boundaries as warnings (`@typescript-eslint/no-restricted-imports`); a `"use client"` file importing an engine value is an error.
+- `tests/guards/architecture.test.ts` (`engine-run-in-client-bundle`): no client file reaches the engine's entry or core through `lib/` (docs/performance.md 3).
 - `tests/guards/architecture.test.ts`: a ratchet; each file's count of an old pattern may only go down.
 - `tests/trackRowReaders.test.ts`, the number, screen and Excel locks (ADR 0003).

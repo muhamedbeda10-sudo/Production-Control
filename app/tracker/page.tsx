@@ -118,7 +118,7 @@ export default async function TrackerPage({
     }
     const lvView = openFirst(lvRows, sp.closed === "1");
     // each BOM's drawing & nesting mark (lib/domain/bomPrep.ts) — a failed read leaves the sheet without them
-    const lvPrep = await bomPrepMarks(line, lvView.rows.map((r) => r.bom)).catch(() => ({}));
+    const [lvPrep, barTools] = await Promise.all([bomPrepMarks(line, lvView.rows.map((r) => r.bom)).catch(() => ({})), barToolsFor(user, line)]);
     return (
       <>
         <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />
@@ -131,7 +131,7 @@ export default async function TrackerPage({
           seeCloseout={sees.closeout}
           prefs={lvPrefs}
           // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here
-          barTools={await barToolsFor(user, line)}
+          barTools={barTools}
           head={<>
             <PageHead title="Plan Tracker" sub={`One row per ${LINE_UNIT[line]} order, every stage`} />
           </>}
@@ -175,10 +175,11 @@ export default async function TrackerPage({
   // the 🧱 beside each order: green every BOM material entered, red none, yellow some
   // and each BOM's drawing & nesting mark (lib/domain/bomPrep.ts) — a failed read leaves the sheet without them
   // and the BOMs with no parts map (#268): their Parts # papers make no units
-  const [materialMarks, prepMarks, noPartsMap] = await Promise.all([
+  const [materialMarks, prepMarks, noPartsMap, barTools] = await Promise.all([
     sees.material ? trackerMaterialMarks(view.rows).catch(() => ({})) : {},
     bomPrepMarks("TR", view.rows.map((r) => r.bom)).catch(() => ({})),
     bomsWithNoPartsMap(view.rows.map((r) => r.bom)).catch(() => []),
+    barToolsFor(user, "TR"),
   ]);
   return (
     <>
@@ -196,7 +197,7 @@ export default async function TrackerPage({
         closeoutLog={canSeePath(hidden, "/closeout")}
         seeDelivered={sees.delivered}
         seeMaterial={sees.material}
-        barTools={await barToolsFor(user, "TR")}
+        barTools={barTools}
         // Delivered / Finished go by the MTR (audit LOG-6); the shot blasting no order could take (LOG-7)
         mtrTo={eng?.mtrTo ?? null}
         papersTo={eng?.papersTo ?? null}
