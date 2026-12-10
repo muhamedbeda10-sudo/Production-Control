@@ -8,7 +8,7 @@
 // The xlsx XML is edited in place (lib/tracking/xlsxSheet.ts): a library that rewrites the file would drop its charts.
 import JSZip from "jszip";
 import { ENG, type Cell, type Dash, type DashRaw, type DayRaw, type Grid, type PlanCols, type TrackInputs, type TrackOutput } from "./engine";
-import { SHIFTS, dayText } from "./views";
+import { SHIFTS, dayText } from "./days";
 import { XSheet, cellText, colName, colNum, sharedStrings, textXml, unesc, type XCell } from "./xlsxSheet";
 
 /** 'Dec-2026': the month a day belongs to (the engine's). */

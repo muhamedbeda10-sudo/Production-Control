@@ -249,10 +249,11 @@ function computeAll(inp: TrackInputs) {
   const dlOut = delayedTab();
   const today: DashToday = { machines: raw.mach.length, entries: raw.logN, issues: raw.logIss, pcs: raw.pcs, pcsByShift: raw.pcsSh, weldSteps: raw.wSteps,
     supplied: raw.mtrQ, mtrLines: raw.mtrN, att: raw.att, target: Object.fromEntries(LN3.map(function (x, i) { return [dashLineOf(x[1]), raw.tgt[i]]; })) as Record<DashLine, number | ''> };
-  const result = trackingResultOf({ attendance, paperGaps, dashboard: { day: dayScope.named, months: monthScopes, today }, inp, logIJ, orders, planOut, txStatus });
+  const check = selfCheck(dlOut);
+  const result = trackingResultOf({ attendance, check, paperGaps, dashboard: { day: dayScope.named, months: monthScopes, today }, inp, logIJ, orders, planOut, txStatus });
   return {
     gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,
-    check: selfCheck(dlOut),
+    check: check,
     logIJ: logIJ,
     plans: planOut, result,
     dr: { top: drTop, summary: summary.map(function (r) { return r.slice(0, 7); }), body: body, seps: drB.seps, mo: moB }, // Beda 05-12 11:24: summary shows only up to Achievement

@@ -2,7 +2,7 @@
 // who recorded it, the MO the engine placed it on, and its fixes and voids. Pure: the rows in, the view out
 // (lib/server/tracking.ts reads the database; app/log shows it).
 import { LOG_COLS as LOG, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
-import { isoOf } from "./views";
+import { isoOf } from "./days";
 
 /** The Log's columns (LogDraft order: lib/tracking/intake.ts logCells). */
 /** The Attendance tab's columns that name a row. */
