@@ -27,9 +27,6 @@ function gateLiterals(): { where: string; key: string }[] {
   return out;
 }
 
-/** The meter boxes' jobs other than their plan stay an admin's until the three-lines screens give them keys (#252). */
-const ADMIN_ONLY_UNTIL_252 = new Set(["mb.closeout", "mb.prep"]);
-
 describe("the gates' keys", () => {
   it("finds the gates in the code", () => {
     expect(gateLiterals().length).toBeGreaterThan(8);
@@ -38,10 +35,7 @@ describe("the gates' keys", () => {
     for (const { where, key } of gateLiterals()) expect(PERM_KEYS.has(key), `${where}: "${key}"`).toBe(true);
   });
   it("builds only catalogue keys for every line's jobs and every department's shift log", () => {
-    for (const line of ["TR", "LV", "MB"]) for (const job of ["import", "closeout", "prep"] as const) {
-      const key = linePermKey(line, job);
-      if (!ADMIN_ONLY_UNTIL_252.has(key)) expect(PERM_KEYS.has(key), `${line} ${job}: ${key}`).toBe(true);
-    }
+    for (const line of ["TR", "LV", "MB"]) for (const job of ["import", "closeout", "prep"] as const) expect(PERM_KEYS.has(linePermKey(line, job)), `${line} ${job}`).toBe(true);
     for (const plan of ["TX", "LV", "MB"] as const) expect(PERM_KEYS.has(planPermKey(plan)), plan).toBe(true);
     for (const dept of ["Cut", "Welding", "ShotBlast", "Painting", "Punching", "Bending", "PaintingLV"]) expect(PERM_KEYS.has(shiftPermKey(dept)), dept).toBe(true);
   });

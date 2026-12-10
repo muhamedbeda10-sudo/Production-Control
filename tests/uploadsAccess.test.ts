@@ -64,11 +64,11 @@ describe("serveUpload (the production papers, audit PERM-2)", () => {
     expect((await serveUpload("papers", PAPER)).status).toBe(200);
   });
   it("opens it to whom records papers on a Plan Tracker they see", async () => {
-    h.me = { id: 7, isOwner: false, perms: ["report.record"], hidden: ["log", "tracker.lv"] };
+    h.me = { id: 7, isOwner: false, perms: ["report.record"], hidden: ["log", "tracker.lv", "tracker.mb"] };
     expect((await serveUpload("papers", PAPER)).status).toBe(200);
   });
   it("answers not found to anyone else signed in — and reads nothing", async () => {
-    for (const me of [{ hidden: ["log"] }, { perms: ["report.record"], hidden: ["log", "tracker", "tracker.lv"] }]) {
+    for (const me of [{ hidden: ["log"] }, { perms: ["report.record"], hidden: ["log", "tracker", "tracker.lv", "tracker.mb"] }]) {
       h.me = { id: 7, isOwner: false, ...me };
       expect((await serveUpload("papers", PAPER)).status).toBe(404);
     }

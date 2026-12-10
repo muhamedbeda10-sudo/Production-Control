@@ -7,6 +7,7 @@ import { formatDate } from "@/lib/domain/format";
 import { TableExport } from "@/components/TableExport";
 import { PhoneFold } from "@/components/FilterControls";
 import { LiftedBar } from "@/components/LiftedBar";
+import { useDismiss } from "@/components/Popover";
 
 // The one date filter of the app, small enough to sit in any filter bar:
 // the period as one pick list — Today, Yesterday, Last 7 days… — that opens
@@ -61,18 +62,6 @@ function panelLeft(anchor: HTMLElement, width: number): number {
   const w = Math.min(width, vw - 2 * GUTTER);
   const want = r.left + w <= vw - GUTTER ? r.left : r.right - w;
   return Math.max(GUTTER, Math.min(want, vw - GUTTER - w)) - r.left;
-}
-
-/** Closes on a click outside `ref`, or on Escape. */
-function useDismiss(open: boolean, ref: React.RefObject<HTMLElement | null>, close: () => void) {
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) close(); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    document.addEventListener("pointerdown", down);
-    document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", key); };
-  }, [open, ref, close]);
 }
 
 export function DateSlicer(props: DateSlicerProps) {

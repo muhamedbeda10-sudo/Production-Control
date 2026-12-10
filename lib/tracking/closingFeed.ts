@@ -6,9 +6,12 @@
 //     up to 09-12; deliveries after it wait here once the daily MTR pull lands);
 //   • an LV panel or meter box closes when it is finished: the Plan Tracker's Done (painted) units of the order;
 //   • the cutover (CLOSING_FROM, Beda 09-12: the app is the system): what was finished before it closed through the old
-//     log, so only what is finished since counts.
+//     log, so only what is finished since counts. That "before" is frozen once (ClosingCutover, #275): a paper or an MTR
+//     line dated before the cutover but recorded after it is finished since, so it waits here like any other;
+//   • an order's component is keyed by its plan month too (closingKey): the same MO planned in two months is two closings.
 import { ITEM_PART, SHEET_ITEMS } from "@/lib/domain/constants";
-import { LV_ITEM } from "@/lib/domain/lv";
+import { LV_ITEM, boxLineOf } from "@/lib/domain/lv";
+import type { ProductLine } from "@/lib/domain/lines";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 
 /** The first day the app is the system: what the Plan Tracker shows finished before it is not asked again. */
@@ -16,7 +19,7 @@ export const CLOSING_FROM = "2026-12-09";
 
 /** An order's component (a transformer item; an LV order's whole units, LV_ITEM) as the Plan Tracker has it finished. */
 export interface Finished {
-  line: "TR" | "LV";
+  line: ProductLine;
   mo: string;
   bom: string;
   soi: string | null;
@@ -24,6 +27,8 @@ export interface Finished {
   product: string;
   /** The ERP's finished-good code when the plan gives it (LV); "" for a transformer component. */
   fgCode: string;
+  /** The plan month the order is in ("December 2026"); "" when the plan gives none. */
+  month: string;
   qty: number;
 }
 
@@ -35,15 +40,18 @@ export function finishedOf(tr: readonly MasterTrackerRow[], lv: readonly LvTrack
     for (const it of SHEET_ITEMS) {
       const c = r.items[it];
       if (!c?.eligible || !(c.delivered > 0)) continue;
-      out.push({ line: "TR", mo: r.mo, bom: r.bom, soi: r.soi, item: it, product: ITEM_PART[it].product, fgCode: "", qty: c.delivered });
+      out.push({ line: "TR", mo: r.mo, bom: r.bom, soi: r.soi, item: it, product: ITEM_PART[it].product, fgCode: "", month: r.months[0] ?? "", qty: c.delivered });
     }
   }
   for (const r of lv) {
     if (!(r.complete > 0)) continue;
-    out.push({ line: "LV", mo: r.mo, bom: r.bom, soi: r.soi, item: LV_ITEM, product: r.product ?? (r.family === "MB" ? "Meter Box" : "LV Panel"), fgCode: (r.fgCode ?? "").trim().toUpperCase(), qty: r.complete });
+    out.push({ line: boxLineOf(r.family), mo: r.mo, bom: r.bom, soi: r.soi, item: LV_ITEM, product: r.product ?? (r.family === "MB" ? "Meter Box" : "LV Panel"), fgCode: (r.fgCode ?? "").trim().toUpperCase(), month: r.months[0] ?? "", qty: r.complete });
   }
   return out;
 }
+
+/** What an order's component had finished at the cutover (`closingWaits`' `before`; stored as ClosingCutover). */
+export type CutoverFigure = Pick<Finished, "mo" | "item" | "month" | "qty">;
 
 /** An order's component waiting on the ERP. */
 export interface ClosingWait extends Finished {
@@ -56,15 +64,49 @@ export interface ClosingWait extends Finished {
   waiting: number;
 }
 
-export const closingKey = (mo: string, item: string): string => `${mo.trim().toUpperCase()}|${item.trim().toUpperCase()}`;
+/** An order's component in one plan month: the MO, the item and the month, as the Closing log and its waits key them. */
+export const closingKey = (mo: string, item: string, month: string): string => `${mo.trim().toUpperCase()}|${item.trim().toUpperCase()}|${month.trim().toUpperCase()}`;
+const orderItemKey = (mo: string, item: string) => closingKey(mo, item, "");
 
-/** The orders' components finished since the cutover, with what the Closing log holds for each (`logged`, by
- *  closingKey); those with anything finished since, the ones waiting first. */
-export function closingWaits(now: readonly Finished[], before: readonly Finished[], logged: ReadonlyMap<string, { onLog: number; closed: number }>): ClosingWait[] {
-  const was = new Map(before.map((f) => [closingKey(f.mo, f.item), f.qty]));
+/** A Closing log row added for an order's component (since the cutover, not cancelled): its plan month, null on a row
+ *  added before rows kept it. */
+export interface LoggedClosing { mo: string; item: string; month: string | null; qty: number; done: boolean }
+
+/** The closingKey a figure counts on among `now`'s: its own month's when `now` has the order's component in it, else
+ *  (the order moved to another plan month since, or a log row kept no month) the first month `now` lists it in. */
+function nowKeyOf(now: readonly Finished[]): (mo: string, item: string, month: string | null) => string {
+  const keys = new Set(now.map((f) => closingKey(f.mo, f.item, f.month)));
+  const first = new Map<string, string>();
+  for (const f of now) if (!first.has(orderItemKey(f.mo, f.item))) first.set(orderItemKey(f.mo, f.item), closingKey(f.mo, f.item, f.month));
+  return (mo, item, month) => {
+    const k = closingKey(mo, item, month ?? "");
+    return month !== null && keys.has(k) ? k : first.get(orderItemKey(mo, item)) ?? k;
+  };
+}
+
+/** What the log holds for each order's component (closingKey, on `now`'s months: nowKeyOf). */
+export function loggedByKey(rows: readonly LoggedClosing[], now: readonly Finished[]): Map<string, { onLog: number; closed: number }> {
+  const keyOf = nowKeyOf(now);
+  const out = new Map<string, { onLog: number; closed: number }>();
+  for (const r of rows) {
+    if (!(r.qty > 0)) continue;
+    const k = keyOf(r.mo, r.item, r.month);
+    const a = out.get(k) ?? { onLog: 0, closed: 0 };
+    a.onLog += r.qty;
+    if (r.done) a.closed += r.qty;
+    out.set(k, a);
+  }
+  return out;
+}
+
+/** The orders' components finished since the cutover (`before`: what was finished at it), with what the Closing log
+ *  holds for each (`logged`, by closingKey); those with anything finished since, the ones waiting first. */
+export function closingWaits(now: readonly Finished[], before: readonly CutoverFigure[], logged: ReadonlyMap<string, { onLog: number; closed: number }>): ClosingWait[] {
+  const keyOf = nowKeyOf(now), was = new Map<string, number>();
+  for (const f of before) { const k = keyOf(f.mo, f.item, f.month); was.set(k, (was.get(k) ?? 0) + f.qty); }
   const out: ClosingWait[] = [];
   for (const f of now) {
-    const k = closingKey(f.mo, f.item);
+    const k = closingKey(f.mo, f.item, f.month);
     const since = Math.max(0, f.qty - (was.get(k) ?? 0));
     if (!(since > 0)) continue;
     const l = logged.get(k) ?? { onLog: 0, closed: 0 };

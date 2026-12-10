@@ -46,7 +46,7 @@ export function takeScreenLock(inp: TrackInputs): ScreenLock {
     const tr = trTrackerRows(out), lv = lvTrackerRows(out);
     put(d, "tracker.tr", tr);
     put(d, "tracker.lv", lv);
-    put(d, "orders", [sheetOrderRows({ tr, lv }, "TR"), sheetOrderRows({ tr, lv }, "LV")]);
+    put(d, "orders", [sheetOrderRows({ tr, lv }, "TR"), sheetOrderRows({ tr, lv }, "LV"), sheetOrderRows({ tr, lv }, "MB")]);
     for (const w of [null, ...weeks]) put(d, `weekly.${w ?? "now"}`, engineWeeklyTracker(weekly, tr, w, d));
     put(d, "shifts", engineAttendance(run, out, d));
     put(d, "papers", expectedPapers(out));

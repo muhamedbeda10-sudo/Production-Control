@@ -145,4 +145,38 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     await T.saveLogChange({ kind: "void", ids: aIds, reason: "again" }, (va as { at: number }).at, by, "again");
     expect(await T.reviewLogChange({ kind: "restore", ids: aIds })).toMatchObject({ rows: 1, flags: [] });
   });
+
+  it("a fix on the Log meets the rules of Read papers, and a duplicate of a live line needs its own tick (REC-4)", async () => {
+    // the lists the rules read (the Lists tab: stages, machines, FGs, parts)
+    await db.trackRow.createMany({ data: [
+      { tab: "lists", rowNo: 1, cells: ["", "Stage", "Machine", "", "FG", "", "Part"] },
+      { tab: "lists", rowNo: 2, cells: ["", "Cutting", "Bodor 1 (B4-09)", "", "TX-12006", "", "Coil"] },
+      { tab: "lists", rowNo: 3, cells: ["", "Bending", "", "", "", "", "Tank"] },
+    ] });
+    await db.trackMeta.update({ where: { id: 1 }, data: { importedAt: new Date(Date.now() + 120_000) } });
+    const l1: Cell[] = [46365, "Day", "Cutting", "Bodor 1 (B4-09)", "TX-12006", "Coil", 5, "read by AI from coil.jpg", "", "", ""];
+    const l2: Cell[] = [46365, "Day", "Cutting", "Bodor 1 (B4-09)", "TX-12006", "Tank", 6, "read by AI from coil.jpg", "", "", ""];
+    const got = await T.recordPapers({ log: [{ cells: l1, file: 0, anyway: false }, { cells: l2, file: 0, anyway: false }], att: [], files: [{ sha256: sha("f"), name: "coil.jpg", size: 3, url: null }] }, by, "coil.jpg");
+    const id = (await db.trackRow.findMany({ where: { recordingId: (got as { recording: number }).recording }, orderBy: { rowNo: "asc" } }))[1].id;
+    const fix = { day: "2026-12-09", shift: "Day", stage: "Cutting", machine: "Bodor 1 (B4-09)", fg: "TX-12006", part: "Tank", qty: 6 as number | null, mo: "", bom: "" };
+    const review = (f: Partial<typeof fix>, anyway?: number[]) => T.reviewLogChange({ kind: "fix", id, fix: { ...fix, ...f }, anyway });
+    expect(await review({ stage: "Cuting" })).toEqual({ error: "The row: stage not in the list." });
+    expect(await review({ qty: 0 })).toEqual({ error: "The row: quantity must be a whole number above 0." });
+    expect(await review({ qty: 2.5 })).toEqual({ error: "The row: quantity must be a whole number above 0." });
+    expect(await review({ qty: 1_000_000 })).toEqual({ error: "The row: quantity above 99,999." });
+    expect(await review({ qty: null })).toEqual({ error: "The row: no quantity." });
+    expect(await review({ part: "" })).toEqual({ error: "The row: no part." });
+    expect(await review({ machine: "" })).toEqual({ error: "The row: no machine." });
+    expect(await review({ day: "2026-13-01" })).toEqual({ error: "The row: not a day on the calendar." });
+    expect(await review({ shift: "Evening" })).toEqual({ error: "The row: no shift." });
+    // the same line and quantity as another live row: flagged, saved only with its tick
+    const dup = await review({ part: "Coil", qty: 5 });
+    expect(dup).toMatchObject({ rows: 1, flags: [{ id, what: "5 × Coil at Cutting, 2026-12-09 Day", why: ["already recorded"] }] });
+    const at = (dup as { at: number }).at;
+    expect(await T.saveLogChange({ kind: "fix", id, fix: { ...fix, part: "Coil", qty: 5 } }, at, by, "")).toEqual({ error: expect.stringMatching(/Tick each row/) });
+    expect(await T.saveLogChange({ kind: "fix", id, fix: { ...fix, qty: 7 } }, at, by, "")).toEqual({ rows: 1 });
+    expect(((await db.trackRow.findUniqueOrThrow({ where: { id } })).cells as Cell[]).slice(0, 7)).toEqual([46365, "Day", "Cutting", "Bodor 1 (B4-09)", "TX-12006", "Tank", 7]);
+    const again = await review({ part: "Coil", qty: 5 });
+    expect(await T.saveLogChange({ kind: "fix", id, fix: { ...fix, part: "Coil", qty: 5 }, anyway: [id] }, (again as { at: number }).at, by, "two coils")).toEqual({ rows: 1 });
+  });
 });

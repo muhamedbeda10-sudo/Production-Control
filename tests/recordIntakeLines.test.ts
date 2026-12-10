@@ -36,7 +36,7 @@ describe("recordIntake by line", () => {
     expect(h.record).not.toHaveBeenCalled();
   });
   it("refuses whom sees no Plan Tracker before reading anything", async () => {
-    h.me = { id: 1, name: "Sara", perms: ["report.record"], hidden: ["tracker", "tracker.lv"] };
+    h.me = { id: 1, name: "Sara", perms: ["report.record"], hidden: ["tracker", "tracker.lv", "tracker.mb"] };
     expect(await recordIntake({ log: [draft("51000-002")], att: [], files: [] })).toMatchObject({ ok: false, error: "Reading papers on the Plan Tracker is not among your rights." });
     expect(h.inputs).not.toHaveBeenCalled();
   });

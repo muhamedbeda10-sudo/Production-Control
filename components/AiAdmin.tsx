@@ -108,7 +108,7 @@ function UsdInput({ value, onChange, label, onEnter }: { value: string; onChange
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && onEnter) {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing && onEnter) {
             e.preventDefault();
             onEnter();
           }

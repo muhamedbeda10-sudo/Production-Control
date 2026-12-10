@@ -1,7 +1,7 @@
 "use client";
 
-import { isValidElement, type ComponentType, type ReactElement, type ReactNode } from "react";
-import type { LucideProps } from "lucide-react";
+import { isValidElement, type ButtonHTMLAttributes, type ComponentType, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes } from "react";
+import { Loader2, type LucideProps } from "lucide-react";
 import { Badge } from "@/components/Badge";
 import { floorWaitTone } from "@/lib/domain/waitTone";
 import { toneFor } from "@/lib/domain/tones";
@@ -131,14 +131,70 @@ export function SectionCard({ icon, title, description, end, children, className
   );
 }
 
-/** A form field: its small label over the control. `hint` is the tooltip;
- *  `stack` gives the field its cell's whole width (a grid of fields). */
-export function Field({ label, hint, stack = false, className = "", children }: { label: string; hint?: string; stack?: boolean; className?: string; children: ReactNode }) {
+/** A form field: its small label over the control. `hint` is the tooltip.
+ *  `layout`: "inline" sits in a row of filters, "stack" takes its grid cell's
+ *  width, "block" is a form's full-width field (the popups' forms). */
+export function Field({ label, hint, stack = false, layout = stack ? "stack" : "inline", className = "", children }: { label: string; hint?: string; /** @deprecated use layout="stack" */ stack?: boolean; layout?: "inline" | "stack" | "block"; className?: string; children: ReactNode }) {
+  if (layout === "block") {
+    return (
+      <label className={`block ${className}`}>
+        <span className="field-label" title={hint}>{label}</span>
+        {children}
+      </label>
+    );
+  }
   return (
-    <label className={`${stack ? "flex gap-1 min-w-0" : "inline-flex gap-0.5"} flex-col ${className}`} title={hint}>
+    <label className={`${layout === "stack" ? "flex gap-1 min-w-0" : "inline-flex gap-0.5"} flex-col ${className}`} title={hint}>
       <span className="text-[11px] font-bold text-muted uppercase tracking-wide">{label}</span>
       {children}
     </label>
+  );
+}
+
+/** A text field: a form's full-width control, or `compact` (.ctl) in a filter
+ *  row. A plain field by default; pass `type` for any other kind. */
+export function Input({ compact = false, className = "", type = "text", ...rest }: InputHTMLAttributes<HTMLInputElement> & { compact?: boolean }) {
+  return <input type={type} {...rest} className={`${compact ? "ctl" : "input"} ${className}`} />;
+}
+
+/** A native list, sized like Input. Filters use FilterSelect instead. */
+export function Select({ compact = false, className = "", ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { compact?: boolean }) {
+  return <select {...rest} className={`${compact ? "ctl" : "input"} ${className}`} />;
+}
+
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-solid";
+
+/** The app's one button. `danger` is the quiet red of a row's Delete;
+ *  `danger-solid` the filled red that commits it (a confirm dialog). `busy`
+ *  disables it, spins its icon and, with `busyLabel`, says what it is doing. */
+export function Button({ variant = "secondary", size = "md", icon, busy = false, busyLabel, type = "button", className = "", disabled, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+  size?: "sm" | "md";
+  icon?: IconProp;
+  busy?: boolean;
+  busyLabel?: ReactNode;
+}) {
+  return (
+    <button type={type} {...rest} disabled={disabled || busy} aria-busy={busy || undefined} className={`btn btn-${variant} ${size === "sm" ? "btn-sm" : ""} ${className}`}>
+      {busy ? <Loader2 size={size === "sm" ? 13 : 15} className="animate-spin" aria-hidden /> : icon ? drawIcon(icon, size === "sm" ? 13 : 15) : null}
+      {busy && busyLabel ? busyLabel : children}
+    </button>
+  );
+}
+
+/** An icon-only button in a row (edit, delete, more): `label` is its name to
+ *  a screen reader and its tooltip. */
+export function IconButton({ icon, label, danger = false, size = "sm", busy = false, className = "", disabled, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "type"> & {
+  icon: IconProp;
+  label: string;
+  danger?: boolean;
+  size?: "sm" | "md";
+  busy?: boolean;
+}) {
+  return (
+    <button type="button" {...rest} disabled={disabled || busy} aria-busy={busy || undefined} aria-label={label} title={label} className={`icon-btn ${size === "md" ? "icon-btn-md" : ""} ${danger ? "icon-btn-danger" : ""} ${className}`}>
+      {busy ? <Loader2 size={size === "md" ? 16 : 14} className="animate-spin" aria-hidden /> : drawIcon(icon, size === "md" ? 16 : 14)}
+    </button>
   );
 }
 

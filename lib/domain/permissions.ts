@@ -92,7 +92,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
     name: "LV Panels",
     perms: [
       { key: "lv.closeout", label: "LV Closing — record", desc: "Type the ERP MO and move the status of the Closing page's LV panel rows, edit and delete them and keep their notes" },
-      { key: "shifts.lv", label: "Shift log — LV panels", desc: "On Shifts: type the panels' attendance of a day (laser, punching, bending, painting) and record their downtime" },
+      { key: "shifts.lv", label: "Shift log — LV panels & meter boxes", desc: "On Shifts: type the panels' and meter boxes' attendance of a day (one shared paper: laser, punching, bending, painting) and record their downtime" },
       { key: "lv.prep", label: "LV drawing & nesting — mark", desc: "Mark a panel BOM's drawing ready, or its drawing and nesting ready, with the day it was ready — from its mark on the LV Plan Tracker. Every mark is kept as the BOM's history; anyone signed in reads it on the LV Plan Tracker" },
       { key: "lv.plans", label: "LV plan — import", desc: "Bring in the LV panels' (USS / PSS) monthly plan orders on the LV Plan Tracker (Plan orders: the Sub-Station plan file or one order by hand), reviewed before Confirm" },
     ],
@@ -101,7 +101,9 @@ export const PERM_CATEGORIES: PermCategory[] = [
     // A line of its own since ADR 0026: its keys start with nobody (the owner holds every key).
     name: "Meter Boxes",
     perms: [
-      { key: "mb.plans", label: "Meter box plan — import", desc: "Bring in the meter boxes' monthly plan orders on the LV Plan Tracker (Plan orders: the Meter Box plan file or one order by hand), reviewed before Confirm" },
+      { key: "mb.plans", label: "Meter box plan — import", desc: "Bring in the meter boxes' monthly plan orders on the MB Plan Tracker (Plan orders: the Meter Box plan file or one order by hand), reviewed before Confirm" },
+      { key: "mb.closeout", label: "MB Closing — record", desc: "Type the ERP MO and move the status of the Closing page's meter box rows, edit and delete them and keep their notes" },
+      { key: "mb.prep", label: "MB drawing & nesting — mark", desc: "Mark a meter box BOM's drawing ready, or its drawing and nesting ready, with the day it was ready — from its mark on the MB Plan Tracker" },
     ],
   },
   {
@@ -156,12 +158,9 @@ export const MATERIAL_REMOVE_PERM = "material.remove";
  *  drawing & nesting mark — one key per product line (ADR 0026: TR, LV, MB). The
  *  panels' and meter boxes' plan keys are new (#243: lv.plans / mb.plans, held by
  *  nobody at first; the old app's lv.import stays retired, as some accounts still
- *  store it: nothing checks it, and parsePerms drops it). The meter boxes have only their plan key so far; their other jobs
- *  are out of the catalogue, an admin's alone. */
+ *  store it: nothing checks it, and parsePerms drops it). Every meter box key starts with nobody (ADR 0026). */
 export function linePermKey(line: string, job: "import" | "closeout" | "prep"): string {
-  if ((line === "LV" || line === "MB") && job === "import") return `${line.toLowerCase()}.plans`;
-  if (line === "LV") return `lv.${job}`;
-  if (line === "MB") return `mb.${job}`;
+  if (line === "LV" || line === "MB") return `${line.toLowerCase()}.${job === "import" ? "plans" : job}`;
   return { import: "plans.import", closeout: "closeout.edit", prep: "tracker.prep" }[job];
 }
 
@@ -201,25 +200,27 @@ export function permDef(key: string): PermDef | undefined {
 // The keys that make someone a worker of one line: the LV Panels group's
 // for the panels; the departments', the Plan Tracker's and the transformer
 // side of every per-line job for the transformers.
-// the meter boxes' keys open on the LV tracker too: it shows the panels and the boxes until the three-lines screens
-const LV_KEYS = new Set(PERM_CATEGORIES.filter((c) => c.name === "LV Panels" || c.name === "Meter Boxes").flatMap((c) => c.perms.map((p) => p.key)));
+const keysOf = (category: string) => new Set(PERM_CATEGORIES.filter((c) => c.name === category).flatMap((c) => c.perms.map((p) => p.key)));
+const LV_KEYS = keysOf("LV Panels"), MB_KEYS = keysOf("Meter Boxes");
 const TR_KEYS = new Set([
   ...PERM_CATEGORIES.filter((c) => c.name === "Departments" || c.name === "Plan Tracker").flatMap((c) => c.perms.map((p) => p.key)),
   ...(["import", "closeout"] as const).map((job) => linePermKey("TR", job)),
 ]);
 
 /** The line a screen opens on for this person when its address names none:
- *  the panels for someone who records only on the panels, the transformers
- *  for everyone else — admins included. Only where a screen OPENS; what the
- *  person may see or change is untouched. */
+ *  the panels for someone who records on the panels (and maybe the boxes) but
+ *  not the transformers, the meter boxes for someone who records only on the
+ *  boxes, the transformers for everyone else — admins included. Only where a
+ *  screen OPENS; what the person may see or change is untouched. */
 export function defaultLineOf(perms: Iterable<string>, isAdmin: boolean): ProductLine {
   if (isAdmin) return DEFAULT_LINE;
-  let lv = false;
+  let lv = false, mb = false;
   for (const k of perms) {
     if (TR_KEYS.has(k)) return DEFAULT_LINE;
     if (LV_KEYS.has(k)) lv = true;
+    if (MB_KEYS.has(k)) mb = true;
   }
-  return lv ? "LV" : DEFAULT_LINE;
+  return lv ? "LV" : mb ? "MB" : DEFAULT_LINE;
 }
 
 /** A short fingerprint of what shapes an account's menus — its standing, its

@@ -78,7 +78,9 @@ describe("get_production_report", () => {
     const as = async (hidden: string[]) => JSON.parse((await getProductionReport.run({ parts: ["dashboard", "delayed", "machines", "departments"] }, { ...ctx, hidden: new Set(hidden) })).text);
     const lineCells = (x: unknown, col: number) => new Set(rows(x).filter((r) => /^[pqdb]$/i.test(r[0])).map((r) => r[col]));
 
-    const tr = await as(["tracker.lv"]);
+    // the meter boxes are a line of their own (ADR 0026): the panels' screen off leaves them
+    expect((await as(["tracker.lv"])).dashboard.lines.map((l: { line: string }) => l.line)).toEqual(["Transformers", "Meter boxes"]);
+    const tr = await as(["tracker.lv", "tracker.mb"]);
     expect(tr.dashboard.lines.map((l: { line: string }) => l.line)).toEqual(["Transformers"]);
     expect(tr.delayed.count).toBe(29);                                  // every delayed MO of the fixture is a transformer's
     expect(lineCells(tr.delayed, 3)).toEqual(new Set(["TX"]));

@@ -12,6 +12,7 @@ import { PageHead } from "@/components/ui";
 import { CloseoutClient } from "@/components/CloseoutClient";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
+import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 
 export const metadata = { title: "Closing — ATC" };
 export const dynamic = "force-dynamic";
@@ -40,7 +41,7 @@ export default async function CloseoutPage({
   // the Plan Tracker's 🧱 is on
   const seeMaterial = trackerPartsSeen(hiddenTabsOf(me), "TR").material;
   const [{ entries, days, knownSois, totalRows, openRows }, waits] = await Promise.all([getCloseoutData(scope, { material: seeMaterial }), getClosingWaits()]);
-  const canEditLine = { TR: hasPerm(me, linePermKey("TR", "closeout")), LV: hasPerm(me, linePermKey("LV", "closeout")) };
+  const canEditLine = Object.fromEntries(PRODUCT_LINES.map((l) => [l, hasPerm(me, linePermKey(l, "closeout"))])) as Record<ProductLine, boolean>;
 
   // the strip runs from the first logged day (a month back at least) to today
   const oldest = days.length ? days[days.length - 1] : today;
@@ -50,7 +51,7 @@ export default async function CloseoutPage({
   return (
     <div className="space-y-3">
       <RememberLastVisit storageKey="closeout:log" />
-      <PageHead title="Closing" sub="What still waits to be closed on the ERP (Odoo) · both lines — a closed row moves to the Closed dashboard" />
+      <PageHead title="Closing" sub="What still waits to be closed on the ERP (Odoo) · every line — a closed row moves to the Closed dashboard" />
       <ClosingWaits waits={waits} from={CLOSING_FROM} canAdd={canEditLine} />
       <CloseoutClient
         period={

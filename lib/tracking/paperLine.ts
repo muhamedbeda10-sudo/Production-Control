@@ -5,11 +5,11 @@ import { ENG, type TrackInputs } from "./engine";
 import { moNo } from "./paperChecks";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 
-/** The line an FG code names: FG-LV… / FG-SUSA… / FG-SBSA… / FG-MB… the panels' and the boxes', FG-<digits> the
- *  transformers'; null for any other (a standard part, a blank). The Log's lineOfLog reads the panels' the same way. */
+/** The line an FG code names: FG-MB… the meter boxes', FG-LV… / FG-SUSA… / FG-SBSA… the panels', FG-<digits> the
+ *  transformers'; null for any other (a standard part, a blank). The Log's lineOfLog reads it too. */
 export function fgLine(fg: string): ProductLine | null {
   const f = fg.trim();
-  return /^FG-(LV|SUSA|SBSA|MB)/i.test(f) ? "LV" : /^FG-\d/i.test(f) ? "TR" : null;
+  return /^FG-MB/i.test(f) ? "MB" : /^FG-(LV|SUSA|SBSA)/i.test(f) ? "LV" : /^FG-\d/i.test(f) ? "TR" : null;
 }
 
 /** Each plan MO's number and the line whose Plan Tracker shows it. */

@@ -25,16 +25,17 @@ describe("mayRecordPapers", () => {
   it("records on a Plan Tracker the person sees — the Dashboard does not matter any more", () => {
     expect(mayRecordPapers(as(KEY, ["report.production"]))).toBe(true);
     expect(mayRecordPapers(as(KEY, ["tracker"]))).toBe(true);                       // the LV sheet
-    expect(mayRecordPapers(as(KEY, ["tracker", "tracker.lv"]))).toBe(false);
+    expect(mayRecordPapers(as(KEY, ["tracker", "tracker.lv"]))).toBe(true);           // the MB sheet
+    expect(mayRecordPapers(as(KEY, ["tracker", "tracker.lv", "tracker.mb"]))).toBe(false);
     expect(mayRecordPapers(as([], []))).toBe(false);
   });
   it("records a line's rows only on the lines whose sheet the person sees", () => {
-    expect([...recordLines(as(KEY, ["tracker"]))]).toEqual(["LV"]);
-    expect([...recordLines(as(KEY, ["tracker.lv"]))]).toEqual(["TR"]);
-    expect([...recordLines(as(KEY, []))]).toEqual(["TR", "LV"]);
+    expect([...recordLines(as(KEY, ["tracker"]))]).toEqual(["LV", "MB"]);
+    expect([...recordLines(as(KEY, ["tracker.lv", "tracker.mb"]))]).toEqual(["TR"]);
+    expect([...recordLines(as(KEY, []))]).toEqual(["TR", "LV", "MB"]);
   });
   it("fixes and voids on the Log for whom sees the Log", () => {
-    expect(mayRecordPapers(as(KEY, ["tracker", "tracker.lv"]), "/log")).toBe(true);
+    expect(mayRecordPapers(as(KEY, ["tracker", "tracker.lv", "tracker.mb"]), "/log")).toBe(true);
     expect(mayRecordPapers(as(KEY, ["log"]), "/log")).toBe(false);
     expect(mayRecordPapers(as([], []), "/log")).toBe(false);
   });
@@ -42,9 +43,9 @@ describe("mayRecordPapers", () => {
 
 describe("mayOpenPapers", () => {
   it("opens the kept papers to whom sees the Log or records papers", () => {
-    expect(mayOpenPapers(as([], ["tracker", "tracker.lv"]))).toBe(true);
+    expect(mayOpenPapers(as([], ["tracker", "tracker.lv", "tracker.mb"]))).toBe(true);
     expect(mayOpenPapers(as(KEY, ["log"]))).toBe(true);
     expect(mayOpenPapers(as([], ["log"]))).toBe(false);
-    expect(mayOpenPapers(as(KEY, ["log", "tracker", "tracker.lv"]))).toBe(false);
+    expect(mayOpenPapers(as(KEY, ["log", "tracker", "tracker.lv", "tracker.mb"]))).toBe(false);
   });
 });

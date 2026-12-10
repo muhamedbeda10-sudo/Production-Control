@@ -11,6 +11,9 @@ import { PageHead } from "@/components/ui";
 import { LvTrackerTable } from "@/components/LvTrackerTable";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { getActiveLine } from "@/lib/server/line";
+import { redirect } from "next/navigation";
+import { LINE_LABEL, LINE_UNIT, LINE_WORD, isBoxLine, trackerFamilyHref, type ProductLine } from "@/lib/domain/lines";
+import { rowsOfLine } from "@/lib/domain/lv";
 import { lvClosedUnits } from "@/lib/tracking/trackerRows";
 import { closedOf } from "@/lib/server/closeoutClosings";
 import { engineTracker, engineWeekly } from "@/lib/server/tracking";
@@ -33,15 +36,15 @@ export const dynamic = "force-dynamic";
  *  and attendance read by the AI, checked, then recorded into the tracking engine's inputs, the one count every number
  *  here comes from — for whom records papers; "Plan orders" (D219, D220, #243) — a monthly plan file (TX; LV panels; meter boxes) or one
  *  order by hand, reviewed then confirmed into the plan list — for whom imports that plan. The report's Excel file is on the Dashboard only (Beda 09-12 17:23). */
-function barToolsFor(user: User | null, line: "TR" | "LV") {
+async function barToolsFor(user: User | null, line: ProductLine) {
   if (!user) return null;
-  const record = hasPerm(user, INTAKE_PERM), ai = aiImportsOn() && !!apiKeyOf();
-  // the plans this line's tracker brings in: the transformers'; the LV panels' and the meter boxes' (#243)
-  const plans = (line === "TR" ? (["TX"] as const) : (["LV", "MB"] as const)).filter((k) => hasPerm(user, planPermKey(k)));
+  const record = hasPerm(user, INTAKE_PERM), filesOn = record && (await aiImportsOn(user)), ai = filesOn && !!apiKeyOf();
+  // the plan this line's tracker brings in: the transformers' (TX), the LV panels' or the meter boxes' (#243)
+  const plans = ([line === "TR" ? "TX" : line] as const).filter((k) => hasPerm(user, planPermKey(k)));
   if (!record && !plans.length) return null;
   return (
     <>
-      {record && <ReportIntake enabled={ai} offReason={!aiImportsOn() ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} />}
+      {record && <ReportIntake enabled={ai} offReason={!filesOn ? AI_IMPORTS_OFF : "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app."} todayISO={factoryDayISO(new Date())} />}
       {plans.length > 0 && <PlanUpload plans={plans} />}
     </>
   );
@@ -62,12 +65,14 @@ const NO_WEEK: WeeklyPlanTracker = { planNo: null, planNos: [], currentPlanNo: n
 export default async function TrackerPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; plan?: string; closed?: string }>;
+  searchParams: Promise<{ view?: string; plan?: string; closed?: string; family?: string }>;
 }) {
+  const sp = await searchParams;
+  // an old link to the LV sheet filtered to the meter boxes (before ADR 0026): the meter boxes' own line now
+  if (sp.family) redirect(trackerFamilyHref(sp));
   // each line's Plan Tracker is a screen of its own, switched on and off apart
   const line = await getActiveLine();
   await guardTab("/tracker", line);
-  const sp = await searchParams;
   // the line's sheets' parts switched off for this account: the Close-out column,
   // the Delivered column and the 🧱 — the ERP's closings and the 🧱 marks are
   // not even read for whom they are off
@@ -78,7 +83,7 @@ export default async function TrackerPage({
   // The LV panels' side: one panel per row and its three stages (with the
   // press, on the parts pressed after their punch) — no Delivered column. It
   // only reads: every stage is recorded through Read papers.
-  if (line === "LV" && sp.view === "weekly") {
+  if (isBoxLine(line) && sp.view === "weekly") {
     // the Weekly Plan holds transformer weeks only: the engine's MB and LV
     // plans carry no week (D219 — their plans come later). The view is still
     // here, so the switch and a link never land on the monthly sheet unasked
@@ -86,45 +91,46 @@ export default async function TrackerPage({
     return (
       <>
         <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />
-        <PrintHeader title="Plan Tracker — LV Panels, Weekly" />
+        <PrintHeader title={`Plan Tracker — ${LINE_LABEL[line]}, Weekly`} />
         {/* the switches in the top bar, where the other Plan Tracker views have them */}
         <PageHead title="Plan Tracker" sub="Weekly plan, day by day">
           <LineSwitch />
           <PlanViewToggle value="weekly" />
         </PageHead>
         <div className="bg-surface border rounded-xl p-8 text-center text-muted" role="status">
-          No weekly plan for LV panels and meter boxes yet: the Weekly Plan holds transformer weeks only. Their orders are on the Monthly view.
+          No weekly plan for {LINE_WORD[line]} yet: the Weekly Plan holds transformer weeks only. Their orders are on the Monthly view.
         </div>
       </>
     );
   }
 
-  if (line === "LV") {
+  if (isBoxLine(line)) {
     const user = await getCurrentUser(); // already read by guardTab — cached
-    // the rows are the tracking engine's MB and LV plans (lib/tracking/oldTracker.ts); the Closed column the ERP's closings
+    // the rows are the tracking engine's LV or MB plan (lib/tracking/oldTracker.ts); the Closed column the ERP's closings
     const [eng, lvPrefs] = await Promise.all([engineTracker(), getUserPrefs(user?.id, LV_TRACKER_PREF_KEYS)]);
-    let lvRows = eng?.lv ?? [];
+    let lvRows = rowsOfLine(eng?.lv ?? [], line);
     if (sees.closeout) {
-      const closed = await closedOf(lvRows.map((r) => r.mo), "LV");
+      const closed = await closedOf(lvRows.map((r) => r.mo), line);
       lvRows = lvRows.map((r) => ({ ...r, closeoutClosed: lvClosedUnits(closed, r.mo, r.parts) }));
     }
     const lvView = openFirst(lvRows, sp.closed === "1");
     // each BOM's drawing & nesting mark (lib/domain/bomPrep.ts) — a failed read leaves the sheet without them
-    const lvPrep = await bomPrepMarks("LV", lvView.rows.map((r) => r.bom)).catch(() => ({}));
+    const lvPrep = await bomPrepMarks(line, lvView.rows.map((r) => r.bom)).catch(() => ({}));
     return (
       <>
         <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />
-        <PrintHeader title="Plan Tracker — LV Panels" />
+        <PrintHeader title={`Plan Tracker — ${LINE_LABEL[line]}`} />
         <LvTrackerTable
+          line={line}
           {...lvView}
           prepMarks={lvPrep}
-          canPrep={!!user && hasPerm(user, linePermKey("LV", "prep"))}
+          canPrep={!!user && hasPerm(user, linePermKey(line, "prep"))}
           seeCloseout={sees.closeout}
           prefs={lvPrefs}
           // the numbers are the engine's: recorded through Read papers only (Beda 09-12, the one count), never typed here
-          barTools={barToolsFor(user, "LV")}
+          barTools={await barToolsFor(user, line)}
           head={<>
-            <PageHead title="Plan Tracker" sub="One row per panel or meter box order, every stage" />
+            <PageHead title="Plan Tracker" sub={`One row per ${LINE_UNIT[line]} order, every stage`} />
           </>}
         />
       </>
@@ -184,7 +190,7 @@ export default async function TrackerPage({
         closeoutLog={canSeePath(hidden, "/closeout")}
         seeDelivered={sees.delivered}
         seeMaterial={sees.material}
-        barTools={barToolsFor(user, "TR")}
+        barTools={await barToolsFor(user, "TR")}
         // Delivered / Finished go by the MTR (audit LOG-6); the shot blasting no order could take (LOG-7)
         mtrTo={eng?.mtrTo ?? null}
         papersTo={eng?.papersTo ?? null}

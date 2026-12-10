@@ -23,6 +23,12 @@ class LiveCuts(unittest.TestCase):
         got = {r['assy']: r['cut'] for r in backlog.live_cuts(rows, units)}
         self.assertEqual(got, {'TC': 3, 'TN': 3, 'CF': 0})                            # never past what a row planned
 
+    def test_a_row_no_cut_can_change_keeps_its_units_out_of_the_share(self):
+        # ADR 0031: A's row was cut 15 then fully carried; the order's 15 units are A's, none go on to plan B's row
+        left = backlog.units_left([dict(order='MO1', assy='CF', complete=15)])
+        backlog.live_cuts([dict(ROW, assy='CF', planned_units=20, cut_units=15, status='carried')], None, left)
+        self.assertEqual(backlog.live_cuts([dict(ROW, assy='CF', planned_units=5)], None, left)[0]['cut'], 0)
+
     def test_model_level_units_go_earliest_due_first(self):
         rows = [dict(ROW, so='S2', mo='', due='2026-12-09'), dict(ROW, so='S1', mo='', due='2026-12-03'), dict(ROW, so='S3', mo='', due=None)]
         cut = {r['so']: r['cut'] for r in backlog.live_cuts(rows, [dict(order='BOM:M1', assy='TC', complete=6)])}
@@ -57,19 +63,40 @@ class Pull(unittest.TestCase):
     def test_reads_the_machines_and_saves_the_cuts(self):
         units = dict(onMachines=True, units=[dict(order='MO1', assy='TN', planned=4, complete=4),
                                              dict(order='MO1', assy='TC', planned=4, complete=1)])
-        with mock.patch.object(main_app, 'plan_units', return_value={'P1': units}) as pu:
+        with mock.patch.object(main_app, 'plan_units', return_value=dict(plans={'P1': units}, orders=None)) as pu:
             self.assertEqual(runner.pull_actuals(self.cfg), [dict(plan_id='P1', on_machines=True, updated=2)])
             pu.assert_called_once_with(['P1'])                                          # one call for every open plan
             self.assertEqual(runner.pull_actuals(self.cfg), [dict(plan_id='P1', on_machines=True, updated=0)])   # unchanged: nothing written
         self.assertEqual(self.rows(), {'TN': (4, 0, 'closed', True), 'TC': (1, 3, 'open', True)})
         # the floor moves on: the next read follows it (a minus too)
         units['units'][1]['complete'] = 3
-        with mock.patch.object(main_app, 'plan_units', return_value={'P1': units}):
+        with mock.patch.object(main_app, 'plan_units', return_value=dict(plans={'P1': units}, orders=None)):
             runner.pull_actuals(self.cfg)
         self.assertEqual(self.rows()['TC'], (3, 1, 'open', True))
 
+    def test_the_orders_across_plans_count(self):
+        # ADR 0031 (Beda 10-12): everything the papers cut for the MO, not only this plan's lines in its window
+        units = dict(onMachines=True, units=[dict(order='MO1', assy='TC', planned=4, complete=1)])
+        with mock.patch.object(main_app, 'plan_units', return_value=dict(plans={'P1': units}, orders=[dict(order='MO1', assy='TC', complete=3)])):
+            runner.pull_actuals(self.cfg)
+        self.assertEqual(self.rows()['TC'][:2], (3, 1))
+        self.assertEqual(self.rows()['TN'][:2], (0, 4))
+
+    def test_futures_of_a_plan_still_running(self):
+        import datetime as dt, json
+        _w(os.path.join(self.folder, 'app_run_params.json'), json.dumps(dict(run_id='P1')))
+        _w(os.path.join(self.folder, 'demand_days.csv'), 'day,date,model,so,mo,assy,units\n'
+           '08-Dec Tue,2026-12-08,M1,S1,MO1,TN,2\n10-Dec Thu,2026-12-10,M1,S1,MO1,TN,2\n')
+        c = db.connect(self.dbp)
+        try:
+            with mock.patch.object(runner, 'RUNS_CSV', os.path.join(self.root, 'runs.csv')):
+                self.assertEqual(runner.futures(self.cfg, c, dt.date(2026, 12, 9)), {'P1': {('M1', 'S1', 'MO1', 'TN'): 2}})
+                self.assertEqual(runner.futures(self.cfg, c, dt.date(2026, 12, 11)), {})
+        finally:
+            c.close()
+
     def test_a_plan_not_on_the_machines_keeps_waiting(self):
-        with mock.patch.object(main_app, 'plan_units', return_value={'P1': dict(onMachines=False, units=[])}):
+        with mock.patch.object(main_app, 'plan_units', return_value=dict(plans={'P1': dict(onMachines=False, units=[])}, orders=None)):
             self.assertEqual(runner.pull_actuals(self.cfg), [dict(plan_id='P1', on_machines=False, updated=0)])
         self.assertEqual(self.rows()['TC'], (0, 4, 'open', False))
 

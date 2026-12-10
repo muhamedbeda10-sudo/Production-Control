@@ -13,7 +13,7 @@ describe("paperRowLine", () => {
   it("reads the line off the MO's plan however the MO is typed, whatever the FG says", () => {
     expect(paperRowLine({ mo: "48034-001", fg: "FG-LV-X" }, mos)).toBe("TR");
     expect(paperRowLine({ mo: "PF01/MO/51000-002", fg: "FG-12007" }, mos)).toBe("LV");
-    expect(paperRowLine({ mo: "51200-001", fg: "" }, mos)).toBe("LV");          // the meter boxes show under LV until #252
+    expect(paperRowLine({ mo: "51200-001", fg: "" }, mos)).toBe("MB");
   });
   it("else the FG named for a line, else unknown", () => {
     expect(paperRowLine({ mo: "", fg: "FG-SUSA-1" }, mos)).toBe("LV");
@@ -25,6 +25,6 @@ describe("paperRowLine", () => {
 
 describe("fgLine", () => {
   it("names the line of an FG named for one", () => {
-    expect([fgLine("FG-LV-B-DMB-000002"), fgLine("fg-susa-1"), fgLine("FG-12007"), fgLine("STD-1"), fgLine("")]).toEqual(["LV", "LV", "TR", null, null]);
+    expect([fgLine("FG-MB-1"), fgLine("FG-LV-B-1"), fgLine("fg-susa-1"), fgLine("FG-12007"), fgLine("STD-1"), fgLine("")]).toEqual(["MB", "LV", "LV", "TR", null, null]);
   });
 });

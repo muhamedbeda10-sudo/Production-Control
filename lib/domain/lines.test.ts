@@ -1,9 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LINE, LINE_LABEL, PRODUCT_LINES, hrefWithLine, lineSwitchHref, pinnedLine, isProductLine, lineParam, resolveLine } from "./lines";
+import { DEFAULT_LINE, LINE_LABEL, PRODUCT_LINES, SHOP_LINES, hrefWithLine, lineSwitchHref, pinnedLine, isProductLine, isBoxLine, lineParam, resolveLine, shopOf, trackerFamilyHref } from "./lines";
 
-describe("product lines — transformers and LV panels, never mixed", () => {
-  it("knows exactly two lines, transformers first", () => {
-    expect(PRODUCT_LINES).toEqual(["TR", "LV"]);
+describe("the meter boxes, a line of their own (ADR 0026)", () => {
+  it("are built in the box shop with the panels: one attendance, one capacity setup, one set of machines", () => {
+    expect(SHOP_LINES).toEqual(["TR", "LV"]);
+    expect(PRODUCT_LINES.map(shopOf)).toEqual(["TR", "LV", "LV"]);
+    expect(PRODUCT_LINES.filter(isBoxLine)).toEqual(["LV", "MB"]);
+  });
+  it("send an old Plan Tracker link that picked them by family to their line, the rest of the address kept", () => {
+    expect(trackerFamilyHref({ family: "MB", month: "October 2026", line: "LV" })).toBe("/tracker?month=October+2026&line=MB");
+    expect(trackerFamilyHref({ family: "USS", line: "LV" })).toBe("/tracker?line=LV");
+    expect(trackerFamilyHref({ family: "PNL", status: "open" })).toBe("/tracker?status=open&line=LV");
+    expect(trackerFamilyHref({ family: ["mb", "x"], view: "weekly" })).toBe("/tracker?view=weekly&line=MB");
+  });
+});
+
+describe("product lines — transformers, LV panels and meter boxes, never mixed", () => {
+  it("knows exactly three lines, transformers first (ADR 0026)", () => {
+    expect(PRODUCT_LINES).toEqual(["TR", "LV", "MB"]);
+    expect(LINE_LABEL.MB).toBe("Meter Boxes");
     expect(DEFAULT_LINE).toBe("TR");
     expect(LINE_LABEL.LV).toBe("LV Panels");
   });
@@ -11,6 +26,7 @@ describe("product lines — transformers and LV panels, never mixed", () => {
   it("tells a line from anything else", () => {
     expect(isProductLine("TR")).toBe(true);
     expect(isProductLine("LV")).toBe(true);
+    expect(isProductLine("MB")).toBe(true);
     expect(isProductLine("lv")).toBe(false);
     expect(isProductLine("")).toBe(false);
     expect(isProductLine(null)).toBe(false);
