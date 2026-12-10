@@ -157,6 +157,11 @@ export function Input({ compact = false, className = "", type = "text", ...rest 
   return <input type={type} {...rest} className={`${compact ? "ctl" : "input"} ${className}`} />;
 }
 
+/** A day (or a day and time, a month) typed or picked in a form. A filter's day or period is DateSlicer. */
+export function DateInput({ kind = "date", compact = false, className = "", ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { kind?: "date" | "datetime-local" | "month"; compact?: boolean }) {
+  return <input type={kind} {...rest} className={`${compact ? "ctl" : "input"} ${className}`} />;
+}
+
 /** A native list, sized like Input. Filters use FilterSelect instead. */
 export function Select({ compact = false, className = "", ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { compact?: boolean }) {
   return <select {...rest} className={`${compact ? "ctl" : "input"} ${className}`} />;
@@ -184,7 +189,7 @@ export function Button({ variant = "secondary", size = "md", icon, busy = false,
 
 /** An icon-only button in a row (edit, delete, more): `label` is its name to
  *  a screen reader and its tooltip. */
-export function IconButton({ icon, label, danger = false, size = "sm", busy = false, className = "", disabled, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "type"> & {
+export function IconButton({ icon, label, title, danger = false, size = "sm", busy = false, className = "", disabled, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "type"> & {
   icon: IconProp;
   label: string;
   danger?: boolean;
@@ -192,7 +197,7 @@ export function IconButton({ icon, label, danger = false, size = "sm", busy = fa
   busy?: boolean;
 }) {
   return (
-    <button type="button" {...rest} disabled={disabled || busy} aria-busy={busy || undefined} aria-label={label} title={label} className={`icon-btn ${size === "md" ? "icon-btn-md" : ""} ${danger ? "icon-btn-danger" : ""} ${className}`}>
+    <button type="button" {...rest} disabled={disabled || busy} aria-busy={busy || undefined} aria-label={label} title={title ?? label} className={`icon-btn ${size === "md" ? "icon-btn-md" : ""} ${danger ? "icon-btn-danger" : ""} ${className}`}>
       {busy ? <Loader2 size={size === "md" ? 16 : 14} className="animate-spin" aria-hidden /> : drawIcon(icon, size === "md" ? 16 : 14)}
     </button>
   );

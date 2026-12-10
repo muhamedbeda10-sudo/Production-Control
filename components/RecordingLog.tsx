@@ -6,7 +6,8 @@ import { Ban, CircleSlash, ClipboardList, FileImage, FileSpreadsheet, FileText, 
 import { FilterBar, FilterSelect, IconToggle, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
-import { Select } from "@/components/primitives";
+import { Button, DateInput, IconButton, Select } from "@/components/primitives";
+import { EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { IconTag } from "@/components/Badge";
 import { LINE_ICON } from "@/components/icons";
@@ -138,7 +139,7 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
         <button type="button" className={`seg-icon ${kind === "prod" ? "on" : ""}`} aria-pressed={kind === "prod"} onClick={() => setKind("prod")} title="Production rows"><Factory size={15} aria-hidden /><span className="seg-label">Production</span><b className="tabnum">{entries.length}</b></button>
         <button type="button" className={`seg-icon ${kind === "att" ? "on" : ""}`} aria-pressed={kind === "att"} onClick={() => setKind("att")} title="Attendance rows"><Users size={15} aria-hidden /><span className="seg-label">Attendance</span><b className="tabnum">{attTotal}</b></button>
       </nav>
-      <button type="button" className="btn btn-primary btn-sm" onClick={() => setSummary(true)}><LayoutList size={15} aria-hidden /> Day summary</button>
+      <Button variant="primary" size="sm" icon={LayoutList} onClick={() => setSummary(true)}>Day summary</Button>
     </>
   );
 
@@ -166,11 +167,11 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
                 {r.live.length < r.rows && <span className="text-bad-fg">· {r.rows - r.live.length} voided</span>}
               </div>
               <div className="log-paper-what">{[...r.what].filter(Boolean).join(" · ")}</div>
-              <button type="button" className="btn btn-ghost btn-sm" aria-pressed={rec === r.id} onClick={() => setRec((v) => (v === r.id ? null : r.id))} title="Show only this paper's rows">
-                <LayoutList size={13} aria-hidden /> {rec === r.id ? "All rows" : "Its rows"}
-              </button>
+              <Button variant="ghost" size="sm" icon={LayoutList} aria-pressed={rec === r.id} onClick={() => setRec((v) => (v === r.id ? null : r.id))} title="Show only this paper's rows">
+                {rec === r.id ? "All rows" : "Its rows"}
+              </Button>
               {canFix && r.all.length > 0 && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChange({ kind: "void", ids: r.all, what: `all ${r.all.length} rows of this paper${r.all.length > r.live.length ? " (on every day it holds)" : ""}` })} title="Void every row of this paper (kept, struck through, left out of the figures)"><Ban size={13} aria-hidden /> Void all</button>
+                <Button variant="ghost" size="sm" icon={Ban} onClick={() => setChange({ kind: "void", ids: r.all, what: `all ${r.all.length} rows of this paper${r.all.length > r.live.length ? " (on every day it holds)" : ""}` })} title="Void every row of this paper (kept, struck through, left out of the figures)">Void all</Button>
               )}
             </div>
           ))}
@@ -178,9 +179,9 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
       )}
 
       {kind === "prod" ? (
-        <ProductionTable rows={prod} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? "Nothing recorded on this day." : "No row matches the filters."} />
+        <ProductionTable rows={prod} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? { title: "Nothing recorded on this day" } : { title: "No row matches the filters", filtered: true }} />
       ) : (
-        <AttendanceTable rows={people} zero={idle} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={attTotal === 0 ? "No attendance recorded on this day." : "No row matches the filters."} />
+        <AttendanceTable rows={people} zero={idle} files={files} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={attTotal === 0 ? { title: "No attendance recorded on this day" } : { title: "No row matches the filters", filtered: true }} />
       )}
 
       {summary && <DaySummary day={day} entries={entries} att={att} zero={zero} canFix={canFix} onClose={() => setSummary(false)} onChange={(c) => { setSummary(false); setChange(c); }} />}
@@ -190,7 +191,7 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
   );
 }
 
-type RowProps<T> = { rows: T[]; files: Record<number, RecordedFile[]>; canFix: boolean; empty: string; onHistory: (h: { id: number; title: string }) => void; onChange: (c: Change) => void };
+type RowProps<T> = { rows: T[]; files: Record<number, RecordedFile[]>; canFix: boolean; empty: { title: string; filtered?: boolean }; onHistory: (h: { id: number; title: string }) => void; onChange: (c: Change) => void };
 
 function VoidNote({ v }: { v: NonNullable<LogEntry["voided"]> }) {
   return <div className="log-void-note">Voided by {v.by ?? "—"} · {timeOf(v.at)}{v.reason ? ` — ${v.reason}` : ""}</div>;
@@ -199,24 +200,24 @@ function VoidNote({ v }: { v: NonNullable<LogEntry["voided"]> }) {
 function RowActions({ id, title, voided, canFix, fix, what, onHistory, onChange }: { id: number; title: string; voided: boolean; canFix: boolean; fix?: () => void; what: string; onHistory: RowProps<unknown>["onHistory"]; onChange: RowProps<unknown>["onChange"] }) {
   return (
     <span className="inline-flex items-center gap-0.5">
-      <button type="button" className="icon-btn" title="History" aria-label={`History of ${what}`} onClick={() => onHistory({ id, title })}><History size={14} /></button>
-      {canFix && !voided && fix && <button type="button" className="icon-btn" title="Fix" aria-label={`Fix ${what}`} onClick={fix}><Pencil size={14} /></button>}
+      <IconButton icon={History} title="History" label={`History of ${what}`} onClick={() => onHistory({ id, title })} />
+      {canFix && !voided && fix && <IconButton icon={Pencil} title="Fix" label={`Fix ${what}`} onClick={fix} />}
       {canFix && (voided
-        ? <button type="button" className="icon-btn" title="Put back" aria-label={`Put back ${what}`} onClick={() => onChange({ kind: "restore", ids: [id], what })}><Undo2 size={14} /></button>
-        : <button type="button" className="icon-btn icon-btn-danger" title="Void (kept, struck through, left out of the figures)" aria-label={`Void ${what}`} onClick={() => onChange({ kind: "void", ids: [id], what })}><Ban size={14} /></button>)}
+        ? <IconButton icon={Undo2} title="Put back" label={`Put back ${what}`} onClick={() => onChange({ kind: "restore", ids: [id], what })} />
+        : <IconButton icon={Ban} danger title="Void (kept, struck through, left out of the figures)" label={`Void ${what}`} onClick={() => onChange({ kind: "void", ids: [id], what })} />)}
     </span>
   );
 }
 
 function ProductionTable({ rows, files, canFix, empty, onHistory, onChange }: RowProps<LogEntry>) {
   return (
-    <div className="bg-surface border rounded-xl overflow-x-auto">
+    <TableFrame className="bg-surface border rounded-xl">
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
         <thead>
           <tr><th>Shift</th><th>Stage</th><th>Machine</th><th>FG · BOM</th><th>Part</th><th>Qty</th><th>Placed on</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
-          {rows.length === 0 && <tr><td colSpan={9} className="log-empty">{empty}</td></tr>}
+          {rows.length === 0 && <EmptyRow span={9}><TableEmpty {...empty} /></EmptyRow>}
           {rows.map((e) => {
             const what = whatOf(e);
             return (
@@ -240,19 +241,19 @@ function ProductionTable({ rows, files, canFix, empty, onHistory, onChange }: Ro
           })}
         </tbody>
       </table>
-    </div>
+    </TableFrame>
   );
 }
 
 function AttendanceTable({ rows, zero, files, canFix, empty, onHistory, onChange }: RowProps<AttEntry> & { zero: ZeroEntry[] }) {
   return (
-    <div className="bg-surface border rounded-xl overflow-x-auto">
+    <TableFrame className="bg-surface border rounded-xl">
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
         <thead>
           <tr><th>Shift</th><th>Department</th><th>Present</th><th>Absent</th><th>Overtime</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
-          {rows.length + zero.length === 0 && <tr><td colSpan={7} className="log-empty">{empty}</td></tr>}
+          {rows.length + zero.length === 0 && <EmptyRow span={7}><TableEmpty {...empty} /></EmptyRow>}
           {rows.map((a) => (
             <tr key={a.id} className={a.voided ? "log-voided" : ""}>
               <td>{a.shift || "—"}</td>
@@ -276,7 +277,7 @@ function AttendanceTable({ rows, zero, files, canFix, empty, onHistory, onChange
           ))}
         </tbody>
       </table>
-    </div>
+    </TableFrame>
   );
 }
 
@@ -339,20 +340,20 @@ function DaySummary({ day, entries, att, zero, canFix, onClose, onChange }: { da
                                 <span>{m.machine === "—" ? <i className="text-muted">No machine named</i> : m.machine}</span><span className="tabnum">{formatQty(m.qty)}</span><small>{m.rows.length} row{m.rows.length === 1 ? "" : "s"}</small>
                               </button>
                               {on && (
-                                <div className="overflow-x-auto"><table className="sum-rows">
+                                <TableFrame enlarge={false}><table className="sum-rows">
                                   <tbody>
                                     {m.rows.map((e) => (
                                       <tr key={e.id}>
                                         <td>{e.shift}</td><td className="log-code">{e.fg}</td><td>{e.part || "—"}</td><td className="tabnum font-bold">{formatQty(e.qty)}</td>
                                         <td className="log-code">{e.placed || "—"}</td>
                                         {canFix && <td className="whitespace-nowrap">
-                                          <button type="button" className="icon-btn" title="Fix" aria-label="Fix this row" onClick={() => onChange({ kind: "fix", row: e })}><Pencil size={13} /></button>
-                                          <button type="button" className="icon-btn icon-btn-danger" title="Void" aria-label="Void this row" onClick={() => onChange({ kind: "void", ids: [e.id], what: whatOf(e) })}><Ban size={13} /></button>
+                                          <IconButton icon={Pencil} label="Fix this row" title="Fix" onClick={() => onChange({ kind: "fix", row: e })} />
+                                          <IconButton icon={Ban} danger label="Void this row" title="Void" onClick={() => onChange({ kind: "void", ids: [e.id], what: whatOf(e) })} />
                                         </td>}
                                       </tr>
                                     ))}
                                   </tbody>
-                                </table></div>
+                                </table></TableFrame>
                               )}
                             </li>
                           );
@@ -366,7 +367,7 @@ function DaySummary({ day, entries, att, zero, canFix, onClose, onChange }: { da
           </ModalSection>
         );
       })}
-      {depts.length === 0 && <p className="log-empty">Nothing recorded {shift ? `on the ${shift.toLowerCase()} shift` : "on this day"}.</p>}
+      {depts.length === 0 && <TableEmpty title={`Nothing recorded ${shift ? `on the ${shift.toLowerCase()} shift` : "on this day"}`} />}
     </Modal>
   );
 }
@@ -421,7 +422,7 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
       {fix && (
         <ModalSection title="The row">
           <div className="fix-grid">
-            <label>Day<input className="ctl" type="date" required value={fix.day} onChange={(e) => set("day", e.target.value)} /></label>
+            <label>Day<DateInput compact required value={fix.day} onChange={(e) => set("day", e.target.value)} /></label>
             <label>Shift<Select compact required value={fix.shift} onChange={(e) => set("shift", e.target.value)}>{SHIFT_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}</Select></label>
             <label>Stage<Select compact required value={fix.stage} onChange={(e) => set("stage", e.target.value)}>
               <option value="">-</option>
@@ -462,6 +463,7 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
       {review && (
         <ModalSection title="What it changes" hint="The engine run with and without it, every MO whose figures move.">
           {review.moved.length === 0 ? <p className="text-sm text-muted">No MO&apos;s figures move.</p> : (
+            <TableFrame enlarge={false}>
             <table className="erp-table grid-lines w-full border-collapse log-table">
               <thead><tr><th>MO</th><th>Line</th><th>Complete</th><th>Status</th></tr></thead>
               <tbody>
@@ -478,15 +480,16 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
                 ))}
               </tbody>
             </table>
+            </TableFrame>
           )}
         </ModalSection>
       )}
       {error && <p className="text-sm font-semibold text-bad-fg" role="alert">{error}</p>}
       <ModalActions start={review ? <span className="text-sm text-muted">{review.rows} row{review.rows === 1 ? "" : "s"}</span> : null}>
-        <button type="button" className="btn btn-ghost" onClick={() => guard(onClose)} disabled={pending}>Cancel</button>
+        <Button variant="ghost" onClick={() => guard(onClose)} disabled={pending}>Cancel</Button>
         {review
-          ? <button type="submit" form={formId} className={`btn ${change.kind === "void" ? "btn-danger" : "btn-primary"}`} disabled={pending || undecided > 0} title={undecided ? "Tick each flagged row, or Cancel" : undefined}>{pending ? "Saving…" : "Confirm"}</button>
-          : <button type="submit" form={formId} className="btn btn-primary" disabled={pending || (change.kind === "void" && !reason.trim())}>{pending ? "Checking…" : "Review"}</button>}
+          ? <Button type="submit" form={formId} variant={change.kind === "void" ? "danger-solid" : "primary"} busy={pending} busyLabel="Saving…" disabled={undecided > 0} title={undecided ? "Tick each flagged row, or Cancel" : undefined}>Confirm</Button>
+          : <Button type="submit" form={formId} variant="primary" busy={pending} busyLabel="Checking…" disabled={change.kind === "void" && !reason.trim()}>Review</Button>}
       </ModalActions>
     </Modal>
   );

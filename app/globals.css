@@ -3435,7 +3435,6 @@ html.dark .logo-on-dark { display: block; }
 .log-table tr.log-voided td { color: var(--muted); }
 .log-table tr.log-voided td:not(:last-child) > :not(.log-void-note), .log-table tr.log-voided td:not(:last-child):not(:has(*)) { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--bad-fg) 60%, transparent); }
 .log-void-note { margin-top: 2px; font-size: 11px; color: var(--bad-fg); text-decoration: none; white-space: normal; }
-.log-empty { padding: 28px 12px !important; color: var(--muted); text-align: center; }
 .log-file { display: inline-flex; align-items: center; gap: 4px; max-width: 14rem; color: var(--brand-ink); font-weight: 600; font-size: var(--fs-sm); }
 .log-file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.log-file:hover > span { text-decoration: underline; }
