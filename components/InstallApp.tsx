@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useDismiss } from "@/components/Popover";
 import { Download, Share, X } from "lucide-react";
 
 // "Install app" — puts the ERP on the home screen of a phone or tablet (or
@@ -32,6 +33,10 @@ export function InstallApp({ wide = false, row = false }: { wide?: boolean; row?
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
   const [ios, setIos] = useState(false);
   const [hint, setHint] = useState(false);
+  const root = useRef<HTMLSpanElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const hideHint = useCallback(() => setHint(false), []);
+  useDismiss(hint, root, hideHint, button);
 
   useEffect(() => {
     // the app's one service worker (notifications) — registered up front so
@@ -59,8 +64,9 @@ export function InstallApp({ wide = false, row = false }: { wide?: boolean; row?
   }
 
   return (
-    <span className={`relative ${wide || row ? "block" : "inline-flex"}`}>
+    <span ref={root} className={`relative ${wide || row ? "block" : "inline-flex"}`}>
       <button
+        ref={button}
         type="button"
         onClick={install}
         title="Install the app on this device"
@@ -72,7 +78,7 @@ export function InstallApp({ wide = false, row = false }: { wide?: boolean; row?
         <span className={wide || row ? "" : "hidden lg:inline"}>Install app</span>
       </button>
       {hint && (
-        <span className={`absolute z-50 ${wide ? "bottom-full mb-2 inset-x-0" : row ? "top-full mt-1 inset-x-0" : "top-full mt-2 end-0 w-64"} menu-panel rounded-xl border bg-surface text-foreground p-3 text-sm`} role="dialog" aria-label="How to install">
+        <span className={`absolute z-50 ${wide ? "bottom-full mb-2 inset-x-0" : row ? "top-full mt-1 inset-x-0" : "top-full mt-2 end-0 w-64"} menu-panel rounded-xl border bg-surface text-foreground p-3 text-sm`} role="status" aria-label="How to install">
           <button type="button" onClick={() => setHint(false)} className="absolute top-1.5 end-1.5 p-1 text-muted hover:text-foreground" aria-label="Close"><X size={14} /></button>
           <b className="block mb-1">Install on iPhone / iPad</b>
           <span className="block text-muted">
