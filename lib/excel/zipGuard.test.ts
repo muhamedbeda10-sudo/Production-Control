@@ -41,6 +41,15 @@ describe("zipBombCheck (SEC-1)", () => {
     expect(await zipBombCheck(bomb, { ...small, maxRatio: 1e9 })).toMatch(/opens to more/);
   });
 
+  it("refuses an entry whose two headers name different methods (one reader would inflate what the other counts as stored)", async () => {
+    const bomb = await zipOf({ "xl/worksheets/sheet1.xml": "x".repeat(3_000_000) });
+    const v = new DataView(bomb.buffer, bomb.byteOffset, bomb.byteLength);
+    for (let i = 0; i + 4 <= bomb.length; i++) {
+      if (v.getUint32(i, true) === 0x04034b50) { v.setUint16(i + 8, 0, true); v.setUint32(i + 18, 10, true); }
+    }
+    expect(await zipBombCheck(bomb, small)).toMatch(/damaged or not an Excel file/);
+  });
+
   it("refuses one entry far denser than any real sheet", async () => {
     const dense = await zipOf({ "xl/worksheets/sheet1.xml": "a".repeat(500_000) });
     expect(await zipBombCheck(dense, small)).toMatch(/opens to more/);

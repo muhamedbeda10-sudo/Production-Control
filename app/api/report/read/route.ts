@@ -8,7 +8,7 @@ import { meterStream, requestChars, requestCostUsd, stoppedOnOurSide } from "@/l
 import { fileSeal, priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { recordedPapers, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
 import { paperExt, storePaper } from "@/lib/server/uploads";
-import { WorkbookRefused, gridOf, readWorkbook } from "@/lib/server/workbook";
+import { NotXlsx, WorkbookRefused, readWorkbook, textGridOf } from "@/lib/server/workbook";
 import { AI_DENY_TEXT, NO_TOKENS, addTokens, callUsage, type AiTokens } from "@/lib/domain/ai";
 import { READ_MAX_PDF_PAGES, READ_MAX_TOTAL_PAGES, READ_PARALLEL, mapPool, pdfPages } from "@/lib/domain/aiReads";
 import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
@@ -43,28 +43,34 @@ const fail = (status: number, error: string) => Response.json({ error }, { statu
 function kindOf(name: string, type: string): Kind | null {
   if (isPhotoMediaType(type)) return "image";
   if (type === "application/pdf" || /\.pdf$/i.test(name)) return "pdf";
-  if (/\.(xlsx|xlsm|csv)$/i.test(name)) return "sheet";
+  if (/\.(xlsx|xlsm|xls|csv)$/i.test(name)) return "sheet";
   return null;
 }
 
-/** A cell as CSV text: a date as its day (yyyy-mm-dd), a text quoted when it holds a comma, a quote or a line break. */
-function csvCell(v: unknown): string {
-  if (v === null || v === undefined) return "";
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
-  const t = typeof v === "boolean" ? (v ? "TRUE" : "FALSE") : String(v);
-  return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+/** A cell as CSV text: quoted when it holds a comma, a quote or a line break. */
+const csvCell = (t: string) => (/[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t);
+
+/** A CSV file's text: UTF-8, else the Arabic Windows code page Excel saves "CSV" in on an Arabic PC; blank lines left out. */
+function csvText(bytes: Buffer): string {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "");
+  } catch {
+    text = new TextDecoder("windows-1256").decode(bytes);
+  }
+  return text.split(/\r?\n/).filter((l) => /[^,;\s]/.test(l)).join("\n");
 }
 
-/** An Excel / CSV file as text the AI reads: every sheet as CSV (blank rows left out), under its name; a CSV as it came. */
+/** An Excel / CSV file as text the AI reads: every sheet as CSV (blank rows left out), under its name. */
 async function sheetText(name: string, bytes: Buffer): Promise<string> {
   let body: string;
   if (/\.csv$/i.test(name)) {
-    body = bytes.toString("utf8").replace(/^\uFEFF/, "");
+    body = csvText(bytes);
   } else {
     const wb = await readWorkbook(bytes);
     body = wb.names.map((s) => {
-      const csv = gridOf(wb, s, true).filter((r) => r.some((v) => v !== null && v !== "")).map((r) => r.map(csvCell).join(",")).join("\n");
-      return csv.trim() ? `### Sheet "${s}"\n${csv}` : "";
+      const csv = textGridOf(wb, s).filter((r) => r.some(Boolean)).map((r) => r.map(csvCell).join(",")).join("\n");
+      return csv ? `### Sheet "${s}"\n${csv}` : "";
     }).filter(Boolean).join("\n\n");
   }
   const text = `File "${name}"\n\n${body}`;
@@ -94,7 +100,6 @@ export async function POST(request: Request) {
     files = body.files.map((x) => {
       const o = (x ?? {}) as { name?: unknown; type?: unknown; data?: unknown; size?: unknown };
       const name = String(o.name ?? "file").slice(0, 200), type = String(o.type ?? "");
-      if (/\.xls$/i.test(name)) throw new Error(`${name}: an old .xls file, save it in Excel as "Excel Workbook (.xlsx)" and send it again`);
       const kind = kindOf(name, type);
       if (!kind || typeof o.data !== "string" || !o.data || !/^[A-Za-z0-9+/=]+$/.test(o.data)) throw new Error(`${name}: not a photo, Excel file or PDF`);
       // the file's hash is the server's own, of the bytes it got: never the browser's word (audit SEC-10)
@@ -114,11 +119,11 @@ export async function POST(request: Request) {
   if (pages > READ_MAX_TOTAL_PAGES) return fail(400, `These PDFs have ${pages} pages: at most ${READ_MAX_TOTAL_PAGES} pages in one read. Send fewer at once.`);
 
   // every Excel file is opened before the AI is asked anything: one that opens to far more than a report is refused
-  // whole (lib/server/workbook.ts); one that is no workbook fails on its own, as before
+  // whole (lib/server/workbook.ts); one that is no workbook (an old .xls included) fails on its own
   let texts: (string | Error | null)[];
   try {
     texts = await Promise.all(files.map((f) => f.kind !== "sheet" ? null : sheetText(f.name, f.bytes).catch((e: unknown) => {
-      if (e instanceof WorkbookRefused) throw new WorkbookRefused(`${f.name}: ${e.message}`);
+      if (e instanceof WorkbookRefused && !(e instanceof NotXlsx)) throw new WorkbookRefused(`${f.name}: ${e.message}`);
       return e instanceof Error ? e : new Error(String(e));
     })));
   } catch (e) {

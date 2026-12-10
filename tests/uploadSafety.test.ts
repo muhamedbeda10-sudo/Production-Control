@@ -6,7 +6,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { WorkbookRefused, gridOf, readWorkbook } from "@/lib/server/workbook";
+import { NotXlsx, WorkbookRefused, gridOf, readWorkbook, textGridOf } from "@/lib/server/workbook";
 import { fileSeal, sealedFileRef } from "@/lib/server/importFiles";
 import { readPlanWorkbook } from "@/lib/server/planImport";
 
@@ -21,7 +21,16 @@ describe("readWorkbook — the one door for uploaded workbooks (SEC-1)", () => {
 
   it("refuses what is no .xlsx (a legacy .xls, a CSV) with how to save it again", async () => {
     await expect(readWorkbook(new TextEncoder().encode("MO,Qty\nMO-1,5\n"))).rejects.toThrow(/save it as "Excel Workbook \(\.xlsx\)"/);
-    await expect(readWorkbook(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))).rejects.toBeInstanceOf(WorkbookRefused);
+    await expect(readWorkbook(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))).rejects.toBeInstanceOf(NotXlsx);
+  });
+
+  it("refuses a sheet whose one far value would make a grid of millions of cells", async () => {
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("S");
+    ws.getCell("A1").value = "MO";
+    ws.getCell("ZZ100000").value = 1;
+    await expect(readWorkbook(new Uint8Array(await wb.xlsx.writeBuffer()))).rejects.toThrow(/reaches far past its table/);
   });
 
   it("refuses a zip bomb before ExcelJS opens it, with a sentence for the person", async () => {
@@ -68,6 +77,35 @@ describe("gridOf — a sheet's cells as the importers read them", () => {
     ]);
     expect(gridOf(book, "S", true)[4][0]).toEqual(new Date(Date.UTC(2026, 11, 9)));
     expect(gridOf(book, "missing")).toEqual([]);
+  });
+
+  it("stops at the last value: a styled empty cell far away adds nothing", async () => {
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("S");
+    ws.getCell("A1").value = "MO";
+    ws.getCell("Z5000").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFF0000" } };
+    expect(gridOf(await readWorkbook(new Uint8Array(await wb.xlsx.writeBuffer())), "S")).toEqual([["MO"]]);
+  });
+});
+
+describe("textGridOf — a sheet as text for the AI, close to what Excel shows", () => {
+  it("dates as days (with their time), a time of day alone, percentages, leading zeros", async () => {
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("S");
+    ws.getCell("A1").value = new Date(Date.UTC(2026, 11, 9));
+    ws.getCell("B1").value = new Date(Date.UTC(2026, 11, 9, 8, 30));
+    ws.getCell("C1").value = new Date(Date.UTC(1899, 11, 30, 8, 0));
+    ws.getCell("C1").numFmt = "h:mm";
+    ws.getCell("D1").value = 0.125;
+    ws.getCell("D1").numFmt = "0.0%";
+    ws.getCell("E1").value = 42;
+    ws.getCell("E1").numFmt = "00000";
+    ws.getCell("F1").value = 3.5;
+    ws.getCell("G1").value = true;
+    const book = await readWorkbook(new Uint8Array(await wb.xlsx.writeBuffer()));
+    expect(textGridOf(book, "S")).toEqual([["2026-12-09", "2026-12-09 08:30", "08:00", "12.5%", "00042", "3.5", "TRUE"]]);
   });
 });
 

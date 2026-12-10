@@ -48,7 +48,7 @@ export async function zipBombCheck(bytes: Uint8Array, limits: ZipLimits = WORKBO
   let total = 0, at = cdAt;
   for (let n = 0; n < count; n++) {
     if (at + 46 > bytes.length || u32(at) !== 0x02014b50) return NOT_ZIP;
-    const cSize = u32(at + 20), uSize = u32(at + 24), nameLen = u16(at + 28), extraLen = u16(at + 30), commentLen = u16(at + 32);
+    const cMethod = u16(at + 10), cSize = u32(at + 20), uSize = u32(at + 24), nameLen = u16(at + 28), extraLen = u16(at + 30), commentLen = u16(at + 32);
     const local = u32(at + 42);
     const name = Buffer.from(bytes.subarray(at + 46, at + 46 + nameLen)).toString("latin1");
     const zip64 = extraLen > 0 && hasZip64(v, at + 46 + nameLen, extraLen);
@@ -59,12 +59,14 @@ export async function zipBombCheck(bytes: Uint8Array, limits: ZipLimits = WORKBO
     // what is inflated: the local header's method and sizes, the data right after its name and extra field
     if (local + 30 > bytes.length || u32(local) !== 0x04034b50) return NOT_ZIP;
     const method = u16(local + 8), lcSize = u32(local + 18), lName = u16(local + 26), lExtra = u16(local + 28);
+    // a reader may take the method from either header (JSZip, under ExcelJS, takes the central one): they must agree
+    if (method !== cMethod) return NOT_ZIP;
     if (lcSize === 0xffffffff || (lExtra > 0 && hasZip64(v, local + 30 + lName, lExtra))) return TOO_BIG;
     const data = local + 30 + lName + lExtra;
     if (data > bytes.length) return NOT_ZIP;
     let size: number, packed: number;
     if (method === 0) {
-      size = packed = lcSize;
+      size = packed = Math.min(Math.max(lcSize, cSize), bytes.length - data);
     } else if (method === 8) {
       const room = limits.maxUncompressed - total;
       try {

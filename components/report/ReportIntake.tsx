@@ -23,7 +23,7 @@ interface FileRead { name: string; kind: string; rows: number; note: string; err
 interface Answer { files: FileRead[]; log: LogDraft[]; att: AttDraft[]; flags: PaperFlags; vocab: IntakeVocab; todayISO: string; costUsd: number }
 type Row<T> = T & { key: number };
 
-const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf,.pdf,.xlsx,.xlsm,.csv";
+const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf,.pdf,.xlsx,.xlsm,.xls,.csv";
 const MAX_SIDE = 2400;
 const MAX_FILES = 20; // as app/api/report/read takes
 const fits = (f: File) => /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(pdf|xlsx|xlsm|xls|csv)$/i.test(f.name);
