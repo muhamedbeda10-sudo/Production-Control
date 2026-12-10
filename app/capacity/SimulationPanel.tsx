@@ -61,7 +61,7 @@ function fromInput(i: Partial<SimInput>, today: string): Form {
   return {
     tr: i.lines?.includes("TR") ?? true,
     lv: i.lines?.includes("LV") ?? true,
-    planWeek: i.planWeek ?? "",
+    planWeek: (i.planWeek ?? "").replace(/^WEEK /, ""),
     urgentOnly: !!i.urgentOnly,
     mos: (i.mos ?? []).join(" "),
     startISO: i.startISO ?? today,
@@ -116,7 +116,7 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
 
   return (
     <div className="space-y-3">
-      <SectionCard icon={ListOrdered} title="What to load" description="Open orders not on hold, the important first, then the urgent, then the plan sheet's order — and what-if orders to test a promise. Nothing is changed.">
+      <SectionCard icon={ListOrdered} title="What to load" description="The Plan Tracker's open orders, both lines, the urgent first, then the plan's order — each stage loads what the Plan Tracker shows still to do — and what-if orders to test a promise. Nothing is changed.">
         <div className="flex flex-wrap items-end gap-3">
           <fieldset className="flex items-center gap-3">
             <legend className="sr-only">Lines</legend>
@@ -125,7 +125,7 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
           </fieldset>
           <Field label="Start"><input type="date" className="px-2 py-1 text-sm" value={form.startISO} onChange={(e) => set({ startISO: e.target.value })} /></Field>
           <Field label="Working days" hint="Fridays are off"><input className="w-16 px-2 py-1 text-sm" inputMode="numeric" value={form.days} onChange={(e) => set({ days: e.target.value })} /></Field>
-          <Field label="Plan week" hint="Only orders the plan puts in this week of their month (WEEK 2) — blank for all"><input className="w-24 px-2 py-1 text-sm" value={form.planWeek} onChange={(e) => set({ planWeek: e.target.value })} placeholder="WEEK 2" /></Field>
+          <Field label="Weekly plan" hint="Only the orders of this weekly plan (its week number, as on the Plan Tracker's Weekly view) — blank for all"><input className="w-24 px-2 py-1 text-sm" inputMode="numeric" value={form.planWeek} onChange={(e) => set({ planWeek: e.target.value })} placeholder="49" /></Field>
           <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.urgentOnly} onChange={(e) => set({ urgentOnly: e.target.checked })} /> Urgent only</label>
           <Field label="Only these MOs" hint="Blank for every open order" className="min-w-0 flex-[1_1_14rem]">
             <input className="w-full px-2 py-1 text-sm" value={form.mos} onChange={(e) => set({ mos: e.target.value })} placeholder="SF01/MO/16637 …" />

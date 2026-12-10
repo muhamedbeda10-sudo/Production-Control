@@ -6,8 +6,10 @@ import type { ProductLine } from "@/lib/domain/lines";
 // The Plan Tracker's Closed columns — the transformers', the panels' and the
 // weekly plan's — read them here, for their orders only: each order's baseline
 // (its Delivered when the column was opened, ClosedBaseline) plus the Close-out
-// log rows born from its own daily-log closings and ticked Done since
-// (lib/domain/trackerCloseout.ts closedTotals).
+// log rows that name it (orderMo / orderItem) and are ticked Done since
+// (lib/domain/trackerCloseout.ts closedTotals). The old Daily log closings a row
+// was born from are not read since 10-12 (LOG-2): such a row counts once it names
+// its order.
 
 const DONE_ROW_SELECT = { id: true, ledgerId: true, splitFromId: true, orderMo: true, orderItem: true, qty: true, status: true, doneAt: true, createdAt: true, source: true } as const;
 
@@ -22,21 +24,17 @@ async function closedBaselineOf(mos: readonly string[]) {
 }
 
 /** The line's Close-out rows that can add to the Closed column — ticked Done
- *  (or, with no Done time, made) at or after `since` — each with the daily-log
- *  closing it counts against: its own; a split row's root's (withRootLedgers);
- *  a Done row kept after its closing was deleted, the order it was on
- *  (withKeptClosings). Only these few rows are read, never the whole log. */
+ *  (or, with no Done time, made) at or after `since` — each counted against
+ *  the order and item it names (withKeptClosings). Only these few rows are
+ *  read, never the whole log. */
 async function closingsSince(since: Date | null, line: ProductLine) {
   const from = since ?? new Date(0);
   const rows = await prisma.closeoutEntry.findMany({
     where: { line, OR: [{ doneAt: { gte: from } }, { doneAt: null, createdAt: { gte: from } }] },
     select: DONE_ROW_SELECT,
   });
-  const kept = withKeptClosings(rows);
-  const entries = await withRootLedgers(kept.entries);
-  const ids = [...new Set(entries.map((e) => e.ledgerId).filter((id): id is number => id !== null && id > 0))];
-  const ledgers = ids.length ? await prisma.handoverEntry.findMany({ where: { id: { in: ids } }, select: { id: true, mo: true, item: true } }) : [];
-  return { entries, ledgers: [...ledgers, ...kept.ledgers] };
+  // a row born from an old Daily log closing is counted only by the order it names, like any other
+  return withKeptClosings(rows.map((r) => ({ ...r, ledgerId: null })));
 }
 
 /** These orders' Closed figures, as a lookup: an MO and item code → qty — the

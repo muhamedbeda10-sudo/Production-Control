@@ -1,12 +1,16 @@
 import "server-only";
-import { withRootLedgers } from "@/lib/server/closeoutClosings";
 import { prisma } from "@/lib/db";
 import { factoryDayISO, parseISODate, toISODate } from "@/lib/domain/dates";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { buildClosedDashboard, closedDayOf, previousPeriod, type ClosedBasis, type ClosedDashboardData, type ClosedPeriod } from "@/lib/domain/closeoutStats";
-import { STATUS_TONE_WORDS, blockedItem, isDoneStatus, closeoutRowBom, closeoutRowBomLabel, statusTone, waitsOnSomeone, type CloseoutEntryView, type CloseoutNoteView, type CloseoutRowBom, type CloseoutScope } from "@/lib/domain/closeout";
+import { STATUS_TONE_WORDS, blockedItem, bomOfFgCode, isCancelledStatus, isDoneStatus, closeoutRowBom, closeoutRowBomLabel, statusTone, waitsOnSomeone, type CloseoutEntryView, type CloseoutNoteView, type CloseoutRowBom, type CloseoutScope } from "@/lib/domain/closeout";
 import { pairMaterialStates } from "@/lib/server/moMaterial";
+import { isItem } from "@/lib/domain/constants";
+import { MIRROR_STATUS, mirrorFgCode, sameProduct } from "@/lib/domain/closeoutMirror";
 import { hasMaterialPart } from "@/lib/domain/moMaterial";
+import { engineOrders, engineTracker, engineTrackerBefore } from "@/lib/server/tracking";
+import { CLOSING_FROM, closingKey, closingWaits, finishedOf, type ClosingWait, type Finished } from "@/lib/tracking/closingFeed";
+import { serialOf } from "@/lib/tracking/views";
 
 /** Every row not closed on the ERP yet — the Done words in any case (statusTone). */
 const NOT_DONE = { NOT: { OR: STATUS_TONE_WORDS.ok.map((w) => ({ status: { equals: w, mode: "insensitive" as const } })) } };
@@ -15,12 +19,12 @@ export interface CloseoutPageData {
   entries: CloseoutEntryView[];
   /** Every day that has at least one row — the day picker's quick jumps. */
   days: string[];
-  /** Typing aid from the orders registry: the SOIs it already knows. */
+  /** Typing aid from the Plan Tracker's orders: the SOIs it knows. */
   knownSois: string[];
-  /** The registry's BOM(s) per SOI — the transformer a row's SOI is for. */
+  /** The Plan Tracker's BOM(s) per SOI — the transformer a row's SOI is for. */
   soiBoms: Record<string, string[]>;
   /** The WHOLE page, not just the day on screen: how many rows are not closed
-   *  yet (the Done ones are the Daily log's) and how many of them still wait on someone. The tab opens on one day, so without this a
+   *  yet (the Done ones are on the Closed dashboard) and how many of them still wait on someone. The tab opens on one day, so without this a
    *  row logged last week reads as lost — it says what is off-screen. */
   totalRows: number;
   openRows: number;
@@ -32,20 +36,19 @@ export async function getCloseoutData(scope: CloseoutScope, opts: { material?: b
   const from = scope.kind === "day" ? parseISODate(scope.iso) : scope.kind === "range" ? parseISODate(scope.from) : null;
   const to = scope.kind === "day" ? parseISODate(scope.iso) : scope.kind === "range" ? parseISODate(scope.to) : null;
   // the page lists what still waits on the ERP: a row ticked Done has left it for
-  // the Daily log (lib/server/handover.ts — getRecentOdooClosings)
+  // the Closed dashboard (getClosedDashboard)
   const where = { ...NOT_DONE, ...(from && to ? { date: { gte: from, lt: new Date(to.getTime() + DAY_MS) } } : {}) };
 
   // both product lines together — each row carries its own
   const [rows, dayRows, orders, totalRows, byStatus] = await Promise.all([
-    // a row split off another reads the closing of the row it came from
     prisma.closeoutEntry.findMany({
       where,
       orderBy: [{ date: "desc" }, { id: "asc" }],
       include: { notes: { orderBy: { id: "desc" } } },
-    }).then(withRootLedgers),
+    }),
     // grouped in SQL: `distinct` would read every row and dedupe in memory
     prisma.closeoutEntry.groupBy({ by: ["date"], where: NOT_DONE, orderBy: { date: "desc" } }),
-    prisma.masterOrder.findMany({ select: { soi: true, bom: true } }),
+    engineOrders(),
     prisma.closeoutEntry.count({ where: NOT_DONE }),
     // grouped and judged in JS, so "off-screen, still open" counts a status
     // exactly the way the rows on screen are coloured
@@ -54,20 +57,11 @@ export async function getCloseoutData(scope: CloseoutScope, opts: { material?: b
 
   const soiBoms = soiIndex(orders);
 
-  // the closing a row was born from names the planner's MO — the key a
-  // row's material may sit under
-  const ledgerIds = rows.map((r) => r.ledgerId).filter((id): id is number => id !== null);
-  const ledgers = ledgerIds.length
-    ? await prisma.handoverEntry.findMany({ where: { id: { in: ledgerIds } }, select: { id: true, mo: true, bom: true, item: true, createdBy: true } })
-    : [];
-  const { moOfLedger, bomOfLedger } = ledgerMaps(ledgers);
-  const byOfLedger = new Map(ledgers.map((l) => [l.id, l.createdBy]));
-  const itemOfLedger = new Map(ledgers.map((l) => [l.id, l.item]));
-  // the order and component a row's 🧱 sits under: its closing's — or, on a
-  // Done row whose closing was deleted, the order and item kept on the row
+  // the order and component a row's 🧱 sits under: the ones kept on the row (a row added from the Plan Tracker; the old
+  // Daily log closings a row was born from are not read since 10-12, LOG-2)
   const materialKey = (r: (typeof rows)[number]): { mo: string; item: string } | null => {
-    const mo = (r.ledgerId !== null ? moOfLedger.get(r.ledgerId) : null) ?? (r.orderMo ?? "").trim().toUpperCase();
-    const item = ((r.ledgerId !== null ? itemOfLedger.get(r.ledgerId) : null) ?? r.orderItem ?? "").trim().toUpperCase();
+    const mo = (r.orderMo ?? "").trim().toUpperCase();
+    const item = (r.orderItem ?? "").trim().toUpperCase();
     return mo && hasMaterialPart(item) ? { mo, item } : null;
   };
   const keys = new Map(rows.map((r) => [r.id, materialKey(r)]));
@@ -76,9 +70,8 @@ export async function getCloseoutData(scope: CloseoutScope, opts: { material?: b
     : null;
 
   const entries: CloseoutEntryView[] = rows.map((r) => ({
-    // the order its closing names — or, with no closing behind it (typed on the Plan Tracker's
-    // Edit order; a Done row whose closing was deleted), the order kept on the row
-    mo: (r.ledgerId !== null ? moOfLedger.get(r.ledgerId) : null) ?? ((r.orderMo ?? "").trim().toUpperCase() || null),
+    // the order kept on the row
+    mo: (r.orderMo ?? "").trim().toUpperCase() || null,
     line: r.line,
     splitFromId: r.splitFromId,
     id: r.id,
@@ -94,10 +87,10 @@ export async function getCloseoutData(scope: CloseoutScope, opts: { material?: b
     doneAtISO: r.doneAt ? r.doneAt.toISOString() : null,
     version: r.updatedAt.toISOString(),
     recordedBy: r.recordedBy,
-    by: rowBy(r, r.ledgerId !== null ? byOfLedger.get(r.ledgerId) : null),
+    by: rowBy(r),
     source: r.source,
     fgGuessed: r.fgGuessed,
-    bom: closeoutRowBom(r.fgCode, r.ledgerId !== null ? bomOfLedger.get(r.ledgerId) : null, soiBoms[(r.soi ?? "").trim().toUpperCase()] ?? []),
+    bom: closeoutRowBom(r.fgCode, null, soiBoms[(r.soi ?? "").trim().toUpperCase()] ?? []),
     item: keys.get(r.id)?.item ?? null,
     material: (() => { const k = keys.get(r.id); return k && marks ? (marks.get(`${k.mo}|${k.item}`) ?? null) : null; })(),
     notes: r.notes.map(noteView),
@@ -114,7 +107,7 @@ export async function getCloseoutData(scope: CloseoutScope, opts: { material?: b
   };
 }
 
-/** The registry's BOM(s) per SOI. */
+/** The Plan Tracker's BOM(s) per SOI. */
 function soiIndex(orders: readonly { soi: string | null; bom: string }[]): Record<string, string[]> {
   const soiBoms: Record<string, string[]> = {};
   for (const o of orders) {
@@ -125,43 +118,29 @@ function soiIndex(orders: readonly { soi: string | null; bom: string }[]): Recor
   return soiBoms;
 }
 
-/** Who recorded a row: the name on its closing — recordedBy is overwritten by
- *  every later change (the MO typed, the row closed), so it only speaks
- *  for an old typed or imported row, which has no closing. */
-function rowBy(r: { source: string; recordedBy: string | null }, closingBy: string | null | undefined): string | null {
-  return closingBy?.trim() || (r.source === "manual" || r.source === "import" ? r.recordedBy?.trim() || null : null);
+/** Who recorded a row: recordedBy is overwritten by every later change (the MO typed, the row closed), so it only
+ *  speaks for a typed, imported or added row, whose recorder is its first writer. */
+function rowBy(r: { source: string; recordedBy: string | null }): string | null {
+  return r.source === "manual" || r.source === "import" || r.source === PLAN_SOURCE ? r.recordedBy?.trim() || null : null;
 }
 
-/** The planner's MO and the BOM of each closing, by the closing's id. */
-function ledgerMaps(ledgers: readonly { id: number; mo: string | null; bom: string }[]) {
-  return {
-    moOfLedger: new Map(ledgers.map((l) => [l.id, (l.mo ?? "").trim().toUpperCase() || null])),
-    bomOfLedger: new Map(ledgers.map((l) => [l.id, l.bom])),
-  };
-}
-
-/** What these rows' BOMs and material are read from: the registry's orders of
- *  their SOIs and the closings they were born from — one round trip each. */
-async function rowContext(rows: readonly { soi: string | null; ledgerId: number | null }[]) {
-  const sois = [...new Set(rows.map((r) => (r.soi ?? "").trim()).filter(Boolean))];
-  const ledgerIds = rows.map((r) => r.ledgerId).filter((id): id is number => id !== null);
-  const [orders, ledgers] = await Promise.all([
-    sois.length ? prisma.masterOrder.findMany({ where: { soi: { in: sois, mode: "insensitive" } }, select: { soi: true, bom: true } }) : Promise.resolve([]),
-    ledgerIds.length ? prisma.handoverEntry.findMany({ where: { id: { in: ledgerIds } }, select: { id: true, bom: true, mo: true } }) : Promise.resolve([]),
-  ]);
-  return { soiBoms: soiIndex(orders), ...ledgerMaps(ledgers) };
+/** What these rows' BOMs are read from: the Plan Tracker's orders of their SOIs. */
+async function rowContext(rows: readonly { soi: string | null }[]) {
+  const sois = new Set(rows.map((r) => (r.soi ?? "").trim().toUpperCase()).filter(Boolean));
+  const orders = sois.size ? (await engineOrders()).filter((o) => sois.has((o.soi ?? "").trim().toUpperCase())) : [];
+  return { soiBoms: soiIndex(orders) };
 }
 
 /** A note as the log draws it. */
 const noteView = (n: { id: number; text: string; at: Date; recordedBy: string | null; auto: boolean }): CloseoutNoteView =>
   ({ id: n.id, text: n.text, atISO: n.at.toISOString(), by: n.recordedBy, blockedItem: blockedItem(n.text), auto: n.auto });
 
-const rowBomOf = (r: { fgCode: string; soi: string | null; ledgerId: number | null }, ctx: Awaited<ReturnType<typeof rowContext>>) =>
-  closeoutRowBom(r.fgCode, r.ledgerId !== null ? ctx.bomOfLedger.get(r.ledgerId) : null, ctx.soiBoms[(r.soi ?? "").trim().toUpperCase()] ?? []);
+const rowBomOf = (r: { fgCode: string; soi: string | null }, ctx: Awaited<ReturnType<typeof rowContext>>) =>
+  closeoutRowBom(r.fgCode, null, ctx.soiBoms[(r.soi ?? "").trim().toUpperCase()] ?? []);
 
-/** Each row's BOM, the way the log reads it: the closing's, else the SOI's
- *  order, else the FG code's suffix (a top cover's suffix is its drawing
- *  code). One round trip for the orders and one for the closings. */
+/** Each row's BOM, the way the log reads it: the SOI's order on the Plan
+ *  Tracker, else the FG code's suffix (a top cover's suffix is its drawing
+ *  code). */
 export async function resolveRowBoms(rows: readonly { fgCode: string; soi: string | null; ledgerId: number | null }[]): Promise<CloseoutRowBom[]> {
   const ctx = await rowContext(rows);
   return rows.map((r) => rowBomOf(r, ctx));
@@ -208,6 +187,88 @@ export async function getOpenCloseoutRows(kind: "needsMo" | "toClose"): Promise<
     id: r.id, line: r.line, dateISO: toISODate(r.date), soi: r.soi, bom: closeoutRowBomLabel(boms[n]), product: r.product,
     closeoutMo: r.closeoutMo, qty: r.qty, status: r.status, source: r.source,
   }));
+}
+
+// ---- what waits to be closed: the Plan Tracker's finished since the cutover (lib/tracking/closingFeed.ts) ----
+
+/** The rows added here from the Plan Tracker. */
+export const PLAN_SOURCE = "plan";
+
+/** What the Plan Tracker showed finished the day before the app became the system (its whole-day run on the last
+ *  recorded day before CLOSING_FROM); none when no day before it is recorded. */
+async function finishedAtCutover(): Promise<Finished[]> {
+  const t = await engineTrackerBefore(serialOf(CLOSING_FROM) ?? 0);
+  return t ? finishedOf(t.tr, t.lv) : [];
+}
+
+/** What the Closing log holds since the cutover for each order's component (closingKey): every row that names its
+ *  order (an added one, a row typed with its order), not cancelled, and of them the ones ticked Done. */
+async function loggedSinceCutover(): Promise<Map<string, { onLog: number; closed: number }>> {
+  const rows = await prisma.closeoutEntry.findMany({
+    where: { createdAt: { gte: parseISODate(CLOSING_FROM)! }, orderMo: { not: null }, orderItem: { not: null } },
+    select: { orderMo: true, orderItem: true, qty: true, status: true },
+  });
+  const out = new Map<string, { onLog: number; closed: number }>();
+  for (const r of rows) {
+    if (isCancelledStatus(r.status) || !(r.qty > 0)) continue;
+    const k = closingKey(r.orderMo!, r.orderItem!);
+    const a = out.get(k) ?? { onLog: 0, closed: 0 };
+    a.onLog += r.qty;
+    if (isDoneStatus(r.status)) a.closed += r.qty;
+    out.set(k, a);
+  }
+  return out;
+}
+
+/** The orders' components the Plan Tracker shows finished since the app became the system, both lines, with what the
+ *  Closing log holds for each; the ones with something not on the log first. Empty when there are no inputs. */
+export async function getClosingWaits(): Promise<ClosingWait[]> {
+  const [t, before, logged] = await Promise.all([engineTracker(), finishedAtCutover(), loggedSinceCutover()]);
+  if (!t) return [];
+  return closingWaits(finishedOf(t.tr, t.lv), before, logged);
+}
+
+/** Put on the Closing log what the Plan Tracker shows finished since the cutover and the log does not hold yet: one
+ *  row per order's component (closingKey in `keys`), for its waiting pieces, its ERP MO to type. A transformer row's
+ *  FG-CODE is the last row's of the same SOI and product (else composed from the part and the BOM, marked a guess), an
+ *  LV row's the plan's. Adds run one at a time and read the log again, so a double click adds nothing twice. Gives the
+ *  rows added. */
+export async function addClosingRows(keys: readonly string[], lines: readonly string[], by: string | null): Promise<number> {
+  const want = new Set(keys);
+  const waits = (await getClosingWaits()).filter((w) => want.has(closingKey(w.mo, w.item)) && lines.includes(w.line) && w.waiting > 0);
+  if (!waits.length) return 0;
+  const today = parseISODate(factoryDayISO(new Date()))!;
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('closing:add-from-plan'))`;
+    const held = await tx.closeoutEntry.findMany({
+      where: { createdAt: { gte: parseISODate(CLOSING_FROM)! }, OR: waits.map((w) => ({ orderMo: w.mo, orderItem: w.item })) },
+      select: { orderMo: true, orderItem: true, qty: true, status: true },
+    });
+    let added = 0;
+    for (const w of waits) {
+      const onLog = held.filter((r) => closingKey(r.orderMo ?? "", r.orderItem ?? "") === closingKey(w.mo, w.item) && !isCancelledStatus(r.status) && r.qty > 0).reduce((n, r) => n + r.qty, 0);
+      const qty = Math.max(0, w.since - onLog);
+      if (!(qty > 0)) continue;
+      const soi = (w.soi ?? "").trim().toUpperCase() || null;
+      let fg = { fgCode: w.fgCode, guessed: !w.fgCode };
+      if (w.line === "TR" && isItem(w.item)) {
+        const prior = soi
+          ? await tx.closeoutEntry.findMany({ where: { soi, line: "TR", fgCode: { not: "" } }, orderBy: [{ date: "desc" }, { id: "desc" }], select: { fgCode: true, product: true, fgGuessed: true }, take: 50 })
+          : [];
+        const same = prior.filter((r) => sameProduct(r.product, w.product));
+        const ofBom = (r: { fgCode: string }) => bomOfFgCode(r.fgCode) === w.bom.trim().toUpperCase();
+        fg = mirrorFgCode(same.find((r) => !r.fgGuessed && ofBom(r))?.fgCode ?? same.find(ofBom)?.fgCode ?? same.find((r) => !r.fgGuessed)?.fgCode ?? null, w.item, w.bom);
+      }
+      await tx.closeoutEntry.create({
+        data: {
+          line: w.line, date: today, soi, fgCode: fg.fgCode, product: w.product, closeoutMo: "", qty, status: MIRROR_STATUS, doneAt: null,
+          recordedBy: by, source: PLAN_SOURCE, ledgerId: null, fgGuessed: fg.guessed, orderMo: w.mo, orderItem: w.item,
+        },
+      });
+      added++;
+    }
+    return added;
+  });
 }
 
 // ---- the Closed dashboard ----

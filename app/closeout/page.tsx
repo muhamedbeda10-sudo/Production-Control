@@ -2,7 +2,9 @@ import { redirect } from "next/navigation";
 import { getCurrentUser, hasPerm, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { trackerPartsSeen } from "@/lib/domain/tabs";
 import { linePermKey } from "@/lib/domain/permissions";
-import { getCloseoutData } from "@/lib/server/closeout";
+import { getCloseoutData, getClosingWaits } from "@/lib/server/closeout";
+import { CLOSING_FROM } from "@/lib/tracking/closingFeed";
+import { ClosingWaits } from "@/components/ClosingWaits";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { closeoutScopeKey, parseCloseoutScope } from "@/lib/domain/closeout";
@@ -29,7 +31,7 @@ export default async function CloseoutPage({
   const sp = await searchParams;
   // every day by default: a row waits until it is closed, whatever day it was
   // logged ("All days", ?day=all), or one day, or a from..to period. The rows
-  // closed on the ERP are not read — they are the Daily log's.
+  // closed on the ERP are not read here — they are the Closed dashboard's.
   const today = factoryDayISO(new Date());
   const scope = parseCloseoutScope(sp.day ?? "all", today);
   const day = closeoutScopeKey(scope);
@@ -37,7 +39,8 @@ export default async function CloseoutPage({
   // the 🧱's colours on each row, as on the Plan Tracker — read only for whom
   // the Plan Tracker's 🧱 is on
   const seeMaterial = trackerPartsSeen(hiddenTabsOf(me), "TR").material;
-  const { entries, days, knownSois, totalRows, openRows } = await getCloseoutData(scope, { material: seeMaterial });
+  const [{ entries, days, knownSois, totalRows, openRows }, waits] = await Promise.all([getCloseoutData(scope, { material: seeMaterial }), getClosingWaits()]);
+  const canEditLine = { TR: hasPerm(me, linePermKey("TR", "closeout")), LV: hasPerm(me, linePermKey("LV", "closeout")) };
 
   // the strip runs from the first logged day (a month back at least) to today
   const oldest = days.length ? days[days.length - 1] : today;
@@ -47,7 +50,8 @@ export default async function CloseoutPage({
   return (
     <div className="space-y-3">
       <RememberLastVisit storageKey="closeout:log" />
-      <PageHead title="Closing" sub="What still waits to be closed on the ERP (Odoo) · both lines — a closed row moves to the Daily log" />
+      <PageHead title="Closing" sub="What still waits to be closed on the ERP (Odoo) · both lines — a closed row moves to the Closed dashboard" />
+      <ClosingWaits waits={waits} from={CLOSING_FROM} canAdd={canEditLine} />
       <CloseoutClient
         period={
           <UrlDateSlicer
@@ -58,7 +62,7 @@ export default async function CloseoutPage({
         entries={entries}
         day={day}
         knownSois={knownSois}
-        canEditLine={{ TR: hasPerm(me, linePermKey("TR", "closeout")), LV: hasPerm(me, linePermKey("LV", "closeout")) }}
+        canEditLine={canEditLine}
         totalRows={totalRows}
         openRows={openRows}
         seeMaterial={seeMaterial}

@@ -1,25 +1,26 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, CloudDownload, Trash2, Wrench } from "lucide-react";
 import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
 import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
 import { FilterBar, FilterSelect, SearchBox } from "@/components/FilterControls";
+import { useConfirm } from "@/components/DataTable";
 import { useAddressFilter } from "@/components/useAddressFilter";
-import { ShiftPicker, withShift } from "@/components/ShiftPicker";
-import { SHIFT_REQUIRED } from "@/lib/domain/recordingSlot";
+import { orderHref } from "@/lib/domain/links";
 import { donePcs, lineStateOf, sheetLabel, type LineState } from "@/lib/domain/cutPlan";
 import type { MachinePlanData, MachinePlanLine } from "@/lib/server/cutPlan";
 import type { PlannerPlanRow } from "@/lib/server/cutPlan";
-import { bringInPlan, listPlannerPlans, matchMachines, recordCut, removePlan, bringUnitsToDailyLog } from "./actions";
+import { bringInPlan, listPlannerPlans, matchMachines, removePlan } from "./actions";
 
 // The Machine plan: a day's lines machine by machine — order, part, sheet,
-// the pieces asked and cut — each ticked as it is cut (Fabrication's key).
-// Above, the plan's choice and its actions (bring in from Planning, send
-// the cuts back); below, each order's item: the units complete and the
-// Daily log's figure.
+// the pieces asked and cut — each ticked by the cutting papers (Read papers on
+// the Plan Tracker; nothing is typed here). Above, the plan's choice and its
+// actions (bring in from Planning); below, each order's item: the units
+// complete and the Plan Tracker's Fab.
 
 type Msg = { ok: boolean; text: string } | null;
 const STATE_LABEL: Record<LineState, string> = { open: "Not cut", part: "Part cut", done: "Done" };
@@ -32,7 +33,7 @@ function fd(o: Record<string, string | number>): FormData {
   return f;
 }
 
-export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanData; canRecord: boolean; canImport: boolean }) {
+export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImport: boolean }) {
   const router = useRouter();
   const { go: planGo, ready: planReady } = useAddressFilter();
   const [pending, start] = useTransition();
@@ -44,6 +45,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
   const [state, setState] = useState<LineState | "">("");
   const [q, setQ] = useState("");
   const [importing, setImporting] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
 
   const machineName = useMemo(() => {
     const byId = new Map(data.machines.map((m) => [m.id, m]));
@@ -113,7 +115,15 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
         </button>
       )}
       {plan && !anyCut && (
-        <button type="button" className="btn btn-sm btn-danger" disabled={pending} onClick={() => run(() => removePlan(fd({ planId: plan.id })))} title="Take this plan off the machines — only while nothing is cut on it">
+        <button type="button" className="btn btn-sm btn-danger" disabled={pending} title="Take this plan off the machines — only while nothing is cut on it"
+          onClick={async () => {
+            const ok = await confirm({
+              title: `Remove ${plan.name}?`,
+              body: <>It comes off the machines with its {data.lines.length} line(s){plan.active ? "; the plans it replaced open again" : ""}. Bring it in again from Planning if needed.</>,
+              confirmLabel: "Remove", danger: true,
+            });
+            if (ok) run(() => removePlan(fd({ planId: plan.id })));
+          }}>
           <Trash2 size={14} /> Remove
         </button>
       )}
@@ -140,7 +150,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
           {!plan.active && (
             <p className="text-xs font-semibold text-muted">
               {plan.replacedBy
-                ? <>Replaced by {plan.replacedBy}{plan.replacedAt ? ` on ${plan.replacedAt.slice(0, 10)}` : ""} — read-only. What it left open is in that plan; record there.</>
+                ? <>Replaced by {plan.replacedBy}{plan.replacedAt ? ` on ${plan.replacedAt.slice(0, 10)}` : ""} — read-only. What it left open is in that plan; the papers tick that one now.</>
                 : <>Closed — its cuts were sent to Planning{plan.actualsSentAt ? ` on ${plan.actualsSentAt.slice(0, 10)}` : ""}{plan.actualsSentBy ? ` by ${plan.actualsSentBy}` : ""}. The rest went to the next plan.</>}
             </p>
           )}
@@ -152,6 +162,11 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
             <Kpi label="Pieces cut" value={`${num(kpi.cut)} / ${num(kpi.planned)}`} sub="pieces cut of the pieces the day's lines ask" />
             {unmatched > 0 && <Kpi label="No machine" value={unmatched} tone="text-bad-fg" sub="lines whose plan code no machine has on Plant setup" />}
           </KpiStrip>
+          <p className="text-xs text-muted">
+            {data.papers.read
+              ? <>Cut = the cutting papers (Read papers on the Plan Tracker) from the plan&apos;s first day, by the machine, MO and part they name.{data.papers.unmatched > 0 && <> {num(data.papers.unmatched)} piece(s) of these models cut in that time fit no line (another MO, more than a line asks, or a part the parts map does not name).</>}</>
+              : <>No papers read yet — the lines tick once the cutting papers are recorded.</>}
+          </p>
 
           <div className="flex flex-wrap items-center gap-1.5">
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Day">
@@ -162,7 +177,6 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
                 </button>
               ))}
             </div>
-            {canRecord && editable && <ShiftPicker className="ms-auto" />}
           </div>
 
           <FilterBar head={planPicker} actions={actions || undefined} count={shown.length} total={dayLines.length} hasActive={!!(machine || state || q)} onReset={() => { setMachine(""); setState(""); setQ(""); }}>
@@ -186,7 +200,7 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
                     {machineName(ls[0])} <span className="text-xs font-semibold text-muted">· {ls.filter((l) => lineStateOf(l) === "done").length}/{ls.length} done</span>
                   </h2>
                   <ul className="divide-y">
-                    {ls.map((l) => <LineCard key={l.id} l={l} showDay={!day} canRecord={canRecord && editable} pending={pending} run={run} />)}
+                    {ls.map((l) => <LineCard key={l.id} l={l} showDay={!day} />)}
                   </ul>
                 </section>
               ))}
@@ -205,12 +219,11 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
                     <th className="p-2 text-center">Pieces</th>
                     <th className="p-2 text-center">Cut</th>
                     <th className="p-2 text-center">State</th>
-                    {canRecord && editable && <th className="p-2 text-center">Record</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {groups.map(([code, ls]) => (
-                    <MachineGroup key={code} title={machineName(ls[0])} lines={ls} showDay={!day} canRecord={canRecord && editable} pending={pending} run={run} />
+                    <MachineGroup key={code} title={machineName(ls[0])} lines={ls} showDay={!day} />
                   ))}
                 </tbody>
               </table>
@@ -218,24 +231,18 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
             </>
           )}
 
-          <OrdersPanel data={data} onSync={canRecord && editable && plan ? () => run(() => bringUnitsToDailyLog(fd({ planId: String(plan.id) }))) : undefined} pending={pending} />
+          <OrdersPanel data={data} />
         </>
       )}
 
+      {confirmDialog}
       {importing && <ImportModal onClose={() => setImporting(false)} onDone={(text) => { setMsg({ ok: true, text }); setImporting(false); router.refresh(); }} />}
     </div>
   );
 }
 
-function MachineGroup({ title, lines, showDay, canRecord, pending, run }: {
-  title: string;
-  lines: MachinePlanLine[];
-  showDay: boolean;
-  canRecord: boolean;
-  pending: boolean;
-  run: (fn: () => Promise<{ ok: boolean; error?: string; message?: string }>) => void;
-}) {
-  const cols = 9 + (showDay ? 1 : 0) + (canRecord ? 1 : 0);
+function MachineGroup({ title, lines, showDay }: { title: string; lines: MachinePlanLine[]; showDay: boolean }) {
+  const cols = 9 + (showDay ? 1 : 0);
   const done = lines.filter((l) => lineStateOf(l) === "done").length;
   return (
     <>
@@ -244,63 +251,16 @@ function MachineGroup({ title, lines, showDay, canRecord, pending, run }: {
           {title} <span className="text-xs font-semibold text-muted">· {done}/{lines.length} lines done</span>
         </th>
       </tr>
-      {lines.map((l) => <LineRow key={l.id} l={l} showDay={showDay} canRecord={canRecord} pending={pending} run={run} />)}
+      {lines.map((l) => <LineRow key={l.id} l={l} showDay={showDay} />)}
     </>
   );
 }
 
-type RowProps = {
-  l: MachinePlanLine;
-  showDay: boolean;
-  canRecord: boolean;
-  pending: boolean;
-  run: (fn: () => Promise<{ ok: boolean; error?: string; message?: string }>) => void;
-};
-
-/** A line's record: the pieces just cut (a minus corrects), or the rest at once. */
-function Recorder({ l, pending, run }: Pick<RowProps, "l" | "pending" | "run">) {
-  const [qty, setQty] = useState("");
-  const left = Math.max(0, l.qtyPcs - donePcs(l));
-  const record = (n: number) => run(async () => {
-    const f = fd({ lineId: l.id, qty: n, base: l.cutPcs });
-    // the shift picked goes with it (spec #130) — none picked, nothing is sent
-    const r = withShift(f) ? await recordCut(f) : { ok: false, error: SHIFT_REQUIRED };
-    if (r.ok) setQty("");
-    return r;
-  });
-  return (
-    <form
-      className="flex items-center gap-1 justify-center"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const n = Number(qty);
-        if (Number.isInteger(n) && n !== 0) record(n);
-      }}
-    >
-      <input
-        type="number"
-        inputMode="numeric"
-        step={1}
-        className="w-16 px-1.5 py-1 text-sm text-center"
-        placeholder="pcs"
-        aria-label={`Pieces cut — ${l.mo} ${l.part}`}
-        value={qty}
-        onChange={(e) => setQty(e.target.value)}
-        disabled={pending}
-      />
-      <button type="submit" className="btn btn-sm btn-secondary" disabled={pending || !qty} title="Record these pieces (a minus corrects)" aria-label="Record these pieces">+</button>
-      {left > 0 && (
-        <button type="button" className="btn btn-sm btn-ghost" disabled={pending} onClick={() => record(left)} title={`Record the ${left} pieces left — the line is done`} aria-label={`Record the ${left} pieces left`}>
-          <Check size={14} /> {left}
-        </button>
-      )}
-    </form>
-  );
-}
+type RowProps = { l: MachinePlanLine; showDay: boolean };
 
 const sheetText = (l: MachinePlanLine) => `${sheetLabel(l) || (l.kind === "profile" ? "Profile" : l.kind === "fin" ? "Fin panel" : "—")}${l.sheets !== null ? ` · ${l.sheets} sh` : ""}`;
 
-function LineCard({ l, showDay, canRecord, pending, run }: RowProps) {
+function LineCard({ l, showDay }: RowProps) {
   const st = lineStateOf(l);
   return (
     <li className="p-2 space-y-1">
@@ -310,15 +270,12 @@ function LineCard({ l, showDay, canRecord, pending, run }: RowProps) {
       </div>
       <p className="text-xs text-muted">{showDay ? `${l.dayLabel} · ` : ""}<b className="text-foreground">{l.mo || "—"}</b> · {l.model} · {l.item} · {sheetText(l)}</p>
       {l.note && <p className="text-xs text-muted">{l.note}</p>}
-      <div className="flex items-center gap-2">
-        <span className="text-sm tabnum">Cut <b>{num(donePcs(l))}</b> / {num(l.qtyPcs)}{l.carriedPcs > 0 && <span className="text-xs text-muted"> · {num(l.carriedPcs)} from the plan it replaced</span>}</span>
-        {canRecord && <span className="ms-auto"><Recorder l={l} pending={pending} run={run} /></span>}
-      </div>
+      <p className="text-sm tabnum">Cut <b>{num(donePcs(l))}</b> / {num(l.qtyPcs)}{l.carriedPcs > 0 && <span className="text-xs text-muted"> · {num(l.carriedPcs)} from the plan it replaced</span>}</p>
     </li>
   );
 }
 
-function LineRow({ l, showDay, canRecord, pending, run }: RowProps) {
+function LineRow({ l, showDay }: RowProps) {
   const st = lineStateOf(l);
   return (
     <tr className="border-t">
@@ -339,31 +296,17 @@ function LineRow({ l, showDay, canRecord, pending, run }: RowProps) {
         {l.carriedPcs > 0 && <span className="block text-xs font-normal text-muted">{num(l.carriedPcs)} carried</span>}
       </td>
       <td className="p-2 text-center"><span className={`pill ${STATE_PILL[st]}`}>{STATE_LABEL[st]}</span></td>
-      {canRecord && (
-        <td className="p-2">
-          <Recorder l={l} pending={pending} run={run} />
-        </td>
-      )}
     </tr>
   );
 }
 
-function OrdersPanel({ data, onSync, pending }: { data: MachinePlanData; onSync?: () => void; pending: boolean }) {
+function OrdersPanel({ data }: { data: MachinePlanData }) {
   if (data.orders.length === 0) return null;
-  // an order's item with complete units the Daily log is to take and does
-  // not hold yet (they waited: an order on hold since released, a chain check)
-  const behind = data.orders.filter((o) => o.waiting > 0).length;
   return (
     <details className="bg-surface border rounded-xl" open>
       <summary className="p-2 text-sm font-extrabold cursor-pointer">
-        Orders — complete units <span className="text-xs font-semibold text-muted">· from the pieces cut on every part of the item; what is complete goes to the Daily log (Fabrication)</span>
+        Orders — complete units <span className="text-xs font-semibold text-muted">· from the pieces cut on every part of the item in this plan; the Plan Tracker&apos;s Fab counts every paper of the order</span>
       </summary>
-      {onSync && behind > 0 && (
-        <div className="px-2 pb-2 flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-muted">{behind} order item(s) have complete units the Daily log does not hold yet (an order released from hold, or refused by the chain check at the time).</span>
-          <button type="button" className="btn btn-sm" disabled={pending} onClick={onSync}>Bring complete units to the Daily log</button>
-        </div>
-      )}
       <div className="overflow-x-auto">
         <table className="w-full text-sm border-collapse">
           <thead>
@@ -373,7 +316,7 @@ function OrdersPanel({ data, onSync, pending }: { data: MachinePlanData; onSync?
               <th className="p-2 text-center">Item</th>
               <th className="p-2 text-center">Planned</th>
               <th className="p-2 text-center">Complete</th>
-              <th className="p-2 text-center">Daily log</th>
+              <th className="p-2 text-center">Plan Tracker Fab</th>
             </tr>
           </thead>
           <tbody>
@@ -384,7 +327,9 @@ function OrdersPanel({ data, onSync, pending }: { data: MachinePlanData; onSync?
                 <td className="p-2 text-center"><span className="pill pill-muted">{o.item}</span></td>
                 <td className="p-2 text-center tabnum">{num(o.planned)}</td>
                 <td className={`p-2 text-center tabnum font-bold ${o.complete >= o.planned && o.planned > 0 ? "text-ok-fg" : ""}`}>{num(o.complete)}</td>
-                <td className="p-2 text-center tabnum" title="Fabrication on the Daily log since the plan's first day — from any source">{o.mo ? num(o.recorded) : "—"}</td>
+                <td className="p-2 text-center tabnum" title="The Plan Tracker's Fab of this item to date: every cutting paper of the order, not only this plan's days">
+                  {o.tracker === null ? "—" : <Link href={orderHref({ mo: o.mo, line: "TR" })} className="text-brand-ink font-semibold hover:underline">{num(o.tracker)}</Link>}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -412,7 +357,7 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: (text: 
   });
   return (
     <Modal title="From Planning" sub="A plan accepted in Planning comes onto the machines" icon={CloudDownload} onClose={onClose} busy={pending}>
-      <ModalSection title="Plans built in Planning" hint="Newest first. Only an accepted plan can come in; one already here comes in again only while nothing is cut on it.">
+      <ModalSection title="Plans built in Planning" hint="Newest first. Only an accepted plan can come in; one already here comes in again while it is open (the papers tick its new lines).">
         {err && <Note msg={{ ok: false, text: err }} />}
         {!rows ? (
           <p className="text-sm text-muted">{pending ? "Reading Planning…" : ""}</p>

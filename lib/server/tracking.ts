@@ -525,6 +525,17 @@ export async function engineTracker(): Promise<TrackerRun | null> {
   return S.trackerRows.got;
 }
 
+/** The Plan Tracker's rows as they stood on a day: the last recorded day before `before` (a serial), whole day, with
+ *  the inputs' moment (TrackMeta.importedAt) to keep them by. Null when there are no inputs or no such day. */
+export async function engineTrackerBefore(before: number): Promise<{ at: number; rd: number; tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
+  const held = await inputsInForce();
+  const rd = held?.days.find((d) => d < before);
+  if (!held || rd === undefined) return null;
+  const run = runOf(held, { rd, shift: WHOLE_DAY });
+  const out = await run.out;
+  return { at: held.at, rd, tr: trTracker(run.inp, out).rows, lv: lvTrackerRows(run.inp, out) };
+}
+
 /** The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (lib/tracking/engineWeekly.ts): one week, by delivery
  *  day, each MO's engine progress filling the week's promises. `week` = the sheet's week number (?plan=), null = the
  *  week in force today. Null when there are no inputs or the tab has no week. */
