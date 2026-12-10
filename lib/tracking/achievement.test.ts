@@ -65,6 +65,14 @@ describe("a meter box made part by part, on the Plan Tracker (D221)", () => {
     expect(mbBoxAverage(10, parts, 0)).toMatchObject({ punch: 8, bend: 7, paint: 4 });
     expect(mbBoxState(10, parts, 0)).toMatchObject({ punch: 4, bend: 4, paint: 0 });
   });
+  it("never reads as complete while one part is still short", () => {
+    const nearly = [
+      { part: "BOX" as const, item: "x", state: { required: 10, punch: 10, bend: 10, paint: 10, delivered: 0 } },
+      { part: "DOOR" as const, item: "y", state: { required: 10, punch: 10, bend: 10, paint: 9, delivered: 0 } },
+    ];
+    expect(mbBoxAverage(10, nearly, 0).paint).toBe(9); // the mean 9.5 would round to 10
+    expect(mbBoxAverage(10, nearly, 0).punch).toBe(10);
+  });
   it("the stage cards count the average of the parts", () => {
     const row = { mo: "M", bom: "B", soi: null, customer: null, status: "open", urgent: false, months: [], hold: { onHold: false }, complete: 0, remaining: 10, product: null, family: "MB", fgCode: null, secItem: null, state: mbBoxState(10, parts, 0), avg: mbBoxAverage(10, parts, 0) };
     expect(lvStageStats([row]).map((s) => s.done)).toEqual([8, 7, 4]);

@@ -96,10 +96,10 @@ export function MachinePlan({ data, canRecord, canImport }: { data: MachinePlanD
 
   const planOptions = data.plans.map((p) => ({ value: String(p.id), label: `${p.name} · ${p.firstDay} → ${p.lastDay}${p.active ? "" : p.replacedBy ? " · replaced" : " · closed"}` }));
   const planHref = (id: string) => `/cutplan?plan=${id}`;
-  // a plan is always picked: the first stands in for "no filter", so the chip carries no ✕
+  // a plan is always picked: no "All", no ✕
   const planPicker = data.plans.length > 0 && (
-    <FilterSelect label="Plan" value={String(plan?.id ?? planOptions[0].value)} emptyValue={planOptions[0].value} allLabel={planOptions[0].label}
-      options={planOptions} onChange={(v) => planGo(planHref(v))} onOpen={() => planReady(planOptions.slice(0, 6).map((o) => planHref(o.value)))} />
+    <FilterSelect label="Plan" value={String(plan?.id ?? planOptions[0].value)} required
+      options={planOptions} onChange={(v) => planGo(planHref(v))} onOpen={() => planReady(planOptions.slice(0, 4).map((o) => planHref(o.value)))} />
   );
 
   const actions = canImport && (

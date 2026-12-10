@@ -8,6 +8,9 @@ import { Users } from "lucide-react";
 import { WORKER_GROUPS } from "@/lib/domain/workerSections";
 import { ROSTER_SECTIONS, type RosterFilter } from "@/lib/domain/roster";
 
+/** Each Shifts page reads the database and runs the engine's attendance: opening the list gets only this many ready. */
+const READY_SECTIONS = 6;
+
 /** The Shifts page's bar: the line (Everyone / Transformers / LV panels),
  *  the day, then the section. The line and section are the address's ?sec=,
  *  so every tab — attendance, stops, productivity, recorded days — follows
@@ -40,7 +43,7 @@ export function ShiftsLineFilter({ filter, period }: { filter: RosterFilter; per
       </nav>
       {period}
       <FilterSelect label="Section" value={sectionValue} options={sectionOptions} allLabel="All" onChange={(v) => setFilter(v || (lineOfFilter ? `line:${lineOfFilter}` : ""))}
-        onOpen={() => ready([lineOfFilter ? `line:${lineOfFilter}` : "", ...sectionOptions.map((o) => o.value)].map(hrefOf))} />
+        onOpen={() => ready([lineOfFilter ? `line:${lineOfFilter}` : "", ...sectionOptions.map((o) => o.value)].slice(0, READY_SECTIONS).map(hrefOf))} />
     </>
   );
 }

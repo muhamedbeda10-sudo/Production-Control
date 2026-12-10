@@ -4,11 +4,11 @@
 import { ENG, type Cell, type Grid, type TrackInputs, type TrackOutput } from "./engine";
 
 export type PlanLine = "TX" | "MB" | "LV";
-/** Each line's name and colour, the same on every report screen. */
-export const LINE_LOOK: Record<PlanLine, { name: string; plan: string; color: string }> = {
-  TX: { name: "Transformers", plan: "Transformers", color: "var(--rp-tx)" },
-  LV: { name: "LV panels", plan: "LV panels (USS / PSS)", color: "var(--rp-lv)" },
-  MB: { name: "Meter boxes", plan: "Meter boxes", color: "var(--rp-mb)" },
+/** Each line's name, and the name of its plan, the same everywhere. */
+export const LINE_LOOK: Record<PlanLine, { name: string; plan: string }> = {
+  TX: { name: "Transformers", plan: "Transformers" },
+  LV: { name: "LV panels", plan: "LV panels (USS / PSS)" },
+  MB: { name: "Meter boxes", plan: "Meter boxes" },
 };
 
 export interface PlanTable {

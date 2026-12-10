@@ -100,7 +100,12 @@ export function HoverSelect({
       ref={root}
       className={`hs ${className}`}
       // only a mouse opens it by resting on it — a tap would open and close it at once
-      onPointerEnter={(e) => { if (e.pointerType === "mouse" && !open) { byHover.current = Date.now(); show(); } }}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "mouse") return;
+        // back over it before the leave timer ran (the gap above the list): stay open
+        if (leave.current) { clearTimeout(leave.current); leave.current = null; }
+        if (!open) { byHover.current = Date.now(); show(); }
+      }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse" && open) leave.current = setTimeout(hide, 180); }}
     >
       <button

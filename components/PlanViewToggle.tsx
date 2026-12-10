@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import type { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { PLAN_VIEW_ICON } from "@/components/icons";
 import { FilterSelect } from "@/components/FilterControls";
 import { useAddressFilter } from "@/components/useAddressFilter";
@@ -14,6 +13,7 @@ import { useAddressFilter } from "@/components/useAddressFilter";
 export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "monthly" | "weekly"; basePath?: string }) {
   const router = useRouter();
   const sp = useSearchParams();
+  const { ready } = useAddressFilter();
 
   const hrefOf = (v: "monthly" | "weekly") => {
     const next = new URLSearchParams(sp.toString());
@@ -36,7 +36,7 @@ export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "month
             key={v}
             type="button"
             onClick={() => go(v)}
-            onPointerEnter={() => { if (v !== value) router.prefetch(hrefOf(v), { kind: "full" as PrefetchKind }); }}
+            onPointerEnter={() => { if (v !== value) ready([hrefOf(v)]); }}
             aria-pressed={v === value}
             className={`seg-icon ${v === value ? "on" : ""}`}
             aria-label={v === "monthly" ? "Monthly plan" : "Weekly plan"}
@@ -74,9 +74,9 @@ export function WeekPlanPicker({ plans, value, current, basePath }: { plans: num
   };
   const options = plans.map((p, i) => ({ value: String(p), label: `Plan ${p}${p === current ? " (this week)" : i === 0 ? " (latest)" : ""}` }));
   const shown = value === null ? "" : String(value);
-  // no "All": a week is always picked; the first plan stands in for "no filter" so the chip carries no ✕
+  // a week is always picked: no "All", no ✕
   return (
-    <FilterSelect label="Week" value={shown} emptyValue={options[0]?.value ?? ""} allLabel={plans.length ? options[0].label : "No weekly plans"}
-      options={options} onChange={(v) => { if (v) go(hrefOf(v)); }} onOpen={() => ready(options.slice(0, 6).map((o) => hrefOf(o.value)))} />
+    <FilterSelect label="Week" value={shown} required allLabel={plans.length ? options[0].label : "No weekly plans"}
+      options={options} onChange={(v) => { if (v) go(hrefOf(v)); }} onOpen={() => ready(options.slice(0, 4).map((o) => hrefOf(o.value)))} />
   );
 }

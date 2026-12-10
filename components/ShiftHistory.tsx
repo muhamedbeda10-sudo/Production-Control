@@ -105,7 +105,7 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
           <label className="text-xs font-semibold text-muted">To<input aria-label="Recorded days to" type="date" min={from || undefined} max={today} value={to} disabled={pending} className="ctl block mt-1" onChange={(e) => { setTo(e.target.value); setPage(0); setSelection(new Set()); }} /></label>
           {(from || to) && <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => { setFrom(""); setTo(""); setPage(0); setSelection(new Set()); }}>Clear dates</button>}
         </div>
-        <FilterSelect label="Rows per page" value={pageSize} emptyValue="50" allLabel="50" options={[{ value: "25", label: "25" }, { value: "50", label: "50" }, { value: "100", label: "100" }, { value: "all", label: "All days" }]} onChange={(v) => { setPageSize(v); setPage(0); }} />
+        <FilterSelect label="Rows per page" value={pageSize} required disabled={pending} options={[{ value: "25", label: "25" }, { value: "50", label: "50" }, { value: "100", label: "100" }, { value: "all", label: "All days" }]} onChange={(v) => { setPageSize(v); setPage(0); }} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-brand-light/30 p-2 no-print">
         <p className="text-xs text-muted" role="status">{selected.length ? `${selected.length} selected · ${rows.length} matching days` : `${rows.length} recorded days${from || to ? ` match the date filters · ${available.length} total` : " · all dates available"}`}</p>
