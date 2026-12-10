@@ -9,7 +9,7 @@ import { isItem } from "@/lib/domain/constants";
 import { parseISODate, toISODate } from "@/lib/domain/dates";
 import {
   carryFromReplaced, carryPieces, completeUnits, creditedUnits, orderKey, planLines, planMachineCode,
-  type PlannerPlan,
+  type PlannerPlan, type ProgressLine,
 } from "@/lib/domain/cutPlan";
 import { cutLogRows, lineCuts, partNamesOf, type CutLine, type CutLogRow, type LineCutsCtx } from "@/lib/tracking/cutPlanFeed";
 import { serialOf } from "@/lib/tracking/days";
@@ -362,22 +362,41 @@ export interface PlanUnits {
  *  it as the plan's actual cuts whenever it builds (its backlog = planned less
  *  this) — no Send (spec #124, decision 18). Only the papers in this plan's
  *  window count, on its own lines (audit H4), and an order not on the Plan
- *  Tracker counts as well (audit H3). */
-export async function planUnitsDone(plannerPlanIds: readonly string[]): Promise<Record<string, PlanUnits>> {
+ *  Tracker counts as well (audit H3).
+ *  `orders` (ADR 0032, Beda 10-12: everything cut for the MO counts, inside or
+ *  outside a plan's window): each order's item's complete units across all
+ *  these plans' lines, the papers from the earliest plan's window start with no
+ *  end, each paper once; pieces carried onto a plan from one of these plans are
+ *  not counted again (that plan's own papers count). The planner shares them
+ *  out, oldest plan first. */
+export async function planUnitsDone(plannerPlanIds: readonly string[]): Promise<{ plans: Record<string, PlanUnits>; orders: OrderUnits[] }> {
   const plans = await prisma.cutPlan.findMany({
     where: { plannerPlanId: { in: [...plannerPlanIds] } },
     select: {
-      plannerPlanId: true, firstDay: true, importedAt: true, replacedBy: { select: { firstDay: true, importedAt: true } },
+      id: true, plannerPlanId: true, firstDay: true, importedAt: true, replacedById: true, replacedBy: { select: { firstDay: true, importedAt: true } },
       lines: { select: { id: true, day: true, planMachine: true, model: true, mo: true, item: true, part: true, units: true, qtyPcs: true, carriedPcs: true } },
     },
   });
   const out: Record<string, PlanUnits> = Object.fromEntries(plannerPlanIds.map((id) => [id, { onMachines: false, units: [] }]));
   const feed = plans.length ? await paperFeed() : null;
-  for (const p of plans) {
-    out[p.plannerPlanId!] = {
-      onMachines: true,
-      units: [...completeUnits(withPapers(feed, p, p.lines)).values()].map((u) => ({ order: orderKey(u), model: u.model, mo: u.mo, assy: u.item.toUpperCase(), planned: u.planned, complete: u.complete })),
-    };
-  }
-  return out;
+  const unitsOf = (lines: readonly ProgressLine[]) =>
+    [...completeUnits(lines).values()].map((u) => ({ order: orderKey(u), model: u.model, mo: u.mo, assy: u.item.toUpperCase(), planned: u.planned, complete: u.complete }));
+  for (const p of plans) out[p.plannerPlanId!] = { onMachines: true, units: unitsOf(withPapers(feed, p, p.lines)) };
+  if (!plans.length) return { plans: out, orders: [] };
+  // each line from its own plan's start (a later plan's workbook already took off what was cut before it); a paper for
+  // an MO on none of these plans stays out
+  const replaced = new Set(plans.map((p) => p.replacedById).filter((id): id is number => id !== null));
+  const all = plans.flatMap((p) => {
+    const from = daySerial(planWindowStart(p));
+    return p.lines.map((l) => ({ ...l, carriedPcs: replaced.has(p.id) ? 0 : l.carriedPcs, from }));
+  });
+  const from = Math.min(...all.map((l) => l.from));
+  const { cut } = feed
+    ? lineCuts(all.map((l) => ({ ...cutLineOf(l), from: l.from })), feed.rows, { ...feed.ctx, from, to: null, ownMoOnly: true })
+    : { cut: new Map<number, number>() };
+  const orders = unitsOf(all.map((l) => ({ ...l, cutPcs: cut.get(l.id) ?? 0 }))).map(({ order, assy, complete }) => ({ order, assy, complete }));
+  return { plans: out, orders };
 }
+
+/** An order's item's complete units across the plans the planner asked about (planUnitsDone). */
+export interface OrderUnits { order: string; assy: string; complete: number }

@@ -222,6 +222,8 @@ export interface ActualRow {
   plan_id: string; model: string; so: string; mo: string; assy: Assy; planned_units: number; cut_units: number; open_units: number;
   in_workshop: number; overflow: number; status: "open" | "carried" | "closed"; cut_source: string; entered: boolean; editable: boolean;
   carried_to_plan: string | null; actual_at: string | null;
+  /** Units later plans took from the row while it stays open (ADR 0032): a cut is 0..planned − carried. */
+  carried_units?: number;
 }
 export interface Actuals { plan_id: string; accepted: boolean; entered: boolean; rows: ActualRow[]; totals: Record<Assy, { planned: number; in_workshop: number }>; live_error?: string | null }
 export interface ActualCut { model: string; so: string; mo: string; assy: string; cut: number }

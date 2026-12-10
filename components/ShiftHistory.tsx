@@ -133,7 +133,7 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
                 <td className="px-3 py-3 no-print"><div className="flex items-center gap-1.5 whitespace-nowrap">
                   <Link href={href(h.dateISO, "attendance")} onNavigate={(e) => { if (pending) e.preventDefault(); else onOpenDay("attendance"); }} className="btn btn-ghost btn-sm" aria-label={`${canEdit ? "Edit" : "View"} attendance ${h.dateISO}`}><Pencil size={13} aria-hidden />{canEdit ? "Edit" : "View"}</Link>
                   <Link href={href(h.dateISO, "downtime")} onNavigate={(e) => { if (pending) e.preventDefault(); else onOpenDay("downtime"); }} className="btn btn-ghost btn-sm" aria-label={`Open machine stops ${h.dateISO}`}><Wrench size={13} aria-hidden />Stops</Link>
-                  <button type="button" onClick={() => remove([h.dateISO])} disabled={pending || !canDelete} className="btn btn-ghost btn-sm text-bad-fg" aria-label={`Delete shift day ${h.dateISO}`} title={canDelete ? `Delete this day's shift data for ${scope}` : "You do not have recording permission for the whole scope"}><Trash2 size={13} aria-hidden />Delete</button>
+                  <button type="button" onClick={() => remove([h.dateISO])} disabled={pending || !canDelete} className="btn btn-danger btn-sm" aria-label={`Delete shift day ${h.dateISO}`} title={canDelete ? `Delete this day's shift data for ${scope}` : "You do not have recording permission for the whole scope"}><Trash2 size={13} aria-hidden />Delete</button>
                 </div></td>
               </tr>
             ))}

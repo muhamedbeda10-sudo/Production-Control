@@ -22,7 +22,10 @@ const h = vi.hoisted(() => {
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("@/lib/server/tracking", () => ({ engineTracker: h.engine }));
-vi.mock("@/lib/server/auth", () => ({ requirePerm: h.guard, getCurrentUser: h.me, hasPerm: (u: { perms: string[] }, key: string) => u.perms.includes(key) }));
+vi.mock("@/lib/server/auth", () => ({
+  requirePerm: h.guard, getCurrentUser: h.me, hasPerm: (u: { perms: string[] }, key: string) => u.perms.includes(key),
+  hiddenTabsOf: (u: { hidden?: string[] }) => new Set(u.hidden ?? []),
+}));
 
 import { bomPrepHistoryAction, setBomPrepAction } from "@/app/tracker/prepActions";
 import { factoryDayISO } from "@/lib/domain/dates";
@@ -96,6 +99,14 @@ describe("bomPrepHistoryAction", () => {
     const r = await bomPrepHistoryAction("LV", "b-1");
     expect(r).toMatchObject({ ok: true, canMark: false, history: [{ id: 2, state: "nesting" }, { id: 1, state: "drawing" }] });
     expect(h.prisma.bomPrepEvent.findMany.mock.calls[0][0].where).toEqual({ line: "LV", bom: "B-1" });
+  });
+
+  it("reads a line's marks only for whom sees that line's Plan Tracker (audit PERM-2)", async () => {
+    h.me.mockResolvedValue({ id: 1, name: "Sara", perms: [], hidden: ["tracker.lv"] });
+    expect(await bomPrepHistoryAction("LV", "B-1")).toEqual({ ok: false, error: "This line's Plan Tracker is not opened for this account." });
+    expect(h.prisma.bomPrepEvent.findMany).not.toHaveBeenCalled();
+    h.prisma.bomPrepEvent.findMany.mockResolvedValue([]);
+    expect(await bomPrepHistoryAction("TR", "B-1")).toMatchObject({ ok: true });
   });
 
   it("asks a signed-in account", async () => {

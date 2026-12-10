@@ -96,6 +96,9 @@ export interface CutLine {
   units: number;
   qtyPcs: number;
   carriedPcs: number;
+  /** Day serial before which the line takes no paper (its plan's window start, when lines of several plans are read
+   *  together, ADR 0032); none = the ctx window alone. */
+  from?: number;
 }
 
 export interface LineCutsCtx {
@@ -107,6 +110,8 @@ export interface LineCutsCtx {
   /** The plan's window (day serials, both ends counted); to null = no end. */
   from: number;
   to: number | null;
+  /** A paper that names MOs, none of them on the lines, is left out instead of going to any line of its model. */
+  ownMoOnly?: boolean;
 }
 
 /** Each plan line's pieces cut (by line id) from the papers, and the pieces of the plan's components (its models'
@@ -140,8 +145,9 @@ export function lineCuts(lines: readonly CutLine[], rows: readonly CutLogRow[], 
   for (const r of inWindow) {
     const mos = [...new Set([...r.placed.map((p) => p.mo), ...(r.mo ? [r.mo] : [])])];
     const bom = (r.bom || mos.map(ctx.bomOfMo).find(Boolean) || "").toLowerCase();
-    const fits = bom ? lines.filter((l) => l.item.toUpperCase() === r.item && cellKey(l.model) === bom) : [];
+    const fits = bom ? lines.filter((l) => l.item.toUpperCase() === r.item && cellKey(l.model) === bom && (l.from ?? r.day) <= r.day) : [];
     if (!fits.length) continue; // not a component of this plan's
+    if (ctx.ownMoOnly && mos.length && !fits.some((l) => mos.includes(cellKey(l.mo)))) { unmatched += r.qty; continue; }
     const code = ctx.planCodeOf(r.machine);
     // the lines of the MOs a row is for, when the plan has that order's component; else every line of the model
     const linesOf = (of: readonly string[]) => { const own = fits.filter((l) => of.includes(cellKey(l.mo))); return own.length ? own : fits; };

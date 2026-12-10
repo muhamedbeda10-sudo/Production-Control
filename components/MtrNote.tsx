@@ -4,13 +4,15 @@ import { formatQty } from "@/lib/domain/format";
 
 /** The transformers' Delivered, and with it Finished, Completed and "Hide finished", go by the MTR alone (audit LOG-6):
  *  the screens that show them say up to which day the MTR has deliveries, so a status that stands still after it is
- *  not read as today's. Amber when the papers go on past it. */
-export function MtrNote({ mtrTo, papersTo }: { mtrTo: string | null; papersTo?: string | null }) {
+ *  not read as today's. Amber when the papers go on past it, or when the figures shown stop before it (`countedTo`: the
+ *  day the figures count to, SCR-2: a day picked on the Dashboard, a delivery after today). */
+export function MtrNote({ mtrTo, papersTo, countedTo }: { mtrTo: string | null; papersTo?: string | null; countedTo?: string | null }) {
   if (!mtrTo) return null;
-  const behind = !!papersTo && mtrTo < papersTo;
+  const behind = !!papersTo && mtrTo < papersTo, cut = !!countedTo && countedTo < mtrTo;
   return (
-    <span className={behind ? "text-warn-fg" : "text-muted"} title="Delivered comes from the MTR only: an order is Finished once every component is delivered">
-      Transformers: deliveries recorded up to <b className="tabnum">{formatDate(mtrTo)}</b> (MTR){behind ? ": Delivered, Finished and Completed stand still after it" : ""}
+    <span className={behind || cut ? "text-warn-fg" : "text-muted"} title="Delivered comes from the MTR only: an order is Finished once every component is delivered">
+      Transformers: deliveries recorded up to <b className="tabnum">{formatDate(mtrTo)}</b> (MTR)
+      {cut ? <>: those after <b className="tabnum">{formatDate(countedTo)}</b> are not counted here</> : behind ? ": Delivered, Finished and Completed stand still after it" : ""}
     </span>
   );
 }

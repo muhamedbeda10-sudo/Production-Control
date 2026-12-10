@@ -60,7 +60,7 @@ export interface SeededLine { component: string; partNo: number; name: string; p
 export interface PartsMapSeed { bom: string; line: string; lines: SeededLine[]; rows: Cell[][]; unplaced: { name: string; assembly: string; qty: number }[]; libraryParts: number }
 
 /** The words the sheet's source column carries on a seeded line. */
-export const SEED_SOURCE = "Cutting library (planner) by BoM, cut parts put on the Form TX line their name has on the other BoMs (#268)";
+export const SEED_SOURCE = "Cutting library (planner) by BoM, cut parts put on the transformers' parts form line their name has on the other BoMs (#268)";
 
 type Vote = { lines: Map<string, number>; total: number };
 type LineFacts = { name: Map<string, number>; bent: [number, number]; key: [number, number] };

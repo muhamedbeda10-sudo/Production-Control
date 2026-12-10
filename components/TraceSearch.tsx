@@ -36,7 +36,7 @@ export function TraceSearch({ initial = "", initialMode = "bom", line }: { initi
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && go()}
+          onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && go()}
           placeholder={mode === "bom" ? "Trace a code (BOM)…" : "Trace an order (MO)…"}
           aria-label={mode === "bom" ? "Trace a code (BOM)" : "Trace an order (MO)"}
           className="ctl pl-8 w-full sm:w-64 ltr"

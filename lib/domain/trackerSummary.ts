@@ -2,6 +2,7 @@ import { ITEMS, STAGE_DONE_WORD, TRACKER_STAGE_ORDER, finishDeptOf, isPaintExemp
 import { LV_STAGES, lvStageOf, type LvStage, type LvState } from "./lv";
 import type { ItemProgress } from "./trackerView";
 import { planWeekMatches } from "./planWeek";
+import { achievementOr } from "./achievement";
 
 export interface TrackerFilters {
   q?: string; month?: string; status?: string; progress?: string; urgent?: string;
@@ -184,7 +185,7 @@ export function trackerTotals<T extends CommonRow>(rows: readonly T[], requiredO
   return {
     orders: rows.length, required, complete, remaining: rows.reduce((sum, row) => sum + row.remaining, 0),
     // the MOs' Achievement weighted by their quantity, as the Plan Tracker and the Dashboard count it (D221)
-    achievement: required > 0 ? rows.reduce((sum, row) => sum + requiredOf(row) * (row.achievement ?? (requiredOf(row) > 0 ? row.complete / requiredOf(row) : 0)), 0) / required : null,
+    achievement: required > 0 ? rows.reduce((sum, row) => sum + requiredOf(row) * (achievementOr(row.achievement, row.complete, requiredOf(row)) ?? 0), 0) / required : null,
     onHold: rows.filter((r) => r.hold.onHold).length,
     urgent: rows.filter((r) => r.urgent).length,
     open: rows.filter((r) => r.status === "open").length,
