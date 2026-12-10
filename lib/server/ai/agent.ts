@@ -1,6 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import { addTokens, aiEffort, aiModel, AI_CALLS_RANGE, NO_TOKENS, type AiEffort, type AiModelDef, type AiStep, type AiTokens } from "@/lib/domain/ai";
+import { addTokens, aiEffort, aiModel, callUsage, AI_CALLS_RANGE, NO_TOKENS, type AiEffort, type AiModelDef, type AiStep, type AiTokens } from "@/lib/domain/ai";
 import type { AiActionCard } from "@/lib/domain/aiActions";
 import { aiPageNote, type AiPageContext } from "@/lib/domain/aiScreen";
 import { safeHref, withoutFollowups } from "@/lib/domain/aiAnswer";
@@ -11,6 +11,7 @@ import { CORE_RULES, GUIDES } from "./guides";
 import { AI_SCHEMA_INDEX, AI_TABLE_NAMES, schemaDefinitions } from "./schema";
 import { checkToolInput } from "./input";
 import type { AiTool, ReadResult, ToolCtx } from "./tools/types";
+import { meterStream, requestChars, stoppedOnOurSide, type Unfinished } from "./meter";
 
 // One question to the assistant: Claude reads the question, looks the facts
 // up with its read tools (as many times as it needs, up to a limit), and
@@ -146,7 +147,10 @@ export interface AskEvents {
 export interface AskResult {
   /** The messages this question added, to keep — the question alone when it failed before an answer. */
   added: { role: "user" | "assistant" | "system"; content: ContentBlockParam[] | string }[];
+  /** Every call's tokens — a call that did not finish counted at what it may have cost (lib/server/ai/meter.ts). */
   tokens: AiTokens;
+  /** What they cost: each call priced on its own, at the model that served it (a server-side fallback's included). */
+  costUsd: number;
   calls: number;
   /** Read tool calls. */
   queries: number;
@@ -289,15 +293,6 @@ function withAnsweredSearches(m: MessageParam): MessageParam {
   return { ...m, content: content.length ? content : [{ type: "text", text: "(a look-up that did not finish was left out)" }] };
 }
 
-export function usageTokens(u: Pick<Message["usage"], "input_tokens" | "output_tokens" | "cache_read_input_tokens" | "cache_creation_input_tokens">): AiTokens {
-  return {
-    inputTokens: u.input_tokens ?? 0,
-    outputTokens: u.output_tokens ?? 0,
-    cacheReadTokens: u.cache_read_input_tokens ?? 0,
-    cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
-  };
-}
-
 /** Thinking blocks out — only for the plain fallback request, never kept. */
 function withoutThinking(messages: MessageParam[]): MessageParam[] {
   return messages.map((m) =>
@@ -378,7 +373,9 @@ async function callModel(
   messages: MessageParam[],
   opts: { plain: boolean; answerNow: boolean; effort: AiEffort },
   events: AskEvents,
-  signal?: AbortSignal,
+  signal: AbortSignal | undefined,
+  /** What a call that did not finish is counted (it is billed all the same) — told before its error is thrown. */
+  charge: (u: Unfinished) => void,
 ): Promise<Message> {
   const base = {
     model: m.id,
@@ -389,16 +386,16 @@ async function callModel(
     cache_control: { type: "ephemeral" as const },
     ...(opts.answerNow ? { tool_choice: { type: "none" as const } } : {}),
   };
+  const sent = opts.plain ? { tools: tools.plain, messages: withoutThinking(messages) } : { tools: tools.full, messages };
   const stream = opts.plain
-    ? client.beta.messages.stream({ ...base, tools: tools.plain, thinking: { type: "adaptive" }, messages: withoutThinking(messages) }, { signal })
+    ? client.beta.messages.stream({ ...base, ...sent, thinking: { type: "adaptive" } }, { signal })
     : client.beta.messages.stream(
         {
           ...base,
-          tools: tools.full,
+          ...sent,
           // a changed system prompt (a new deployment's schema, a new tool)
           // drops the old thinking blocks instead of failing the conversation
           thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
-          messages,
           betas: ["thinking-binding-controls-2026-08-01", ...(m.fallbacks ? ["server-side-fallback-2026-07-01" as const] : [])],
           // a request the model declines is re-run server-side on the model
           // Anthropic recommends for that kind of refusal
@@ -406,11 +403,17 @@ async function callModel(
         },
         { signal },
       );
+  const meter = meterStream(stream, { maxTokens: base.max_tokens, requestChars: () => requestChars({ system, ...sent }) });
   stream.on("text", (d) => events.text(d));
   stream.on("streamEvent", (e) => {
     if (e.type === "content_block_start" && e.content_block.type === "server_tool_use") events.status("Finding the tools for it");
   });
-  return stream.finalMessage();
+  try {
+    return await stream.finalMessage();
+  } catch (e) {
+    charge(meter.unfinished(m.id, stoppedOnOurSide(e, signal)));
+    throw e;
+  }
 }
 
 /** The API's own message for a failed call, in words a person can act on. */
@@ -459,6 +462,9 @@ export async function ask(opts: {
   let historyTexts = appTexts(history);
   const sentTexts = (results: ContentBlockParam[]) => [...historyTexts, ...appTexts([...turn, { role: "user", content: results }])];
   let tokens = NO_TOKENS;
+  let cost = 0;
+  /** A call that did not finish: billed all the same, so counted (the caps read it). */
+  const charge = (u: Unfinished) => { tokens = addTokens(tokens, u.tokens); cost += u.costUsd; };
   let calls = 0;
   let queries = 0;
   let plain = false;
@@ -517,7 +523,7 @@ export async function ask(opts: {
         const sent = withKnownFinds([...history, ...turn], names);
         const loaded = loadedTools(opts.tools, sent);
         const tools = { full: apiTools(opts.tools, true, loaded), plain: apiTools(opts.tools, false, loaded) };
-        msg = await callModel(client, m, system, tools, sent, { plain, answerNow: step === maxCalls - 1 || outOfTime, effort }, events, signal);
+        msg = await callModel(client, m, system, tools, sent, { plain, answerNow: step === maxCalls - 1 || outOfTime, effort }, events, signal, charge);
         jsonRetries = 0;
       } catch (e) {
         // Once words reached the person, replaying the request would duplicate
@@ -555,7 +561,9 @@ export async function ask(opts: {
         throw e;
       }
       calls++;
-      tokens = addTokens(tokens, usageTokens(msg.usage));
+      const used = callUsage(msg.usage, msg.model, m.id);
+      tokens = addTokens(tokens, used.tokens);
+      cost += used.costUsd;
       stop = msg.stop_reason ?? "";
 
       // declined even by the fallback: what it started is not kept (it may
@@ -724,7 +732,7 @@ export async function ask(opts: {
         ? [...turn.slice(0, safeTurnLength), { role: "assistant", content: [note] }]
         : turn.slice(0, 1);
   const added = kept.map((t) => ({ role: t.role as "user" | "assistant" | "system", content: t.content as ContentBlockParam[] | string }));
-  return { added, tokens, calls, queries, stop, error, ...(badRequest ? { badRequest } : {}), text: withoutFollowups(answer), firstTokenMs, totalMs: Date.now() - startedAt };
+  return { added, tokens, costUsd: Math.round(cost * 1e6) / 1e6, calls, queries, stop, error, ...(badRequest ? { badRequest } : {}), text: withoutFollowups(answer), firstTokenMs, totalMs: Date.now() - startedAt };
 }
 
 /** JSON tool input, sorted so property order cannot defeat read deduplication. */

@@ -26,7 +26,7 @@ beforeEach(() => {
   h.reserve.mockResolvedValue({ conversation: { id: 4, title: "Chat", model: "claude-opus-5-5" }, usage: { id: 5 } });
   h.messages.mockReturnValue([]);
   h.usage.mockResolvedValue({});
-  h.ask.mockResolvedValue({ tokens: { inputTokens: 10, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 }, calls: 1, queries: 0, added: [], text: "Answer", firstTokenMs: 420, totalMs: 3100 });
+  h.ask.mockResolvedValue({ tokens: { inputTokens: 10, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 }, calls: 1, queries: 0, added: [], text: "Answer", firstTokenMs: 420, totalMs: 3100, costUsd: 0.0003 });
   h.transaction.mockResolvedValue([]);
   h.find.mockResolvedValue(null);
   h.unreported.mockResolvedValue({ note: null, ids: [] });
@@ -58,7 +58,7 @@ describe("the AI chat route", () => {
     h.unreported.mockResolvedValue({ note: "Since your last answer, your approval cards:\n- #3 Build the week plan: approved and done.", ids: [3] });
     h.ask.mockImplementation(async (o: { events: { action: (c: object) => void } }) => {
       o.events.action({ id: 9, title: "Accept plan X", status: "proposed" });
-      return { tokens: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 }, calls: 1, queries: 1, added: [{ role: "user", content: "q" }, { role: "system", content: "ctx" }, { role: "assistant", content: "Card ready" }], text: "Card ready", firstTokenMs: 1, totalMs: 2 };
+      return { tokens: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 }, calls: 1, queries: 1, added: [{ role: "user", content: "q" }, { role: "system", content: "ctx" }, { role: "assistant", content: "Card ready" }], text: "Card ready", firstTokenMs: 1, totalMs: 2, costUsd: 0.0001 };
     });
     const sent = await events(await POST(request()));
     expect(h.messages.mock.calls[0][1]).toContain("#3 Build the week plan: approved and done");
@@ -68,9 +68,11 @@ describe("the AI chat route", () => {
   });
   it("keeps a decision untold when the question failed before its context was kept", async () => {
     h.unreported.mockResolvedValue({ note: "Since your last answer, your approval cards:\n- #3 Build: rejected by the person.", ids: [3] });
-    h.ask.mockResolvedValue({ tokens: { inputTokens: 1, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, calls: 0, queries: 0, added: [{ role: "user", content: "q" }], text: "", error: "The answer took too long or was stopped.", firstTokenMs: null, totalMs: 2 });
+    h.ask.mockResolvedValue({ tokens: { inputTokens: 1, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, calls: 0, queries: 0, added: [{ role: "user", content: "q" }], text: "", error: "The answer took too long or was stopped.", firstTokenMs: null, totalMs: 2, costUsd: 0.25 });
     await events(await POST(request()));
     expect(h.reported).not.toHaveBeenCalled();
+    // what the stopped answer used is still charged, at the price the agent worked out
+    expect(h.usage).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ costUsd: 0.25 }) }));
   });
   it("runs a question on the chat's settings — Opus at medium effort until the owner sets them — and reserves the turn on it", async () => {
     h.chat = {};

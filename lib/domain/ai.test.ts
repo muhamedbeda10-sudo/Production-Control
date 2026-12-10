@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { PERM_KEYS } from "./permissions";
-import { AI_PERM_TABLES, blockedTablesForPerms, aiDecision, aiEffort, aiVisible, blockedTableIn, blockedTablesFor, conversationTitle, costUsd, displayTurns, withModelsByTime, formatRows, jsonSafe, monthStart, prepareSql, questionContext, readerUrl, usdText, type AiGate } from "./ai";
+import { AI_PERM_TABLES, blockedTablesForPerms, aiDecision, aiEffort, aiVisible, AI_ESTIMATE_OUT_PER_SEC, blockedTableIn, callUsage, unfinishedTokens, blockedTablesFor, conversationTitle, costUsd, displayTurns, withModelsByTime, formatRows, jsonSafe, monthStart, prepareSql, questionContext, readerUrl, usdText, type AiGate } from "./ai";
 
 const gate = (o: Partial<AiGate>): AiGate => ({
   isOwner: false, hasKey: true, enabled: true, access: { enabled: true, monthlyUsd: 0 }, userSpent: 0, plantSpent: 0, plantCap: 0, ...o,
@@ -17,9 +17,40 @@ describe("costUsd / usdText", () => {
   it("prices every kind of token on the model's rates", () => {
     // Opus 5.5: $4 in, $20 out, $0.20 cache read, $5 cache write per million
     expect(costUsd("claude-opus-5-5", { inputTokens: 1_000_000, outputTokens: 100_000, cacheReadTokens: 2_000_000, cacheWriteTokens: 200_000 })).toBeCloseTo(4 + 2 + 0.4 + 1, 6);
-    expect(costUsd("claude-haiku-5-5", { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBeCloseTo(0.6, 6);
-    // an unknown model is priced as the default one, never as free
-    expect(costUsd("nope", { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBe(4);
+    // Haiku 5.5: $0.10 / $0.50 up to a 100K-token prompt, $0.50 / $2.50 past it (the prompt counts cached tokens too)
+    expect(costUsd("claude-haiku-5-5", { inputTokens: 100_000, outputTokens: 1_000_000, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBeCloseTo(0.01 + 0.5, 6);
+    expect(costUsd("claude-haiku-5-5", { inputTokens: 1_000, outputTokens: 1_000_000, cacheReadTokens: 100_000, cacheWriteTokens: 0 })).toBeCloseTo(0.0005 + 2.5 + 0.005, 6);
+    // Sonnet 5.5 reads its cache at $0.10
+    expect(costUsd("claude-sonnet-5-5", { inputTokens: 0, outputTokens: 0, cacheReadTokens: 1_000_000, cacheWriteTokens: 0 })).toBeCloseTo(0.1, 6);
+    // a model an answer came back from after a fallback is priced at its own rates; a dated id is its model's
+    expect(costUsd("claude-opus-4-8", { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBe(5);
+    expect(costUsd("claude-opus-5-5-20261101", { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBe(4);
+    // an unknown model is priced at the dearest rates known, never as free and never under
+    expect(costUsd("nope", { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBe(10);
+  });
+  it("prices a call at the model that served it, each attempt of a fallback at its own model", () => {
+    const u = { input_tokens: 1_000_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+    expect(callUsage(u, "claude-opus-4-8", "claude-opus-5-5").costUsd).toBe(5);
+    expect(callUsage(u, null, "claude-opus-5-5").costUsd).toBe(4);
+    const fallback = { ...u, iterations: [
+      { type: "message", model: "claude-opus-5-5", input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+      { type: "fallback_message", model: "claude-opus-4-8", input_tokens: 1_000_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+    ] };
+    expect(callUsage(fallback, "claude-opus-4-8", "claude-opus-5-5")).toEqual({
+      tokens: { inputTokens: 2_000_000, outputTokens: 100_000, cacheReadTokens: 0, cacheWriteTokens: 0 }, costUsd: 4 + 2 + 5,
+    });
+  });
+  it("counts a call that did not finish: the input it reported and its output by what it wrote or the time it ran", () => {
+    const started = { input_tokens: 50_000, output_tokens: 1, cache_read_input_tokens: 10_000, cache_creation_input_tokens: 0 };
+    // a minute of thinking streams no text: counted by the time it ran
+    expect(unfinishedTokens({ usage: started, outChars: 0, streamMs: 60_000, maxTokens: 64_000, requestChars: 0 }))
+      .toEqual({ inputTokens: 50_000, outputTokens: 60 * AI_ESTIMATE_OUT_PER_SEC, cacheReadTokens: 10_000, cacheWriteTokens: 0 });
+    // the text written, when it is more; never past max_tokens
+    expect(unfinishedTokens({ usage: started, outChars: 30_000, streamMs: 1_000, maxTokens: 64_000, requestChars: 0 }).outputTokens).toBe(10_000);
+    expect(unfinishedTokens({ usage: started, outChars: 0, streamMs: 3_600_000, maxTokens: 16_000, requestChars: 0 }).outputTokens).toBe(16_000);
+    // stopped before anything came back: the request's size; refused (no request counted): nothing
+    expect(unfinishedTokens({ usage: null, outChars: 0, streamMs: 0, maxTokens: 16_000, requestChars: 4_000 })).toEqual({ inputTokens: 1_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
+    expect(unfinishedTokens({ usage: null, outChars: 0, streamMs: 0, maxTokens: 16_000, requestChars: 0 })).toEqual({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
   });
   it("keeps the cents that matter", () => {
     expect([usdText(0), usdText(0.0042), usdText(0.42), usdText(12.5)]).toEqual(["$0", "$0.0042", "$0.420", "$12.50"]);

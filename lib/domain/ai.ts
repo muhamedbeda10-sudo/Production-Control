@@ -4,25 +4,65 @@
 
 import type { AiActionCard } from "@/lib/domain/aiActions";
 
-export interface AiModelDef {
-  id: string;
-  label: string;
-  note: string;
-  /** US dollars per million tokens. */
+/** What a model's tokens cost, in US dollars per million tokens. */
+export interface AiPrice {
   inUsd: number;
   outUsd: number;
   cacheReadUsd: number;
   /** A five-minute cache write — 1.25× the input price. */
   cacheWriteUsd: number;
+  /** A dearer rate card for one call whose prompt (input + cache read + cache
+   *  write) is over `above` tokens (Claude Haiku 5.5 past 100K). */
+  long?: { above: number } & Omit<AiPrice, "long">;
+}
+
+export interface AiModelDef extends AiPrice {
+  id: string;
+  label: string;
+  note: string;
   /** The API re-runs a declined request on another model (server-side fallback). */
   fallbacks: boolean;
 }
 
+// The Claude API's prices (checked 10-12-2026): Opus 5.5 $4 / $20, cache read $0.20 (0.05×); Sonnet 5.5 $2 / $10, cache
+// read $0.10 (0.05×); Haiku 5.5 $0.10 / $0.50 up to a 100K-token prompt and $0.50 / $2.50 past it, cache read 0.1×.
+// A five-minute cache write is 1.25× the input price on all of them.
 export const AI_MODELS: AiModelDef[] = [
   { id: "claude-opus-5-5", label: "Claude Opus 5.5", note: "The most capable — the best answers and suggestions", inUsd: 4, outUsd: 20, cacheReadUsd: 0.2, cacheWriteUsd: 5, fallbacks: true },
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", note: "Half the price and quick — good for everyday questions", inUsd: 2, outUsd: 10, cacheReadUsd: 0.2, cacheWriteUsd: 2.5, fallbacks: true },
-  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", note: "The cheapest — simple look-ups", inUsd: 0.1, outUsd: 0.5, cacheReadUsd: 0.01, cacheWriteUsd: 0.125, fallbacks: false },
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", note: "Half the price and quick — good for everyday questions", inUsd: 2, outUsd: 10, cacheReadUsd: 0.1, cacheWriteUsd: 2.5, fallbacks: true },
+  {
+    id: "claude-haiku-5-5", label: "Claude Haiku 5.5", note: "The cheapest — simple look-ups", inUsd: 0.1, outUsd: 0.5, cacheReadUsd: 0.01, cacheWriteUsd: 0.125, fallbacks: false,
+    long: { above: 100_000, inUsd: 0.5, outUsd: 2.5, cacheReadUsd: 0.05, cacheWriteUsd: 0.625 },
+  },
 ];
+
+/** The models an answer may come back from without being picked here: the server-side fallback (`fallbacks:
+ *  "default"`) re-runs a declined request on the model Anthropic picks for that kind of refusal, and that answer is
+ *  billed at THAT model's rates — so it is counted at them. */
+const OTHER_PRICES: Readonly<Record<string, AiPrice>> = {
+  "claude-fable-5-2": { inUsd: 8, outUsd: 40, cacheReadUsd: 0.2, cacheWriteUsd: 10 },
+  "claude-fable-5-1": { inUsd: 10, outUsd: 50, cacheReadUsd: 0.25, cacheWriteUsd: 12.5 },
+  "claude-opus-5": { inUsd: 5, outUsd: 25, cacheReadUsd: 0.5, cacheWriteUsd: 6.25 },
+  "claude-opus-4-8": { inUsd: 5, outUsd: 25, cacheReadUsd: 0.5, cacheWriteUsd: 6.25 },
+  "claude-opus-4-7": { inUsd: 5, outUsd: 25, cacheReadUsd: 0.5, cacheWriteUsd: 6.25 },
+  "claude-sonnet-5": { inUsd: 2, outUsd: 10, cacheReadUsd: 0.2, cacheWriteUsd: 2.5 },
+  "claude-sonnet-4-6": { inUsd: 3, outUsd: 15, cacheReadUsd: 0.3, cacheWriteUsd: 3.75 },
+  "claude-haiku-4-5": { inUsd: 1, outUsd: 5, cacheReadUsd: 0.1, cacheWriteUsd: 1.25 },
+};
+
+/** A model this table does not know is counted at the dearest rates it knows — never as free, never under. */
+const UNKNOWN_PRICE: AiPrice = OTHER_PRICES["claude-fable-5-1"];
+
+/** The rates an answer is billed at, by the model id the API answered with (a dated id is its model's). */
+export function priceOf(id: string | null | undefined): AiPrice {
+  if (!id) return AI_MODELS[0];
+  const all: [string, AiPrice][] = [...AI_MODELS.map((m): [string, AiPrice] => [m.id, m]), ...Object.entries(OTHER_PRICES)];
+  const exact = all.find(([k]) => k === id);
+  if (exact) return exact[1];
+  // the longest id it starts with ("claude-opus-5-5-2026…" is Opus 5.5, not Opus 5)
+  const dated = all.filter(([k]) => id.startsWith(`${k}-`)).sort((a, b) => b[0].length - a[0].length)[0];
+  return dated?.[1] ?? UNKNOWN_PRICE;
+}
 
 export const DEFAULT_AI_MODEL = AI_MODELS[0].id;
 
@@ -75,11 +115,81 @@ export function addTokens(a: AiTokens, b: AiTokens): AiTokens {
   };
 }
 
-/** What the tokens cost on a model, in US dollars. */
+/** What ONE model call's tokens cost, in US dollars, on the model that answered it — on its long-prompt rate card
+ *  when that call's prompt was past the threshold. Calls are priced one by one and summed: a sum of tokens has no
+ *  one prompt length. */
 export function costUsd(model: string, t: AiTokens): number {
-  const m = aiModel(model);
+  const base = priceOf(model);
+  const prompt = t.inputTokens + t.cacheReadTokens + t.cacheWriteTokens;
+  const m = base.long && prompt > base.long.above ? base.long : base;
   const usd = (t.inputTokens * m.inUsd + t.outputTokens * m.outUsd + t.cacheReadTokens * m.cacheReadUsd + t.cacheWriteTokens * m.cacheWriteUsd) / 1_000_000;
-  return Math.round(usd * 1_000_000) / 1_000_000;
+  return roundUsd(usd);
+}
+
+const roundUsd = (usd: number) => Math.round(usd * 1_000_000) / 1_000_000;
+
+/** A response's usage as the API reports it (the SDK's Usage or BetaUsage). */
+export interface ApiUsage {
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  cache_read_input_tokens?: number | null;
+  cache_creation_input_tokens?: number | null;
+  /** Per attempt: a server-side fallback's declined attempt and the fallback that served the answer each carry their
+   *  own model — billing's source of truth when it is there. */
+  iterations?: readonly (ApiUsage & { type?: string; model?: string | null })[] | null;
+}
+
+export function usageTokens(u: ApiUsage): AiTokens {
+  return {
+    inputTokens: u.input_tokens ?? 0,
+    outputTokens: u.output_tokens ?? 0,
+    cacheReadTokens: u.cache_read_input_tokens ?? 0,
+    cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+  };
+}
+
+/** What one finished call used and cost: priced at the model that served it (`served`, the response's own model —
+ *  after a server-side fallback not the one asked), each attempt of a fallback at its own model's rates. */
+export function callUsage(u: ApiUsage, served: string | null | undefined, asked: string): { tokens: AiTokens; costUsd: number } {
+  const its = (u.iterations ?? []).filter((x) => x.type === "message" || x.type === "fallback_message");
+  if (its.length === 0) {
+    const tokens = usageTokens(u);
+    return { tokens, costUsd: costUsd(served || asked, tokens) };
+  }
+  let tokens = NO_TOKENS;
+  let usd = 0;
+  for (const x of its) {
+    const t = usageTokens(x);
+    tokens = addTokens(tokens, t);
+    usd += costUsd(x.model || served || asked, t);
+  }
+  return { tokens, costUsd: roundUsd(usd) };
+}
+
+/** Output tokens a model is counted to write per second while its stream runs and nothing says how many it wrote:
+ *  the thinking streams no text (its display is omitted), so a call stopped half-way is counted by the time it ran.
+ *  Generous on purpose — a stopped answer is never counted under what it may have cost. */
+export const AI_ESTIMATE_OUT_PER_SEC = 100;
+
+/** A call that did not finish (stopped, timed out, the stream broke): what it may have cost, from what came back —
+ *  the input the API reported when it started (else, for a call stopped before anything came back, the request's
+ *  size at about four characters a token), and the output reported, else written so far (about three characters a
+ *  token), else the time it streamed; never past the call's max_tokens. */
+export function unfinishedTokens(o: {
+  /** The usage the stream reported so far (message_start, any message_delta); null when it never started. */
+  usage: ApiUsage | null;
+  /** Characters streamed so far: text, thinking, tool input. */
+  outChars: number;
+  /** How long it streamed, from its start. */
+  streamMs: number;
+  maxTokens: number;
+  /** The request's size in characters, counted only when nothing came back; 0 when it should not be (the API
+   *  refused the request, so nothing was billed). */
+  requestChars: number;
+}): AiTokens {
+  const base = o.usage ? usageTokens(o.usage) : { ...NO_TOKENS, inputTokens: Math.ceil(o.requestChars / 4) };
+  const written = Math.max(base.outputTokens, Math.ceil(o.outChars / 3), o.usage ? Math.ceil((o.streamMs / 1000) * AI_ESTIMATE_OUT_PER_SEC) : 0);
+  return { ...base, outputTokens: Math.min(o.maxTokens, written) };
 }
 
 /** "$0.042", "$1.20", "$12" — small sums keep the cents that matter. */
