@@ -16,6 +16,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Excel files are read and written with ExcelJS alone: the `xlsx` library (SheetJS, installed from its own CDN) is gone, so `npm ci` needs only the npm registry. Uploads take `.xlsx` / `.xlsm` (and `.csv` on the report's papers); an old `.xls` gets a note on how to save it as `.xlsx` (#240).
 
 ### Fixed
+- Dashboard: the Delayed MOs heading shows every delayed MO (the tiles' figure), and says "the 60 oldest listed" when the list is cut (#274).
 - A meter box whose product names neither DMB nor SMB counts three hinge covers and two glass holders a box on the Plan Tracker, as the engine counts its papers (its box stages are no longer shown short); Capacity lists it as left out with the reason, and its parts pill says why it has no kind (#273).
 - Typed attendance on Shifts voids the rows it replaces (a paper's included) instead of deleting them: the Log shows them struck through and can put one back; a clear voids too (#259).
 - Putting voided rows back on the Log checks them as a Confirm of Read papers does: a row whose line, or whose paper, was recorded again while it was voided is flagged, and is put back only with its own tick (#260).
