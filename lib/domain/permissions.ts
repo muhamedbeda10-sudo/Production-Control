@@ -94,6 +94,14 @@ export const PERM_CATEGORIES: PermCategory[] = [
       { key: "lv.closeout", label: "LV Closing — record", desc: "Type the ERP MO and move the status of the Closing page's LV panel rows, edit and delete them and keep their notes" },
       { key: "shifts.lv", label: "Shift log — LV panels", desc: "On Shifts: type the panels' attendance of a day (laser, punching, bending, painting) and record their downtime" },
       { key: "lv.prep", label: "LV drawing & nesting — mark", desc: "Mark a panel BOM's drawing ready, or its drawing and nesting ready, with the day it was ready — from its mark on the LV Plan Tracker. Every mark is kept as the BOM's history; anyone signed in reads it on the LV Plan Tracker" },
+      { key: "lv.plans", label: "LV plan — import", desc: "Bring in the LV panels' (USS / PSS) monthly plan orders on the LV Plan Tracker (Plan orders: the Sub-Station plan file or one order by hand), reviewed before Confirm" },
+    ],
+  },
+  {
+    // A line of its own since ADR 0026: its keys start with nobody (the owner holds every key).
+    name: "Meter Boxes",
+    perms: [
+      { key: "mb.plans", label: "Meter box plan — import", desc: "Bring in the meter boxes' monthly plan orders on the LV Plan Tracker (Plan orders: the Meter Box plan file or one order by hand), reviewed before Confirm" },
     ],
   },
   {
@@ -138,11 +146,15 @@ export const MATERIAL_ACTUAL_PERM = "material.actual";
 export const MATERIAL_REMOVE_PERM = "material.remove";
 
 /** The line's key for the same job: importing plans, the Close-out log, a BOM's
- *  drawing & nesting mark — one key per product line. The panels' import key
- *  (lv.import) is out of the catalogue until their plan files come in (D219):
- *  an admin's alone. */
+ *  drawing & nesting mark — one key per product line (ADR 0026: TR, LV, MB). The
+ *  panels' and meter boxes' plan keys are new (#243: lv.plans / mb.plans, held by
+ *  nobody at first; the old app's lv.import stays retired, as some accounts still
+ *  store it). The meter boxes have only their plan key so far; their other jobs
+ *  are out of the catalogue, an admin's alone. */
 export function linePermKey(line: string, job: "import" | "closeout" | "prep"): string {
+  if ((line === "LV" || line === "MB") && job === "import") return `${line.toLowerCase()}.plans`;
   if (line === "LV") return `lv.${job}`;
+  if (line === "MB") return `mb.${job}`;
   return { import: "plans.import", closeout: "closeout.edit", prep: "tracker.prep" }[job];
 }
 

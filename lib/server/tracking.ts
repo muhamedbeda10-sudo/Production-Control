@@ -19,6 +19,7 @@ import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type TxPlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
+import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
 import { attEntries, fixedFields, fixedLogCells, logEntries, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDates, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/days";
@@ -496,11 +497,18 @@ export async function warmTracking(): Promise<void> {
   if (failed.length) console.error(`tracking ${isoOf(rd)}: ${failed.length} of the engine's consistency checks failed: ${failed.map((c) => `${c.name} (${c.what})`).join("; ")}`);
 }
 
-// ---------- the TX monthly plan file into the plan list (Beda 09-12 18:01, D219) ----------
+// ---------- a monthly plan file into the plan list (TX: Beda 09-12 18:01, D219; LV / MB: #243) ----------
+
+/** A plan file of any line: the TX file (no line), or an LV / MB one. */
+export type PlanFile = TxPlanFile | BoxPlanFile;
+type PlanLine = "TX" | "LV" | "MB";
+const lineOfFile = (f: PlanFile): PlanLine => ("line" in f ? f.line : "TX");
 
 /** What the review shows before Confirm. */
 export interface TxPlanReview {
   at: number;
+  /** The plan the file goes into. */
+  line: PlanLine;
   month: string;
   added: { mo: string; bom: string; qty: number; remark: string; marked: string[]; unknownBom: boolean }[];
   changed: { mo: string; set: { field: string; was: Cell; now: Cell }[]; kept: { field: string; was: Cell; now: Cell }[] }[];
@@ -509,40 +517,52 @@ export interface TxPlanReview {
   moved: MovedOrder[];
   /** The month's orders and units in the list, before and after. */
   units: { mos: [number, number]; qty: [number, number] };
+  /** The file's orders of products the line does not track (meter boxes: CT MB, Remote MB …): left out. */
+  skipped: { mo: string; product: string; qty: Cell }[];
+}
+
+/** The file against its line's plan in the inputs. */
+function planDiffOf(file: PlanFile, inp: TrackInputs): TxPlanDiff {
+  return "line" in file ? boxPlanDiff(file, inp.plans[file.line], inp.calc) : txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap);
 }
 
 /** The file against the list in force, and the engine run on both: what Confirm would change, and the orders whose
  *  figures it moves. Nothing is written. */
-export async function reviewTxPlan(file: TxPlanFile): Promise<TxPlanReview | null> {
+export async function reviewTxPlan(file: PlanFile): Promise<TxPlanReview | null> {
   const held = await inputsInForce();
   if (!held) return null;
-  const { inp } = held;
-  const diff = txPlanDiff(file, inp.plans.TX, inp.calc, inp.pmap);
-  const after = applyTxPlanDiff(inp.plans.TX, inp.calc, diff);
+  const { inp } = held, line = lineOfFile(file), plan = inp.plans[line];
+  const diff = planDiffOf(file, inp);
+  const after = applyTxPlanDiff(plan, inp.calc, diff);
   const run = toDateRun(held), before = await run.out;
   const now = diff.added.length || diff.changed.some((c) => c.set.length)
-    ? await whatIfRun(held, `plan|${JSON.stringify(file)}`, () => ({ ...run.inp, plans: { ...inp.plans, TX: after.plan }, calc: after.calc }))
+    ? await whatIfRun(held, `plan|${JSON.stringify(file)}`, () => ({ ...run.inp, plans: { ...inp.plans, [line]: after.plan }, calc: after.calc }))
     : before;
-  const [m0, q0] = monthTotals(inp.plans.TX, diff.month), [m1, q1] = monthTotals(after.plan, diff.month);
+  const box = "line" in file ? file.line : null;
+  const [m0, q0] = box ? boxMonthTotals(box, plan, diff.month) : monthTotals(plan, diff.month);
+  const [m1, q1] = box ? boxMonthTotals(box, after.plan, diff.month) : monthTotals(after.plan, diff.month);
   return {
     at: held.at,
+    line,
     month: diff.month,
-    added: diff.added.map(addedView),
+    added: diff.added.map((a) => (box ? boxAddedView(box, a) : addedView(a))),
     changed: diff.changed.map((c) => ({ mo: c.mo, set: c.set.map(({ field, was, now }) => ({ field, was, now })), kept: c.kept })),
     notInFile: diff.notInFile,
     otherMonth: diff.otherMonth,
-    moved: movedOrders(inp.plans.TX, before.plans.TX, after.plan, now.plans.TX),
+    moved: box ? boxMovedOrders(box, plan, before.plans[box], after.plan, now.plans[box]) : movedOrders(plan, before.plans.TX, after.plan, now.plans.TX),
     units: { mos: [m0, m1], qty: [q0, q1] },
+    skipped: "line" in file ? file.skipped ?? [] : [],
   };
 }
 
-/** Confirm: the reviewed file written into the list, refused when the list changed since the review (`at`). New orders
- *  go in after their month's last order (the rows after them move down), changed quantities in place, the new orders'
- *  stage rows after the last; a Change history row per order, the report recomputed. */
-export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number | null; name: string | null }, fromFile: string): Promise<{ added: number; changed: number } | { stale: true }> {
+/** Confirm: the reviewed file written into its line's list, refused when the list changed since the review (`at`). New
+ *  orders go in after their month's last order (the rows after them move down), changed quantities in place, the new
+ *  orders' stage rows after the last; a Change history row per order, the report recomputed. */
+export async function saveTxPlan(file: PlanFile, at: number, by: { id: number | null; name: string | null }, fromFile: string): Promise<{ added: number; changed: number } | { stale: true }> {
   const held = await inputsInForce();
   if (!held || held.at !== at) return { stale: true };
-  const diff: TxPlanDiff = txPlanDiff(file, held.inp.plans.TX, held.inp.calc, held.inp.pmap);
+  const tab = `plan:${lineOfFile(file)}`;
+  const diff: TxPlanDiff = planDiffOf(file, held.inp);
   const set = diff.changed.filter((c) => c.set.length);
   if (!diff.added.length && !set.length) return { added: 0, changed: 0 };
   const subject = (mo: string) => `Plan ${diff.month} ${mo}`;
@@ -551,7 +571,7 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
     if (meta?.importedAt.getTime() !== at) return true;
     const now = await stampOf(tx);
-    const rows = await tx.trackRow.findMany({ where: { ...COUNTED, tab: "plan:TX" }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
+    const rows = await tx.trackRow.findMany({ where: { ...COUNTED, tab }, select: { id: true, rowNo: true, cells: true }, orderBy: { rowNo: "asc" } });
     for (const c of set) {
       const r = rows[c.at], cells = [...(r.cells as Cell[])];
       for (const s of c.set) cells[s.col] = s.now;
@@ -562,9 +582,9 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
     if (diff.added.length) {
       const n = diff.added.length, from = rows[diff.insertAt]?.rowNo ?? (rows.at(-1)?.rowNo ?? 0) + 1, PARK = 500_000;
       // the rows after the new ones move down by n (through a free range: the row numbers are unique)
-      await tx.trackRow.updateMany({ where: { tab: "plan:TX", rowNo: { gte: from } }, data: { rowNo: { increment: PARK } } });
-      await tx.trackRow.updateMany({ where: { tab: "plan:TX", rowNo: { gte: from + PARK } }, data: { rowNo: { decrement: PARK - n } } });
-      const made = await tx.trackRow.createManyAndReturn({ data: diff.added.map((a, i) => ({ tab: "plan:TX", rowNo: from + i, cells: a.cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })), select: { id: true, rowNo: true } });
+      await tx.trackRow.updateMany({ where: { tab, rowNo: { gte: from } }, data: { rowNo: { increment: PARK } } });
+      await tx.trackRow.updateMany({ where: { tab, rowNo: { gte: from + PARK } }, data: { rowNo: { decrement: PARK - n } } });
+      const made = await tx.trackRow.createManyAndReturn({ data: diff.added.map((a, i) => ({ tab, rowNo: from + i, cells: a.cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile })), select: { id: true, rowNo: true } });
       const idAt = new Map(made.map((m) => [m.rowNo, m.id]));
       await tx.auditLog.createMany({ data: diff.added.map((a, i) => ({ table: "TrackRow", rowId: String(idAt.get(from + i)), action: "insert", actorId: by.id, actorName: by.name, subject: subject(a.mo), after: { cells: a.cells, file: fromFile } })) });
       // every origin: a new row's rowNo comes after every stored one

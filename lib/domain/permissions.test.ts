@@ -38,9 +38,12 @@ describe("the panels' own keys", () => {
 
   it("follow the line for importing, closing and the drawing mark", () => {
     expect(linePermKey("TR", "import")).toBe("plans.import");
-    // the panels' plan files are not in yet (D219): their key is out of the catalogue, an admin's alone
-    expect(linePermKey("LV", "import")).toBe("lv.import");
-    expect(PERM_KEYS.has(linePermKey("LV", "import"))).toBe(false);
+    // the panels' and the meter boxes' plan files come in (#243) under new keys: the old lv.import stays retired
+    expect(linePermKey("LV", "import")).toBe("lv.plans");
+    expect(PERM_KEYS.has(linePermKey("LV", "import"))).toBe(true);
+    expect(linePermKey("MB", "import")).toBe("mb.plans");
+    expect(PERM_KEYS.has(linePermKey("MB", "import"))).toBe(true);
+    expect(PERM_KEYS.has(linePermKey("MB", "closeout"))).toBe(false);
     expect(linePermKey("TR", "prep")).toBe("tracker.prep");
     expect(linePermKey("LV", "prep")).toBe("lv.prep");
   });
