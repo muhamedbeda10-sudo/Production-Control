@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, ClipboardList, FileImage, FileSpreadsheet, FileText, History, Pencil, Undo2, Users, Factory, LayoutList } from "lucide-react";
-import { FilterBar, FilterSelect, IconToggle, SearchBox, useSavedFilter } from "@/components/FilterControls";
+import { FilterBar, FilterSelect, IconToggle, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { Select } from "@/components/primitives";
@@ -18,7 +18,7 @@ import { SHIFT_NAMES, TYPED_NOTE, type IntakeVocab } from "@/lib/tracking/intake
 import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { fixVocab, reviewLog, saveLog, type LogReview } from "@/app/log/actions";
-import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, isProductLine, shopOf, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, PRODUCT_LINES, SHOP_LABEL, lineParam, shopOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the attendance — with
 // the paper each came from, who recorded it and when; a Day summary popup by department and machine; fix / void, never
@@ -81,14 +81,11 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
   const [kind, setKind] = useState<Kind>(initialKind);
   // the filters are in the address (lib/domain/filterAddress.ts): a link opens the Log on a stage, Back undoes a pick
   const [lineRaw, setLine] = useSavedFilter("log.line");
-  const line = isProductLine(lineRaw) ? lineRaw : "";
+  const line = lineParam(lineRaw) ?? "";
   const [shift, setShift] = useSavedFilter("log.shift");
   const [stage, setStage] = useSavedFilter("log.stage");
-  const [changedRaw, setChanged] = useSavedFilter("log.changed");
-  const [voidedRaw, setVoided] = useSavedFilter("log.voided");
-  const onlyChanged = changedRaw === "1", onlyVoided = voidedRaw === "1";
-  const setOnlyChanged = (on: boolean) => setChanged(on ? "1" : "");
-  const setOnlyVoided = (on: boolean) => setVoided(on ? "1" : "");
+  const [onlyChanged, setOnlyChanged] = useSavedToggle("log.changed");
+  const [onlyVoided, setOnlyVoided] = useSavedToggle("log.voided");
   const [q, setQ] = useSavedFilter("log.q");
   const [pickedRec, setRec] = useState<number | null>(null); // one paper's rows only
   // a paper picked on another day holds nothing here

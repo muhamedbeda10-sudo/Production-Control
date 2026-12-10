@@ -1,8 +1,7 @@
 "use client";
 
 import { HoverSelect } from "@/components/HoverSelect";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useLineKey } from "@/components/LineContext";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Search, X, FilterX, SlidersHorizontal } from "lucide-react";
 import { TableExport, type ExportRows } from "@/components/TableExport";
 import { STAGE_ICON } from "@/components/icons";
@@ -10,66 +9,38 @@ import { CLOSEOUT_PICK_LABEL } from "@/lib/domain/trackerSummary";
 import { LiftedBar } from "@/components/LiftedBar";
 import { usePopover } from "@/components/Popover";
 import { useSearchParams } from "next/navigation";
-import { filterFromAddress, filterParam, historyMode, queryWith } from "@/lib/domain/filterAddress";
+import { filterParam, queryWith, type FilterKey } from "@/lib/domain/filterAddress";
 
 /** Small consistent filter controls used by the filterable tables. */
 
-// tiny store over sessionStorage so filter state survives navigation
-const filterListeners = new Set<() => void>();
-const subscribeFilters = (cb: () => void) => {
-  filterListeners.add(cb);
-  return () => {
-    filterListeners.delete(cb);
-  };
-};
-
 let pushedThisTask = false;
 
-/** A screen's filter. A key a group of lib/domain/filterAddress.ts lists lives in the address: a link,
- *  a bookmark and Back all land on what it names, and the screen's RememberLastVisit reopens the tab
- *  on it. Search typed letter by letter replaces the history entry; any other pick adds one, so Back
- *  undoes it. A key no group lists is kept in the browser only (per tab, per line). */
-export function useSavedFilter(rawKey: string, initial = "") {
-  // each product line keeps its own filters: "CF" or "Cut" means nothing on
-  // the panels, and a value carried to the other line empties the screen with
-  // no control on it to explain why
-  const key = useLineKey(rawKey);
-  const at = filterParam(rawKey);
-  const search = useSearchParams();
-  const stored = useSyncExternalStore(
-    subscribeFilters,
-    () => {
-      try { return sessionStorage.getItem(`flt:${key}`); } catch { return null; }
-    },
-    () => null
-  );
-  const value = at ? filterFromAddress(rawKey, search, initial) : (stored ?? initial);
+/** A screen's filter, in its address (lib/domain/filterAddress.ts): a link, a bookmark and Back all
+ *  land on what it names, and the screen's RememberLastVisit reopens the tab on it, per line. Search
+ *  typed letter by letter replaces the history entry; any other pick adds one, so Back undoes it. */
+export function useSavedFilter(key: FilterKey, initial = "") {
+  const param = filterParam(key);
+  const value = useSearchParams().get(param) ?? initial;
   const set = useCallback(
     (next: string) => {
-      if (at) {
-        const url = `${window.location.pathname}${queryWith(window.location.search, at.param, next, initial)}`;
-        // one pick that sets several filters at once (Reset, a line that clears the stage) is one step back
-        if (historyMode(at.param) === "push" && !pushedThisTask) {
-          pushedThisTask = true;
-          queueMicrotask(() => { pushedThisTask = false; });
-          window.history.pushState(null, "", url);
-        } else window.history.replaceState(null, "", url);
-        return;
-      }
-      try {
-        sessionStorage.setItem(`flt:${key}`, next);
-      } catch {}
-      filterListeners.forEach((l) => l());
+      // the address as it is now, not as this render saw it: Reset sets several filters in one go
+      const url = `${window.location.pathname}${queryWith(window.location.search, param, next, initial)}`;
+      // one pick that sets several filters at once (Reset, a line that clears the stage) is one step back
+      if (param !== "q" && !pushedThisTask) {
+        pushedThisTask = true;
+        queueMicrotask(() => { pushedThisTask = false; });
+        window.history.pushState(null, "", url);
+      } else window.history.replaceState(null, "", url);
     },
-    [key, at, initial]
+    [param, initial]
   );
   return [value, set] as const;
 }
 
-/** The address parameters (`&q=…`) that open a Plan Tracker on one order: the search on its MO, the
- *  closed orders too when it is closed. The address names the search, so every other filter is off. */
-export function findOnTracker(mo: string, closed: boolean): string {
-  return `&${new URLSearchParams(closed ? { q: mo, status: "all" } : { q: mo })}`;
+/** An on/off filter in the address ("1" when on). */
+export function useSavedToggle(key: FilterKey) {
+  const [raw, set] = useSavedFilter(key);
+  return [raw === "1", useCallback((on: boolean) => set(on ? "1" : ""), [set])] as const;
 }
 
 /** How long typing has to pause before a `settle` search filters the table. */

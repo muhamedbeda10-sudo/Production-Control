@@ -1,15 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FILTER_PARAMS, filterFromAddress, filterParam, historyMode, queryWith } from "@/lib/domain/filterAddress";
-
-const sp = (s: string) => new URLSearchParams(s);
+import { FILTER_PARAMS, filterParam, filtersOnlyDiffer, queryWith } from "@/lib/domain/filterAddress";
 
 describe("filters in the address (#285)", () => {
-  it("names each saved key's group and parameter, the Dashboard's names kept", () => {
-    expect(filterParam("tracker.deptStage")).toEqual({ group: "tracker", param: "stage" });
-    expect(filterParam("lvtracker.month")).toEqual({ group: "lvtracker", param: "month" });
-    expect(filterParam("orders.weekly.q")).toEqual({ group: "orders.weekly", param: "q" });
-    expect(filterParam("tracker.nothing")).toBeNull();
-    expect(filterParam("plain")).toBeNull();
+  it("names each saved key's parameter, the Dashboard's names kept", () => {
+    expect(filterParam("tracker.deptStage")).toBe("stage");
+    expect(filterParam("lvtracker.month")).toBe("month");
+    expect(filterParam("orders.weekly.q")).toBe("q");
+    expect(filterParam("log.line")).toBe("lineOf");
   });
 
   it("never uses ?line=, the line screens' own parameter, nor the tracker's view / plan / closed", () => {
@@ -17,16 +14,11 @@ describe("filters in the address (#285)", () => {
     for (const params of Object.values(FILTER_PARAMS)) for (const p of Object.values(params)) expect(reserved.has(p)).toBe(false);
   });
 
-  it("an address naming any filter of a group names them all: one it leaves out is at its start", () => {
-    const link = sp("view=monthly&line=TR&month=December 2026");
-    expect(filterFromAddress("tracker.month", link, "")).toBe("December 2026");
-    expect(filterFromAddress("tracker.q", link, "")).toBe("");
-  });
-
-  it("a link opens the Log on a stage", () => {
-    const link = sp("day=2026-12-08&stage=Cutting");
-    expect(filterFromAddress("log.stage", link, "")).toBe("Cutting");
-    expect(filterFromAddress("log.shift", link, "")).toBe("");
+  it("tells a move the browser can draw (filters only) from one that needs the server", () => {
+    expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=TR&month=December+2026&q=x")).toBe(true);
+    expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=TR&closed=1&status=all")).toBe(false);
+    expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=LV")).toBe(false);
+    expect(filtersOnlyDiffer("/log?day=2026-12-08", "/material?q=x")).toBe(false);
   });
 
   it("sets one filter and keeps the rest of the query; a start value leaves the address", () => {
@@ -35,12 +27,6 @@ describe("filters in the address (#285)", () => {
     expect(queryWith("?q=x", "q", "", "")).toBe("");
     // a start that is not empty: "any" is written, the start is not
     expect(queryWith("", "source", "", "closed")).toBe("?source=");
-    expect(filterFromAddress("material.source", sp("source="), "closed")).toBe("");
     expect(queryWith("?source=", "source", "closed", "closed")).toBe("");
-  });
-
-  it("typing replaces the history entry, a pick adds one", () => {
-    expect(historyMode("q")).toBe("replace");
-    expect(historyMode("month")).toBe("push");
   });
 });

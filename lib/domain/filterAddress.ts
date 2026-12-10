@@ -12,7 +12,7 @@
 
 /** Each group's filters: saved name → address parameter. The parameters are
  *  the ones the Dashboard's links have always used. */
-export const FILTER_PARAMS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+export const FILTER_PARAMS = {
   tracker: { q: "q", status: "status", month: "month", deptStage: "stage", closeoutCol: "closeout", week: "week", material: "material", hideDone: "hideDone", prep: "prep" },
   lvtracker: { q: "q", product: "product", status: "status", month: "month", week: "week", deptStage: "stage", closeoutCol: "closeout", hideDone: "hideDone", prep: "prep" },
   wtracker: { q: "q", stage: "stage", hideDone: "hideDone", closeout: "closeout" },
@@ -21,21 +21,27 @@ export const FILTER_PARAMS: Readonly<Record<string, Readonly<Record<string, stri
   // the Log's line is not ?line=: that one is the active line of a line screen (the proxy reads it)
   log: { q: "q", line: "lineOf", shift: "shift", stage: "stage", changed: "changed", voided: "voided" },
   material: { q: "q", part: "part", by: "by", period: "period", removed: "removed", source: "source" },
-};
+} as const satisfies Record<string, Record<string, string>>;
 
-/** The group and address parameter of a saved key; null for a key no group lists (kept in the browser only). */
-export function filterParam(key: string): { group: string; param: string } | null {
+type Groups = typeof FILTER_PARAMS;
+/** A filter's saved key, `<group>.<name>`: only a registered filter has one, so every filter is in the address. */
+export type FilterKey = { [G in keyof Groups]: `${G}.${keyof Groups[G] & string}` }[keyof Groups];
+
+/** The address parameter of a saved key. */
+export function filterParam(key: FilterKey): string {
   const dot = key.lastIndexOf(".");
-  if (dot < 0) return null;
-  const group = key.slice(0, dot);
-  const param = FILTER_PARAMS[group]?.[key.slice(dot + 1)];
-  return param ? { group, param } : null;
+  return (FILTER_PARAMS[key.slice(0, dot) as keyof Groups] as Record<string, string>)[key.slice(dot + 1)];
 }
 
-/** A filter's value from the address: what it names, else the start value. */
-export function filterFromAddress(key: string, search: URLSearchParams, initial: string): string {
-  const at = filterParam(key);
-  return (at && search.get(at.param)) ?? initial;
+const ALL_PARAMS: ReadonlySet<string> = new Set(Object.values(FILTER_PARAMS).flatMap((g) => Object.values(g)));
+
+/** Whether two addresses of one screen differ in filters only — what the browser draws, so moving
+ *  between them needs no new page from the server. */
+export function filtersOnlyDiffer(from: string, to: string): boolean {
+  const [fp, fq = ""] = from.split("?"), [tp, tq = ""] = to.split("?");
+  if (fp !== tp) return false;
+  const a = new URLSearchParams(fq), b = new URLSearchParams(tq);
+  return [...new Set([...a.keys(), ...b.keys()])].every((k) => a.get(k) === b.get(k) || ALL_PARAMS.has(k));
 }
 
 /** The query with one filter set: a value at its start is left out, so an
@@ -47,6 +53,3 @@ export function queryWith(search: string | URLSearchParams, param: string, value
   const s = next.toString();
   return s ? `?${s}` : "";
 }
-
-/** Search typed letter by letter replaces the history entry; any other pick adds one, so Back undoes it. */
-export const historyMode = (param: string): "replace" | "push" => (param === "q" ? "replace" : "push");

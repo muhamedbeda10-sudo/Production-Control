@@ -25,6 +25,15 @@ export function trackerHref(planNo = 0, view?: string, line?: ProductLine): stri
   return s ? `/tracker?${s}` : "/tracker";
 }
 
+/** The monthly Plan Tracker of `line` opened on one order or code: the search on it, every other
+ *  filter off (lib/domain/filterAddress.ts), the closed orders too when it is closed. */
+export function trackerFindHref(line: ProductLine, text: string, closed: boolean): string {
+  const qs = new URLSearchParams({ view: "monthly", [LINE_PARAM]: line, q: text });
+  // the closed orders are sent only when asked for (?closed=1)
+  if (closed) { qs.set("status", "all"); qs.set("closed", "1"); }
+  return `/tracker?${qs}`;
+}
+
 /** A /trace link for one MO or BOM, carrying the origin so the trip back lands
  *  on the table it started from. `mo` wins when both are given — that is the
  *  narrower scope, and it is what the trace page itself prefers. `line` names

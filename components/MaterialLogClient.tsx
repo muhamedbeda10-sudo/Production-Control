@@ -9,7 +9,7 @@ import { ITEM_PART } from "@/lib/domain/constants";
 import type { SheetCols } from "@/lib/domain/sheet";
 import type { MaterialLogEntry } from "@/lib/server/moMaterial";
 import { removeMoMaterialEntryAction } from "@/app/tracker/materialActions";
-import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components/FilterControls";
+import { FilterBar, FilterSelect, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { MoreRows, TableEmpty, TableFrame, Th, useConfirm, useRowLimit, useSheet } from "@/components/DataTable";
 import { EmptyState, Kpi, KpiStrip, Switch } from "@/components/primitives";
 import { MoMaterialWindow } from "@/components/MoMaterialPopup";
@@ -91,9 +91,7 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove }
   const [part, setPart] = useSavedFilter("material.part");
   const [by, setBy] = useSavedFilter("material.by");
   const [period, setPeriod] = useSavedFilter("material.period");
-  const [removedRaw, setRemovedRaw] = useSavedFilter("material.removed");
-  const removed = removedRaw === "1";
-  const setRemoved = (on: boolean) => setRemovedRaw(on ? "1" : "");
+  const [removed, setRemoved] = useSavedToggle("material.removed");
   const [source, setSource] = useSavedFilter("material.source", DEFAULT_SOURCE);
   const [open, setOpen] = useState<{ mo: string; item: string } | null>(null);
   const [confirm, confirmDialog] = useConfirm();
@@ -168,7 +166,7 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove }
 
   const bar = (
     <FilterBar
-      head={<SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / code / name…" wide />}
+      head={<SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / code / name…" wide settle />}
       actions={views}
       exportRows={{ rows: exportRows, sheetName: view === "codes" ? "By material" : "Entries" }}
       count={view === "codes" ? codeSheet.rows.length : entrySheet.rows.length}
