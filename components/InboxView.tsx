@@ -157,7 +157,7 @@ function ItemReader({ item, onDelete }: {
         </span>
       </header>
       <div className="px-3 pb-3 pt-2.5">
-        <AiMarkdown text={item.body} className="ai-answer !text-[14px]" />
+        <AiMarkdown text={item.body} className="ai-answer !text-md" />
         <div className="flex justify-end gap-1 mt-3">
           <AiPrintButton title={item.title} text={item.body} />
           <Button variant="danger" size="sm" icon={Trash2} onClick={onDelete}>Remove</Button>

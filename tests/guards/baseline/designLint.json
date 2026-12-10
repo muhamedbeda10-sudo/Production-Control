@@ -1,9 +1,5 @@
 {
-  "hex-in-code": {
-    "app/login/Transformer.tsx": 26,
-    "app/manifest.ts": 2,
-    "components/charts/kit.tsx": 1
-  },
+  "hex-in-code": {},
   "hex-in-css": {
     "app/globals.css": 55
   },
@@ -20,9 +16,7 @@
     "components/report/PlanUpload.tsx": 1,
     "components/report/ReportIntake.tsx": 4
   },
-  "palette-class": {
-    "components/report/ReportExcelButton.tsx": 2
-  },
+  "palette-class": {},
   "role-dialog": {
     "components/AppNav.tsx": 1,
     "components/ColumnOrder.tsx": 1,
@@ -30,19 +24,7 @@
     "components/InstallApp.tsx": 1,
     "components/SheetHead.tsx": 1
   },
-  "text-px": {
-    "app/login/LoginForm.tsx": 3,
-    "app/login/page.tsx": 1,
-    "components/AiAdmin.tsx": 1,
-    "components/AiChart.tsx": 2,
-    "components/AiChartForms.tsx": 11,
-    "components/charts/kit.tsx": 2,
-    "components/ContextMenu.tsx": 1,
-    "components/DateSlicer.tsx": 2,
-    "components/InboxView.tsx": 1,
-    "components/ProgressRing.tsx": 4,
-    "components/report/ReportIntake.tsx": 2
-  },
+  "text-px": {},
   "unframed-table": {
     "components/AiChartForms.tsx": 1,
     "components/AiMarkdown.tsx": 1,

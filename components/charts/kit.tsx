@@ -180,7 +180,7 @@ export function heat(v: number, max: number): { background?: string; color?: str
   if (v <= 0 || max <= 0) return {};
   const f = v / max;
   const mix = Math.round(10 + f * 80);
-  return { background: `color-mix(in srgb, var(--viz-1) ${mix}%, var(--surface))`, color: mix > 55 ? "#ffffff" : undefined };
+  return { background: `color-mix(in srgb, var(--viz-1) ${mix}%, var(--surface))`, color: mix > 55 ? "var(--viz-on)" : undefined };
 }
 
 /**
@@ -218,7 +218,7 @@ export function Heatmap({
   const rowMax = values.map((r) => Math.max(0, ...r));
   const rowSum = values.map((r) => r.reduce((a, b) => a + b, 0));
   const colSum = cols.map((_, j) => values.reduce((a, r) => a + (r[j] ?? 0), 0));
-  const cellCls = compactCells ? "h-8 min-w-[1.6rem] text-[11px]" : "px-2 py-1.5 text-sm";
+  const cellCls = compactCells ? "h-8 min-w-[1.6rem] text-label" : "px-2 py-1.5 text-sm";
   return (
     <div className="overflow-x-auto">
       <ChartZoom>
@@ -265,7 +265,7 @@ export function Heatmap({
 export function HeatScale({ max, format = (v: number) => fmt(v) }: { max: number; format?: (v: number) => string }) {
   const steps = [0.2, 0.4, 0.6, 0.8, 1];
   return (
-    <div className="flex items-center gap-1 text-[11px] text-muted">
+    <div className="flex items-center gap-1 text-label text-muted">
       <span>less</span>
       {steps.map((s) => <span key={s} className="inline-block w-5 h-2.5 rounded-sm" style={heat(s * max, max)} />)}
       <span>more{max > 0 ? ` (max ${format(max)})` : ""}</span>

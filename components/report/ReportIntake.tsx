@@ -69,8 +69,8 @@ function Check({ id, block, warn, flag, anyway, setAnyway, note, from }: { id: s
           <input type="checkbox" checked={anyway} onChange={(e) => setAnyway(e.target.checked)} /> {flag.replaces ? "Replace it" : "Record anyway"}
         </label>
       )}
-      {note && <span className="line-clamp-2 text-[11px] text-muted" title={note}>{note}</span>}
-      {from && <span className="text-[11px] text-muted">{from}</span>}
+      {note && <span className="line-clamp-2 text-label text-muted" title={note}>{note}</span>}
+      {from && <span className="text-label text-muted">{from}</span>}
     </div>
   );
 }
