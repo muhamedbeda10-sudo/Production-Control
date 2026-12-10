@@ -5,6 +5,7 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { oneAtATime } from "@/lib/server/oneAtATime";
 import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
@@ -21,7 +22,7 @@ import { COUNTED, fromRows, toRows, voidedCells, type InputRow } from "@/lib/tra
 import { addedView, applyTxPlanDiff, monthTotals, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
 import { attEntries, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, rowSubject, type AttEntry, type LogEntry, type LogFix, type LogSourceRow, type MovedMo } from "@/lib/tracking/recordingLog";
-import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrDates, mtrFromSheet, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
+import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { SHIFTS, isoOf, serialOf, shiftOf } from "@/lib/tracking/days";
 import { bookCheckFailed, bookRun, monthLabel, reportBook, type BookRun } from "@/lib/tracking/excelReport";
 import { boxLineOf } from "@/lib/domain/lv";
@@ -145,8 +146,16 @@ export async function saveMtrRows(sheet: MtrRead | (() => Promise<MtrRead>), now
       await tx.trackMeta.update({ where: { id: 1 }, data: { mtrReadAt: at } }); // taken: the watermark moves, the cache stays
       return result;
     }
-    for (const u of plan.update) await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells } });
-    for (const u of plan.revive) await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells, origin: "sheet" } });
+    // a row updated in place keeps its old cells in Change history (REC-5): what the MTR said before the sheet changed
+    const was = new Map(held.map((r) => [r.rowNo, r.cells as Cell[]])), audits: Prisma.AuditLogCreateManyInput[] = [];
+    const keep = (id: number, u: { rowNo: number; cells: Cell[] }, reason: string) => {
+      const before = was.get(u.rowNo) ?? [];
+      if (JSON.stringify(before) === JSON.stringify(u.cells)) return; // revived as it was: nothing changed
+      audits.push({ table: "TrackRow", rowId: String(id), action: "update", actorId: null, actorName: "MTR sync", subject: `MTR ${mtrKeyOf(u.cells)}`.slice(0, 300), changed: mtrColsOf(u.cells, before), before: { cells: before }, after: { cells: u.cells, reason } });
+    };
+    for (const u of plan.update) keep((await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells }, select: { id: true } })).id, u, "changed in the MTR sheet");
+    for (const u of plan.revive) keep((await tx.trackRow.update({ where: { tab_rowNo: { tab: "mtr", rowNo: u.rowNo } }, data: { cells: u.cells, origin: "sheet" }, select: { id: true } })).id, u, "back in the MTR sheet");
+    if (audits.length) await tx.auditLog.createMany({ data: audits });
     if (plan.gone.length) await tx.trackRow.updateMany({ where: { tab: "mtr", rowNo: { in: plan.gone } }, data: { origin: MTR_GONE } });
     if (plan.insert.length) {
       // after the last MTR row among the sheet's numbers (an app row there too: none today), before the app's own
@@ -847,27 +856,31 @@ const TEMPLATE = path.join(process.cwd(), "data/tracking/report-template.xlsx");
 /** A safety stop: a month of days takes about a minute (three runs of half a second a day). Days cut by it are left out
  *  of the file (its name then says 'part'), never summed short silently. */
 const BOOK_BUDGET_MS = 240_000;
-let book: { key: string; got: Promise<{ name: string; bytes: Uint8Array }> } | null = null;
+type Book = { name: string; bytes: Uint8Array };
+/** The files built, one at a time (SCR-7: each is up to BOOK_BUDGET_MS of engine runs), kept by inputs + day. */
+const books = oneAtATime<Book | typeof INPUTS_MOVED>(3);
+/** A build stopped because the inputs changed under it: the file is asked again on the new inputs. */
+const INPUTS_MOVED = Symbol("inputs moved");
 
 /** The report file of a day (the one on screen; the newest recorded day when none or not a recorded day): every
  *  recorded day of its month x every shift, as the sheet's file was made for the day on screen (Code.gs makeReportFile_).
- *  Made once per day and change of the inputs, then served from memory. Null when there are no inputs. */
+ *  Made once per day and change of the inputs, one build at a time (SCR-7), then served from memory. Null when there are no inputs. */
 export async function reportWorkbook(dayISO?: string | null): Promise<{ name: string; bytes: Uint8Array } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const want = dayISO ? serialOf(dayISO) : null;
   const rd = want !== null && held.days.includes(want) ? want : held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : null);
   if (rd === null) throw new Error("No recorded day to put in the report file.");
-  const key = `${held.at}|${rd}`;
-  if (book?.key !== key) {
-    const got = makeBook(held, rd);
-    book = { key, got };
-    got.catch(() => { if (book?.got === got) book = null; });
-  }
-  return book.got;
+  books.forget((k) => !k.startsWith(`${held.at}|`)); // the files of older inputs
+  const key = `${held.at}|${rd}`, got = await books.get(key, () => makeBook(held, rd));
+  if (got !== INPUTS_MOVED) return got;
+  // the inputs changed under the build: the file of the new inputs (asked again only when they truly moved on)
+  books.forget((k) => k === key);
+  if ((await inputsInForce())?.at === held.at) throw new Error("The data changed while the report file was made: try again.");
+  return reportWorkbook(dayISO);
 }
 
-async function makeBook(held: Held, rd: number): Promise<{ name: string; bytes: Uint8Array }> {
+async function makeBook(held: Held, rd: number): Promise<Book | typeof INPUTS_MOVED> {
   const days = held.days.filter((d) => monthLabel(d) === monthLabel(rd));
   if (!days.includes(rd)) days.unshift(rd);
   const newest = await runOf(held, { rd, shift: WHOLE_DAY }).out; // the run the screens share
@@ -877,7 +890,7 @@ async function makeBook(held: Held, rd: number): Promise<{ name: string; bytes: 
     if (day !== rd && Date.now() - t0 > BOOK_BUDGET_MS) { partial = true; break; }
     for (const s of SHIFTS) {
       await new Promise((r) => setImmediate(r)); // each run blocks for its half second: let other requests in between
-      if (book && !book.key.startsWith(`${held.at}|`)) { const now = await reportWorkbook(isoOf(rd)); if (now) return now; } // the data changed: the new file instead
+      if (S.cache?.at !== held.at) return INPUTS_MOVED; // the data changed: the new file instead
       // a run the screens already made (the newest day's shifts, the previous days warmed for the day picker) is taken
       // as it is; the others are not cached: the screens keep theirs
       const made = held.runs.get(`${day}|${s.engine}`);

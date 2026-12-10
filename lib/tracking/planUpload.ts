@@ -236,10 +236,17 @@ export function typedOrderFile(typed: TypedOrder, inList: TypedOrder | null = nu
   return { line: "TX", month: o.month, lines: issues.length ? [] : [c], issues, partial: true };
 }
 
-/** An order of the list, for the edit form. */
-export function orderOf(plan: Grid, mo: string): TypedOrder | null {
+/** The plan months an MO sits in (one order may sit in two months, D215), in the list's order. */
+export function orderMonthsOf(plan: Grid, mo: string): string[] {
   const want = typedMo(mo);
-  const r = plan.slice(FIRST).find((x) => moOf(x) === want);
+  return [...new Set(plan.slice(FIRST).filter((x) => moOf(x) === want).map((x) => String(x[TX.month] ?? "").trim()))];
+}
+
+/** An order of the list, for the edit form: its row of `month` (REC-7: an MO in two months is edited in the month
+ *  picked, never in its first), else its first row when no month is given. */
+export function orderOf(plan: Grid, mo: string, month?: string): TypedOrder | null {
+  const want = typedMo(mo);
+  const r = plan.slice(FIRST).find((x) => moOf(x) === want && (!month || String(x[TX.month] ?? "").trim() === month));
   if (!r) return null;
   const s = (c: number) => String(r[c] ?? "").trim();
   return { month: s(TX.month), mo: want, bom: s(TX.bom), qty: Number(r[TX.qty]) || 0, fg: s(COLS.fg[1]), soi: s(COLS.soi[1]), kva: typeof r[COLS.kva[1]] === "number" ? (r[COLS.kva[1]] as number) : null, kv: s(COLS.kv[1]), type: s(COLS.type[1]), remark: s(REMARKS), coreOsp: r[OSP_CELLS.core] === "OSP", tankOsp: r[OSP_CELLS.tank] === "OSP" };
