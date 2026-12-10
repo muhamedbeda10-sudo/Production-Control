@@ -1,4 +1,4 @@
-// Feature flags (ADR 0029, Standard 13): a part of the app the owner turns on for himself first, then for some
+// Feature flags (ADR 0031, Standard 13): a part of the app the owner turns on for himself first, then for some
 // accounts, then for everyone, without a deploy; and the few switches the server used to keep in its environment.
 // Each flag is registered here with the issue it belongs to and, for a rollout, the day it must be gone by (the
 // flag removed and its code kept or dropped): tests/flags.test.ts fails on a flag past that day, and on a stored

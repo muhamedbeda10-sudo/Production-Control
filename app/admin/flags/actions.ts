@@ -6,7 +6,7 @@ import { requireOwner } from "@/lib/server/auth";
 import { FLAGS, FLAG_STATE_LABEL, isFlagKey, isFlagState } from "@/lib/domain/flags";
 import { userMessage } from "@/lib/server/errors";
 
-// Admin → Feature flags (ADR 0029): the owner's alone. Every change is in Change history (the FeatureFlag trigger,
+// Admin → Feature flags (ADR 0031): the owner's alone. Every change is in Change history (the FeatureFlag trigger,
 // the owner named as its actor).
 
 export interface FlagActionResult {

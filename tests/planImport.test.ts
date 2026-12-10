@@ -77,7 +77,7 @@ beforeEach(() => {
   h.importWeeklyPlan.mockResolvedValue({ ok: true, preview: true, planNo: 29, orderCount: 1, scheduleCount: 0 });
   h.prisma.importFile.findMany.mockResolvedValue([]);
   h.prisma.importFile.create.mockResolvedValue({ id: 9 });
-  // the AI's read is off unless its flag is on (lib/server/aiImports.ts, ADR 0029)
+  // the AI's read is off unless its flag is on (lib/server/aiImports.ts, ADR 0031)
   h.prisma.featureFlag.findMany.mockResolvedValue([{ key: "aiImports", state: "all", userIds: [] }]);
 });
 

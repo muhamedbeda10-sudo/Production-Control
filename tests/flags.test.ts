@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { FLAGS, FLAG_KEYS, flagOn, resolveFlags, type FlagDef } from "@/lib/domain/flags";
 
-// Feature flags (ADR 0029, #290): the rules a flag lives by, and the registry kept honest — a rollout past its end
+// Feature flags (ADR 0031, #290): the rules a flag lives by, and the registry kept honest — a rollout past its end
 // day fails here until its flag is removed, and a flag a migration stores must be registered.
 
 const owner = { id: 1, isOwner: true }, ana = { id: 7, isOwner: false }, sam = { id: 8, isOwner: false };

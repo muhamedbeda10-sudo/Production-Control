@@ -4,7 +4,7 @@ import { flag } from "@/lib/server/flags";
 // Whether the AI reads files into the app for this account — the papers on the Plan Tracker's Read papers
 // (app/api/report/read: the ONLY way production is recorded since D210), the weekly plan's Excel on the Orders
 // Registry (app/api/ai/plan-import; by hand when off) and a plan file's columns when its layout changed (Plan
-// orders, ADR 0028). The feature flag "aiImports" (Admin → Feature flags, ADR 0029; was AI_IMPORTS=1 on the
+// orders, ADR 0028). The feature flag "aiImports" (Admin → Feature flags, ADR 0031; was AI_IMPORTS=1 on the
 // server). The assistant's chat only reads, either way; nothing is saved before the person confirms.
 export function aiImportsOn(user: { id: number; isOwner: boolean } | null): Promise<boolean> {
   return flag(user, "aiImports");

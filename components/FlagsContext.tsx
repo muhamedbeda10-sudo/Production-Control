@@ -3,7 +3,7 @@
 import { createContext, useContext } from "react";
 import type { FlagKey } from "@/lib/domain/flags";
 
-// The feature flags as they stand for the signed-in account (ADR 0029), handed down by the layout: a client part
+// The feature flags as they stand for the signed-in account (ADR 0031), handed down by the layout: a client part
 // shows or hides itself by them. The server decides on its own again (lib/server/flags.ts flag()); this only keeps
 // a part that is off out of sight.
 

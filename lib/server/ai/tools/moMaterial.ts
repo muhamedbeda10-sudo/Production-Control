@@ -3,12 +3,19 @@ import { getMoMaterial, knownMaterialList } from "@/lib/server/moMaterial";
 import { MO_MATERIAL_ITEMS, normCode, orderMaterialCheck } from "@/lib/domain/moMaterial";
 import { MATERIAL_LINE } from "@/lib/domain/lines";
 import { trackerHref } from "@/lib/domain/links";
+import { seesMaterial } from "@/lib/domain/tabs";
 import type { ReadTool } from "./types";
 
 // The 🧱 on the monthly Plan Tracker for the assistant: an order's monthly plan of a
 // component, its BOM as kept for it (the sheets and bars one unit takes),
 // the figures per unit it takes now, and the quantities closed with the
 // material they were closed with — the same loader as the popup.
+
+/** Where the person sees the material: the 🧱 on the Plan Tracker and the Material tab (the chat shows those they see). */
+const MATERIAL_LINKS = [
+  { label: "Plan Tracker", href: trackerHref(0, undefined, MATERIAL_LINE) },
+  { label: "Material", href: "/material" },
+];
 
 interface Input {
   mos: string[];
@@ -34,7 +41,8 @@ export const getMoMaterialTool: ReadTool<Input> = {
       items: { type: "array", maxItems: 6, items: { type: "string", enum: [...MO_MATERIAL_ITEMS] }, description: "The components (default: all six with a part)." },
     },
   },
-  tabs: ["tracker"],
+  // the Material tab or the 🧱 on the Plan Tracker, as the 🧱's own actions (app/tracker/materialActions.ts)
+  sees: seesMaterial,
   cacheable: true,
   parse: (raw) => raw as unknown as Input,
   status: (i) => `Reading the material of ${i?.mos?.length === 1 ? i.mos[0] : `${i?.mos?.length ?? 0} MOs`}`,
@@ -64,10 +72,7 @@ export const getMoMaterialTool: ReadTool<Input> = {
         })),
         note: "Times are UTC ISO.",
       }),
-      links: [
-        { label: "Plan Tracker", href: trackerHref(0, undefined, MATERIAL_LINE) },
-        { label: "Material", href: "/material" },
-      ],
+      links: MATERIAL_LINKS,
     };
   },
 };
@@ -83,7 +88,7 @@ export const findMaterialCodesTool: ReadTool<{ query: string }> = {
   title: "Finding a material's code",
   description:
     "The material codes the 🧱 suggests when one not on the BOM is typed in — every code a BOM or a figure set has carried, with its name — matched by code or name (\"stainless 5\", \"T-SSS\"; every word must match). Use it to tell the person which code to type for a substitute, so the code is one already on a BOM read or an entry (a code typed in by hand may be mistyped). Up to 30, best match first.",
-  tabs: ["tracker"],
+  sees: seesMaterial,
   cacheable: true,
   schema: { type: "object", additionalProperties: false, required: ["query"], properties: { query: { type: "string", minLength: 1, maxLength: 60, description: "Words of the code or the name." } } },
   async run(i) {
@@ -94,7 +99,7 @@ export const findMaterialCodesTool: ReadTool<{ query: string }> = {
     const hits = all
       .filter((c) => { const hay = `${c.code} ${c.name}`.toLowerCase(); return words.every((w) => hay.includes(w)); })
       .sort((a, b) => Number(!a.code.toLowerCase().startsWith(q)) - Number(!b.code.toLowerCase().startsWith(q)) || a.code.localeCompare(b.code));
-    return { ok: true, text: JSON.stringify({ query: i.query, found: hits.length, codes: hits.slice(0, CODES_MAX) }) };
+    return { ok: true, text: JSON.stringify({ query: i.query, found: hits.length, codes: hits.slice(0, CODES_MAX) }), links: MATERIAL_LINKS };
   },
 };
 

@@ -3,7 +3,7 @@ import { cache } from "react";
 import { prisma } from "@/lib/db";
 import { flagOn, resolveFlags, type FlagKey } from "@/lib/domain/flags";
 
-// The feature flags as stored (ADR 0029): read once per request, whatever asks.
+// The feature flags as stored (ADR 0031): read once per request, whatever asks.
 
 /** Every stored flag, once per request. */
 const flagRows = cache(() => prisma.featureFlag.findMany({ select: { key: true, state: true, userIds: true } }));

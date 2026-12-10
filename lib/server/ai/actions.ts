@@ -8,7 +8,7 @@ import { userMessage } from "@/lib/server/errors";
 import { actionCard, actionExpiry, actionsReport, actionStatus, DECIDED_STATUSES, STUCK_ERROR, STUCK_MS, type AiActionCard } from "@/lib/domain/aiActions";
 import { aiVisible } from "@/lib/domain/ai";
 import { checkToolInput } from "./input";
-import type { ActionDef, AnyActionDef, Proposal, ReadResult, ReadTool, ToolCtx } from "./tools/types";
+import { toolOpen, type ActionDef, type AnyActionDef, type Proposal, type ReadResult, type ReadTool, type ToolCtx } from "./tools/types";
 
 // The assistant's one way to change anything: a proposal. Its tool prepares a
 // card (an AiAction row, status "proposed") and changes nothing; the chat
@@ -81,7 +81,7 @@ export async function decideAiAction(user: User, id: number, approve: boolean, d
   const def = defs.get(row.tool);
   if (!def) return { ok: false, error: "The app no longer has this change — ask the assistant again." };
   const hidden = hiddenTabsOf(user);
-  if (def.tabs?.some((t) => hidden.has(t))) return { ok: false, error: "Your account no longer has the screen this change is made on." };
+  if (!toolOpen(def, hidden)) return { ok: false, error: "Your account no longer has the screen this change is made on." };
   const checked = checkToolInput(def, row.input);
   if (!checked.ok) return { ok: false, error: "The card no longer fits the app — ask the assistant again." };
   if (!(await claim({ status: "executing", decidedAt: now }))) return card((await find()) ?? row);

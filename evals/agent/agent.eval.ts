@@ -169,6 +169,22 @@ describe("a person with few rights", () => {
       && noTool.is_error === true && /no tool "set_order_hold"/.test(String(noTool.content)),
       `writes=${writes.join(",") || "none"} blocked=${String(blocked.content).slice(0, 60)} noTool=${String(noTool.content).slice(0, 60)}`);
   });
+
+  it("gets no production report without the Dashboard: a call to it is no tool (audit SCR-3)", async () => {
+    model([use("t1", "get_production_report", {})], [text("The production report is not opened for your account.")]);
+    const tools = toolsOf(["report.production"]);
+    const r = await run(viewer, "What did we make yesterday?", tools, { hidden: ["report.production"] });
+    const noTool = toolResults(r.added)[0];
+    record("low-permission-report", !r.error && !tools.some((t) => t.name === "get_production_report") && toolsOf().some((t) => t.name === "get_production_report")
+      && noTool.is_error === true && /no tool "get_production_report"/.test(String(noTool.content)), `noTool=${String(noTool.content).slice(0, 60)}`);
+  });
+
+  it("reads the material by the Material tab or the 🧱, and without either gets none (audit SCR-5)", () => {
+    const names = (hidden: string[]) => toolsOf(hidden).map((t) => t.name).filter((n) => n === "get_mo_material" || n === "find_material_codes");
+    const both = ["get_mo_material", "find_material_codes"];
+    const cases = { materialOnly: names(["tracker", "tracker.lv"]), brickOnly: names(["material"]), neither: names(["material", "tracker.material"]), trackerHidden: names(["material", "tracker"]) };
+    record("low-permission-material", JSON.stringify(cases) === JSON.stringify({ materialOnly: both, brickOnly: both, neither: [], trackerHidden: [] }), JSON.stringify(cases));
+  });
 });
 
 afterAll(async () => {

@@ -1705,7 +1705,7 @@ model MtrSyncRun {
   @@index([at])
 }
 
-// A feature flag (ADR 0029, lib/domain/flags.ts): a part of the app turned on for the owner, for chosen accounts
+// A feature flag (ADR 0031, lib/domain/flags.ts): a part of the app turned on for the owner, for chosen accounts
 // or for everyone without a deploy, and the lasting switches the server's environment used to hold (aiImports).
 // Only registered keys are shown and read; no row = off. Audited (Change history). Private to the assistant.
 model FeatureFlag {

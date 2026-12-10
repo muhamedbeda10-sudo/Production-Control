@@ -1,4 +1,4 @@
--- Feature flags (ADR 0029, #290, Standard 13): a part of the app turned on for the owner, for chosen accounts or for
+-- Feature flags (ADR 0031, #290, Standard 13): a part of the app turned on for the owner, for chosen accounts or for
 -- everyone without a deploy (lib/domain/flags.ts registers each key with its issue and, for a rollout, its end day).
 
 -- CreateTable

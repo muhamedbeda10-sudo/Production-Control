@@ -444,7 +444,7 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="block text-sm">
                 <span className="field-label">Name</span>
-                <input name="name" required className={inputCls} placeholder="e.g. Ahmed — Welding" />
+                <input type="text" name="name" required className={inputCls} placeholder="e.g. Ahmed — Welding" />
               </label>
               <label className="block text-sm">
                 <span className="field-label">Email (Gmail)</span>

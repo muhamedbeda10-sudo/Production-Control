@@ -23,13 +23,14 @@ import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
-import { LV_DELIVERED, LV_PRESS, LV_STAGES, LV_FAMILIES, LV_FAMILY_LABEL, LV_STAGE_LABEL, LV_STAGE_SHORT, lvComplete, lvStageOf, type LvStep } from "@/lib/domain/lv";
+import { LV_DELIVERED, LV_PRESS, LV_STAGES, LV_STAGE_LABEL, LV_STAGE_SHORT, lvComplete, lvStageOf, type LvStep } from "@/lib/domain/lv";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
-import { MB_KIND_LABEL, MB_KIND_TAG, mbPartName, type MbPartState } from "@/lib/domain/meterBox";
+import { MB_KIND_TAG, madeOfLabel, mbPartName, type MbPartState } from "@/lib/domain/meterBox";
 import { filterLvTracker, lvDoneAt, lvStageStats, lvStagesOf, lvWeldStats, showsCloseoutColumns } from "@/lib/domain/trackerSummary";
 import { lvBottleneck } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
+import type { BoxLine } from "@/lib/domain/lines";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { NO_WEEK, comparePlanWeek, planWeekOptions } from "@/lib/domain/planWeek";
 
@@ -100,12 +101,14 @@ const ALWAYS_COLS: ColKey[] = ["required", "pct", "status"];
 
 type MenuTarget = { kind: "mo"; row: LvTrackerRow } | { kind: "group"; bom: string; members: LvTrackerRow[] };
 
-export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head, seeCloseout = true, prepMarks = {}, canPrep = false, barTools = null }: {
+export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {}, head, seeCloseout = true, prepMarks = {}, canPrep = false, barTools = null }: {
+  /** The box line on screen: the LV panels' plan or the meter boxes' (ADR 0026); `rows` are that line's alone. */
+  line: BoxLine;
   /** The filter bar's tools: Read papers, for whom it is open (app/tracker/page.tsx). */
   barTools?: React.ReactNode;
   /** Each BOM's drawing & nesting mark, by its key (lib/domain/bomPrep.ts) — a BOM with none is left out. */
   prepMarks?: Record<string, BomPrepMark>;
-  /** lv.prep: may mark a BOM's drawing & nesting. */
+  /** lv.prep / mb.prep: may mark a BOM's drawing & nesting. */
   canPrep?: boolean;
   /** The Closed column, switched off per account on Users & Permissions
    *  (lib/domain/tabs.ts — TRACKER_PARTS). */
@@ -124,7 +127,6 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
   const rowMenu = useContextMenu<MenuTarget>();
   const [q, setQ] = useSavedFilter("lvtracker.q");
   const [product, setProduct] = useSavedFilter("lvtracker.product");
-  const [family, setFamily] = useSavedFilter("lvtracker.family");
   const [status, setStatus] = useSavedFilter("lvtracker.status");
   const closedLoading = useClosedRows(status, hasClosed);
   const [month, setMonth] = useSavedFilter("lvtracker.month");
@@ -177,11 +179,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
   })();
   const tableCols = 1 + COL_KEYS.filter(show).length + stages.length + (stages.includes("Punching") ? 1 : 0) + (showWeld ? 1 : 0) + (showCloseout ? 1 : 0); // + Press, Weld, Close-out
 
-  // the products of the picked plan only — a meter box type is no panel's
-  const products = useMemo(
-    () => [...new Set(rows.filter((r) => !family || r.family === (family === "PNL" ? "" : family)).map((r) => r.product ?? ""))].filter(Boolean).sort(),
-    [rows, family]
-  );
+  const products = useMemo(() => [...new Set(rows.map((r) => r.product ?? ""))].filter(Boolean).sort(), [rows]);
   // "September 2026" → a sortable key, newest month first in the picker
   const monthKey = (label: string) => {
     const m = /^([A-Za-z]+)\s+(\d{4})$/.exec(label);
@@ -203,20 +201,17 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
   }, [rows, week]);
   const weekLabel = weeks.find((o) => o.value === week)?.label ?? week;
 
-  // the line's plans present — the panels' and the meter boxes'
-  const families = useMemo(() => LV_FAMILIES.filter((f) => rows.some((r) => r.family === f)), [rows]);
-
   const beforePrep = useMemo(
     () => {
-      const base = filterLvTracker(rows, { q, month, family, product, status, week });
+      const base = filterLvTracker(rows, { q, month, product, status, week });
       return hideDone ? base.filter((r) => !lvDoneAt(r.state, picked)) : base;
     },
-    [rows, q, month, family, product, status, week, hideDone, picked]
+    [rows, q, month, product, status, week, hideDone, picked]
   );
   // the drawing & nesting filter: the orders whose BOM is at the picked mark
   const [prepSaved, setPrepFilter] = useSavedFilter("lvtracker.prep");
   // a link that names filters (the Dashboard's) opens the sheet on exactly those
-  useFiltersFromAddress({ q: setQ, month: setMonth, status: setStatus, family: setFamily, product: setProduct, week: setWeek, stage: setStagePick, hideDone: setHideDone, prep: setPrepFilter });
+  useFiltersFromAddress({ q: setQ, month: setMonth, status: setStatus, product: setProduct, week: setWeek, stage: setStagePick, hideDone: setHideDone, prep: setPrepFilter });
   const prepFilter: BomPrepFilter = isBomPrepFilter(prepSaved) ? prepSaved : "";
   const prepCounts = useMemo(() => {
     const n: Record<BomPrepState, number> = { none: 0, drawing: 0, nesting: 0 };
@@ -229,14 +224,13 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
   );
   // the BOM whose drawing & nesting popup is open (from a row's menu)
   const [prepOf, setPrepOf] = useState<string | null>(null);
-  const prepTag = (bom: string) => <BomPrepTag line="LV" bom={bom} mark={prepMarks[bomPrepKey(bom)]} canMark={canPrep} />;
+  const prepTag = (bom: string) => <BomPrepTag line={line} bom={bom} mark={prepMarks[bomPrepKey(bom)]} canMark={canPrep} />;
 
-  const resetFilters = () => { setQ(""); setProduct(""); setFamily(""); setStatus(""); setMonth(""); setWeek(""); setStagePick(""); setCloseoutPick(""); setHideDone(""); setPrepFilter(""); };
+  const resetFilters = () => { setQ(""); setProduct(""); setStatus(""); setMonth(""); setWeek(""); setStagePick(""); setCloseoutPick(""); setHideDone(""); setPrepFilter(""); };
   const activeFilters: TrackerFilter[] = [];
   if (q) activeFilters.push({ key: "q", label: "Search", value: q, onClear: () => setQ("") });
   if (month) activeFilters.push({ key: "month", label: "Plan month", value: month, onClear: () => setMonth("") });
   if (week) activeFilters.push({ key: "week", label: "Week", value: weekLabel, onClear: () => setWeek("") });
-  if (family) activeFilters.push({ key: "family", label: "Plan", value: family === "MB" ? "Meter boxes" : "LV panels", onClear: () => setFamily("") });
   if (product) activeFilters.push({ key: "product", label: "Product", value: product, onClear: () => setProduct("") });
   if (status && status !== "open") activeFilters.push({ key: "status", label: "Status", value: status === "hold" ? "On hold" : status === "closed" ? "Closed" : "All", onClear: () => setStatus("") });
   for (const st of picked) activeFilters.push({ key: st, label: "Dept", value: LV_STAGE_LABEL[st], onClear: () => toggleStage(st) });
@@ -315,13 +309,13 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
     if (t.kind === "group") {
       const e: MenuEntry[] = [{ heading: `${t.bom} — ${t.members.length} MOs` }];
       e.push({ key: "prep", icon: PencilRuler, label: "Drawing & nesting…", hint: `${BOM_PREP_WORDS[prepStateOf(prepMarks, t.bom)]} — mark it, or read its history`, onSelect: () => setPrepOf(t.bom) });
-      e.push({ key: "trace", icon: Search, label: "Open trace for this code", href: traceHref({ bom: t.bom, line: "LV" }) });
+      e.push({ key: "trace", icon: Search, label: "Open trace for this code", href: traceHref({ bom: t.bom, line }) });
       return e;
     }
     const r = t.row;
     const e: MenuEntry[] = [{ heading: r.mo }];
     e.push({ key: "prep", icon: PencilRuler, label: "Drawing & nesting…", hint: `BOM ${r.bom}: ${BOM_PREP_WORDS[prepStateOf(prepMarks, r.bom)]} — mark it, or read its history`, onSelect: () => setPrepOf(r.bom) });
-    e.push({ key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo: r.mo, line: "LV" }) });
+    e.push({ key: "trace", icon: Search, label: "Open trace", href: traceHref({ mo: r.mo, line }) });
     e.push({ key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(r.mo) });
     return e;
   }
@@ -351,7 +345,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
             // the name starts with what the pill shows (WCAG 2.5.3)
             aria-label={`${r.mbKind ? `${MB_KIND_TAG[r.mbKind]} ` : ""}×${r.parts.length}: ${partsOpen ? "hide" : "show"} the parts of ${r.mo}`}
             className="pill pill-muted cursor-pointer"
-            title={`${r.mbKind ? MB_KIND_LABEL[r.mbKind] : "Made part by part"} — made part by part. ${partsOpen ? "Hide" : "Show"} its ${r.parts.length} parts`}
+            title={`${madeOfLabel(r.mbKind, r.family) ?? "Made part by part"} — made part by part. ${partsOpen ? "Hide" : "Show"} its ${r.parts.length} parts`}
           >
             <ChevronRight size={10} className={`shrink-0 transition-transform duration-150 ${partsOpen ? "rotate-90" : ""}`} aria-hidden />
             {r.mbKind ? MB_KIND_TAG[r.mbKind] : ""} ×{r.parts.length}
@@ -362,8 +356,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
         {held && <HoldMark hold={r.hold} />}
       </>
     );
-    const moLink = <Link href={traceHref({ mo: r.mo, line: "LV" })} className="text-brand-ink hover:underline whitespace-nowrap">{r.mo}</Link>;
-    const bomLink = <Link href={traceHref({ bom: r.bom, line: "LV" })} className="text-brand-ink hover:underline whitespace-nowrap">{r.bom}</Link>;
+    const moLink = <Link href={traceHref({ mo: r.mo, line })} className="text-brand-ink hover:underline whitespace-nowrap">{r.mo}</Link>;
+    const bomLink = <Link href={traceHref({ bom: r.bom, line })} className="text-brand-ink hover:underline whitespace-nowrap">{r.bom}</Link>;
     return (
       <tr
         key={r.mo}
@@ -444,7 +438,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
       <span className={`flex items-center gap-1 text-xs font-semibold ${inGroup ? "pl-8" : "pl-5"}`}>
         <CornerDownRight size={12} className="text-muted shrink-0" aria-hidden />
         <span className="truncate" title={`${r.mo} · ${name}`}>{name}</span>
-        <PartPerBoxTag part={p.part} kind={r.mbKind} />
+        <PartPerBoxTag part={p.part} />
       </span>
     );
     const done = lvComplete(p.state);
@@ -540,9 +534,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
             : "Hide finished — leave out the orders painted in full. Pick a stage to hide what it has finished"}
         />
         {/* the filters used now and then, and the table's export, behind one chip (Beda 09-12: one clean bar) */}
-        <MoreFilters withExport active={(week ? 1 : 0) + (family ? 1 : 0) + (prepFilter ? 1 : 0)}>
+        <MoreFilters withExport active={(week ? 1 : 0) + (prepFilter ? 1 : 0)}>
           {weeks.length > 0 && <SelectFilter label="Week" value={week} onChange={setWeek} options={weeks} />}
-          {families.length > 1 && <SelectFilter label="Plan" value={family} onChange={(v) => { setFamily(v); setProduct(""); }} options={families.map((f) => ({ value: f || "PNL", label: LV_FAMILY_LABEL[f] }))} />}
           <FilterSelect label="Drawing" value={prepFilter} onChange={(v) => setPrepFilter(v)} title="The orders whose BOM's drawing & nesting is at this mark" options={prepFilterOptions(prepCounts)} />
         </MoreFilters>
         <FilterSelect label="Status" value={status || "open"} emptyValue="open" onChange={(v) => setStatus(v === "open" ? "" : v)} options={[{ value: "open", label: "Open" }, { value: "hold", label: `On hold (${rows.filter((r) => r.hold.onHold).length})` }, { value: "closed", label: `Closed (${closedTotal})` }, { value: "all", label: "All" }]} />
@@ -627,7 +620,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
                 </>
               );
               const caret = <ChevronRight size={12} className={`shrink-0 transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden />;
-              const bomLink = <Link href={traceHref({ bom: bom, line: "LV" })} onClick={(e) => e.stopPropagation()} className="text-brand-ink hover:underline whitespace-nowrap">{bom}</Link>;
+              const bomLink = <Link href={traceHref({ bom: bom, line })} onClick={(e) => e.stopPropagation()} className="text-brand-ink hover:underline whitespace-nowrap">{bom}</Link>;
               return (
                 <Fragment key={`g|${gKey}`}>
                   <tr
@@ -690,7 +683,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
       </TableFrame>
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} target={rowMenu.menu.target} onClose={rowMenu.close} />}
       {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
-      {prepOf && <BomPrepModal line="LV" bom={prepOf} onClose={() => setPrepOf(null)} />}
+      {prepOf && <BomPrepModal line={line} bom={prepOf} onClose={() => setPrepOf(null)} />}
     </div>
   );
 }

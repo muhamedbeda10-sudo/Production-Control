@@ -1,8 +1,8 @@
-import { lineParam, type ProductLine } from "./lines";
+import { isBoxLine, lineParam, type ProductLine } from "./lines";
 import { canSeePath, tabForPath } from "./tabs";
 
 const LABELS: Record<string, string> = {
-  q: "Search", month: "Plan month", product: "Product", family: "Plan family",
+  q: "Search", month: "Plan month", product: "Product",
   status: "Status", progress: "Progress", urgent: "Urgency", deptStage: "Departments",
   view: "View", from: "From date", to: "To date", bom: "BOM", machine: "Machine",
   dept: "Department", plan: "Plan", date: "Date",
@@ -54,14 +54,14 @@ export function captureAiPage(path: string, line: ProductLine, search: string, r
     if (value) filters[key] = value;
   }
   if (path === "/tracker" && params.get("view") !== "weekly") {
-    const prefix = line === "LV" ? "lvtracker" : "tracker";
-    for (const key of ["q", "month", "product", "family", "status", "progress", "urgent", "deptStage", "week"]) {
+    const prefix = isBoxLine(line) ? "lvtracker" : "tracker";
+    for (const key of ["q", "month", "product", "status", "progress", "urgent", "deptStage", "week"]) {
       try {
         const value = read(`flt:${line}:${prefix}.${key}`);
         if (value) filters[key] = value;
       } catch { /* storage is optional */ }
     }
-    if (line === "LV" && !filters.status) filters.status = "open";
+    if (isBoxLine(line) && !filters.status) filters.status = "open";
   }
   return aiPageContext({ path, filters });
 }

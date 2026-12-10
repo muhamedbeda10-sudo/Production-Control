@@ -7,7 +7,7 @@ import { FlagsAdmin, type FlagAdminRow } from "@/components/FlagsAdmin";
 export const metadata = { title: "Feature flags — ATC" };
 export const dynamic = "force-dynamic";
 
-// Admin → Feature flags (ADR 0029): the owner's alone, like Users & Permissions. The registered flags only
+// Admin → Feature flags (ADR 0031): the owner's alone, like Users & Permissions. The registered flags only
 // (lib/domain/flags.ts); a stored row with no registration is not shown (tests/flags.test.ts fails on one).
 export default async function FlagsPage() {
   const me = await getCurrentUser();

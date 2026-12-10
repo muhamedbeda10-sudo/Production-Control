@@ -164,7 +164,7 @@ export function ContextMenu({ x, y, entries: own, target, onClose }: { x: number
       {asking?.prompt ? (
         <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="p-1.5 space-y-2">
           <div className="text-xs font-bold flex items-center gap-1.5">{asking.icon && <asking.icon size={14} aria-hidden />}{asking.label}</div>
-          <input
+          <input type="text"
             autoFocus
             aria-label={asking.label}
             value={text}

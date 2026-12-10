@@ -11,7 +11,7 @@ import { FilterSelect } from "@/components/FilterControls";
 import { Badge } from "@/components/Badge";
 import { LiftedBar } from "@/components/LiftedBar";
 
-// Admin → Feature flags (ADR 0029): each registered flag in a card — what it does, who it is on for (off, the owner,
+// Admin → Feature flags (ADR 0031): each registered flag in a card — what it does, who it is on for (off, the owner,
 // chosen accounts, everyone), a note, and who changed it last. Saved one flag at a time; Change history keeps each.
 
 export interface FlagAdminRow {

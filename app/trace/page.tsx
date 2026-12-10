@@ -9,7 +9,7 @@ import { getTrace } from "@/lib/server/trace";
 import { getActiveLine, withLine } from "@/lib/server/line";
 import { prisma } from "@/lib/db";
 import { engineOrders } from "@/lib/server/tracking";
-import { lineParam, type ProductLine } from "@/lib/domain/lines";
+import { LINE_UNIT, LINE_WORD, PRODUCT_LINES, isBoxLine, lineParam, type ProductLine } from "@/lib/domain/lines";
 import { getLvTrace } from "@/lib/server/lvTrace";
 import { LvTraceView } from "@/components/LvTraceView";
 import { PageHeader } from "@/components/ui";
@@ -70,21 +70,22 @@ export default async function TracePage({
 
   // a panel's trace is its own shape: orders on the chain and the rows that
   // moved them, not six components in a pipeline
-  if (line === "LV") {
-    const lt = await withLine("LV", () => getLvTrace({ mo, bom }));
+  if (isBoxLine(line)) {
+    const lt = await withLine(line, () => getLvTrace({ mo, bom }, line));
+    const what = LINE_UNIT[line];
     if (!lt.exists) {
       return (
         <div className="space-y-6">
-          <PageHeader title={`Trace — ${lt.key}`} sub="No LV panel order or log row carries this code.">
-            <Link href={trackerHref(0, undefined, "LV")} className="text-brand-ink text-sm font-semibold">→ Back to tracker</Link>
+          <PageHeader title={`Trace — ${lt.key}`} sub={`No ${what} order or log row carries this code.`}>
+            <Link href={trackerHref(0, undefined, line)} className="text-brand-ink text-sm font-semibold">→ Back to tracker</Link>
           </PageHeader>
           <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
             <SearchX size={36} className="text-muted" aria-hidden />
             <p className="text-sm text-muted">
-              Nothing found for <b>{lt.key}</b> on the panels — try another code or order, or{" "}
-              <Link href={traceHref({ [lt.scope]: lt.key, line: "TR" })} className="text-brand-ink font-semibold hover:underline">look for it on the transformers</Link>.
+              Nothing found for <b>{lt.key}</b> on the {LINE_WORD[line]} — try another code or order, or look for it on{" "}
+              <OtherLines scope={lt.scope} name={lt.key} line={line} />.
             </p>
-            <TraceSearch initial={lt.key} initialMode={lt.scope} line="LV" />
+            <TraceSearch initial={lt.key} initialMode={lt.scope} line={line} />
           </div>
         </div>
       );
@@ -105,8 +106,8 @@ export default async function TracePage({
         <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
           <SearchX size={36} className="text-muted" aria-hidden />
           <p className="text-sm text-muted">
-            Nothing found for <b>{t.key}</b> — try another code or order, or{" "}
-            <Link href={traceHref({ [t.scope]: t.key, line: "LV" })} className="text-brand-ink font-semibold hover:underline">look for it on the panels</Link>.
+            Nothing found for <b>{t.key}</b> — try another code or order, or look for it on{" "}
+            <OtherLines scope={t.scope} name={t.key} line="TR" />.
           </p>
           <TraceSearch initial={t.key} initialMode={t.scope} line="TR" />
         </div>
@@ -115,4 +116,19 @@ export default async function TracePage({
   }
 
   return <TraceView t={t} planNo={planNo} view={view} closeout={seesCloseout} material={await materialOf(t.members, t.bom, t.scope, t.key)} />;
+}
+
+/** "the panels or the meter boxes": links to the same search on the other two lines. */
+function OtherLines({ scope, name, line }: { scope: "mo" | "bom"; name: string; line: ProductLine }) {
+  const others = PRODUCT_LINES.filter((l) => l !== line);
+  return (
+    <>
+      {others.map((l, i) => (
+        <span key={l}>
+          {i > 0 && " or "}
+          <Link href={traceHref({ [scope]: name, line: l })} className="text-brand-ink font-semibold hover:underline">the {LINE_WORD[l]}</Link>
+        </span>
+      ))}
+    </>
+  );
 }

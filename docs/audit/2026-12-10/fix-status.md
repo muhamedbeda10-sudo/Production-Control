@@ -19,7 +19,7 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 | SEC-8 | Low | Sessions minimal; no second factor | Partly | Sessions end after 14 days idle or 30 days at most, a new sign-in ends the old session, and "Sign out everywhere" exists. **Left: TOTP for the owner and admins** (larger work). |
 | SEC-9 | Low | No script-blocking CSP | Partly | `object-src 'none'; base-uri 'self'; form-action 'self'` are set (`next.config.ts`), and planner SVG/XML files are sandboxed. **Left: `script-src`**, which needs a nonce on every page. |
 | SEC-10 | Low | Duplicate-file guard trusts client hash | Fixed | The server hashes the file and seals it for the person (`fileSeal` / `sealedFileRef`, `lib/server/importFiles.ts`, `app/report/intakeActions.ts`). |
-| SEC-11 | Low | Material reads ignore hidden screens | Fixed | `app/tracker/materialActions.ts` checks `canSeePath(/material)` or the tracker's 🧱. |
+| SEC-11 | Low | Material reads ignore hidden screens | Fixed | One check, `seesMaterial` (`lib/domain/tabs.ts`): the Material tab, or the 🧱 on a transformers' Plan Tracker the person sees; the 🧱's reads and writes and the assistant's material tools use it (#270). |
 | SEC-12 | Low | Export turns link-prefixed text into formula | Fixed | `lib/tracking/excelReport.ts`: only text that matches `LINK_RE` exactly becomes a formula. Any other text stays text. |
 
 ## B. Logic (`B-logic.md`)
