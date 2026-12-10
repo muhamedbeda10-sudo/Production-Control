@@ -11,6 +11,7 @@ import { at3, bomKey, isNK, moNo, numsOf, pinSum, setsOf, slotOf, txFinish } fro
 import { DET_GID, PCS_GID, SRC_GID, blockEnd, linkAt } from "./report/links";
 import { bandPQ, bandRows, byName, ek, fgBomS, keyMark, keysOf, lineGrp, onLine, pcsCell, pctTxt, stack } from "./report/format";
 import type { BendFloor, Bucket, BucketState, OrderStage, DoneField, Effect, LogExtra, Order, PartsMap, Placed, TrackInputs, LogRow, Sums, CutKey, Cuts, SomeCuts, Trio, Rows, Route, MtrReview, SetField, PlanOut, CalcNum, PcsGot, PlanLinks, MonthScope, LineFigures, DashBlock, DashRaw, PiecesView, DashMonth, Dash, DayRaw, McRow, WeekMO, WeekMissing, CutBent, PartsProgress } from "./types";
+import { checkRow, selfChecks } from "./checks";
 import { detailLinks } from "./report/detailLinks";
 import { detailsReport } from "./report/details";
 import { attReport } from "./report/att";
@@ -1339,68 +1340,6 @@ function computeAll(inp: TrackInputs) {
     for (let r = 3; r < P.lastData; r++) { const o = byR[r]; dk.push(o && o.plannedQty > 0 ? [o.done, o.remaining] : ['', '']); }
     const t = planOut[tab].tot; if (t && t.length > 2) { t[1] = 0; t[2] = 0; dk.forEach(function (d) { const a = d[0], b = d[1]; if (isNum(a)) t[1] += a; if (isNum(b)) t[2] += b; }); }
   });
-  // ---------- consistency check (Beda 07-12 12:17): the same number is the same wherever it shows ----------
-  // rows [check, 'OK' | 'FAIL', what was compared (+ what is off)]; Code.gs shows them on the hidden 'Rules' tab and
-  // warns on a FAIL. Each check compares two places that are computed apart, or a rule the numbers must keep.
-  function selfCheck(dlOut: { n: number }) {
-    const out: Grid = [], live = orders.filter(function (o) { return o.plannedQty > 0; });
-    function chk(name: string, bad: string[], what: string) { out.push(checkRow(name, bad, what)); }
-    function mo(o: Order) { return o.mo || String(o.key); }
-    chk('Tie-out per MO', live.filter(function (o) { return N(o.doneAtDayStart) + N(o.finishedDayShift) + N(o.finishedNightShift) + N(o.suppliedNoRecord) !== N(o.done); }).map(mo),
-      'Done at start + Finished by record + Supplied, no painting record = Done (' + live.length + ' MOs)');
-    chk('Done inside the plan', live.filter(function (o) { return !(0 <= N(o.doneAtOpening) && N(o.doneAtOpening) <= N(o.doneAtDayStart) && N(o.doneAtDayStart) <= N(o.done) && N(o.done) <= o.plannedQty); }).map(mo),
-      '0 <= opening <= Done at start <= Done <= Planned');
-    chk('Remaining per MO', live.filter(function (o) { return N(o.remaining) !== Math.max(0, o.plannedQty - N(o.done)); }).map(mo), 'Remaining = Planned - Done');
-    const scopes = ([['all MOs', raw.lines]] as [string, LineFigures[]][]).concat(Object.keys(raw.byMon).map(function (lb): [string, LineFigures[]] { return [lb, raw.byMon[lb].lines]; })), offT: string[] = [], offR: string[] = [];
-    scopes.forEach(function (sc) { sc[1].forEach(function (L, i) {
-      if (L.st + L.mkD + L.mkN + L.supA !== L.dn) offT.push(LN3[i][0] + ' ' + sc[0] + ': ' + L.st + ' + ' + (L.mkD + L.mkN) + ' + ' + L.supA + ' <> ' + L.dn);
-      if (L.left !== L.req - L.dn) offR.push(LN3[i][0] + ' ' + sc[0]);
-    }); });
-    chk('Tie-out per line', offT, 'the same three terms on the Dashboard lines, all MOs and each plan month (' + scopes.length + ' scopes)');
-    chk('Tiles: Planned - Done = Remaining', offR, 'per line, all MOs and each plan month');
-    const offP: string[] = [];
-    ([['TX', 0], ['LV', 1], ['MB', 2]] as [Line, number][]).forEach(function (x) {
-      const po = planOut[x[0]], t = [0, 0]; if (!po || !po.sum) return;
-      po.sum.forEach(function (r) { t[0] += N(r[0]); t[1] += N(r[1]); });
-      const L = raw.lines[x[1]];
-      if (t[0] !== L.req || t[1] !== L.dn) offP.push(x[0] + ' Plan ' + t[0] + ' / ' + t[1] + ' <> tile ' + L.req + ' / ' + L.dn);
-    });
-    chk('Plan tabs = Dashboard tiles', offP, 'Planned and Done summed down each plan tab = the line on the Dashboard (all MOs)');
-    let nDel = 0; raw.lines.forEach(function (L) { nDel += L.del; });
-    chk('Delayed MOs tab = tiles', dlOut.n === nDel ? [] : ['tab ' + dlOut.n + ' <> tiles ' + nDel], 'the MOs listed on Delayed MOs = the Delayed count of the three lines');
-    const offS: string[] = [];
-    Object.keys(rollGrp).forEach(function (k) { let later: OrderStage | null = null; rollGrp[k].forEach(function (c) { // last stage first
-      if (later && c.pcsDayEnd < Math.min(later.pcsDayEnd, c.qty)) offS.push(str(c.moKey) + ' ' + str(c.part) + ' ' + str(c.stage));
-      later = c;
-    }); });
-    chk('Stage order', offS, 'an earlier stage of a component never shows less than a later one');
-    const offB: string[] = [], dayBal: Sums = {}; // TX: bending = cutting (D148): the day's units, its pieces, and the plan cells
-    const txParts2: Record<string, 1> = {}; calc.forEach(function (c) { if (c.order.tab === 'TX' && (eq(c.stage, 'Cutting') || eq(c.stage, 'Bending'))) txParts2[str(c.part)] = 1; });
-    Object.keys(txParts2).forEach(function (p) {
-      ['Day', 'Night'].forEach(function (sh) { if (lineShift('TX', 'Bending', p, sh) !== lineShift('TX', 'Cutting', p, sh)) offB.push(p + ' ' + lc(sh) + ' units'); });
-    });
-    partsProgress().forEach(function (x) {
-      const cut = eq(x.stage, 'Cutting'); if (x.line !== 'TX' || !(cut || eq(x.stage, 'Bending'))) return;
-      const k = str(x.ref) + ' ' + str(x.part); dayBal[k] = (dayBal[k] || 0) + (cut ? 1 : -1) * (x.units * 1e6 + x.leftPcs);
-    });
-    Object.keys(dayBal).forEach(function (k) { if (dayBal[k]) offB.push(k + ' pieces of the day'); });
-    txTwins(function (b, c) { if ((['opening', 'pcsDayEnd', 'pcsToDate', 'todayDayShift', 'todayNightShift', 'todayPieces'] satisfies CalcNum[]).some(function (f) { return b[f] !== c[f]; })) offB.push(str(c.moKey) + ' ' + str(c.part) + ' MO cells'); });
-    chk('TX bending = cutting', offB, 'transformers: units and pieces of the report day at Bending = at Cutting, per component; per MO + component the opening, the day and the pieces done at Bending = at Cutting');
-    const byMO: Record<string, number[]> = {}, offH: string[] = []; // the component table against the MO cells it must add up (as on MO Items, up to the report day)
-    orders.forEach(function (o) { (calcByKey[lc(o.key)] || []).forEach(function (c) {
-      const k = ek(o.lineLabel) + '|' + ek(c.stage) + '|' + ek(c.part), t = (byMO[k] = byMO[k] || [0, 0]); t[0] += N(c.pcsDayEnd); t[1] += N(c.qty);
-    }); });
-    heatLog.forEach(function (h) {
-      const t = byMO[ek(h[1]) + '|' + ek(h[2]) + '|' + ek(h[3])] || [0, 0], e = t[1] === 0 ? '—' : Math.min(1, t[0] / t[1]);
-      if (e !== h[4] && !(isNum(e) && isNum(h[4]) && Math.abs(e - h[4]) < 1e-9)) offH.push(h[0] + ' ' + h[2] + ': table ' + h[4] + ' <> MO cells ' + e);
-    });
-    chk('Component progress = MO cells', offH, 'each cell of the Dashboard component table = pieces done up to the report day / required, summed over the MOs (' + heatLog.length + ' cells)');
-    const gSup = gapsOut.raw.sup, gOpen = gapsOut.raw.supOpen, gOp = gapsOut.raw.opUnits, gOp0 = gapsOut.raw.opUnits0; // gapsOut.off: a day before tracking has no gap list
-    chk('Paper gaps = Dashboard', gapsOut.off || (gSup === raw.lines[0].supA && gOpen <= raw.lines[0].dn && gOp <= gOp0) ? [] : ['tab ' + gSup + ' / open ' + gOpen + ' <> line ' + raw.lines[0].supA + ' / done ' + raw.lines[0].dn + ' · opening not confirmed ' + gOp + ' > ' + gOp0],
-      'TX units supplied with no painting record listed on Paper gaps = the Dashboard line; still open and opening not confirmed stay inside Done and the opening');
-    chk('Log rows checked', log.map(function (r, i) { return isNum(r.date) && isNum(r.qty) && blank(logIJ[i][0]) ? 'Log row ' + (i + 2) : ''; }).filter(String), 'every dated Log row with a qty has its Check text');
-    return out;
-  }
   // ---------- Pieces (Beda 08-12 09:39, D153): the MOs with pieces made that do not make a whole unit yet ----------
   // Per MO + component + stage recorded by Parts #: each part of the component (Parts Map of the model), pieces per unit,
   // pieces the MO needs (MO qty x pieces per unit), done to the end of the report day and left. Done = the MO's units
@@ -1517,6 +1456,7 @@ function computeAll(inp: TrackInputs) {
   }
   const piecesOut = piecesTab();
   const gapsOut = gapsTab();
+  const { selfCheck } = selfChecks({ LN3, get calc() { return calc; }, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins });
   const dlOut = delayedTab();
   return {
     gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,
@@ -1651,7 +1591,6 @@ function chainCheck(raws: DayRaw[]) {
   return [checkRow('Day chain', bad, 'Done at start of a day = Done at the end of the day before (' + n + ' line-days)')];
 }
 // One row of the consistency check: [check, 'OK' | 'FAIL', what is compared + what is off]. The Rules tab splits the text at '   ·   '.
-function checkRow(name: string, bad: string[], what: string): Cell[] { return [name, bad.length ? 'FAIL' : 'OK', what + (bad.length ? '   ·   ' + bad.length + ' off: ' + bad.slice(0, 5).join(', ') : '')]; }
 // the plan months of a day's dashboard numbers ('Nov-2026', 'Dec-2026'), newest first: the Dashboard month picker lists them
 function planMonths(raw: Pick<DashRaw, 'byMon'> | null | undefined) { return monthsSort(Object.keys(raw && raw.byMon || {})); }
 
