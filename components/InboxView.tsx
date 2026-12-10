@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { ArrowLeft, BellOff, BellRing, CheckCheck, ChevronRight, Inbox, Trash2 } from "lucide-react";
 import { AiMarkdown } from "@/components/AiMarkdown";
 import { AiPrintButton } from "@/components/AiPrint";
-import { EmptyState } from "@/components/primitives";
+import { Button, EmptyState } from "@/components/primitives";
+import { useConfirm } from "@/components/dialogs";
 import { tellInboxChanged } from "@/components/InboxBell";
 import { INBOX_KIND_LOOK } from "@/components/inboxLook";
 import { deleteInboxItems, markInboxRead } from "@/app/inbox/actions";
@@ -159,7 +160,7 @@ function ItemReader({ item, onDelete }: {
         <AiMarkdown text={item.body} className="ai-answer !text-[14px]" />
         <div className="flex justify-end gap-1 mt-3">
           <AiPrintButton title={item.title} text={item.body} />
-          <button type="button" className="btn btn-sm btn-ghost text-bad-fg" onClick={onDelete}><Trash2 size={14} aria-hidden /> Remove</button>
+          <Button variant="danger" size="sm" icon={Trash2} onClick={onDelete}>Remove</Button>
         </div>
       </div>
     </article>
@@ -187,6 +188,7 @@ export function InboxView({
   const [openItem, setOpenItem] = useState<number | null>(openId);
   const [filter, setFilter] = useState<Filter>("all");
   const [err, setErr] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
   const unread = useMemo(() => items.filter((i) => !i.readAt).length, [items]);
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: items.length, unread };
@@ -222,8 +224,8 @@ export function InboxView({
     scrollTo(was);
   };
 
-  const remove = (it: InboxItemView) => {
-    if (!confirm(`Remove "${it.title}" from your inbox?`)) return;
+  const remove = async (it: InboxItemView) => {
+    if (!(await confirm({ title: "Remove it from your inbox?", items: [it.title], confirmLabel: "Remove", danger: true }))) return;
     setItems((xs) => xs.filter((x) => x.id !== it.id));
     deleteInboxItems([it.id]).then((r) => (r.ok ? changed() : setErr(r.error ?? "Could not remove it."))).catch(() => setErr("Could not remove it."));
   };
@@ -241,6 +243,7 @@ export function InboxView({
 
   return (
     <div id="inbox-list" className="space-y-2.5">
+      {confirmDialog}
       {reading && (
         <>
           <button type="button" className="btn btn-ghost btn-sm" onClick={back}><ArrowLeft size={15} aria-hidden /> Back</button>
