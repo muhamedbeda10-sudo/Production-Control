@@ -13,6 +13,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Decisions are ADRs (`docs/adr/`), plans and work are GitHub Issues, terms are in `GLOSSARY.md`; the decision log and handoff files are gone (ADR 0001).
 - Excel files are read and written with ExcelJS alone: the `xlsx` library (SheetJS, installed from its own CDN) is gone, so `npm ci` needs only the npm registry. Uploads take `.xlsx` / `.xlsm` (and `.csv` on the report's papers); an old `.xls` gets a note on how to save it as `.xlsx` (#240).
 
+### Fixed
+- Read papers: a date the AI reads that is not a day (2026-11-31, 08-12-2026) no longer lands the paper on the picked day; the row shows "date not readable" and waits for its day to be picked (#264).
+
 ### Removed
 - Repo clutter: the old VBA modules and workbook (`reference/`), the planner's Parts Map sheet CSVs (`planner/85_Production_Tracking_Sheet/`) and an unused logo.
 - The old typed-recording code nothing calls any more (the close-out bridge, the chain guards, the fill-order spread, the old tracker loaders; #239).
