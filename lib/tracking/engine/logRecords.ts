@@ -12,7 +12,7 @@ import { slotOf } from "./stages";
 import { keysOf } from "./report/format";
 import type { Bucket, Effect, LogExtra, Order, PartsMap, TrackInputs, LogRow, CutBent } from "./types";
 
-import { pieceBuckets } from "./pieceBuckets";
+import { pieceBucketsOf } from "./pieceBuckets";
 
 import type { InputRecords } from "./inputs/tables";
 
@@ -66,7 +66,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   const wholeU: Record<string, [number, number][]> = {}; // whole units per part-level bucket, filled with the stage figures
 
   const log: LogRow[] = productionRecords(inp.log), logIJ: [string, Cell, ...string[]][] = [], logX: LogExtra[] = [];
-  const { unitSteps, bucketState, cumWin, cumThrough } = pieceBuckets({ log, logX });
+  const { unitSteps, bucketState, cumWin, cumThrough } = pieceBucketsOf({ log, logX });
   let eff: Effect[] = [];
   const pBuckets: Record<string, Bucket> = {};
   let pBucketList: string[] = [];

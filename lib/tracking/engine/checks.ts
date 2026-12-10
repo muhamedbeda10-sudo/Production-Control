@@ -11,7 +11,7 @@ import type { OrderStage, Order, Sums, PlanOut, CalcNum, LineFigures, DashRaw, P
 import type { ProductionRecord } from "./inputs/tables";
 
 import type { GapsView } from "./report/gaps";
-export interface SelfCheckDeps {
+export interface SelfChecksOfDeps {
   LN3: [string, string[]][];
   calc: OrderStage[];
   calcByKey: Record<string, OrderStage[]>;
@@ -28,7 +28,7 @@ export interface SelfCheckDeps {
   txTwins: (f: (bend: OrderStage, cut: OrderStage) => void) => void;
 }
 
-export function selfChecks(ctx: SelfCheckDeps) {
+export function selfChecksOf(ctx: SelfChecksOfDeps) {
   const { LN3, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins, calc } = ctx;
 
   // ---------- consistency check (Beda 07-12 12:17): the same number is the same wherever it shows ----------

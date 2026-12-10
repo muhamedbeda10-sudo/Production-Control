@@ -8,7 +8,7 @@ import { LOG_COLS, inputRecords, listsRows } from "./inputs/tables";
 import { mtrSupplyOf } from "./mtr";
 import { ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
 import type { OrderStage, Order, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView } from "./types";
-import { machineLogsOf } from "./report/machineLogs";
+import { machineLogsReport } from "./report/machineLogs";
 import { buildDash } from "./report/dashLayout";
 import { weeklyPlanOf } from "./weeklyPlan";
 import { orderFiguresOf } from "./orderFigures";
@@ -16,14 +16,14 @@ import { planCellsOf, planRowsOf } from "./planCells";
 import { stageFiguresOf } from "./stageFigures";
 import { logRecordsOf } from "./logRecords";
 import { orderStagesOf } from "./orderStages";
-import { ordersOfPlans } from "./orders";
+import { ordersOf } from "./orders";
 import { settingsOf } from "./settings";
-import { dayPieces, piecesDone } from "./partPieces";
-import { recordCuts, cutSumsOf } from "./placement";
+import { dayPiecesOf, piecesDoneOf } from "./partPieces";
+import { cutTallyOf, cutSumsOf } from "./placement";
 import { piecesReport } from "./report/pieces";
-import { dashboardFigures } from "./report/dashboard";
-import { selfChecks } from "./checks";
-import { detailLinks } from "./report/detailLinks";
+import { dashboardReport } from "./report/dashboard";
+import { selfChecksOf } from "./checks";
+import { detailLinksOf } from "./report/detailLinks";
 import { detailsReport } from "./report/details";
 import { attReport } from "./report/att";
 import { delayedReport } from "./report/delayed";
@@ -39,26 +39,26 @@ function computeAll(inp: TrackInputs) {
   const RD = inp.rd as number, rdNum = isNum(RD); // RD is '' when there is no report day: every use below is guarded by rdNum
   const day: ReportDay = { RD, rdNum };
   const MS = rdNum ? serialOf(ymd(RD)[0], ymd(RD)[1], 1) : null; // first day of the report month (Sheet 2 month-wise)
-  const { tally } = recordCuts({ ...day, MS });
+  const { tally } = cutTallyOf({ ...day, MS });
   const lists = listsRows(inp.lists); // the Lists tab's rows (settings), header left out
   // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)
   const I = inputRecords(inp);
   const { perUnit, txParts, lvParts, mtrMap, routeOf, target, weekend } = settingsOf({ lists });
-  const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOfPlans({ inp });
+  const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOf({ inp });
   const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, stageIn });
   const { eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO } = logRecordsOf({ ...day, I, fgTab, inp, lvParts, orders, txParts });
   const logView: LogView = { log, logIJ, logX };
   const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift } = cutSumsOf({ ...day, doneIn, eff, effBP, pBucketList, pBuckets, routeOf, tally });
   const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev } = mtrSupplyOf({ ...day, I, MS, mtrMap, orders });
   const { txDone, minifs, calcByKey, compAch, pendO, placedRow, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver } = stageFiguresOf({ ...logView, PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
-  const { dayLoose, pcsDone, pcsGot } = piecesDone({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
+  const { dayLoose, pcsDone, pcsGot } = piecesDoneOf({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
   const { txStatus, planOut } = planCellsOf({ calc, inp, naCells });
   const { fgt, fgtOut, mof, mofOut } = orderFiguresOf({ I, calcByKey, lists, minifs, orders, txDone, txStatus });
   const { wkCur, wkCurStart, WCOMP } = weeklyPlanOf({ ...day, I, calcByKey, compAch, fgt, fgtOut, minifs, mof, mofOut, orders, target, weekend });
   // ---------- Details (D160) ----------
   const { detailsTab } = detailsReport({ ...logView, calc, fgBom, legName, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap });
   const detOut = detailsTab();
-  const { detRow, detF, detLink } = detailLinks({ detOut }); // report tabs: text links only (rsLinkText_)
+  const { detRow, detF, detLink } = detailLinksOf({ detOut }); // report tabs: text links only (rsLinkText_)
   const { pcsAt, piecesTab, pcsLink, piecesGot } = piecesReport({ ...day, PCS_R0, byZ, detLink, legName, pcsDone, pcsGot });
   // The plan tabs: each MO cell and each done cell links to its Details rows (Code.gs writes them as formulas)
   const planLinks = {} as Record<Line, PlanLinks>;
@@ -130,7 +130,7 @@ function computeAll(inp: TrackInputs) {
   // Shift filter in the Daily Report title bar (Beda 05-12): Day, Night or both. S = day, T = night, U = whole day (Calc).
   const shTxt = str(inp.shift), SHF = (/day/i.test(shTxt) && /night/i.test(shTxt)) ? '' : (/night/i.test(shTxt) ? 'Night' : (/day/i.test(shTxt) ? 'Day' : ''));
   const TF: CalcNum = SHF === 'Day' ? 'todayDayShift' : (SHF === 'Night' ? 'todayNightShift' : 'todayPieces'), SHI = SHF === 'Day' ? [0] : (SHF === 'Night' ? [1] : [0, 1]);
-  const { partsProgress, ppMO, qSh, piecesOn, workedToday, pieceWork } = dayPieces({ ...logView, ...day, SHF, SHI, bucketState, calcByKey, dayLoose, doneIn, legName, orders, pBucketList, pBuckets });
+  const { partsProgress, ppMO, qSh, piecesOn, workedToday, pieceWork } = dayPiecesOf({ ...logView, ...day, SHF, SHI, bucketState, calcByKey, dayLoose, doneIn, legName, orders, pBucketList, pBuckets });
   const { gapsTab } = gapsReport({ ...day, I, SHF, bucketState, calc, calcByKey, cutAsBent, fgBom, lists, log, logIJ, orders, rollGrp, weekend });
   const { srcDept, srcDelivery, srcView } = sourcesReport({ ...logView, ...day, I, SHF, bucketState, cumThrough, fgBom, legKey, legName, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, get pcsGotR() { return piecesGot(); }, pendO, piecesTab, placedRow, ppMO, qSh, soiBoms });
   const SHT = SHF ? '  ·  ' + SHF.toUpperCase() + ' SHIFT' : '';
@@ -171,7 +171,7 @@ function computeAll(inp: TrackInputs) {
   const LN3: [string, string[]][] = [['Transformers', ['TX']], ['LV panels', ['USS', 'PSS']], ['Meter boxes', ['MB']]];
   const mkF: keyof Order = SHF === 'Day' ? 'finishedDayShift' : (SHF === 'Night' ? 'finishedNightShift' : 'finishedOnDay');
   const heatLog: Grid = []; // heat()'s all-MOs cells, for the consistency check
-  const { deptSection, lineDeptSection, partSection, planLines, planDone, planFixed } = dashboardFigures({ ...logView, ...day, HEAD6, I, LN3, MB_CUT_PCS, get MSCOPE() { return MSCOPE; }, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, so, srcDelivery, srcDept, tgtOrBlank, workedToday });
+  const { deptSection, lineDeptSection, partSection, planLines, planDone, planFixed } = dashboardReport({ ...logView, ...day, HEAD6, I, LN3, MB_CUT_PCS, get MSCOPE() { return MSCOPE; }, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, so, srcDelivery, srcDept, tgtOrBlank, workedToday });
   const drB = stack([side(deptSection(), attSection('ATTENDANCE  ·  TR', 'TR')), E,
     side(lineDeptSection('LV PANELS  ·  DEPARTMENTS', ['USS', 'PSS'], LVP, STAGES4, 'USS').concat(E,
       lineDeptSection('METER BOXES  ·  DEPARTMENTS', ['MB'], MBP, ['Cutting', 'Pressing'].concat(STAGES4.slice(1)), 'MB')), attSection('ATTENDANCE  ·  LV / MB', 'LV'))]);
@@ -179,7 +179,7 @@ function computeAll(inp: TrackInputs) {
     partSection('METER BOXES  (SMB / DMB)' + SHT, ['MB'], MBP, STAGES4), E,
     partSection('LV PANELS  (USS / PSS)' + SHT, ['USS', 'PSS'], LVP, STAGES4)]);
   const body = drB.body;
-  const { mcMach, mcTop, mc } = machineLogsOf({ ...logView, ...day, PCS_ONLY, SHF, SHT, isOk, partsLabel, pieceWork });
+  const { mcMach, mcTop, mc } = machineLogsReport({ ...logView, ...day, PCS_ONLY, SHF, SHT, isOk, partsLabel, pieceWork });
 
   // The lines the Delayed MOs list covers: the blocks of the old management report (Tank, USS / PSS, Meter Box; Feeder
   // Pillar dropped, Beda 06-12 13:33). SOI_NAME: the product names of the weekly plan vs supplied table.
@@ -240,7 +240,7 @@ function computeAll(inp: TrackInputs) {
   planRowsOf({ calcByKey, orders, planOut });
   const piecesOut = piecesTab();
   const gapsOut = gapsTab();
-  const { selfCheck } = selfChecks({ LN3, calc, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins });
+  const { selfCheck } = selfChecksOf({ LN3, calc, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins });
   const dlOut = delayedTab();
   return {
     gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,

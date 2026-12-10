@@ -7,7 +7,7 @@ import { PLAN } from "./layout";
 
 import type { ReportDay } from "./types";
 import type { LogView } from "./types";
-export interface PiecesDoneDeps extends ReportDay {
+export interface PiecesDoneOfDeps extends ReportDay {
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
   byZ: Record<string, OrderStage[]>;
   cumThrough: (b: Bucket, maxSlot: number) => Record<string, number>;
@@ -19,7 +19,7 @@ export interface PiecesDoneDeps extends ReportDay {
   wholeU: Record<string, [number, number][]>;
 }
 
-export function piecesDone(ctx: PiecesDoneDeps) {
+export function piecesDoneOf(ctx: PiecesDoneOfDeps) {
   const { RD, bucketState, byZ, cumThrough, cumWin, legKey, pBuckets, rdNum, routeOf, wholeU, pBucketList } = ctx;
   const nkMemo: Record<number, Sums> = {}; // not-key pieces used per END slot, once per run
 
@@ -113,7 +113,7 @@ export function piecesDone(ctx: PiecesDoneDeps) {
   return { dayLoose, pcsDone, pcsGot };
 }
 
-export interface DayPiecesDeps extends ReportDay, LogView {
+export interface DayPiecesOfDeps extends ReportDay, LogView {
   SHF: Shift;
   SHI: number[];
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
@@ -126,7 +126,7 @@ export interface DayPiecesDeps extends ReportDay, LogView {
   pBuckets: Record<string, Bucket>;
 }
 
-export function dayPieces(ctx: DayPiecesDeps) {
+export function dayPiecesOf(ctx: DayPiecesOfDeps) {
   const { RD, SHF, SHI, bucketState, calcByKey, dayLoose, doneIn, legName, log, logIJ, logX, orders, pBucketList, pBuckets, rdNum } = ctx;
   let ppMemo: PartsProgress[] | null = null, pieceMO: Record<string, true> | null = null, pieceLeft: Record<string, PartsProgress['left']> = {}; // one run's memos: the part-level buckets worked on the day, the MOs with loose pieces of the day and their pieces per MO | stage | part
 

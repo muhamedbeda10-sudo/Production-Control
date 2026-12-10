@@ -8,11 +8,11 @@ import { SVERB } from "./stages";
 
 import type { OrderStage, Order } from "./types";
 
-export interface OpenWorkDeps {
+export interface OpenWorkOfDeps {
   calcByKey: Record<string, OrderStage[]>;
 }
 
-export function openWork(ctx: OpenWorkDeps) {
+export function openWorkOf(ctx: OpenWorkOfDeps) {
   const { calcByKey } = ctx;
 
   // Beda 05-12 20:11: each delayed MO gets a second line: why it is late (first stage still open) + what is not finished yet

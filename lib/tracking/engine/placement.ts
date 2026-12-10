@@ -6,11 +6,11 @@ import { bomKey, moNo, pinSum } from "./stages";
 import type { ProductionRecord } from "./inputs/tables";
 
 import type { ReportDay } from "./types";
-export interface RecordCutsDeps extends ReportDay {
+export interface CutTallyOfDeps extends ReportDay {
   MS: number | null;
 }
 
-export function recordCuts(ctx: RecordCutsDeps) {
+export function cutTallyOf(ctx: CutTallyOfDeps) {
   const { MS, RD, rdNum } = ctx;
   function tally(e: Effect, S: Cuts, pM: Cuts, pB: Cuts, pZ: Cuts) { // one row into the sums of every cut: a = all, b = before the report day, m = before its month, o = on it, d = on its day shift
     const key = str(e.fg) + '|' + str(e.stage) + '|' + str(e.part), pin = e.pinMO ? pM : (e.pinBOM ? pB : null), pk = (e.pinMO || e.pinBOM) + '|' + str(e.stage) + '|' + str(e.part);
@@ -21,14 +21,14 @@ export function recordCuts(ctx: RecordCutsDeps) {
   return { tally };
 }
 
-export interface MoAllocationDeps {
+export interface MoAllocationOfDeps {
   pinB: Cuts;
   pinM: Cuts;
   pinZ: Cuts;
   routeOf: (bk: string, part: Cell) => Route | null;
 }
 
-export function moAllocation(ctx: MoAllocationDeps) {
+export function moAllocationOf(ctx: MoAllocationOfDeps) {
   const { pinB, pinM, pinZ, routeOf } = ctx;
   // Allocation per FG|stage|part, orders oldest first. A Log row that names an MO goes to that MO; what the MO does not need
   // goes to the other MOs of its BoM. A row that names a BoM goes to the MOs of that BoM. Neither ever lands on another
@@ -64,7 +64,7 @@ export function moAllocation(ctx: MoAllocationDeps) {
   return { allocZ };
 }
 
-export interface DayEffectsDeps {
+export interface DayEffectsOfDeps {
   pinBE: SomeCuts;
   pinME: SomeCuts;
   pinZE: SomeCuts;
@@ -74,7 +74,7 @@ export interface DayEffectsDeps {
   sOnE: Sums;
 }
 
-export function dayEffects(ctx: DayEffectsDeps) {
+export function dayEffectsOf(ctx: DayEffectsOfDeps) {
   const { pinBE, pinME, pinZE, sLineAllE, sLineE, sOnDayE, sOnE } = ctx;
 
   function addE(e: Pick<Effect, 'fg' | 'stage' | 'part' | 'line' | 'pinMO' | 'pinBOM'>, uAll: Cell, uDay: Cell, uNight: Cell) {
@@ -86,14 +86,14 @@ export function dayEffects(ctx: DayEffectsDeps) {
   return { addE };
 }
 
-export interface NotPlacedDeps {
+export interface NotPlacedOfDeps {
   byZ: Record<string, OrderStage[]>;
   log: ProductionRecord[];
   logX: LogExtra[];
   placedRow: (Placed | null)[];
 }
 
-export function notPlaced(ctx: NotPlacedDeps) {
+export function notPlacedOf(ctx: NotPlacedOfDeps) {
   const { byZ, log, logX, placedRow } = ctx;
 
   // Why a Log row's qty is on no MO: [qty not placed, text], or null when all of it is placed. One wording for the Check
@@ -126,7 +126,7 @@ export function cutSumsOf(ctx: CutSumsOfDeps) {
   const { RD, doneIn, eff, effBP, pBucketList, pBuckets, rdNum, routeOf, tally } = ctx;
   const sBefore: Sums = {}, sBeforeM: Sums = {}, sOn: Sums = {}, sOnDay: Sums = {}, sAll: Sums = {}, pinM: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }, pinB: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} };
   const pinZ: Cuts = { b: {}, d: {}, o: {}, a: {}, m: {} }; // all pinned qty (MO or BoM) per FG|stage|part: it never joins the free spread
-  const { allocZ } = moAllocation({ pinB, pinM, pinZ, routeOf });
+  const { allocZ } = moAllocationOf({ pinB, pinM, pinZ, routeOf });
   eff.forEach(function (e) {
     tally(e, { a: sAll, b: sBefore, m: sBeforeM, o: sOn, d: sOnDay }, pinM, pinB, pinZ);
   });
@@ -137,7 +137,7 @@ export function cutSumsOf(ctx: CutSumsOfDeps) {
   effBP.forEach(function (e) { tally(e, bpS, bpM, bpB, bpZ); });
   // the same report-day sums with part-level work counted as the day's own units (whole-component rows as they are)
   const sOnE: Sums = {}, sOnDayE: Sums = {}, sLineE: Sums = {}, sLineAllE: Sums = {}, pinME: SomeCuts = { b: pinM.b, d: {}, o: {} }, pinBE: SomeCuts = { b: pinB.b, d: {}, o: {} }, pinZE: SomeCuts = { b: pinZ.b, d: {}, o: {} };
-  const { addE } = dayEffects({ pinBE, pinME, pinZE, sLineAllE, sLineE, sOnDayE, sOnE });
+  const { addE } = dayEffectsOf({ pinBE, pinME, pinZE, sLineAllE, sLineE, sOnDayE, sOnE });
   if (rdNum) {
     eff.forEach(function (e) { if (e.row === undefined || e.date !== RD) return; const d = eq(e.shift, 'Day'); addE(e, e.qty, d ? e.qty : 0, d ? 0 : e.qty); });
     pBucketList.forEach(function (bk) {

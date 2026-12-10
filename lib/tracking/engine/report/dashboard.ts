@@ -12,7 +12,7 @@ import type { InputRecords } from "../inputs/tables";
 
 import type { ReportDay } from "../types";
 import type { LogView } from "../types";
-export interface DashboardDeps extends ReportDay, LogView {
+export interface DashboardReportDeps extends ReportDay, LogView {
   HEAD6: string[];
   I: InputRecords;
   LN3: [string, string[]][];
@@ -52,7 +52,7 @@ export interface DashboardDeps extends ReportDay, LogView {
   workedToday: (o: Order) => boolean;
 }
 
-export function dashboardFigures(ctx: DashboardDeps) {
+export function dashboardReport(ctx: DashboardReportDeps) {
   const { HEAD6, I, LN3, MB_CUT_PCS, RD, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, log, logIJ, logX, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, rdNum, so, srcDelivery, srcDept, tgtOrBlank, workedToday } = ctx;
 
   // One row per part the MO has; TODAY stages, then DONE TO DATE stages side by side (same look for TX, MB, LV; Beda 05-12 11:07).

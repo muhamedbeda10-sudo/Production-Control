@@ -5,11 +5,11 @@ import { DET_GID, blockEnd, linkAt } from "./links";
 
 import type { Order } from "../types";
 
-export interface DetailLinksDeps {
+export interface DetailLinksOfDeps {
   detOut: { rows: Grid; at: Record<string, number>; top: string; };
 }
 
-export function detailLinks(ctx: DetailLinksDeps) {
+export function detailLinksOf(ctx: DetailLinksOfDeps) {
   const { detOut } = ctx;
 
   function detRow(o: Order, g?: Cell, f?: Cell): number | undefined { return detOut.at[lc(o.key + (g === undefined ? '' : '|' + str(g) + (f === undefined ? '' : '|' + str(f))))]; }

@@ -10,9 +10,9 @@ import { at3, bomKey, moNo, pinSum, unitsOf, txFinish } from "./stages";
 
 import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, UnitField, SomeCuts, Cuts } from "./types";
 
-import { notPlaced } from "./placement";
-import { openWork } from "./openWork";
-import { achievementRules } from "./achievement";
+import { notPlacedOf } from "./placement";
+import { openWorkOf } from "./openWork";
+import { achievementOf } from "./achievement";
 
 
 import type { LogView } from "./types";
@@ -82,7 +82,7 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
   // Placed on MO (Beda 05-12 19:05): the MO(s) each Log row's qty landed on, in allocZ's order (MO pin, BoM pin,
   // then oldest MO first), rows by date, Day before Night. Column E stays the user's pin; this is output only.
   const placedRow: (Placed | null)[] = log.map(function () { return null; }); // per Log row: { o: MO labels, m: qty per MO, un: qty not placed, ko: [[order, qty]] }
-  const { notPlacedWhy } = notPlaced({ byZ, log, logX, placedRow });
+  const { notPlacedWhy } = notPlacedOf({ byZ, log, logX, placedRow });
   const pendO: (Order | null)[] = log.map(function () { return null; }); // per part Log row whose unit is not complete yet: the order the next unit goes to (Details)
   (function () {
     const got = placedRow, byZe: Record<string, Effect[]> = {};
@@ -222,7 +222,7 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
     b.bendLift = lift3(b, was); // what cutting added to bending after the floors (Paper gaps)
   });
   const calcByKey: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (calcByKey[lc(c.moKey)] = calcByKey[lc(c.moKey)] || []).push(c); });
-  const { openOf } = openWork({ calcByKey });
+  const { openOf } = openWorkOf({ calcByKey });
   // A component counts at a stage only when its plan has that stage and the stage is not past its finishing stage
   // (Core Frame ends at Welding: nothing of it is recorded in Painting). Delivery always counts: the MTR supplies it.
   const combos: Record<string, 1> = {}; calc.forEach(function (c) { if (!blank(c.line)) combos[lc(c.line + '|' + c.stage + '|' + c.part)] = 1; });
@@ -237,7 +237,7 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
   // are one step, bending being the cutting figure; Core Frame and Fins end at Welding). Delivery is not a making stage;
   // a stage the part never passes or a part the model lacks has no Calc row (filtered above). Was: the finishing stage only.
   const ACH_STAGES = ['Cutting', 'Bending', 'Welding', 'Painting'];
-  const { compAch } = achievementRules({ ACH_STAGES, calcByKey });
+  const { compAch } = achievementOf({ ACH_STAGES, calcByKey });
   function minifs(key: Cell, stage: string, f: UnitField) { // MINIFS(Calc!f, A=key, F=stage); blanks ignored; none -> 0
     let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.stage, stage) && isNum(v) && stageOn(c.line, stage, c.part)) m = m === null ? v : Math.min(m, v); });
     return m === null ? 0 : m;

@@ -6,11 +6,11 @@ import { stageRows } from "./inputs/tables";
 
 import type { Order, TrackInputs } from "./types";
 
-export interface OrdersOfPlansDeps {
+export interface OrdersOfDeps {
   inp: TrackInputs;
 }
 
-export function ordersOfPlans(ctx: OrdersOfPlansDeps) {
+export function ordersOf(ctx: OrdersOfDeps) {
   const { inp } = ctx;
   // ---------- plan rows -> orders ----------
   const orders: Order[] = [], orderByKey: Record<string, Order> = {}, newKeys: Record<Line, [number, Cell][]> = { TX: [], MB: [], LV: [] }, fgTab: Record<Line, Record<string, Cell>> = { TX: {}, MB: {}, LV: {} };

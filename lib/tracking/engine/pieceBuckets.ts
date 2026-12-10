@@ -9,12 +9,12 @@ import type { Bucket, BucketState, LogExtra } from "./types";
 
 import type { ProductionRecord } from "./inputs/tables";
 
-export interface PieceBucketDeps {
+export interface PieceBucketsOfDeps {
   log: ProductionRecord[];
   logX: LogExtra[];
 }
 
-export function pieceBuckets(ctx: PieceBucketDeps) {
+export function pieceBucketsOf(ctx: PieceBucketsOfDeps) {
   const { log, logX } = ctx;
 
   function cumThrough(b: Bucket, maxSlot: number) { // pieces per part # through maxSlot

@@ -5,12 +5,12 @@ import { txFinish } from "./stages";
 
 import type { OrderStage, Order } from "./types";
 
-export interface AchievementDeps {
+export interface AchievementOfDeps {
   ACH_STAGES: string[];
   calcByKey: Record<string, OrderStage[]>;
 }
 
-export function achievementRules(ctx: AchievementDeps) {
+export function achievementOf(ctx: AchievementOfDeps) {
   const { ACH_STAGES, calcByKey } = ctx;
 
   function compAch(o: Order) {

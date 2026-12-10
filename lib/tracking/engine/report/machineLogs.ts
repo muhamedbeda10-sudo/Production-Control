@@ -10,7 +10,7 @@ import type { LogRow } from "../types";
 
 import type { ReportDay } from "../types";
 import type { LogView } from "../types";
-export interface MachineLogsOfDeps extends ReportDay, LogView {
+export interface MachineLogsReportDeps extends ReportDay, LogView {
   PCS_ONLY: string;
   SHF: Shift;
   SHT: string;
@@ -19,7 +19,7 @@ export interface MachineLogsOfDeps extends ReportDay, LogView {
   pieceWork: (r: LogRow, i: number) => boolean;
 }
 
-export function machineLogsOf(ctx: MachineLogsOfDeps) {
+export function machineLogsReport(ctx: MachineLogsReportDeps) {
   const { PCS_ONLY, RD, SHF, SHT, isOk, log, logIJ, logX, partsLabel, pieceWork, rdNum } = ctx;
   // ---------- Machine Logs (mgmt report 05-12; parts 05-12 15:01): what each machine made, by shift, down to the part # ----------
   function moOf(i: number) { const x = logX[i]; return x.order ? str(col(x.order.row, PLAN[x.order.tab].mo)) : ''; }
