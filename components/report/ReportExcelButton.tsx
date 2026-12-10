@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { FileSpreadsheet, Loader2 } from "lucide-react";
+import { FileSpreadsheet } from "lucide-react";
+import { Button } from "@/components/primitives";
 
 // The report file (Beda 09-12 13:07: the report out of the app as Excel, the same form as the sheet's; on the Dashboard
 // only, card 13:37). The first file after a change of the data takes a while to make (every day of the month x every
@@ -33,12 +34,11 @@ export function ReportExcelButton({ day }: { day: string }) {
 
   return (
     <span className="inline-flex items-center gap-2">
-      <button type="button" className="btn btn-ghost btn-sm" onClick={download} disabled={busy}
+      <Button variant="ghost" size="sm" icon={FileSpreadsheet} busy={busy} busyLabel="Making the file…" onClick={download}
         title="The report as an Excel file: every day of the month, with the day, shift and month pickers of the sheet's file">
-        {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FileSpreadsheet size={14} aria-hidden />}
-        {busy ? "Making the file…" : "Excel"}
-      </button>
-      {error && <span role="alert" className="text-xs text-red-600 dark:text-red-400">{error}</span>}
+        Excel
+      </Button>
+      {error && <span role="alert" className="text-xs text-bad-fg">{error}</span>}
     </span>
   );
 }

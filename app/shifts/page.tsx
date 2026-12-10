@@ -14,7 +14,7 @@ import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { ShiftsLineFilter } from "@/components/ShiftsLineFilter";
 import { ShiftDaysStrip } from "@/components/ShiftDaysStrip";
 import { shiftCoverage } from "@/lib/domain/shiftCoverage";
-import { addDaysISO } from "@/lib/domain/dateSlicer";
+import { addDaysISO, slicerMin } from "@/lib/domain/dateSlicer";
 import { parseRosterFilter, rosterDepts } from "@/lib/domain/roster";
 import { ROSTER_DEPT_LINE } from "@/lib/domain/shifts";
 import { attOfDay, engineShifts } from "@/lib/server/tracking";
@@ -92,7 +92,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
             filter={filter}
             period={
               <UrlDateSlicer
-                inline encoding="day" mode="day" from={day} to={day} min={[addDaysISO(today, -60), day].sort()[0]} max={today} today={today}
+                inline encoding="day" mode="day" from={day} to={day} min={slicerMin([], today, addDaysISO(today, -60), day)} max={today} today={today}
                 presets={["today", "yesterday"]} marks={[...recordedByDay.keys()]}
               />
             }

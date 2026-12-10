@@ -146,10 +146,16 @@ export function Field({ label, hint, stack = false, layout = stack ? "stack" : "
   }
   return (
     <label className={`${layout === "stack" ? "flex gap-1 min-w-0" : "inline-flex gap-0.5"} flex-col ${className}`} title={hint}>
-      <span className="text-[11px] font-bold text-muted uppercase tracking-wide">{label}</span>
+      <FieldLabel>{label}</FieldLabel>
       {children}
     </label>
   );
+}
+
+/** The small-caps label over a field, or over a group of them (`as="legend"`
+ *  in a fieldset): the one label look of a form or a filter row. */
+export function FieldLabel({ as: Tag = "span", className = "", children }: { as?: "span" | "legend"; className?: string; children: ReactNode }) {
+  return <Tag className={`text-label font-bold text-muted uppercase tracking-wide ${className}`}>{children}</Tag>;
 }
 
 /** A text field: a form's full-width control, or `compact` (.ctl) in a filter

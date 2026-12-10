@@ -197,7 +197,7 @@ export function MaterialLogClient({ entries, truncated, view, views, canRemove }
         </KpiStrip>
       )}
 
-      <section className="bg-surface border rounded-xl overflow-hidden print-flow">
+      <section className="bg-surface border rounded-card overflow-hidden print-flow">
         {entries.length === 0 ? (
           <EmptyState
             icon={Layers}
