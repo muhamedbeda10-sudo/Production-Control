@@ -27,12 +27,33 @@ def db_sync():
     except Exception as e:      # the app still works on the CSVs if the DB cannot sync
         traceback.print_exc(); SYNC['result'] = dict(errors=[str(e)])
     return SYNC['result']
-STATIC = os.path.join(APP_DIR, 'static')
-WEB = os.path.join(APP_DIR, 'web', 'out')          # new UI (Next.js static export)
+WEB = os.path.join(APP_DIR, 'web', 'out')          # the screens (Next.js static export, committed: README_APP.md)
 for _e, _m in (('.js', 'text/javascript'), ('.css', 'text/css'), ('.svg', 'image/svg+xml'), ('.ico', 'image/x-icon'),
                ('.woff2', 'font/woff2'), ('.txt', 'text/plain'), ('.json', 'application/json')):
     mimetypes.add_type(_m, _e)
 VERSION = '2.0'
+# The contract with Production Control (audit DEBT-23): the planner API the app calls (lib/server/plannerApi.ts). Bump it,
+# and PLANNER_API in lib/domain/plannerContract.ts with it (a test holds both equal), when a call the app makes changes
+# shape. The app reads it on /api/ping and warns its admins when the planner running beside it answers another number.
+API_VERSION = 1
+# the commit the server image was built from (planner/Dockerfile ARG ATC_BUILD); empty on a PC
+BUILD = (os.environ.get('ATC_BUILD') or '').strip()[:40]
+
+
+class MissingParam(ValueError):
+    """a query or body field the call needs is not there: 400, not 404 (audit DEBT-25)"""
+
+
+class Params(dict):
+    """a request's query or JSON body: a missing field is the caller's mistake (MissingParam), not a missing file"""
+    def __missing__(self, k):
+        raise MissingParam(f'{k} is required')
+
+
+def open_folder_here():
+    """opening a plan's folder in the file manager makes sense only on the computer the planner runs on (the PC, bound to
+    127.0.0.1); in the server container (ATC_HOST=0.0.0.0) it would open nothing anyone sees (audit DEBT-25)"""
+    return (os.environ.get('ATC_HOST') or '127.0.0.1') in ('127.0.0.1', 'localhost', '::1')
 # D084 one link: the screens are built under this prefix (web/next.config.ts BASE_PATH). The server's proxy strips it
 # (atc.bedaaps.tech/planning -> here, header X-Forwarded-Prefix); on the PC the requests carry it and it is taken off here.
 BASE_PATH = (os.environ.get('ATC_BASE_PATH', '/planning') or '').rstrip('/')
@@ -80,13 +101,9 @@ class H(BaseHTTPRequestHandler):
         self._send(200, data, ctype, extra)
 
     def _web(self, path):
-        """the Next.js static export (web/out): file, folder/index.html, 308 to the slash form, .html, else 404.html.
-        Without a build the v1 page is served."""
+        """the Next.js static export (web/out): file, folder/index.html, 308 to the slash form, .html, else 404.html"""
         if not os.path.isdir(WEB):
-            p = os.path.join(STATIC, 'index.html') if path in ('/', '') else os.path.normpath(os.path.join(STATIC, path.lstrip('/')))
-            if inside(STATIC, p) and os.path.isfile(p):
-                return self._file(p)
-            return self._send(404, dict(error='not found'))
+            return self._send(404, dict(error='the planning screens are not built (planner/97_App/web/out is missing)'))
         p = os.path.normpath(os.path.join(WEB, path.lstrip('/')))
         if not (p == WEB or inside(WEB, p)):
             return self._send(404, dict(error='not found'))
@@ -172,6 +189,13 @@ class H(BaseHTTPRequestHandler):
             self._send(413 if isinstance(e, BodyTooLarge) else 400, dict(error=str(e)), extra={'Connection': 'close'})
             return False
 
+    def _json(self):
+        """the request's JSON body (an object), its missing fields a 400 (Params)"""
+        b = json.loads(self._body() or b'{}')
+        if not isinstance(b, dict):
+            raise ValueError('the request body must be a JSON object')
+        return Params(b)
+
     OPEN_PATHS = ('/api/ping', '/api/busy')   # the start / stop scripts ask these on the port itself
 
     def _locked(self):
@@ -195,7 +219,7 @@ class H(BaseHTTPRequestHandler):
         if not self._read_or_close(): return
         self._unprefix()
         if self._locked(): return
-        u = urllib.parse.urlparse(self.path); q = {k: v[-1] for k, v in urllib.parse.parse_qs(u.query).items()}
+        u = urllib.parse.urlparse(self.path); q = Params({k: v[-1] for k, v in urllib.parse.parse_qs(u.query).items()})
         if BASE_PATH and not self.prefix and not self.proxied and not u.path.startswith('/api/'):
             # the screens are built for the prefix: the PC's http://127.0.0.1:8765/ opens .../planning/
             return self._send(308, b'', 'text/plain', {'Location': BASE_PATH + u.path + ('?' + u.query if u.query else '')})
@@ -205,7 +229,8 @@ class H(BaseHTTPRequestHandler):
                 # X-Forwarded-Prefix, or ATC_MAIN_APP=1), so they offer a link back to the site root
                 main = bool(os.environ.get('ATC_MAIN_APP')) or self.proxied or not self.own_prefix
                 return self._send(200, dict(app='atc-planning', version=VERSION, root=os.path.normcase(APP_DIR), main_app=main,   # root: which copy answers
-                                            connected=main_app.configured()))   # D085-D087 machines, actuals, weekly plan from Production Control
+                                            connected=main_app.configured(),   # D085-D087 machines, actuals, weekly plan from Production Control
+                                            api=API_VERSION, build=BUILD or None, open_folder=open_folder_here()))
             if u.path == '/api/busy':           # the stop / update scripts: end the app only when nothing runs
                 return self._send(200, runner.busy())
             if u.path == '/api/main-app':
@@ -299,7 +324,7 @@ class H(BaseHTTPRequestHandler):
                 name = urllib.parse.unquote(self.headers.get('X-Filename') or 'demand.xlsx')
                 return self._send(200, dict(id=runner.save_upload(name, self._body())))
             if u.path == '/api/run/start':
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, runner.start(CFG, b['demand_id'], b.get('mode') or 'auto', b.get('per_day'), b['start_date'],
                                                     b.get('first') or [], bool(b.get('nesting')), b.get('weights') or 'balanced',
                                                     b.get('tracker_id'), b.get('scenario'), b.get('nest_settings'), conn(),
@@ -307,68 +332,70 @@ class H(BaseHTTPRequestHandler):
                                                     plan_method=b.get('plan_method'), nest_method=b.get('nest_method'),
                                                     build_days=b.get('build_days'), manual_days=b.get('manual_days')))
             if u.path == '/api/nest_settings':
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, nest_settings.save(CFG, b.get('values') or {}, busy=runner.status()['running'], conn=conn()))
             if u.path == '/api/db/sync':
                 return self._send(200, db_sync())
             if u.path == '/api/db/resolve':        # Beda picks which side wins for a table changed in both places
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, db.resolve_conflict(conn(), b['table'], b['keep'], 'Beda (app)', b.get('note', '')))
             if u.path == '/api/tracker/upload':
                 name = urllib.parse.unquote(self.headers.get('X-Filename') or 'tracker.xlsx')
                 return self._send(200, dict(id=runner.save_tracker(CFG, name, self._body())))
             if u.path == '/api/sim/start':
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, runner.simulate(CFG, b['demand_id'], b['start_date'], b.get('first') or [],
                                                        b.get('weights') or 'balanced', b.get('tracker_id'), b.get('scenario'),
                                                        b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'),
                                                        b.get('plan_method'), b.get('nest_method')))
             if u.path == '/api/manual/start':           # D190 a manual plan session for the inputs of New plan
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, manual_plan.start(CFG, b['demand_id'], b['start_date'], b.get('first') or [], b.get('tracker_id'),
                                                          b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'), b.get('scenario')))
             if u.path == '/api/manual/find':            # D190 the session already made for these inputs (any device)
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, manual_plan.find(b['demand_id'], b['start_date'], b.get('first') or [], b.get('tracker_id'),
                                                         b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'), b.get('scenario')))
             if u.path == '/api/manual/check':           # D190 Beda's layout: rules, numbers, comparison with the four methods
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, manual_plan.check(CFG, b['session_id'], b.get('layout')))
             if u.path == '/api/manual/save':            # D190 the draft layout of a session
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, manual_plan.save(b['session_id'], b.get('layout'), b.get('note')))
             if u.path == '/api/compare/start':
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, runner.compare_objectives(CFG, b['demand_id'], b['start_date'], b.get('first') or [],
                                                                  b.get('tracker_id'), b.get('lead_days', 4), b.get('sheet'), b.get('per_day_units'),
                                                                  b.get('nest_method')))
             if u.path == '/api/plan/batch':         # D211 Beda's batch sizes -> the plan built again with them
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, runner.rebatch(CFG, b['path'], b.get('picks') or {}))
             if u.path == '/api/plan/nest':          # Beda 03-12: plan first, then 'Generate nesting' on it
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, runner.nest_existing(CFG, b['path'], conn(), b.get('nest_settings'), b.get('nest_method'), b.get('days')))
             if u.path == '/api/backlog/resolve':    # Beda chooses on a workbook-vs-backlog conflict
                 from core import backlog
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, backlog.resolve(conn(), b['plan_id'], b['model'], b.get('so', ''), b.get('mo', ''), b['assy'], b['keep']))
             if u.path == '/api/plan/actuals':       # actual cut units of an accepted plan, typed in: only alone
                 # spec #124: with Production Control connected the cuts are recorded on the machines there and read from
                 # it live (pull_actuals); nothing posts them. Alone (no key set) Beda enters them here.
                 if main_app.configured():
                     return self._send(403, dict(error='Actual cuts are recorded on the machines in Production Control'))
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, runner.save_actuals(CFG, b['path'], b.get('cuts') or [], conn()))
             if u.path == '/api/plan/nest_preview/draw':   # pictures for a preview made before they existed
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 return self._send(200, runner.redraw_nest_preview(CFG, b['path']))
             if u.path == '/api/demand/main-app':    # D087 the week's plan from Production Control as a demand file
                 return self._send(200, runner.demand_from_main_app(CFG))
             if u.path == '/api/plan/accept':        # Beda accepts a nested, released plan: its open units become backlog
-                b = json.loads(self._body() or b'{}')
-                return self._send(200, runner.accept_plan(CFG, b['path'], conn()))
+                # Idempotency-Key (Production Control, DEBT-22): the same call sent again after its answer was lost gets the
+                # first answer back (already=True) instead of 'already accepted'
+                b = self._json()
+                return self._send(200, runner.accept_plan(CFG, b['path'], conn(), request_id=self.headers.get('Idempotency-Key')))
             if u.path in ('/api/plan/delete', '/api/run/delete', '/api/upload/delete'):     # Beda 03-12: moved to 98_Backup
-                b = json.loads(self._body() or b'{}')
+                b = self._json()
                 st = runner._STATE; busy = st['proc'] is not None and st['proc'].poll() is None
                 if u.path == '/api/plan/delete':
                     return self._send(200, trash.delete_plan(CFG, b['path'], conn(), st['folder'] if busy else None))
@@ -376,7 +403,9 @@ class H(BaseHTTPRequestHandler):
                     return self._send(200, trash.delete_run(CFG, b['run_id'], conn(), st['run_id'] if busy else None))
                 return self._send(200, trash.delete_upload(CFG, b['kind'], b['id'], conn()))
             if u.path == '/api/open_folder':
-                b = json.loads(self._body() or b'{}')
+                if not open_folder_here():
+                    return self._send(403, dict(error='Open the folder on the planning computer: the server has no screen to open it on'))
+                b = self._json()
                 p = self._lib_file(b['path'])
                 d = os.path.dirname(p)
                 if hasattr(os, 'startfile'): os.startfile(d)          # Windows
@@ -389,6 +418,7 @@ class H(BaseHTTPRequestHandler):
             self._err(e)
 
     def _err(self, e):
+        # MissingParam is a ValueError: 400 with 'path is required' (a KeyError from inside a call stays a 404)
         code = 404 if isinstance(e, (FileNotFoundError, KeyError)) else 400 if isinstance(e, ValueError) else 409 if isinstance(e, RuntimeError) else 500
         if code == 500:
             traceback.print_exc()

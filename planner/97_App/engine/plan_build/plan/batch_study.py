@@ -122,7 +122,7 @@ def study(L, sched, models=None, workers=None):
         res = [study_model(*j, lib=PV._Lib(None)) for j in jobs]
     else:
         from concurrent.futures import ProcessPoolExecutor
-        with ProcessPoolExecutor(max_workers=min(workers or os.cpu_count() or 1, len(jobs))) as ex:
+        with ProcessPoolExecutor(max_workers=min(workers or os.cpu_count() or 1, len(jobs)), mp_context=pool_context()) as ex:
             res = list(ex.map(_one, jobs))
     return {j[2]: r for j, r in zip(jobs, res) if r}
 
@@ -157,3 +157,11 @@ def main(argv):
 
 if __name__ == '__main__':
     main(sys.argv)
+
+
+def pool_context():
+    """the start method of a process pool (audit DEBT-25): forkserver where there is one (Linux, the server), else the
+    platform's own (spawn on Windows, as before). A fork of a process that runs threads can deadlock the child; the
+    workers already run under spawn on the PC, so they need nothing the parent set up at run time."""
+    import multiprocessing as mp
+    return mp.get_context('forkserver') if 'forkserver' in mp.get_all_start_methods() else None

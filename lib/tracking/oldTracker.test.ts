@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
-import { attendanceDays, engineAttendance, lastMtrDay, lvTrackerRows, monthName, sheetOrderRows, trTracker, trTrackerRows } from "./oldTracker";
+import { ATT_ROSTER, attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, monthName, sheetOrderRows, trTracker, trTrackerRows } from "./oldTracker";
 import { isoOf } from "./views";
 import { planExtent, planTable } from "./plans";
 
@@ -107,6 +107,21 @@ describe("old Shifts screen: attendance from the engine", () => {
     expect(g[0].rows.reduce((t, r) => t + r.present, 0)).toBe(90);
     expect(g[1].rows.reduce((t, r) => t + r.present, 0)).toBe(102);
     expect(attendanceDays(inp).size).toBeGreaterThan(0);
+  });
+
+  it("the history: the engine's own rows by day, day and night apart, for the departments asked; man-hours as the table counts them", () => {
+    const welding = new Set(["Welding"] as const);
+    const h = attendanceHistory(inp, welding, { short: 8, overtime: 3 });
+    const day = isoOf(ENG.logDays(inp)[1]);
+    const rows = (inp.att ?? []).filter((r) => isoOf(r[0] as number) === day && String(r[2]).trim().toLowerCase() === "welding tx");
+    const present = (shift: string) => rows.filter((r) => r[1] === shift).reduce((t, r) => t + (r[3] as number), 0);
+    expect(h.get(day)).toMatchObject({ day: present("Day"), night: present("Night"), depts: new Set(["Welding"]) });
+    const ot = rows.reduce((t, r) => t + (r[7] as number), 0);
+    expect(h.get(day)!.hours).toBe(Math.round(((present("Day") + present("Night")) * 8 + ot * 3) * 10) / 10);
+    // every day with a roster department's row is a history day, and no other
+    const all = attendanceHistory(inp, new Set(Object.values(ATT_ROSTER)), { short: 8, overtime: 3 });
+    expect([...all.keys()].sort()).toEqual([...attendanceDays(inp).keys()].sort());
+    expect(attendanceHistory(inp, new Set(), { short: 8, overtime: 3 }).size).toBe(0);
   });
 });
 

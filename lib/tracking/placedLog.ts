@@ -4,6 +4,7 @@
 // Tracker's figure: opening (typed before the papers) + the papers placed on it + what a later stage or the MTR carries
 // (a later stage done means this one is done; delivered per the MTR) = done. Pure: the engine's result in.
 import { ENG, type Cell, type TrackOutput } from "./engine";
+import { cellNum as num } from "./cells";
 
 export type PlanTab = "TX" | "MB" | "LV";
 
@@ -50,7 +51,6 @@ export interface StageFigure {
 export interface EngineAllocation { rows: PlacedRow[]; figures: StageFigure[] }
 
 const str = (c: unknown) => (c === undefined || c === null ? "" : String(c).trim());
-const num = (c: unknown) => (typeof c === "number" && Number.isFinite(c) ? c : 0);
 const tabOf = (key: string): PlanTab | null => { const t = key.split("-")[0].toUpperCase(); return t === "TX" || t === "MB" || t === "LV" ? t : null; };
 
 /** The engine's Calc rows as it leaves them after a run (`_calc`): the figures each plan done cell is made of. */

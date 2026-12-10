@@ -3,8 +3,7 @@ import { cache } from "react";
 import { holdView, type HoldView } from "@/lib/domain/hold";
 import { prisma } from "@/lib/db";
 import { loadMasterOrders } from "./loads";
-import { closedOf } from "./closeoutClosings";
-import { ITEMS, applicableItems, itemEligible, ospOf, parseExcludedItems, type Item } from "@/lib/domain/constants";
+import { ITEMS, itemEligible, ospOf, parseExcludedItems, type Item } from "@/lib/domain/constants";
 import { shownStageTotal } from "@/lib/domain/trackerEdit";
 import { trCompleteOf, trSetsOf } from "@/lib/domain/trackerSets";
 
@@ -36,7 +35,7 @@ export interface MasterTrackerRow {
   // gates completion only when eligible && !excluded.
   // closeoutClosed: the Closed column — the order's Delivered when the column was opened
   // plus the Close-out log rows of its own closings ticked Done since
-  // (lib/domain/trackerCloseout.ts closedTotals); only on getTrackerSheet's rows
+  // (lib/domain/trackerCloseout.ts closedTotals); set by the Plan Tracker screen (app/tracker/page.tsx)
   items: Record<Item, { cut: number; weld: number; paint: number; shp: number; delivered: number; osp: number; excluded: boolean; eligible: boolean; closeoutClosed?: number }>;
   welded: number; // MIN (weld + osp) over the REQUIRED items
   complete: number; // MIN (paint + osp) over the REQUIRED items — drives Left + Achievement
@@ -54,10 +53,7 @@ export interface MasterTrackerRow {
   pendingQty: { to: number; month: string | null } | null;
 }
 
-/** `closeout: true` also reads every order's Closed figure (its baseline plus
- *  the Close-out log rows of its own closings ticked Done since) — what the Plan
- *  Tracker screen's Closed column shows; only their own rows of the log are read. */
-async function computeMasterTracker({ closeout = false }: { closeout?: boolean } = {}): Promise<MasterTrackerRow[]> {
+async function computeMasterTracker(): Promise<MasterTrackerRow[]> {
   const [orders, sums] = await Promise.all([
     loadMasterOrders(),
     prisma.handoverEntry.groupBy({
@@ -66,8 +62,6 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
       _sum: { qty: true },
     }),
   ]);
-  const closed = closeout ? await closedOf(orders.map((o) => o.mo), "TR") : null;
-
   const done = new Map<string, number>(); // mo|dept|item -> qty
   for (const s of sums) {
     if (!s.mo) continue;
@@ -77,7 +71,6 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
   return orders.map((o) => {
     const excluded = parseExcludedItems(o.excludedItems);
     const items = {} as MasterTrackerRow["items"];
-    const applicable = closed ? applicableItems(o) : [];
     for (const it of ITEMS) {
       const cap = (v: number) => shownStageTotal(v, o.planQty);
       const osp = ospOf(o, it);
@@ -88,7 +81,7 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
       const delivered = cap(g(o.mo, "Delivered", it)); // what the customer received
       const eligible = itemEligible(it, o); // AR/MB when the KVA/rating rule matches, or the planner forced them on
       const isExcluded = excluded.has(it);
-      items[it] = { cut, weld, paint, shp, delivered, osp, excluded: isExcluded, eligible, ...(closed ? { closeoutClosed: applicable.includes(it) ? closed(o.mo, it) : 0 } : {}) };
+      items[it] = { cut, weld, paint, shp, delivered, osp, excluded: isExcluded, eligible };
     }
     // a component gates the sets only when the order needs it and it isn't N/A (lib/domain/trackerSets.ts)
     const welded = trSetsOf(o, (it) => g(o.mo, "Welding", it));
@@ -125,7 +118,3 @@ async function computeMasterTracker({ closeout = false }: { closeout?: boolean }
 
 /** The whole sheet, computed once per request — the assistant and the trace read it. */
 export const getMasterTracker = cache(() => computeMasterTracker());
-
-/** The Plan Tracker screen's rows: the same sheet with the ERP's closings of the
- *  exactly-counted orders (the older ones read as not counted). */
-export const getTrackerSheet = cache(() => computeMasterTracker({ closeout: true }));

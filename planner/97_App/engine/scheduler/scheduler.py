@@ -407,7 +407,7 @@ def _pmap(fn, workers, *cols):
     the order given -> the same whatever the number of processes"""
     if workers == 1: return list(map(fn, *cols))
     from concurrent.futures import ProcessPoolExecutor
-    with ProcessPoolExecutor(max_workers=min(workers or os.cpu_count() or 1, len(cols[0]))) as ex:
+    with ProcessPoolExecutor(max_workers=min(workers or os.cpu_count() or 1, len(cols[0])), mp_context=pool_context()) as ex:
         return list(ex.map(fn, *cols))
 
 
@@ -909,3 +909,11 @@ def week_end_of(P):
 def weights_of(P):
     w = METHOD_WEIGHTS.get(P.get('plan_method')) or P.get('weights') or 'balanced'      # D079: the method sets the preset
     return tuple(PRESETS[w]) if isinstance(w, str) else tuple(float(x) for x in w)
+
+
+def pool_context():
+    """the start method of a process pool (audit DEBT-25): forkserver where there is one (Linux, the server), else the
+    platform's own (spawn on Windows, as before). A fork of a process that runs threads can deadlock the child; the
+    workers already run under spawn on the PC, so they need nothing the parent set up at run time."""
+    import multiprocessing as mp
+    return mp.get_context('forkserver') if 'forkserver' in mp.get_all_start_methods() else None

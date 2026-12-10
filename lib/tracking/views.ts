@@ -6,6 +6,7 @@
 // Details or Pieces tab. The block's rows are its sheet rows less 4 (those tabs start their rows at sheet row 4).
 import type { Cell, Grid, TrackInputs, TrackOutput } from "./engine";
 import { delayedExtras } from "./paperChecks";
+import { serialToUtcMs, utcMsToSerial } from "@/lib/domain/dates";
 
 export type ViewId = "dashboard" | "tx-plan" | "mb-plan" | "lv-plan" | "daily" | "mo-items" | "sources" | "details" | "pieces" | "delayed" | "mtr" | "machines" | "attendance" | "gaps" | "search";
 
@@ -174,7 +175,6 @@ export function parseAt(s: string | undefined | null): { from: number; to: numbe
 
 // ---------- the report day: an ISO date in the address, a serial for the engine ----------
 
-const EPOCH = Date.UTC(1899, 11, 30);
 /** The engine's day serial of an ISO day, or null when it is no day on the calendar: 2026-11-31 or 2026-13-45 are
  *  refused, never rolled over to another day (Date.UTC would quietly make them 01-12 and a day of 2027). */
 export const serialOf = (iso: string): number | null => {
@@ -182,12 +182,12 @@ export const serialOf = (iso: string): number | null => {
   if (!m) return null;
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return null;
-  return Math.round((d.getTime() - EPOCH) / 86_400_000);
+  return utcMsToSerial(d.getTime());
 };
-export const isoOf = (serial: number): string => new Date(EPOCH + serial * 86_400_000).toISOString().slice(0, 10);
+export const isoOf = (serial: number): string => new Date(serialToUtcMs(serial)).toISOString().slice(0, 10);
 /** 'Tue 08-12-2026', the way the sheet names a day. */
 export function dayLabel(serial: number): string {
-  const d = new Date(EPOCH + serial * 86_400_000);
+  const d = new Date(serialToUtcMs(serial));
   const p = (n: number) => String(n).padStart(2, "0");
   return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()]} ${p(d.getUTCDate())}-${p(d.getUTCMonth() + 1)}-${d.getUTCFullYear()}`;
 }
@@ -195,7 +195,7 @@ export function dayLabel(serial: number): string {
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** 'Tue 08-Dec-2026': how the sheet's pickers (and its report file) name a day (Code.gs dayText_). */
 export function dayText(serial: number): string {
-  const d = new Date(EPOCH + serial * 86_400_000);
+  const d = new Date(serialToUtcMs(serial));
   return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()]} ${String(d.getUTCDate()).padStart(2, "0")}-${MON[d.getUTCMonth()]}-${d.getUTCFullYear()}`;
 }
 

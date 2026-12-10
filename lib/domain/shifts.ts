@@ -28,11 +28,6 @@ export interface ShiftHours {
 }
 export const DEFAULT_SHIFT_HOURS: ShiftHours = { short: SHIFTS.S9, long: SHIFTS.S11, overtime: DEFAULT_OVERTIME, nightOvertime: DEFAULT_OVERTIME };
 
-/** Hours one shift is worth. */
-export function hoursOfShift(code: ShiftCode, h: ShiftHours = DEFAULT_SHIFT_HOURS): number {
-  return code === "S11" ? h.long : h.short;
-}
-
 export function isShiftCode(x: string): x is ShiftCode {
   return x in SHIFTS;
 }
@@ -83,9 +78,6 @@ export const DEPT_CENTRES: Record<ShiftDept, readonly WorkCentre[]> = {
   ShotBlast: ["ShotBlast"],
   Painting: ["Painting"],
 };
-/** The centre a Fabrication section works at, unless the day says otherwise.
- *  Channels are formed on the presses, so they book to bending. */
-export const SECTION_CENTRE: Record<string, WorkCentre> = { LaserCutTX: "Cutting", BendingTX: "Bending", Channels: "Bending", Fins: "Fins" };
 
 /** Where each of Fabrication's machine centres books its hours and stops:
  *  the lasers on tubes and roll blanks cut like any laser. A machine centre
@@ -110,57 +102,6 @@ export function deptCentre(dept: string): WorkCentre | null {
   return isShiftDept(dept) && DEPT_CENTRES[dept].length === 1 ? DEPT_CENTRES[dept][0] : null;
 }
 
-/** The centre a Fabrication worker's day books to: the one recorded for the
- *  day when it is Fabrication's, else his section's, else the laser. Null for
- *  a department that does not book workers to centres (see workerCentres). */
-export function centreOf(dept: string, sections: readonly string[], recorded?: string | null): WorkCentre | null {
-  const own = workerCentres(dept);
-  if (!own) return null;
-  if (recorded && isWorkCentre(recorded) && own.includes(recorded)) return recorded;
-  for (const sec of sections) {
-    const c = SECTION_CENTRE[sec];
-    if (c && own.includes(c)) return c;
-  }
-  return own[0];
-}
-
-export interface ShiftLine {
-  present: boolean;
-  shift: ShiftCode;
-  overtimeH: number;
-  machineId?: number | null;
-}
-
-/** The hours one worker's day is worth: nothing when absent, else the shift
- *  plus overtime. */
-export function lineHours(l: ShiftLine, h: ShiftHours = DEFAULT_SHIFT_HOURS): number {
-  if (!l.present) return 0;
-  const ot = Number.isFinite(l.overtimeH) && l.overtimeH > 0 ? l.overtimeH : 0;
-  return hoursOfShift(l.shift, h) + ot;
-}
-
-export interface DayTotals {
-  workers: number;
-  present: number;
-  hours: number;
-  overtimeH: number;
-  /** Man-hours on each machine, by id — the load a machine really had. */
-  byMachine: Record<number, number>;
-}
-
-export function dayTotals(lines: readonly ShiftLine[], hrs: ShiftHours = DEFAULT_SHIFT_HOURS): DayTotals {
-  const byMachine: Record<number, number> = {};
-  let present = 0, hours = 0, overtimeH = 0;
-  for (const l of lines) {
-    const h = lineHours(l, hrs);
-    if (l.present) present += 1;
-    hours += h;
-    if (l.present && Number.isFinite(l.overtimeH) && l.overtimeH > 0) overtimeH += l.overtimeH;
-    if (l.present && l.machineId) byMachine[l.machineId] = round1((byMachine[l.machineId] ?? 0) + h);
-  }
-  return { workers: lines.length, present, hours: round1(hours), overtimeH: round1(overtimeH), byMachine };
-}
-
 export const round1 = (n: number) => Math.round(n * 10) / 10;
 
 /** Where a worker was on a day, as the supervisor picks it: one choice that
@@ -168,12 +109,8 @@ export const round1 = (n: number) => Math.round(n * 10) / 10;
  *  night shift (S11). "unset" is a worker the day has no record for yet. */
 export type Attendance = "day" | "night" | "absent";
 export const ATTENDANCE_SHIFT: Record<Exclude<Attendance, "absent">, ShiftCode> = { day: "S9", night: "S11" };
-export const ATTENDANCES = ["day", "night", "absent"] as const satisfies readonly Attendance[];
 export const ATTENDANCE_LABEL: Record<Attendance, string> = { day: "Day", night: "Night", absent: "Absent" };
 
-/** What a day's not-set workers can all be set to at once: one shift, absent,
- *  or "usual" — each on the shift the workers list says he usually works. */
-export type RestChoice = Attendance | "usual";
 /** The attendance a worker's usual shift stands for. */
 export const usualAttendance = (usual: ShiftCode): Exclude<Attendance, "absent"> => (usual === "S11" ? "night" : "day");
 /** The other shift — a crew that swaps days for nights. */
@@ -182,97 +119,10 @@ export const otherShift = (shift: ShiftCode): ShiftCode => (shift === "S11" ? "S
 export const shiftCodeOr = (x: string | null | undefined): ShiftCode => (x && isShiftCode(x) ? x : DEFAULT_SHIFT);
 /** The clock times each shift stands for, as the floor names them. */
 export const ATTENDANCE_TIME: Record<Exclude<Attendance, "absent">, string> = { day: "07:00–16:00", night: "19:00–04:00" };
-export const OVERTIME_TIME = "16:00–19:00";
-export const NIGHT_OVERTIME_TIME = "04:00–07:00";
-export const overtimeTime = (shift: ShiftCode) => shift === "S11" ? NIGHT_OVERTIME_TIME : OVERTIME_TIME;
-export const overtimeHoursFor = (shift: ShiftCode, hours: ShiftHours = DEFAULT_SHIFT_HOURS) => shift === "S11" ? hours.nightOvertime ?? DEFAULT_OVERTIME : hours.overtime;
-/** Overtime to the hundredth, the precision Settings keeps (a 2.25 h period is one). */
-export const roundOvertime = (h: number) => Math.round(h * 100) / 100;
-/** The roster's overtime rule, shared by the Shifts tab's save and the
- *  assistant's card: none at all, the fixed period of Settings, or the figure
- *  the worker's row already holds (the period may have changed since the day
- *  was first saved). */
-export function overtimeFits(requested: number, fixed: number, stored: number | undefined): boolean {
-  return !(requested > 0 && Math.abs(requested - fixed) > 0.001 && (stored === undefined || Math.abs(requested - stored) > 0.001));
-}
-/** A worker the day has no record for yet: not set, worth nothing. */
-export const UNSET_LINE = { present: false, shift: DEFAULT_SHIFT, overtimeH: 0 } as const;
-
-export function attendanceOf(l: { recorded?: boolean; present: boolean; shift: ShiftCode }): Attendance | "unset" {
-  if (l.recorded === false) return "unset";
-  if (!l.present) return "absent";
-  return usualAttendance(l.shift);
-}
-
-/** A worker's line for an attendance choice. Overtime is kept on the same
- *  shift and cleared when changing shifts. A worker away on
- *  vacation is absent whatever the choice for "the rest" was. */
-export function attendanceLine(a: Attendance, current: { overtimeH: number; shift?: ShiftCode } = { overtimeH: 0 }, onVacation = false): { present: boolean; shift: ShiftCode; overtimeH: number } {
-  if (a === "absent" || onVacation) return { present: false, shift: DEFAULT_SHIFT, overtimeH: 0 };
-  const shift = ATTENDANCE_SHIFT[a];
-  return { present: true, shift, overtimeH: current.shift && current.shift !== shift ? 0 : current.overtimeH };
-}
-
-/** One worker's line from a choice for "the rest" of a day: the choice
- *  itself, or — for "usual" — the shift the workers list says he usually
- *  works. Vacation keeps him absent, as for any choice. */
-export function restLine(rest: RestChoice, usual: ShiftCode, current: { overtimeH: number; shift?: ShiftCode } = { overtimeH: 0 }, onVacation = false): { present: boolean; shift: ShiftCode; overtimeH: number } {
-  return attendanceLine(rest === "usual" ? usualAttendance(usual) : rest, current, onVacation);
-}
-
-export interface ShiftSplit {
-  /** Everyone counted. */
-  workers: number;
-  day: { people: number; hours: number; overtimePeople: number; overtimeH: number };
-  night: { people: number; hours: number; overtimePeople: number; overtimeH: number };
-  absent: number;
-  unset: number;
-  /** Man-hours of the day, both shifts and the overtime. */
-  hours: number;
-}
-
-/** Who came on which shift: the day's figures split by the day and the
- *  night shift, with the absences and the workers not set yet. */
-export function shiftSplit(lines: readonly { recorded?: boolean; present: boolean; shift: ShiftCode; overtimeH: number }[], h: ShiftHours = DEFAULT_SHIFT_HOURS): ShiftSplit {
-  const s: ShiftSplit = { workers: lines.length, day: { people: 0, hours: 0, overtimePeople: 0, overtimeH: 0 }, night: { people: 0, hours: 0, overtimePeople: 0, overtimeH: 0 }, absent: 0, unset: 0, hours: 0 };
-  for (const l of lines) {
-    const a = attendanceOf(l);
-    if (a === "unset") s.unset += 1;
-    else if (a === "absent") s.absent += 1;
-    else {
-      const hours = lineHours(l, h);
-      const part = s[a];
-      part.people += 1;
-      part.hours += hours;
-      if (Number.isFinite(l.overtimeH) && l.overtimeH > 0) { part.overtimePeople += 1; part.overtimeH += l.overtimeH; }
-    }
-  }
-  // the total is rounded ONCE, as dayTotals and the stored DeptDayHours round
-  // it — rounding each shift first can land 0.1 h away from them
-  s.hours = round1(s.day.hours + s.night.hours);
-  s.day.hours = round1(s.day.hours);
-  s.day.overtimeH = round1(s.day.overtimeH);
-  s.night.hours = round1(s.night.hours);
-  s.night.overtimeH = round1(s.night.overtimeH);
-  return s;
-}
 
 /** A department as the Shifts screen names it: a roster department by its
  *  label, anything else (a machine's own) as it is. */
 export const rosterDeptName = (d: string): string => (isRosterDept(d) ? WORKER_DEPT_LABEL[d] : d);
-
-/** How one worker's line reads on the board, the printout and the sheet:
- *  the attendance, overtime only on a shift worked, the hours, and the work
- *  centre (Fabrication's alone). */
-export function rosterLineReading(l: ShiftLine & { recorded?: boolean; dept: string; center: WorkCentre | null }, hrs: ShiftHours): { attendance: Attendance | "unset"; overtimeH: number; hours: number; centre: string | null } {
-  const attendance = attendanceOf(l);
-  return {
-    attendance,
-    overtimeH: attendance === "day" || attendance === "night" ? l.overtimeH : 0,
-    hours: attendance === "unset" ? 0 : lineHours(l, hrs),
-    centre: l.dept === "Cut" && l.center ? WORK_CENTRE_LABEL[l.center] : null,
-  };
-}
 
 /** A department's man-hours of the day: the present on the day shift, and
  *  the overtime — the people who stayed, each the overtime period of Settings. */

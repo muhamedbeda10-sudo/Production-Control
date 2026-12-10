@@ -4,10 +4,11 @@
 // All of it is read from the engine's own Paper gaps result (out.gaps, a whole-day run): no rule of its own here.
 import type { Cell, Grid, TrackOutput } from "./engine";
 import type { LogDraft } from "./intake";
+import { cellNum } from "./cells";
 
 const str = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c));
 const lc = (c: Cell | undefined) => str(c).trim().toLowerCase();
-const num = (c: Cell | undefined) => (typeof c === "number" ? c : Number(str(c).replace(/,/g, "")) || 0);
+const num = (c: Cell | undefined) => cellNum(c, "commas");
 
 /** One section of the Paper gaps result: its title row (S) down to the next title, without the gap row closing it. */
 function gapsSection(out: TrackOutput, title: RegExp): Grid {

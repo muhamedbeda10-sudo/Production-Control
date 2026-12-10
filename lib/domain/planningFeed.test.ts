@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { balanceWeek, weeklyPlanFeed } from "./planningFeed";
+import { balanceWeek, feedInfoFromTracker, weeklyPlanFeed } from "./planningFeed";
 
 const plan = { planNo: 49, startISO: "2026-12-05" };
 const info = new Map([["MO-1", { kva: "1000", rating: "11 KV", planQty: 40 }]]);
@@ -47,5 +47,27 @@ describe("the weekly plan as the planner reads it", () => {
     expect(balanceWeek("no week here")).toBeNull();
     // a W at the end of a word is no week
     expect(balanceWeek("BALANCE NEW 2 PCS")).toBeNull();
+  });
+});
+
+describe("each MO's line, kVA and rating from the Plan Tracker's rows", () => {
+  const tracker = {
+    tr: [
+      { mo: "MO/100", kva: null, rating: null, required: 4 },
+      { mo: "mo/100", kva: "630", rating: "11/0.4", required: 6 },
+      { mo: "MO/200", kva: "1000", rating: "22/0.4", required: 2 },
+    ],
+    lv: [{ mo: "MO/300" }],
+  };
+  it("the panels' MOs are set apart; kVA and rating from the row that has them, the largest quantity; the plan's spelling kept", () => {
+    const { lv, info } = feedInfoFromTracker(["MO/100", "mo/200", "MO/300", "MO/400"], tracker);
+    expect([...lv]).toEqual(["MO/300"]);
+    expect(info.get("MO/100")).toEqual({ kva: "630", rating: "11/0.4", planQty: 6 });
+    expect(info.get("mo/200")).toEqual({ kva: "1000", rating: "22/0.4", planQty: 2 });
+    expect(info.has("MO/400")).toBe(false); // not on the Plan Tracker: blank, as before
+  });
+  it("no engine inputs: nothing set apart, no figures", () => {
+    const { lv, info } = feedInfoFromTracker(["MO/100"], null);
+    expect(lv.size + info.size).toBe(0);
   });
 });

@@ -6,7 +6,6 @@ import { loadMasterOrdersOf } from "./loads";
 import { LV_ITEM, lvComplete, type LvState } from "@/lib/domain/lv";
 import { lvUnitFromSums, mbKindOf, type MbKind, type MbPartState } from "@/lib/domain/meterBox";
 import { shownStageTotal } from "@/lib/domain/trackerEdit";
-import { closedOf } from "./closeoutClosings";
 import { ledgerItemWhere } from "./line";
 
 // The LV panels' tracker: one row per panel order, its position on the
@@ -53,7 +52,7 @@ export interface LvTrackerRow {
   planWeek?: string | null;
   /** The Closed column: the order's Delivered when the column was opened plus the
    *  Close-out log rows born from its own paintings and ticked Done since —
-   *  undefined when not read (only getLvTrackerWithCloseout reads it). */
+   *  undefined when not read (the Plan Tracker screen sets it, app/tracker/page.tsx). */
   closeoutClosed?: number;
 }
 
@@ -91,11 +90,3 @@ export const getLvTracker = cache(async (): Promise<LvTrackerRow[]> => {
  *  by part — its parts' paintings as well. */
 export const lvClosedUnits = (closed: (mo: string, item: string) => number, mo: string, parts: readonly { item: string }[] | null): number =>
   closed(mo, LV_ITEM) + (parts ?? []).reduce((s, p) => s + closed(mo, p.item), 0);
-
-/** The panels' tracker with its Closed column — the Plan Tracker screen's, the
- *  assistant's and its sheet's, counted as the transformers' is. */
-export const getLvTrackerWithCloseout = cache(async (): Promise<LvTrackerRow[]> => {
-  const rows = await getLvTracker();
-  const closed = await closedOf(rows.map((r) => r.mo), "LV");
-  return rows.map((r) => ({ ...r, closeoutClosed: lvClosedUnits(closed, r.mo, r.parts) }));
-});

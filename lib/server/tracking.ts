@@ -12,7 +12,7 @@ import { APP_ROW0, SHIFT_NAMES, TYPED_NOTE, attFiguresOf, attKeyOf, factoryNow, 
 import { expectedPapers, overPlanOf, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
-import { attendanceDays, engineAttendance, lastMtrDay, lvTrackerRows, trTracker, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
+import { attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, trTracker, type AttHistoryDay, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
 import { engineAllocation, traceEntries, type EngineAllocation, type TraceEntry } from "@/lib/tracking/placedLog";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
@@ -580,6 +580,13 @@ export async function engineShifts(dayISO: string): Promise<{ groups: { line: "T
   // every day runs (Beda 09-12 18:01): its departments are the ones the form types into, a day with no paper included
   const run = runOf(held, { rd, shift: WHOLE_DAY });
   return { groups: engineAttendance(run.inp, await run.out, rd), days };
+}
+
+/** The engine's attendance rows by day (papers and typed on Shifts) for some old roster departments: the Shifts history
+ *  and its 30-day strip (lib/server/shifts.ts). Empty when there are no inputs. Reads the inputs only (no engine run). */
+export async function engineAttendanceHistory(depts: readonly RosterDept[], hrs: { short: number; overtime: number }): Promise<Map<string, AttHistoryDay>> {
+  const held = await inputsInForce();
+  return held ? attendanceHistory(held.inp, new Set(depts), hrs) : new Map();
 }
 
 // ---------- Read papers: the day's expected papers and the stage warnings (Beda 09-12 15:25, D208) ----------

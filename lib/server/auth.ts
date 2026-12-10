@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { randomBytes, scrypt, timingSafeEqual, createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { prisma } from "@/lib/db";
-import { parsePerms, deptPermKey, PERM_KEYS, SEALED_PERM_KEYS, ACCESS_PERM_KEYS } from "@/lib/domain/permissions";
+import { parsePerms, PERM_KEYS, SEALED_PERM_KEYS, ACCESS_PERM_KEYS } from "@/lib/domain/permissions";
 import type { User } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { canSeePath, hiddenWithKeys, noAccessHref } from "@/lib/domain/tabs";
@@ -134,10 +134,6 @@ export function hasPerm(user: User, perm: string): boolean {
   return user.isAdmin;
 }
 
-export function canEditDept(user: User, dept: string): boolean {
-  return hasPerm(user, deptPermKey(dept));
-}
-
 // ---- guards for server actions: return an error string or null when allowed ----
 
 const NOT_LOGGED_IN = "You are not logged in — refresh the page.";
@@ -148,10 +144,6 @@ export async function requirePerm(perm: string): Promise<{ user?: User; error?: 
   if (!user) return { error: NOT_LOGGED_IN };
   if (!hasPerm(user, perm)) return { error: NO_PERMISSION };
   return { user };
-}
-
-export async function requireDeptEdit(dept: string): Promise<{ user?: User; error?: string }> {
-  return requirePerm(deptPermKey(dept));
 }
 
 /** Users & Permissions are the owner's alone — admins included out. */

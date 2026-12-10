@@ -4,6 +4,7 @@
 // (the sheet's own columns, so the engine counts it exactly like a row typed in the sheet). The call is
 // app/api/report/read/route.ts; the record is app/report/intakeActions.ts.
 import type { Cell, TrackInputs } from "./engine";
+import { cellNumber } from "./cells";
 import { isoOf, serialOf } from "./views";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
 import { ATTENDANCE_TIME } from "@/lib/domain/shifts";
@@ -259,7 +260,7 @@ export function intakePrompt(v: IntakeVocab, ctx: { dayISO: string; shift: Shift
 }
 
 const str = (x: unknown, max = 200) => (typeof x === "string" ? x.trim().slice(0, max) : typeof x === "number" ? String(x) : "");
-const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : typeof x === "string" && x.trim() !== "" && Number.isFinite(Number(x)) ? Number(x) : null);
+const num = (x: unknown): number | null => cellNumber(x, "plain");
 const shiftOfText = (x: unknown): ShiftName | "" => (/^n/i.test(str(x)) ? "Night" : /^d/i.test(str(x)) ? "Day" : "");
 /** A read day: a real calendar day as written (2026-11-31 is no day: the fallback), else the fallback. */
 const dateOf = (x: unknown, fallback: string): string => {
