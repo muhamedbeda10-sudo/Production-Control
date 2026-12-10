@@ -24,7 +24,7 @@ describe("a voided row counts as never recorded (H4)", () => {
       expect(figs(ob)).not.toBe(figs(ov)); // the row did count
       const back = inp(); back[tab][k] = [...base[tab][k]];
       expect(figs(ENG.computeAll(back))).toBe(figs(ob));
-    });
+    }, 30_000); // four full engine runs: ~7 s on CI
   }
   it("a void keeps every other row in its place (the engine's logIJ stays aligned)", () => {
     const base = inp(), voided = inp();
@@ -32,7 +32,7 @@ describe("a voided row counts as never recorded (H4)", () => {
     const a = ENG.computeAll(base).logIJ as Cell[][], b = ENG.computeAll(voided).logIJ as Cell[][];
     expect(b.length).toBe(a.length);
     expect(b[501]).toEqual(a[501]);
-  });
+  }, 30_000);
 });
 
 describe("the review of a change: the MOs whose figures move", () => {
@@ -44,7 +44,7 @@ describe("the review of a change: the MOs whose figures move", () => {
     expect(fixedFields(base.log[k], fixed.log[k])).toEqual(["qty"]);
     const moved = movedMos(ENG.computeAll(base), ENG.computeAll(fixed));
     expect(moved.map((m) => m.mo)).toEqual(["SF01/MO/16503-001"]);
-  });
+  }, 30_000);
   it("no change, nothing moves", () => {
     const o = ENG.computeAll(inp());
     expect(movedMos(o, o)).toEqual([]);
