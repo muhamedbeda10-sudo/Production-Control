@@ -10,7 +10,7 @@ import { msnBom, near1 } from "./mtr";
 import { txFinish } from "./stages";
 import { eomonth, monthValue } from "./dates";
 
-// H5 S2: one test per rule, named with its decision row (planner/01_Decisions_Log.csv). The rules run on the repo
+// H5 S2: one test per rule, named with its ADR (docs/adr/; the old D number in brackets). The rules run on the repo
 // fixture (the sheet's last state, report day 08-12) changed only where the rule needs it, so each test reads like
 // the decision: "a record that names an MO lands on that MO", not like a column of a sheet.
 
@@ -72,20 +72,20 @@ describe("placement of a record on the MOs", () => {
   const fgTotal = (out: TrackOutput, fg: Cell, part: string) =>
     ordersOf(out).filter((x) => x.line === "TX" && x.fg === fg).reduce((t, x) => t + Number(cellOf(out, x.key, "Painting", part) || 0), 0);
 
-  it("D133: a record that names an MO lands on that MO", () => {
+  it("ADR 0020 (D133): a record that names an MO lands on that MO", () => {
     const o = txOpen("Tank");
     const out = run(withLog(record({ date: RD, shift: "Day", stage: "Painting", fg: o.fg, part: "Tank", qty: 1, mo: o.mo })));
     expect(out.logIJ[base.log.length]).toEqual(["✓", "TX", `${o.mo} ×1`]);
   });
 
-  it("D133: a record of a BoM the FG does not have counts on no MO", () => {
+  it("ADR 0020 (D133): a record of a BoM the FG does not have counts on no MO", () => {
     const o = txOpen("Tank");
     const out = run(withLog(record({ date: RD, shift: "Day", stage: "Painting", fg: o.fg, part: "Tank", qty: 5, bom: "NO-SUCH-BOM" })));
     expect(out.logIJ[base.log.length][0]).toMatch(/^⚠ BOM not in plan/);
     expect(fgTotal(out, o.fg, "Tank")).toBe(fgTotal(baseOut, o.fg, "Tank"));
   });
 
-  it("D133: a record that names a BoM lands only on MOs of that BoM, never on another BoM of the FG", () => {
+  it("ADR 0020 (D133): a record that names a BoM lands only on MOs of that BoM, never on another BoM of the FG", () => {
     const P = baseOut.PLAN.TX, bomOf = new Map(base.plans.TX.slice(3).map((r) => [String(r[P.mo]), String(r[P.bom])]));
     const byFg = new Map<string, Set<string>>();
     for (const r of base.plans.TX.slice(3)) if (r[P.fg] !== "" && r[P.bom] !== "") (byFg.get(String(r[P.fg])) ?? byFg.set(String(r[P.fg]), new Set()).get(String(r[P.fg]))!).add(String(r[P.bom]));
@@ -104,7 +104,7 @@ describe("placement of a record on the MOs", () => {
     expect(placedOn(doneBom)).toEqual([]); // its MOs are full: not placed, even though the other BoM has room (Beda 07-12 13:01)
   });
 
-  it("D133: records with the FG only land on the MOs of that FG in plan order, never back to an older one", () => {
+  it("ADR 0020 (D133): records with the FG only land on the MOs of that FG in plan order, never back to an older one", () => {
     const o = txOpen("Tank");
     const n = 12, recs = Array.from({ length: n }, () => record({ date: RD, shift: "Day", stage: "Painting", fg: o.fg, part: "Tank", qty: 1 }));
     const out = run(withLog(...recs));
@@ -117,7 +117,7 @@ describe("placement of a record on the MOs", () => {
 });
 
 describe("what the report tabs show", () => {
-  it("D149: no 'FOR REVIEW' table on the MTR or Delayed MOs tab (the engine still marks the rows 'not placed')", () => {
+  it("ADR 0020 (D149): no 'FOR REVIEW' table on the MTR or Delayed MOs tab (the engine still marks the rows 'not placed')", () => {
     const titles = [...baseOut.mtr.rows, ...baseOut.dl.rows].filter((r) => r[0] === "S").map((r) => String(r[1]));
     expect(titles.length).toBeGreaterThan(0);
     expect(titles.filter((t) => /FOR REVIEW/i.test(t))).toEqual([]);
@@ -126,7 +126,7 @@ describe("what the report tabs show", () => {
 });
 
 describe("pieces done per stage", () => {
-  it("D148: on a transformer, bending is the cutting figure", () => {
+  it("ADR 0018 (D148): on a transformer, bending is the cutting figure", () => {
     for (const o of ordersOf(baseOut).filter((x) => x.line === "TX").slice(0, 30)) {
       for (const part of ["Top Cover", "Tank", "Cable Box"]) {
         const cut = cellOf(baseOut, o.key, "Cutting", part), bent = cellOf(baseOut, o.key, "Bending", part);
@@ -135,14 +135,14 @@ describe("pieces done per stage", () => {
     }
   });
 
-  it("D131: a painted TX tank has its fins welded", () => {
+  it("ADR 0019 (D131): a painted TX tank has its fins welded", () => {
     for (const o of ordersOf(baseOut).filter((x) => x.line === "TX")) {
       const tank = cellOf(baseOut, o.key, "Painting", "Tank"), fins = cellOf(baseOut, o.key, "Welding", "Fins");
       if (typeof tank === "number" && typeof fins === "number") expect(fins).toBeGreaterThanOrEqual(Math.min(tank, Number(o.planned)));
     }
   });
 
-  it("D136: a later stage done means the earlier stages of that part are done (pieces never fall back along the route)", () => {
+  it("ADR 0025 (D136): a later stage done means the earlier stages of that part are done (pieces never fall back along the route)", () => {
     for (const o of ordersOf(baseOut).filter((x) => x.line === "TX")) {
       for (const part of ["Top Cover", "Tank", "Cable Box"]) {
         const w = cellOf(baseOut, o.key, "Welding", part), p = cellOf(baseOut, o.key, "Painting", part);
@@ -151,13 +151,13 @@ describe("pieces done per stage", () => {
     }
   });
 
-  it("D131 + D136: a component ends at its finishing stage: Core Frame and Fins at Welding, the rest at Painting", () => {
+  it("ADR 0019 + 0025 (D131 + D136): a component ends at its finishing stage: Core Frame and Fins at Welding, the rest at Painting", () => {
     expect([txFinish("Core"), txFinish("Fins"), txFinish("Tank"), txFinish("Mono Frame")]).toEqual(["Welding", "Welding", "Painting", ""]);
   });
 });
 
 describe("done, remaining, achievement, status", () => {
-  it("D115 + D221: an MO's achievement is between 0 and 1, 1 when completed, and Remaining = Planned - Done", () => {
+  it("ADR 0017 (D115 + D221): an MO's achievement is between 0 and 1, 1 when completed, and Remaining = Planned - Done", () => {
     for (const o of ordersOf(baseOut)) {
       if (o.achievement !== "") {
         expect(Number(o.achievement)).toBeGreaterThanOrEqual(0);
@@ -168,13 +168,13 @@ describe("done, remaining, achievement, status", () => {
     }
   });
 
-  it("D118: an LV / MB order is due at the end of its plan month", () => {
+  it("ADR 0022 (D118): an LV / MB order is due at the end of its plan month", () => {
     for (const o of ordersOf(baseOut).filter((x) => x.line !== "TX" && typeof x.planMonth === "string" && /^[A-Z][a-z]{2}-\d{4}$/.test(String(x.planMonth)))) {
       expect(o.due).toBe(eomonth(monthValue(o.planMonth)!));
     }
   });
 
-  it("D122: a TX MO that is not in the weekly sheet in force is never delayed", () => {
+  it("ADR 0022 (D122): a TX MO that is not in the weekly sheet in force is never delayed", () => {
     const late = ordersOf(baseOut).find((o) => o.line === "TX" && o.status === "Delayed")!;
     const inp = structuredClone(base), weekly = weeklyPlanLines(inp.weekly);
     inp.weekly = inp.weekly.filter((_, i) => moKey(weekly[i].mo) !== moKey(late.mo));
@@ -183,7 +183,7 @@ describe("done, remaining, achievement, status", () => {
 });
 
 describe("status, the day's output and attendance", () => {
-  it("D139: a TX MO is Finished when every applicable status cell is full, Not Started when no stage has anything, else In Progress", () => {
+  it("ADR 0024 (D139): a TX MO is Finished when every applicable status cell is full, Not Started when no stage has anything, else In Progress", () => {
     const P = baseOut.PLAN.TX, rows = base.plans.TX, seen = new Set<Cell>();
     baseOut.plans.TX.status.forEach((st, i) => {
       const qty = rows[i + 3][P.qty], g = baseOut.plans.TX.grid[i];
@@ -196,7 +196,7 @@ describe("status, the day's output and attendance", () => {
     expect(seen).toEqual(new Set(["Finished", "In Progress", "Not Started"]));
   });
 
-  it("D141 (RULE 4): units made on a day come from that day's records only; MTR supply raises units Done, not Made", () => {
+  it("ADR 0016 (D141 (RULE 4)): units made on a day come from that day's records only; MTR supply raises units Done, not Made", () => {
     const before = base.mtr.filter((r) => typeof r[MTR_COLS.date] === "number" && (r[MTR_COLS.date] as number) < RD)
       .sort((a, b) => (b[MTR_COLS.date] as number) - (a[MTR_COLS.date] as number)).slice(0, 30);
     const moved = before.map((r) => { const x = [...r]; x[MTR_COLS.date] = RD; return x; });
@@ -207,7 +207,7 @@ describe("status, the day's output and attendance", () => {
     expect(tx(out).mk).toBe(tx(baseOut).mk);
   });
 
-  it("D127: an attendance row carried from an earlier day counts as carried only while its slot has no real row", () => {
+  it("ADR 0023 (D127): an attendance row carried from an earlier day counts as carried only while its slot has no real row", () => {
     const carried = (out: TrackOutput) => (out.gaps.raw as { rules: Record<string, number[]> }).rules.D127[0];
     const row = (dept: string, shift: string) => rowOf(ATT_COLS, { date: RD, shift, dept, present: 4, note: "carried from 01-12-2026" });
     const real = base.att.find((r) => r[ATT_COLS.date] === RD && !/carried/.test(String(r[ATT_COLS.note])))!;
@@ -216,8 +216,8 @@ describe("status, the day's output and attendance", () => {
   });
 });
 
-describe("MTR supply (RULE 3, card 07-12 13:52)", () => {
-  it("RULE 3: an MSN one character away from exactly one BoM of the project is read as that BoM", () => {
+describe("MTR supply (ADR 0021)", () => {
+  it("ADR 0021 (RULE 3): an MSN one character away from exactly one BoM of the project is read as that BoM", () => {
     expect(near1("12007e13m13", "12007e13m18")).toBe(true);
     expect(msnBom("12007E13M18", ["12007e13m13", "14002e11m11"])).toEqual({ bom: "12007e13m13", flag: "typo" });
     expect(msnBom("12007E13M13", ["12007e13m13", "14002e11m11"])).toEqual({ bom: "12007e13m13", flag: "" });

@@ -3,7 +3,7 @@
 // shifts, every key of the engine's result gets a sha256 of its canonical JSON; the app's other entry points
 // (logDays, monthsSort, PLAN) get one too. The Excel file's month and tie-out helpers (monthDash, chainCheck) are
 // pinned by the Excel tests and, from H5 S4, cell by cell. Two locks of the same inputs must be identical on every key both keep.
-// A RULE change shows here as a difference: it goes in its own PR with the figures before / after and its decision row.
+// A RULE change shows here as a difference: it goes in its own PR with the figures before / after and its ADR.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";

@@ -49,7 +49,7 @@ while you work. Starting it a second time just opens the browser again.
 | `97_App/engine` | the build engine: scheduler, plan build, nesting (`nestbolt` binary with its licence) |
 | `97_App/web` | the screens (Next.js); `web/out` is the built site the server shows |
 | `97_App/db`, `97_App/data/atc.db` | the database (source of truth, audit log); the library CSVs are its exports |
-| `10_TX_Library`, `01_Decisions_Log.csv`, `02_Machines`, `03_Products`, `04_Codes`, `80_Data_Log` | the library |
+| `10_TX_Library`, `02_Machines`, `03_Products`, `04_Codes`, `80_Data_Log` | the library |
 | `90_Plans` | plans built by the app (made on first build) |
 | `98_Backup` | backups and deleted items (made when needed) |
 
