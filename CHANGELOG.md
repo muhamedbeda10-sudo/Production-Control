@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+### Added
+- Planner: **Free nesting** (Planning › Free nesting; also a button on Plans): nest any Bodor parts and pieces without a weekly plan. Add whole units of a model or single parts, pick the nesting method, and get the drawings, a DXF per layout and an ALL DXF ZIP. The parts and the nest are the plan's own (ERP material, thickness and sheet size; the same engine); nothing is written to a plan or to the machines. One runs at a time, in the background; the last 20 are kept. Transformers only (#378, ADR 0039).
+
 ### Fixed
 - Planner: a plan nested before the DXF export (08-12), or whose export failed, gets its DXF files with **Make DXF files** on its Nesting tab, from its own nesting (nothing is nested again; the same files a build writes). On the server this is the W49 plan of 04-12 (#376).
 - Planner: **Generate nesting** no longer looks stopped. The Nesting tab shows how long it has run and where it is (day k of n, nests solved, blocks nested, release check), then a link to the nested plan or why it stopped; New plan's build log says the same. Builds, simulations and sheet redraws run at a lower CPU priority so the planner's screens stay quick while it works; no figure changes (the nesting budget is work, not time) (#377).

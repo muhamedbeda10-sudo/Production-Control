@@ -820,6 +820,16 @@ def week_sched(S):
     return json.load(open('sched_week.json', encoding='utf-8')) if os.path.exists('sched_week.json') else S
 
 
+def nest_groups(lib, d, groups):
+    """the blocks of day d's groups [((machine, o, mat, thk, size), rows)], in order: the true-shape solves first, in parallel
+    (D058, into the cache), then each block. The build nests a day through here, and so does free nesting (#378)."""
+    _prefetch(lib, d, groups)
+    out = []
+    for i, ((mch, o_, mt, t, sz), blk) in enumerate(groups, 1):
+        out.append(_nest(lib, d, mch, mt, t, sz, blk)); progress(f'{d}: block {i} of {len(groups)} nested')
+    return out
+
+
 def walk_days(days, made, pull):
     """D184: [(index, day)] of the plan's `days` to nest for the days `made`. With pull-ahead: every day up to the last one made
     (an earlier day takes pieces of the later ones); without it a day depends on its own rows only."""
@@ -857,10 +867,7 @@ def build(L, pull=False, days=None):
             keys = set(zip(later.mat, later.thk.astype(float).round(3), later['size']))
             groups = [g for g in groups if (g[0][2], round(float(g[0][3]), 3), g[0][4]) in keys]
         progress(f'day {k} of {len(walk)}, {d}: {len(groups)} blocks')
-        _prefetch(lib, d, groups)                # D058: parallel true-shape solves into the cache
-        dbl = []
-        for i, ((mch, o_, mt, t, sz), blk) in enumerate(groups, 1):
-            dbl.append(_nest(lib, d, mch, mt, t, sz, blk)); progress(f'{d}: block {i} of {len(groups)} nested')
+        dbl = nest_groups(lib, d, groups)
         for bk in dbl: bk['net_own'], bk['drawn_own'] = bk['net'], len(bk['bins'])     # before any pull (release item 11 / review)
         if pull:
             progress(f'{d}: pull-ahead')

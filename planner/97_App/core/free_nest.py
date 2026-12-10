@@ -1,0 +1,184 @@
+"""#378 Free nesting (ADR 0039): a free list of Bodor parts and quantities nested, drawn and exported as DXF, with no weekly
+plan. The engine does the work (engine/plan_build/plan/free_nest.py: the plan's own rows of the parts, the plan's own
+nest); the app keeps the jobs in 97_App/data/free_nest/<id>/ (job.json, job.log, work/, out/) and runs one at a time, in
+the background at a lower CPU priority. A job never writes to a plan, the backlog or the machines."""
+import datetime as dt, json, os, re, shutil, subprocess, threading, time
+from .common import DATA_DIR, background
+from . import runner
+from .library import model_ids
+
+ROOT = os.path.join(DATA_DIR, 'free_nest')
+PARTS_DIR = os.path.join(ROOT, '_parts')
+KEEP = 20                       # jobs kept on disk, newest first
+MAX_LINES, MAX_QTY, MAX_UNITS = 400, 10000, 1000
+PARTS_TIMEOUT_S, JOB_TIMEOUT_S = 120, 3 * 3600
+ASSYS = ('TN', 'TC', 'CF', 'CB')
+_JOB = dict(id=None, proc=None, started=None)
+_LOCK = threading.Lock()
+_PARTS = {}                     # (model, library stamp) -> parts: the plan's rows of one unit do not change between two library edits
+
+
+def _script(cfg):
+    return os.path.join(cfg['engine_dir'], 'plan_build', 'plan', 'free_nest.py')
+
+
+def _env(cfg, **extra):
+    return runner.engine_env(CL_ROOT=cfg['library_root'], **extra)
+
+
+def running():
+    return runner._alive(_JOB['proc'])
+
+
+def models(cfg):
+    """the library's TX models, for the model pick"""
+    return sorted(model_ids(cfg))
+
+
+def _stamp(cfg):
+    """the engine's library pickles as one stamp: a library change (Setup / Library) gives new parts"""
+    base = os.path.join(cfg['engine_dir'], 'plan_build')
+    return tuple(int(os.path.getmtime(os.path.join(base, f))) for f in ('P.pkl', 'A.pkl', 'B.pkl') if os.path.exists(os.path.join(base, f)))
+
+
+def parts(cfg, model):
+    """{model, parts: [{model, assy, part, thk, mat, size, per_unit, L, W}]}: the Bodor parts of ONE unit of the model, as a plan
+    makes them (plan.py). Refused for a model the library does not have."""
+    model = str(model or '').strip()
+    if model not in model_ids(cfg): raise ValueError(f'{model or "(no model)"} is not a model of the library')
+    key = (model, _stamp(cfg))
+    if key not in _PARTS:
+        os.makedirs(PARTS_DIR, exist_ok=True)
+        work = os.path.join(PARTS_DIR, re.sub(r'[^A-Za-z0-9_-]', '_', model), 'work')
+        shutil.rmtree(os.path.dirname(work), ignore_errors=True)
+        try:
+            r = subprocess.run([cfg['python'], _script(cfg), 'parts', work, model], cwd=PARTS_DIR, env=_env(cfg), capture_output=True,
+                               text=True, timeout=PARTS_TIMEOUT_S, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f'Reading the parts of {model} took more than {PARTS_TIMEOUT_S // 60} minutes')
+        out = os.path.join(work, 'parts.json')
+        if r.returncode or not os.path.exists(out):
+            raise RuntimeError(f'Could not read the parts of {model}: ' + ((r.stdout or '') + (r.stderr or '')).strip()[-400:])
+        _PARTS[key] = json.load(open(out, encoding='utf-8')).get(model, [])
+        shutil.rmtree(os.path.dirname(work), ignore_errors=True)
+    return dict(model=model, parts=_PARTS[key])
+
+
+def _num(v, name, lo, hi, whole=True):
+    try: x = float(v)
+    except (TypeError, ValueError): raise ValueError(f'{name}: {v!r} is not a number')
+    if whole and x != int(x): raise ValueError(f'{name}: {v!r} is not a whole number')
+    if not lo <= x <= hi: raise ValueError(f'{name}: {v!r} is not between {lo} and {hi}')
+    return int(x) if whole else x
+
+
+def lines_value(lines):
+    """the lines as the engine takes them; the same part twice becomes one line (pieces added; its units only when both agree)"""
+    if not isinstance(lines, list) or not lines: raise ValueError('Add at least one part to nest')
+    if len(lines) > MAX_LINES: raise ValueError(f'At most {MAX_LINES} lines in one free nesting')
+    out = {}
+    for i, x in enumerate(lines, 1):
+        if not isinstance(x, dict): raise ValueError(f'Line {i}: not a part line')
+        ln = dict(model=str(x.get('model') or '').strip(), assy=str(x.get('assy') or ''), part=str(x.get('part') or '').strip(),
+                  thk=_num(x.get('thk'), f'Line {i} thickness', 0.1, 100, whole=False), mat=str(x.get('mat') or '').strip(),
+                  size=str(x.get('size') or '').strip(), qty=_num(x.get('qty'), f'Line {i} pieces', 1, MAX_QTY),
+                  units=_num(x.get('units') or 0, f'Line {i} units', 0, MAX_UNITS))
+        if not ln['model'] or not ln['part'] or not ln['mat']: raise ValueError(f'Line {i}: model, part and material are needed')
+        if ln['assy'] not in ASSYS: raise ValueError(f'Line {i}: assembly {ln["assy"]!r} is not one of {", ".join(ASSYS)}')
+        if not re.fullmatch(r'\d{3,4}x\d{3,4}', ln['size']): raise ValueError(f'Line {i}: sheet size {ln["size"]!r} is not like 1220x2440')
+        k = tuple(ln[f] for f in ('model', 'assy', 'part', 'thk', 'mat', 'size'))
+        if k in out:
+            o = out[k]; o['units'] = o['units'] if o['units'] == ln['units'] else 0; o['qty'] += ln['qty']
+            if o['qty'] > MAX_QTY: raise ValueError(f'{ln["part"]}: more than {MAX_QTY} pieces')
+        else:
+            out[k] = ln
+    return list(out.values())
+
+
+def start(cfg, lines, method=None):
+    """a new free nesting of the lines with the nesting method -> {id}. One at a time, and not while a plan is built."""
+    method = runner.nest_method_value(method)
+    lines = lines_value(lines)
+    with _LOCK:
+        if running(): raise RuntimeError('A free nesting is running; wait until it finishes')
+        if runner._alive(runner._STATE['proc']): raise RuntimeError('A plan is being built now; free nesting waits until it finishes')
+        jid = 'F' + dt.datetime.now().strftime('%Y%m%d-%H%M%S')
+        folder = os.path.join(ROOT, jid)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, 'job.json'), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(dict(method=method, lines=lines, created=dt.datetime.now().isoformat(timespec='seconds')), f, indent=1)
+        os.makedirs(runner.NEST_CACHE_DIR, exist_ok=True)
+        lf = open(os.path.join(folder, 'job.log'), 'w', encoding='utf-8')
+        cmd, kw = background([cfg['python'], '-u', _script(cfg), 'nest', folder])
+        proc = subprocess.Popen(cmd, cwd=folder, env=_env(cfg, NEST_CACHE=runner.NEST_CACHE_DIR), stdout=lf, stderr=subprocess.STDOUT, **kw)
+        _JOB.update(id=jid, proc=proc, started=time.time())
+        threading.Thread(target=_wait, args=(proc, lf, folder), daemon=True).start()
+        _prune()
+        return dict(id=jid)
+
+
+def _wait(proc, lf, folder):
+    try:
+        proc.wait(timeout=JOB_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        proc.kill(); proc.wait()
+        lf.write(f'\nStopped after {JOB_TIMEOUT_S // 3600} hours\n')
+    lf.close()
+
+
+def _prune():
+    for jid in _ids()[KEEP:]:
+        if jid != _JOB['id']: shutil.rmtree(os.path.join(ROOT, jid), ignore_errors=True)
+
+
+def _ids():
+    return sorted((d for d in os.listdir(ROOT) if d.startswith('F')), reverse=True) if os.path.isdir(ROOT) else []
+
+
+def _folder(jid):
+    jid = os.path.basename(str(jid or ''))
+    f = os.path.join(ROOT, jid)
+    if not jid.startswith('F') or not os.path.isdir(f): raise FileNotFoundError(f'free nesting {jid!r}')
+    return jid, f
+
+
+def _job(jid, f):
+    """one job as the list shows it: state running / done / failed, its lines, what it gave"""
+    J = json.load(open(os.path.join(f, 'job.json'), encoding='utf-8'))
+    res = os.path.join(f, 'out', 'result.json')
+    live = jid == _JOB['id'] and running()
+    lg = os.path.join(f, 'job.log')
+    log = open(lg, encoding='utf-8', errors='replace').read()[-15000:] if os.path.exists(lg) else ''
+    out = dict(id=jid, created=J.get('created'), method=J['method'], lines=len(J['lines']), pieces=sum(int(x['qty']) for x in J['lines']),
+               models=sorted({x['model'] for x in J['lines']}), state='running' if live else 'done' if os.path.exists(res) else 'failed')
+    if live:
+        out.update(progress=runner.progress(log), elapsed_s=int(time.time() - _JOB['started']))
+    elif out['state'] == 'done':
+        R = json.load(open(res, encoding='utf-8'))
+        out.update(totals=R.get('totals'), seconds=R.get('seconds'), missing=len(R.get('missing') or []))
+    else:
+        out['error'] = ' | '.join(x.strip() for x in log.splitlines()[-4:] if x.strip())[-400:] or 'it stopped before it began'
+    return out
+
+
+def jobs():
+    """the kept free nestings, newest first, and whether one runs now"""
+    out = []
+    for jid in _ids():
+        try: out.append(_job(jid, os.path.join(ROOT, jid)))
+        except (OSError, ValueError, KeyError): continue        # a job folder half written or removed meanwhile
+    return dict(running=running(), jobs=out)
+
+
+def result(cfg, jid):
+    """a done job's result: its blocks (figures, parts, each layout's drawing and DXF file) and the lines it took; paths of
+    the drawings and files are relative to the library root (read by /api/image and /api/download)"""
+    jid, f = _folder(jid)
+    p = os.path.join(f, 'out', 'result.json')
+    if not os.path.exists(p): raise RuntimeError('This free nesting has no result yet')
+    R = json.load(open(p, encoding='utf-8'))
+    base = os.path.relpath(os.path.join(f, 'out'), cfg['library_root']).replace(os.sep, '/')
+    zp = os.path.join(f, 'out', 'nest_dxf', 'ALL_DXF.zip')
+    R.update(id=jid, base=base, all_dxf=f'{base}/nest_dxf/ALL_DXF.zip' if os.path.exists(zp) else '',
+             lines=json.load(open(os.path.join(f, 'job.json'), encoding='utf-8'))['lines'])
+    return R

@@ -737,7 +737,8 @@ def busy():
     """what runs now (the stop / update scripts check this before they end the app): build, simulation, compare, redraw,
     one-day sheet"""
     out = dict(run=_alive(_STATE['proc']), sim=_alive(_SIM['proc']), compare=any(_alive(p) for p in list(_CMP['procs'].values())),
-               redraw=_REDRAW.locked(), day_sheet=_DAY_RUNS > 0, manual=_manual_running(), dxf=_dxf_running())
+               redraw=_REDRAW.locked(), day_sheet=_DAY_RUNS > 0, manual=_manual_running(), dxf=_dxf_running(),
+               free_nest=_free_running())
     out['busy'] = any(out.values())
     return out
 
@@ -745,6 +746,11 @@ def busy():
 def _dxf_running():
     from . import nesting
     return nesting.dxf_running()
+
+
+def _free_running():
+    from . import free_nest
+    return free_nest.running()
 
 
 def _manual_running():
@@ -779,6 +785,8 @@ def start(cfg, did, mode, per_day, start_date, first, nesting, weights='balanced
         p = _STATE['proc']
         if _alive(p):
             raise RuntimeError('A plan is being built now; wait until it finishes')
+        if _free_running():          # #378 the 2-core server nests one thing at a time
+            raise RuntimeError('A free nesting is running (Planning > Free nesting); wait until it finishes')
         try: reap_excel(cfg)
         except Exception as e: print('Excel cleanup failed (the build goes on):', e)
         if not snapshot_from:

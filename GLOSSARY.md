@@ -131,6 +131,11 @@ All the pieces one plan day cuts on one machine from one material, thickness and
 _Avoid_: batch, job
 _Arabic_: البلوك
 
+**Free nesting**:
+A list of Bodor parts and pieces nested without a plan (Planning › Free nesting): the plan's own rows of each part and the plan's own nest, every model of a material, thickness and **Sheet size** in one **Block**; it gives drawings and DXF files and writes nothing to a plan or to the machines (ADR 0039).
+_Avoid_: manual nesting, quick nest
+_Arabic_: تعشيق حر
+
 **Sheet size**:
 The stock plate the block is cut from, short side x long side in mm (1220x2440, 1500x3000).
 _Arabic_: مقاس اللوح
