@@ -3,7 +3,7 @@
 import { groupAchievement } from "@/lib/domain/achievement";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { MonthPill, planMonthOf } from "@/components/MonthPill";
-import { LineSwitch } from "@/components/LineSwitch";
+import { LinePicker } from "@/components/LinePicker";
 import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
@@ -510,7 +510,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
       <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0} exportHere={false}
-        head={<><LineSwitch /><PlanViewToggle value="monthly" /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / FG / SEC…" settle />{barTools}</>}
+        head={<><LinePicker mode="route" /><PlanViewToggle value="monthly" /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / FG / SEC…" settle />{barTools}</>}
       >
         <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
         {products.length > 1 && <SelectFilter label="Product" value={product} onChange={setProduct} options={products.map((p) => ({ value: p, label: p }))} />}
