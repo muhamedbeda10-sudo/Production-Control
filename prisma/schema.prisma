@@ -2336,9 +2336,33 @@ model TrackRow {
   recordedBy String?
   recordedAt DateTime?
   fromFile   String? // the paper's file name(s) it was read from
+  // H4: the recording (one Confirm of papers) it came in with; null on sheet rows and rows from before H4
+  recordingId Int?
+  recording   TrackRecording? @relation(fields: [recordingId], references: [id])
+  // a row fixed in the app: when (its before / after are in AuditLog)
+  changedAt  DateTime?
+  // a voided row stays here and in the Log, struck through, and is left out of the engine's inputs (a blank row in its place)
+  voidedAt   DateTime?
+  voidedBy   String?
+  voidReason String?
 
   @@unique([tab, rowNo])
   @@index([origin])
+  @@index([recordingId])
+}
+
+// One recording (H4): one Confirm of papers, with the papers it read (kept on /app/uploads/papers) and who / when.
+model TrackRecording {
+  id     Int        @id @default(autoincrement())
+  kind   String // "papers"
+  at     DateTime   @default(now())
+  byId   Int?
+  byName String?
+  // [{ name, url, size }]: url null when the file was not kept
+  files  Json       @default("[]")
+  rows   TrackRow[]
+
+  @@index([at])
 }
 
 // The one set of inputs in force: the report day and shift it was taken with, where it came from and when.

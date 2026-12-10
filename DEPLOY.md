@@ -157,7 +157,7 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 - **قفل الأرقام (H5):** بعد أي ديبلوي بيلمس محرك الأرقام، من جلسة ATC Server: صدّر مدخلات التتبع (read-only) كـ
   `{meta, rows}`:
   `psql -At -c "select json_build_object('meta',(select json_build_object('rd',rd,'shift',shift,'mtrError',\"mtrError\") from \"TrackMeta\" where id=1),'rows',(select json_agg(json_build_object('tab',tab,'rowNo',\"rowNo\",'cells',cells) order by tab,\"rowNo\") from \"TrackRow\" where origin <> 'sheet-gone'))" | gzip > in.json.gz`
-  (صفوف `sheet-gone` = صفوف MTR اتشالت من شيت الـ MTR: محفوظة بس المحرك مش بيعدّها، D223)
+  (صفوف `sheet-gone` = صفوف MTR اتشالت من شيت الـ MTR: محفوظة بس المحرك مش بيعدّها، D224)
   وبعدين `docker cp in.json.gz <atc-app>:/tmp/in.json.gz && docker exec <atc-app> node scripts/dist/tracking-number-lock.mjs /tmp/in.json.gz --reference`
   لازم يطلع `number lock: identical`. أي فرق = الديبلوي يرجع (Rollback). تصدير 10-12 قبل H5: `/srv/atc-ops/exports/track-inputs-live-20261210T0441Z.json.gz`.
 

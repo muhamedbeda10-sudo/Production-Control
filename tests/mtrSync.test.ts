@@ -17,10 +17,10 @@ const h = vi.hoisted(() => ({
   sheet: { raw: [] as unknown[][], shown: [] as unknown[][], fail: 0, gate: null as Promise<void> | null, reads: 0, throws: null as Error | null, realToken: false },
 }));
 
-/** Prisma's `where` as this code uses it: equal, { not }, { lt }, { in }, OR. */
+/** Prisma's `where` as this code uses it: equal, { not }, { lt }, { in }, OR (a missing field = null). */
 const matches = (r: Row, where: Where = {}): boolean => Object.entries(where).every(([k, v]) => {
   if (k === "OR") return (v as Where[]).some((w) => matches(r, w));
-  const x = (r as unknown as Record<string, unknown>)[k];
+  const x = (r as unknown as Record<string, unknown>)[k] ?? null; // a field the fake's row lacks (voidedAt, changedAt) is null, as in the database
   if (v && typeof v === "object" && "not" in v) return x !== (v as { not: unknown }).not;
   if (v && typeof v === "object" && "in" in v) return (v as { in: unknown[] }).in.includes(x);
   if (v && typeof v === "object" && "lt" in v) return (x as number) < (v as { lt: number }).lt;
@@ -30,7 +30,7 @@ const matches = (r: Row, where: Where = {}): boolean => Object.entries(where).ev
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => {
   const { db } = h;
-  const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+  const clone = <T,>(v: T): T => (v === undefined ? null : JSON.parse(JSON.stringify(v))) as T;
   const pick = (r: Row, select?: Record<string, boolean>) => (select ? Object.fromEntries(Object.keys(select).map((k) => [k, clone((r as unknown as Record<string, unknown>)[k])])) : clone(r));
   const trackRow = {
     findMany: async ({ where, select }: { where?: Where; select?: Record<string, boolean> }) => {

@@ -7,6 +7,7 @@ import { engineTracker } from "@/lib/server/tracking";
 import { sheetOrderRows } from "@/lib/tracking/oldTracker";
 import { toISODate } from "@/lib/domain/dates";
 import { PageHead } from "@/components/ui";
+import { RecordedHistoryButton } from "@/components/RecordedHistoryButton";
 import { PlanImportBox } from "@/components/PlanImport";
 import { getCurrentPlanNo, getPlanNos } from "@/lib/server/data";
 import { OrdersTable } from "@/components/OrdersTable";
@@ -63,7 +64,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-6">
       <RememberLastVisit storageKey="orders:last" keepLine />
-      <PageHead title="Orders Registry" sub={`Monthly plans · ${rows.length} orders · ${totalQty} pcs planned`} />
+      <PageHead title="Orders Registry" sub={`Monthly plans · ${rows.length} orders · ${totalQty} pcs planned`}
+        actions={<RecordedHistoryButton query="plans=1" title="Plan orders" label="Plan changes" />} />
       <div>
         <OrdersTable
           line={line}
