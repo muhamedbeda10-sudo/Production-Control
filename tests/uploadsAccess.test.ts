@@ -5,12 +5,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // one the app made answers "not found".
 
 const h = vi.hoisted(() => ({
-  me: null as { id: number; isOwner: boolean } | null,
+  me: null as { id: number; isOwner: boolean; perms?: string[]; hidden?: string[] } | null,
   readFile: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/server/auth", () => ({ getCurrentUser: async () => h.me }));
+vi.mock("@/lib/server/auth", () => ({
+  getCurrentUser: async () => h.me,
+  hasPerm: (u: { perms?: string[] }, k: string) => (u.perms ?? []).includes(k),
+  hiddenTabsOf: (u: { hidden?: string[] }) => new Set(u.hidden ?? []),
+}));
 vi.mock("node:fs/promises", async (orig) => ({ ...(await orig<typeof import("node:fs/promises")>()), readFile: h.readFile }));
 
 import { serveUpload } from "@/lib/server/uploads";
@@ -50,5 +54,26 @@ describe("serveUpload (the app's own folder)", () => {
   it("answers not found to a name the app never makes", async () => {
     for (const name of ["../secret.pdf", ".env", "x.html", "x.svg", "x"]) expect((await serveUpload("notes", name)).status).toBe(404);
     expect(h.readFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("serveUpload (the production papers, audit PERM-2)", () => {
+  const PAPER = `${"a".repeat(64)}.jpg`;
+  it("opens a kept paper to whom sees the Log", async () => {
+    h.me = { id: 7, isOwner: false, hidden: ["tracker", "tracker.lv"] };
+    expect((await serveUpload("papers", PAPER)).status).toBe(200);
+  });
+  it("opens it to whom records papers on a Plan Tracker they see", async () => {
+    h.me = { id: 7, isOwner: false, perms: ["report.record"], hidden: ["log", "tracker.lv", "tracker.mb"] };
+    expect((await serveUpload("papers", PAPER)).status).toBe(200);
+  });
+  it("answers not found to anyone else signed in — and reads nothing", async () => {
+    for (const me of [{ hidden: ["log"] }, { perms: ["report.record"], hidden: ["log", "tracker", "tracker.lv", "tracker.mb"] }]) {
+      h.me = { id: 7, isOwner: false, ...me };
+      expect((await serveUpload("papers", PAPER)).status).toBe(404);
+    }
+    expect(h.readFile).not.toHaveBeenCalled();
+    h.me = { id: 7, isOwner: false, hidden: ["log"] };
+    expect((await serveUpload("avatars", "1-abc.jpg")).status).toBe(200); // a round button stays everyone's
   });
 });

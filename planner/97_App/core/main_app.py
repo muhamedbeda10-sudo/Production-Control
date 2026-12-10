@@ -7,7 +7,7 @@ one integrated app, no duplicated data). The planner reads; it never writes ther
                                               plus the balances carried from earlier weeks (shape in weekly_workbook)
   GET {ATC_APP_URL}/api/planning/actuals?plan=<id>&plan=<id>   the complete units each plan's own machine records make:
                                               {plans: {<id>: {onMachines, units: [{order, assy, complete, ...}]}},
-                                              orders: [{order, assy, complete}] across those plans (ADR 0031)} (spec #124)
+                                              orders: [{order, assy, complete}] across those plans (ADR 0032)} (spec #124)
 
 Both with the header X-Planning-Key = env PLANNING_SHARED_KEY. ATC_APP_URL defaults to http://127.0.0.1:3000 (both
 apps on one machine / one server). Without the key the main app is 'not connected' and the planner works alone on its
@@ -76,7 +76,7 @@ def _get(path, fresh=False):
 def plan_units(plan_ids):
     """the complete units of these accepted plans on the machines in Production Control, in one call (always fresh:
     the floor records move) -> {plans: {plan_id: {onMachines, units: [{order, assy, complete, ...}]}}, orders: [{order,
-    assy, complete}] or None}; None when not connected. orders (ADR 0031) = every complete unit the papers made for each
+    assy, complete}] or None}; None when not connected. orders (ADR 0032) = every complete unit the papers made for each
     order's assembly since the earliest of these plans began, on any of their lines, each paper once; None from an older
     Production Control that does not send it."""
     got = _get('/api/planning/actuals?' + urllib.parse.urlencode([('plan', p) for p in plan_ids]), fresh=True)

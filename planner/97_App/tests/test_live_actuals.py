@@ -24,7 +24,7 @@ class LiveCuts(unittest.TestCase):
         self.assertEqual(got, {'TC': 3, 'TN': 3, 'CF': 0})                            # never past what a row planned
 
     def test_a_row_no_cut_can_change_keeps_its_units_out_of_the_share(self):
-        # ADR 0031: A's row was cut 15 then fully carried; the order's 15 units are A's, none go on to plan B's row
+        # ADR 0032: A's row was cut 15 then fully carried; the order's 15 units are A's, none go on to plan B's row
         left = backlog.units_left([dict(order='MO1', assy='CF', complete=15)])
         backlog.live_cuts([dict(ROW, assy='CF', planned_units=20, cut_units=15, status='carried')], None, left)
         self.assertEqual(backlog.live_cuts([dict(ROW, assy='CF', planned_units=5)], None, left)[0]['cut'], 0)
@@ -75,7 +75,7 @@ class Pull(unittest.TestCase):
         self.assertEqual(self.rows()['TC'], (3, 1, 'open', True))
 
     def test_the_orders_across_plans_count(self):
-        # ADR 0031 (Beda 10-12): everything the papers cut for the MO, not only this plan's lines in its window
+        # ADR 0032 (Beda 10-12): everything the papers cut for the MO, not only this plan's lines in its window
         units = dict(onMachines=True, units=[dict(order='MO1', assy='TC', planned=4, complete=1)])
         with mock.patch.object(main_app, 'plan_units', return_value=dict(plans={'P1': units}, orders=[dict(order='MO1', assy='TC', complete=3)])):
             runner.pull_actuals(self.cfg)

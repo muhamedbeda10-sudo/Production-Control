@@ -202,7 +202,7 @@ class Backlog(unittest.TestCase):
 
 
 class MidWeek(unittest.TestCase):
-    """PLN-2 (#255, ADR 0031): plan B built mid-week while plan A still has days to cut. Probe: A plans 60 CF over
+    """PLN-2 (#255, ADR 0032): plan B built mid-week while plan A still has days to cut. Probe: A plans 60 CF over
     Sun / Tue / Thu (20 each); by Wednesday 30 are cut. B takes only the 10 A owes for its past days; A keeps Thursday's 20
     and its later cuts are still credited (Beda 10-12: everything the papers cut for the MO counts)."""
     K = ('M1', 'S1', 'MO1', 'CF')

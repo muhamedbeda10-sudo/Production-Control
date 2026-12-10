@@ -12,7 +12,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ### Fixed
 - Planner: a plan is refused at accept when another plan of the same week (same weekly file and sheet) is already accepted, or when the backlog changed since it was built (a plan was accepted or actual cuts came in after it): it says to build again, so no part is planned twice. The assistant's accept card asks the planner first and is not offered then (ADR 0030, #254).
-- Planner: a plan built mid-week no longer re-plans the days the accepted plan still has to cut. It takes only what that plan owes for its past days; the running plan keeps the rest and its later cuts still count. Every cutting paper for an MO now counts against the planner's backlog, also outside a plan's window, shared out oldest plan first (ADR 0031, #255).
+- Planner: a plan built mid-week no longer re-plans the days the accepted plan still has to cut. It takes only what that plan owes for its past days; the running plan keeps the rest and its later cuts still count. Every cutting paper for an MO now counts against the planner's backlog, also outside a plan's window, shared out oldest plan first (ADR 0032, #255).
 
 ### Changed
 - Guards: ratchet tests in `tests/guards/` (layer boundaries, UI kit, naming, formatting) keep today's count of each old pattern per file and fail when new code adds one; ESLint warns on the same patterns (`guard/ui-syntax`, layer imports) so the old code still passes (#280).
@@ -37,6 +37,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Putting voided rows back on the Log checks them as a Confirm of Read papers does: a row whose line, or whose paper, was recorded again while it was voided is flagged, and is put back only with its own tick (#260).
 - A fix on the Log meets the rules of Read papers: the stage and lists picked from Read papers' lists, a whole quantity above 0 (an empty one is no longer saved as 0), a part, a machine on Cutting; a fix that makes a duplicate of another live line is flagged and saved only with its own tick. The fix is a real form (Enter reviews, then confirms) (#261).
 - The Plan Tracker, Closing, Trace and the Log count the MTR's deliveries after the newest paper day (a Friday's deliveries were left out until the next paper): the to-date run goes to the MTR's last day, never after today. The MTR note says so when the figures shown stop before the MTR's last day (the Dashboard's picked day) (#262).
+- Read papers' key (`report.record`) can be ticked on Users & Permissions (every admin starts ticked, by migration); recording follows the Plan Tracker, not the Dashboard, and a production row is recorded only on a line whose Plan Tracker the person sees. The kept papers open only to whom sees the Log or records papers, a BOM's drawing & nesting history only to whom sees that line's Plan Tracker, and a test holds every gate's key to the catalogue (#271).
 
 ### Removed
 - Repo clutter: the old VBA modules and workbook (`reference/`), the planner's Parts Map sheet CSVs (`planner/85_Production_Tracking_Sheet/`) and an unused logo.
