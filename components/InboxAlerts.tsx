@@ -82,8 +82,8 @@ export function InboxAlerts({ initial }: { initial: InboxHead }) {
         }
         const seen = seenMax.current;
         const now = Date.now();
-        const fresh = popupsAfter(r.items, seen);
-        setCards((xs) => mergePopups(xs, r.items, seen, now));
+        const fresh = popupsAfter(r.data, seen);
+        setCards((xs) => mergePopups(xs, r.data, seen, now));
         // what the head named has had its turn too — an item that never pops
         // up (the person's own) is not asked about again
         seenMax.current = Math.max(seen, head.latestId, ...fresh.map((i) => i.id));
@@ -118,10 +118,10 @@ export function InboxAlerts({ initial }: { initial: InboxHead }) {
   const read = async (id: number): Promise<boolean> => {
     setErr(null);
     setBusy(true);
-    const r = await markInboxRead([id]).catch(() => ({ ok: false, error: "Not marked read — check the connection and try again." }));
+    const r = await markInboxRead({ ids: [id] }).catch(() => ({ ok: false as const, error: "Not marked read — check the connection and try again." }));
     setBusy(false);
     if (!r.ok) {
-      setErr(r.error ?? "Not marked read.");
+      setErr(r.error);
       // the card stays to try again
       setCards((xs) => holdPopups(xs, Date.now() + INBOX_POPUP_SHOW_MS, id));
       return false;

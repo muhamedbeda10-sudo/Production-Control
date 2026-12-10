@@ -7,7 +7,8 @@ One rule, one place; screens only show. Each layer imports only the layers below
 | `lib/tracking/engine` | every figure, status, due, delay, placement, attendance count | itself only, and the pure rules moved to `lib/domain/rules/` (which import nothing; first: `meterBoxPieces.ts`, #276) |
 | `lib/domain` | pure rules and registries: `dates.ts`, `lines.ts`, `meterBox.ts`, `permissions.ts`, `access.ts`, `format.ts`, `fieldNames.ts` | `lib/domain` only; never `lib/server`, Prisma or the engine |
 | `lib/tracking` (feeds) | reshape `out.result` for one screen; sums and filters only | the engine (by name), `lib/domain` |
-| `lib/server` | database (`lib/db.ts`), files, guards, locks, transactions | everything above |
+| `lib/schemas` | the zod schemas of the server actions' inputs (ADR 0035) | `lib/domain`, `lib/tracking` (its pure checks and types), zod |
+| `lib/server` | database (`lib/db.ts`), files, guards, locks, transactions; `action()` builds every server action | everything above |
 | `app`, `components` | display and input | server actions, feeds, `lib/domain`; never Prisma, `lib/db` or engine values (engine types are fine) |
 
 ## Rules
@@ -27,6 +28,7 @@ One rule, one place; screens only show. Each layer imports only the layers below
 
 ## Enforced by
 
-- `eslint.config.mjs`: layer boundaries as warnings (`@typescript-eslint/no-restricted-imports`).
+- `eslint.config.mjs`: layer boundaries as warnings (`@typescript-eslint/no-restricted-imports`); a `"use client"` file importing an engine value is an error.
+- `tests/guards/architecture.test.ts` (`engine-run-in-client-bundle`): no client file reaches the engine's entry or core through `lib/` (docs/performance.md 3).
 - `tests/guards/architecture.test.ts`: a ratchet; each file's count of an old pattern may only go down.
 - `tests/trackRowReaders.test.ts`, the number, screen and Excel locks (ADR 0003).

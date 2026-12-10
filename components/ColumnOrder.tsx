@@ -57,7 +57,7 @@ export function ColumnOrder({ saved }: { saved: { key: string; value: string }[]
     const r = new Reorderer(initial, {
       announce: setSaid,
       openMenu: (e, target, moves) => openRef.current({ preventDefault: () => e.preventDefault(), clientX: e.clientX, clientY: e.clientY, target }, moves),
-      save: (key, value) => { queue = queue.then(() => saveUserPref(key, value)).catch(() => undefined); },
+      save: (key, value) => { queue = queue.then(() => saveUserPref({ key, value })).catch(() => undefined); },
     });
     engine.current = r;
     r.start();

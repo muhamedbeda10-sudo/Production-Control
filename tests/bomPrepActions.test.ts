@@ -46,22 +46,22 @@ beforeEach(() => {
 describe("setBomPrepAction", () => {
   it("asks the line's own key (the matrix's prep.mark)", async () => {
     expect((await setBomPrepAction({ line: "TR", bom: "b-1", state: "drawing", dateISO: TODAY })).ok).toBe(true);
-    expect(await setBomPrepAction({ line: "LV", bom: "b-1", state: "drawing", dateISO: TODAY })).toEqual({ ok: false, error: forbiddenText("prep.mark") });
+    expect(await setBomPrepAction({ line: "LV", bom: "b-1", state: "drawing", dateISO: TODAY })).toEqual({ ok: false, code: "forbidden", error: forbiddenText("prep.mark") });
     h.me.mockResolvedValue({ id: 1, name: "Sara", perms: ["lv.prep"] });
     expect((await setBomPrepAction({ line: "LV", bom: "b-1", state: "drawing", dateISO: TODAY })).ok).toBe(true);
   });
 
   it("refuses whoever lacks the key or the line's sheet, and writes nothing", async () => {
     h.me.mockResolvedValue({ id: 1, name: "Sara", perms: [] });
-    expect(await setBomPrepAction({ line: "TR", bom: "B-1", state: "drawing", dateISO: TODAY })).toEqual({ ok: false, error: forbiddenText("prep.mark") });
+    expect(await setBomPrepAction({ line: "TR", bom: "B-1", state: "drawing", dateISO: TODAY })).toEqual({ ok: false, code: "forbidden", error: forbiddenText("prep.mark") });
     h.me.mockResolvedValue({ id: 1, name: "Sara", perms: ["tracker.prep"], hidden: ["tracker"] });
-    expect(await setBomPrepAction({ line: "TR", bom: "B-1", state: "drawing", dateISO: TODAY })).toEqual({ ok: false, error: forbiddenText("prep.mark") });
+    expect(await setBomPrepAction({ line: "TR", bom: "B-1", state: "drawing", dateISO: TODAY })).toEqual({ ok: false, code: "forbidden", error: forbiddenText("prep.mark") });
     expect(h.tx.bomPrepEvent.create).not.toHaveBeenCalled();
   });
 
   it("adds a row under the BOM's key, with who marked it", async () => {
     const r = await setBomPrepAction({ line: "TR", bom: "  b-1 ", state: "nesting", dateISO: TODAY, note: " rev B " });
-    expect(r).toMatchObject({ ok: true, mark: { state: "nesting", dateISO: TODAY, note: "rev B" } });
+    expect(r).toMatchObject({ ok: true, data: { state: "nesting", dateISO: TODAY, note: "rev B" } });
     expect(h.tx.bomPrepEvent.create.mock.calls[0][0].data).toMatchObject({ line: "TR", bom: "B-1", state: "nesting", note: "rev B", byId: 1, by: "Sara" });
   });
 
@@ -97,21 +97,21 @@ describe("setBomPrepAction", () => {
 describe("bomPrepHistoryAction", () => {
   it("reads the BOM's marks, the newest first, and whether this account may mark", async () => {
     h.prisma.bomPrepEvent.findMany.mockResolvedValue([row({ id: 2, state: "nesting" }), row({ id: 1 })]);
-    const r = await bomPrepHistoryAction("LV", "b-1");
-    expect(r).toMatchObject({ ok: true, canMark: false, history: [{ id: 2, state: "nesting" }, { id: 1, state: "drawing" }] });
+    const r = await bomPrepHistoryAction({ line: "LV", bom: "b-1" });
+    expect(r).toMatchObject({ ok: true, data: { canMark: false, history: [{ id: 2, state: "nesting" }, { id: 1, state: "drawing" }] } });
     expect(h.prisma.bomPrepEvent.findMany.mock.calls[0][0].where).toEqual({ line: "LV", bom: "B-1" });
   });
 
   it("reads a line's marks only for whom sees that line's Plan Tracker (audit PERM-2)", async () => {
     h.me.mockResolvedValue({ id: 1, name: "Sara", perms: [], hidden: ["tracker.lv"] });
-    expect(await bomPrepHistoryAction("LV", "B-1")).toEqual({ ok: false, error: forbiddenText("tracker.read") });
+    expect(await bomPrepHistoryAction({ line: "LV", bom: "B-1" })).toEqual({ ok: false, code: "forbidden", error: forbiddenText("tracker.read") });
     expect(h.prisma.bomPrepEvent.findMany).not.toHaveBeenCalled();
     h.prisma.bomPrepEvent.findMany.mockResolvedValue([]);
-    expect(await bomPrepHistoryAction("TR", "B-1")).toMatchObject({ ok: true });
+    expect(await bomPrepHistoryAction({ line: "TR", bom: "B-1" })).toMatchObject({ ok: true });
   });
 
   it("asks a signed-in account", async () => {
     h.me.mockResolvedValue(null);
-    expect(await bomPrepHistoryAction("TR", "B-1")).toEqual({ ok: false, error: ACCESS_TEXT.auth });
+    expect(await bomPrepHistoryAction({ line: "TR", bom: "B-1" })).toEqual({ ok: false, code: "auth", error: ACCESS_TEXT.auth });
   });
 });

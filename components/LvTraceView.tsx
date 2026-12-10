@@ -92,7 +92,7 @@ export function LvTraceView({ t }: { t: LvTraceResult }) {
       </section>
 
       {/* the orders */}
-      <TableFrame sheet={members} className="bg-surface border rounded-card">
+      <TableFrame card sheet={members}>
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="text-left">

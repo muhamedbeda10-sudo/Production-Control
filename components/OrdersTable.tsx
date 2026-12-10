@@ -66,7 +66,7 @@ export function OrdersTable({ rows, line = "TR", lineSwitch }: {
         <span className="text-xs text-muted">Total qty (shown): <b className="text-foreground tabnum">{totalQty}</b></span>
       </FilterBar>
 
-      <TableFrame sheet={sheet} className="bg-surface border rounded-xl">
+      <TableFrame card sheet={sheet}>
         <table className="table-cards w-full text-sm border-collapse">
           <thead>
             <tr className="bg-brand-fill text-white text-left">

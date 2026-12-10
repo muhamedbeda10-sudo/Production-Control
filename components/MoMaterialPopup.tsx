@@ -36,9 +36,9 @@ export function useMaterial(mos: readonly string[], items: readonly string[]) {
   const keyItems = items.join(",");
   useEffect(() => {
     let live = true;
-    moMaterialAction(keyMos.split(","), keyItems.split(",").filter(Boolean)).then((r) => {
+    moMaterialAction({ mos: keyMos.split(","), items: keyItems.split(",").filter(Boolean) }).then((r) => {
       if (!live) return;
-      if (r.ok) { setData({ view: r.view, canEnter: r.canEnter }); setError(""); } else setError(r.error);
+      if (r.ok) { setData({ view: r.data.view, canEnter: r.data.canEnter }); setError(""); } else setError(r.error);
     }).catch(() => live && setError("Could not read the material — try again."));
     return () => { live = false; };
   }, [keyMos, keyItems, tick]);
@@ -144,7 +144,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
   const [added, setAdded] = useState<{ code: string; name: string; items: string[] }[]>([]);
   const [newCode, setNewCode] = useState("");
   const [codes, setCodes] = useState<{ code: string; name: string }[] | null>(null);
-  const loadCodes = () => { if (codes === null) { setCodes([]); materialCodesAction().then((r) => r.ok && setCodes(r.codes)).catch(() => undefined); } };
+  const loadCodes = () => { if (codes === null) { setCodes([]); materialCodesAction().then((r) => r.ok && setCodes(r.data)).catch(() => undefined); } };
   const view = data?.view;
   const parts = (view?.items ?? []).map((it) => {
     const extras = added.filter((a) => a.items.includes(it.item)).map(({ code, name }) => ({ code, name }));
@@ -302,6 +302,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
                           {onlyAdded && <button type="button" className="btn btn-sm btn-ghost -me-1" onClick={() => dropMaterial(m.code)} disabled={pending} aria-label={`Take ${m.code} out`} title="Take this material out — nothing is saved for it yet"><X size={14} aria-hidden /></button>}
                         </header>
                         {rows.length > 0 ? (
+                          <TableFrame density="own" enlarge={false}>
                           <table className="mm-table">
                             <thead>
                               <tr>
@@ -343,6 +344,7 @@ function MaterialSummary({ mos, items, label, onOpen, onClose, onSaved }: { mos:
                               })}
                             </tbody>
                           </table>
+                          </TableFrame>
                         ) : <p className="text-sm text-muted">Add the parts made from it, with what one unit takes.</p>}
                         {data.canEnter && addable.length > 0 && (
                           <Select
@@ -445,7 +447,7 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy, setDirty }: { i
   const lines = specLinesOf({ bomLines, orders: chosen }, extras);
   const [codes, setCodes] = useState<{ code: string; name: string }[] | null>(null);
   const [newCode, setNewCode] = useState("");
-  const loadCodes = () => { if (codes === null) { setCodes([]); materialCodesAction().then((r) => r.ok && setCodes(r.codes)).catch(() => undefined); } };
+  const loadCodes = () => { if (codes === null) { setCodes([]); materialCodesAction().then((r) => r.ok && setCodes(r.data)).catch(() => undefined); } };
   const addCode = () => {
     const code = newCode.trim().toUpperCase();
     const bad = extraCodeError(code);
@@ -489,7 +491,7 @@ function ItemPanel({ it, canEnter, viewOnly, onChanged, setBusy, setDirty }: { i
       if (r.ok) {
         setValues({});
         setExtras([]);
-        setMsg({ ok: true, text: r.changed === 0 ? "Nothing changed." : group ? `Saved on ${r.mos.length} MO${r.mos.length === 1 ? "" : "s"}.` : "Saved." });
+        setMsg({ ok: true, text: r.data.changed === 0 ? "Nothing changed." : group ? `Saved on ${r.data.mos.length} MO${r.data.mos.length === 1 ? "" : "s"}.` : "Saved." });
         onChanged();
       } else setMsg({ ok: false, text: r.error });
     });

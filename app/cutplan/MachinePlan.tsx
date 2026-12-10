@@ -15,6 +15,7 @@ import { donePcs, lineStateOf, sheetLabel, type LineState } from "@/lib/domain/c
 import type { MachinePlanData, MachinePlanLine } from "@/lib/server/cutPlan";
 import type { PlannerPlanRow } from "@/lib/server/cutPlan";
 import { bringInPlan, listPlannerPlans, matchMachines, removePlan } from "./actions";
+import type { Result } from "@/lib/domain/result";
 
 // The Machine plan: a day's lines machine by machine — order, part, sheet,
 // the pieces asked and cut — each ticked by the cutting papers (Read papers on
@@ -85,14 +86,11 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
   const anyCut = data.lines.some((l) => l.cutPcs > 0);
   const editable = !!plan?.active;
 
-  function run<T extends { ok: boolean; error?: string; message?: string }>(fn: () => Promise<T>, after?: (r: T) => void) {
+  function run(fn: () => Promise<Result<string>>) {
     start(async () => {
       const r = await fn();
-      setMsg(r.ok ? { ok: true, text: r.message ?? "Done." } : { ok: false, text: r.error ?? "Failed." });
-      if (r.ok) {
-        after?.(r);
-        router.refresh();
-      }
+      setMsg(r.ok ? { ok: true, text: r.data } : { ok: false, text: r.error });
+      if (r.ok) router.refresh();
     });
   }
 
@@ -207,7 +205,7 @@ export function MachinePlan({ data, canImport }: { data: MachinePlanData; canImp
                 </section>
               ))}
             </div>
-            <TableFrame className="hidden sm:block bg-surface border rounded-card">
+            <TableFrame card className="hidden sm:block">
               <table className="w-full text-sm border-collapse">
                 <thead>
                   <tr className="text-left">
@@ -348,14 +346,14 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: (text: 
   useEffect(() => {
     start(async () => {
       const r = await listPlannerPlans();
-      if (r.ok) setRows(r.plans ?? []);
-      else setErr(r.error ?? "Failed.");
+      if (r.ok) setRows(r.data);
+      else setErr(r.error);
     });
   }, []);
   const bring = (path: string) => start(async () => {
     const r = await bringInPlan(fd({ path }));
-    if (r.ok) onDone(r.message ?? "Brought in.");
-    else setErr(r.error ?? "Failed.");
+    if (r.ok) onDone(r.data);
+    else setErr(r.error);
   });
   return (
     <Modal title="From Planning" sub="A plan accepted in Planning comes onto the machines" icon={CloudDownload} onClose={onClose} busy={pending}>

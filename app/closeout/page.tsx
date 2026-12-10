@@ -13,6 +13,7 @@ import { CloseoutClient } from "@/components/CloseoutClient";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { slicerMin, type PresetKey } from "@/lib/domain/dateSlicer";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
+import { timed } from "@/lib/server/timing";
 
 export const metadata = { title: "Closing — ATC" };
 export const dynamic = "force-dynamic";
@@ -42,7 +43,7 @@ export default async function CloseoutPage({
   // the 🧱's colours on each row, as on the Plan Tracker — read only for whom
   // the Plan Tracker's 🧱 is on
   const seeMaterial = trackerPartsSeen(hiddenTabsOf(me), "TR").material;
-  const [{ entries, days, knownSois, totalRows, openRows }, waits] = await Promise.all([getCloseoutData(scope, { material: seeMaterial }), getClosingWaits()]);
+  const [{ entries, days, knownSois, totalRows, openRows }, waits] = await Promise.all([timed("closing", () => getCloseoutData(scope, { material: seeMaterial })), getClosingWaits()]);
   const canEditLine = Object.fromEntries(PRODUCT_LINES.map((l) => [l, hasPerm(me, linePermKey(l, "closeout"))])) as Record<ProductLine, boolean>;
 
   // the strip runs from the first logged day (and every quick pick) to today

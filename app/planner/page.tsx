@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { getCurrentUser, guardTab } from "@/lib/server/auth";
+import { timed } from "@/lib/server/timing";
 import { plannerContractNow } from "@/lib/server/plannerApi";
 import { PLANNER_PAGE, plannerFrameSrc } from "@/lib/domain/planning";
 import { PlannerFrame } from "./PlannerFrame";
@@ -14,14 +16,19 @@ export const dynamic = "force-dynamic";
 export default async function PlannerPage({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
   await guardTab(PLANNER_PAGE);
   const { p } = await searchParams;
-  // the planner deployed out of step with this app (audit DEBT-23): said to the admins, who can redeploy
   const me = await getCurrentUser();
-  const contract = me?.isAdmin || me?.isOwner ? await plannerContractNow() : null;
   return (
     <>
       <h1 className="sr-only">Planning</h1>
-      {contract?.state === "mismatch" && <p className="alert alert-bad mb-2" role="alert">{contract.message}</p>}
+      {/* the planner's ping may take up to 2 s: the frame does not wait for it (#291) */}
+      {(me?.isAdmin || me?.isOwner) && <Suspense fallback={null}><ContractAlert /></Suspense>}
       <PlannerFrame src={plannerFrameSrc(p)} />
     </>
   );
+}
+
+/** The planner deployed out of step with this app (audit DEBT-23): said to the admins, who can redeploy. */
+async function ContractAlert() {
+  const contract = await timed("planner-ping", plannerContractNow);
+  return contract.state === "mismatch" ? <p className="alert alert-bad mb-2" role="alert">{contract.message}</p> : null;
 }

@@ -48,9 +48,19 @@ const memo = <T>(fn: (key: string) => T) => {
 export const raw = memo((file) => readFileSync(path.join(ROOT, file), "utf8"));
 /** A file's text with its comments blanked. */
 export const code = memo((file) => blankComments(raw(file)));
-const ast = memo((file) => ts.createSourceFile(file, raw(file), ts.ScriptTarget.Latest, true, /\.tsx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
+/** A file's syntax tree. */
+export const ast = memo((file) => ts.createSourceFile(file, raw(file), ts.ScriptTarget.Latest, true, /\.tsx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
 
 export const isClient = (file: string) => /^\s*["']use client["']/.test(code(file));
+/** A module of server actions: in the browser each export is a reference, so nothing it imports is bundled there. */
+export const isServerActions = (file: string) => /^\s*["']use server["']/.test(code(file));
+
+/** The repo file an import names (`@/…` or relative; a package: null). */
+export function resolveImport(from: string, spec: string): string | null {
+  const base = spec.startsWith("@/") ? spec.slice(2) : spec.startsWith(".") ? path.posix.join(path.posix.dirname(from), spec) : null;
+  if (base === null) return null;
+  return [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find((f) => /\.tsx?$/.test(f) && existsSync(path.join(ROOT, f))) ?? null;
+}
 
 /** Every module a file loads at run time (`import`, `import "x"`, `export … from`, `import("x")`); an import of types
  *  only (`import type`, or every name marked `type`) is left out, as ESLint's allowTypeImports does. */

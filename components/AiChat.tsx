@@ -232,15 +232,15 @@ export function AiChat({
     async (id: number) => {
       if (busy) return;
       setLoadErr(null);
-      const r = await loadAiConversation(id);
+      const r = await loadAiConversation({ id });
       if (!r.ok) {
-        setLoadErr(r.error ?? "Could not open it.");
+        setLoadErr(r.error);
         return;
       }
       setActiveId(id);
       following.current = true;
       setShowLatest(false);
-      setTurns(r.turns ?? []);
+      setTurns(r.data);
       setUrl(id);
     },
     [busy, setUrl],
@@ -268,9 +268,9 @@ export function AiChat({
         danger: true,
       });
       if (!ok) return { ok: false };
-      const r = await deleteAiConversations(list.map((c) => c.id)).catch(() => null);
+      const r = await deleteAiConversations({ ids: list.map((c) => c.id) }).catch(() => null);
       if (!r?.ok) return { ok: false, error: r?.error ?? "Could not delete them — try again." };
-      const gone = new Set(r.deleted ?? []);
+      const gone = new Set(r.data);
       setConvs((all) => all.filter((x) => !gone.has(x.id)));
       if (activeId !== null && gone.has(activeId)) newChat();
       return { ok: true };
@@ -288,7 +288,7 @@ export function AiChat({
       });
       const title = v?.title.replace(/\s+/g, " ").trim().slice(0, AI_CONVERSATION_TITLE_MAX);
       if (!title || title === c.title) return { ok: false };
-      const r = await renameAiConversation(c.id, title).catch(() => null);
+      const r = await renameAiConversation({ id: c.id, title }).catch(() => null);
       if (!r?.ok) return { ok: false, error: r?.error ?? "Could not rename it — try again." };
       setConvs((all) => all.map((x) => (x.id === c.id ? { ...x, title } : x)));
       return { ok: true };
@@ -298,9 +298,9 @@ export function AiChat({
 
   const pinMany = useCallback(async (list: Conv[], pinned: boolean) => {
     if (list.length === 0) return { ok: false };
-    const r = await pinAiConversations(list.map((c) => c.id), pinned).catch(() => null);
+    const r = await pinAiConversations({ ids: list.map((c) => c.id), pinned }).catch(() => null);
     if (!r?.ok) return { ok: false, error: r?.error ?? "Could not pin them — try again." };
-    const changed = new Set(r.changed ?? []);
+    const changed = new Set(r.data);
     setConvs((all) => all.map((x) => (changed.has(x.id) ? { ...x, pinned } : x)));
     return { ok: true };
   }, []);
@@ -360,9 +360,9 @@ export function AiChat({
    *  reached the screen, the new chat is on the server and not in the list. */
   async function refreshList() {
     const r = await loadAiChat();
-    if (!r.ok || r.conversations.length === 0) return;
-    setConvs(r.conversations);
-    const newest = r.conversations.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a));
+    if (!r.ok || r.data.conversations.length === 0) return;
+    setConvs(r.data.conversations);
+    const newest = r.data.conversations.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a));
     setActiveId(newest.id);
     setUrl(newest.id);
   }

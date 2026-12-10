@@ -22,6 +22,13 @@ const UI_DONE = [
   { selector: "JSXOpeningElement[name.name='input'] > JSXAttribute[name.name='type']:matches([value.value=/^(date|datetime-local|month|week)$/], [value.expression.value=/^(date|datetime-local|month|week)$/])", message: "Use DateSlicer in a bar, DateInput (components/primitives.tsx) in a form, not a native date input (docs/design-system.md)." },
   { selector: "CallExpression[callee.name='confirm'][arguments.0.type=/^(Literal|TemplateLiteral)$/], CallExpression[callee.object.name='window'][callee.property.name='confirm']", message: "Use useConfirm (components/dialogs.tsx), never the browser's confirm() (docs/design-system.md)." },
 ];
+// A "use client" file loads engine types only: a value import of the engine (its entry or an inner file) puts engine
+// code in the browser's bundle (docs/performance.md 3, #291). The imports a client file reaches through lib/ are
+// followed by tests/guards/architecture.test.ts (engine-run-in-client-bundle).
+const ENGINE_IN_CLIENT = {
+  selector: "Program:has(> ExpressionStatement[directive='use client']) ImportDeclaration[importKind='value'][source.value=/(^@\\u002Flib\\u002Ftracking\\u002F|^[.][.]?\\u002F(.*\\u002F)?)engine($|\\u002F)/]:has(ImportSpecifier[importKind='value'], ImportDefaultSpecifier, ImportNamespaceSpecifier)",
+  message: "A client file imports engine types only (`import type`): figures come from a feed or a server action (docs/performance.md 3).",
+};
 const layers = (...patterns) => ["warn", { patterns }];
 const NO_PRISMA = { group: ["@prisma/client", "@/lib/db"], allowTypeImports: true, message: "Screens read data through lib/server and server actions, never Prisma." };
 const engineOnly = (up) => layers({ group: ["@/*", up], allowTypeImports: true, message: "The engine imports nothing from outside itself (docs/architecture.md)." });
@@ -47,8 +54,13 @@ const eslintConfig = defineConfig([
       "no-restricted-syntax": ["error", {
         selector: 'JSXOpeningElement[name.name="input"]:not(:has(JSXAttribute[name.name="type"])):not(:has(JSXSpreadAttribute))',
         message: 'Give every <input> a type (type="text" for a plain field).',
-      }],
+      }, ENGINE_IN_CLIENT],
     },
+  },
+  // the same engine rule in the client files the block above does not cover (no-restricted-syntax keeps one list a file)
+  {
+    files: ["app/**/*.ts", "components/**/*.ts", "lib/**/*.{ts,tsx}"],
+    rules: { "no-restricted-syntax": ["error", ENGINE_IN_CLIENT] },
   },
   // The standards' warnings (see `guard` above).
   {

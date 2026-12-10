@@ -93,7 +93,7 @@ export function ChartTable({ title, rows }: { title: string; rows: TableRow[] })
   return (
     <details className="mt-3 group">
       <summary className="text-xs font-semibold text-muted cursor-pointer select-none hover:text-foreground w-fit">Table · {rows.length} row{rows.length === 1 ? "" : "s"}</summary>
-      <TableFrame className="mt-2 max-h-80 border rounded-lg">
+      <TableFrame card className="mt-2 max-h-80">
         <table className="w-full text-sm" aria-label={`${title} — table`}>
           <thead>
             <tr>{cols.map((c) => <Th key={c} label={c} num={num.has(c)} />)}</tr>
@@ -220,7 +220,7 @@ export function Heatmap({
   const colSum = cols.map((_, j) => values.reduce((a, r) => a + (r[j] ?? 0), 0));
   const cellCls = compactCells ? "h-8 min-w-[1.6rem] text-label" : "px-2 py-1.5 text-sm";
   return (
-    <div className="overflow-x-auto">
+    <TableFrame density="own" enlarge={false}>
       <ChartZoom>
       <table className={`border-separate ${compactCells ? "w-full" : ""}`} style={{ borderSpacing: 2 }}>
         <thead>
@@ -257,7 +257,7 @@ export function Heatmap({
         </tbody>
       </table>
       </ChartZoom>
-    </div>
+    </TableFrame>
   );
 }
 

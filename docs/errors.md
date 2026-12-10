@@ -1,12 +1,13 @@
 # Validation and errors
 
 1. Every server action validates its input before it touches data; never trust a field because the screen checks it.
-2. Today: `UserError` and `userMessage` (`lib/server/errors.ts`) turn anything unexpected into one sentence. Target: every action is `action(schema, access, fn)` with a zod schema and returns `Result<T> = { ok: true, data } | { ok: false, error, code, fields? }` (#288).
+2. Every server action is `export const x = action(schema, access, fn, what)` (`lib/server/action.ts`, ADR 0035): a zod schema from `lib/schemas/` parses its input (an object or a form's `FormData`), `access` is the matrix's `{ can }` (or `"owner"` / `"admin"` / `{ perm }` / `"signedIn"` / `"public"`), and it answers `Result<T> = { ok: true, data } | { ok: false, error, code, fields? }` (`lib/domain/result.ts`). A refusal written for the person is a `UserError` thrown in `fn` (with its code); anything else becomes one sentence through `userMessage` (`lib/server/errors.ts`). A route answers with `routeResult()`.
 3. Never return `null` for "refused"; never throw to the client.
-4. One sentence for the person, the full error to the server log; fixed texts for auth, forbidden, stale, conflict (`SAVE_UNCONFIRMED` in `components/ui.tsx`).
+4. One sentence for the person, the full error to the server log; fixed texts for auth (`NOT_SIGNED_IN`), forbidden, stale, conflict (`SAVE_UNCONFIRMED` in `components/ui.tsx`); the codes: `auth`, `forbidden`, `invalid`, `stale`, `conflict`, `error`.
 5. The driver's or Prisma's own words and the database host never reach a screen.
-6. The UI shows an error with `role="alert"`; a field's error sits beside the field with `aria-invalid`.
+6. The UI shows an action's refusal with `<FormError>` (`components/primitives.tsx`, `role="alert"`); a field the refusal names gets `aria-invalid` (`fieldError`, `lib/domain/result.ts`).
 
 ## Enforced by
 
-- `tests/errors.test.ts`; target: a ratchet that every `"use server"` export is built by `action()` (#288).
+- `tests/errors.test.ts`, `tests/serverAction.test.ts` (the wrapper, ADR 0035).
+- `tests/guards/actions.test.ts`: a ratchet; each `"use server"` file's count of exports not built by `action()` may only go down (the files left: `tests/guards/baseline/actions.json`).

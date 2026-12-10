@@ -35,7 +35,7 @@ export function RestoreButton({ line, onDone }: { line: AuditLine; onDone: () =>
     if (!ok) return;
     setError(null);
     start(async () => {
-      const res = await restoreFromHistory(line.id);
+      const res = await restoreFromHistory({ auditId: line.id });
       if (res.ok) onDone();
       else setError(res.error);
     });
