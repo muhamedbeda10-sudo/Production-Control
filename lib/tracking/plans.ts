@@ -1,7 +1,7 @@
 // The TX / MB / LV Plan tabs (the Plan Tracker of the sheet): every order with its numbers, as Code.gs writes them on the
 // plan tabs — the typed order cells as they are, then the engine's values over them: the done cells (with their links to
 // the MO's Details page), the MO link, status (TX), Done / Remaining (MB, LV), the Progress group and the TOT row.
-import { ENG, type Cell, type Grid, type TrackInputs, type TrackOutput } from "./engine";
+import type { Cell, Grid, TrackInputs, TrackOutput } from "./engine";
 
 export type PlanLine = "TX" | "MB" | "LV";
 /** Each line's name, and the name of its plan, the same everywhere. */
@@ -28,11 +28,10 @@ export interface PlanTable {
   sub: Grid | null;
 }
 
-type PlanCols = { fg: number; bom?: number; key: number; mo: number; qty: number; doneFrom: number; doneTo: number; sumCol: number; lastData: number; totRow: number; totFrom?: number; status?: number };
 const SUM_HEADS = ["Planned", "Done", "Remaining", "Achievement"];
 
 export function planTable(inp: TrackInputs, out: TrackOutput, line: PlanLine): PlanTable {
-  const P = ENG.PLAN[line] as unknown as PlanCols;
+  const P = out.PLAN[line]; // the plan sizes of this run (totRow, lastData)
   const src = inp.plans[line] ?? [];
   const po = out.plans?.[line] ?? {};
   const pl = out.planLinks?.[line] ?? {};

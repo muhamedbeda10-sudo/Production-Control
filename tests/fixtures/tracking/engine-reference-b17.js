@@ -1,3 +1,6 @@
+// FROZEN REFERENCE (H5): the engine as it was on dev 00126e8 (VER 2026-12-10 B17, after D221), kept only as the oracle
+// the refactored engine is compared against (scripts/tracking-number-lock.ts --reference), in tests and on the live
+// inputs inside the deployed container. Never edit it; it is deleted once H5 has passed its live check.
 // THE TRACKING ENGINE — a verbatim copy of the planning sheet's Engine.gs (Apps Script), the one place every
 // production-tracking number is computed (app cutover from the sheet, Beda 09-12: same concept, same numbers).
 // Do not edit it here: a rule changes in Engine.gs (with its decision row), then this file is copied again with

@@ -1,6 +1,6 @@
 import "server-only";
 import path from "node:path";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { getCurrentUser } from "@/lib/server/auth";
 import { contentDisposition } from "@/lib/domain/download";
 import { UPLOAD_TYPES, uploadExt } from "@/lib/domain/uploadFiles";
@@ -17,8 +17,8 @@ import { UPLOAD_TYPES, uploadExt } from "@/lib/domain/uploadFiles";
 // An address left from then (/files/… or https://…) is not served or deleted
 // here — the account simply moves on when it is replaced or removed.
 
-export type UploadFolder = "notes" | "avatars";
-export const UPLOAD_FOLDERS: readonly UploadFolder[] = ["notes", "avatars"];
+export type UploadFolder = "notes" | "avatars" | "papers";
+export const UPLOAD_FOLDERS: readonly UploadFolder[] = ["notes", "avatars", "papers"];
 export const isUploadFolder = (v: string): v is UploadFolder => (UPLOAD_FOLDERS as readonly string[]).includes(v);
 
 /** Store one checked file; its address. */
@@ -33,6 +33,37 @@ async function storeOne(folder: UploadFolder, ext: string, bytes: Buffer): Promi
 /** Store bytes already checked by the caller (an avatar, shrunk and typed). */
 export async function storeChecked(folder: UploadFolder, ext: string, bytes: Buffer): Promise<string> {
   return storeOne(folder, ext, bytes);
+}
+
+// ---- the production papers (H4): every file Read papers reads is kept under its content's hash, so the same
+// paper read twice is one file, and its recording (TrackRecording.files) links to it ----
+
+const PAPER_EXTS = [".jpg", ".pdf", ".xlsx", ".xls", ".csv"] as const;
+const papersDir = () => path.join(/*turbopackIgnore: true*/ process.cwd(), "uploads", "papers");
+
+/** The extension a read paper is kept under: a photo as the JPEG the screen shrank it to, else its own (null: not kept). */
+export function paperExt(kind: "image" | "pdf" | "sheet", name: string): string | null {
+  if (kind === "image") return ".jpg";
+  if (kind === "pdf") return ".pdf";
+  const ext = uploadExt(name);
+  return (PAPER_EXTS as readonly string[]).includes(ext) ? ext : null;
+}
+
+/** Keeps one read paper (its bytes as read); its address. A paper kept already is not written again. */
+export async function storePaper(sha256: string, ext: string, bytes: Buffer): Promise<string> {
+  const dir = papersDir(), name = `${sha256}${ext}`;
+  await mkdir(dir, { recursive: true });
+  try { await access(path.join(dir, name)); } catch { await writeFile(path.join(dir, name), bytes); }
+  return `/uploads/papers/${name}`;
+}
+
+/** Where a paper read earlier is kept (null: it was not kept). */
+export async function paperUrl(sha256: string): Promise<string | null> {
+  if (!/^[a-f0-9]{64}$/.test(sha256)) return null;
+  for (const ext of PAPER_EXTS) {
+    try { await access(path.join(papersDir(), `${sha256}${ext}`)); return `/uploads/papers/${sha256}${ext}`; } catch { /* not this one */ }
+  }
+  return null;
 }
 
 /** Delete a stored file. One already gone is fine — the row has moved on. */

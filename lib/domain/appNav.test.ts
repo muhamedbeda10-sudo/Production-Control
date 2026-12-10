@@ -9,11 +9,11 @@ const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.i
 const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) => [s.id, s.pages.map((p) => p.label)]);
 
 describe("appNav: the approved map (spec #103)", () => {
-  it("offers the owner 12 pages in 6 sections (Dashboard first, Beda 09-12 17:23; Floor out, 17:29)", () => {
+  it("offers the owner 13 pages in 6 sections (Dashboard first, Beda 09-12 17:23; Floor out, 17:29; Log, H4)", () => {
     expect(pagesOf(owner)).toEqual([
       ["dashboard", ["Dashboard"]],
       ["planning", ["Orders", "Plans", "Machine plan", "Capacity"]],
-      ["tracking", ["Plan Tracker", "Closing", "Trace"]],
+      ["tracking", ["Plan Tracker", "Closing", "Trace", "Log"]],
       ["material", ["Material"]],
       ["shifts", ["Shifts"]],
       ["admin", ["Plant", "Planning library", "Users", "Change history"]],
@@ -44,7 +44,7 @@ describe("appNav: what an account may open", () => {
   });
 
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
-    const nav = appNav({ ...owner, canSee: hiding("/closeout", "/trace") }, at("/tracker"));
+    const nav = appNav({ ...owner, canSee: hiding("/closeout", "/trace", "/log") }, at("/tracker"));
     const tracking = nav.find((s) => s.id === "tracking")!;
     expect(tracking.pages.map((p) => p.label)).toEqual(["Plan Tracker", "Closed dashboard"]);
     expect(tracking.pages[1]).toMatchObject({ href: "/dashboards/closeout", views: [] });
