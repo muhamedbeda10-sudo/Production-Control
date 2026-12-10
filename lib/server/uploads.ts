@@ -1,6 +1,7 @@
 import "server-only";
 import path from "node:path";
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import type { User } from "@prisma/client";
 import { getCurrentUser } from "@/lib/server/auth";
 import { mayOpenPapers } from "@/lib/server/paperRights";
 import { contentDisposition } from "@/lib/domain/download";
@@ -81,8 +82,10 @@ export async function dropStored(url: string | null | undefined): Promise<void> 
   }
 }
 
-// ---- who may open a file: a worklist note's photos and people's round buttons are for everyone signed in, as the
-// screens that show them are; the production papers for whom sees the Log or records them (audit PERM-2) ----
+// ---- who may open a file, folder by folder: a worklist note's photos and people's round buttons are for everyone
+// signed in, as the screens that show them are; the production papers for whom sees the Log or records them (PERM-2) ----
+
+const MAY_OPEN: Record<UploadFolder, (user: User) => boolean> = { notes: () => true, avatars: () => true, papers: mayOpenPapers };
 
 const SAFE_NAME = /^[\w][\w.-]*$/;
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -114,7 +117,7 @@ function fileHeaders(name: string): Record<string, string> {
 export async function serveUpload(folder: UploadFolder, name: string): Promise<Response> {
   if (!SAFE_NAME.test(name) || !UPLOAD_TYPES[uploadExt(name)]) return notFound();
   const user = await getCurrentUser();
-  if (!user || (folder === "papers" && !mayOpenPapers(user))) return notFound();
+  if (!user || !MAY_OPEN[folder](user)) return notFound();
   try {
     const buf = await readFile(path.join(/*turbopackIgnore: true*/ process.cwd(), "uploads", folder, name));
     return new Response(new Uint8Array(buf), { headers: fileHeaders(name) });

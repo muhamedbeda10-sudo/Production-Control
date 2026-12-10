@@ -3,6 +3,7 @@
 // (lib/server/tracking.ts reads the database; app/log shows it).
 import { ATT_COLS as ATT_COL, LOG_COLS as LOG, WEEKLY_COLS as WEEK, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
 import { isoOf } from "./days";
+import { fgLine } from "./paperLine";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor(c)) : text(c));
@@ -26,7 +27,7 @@ export function lineOfLog(cells: readonly Cell[], engineLine: Cell | undefined):
   if (l === "TX") return "TR";
   if (l === "LV" || l === "MB") return "LV";
   // no line from the engine (a standard part with no FG): the FG, else the machine (GR / GF / punches / blanking are LV's)
-  return /^FG-(LV|SUSA|SBSA|MB)/i.test(text(cells[LOG.fg])) || /^(gf|gr|punch|blanking)\b/i.test(text(cells[LOG.machine])) ? "LV" : "TR";
+  return fgLine(text(cells[LOG.fg])) === "LV" || /^(gf|gr|punch|blanking)\b/i.test(text(cells[LOG.machine])) ? "LV" : "TR";
 }
 
 /** One production row as the Log shows it. */

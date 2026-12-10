@@ -32,7 +32,7 @@ describe("recordIntake by line", () => {
   it("names the rows on a line whose Plan Tracker the person does not see, and records nothing", async () => {
     h.me = { id: 1, name: "Sara", perms: ["report.record"], hidden: ["tracker"] };
     const r = await recordIntake({ log: [draft("51000-002"), draft("48034-001"), draft("", "FG-12007")], att: [], files: [] });
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("Production rows 2, 3 are on a line") });
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("Production rows 2, 3: on a line") });
     expect(h.record).not.toHaveBeenCalled();
   });
   it("refuses whom sees no Plan Tracker before reading anything", async () => {

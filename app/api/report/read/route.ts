@@ -14,7 +14,7 @@ import { READ_MAX_PDF_PAGES, READ_MAX_TOTAL_PAGES, READ_PARALLEL, mapPool, pdfPa
 import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
 import { PHOTO_READ_MODEL as MODEL, isPhotoMediaType, photoReadFailure, photoReadOutput, type PhotoMediaType } from "@/lib/domain/photoOutput";
 import { SHIFT_NAMES, attCells, cleanRead, factoryNow, intakeExamples, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
-import { mayRecordPapers } from "@/lib/server/paperRights";
+import { mayRecordPapers, NO_RECORDING } from "@/lib/server/paperRights";
 
 // The production report's AI intake (Beda 09-12): the papers uploaded (photos, Excel files, PDFs) are read by the AI
 // into production (Log) and attendance rows, in the sheet's own columns and lists. This route only READS: the person
@@ -85,7 +85,7 @@ type Read = { ok: true; res: Anthropic.Beta.Messages.BetaMessage } | { ok: false
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return fail(401, "You are not logged in: refresh the page.");
-  if (!mayRecordPapers(user)) return fail(403, "Reading papers on the Plan Tracker is not among your rights.");
+  if (!mayRecordPapers(user)) return fail(403, NO_RECORDING);
   if (!aiImportsOn()) return fail(403, AI_IMPORTS_OFF);
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "The files are too large: send fewer at once.");
 

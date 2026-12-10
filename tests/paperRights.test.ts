@@ -11,7 +11,7 @@ vi.mock("@/lib/server/auth", () => ({
 }));
 
 import type { User } from "@prisma/client";
-import { mayOpenPapers, mayRecordPapers } from "@/lib/server/paperRights";
+import { mayOpenPapers, mayRecordPapers, recordLines } from "@/lib/server/paperRights";
 import { PERM_KEYS } from "@/lib/domain/permissions";
 import { INTAKE_PERM } from "@/lib/tracking/intake";
 
@@ -28,11 +28,10 @@ describe("mayRecordPapers", () => {
     expect(mayRecordPapers(as(KEY, ["tracker", "tracker.lv"]))).toBe(false);
     expect(mayRecordPapers(as([], []))).toBe(false);
   });
-  it("records a line's rows only for whom sees that line's sheet", () => {
-    expect(mayRecordPapers(as(KEY, ["tracker"]), "/tracker", ["LV"])).toBe(true);
-    expect(mayRecordPapers(as(KEY, ["tracker"]), "/tracker", ["LV", "TR"])).toBe(false);
-    expect(mayRecordPapers(as(KEY, ["tracker.lv"]), "/tracker", ["TR"])).toBe(true);
-    expect(mayRecordPapers(as(KEY, ["tracker.lv"]), "/tracker", ["LV"])).toBe(false);
+  it("records a line's rows only on the lines whose sheet the person sees", () => {
+    expect([...recordLines(as(KEY, ["tracker"]))]).toEqual(["LV"]);
+    expect([...recordLines(as(KEY, ["tracker.lv"]))]).toEqual(["TR"]);
+    expect([...recordLines(as(KEY, []))]).toEqual(["TR", "LV"]);
   });
   it("fixes and voids on the Log for whom sees the Log", () => {
     expect(mayRecordPapers(as(KEY, ["tracker", "tracker.lv"]), "/log")).toBe(true);

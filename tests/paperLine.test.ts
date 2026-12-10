@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moLines, paperRowLine } from "@/lib/tracking/paperLine";
+import { fgLine, moLines, paperRowLine } from "@/lib/tracking/paperLine";
 import type { TrackInputs } from "@/lib/tracking/engine";
 
 // The line a row under review is on, for the recording right (#271): its MO's plan first — so an FG typed over in the
@@ -20,5 +20,11 @@ describe("paperRowLine", () => {
     expect(paperRowLine({ mo: "99999-001", fg: "FG-12007" }, mos)).toBe("TR");
     expect(paperRowLine({ mo: "", fg: "" }, mos)).toBeNull();
     expect(paperRowLine({ mo: "", fg: "STD-PART" }, mos)).toBeNull();
+  });
+});
+
+describe("fgLine", () => {
+  it("names the line of an FG named for one", () => {
+    expect([fgLine("FG-LV-B-DMB-000002"), fgLine("fg-susa-1"), fgLine("FG-12007"), fgLine("STD-1"), fgLine("")]).toEqual(["LV", "LV", "TR", null, null]);
   });
 });

@@ -8,7 +8,7 @@ import { userMessage } from "@/lib/server/errors";
 import type { PaperChip } from "@/lib/tracking/paperChecks";
 import { sealedFileRef } from "@/lib/server/importFiles";
 import { attCells, attDraftOf, attIssues, factoryNow, intakeVocab, logCells, logDraftOf, logIssues, type AttDraft, type LogDraft, type PaperFlags } from "@/lib/tracking/intake";
-import { mayRecordPapers } from "@/lib/server/paperRights";
+import { mayRecordPapers, NO_RECORDING, recordLines } from "@/lib/server/paperRights";
 import { moLines, paperRowLine } from "@/lib/tracking/paperLine";
 
 // Confirm on the production report's AI review (components/report/ReportIntake.tsx): the rows the person checked are
@@ -81,16 +81,16 @@ export async function recordIntake(input: { log: LogDraft[]; att: AttDraft[]; fi
   try {
     const user = await getCurrentUser();
     if (!user) return { ok: false, error: "You are not logged in: refresh the page." };
-    if (!mayRecordPapers(user)) return { ok: false, error: "Reading papers on the Plan Tracker is not among your rights." };
+    if (!mayRecordPapers(user)) return { ok: false, error: NO_RECORDING };
     const files = filesOf(input?.files, user.id), { log, att } = rowsOf(input ?? {}, files);
     if (log.length + att.length === 0) return { ok: false, error: "Nothing to record." };
     if (log.length + att.length > MAX_ROWS) return { ok: false, error: `At most ${MAX_ROWS} rows at once.` };
     const inp = await trackingInputs();
     if (!inp) return { ok: false, error: "The report has no inputs yet." };
     // a production row only on a line whose Plan Tracker the person sees (its MO's plan, else its FG, names the line)
-    const mos = moLines(inp);
-    const off = log.flatMap((r, i) => { const l = paperRowLine(r, mos); return l && !mayRecordPapers(user, "/tracker", [l]) ? [i + 1] : []; });
-    if (off.length) return { ok: false, error: `Production row${off.length === 1 ? "" : "s"} ${off.slice(0, 10).join(", ")}${off.length > 10 ? "…" : ""} ${off.length === 1 ? "is" : "are"} on a line whose Plan Tracker is not opened for your account: remove ${off.length === 1 ? "it" : "them"}, or ask the owner.` };
+    const mos = log.length ? moLines(inp) : new Map(), mine = recordLines(user);
+    const off = log.flatMap((r, i) => { const l = paperRowLine(r, mos); return l && !mine.has(l) ? [i + 1] : []; });
+    if (off.length) return { ok: false, error: `Production rows ${off.slice(0, 10).join(", ")}${off.length > 10 ? "…" : ""}: on a line whose Plan Tracker is not opened for your account. Remove them, or ask the owner.` };
 
     const vocab = intakeVocab(inp), now = factoryNow(new Date());
     const bad = [
