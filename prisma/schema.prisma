@@ -2051,6 +2051,9 @@ model ImportFile {
   byId      Int?
   by        String?
   createdAt DateTime @default(now())
+  // a paper of the production report (kind report): the TrackRecording its rows went into, written in the same
+  // transaction; "recorded before" counts it only while a row of that recording is still counted (not voided)
+  recordingId Int?
 
   @@index([kind, sha256])
   @@index([createdAt])

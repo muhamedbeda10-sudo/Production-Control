@@ -5,7 +5,7 @@ import { getCurrentUser, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { priorImports, sha256Hex } from "@/lib/server/importFiles";
-import { trackingInputs } from "@/lib/server/tracking";
+import { recordedPapers, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
 import { paperExt, storePaper } from "@/lib/server/uploads";
 import { AI_DENY_TEXT, NO_TOKENS, addTokens, costUsd, type AiTokens } from "@/lib/domain/ai";
 import { usageTokens } from "@/lib/server/ai/agent";
@@ -13,7 +13,7 @@ import { isSha256 } from "@/lib/domain/importGuard";
 import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
 import { canSeePath } from "@/lib/domain/tabs";
 import { PHOTO_READ_MODEL as MODEL, isPhotoMediaType, photoReadFailure, photoReadOutput, type PhotoMediaType } from "@/lib/domain/photoOutput";
-import { INTAKE_PERM, SHIFT_NAMES, alreadyIn, attCells, cleanRead, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
+import { INTAKE_PERM, SHIFT_NAMES, attCells, cleanRead, factoryNow, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
 
 // The production report's AI intake (Beda 09-12): the papers uploaded (photos, Excel files, PDFs) are read by the AI
 // into production (Log) and attendance rows, in the sheet's own columns and lists. This route only READS: the person
@@ -70,7 +70,9 @@ export async function POST(request: Request) {
       const name = String(o.name ?? "file").slice(0, 200), type = String(o.type ?? "");
       const kind = kindOf(name, type);
       if (!kind || typeof o.data !== "string" || !o.data || !/^[A-Za-z0-9+/=]+$/.test(o.data)) throw new Error(`${name}: not a photo, Excel file or PDF`);
-      const sha = isSha256(o.sha256) ? o.sha256 : sha256Hex(Buffer.from(o.data, "base64"));
+      // the paper's identity ("recorded before"): a PDF or an Excel file arrives as it is, so the server hashes it; a photo
+      // arrives made smaller, so it keeps the hash the browser took of the photo itself
+      const sha = kind !== "image" || !isSha256(o.sha256) ? sha256Hex(Buffer.from(o.data, "base64")) : o.sha256;
       return { name, kind, mediaType: type, data: o.data, sha256: sha, size: Number(o.size) || 0 };
     });
   } catch (e) {
@@ -79,7 +81,8 @@ export async function POST(request: Request) {
 
   const apiKey = apiKeyOf();
   if (!apiKey) return fail(503, "There is no Claude API key: set ANTHROPIC_API_KEY and restart the app.");
-  const [status, inp, prior] = await Promise.all([aiStatusFor(user), trackingInputs(), priorImports("report", files.map((f) => f.sha256))]);
+  const hashes = files.map((f) => f.sha256);
+  const [status, inp, prior, recorded] = await Promise.all([aiStatusFor(user), trackingInputs(), priorImports("report", hashes), recordedPapers(prisma, hashes)]);
   if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
   if (!inp) return fail(409, "The report has no inputs yet.");
   // every paper is kept as it was read (H4): its recording links to it once confirmed; a paper not kept is still read
@@ -128,7 +131,7 @@ export async function POST(request: Request) {
     tokens = addTokens(tokens, t);
     cost += costUsd(res.model || MODEL, t);
     const read = photoReadOutput(res as unknown as Parameters<typeof photoReadOutput>[0]) as { production?: unknown; attendance?: unknown; note?: unknown } | null;
-    const got = read ? cleanRead(read, vocab, i, { dayISO, shift }) : { log: [], att: [] };
+    const got = read ? cleanRead(read, vocab, i, { dayISO, shift, now: factoryNow(new Date()) }) : { log: [], att: [] };
     log.push(...got.log);
     att.push(...got.att);
     return {
@@ -150,11 +153,16 @@ export async function POST(request: Request) {
   if (failed === results.length) return fail(502, results[0].error!);
 
   const sorted = sortRead(log, att, vocab);
-  const dup = alreadyIn(inp, sorted.log.map((r) => logCells(r, "")), sorted.att.map((r) => attCells(r, "")));
+  const flags = await reviewPaperFlags({
+    log: sorted.log.map((r) => ({ cells: logCells(r, ""), file: r.file, anyway: false })),
+    att: sorted.att.map((r) => ({ cells: attCells(r, ""), file: r.file, anyway: false })),
+    hashes,
+  });
   const kept = await keeping;
   return Response.json({
-    dupLog: dup.log, dupAtt: dup.att,
-    files: results.map((x, i) => ({ ...x, sha256: files[i].sha256, size: files[i].size, prior: prior.get(files[i].sha256) ?? [], kept: kept[i] !== null })),
+    flags: flags ?? { log: [], att: [] },
+    // "recorded before" only while that recording still counts (a recording voided on the Log may be read again)
+    files: results.map((x, i) => ({ ...x, sha256: files[i].sha256, size: files[i].size, prior: recorded.has(files[i].sha256) ? prior.get(files[i].sha256) ?? [] : [], kept: kept[i] !== null })),
     log: sorted.log, att: sorted.att, vocab, todayISO: factoryDayISO(new Date()), costUsd: cost,
   });
 }
