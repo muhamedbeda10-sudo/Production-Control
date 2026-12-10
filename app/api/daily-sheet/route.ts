@@ -5,7 +5,8 @@ import { aiStatusFor, aiVisibleFor, apiKeyOf } from "@/lib/server/ai/access";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { dailyOrders, dailyRightsOf, readDailyWorkbook, recordsAnything } from "@/lib/server/dailySheet";
 import { getShiftHours } from "@/lib/server/data";
-import { dayRecordedRows, priorImports, sha256Hex } from "@/lib/server/importFiles";
+import { WorkbookRefused } from "@/lib/server/workbook";
+import { dayRecordedRows, fileSeal, priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { AI_DENY_TEXT, NO_TOKENS, callUsage, costUsd } from "@/lib/domain/ai";
 import { READ_BUSY_TEXT, reserveRead } from "@/lib/server/ai/chatReservation";
 import { failedCall, requestChars } from "@/lib/server/ai/meter";
@@ -57,7 +58,12 @@ export async function POST(request: Request) {
   const filesOn = aiImportsOn();
   if (useAi && !filesOn) return fail(403, AI_IMPORTS_OFF);
   const bytes = await file.arrayBuffer();
-  const sheets = readDailyWorkbook(bytes);
+  let sheets: Awaited<ReturnType<typeof readDailyWorkbook>>;
+  try {
+    sheets = await readDailyWorkbook(bytes);
+  } catch (e) {
+    return fail(400, e instanceof WorkbookRefused ? e.message : "Could not read the file — make sure it is a valid Excel file.");
+  }
   if (!sheets) return fail(400, "Could not read the file — make sure it is a valid Excel file.");
   const sha256 = sha256Hex(bytes);
 
@@ -66,7 +72,7 @@ export async function POST(request: Request) {
   const [orders, hours, aiOpen] = await Promise.all([dailyOrders(), getShiftHours(), aiVisibleFor(user)]);
   const direct = readDailySheet(sheets, file.name);
   const prior = (await priorImports("daily-sheet", [sha256])).get(sha256) ?? [];
-  const base = { orders, rights, todayISO, shiftHours: hours, aiOpen: aiOpen && filesOn, isAdmin: user.isAdmin, file: { sha256, name: file.name.slice(0, 200), size: file.size, prior } };
+  const base = { orders, rights, todayISO, shiftHours: hours, aiOpen: aiOpen && filesOn, isAdmin: user.isAdmin, file: { sha256, seal: fileSeal(sha256, user.id), name: file.name.slice(0, 200), size: file.size, prior } };
   /** What the Daily log holds on the day the popup opens on. */
   const recordedOf = async (dayISO: string) => ({ dayISO, rows: await dayRecordedRows([dayISO]) });
   if (!useAi) return Response.json({ read: direct, by: "app", costUsd: 0, ...base, recorded: await recordedOf(direct.sheetDate ?? todayISO) });

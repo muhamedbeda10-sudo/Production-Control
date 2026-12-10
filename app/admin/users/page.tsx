@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/server/auth";
+import { getCurrentUser, denyScreen } from "@/lib/server/auth";
 import { monthStart } from "@/lib/domain/ai";
 import { UsersManager } from "./UsersManager";
 
@@ -11,7 +11,7 @@ export default async function UsersPage() {
   const me = await getCurrentUser();
   if (!me) redirect("/login");
   // the owner's page alone — admins included out
-  if (!me.isOwner) redirect("/");
+  if (!me.isOwner) denyScreen("/admin/users");
 
   const [users, access, spent] = await Promise.all([
     prisma.user.findMany({

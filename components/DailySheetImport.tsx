@@ -55,7 +55,7 @@ interface ReadAnswer {
   costUsd: number;
   isAdmin?: boolean;
   /** The file by its bytes' hash, and the saves already made from it. */
-  file?: { sha256: string; name: string; size: number; prior: PriorImport[] };
+  file?: { sha256: string; seal: string; name: string; size: number; prior: PriorImport[] };
   /** What the Daily log holds on the day the popup opens on. */
   recorded?: { dayISO: string; rows: DayRecordedRow[] };
 }
@@ -261,7 +261,7 @@ export function DailySheetImport({ line = "TR", iconOnly = false }: { line?: "TR
         tr: trReady.map((r) => ({ key: r.key, mo: r.mo, item: r.item, dept: r.dept, qty: r.qty })),
         lv: lvReady.map((r) => ({ key: r.key, mo: r.mo, item: r.item, step: r.step, qty: r.qty })),
         attendance: attReady.map((a) => ({ key: a.key, dept: a.dept, roster: a.roster, present: a.present, absent: a.absent, overtime: a.overtime })),
-        file: answer?.file ? { sha256: answer.file.sha256, name: answer.file.name, size: answer.file.size, importId } : undefined,
+        file: answer?.file ? { sha256: answer.file.sha256, seal: answer.file.seal, name: answer.file.name, size: answer.file.size, importId } : undefined,
         onDay,
         shift: shift ?? undefined,
         // the lines already saved from this popup: part of the report's totals, already in the day's figures

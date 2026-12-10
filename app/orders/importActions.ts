@@ -29,7 +29,7 @@ export async function runPlanImportAction(formData: FormData): Promise<PlanImpor
   }
   try {
     const buffer = await file.arrayBuffer();
-    const book = readPlanWorkbook(buffer);
+    const book = await readPlanWorkbook(buffer);
     if (!book) return { kind: "error", error: "Could not read the file — make sure it is a valid Excel file." };
     const checked = checkPlanParams((raw ?? {}) as Record<string, unknown>, book.sheetNames, factoryDayISO(new Date()));
     if ("problems" in checked) return { kind: "error", error: checked.problems.join(" ") };
@@ -69,7 +69,7 @@ export async function planFileSheets(formData: FormData): Promise<{ ok: true; sh
   if (file.size > PLAN_IMPORT_MAX_BYTES) return { ok: false, error: "The file is larger than 4 MB." };
   try {
     const buffer = await file.arrayBuffer();
-    const book = readPlanWorkbook(buffer);
+    const book = await readPlanWorkbook(buffer);
     if (!book) return { ok: false, error: "Could not read the file — make sure it is a valid Excel file." };
     const sha256 = sha256Hex(buffer);
     const prior = (await priorImports("plan", [sha256])).get(sha256) ?? [];

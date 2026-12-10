@@ -4,6 +4,7 @@ import { getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { AI_IMPORTS_OFF, aiImportsOn } from "@/lib/server/aiImports";
 import { planImportContext, readPlanWorkbook, runPlanImport } from "@/lib/server/planImport";
+import { WorkbookRefused } from "@/lib/server/workbook";
 import { priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { AI_DENY_TEXT, NO_TOKENS, callUsage, costUsd } from "@/lib/domain/ai";
 import { READ_BUSY_TEXT, reserveRead } from "@/lib/server/ai/chatReservation";
@@ -54,7 +55,12 @@ export async function POST(request: Request) {
   if (!turns) return fail(400, "The conversation is too long or out of order — start again with the file.");
 
   const buffer = await file.arrayBuffer();
-  const book = readPlanWorkbook(buffer);
+  let book: Awaited<ReturnType<typeof readPlanWorkbook>>;
+  try {
+    book = await readPlanWorkbook(buffer);
+  } catch (e) {
+    return fail(400, e instanceof WorkbookRefused ? e.message : "Could not read the file — make sure it is a valid Excel file.");
+  }
   if (!book) return fail(400, "Could not read the file — make sure it is a valid Excel file.");
   // the same file, already imported: said before the AI is asked anything
   if (!again) {

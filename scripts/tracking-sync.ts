@@ -25,7 +25,7 @@ async function main() {
   }
   const appRows = await prisma.trackRow.count({ where: { origin: "app" } });
   if (appRows && !process.argv.includes("--force")) {
-    console.error(`${appRows} rows were recorded in the app: the app is the source now (Beda 09-12), so the sheet is not taken again. Add --force to take it anyway (its rows are added beside the app's: the same paper in both is counted twice).`);
+    console.error(`${appRows} rows were recorded in the app: the app is the source now (Beda 09-12), so the sheet is not taken again. Add --force to take it anyway (its rows are added beside the app's papers: the same paper in both is counted twice). Plan orders added or changed in the app, and rows voided or fixed on the Log, refuse the reload even with --force.`);
     process.exit(1);
   }
   const { saveInputs } = await import("../lib/server/tracking");

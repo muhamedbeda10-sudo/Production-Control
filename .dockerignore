@@ -9,4 +9,30 @@ coverage
 reference
 owner-login.txt
 local-config.bat
+# Planning is its own image (planner/Dockerfile); the app never reads planner/ at run time
 planner
+
+# The image is pulled without signing in: what is not needed to build or run the app stays out of it (audit SEC-4,
+# LIVE-1) — above all the factory's data (the sheet's last state: customers, MOs, the log, attendance).
+data/tracking/sheet-final-*.json.gz
+data/tracking/tx-plan-*.json
+scripts/data-changes
+# tests and their fixtures (real inputs), but the frozen B17 engine: scripts/tracking-number-lock.ts is bundled with it
+# in the build (DEPLOY.md, the number lock on the server)
+tests/**
+!tests/fixtures/tracking/engine-reference-b17.js
+!tests/fixtures/tracking/engine-reference-b17.d.ts
+**/*.test.ts
+**/*.test.tsx
+vitest.config.ts
+vitest.ai-eval.config.ts
+evals
+docs
+*.md
+**/*.md
+.claude
+.github
+docker-compose.yml
+*.bat
+*.cmd
+scripts/*.ps1

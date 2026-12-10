@@ -5,8 +5,7 @@ import { getCurrentUser } from "@/lib/server/auth";
 import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
 import { photoDeptsOf, photoOrders } from "@/lib/server/photoOutput";
 import { getRecordingSlot } from "@/lib/server/recordingSlot";
-import { dayRecordedRows, priorImports, sha256Hex } from "@/lib/server/importFiles";
-import { isSha256 } from "@/lib/domain/importGuard";
+import { dayRecordedRows, fileSeal, priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { AI_DENY_TEXT, NO_TOKENS, addTokens, costUsd, type AiTokens } from "@/lib/domain/ai";
 import { factoryDayISO } from "@/lib/domain/dates";
 import {
@@ -68,11 +67,12 @@ export async function POST(request: Request) {
   const apiKey = apiKeyOf();
   if (!apiKey) return fail(503, "The server has no Claude API key — set ANTHROPIC_API_KEY on the server and restart the app.");
 
-  // each photo's hash — the picked file's own, as the page sent it; else the shrunk copy's — and the saves already made from it
+  // each photo's hash — the server's own, of the copy it got (never the page's word, audit SEC-10) — and the saves already made from it
   const files = images.map((im, i) => {
     const f = picked[i] ?? {};
     const size = Number(f.size);
-    return { sha256: isSha256(f.sha256) ? f.sha256 : sha256Hex(Buffer.from(im.data, "base64")), name: String(f.name ?? "").slice(0, 200), size: Number.isInteger(size) && size >= 0 ? size : 0 };
+    const sha256 = sha256Hex(Buffer.from(im.data, "base64"));
+    return { sha256, seal: fileSeal(sha256, user.id), name: String(f.name ?? "").slice(0, 200), size: Number.isInteger(size) && size >= 0 ? size : 0 };
   });
   const prior = await priorImports("photo", files.map((f) => f.sha256));
 

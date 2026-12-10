@@ -37,6 +37,12 @@ vi.mock("@/lib/server/dailySheet", () => ({
 vi.mock("@/lib/server/photoOutput", () => ({ photoOrders: h.photoOrders, photoDeptsOf: (_u: unknown, line: string) => (line === "LV" ? ["Punching", "Bending", "Painting"] : ["Cut", "Welding", "ShotBlast", "Painting"]) }));
 vi.mock("@/lib/server/data", () => ({ getPlanWindows: vi.fn(async () => []), getSettings: vi.fn(async () => ({ leadCut: 4 })), getShiftHours: vi.fn(async () => ({ short: 8, overtime: 2 })) }));
 vi.mock("@/lib/server/deptAttendance", () => ({ writeDeptDay: vi.fn() }));
+// the file's seal (the server's word on its hash) is tested on its own (tests/uploadSafety.test.ts): here every file is sealed
+vi.mock("@/lib/server/importFiles", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/server/importFiles")>();
+  const { importFileRef } = await import("@/lib/domain/importGuard");
+  return { ...actual, sealedFileRef: (x: unknown) => importFileRef(x) };
+});
 
 import { saveDailySheet } from "@/app/tracker/sheetActions";
 import { savePhotoOutput } from "@/app/tracker/photoActions";

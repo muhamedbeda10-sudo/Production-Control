@@ -12,7 +12,7 @@ const h = vi.hoisted(() => {
   const fn = () => vi.fn();
   return {
     prisma: {
-      session: { findUnique: fn() },
+      session: { findUnique: fn(), updateMany: vi.fn(async () => ({ count: 1 })) },
       handoverEntry: { findUnique: fn(), findMany: fn(), updateMany: fn() },
       masterOrder: { findUnique: fn() },
       plan: { findUnique: fn() },
@@ -43,6 +43,7 @@ function form(fields: Record<string, string>): FormData {
 function holding(...keys: string[]) {
   h.prisma.session.findUnique.mockResolvedValue({
     expiresAt: new Date(Date.now() + 86_400_000),
+    createdAt: new Date(),
     user: { id: 1, name: "tester", isAdmin: false, isOwner: false, perms: keys.join(","), hiddenTabs: "", active: true },
   });
 }
@@ -51,6 +52,7 @@ function holding(...keys: string[]) {
 function admin() {
   h.prisma.session.findUnique.mockResolvedValue({
     expiresAt: new Date(Date.now() + 86_400_000),
+    createdAt: new Date(),
     user: { id: 2, name: "admin", isAdmin: true, isOwner: false, perms: "", hiddenTabs: "", active: true },
   });
 }

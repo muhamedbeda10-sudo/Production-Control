@@ -19,7 +19,7 @@ import { ATT_NUMS, SHIFT_START, attIssues, factoryNow, flagStops, logIssues, shi
 // Confirm records them (app/report/intakeActions.ts) and the report is recomputed. Nothing is recorded before Confirm.
 // The day and shift are picked inside this popup (Beda 09-12: the shift picker lives only in the popup).
 
-interface FileRead { name: string; kind: string; rows: number; note: string; error: string | null; sha256: string; size: number; prior: PriorImport[] }
+interface FileRead { name: string; kind: string; rows: number; note: string; error: string | null; sha256: string; seal: string; size: number; prior: PriorImport[] }
 interface Answer { files: FileRead[]; log: LogDraft[]; att: AttDraft[]; flags: PaperFlags; vocab: IntakeVocab; todayISO: string; costUsd: number }
 type Row<T> = T & { key: number };
 
@@ -194,7 +194,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
     let live = true;
     const lk = log.map((r) => r.key), ak = att.map((r) => r.key);
     const t = setTimeout(() => {
-      duplicateChecks({ log: log.map(draftOf), att: att.map(draftOf), files: answer.files.map((f) => ({ sha256: f.sha256, name: f.name, size: f.size })) }).then((f) => {
+      duplicateChecks({ log: log.map(draftOf), att: att.map(draftOf), files: answer.files.map((f) => ({ sha256: f.sha256, seal: f.seal, name: f.name, size: f.size })) }).then((f) => {
         if (live && f) setFlags(new Map([...flagsByKey(lk, f.log), ...flagsByKey(ak, f.att)]));
       }).catch(() => undefined);
     }, 700);
@@ -256,7 +256,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
       // a Confirm that fails keeps every reviewed row here (DATA-4): pressing it again records them once
       const res = await recordIntake({
         log: log.map(draftOf), att: att.map(draftOf),
-        files: answer.files.map((f) => ({ sha256: f.sha256, name: f.name, size: f.size })),
+        files: answer.files.map((f) => ({ sha256: f.sha256, seal: f.seal, name: f.name, size: f.size })),
       }).catch(() => ({ ok: false as const, error: "The Confirm did not reach the server (connection or time-out). Nothing you reviewed is lost: press Confirm again.", flags: undefined }));
       if (!res.ok) {
         if (res.flags) setFlags(new Map([...flagsByKey(lk, res.flags.log), ...flagsByKey(ak, res.flags.att)]));

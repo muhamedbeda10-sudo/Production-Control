@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { PrismaClient, Prisma } from "@prisma/client";
 import { excelSerialToDate } from "../lib/domain/dates";
 import { isDept } from "../lib/domain/constants";
+import { dbEnv, wipeRefusal } from "./local-db-only.mjs";
 
 const prisma = new PrismaClient();
 
@@ -33,6 +34,9 @@ const N = (v: unknown): number => (typeof v === "number" ? v : Number(v)) || 0;
 const isNum = (v: unknown): v is number => typeof v === "number" && !Number.isNaN(v);
 
 async function main() {
+  // it wipes the plans and the settings: a local database only (audit DATA-6)
+  const refused = wipeRefusal(dbEnv());
+  if (refused) throw new Error(`Refused: ${refused} Set I_KNOW_THIS_WIPES_THE_DATABASE=1 only when that database is meant to be wiped.`);
   console.log(`Reading workbook: ${XLSM_PATH}`);
   const wb = XLSX.read(readFileSync(XLSM_PATH), { cellDates: false });
 

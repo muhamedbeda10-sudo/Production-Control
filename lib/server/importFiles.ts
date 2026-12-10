@@ -1,10 +1,10 @@
 import "server-only";
-import { createHash } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { ChainRefused, sameTotal } from "@/lib/server/outputGuard";
 import { parseISODate, toISODate } from "@/lib/domain/dates";
-import { dayMovedRefusal, isSha256, shiftOfLine, type DayRecordedRow, type DayScope, type ImportFileRef, type ImportKind, type PriorImport } from "@/lib/domain/importGuard";
+import { dayMovedRefusal, importFileRef, isSha256, shiftOfLine, type DayRecordedRow, type DayScope, type ImportFileRef, type ImportKind, type PriorImport } from "@/lib/domain/importGuard";
 
 // The server side of the guard against a file counted twice
 // (lib/domain/importGuard.ts): the file's hash and the saves already made
@@ -16,6 +16,23 @@ const MS_PER_DAY = 86_400_000;
 
 /** The SHA-256 of a file's bytes, lower-case hex. */
 export const sha256Hex = (bytes: ArrayBuffer | Uint8Array): string => createHash("sha256").update(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).digest("hex");
+
+/** The server's word that it hashed these bytes itself, for this person (audit SEC-10): a read route
+ *  hands it out beside the hash it computed, and the save takes a file's hash only when its seal
+ *  matches — a hash the browser made up, or one read for someone else, names no file. */
+export function fileSeal(sha256: string, userId: number): string {
+  const key = process.env.AI_SECRET || process.env.DATABASE_URL || "dev";
+  return createHmac("sha256", `file-seal:${key}`).update(`${userId}:${sha256}`).digest("hex");
+}
+
+/** A save's file when the server read it for this person (its seal matches), else null: the save goes on as
+ *  typed by hand, with no file named. */
+export function sealedFileRef(x: unknown, userId: number): ImportFileRef | null {
+  const ref = importFileRef(x);
+  const seal = x && typeof x === "object" ? (x as { seal?: unknown }).seal : undefined;
+  if (!ref || typeof seal !== "string" || !/^[0-9a-f]{64}$/.test(seal)) return null;
+  return timingSafeEqual(Buffer.from(seal, "hex"), Buffer.from(fileSeal(ref.sha256, userId), "hex")) ? ref : null;
+}
 
 /** The saves already made from each file, the newest first (five at most), by its hash. `except`: rows left
  *  out — the ones this popup's own earlier save made. */

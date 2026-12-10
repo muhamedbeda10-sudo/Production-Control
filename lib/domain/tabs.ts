@@ -124,6 +124,10 @@ export function serializeHiddenTabs(ids: Iterable<string>): string {
   return [...new Set(ids)].filter((s) => TAB_IDS.has(s)).sort().join(",");
 }
 
+/** A new account's screens: every one closed (Beda 10-12: the owner opens what each person needs; audit LIVE-4).
+ *  Accounts made before keep what they had. */
+export const NEW_ACCOUNT_HIDDEN_TABS = (): string => serializeHiddenTabs(TABS.map((t) => t.id));
+
 /** The hidden screens out of the ticked ones — a form ticks what is seen. */
 export function hiddenFromTicked(ticked: Iterable<string>): string {
   const seen = new Set(ticked);
@@ -167,6 +171,27 @@ export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?:
   const t = tabForPath(pathname, line);
   return !t || !hidden.has(t.id);
 }
+
+/** The pages outside the catalog that still have an owner of their own (the owner, an admin, a key, the assistant). */
+const OTHER_SCREENS: readonly [string, string][] = [
+  ["/admin/users", "Users & Permissions"],
+  ["/admin/ai", "AI assistant settings"],
+  ["/admin", "Admin"],
+  ["/ai", "AI assistant"],
+  ["/inbox", "Inbox"],
+];
+
+/** A screen's name for the "No access" page: the catalog's, else the page's own; null for an address that is no
+ *  path of this app (the page then names none). */
+export function screenLabel(pathname: string): string | null {
+  if (!/^\/(?![/\\])/.test(pathname) || pathname.length > 200) return null;
+  const tab = tabForPath(pathname);
+  if (tab) return tab.label;
+  return OTHER_SCREENS.find(([p]) => covers(p, pathname.split(/[?#]/)[0]))?.[1] ?? null;
+}
+
+/** The "No access" page for a screen (`from` = the path asked for). */
+export const noAccessHref = (pathname: string): string => `/no-access?from=${encodeURIComponent(pathname.split(/[?#]/)[0].slice(0, 200))}`;
 
 /** Where to send someone whose screen is off: the first one they see, in
  *  the order the menu reads; null when every one is off. */

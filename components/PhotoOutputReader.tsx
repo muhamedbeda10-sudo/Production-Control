@@ -50,7 +50,7 @@ interface ReadAnswer {
   costUsd: number;
   isAdmin?: boolean;
   /** Each photo by the hash of the file picked, with the saves already made from it. */
-  files?: { sha256: string; name: string; size: number; prior: PriorImport[] }[];
+  files?: { sha256: string; seal: string; name: string; size: number; prior: PriorImport[] }[];
   /** What the Daily log holds on the sheets' days. */
   recorded?: DayRecordedRow[];
 }
@@ -243,7 +243,7 @@ export function PhotoOutputReader({ depts, line = "TR", iconOnly = false }: { de
         {
           onDay,
           shift: shift ?? undefined,
-          files: files.map((f, i) => ({ sha256: f.sha256, name: f.name, size: f.size, importId: importIds[i] ?? null })),
+          files: files.map((f, i) => ({ sha256: f.sha256, seal: f.seal, name: f.name, size: f.size, importId: importIds[i] ?? null })),
           // the rows already saved from this popup: part of the sheets' totals, already in the days' figures
           done: rows.filter((r) => r.saved).map((r) => ({ target: r.target, item: r.item, dept: sheetOf(r).dept, qty: r.qty, dayISO: sheetOf(r).day })),
         },

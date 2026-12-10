@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 
+// What every page's Content-Security-Policy carries beside its frame rule (audit SEC-9)
+const CSP_BASE = "object-src 'none'; base-uri 'self'; form-action 'self'";
+
 const nextConfig: NextConfig = {
   // The version this build is, baked into the pages and the server alike: an
   // open page compares its own with what /api/version answers to pick up a
@@ -85,7 +88,9 @@ const nextConfig: NextConfig = {
           // HTTPS only, for a year — a browser ignores it over plain http (a local run)
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          // no plugins, no <base> pointing the page's links elsewhere, no form posting off the site (audit SEC-9);
+          // scripts are not limited: Next's own inline scripts would need a nonce on every page
+          { key: "Content-Security-Policy", value: `frame-ancestors 'none'; ${CSP_BASE}` },
           { key: "Referrer-Policy", value: "same-origin" },
           // the microphone is the page's own, for dictating to the assistant
           // (lib/speechInput.ts); the camera and the location stay closed
@@ -97,7 +102,7 @@ const nextConfig: NextConfig = {
         source: "/planning/:path*",
         headers: [
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+          { key: "Content-Security-Policy", value: `frame-ancestors 'self'; ${CSP_BASE}` },
         ],
       },
     ];
