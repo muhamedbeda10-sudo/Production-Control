@@ -17,7 +17,6 @@ vi.mock("@/app/orders/actions", () => ({
   setGroupOrderSpec: vi.fn(), setGroupFins: vi.fn(), setOrderPriority: vi.fn(),
   pushOrderToWorklist: vi.fn(), removeOrderMonth: vi.fn(),
 }));
-vi.mock("@/app/worklist/actions", () => ({ recordTrackerTotal: vi.fn(), recordGroupOutput: vi.fn() }));
 vi.mock("@/app/prefs/actions", () => ({ saveUserPref: vi.fn() }));
 vi.mock("@/components/FilterControls", async (original) => ({
   ...await original<typeof import("@/components/FilterControls")>(),

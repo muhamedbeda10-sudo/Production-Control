@@ -46,9 +46,6 @@ vi.mock("@/lib/server/weeklyPlanTracker", () => ({ getWeekPlansAsking: async () 
 vi.mock("@/lib/server/outputGuard", () => ({ checkOutputChain: h.checkOutputChain, recheckChainLocked: async () => {}, ChainRefused: class extends Error {}, lockOrder: async () => {}, lockOrders: async () => {}, orderLockKey: (r: { mo?: string | null; bom: string }) => (r.mo ?? "").trim() || `bom:${r.bom}`, sameTotal: (a: number, b: number) => Math.abs(a - b) < 1e-6 }));
 vi.mock("@/lib/server/orderDelete", () => ({ orderDeletePreview: vi.fn() }));
 vi.mock("@/app/orders/actions", () => h.actions);
-vi.mock("@/app/worklist/actions", () => h.actions);
-vi.mock("@/app/lv/actions", () => h.actions);
-vi.mock("@/app/handover/actions", () => h.actions);
 import { AI_TOOLS } from "@/lib/server/ai/tools";
 
 beforeEach(() => {

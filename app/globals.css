@@ -3185,14 +3185,6 @@ main table.table-cards[data-cards="on"] > tbody > tr > td.hist-cell { grid-colum
    pointer; red where the column cannot go (it would split a merged head) ---- */
 html.col-dragging, html.col-dragging * { cursor: grabbing !important; user-select: none !important; }
 :is(td, th).col-drag-src { background-color: color-mix(in srgb, var(--brand) 14%, transparent) !important; opacity: 0.7; }
-/* a refusal under a table cell, drawn over the page (components/CellAlert.tsx):
-   above the sticky heads and identifiers, wrapping a long reason */
-.cell-alert {
-  position: fixed; z-index: 70; max-width: min(18rem, calc(100vw - 16px)); width: max-content;
-  padding: 0.25rem 0.5rem; border-radius: var(--r-sm); border: 1px solid var(--bad-fg);
-  background: var(--surface); color: var(--bad-fg); font-size: var(--fs-sm); font-weight: 600; line-height: 1.35;
-  white-space: normal; text-align: start; box-shadow: 0 6px 16px rgb(0 0 0 / 0.18); pointer-events: none;
-}
 .col-drop { position: fixed; z-index: 200; width: 3px; border-radius: 2px; background: var(--brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 25%, transparent); pointer-events: none; }
 .col-drop[data-bad] { background: var(--bad-fg); box-shadow: 0 0 0 2px color-mix(in srgb, var(--bad-fg) 25%, transparent); }
 .col-ghost {
