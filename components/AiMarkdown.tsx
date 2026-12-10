@@ -12,6 +12,7 @@ import { isHiddenFence, ltrRuns, safeHref, scopeLineOf } from "@/lib/domain/aiAn
 import { writesArabic } from "@/lib/domain/ai";
 import { calloutOf, columnKind, figureColumns, groupedFigure, isFigure, sectionOf, TABLE_FOLD_AT, withoutCalloutMark, withoutLeadingEmoji, type SectionKind } from "@/lib/domain/aiTable";
 import { downloadXlsx } from "@/components/ExportButton";
+import { TableFrame } from "@/components/DataTable";
 
 // An AI answer as it reads: Markdown (tables, lists, bold) in the app's own
 // type. The answer as a whole reads in the language it was written in — an
@@ -219,11 +220,11 @@ function MdTable({ node, children, dir }: { node: HastNode | undefined; children
   const folded = rows.length > TABLE_FOLD_AT && !open;
   return (
     <div className={`my-3 md-table-wrap ${folded ? "md-table-folded" : ""}`} dir={dir}>
-      <div className="overflow-x-auto rounded-lg border">
+      <TableFrame className="rounded-card border" density="own" enlarge={false}>
         <TableShape.Provider value={shape}>
           <table className="md-table w-full">{children}</table>
         </TableShape.Provider>
-      </div>
+      </TableFrame>
       <div className="md-table-foot no-print">
         <span className="text-muted tabnum">{rows.length} row{rows.length === 1 ? "" : "s"}</span>
         {rows.length > TABLE_FOLD_AT && (

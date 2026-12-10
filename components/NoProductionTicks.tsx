@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
 import { tickNoProduction } from "@/app/shifts/noProductionActions";
 import type { NoProductionRow, NoProductionState } from "@/lib/tracking/zeroPapers";
+import { TableFrame } from "@/components/DataTable";
 
 // "No production" per department shift (#269, FLOW-6): a department that made nothing hands in no paper; ticked here,
 // Paper gaps counts its paper as a zero paper instead of missing it for ever. Unticking voids the mark (kept in the Log
@@ -45,7 +46,8 @@ export function NoProductionTicks({ dayISO, shift, rows, editable }: Props) {
   }
 
   return (
-    <section className="overflow-x-auto rounded-lg border" aria-labelledby="no-production-title">
+    <section className="rounded-card border" aria-labelledby="no-production-title">
+      <TableFrame enlarge={false}>
       <table className="w-full min-w-[560px] border-collapse text-sm">
         <caption id="no-production-title" className="bg-surface-2 px-3 py-2 text-left font-bold">
           No production · {shift} shift
@@ -84,6 +86,7 @@ export function NoProductionTicks({ dayISO, shift, rows, editable }: Props) {
           })}
         </tbody>
       </table>
+      </TableFrame>
       <p role="status" className={`px-3 py-2 text-center text-xs ${msg ? (msg.ok ? "font-semibold text-ok-fg" : "font-semibold text-bad-fg") : "text-muted"}`}>
         {msg ? msg.text : "Tick a department that made nothing on this shift: its paper is not missing any more. One mark covers all its lines; unticking voids it, never deletes it."}
       </p>

@@ -6,6 +6,7 @@ import { ChevronDown, Expand, FileText, FileUp, Image as ImageIcon, Trash2, Plus
 import { PhotoViewer } from "@/components/PhotoViewer";
 import { Modal, ModalActions } from "@/components/Modal";
 import { DateInput, Select } from "@/components/primitives";
+import { TableFrame } from "@/components/DataTable";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { AiReadingCard } from "@/components/AiReadingCard";
 import { usdText } from "@/lib/domain/ai";
@@ -403,7 +404,8 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                     </button>
                   </div>
 
-                  <div className="min-h-0 flex-1 overflow-auto rounded-lg border max-lg:max-h-[60vh]">
+                  {/* the frame scrolls both ways; on a narrow screen it keeps to 60vh over the kit's popup rule */}
+                  <TableFrame className="min-h-0 flex-1 overflow-auto rounded-card border max-lg:max-h-[60vh]!" density="own" enlarge={false}>
                     {tab === "log" ? (
                       <table className="ri-table w-full border-collapse text-sm">
                         <thead className="sticky top-0 z-10 bg-surface-2 text-xs text-muted">
@@ -453,7 +455,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                         </tbody>
                       </table>
                     )}
-                  </div>
+                  </TableFrame>
                   {(undecided > 0 || ticked > 0) && (
                     <p role="status" className="text-center text-xs font-semibold text-warn-fg">
                       {undecided > 0 && <>{undecided} row{undecided === 1 ? " is" : "s are"} already recorded or look read again: remove {undecided === 1 ? "it" : "them"}, or tick &ldquo;Record anyway&rdquo; on each row you mean to count again. </>}

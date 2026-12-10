@@ -13,6 +13,7 @@ import { Meter } from "@/components/Meter";
 import {
   ChartFrame, PlotText, TICK, Tip, ToneIcon, fits, pointLabel, sideLabel, tipLabel, unitOf, useWidth, valueText, type TipProps,
 } from "@/components/AiChartFrame";
+import { TableFrame } from "@/components/DataTable";
 import {
   OTHER_NAME, pointsToLabel, targetCaption, type AiBoxplotSpec, type AiCalendarSpec, type AiControlSpec, type AiGaugeSpec, type AiSankeySpec, type AiDumbbellSpec, type AiFunnelSpec, type AiGanttSpec, type AiHeatmapSpec, type AiProgressSpec, type AiScatterSpec, type AiTreemapSpec, type AiWaterfallSpec,
 } from "@/lib/domain/aiChart";
@@ -611,7 +612,8 @@ export function CalendarFigure({ spec }: { spec: AiCalendarSpec }) {
     >
       <div className="flex flex-wrap gap-x-6 gap-y-4" dir="ltr">
         {spec.months.map((m) => (
-          <table key={m.key} className="border-separate border-spacing-0.5">
+          <TableFrame key={m.key} density="own" enlarge={false}>
+          <table className="border-separate border-spacing-0.5">
             <caption className="text-xs font-bold text-start pb-1">{m.label}</caption>
             <thead>
               <tr>{WEEK_HEAD.map((d) => <th key={d} className="text-label font-semibold text-muted">{d}</th>)}</tr>
@@ -631,6 +633,7 @@ export function CalendarFigure({ spec }: { spec: AiCalendarSpec }) {
               ))}
             </tbody>
           </table>
+          </TableFrame>
         ))}
       </div>
       <div className="mt-2">
