@@ -6,7 +6,7 @@ import { LVP, MBP, MB_PRESS, SHOT, STAGES, STAGES4, TXP } from "../layout";
 
 
 import { bandPQ, bandRows, onLine, pcsCell, pctTxt, DASH_DEL, DONE_W, dashPad } from "./format";
-import type { OrderStage, LogExtra, Order, Sums, Rows, SetField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress } from "../types";
+import type { OrderStage, LogExtra, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress } from "../types";
 
 import type { InputRecords, ProductionRecord } from "../inputs/tables";
 
@@ -36,7 +36,7 @@ export interface DashboardDeps {
   log: ProductionRecord[];
   logIJ: [string, Cell, ...string[]][];
   logX: LogExtra[];
-  minifs: (key: Cell, stage: string, f: SetField) => number;
+  minifs: (key: Cell, stage: string, f: UnitField) => number;
   mkF: keyof Order;
   moHead: (o: Order) => [number, number, Cell];
   mtrMap: Record<string, Cell>;
@@ -159,7 +159,7 @@ export function dashboardFigures(ctx: DashboardDeps) {
     const ls = x[1], none = noOrd(ls), req = so('plannedQty', ls), row: Cell[] = [x[0]];
     STAGES.forEach(function (s, k) {
       const off = none || (s === 'Delivery' && ls[0] !== 'TX') || !ls.some(function (l) { return hasLS(l, s); });
-      const v = off ? 0 : orders.filter(function (o) { return onLine(o, ls) && inScope(o); }).reduce(function (a, o) { return a + minifs(o.key, s, 'setsDayEnd'); }, 0);
+      const v = off ? 0 : orders.filter(function (o) { return onLine(o, ls) && inScope(o); }).reduce(function (a, o) { return a + minifs(o.key, s, 'unitsDayEnd'); }, 0);
       const cell: Cell[] = [off ? '—' : (req ? Math.min(1, v / req) : ''), off ? '' : fmtInt(v) + ' / ' + fmtInt(req)];
       row.push(cell[0]); if (DONE_W[k] === 3) row.push(''); row.push(cell[1]);
     });

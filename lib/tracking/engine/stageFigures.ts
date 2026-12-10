@@ -6,9 +6,9 @@ import { N, blank, col, eq, isNum, lc, str, floor, fmtInt, sumIf, type Cell } fr
 import { PLAN, STAGES } from "./layout";
 
 import { mtrFill } from "./mtr";
-import { at3, bomKey, moNo, pinSum, setsOf, txFinish } from "./stages";
+import { at3, bomKey, moNo, pinSum, unitsOf, txFinish } from "./stages";
 
-import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, SetField, SomeCuts, Cuts, LogExtra } from "./types";
+import type { BendFloor, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, UnitField, SomeCuts, Cuts, LogExtra } from "./types";
 
 import { notPlaced } from "./placement";
 import { openWork } from "./openWork";
@@ -176,8 +176,8 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
     c.pcsDayStartPreMtr = c.pcsDayStart; c.pcsDayEndPreMtr = c.pcsDayEnd; c.mtrOnlyOpening = c.mtrOnlyDayEnd = 0; c.recordedTrio = [c.opening, c.pcsDayStart, c.pcsDayEnd];
   });
   calc.forEach(function (c) {
-    if (c.mtrKey === '') { c.setsSupplied = c.setsSuppliedBefore = ''; return; }
-    c.setsSupplied = blank(c.perUnit) ? '' : floor(N(c.mtrToDay) / N(c.perUnit)); c.setsSuppliedBefore = blank(c.perUnit) ? '' : floor(N(c.mtrBeforeDay) / N(c.perUnit));
+    if (c.mtrKey === '') { c.unitsSupplied = c.unitsSuppliedBefore = ''; return; }
+    c.unitsSupplied = blank(c.perUnit) ? '' : floor(N(c.mtrToDay) / N(c.perUnit)); c.unitsSuppliedBefore = blank(c.perUnit) ? '' : floor(N(c.mtrBeforeDay) / N(c.perUnit));
     // TODAY Delivery per MO = MTR supplied on the report day (Beda 05-12 18:34); MTR has no shift: whole day in every shift view
     const dl = Math.max(0, N(c.mtrToDay) - N(c.mtrBeforeDay)); if (dl > 0) { c.todayDayShift = Math.max(c.todayDayShift, dl); c.todayNightShift = Math.max(c.todayNightShift, dl); c.todayPieces = Math.max(c.todayPieces, dl); }
   });
@@ -200,7 +200,7 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
       if (c.mtrKey !== '' && isNum(c.mtrToDay)) { (['pcsDayStart', 'pcsDayShiftRec', 'pcsDayEndRec'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrBeforeDay)); }); (['pcsDayShift', 'pcsDayEnd', 'pcsToDate', 'pcsDayShiftUnits', 'pcsDayEndUnits'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrToDay)); }); c.pcsMonthStart = Math.max(c.pcsMonthStart, N(c.mtrBeforeMonth));
         (['pcsDayStartPreMtr', 'pcsDayEndPreMtr', 'mtrOnlyOpening'] satisfies DoneField[]).forEach(function (f) { c[f] = Math.max(c[f], N(c.mtrPreTracking)); }); c.mtrOnlyDayEnd = Math.max(c.mtrOnlyDayEnd, N(c.mtrToDay)); }
       DONE_F.forEach(function (f) { c[f] = Math.max(c[f], Math.min(m[f], c.qty)); m[f] = Math.max(m[f], c[f]); });
-      setsOf(c);
+      unitsOf(c);
       c.flooredTrio = at3(c); c.flooredPreMtrTrio = [c.pcsOpening, c.pcsDayStartPreMtr, c.pcsDayEndPreMtr]; // after the floors: with the MTR to date / with the MTR before tracking only
     });
   });
@@ -214,14 +214,14 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
       const t = c.order.tab === 'TX' && eq(c.stage, 'Welding') && eq(c.part, 'Fins') ? tankP[lc(c.moKey)] : null; if (!t) return;
       const was = at3(c);
       DONE_F.forEach(function (f) { c[f] = Math.max(c[f], Math.min(t![f], c.qty)); });
-      setsOf(c);
+      unitsOf(c);
       c.finsLift = lift3(c, was); // what the tank added to the fins (Paper gaps)
     });
   })();
   txTwins(function (b, c) { // done to date: never less bent than cut (D105, D148)
     const was = at3(b);
     DONE_F.forEach(function (f) { b[f] = Math.max(b[f], c[f]); });
-    setsOf(b);
+    unitsOf(b);
     b.bendLift = lift3(b, was); // what cutting added to bending after the floors (Paper gaps)
   });
   const calcByKey: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (calcByKey[lc(c.moKey)] = calcByKey[lc(c.moKey)] || []).push(c); });
@@ -230,7 +230,7 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
   // (Core Frame ends at Welding: nothing of it is recorded in Painting). Delivery always counts: the MTR supplies it.
   const combos: Record<string, 1> = {}; calc.forEach(function (c) { if (!blank(c.line)) combos[lc(c.line + '|' + c.stage + '|' + c.part)] = 1; });
   function stageOn(l: Cell, s: Cell, p: Cell) { return !!combos[lc(l + '|' + s + '|' + p)] && !(eq(l, 'TX') && eq(s, 'Painting') && txFinish(p) === 'Welding'); }
-  function txDone(key: Cell, f: SetField) { // MIN over the MO's components at their finishing stage; blanks ignored; none -> 0
+  function txDone(key: Cell, f: UnitField) { // MIN over the MO's components at their finishing stage; blanks ignored; none -> 0
     let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.stage, txFinish(c.part)) && isNum(v)) m = m === null ? v : Math.min(m, v); });
     return m === null ? 0 : m;
   }
@@ -241,7 +241,7 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
   // a stage the part never passes or a part the model lacks has no Calc row (filtered above). Was: the finishing stage only.
   const ACH_STAGES = ['Cutting', 'Bending', 'Welding', 'Painting'];
   const { compAch } = achievementRules({ ACH_STAGES, calcByKey });
-  function minifs(key: Cell, stage: string, f: SetField) { // MINIFS(Calc!f, A=key, F=stage); blanks ignored; none -> 0
+  function minifs(key: Cell, stage: string, f: UnitField) { // MINIFS(Calc!f, A=key, F=stage); blanks ignored; none -> 0
     let m: number | null = null; (calcByKey[lc(key)] || []).forEach(function (c) { const v = c[f]; if (eq(c.stage, stage) && isNum(v) && stageOn(c.line, stage, c.part)) m = m === null ? v : Math.min(m, v); });
     return m === null ? 0 : m;
   }

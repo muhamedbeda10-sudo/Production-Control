@@ -51,9 +51,9 @@ export interface OrderStage {
   bendPapers?: BendFloor;
   neededAhead: number; pcsOpening: number; pcsDayStart: number; pcsDayShift: number; pcsDayEnd: number; pcsToDate: number; pcsDayShiftRec: number; pcsDayShiftUnits: number; pcsDayEndRec: number; pcsDayEndUnits: number; pcsMonthStart: number;
   todayDayShift: number; todayNightShift: number; todayPieces: number; pcsDayStartPreMtr: number; pcsDayEndPreMtr: number; mtrOnlyDayEnd: number; mtrOnlyOpening: number;
-  recordedTrio: [number, number, number]; setsSuppliedBefore: number | ""; setsSupplied: number | "";
-  setsOpening: number | ""; setsDayStart: number | ""; setsDayShift: number | ""; setsDayEnd: number | ""; setsDayStartUnits: number | ""; setsDayShiftUnits: number | ""; setsDayEndUnits: number | ""; setsDayShiftRec: number | ""; setsDayEndRec: number | ""; setsMonthStart: number | "";
-  setsDayEndPreMtr: number | ""; setsMtrOnlyOpening: number | ""; setsMtrOnlyDayEnd: number | "";
+  recordedTrio: [number, number, number]; unitsSuppliedBefore: number | ""; unitsSupplied: number | "";
+  unitsOpening: number | ""; unitsDayStart: number | ""; unitsDayShift: number | ""; unitsDayEnd: number | ""; unitsDayStartInclParts: number | ""; unitsDayShiftInclParts: number | ""; unitsDayEndInclParts: number | ""; unitsDayShiftRec: number | ""; unitsDayEndRec: number | ""; unitsMonthStart: number | "";
+  unitsDayEndPreMtr: number | ""; unitsMtrOnlyOpening: number | ""; unitsMtrOnlyDayEnd: number | "";
   flooredTrio: [number, number, number]; flooredPreMtrTrio: [number, number, number]; finsLift?: [number, number, number]; bendLift?: [number, number, number];
 }
 /** The 'pieces done' fields every floor rule applies to. */
@@ -108,8 +108,8 @@ export interface Route { mo: Record<string, number>; why: string }
 /** An MTR line whose model does not match its SOI cleanly (MTR tab review block). */
 export interface MtrReview { d: number; soi: string; msn: string; part: string; q: Cell; mtr: string; flag: string; bom: string; boms: string[] }
 export type MtrField = 'mtrPreTracking' | 'mtrBeforeMonth' | 'mtrBeforeDay' | 'mtrToDay';
-/** Whole-unit fields of a Calc row (sets of a 'pieces done' field; '' = no pieces per unit). */
-export type SetField = 'setsOpening' | 'setsDayStart' | 'setsDayShift' | 'setsDayEnd' | 'setsDayStartUnits' | 'setsDayShiftUnits' | 'setsDayEndUnits' | 'setsDayShiftRec' | 'setsDayEndRec' | 'setsMonthStart' | 'setsDayEndPreMtr' | 'setsMtrOnlyOpening' | 'setsMtrOnlyDayEnd' | 'setsSupplied' | 'setsSuppliedBefore';
+/** Whole-unit fields of a stage row (the units of a 'pieces done' field; '' = no pieces per unit; InclParts = with the day's part-level work counted). */
+export type UnitField = 'unitsOpening' | 'unitsDayStart' | 'unitsDayShift' | 'unitsDayEnd' | 'unitsDayStartInclParts' | 'unitsDayShiftInclParts' | 'unitsDayEndInclParts' | 'unitsDayShiftRec' | 'unitsDayEndRec' | 'unitsMonthStart' | 'unitsDayEndPreMtr' | 'unitsMtrOnlyOpening' | 'unitsMtrOnlyDayEnd' | 'unitsSupplied' | 'unitsSuppliedBefore';
 /** One plan tab's done cells as the plan shows them, the TX status column, and the MB / LV total row. */
 export interface PlanOut { grid: Grid; status: Cell[][]; tot: number[] | null; sum: Grid; sumTot?: Cell[]; sub?: { start: number; rows: Grid }; dk?: Grid }
 /** The Calc row / order fields that hold a number. */
