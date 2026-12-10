@@ -8,10 +8,10 @@ import { cellNumber } from "./cells";
 import { isoOf, serialOf } from "./days";
 import { factoryClockHHMM, factoryDayISO } from "@/lib/domain/dates";
 import { ATTENDANCE_TIME } from "@/lib/domain/shifts";
+import { RECORD_PERM } from "@/lib/domain/permissions";
 
-/** Who may read papers into the report and record them: a key outside the rights catalog, so an admin's right only
- *  (lib/server/auth.ts hasPerm) until supervisors are given it. */
-export const INTAKE_PERM = "report.record";
+/** Who may read papers into the report and record them (`report.record`, tickable since #271). */
+export const INTAKE_PERM = RECORD_PERM;
 
 /** App-recorded rows are numbered from here, after every row the sheet can have (TrackRow.rowNo). */
 export const APP_ROW0 = 1_000_000;

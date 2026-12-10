@@ -3,7 +3,7 @@ import { reportFor } from "@/lib/server/tracking";
 import { isoOf, serialOf, SHIFTS } from "@/lib/tracking/days";
 import type { TrackOutput } from "@/lib/tracking/engine";
 import { PARTS, reportParts, type Part, type SeesLine } from "@/lib/tracking/aiReport";
-import { canSeePath } from "@/lib/domain/tabs";
+import { canSee } from "@/lib/domain/access";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { guarded, json } from "./result";
 import { type ReadTool } from "./types";
@@ -38,11 +38,11 @@ export const getProductionReport: ReadTool<ReportInput> = {
   },
   // the Dashboard's numbers (audit SCR-3): closed to whom does not see the Dashboard; a line's figures, Delayed MOs and
   // machine and department rows only to whom sees that line's Plan Tracker; the attendance in it only to whom sees Shifts
-  tabs: ["report.production"],
+  access: "report.read",
   status: (i) => `Reading the production report${i.date ? ` of ${i.date}` : ""}`,
   run: guarded(async (i, ctx) => {
     const attendance = !ctx.hidden.has("shifts");
-    const seen = new Set(PRODUCT_LINES.filter((line) => canSeePath(ctx.hidden, "/tracker", line)));
+    const seen = new Set(PRODUCT_LINES.filter((line) => canSee(ctx.hidden, "tracker.read", line)));
     const seesLine: SeesLine = (line) => seen.has(line);
     const rep = await reportFor(i.date ?? null, i.shift ?? null);
     if (!rep) return { ok: true, text: "No production is recorded in the app yet." };

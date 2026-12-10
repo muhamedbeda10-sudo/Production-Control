@@ -1,8 +1,7 @@
 import "server-only";
 import { getMaterialImports, getMaterialRevisions } from "@/lib/server/materialHistory";
 import { MATERIAL_LINE, hrefWithLine } from "@/lib/domain/lines";
-import { hasPerm } from "@/lib/server/auth";
-import { MATERIAL_HISTORY_PERM } from "@/lib/domain/permissions";
+import { userCan } from "@/lib/server/access";
 import type { ReadTool } from "./types";
 
 // MATERIAL's history for the assistant: the uploads of the sheet (who, when,
@@ -32,13 +31,13 @@ export const getMaterialHistoryTool: ReadTool<Input> = {
       limit: { type: "integer", minimum: 1, maximum: 200, description: "How many changes at most (default 50)." },
     },
   },
-  tabs: ["material"],
+  access: "material.history",
   cacheable: true,
   parse: (raw) => raw as Input,
   status: (i) => `Reading the material history${i?.q ? ` for ${i.q}` : ""}`,
   async run(i, ctx) {
     // the History is a right of its own, ticked per person — the screen's rule
-    if (!hasPerm(ctx.user, MATERIAL_HISTORY_PERM)) {
+    if (!userCan(ctx.user, "material.history")) {
       return { ok: false, text: "This person does not hold \"Material — history & earlier sheets\" — the material history is closed to them. An admin ticks it on Users & Permissions." };
     }
     const line = MATERIAL_LINE;
