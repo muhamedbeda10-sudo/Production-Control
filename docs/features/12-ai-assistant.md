@@ -32,6 +32,7 @@ Opus and Sonnet are sent with the API's server-side fallback, so a request the m
 **The chat route** (`app/api/ai/chat/route.ts`) answers one question as a stream of JSON lines: `start`, `status`, `step` (a look-up starting, done or failed, with its time and rows), `text` and `done` (cost, time, error).
 It checks the login, the question (at most 4,000 characters, `AI_MAX_QUESTION`), the access and caps, and the key before anything is spent.
 **One question at a time**: `reserveChatTurn` (`lib/server/ai/chatReservation.ts`) takes an advisory lock per person, refuses while one of their questions is still running, and makes the chat and its `AiUsage` row in the same transaction — so a burst cannot run past the caps before its cost is counted.
+**One file read at a time** (Read papers, the plan import, the daily sheet): `reserveRead` takes the same lock, refuses while one of the person's reads runs, checks the caps again and writes the read's expected cost on its `AiUsage` row before the first call; the real cost, a failed read's included, replaces it when the read ends. Read papers runs four files at a time (`READ_PARALLEL`) and takes at most 100 PDF pages a file and 200 a read (`lib/domain/aiReads.ts`).
 A new chat is named after the first line of its first question (`conversationTitle`).
 
 **The agent** (`ask` in `lib/server/ai/agent.ts`) calls the model, runs the reads it asks for, and calls it again until it answers or the steps run out.
@@ -49,6 +50,7 @@ An answer cut off at the length limit keeps what was written, with a note; one t
 
 **Stop** closes the connection, which stops the model too: what was written is kept in the chat with a note, and the question's turn is freed.
 The question, the answer, the tokens, the cost (`costUsd`), how long it took and when its first word came are kept on `AiUsage` when it ends; the messages go to `AiMessage`, exactly as the API sent them, thinking blocks included, so the prompt cache keeps hitting.
+A call that ends without an answer (Stop, the time limit, a broken stream) is charged all the same, for the input the stream reported and the output it wrote or the time it ran (`lib/server/ai/meter.ts`); a refused call (an API error with a status) costs nothing; every call is priced at the model that served it, each attempt of a server-side fallback at its own (`callUsage`).
 
 ## Reading the database
 
@@ -92,7 +94,7 @@ A guide comes into a chat once and stays; only what the app itself sent counts a
 **The database's index** (`lib/server/ai/schema.ts`, `lib/domain/aiSchema.ts`): the system prompt carries each table the assistant may read with what it is in a few words and its columns with their types, built from `prisma/schema.prisma` by `scripts/gen-ai-schema.ts` (`schemaText.generated.ts`, not committed).
 A table's whole definition, with the comments that carry the plant's rules and its enums, comes with `describe_tables` or with the first `query_database` that reads it in a chat (up to six tables a round).
 
-**Long chats** (`trimHistory` in `lib/domain/aiHistory.ts`): before a chat is sent back, the big results of every question but the last two are folded to a note, so the cache keeps hitting on the folded prefix; past `AI_HISTORY_FOLD.maxChars` the older turns are squeezed to their question and final answer, and only then the oldest dropped behind a note.
+**Long chats** (`trimHistory` in `lib/domain/aiHistory.ts`): before a chat is sent back, the big results of the older questions are folded to a note, four questions at a time (`AI_HISTORY_FOLD.foldStep`; the last two at least go in full): a fold edits the history, which loses the cache and the thinking after it, so between two steps the history goes back unchanged; past `AI_HISTORY_FOLD.maxChars` the older turns are squeezed to their question and final answer, and only then the oldest dropped behind a note.
 What is kept in the database is never touched, so a chat never has to be left for its length.
 
 ## The chat
@@ -136,7 +138,7 @@ A row with a menu of its own carries the entry at its foot (`components/ContextM
 
 ## AI assistant settings
 
-`/admin/ai` (`components/AiAdmin.tsx`), the owner's alone: the day's and month's spend across the top, then General (the key's state, **Test**, the switch that opens it to the team), Models, Limits (the plant's caps and steps per question), People (who may use it, each one's caps, spend and last question) and Activity (the last 60 questions — who, model, look-ups, tokens, cost, time to the first word and in all, errors, still running).
+`/admin/ai` (`components/AiAdmin.tsx`), the owner's alone: the day's and month's spend across the top, then General (the key's state, **Test**, the switch that opens it to the team, how long chats are kept), Models, Limits (the plant's caps and steps per question), People (who may use it, each one's caps, spend and last question) and Activity (the last 60 questions — who, model, look-ups, tokens, cost, time to the first word and in all, errors, still running).
 
 ## Reading a production sheet off a photo
 
@@ -157,7 +159,7 @@ The push is a courtesy on top of the inbox row: a person with no device still fi
 
 ## The app's clock
 
-**What runs on its own** is the hourly housekeeping (`runClock` in `lib/server/clock.ts`, on the ticks of minute 7): read inbox items go after half a year and the rest after a year, the assistant's old files after 14 days, and expired sessions.
+**What runs on its own** is the hourly housekeeping (`runClock` in `lib/server/clock.ts`, on the ticks of minute 7): read inbox items go after half a year and the rest after a year, the assistant's old files after 14 days, expired sessions, and — only when the owner set "Keep chats for N days" (AI assistant settings → General, `AiSettings.chatKeepDays`, 0 = keep every chat, the default) — the chats nobody used for that long, pinned ones kept, their cost left on `AiUsage`.
 On the Hostinger VPS the container's own clock (`scripts/server-clock.mjs`, started by `scripts/docker-start.sh`) posts to `/api/automations/tick` once an hour, at minute 7, with `AUTOMATIONS_TICK_SECRET` as a bearer token (32+ letters, digits, `-` or `_`; checked in constant time by `lib/server/scheduler.ts`).
 Without the secret, open pages tick instead (`components/AppClockTicker.tsx`), at most once a minute for the whole plant (`AiSettings.lastTickAt`); once the server's clock runs, the route tells pages they are no longer needed.
 The address keeps its old name; the work runs after the answer, signed "The app's clock" (`runAsSystem`).
