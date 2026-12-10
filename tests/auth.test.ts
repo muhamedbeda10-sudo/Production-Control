@@ -10,7 +10,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
-import { hashPassword, verifyPassword, hasPerm, canEditDept, userPerms, sessionEnd, sessionEndDue } from "@/lib/server/auth";
+import { hashPassword, verifyPassword, hasPerm, userPerms, sessionEnd, sessionEndDue } from "@/lib/server/auth";
 
 function mkUser(over: Partial<User> = {}): User {
   return {
@@ -98,7 +98,7 @@ describe("permission checks", () => {
     expect(hasPerm(mkUser({ perms: "tracker.cut" }), "cut.edit")).toBe(true);
     const u = mkUser({ perms: "tracker.weld,welding.edit,tracker.status" });
     expect(hasPerm(u, "cut.edit")).toBe(false);
-    expect(canEditDept(u, "Welding")).toBe(false); // the Floor pages' record key is gone with them
+    expect(hasPerm(u, "welding.edit")).toBe(false); // the Floor pages' record key is gone with them
   });
 
   it("userPerms drops unknown keys", () => {

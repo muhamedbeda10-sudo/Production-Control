@@ -110,8 +110,6 @@ export const PERMISSIONS: PermDef[] = BASE_PERMISSIONS;
 
 export const PERM_KEYS = new Set(PERMISSIONS.map((p) => p.key));
 
-/** The key that records a transformer's Delivered. */
-const TR_DELIVERED_PERM = "tracker.delivered";
 /** Gates nobody holds: hasPerm refuses them to everyone, admins included (an
  *  unknown key is otherwise an admin's). None now. */
 export const SEALED_PERM_KEYS: ReadonlySet<string> = new Set<string>();
@@ -126,16 +124,6 @@ const LEGACY: Record<string, string[]> = {
   // Fabrication's tracker column and its worklist were two keys: either one now holds the merged key
   "tracker.cut": ["cut.edit"],
 };
-
-/** A department's old record key (the Floor pages and the Daily log, gone): kept for lib/server/auth.ts's
- *  canEditDept / requireDeptEdit, which nothing calls any more. A key out of the catalogue is an admin's alone. */
-export function deptPermKey(dept: string): string {
-  if (dept === "Delivered") return TR_DELIVERED_PERM;
-  if (dept === "ShotBlast") return "tracker.shp";
-  // punching and bending exist only on the panels line — their own keys
-  if (dept === "Punching" || dept === "Bending") return `lv.${dept.toLowerCase()}`;
-  return `${dept.toLowerCase()}.edit`;
-}
 
 /** The right to MATERIAL's History — the uploads, what each changed and the
  *  earlier sheets to download. */
