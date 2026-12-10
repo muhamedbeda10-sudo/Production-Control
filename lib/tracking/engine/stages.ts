@@ -49,3 +49,5 @@ export function numsOf(b: Bucket): number[] {
   if (eq(b.stage, 'Bending') && !b.mirror) return only('bent', key) || only('bent', ns) || key;
   return key;
 }
+/** The verb of a stage in the open-work text of an MO ('Cut 3 of 5'). */
+export const SVERB: Record<string, string> = { Cutting: 'Cut', Bending: 'Bend', Welding: 'Weld', Painting: 'Paint', Delivery: 'Deliver' };
