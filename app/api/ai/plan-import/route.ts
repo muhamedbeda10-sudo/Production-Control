@@ -34,7 +34,7 @@ const MAX_TOKENS = 2_000;
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return fail(401, "You are not logged in — refresh the page.");
-  if (!aiImportsOn()) return fail(403, AI_IMPORTS_OFF);
+  if (!(await aiImportsOn(user))) return fail(403, AI_IMPORTS_OFF);
   // the import is the admins', under the plans.import key
   if (!user.isAdmin || !hasPerm(user, PLAN_IMPORT_PERM)) return fail(403, "You may not import plans — ask the owner for the import key.");
 

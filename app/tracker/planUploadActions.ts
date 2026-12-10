@@ -106,7 +106,7 @@ export type PlanColumnsResult =
 export async function findPlanColumns(fd: FormData): Promise<PlanColumnsResult> {
   try {
     // the cheap refusals before the file is opened
-    if (!aiImportsOn()) return { ok: false, error: AI_FILES_OFF };
+    if (!(await aiImportsOn(await getCurrentUser()))) return { ok: false, error: AI_FILES_OFF };
     const apiKey = apiKeyOf();
     if (!apiKey) return { ok: false, error: "The server has no Claude API key — ask the admin." };
     const got = await sheetOf(fd);
