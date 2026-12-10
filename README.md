@@ -19,7 +19,8 @@ npm run dev                     # http://localhost:3000
 npm run test:run                # unit tests
 ```
 `npm run seed` defaults to the workbook on the Desktop; pass a path to override.
-Seeding is idempotent: it wipes and reloads every table, so it is for a development database only.
+Seeding is idempotent: it wipes and reloads every table, so it is for a development database only: `npm run seed` and `npm run db:reset` refuse unless the database is on this computer (localhost) and NODE_ENV is not production (`scripts/local-db-only.mjs`; `I_KNOW_THIS_WIPES_THE_DATABASE=1` overrides).
+A database with no tracking inputs takes the sheet's last state (`data/tracking/sheet-final-*.json.gz`) on its first start, only when it holds no tracking row at all; the file is not in the server's image.
 Production runs on a **Hostinger VPS** (KVM 2, Ubuntu 24.04) under **Coolify**, app and PostgreSQL together, at https://atc.bedaaps.tech; a merge to `master` builds the image on GitHub, Coolify pulls it and the container applies the new migrations when it starts (see [DEPLOY.md](DEPLOY.md)). Vercel and Supabase are no longer used.
 
 ## Domain

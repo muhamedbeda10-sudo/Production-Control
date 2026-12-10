@@ -33,15 +33,22 @@ const CHUNK = 1000;
 const TRACK_LOCK = 7381001;
 
 /** Replaces the inputs in force with these, in one transaction. The rows recorded in the app after the sheet's rows
- *  (APP_ROW0 on: papers, typed attendance) stay, so the sheet's row numbers are its own; app rows among the sheet's
- *  (an uploaded plan's orders and stage rows) go with them, the new inputs being the whole list. */
+ *  (APP_ROW0 on: papers, typed attendance) stay, so the sheet's row numbers are its own. Refused when the app changed
+ *  anything among the sheet's rows — a row voided or fixed on the Log, a plan quantity changed, a plan order added (an
+ *  uploaded plan's orders and stage rows, an order typed by hand): the sheet would take those back with no trace, and
+ *  the app is the source now (Beda 09-12; audit DATA-7). */
 export async function saveInputs(inp: TrackInputs, source: "sheet" | "file", by: string | null): Promise<{ rows: number; appRows: number }> {
   const { meta, rows } = toRows(inp);
   let appRows = 0;
   await prisma.$transaction(async (tx) => {
-    // a sheet row voided or fixed on the Log (H4) would come back as it was: refused, never undone quietly
+    // one write into the inputs at a time, as a paper's Confirm and a plan upload
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
+    // a sheet row voided or fixed on the Log (H4), or changed by a plan upload, would come back as it was: refused, never undone quietly
     const touched = await tx.trackRow.count({ where: { origin: "sheet", OR: [{ voidedAt: { not: null } }, { changedAt: { not: null } }] } });
-    if (touched) throw new Error(`${touched} sheet row(s) were voided or fixed on the Log; reloading the sheet would undo that. Refused.`);
+    if (touched) throw new Error(`${touched} sheet row(s) were voided, fixed or changed in the app; reloading the sheet would undo that. Refused.`);
+    // rows the app added among the sheet's (plan orders and their stage rows) would be deleted: refused
+    const added = await tx.trackRow.count({ where: { origin: "app", rowNo: { lt: APP_ROW0 } } });
+    if (added) throw new Error(`${added} row(s) were added to the plans in the app; reloading the sheet would delete them. Refused.`);
     // the sheet's rows, and app rows placed among them (a plan upload's orders): the new rows take those numbers
     await tx.trackRow.deleteMany({ where: { OR: [{ origin: "sheet" }, { rowNo: { lt: APP_ROW0 } }] } });
     appRows = await tx.trackRow.count({ where: { origin: "app" } });
@@ -155,7 +162,7 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 // A load or a run already under way is shared by the requests that arrive meanwhile.
 type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; warmed?: boolean };
 type TrackerRows = { at: number; got: Promise<{ tr: MasterTrackerRow[]; lv: LvTrackerRow[] }> };
-type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null };
+type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; seedRefused?: boolean };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
 // with its own copy of this file, and they must share what is loaded (a new engine version starts it afresh).
 const G = globalThis as { __tracking?: TrackState };
@@ -163,16 +170,32 @@ if (G.__tracking?.ver !== ENG.VER) G.__tracking = { ver: ENG.VER, cache: null, l
 const S = G.__tracking!;
 const KEEP = 10; // the last runs used (a hit moves to the back): the screens' day, its day and night shifts and the Dashboard's recent days (warmed below), a Shifts day, the Read papers checks (about 7 MB each)
 
-/** The planning sheet's last state (Beda 09-12: the app is the source from now on), shipped with the app: a database
- *  with no inputs yet (the server's first start) takes it once, by itself. */
+/** The planning sheet's last state (Beda 09-12: the app is the source from now on), for a local or test copy of the
+ *  app: a database that is truly empty — no inputs, no tracking rows, no recordings — takes it once, by itself. It is
+ *  not in the server's image (.dockerignore: it holds the factory's data), so there it never seeds; and a database
+ *  that holds any tracking row (its meta row lost, a partial restore) is never seeded over (audit DATA-7). */
 const SHEET_FINAL = path.join(process.cwd(), "data/tracking/sheet-final-2026-12-09.json.gz");
 function seedFromSheetFinal(): Promise<boolean> {
+  if (S.seedRefused) return Promise.resolve(false);
   S.seeding ??= (async () => {
     try {
-      const inp = JSON.parse(gunzipSync(await readFile(SHEET_FINAL)).toString("utf8")) as TrackInputs;
+      let buf: Buffer;
+      try {
+        buf = await readFile(SHEET_FINAL);
+      } catch {
+        S.seedRefused = true; // no file (the server): nothing to seed from, asked once
+        return false;
+      }
       if (await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { id: true } })) return true;
+      const [rows, recordings] = await Promise.all([prisma.trackRow.count(), prisma.trackRecording.count()]);
+      if (rows || recordings) {
+        S.seedRefused = true;
+        console.error(`tracking: NOT SEEDED — the inputs' meta row (TrackMeta id 1) is missing but the database holds ${rows} tracking rows and ${recordings} recordings. Nothing was written: restore the meta row from a backup.`);
+        return false;
+      }
+      const inp = JSON.parse(gunzipSync(buf).toString("utf8")) as TrackInputs;
       const r = await saveInputs(inp, "file", "the sheet's last state (09-12)");
-      console.log(`tracking: took the sheet's last state (${r.rows} rows)`);
+      console.warn(`tracking: SEEDED an empty database with the sheet's last state (09-12, ${r.rows} rows) from ${SHEET_FINAL}`);
       return true;
     } catch (e) {
       console.error("tracking: the sheet's last state could not be taken", e);
@@ -283,7 +306,8 @@ export async function saveTxPlan(file: TxPlanFile, at: number, by: { id: number 
     for (const c of set) {
       const r = rows[c.at], cells = [...(r.cells as Cell[])];
       for (const s of c.set) cells[s.col] = s.now;
-      await tx.trackRow.update({ where: { id: r.id }, data: { cells } });
+      // changedAt: a sheet reload would take this back (saveInputs refuses while it is set)
+      await tx.trackRow.update({ where: { id: r.id }, data: { cells, changedAt: now } });
       await tx.auditLog.create({ data: { table: "TrackRow", rowId: String(r.id), action: "update", actorId: by.id, actorName: by.name, subject: subject(c.mo), changed: c.set.map((x) => x.field), before: r.cells as Cell[], after: { cells, file: fromFile } } });
     }
     if (diff.added.length) {

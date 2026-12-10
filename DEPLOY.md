@@ -69,6 +69,7 @@ npm run build
 npx prisma migrate deploy
 npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 ```
+(`npm run seed` و`npm run db:reset` بيرفضوا يشتغلوا لو الداتابيز مش على نفس الجهاز (localhost) أو `NODE_ENV=production`؛ `I_KNOW_THIS_WIPES_THE_DATABASE=1` بس اللي يعدّي ده.)
 
 ## تشغيل أثناء التطوير (اختياري)
 `npm run dev` بدل build/start — أبطأ لكن يعيد التحميل تلقائيًا عند تعديل الكود.
@@ -85,7 +86,9 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
   `X-Forwarded-For`. بدون proxy موثوق اترك المتغيّر كما هو: هذه الترويسة يكتبها
   المتصفح نفسه ولا يُعتمد عليها، وتُحسب كل المحاولات على عنوان واحد مشترك (8 محاولات
   خاطئة لنفس البريد، أو 40 لكل البُرد، خلال 15 دقيقة توقف الدخول ربع ساعة).
-  (على السيرفر `TRUST_PROXY=1` متظبط، لأن Traefik بتاع Coolify هو اللي قدّام التطبيق.)
+  (على السيرفر `TRUST_PROXY=1` متظبط، لأن Traefik بتاع Coolify هو اللي قدّام التطبيق.) العنوان اللي بيتاخد هو **آخر** عنوان في
+  `X-Forwarded-For` (اللي الـ proxy ضافه)، مش الأول اللي المتصفح ممكن يكتبه؛ لو فيه أكتر من proxy (CDN قدّام Traefik) حط عددهم: `TRUST_PROXY=2`.
+  والـ 40 غلطة من عنوان واحد بيوقفوا بس الحسابات اللي غلطت منه: اللي ماغلطش من نفس عنوان المصنع بيدخل عادي.
 - **كيف أفتح التطبيق؟** دبل-كليك على أيقونة "ATC Production Planner" على سطح المكتب.
   الأيقونة تشغّل `open-app.cmd` الذي: يشغّل PostgreSQL إن لم يكن يعمل، يتحقق إن كان
   السيرفر يعمل بالفعل (فيفتح المتصفح فورًا)، يعيد البناء **فقط** إذا تغيّر الكود منذ
@@ -143,7 +146,9 @@ npm run seed -- "C:\المسار\إلى\Production_Master_Excel.xlsm"
 
 من الـ merge لحد ما النسخة تبقى شغالة: حوالي 5-8 دقايق. تتابعه من GitHub → Actions → Deploy، وبعده Coolify → `atc-app` → Deployments.
 
-**الصورة Public** (زي الريبو)، فالسيرفر بيسحبها من غير تسجيل دخول. لو الريبو أو الـ package رجعوا Private، الديبلوي
+**الصورة Public** (زي الريبو)، فالسيرفر بيسحبها من غير تسجيل دخول. علشان كده `.dockerignore` بيشيل منها كل اللي مش لازم للتشغيل:
+بيانات المصنع (`data/tracking/sheet-final-*.json.gz`، ملفات الخطط)، `tests/` وfixtures بتاعتها، `docs/`، `evals/`، ملفات `.md`، و`planner/`
+(ليه صورة لوحده). الأحسن برضه تخلي الـ package Private (تحت). لو الريبو أو الـ package رجعوا Private، الديبلوي
 هيفشل في سحب الصورة والنسخة الحالية هتفضل شغالة. وقتها لازم `docker login ghcr.io` على السيرفر بتوكن صلاحيته
 `read:packages`، من Coolify → Servers → localhost → Terminal.
 
