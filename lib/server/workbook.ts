@@ -2,6 +2,7 @@ import "server-only";
 import ExcelJS from "exceljs";
 import { UserError } from "@/lib/server/errors";
 import { isZip, zipBombCheck } from "@/lib/excel/zipGuard";
+import { MS_PER_DAY, serialToUtcMs, toISODate } from "@/lib/domain/dates";
 
 // The one door every uploaded workbook goes through on the server (audit SEC-1): the zip is checked
 // (lib/excel/zipGuard.ts) before ExcelJS inflates any of it, and a file that would open to far more
@@ -9,10 +10,10 @@ import { isZip, zipBombCheck } from "@/lib/excel/zipGuard";
 // a legacy .xls is refused here with how to save it again (10-12, #240: the app reads and writes Excel
 // with ExcelJS alone).
 
-/** An uploaded workbook refused before it was opened; its message is written for the person. */
+/** An uploaded workbook refused before it was read; its message is written for the person. */
 export class WorkbookRefused extends UserError {}
-/** A file that is no .xlsx (a legacy .xls, a CSV, anything else): refused on its own, the other files read on. */
-export class NotXlsx extends WorkbookRefused {}
+/** One that opens to far more than a plan or a report: a read of several files stops whole on it. */
+export class WorkbookTooBig extends WorkbookRefused {}
 
 const NOT_XLSX = "The file is not an Excel workbook (.xlsx): open it in Excel, save it as \"Excel Workbook (.xlsx)\" and send it again.";
 /** The most cells a sheet may span, from A1 to its last value: far past any plan or paper (a plan is ~2,000 × 60). */
@@ -34,13 +35,13 @@ function eachValue(ws: ExcelJS.Worksheet, f: (cell: ExcelJS.Cell, r: number, c: 
   ws.eachRow((row, r) => row.eachCell((cell, c) => { if (cell.type !== ExcelJS.ValueType.Merge) f(cell, r, c); }));
 }
 
-/** The workbook, read once the zip check passed. Throws WorkbookRefused (NotXlsx for a file that is no zip),
- *  or ExcelJS's own error for a zip that is no workbook. */
+/** The workbook, read once the zip check passed. Throws WorkbookRefused (a file that is no .xlsx; WorkbookTooBig
+ *  for one far too big), or ExcelJS's own error for a zip that is no workbook. */
 export async function readWorkbook(bytes: ArrayBuffer | Uint8Array): Promise<Book> {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  if (!isZip(u8)) throw new NotXlsx(NOT_XLSX);
+  if (!isZip(u8)) throw new WorkbookRefused(NOT_XLSX);
   const refused = await zipBombCheck(u8);
-  if (refused) throw new WorkbookRefused(refused);
+  if (refused) throw new WorkbookTooBig(refused);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(Buffer.from(u8.buffer, u8.byteOffset, u8.byteLength) as unknown as ExcelJS.Buffer);
   // a sheet's grid runs to its last value (a styled empty cell far away does not count), and no further than MAX_CELLS
@@ -48,14 +49,15 @@ export async function readWorkbook(bytes: ArrayBuffer | Uint8Array): Promise<Boo
   for (const ws of wb.worksheets) { // in tab order
     let rows = 0, cols = 0;
     eachValue(ws, (_, r, c) => { rows = Math.max(rows, r); cols = Math.max(cols, c); });
-    if (rows * cols > MAX_CELLS) throw new WorkbookRefused(TOO_WIDE);
+    if (rows * cols > MAX_CELLS) throw new WorkbookTooBig(TOO_WIDE);
     sheets.set(ws.name, { ws, rows, cols });
   }
   return { names: [...sheets.keys()], sheets, date1904: Boolean(wb.properties?.date1904) };
 }
 
-/** Excel's day number of a date ExcelJS read (it gives a date cell as a UTC date). */
-const serialOf = (d: Date, date1904: boolean) => d.getTime() / 86_400_000 + (date1904 ? 24_107 : 25_569);
+/** Excel's day number of a date ExcelJS read (it gives a date cell as a UTC date), its time kept as the fraction;
+ *  a 1904 file's days start 1,462 days later. */
+const serialOf = (d: Date, date1904: boolean) => (d.getTime() - serialToUtcMs(0)) / MS_PER_DAY - (date1904 ? 1_462 : 0);
 
 /** A cell's value as the importers read it: a number, a text, a yes/no, a date (or its day number), or null.
  *  A formula gives its last result, rich text its text, an error nothing. */
@@ -90,7 +92,7 @@ function dateText(d: Date, date1904: boolean): string {
   const h = d.getUTCHours(), m = d.getUTCMinutes(), sec = d.getUTCSeconds();
   const time = `${pad2(h)}:${pad2(m)}${sec ? `:${pad2(sec)}` : ""}`;
   if (serialOf(d, date1904) < 1) return time;
-  const day = d.toISOString().slice(0, 10);
+  const day = toISODate(d);
   return h || m || sec ? `${day} ${time}` : day;
 }
 

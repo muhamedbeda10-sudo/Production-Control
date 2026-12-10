@@ -22,7 +22,8 @@ const countSafe = (f: () => number) => {
 };
 
 /** The workbook as the AI reads it: each sheet's cells (dates as dates) and what the weekly parser finds in it.
- *  Null when the file is not a workbook; a file that opens to far more than a plan throws WorkbookRefused. */
+ *  Null when the file is a zip but no workbook; one that is no .xlsx, or opens to far more than a plan, throws
+ *  WorkbookRefused. */
 export async function readPlanWorkbook(buffer: ArrayBuffer): Promise<{ sheetNames: string[]; sheets: SheetDigestIn[] } | null> {
   let book: Book;
   try {

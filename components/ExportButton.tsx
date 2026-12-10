@@ -21,7 +21,7 @@ export async function downloadWorkbook(sheets: readonly WorkbookSheet[], filenam
   const url = URL.createObjectURL(new Blob([made.data], { type: XLSX_TYPE }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = filename;
+  a.download = /\.xlsx$/i.test(filename) ? filename : `${filename}.xlsx`;
   a.click();
   // the download has its bytes once the click is handled
   setTimeout(() => URL.revokeObjectURL(url), 1000);

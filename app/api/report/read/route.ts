@@ -8,7 +8,7 @@ import { meterStream, requestChars, requestCostUsd, stoppedOnOurSide } from "@/l
 import { fileSeal, priorImports, sha256Hex } from "@/lib/server/importFiles";
 import { recordedPapers, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
 import { paperExt, storePaper } from "@/lib/server/uploads";
-import { NotXlsx, WorkbookRefused, readWorkbook, textGridOf } from "@/lib/server/workbook";
+import { WorkbookRefused, WorkbookTooBig, readWorkbook, textGridOf } from "@/lib/server/workbook";
 import { AI_DENY_TEXT, NO_TOKENS, addTokens, callUsage, type AiTokens } from "@/lib/domain/ai";
 import { READ_MAX_PDF_PAGES, READ_MAX_TOTAL_PAGES, READ_PARALLEL, mapPool, pdfPages } from "@/lib/domain/aiReads";
 import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
@@ -61,19 +61,21 @@ function csvText(bytes: Buffer): string {
   return text.split(/\r?\n/).filter((l) => /[^,;\s]/.test(l)).join("\n");
 }
 
-/** An Excel / CSV file as text the AI reads: every sheet as CSV (blank rows left out), under its name. */
+/** An Excel / CSV file as text the AI reads: every sheet as CSV (blank rows left out), under its name; at most
+ *  MAX_TEXT, the sheets past it not turned into text at all. */
 async function sheetText(name: string, bytes: Buffer): Promise<string> {
-  let body: string;
+  let text = `File "${name}"\n\n`;
   if (/\.csv$/i.test(name)) {
-    body = csvText(bytes);
+    text += csvText(bytes);
   } else {
     const wb = await readWorkbook(bytes);
-    body = wb.names.map((s) => {
+    for (const s of wb.names) {
+      if (text.length > MAX_TEXT) break;
       const csv = textGridOf(wb, s).filter((r) => r.some(Boolean)).map((r) => r.map(csvCell).join(",")).join("\n");
-      return csv ? `### Sheet "${s}"\n${csv}` : "";
-    }).filter(Boolean).join("\n\n");
+      if (csv) text += `### Sheet "${s}"\n${csv}\n\n`;
+    }
+    text = text.trimEnd();
   }
-  const text = `File "${name}"\n\n${body}`;
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\n[... cut: the file is longer]` : text;
 }
 
@@ -123,7 +125,7 @@ export async function POST(request: Request) {
   let texts: (string | Error | null)[];
   try {
     texts = await Promise.all(files.map((f) => f.kind !== "sheet" ? null : sheetText(f.name, f.bytes).catch((e: unknown) => {
-      if (e instanceof WorkbookRefused && !(e instanceof NotXlsx)) throw new WorkbookRefused(`${f.name}: ${e.message}`);
+      if (e instanceof WorkbookTooBig) throw new WorkbookRefused(`${f.name}: ${e.message}`);
       return e instanceof Error ? e : new Error(String(e));
     })));
   } catch (e) {
