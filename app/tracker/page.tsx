@@ -170,6 +170,10 @@ export default async function TrackerPage({
         seeDelivered={sees.delivered}
         seeMaterial={sees.material}
         barTools={barToolsFor(user, "TR")}
+        // Delivered / Finished go by the MTR (audit LOG-6); the shot blasting no order could take (LOG-7)
+        mtrTo={eng?.mtrTo ?? null}
+        papersTo={eng?.papersTo ?? null}
+        shotUnplaced={eng?.shot.unplaced ?? null}
       />
     </>
   );

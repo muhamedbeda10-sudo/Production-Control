@@ -6,7 +6,8 @@ import { reportFor } from "@/lib/server/tracking";
 import { ENG } from "@/lib/tracking/engine";
 import { SHIFTS, dayLabel, isoOf } from "@/lib/tracking/views";
 import { DASH_STAGES, DAY_STEPS, dashMonths, dashView, type DashLine, type DashRaw } from "@/lib/tracking/dashboard";
-import { monthName } from "@/lib/tracking/oldTracker";
+import { lastMtrDay, monthName } from "@/lib/tracking/oldTracker";
+import { MtrNote } from "@/components/MtrNote";
 import { traceHref } from "@/lib/domain/links";
 import { PageHead, pctClass } from "@/components/ui";
 import { Meter } from "@/components/Meter";
@@ -54,6 +55,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const anchored = new Set<DashLine>(); // the first delayed MO of each line carries its line's anchor
   const scope = month ? `MOs planned in ${month}` : "all plan MOs";
   const dayName = rep.rd !== null ? dayLabel(rep.rd) : "";
+  const lastMtr = lastMtrDay(rep.inp), mtrTo = lastMtr === null ? null : isoOf(lastMtr);
 
   return (
     <DashFrame>
@@ -81,6 +83,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               </div>
             );
           })}
+          {/* TX Done / open / finished go by the MTR: up to when it has deliveries (audit LOG-6) */}
+          {mtrTo && <p className="text-xs text-center" role="note"><MtrNote mtrTo={mtrTo} papersTo={rep.days[0] !== undefined ? isoOf(rep.days[0]) : null} /></p>}
         </div>
       </Section>
 

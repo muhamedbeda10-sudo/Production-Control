@@ -1,0 +1,27 @@
+import { formatDate } from "@/lib/domain/format";
+import type { Item } from "@/lib/domain/constants";
+
+/** The transformers' Delivered, and with it Finished, Completed and "Hide finished", go by the MTR alone (audit LOG-6):
+ *  the screens that show them say up to which day the MTR has deliveries, so a status that stands still after it is
+ *  not read as today's. Amber when the papers go on past it. */
+export function MtrNote({ mtrTo, papersTo }: { mtrTo: string | null; papersTo?: string | null }) {
+  if (!mtrTo) return null;
+  const behind = !!papersTo && mtrTo < papersTo;
+  return (
+    <span className={behind ? "text-warn-fg" : "text-muted"} title="Delivered comes from the MTR only: an order is Finished once every component is delivered">
+      Transformers: deliveries recorded up to <b className="tabnum">{formatDate(mtrTo)}</b> (MTR){behind ? ": Delivered, Finished and Completed stand still after it" : ""}
+    </span>
+  );
+}
+
+/** The shot blasting no order could take (more than its orders have welded, its orders finished, its FG not on the
+ *  plan), per item (audit LOG-7): shown, never dropped. */
+export function UnplacedShotNote({ unplaced }: { unplaced: Partial<Record<Item, number>> | null | undefined }) {
+  const items = Object.entries(unplaced ?? {}).filter(([, q]) => (q ?? 0) > 0);
+  if (!items.length) return null;
+  return (
+    <span className="text-muted" title="Shot blasting is placed on the orders of its FG up to what each has welded; the rest of the papers' pieces is counted here">
+      Shot blast on no order: {items.map(([it, q]) => `${it} ${(q ?? 0).toLocaleString("en-US")}`).join(" · ")} pcs (more than welded, or the order finished)
+    </span>
+  );
+}

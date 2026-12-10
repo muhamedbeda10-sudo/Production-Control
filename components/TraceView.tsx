@@ -415,7 +415,7 @@ function Ledger({ t }: { t: TraceResult }) {
   // a code's page spans several orders: each record says which
   const byOrder = t.scope === "bom";
   return (
-    <Card title="Ledger">
+    <Card title="Ledger" sub="the papers on it as the Plan Tracker counts them, with its opening and what a later stage carries: an item's rows of a stage add up to its figure">
         <TableFrame sheet={ledgerSheet} className="max-h-[34rem] overflow-y-auto">
           <table className="w-full text-sm border-collapse">
             <thead className="sticky top-0 z-10">
@@ -442,7 +442,7 @@ function Ledger({ t }: { t: TraceResult }) {
                   <td className="px-3 py-1.5">{deptLabel(l.dept)}</td>
                   <td className="px-3 py-1.5 text-center font-bold">{l.item}</td>
                   <td className="px-3 py-1.5 text-center">
-                    <span className={`inline-block min-w-9 rounded-md px-1.5 py-0.5 font-bold tabnum text-xs ${l.qty < 0 ? "bg-bad-bg text-bad-fg" : "bg-brand-light text-brand-ink"}`}>
+                    <span className={`inline-block min-w-9 rounded-md px-1.5 py-0.5 font-bold tabnum text-xs ${l.qty < 0 ? "bg-bad-bg text-bad-fg" : l.qty === 0 ? "text-muted" : "bg-brand-light text-brand-ink"}`}>
                       {l.qty > 0 ? `+${l.qty}` : l.qty}
                     </span>
                   </td>

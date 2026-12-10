@@ -10,7 +10,8 @@ import { APP_ROW0, TYPED_NOTE, attKeyOf, intakeVocab, logCells, typedAttCells, t
 import { expectedPapers, stageWarnings, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
-import { attendanceDays, engineAttendance, type EngineAttRow, lvTrackerRows, trTrackerRows } from "@/lib/tracking/oldTracker";
+import { attendanceDays, engineAttendance, lastMtrDay, lvTrackerRows, trTracker, type EngineAttRow, type ShotBlast } from "@/lib/tracking/oldTracker";
+import { engineAllocation, traceEntries, type EngineAllocation, type TraceEntry } from "@/lib/tracking/placedLog";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
@@ -154,7 +155,9 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 // in memory until the inputs change (TrackMeta.importedAt): reading 20,000 input rows again per screen is the slow part.
 // A load or a run already under way is shared by the requests that arrive meanwhile.
 type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; warmed?: boolean };
-type TrackerRows = { at: number; got: Promise<{ tr: MasterTrackerRow[]; lv: LvTrackerRow[] }> };
+/** The Plan Tracker's run, as engineTracker keeps it. */
+export type TrackerRun = { tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; ij: Cell[][]; mtrTo: string | null; papersTo: string | null };
+type TrackerRows = { at: number; got: Promise<TrackerRun> };
 type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
 // with its own copy of this file, and they must share what is loaded (a new engine version starts it afresh).
@@ -400,14 +403,20 @@ export async function reportFor(day?: string | null, shift?: string | null) {
 
 
 /** The Plan Tracker's rows (transformers; panels and meter boxes) from the engine's plans, to date (the newest recorded
- *  day, whole day: the screens' own run). Made once per change of the inputs. Null when there are no inputs. */
-export async function engineTracker(): Promise<{ tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
+ *  day, whole day: the screens' own run), with what Trace and the notes beside the figures read off the same run: where
+ *  the engine placed each paper (`placed`), where the app put the shot blasting (`shot`), the Log and the engine's
+ *  words on it, and the last day the MTR has a delivery on (`mtrTo`, ISO). Made once per change of the inputs. Null
+ *  when there are no inputs. */
+export async function engineTracker(): Promise<TrackerRun | null> {
   const held = await inputsInForce();
   if (!held) return null;
   if (S.trackerRows?.at !== held.at) {
     const rd = held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : undefined);
     const run = runOf(held, { ...(rd !== undefined ? { rd } : {}), shift: WHOLE_DAY });
-    const got = run.out.then((out) => ({ tr: trTrackerRows(run.inp, out), lv: lvTrackerRows(run.inp, out) }));
+    const got = run.out.then((out): TrackerRun => {
+      const tx = trTracker(run.inp, out), mtr = lastMtrDay(run.inp);
+      return { tr: tx.rows, lv: lvTrackerRows(run.inp, out), shot: tx.shot, placed: engineAllocation(out), log: run.inp.log, ij: (out.logIJ ?? []) as Cell[][], mtrTo: mtr === null ? null : isoOf(mtr), papersTo: rd === undefined ? null : isoOf(rd) };
+    });
     S.trackerRows = { at: held.at, got };
     got.catch(() => { if (S.trackerRows?.got === got) S.trackerRows = null; });
   }
@@ -435,13 +444,14 @@ export async function engineOrders(): Promise<{ line: "TR" | "LV"; mo: string; b
   ];
 }
 
-/** The Log rows (the papers recorded) of an order or a code, oldest first: an MO's own rows, or a BOM's. */
-export async function engineLogOf(scope: { mo?: string; bom?: string }): Promise<Cell[][]> {
-  const held = await inputsInForce();
-  const mo = (scope.mo ?? "").trim().toUpperCase(), bom = (scope.bom ?? "").trim().toUpperCase();
-  if (!held || (!mo && !bom)) return [];
-  const up = (c: Cell | undefined) => String(c ?? "").trim().toUpperCase();
-  return held.inp.log.filter((r) => typeof r[0] === "number" && r[6] !== "" && r[6] !== null && (mo ? up(r[9]) === mo : up(r[10]) === bom));
+/** Trace's lines of some orders of one side (upper-case MOs): the papers the engine placed on them (the transformers'
+ *  shot blasting as the Plan Tracker places it), and where the rest of each figure comes from, so they add up to the
+ *  Plan Tracker's figures (audit LOG-5; lib/tracking/placedLog.ts). The order's own run: the Plan Tracker's. */
+export async function engineTraceLines(mos: ReadonlySet<string>, side: "TX" | "LV"): Promise<TraceEntry[]> {
+  const t = await engineTracker();
+  if (!t || !mos.size) return [];
+  const shot = side === "TX" ? t.shot.placed.map((p) => ({ i: p.i, mo: t.tr[p.row].mo, part: String(t.log[p.i]?.[5] ?? ""), qty: p.qty })) : [];
+  return traceEntries(t.placed, t.log, t.ij, mos, side, shot);
 }
 
 // ---------- the old Shifts screen's attendance, from the engine (Beda 09-12 15:48) ----------

@@ -52,16 +52,29 @@ const lc = (c: Cell | undefined) => str(c).toLowerCase();
 // The Log's TX component names as the old tracker's items
 const TX_ITEM: Record<string, Item> = { core: "CF", "top cover": "TC", tank: "TN", "cable box": "CB", "mono box": "MB", "arrester bracket": "AR" };
 
+/** Shot blasting to date as the app places it (the engine counts shot blasting per day only: no plan column, no MO). */
+export interface ShotBlast {
+  /** Per Plan Tracker row (its index) and item: the pieces shot blasted on it. */
+  byRow: Map<number, Partial<Record<Item, number>>>;
+  /** Each Log row's pieces on the orders (`i` its index in the Log, `row` the Plan Tracker row). */
+  placed: { i: number; row: number; item: Item; qty: number }[];
+  /** Per item: the pieces of valid shot-blast papers no order could take (more than its orders have welded, its
+   *  orders finished, its FG not on the plan), shown as such, never dropped silently (audit LOG-7). */
+  unplaced: Partial<Record<Item, number>>;
+}
+
 /** Shot blasting to date (the run's day), per plan row and item: the Log's valid TX 'Shot Blasting' rows of whole
  *  components (a row with Parts # is pieces and makes no unit), put on the TX plan's orders of their FG (and BOM when
  *  the row names one): the MO the row names first, else oldest first in the plan's order among the orders not yet
- *  Finished, never past an order's quantity. The plan has no shot-blast column (the engine reports it per day only); this is its to-date figure. */
-function shotBlastOf(inp: TrackInputs, out: TrackOutput, rows: { r: Cell[]; status: string }[], P: PlanCols, open: (row: number, it: Item) => number): Map<number, Partial<Record<Item, number>>> {
+ *  Finished, never past what the order has welded of that component (welded >= shot blasted, audit LOG-7). The plan has
+ *  no shot-blast column (the engine reports it per day only); this is its to-date figure, and what fits no order is
+ *  counted apart (`unplaced`). */
+function shotBlastOf(inp: TrackInputs, out: TrackOutput, rows: { r: Cell[]; status: string }[], P: PlanCols, open: (row: number, it: Item) => number): ShotBlast {
   const rd = typeof inp.rd === "number" ? inp.rd : Infinity, ij = (out.logIJ ?? []) as Cell[][];
-  const got = new Map<number, Partial<Record<Item, number>>>();
-  const give = (row: number, it: Item, q: number) => {
-    const m = got.get(row) ?? {}, have = m[it] ?? 0, put = Math.min(q, Math.max(0, open(row, it) - have));
-    if (put > 0) got.set(row, { ...m, [it]: have + put });
+  const byRow = new Map<number, Partial<Record<Item, number>>>(), placed: ShotBlast["placed"] = [], unplaced: ShotBlast["unplaced"] = {};
+  const give = (i: number, row: number, it: Item, q: number) => {
+    const m = byRow.get(row) ?? {}, have = m[it] ?? 0, put = Math.min(q, Math.max(0, open(row, it) - have));
+    if (put > 0) { byRow.set(row, { ...m, [it]: have + put }); placed.push({ i, row, item: it, qty: put }); }
     return q - put;
   };
   (inp.log ?? []).forEach((r, i) => {
@@ -74,23 +87,30 @@ function shotBlastOf(inp: TrackInputs, out: TrackOutput, rows: { r: Cell[]; stat
     // an order the plan marks Finished takes only what names it
     const open = fits.filter(({ x }) => x.status !== "Finished");
     let left = q;
-    for (const { k } of [...pinned, ...open]) if (left > 0) left = give(k, it, left);
+    for (const { k } of [...pinned, ...open]) if (left > 0) left = give(i, k, it, left);
+    if (left > 0) unplaced[it] = (unplaced[it] ?? 0) + left;
   });
-  return got;
+  return { byRow, placed, unplaced };
 }
 
 /** The transformers' Plan Tracker (one row per MO) from the engine's TX plan. Fab = the plan's Cut (TX bending = cutting,
  *  D148); SHB = the Log's shot blasting to date (shotBlastOf; the core, never painted on the old tracker, also counts
  *  its plan Paint, the core's last plan stage); an order the plan marks Finished is closed (out of the open list). */
 export function trTrackerRows(inp: TrackInputs, out: TrackOutput): MasterTrackerRow[] {
+  return trTracker(inp, out).rows;
+}
+
+/** trTrackerRows, with where the shot blasting went (Trace lists it; the Plan Tracker shows what fits no order). */
+export function trTracker(inp: TrackInputs, out: TrackOutput): { rows: MasterTrackerRow[]; shot: ShotBlast } {
   const { P, rows } = planOrders(inp, out, "TX");
   const col = { month: 0, soi: P.soi, urgent: 4, customer: 5, fins: 15, sfm: 18, ral: 19, crc: 20 };
   const cellOf = (row: number, it: Item, s: number) => rows[row].done[TX_BAND.indexOf(it) * 5 + s];
+  // an order takes the shot blasting of a component up to what it has welded of it (never past its quantity)
   const shot = shotBlastOf(inp, out, rows, P, (row, it) => {
     const cells = [0, 1, 2, 3, 4].map((s) => str(cellOf(row, it, s)));
-    return TX_BAND.includes(it) && !cells.includes("OSP") && !cells.every((c) => c === "-") ? n(rows[row].r[P.qty]) : 0;
+    return TX_BAND.includes(it) && !cells.includes("OSP") && !cells.every((c) => c === "-") ? Math.min(n(rows[row].r[P.qty]), n(cellOf(row, it, WELD))) : 0;
   });
-  return rows.map(({ r, done, sum, status }, row) => {
+  return { shot, rows: rows.map(({ r, done, sum, status }, row) => {
     const required = n(r[P.qty]);
     const items = {} as MasterTrackerRow["items"];
     for (const it of ITEMS) {
@@ -98,7 +118,7 @@ export function trTrackerRows(inp: TrackInputs, out: TrackOutput): MasterTracker
       const cells = [0, 1, 2, 3, 4].map(cell), osp = cells.some((c) => str(c) === "OSP");
       const eligible = k >= 0 && !cells.every((c) => str(c) === "-");
       const v = (s: number) => (osp ? 0 : n(cell(s)));
-      const shp = shot.get(row)?.[it] ?? 0;
+      const shp = shot.byRow.get(row)?.[it] ?? 0;
       items[it] = { cut: v(CUT), weld: v(WELD), paint: v(PAINT), shp: it === "CF" ? Math.max(shp, v(PAINT)) : shp, delivered: v(DELIVERY), osp: osp ? required : 0, excluded: false, eligible };
     }
     const need = ITEMS.filter((it) => items[it].eligible);
@@ -115,7 +135,15 @@ export function trTrackerRows(inp: TrackInputs, out: TrackOutput): MasterTracker
       status: status === "Finished" ? "closed" : "open", hold: NO_HOLD, priority: false,
       months: [monthName(r[col.month])].filter((m): m is string => !!m), planWeek: null, pendingQty: null,
     };
-  });
+  }) };
+}
+
+/** The last day the MTR has a delivery on (serial), null when it has none: TX Delivered, and with it Finished /
+ *  Completed, stand still after it until the MTR comes in again (audit LOG-6), so the screens say up to when. */
+export function lastMtrDay(inp: TrackInputs): number | null {
+  let last: number | null = null;
+  for (const r of inp.mtr ?? []) if (typeof r[0] === "number" && typeof r[7] === "number" && (last === null || r[0] > last)) last = r[0];
+  return last;
 }
 
 // The MB / LV plans' part bands as the old tracker's parts (lib/domain/meterBox.ts)

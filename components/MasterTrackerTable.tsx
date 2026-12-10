@@ -22,6 +22,7 @@ import { ENTRY_MATERIAL_STATES, combineMaterialStates, type EntryMaterialState }
 import { hasMaterialPart } from "@/lib/domain/moMaterial";
 import { LineSwitch } from "@/components/LineSwitch";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
+import { MtrNote, UnplacedShotNote } from "@/components/MtrNote";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
 import { PrintScope } from "@/components/PrintHeader";
 import { SearchBox, SelectFilter, FilterSelect, FilterBar, IconToggle, CloseoutPick, MoreFilters, useSavedFilter, useFiltersFromAddress } from "@/components/FilterControls";
@@ -165,7 +166,15 @@ export function MasterTrackerTable({
   seeMaterial = true,
   photoDepts = [],
   barTools = null,
+  mtrTo = null,
+  papersTo = null,
+  shotUnplaced = null,
 }: {
+  /** The last day the MTR has a delivery on, and the newest paper day (ISO): the note under the cards (MtrNote). */
+  mtrTo?: string | null;
+  papersTo?: string | null;
+  /** The shot blasting no order could take, per item (UnplacedShotNote). */
+  shotUnplaced?: Partial<Record<Item, number>> | null;
   /** The departments this person records, when they may use the AI: the
    *  filter bar's "Read a photo" (components/PhotoOutputReader.tsx). Empty: no button. */
   photoDepts?: string[];
@@ -760,6 +769,12 @@ export function MasterTrackerTable({
           <RingCard key={it} label={it} name={ITEM_NAME[it]} color={itemColor(it)} note={doneWord} done={done} need={need} wide compact />
         ))}
       </div>
+      {(mtrTo || shotUnplaced) && (
+        <p className="print-keep -mt-1 mb-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-xs" role="note">
+          <MtrNote mtrTo={mtrTo} papersTo={papersTo} />
+          <UnplacedShotNote unplaced={shotUnplaced} />
+        </p>
+      )}
 
 
       <TableFrame sheet={sheet} className={`print-flow print-fit print-tracker ${stageCols > 12 ? "print-tight" : ""} erp-scroll bg-surface border rounded-[10px] overflow-auto md:shrink md:min-h-0`} density="own">

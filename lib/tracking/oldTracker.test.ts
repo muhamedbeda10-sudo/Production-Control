@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
-import { attendanceDays, engineAttendance, lvTrackerRows, monthName, sheetOrderRows, trTrackerRows } from "./oldTracker";
+import { attendanceDays, engineAttendance, lastMtrDay, lvTrackerRows, monthName, sheetOrderRows, trTracker, trTrackerRows } from "./oldTracker";
+import { isoOf } from "./views";
 import { planExtent, planTable } from "./plans";
 
 // The old Plan Tracker filled by the engine (Beda 09-12 15:29): every order of the plans, with the plan's own numbers.
@@ -48,6 +49,11 @@ describe("old Plan Tracker rows from the engine", () => {
     expect(lvTrackerRows(inp, own).length).toBe(lv);
   });
 
+  it("the last day the MTR has a delivery on (the note beside Delivered / Finished, audit LOG-6)", () => {
+    expect(isoOf(lastMtrDay(inp)!)).toBe("2026-12-09");
+    expect(lastMtrDay({ ...inp, mtr: [] })).toBeNull();
+  });
+
   it("names the plan's month as the old tracker does", () => {
     expect(monthName("Nov-2026")).toBe("November 2026");
     expect(monthName("")).toBeNull();
@@ -69,6 +75,25 @@ describe("old Plan Tracker: shot blast from the papers", () => {
       expect(r.items.CF.shp).toBeGreaterThanOrEqual(r.items.CF.paint);
       for (const it of ["TC", "TN", "CB"] as const) expect(r.items[it].shp).toBeLessThanOrEqual(r.required);
     }
+  });
+
+  it("never more shot blasted than welded; what fits no order is counted apart, not dropped (audit LOG-7)", () => {
+    const { rows, shot } = trTracker(inp, out);
+    // 49028-004 Cable Box: welded 4, shot blast 6 before the cap
+    const cb = rows.find((r) => r.mo === "PF01/MO/49028-004")!.items.CB;
+    expect(cb.weld).toBe(4);
+    expect(cb.shp).toBe(4);
+    for (const r of rows) for (const it of ["TC", "TN", "CB", "MB", "AR"] as const) expect(r.items[it].shp).toBeLessThanOrEqual(r.items[it].weld);
+    // every valid shot-blast piece is either on an order (row by row) or unplaced
+    const ij = out.logIJ as string[][];
+    const valid = inp.log.filter((r, i) => /^shot blast/i.test(String(r[2])) && ["Core", "Top Cover", "Tank", "Cable Box", "Mono Box", "Arrester Bracket"].includes(String(r[5]))
+      && !String(r[8] ?? "").trim() && typeof r[6] === "number" && r[6] > 0 && typeof r[0] === "number" && r[0] <= rd && String(ij[i][0]).startsWith("✓") && ij[i][1] === "TX");
+    const total = valid.reduce((t, r) => t + (r[6] as number), 0);
+    const onOrders = shot.placed.reduce((t, p) => t + p.qty, 0), apart = Object.values(shot.unplaced).reduce((t, q) => t + (q ?? 0), 0);
+    expect(onOrders + apart).toBe(total);
+    expect(apart).toBeGreaterThan(0);
+    // the rows' figures are the placements, summed
+    for (const it of ["TC", "TN", "CB"] as const) expect(rows.reduce((t, r) => t + r.items[it].shp, 0)).toBe(shot.placed.filter((p) => p.item === it).reduce((t, p) => t + p.qty, 0));
   });
 
 });
