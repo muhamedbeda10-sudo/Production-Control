@@ -1,10 +1,21 @@
 import { describe, it, expect } from "vitest";
-import { calendarDate, parseISODate, excelSerialToDate, dayNumber, factoryClockHHMM, factoryDayISO, factoryDaysBefore, factoryWallClockMs, factoryToday, monthEndISO, pastDayOr } from "./dates";
+import { serialToUtcMs, utcMsToSerial, calendarDate, parseISODate, excelSerialToDate, dayNumber, factoryClockHHMM, factoryDayISO, factoryDaysBefore, factoryWallClockMs, factoryToday, monthEndISO, pastDayOr } from "./dates";
 
 describe("excel serial dates", () => {
   it("a cell carrying a time of day (a datetime pasted from the ERP) is still that day", () => {
     expect(excelSerialToDate(46211.479).getTime()).toBe(excelSerialToDate(46211).getTime());
     expect(excelSerialToDate(46211.9999).toISOString()).toBe("2026-07-08T00:00:00.000Z");
+  });
+  it("count from the one Excel epoch, 1899-12-30, as the three copies it replaced did (DEBT-15)", () => {
+    const OLD = Date.UTC(1899, 11, 30); // views.ts and sheetInputs.ts; dates.ts wrote it as 25569 days before 1970
+    expect(OLD).toBe(-25569 * 86_400_000);
+    for (const s of [0, 1, 25569, 46211, 46366, 46211.5]) {
+      expect(serialToUtcMs(s)).toBe(OLD + s * 86_400_000);
+      expect(utcMsToSerial(OLD + s * 86_400_000)).toBe(Math.round(s));
+      expect(excelSerialToDate(s).getTime()).toBe(Math.round((Math.floor(s) - 25569) * 86_400_000));
+    }
+    expect(new Date(serialToUtcMs(46366)).toISOString()).toBe("2026-12-10T00:00:00.000Z");
+    expect(utcMsToSerial(Date.UTC(2026, 11, 10, 11))).toBe(46366);
   });
   it("consecutive serials are consecutive day numbers", () => {
     const a = dayNumber(excelSerialToDate(46207));

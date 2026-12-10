@@ -2,6 +2,7 @@
 // not on the order and ledger tables deleted 09-12). Pure: the engine's inputs (TrackInputs) and the Plan Tracker's rows
 // (lib/tracking/oldTracker.ts) in, Capacity's demand and measured man-hours out. The maths stays lib/domain/capacity.ts.
 import type { Cell } from "./engine";
+import { cellNum as num } from "./cells";
 import { ATT_ROSTER } from "./oldTracker";
 import { isoOf } from "./views";
 import { SHEET_ITEMS, isPaintExempt } from "@/lib/domain/constants";
@@ -10,7 +11,6 @@ import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
 
 const lc = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim().toLowerCase());
-const num = (c: Cell | undefined) => (typeof c === "number" && Number.isFinite(c) ? c : 0);
 
 /** How far back the attendance is read for the measured man-hours: 20 recorded days fit in it with Fridays and gaps. */
 export const MEASURED_WINDOW_DAYS = 45;

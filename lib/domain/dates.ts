@@ -3,17 +3,22 @@
 // We mirror that with an integer "day number" (days since the Unix epoch, UTC),
 // which preserves all the <=, ==, < comparisons the worklist logic relies on.
 
-// Days between Excel's day 0 (1899-12-30, accounting for the 1900 leap-year bug)
-// and the Unix epoch (1970-01-01).
-const EXCEL_EPOCH_OFFSET = 25569;
-const MS_PER_DAY = 86400000;
+const MS_PER_DAY = 86_400_000;
+/** Excel's day 0, 1899-12-30 (it counts the 1900 leap-year bug), as UTC ms: the day serials of the sheet, the
+ *  engine and an imported workbook all count from it. The one place it is written (the engine has its own copy). */
+const EXCEL_EPOCH_MS = Date.UTC(1899, 11, 30);
+
+/** A day serial as UTC ms (its fraction, a time of day, kept). */
+export const serialToUtcMs = (serial: number): number => EXCEL_EPOCH_MS + serial * MS_PER_DAY;
+/** UTC ms as the nearest day serial. */
+export const utcMsToSerial = (ms: number): number => Math.round((ms - EXCEL_EPOCH_MS) / MS_PER_DAY);
 
 /** Excel serial number (e.g. 46211) -> JS Date at UTC midnight. A cell that
  *  carries a time of day (46211.479, a pasted datetime) is that
  *  day: the day columns hold midnight, and a row at 11:30 would never meet
  *  the clerk's row for the same MO and day. */
 export function excelSerialToDate(serial: number): Date {
-  return new Date(Math.round((Math.floor(serial) - EXCEL_EPOCH_OFFSET) * MS_PER_DAY));
+  return new Date(serialToUtcMs(Math.floor(serial)));
 }
 
 /** Integer day number (UTC) — the canonical unit for all worklist comparisons. */
