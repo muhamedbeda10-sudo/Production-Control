@@ -1217,6 +1217,11 @@ model AiSettings {
   // from that job, or from a page open somewhere when it is not set up.
   tickSecretHash    String    @default("")
   lastTickAt        DateTime?
+  // How long a chat is kept after it was last used, in days: 0 (the default)
+  // keeps every chat until its owner deletes it. Set, the clock deletes the
+  // chats untouched that long — pinned ones kept; what they cost stays in
+  // AiUsage (lib/server/clock.ts).
+  chatKeepDays      Int       @default(0)
   updatedBy         String?
   updatedAt         DateTime  @updatedAt
 }

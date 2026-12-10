@@ -43,6 +43,7 @@ export default async function AiAdminPage() {
         plantCap: s.monthlyUsd,
         plantDayCap: s.dailyUsd,
         maxCalls: s.maxCalls,
+        chatKeepDays: s.chatKeepDays,
         plantSpent: plant._sum.costUsd ?? 0,
         plantQuestions: plant._count._all,
         plantSpentToday: plantToday._sum.costUsd ?? 0,

@@ -1,9 +1,17 @@
 import { describe, it, expect } from "vitest";
 import { PERM_KEYS } from "./permissions";
-import { AI_PERM_TABLES, blockedTablesForPerms, aiDecision, aiEffort, aiRow, aiVisible, AI_ESTIMATE_OUT_PER_SEC, blockedTableIn, callUsage, unfinishedTokens, blockedTablesFor, conversationTitle, costUsd, displayTurns, withModelsByTime, formatRows, jsonSafe, monthStart, prepareSql, questionContext, readerUrl, usdText, type AiGate } from "./ai";
+import { AI_PERM_TABLES, blockedTablesForPerms, chatKeepDaysOf, aiDecision, aiEffort, aiRow, aiVisible, AI_ESTIMATE_OUT_PER_SEC, blockedTableIn, callUsage, unfinishedTokens, blockedTablesFor, conversationTitle, costUsd, displayTurns, withModelsByTime, formatRows, jsonSafe, monthStart, prepareSql, questionContext, readerUrl, usdText, type AiGate } from "./ai";
 
 const gate = (o: Partial<AiGate>): AiGate => ({
   isOwner: false, hasKey: true, enabled: true, access: { enabled: true, monthlyUsd: 0 }, userSpent: 0, plantSpent: 0, plantCap: 0, ...o,
+});
+
+describe("chatKeepDaysOf", () => {
+  it("keeps every chat when empty or 0, takes whole days up to ten years, refuses the rest", () => {
+    expect(["", "  ", null, "0"].map(chatKeepDaysOf)).toEqual([0, 0, 0, 0]);
+    expect(["30", " 365 ", "3650"].map(chatKeepDaysOf)).toEqual([30, 365, 3650]);
+    expect(["-1", "1.5", "3651", "abc"].map(chatKeepDaysOf)).toEqual([null, null, null, null]);
+  });
 });
 
 describe("aiEffort", () => {

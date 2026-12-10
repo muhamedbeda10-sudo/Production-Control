@@ -97,6 +97,18 @@ export function aiEffort(v: string | null | undefined): AiEffort {
 /** The model calls one question may take, as the owner may set it. */
 export const AI_CALLS_RANGE = { min: 4, max: 30 } as const;
 
+/** The longest "keep chats for N days" the owner can set (ten years). */
+export const AI_CHAT_KEEP_MAX_DAYS = 3650;
+
+/** The owner's "keep chats for N days" as typed: empty or 0 = keep every chat (the default), a whole number of days
+ *  up to AI_CHAT_KEEP_MAX_DAYS, else null (not a setting). */
+export function chatKeepDaysOf(v: unknown): number | null {
+  const s = String(v ?? "").trim();
+  if (s === "") return 0;
+  const n = Number(s);
+  return Number.isInteger(n) && n >= 0 && n <= AI_CHAT_KEEP_MAX_DAYS ? n : null;
+}
+
 export interface AiTokens {
   inputTokens: number;
   outputTokens: number;
