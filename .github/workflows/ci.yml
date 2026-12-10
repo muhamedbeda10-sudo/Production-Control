@@ -1,10 +1,9 @@
 name: CI
 
-# The safety net for changes made straight on GitHub. Vercel already refuses to
-# deploy code that does not compile, but it never runs the unit suite — so a
-# change that quietly breaks a CALCULATION (tracker completion, OTD, the Excel
-# import, delivery dates) would deploy happily and be wrong on screen. This job
-# runs that suite on every change instead.
+# The safety net before a deploy: the image build (deploy.yml) only compiles,
+# it never runs the unit suite — so a change that quietly breaks a CALCULATION
+# (the tracking numbers, the number lock, delivery dates) would deploy happily
+# and be wrong on screen. This job runs lint, types and that suite instead.
 #
 # No database needed: the domain tests are pure functions.
 #

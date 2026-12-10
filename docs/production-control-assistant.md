@@ -42,7 +42,7 @@ When two reads disagree, the answer explains the difference in scope or time rat
 
 ## Reference benchmark
 
-`npm run ai:eval` (`vitest.ai-eval.config.ts`, `evals/**/*.eval.ts`) runs two suites on synthetic data, with no database and no API key; CI runs it on every update.
+`npm run ai:eval` (`vitest.ai-eval.config.mts`, `evals/**/*.eval.ts`) runs two suites on synthetic data, with no database and no API key; CI runs it on every update.
 `evals/planning/planning.eval.ts` checks `get_tracker_summary` on 18 reference cases: TR/LV defaults, months and carryover, search, holds, completion, urgency, LV product/family filters, OSP, excluded components and empty results.
 Expected totals are fixed reference values, not calculated by the implementation being tested.
 `evals/agent/agent.eval.ts` scripts the model's calls, so it measures everything around the model: the figures the tools hand it, a remaining quantity, two months read apart, one BOM's MOs kept apart, a missing order answered as missing, two disagreeing reads both kept, and that a person without a screen cannot read its table through SQL — and that no tool can change anything.
