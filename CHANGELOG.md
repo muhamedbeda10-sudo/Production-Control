@@ -7,6 +7,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ### Added
 - LV panels' and meter boxes' monthly plans on the LV Plan Tracker (Plan orders): the planning department's Sub-Station file into the LV plan, the Meter Box file into the MB plan (DMB / SMB only; CT MB and Remote MB left out and listed), or one order by hand; reviewed before Confirm like the TX file. New rights `lv.plans` and `mb.plans`, held by nobody at first (#243).
 - Plan orders: when a plan file (Transformers, Sub-Station or Meter Box) is refused because its layout changed, "Let the AI find the columns" asks the AI which column holds each field; the map is shown, then the app reads the file with it into the usual review and Confirm. The AI reads no figure (ADR 0028, #248).
+- Shifts: "No production" per department shift, beside the typed attendance (TR, LV and MB departments of the expected-papers list). A tick writes the engine's Zero Papers row (the line left blank: every line of the department), so Paper gaps counts the paper as a zero paper instead of missing it for ever; an untick voids it (never deleted). Audited, under the tracking lock, with the right typing that department's attendance needs; refused for a shift that has not started and for a department with production rows on the shift (#269).
 
 ### Changed
 - Three lines instead of two: TR, LV (USS + PSS) and MB (ADR 0026); the rule and the glossary say so, the screens follow in their own issue.
