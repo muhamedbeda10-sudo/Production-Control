@@ -1,0 +1,96 @@
+// The Details tab (Beda 08-12 13:08 + card 13:39, D160; H5 S2, the grid goes to the Excel writer in S4).
+// One block per plan row (TX, MB, LV), to date (pieces to date, as the plan tabs): the MO, its FG as one code, each component +
+// stage of the plan (plan, done, left), the parts of a stage recorded by Parts # (pieces per unit, needed, done, left; the
+// loose pieces given as on the Pieces tab, pcsGot) and every Log row on it: placed on it, a part row whose unit is not
+// complete yet and goes to it, or a row that names the MO and counts nowhere. The plan tabs' MO and done cells and the
+// MO cells of the report tabs link to these rows (detLink); TX Bending = Cutting: its parts are listed under Cutting.
+import { N, blank, col, eq, isNum, lc, padRow, str, trimS, fmtInt, type Cell, type Grid } from "../values";
+import { fmtDMY, monthLabel } from "../dates";
+import { PLAN, STAGE_ORDER, type Line } from "../layout";
+import { keyMark } from "./format";
+import type { OrderStage, Order, PartsMap, Placed, PlanOut, CalcNum, PcsGot, LogView } from "../types";
+
+const DET_R0 = 4; // the first sheet row of the Details tab's blocks
+
+export interface DetailsReportDeps extends LogView {
+  calc: OrderStage[];
+  fgBom: (o: Order) => string;
+  legName: Record<string, string>;
+  orders: Order[];
+  pcsDone: (c: OrderStage, map: PartsMap, n: number, units: number, loose: number, END: number) => number;
+  pcsGot: (END: number, F: CalcNum) => Record<string, PcsGot>;
+  pendO: (Order | null)[];
+  placedRow: (Placed | null)[];
+  planOut: Record<Line, PlanOut>;
+  pmap: Record<string, PartsMap>;
+}
+
+export function detailsReport(ctx: DetailsReportDeps) {
+  const { fgBom, legName, log, logIJ, logX, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, calc } = ctx;
+
+  function detailsTab() {
+    const W = 12, out: Grid = [], at: Record<string, number> = {}, ix: Record<string, { i: number; q: string | number }[]> = {};
+    let last: number | null = null, fK = ''; // fK: hidden column M = MO key (the Excel Search and the MO card read them)
+    function push(r: Cell[], c?: Cell) { out.push(padRow(r, W).concat([fK, c === undefined ? '' : c])); }
+    function canC(v: Cell) { const s = lc(trimS(str(v))); return s === 'core frame' ? 'core' : s; }
+    function addL(o: Order, i: number, q: string | number) { const k = o.key, a = (ix[k] = ix[k] || []); if (!a.some(function (x) { return x.i === i; })) a.push({ i: i, q: q }); }
+    log.forEach(function (r, i) {
+      if (!isNum(r.qty)) return;
+      if (isNum(r.date) && (last === null || r.date > last)) last = r.date;
+      const g = placedRow[i], on = g && g.byOrder && g.byOrder.length;
+      if (on) g!.byOrder!.forEach(function (x) { addL(x[0], i, x[1]); });
+      if (pendO[i]) addL(pendO[i], i, 'unit not complete yet');
+      if (!on && !pendO[i] && logX[i].order) addL(logX[i].order, i, '');
+    });
+    const cs: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (cs[c.order.key] = cs[c.order.key] || []).push(c); });
+    const got = pcsGot(1e12, 'pcsToDate'); let nMO = 0;
+    function cellOf(c: OrderStage): Cell { const P = PLAN[c.order.tab], g = planOut[c.order.tab].grid[c.order.rowIdx - 3]; return g ? g[(c.planCol as number) - P.doneFrom] : ''; }
+    [['TX', 'TRANSFORMERS'], ['MB', 'METER BOXES'], ['LV', 'LV PANELS / USS']].forEach(function (ln) {
+      const os = orders.filter(function (o) { return o.tab === ln[0] && cs[o.key]; }); if (!os.length) return;
+      fK = '';
+      if (out.length) push(['E']);
+      push(['S', ln[1] + '  ·  ' + fmtInt(os.length) + ' MOs']);
+      os.forEach(function (o) {
+        nMO++; at[lc(o.key)] = DET_R0 + out.length; fK = lc(o.key);
+        const mon = isNum(o.planMonth) ? monthLabel(o.planMonth) : str(o.planMonth);
+        push(['M', o.mo || ('SOI ' + str(o.soi)), blank(o.soi) ? '' : 'SOI ' + str(o.soi), fgBom(o), mon, 'Plan qty ' + fmtInt(o.plannedQty), str(o.status), str(o.product)]); // H: kVA · rating (TX) / product (D202: the MO popup)
+        push(['H', 'Component', 'Stage', 'Plan', 'Done', 'Left', 'Part #', 'Part  ·  KEY = makes the unit', 'Pcs / unit', 'Needed pcs', 'Done pcs', 'Left pcs']);
+        const list = cs[o.key].filter(function (c) { const v = cellOf(c); return isNum(c.planCol) && isNum(c.qty) && v !== '-' && v !== 'OSP'; }), cOrd: string[] = [];
+        list.forEach(function (c) { if (cOrd.indexOf(str(c.part)) < 0) cOrd.push(str(c.part)); });
+        list.sort(function (a, b) { return cOrd.indexOf(str(a.part)) - cOrd.indexOf(str(b.part)) || STAGE_ORDER.indexOf(str(a.stage)) - STAGE_ORDER.indexOf(str(b.stage)); });
+        const full: Record<string, boolean> = {}; cOrd.forEach(function (g) { const cg = list.filter(function (c) { return eq(c.part, g); }); full[lc(g)] = cg.length > 1 && cg.every(function (c) { return N(c.pcsToDate) >= c.qty && c.qty === cg[0].qty; }); });
+        list.forEach(function (c) {
+          const k = lc(o.key + '|' + str(c.part)), one = full[lc(str(c.part))];
+          if (one && k in at) { at[lc(o.key + '|' + str(c.part) + '|' + str(c.stage))] = at[k]; return; } // a component done at every stage: one row
+          if (!(k in at)) at[k] = DET_R0 + out.length;
+          at[lc(o.key + '|' + str(c.part) + '|' + str(c.stage))] = DET_R0 + out.length;
+          if (one) { push(['C', str(c.part), 'All stages done', c.qty, c.qty, 0], canC(c.part)); return; }
+          const done = N(c.pcsToDate), units = Math.min(done, c.qty);
+          push(['C', str(c.part), str(c.stage), c.qty, done, Math.max(c.qty - done, 0)], canC(c.part));
+          if (o.tab === 'TX' && eq(c.stage, 'Bending')) return; // TX Bending = Cutting (D148): the parts are under Cutting
+          const g = got[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part)];
+          const map = g ? g.map : (o.tab === 'TX' && eq(c.stage, 'Cutting') && units < c.qty ? pmap[lc(str(col(o.row, PLAN.TX.bom)) + '|' + str(c.part))] : null);
+          if (!map) return;
+          Object.keys(map).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
+            const p = map[n].pcs, need = c.qty * p, d = pcsDone(c, map, n, units, g ? g.loose[n] : 0, 1e12);
+            push(['D', '', '', '', '', '', g && g.conv ? '' : n, g && g.conv ? str(c.part) : (map[n].name || legName[lc(str(c.part) + '|' + n)] || '') + keyMark(map, n), p, need, d, need - d], canC(c.part));
+          });
+        });
+        const ls = (ix[o.key] || []).slice().sort(function (a, b) {
+          const x = log[a.i], y = log[b.i]; return (N(x.date) - N(y.date)) || ((eq(x.shift, 'Night') ? 1 : 0) - (eq(y.shift, 'Night') ? 1 : 0)) || a.i - b.i;
+        });
+        if (ls.length) {
+          push(['L', 'Date', 'Shift', 'Stage', 'Machine', 'Component', 'Parts #', 'Qty on paper', 'On this MO', 'Log row']); // no paper notes on the report (Beda 09-12 05:04)
+          ls.forEach(function (x) {
+            const r = log[x.i];
+            push(['R', isNum(r.date) ? fmtDMY(r.date) : str(r.date), str(r.shift), r.press ? 'Pressing' : str(r.stage), str(r.machine), str(r.part), str(r.partsNo), r.qty,
+              x.q === '' ? str(logIJ[x.i][2] || '') : x.q, x.i + 2], canC(r.part));
+          });
+        } else push(['N', 'No Log row on this MO yet']);
+      });
+    });
+    const top = 'To date' + (last !== null ? ' (last record ' + fmtDMY(last) + ')' : '') + '   ·   ' + fmtInt(nMO) + ' MOs on the plans   ·   tap an MO or a number on a plan or report tab to come here';
+    return { rows: out, at: at, top: top };
+  }
+  return { detailsTab };
+}

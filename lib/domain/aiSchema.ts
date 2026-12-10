@@ -1,13 +1,16 @@
-import { AI_PRIVATE_TABLES, AI_USER_COLUMNS } from "./ai";
+import { AI_PRIVATE_TABLES, AI_TABLE_VIEWS, AI_USER_COLUMNS } from "./ai";
 
 // The database as the assistant is told about it: prisma/schema.prisma with
 // its comments — they say what every table and column MEANS on the floor —
 // less what it cannot read: the private tables go (with the comment above
-// each), the accounts keep only who they are, and the generator and
-// datasource blocks are not about the data at all.
+// each), a table read through a view is named as its view, the accounts keep
+// only who they are, and the generator and datasource blocks are not about the
+// data at all.
 
 const PRIVATE = new Set<string>(AI_PRIVATE_TABLES);
 const USER_COLS = new Set<string>(AI_USER_COLUMNS);
+/** A field typed as a table read through its view (a relation such as `rows TrackRow[]`): named as the view too. */
+const VIEWED_TYPE = new RegExp(`(?<=^\\s*\\w+\\s+)(${Object.keys(AI_TABLE_VIEWS).join("|")})(?=[[?\\s]|$)`);
 
 /** The old app's tables (Beda 09-12: the app is the system, its numbers the tracking engine's): still readable, but
  *  no longer where orders, production or attendance live — each is told so first, the line its index entry shows. */
@@ -33,7 +36,7 @@ export function aiSchemaText(src: string): string {
     if (block) {
       const end = /^\s*}\s*$/.test(line);
       if (!block.drop) {
-        if (end || !block.user) out.push(line);
+        if (end || !block.user) out.push(line.replace(VIEWED_TYPE, (_, t: string) => AI_TABLE_VIEWS[t].view));
         else {
           // the accounts: only their id, name and active — no relations, no
           // password, no permissions
@@ -50,13 +53,16 @@ export function aiSchemaText(src: string): string {
       // the comment that introduces a dropped block goes with it
       if (drop) while (out.length > 0 && /^\s*\/\//.test(out[out.length - 1])) out.pop();
       const retired = open[1] === "model" ? AI_RETIRED_TABLES[open[2]] : undefined;
-      if (!drop && retired) {
-        // above the table's own comment, so it is the first thing read of it (and its index line)
+      const viewed = open[1] === "model" ? AI_TABLE_VIEWS[open[2]] : undefined;
+      const note = viewed?.note ?? (retired ? `${RETIRED_NOTE} ${retired}` : undefined);
+      if (!drop && note) {
+        // above the table's own comment, so it is the first thing read of it (and the table's summary in the index)
         let at = out.length;
         while (at > 0 && /^\s*\/\//.test(out[at - 1])) at--;
-        out.splice(at, 0, `// ${RETIRED_NOTE} ${retired}`);
+        out.splice(at, 0, `// ${note}`);
       }
-      if (!drop) out.push(line);
+      if (viewed) out.push(line.replace(open[2], viewed.view));
+      else if (!drop) out.push(line);
       block = { name: open[2], drop, user: open[1] === "model" && open[2] === "User" };
       continue;
     }

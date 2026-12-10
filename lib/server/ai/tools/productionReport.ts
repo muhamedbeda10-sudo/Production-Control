@@ -36,9 +36,9 @@ export function withoutAttendance(rows: Grid): Grid {
   return rows.map((r) => r.slice(0, 13)).filter((r) => r.slice(1).some((c) => c !== "" && c !== null && c !== undefined));
 }
 
-// the engine's plan lines (raw.lines), in its order (Engine.gs LN3): transformers, LV panels, meter boxes
+// the engine's plan lines (raw.lines), in its order (engine LN3): transformers, LV panels, meter boxes
 const DASH_LINES = [LINE_LOOK.TX.plan, LINE_LOOK.LV.plan, LINE_LOOK.MB.plan];
-type RawLine = { none?: boolean; req?: number; dn?: number; left?: number; ach?: number; del?: number; nMO?: number; open?: number; prog?: number; done?: number; mk?: number; tg?: number };
+type RawLine = { none?: boolean; req?: number; dn?: number; left?: number; ach?: number; del?: number; nMO?: number; open?: number; prog?: number; done?: number; mk?: number; tg?: number | "" };
 type RawDash = { lines?: RawLine[]; mach?: string[]; logN?: number; logIss?: number; pcs?: Record<string, number>; pcsSh?: Record<string, [number, number]>; mtrQ?: number; att?: Record<string, [number, number]> };
 
 /** The Dashboard from the engine's own numbers (not its laid-out tiles): per line the plan to date and the report day's

@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { ATT_ROSTER, attendanceDays, attendanceHistory, engineAttendance, lastMtrDay, lvTrackerRows, monthName, sheetOrderRows, trTracker, trTrackerRows } from "./oldTracker";
 import { isoOf } from "./views";
-import { planExtent, planTable } from "./plans";
+import { planTable } from "./plans";
 
 // The old Plan Tracker filled by the engine (Beda 09-12 15:29): every order of the plans, with the plan's own numbers.
 const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
@@ -38,10 +38,6 @@ describe("old Plan Tracker rows from the engine", () => {
 
   it("each run's rows come from its own plan extent, not the engine's shared PLAN (audit LOG-11)", () => {
     const own = ENG.computeAll({ ...inp, rd, shift: "Shift: Day + Night" });
-    for (const line of ["TX", "MB", "LV"] as const) {
-      const P = ENG.PLAN[line] as { lastData: number; totRow: number };
-      expect(planExtent(inp, own, line)).toEqual({ lastData: P.lastData, totRow: P.totRow });
-    }
     const tr = trTrackerRows(inp, own).length, lv = lvTrackerRows(inp, own).length;
     // another run in between, on a plan with fewer orders (a plan review, other inputs): the first run's rows stay
     ENG.computeAll({ ...inp, plans: { ...inp.plans, TX: inp.plans.TX.slice(0, -5) }, rd, shift: "Shift: Day + Night" });

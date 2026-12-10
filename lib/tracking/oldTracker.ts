@@ -2,8 +2,7 @@
 // speed, with the new logic inside"). The screens are the old ones (components/MasterTrackerTable.tsx,
 // LvTrackerTable.tsx); their numbers are the engine's plan tabs (TX / MB / LV), so the Plan Tracker and every report
 // screen show one count. Pure: the engine's inputs and result in, the old rows out.
-import type { Cell, TrackInputs, TrackOutput } from "./engine";
-import { planCols } from "./plans";
+import type { Cell, PlanCols, TrackInputs, TrackOutput } from "./engine";
 import { isoOf } from "./views";
 import { TYPED_NOTE } from "./intake";
 import { ITEMS, type Item } from "@/lib/domain/constants";
@@ -14,8 +13,6 @@ import type { MasterTrackerRow } from "@/lib/server/masterTracker";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { OrderRow } from "@/lib/domain/registryView";
-
-type PlanCols = { fg: number; qty: number; soi: number; mo: number; bom?: number; product?: number; kva?: number; rating?: number; doneFrom: number; doneTo: number; lastData: number };
 
 const str = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const orNull = (c: Cell | undefined) => { const s = str(c); return s && s !== "-" ? s : null; };
@@ -33,7 +30,7 @@ export function monthName(c: Cell | undefined): string | null {
 
 /** Each order row of a plan tab with its engine values: [the typed row, its done cells, Planned / Done / Remaining / Achievement, status]. */
 function planOrders(inp: TrackInputs, out: TrackOutput, line: "TX" | "MB" | "LV") {
-  const P = planCols<PlanCols>(inp, out, line), src = inp.plans[line] ?? [], po = out.plans?.[line] ?? {};
+  const P = out.PLAN[line], src = inp.plans[line] ?? [], po = out.plans?.[line] ?? {};
   const rows: { r: Cell[]; done: Cell[]; sum: Cell[]; status: string }[] = [];
   for (let i = 0; i < Math.max(0, P.lastData - 3); i++) {
     const r = src[3 + i] ?? [];

@@ -1,11 +1,11 @@
 // The planning sheet's input tabs → the engine's inputs, exactly as the sheet's own Code.gs readInputs_ builds them
 // (checked 09-12: every Log, Calc, Weekly and MO Follow-up row equal, value and type, and the Daily Report equal cell
 // by cell). Pure: the tabs come in as the Sheets API's unformatted values (dates as serial numbers) and formatted
-// text; lib/server/tracking.ts fetches them.
+// text. The app no longer reads the sheet (H5 S1): only the tests use this; it goes in H5 S7.
 import type { Cell, Grid, TrackInputs } from "./engine";
 import { utcMsToSerial } from "@/lib/domain/dates";
 
-/** The key column of each plan tab (Engine.gs PLAN[*].key): a plan is read up to it. */
+/** The key column of each plan tab (engine PLAN[*].key): a plan is read up to it. */
 const PLAN_KEY = { TX: 55, MB: 51, LV: 21 } as const;
 
 /** One input range: the engine's name for it, the tab, its first row (1-based) and its width from column A. */

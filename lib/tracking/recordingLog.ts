@@ -135,7 +135,7 @@ export function fixedFields(before: readonly Cell[], after: readonly Cell[]): st
 /** An MO whose figures a fix or a void would move, from -> to. */
 export interface MovedMo { mo: string; line: string; was: { done: number; status: string }; now: { done: number; status: string } }
 
-// the engine's orders grid (engine.js ordersGrid): 0 key, 1 line, 4 MO, 11 status, 12 complete units
+// the engine's orders grid (lib/tracking/engine ordersGrid): 0 key, 1 line, 4 MO, 11 status, 12 complete units
 const O = { key: 0, line: 1, mo: 4, status: 11, done: 12 } as const;
 
 /** Every MO whose row in the engine's orders differs between two runs (its complete units, status or stage figures). */

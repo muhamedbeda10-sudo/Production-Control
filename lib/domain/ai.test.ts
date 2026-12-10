@@ -281,6 +281,11 @@ describe("hidden screens close their tables to the assistant", () => {
       expect(blockedTablesFor(new Set([tab])), tab).toContain("TrackRow");
     }
     expect(blockedTablesFor(new Set(["log", "tracker"])).filter((t) => t === "TrackRow")).toHaveLength(1);
+    // the assistant reads TrackRow through its view (D224): the view is closed with it, or the screen's data stays open
+    const hidden = blockedTablesFor(new Set(["shifts"]));
+    expect(hidden).toContain("TrackRowLive");
+    expect(blockedTableIn(`SELECT cells FROM "TrackRowLive" WHERE tab = 'att'`, hidden)).toBe("TrackRowLive");
+    expect(blockedTablesFor(new Set(["material"]))).not.toContain("TrackRowLive");
     expect(blockedTablesFor(new Set(["material", "closeout"]))).not.toContain("TrackRow");
     expect(blockedTablesFor(new Set(["cutplan", "capacity"]))).toEqual(["CutPlan", "CutPlanLine", "CutPlanRecord", "CapItem", "CapStep", "CapLabour", "CapScenario"]);
   });

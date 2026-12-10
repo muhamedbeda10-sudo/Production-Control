@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { AI_RETIRED_TABLES, aiSchemaBlocks, aiSchemaIndex, aiSchemaText } from "./aiSchema";
-import { AI_PRIVATE_TABLES } from "./ai";
+import { AI_PRIVATE_TABLES, AI_TABLE_VIEWS, viewedTableIn } from "./ai";
 import { AI_SCHEMA_TEXT } from "@/lib/server/ai/schemaText.generated";
 
 const schema = readFileSync("prisma/schema.prisma", "utf8");
@@ -19,7 +19,7 @@ describe("aiSchemaText", () => {
     const of = (name: string) => blocks.find((b) => b.name === name)!;
     expect(of("HandoverEntry").summary).toMatch(/^RETIRED \(09 Dec 2026\).*get_production_report/);
     expect(of("MasterOrder").text).toContain("// Master order registry");
-    expect(of("TrackRow").summary).not.toMatch(/RETIRED/);
+    expect(of("TrackRowLive").summary).not.toMatch(/RETIRED/);
     for (const name of Object.keys(AI_RETIRED_TABLES)) expect(of(name)?.summary, name).toMatch(/^RETIRED/);
   });
   it("tells only who an account is", () => {
@@ -27,6 +27,30 @@ describe("aiSchemaText", () => {
     const user = t.slice(t.indexOf("model User {"), t.indexOf("}", t.indexOf("model User {")));
     expect(user).toMatch(/\bname\b/);
     expect(user).not.toMatch(/passwordHash|perms|email|sessions/);
+  });
+  it("names a table read through a view as its view, said so at the head of its comment (TrackRow → TrackRowLive)", () => {
+    const t = aiSchemaText(schema);
+    expect(t).not.toMatch(/model TrackRow \{/);
+    expect(t).toContain("model TrackRowLive {");
+    expect(t).toMatch(/^\s+rows\s+TrackRowLive\[\]/m); // a relation to it (TrackRecording.rows) named as the view too
+    expect(t).not.toMatch(/\bTrackRow\b(?!")/); // "TrackRow" left only in the note, quoted
+    const live = aiSchemaBlocks(t).find((b) => b.name === "TrackRowLive");
+    expect(live?.summary).toBe(AI_TABLE_VIEWS.TrackRow.note);
+    expect(live?.columns).toContain("origin String");
+    expect(t).not.toMatch(/model MtrSyncRun \{/);
+  });
+  it("viewedTableIn: the table's quoted name in the query's code, not its view's, not in a comment or a literal", () => {
+    expect(viewedTableIn('SELECT count(*) FROM "TrackRow"')).toBe("TrackRow");
+    expect(viewedTableIn('SELECT count(*) FROM public."TrackRow" t JOIN "TrackRowLive" l USING (id)')).toBe("TrackRow");
+    expect(viewedTableIn("SELECT 'it''s' AS a, count(*) FROM \"TrackRow\"")).toBe("TrackRow"); // '' inside a literal
+    expect(viewedTableIn("SELECT E'\\'' AS a FROM \"TrackRow\"")).toBe("TrackRow"); // E'\'' is one literal
+    // the view, or the name only in a comment or a literal: no redirect
+    expect(viewedTableIn('SELECT count(*) FROM "TrackRowLive"')).toBeNull();
+    expect(viewedTableIn('SELECT count(*) FROM "TrackRowLive" -- not "TrackRow"')).toBeNull();
+    expect(viewedTableIn('/* rows of "TrackRow", counted */ SELECT count(*) FROM "TrackRowLive"')).toBeNull();
+    expect(viewedTableIn('SELECT \'"TrackRow"\' AS src, count(*) FROM "TrackRowLive"')).toBeNull();
+    expect(viewedTableIn("SELECT 'it''s \"TrackRow\"' FROM \"TrackRowLive\"")).toBeNull();
+    expect(viewedTableIn("SELECT * FROM pg_stats WHERE tablename = 'TrackRow'")).toBeNull();
   });
   it("the generated copy is up to date — run `npm run ai:schema` after changing the schema", () => {
     expect(AI_SCHEMA_TEXT).toBe(aiSchemaText(schema));
@@ -119,7 +143,22 @@ describe("the read-only login", () => {
     const all = migrations.map((m) => m.sql).join("\n");
     const priv = new Set<string>([...AI_PRIVATE_TABLES, "User"]);
     const models = [...schema.matchAll(/^model (\w+) \{/gm)].map((m) => m[1]);
-    const neither = models.filter((t) => !priv.has(t) && !all.includes(`GRANT SELECT ON TABLE public."${t}" TO ai_reader`));
+    // a table read through a view (AI_TABLE_VIEWS) is granted by its view
+    const granted = (t: string) => all.includes(`GRANT SELECT ON TABLE public."${t}" TO ai_reader`) || (AI_TABLE_VIEWS[t] !== undefined && all.includes(`GRANT SELECT ON TABLE "${AI_TABLE_VIEWS[t].view}" TO ai_reader`));
+    const neither = models.filter((t) => !priv.has(t) && !granted(t));
     expect(neither, "grant it to ai_reader in its migration, or list it in AI_PRIVATE_TABLES").toEqual([]);
+  });
+  it("a table read through a view: the table revoked, the view made and granted (D224)", () => {
+    const sql = readFileSync("prisma/migrations/20261211090000_ai_reader_counted_rows/migration.sql", "utf8");
+    for (const [table, { view }] of Object.entries(AI_TABLE_VIEWS)) {
+      expect(sql).toContain(`REVOKE ALL ON TABLE "${table}" FROM ai_reader;`);
+      expect(sql).toMatch(new RegExp(`CREATE OR REPLACE VIEW "${view}" WITH \\(security_barrier\\) AS\\s+SELECT \\* FROM "${table}" WHERE`));
+      expect(sql).toContain(`GRANT SELECT ON TABLE "${view}" TO ai_reader;`);
+    }
+    // the rights sit in a block that runs only where the role exists, so no deploy fails without it
+    expect(sql).toMatch(/DO \$\$\s*BEGIN\s*IF EXISTS \(SELECT 1 FROM pg_roles WHERE rolname = 'ai_reader'\) THEN[\s\S]*REVOKE[\s\S]*GRANT[\s\S]*END IF;\s*END \$\$;/);
+    expect(sql.replace(/DO \$\$[\s\S]*?END \$\$;/g, "")).not.toMatch(/ai_reader;/);
+    // the view's rule is the engine's (lib/tracking/inputs.ts COUNTED + voided rows out)
+    expect(sql).toContain(`"origin" IS DISTINCT FROM 'sheet-gone' AND "voidedAt" IS NULL`);
   });
 });

@@ -92,7 +92,7 @@ export const VIEWS: ViewDef[] = [
 export const VIEW: Record<ViewId, ViewDef> = Object.fromEntries(VIEWS.map((v) => [v.id, v])) as Record<ViewId, ViewDef>;
 export const isViewId = (s: string): s is ViewId => Object.hasOwn(VIEW, s);
 
-/** The engine's sheet ids of the tabs a link can open (Engine.gs SRC_GID, DET_GID, PCS_GID). */
+/** The engine's sheet ids of the tabs a link can open (engine SRC_GID, DET_GID, PCS_GID). */
 export const GID_VIEW: Record<number, ViewId> = { 900119: "sources", 900118: "details", 900117: "pieces" };
 /** The first sheet row of those tabs: a link's row less this is the row in the view. */
 const FIRST_ROW = 4;

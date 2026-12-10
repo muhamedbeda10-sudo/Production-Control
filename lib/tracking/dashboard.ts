@@ -2,7 +2,7 @@ import type { Cell, Grid } from "./engine";
 import { cellNum as num, cellNumber as share } from "./cells";
 
 // The Dashboard page (Beda 09-12 17:23: its own page, the sheet Dashboard's concept in the app's look, every figure a
-// link): the engine's dashboard numbers (Engine.gs buildDash's raw, out.dash.raw) read into plain figures. A plan month
+// link): the engine's dashboard numbers (the engine's dashLayoutReport raw, out.dash.raw) read into plain figures. A plan month
 // picked = the plan blocks of the MOs planned in that month only (raw.byMon, D120); the report day's figures stay the day's.
 
 export type DashLine = "TX" | "LV" | "MB";
@@ -22,7 +22,7 @@ interface RawScope { lines: RawLine[]; dDone: Grid; fixed: [number, number, Grid
 export interface DashRaw extends RawScope {
   mach: string[]; logN: number; logIss: number; wSteps: number;
   pcs: Record<string, number>; pcsSh: Record<string, [number, number]>;
-  mtrQ: number; mtrN: number; att: { TR: [number, number]; LV: [number, number] }; tgt: number[];
+  mtrQ: number; mtrN: number; att: { TR: [number, number]; LV: [number, number] }; tgt: (number | "")[];
   byMon?: Record<string, RawScope>;
 }
 

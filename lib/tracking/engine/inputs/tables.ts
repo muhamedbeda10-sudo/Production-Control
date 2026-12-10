@@ -1,0 +1,97 @@
+// The parse layer (H5 S2): the stored input tables (rows of cells, lib/tracking/inputs.ts) as typed records. This is the
+// ONLY place in the engine that knows which column holds what. A field keeps the cell exactly as stored (Cell): the
+// rules read blanks, text and numbers as the planning sheet did, and the number lock proves nothing moved.
+import { col, eq, type Cell, type Grid, type Row } from "../values";
+
+/** A column map: field name -> 0-based column. */
+type Cols = Readonly<Record<string, number>>;
+type RecordOf<C extends Cols> = { readonly [K in keyof C]: Cell };
+/** A record whose fields stay undefined where the stored row is shorter (the rules tell 'missing' from 'blank'). */
+type RawRecordOf<C extends Cols> = { readonly [K in keyof C]: Cell | undefined };
+
+/** One record: `read` = col (a missing cell reads blank) or rawCell (a missing cell stays undefined). */
+const rawCell = (row: Row, i: number): Cell | undefined => row[i];
+function recordOf<C extends Cols>(cols: C, row: Row): RecordOf<C>;
+function recordOf<C extends Cols>(cols: C, row: Row, read: typeof rawCell): RawRecordOf<C>;
+function recordOf<C extends Cols>(cols: C, row: Row, read: (row: Row, i: number) => Cell | undefined = col) {
+  const out: Record<string, Cell | undefined> = {};
+  for (const k in cols) out[k] = read(row, cols[k]);
+  return out;
+}
+const tableOf = <C extends Cols>(cols: C) => (rows: Grid | undefined): RecordOf<C>[] => (rows ?? []).map((r) => recordOf(cols, r));
+
+/** MTR Delivery: one supply line from the MTR sheet. */
+export const MTR_COLS = { date: 0, planMonth: 1, soi: 2, msn: 3, item: 4, partCode: 5, mtrNo: 6, qty: 7, status: 8, mo: 9 } as const;
+export type MtrLine = RecordOf<typeof MTR_COLS>;
+export const mtrLines = tableOf(MTR_COLS);
+
+/** Attendance: one department x shift x day, its heads. */
+export const ATT_COLS = { date: 0, shift: 1, dept: 2, present: 3, absent: 4, vacation: 5, rental: 6, overtime: 7, leadman: 8, note: 9 } as const;
+export type AttendanceRecord = RecordOf<typeof ATT_COLS>;
+export const attendanceRecords = tableOf(ATT_COLS);
+/** The six head counts of an attendance record, in the order the reports show them. */
+export const ATT_HEADS = ["present", "absent", "vacation", "rental", "overtime", "leadman"] as const;
+
+/** Zero Papers: a department + line that sent no paper because it made nothing on that shift. */
+export const ZERO_COLS = { date: 0, shift: 1, dept: 2, line: 3 } as const;
+export type ZeroPaper = RecordOf<typeof ZERO_COLS>;
+export const zeroPapers = tableOf(ZERO_COLS);
+
+/** Weekly Plan: one MO x component x oven day of a weekly sheet. */
+export const WEEKLY_COLS = { week: 0, mo: 1, soi: 2, bom: 3, day: 4, component: 5, qty: 6, remark: 7 } as const;
+export type WeeklyPlanLine = RecordOf<typeof WEEKLY_COLS>;
+export const weeklyPlanLines = tableOf(WEEKLY_COLS);
+
+/** Parts Map: one part # of a model's component (D098, D200). */
+export const PMAP_COLS = { line: 0, model: 1, component: 2, partNo: 3, name: 4, pcs: 5, bent: 9, key: 11 } as const;
+export type PartsMapLine = RecordOf<typeof PMAP_COLS>;
+export const partsMapLines = tableOf(PMAP_COLS);
+
+/** FG Transfer: finished units of an MO handed over on a day. */
+export const FGT_COLS = { date: 0, moKey: 1, qty: 2 } as const;
+export type FgTransfer = RecordOf<typeof FGT_COLS>;
+export const fgTransfers = tableOf(FGT_COLS);
+
+/** MO Follow-up: what was typed about a delayed MO on a day. */
+export const MOF_COLS = { date: 0, moKey: 1, delayReason: 2, action: 3, expectedDelivery: 4 } as const;
+export type MoFollowUp = RecordOf<typeof MOF_COLS>;
+export const moFollowUps = tableOf(MOF_COLS);
+
+/** Lists (settings), one row of each list kept side by side on the sheet's Lists tab. Row 0 is the header. */
+export const LIST_COLS = {
+  txPart: 6, lvPart: 7,
+  unitLine: 9, unitPart: 10, perUnit: 11,
+  week: 13, weekEnd: 15,
+  targetLine: 17, target: 18,
+  weekend: 22,
+  mtrCode: 25, mtrPart: 26,
+  dept: 28, deptArea: 29,
+  routeBom: 35, routeFg: 36, routeMo: 37, routeWhy: 38,
+  paperDept: 40, paperLine: 41, paperDay: 42, paperNight: 43,
+} as const;
+export type ListsRow = RecordOf<typeof LIST_COLS>;
+/** The list rows (the header row left out). */
+export const listsRows = (rows: Grid | undefined): ListsRow[] => (rows ?? []).slice(1).map((r) => recordOf(LIST_COLS, r));
+
+/** Calc: one MO x component x stage of the plans, with the opening balance typed for it (the sheet's helper rows). */
+export const CALC_COLS = { moKey: 0, tab: 2, planCol: 3, stage: 5, part: 6, opening: 7 } as const;
+/** Raw cells: a short row leaves stage / part undefined, and the plan-cell links (detRow) key on that, as Engine.gs did. */
+export type StageRow = RawRecordOf<typeof CALC_COLS>;
+export const stageRows = (rows: Grid | undefined): StageRow[] => (rows ?? []).map((r) => recordOf(CALC_COLS, r, rawCell));
+
+/** Log: one production record (a line of a department's paper). */
+export const LOG_COLS = { date: 0, shift: 1, stage: 2, machine: 3, fg: 4, part: 5, qty: 6, note: 7, partsNo: 8, mo: 9, bom: 10 } as const;
+/** A production record as the engine counts it: the FG may be filled in from its MO or BoM, and a meter-box Pressing
+ *  record counts as Bending (press = it was typed as Pressing). */
+export type ProductionRecord = { -readonly [K in keyof typeof LOG_COLS]: Cell } & { press?: boolean };
+export const productionRecords = (rows: Grid | undefined): ProductionRecord[] => (rows ?? []).map((r) => {
+  const x = recordOf(LOG_COLS, r) as ProductionRecord;
+  if (eq(x.stage, 'Pressing')) { x.stage = 'Bending'; x.press = true; }
+  return x;
+});
+
+/** The stored tables the engine reads as records (Log, Lists and Calc are read on their own: productionRecords, listsRows, stageRows). */
+export interface InputRecords { mtr: MtrLine[]; att: AttendanceRecord[]; zero: ZeroPaper[]; weekly: WeeklyPlanLine[]; pmap: PartsMapLine[]; fgt: FgTransfer[]; mof: MoFollowUp[] }
+export function inputRecords(inp: { mtr: Grid; att: Grid; zero: Grid; weekly: Grid; pmap: Grid; fgt: Grid; mof: Grid }): InputRecords {
+  return { mtr: mtrLines(inp.mtr), att: attendanceRecords(inp.att), zero: zeroPapers(inp.zero), weekly: weeklyPlanLines(inp.weekly), pmap: partsMapLines(inp.pmap), fgt: fgTransfers(inp.fgt), mof: moFollowUps(inp.mof) };
+}

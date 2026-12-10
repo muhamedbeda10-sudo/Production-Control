@@ -3,7 +3,7 @@
 // and each order's done figure per part and stage split into where it comes from, so a Trace adds up to the Plan
 // Tracker's figure: opening (typed before the papers) + the papers placed on it + what a later stage or the MTR carries
 // (a later stage done means this one is done; delivered per the MTR) = done. Pure: the engine's result in.
-import { ENG, type Cell, type TrackOutput } from "./engine";
+import { ENG, traceFiguresOf, type Cell, type TrackOutput } from "./engine";
 import { cellNum as num } from "./cells";
 
 export type PlanTab = "TX" | "MB" | "LV";
@@ -54,7 +54,6 @@ const str = (c: unknown) => (c === undefined || c === null ? "" : String(c).trim
 const tabOf = (key: string): PlanTab | null => { const t = key.split("-")[0].toUpperCase(); return t === "TX" || t === "MB" || t === "LV" ? t : null; };
 
 /** The engine's Calc rows as it leaves them after a run (`_calc`): the figures each plan done cell is made of. */
-interface CalcRow { A: Cell; F: Cell; G: Cell; I: Cell; pcol: Cell; Hn: number; ga?: number; AI: Cell; o?: { tab: PlanTab; r: number; key: string; AO?: Cell; AN?: Cell } }
 const PLAN = ENG.PLAN as unknown as Record<PlanTab, { doneFrom: number }>;
 
 /** The plan stage a paper's stage moves (the engine's: Grinding is a meter box's welding, Pressing its bending). */
@@ -80,18 +79,18 @@ export function engineAllocation(out: TrackOutput): EngineAllocation {
   const at = (k: string, part: string, stage: string) => `${k}|${part.toLowerCase()}|${stage.toLowerCase()}`;
   for (const p of rows) if (!p.shared) own.set(at(p.key, p.part, p.stage), (own.get(at(p.key, p.part, p.stage)) ?? 0) + p.qty);
   const figures: StageFigure[] = [];
-  for (const c of ((out._calc ?? []) as CalcRow[])) {
-    const o = c.o, tab = o?.tab;
-    if (!o || !tab || !PLAN[tab] || typeof c.pcol !== "number" || typeof c.I !== "number") continue;
+  for (const c of traceFiguresOf(out)) {
+    const tab = c.tab as PlanTab;
+    if (!PLAN[tab] || typeof c.planCol !== "number" || typeof c.qty !== "number") continue;
     // TX bending is the cutting figure (D148): the Plan Tracker shows none, and its papers are the cutting rows'
-    if (tab === "TX" && str(c.F) === "Bending") continue;
+    if (tab === "TX" && str(c.stage) === "Bending") continue;
     // the plan's own cell: a stage the order does not have ('-') or buys in (OSP) has no figure
-    const cell = (out.plans?.[tab]?.grid?.[o.r - 3] as Cell[] | undefined)?.[c.pcol - PLAN[tab].doneFrom];
-    if (cell === "-" || cell === "OSP" || typeof c.AI !== "number") continue;
-    const k = str(o.key).toLowerCase(), papers = num(c.ga), done = c.AI, opening = num(c.Hn);
+    const cell = (out.plans?.[tab]?.grid?.[c.rowIdx - 3] as Cell[] | undefined)?.[c.planCol - PLAN[tab].doneFrom];
+    if (cell === "-" || cell === "OSP" || typeof c.done !== "number") continue;
+    const k = str(c.key).toLowerCase(), papers = num(c.papers), done = c.done, opening = num(c.opening);
     figures.push({
-      key: k, mo: str(o.AO) || `SOI ${str(o.AN)}`, tab, part: str(c.G), stage: str(c.F),
-      opening, papers, partUnits: Math.max(0, papers - (own.get(at(k, str(c.G), str(c.F))) ?? 0)), carried: Math.max(0, done - opening - papers), done,
+      key: k, mo: str(c.mo) || `SOI ${str(c.soi)}`, tab, part: str(c.part), stage: str(c.stage),
+      opening, papers, partUnits: Math.max(0, papers - (own.get(at(k, str(c.part), str(c.stage))) ?? 0)), carried: Math.max(0, done - opening - papers), done,
     });
   }
   return { rows, figures };

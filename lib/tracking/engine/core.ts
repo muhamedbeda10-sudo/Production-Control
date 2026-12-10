@@ -1,0 +1,280 @@
+// The tracking engine: every production-tracking number of the app, computed from the inputs (plans, records, attendance,
+// MTR supply, weekly plans, settings) for one report day and shift. Typed app code (H5); it gives exactly the figures of
+// the sheet engine it replaced (the number lock, lib/tracking/numberLock.test.ts).
+import { N, blank, col, eq, isNum, lc, padRow, str, type Cell, type Grid } from "./values";
+import { fmtDMY, monthLabel, monthValue, serialOf, ymd } from "./dates";
+import { LVP, MBP, PLAN, STAGES, STAGES4, isWStep, type Line } from "./layout";
+import { LOG_COLS, inputRecords, listsRows } from "./inputs/tables";
+import { mtrSupplyOf } from "./mtr";
+import { ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
+import type { OrderStage, Order, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView } from "./types";
+import { machineLogsReport } from "./report/machineLogs";
+import { dashLayoutReport } from "./report/dashLayout";
+import { weeklyPlanOf } from "./weeklyPlan";
+import { orderFiguresOf } from "./orderFigures";
+import { planCellsOf, fillPlanRows } from "./planCells";
+import { stageFiguresOf } from "./stageFigures";
+import { logRecordsOf } from "./logRecords";
+import { orderStagesOf } from "./orderStages";
+import { ordersOf } from "./orders";
+import { settingsOf } from "./settings";
+import { dayPiecesOf, piecesDoneOf } from "./partPieces";
+import { cutTallyOf, cutSumsOf } from "./placement";
+import { piecesReport } from "./report/pieces";
+import { dashboardReport } from "./report/dashboard";
+import { checksReport } from "./checks";
+import { detailLinksOf } from "./report/detailLinks";
+import { detailsReport } from "./report/details";
+import { attReport } from "./report/att";
+import { delayedReport } from "./report/delayed";
+import { gapsReport } from "./report/gaps";
+import { sourcesReport } from "./report/sources";
+import { mtrReport } from "./report/mtrTab";
+
+// The rules' version: stamped on every stored day (raw.v). A stored day of another version is computed again before a
+// month adds it up (Report.gs rsMonths_). Raise it whenever a rule changes what a day's numbers mean.
+const VER = '2026-12-10 B17';
+// ---------- main: the steps of one run, in order ----------
+function computeAll(inp: TrackInputs) {
+  const RD = inp.rd as number, rdNum = isNum(RD); // RD is '' when there is no report day: every use below is guarded by rdNum
+  const day: ReportDay = { RD, rdNum };
+  const MS = rdNum ? serialOf(ymd(RD)[0], ymd(RD)[1], 1) : null; // first day of the report month (Sheet 2 month-wise)
+  const { tally } = cutTallyOf({ ...day, MS });
+  const lists = listsRows(inp.lists); // the Lists tab's rows (settings), header left out
+  // the input tables as typed records (inputs/tables.ts: the one place that knows the columns)
+  const I = inputRecords(inp);
+  const { perUnit, txParts, lvParts, mtrMap, routeOf, target, weekend } = settingsOf({ lists });
+  const { stageIn, orderByKey, newKeys, orders, fgTab } = ordersOf({ inp });
+  const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, stageIn });
+  const { eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PCS, findMO } = logRecordsOf({ ...day, I, fgTab, inp, lvParts, orders, txParts });
+  const logView: LogView = { log, logIJ, logX };
+  const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift } = cutSumsOf({ ...day, doneIn, eff, effBP, pBucketList, pBuckets, routeOf, tally });
+  const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev } = mtrSupplyOf({ ...day, I, MS, mtrMap, orders });
+  const { txDone, minifs, calcByKey, compAch, pendO, placedRow, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver } = stageFiguresOf({ ...logView, PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
+  const { dayLoose, pcsDone, pcsGot } = piecesDoneOf({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
+  const { txStatus, planOut } = planCellsOf({ calc, inp, naCells });
+  const { fgt, fgtOut, mof, mofOut } = orderFiguresOf({ I, calcByKey, lists, minifs, orders, txDone, txStatus });
+  const { wkCur, wkCurStart, WCOMP } = weeklyPlanOf({ ...day, I, calcByKey, compAch, fgt, fgtOut, minifs, mof, mofOut, orders, target, weekend });
+  // ---------- Details (D160) ----------
+  const { detailsTab } = detailsReport({ ...logView, calc, fgBom, legName, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap });
+  const detOut = detailsTab();
+  const { detRow, detF, detLink } = detailLinksOf({ detOut }); // report tabs: text links only (rsLinkText_)
+  const { pcsAt, piecesTab, pcsLink, piecesGot } = piecesReport({ ...day, PCS_R0, byZ, detLink, legName, pcsDone, pcsGot });
+  // The plan tabs: each MO cell and each done cell links to its Details rows (Code.gs writes them as formulas)
+  const planLinks = {} as Record<Line, PlanLinks>;
+  (['TX', 'MB', 'LV'] satisfies Line[]).forEach(function (tab) {
+    const P = PLAN[tab], g = planOut[tab].grid, L = g.map(function (r) { return r.map(function () { return ''; }); }), M = g.map(function () { return ['']; });
+    calc.forEach(function (c) {
+      if (c.order.tab !== tab || !isNum(c.planCol)) return;
+      const ri = c.order.rowIdx - 3, ci = (c.planCol as number) - P.doneFrom, v = g[ri] ? g[ri][ci] : '', row = detRow(c.order, c.part, c.stage);
+      if (isNum(v) && row) L[ri][ci] = detF(row, v); // the component's row on the Details tab
+    });
+    orders.forEach(function (o) { if (o.tab !== tab) return; const m = col(o.row, P.mo), row = detRow(o); if (row && !blank(m) && M[o.rowIdx - 3]) M[o.rowIdx - 3][0] = detF(row, m); });
+    planLinks[tab] = { grid: L, mo: M };
+  });
+  // every MO's figures, one row each (the old Orders grid): Change history's moved MOs read it (lib/tracking/recordingLog.ts)
+  const ordersGrid: Grid = orders.map(function (o) {
+    return [o.key, o.lineLabel, o.project, o.soi, o.mo, o.moKey, o.product, o.fgCode, o.plannedQty, o.planMonth, o.dueDate, o.planStatus, o.done, o.finishedDayShift, o.finishedNightShift, o.finishedOnDay, o.area, o.deliveredOnDay, o.deliveredToDate, o.fgTransferred, o.fgToTransfer, o.status, o.achievement, o.achievementGap, o.remaining, o.rank, o.delayReason, o.recoveryAction, o.expectedTyped, o.expectedDelivery, o.activeOnDay, o.showOpen, o.looseParts, o.loosePieces];
+  });
+
+  // MSCOPE: the Dashboard month view counts only the MOs planned in that month (Beda 07-12 11:12, D120); null = every MO
+  let MSCOPE: MonthScope | null = null;
+  function inScope(o: Order) { return !MSCOPE || MSCOPE.keys[lc(o.key)] === 1; }
+  function so(f: keyof Order, ls: Cell[], pred?: (o: Order) => boolean) { let s = 0; orders.forEach(function (o) { const v = o[f]; if (onLine(o, ls) && inScope(o) && (!pred || pred(o)) && isNum(v)) s += v; }); return s; }
+  function co(ls: Cell[], pred: (o: Order) => boolean) { let n = 0; orders.forEach(function (o) { if (onLine(o, ls) && inScope(o) && pred(o)) n++; }); return n; }
+  // cp / hasLS run thousands of times per report: sums are indexed once per field (calc is final by here; same "=" rules as eq)
+  const cpIdx: Record<string, Sums> = {};
+  let lsIdx: Record<string, 1> | null = null;
+  function cp(f: keyof OrderStage, l: Cell, s: Cell, p?: Cell) {
+    const ck = f + (MSCOPE ? '|' + MSCOPE.label : ''); let m = cpIdx[ck];
+    if (!m) {
+      m = cpIdx[ck] = {};
+      calc.forEach(function (c) { const v = c[f]; if (!isNum(v) || (MSCOPE && MSCOPE.keys[lc(c.moKey)] !== 1)) return; let k = ek(c.line) + '|' + ek(c.stage); m![k] = (m![k] || 0) + v; k += '|' + ek(c.part); m![k] = (m![k] || 0) + v; });
+    }
+    return m[ek(l) + '|' + ek(s) + (p === undefined ? '' : '|' + ek(p))] || 0;
+  }
+  function hasLS(l: Cell, s: string) {
+    if (!lsIdx) { const idx: Record<string, 1> = (lsIdx = {}); calc.forEach(function (c) { idx[ek(c.line) + '|' + ek(c.stage)] = 1; }); }
+    return !!lsIdx[ek(l) + '|' + ek(s)];
+  }
+  function tgtOrBlank(l: Cell) { const t = target(l); return t === null ? '' : t; }
+
+  // ---------- Daily Report ----------
+  const drTop = { F2: 0, J2: '' };
+  if (rdNum) {
+    log.forEach(function (r, i) { if (eq(r.date, RD) && logIJ[i][0].charAt(0) === '⚠') drTop.F2++; });
+    fgt.forEach(function (r, i) { if (eq(r.date, RD) && fgtOut[i][2].charAt(0) === '⚠') drTop.F2++; });
+    mof.forEach(function (r, i) { if (eq(r.date, RD) && mofOut[i][1].charAt(0) === '⚠') drTop.F2++; });
+  }
+  drTop.J2 = inp.mtrError ? 'Not linked yet' : 'Linked · last MTR ' + fmtDMY(mtrMax === null ? 0 : mtrMax);
+  const summary: Cell[][] = [];
+  ['TX', 'USS', 'PSS', 'MB'].forEach(function (l) {
+    const ls = [l];
+    const G = so('plannedQty', ls), H = so('done', ls), I = G === 0 ? '' : Math.min(1, so('achievementWeight', ls) / G);
+    const K = so('finishedDayShift', ls), L = so('finishedNightShift', ls), Nt = tgtOrBlank(l);
+    summary.push([co(ls, function (o) { return o.plannedQty > 0 && o.status !== 'Completed'; }), co(ls, function (o) { return o.status === 'Completed'; }),
+      co(ls, function (o) { return o.status === 'In Progress'; }), co(ls, function (o) { return o.status === 'Delayed'; }), G, H, I, I === '' ? '' : 1 - I,
+      K, L, K + L, Nt, N(Nt) === 0 ? '' : (K + L) / N(Nt), so('deliveredOnDay', ls), so('deliveredToDate', ls)]);
+  });
+  const tot = [0, 1, 2, 3, 4, 5].map(function (i) { return summary.reduce(function (s, r) { return s + N(r[i]); }, 0); });
+  const Ti = tot[4] === 0 ? '' : Math.min(1, tot[5] / tot[4]);
+  summary.push((tot as Cell[]).concat([Ti, Ti === '' ? '' : 1 - Ti,
+    summary.reduce(function (s, r) { return s + N(r[8]); }, 0), summary.reduce(function (s, r) { return s + N(r[9]); }, 0), summary.reduce(function (s, r) { return s + N(r[10]); }, 0),
+    '', '', summary.reduce(function (s, r) { return s + N(r[13]); }, 0), summary.reduce(function (s, r) { return s + N(r[14]); }, 0)]));
+  // the template has no formula in N10:O10
+
+  // ---------- Daily Fabrication Report (layout of the old daily report, Beda 05-12) ----------
+  // Row tag in column A drives the colours: S section, G group header, H header, T today line, C done-to-date line,
+  // P first part row of an MO (MB/LV), Q other part rows, Z total, N nothing, A attendance row, E spacer.
+  const SHORT: Record<string, string> = { Cutting: 'CUT', Bending: 'BEND', Welding: 'WELD', Painting: 'PAINT', Delivery: 'DLV' };
+  // Shift filter in the Daily Report title bar (Beda 05-12): Day, Night or both. S = day, T = night, U = whole day (Calc).
+  const shTxt = str(inp.shift), SHF = (/day/i.test(shTxt) && /night/i.test(shTxt)) ? '' : (/night/i.test(shTxt) ? 'Night' : (/day/i.test(shTxt) ? 'Day' : ''));
+  const TF: CalcNum = SHF === 'Day' ? 'todayDayShift' : (SHF === 'Night' ? 'todayNightShift' : 'todayPieces'), SHI = SHF === 'Day' ? [0] : (SHF === 'Night' ? [1] : [0, 1]);
+  const { partsProgress, ppMO, qSh, piecesOn, workedToday, pieceWork } = dayPiecesOf({ ...logView, ...day, SHF, SHI, bucketState, calcByKey, dayLoose, doneIn, legName, orders, pBucketList, pBuckets });
+  const { gapsTab } = gapsReport({ ...day, I, SHF, bucketState, calc, calcByKey, cutAsBent, fgBom, lists, log, logIJ, orders, rollGrp, weekend });
+  const { srcDept, srcDelivery, srcView } = sourcesReport({ ...logView, ...day, I, SHF, bucketState, cumThrough, fgBom, legKey, legName, mtrMap, orders, pBuckets, partsProgress, pcsAt, pcsDone, get pcsGotR() { return piecesGot(); }, pendO, piecesTab, placedRow, ppMO, qSh, soiBoms });
+  const SHT = SHF ? '  ·  ' + SHF.toUpperCase() + ' SHIFT' : '';
+  const { attSection } = attReport({ ...day, I, SHF, SHT, lists });
+  function cell(o: Order, s: Cell, p: Cell, f: CalcNum) { // pieces of one MO / stage / part; '-' when the MO does not need it
+    const rows = (calcByKey[lc(o.key)] || []).filter(function (c) { return eq(c.stage, s) && eq(c.part, p); });
+    if (!rows.length) return '-';
+    const v = rows.reduce(function (a, c) { return a + c[f]; }, 0);
+    return v === 0 ? '' : v;
+  }
+  function moHead(o: Order): [number, number, Cell] { // Required, units done to date, achievement (Beda 05-12 11:27: only these three)
+    return [o.plannedQty, o.done, pctTxt(o.achievement)];
+  }
+  function fgBom(o: Order) { return fgBomS(o.fgCode, o.tab === 'TX' ? col(o.row, PLAN.TX.bom) : ''); }
+  const HEAD6 = ['Required', 'Done', 'Achieved'];
+  const SHOW_REVIEW = false; // Beda 08-12 06:02 (D149): the FOR REVIEW tables (MTR tab, Delayed MOs tab) are not shown on the report; the Log columns keep each row's 'not placed'
+  const MTR_REV_MAX = 60, MTR_NAME: Record<string, string> = { Core: 'Core Frame' };
+  // Two tables side by side (Beda 07-12 07:43: attendance next to its production table, not under it): the left one in
+  // A..L, column M a gap (Beda 07-12 08:12: not stuck together), the right one from N. Tag = left tag + right tag ('KA');
+  // one letter when both are the same or one side is empty. The Daily Report colours read LEFT($A) on A..L, RIGHT($A) on N..U.
+  const SIDE_C = 13;
+  function side(L: Grid, R: Grid): Grid {
+    const out: Grid = [];
+    for (let k = 0; k < Math.max(L.length, R.length); k++) {
+      const l = L[k] || ['E'], r = R[k] || ['E'], row = padRow(l.slice(0, SIDE_C), SIDE_C).concat(r.slice(1));
+      row[0] = l[0] === r[0] ? l[0] : str(l[0]) + str(r[0]);
+      out.push(row);
+    }
+    return out;
+  }
+  const E: Grid = [['E']];
+  const TXORD = ['Fins', 'Core', 'Top Cover', 'Tank', 'Cable Box', 'Arrester Bracket', 'Mono Box']; // no Mono Frame / Drain Valve (Beda 05-12)
+  // Daily Report = the production tables; the per-MO item tables (TR, meter box, LV / USS) have their own tab 'MO Items' (Beda 07-12 07:26)
+  // order (Beda 07-12 07:41): TX production + its attendance, then USS and meter box production + their attendance
+  // each attendance table beside its production table (Beda 07-12 07:43). The meter-box welding steps are not here
+  // (Beda 07-12 14:41): they stay recorded in the Log and show as their own groups on Machine Logs only.
+  // the product lines of the Dashboard, and the order field of the units finished in the shift picked
+  const LN3: [string, string[]][] = [['Transformers', ['TX']], ['LV panels', ['USS', 'PSS']], ['Meter boxes', ['MB']]];
+  const mkF: keyof Order = SHF === 'Day' ? 'finishedDayShift' : (SHF === 'Night' ? 'finishedNightShift' : 'finishedOnDay');
+  const heatLog: Grid = []; // heat()'s all-MOs cells, for the consistency check
+  const { deptSection, lineDeptSection, partSection, planLines, planDone, planFixed } = dashboardReport({ ...logView, ...day, HEAD6, I, LN3, MB_CUT_PCS, get MSCOPE() { return MSCOPE; }, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, minifs, mkF, moHead, mtrMap, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, so, srcDelivery, srcDept, tgtOrBlank, workedToday });
+  const drB = stack([side(deptSection(), attSection('ATTENDANCE  ·  TR', 'TR')), E,
+    side(lineDeptSection('LV PANELS  ·  DEPARTMENTS', ['USS', 'PSS'], LVP, STAGES4, 'USS').concat(E,
+      lineDeptSection('METER BOXES  ·  DEPARTMENTS', ['MB'], MBP, ['Cutting', 'Pressing'].concat(STAGES4.slice(1)), 'MB')), attSection('ATTENDANCE  ·  LV / MB', 'LV'))]);
+  const moB = stack([partSection('TRANSFORMERS  (TR)' + SHT, ['TX'], TXORD, STAGES, { 'Core': 'Core Frame' }), E,
+    partSection('METER BOXES  (SMB / DMB)' + SHT, ['MB'], MBP, STAGES4), E,
+    partSection('LV PANELS  (USS / PSS)' + SHT, ['USS', 'PSS'], LVP, STAGES4)]);
+  const body = drB.body;
+  const { mcMach, mcTop, mc } = machineLogsReport({ ...logView, ...day, PCS_ONLY, SHF, SHT, isOk, partsLabel, pieceWork });
+
+  // The lines the Delayed MOs list covers: the blocks of the old management report (Tank, USS / PSS, Meter Box; Feeder
+  // Pillar dropped, Beda 06-12 13:33). SOI_NAME: the product names of the weekly plan vs supplied table.
+  const DELAY_LINES = ['TX', 'USS', 'PSS', 'MB'], SOI_NAME: Record<string, string> = { Core: 'Core Frame', 'Arrester Bracket': 'Arrester' };
+  const { delayedTab } = delayedReport({ ...day, DELAY_LINES, SHOW_REVIEW, detLink, fgBom, isOk, log, logX, notPlacedWhy, openOf, orders, placedRow });
+  const { mtrTab } = mtrReport({ ...day, I, MTR_NAME, MTR_REV_MAX, REV_FROM, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtrMap, mtrOver, mtrRev, orders, soiBoms, wkCur, wkCurStart });
+
+  // ---------- Dashboard (visual, Beda 05-12 17:06 + 17:08): cards, by-department, charts, component heatmaps ----------
+  // Fixed layout (rows / columns below match vdash/build_dash.py, which draws the formats and the charts).
+  // dash.blocks = [row, col, values] written as they are.
+  // The numbers are gathered first (raw, plain JSON: the month view adds days up, ENG.monthDash), then laid out by dashLayoutReport.
+  function noOrd(ls: Cell[]) { return so('plannedQty', ls) === 0; }
+  const raw = { v: VER, shf: SHF, rd: rdNum ? RD : null, wk: wkCur, lines: [] } as Partial<DashRaw> as DashRaw;
+  raw.lines = planLines();
+  // 2. the report day: what was recorded in the Log, the MTR sheet and Attendance
+  const pcs: Record<string, number> = {}, pcsSh: Record<string, [number, number]> = {}, att: Record<string, [number, number]> = { TR: [0, 0], LV: [0, 0] }, deptArea: Record<string, string> = {};
+  let logToday = 0, logIssues = 0, wSteps = 0, mtrQ = 0, mtrN = 0;
+  ['Cutting', 'Bending', 'Welding', 'Painting'].forEach(function (s) { pcs[s] = 0; pcsSh[s] = [0, 0]; });
+  log.forEach(function (r, i) {
+    if (!rdNum || !eq(r.date, RD) || !isOk(i) || !isNum(r.qty)) return;
+    const st = str(r.stage), ws = isWStep(st), s = ws ? 'Welding' : st, q = N(r.qty) * Math.max(logX[i].partNos.length, 1);
+    if (!pcs.hasOwnProperty(s)) return;
+    const tx = logIJ[i][1] === 'TX'; if (tx && s === 'Bending') return; // TX bending = cutting (D148): its pieces come from the cutting rows
+    const early = ws && ws !== 'Grinding'; // earlier meter-box weld steps: not finished welds (tile and chart alike)
+    (tx && s === 'Cutting' ? ['Cutting', 'Bending'] : [s]).forEach(function (s2) {
+      if (!early) pcsSh[s2][eq(r.shift, 'Night') ? 1 : 0] += q; // both shifts, for the Day vs Night chart
+      if (SHF && !eq(r.shift, SHF)) return;
+      if (early) wSteps += q; else pcs[s2] += q;
+    });
+  });
+  log.forEach(function (r, i) {
+    if (!rdNum || !eq(r.date, RD) || (SHF && !eq(r.shift, SHF))) return;
+    if (isOk(i)) logToday++; if (logIJ[i][0].charAt(0) === '⚠') logIssues++;
+  });
+  I.mtr.forEach(function (m) { const q7 = m.qty; if (rdNum && eq(m.date, RD) && isNum(q7)) { mtrQ += q7; mtrN++; } });
+  lists.forEach(function (l) { if (!blank(l.dept)) deptArea[lc(str(l.dept))] = str(l.deptArea); });
+  I.att.forEach(function (r) {
+    if (!rdNum || !eq(r.date, RD) || (SHF && !eq(r.shift, SHF))) return;
+    const a = att[deptArea[lc(str(r.dept))]]; if (!a) return; a[0] += N(r.present); a[1] += N(r.absent);
+  });
+  raw.mach = Object.keys(mcMach); raw.logN = logToday; raw.logIss = logIssues; raw.pcs = pcs; raw.pcsSh = pcsSh; raw.wSteps = wSteps;
+  raw.mtrQ = mtrQ; raw.mtrN = mtrN; raw.att = att as DashRaw['att'];
+  // 3. units finished in the period vs the line's own target, ALL MOs (the factory's output does not depend on the plan
+  // month of the MO): complete units whose last component was finished that day (D106). The 'made per department' table
+  // is off the Dashboard (Beda 07-12 12:42).
+  raw.tgt = raw.lines.map(function (L) { return L.none ? '' : L.tg; });
+  raw.dDone = planDone();
+  raw.fixed = planFixed();
+  // the same plan blocks for the MOs of each plan month (o.planMonth: 'Dec-2026' / a date), for the Dashboard month view
+  raw.byMon = {};
+  const monKeys: Record<string, Record<string, 1>> = {};
+  orders.forEach(function (o) { const mv = isNum(o.planMonth) ? o.planMonth : monthValue(o.planMonth); if (mv === null || !(o.plannedQty > 0)) return; const lb = monthLabel(mv); (monKeys[lb] = monKeys[lb] || {})[lc(o.key)] = 1; });
+  Object.keys(monKeys).forEach(function (lb) {
+    MSCOPE = { label: lb, keys: monKeys[lb] };
+    try { raw.byMon[lb] = { lines: planLines(), dDone: planDone(), fixed: planFixed() }; } finally { MSCOPE = null; }
+  });
+  const dash = dashLayoutReport(raw, null);
+  fillPlanRows({ calcByKey, orders, planOut });
+  const piecesOut = piecesTab();
+  const gapsOut = gapsTab();
+  const { selfCheck } = checksReport({ LN3, calc, calcByKey, gapsOut, heatLog, lineShift, log, logIJ, orders, partsProgress, planOut, raw, rollGrp, txTwins });
+  const dlOut = delayedTab();
+  const result = {
+    gaps: gapsOut, pcs: piecesOut, det: detOut, planLinks: planLinks,
+    check: selfCheck(dlOut),
+    logIJ: logIJ,
+    plans: planOut, orders: ordersGrid,
+    dr: { top: drTop, summary: summary.map(function (r) { return r.slice(0, 7); }), body: body, seps: drB.seps, mo: moB }, // Beda 05-12 11:24: summary shows only up to Achievement
+    mc: { top: mcTop, rows: mc.map(function (r) { return padRow(r, 11); }) },
+    // this run's plan sizes (totRow, lastData), a copy: the next run sets the shared layout's again
+    dash: dash, mtr: mtrTab(), PLAN: { TX: { ...PLAN.TX }, MB: { ...PLAN.MB }, LV: { ...PLAN.LV } }, src: srcView(),
+    dl: dlOut
+  };
+  // Trace's explanation of each figure, beside the result and not in it: the result is what the number lock pins
+  TRACE_FIGURES.set(result, calc.map(traceFigureOf));
+  return result;
+}
+/** One MO x component x stage for Trace: where its plan cell is, the opening typed, the units the papers placed on it
+ *  give (all of them, every day) and the units done to date. */
+function traceFigureOf(c: OrderStage) {
+  const o = c.order;
+  return { tab: o.tab, rowIdx: o.rowIdx, key: o.key, mo: o.mo, soi: o.soi, planCol: c.planCol, stage: c.stage, part: c.part, qty: c.qty, opening: c.opening, papers: c.placedAll, done: c.pcsToDate };
+}
+export type TraceFigure = ReturnType<typeof traceFigureOf>;
+const TRACE_FIGURES = new WeakMap<object, TraceFigure[]>();
+/** Each MO x component x stage of a run (one computeAll result) as Trace explains it (lib/tracking/placedLog.ts):
+ *  output only, no rule; empty for a result this engine did not make. */
+function traceFiguresOf(out: object): readonly TraceFigure[] {
+  return TRACE_FIGURES.get(out) ?? [];
+}
+
+function logDays(inp: { log?: Grid }, today?: number, max?: number) {
+  const seen: Record<number, 1> = {};
+  (inp.log || []).forEach(function (r) { const d = r[LOG_COLS.date]; if (typeof d === 'number' && d > 0 && (!today || d <= today)) seen[Math.floor(d)] = 1; });
+  return Object.keys(seen).map(Number).sort(function (a, b) { return b - a; }).slice(0, max || 1e9);
+}
+
+export { computeAll, logDays, traceFiguresOf, VER };
