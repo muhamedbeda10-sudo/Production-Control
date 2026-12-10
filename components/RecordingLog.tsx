@@ -212,7 +212,7 @@ function RowActions({ id, title, voided, canFix, fix, what, onHistory, onChange 
 
 function ProductionTable({ rows, files, canFix, empty, onHistory, onChange }: RowProps<LogEntry>) {
   return (
-    <TableFrame className="bg-surface border rounded-xl" density="own">
+    <TableFrame card density="own">
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
         <thead>
           <tr><th>Shift</th><th>Stage</th><th>Machine</th><th>FG · BOM</th><th>Part</th><th>Qty</th><th>Placed on</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>
@@ -248,7 +248,7 @@ function ProductionTable({ rows, files, canFix, empty, onHistory, onChange }: Ro
 
 function AttendanceTable({ rows, zero, files, canFix, empty, onHistory, onChange }: RowProps<AttEntry> & { zero: ZeroEntry[] }) {
   return (
-    <TableFrame className="bg-surface border rounded-xl" density="own">
+    <TableFrame card density="own">
       <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
         <thead>
           <tr><th>Shift</th><th>Department</th><th>Present</th><th>Absent</th><th>Overtime</th><th>Recorded from</th><th><span className="sr-only">Actions</span></th></tr>

@@ -551,7 +551,7 @@ export function LvTrackerTable({ line, rows, hasClosed, closedTotal, prefs = {},
       </div>
       <TrackerLegend />
 
-      <TableFrame sheet={sheet} className="print-flow print-fit erp-scroll bg-surface border rounded-card overflow-auto md:shrink md:min-h-0" density="own">
+      <TableFrame card sheet={sheet} className="print-flow print-fit erp-scroll overflow-auto md:shrink md:min-h-0" density="own">
         <table className="erp-table grid-lines w-full border-collapse">
           <thead className="sticky top-0 z-10">
             <tr>

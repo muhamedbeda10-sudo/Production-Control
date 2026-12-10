@@ -1,6 +1,7 @@
 import { CheckCircle2 } from "lucide-react";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import type { EngineAttRow } from "@/lib/tracking/oldTracker";
+import { TableFrame } from "@/components/DataTable";
 
 // The Shifts tab's attendance as the tracking engine counts it (the papers recorded through Read papers on the Plan
 // Tracker, Beda 09-12): the old attendance table's look (components/DeptAttendance.tsx), read only. A department with
@@ -14,7 +15,7 @@ export function EngineAttendance({ groups, hrs }: { groups: { line: "TR" | "LV";
       {groups.map(({ line, rows }) => {
         const tot = rows.reduce((t, r) => ({ total: t.total + r.total, present: t.present + r.present, absent: t.absent + r.absent, overtime: t.overtime + r.overtime, hours: t.hours + hours(r) }), { total: 0, present: 0, absent: 0, overtime: 0, hours: 0 });
         return (
-          <section key={line} className="overflow-x-auto rounded-lg border">
+          <TableFrame card key={line} enlarge={false}>
             <table className="w-full min-w-[640px] border-collapse text-sm">
               <caption className="bg-surface-2 px-3 py-2 text-left font-bold">{line === "TR" ? "Transformers" : "LV panels & meter boxes"}</caption>
               <thead className="bg-brand-fill text-xs text-white">
@@ -55,7 +56,7 @@ export function EngineAttendance({ groups, hrs }: { groups: { line: "TR" | "LV";
                 </tr>
               </tbody>
             </table>
-          </section>
+          </TableFrame>
         );
       })}
       <p className="text-xs text-muted">Recorded through Read papers on the Plan Tracker or typed here. Man-hours = present × {hrs.short} h + overtime people × {hrs.overtime} h.</p>

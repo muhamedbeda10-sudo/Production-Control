@@ -68,7 +68,7 @@ export function AiTableBlock({ source, streaming }: { source: string; streaming:
   return (
     <figure className={`my-3 ai-tbl-wrap ${folded ? "ai-tbl-folded" : ""} ${spec.rows.length <= PRINT_KEEP_ROWS ? "print-keep" : ""}`} dir={spec.dir}>
       {spec.title && <figcaption className="ai-tbl-title">{spec.title}</figcaption>}
-      <TableFrame className="rounded-lg border ai-tbl-frame">
+      <TableFrame card className="ai-tbl-frame">
         <table ref={table} className={`ai-tbl w-full ${spec.frozen ? "ai-tbl-frozen" : ""}`}>
           <thead>
             {grouped && (
