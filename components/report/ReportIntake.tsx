@@ -394,8 +394,8 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
 
                   <div className="flex flex-wrap items-center gap-2">
                     <nav className="seg" aria-label="Rows">
-                      <button type="button" className={tab === "log" ? "on" : ""} aria-pressed={tab === "log"} onClick={() => setTab("log")}>Production ({log.length}){toFix.log > 0 && <span className="ms-1 font-semibold text-bad-fg"> · {toFix.log} to fix</span>}</button>
-                      <button type="button" className={tab === "att" ? "on" : ""} aria-pressed={tab === "att"} onClick={() => setTab("att")}>Attendance ({att.length}){toFix.att > 0 && <span className="ms-1 font-semibold text-bad-fg"> · {toFix.att} to fix</span>}</button>
+                      <button type="button" className={tab === "log" ? "on" : ""} aria-pressed={tab === "log"} onClick={() => setTab("log")}>Production ({log.length}){toFix.log > 0 && <span className="ms-1.5 rounded-full bg-bad-bg px-1.5 text-xs font-semibold text-bad-fg">{toFix.log} to fix</span>}</button>
+                      <button type="button" className={tab === "att" ? "on" : ""} aria-pressed={tab === "att"} onClick={() => setTab("att")}>Attendance ({att.length}){toFix.att > 0 && <span className="ms-1.5 rounded-full bg-bad-bg px-1.5 text-xs font-semibold text-bad-fg">{toFix.att} to fix</span>}</button>
                     </nav>
                     <button type="button" className="btn btn-ghost btn-sm ms-auto" disabled={saving} onClick={() => (tab === "log" ? setLog((xs) => [...xs, { ...blankLog(day, shift), key: ++seq }]) : setAtt((xs) => [...xs, { ...blankAtt(day, shift), key: ++seq }]))}>
                       <Plus size={14} aria-hidden /> Row
