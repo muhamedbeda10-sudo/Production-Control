@@ -249,7 +249,7 @@ def compare(L, sched, selected=None, workers=None):
     if workers == 1:
         res = dict(map(_one, jobs))
     else:
-        with ProcessPoolExecutor(max_workers=workers or len(jobs), mp_context=pool_context()) as ex:
+        with ProcessPoolExecutor(max_workers=workers or len(jobs), **pool_args()) as ex:
             res = dict(ex.map(_one, jobs))
     return {m: res[m]['totals'] for m in METHODS}, (res[selected] if selected else None)
 
@@ -268,7 +268,17 @@ if __name__ == '__main__':          # run_thu.py (preview build): python nest_pr
 
 def pool_context():
     """the start method of a process pool (audit DEBT-25): forkserver where there is one (Linux, the server), else the
-    platform's own (spawn on Windows, as before). A fork of a process that runs threads can deadlock the child; the
-    workers already run under spawn on the PC, so they need nothing the parent set up at run time."""
+    platform's own (spawn on Windows, as before). A fork of a process that runs threads can deadlock the child."""
     import multiprocessing as mp
     return mp.get_context('forkserver') if 'forkserver' in mp.get_all_start_methods() else None
+
+
+def pool_args():
+    """ProcessPoolExecutor arguments for a nesting pool: the start method, and the nesting switches the parent set at run
+    time (tools/nest_bench and the tests turn TRUE_SHAPES off, runner/nonest.py sets ENGINE). A forkserver / spawn worker
+    imports nesting afresh and would nest with its defaults instead (CI 10-12, test_study_in_processes_is_the_same)."""
+    return dict(mp_context=pool_context(), initializer=_set_switches, initargs=(N.ENGINE, N.TRUE_SHAPES))
+
+
+def _set_switches(engine, true_shapes):
+    N.ENGINE, N.TRUE_SHAPES = engine, true_shapes
