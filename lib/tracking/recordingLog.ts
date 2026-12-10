@@ -3,7 +3,7 @@
 // (lib/server/tracking.ts reads the database; app/log shows it).
 import { ATT_COLS as ATT_COL, LOG_COLS as LOG, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
 import { isoOf } from "./days";
-import { attendanceLineOf, type AttendanceLine, type ProductLine } from "@/lib/domain/lines";
+import { shopOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor(c)) : text(c));
@@ -255,11 +255,11 @@ export function attDeptOf(e: Pick<LogEntry, "stage" | "machine" | "line" | "part
 }
 
 /** The attendance line a department works for: the transformers', or the panels' and boxes' shared one (LV). */
-export const lineOfDept = (d: string): AttendanceLine => (/(LV|MB|USS)/.test(d) || d === "Robot Press Machine" ? "LV" : "TR");
+export const lineOfDept = (d: string): ShopLine => (/(LV|MB|USS)/.test(d) || d === "Robot Press Machine" ? "LV" : "TR");
 
 /** One department of the day summary: its attendance, and its machines with what each made. */
 export interface SummaryDept {
-  line: AttendanceLine;
+  line: ShopLine;
   dept: string;
   att: AttEntry[];
   machines: { machine: string; rows: LogEntry[]; qty: number }[];
@@ -270,7 +270,7 @@ export interface SummaryDept {
 export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[], shift = ""): SummaryDept[] {
   const on = (x: { shift: string; voided: unknown }) => !x.voided && (!shift || x.shift.toLowerCase() === shift.toLowerCase());
   const depts = new Map<string, SummaryDept>();
-  const get = (line: AttendanceLine, dept: string) => {
+  const get = (line: ShopLine, dept: string) => {
     const k = `${line}|${dept}`;
     let d = depts.get(k);
     if (!d) depts.set(k, (d = { line, dept, att: [], machines: [] }));
@@ -279,7 +279,7 @@ export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[
   for (const a of att.filter(on)) get(lineOfDept(a.dept), a.dept).att.push(a);
   for (const e of entries.filter(on)) {
     // a department is one card on the line its attendance belongs to (Shot Blasting serves both lines)
-    const dept = attDeptOf(e), d = dept ? get(lineOfDept(dept), dept) : get(attendanceLineOf(e.line), e.stage || "Other");
+    const dept = attDeptOf(e), d = dept ? get(lineOfDept(dept), dept) : get(shopOf(e.line), e.stage || "Other");
     const name = e.machine || "—";
     let m = d.machines.find((x) => x.machine === name);
     if (!m) d.machines.push((m = { machine: name, rows: [], qty: 0 }));

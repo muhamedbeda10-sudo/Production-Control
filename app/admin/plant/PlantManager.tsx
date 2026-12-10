@@ -6,7 +6,7 @@ import { Modal, ModalSection } from "@/components/Modal";
 import { PageHead } from "@/components/ui";
 import { EmptyState, Kpi, KpiStrip, Note } from "@/components/primitives";
 import { IconTag } from "@/components/Badge";
-import { LINE_LABEL, PRODUCT_LINES } from "@/lib/domain/lines";
+import { SHOP_LABEL, SHOP_LINES } from "@/lib/domain/lines";
 import {
   PLANT_CENTERS, PLANT_CENTER_LABEL, PLANT_DEPTS, PLANT_DEPT_LABEL, isPlantDept, parsePlantLines, placeLabel, plantLinesLabel, type PlantDept,
 } from "@/lib/domain/plant";
@@ -49,10 +49,10 @@ function LineChecks({ value, disabled }: { value: string; disabled?: boolean }) 
   const on = new Set(parsePlantLines(value));
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-      {PRODUCT_LINES.map((l) => (
+      {SHOP_LINES.map((l) => (
         <label key={l} className="flex items-center gap-1.5 text-sm cursor-pointer">
           <input type="checkbox" name="lines" value={l} defaultChecked={on.has(l)} disabled={disabled} />
-          <span className="font-semibold">{LINE_LABEL[l]}</span>
+          <span className="font-semibold">{SHOP_LABEL[l]}</span>
         </label>
       ))}
     </div>
@@ -302,7 +302,7 @@ function MachineRow({ m, onOpen }: { m: MachineDTO; onOpen: () => void }) {
           {m.planCode && <span className="pill pill-info ltr">{m.planCode}</span>}
         </span>
         <span className="block text-xs text-muted ltr tabnum">
-          {[m.code, thkText(m), parsePlantLines(m.productLines).length === 1 ? LINE_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
+          {[m.code, thkText(m), parsePlantLines(m.productLines).length === 1 ? SHOP_LABEL[parsePlantLines(m.productLines)[0]] : ""].filter(Boolean).join(" · ")}
         </span>
         <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted">
           <Users size={12} aria-hidden /> {m.crew.length === 0 ? "No crew" : `${m.crew.length} worker${m.crew.length === 1 ? "" : "s"}${main ? ` · ${main} main` : ""}`}

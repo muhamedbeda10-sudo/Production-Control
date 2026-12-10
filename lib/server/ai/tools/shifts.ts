@@ -2,7 +2,7 @@ import "server-only";
 import { engineShifts } from "@/lib/server/tracking";
 import { getShiftHours } from "@/lib/server/data";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
-import { PRODUCT_LINES, attendanceLineOf, type ProductLine } from "@/lib/domain/lines";
+import { PRODUCT_LINES, shopOf, type ProductLine } from "@/lib/domain/lines";
 import { type ReadTool } from "./types";
 
 // The day's ATTENDANCE for the assistant, read-only: each department's
@@ -42,7 +42,7 @@ export const getShiftDayTool: ReadTool<DayInput> = {
       text: JSON.stringify({
         date: i.date,
         shiftHours: { dayShift: hrs.short, overtimePerPerson: hrs.overtime },
-        lines: eng.groups.filter((g) => !i.line || g.line === attendanceLineOf(i.line)).map((g) => ({
+        lines: eng.groups.filter((g) => !i.line || g.line === shopOf(i.line)).map((g) => ({
           line: g.line,
           departments: g.rows.map((r) => ({
             dept: r.dept, roster: r.total, present: r.present, absent: r.absent, overtimePeople: r.overtime, manHours: manHours(r.present, r.overtime),

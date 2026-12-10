@@ -3,8 +3,7 @@
 import { useTransition } from "react";
 import { Meter } from "@/components/Meter";
 import { SAVE_UNCONFIRMED } from "@/components/ui";
-import { LINE_LABEL, isProductLine, type ProductLine } from "@/lib/domain/lines";
-import { CAPACITY_LINE_NAME } from "@/lib/domain/capacity";
+import { LINE_LABEL, SHOP_LABEL, isProductLine, type ProductLine } from "@/lib/domain/lines";
 import { loadTone, type LabourBasis, type ResourceLoad } from "@/lib/domain/capacity";
 
 // What Capacity's three views share: number formats, a load's tone, one
@@ -40,7 +39,7 @@ export const TONE_TEXT = { over: "text-bad-fg", tight: "text-warn-fg", ok: "text
 export const fmt = (n: number | null | undefined, d = 1) => (n === null || n === undefined ? "—" : n.toLocaleString("en-US", { maximumFractionDigits: d }));
 export const pct = (u: number | null) => (u === null ? "no capacity" : `${Math.round(u * 100)}%`);
 /** A line's name on Capacity: the setup's two shops (an item's line), or an order line (TR, LV, MB). */
-export const lineName = (l: string) => (l in CAPACITY_LINE_NAME ? CAPACITY_LINE_NAME[l as keyof typeof CAPACITY_LINE_NAME] : isProductLine(l) ? LINE_LABEL[l] : l);
+export const lineName = (l: string) => (l in SHOP_LABEL ? SHOP_LABEL[l as keyof typeof SHOP_LABEL] : isProductLine(l) ? LINE_LABEL[l] : l);
 /** An order line's name on the simulation's line picks. */
 export const orderLineName = (l: ProductLine) => LINE_LABEL[l];
 

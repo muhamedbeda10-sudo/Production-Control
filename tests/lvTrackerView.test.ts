@@ -88,7 +88,6 @@ describe("LV tracker view", () => {
   it.each([
     ["q", "BOM-A", 5, 10],
     ["product", "LSS", 20, 20],
-    ["family", "MB", 20, 20],
     ["month", "September 2026", 20, 20],
     ["status", "closed", 0, 30],
     ["status", "all", 25, 60],

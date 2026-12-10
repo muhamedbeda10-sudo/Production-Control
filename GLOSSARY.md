@@ -8,6 +8,10 @@ The factory's production control: planning, cutting, recording and tracking the 
 One of the three product lines: transformers (**TR**), the LV panels USS and PSS (**LV**) and meter boxes (**MB**) (ADR 0026). Every feature applies to all three unless a line has nothing it applies to. LV and MB share one attendance paper.
 _Avoid_: TX in prose (the code's name for TR), product family
 
+**Shop**:
+One of the plant's two floors: the transformers' shop and the box shop, which makes the **LV** panels and the **MB** meter boxes on one punching, bending and painting floor. Attendance, capacity and machines are kept per shop; the box shop is written LV.
+_Avoid_: line (for the shop), department
+
 **Meter box (MB)**:
 The **MB** line's product, tracked part by part (Body, Bottom, doors, Glass, Aluminum).
 _Avoid_: SMB / DMB in prose (they are its models)

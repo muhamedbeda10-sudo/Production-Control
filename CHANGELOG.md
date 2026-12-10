@@ -9,7 +9,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Plan orders: when a plan file (Transformers, Sub-Station or Meter Box) is refused because its layout changed, "Let the AI find the columns" asks the AI which column holds each field; the map is shown, then the app reads the file with it into the usual review and Confirm. The AI reads no figure (ADR 0028, #248).
 
 ### Changed
-- Three lines instead of two: TR, LV (USS + PSS) and MB (ADR 0026); the rule and the glossary say so, the screens follow in their own issue.
+- Three lines instead of two: TR, LV (USS + PSS) and MB (ADR 0026), on every screen (#252): the line switch is TR · LV · MB (Plan Tracker, Orders); meter boxes have their own Plan Tracker screen (it opens for whoever sees the LV one), Trace, Closing line, Log filter, Dashboard links, assistant answers and Capacity simulation pick; the family filter on the LV Plan Tracker is gone (old links open the MB line). New rights `mb.closeout` and `mb.prep`, held by nobody at first. Closings already made on meter box orders move from LV to MB. Attendance, Capacity items and machines stay per shop (transformers; LV panels & meter boxes); Material and Machine plan say they hold transformers only.
 - Decisions are ADRs (`docs/adr/`), plans and work are GitHub Issues, terms are in `GLOSSARY.md`; the decision log and handoff files are gone (ADR 0001).
 - Excel files are read and written with ExcelJS alone: the `xlsx` library (SheetJS, installed from its own CDN) is gone, so `npm ci` needs only the npm registry. Uploads take `.xlsx` / `.xlsm` (and `.csv` on the report's papers); an old `.xls` gets a note on how to save it as `.xlsx` (#240).
 

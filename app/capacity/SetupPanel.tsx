@@ -5,7 +5,8 @@ import { Cog, Pencil, Plus, Route, Trash2, TriangleAlert, Users } from "lucide-r
 import { Modal, ModalActions } from "@/components/Modal";
 import { Field, Note, SectionCard } from "@/components/primitives";
 import { useConfirm } from "@/components/DataTable";
-import { CAPACITY_LINES, CAP_POOLS, CONFIDENCES, MEASURED_DAYS, poolLabel, type CapItemIn, type CapStepIn } from "@/lib/domain/capacity";
+import { SHOP_LINES } from "@/lib/domain/lines";
+import { CAP_POOLS, CONFIDENCES, MEASURED_DAYS, poolLabel, type CapItemIn, type CapStepIn } from "@/lib/domain/capacity";
 import { deleteStep, saveItem, saveLabour, saveMachineCapacity, saveStep, type CapActionResult } from "./actions";
 import type { CapacityData } from "./CapacityScreen";
 import { BASIS_LABEL, fmt, lineName, useCapWrite, type Msg } from "./parts";
@@ -98,7 +99,7 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
             <span className="text-sm font-semibold w-full">New item</span>
             <Field label="Line">
               <select name="line" className="px-2 py-1 text-sm" defaultValue="LV">
-                {CAPACITY_LINES.map((l) => <option key={l} value={l}>{lineName(l)}</option>)}
+                {SHOP_LINES.map((l) => <option key={l} value={l}>{lineName(l)}</option>)}
               </select>
             </Field>
             <Field label="Code"><input name="code" className="w-24 px-2 py-1 text-sm" placeholder="BSS" /></Field>

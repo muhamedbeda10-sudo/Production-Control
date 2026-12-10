@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { LV_CHAIN, LV_PRESS, LV_STAGES, LV_STEPS, lvComplete, lvStageOf, lvStepOf, type LvState } from "./lv";
+import { LV_CHAIN, LV_PRESS, LV_STAGES, LV_STEPS, boxLineOf, lvComplete, lvStageOf, lvStepOf, rowsOfLine, type LvState } from "./lv";
+
+describe("the box plans' lines (ADR 0026)", () => {
+  it("a meter box order is the MB line's, any other box order the panels'", () => {
+    expect(boxLineOf("MB")).toBe("MB");
+    expect(boxLineOf("")).toBe("LV");
+    const rows = [{ mo: "A", family: "" }, { mo: "B", family: "MB" }, { mo: "C", family: "" }];
+    expect(rowsOfLine(rows, "LV").map((r) => r.mo)).toEqual(["A", "C"]);
+    expect(rowsOfLine(rows, "MB").map((r) => r.mo)).toEqual(["B"]);
+  });
+});
 
 const st = (over: Partial<LvState> = {}): LvState => ({ required: 10, punch: 0, bend: 0, paint: 0, delivered: 0, ...over });
 

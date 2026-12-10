@@ -20,6 +20,7 @@ import { isFridayISO, parseISODate, toISODate } from "./dates";
 import { cleanPlanWeek } from "./planWeek";
 import type { WorkerDept } from "./workerSections";
 import { mbKindOfProduct, type MbKind } from "./meterBox";
+import { PRODUCT_LINES, SHOP_LINES } from "./lines";
 
 /** The labour pools: the worker departments the capacity counts (no leak test, no LV welding). */
 export const CAP_POOLS = ["Cut", "Welding", "ShotBlast", "Painting", "Punching", "Bending", "PaintingLV"] as const satisfies readonly WorkerDept[];
@@ -698,12 +699,8 @@ export function parseMix(raw: unknown, kvaRaw: unknown): { mix: MixLine[] | null
   return { mix, kva };
 }
 
-/** The capacity setup's own lines: the transformers' shop and the box shop, whose items make the LV panels AND the
- *  meter boxes (one punching, bending and painting floor). An item belongs to one of these. */
-export const CAPACITY_LINES = ["TR", "LV"] as const;
-export const CAPACITY_LINE_NAME: Record<(typeof CAPACITY_LINES)[number], string> = { TR: "Transformers", LV: "LV panels & meter boxes" };
 /** The order lines a simulation loads (ADR 0026: three lines); the meter boxes load the box shop's items. */
-export const SIM_LINES = ["TR", "LV", "MB"] as const;
+export const SIM_LINES = PRODUCT_LINES;
 
 /** A simulation's input out of what a form or a caller sent — the refusal as a string. */
 export function parseSimInput(raw: unknown, todayISO: string): SimInput | string {
@@ -721,7 +718,7 @@ export function parseSimInput(raw: unknown, todayISO: string): SimInput | string
     const qty = Number(w?.qty);
     const line = String(w?.line ?? "");
     const code = String(w?.code ?? "").trim().toUpperCase();
-    if (!(CAPACITY_LINES as readonly string[]).includes(line) || !code) return "A what-if order needs its line and item.";
+    if (!(SHOP_LINES as readonly string[]).includes(line) || !code) return "A what-if order needs its line and item.";
     if (!Number.isFinite(qty) || qty <= 0 || qty > 100000) return `What-if ${code}: the quantity is a number above 0.`;
     const fg = typeof w?.fg === "string" && w.fg.trim() ? w.fg.trim() : null;
     whatIf.push({ line, code, qty, kva: parseKva(w?.kva as string | number | null), fg });

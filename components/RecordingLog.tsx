@@ -15,7 +15,7 @@ import { SHIFT_NAMES, TYPED_NOTE } from "@/lib/tracking/intake";
 import { daySummary, lineOfDept, type AttEntry, type LogEntry, type LogFix, type MovedMo } from "@/lib/tracking/recordingLog";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { reviewLog, saveLog } from "@/app/log/actions";
-import { LINE_LABEL, PRODUCT_LINES, attendanceLineOf, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, PRODUCT_LINES, shopOf, type ProductLine } from "@/lib/domain/lines";
 
 // The Log (H4, Beda 10-12 04:16-04:52): everything recorded on a day — the production rows and the attendance — with
 // the paper each came from, who recorded it and when; a Day summary popup by department and machine; fix / void, never
@@ -97,7 +97,7 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
     && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.placed, e.source, e.note, e.by ?? ""));
   // 'Changed rows only' is a production toggle (attendance is fixed by typing on Shifts): it never empties this view
   const people = att.filter((a) => (rec === null || a.recording === rec) && (!shift || a.shift === shift) && (!onlyVoided || a.voided)
-    && (!line || lineOfDept(a.dept) === attendanceLineOf(line)) && hit(a.dept, a.source, a.by ?? ""));
+    && (!line || lineOfDept(a.dept) === shopOf(line)) && hit(a.dept, a.source, a.by ?? ""));
   const shown = kind === "prod" ? prod.length : people.length, total = kind === "prod" ? entries.length : att.length;
   const hasActive = !!(line || shift || stage || onlyChanged || onlyVoided || q || rec !== null);
   const reset = () => { setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setQ(""); setRec(null); };

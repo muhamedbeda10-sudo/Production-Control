@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { lvTrackerRows, trTrackerRows } from "./oldTracker";
 import { closingKey, closingWaits, finishedOf } from "./closingFeed";
-import { LV_ITEM } from "@/lib/domain/lv";
+import { LV_ITEM, boxLineOf } from "@/lib/domain/lv";
 
 // Closing on the engine (owner 10-12): what waits = the Plan Tracker's finished since the cutover, less the log's rows.
 const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
@@ -26,7 +26,10 @@ describe("finished on the Plan Tracker", () => {
     }
     const lv = now.lv.filter((r) => r.complete > 0);
     expect(lv.length).toBeGreaterThan(3);
-    for (const r of lv) expect(f.find((x) => x.line === "LV" && x.mo === r.mo)).toMatchObject({ item: LV_ITEM, qty: r.complete, product: expect.any(String) });
+    // each box order on its own line (ADR 0026): a meter box order is the MB line's, a panel order the LV line's
+    for (const r of lv) expect(f.find((x) => x.line === boxLineOf(r.family) && x.mo === r.mo)).toMatchObject({ item: LV_ITEM, qty: r.complete, product: expect.any(String) });
+    expect(lv.some((r) => r.family === "MB")).toBe(true);
+    expect(f.some((x) => x.line === "MB")).toBe(true);
   });
 });
 

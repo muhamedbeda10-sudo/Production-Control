@@ -107,7 +107,10 @@ export function trackerFamilyHref(sp: Readonly<Record<string, string | string[] 
   return `/tracker?${params}`;
 }
 
-/** The attendance a line is counted in: the panels and the meter boxes share one paper and one roster (ADR 0026),
- *  kept under LV. */
-export type AttendanceLine = "TR" | "LV";
-export const attendanceLineOf = (line: ProductLine): AttendanceLine => (line === "TR" ? "TR" : "LV");
+/** The plant's two shops: the transformers' and the box shop, which makes the LV panels AND the meter boxes on one
+ *  punching, bending and painting floor (ADR 0026). Attendance (one paper, one roster), capacity items and machines
+ *  are kept per shop; the box shop is stamped "LV". */
+export const SHOP_LINES = ["TR", "LV"] as const;
+export type ShopLine = (typeof SHOP_LINES)[number];
+export const SHOP_LABEL: Record<ShopLine, string> = { TR: "Transformers", LV: "LV panels & meter boxes" };
+export const shopOf = (line: ProductLine): ShopLine => (line === "TR" ? "TR" : "LV");
