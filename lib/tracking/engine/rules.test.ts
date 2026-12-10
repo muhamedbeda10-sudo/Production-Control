@@ -196,7 +196,7 @@ describe("status, the day's output and attendance", () => {
     expect(seen).toEqual(new Set(["Finished", "In Progress", "Not Started"]));
   });
 
-  it("ADR 0016 (D141 (RULE 4)): units made on a day come from that day's records only; MTR supply raises units Done, not Made", () => {
+  it("ADR 0016 (D141, RULE 4): units made on a day come from that day's records only; MTR supply raises units Done, not Made", () => {
     const before = base.mtr.filter((r) => typeof r[MTR_COLS.date] === "number" && (r[MTR_COLS.date] as number) < RD)
       .sort((a, b) => (b[MTR_COLS.date] as number) - (a[MTR_COLS.date] as number)).slice(0, 30);
     const moved = before.map((r) => { const x = [...r]; x[MTR_COLS.date] = RD; return x; });

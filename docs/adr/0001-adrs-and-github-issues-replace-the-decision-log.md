@@ -4,6 +4,5 @@ Until 10 Dec 2026 every decision was a numbered row (D001-D233) in `planner/01_D
 
 ## Consequences
 
-- The CSV and `docs/handoffs/` are deleted. The rules that still matter were rewritten as ADRs 0002-0025; each one names the D numbers it replaces ("Formerly"), so a `D133` in a code comment or test name is found with `grep -r D133 docs/adr`.
-- A D number with no ADR is history: read it with `git show 6cb85a2:planner/01_Decisions_Log.csv` (the last commit that has the file).
-- The code says *what* the app does; an ADR says *why*. When a rule changes, the PR changes the code, its test, and writes a new ADR that supersedes the old one (the old one is deleted; git keeps it).
+- The CSV and `docs/handoffs/` are deleted. The rules still in force were rewritten as ADRs 0002-0025, each naming the D numbers it replaces; how to find an old D number is in `README.md`.
+- The code says *what* the app does; an ADR says *why*.

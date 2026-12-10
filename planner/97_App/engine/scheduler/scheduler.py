@@ -1,4 +1,4 @@
-# Multi-objective cutting scheduler (Beda 02-12 11:35 + 11:54 approval; D065; docs/adr/0012).
+# Multi-objective cutting scheduler (Beda 02-12 11:35 + 11:54 approval; see ADR 0012 in docs/adr/).
 # The planner decides by itself which complete sets are cut on which day, scoring every candidate plan on:
 #   delivery  - cut due date = Plan Tracker FAB need date - 1 day; lateness in working days (L + 0.1 L^2 per assembly
 #               unit, so the most overdue go first)
