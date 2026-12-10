@@ -67,8 +67,10 @@ node scripts/create-owner.mjs <email> <name>
 1. كل merge على `master` بيشغّل `.github/workflows/deploy.yml`. ده بيبني الصورة على GitHub ويرفعها على
    `ghcr.io/muhamedbeda10-sudo/production-control`، وبيحتفظ بآخر 10 صور.
 2. بعدها بيكتب فرع `deploy`. الفرع ده فيه `Dockerfile` سطر واحد: `FROM <الصورة>@<digest>`.
-3. Coolify بيراقب فرع **`deploy`** (مش `master`)، فبيسحب الصورة الجاهزة ويعمل rolling update: القديم بيفضل شغال لحد ما
-   الجديد يبقى healthy.
+3. **الـ Redeploy بالإيد:** Coolify → `atc-app` → **Redeploy** بعد ما الـ workflow يخلص. `atc-app` في Coolify متسجّل كصورة جاهزة
+   (`ghcr.io/muhamedbeda10-sudo/production-control:latest`)، ومحدش بيعمله deploy لوحده (اتأكد 10-12: الـ push على `deploy` ماعملش
+   حاجة، وكل الديبلويات اللي فاتت اتعملت بالإيد أو من الـ API). بيسحب الصورة ويعمل rolling update: القديم بيفضل شغال لحد ما الجديد يبقى healthy.
+   اتأكد من النسخة بـ `https://atc.bedaaps.tech/api/version` (لازم يرجّع الـ commit بتاع `master`).
 4. الكونتينر وهو بيبدأ (`scripts/docker-start.sh`) بيطبّق الـ migrations (`prisma migrate deploy`)، وبيشغّل ساعة
    التطبيق، وبعدين التطبيق.
 5. علشان الصفحات متطلعش من غير تنسيق وقت التبديل:

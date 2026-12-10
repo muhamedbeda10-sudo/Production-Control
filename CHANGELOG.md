@@ -6,7 +6,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 _Nothing yet._
 
-## 2026-12-10 (second deploy of the day: dev into master)
+## 2026-12-10 (`69fbb3c`, the second deploy of the day: dev into master, #373)
 
 ### Deploy notes
 - **Before:** a manual backup of `atc-db` (Coolify → atc-db → Backups → Backup now): migration `20261212090000_drop_unused_tables` drops 28 tables and cannot be undone. The container applies the 8 new migrations when it starts.
