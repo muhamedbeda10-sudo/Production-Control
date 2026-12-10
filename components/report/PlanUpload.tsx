@@ -42,6 +42,8 @@ function Section({ title, count, note, children }: { title: string; count: numbe
 }
 
 type ColumnsFound = Extract<PlanColumnsResult, { ok: true }>;
+/** A blank cell: a dash on screen, "none" to a screen reader. */
+const None = () => <><span aria-hidden>—</span><span className="sr-only">none</span></>;
 /** The columns the AI found in a file whose layout changed (#248): checked by the server, shown before they are used. */
 function ColumnsView({ found }: { found: ColumnsFound }) {
   return (
@@ -50,10 +52,10 @@ function ColumnsView({ found }: { found: ColumnsFound }) {
         The columns the AI found<span className="ms-2 text-xs font-normal text-muted">orders from row {found.answer.firstRow} · {usdText(found.costUsd)} · the app reads every figure itself</span>
       </h3>
       <table className="w-full min-w-[420px] border-collapse text-center text-sm">
-        <thead><tr className="text-xs text-muted"><th className="px-2 py-1">Field</th><th className="px-2 py-1">Column</th><th className="px-2 py-1">Its header in the file</th></tr></thead>
+        <thead><tr className="text-xs text-muted"><th scope="col" className="px-2 py-1">Field</th><th scope="col" className="px-2 py-1">Column</th><th scope="col" className="px-2 py-1">Its header in the file</th></tr></thead>
         <tbody>
           {found.view.map((v) => (
-            <tr key={v.field} className="border-t"><td className="px-2 py-1">{v.field}</td><td className="px-2 py-1 font-mono font-semibold">{v.column ?? "—"}</td><td className="px-2 py-1">{v.header || "—"}</td></tr>
+            <tr key={v.field} className="border-t"><td className="px-2 py-1">{v.field}</td><td className="px-2 py-1 font-mono font-semibold">{v.column ?? <None />}</td><td className="px-2 py-1">{v.header || <None />}</td></tr>
           ))}
         </tbody>
       </table>
@@ -309,7 +311,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
           <ModalActions>
             <button type="button" className="btn btn-ghost" onClick={close} disabled={busy}>{review ? "Cancel" : "Close"}</button>
             {(review || done) && <button type="button" className="btn btn-ghost" onClick={() => toMode(mode)} disabled={busy}>{mode === "file" ? "Another file" : "Another order"}</button>}
-            {editing && aiCols && <button type="button" className="btn btn-primary" onClick={read} disabled={busy}>{busy ? "Checking…" : "Use these columns"}</button>}
+            {editing && aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy}>{busy ? "Checking…" : "Use these columns"}</button>}
             {editing && !aiCols && <button type="button" className="btn btn-primary" onClick={() => read()} disabled={busy || (mode === "file" ? !file : !mo.trim())}>{busy ? "Checking…" : "Review"}</button>}
             {review && changes > 0 && <button type="button" className="btn btn-primary" onClick={confirm} disabled={busy}>{busy ? "Saving…" : `Confirm ${changes} change${changes === 1 ? "" : "s"}`}</button>}
           </ModalActions>
