@@ -2,206 +2,154 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requirePerm } from "@/lib/server/auth";
-import { userMessage } from "@/lib/server/errors";
-import {
-  isCapPool, machineCapRefusal, parseMix, parseSimInput, readCapNumber, splitCodes, stepRefusal, type StepFields,
-} from "@/lib/domain/capacity";
+import { action } from "@/lib/server/action";
+import { UserError } from "@/lib/server/errors";
+import { isCapPool, machineCapRefusal, parseMix, parseSimInput, readCapNumber, splitCodes, stepRefusal, type StepFields } from "@/lib/domain/capacity";
 import { isShopLine } from "@/lib/domain/lines";
-import { canSeeCapacity, getDailyView, runSimulation, todayISO, type DailyView, type SimView } from "@/lib/server/capacity";
+import { canSeeCapacity, getDailyView, runSimulation, todayISO, type SimView } from "@/lib/server/capacity";
+import {
+  deleteStepSchema, readDailySchema, readSimulationSchema, saveItemSchema, saveLabourSchema, saveMachineCapacitySchema, saveScenarioSchema,
+  saveStepSchema, scenarioSchema,
+} from "@/lib/schemas/capacity";
+import type { z } from "zod";
 
 // Capacity's actions (Planning → Capacity, spec #119). Reading — the day's
 // mix and a simulation — needs the Capacity tab; changing the setup and
 // saving a simulation need capacity.manage. Every row written is in Change
 // history (the audit trigger on the capacity tables and Machine).
 
-export interface CapActionResult {
-  ok: boolean;
-  error?: string;
-}
-
 const KEY = "capacity.manage";
 const PATH = "/capacity";
 
-const text = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
-const idOf = (fd: FormData, k = "id") => {
-  const n = Number(fd.get(k));
-  return Number.isInteger(n) && n > 0 ? n : null;
-};
+/** Reading Capacity needs its tab. */
+async function seesCapacity() {
+  if (!(await canSeeCapacity())) throw new UserError("Capacity is not open to this account.", "forbidden");
+}
+
+/** A simulation's inputs as Capacity reads them; refused with its sentence. */
+function simInputOf(raw: unknown) {
+  const input = parseSimInput(raw, todayISO());
+  if (typeof input === "string") throw new UserError(input);
+  return input;
+}
 
 // ---- reads ----
 
-export async function readDaily(mix: unknown, kva: unknown): Promise<{ ok: true; view: DailyView } | { ok: false; error: string }> {
-  if (!(await canSeeCapacity())) return { ok: false, error: "Capacity is not open to this account." };
+export const readDaily = action(readDailySchema, "signedIn", async ({ mix, kva }) => {
+  await seesCapacity();
   const p = parseMix(mix, kva);
-  if (typeof p === "string") return { ok: false, error: p };
-  return { ok: true, view: await getDailyView(p.mix, p.kva) };
-}
+  if (typeof p === "string") throw new UserError(p);
+  return getDailyView(p.mix, p.kva);
+}, "read the day's capacity");
 
-export async function readSimulation(raw: unknown): Promise<{ ok: true; sim: SimView } | { ok: false; error: string }> {
-  if (!(await canSeeCapacity())) return { ok: false, error: "Capacity is not open to this account." };
-  const input = parseSimInput(raw, todayISO());
-  if (typeof input === "string") return { ok: false, error: input };
-  return { ok: true, sim: await runSimulation(input) };
-}
+export const readSimulation = action(readSimulationSchema, "signedIn", async (sim) => {
+  await seesCapacity();
+  return runSimulation(simInputOf(sim));
+}, "run the simulation");
 
 // ---- scenarios ----
 
-export async function saveScenario(name: string, raw: unknown): Promise<CapActionResult> {
-  const guard = await requirePerm(KEY);
-  if (guard.error) return { ok: false, error: guard.error };
-  const n = String(name ?? "").trim().slice(0, 120);
-  if (!n) return { ok: false, error: "Give the simulation a name." };
-  const input = parseSimInput(raw, todayISO());
-  if (typeof input === "string") return { ok: false, error: input };
-  const sim = await runSimulation(input);
-  const { input: used, ...result } = sim;
-  try {
-    await prisma.capScenario.create({ data: { name: n, input: JSON.parse(JSON.stringify(used)), result: JSON.parse(JSON.stringify(result)), createdBy: guard.user?.name ?? null } });
-  } catch (e) {
-    return { ok: false, error: userMessage(e, "save the simulation") };
-  }
+export const saveScenario = action(saveScenarioSchema, { perm: KEY }, async ({ name, sim }, { user }) => {
+  const { input: used, ...result } = await runSimulation(simInputOf(sim));
+  await prisma.capScenario.create({ data: { name, input: JSON.parse(JSON.stringify(used)), result: JSON.parse(JSON.stringify(result)), createdBy: user.name ?? null } });
   revalidatePath(PATH);
-  return { ok: true };
-}
+}, "save the simulation");
 
 /** A saved simulation as it was saved: its inputs and its result, to set beside a new run. */
-export async function readScenario(id: number): Promise<{ ok: true; sim: SimView } | { ok: false; error: string }> {
-  if (!(await canSeeCapacity())) return { ok: false, error: "Capacity is not open to this account." };
-  if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Invalid simulation." };
+export const readScenario = action(scenarioSchema, "signedIn", async ({ id }): Promise<SimView> => {
+  await seesCapacity();
   const s = await prisma.capScenario.findUnique({ where: { id } });
-  if (!s) return { ok: false, error: "That simulation is gone." };
-  return { ok: true, sim: { ...(s.result as unknown as Omit<SimView, "input">), input: s.input as unknown as SimView["input"] } };
-}
+  if (!s) throw new UserError("That simulation is gone.", "stale");
+  return { ...(s.result as unknown as Omit<SimView, "input">), input: s.input as unknown as SimView["input"] };
+}, "open the simulation");
 
-export async function deleteScenario(id: number): Promise<CapActionResult> {
-  const guard = await requirePerm(KEY);
-  if (guard.error) return { ok: false, error: guard.error };
-  if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Invalid simulation." };
+export const deleteScenario = action(scenarioSchema, { perm: KEY }, async ({ id }) => {
   await prisma.capScenario.deleteMany({ where: { id } });
   revalidatePath(PATH);
-  return { ok: true };
-}
+}, "delete the simulation");
 
 // ---- setup ----
 
-export async function saveMachineCapacity(fd: FormData): Promise<CapActionResult> {
-  const guard = await requirePerm(KEY);
-  if (guard.error) return { ok: false, error: guard.error };
-  const id = idOf(fd);
-  if (!id) return { ok: false, error: "Invalid machine." };
+export const saveMachineCapacity = action(saveMachineCapacitySchema, { perm: KEY }, async (fd) => {
   const f = {
-    units: Number(text(fd, "units")),
-    shiftsPerDay: Number(text(fd, "shiftsPerDay")),
-    shiftHours: readCapNumber(text(fd, "shiftHours"), 0, 24) ?? NaN,
-    otHours: readCapNumber(text(fd, "otHours"), 0, 24) ?? 0,
-    availPct: readCapNumber(text(fd, "availPct"), 0, 100) ?? NaN,
+    units: Number(fd.units),
+    shiftsPerDay: Number(fd.shiftsPerDay),
+    shiftHours: readCapNumber(fd.shiftHours, 0, 24) ?? NaN,
+    otHours: readCapNumber(fd.otHours, 0, 24) ?? 0,
+    availPct: readCapNumber(fd.availPct, 0, 100) ?? NaN,
   };
   const why = machineCapRefusal(f);
-  if (why) return { ok: false, error: why };
-  try {
-    await prisma.machine.update({ where: { id }, data: f });
-  } catch (e) {
-    return { ok: false, error: userMessage(e, "save the machine") };
-  }
+  if (why) throw new UserError(why);
+  await prisma.machine.update({ where: { id: fd.id }, data: f });
   revalidatePath(PATH);
-  return { ok: true };
-}
+}, "save the machine");
 
-export async function saveLabour(fd: FormData): Promise<CapActionResult> {
-  const guard = await requirePerm(KEY);
-  if (guard.error) return { ok: false, error: guard.error };
-  const pool = text(fd, "pool");
-  if (!isCapPool(pool)) return { ok: false, error: "Invalid labour pool." };
-  const mh = readCapNumber(text(fd, "mhPerDay"), 0, 5000);
-  if (Number.isNaN(mh)) return { ok: false, error: "Man-hours a day: a number from 0 to 5000, or blank to measure them." };
-  const note = text(fd, "note").slice(0, 300) || null;
-  try {
-    await prisma.capLabour.upsert({ where: { pool }, create: { pool, mhPerDay: mh, note }, update: { mhPerDay: mh, note } });
-  } catch (e) {
-    return { ok: false, error: userMessage(e, "save the labour pool") };
-  }
+export const saveLabour = action(saveLabourSchema, { perm: KEY }, async ({ pool, mhPerDay, note: typed }) => {
+  if (!isCapPool(pool)) throw new UserError("Invalid labour pool.");
+  const mh = readCapNumber(mhPerDay, 0, 5000);
+  if (Number.isNaN(mh)) throw new UserError("Man-hours a day: a number from 0 to 5000, or blank to measure them.");
+  const note = typed.slice(0, 300) || null;
+  await prisma.capLabour.upsert({ where: { pool }, create: { pool, mhPerDay: mh, note }, update: { mhPerDay: mh, note } });
   revalidatePath(PATH);
-  return { ok: true };
-}
+}, "save the labour pool");
 
 /** An item's name, target and use; with no id, a new item of a line under its own code. */
-export async function saveItem(fd: FormData): Promise<CapActionResult> {
-  const guard = await requirePerm(KEY);
-  if (guard.error) return { ok: false, error: guard.error };
-  const id = idOf(fd);
-  const target = readCapNumber(text(fd, "targetPerDay"), 0, 100000);
-  if (target === null || Number.isNaN(target)) return { ok: false, error: "Target a day: a number from 0." };
-  const name = text(fd, "name").slice(0, 120);
-  if (!name) return { ok: false, error: "Enter the item's name." };
+export const saveItem = action(saveItemSchema, { perm: KEY }, async (fd) => {
+  const target = readCapNumber(fd.targetPerDay, 0, 100000);
+  if (target === null || Number.isNaN(target)) throw new UserError("Target a day: a number from 0.");
+  const name = fd.name.slice(0, 120);
+  if (!name) throw new UserError("Enter the item's name.");
   // a ticked "In use" sends "true" before its hidden "false"; a form without it keeps the item in use
-  const data = { targetPerDay: target, name, active: text(fd, "active") !== "false" };
-  try {
-    if (id) await prisma.capItem.update({ where: { id }, data });
-    else {
-      const line = text(fd, "line");
-      const code = text(fd, "code").toUpperCase().slice(0, 20);
-      if (!isShopLine(line)) return { ok: false, error: "Choose the item's line." };
-      if (!/^[A-Z0-9][A-Z0-9-]*$/.test(code)) return { ok: false, error: "The code: letters, digits and dashes." };
-      const last = await prisma.capItem.aggregate({ where: { line }, _max: { sortOrder: true } });
-      await prisma.capItem.create({ data: { ...data, line, code, sortOrder: (last._max.sortOrder ?? 0) + 1 } });
-    }
-  } catch (e) {
-    return { ok: false, error: userMessage(e, "save the item") };
+  const data = { targetPerDay: target, name, active: fd.active !== "false" };
+  if (fd.id) {
+    await prisma.capItem.update({ where: { id: fd.id }, data });
+  } else {
+    const { line } = fd;
+    const code = fd.code.toUpperCase().slice(0, 20);
+    if (!isShopLine(line)) throw new UserError("Choose the item's line.");
+    if (!/^[A-Z0-9][A-Z0-9-]*$/.test(code)) throw new UserError("The code: letters, digits and dashes.");
+    const last = await prisma.capItem.aggregate({ where: { line }, _max: { sortOrder: true } });
+    await prisma.capItem.create({ data: { ...data, line, code, sortOrder: (last._max.sortOrder ?? 0) + 1 } });
   }
   revalidatePath(PATH);
-  return { ok: true };
-}
+}, "save the item");
 
 /** A step's fields off its form — NaN where a number is not one. */
-function stepFields(fd: FormData): StepFields {
-  const num = (k: string) => readCapNumber(text(fd, k), 0, 100000);
-  const wc = idOf(fd, "workCenterId");
+function stepFields(fd: z.output<typeof saveStepSchema>): StepFields {
+  const num = (v: string) => readCapNumber(v, 0, 100000);
+  const wc = fd.workCenterId;
   return {
-    seq: Number(text(fd, "seq")),
+    seq: Number(fd.seq),
     workCenterId: wc,
-    machineCodes: wc ? splitCodes(text(fd, "machineCodes")).join(",") : "",
-    labourPool: text(fd, "labourPool"),
-    kvaFrom: num("kvaFrom"),
-    fgCode: text(fd, "fgCode") || null,
-    setupMin: num("setupMin") ?? 0,
-    loadMin: num("loadMin"),
-    runMin: num("runMin"),
-    finishMin: num("finishMin"),
-    ratePerDay: num("ratePerDay"),
-    operators: Number(text(fd, "operators") || 0),
-    helpers: Number(text(fd, "helpers") || 0),
-    manMin: num("manMin"),
-    confidence: text(fd, "confidence"),
-    source: text(fd, "source").slice(0, 300),
+    machineCodes: wc ? splitCodes(fd.machineCodes).join(",") : "",
+    labourPool: fd.labourPool,
+    kvaFrom: num(fd.kvaFrom),
+    fgCode: fd.fgCode || null,
+    setupMin: num(fd.setupMin) ?? 0,
+    loadMin: num(fd.loadMin),
+    runMin: num(fd.runMin),
+    finishMin: num(fd.finishMin),
+    ratePerDay: num(fd.ratePerDay),
+    operators: Number(fd.operators || 0),
+    helpers: Number(fd.helpers || 0),
+    manMin: num(fd.manMin),
+    confidence: fd.confidence,
+    source: fd.source.slice(0, 300),
   };
 }
 
-export async function saveStep(fd: FormData): Promise<CapActionResult> {
-  const guard = await requirePerm(KEY);
-  if (guard.error) return { ok: false, error: guard.error };
-  const id = idOf(fd);
-  const itemId = idOf(fd, "itemId");
+export const saveStep = action(saveStepSchema, { perm: KEY }, async (fd) => {
   const f = stepFields(fd);
   const why = stepRefusal(f);
-  if (why) return { ok: false, error: why };
-  const data = { ...f, note: text(fd, "note").slice(0, 500) || null, active: text(fd, "active") !== "false" };
-  try {
-    if (id) await prisma.capStep.update({ where: { id }, data });
-    else if (itemId) await prisma.capStep.create({ data: { ...data, itemId } });
-    else return { ok: false, error: "Invalid item." };
-  } catch (e) {
-    return { ok: false, error: userMessage(e, "save the step") };
-  }
+  if (why) throw new UserError(why);
+  const data = { ...f, note: fd.note.slice(0, 500) || null, active: fd.active !== "false" };
+  if (fd.id) await prisma.capStep.update({ where: { id: fd.id }, data });
+  else if (fd.itemId) await prisma.capStep.create({ data: { ...data, itemId: fd.itemId } });
+  else throw new UserError("Invalid item.");
   revalidatePath(PATH);
-  return { ok: true };
-}
+}, "save the step");
 
-export async function deleteStep(id: number): Promise<CapActionResult> {
-  const guard = await requirePerm(KEY);
-  if (guard.error) return { ok: false, error: guard.error };
-  if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Invalid step." };
+export const deleteStep = action(deleteStepSchema, { perm: KEY }, async ({ id }) => {
   await prisma.capStep.deleteMany({ where: { id } });
   revalidatePath(PATH);
-  return { ok: true };
-}
+}, "delete the step");

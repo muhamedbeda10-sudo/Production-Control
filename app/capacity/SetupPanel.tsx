@@ -7,7 +7,8 @@ import { Button, Field, IconButton, Input, Note, SectionCard, Select, Checkbox }
 import { TableFrame, useConfirm } from "@/components/DataTable";
 import { SHOP_LINES } from "@/lib/domain/lines";
 import { CAP_POOLS, CONFIDENCES, MEASURED_DAYS, poolLabel, type CapItemIn, type CapStepIn } from "@/lib/domain/capacity";
-import { deleteStep, saveItem, saveLabour, saveMachineCapacity, saveStep, type CapActionResult } from "./actions";
+import { deleteStep, saveItem, saveLabour, saveMachineCapacity, saveStep } from "./actions";
+import type { Result } from "@/lib/domain/result";
 import type { CapacityData } from "./CapacityScreen";
 import { BASIS_LABEL, fmt, lineName, useCapWrite, type Msg } from "./parts";
 import { Badge, type BadgeTone } from "@/components/Badge";
@@ -26,11 +27,11 @@ export function SetupPanel({ data, canManage }: { data: CapacityData; canManage:
   const [confirm, confirmDialog] = useConfirm();
   const removeStep = async (item: CapItemIn, s: CapStepIn) => {
     if (await confirm({ title: "Delete this step?", body: `${item.line} ${item.code} step ${s.seq} goes out of the route for good (Change history keeps it).`, confirmLabel: "Delete", danger: true }))
-      run(() => deleteStep(s.id), "Deleted.");
+      run(() => deleteStep({ id: s.id }), "Deleted.");
   };
   const [editing, setEditing] = useState<{ item: CapItemIn; step: CapStepIn | null } | null>(null);
   const gaps = data.daily.gaps;
-  const submit = (fn: (fd: FormData) => Promise<CapActionResult>) => (e: React.FormEvent<HTMLFormElement>) => {
+  const submit = (fn: (fd: FormData) => Promise<Result<void>>) => (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     run(() => fn(fd));

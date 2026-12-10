@@ -104,11 +104,11 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
         if (res.ok) {
           const m = machines.find((x) => String(x.id) === form.machineId);
           const label = editing?.machineCode ?? (custom ? form.customName : m?.code) ?? "the equipment";
-          setMsg({ ok: true, text: res.isOpen ? `${editing ? "Updated" : "Recorded"} — ${label}: open stop. Add its end when repaired.` : `${editing?.isOpen ? "Resolved" : editing ? "Updated" : "Recorded"} — ${label} stopped for ${stopDurationLabel(res.hours ?? 0)}.` });
+          setMsg({ ok: true, text: res.data.isOpen ? `${editing ? "Updated" : "Recorded"} — ${label}: open stop. Add its end when repaired.` : `${editing?.isOpen ? "Resolved" : editing ? "Updated" : "Recorded"} — ${label} stopped for ${stopDurationLabel(res.data.hours)}.` });
           setEditing(null); setClosing(false);
           setForm(blankForm());
           router.refresh();
-        } else setMsg({ ok: false, text: res.error ?? "Could not record the stop." });
+        } else setMsg({ ok: false, text: res.error });
       } catch { setMsg({ ok: false, text: SAVE_UNCONFIRMED }); }
     });
   };
@@ -119,7 +119,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
     fd.set("id", String(id));
     start(async () => {
       const res = await deleteDowntime(fd);
-      setMsg(res.ok ? { ok: true, text: "Stop deleted." } : { ok: false, text: res.error ?? "Could not delete." });
+      setMsg(res.ok ? { ok: true, text: "Stop deleted." } : { ok: false, text: res.error });
       if (res.ok) { if (editing?.id === id) { setEditing(null); setClosing(false); setForm(blankForm()); } router.refresh(); }
     });
   };

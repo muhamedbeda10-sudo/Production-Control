@@ -1,15 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The assistant's material: set_mo_material puts figures per unit on the MOs
-// named (the codes named or cleared only), its undo puts back what it changed,
-// remove_mo_material takes back only old typed entries — and the person's own
-// keys — against stubbed actions.
+// The assistant's material reads: get_mo_material's check of each order against
+// its BOM, and find_material_codes — against a stubbed material list.
 
 const h = vi.hoisted(() => ({
   perms: new Set<string>(),
   view: null as unknown,
-  set: vi.fn(),
-  remove: vi.fn(),
   restore: vi.fn(),
   entries: vi.fn(),
   known: vi.fn(),
@@ -19,7 +15,6 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: { moMaterialEntry: { findMany: h.entries } } }));
 vi.mock("@/lib/server/auth", () => ({ hasPerm: (_u: unknown, k: string) => h.perms.has(k) }));
 vi.mock("@/lib/server/moMaterial", () => ({ getMoMaterial: async () => h.view, restoreMoMaterial: h.restore, knownMaterialList: h.known }));
-vi.mock("@/app/tracker/materialActions", () => ({ setMoMaterialAction: h.set, removeMoMaterialEntryAction: h.remove }));
 
 import type { User } from "@prisma/client";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
@@ -43,11 +38,6 @@ beforeEach(() => {
       orders: [order("MO-1", { "C-SHR-003": 0.3, "C-SHR-005": 0.2 }), order("MO-2", { "C-SHR-003": 0.4 }), order("MO-3")],
     }],
   };
-  // what the save changed, as it read it under the lock — the undo puts back exactly that
-  h.set.mockResolvedValue({ ok: true, mos: ["MO-1", "MO-2"], changed: 3, before: [
-    { mo: "MO-1", code: "C-SHR-003", perUnit: 0.3, name: "HR 3", bomPerUnit: 0.35 }, { mo: "MO-1", code: "C-SHR-005", perUnit: 0.2, name: "HR 5", bomPerUnit: 0.15 },
-    { mo: "MO-2", code: "C-SHR-003", perUnit: 0.4, name: "HR 3", bomPerUnit: 0.35 },
-  ] });
 });
 
 describe("get_mo_material's check", () => {

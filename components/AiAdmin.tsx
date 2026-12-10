@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { Activity, Bot, Cpu, Gauge, History, KeyRound, MessageSquare, PlugZap, Save, Settings2, Users } from "lucide-react";
 import { AI_CALLS_RANGE, AI_CHAT_KEEP_MAX_DAYS, AI_EFFORTS, AI_EFFORT_LABEL, AI_MODELS, aiModel, usdText, type AiEffort, type AiModelDef } from "@/lib/domain/ai";
 import { durationText, formatDateTime, formatFigure } from "@/lib/domain/format";
-import { setAiChatKeep, setAiEnabled, setAiLimits, setAiModel, setAiUserAccess, testAi, type AiActionResult } from "@/app/admin/ai/actions";
+import { setAiChatKeep, setAiEnabled, setAiLimits, setAiModel, setAiUserAccess, testAi } from "@/app/admin/ai/actions";
+import type { Result } from "@/lib/domain/result";
 import { EmptyState, Note, SectionCard, SettingRow, Switch, Tabs, Kpi, KpiStrip } from "@/components/primitives";
 import { toneAt } from "@/lib/domain/tones";
 import { Meter } from "@/components/Meter";
@@ -66,12 +67,13 @@ function useRun() {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Msg>(null);
-  const run = (fn: () => Promise<AiActionResult>, okText?: string, after?: () => void) => {
+  /** Runs an action that answers the sentence to show (empty: `okText`, if any). */
+  const run = (fn: () => Promise<Result<string>>, okText?: string, after?: () => void) => {
     setMsg(null);
     start(async () => {
       try {
         const r = await fn();
-        setMsg(r.ok ? (r.message || okText ? { ok: true, text: r.message ?? okText! } : null) : { ok: false, text: r.error ?? "Failed." });
+        setMsg(r.ok ? (r.data || okText ? { ok: true, text: r.data || okText! } : null) : { ok: false, text: r.error });
         if (r.ok) {
           after?.();
           router.refresh();

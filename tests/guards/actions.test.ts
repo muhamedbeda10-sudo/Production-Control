@@ -33,6 +33,7 @@ describe("server actions are built by action() (docs/errors.md)", () => {
     expect(FILES).toContain("app/prefs/actions.ts");
     expect(FILES.length).toBeGreaterThan(20);
     expect(handWritten("app/prefs/actions.ts")).toBe(0);
-    expect(handWritten("app/admin/users/actions.ts")).toBeGreaterThan(0);
+    // a module of hand-written exports is counted (lib/domain/result.ts: fieldError, NOT_SIGNED_IN, RESULT_STATUS)
+    expect(handWritten("lib/domain/result.ts")).toBe(3);
   });
 });

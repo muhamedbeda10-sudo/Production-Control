@@ -22,6 +22,7 @@ import { factoryDayISO } from "@/lib/domain/dates";
 import { TableExport } from "@/components/TableExport";
 import { DateInput, Field, Select } from "@/components/primitives";
 import { Msg, useAction } from "@/components/CloseoutAction";
+import type { Result } from "@/lib/domain/result";
 import { NotesCell } from "@/components/CloseoutNotes";
 import { MARK_WORDS, MoMaterialEditor } from "@/components/MoMaterialPopup";
 import { RowMaterialQty } from "@/components/RowMaterialQty";
@@ -168,7 +169,7 @@ function bomTitle(e: CloseoutEntryView): string {
 function InlineValue({ ids, name, value, placeholder, action, warn, hint, list }: {
   /** The rows the value is written to — one, or every row of a merged line. */
   ids: number[]; name: "closeoutMo"; value: string; placeholder: string; warn: boolean; hint: string; list?: string;
-  action: (fd: FormData) => Promise<{ ok: boolean; error?: string }>;
+  action: (fd: FormData) => Promise<Result<unknown>>;
 }) {
   const a = useAction();
   function submit(v: string) {

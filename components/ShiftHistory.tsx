@@ -90,10 +90,10 @@ export function ShiftHistory({ history, dayISO, filter, today, editableDepts, on
         const fd = new FormData(); fd.set("depts", depts.join(","));
         if (multiple) fd.set("dates", JSON.stringify(dates)); else fd.set("date", dates[0]);
         const result = await (multiple ? deleteRecordedShiftDays(fd) : deleteRecordedShiftDay(fd));
-        if (!result.ok) { setMsg({ ok: false, text: result.error ?? "Could not delete the selected days." }); return; }
+        if (!result.ok) { setMsg({ ok: false, text: result.error }); return; }
         setDeleted((old) => ({ source: history, keys: new Set([...(old.source === history ? old.keys : []), ...dates.map((date) => `${filter}|${date}`)]) }));
         setSelection((old) => new Set([...old].filter((date) => !dates.includes(date))));
-        setMsg({ ok: true, text: `Deleted ${multiple ? `${dates.length} days` : formatDate(dates[0])} — ${result.attendance ?? 0} attendance records, ${result.stops ?? 0} machine stops and ${result.totals ?? 0} daily totals.` });
+        setMsg({ ok: true, text: `Deleted ${multiple ? `${dates.length} days` : formatDate(dates[0])} — ${result.data.attendance} attendance records, ${result.data.stops} machine stops and ${result.data.totals} daily totals.` });
         for (const date of dates) onDeleted(date);
         router.refresh();
       } catch { setMsg({ ok: false, text: "Could not confirm deletion. Refresh the page and check the selected days before trying again." }); }

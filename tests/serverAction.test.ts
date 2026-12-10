@@ -16,7 +16,7 @@ vi.mock("@/lib/server/auth", () => ({
   requirePerm: async (k: string) => ((h.me?.perms ?? []).includes(k) ? { user: h.me } : { error: "You do not have permission for this action — ask the admin." }),
 }));
 
-import { action, formObject, INVALID_INPUT, routeResult } from "@/lib/server/action";
+import { action, formObject, INVALID_INPUT, refuse, routeResult } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import { forbiddenText } from "@/lib/server/access";
 import { NOT_SIGNED_IN } from "@/lib/domain/result";
@@ -64,7 +64,8 @@ describe("ADR 0035: one server action shape", () => {
     expect(await mark({ line: "LV" })).toEqual({ ok: false, code: "forbidden", error: forbiddenText("prep.mark") });
     expect(await action(named, "admin", async () => 1, "x")({ name: "A", n: 1 })).toMatchObject({ ok: false, code: "forbidden" });
     expect(await action(named, { perm: "tracker.prep" }, async () => 1, "x")({ name: "A", n: 1 })).toEqual({ ok: true, data: 1 });
-    expect(await action(named, "owner", async () => 1, "x")({ name: "A", n: 1 })).toMatchObject({ ok: false, code: "forbidden" });
+    // the owner's gate says what only the owner may do (Admin → Feature flags: "Only the owner may save the flag.")
+    expect(await action(named, "owner", async () => 1, "save the flag")({ name: "A", n: 1 })).toEqual({ ok: false, code: "forbidden", error: "Only the owner may save the flag." });
   });
 
   it("tells whom lacks the right so, whatever they sent (the gate before the schema, unless it needs the input's line)", async () => {
@@ -85,6 +86,16 @@ describe("ADR 0035: one server action shape", () => {
     expect(await throwing(new TypeError("x is undefined"))).toEqual({ ok: false, code: "error", error: "Could not save the thing — the server did not finish it. Check the records, then try again." });
   });
 
+  it("a refusal that carries its detail: refuse() answers { ok: false, error, code, detail }, typed by what fn returns", async () => {
+    const check = action(named, "signedIn", async ({ n }) => (n > 1 ? refuse("The file cannot go in as it is:", { issues: ["row 3: no MO"] }) : { added: n }), "check");
+    const bad = await check({ name: "A", n: 2 });
+    expect(bad).toEqual({ ok: false, code: "invalid", error: "The file cannot go in as it is:", detail: { issues: ["row 3: no MO"] } });
+    if (!bad.ok && "detail" in bad) expect(bad.detail.issues).toHaveLength(1);
+    expect(await check({ name: "A", n: 1 })).toEqual({ ok: true, data: { added: 1 } });
+    const flagged = action(named, "signedIn", async () => refuse("2 rows are already recorded.", { log: [true] }, "conflict"), "record")({ name: "A", n: 1 });
+    expect(await flagged).toMatchObject({ ok: false, code: "conflict", detail: { log: [true] } });
+  });
+
   it("lets Next's redirect through", async () => {
     const go = action(named, "public", async (): Promise<never> => redirect("/"), "sign in");
     await expect(go({ name: "A", n: 1 })).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_REDIRECT/) });
@@ -98,5 +109,6 @@ describe("ADR 0035: one server action shape", () => {
       expect([r.status, await r.json()]).toEqual([status, { error: "No.", code }]);
     }
     expect(await routeResult({ ok: false, error: "No.", code: "invalid", fields: { a: "Bad." } }).json()).toEqual({ error: "No.", code: "invalid", fields: { a: "Bad." } });
+    expect(await routeResult<number, string[]>({ ok: false, error: "No.", code: "invalid", detail: ["row 3"] }).json()).toEqual({ error: "No.", code: "invalid", detail: ["row 3"] });
   });
 });

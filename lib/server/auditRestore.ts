@@ -19,7 +19,8 @@ import { AUDIT_TABLE_LABEL, RESTORE_TABLES, restoreData, restoreRefusal, type Re
 type Tx = Prisma.TransactionClient;
 type Logged = Record<string, unknown>;
 
-export type RestoreOutcome = { ok: true; what: string } | { ok: false; error: string };
+/** Put back, or refused: not an admin or without the line's Closing key (`forbidden`), else the row cannot come back. */
+export type RestoreOutcome = { ok: true; what: string } | { ok: false; error: string; forbidden?: true };
 
 const GONE = "That row is already back.";
 
@@ -94,7 +95,7 @@ const REVALIDATE: Record<string, readonly string[]> = {
 /** Put the row a line of the log deleted back. `auditId`: the line's id. */
 export async function restoreDeleted(auditId: number): Promise<RestoreOutcome> {
   const guard = await requireAdmin();
-  if (guard.error) return { ok: false, error: guard.error };
+  if (guard.error) return { ok: false, error: guard.error, forbidden: true };
   if (!Number.isInteger(auditId) || auditId <= 0) return { ok: false, error: "Invalid history line." };
   const line = await prisma.auditLog.findUnique({ where: { id: auditId } });
   const before = record(line?.before);
@@ -104,7 +105,7 @@ export async function restoreDeleted(auditId: number): Promise<RestoreOutcome> {
   const id = int(before.id);
   if (id === null) return { ok: false, error: "This row cannot be put back from the history." };
   const noKey = await closeoutRefusal(line.table, before);
-  if (noKey) return { ok: false, error: noKey };
+  if (noKey) return { ok: false, error: noKey, forbidden: true };
 
   try {
     await runAsRestore(() =>

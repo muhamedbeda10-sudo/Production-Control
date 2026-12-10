@@ -152,9 +152,9 @@ export function PlanImport({ ai = true }: { ai?: boolean }) {
     start(async () => {
       const r = await planFileSheets(fd);
       if (!r.ok) { setError(r.error); return; }
-      setSheets(r.sheets);
-      setSheet(r.sheets[0] ?? "");
-      if (r.prior.length > 0) setDup(r.prior);
+      setSheets(r.data.sheets);
+      setSheet(r.data.sheets[0] ?? "");
+      if (r.data.prior.length > 0) setDup(r.data.prior);
     });
   }
 
@@ -193,11 +193,9 @@ export function PlanImport({ ai = true }: { ai?: boolean }) {
     setError("");
     start(async () => {
       const r = await runPlanImportAction(fd);
-      if (r.kind === "error") { setError(r.error); return; }
+      if (!r.ok) { setError(r.error); return; }
       if (given !== params) setParams(given);
-      if (real) {
-        if (r.result.ok) { setDone(r); router.refresh(); } else setError(r.result.error ?? "The import failed.");
-      } else setPreview(r);
+      if (real) { setDone(r.data); router.refresh(); } else setPreview(r.data);
     });
   }
 

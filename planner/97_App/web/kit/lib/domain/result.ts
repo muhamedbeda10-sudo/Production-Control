@@ -9,7 +9,12 @@ export type ResultCode = "auth" | "forbidden" | "invalid" | "stale" | "conflict"
 /** A refusal: one sentence for the person, its code, and the fields it names (a field's own sentence, by its name). */
 export type Failed = { ok: false; error: string; code?: ResultCode; fields?: Record<string, string> };
 
-export type Result<T> = { ok: true; data: T } | Failed;
+/** A refusal that carries what the screen shows beside its sentence (ADR 0035): a plan file's issues, Read papers'
+ *  flags on the rows. Built by `refuse()` (lib/server/action.ts); read with `"detail" in r`. */
+export type Refused<D> = Failed & { detail: D };
+
+/** An action's answer. `D`: the detail its refusals may carry (none by default). */
+export type Result<T, D = never> = { ok: true; data: T } | Failed | ([D] extends [never] ? never : Refused<D>);
 
 /** The one wording of "not signed in", wherever it is said (a server action, a route, a guard). */
 export const NOT_SIGNED_IN = "You are not logged in: refresh the page.";
@@ -18,4 +23,4 @@ export const NOT_SIGNED_IN = "You are not logged in: refresh the page.";
 export const RESULT_STATUS: Record<ResultCode, number> = { auth: 401, forbidden: 403, invalid: 400, stale: 409, conflict: 409, error: 500 };
 
 /** The sentence a refusal gives one field (by its name), for the field's `aria-invalid` and its note. */
-export const fieldError = (r: Result<unknown> | { ok: true } | null | undefined, name: string): string | undefined => (r && !r.ok ? r.fields?.[name] : undefined);
+export const fieldError = (r: Result<unknown, unknown> | { ok: true } | null | undefined, name: string): string | undefined => (r && !r.ok ? r.fields?.[name] : undefined);

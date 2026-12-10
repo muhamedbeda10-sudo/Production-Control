@@ -1,14 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getCurrentUser } from "@/lib/server/auth";
-import { action } from "@/lib/server/action";
+import type { z } from "zod";
+import type { User } from "@prisma/client";
+import { action, refuse } from "@/lib/server/action";
 import { intakeStageWarnings, papersOfDay, recordPapers, reviewPaperFlags, trackingInputs } from "@/lib/server/tracking";
 import { paperUrl } from "@/lib/server/uploads";
-import { userMessage } from "@/lib/server/errors";
+import { UserError, userMessage } from "@/lib/server/errors";
 import { sealedFileRef } from "@/lib/server/importFiles";
-import { attCells, attDraftOf, attIssues, factoryNow, intakeVocab, logCells, logDraftOf, logIssues, type AttDraft, type LogDraft, type PaperFlags } from "@/lib/tracking/intake";
-import { mayRecordPapers, NO_RECORDING, recordLines } from "@/lib/server/paperRights";
+import { attCells, attDraftOf, attIssues, factoryNow, intakeVocab, logCells, logDraftOf, logIssues } from "@/lib/tracking/intake";
+import { recordLines } from "@/lib/server/paperRights";
 import { moLines, paperRowLine } from "@/lib/tracking/paperLine";
 import { INTAKE_MAX_ROWS as MAX_ROWS, papersOfDaySchema, reviewRowsSchema, stageChecksSchema } from "@/lib/schemas/intake";
 
@@ -17,12 +18,10 @@ import { INTAKE_MAX_ROWS as MAX_ROWS, papersOfDaySchema, reviewRowsSchema, stage
 // recomputed from them. Every row is typed and checked again here (audit AI-5); the duplicate check runs again inside
 // the recording's transaction, under the tracking lock (LOG-8): a flagged row is recorded only when the person ticked
 // "record anyway" on that row (LOG-1), and a department's attendance already recorded is replaced, never added to (LOG-3).
+// A Confirm refused for its flagged rows answers the flags beside the sentence (`detail`, ADR 0035), so the review
+// marks those rows.
 
 const MAX_FILES = 20;
-
-export type IntakeResult =
-  | { ok: true; log: number; att: number; recording: number | null; replaced: number }
-  | { ok: false; error: string; flags?: PaperFlags };
 
 /** The strip at the top of Read papers (Beda 09-12 15:26, D208): every paper the day expects, recorded or not. */
 export const expectedPapersOf = action(papersOfDaySchema, { can: "papers.record" }, async ({ day }) => papersOfDay(day), "read the day's papers");
@@ -31,7 +30,6 @@ export const expectedPapersOf = action(papersOfDaySchema, { can: "papers.record"
 export const stageChecks = action(stageChecksSchema, { can: "papers.record" }, async ({ log }) => intakeStageWarnings(log.map(logDraftOf)), "check the stages");
 
 type Files = { sha256: string; name: string; size: number }[];
-type SentFiles = { sha256: string; seal?: string; name: string; size: number }[];
 /** The papers named by the review: a file is named by its hash only when the read route hashed it for this person (its
  *  seal, audit SEC-10); else the rows are recorded as typed, with no paper named. */
 const filesOf = (x: unknown, userId: number): Files => (Array.isArray(x) ? x.slice(0, MAX_FILES) : []).map((f) => {
@@ -58,44 +56,50 @@ export const duplicateChecks = action(reviewRowsSchema, { can: "papers.record" }
   });
 }, "check the rows");
 
-export async function recordIntake(input: { log: LogDraft[]; att: AttDraft[]; files: SentFiles }): Promise<IntakeResult> {
-  try {
-    const user = await getCurrentUser();
-    if (!user) return { ok: false, error: "You are not logged in: refresh the page." };
-    if (!mayRecordPapers(user)) return { ok: false, error: NO_RECORDING };
-    const files = filesOf(input?.files, user.id), { log, att } = rowsOf(input ?? {}, files);
-    if (log.length + att.length === 0) return { ok: false, error: "Nothing to record." };
-    if (log.length + att.length > MAX_ROWS) return { ok: false, error: `At most ${MAX_ROWS} rows at once.` };
-    const inp = await trackingInputs();
-    if (!inp) return { ok: false, error: "The report has no inputs yet." };
-    // a production row only on a line whose Plan Tracker the person sees (its MO's plan, else its FG, names the line)
-    const mos = log.length ? moLines(inp) : new Map(), mine = recordLines(user);
-    const off = log.flatMap((r, i) => { const l = paperRowLine(r, mos); return l && !mine.has(l) ? [i + 1] : []; });
-    if (off.length) return { ok: false, error: `Production rows ${off.slice(0, 10).join(", ")}${off.length > 10 ? "…" : ""}: on a line whose Plan Tracker is not opened for your account. Remove them, or ask the owner.` };
+/** A Confirm that failed on the server: the review stays on screen with its rows, and Confirm again records them once
+ *  (every check runs again). A refusal (UserError) is said as it is. */
+const rowsKept = (e: unknown): never => {
+  if (e instanceof UserError) throw e;
+  throw new UserError(`${userMessage(e, "record the papers")} Your rows are still here: press Confirm again.`, "error");
+};
 
-    const vocab = intakeVocab(inp), now = factoryNow(new Date());
-    const bad = [
-      ...log.flatMap((r, i) => logIssues(r, vocab, now).block.map((b) => `production row ${i + 1}: ${b}`)),
-      ...att.flatMap((r, i) => attIssues(r, vocab, now).block.map((b) => `attendance row ${i + 1}: ${b}`)),
-    ];
-    if (bad.length) return { ok: false, error: `Fix these first: ${bad.slice(0, 5).join("; ")}${bad.length > 5 ? ` (+${bad.length - 5} more)` : ""}.` };
+export const recordIntake = action(reviewRowsSchema, { can: "papers.record" }, (input, { user }) => recordReview(input, user).catch(rowsKept), "record the papers");
 
-    // the papers the rows came from, linked to the recording where they were kept (H4)
-    const used = new Set([...log, ...att].map((r) => r.file));
+async function recordReview(input: z.output<typeof reviewRowsSchema>, user: User) {
+  const files = filesOf(input.files, user.id), { log, att } = rowsOf(input, files);
+  if (log.length + att.length === 0) throw new UserError("Nothing to record.");
+  const inp = await trackingInputs();
+  if (!inp) throw new UserError("The report has no inputs yet.", "error");
+  // a production row only on a line whose Plan Tracker the person sees (its MO's plan, else its FG, names the line)
+  const mos = log.length ? moLines(inp) : new Map(), mine = recordLines(user);
+  const off = log.flatMap((r, i) => { const l = paperRowLine(r, mos); return l && !mine.has(l) ? [i + 1] : []; });
+  if (off.length) throw new UserError(`Production rows ${off.slice(0, 10).join(", ")}${off.length > 10 ? "…" : ""}: on a line whose Plan Tracker is not opened for your account. Remove them, or ask the owner.`, "forbidden");
+
+  const vocab = intakeVocab(inp), now = factoryNow(new Date());
+  const bad = [
+    ...log.flatMap((r, i) => logIssues(r, vocab, now).block.map((b) => `production row ${i + 1}: ${b}`)),
+    ...att.flatMap((r, i) => attIssues(r, vocab, now).block.map((b) => `attendance row ${i + 1}: ${b}`)),
+  ];
+  if (bad.length) throw new UserError(`Fix these first: ${bad.slice(0, 5).join("; ")}${bad.length > 5 ? ` (+${bad.length - 5} more)` : ""}.`);
+
+  // the papers the rows came from, linked to the recording where they were kept (H4)
+  const used = new Set([...log, ...att].map((r) => r.file));
+  const saved = await (async () => {
     const kept = await Promise.all(files.map(async (f, i) => ({ ...f, url: used.has(i) && f.sha256 ? await paperUrl(f.sha256) : null })));
-    const saved = await recordPapers({
+    return recordPapers({
       log: log.map((r) => ({ cells: logCells(r, nameOf(files, r.file)), file: r.file, anyway: !!r.anyway })),
       att: att.map((r) => ({ cells: attCells(r, nameOf(files, r.file)), file: r.file, anyway: !!r.anyway })),
       files: kept,
     }, { id: user.id, name: user.name ?? user.email ?? null }, files.map((f) => f.name).filter(Boolean).join(", ") || "typed in the review");
-    if (!saved.ok) {
-      const n = [...saved.flags.log, ...saved.flags.att].filter(Boolean).length;
-      return { ok: false, flags: saved.flags, error: `${n} row${n === 1 ? " is" : "s are"} already recorded or look like a paper read again (marked): remove ${n === 1 ? "it" : "them"}, or tick "record anyway" on the row.` };
-    }
-    revalidatePath("/tracker"); // the Plan Tracker reads the same count
-    return saved;
-  } catch (e) {
-    // the review stays on screen with its rows: Confirm again records them once (the check above runs again)
-    return { ok: false, error: `${userMessage(e, "record the papers")} Your rows are still here: press Confirm again.` };
+  })().catch((e: unknown) => {
+    // also a refusal from the recording itself: the rows stay on screen either way
+    throw new UserError(`${userMessage(e, "record the papers")} Your rows are still here: press Confirm again.`, "error");
+  });
+  if (!saved.ok) {
+    const n = [...saved.flags.log, ...saved.flags.att].filter(Boolean).length;
+    return refuse(`${n} row${n === 1 ? " is" : "s are"} already recorded or look like a paper read again (marked): remove ${n === 1 ? "it" : "them"}, or tick "record anyway" on the row.`, saved.flags, "conflict");
   }
+  revalidatePath("/tracker"); // the Plan Tracker reads the same count
+  const { log: nLog, att: nAtt, recording, replaced } = saved;
+  return { log: nLog, att: nAtt, recording, replaced };
 }
