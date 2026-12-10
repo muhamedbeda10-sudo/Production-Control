@@ -1159,9 +1159,8 @@ model AiFeedback {
   @@index([status, createdAt])
 }
 
-// What the assistant sends a person: a report an automation wrote, a message
-// someone's automation sends them, a suggestion with its changes ready to
-// approve (actionIds — the AiAction rows, the person's own to decide). The
+// What the assistant sends a person: a report, a message someone sent them
+// through the assistant, a suggestion with its changes ready to approve (actionIds — the AiAction rows, the person's own to decide). The
 // app's inbox (the bell) shows them; a push reaches the person's devices.
 // Private, like the rest of the assistant's records.
 model AiInboxItem {
@@ -1171,16 +1170,16 @@ model AiInboxItem {
   kind         String // report | message | suggestion
   title        String
   body         String // Markdown, charts included
-  // Whose automation it came from, as the person reads it ("Sara's automation
-  // “Late welding”"); kept as text, so it reads the same after a rename.
+  // Who it came from, as the person reads it; kept as text, so it reads the
+  // same after a rename.
   fromName     String?
   // who sent it by hand through the assistant (a message) — what lets them
-  // take it back; null for an automation's
+  // take it back
   fromUserId   Int?
   fromUser     User?          @relation("inboxSent", fields: [fromUserId], references: [id], onDelete: SetNull)
   actionIds    Int[]          @default([])
-  // the files the report carries (AiFile rows an automation's run made — an
-  // Excel the assistant built): the person may download them while they last
+  // the files the report carries (AiFile rows — an Excel the assistant
+  // built): the person may download them while they last
   fileIds      Int[]          @default([])
   createdAt    DateTime       @default(now())
   readAt       DateTime?

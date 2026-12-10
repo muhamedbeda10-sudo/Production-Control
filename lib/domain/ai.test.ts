@@ -268,9 +268,8 @@ describe("hidden screens close their tables to the assistant", () => {
     expect(blockedTableIn(`SELECT word AS key FROM ts_stat('SELECT to_tsvector(t::text) FROM ' || chr(34) || 'Cap' || 'Item' || chr(34) || ' t')`, blocked)).toBe(blocked[0]);
     expect(blockedTableIn(`SELECT TS_REWRITE (q, 'SELECT 1')`, blocked)).toBe(blocked[0]);
   });
-  it("closes the shift log's tables with Shifts — the machine stops and the cockpit's stored trend among them", () => {
+  it("closes the shift log's tables with Shifts — the machine stops among them", () => {
     const blocked = blockedTablesFor(new Set(["shifts"]));
-    expect(blockedTableIn(`SELECT date, data FROM "KpiSnapshot"`, blocked)).toBe("KpiSnapshot");
     expect(blockedTableIn(`SELECT sum(hours) FROM "MachineDowntime"`, blocked)).toBe("MachineDowntime");
     expect(blockedTableIn(`SELECT * FROM "Machine"`, blocked)).toBeNull();
     // the attendance lives in TrackRow (tab att) since 09-12

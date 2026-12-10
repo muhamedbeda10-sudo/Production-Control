@@ -284,7 +284,7 @@ export const AI_PRIVATE_TABLES = [
   "Session", "LoginFailure", "UserPref",
   "AiSettings", "AiAccess", "AiConversation", "AiMessage", "AiUsage", "AiAction",
   "AiInboxItem", "PushSubscription", "PushKeys", "AiFile",
-  "Task", "TaskAssignee", "TaskUpdate", "TaskTemplate", "TaskRepeat", "AppEvent", "AiFeedback",
+  "AppEvent", "AiFeedback",
   "MaterialImport", "MaterialRevision", "AuditLog",
   "MtrSyncRun",
 ] as const;
@@ -319,9 +319,8 @@ export function viewedTableIn(sql: string): string | null {
  *  the plans and the machines are every screen's, and stay readable. */
 export const AI_TAB_TABLES: Record<string, readonly string[]> = {
   closeout: ["CloseoutEntry", "CloseoutNote"],
-  // the machine stops are recorded there, and the cockpit's stored trend is read off them and the shift log; the
-  // attendance (TrackRow, tab att) since 09-12
-  shifts: ["ShiftEntry", "DeptDayHours", "MachineDowntime", "KpiSnapshot", "TrackRow"],
+  // the machine stops are recorded there; the attendance (TrackRow, tab att) since 09-12
+  shifts: ["ShiftEntry", "DeptDayHours", "MachineDowntime", "TrackRow"],
   // TrackRow holds every recorded input in one table (the Log, the attendance, the TX plans, the MTR): it is closed
   // to SQL whole as soon as one screen whose data is in it is hidden — get_production_report and get_orders read
   // what the person's screens show instead
