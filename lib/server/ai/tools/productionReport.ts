@@ -92,7 +92,8 @@ export const getProductionReport: ReadTool<ReportInput> = {
       dashboard: () => {
         const d = dashboardOf(out);
         if (attendance) return d;
-        const { workersPresent: _closed, ...reportDay } = d.reportDay;
+        const reportDay: Partial<typeof d.reportDay> = { ...d.reportDay };
+        delete reportDay.workersPresent;
         return { ...d, reportDay };
       },
       delayed: () => ({ count: out.dl?.n ?? null, ...view("delayed") }),
