@@ -71,7 +71,7 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
   initialKind?: "prod" | "att";
   canFix: boolean;
 }) {
-  const { go, ready } = useAddressFilter();
+  const { go, ready, restOn } = useAddressFilter();
   const [kind, setKind] = useState<Kind>(initialKind);
   const [line, setLine] = useState<"" | "TR" | "LV">("");
   const [shift, setShift] = useState("");
@@ -118,7 +118,7 @@ export function RecordingLog({ day, days, entries, att, files, live, initialKind
   const head = (
     <>
       <FilterSelect label="Day" value={day} required options={days.map((d) => ({ value: d, label: formatDate(d) }))}
-        onChange={(v) => go(dayHref(v))} onOpen={() => ready(days.slice(0, 4).map(dayHref))} />
+        onChange={(v) => go(dayHref(v))} onOpen={() => ready(days.map(dayHref))} onActive={restOn(dayHref)} />
       <nav className="seg" aria-label="What was recorded">
         <button type="button" className={`seg-icon ${kind === "prod" ? "on" : ""}`} aria-pressed={kind === "prod"} onClick={() => setKind("prod")} title="Production rows"><Factory size={15} aria-hidden /><span className="seg-label">Production</span><b className="tabnum">{entries.length}</b></button>
         <button type="button" className={`seg-icon ${kind === "att" ? "on" : ""}`} aria-pressed={kind === "att"} onClick={() => setKind("att")} title="Attendance rows"><Users size={15} aria-hidden /><span className="seg-label">Attendance</span><b className="tabnum">{att.length}</b></button>

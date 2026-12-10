@@ -8,16 +8,14 @@ import { Users } from "lucide-react";
 import { WORKER_GROUPS } from "@/lib/domain/workerSections";
 import { ROSTER_SECTIONS, type RosterFilter } from "@/lib/domain/roster";
 
-/** Each Shifts page reads the database and runs the engine's attendance: opening the list gets only this many ready. */
-const READY_SECTIONS = 6;
-
 /** The Shifts page's bar: the line (Everyone / Transformers / LV panels),
  *  the day, then the section. The line and section are the address's ?sec=,
  *  so every tab — attendance, stops, productivity, recorded days — follows
  *  them, and a draft on the roster is kept. */
 export function ShiftsLineFilter({ filter, period }: { filter: RosterFilter; period: React.ReactNode }) {
   const pathname = usePathname();
-  const { go, ready } = useAddressFilter();
+  // each Shifts page reads the database and runs the engine's attendance: only a few are fetched ahead (useAddressFilter)
+  const { go, ready, rest, restOn } = useAddressFilter();
   const hrefOf = (v: string) => {
     // the open tab is written to the address by hand (ShiftsWorkspace), so it is read from there
     const p = new URLSearchParams(window.location.search);
@@ -31,11 +29,11 @@ export function ShiftsLineFilter({ filter, period }: { filter: RosterFilter; per
   return (
     <>
       <nav className="seg" aria-label="Line">
-        <button type="button" className={`seg-icon ${filter === "" ? "on" : ""}`} aria-pressed={filter === ""} onClick={() => setFilter("")} onPointerEnter={() => ready([hrefOf("")])} title="Everyone" aria-label="Everyone"><Users size={16} aria-hidden /></button>
+        <button type="button" className={`seg-icon ${filter === "" ? "on" : ""}`} aria-pressed={filter === ""} onClick={() => setFilter("")} onPointerEnter={() => { if (filter !== "") rest(hrefOf("")); }} onPointerLeave={() => rest(null)} title="Everyone" aria-label="Everyone"><Users size={16} aria-hidden /></button>
         {WORKER_GROUPS.map((g) => {
           const Icon = LINE_ICON[g.key];
           return (
-            <button key={g.key} type="button" className={`seg-icon ${lineOfFilter === g.key ? "on" : ""}`} aria-pressed={lineOfFilter === g.key} onClick={() => setFilter(`line:${g.key}`)} onPointerEnter={() => ready([hrefOf(`line:${g.key}`)])} title={g.label} aria-label={g.label}>
+            <button key={g.key} type="button" className={`seg-icon ${lineOfFilter === g.key ? "on" : ""}`} aria-pressed={lineOfFilter === g.key} onClick={() => setFilter(`line:${g.key}`)} onPointerEnter={() => { if (filter !== `line:${g.key}`) rest(hrefOf(`line:${g.key}`)); }} onPointerLeave={() => rest(null)} title={g.label} aria-label={g.label}>
               <Icon size={16} aria-hidden />
             </button>
           );
@@ -43,7 +41,8 @@ export function ShiftsLineFilter({ filter, period }: { filter: RosterFilter; per
       </nav>
       {period}
       <FilterSelect label="Section" value={sectionValue} options={sectionOptions} allLabel="All" onChange={(v) => setFilter(v || (lineOfFilter ? `line:${lineOfFilter}` : ""))}
-        onOpen={() => ready([lineOfFilter ? `line:${lineOfFilter}` : "", ...sectionOptions.map((o) => o.value)].slice(0, READY_SECTIONS).map(hrefOf))} />
+        onOpen={() => ready([lineOfFilter ? `line:${lineOfFilter}` : "", ...sectionOptions.map((o) => o.value)].map(hrefOf))}
+        onActive={restOn((v) => hrefOf(v || (lineOfFilter ? `line:${lineOfFilter}` : "")))} />
     </>
   );
 }

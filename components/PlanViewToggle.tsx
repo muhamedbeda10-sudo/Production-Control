@@ -13,7 +13,7 @@ import { useAddressFilter } from "@/components/useAddressFilter";
 export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "monthly" | "weekly"; basePath?: string }) {
   const router = useRouter();
   const sp = useSearchParams();
-  const { ready } = useAddressFilter();
+  const { rest } = useAddressFilter();
 
   const hrefOf = (v: "monthly" | "weekly") => {
     const next = new URLSearchParams(sp.toString());
@@ -36,7 +36,8 @@ export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "month
             key={v}
             type="button"
             onClick={() => go(v)}
-            onPointerEnter={() => { if (v !== value) ready([hrefOf(v)]); }}
+            onPointerEnter={() => { if (v !== value) rest(hrefOf(v)); }}
+            onPointerLeave={() => rest(null)}
             aria-pressed={v === value}
             className={`seg-icon ${v === value ? "on" : ""}`}
             aria-label={v === "monthly" ? "Monthly plan" : "Weekly plan"}
@@ -64,7 +65,7 @@ export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "month
  *  only ?plan= changed. */
 export function WeekPlanPicker({ plans, value, current, basePath }: { plans: number[]; value: number | null; current: number | null; basePath?: string }) {
   const sp = useSearchParams();
-  const { go, ready } = useAddressFilter();
+  const { go, ready, restOn } = useAddressFilter();
   const hrefOf = (plan: string) => {
     const next = new URLSearchParams(sp.toString());
     next.set("plan", plan);
@@ -77,6 +78,6 @@ export function WeekPlanPicker({ plans, value, current, basePath }: { plans: num
   // a week is always picked: no "All", no ✕
   return (
     <FilterSelect label="Week" value={shown} required allLabel={plans.length ? options[0].label : "No weekly plans"}
-      options={options} onChange={(v) => { if (v) go(hrefOf(v)); }} onOpen={() => ready(options.slice(0, 4).map((o) => hrefOf(o.value)))} />
+      options={options} onChange={(v) => { if (v) go(hrefOf(v)); }} onOpen={() => ready(options.map((o) => hrefOf(o.value)))} onActive={restOn(hrefOf)} />
   );
 }

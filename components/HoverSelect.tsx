@@ -26,6 +26,7 @@ export function HoverSelect({
   title,
   disabled = false,
   onOpen,
+  onActive,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -37,8 +38,12 @@ export function HoverSelect({
   className?: string;
   title?: string;
   disabled?: boolean;
-  /** Called as the choices open: a filter that moves the page gets its choices' pages ready (useAddressFilter). */
+  /** Called as the choices are opened on purpose (a click, a tap, the keyboard; not the mouse resting on it): a filter
+   *  that moves the page gets its first choices' pages ready (useAddressFilter). */
   onOpen?: () => void;
+  /** The choice other than the current one that the pointer or the keyboard is on, null when none (closed, or back on
+   *  the current one): a filter that moves the page gets that page ready once it rests there (useAddressFilter). */
+  onActive?: (value: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -50,14 +55,21 @@ export function HoverSelect({
   const id = useId();
   const chosen = options.findIndex((o) => o.value === value);
 
-  const show = () => {
+  const asked = useRef(false); // onOpen ran for this opening
+  /** Open it; `onPurpose` (a click, a tap, the keyboard, not the mouse resting on it) also gets choices ready. */
+  const show = (onPurpose: boolean) => {
     if (disabled) return;
     if (leave.current) { clearTimeout(leave.current); leave.current = null; }
-    setActive(chosen >= 0 ? chosen : 0);
-    if (!open) onOpen?.();
+    if (!open) { setActive(chosen >= 0 ? chosen : 0); asked.current = false; }
+    if (onPurpose && !asked.current) { asked.current = true; onOpen?.(); }
     setOpen(true);
   };
   const hide = () => { if (leave.current) clearTimeout(leave.current); leave.current = null; setOpen(false); };
+  // the choice it is on, for onActive (a ref: the callers' arrow functions change on every render)
+  const activeTo = useRef(onActive);
+  useEffect(() => { activeTo.current = onActive; });
+  const on = open ? options[active]?.value : undefined;
+  useEffect(() => { activeTo.current?.(on !== undefined && on !== value ? on : null); }, [on, value]);
   const pick = (i: number) => {
     const o = options[i];
     if (!o) return;
@@ -82,7 +94,7 @@ export function HoverSelect({
   const onKey = (e: KeyboardEvent) => {
     if (disabled) return;
     if (!open) {
-      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) { e.preventDefault(); show(); }
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) { e.preventDefault(); show(true); }
       return;
     }
     if (e.key === "Escape") { e.preventDefault(); hide(); }
@@ -104,7 +116,7 @@ export function HoverSelect({
         if (e.pointerType !== "mouse") return;
         // back over it before the leave timer ran (the gap above the list): stay open
         if (leave.current) { clearTimeout(leave.current); leave.current = null; }
-        if (!open) { byHover.current = Date.now(); show(); }
+        if (!open) { byHover.current = Date.now(); show(false); }
       }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse" && open) leave.current = setTimeout(hide, 180); }}
     >
@@ -119,7 +131,7 @@ export function HoverSelect({
         aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
         title={title}
         disabled={disabled}
-        onClick={() => (open && Date.now() - byHover.current > 600 ? hide() : show())}
+        onClick={() => (open && Date.now() - byHover.current > 600 ? hide() : show(true))}
         onKeyDown={onKey}
       >
         <span className="hs-text">{text}</span>
