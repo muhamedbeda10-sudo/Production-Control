@@ -23,7 +23,7 @@ import { CloseoutCell } from "@/components/TrackerColumns";
 import { SheetButton, SheetEmpty, SheetProvider, useSheet, TableFrame } from "@/components/DataTable";
 import { IconTag } from "@/components/Badge";
 import type { SheetCols } from "@/lib/domain/sheet";
-import type { WeeklyPlanTracker, WeeklyPlanDay } from "@/lib/server/weeklyPlanTracker";
+import type { WeeklyPlanTracker, WeeklyPlanDay } from "@/lib/domain/weeklyPlanView";
 import type { WeeklyMonth, WeeklyPlanMoRow, WeeklyPlanRow } from "@/lib/domain/weeklyPlanView";
 
 /* One weekly plan by DELIVERY DAY. The date runs down the left edge as a rail

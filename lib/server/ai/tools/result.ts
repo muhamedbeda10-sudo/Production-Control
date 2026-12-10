@@ -1,12 +1,16 @@
 import "server-only";
 import { userMessage } from "@/lib/server/errors";
 import type { ReadResult, ReadTool } from "./types";
-import { LIST_MAX } from "./worklists";
 
 // How a read tool hands its answer to the assistant: the data as JSON with
 // long lists cut, and a failure as words, never a throw.
 
-/** An answer with its long lists cut to their first rows, at any depth — the worklists' shape ({rows, more}). */
+/** The most rows one list of a read carries. */
+export const LIST_MAX = 150;
+/** A list cut to its first LIST_MAX rows, each mapped, with how many more there are. */
+export const capped = <T, U>(rows: readonly T[], f: (r: T) => U) => ({ rows: rows.slice(0, LIST_MAX).map(f), ...(rows.length > LIST_MAX ? { more: rows.length - LIST_MAX } : {}) });
+
+/** An answer with its long lists cut to their first rows, at any depth ({rows, more}). */
 function trimmed(o: unknown): unknown {
   if (Array.isArray(o)) return o.length > LIST_MAX ? { rows: o.slice(0, LIST_MAX).map(trimmed), more: o.length - LIST_MAX } : o.map(trimmed);
   if (o && typeof o === "object") return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, trimmed(v)]));

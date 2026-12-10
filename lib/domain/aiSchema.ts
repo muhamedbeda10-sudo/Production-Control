@@ -9,6 +9,24 @@ import { AI_PRIVATE_TABLES, AI_USER_COLUMNS } from "./ai";
 const PRIVATE = new Set<string>(AI_PRIVATE_TABLES);
 const USER_COLS = new Set<string>(AI_USER_COLUMNS);
 
+/** The old app's tables (Beda 09-12: the app is the system, its numbers the tracking engine's): still readable, but
+ *  no longer where orders, production or attendance live — each is told so first, the line its index entry shows. */
+const RETIRED_NOTE = "RETIRED (09 Dec 2026): the old app's table, kept for history — not the source any more.";
+const PRODUCTION = 'Production is recorded with Read papers into the engine ("TrackRow"): read it with get_production_report.';
+const WEEKLY = "The weekly plan is the engine's Weekly Plan (the Plan Tracker's Weekly view).";
+const WORKLISTS = "The worklists left the app with the Floor pages (D213).";
+const ATTENDANCE = "Attendance is the engine's count (Read papers, or typed on Shifts): read it with get_shift_day.";
+export const AI_RETIRED_TABLES: Readonly<Record<string, string>> = {
+  MasterOrder: "The orders are the tracking engine's plans (get_orders, get_tracker_summary).",
+  Plan: WEEKLY, PlanOrder: WEEKLY, PlanSchedule: WEEKLY,
+  HandoverEntry: PRODUCTION, PartRecord: PRODUCTION, ProductionLogLine: PRODUCTION,
+  ReturnEntry: "The Floor's returns left the app with the Floor pages (D213).",
+  QueueNote: WORKLISTS, WorklistPush: WORKLISTS, WorklistLineHide: WORKLISTS, WorklistDateOverride: WORKLISTS, WorklistMachine: WORKLISTS, RunOrderEntry: WORKLISTS,
+  FloorReminder: "The Floor's reminders left the app with the Floor pages (D213).",
+  FloorLayout: "The 3D Floor left the app (D213).",
+  DeptDayHours: ATTENDANCE, ShiftEntry: ATTENDANCE,
+};
+
 export function aiSchemaText(src: string): string {
   const lines = src.replace(/\r\n/g, "\n").split("\n");
   const out: string[] = [];
@@ -33,6 +51,13 @@ export function aiSchemaText(src: string): string {
       const drop = open[1] === "generator" || open[1] === "datasource" || PRIVATE.has(open[2]);
       // the comment that introduces a dropped block goes with it
       if (drop) while (out.length > 0 && /^\s*\/\//.test(out[out.length - 1])) out.pop();
+      const retired = open[1] === "model" ? AI_RETIRED_TABLES[open[2]] : undefined;
+      if (!drop && retired) {
+        // above the table's own comment, so it is the first thing read of it (and its index line)
+        let at = out.length;
+        while (at > 0 && /^\s*\/\//.test(out[at - 1])) at--;
+        out.splice(at, 0, `// ${RETIRED_NOTE} ${retired}`);
+      }
       if (!drop) out.push(line);
       block = { name: open[2], drop, user: open[1] === "model" && open[2] === "User" };
       continue;

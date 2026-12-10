@@ -1,24 +1,21 @@
 import "server-only";
-import { getDeptAttendanceDay } from "@/lib/server/deptAttendance";
-import { ROSTER_DEPTS, type RosterDept } from "@/lib/domain/shifts";
-import { WORKER_DEPT_LABEL } from "@/lib/domain/workerSections";
+import { engineShifts } from "@/lib/server/tracking";
+import { getShiftHours } from "@/lib/server/data";
+import { attendanceHours } from "@/lib/domain/dailySheet";
 import { type ReadTool } from "./types";
 
 // The day's ATTENDANCE for the assistant, read-only: each department's
-// man-power, present, absent and overtime — what the Shifts tab records, or
-// the daily report uploaded on the Plan Tracker.
+// man-power, present, absent and overtime as the tracking engine counts it —
+// what the Shifts tab shows (the papers read with Read papers on the Plan
+// Tracker, or the attendance typed on Shifts). The old roster tables
+// (DeptDayHours, ShiftEntry) are not the count any more (Beda 09-12).
 
 const TABS = ["shifts"] as const;
 const DAY = { type: "string", format: "date" } as const;
-const DEPT = { type: "string", enum: [...ROSTER_DEPTS], description: "Cut = Fabrication. LV panels: Punching, Bending, PaintingLV." } as const;
-
-const label = (d: RosterDept) => WORKER_DEPT_LABEL[d];
-
-// ------------------------------------------------------------------ read
 
 interface DayInput {
   date: string;
-  depts?: RosterDept[];
+  line?: "TR" | "LV";
 }
 
 export const getShiftDayTool: ReadTool<DayInput> = {
@@ -26,25 +23,33 @@ export const getShiftDayTool: ReadTool<DayInput> = {
   name: "get_shift_day",
   title: "Reading the day's attendance",
   description:
-    "One day's attendance by department, as the Shifts tab shows it and the plant's daily report keeps it: per department its total man-power (roster), present, absent, the people on overtime, and the man-hours they make (present × the day shift + overtime people × the overtime period, Settings), with how the day was recorded — manual (typed on Shifts), sheet (uploaded with the daily report on the Plan Tracker), roster (an older day recorded worker by worker) or null (not recorded yet) — and by whom. listed is the active workers registered in the department. Read-only: the day is recorded on the Shifts tab or with the daily report.",
+    "One day's attendance by department, exactly as the Shifts tab shows it — the tracking engine's count of the papers read with Read papers on the Plan Tracker and the attendance typed on Shifts: per line (TR transformers, LV panels and meter boxes) and department its total man-power, present, absent, the people on overtime and the man-hours they make (present × the day shift + overtime people × the overtime period, Settings), and how the day stands — recorded (from the papers, or typed) or not (the engine carries the last recorded figure, or the fixed forklift count). Read-only: attendance is recorded with Read papers or typed on Shifts.",
   schema: {
     type: "object",
-    properties: { date: DAY, depts: { type: "array", minItems: 1, maxItems: ROSTER_DEPTS.length, items: DEPT, description: "The departments to read — all of them when left out." } },
+    properties: { date: DAY, line: { type: "string", enum: ["TR", "LV"], description: "One line only — both when left out." } },
     required: ["date"],
     additionalProperties: false,
   },
   tabs: TABS,
   status: (i) => `Reading the attendance of ${i.date}`,
   async run(i) {
-    const r = await getDeptAttendanceDay(i.date);
-    const rows = r.rows.filter((x) => !i.depts || i.depts.includes(x.dept));
+    const [eng, hrs] = await Promise.all([engineShifts(i.date), getShiftHours()]);
+    if (!eng) return { ok: false, text: "The tracking data could not be read for that day, or there is none yet." };
+    const manHours = (present: number, overtime: number) => Math.round(attendanceHours({ present, overtime }, hrs.short, hrs.overtime).hours * 10) / 10;
     return {
       ok: true,
       text: JSON.stringify({
-        date: r.dateISO,
-        shiftHours: { dayShift: r.shiftHours.short, overtimePerPerson: r.shiftHours.overtime },
-        departments: rows.map((x) => ({ dept: x.dept, name: label(x.dept), line: x.line, recorded: x.source, roster: x.roster, present: x.present, absent: x.absent, overtimePeople: x.overtime, manHours: x.hours, listed: x.listed, recordedBy: x.recordedBy })),
+        date: i.date,
+        shiftHours: { dayShift: hrs.short, overtimePerPerson: hrs.overtime },
+        lines: eng.groups.filter((g) => !i.line || g.line === i.line).map((g) => ({
+          line: g.line,
+          departments: g.rows.map((r) => ({
+            dept: r.dept, roster: r.total, present: r.present, absent: r.absent, overtimePeople: r.overtime, manHours: manHours(r.present, r.overtime),
+            recorded: r.recorded ? (r.typed ? "typed on Shifts" : "from the papers") : "not recorded — carried / fixed",
+          })),
+        })),
       }),
+      links: [{ label: "Shifts", href: `/shifts?day=${i.date}` }],
     };
   },
 };
