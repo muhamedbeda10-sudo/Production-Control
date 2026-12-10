@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Expand, FileText, FileUp, Image as ImageIcon, Trash2, Plus, X } from "lucide-react";
 import { PhotoViewer } from "@/components/PhotoViewer";
 import { Modal, ModalActions } from "@/components/Modal";
+import { DateInput, Select } from "@/components/primitives";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { AiReadingCard } from "@/components/AiReadingCard";
 import { usdText } from "@/lib/domain/ai";
@@ -80,8 +81,8 @@ function Check({ id, block, warn, flag, anyway, setAnyway, note, from }: { id: s
 function When({ date, shift, max, set, checkId }: { date: string; shift: ShiftName | ""; max: string; set: (p: { date?: string; shift?: ShiftName | "" }) => void; checkId: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <input type="date" className={`ctl w-[8.5rem] ${date ? "" : "border-bad-fg"}`} value={date} max={max} onChange={(e) => set({ date: e.target.value })} aria-label="Date" aria-invalid={!date || undefined} aria-describedby={date ? undefined : checkId} />
-      <select className={`ctl w-[8.5rem] ${shift ? "" : "border-bad-fg"}`} value={shift} onChange={(e) => set({ shift: e.target.value as ShiftName | "" })} aria-label="Shift" aria-invalid={!shift || undefined} aria-describedby={shift ? undefined : checkId}><option value="">Shift?</option><option>Day</option><option>Night</option></select>
+      <DateInput compact className={`w-[8.5rem] ${date ? "" : "border-bad-fg"}`} value={date} max={max} onChange={(e) => set({ date: e.target.value })} aria-label="Date" aria-invalid={!date || undefined} aria-describedby={date ? undefined : checkId} />
+      <Select compact className={`w-[8.5rem] ${shift ? "" : "border-bad-fg"}`} value={shift} onChange={(e) => set({ shift: e.target.value as ShiftName | "" })} aria-label="Shift" aria-invalid={!shift || undefined} aria-describedby={shift ? undefined : checkId}><option value="">Shift?</option><option>Day</option><option>Night</option></Select>
     </div>
   );
 }
@@ -337,14 +338,14 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
               </div>
               <div className="flex flex-wrap items-end justify-center gap-3">
                 <label className="flex flex-col gap-1 text-xs text-muted">Day (when the paper shows none)
-                  <input type="date" className={`ctl ${dayNote ? "border-warn-fg bg-warn-bg" : ""}`} value={day} max={todayISO} onChange={(e) => pick(e.target.value, shift)} disabled={reading} />
+                  <DateInput compact className={`${dayNote ? "border-warn-fg bg-warn-bg" : ""}`} value={day} max={todayISO} onChange={(e) => pick(e.target.value, shift)} disabled={reading} />
                 </label>
                 <label className="flex flex-col gap-1 text-xs text-muted">Shift
-                  <select className="ctl" value={shift} onChange={(e) => pick(day, e.target.value as ShiftName | "")} disabled={reading}>
+                  <Select compact value={shift} onChange={(e) => pick(day, e.target.value as ShiftName | "")} disabled={reading}>
                     <option value="">As on the paper</option>
                     <option value="Day">Day</option>
                     <option value="Night">Night</option>
-                  </select>
+                  </Select>
                 </label>
                 <button type="button" className="btn btn-primary" onClick={read} disabled={!picked.length || reading}>Read {picked.length > 1 ? `${picked.length} files` : "the file"}</button>
               </div>
@@ -415,7 +416,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                               <tr key={r.key} className={`border-t ${c?.block.length || flagStops(f, r.anyway) ? "bg-bad-bg/40" : f || !r.sure || sw.length || r.moved ? "bg-warn-bg/40" : ""}`}>
                                 <td className="min-w-[8.5rem] max-w-[12rem]">{c && <Check id={`ri-chk-l${r.key}`} block={c.block} warn={[...sw, ...c.warn]} flag={f} anyway={!!r.anyway} setAnyway={(v) => tickL(r.key, v)} note={r.note} from={fileName(r.file)} />}</td>
                                 <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setL(r.key, when(p))} checkId={`ri-chk-l${r.key}`} /></td>
-                                <td><select className="ctl w-28" value={r.stage} onChange={(e) => setL(r.key, { stage: e.target.value })} aria-label="Stage"><option value="">-</option>{vocab.stages.map((x) => <option key={x}>{x}</option>)}{r.stage && !vocab.stages.includes(r.stage) && <option>{r.stage}</option>}</select></td>
+                                <td><Select compact className="w-28" value={r.stage} onChange={(e) => setL(r.key, { stage: e.target.value })} aria-label="Stage"><option value="">-</option>{vocab.stages.map((x) => <option key={x}>{x}</option>)}{r.stage && !vocab.stages.includes(r.stage) && <option>{r.stage}</option>}</Select></td>
                                 <td><input type="text" className={`ctl w-32 ${r.stage === "Cutting" && !r.machine ? "border-bad-fg" : ""}`} {...CODE} list="ri-machines" value={r.machine} onChange={(e) => setL(r.key, { machine: e.target.value })} aria-label="Machine" aria-invalid={(r.stage === "Cutting" && !r.machine) || undefined} aria-describedby={r.stage === "Cutting" && !r.machine ? `ri-chk-l${r.key}` : undefined} /></td>
                                 <td><div className="flex flex-col gap-1"><input type="text" className="ctl w-28" {...CODE} list="ri-fgs" value={r.fg} placeholder="FG" onChange={(e) => setL(r.key, { fg: e.target.value })} aria-label="FG" /><input type="text" className="ctl w-28" {...CODE} list="ri-boms" value={r.bom} placeholder="BOM" onChange={(e) => setL(r.key, { bom: e.target.value })} aria-label="BOM" /></div></td>
                                 <td><input type="text" className="ctl w-32" {...CODE} list="ri-parts" value={r.part} onChange={(e) => setL(r.key, { part: e.target.value })} aria-label="Part" /></td>
@@ -440,7 +441,7 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                               <tr key={r.key} className={`border-t ${c?.block.length || flagStops(f, r.anyway) ? "bg-bad-bg/40" : f || !r.sure || r.moved ? "bg-warn-bg/40" : ""}`}>
                                 <td className="min-w-[9rem] max-w-[13rem]">{c && <Check id={`ri-chk-a${r.key}`} block={c.block} warn={c.warn} flag={f} anyway={!!r.anyway} setAnyway={(v) => tickA(r.key, v)} note={r.note} from={fileName(r.file)} />}</td>
                                 <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setA(r.key, when(p))} checkId={`ri-chk-a${r.key}`} /></td>
-                                <td><select className="ctl w-44" value={r.dept} onChange={(e) => setA(r.key, { dept: e.target.value })} aria-label="Department"><option value="">-</option>{vocab.depts.map((x) => <option key={x}>{x}</option>)}{r.dept && !vocab.depts.includes(r.dept) && <option>{r.dept}</option>}</select></td>
+                                <td><Select compact className="w-44" value={r.dept} onChange={(e) => setA(r.key, { dept: e.target.value })} aria-label="Department"><option value="">-</option>{vocab.depts.map((x) => <option key={x}>{x}</option>)}{r.dept && !vocab.depts.includes(r.dept) && <option>{r.dept}</option>}</Select></td>
                                 {ATT_NUMS.map((k) => (
                                   <td key={k}><input type="number" min={0} step={1} inputMode="numeric" className="ctl w-16 tabnum" value={r[k] ?? ""} onChange={(e) => setA(r.key, { [k]: numIn(e.target.value) } as Partial<AttDraft>)} aria-label={k} /></td>
                                 ))}

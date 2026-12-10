@@ -8,6 +8,7 @@ import { TableExport } from "@/components/TableExport";
 import { PhoneFold } from "@/components/FilterControls";
 import { LiftedBar } from "@/components/LiftedBar";
 import { useDismiss } from "@/components/Popover";
+import { DateInput } from "@/components/primitives";
 
 // The one date filter of the app, small enough to sit in any filter bar:
 // the period as one pick list — Today, Yesterday, Last 7 days… — that opens
@@ -172,8 +173,8 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
         <button type="button" className="icon-btn shrink-0" onClick={() => step(-1)} disabled={a <= min} aria-label="Previous day" title="Previous day">
           <ChevronLeft size={15} />
         </button>
-        <input
-          type="date" className="ctl date-day max-sm:flex-1" min={min} max={max} value={a} required
+        <DateInput
+          compact className="date-day max-sm:flex-1" min={min} max={max} value={a} required
           aria-label={label ?? "Day"} title={formatDate(a)}
           onChange={(e) => { const d = e.target.value; if (d && d >= min && d <= max) onChange(d, d); }}
         />
