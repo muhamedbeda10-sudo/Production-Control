@@ -1,6 +1,16 @@
 "use server";
 
+import Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/db";
+import { aiStatusFor, apiKeyOf } from "@/lib/server/ai/access";
+import { aiImportsOn } from "@/lib/server/aiImports";
+import { READ_BUSY_TEXT, reserveRead } from "@/lib/server/ai/chatReservation";
+import { failedCall, requestChars, requestCostUsd } from "@/lib/server/ai/meter";
+import { AI_DENY_TEXT, callUsage } from "@/lib/domain/ai";
+import {
+  PLAN_COLUMNS_MODEL, checkColumnMap, columnMapView, planColumnsAnswer, planColumnsFormat, planColumnsPrompt, type ColumnMap,
+} from "@/lib/domain/planColumns";
 import { getCurrentUser, hasPerm } from "@/lib/server/auth";
 import { planPermKey } from "@/lib/domain/permissions";
 import { reviewPlanFile, savePlanFile, trackingInputs, type PlanFile, type PlanReview } from "@/lib/server/tracking";
@@ -22,6 +32,8 @@ const NAME: Record<PlanKind, string> = { TX: "transformer", LV: "LV panel", MB: 
 
 const noRight = (k: PlanKind) => `Changing the ${NAME[k]} plan is not among your rights — ask the admin.`;
 const NOT_LOADED = "The plan list is not loaded yet — try again in a minute.";
+/** Room for the column map's JSON answer. */
+const COLUMNS_MAX_TOKENS = 1_000;
 const refresh = () => { for (const p of ["/tracker", "/dashboard", "/"]) revalidatePath(p); };
 
 /** The signed-in user when they may change the plan (file or one order). */
@@ -31,9 +43,12 @@ async function mayEdit(k: PlanKind): Promise<Editor | null> {
   return user && hasPerm(user, planPermKey(k)) ? { id: user.id, name: user.name ?? user.email ?? null } : null;
 }
 
-export type PlanUploadResult = { ok: true; review: PlanReview } | { ok: false; error: string; issues?: string[] };
+export type PlanUploadResult = { ok: true; review: PlanReview } | { ok: false; error: string; issues?: string[]; layout?: true };
 
-async function readFile(fd: FormData): Promise<{ file: PlanFile; name: string; by: Editor } | { error: string; issues?: string[] }> {
+/** The plan file's sheet: the sheet of the file name's month, else the one sheet named after a month (MM-YYYY), else
+ *  the only sheet — read from A1, so row 3 is the sheet's row 3. */
+type Sheet = { kind: PlanKind; by: Editor; name: string; sheet: string; grid: unknown[][] };
+async function sheetOf(fd: FormData): Promise<Sheet | { error: string; issues?: string[] }> {
   if (!(await getCurrentUser())) return { error: "You are not logged in — refresh the page." };
   const kind = kindOf(fd.get("plan") ?? "TX");
   if (!kind) return { error: "Pick the plan." };
@@ -48,22 +63,98 @@ async function readFile(fd: FormData): Promise<{ file: PlanFile; name: string; b
   } catch (e) {
     return { error: e instanceof WorkbookRefused ? e.message : "Could not read the file — make sure it is an Excel file." };
   }
-  // the sheet of the file name's month, else the one sheet named after a month (MM-YYYY), else the only sheet
   const named = book.names.filter((n) => monthOfName(n)), want = monthOfName(f.name);
   if (!book.names.length) return { error: "The file has no sheet." };
   const sheet = named.find((n) => monthOfName(n) === want) ?? (named.length === 1 ? named[0] : book.names.length === 1 ? book.names[0] : null);
   if (!sheet) return { error: `The file has ${named.length > 1 ? "several month sheets" : "several sheets"} (${book.names.join(", ")}): name the file after its month (MM-YYYY) or keep one sheet.` };
-  const grid = gridOf(book, sheet); // from A1, so row 3 is the sheet's row 3
-  const file = kind === "TX" ? readTxPlanSheet(grid, sheet, f.name) : readBoxPlanSheet(kind, grid, sheet, f.name);
-  if (file.issues.length) return { error: "The file cannot go in as it is:", issues: file.issues };
-  return { file, name: f.name, by };
+  return { kind, by, name: f.name, sheet, grid: gridOf(book, sheet) };
+}
+
+const widthOf = (grid: readonly (readonly unknown[])[]) => grid.reduce((w, r) => Math.max(w, r?.length ?? 0), 0);
+
+/** The file read into plan rows: by the reader's own columns, or by the column map the person took from the AI
+ *  (`columns`, checked again here). `layout` = refused for its layout, so the AI may be asked for the columns. */
+async function readFile(fd: FormData): Promise<{ file: PlanFile; name: string; by: Editor } | { error: string; issues?: string[]; layout?: true }> {
+  const got = await sheetOf(fd);
+  if ("error" in got) return got;
+  const { kind, grid, sheet, name } = got;
+  let map: ColumnMap | undefined;
+  const raw = fd.get("columns");
+  if (typeof raw === "string" && raw) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw); } catch { return { error: "The column map could not be read — ask the AI again." }; }
+    const checked = checkColumnMap(kind, parsed, widthOf(grid), grid.length);
+    if ("problems" in checked) return { error: "The column map does not fit this file:", issues: checked.problems };
+    map = checked.map;
+  }
+  const file = kind === "TX" ? readTxPlanSheet(grid, sheet, name, map) : readBoxPlanSheet(kind, grid, sheet, name, map);
+  if (file.issues.length) return { error: "The file cannot go in as it is:", issues: file.issues, ...(file.layout ? { layout: true as const } : {}) };
+  return { file, name, by: got.by };
+}
+
+export type PlanColumnsResult =
+  | { ok: true; columns: { columns: Record<string, string | null>; firstRow: number }; view: ReturnType<typeof columnMapView>; note: string; costUsd: number }
+  | { ok: false; error: string; issues?: string[] };
+
+/** The AI finds the columns of a plan file whose layout changed (#248, ADR 0028): it is shown the sheet's top rows
+ *  and says which column holds each field; the map is checked and shown, and the person reviews the file with it.
+ *  No figure is read by the AI. The assistant's access and caps hold, and the read is counted (AiUsage). */
+export async function findPlanColumns(fd: FormData): Promise<PlanColumnsResult> {
+  try {
+    const got = await sheetOf(fd);
+    if ("error" in got) return { ok: false, ...got };
+    const user = await getCurrentUser();
+    if (!user) return { ok: false, error: "You are not logged in — refresh the page." };
+    if (!aiImportsOn()) return { ok: false, error: "Reading files with the AI is turned off on the server — ask the admin to set AI_IMPORTS=1." };
+    const status = await aiStatusFor(user);
+    if (!status.ok) return { ok: false, error: AI_DENY_TEXT[status.reason!] };
+    const apiKey = apiKeyOf();
+    if (!apiKey) return { ok: false, error: "The server has no Claude API key — ask the admin." };
+    const { kind, grid, sheet, name } = got;
+    const call = {
+      model: PLAN_COLUMNS_MODEL, max_tokens: COLUMNS_MAX_TOKENS,
+      output_config: { format: planColumnsFormat(kind) },
+      messages: [{ role: "user" as const, content: planColumnsPrompt(kind, sheet, grid) }],
+    };
+    const chars = requestChars(call);
+    const place = await reserveRead({
+      userId: user.id, model: PLAN_COLUMNS_MODEL, question: `📥 Plan columns (${kind}): ${name.slice(0, 120)}`,
+      reserveUsd: requestCostUsd(PLAN_COLUMNS_MODEL, chars, COLUMNS_MAX_TOKENS), check: () => aiStatusFor(user),
+    });
+    if ("busy" in place) return { ok: false, error: READ_BUSY_TEXT };
+    if ("deny" in place) return { ok: false, error: AI_DENY_TEXT[place.deny] };
+    const startedAt = Date.now(), usage = place.usage;
+    let res: Anthropic.Message;
+    try {
+      res = await new Anthropic({ apiKey, maxRetries: 2, timeout: 90_000 }).messages.create(call);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error("AI plan columns read failed", e);
+      // a call that timed out may have been answered (and billed): counted; one the API refused was not
+      const spent = failedCall(e, { model: PLAN_COLUMNS_MODEL, maxTokens: COLUMNS_MAX_TOKENS, requestChars: chars });
+      await prisma.aiUsage.update({ where: { id: usage.id }, data: { calls: 1, ...spent.tokens, costUsd: spent.costUsd, error: msg.slice(0, 300), totalMs: Date.now() - startedAt, finishedAt: new Date() } }).catch(() => {});
+      return { ok: false, error: "The AI could not be reached — try again in a minute." };
+    }
+    const { tokens, costUsd } = callUsage(res.usage, res.model, PLAN_COLUMNS_MODEL);
+    const answer = planColumnsAnswer(res);
+    await prisma.aiUsage.update({
+      where: { id: usage.id },
+      data: { calls: 1, ...tokens, costUsd, totalMs: Date.now() - startedAt, finishedAt: new Date(), ...(answer ? {} : { error: res.stop_reason === "refusal" ? "declined" : "no map returned" }) },
+    }).catch((e) => console.error("AI plan columns: the usage could not be saved", e));
+    if (!answer) return { ok: false, error: "The AI's answer could not be used — try again." };
+    const checked = checkColumnMap(kind, answer, widthOf(grid), grid.length);
+    if ("problems" in checked) return { ok: false, error: "The AI could not find every column this plan needs:", issues: [...checked.problems, ...(answer.note ? [answer.note] : [])] };
+    return { ok: true, columns: { columns: answer.columns, firstRow: answer.firstRow }, view: columnMapView(kind, checked.map, grid), note: answer.note, costUsd };
+  } catch (e) {
+    return { ok: false, error: userMessage(e, "find the columns") };
+  }
 }
 
 /** Read the file and compare it with the list: nothing is written. */
 export async function reviewPlanUpload(fd: FormData): Promise<PlanUploadResult> {
   try {
     const got = await readFile(fd);
-    if ("error" in got) return { ok: false, error: got.error, issues: got.issues };
+    if ("error" in got) return { ok: false, error: got.error, issues: got.issues, layout: got.layout };
     const review = await reviewPlanFile(got.file);
     if (!review) return { ok: false, error: NOT_LOADED };
     return { ok: true, review };
