@@ -79,6 +79,9 @@ function Check({ id, block, warn, flag, anyway, setAnyway, note, from }: { id: s
 
 /** A row's day and shift, one above the other. A missing or unreadable day and a missing shift are marked and tied to
  *  the row's check, which says why (UI-9, REC-1). */
+/** The rows' frame: it fills the column; on a narrow screen it keeps to 60vh (`!`: the kit's popup rule, no cap, is unlayered CSS, which beats a layered utility). */
+const RI_FRAME = { card: true, className: "min-h-0 flex-1 overflow-y-auto max-lg:max-h-[60vh]!", density: "own", enlarge: false } as const;
+
 function When({ date, shift, max, set, checkId }: { date: string; shift: ShiftName | ""; max: string; set: (p: { date?: string; shift?: ShiftName | "" }) => void; checkId: string }) {
   return (
     <div className="flex flex-col gap-1">
@@ -404,9 +407,8 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                     </button>
                   </div>
 
-                  {/* the frame scrolls both ways; on a narrow screen it keeps to 60vh over the kit's popup rule */}
-                  <TableFrame className="min-h-0 flex-1 overflow-auto rounded-card border max-lg:max-h-[60vh]!" density="own" enlarge={false}>
-                    {tab === "log" ? (
+                  {tab === "log" ? (
+                    <TableFrame {...RI_FRAME}>
                       <table className="ri-table w-full border-collapse text-sm">
                         <thead className="sticky top-0 z-10 bg-surface-2 text-xs text-muted">
                           <tr><th>Check</th><th>Day</th><th>Stage</th><th>Machine</th><th>FG / BOM</th><th>Part</th><th>Qty / Parts #</th><th>MO</th><th><span className="sr-only">Remove</span></th></tr>
@@ -431,7 +433,9 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                           {log.length === 0 && <tr><td colSpan={9} className="p-3 text-xs text-muted">No production was read. Add rows with “Row”, or try a sharper photo.</td></tr>}
                         </tbody>
                       </table>
-                    ) : (
+                    </TableFrame>
+                  ) : (
+                    <TableFrame {...RI_FRAME}>
                       <table className="ri-table w-full border-collapse text-sm">
                         <thead className="sticky top-0 z-10 bg-surface-2 text-xs text-muted">
                           <tr><th>Check</th><th>Day</th><th>Department</th><th>Present</th><th>Absent</th><th>Vacation</th><th>Rental</th><th>Overtime</th><th>Leadman</th><th><span className="sr-only">Remove</span></th></tr>
@@ -454,8 +458,8 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                           {att.length === 0 && <tr><td colSpan={10} className="p-3 text-xs text-muted">No attendance was read.</td></tr>}
                         </tbody>
                       </table>
-                    )}
-                  </TableFrame>
+                    </TableFrame>
+                  )}
                   {(undecided > 0 || ticked > 0) && (
                     <p role="status" className="text-center text-xs font-semibold text-warn-fg">
                       {undecided > 0 && <>{undecided} row{undecided === 1 ? " is" : "s are"} already recorded or look read again: remove {undecided === 1 ? "it" : "them"}, or tick &ldquo;Record anyway&rdquo; on each row you mean to count again. </>}

@@ -74,7 +74,7 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg
   return (
     <div className="space-y-4">
       {groups.map(({ line, rows }) => (
-        <TableFrame key={line} className="rounded-card border" density="own" enlarge={false}>
+        <TableFrame card key={line} density="own" enlarge={false}>
           <table className="w-full min-w-[640px] border-collapse text-sm">
             <caption className="bg-surface-2 px-3 py-2 text-left font-bold">{line === "TR" ? "Transformers" : "LV panels & meter boxes"} · {shift} shift</caption>
             <thead className="bg-brand-fill text-xs text-white">

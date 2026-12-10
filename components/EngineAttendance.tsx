@@ -15,7 +15,7 @@ export function EngineAttendance({ groups, hrs }: { groups: { line: "TR" | "LV";
       {groups.map(({ line, rows }) => {
         const tot = rows.reduce((t, r) => ({ total: t.total + r.total, present: t.present + r.present, absent: t.absent + r.absent, overtime: t.overtime + r.overtime, hours: t.hours + hours(r) }), { total: 0, present: 0, absent: 0, overtime: 0, hours: 0 });
         return (
-          <TableFrame key={line} className="rounded-card border" enlarge={false}>
+          <TableFrame card key={line} enlarge={false}>
             <table className="w-full min-w-[640px] border-collapse text-sm">
               <caption className="bg-surface-2 px-3 py-2 text-left font-bold">{line === "TR" ? "Transformers" : "LV panels & meter boxes"}</caption>
               <thead className="bg-brand-fill text-xs text-white">

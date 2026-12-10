@@ -220,7 +220,7 @@ function MdTable({ node, children, dir }: { node: HastNode | undefined; children
   const folded = rows.length > TABLE_FOLD_AT && !open;
   return (
     <div className={`my-3 md-table-wrap ${folded ? "md-table-folded" : ""}`} dir={dir}>
-      <TableFrame className="rounded-card border" density="own" enlarge={false}>
+      <TableFrame card density="own" enlarge={false}>
         <TableShape.Provider value={shape}>
           <table className="md-table w-full">{children}</table>
         </TableShape.Provider>

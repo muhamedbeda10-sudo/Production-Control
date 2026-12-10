@@ -38,8 +38,10 @@ export { SheetProvider, SheetButton, useSheet, type SheetHandle } from "@/compon
  *  scroll, a wide sheet scrolls sideways, rows sit at the compact height.
  *  Handed the table's `sheet` (useSheet), its heads sort and filter the
  *  rows, and it says so when the filters keep no row at all. */
-export function TableFrame({ children, className = "", style, sheet, density = "compact", enlarge = true }: {
+export function TableFrame({ children, className = "", style, sheet, density = "compact", enlarge = true, card = false }: {
   children: ReactNode; className?: string; style?: CSSProperties; sheet?: SheetHandle | null;
+  /** The frame is the table's card: the surface, its border and corner (rather than each screen typing them). */
+  card?: boolean;
   /** False on a table of a few fixed rows, which has nothing to enlarge. */
   enlarge?: boolean;
   /** `own`: the table keeps its own row height — the trackers', whose dense rows and printed pages are set by hand. */
@@ -62,7 +64,7 @@ export function TableFrame({ children, className = "", style, sheet, density = "
   const label = max ? "Back to the page (Esc)" : "Enlarge the table to fill the window";
   return (
     <SheetProvider sheet={sheet}>
-      <div className={`overflow-x-auto erp-scroll dt ${max ? "dt-max-on" : ""} ${className}`} data-density={density} style={style}>
+      <div className={`overflow-x-auto erp-scroll dt ${card ? "bg-surface border rounded-card" : ""} ${max ? "dt-max-on" : ""} ${className}`} data-density={density} style={style}>
         {enlarge && <div className="dt-max no-print">
           <button type="button" onClick={() => setMax((v) => !v)} title={label} aria-label={label} aria-pressed={max}>
             {max ? <Minimize2 size={13} aria-hidden /> : <Maximize2 size={13} aria-hidden />}
