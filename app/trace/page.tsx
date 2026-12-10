@@ -6,6 +6,7 @@ import { TraceMoMaterial } from "@/components/TraceMaterial";
 import { getMoMaterial } from "@/lib/server/moMaterial";
 import { MO_MATERIAL_ITEMS } from "@/lib/domain/moMaterial";
 import { getTrace } from "@/lib/server/trace";
+import { bomHasPartsMap } from "@/lib/server/partsMap";
 import { getActiveLine, withLine } from "@/lib/server/line";
 import { prisma } from "@/lib/db";
 import { engineOrders } from "@/lib/server/tracking";
@@ -114,5 +115,8 @@ export default async function TracePage({
     );
   }
 
-  return <TraceView t={t} planNo={planNo} view={view} closeout={seesCloseout} material={await materialOf(t.members, t.bom, t.scope, t.key)} />;
+  // a transformer BOM with no parts map (#268): its Parts # papers make no units; the panels' and boxes' papers use
+  // their line's form legend
+  const noPartsMap = !!t.bom && (await bomHasPartsMap(t.bom).catch(() => null)) === false;
+  return <TraceView t={t} planNo={planNo} view={view} closeout={seesCloseout} noPartsMap={noPartsMap} material={await materialOf(t.members, t.bom, t.scope, t.key)} />;
 }

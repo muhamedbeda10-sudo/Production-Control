@@ -42,8 +42,10 @@ function onHash(cb: () => void) {
   return () => window.removeEventListener("hashchange", cb);
 }
 
-export function TraceView({ t, planNo, view = "", material, closeout = true }: {
+export function TraceView({ t, planNo, view = "", material, closeout = true, noPartsMap = false }: {
   t: TraceResult; planNo: number; view?: string;
+  /** The BOM has no Parts Map lines: its Parts # papers make no units (#268). */
+  noPartsMap?: boolean;
   /** Whether the person sees the Close-out log — its tab is theirs only then. */
   closeout?: boolean;
   /** The order's material (components/TraceMaterial) — none for whoever cannot open the MATERIAL tab. */
@@ -82,6 +84,7 @@ export function TraceView({ t, planNo, view = "", material, closeout = true }: {
         chips={<>
           {t.members.length > 0 && (openOrders > 0 ? <Chip tone="ok">Open</Chip> : <Chip tone="muted">Closed</Chip>)}
           {t.anyUrgent && <IconTag kind="urgent" />}
+          {noPartsMap && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${t.bom}: its Parts # papers are counted as pieces, never as units — seed it on the Plan Tracker's Plan orders › Parts maps`} />}
           {t.members.some((m) => m.priority) && <Chip tone="warn"><Star size={11} aria-hidden /> Priority</Chip>}
         </>}
         end={

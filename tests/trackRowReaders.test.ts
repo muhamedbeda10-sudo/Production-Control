@@ -53,7 +53,8 @@ const READERS = SOURCE_DIRS.flatMap(sources).flatMap((file) => {
 describe("every reader of TrackRow counts as the engine does", () => {
   it("finds the readers (the scan itself works)", () => {
     expect(READERS.length).toBeGreaterThanOrEqual(13);
-    expect(READERS.every((r) => r.at.startsWith("lib/server/tracking.ts:"))).toBe(true); // all of them there today
+    // all of them there today, and the Parts Map's writer (#268)
+    expect(READERS.every((r) => r.at.startsWith("lib/server/tracking.ts:") || r.at.startsWith("lib/server/partsMap.ts:"))).toBe(true);
   });
 
   // a new reader fails here until it spreads COUNTED, names its origins, or says why it takes every origin

@@ -6,6 +6,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ### Added
 - LV panels' and meter boxes' monthly plans on the LV Plan Tracker (Plan orders): the planning department's Sub-Station file into the LV plan, the Meter Box file into the MB plan (DMB / SMB only; CT MB and Remote MB left out and listed), or one order by hand; reviewed before Confirm like the TX file. New rights `lv.plans` and `mb.plans`, held by nobody at first (#243).
+- Parts maps (#268): the Parts Map (engine input `pmap`) has a writer again. Plan orders › Parts maps (and every TX plan review) lists the transformer BoMs with no map — their Parts # papers were counted as pieces, never as units, with nothing on screen saying why — and seeds a BoM's map from the planner's cutting library (each cut part on the Form TX line its name has on the other BoMs), reviewed, then saved under the tracking lock with Change history; right `plans.import`. A "No parts map" mark on the Plan Tracker's order row and on Trace. The rule (ADR 0015) is unchanged; LV panels and meter boxes use their line's generic map lines.
 - Plan orders: when a plan file (Transformers, Sub-Station or Meter Box) is refused because its layout changed, "Let the AI find the columns" asks the AI which column holds each field; the map is shown, then the app reads the file with it into the usual review and Confirm. The AI reads no figure (ADR 0028, #248).
 
 ### Changed
