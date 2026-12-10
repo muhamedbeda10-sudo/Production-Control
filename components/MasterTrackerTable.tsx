@@ -30,9 +30,9 @@ import { BOM_PREP_WORDS, bomPrepKey, isBomPrepFilter, matchesPrepFilter, prepFil
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { itemColor } from "@/lib/domain/productColors";
 import { ChevronRight, CornerDownRight, EyeOff, Repeat, History, Search, Star, PencilRuler } from "lucide-react";
-import { SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
+import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stickAt, useAccountSet, useColumns } from "@/components/TrackerColumns";
+import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, moShort, stageState, stickAt, TrackerLegend, useAccountSet, useColumns } from "@/components/TrackerColumns";
 import { itemFinishShare, rowBottleneck } from "@/lib/domain/trackerView";
 import type { SheetCols } from "@/lib/domain/sheet";
 
@@ -247,6 +247,7 @@ export function MasterTrackerTable({
       pressed={stages.includes(o.value)}
       onClick={() => toggleStage(o.value)}
       label={`${o.label} — pick one or more departments; the table and the cards scope to them`}
+      short={STAGE_SHORT[o.value]}
     />
   );
   // the cards talk about ONE stage: the furthest (most downstream) picked one
@@ -388,6 +389,12 @@ export function MasterTrackerTable({
     e.push({ key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(r.mo) });
     return e;
   }
+  /** The row's ⋯: the same menu as a right-click — the keyboard's way in, and a touch screen's (audit UI-19). */
+  const menuButton = (label: string, t: MenuTarget) => {
+    const on = rowMenu.menu?.payload;
+    const open = !!on && (t.kind === "mo" ? on.kind === "mo" && on.row.mo === t.row.mo : on.kind === "group" && on.bom === t.bom);
+    return <RowMenuButton className="row-menu-btn no-print" label={label} expanded={open} onOpen={(at) => rowMenu.open(at, t)} />;
+  };
 
   // Per-component progress for exactly the orders shown in the table:
   // need = required − OSP (excluded items don't count). Done = the FINAL stage
@@ -459,6 +466,7 @@ export function MasterTrackerTable({
         {/* the 🧱 filter: green every BOM material set, yellow some, red none */}
         <IconToggle
           icon={EyeOff}
+          short="Hide done"
           pressed={hideDone}
           onClick={() => setHideDone(hideDone ? "" : "1")}
           label={madeStages.length
@@ -518,6 +526,7 @@ export function MasterTrackerTable({
           <RingCard key={it} label={it} name={ITEM_NAME[it]} color={itemColor(it)} note={doneWord} done={done} need={need} wide compact />
         ))}
       </div>
+      <TrackerLegend />
       {(mtrTo || shotUnplaced) && (
         <p className="print-keep -mt-1 mb-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-xs" role="note">
           <MtrNote mtrTo={mtrTo} papersTo={papersTo} />
@@ -533,7 +542,7 @@ export function MasterTrackerTable({
               {show("mo") && <th rowSpan={2} className={`p-2 text-left stick`} style={idLayout.at.mo}>MO<SheetButton col="mo" name="MO" /></th>}
               {show("soi") && <th rowSpan={2} className={`p-2 text-left stick`} style={idLayout.at.soi} title="Sales order item">SOI<SheetButton col="soi" name="SOI" /></th>}
               {show("customer") && <th rowSpan={2} className={`p-2 text-left stick`} style={idLayout.at.customer} title="The plan sheet's customer column">Customer<SheetButton col="customer" name="Customer" /></th>}
-              <th rowSpan={2} className={`p-1 text-left stick`} style={idLayout.at.bom}>
+              <th rowSpan={2} className={`p-1 text-left stick stick-bom`} style={idLayout.at.bom}>
                 <FoldButton open={anyOn(ID_GROUP)} onClick={() => toggleCols(ID_GROUP)} label="BOM" title={anyOn(ID_GROUP) ? "Fold MO, SOI and Customer away — BOM stays" : "Show MO, SOI and Customer"} />
                 <SheetButton col="bom" name="BOM" />
               </th>
@@ -557,7 +566,7 @@ export function MasterTrackerTable({
                     type="button"
                     onClick={() => toggleCollapsed(it)}
                     aria-expanded={!folded(it)}
-                    className="print-as-text inline-flex items-center gap-1 rounded px-1 hover:bg-surface-3"
+                    className="print-as-text inline-flex min-h-6 items-center gap-1 rounded px-1 hover:bg-surface-3"
                     title={folded(it) ? `${ITEM_NAME[it]} — show its stages` : `${ITEM_NAME[it]} — fold its stages into one made % column`}
                   >
                     <ChevronRight size={12} className={`shrink-0 transition-transform ${folded(it) ? "" : "rotate-90"}`} aria-hidden />
@@ -612,7 +621,7 @@ export function MasterTrackerTable({
                     onClick={() => toggleGroup(gKey)}
                     onContextMenu={(e) => rowMenu.open(e, { kind: "group", bom: gBom, members })}
                     style={allHeld ? { background: HOLD_TINT } : undefined}
-                    title={open ? "Collapse MOs" : "Show the MOs inside this BOM · right-click for actions"}
+                    title={open ? "Collapse MOs" : "Show the MOs inside this BOM · right-click or ⋯ for actions"}
                   >
                     {(() => {
                       const pills = (
@@ -629,7 +638,7 @@ export function MasterTrackerTable({
                         <>
                           {moOn && (
                             <td className={`p-2 font-bold text-xs stick`} style={idLayout.at.mo}>
-                              <span className="flex flex-wrap items-center gap-1">{chevron}{pills}{prepTag(gBom)}{seeMaterial && <MoMaterialButton mos={members.map((m) => m.mo)} items={materialItems(members)} label={`${gBom} — ${members.length} MOs`} state={combineMaterialStates(members.flatMap((m) => (materialMarks[m.mo] ? [materialMarks[m.mo]] : [])))} />}</span>
+                              <span className="flex flex-wrap items-center gap-1">{chevron}{pills}{prepTag(gBom)}{seeMaterial && <MoMaterialButton mos={members.map((m) => m.mo)} items={materialItems(members)} label={`${gBom} — ${members.length} MOs`} state={combineMaterialStates(members.flatMap((m) => (materialMarks[m.mo] ? [materialMarks[m.mo]] : [])))} />}{menuButton(`Actions for ${gBom} (${members.length} MOs)`, { kind: "group", bom: gBom, members })}</span>
                             </td>
                           )}
                           {/* the group names its MOs by count, not by list — its SOIs
@@ -646,8 +655,8 @@ export function MasterTrackerTable({
                             </td>
                           )}
                           {/* without the MO column, BOM carries the group's chevron and marks */}
-                          <td className={`p-2 font-bold text-xs whitespace-nowrap stick`} style={idLayout.at.bom} title={gCustomer ? `${gBom} · ${gCustomer}` : gBom}>
-                            {moOn ? bomLink : <span className="flex flex-wrap items-center gap-1">{chevron}{bomLink}{pills}{prepTag(gBom)}{seeMaterial && <MoMaterialButton mos={members.map((m) => m.mo)} items={materialItems(members)} label={`${gBom} — ${members.length} MOs`} state={combineMaterialStates(members.flatMap((m) => (materialMarks[m.mo] ? [materialMarks[m.mo]] : [])))} />}</span>}
+                          <td className={`p-2 font-bold text-xs whitespace-nowrap stick stick-bom`} style={idLayout.at.bom} title={gCustomer ? `${gBom} · ${gCustomer}` : gBom}>
+                            {moOn ? bomLink : <span className="flex flex-wrap items-center gap-1">{chevron}{bomLink}{pills}{prepTag(gBom)}{seeMaterial && <MoMaterialButton mos={members.map((m) => m.mo)} items={materialItems(members)} label={`${gBom} — ${members.length} MOs`} state={combineMaterialStates(members.flatMap((m) => (materialMarks[m.mo] ? [materialMarks[m.mo]] : [])))} />}{menuButton(`Actions for ${gBom} (${members.length} MOs)`, { kind: "group", bom: gBom, members })}</span>}
                           </td>
                         </>
                       );
@@ -746,6 +755,8 @@ export function MasterTrackerTable({
         title={`${deptLabel(dept)} · ${it}: ${status}${bottleneck ? " · the stage holding this order back" : ""}${r.hold.onHold ? ` · ${HOLD_LOCKED}` : ""} · ${RECORDED_WORDS}`}
       >
         {value > 0 ? value : emptyText(dept)}
+        {/* the outline's meaning, for a screen reader (the legend under the cards says it on screen) */}
+        {bottleneck && <span className="sr-only"> — the stage holding this order back</span>}
       </td>
     );
   }
@@ -860,7 +871,7 @@ export function MasterTrackerTable({
                 className={frame}
                 style={r.hold.onHold ? { background: HOLD_TINT } : undefined}
                 onContextMenu={(e) => rowMenu.open(e, { kind: "mo", row: r })}
-                title={r.hold.onHold ? `${holdLabel(r.hold)} · right-click for actions` : undefined}
+                title={r.hold.onHold ? `${holdLabel(r.hold)} · right-click or ⋯ for actions` : undefined}
               >
                 {(() => {
                   const badges = (
@@ -895,6 +906,7 @@ export function MasterTrackerTable({
                             {!inGroup && prepTag(r.bom)}
                             {seeMaterial && <MoMaterialButton mos={[r.mo]} items={materialItems([r])} label={r.mo} state={materialMarks[r.mo] ?? null} />}
                             {badges}
+                            {menuButton(`Actions for ${r.mo}`, { kind: "mo", row: r })}
                           </span>
                         </td>
                       )}
@@ -909,15 +921,20 @@ export function MasterTrackerTable({
                         </td>
                       )}
                       {moOn ? (
-                        <td className={`p-2 font-bold whitespace-nowrap stick`} style={idLayout.at.bom}>{bomLink}</td>
+                        <td className={`p-2 font-bold whitespace-nowrap stick stick-bom`} style={idLayout.at.bom}>
+                          {bomLink}
+                          {/* below a laptop only BOM stays pinned: an order inside an opened BOM shows its MO's number there too */}
+                          {inGroup && <span className="lg:hidden block text-[10px] font-semibold text-muted">{moShort(r.mo)}</span>}
+                        </td>
                       ) : (
                         // without the MO column BOM carries the order's marks — and,
                         // inside an opened BOM, the MO (the BOM is on the row above)
-                        <td className={`p-2 font-bold text-xs ${inGroup ? "pl-5" : ""} stick`} style={{ ...idLayout.at.bom, ...holdEdge }} title={tip}>
+                        <td className={`p-2 font-bold text-xs ${inGroup ? "pl-5" : ""} stick stick-bom`} style={{ ...idLayout.at.bom, ...holdEdge }} title={tip}>
                           <span className="flex flex-wrap items-center gap-1">
                             {inGroup ? <><CornerDownRight size={12} className="text-muted shrink-0" aria-hidden />{moLink}</> : <>{bomLink}{prepTag(r.bom)}</>}
                             {seeMaterial && <MoMaterialButton mos={[r.mo]} items={materialItems([r])} label={r.mo} state={materialMarks[r.mo] ?? null} />}
                             {badges}
+                            {menuButton(`Actions for ${r.mo}`, { kind: "mo", row: r })}
                           </span>
                         </td>
                       )}

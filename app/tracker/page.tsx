@@ -9,6 +9,7 @@ import { LineSwitch } from "@/components/LineSwitch";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
 import { PageHead } from "@/components/ui";
 import { LvTrackerTable } from "@/components/LvTrackerTable";
+import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { getActiveLine } from "@/lib/server/line";
 import { lvClosedUnits } from "@/lib/server/lvTracker";
 import { closedOf } from "@/lib/server/closeoutClosings";
@@ -75,6 +76,27 @@ export default async function TrackerPage({
   // The LV panels' side: one panel per row and its three stages (with the
   // press, on the parts pressed after their punch) — no Delivered column. It
   // only reads: every stage is recorded through Read papers.
+  if (line === "LV" && sp.view === "weekly") {
+    // the Weekly Plan holds transformer weeks only: the engine's MB and LV
+    // plans carry no week (D219 — their plans come later). The view is still
+    // here, so the switch and a link never land on the monthly sheet unasked
+    // (audit UI-1), and it says plainly why it is empty.
+    return (
+      <>
+        <RememberLastVisit storageKey="tracker:last" keepLine forget={SHEET_FORGETS} />
+        <PrintHeader title="Plan Tracker — LV Panels, Weekly" />
+        {/* the switches in the top bar, where the other Plan Tracker views have them */}
+        <PageHead title="Plan Tracker" sub="Weekly plan, day by day">
+          <LineSwitch />
+          <PlanViewToggle value="weekly" />
+        </PageHead>
+        <div className="bg-surface border rounded-xl p-8 text-center text-muted" role="status">
+          No weekly plan for LV panels and meter boxes yet: the Weekly Plan holds transformer weeks only. Their orders are on the Monthly view.
+        </div>
+      </>
+    );
+  }
+
   if (line === "LV") {
     const user = await getCurrentUser(); // already read by guardTab — cached
     // the rows are the tracking engine's MB and LV plans (lib/tracking/oldTracker.ts); the Closed column the ERP's closings

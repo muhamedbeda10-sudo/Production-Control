@@ -139,7 +139,7 @@ function CenterForm({ center, sites, defaultSiteId, onClose }: { center: WorkCen
             <Field label="Order"><input name="sortOrder" inputMode="numeric" defaultValue={center?.sortOrder ?? 0} className={`${inputCls} ltr tabnum`} /></Field>
           </div>
         </ModalSection>
-        <ModalSection title="Where and what" hint="Its machines take the department and the kind of work — the shift log's stops and the 3D Floor count them by it.">
+        <ModalSection title="Where and what" hint="Its machines take the department and the kind of work — the Shifts machine stops and Capacity count them by it.">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Place">
               <select name="siteId" required defaultValue={center?.siteId ?? defaultSiteId ?? ""} className={inputCls}>

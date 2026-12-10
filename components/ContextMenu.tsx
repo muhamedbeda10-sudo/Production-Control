@@ -8,6 +8,7 @@ import { useAiPanel } from "@/components/AiPanel";
 import { pageName, readAiTarget } from "@/lib/aiTarget";
 import type { AiTarget } from "@/lib/domain/aiExplain";
 import { toneAt } from "@/lib/domain/tones";
+import { menuKeyTarget } from "@/lib/domain/keyNav";
 
 // A right-click menu for a table row. The row decides what goes in it — a
 // list of entries built at open time — so a new action is one more entry,
@@ -57,6 +58,8 @@ export function useContextMenu<T>() {
   return { menu, open, close };
 }
 
+const MENU_ITEM = "[role=menuitem]:not([disabled])";
+
 const isSep = (e: MenuEntry): e is { sep: true } => "sep" in e;
 const isHeading = (e: MenuEntry): e is { heading: string } => "heading" in e;
 
@@ -94,10 +97,26 @@ export function ContextMenu({ x, y, entries: own, target, onClose }: { x: number
   }, [x, y, asking]);
 
   // the keyboard starts on the first entry (the ⋯ button, Shift+F10), and
-  // Tab walks the rest — without scrolling the page under the menu
+  // the arrows (or Tab) walk the rest — without scrolling the page under the
+  // menu. Closed, the focus goes back where it was: the ⋯ button or the row
+  // (audit UI-21)
   useEffect(() => {
-    box.current?.querySelector<HTMLElement>("[role=menuitem]:not([disabled])")?.focus({ preventScroll: true });
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const menu = box.current;
+    menu?.querySelector<HTMLElement>(MENU_ITEM)?.focus({ preventScroll: true });
+    return () => {
+      const active = document.activeElement;
+      if (opener?.isConnected && (!active || active === document.body || menu?.contains(active))) opener.focus({ preventScroll: true });
+    };
   }, []);
+  const onArrow = (e: React.KeyboardEvent) => {
+    if (asking) return; // the reason's box keeps its own keys
+    const items = Array.from(box.current?.querySelectorAll<HTMLElement>(MENU_ITEM) ?? []);
+    const to = menuKeyTarget(e.key, items.indexOf(document.activeElement as HTMLElement), items.length);
+    if (to === null) return;
+    e.preventDefault();
+    items[to]?.focus({ preventScroll: true });
+  };
 
   // a scroll closes the menu — but not the one the opening click itself
   // causes: a ⋯ button at the far right of a wide table scrolls its
@@ -140,6 +159,7 @@ export function ContextMenu({ x, y, entries: own, target, onClose }: { x: number
       className="menu-panel animate-[drawerfade_0.14s_ease-out] fixed z-[100] min-w-[14rem] max-w-[20rem] rounded-xl border bg-surface shadow-xl p-1.5 no-print"
       style={{ left: pos.left, top: pos.top }}
       onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={onArrow}
     >
       {asking?.prompt ? (
         <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="p-1.5 space-y-2">

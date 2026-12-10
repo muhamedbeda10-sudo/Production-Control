@@ -113,13 +113,6 @@ export type FloorDept = Exclude<Dept, "Cut">;
 export function isFloorRecordDept(dept: string): dept is FloorDept {
   return (FLOOR_RECORD_DEPTS as readonly string[]).includes(dept);
 }
-/** Why a stage's total is not typed on the Plan Tracker: every stage is
- *  recorded on its own Floor page, Delivered too. */
-export function floorOnlyRefusal(dept: string): string {
-  return `${deptLabel(dept)} is recorded on the Floor (Floor → ${deptLabel(dept)}) — the Plan Tracker only reads.`;
-}
-/** A stage cell's words on the Plan Tracker where it only reads. */
-export const floorRecordedWords = (dept: string) => `recorded on Floor → ${deptLabel(dept)}`;
 
 /** One component's recorded total at a tracker stage. */
 export function stageValue(c: { cut: number; weld: number; shp: number; paint: number; delivered: number }, stage: string): number {

@@ -39,11 +39,11 @@ function ReviewView({ review }: { review: TxPlanReview }) {
         {changes === 0 && <span className="ms-2 font-semibold text-ok-fg">The list already has this: nothing to change.</span>}
       </p>
       <Section title="New orders" count={review.added.length} note="'-' on the items the model does not have">
-        <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">BoM</th><th className="p-2">Qty</th><th className="p-2">Not needed</th><th className="p-2">Remarks</th></tr></thead>
+        <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">BOM</th><th className="p-2">Qty</th><th className="p-2">Not needed</th><th className="p-2">Remarks</th></tr></thead>
         <tbody>{review.added.map((a) => (
           <tr key={a.mo} className="border-t">
             <td className="p-2 font-semibold">{short(a.mo)}</td><td className="p-2">{a.bom}</td><td className="p-2 tabnum">{a.qty}</td>
-            <td className="p-2 text-xs">{a.unknownBom ? <span className="font-semibold text-warn-fg">BoM not known: every component counted</span> : a.marked.join(", ") || "—"}</td>
+            <td className="p-2 text-xs">{a.unknownBom ? <span className="font-semibold text-warn-fg">BOM not known: every component counted</span> : a.marked.join(", ") || "—"}</td>
             <td className="p-2 text-xs">{a.remark || "—"}</td>
           </tr>))}</tbody>
       </Section>
@@ -52,7 +52,7 @@ function ReviewView({ review }: { review: TxPlanReview }) {
         <tbody>{set.map((c) => (
           <tr key={c.mo} className="border-t"><td className="p-2 font-semibold">{short(c.mo)}</td><td className="p-2">{diffText(c.set)}</td></tr>))}</tbody>
       </Section>
-      <Section title="Orders whose figures move" count={review.moved.length} note="production goes to the oldest open order of the BoM">
+      <Section title="Orders whose figures move" count={review.moved.length} note="production goes to the oldest open order of the BOM">
         <thead className="bg-brand-fill text-xs text-white"><tr><th className="p-2">MO</th><th className="p-2">Month</th><th className="p-2">Done now</th><th className="p-2">Done after</th><th className="p-2">Status after</th></tr></thead>
         <tbody>{review.moved.map((m) => (
           <tr key={m.mo} className="border-t"><td className="p-2 font-semibold">{short(m.mo)}</td><td className="p-2">{m.month}</td><td className="p-2 tabnum">{m.was ? `${m.was.done} (${m.was.status})` : "new"}</td><td className="p-2 tabnum font-semibold">{m.now.done}</td><td className="p-2">{m.now.status}</td></tr>))}</tbody>
@@ -91,7 +91,7 @@ function OrderForm({ order, setOrder, months, found, onFind, busy }: { order: Ty
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {field("Plan month", <select className="ctl" value={order.month} disabled={locked} onChange={(e) => set("month", e.target.value)}><option value="">Pick…</option>{months.map((m) => <option key={m}>{m}</option>)}</select>)}
-        {field("BoM", <input className="ctl" value={order.bom} disabled={locked} onChange={(e) => set("bom", e.target.value)} />)}
+        {field("BOM", <input className="ctl" value={order.bom} disabled={locked} onChange={(e) => set("bom", e.target.value)} />)}
         {field("Quantity", <input className="ctl text-center tabnum" type="number" min={0} step={1} inputMode="numeric" value={String(order.qty)} disabled={busy} onChange={(e) => set("qty", Number(e.target.value))} />)}
         {field("FG", <input className="ctl" value={order.fg ?? ""} disabled={locked} onChange={(e) => set("fg", e.target.value)} />)}
         {field("SOI", <input className="ctl" value={order.soi ?? ""} disabled={locked} onChange={(e) => set("soi", e.target.value)} />)}

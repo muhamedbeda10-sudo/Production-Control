@@ -170,7 +170,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
               <option value="">Why…</option>
               {DOWNTIME_REASONS.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
             </select>
-            <input value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} aria-label="Note" placeholder="Note (optional)" maxLength={200} className="ctl min-w-[12rem] flex-1" disabled={pending} />
+            <input value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} aria-label="Note" placeholder="Note (optional)" maxLength={200} dir="auto" className="ctl min-w-[12rem] flex-1" disabled={pending} />
             <button type="button" className="btn btn-primary btn-sm" disabled={pending || !ready} onClick={add}>
               {editing ? <Pencil size={14} aria-hidden /> : <Plus size={14} aria-hidden />}{editing?.isOpen && form.endTime ? "Save resolution" : editing ? "Save stop changes" : open ? "Save open stop" : "Add stop"}
             </button>
@@ -205,7 +205,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                     <Th label="Why" col="why" />
                     <Th label="Note" col="note" className="max-md:hidden" />
                     <Th label="By" col="by" className="max-md:hidden" />
-                    <th className="w-20" aria-label="Actions" />
+                    <th className="w-20"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -217,7 +217,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                       <td className="px-2 whitespace-nowrap tabnum">{r.dateISO && r.dateISO !== data.dateISO && <span className="block text-xs text-muted">Started {formatDate(r.dateISO)}</span>}{r.isOpen ? <>{r.startTime} → <span className="text-warn-fg">Still open</span></> : r.startTime && r.endTime ? <>{r.startTime} → {r.endTime}{r.endDateISO && r.endDateISO !== (r.dateISO ?? data.dateISO) ? <span className="text-muted ms-1">({formatDate(r.endDateISO)})</span> : r.endsNextDay && <span className="text-muted ms-1">(+1 day)</span>}</> : <span className="text-muted text-xs">Duration only</span>}</td>
                       <td className="px-2 text-right tabnum font-bold whitespace-nowrap">{stopDurationLabel(r.hours)}{(r.isOpen || (r.endDateISO && r.endDateISO !== (r.dateISO ?? data.dateISO)) || (r.dateISO && r.dateISO !== data.dateISO)) && <span className="block text-xs text-muted font-normal">{r.isOpen ? "so far · " : ""}{stopDurationLabel(r.dayHours)} this day</span>}</td>
                       <td className="px-2">{downtimeLabel(r.reasonCode, r.reason)}</td>
-                      <td className="px-2 text-muted max-md:hidden">{r.reasonCode ? r.reason ?? "" : ""}</td>
+                      <td className="px-2 text-muted max-md:hidden" dir="auto">{r.reasonCode ? r.reason ?? "" : ""}</td>
                       <td className="px-2 text-muted max-md:hidden">{r.recordedBy ?? ""}</td>
                       <td className="px-1 text-center">
                         {canRecord(r.dept) && (

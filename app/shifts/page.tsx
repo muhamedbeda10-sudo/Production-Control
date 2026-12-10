@@ -76,7 +76,8 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-3">
       <RememberLastVisit storageKey="shifts:last" />
-      <PageHead title="Shifts" sub="Attendance by department — man-power, present, absent, overtime" />
+      {/* the open view's own heading: the stops are not the attendance (LIVE-7) */}
+      <PageHead title="Shifts" sub={view === "downtime" ? "Machine stops of the day — which machine, how long and why" : "Attendance by department — man-power, present, absent, overtime"} />
       <ShiftsWorkspace
         top={<ShiftDaysStrip days={coverage} dayISO={day} />}
         bar={
@@ -142,7 +143,7 @@ async function engineAttendanceOf(day: string): Promise<{ eng: Awaited<ReturnTyp
 function AttendanceModes({ day, sec, rec, now }: { day: string; sec?: string; rec: "Day" | "Night" | null; now: FactoryNow }) {
   const href = (d: string, r?: string) => `/shifts?${new URLSearchParams({ day: d, ...(sec ? { sec } : {}), ...(r ? { rec: r } : {}) })}`;
   const tab = (label: string, d: string, r: string | undefined, on: boolean) => (
-    <Link href={href(d, r)} className={`chip-toggle ${on ? "is-on" : ""}`} aria-pressed={on} scroll={false}>{label}</Link>
+    <Link href={href(d, r)} className={`chip-toggle ${on ? "is-on" : ""}`} aria-current={on ? "true" : undefined} scroll={false}>{label}</Link>
   );
   const typeTab = (s: ShiftName) => {
     const d = shiftDay(day, s, now);

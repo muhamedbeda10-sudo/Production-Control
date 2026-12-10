@@ -99,7 +99,7 @@ export function MoMaterialButton({ mos, items, label, state = null, className = 
     <span className="inline-flex" onClick={stop} onContextMenu={stop}>
       <button
         type="button"
-        className={`no-print inline-flex items-center rounded px-0.5 py-0.5 hover:bg-brand-light/40 ${className}`}
+        className={`no-print inline-flex min-h-6 min-w-6 items-center justify-center rounded px-0.5 py-0.5 hover:bg-brand-light/40 ${className}`}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
         aria-label={`${many ? `Material of ${label} — set the figures for all its MOs at once` : `Material of ${label} — its figures per unit and what was closed`}${state ? ` · ${MARK_WORDS[state]}` : ""}`}

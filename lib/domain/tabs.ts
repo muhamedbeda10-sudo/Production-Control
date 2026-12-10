@@ -63,6 +63,9 @@ export const TABS: TabDef[] = [
   // the Dashboard (the engine's figures; the id stays for the rights already given). "/report" and "/report/<view>"
   // are old addresses the app sends on (next.config.ts), kept here so an old bookmark checks the same right
   { id: "report.production", label: "Dashboard", paths: ["/dashboard", "/report"] },
+  // an order or a code stage by stage (its log rows, who recorded them): a screen of its own since the audit of
+  // 10-12 — an account made before keeps it (it is not in their hidden list), a new one starts with it closed
+  { id: "trace", label: "Trace", paths: ["/trace"] },
   // the Floor pages (worklists, 3D Floor), the Daily log and the daily production report left the app (D210, D213):
   // their ids are gone from here, and one still stored for an account is dropped when read (parseHiddenTabs)
 
@@ -118,7 +121,7 @@ export function hiddenFromTicked(ticked: Iterable<string>): string {
 const covers = (base: string, path: string) => (base === "/" ? path === "/" : path === base || path.startsWith(base + "/"));
 
 /** The screen a path belongs to — null for one outside the catalog (login,
- *  trace, Users & Permissions), which every signed-in account keeps. The
+ *  Users & Permissions), which every signed-in account keeps. The
  *  address's line (`?line=LV`) picks the panels' screen where both lines
  *  share a route; `line` gives it where the address carries none. */
 export function tabForPath(pathname: string, line?: ProductLine | null): TabDef | null {

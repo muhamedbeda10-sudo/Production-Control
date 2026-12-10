@@ -103,7 +103,7 @@ export function FoldButton({ open, onClick, label, title, back = false }: { open
       type="button"
       onClick={onClick}
       aria-expanded={open}
-      className="print-as-text inline-flex items-center gap-1 rounded px-1 py-0.5 uppercase hover:bg-surface-3"
+      className="print-as-text inline-flex min-h-6 items-center gap-1 rounded px-1 py-0.5 uppercase hover:bg-surface-3"
       title={title}
     >
       {back && <ChevronRight size={12} className={`shrink-0 transition-transform ${open ? "" : "rotate-180"}`} aria-hidden />}
@@ -173,6 +173,19 @@ export const HOLD_EDGE = { boxShadow: "inset 3px 0 0 var(--warn-fg)" };
 export const BOM_W = 7.5;
 export const BOM_W_ALONE = 14;
 export const REQ_W = 7;
+/** The sheet's keys in words, under its cards: what the outlined cell means and where a row's actions are — said on
+ *  screen, not only in the cells' tooltips, which a touch screen never shows (audit UI-22, UI-19). */
+export function TrackerLegend() {
+  return (
+    <p className="tracker-legend no-print">
+      <span><i className="legend-bn" aria-hidden /> outlined: the stage holding the order back</span>
+      <span><b aria-hidden>⋯</b> or right-click a row: its trace, drawing &amp; nesting, history</span>
+    </p>
+  );
+}
+
+/** An MO's own number, short, for the pinned BOM column below a laptop: "PF01/MO/35280" → "35280". */
+export const moShort = (mo: string): string => mo.slice(mo.lastIndexOf("/") + 1) || mo;
 
 /** Urgent or on hold, beside an order's code: the mark as an icon, its words
  *  in the tooltip; a merged row adds how many of its MOs carry it. */

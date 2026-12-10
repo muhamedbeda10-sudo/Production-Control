@@ -27,13 +27,17 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
   ]);
 
   return (
-    <AiWorkspacePage
-      initialChat={{
-        isOwner: user.isOwner,
-        status: chat.status,
-        conversations,
-        open: open ? { id: open.id, turns: await chatTurnsOf(open) } : null,
-      }}
-    />
+    <>
+      {/* the page's name for a screen reader: the workspace shows its chats, not a title (LIVE-8) */}
+      <h1 className="sr-only">AI assistant</h1>
+      <AiWorkspacePage
+        initialChat={{
+          isOwner: user.isOwner,
+          status: chat.status,
+          conversations,
+          open: open ? { id: open.id, turns: await chatTurnsOf(open) } : null,
+        }}
+      />
+    </>
   );
 }

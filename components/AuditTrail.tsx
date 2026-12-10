@@ -97,7 +97,7 @@ export function AuditTrail({ rows, more, since, filter, paged, tables }: {
                 <Th label="Record" />
                 <Th label="About" full="What the row is about: an order's MO, an account's email — an order's opens it on the Plan Tracker" />
                 <Th label="What changed" className="w-full" />
-                <Th label="" full="Put a deleted row back" />
+                <Th label={<span className="sr-only">Put back</span>} full="Put a deleted row back" />
               </tr>
             </thead>
             <tbody>

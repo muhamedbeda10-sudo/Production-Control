@@ -10,7 +10,7 @@ describe("tabs — which screens an account sees", () => {
     for (const path of ["/worklist/cut", "/floor", "/handover", "/dashboards/daily"]) expect(tabForPath(path), path).toBeNull();
     expect(tabForPath("/import")?.id).toBe("orders");
     expect(tabForPath("/closeout?day=all")?.id).toBe("closeout");
-    expect(tabForPath("/trace")).toBeNull();
+    expect(tabForPath("/trace?mo=SF01%2FMO%2F1")?.id).toBe("trace");
     expect(tabForPath("/admin/users")).toBeNull();
   });
   it("has no dashboard any more — their addresses are no screen", () => {
@@ -120,7 +120,12 @@ describe("tabs — a new account and the No access page", () => {
     const hidden = parseHiddenTabs(NEW_ACCOUNT_HIDDEN_TABS());
     expect(hidden.size).toBe(TABS.length);
     expect(firstVisiblePath(hidden)).toBeNull();
-    for (const path of ["/tracker", "/tracker?line=lv", "/shifts", "/closeout"]) expect(canSeePath(hidden, path)).toBe(false);
+    for (const path of ["/tracker", "/tracker?line=lv", "/shifts", "/closeout", "/trace"]) expect(canSeePath(hidden, path)).toBe(false);
+  });
+  it("keeps Trace for an account made before it was a screen: their stored hidden list does not name it", () => {
+    const before = parseHiddenTabs("material,shifts,closeout");
+    expect(canSeePath(before, "/trace")).toBe(true);
+    expect(canSeePath(parseHiddenTabs(`${serializeHiddenTabs(before)},trace`), "/trace?bom=X")).toBe(false);
   });
   it("names the screen asked for, and nothing for an address off this app", () => {
     expect(screenLabel("/shifts")).toBe(TABS.find((t) => t.id === "shifts")!.label);

@@ -257,11 +257,11 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
               <div className="absolute top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-brand" style={{ left: `${pct(a)}%`, width: `${Math.max(0.6, pct(b) - pct(a))}%` }} />
             )}
             <input
-              type="range" min={0} max={span} value={idx(a)} aria-label="From" className="slicer-range"
+              type="range" min={0} max={span} value={idx(a)} aria-label="From" aria-valuetext={formatDate(a)} className="slicer-range"
               onChange={(e) => { const d = at(Number(e.target.value)); move([d > b ? b : d, b]); }}
             />
             <input
-              type="range" min={0} max={span} value={idx(b)} aria-label="To" className="slicer-range"
+              type="range" min={0} max={span} value={idx(b)} aria-label="To" aria-valuetext={formatDate(b)} className="slicer-range"
               onChange={(e) => { const d = at(Number(e.target.value)); move([a, d < a ? a : d]); }}
             />
           </div>

@@ -124,6 +124,13 @@ describe("searchHits — where a line opens", () => {
     expect(lv).toMatchObject({ to: "trace", href: "/trace?mo=SF01%2FMO%2F91001", also: [] });
   });
 
+  it("offers no trace to an account the Trace is switched off for — and drops a result with nowhere to open", () => {
+    const [open] = searchHits([], ORDERS, [], "s01001", [], { ...can, trace: false });
+    expect(open.also.map((t) => t.to)).toEqual(["material"]);
+    // the LV order: no LV tracker, no trace, no material — nothing to open
+    expect(searchHits([], ORDERS, [], "lss", [], { ...can, trace: false })).toEqual([]);
+  });
+
   it("opens a code on the tracker too — its open orders, the closed ones only when none is open", () => {
     const [code] = searchHits([], [], CODES, "14003", [], can);
     expect(code).toMatchObject({ to: "tracker", find: { line: "TR", text: "14003E11M11", closed: false } });

@@ -29,12 +29,12 @@ export function ShiftsLineFilter({ filter, period }: { filter: RosterFilter; per
   return (
     <>
       <nav className="seg" aria-label="Line">
-        <button type="button" className={`seg-icon ${filter === "" ? "on" : ""}`} aria-pressed={filter === ""} onClick={() => setFilter("")} onPointerEnter={() => { if (filter !== "") rest(hrefOf("")); }} onPointerLeave={() => rest(null)} title="Everyone" aria-label="Everyone"><Users size={16} aria-hidden /></button>
+        <button type="button" className={`seg-icon ${filter === "" ? "on" : ""}`} aria-pressed={filter === ""} onClick={() => setFilter("")} onPointerEnter={() => { if (filter !== "") rest(hrefOf("")); }} onPointerLeave={() => rest(null)} title="Everyone" aria-label="All workers"><Users size={16} aria-hidden /><span className="seg-word">All</span></button>
         {WORKER_GROUPS.map((g) => {
           const Icon = LINE_ICON[g.key];
           return (
-            <button key={g.key} type="button" className={`seg-icon ${lineOfFilter === g.key ? "on" : ""}`} aria-pressed={lineOfFilter === g.key} onClick={() => setFilter(`line:${g.key}`)} onPointerEnter={() => { if (filter !== `line:${g.key}`) rest(hrefOf(`line:${g.key}`)); }} onPointerLeave={() => rest(null)} title={g.label} aria-label={g.label}>
-              <Icon size={16} aria-hidden />
+            <button key={g.key} type="button" className={`seg-icon ${lineOfFilter === g.key ? "on" : ""}`} aria-pressed={lineOfFilter === g.key} onClick={() => setFilter(`line:${g.key}`)} onPointerEnter={() => { if (filter !== `line:${g.key}`) rest(hrefOf(`line:${g.key}`)); }} onPointerLeave={() => rest(null)} title={g.label} aria-label={`${g.key}: ${g.label}`}>
+              <Icon size={16} aria-hidden /><span className="seg-word">{g.key}</span>
             </button>
           );
         })}

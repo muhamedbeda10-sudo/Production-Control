@@ -4,6 +4,7 @@ import { groupAchievement } from "@/lib/domain/achievement";
 import { groupByBomInFillOrder } from "@/lib/domain/sheetOrder";
 import { MonthPill, planMonthOf } from "@/components/MonthPill";
 import { LineSwitch } from "@/components/LineSwitch";
+import { PlanViewToggle } from "@/components/PlanViewToggle";
 import { traceHref } from "@/lib/domain/links";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
@@ -16,16 +17,16 @@ import { useClosedRows } from "@/components/useSetParam";
 import { Num, Soi } from "@/components/ui";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { TrackerScope, type TrackerFilter } from "@/components/TrackerScope";
-import { SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
+import { RowMenuButton, SheetButton, useSheet, EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { IconTag } from "@/components/Badge";
-import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, useColumns } from "@/components/TrackerColumns";
+import { AchCell, BOM_W, BOM_W_ALONE, FoldButton, HOLD_EDGE, HOLD_TINT, HoldMark, CloseoutCell, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, moShort, stageState, stageWords, stickAt, TrackerLegend, useColumns } from "@/components/TrackerColumns";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
 import { HistoryModal } from "@/components/HistoryModal";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { LV_DELIVERED, LV_PRESS, LV_STAGES, LV_FAMILIES, LV_FAMILY_LABEL, LV_STAGE_LABEL, LV_STAGE_SHORT, lvComplete, lvStageOf, type LvStep } from "@/lib/domain/lv";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
 import { MB_KIND_LABEL, MB_KIND_TAG, mbPartName, type MbPartState } from "@/lib/domain/meterBox";
-import { filterLvTracker, lvDoneAt, lvStageStats, lvStagesOf, showsCloseoutColumns } from "@/lib/domain/trackerSummary";
+import { filterLvTracker, lvDoneAt, lvStageStats, lvStagesOf, lvWeldStats, showsCloseoutColumns } from "@/lib/domain/trackerSummary";
 import { lvBottleneck } from "@/lib/domain/trackerView";
 import type { UserPrefs } from "@/lib/domain/userPrefs";
 import type { LvTrackerRow } from "@/lib/server/lvTracker";
@@ -71,22 +72,25 @@ const SHEET_COLS: SheetCols<LvTrackerRow> = {
 
 
 /** The frozen identifiers' widths — whichever of MO, SOI and Customer are
- *  shown, then BoM (wide enough for the longest code on the sheet, wider
+ *  shown, then BOM (wide enough for the longest code on the sheet, wider
  *  still when MO is hidden: it then carries the marks), then Required. */
 const ID_W: Record<"mo" | "soi" | "customer", number> = { mo: 12.5, soi: 6.75, customer: 7.5 };
 const BOM_W_MAX = 16;
-/** A BoM code's room in rem: its characters (bold 12px, about half a rem
+/** A BOM code's room in rem: its characters (bold 12px, about half a rem
  *  each) plus the cell's padding — never narrower than the column's floor,
  *  never past its ceiling. */
 const bomWidth = (boms: readonly string[], floor: number) => Math.min(BOM_W_MAX, Math.max(floor, 1.5 + Math.max(0, ...boms.map((b) => b.length)) * 0.5));
 
 /** The sheet's optional columns. MO, SOI and Customer fold away behind
- *  BoM's arrow, Product and SEC Item behind Required's, Left behind %'s; the
- *  rest always draw — the table head's own chooser hides any column. BoM
+ *  BOM's arrow, Product and SEC Item behind Required's, Left behind %'s; the
+ *  rest always draw — the table head's own chooser hides any column. BOM
  *  always shows. */
+/** What a stage card says its pieces are ("bent", never "bended"). */
+const LV_DONE_WORD: Record<(typeof LV_STAGES)[number], string> = { Punching: "punched", Bending: "bent", Painting: "painted" };
+
 type ColKey = "mo" | "soi" | "customer" | "product" | "sec" | "week" | "required" | "left" | "pct" | "status";
 const COL_KEYS: ColKey[] = ["mo", "soi", "customer", "product", "sec", "week", "required", "left", "pct", "status"];
-/** What a first visit shows: BoM, the plan's Week, Required, the stages, %, Status. */
+/** What a first visit shows: BOM, the plan's Week, Required, the stages, %, Status. */
 const DEFAULT_COLS: ColKey[] = ["week", "required", "pct", "status"];
 const ID_GROUP: ColKey[] = ["mo", "soi", "customer"];
 const SPEC_GROUP: ColKey[] = ["product", "sec", "week"];
@@ -133,7 +137,10 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
   // the sheet each person keeps on their account: the columns opened or
   // folded from their heads (any column hides from the head's chooser)
   const cols = useColumns("lvtracker:cols", prefs["lvtracker:cols"], DEFAULT_COLS, undefined, ALWAYS_COLS);
-  const show = cols.isOn;
+  // the plan's Week column only where an order on the sheet has a week: the panels' and meter boxes' plans mostly
+  // carry none, and a column of "—" on every row says nothing (audit LIVE-9)
+  const anyWeek = useMemo(() => rows.some((r) => !!r.planWeek), [rows]);
+  const show = (k: ColKey) => (k === "week" ? anyWeek && cols.isOn(k) : cols.isOn(k));
   // the Dept filter, as on the transformers' sheet: only the picked stages'
   // columns (Press rides with Punching), the cards with them; Closed is one
   // more pick. Hide finished leaves out the orders through the picked stages
@@ -239,11 +246,12 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
 
   // The cards report exactly the orders currently shown in the table — the picked stages' alone.
   const cards = lvStageStats(filtered).filter((c) => stages.includes(c.stage));
+  const weldCard = lvWeldStats(filtered);
 
   // shared BOMs: one summary row per BOM, expandable to its MOs — the way the
   // planner reads the transformer tracker
   // the heads' own sort and filter, on what the bar's filters leave; the
-  // groups follow them, so a BoM with no row left disappears
+  // groups follow them, so a BOM with no row left disappears
   const sheet = useSheet(filtered, SHEET_COLS);
   const sheetRows = sheet.rows;
   // each group's MOs in the fill order, even under a head's sort
@@ -267,6 +275,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
         title={words}
       >
         {value > 0 ? value : ""}
+        {/* the outline's meaning, for a screen reader (the legend under the cards says it on screen) */}
+        {look.bottleneck && <span className="sr-only"> — the stage holding this order back</span>}
       </td>
     );
   }
@@ -278,7 +288,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
 
   /** The Weld cell, read only: welded as the sheet's plan counts it (no stage the app records). */
   function weldCell(key: string, value: number | undefined, target: number, held: boolean) {
-    if (value === undefined) return <td key={key} className="na-cell" title="No welding on this order's plan" aria-label="Not welded" />;
+    if (value === undefined) return <td key={key} className="na-cell" title="No welding on this order's plan" aria-label="No welding on its plan" />;
     const meter = meterStyle(value, target);
     return (
       <td key={key} className={`stage-cell ${stageState(value, target, held)} ${meter ? "stage-meter" : ""} p-1 text-center tabnum`} style={meter} title={`Welding: ${stageWords(value, target)} · as the plan counts it`}>
@@ -287,7 +297,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
     );
   }
 
-  /** The Closed column, read-only: an order's — or a merged BoM's MOs' summed. */
+  /** The Closed column, read-only: an order's — or a merged BOM's MOs' summed. */
   function closeoutCell(members: LvTrackerRow[], label: string) {
     return (
       <CloseoutCell
@@ -315,6 +325,12 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
     e.push({ key: "history", icon: History, label: "History", hint: "Who changed this order and its records, and when", onSelect: () => setHistoryOf(r.mo) });
     return e;
   }
+  /** The row's ⋯: the same menu as a right-click — the keyboard's way in, and a touch screen's (audit UI-19). */
+  const menuButton = (label: string, t: MenuTarget) => {
+    const on = rowMenu.menu?.payload;
+    const open = !!on && (t.kind === "mo" ? on.kind === "mo" && on.row.mo === t.row.mo : on.kind === "group" && on.bom === t.bom);
+    return <RowMenuButton className="row-menu-btn no-print" label={label} expanded={open} onOpen={(at) => rowMenu.open(at, t)} />;
+  };
 
   function moRow(r: LvTrackerRow, inGroup: boolean, lastInGroup = false) {
     const held = r.hold.onHold;
@@ -332,7 +348,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
             type="button"
             onClick={(e) => { e.stopPropagation(); toggleParts(r.mo); }}
             aria-expanded={partsOpen}
-            aria-label={`${partsOpen ? "Hide" : "Show"} the ${r.parts.length} parts of ${r.mo}`}
+            // the name starts with what the pill shows (WCAG 2.5.3)
+            aria-label={`${r.mbKind ? `${MB_KIND_TAG[r.mbKind]} ` : ""}×${r.parts.length}: ${partsOpen ? "hide" : "show"} the parts of ${r.mo}`}
             className="pill pill-muted cursor-pointer"
             title={`${r.mbKind ? MB_KIND_LABEL[r.mbKind] : "Made part by part"} — made part by part. ${partsOpen ? "Hide" : "Show"} its ${r.parts.length} parts`}
           >
@@ -353,7 +370,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
         className={`${frame} ${r.status === "closed" ? "opacity-60" : ""}`}
         style={held ? { background: HOLD_TINT } : undefined}
         onContextMenu={(e) => rowMenu.open(e, { kind: "mo", row: r })}
-        title={held ? `${holdLabel(r.hold)} · right-click for actions` : undefined}
+        title={held ? `${holdLabel(r.hold)} · right-click or ⋯ for actions` : undefined}
       >
         {moOn && (
           <td className={`p-2 font-bold text-xs ${inGroup ? "pl-5" : ""} stick`} style={{ ...idLayout.at.mo, ...edge }}>
@@ -362,6 +379,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
               {moLink}
               {!inGroup && prepTag(r.bom)}
               {badges}
+              {menuButton(`Actions for ${r.mo}`, { kind: "mo", row: r })}
             </span>
           </td>
         )}
@@ -372,14 +390,19 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
           </td>
         )}
         {moOn ? (
-          <td className="p-2 font-bold text-xs whitespace-nowrap stick" style={idLayout.at.bom}>{inGroup ? <span className="text-muted">{r.bom}</span> : bomLink}</td>
+          <td className="p-2 font-bold text-xs whitespace-nowrap stick stick-bom" style={idLayout.at.bom}>
+            {inGroup ? <span className="text-muted">{r.bom}</span> : bomLink}
+            {/* below a laptop only BOM stays pinned: an order inside an opened BOM shows its MO's number there too */}
+            {inGroup && <span className="lg:hidden block text-[10px] font-semibold">{moShort(r.mo)}</span>}
+          </td>
         ) : (
-          // without the MO column BoM carries the order's marks — and, inside
-          // an opened BoM, the MO (the BoM is on the row above)
-          <td className={`p-2 font-bold text-xs ${inGroup ? "pl-5" : ""} stick`} style={{ ...idLayout.at.bom, ...edge }} title={`${r.mo} · ${r.bom}${r.customer ? ` · ${r.customer}` : ""}`}>
+          // without the MO column BOM carries the order's marks — and, inside
+          // an opened BOM, the MO (the BOM is on the row above)
+          <td className={`p-2 font-bold text-xs ${inGroup ? "pl-5" : ""} stick stick-bom`} style={{ ...idLayout.at.bom, ...edge }} title={`${r.mo} · ${r.bom}${r.customer ? ` · ${r.customer}` : ""}`}>
             <span className="flex flex-wrap items-center gap-1">
               {inGroup ? <><CornerDownRight size={12} className="text-muted shrink-0" aria-hidden />{moLink}</> : <>{bomLink}{prepTag(r.bom)}</>}
               {badges}
+              {menuButton(`Actions for ${r.mo}`, { kind: "mo", row: r })}
             </span>
           </td>
         )}
@@ -431,7 +454,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
         {moOn && <td className="p-1.5 stick" style={idLayout.at.mo}>{label}</td>}
         {show("soi") && <td className="p-1.5 stick" style={idLayout.at.soi} />}
         {show("customer") && <td className="p-1.5 stick" style={idLayout.at.customer} />}
-        <td className="p-1.5 stick" style={idLayout.at.bom}>{moOn ? null : label}</td>
+        <td className="p-1.5 stick stick-bom" style={idLayout.at.bom}>{moOn ? <span className="lg:hidden">{label}</span> : label}</td>
         {show("product") && <td className="p-1.5" />}
         {show("sec") && <td className="p-1.5" />}
         {show("week") && <td className="p-1.5" />}
@@ -493,7 +516,7 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
       <TrackerScope filters={activeFilters} onReset={resetFilters} />
 
       <FilterBar count={sheet.rows.length} total={rows.length} onReset={resetFilters} showReset={false} hasActive={activeFilters.length > 0} exportHere={false}
-        head={<><LineSwitch /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / FG / SEC…" settle />{barTools}</>}
+        head={<><LineSwitch /><PlanViewToggle value="monthly" /><SearchBox value={q} onChange={setQ} placeholder="Search MO / BOM / SOI / Customer / FG / SEC…" settle />{barTools}</>}
       >
         <SelectFilter label="Plan month" value={month} onChange={setMonth} options={months.map((m) => ({ value: m, label: m }))} />
         {products.length > 1 && <SelectFilter label="Product" value={product} onChange={setProduct} options={products.map((p) => ({ value: p, label: p }))} />}
@@ -502,13 +525,14 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
           <span className="filter-label max-sm:hidden">Dept</span>
           <div className="chip-row sm:flex sm:flex-wrap sm:gap-1">
             {LV_STAGES.map((st) => (
-              <IconToggle key={st} icon={STAGE_ICON[st] ?? STAGE_ICON.Painting} pressed={picked.includes(st)} onClick={() => toggleStage(st)} label={`${LV_STAGE_LABEL[st]}${st === "Punching" ? " (with Press)" : ""} — pick one or more stages; the table and the cards scope to them`} />
+              <IconToggle key={st} icon={STAGE_ICON[st] ?? STAGE_ICON.Painting} pressed={picked.includes(st)} onClick={() => toggleStage(st)} label={`${LV_STAGE_LABEL[st]}${st === "Punching" ? " (with Press)" : ""} — pick one or more stages; the table and the cards scope to them`} short={LV_STAGE_SHORT[st]} />
             ))}
             {seeCloseout && <CloseoutPick pressed={closeoutPicked} onToggle={() => setCloseoutPick(closeoutPicked ? "" : "1")} />}
           </div>
         </div>
         <IconToggle
           icon={EyeOff}
+          short="Hide done"
           pressed={hideDone}
           onClick={() => setHideDone(hideDone ? "" : "1")}
           label={picked.length
@@ -527,9 +551,14 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
       {/* the filtered orders at a glance: panels through each making stage */}
       <div className={`print-keep ${RING_GRID} mb-3`}>
         {cards.map((c) => (
-          <RingCard wide compact key={c.stage} label={LV_STAGE_SHORT[c.stage]} note={`${c.stage.toLowerCase().replace(/ing$/, "ed")}`} done={c.done} need={c.need} />
+          <Fragment key={c.stage}>
+            <RingCard wide compact label={LV_STAGE_SHORT[c.stage]} note={LV_DONE_WORD[c.stage]} done={c.done} need={c.need} />
+            {/* welding, read from the plans' Weld cells, rides with Bending — as its column does (audit LIVE-9) */}
+            {c.stage === "Bending" && showWeld && weldCard && <RingCard wide compact label="Weld" note="welded" done={weldCard.done} need={weldCard.need} />}
+          </Fragment>
         ))}
       </div>
+      <TrackerLegend />
 
       <TableFrame sheet={sheet} className="print-flow print-fit erp-scroll bg-surface border rounded-[10px] overflow-auto md:shrink md:min-h-0" density="own">
         <table className="erp-table grid-lines w-full border-collapse">
@@ -538,9 +567,9 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
               {moOn && <th className="p-2 text-left stick" style={idLayout.at.mo}>MO<SheetButton col="mo" name="MO" /></th>}
               {show("soi") && <th className="p-2 text-left stick" style={idLayout.at.soi} title="Sales order item">SOI<SheetButton col="soi" name="SOI" /></th>}
               {show("customer") && <th className="p-2 text-left stick" style={idLayout.at.customer}>Customer<SheetButton col="customer" name="Customer" /></th>}
-              <th className="p-1 text-left stick" style={idLayout.at.bom}>
-                <FoldButton open={cols.anyOn(ID_GROUP)} onClick={() => cols.toggle(ID_GROUP)} label="BoM" title={cols.anyOn(ID_GROUP) ? "Fold MO, SOI and Customer away — BoM stays" : "Show MO, SOI and Customer"} />
-                <SheetButton col="bom" name="BoM" />
+              <th className="p-1 text-left stick stick-bom" style={idLayout.at.bom}>
+                <FoldButton open={cols.anyOn(ID_GROUP)} onClick={() => cols.toggle(ID_GROUP)} label="BOM" title={cols.anyOn(ID_GROUP) ? "Fold MO, SOI and Customer away — BOM stays" : "Show MO, SOI and Customer"} />
+                <SheetButton col="bom" name="BOM" />
               </th>
               {show("product") && <th className="p-2" title="The panel or meter box type">Product<SheetButton col="product" name="Product" /></th>}
               {show("sec") && <th className="p-2 text-left">SEC Item<SheetButton col="sec" name="SEC Item" /></th>}
@@ -606,11 +635,11 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
                     style={allHeld ? { background: HOLD_TINT } : undefined}
                     onClick={() => toggleGroup(gKey)}
                     onContextMenu={(e) => rowMenu.open(e, { kind: "group", bom, members })}
-                    title={open ? "Collapse MOs" : "Show the MOs inside this BOM · right-click for actions"}
+                    title={open ? "Collapse MOs" : "Show the MOs inside this BOM · right-click or ⋯ for actions"}
                   >
                     {moOn && (
                       <td className="p-2 font-bold text-xs stick" style={idLayout.at.mo}>
-                        <span className="flex flex-wrap items-center gap-1">{caret}{members.length} MOs{prepTag(bom)}{marks}</span>
+                        <span className="flex flex-wrap items-center gap-1">{caret}{members.length} MOs{prepTag(bom)}{marks}{menuButton(`Actions for ${bom} (${members.length} MOs)`, { kind: "group", bom, members })}</span>
                       </td>
                     )}
                     {show("soi") && <td className="p-2 whitespace-nowrap stick" style={idLayout.at.soi}><Soi soi={null} /></td>}
@@ -619,8 +648,8 @@ export function LvTrackerTable({ rows, hasClosed, closedTotal, prefs = {}, head,
                         <span className="block truncate">{customers.join(" · ") || "—"}</span>
                       </td>
                     )}
-                    <td className="p-2 font-bold text-xs stick" style={idLayout.at.bom}>
-                      {moOn ? bomLink : <span className="flex flex-wrap items-center gap-1">{caret}{bomLink}<span className="text-muted font-normal">×{members.length}</span>{prepTag(bom)}{marks}</span>}
+                    <td className="p-2 font-bold text-xs stick stick-bom" style={idLayout.at.bom}>
+                      {moOn ? bomLink : <span className="flex flex-wrap items-center gap-1">{caret}{bomLink}<span className="text-muted font-normal">×{members.length}</span>{prepTag(bom)}{marks}{menuButton(`Actions for ${bom} (${members.length} MOs)`, { kind: "group", bom, members })}</span>}
                     </td>
                     {show("product") && <td className="p-2 text-center">{[...new Set(members.map((m) => m.product).filter(Boolean))].map((p) => <span key={p} className="pill pill-muted me-1">{p}</span>)}</td>}
                     {show("sec") && <td className="p-2 text-xs text-muted tabnum">{[...new Set(members.map((m) => m.secItem).filter(Boolean))].join(", ") || "—"}</td>}

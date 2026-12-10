@@ -62,7 +62,7 @@ export function ShiftsWorkspace({ top, bar, attendance, downtime, history, dayIS
         {bar}
         <div ref={setSlot} className="contents" />
         {tab === "attendance" && (
-          <button type="button" className="icon-btn icon-btn-md ms-auto" onClick={() => setHistoryOpen(true)} aria-haspopup="dialog" aria-label="Recorded days" title="Recorded days — every recorded day; open one, or delete days">
+          <button type="button" className="icon-btn icon-btn-md ms-auto" onClick={() => setHistoryOpen(true)} aria-haspopup="dialog" aria-label="Recorded days" title="Recorded days — every recorded day; open one. Attendance is fixed or voided on the Log">
             <CalendarDays size={16} aria-hidden />
           </button>
         )}

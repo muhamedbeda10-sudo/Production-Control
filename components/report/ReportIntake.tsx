@@ -52,9 +52,9 @@ const numIn = (v: string): number | null => (v.trim() === "" ? null : Number(v))
 
 /** A row's checks: what blocks it, what needs a look, and, for a row flagged as already recorded (or read again), its own
  *  "record anyway" tick (audit LOG-1: one row at a time, never the whole batch; attendance: "replace"). */
-function Check({ block, warn, flag, anyway, setAnyway, note, from }: { block: string[]; warn: string[]; flag: RowFlag | null; anyway: boolean; setAnyway: (v: boolean) => void; note: string; from: string }) {
+function Check({ id, block, warn, flag, anyway, setAnyway, note, from }: { id: string; block: string[]; warn: string[]; flag: RowFlag | null; anyway: boolean; setAnyway: (v: boolean) => void; note: string; from: string }) {
   return (
-    <div className="flex flex-col gap-0.5 text-xs">
+    <div id={id} className="flex flex-col gap-0.5 text-xs">
       {block.length ? <span className="font-semibold text-bad-fg">{block.join(" · ")}</span>
         : warn.length ? <span className="font-semibold text-warn-fg">{warn.join(" · ")}</span>
         : !flag ? <span className="font-semibold text-ok-fg">OK</span> : null}
@@ -70,12 +70,12 @@ function Check({ block, warn, flag, anyway, setAnyway, note, from }: { block: st
   );
 }
 
-/** A row's day and shift, one above the other. */
-function When({ date, shift, max, set }: { date: string; shift: ShiftName | ""; max: string; set: (p: { date?: string; shift?: ShiftName | "" }) => void }) {
+/** A row's day and shift, one above the other. A missing shift is marked and tied to the row's check, which says why (UI-9). */
+function When({ date, shift, max, set, checkId }: { date: string; shift: ShiftName | ""; max: string; set: (p: { date?: string; shift?: ShiftName | "" }) => void; checkId: string }) {
   return (
     <div className="flex flex-col gap-1">
       <input type="date" className="ctl w-[8.5rem]" value={date} max={max} onChange={(e) => set({ date: e.target.value })} aria-label="Date" />
-      <select className={`ctl w-[8.5rem] ${shift ? "" : "border-bad-fg"}`} value={shift} onChange={(e) => set({ shift: e.target.value as ShiftName | "" })} aria-label="Shift"><option value="">Shift?</option><option>Day</option><option>Night</option></select>
+      <select className={`ctl w-[8.5rem] ${shift ? "" : "border-bad-fg"}`} value={shift} onChange={(e) => set({ shift: e.target.value as ShiftName | "" })} aria-label="Shift" aria-invalid={!shift || undefined} aria-describedby={shift ? undefined : checkId}><option value="">Shift?</option><option>Day</option><option>Night</option></select>
     </div>
   );
 }
@@ -119,6 +119,7 @@ function PaperStrip({ papers }: { papers: PaperChip[] | null }) {
 export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolean; offReason: string; todayISO: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [whyOff, setWhyOff] = useState(false); // the reason it is off, shown on a tap
   const [day, setDay] = useState(todayISO);
   const [shift, setShift] = useState<ShiftName | "">("");
   const [picked, setPicked] = useState<File[]>([]);
@@ -279,9 +280,11 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
 
   return (
     <>
-      <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpen(true)} disabled={!enabled} title={enabled ? "Read production and attendance from photos, Excel files or PDFs" : offReason}>
+      {/* switched off, the button still takes a tap: it says why, where a tooltip never shows (UI-22) */}
+      <button type="button" className={`btn btn-primary btn-sm ${enabled ? "" : "opacity-50 cursor-not-allowed"}`} onClick={() => (enabled ? setOpen(true) : setWhyOff((v) => !v))} aria-disabled={!enabled || undefined} aria-expanded={enabled ? undefined : whyOff} title={enabled ? "Read production and attendance from photos, Excel files or PDFs" : offReason}>
         <FileUp size={15} aria-hidden /> Read papers
       </button>
+      {!enabled && whyOff && <span role="status" className="text-xs text-muted max-w-[22rem]">{offReason}</span>}
       {open && (
         <Modal title="Read papers with AI" sub="Photos, Excel files or PDFs: production and attendance, checked by you before anything is recorded." icon={FileUp} tone="ai" width="max-w-[min(1500px,96vw)]" busy={reading || saving} focusField={false} onClose={close}>
           <div className="flex flex-col gap-3">
@@ -369,8 +372,8 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
 
                   <div className="flex flex-wrap items-center gap-2">
                     <nav className="seg" aria-label="Rows">
-                      <button type="button" className={tab === "log" ? "on" : ""} onClick={() => setTab("log")}>Production ({log.length})</button>
-                      <button type="button" className={tab === "att" ? "on" : ""} onClick={() => setTab("att")}>Attendance ({att.length})</button>
+                      <button type="button" className={tab === "log" ? "on" : ""} aria-pressed={tab === "log"} onClick={() => setTab("log")}>Production ({log.length})</button>
+                      <button type="button" className={tab === "att" ? "on" : ""} aria-pressed={tab === "att"} onClick={() => setTab("att")}>Attendance ({att.length})</button>
                     </nav>
                     <button type="button" className="btn btn-ghost btn-sm ms-auto" disabled={saving} onClick={() => (tab === "log" ? setLog((xs) => [...xs, { ...blankLog(day, shift), key: ++seq }]) : setAtt((xs) => [...xs, { ...blankAtt(day, shift), key: ++seq }]))}>
                       <Plus size={14} aria-hidden /> Row
@@ -388,10 +391,10 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                             const c = checks.log[i], sw = stageWarn.get(r.key) ?? [], f = flags.get(r.key) ?? null;
                             return (
                               <tr key={r.key} className={`border-t ${c?.block.length || flagStops(f, r.anyway) ? "bg-bad-bg/40" : f || !r.sure || sw.length || r.moved ? "bg-warn-bg/40" : ""}`}>
-                                <td className="min-w-[8.5rem] max-w-[12rem]">{c && <Check block={c.block} warn={[...sw, ...c.warn]} flag={f} anyway={!!r.anyway} setAnyway={(v) => tickL(r.key, v)} note={r.note} from={fileName(r.file)} />}</td>
-                                <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setL(r.key, when(p))} /></td>
+                                <td className="min-w-[8.5rem] max-w-[12rem]">{c && <Check id={`ri-chk-l${r.key}`} block={c.block} warn={[...sw, ...c.warn]} flag={f} anyway={!!r.anyway} setAnyway={(v) => tickL(r.key, v)} note={r.note} from={fileName(r.file)} />}</td>
+                                <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setL(r.key, when(p))} checkId={`ri-chk-l${r.key}`} /></td>
                                 <td><select className="ctl w-28" value={r.stage} onChange={(e) => setL(r.key, { stage: e.target.value })} aria-label="Stage"><option value="">-</option>{vocab.stages.map((x) => <option key={x}>{x}</option>)}{r.stage && !vocab.stages.includes(r.stage) && <option>{r.stage}</option>}</select></td>
-                                <td><input type="text" className={`ctl w-32 ${r.stage === "Cutting" && !r.machine ? "border-bad-fg" : ""}`} list="ri-machines" value={r.machine} onChange={(e) => setL(r.key, { machine: e.target.value })} aria-label="Machine" /></td>
+                                <td><input type="text" className={`ctl w-32 ${r.stage === "Cutting" && !r.machine ? "border-bad-fg" : ""}`} list="ri-machines" value={r.machine} onChange={(e) => setL(r.key, { machine: e.target.value })} aria-label="Machine" aria-invalid={(r.stage === "Cutting" && !r.machine) || undefined} aria-describedby={r.stage === "Cutting" && !r.machine ? `ri-chk-l${r.key}` : undefined} /></td>
                                 <td><div className="flex flex-col gap-1"><input type="text" className="ctl w-28" list="ri-fgs" value={r.fg} placeholder="FG" onChange={(e) => setL(r.key, { fg: e.target.value })} aria-label="FG" /><input type="text" className="ctl w-28" list="ri-boms" value={r.bom} placeholder="BOM" onChange={(e) => setL(r.key, { bom: e.target.value })} aria-label="BOM" /></div></td>
                                 <td><input type="text" className="ctl w-32" list="ri-parts" value={r.part} onChange={(e) => setL(r.key, { part: e.target.value })} aria-label="Part" /></td>
                                 <td><div className="flex flex-col gap-1"><input type="number" min={1} step={1} className="ctl w-20 tabnum" value={r.qty ?? ""} placeholder="Qty" onChange={(e) => setL(r.key, { qty: numIn(e.target.value) })} aria-label="Quantity" /><input type="text" className="ctl w-20" value={r.partsNo} placeholder="Parts #" onChange={(e) => setL(r.key, { partsNo: e.target.value })} aria-label="Parts #" /></div></td>
@@ -413,8 +416,8 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
                             const c = checks.att[i], f = flags.get(r.key) ?? null;
                             return (
                               <tr key={r.key} className={`border-t ${c?.block.length || flagStops(f, r.anyway) ? "bg-bad-bg/40" : f || !r.sure || r.moved ? "bg-warn-bg/40" : ""}`}>
-                                <td className="min-w-[9rem] max-w-[13rem]">{c && <Check block={c.block} warn={c.warn} flag={f} anyway={!!r.anyway} setAnyway={(v) => tickA(r.key, v)} note={r.note} from={fileName(r.file)} />}</td>
-                                <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setA(r.key, when(p))} /></td>
+                                <td className="min-w-[9rem] max-w-[13rem]">{c && <Check id={`ri-chk-a${r.key}`} block={c.block} warn={c.warn} flag={f} anyway={!!r.anyway} setAnyway={(v) => tickA(r.key, v)} note={r.note} from={fileName(r.file)} />}</td>
+                                <td><When date={r.date} shift={r.shift} max={answer.todayISO} set={(p) => setA(r.key, when(p))} checkId={`ri-chk-a${r.key}`} /></td>
                                 <td><select className="ctl w-44" value={r.dept} onChange={(e) => setA(r.key, { dept: e.target.value })} aria-label="Department"><option value="">-</option>{vocab.depts.map((x) => <option key={x}>{x}</option>)}{r.dept && !vocab.depts.includes(r.dept) && <option>{r.dept}</option>}</select></td>
                                 {ATT_NUMS.map((k) => (
                                   <td key={k}><input type="number" min={0} step={1} className="ctl w-16 tabnum" value={r[k] ?? ""} onChange={(e) => setA(r.key, { [k]: numIn(e.target.value) } as Partial<AttDraft>)} aria-label={k} /></td>

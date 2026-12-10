@@ -79,9 +79,9 @@ describe("LV tracker view", () => {
     expect(cards.mock.calls.map(([props]) => props.label)).toEqual(["Punch", "Bend", "Paint"]);
     expect(html).not.toMatch(/Weld/);
     expect(html).not.toMatch(/Dlvd/);
-    // Press sits right after Punch; a panel's Press cell is hatched
-    expect(html.indexOf(">Punch<")).toBeLessThan(html.indexOf(">Press</th>"));
-    expect(html.indexOf(">Press</th>")).toBeLessThan(html.indexOf(">Bend<"));
+    // Press sits right after Punch; a panel's Press cell is hatched (the heads: the Dept toggles show the same short words)
+    expect(html.indexOf(">Punch<button")).toBeLessThan(html.indexOf(">Press</th>"));
+    expect(html.indexOf(">Press</th>")).toBeLessThan(html.indexOf(">Bend<button"));
     expect(html).toMatch(/class="na-cell" title="A panel is not pressed"/);
     expect(paintCard()).toMatchObject({ done: 25, need: 30 });
   });

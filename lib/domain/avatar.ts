@@ -35,7 +35,8 @@ export function initials(name: string): string {
   return letters.join("").toUpperCase();
 }
 
-const COLORS = ["#1a8150", "#2b6cb0", "#d97706", "#7c3aed", "#c2410c", "#0e7490"];
+// each one ≥ 4.5:1 under the white initials (the amber was #d97706, 3.2:1 — audit LIVE-6)
+const COLORS = ["#1a8150", "#2b6cb0", "#b45309", "#7c3aed", "#c2410c", "#0e7490"];
 
 /** The same colour for the same account, every time. */
 export function avatarColor(userId: number): string {

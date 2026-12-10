@@ -22,7 +22,7 @@ export type InboxLayout = "compact" | "large" | "phone" | "page";
 const TAB_ICON: Record<InboxTab, typeof Bell> = { alerts: Bell, reports: FileText };
 
 const EMPTY_HINT: Record<InboxTab, string> = {
-  alerts: "The Floor's reminders and other messages land here — and on this device when notifications are on.",
+  alerts: "Reminders and other messages land here — and on this device when notifications are on.",
   reports: "Reports kept for you show here.",
 };
 

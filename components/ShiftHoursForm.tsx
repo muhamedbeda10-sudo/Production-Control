@@ -65,7 +65,7 @@ export function ShiftHoursForm({ short, long, overtime, nightOvertime = 3, compa
         >
           {pending ? "Saving…" : "Save hours"}
         </button>
-        {msg && <span className={`text-sm font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</span>}
+        {msg && <span role={msg.ok ? "status" : "alert"} className={`text-sm font-semibold ${msg.ok ? "text-ok-fg" : "text-bad-fg"}`}>{msg.text}</span>}
       </div>
     </>
   );
