@@ -46,7 +46,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <div className="space-y-6">
         <RememberLastVisit storageKey="orders:last" />
         <PageHead title="Orders Registry" sub={planNo === null ? "Weekly plan · none imported yet" : `Weekly plan ${planNo} · ${rows.length} lines`} />
-        <PlanImportBox weeklyPlans={plans} ai={aiImportsOn()} />
+        <PlanImportBox weeklyPlans={plans} ai={await aiImportsOn(me)} />
         <div>
           <WeeklyPlanRegistry rows={rows} planNo={planNo} startISO={startISO} plans={plans} current={current} />
         </div>

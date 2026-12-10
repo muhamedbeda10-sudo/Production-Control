@@ -76,6 +76,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   WorkerMachine: "Machine crew",
   AiAction: "AI action",
   TrackRow: "Recorded row",
+  FeatureFlag: "Feature flag",
 };
 
 /** A column's name on screen, where the column's own name is not it. */
@@ -92,6 +93,7 @@ const FIELD_LABEL: Record<string, string> = {
   isAdmin: "Admin", isOwner: "Owner", active: "Active", roleId: "Role", passwordHash: "Password", avatarUrl: "Photo", mbKind: "Made as",
   workCenterId: "Work centre", siteId: "Place", center: "Kind of work", planCode: "Plan code", thkMinMm: "Thinnest (mm)", thkMaxMm: "Thickest (mm)",
   productLines: "Lines", workerId: "Worker", main: "Main machine", setBy: "Set by", sortOrder: "Order", code: "Code",
+  state: "State", userIds: "Accounts", key: "Flag",
   shift: "Shift", nightRecordUntil: "Night shift recorded until", recordWindows: "Recording windows",
 };
 
