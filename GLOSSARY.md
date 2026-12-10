@@ -2,170 +2,219 @@
 
 The factory's production control: planning, cutting, recording and tracking the making of transformers, LV panels and meter boxes, from the monthly plan to delivery.
 
+Each term gives the words to avoid (_Avoid_) and its one Arabic word (_Arabic_), the word the assistant and the Arabic replies use (`docs/naming.md`).
+
 ## Lines and orders
 
 **Line**:
 One of the three product lines: transformers (**TR**), the LV panels USS and PSS (**LV**) and meter boxes (**MB**) (ADR 0026). Every feature applies to all three unless a line has nothing it applies to. LV and MB share one attendance paper.
 _Avoid_: TX in prose (the code's name for TR), product family
+_Arabic_: الخط
+
+**Shop**:
+One of the plant's two floors: the transformers' shop and the box shop, which makes the **LV** panels and the **MB** meter boxes on one punching, bending and painting floor. Attendance, capacity and machines are kept per shop; the box shop is written LV.
+_Avoid_: line (for the shop), department
+_Arabic_: الورشة
 
 **Meter box (MB)**:
 The **MB** line's product, tracked part by part (Body, Bottom, doors, Glass, Aluminum).
 _Avoid_: SMB / DMB in prose (they are its models)
+_Arabic_: الميتر بوكس
 
 **SO**:
 A sales order (in the MTR, the project's SOI#); it holds one or more **MOs**.
 _Avoid_: project (alone), SOI in prose
+_Arabic_: أمر البيع
 
 **MO**:
 A manufacturing order: a quantity of one **BoM** to make, on a plan month (and for TR a week). The unit every figure is counted on.
 _Avoid_: order (alone), job
+_Arabic_: أمر التصنيع
 
 **BoM**:
 The model of a product (its bill of materials), which fixes its **Components** and parts.
 _Avoid_: model number, MSN (the MTR's column name)
+_Arabic_: الموديل (قائمة المواد)
 
 **FG**:
 The finished-good code of a product on the ERP; a record may name the FG without a **BoM**.
+_Arabic_: كود المنتج التام
 
 **Component**:
 A part group of a unit that is tracked on its own: for TR Core Frame (CF), Top Cover (TC), Tank (TN), Cable Box (CB), Fins, Mono Box, Arrester Bracket; for LV the panel's parts (Enclosure, Skid base); for MB the meter box's parts.
 _Avoid_: item, sub-assembly
+_Arabic_: المكوّن
 
 **Assembly**:
 One of the four TR **Components** the cutting planner plans: CF, TC, TN, CB.
+_Arabic_: التجميعة
 
 **Key part**:
 A part a **Component** cannot be a whole **Unit** without; the other parts are secondary and show only as pieces.
 _Avoid_: mandatory part, set part
+_Arabic_: الجزء الأساسي
 
 **Stage**:
 One making step a part passes: Cutting, Bending (Press for meter boxes), Welding, Shot blasting, Painting. A part's **finishing stage** is the last it needs.
 _Avoid_: process, operation
+_Arabic_: المرحلة
 
 **OSP**:
 A **Component** of an **MO** made outside (outsourced); like "-" (not in the **BoM**), it counts neither for nor against.
+_Arabic_: تصنيع خارجي
 
 ## Recording and tracking
 
 **Paper**:
 A shift paper from the floor (production per machine, or attendance), photographed, read by the AI, reviewed and confirmed.
 _Avoid_: sheet, form (the printed blank is the form)
+_Arabic_: الورقة
 
 **Log**:
 Every recorded row of production and attendance, with its **Paper**. A wrong row is voided, never deleted.
 _Avoid_: entries, daily log
+_Arabic_: السجل
 
 **Opening**:
 What was already done on an **MO** before recording began, typed once per **Stage**.
 _Avoid_: balance (a balance is what a weekly plan carries over)
+_Arabic_: الرصيد الافتتاحي
 
 **MTR**:
 The material transfer report: what was handed from the factory to the next area, per **SO** and **BoM**. A TR component supplied in the MTR is delivered.
 _Avoid_: supply sheet, delivery note
+_Arabic_: تقرير تسليم الخامات (MTR)
 
 **Weekly plan in force**:
 The newest weekly plan whose week (from Saturday) has started on the report day; it alone decides whether a TR **MO** is **Delayed**.
+_Arabic_: الخطة الأسبوعية السارية
 
 **Done**:
 Whole **Units** of an **MO** with every applicable **Component** at its finishing stage.
 _Avoid_: complete sets, finished (Finished is the status)
+_Arabic_: المنتهي
 
 **Made**:
 **Units** whose last missing piece was recorded that day or shift.
 _Avoid_: produced, output (alone)
+_Arabic_: المُنتَج في اليوم
 
 **Achievement**:
 How far an **MO** is, from 0 to 100%: the average of its **Components**, each the average of its making **Stages**.
 _Avoid_: progress, completion
+_Arabic_: نسبة الإنجاز
 
 **Delayed**:
 A TR **MO** past a date in the **Weekly plan in force** with the component not delivered; an LV or MB **MO** past the end of its plan month.
 _Avoid_: late (alone), overdue
+_Arabic_: متأخر
 
 **Closing**:
 Confirming on the ERP (Odoo) an **MO** the factory finished: a TR component when delivered, an LV or MB order when painted.
 _Avoid_: close-out (the old name)
+_Arabic_: الإقفال
 
 **Number lock**:
 The fingerprint of every figure the tracking engine works out on every recorded day and shift; a refactor keeps it identical, a rule change takes it again. The **screen lock** and **Excel lock** do the same for every screen's rows and the report file.
 _Avoid_: snapshot, golden file
+_Arabic_: قفل الأرقام
 
 **Consistency check**:
 One of the engine's checks that the same number is the same wherever it shows.
 _Avoid_: rule check (a rule is a decision), self check
+_Arabic_: فحص الاتساق
 
 ## Nesting
 
 **Block**:
 All the pieces one plan day cuts on one machine from one material, thickness and **Sheet size**; the unit that is nested.
 _Avoid_: batch, job
+_Arabic_: البلوك
 
 **Sheet size**:
 The stock plate the block is cut from, short side x long side in mm (1220x2440, 1500x3000).
+_Arabic_: مقاس اللوح
 
 **Unit**:
 One transformer (or LV panel) of a model, in a plan row; its pieces of one thickness are the parts it needs times their quantity per unit.
 _Avoid_: set, piece
+_Arabic_: الوحدة
 
 **Repeat kit**:
 The pieces of K **Units** of one model nested once and cut again and again; K is the **Kit size**.
 _Avoid_: unit nest, template
+_Arabic_: الطقم المتكرر
 
 **Kit size**:
 How many **Units** one **Repeat kit** holds. The operator chooses it so the kit fills its sheets (3 units per sheet, or 3 units on 2 sheets).
 _Avoid_: K (in prose), units per layout
+_Arabic_: حجم الطقم
 
 **Rest nest**:
 The nest of the pieces left after the last whole **Repeat kit** copy: units that do not make a whole kit and loose pieces.
 _Avoid_: tail nest, remainder
+_Arabic_: تعشيقة الباقي
 
 **Cutting program**:
 One distinct sheet layout; every sheet with the same parts in the same places is the same program.
 _Avoid_: layout (alone), nest result
+_Arabic_: برنامج القص
 
 **Operator pattern**:
 A sheet layout the operator really cut in CypNest for a model and thickness: which pieces of how many **Units**, where, on which **Sheet size**, at what **Utilization**.
 _Avoid_: old nest, template
+_Arabic_: نموذج المشغّل
 
 **Pattern library**:
 All **Operator patterns**, found by **Sheet size** and thickness. A pattern is reused as it is when all its pieces are the same parts (same size and shape, any model) as parts to be cut now; for a new model the nearest model's pattern is the target to match.
 _Avoid_: nest library (that name is the index of operator nest files)
+_Arabic_: مكتبة النماذج
 
 **Filler**:
 A small part (arrester bracket, pushing plate, support plate, earthing, 5 mm cable box welding part) that never opens a sheet of its own; it goes into free space.
+_Arabic_: قطعة مالئة
 
 **Part-in-hole**:
 A small piece placed inside the cut-out of a bigger piece (the top plate window, a pressing beam window).
 _Avoid_: part-in-part, nesting inside
+_Arabic_: قطعة داخل فتحة
 
 **Edge**:
 The strip along the sheet border that no piece may enter.
 _Avoid_: margin, plate margin (CypNest's word)
+_Arabic_: الحافة
 
 **Common line**:
 Two pieces touching with gap 0, so one cut separates both.
+_Arabic_: خط قص مشترك
 
 **Utilization**:
 True area of the pieces on a sheet divided by the sheet area (CypNest's definition).
 _Avoid_: efficiency, yield
+_Arabic_: نسبة الاستغلال
 
 **Split piece**:
 One drawn part cut as two smaller pieces to be welded back, as the operator sometimes does to fit a sheet. Only cut when the drawing or library has the two pieces.
+_Arabic_: قطعة مقسومة
 
 ## Planning
 
 **Plan method**:
 How the days of a plan are chosen: As file, Batch by model, Complete sets, Least scrap (automatic), or **Manual**.
 _Avoid_: objective, mode
+_Arabic_: طريقة التخطيط
 
 **Manual plan**:
 A plan whose days Beda chooses in the editor; the planner checks it and builds it like any other plan.
 _Avoid_: hand plan, custom plan
+_Arabic_: خطة يدوية
 
 **Day layout**:
 The units of each **Order line** on each day of a **Manual plan**, in Beda's order inside the day.
 _Avoid_: layout (alone: a sheet's layout is a **Cutting program**), draft (the day layout saved before building), arrangement
+_Arabic_: توزيع اليوم
 
 **Order line**:
 One model + **SO** + **MO** of the demand, with its open **Units** of each **Assembly**.
 _Avoid_: row, order (alone)
+_Arabic_: سطر الطلب

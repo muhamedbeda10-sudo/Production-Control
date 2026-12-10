@@ -249,8 +249,8 @@ describe("parseSimInput / whatIfDemands", () => {
     expect((parseSimInput({ planWeek: "w2" }, "2026-12-05") as { planWeek: string }).planWeek).toBe("WEEK 2");
     expect((parseSimInput({ planWeek: "-" }, "2026-12-05") as { planWeek: null }).planWeek).toBeNull();
   });
-  it("defaults to both lines, today and a week", () => {
-    expect(parseSimInput({}, "2026-12-05")).toEqual({ lines: ["TR", "LV"], planWeek: null, urgentOnly: false, mos: [], whatIf: [], whatIfFirst: false, startISO: "2026-12-05", days: 6 });
+  it("defaults to the three lines, today and a week", () => {
+    expect(parseSimInput({}, "2026-12-05")).toEqual({ lines: ["TR", "LV", "MB"], planWeek: null, urgentOnly: false, mos: [], whatIf: [], whatIfFirst: false, startISO: "2026-12-05", days: 6 });
   });
   it("refuses a bad horizon, date or what-if", () => {
     expect(parseSimInput({ days: 0 }, "2026-12-05")).toMatch(/horizon/);

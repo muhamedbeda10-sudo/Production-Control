@@ -1,9 +1,10 @@
 // The recording log (H4, Beda 10-12 04:16 + 04:18): every production row that entered the app, with where it came from,
 // who recorded it, the MO the engine placed it on, and its fixes and voids. Pure: the rows in, the view out
 // (lib/server/tracking.ts reads the database; app/log shows it).
-import { ATT_COLS as ATT_COL, LOG_COLS as LOG, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
+import { ATT_COLS as ATT_COL, LOG_COLS as LOG, WEEKLY_COLS as WEEK, type Cell, type LogCheck, type OrderFigures, type TrackOutput } from "./engine";
 import { isoOf } from "./days";
 import { SHIFT_NAMES, type LogDraft } from "./intake";
+import { shopOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor(c)) : text(c));
@@ -13,6 +14,7 @@ const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor
 export function rowSubject(tab: string, cells: readonly Cell[]): string {
   if (tab === "att") return `Attendance ${dayOf(cells[ATT_COL.date])} ${text(cells[ATT_COL.shift])} ${text(cells[ATT_COL.dept])}`.trim();
   if (tab === "log") return text(cells[LOG.mo]) || `Production ${dayOf(cells[LOG.date])} ${text(cells[LOG.stage])}`.trim();
+  if (tab === "weekly") return `Weekly plan ${text(cells[WEEK.week])} ${text(cells[WEEK.mo])}`.trim();
   return tab;
 }
 
@@ -21,12 +23,14 @@ export const logRowWords = (cells: readonly Cell[]): string =>
   `${text(cells[LOG.qty])} × ${text(cells[LOG.part]) || "units"} at ${text(cells[LOG.stage])}, ${dayOf(cells[LOG.date])} ${text(cells[LOG.shift])}`.trim();
 
 /** The line a production row is on: the engine's own word for it (its LogCheck: TX / LV / MB), else its FG code. */
-export function lineOfLog(cells: readonly Cell[], engineLine: Cell | undefined): "TR" | "LV" {
+export function lineOfLog(cells: readonly Cell[], engineLine: Cell | undefined): ProductLine {
   const l = text(engineLine).toUpperCase();
   if (l === "TX") return "TR";
-  if (l === "LV" || l === "MB") return "LV";
-  // no line from the engine (a standard part with no FG): the FG, else the machine (GR / GF / punches / blanking are LV's)
-  return /^FG-(LV|SUSA|SBSA|MB)/i.test(text(cells[LOG.fg])) || /^(gf|gr|punch|blanking)\b/i.test(text(cells[LOG.machine])) ? "LV" : "TR";
+  if (l === "LV" || l === "MB") return l;
+  // no line from the engine (a standard part with no FG): the FG, else the machine (GR / GF / punches / blanking are
+  // the box shop's: LV, as the panels and the boxes share it)
+  if (/^FG-MB/i.test(text(cells[LOG.fg]))) return "MB";
+  return /^FG-(LV|SUSA|SBSA)/i.test(text(cells[LOG.fg])) || /^(gf|gr|punch|blanking)\b/i.test(text(cells[LOG.machine])) ? "LV" : "TR";
 }
 
 /** One production row as the Log shows it. */
@@ -42,7 +46,7 @@ export interface LogEntry {
   mo: string;
   bom: string;
   note: string;
-  line: "TR" | "LV";
+  line: ProductLine;
   /** Where the engine put it ("PF01/MO/49333 ×6"), and whether it took it (✓) or flagged it. */
   placed: string;
   placedOk: boolean;
@@ -261,12 +265,12 @@ export function attDeptOf(e: Pick<LogEntry, "stage" | "machine" | "line" | "part
   return "";
 }
 
-/** The line an Attendance department works for. */
-export const lineOfDept = (d: string): "TR" | "LV" => (/(LV|MB|USS)/.test(d) || d === "Robot Press Machine" ? "LV" : "TR");
+/** The attendance line a department works for: the transformers', or the panels' and boxes' shared one (LV). */
+export const lineOfDept = (d: string): ShopLine => (/(LV|MB|USS)/.test(d) || d === "Robot Press Machine" ? "LV" : "TR");
 
 /** One department of the day summary: its attendance, and its machines with what each made. */
 export interface SummaryDept {
-  line: "TR" | "LV";
+  line: ShopLine;
   dept: string;
   att: AttEntry[];
   machines: { machine: string; rows: LogEntry[]; qty: number }[];
@@ -277,7 +281,7 @@ export interface SummaryDept {
 export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[], shift = ""): SummaryDept[] {
   const on = (x: { shift: string; voided: unknown }) => !x.voided && (!shift || x.shift.toLowerCase() === shift.toLowerCase());
   const depts = new Map<string, SummaryDept>();
-  const get = (line: "TR" | "LV", dept: string) => {
+  const get = (line: ShopLine, dept: string) => {
     const k = `${line}|${dept}`;
     let d = depts.get(k);
     if (!d) depts.set(k, (d = { line, dept, att: [], machines: [] }));
@@ -286,7 +290,7 @@ export function daySummary(entries: readonly LogEntry[], att: readonly AttEntry[
   for (const a of att.filter(on)) get(lineOfDept(a.dept), a.dept).att.push(a);
   for (const e of entries.filter(on)) {
     // a department is one card on the line its attendance belongs to (Shot Blasting serves both lines)
-    const dept = attDeptOf(e), d = dept ? get(lineOfDept(dept), dept) : get(e.line, e.stage || "Other");
+    const dept = attDeptOf(e), d = dept ? get(lineOfDept(dept), dept) : get(shopOf(e.line), e.stage || "Other");
     const name = e.machine || "—";
     let m = d.machines.find((x) => x.machine === name);
     if (!m) d.machines.push((m = { machine: name, rows: [], qty: 0 }));
