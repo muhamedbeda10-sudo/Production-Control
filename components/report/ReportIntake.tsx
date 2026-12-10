@@ -70,11 +70,12 @@ function Check({ id, block, warn, flag, anyway, setAnyway, note, from }: { id: s
   );
 }
 
-/** A row's day and shift, one above the other. A missing shift is marked and tied to the row's check, which says why (UI-9). */
+/** A row's day and shift, one above the other. A missing or unreadable day and a missing shift are marked and tied to
+ *  the row's check, which says why (UI-9, REC-1). */
 function When({ date, shift, max, set, checkId }: { date: string; shift: ShiftName | ""; max: string; set: (p: { date?: string; shift?: ShiftName | "" }) => void; checkId: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <input type="date" className="ctl w-[8.5rem]" value={date} max={max} onChange={(e) => set({ date: e.target.value })} aria-label="Date" />
+      <input type="date" className={`ctl w-[8.5rem] ${date ? "" : "border-bad-fg"}`} value={date} max={max} onChange={(e) => set({ date: e.target.value })} aria-label="Date" aria-invalid={!date || undefined} aria-describedby={date ? undefined : checkId} />
       <select className={`ctl w-[8.5rem] ${shift ? "" : "border-bad-fg"}`} value={shift} onChange={(e) => set({ shift: e.target.value as ShiftName | "" })} aria-label="Shift" aria-invalid={!shift || undefined} aria-describedby={shift ? undefined : checkId}><option value="">Shift?</option><option>Day</option><option>Night</option></select>
     </div>
   );
@@ -275,7 +276,8 @@ export function ReportIntake({ enabled, offReason, todayISO }: { enabled: boolea
   const setA = (k: number, p: Partial<AttDraft>) => setAtt((xs) => xs.map((r) => (r.key === k ? { ...r, ...p, sure: true, anyway: false } : r)));
   const tickL = (k: number, v: boolean) => setLog((xs) => xs.map((r) => (r.key === k ? { ...r, anyway: v } : r)));
   const tickA = (k: number, v: boolean) => setAtt((xs) => xs.map((r) => (r.key === k ? { ...r, anyway: v } : r)));
-  const when = (p: { date?: string; shift?: ShiftName | "" }) => ({ ...p, moved: false });
+  // a day picked by hand is the row's day: no longer moved, and no longer the unreadable date the paper had (REC-1)
+  const when = (p: { date?: string; shift?: ShiftName | "" }) => ({ ...p, moved: false, ...(p.date !== undefined ? { unreadDate: undefined } : {}) });
   const fileName = (i: number) => (i < 0 ? "added by hand" : answer && answer.files.length > 1 ? answer.files[i]?.name ?? "" : "");
 
   return (
