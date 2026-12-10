@@ -20,7 +20,6 @@ import {
 // machines in it. A place, a centre or a machine opens in a popup to be
 // edited or deactivated; a machine's popup also keeps its standing crew.
 
-
 type Result = { ok: boolean; error?: string };
 
 function useAction() {
@@ -35,7 +34,6 @@ function useAction() {
   }
   return { pending, msg, run };
 }
-
 
 function LineChecks({ value, disabled }: { value: string; disabled?: boolean }) {
   const on = new Set(parsePlantLines(value));

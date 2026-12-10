@@ -20,6 +20,8 @@ import { X, type LucideIcon } from "lucide-react";
 
 /** The open popups, the last one on top — the only one the keys reach. */
 const stack: object[] = [];
+/** Whether a popup is open: it takes Escape, so a panel under it (Popover) leaves the key alone. */
+export const popupOpen = () => stack.length > 0;
 
 export const FOCUSABLE = "a[href], button:not([disabled]), input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 

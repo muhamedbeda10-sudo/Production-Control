@@ -38,7 +38,6 @@ interface Row {
   ai: { enabled: boolean; monthlyUsd: number; spent: number };
 }
 
-
 /** One account's ticks while the form is open. */
 interface Access {
   perms: Set<string>;
@@ -197,7 +196,6 @@ function AccessFields({ initial, others, owner, ai, admin: adminDefault = false 
                 <span className="field-label">Copy from</span>
                 <Select
                   value=""
-
                   title="Start from another account's rights and screens — then tick what differs. Nothing is linked: a later change to that account does not follow here."
                   onChange={(e) => { if (e.currentTarget.value) copyFrom(Number(e.currentTarget.value)); }}
                 >

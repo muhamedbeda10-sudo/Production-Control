@@ -19,7 +19,6 @@ import { ATTENDANCE_LABEL, ATTENDANCE_TIME, SHIFT_CODES, usualAttendance, type S
 // the plant, then each section's people as a column. A person opens in a
 // popup to be edited, sent on vacation, deactivated or deleted.
 
-
 function useAction() {
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -73,7 +72,6 @@ function UsualShiftField({ value, disabled }: { value: ShiftCode; disabled?: boo
     </Field>
   );
 }
-
 
 /** One person, open in the popup: what they are, then the form. */
 /** A machine a worker is on as a rule (Admin → Plant setup). */

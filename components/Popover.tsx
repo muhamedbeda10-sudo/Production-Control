@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { popupOpen } from "@/components/Modal";
 
 // The one way a small panel opens off a button (a menu, "More filters", a
 // period picker): it closes on a press outside it or on Escape, and Escape
@@ -8,19 +9,23 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 // screen is a Modal instead.
 
 /** Closes an open panel on a press outside `root` or on Escape; Escape (only)
- *  puts the focus back on `returnTo`, since a press outside already moved it. */
+ *  puts the focus back on `returnTo`, since a press outside already moved it.
+ *  `mousedown`, not `pointerdown`: a finger that scrolls the page leaves the
+ *  panel open, a tap still closes it. An Escape meant for a popup opened over
+ *  the panel is the popup's. */
 export function useDismiss(open: boolean, root: RefObject<HTMLElement | null>, close: () => void, returnTo?: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;
-    const down = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) close(); };
+    const down = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) close(); };
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      // a popup over the panel takes it; a panel inside a popup still closes first
+      if (e.key !== "Escape" || (popupOpen() && !root.current?.closest('[role="dialog"]'))) return;
       close();
       returnTo?.current?.focus();
     };
-    document.addEventListener("pointerdown", down);
+    document.addEventListener("mousedown", down);
     document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", key); };
+    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
   }, [open, root, close, returnTo]);
 }
 

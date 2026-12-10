@@ -108,7 +108,7 @@ export function UserMenu({ user }: {
         </button>
       )}
     >
-      {() => (
+      {(close) => (
         <>
           <div className="flex items-center gap-3 px-3 py-2.5">
             <Avatar id={user.id} name={user.name} url={user.avatarUrl} size={44} />
@@ -139,10 +139,11 @@ export function UserMenu({ user }: {
               Sign out
             </button>
           </form>
-          {/* asked in the app's own dialog; the menu closes under it, so the answer signs out from here */}
+          {/* asked in the app's own dialog, the menu closed under it; the answer signs out from here */}
           <button
-            type="button" role="menuitem" className={`menu-row menu-row-danger`}
+            type="button" role="menuitem" className={`menu-row menu-row-danger`} disabled={pending}
             onClick={async () => {
+              close();
               if (await confirm({ title: "Sign out everywhere?", body: "Every phone and computer this account is signed in on is signed out, this one too.", confirmLabel: "Sign out everywhere", danger: true })) start(() => signOutEverywhere());
             }}
           >

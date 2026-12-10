@@ -23,7 +23,7 @@ import { ownLine } from "@/lib/server/line";
 import { aiVisibleFor } from "@/lib/server/ai/access";
 import { inboxState } from "@/lib/server/inbox";
 import { NO_INBOX_HEAD } from "@/lib/domain/inbox";
-import { SPLASH_INIT_SCRIPT, THEME_COLOR, THEME_INIT_SCRIPT } from "@/components/themeInit";
+import { SPLASH_INIT_SCRIPT, THEME_INIT_SCRIPT } from "@/components/themeInit";
 import { AiSplash } from "@/components/AiSplash";
 
 const inter = Inter({
@@ -47,11 +47,8 @@ export const viewport: Viewport = {
   // an iPhone's notch and home bar: the page runs under them, and the bars
   // keep clear with env(safe-area-inset-*)
   viewportFit: "cover",
-  themeColor: [
-    // the device's setting first; the theme script repaints both to the app's own theme
-    { media: "(prefers-color-scheme: dark)", color: THEME_COLOR.dark },
-    { media: "(prefers-color-scheme: light)", color: THEME_COLOR.light },
-  ],
+  // no themeColor: the theme script (components/themeInit.ts) owns that meta,
+  // so the bar follows the app's light / dark choice and not only the device's
 };
 
 export default async function RootLayout({
