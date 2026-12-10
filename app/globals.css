@@ -555,8 +555,11 @@ main .bg-surface.rounded-xl {
 }
 
 /* ---- controls: one premium look for every input / select / textarea,
-   regardless of the utility classes each component happens to carry ---- */
-main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]), .top-slot input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]),
+   regardless of the utility classes each component happens to carry. A text
+   field is any input that is not a box, a slider, a file or a button — an
+   input with no type and a time field included (Tailwind's preflight leaves
+   those bare otherwise). ---- */
+main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])), .top-slot input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])),
 main select, .top-slot select,
 main textarea, .top-slot textarea,
 main .date-period-btn, .top-slot .date-period-btn,
@@ -566,14 +569,14 @@ main .hs-trigger, .top-slot .hs-trigger {
   border-radius: var(--r-sm);
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
-main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):hover, .top-slot input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):hover,
+main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):hover, .top-slot input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):hover,
 main select:hover, .top-slot select:hover,
 main textarea:hover, .top-slot textarea:hover,
 main .date-period-btn:hover, .top-slot .date-period-btn:hover,
 main .hs-trigger:hover, .top-slot .hs-trigger:hover {
   border-color: color-mix(in srgb, var(--brand) 55%, var(--ctl-border));
 }
-main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):focus, .top-slot input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]):focus,
+main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):focus, .top-slot input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):focus,
 main select:focus, .top-slot select:focus,
 main textarea:focus, .top-slot textarea:focus,
 main .date-period-btn:focus-visible, .top-slot .date-period-btn:focus-visible,
@@ -805,7 +808,7 @@ main input[type="file"]:hover::file-selector-button, .top-slot input[type="file"
 
 /* ---- touch comfort on phones: controls grow to tappable sizes ---- */
 @media (pointer: coarse) {
-  main input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]), .top-slot input:where([type="text"], [type="number"], [type="date"], [type="month"], [type="email"], [type="password"], [type="search"]),
+  main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])), .top-slot input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])),
   main select, .top-slot select {
     min-height: 42px;
   }
@@ -1892,7 +1895,8 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 /* iPhone / iPad: Safari zooms the page into any field under 16px when it is
    tapped and leaves it zoomed. Only Safari on iOS supports touch-callout. */
 @supports (-webkit-touch-callout: none) {
-  input, select, textarea { font-size: max(16px, 1em); }
+  /* !important: this guard must win over every sized control (.ctl is 13px). */
+  input, select, textarea { font-size: max(16px, 1em) !important; }
 }
 
 /* ---- the AI assistant (components/AiPanel) and the inbox (InboxPanel):

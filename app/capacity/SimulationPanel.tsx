@@ -124,11 +124,11 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
             <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.lv} onChange={(e) => set({ lv: e.target.checked })} /> {lineName("LV")}</label>
           </fieldset>
           <Field label="Start"><input type="date" className="px-2 py-1 text-sm" value={form.startISO} onChange={(e) => set({ startISO: e.target.value })} /></Field>
-          <Field label="Working days" hint="Fridays are off"><input className="w-16 px-2 py-1 text-sm" inputMode="numeric" value={form.days} onChange={(e) => set({ days: e.target.value })} /></Field>
-          <Field label="Weekly plan" hint="Only the orders of this weekly plan (its week number, as on the Plan Tracker's Weekly view) — blank for all"><input className="w-24 px-2 py-1 text-sm" inputMode="numeric" value={form.planWeek} onChange={(e) => set({ planWeek: e.target.value })} placeholder="49" /></Field>
+          <Field label="Working days" hint="Fridays are off"><input type="text" className="w-16 px-2 py-1 text-sm" inputMode="numeric" value={form.days} onChange={(e) => set({ days: e.target.value })} /></Field>
+          <Field label="Weekly plan" hint="Only the orders of this weekly plan (its week number, as on the Plan Tracker's Weekly view) — blank for all"><input type="text" className="w-24 px-2 py-1 text-sm" inputMode="numeric" value={form.planWeek} onChange={(e) => set({ planWeek: e.target.value })} placeholder="49" /></Field>
           <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={form.urgentOnly} onChange={(e) => set({ urgentOnly: e.target.checked })} /> Urgent only</label>
           <Field label="Only these MOs" hint="Blank for every open order" className="min-w-0 flex-[1_1_14rem]">
-            <input className="w-full px-2 py-1 text-sm" value={form.mos} onChange={(e) => set({ mos: e.target.value })} placeholder="SF01/MO/16637 …" />
+            <input type="text" className="w-full px-2 py-1 text-sm" value={form.mos} onChange={(e) => set({ mos: e.target.value })} placeholder="SF01/MO/16637 …" />
           </Field>
         </div>
 
@@ -152,9 +152,9 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
                     {codes(w.line).map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </Field>
-                <Field label="Qty"><input className="w-16 px-2 py-1 text-sm" inputMode="decimal" value={w.qty} onChange={(e) => put({ qty: e.target.value })} /></Field>
-                {w.line === "TR" ? <Field label="kVA"><input className="w-20 px-2 py-1 text-sm" inputMode="decimal" value={w.kva} onChange={(e) => put({ kva: e.target.value })} /></Field>
-                  : <Field label="FG"><input className="w-40 px-2 py-1 text-sm" value={w.fg} onChange={(e) => put({ fg: e.target.value })} placeholder="FG-SUSA-…" /></Field>}
+                <Field label="Qty"><input type="text" className="w-16 px-2 py-1 text-sm" inputMode="decimal" value={w.qty} onChange={(e) => put({ qty: e.target.value })} /></Field>
+                {w.line === "TR" ? <Field label="kVA"><input type="text" className="w-20 px-2 py-1 text-sm" inputMode="decimal" value={w.kva} onChange={(e) => put({ kva: e.target.value })} /></Field>
+                  : <Field label="FG"><input type="text" className="w-40 px-2 py-1 text-sm" value={w.fg} onChange={(e) => put({ fg: e.target.value })} placeholder="FG-SUSA-…" /></Field>}
                 <button type="button" className="btn btn-sm btn-ghost" aria-label="Remove the what-if order" onClick={() => set({ whatIf: form.whatIf.filter((_, j) => j !== i) })}><Trash2 size={14} /></button>
               </div>
             );
@@ -164,7 +164,7 @@ export function SimulationPanel({ today, items, scenarios, canManage }: { today:
           <button type="button" className="btn btn-sm btn-primary" disabled={pending} onClick={run}>{pending ? "Working…" : "Load them"}</button>
           {canManage && sim && !saved && (
             <>
-              <input className="px-2 py-1 text-sm min-w-0 flex-[0_1_16rem]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name to save it under" aria-label="Simulation name" />
+              <input type="text" className="px-2 py-1 text-sm min-w-0 flex-[0_1_16rem]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name to save it under" aria-label="Simulation name" />
               <button type="button" className="btn btn-sm btn-secondary" disabled={pending || !name.trim()} onClick={save}><Save size={14} /> Save</button>
             </>
           )}
