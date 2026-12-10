@@ -238,6 +238,12 @@ export function mtrDates(read: MtrRead, today: number): { read: MtrRead; counts:
   return { read: { ...read, rows: out }, counts, corrected, skipped };
 }
 
+/** The sheet's columns (letters) in which a row read differs from its stored cells ("width": only its length). */
+export function mtrColsOf(a: readonly Cell[], b: readonly Cell[]): string[] {
+  const cols = a.flatMap((c, n) => (c === b[n] ? [] : [col(n)]));
+  return cols.length ? cols : ["width"];
+}
+
 /** The five cells of a row's key, trimmed (a number and the same text are one key; the cells still tell them apart). */
 export const mtrKeyOf = (cells: readonly Cell[]) => MTR_KEY_COLS.map((j) => String(cells[j] ?? "").trim()).join(" | ");
 
@@ -345,10 +351,6 @@ export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], s
     if (today === undefined || typeof d !== "number" || d <= today) return;
     plan.details.ahead.push({ row: sheetRows[at] ?? at, key, date: isoOf(d), why: `taken, dated ${isoOf(d)} (after today, within today + ${DAYS_AHEAD})` });
   };
-  const colsOf = (a: readonly Cell[], b: readonly Cell[]) => {
-    const cols = a.flatMap((c, n) => (c === b[n] ? [] : [col(n)]));
-    return cols.length ? cols : ["width"];
-  };
   const added: { at: number; cells: Cell[]; key: string }[] = [];
   for (const [k, g] of groups) {
     plan.counts.stored += g.held.filter((x) => !x.gone).length;
@@ -384,10 +386,10 @@ export function mtrPlan(stored: readonly MtrStored[], read: readonly Cell[][], s
       if (was.gone || cells[0] !== was.cells[0]) ahead(at, was.key, cells);
       if (was.gone) {
         plan.revive.push({ rowNo: was.rowNo, cells });
-        plan.details.revived.push({ rowNo: was.rowNo, key: was.key, was: was.cells, cols: colsOf(cells, was.cells) });
+        plan.details.revived.push({ rowNo: was.rowNo, key: was.key, was: was.cells, cols: mtrColsOf(cells, was.cells) });
       } else {
         plan.update.push({ rowNo: was.rowNo, cells });
-        plan.details.changed.push({ rowNo: was.rowNo, key: was.key, cols: colsOf(cells, was.cells) });
+        plan.details.changed.push({ rowNo: was.rowNo, key: was.key, cols: mtrColsOf(cells, was.cells) });
       }
     }
     const paired = new Set(pairs.map(([i]) => i));

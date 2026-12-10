@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/primitives";
 import { useRef, useState, useTransition } from "react";
 import { CalendarPlus, Sparkles } from "lucide-react";
 import { Modal, ModalActions } from "@/components/Modal";
@@ -119,7 +120,19 @@ const BLANK: TypedOrder = { month: "", mo: "", bom: "", qty: 0, fg: "", soi: "",
 const BOX_BLANK: TypedBoxOrder = { month: "", mo: "", product: "", fg: "", soi: "", design: "", sec: "", qty: 0, osp: false };
 
 /** One LV panel or meter box order: find it by MO (its quantity comes in to edit) or type a new one. */
-function BoxOrderForm({ plan, order, setOrder, months, found, onFind, busy }: { plan: "LV" | "MB"; order: TypedBoxOrder; setOrder: (o: TypedBoxOrder) => void; months: string[]; found: boolean | null; onFind: () => void; busy: boolean }) {
+/** The order's plan month: picked for a new order; an order of the list keeps its month, unless it sits in two or more
+ *  (REC-7): then the month to change is picked among them, and its row is fetched. */
+function MonthPick({ month, months, found, split, busy, set, onMonth }: { month: string; months: string[]; found: boolean | null; split: string[]; busy: boolean; set: (m: string) => void; onMonth: (m: string) => void }) {
+  const choose = !!found && split.length > 1;
+  return (
+    <Select compact value={month} disabled={busy || (!!found && !choose)} onChange={(e) => (choose ? onMonth(e.target.value) : set(e.target.value))} aria-describedby={choose ? "plan-month-split" : undefined}>
+      {!choose && <option value="">Pick…</option>}
+      {(choose ? split : months).map((m) => <option key={m}>{m}</option>)}
+    </Select>
+  );
+}
+
+function BoxOrderForm({ plan, order, setOrder, months, found, split, onMonth, onFind, busy }: { plan: "LV" | "MB"; order: TypedBoxOrder; setOrder: (o: TypedBoxOrder) => void; months: string[]; found: boolean | null; split: string[]; onMonth: (m: string) => void; onFind: () => void; busy: boolean }) {
   const set = <K extends keyof TypedBoxOrder>(k: K, v: TypedBoxOrder[K]) => setOrder({ ...order, [k]: v });
   const locked = busy || !!found; // an order of the list keeps its product: only the quantity changes
   const field = (label: string, el: React.ReactNode) => <label className="flex flex-col gap-1 text-xs font-semibold">{label}{el}</label>;
@@ -129,9 +142,10 @@ function BoxOrderForm({ plan, order, setOrder, months, found, onFind, busy }: { 
         {field("MO", <input type="text" className="ctl w-56" value={order.mo} disabled={busy} placeholder="SF01/MO/16637" onChange={(e) => set("mo", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onFind(); }} />)}
         <button type="button" className="btn btn-ghost btn-sm" onClick={onFind} disabled={busy || !order.mo.trim()}>Find</button>
         {found !== null && <span className={`text-xs font-semibold ${found ? "text-ok-fg" : "text-muted"}`}>{found ? "In the list: change its quantity" : "Not in the list: a new order"}</span>}
+        {found && split.length > 1 && <span id="plan-month-split" className="text-xs font-semibold text-warn-fg">In {split.length} plan months: pick the month to change</span>}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {field("Plan month", <select className="ctl" value={order.month} disabled={locked} onChange={(e) => set("month", e.target.value)}><option value="">Pick…</option>{months.map((m) => <option key={m}>{m}</option>)}</select>)}
+        {field("Plan month", <MonthPick month={order.month} months={months} found={found} split={split} busy={busy} set={(m) => set("month", m)} onMonth={onMonth} />)}
         {field("Product", plan === "LV"
           ? <select className="ctl" value={order.product} disabled={locked} onChange={(e) => set("product", e.target.value)}><option value="">Pick…</option><option>USS</option><option>PSS</option></select>
           : <input type="text" className="ctl" value={order.product} disabled={locked} placeholder="DMB GI V2.3" onChange={(e) => set("product", e.target.value)} />)}
@@ -147,7 +161,7 @@ function BoxOrderForm({ plan, order, setOrder, months, found, onFind, busy }: { 
 }
 
 /** One order: find it by MO (its figures come in to edit) or type a new one. */
-function OrderForm({ order, setOrder, months, found, onFind, busy }: { order: TypedOrder; setOrder: (o: TypedOrder) => void; months: string[]; found: boolean | null; onFind: () => void; busy: boolean }) {
+function OrderForm({ order, setOrder, months, found, split, onMonth, onFind, busy }: { order: TypedOrder; setOrder: (o: TypedOrder) => void; months: string[]; found: boolean | null; split: string[]; onMonth: (m: string) => void; onFind: () => void; busy: boolean }) {
   const set = <K extends keyof TypedOrder>(k: K, v: TypedOrder[K]) => setOrder({ ...order, [k]: v });
   const locked = busy || !!found; // an order of the list keeps its model: only quantity and remark change
   const field = (label: string, el: React.ReactNode) => <label className="flex flex-col gap-1 text-xs font-semibold">{label}{el}</label>;
@@ -157,9 +171,10 @@ function OrderForm({ order, setOrder, months, found, onFind, busy }: { order: Ty
         {field("MO", <input type="text" className="ctl w-56" value={order.mo} disabled={busy} placeholder="PF01/MO/45280" onChange={(e) => set("mo", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") onFind(); }} />)}
         <button type="button" className="btn btn-ghost btn-sm" onClick={onFind} disabled={busy || !order.mo.trim()}>Find</button>
         {found !== null && <span className={`text-xs font-semibold ${found ? "text-ok-fg" : "text-muted"}`}>{found ? "In the list: change its quantity or remark" : "Not in the list: a new order"}</span>}
+        {found && split.length > 1 && <span id="plan-month-split" className="text-xs font-semibold text-warn-fg">In {split.length} plan months: pick the month to change</span>}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {field("Plan month", <select className="ctl" value={order.month} disabled={locked} onChange={(e) => set("month", e.target.value)}><option value="">Pick…</option>{months.map((m) => <option key={m}>{m}</option>)}</select>)}
+        {field("Plan month", <MonthPick month={order.month} months={months} found={found} split={split} busy={busy} set={(m) => set("month", m)} onMonth={onMonth} />)}
         {field("BOM", <input type="text" className="ctl" value={order.bom} disabled={locked} onChange={(e) => set("bom", e.target.value)} />)}
         {field("Quantity", <input className="ctl text-center tabnum" type="number" min={0} step={1} inputMode="numeric" value={String(order.qty)} disabled={busy} onChange={(e) => set("qty", Number(e.target.value))} />)}
         {field("FG", <input type="text" className="ctl" value={order.fg ?? ""} disabled={locked} onChange={(e) => set("fg", e.target.value)} />)}
@@ -190,6 +205,8 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
   const months = monthsOf[plan] ?? [];
   const setMonths = (m: string[], p: PlanKind = plan) => setMonthsOf((was) => ({ ...was, [p]: m }));
   const [found, setFound] = useState<boolean | null>(null);
+  /** The plan months the MO found sits in: two or more, the person picks which month's row to change (REC-7). */
+  const [split, setSplit] = useState<string[]>([]);
   const [review, setReview] = useState<PlanReview | null>(null);
   const [error, setError] = useState<{ text: string; issues?: string[]; layout?: true } | null>(null);
   /** The AI's column map of a file refused for its layout: shown, then sent with Review and Confirm. */
@@ -198,7 +215,7 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
   const [busy, start] = useTransition();
   const pick = useRef<HTMLInputElement>(null);
 
-  const reset = () => { setFile(null); setOrder(BLANK); setBox(BOX_BLANK); setFound(null); setReview(null); setError(null); setDone(null); setAiCols(null); if (pick.current) pick.current.value = ""; };
+  const reset = () => { setFile(null); setOrder(BLANK); setBox(BOX_BLANK); setFound(null); setSplit([]); setReview(null); setError(null); setDone(null); setAiCols(null); if (pick.current) pick.current.value = ""; };
   const close = () => { if (!busy) { setOpen(false); reset(); } };
   const typed = (): AnyTypedOrder => (plan === "TX" ? { plan, order } : { plan, order: box });
   const mo = plan === "TX" ? order.mo : box.mo;
@@ -217,13 +234,14 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
     if (m === "order" && !monthsOf[p]) start(async () => { const f = await orderForm(p, null); if (f) setMonths(f.months, p); });
   };
 
-  function find() {
+  function find(month?: string) {
     setError(null);
     start(async () => {
-      const f = await orderForm(plan, mo);
+      const f = await orderForm(plan, mo, month);
       if (!f) { setError({ text: "The plan list is not loaded yet, or changing it is not among your rights." }); return; }
       setMonths(f.months);
       setFound(!!f.order);
+      setSplit(f.orderMonths);
       if (f.order) { if (plan === "TX") setOrder(f.order as TypedOrder); else setBox(f.order as TypedBoxOrder); }
     });
   }
@@ -289,8 +307,8 @@ export function PlanUpload({ plans }: { plans: readonly PlanKind[] }) {
               </div>
             )}
             {editing && mode === "order" && (plan === "TX"
-              ? <OrderForm order={order} setOrder={(o) => { if (o.mo !== order.mo) setFound(null); setOrder(o); setError(null); }} months={months} found={found} onFind={find} busy={busy} />
-              : <BoxOrderForm plan={plan} order={box} setOrder={(o) => { if (o.mo !== box.mo) setFound(null); setBox(o); setError(null); }} months={months} found={found} onFind={find} busy={busy} />)}
+              ? <OrderForm order={order} setOrder={(o) => { if (o.mo !== order.mo) { setFound(null); setSplit([]); } setOrder(o); setError(null); }} months={months} found={found} split={split} onMonth={find} onFind={() => find()} busy={busy} />
+              : <BoxOrderForm plan={plan} order={box} setOrder={(o) => { if (o.mo !== box.mo) { setFound(null); setSplit([]); } setBox(o); setError(null); }} months={months} found={found} split={split} onMonth={find} onFind={() => find()} busy={busy} />)}
             {error && (
               <div role="alert" className="rounded-lg border border-bad-fg/40 bg-bad-bg p-3 text-sm text-bad-fg">
                 <p className="font-semibold">{error.text}</p>
