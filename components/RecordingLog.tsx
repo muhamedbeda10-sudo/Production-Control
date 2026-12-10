@@ -6,6 +6,7 @@ import { Ban, ClipboardList, FileImage, FileSpreadsheet, FileText, History, Penc
 import { FilterBar, FilterSelect, IconToggle, SearchBox } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
+import { Select } from "@/components/primitives";
 import { IconTag } from "@/components/Badge";
 import { LINE_ICON } from "@/components/icons";
 import { useAddressFilter } from "@/components/useAddressFilter";
@@ -398,12 +399,12 @@ function ChangeModal({ change, onClose }: { change: Change; onClose: () => void 
         <ModalSection title="The row">
           <div className="fix-grid">
             <label>Day<input className="ctl" type="date" required value={fix.day} onChange={(e) => set("day", e.target.value)} /></label>
-            <label>Shift<select className="ctl" required value={fix.shift} onChange={(e) => set("shift", e.target.value)}>{SHIFT_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
-            <label>Stage<select className="ctl" required value={fix.stage} onChange={(e) => set("stage", e.target.value)}>
+            <label>Shift<Select compact required value={fix.shift} onChange={(e) => set("shift", e.target.value)}>{SHIFT_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}</Select></label>
+            <label>Stage<Select compact required value={fix.stage} onChange={(e) => set("stage", e.target.value)}>
               <option value="">-</option>
               {(vocab?.stages ?? []).map((x) => <option key={x}>{x}</option>)}
               {fix.stage && !vocab?.stages.includes(fix.stage) && <option>{fix.stage}</option>}
-            </select></label>
+            </Select></label>
             <label>Machine<input className="ctl" type="text" list={listId("machines")} required={fix.stage === "Cutting"} value={fix.machine} onChange={(e) => set("machine", e.target.value)} /></label>
             <label>FG<input className="ctl" type="text" list={listId("fgs")} value={fix.fg} onChange={(e) => set("fg", e.target.value)} /></label>
             <label>Part<input className="ctl" type="text" list={listId("parts")} required value={fix.part} onChange={(e) => set("part", e.target.value)} /></label>
