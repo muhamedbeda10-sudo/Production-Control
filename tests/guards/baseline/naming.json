@@ -43,7 +43,7 @@
   "set part": {},
   "shot blast": {
     "components/MasterTrackerTable.tsx": 2,
-    "components/TraceView.tsx": 3,
+    "components/TraceView.tsx": 2,
     "components/WeeklyPlanTrackerTable.tsx": 1,
     "lib/domain/accessAreas.ts": 1,
     "lib/domain/capacity.ts": 1,
@@ -72,7 +72,6 @@
     "lib/server/ai/tools/capacity.ts": 3,
     "lib/server/tracking.ts": 1,
     "lib/tracking/excelReport.ts": 1,
-    "lib/tracking/inputs.ts": 1,
     "lib/tracking/intake.ts": 6,
     "lib/tracking/planUpload.ts": 2,
     "lib/tracking/recordingLog.ts": 3,

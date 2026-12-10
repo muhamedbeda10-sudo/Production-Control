@@ -30,17 +30,60 @@ export function sourceFiles(dirs: readonly string[], ext: RegExp = SOURCE): stri
   return dirs.flatMap(walk).sort();
 }
 
+/** Text with its comments blanked (kept as spaces, so positions and line numbers hold). Strings are skipped whole, so a
+ *  `//` or `/*` inside one stays; a quote string ends at its line's end, so a stray quote (in a regex) spoils one line only. */
+export function stripComments(text: string): string {
+  let out = "", i = 0;
+  const blank = (s: string) => s.replace(/[^\n]/g, " ");
+  while (i < text.length) {
+    const c = text[i], d = text[i + 1];
+    if (c === "/" && d === "/") {
+      const end = text.indexOf("\n", i);
+      out += blank(text.slice(i, end < 0 ? text.length : end));
+      i = end < 0 ? text.length : end;
+    } else if (c === "/" && d === "*") {
+      const end = text.indexOf("*/", i + 2), stop = end < 0 ? text.length : end + 2;
+      out += blank(text.slice(i, stop));
+      i = stop;
+    } else if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < text.length && text[j] !== c && (c === "`" || text[j] !== "\n")) j += text[j] === "\\" ? 2 : 1;
+      out += text.slice(i, j + 1);
+      i = j + 1;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
 const cache = new Map<string, string>();
-/** A file's text with its comments removed (a `//` after `:` or a quote is kept, so URLs and strings survive). */
+/** A file's text with its comments blanked. */
 export function code(file: string): string {
   let text = cache.get(file);
-  if (text === undefined) {
-    text = readFileSync(path.join(ROOT, file), "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
-      .replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
-    cache.set(file, text);
-  }
+  if (text === undefined) cache.set(file, (text = stripComments(readFileSync(path.join(ROOT, file), "utf8"))));
   return text;
+}
+
+/** Every module a file loads at run time: `import ... from`, `import "x"`, `export ... from` and `import("x")`; an
+ *  import of types only (`import type`, or every name marked `type`) is left out, as ESLint's allowTypeImports does. */
+export function valueImports(text: string): string[] {
+  const specs: string[] = [];
+  for (const m of text.matchAll(/^\s*(import|export)\s+([^;]*?)\s*from\s*["']([^"']+)["']|^\s*import\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)/gm)) {
+    if (m[4] || m[5]) { specs.push((m[4] ?? m[5])!); continue; }
+    const what = m[2].trim();
+    const typeOnly = /^type\b/.test(what) || (/^\{[^}]*\}$/.test(what) && what.slice(1, -1).split(",").map((x) => x.trim()).filter(Boolean).every((x) => /^type\s/.test(x)));
+    if (!typeOnly) specs.push(m[3]);
+  }
+  return specs;
+}
+
+/** Does an import in `file` reach outside the folder `dir` (an alias, or a relative path climbing out)? */
+export function leaves(dir: string, file: string, spec: string): boolean {
+  if (spec.startsWith("@/")) return !spec.slice(2).startsWith(dir + "/") && spec.slice(2) !== dir;
+  if (!spec.startsWith(".")) return false;
+  return !path.posix.join(path.posix.dirname(file), spec).startsWith(dir + "/");
 }
 
 export const isClient = (file: string) => /^\s*["']use client["']/.test(code(file));

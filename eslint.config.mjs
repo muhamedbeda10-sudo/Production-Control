@@ -16,8 +16,8 @@ const FORMAT = [
 const UI = [
   { selector: "JSXOpeningElement[name.name='select']", message: "Use FilterSelect (components/FilterControls.tsx), not a native <select> (docs/design-system.md)." },
   { selector: "CallExpression[callee.name='confirm'][arguments.0.type=/^(Literal|TemplateLiteral)$/], CallExpression[callee.object.name='window'][callee.property.name='confirm']", message: "Use useConfirm (components/DataTable.tsx), never the browser's confirm() (docs/design-system.md)." },
-  { selector: "JSXAttribute[name.name='role'][value.value='dialog']", message: "Use Modal (components/Modal.tsx) for a dialog (docs/design-system.md)." },
-  { selector: "JSXOpeningElement[name.name='input']:has(JSXAttribute[name.name='type'][value.value=/^(date|datetime-local|month|week)$/])", message: "Use DateSlicer for a day or period, not a native date input (docs/design-system.md)." },
+  { selector: "JSXAttribute[name.name='role'][value.value='dialog'], JSXAttribute[name.name='role'][value.expression.value='dialog']", message: "Use Modal (components/Modal.tsx) for a dialog (docs/design-system.md)." },
+  { selector: "JSXOpeningElement[name.name='input']:has(JSXAttribute[name.name='type'][value.value=/^(date|datetime-local|month|week)$/]), JSXOpeningElement[name.name='input']:has(JSXAttribute[name.name='type'][value.expression.value=/^(date|datetime-local|month|week)$/])", message: "Use DateSlicer for a day or period, not a native date input (docs/design-system.md)." },
 ];
 const layers = (patterns) => ["warn", { patterns }];
 
@@ -81,7 +81,7 @@ const eslintConfig = defineConfig([
     ignores: ["**/*.test.ts"],
     rules: {
       "@typescript-eslint/no-restricted-imports": layers([
-        { group: ["@/lib/server/*", "@/lib/db", "@/lib/tracking/*", "@/components/*", "@/app/*", "server-only", "@prisma/client"], allowTypeImports: true, message: "lib/domain is pure: it imports lib/domain only (docs/architecture.md)." },
+        { group: ["@/lib/server/*", "@/lib/db", "@/lib/tracking/*", "@/components/*", "@/app/*", "server-only", "@prisma/client", "../*"], allowTypeImports: true, message: "lib/domain is pure: it imports lib/domain only (docs/architecture.md)." },
       ]),
     },
   },

@@ -1,6 +1,7 @@
 {
   "domain-imports-up": {
-    "lib/domain/audit.ts": 1
+    "lib/domain/audit.ts": 1,
+    "lib/domain/planColumns.ts": 1
   },
   "engine-imports-out": {},
   "engine-in-client": {},

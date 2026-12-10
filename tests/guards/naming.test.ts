@@ -18,14 +18,13 @@ const TERMS = avoidTerms(readFileSync(path.join(ROOT, "GLOSSARY.md"), "utf8"));
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[- ]/g, "[- ]?");
 const PATTERNS: [string, RegExp][] = [
   ...TERMS.map((t): [string, RegExp] => [t, new RegExp(String.raw`\b${escape(t)}\b`, "gi")]),
-  ["close-out", /\bclose[- ]?out\b/gi], // Closing (ADR, GLOSSARY)
   ["shot blast", /\bshot[- ]?blast(?!ing)\b|\bshot-blasting\b|\bshotblasting\b/gi], // one spelling: Shot blasting
   ["TX", /\bTX\b/g], // the engine's code for TR
 ];
 
 /** The text people read in a file: JSX text, and string literals that hold a space (labels and sentences). */
 export function visibleText(text: string): string[] {
-  const jsx = [...text.matchAll(/>([^<>{}]*[A-Za-z][^<>{}]*)</g)].map((m) => m[1]);
+  const jsx = [...text.matchAll(/(?<![=\-\s])>([^<>{}]*[A-Za-z][^<>{}]*)<(?=[A-Za-z/])/g)].map((m) => m[1]);
   const literals = [...text.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)]
     .map((m) => m[1] ?? m[2] ?? m[3] ?? "").filter((s) => / /.test(s) && /[A-Za-z]{2}/.test(s) && !/^[\w\s:/[\]().,-]*\b(?:className|px|rem)\b/.test(s));
   return [...jsx, ...literals];
