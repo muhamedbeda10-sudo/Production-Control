@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { accessDoc, ACTION_IDS, ACTIONS, can, canSee, linesFor, type Who } from "./access";
+import { accessDoc, ACTION_IDS, ACTIONS, can, canSee, keyOf, linesFor, type ActionDef, type Who } from "./access";
 import { PERM_KEYS } from "./permissions";
 import { PRODUCT_LINES } from "./lines";
 import { tabForPath } from "./tabs";
@@ -12,10 +12,10 @@ const who = (keys: string[] = [], hidden: string[] = []): Who => ({ hidden: new 
 describe("the matrix", () => {
   it("names screens of the catalogue and keys the owner can tick", () => {
     for (const id of ACTION_IDS) {
-      const d: { screen: string; key?: string | ((l: (typeof PRODUCT_LINES)[number]) => string); lines?: readonly string[] } = ACTIONS[id];
+      const d: ActionDef = ACTIONS[id];
       expect(tabForPath(d.screen), `${id}: ${d.screen}`).not.toBeNull();
       for (const l of d.lines ?? PRODUCT_LINES) {
-        const key = typeof d.key === "function" ? d.key(l as never) : d.key;
+        const key = keyOf(d, l);
         if (key) expect(PERM_KEYS.has(key), `${id} ${l}: ${key}`).toBe(true);
       }
     }

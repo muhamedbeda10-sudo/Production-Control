@@ -1,8 +1,7 @@
 import "server-only";
 import type { User } from "@prisma/client";
-import { hiddenTabsOf } from "@/lib/server/auth";
 import { userCan, whoOf } from "@/lib/server/access";
-import { canSee, linesFor } from "@/lib/domain/access";
+import { linesFor } from "@/lib/domain/access";
 import type { ProductLine } from "@/lib/domain/lines";
 
 /** The refusal of Read papers to whom may not record. */
@@ -21,5 +20,5 @@ export const recordLines = (user: User): ReadonlySet<ProductLine> => new Set(lin
 /** Whether someone opens a kept paper (`/uploads/papers/…`): whom sees the Log, where every recording links its
  *  papers, or records papers on the Plan Tracker. */
 export function mayOpenPapers(user: User): boolean {
-  return canSee(hiddenTabsOf(user), "log.read") || userCan(user, "papers.record");
+  return userCan(user, "log.read") || userCan(user, "papers.record");
 }

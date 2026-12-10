@@ -21,7 +21,7 @@ export const ACCESS_TEXT = { auth: "You are not logged in: refresh the page." } 
 export const forbiddenText = (action: Action): string => `Not among your rights: ${ACTIONS[action].label.replace(/^./, (c) => c.toLowerCase())}. Ask the owner.`;
 
 export type Denied = { ok: false; status: 401 | 403; code: "auth" | "forbidden"; error: string };
-export type Allowed = { ok: true; user: User };
+type Allowed = { ok: true; user: User };
 
 /** The signed-in account when it may do `action` (on `line`), else why not. */
 export async function requireCan(action: Action, line: ProductLine | null = null): Promise<Allowed | Denied> {
