@@ -48,6 +48,17 @@ function oneWriter<T>(write: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** A write into the tracking inputs from outside this file (parts maps, "No production" ticks): one at a time in this
+ *  process, in one transaction holding TRACK_LOCK, given the stamp in force (`prev`, ms; null: nothing loaded) and the
+ *  new one (`now`, stampOf). The caller calls inputsChanged() once it wrote. */
+export function trackingWrite<T>(write: (tx: Tx, stamp: { prev: number | null; now: Date }) => Promise<T>): Promise<T> {
+  return oneWriter(() => prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRACK_LOCK})`;
+    const m = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
+    return write(tx, { prev: m?.importedAt.getTime() ?? null, now: nextStamp(m?.importedAt) });
+  }, WRITE_TX));
+}
+
 /** Replaces the inputs in force with these, in one transaction. The rows recorded in the app after the sheet's rows
  *  (APP_ROW0 on: papers, typed attendance) stay, so the sheet's row numbers are its own. Refused when the app changed
  *  anything among the sheet's rows — a row voided or fixed on the Log, a plan quantity changed, a plan order added (an
@@ -333,7 +344,7 @@ export async function recordPapers(add: PaperRows, by: { id: number | null; name
 
 /** After a write: the cache goes, and the new inputs are loaded (and their runs made) at once, while the screen that
  *  wrote is still answering, not when the next screen asks. */
-function inputsChanged() {
+export function inputsChanged() {
   S.cache = null;
   const inNextServer = Boolean(process.env.NEXT_RUNTIME); // a script has nobody to read it
   if (inNextServer) void warmTracking();
