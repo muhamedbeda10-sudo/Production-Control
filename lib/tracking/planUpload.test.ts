@@ -80,7 +80,7 @@ describe("the Dec Rev 2.0 file on the list before D214", () => {
     // every order already in the list before keeps its row and figures, 49412 aside
     const before = ENG.computeAll(inp).plans.TX;
     inp.plans.TX.slice(3).forEach((r, k) => { if (mo(r) !== "PF01/MO/49412" && mo(r) !== "PF01/MO/45406-003") expect([mo(rows[k]), P.sum[k]]).toEqual([mo(r), before.sum[k]]); });
-  });
+  }, 30_000); // two full engine runs: ~5.5 s on CI
 
   it("the same file again on the list it made changes nothing", () => {
     const after = applyTxPlanDiff(inp.plans.TX, inp.calc, diff());
