@@ -6,7 +6,7 @@ import { Ban, CircleSlash, ClipboardList, FileImage, FileSpreadsheet, FileText, 
 import { FilterBar, FilterSelect, IconToggle, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
-import { Button, DateInput, IconButton, Select, Checkbox } from "@/components/primitives";
+import { Button, DateInput, IconButton, Select, Checkbox, Segmented } from "@/components/primitives";
 import { EmptyRow, TableEmpty, TableFrame } from "@/components/DataTable";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { IconTag } from "@/components/Badge";
@@ -135,10 +135,10 @@ export function RecordingLog({ day, days, entries, att, zero, files, live, initi
     <>
       <FilterSelect label="Day" value={day} required options={days.map((d) => ({ value: d, label: formatDate(d) }))}
         onChange={(v) => go(dayHref(v))} onOpen={() => ready(days.map(dayHref))} onActive={restOn(dayHref)} />
-      <nav className="seg" aria-label="What was recorded">
-        <button type="button" className={`seg-icon ${kind === "prod" ? "on" : ""}`} aria-pressed={kind === "prod"} onClick={() => setKind("prod")} title="Production rows"><Factory size={15} aria-hidden /><span className="seg-label">Production</span><b className="tabnum">{entries.length}</b></button>
-        <button type="button" className={`seg-icon ${kind === "att" ? "on" : ""}`} aria-pressed={kind === "att"} onClick={() => setKind("att")} title="Attendance rows"><Users size={15} aria-hidden /><span className="seg-label">Attendance</span><b className="tabnum">{attTotal}</b></button>
-      </nav>
+      <Segmented label="What was recorded" value={kind} onChange={setKind} wordsOnPhone={false} options={[
+        { value: "prod", label: "Production rows", icon: <Factory size={15} aria-hidden />, word: "Production", count: entries.length },
+        { value: "att", label: "Attendance rows", icon: <Users size={15} aria-hidden />, word: "Attendance", count: attTotal },
+      ]} />
       <Button variant="primary" size="sm" icon={LayoutList} onClick={() => setSummary(true)}>Day summary</Button>
     </>
   );

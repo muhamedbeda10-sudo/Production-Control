@@ -9,6 +9,7 @@ import type { IconType } from "@/components/NavBits";
 import { Badge, type BadgeTone, STATUS_TONE } from "@/components/Badge";
 import { HoverSelect } from "@/components/HoverSelect";
 import type { PlannerBarItem, PlannerBarOption, PlannerPillTone } from "@/lib/domain/plannerBar";
+import { Segmented } from "@/components/primitives";
 
 // The planner's page bar, drawn here (lib/domain/plannerBar): the frame names
 // what its page's bar holds, this draws it up in the top bar like every page's
@@ -59,14 +60,8 @@ function Item({ item, locked, onPress }: { item: PlannerBarItem; locked: boolean
     return <HoverSelect className="min-w-0 max-w-[16rem]" value={item.value} label={item.label} options={item.options} disabled={locked} onChange={(v) => onPress(item.id, v)} />;
   }
   return (
-    <div className="seg" role="group" aria-label={item.label}>
-      {item.options.map((o) => (
-        <button key={o.value} type="button" className={`seg-icon ${o.value === item.value ? "on" : ""}`} aria-pressed={o.value === item.value} title={o.label} disabled={locked} onClick={() => onPress(item.id, o.value)}>
-          <Glyph name={o.icon} />
-          {optionText(o)}
-        </button>
-      ))}
-    </div>
+    <Segmented label={item.label} value={item.value} disabled={locked} onChange={(v) => onPress(item.id, v)}
+      options={item.options.map((o) => ({ value: o.value, label: o.label, icon: <Glyph name={o.icon} />, word: optionText(o) }))} />
   );
 }
 

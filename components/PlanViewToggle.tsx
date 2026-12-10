@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { PLAN_VIEW_ICON } from "@/components/icons";
 import { FilterSelect } from "@/components/FilterControls";
+import { Segmented } from "@/components/primitives";
 import { useAddressFilter } from "@/components/useAddressFilter";
 import { LINE_PARAM, hrefWithLine, lineParam } from "@/lib/domain/lines";
 
@@ -25,37 +26,21 @@ export function PlanViewToggle({ value, basePath = "/tracker" }: { value: "month
   };
   const go = (v: "monthly" | "weekly") => { if (v !== value) router.push(hrefOf(v)); };
 
+  const title = (v: "monthly" | "weekly") =>
+    basePath === "/tracker"
+      ? v === "monthly"
+        ? "Monthly plan — every order, progress capped at the order quantity"
+        : "Weekly plan — one week's promises day by day, cumulative progress"
+      : v === "monthly"
+        ? "Monthly plans — every order of the registry"
+        : "Weekly plan — one week's delivery schedule as imported, day by day";
+  // the word too: on a touch screen no tooltip tells the two icons apart (audit UI-15)
   return (
-    <div className="seg" role="group" aria-label="Plan">
-      {(["monthly", "weekly"] as const).map((v) => {
+    <Segmented label="Plan" value={value} onChange={go} onHover={(v) => rest(v && v !== value ? hrefOf(v) : null)}
+      options={(["monthly", "weekly"] as const).map((v) => {
         const Icon = PLAN_VIEW_ICON[v];
-        return (
-          <button
-            key={v}
-            type="button"
-            onClick={() => go(v)}
-            onPointerEnter={() => { if (v !== value) rest(hrefOf(v)); }}
-            onPointerLeave={() => rest(null)}
-            aria-pressed={v === value}
-            className={`seg-icon ${v === value ? "on" : ""}`}
-            aria-label={v === "monthly" ? "Monthly plan" : "Weekly plan"}
-            title={
-              basePath === "/tracker"
-                ? v === "monthly"
-                  ? "Monthly plan — every order, progress capped at the order quantity"
-                  : "Weekly plan — one week's promises day by day, cumulative progress"
-                : v === "monthly"
-                  ? "Monthly plans — every order of the registry"
-                  : "Weekly plan — one week's delivery schedule as imported, day by day"
-            }
-          >
-            <Icon size={16} aria-hidden />
-            {/* the word too: on a touch screen no tooltip tells the two icons apart (audit UI-15) */}
-            <span className="seg-word">{v === "monthly" ? "Monthly" : "Weekly"}</span>
-          </button>
-        );
-      })}
-    </div>
+        return { value: v, label: v === "monthly" ? "Monthly plan" : "Weekly plan", title: title(v), icon: <Icon size={16} aria-hidden />, word: v === "monthly" ? "Monthly" : "Weekly" };
+      })} />
   );
 }
 
