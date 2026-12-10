@@ -259,8 +259,10 @@ def set_actuals(conn, plan_id, cuts, by='Beda'):
 
 
 def _order_key(r):
-    """a row as Production Control keys an order's assembly: its MO, or BOM:<model> without one"""
-    return (r['mo'] or 'BOM:' + r['model'], r['assy'])
+    """a row as Production Control keys an order's assembly: its MO, or BOM:<model> without one (blank or '-', the
+    scheduler's mark for no MO: else every model's '-' rows would share one key, #258) -- lib/domain/cutPlan.ts orderKey"""
+    mo = str(r['mo'] or '').strip()
+    return (mo if mo not in ('', '-') else 'BOM:' + r['model'], r['assy'])
 
 
 def _kept(r):
