@@ -13,7 +13,8 @@ import { AI_DENY_TEXT, NO_TOKENS, addTokens, callUsage, type AiTokens } from "@/
 import { READ_MAX_PDF_PAGES, READ_MAX_TOTAL_PAGES, READ_PARALLEL, mapPool, pdfPages } from "@/lib/domain/aiReads";
 import { factoryDayISO, pastDayOr } from "@/lib/domain/dates";
 import { PHOTO_READ_MODEL as MODEL, isPhotoMediaType, photoReadFailure, photoReadOutput, type PhotoMediaType } from "@/lib/domain/photoOutput";
-import { SHIFT_NAMES, attCells, cleanRead, factoryNow, intakeExamples, intakeFormat, logCells, intakePrompt, intakeVocab, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
+import { intakeVocabInForce } from "@/lib/server/intakeVocab";
+import { SHIFT_NAMES, attCells, cleanRead, factoryNow, intakeExamples, intakeFormat, logCells, intakePrompt, logExamples, machineExamples, sortRead, type AttDraft, type LogDraft, type ShiftName } from "@/lib/tracking/intake";
 import { mayRecordPapers, NO_RECORDING } from "@/lib/server/paperRights";
 
 // The production report's AI intake (Beda 09-12): the papers uploaded (photos, Excel files, PDFs) are read by the AI
@@ -139,7 +140,7 @@ export async function POST(request: Request) {
   if (!status.ok) return fail(403, AI_DENY_TEXT[status.reason!]);
   if (!inp) return fail(409, "The report has no inputs yet.");
 
-  const vocab = intakeVocab(inp);
+  const vocab = await intakeVocabInForce(inp);
   const system = intakePrompt(vocab, { dayISO, shift });
   // the earlier rows are data beside each file, never the system prompt's (AI-4)
   const examples = intakeExamples({ examples: logExamples(inp), machines: machineExamples(inp) });
