@@ -256,7 +256,7 @@ function StatusCell({ e, canEdit, ids }: { e: CloseoutEntryView; canEdit: boolea
           onClick={() => tick(CLOSEOUT_DONE_STATUS)}
           // a toggle keeps one name — aria-pressed says whether it is ticked
           aria-label="Done"
-          title={done ? "Done — click to open the row again" : "Mark Done once the MO is closed on the ERP — saves at once, and the row moves to the Daily log"}
+          title={done ? "Done — click to open the row again" : "Mark Done once the MO is closed on the ERP — saves at once, and the row moves to the Closed dashboard"}
         >
           <Check size={15} strokeWidth={3} aria-hidden />
         </button>
@@ -386,7 +386,7 @@ function Row({ e, day, knownSois, canEdit, inGroup, seeMaterial = false }: {
       onSelect: async () => {
         const ok = await confirmDelete({
           title: "Delete this Close-out row?",
-          body: <>The row leaves the log. A closing recorded on the floor that wrote it stays in the daily log.</>,
+          body: <>The row leaves the log. What the Plan Tracker shows finished for it waits again under Waiting to close.</>,
           items: [`${what} · ${e.product} ×${e.qty}${e.soi ? ` · ${e.soi}` : ""}`],
           confirmLabel: "Delete row",
           danger: true,
@@ -474,7 +474,7 @@ function Row({ e, day, knownSois, canEdit, inGroup, seeMaterial = false }: {
 /**
  * Several closings of the SAME thing, on one line.
  *
- * The tab writes a row per closing recorded in the daily log, so painting the
+ * The tab wrote a row per closing recorded in the daily log (before 10-12), so painting the
  * same order three times in a day left three rows reading identically — and
  * the office typed the ERP's MO into each of them. Here they are one line
  * carrying the total, and the MO and the status typed on it are written to
@@ -517,7 +517,7 @@ function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
       onSelect: async () => {
         const ok = await confirmDelete({
           title: `Delete the ${g.rows.length} rows of this line?`,
-          body: <>The rows leave the log. A closing recorded on the floor that wrote one stays in the daily log.</>,
+          body: <>The rows leave the log. What the Plan Tracker shows finished for them waits again under Waiting to close.</>,
           items: g.rows.map((r) => `${r.closeoutMo || r.product} · ${formatDate(r.dateISO)} · ×${r.qty}${r.soi ? ` · ${r.soi}` : ""}`),
           confirmLabel: `Delete ${g.rows.length} rows`,
           danger: true,
@@ -553,7 +553,7 @@ function MergedRow({ g, day, knownSois, canEdit, seeMaterial = false }: {
             <span className={`inline-block transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden>▶</span>
           </button>
           {dayRange(g.rows)}
-          <span className="pill pill-muted ms-1.5" title={born ? "Written by the closings recorded in the daily log" : "Rows that read the same"}>{g.rows.length} closings{born ? " · floor" : ""}</span>
+          <span className="pill pill-muted ms-1.5" title={born ? "Added from what the floor finished (the Plan Tracker; before 10-12 the Daily log)" : "Rows that read the same"}>{g.rows.length} closings{born ? " · floor" : ""}</span>
         </td>
         <td className={cell}><Soi soi={head.soi} link line={resolveLine(head.line)} /></td>
         <td className={`${cell} ltr text-xs font-semibold`}>
@@ -743,13 +743,13 @@ export function CloseoutClient({
         {entries.length === 0 ? (
           <TableEmpty
             title={day === "all" ? "Nothing is waiting to be closed" : singleDayOf(day) ? `Nothing waiting from ${formatDate(singleDayOf(day))}` : `Nothing waiting ${closeoutScopeLabel(day)}`}
-            hint="Rows come in from the floor's closings (transformers: Delivered · LV: painting) and leave for the Daily log once they are ticked Done."
+            hint="Rows come in from Waiting to close above (transformers: delivered · LV: done) and leave for the Closed dashboard once they are ticked Done."
             action={elsewhereLink || undefined}
           />
         ) : picked.length === 0 ? (
           <TableEmpty
             title={`No row matches these filters${day !== "all" ? ` ${closeoutScopeLabel(day)}` : ""}`}
-            hint={day !== "all" ? `The search only covers ${singleDayOf(day) ? "the day" : "the period"} on screen — switch to All days to search every waiting row. A row already closed is on the Daily log.` : "A row already closed on the ERP is on the Daily log, under Closed (Odoo)."}
+            hint={day !== "all" ? `The search only covers ${singleDayOf(day) ? "the day" : "the period"} on screen — switch to All days to search every waiting row. A row already closed is on the Closed dashboard.` : "A row already closed on the ERP is on the Closed dashboard."}
             action={filtersChanged(filters) ? <ResetFilters onChange={setFilters} /> : undefined}
             filtered
           />

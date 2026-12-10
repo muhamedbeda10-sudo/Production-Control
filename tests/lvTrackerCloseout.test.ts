@@ -14,7 +14,7 @@ const order = (mo: string, months: string) => ({
   holdAt: null, holdNote: null, holdBy: null,
 });
 const SINCE = new Date("2026-11-21T12:00:00Z");
-const row = (id: number, status: string, qty: number) => ({ id, ledgerId: 5, splitFromId: null, orderMo: null, orderItem: null, status, qty, doneAt: status === "Done" ? new Date("2026-11-23") : null, createdAt: new Date("2026-11-22") });
+const row = (id: number, status: string, qty: number) => ({ id, ledgerId: 5, splitFromId: null, orderMo: "SF01/MO/1", orderItem: "PNL", status, qty, doneAt: status === "Done" ? new Date("2026-11-23") : null, createdAt: new Date("2026-11-22") });
 
 beforeEach(() => {
   vi.resetAllMocks();

@@ -8,7 +8,8 @@ import { linePermKey } from "@/lib/domain/permissions";
 import { parseISODate } from "@/lib/domain/dates";
 import { CANCEL_NEEDS_NOTE, isCancelledStatus, isDoneStatus } from "@/lib/domain/closeout";
 import { REASON_NOTES, cancelRefused, noteMoTyped } from "@/lib/server/closeoutNotes";
-import { UserError } from "@/lib/server/errors";
+import { UserError, userMessage } from "@/lib/server/errors";
+import { addClosingRows } from "@/lib/server/closeout";
 
 // The Close-out log's writes — a daily log of close attempts. Rows are plain
 // entries: no identity key, because the same ERP MO retried tomorrow is a
@@ -28,14 +29,14 @@ export interface CloseoutActionResult {
 function revalidateCloseout() {
   revalidatePath("/closeout");
   revalidatePath("/tracker");
-  // a row ticked Done leaves this page for the Daily log; one opened again comes back
-  revalidatePath("/handover");
+  // a row ticked Done leaves this page for the Closed dashboard; one opened again comes back
+  revalidatePath("/dashboards/closeout");
 }
 
 // The tab shows both product lines at once: a write is guarded by the ERP
-// permission of the line(s) of the rows it touches. Rows are born only from
-// a closing on the floor (lib/server/closeoutMirror.ts) — never typed or
-// imported here — so each one carries the order it was closed on.
+// permission of the line(s) of the rows it touches. Rows are born from what the
+// floor finished (Waiting to close, from the Plan Tracker since 10-12) — never typed
+// here — so each one carries the order it is for.
 
 async function guardRows(ids: number[]) {
   const rows = ids.length ? await prisma.closeoutEntry.findMany({ where: { id: { in: ids } }, select: { line: true } }) : [];
@@ -335,4 +336,26 @@ export async function deleteCloseoutEntries(formData: FormData): Promise<Closeou
   await prisma.closeoutEntry.deleteMany({ where: { id: { in: ids } } });
   revalidateCloseout();
   return { ok: true };
+}
+
+/** Put on the log what the Plan Tracker shows finished and the log does not hold yet (the "Waiting to close" panel):
+ *  the order's components posted (`keys`, closingKey), on the lines the user may record. */
+export async function addFromPlanTracker(formData: FormData): Promise<CloseoutActionResult & { added?: number }> {
+  const keys = String(formData.get("keys") ?? "").split(",").map((k) => k.trim()).filter(Boolean);
+  if (!keys.length) return { ok: false, error: "Nothing to add." };
+  const lines: string[] = [];
+  let by: string | null = null, refused: string | null = null;
+  for (const l of ["TR", "LV"]) {
+    const g = await requirePerm(linePermKey(l, "closeout"));
+    if (g.error) refused = g.error;
+    else { lines.push(l); by = g.user?.name ?? by; }
+  }
+  if (!lines.length) return { ok: false, error: refused ?? "Not allowed." };
+  try {
+    const added = await addClosingRows(keys, lines, by);
+    revalidateCloseout();
+    return { ok: true, added };
+  } catch (e) {
+    return { ok: false, error: userMessage(e, "add the rows to Closing") };
+  }
 }

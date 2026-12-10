@@ -17,10 +17,11 @@ import { boxRowsToLower, isLvItem } from "@/lib/domain/meterBox";
 
 /** "painting" | "shotblast" are the transformers' rows from before
  *  24 Nov 2026 (and an LV painting's still); "delivered" a transformer's since. */
-export type CloseoutSource = "manual" | "import" | "painting" | "shotblast" | "delivered";
+export type CloseoutSource = "manual" | "import" | "painting" | "shotblast" | "delivered" | "plan";
 
-/** The rows born of a closing — the rest were typed or imported. */
-export const BORN_SOURCES: readonly string[] = ["painting", "shotblast", "delivered"];
+/** The rows born of a closing — the rest were typed or imported. "plan": added on the Closing page from what the Plan
+ *  Tracker shows finished (since 10-12, lib/tracking/closingFeed.ts). */
+export const BORN_SOURCES: readonly string[] = ["painting", "shotblast", "delivered", "plan"];
 
 /** The default status a born row starts in — the clerk's "still to close". */
 export const MIRROR_STATUS = "MO to be close";

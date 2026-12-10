@@ -399,6 +399,20 @@ export async function reportFor(day?: string | null, shift?: string | null) {
 // ---------- the old Plan Tracker's rows, from the engine (Beda 09-12 15:29) ----------
 
 
+/** A run's Plan Tracker rows. The old tracker reads each plan's last data row from ENG.PLAN, which the engine sets on
+ *  every run in its own copy of the engine (one per bundle, see G above): a run made in another bundle, or one before
+ *  the plan list grew, leaves it unset or stale here, so it is set first from the run's own inputs, as the engine does. */
+function trackerRowsOf(inp: TrackInputs, out: TrackOutput): { tr: MasterTrackerRow[]; lv: LvTrackerRow[] } {
+  for (const tab of ["TX", "MB", "LV"] as const) {
+    const P = ENG.PLAN[tab], rows = inp.plans[tab] ?? [];
+    let last = rows.length;
+    if (tab !== "TX") for (let r = 3; r < rows.length; r++) if (String(rows[r]?.[0] ?? "") === "TOT") { last = r; break; }
+    P.totRow = last < rows.length ? last : -1;
+    P.lastData = last;
+  }
+  return { tr: trTrackerRows(inp, out), lv: lvTrackerRows(inp, out) };
+}
+
 /** The Plan Tracker's rows (transformers; panels and meter boxes) from the engine's plans, to date (the newest recorded
  *  day, whole day: the screens' own run). Made once per change of the inputs. Null when there are no inputs. */
 export async function engineTracker(): Promise<{ tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
@@ -407,11 +421,21 @@ export async function engineTracker(): Promise<{ tr: MasterTrackerRow[]; lv: LvT
   if (S.trackerRows?.at !== held.at) {
     const rd = held.days[0] ?? (typeof held.inp.rd === "number" ? held.inp.rd : undefined);
     const run = runOf(held, { ...(rd !== undefined ? { rd } : {}), shift: WHOLE_DAY });
-    const got = run.out.then((out) => ({ tr: trTrackerRows(run.inp, out), lv: lvTrackerRows(run.inp, out) }));
+    const got = run.out.then((out) => trackerRowsOf(run.inp, out));
     S.trackerRows = { at: held.at, got };
     got.catch(() => { if (S.trackerRows?.got === got) S.trackerRows = null; });
   }
   return S.trackerRows.got;
+}
+
+/** The Plan Tracker's rows as they stood on a day: the last recorded day before `before` (a serial), whole day, with
+ *  the inputs' moment (TrackMeta.importedAt) to keep them by. Null when there are no inputs or no such day. */
+export async function engineTrackerBefore(before: number): Promise<{ at: number; rd: number; tr: MasterTrackerRow[]; lv: LvTrackerRow[] } | null> {
+  const held = await inputsInForce();
+  const rd = held?.days.find((d) => d < before);
+  if (!held || rd === undefined) return null;
+  const run = runOf(held, { rd, shift: WHOLE_DAY });
+  return { at: held.at, rd, ...trackerRowsOf(run.inp, await run.out) };
 }
 
 /** The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (lib/tracking/engineWeekly.ts): one week, by delivery

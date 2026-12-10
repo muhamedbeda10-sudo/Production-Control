@@ -14,7 +14,11 @@ beforeEach(() => {
   h.run.mockResolvedValue({ takenAt: SINCE });
   h.baseline.mockResolvedValue([{ mo: "PLAN-MO", item: "TN", qty: 5 }, { mo: "OLD-MO", item: "TC", qty: 2 }]);
   h.ledgers.mockResolvedValue([{ id: 9, mo: "PLAN-MO", item: "TN" }]);
-  h.closeout.mockResolvedValue([{ id: 1, ledgerId: 9, splitFromId: null, orderMo: null, orderItem: null, status: "Done", qty: 7, doneAt: new Date("2026-11-24"), createdAt: new Date("2026-11-02") }]);
+  h.closeout.mockResolvedValue([
+    { id: 1, ledgerId: null, splitFromId: null, orderMo: "PLAN-MO", orderItem: "TN", status: "Done", qty: 7, doneAt: new Date("2026-11-24"), createdAt: new Date("2026-11-02") },
+    // born from an old Daily log closing and naming no order: not read since 10-12 (LOG-2), it counts nowhere
+    { id: 2, ledgerId: 9, splitFromId: null, orderMo: null, orderItem: null, status: "Done", qty: 3, doneAt: new Date("2026-11-24"), createdAt: new Date("2026-11-02") },
+  ]);
 });
 it("reads Closed as each order's Delivered baseline plus the Close-out rows ticked Done since — any plan month", async () => {
   h.orders.mockResolvedValue([order("PLAN-MO", "October 2026"), order("OLD-MO", "August 2026")]);
@@ -26,7 +30,7 @@ it("reads Closed as each order's Delivered baseline plus the Close-out rows tick
   expect(sheet[0].items.TN.delivered).toBe(0); expect(sheet[0].complete).toBe(0);
   // only the rows ticked Done since the baseline are read — never the whole log
   expect(h.closeout).toHaveBeenCalledWith(expect.objectContaining({ where: { line: "TR", OR: [{ doneAt: { gte: SINCE } }, { doneAt: null, createdAt: { gte: SINCE } }] } }));
-  expect(h.ledgers).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [9] } } }));
+  expect(h.ledgers).not.toHaveBeenCalled();
   expect(h.baseline).toHaveBeenCalledWith(expect.objectContaining({ where: { mo: { in: ["PLAN-MO", "OLD-MO"] } } }));
 });
 it("leaves the Closing page alone for the sheet's other readers (the assistant, the ETA, the trace)", async () => {
