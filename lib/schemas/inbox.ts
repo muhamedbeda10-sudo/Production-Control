@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { anyText, ids } from "./common";
 
 // A person's own inbox and the devices they turned notifications on for (app/inbox/actions.ts).
 
 export const INBOX_IDS_MAX = 500;
-const items = z.array(z.number().int().positive(), { error: "Invalid items." }).max(INBOX_IDS_MAX, { error: "Invalid items." });
+const items = ids(INBOX_IDS_MAX, "Invalid items.");
 
 /** The items to mark read: the ones given, or all of them. */
 export const markReadSchema = z.object({ ids: z.union([z.literal("all"), items], { error: "Invalid items." }) });
@@ -20,7 +21,7 @@ export const saveDeviceSchema = z.object({
       return z.NEVER;
     }
   }),
-  userAgent: z.unknown().transform((v) => String(v ?? "").slice(0, 300) || null),
+  userAgent: anyText.transform((v) => v.slice(0, 300) || null),
 });
 
-export const removeDeviceSchema = z.object({ endpoint: z.unknown().transform((v) => String(v ?? "").slice(0, 1000)) });
+export const removeDeviceSchema = z.object({ endpoint: anyText.transform((v) => v.slice(0, 1000)) });

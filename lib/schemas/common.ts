@@ -20,8 +20,8 @@ export const text = (max: number, message?: string) =>
 /** A form's text field: absent reads as "" (a FormData sends no name for an empty file input or a missing field). */
 export const formText = (max: number, message?: string) => z.preprocess((v) => (v == null ? "" : v), text(max, message));
 
-/** A form's checkbox: on when it was ticked ("on", the browser's value) or sent as true. */
-export const checkbox = z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean());
+/** Whatever was sent, as text (absent: ""), untrimmed: the reader that takes it judges it. */
+export const anyText = z.unknown().transform((v) => String(v ?? ""));
 
 /** A file picked in a form. */
 export const file = (message: string) => z.instanceof(File, { error: message });

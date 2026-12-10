@@ -58,13 +58,13 @@ export function invalidOf(error: z.ZodError): Failed {
 }
 
 /** The refusal of a gate that exists today (requirePerm / requireOwner / requireAdmin answer an error string). */
-async function gateOf<I>(access: Access<I>, input: I): Promise<Failed | null> {
+async function gateOf<I>(access: Access<I>, line: ProductLine | null): Promise<Failed | null> {
   if (access === "public" || access === "signedIn") return null;
   if (access === "owner" || access === "admin" || "perm" in access) {
     const g = access === "owner" ? await requireOwner() : access === "admin" ? await requireAdmin() : await requirePerm(access.perm);
     return g.user ? null : failed(g.error ?? NOT_SIGNED_IN, g.error === undefined ? "auth" : "forbidden");
   }
-  const g = await requireCan(access.can, access.line ? access.line(input) : null);
+  const g = await requireCan(access.can, line);
   return g.ok ? null : failed(g.error, g.code);
 }
 
@@ -82,12 +82,12 @@ export function action<S extends z.ZodType, A extends Access<z.output<S>>, T>(
       const user = access === "public" ? null : await getCurrentUser();
       if (!user && access !== "public") return failed(NOT_SIGNED_IN, "auth");
       // the right first, so a person without it is told so whatever they sent; a gate that needs the input's line after it
-      const byInput = typeof access === "object" && "can" in access && !!access.line;
-      const before = byInput ? null : await gateOf(access, undefined as z.output<S>);
+      const lineOf = typeof access === "object" && "can" in access ? access.line : undefined;
+      const before = lineOf ? null : await gateOf(access, null);
       if (before) return before;
       const parsed = schema.safeParse(raw instanceof FormData ? formObject(raw) : raw);
       if (!parsed.success) return invalidOf(parsed.error);
-      const after = byInput ? await gateOf(access, parsed.data) : null;
+      const after = lineOf ? await gateOf(access, lineOf(parsed.data)) : null;
       if (after) return after;
       return { ok: true, data: await fn(parsed.data, { user } as Ctx<A>) };
     } catch (e) {
